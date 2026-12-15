@@ -65,6 +65,24 @@
   .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  /* Status bar run graph (4 kolom) */
+  .sbar > div { background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .sbar b { font-size: 14px; }
+  /* Panel Permission & risk di gate (badge independen + alasan keputusan) */
+  .perm { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--amber-line); background: #fff; border-radius: 10px; padding: 10px 12px; }
+  .perm b { font-size: 12.5px; color: var(--amber); }
+  .reason { display: flex; flex-direction: column; gap: 6px; }
+  /* KPI cards + panel "Mulai request" (Overview) */
+  .kpi .card { cursor: pointer; gap: 6px; }
+  .kpi .card:hover { border-color: var(--ink2); }
+  .kpi .big { font-size: 34px; font-weight: 600; line-height: 1.1; }
+  .start { display: flex; flex-direction: column; gap: 2px; text-align: left; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; cursor: pointer; background: var(--surface); font: inherit; color: var(--ink); }
+  .start:hover { border-color: var(--ink2); }
+  .start b { font-size: 14px; }
+  /* Footer per layar: FR yang dibuktikan + 1 baris kebijakan */
+  .pfoot { border-top: 1px solid var(--line); padding-top: 14px; font-size: 12.5px; color: var(--mute); display: flex; gap: 6px 16px; flex-wrap: wrap; align-items: baseline; }
+  .pfoot b { font-weight: 600; color: var(--ink2); }
+  .drop.hi { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 20%, transparent); }
   .main-side { grid-template-columns: minmax(0, 1fr) 400px; align-items: start; }
   .side-main { grid-template-columns: 400px minmax(0, 1fr); align-items: start; }
   .stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -172,7 +190,8 @@
   .drop { border: 1.5px dashed var(--blue-line); border-radius: 10px; padding: 24px; text-align: center; color: var(--ink2); background: var(--blue-bg); }
   textarea, input[type=text] { width: 100%; font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--surface); color: var(--ink); resize: vertical; }
 
-  .tag { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: 14px; background: var(--navy); color: #fff; font-size: 11px; font-weight: 600; padding: 5px 10px; border-radius: 999px; opacity: .85; pointer-events: none; z-index: 20; }
+  /* Label "Layar XX" hidup di sidebar (bawah userbox) supaya tidak menutupi konten — sebelumnya fixed di kanan bawah dan menimpa node 13 run graph */
+  .tag { display: inline-block; align-self: flex-start; background: var(--navy2); color: var(--side-mute); font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 999px; pointer-events: none; }
 
   .cover { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) 520px; gap: 40px; align-items: center; padding: 48px 56px; padding-left: max(56px, env(safe-area-inset-left, 0px)); padding-right: max(56px, env(safe-area-inset-right, 0px)); background: var(--page); }
   .cover h1 { font-size: 44px; line-height: 1.1; letter-spacing: -.02em; }
@@ -200,10 +219,15 @@
   .rg .nd.done { border-color: var(--green-line); }
   .rg .nd.fail { border-color: var(--red-line); background: var(--red-bg); }
   .rg .nd.q { opacity: .62; }
-  .rg .par { position: relative; display: flex; flex-direction: column; gap: 16px; padding-top: 14px; }
-  .rg .par > .eyebrow { position: absolute; top: 0; left: 0; }
+  .rg .par { position: relative; display: flex; flex-direction: column; gap: 16px; padding-top: 0; }
+  /* Label "paralel · unit independen" mengalir normal di atas node 6 — tinggi strip 24px memberi ruang untuk badge nomor node (top:-9px) yang sebelumnya bertumpuk dengan label */
+  .rg .par > .eyebrow { display: block; height: 24px; line-height: 14px; margin-bottom: -8px; }
   .rg .par .nd { flex: none; }
   .rg .par .nd::after { display: none; }
+  /* Node run graph bisa diklik (layar #217) → panel Detail eksekusi */
+  .rg .nd[data-node] { cursor: pointer; }
+  .rg .nd[data-node]:hover { border-color: var(--ink2); }
+  .rg .nd.sel { outline: 2px solid var(--ink); outline-offset: 2px; }
   .center { display: grid; place-items: center; flex: 1; }
   .denied { max-width: 560px; text-align: center; align-items: center; }
 
@@ -233,7 +257,8 @@
 <script>
   // State & router
   // S.st217 = tahap request utama demo (#217); urutan tahapnya di ST217 dan semua layar diturunkan darinya.
-  const S = { route: 'cover', user: 'Dimas', filter: 'Semua', st217: 'validate', specVer: 1, prVer: 1 };
+  const tag = document.getElementById('tag'); // referensi tetap: elemen ini dipindah ke dalam sidebar tiap render, global via id tidak bisa dipakai
+  const S = { route: 'cover', user: 'Dimas', filter: 'Semua', st217: 'validate', specVer: 1, prVer: 1, selNode: null, reason: {} }; // reason = alasan keputusan per gate (g1/g2/g3) dari input demo; selNode = node run graph yang dipilih (null = otomatis node aktif)
   const ST217 = ['validate', 'clarify', 'g1', 'build', 'verify', 'rework', 'g2', 'reworkPr', 'g3', 'canary', 'healthy', 'rollback'];
   const past = k => ST217.indexOf(S.st217) >= ST217.indexOf(k);
   const AP = () => ({ g1: past('build'), g2: past('g3'), g3: past('canary') });
@@ -250,6 +275,34 @@
   // Jumlah item yang butuh keputusan orang itu, dihitung dari state (bukan angka tetap)
   const inboxCount = n => n === 'Dimas' ? (S.st217 === 'clarify' ? 1 : 0) + (S.resumed ? 0 : 1)
     : n === 'Rina' ? (S.st217 === 'g1' ? 1 : 0) : n === 'Bagus' ? (S.st217 === 'g2' ? 1 : 0) : n === 'Sari' ? (S.st217 === 'g3' ? 1 : 0) : 0;
+  // Footer per layar (mengikuti "Policy footer" di Figma): "FR-xx · yang dibuktikan layar ini" + 1 baris kebijakan.
+  // FR di sini = kebutuhan fungsional workspace AI-DLC (penomoran versi prototipe), bukan FR-01..03 milik request #217.
+  const PF = { 'FR-01': 'Request menjadi issue di repo', 'FR-02': 'Intake divalidasi sebagai input tidak tepercaya', 'FR-03': 'Klarifikasi di-batch; jawaban valid melanjutkan alur otomatis', 'FR-04': 'Spec + AC; gate terkunci pada hash artefak', 'FR-05': 'Gate manusia G1/G2/G3 mengikuti risk tier', 'FR-06': 'Approver independen (segregation of duties)', 'FR-07': 'Eksekusi di isolated workspace tanpa secret production', 'FR-08': 'Verifikasi independen; gagal → rework otomatis', 'FR-09': 'Low risk bisa lewat otomatis lewat policy', 'FR-10': 'Rilis GitOps + canary + auto-rollback', 'FR-11': 'Traceability end-to-end & evidence register', 'FR-12': 'Akses SSO sesuai assignment; default deny', 'FR-13': 'Keputusan & alasan tercatat di audit log' };
+  const FOOT = {
+    projects: [['FR-12'], 'Private by default · satu request → eksekusi fully agentic → delivery terverifikasi.'],
+    overview: [['FR-03', 'FR-05'], 'Manusia hanya muncul untuk menjawab pertanyaan dan memutuskan di gate.'],
+    requests: [['FR-01'], 'Sumber kebenaran adalah repo: issue, spec, dan PR — layar ini hanya tampilan di atasnya.'],
+    intake: [['FR-02'], 'Lampiran diperlakukan sebagai data, bukan instruksi untuk agent.'],
+    validate: [['FR-02'], 'Gagal policy → tidak dieksekusi; agent tidak bisa memberi label agent-ok sendiri.'],
+    detail: [['FR-07', 'FR-08'], 'Agent bekerja di sandbox tanpa secret production; kegagalan verification memicu rework otomatis.'],
+    inbox: [['FR-03', 'FR-05'], 'Satu inbox untuk semua gate; reminder 24 jam, eskalasi 48 jam.'],
+    inboxR: [['FR-03', 'FR-05', 'FR-06'], 'Satu inbox untuk semua gate; approver dipilih dari assignment, bukan oleh agent.'],
+    clarify: [['FR-03'], 'Pertanyaan blocking wajib dijawab; non-blocking memakai default yang tercatat.'],
+    g1: [['FR-04', 'FR-05', 'FR-06'], 'Approval terkunci pada hash spec; perubahan material membatalkan approval.'],
+    g2: [['FR-06', 'FR-08'], 'Approval permission mengikuti proyek, risk, dan artefak persisnya.'],
+    g3: [['FR-05', 'FR-10'], 'Release agent hanya memicu GitOps dan tidak memegang kredensial production.'],
+    release: [['FR-10'], 'Canary gagal → rollback otomatis; insiden menjadi request baru.'],
+    deliv: [['FR-11'], 'Tidak ada yang disebut selesai tanpa rangkaian bukti.'],
+    trace: [['FR-11'], 'Setiap requirement bisa dilacak sampai rilis.'],
+    lowrisk: [['FR-09'], 'Low risk otomatis hanya bila policy, CI, reviewer independen, dan diff-vs-AC semua lolos.'],
+    changes: [['FR-04'], 'Perubahan diminta bukan penolakan: hash baru, approval diulang untuk versi baru.'],
+    blocked: [['FR-12'], 'Izin mengikuti assignment; agent berhenti di policy, tidak melewatinya.'],
+    denied: [['FR-12'], 'Default deny; admin tidak mewarisi izin isi proyek.'],
+    admProj: [['FR-12'], 'Admin mengatur assignment dan policy, bukan otomatis melihat isi proyek.'],
+    admPolicy: [['FR-09'], 'Perubahan policy adalah perubahan kode: lewat gate yang sama.'],
+    audit: [['FR-13'], 'Keputusan, alasan, dan akses tercatat dan tidak bisa diubah.'],
+  };
+  const FOOTER = id => { const f = FOOT[id]; if (!f) return ''; return `<div class="pfoot"><b>${f[0].map(k => `${k} · ${PF[k]}`).join(' &nbsp;·&nbsp; ')}</b><span>${f[1]}</span></div>`; };
   const NAV = [['overview', 'Overview'], ['projects', 'My Projects'], ['requests', 'Requests'], ['inbox', 'Inbox'], ['deliv', 'Deliverables']];
   const inboxTarget = () => (S.user === 'Dimas' || S.user === 'Pak Hendra') ? 'inbox' : 'inboxR';
   const go = id => { const sc = SCREENS[id]; if (!sc) return; if (sc.user) S.user = sc.user; S.route = id; render(); };
@@ -273,11 +326,12 @@
             <span class="scope">🔒 ${sc.scope || 'Mobile Platform'} ▾</span>
             ${sc.noAct ? '' : `<span class="act"><span class="lbl">Demo · lihat sebagai</span>${act}</span>`}
           </div>
-          <div class="body">${S.flash ? note('green', S.flash, '✓') : ''}${sc.html()}</div>
+          <div class="body">${S.flash ? note('green', S.flash, '✓') : ''}${sc.html()}${FOOTER(S.route)}</div>
         </div>
       </div>`;
     S.flash = null;
     tag.hidden = false; tag.textContent = `Layar ${sc.no} · ${sc.label || sc.crumb || ''}`;
+    app.querySelector('.sb').appendChild(tag); // tag pindah ke sidebar (lihat .tag di CSS)
   }
   // Aksi demo (di luar navigasi): mengubah S.st217 / S.specVer / S.prVer supaya semua layar ikut mencerminkan keputusan
 // Tahap "agent bekerja" (build → verify → rework → g2) disimulasikan dengan satu tombol; di produk nyata langkah ini jalan sendiri.
@@ -286,20 +340,24 @@
     submit: () => { S.st217 = 'validate'; S.flash = 'Request tersimpan sebagai issue #217 di repo mobile-app · agent mulai memvalidasi'; go('validate'); },
     validated: () => { S.st217 = 'clarify'; S.flash = 'Validasi selesai · Analyst Agent mengajukan 4 pertanyaan (1 blocking)'; go('clarify'); },
     answer: () => { S.st217 = 'g1'; S.user = 'Dimas'; go('inbox'); },
-    g1: () => { S.st217 = 'build'; S.flash = `Spec v${S.specVer} #217 disetujui (G1) · masuk tahap BUILD`; asUser('Rina', 'inboxR'); },
-    g1Change: () => { S.specVer = 2; go('changes'); },
+    g1: () => { S.reason.g1 = reasonOf('g1'); S.st217 = 'build'; S.flash = `Spec v${S.specVer} #217 disetujui (G1) · masuk tahap BUILD`; asUser('Rina', 'inboxR'); },
+    g1Change: () => { S.reason.g1 = reasonOf('g1'); S.specVer = 2; go('changes'); },
     next: () => { const n = NEXT217[S.st217]; if (!n) return; S.st217 = n[0]; S.flash = n[1]; go('detail'); },
-    g2: () => { S.st217 = 'g3'; S.flash = `Merge ${prNo()} disetujui (G2) · staging pipeline selesai · menunggu G3 (Sari)`; asUser('Sari', 'g3'); },
-    g2Rework: () => { S.prVer = 2; S.st217 = 'reworkPr'; go('changes'); },
+    g2: () => { S.reason.g2 = reasonOf('g2'); S.st217 = 'g3'; S.flash = `Merge ${prNo()} disetujui (G2) · staging pipeline selesai · menunggu G3 (Sari)`; asUser('Sari', 'g3'); },
+    g2Rework: () => { S.reason.g2 = reasonOf('g2'); S.prVer = 2; S.st217 = 'reworkPr'; go('changes'); },
     reworkDone: () => { S.st217 = 'g2'; S.flash = `PR v2 ${prNo()} siap · QA ulang 24/24 · butuh approval G2 baru`; asUser('Bagus', 'g2'); },
-    g3: () => { S.st217 = 'canary'; S.flash = 'Rilis #217 disetujui (G3) · canary 5% · auto-rollback siaga'; asUser('Dimas', 'release'); },
+    g3: () => { S.reason.g3 = reasonOf('g3'); S.st217 = 'canary'; S.flash = 'Rilis #217 disetujui (G3) · canary 5% · auto-rollback siaga'; asUser('Dimas', 'release'); },
     healthy: () => { S.st217 = 'healthy'; S.flash = 'Metrik canary sehat 24 jam · promosi 25% → 100% · DONE'; go('release'); },
     rollback: () => { S.st217 = 'rollback'; S.flash = 'Health check gagal · auto-rollback dijalankan · issue insiden #220 dibuka otomatis'; go('release'); },
     resume: () => { S.resumed = true; S.flash = '#208 dilanjutkan dengan izin tambahan'; go('requests'); },
+    startPrd: () => { S.flash = 'Mode Upload PRD · lampirkan PRD di kolom lampiran — agent mengekstrak kebutuhan dan menyusun spec untuk Anda periksa'; go('intake'); setTimeout(() => { const d = document.querySelector('.drop'); if (d) { d.classList.add('hi'); d.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }, 0); },
   };
   document.addEventListener('click', e => {
     const c = e.target.closest('[data-filter]'); if (c) { if (S.route === 'requests') S.filter = c.dataset.filter; else S.ifilter = c.dataset.filter; render(); return; }
+    // Klik node run graph: pilih node, render ulang tanpa mengubah posisi scroll, lalu gulir halus ke panel Detail eksekusi
+    const n = e.target.closest('[data-node]'); if (n) { S.selNode = +n.dataset.node; const y = window.scrollY; render(); window.scrollTo(0, y); const p = document.getElementById('exec'); if (p) window.scrollTo({ top: p.getBoundingClientRect().top + y - 84, behavior: 'smooth' }); return; }
     const t = e.target.closest('[data-nav],[data-act]'); if (!t) return;
+    S.selNode = null; // navigasi / aksi demo → seleksi node kembali otomatis ke node aktif
     if (t.tagName === 'FORM' || (t.tagName === 'BUTTON' && t.type === 'submit' && t.form)) return; // form & tombol submit ditangani handler submit (validasi data-require di sana)
     if (t.dataset.user) S.user = t.dataset.user;
     if (t.dataset.act) ACT[t.dataset.act](); else go(t.dataset.nav);
@@ -382,19 +440,31 @@
       </div>
     </div>` };
 
+  // KPI Overview: dihitung dari state (bukan angka tetap) supaya konsisten dengan badge inbox di sidebar dan tabel Requests
+  const KPIS = () => {
+    const done = S.st217 === 'healthy', inbox = inboxCount(S.user);
+    return [
+      ['Proyek saya', 1, 'Mobile Platform · private · sesuai assignment', 'projects', ''],
+      ['Request aktif', done ? 1 : 2, done ? '#208 running · #217 sudah terkirim' : `#217 tahap ${STG217[S.st217][2]} · #208 ${S.resumed ? 'running' : 'blocked'}`, 'requests', ''],
+      ['Butuh input Anda', inbox, inbox ? 'Ada keputusan / jawaban yang menunggu Anda' : 'Tidak ada yang menunggu Anda', 'inbox', inbox ? 'blue' : ''],
+      ['Terkirim', done ? 5 : 4, done ? '#217 selesai · 100% pengguna' : 'Bulan ini · 4 request selesai', 'deliv', ''],
+    ];
+  };
   SCREENS.overview = { no: '03', label: 'Overview', active: 'overview', crumb: 'My Workspace / Overview', user: 'Dimas', html: () => {
     const nx = next217(), s = STG217[S.st217];
     return `
-    ${h1('Overview', 'Tindakan berikutnya, progres, dan status pekerjaan Anda di Mobile Platform.')}
+    ${h1('Overview', 'Ringkasan pekerjaan Anda di Mobile Platform: yang perlu Anda putuskan, yang sedang berjalan, dan yang sudah terkirim.')}
+    <div class="grid g4 kpi">${KPIS().map(([t, n, d, nav, k]) => `<div class="card ${k}" data-nav="${nav}"><span class="eyebrow">${t}</span><b class="big">${n}</b><span class="small">${d}</span></div>`).join('')}</div>
     <div class="card ${NEXTCLS[S.st217] || 'soft'}" style="align-items:flex-start"><header><div><h3>Tindakan berikutnya</h3><p class="sub" style="font-size:13px">#217 · Biometric login (Face/Touch ID) · diperbarui ${UPD217[S.st217]}</p></div><div class="row">${RISK('High')}${pill(s[0], s[1], true)}</div></header>
       <p class="sub" style="font-size:13px">${nx[1]}</p>
       <footer>${btn(nx[2], S.st217 === 'clarify' ? 'primary' : 'secondary', nx[3])}<span class="small">Tahap: ${s[2]} · ${DONE217()}/13 node</span></footer></div>
     <div class="grid main-side">
       <div class="stack">
         <div class="card" style="cursor:pointer" data-nav="detail"><header><div><h3>#217 · progres</h3><p class="sub" style="font-size:13px">Initiator Dimas · run graph lengkap ada di halaman request</p></div>${btn('Buka #217', 'ghost', 'detail')}</header>${stepper(STEP217[S.st217], STEPSTATE217[S.st217])}</div>
-        <div class="card soft"><span class="eyebrow">Status pekerjaan</span>${[['Running', 'running', S.resumed ? 2 : 1], ['Needs input', 'needs', S.st217 === 'clarify' ? 1 : 0], ['Approval required', 'approval', (S.st217 === 'g1' || S.st217 === 'g2' || S.st217 === 'g3') ? 1 : 0], ['Blocked', 'blocked', S.resumed ? 0 : 1], ['Delivered', 'delivered', S.st217 === 'healthy' ? 5 : 4]].map(([l, k, n]) => `<div class="row between">${pill(l, k, true)}<b>${n}</b></div>`).join('')}</div>
+        <div class="card soft"><span class="eyebrow">Status #217</span>${(() => { const rows = [['Agent bekerja', 'running', ['build', 'verify', 'rework', 'reworkPr'].includes(S.st217) ? 1 : 0], ['Menunggu jawaban', 'needs', S.st217 === 'clarify' ? 1 : 0], ['Menunggu gate manusia', 'approval', ['g1', 'g2', 'g3'].includes(S.st217) ? 1 : 0], ['Canary', 'running', S.st217 === 'canary' ? 1 : 0], ['Selesai', 'delivered', S.st217 === 'healthy' ? 1 : 0]].filter(([, k, n]) => n); return (rows.length ? rows : [['Agent bekerja', 'running', 1]]).map(([l, k, n]) => `<div class="row between">${pill(l, k, true)}<b>${n}</b></div>`).join(''); })()}</div>
       </div>
       <div class="stack">
+        ${card('Mulai request', `<div class="stack" style="gap:10px"><button type="button" class="start" data-act="startPrd"><b>Upload PRD</b><span class="small">Lampirkan dokumen · agent mengekstrak kebutuhan menjadi spec</span></button><button type="button" class="start" data-nav="intake"><b>Deskripsikan request</b><span class="small">Tulis seperti chat · agent yang menerjemahkan</span></button></div>${note('blue', 'Tanpa setup agent manual — agent, policy, dan repo sudah dikonfigurasi admin per proyek.')}`, { sub: 'Dua cara masuk, jalur sama: validasi → spec → gate manusia' })}
         <div class="card teal"><header><div><h3>Agent yang bekerja</h3><p class="sub" style="font-size:13px">Peran operasional, bukan login</p></div></header>
           ${AG217().map(a => ev(...a)).join('')}</div>
       </div>

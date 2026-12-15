@@ -57,14 +57,59 @@ const DONE217 = () => NS217().filter(s => s === 'd').length;
 const RG_KIND = { d: ['done', 'Selesai', 'delivered', false], r: ['run', 'Berjalan', 'running', true], x: ['run rework', 'Perbaikan otomatis', 'needs', true], a: ['run', 'Tunggu persetujuan', 'approval', true], q: ['q', 'Antre', 'neutral', false], f: ['fail', 'Gagal', 'blocked', true] };
 const RG_LEGEND = () => `<div class="row" style="gap:10px">${pill('Selesai', 'delivered')}${pill('Berjalan', 'running', true)}${pill('Tunggu persetujuan', 'approval', true)}${pill('Antre', 'neutral')}${pill('Gagal', 'blocked', true)}<span class="small">Node kuning = gate manusia: agent hanya menyiapkan, tidak menyetujui.</span></div>`;
 // nodes: [label, judul, keterangan, 'gate'?] per 13 node, tersusun 3 lane × 4 kolom
-const runGraph = (nodes, states, extra = {}) => {
-  const nd = i => { const n = nodes[i], k = RG_KIND[states[i]]; return `<div class="nd ${k[0]} ${n[3] || ''}"><span class="num">${i + 1}</span><span class="eyebrow">${n[0]}</span><b>${n[1]}</b>${extra[i] ? `<span class="small">${extra[i]}</span>` : n[2] ? `<span class="small">${n[2]}</span>` : ''}${pill(k[1], k[2], k[3])}</div>`; };
+// sel (opsional): index node terpilih → node jadi bisa diklik (data-node) untuk panel Detail eksekusi
+const runGraph = (nodes, states, extra = {}, sel = null) => {
+  const nd = i => { const n = nodes[i], k = RG_KIND[states[i]]; return `<div class="nd ${k[0]} ${n[3] || ''} ${i === sel ? 'sel' : ''}" ${sel === null ? '' : `data-node="${i}" title="Klik untuk detail eksekusi"`}><span class="num">${i + 1}</span><span class="eyebrow">${n[0]}</span><b>${n[1]}</b>${extra[i] ? `<span class="small">${extra[i]}</span>` : n[2] ? `<span class="small">${n[2]}</span>` : ''}${pill(k[1], k[2], k[3])}</div>`; };
   const row = (lane, cells) => `<div class="lane">${lane}</div>${cells.map(c => c === null ? '<span></span>' : c).join('')}`;
   return `<div class="rg">${row('Intake → G1', [nd(0), nd(1), nd(2), nd(3)])}${row('Build → G2', [nd(4), `<div class="par"><span class="eyebrow">paralel · unit independen</span>${nd(5)}${nd(6)}</div>`, nd(7), nd(8)])}${row('Deploy → Done', [nd(9), nd(10), nd(11), nd(12)])}</div>`;
 };
 
 const STEP217 = { validate: 0, clarify: 1, g1: 2, build: 3, verify: 4, rework: 4, g2: 4, reworkPr: 3, g3: 5, canary: 6, healthy: 6, rollback: 5 };
 const STEPSTATE217 = { canary: ['done', 'done', 'done', 'done', 'done', 'done'], healthy: ['done', 'done', 'done', 'done', 'done', 'done'], rollback: ['done', 'done', 'done', 'done', 'done', 'now'] };
+
+// Status bar run graph: 4 kolom, semuanya turunan dari S.st217 (tidak ada angka tetap)
+const HUMAN217 = () => ({ clarify: ['Jawab klarifikasi', 'Dimas · 1 pertanyaan blocking'], g1: ['Setujui spec', 'Rina · G1 · hash terkunci'], g2: ['Setujui merge', 'Bagus · G2 · approver independen'], g3: ['Setujui rilis', 'Sari · G3 · canary 5%'], rollback: ['Insiden #220 → INTAKE', 'Dibuka otomatis · Dimas & Rina diberi tahu'] }[S.st217] || [S.st217 === 'healthy' ? 'Tidak ada · DONE' : 'Tidak ada', 'Agent bekerja sendiri · manusia diberi tahu']);
+const SBAR217 = () => { const h = HUMAN217(); return `<div class="grid g4 sbar">
+  <div><span class="eyebrow">Alur</span><b>Fully agentic</b><span class="small">High risk · 3 gate manusia (G1 · G2 · G3)</span></div>
+  <div><span class="eyebrow">Progres</span><b>${DONE217()} / 13 node selesai</b><span class="small">Tahap ${STG217[S.st217][2]} · state <code>${STATE217()}</code></span></div>
+  <div><span class="eyebrow">Aksi manusia</span><b>${h[0]}</b><span class="small">${h[1]}</span></div>
+  <div><span class="eyebrow">Workspace</span><b>${past('build') ? `Isolated · PR ${prNo()}` : 'Belum dibuat'}</b><span class="small">${past('build') ? 'Branch <code>agent/217</code> · sandbox tanpa secret production' : 'Dibuat saat BUILD dimulai'}</span></div>
+</div>`; };
+
+// Detail eksekusi per node. acts: [tahap, waktu, teks] — baris tampil bila past(tahap). demo hanya muncul untuk node yang sedang aktif.
+// [nama, warna, peran, jenis ev (AI/H/Sys), input, bukti, acts, langkah berikutnya, demo]
+const NDET217 = () => [
+  ['Dimas', 'teal', 'Initiator · manusia', 'H', 'Deskripsi request + lampiran PRD (<code>draft/PRD-login.pdf</code>)', '<code>request.md</code> · issue <code>#217</code> · label <code>agent-ok</code>', [['validate', '12 Des 10:02', 'Issue dibuka di repo <code>mobile-app</code>'], ['validate', '12 Des 10:15', 'Rina (maintainer) memberi label <code>agent-ok</code> — izin untuk agent']], 'Validation Agent memeriksa kelengkapan & risiko (read-only)', null],
+  ['Validation Agent', 'navy', 'Agent · read-only', 'AI', '<code>request.md</code> + konteks repo', '<code>validation.md</code> · <code>risk:high</code>', [['validate', '12 Des 10:16', 'Parsing ✓ · konteks repo ✓ · menilai risiko'], ['clarify', '12 Des 10:20', 'Selesai · menyentuh <code>auth/</code> → High · tidak ada gap blocking']], 'Analyst Agent grooming & pertanyaan klarifikasi', () => S.st217 === 'validate' ? btn('Jalankan validasi (simulasi)', 'primary', null, 'validated') : ''],
+  ['Analyst Agent', 'navy', 'Agent · menulis spec', 'AI', '<code>validation.md</code>', '<code>questions.md</code> · draft <code>spec.md</code>', [['clarify', '13 Des 16:20', '4 pertanyaan (1 blocking, 3 non-blocking) + rekomendasi'], ['g1', '14 Des 09:00', 'Jawaban Dimas diterima · AC final · Spec v1 diajukan ke G1']], 'Approver G1 (Rina) menyetujui spec — bukan agent', () => S.st217 === 'clarify' ? btn('Jawab klarifikasi', 'primary', 'clarify') : ''],
+  ['Rina', 'blue', 'Approver G1 · manusia', 'H', `Spec v${S.specVer} · <code>spec:${specHash()}</code>`, `R01 · approval terikat hash${S.specVer === 2 ? ' · v1 tidak disetujui (09:03), v2 diajukan (09:07)' : ''}`, [['g1', '14 Des 09:02', `Spec v${S.specVer} menunggu keputusan`], ['build', '14 Des 09:10', `Disetujui Rina · hash <code>spec:${specHash()}</code> tercatat`]], past('build') ? 'Design & kontrak · <code>plan.md</code> · <code>tasks.md</code>' : 'Keputusan G1: setujui / minta perubahan', () => S.st217 === 'g1' ? btn('Buka G1 (sebagai Rina)', 'primary', 'g1') : ''],
+  ['Design Agent', 'navy', 'Agent · perencana', 'AI', `Spec v${S.specVer} (approved)`, '<code>plan.md</code> · <code>tasks.md</code>', [['build', '14 Des 09:15', '4 unit (U-01..U-04) · kontrak antar unit disepakati · test-first']], 'Coding Agent per unit — Frontend & Backend paralel', null],
+  ['Coding Agent · Frontend', 'navy', 'Agent · U-01 U-03', 'AI', 'U-01 · U-03 + AC-01 · AC-03', `PR ${prNo()} · <code>__tests__/biometric.spec.ts</code>`, [['build', '14 Des 10:40', 'Mulai · test TC-01..TC-08 & TC-15..TC-19 ditulis lebih dulu'], ['verify', '14 Des 11:05', 'Selesai · unit test lolos · menunggu reviewer independen']], 'Reviewer independen (model berbeda) memeriksa diff', () => S.st217 === 'build' ? btn('Lanjutkan eksekusi (simulasi)', 'primary', null, 'next') : ''],
+  ['Coding Agent · Backend', 'navy', 'Agent · U-02 U-04', 'AI', 'U-02 · U-04 + AC-02 · AC-04', `PR ${prNo()} · <code>auth/pin-fallback.ts</code>`, [['build', '14 Des 10:40', 'Mulai · test TC-09..TC-14 & TC-20..TC-24 ditulis lebih dulu'], ['rework', '14 Des 11:31', 'TC-10 gagal → perbaikan otomatis 1 dari 2 · hanya U-02 · file test dikunci'], ['g2', '14 Des 11:35', 'Perbaikan lolos saat diulang'], ['reworkPr', '14 Des 12:30', 'Rework dari G2: hapus fragment PIN dari logging · hanya U-02']], 'QA Agent menjalankan protected checks', () => S.st217 === 'reworkPr' ? btn('Selesaikan rework (simulasi)', 'primary', null, 'reworkDone') : ''],
+  ['Reviewer + QA Agent', 'navy', 'Agent · model berbeda dari coder', 'AI', `PR ${prNo()} · diff vs AC`, 'R05–R08 · <code>test-report.md</code>', [['verify', '14 Des 11:20', 'Reviewer: 2 komentar minor diperbaiki · test tidak diubah'], ['verify', '14 Des 11:25', 'QA: E2E Playwright TC-01..TC-24 di preview env'], ['rework', '14 Des 11:31', 'TC-10 gagal'], ['g2', '14 Des 12:05', 'E2E 24/24 ✓ · evidence R05–R08 terdaftar'], ['reworkPr', '14 Des 12:50', 'Protected checks diulang: unit 61/61 · E2E 24/24']], 'Approver G2 independen (Bagus) memutuskan merge', () => (S.st217 === 'verify' || S.st217 === 'rework') ? btn('Lanjutkan eksekusi (simulasi)', 'primary', null, 'next') : ''],
+  ['Bagus', 'green', 'Approver G2 · manusia · independen', 'H', `PR ${prNo()} · commit <code>${commit()}</code>`, 'R09 · persetujuan terikat commit', [['g2', '14 Des 12:05', `PR ${prNo()} menunggu approver independen (≠ G1, ≠ initiator)`], ['g3', '14 Des 13:00', `Merge disetujui · commit <code>${commit()}</code>`]], past('g3') ? 'Staging pipeline' : 'Keputusan G2: setujui merge / minta rework', () => S.st217 === 'g2' ? btn('Buka G2 (sebagai Bagus)', 'primary', 'g2') : ''],
+  ['Staging pipeline', 'navy', 'Sistem · CI/GitOps', 'Sys', '<code>main</code> setelah merge', 'Artefak <code>sha256:7be1…c90d</code> ditandatangani', [['g3', '14 Des 13:10', 'Build + smoke test ✓ · staging lolos']], 'Approver G3 (Sari) menyetujui rilis canary', null],
+  ['Sari', 'amber', 'Approver G3 · manusia', 'H', 'Digest rilis + rencana canary', 'R10 · persetujuan rilis', [['g3', '14 Des 13:10', 'Menunggu keputusan rilis'], ['canary', '14 Des 13:30', 'Rilis canary 5% disetujui']], past('canary') ? 'Release Agent memicu canary lewat GitOps' : 'Keputusan G3: setujui rilis / tunda', () => S.st217 === 'g3' ? btn('Buka G3 (sebagai Sari)', 'primary', 'g3') : ''],
+  ['Release Agent', 'navy', 'Agent · GitOps saja', 'AI', 'Digest <code>sha256:7be1…c90d</code> · flag <code>biometric_login</code>', '<code>release.md</code>', [['canary', '14 Des 13:31', 'Canary 5% aktif · auto-rollback siaga (error > 2% / crash > 1%)'], ['healthy', '15 Des 13:31', 'Sehat 24 jam → 25% → 100% · DONE'], ['rollback', '14 Des 18:41', 'Error 3,8% > 2% → auto-rollback ke digest sebelumnya']], S.st217 === 'canary' ? 'Menunggu health check 24 jam' : S.st217 === 'rollback' ? 'Insiden #220 → INTAKE (request baru)' : 'Monitoring berjalan terus', () => S.st217 === 'canary' ? btn('Simulasikan: sehat 24 jam', 'primary', null, 'healthy') + btn('Simulasikan: gagal → rollback', 'secondary', null, 'rollback') : ''],
+  ['Monitoring', 'navy', 'Sistem', 'Sys', 'Login success rate · fallback PIN rate · error rate', 'Metrik canary · <code>release.md</code>', [['canary', '14 Des 13:31', 'Pantau metrik selama canary'], ['rollback', '14 Des 18:41', 'Health check gagal · issue insiden <code>#220</code> dibuka otomatis']], S.st217 === 'healthy' ? 'Selesai · bukti lengkap di Deliverables & Traceability' : 'Selesai bila canary sehat', () => S.st217 === 'healthy' ? btn('Lihat Deliverables', 'primary', 'deliv') : ''],
+];
+// Node aktif = node berjalan/perbaikan/menunggu persetujuan/gagal pertama; bila tidak ada → node terakhir
+const curNode217 = () => { const i = NS217().findIndex(c => 'rxaf'.includes(c)); return i < 0 ? 12 : i; };
+const EXEC217 = () => {
+  const i = S.selNode == null ? curNode217() : S.selNode, n = NODES217()[i], k = RG_KIND[NS217()[i]], d = NDET217()[i];
+  const acts = d[6].filter(a => past(a[0]));
+  const demo = d[8] ? d[8]() : '';
+  return `<section class="card" id="exec">
+    <header><div><h3>Detail eksekusi · node ${i + 1} — ${n[1]}</h3><p class="sub" style="font-size:13px">${n[0]}${n[3] === 'gate' ? ' · gate manusia — agent hanya menyiapkan, tidak menyetujui' : ''}</p></div><div class="row">${pill(k[1], k[2], k[3])}</div></header>
+    <div class="grid g2">
+      <div class="stack" style="gap:12px">
+        ${kv([['Dikerjakan oleh', `<span class="row" style="gap:8px">${av(d[0], d[1], 'sm')}<b style="font-weight:500">${d[0]}</b><span class="small">${d[2]}</span></span>`], ['Input', d[4]], ['Bukti / artefak', d[5]], ['Langkah berikutnya', d[7]]])}
+        ${demo ? card('Demo langkah ini', `<div class="row">${demo}</div><span class="small">Eksekusi disimulasikan — tidak ada aksi nyata. Di produk nyata langkah ini berjalan sendiri atau menunggu manusia di Inbox.</span>`, { cls: 'soft' }) : ''}
+      </div>
+      ${card('Aktivitas node', `<div class="tl">${acts.map(a => ev(d[3], a[2], '', a[1])).join('') || '<span class="small">Belum ada aktivitas — node masih antre.</span>'}</div>`, { cls: 'soft' })}
+    </div>
+  </section>`;
+};
 
 const TL217 = () => {
   const L = [];
@@ -241,7 +286,7 @@ SCREENS.detail = { no: '06', label: 'Request #217', active: 'requests', crumb: '
   return `
   ${h1('#217 · Biometric login (Face/Touch ID)', `Diajukan 12 Des 2026 · terakhir diperbarui ${UPD217[S.st217]}`, `<div class="row">${RISK('High')}${ST217PILL()}</div>`)}
   ${card('', stepper(STEP217[S.st217], STEPSTATE217[S.st217]))}
-  ${card('Run graph · siapa mengerjakan apa', runGraph(NODES217(), NS217(), EXTRA217()) + RG_LEGEND(), { sub: `${DONE217()} dari 13 node selesai · eksekusi disimulasikan untuk demo`, right: pill(`${DONE217()}/13`, 'info') })}
+  ${card('Run graph · siapa mengerjakan apa', SBAR217() + runGraph(NODES217(), NS217(), EXTRA217(), S.selNode == null ? curNode217() : S.selNode) + RG_LEGEND() + EXEC217(), { sub: `${DONE217()} dari 13 node selesai · klik node untuk melihat detail eksekusinya · eksekusi disimulasikan untuk demo`, right: pill(`${DONE217()}/13`, 'info') })}
   <div class="grid main-side">
     <div class="stack">
       ${card('Aktivitas terbaru', `<div class="tl">${TL217()}</div>`)}
