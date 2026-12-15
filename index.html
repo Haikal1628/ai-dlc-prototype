@@ -1,0 +1,407 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>AI-DLC Fully Agentic</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+  /* App shell: sidebar navy (5 menu), topbar (project scope, "lihat sebagai", user), body. Warna dari board FigJam */
+  :root {
+    color-scheme: light;
+    --navy: #1C2A44; --navy2: #2C3E63; --blue: #3B6DB6; --blue-bg: #E7EEF9; --blue-line: #C5D4EE;
+    --amber: #B9770E; --amber-bg: #FCEFCC; --amber-line: #EBCF8C;
+    --green: #2E8463; --green-bg: #E2F3E8; --green-line: #B9DECA;
+    --teal: #2C8C84; --teal-bg: #DDF1EE; --red: #C2504C; --red-bg: #FBE7E5; --red-line: #EBB8B4;
+    --page: #EEF1F7; --surface: #FFFFFF; --soft: #F5F7FB; --line: #DCE2EE;
+    --ink: #1C2A44; --ink2: #55627C; --mute: #8A94A8; --side-mute: #B9C4DA;
+    --font: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    --r: 12px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 var(--font); }
+  button { font: inherit; }
+  h1, h2, h3, h4, p { margin: 0; text-wrap: balance; }
+  h1 { font-size: 24px; font-weight: 700; }
+  h3 { font-size: 15px; font-weight: 600; }
+  .sub { color: var(--ink2); font-size: 14px; }
+  .small { font-size: 12px; color: var(--mute); }
+  .mono { font-family: var(--mono); font-size: 12.5px; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--soft); padding: 1px 5px; border-radius: 4px; }
+  .eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--mute); text-transform: uppercase; }
+  a { color: var(--blue); }
+
+  .app { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
+  .sb { background: var(--navy); color: var(--side-mute); padding: 20px 16px; display: flex; flex-direction: column; gap: 20px; position: sticky; top: 0; height: 100vh; }
+  .logo { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 600; font-size: 16px; }
+  .mark { width: 28px; height: 28px; border-radius: 8px; background: var(--blue); color: #fff; display: grid; place-items: center; font-weight: 700; }
+  .nav { display: flex; flex-direction: column; gap: 4px; }
+  .nav button { all: unset; display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; color: var(--side-mute); font-weight: 500; font-size: 14px; cursor: pointer; }
+  .nav button:hover { background: var(--navy2); color: #fff; }
+  .nav button.on { background: var(--navy2); color: #fff; font-weight: 600; }
+  .nav button .cnt { margin-left: auto; }
+  .sb .proj { margin-top: auto; display: flex; flex-direction: column; gap: 4px; }
+  .sb .proj .eyebrow { color: #8C9AB5; }
+  .sb .proj b { color: #fff; font-size: 14px; }
+  .sb .proj span { font-size: 12px; }
+  .userbox { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 600; font-size: 13px; }
+  .userbox small { display: block; color: var(--side-mute); font-weight: 400; font-size: 12px; }
+  .main { min-width: 0; display: flex; flex-direction: column; }
+  .top { height: 64px; background: var(--surface); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 16px; padding: 0 32px; color: var(--ink2); font-size: 13px; position: sticky; top: 0; z-index: 5; }
+  .sp { flex: 1; }
+  .scope { display: inline-flex; align-items: center; gap: 8px; background: var(--soft); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; color: var(--ink); font-weight: 500; white-space: nowrap; }
+  .act { display: flex; align-items: center; gap: 6px; }
+  .act .lbl { font-size: 12px; color: var(--mute); margin-right: 2px; }
+  .av { width: 28px; height: 28px; border-radius: 999px; display: inline-grid; place-items: center; color: #fff; font-weight: 600; font-size: 10px; flex: none; }
+  .av.lg { width: 32px; height: 32px; font-size: 12px; }
+  .av.sm { width: 24px; height: 24px; font-size: 9px; }
+  .act .av { cursor: pointer; opacity: .55; border: 0; }
+  .act .av.on, .act .av:hover { opacity: 1; }
+  .av.teal { background: var(--teal); } .av.blue { background: var(--blue); } .av.amber { background: var(--amber); } .av.navy { background: var(--navy); } .av.red { background: var(--red); } .av.green { background: var(--green); }
+  .body { padding: 28px 32px; display: flex; flex-direction: column; gap: 24px; padding-left: max(32px, env(safe-area-inset-left, 0px)); padding-right: max(32px, env(safe-area-inset-right, 0px)); }
+  .ph { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .ph .txt { flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: 4px; max-width: 860px; }
+
+  .grid { display: grid; gap: 16px; }
+  .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .main-side { grid-template-columns: minmax(0, 1fr) 400px; align-items: start; }
+  .side-main { grid-template-columns: 400px minmax(0, 1fr); align-items: start; }
+  .stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .tbl-wrap { overflow-x: auto; max-width: 100%; }
+  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .between { justify-content: space-between; }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .card.soft { background: var(--soft); }
+  .card.amber { background: var(--amber-bg); border-color: var(--amber-line); }
+  .card.green { background: var(--green-bg); border-color: var(--green-line); }
+  .card.blue { background: var(--blue-bg); }
+  .card.red { background: var(--red-bg); border-color: var(--red-line); }
+  .card.teal { background: var(--teal-bg); }
+  .card > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .card > header > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .card > footer { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; border-top: 1px solid var(--line); padding-top: 12px; }
+  .card.soft > footer, .card.amber > footer, .card.green > footer, .card.blue > footer, .card.red > footer { border-color: color-mix(in srgb, currentColor 18%, transparent); }
+
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; background: var(--soft); color: var(--ink2); }
+  .pill i { width: 6px; height: 6px; border-radius: 999px; background: currentColor; display: inline-block; }
+  .pill.running, .pill.info { background: var(--blue-bg); color: var(--blue); }
+  .pill.needs, .pill.approval, .pill.medium { background: var(--amber-bg); color: var(--amber); }
+  .pill.blocked, .pill.high { background: var(--red-bg); color: var(--red); }
+  .pill.delivered, .pill.low { background: var(--green-bg); color: var(--green); }
+  .pill.ai { background: var(--teal-bg); color: var(--teal); }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 14px; border-radius: 8px; border: 1px solid transparent; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap; color: var(--ink); background: var(--surface); border-color: var(--line); }
+  .btn:hover { filter: brightness(.96); }
+  .btn:focus-visible, .nav button:focus-visible, .act .av:focus-visible, .tr.click:focus-visible, .chip:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .btn.primary { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--blue); }
+  .btn.success { background: var(--green); color: #fff; border-color: var(--green); }
+  .btn.warn { background: var(--amber-bg); color: var(--amber); border-color: var(--amber-line); }
+  .btn.danger { background: var(--red); color: #fff; border-color: var(--red); }
+  .btn.disabled { background: var(--soft); color: var(--mute); cursor: not-allowed; }
+  .btn.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+
+  .note { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; font-size: 13px; border: 1px solid transparent; }
+  .note.amber { background: var(--amber-bg); border-color: var(--amber-line); color: #6E4708; }
+  .note.green { background: var(--green-bg); border-color: var(--green-line); color: #1F5C45; }
+  .note.red { background: var(--red-bg); border-color: var(--red-line); color: #7A2F2C; }
+  .note.blue { background: var(--blue-bg); color: #27497D; }
+  .note.teal { background: var(--teal-bg); color: #1B5D57; }
+  .note .ic { flex: none; width: 20px; height: 20px; border-radius: 999px; display: grid; place-items: center; background: currentColor; }
+  .note .ic span { color: #fff; font-size: 11px; font-weight: 700; }
+
+  .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; font-size: 13px; }
+  .kv dt { color: var(--mute); font-weight: 500; }
+  .kv dd { margin: 0; color: var(--ink); }
+  .tbl-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); background: var(--soft); padding: 10px 14px; font-weight: 600; white-space: nowrap; }
+  td { padding: 12px 14px; border-top: 1px solid var(--line); vertical-align: middle; }
+  tr.click { cursor: pointer; }
+  tr.click:hover td { background: var(--soft); }
+
+  .steps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; }
+  .step { position: relative; display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; font-size: 12px; color: var(--mute); padding-top: 2px; }
+  .step::before { content: ""; position: absolute; top: 11px; left: -50%; width: 100%; height: 2px; background: var(--line); }
+  .step:first-child::before { display: none; }
+  .step .dot { width: 24px; height: 24px; border-radius: 999px; display: grid; place-items: center; background: var(--surface); border: 2px solid var(--line); color: var(--mute); font-size: 11px; font-weight: 700; position: relative; z-index: 1; }
+  .step.done { color: var(--green); } .step.done::before { background: var(--green); } .step.done .dot { background: var(--green); border-color: var(--green); color: #fff; }
+  .step.now { color: var(--blue); font-weight: 600; } .step.now::before { background: var(--green); } .step.now .dot { background: var(--blue); border-color: var(--blue); color: #fff; box-shadow: 0 0 0 4px var(--blue-bg); }
+  .step small { font-size: 11px; color: var(--mute); font-weight: 500; }
+
+  .tl { display: flex; flex-direction: column; gap: 0; }
+  .ev { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; padding: 8px 0; align-items: start; font-size: 13px; }
+  .ev .who { width: 28px; height: 28px; border-radius: 999px; display: grid; place-items: center; font-size: 10px; font-weight: 700; color: #fff; background: var(--teal); }
+  .ev.human .who { background: var(--amber); } .ev.sys .who { background: var(--blue); } .ev.bad .who { background: var(--red); }
+  .ev .what b { font-weight: 600; }
+  .ev .what span { display: block; color: var(--ink2); }
+  .ev time { color: var(--mute); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+  .chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; font-weight: 500; cursor: pointer; color: var(--ink); }
+  .chip:hover { border-color: var(--blue-line); }
+  .chip.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .checks { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+  .checks li { list-style: none; display: flex; gap: 8px; align-items: center; }
+  .checks ul { margin: 0; padding: 0; }
+  .ok { color: var(--green); font-weight: 700; } .no { color: var(--red); font-weight: 700; }
+
+  .chain { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 20px; }
+  .chain .node { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; min-width: 0; }
+  .chain .node::after { content: "→"; position: absolute; right: -16px; top: 50%; transform: translateY(-50%); color: var(--mute); font-weight: 700; }
+  .chain .node:last-child::after { display: none; }
+  .chain .node b { font-size: 13px; }
+  .chain .node .gate { position: absolute; left: 14px; top: 100%; margin-top: 6px; white-space: nowrap; }
+  .chain { margin-bottom: 44px; }
+
+  .q { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; }
+  .q .n { width: 28px; height: 28px; border-radius: 8px; background: var(--navy); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 12px; }
+  .opts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .opt { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; background: var(--surface); }
+  .opt input { accent-color: var(--blue); margin: 0; }
+  .formerr { color: var(--red); font-size: 13px; font-weight: 500; }
+  .switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  .switch:first-of-type { border-top: 0; }
+  .switch input { width: 18px; height: 18px; accent-color: var(--green); flex: none; }
+  .switch b { display: block; font-weight: 600; }
+  .switch span { color: var(--ink2); }
+  .sw { display: inline-block; width: 36px; height: 20px; border-radius: 999px; background: var(--line); position: relative; flex: none; }
+  .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 999px; background: #fff; }
+  .sw.on { background: var(--green); } .sw.on::after { left: 18px; }
+  .drop { border: 1.5px dashed var(--blue-line); border-radius: 10px; padding: 24px; text-align: center; color: var(--ink2); background: var(--blue-bg); }
+  textarea, input[type=text] { width: 100%; font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--surface); color: var(--ink); resize: vertical; }
+
+  .tag { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: 14px; background: var(--navy); color: #fff; font-size: 11px; font-weight: 600; padding: 5px 10px; border-radius: 999px; opacity: .85; pointer-events: none; z-index: 20; }
+
+  .cover { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) 520px; gap: 40px; align-items: center; padding: 48px 56px; padding-left: max(56px, env(safe-area-inset-left, 0px)); padding-right: max(56px, env(safe-area-inset-right, 0px)); background: var(--page); }
+  .cover h1 { font-size: 44px; line-height: 1.1; letter-spacing: -.02em; }
+  .cover .lead { font-size: 17px; color: var(--ink2); max-width: 60ch; }
+  .flowlist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .flowlist li { list-style: none; display: flex; gap: 8px; }
+  .flowlist ul { margin: 0; padding: 0; }
+  .flowlist b { color: var(--mute); font-weight: 600; min-width: 28px; }
+  .login { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); background: var(--navy); }
+  .login .left { color: var(--side-mute); padding: 56px; display: flex; flex-direction: column; gap: 28px; justify-content: center; }
+  .login .left h2 { color: #fff; font-size: 30px; line-height: 1.2; max-width: 20ch; }
+  .login .right { display: grid; place-items: center; padding: 32px; padding-left: max(32px, env(safe-area-inset-left, 0px)); padding-right: max(32px, env(safe-area-inset-right, 0px)); background: linear-gradient(135deg, var(--navy2), var(--blue)); }
+  .login .card { width: 100%; max-width: 420px; }
+  /* Run graph: 3 lane (baris) × 4 kolom node; status lewat kelas .done .run .fail .q, gate = keputusan manusia */
+  .rg { display: grid; grid-template-columns: 132px repeat(4, minmax(0, 1fr)); gap: 22px 20px; align-items: stretch; }
+  .rg .lane { grid-column: 1; display: flex; align-items: center; justify-content: flex-end; text-align: right; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); border-right: 2px solid var(--line); padding-right: 10px; }
+  .rg .nd { position: relative; flex: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 12px 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; font-size: 12.5px; min-width: 0; }
+  .rg .nd::after, .rg .par::after { content: "→"; position: absolute; right: -16px; top: 50%; transform: translateY(-50%); color: var(--mute); font-weight: 700; }
+  .rg > :nth-child(5n)::after { display: none; }
+  .rg .nd .num { position: absolute; top: -9px; left: 10px; background: var(--navy); color: #fff; font-size: 10px; font-weight: 700; border-radius: 999px; padding: 0 7px; line-height: 16px; }
+  .rg .nd b { font-size: 13px; padding-top: 3px; }
+  .rg .nd .small { font-size: 11.5px; }
+  .rg .nd.gate { border-color: var(--amber-line); background: var(--amber-bg); }
+  .rg .nd.run { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-bg); }
+  .rg .nd.done { border-color: var(--green-line); }
+  .rg .nd.fail { border-color: var(--red-line); background: var(--red-bg); }
+  .rg .nd.q { opacity: .62; }
+  .rg .par { position: relative; display: flex; flex-direction: column; gap: 16px; padding-top: 14px; }
+  .rg .par > .eyebrow { position: absolute; top: 0; left: 0; }
+  .rg .par .nd { flex: none; }
+  .rg .par .nd::after { display: none; }
+  .center { display: grid; place-items: center; flex: 1; }
+  .denied { max-width: 560px; text-align: center; align-items: center; }
+
+  @media (max-width: 1000px) {
+    .app { grid-template-columns: 1fr; }
+    .sb { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; }
+    .nav { flex-direction: row; flex-wrap: wrap; flex: 1; }
+    .sb .proj { margin: 0; } .userbox { margin-left: auto; }
+    .top { padding: 10px 16px; height: auto; flex-wrap: wrap; }
+    .body { padding: 20px 16px; }
+    .cover, .login { grid-template-columns: 1fr; padding: 28px 20px; }
+    .cover h1 { font-size: 32px; }
+    .g2, .g3, .g4, .main-side, .side-main { grid-template-columns: 1fr; }
+    .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 14px; }
+    .step:nth-child(4)::before { display: none; }
+    .chain { grid-template-columns: 1fr; } .chain .node::after { content: "↓"; right: auto; left: 50%; top: auto; bottom: -16px; } .chain .node .gate { position: static; margin-top: 4px; white-space: normal; }
+    .rg { grid-template-columns: 1fr; }
+    .rg .lane { grid-column: 1; justify-content: flex-start; text-align: left; border-right: 0; border-bottom: 2px solid var(--line); padding: 0 0 4px; }
+    .rg .nd::after, .rg .par::after { content: "↓"; right: auto; left: 50%; top: auto; bottom: -17px; transform: none; }
+    .rg > :nth-child(5n)::after { display: inline; }
+  }
+</style>
+
+<div id="app"></div>
+<div class="tag" id="tag" hidden></div>
+
+<script>
+  // State & router
+  // S.st217 = tahap request utama demo (#217); urutan tahapnya di ST217 dan semua layar diturunkan darinya.
+  const S = { route: 'cover', user: 'Dimas', filter: 'Semua', st217: 'validate', specVer: 1, prVer: 1 };
+  const ST217 = ['validate', 'clarify', 'g1', 'build', 'verify', 'rework', 'g2', 'reworkPr', 'g3', 'canary', 'healthy', 'rollback'];
+  const past = k => ST217.indexOf(S.st217) >= ST217.indexOf(k);
+  const AP = () => ({ g1: past('build'), g2: past('g3'), g3: past('canary') });
+  const specHash = () => (S.specVer === 2 ? '4d8e…77c0' : '9f2c…41ab');
+  const commit = () => (S.prVer === 2 ? 'c7d21e9' : 'a41f9c2');
+  const prNo = () => (S.prVer === 2 ? '#221' : '#219');
+  const USERS = {
+    Dimas: { role: 'Project Member', cls: 'teal' },
+    Rina:  { role: 'Approver spec & merge (G1 · G2)', cls: 'blue' },
+    Bagus: { role: 'Approver merge risk High (G2)', cls: 'green' },
+    Sari:  { role: 'Approver rilis (G3)', cls: 'amber' },
+    'Pak Hendra': { role: 'Administrator', cls: 'navy' },
+  };
+  // Jumlah item yang butuh keputusan orang itu, dihitung dari state (bukan angka tetap)
+  const inboxCount = n => n === 'Dimas' ? (S.st217 === 'clarify' ? 1 : 0) + (S.resumed ? 0 : 1)
+    : n === 'Rina' ? (S.st217 === 'g1' ? 1 : 0) : n === 'Bagus' ? (S.st217 === 'g2' ? 1 : 0) : n === 'Sari' ? (S.st217 === 'g3' ? 1 : 0) : 0;
+  const NAV = [['overview', 'Overview'], ['projects', 'My Projects'], ['requests', 'Requests'], ['inbox', 'Inbox'], ['deliv', 'Deliverables']];
+  const inboxTarget = () => (S.user === 'Dimas' || S.user === 'Pak Hendra') ? 'inbox' : 'inboxR';
+  const go = id => { const sc = SCREENS[id]; if (!sc) return; if (sc.user) S.user = sc.user; S.route = id; render(); };
+  const asUser = (u, id) => { S.user = u; go(id); };
+
+  function render() {
+    const sc = SCREENS[S.route];
+    if (sc.bare) { app.innerHTML = sc.html(); tag.hidden = true; return; }
+    const u = Object.assign({ inbox: inboxCount(S.user) }, USERS[S.user] || USERS.Dimas);
+    const act =[['Dimas', 'inbox'], ['Rina', 'inboxR'], ['Bagus', 'g2'], ['Sari', 'g3'], ['Admin', 'admProj']].map(([n, id]) => `<button class="av ${USERS[n] ? USERS[n].cls : 'navy'} ${S.user === n || (n === 'Admin' && S.user === 'Pak Hendra') ? 'on' : ''}" title="Lihat sebagai ${n}" data-user="${n === 'Admin' ? 'Pak Hendra' : n}" data-nav="${id}">${n.slice(0, 2).toUpperCase()}</button>`).join('');
+    app.innerHTML = `
+      <div class="app">
+        <aside class="sb">
+          <div class="logo"><div class="mark">A</div>AI-DLC</div>
+          <nav class="nav">${NAV.map(([k, l]) => `<button class="${sc.active === k ? 'on' : ''}" data-nav="${k === 'inbox' ? inboxTarget() : k}">${l}${k === 'inbox' && u.inbox ? `<span class="cnt pill approval">${u.inbox}</span>` : ''}</button>`).join('')}</nav>
+          <div class="proj"><span class="eyebrow">Proyek aktif</span><b>${sc.project || 'Mobile Platform'}</b><span>${sc.projectSub || 'Project A · private · akses sesuai assignment'}</span></div>
+          <div class="userbox">${av(S.user, u.cls, 'lg')}<div>${S.user}<small>${u.role}</small></div></div>
+        </aside>
+        <div class="main">
+          <div class="top"><span>${sc.crumb || 'My Workspace'}</span><span class="sp"></span>
+            <span class="scope">🔒 ${sc.scope || 'Mobile Platform'} ▾</span>
+            ${sc.noAct ? '' : `<span class="act"><span class="lbl">Demo · lihat sebagai</span>${act}</span>`}
+          </div>
+          <div class="body">${S.flash ? note('green', S.flash, '✓') : ''}${sc.html()}</div>
+        </div>
+      </div>`;
+    S.flash = null;
+    tag.hidden = false; tag.textContent = `Layar ${sc.no} · ${sc.label || sc.crumb || ''}`;
+  }
+  // Aksi demo (di luar navigasi): mengubah S.st217 / S.specVer / S.prVer supaya semua layar ikut mencerminkan keputusan
+// Tahap "agent bekerja" (build → verify → rework → g2) disimulasikan dengan satu tombol; di produk nyata langkah ini jalan sendiri.
+  const NEXT217 = { build: ['verify', 'Implementasi U-01..U-04 selesai · reviewer independen dan QA Agent mulai memverifikasi'], verify: ['rework', 'TC-10 gagal · perbaikan otomatis 1 dari 2 dikerahkan ke unit terdampak'], rework: ['g2', 'Perbaikan lolos · E2E 24/24 · menunggu persetujuan merge (G2) dari Bagus'] };
+  const ACT = {
+    submit: () => { S.st217 = 'validate'; S.flash = 'Request tersimpan sebagai issue #217 di repo mobile-app · agent mulai memvalidasi'; go('validate'); },
+    validated: () => { S.st217 = 'clarify'; S.flash = 'Validasi selesai · Analyst Agent mengajukan 4 pertanyaan (1 blocking)'; go('clarify'); },
+    answer: () => { S.st217 = 'g1'; S.user = 'Dimas'; go('inbox'); },
+    g1: () => { S.st217 = 'build'; S.flash = `Spec v${S.specVer} #217 disetujui (G1) · masuk tahap BUILD`; asUser('Rina', 'inboxR'); },
+    g1Change: () => { S.specVer = 2; go('changes'); },
+    next: () => { const n = NEXT217[S.st217]; if (!n) return; S.st217 = n[0]; S.flash = n[1]; go('detail'); },
+    g2: () => { S.st217 = 'g3'; S.flash = `Merge ${prNo()} disetujui (G2) · staging pipeline selesai · menunggu G3 (Sari)`; asUser('Sari', 'g3'); },
+    g2Rework: () => { S.prVer = 2; S.st217 = 'reworkPr'; go('changes'); },
+    reworkDone: () => { S.st217 = 'g2'; S.flash = `PR v2 ${prNo()} siap · QA ulang 24/24 · butuh approval G2 baru`; asUser('Bagus', 'g2'); },
+    g3: () => { S.st217 = 'canary'; S.flash = 'Rilis #217 disetujui (G3) · canary 5% · auto-rollback siaga'; asUser('Dimas', 'release'); },
+    healthy: () => { S.st217 = 'healthy'; S.flash = 'Metrik canary sehat 24 jam · promosi 25% → 100% · DONE'; go('release'); },
+    rollback: () => { S.st217 = 'rollback'; S.flash = 'Health check gagal · auto-rollback dijalankan · issue insiden #220 dibuka otomatis'; go('release'); },
+    resume: () => { S.resumed = true; S.flash = '#208 dilanjutkan dengan izin tambahan'; go('requests'); },
+  };
+  document.addEventListener('click', e => {
+    const c = e.target.closest('[data-filter]'); if (c) { if (S.route === 'requests') S.filter = c.dataset.filter; else S.ifilter = c.dataset.filter; render(); return; }
+    const t = e.target.closest('[data-nav],[data-act]'); if (!t) return;
+    if (t.tagName === 'FORM' || (t.tagName === 'BUTTON' && t.type === 'submit' && t.form)) return; // form & tombol submit ditangani handler submit (validasi data-require di sana)
+    if (t.dataset.user) S.user = t.dataset.user;
+    if (t.dataset.act) ACT[t.dataset.act](); else go(t.dataset.nav);
+    window.scrollTo(0, 0);
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('tr.click')) go(e.target.dataset.nav); });
+  // Form demo: submit tidak dikirim ke mana pun, hanya menavigasi (wajib jawab dulu bila data-require)
+  document.addEventListener('submit', e => {
+    const f = e.target; if (!f.dataset.nav && !f.dataset.act) return; e.preventDefault();
+    if (f.dataset.require && !f.querySelector(`[name="${f.dataset.require}"]:checked`)) { const er = f.querySelector('.formerr'); if (er) { er.hidden = false; er.textContent = f.dataset.requireMsg; } return; }
+    S.answers = {}; f.querySelectorAll('input:checked').forEach(i => { S.answers[i.name] = i.value; });
+    f.dataset.act ? ACT[f.dataset.act]() : go(f.dataset.nav); window.scrollTo(0, 0);
+  });
+
+  // Helpers; semuanya mengembalikan string HTML
+  const av = (name, cls = 'teal', sz = '') => `<span class="av ${cls} ${sz}">${name.split(' ').map(s => s[0]).join('').slice(0, 2).toUpperCase()}</span>`;
+  const pill = (label, kind = 'neutral', dot = false) => `<span class="pill ${kind}">${dot ? '<i></i>' : ''}${label}</span>`;
+  const btn = (label, kind = 'secondary', nav, act) => `<button class="btn ${kind}" ${nav ? `data-nav="${nav}"` : ''} ${act ? `data-act="${act}"` : ''}>${label}</button>`;
+  const chip = (label, nav, on) => `<button class="chip ${on ? 'on' : ''}" ${nav ? `data-nav="${nav}"` : ''}>${label}</button>`;
+  const note = (kind, html, ic = '!') => `<div class="note ${kind}"><span class="ic"><span>${ic}</span></span><div>${html}</div></div>`;
+  const h1 = (title, sub, right) => `<div class="ph"><div class="txt"><h1>${title}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}</div>${right || ''}</div>`;
+  const card = (title, body, o = {}) => `<section class="card ${o.cls || ''}">${title ? `<header><div><h3>${title}</h3>${o.sub ? `<p class="sub" style="font-size:13px">${o.sub}</p>` : ''}</div>${o.right || ''}</header>` : ''}${body || ''}${o.foot ? `<footer>${o.foot}</footer>` : ''}</section>`;
+  const kv = pairs => `<dl class="kv">${pairs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+  const table = (headers, rows, o = {}) => `<div class="tbl-wrap"><table>${headers ? `<thead><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.map(r => `<tr ${r.nav ? `class="click" data-nav="${r.nav}" tabindex="0"` : ''}>${(r.cells || r).map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const checks = (items, okSym = '✓') => `<ul class="checks">${items.map(i => `<li><span class="${i.ok === false ? 'no' : 'ok'}">${i.ok === false ? '✕' : okSym}</span><span>${i.text || i}</span></li>`).join('')}</ul>`;
+  const STEPS = ['Request', 'Clarify', 'Spec · G1', 'Build', 'Merge · G2', 'Rilis · G3'];
+  const stepper = (cur, states) => `<div class="steps">${STEPS.map((s, i) => { const st = states ? states[i] : (i < cur ? 'done' : i === cur ? 'now' : ''); return `<div class="step ${st}"><span class="dot">${st === 'done' ? '✓' : i + 1}</span>${s}<small>${['INTAKE', 'GROOMING', 'SPEC REVIEW', 'BUILD', 'VERIFY', 'DEPLOY'][i]}</small></div>`; }).join('')}</div>`;
+  const ev = (who, title, text, time, cls = '') => { const m = { AI: ['AI', ''], H: ['OR', 'human'], Sys: ['SYS', 'sys'], X: ['!', 'bad'] }[who] || ['AI', '']; return `<div class="ev ${m[1]} ${cls}"><span class="who">${m[0]}</span><div class="what"><b>${title}</b>${text ? `<span>${text}</span>` : ''}</div>${time ? `<time>${time}</time>` : ''}</div>`; };
+  const chain = nodes => `<div class="chain">${nodes.map(n => `<div class="node">${n.gate ? `<span class="gate">${n.gate}</span>` : ''}<span class="eyebrow">${n.k}</span><b>${n.t}</b>${n.d ? `<span class="small">${n.d}</span>` : ''}</div>`).join('')}</div>`;
+  const RISK = t => pill(t, t.toLowerCase());
+
+  // Layar 00–03
+  const DEMO = ['01 Login SSO', '02 My Projects', '03 Overview', '04 Requests', '05 New request #217', '06 Request #217 · run graph', '07 Validasi #217', '08 Inbox', '09 Klarifikasi #217', '10 G1 · Setujui spec', '11 Build & verify · run graph', '12 G2 · Setujui merge', '13 G3 · Setujui rilis', '14 Rilis & monitoring', '15 Deliverables', '16 Traceability', '17 Jalur Low risk', '18 Perubahan diminta', '19 Blocked & recovery', '20 Access denied', '21 Admin · Projects', '22 Admin · Policy', '23 Audit controls'];
+  const LEGEND = [['Biru', 'AI / sistem bekerja', 'blue'], ['Kuning', 'Keputusan manusia (gate, klarifikasi)', 'amber'], ['Hijau', 'Terverifikasi · bukti & evidence', 'green']];
+  Object.assign(window, { SCREENS: window.SCREENS || {} }, {
+    H: { av, pill, btn, chip, note, h1, card, kv, table, checks, stepper, ev, chain, RISK, STEPS, go, S, USERS, ST217, past, AP, specHash, commit, prNo, inboxCount },
+  });
+  SCREENS.cover = { no: '00', label: 'Cover', bare: true, html: () => `
+    <div class="cover">
+      <div class="stack" style="gap:22px">
+        <div class="row"><div class="logo" style="color:var(--ink)"><div class="mark">A</div>AI-DLC</div>${pill('Prototipe · 23 layar', 'info')}</div>
+        <h1>AI-DLC<br>Fully Agentic</h1>
+        <p class="lead">Prototipe workspace internal: dari request sampai deploy, manusia hanya muncul untuk menjawab pertanyaan dan memutuskan di gerbang (G1 setujui spec · G2 setujui merge · G3 setujui rilis). Satu request (#217) diikuti dari intake sampai monitoring, plus jalur ketika ada yang tidak beres: rework otomatis, perubahan diminta, rollback, dan blocked. Sumber kebenaran adalah repo: issue, spec, dan PR di GitHub — layar ini hanya tampilan di atasnya. Klik mulai dan ikuti alur demo; semua nama dan angka fiktif.</p>
+        <div class="grid g3">${LEGEND.map(([c, d, k]) => `<div class="card ${k}" style="padding:14px 16px"><span class="eyebrow" style="color:inherit">${c}</span><b style="font-size:14px">${d}</b></div>`).join('')}</div>
+        <div class="row">${btn('Mulai demo →', 'primary', 'login')}<span class="small">±5–10 menit · cocok untuk diskusi mentor Rabu 16 Des 2026</span></div>
+        <span class="small">Sumber: dokumen riset "AI-DLC Fully Agentic" (Des 2026) + board FigJam "AI-DLC — Enterprise Concept — Discussion Board" · Tidak ada data perusahaan asli di prototipe.</span>
+      </div>
+      <div class="card" style="padding:24px"><header><div><h3>Alur demo</h3><p class="sub" style="font-size:13px">Urutan layar yang dianjurkan; setiap layar bisa dibuka langsung dari menu.</p></div></header><ul class="flowlist">${DEMO.map((d, i) => `<li><b>${String(i + 1).padStart(2, '0')}</b>${d}</li>`).join('')}</ul></div>
+    </div>` };
+
+  SCREENS.login = { no: '01', label: 'Login SSO', bare: true, html: () => `
+    <div class="login">
+      <div class="left"><div class="logo"><div class="mark">A</div>AI-DLC</div><h2>Dari request sampai deploy, manusia hanya menjawab pertanyaan dan memutuskan di gerbang.</h2>
+        <div class="row">${['Request', 'Clarify', 'Plan', 'Build', 'Verify', 'Release'].map((s, i) => `<span class="pill ${i === 2 || i === 4 || i === 5 ? 'approval' : 'running'}">${s}${i === 2 || i === 4 || i === 5 ? ' · G' + (i === 2 ? 1 : i === 4 ? 2 : 3) : ''}</span>`).join('')}</div>
+        <p class="small" style="max-width:48ch">Agent AI adalah peran operasional, bukan login. Semua akses memakai akun manusia via SSO dengan scope proyek.</p></div>
+      <div class="right"><div class="card" style="gap:16px">
+        <div class="logo" style="color:var(--ink)"><div class="mark">A</div>AI-DLC</div>
+        <div><h3 style="font-size:20px">Masuk</h3><p class="sub">Gunakan akun SSO perusahaan. Scope proyek mengikuti assignment Anda.</p></div>
+        ${btn('Lanjutkan dengan SSO', 'primary', 'projects')}
+        <hr style="border:0;border-top:1px solid var(--line)">
+        <div class="stack" style="gap:8px;font-size:12.5px;color:var(--ink2)">${checks(['Sesi SSO berdurasi terbatas', 'Default deny: proyek lain tidak terlihat', 'Tidak ada login untuk agent AI'])}</div>
+        <span class="small">Demo · masuk sebagai Dimas (Project Member, Mobile Platform)</span>
+      </div></div>
+    </div>` };
+
+  SCREENS.projects = { no: '02', label: 'My Projects', active: 'projects', crumb: 'My Workspace / My Projects', user: 'Dimas', html: () => `
+    ${h1('My Projects', 'Hanya proyek aktif yang ditugaskan kepada Anda yang tampil. Akses ke proyek lain ditolak secara default.', btn('Minta akses proyek', 'secondary'))}
+    <div class="grid g4">${[['1', 'Proyek ditugaskan'], ['3', 'Request aktif'], ['1', 'Perlu tindakan saya'], ['4', 'Delivered bulan ini']].map(([n, l]) => `<div class="card" style="padding:18px;gap:2px"><b style="font-size:28px">${n}</b><span class="sub" style="font-size:13px">${l}</span></div>`).join('')}</div>
+    <div class="grid main-side">
+      <div class="card" style="gap:20px">
+        <div class="row" style="align-items:flex-start"><span class="mark" style="background:var(--blue-bg);color:var(--blue);width:48px;height:48px;border-radius:10px;font-size:15px">MP</span><div class="stack" style="gap:4px"><div class="row" style="gap:8px"><h3 style="font-size:18px">Mobile Platform</h3>${pill('Private', 'neutral')}${pill('Aktif', 'delivered')}</div><span class="sub" style="font-size:13px">Project A · Repo diizinkan: mobile-app (GitHub) · Risk policy: default · Models: approved list · Token agent: fine-grained per repo</span></div></div>
+        <hr style="border:0;border-top:1px solid var(--line)">
+        <div class="stack" style="gap:6px"><span class="eyebrow">Peran Anda</span><div class="row" style="gap:12px">${pill('Project Member · request initiator', 'info')}<span class="sub" style="max-width:60ch">Bisa kirim request / PRD, jawab klarifikasi, pantau progres. Tidak perlu mengelola agent.</span></div></div>
+        <div class="stack" style="gap:6px"><span class="eyebrow">Anggota & approver</span><div class="row" style="gap:24px">${[['Dimas', 'Member', 'teal'], ['Rina', 'Approver spec & merge (G1 · G2)', 'blue'], ['Bagus', 'Approver merge risk High (G2)', 'green'], ['Sari', 'Approver rilis (G3)', 'amber']].map(([n, r, c]) => `<span class="row" style="gap:8px">${av(n, c, 'sm')}<b style="font-weight:500;font-size:13px">${n}</b><span class="sub" style="font-size:12px">${r}</span></span>`).join('')}</div></div>
+        <footer style="justify-content:space-between">${btn('Buka proyek →', 'primary', 'overview')}<span class="small">Onboarding selesai: daftarkan → hubungkan → tetapkan → validasi → aktifkan</span></footer>
+      </div>
+      <div class="stack">
+        <div class="card" style="align-items:flex-start"><span class="av red" style="border-radius:8px;width:24px;height:24px">!</span><h3>Proyek lain tidak tampil</h3><p class="sub" style="font-size:13px">Project B · Payment System tidak muncul karena Anda bukan anggota. Mengetahui ID/URL proyek tidak memberi akses; API, pencarian, file, dan notifikasi ikut dibatasi.</p>${btn('Coba buka tautan Project B', 'warn', 'denied')}<span class="small">TC-01 · negative access test</span></div>
+        <div class="card soft"><span class="eyebrow">Status pekerjaan</span>${[['Running', 'running', 1], ['Needs input', 'needs', 1], ['Approval required', 'approval', 1], ['Blocked', 'blocked', 1], ['Delivered', 'delivered', 4]].map(([l, k, n]) => `<div class="row between">${pill(l, k, true)}<b>${n}</b></div>`).join('')}</div>
+      </div>
+    </div>` };
+
+  SCREENS.overview = { no: '03', label: 'Overview', active: 'overview', crumb: 'My Workspace / Overview', user: 'Dimas', html: () => {
+    const nx = next217(), s = STG217[S.st217];
+    return `
+    ${h1('Overview', 'Tindakan berikutnya, progres, dan status pekerjaan Anda di Mobile Platform.')}
+    <div class="card ${NEXTCLS[S.st217] || 'soft'}" style="align-items:flex-start"><header><div><h3>Tindakan berikutnya</h3><p class="sub" style="font-size:13px">#217 · Biometric login (Face/Touch ID) · diperbarui ${UPD217[S.st217]}</p></div><div class="row">${RISK('High')}${pill(s[0], s[1], true)}</div></header>
+      <p class="sub" style="font-size:13px">${nx[1]}</p>
+      <footer>${btn(nx[2], S.st217 === 'clarify' ? 'primary' : 'secondary', nx[3])}<span class="small">Tahap: ${s[2]} · ${DONE217()}/13 node</span></footer></div>
+    <div class="grid main-side">
+      <div class="stack">
+        <div class="card" style="cursor:pointer" data-nav="detail"><header><div><h3>#217 · progres</h3><p class="sub" style="font-size:13px">Initiator Dimas · run graph lengkap ada di halaman request</p></div>${btn('Buka #217', 'ghost', 'detail')}</header>${stepper(STEP217[S.st217], STEPSTATE217[S.st217])}</div>
+        <div class="card soft"><span class="eyebrow">Status pekerjaan</span>${[['Running', 'running', S.resumed ? 2 : 1], ['Needs input', 'needs', S.st217 === 'clarify' ? 1 : 0], ['Approval required', 'approval', (S.st217 === 'g1' || S.st217 === 'g2' || S.st217 === 'g3') ? 1 : 0], ['Blocked', 'blocked', S.resumed ? 0 : 1], ['Delivered', 'delivered', S.st217 === 'healthy' ? 5 : 4]].map(([l, k, n]) => `<div class="row between">${pill(l, k, true)}<b>${n}</b></div>`).join('')}</div>
+      </div>
+      <div class="stack">
+        <div class="card teal"><header><div><h3>Agent yang bekerja</h3><p class="sub" style="font-size:13px">Peran operasional, bukan login</p></div></header>
+          ${AG217().map(a => ev(...a)).join('')}</div>
+      </div>
+    </div>`;
+  } };
+</script>
+<script src="screens-b.js"></script>
+<script src="screens-c.js"></script>
+<script src="screens-d.js"></script>
+<script>render();</script>
