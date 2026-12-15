@@ -190,16 +190,15 @@
   .drop { border: 1.5px dashed var(--blue-line); border-radius: 10px; padding: 24px; text-align: center; color: var(--ink2); background: var(--blue-bg); }
   textarea, input[type=text] { width: 100%; font: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--surface); color: var(--ink); resize: vertical; }
 
-  /* Label "Layar XX" hidup di sidebar (bawah userbox) supaya tidak menutupi konten — sebelumnya fixed di kanan bawah dan menimpa node 13 run graph */
-  .tag { display: inline-block; align-self: flex-start; background: var(--navy2); color: var(--side-mute); font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 999px; pointer-events: none; }
 
   .cover { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) 520px; gap: 40px; align-items: center; padding: 48px 56px; padding-left: max(56px, env(safe-area-inset-left, 0px)); padding-right: max(56px, env(safe-area-inset-right, 0px)); background: var(--page); }
   .cover h1 { font-size: 44px; line-height: 1.1; letter-spacing: -.02em; }
   .cover .lead { font-size: 17px; color: var(--ink2); max-width: 60ch; }
-  .flowlist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; font-size: 13px; font-variant-numeric: tabular-nums; }
-  .flowlist li { list-style: none; display: flex; gap: 8px; }
-  .flowlist ul { margin: 0; padding: 0; }
-  .flowlist b { color: var(--mute); font-weight: 600; min-width: 28px; }
+  /* Alur demo di cover: collapsed by default (details), tanpa nomor urut */
+  .demo summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--blue); }
+  .demo[open] summary { margin-bottom: 6px; }
+  .flowlist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; margin: 0; padding: 0; font-size: 13px; }
+  .flowlist li { list-style: none; }
   .login { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); background: var(--navy); }
   .login .left { color: var(--side-mute); padding: 56px; display: flex; flex-direction: column; gap: 28px; justify-content: center; }
   .login .left h2 { color: #fff; font-size: 30px; line-height: 1.2; max-width: 20ch; }
@@ -252,12 +251,10 @@
 </style>
 
 <div id="app"></div>
-<div class="tag" id="tag" hidden></div>
 
 <script>
   // State & router
   // S.st217 = tahap request utama demo (#217); urutan tahapnya di ST217 dan semua layar diturunkan darinya.
-  const tag = document.getElementById('tag'); // referensi tetap: elemen ini dipindah ke dalam sidebar tiap render, global via id tidak bisa dipakai
   const S = { route: 'cover', user: 'Dimas', filter: 'Semua', st217: 'validate', specVer: 1, prVer: 1, selNode: null, reason: {} }; // reason = alasan keputusan per gate (g1/g2/g3) dari input demo; selNode = node run graph yang dipilih (null = otomatis node aktif)
   const ST217 = ['validate', 'clarify', 'g1', 'build', 'verify', 'rework', 'g2', 'reworkPr', 'g3', 'canary', 'healthy', 'rollback'];
   const past = k => ST217.indexOf(S.st217) >= ST217.indexOf(k);
@@ -310,7 +307,7 @@
 
   function render() {
     const sc = SCREENS[S.route];
-    if (sc.bare) { app.innerHTML = sc.html(); tag.hidden = true; return; }
+    if (sc.bare) { app.innerHTML = sc.html(); return; }
     const u = Object.assign({ inbox: inboxCount(S.user) }, USERS[S.user] || USERS.Dimas);
     const act =[['Dimas', 'inbox'], ['Rina', 'inboxR'], ['Bagus', 'g2'], ['Sari', 'g3'], ['Admin', 'admProj']].map(([n, id]) => `<button class="av ${USERS[n] ? USERS[n].cls : 'navy'} ${S.user === n || (n === 'Admin' && S.user === 'Pak Hendra') ? 'on' : ''}" title="Lihat sebagai ${n}" data-user="${n === 'Admin' ? 'Pak Hendra' : n}" data-nav="${id}">${n.slice(0, 2).toUpperCase()}</button>`).join('');
     app.innerHTML = `
@@ -330,8 +327,6 @@
         </div>
       </div>`;
     S.flash = null;
-    tag.hidden = false; tag.textContent = `Layar ${sc.no} · ${sc.label || sc.crumb || ''}`;
-    app.querySelector('.sb').appendChild(tag); // tag pindah ke sidebar (lihat .tag di CSS)
   }
   // Aksi demo (di luar navigasi): mengubah S.st217 / S.specVer / S.prVer supaya semua layar ikut mencerminkan keputusan
 // Tahap "agent bekerja" (build → verify → rework → g2) disimulasikan dengan satu tombol; di produk nyata langkah ini jalan sendiri.
@@ -383,14 +378,14 @@
   const kv = pairs => `<dl class="kv">${pairs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
   const table = (headers, rows, o = {}) => `<div class="tbl-wrap"><table>${headers ? `<thead><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.map(r => `<tr ${r.nav ? `class="click" data-nav="${r.nav}" tabindex="0"` : ''}>${(r.cells || r).map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   const checks = (items, okSym = '✓') => `<ul class="checks">${items.map(i => `<li><span class="${i.ok === false ? 'no' : 'ok'}">${i.ok === false ? '✕' : okSym}</span><span>${i.text || i}</span></li>`).join('')}</ul>`;
-  const STEPS = ['Request', 'Clarify', 'Spec · G1', 'Build', 'Merge · G2', 'Rilis · G3'];
-  const stepper = (cur, states) => `<div class="steps">${STEPS.map((s, i) => { const st = states ? states[i] : (i < cur ? 'done' : i === cur ? 'now' : ''); return `<div class="step ${st}"><span class="dot">${st === 'done' ? '✓' : i + 1}</span>${s}<small>${['INTAKE', 'GROOMING', 'SPEC REVIEW', 'BUILD', 'VERIFY', 'DEPLOY'][i]}</small></div>`; }).join('')}</div>`;
+  const STEPS = ['Request', 'Clarify', 'Setujui spec', 'Build', 'Setujui merge', 'Setujui rilis']; // keputusan dulu, kode gate kecil di belakang (lihat <small>)
+  const stepper = (cur, states) => `<div class="steps">${STEPS.map((s, i) => { const st = states ? states[i] : (i < cur ? 'done' : i === cur ? 'now' : ''); return `<div class="step ${st}"><span class="dot">${st === 'done' ? '✓' : i + 1}</span>${s}<small>${['INTAKE', 'GROOMING', 'SPEC REVIEW · G1', 'BUILD', 'VERIFY · G2', 'DEPLOY · G3'][i]}</small></div>`; }).join('')}</div>`;
   const ev = (who, title, text, time, cls = '') => { const m = { AI: ['AI', ''], H: ['OR', 'human'], Sys: ['SYS', 'sys'], X: ['!', 'bad'] }[who] || ['AI', '']; return `<div class="ev ${m[1]} ${cls}"><span class="who">${m[0]}</span><div class="what"><b>${title}</b>${text ? `<span>${text}</span>` : ''}</div>${time ? `<time>${time}</time>` : ''}</div>`; };
   const chain = nodes => `<div class="chain">${nodes.map(n => `<div class="node">${n.gate ? `<span class="gate">${n.gate}</span>` : ''}<span class="eyebrow">${n.k}</span><b>${n.t}</b>${n.d ? `<span class="small">${n.d}</span>` : ''}</div>`).join('')}</div>`;
   const RISK = t => pill(t, t.toLowerCase());
 
   // Layar 00–03
-  const DEMO = ['01 Login SSO', '02 My Projects', '03 Overview', '04 Requests', '05 New request #217', '06 Request #217 · run graph', '07 Validasi #217', '08 Inbox', '09 Klarifikasi #217', '10 G1 · Setujui spec', '11 Build & verify · run graph', '12 G2 · Setujui merge', '13 G3 · Setujui rilis', '14 Rilis & monitoring', '15 Deliverables', '16 Traceability', '17 Jalur Low risk', '18 Perubahan diminta', '19 Blocked & recovery', '20 Access denied', '21 Admin · Projects', '22 Admin · Policy', '23 Audit controls'];
+  const DEMO = ['Login SSO', 'My Projects', 'Overview', 'Requests', 'New request #217', 'Request #217 · run graph', 'Validasi #217', 'Inbox', 'Klarifikasi #217', 'Setujui spec · G1', 'Build & verify · run graph', 'Setujui merge · G2', 'Setujui rilis · G3', 'Rilis & monitoring', 'Deliverables', 'Traceability', 'Jalur Low risk', 'Perubahan diminta', 'Blocked & recovery', 'Access denied', 'Admin · Projects', 'Admin · Policy', 'Audit controls'];
   const LEGEND = [['Biru', 'AI / sistem bekerja', 'blue'], ['Kuning', 'Keputusan manusia (gate, klarifikasi)', 'amber'], ['Hijau', 'Terverifikasi · bukti & evidence', 'green']];
   Object.assign(window, { SCREENS: window.SCREENS || {} }, {
     H: { av, pill, btn, chip, note, h1, card, kv, table, checks, stepper, ev, chain, RISK, STEPS, go, S, USERS, ST217, past, AP, specHash, commit, prNo, inboxCount },
@@ -405,7 +400,7 @@
         <div class="row">${btn('Mulai demo →', 'primary', 'login')}<span class="small">±5–10 menit · cocok untuk diskusi mentor Rabu 16 Des 2026</span></div>
         <span class="small">Sumber: dokumen riset "AI-DLC Fully Agentic" (Des 2026) + board FigJam "AI-DLC — Enterprise Concept — Discussion Board" · Tidak ada data perusahaan asli di prototipe.</span>
       </div>
-      <div class="card" style="padding:24px"><header><div><h3>Alur demo</h3><p class="sub" style="font-size:13px">Urutan layar yang dianjurkan; setiap layar bisa dibuka langsung dari menu.</p></div></header><ul class="flowlist">${DEMO.map((d, i) => `<li><b>${String(i + 1).padStart(2, '0')}</b>${d}</li>`).join('')}</ul></div>
+      <div class="card" style="padding:18px 24px"><details class="demo"><summary>Lihat alur demo</summary><p class="sub" style="font-size:13px;margin:8px 0 10px">Urutan layar yang dianjurkan; setiap layar bisa dibuka langsung dari menu.</p><ul class="flowlist">${DEMO.map(d => `<li>${d}</li>`).join('')}</ul></details></div>
     </div>` };
 
   SCREENS.login = { no: '01', label: 'Login SSO', bare: true, html: () => `

@@ -39,9 +39,9 @@ const NS217 = () => ({
   validate: 'drqqqqqqqqqqq', clarify: 'ddrqqqqqqqqqq', g1: 'dddaqqqqqqqqq', build: 'dddddrrqqqqqq', verify: 'dddddddrqqqqq', rework: 'ddddddxfqqqqq', g2: 'ddddddddaqqqq', reworkPr: 'ddddddxrqqqqq', g3: 'ddddddddddaqq', canary: 'dddddddddddrq', healthy: 'ddddddddddddr', rollback: 'dddddddddddfr',
 })[S.st217].split('');
 const NODES217 = () => [
-  ['Request', 'Issue #217', 'label agent-ok'], ['Validasi', 'Validation run', 'read-only'], ['Grooming', 'Analyst Agent', '4 pertanyaan · 1 blocking'], ['G1 · Setujui spec', `Spec v${S.specVer}`, specHash(), 'gate'],
-  ['Design & kontrak', 'plan.md · tasks.md', 'U-01..U-04'], ['Frontend agent', 'U-01 · U-03', 'test ditulis dulu'], ['Backend agent', 'U-02 · U-04', 'test ditulis dulu'], ['QA & reviewer independen', 'TC-01..TC-24', 'model berbeda'], ['G2 · Setujui merge', `PR ${prNo()}`, commit(), 'gate'],
-  ['Staging pipeline', 'Smoke test', 'artefak ditandatangani'], ['G3 · Setujui rilis', 'Canary 5%', 'flag biometric_login', 'gate'], ['Canary rollout', '5% → 25% → 100%', 'auto-rollback siaga'], ['Monitoring', 'Login success · error rate', 'insiden → INTAKE'],
+  ['Request', 'Issue #217', 'label agent-ok'], ['Validasi', 'Validation run', 'read-only'], ['Grooming', 'Analyst Agent', '4 pertanyaan · 1 blocking'], ['Setujui spec · G1', `Spec v${S.specVer}`, specHash(), 'gate'],
+  ['Design & kontrak', 'plan.md · tasks.md', 'U-01..U-04'], ['Frontend agent', 'U-01 · U-03', 'test ditulis dulu'], ['Backend agent', 'U-02 · U-04', 'test ditulis dulu'], ['QA & reviewer independen', 'TC-01..TC-24', 'model berbeda'], ['Setujui merge · G2', `PR ${prNo()}`, commit(), 'gate'],
+  ['Staging pipeline', 'Smoke test', 'artefak ditandatangani'], ['Setujui rilis · G3', 'Canary 5%', 'flag biometric_login', 'gate'], ['Canary rollout', '5% → 25% → 100%', 'auto-rollback siaga'], ['Monitoring', 'Login success · error rate', 'insiden → INTAKE'],
 ];
 const EXTRA217 = () => ({
   validate: { 1: 'Parsing ✓ · konteks repo ✓ · risiko: berjalan' },
@@ -122,7 +122,7 @@ const TL217 = () => {
   if (S.st217 === 'clarify') { L.push(ev('AI', 'Analyst Agent · menunggu', '1 pertanyaan blocking belum dijawab — spec belum final, tidak ada build', '—')); return L.join(''); }
   L.push(ev('H', 'Dimas · jawab klarifikasi', `Blocking: <b>${(S.answers && S.answers.q3) || 'Kunci sementara 15 menit'}</b> · 3 non-blocking memakai default aman (tercatat di <code>questions.md</code>)`, '14 Des 09:00'));
   if (S.specVer === 2) { L.push(ev('H', 'Rina · minta perubahan di G1', 'Spec v1 (9f2c…41ab) tidak disetujui: AC untuk perangkat tanpa biometric belum ada', '09:03')); L.push(ev('AI', 'Analyst Agent · spec v2', `Hanya bagian terdampak diubah · hash baru <code>spec:${specHash()}</code> · approval v1 tidak berlaku`, '09:07')); }
-  if (S.st217 === 'g1') { L.push(ev('H', `Menunggu Rina · G1 · setujui spec v${S.specVer}`, `Gate terkunci · hash <code>spec:${specHash()}</code>`, '—')); return L.join(''); }
+  if (S.st217 === 'g1') { L.push(ev('H', `Menunggu Rina · setujui spec v${S.specVer} (G1)`, `Gate terkunci · hash <code>spec:${specHash()}</code>`, '—')); return L.join(''); }
   L.push(ev('H', 'Rina · Setujui spec (G1)', `Spec v${S.specVer} · hash <code>spec:${specHash()}</code>`, '14 Des 09:10'));
   L.push(ev('AI', 'Design & kontrak', 'plan.md · tasks.md · kontrak antar unit disepakati sebelum kode', '14 Des 09:15'));
   L.push(ev('AI', 'Coding Agent · build', 'Frontend (U-01, U-03) dan Backend (U-02, U-04) paralel — unit independen · test dari AC ditulis lebih dulu', '14 Des 10:40'));
@@ -136,7 +136,7 @@ const TL217 = () => {
     L.push(ev('AI', 'Perbaikan otomatis · retry 1 dari 2', 'Dikerahkan ke Coding Agent · hanya unit terdampak (U-02) · QA menjalankan ulang protected checks', '14 Des 11:35'));
     if (S.st217 === 'rework') return L.join('');
     L.push(ev('AI', 'QA Agent · verify', 'E2E 24/24 (Playwright · preview env) · evidence R05–R08 terdaftar', '14 Des 12:05'));
-    if (S.st217 === 'g2') { L.push(ev('H', 'Menunggu Bagus · G2 · setujui merge', `High → approver G2 independen wajib · PR ${prNo()} · commit <code>${commit()}</code>`, '—')); return L.join(''); }
+    if (S.st217 === 'g2') { L.push(ev('H', 'Menunggu Bagus · setujui merge (G2)', `High → approver G2 independen wajib · PR ${prNo()} · commit <code>${commit()}</code>`, '—')); return L.join(''); }
   } else {
     L.push(ev('AI', 'Coding Agent · rework dari G2', 'Memperbaiki logging percobaan PIN (temuan SAST) · hanya unit U-02 · test tidak diubah', '14 Des 12:30'));
     L.push(ev('AI', 'QA Agent · menjalankan ulang protected checks', 'Unit 61/61 · E2E 24/24', '14 Des 12:50'));
@@ -151,7 +151,7 @@ const TL217 = () => {
   }
   L.push(ev('H', 'Bagus · Setujui merge (G2)', `Merge ke main · commit <code>${commit()}</code>${S.prVer === 2 ? ' (PR v2)' : ''} · independen dari approver G1`, '14 Des 13:00'));
   L.push(ev('Sys', 'Staging pipeline', 'Build + smoke test ✓ · artefak <code>sha256:7be1…c90d</code> ditandatangani', '14 Des 13:10'));
-  if (S.st217 === 'g3') { L.push(ev('H', 'Menunggu Sari · G3 · setujui rilis', 'High → G3 wajib · canary 5% + auto-rollback', '—')); return L.join(''); }
+  if (S.st217 === 'g3') { L.push(ev('H', 'Menunggu Sari · setujui rilis (G3)', 'High → G3 wajib · canary 5% + auto-rollback', '—')); return L.join(''); }
   L.push(ev('H', 'Sari · Setujui rilis (G3)', 'Canary 5% · flag <code>biometric_login</code>', '14 Des 13:30'));
   if (S.st217 === 'canary') { L.push(ev('Sys', 'Canary 5% berjalan', 'Metrik dipantau · auto-rollback siaga', 'live')); return L.join(''); }
   if (S.st217 === 'healthy') { L.push(ev('Sys', 'Metrik sehat 24 jam', 'Promosi otomatis 25% → 100% · DONE · monitoring lanjut', '15 Des 13:31')); return L.join(''); }
@@ -219,7 +219,7 @@ SCREENS.intake = { no: '05', label: 'New request', active: 'requests', crumb: 'M
       <div class="row" style="justify-content:flex-end">${btn('Simpan draft')}${btn('Kirim request →', 'primary')}</div>
     </form>
     <div class="stack">
-      ${card('Apa yang terjadi setelah kirim', `<div class="tl">${ev('Sys', 'Intake', 'Request menjadi issue di repo (contoh: <code>#217</code>) dengan label jenis + risk awal')}${ev('H', 'Maintainer · label <code>agent-ok</code>', 'Tanpa label ini dari maintainer, agent tidak menyentuh issue')}${ev('AI', 'Validasi', 'Validation Agent memeriksa kelengkapan, konteks repo, dan risiko — read-only. Ada gap blocking → berhenti di sini')}${ev('AI', 'Grooming', 'Analyst Agent membaca, menilai ulang risk tier, menulis pertanyaan, merekomendasikan lanjut / pecah / tolak')}${ev('H', 'Clarify', '3–5 pertanyaan per putaran, maks 3 putaran. Non-blocking punya default aman')}${ev('H', 'G1 · Setujui spec', 'Approver menyetujui spec (PR spec) sebelum build')}${ev('AI', 'Build → Verify', 'Coding Agent (test ditulis dulu) · Reviewer Agent model berbeda · QA Agent E2E di preview env · PR + bukti')}</div>`, { cls: 'soft' })}
+      ${card('Apa yang terjadi setelah kirim', `<div class="tl">${ev('Sys', 'Intake', 'Request menjadi issue di repo (contoh: <code>#217</code>) dengan label jenis + risk awal')}${ev('H', 'Maintainer · label <code>agent-ok</code>', 'Tanpa label ini dari maintainer, agent tidak menyentuh issue')}${ev('AI', 'Validasi', 'Validation Agent memeriksa kelengkapan, konteks repo, dan risiko — read-only. Ada gap blocking → berhenti di sini')}${ev('AI', 'Grooming', 'Analyst Agent membaca, menilai ulang risk tier, menulis pertanyaan, merekomendasikan lanjut / pecah / tolak')}${ev('H', 'Clarify', '3–5 pertanyaan per putaran, maks 3 putaran. Non-blocking punya default aman')}${ev('H', 'Setujui spec (G1)', 'Approver menyetujui spec (PR spec) sebelum build')}${ev('AI', 'Build → Verify', 'Coding Agent (test ditulis dulu) · Reviewer Agent model berbeda · QA Agent E2E di preview env · PR + bukti')}</div>`, { cls: 'soft' })}
       ${note('blue', '<b>Anda tidak perlu menulis prompt.</b> Cukup kebutuhan dan keputusan di gate. Detail prompt, tool, dan model dikelola administrator.')}
       ${note('teal', '<b>Bisa juga lewat chat.</b> Tulis kebutuhan di Slack/Telegram; concierge agent meneruskannya menjadi issue yang sama di repo. Issue dan spec di repo tetap sumber kebenaran.')}
     </div>
@@ -263,10 +263,10 @@ const nextCard217 = () => {
   const g = {
     validate: ['soft', 'Sedang berjalan · Validasi', 'Validation Agent memeriksa request — read-only.', 'Lihat validasi', 'validate'],
     clarify: ['amber', 'Perlu input Anda · klarifikasi', '1 pertanyaan blocking belum dijawab. Spec belum final, tidak ada build.', 'Jawab sekarang', 'clarify'],
-    g1: ['amber', `Gate berikutnya · G1 · setujui spec v${S.specVer}`, 'Menunggu Rina. Build tidak dimulai sebelum disetujui.', 'Lihat G1 (sebagai Rina)', 'g1'],
-    g2: ['amber', 'Gate berikutnya · G2 · setujui merge', 'Risk High → approver G2 harus independen (bukan Rina). Menunggu Bagus.', 'Lihat G2 (sebagai Bagus)', 'g2'],
+    g1: ['amber', `Gate berikutnya · setujui spec v${S.specVer} (G1)`, 'Menunggu Rina. Build tidak dimulai sebelum disetujui.', 'Lihat G1 (sebagai Rina)', 'g1'],
+    g2: ['amber', 'Gate berikutnya · setujui merge (G2)', 'Risk High → approver G2 harus independen (bukan Rina). Menunggu Bagus.', 'Lihat G2 (sebagai Bagus)', 'g2'],
     reworkPr: ['red', 'Rework diminta di G2', 'Bagus meminta perbaikan. PR v2 butuh approval G2 baru.', 'Lihat rework', 'changes'],
-    g3: ['amber', 'Gate berikutnya · G3 · setujui rilis', 'Risk High → G3 wajib. Menunggu Sari.', 'Lihat G3 (sebagai Sari)', 'g3'],
+    g3: ['amber', 'Gate berikutnya · setujui rilis (G3)', 'Risk High → G3 wajib. Menunggu Sari.', 'Lihat G3 (sebagai Sari)', 'g3'],
     canary: ['soft', 'Canary 5% berjalan', 'Auto-rollback siaga bila error > 2% atau crash > 1%.', 'Pantau rilis', 'release'],
     healthy: ['green', 'Selesai · DONE', 'Metrik sehat, rilis penuh. Monitoring tetap berjalan.', 'Deliverables', 'deliv'],
     rollback: ['red', 'Di-rollback · insiden #220 → INTAKE', 'Rilis dibatalkan otomatis. Insiden jadi request baru.', 'Lihat rilis', 'release'],
