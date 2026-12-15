@@ -1,7 +1,9 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>AI-DLC Fully Agentic</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="claude:viewport-fit-sides" content="cover">
+<script>/* Tema: pilihan pengguna (localStorage) → tema sistem. Ditaruh di <head> supaya tidak kedip pas halaman dimuat. */ try { var aidlcT = localStorage.getItem('aidlc-theme'); if (aidlcT) document.documentElement.dataset.theme = aidlcT; else if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.dataset.theme = 'dark'; } catch (e) {}</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>
   /* App shell: sidebar navy (5 menu), topbar (project scope, "lihat sebagai", user), body. Warna dari board FigJam */
@@ -15,7 +17,22 @@
     --ink: #1C2A44; --ink2: #55627C; --mute: #8A94A8; --side-mute: #B9C4DA;
     --font: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
     --mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-    --r: 12px;
+    --r: 12px; --btnp: var(--navy);
+    /* Warna teks panel catatan (dulu ditulis langsung di .note) */
+    --note-amber: #6E4708; --note-green: #1F5C45; --note-red: #7A2F2C; --note-blue: #27497D; --note-teal: #1B5D57;
+    --shadow: 0 1px 2px rgba(28, 42, 68, .06);
+  }
+  /* Tema gelap: token yang sama, nilai diganti. Warna aksen dibuat lebih terang supaya tetap terbaca di latar gelap. */
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --navy: #111827; --navy2: #243149; --blue: #7FAEEA; --blue-bg: #1C2B45; --blue-line: #34517F; --btnp: #3568B5;
+    --amber: #E2A646; --amber-bg: #3A2D13; --amber-line: #6B5322;
+    --green: #62C097; --green-bg: #15302A; --green-line: #2A5D4E;
+    --teal: #5CBAB2; --teal-bg: #14322F; --red: #E2807C; --red-bg: #3A1E1D; --red-line: #6E3B39;
+    --page: #0F1420; --surface: #171E2E; --soft: #1E2738; --line: #2D384C;
+    --ink: #E8ECF4; --ink2: #AEB8CC; --mute: #8590A6; --side-mute: #AEB9D0;
+    --note-amber: #F0CE8C; --note-green: #9ADBBE; --note-red: #F0A7A4; --note-blue: #A9C6EE; --note-teal: #9ADCD6;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4);
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 var(--font); }
@@ -66,10 +83,11 @@
   .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   /* Status bar run graph (4 kolom) */
-  .sbar > div { background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .sbar b { font-size: 14px; }
+  .sbar { display: flex; flex-wrap: wrap; gap: 6px 24px; font-size: 12.5px; color: var(--ink2); background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; }
+  .sbar .eyebrow { margin-right: 6px; }
+  .sbar b { font-size: 12.5px; color: var(--ink); font-weight: 600; }
   /* Panel Permission & risk di gate (badge independen + alasan keputusan) */
-  .perm { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--amber-line); background: #fff; border-radius: 10px; padding: 10px 12px; }
+  .perm { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--amber-line); background: var(--surface); border-radius: 10px; padding: 10px 12px; }
   .perm b { font-size: 12.5px; color: var(--amber); }
   .reason { display: flex; flex-direction: column; gap: 6px; }
   /* KPI cards + panel "Mulai request" (Overview) */
@@ -113,20 +131,20 @@
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 14px; border-radius: 8px; border: 1px solid transparent; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap; color: var(--ink); background: var(--surface); border-color: var(--line); }
   .btn:hover { filter: brightness(.96); }
   .btn:focus-visible, .nav button:focus-visible, .act .av:focus-visible, .tr.click:focus-visible, .chip:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-  .btn.primary { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .btn.primary { background: var(--btnp); color: #fff; border-color: var(--btnp); box-shadow: var(--shadow); }
   .btn.ghost { background: transparent; border-color: transparent; color: var(--blue); }
   .btn.success { background: var(--green); color: #fff; border-color: var(--green); }
   .btn.warn { background: var(--amber-bg); color: var(--amber); border-color: var(--amber-line); }
   .btn.danger { background: var(--red); color: #fff; border-color: var(--red); }
   .btn.disabled { background: var(--soft); color: var(--mute); cursor: not-allowed; }
-  .btn.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .btn.on { background: var(--btnp); color: #fff; border-color: var(--btnp); }
 
   .note { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; font-size: 13px; border: 1px solid transparent; }
-  .note.amber { background: var(--amber-bg); border-color: var(--amber-line); color: #6E4708; }
-  .note.green { background: var(--green-bg); border-color: var(--green-line); color: #1F5C45; }
-  .note.red { background: var(--red-bg); border-color: var(--red-line); color: #7A2F2C; }
-  .note.blue { background: var(--blue-bg); color: #27497D; }
-  .note.teal { background: var(--teal-bg); color: #1B5D57; }
+  .note.amber { background: var(--amber-bg); border-color: var(--amber-line); color: var(--note-amber); }
+  .note.green { background: var(--green-bg); border-color: var(--green-line); color: var(--note-green); }
+  .note.red { background: var(--red-bg); border-color: var(--red-line); color: var(--note-red); }
+  .note.blue { background: var(--blue-bg); color: var(--note-blue); }
+  .note.teal { background: var(--teal-bg); color: var(--note-teal); }
   .note .ic { flex: none; width: 20px; height: 20px; border-radius: 999px; display: grid; place-items: center; background: currentColor; }
   .note .ic span { color: #fff; font-size: 11px; font-weight: 700; }
 
@@ -149,6 +167,42 @@
   .step.now { color: var(--blue); font-weight: 600; } .step.now::before { background: var(--green); } .step.now .dot { background: var(--blue); border-color: var(--blue); color: #fff; box-shadow: 0 0 0 4px var(--blue-bg); }
   .step small { font-size: 11px; color: var(--mute); font-weight: 500; }
 
+  /* Progres naratif #217 (menggantikan 6-step lama di layar Overview): satu kalimat "di mana sekarang" + 9 tick, satu per "posisi" alur */
+  .prog { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
+  .prog-top { display: flex; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; }
+  .prog-top b { font-size: 16px; }
+  .pbar { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; }
+  .pbar i { height: 8px; border-radius: 999px; background: var(--line); }
+  .pbar i.done { background: var(--green); }
+  .pbar i.now { background: var(--blue); box-shadow: 0 0 0 3px var(--blue-bg); }
+  .pbar i.bad { background: var(--red); box-shadow: 0 0 0 3px var(--red-bg); }
+  .plbl { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; font-size: 11px; color: var(--mute); }
+  .plbl span { text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .plbl span.on { color: var(--ink); font-weight: 600; }
+  /* Tombol kecil: tema (terang/gelap) & mulai ulang demo */
+  .theme, .reset { all: unset; cursor: pointer; font-size: 12.5px; font-weight: 500; color: var(--mute); padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); white-space: nowrap; }
+  .theme:hover, .reset:hover { color: var(--ink); border-color: var(--ink2); }
+  .sb .reset { background: transparent; border-color: var(--navy2); color: var(--side-mute); }
+  .sb .reset:hover { color: #fff; background: var(--navy2); }
+  .theme.fixed { position: fixed; right: 16px; top: 16px; z-index: 9; }
+  /* Label bukti (R01–R11): nama lengkap muncul saat hover */
+  .evi { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--blue); background: var(--blue-bg); border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
+  /* Kartu "Siapa siapa" (Overview): 👤 manusia · 🤖 agent · ⚙️ sistem */
+  .roles { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px 12px; align-items: start; }
+  .roles .ic { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-size: 14px; background: var(--soft); border: 1px solid var(--line); }
+  .roles .ic.h { background: var(--amber-bg); border-color: var(--amber-line); } .roles .ic.a { background: var(--teal-bg); border-color: var(--teal); } .roles .ic.s { background: var(--blue-bg); border-color: var(--blue-line); }
+  .roles b { font-size: 13px; display: block; }
+  .roles .sub { font-size: 12.5px; display: block; }
+  .roles .small { display: block; }
+  /* .roles.flow = entri mengalir 3 kolom (dipakai di kartu full-width) */
+  .roles.flow { grid-template-columns: repeat(3, 26px minmax(0, 1fr)); gap: 12px 16px; }
+  .chat { display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 78%; padding: 10px 13px; border-radius: 12px; font-size: 13.5px; background: var(--soft); border: 1px solid var(--line); align-self: flex-start; }
+  .msg.me { align-self: flex-end; background: var(--blue-bg); border-color: var(--blue-line); border-bottom-right-radius: 4px; }
+  .msg.bot { border-bottom-left-radius: 4px; }
+  .msg .who { display: block; font-size: 11px; font-weight: 600; color: var(--mute); margin-bottom: 2px; text-transform: uppercase; letter-spacing: .05em; }
+  .msg .small { display: block; margin-top: 6px; }
+
   .tl { display: flex; flex-direction: column; gap: 0; }
   .ev { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; padding: 8px 0; align-items: start; font-size: 13px; }
   .ev .who { width: 28px; height: 28px; border-radius: 999px; display: grid; place-items: center; font-size: 10px; font-weight: 700; color: #fff; background: var(--teal); }
@@ -159,7 +213,7 @@
 
   .chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; font-weight: 500; cursor: pointer; color: var(--ink); }
   .chip:hover { border-color: var(--blue-line); }
-  .chip.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .chip.on { background: var(--btnp); color: #fff; border-color: var(--btnp); }
   .checks { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
   .checks li { list-style: none; display: flex; gap: 8px; align-items: center; }
   .checks ul { margin: 0; padding: 0; }
@@ -170,8 +224,12 @@
   .chain .node::after { content: "→"; position: absolute; right: -16px; top: 50%; transform: translateY(-50%); color: var(--mute); font-weight: 700; }
   .chain .node:last-child::after { display: none; }
   .chain .node b { font-size: 13px; }
-  .chain .node .gate { position: absolute; left: 14px; top: 100%; margin-top: 6px; white-space: nowrap; }
-  .chain { margin-bottom: 44px; }
+  /* label gate ikut di dalam kartu (bukan melayang di bawah) supaya chip panjang tidak menumpuk / terpotong */
+  .chain .node .gate { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 6px; }
+  .chain.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .chain.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .chain.cols-3 .node:nth-child(3n)::after, .chain.cols-4 .node:nth-child(4n)::after { display: none; }
+  .chain .node { overflow-wrap: anywhere; }
 
   .q { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; }
   .q .n { width: 28px; height: 28px; border-radius: 8px; background: var(--navy); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 12px; }
@@ -204,25 +262,32 @@
   .login .left h2 { color: #fff; font-size: 30px; line-height: 1.2; max-width: 20ch; }
   .login .right { display: grid; place-items: center; padding: 32px; padding-left: max(32px, env(safe-area-inset-left, 0px)); padding-right: max(32px, env(safe-area-inset-right, 0px)); background: linear-gradient(135deg, var(--navy2), var(--blue)); }
   .login .card { width: 100%; max-width: 420px; }
-  /* Run graph: 3 lane (baris) × 4 kolom node; status lewat kelas .done .run .fail .q, gate = keputusan manusia */
-  .rg { display: grid; grid-template-columns: 132px repeat(4, minmax(0, 1fr)); gap: 22px 20px; align-items: stretch; }
-  .rg .lane { grid-column: 1; display: flex; align-items: center; justify-content: flex-end; text-align: right; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); border-right: 2px solid var(--line); padding-right: 10px; }
-  .rg .nd { position: relative; flex: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 12px 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; font-size: 12.5px; min-width: 0; }
-  .rg .nd::after, .rg .par::after { content: "→"; position: absolute; right: -16px; top: 50%; transform: translateY(-50%); color: var(--mute); font-weight: 700; }
-  .rg > :nth-child(5n)::after { display: none; }
-  .rg .nd .num { position: absolute; top: -9px; left: 10px; background: var(--navy); color: #fff; font-size: 10px; font-weight: 700; border-radius: 999px; padding: 0 7px; line-height: 16px; }
-  .rg .nd b { font-size: 13px; padding-top: 3px; }
+  /* Run graph: 3 kolom = 3 fase (Intake → G1 · Build → G2 · Deploy → Done). Tiap kolom dibaca atas → bawah lewat satu garis; kolom dibaca kiri → kanan. Status lewat kelas .done .run .fail .q, gate = keputusan manusia */
+  .rg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 30px; align-items: start; }
+  .rgc { position: relative; min-width: 0; }
+  .rgc::after { content: "→"; position: absolute; right: -21px; top: 0; color: var(--mute); font-weight: 700; font-size: 16px; }
+  .rgc:last-child::after { display: none; }
+  .rgh { display: flex; flex-direction: column; gap: 2px; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .rgh b { font-size: 13.5px; }
+  .rg .flow { position: relative; display: flex; flex-direction: column; gap: 8px; padding-left: 28px; }
+  .rg .flow::before { content: ""; position: absolute; left: 13px; top: 14px; bottom: 14px; width: 2px; background: var(--line); }
+  .rg .nd { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px 9px 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: 12.5px; min-width: 0; }
+  .rg .nd .num { position: absolute; z-index: 1; left: -30px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border-radius: 999px; background: var(--mute); color: #fff; font-size: 10.5px; font-weight: 700; display: grid; place-items: center; border: 3px solid var(--surface); box-sizing: content-box; }
+  .rg .nd .nt { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .rg .nd b { font-size: 13px; }
   .rg .nd .small { font-size: 11.5px; }
+  .rg .nd .pill { padding: 2px 8px; font-size: 11px; }
   .rg .nd.gate { border-color: var(--amber-line); background: var(--amber-bg); }
   .rg .nd.run { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-bg); }
   .rg .nd.done { border-color: var(--green-line); }
   .rg .nd.fail { border-color: var(--red-line); background: var(--red-bg); }
   .rg .nd.q { opacity: .62; }
-  .rg .par { position: relative; display: flex; flex-direction: column; gap: 16px; padding-top: 0; }
-  /* Label "paralel · unit independen" mengalir normal di atas node 6 — tinggi strip 24px memberi ruang untuk badge nomor node (top:-9px) yang sebelumnya bertumpuk dengan label */
-  .rg .par > .eyebrow { display: block; height: 24px; line-height: 14px; margin-bottom: -8px; }
-  .rg .par .nd { flex: none; }
-  .rg .par .nd::after { display: none; }
+  .rg .nd.done .num { background: var(--green); } .rg .nd.run .num { background: var(--blue); box-shadow: 0 0 0 4px var(--blue-bg); } .rg .nd.fail .num { background: var(--red); }
+  /* Node 6–7 jalan bersamaan: dua cabang dari garis yang sama, ditandai label "paralel" */
+  .rg .par { position: relative; display: grid; gap: 8px; padding-left: 18px; }
+  .rg .par > .eyebrow { margin: 2px 0 -2px; font-size: 10.5px; }
+  .rg .par .nd::before { content: ""; position: absolute; left: -32px; top: 50%; width: 32px; height: 2px; background: var(--line); }
+  .rg .par .nd .num { left: -48px; }
   /* Node run graph bisa diklik (layar #217) → panel Detail eksekusi */
   .rg .nd[data-node] { cursor: pointer; }
   .rg .nd[data-node]:hover { border-color: var(--ink2); }
@@ -242,11 +307,31 @@
     .g2, .g3, .g4, .main-side, .side-main { grid-template-columns: 1fr; }
     .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 14px; }
     .step:nth-child(4)::before { display: none; }
-    .chain { grid-template-columns: 1fr; } .chain .node::after { content: "↓"; right: auto; left: 50%; top: auto; bottom: -16px; } .chain .node .gate { position: static; margin-top: 4px; white-space: normal; }
-    .rg { grid-template-columns: 1fr; }
-    .rg .lane { grid-column: 1; justify-content: flex-start; text-align: left; border-right: 0; border-bottom: 2px solid var(--line); padding: 0 0 4px; }
-    .rg .nd::after, .rg .par::after { content: "↓"; right: auto; left: 50%; top: auto; bottom: -17px; transform: none; }
-    .rg > :nth-child(5n)::after { display: inline; }
+    .chain, .chain.cols-3, .chain.cols-4 { grid-template-columns: 1fr; } .chain .node::after { content: "↓"; right: auto; left: 50%; top: auto; bottom: -16px; }     .chain .node .gate { margin-top: 4px; }
+    .rg { grid-template-columns: 1fr; gap: 22px; }
+    .rgc::after { content: "↓"; right: auto; left: 4px; top: auto; bottom: -24px; }
+    .rgc:last-child::after { display: none; }
+    .plbl { display: none; }
+    .flowlist { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    .g3 { grid-template-columns: 1fr; }
+    .act .lbl { display: none; }
+    .scope { display: none; }
+    .kv { grid-template-columns: 1fr; gap: 0 16px; }
+    .kv dd { margin-bottom: 8px; }
+    .roles, .roles.flow { grid-template-columns: 1fr; }
+    .cover h1 { font-size: 28px; }
+    .msg { max-width: 90%; }
+    .card > header { flex-wrap: wrap; } /* pill di kanan header turun ke baris baru kalau tidak muat */
+  }
+  /* Kartu yang memuat run graph jadi "container": kalau kartunya sempit (mis. layar changes yang ada panel samping), pill status turun ke bawah supaya judul node tidak terjepit */
+  .card:has(.rg) { container-type: inline-size; }
+  @container (max-width: 820px) {
+    .rg { gap: 12px 20px; }
+    .rg .nd { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    .rg .nd .pill { justify-self: start; }
+    .rgc::after { right: -16px; }
   }
 </style>
 
@@ -255,73 +340,122 @@
 <script>
   // State & router
   // S.st217 = tahap request utama demo (#217); urutan tahapnya di ST217 dan semua layar diturunkan darinya.
-  const S = { route: 'cover', user: 'Dimas', filter: 'Semua', st217: 'validate', specVer: 1, prVer: 1, selNode: null, reason: {} }; // reason = alasan keputusan per gate (g1/g2/g3) dari input demo; selNode = node run graph yang dipilih (null = otomatis node aktif)
-  const ST217 = ['validate', 'clarify', 'g1', 'build', 'verify', 'rework', 'g2', 'reworkPr', 'g3', 'canary', 'healthy', 'rollback'];
+  // Urutan: validasi → klarifikasi → design (spec + plan + tasks) → G1 → build/verify/rework → G2 → G3 → canary → sehat / rollback.
+  // "design" ada sebelum G1 karena G1 menyetujui spec DAN plan + tasks sekaligus (§3.1 dokumen riset).
+  const S0 = () => ({ route: 'cover', user: 'Dimas', filter: 'Semua', st217: 'validate', specVer: 1, prVer: 1, selNode: null, reason: {}, resumed: false });
+  const S = S0(); // reason = alasan keputusan per gate (g1/g2/g3) dari input demo; selNode = node run graph yang dipilih (null = otomatis node aktif)
+  const ST217 = ['validate', 'clarify', 'design', 'g1', 'build', 'verify', 'rework', 'g2', 'reworkPr', 'g3', 'canary', 'healthy', 'rollback'];
+  // State demo disimpan di localStorage supaya halaman di-refresh tidak mulai dari nol. Sengaja dibungkus try/catch: kalau storage tidak tersedia (mode privat, diblokir) demo tetap jalan tanpa penyimpanan.
+  const SKEY = 'aidlc-demo-v1', TKEY = 'aidlc-theme';
+  const save = () => { try { const { flash, selNode, ifilter, ...r } = S; localStorage.setItem(SKEY, JSON.stringify(r)); } catch (e) {} };
+  const restore = () => { try { const raw = localStorage.getItem(SKEY); if (!raw) return false; const r = JSON.parse(raw); if (!r || !SCREENS[r.route] || !ST217.includes(r.st217)) return false; Object.assign(S, S0(), r, { selNode: null, flash: null }); return true; } catch (e) { return false; } };
+  const progressed = () => S.st217 !== 'validate' || S.resumed; // sudah ada progres demo yang bisa dilanjutkan
   const past = k => ST217.indexOf(S.st217) >= ST217.indexOf(k);
   const AP = () => ({ g1: past('build'), g2: past('g3'), g3: past('canary') });
   const specHash = () => (S.specVer === 2 ? '4d8e…77c0' : '9f2c…41ab');
   const commit = () => (S.prVer === 2 ? 'c7d21e9' : 'a41f9c2');
   const prNo = () => (S.prVer === 2 ? '#221' : '#219');
+  // Tim 2 orang: Developer (pengaju #217) + PM (approver G1 · G2 · G3, sekaligus admin). LABEL peran hanya didefinisikan di sini (ROLE); layar lain memakai H.ROLE[nama] supaya tidak ada ejaan peran yang beda-beda.
+  const ROLE = { Dimas: 'Developer · pengaju #217', Rina: 'PM · approver G1 · G2 · G3' };
   const USERS = {
-    Dimas: { role: 'Project Member', cls: 'teal' },
-    Rina:  { role: 'Approver spec & merge (G1 · G2)', cls: 'blue' },
-    Bagus: { role: 'Approver merge risk High (G2)', cls: 'green' },
-    Sari:  { role: 'Approver rilis (G3)', cls: 'amber' },
-    'Pak Hendra': { role: 'Administrator', cls: 'navy' },
+    Dimas: { role: ROLE.Dimas, cls: 'teal' },
+    Rina:  { role: ROLE.Rina, cls: 'blue' },
   };
+  // Asumsi yang BELUM jadi keputusan final (DECISIONS Q5 / T4): ditampilkan apa adanya, bukan seolah-olah sudah diputuskan.
+  const Q5 = () => note('amber', '<b>Asumsi prototipe · belum keputusan final.</b> Tim 2 orang punya satu lubang: request High risk dari Developer tidak punya approver G2 yang memenuhi aturan independen. Layar ini memakai <b>opsi 1 — kompensasi reviewer agent</b> (direkomendasikan di DECISIONS Q5). Pilihannya masih dibuka di Fase 3 (T4); opsinya: 1) kompensasi agent, 2) High risk selalu diajukan PM, 3) orang ketiga on-call.');
+  // Evidence register #217: satu daftar untuk semua layar. ID R01–R11 tidak boleh dipakai untuk bukti lain.
+  const EVID = [
+    ['R01', 'Approval G1', 'Persetujuan spec terikat hash spec.md (siapa, kapan, hash apa)'],
+    ['R02', 'Plan & tasks', 'plan.md + tasks.md versi yang ikut disetujui di G1'],
+    ['R03', 'Diff vs AC', 'Pemetaan perubahan kode ke acceptance criteria'],
+    ['R04', 'Laporan CI', 'Lint, unit test, build — per commit'],
+    ['R05', 'Test report QA', 'test-report.md · unit + integrasi'],
+    ['R06', 'Review independen', 'Review dari reviewer agent (vendor berbeda dari yang menulis kode)'],
+    ['R07', 'E2E report', 'Hasil uji end-to-end (24/24)'],
+    ['R08', 'Rekam proses agent', 'Log langkah agent per task'],
+    ['R09', 'Approval G2', 'Persetujuan merge terikat commit'],
+    ['R10', 'Approval G3', 'Persetujuan rilis terikat artefak rilis'],
+    ['R11', 'Laporan canary', 'Metrik canary + hasil promosi atau rollback'],
+  ];
+  const evid = (id, name = false) => { const e = EVID.find(x => x[0] === id); return e ? `<span class="evi" title="${e[0]} · ${e[1]} — ${e[2]}">${e[0]}${name ? ` · ${e[1]}` : ''}</span>` : `<span class="evi">${id}</span>`; };
+  // Siapa mengerjakan apa (agent vs manusia vs sistem). Dipakai di kartu "Siapa siapa" (Overview) dan layar Chat.
+  const ROLES = [
+    ['👤', 'h', 'Dimas', ROLE.Dimas, 'Menjawab klarifikasi, memantau progres. Tidak boleh menyetujui request-nya sendiri.'],
+    ['👤', 'h', 'Rina', ROLE.Rina, 'Mengubah spec (G1), menyetujui merge (G2), menyetujui rilis (G3). Sekaligus admin.'],
+    ['🤖', 'a', 'Concierge Agent', 'Pintu masuk chat (Slack/Telegram)', 'Menerima request dari chat, memetakan ke issue + PRD intake. Front door (§3.1).'],
+    ['🤖', 'a', 'Validation Agent', 'Validasi intake · read-only', 'Cek kelengkapan, policy, dan prompt injection. Tidak bisa memberi label agent-ok.'],
+    ['🤖', 'a', 'Analyst Agent', 'Klarifikasi + spec', 'Mengajukan pertanyaan, lalu menulis spec.md (fitur + acceptance criteria).'],
+    ['🤖', 'a', 'Design Agent', 'Rencana implementasi', 'Menulis plan.md + tasks.md — disetujui bersama spec di G1.'],
+    ['🤖', 'a', 'Frontend / Backend Agent', 'Menulis kode', 'Bekerja paralel di isolated workspace, tanpa secret production.'],
+    ['🤖', 'a', 'Reviewer Agent', 'Review independen', 'Model/vendor berbeda dari agent penulis — "mata kedua".'],
+    ['🤖', 'a', 'QA Agent', 'Uji', 'Unit, integrasi, E2E; gagal → rework otomatis.'],
+    ['🤖', 'a', 'Release Agent', 'Picu rilis', 'Memicu GitOps + canary. Tidak memegang kredensial production.'],
+    ['🤖', 'a', 'SRE / Monitor Agent', 'Awasi canary', 'Baca metrik selama canary, menilai sehat / tidak. Rollback dijalankan sistem, bukan oleh agent.'],
+    ['⚙️', 's', 'Pipeline GitHub Actions', 'Orchestrator', 'Menjalankan urutan node dan menahan state. Bukan agent yang "memerintah" agent lain.'],
+    ['⚙️', 's', 'Control plane', 'Policy & izin', 'Risk tier, permission, evidence register, audit log.'],
+  ];
   // Jumlah item yang butuh keputusan orang itu, dihitung dari state (bukan angka tetap)
   const inboxCount = n => n === 'Dimas' ? (S.st217 === 'clarify' ? 1 : 0) + (S.resumed ? 0 : 1)
-    : n === 'Rina' ? (S.st217 === 'g1' ? 1 : 0) : n === 'Bagus' ? (S.st217 === 'g2' ? 1 : 0) : n === 'Sari' ? (S.st217 === 'g3' ? 1 : 0) : 0;
+    : n === 'Rina' ? ['g1', 'g2', 'g3'].includes(S.st217) ? 1 : 0 : 0;
   // Footer per layar (mengikuti "Policy footer" di Figma): "FR-xx · yang dibuktikan layar ini" + 1 baris kebijakan.
-  // FR di sini = kebutuhan fungsional workspace AI-DLC (penomoran versi prototipe), bukan FR-01..03 milik request #217.
-  const PF = { 'FR-01': 'Request menjadi issue di repo', 'FR-02': 'Intake divalidasi sebagai input tidak tepercaya', 'FR-03': 'Klarifikasi di-batch; jawaban valid melanjutkan alur otomatis', 'FR-04': 'Spec + AC; gate terkunci pada hash artefak', 'FR-05': 'Gate manusia G1/G2/G3 mengikuti risk tier', 'FR-06': 'Approver independen (segregation of duties)', 'FR-07': 'Eksekusi di isolated workspace tanpa secret production', 'FR-08': 'Verifikasi independen; gagal → rework otomatis', 'FR-09': 'Low risk bisa lewat otomatis lewat policy', 'FR-10': 'Rilis GitOps + canary + auto-rollback', 'FR-11': 'Traceability end-to-end & evidence register', 'FR-12': 'Akses SSO sesuai assignment; default deny', 'FR-13': 'Keputusan & alasan tercatat di audit log' };
+  // WF-01..13 = kebutuhan fungsional workspace AI-DLC (penomoran versi prototipe). Sengaja bukan "FR": FR-01..03 adalah kebutuhan milik request #217 (biometric login) — jangan sampai dua skema nomor tercampur.
+  const PF = { 'WF-01': 'Request menjadi issue di repo', 'WF-02': 'Intake divalidasi sebagai input tidak tepercaya', 'WF-03': 'Klarifikasi di-batch; jawaban valid melanjutkan alur otomatis', 'WF-04': 'Spec + AC; gate terkunci pada hash artefak', 'WF-05': 'Gate manusia G1/G2/G3 mengikuti risk tier', 'WF-06': 'Approver independen (segregation of duties)', 'WF-07': 'Eksekusi di isolated workspace tanpa secret production', 'WF-08': 'Verifikasi independen; gagal → rework otomatis', 'WF-09': 'Low risk bisa lewat otomatis lewat policy', 'WF-10': 'Rilis GitOps + canary + auto-rollback', 'WF-11': 'Traceability end-to-end & evidence register', 'WF-12': 'Akses SSO sesuai assignment; default deny', 'WF-13': 'Keputusan & alasan tercatat di audit log' };
   const FOOT = {
-    projects: [['FR-12'], 'Private by default · satu request → eksekusi fully agentic → delivery terverifikasi.'],
-    overview: [['FR-03', 'FR-05'], 'Manusia hanya muncul untuk menjawab pertanyaan dan memutuskan di gate.'],
-    requests: [['FR-01'], 'Sumber kebenaran adalah repo: issue, spec, dan PR — layar ini hanya tampilan di atasnya.'],
-    intake: [['FR-02'], 'Lampiran diperlakukan sebagai data, bukan instruksi untuk agent.'],
-    validate: [['FR-02'], 'Gagal policy → tidak dieksekusi; agent tidak bisa memberi label agent-ok sendiri.'],
-    detail: [['FR-07', 'FR-08'], 'Agent bekerja di sandbox tanpa secret production; kegagalan verification memicu rework otomatis.'],
-    inbox: [['FR-03', 'FR-05'], 'Satu inbox untuk semua gate; reminder 24 jam, eskalasi 48 jam.'],
-    inboxR: [['FR-03', 'FR-05', 'FR-06'], 'Satu inbox untuk semua gate; approver dipilih dari assignment, bukan oleh agent.'],
-    clarify: [['FR-03'], 'Pertanyaan blocking wajib dijawab; non-blocking memakai default yang tercatat.'],
-    g1: [['FR-04', 'FR-05', 'FR-06'], 'Approval terkunci pada hash spec; perubahan material membatalkan approval.'],
-    g2: [['FR-06', 'FR-08'], 'Approval permission mengikuti proyek, risk, dan artefak persisnya.'],
-    g3: [['FR-05', 'FR-10'], 'Release agent hanya memicu GitOps dan tidak memegang kredensial production.'],
-    release: [['FR-10'], 'Canary gagal → rollback otomatis; insiden menjadi request baru.'],
-    deliv: [['FR-11'], 'Tidak ada yang disebut selesai tanpa rangkaian bukti.'],
-    trace: [['FR-11'], 'Setiap requirement bisa dilacak sampai rilis.'],
-    lowrisk: [['FR-09'], 'Low risk otomatis hanya bila policy, CI, reviewer independen, dan diff-vs-AC semua lolos.'],
-    changes: [['FR-04'], 'Perubahan diminta bukan penolakan: hash baru, approval diulang untuk versi baru.'],
-    blocked: [['FR-12'], 'Izin mengikuti assignment; agent berhenti di policy, tidak melewatinya.'],
-    denied: [['FR-12'], 'Default deny; admin tidak mewarisi izin isi proyek.'],
-    admProj: [['FR-12'], 'Admin mengatur assignment dan policy, bukan otomatis melihat isi proyek.'],
-    admPolicy: [['FR-09'], 'Perubahan policy adalah perubahan kode: lewat gate yang sama.'],
-    audit: [['FR-13'], 'Keputusan, alasan, dan akses tercatat dan tidak bisa diubah.'],
+    projects: [['WF-12'], 'Private by default · satu request → eksekusi fully agentic → delivery terverifikasi.'],
+    overview: [['WF-03', 'WF-05'], 'Manusia hanya muncul untuk menjawab pertanyaan dan memutuskan di gate.'],
+    requests: [['WF-01'], 'Sumber kebenaran adalah repo: issue, spec, dan PR — layar ini hanya tampilan di atasnya.'],
+    intake: [['WF-02'], 'Lampiran diperlakukan sebagai data, bukan instruksi untuk agent.'],
+    validate: [['WF-02'], 'Gagal policy → tidak dieksekusi; agent tidak bisa memberi label agent-ok sendiri.'],
+    detail: [['WF-07', 'WF-08'], 'Agent bekerja di sandbox tanpa secret production; kegagalan verification memicu rework otomatis.'],
+    inbox: [['WF-03', 'WF-05'], 'Satu inbox untuk semua gate; reminder 24 jam, eskalasi 48 jam.'],
+    inboxR: [['WF-03', 'WF-05', 'WF-06'], 'Satu inbox untuk semua gate; approver dipilih dari assignment, bukan oleh agent. Tim 2 orang: mata kedua di G2 adalah reviewer agent independen.'],
+    clarify: [['WF-03'], 'Pertanyaan blocking wajib dijawab; non-blocking memakai default yang tercatat.'],
+    g1: [['WF-04', 'WF-05', 'WF-06'], 'Approval terkunci pada hash spec; perubahan material membatalkan approval.'],
+    g2: [['WF-06', 'WF-08'], 'Approval permission mengikuti proyek, risk, dan artefak persisnya.'],
+    g3: [['WF-05', 'WF-10'], 'Release agent hanya memicu GitOps dan tidak memegang kredensial production.'],
+    release: [['WF-10'], 'Canary gagal → rollback otomatis; insiden menjadi request baru.'],
+    deliv: [['WF-11'], 'Tidak ada yang disebut selesai tanpa rangkaian bukti.'],
+    trace: [['WF-11'], 'Setiap requirement bisa dilacak sampai rilis.'],
+    lowrisk: [['WF-09'], 'Low risk otomatis hanya bila policy, CI, reviewer independen, dan diff-vs-AC semua lolos.'],
+    changes: [['WF-04'], 'Perubahan diminta bukan penolakan: hash baru, approval diulang untuk versi baru.'],
+    blocked: [['WF-12'], 'Izin mengikuti assignment; agent berhenti di policy, tidak melewatinya.'],
+    denied: [['WF-12'], 'Default deny; admin tidak mewarisi izin isi proyek.'],
+    admProj: [['WF-12'], 'Admin mengatur assignment dan policy, bukan otomatis melihat isi proyek.'],
+    admPolicy: [['WF-09'], 'Perubahan policy adalah perubahan kode: lewat gate yang sama.'],
+    audit: [['WF-13'], 'Keputusan, alasan, dan akses tercatat dan tidak bisa diubah.'],
+    chat: [['WF-01', 'WF-02'], 'Chat hanya pintu masuk: request tetap menjadi issue dan lewat intake yang sama (validasi sebagai input tidak tepercaya).'],
+    demo218: [['WF-09'], 'Low risk lewat otomatis hanya bila semua syarat policy lolos; satu saja gagal → naik ke jalur gate seperti #217.'],
   };
-  const FOOTER = id => { const f = FOOT[id]; if (!f) return ''; return `<div class="pfoot"><b>${f[0].map(k => `${k} · ${PF[k]}`).join(' &nbsp;·&nbsp; ')}</b><span>${f[1]}</span></div>`; };
+  const FOOTER = id => { const f = FOOT[id]; if (!f) return ''; return `<div class="pfoot"><b>${f[0].map(k => `${k} · ${PF[k.replace(/^FR-/, 'WF-')] || ''}`).join(' &nbsp;·&nbsp; ')}</b><span>${f[1]}</span></div>`; };
   const NAV = [['overview', 'Overview'], ['projects', 'My Projects'], ['requests', 'Requests'], ['inbox', 'Inbox'], ['deliv', 'Deliverables']];
-  const inboxTarget = () => (S.user === 'Dimas' || S.user === 'Pak Hendra') ? 'inbox' : 'inboxR';
+  const ADMIN_ROUTES = ['admProj', 'admPolicy', 'audit'];
+  const inboxTarget = () => S.user === 'Dimas' ? 'inbox' : 'inboxR';
   const go = id => { const sc = SCREENS[id]; if (!sc) return; if (sc.user) S.user = sc.user; S.route = id; render(); };
   const asUser = (u, id) => { S.user = u; go(id); };
+  const themeBtn = (fixed) => { const d = document.documentElement.dataset.theme === 'dark'; return `<button class="theme ${fixed ? 'fixed' : ''}" data-act="theme" title="Ganti tema (sekarang: ${d ? 'gelap' : 'terang'})">${d ? '☀ Terang' : '🌙 Gelap'}</button>`; };
+  // Klik data-nav/data-act (termasuk di cover/login & layar tanpa shell) ditangani satu listener global di bawah — jangan tambah listener kedua, nanti aksi jalan dua kali.
 
   function render() {
+    save();
     const sc = SCREENS[S.route];
     if (sc.bare) { app.innerHTML = sc.html(); return; }
     const u = Object.assign({ inbox: inboxCount(S.user) }, USERS[S.user] || USERS.Dimas);
-    const act =[['Dimas', 'inbox'], ['Rina', 'inboxR'], ['Bagus', 'g2'], ['Sari', 'g3'], ['Admin', 'admProj']].map(([n, id]) => `<button class="av ${USERS[n] ? USERS[n].cls : 'navy'} ${S.user === n || (n === 'Admin' && S.user === 'Pak Hendra') ? 'on' : ''}" title="Lihat sebagai ${n}" data-user="${n === 'Admin' ? 'Pak Hendra' : n}" data-nav="${id}">${n.slice(0, 2).toUpperCase()}</button>`).join('');
+    // Beralih "lihat sebagai": Dimas (Developer), Rina (PM), Admin (tetap Rina, tampilan administrasi)
+    const act = [['Dimas', 'inbox'], ['Rina', 'inboxR'], ['Admin', 'admProj']].map(([n, id]) => `<button class="av ${USERS[n] ? USERS[n].cls : 'navy'} ${n === 'Admin' ? ADMIN_ROUTES.includes(S.route) ? 'on' : '' : !ADMIN_ROUTES.includes(S.route) && S.user === n ? 'on' : ''}" title="Lihat sebagai ${n === 'Admin' ? 'Rina · Administrator' : n}" data-user="${n === 'Admin' ? 'Rina' : n}" data-nav="${id}">${n.slice(0, 2).toUpperCase()}</button>`).join('');
     app.innerHTML = `
       <div class="app">
         <aside class="sb">
           <div class="logo"><div class="mark">A</div>AI-DLC</div>
           <nav class="nav">${NAV.map(([k, l]) => `<button class="${sc.active === k ? 'on' : ''}" data-nav="${k === 'inbox' ? inboxTarget() : k}">${l}${k === 'inbox' && u.inbox ? `<span class="cnt pill approval">${u.inbox}</span>` : ''}</button>`).join('')}</nav>
           <div class="proj"><span class="eyebrow">Proyek aktif</span><b>${sc.project || 'Mobile Platform'}</b><span>${sc.projectSub || 'Project A · private · akses sesuai assignment'}</span></div>
+          <button class="reset" data-act="reset" title="Kembalikan demo ke awal (progres #217 dihapus)">↺ Mulai ulang demo</button>
           <div class="userbox">${av(S.user, u.cls, 'lg')}<div>${S.user}<small>${u.role}</small></div></div>
         </aside>
         <div class="main">
           <div class="top"><span>${sc.crumb || 'My Workspace'}</span><span class="sp"></span>
             <span class="scope">🔒 ${sc.scope || 'Mobile Platform'} ▾</span>
             ${sc.noAct ? '' : `<span class="act"><span class="lbl">Demo · lihat sebagai</span>${act}</span>`}
+            ${themeBtn()}
           </div>
           <div class="body">${S.flash ? note('green', S.flash, '✓') : ''}${sc.html()}${FOOTER(S.route)}</div>
         </div>
@@ -330,21 +464,24 @@
   }
   // Aksi demo (di luar navigasi): mengubah S.st217 / S.specVer / S.prVer supaya semua layar ikut mencerminkan keputusan
 // Tahap "agent bekerja" (build → verify → rework → g2) disimulasikan dengan satu tombol; di produk nyata langkah ini jalan sendiri.
-  const NEXT217 = { build: ['verify', 'Implementasi U-01..U-04 selesai · reviewer independen dan QA Agent mulai memverifikasi'], verify: ['rework', 'TC-10 gagal · perbaikan otomatis 1 dari 2 dikerahkan ke unit terdampak'], rework: ['g2', 'Perbaikan lolos · E2E 24/24 · menunggu persetujuan merge (G2) dari Bagus'] };
+  const NEXT217 = { design: ['g1', 'Spec + rencana implementasi selesai · menunggu persetujuan G1 dari Rina (PM)'], build: ['verify', 'Implementasi U-01..U-04 selesai · reviewer independen dan QA Agent mulai memverifikasi'], verify: ['rework', 'TC-10 gagal · perbaikan otomatis 1 dari 2 dikerahkan ke unit terdampak'], rework: ['g2', 'Perbaikan lolos · E2E 24/24 · menunggu persetujuan merge (G2) dari Rina (PM)'] };
   const ACT = {
     submit: () => { S.st217 = 'validate'; S.flash = 'Request tersimpan sebagai issue #217 di repo mobile-app · agent mulai memvalidasi'; go('validate'); },
     validated: () => { S.st217 = 'clarify'; S.flash = 'Validasi selesai · Analyst Agent mengajukan 4 pertanyaan (1 blocking)'; go('clarify'); },
-    answer: () => { S.st217 = 'g1'; S.user = 'Dimas'; go('inbox'); },
+    answer: () => { S.st217 = 'design'; S.flash = 'Jawaban diterima · Analyst Agent menyelesaikan spec, Design Agent menyusun rencana implementasi (plan + tasks)'; go('detail'); },
     g1: () => { S.reason.g1 = reasonOf('g1'); S.st217 = 'build'; S.flash = `Spec v${S.specVer} #217 disetujui (G1) · masuk tahap BUILD`; asUser('Rina', 'inboxR'); },
     g1Change: () => { S.reason.g1 = reasonOf('g1'); S.specVer = 2; go('changes'); },
     next: () => { const n = NEXT217[S.st217]; if (!n) return; S.st217 = n[0]; S.flash = n[1]; go('detail'); },
-    g2: () => { S.reason.g2 = reasonOf('g2'); S.st217 = 'g3'; S.flash = `Merge ${prNo()} disetujui (G2) · staging pipeline selesai · menunggu G3 (Sari)`; asUser('Sari', 'g3'); },
+    g2: () => { S.reason.g2 = reasonOf('g2'); S.st217 = 'g3'; S.flash = `Merge ${prNo()} disetujui (G2) · staging pipeline selesai · menunggu G3 (Rina)`; asUser('Rina', 'g3'); },
     g2Rework: () => { S.reason.g2 = reasonOf('g2'); S.prVer = 2; S.st217 = 'reworkPr'; go('changes'); },
-    reworkDone: () => { S.st217 = 'g2'; S.flash = `PR v2 ${prNo()} siap · QA ulang 24/24 · butuh approval G2 baru`; asUser('Bagus', 'g2'); },
+    reworkDone: () => { S.st217 = 'g2'; S.flash = `PR v2 ${prNo()} siap · QA ulang 24/24 · butuh approval G2 baru`; asUser('Rina', 'g2'); },
     g3: () => { S.reason.g3 = reasonOf('g3'); S.st217 = 'canary'; S.flash = 'Rilis #217 disetujui (G3) · canary 5% · auto-rollback siaga'; asUser('Dimas', 'release'); },
     healthy: () => { S.st217 = 'healthy'; S.flash = 'Metrik canary sehat 24 jam · promosi 25% → 100% · DONE'; go('release'); },
     rollback: () => { S.st217 = 'rollback'; S.flash = 'Health check gagal · auto-rollback dijalankan · issue insiden #220 dibuka otomatis'; go('release'); },
     resume: () => { S.resumed = true; S.flash = '#208 dilanjutkan dengan izin tambahan'; go('requests'); },
+    reset: () => { if (!confirm('Mulai ulang demo dari awal? Progres #217 yang sedang jalan akan dihapus.')) return; try { localStorage.removeItem(SKEY); } catch (e) {} Object.assign(S, S0(), { flash: null }); go('cover'); },
+    theme: () => { const el = document.documentElement; el.dataset.theme = el.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem(TKEY, el.dataset.theme); } catch (e) {} render(); },
+    saveDraft: () => { S.flash = 'Draft disimpan di repo sebagai issue draft · belum divalidasi agent, belum masuk pipeline'; go('requests'); },
     startPrd: () => { S.flash = 'Mode Upload PRD · lampirkan PRD di kolom lampiran — agent mengekstrak kebutuhan dan menyusun spec untuk Anda periksa'; go('intake'); setTimeout(() => { const d = document.querySelector('.drop'); if (d) { d.classList.add('hi'); d.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }, 0); },
   };
   document.addEventListener('click', e => {
@@ -378,35 +515,49 @@
   const kv = pairs => `<dl class="kv">${pairs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
   const table = (headers, rows, o = {}) => `<div class="tbl-wrap"><table>${headers ? `<thead><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.map(r => `<tr ${r.nav ? `class="click" data-nav="${r.nav}" tabindex="0"` : ''}>${(r.cells || r).map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   const checks = (items, okSym = '✓') => `<ul class="checks">${items.map(i => `<li><span class="${i.ok === false ? 'no' : 'ok'}">${i.ok === false ? '✕' : okSym}</span><span>${i.text || i}</span></li>`).join('')}</ul>`;
-  const STEPS = ['Request', 'Clarify', 'Setujui spec', 'Build', 'Setujui merge', 'Setujui rilis']; // keputusan dulu, kode gate kecil di belakang (lihat <small>)
-  const stepper = (cur, states) => `<div class="steps">${STEPS.map((s, i) => { const st = states ? states[i] : (i < cur ? 'done' : i === cur ? 'now' : ''); return `<div class="step ${st}"><span class="dot">${st === 'done' ? '✓' : i + 1}</span>${s}<small>${['INTAKE', 'GROOMING', 'SPEC REVIEW · G1', 'BUILD', 'VERIFY · G2', 'DEPLOY · G3'][i]}</small></div>`; }).join('')}</div>`;
+  // Progres #217: 9 "posisi" tetap. build/verify/rework/reworkPr = satu posisi (Build) karena rework adalah ulangan di dalam posisi itu, bukan posisi baru.
+  const STATIONS = [['Validasi', 'request dibaca sebagai input tidak tepercaya'], ['Klarifikasi', 'agent bertanya · manusia menjawab'], ['Spec', 'spec.md + plan.md + tasks.md disusun'], ['G1', 'manusia menyetujui spec + rencana'], ['Build', 'kode, review independen, QA'], ['G2', 'manusia menyetujui merge'], ['G3', 'manusia menyetujui rilis'], ['Canary', '5% → 100% · rollback otomatis'], ['Selesai', 'terkirim ke 100% pengguna']];
+  const STATION_OF = { validate: 0, clarify: 1, design: 2, g1: 3, build: 4, verify: 4, rework: 4, reworkPr: 4, g2: 5, g3: 6, canary: 7, healthy: 8, rollback: 7 };
+  const SUB217 = { build: 'Build · agent menulis kode', verify: 'Verifikasi · reviewer & QA independen', rework: 'Rework otomatis · TC-10 gagal', reworkPr: 'Perubahan diminta di G2 · PR v2', rollback: 'Rollback otomatis · health check gagal', healthy: 'Selesai · terkirim ke 100% pengguna' };
+  // progress() menggantikan stepper 6-langkah lama (ketiga kosakata alur disatukan ke STATIONS ini: login, overview, run graph 13 node).
+  const progress = () => {
+    const i = STATION_OF[S.st217] ?? 0, bad = S.st217 === 'rollback', st = STATIONS[i];
+    return `<div class="prog" role="status"><div class="prog-top"><span class="eyebrow">#217 · posisi ${i + 1} dari ${STATIONS.length}</span><b>${bad ? 'Rollback' : st[0]}</b><span class="sub" style="font-size:13px">${SUB217[S.st217] || st[1]}</span></div>
+      <div class="pbar">${STATIONS.map((x, k) => `<i class="${k < i ? 'done' : k === i ? (bad ? 'bad' : 'now') : ''}" title="${x[0]}"></i>`).join('')}</div>
+      <div class="plbl">${STATIONS.map((x, k) => `<span class="${k === i ? 'on' : ''}">${x[0]}</span>`).join('')}</div></div>`;
+  };
+  const STEPS = STATIONS.map(x => x[0]);
+  const stepper = () => progress(); // nama lama tetap ada supaya pemanggil lama tidak error
   const ev = (who, title, text, time, cls = '') => { const m = { AI: ['AI', ''], H: ['OR', 'human'], Sys: ['SYS', 'sys'], X: ['!', 'bad'] }[who] || ['AI', '']; return `<div class="ev ${m[1]} ${cls}"><span class="who">${m[0]}</span><div class="what"><b>${title}</b>${text ? `<span>${text}</span>` : ''}</div>${time ? `<time>${time}</time>` : ''}</div>`; };
-  const chain = nodes => `<div class="chain">${nodes.map(n => `<div class="node">${n.gate ? `<span class="gate">${n.gate}</span>` : ''}<span class="eyebrow">${n.k}</span><b>${n.t}</b>${n.d ? `<span class="small">${n.d}</span>` : ''}</div>`).join('')}</div>`;
+  // chain(nodes, cols): deretan node terhubung; cols = jumlah kolom (default 6, 3 untuk kolom sempit). Label gate ditaruh paling bawah node.
+  const chain = (nodes, cols) => `<div class="chain${cols ? ' cols-' + cols : ''}">${nodes.map(n => `<div class="node"><span class="eyebrow">${n.k}</span><b>${n.t}</b>${n.d ? `<span class="small">${n.d}</span>` : ''}${n.gate ? `<span class="gate">${n.gate}</span>` : ''}</div>`).join('')}</div>`;
   const RISK = t => pill(t, t.toLowerCase());
 
   // Layar 00–03
-  const DEMO = ['Login SSO', 'My Projects', 'Overview', 'Requests', 'New request #217', 'Request #217 · run graph', 'Validasi #217', 'Inbox', 'Klarifikasi #217', 'Setujui spec · G1', 'Build & verify · run graph', 'Setujui merge · G2', 'Setujui rilis · G3', 'Rilis & monitoring', 'Deliverables', 'Traceability', 'Jalur Low risk', 'Perubahan diminta', 'Blocked & recovery', 'Access denied', 'Admin · Projects', 'Admin · Policy', 'Audit controls'];
+  // Daftar layar di cover dihitung dari SCREENS (nomor + label) → tidak bisa lagi beda dengan jumlah layar sebenarnya. Layar 'xxb' (Inbox Rina) sengaja tidak dinomori ulang.
+  const DEMO = () => Object.values(SCREENS).filter(s => s.no !== '00' && !/[a-z]$/.test(s.no)).sort((a, b) => a.no.localeCompare(b.no)).map(s => `${s.no} ${s.label}`);
   const LEGEND = [['Biru', 'AI / sistem bekerja', 'blue'], ['Kuning', 'Keputusan manusia (gate, klarifikasi)', 'amber'], ['Hijau', 'Terverifikasi · bukti & evidence', 'green']];
   Object.assign(window, { SCREENS: window.SCREENS || {} }, {
-    H: { av, pill, btn, chip, note, h1, card, kv, table, checks, stepper, ev, chain, RISK, STEPS, go, S, USERS, ST217, past, AP, specHash, commit, prNo, inboxCount },
+    H: { av, pill, btn, chip, note, h1, card, kv, table, checks, stepper, progress, ev, chain, RISK, STEPS, STATIONS, STATION_OF, go, asUser, S, S0, USERS, ROLE, ST217, past, AP, specHash, commit, prNo, inboxCount, EVID, evid, ROLES, Q5 },
   });
   SCREENS.cover = { no: '00', label: 'Cover', bare: true, html: () => `
     <div class="cover">
       <div class="stack" style="gap:22px">
-        <div class="row"><div class="logo" style="color:var(--ink)"><div class="mark">A</div>AI-DLC</div>${pill('Prototipe · 23 layar', 'info')}</div>
+        <div class="row"><div class="logo" style="color:var(--ink)"><div class="mark">A</div>AI-DLC</div>${pill(`Prototipe · ${Object.keys(SCREENS).length} layar`, 'info')}</div>
         <h1>AI-DLC<br>Fully Agentic</h1>
-        <p class="lead">Prototipe workspace internal: dari request sampai deploy, manusia hanya muncul untuk menjawab pertanyaan dan memutuskan di gerbang (G1 setujui spec · G2 setujui merge · G3 setujui rilis). Satu request (#217) diikuti dari intake sampai monitoring, plus jalur ketika ada yang tidak beres: rework otomatis, perubahan diminta, rollback, dan blocked. Sumber kebenaran adalah repo: issue, spec, dan PR di GitHub — layar ini hanya tampilan di atasnya. Klik mulai dan ikuti alur demo; semua nama dan angka fiktif.</p>
+        <p class="lead">Prototipe workspace internal: dari request sampai deploy, manusia hanya muncul untuk menjawab pertanyaan dan memutuskan di gerbang (G1 setujui spec · G2 setujui merge · G3 setujui rilis). Satu request (#217) diikuti dari intake sampai monitoring, plus jalur ketika ada yang tidak beres: rework otomatis, perubahan diminta, rollback, dan blocked. Sumber kebenaran adalah repo: issue, spec, dan PR di GitHub — layar ini hanya tampilan di atasnya. Klik mulai dan ikuti alur demo; semua nama dan angka fiktif. Ada juga dua contoh kecil: request #218 (Low risk, lewat otomatis) dan chat concierge (Slack/Telegram).</p>
         <div class="grid g3">${LEGEND.map(([c, d, k]) => `<div class="card ${k}" style="padding:14px 16px"><span class="eyebrow" style="color:inherit">${c}</span><b style="font-size:14px">${d}</b></div>`).join('')}</div>
-        <div class="row">${btn('Mulai demo →', 'primary', 'login')}<span class="small">±5–10 menit · cocok untuk diskusi mentor Rabu 16 Des 2026</span></div>
+        <div class="row">${btn(progressed() ? 'Lanjutkan demo →' : 'Mulai demo →', 'primary', progressed() ? 'overview' : 'login')}${progressed() ? btn('Mulai ulang dari awal', 'ghost', null, 'reset') : ''}<span class="small">±5–10 menit · cocok untuk diskusi mentor Rabu 16 Des 2026</span></div>
+        ${themeBtn(true)}
         <span class="small">Sumber: dokumen riset "AI-DLC Fully Agentic" (Des 2026) + board FigJam "AI-DLC — Enterprise Concept — Discussion Board" · Tidak ada data perusahaan asli di prototipe.</span>
       </div>
-      <div class="card" style="padding:18px 24px"><details class="demo"><summary>Lihat alur demo</summary><p class="sub" style="font-size:13px;margin:8px 0 10px">Urutan layar yang dianjurkan; setiap layar bisa dibuka langsung dari menu.</p><ul class="flowlist">${DEMO.map(d => `<li>${d}</li>`).join('')}</ul></details></div>
+      <div class="card" style="padding:18px 24px"><details class="demo"><summary>Lihat alur demo</summary><p class="sub" style="font-size:13px;margin:8px 0 10px">Urutan layar yang dianjurkan (nomor = nomor layar); setiap layar bisa dibuka langsung dari menu.</p><ul class="flowlist">${DEMO().map(d => `<li>${d}</li>`).join('')}</ul></details></div>
     </div>` };
 
   SCREENS.login = { no: '01', label: 'Login SSO', bare: true, html: () => `
     <div class="login">
       <div class="left"><div class="logo"><div class="mark">A</div>AI-DLC</div><h2>Dari request sampai deploy, manusia hanya menjawab pertanyaan dan memutuskan di gerbang.</h2>
-        <div class="row">${['Request', 'Clarify', 'Plan', 'Build', 'Verify', 'Release'].map((s, i) => `<span class="pill ${i === 2 || i === 4 || i === 5 ? 'approval' : 'running'}">${s}${i === 2 || i === 4 || i === 5 ? ' · G' + (i === 2 ? 1 : i === 4 ? 2 : 3) : ''}</span>`).join('')}</div>
+        <div class="row">${STATIONS.map(x => `<span class="pill ${/^(G\d|Canary)/.test(x[0]) ? 'approval' : 'running'}">${x[0]}</span>`).join('')}</div>
         <p class="small" style="max-width:48ch">Agent AI adalah peran operasional, bukan login. Semua akses memakai akun manusia via SSO dengan scope proyek.</p></div>
       <div class="right"><div class="card" style="gap:16px">
         <div class="logo" style="color:var(--ink)"><div class="mark">A</div>AI-DLC</div>
@@ -414,19 +565,20 @@
         ${btn('Lanjutkan dengan SSO', 'primary', 'projects')}
         <hr style="border:0;border-top:1px solid var(--line)">
         <div class="stack" style="gap:8px;font-size:12.5px;color:var(--ink2)">${checks(['Sesi SSO berdurasi terbatas', 'Default deny: proyek lain tidak terlihat', 'Tidak ada login untuk agent AI'])}</div>
-        <span class="small">Demo · masuk sebagai Dimas (Project Member, Mobile Platform)</span>
+        <span class="small">Demo · masuk sebagai Dimas (${ROLE.Dimas}, Mobile Platform)</span>
       </div></div>
+    ${themeBtn(true)}
     </div>` };
 
   SCREENS.projects = { no: '02', label: 'My Projects', active: 'projects', crumb: 'My Workspace / My Projects', user: 'Dimas', html: () => `
-    ${h1('My Projects', 'Hanya proyek aktif yang ditugaskan kepada Anda yang tampil. Akses ke proyek lain ditolak secara default.', btn('Minta akses proyek', 'secondary'))}
+    ${h1('My Projects', 'Hanya proyek aktif yang ditugaskan kepada Anda yang tampil. Akses ke proyek lain ditolak secara default.', btn('Buka Mobile Platform →', 'primary', 'overview'))}
     <div class="grid g4">${[['1', 'Proyek ditugaskan'], ['3', 'Request aktif'], ['1', 'Perlu tindakan saya'], ['4', 'Delivered bulan ini']].map(([n, l]) => `<div class="card" style="padding:18px;gap:2px"><b style="font-size:28px">${n}</b><span class="sub" style="font-size:13px">${l}</span></div>`).join('')}</div>
     <div class="grid main-side">
       <div class="card" style="gap:20px">
         <div class="row" style="align-items:flex-start"><span class="mark" style="background:var(--blue-bg);color:var(--blue);width:48px;height:48px;border-radius:10px;font-size:15px">MP</span><div class="stack" style="gap:4px"><div class="row" style="gap:8px"><h3 style="font-size:18px">Mobile Platform</h3>${pill('Private', 'neutral')}${pill('Aktif', 'delivered')}</div><span class="sub" style="font-size:13px">Project A · Repo diizinkan: mobile-app (GitHub) · Risk policy: default · Models: approved list · Token agent: fine-grained per repo</span></div></div>
         <hr style="border:0;border-top:1px solid var(--line)">
-        <div class="stack" style="gap:6px"><span class="eyebrow">Peran Anda</span><div class="row" style="gap:12px">${pill('Project Member · request initiator', 'info')}<span class="sub" style="max-width:60ch">Bisa kirim request / PRD, jawab klarifikasi, pantau progres. Tidak perlu mengelola agent.</span></div></div>
-        <div class="stack" style="gap:6px"><span class="eyebrow">Anggota & approver</span><div class="row" style="gap:24px">${[['Dimas', 'Member', 'teal'], ['Rina', 'Approver spec & merge (G1 · G2)', 'blue'], ['Bagus', 'Approver merge risk High (G2)', 'green'], ['Sari', 'Approver rilis (G3)', 'amber']].map(([n, r, c]) => `<span class="row" style="gap:8px">${av(n, c, 'sm')}<b style="font-weight:500;font-size:13px">${n}</b><span class="sub" style="font-size:12px">${r}</span></span>`).join('')}</div></div>
+        <div class="stack" style="gap:6px"><span class="eyebrow">Peran Anda</span><div class="row" style="gap:12px">${pill(ROLE.Dimas, 'info')}<span class="sub" style="max-width:60ch">Bisa kirim request / PRD, jawab klarifikasi, pantau progres. Tidak perlu mengelola agent.</span></div></div>
+        <div class="stack" style="gap:6px"><span class="eyebrow">Anggota & approver</span><div class="row" style="gap:24px">${[['Dimas', ROLE.Dimas, 'teal'], ['Rina', ROLE.Rina, 'blue']].map(([n, r, c]) => `<span class="row" style="gap:8px">${av(n, c, 'sm')}<b style="font-weight:500;font-size:13px">${n}</b><span class="sub" style="font-size:12px">${r}</span></span>`).join('')}</div></div>
         <footer style="justify-content:space-between">${btn('Buka proyek →', 'primary', 'overview')}<span class="small">Onboarding selesai: daftarkan → hubungkan → tetapkan → validasi → aktifkan</span></footer>
       </div>
       <div class="stack">
@@ -452,21 +604,23 @@
     <div class="grid g4 kpi">${KPIS().map(([t, n, d, nav, k]) => `<div class="card ${k}" data-nav="${nav}"><span class="eyebrow">${t}</span><b class="big">${n}</b><span class="small">${d}</span></div>`).join('')}</div>
     <div class="card ${NEXTCLS[S.st217] || 'soft'}" style="align-items:flex-start"><header><div><h3>Tindakan berikutnya</h3><p class="sub" style="font-size:13px">#217 · Biometric login (Face/Touch ID) · diperbarui ${UPD217[S.st217]}</p></div><div class="row">${RISK('High')}${pill(s[0], s[1], true)}</div></header>
       <p class="sub" style="font-size:13px">${nx[1]}</p>
-      <footer>${btn(nx[2], S.st217 === 'clarify' ? 'primary' : 'secondary', nx[3])}<span class="small">Tahap: ${s[2]} · ${DONE217()}/13 node</span></footer></div>
+      <footer>${btn(nx[2], S.st217 === 'clarify' ? 'primary' : 'secondary', nx[3])}<span class="small">Posisi: ${STATIONS[STATION_OF[S.st217]][0]} · ${DONE217()}/${NODES217().length} node</span></footer></div>
     <div class="grid main-side">
       <div class="stack">
-        <div class="card" style="cursor:pointer" data-nav="detail"><header><div><h3>#217 · progres</h3><p class="sub" style="font-size:13px">Initiator Dimas · run graph lengkap ada di halaman request</p></div>${btn('Buka #217', 'ghost', 'detail')}</header>${stepper(STEP217[S.st217], STEPSTATE217[S.st217])}</div>
-        <div class="card soft"><span class="eyebrow">Status #217</span>${(() => { const rows = [['Agent bekerja', 'running', ['build', 'verify', 'rework', 'reworkPr'].includes(S.st217) ? 1 : 0], ['Menunggu jawaban', 'needs', S.st217 === 'clarify' ? 1 : 0], ['Menunggu gate manusia', 'approval', ['g1', 'g2', 'g3'].includes(S.st217) ? 1 : 0], ['Canary', 'running', S.st217 === 'canary' ? 1 : 0], ['Selesai', 'delivered', S.st217 === 'healthy' ? 1 : 0]].filter(([, k, n]) => n); return (rows.length ? rows : [['Agent bekerja', 'running', 1]]).map(([l, k, n]) => `<div class="row between">${pill(l, k, true)}<b>${n}</b></div>`).join(''); })()}</div>
+        <div class="card" style="cursor:pointer" data-nav="detail"><header><div><h3>#217 · progres</h3><p class="sub" style="font-size:13px">Initiator Dimas · run graph lengkap ada di halaman request</p></div>${btn('Buka #217', 'ghost', 'detail')}</header>${progress()}</div>
+        <div class="card soft"><span class="eyebrow">Status #217</span>${(() => { const rows = [['Agent bekerja', 'running', ['design', 'build', 'verify', 'rework', 'reworkPr'].includes(S.st217) ? 1 : 0], ['Menunggu jawaban', 'needs', S.st217 === 'clarify' ? 1 : 0], ['Menunggu gate manusia', 'approval', ['g1', 'g2', 'g3'].includes(S.st217) ? 1 : 0], ['Canary', 'running', S.st217 === 'canary' ? 1 : 0], ['Selesai', 'delivered', S.st217 === 'healthy' ? 1 : 0]].filter(([, k, n]) => n); return (rows.length ? rows : [['Agent bekerja', 'running', 1]]).map(([l, k, n]) => `<div class="row between">${pill(l, k, true)}<b>${n}</b></div>`).join(''); })()}</div>
+          ${card('Contoh kecil · #218', `<p class="sub" style="font-size:13px">Request Low risk (validasi format nomor ponsel) yang lewat tanpa gate manual — kebalikan #217 yang High risk dan lewat tiga gate.</p>${btn('Lihat #218 →', 'ghost', 'demo218')}`, { cls: 'soft' })}
       </div>
       <div class="stack">
-        ${card('Mulai request', `<div class="stack" style="gap:10px"><button type="button" class="start" data-act="startPrd"><b>Upload PRD</b><span class="small">Lampirkan dokumen · agent mengekstrak kebutuhan menjadi spec</span></button><button type="button" class="start" data-nav="intake"><b>Deskripsikan request</b><span class="small">Tulis seperti chat · agent yang menerjemahkan</span></button></div>${note('blue', 'Tanpa setup agent manual — agent, policy, dan repo sudah dikonfigurasi admin per proyek.')}`, { sub: 'Dua cara masuk, jalur sama: validasi → spec → gate manusia' })}
-        <div class="card teal"><header><div><h3>Agent yang bekerja</h3><p class="sub" style="font-size:13px">Peran operasional, bukan login</p></div></header>
-          ${AG217().map(a => ev(...a)).join('')}</div>
+        ${card('Mulai request', `<div class="stack" style="gap:10px"><button type="button" class="start" data-act="startPrd"><b>Upload PRD</b><span class="small">Lampirkan dokumen · agent mengekstrak kebutuhan menjadi spec</span></button><button type="button" class="start" data-nav="intake"><b>Deskripsikan request</b><span class="small">Tulis seperti chat · agent yang menerjemahkan</span></button><button type="button" class="start" data-nav="chat"><b>Lewat chat</b><span class="small">Slack / Telegram · Concierge Agent meneruskan ke intake yang sama</span></button></div>${note('blue', 'Tanpa setup agent manual — agent, policy, dan repo sudah dikonfigurasi admin per proyek.')}`, { sub: 'Tiga pintu masuk, jalur sama: validasi → spec → gate manusia' })}
       </div>
-    </div>`;
+    </div>
+        ${card('Siapa siapa', `<div class="roles flow">${ROLES.map(([i, k, n, r, d]) => `<span class="ic ${k}" title="${k === 'h' ? 'Manusia' : k === 'a' ? 'Agent AI' : 'Sistem'}">${i}</span><div><b>${n}</b> <span class="sub">${r}</span><span class="small">${d}</span></div>`).join('')}</div>`, { sub: '👤 manusia · 🤖 agent · ⚙️ sistem — agent adalah peran operasional, bukan login' })}
+    `;
   } };
 </script>
 <script src="screens-b.js"></script>
 <script src="screens-c.js"></script>
 <script src="screens-d.js"></script>
-<script>render();</script>
+<script src="screens-e.js"></script>
+<script>restore(); render();</script>
