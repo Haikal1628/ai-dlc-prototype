@@ -50,7 +50,7 @@ Status jawaban: **9 terjawab, 1 belum (Q7 budget).** Yang belum tidak ditebak �
 
 **Konsekuensi:**
 - GitHub cloud → Blueprint B dipakai **tanpa penyesuaian**: Spec Kit, Copilot/Agent HQ, Actions, Environments.
-- Chat → Hermes Agent mendukung Slack dan Telegram secara langsung. **WhatsApp tidak disebut di dokumen riset** — lihat "Yang masih terbuka" (T2).
+- Chat → Hermes Agent **mendukung ketiganya**: dokumen riset §3 (baris 42) mendaftar gateway Telegram/Slack/WhatsApp/Discord/Signal/Email, dan §3.1 (baris 64) menyebut "satu proses gateway melayani Telegram, Discord, Slack, WhatsApp, Signal, Email". Jadi WhatsApp masuk jalur Hermes yang sama, tidak perlu integrasi tambahan. Catatan dokumen: state Hermes di SQLite lokal dan bukan CI/CD engine — Hermes hanya pintu masuk, pipeline tetap GitHub Actions. Pertanyaan tersisa ada di T2 (perlu atau tidak perlu, bukan bisa atau tidak bisa).
 - CI belum ada → item 0.9 bukan "melengkapi" tapi **membangun dari nol**. Ini bagian terbesar Fase 0 bagian B, dan exit criteria Fase 0 (CI < 15 menit, flaky < 2%) baru bisa diukur setelah 0.9 selesai.
 - Deploy manual → GitOps (Argo CD, item 3.3) dan canary **belum bisa dipakai**. Sesuai roadmap: kalau bukan Kubernetes, Fase 3 pakai **feature flag, bukan canary**. Target deploy perlu diputuskan sebelum Fase 3 mulai (T3).
 
@@ -149,7 +149,7 @@ Karena profil risiko (Q4) membuat High risk jarang terjadi, lubang ini kecil —
 | ID | Hal | Kapan dijawab |
 |---|---|---|
 | T1 | Plafon biaya token (Q7) | Akhir minggu pertama Fase 1, setelah data item 1.7 ada |
-| T2 | Apakah WhatsApp benar-benar perlu untuk pipeline, atau Slack/Telegram cukup? (WhatsApp tidak disebut di dokumen; kalau wajib, butuh integrasi tambahan) | Sebelum Fase 2 (item 2.6 satu inbox) |
+| T2 | Apakah WhatsApp benar-benar **perlu** untuk pipeline, atau Slack/Telegram cukup? (Secara teknis sudah didukung gateway Hermes — baris 42 & 64; pertanyaannya kebutuhan + aturan akun kantor/Business API, bukan integrasi) | Sebelum Fase 2 (item 2.6 satu inbox) |
 | T3 | Target deploy (PaaS / server / Kubernetes) — menentukan Fase 3 pakai feature flag atau canary+GitOps | Sebelum Fase 3 mulai |
 | T4 | Rincian auto-merge per jenis perubahan (Q9), termasuk aturan G2 untuk High risk dari Developer di tim 2 orang (Q5) | Saat Fase 3 item 3.2 |
 | T5 | Bahasa/framework repo pilot (Q2) | Saat repo pilot dipilih (0.2) |
@@ -164,3 +164,4 @@ Karena profil risiko (Q4) membuat High risk jarang terjadi, lubang ini kecil —
 | 15 Des 2026 | Q5 diperbarui: approver satu orang → **tim 2 orang (Developer + PM)**, dengan pembagian gate dan catatan lubang "High risk dari Developer" (terkait T4) |
 | 15 Des 2026 | Q5 dirapikan: G1 juga "bukan pengaju" (bukan selalu PM); prototipe diubah dari 5 persona menjadi 2 orang (Dimas = Developer, Rina = PM) |
 | 15 Des 2026 | Q5: ditandai bahwa prototipe memakai opsi 1 (kompensasi reviewer agent) sebagai **asumsi** G2 untuk High risk dari Developer — belum diputuskan (T4) |
+| 16 Des 2026 | Q3/T2 dikoreksi: klaim lama "WhatsApp tidak disebut di dokumen riset" keliru — dokumen riset baris 42 & 64 menyebut WhatsApp sebagai gateway Hermes. T2 sekarang pertanyaan **kebutuhan** (perlu atau tidak, aturan akun kantor), bukan integrasi |
