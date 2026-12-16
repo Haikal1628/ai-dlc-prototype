@@ -101,6 +101,8 @@ Interface `/aidlc` di repo ini adalah jendela ke state pipeline. Interface diban
 | Orchestrator | Orchestrator (system) | Orchestrator (sistem) | Bukan jabatan: kode deterministik yang menjalankan aturan proses, tidak dipersonifikasi |
 | Owner | Product Owner | Product Owner | Pemilik kebutuhan bisnis, menyetujui G1 |
 | Approver | Tech Lead | Tech Lead | Me-review dan menyetujui G2 |
+| Admin | Project Admin | Admin Proyek | Mengatur anggota, policy, budget, dan kill switch project |
+| CI | CI (system) | CI (sistem) | Bukan jabatan: pipeline tes otomatis |
 
 - Nama tampilan diatur di satu tempat (katalog dua bahasa, DEC-066); id di kode, event log, dan skema data tidak diganti.
 - Prompt agent memakai nama jabatannya ("You are the System Analyst ...") supaya perilaku agent sesuai peran yang dikenal.
