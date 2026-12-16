@@ -223,44 +223,98 @@ const DECIDED: Record<Decision, RegExp> = { g1: /^G1 /, g2: /^G2 /, answer: /^Qu
 /** A decision taken while an earlier one's git effect is pending: refused, whatever the decision (design ruling on WB 4b). */
 export const APPLYING_PROBLEM = "A decision on this run is being applied. Wait for it to finish.";
 const hhmm = (at: number) => `${new Date(at).toISOString().slice(11, 16)} UTC`;
-/** Why this viewer may not take this decision now, or null when they may (FR-UI-02, FR-UI-03, §4.3, §4.4). */
-export function blockReason(v: Viewer, r: RunState, d: Decision): string | null {
+
+/** Everything a person may decide on a run, the project's own acts included (members.ts `viewerFor`). */
+export type Act = Decision | "kill" | "request";
+/**
+ * Why a person may not decide, as a code and the parameters its words need (design ruling on W1): the web words it in
+ * the viewer's language, `blockText` gives the English sentence the API and the engine keep. A person in a parameter is
+ * the name the run's log shows; the viewer codes (notMember, cannotRequest, needsRole) describe the caller only.
+ */
+export type BlockCode =
+  | { code: "notAt"; d: Decision }
+  | { code: "alreadyDecided"; person: string; at: number }
+  | { code: "applying" }
+  | { code: "wrongRole"; d: Decision; need: Role; have: Role }
+  | { code: "requestedRun" } | { code: "decidedG1" } | { code: "directedCode" } | { code: "alreadyApproved" }
+  | { code: "reasonRequired" }
+  | { code: "baselineChanged"; version: string }
+  | { code: "commitChanged"; sha: string }
+  | { code: "notMember" } | { code: "cannotRequest" }
+  | { code: "needsRole"; act: Act; role: Role; escalated: boolean };
+export const BLOCK_CODES = [
+  "notAt", "alreadyDecided", "applying", "wrongRole", "requestedRun", "decidedG1", "directedCode", "alreadyApproved", "reasonRequired",
+  "baselineChanged", "commitChanged", "notMember", "cannotRequest", "needsRole",
+] as const satisfies readonly BlockCode["code"][];
+const ACT_NAME: Record<Act, string> = { g1: "G1", g2: "G2", answer: "this question", parked: "this parked run", kill: "the kill switch", request: "a request" };
+/** The English sentence of a block code; `person` names the subject of a viewer code. */
+export function blockText(b: BlockCode, person = "This person"): string {
+  switch (b.code) {
+    case "notAt": return NOT_AT[b.d];
+    case "alreadyDecided": return `Already decided by ${b.person}, at ${hhmm(b.at)}.`;
+    case "applying": return APPLYING_PROBLEM;
+    case "wrongRole":
+      return b.d === "g1" ? `G1 is decided by an Owner. You are viewing as ${b.have}.`
+        : b.d === "answer" ? `Questions are answered by an Owner. You are viewing as ${b.have}.`
+          : b.d === "g2" ? `G2 is decided by an Approver. You are viewing as ${b.have}.`
+            : `This parked run is decided by an ${b.need}. You are viewing as ${b.have}.`;
+    case "requestedRun": return "You requested this run, so G2 must be decided by another Approver (separation of duties).";
+    case "decidedG1": return "You decided G1 on this run, so G2 must be decided by someone else (separation of duties).";
+    case "directedCode": return "You directed the code on this run, so G2 must be decided by someone else (separation of duties).";
+    case "alreadyApproved": return "You already approved this commit; another Approver gives the next approval.";
+    case "reasonRequired": return "A reason is required to reject.";
+    case "baselineChanged": return `The Goal Baseline changed (now ${b.version}). Read the new version, then decide.`;
+    case "commitChanged": return `The commit changed (now ${b.sha}). Read the new evidence, then decide.`;
+    case "notMember": return `${person} is not a member of this project.`;
+    case "cannotRequest": return `${person} cannot send a request: it needs a Requester or an Owner.`;
+    case "needsRole": return `${person} cannot decide ${ACT_NAME[b.act]}: it needs an ${b.role}${b.escalated ? " or, once escalated, the project Admin" : ""}.`;
+  }
+}
+const text = (b: BlockCode | null) => (b ? blockText(b) : null);
+
+/** Why this viewer may not take this decision now, as a code, or null when they may (FR-UI-02, FR-UI-03, §4.3, §4.4). */
+export function blockCode(v: Viewer, r: RunState, d: Decision): BlockCode | null {
   if (r.stage !== GATE_STAGE[d]) {
     const last = [...r.log].reverse().find((e) => e.person && DECIDED[d].test(e.title));
-    return last ? `Already decided by ${last.person}, at ${hhmm(last.at)}.` : NOT_AT[d];
+    return last ? { code: "alreadyDecided", person: last.person!, at: last.at } : { code: "notAt", d };
   }
   // An approved merge not applied yet: G2 is decided; it is not decided again while the worker merges.
-  if (d === "g2" && r.applying?.kind === "merge") return APPLYING_PROBLEM;
+  if (d === "g2" && r.applying?.kind === "merge") return { code: "applying" };
   const admin = v.role === "Admin" && r.escalated;
-  if (d === "g1" && v.role !== "Owner" && !admin) return `G1 is decided by an Owner. You are viewing as ${v.role}.`;
-  if (d === "answer" && v.role !== "Owner" && !admin) return `Questions are answered by an Owner. You are viewing as ${v.role}.`;
+  if (d === "g1" && v.role !== "Owner" && !admin) return { code: "wrongRole", d, need: "Owner", have: v.role };
+  if (d === "answer" && v.role !== "Owner" && !admin) return { code: "wrongRole", d, need: "Owner", have: v.role };
   if (d === "parked") {
     const by = waitingOn(r)!;
-    return v.role === by ? null : `This parked run is decided by an ${by}. You are viewing as ${v.role}.`;
+    return v.role === by ? null : { code: "wrongRole", d, need: by, have: v.role };
   }
   if (d === "g2") {
-    if (v.role !== "Approver" && !admin) return `G2 is decided by an Approver. You are viewing as ${v.role}.`;
-    return separationProblem(v, r);
+    if (v.role !== "Approver" && !admin) return { code: "wrongRole", d, need: "Approver", have: v.role };
+    return separationCode(v, r);
   }
   return null;
 }
 /** Why this person may not give a G2 approval on this run whatever their role (separation of duties, PRD §4.3), or null. */
-export function separationProblem(v: Viewer, r: RunState): string | null {
-  if (v.person === r.requester) return "You requested this run, so G2 must be decided by another Approver (separation of duties).";
-  if (r.log.some((e) => e.person === v.person && e.title === "G1 approved")) return "You decided G1 on this run, so G2 must be decided by someone else (separation of duties).";
-  if (r.log.some((e) => e.person === v.person && e.directed)) return "You directed the code on this run, so G2 must be decided by someone else (separation of duties).";
-  if (r.g2Approvals.some((a) => a.person === v.person)) return "You already approved this commit; another Approver gives the next approval.";
+export function separationCode(v: Viewer, r: RunState): BlockCode | null {
+  if (v.person === r.requester) return { code: "requestedRun" };
+  if (r.log.some((e) => e.person === v.person && e.title === "G1 approved")) return { code: "decidedG1" };
+  if (r.log.some((e) => e.person === v.person && e.directed)) return { code: "directedCode" };
+  if (r.g2Approvals.some((a) => a.person === v.person)) return { code: "alreadyApproved" };
   return null;
 }
-/** blockReason plus the rules of the choice itself: a rejection needs a reason, a decision must be on the current version. */
-export function decisionProblem(v: Viewer, r: RunState, d: Decision, choice: string, reason: string, version?: string): string | null {
-  const b = blockReason(v, r, d);
+/** blockCode plus the rules of the choice itself: a rejection needs a reason, a decision must be on the current version. */
+export function decisionCode(v: Viewer, r: RunState, d: Decision, choice: string, reason: string, version?: string): BlockCode | null {
+  const b = blockCode(v, r, d);
   if (b) return b;
-  if (choice === "reject" && !why(reason)) return "A reason is required to reject.";
-  if (d === "g1" && version != null && r.baselineVersion != null && version !== r.baselineVersion) return `The Goal Baseline changed (now ${r.baselineVersion}). Read the new version, then decide.`;
-  if (d === "g2" && version != null && r.reviewSha != null && version !== r.reviewSha) return `The commit changed (now ${r.reviewSha.slice(0, 7)}). Read the new evidence, then decide.`;
+  if (choice === "reject" && !why(reason)) return { code: "reasonRequired" };
+  if (d === "g1" && version != null && r.baselineVersion != null && version !== r.baselineVersion) return { code: "baselineChanged", version: r.baselineVersion };
+  if (d === "g2" && version != null && r.reviewSha != null && version !== r.reviewSha) return { code: "commitChanged", sha: r.reviewSha.slice(0, 7) };
   return null;
 }
+/** The English sentences of the three rules above (the API's error message, the engine, the simulation). */
+export const blockReason = (v: Viewer, r: RunState, d: Decision): string | null => text(blockCode(v, r, d));
+export const separationProblem = (v: Viewer, r: RunState): string | null => text(separationCode(v, r));
+export const decisionProblem = (v: Viewer, r: RunState, d: Decision, choice: string, reason: string, version?: string): string | null =>
+  text(decisionCode(v, r, d, choice, reason, version));
 /** Binds G1 to the Goal Baseline version the Orchestrator measured. */
 export function withBaseline<R extends RunState>(r: R, version: string): R { return { ...r, baselineVersion: version }; }
 /** Binds G2 to a commit; approvals given for another commit are void and asked again. */

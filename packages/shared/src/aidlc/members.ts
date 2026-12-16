@@ -1,4 +1,6 @@
-import { blockReason, waitingOn, type Decision, type Role, type RunState, type Viewer } from "./run";
+import { blockReason, blockText, waitingOn, type Act, type BlockCode, type Role, type RunState, type Viewer } from "./run";
+
+export type { Act };
 
 /**
  * Project members and their roles (PRD §4.3). One person may hold several roles in a project; a delegation lends one
@@ -23,19 +25,22 @@ export function rolesAt(p: Project, person: string, at: number): ProjectRole[] {
   const lent = p.delegations.filter((d) => d.to === person && d.start <= at && at < d.end && own(p, d.from).includes(d.role)).map((d) => d.role);
   return [...new Set([...own(p, person), ...lent])];
 }
-export type Act = Decision | "kill" | "request";
 const ROLE_FOR: Record<Exclude<Act, "parked">, Role> = { g1: "Owner", answer: "Owner", g2: "Approver", kill: "Admin", request: "Owner" };
-const NAME: Record<Act, string> = { g1: "G1", g2: "G2", answer: "this question", parked: "this parked run", kill: "the kill switch", request: "a request" };
 
 /**
  * The viewer a person acts as for one decision on one run, or why they cannot. The run's own rules (separation of duties,
  * escalation, already decided) stay in blockReason; this adds who is a member and which role they hold.
  */
 export function viewerFor(p: Project, person: string, act: Act, r: RunState, at: number): Viewer | string {
+  const c = viewerCode(p, person, act, r, at);
+  return "code" in c ? blockText(c, person) : c;
+}
+/** viewerFor as a code: the viewer, or why this person cannot act (notMember, cannotRequest, needsRole). */
+export function viewerCode(p: Project, person: string, act: Act, r: RunState, at: number): Viewer | BlockCode {
   const roles = rolesAt(p, person, at);
-  if (!roles.length) return `${person} is not a member of this project.`;
+  if (!roles.length) return { code: "notMember" };
   if (act === "request") {
-    return roles.includes("Requester") || roles.includes("Owner") ? { person, role: "Owner" } : `${person} cannot send a request: it needs a Requester or an Owner.`;
+    return roles.includes("Requester") || roles.includes("Owner") ? { person, role: "Owner" } : { code: "cannotRequest" };
   }
   const role: Role = act === "parked" ? waitingOn(r) ?? "Owner" : ROLE_FOR[act];
   if (roles.includes(role)) return { person, role };
@@ -43,5 +48,5 @@ export function viewerFor(p: Project, person: string, act: Act, r: RunState, at:
     const asAdmin: Viewer = { person, role: "Admin" };
     if (act === "parked" || !blockReason(asAdmin, r, act)) return asAdmin;
   }
-  return `${person} cannot decide ${NAME[act]}: it needs an ${role}${r.escalated ? " or, once escalated, the project Admin" : ""}.`;
+  return { code: "needsRole", act, role, escalated: r.escalated };
 }
