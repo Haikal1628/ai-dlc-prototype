@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { en } from "./en";
 import { id } from "./id";
@@ -27,5 +29,34 @@ describe("Indonesian glossary", () => {
     expect(termPattern("putusan").test("Putusan QA: PASS")).toBe(true);
     expect(termPattern("putusan").test("Keputusan atas run ini")).toBe(false);
     expect(termPattern("G1").test("G12")).toBe(false);
+  });
+});
+
+/** The copy guide's section for /aidlc mirrors this file (DEC-066); a difference either way fails here. */
+describe("the copy guide's Indonesian glossary", () => {
+  const GUIDE = fileURLToPath(new URL("../../../../../../docs/standards/copy-guide.md", import.meta.url));
+  const HEADING = "### Indonesian glossary (/aidlc)";
+  const section = () => {
+    const lines = readFileSync(GUIDE, "utf8").split(/\r?\n/);
+    const at = lines.indexOf(HEADING);
+    expect(at, `${HEADING} in docs/standards/copy-guide.md`).toBeGreaterThan(-1);
+    const rest = lines.slice(at + 1);
+    const end = rest.findIndex((l) => /^#{1,3} /.test(l));
+    return end < 0 ? rest : rest.slice(0, end);
+  };
+  const cells = (l: string) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim().replace(/^`|`$/g, ""));
+  it("names glossary.ts as its source", () => {
+    expect(section().join("\n")).toContain("apps/web/src/features/aidlc/i18n/glossary.ts");
+  });
+  it("its table holds the same terms, Indonesian forms, avoided forms and kept marks, in the same order", () => {
+    const rows = section().filter((l) => l.trim().startsWith("|"));
+    expect(cells(rows[0]!)).toEqual(["English", "Indonesian", "Avoid in Indonesian", "Kept in English"]);
+    const table = rows.slice(2).map(cells).map(([en, id, avoid, kept]) => ({
+      en, id, avoid: avoid ? avoid.split(/,\s*/) : [], ...(kept === "yes" ? { kept: true } : {}),
+    }));
+    expect(table).toEqual(GLOSSARY.map((g) => ({ en: g.en, id: g.id, avoid: [...g.avoid], ...(g.kept ? { kept: true } : {}) })));
+  });
+  it("has no long dash", () => {
+    expect(section().join("\n")).not.toMatch(/\u2014|\u2013/);
   });
 });

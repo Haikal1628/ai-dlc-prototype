@@ -133,6 +133,24 @@ deleted."
 | Dashboard, Projects, Approvals (Waiting for me, All requests), Members, Users, Roles, Permissions, Workflows (Workflows, Approval rules), Integrations (Connectors, Call log), Activity log, Sign-in log, Design system, Profile | Home, Admin, History, Account, Open API (as the menu name) | The navigation labels, under the group headings Main, Space, Access, Configuration, Audit and Personal: a new module adds its own (a plural noun, sentence case) to this row. Page copy may still say what an Open API connector is. Sessions live at /me/sessions and on a user's detail page, not in the nav |
 | Overview, Foundations, Components, Forms, Feedback, Data display, Illustrations, Motion | | The submenu labels under Design system, one per page; each is also its page's title, except Overview, whose page title is "Design system" |
 
+### Indonesian glossary (/aidlc)
+
+The AI-DLC area (`/aidlc` and every page below it) has Indonesian copy as well as English (DEC-066). English stays the
+source language and follows this guide; Indonesian is a translation that uses one form per term. The source is
+`apps/web/src/features/aidlc/i18n/glossary.ts`: change the term there and here together, since
+`glossary.test.ts` fails when this table and that file differ, and when the Indonesian catalog uses an avoided form.
+The first five rows are the help panel's glossary (PRD 12). "Kept in English" marks a term Indonesian keeps as it is.
+
+| English | Indonesian | Avoid in Indonesian | Kept in English |
+|---|---|---|---|
+| G1 | G1 | Gerbang 1 | |
+| G2 | G2 | Gerbang 2 | |
+| Verified PR | Verified PR | PR terverifikasi, PR yang terverifikasi | |
+| verdict | verdict | putusan, vonis | |
+| parked | diparkir | ditangguhkan, dijeda | |
+| Triage | Triage | triase | yes |
+| Kill switch | Kill switch | tombol darurat, sakelar mati | yes |
+
 ## 6. Words to avoid
 
 Sorry, oops, please (except in rare requests to wait), simply, just (except the fixed phrase "Just now"), easily, successfully (say what happened),
