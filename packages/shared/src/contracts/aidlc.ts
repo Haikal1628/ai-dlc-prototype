@@ -59,7 +59,11 @@ export const AidlcRunRowDto = z.object({
 export type AidlcRunRowDto = z.infer<typeof AidlcRunRowDto>;
 
 /** A run with its state (the shared `RunState`, `aidlc/run.ts`). */
-export const AidlcRunDetailDto = AidlcRunRowDto.extend({ run: z.record(z.string(), z.unknown()) });
+export const AidlcRunDetailDto = AidlcRunRowDto.extend({
+  /** A recorded run: where it came from and the stage its log shows, or null and why (its `stage` is then "recorded"). */
+  recorded: z.object({ fromRun: z.int(), sha256: z.string(), stage: z.string().nullable(), reason: z.string().nullable() }).nullable(),
+  run: z.record(z.string(), z.unknown()),
+});
 export type AidlcRunDetailDto = z.infer<typeof AidlcRunDetailDto>;
 
 /**

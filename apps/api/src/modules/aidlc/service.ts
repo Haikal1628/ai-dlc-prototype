@@ -128,7 +128,7 @@ async function runRow(tx: InTx, spaceId: string, id: string): Promise<Run> {
 export function runDetail(ctx: Ctx, id: string) {
   return inSpace(ctx, async (tx) => {
     const x = await runRow(tx, ctx.space!.id, id);
-    return { ...row(x), run: (x.record as { run: Record<string, unknown> }).run };
+    return detail(x);
   });
 }
 
@@ -184,7 +184,14 @@ async function member(tx: InTx, ctx: Ctx): Promise<Ctx> {
   return actor;
 }
 const runTarget = (x: Run | { id: string; number: number; title: string }) => ({ type: "aidlc_run", id: x.id, label: `#${x.number} ${x.title}` });
-const detail = (x: Run) => ({ ...row(x), run: (x.record as RunRecord).run as unknown as Record<string, unknown> });
+/**
+ * A run for the outside: its stage is the row's, always. A recorded run whose log shows no stage keeps "intake" inside its
+ * record (Stage has no "recorded"); the row says "recorded" and `recorded.reason` says why (design ruling on WB 4c).
+ */
+function detail(x: Run) {
+  const rec = x.record as RunRecord;
+  return { ...row(x), recorded: rec.recorded ?? null, run: { ...(rec.run as unknown as Record<string, unknown>), stage: x.stage } };
+}
 
 /**
  * Submit a request (FR-UI-01): the signed-in user is the requester and must hold Requester or Owner in this project; the

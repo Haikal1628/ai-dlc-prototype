@@ -13,6 +13,9 @@ import { users } from "../users";
  * GETs, where row level security applies. Signals are sent inside the writing transaction, so they arrive only after it
  * commits. On every flush the session and the reader's aidlc.view are checked again.
  */
+// Known duplicate: the connection handling below is an adapted copy of modules/notifications/stream.ts, whose internals
+// that module does not export. The shared part (caps, heartbeat, lifetime, slow-reader close) is the one to extract into
+// the kernel when a third stream comes.
 export const AIDLC_CHANNEL = "starterkit_aidlc_runs";
 /** The stream's exact path, for the server's longer idle timeout (index.ts). */
 export const AIDLC_STREAM_PATH = /^\/v1\/spaces\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/aidlc\/stream$/;

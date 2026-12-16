@@ -46,6 +46,10 @@ describe("import a recorded run", () => {
     expect(made.stage).toBe("recorded");
     const [row] = await db.select().from(aidlcRuns).where(eq(aidlcRuns.id, made.id));
     expect((row!.record as { recorded: { stage: null; reason: string } }).recorded).toMatchObject({ stage: null, reason: "The log holds no event that names a waiting or final stage." });
+    // Outside the engine the stage is the row's: "recorded" with the reason, never the record's internal "intake".
+    const got = await json(await call("GET", `${f.base}/runs/${made.id}`, { token: f.token.obi }));
+    expect(got).toMatchObject({ stage: "recorded", recorded: { stage: null, reason: "The log holds no event that names a waiting or final stage." }, run: { stage: "recorded" } });
+    expect(JSON.stringify(got)).not.toContain('"intake"');
   });
 
   it("the first bad line refuses the whole log by its number (400), nothing written; only the project Admin imports", async () => {

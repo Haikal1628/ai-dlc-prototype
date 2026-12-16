@@ -41,6 +41,45 @@
     "updatedAt": {
       "type": "string"
     },
+    "recorded": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "fromRun": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "sha256": {
+              "type": "string"
+            },
+            "stage": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "fromRun",
+            "sha256",
+            "stage",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "run": {
       "type": "object",
       "propertyNames": {
@@ -59,6 +98,7 @@
     "seq",
     "createdAt",
     "updatedAt",
+    "recorded",
     "run"
   ],
   "additionalProperties": false

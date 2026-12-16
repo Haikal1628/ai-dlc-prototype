@@ -62,7 +62,8 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
   const owns = i.projects.some((p) => rolesAt(p.project, i.viewer, i.now).some((r) => r === "Owner" || r === "Admin"));
   const projects = i.projects.map((p) => {
     const mine = live.filter((x) => x.projectId === p.id);
-    const finished = i.runs.filter((x) => x.projectId === p.id && ENDED.includes(x.run.stage)).sort((a, b) => b.run.at - a.run.at)[0];
+    // Recorded runs are left out before any stage is read: an unknown one keeps an internal stage (design ruling on WB 4c).
+    const finished = mine.filter((x) => ENDED.includes(x.run.stage)).sort((a, b) => b.run.at - a.run.at)[0];
     const running = mine.filter((x) => WORKING.includes(x.run.stage)).length;
     const waiting = mine.filter((x) => WAITING.includes(x.run.stage) || (x.run.stage === "parked" && waitingOn(x.run))).length;
     return {
