@@ -12,13 +12,18 @@ describe("prefs cookie", () => {
     expect(parsePrefs(undefined).space).toBeNull();
     expect(parsePrefs(value(prefsCookie({ ...DEFAULT_PREFS, space: "../x" }, false))).space).toBeNull();
   });
+  it("remembers the AI-DLC language per person (DEC-066): en or id only, English by default", () => {
+    expect(parsePrefs(value(prefsCookie({ ...DEFAULT_PREFS, lang: "id" }, false))).lang).toBe("id");
+    expect(parsePrefs("lang=fr").lang).toBe("en");
+    expect(DEFAULT_PREFS.lang).toBe("en");
+  });
   it("round-trips compact density and collapsed sidebar", () => {
-    const c = prefsCookie({ sidebar: "collapsed", density: "compact", views: {}, columns: {}, keys: "off", space: null }, false);
-    expect(parsePrefs(value(c))).toEqual({ sidebar: "collapsed", density: "compact", views: {}, columns: {}, keys: "off", space: null });
+    const c = prefsCookie({ sidebar: "collapsed", density: "compact", views: {}, columns: {}, keys: "off", space: null, lang: "id" }, false);
+    expect(parsePrefs(value(c))).toEqual({ sidebar: "collapsed", density: "compact", views: {}, columns: {}, keys: "off", space: null, lang: "id" });
   });
   it("missing or unknown values fall back to comfortable/expanded", () => {
-    expect(parsePrefs(undefined)).toEqual({ sidebar: "expanded", density: "comfortable", views: {}, columns: {}, keys: "on", space: null });
-    expect(parsePrefs("density=huge&sidebar=x")).toEqual({ sidebar: "expanded", density: "comfortable", views: {}, columns: {}, keys: "on", space: null });
+    expect(parsePrefs(undefined)).toEqual({ sidebar: "expanded", density: "comfortable", views: {}, columns: {}, keys: "on", space: null, lang: "en" });
+    expect(parsePrefs("density=huge&sidebar=x")).toEqual({ sidebar: "expanded", density: "comfortable", views: {}, columns: {}, keys: "on", space: null, lang: "en" });
   });
 });
 
@@ -43,7 +48,7 @@ describe("remembered table views", () => {
   });
   it("round-trip through the cookie for the list pages only", () => {
     const views = { "/users": "role=Admin&sort=-createdAt", "/audit/activity": "pageSize=50&range=30d" };
-    expect(parsePrefs(value(prefsCookie({ sidebar: "expanded", density: "comfortable", views, columns: {}, keys: "on", space: null }, false))).views).toEqual(views);
+    expect(parsePrefs(value(prefsCookie({ sidebar: "expanded", density: "comfortable", views, columns: {}, keys: "on", space: null, lang: "en" }, false))).views).toEqual(views);
     expect(parsePrefs(new URLSearchParams({ "view:/me": "a=1", "view:/users/x": "b=2" }).toString()).views).toEqual({});
   });
   it("a cookie value is normalized, drops the page, and an oversized one is ignored", () => {
@@ -55,7 +60,7 @@ describe("remembered table views", () => {
     expect(savedView(new URLSearchParams("page=2&q=x"), ["q"])).toBe("");
   });
   it("viewHref reopens the saved view; the path itself never changes", () => {
-    const prefs = { sidebar: "expanded" as const, density: "comfortable" as const, views: { "/users": "role=Admin" }, columns: {}, keys: "on" as const, space: null };
+    const prefs = { sidebar: "expanded" as const, density: "comfortable" as const, views: { "/users": "role=Admin" }, columns: {}, keys: "on" as const, space: null, lang: "en" as const };
     expect(viewHref("/users", prefs)).toBe("/users?role=Admin");
     expect(viewHref("/roles", prefs)).toBe("/roles");
     expect(viewHref("/users", { ...prefs, views: { "/users": "a=%2F%2Fevil.com#x" } })).toBe("/users?a=%2F%2Fevil.com%23x");
