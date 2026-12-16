@@ -1,131 +1,152 @@
-# AI-DLC PoC Interface Implementation Plan
+# AI-DLC PoC Interface Implementation Plan (v2)
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Turn the `/aidlc` simulation into the PRD's final concept and make it run **end to end** in the browser: request, triage, light or full path, G1, Builder, CI, QA, Verified PR, G2, merge, plus every failure path (retry, rework, replan, parked, escalation). The 3D office comes last and is optional.
+**Goal:** Build the `/aidlc` work area of [PRD AI-DLC v0.12](../../aidlc/PRD-AI-DLC.md) on top of the shared run modules the agent engine already uses. The pages are Home, Project and Run detail. Decisions are made in a Decision card on the run. The area serves multi-member projects and shows transparency in layers. It is desktop only. The 3D office comes last and is optional. Section numbers (§) refer to the PRD. Where this plan and the PRD disagree, the PRD wins: record the conflict in the notebook.
 
-**Spec:** [PRD AI-DLC v0.5](../../aidlc/PRD-AI-DLC.md). Section numbers below (§) refer to it. Where this plan and the PRD disagree, the PRD wins; record the conflict in the progress notebook.
+**Starts after:** the agent engine's E5.1 (multi-person decisions) and E5.2 (event schema v2) are done, because the web inherits both from `@starterkit/shared/aidlc/*` ([agent engine plan](2026-12-16-aidlc-agent-engine.md)). Owner's order (16 Dec 2026): agents first, then the web.
 
-**Architecture:** Keep the existing shape of `apps/web/src/features/aidlc/`: `model.ts` is the pure state machine (no React), `store.tsx` keeps a `World` in localStorage and calls `tick()`, screens render from the model. No API, database or real agent in phases 1-3. Phase 4 moves state behind an API module and is gated by an Architect decision.
+**What changed from v1:** v1 was written for PRD v0.5.
+- Eleven pages became three, with decisions, the new request form and help moved into cards and panels (§12.4).
+- Single Owner and Approver roles became projects with members and pooled decisions (§4.3, §4.4).
+- Run detail has four tabs instead of six (§12.4).
+- The stepper is the default Flow view; the network view is secondary (§12.5, §12.10).
+- Metrics moved to the admin area.
+- Desktop only, with no phone layout (§12.1).
+- Task 1.1 (state machine) is done: `packages/shared/src/aidlc/run.ts` (commits 09a3daf, 8ae10d7), plus `members.ts` in E5.1.
 
-**Tech Stack:** As pinned in the repo (`AGENTS.md` §2). **No new dependency** in phases 1-3 (the network view is SVG on kit components, §12.10.4). A 3D library in phase 5 needs owner approval and an exact pin (`AGENTS.md` §5).
+**Architecture:**
+- The run rules live only in `packages/shared/src/aidlc/` (run, members, events). The web adds a simulation clock, scenarios and storage around them in `apps/web/src/features/aidlc/flow.ts`, and never reimplements a rule.
+- State stays in localStorage. There is no API, database or real agent: the owner decided "Next.js only" for this stage. The old `model.ts` is deleted once every screen runs on `flow.ts`, which is then renamed to `model.ts` (approach B, approved).
+- **Real data without a server.** An admin can import an `events.jsonl` file produced by the engine. It is parsed in the browser with `parseEvent` and shown read-only under a "Recorded run" label. This puts real agent output on screen without breaking the rule that the web holds no runtime code or file access (`AGENTS.md` §1).
 
-**Owner of execution:** Core (`docs/team.md`). Product Owner: Alvien.
+**Tech stack:** as pinned (`AGENTS.md` §2). No new dependency: the network view is SVG on kit components. A 3D library needs the owner's approval and an exact pin (`AGENTS.md` §5).
 
-## Before starting
+**Owner of execution:** the session "code". Product Owner: Alvien. Spec questions go to the session "design".
 
-- [ ] Read `AGENTS.md`, `docs/working-agreement.md`, the PRD §3, §4, §5, §6, §7, §12, §13.
-- [ ] **The branch `feat/aidlc-poc-scope` holds uncommitted work by the owner** in `apps/web/src/features/aidlc/` and deleted G3/release pages (seen 16 Dec 2026). Do not overwrite or revert it. Ask the owner whether to build on top of it, have it committed first, or start from `main` in a worktree. Record the answer.
-- [ ] Copy language: `AGENTS.md` §10 requires English product copy; the current `/aidlc` screens are Indonesian; PRD §12.1 marks it [TBD]. Get the owner's decision before writing new copy. Default if no answer: English, per `AGENTS.md`.
-- [ ] Create the notebook `.superpowers/sdd/aidlc-poc-interface/progress.md` (commits, test results, decisions, what remains).
+## W0. Before starting
+
+- [ ] Read `AGENTS.md`, `docs/working-agreement.md`, PRD §3, §4, §5, §6, §7, §12, §13.
+- [ ] **Desktop-only exception.** `AGENTS.md` §7 requires every page to work from 360 px and runs the tablet and mobile E2E projects. PRD decision 10 makes AI-DLC desktop only. Before building any screen:
+  - propose to the owner a decision record in `docs/decisions.md` (next DEC number) and one line in `AGENTS.md` §7 that exempts `/aidlc` from the phone and tablet rules and the 390 px check, with the minimum width [TBD, suggest 1280];
+  - keep WCAG 1.4.10 Reflow: at high zoom, Home and the Decision card still work, and the narrow-width notice is a banner that does not block content (PRD §12.1).
+
+  Get the owner's OK first. If the answer is no, build the responsive version.
+- [ ] Copy is English (owner decision, 16 Dec 2026, `AGENTS.md` §10). Use the copy-guide glossary.
+- [ ] Notebook: `.superpowers/sdd/aidlc-poc-interface/progress.md`. Record the resume point from the pause on 16 Dec.
 
 ## Global constraints
 
-- Follow the transparency rules TR-01 to TR-12 (§12.0) on every screen: actor label on every event, reason shown, evidence linked, failures as visible as success, "Simulation" label everywhere.
-- Status shown with text, never colour alone; five run states (§12.7).
-- Kit patterns only: `PageHeader`, `DataTable`, `Field`, `ConfirmActionDialog`, `BlockedButton`, toasts, tokens for colour and motion (`AGENTS.md` §6-§8).
-- Light and dark, 1440 and 390, checked in a browser before a screen is called done (`docs/working-agreement.md`).
-- Related tests while working; full `bun run check` before each commit. No push or merge without the owner's permission.
+- Transparency rules TR-01 to TR-12 and the four layers L1 to L4 (§12.0) on every screen:
+  - every event carries an actor label;
+  - system evidence carries the "Verified by system" mark, and agent text carries the "Agent explanation" mark;
+  - every park shows the six-line failure card;
+  - INCONCLUSIVE never looks like success;
+  - the Simulation, Live or Recorded run label is always visible.
+- Kit patterns only: `PageHeader`, server-style `DataTable` (client data is fine in simulation), `Field`, `ConfirmActionDialog`, `BlockedButton`, toasts, tokens for colour and motion (`AGENTS.md` §6 to §8).
+- Motion only for real events (PRD principle "every move tells a real event"), honouring reduced motion.
+- Light and dark, at 1440 and at the minimum desktop width, checked in a browser before a screen is called done. No 390 check once W0 is approved.
+- Run the related tests while working, and the full `bun run check` before each commit. Commits need the owner's own OK. No push or merge without his permission.
 
-## Phase 1: core flow end to end (Must)
+## W1. Work area core (Must)
 
-Exit: every scenario in Task 1.6 runs to its expected end state in the browser and in `model.test.ts`.
+Exit: every A1 scenario (A1-1 to A1-13, §11.4) runs to its expected end state in the browser, driven through the new pages, with several simulated people in several projects.
 
-### Task 1.1: State machine (`model.ts`)
+### W1.1 Store, projects and people
 
-**Files:** Modify `apps/web/src/features/aidlc/model.ts`, `model.test.ts`.
+**Files:** `apps/web/src/features/aidlc/flow.ts`, `store.tsx`, `shell.tsx`.
 
-- [ ] Write failing tests first for each transition and limit below.
-- [ ] Stages: `intake`, `triage`, `planning`, `g1`, `needsInput`, `building`, `ci`, `qa`, `verified` (waiting G2), `merged`, `parked`, `rejected`, `killed`. Remove `staging`, `g3`, `canary`, `healthy`, `rollback` (FR-UI-12).
-- [ ] Triage returns `{ path: "light" | "full", risk, rule }`; high-risk categories always `full` (§5.2). The rule text is stored for display (TR-03).
-- [ ] Actors: `Owner`, `Approver`, `Admin` (people), `Planner`, `Builder`, `QA` (agents), `Orchestrator`, `CI` (system). Every log event carries its actor (TR-02).
-- [ ] Limits from a policy object (defaults: CI 2, rework 2, replan 1, §7): CI fail retries until the limit, then `parked`; QA `FAIL` reworks, then replan (full path only), then `parked`; `INCONCLUSIVE` and `BLOCKED` park at once and never reach G2.
-- [ ] Gates: G1 decided only by `Owner`; G2 only by `Approver` who is not the run's requester (SoD, §4.3). G1 timeout parks; G2 timeout marks escalation, never auto-approves (§6).
-- [ ] Blocking questions set `needsInput`; non-blocking ones take the default answer and log it (§5.4).
-- [ ] Each run records cost and duration per step, model and version (simulated values, labelled), for TR-06 and TR-12.
+- [ ] World holds projects (`Project` from `members.ts`: members, roles, high-risk approval count, delegations), runs per project, the viewer's person, and the last-visit time per person (for the "since your last visit" marker).
+- [ ] Seed: 2 or 3 fictional projects with fictional people covering every role. One project should break the "1 Owner, 2 Approvers" rule, so its warning is visible. Use no real names, emails or IDs (`AGENTS.md` §3, owner's privacy rules).
+- [ ] Person switcher in the header, showing the person and their roles in the open project. The Simulation badge stays visible. Every decision goes through `viewerFor` and `decisionProblem` from shared, and a refused one renders a `BlockedButton` with the reason (§12.3).
+- [ ] Scenarios: a picker for the next run (the existing set plus `questionTimeout`, a gate refusal and a high-risk run with 2 approvals) and a reset with confirmation.
+- [ ] Storage key `aidlc-world-v3`. Old data is dropped (owner decision).
 
-### Task 1.2: Store, roles and scenarios
+### W1.2 Global frame
 
-**Files:** Modify `store.tsx`, `shell.tsx`.
+- [ ] Sidebar: Home (badge with the number of decisions waiting), Projects, Help, and the Admin group only for org Admin.
+- [ ] Top bar: project picker, Ctrl+K search with a visible button, a decision bell fed by the same data as Home, the "+ New request" primary button, the Simulation, Live or Recorded label, and a red kill-switch banner while it is on.
 
-- [ ] Role switcher in the header (Owner, Approver, Admin) and an always-visible "Simulation" badge (FR-UI-02, FR-UI-11).
-- [ ] Scenario injection for the next run: CI fails twice, QA FAIL three times, QA INCONCLUSIVE, QA BLOCKED, G1 timeout (FR-UI-16). Deterministic, not random.
-- [ ] Reset simulation data with confirmation (FR-UI-14).
+### W1.3 Home `/aidlc` (FR-UI-24)
 
-### Task 1.3: Request pages
+In this order:
+1. **Needs your action:** typed cards for G1, G2, questions and parked runs, sorted with blockers first and then by SLA or waiting time. Each card shows the run, project, type, waiting time, risk and the others in the pool.
+2. **Summary tiles:** active projects (N of M), running runs by stage, waiting on people, parked, merged this week, and cost. Cost is visible only to permitted roles; everyone else sees why it is hidden. Each tile opens a filtered list.
+3. **Your projects:** one card per project with your role, running runs and stage, decisions waiting, the last finished run, agent state and member avatars. Idle projects sit last, dimmed.
+4. **Running now:** stepper mini, who is working and on what, limit counters and age. The rows change only on real events.
+5. **Recent activity:** with the "since your last visit" marker.
 
-**Files:** `new-request-screen.tsx`, `list-screen.tsx`, routes under `apps/web/src/app/(aidlc)/aidlc/requests/`.
+A per-project filter applies to all five. All numbers come from the same run data as the other pages.
 
-- [ ] New request with live triage preview: path, deciding rule, gates ahead, run limits (§12.4, FR-UI-01).
-- [ ] Request list: number, title, path, risk, status, current actor, limits used, age, cost; filters and search.
+### W1.4 Project `/aidlc/projects`, `/aidlc/projects/[id]` (FR-UI-27)
 
-### Task 1.4: Run detail
+- [ ] Header: repo name, members, policy version, agent state.
+- [ ] Runs tab: a table by default with ID, title, path, risk, status, limits used, age and who it waits on; filters and search live in the URL. A stage-board option has cards that cannot be dragged.
+- [ ] Members tab: add or remove a member, set roles, mark a member away with a delegation for a period, and show a warning when the minimum is not met.
+- [ ] Settings tab (project Admin): high-risk approval count (1 or 2), SLA [TBD].
 
-**Files:** `request-screen.tsx`, `parts.tsx`, `ui.tsx`.
+### W1.5 New request panel (FR-UI-31)
 
-- [ ] Header: title, status, path, current actor, decision button when it is the viewer's turn.
-- [ ] Tabs: Summary (plain language, FR-UI-18), Flow (stepper with limit counters, skipped steps for the light path, §12.5), Artifacts (versioned), Log (append-only, filter by actor), Cost. The Live coding tab arrives in phase 2.
+- [ ] A side panel, opened from "+ New request" anywhere: project and request type, then clarifying questions one step at a time with good-answer examples, then check before sending (triage path with its rule, the gates ahead, who decides). Any answer can be edited before sending.
 
-### Task 1.5: Decision pages and inbox
+### W1.6 Run detail `/aidlc/requests/[id]` (FR-UI-32)
 
-**Files:** `gate-screens.tsx`, `inbox-screen.tsx`, new `parked-screen.tsx`, `questions-screen.tsx`, routes `g1`, `g2`, `parked`, `questions`; delete the G3 and release routes if the owner's work has not already.
+- [ ] Header: ID, title, project, path, risk, the L1 status line, last verdict, stepper mini, and "Waiting on: Approver (names)".
+- [ ] **Decision card** above the tabs, with the deep link `#decision`. It has variants for G1, G2 (evidence bundle in the §12.6 order, the G2 checklist, and "next decision" for sequential deciders), question and parked (the failure card and its four options).
+  - Pooled rules: the first decision wins, and a later one sees "Already decided by X".
+  - One reject stops the run, with a reason required.
+  - An approval is bound to its version, and a stale one shows as void.
+  - A high-risk G2 counts approvals: 1 of 2.
+- [ ] Four tabs: Summary (plain language), Flow (stepper by default, §12.5), Activity (added in W2), Artifacts.
+- [ ] Right rail: people and roles, limit counters, cost per step and in total, a short timeline.
+- [ ] Delete the old `/g1`, `/g2`, `/parked`, `/questions`, `/inbox` and `/requests` list routes and their screens once their content lives in the Decision card and on Home. Redirect any old link to its new place.
 
-- [ ] One layout for G1, G2 and Parked: reading material on the left in fixed order, sticky decision panel on the right with who may decide and why a button is blocked (§12.4).
-- [ ] G2 shows the 8-part evidence bundle in the order of §12.6; AI comments last; Approve enabled only with CI green, verdict PASS and SoD satisfied (FR-UI-03, FR-UI-08).
-- [ ] Parked shows cause, exhausted limits, last evidence and the four options (FR-UI-09).
-- [ ] Inbox tabs: Waiting for me, Decided by me, All waiting for people; simple questions answerable inline.
-- [ ] Home (`overview-screen.tsx`): "Your turn" cards, small pipeline board, metrics summary, recent activity with actors.
+### W1.7 Scenarios end to end
 
-### Task 1.6: End-to-end scenarios
+- [ ] Unit tests for the web wrappers only; the rules are already tested in shared.
+- [ ] A browser walk-through of A1-1 to A1-13 as different people, plus the pooled cases: the second Approver sees "already decided", the G1 approver is refused at G2, a delegation acts for the delegator, and a high-risk run needs 2 approvals. Light and dark. Notes go in the notebook.
 
-**Files:** `model.test.ts`; a Playwright spec under `apps/web/tests/e2e/` only if the owner asks for E2E (`docs/working-agreement.md`).
+## W2. Transparency views (Must)
 
-- [ ] Light path: request, Builder, CI green, QA PASS, G2 approve, merged; Planner and G1 shown as skipped.
-- [ ] Full path: Planner, G1 approve, build, QA PASS, G2, merged.
-- [ ] CI fails once then passes; CI fails twice then parked.
-- [ ] QA FAIL, rework twice, replan once, then parked.
-- [ ] QA INCONCLUSIVE parks; QA BLOCKED parks; neither reaches G2.
-- [ ] G1 timeout parks; G2 timeout escalates without approval.
-- [ ] Requester switched to Approver cannot approve G2 (blocked with reason).
-- [ ] Browser walk-through of each scenario, light and dark, 1440 and 390; notes in the notebook.
+### W2.1 Activity tab (FR-UI-21, FR-UI-33)
 
-## Phase 2: transparency views (Must)
+- [ ] One tab holding the live coding view (§12.11: file tree, editor with edits labelled "animation of real edits", terminal, current task in plain language, status bar, replay timeline) and the event log with a filter by actor and by source (system, agent, human).
+- [ ] A pause control for auto-scroll (WCAG 2.2.2). Agent narrative and system evidence are styled apart. No idle state goes without a status: show the last event time and what the run waits for.
 
-### Task 2.1: Live coding view (§12.11, FR-UI-21)
+### W2.2 Flow tab: network view (FR-UI-23, FR-UI-26)
 
-- [ ] File tree, editor with animated edits labelled "animation of real edits", terminal, current task in plain language, status bar (skill, CI and rework counters, duration, cost), timeline scrubber to replay.
-- [ ] Planner, CI and QA variants with the same layout. Content generated from simulation data and labelled "Simulation".
-- [ ] Opens from the Live coding tab in Run detail.
+- [ ] A Stepper / Network toggle with the stepper as default. The network is a star with the Orchestrator at the centre, no agent-to-agent edges, edges labelled with artifacts, loop counters and dimmed skipped nodes. It can be paused, and it is static under reduced motion. Nodes and edges take keyboard focus and have screen-reader names. Clicking a node opens the Activity tab for that actor.
 
-### Task 2.2: Network view (§12.10, FR-UI-23, FR-UI-24, FR-UI-26)
+### W2.3 Recorded runs
 
-- [ ] Star layout, Orchestrator at the centre, fixed node positions, no agent-to-agent edges.
-- [ ] Edges labelled with artifacts, particles on handover, loop arcs with counters, dimmed skipped nodes, pulsing "Your turn" on the human node.
-- [ ] Click a node opens the live coding view; click an edge shows the artifact, version and time.
-- [ ] Flow tab gets a Stepper / Network toggle; Home gets the small network for the focused run (urgency order of §12.12.5).
-- [ ] Keyboard focus and screen-reader names on nodes and edges; static under reduced motion; no horizontal page scroll at 390.
+- [ ] Admin › Simulation: "Import run log" accepts an `events.jsonl` from the engine. It is parsed client-side with `parseEvent`, refused with a clear error when the schema version is wrong, and shown read-only with the "Recorded run" label. This is how the E3 and E5 runs are shown to people before the live connection exists.
 
-### Task 2.3: Prepare design test A (§11.4)
+## W3. Admin area (Should)
 
-- [ ] All A1 scenarios (A1-1 to A1-11) pass in `model.test.ts` and in a browser walk-through.
-- [ ] Seed a fixed simulation dataset for the user sessions: at least one run per A2 task, including a G2 run whose QA verdict is PASS while its diff changes a locked test (A2-6).
-- [ ] Per-screen transparency checklist (TR-01 to TR-12), filled by someone who did not build the screen (A3).
-- [ ] Hand the owner the dataset, the checklist results and a session script; the team sets the A thresholds before the sessions. The sessions themselves are run by the owner, not by an agent.
+- [ ] Metrics (moved here): the 5 decision metrics with thresholds or "[TBD] not set by the team", diagnostics, the aggregate network (FR-UI-25), and a drill-down to runs, per project and in total. Values from recorded runs are labelled as exploration.
+- [ ] Policy, Agents and models, Costs, Run audit: read-only from simulation and recorded data (FR-UI-17).
+- [ ] Kill switch: active in simulation, stops every run and the queue (FR-UI-13).
+- [ ] Simulation: scenarios, speed, reset, import run log.
 
-## Phase 3: metrics, guide and admin (Should)
+## W4. Help and stage A test preparation (Must before stage A)
 
-- [ ] Metrics page: 5 decision metrics with thresholds or "[TBD] not set by the team", diagnostics, aggregate network (FR-UI-25), each number drills down to its runs.
-- [ ] Guide page: 5-step tour, status meanings, glossary, why gates exist.
-- [ ] Admin pages read-only from simulation data: Policy, Agents and models, Costs, Run audit (FR-UI-17); Kill switch active (FR-UI-13). Menu follows role (FR-UI-15).
+- [ ] Help panel in the same place on every page: contextual tips the first time a person meets a gate or a verdict, empty states that say the next step per role, and a glossary (G1, G2, Verified PR, verdicts, parked). No forced tour.
+- [ ] A fixed simulation dataset for the user sessions: at least one run per A2 task (A2-1 to A2-9). It includes the A2-6 run (QA PASS while the diff changes a locked test), several projects for A2-8 and a just-decided G2 for A2-9.
+- [ ] A per-screen checklist against TR-01 to TR-12 and L1 to L4, filled in by someone who did not build the screen (A3).
+- [ ] A session script for the owner. The team sets the stage A thresholds before the sessions. The owner runs the sessions, not an agent.
 
-## Phase 4: persistence behind the API (needs Architect decision)
+## W5. Live data (needs decisions)
 
-Not started without a recorded decision in `docs/decisions.md`. Scope when approved: an `aidlc` API module following `AGENTS.md` §13, permissions `aidlc.view`, `aidlc.request`, `aidlc.decide_g1`, `aidlc.decide_g2`, `aidlc.manage` (§12.2), web pages guarded with `requirePagePermission`, the simulator moved to the worker. This is what lets the admin area truly manage the work area.
+Two possible sources, neither started without the owner's and the Architect's decision:
+- an `aidlc` API module per `AGENTS.md` §13, with the space module providing members and roles (§4.3);
+- reading run state from GitHub once E4 exists (pending, owner discussion on 17 Dec 2026).
 
-## Phase 5: 3D office (optional, deferred)
+The admin area truly governs the work area only after this step.
 
-Only after phases 1-3 are accepted and a user test shows the network view is not enough (§12.12, decision 8). Requires owner approval of a 3D dependency and an art direction. Lazy-loaded, static fallback, mirrors log events only.
+## W6. 3D office (optional, deferred)
 
-## Handoff back to the owner (per phase)
+Only after W1 to W4 are accepted and stage A shows a need (§12.12, decision 8). It needs the owner's approval of the 3D dependency and an asset licence. It is lazy-loaded with a static fallback, and it mirrors log events only. Desktop only.
+
+## Handoff back to the owner (per section)
 
 Per `docs/team.md`: task IDs, decisions taken, files, verification evidence (commands and results), what was not tested, blockers, numbered questions each with a suggestion.

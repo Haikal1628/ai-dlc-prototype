@@ -67,6 +67,26 @@ Exit: these run with real agents and end in the expected state, with the event l
 - [x] Builder tries to change a locked test: the gate rejects and the run parks. (E3: even after an Owner answer allowed it; replayed by a stub regression test)
 - [x] Report: per run the cost, duration, attempts and outcome (engine notebook, about $0.55 for the batch). These are **exploration numbers**, not the PRD §11 decision metrics (L2 needs 30-50 tasks).
 
+## Phase E5: agents complete to the PRD (owner decision, 16 Dec 2026)
+
+Goal: every rule the PRD sets for agents, decisions and transparency works in the engine before the web resumes. E5.1-E5.5 cost nothing (stubs). E5.6 needs the owner's OK per batch.
+
+- [ ] **E5.1 Multi-person decisions (PRD §4.3, §4.4).** Project members file with roles (Requester, Owner, Approver, project Admin, Observer). Decision pool per gate. G2 for high risk needs N approvals (project setting 1 or 2, default 2). Separation of duties per person: the requester, the G1 approver and anyone who sent code-changing direction on the run are excluded from G2. Approvals bound to the Goal Baseline version (G1) and the commit SHA (G2), void when it changes. The first decision wins, and a later one gets "already decided by X". One reject stops the run, with a reason required. Delegation for a period, with no re-delegation and still subject to SoD. Escalation to the project Admin after the SLA, then park; never an auto-approve. The project is refused when it has fewer than 1 Owner or 2 Approvers. All of it lives in the shared state machine, so the web inherits it.
+- [ ] **E5.2 Transparency layers in the event log (PRD §12.0).** Event schema v2: each event marks its source (system, agent, human). Evidence (tests, diff, gate, Orchestrator checks) is tagged apart from agent narrative. Add an L1 status line for every run state, and the six-line failure card on every park (what failed, cause, who caused it, impact, attempts and remaining limit, next step and who decides). Add a query for what changed since a given time. Keep v1 logs readable.
+- [ ] **E5.3 Agent quality rules.** The Builder adds or updates a unit test for every change. Once the stored raw answers show the cause of a QA format failure, add at most one format-only re-ask, logged with its own counter; the result must still validate or the run parks as INCONCLUSIVE.
+- [ ] **E5.4 Metrics from logs (PRD §11.1).** Compute VDR, CVD, False PASS QA (human label field on G2 or after merge), human minutes per delivery (from decision timestamps) and pass^3 (a task repeated 3 times) from events.jsonl, per project and in total. Exploration numbers, labelled as such.
+- [ ] **E5.5 Realistic target fixture.** A small app with an API part, a UI part, shared types, unit tests and locked acceptance tests, built by script in `.superpowers/scratch/`. Needed for the recovery and cross-area runs in E5.6.
+- [ ] **E5.6 Real batch: recovery, high risk, cross-area (owner OK).** Tasks chosen to exercise:
+  - a CI failure then a retry, with the effort cascade;
+  - QA FAIL then rework;
+  - a replan;
+  - a high-risk request on the full path with 2 approvals;
+  - 2-3 cross-area tasks (API plus UI) with the single Builder, as the baseline for PRD decision 13;
+  - one task repeated 3 times for pass^3.
+
+  Before asking, state the run count and an estimate from E3 costs.
+- [ ] **E5.7 Parallel runs level 2 (after E5.6).** Parallel runs inside one project: a working copy per run, a merge queue, and a re-sync to main with CI and QA re-run before G2, so approvals stay bound to the final commit.
+
 ## Phase E4: port to GitHub Actions (Blueprint B, needs owner decisions)
 
 Blocked until the owner decides the pilot repository (PRD §14 no 1) and the API account and key with a spend limit (§14).

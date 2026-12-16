@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Status | Draft untuk didiskusikan tim. Resmi setelah keputusan di [bagian 14](#14-keputusan-terbuka) diambil. |
-| Versi | 0.12, 16 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis) |
+| Versi | 0.12, 16 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis) |
 | Penyusun | Alvien (dengan bantuan Claude Code) |
 | Cakupan | PoC sampai **Verified PR**: arsitektur, alur, keamanan, recovery, metrik, dan interface `/aidlc` |
 | Dasar | Board FigJam V4, riset "AI-DLC Fully Agentic" (Des 2026), `prototype-html/docs/DECISIONS.md`, `prototype-html/docs/ROADMAP-AI-DLC.md`, dokumen konsep final (revisi riset Des 2026) |
@@ -246,7 +246,37 @@ Label status yang diusulkan (nama final **[TBD]**):
 
 Status samping: `needs-input`, `parked`, `rejected`, `killed`.
 
-### 8.4 Pemicu Blueprint C
+### 8.4 Pemindahan ke GitHub Actions (tahap E4, usulan)
+
+Status: **usulan, menunggu keputusan pemilik (dijadwalkan 17 Des 2026)**. Sumber: Blueprint B di riset lanskap (Desember 2026, direkomendasikan sebagai MVP) dan mesin lokal `apps/engine` yang sudah terbukti di E1 sampai E3.
+
+**Prinsip:** logika alur tidak ditulis ulang. Mesin `apps/engine` dengan state machine bersama (`packages/shared/src/aidlc/`) dijalankan di dalam job Actions. Yang berganti hanya tempat jalan dan cara manusia memberi keputusan.
+
+| Hal | Usulan |
+| --- | --- |
+| Pemicu | Requester membuat Issue dari template; run dimulai hanya bila maintainer memberi label `agent-ok` (riset baris 176). Isi Issue disalin dan dibersihkan sebelum dibaca agent |
+| G1 | Goal Baseline, spec, plan, tasks, dan acceptance test diajukan sebagai **PR spec**; G1 adalah persetujuan Owner atas PR itu. Persetujuan otomatis terikat ke versi dokumen. Owner non-teknis kelak memutuskan lewat kartu Keputusan di web |
+| G2 | Review dan approve PR kode oleh Approver; **selalu manusia, tanpa auto-merge** (berbeda dari riset yang mengizinkan auto-merge risiko rendah; dapat ditinjau lewat keputusan 6). Merge oleh manusia; PoC berhenti di Verified PR |
+| Menunggu manusia | Tidak ada job yang menunggu. Setiap workflow dipicu kejadian (label, komentar Owner, review PR), membaca state, menjalankan satu langkah, menyimpan state, lalu selesai. Satu workflow terjadwal memeriksa SLA, eskalasi, dan memarkir run. Ini menjawab kelemahan Actions sebagai mesin alur yang tidak tahan menunggu lama (riset baris 256) |
+| Keamanan | Tiga job per langkah agent (bagian 8.2), proxy API key dengan spend limit, konfigurasi agent hanya dari branch utama (SEC-05), action dipin ke SHA, akses jaringan CI dibatasi |
+| Paralel | `concurrency` per project; batas run paralel global seperti mesin lokal (keputusan 14) |
+| Data untuk web | `events.jsonl` dan artefak per run di branch run; web membacanya kelak (tahap W5 rencana interface) |
+
+**Pembagian aturan keputusan multi-orang (bagian 4.4):**
+
+| Ditegakkan GitHub (branch protection atau ruleset) | Ditegakkan Orchestrator |
+| --- | --- |
+| Jumlah approval wajib, termasuk N untuk high-risk | G1 dan pertanyaan agent |
+| Author tidak dapat approve PR sendiri, approval untuk push terakhir wajib dari orang lain | Pemberi G1 tidak boleh memberi G2; pengirim arahan pengubah kode dikeluarkan dari pool |
+| Approval gugur bila ada commit baru (dismiss stale approvals) | Delegasi dan status tidak di tempat |
+| CODEOWNERS per bidang | Eskalasi setelah SLA, tanpa persetujuan otomatis |
+| Tanpa bypass, termasuk admin | Syarat minimal satu Owner dan dua Approver per project |
+
+**Yang perlu disiapkan pemilik:** repo pilot privat (keputusan 1), akun API Claude organisasi dengan spend limit (keputusan 9), akses admin repo untuk branch protection, secret, label, dan izin Actions, serta kepastian kuota GitHub Actions dari paket kantor (repo privat memakai menit berbayar setelah kuota gratis).
+
+**Setelah dipindah:** sebagian batch E3 dan E5 diulang di repo pilot, karena lingkungan berbeda (isolasi jaringan, izin token).
+
+### 8.5 Pemicu Blueprint C
 
 Control plane sendiri (orchestrator durable, perkiraan 6-12 minggu) baru dibangun bila muncul salah satu: run tanpa pengawasan berjam-jam, approval lintas hari yang sering hilang, atau kebutuhan fan-out paralel. Referensi: AWS Collaborative AI-DLC.
 
