@@ -19,7 +19,7 @@ beforeAll(async () => {
     const project = Bun.randomUUIDv7(), run = Bun.randomUUIDv7();
     runOf[s] = run;
     await db.insert(aidlcProjects).values({ id: project, spaceId: s, name: "Tasks app", repoPath: "/scratch/tasks" });
-    await db.insert(aidlcRuns).values({ id: run, spaceId: s, projectId: project, number: 1, title: "Fix a label", requesterId: U, stage: "intake", seq: 1, record: { run: { id: 1 } } });
+    await db.insert(aidlcRuns).values({ id: run, spaceId: s, projectId: project, number: 1, title: "Fix a label", requester: U, stage: "intake", seq: 1, record: { run: { id: 1 } } });
     await db.insert(aidlcRunEvents).values({ spaceId: s, runId: run, seq: 1, at: new Date(), event: { v: 2, run: 1, seq: 1, title: "Request sent" } });
   }
 });

@@ -53,7 +53,8 @@ export const aidlcRuns = pgTable(
     /** The engine's run id, 1, 2, 3 … per project. */
     number: integer("number").notNull(),
     title: text("title").notNull(),
-    requesterId: uuid("requester_id").notNull(),
+    /** The person who sent the request, as the engine names them (a user id in the API). */
+    requester: text("requester").notNull(),
     stage: text("stage").notNull(),
     /** Events stored so far; a save names the seq it read (`StaleWrite` otherwise). */
     seq: integer("seq").notNull().default(0),

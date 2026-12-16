@@ -1,0 +1,1 @@
+ALTER TABLE "aidlc_runs" DROP COLUMN "requester_id";

@@ -1,2 +1,3 @@
 /** The aidlc module's public API (DEC-066). Other modules read its tables only through these exports. */
 export { aidlcArtifacts, aidlcDecisions, aidlcProjects, aidlcQuestions, aidlcRunEvents, aidlcRuns } from "./schema";
+export { PgRunStore } from "./store";

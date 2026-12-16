@@ -17,8 +17,11 @@ export const contractEvents = (id: number, from: number, n: number): RunEvent[] 
   Array.from({ length: n }, (_, i) => makeEvent({ run: id, seq: from + i, at: T + (from + i) * 1000, actor: "Orchestrator", kind: "step", title: `e${from + i}`, text: "", policyVersion: "p" }));
 
 type Make = () => Promise<RunStore>;
+/** JSON with object keys sorted: a store may keep an object's keys in any order (Postgres jsonb does); array order counts. */
+const canonical = (x: unknown): string => JSON.stringify(x, (_k, v: unknown) =>
+  v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v);
 const same = (a: unknown, b: unknown, what: string) => {
-  if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${what}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`);
+  if (canonical(a) !== canonical(b)) throw new Error(`${what}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`);
 };
 async function refused(p: Promise<unknown>, what: string, test: (e: unknown) => boolean) {
   const e = await p.then(() => null, (x: unknown) => x);
