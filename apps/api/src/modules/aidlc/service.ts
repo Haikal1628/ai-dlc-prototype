@@ -1,16 +1,25 @@
 import path from "node:path";
-import { and, eq, sql } from "drizzle-orm";
-import type { AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { and, eq, max, sql } from "drizzle-orm";
+import type { AidlcDecisionBody, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { projectProblem, viewerFor, type Act } from "@starterkit/shared/aidlc/members";
+import {
+  APPLYING_PROBLEM, POLICY, answerQuestion, decideG1, decideG2, decideParked, decisionProblem, newRun, separationProblem, type Policy, type RunState, type Viewer,
+} from "@starterkit/shared/aidlc/run";
+import { projectFrom } from "@starterkit/shared/aidlc/space-roles";
+import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/aidlc/store";
 import { SUPERADMIN_ROLE } from "@starterkit/shared/permissions";
 import type { InTx } from "../../kernel/db";
 import { ApiError, isUniqueViolation, notFound } from "../../kernel/errors";
+import { enqueue, QUEUES } from "../../kernel/jobs";
 import { one, pageQuery, sortSql } from "../../kernel/pagination";
 import { recordActivity } from "../audit";
 import { currentMutationActor, type Ctx } from "../auth";
-import { fullSpaceAccess, isSpaceArchived, spaceAccessOf, withSpace } from "../spaces";
+import { fullSpaceAccess, isSpaceArchived, spaceAccessOf, spaceMembers, withSpace } from "../spaces";
+import { users } from "../users";
 import { aidlcConfig } from "../../kernel/config";
 import { resolveRepo } from "./repos";
-import { aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
+import { aidlcDecisions, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
+import { PgRunStore } from "./store";
 
 /** This repository's root: a target repository must lie outside it (`repoPathProblem`). */
 const APP_ROOT = path.resolve(import.meta.dir, "../../../../..");
@@ -133,5 +142,109 @@ export function eventPage(ctx: Ctx, id: string, q: AidlcEventListQuery) {
       map: (e) => ({ seq: e.seq, at: iso(e.at), event: e.event as Record<string, unknown> }),
       on: tx,
     });
+  });
+}
+
+// ---------------------------------------------------------------- requests and decisions (WB 4b)
+
+/** The project's run limits: the shared policy with its own approval count and gate SLA. */
+const policyOf = (x: Project): Policy => ({ ...POLICY, version: "aidlc-policy-1", highRiskApprovals: x.highRiskApprovals as 1 | 2, gateTimeoutMs: x.slaHours * 3_600_000 });
+
+/**
+ * The space's active members with their AI-DLC roles, as the shared rules read them (`person` = user id), and their names,
+ * so a refusal names people, never ids.
+ */
+async function people(tx: InTx, spaceId: string, x: Project) {
+  const rows = await tx.select({ userId: spaceMembers.userId, role: spaceMembers.role, name: users.name }).from(spaceMembers)
+    .innerJoin(users, eq(users.id, spaceMembers.userId)).where(and(eq(spaceMembers.spaceId, spaceId), eq(users.isActive, true)));
+  const roles = new Map<string, string[]>(), names = new Map<string, string>();
+  for (const m of rows) { roles.set(m.userId, [...(roles.get(m.userId) ?? []), m.role]); names.set(m.userId, m.name); }
+  const project = projectFrom([...roles].map(([userId, keys]) => ({ userId, roles: keys })), { highRiskApprovals: x.highRiskApprovals as 1 | 2 });
+  /** The message with every member's id replaced by their name. */
+  const words = (msg: string) => [...names].reduce((m, [id, name]) => m.replaceAll(id, name), msg);
+  return { project, words };
+}
+
+/** A live session, a space that is not archived: the actor of a request or a decision, read inside the transaction. */
+async function member(tx: InTx, ctx: Ctx): Promise<Ctx> {
+  const actor = await currentMutationActor(tx, ctx, null, "request");
+  if (await isSpaceArchived(tx, ctx.space!.id)) throw new ApiError("space_archived");
+  return actor;
+}
+const runTarget = (x: Run | { id: string; number: number; title: string }) => ({ type: "aidlc_run", id: x.id, label: `#${x.number} ${x.title}` });
+const detail = (x: Run) => ({ ...row(x), run: (x.record as RunRecord).run as unknown as Record<string, unknown> });
+
+/**
+ * Submit a request (FR-UI-01): the signed-in user is the requester and must hold Requester or Owner in this project; the
+ * run is numbered under the project row's lock, written with its branch still to create (`requestRecord`), and the worker
+ * is queued in the same transaction.
+ */
+export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody) {
+  return inSpace(ctx, async (tx) => {
+    const actor = await member(tx, ctx);
+    const x = await projectRow(tx, ctx.space!.id, true);
+    if (x.killedAt) throw new ApiError("invalid_state", "The kill switch is on: no run starts in this project until the project Admin turns it off.");
+    const { project, words } = await people(tx, ctx.space!.id, x);
+    const now = Date.now();
+    const v = viewerFor(project, actor.user.id, "request", newRun({ id: 0, title: "", text: "", requester: "", at: now }), now);
+    if (typeof v === "string") throw new ApiError("forbidden", words(v));
+    const problem = projectProblem(project);
+    if (problem) throw new ApiError("invalid_state", problem);
+    const [last] = await tx.select({ n: max(r.number) }).from(r).where(eq(r.projectId, x.id));
+    const number = (last?.n ?? 0) + 1;
+    const out = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x) });
+    await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).create(out.record, out.events);
+    const [made] = await tx.select().from(r).where(and(eq(r.projectId, x.id), eq(r.number, number)));
+    await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: made!.id }, { key: made!.id, tx });
+    await recordActivity(tx, actor, { action: "aidlc.request", target: runTarget(made!), after: { number, title: made!.title } });
+    return detail(made!);
+  });
+}
+
+const ACT: Record<AidlcDecisionBody["gate"], Act> = { g1: "g1", g2: "g2", answer: "answer", parked: "parked" };
+/** The shared rule a decision runs, or null when the run's rules refuse it. */
+function apply(run: RunState, v: Viewer, b: AidlcDecisionBody, at: number, policy: Policy): RunState | null {
+  if (b.gate === "g1") return decideG1(run, v, b.choice, b.reason, at, b.version);
+  if (b.gate === "g2") return decideG2(run, v, b.choice, b.reason, at, policy, b.sha);
+  if (b.gate === "answer") return answerQuestion(run, v, b.answer, at);
+  return decideParked(run, v, b.choice, b.reason, at);
+}
+
+/**
+ * A person's decision on a run (G1, G2, an answer, a parked run). Inside one transaction: the run row's lock (of two
+ * decisions at once the second reads the first's result), the PRD role (`viewerFor`), the run's rules
+ * (`decisionProblem`), then the record and its events, the decision row with what it was bound to, the activity entry,
+ * and aidlc.advance for the worker, which applies the git effect (Option A). A decision while an earlier one's effect is
+ * pending is refused.
+ */
+export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
+  return inSpace(ctx, async (tx) => {
+    const actor = await member(tx, ctx);
+    const [locked] = await tx.select().from(r).where(and(eq(r.spaceId, ctx.space!.id), eq(r.id, id))).for("update");
+    if (!locked) throw notFound("run");
+    const x = await projectRow(tx, ctx.space!.id);
+    const rec = locked.record as RunRecord;
+    if (rec.run.applying) throw new ApiError("invalid_state", APPLYING_PROBLEM);
+    const { project, words } = await people(tx, ctx.space!.id, x);
+    const now = Date.now();
+    const v = viewerFor(project, actor.user.id, ACT[b.gate], rec.run, now);
+    if (typeof v === "string") throw new ApiError("forbidden", words(v));
+    const choice = b.gate === "answer" ? "answer" : b.choice, reason = b.gate === "answer" ? "" : b.reason;
+    const bound = b.gate === "g1" ? b.version : b.gate === "g2" ? b.sha : undefined;
+    const problem = decisionProblem(v, rec.run, b.gate, choice, reason, bound);
+    if (problem) throw new ApiError(b.gate === "g2" && separationProblem(v, rec.run) === problem ? "self_approval" : "invalid_state", words(problem));
+    const run = apply(rec.run, v, b, now, policyOf(x));
+    if (!run) throw new ApiError("invalid_state", "The run's rules refuse this decision now. Reload the run and decide again.");
+    const out = recordWith(rec, run);
+    await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
+    const decided = out.events.find((e) => e.kind === "decision" && e.person === actor.user.id);
+    await tx.insert(aidlcDecisions).values({
+      id: Bun.randomUUIDv7(), spaceId: ctx.space!.id, runId: locked.id, seq: decided?.seq ?? out.record.seq, gate: b.gate, choice, personId: actor.user.id,
+      role: v.role, boundTo: bound ?? null, reason, viaEscalation: decided?.viaEscalation === true,
+    });
+    await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: locked.id }, { key: locked.id, tx });
+    await recordActivity(tx, actor, { action: "aidlc.decide", target: runTarget(locked), after: { gate: b.gate, choice, role: v.role, boundTo: bound ?? null, reason } });
+    const [after] = await tx.select().from(r).where(eq(r.id, locked.id));
+    return detail(after!);
   });
 }

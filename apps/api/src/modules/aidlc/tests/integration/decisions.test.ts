@@ -1,0 +1,164 @@
+// WB 4b: submit a request and decide on a run, in the §12 order. The requester is the signed-in user, never the body's;
+// every decision reads the PRD role (viewerFor) and the run's rules (decisionProblem) inside the transaction after the run
+// row's lock, saves the record and its events, and queues aidlc.advance for the worker (Option A).
+import { beforeEach, describe, expect, it } from "bun:test";
+import { and, eq } from "drizzle-orm";
+import { APPLYING_PROBLEM, buildReady, ciResult, decideG1, effectApplied, intakeDone, planReady, qaResult, triaged, withBaseline, withReviewSha, type RunState } from "@starterkit/shared/aidlc/run";
+import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
+import { call } from "../../../../../test/helpers/app";
+import { boss, QUEUES } from "../../../../kernel/jobs";
+import { db } from "../../../../kernel/db";
+import { activity } from "../../../audit";
+import { aidlcDecisions, aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
+import { PgRunStore } from "../../store";
+import { aidlcFixture } from "./fixture";
+
+let f: Awaited<ReturnType<typeof aidlcFixture>>;
+let projectId: string, otherProjectId: string;
+beforeEach(async () => {
+  f = await aidlcFixture();
+  projectId = Bun.randomUUIDv7();
+  otherProjectId = Bun.randomUUIDv7();
+  await db.insert(aidlcProjects).values([
+    { id: projectId, spaceId: f.spaceId, name: "Tasks app", repoPath: "tasks-app", highRiskApprovals: 2 },
+    { id: otherProjectId, spaceId: f.otherSpaceId, name: "Other app", repoPath: "other-app" },
+  ]);
+});
+// Route answers are read as loosely typed JSON in these tests.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const json = async (r: Response): Promise<any> => r.json();
+const T = Date.now();
+const M = { cost: 0.1, ms: 1000 };
+const BASELINE = "a".repeat(64), SHA = "c".repeat(40), HEAD = "d".repeat(40);
+const FULL = { title: "Export monthly report to CSV", text: "Admins download the monthly report as CSV." };
+const NEED = { title: "Add a farewell message", text: "Users get a farewell message with their name when they leave." };
+
+/** A run written the way the API writes one (requestRecord), its branch made, then moved on by the shared rules. */
+async function place(n: number, move: (r: RunState) => RunState, o: { requester?: string; spaceId?: string; project?: string } = {}) {
+  const base = requestRecord({ id: n, ...FULL, requester: o.requester ?? f.ids.rina, at: T });
+  const run = move(effectApplied(base.record.run, { kind: "start", sha: "b".repeat(40) }, T));
+  const out = recordWith(base.record, run);
+  await new PgRunStore({ spaceId: o.spaceId ?? f.spaceId, projectId: o.project ?? projectId }).create(out.record, [...base.events, ...out.events]);
+  const [row] = await db.select({ id: aidlcRuns.id }).from(aidlcRuns).where(and(eq(aidlcRuns.projectId, o.project ?? projectId), eq(aidlcRuns.number, n)));
+  return row!.id;
+}
+const atG1 = (r: RunState) => withBaseline(planReady(triaged(intakeDone(r, T), T), T, M), BASELINE);
+const verified = (r: RunState) => {
+  let x = decideG1(atG1(r), { person: f.ids.owen, role: "Owner" }, "approve", "", T)!;
+  x = effectApplied(x, { kind: "lock", sha: HEAD }, T);
+  return withReviewSha(qaResult(ciResult(buildReady(x, T, M), true, T, 500), "PASS", T, M), SHA);
+};
+const decide = (who: keyof typeof f.token, id: string, body: object) => call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token[who], body });
+const events = async (id: string) => (await db.select().from(aidlcRunEvents).where(eq(aidlcRunEvents.runId, id))).length;
+const jobs = async (id: string) => (await (await boss()).findJobs(QUEUES.aidlcAdvance, { key: id, queued: true })).length;
+const actions = async (action: string) => (await db.select().from(activity).where(eq(activity.action, action))).length;
+
+describe("submit a request", () => {
+  it("the signed-in Requester is the requester; the run waits for its branch and the worker is queued; recorded", async () => {
+    const r = await call("POST", `${f.base}/runs`, { token: f.token.rina, body: NEED });
+    expect(r.status).toBe(201);
+    const run = await json(r);
+    expect(run).toMatchObject({ number: 1, title: NEED.title, requester: f.ids.rina, stage: "intake", run: { applying: { kind: "start" }, requester: f.ids.rina } });
+    expect(await events(run.id)).toBeGreaterThan(0);
+    expect(await jobs(run.id)).toBe(1);
+    expect(await actions("aidlc.request")).toBe(1);
+    expect((await json(await call("POST", `${f.base}/runs`, { token: f.token.owen, body: NEED }))).number).toBe(2);
+  });
+
+  it("someone else's id as requester is refused (400, nothing written); so is a field the contract lacks", async () => {
+    const r = await call("POST", `${f.base}/runs`, { token: f.token.rina, body: { ...NEED, requester: f.ids.owen } });
+    expect(r.status).toBe(400);
+    expect(await db.select().from(aidlcRuns)).toHaveLength(0);
+  });
+
+  it("only a Requester or an Owner sends one; a member with no AI-DLC role is stopped by the guard; a short need is 400", async () => {
+    expect((await call("POST", `${f.base}/runs`, { body: NEED })).status).toBe(401);
+    expect((await call("POST", `${f.base}/runs`, { token: f.token.mira, body: NEED })).status).toBe(403);
+    const dimas = await call("POST", `${f.base}/runs`, { token: f.token.dimas, body: NEED });
+    expect([dimas.status, (await json(dimas)).error.message]).toEqual([403, "Dimas cannot send a request: it needs a Requester or an Owner."]);
+    expect((await call("POST", `${f.base}/runs`, { token: f.token.rina, body: { title: "x", text: "short" } })).status).toBe(400);
+    expect(await db.select().from(aidlcRuns)).toHaveLength(0);
+  });
+
+  it("no run starts while the kill switch is on (409)", async () => {
+    await db.update(aidlcProjects).set({ killedAt: new Date(), killReason: "Paused" }).where(eq(aidlcProjects.id, projectId));
+    const r = await call("POST", `${f.base}/runs`, { token: f.token.rina, body: NEED });
+    expect([r.status, (await json(r)).error.message]).toEqual([409, "The kill switch is on: no run starts in this project until the project Admin turns it off."]);
+  });
+});
+
+describe("decide on a run", () => {
+  it("G1: the Owner approves the version they read; the decision is stored with it, the lock is left to the worker", async () => {
+    const id = await place(1, atG1);
+    const r = await decide("owen", id, { gate: "g1", choice: "approve", reason: "", version: BASELINE });
+    expect(r.status).toBe(200);
+    expect((await json(r)).run).toMatchObject({ stage: "building", applying: { kind: "lock", version: BASELINE, by: f.ids.owen } });
+    const [d] = await db.select().from(aidlcDecisions).where(eq(aidlcDecisions.runId, id));
+    expect(d).toMatchObject({ gate: "g1", choice: "approve", personId: f.ids.owen, role: "Owner", boundTo: BASELINE, viaEscalation: false });
+    expect(await jobs(id)).toBe(1);
+    expect(await actions("aidlc.decide")).toBe(1);
+  });
+
+  it("a stale version is refused (409) and writes nothing; a decision without the version it is bound to is 400", async () => {
+    const id = await place(1, atG1);
+    const before = await events(id);
+    const r = await decide("owen", id, { gate: "g1", choice: "approve", reason: "", version: "b".repeat(64) });
+    expect([r.status, (await json(r)).error.message]).toEqual([409, `The Goal Baseline changed (now ${BASELINE}). Read the new version, then decide.`]);
+    expect((await decide("owen", id, { gate: "g1", choice: "approve", reason: "" })).status).toBe(400);
+    expect(await events(id)).toBe(before);
+    expect(await db.select().from(aidlcDecisions)).toHaveLength(0);
+  });
+
+  it("a role the person does not hold is 403 in words: an Approver at G1, an Observer at G2", async () => {
+    const g1 = await place(1, atG1), g2 = await place(2, verified);
+    const a = await decide("dimas", g1, { gate: "g1", choice: "approve", reason: "", version: BASELINE });
+    expect([a.status, (await json(a)).error.message]).toEqual([403, "Dimas cannot decide G1: it needs an Owner."]);
+    expect((await decide("obi", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(403);
+  });
+
+  it("the requester is refused at G2 (409 self_approval), even holding the Approver role", async () => {
+    const id = await place(1, verified, { requester: f.ids.dimas });
+    const r = await decide("dimas", id, { gate: "g2", choice: "approve", reason: "", sha: SHA });
+    const body = await json(r);
+    expect([r.status, body.error.code, body.error.message]).toEqual([409, "self_approval", "You requested this run, so G2 must be decided by another Approver (separation of duties)."]);
+    expect(await db.select().from(aidlcDecisions)).toHaveLength(0);
+  });
+
+  it("two Approvers at once: exactly one decision wins, the other is told the decision is being applied", async () => {
+    const id = await place(1, verified);
+    const [a, b] = await Promise.all([
+      decide("dimas", id, { gate: "g2", choice: "approve", reason: "", sha: SHA }),
+      decide("eko", id, { gate: "g2", choice: "approve", reason: "", sha: SHA }),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    const lost = a.status === 409 ? a : b;
+    expect((await json(lost)).error.message).toBe(APPLYING_PROBLEM);
+    expect(await db.select().from(aidlcDecisions)).toHaveLength(1);
+    const titles = (await db.select().from(aidlcRunEvents).where(eq(aidlcRunEvents.runId, id))).map((e) => (e.event as { title: string }).title);
+    expect(titles.filter((t) => t === "G2 approved")).toHaveLength(1);
+  });
+
+  it("a decision while an effect is being applied is 409 with that message and writes no event, whatever the decision", async () => {
+    const id = await place(1, (r) => decideG1(atG1(r), { person: f.ids.owen, role: "Owner" }, "approve", "", T)!);
+    const before = await events(id);
+    const r = await decide("owen", id, { gate: "parked", choice: "close", reason: "Not needed" });
+    expect([r.status, (await json(r)).error.message]).toEqual([409, APPLYING_PROBLEM]);
+    expect(await events(id)).toBe(before);
+  });
+
+  it("a stale commit at G2 is refused; a rejection needs a reason (400)", async () => {
+    const id = await place(1, verified);
+    const r = await decide("eko", id, { gate: "g2", choice: "approve", reason: "", sha: "e".repeat(40) });
+    expect([r.status, (await json(r)).error.message]).toEqual([409, "The commit changed (now ccccccc). Read the new evidence, then decide."]);
+    expect((await decide("eko", id, { gate: "g2", choice: "reject", reason: " ", sha: SHA })).status).toBe(400);
+  });
+
+  it("IDOR: a run of another space is 404 through this space, and an unknown or non-UUID id is 404", async () => {
+    const other = await place(1, verified, { spaceId: f.otherSpaceId, project: otherProjectId });
+    expect((await decide("eko", other, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(404);
+    expect((await decide("eko", Bun.randomUUIDv7(), { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(404);
+    expect((await call("POST", `${f.base}/runs/nope/decisions`, { token: f.token.eko, body: { gate: "g2", choice: "approve", reason: "", sha: SHA } })).status).toBe(404);
+    const [row] = await db.select().from(aidlcRuns).where(eq(aidlcRuns.id, other));
+    expect(row!.stage).toBe("verified");
+  });
+});

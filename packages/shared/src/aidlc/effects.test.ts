@@ -94,3 +94,16 @@ describe("start: a run made outside the engine", () => {
     expect(s.log.at(-1)).toMatchObject({ actor: "Orchestrator", title: "Run branch created", text: `aidlc/run-3 from main at ${HEAD.slice(0, 7)}.` });
   });
 });
+
+describe("separationProblem: the G2 separation of duties on its own, so the API answers it as self_approval", () => {
+  it("the requester, the G1 approver and an Approver who already approved are named; another Approver is not", async () => {
+    const { separationProblem } = await import("./run");
+    const r = verified();
+    expect(separationProblem(v("Rina", "Approver"), r)).toMatch(/You requested this run/);
+    expect(separationProblem(v("Ana", "Approver"), r)).toMatch(/You decided G1/);
+    expect(separationProblem(DIMAS, r)).toBeNull();
+    const half = decideG2(verified(HIGH), DIMAS, "approve", "ok", T)!;
+    expect(separationProblem(DIMAS, half)).toMatch(/already approved/);
+    expect(separationProblem(EKO, half)).toBeNull();
+  });
+});

@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AidlcDecisionBody",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "gate": {
+          "type": "string",
+          "const": "g1"
+        },
+        "choice": {
+          "type": "string",
+          "enum": [
+            "approve",
+            "change",
+            "reject"
+          ]
+        },
+        "reason": {
+          "default": "",
+          "type": "string",
+          "maxLength": 2000
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "gate",
+        "choice",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "gate": {
+          "type": "string",
+          "const": "g2"
+        },
+        "choice": {
+          "type": "string",
+          "enum": [
+            "approve",
+            "rework",
+            "reject"
+          ]
+        },
+        "reason": {
+          "default": "",
+          "type": "string",
+          "maxLength": 2000
+        },
+        "sha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{7,64}$"
+        }
+      },
+      "required": [
+        "gate",
+        "choice",
+        "sha"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "gate": {
+          "type": "string",
+          "const": "answer"
+        },
+        "answer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "gate",
+        "answer"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "gate": {
+          "type": "string",
+          "const": "parked"
+        },
+        "choice": {
+          "type": "string",
+          "enum": [
+            "resume",
+            "replan",
+            "close"
+          ]
+        },
+        "reason": {
+          "default": "",
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "gate",
+        "choice"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

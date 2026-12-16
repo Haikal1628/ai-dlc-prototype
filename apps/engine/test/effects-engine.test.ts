@@ -2,8 +2,8 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { ARTIFACTS, runDir } from "@starterkit/shared/aidlc/events";
-import { decideG1, decideG2, decideParked, newRun, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
-import { logEvents } from "@starterkit/shared/aidlc/store";
+import { decideG1, decideG2, decideParked, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
+import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { Engine } from "../src/engine";
 import { git, ORCHESTRATOR } from "../src/git";
 import { FileRunStore, type EngineRecord } from "../src/store";
@@ -28,22 +28,18 @@ async function setup(name: string) {
   const store = new FileRunStore(path.join(`${dir}-home`, "runs"));
   return { dir, store, engine: new Engine({ dir, home: `${dir}-home`, agents: stubAgents(), store }) };
 }
-/** What the API does for a request: a record with the branch still to create, written through the store. */
+/** What the API does for a request: the shared requestRecord, written through the store. */
 async function apiSubmit(store: FileRunStore, id: number, t = LIGHT) {
-  const rec: EngineRecord = {
-    run: { ...newRun({ id, ...t, requester: "Rina", at: Date.now() }), applying: { kind: "start" } }, base: "", lockedAt: "", head: "", seq: 0, logged: 0,
-    attempts: { Planner: 0, Builder: 0, QA: 0 }, open: null, findings: [], lastCi: null, lastQa: null, effort: {}, exported: null,
-  };
-  const out = logEvents(rec);
-  await store.create({ ...rec, seq: out.seq, logged: out.logged }, out.events);
+  const out = requestRecord({ id, ...t, requester: "Rina", at: Date.now() });
+  await store.create(out.record as EngineRecord, out.events);
 }
 /** What the API does for a decision: the shared rule on the stored record, saved with its events from the read seq. */
 async function apiDecide(store: FileRunStore, id: number, f: (r: RunState) => RunState | null) {
   const rec = (await store.load(id))!;
   const run = f(rec.run);
   if (!run) throw new Error("decision refused");
-  const out = logEvents({ ...rec, run });
-  await store.save({ ...rec, run, seq: out.seq, logged: out.logged }, out.events, rec.seq);
+  const out = recordWith(rec, run);
+  await store.save(out.record, out.events, rec.seq);
 }
 const titles = async (store: FileRunStore, id: number) => (await store.events(id)).events.map((e) => e.title);
 const mergesOf = async (dir: string, id: number) => (await git(dir, "log", "main", "--merges", "--format=%s")).out.split("\n").filter((l) => l === `Merge run ${id}: ${LIGHT.title}`).length;

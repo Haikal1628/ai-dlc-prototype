@@ -57,6 +57,31 @@ export type AidlcRunRowDto = z.infer<typeof AidlcRunRowDto>;
 export const AidlcRunDetailDto = AidlcRunRowDto.extend({ run: z.record(z.string(), z.unknown()) });
 export type AidlcRunDetailDto = z.infer<typeof AidlcRunDetailDto>;
 
+/**
+ * Submit a request (PRD FR-UI-01). The requester is the signed-in user, never a field: a body naming one is 400 (strict).
+ * Limits as the request form's (120 and 2,000 characters).
+ */
+export const SubmitAidlcRunBody = z.strictObject({
+  title: z.string().trim().min(1, "Enter a title: one sentence on what is needed.").max(120),
+  text: z.string().trim().min(20, "Describe the need in at least one sentence (20 characters).").max(2000),
+});
+export type SubmitAidlcRunBody = z.infer<typeof SubmitAidlcRunBody>;
+
+const reason = z.string().trim().max(2000).default("");
+const needsReason = (b: { choice: string; reason: string }) => b.choice !== "reject" || b.reason.length > 0;
+const REASON = { message: "A reason is required to reject.", path: ["reason"] };
+/**
+ * A person's decision on a run. G1 is bound to the Goal Baseline version (sha256) the person read, G2 to the commit; a
+ * decision on another version is refused (409), so what is stored is what was approved.
+ */
+export const AidlcDecisionBody = z.discriminatedUnion("gate", [
+  z.strictObject({ gate: z.literal("g1"), choice: z.enum(["approve", "change", "reject"]), reason, version: z.string().regex(/^[0-9a-f]{64}$/) }).refine(needsReason, REASON),
+  z.strictObject({ gate: z.literal("g2"), choice: z.enum(["approve", "rework", "reject"]), reason, sha: z.string().regex(/^[0-9a-f]{7,64}$/) }).refine(needsReason, REASON),
+  z.strictObject({ gate: z.literal("answer"), answer: z.string().trim().min(1).max(2000) }),
+  z.strictObject({ gate: z.literal("parked"), choice: z.enum(["resume", "replan", "close"]), reason }),
+]);
+export type AidlcDecisionBody = z.infer<typeof AidlcDecisionBody>;
+
 export const AidlcEventListQuery = ListQuery.extend({ sort: sortParam(["seq"]) });
 export type AidlcEventListQuery = z.infer<typeof AidlcEventListQuery>;
 

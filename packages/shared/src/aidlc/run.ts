@@ -218,6 +218,8 @@ const NOT_AT: Record<Decision, string> = {
   parked: "This run is not parked.",
 };
 const DECIDED: Record<Decision, RegExp> = { g1: /^G1 /, g2: /^G2 /, answer: /^Question answered$/, parked: /^(Run resumed|Manual replan|Parked run closed)$/ };
+/** A decision taken while an earlier one's git effect is pending: refused, whatever the decision (design ruling on WB 4b). */
+export const APPLYING_PROBLEM = "A decision on this run is being applied. Wait for it to finish.";
 const hhmm = (at: number) => `${new Date(at).toISOString().slice(11, 16)} UTC`;
 /** Why this viewer may not take this decision now, or null when they may (FR-UI-02, FR-UI-03, §4.3, §4.4). */
 export function blockReason(v: Viewer, r: RunState, d: Decision): string | null {
@@ -226,7 +228,7 @@ export function blockReason(v: Viewer, r: RunState, d: Decision): string | null 
     return last ? `Already decided by ${last.person}, at ${hhmm(last.at)}.` : NOT_AT[d];
   }
   // An approved merge not applied yet: G2 is decided; it is not decided again while the worker merges.
-  if (d === "g2" && r.applying?.kind === "merge") return "A decision on this run is being applied. Wait for it to finish.";
+  if (d === "g2" && r.applying?.kind === "merge") return APPLYING_PROBLEM;
   const admin = v.role === "Admin" && r.escalated;
   if (d === "g1" && v.role !== "Owner" && !admin) return `G1 is decided by an Owner. You are viewing as ${v.role}.`;
   if (d === "answer" && v.role !== "Owner" && !admin) return `Questions are answered by an Owner. You are viewing as ${v.role}.`;
@@ -236,11 +238,16 @@ export function blockReason(v: Viewer, r: RunState, d: Decision): string | null 
   }
   if (d === "g2") {
     if (v.role !== "Approver" && !admin) return `G2 is decided by an Approver. You are viewing as ${v.role}.`;
-    if (v.person === r.requester) return "You requested this run, so G2 must be decided by another Approver (separation of duties).";
-    if (r.log.some((e) => e.person === v.person && e.title === "G1 approved")) return "You decided G1 on this run, so G2 must be decided by someone else (separation of duties).";
-    if (r.log.some((e) => e.person === v.person && e.directed)) return "You directed the code on this run, so G2 must be decided by someone else (separation of duties).";
-    if (r.g2Approvals.some((a) => a.person === v.person)) return "You already approved this commit; another Approver gives the next approval.";
+    return separationProblem(v, r);
   }
+  return null;
+}
+/** Why this person may not give a G2 approval on this run whatever their role (separation of duties, PRD §4.3), or null. */
+export function separationProblem(v: Viewer, r: RunState): string | null {
+  if (v.person === r.requester) return "You requested this run, so G2 must be decided by another Approver (separation of duties).";
+  if (r.log.some((e) => e.person === v.person && e.title === "G1 approved")) return "You decided G1 on this run, so G2 must be decided by someone else (separation of duties).";
+  if (r.log.some((e) => e.person === v.person && e.directed)) return "You directed the code on this run, so G2 must be decided by someone else (separation of duties).";
+  if (r.g2Approvals.some((a) => a.person === v.person)) return "You already approved this commit; another Approver gives the next approval.";
   return null;
 }
 /** blockReason plus the rules of the choice itself: a rejection needs a reason, a decision must be on the current version. */

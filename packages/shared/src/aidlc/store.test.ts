@@ -49,3 +49,28 @@ describe("logEvents: a record's new log entries as its next events (the engine a
     expect(logEvents({ ...rec, run, logged: run.log.length }, "p1").events).toEqual([]);
   });
 });
+
+describe("requestRecord and recordWith: how anything outside the engine writes a run (the API), so the engine adopts it", () => {
+  it("a new request: its branch still to create, its first events numbered from 1, counters matching", async () => {
+    const { requestRecord } = await import("./store");
+    const out = requestRecord({ id: 3, title: " Fix the label ", text: "The label reads wrong for every user.", requester: "u-1", at: T });
+    expect(out.record.run).toMatchObject({ id: 3, title: "Fix the label", requester: "u-1", stage: "intake", applying: { kind: "start" } });
+    expect(out.record).toMatchObject({ base: "", lockedAt: "", head: "", seq: out.events.length, logged: out.record.run.log.length, open: null, exported: null });
+    expect(out.events.map((e) => e.seq)).toEqual(out.events.map((_, i) => i + 1));
+    const store = new MemoryRunStore();
+    await store.create(out.record, out.events);
+    expect((await store.load(3))!.run.applying).toEqual({ kind: "start" });
+  });
+  it("a changed run: its new log entries become the next events, the rest of the record kept", async () => {
+    const { recordWith, requestRecord } = await import("./store");
+    const { record } = requestRecord({ id: 1, title: "A title", text: "A need described in one sentence.", requester: "u-1", at: T });
+    const run = intakeDone(record.run, T + 1);
+    const out = recordWith({ ...record, findings: ["kept"] }, run);
+    expect(out.record).toMatchObject({ run, findings: ["kept"], seq: record.seq + out.events.length, logged: run.log.length });
+    expect(out.events[0]!.seq).toBe(record.seq + 1);
+  });
+  it("APPLYING_PROBLEM is the words a decision gets while an effect is pending", async () => {
+    const { APPLYING_PROBLEM } = await import("./run");
+    expect(APPLYING_PROBLEM).toBe("A decision on this run is being applied. Wait for it to finish.");
+  });
+});
