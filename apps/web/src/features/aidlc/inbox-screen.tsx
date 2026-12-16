@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Button } from "@starterkit/ui/ui/button";
-import { PATHS, ago, answer, answerOf, gateLabel, href, nextStep, questions, ref, sorted, status, waiting, type Question, type Req, type Tone } from "./model";
+import { PATHS, ago, answer, answerOf, gateLabel, href, mine, nextStep, questions, ref, sorted, status, waiting, waitingOn, type Question, type Req, type Tone } from "./model";
 import { useAidlc, useNow } from "./store";
 import { Card, Checks, Fold, LinkBtn, Note, PageHead, Pill, Rich, RiskPill } from "./ui";
 import { StepBar } from "./parts";
@@ -37,7 +37,7 @@ function Answer({ r }: { r: Req }) {
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" className="pointer-coarse:min-h-11">Kirim jawaban</Button>
-        <span className="text-caption text-dlc-mute">Jawaban tercatat di <code className="font-mono text-mono">questions.md</code>; Analyst Agent langsung menulis spec.</span>
+        <span className="text-caption text-dlc-mute">Jawaban tercatat di <code className="font-mono text-mono">questions.md</code>; Planner Agent langsung menulis spec.</span>
       </div>
     </form>
   );
@@ -47,8 +47,7 @@ function title(r: Req): string {
   switch (r.stage) {
     case "clarify": return `${questions(r).filter((q) => q.blocking).length} pertanyaan wajib`;
     case "g1": return `setujui spec + rencana v${r.specVer} (G1)`;
-    case "g2": return `setujui merge PR #${r.pr} (G2)`;
-    case "g3": return "setujui rilis (G3)";
+    case "g2": return `setujui PR #${r.pr} (G2)`;
     case "rejected": return `ditolak di ${gateLabel(r.rejectGate)}, pilih langkah`;
     default: return status(r)[2];
   }
@@ -56,21 +55,22 @@ function title(r: Req): string {
 
 function Item({ r }: { r: Req }) {
   const now = useNow();
-  const need = waiting(r);
+  const { w } = useAidlc();
+  const need = mine(w, r), other = !need && waiting(r) ? waitingOn(r) : null;
   const [tone, text, label, go] = nextStep(r);
   const cardTone: Tone | "plain" = need ? (r.stage === "rejected" ? "bad" : "gate") : tone === "bad" ? "bad" : "plain";
   return (
     <Card tone={cardTone}>
       <div className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-2.5">
-          {need ? <Pill tone={r.stage === "rejected" ? "bad" : "gate"} dot>Perlu tindakan</Pill> : <Pill tone={tone === "done" ? "done" : tone === "bad" ? "bad" : "agent"} dot={tone === "agent"}>{tone === "agent" ? "Agent bekerja" : status(r)[0]}</Pill>}
+          {need ? <Pill tone={r.stage === "rejected" ? "bad" : "gate"} dot>Perlu tindakan</Pill> : other ? <Pill tone="gate">Menunggu {other}</Pill> : <Pill tone={tone === "done" ? "done" : tone === "bad" ? "bad" : "agent"} dot={tone === "agent"}>{tone === "agent" ? "Agent bekerja" : status(r)[0]}</Pill>}
           <RiskPill risk={r.risk} />
           <span className="text-caption text-dlc-mute">{ago(r.at, now)}</span>
         </div>
         <b className="text-title-2 font-semibold">{ref(r)} · {r.title}</b>
         <span className="text-body-sm text-dlc-ink-2">{title(r)}</span>
       </div>
-      {r.stage === "clarify" ? <Answer r={r} /> : (
+      {r.stage === "clarify" && need ? <Answer r={r} /> : (
         <>
           <p className="text-body-sm text-dlc-ink-2"><Rich text={text} /></p>
           <StepBar r={r} />
@@ -90,11 +90,11 @@ export function InboxScreen() {
   const { w } = useAidlc();
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("Perlu tindakan");
   const all = sorted(w);
-  const need = all.filter(waiting);
+  const need = all.filter((r) => mine(w, r));
   const shown = filter === "Semua" ? all : need;
   return (
     <>
-      <PageHead title="Inbox" sub="Anda hanya dipanggil saat perlu: jawab pertanyaan, ambil keputusan, atau tangani penolakan. Sisanya jalan sendiri."
+      <PageHead title="Inbox" sub={`Inbox ${w.viewer}: dipanggil hanya saat perlu, untuk menjawab pertanyaan request sendiri, memutuskan gate request orang lain, atau menangani penolakan.`}
         right={need.length ? <Pill tone="gate" dot>{need.length} butuh tindakan</Pill> : <Pill tone="done">Tidak ada yang butuh tindakan</Pill>} />
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]">
         <div className="flex min-w-0 flex-col gap-4">
@@ -116,7 +116,7 @@ export function InboxScreen() {
         </div>
         <div className="flex flex-col gap-4">
           <Card title="Kapan saya dipanggil" tone="neutral">
-            <Checks items={["Pertanyaan klarifikasi yang wajib dijawab", "Approval di gate G1 · G2 · G3 (G3 hanya risk High)", "Request yang Anda tolak: ajukan ulang atau tutup"]} />
+            <Checks items={["Pertanyaan klarifikasi untuk request yang Anda ajukan", "Approval G1 · G2 untuk request orang lain: pengaju tidak menyetujui sendiri", "Request Anda yang ditolak: ajukan ulang atau tutup"]} />
           </Card>
           <Note tone="gate"><b className="font-semibold">Default aman.</b> Pertanyaan yang tidak wajib memakai saran agent bila tidak diubah; asumsinya dicatat dan bisa diubah nanti.</Note>
         </div>

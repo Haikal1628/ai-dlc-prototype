@@ -18,7 +18,7 @@ import { ScrollArea } from "@starterkit/ui/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@starterkit/ui/ui/tooltip";
 import { CrumbList } from "@/components/shell/crumb-list";
 import { RailTooltip } from "@/components/shell/sidebar-rail-menu";
-import { ME, PATHS, ROLE, active, find, href, ref, sorted, waiting, waitingCount, type World } from "./model";
+import { PATHS, PEOPLE, PERSONS, active, find, href, mine, ref, setViewer, sorted, waiting, waitingCount, type World } from "./model";
 import { useAidlc, useHydrated } from "./store";
 import { Note } from "./ui";
 
@@ -46,7 +46,7 @@ function sections(w: World): Section[] {
   if (!live.length) return [main];
   return [main, { id: "live", label: "Sedang berjalan", items: live.map((r) => ({
     href: href.request(r.id), label: `${ref(r)} · ${r.title}`, icon: r.stage === "rejected" ? ErrorIcon : waiting(r) ? WaitIcon : AiRequestsIcon,
-    badge: r.stage === "rejected" ? "ditolak" : waiting(r) ? "menunggu" : null,
+    badge: r.stage === "rejected" ? "ditolak" : mine(w, r) ? "menunggu" : null,
     match: (p) => p === href.request(r.id) || p.startsWith(`${href.request(r.id)}/`),
   })) }];
 }
@@ -57,23 +57,21 @@ function crumbs(path: string, w: World): { label: string; href?: string }[] {
   if (path === PATHS.inbox) return [{ label: "Inbox" }];
   if (path === PATHS.list) return [{ label: "Requests" }];
   if (path === PATHS.new) return [{ label: "Requests", href: PATHS.list }, { label: "Request baru" }];
-  const m = path.match(/^\/aidlc\/requests\/(\d+)(?:\/(g1|g2|g3|release))?$/);
+  const m = path.match(/^\/aidlc\/requests\/(\d+)(?:\/(g1|g2))?$/);
   if (!m) return [];
   const id = Number(m[1]), r = find(w, id), name = r ? `${ref(r)} · ${r.title}` : `#${id}`;
-  const page = { g1: "Setujui spec + rencana", g2: "Setujui merge", g3: "Setujui rilis", release: "Rilis & monitoring" }[m[2] as "g1"];
+  const page = { g1: "Setujui spec + rencana", g2: "Setujui PR" }[m[2] as "g1"];
   return page ? [{ label: "Requests", href: PATHS.list }, { label: name, href: href.request(id) }, { label: page }] : [{ label: "Requests", href: PATHS.list }, { label: name }];
 }
 
 /** WF = the AI-DLC tool's own functional requirements. */
 function foot(path: string): [string, string] | null {
-  if (path === PATHS.overview) return ["WF-03 · WF-05 · klarifikasi di-batch, gate mengikuti risk tier", "Manusia hanya muncul untuk menjawab pertanyaan dan memutuskan di gate."];
+  if (path === PATHS.overview) return ["WF-03 · WF-05 · klarifikasi di-batch, pengaju tidak menyetujui sendiri", "Manusia hanya muncul untuk menjawab pertanyaan dan memutuskan di gate. PoC berakhir di PR terverifikasi."];
   if (path === PATHS.new) return ["WF-01 · WF-02 · request jadi issue, dibaca sebagai input tidak tepercaya", "Draft hanya di browser ini sampai dikirim."];
   if (path === PATHS.inbox) return ["WF-03 · WF-05 · satu inbox untuk semua gate", "Pertanyaan yang tidak wajib memakai default aman."];
   if (/\/g1$/.test(path)) return ["WF-04 · WF-06 · gate terkunci pada hash, hanya manusia yang menyetujui", "Perubahan material pada spec membatalkan approval."];
-  if (/\/g2$/.test(path)) return ["WF-06 · WF-08 · verifikasi independen sebelum merge", "Approval terikat commit persisnya."];
-  if (/\/g3$/.test(path)) return ["WF-05 · WF-10 · rilis bertahap lewat feature flag", "Release Agent hanya memicu pipeline, tanpa kredensial production."];
-  if (/\/release$/.test(path)) return ["WF-10 · rilis bertahap + auto-rollback", "Rollback otomatis membuka insiden sebagai request baru."];
-  if (/^\/aidlc\/requests\/\d+$/.test(path)) return ["WF-07 · WF-08 · sandbox tanpa secret production, verifikasi independen", "Kegagalan verifikasi memicu rework otomatis, maks 2×."];
+  if (/\/g2$/.test(path)) return ["WF-06 · WF-08 · manusia bukan pengaju memutuskan PR", "Approval terikat commit persisnya. Merge dilakukan manual di GitHub."];
+  if (/^\/aidlc\/requests\/\d+$/.test(path)) return ["WF-07 · WF-08 · satu penulis kode di sandbox tanpa secret production", "Kegagalan verifikasi memicu rework otomatis dengan effort lebih tinggi, maks 2×."];
   return null;
 }
 
@@ -103,7 +101,7 @@ function Sidebar({ mark, wordmark }: { mark: ReactNode; wordmark: ReactNode }) {
   const path = usePathname();
   const { w, ready } = useAidlc();
   const collapsed = useCollapsed();
-  const SECTIONS = sections(ready ? w : { reqs: [], next: 0, draft: null });
+  const SECTIONS = sections(ready ? w : { reqs: [], next: 0, draft: null, viewer: "Dimas" });
   // Labels keep `hidden` in the rail (never animated out); on expand they fade in as the width opens.
   const label = (cls: string) => (collapsed ? "hidden" : cn(cls, "animate-reveal-in"));
   const square = collapsed ? "mx-auto size-9" : "max-xl:mx-auto max-xl:size-9";
@@ -149,7 +147,8 @@ function Sidebar({ mark, wordmark }: { mark: ReactNode; wordmark: ReactNode }) {
 
 /** The kit's account menu, holding what the prototype has: the theme and the demo reset (asked twice). */
 function AccountMenu({ compact, drawer }: { compact?: boolean; drawer?: boolean }) {
-  const { reset } = useAidlc();
+  const { w, ready, reset, save } = useAidlc();
+  const me = ready ? w.viewer : "Dimas";
   const { resolvedTheme, setTheme } = useTheme();
   const dark = useHydrated() && resolvedTheme === "dark";
   const [open, setOpen] = useState(false);
@@ -157,12 +156,12 @@ function AccountMenu({ compact, drawer }: { compact?: boolean; drawer?: boolean 
   const [confirm, setConfirm] = useState(false);
   const trigger = (
     <DropdownMenuTrigger asChild>
-      <button type="button" aria-label={`${ME}, account menu`}
+      <button type="button" aria-label={`${me}, account menu`}
         className={cn("flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-md px-1.5 text-left outline-none hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-primary data-[state=open]:bg-tray", drawer ? "justify-start" : !compact && "xl:justify-start")}>
-        <Avatar name={ME} seed="dimas" size={32} />
+        <Avatar name={me} seed={me.toLowerCase()} size={32} />
         <span className={cn("hidden min-w-0 flex-1 leading-tight", drawer ? "grid" : !compact && "xl:grid")}>
-          <span className="truncate text-body-sm font-medium text-fg">{ME}</span>
-          <span className="truncate text-caption text-fg-3">{ROLE}</span>
+          <span className="truncate text-body-sm font-medium text-fg">{me}</span>
+          <span className="truncate text-caption text-fg-3">{PEOPLE[me]} · pengaju atau approver</span>
         </span>
         <Icon icon={ChevronsUpDownIcon} className={cn("hidden size-4 shrink-0 text-fg-3", drawer ? "block" : !compact && "xl:block")} />
       </button>
@@ -173,14 +172,21 @@ function AccountMenu({ compact, drawer }: { compact?: boolean; drawer?: boolean 
       {drawer ? trigger : (
         <Tooltip open={tip && !open} onOpenChange={setTip}>
           <TooltipTrigger asChild><div className="grid">{trigger}</div></TooltipTrigger>
-          <TooltipContent side="right" className={cn(!compact && "xl:hidden")}>{ME}</TooltipContent>
+          <TooltipContent side="right" className={cn(!compact && "xl:hidden")}>{me}</TooltipContent>
         </Tooltip>
       )}
       <DropdownMenuContent align="start" side="top" className="w-64">
         <DropdownMenuLabel className="grid leading-tight">
-          <span className="text-body-sm font-medium text-fg">{ME}</span>
+          <span className="text-body-sm font-medium text-fg">{me} · {PEOPLE[me]}</span>
           <span className="text-caption font-normal text-fg-3">Data simulasi · tanpa login</span>
         </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="text-caption font-normal text-fg-3">Lihat sebagai</DropdownMenuLabel>
+        {PERSONS.map((p) => (
+          <DropdownMenuItem key={p} disabled={p === me} onSelect={() => save(setViewer(w, p))}>
+            <Avatar name={p} seed={p.toLowerCase()} size={24} />{p} · {PEOPLE[p]}{p === me ? " (sekarang)" : ""}
+          </DropdownMenuItem>
+        ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => setTheme(dark ? "light" : "dark")}>
           <Icon icon={dark ? ThemeLightIcon : ThemeDarkIcon} className="size-4" />{dark ? "Ganti ke terang" : "Ganti ke gelap"}
@@ -205,7 +211,7 @@ const ICON_BUTTON = "inline-grid size-8 shrink-0 cursor-pointer place-items-cent
 function MobileNav({ wordmark }: { wordmark: ReactNode }) {
   const path = usePathname();
   const { w, ready } = useAidlc();
-  const SECTIONS = sections(ready ? w : { reqs: [], next: 0, draft: null });
+  const SECTIONS = sections(ready ? w : { reqs: [], next: 0, draft: null, viewer: "Dimas" });
   return (
     <Drawer closeOn={path}>
       <DrawerTrigger asChild>

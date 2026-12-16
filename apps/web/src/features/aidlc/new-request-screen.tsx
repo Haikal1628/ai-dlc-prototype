@@ -12,11 +12,11 @@ import { Btn, Card, Note, PageHead, Pill, RiskPill, Timeline, type TimelineEv } 
 const AFTER: TimelineEv[] = [
   { who: "Sys", title: "Jadi issue", text: "Request disimpan sebagai issue di repo dengan nomornya sendiri." },
   { who: "H", title: "Label agent-ok", text: "Tanpa label ini dari maintainer, agent tidak menyentuh issue." },
-  { who: "AI", title: "Cek intake", text: "Intake Agent memeriksa kelengkapan, konteks repo, dan risiko, read-only. Ada gap blocking: berhenti di sini." },
-  { who: "AI", title: "Grooming", text: "Analyst Agent mengusulkan jenis, risk tier, prioritas, dan repo, lalu menulis pertanyaan untuk Anda." },
+  { who: "Sys", title: "Cek intake", text: "Sistem (bukan agent) memeriksa kelengkapan, konteks repo, dan risiko dari aturan, read-only. Ada gap blocking: berhenti di sini." },
+  { who: "AI", title: "Grooming", text: "Planner Agent mengusulkan jenis, prioritas, dan repo, lalu menulis pertanyaan untuk Anda." },
   { who: "H", title: "Klarifikasi", text: "Anda menyetujui atau mengoreksi usulan itu dan menjawab pertanyaan blocking. Non-blocking punya default aman." },
-  { who: "AI", title: "Spec + rencana", text: "Analyst Agent menulis spec.md, Design Agent menyusun plan.md + tasks.md." },
-  { who: "H", title: "G1 · setujui spec + rencana", text: "Build baru mulai setelah Anda setuju." },
+  { who: "AI", title: "Spec + rencana", text: "Planner Agent menulis spec.md, plan.md, dan tasks.md." },
+  { who: "H", title: "G1 · setujui spec + rencana", text: "Diputuskan orang lain di tim, bukan Anda sebagai pengaju. Build baru mulai setelah disetujui." },
 ];
 
 const PRD: [string, string][] = [
@@ -81,7 +81,7 @@ function Form({ initial }: { initial: Draft }) {
             <span className="flex flex-wrap items-center gap-2"><b className="font-semibold text-fg">Jenis · risk tier · gate</b><Pill tone="agent">Ditentukan agent</Pill></span>
             {guess ? (
               <span className="flex flex-wrap items-center gap-2 text-fg-2" aria-live="polite">Perkiraan dari isian ini: {guess.kind} · <RiskPill risk={guess.risk} /> {guess.riskWhy} · {guess.risk === "High" ? "G1 + G2 + G3" : "G1 + G2"}</span>
-            ) : <span className="text-fg-2">Tidak perlu dipilih. Intake Agent membaca judul dan deskripsi lalu menentukan jenis dan risk; risk menentukan gate mana yang butuh Anda.</span>}
+            ) : <span className="text-fg-2">Tidak perlu dipilih. Cek intake membaca judul dan deskripsi lalu menentukan jenis dan risk; risk High dari developer butuh reviewer manusia non-author di G2.</span>}
           </div>
         </Card>
         <Card title="Aturan PRD" sub="Deskripsi yang baik menjawab tiga hal ini" tone="neutral">
@@ -90,7 +90,7 @@ function Form({ initial }: { initial: Draft }) {
               <div key={k} className="flex flex-col gap-0.5"><dt className="text-label text-fg">{k}</dt><dd className="m-0 text-body-sm text-fg-2">{v}</dd></div>
             ))}
           </dl>
-          <p className="text-body-sm text-fg-2">Bagian yang kurang tidak ditebak agent: Intake Agent berhenti dan menanyakannya sebagai pertanyaan blocking.</p>
+          <p className="text-body-sm text-fg-2">Bagian yang kurang tidak ditebak agent: cek intake berhenti dan Planner Agent menanyakannya sebagai pertanyaan blocking.</p>
         </Card>
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center justify-end gap-2">

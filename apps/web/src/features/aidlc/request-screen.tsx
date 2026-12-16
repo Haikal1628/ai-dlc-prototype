@@ -3,11 +3,11 @@
 import { useState } from "react";
 import { cn } from "@starterkit/ui/lib/cn";
 import {
-  ME, ago, approved, clock, commit, digest, doneCount, find, href, needsG3, nodeDetail, nodeStates, nodes, past, ref, slug, specHash, specRows, tasks,
+  ago, approved, approverOf, clock, commit, doneCount, find, nodeDetail, nodeStates, nodes, past, personLabel, ref, slug, specHash, specRows, tasks,
   testCount, testRows, verdict, type Req,
 } from "./model";
 import { useAidlc, useNow } from "./store";
-import { Card, Code, Evidence, Fold, Kv, LinkBtn, Note, Ok, PageHead, Pill, Progress, Rich, RiskPill, StatusPill, Table, Timeline } from "./ui";
+import { Card, Code, Evidence, Fold, Kv, Note, Ok, PageHead, Pill, Progress, Rich, RiskPill, StatusPill, Table, Timeline } from "./ui";
 import { Legend, Missing, NextCard, RunGraph } from "./parts";
 
 type Tab = "act" | "spec" | "plan" | "test";
@@ -41,7 +41,7 @@ function TestTab({ r }: { r: Req }) {
         <Code key="id">{id}</Code>, ac, exp, act,
         v === "pending" ? <Pill key="v" tone="agent" dot>berjalan</Pill> : <span key="v" className="inline-flex items-center gap-1"><Ok ok={v === "pass"} />{v === "pass" ? "PASS" : "FAIL"}</span>,
       ])} />
-      {fail && <Note tone="gate">Test yang gagal tidak diubah agar lolos. Coding Agent memperbaiki unit terdampak (maks 2×); lewat itu agent berhenti dan Anda yang memutuskan.</Note>}
+      {fail && <Note tone="gate">Test yang gagal tidak diubah agar lolos. Coding Agent memperbaiki unit terdampak dengan effort lebih tinggi (maks 2×); lewat itu agent berhenti dan manusia yang memutuskan.</Note>}
     </>
   );
 }
@@ -88,7 +88,7 @@ function Detail({ r }: { r: Req }) {
             {cur === "spec" && (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-body-sm text-dlc-ink-2">Spec v{r.specVer} · ditulis Analyst Agent dari deskripsi dan jawaban klarifikasi Anda. Satu kalimat deskripsi = satu requirement.</p>
+                  <p className="text-body-sm text-dlc-ink-2">Spec v{r.specVer} · ditulis Planner Agent dari deskripsi dan jawaban klarifikasi {r.asker}. Satu kalimat deskripsi = satu requirement.</p>
                   {a.g1 ? <Pill tone="done">disetujui G1</Pill> : <Pill tone="gate" dot>menunggu G1</Pill>}
                 </div>
                 <Table head={["ID", "Requirement", "Acceptance"]} rows={specRows(r).map(([i, req, ac]) => [<Code key="i">{i}</Code>, req, <Rich key="a" text={ac} />])} />
@@ -97,7 +97,7 @@ function Detail({ r }: { r: Req }) {
             )}
             {cur === "plan" && (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-body-sm text-dlc-ink-2">plan.md + tasks.md · disusun Design Agent · test ditulis lebih dulu dari AC</p><Evidence id="R02" named /></div>
+                <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-body-sm text-dlc-ink-2">plan.md + tasks.md · disusun Planner Agent · satu Coding Agent · test ditulis lebih dulu dari AC</p><Evidence id="R02" named /></div>
                 <Table head={["Unit", "Tugas", "Dikerjakan (agent)", "FR · AC", "Test"]} rows={tasks(r).map(([u, t, who, fr, tc]) => [<Code key="u">{u}</Code>, t, who, fr, tc])} />
               </>
             )}
@@ -107,12 +107,12 @@ function Detail({ r }: { r: Req }) {
         <Card title="Info request">
           <Kv rows={[
             ["Deskripsi", <span key="d" className="whitespace-pre-line">{r.text}</span>],
-            ["Pengaju", ME],
+            ["Pengaju", personLabel(r.asker)],
+            ["Approver G1 · G2", `${personLabel(approverOf(r))} · bukan pengaju`],
             ["Risk tier", <span key="r" className="inline-flex flex-wrap items-center gap-2"><RiskPill risk={r.risk} /><span className="text-caption text-dlc-mute">{r.riskWhy}</span></span>],
-            ["Gate", needsG3(r) ? "G1 + G2 + G3" : `G1 + G2 · G3 tidak wajib (risk ${r.risk})`],
+
             ["PR", r.pr ? <span key="p"><Code>#{r.pr}</Code>{past(r, "verify") && <> · commit <Code>{commit(r)}</Code></>}</span> : "Belum dibuka"],
-            ["Rilis", a.g3 ? (r.stage === "healthy" ? "100% · DONE" : r.stage === "rollback" ? "di-rollback" : "flag 5%") : past(r, "staging") ? <Code key="dg">{digest(r)}</Code> : "Belum rilis"],
-            ...(r.from ? [["Asal", <LinkBtn key="f" href={href.request(r.from)}>Rollback #{r.from}</LinkBtn>] as [string, React.ReactNode]] : []),
+            ["Hasil", a.g2 ? "PR terverifikasi · merge manual di GitHub" : "Belum disetujui di G2"],
             ["Artefak", <Code key="a">{slug(r)}</Code>],
           ]} />
         </Card>
@@ -121,7 +121,7 @@ function Detail({ r }: { r: Req }) {
         <Fold summary="Cara kerja di balik layar">
           <Kv rows={[
             ["Yang mengatur", `Pipeline GitHub Actions, bukan agent. Ia menjalankan ${n} langkah sebagai state machine dan membangunkan satu agent per langkah. Agent tidak saling memerintah.`],
-            ["Di mana berjalan", "Tiap agent di sandbox sendiri, tanpa secret production. Di gate, pipeline berhenti menunggu manusia."],
+            ["Di mana berjalan", "Tiap agent di sandbox sendiri, tanpa secret production. Di gate, pipeline berhenti menunggu manusia yang bukan pengaju. Staging dan rilis di luar cakupan PoC."],
             ["Di layar ini", "Simulasi di browser: langkah agent selesai sendiri setelah beberapa detik, isi spec dan rencana diturunkan dari deskripsi Anda. Tidak ada agent, repo, atau CI yang dijalankan."],
           ]} />
         </Fold>

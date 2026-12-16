@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { emptyWorld, parseWorld, PATHS, tick, type Outcome, type World } from "./model";
 
 /**
- * Every request the developer sent, kept in this browser only (localStorage): no API, no database, no sign-in.
+ * Every request sent from this browser, kept in this browser only (localStorage): no API, no database, no sign-in.
  * Once a second the clock (tick in model.ts) finishes the agent steps whose time has come, so a request moves on its
  * own, also while the tab was closed. An action returns an Outcome; the store saves it, shows its confirmation on the
  * screen it opens and drops it on the next navigation. Another tab sees the same world (storage event).
@@ -98,7 +98,7 @@ export function AidlcProvider({ children }: { children: React.ReactNode }) {
   }, [pathname, router]);
   const save = useCallback((next: World) => write(next), []);
   const reset = useCallback(() => {
-    write(emptyWorld());
+    write({ ...emptyWorld(), viewer: read().viewer });
     setFlash({ text: "Semua request di browser ini dihapus · mulai dari request baru", path: PATHS.overview, bad: false });
     router.push(PATHS.overview);
   }, [router]);

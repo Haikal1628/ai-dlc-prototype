@@ -175,16 +175,16 @@ export function PageHead({ title, sub, right }: { title: React.ReactNode; sub?: 
 }
 
 /**
- * The identity motif: the six stations of the research doc with the three human gates as amber markers. The bar
- * segment of the current station is blue (red after a rollback); finished ones turn green as the run moves.
+ * The identity motif: the six stations of the PoC with the two human gates as amber markers. The bar
+ * segment of the current station is blue (red after a rejection); finished ones turn green as the run moves.
  */
 export function Progress({ r }: { r: Req }) {
-  const i = stationOf(r), bad = r.stage === "rollback" || (r.stage === "rejected" && !r.closed), st = STATIONS[i];
+  const i = stationOf(r), bad = r.stage === "rejected" && !r.closed, st = STATIONS[i];
   return (
     <div className="flex flex-col gap-2.5" role="status">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="text-label text-dlc-ink-2">{ref(r)} · {i < STATIONS.length ? `tahap ${i + 1} dari ${STATIONS.length}` : "semua tahap selesai"}</span>
-        <b className="text-title-2 font-semibold text-dlc-ink">{r.stage === "rollback" ? "Rollback" : st ? st.name : "Selesai"}</b>
+        <b className="text-title-2 font-semibold text-dlc-ink">{st ? st.name : "Selesai"}</b>
         <span className="text-body-sm text-dlc-ink-2">{status(r)[2]}</span>
       </div>
       <div className="grid grid-cols-6 gap-1" aria-hidden="true">

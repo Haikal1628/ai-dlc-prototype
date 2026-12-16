@@ -4,7 +4,7 @@ import { useId } from "react";
 import Link from "next/link";
 import { cn } from "@starterkit/ui/lib/cn";
 import {
-  DUR, PATHS, ago, close, doneCount, gateLabel, href, nextStep, nodeExtra, nodeStates, nodes, ref, reopen, status, stepProgress,
+  DUR, PATHS, ago, approverOf, close, doneCount, gateLabel, href, mine, nextStep, nodeExtra, nodeStates, nodes, ref, reopen, status, stepProgress,
   type NodeState, type Req, type Tone,
 } from "./model";
 import { useAidlc, useNow } from "./store";
@@ -52,7 +52,7 @@ export function NextCard({ r, withProgress = false }: { r: Req; withProgress?: b
 
   if (r.stage === "rejected" && !r.closed) {
     return (
-      <Card title={`Ditolak di ${gateLabel(r.rejectGate)} · menunggu keputusan Anda`} sub={sub} right={head} tone="bad">
+      <Card title={`Ditolak di ${gateLabel(r.rejectGate)} · menunggu keputusan ${mine(w, r) ? "Anda" : r.asker}`} sub={sub} right={head} tone="bad">
         <p className="text-body-sm"><Rich text={text} /></p>
         {progress}
         <div className="flex flex-wrap gap-2">
@@ -69,13 +69,14 @@ export function NextCard({ r, withProgress = false }: { r: Req; withProgress?: b
         <p className="text-body-sm text-dlc-ink-2"><Rich text={text} /></p>
         <StepBar r={r} />
         {progress}
-        <div className="flex flex-wrap items-center gap-2"><LinkBtn href={go}>{label}</LinkBtn><span className="text-caption text-dlc-mute">Langkah agent jalan sendiri; Anda dipanggil di Inbox saat perlu.</span></div>
+        <div className="flex flex-wrap items-center gap-2"><LinkBtn href={go}>{label}</LinkBtn><span className="text-caption text-dlc-mute">Langkah agent jalan sendiri; orang yang perlu dipanggil di Inbox.</span></div>
       </Card>
     );
   }
+  const who = mine(w, r) ? "Anda" : r.stage === "clarify" ? r.asker : approverOf(r);
   const title: Partial<Record<Req["stage"], string>> = {
-    clarify: "Perlu input Anda · klarifikasi", g1: `Giliran Anda · setujui spec + rencana v${r.specVer} (G1)`, g2: "Giliran Anda · setujui merge (G2)",
-    g3: "Giliran Anda · setujui rilis (G3)", healthy: "Selesai · DONE", rollback: "Di-rollback · insiden dibuka", rejected: "Request ditutup",
+    clarify: `Perlu input ${who} · klarifikasi`, g1: `Giliran ${who} · setujui spec + rencana v${r.specVer} (G1)`, g2: `Giliran ${who} · setujui PR (G2)`,
+    verified: "Selesai · PR terverifikasi", rejected: "Request ditutup",
   };
   const cardTone: Tone = tone === "gate" ? "gate" : tone === "done" ? "done" : tone === "bad" ? "bad" : "neutral";
   return (
@@ -120,7 +121,7 @@ const NUM: Record<NodeState, string> = {
 };
 
 /**
- * The 13 steps of a request in three phases, read top to bottom, phases left to right. A gate step is amber: an agent only
+ * The 8 steps of a request in three phases, read top to bottom, phases left to right. A gate step is amber: an agent only
  * prepares it, a person decides. Pressing a step opens its detail (onSelect).
  */
 export function RunGraph({ r, selected, onSelect }: { r: Req; selected: number | null; onSelect: (i: number | null) => void }) {
@@ -151,13 +152,9 @@ export function RunGraph({ r, selected, onSelect }: { r: Req; selected: number |
   );
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:gap-5">
-      {col("1 · Request, grooming, spec (G1)", "request jadi issue · cek intake · grooming · spec + plan + tasks", [0, 1, 2, 3, 4].map(node))}
-      {col("2 · Development, test / QA (G2)", "spec jadi kode · diuji · merge disetujui G2", <>
-        {node(5)}
-        <span className="mt-1 text-label text-dlc-ink-2">paralel · dua agent bersamaan</span>
-        {node(6)}{node(7)}{node(8)}{node(9)}
-      </>)}
-      {col("3 · Deploy, operate", "rilis bertahap · G3 untuk risk High · SRE agent menilai", [10, 11, 12].map(node))}
+      {col("1 · Request, grooming, spec (G1)", "request jadi issue · cek intake · spec + plan + tasks", [0, 1, 2, 3].map(node))}
+      {col("2 · Development, test / QA (G2)", "satu penulis kode · diuji · PR disetujui G2", [4, 5, 6].map(node))}
+      {col("3 · Akhir PoC", "merge manual · staging, rilis, monitoring di luar PoC", [7].map(node))}
     </div>
   );
 }
