@@ -1,6 +1,7 @@
 import { and, asc, eq, gt } from "drizzle-orm";
 import { eventsSince, parseEvent, type RunEvent } from "@starterkit/shared/aidlc/events";
 import { checkSequence, StaleWrite, type RunRecord, type RunStore } from "@starterkit/shared/aidlc/store";
+import type { RunSource } from "@starterkit/shared/contracts/aidlc";
 import { db, type InTx, type Tx } from "../../kernel/db";
 import { withSpace } from "../spaces";
 import { aidlcRunEvents, aidlcRuns } from "./schema";
@@ -12,7 +13,8 @@ import { aidlcRunEvents, aidlcRuns } from "./schema";
  * and its events in one transaction: of two writers from one read, the second is a StaleWrite.
  */
 export class PgRunStore<Ci = unknown, Qa = unknown> implements RunStore<Ci, Qa> {
-  constructor(private readonly at: { spaceId: string; projectId: string; on?: Tx }) {}
+  /** `source`: what a run this store creates is (simulation by default); saves never change it. */
+  constructor(private readonly at: { spaceId: string; projectId: string; on?: Tx; source?: RunSource }) {}
 
   private tx<T>(fn: (tx: InTx) => Promise<T>): Promise<T> {
     return withSpace({ spaceIds: [this.at.spaceId], userId: null }, fn, this.at.on ?? db);
@@ -40,7 +42,7 @@ export class PgRunStore<Ci = unknown, Qa = unknown> implements RunStore<Ci, Qa> 
       const id = Bun.randomUUIDv7();
       const made = await tx.insert(aidlcRuns).values({
         id, spaceId: this.at.spaceId, projectId: this.at.projectId, number: rec.run.id, title: rec.run.title,
-        requester: rec.run.requester, stage: rec.run.stage, seq: rec.seq, record: rec,
+        requester: rec.run.requester, stage: rec.run.stage, source: this.at.source ?? "simulation", seq: rec.seq, record: rec,
       }).onConflictDoNothing({ target: [aidlcRuns.projectId, aidlcRuns.number] }).returning({ id: aidlcRuns.id });
       if (!made.length) throw new Error(`Run ${rec.run.id} already exists.`);
       if (events.length) await tx.insert(aidlcRunEvents).values(this.eventRows(id, events));

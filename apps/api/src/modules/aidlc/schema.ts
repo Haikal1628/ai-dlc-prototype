@@ -56,6 +56,8 @@ export const aidlcRuns = pgTable(
     /** The person who sent the request, as the engine names them (a user id in the API). */
     requester: text("requester").notNull(),
     stage: text("stage").notNull(),
+    /** Where the run comes from, always shown: simulated (stub agents), live (Claude Code) or recorded (an imported log, read-only). */
+    source: text("source").notNull().default("simulation"),
     /** Events stored so far; a save names the seq it read (`StaleWrite` otherwise). */
     seq: integer("seq").notNull().default(0),
     record: jsonb("record").notNull(),
@@ -67,6 +69,7 @@ export const aidlcRuns = pgTable(
     unique().on(t.projectId, t.number),
     unique().on(t.spaceId, t.id),
     index("aidlc_runs_space_stage").on(t.spaceId, t.stage, t.updatedAt),
+    check("aidlc_runs_source", sql`${t.source} in ('simulation', 'live', 'recorded')`),
   ],
 );
 

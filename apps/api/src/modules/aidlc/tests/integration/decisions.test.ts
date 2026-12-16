@@ -34,11 +34,11 @@ const FULL = { title: "Export monthly report to CSV", text: "Admins download the
 const NEED = { title: "Add a farewell message", text: "Users get a farewell message with their name when they leave." };
 
 /** A run written the way the API writes one (requestRecord), its branch made, then moved on by the shared rules. */
-async function place(n: number, move: (r: RunState) => RunState, o: { requester?: string; spaceId?: string; project?: string } = {}) {
+async function place(n: number, move: (r: RunState) => RunState, o: { requester?: string; spaceId?: string; project?: string; source?: "simulation" | "live" | "recorded" } = {}) {
   const base = requestRecord({ id: n, ...FULL, requester: o.requester ?? f.ids.rina, at: T });
   const run = move(effectApplied(base.record.run, { kind: "start", sha: "b".repeat(40) }, T));
   const out = recordWith(base.record, run);
-  await new PgRunStore({ spaceId: o.spaceId ?? f.spaceId, projectId: o.project ?? projectId }).create(out.record, [...base.events, ...out.events]);
+  await new PgRunStore({ spaceId: o.spaceId ?? f.spaceId, projectId: o.project ?? projectId, source: o.source }).create(out.record, [...base.events, ...out.events]);
   const [row] = await db.select({ id: aidlcRuns.id }).from(aidlcRuns).where(and(eq(aidlcRuns.projectId, o.project ?? projectId), eq(aidlcRuns.number, n)));
   return row!.id;
 }
@@ -78,6 +78,14 @@ describe("submit a request", () => {
     expect([dimas.status, (await json(dimas)).error.message]).toEqual([403, "Dimas cannot send a request: it needs a Requester or an Owner."]);
     expect((await call("POST", `${f.base}/runs`, { token: f.token.rina, body: { title: "x", text: "short" } })).status).toBe(400);
     expect(await db.select().from(aidlcRuns)).toHaveLength(0);
+  });
+
+  it("a run's source is Simulation, or Live when the project's live runs are on (plan: the label is always visible)", async () => {
+    expect((await json(await call("POST", `${f.base}/runs`, { token: f.token.rina, body: NEED }))).source).toBe("simulation");
+    await db.update(aidlcProjects).set({ live: true }).where(eq(aidlcProjects.id, projectId));
+    expect((await json(await call("POST", `${f.base}/runs`, { token: f.token.rina, body: NEED }))).source).toBe("live");
+    const list = await json(await call("GET", `${f.base}/runs?sort=number`, { token: f.token.obi }));
+    expect(list.items.map((x: { source: string }) => x.source)).toEqual(["simulation", "live"]);
   });
 
   it("no run starts while the kill switch is on (409)", async () => {
@@ -160,6 +168,15 @@ describe("decide on a run", () => {
     const r = await decide("owen", id, { gate: "parked", choice: "close", reason: "Not needed" });
     expect([r.status, (await json(r)).error.message]).toEqual([409, APPLYING_PROBLEM]);
     expect(await events(id)).toBe(before);
+  });
+
+  it("a recorded run is read-only: any decision is 409 and writes nothing", async () => {
+    const id = await place(1, verified, { source: "recorded" });
+    const before = await events(id);
+    const r = await decide("eko", id, { gate: "g2", choice: "approve", reason: "", sha: SHA });
+    expect([r.status, (await json(r)).error.message]).toEqual([409, "A recorded run is read-only."]);
+    expect(await events(id)).toBe(before);
+    expect(await jobs(id)).toBe(0);
   });
 
   it("a stale commit at G2 is refused; a rejection needs a reason (400)", async () => {

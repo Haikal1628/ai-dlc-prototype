@@ -41,12 +41,17 @@ export type KillSwitchBody = z.infer<typeof KillSwitchBody>;
 export const AidlcRunListQuery = ListQuery.extend({ sort: sortParam(["number", "updatedAt"]), stage: z.string().regex(/^[a-z0-9]+$/).max(20).optional() });
 export type AidlcRunListQuery = z.infer<typeof AidlcRunListQuery>;
 
+/** Where a run comes from: Simulation (stub agents), Live (Claude Code) or Recorded run (an imported log, read-only). */
+export const RunSource = z.enum(["simulation", "live", "recorded"]);
+export type RunSource = z.infer<typeof RunSource>;
+
 export const AidlcRunRowDto = z.object({
   id: z.uuid(),
   number: z.int(),
   title: z.string(),
   requester: z.string(),
   stage: z.string(),
+  source: RunSource,
   seq: z.int(),
   createdAt: z.string(),
   updatedAt: z.string(),

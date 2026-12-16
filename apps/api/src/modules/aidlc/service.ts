@@ -1,6 +1,6 @@
 import path from "node:path";
 import { and, eq, max, sql } from "drizzle-orm";
-import type { AidlcDecisionBody, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import type { RunSource, AidlcDecisionBody, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { projectProblem, viewerFor, type Act } from "@starterkit/shared/aidlc/members";
 import {
   APPLYING_PROBLEM, POLICY, answerQuestion, decideG1, decideG2, decideParked, decisionProblem, newRun, separationProblem, type Policy, type RunState, type Viewer,
@@ -37,7 +37,7 @@ const dto = (x: Project): AidlcProjectDto => ({
   id: x.id, name: x.name, repoPath: x.repoPath, highRiskApprovals: x.highRiskApprovals as 1 | 2, slaHours: x.slaHours, live: x.live,
   killed: x.killedAt ? { at: iso(x.killedAt), by: x.killedBy, reason: x.killReason ?? "" } : null, createdAt: iso(x.createdAt),
 });
-const row = (x: Run) => ({ id: x.id, number: x.number, title: x.title, requester: x.requester, stage: x.stage, seq: x.seq, createdAt: iso(x.createdAt), updatedAt: iso(x.updatedAt) });
+const row = (x: Run) => ({ id: x.id, number: x.number, title: x.title, requester: x.requester, stage: x.stage, source: x.source as RunSource, seq: x.seq, createdAt: iso(x.createdAt), updatedAt: iso(x.updatedAt) });
 const target = (x: Project) => ({ type: "aidlc_project", id: x.id, label: x.name });
 
 /**
@@ -204,7 +204,7 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody) {
     const [last] = await tx.select({ n: max(r.number) }).from(r).where(eq(r.projectId, x.id));
     const number = (last?.n ?? 0) + 1;
     const out = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x) });
-    await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).create(out.record, out.events);
+    await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx, source: x.live ? "live" : "simulation" }).create(out.record, out.events);
     const [made] = await tx.select().from(r).where(and(eq(r.projectId, x.id), eq(r.number, number)));
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: made!.id }, { key: made!.id, tx });
     await recordActivity(tx, actor, { action: "aidlc.request", target: runTarget(made!), after: { number, title: made!.title } });
@@ -235,6 +235,7 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     if (!locked) throw notFound("run");
     const x = await projectRow(tx, ctx.space!.id);
     const rec = locked.record as RunRecord;
+    if (locked.source === "recorded") throw new ApiError("invalid_state", "A recorded run is read-only.");
     if (rec.run.applying) throw new ApiError("invalid_state", APPLYING_PROBLEM);
     const { project, words } = await people(tx, ctx.space!.id, x);
     const now = Date.now();

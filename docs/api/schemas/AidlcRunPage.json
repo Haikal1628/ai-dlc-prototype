@@ -27,6 +27,14 @@
           "stage": {
             "type": "string"
           },
+          "source": {
+            "type": "string",
+            "enum": [
+              "simulation",
+              "live",
+              "recorded"
+            ]
+          },
           "seq": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -45,6 +53,7 @@
           "title",
           "requester",
           "stage",
+          "source",
           "seq",
           "createdAt",
           "updatedAt"
