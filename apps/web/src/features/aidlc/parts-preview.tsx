@@ -1,0 +1,125 @@
+"use client";
+import type { ReactNode } from "react";
+import type { FailureCard as Card, Step } from "@starterkit/shared/aidlc/run";
+import { ApprovalProgress, LimitCounter, Panel, StatTile, StatTiles } from "@starterkit/ui/ds";
+import { LangProvider, useT } from "./i18n/lang";
+import type { Lang } from "./i18n";
+import { ActorLabel, DataSourceLabel, PathBadge, PersonRoleChip, RiskBadge, RunStatusChip, runStatusLegend, SourceMark } from "./components/status";
+import { StatusLine } from "./components/status-line";
+import { FailureCard } from "./components/failure-card";
+import { RunStepper } from "./components/run-stepper";
+import { DecisionCard } from "./components/decision-card";
+import { EvidenceBundle, type EvidenceItem } from "./components/evidence";
+import { ActivityRow, NeedsActionCard, ProjectCard } from "./components/cards";
+import { KillSwitchBanner, NarrowBanner } from "./components/banners";
+
+/**
+ * /aidlc/parts: every AI-DLC part in its states, on fictional data (Contoh Logistik), for the design review before W1
+ * swaps the pages (design ruling C3). Hidden in production with the design system pages (DESIGN_SYSTEM_PAGES).
+ * Record content (titles, sentences) stays as recorded; the parts' own words follow the language.
+ */
+const NOW = Date.UTC(2026, 11, 17, 9, 0);
+const H = 3_600_000, M = 60_000;
+const lightSteps: Step[] = [
+  { key: "request", label: "Request", actor: "Owner", state: "done" }, { key: "triage", label: "Triage", actor: "Orchestrator", state: "done" },
+  { key: "planning", label: "", actor: "Planner", state: "skipped" }, { key: "g1", label: "G1", actor: "Owner", state: "skipped" },
+  { key: "building", label: "", actor: "Builder", state: "done" }, { key: "ci", label: "CI", actor: "CI", state: "current" },
+  { key: "qa", label: "", actor: "QA", state: "todo" }, { key: "verified", label: "Verified PR", actor: "Orchestrator", state: "todo" },
+  { key: "g2", label: "G2", actor: "Approver", state: "todo" }, { key: "merge", label: "Merge", actor: "Orchestrator", state: "todo" },
+];
+const fullStopped: Step[] = lightSteps.map((s, i) => ({ ...s, state: i < 6 ? "done" : i === 6 ? "stopped" : "todo" }));
+const card: Card = {
+  what: "QA did not pass the change within the limits.", cause: "Two rework rounds and one replan did not meet criterion 3 (CSV header order).",
+  causedBy: "agent", impact: "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+  attempts: "Reworks 2 of 2, replans 1 of 1; none left.", next: "An Approver decides: resume with the limits reset, replan, or close the run.",
+};
+const evidence: EvidenceItem[] = [
+  { key: "baseline", ok: true, text: "Request summary (light path)" }, { key: "ci", ok: true, text: "Lint, build and 41 tests passed in 1 round" },
+  { key: "tests", ok: true, text: "2 acceptance tests, locked, unchanged" }, { key: "diff", ok: true, text: "2 files changed, no test changed" },
+  { key: "qa", ok: true, text: "PASS on both criteria" }, { key: "safety", ok: true, text: "No write token for agents, config from the base branch, kill switch off" },
+  { key: "cost", ok: true, text: "$0.07, 4 min (illustrative)" }, { key: "comment", ok: true, text: "The change only touches the date formatter and its test." },
+];
+const sha = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
+const none = () => {};
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return <Panel title={title}><div className="grid gap-4">{children}</div></Panel>;
+}
+
+function Parts() {
+  const t = useT();
+  return (
+    <div className="grid gap-6">
+      <NarrowBanner />
+      <KillSwitchBanner by="Ana Kusuma" reason="Bulk deletes need a recovery plan first." />
+      <Panel title="Run status" legend={runStatusLegend(t)}>
+        <div className="flex flex-wrap items-center gap-3">
+          {(["working", "waiting", "parked", "done", "rejected"] as const).map((k) => <RunStatusChip key={k} kind={k} />)}
+        </div>
+      </Panel>
+      <Section title="Badges and labels">
+        <div className="flex flex-wrap items-center gap-3"><PathBadge path="light" /><PathBadge path="full" /><RiskBadge risk="High" /><RiskBadge risk="Medium" /><RiskBadge risk="Low" /></div>
+        <div className="flex flex-wrap items-center gap-3"><DataSourceLabel source="simulation" /><DataSourceLabel source="live" /><DataSourceLabel source="recorded" /><SourceMark kind="system" /><SourceMark kind="agent" /></div>
+        <div className="flex flex-wrap items-center gap-4"><ActorLabel actor="Builder" /><ActorLabel actor="Approver" person="Dimas Prakoso" /><ActorLabel actor="CI" /></div>
+        <div className="flex flex-wrap items-center gap-4"><PersonRoleChip name="Rina Saputri" seed="rina.saputri" role="Admin" /><PersonRoleChip name="Owen Halim" seed="owen.halim" role="Owner" /><PersonRoleChip name="Dimas Prakoso" seed="dimas.prakoso" role="Approver" /></div>
+      </Section>
+      <Section title="L1 status line">
+        <StatusLine text="Waiting on a Tech Lead to decide G2. 1 approval so far." at={NOW - 25 * M} now={NOW} />
+        <StatusLine text="The Software Engineer is writing the code." at={NOW - 20_000} now={NOW} />
+      </Section>
+      <div className="grid gap-6 xl:grid-cols-2">
+        <Section title="Stepper: light path, at CI"><RunStepper steps={lightSteps} limits={{ ci: { used: 1, max: 2 }, rework: { used: 0, max: 2 }, replan: { used: 0, max: 1 } }} /></Section>
+        <Section title="Stepper: stopped at QA, limits used">
+          <RunStepper steps={fullStopped} limits={{ ci: { used: 2, max: 2 }, rework: { used: 2, max: 2 }, replan: { used: 1, max: 1 } }} />
+          <RunStepper steps={lightSteps} mini limits={{ ci: { used: 1, max: 2 }, rework: { used: 0, max: 2 }, replan: { used: 0, max: 1 } }} />
+        </Section>
+      </div>
+      <Section title="Six-line failure card"><FailureCard card={card} /></Section>
+      <div className="grid gap-6 xl:grid-cols-2">
+        <DecisionCard variant="g1" summary="Export the monthly report as CSV, one row per task, with the due date and the owner." bound={"b".repeat(64)} onDecide={none} />
+        <DecisionCard variant="g2" summary="Fix the date format on the task list." bound={sha}
+          approvals={{ needed: 2, role: "Approver", decided: [{ name: "Dimas Prakoso", seed: "dimas.prakoso", note: "Approved at 08:35" }] }} onDecide={none}>
+          <EvidenceBundle items={evidence} />
+        </DecisionCard>
+        <DecisionCard variant="question" summary="Which date format should the due date use?" options={["DD/MM/YYYY", "YYYY-MM-DD"]} onDecide={none} />
+        <DecisionCard variant="parked" summary="QA did not pass the change within the limits." full onDecide={none}><FailureCard card={card} /></DecisionCard>
+        <DecisionCard variant="g2" summary="Blocked for this viewer." bound={sha} blocked="You sent this request. G2 must be decided by another Approver." onDecide={none} />
+        <DecisionCard variant="g1" summary="Sending, and the last send failed." bound={"b".repeat(64)} pending="approve" error="The run moved on. Reload the run and decide again." onDecide={none} />
+      </div>
+      <Section title="Home cards">
+        <StatTiles><StatTile label="Waiting for you" value="2" /><StatTile label="Runs working" value="3" /><StatTile label="Spent today" value="$1.84" /></StatTiles>
+        <div className="grid gap-3 xl:grid-cols-3">
+          <ProjectCard href="#" name="Tasks app" source="simulation" waiting={2} working={1} killed={false} />
+          <ProjectCard href="#" name="Invoice portal" source="simulation" waiting={0} working={1} killed />
+          <ProjectCard href="#" name="Recorded E3 run" source="recorded" waiting={0} working={0} killed={false} />
+        </div>
+        <div className="grid gap-3 xl:grid-cols-2">
+          <NeedsActionCard href="#" number={3} title="Add a due date to every task" project="Tasks app" gate="question" waitedMs={3 * H} />
+          <NeedsActionCard href="#" number={5} title="Fix the date format on the task list" project="Tasks app" gate="g2" waitedMs={25 * M} />
+        </div>
+      </Section>
+      <Section title="Activity">
+        <ul>
+          <ActivityRow actor="Approver" person="Dimas Prakoso" title="G2 approved" text="Diff and evidence read." at={NOW - 25 * M} now={NOW} isNew />
+          <ActivityRow actor="QA" title="QA verdict: PASS" text="Both criteria met." at={NOW - 40 * M} now={NOW} isNew />
+          <ActivityRow actor="CI" title="CI passed" text="" at={NOW - 2 * H} now={NOW} />
+        </ul>
+      </Section>
+      <Section title="Generic parts (design system)">
+        <div className="flex flex-wrap items-center gap-6"><LimitCounter label="Retries" used={1} max={3} text="Retries: 1 of 3" /><LimitCounter label="Rework" used={2} max={2} text="Rework: 2 of 2, limit reached" /></div>
+        <ApprovalProgress needed={2} text="1 of 2 approvals" openLabel="Waiting for a Tech Lead" decided={[{ name: "Dimas Prakoso", seed: "dimas.prakoso", note: "Approved at 08:35" }]} />
+      </Section>
+    </div>
+  );
+}
+
+export function PartsPreview({ lang }: { lang: Lang }) {
+  return (
+    <LangProvider value={lang}>
+      <main className="mx-auto grid gap-6 p-6">
+        <h1 className="text-title text-fg">AI-DLC parts</h1>
+        <Parts />
+      </main>
+    </LangProvider>
+  );
+}

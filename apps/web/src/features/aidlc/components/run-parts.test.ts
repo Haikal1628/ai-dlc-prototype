@@ -58,6 +58,8 @@ describe("run stepper", () => {
     expect(id).toContain("Dilewati (jalur ringan)");
     expect(id).toContain("Analis Sistem");
     expect(id).toContain("PR terverifikasi");
+    expect(en).toContain(">Round 1/2<");
+    expect(id).toContain(">Putaran 1/2<");
   });
   it("mini: step N of 10 and the step's name", () => {
     expect(html(h(RunStepper, { steps, limits, mini: true }))).toContain("Step 6 of 10 · CI");

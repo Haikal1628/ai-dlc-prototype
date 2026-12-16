@@ -53,7 +53,7 @@ export function DecisionCard({ variant, summary, bound, approvals, options, full
   const reasonFor = (c: Choice | "answer") => blocked ?? (c === "reject" && !text.trim() ? t("decision.needReason") : c === "answer" && !text.trim() ? t("decision.needAnswer") : null);
   const choices = variant === "question" ? [] : CHOICES[variant].filter((c) => c !== "replan" || full);
   return (
-    <section data-slot="decision-card" data-variant={variant} aria-labelledby={`${id}-title`} className="grid gap-4 rounded-lg border border-line bg-card p-4 shadow-xs">
+    <section data-slot="decision-card" data-variant={variant} aria-labelledby={`${id}-title`} className="grid content-start gap-4 rounded-lg border border-line bg-card p-4 shadow-xs">
       <header className="grid gap-1">
         <h3 id={`${id}-title`} className="text-title-sm text-fg">{t(`decision.title.${variant}`)}</h3>
         {bound && (variant === "g1" || variant === "g2") && <p className="font-mono text-caption text-fg-3">{t(`decision.bound.${variant}`, { v: bound.slice(0, 12) })}</p>}
@@ -69,9 +69,10 @@ export function DecisionCard({ variant, summary, bound, approvals, options, full
           {options.map((o) => <BlockedButton key={o} variant="secondary" reason={blocked} pending={busy ? pending === o : undefined} onClick={() => send("answer", o)}>{o}</BlockedButton>)}
         </div>
       )}
-      <Field id={`${id}-text`} label={t(variant === "question" ? "decision.answer" : "decision.reason")} note={variant === "question" ? undefined : t("decision.reasonNote")}>
+      <Field id={`${id}-text`} label={t(variant === "question" ? "decision.answer" : "decision.reason")} note={variant === "question" ? undefined : choices.includes("reject") ? `${t("decision.reasonNote")} ${t("decision.reasonRequired")}` : t("decision.reasonNote")}>
         <Textarea id={`${id}-text`} value={text} onChange={(e) => setText(e.target.value)} rows={2} />
       </Field>
+      {blocked && <p data-slot="decision-blocked" className="text-body-sm text-fg-2">{blocked}</p>}
       {error && <p role="alert" className="text-body-sm text-down-ink">{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
         {variant === "question"

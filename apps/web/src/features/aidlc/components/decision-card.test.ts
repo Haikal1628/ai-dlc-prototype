@@ -45,6 +45,12 @@ describe("Decision card", () => {
     expect(both(card({ variant: "parked", summary: "QA limit", full: true, onDecide: none })).en).toContain(">Replan<");
   });
 
+  it("the reason note says it is required to reject only where Reject exists", () => {
+    expect(both(card({ variant: "g2", summary: "x", bound: "a1b2c3d", onDecide: none })).en).toContain("Required to reject.");
+    expect(both(card({ variant: "parked", summary: "x", onDecide: none })).en).not.toContain("Required to reject");
+    expect(both(card({ variant: "parked", summary: "x", onDecide: none })).id).toContain("Disimpan di log run dengan nama Anda.");
+  });
+
   it("Reject and Close run say their intent (caution), Approve is the primary", async () => {
     const el = await mount({ variant: "g2", summary: "x", bound: "a1b2c3d", onDecide: none });
     expect(button(el, "Reject").dataset.variant).toBe("caution");
@@ -71,7 +77,7 @@ describe("Decision card", () => {
     const onDecide = vi.fn();
     const el = await mount({ variant: "g2", summary: "x", bound: "a1b2c3d", blocked: "You sent this request. G2 must be decided by another Approver.", onDecide });
     for (const b of ["Approve", "Request rework", "Reject"]) expect(button(el, b).getAttribute("aria-disabled")).toBe("true");
-    expect(el.textContent).toContain("You sent this request.");
+    expect(el.querySelector('[data-slot="decision-blocked"]')?.textContent).toBe("You sent this request. G2 must be decided by another Approver.");
     await act(async () => button(el, "Approve").click());
     expect(onDecide).not.toHaveBeenCalled();
   });
