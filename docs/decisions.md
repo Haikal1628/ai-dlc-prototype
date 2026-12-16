@@ -500,7 +500,7 @@ Pemilik: “oke gas, pake superpowers ya”, setelah review space management, re
 
 ## DEC-066: Modul `aidlc` siap produksi
 
-16 Desember 2026. Diusulkan oleh sesi design atas keputusan pemilik di PRD AI-DLC (keputusan 15, 16, 17, 18). **Status: disetujui pemilik (Alvien, 17 Desember 2026: "lanjutkan kecuali E4")** dengan pilihan yang direkomendasikan: worker (a), lebar minimum 1280, katalog dua bahasa tanpa library. Belum ditinjau Architect; tinjauan itu tetap dianjurkan sebelum modul digabung ke `main`. Tahap WB di [rencana interface](superpowers/plans/2026-12-16-aidlc-poc-interface.md) boleh dimulai.
+16 Desember 2026. Diusulkan oleh sesi design atas keputusan pemilik di PRD AI-DLC (keputusan 15, 16, 17, 18). **Status: disetujui pemilik (Alvien, 16 Desember 2026: "lanjutkan kecuali E4")** dengan pilihan yang direkomendasikan: worker (a), lebar minimum 1280, katalog dua bahasa tanpa library. Belum ditinjau Architect; tinjauan itu tetap dianjurkan sebelum modul digabung ke `main`. Tahap WB di [rencana interface](superpowers/plans/2026-12-16-aidlc-poc-interface.md) boleh dimulai.
 
 Yang diusulkan:
 
