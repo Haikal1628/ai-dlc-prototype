@@ -2,7 +2,7 @@
 
 import {
   ActionCard, ActionMenu, Avatar, DropZone, FieldList, FormatExample, Inspector, InspectorSection, SwitchRow, ToggleChips, AvatarStack, BlockedButton, Breadcrumb, CategoryChip, Checkbox, ConfirmActionDialog, CountBadge, EmptyState, ErrorState, Field, PasswordChecks,
-  EditorRow, Kbd, LiveCountBadge, StatusGlyph, Meter, NavigationPreview, PageZone, Panel, RouteTabs, SecretOnceDialog, Spec, StatusChip, StepItem, Stepper, TickMeter, type IndicatorStep,
+  EditorRow, Kbd, LiveCountBadge, StatusGlyph, Meter, NavigationPreview, PageZone, Panel, RouteTabs, SecretOnceDialog, Spec, StatusChip, StepItem, Stepper, TickMeter, LimitCounter, ApprovalProgress, type IndicatorStep,
 } from "@starterkit/ui/ds";
 import { HEALTH, type Health, toStatusTone } from "@starterkit/ui/lib/status";
 import { Reveal } from "@starterkit/ui/motion";
@@ -29,6 +29,11 @@ const FullScreenEditor = dynamic(() => import("@starterkit/ui/ds/full-screen-edi
 const SAMPLE_SECRET = "Sample-Pw-Not-Real-0000";
 const HEALTHS = ["healthy", "progress", "degraded", "down", "stopped", "unknown"] as const satisfies readonly Health[];
 const steps: IndicatorStep[] = [{ id: "team", label: "Team", status: "done" }, { id: "members", label: "Members", status: "current" }, { id: "review", label: "Review", status: "todo" }];
+/** A step's `meta`: its time and a loop counter, a skipped step with its reason. */
+const metaSteps: IndicatorStep[] = [
+  { id: "import", label: "Import", status: "done", meta: "09:12" }, { id: "map", label: "Map fields", status: "disabled", description: "Skipped (no new fields)" },
+  { id: "check", label: "Check rows", status: "current", meta: <LimitCounter label="Check rounds" used={2} max={3} text="2 of 3" /> }, { id: "publish", label: "Publish", status: "todo" },
+];
 
 /** /ds/components below the header: the primitives with their two dialogs, the navigation samples, affectUI's actions. */
 export function ComponentsSections() {
@@ -108,6 +113,11 @@ export function ComponentsSections() {
             <Meter label="Storage" ratio={0.86} value="17.2 GB / 20 GB" limitRatio={0.9} />
             <Meter label="Import" ratio={0.4} value="In progress" striped />
             <TickMeter label="Monthly quota" ratio={0.38} value="38%" ticks={40} threshold={0.8} />
+            <div className="flex flex-wrap items-center gap-6">
+              <LimitCounter label="Retries" used={1} max={3} text="Retries: 1 of 3" />
+              <LimitCounter label="Rework rounds" used={2} max={2} text="Rework: 2 of 2, limit reached" />
+            </div>
+            <ApprovalProgress needed={2} text="1 of 2 approvals" openLabel="Waiting for a second approver" decided={[{ name: "Sam Hale", note: "Approved at 10:42" }]} />
             <div className="flex flex-wrap items-center gap-3">
               <Avatar name="Alex Rivers" size={32} /><Avatar name="Sam Hale" /><Avatar name="Robin Lund" size={24} />
               <AvatarStack names={["Alex Rivers", "Sam Hale", "Robin Lund", "Jamie Okafor", "Taylor Stone", "Morgan Quill"]} />
@@ -161,7 +171,7 @@ export function ComponentsSections() {
 
       <section id="ds-navigation" className="grid scroll-mt-20 gap-6" aria-label="Navigation patterns">
         <Panel title="Breadcrumb, route tabs and navigation tree" description="Grey fill marks the current route. Tree branches share the same curved connector as the app sidebar."><div className="grid gap-6"><Breadcrumb items={[{ id: "home", label: "Home", href: "#ds-navigation" }, { id: "settings", label: "Settings", href: "#ds-navigation" }, { id: "users", label: "Users", href: "#ds-navigation" }, { id: "detail", label: "Alex Morgan" }]} collapsed /><RouteTabs aria-label="Sample account tabs">{["Profile", "Security", "Sessions"].map(t => <a key={t} href="#ds-navigation" aria-current={t === tab ? "page" : undefined} onClick={e => { e.preventDefault(); setTab(t); }}>{t}</a>)}</RouteTabs><div className="w-full max-w-64"><p className="mb-2 px-2.5 text-label">Users</p><NavigationPreview items={[{ id: "all-users", label: "All users" }, { id: "active-users", label: "Active users" }, { id: "invited-users", label: "Invited users" }]} /></div><LiveCountSample /></div></Panel>
-        <Panel title="Stepper layouts and states"><div className="grid gap-8"><Stepper steps={steps} label="Horizontal setup" /><div className="grid gap-6 md:grid-cols-2"><Stepper steps={steps} label="Vertical setup" layout="vertical" onStepSelect={sample} /><Stepper steps={steps} label="Compact setup" layout="compact" /></div><div className="grid gap-4 md:grid-cols-3">{(["todo", "current", "done", "error", "disabled"] as const).map((status, i) => <StepItem key={status} number={i + 1} step={{ id: status, label: status, status }} />)}<StepItem number={6} step={{ id: "optional", label: "Invite members", status: "todo", optional: true }} /></div></div></Panel>
+        <Panel title="Stepper layouts and states"><div className="grid gap-8"><Stepper steps={steps} label="Horizontal setup" /><div className="grid gap-6 md:grid-cols-2"><Stepper steps={steps} label="Vertical setup" layout="vertical" onStepSelect={sample} /><Stepper steps={steps} label="Compact setup" layout="compact" /></div><Stepper steps={metaSteps} label="Import with times and a loop counter" layout="vertical" /><div className="grid gap-4 md:grid-cols-3">{(["todo", "current", "done", "error", "disabled"] as const).map((status, i) => <StepItem key={status} number={i + 1} step={{ id: status, label: status, status }} />)}<StepItem number={6} step={{ id: "optional", label: "Invite members", status: "todo", optional: true }} /></div></div></Panel>
       </section>
 
       <AffectGroup id="actions" />

@@ -878,6 +878,15 @@ recheck/remove it when upgrading Sonner. Docker installs copy this patch before 
   fill primary striped (Down mark when it failed), label left and "64%" or a count ("3 of 5 files") right. Without a
   value it is indeterminate: a third of the bar crosses the track (`animate-progress`, still under reduced motion), and
   no value is read. Prefer a count when the steps are countable; show it only while work runs (Apple HIG, NN/g).
+- **Limit counter** (`LimitCounter`, `ds/limit-counter.tsx`): a loop limit (retries, rework rounds) as one `meter`
+  with the caller's text ("CI rounds this run: 2 of 3"); up to 10 allowed rounds also show a 6 px pip each, filled in
+  the threshold tone; at the limit `data-state="reached"` and the text says so. Fits in a stepper step's `meta`.
+- **Approval progress** (`ApprovalProgress`, `ds/approval-progress.tsx`): "1 of 2 approvals", who decided (avatar,
+  name, note) and one dashed open place per approval still needed. Names come in as props; the component looks
+  nothing up.
+- **Stepper words and meta** (`Stepper`, `StepIndicator`, `StepItem`): a step's `meta` (a time, a `LimitCounter`) sits
+  beside its label; `words` replaces the English defaults ("Step 3 of 8", status names) for a translated page.
+  `layout="compact"` is the stepper mini.
 
 ### 5.11 Avatars
 28 px tables, 24 px chips, 32 px account. Initials only (no photos): `label` 600 on a tint derived
