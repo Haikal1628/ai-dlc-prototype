@@ -22,6 +22,8 @@
 
 **Tech stack:** as pinned (`AGENTS.md` §2). No new dependency: the network view is SVG on kit components. A 3D library needs the owner's approval and an exact pin (`AGENTS.md` §5).
 
+**Order (owner, 16 Dec 2026):** agents (engine E5) first, then the main web (W1 to W3), then the admin dashboard (W4).
+
 **Owner of execution:** the session "code". Product Owner: Alvien. Spec questions go to the session "design".
 
 ## W0. Before starting
@@ -119,21 +121,24 @@ A per-project filter applies to all five. All numbers come from the same run dat
 
 ### W2.3 Recorded runs
 
-- [ ] Admin › Simulation: "Import run log" accepts an `events.jsonl` from the engine. It is parsed client-side with `parseEvent`, refused with a clear error when the schema version is wrong, and shown read-only with the "Recorded run" label. This is how the E3 and E5 runs are shown to people before the live connection exists.
+- [ ] Top bar › Simulation menu: "Import run log" accepts an `events.jsonl` from the engine. It is parsed client-side with `parseEvent`, refused with a clear error when the schema version is wrong, and shown read-only with the "Recorded run" label. This is how the E3 and E5 runs are shown to people before the live connection exists.
 
-## W3. Admin area (Should)
-
-- [ ] Metrics (moved here): the 5 decision metrics with thresholds or "[TBD] not set by the team", diagnostics, the aggregate network (FR-UI-25), and a drill-down to runs, per project and in total. Values from recorded runs are labelled as exploration.
-- [ ] Policy, Agents and models, Costs, Run audit: read-only from simulation and recorded data (FR-UI-17).
-- [ ] Kill switch: active in simulation, stops every run and the queue (FR-UI-13).
-- [ ] Simulation: scenarios, speed, reset, import run log.
-
-## W4. Help and stage A test preparation (Must before stage A)
+## W3. Help and stage A test preparation (Must before stage A)
 
 - [ ] Help panel in the same place on every page: contextual tips the first time a person meets a gate or a verdict, empty states that say the next step per role, and a glossary (G1, G2, Verified PR, verdicts, parked). No forced tour.
 - [ ] A fixed simulation dataset for the user sessions: at least one run per A2 task (A2-1 to A2-9). It includes the A2-6 run (QA PASS while the diff changes a locked test), several projects for A2-8 and a just-decided G2 for A2-9.
 - [ ] A per-screen checklist against TR-01 to TR-12 and L1 to L4, filled in by someone who did not build the screen (A3).
 - [ ] A session script for the owner. The team sets the stage A thresholds before the sessions. The owner runs the sessions, not an agent.
+
+## W4. Admin dashboard (after the main web)
+
+Starts only after W1 to W3 are accepted (owner's order, 16 Dec 2026: main web first, then the admin dashboard). Until then the main web carries the few controls it needs: a Simulation menu in the top bar for scenarios, reset and run-log import, and the kill-switch banner driven by simulation data.
+
+
+- [ ] Metrics (moved here): the 5 decision metrics with thresholds or "[TBD] not set by the team", diagnostics, the aggregate network (FR-UI-25), and a drill-down to runs, per project and in total. Values from recorded runs are labelled as exploration.
+- [ ] Policy, Agents and models, Costs, Run audit: read-only from simulation and recorded data (FR-UI-17).
+- [ ] Kill switch: active in simulation, stops every run and the queue (FR-UI-13).
+- [ ] Simulation: scenarios, speed, reset and run-log import move here from the top-bar Simulation menu.
 
 ## W5. Live data (needs decisions)
 
