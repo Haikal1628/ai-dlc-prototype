@@ -498,9 +498,9 @@ Tidak di-port: outbox aksi approval (panggilan connector yang dipicu event appro
 
 Pemilik: “oke gas, pake superpowers ya”, setelah review space management, report generator dan OpenAPI mapping recon-system. Arah yang diterima adalah ekstraksi generik dan integrasi ke fondasi starterkit. [desain adopsi shared builders](superpowers/specs/2026-12-11-shared-builders-design.md) mencatat keputusan delegation scope, publication review, dataset awal, bounded preview dan opt-in delivery. Pemilik menyetujui desain beserta enam klarifikasi builder melalui “setuju” pada 11 Desember 2026. [Rencana implementasi A–D](superpowers/plans/2026-12-11-shared-builders.md) memisahkan 20 tugas dengan gate uji; persetujuan desain tidak diklaim sebagai completion implementasi.
 
-## DEC-066: Modul `aidlc` siap produksi (USULAN, belum disetujui)
+## DEC-066: Modul `aidlc` siap produksi
 
-16 Desember 2026. Diusulkan oleh sesi design atas keputusan pemilik di PRD AI-DLC (keputusan 15, 16, 17, 18). **Status: usulan.** Belum berlaku sampai pemilik dan Architect menyetujuinya. Tahap WB di [rencana interface](superpowers/plans/2026-12-16-aidlc-poc-interface.md) tidak dimulai sebelum status ini berubah.
+16 Desember 2026. Diusulkan oleh sesi design atas keputusan pemilik di PRD AI-DLC (keputusan 15, 16, 17, 18). **Status: disetujui pemilik (Alvien, 17 Desember 2026: "lanjutkan kecuali E4")** dengan pilihan yang direkomendasikan: worker (a), lebar minimum 1280, katalog dua bahasa tanpa library. Belum ditinjau Architect; tinjauan itu tetap dianjurkan sebelum modul digabung ke `main`. Tahap WB di [rencana interface](superpowers/plans/2026-12-16-aidlc-poc-interface.md) boleh dimulai.
 
 Yang diusulkan:
 
