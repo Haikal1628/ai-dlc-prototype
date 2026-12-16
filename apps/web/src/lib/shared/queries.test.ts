@@ -42,3 +42,22 @@ it("relative timestamp filters stay in stable API paths and keys for refresh and
   const filters = { range: "7d" as const, from: "", to: "", start: "now-15m", end: "now", user: "Alex", event: "" as const, method: "" as const };
   expect(q.AUTH_LOG.params!(filters)).toMatchObject({ start: "now-15m", end: "now", user: "Alex" });
 });
+
+describe("AI-DLC reads (DEC-066)", () => {
+  const S = "0190a0b0-0000-7000-8000-000000000001", R = "0190a0b0-0000-7000-8000-000000000002";
+  it("each read's key starts with the aidlc module and names what it reads; the URL is the API's", () => {
+    expect(q.aidlcHome()).toEqual({ key: ["aidlc", "home", ""], url: "/api/aidlc/home" });
+    expect(q.aidlcHome(R)).toEqual({ key: ["aidlc", "home", R], url: `/api/aidlc/home?projectId=${R}` });
+    expect(q.aidlcProject(S)).toEqual({ key: ["aidlc", "project", S], url: `/api/spaces/${S}/aidlc/project` });
+    expect(q.aidlcRun(S, R)).toEqual({ key: ["aidlc", "run", S, R], url: `/api/spaces/${S}/aidlc/runs/${R}` });
+    expect(q.aidlcEvents(S, R, 2)).toEqual({ key: ["aidlc", "events", S, R, 2], url: `/api/spaces/${S}/aidlc/runs/${R}/events?page=2&pageSize=100&sort=seq` });
+  });
+  it("the runs table pages on the server with the sorts the API whitelists, newest change first", () => {
+    const t = q.AIDLC_RUNS(S);
+    expect(t).toMatchObject({ key: "aidlc", path: `/api/spaces/${S}/aidlc/runs` });
+    expect(t.spec.sorts).toEqual(["number", "updatedAt"]);
+    expect(t.spec.defaultSort).toBe("-updatedAt");
+    expect(t.spec.filters.stage("parked")).toBe("parked");
+    expect(t.spec.filters.stage("nonsense")).toBe("");
+  });
+});

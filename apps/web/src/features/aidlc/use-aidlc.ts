@@ -1,0 +1,84 @@
+"use client";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useRef, useState } from "react";
+import type { AidlcDecisionBody, AidlcEventDto, AidlcHomeDto, AidlcProjectDto, AidlcRunDetailDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
+import type { Page } from "@starterkit/shared/contracts/common";
+import { api, retryUnlessNotFound } from "@/lib/client/api";
+import { AIDLC_KEY, aidlcEvents, aidlcHome, aidlcProject, aidlcRun } from "@/lib/shared/queries";
+import { useT } from "./i18n/lang";
+import { errorWords, homeWords, runWords, type Words } from "./localize";
+
+/**
+ * The AI-DLC data hooks (W1): every single read the pages make (the runs list is a table screen: `useTableQuery` with
+ * `AIDLC_RUNS`, beside its saved views and column chooser), under the aidlc module's keys (`lib/shared/queries.ts`), and the
+ * two actions. What the page derives from codes comes worded in the viewer's language (content-language ruling (a)).
+ */
+export { AIDLC_KEY };
+
+/** Home: decisions the caller may take now, the tiles and their projects, across the caller's spaces. */
+export function useAidlcHome(projectId?: string) {
+  const t = useT();
+  const { key, url } = aidlcHome(projectId);
+  const q = useQuery({ queryKey: key, queryFn: () => api<AidlcHomeDto>(url) });
+  const words = useMemo(() => (q.data ? homeWords(t, q.data) : null), [t, q.data]);
+  return { ...q, words };
+}
+
+export function useAidlcProject(space: string) {
+  const { key, url } = aidlcProject(space);
+  return useQuery({ queryKey: key, queryFn: () => api<AidlcProjectDto>(url), retry: retryUnlessNotFound });
+}
+
+/** One run, with its L1 line, failure card and each gate's block in the viewer's language. A 404 is final. */
+export function useAidlcRun(space: string, id: string) {
+  const t = useT();
+  const { key, url } = aidlcRun(space, id);
+  const q = useQuery({ queryKey: key, queryFn: () => api<AidlcRunDetailDto>(url), retry: retryUnlessNotFound });
+  const words = useMemo(() => (q.data ? runWords(t, q.data) : null), [t, q.data]);
+  return { ...q, words };
+}
+
+/** A run's events in log order, 100 a page. */
+export function useAidlcEvents(space: string, id: string, page = 1) {
+  const { key, url } = aidlcEvents(space, id, page);
+  return useQuery({ queryKey: key, queryFn: () => api<Page<AidlcEventDto>>(url) });
+}
+
+/**
+ * Decide on a run and submit a request. A second press while one runs is ignored. Success keeps the answer as the run and
+ * refreshes every AI-DLC read (Home's tiles and lists included); a refusal is worded in the viewer's language with the
+ * server's English kept, and the run is read again, so its `viewer.blocked` says exactly why.
+ */
+export function useAidlcActions(space: string) {
+  const t = useT();
+  const qc = useQueryClient();
+  const running = useRef(false);
+  const [busy, setBusy] = useState<"decide" | "submit" | null>(null);
+  const [problem, setProblem] = useState<Words | null>(null);
+  const run = useCallback(async <R,>(kind: "decide" | "submit", call: () => Promise<R>, after: (r: R) => void, onFail: () => Promise<void>): Promise<R | false> => {
+    if (running.current) return false;
+    running.current = true;
+    setBusy(kind); setProblem(null);
+    try {
+      const r = await call();
+      after(r);
+      await qc.invalidateQueries({ queryKey: AIDLC_KEY });
+      return r;
+    } catch (e) {
+      setProblem(errorWords(t, e));
+      await onFail();
+      return false;
+    } finally { running.current = false; setBusy(null); }
+  }, [qc, t]);
+
+  const decide = useCallback((id: string, body: AidlcDecisionBody) => {
+    const { key } = aidlcRun(space, id);
+    const url = `/api/spaces/${encodeURIComponent(space)}/aidlc/runs/${encodeURIComponent(id)}/decisions` as const;
+    return run("decide", () => api<AidlcRunDetailDto>(url, { method: "POST", body: JSON.stringify(body) }),
+      (r) => qc.setQueryData(key, r), () => qc.invalidateQueries({ queryKey: key }));
+  }, [qc, run, space]);
+  const submit = useCallback((body: SubmitAidlcRunBody) =>
+    run("submit", () => api<AidlcRunDetailDto>(`/api/spaces/${encodeURIComponent(space)}/aidlc/runs`, { method: "POST", body: JSON.stringify(body) }),
+      (r) => qc.setQueryData(aidlcRun(space, r.id).key, r), async () => {}), [qc, run, space]);
+  return { decide, submit, busy, problem, clearProblem: () => setProblem(null) };
+}

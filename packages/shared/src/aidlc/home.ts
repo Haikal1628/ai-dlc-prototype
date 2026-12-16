@@ -32,6 +32,7 @@ const GATE: Partial<Record<Stage, Decision>> = { g1: "g1", needsInput: "answer",
 const WEEK = 7 * 24 * 3_600_000;
 export const HOME_CARDS_MAX = 50;
 export const BUDGET_HIDDEN = "Budget is shown to the project's Owner and Admin.";
+export const BUDGET_OWNED = "Daily caps of the projects you own or run.";
 
 /** The viewer as they may take this run's decision now, or null (role, separation of duties, a pending effect). */
 function decider(p: Project, person: string, r: RunState, gate: Decision, now: number) {
@@ -66,7 +67,7 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
   const today = spentSince(live.filter((x) => ownedIds.has(x.projectId)).map((x) => x.run), jakartaDayStart(i.now));
   const cents = (n: number) => Math.round(n * 100) / 100;
   const budget: BudgetTile = owned.length
-    ? { shown: true, limitUsd: cents(owned.reduce((n, p) => n + p.caps.dayUsd, 0)), spentTodayUsd: cents(today), note: owned.some((p) => p.caps.unconfirmed) ? UNCONFIRMED_CAP : "Daily caps of the projects you own or run." }
+    ? { shown: true, limitUsd: cents(owned.reduce((n, p) => n + p.caps.dayUsd, 0)), spentTodayUsd: cents(today), note: owned.some((p) => p.caps.unconfirmed) ? UNCONFIRMED_CAP : BUDGET_OWNED }
     : { shown: false, reason: BUDGET_HIDDEN };
   const projects = i.projects.map((p) => {
     const mine = live.filter((x) => x.projectId === p.id);

@@ -89,6 +89,8 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
   }),
 });
 export type AidlcRunDetailDto = z.infer<typeof AidlcRunDetailDto>;
+/** The caller's side of a run (`AidlcRunDetailDto.viewer`). */
+export type AidlcRunViewerDto = AidlcRunDetailDto["viewer"];
 
 /**
  * Submit a request (PRD FR-UI-01). The requester is the signed-in user, never a field: a body naming one is 400 (strict).

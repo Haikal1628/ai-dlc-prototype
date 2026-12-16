@@ -1,0 +1,139 @@
+import { formatTime } from "@starterkit/ui/lib/format";
+import type { AidlcHomeDto, AidlcRunDetailDto, AidlcRunViewerDto } from "@starterkit/shared/contracts/aidlc";
+import { BUDGET_HIDDEN, BUDGET_OWNED } from "@starterkit/shared/aidlc/home";
+import { UNCONFIRMED_CAP } from "@starterkit/shared/aidlc/caps";
+import { blockText, failureCode, POLICY, type AttemptsCode, type BlockCode, type FailureCard, type FailureCode, type Role, type RunState } from "@starterkit/shared/aidlc/run";
+import { lineCode, statusLine } from "@starterkit/shared/aidlc/status";
+import type { T } from "./i18n";
+
+/**
+ * Content-language ruling (a) on W1: what the page derives from codes is worded in the viewer's language here; free text
+ * stays as recorded, and the event log and audit keep the English source. A line worded from an English source carries
+ * it as `original` (principle 11, "Show original"); in English there is nothing to show, so no original.
+ */
+export interface Words { text: string; original?: string }
+const withOriginal = (t: T, text: string, english: string): Words => (t.lang === "en" ? { text } : { text, original: english });
+
+/** Why the caller may not decide (the run detail's `viewer.blocked`, a shared block code). */
+export function blockWords(t: T, b: BlockCode): Words {
+  const role = (r: Role) => t.actor(r);
+  const text = ((): string => {
+    switch (b.code) {
+      case "notAt": return t(`block.notAt.${b.d}`);
+      case "alreadyDecided": return t("block.alreadyDecided", { person: b.person, time: formatTime(b.at) });
+      case "applying": return t("block.applying");
+      case "recorded": return t("block.recorded");
+      case "wrongRole": return t(`block.wrongRole.${b.d}`, { need: role(b.need), have: role(b.have) });
+      case "requestedRun": return t("block.requestedRun", { role: role("Approver") });
+      case "decidedG1": return t("block.decidedG1");
+      case "directedCode": return t("block.directedCode");
+      case "alreadyApproved": return t("block.alreadyApproved", { role: role("Approver") });
+      case "reasonRequired": return t("block.reasonRequired");
+      case "baselineChanged": return t("block.baselineChanged", { version: b.version });
+      case "commitChanged": return t("block.commitChanged", { sha: b.sha });
+      case "notMember": return t("block.notMember");
+      case "cannotRequest": return t("block.cannotRequest", { role: role("Owner") });
+      case "needsRole":
+        return b.escalated ? t("block.needsRoleEscalated", { role: role(b.role), admin: role("Admin") }) : t("block.needsRole", { role: role(b.role) });
+    }
+  })();
+  return withOriginal(t, text, blockText(b));
+}
+
+/** The L1 line without its time (StatusLine adds when the last event happened). */
+export function lineWords(t: T, r: RunState): Words {
+  const english = statusLine(r);
+  if (t.lang === "en") return { text: english };
+  const c = lineCode(r), a = t.actor;
+  const esc = "escalated" in c && c.escalated ? ` ${t("line.escalated", { actor: a("Admin") })}` : "";
+  const text = ((): string => {
+    switch (c.stage) {
+      case "intake": case "triage": case "ci": case "merged": case "killed": return t(`line.${c.stage}`);
+      case "planning": return t(c.replanning ? "line.replanning" : "line.planning", { actor: a("Planner") });
+      case "g1": case "needsInput": return t(`line.${c.stage}`, { actor: a("Owner") }) + esc;
+      case "building": return c.reworks ? t("line.reworking", { actor: a("Builder"), n: c.reworks }) : t("line.building", { actor: a("Builder") });
+      case "qa": return t("line.qa", { actor: a("QA") });
+      case "verified": {
+        const k = c.approvals ?? 0;
+        return t("line.verified", { actor: a("Approver") }) + (k ? ` ${k === 1 ? t("line.approvalOne") : t("line.approvalMany", { n: k })}` : "") + esc;
+      }
+      case "parked": {
+        const who = t(c.by === "Admin" ? "line.waitThe" : "line.waitA", { actor: a(c.by) });
+        return t("line.parked", { what: c.cause ? whatWords(t, c.cause) : t("line.parkedUnknown"), who });
+      }
+      case "rejected": return t(c.closed ? "line.closed" : "line.rejected");
+    }
+  })();
+  return { text, original: english };
+}
+
+function whatWords(t: T, cause: FailureCode["cause"]): string {
+  if (cause === "reworkRequestLimit") return t("what.reworkRequestLimit", { actor: t.actor("Approver") });
+  if (cause === "questionTimeout") return t("what.questionTimeout", { actor: t.actor("Builder") });
+  return t(`what.${cause}`);
+}
+function attemptsWords(t: T, a: AttemptsCode): string {
+  const left = (used: number, max: number) => (used >= max ? t("attempts.noneLeft") : t("attempts.left", { n: max - used }));
+  switch (a.kind) {
+    case "ci": return t("attempts.ci", { used: a.used, max: a.max, left: left(a.used, a.max), total: a.total });
+    case "qa": return t("attempts.qa", { reworks: a.reworks, rework: a.rework, replans: a.replans, replan: a.replan });
+    case "reworkRequest": return t("attempts.reworkRequest", { reworks: a.reworks, rework: a.rework });
+    case "gate": case "budget": case "changed": return t(`attempts.${a.kind}`);
+    case "systemStop": case "timeout": return t(`attempts.${a.kind}`, { actor: t.actor("Admin") });
+    case "default": return t("attempts.default", { reworks: a.reworks, rework: a.rework, left: left(a.reworks, a.rework), ci: a.ci, ciMax: a.ciMax });
+  }
+}
+
+/**
+ * The failure card in the viewer's language from its code; the cause is what the engine wrote and stays as recorded. In
+ * English the recorded card is the source and is shown as it is.
+ */
+export function failureWords(t: T, c: FailureCode, recorded: FailureCard): { card: FailureCard; original?: FailureCard } {
+  if (t.lang === "en") return { card: recorded };
+  const who = t(c.by === "Admin" ? "next.whoThe" : "next.who", { actor: t.actor(c.by) });
+  const options = t(c.full ? "next.optionsFull" : "next.optionsLight");
+  return {
+    card: {
+      what: whatWords(t, c.cause), cause: recorded.cause, causedBy: c.causedBy, impact: t("failure.impactText"), attempts: attemptsWords(t, c.attempts),
+      next: c.escalated ? t("next.textEscalated", { who, admin: t.actor("Admin"), options }) : t("next.text", { who, options }),
+    },
+    original: recorded,
+  };
+}
+
+const ERROR_KEYS = ["invalid_state", "self_approval", "forbidden", "not_found", "space_archived", "bad_request", "rate_limited"] as const;
+/**
+ * An API refusal in the viewer's language: the error code picks the catalog's words, the server's English message is kept
+ * as the original. In English the server's message is the more exact text, so it is shown. After a refusal the page
+ * reads the run again, whose `viewer.blocked` then says exactly why, in the viewer's language.
+ */
+export function errorWords(t: T, e: unknown): Words {
+  const code = typeof e === "object" && e && "code" in e && typeof e.code === "string" ? e.code : null;
+  const message = e instanceof Error ? e.message : "";
+  if (t.lang === "en" && code) return { text: message };
+  const known = ERROR_KEYS.find((k) => k === code);
+  return known ? { text: t(`error.${known}`), original: message } : { text: t("error.unknown"), ...(code ? { original: message } : {}) };
+}
+
+const GATES = ["g1", "g2", "answer", "parked"] as const;
+export type Gate = (typeof GATES)[number];
+/** Everything the run page words from the run detail: the L1 line, the failure card of a park, why each gate is blocked. */
+export interface RunWords { line: Words; failure: { card: FailureCard; original?: FailureCard } | null; blocked: Record<Gate, Words | null> }
+export function runWords(t: T, d: { run: AidlcRunDetailDto["run"]; viewer: AidlcRunViewerDto }): RunWords {
+  const run = d.run as unknown as RunState;
+  const recorded = [...run.log].reverse().find((e) => e.card)?.card;
+  const code = run.stage === "parked" ? failureCode(run, POLICY) : null;
+  return {
+    line: lineWords(t, run),
+    failure: recorded && code ? failureWords(t, code, recorded) : recorded ? { card: recorded } : null,
+    blocked: Object.fromEntries(GATES.map((g) => [g, d.viewer.blocked[g] ? blockWords(t, d.viewer.blocked[g] as BlockCode) : null])) as Record<Gate, Words | null>,
+  };
+}
+
+/** Home's fixed sentences (the budget tile), from the shared constants; any other text is shown as it came. */
+export function homeWords(t: T, h: Pick<AidlcHomeDto, "tiles">): { budget: Words } {
+  const b = h.tiles.budget;
+  const english = b.shown ? b.note : b.reason;
+  const key = english === BUDGET_HIDDEN ? "home.budgetHidden" : english === UNCONFIRMED_CAP ? "home.budgetUnconfirmed" : english === BUDGET_OWNED ? "home.budgetOwned" : null;
+  return { budget: key ? withOriginal(t, t(key), english) : { text: english } };
+}

@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+import { ApiError } from "@/lib/client/api";
+import { BLOCK_CODES, blockText, failureCard, failureCode, POLICY, type BlockCode } from "@starterkit/shared/aidlc/run";
+import { lineCode, statusLine } from "@starterkit/shared/aidlc/status";
+import { lineCases } from "@starterkit/shared/aidlc/line-fixtures.test-util";
+import { getT } from "./i18n";
+import type { AidlcHomeDto } from "@starterkit/shared/contracts/aidlc";
+import { BUDGET_HIDDEN, BUDGET_OWNED } from "@starterkit/shared/aidlc/home";
+import { UNCONFIRMED_CAP } from "@starterkit/shared/aidlc/caps";
+import { blockWords, errorWords, failureWords, homeWords, lineWords, runWords } from "./localize";
+
+/** Content-language ruling (a): words built from codes in the viewer's language; the English source kept as the original. */
+const en = getT("en"), id = getT("id");
+const AT = Date.UTC(2026, 11, 17, 2, 5);
+const SAMPLE: Record<(typeof BLOCK_CODES)[number], BlockCode> = {
+  notAt: { code: "notAt", d: "g2" }, alreadyDecided: { code: "alreadyDecided", person: "Dimas", at: AT }, applying: { code: "applying" },
+  recorded: { code: "recorded" }, wrongRole: { code: "wrongRole", d: "g1", need: "Owner", have: "Approver" }, requestedRun: { code: "requestedRun" },
+  decidedG1: { code: "decidedG1" }, directedCode: { code: "directedCode" }, alreadyApproved: { code: "alreadyApproved" },
+  reasonRequired: { code: "reasonRequired" }, baselineChanged: { code: "baselineChanged", version: "v2" }, commitChanged: { code: "commitChanged", sha: "abcdef1" },
+  notMember: { code: "notMember" }, cannotRequest: { code: "cannotRequest" }, needsRole: { code: "needsRole", act: "g2", role: "Approver", escalated: true },
+};
+
+describe("block reasons", () => {
+  it("every code the shared rules give has words in both languages, none left as a placeholder", () => {
+    for (const c of BLOCK_CODES) for (const t of [en, id]) {
+      const w = blockWords(t, SAMPLE[c]);
+      expect(w.text, `${t.lang} ${c}`).not.toMatch(/\{\w+\}|undefined/);
+      expect(w.text.length).toBeGreaterThan(5);
+    }
+  });
+  it("Indonesian keeps the English sentence as the original; English shows no original", () => {
+    const b = SAMPLE.wrongRole;
+    expect(blockWords(id, b)).toEqual({ text: "G1 diputuskan oleh Product Owner. Anda melihat sebagai Tech Lead.", original: blockText(b) });
+    expect(blockWords(en, b)).toEqual({ text: "G1 is decided by a Product Owner. You are viewing as Tech Lead." });
+  });
+  it("a time is in WIB, a person is the name the API gave", () => {
+    expect(blockWords(id, SAMPLE.alreadyDecided).text).toBe("Sudah diputuskan oleh Dimas, pukul 09:05.");
+  });
+});
+
+describe("the L1 line", () => {
+  it("every stage and park cause has words in both languages", () => {
+    for (const [name, r] of lineCases()) for (const t of [en, id]) expect(lineWords(t, r).text, `${t.lang} ${name}`).not.toMatch(/\{\w+\}|undefined/);
+  });
+  it("Indonesian with the English line as the original", () => {
+    const r = Object.fromEntries(lineCases())["verified 2 approvals escalated"]!;
+    expect(lineCode(r)).toMatchObject({ approvals: 2 });
+    expect(lineWords(id, r)).toEqual({ text: "Menunggu Tech Lead memutuskan G2. 2 persetujuan sejauh ini. Dieskalasi: Admin Proyek juga boleh memutuskan.", original: statusLine(r) });
+    expect(lineWords(en, r).text).toBe(statusLine(r));
+  });
+});
+
+describe("the failure card", () => {
+  const parked = lineCases().filter(([, r]) => r.stage === "parked" && r.parkCause);
+  it("what, impact, attempts and next in the viewer's language; the cause stays as recorded", () => {
+    for (const [name, r] of parked) {
+      const rec = failureCard(r, "Die Ursache, wie sie aufgezeichnet wurde.", POLICY)!;
+      const w = failureWords(id, failureCode(r, POLICY)!, rec);
+      expect(w.card.cause, name).toBe(rec.cause);
+      expect(w.card.causedBy).toBe(rec.causedBy);
+      for (const k of ["what", "impact", "attempts", "next"] as const) expect(w.card[k], `${name} ${k}`).not.toMatch(/\{\w+\}|undefined/);
+      expect(w.original).toEqual(rec);
+    }
+  });
+  it("in English the recorded card is the source, shown as recorded, with no original", () => {
+    for (const [name, r] of parked) {
+      const rec = failureCard(r, "Why.", POLICY)!;
+      expect(failureWords(en, failureCode(r, POLICY)!, rec), name).toEqual({ card: rec });
+    }
+  });
+  it("numbers from the code", () => {
+    const r = Object.fromEntries(parked)["parked ciLimit one left"]!;
+    expect(failureWords(id, failureCode(r, POLICY)!, failureCard(r, "x", POLICY)!).card.attempts).toBe("CI berjalan 1 dari 2 kali; sisa 1. Total 5 kali CI di run ini.");
+  });
+});
+
+describe("API errors", () => {
+  it("a known code gets the catalog's words and keeps the server's English message as the original", () => {
+    const e = new ApiError(409, "invalid_state", "The Goal Baseline changed (now abc). Read the new version, then decide.");
+    expect(errorWords(id, e)).toEqual({ text: "Run berubah saat Anda memutuskan. Baca lagi, lalu putuskan.", original: e.message });
+    expect(errorWords(en, e)).toEqual({ text: e.message });
+  });
+  it("an unknown code or a thrown non-API error gets the general words, never raw text in Indonesian", () => {
+    expect(errorWords(id, new ApiError(500, "internal", "Internal error")).text).toBe("Terjadi masalah di server. Coba lagi.");
+    expect(errorWords(id, new Error("fetch failed")).text).toBe("Terjadi masalah di server. Coba lagi.");
+  });
+});
+
+describe("the run page's words from a run detail answer", () => {
+  const run = Object.fromEntries(lineCases())["parked ciLimit one left"]!;
+  const detail = {
+    run: run as unknown as Record<string, unknown>,
+    viewer: { roles: ["Approver"], blocked: { g1: { code: "notAt" as const, d: "g1" }, g2: { code: "notAt" as const, d: "g2" }, answer: null, parked: { code: "wrongRole" as const, d: "parked", need: "Admin", have: "Approver" } } },
+  };
+  it("line, failure card and each gate's block, in Indonesian with the English kept", () => {
+    const w = runWords(id, detail);
+    expect(w.line.text).toBe("Diparkir: Tes project terus gagal di CI. Menunggu Tech Lead.");
+    expect(w.failure?.card.what).toBe("Tes project terus gagal di CI.");
+    expect(w.failure?.original?.what).toBe("The project's tests kept failing in CI.");
+    expect(w.blocked.answer).toBeNull();
+    expect(w.blocked.parked).toEqual({ text: "Run yang diparkir ini diputuskan oleh Admin Proyek. Anda melihat sebagai Tech Lead.", original: "This parked run is decided by an Admin. You are viewing as Approver." });
+  });
+  it("a run that is not parked has no failure card", () => {
+    expect(runWords(id, { ...detail, run: Object.fromEntries(lineCases())["ci"] as unknown as Record<string, unknown> }).failure).toBeNull();
+  });
+});
+
+describe("Home's budget sentence", () => {
+  const tiles = (budget: AidlcHomeDto["tiles"]["budget"]) => ({ tiles: { budget } as AidlcHomeDto["tiles"] });
+  it("each of the shared sentences in the viewer's language, with the English as the original", () => {
+    expect(homeWords(id, tiles({ shown: false, reason: BUDGET_HIDDEN })).budget).toEqual({ text: "Anggaran ditampilkan untuk Owner dan Admin project.", original: BUDGET_HIDDEN });
+    expect(homeWords(id, tiles({ shown: true, limitUsd: 10, spentTodayUsd: 1, note: BUDGET_OWNED })).budget.text).toBe("Batas harian project yang Anda miliki atau jalankan.");
+    expect(homeWords(id, tiles({ shown: true, limitUsd: 10, spentTodayUsd: 1, note: UNCONFIRMED_CAP })).budget.text).toBe("Batas bawaan, belum dikonfirmasi.");
+    expect(homeWords(en, tiles({ shown: false, reason: BUDGET_HIDDEN })).budget).toEqual({ text: "Budget is shown to the project's Owner and Admin." });
+  });
+  it("a sentence it does not know is shown as it came", () => {
+    expect(homeWords(id, tiles({ shown: false, reason: "Something new." })).budget).toEqual({ text: "Something new." });
+  });
+});

@@ -9,6 +9,7 @@ import { ACTIVITY_ID_PATTERN } from "@starterkit/shared/audit-investigation";
 import { ACTION_OPTIONS, ACTIVITY_SORTS, AUDIT_RANGES, AUTH_LOG_SORTS, presetRange, rangeProblem } from "@starterkit/shared/audit";
 import { APPROVAL_SORTS, CALL_SORTS, CONNECTOR_SORTS, PERMISSION_SORTS, WORKFLOW_SORTS, PROJECT_SORTS, ROLE_SORTS, SESSION_SORTS, SPACE_MEMBER_SORTS, USER_SORTS } from "@starterkit/shared/paging";
 import { MODULES } from "@starterkit/shared/permissions";
+import { STAGES } from "@starterkit/shared/aidlc/run";
 import { timeRange } from "./time-controls";
 import { type FilterParser, isoDate, multiChoice, oneOf, type TableSpec, type TableState, text } from "./table-state";
 
@@ -238,3 +239,24 @@ export function memberSampleRead(space:string,q="",page=1) {
   const url=`/api/spaces/${encodeURIComponent(space)}/members?${new URLSearchParams({q,page:String(page),sort:"name",pageSize:"25"})}`;
   return mappingRead(url);
 }
+
+// AI-DLC (DEC-066): Home across the caller's spaces, a space's project, its runs, one run and its events, all the aidlc
+// module's. A decision or a request invalidates AIDLC_KEY: every AI-DLC read refreshes, Home's tiles included.
+export const AIDLC_KEY = ["aidlc"] as const;
+const aidlcRoot = (space: string) => `/api/spaces/${encodeURIComponent(space)}/aidlc` as const;
+export const aidlcHome = (projectId?: string) => ({
+  key: [...AIDLC_KEY, "home", projectId ?? ""] as const,
+  url: `/api/aidlc/home${projectId ? `?${new URLSearchParams({ projectId })}` : ""}`,
+});
+export const aidlcProject = (space: string) => ({ key: [...AIDLC_KEY, "project", space] as const, url: `${aidlcRoot(space)}/project` });
+export const AIDLC_RUN_SORTS = ["number", "updatedAt"] as const;
+export const AIDLC_RUNS = (space: string): TableDef<{ stage: string }> => ({
+  key: AIDLC_KEY[0], path: `${aidlcRoot(space)}/runs`,
+  spec: { sorts: AIDLC_RUN_SORTS, defaultSort: "-updatedAt", filters: { stage: oneOf(["", ...STAGES], "") } },
+});
+export const aidlcRun = (space: string, id: string) => ({ key: [...AIDLC_KEY, "run", space, id] as const, url: `${aidlcRoot(space)}/runs/${encodeURIComponent(id)}` });
+/** A run's events in log order, 100 a page (the API's largest page). */
+export const aidlcEvents = (space: string, id: string, page = 1) => ({
+  key: [...AIDLC_KEY, "events", space, id, page] as const,
+  url: `${aidlcRoot(space)}/runs/${encodeURIComponent(id)}/events?${new URLSearchParams({ page: String(page), pageSize: "100", sort: "seq" })}`,
+});
