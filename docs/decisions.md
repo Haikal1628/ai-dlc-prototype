@@ -497,3 +497,42 @@ Tidak di-port: outbox aksi approval (panggilan connector yang dipicu event appro
 ## Arah adopsi yang diminta — 11 Desember 2026
 
 Pemilik: “oke gas, pake superpowers ya”, setelah review space management, report generator dan OpenAPI mapping recon-system. Arah yang diterima adalah ekstraksi generik dan integrasi ke fondasi starterkit. [desain adopsi shared builders](superpowers/specs/2026-12-11-shared-builders-design.md) mencatat keputusan delegation scope, publication review, dataset awal, bounded preview dan opt-in delivery. Pemilik menyetujui desain beserta enam klarifikasi builder melalui “setuju” pada 11 Desember 2026. [Rencana implementasi A–D](superpowers/plans/2026-12-11-shared-builders.md) memisahkan 20 tugas dengan gate uji; persetujuan desain tidak diklaim sebagai completion implementasi.
+
+## DEC-066: Modul `aidlc` siap produksi (USULAN, belum disetujui)
+
+16 Desember 2026. Diusulkan oleh sesi design atas keputusan pemilik di PRD AI-DLC (keputusan 15, 16, 17, 18). **Status: usulan.** Belum berlaku sampai pemilik dan Architect menyetujuinya. Tahap WB di [rencana interface](superpowers/plans/2026-12-16-aidlc-poc-interface.md) tidak dimulai sebelum status ini berubah.
+
+Yang diusulkan:
+
+- **Lingkup modul.** Modul API baru `aidlc` mengikuti `AGENTS.md` bagian 12 dan 13. Ia memiliki tabel:
+  - pengaturan project AI-DLC yang terikat ke sebuah space;
+  - run;
+  - `run_events` (append-only, `seq` per run);
+  - keputusan;
+  - pertanyaan;
+  - metadata artefak;
+  - kill switch.
+
+  Data space memakai `space_id`, row level security yang dipaksa, dan `withSpace`.
+- **Satu sumber kebenaran.** Database menyimpan state run, keputusan, dan event. Git hanya menyimpan kode dan artefak, dan database menyimpan path serta sha256-nya. Kontrak penyimpanan (`RunStore`) dan uji kontraknya sudah ada di `packages/shared/src/aidlc/store.ts` dan `store-contract.ts`. Implementasi Postgres di modul `aidlc` wajib lulus kontrak yang sama.
+- **Anggota dan peran.** Anggota project diambil dari modul `spaces`. Peran PRD (Requester, Owner, Approver, Admin project, Pengamat) dipetakan ke peran space. Peran yang belum ada ditambahkan lewat mekanisme peran space dinamis. Permission global hanya `aidlc.view` dan `aidlc.manage`.
+- **Worker.** Antrean pg-boss `aidlc.advance`, satu job aktif per run, menjalankan satu langkah mesin per job. Ada dua cara memanggil mesin, dan ini perlu dipilih:
+  - **(a)** API mengimpor `@starterkit/engine` sebagai library. Mesin tetap tanpa driver database, dan penyimpanan Postgres tinggal di modul `aidlc`. Konsekuensinya, `AGENTS.md` bagian 1 dan uji arsitektur API perlu mengizinkan impor ini.
+  - **(b)** Worker menjalankan CLI mesin sebagai proses anak, dan state dikirim lewat stdin/stdout. Batas antar-aplikasi tetap utuh, tapi lebih lambat dan lebih rumit.
+
+  Usulan: **(a)**.
+- **Run sungguhan.** Run dengan agent Claude hanya berjalan bila pemilik menyalakan mode live, dengan batas biaya per run dan per hari. Run simulasi memakai stub agent di jalur data yang sama.
+- **Desktop saja.** Halaman `/aidlc` dikecualikan dari aturan ponsel dan tablet di `AGENTS.md` bagian 7, dengan lebar minimum 1280 [usulan]. WCAG 1.4.10 tetap dijaga lewat zoom: Beranda dan kartu Keputusan tetap bisa dipakai, dan pemberitahuan layar sempit berupa banner yang tidak menutup isi. `AGENTS.md` bagian 7 mendapat satu baris pengecualian.
+- **Dua bahasa.**
+  - Inggris menjadi bahasa sumber (copy-guide), Indonesia menjadi terjemahan.
+  - Usulan mekanisme **tanpa library baru**: katalog pesan bertipe (`en.ts`, `id.ts`) dengan fungsi `t(key, vars)`, di mana kunci yang hilang gagal saat typecheck.
+  - Bahasa disimpan per orang di cookie preferensi yang sudah ada.
+  - Tes memastikan kedua katalog punya kunci yang sama.
+  - Copy-guide mendapat bagian glosarium Indonesia untuk modul ini.
+- **Sinkron GitHub (setelah E4).** Cara job GitHub Actions menulis ke database (usulan: endpoint API yang diautentikasi) diputuskan bersama E4.
+
+Yang perlu diputuskan pemilik dan Architect:
+1. Lingkup modul di atas.
+2. Pilihan worker, (a) atau (b).
+3. Pengecualian desktop dan lebar minimumnya.
+4. Mekanisme dua bahasa tanpa library.
