@@ -1,0 +1,153 @@
+import { sql } from "drizzle-orm";
+import { boolean, check, foreignKey, index, integer, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { jsonb } from "../../kernel/columns";
+import { spaces } from "../spaces/schema";
+
+/**
+ * The `aidlc` module's tables (DEC-066). Every row belongs to a space: `space_id`, forced row level security and `withSpace`
+ * (drizzle/NNNN_aidlc custom SQL). The database is the source of truth for a run's state, decisions and events (the
+ * shared `RunStore` contract); git keeps code and artifacts, the database their path and sha256.
+ */
+const space = () =>
+  uuid("space_id")
+    .notNull()
+    .references(() => spaces.id, { onDelete: "cascade" });
+const time = (k: string) => timestamp(k, { withTimezone: true });
+
+/** One AI-DLC project per space: the target repository and the project's settings. */
+export const aidlcProjects = pgTable(
+  "aidlc_projects",
+  {
+    id: uuid("id").primaryKey(),
+    spaceId: space(),
+    name: text("name").notNull(),
+    /** The target working copy on the worker's machine, outside this repository. */
+    repoPath: text("repo_path").notNull(),
+    /** G2 approvals a high-risk run needs (PRD §4.4). */
+    highRiskApprovals: integer("high_risk_approvals").notNull().default(2),
+    /** Escalate to the project Admin after one SLA, park after the second (decision 16). */
+    slaHours: integer("sla_hours").notNull().default(24),
+    /** Live runs call Claude Code; off by default, turned on only with the owner's OK per environment. */
+    live: boolean("live").notNull().default(false),
+    /** The kill switch: set, no agent step runs in this project. */
+    killedAt: time("killed_at"),
+    killedBy: uuid("killed_by"),
+    killReason: text("kill_reason"),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique().on(t.spaceId),
+    unique().on(t.spaceId, t.id),
+    check("aidlc_projects_high_risk_approvals", sql`${t.highRiskApprovals} in (1, 2)`),
+    check("aidlc_projects_sla_hours", sql`${t.slaHours} between 1 and 720`),
+  ],
+);
+
+/** A run: the shared RunRecord (state, counters, git heads) as jsonb, with the columns lists and guards read. */
+export const aidlcRuns = pgTable(
+  "aidlc_runs",
+  {
+    id: uuid("id").primaryKey(),
+    spaceId: space(),
+    projectId: uuid("project_id").notNull(),
+    /** The engine's run id, 1, 2, 3 … per project. */
+    number: integer("number").notNull(),
+    title: text("title").notNull(),
+    requesterId: uuid("requester_id").notNull(),
+    stage: text("stage").notNull(),
+    /** Events stored so far; a save names the seq it read (`StaleWrite` otherwise). */
+    seq: integer("seq").notNull().default(0),
+    record: jsonb("record").notNull(),
+    createdAt: time("created_at").notNull().defaultNow(),
+    updatedAt: time("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.spaceId, t.projectId], foreignColumns: [aidlcProjects.spaceId, aidlcProjects.id] }).onDelete("cascade"),
+    unique().on(t.projectId, t.number),
+    unique().on(t.spaceId, t.id),
+    index("aidlc_runs_space_stage").on(t.spaceId, t.stage, t.updatedAt),
+  ],
+);
+
+/** The run's event log, schema v2 (E5.2): append-only, `seq` per run with no gap. */
+export const aidlcRunEvents = pgTable(
+  "aidlc_run_events",
+  {
+    spaceId: space(),
+    runId: uuid("run_id").notNull(),
+    seq: integer("seq").notNull(),
+    at: time("at").notNull(),
+    event: jsonb("event").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.runId, t.seq] }),
+    foreignKey({ columns: [t.spaceId, t.runId], foreignColumns: [aidlcRuns.spaceId, aidlcRuns.id] }).onDelete("cascade"),
+    check("aidlc_run_events_seq", sql`${t.seq} >= 1`),
+  ],
+);
+
+/** Every person decision on a run (G1, G2, an answer, a parked run, the kill switch), as a queryable projection of its event. */
+export const aidlcDecisions = pgTable(
+  "aidlc_decisions",
+  {
+    id: uuid("id").primaryKey(),
+    spaceId: space(),
+    runId: uuid("run_id").notNull(),
+    seq: integer("seq").notNull(),
+    gate: text("gate").notNull(),
+    choice: text("choice").notNull(),
+    personId: uuid("person_id").notNull(),
+    role: text("role").notNull(),
+    /** The Goal Baseline version (G1) or the commit SHA (G2) the decision is bound to. */
+    boundTo: text("bound_to"),
+    reason: text("reason").notNull().default(""),
+    viaEscalation: boolean("via_escalation").notNull().default(false),
+    decidedAt: time("decided_at").notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.spaceId, t.runId], foreignColumns: [aidlcRuns.spaceId, aidlcRuns.id] }).onDelete("cascade"),
+    unique().on(t.runId, t.seq),
+    index("aidlc_decisions_person").on(t.spaceId, t.personId, t.decidedAt),
+    check("aidlc_decisions_gate", sql`${t.gate} in ('g1', 'g2', 'answer', 'parked', 'kill', 'path', 'review')`),
+  ],
+);
+
+/** A blocking question an agent asked, and its answer. */
+export const aidlcQuestions = pgTable(
+  "aidlc_questions",
+  {
+    id: uuid("id").primaryKey(),
+    spaceId: space(),
+    runId: uuid("run_id").notNull(),
+    askedBy: text("asked_by").notNull(),
+    text: text("text").notNull(),
+    options: jsonb("options").$type<string[]>().notNull(),
+    answer: text("answer"),
+    answeredBy: uuid("answered_by"),
+    askedAt: time("asked_at").notNull().defaultNow(),
+    answeredAt: time("answered_at"),
+  },
+  (t) => [
+    foreignKey({ columns: [t.spaceId, t.runId], foreignColumns: [aidlcRuns.spaceId, aidlcRuns.id] }).onDelete("cascade"),
+    index("aidlc_questions_open").on(t.spaceId, t.runId).where(sql`${t.answer} is null`),
+  ],
+);
+
+/** An artifact in the target repository (baseline, plan, evidence, events.jsonl): its path and sha256, never its content. */
+export const aidlcArtifacts = pgTable(
+  "aidlc_artifacts",
+  {
+    id: uuid("id").primaryKey(),
+    spaceId: space(),
+    runId: uuid("run_id").notNull(),
+    kind: text("kind").notNull(),
+    path: text("path").notNull(),
+    sha256: text("sha256").notNull(),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.spaceId, t.runId], foreignColumns: [aidlcRuns.spaceId, aidlcRuns.id] }).onDelete("cascade"),
+    unique().on(t.runId, t.path, t.sha256),
+    check("aidlc_artifacts_sha256", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
