@@ -57,6 +57,33 @@
   --color-tip-fg: var(--tip-fg);
   --color-tip-2: var(--tip-2);
   --color-scrim: var(--scrim);
+  /* AI-DLC prototype (features/aidlc): names for the kit's own tokens. Neutrals = surfaces and ink; agent at work =
+     progress, waiting for a person = degraded, verified = healthy, failed = down (the health states, same meaning). */
+  --color-dlc-page: var(--sheet);
+  --color-dlc-surface: var(--card);
+  --color-dlc-soft: var(--tray);
+  --color-dlc-line: var(--line);
+  --color-dlc-ink: var(--fg);
+  --color-dlc-ink-2: var(--fg-2);
+  --color-dlc-mute: var(--fg-3);
+  --color-dlc-btn: var(--action);
+  --color-dlc-btn-fg: var(--action-fg);
+  --color-dlc-agent: var(--progress-mark);
+  --color-dlc-agent-soft: var(--progress-soft);
+  --color-dlc-agent-line: color-mix(in srgb, var(--progress-ink) 20%, transparent);
+  --color-dlc-agent-note: var(--progress-ink);
+  --color-dlc-gate: var(--degraded-mark);
+  --color-dlc-gate-soft: var(--degraded-soft);
+  --color-dlc-gate-line: color-mix(in srgb, var(--degraded-ink) 20%, transparent);
+  --color-dlc-gate-note: var(--degraded-ink);
+  --color-dlc-done: var(--healthy-mark);
+  --color-dlc-done-soft: var(--healthy-soft);
+  --color-dlc-done-line: color-mix(in srgb, var(--healthy-ink) 20%, transparent);
+  --color-dlc-done-note: var(--healthy-ink);
+  --color-dlc-bad: var(--down-mark);
+  --color-dlc-bad-soft: var(--down-soft);
+  --color-dlc-bad-line: color-mix(in srgb, var(--down-ink) 20%, transparent);
+  --color-dlc-bad-note: var(--down-ink);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);

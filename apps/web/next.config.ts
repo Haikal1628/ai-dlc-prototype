@@ -9,6 +9,8 @@ const config: NextConfig = {
   transpilePackages: ["@starterkit/shared", "@starterkit/ui"],
   // No next/image in the app: skip the optimizer so sharp/libvips (≈ 28 MB) stays out of the standalone bundle.
   images: { unoptimized: true },
+  // The dev-only route indicator defaults to bottom-left, on top of the sidebar's account button.
+  devIndicators: { position: "bottom-right" },
 };
 
 export default config;
