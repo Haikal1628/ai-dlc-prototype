@@ -117,10 +117,26 @@ describe("decide on a run", () => {
   });
 
   it("the requester is refused at G2 (409 self_approval), even holding the Approver role", async () => {
-    const id = await place(1, verified, { requester: f.ids.dimas });
-    const r = await decide("dimas", id, { gate: "g2", choice: "approve", reason: "", sha: SHA });
+    // Reza holds Requester and Approver through real membership and sends the request through the route.
+    const sent = await json(await call("POST", `${f.base}/runs`, { token: f.token.reza, body: FULL }));
+    expect(sent.requester).toBe(f.ids.reza);
+    const store = new PgRunStore({ spaceId: f.spaceId, projectId });
+    const rec = (await store.load(sent.number))!;
+    const out = recordWith(rec, verified(effectApplied(rec.run, { kind: "start", sha: "b".repeat(40) }, T)));
+    await store.save(out.record, out.events, rec.seq);
+    const r = await decide("reza", sent.id, { gate: "g2", choice: "approve", reason: "", sha: SHA });
     const body = await json(r);
     expect([r.status, body.error.code, body.error.message]).toEqual([409, "self_approval", "You requested this run, so G2 must be decided by another Approver (separation of duties)."]);
+    expect(await db.select().from(aidlcDecisions)).toHaveLength(0);
+    expect((await decide("eko", sent.id, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
+  });
+
+  it("a Superadmin without an AI-DLC role decides nothing and sends no request (fail-closed until the owner rules)", async () => {
+    const id = await place(1, atG1);
+    const r = await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.superadmin, body: { gate: "g1", choice: "approve", reason: "", version: BASELINE } });
+    expect([r.status, (await json(r)).error.message]).toEqual([403, "A Superadmin needs an AI-DLC role on this project to decide."]);
+    const s = await call("POST", `${f.base}/runs`, { token: f.superadmin, body: NEED });
+    expect([s.status, (await json(s)).error.message]).toEqual([403, "A Superadmin needs an AI-DLC role on this project to send a request."]);
     expect(await db.select().from(aidlcDecisions)).toHaveLength(0);
   });
 

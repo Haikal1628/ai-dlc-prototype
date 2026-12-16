@@ -165,6 +165,16 @@ async function people(tx: InTx, spaceId: string, x: Project) {
   return { project, words };
 }
 
+/**
+ * A Superadmin opens every space (DEC-051) and reads its AI-DLC data, but decides and requests only through an AI-DLC role
+ * of their own: whether DEC-052's override reaches G1 and G2 is the owner's call (separation of duties), fail-closed until then.
+ */
+function superadminWithoutRole(actor: Ctx, project: { members: { person: string }[] }, act: string): never | void {
+  if (actor.user.roles.includes(SUPERADMIN_ROLE) && !project.members.some((m) => m.person === actor.user.id)) {
+    throw new ApiError("forbidden", `A Superadmin needs an AI-DLC role on this project to ${act}.`);
+  }
+}
+
 /** A live session, a space that is not archived: the actor of a request or a decision, read inside the transaction. */
 async function member(tx: InTx, ctx: Ctx): Promise<Ctx> {
   const actor = await currentMutationActor(tx, ctx, null, "request");
@@ -186,6 +196,7 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody) {
     if (x.killedAt) throw new ApiError("invalid_state", "The kill switch is on: no run starts in this project until the project Admin turns it off.");
     const { project, words } = await people(tx, ctx.space!.id, x);
     const now = Date.now();
+    superadminWithoutRole(actor, project, "send a request");
     const v = viewerFor(project, actor.user.id, "request", newRun({ id: 0, title: "", text: "", requester: "", at: now }), now);
     if (typeof v === "string") throw new ApiError("forbidden", words(v));
     const problem = projectProblem(project);
@@ -227,6 +238,7 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     if (rec.run.applying) throw new ApiError("invalid_state", APPLYING_PROBLEM);
     const { project, words } = await people(tx, ctx.space!.id, x);
     const now = Date.now();
+    superadminWithoutRole(actor, project, "decide");
     const v = viewerFor(project, actor.user.id, ACT[b.gate], rec.run, now);
     if (typeof v === "string") throw new ApiError("forbidden", words(v));
     const choice = b.gate === "answer" ? "answer" : b.choice, reason = b.gate === "answer" ? "" : b.reason;

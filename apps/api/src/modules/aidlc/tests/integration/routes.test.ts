@@ -114,3 +114,17 @@ describe("runs and events", () => {
     expect(await db.select().from(activity).where(and(eq(activity.targetType, "aidlc_run")))).toHaveLength(0);
   });
 });
+
+describe("a Superadmin reads every space's AI-DLC data (DEC-051), without a membership", () => {
+  it("the project, the run list, a run and its events", async () => {
+    await create();
+    const [x] = await db.select().from(aidlcProjects).where(eq(aidlcProjects.spaceId, f.spaceId));
+    await new PgRunStore({ spaceId: f.spaceId, projectId: x!.id }).create(rec(1, 2), evs(1, 1, 2));
+    const as = { token: f.superadmin };
+    expect((await call("GET", `${f.base}/project`, as)).status).toBe(200);
+    const page = await json(await call("GET", `${f.base}/runs`, as));
+    expect(page.total).toBe(1);
+    expect((await call("GET", `${f.base}/runs/${page.items[0].id}`, as)).status).toBe(200);
+    expect((await json(await call("GET", `${f.base}/runs/${page.items[0].id}/events`, as))).total).toBe(2);
+  });
+});
