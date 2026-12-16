@@ -6,6 +6,7 @@ import { client } from "../../kernel/db";
 import { closeJobs } from "../../kernel/jobs";
 import { log } from "../../kernel/log";
 import { migrateJobs, migrationSql, resetSchema } from "../migrate";
+import { seedAidlcDemo } from "./aidlc";
 import { seedApprovalDemo } from "./approvals";
 import { seedDemo } from "./demo";
 import { seedLocal } from "./local";
@@ -36,6 +37,7 @@ try {
     await seedDemo(db);
     await seedDemoRoster(db);
     await seedApprovalDemo(); // through the services, on the app pool (kernel/db)
+    await seedAidlcDemo(); // fictional company and people, illustrative costs, one recorded E3 run
     log.info("demo seed done");
   }
 } finally {
