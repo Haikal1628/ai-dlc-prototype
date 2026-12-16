@@ -4,6 +4,8 @@
  */
 import type { RunEvent } from "./events";
 
+/** How "human minutes" is named wherever it is shown: waiting time, never effort (design ruling on E5.4). */
+export const HUMAN_WAIT_LABEL = "Waiting on people per delivery (proxy; active effort not measured)";
 export const METRICS_LABEL = "Exploration numbers from stub and recorded runs, not a measurement of the pilot.";
 
 /** One run's log, the project it belongs to and the task it attempts (runs of one task are compared by pass^3). */

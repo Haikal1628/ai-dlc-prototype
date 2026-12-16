@@ -1,7 +1,8 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
-import type { Viewer } from "@starterkit/shared/aidlc/run";
+import { triage, type Viewer } from "@starterkit/shared/aidlc/run";
+import { readFileSync } from "node:fs";
 import { runCi } from "../src/ci";
 import { Engine } from "../src/engine";
 import { createAppFixture } from "../src/fixture";
@@ -45,5 +46,13 @@ describe("realistic target fixture (E5.5)", () => {
     const e2 = new Engine({ dir: auth, home: `${auth}-home`, agents: stubAgents({ good: {}, builds: [{ "api/auth/session.ts": "export const TTL_MINUTES = 30;\n" }] }) });
     const b = (await e2.submit(RINA, "Fix typo in the empty list label", "The empty list label says Tasks yet.")).id;
     expect(await e2.advance(b)).toMatchObject({ stage: "g1", triage: { path: "full", risk: "High" } });
+  });
+
+  test("E5.6 layer 2 run: the label 'Expired' lives only in api/auth/session.ts, and the request reads as light", async () => {
+    const dir = await fresh();
+    const out = (await git(dir, "grep", "-l", "Expired")).out.trim().split(/\r?\n/).filter(Boolean);
+    expect(out).toEqual(["api/auth/session.ts"]);
+    expect(readFileSync(path.join(dir, "api/auth/session.ts"), "utf8")).toContain('"Expired"');
+    expect(triage("Change the label 'Expired' to 'Timed out'", "The label 'Expired' should read 'Timed out'.")).toMatchObject({ path: "light", risk: "Low" });
   });
 });

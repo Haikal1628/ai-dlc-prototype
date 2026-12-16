@@ -6,7 +6,7 @@
  * Every person's command says who acts (`--as Rina:Owner`); the engine enforces roles and separation of duties.
  * Exit 0 = done, 1 = refused (the reason is printed), 2 = wrong usage.
  */
-import { computeMetrics, type Metrics } from "@starterkit/shared/aidlc/metrics";
+import { computeMetrics, HUMAN_WAIT_LABEL, type Metrics } from "@starterkit/shared/aidlc/metrics";
 import { statusLine } from "@starterkit/shared/aidlc/status";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -84,7 +84,7 @@ export function metricsText(m: Metrics): string {
     `CVD: ${money(m.cvd, m.costLowerBound)} (total ${money(m.cost, m.costLowerBound)}, failed attempts included)`,
     `pass^3: ${m.pass3.tasks ? `${m.pass3.passed} of ${m.pass3.tasks} tasks (${pct(m.pass3.rate)})` : "no task run three times"}`,
     `False PASS QA: ${q.falsePassRate == null ? "not measured (no blind human review of a PASS yet)" : `${pct(q.falsePassRate)}. Matrix: PASS+defect ${q.passDefect}, PASS+clean ${q.passClean}, not PASS+defect ${q.notPassDefect}, not PASS+clean ${q.notPassClean}`}`,
-    `Human wait per delivery: ${m.humanWaitMinutesPerDelivery == null ? "no delivery" : `${m.humanWaitMinutesPerDelivery.toFixed(1)} min over ${m.humanDecisions} decisions (time runs waited on people, a proxy)`}`,
+    `${HUMAN_WAIT_LABEL}: ${m.humanWaitMinutesPerDelivery == null ? "no delivery" : `${m.humanWaitMinutesPerDelivery.toFixed(1)} min over ${m.humanDecisions} decisions`}`,
   ].join("\n");
 }
 
