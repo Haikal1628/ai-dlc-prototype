@@ -1,11 +1,13 @@
+import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { and, eq, gte } from "drizzle-orm";
 import { z } from "zod";
 import { capsOf, jakartaDayStart, remaining } from "@starterkit/shared/aidlc/caps";
-import type { RunState } from "@starterkit/shared/aidlc/run";
-import type { RunRecord } from "@starterkit/shared/aidlc/store";
-import { capped, type AgentInput, type Agents } from "@starterkit/engine/src/agents";
+import { systemStop, type RunState, type SystemStop } from "@starterkit/shared/aidlc/run";
+import { recordWith, type RunRecord } from "@starterkit/shared/aidlc/store";
+import { capped, type AgentInput, type Agents, type QaOut } from "@starterkit/engine/src/agents";
+import type { CiRun } from "@starterkit/engine/src/ci";
 import { Engine } from "@starterkit/engine/src/engine";
 import { stubAgents } from "@starterkit/engine/src/stub";
 import type { db } from "../../kernel/db";
@@ -28,6 +30,14 @@ export type Advanced = { stepped: boolean; more: boolean; why?: string };
 /** A job that finds its run locked tries again after this long. */
 const BUSY_RETRY_MS = 10_000;
 const ENDED = ["merged", "rejected", "killed"];
+const LIVE_OFF = "This project is set to live, and this worker runs simulations only.";
+
+/**
+ * The engine's home for one run: scratch only, never state (the run lives in PgRunStore, the code in the project's
+ * repository; the engine keeps only a kill-switch path here, which the worker never uses: the database's kill switch is
+ * the one it reads). Removed when the run ends.
+ */
+export const engineHome = (projectId: string, number: number) => path.join(tmpdir(), "aidlc-worker", projectId, String(number));
 
 export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance, JobHandler> => ({
   [QUEUES.aidlcAdvance]: async (job) => { await advanceRun(on, job.data); },
@@ -56,13 +66,25 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const skip = (why: string): Advanced => ({ stepped: false, more: false, why });
   if (!found) return skip("The run does not exist.");
   const { run, project } = found;
+  // Nothing waits on a recorded or ended run: a silent skip.
   if (run.source === "recorded") return skip("A recorded run is read-only.");
   if (ENDED.includes(run.stage)) return skip("The run has ended.");
-  if (project.killedAt) return skip("The kill switch is on for this project.");
-  if (project.live || run.source === "live") return skip("Live runs are not available yet: this worker runs simulations only.");
+  const store = new PgRunStore<CiRun, QaOut>({ spaceId, projectId: project.id, on });
+  // A run that could still move never sits silently (design ruling on WB 5, principle 11): it parks for the project Admin.
+  const stop = async (cause: SystemStop, why: string): Promise<Advanced> => {
+    const rec = await store.load(run.number);
+    const parked = rec && systemStop(rec.run, cause, why, now());
+    if (rec && parked !== rec.run) {
+      const out = recordWith(rec, parked!);
+      await store.save(out.record, out.events, rec.seq);
+    }
+    return skip(why);
+  };
+  if (project.killedAt) return stop("killSwitch", project.killReason || "The project's kill switch is on.");
+  if (project.live || run.source === "live") return stop("liveOff", LIVE_OFF);
   // Resolved again before every step: the folder may have moved or become a link since the project was saved.
   const repo = resolveRepo(project.repoPath, reposRoot(), APP_ROOT);
-  if ("problem" in repo) return skip(repo.problem);
+  if ("problem" in repo) return stop("repoMissing", repo.problem);
 
   // Spend caps before every agent call, read fresh each time: this run's spend and the project's today (Asia/Jakarta).
   const budget = async (i: AgentInput) => {
@@ -74,10 +96,12 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     }, on);
     return remaining({ caps, run: i.run, projectRuns: [...today, i.run], now: t });
   };
+  const home = engineHome(project.id, run.number);
   const engine = new Engine({
-    dir: repo.path, home: path.join(tmpdir(), "aidlc-worker", project.id), agents: capped((deps.agents ?? stubAgents)(), budget),
-    store: new PgRunStore({ spaceId, projectId: project.id, on }), policy: policyOf(project), gateSlaMs: project.slaHours * 3_600_000, now,
+    dir: repo.path, home, agents: capped((deps.agents ?? stubAgents)(), budget),
+    store, policy: policyOf(project), gateSlaMs: project.slaHours * 3_600_000, now,
   });
   const out = await engine.step(run.number);
+  if (ENDED.includes(out.run.stage)) rmSync(home, { recursive: true, force: true });
   return { stepped: true, more: out.more };
 }

@@ -39,6 +39,14 @@ describe("spend caps", () => {
     expect(b.stop).toBe("Daily cap reached: $9.30 of $10.00 spent in this project today. No agent call was made.");
   });
 
+  it("today's spend counts only today's entries: $0.40 yesterday and $0.10 today counts $0.10 toward the day", () => {
+    const caps = capsOf({ runCapCents: 5000, dayCapCents: 100 });
+    const run = spent(1, [{ at: MIDNIGHT - 60_000, cost: 0.4 }, { at: MIDNIGHT + 60_000, cost: 0.1 }]);
+    const r = remaining({ caps, run: spent(2, []), projectRuns: [run], now: MIDNIGHT + 120_000 });
+    expect(r.usd).toBeCloseTo(0.9, 6);
+    expect(r.stop).toContain("$0.10 of $1.00 spent in this project today");
+  });
+
   it("an unconfirmed default says so in the stop", () => {
     const r = remaining({ caps: capsOf({ runCapCents: null, dayCapCents: null }), run: spent(1, [{ at: MIDNIGHT, cost: 1.9 }]), projectRuns: [], now: MIDNIGHT + 1 });
     expect(r.stop).toBe("Run cap reached: $1.90 of $2.00 spent on this run. No agent call was made. This is the default cap, not yet confirmed.");

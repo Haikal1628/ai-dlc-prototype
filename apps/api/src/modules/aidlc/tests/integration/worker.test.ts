@@ -3,19 +3,20 @@
 // kill switch, live, and the repository resolved again; every agent call under the spend caps. A worker that dies during
 // a step leaves the "step started" mark, and the next job logs "Step interrupted".
 import { afterAll, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
 import { and, asc, eq } from "drizzle-orm";
 import { requestRecord } from "@starterkit/shared/aidlc/store";
 import { Engine } from "@starterkit/engine/src/engine";
 import { createFixture } from "@starterkit/engine/src/fixture";
 import { stubAgents } from "@starterkit/engine/src/stub";
+import { call } from "../../../../../test/helpers/app";
 import { client, db } from "../../../../kernel/db";
 import { boss, enqueue, QUEUES } from "../../../../kernel/jobs";
 import { trySessionLock } from "../../../../kernel/locks";
 import { aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
-import { advanceRun } from "../../worker";
+import { advanceRun, engineHome } from "../../worker";
 import { aidlcFixture } from "./fixture";
 
 setDefaultTimeout(120_000);
@@ -61,21 +62,52 @@ describe("aidlc.advance", () => {
     expect((await runRow(id)).stage).toBe("verified");
   });
 
-  it("no step for a recorded run, an ended run, a killed project, a live project or a missing repository", async () => {
+  it("a recorded or an ended run: nothing is waiting, so the job ends without a trace", async () => {
     const recorded = await submit(1, "recorded");
     expect(await advanceRun(db, job(recorded), { agents: () => stubAgents() })).toEqual({ stepped: false, more: false, why: "A recorded run is read-only." });
-    const id = await submit(2);
-    await db.update(aidlcProjects).set({ killedAt: new Date(), killReason: "Stop" }).where(eq(aidlcProjects.id, projectId));
-    const seq = (await runRow(id)).seq;
-    expect(await advanceRun(db, job(id), { agents: () => stubAgents() })).toMatchObject({ stepped: false, why: "The kill switch is on for this project." });
-    await db.update(aidlcProjects).set({ killedAt: null, live: true }).where(eq(aidlcProjects.id, projectId));
-    expect(await advanceRun(db, job(id), { agents: () => stubAgents() })).toMatchObject({ stepped: false, why: "Live runs are not available yet: this worker runs simulations only." });
-    await db.update(aidlcProjects).set({ live: false, repoPath: `${DIR}/gone` }).where(eq(aidlcProjects.id, projectId));
-    expect(await advanceRun(db, job(id), { agents: () => stubAgents() })).toMatchObject({ stepped: false, why: `No folder named ${DIR}/gone in the repositories root.` });
-    expect((await runRow(id)).seq).toBe(seq);
-    const ended = await submit(3);
+    const ended = await submit(2);
     await db.update(aidlcRuns).set({ stage: "merged" }).where(eq(aidlcRuns.id, ended));
+    const seq = (await runRow(ended)).seq;
     expect(await advanceRun(db, job(ended), { agents: () => stubAgents() })).toMatchObject({ stepped: false, more: false });
+    expect((await runRow(ended)).seq).toBe(seq);
+  });
+
+  // No silent skip (design ruling on WB 5, principle 11): the run parks for the project Admin, the card names the cause, and
+  // the seq moves by the park's own events only. A second job finds it parked and adds nothing.
+  it.each([
+    ["repoMissing", "Repository not found", "Repository not found.", `No folder named ${DIR}/gone in the repositories root.`],
+    ["liveOff", "Live mode not available", "Live mode is not available in this build.", "This project is set to live, and this worker runs simulations only."],
+    ["killSwitch", "Kill switch is on", "The project's kill switch is on.", "Agents edited the wrong files."],
+  ] as const)("%s: the run parks with the system cause, for the project Admin", async (cause, title, what, why) => {
+    const id = await submit();
+    const set = cause === "repoMissing" ? { repoPath: `${DIR}/gone` } : cause === "liveOff" ? { live: true } : { killedAt: new Date(), killReason: "Agents edited the wrong files." };
+    await db.update(aidlcProjects).set(set).where(eq(aidlcProjects.id, projectId));
+    const before = await runRow(id);
+    expect(await advanceRun(db, job(id), { agents: () => stubAgents() })).toEqual({ stepped: false, more: false, why });
+    const after = await runRow(id);
+    expect(after.stage).toBe("parked");
+    const run = (after.record as { run: { parkCause: string; log: { card?: { what: string; cause: string; causedBy: string; next: string } }[] } }).run;
+    expect(run.parkCause).toBe(cause);
+    expect(run.log.at(-1)?.card).toMatchObject({ what, cause: why, causedBy: "system" });
+    expect(run.log.at(-1)?.card?.next).toMatch(/^The project Admin decides/);
+    const added = (await titles(id)).slice(before.seq);
+    expect(added).toEqual([title, "Run parked"]);
+    expect(after.seq).toBe(before.seq + added.length);
+    expect(await advanceRun(db, job(id), { agents: () => stubAgents() })).toMatchObject({ stepped: false, more: false });
+    expect((await runRow(id)).seq).toBe(after.seq);
+  });
+
+  it("the engine home is scratch only: it exists while the run works and is removed when the run ends", async () => {
+    const id = await submit();
+    await drain(id);
+    const home = engineHome(projectId, 1);
+    expect(existsSync(home)).toBe(true);
+    const sha = ((await runRow(id)).record as { run: { reviewSha: string } }).run.reviewSha;
+    const decided = await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.dimas, body: { gate: "g2", choice: "approve", reason: "", sha } });
+    expect(decided.status).toBe(200);
+    await drain(id);
+    expect((await runRow(id)).stage).toBe("merged");
+    expect(existsSync(home)).toBe(false);
   });
 
   it("spend caps with stub costs: a call that would pass the run's cap is not made, and the run parks as the budget stop", async () => {

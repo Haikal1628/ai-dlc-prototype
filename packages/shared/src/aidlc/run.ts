@@ -20,8 +20,10 @@ export type Risk = "High" | "Medium" | "Low";
 export type Verdict = "PASS" | "FAIL" | "INCONCLUSIVE" | "BLOCKED";
 export const VERDICTS: readonly Verdict[] = ["PASS", "FAIL", "INCONCLUSIVE", "BLOCKED"];
 /** `gate`: the deterministic gate refused an agent's change (paths, locked tests, diff size, an agent commit). */
-export type ParkCause = "ciLimit" | "qaLimit" | "reworkRequestLimit" | "inconclusive" | "blocked" | "g1Timeout" | "gate" | "questionTimeout" | "g2Timeout" | "budget" | "changed";
-export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkRequestLimit", "inconclusive", "blocked", "g1Timeout", "gate", "questionTimeout", "g2Timeout", "budget", "changed"];
+export type ParkCause = "ciLimit" | "qaLimit" | "reworkRequestLimit" | "inconclusive" | "blocked" | "g1Timeout" | "gate" | "questionTimeout" | "g2Timeout" | "budget" | "changed" | SystemStop;
+/** Why the worker cannot move a run on (design ruling on WB 5, no silent skips): parked for the project Admin. */
+export type SystemStop = "repoMissing" | "liveOff" | "killSwitch";
+export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkRequestLimit", "inconclusive", "blocked", "g1Timeout", "gate", "questionTimeout", "g2Timeout", "budget", "changed", "repoMissing", "liveOff", "killSwitch"];
 /**
  * A decision's git effect the worker still has to apply (design ruling on WB 4, Option A): create the run branch for a run
  * made outside the engine, lock the acceptance tests after G1 (on the approved Goal Baseline sha256), merge after G2 (on the
@@ -202,7 +204,7 @@ export function waitingOn(r: RunState): Role | null {
   if (r.stage === "g1" || r.stage === "needsInput") return "Owner";
   if (r.stage === "verified") return "Approver";
   if (r.stage === "parked") {
-    if (r.parkCause === "budget") return "Admin";
+    if (r.parkCause === "budget" || (r.parkCause && SYSTEM_STOPS.includes(r.parkCause))) return "Admin";
     if (r.parkCause === "changed") return r.from === "verified" ? "Approver" : "Owner";
     const business = r.parkCause === "g1Timeout" || r.parkCause === "questionTimeout" || (r.parkCause === "blocked" && r.blockedBy != null && OWNER_BLOCKS.includes(r.blockedBy));
     return business ? "Owner" : "Approver";
@@ -362,11 +364,14 @@ const WHAT: Record<ParkCause, string> = {
   gate: "The gate refused an agent's change.",
   budget: "Budget limit reached.",
   changed: "Changed after the decision.",
+  repoMissing: "Repository not found.",
+  liveOff: "Live mode is not available in this build.",
+  killSwitch: "The project's kill switch is on.",
 };
 const TIMEOUTS: readonly ParkCause[] = ["g1Timeout", "questionTimeout", "g2Timeout"];
 function causedBy(r: RunState): CausedBy {
   if (r.parkCause && TIMEOUTS.includes(r.parkCause)) return "person";
-  if (r.parkCause === "budget" || r.parkCause === "changed") return "system";
+  if (r.parkCause === "budget" || r.parkCause === "changed" || SYSTEM_STOPS.includes(r.parkCause!)) return "system";
   if (r.parkCause === "blocked") return r.blockedBy === "access" ? "external" : r.blockedBy === "technical" ? "agent" : "person";
   return "agent";
 }
@@ -379,6 +384,7 @@ function attempts(r: RunState, p: Policy): string {
     case "gate": return "A gate refusal stops the run at once; there is no automatic retry.";
     case "budget": return "A budget stop ends the step before the agent is called; nothing is retried until the budget allows it.";
     case "changed": return "A decision that no longer matches git is never applied on its own; a person decides again.";
+    case "repoMissing": case "liveOff": case "killSwitch": return "No agent works on this run until the project Admin resumes it.";
     case "g1Timeout": case "questionTimeout": case "g2Timeout": return "Escalated to the project Admin after one SLA, parked after the second.";
     default: return `Reworks ${r.reworks} of ${p.rework} (${left(r.reworks, p.rework)}); CI ${r.ci} of ${p.ci}.`;
   }
@@ -552,6 +558,16 @@ export function budgetStop<R extends RunState>(r: R, reason: string, at: number)
   if (!WORKING.includes(r.stage)) return r;
   return park(add(r, ev("Orchestrator", "Budget limit reached", reason, at)), "budget", at, reason);
 }
+export const SYSTEM_STOPS: readonly ParkCause[] = ["repoMissing", "liveOff", "killSwitch"];
+const STOP_TITLE: Record<SystemStop, string> = { repoMissing: "Repository not found", liveOff: "Live mode not available", killSwitch: "Kill switch is on" };
+/**
+ * The worker cannot move this run on (design ruling on WB 5, principle 11): the run parks with the system cause, for the
+ * project Admin, from wherever it was (a gate included); resume goes back there. A parked or ended run is left as it is.
+ */
+export function systemStop<R extends RunState>(r: R, cause: SystemStop, reason: string, at: number): R {
+  if (r.stage === "parked" || ENDED.includes(r.stage)) return r;
+  return park(add(r, ev("Orchestrator", STOP_TITLE[cause], reason, at)), cause, at, reason);
+}
 export function gateFailed<R extends RunState>(r: R, reason: string, at: number, m?: Meter, by?: Agent): R {
   if (!WORKING.includes(r.stage)) return r;
   const spent = m ? [ev(by ?? AGENT_AT[r.stage] ?? "Builder", "Change refused", "The agent's change was undone by the gate.", at, { cost: m.cost, ms: m.ms })] : [];
@@ -657,7 +673,7 @@ export function effectRefused<R extends RunState>(r: R, what: string, at: number
 }
 
 /** Where `resume` sends a parked run back to, by what parked it. */
-const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "building", reworkRequestLimit: "building", inconclusive: "qa", blocked: "building", g1Timeout: "g1", gate: "building", questionTimeout: "needsInput", g2Timeout: "verified", budget: "building", changed: "g1" };
+const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "building", reworkRequestLimit: "building", inconclusive: "qa", blocked: "building", g1Timeout: "g1", gate: "building", questionTimeout: "needsInput", g2Timeout: "verified", budget: "building", changed: "g1", repoMissing: "building", liveOff: "building", killSwitch: "building" };
 /** A person acts on a parked run (FR-UI-09): resume with fresh limits, replan (full path), or close. Totals and the log keep every attempt. */
 export function decideParked<R extends RunState>(r: R, v: Viewer, d: "resume" | "replan" | "close", reason: string, at: number): R | null {
   if (!r.parkCause || blockReason(v, r, "parked")) return null;
@@ -669,6 +685,6 @@ export function decideParked<R extends RunState>(r: R, v: Viewer, d: "resume" | 
       human(v, "Manual replan", `Limits reset by a person. The Planner rewrites the plan.${said(reason)}`, at));
   }
   // A change after G2 goes through CI and QA again; a Goal Baseline changed after G1 is decided again at G1.
-  const back = r.parkCause === "budget" ? (r.from ?? RESUME.budget) : r.parkCause === "changed" ? (r.from === "verified" ? "ci" : "g1") : RESUME[r.parkCause];
+  const back = r.parkCause === "budget" || SYSTEM_STOPS.includes(r.parkCause) ? (r.from ?? RESUME[r.parkCause]) : r.parkCause === "changed" ? (r.from === "verified" ? "ci" : "g1") : RESUME[r.parkCause];
   return enter(fresh, back, at, human(v, "Run resumed", `Limits reset by a person.${said(reason)}`, at));
 }
