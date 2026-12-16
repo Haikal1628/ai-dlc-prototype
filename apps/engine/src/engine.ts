@@ -194,26 +194,36 @@ export class Engine {
 
   /** Runs agent and system steps until a person is needed or the run ended; applies gate SLAs. */
   async advance(id: number): Promise<RunState> {
-    const s = await this.state(id);
     for (let guard = 0; guard < 60; guard++) {
-      const r = s.run, now = this.o.now(), sla = this.o.gateSlaMs;
-      if (ENDED.includes(r.stage) || this.killed) return r;
-      if (r.applying) { await this.applyEffect(s); continue; }
-      // A gate past its SLA is escalated to the project Admin, then parked after a second SLA (PRD §4.4).
-      const due = r.at + sla * (r.escalated ? 2 : 1);
-      if ((r.stage === "g1" || r.stage === "needsInput" || r.stage === "verified") && now >= due) {
-        s.run = gateTimeout(r, due);
-        await this.save(s, "gate timeout");
-        continue;
-      }
-      if (r.stage === "intake") s.run = intakeDone(r, now);
-      else if (r.stage === "triage") s.run = triaged(r, now);
-      else if (r.stage === "ci") await this.ci(s, now);
-      else if (r.stage === "planning" || r.stage === "building" || r.stage === "qa") await this.agentStep(s, now);
-      else return r;
-      await this.save(s, s.run.log.at(-1)?.title ?? s.run.stage);
+      const out = await this.step(id);
+      if (!out.more) return out.run;
     }
     throw new Error(`Run ${id} did not settle after 60 steps.`);
+  }
+
+  /**
+   * One unit of work, saved before it returns: a pending effect, a gate past its SLA, or the stage's next move (WB 5: one
+   * worker job runs one step). `more` says whether another step has work; false while the run waits for a person or ended.
+   */
+  async step(id: number): Promise<{ run: RunState; more: boolean }> {
+    const s = await this.state(id);
+    const r = s.run, now = this.o.now(), sla = this.o.gateSlaMs;
+    if (ENDED.includes(r.stage) || this.killed) return { run: r, more: false };
+    if (r.applying) { await this.applyEffect(s); return { run: s.run, more: true }; }
+    // A gate past its SLA is escalated to the project Admin, then parked after a second SLA (PRD §4.4).
+    const due = r.at + sla * (r.escalated ? 2 : 1);
+    if ((r.stage === "g1" || r.stage === "needsInput" || r.stage === "verified") && now >= due) {
+      s.run = gateTimeout(r, due);
+      await this.save(s, "gate timeout");
+      return { run: s.run, more: true };
+    }
+    if (r.stage === "intake") s.run = intakeDone(r, now);
+    else if (r.stage === "triage") s.run = triaged(r, now);
+    else if (r.stage === "ci") await this.ci(s, now);
+    else if (r.stage === "planning" || r.stage === "building" || r.stage === "qa") await this.agentStep(s, now);
+    else return { run: r, more: false };
+    await this.save(s, s.run.log.at(-1)?.title ?? s.run.stage);
+    return { run: s.run, more: true };
   }
 
   private async ci(s: State, now: number) {

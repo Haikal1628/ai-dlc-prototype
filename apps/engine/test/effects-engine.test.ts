@@ -123,3 +123,22 @@ describe("Option A: the worker applies decisions made in the store", () => {
     expect(back.baselineVersion).toMatch(/^[0-9a-f]{64}$/);
   });
 });
+
+describe("step: one unit of work per worker job (WB 5)", () => {
+  test("each step makes one transition and is saved; stepping until no more work ends where advance ends", async () => {
+    const { store, engine } = await setup("fx-step");
+    await apiSubmit(store, 9);
+    const first = await engine.step(9);
+    expect(first.more).toBe(true);
+    expect(await titles(store, 9)).toContain("Run branch created");
+    expect(first.run.stage).toBe("intake"); // the start effect alone, nothing after it
+    const stages = [first.run.stage];
+    let out = first;
+    for (let i = 0; out.more && i < 60; i++) { out = await engine.step(9); stages.push(out.run.stage); }
+    expect(out.more).toBe(false);
+    expect(out.run.stage).toBe("verified");
+    expect(stages).toContain("triage");
+    expect(stages).toContain("building");
+    expect((await engine.step(9)).more).toBe(false); // waiting for G2: nothing to do
+  });
+});
