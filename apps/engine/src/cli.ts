@@ -6,6 +6,7 @@
  * Every person's command says who acts (`--as Rina:Owner`); the engine enforces roles and separation of duties.
  * Exit 0 = done, 1 = refused (the reason is printed), 2 = wrong usage.
  */
+import { computeMetrics, type Metrics } from "@starterkit/shared/aidlc/metrics";
 import { statusLine } from "@starterkit/shared/aidlc/status";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -71,6 +72,22 @@ export function describeRun(r: RunState): string {
   ].join("\n");
 }
 
+const pct = (x: number | null) => (x == null ? "no data" : `${Math.round(x * 100)}%`);
+const money = (x: number | null, lower: boolean) => (x == null ? "no delivery" : `${lower ? "at least " : ""}$${x.toFixed(2)}`);
+/** The five metrics of PRD 11.1 as text, under their label. */
+export function metricsText(m: Metrics): string {
+  const q = m.qa;
+  return [
+    m.label,
+    `Runs ${m.runs} (settled ${m.settled}, open ${m.open}), delivered ${m.delivered}.`,
+    `VDR: ${pct(m.vdr)}`,
+    `CVD: ${money(m.cvd, m.costLowerBound)} (total ${money(m.cost, m.costLowerBound)}, failed attempts included)`,
+    `pass^3: ${m.pass3.tasks ? `${m.pass3.passed} of ${m.pass3.tasks} tasks (${pct(m.pass3.rate)})` : "no task run three times"}`,
+    `False PASS QA: ${q.falsePassRate == null ? "not measured (no blind human review of a PASS yet)" : `${pct(q.falsePassRate)}. Matrix: PASS+defect ${q.passDefect}, PASS+clean ${q.passClean}, not PASS+defect ${q.notPassDefect}, not PASS+clean ${q.notPassClean}`}`,
+    `Human wait per delivery: ${m.humanWaitMinutesPerDelivery == null ? "no delivery" : `${m.humanWaitMinutesPerDelivery.toFixed(1)} min over ${m.humanDecisions} decisions (time runs waited on people, a proxy)`}`,
+  ].join("\n");
+}
+
 export type MakeAgents = (project: string, opt: Record<string, string>) => Promise<Agents>;
 
 export async function runCli(argv: string[], makeAgents: MakeAgents): Promise<number> {
@@ -86,6 +103,7 @@ export async function runCli(argv: string[], makeAgents: MakeAgents): Promise<nu
     return 0;
   }
   const engine = new Engine({ dir: project, home: path.resolve(opt.home ?? `${project}.aidlc-home`), agents: await makeAgents(project, opt) });
+  if (cmd === "metrics") { console.log(metricsText(computeMetrics(await engine.logs(path.basename(project))).total)); return 0; }
   if (cmd === "kill") { await engine.killAll(viewer(opt.as), opt.reason ?? ""); console.log("Kill switch on. Every active run is stopped."); return 0; }
   console.log(describeRun(await act(engine, cmd, a1, a2, opt)));
   return 0;

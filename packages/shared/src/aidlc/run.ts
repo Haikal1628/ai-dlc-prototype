@@ -42,7 +42,9 @@ export interface Policy { version: string; ci: number; rework: number; replan: n
 export const POLICY: Policy = { version: "sim-policy-1", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, highRiskApprovals: 2, lightMaxFiles: 3, lightMaxLines: 100 };
 
 /** `version`: what a person decided on (Goal Baseline version or commit, NFR-04). `directed`: a person's direction that shapes the code (out of the G2 pool). */
-export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard }
+export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review }
+/** A blind human review of the change after QA judged it (PRD §11.1 False PASS QA): a defect found, or clean. */
+export type Review = "defect" | "clean";
 export interface Triage { path: Path; risk: Risk; rule: string }
 export interface Question { text: string; options: string[]; blocking: boolean; answer?: string }
 export interface Viewer { person: string; role: Role }
@@ -563,6 +565,15 @@ const ENDED: readonly Stage[] = ["merged", "rejected", "killed"];
 export function kill<R extends RunState>(r: R, v: Viewer, reason: string, at: number): R | null {
   if (v.role !== "Admin" || ENDED.includes(r.stage)) return null;
   return enter({ ...r, from: r.stage }, "killed", at, human(v, "Kill switch", `Every agent of this run stops.${said(reason)}`, at));
+}
+
+/**
+ * A blind human review (PRD §11.1): an Approver, who reads the change without QA's verdict, records whether they found a
+ * defect. It is the human label False PASS QA is measured against; it changes nothing in the run. Never an agent's.
+ */
+export function blindReview<R extends RunState>(r: R, v: Viewer, defect: boolean, note: string, at: number): R | null {
+  if (v.role !== "Approver" || !["verified", "merged", "parked", "rejected"].includes(r.stage) || r.verdict == null) return null;
+  return add(r, { ...human(v, defect ? "Blind review: defect found" : "Blind review: no defect", note.trim() || "No note.", at), review: defect ? "defect" : "clean" });
 }
 
 /** Where `resume` sends a parked run back to, by what parked it. */

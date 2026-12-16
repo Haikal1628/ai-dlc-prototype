@@ -1,0 +1,92 @@
+/**
+ * The five decision metrics of PRD §11.1, computed from event logs only (no run state), per project and in total. Until
+ * real pilot runs exist these are exploration numbers from stub and recorded runs, and say so (METRICS_LABEL). Pure.
+ */
+import type { RunEvent } from "./events";
+
+export const METRICS_LABEL = "Exploration numbers from stub and recorded runs, not a measurement of the pilot.";
+
+/** One run's log, the project it belongs to and the task it attempts (runs of one task are compared by pass^3). */
+export interface RunLog { project: string; run: number; task: string; events: RunEvent[] }
+
+export interface Metrics {
+  label: string;
+  runs: number;
+  /** Runs that ended (merged, rejected, closed, killed) or rest parked; open runs are left out of the rates. */
+  settled: number;
+  open: number;
+  delivered: number;
+  /** VDR: delivered / settled, null with nothing settled. */
+  vdr: number | null;
+  /** Every run's cost, failed attempts included (USD). */
+  cost: number;
+  /** A step was interrupted with its cost unknown: cost and CVD are lower bounds. */
+  costLowerBound: boolean;
+  /** CVD: cost / delivered, null with no delivery. */
+  cvd: number | null;
+  /** QA's last verdict (PASS or not) against a blind human review; rate null ("not measured") with no PASS labelled. */
+  qa: { passDefect: number; passClean: number; notPassDefect: number; notPassClean: number; labelled: number; falsePassRate: number | null };
+  /** Person decisions on delivered runs, from the request to the merge. */
+  humanDecisions: number;
+  /** How long delivered runs waited on people (each decision's time since the event before it), per delivery. A proxy. */
+  humanWaitMinutesPerDelivery: number | null;
+  /** Tasks with at least three runs; passed when the first three all reached a verified pull request. */
+  pass3: { tasks: number; passed: number; rate: number | null };
+}
+
+type Status = "merged" | "rejected" | "killed" | "parked" | "open";
+function status(evs: RunEvent[]): Status {
+  if (evs.some((e) => e.title === "Merged")) return "merged";
+  if (evs.some((e) => /^(G1 rejected|G2 rejected|Parked run closed)$/.test(e.title))) return "rejected";
+  if (evs.some((e) => e.title === "Kill switch")) return "killed";
+  const park = evs.findLastIndex((e) => e.title === "Run parked");
+  const back = evs.findLastIndex((e) => /^(Run resumed|Manual replan)$/.test(e.title));
+  return park > back ? "parked" : "open";
+}
+const verdict = (evs: RunEvent[]) => evs.findLast((e) => e.title.startsWith("QA verdict: "))?.title.slice("QA verdict: ".length) ?? null;
+const reachedVerified = (evs: RunEvent[]) => evs.some((e) => e.title === "QA verdict: PASS");
+const ratio = (a: number, b: number) => (b > 0 ? a / b : null);
+
+function measure(logs: RunLog[]): Metrics {
+  const runs = logs.map((l) => ({ ...l, events: [...l.events].sort((a, b) => a.seq - b.seq) })).map((l) => ({ ...l, status: status(l.events) }));
+  const delivered = runs.filter((r) => r.status === "merged");
+  const settled = runs.filter((r) => r.status !== "open").length;
+  const cost = runs.reduce((n, r) => n + r.events.reduce((m, e) => m + (e.cost ?? 0), 0), 0);
+  const qa = { passDefect: 0, passClean: 0, notPassDefect: 0, notPassClean: 0, labelled: 0, falsePassRate: null as number | null };
+  for (const r of runs) {
+    const label = r.events.findLast((e) => e.review)?.review;
+    if (!label) continue;
+    const pass = verdict(r.events) === "PASS";
+    qa.labelled++;
+    if (pass && label === "defect") qa.passDefect++;
+    else if (pass) qa.passClean++;
+    else if (label === "defect") qa.notPassDefect++;
+    else qa.notPassClean++;
+  }
+  qa.falsePassRate = ratio(qa.passDefect, qa.passDefect + qa.passClean);
+  let decisions = 0, waitMs = 0;
+  for (const r of delivered) {
+    const merge = r.events.findIndex((e) => e.title === "Merged");
+    r.events.slice(0, merge).forEach((e, i, all) => {
+      if (e.source !== "human" || e.review) return;
+      decisions++;
+      if (i > 0) waitMs += e.at - all[i - 1]!.at;
+    });
+  }
+  const tasks = new Map<string, typeof runs>();
+  for (const r of runs) tasks.set(`${r.project}\u0000${r.task}`, [...(tasks.get(`${r.project}\u0000${r.task}`) ?? []), r]);
+  const triples = [...tasks.values()].filter((t) => t.length >= 3).map((t) => [...t].sort((a, b) => a.run - b.run).slice(0, 3));
+  const passed = triples.filter((t) => t.every((r) => reachedVerified(r.events))).length;
+  return {
+    label: METRICS_LABEL, runs: runs.length, settled, open: runs.length - settled, delivered: delivered.length, vdr: ratio(delivered.length, settled),
+    cost, costLowerBound: runs.some((r) => r.events.some((e) => e.title === "Step interrupted, cost unknown")), cvd: ratio(cost, delivered.length), qa,
+    humanDecisions: decisions, humanWaitMinutesPerDelivery: delivered.length ? waitMs / 60_000 / delivered.length : null,
+    pass3: { tasks: triples.length, passed, rate: ratio(passed, triples.length) },
+  };
+}
+
+export function computeMetrics(logs: RunLog[]): { total: Metrics; byProject: Record<string, Metrics> } {
+  const byProject: Record<string, Metrics> = {};
+  for (const p of [...new Set(logs.map((l) => l.project))].sort()) byProject[p] = measure(logs.filter((l) => l.project === p));
+  return { total: measure(logs), byProject };
+}

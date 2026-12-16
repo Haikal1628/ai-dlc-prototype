@@ -2,7 +2,8 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { rmSync } from "node:fs";
 import path from "node:path";
 import { POLICY, buildReady, ciResult, intakeDone, newRun, triaged } from "@starterkit/shared/aidlc/run";
-import { describeRun } from "../src/cli";
+import { describeRun, metricsText } from "../src/cli";
+import { computeMetrics } from "@starterkit/shared/aidlc/metrics";
 import { sh } from "../src/proc";
 import { SCRATCH } from "./helpers";
 
@@ -72,5 +73,13 @@ describe("engine CLI: what a person reads", () => {
     expect(out).toMatch(/Now: Parked: /);
     for (const line of ["What failed:", "Cause:", "Caused by: agent", "Impact:", "Attempts:", "Next:"]) expect(out).toContain(line);
     expect(describeRun(buildReady(triaged(intakeDone(newRun({ id: 5, title: "x", text: "y", requester: "Rina", at: T }), T), T), T, M))).not.toContain("What failed:");
+  });
+});
+
+describe("engine CLI: metrics", () => {
+  test("prints the five metrics with their exploration label; False PASS reads 'not measured' without a human label", () => {
+    const out = metricsText(computeMetrics([]).total);
+    expect(out).toMatch(/Exploration numbers/);
+    for (const line of ["VDR:", "CVD:", "pass^3:", "False PASS QA: not measured", "Human wait per delivery:"]) expect(out).toContain(line);
   });
 });

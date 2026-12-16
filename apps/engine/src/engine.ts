@@ -4,7 +4,7 @@ import path from "node:path";
 import { projectProblem, viewerFor, type Act, type Project } from "@starterkit/shared/aidlc/members";
 import { ARTIFACTS, makeEvent, runDir, type EventInput, type EventKind, type RunEvent } from "@starterkit/shared/aidlc/events";
 import {
-  POLICY, answerQuestion, askQuestion, decisionProblem, withBaseline, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
+  POLICY, answerQuestion, blindReview, askQuestion, decisionProblem, withBaseline, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
   isAgentActor, kill, lockedTestsNamed, newRun, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
 import type { Agents, QaOut } from "./agents";
@@ -13,6 +13,7 @@ import { evidenceMarkdown } from "./evidence";
 import { apply, gate, type GateRole } from "./gate";
 import { git, head, ORCHESTRATOR } from "./git";
 import { readProject, type ProjectConfig } from "./project";
+import type { RunLog } from "@starterkit/shared/aidlc/metrics";
 import type { RunStore } from "@starterkit/shared/aidlc/store";
 import type { CiRun } from "./ci";
 import { FileRunStore, type EngineRecord } from "./store";
@@ -143,7 +144,7 @@ export class Engine {
       this.push(s, e.actor, e.person ? "decision" : "step", e.title, e.text, {
         at: e.at, ...(e.person ? { person: e.person } : {}), ...(e.cost != null ? { cost: e.cost } : {}), ...(e.ms != null ? { ms: e.ms } : {}),
         ...(e.version ? { version: e.version } : {}), ...(e.directed ? { directed: true } : {}), ...(e.viaEscalation ? { viaEscalation: true } : {}),
-        ...(e.card ? { card: e.card } : {}),
+        ...(e.card ? { card: e.card } : {}), ...(e.review ? { review: e.review } : {}),
         ...(isAgentActor(e.actor) ? { model: s.run.models[e.actor], ...(s.effort?.[e.actor] ? { effort: s.effort[e.actor] } : {}) } : {}),
       });
     }
@@ -384,6 +385,25 @@ export class Engine {
   }
   async decideParked(id: number, v: Viewer, d: "resume" | "replan" | "close", reason: string): Promise<RunState> {
     return (await this.decide(id, "parked", v, d, reason, undefined, (r, w) => decideParked(r, w, d, reason, this.o.now()), `parked run: ${d}`)).run;
+  }
+  /** A blind human review after QA judged the change (PRD §11.1): the label False PASS QA is measured against. */
+  async blindReview(id: number, v0: Viewer, defect: boolean, note: string): Promise<RunState> {
+    const s = await this.state(id);
+    const v = this.as(v0, "g2", s.run);
+    const nr = blindReview(s.run, v, defect, note, this.o.now());
+    if (!nr) throw new Error("A blind review is an Approver's, after QA judged the change.");
+    s.run = nr;
+    await this.save(s, `blind review by ${v.person}`);
+    return s.run;
+  }
+  /** Every run's event log, for the metrics of PRD §11.1 (`computeMetrics`); `project` names this engine's project. */
+  async logs(project: string): Promise<RunLog[]> {
+    const out: RunLog[] = [];
+    for (const id of await this.store.ids()) {
+      const rec = await this.record(id);
+      out.push({ project, run: id, task: rec.run.title, events: (await this.store.events(id)).events });
+    }
+    return out;
   }
   /** An Owner moves a light run up to the full path (Planner, then G1). Nobody moves a run down; that throws with the reason. */
   async changePath(id: number, v0: Viewer, to: "light" | "full", reason: string): Promise<RunState> {

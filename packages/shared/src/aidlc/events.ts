@@ -3,7 +3,7 @@
  * (PRD §5.3). Written by the agent engine, read by the web (log, live coding view §12.11, network view §12.10).
  * A reader refuses a line of another schema version instead of half-reading it. Pure: no I/O.
  */
-import { ACTORS, CAUSED_BY, isAgentActor, isPersonActor, type Actor, type FailureCard, type RunState } from "./run";
+import { ACTORS, CAUSED_BY, isAgentActor, isPersonActor, type Actor, type FailureCard, type Review, type RunState } from "./run";
 
 /**
  * v2 (E5.2, PRD §12.0): every event says its source and its basis, and a park carries its failure card. v1 lines are still
@@ -55,6 +55,8 @@ export interface RunEvent {
   viaEscalation?: boolean;
   /** The six-line failure card, on a park. */
   card?: FailureCard;
+  /** A blind human review's label (False PASS QA). */
+  review?: Review;
 }
 export type EventInput = Omit<RunEvent, "v" | "source" | "basis">;
 
@@ -78,6 +80,7 @@ export function toEvents(r: RunState): RunEvent[] {
     if (e.directed) out.directed = true;
     if (e.viaEscalation) out.viaEscalation = true;
     if (e.card) out.card = e.card;
+    if (e.review) out.review = e.review;
     return makeEvent(out);
   });
 }
@@ -107,6 +110,7 @@ export function parseEvent(x: unknown): RunEvent | null {
   for (const k of ["person", "model", "effort", "file", "command", "version"] as const) if (typeof e[k] === "string") out[k] = e[k];
   for (const k of ["cost", "ms", "exit"] as const) if (isNum(e[k])) out[k] = e[k];
   for (const k of ["directed", "viaEscalation"] as const) if (e[k] === true) out[k] = true;
+  if (e.review === "defect" || e.review === "clean") out.review = e.review;
   if (e.card !== undefined) {
     const card = parseCard(e.card);
     if (!card) return null;
