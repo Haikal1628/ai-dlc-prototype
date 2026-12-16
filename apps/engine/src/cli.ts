@@ -12,14 +12,14 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { ROLES, limits, status, steps, waitingOn, type Role, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
 import { Engine } from "./engine";
-import { createFixture } from "./fixture";
+import { createAppFixture, createFixture } from "./fixture";
 import { Fleet } from "./fleet";
 import type { Agents } from "./agents";
 import { stubAgents } from "./stub";
 
 const USAGE = `Usage: bun apps/engine/src/cli.ts <command> --project <dir> [--home <dir>] [--as Name:Role] [--reason text]
 Commands:
-  sample                                   create the sample project in --project
+  sample [--kind app]                      create the sample project (or the tasks app) in --project
   submit --title <t> --text <x>            open a run (an Owner)
   advance <id>                             run agent and system steps until a person is needed
   show <id>                                status, steps and limits
@@ -98,8 +98,8 @@ export async function runCli(argv: string[], makeAgents: MakeAgents): Promise<nu
   const project = path.resolve(opt.project);
   if (cmd === "sample") {
     if (existsSync(project)) throw new Error(`${project} already exists.`);
-    await createFixture(project);
-    console.log(`Sample project created in ${project}`);
+    await (opt.kind === "app" ? createAppFixture(project) : createFixture(project));
+    console.log(`${opt.kind === "app" ? "Tasks app" : "Sample project"} created in ${project}`);
     return 0;
   }
   const engine = new Engine({ dir: project, home: path.resolve(opt.home ?? `${project}.aidlc-home`), agents: await makeAgents(project, opt) });

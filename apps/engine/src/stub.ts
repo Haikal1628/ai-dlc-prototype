@@ -8,6 +8,8 @@ import type { AgentInput, Agents } from "./agents";
  * entry repeats. The files they write are real, so CI and the gate judge them for real.
  */
 export interface StubScript {
+  /** The correct change the Builder writes before `builds`; the sample project's farewell feature when not set. */
+  good?: Record<string, string>;
   /** One blocking question, asked by this role until an Owner answers it. */
   question?: { by: "Planner" | "Builder"; q: Question };
   /** Files the Builder writes per attempt, laid over a correct change: `{}` is the correct change itself. */
@@ -59,7 +61,7 @@ export function stubAgents(s: StubScript = {}): Agents {
     async builder(i) {
       const q = asking(s, "Builder", i);
       if (q) return { meter: ZERO, effort: EFFORT, question: q };
-      write(i.dir, { ...GOOD, ...(pick(s.builds, i.attempt) ?? {}) });
+      write(i.dir, { ...(s.good ?? GOOD), ...(pick(s.builds, i.attempt) ?? {}) });
       if (s.touchLocked) write(i.dir, { "test/acceptance/greet.accept.test.ts": "// weakened by the Builder\n" });
       return { meter: ZERO, effort: EFFORT };
     },
