@@ -16,7 +16,7 @@ const config = [
   },
   { settings: { next: { rootDir: ["apps/web/"] }, react: { version: webPackage.dependencies.react } } },
   // Local assistant skill scripts are tooling with their own runtime conventions, outside the application.
-  { ignores: [".next/**", "node_modules/**", "test-results/**", "next-env.d.ts", "**/.next/**", "**/.next-*/**", ".superpowers/**", ".agents/**", ".claude/**"] },
+  { ignores: [".next/**", "node_modules/**", "test-results/**", "next-env.d.ts", "**/.next/**", "**/.next-*/**", ".superpowers/**", ".agents/**", ".claude/**", "prototype-html/**"] },
   // Review evidence (probe scripts, logs, screenshots) is kept locally beside docs/product-review and is not application code.
   { ignores: ["docs/product-review/evidence/**"] },
   // Vendored affectUI sources, kept as upstream wrote them (packages/ui/src/affect/README.md).

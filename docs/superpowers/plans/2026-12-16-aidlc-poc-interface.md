@@ -20,7 +20,23 @@
 - State stays in localStorage. There is no API, database or real agent: the owner decided "Next.js only" for this stage. The old `model.ts` is deleted once every screen runs on `flow.ts`, which is then renamed to `model.ts` (approach B, approved).
 - **Real data without a server.** An admin can import an `events.jsonl` file produced by the engine. It is parsed in the browser with `parseEvent` and shown read-only under a "Recorded run" label. This puts real agent output on screen without breaking the rule that the web holds no runtime code or file access (`AGENTS.md` §1).
 
-**Tech stack:** as pinned (`AGENTS.md` §2). No new dependency: the network view is SVG on kit components. A 3D library needs the owner's approval and an exact pin (`AGENTS.md` §5).
+**Tech stack (owner decision, 16 Dec 2026: keep the repo stack, add libraries only where a feature needs them):**
+
+| Need | Choice | Why |
+| --- | --- | --- |
+| Pages, UI, data | Next.js 16, React 19, the kit design system, React Query (already in the repo) | Already proven in every module; no second framework |
+| API, jobs, database (W5) | Elysia on Bun, Drizzle on PostgreSQL 18, pg-boss worker, spaces and approvals modules (already in the repo) | Members, roles and maker-checker already exist; no Redis or broker |
+| Live updates | Server-sent events on the existing stream pattern in the BFF | No WebSocket server needed |
+| Live coding view and G2 diff | **Shiki** for code and diff highlighting, read-only. **CodeMirror 6** only if a scrollable editor feel is needed | Far lighter than Monaco; people read, the agent writes |
+| Network view | SVG on kit components, no graph library | About six fixed nodes; a graph library is more weight than value |
+| Metrics charts | Recharts through `charts` (already in the repo) | One chart layer |
+| 3D office (W6) | React Three Fiber and drei | Decided in the PRD; lazy-loaded, static fallback |
+
+Rules for every added library:
+- it is added in the task that first needs it, not up front;
+- the version is pinned exact (`AGENTS.md` §5);
+- it is loaded through `next/dynamic` with `ssr: false`, so first-load JS stays within 300 KiB (`AGENTS.md` §9);
+- the owner's OK is recorded in the notebook before `bun add`.
 
 **Order (owner, 16 Dec 2026):** agents (engine E5) first, then the main web (W1 to W3), then the admin dashboard (W4).
 
