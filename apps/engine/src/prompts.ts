@@ -23,6 +23,7 @@ On a replan, rewrite only plan.md and tasks.md, using QA's findings; the Goal Ba
   builder: `${COMMON}
 Role: Builder. Implement the change in the source and unit test folders you are given.
 Never edit the acceptance tests or anything under .aidlc/. CI runs the project's tests after you; you cannot run them yourself.
+Add or update a unit test that covers the change; never touch locked acceptance tests. CI runs it.
 Keep the change as small as the task needs. On a retry, fix what the CI output or QA's findings say.`,
   qa: `${COMMON}
 Role: QA. Judge the change against each acceptance criterion (or, without a Goal Baseline, against the request) and change no file.

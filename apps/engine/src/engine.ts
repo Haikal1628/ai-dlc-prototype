@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { projectProblem, viewerFor, type Act, type Project } from "@starterkit/shared/aidlc/members";
 import { ARTIFACTS, EVENT_SCHEMA_VERSION, runDir, type EventKind, type RunEvent } from "@starterkit/shared/aidlc/events";
 import {
-  POLICY, answerQuestion, askQuestion, blockReason, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
+  POLICY, answerQuestion, askQuestion, decisionProblem, withBaseline, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
   isAgentActor, kill, lockedTestsNamed, newRun, planReady, qaResult, triaged, type Actor, type Agent, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
 import type { Agents, QaOut } from "./agents";
@@ -33,6 +35,11 @@ export interface EngineOptions {
   killFile?: string;
   /** Run numbers; this engine's own counter by default. A fleet gives every project one counter. */
   ids?: () => Promise<number>;
+  /**
+   * Members and their roles (PRD §4.3). With it, a person's role comes from the project, not from what the caller claims,
+   * and the project must have one Owner and two Approvers. Without it (tests, demos) the caller's viewer is trusted.
+   */
+  project?: Project;
 }
 interface State {
   run: RunState;
@@ -56,9 +63,10 @@ const ENDED: RunState["stage"][] = ["merged", "rejected", "killed"];
 const branch = (id: number) => `aidlc/run-${id}`;
 
 export class Engine {
-  private readonly o: Required<Omit<EngineOptions, "ids">> & Pick<EngineOptions, "ids">;
+  private readonly o: Required<Omit<EngineOptions, "ids" | "project">> & Pick<EngineOptions, "ids" | "project">;
   constructor(o: EngineOptions) {
     this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, killFile: path.join(o.home, "KILL"), ...o };
+    if (o.project) this.o.policy = { ...this.o.policy, highRiskApprovals: o.project.highRiskApprovals };
     mkdirSync(o.home, { recursive: true });
   }
   private get killFile() { return this.o.killFile; }
@@ -125,6 +133,11 @@ export class Engine {
 
   async submit(v: Viewer, title: string, text: string): Promise<RunState> {
     if (existsSync(this.killFile)) throw new Error("The kill switch is active: no new run starts.");
+    if (this.o.project) {
+      const problem = projectProblem(this.o.project);
+      if (problem) throw new Error(problem);
+    }
+    v = this.as(v, "request", null);
     if (v.role !== "Owner") throw new Error(`Only an Owner opens a run. You act as ${v.role}.`);
     const id = this.o.ids ? await this.o.ids() : this.index().next;
     await this.checkout("main");
@@ -146,8 +159,10 @@ export class Engine {
     for (let guard = 0; guard < 60; guard++) {
       const r = s.run, now = this.o.now(), sla = this.o.gateSlaMs;
       if (ENDED.includes(r.stage) || this.killed) return r;
-      if ((r.stage === "g1" || r.stage === "needsInput" || (r.stage === "verified" && !r.escalated)) && now >= r.at + sla) {
-        s.run = gateTimeout(r, r.at + sla);
+      // A gate past its SLA is escalated to the project Admin, then parked after a second SLA (PRD §4.4).
+      const due = r.at + sla * (r.escalated ? 2 : 1);
+      if ((r.stage === "g1" || r.stage === "needsInput" || r.stage === "verified") && now >= due) {
+        s.run = gateTimeout(r, due);
         await this.commit(s, "gate timeout");
         continue;
       }
@@ -204,6 +219,8 @@ export class Engine {
       const defaults = "defaults" in out ? out.defaults ?? [] : [];
       s.run = planReady(r, now, meter, defaults);
       s.run = lockedTestsNamed(s.run, await this.lockedNamed(cfg, base, g.files, defaults), now);
+      const gb = this.file(r.id, ARTIFACTS.goalBaseline);
+      if (s.run.stage === "g1" && existsSync(gb)) s.run = withBaseline(s.run, createHash("sha256").update(readFileSync(gb)).digest("hex").slice(0, 12));
     } else if (actor === "Builder") {
       s.run = buildReady(r, now, meter);
     } else {
@@ -212,7 +229,10 @@ export class Engine {
       s.findings = qa.findings.filter((x) => !x.met).map((x) => `${x.criterion}: ${x.evidence}`);
       writeFileSync(this.file(r.id, ARTIFACTS.qaVerdict), `${JSON.stringify({ verdict: qa.verdict, blockedBy: qa.blockedBy ?? null, findings: qa.findings }, null, 2)}\n`);
       s.run = qaResult(r, qa.verdict, now, meter, this.o.policy, qa.blockedBy, qa.note);
-      if (s.run.stage === "verified") await this.writeEvidence(s, cfg);
+      if (s.run.stage === "verified") {
+        s.run = withReviewSha(s.run, base, now); // G2 is bound to the commit QA judged
+        await this.writeEvidence(s, cfg);
+      }
     }
   }
 
@@ -239,6 +259,7 @@ export class Engine {
       lockedUnchanged: (await names(`${s.lockedAt}..HEAD`, "--", ...cfg.lockedPaths)).length === 0,
       changedFiles: changed,
       testsChanged: changed.filter((f) => /(^|\/)test\/|\.test\.ts$/.test(f)),
+      builderTests: changed.filter((f) => /(^|\/)test\/|\.test\.ts$/.test(f) && !cfg.lockedPaths.some((l) => f.startsWith(l))),
       projectConfigUnchanged: (await names(`${s.base}..HEAD`, "--", ".aidlc/project.json")).length === 0,
       killSwitchActive: existsSync(this.killFile),
       qa: s.lastQa,
@@ -247,21 +268,32 @@ export class Engine {
 
   // ------------------------------------------------------------ people
 
-  private async decide(id: number, d: "g1" | "g2" | "answer" | "parked", v: Viewer, f: (r: RunState) => RunState | null, message: string): Promise<State> {
+  /** The viewer a person acts as: from the project's members when there is a project, else as the caller says. */
+  private as(v: Viewer, act: Act, r: RunState | null): Viewer {
+    if (!this.o.project) return v;
+    const w = viewerFor(this.o.project, v.person, act, r ?? newRun({ id: 0, title: "-", text: "-", requester: "-", at: 0 }), this.o.now());
+    if (typeof w === "string") throw new Error(w);
+    return w;
+  }
+  private async decide(id: number, d: "g1" | "g2" | "answer" | "parked", v0: Viewer, choice: string, reason: string, version: string | undefined,
+    f: (r: RunState, v: Viewer) => RunState | null, message: string): Promise<State> {
     const s = await this.state(id);
-    const nr = f(s.run);
-    if (!nr) throw new Error(blockReason(v, s.run, d) ?? "This decision is not possible on this run now.");
+    const v = this.as(v0, d, s.run);
+    const nr = f(s.run, v);
+    if (!nr) throw new Error(decisionProblem(v, s.run, d, choice, reason, version) ?? "This decision is not possible on this run now.");
     s.run = nr;
-    await this.commit(s, message);
+    await this.commit(s, `${message} by ${v.person}`);
     return s;
   }
-  async decideG1(id: number, v: Viewer, d: "approve" | "change" | "reject", reason: string): Promise<RunState> {
-    const s = await this.decide(id, "g1", v, (r) => decideG1(r, v, d, reason, this.o.now()), `G1 ${d} by ${v.person}`);
+  /** `version`: the Goal Baseline version the person read (refused when it changed since). */
+  async decideG1(id: number, v: Viewer, d: "approve" | "change" | "reject", reason: string, version?: string): Promise<RunState> {
+    const s = await this.decide(id, "g1", v, d, reason, version, (r, w) => decideG1(r, w, d, reason, this.o.now(), version), `G1 ${d}`);
     if (d === "approve") { s.lockedAt = await head(this.o.dir); await this.commit(s, "acceptance tests locked"); }
     return s.run;
   }
-  async decideG2(id: number, v: Viewer, d: "approve" | "rework" | "reject", reason: string): Promise<RunState> {
-    const s = await this.decide(id, "g2", v, (r) => decideG2(r, v, d, reason, this.o.now(), this.o.policy), `G2 ${d} by ${v.person}`);
+  /** `sha`: the commit the person read (refused when the change moved on). A high-risk run merges after enough approvals. */
+  async decideG2(id: number, v: Viewer, d: "approve" | "rework" | "reject", reason: string, sha?: string): Promise<RunState> {
+    const s = await this.decide(id, "g2", v, d, reason, sha, (r, w) => decideG2(r, w, d, reason, this.o.now(), this.o.policy, sha), `G2 ${d}`);
     if (s.run.stage === "merged") {
       await git(this.o.dir, "checkout", "-q", "main");
       await git(this.o.dir, ...ORCHESTRATOR, "merge", "-q", "--no-ff", "-m", `Merge run ${id}: ${s.run.title}`, branch(id));
@@ -269,13 +301,14 @@ export class Engine {
     return s.run;
   }
   async answer(id: number, v: Viewer, answer: string): Promise<RunState> {
-    return (await this.decide(id, "answer", v, (r) => answerQuestion(r, v, answer, this.o.now()), `question answered by ${v.person}`)).run;
+    return (await this.decide(id, "answer", v, "answer", "", undefined, (r, w) => answerQuestion(r, w, answer, this.o.now()), "question answered")).run;
   }
   async decideParked(id: number, v: Viewer, d: "resume" | "replan" | "close", reason: string): Promise<RunState> {
-    return (await this.decide(id, "parked", v, (r) => decideParked(r, v, d, reason, this.o.now()), `parked run: ${d} by ${v.person}`)).run;
+    return (await this.decide(id, "parked", v, d, reason, undefined, (r, w) => decideParked(r, w, d, reason, this.o.now()), `parked run: ${d}`)).run;
   }
   /** The kill switch (FR-UI-13, FR-PL-07): an Admin stops every run that has not ended; no step and no new run follow. */
   async killAll(v: Viewer, reason: string): Promise<void> {
+    v = this.as(v, "kill", null);
     if (v.role !== "Admin") throw new Error(`The kill switch is for an Admin. You act as ${v.role}.`);
     writeFileSync(this.killFile, `${v.person}: ${reason}\n`);
     for (const id of this.index().runs) {

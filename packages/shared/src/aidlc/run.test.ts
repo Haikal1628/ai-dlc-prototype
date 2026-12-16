@@ -69,11 +69,18 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
     expect(r.stage).toBe("planning");
     expect(planReady(r, T, M).stage).toBe("building");
   });
-  it("gate timeout parks G1 and escalates G2 without approving", () => {
-    let r = planReady(triaged(intakeDone(fresh(), T), T), T, M);
-    expect(gateTimeout(r, T)).toMatchObject({ stage: "parked", parkCause: "g1Timeout" });
-    r = qaResult(ciResult(atCi(), true, T, 500), "PASS", T, M);
-    expect(gateTimeout(r, T)).toMatchObject({ stage: "verified", escalated: true });
+  it("a gate past its SLA is escalated to the project Admin first, then parked; never approved (PRD 4.4)", () => {
+    const g1 = planReady(triaged(intakeDone(fresh(), T), T), T, M);
+    const e1 = gateTimeout(g1, T);
+    expect(e1).toMatchObject({ stage: "g1", escalated: true });
+    expect(gateTimeout(e1, T)).toMatchObject({ stage: "parked", parkCause: "g1Timeout" });
+    const v = qaResult(ciResult(atCi(), true, T, 500), "PASS", T, M);
+    const e2 = gateTimeout(v, T);
+    expect(e2).toMatchObject({ stage: "verified", escalated: true });
+    const p2 = gateTimeout(e2, T);
+    expect(p2).toMatchObject({ stage: "parked", parkCause: "g2Timeout" });
+    expect(waitingOn(p2)).toBe("Approver");
+    expect(decideParked(p2, APPROVER, "resume", "", T)).toMatchObject({ stage: "verified", escalated: false });
   });
   it("human decisions enforce roles and separation of duties", () => {
     const g1 = planReady(triaged(intakeDone(fresh(), T), T), T, M);
@@ -106,7 +113,8 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
   it("an unanswered question parks after the gate SLA, the Owner decides, and resume asks the same question again", () => {
     const q = { text: "Which label?", options: ["A", "B"], blocking: true };
     const asked = askQuestion(triaged(intakeDone(fresh("Fix typo in a label", "The label says Recieve."), T), T), "Builder", q, T);
-    const r = gateTimeout(asked, T + 1);
+    expect(gateTimeout(asked, T + 1)).toMatchObject({ stage: "needsInput", escalated: true });
+    const r = gateTimeout(gateTimeout(asked, T + 1), T + 2);
     expect(r).toMatchObject({ stage: "parked", parkCause: "questionTimeout", question: { text: "Which label?" }, resume: "building" });
     expect(waitingOn(r)).toBe("Owner");
     expect(decideParked(r, APPROVER, "resume", "", T)).toBeNull();

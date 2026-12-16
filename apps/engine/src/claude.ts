@@ -126,7 +126,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
       const a = c.ok ? parseQa(c.structured) : null;
       if (a) return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, ...a };
       const none: Finding[] = [{ criterion: "QA output", met: false, evidence: c.ok ? "The answer did not match the verdict schema." : `QA did not finish: ${c.message}` }];
-      return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, verdict: "INCONCLUSIVE", findings: none, note: "Invalid or missing QA output counts as INCONCLUSIVE, never PASS." };
+      return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, verdict: "INCONCLUSIVE", findings: none, note: `Invalid or missing QA output counts as INCONCLUSIVE, never PASS. Raw answer: ${JSON.stringify(c.structured ?? null).slice(0, 2000)}` };
     },
   };
 }

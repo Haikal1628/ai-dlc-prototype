@@ -97,6 +97,13 @@ describe("Claude Code adapter (fake runner, no CLI call)", () => {
     expect((await claudeAgents({ runner, model: "sonnet", version: "x" }).qa(input())).verdict).toBe("INCONCLUSIVE");
   });
 
+  test("a refused QA answer keeps the raw answer in the note, so a person can see why (E3 parallel batch, run a)", async () => {
+    const { runner } = fake(() => ({ json: { structured_output: { verdict: "MAYBE", findings: [] } } }));
+    const out = await claudeAgents({ runner, model: "sonnet", version: "x" }).qa(input());
+    expect(out.verdict).toBe("INCONCLUSIVE");
+    expect(out.note).toMatch(/"verdict":"MAYBE"/);
+  });
+
   test("parseQa accepts a well-formed verdict, BLOCKED with its cause included", () => {
     expect(parseQa({ verdict: "BLOCKED", blockedBy: "spec", findings: [{ criterion: "AC-1", met: false, evidence: "contradiction" }], note: "n" }))
       .toEqual({ verdict: "BLOCKED", blockedBy: "spec", findings: [{ criterion: "AC-1", met: false, evidence: "contradiction" }], note: "n" });
@@ -108,6 +115,9 @@ describe("prompts", () => {
   test("Planner and Builder must ask the Owner about a conflict with a locked test, never settle it by default (E3 finding)", () => {
     for (const p of [SYSTEM.planner, SYSTEM.builder]) expect(p).toMatch(/conflict.*locked test.*blocking question/is);
     expect(SYSTEM.planner).toMatch(/never.*default/i);
+  });
+  test("the Builder adds or updates a unit test for its change and never touches locked acceptance tests (E3 batch finding)", () => {
+    expect(SYSTEM.builder).toMatch(/add or update a unit test that covers the change; never touch locked acceptance tests/i);
   });
 });
 

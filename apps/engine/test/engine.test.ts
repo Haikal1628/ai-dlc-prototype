@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parseEvent } from "@starterkit/shared/aidlc/events";
 import type { RunState, Viewer } from "@starterkit/shared/aidlc/run";
+import type { Project } from "@starterkit/shared/aidlc/members";
 import { Engine } from "../src/engine";
 import { git } from "../src/git";
 import { stubAgents, type StubScript } from "../src/stub";
@@ -96,6 +97,8 @@ describe("engine: A1 scenarios through the real engine with stub agents (PRD 11.
     tick(59_000);
     expect((await engine.advance(id)).stage).toBe("g1");
     tick(2_000);
+    expect(await engine.advance(id)).toMatchObject({ stage: "g1", escalated: true });
+    tick(60_000);
     expect(await engine.advance(id)).toMatchObject({ stage: "parked", parkCause: "g1Timeout" });
   });
 
@@ -106,6 +109,8 @@ describe("engine: A1 scenarios through the real engine with stub agents (PRD 11.
     const id = (await engine.submit(RINA_OWNER, FULL.title, FULL.text)).id;
     expect((await engine.advance(id)).stage).toBe("g1");
     clock += 24 * 3_600_000 + 1;
+    expect(await engine.advance(id)).toMatchObject({ stage: "g1", escalated: true });
+    clock += 24 * 3_600_000;
     expect(await engine.advance(id)).toMatchObject({ stage: "parked", parkCause: "g1Timeout" });
   });
 
@@ -115,6 +120,8 @@ describe("engine: A1 scenarios through the real engine with stub agents (PRD 11.
     expect((await engine.advance(id)).stage).toBe("verified");
     tick(61_000);
     expect(await engine.advance(id)).toMatchObject({ stage: "verified", escalated: true });
+    tick(60_000);
+    expect(await engine.advance(id)).toMatchObject({ stage: "parked", parkCause: "g2Timeout" });
   });
 
   test("A1-10 the requester as Approver cannot approve G2; another Approver can", async () => {
@@ -163,6 +170,8 @@ describe("engine: gate, kill switch and the event log", () => {
     const id = (await engine.submit(RINA_OWNER, FULL.title, FULL.text)).id;
     expect((await engine.advance(id)).stage).toBe("needsInput");
     tick(61_000);
+    expect(await engine.advance(id)).toMatchObject({ stage: "needsInput", escalated: true });
+    tick(60_000);
     expect(await engine.advance(id)).toMatchObject({ stage: "parked", parkCause: "questionTimeout" });
   });
 
@@ -214,10 +223,64 @@ describe("engine: gate, kill switch and the event log", () => {
       "7. Cost and duration", "8. AI comments",
     ]);
     expect(md).toMatch(/Locked acceptance tests unchanged: yes/);
+    expect(md).toMatch(/Unit tests added or changed by the Builder: yes \(`test\/farewell\.test\.ts`\)/);
   });
 
   test("only an Owner opens a run", async () => {
     const { engine } = await setup("owner-only");
     await expect(engine.submit(DIMAS_APPROVER, LIGHT.title, LIGHT.text)).rejects.toThrow(/Owner/);
+  });
+});
+
+describe("engine: project members and multi-person decisions (PRD 4.3, 4.4)", () => {
+  const members = (over: Partial<Project> = {}): Project => ({
+    members: [
+      { person: "Rina", roles: ["Requester", "Owner"] }, { person: "Ana", roles: ["Owner"] },
+      { person: "Dimas", roles: ["Approver"] }, { person: "Eko", roles: ["Approver"] },
+      { person: "Sari", roles: ["Admin"] }, { person: "Lia", roles: ["Observer"] },
+    ],
+    highRiskApprovals: 2, delegations: [], ...over,
+  });
+  const HIGH = { title: "Change the login greeting", text: "The login page greets the person by name." };
+  async function withProject(name: string, p: Project) {
+    const dir = await freshProject(name);
+    return new Engine({ dir, home: `${dir}-home`, agents: stubAgents(), now: () => 1_800_000_000_000, project: p });
+  }
+
+  test("a project without one Owner and two Approvers runs nothing; an Observer cannot send a request", async () => {
+    const thin = await withProject("members-thin", members({ members: [{ person: "Rina", roles: ["Owner"] }, { person: "Dimas", roles: ["Approver"] }] }));
+    await expect(thin.submit(RINA_OWNER, LIGHT.title, LIGHT.text)).rejects.toThrow(/two Approvers/);
+    const e = await withProject("members-observer", members());
+    await expect(e.submit({ person: "Lia", role: "Owner" }, LIGHT.title, LIGHT.text)).rejects.toThrow(/Lia cannot send a request/);
+  });
+
+  test("a role is the project's, not what the caller claims; high risk merges only after two different Approvers", async () => {
+    const e = await withProject("members-high", members());
+    const id = (await e.submit(RINA_OWNER, HIGH.title, HIGH.text)).id;
+    const g1 = await e.advance(id);
+    expect(g1).toMatchObject({ stage: "g1", triage: { risk: "High" } });
+    expect(g1.baselineVersion).toMatch(/^[0-9a-f]{12}$/);
+    await expect(e.decideG1(id, { person: "Dimas", role: "Owner" }, "approve", "")).rejects.toThrow(/Dimas cannot decide G1/);
+    await expect(e.decideG1(id, { person: "Ana", role: "Owner" }, "approve", "", "000000000000")).rejects.toThrow(/Goal Baseline changed/);
+    await e.decideG1(id, { person: "Ana", role: "Owner" }, "approve", "", g1.baselineVersion!);
+    const v = await e.advance(id);
+    expect(v.stage).toBe("verified");
+    expect(v.reviewSha).toMatch(/^[0-9a-f]{40}$/);
+    await expect(e.decideG2(id, { person: "Ana", role: "Approver" }, "approve", "")).rejects.toThrow(/Ana cannot decide G2|decided G1/);
+    await expect(e.decideG2(id, { person: "Dimas", role: "Approver" }, "approve", "", "0".repeat(40))).rejects.toThrow(/commit changed/);
+    expect((await e.decideG2(id, { person: "Dimas", role: "Approver" }, "approve", "ok", v.reviewSha!)).stage).toBe("verified");
+    await expect(e.decideG2(id, { person: "Dimas", role: "Approver" }, "approve", "ok")).rejects.toThrow(/already approved/);
+    await expect(e.decideG2(id, { person: "Eko", role: "Approver" }, "reject", "")).rejects.toThrow(/reason is required/);
+    expect((await e.decideG2(id, { person: "Eko", role: "Approver" }, "approve", "ok")).stage).toBe("merged");
+    await expect(e.decideG2(id, { person: "Eko", role: "Approver" }, "approve", "ok")).rejects.toThrow(/Already decided by Eko/);
+  });
+
+  test("a delegate decides in the lender's place for the period; the project Admin decides only once escalated", async () => {
+    const T = 1_800_000_000_000;
+    const e = await withProject("members-deleg", members({ delegations: [{ from: "Dimas", to: "Lia", role: "Approver", start: T - 1, end: T + 1 }] }));
+    const id = (await e.submit(RINA_OWNER, LIGHT.title, LIGHT.text)).id;
+    expect((await e.advance(id)).stage).toBe("verified");
+    await expect(e.decideG2(id, { person: "Sari", role: "Admin" }, "approve", "")).rejects.toThrow(/Sari cannot decide G2/);
+    expect((await e.decideG2(id, { person: "Lia", role: "Approver" }, "approve", "Delegated by Dimas")).stage).toBe("merged");
   });
 });

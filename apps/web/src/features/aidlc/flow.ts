@@ -24,8 +24,9 @@ export const SCENARIOS = ["none", "ciFailOnce", "ciFailTwice", "qaFailAlways", "
 export type Scenario = (typeof SCENARIOS)[number];
 
 /** The two people of the team (fictional): Rina the PM, Dimas the developer. Either may hold any role in the simulation. */
-export type Person = "Rina" | "Dimas";
-export const PEOPLE: Record<Person, string> = { Rina: "PM", Dimas: "Developer" };
+/** Three people, so a second Approver exists when one is out of the G2 pool (PRD §4.3: one Owner, two Approvers). */
+export type Person = "Rina" | "Dimas" | "Eko";
+export const PEOPLE: Record<Person, string> = { Rina: "PM", Dimas: "Developer", Eko: "Tech lead" };
 export const PERSONS = Object.keys(PEOPLE) as Person[];
 
 /** Simulated model and effort per agent role (TR-12). Labelled as simulation wherever shown. */
@@ -103,7 +104,8 @@ function finish(r: Run, at: number, p: Policy): Run {
 
 /** The moment a waiting run's simulated gate SLA ends, or null (only the timeout scenarios have one). */
 function timeoutAt(r: Run, p: Policy): number | null {
-  if (r.stage === "g1" && r.scenario === "g1Timeout") return r.at + p.gateTimeoutMs;
+  // Escalated to the project Admin at one SLA, parked at two (PRD §4.4).
+  if (r.stage === "g1" && r.scenario === "g1Timeout") return r.at + p.gateTimeoutMs * (r.escalated ? 2 : 1);
   if (r.stage === "verified" && r.scenario === "g2Timeout" && !r.escalated) return r.at + p.gateTimeoutMs;
   return null;
 }
@@ -238,7 +240,10 @@ function parseRun(x: unknown): Run | null {
     totals: { ci: num(r.totals?.ci, num(r.ci, 0)), reworks: num(r.totals?.reworks, num(r.reworks, 0)), replans: num(r.totals?.replans, num(r.replans, 0)) },
     parkCause: r.parkCause ? oneOf(r.parkCause, PARK_CAUSES, "blocked") : null,
     blockedBy: r.blockedBy ? oneOf(r.blockedBy, BLOCKED_BY, "technical") : null,
-    escalated: r.escalated === true, question, resume: stage(r.resume), from: stage(r.from), closed: r.closed === true,
+    escalated: r.escalated === true, question,
+    baselineVersion: typeof r.baselineVersion === "string" ? str(r.baselineVersion, 80) : null,
+    reviewSha: typeof r.reviewSha === "string" ? str(r.reviewSha, 80) : null,
+    g2Approvals: Array.isArray(r.g2Approvals) ? r.g2Approvals.flatMap((a) => (a && typeof a === "object" && typeof a.person === "string" ? [{ person: str(a.person, 80), at: num(a.at, 0), sha: typeof a.sha === "string" ? str(a.sha, 80) : null }] : [])) : [], resume: stage(r.resume), from: stage(r.from), closed: r.closed === true,
     models: { ...MODELS, ...(r.models && typeof r.models === "object" ? r.models : {}) },
     policyVersion: str(r.policyVersion, 40) || POLICY.version,
     log: Array.isArray(r.log) ? r.log.map(parseEv).filter((e): e is LogEv => e !== null) : [],

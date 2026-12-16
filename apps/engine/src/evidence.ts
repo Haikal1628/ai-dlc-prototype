@@ -10,6 +10,8 @@ export interface EvidenceFacts {
   lockedUnchanged: boolean;
   changedFiles: string[];
   testsChanged: string[];
+  /** Unit tests the Builder added or changed: tests changed outside the locked paths. */
+  builderTests: string[];
   projectConfigUnchanged: boolean;
   killSwitchActive: boolean;
   qa: QaOut | null;
@@ -43,6 +45,7 @@ export function evidenceMarkdown(r: RunState, f: EvidenceFacts): string {
     list(f.changedFiles, "none"),
     "Tests changed:",
     list(f.testsChanged, "none"),
+    `Unit tests added or changed by the Builder: ${f.builderTests.length ? `yes (${f.builderTests.map((t) => `\`${t}\``).join(", ")})` : "**no**"}`,
     "",
     "## 5. QA verdict",
     qa ? `**${qa.verdict}**${qa.blockedBy ? ` (blocked by: ${qa.blockedBy})` : ""}` : "No verdict.",

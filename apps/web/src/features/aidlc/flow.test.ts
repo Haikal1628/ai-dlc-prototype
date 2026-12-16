@@ -151,7 +151,9 @@ describe("flow: A1 scenarios (PRD 11.4)", () => {
     const atG1 = drive(s.w, s.id, s.now, "g1");
     const r0 = atG1.r;
     expect(run(tick(atG1.w, r0.at + POLICY.gateTimeoutMs - 1), s.id).stage).toBe("g1");
-    const r = run(tick(atG1.w, r0.at + POLICY.gateTimeoutMs), s.id);
+    // PRD 4.4: past the SLA the gate is escalated to the project Admin first, then parked after a second SLA.
+    expect(run(tick(atG1.w, r0.at + POLICY.gateTimeoutMs), s.id)).toMatchObject({ stage: "g1", escalated: true });
+    const r = run(tick(atG1.w, r0.at + 2 * POLICY.gateTimeoutMs), s.id);
     expect(r).toMatchObject({ stage: "parked", parkCause: "g1Timeout" });
     expect(run(tick(atG1.w, r0.at + 100 * POLICY.gateTimeoutMs), s.id).stage).toBe("parked");
   });
@@ -268,9 +270,9 @@ describe("flow: parked runs (FR-UI-09)", () => {
   it("a G1 timeout is decided by the Owner and resumes at G1", () => {
     const s = sent(FULL, "g1Timeout");
     const atG1 = drive(s.w, s.id, s.now, "g1");
-    const w = tick(atG1.w, atG1.r.at + POLICY.gateTimeoutMs);
+    const w = tick(atG1.w, atG1.r.at + 2 * POLICY.gateTimeoutMs);
     expect(waitingOn(run(w, s.id))).toBe("Owner");
-    const r = run(ok(decideParked(as(w, "Rina", "Owner"), s.id, "resume", "", atG1.r.at + POLICY.gateTimeoutMs + 1)), s.id);
+    const r = run(ok(decideParked(as(w, "Rina", "Owner"), s.id, "resume", "", atG1.r.at + 2 * POLICY.gateTimeoutMs + 1)), s.id);
     expect(r.stage).toBe("g1");
   });
 });
@@ -291,13 +293,17 @@ describe("flow: who decides a parked run follows its cause (design review, 2026-
   it("an Approver's rework request past the limit parks the run with that cause", () => {
     const s = sent(LIGHT);
     let w = s.w, now = s.now;
-    for (let round = 0; round < 3; round++) {
+    // Whoever asks for a rework directs the code and leaves the G2 pool, so each request needs another Approver; with a rework
+    // limit of 1, Dimas uses it and Eko's request parks the run.
+    const p = { ...POLICY, rework: 1 };
+    for (const who of ["Dimas", "Eko"] as const) {
       for (let i = 0; i < 20 && run(w, s.id).stage !== "verified"; i++) { const r = run(w, s.id); now = r.at + DUR[r.stage]!; w = tick(w, now); }
       now += 1000;
-      w = ok(decideG2(as(w, "Dimas", "Approver"), s.id, "rework", "Rename it", now));
+      expect(decideG2(as(w, "Dimas", "Approver"), s.id, "rework", "Again", now, p) === null).toBe(who === "Eko");
+      w = ok(decideG2(as(w, who, "Approver"), s.id, "rework", "Rename it", now, p));
     }
     const r = run(w, s.id);
-    expect(r).toMatchObject({ stage: "parked", parkCause: "reworkRequestLimit", reworks: 2 });
+    expect(r).toMatchObject({ stage: "parked", parkCause: "reworkRequestLimit", reworks: 1 });
     expect(waitingOn(r)).toBe("Approver");
   });
   it("resume resets the limits but keeps every attempt in the totals and the log", () => {

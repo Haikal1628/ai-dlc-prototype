@@ -19,8 +19,8 @@ export type Risk = "High" | "Medium" | "Low";
 export type Verdict = "PASS" | "FAIL" | "INCONCLUSIVE" | "BLOCKED";
 export const VERDICTS: readonly Verdict[] = ["PASS", "FAIL", "INCONCLUSIVE", "BLOCKED"];
 /** `gate`: the deterministic gate refused an agent's change (paths, locked tests, diff size, an agent commit). */
-export type ParkCause = "ciLimit" | "qaLimit" | "reworkRequestLimit" | "inconclusive" | "blocked" | "g1Timeout" | "gate" | "questionTimeout";
-export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkRequestLimit", "inconclusive", "blocked", "g1Timeout", "gate", "questionTimeout"];
+export type ParkCause = "ciLimit" | "qaLimit" | "reworkRequestLimit" | "inconclusive" | "blocked" | "g1Timeout" | "gate" | "questionTimeout" | "g2Timeout";
+export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkRequestLimit", "inconclusive", "blocked", "g1Timeout", "gate", "questionTimeout", "g2Timeout"];
 /** What a BLOCKED verdict waits on. Spec, scope and a locked-test change are business calls (Owner); access and technical ones are the Approver's. */
 export type BlockedBy = "spec" | "scope" | "lockedTest" | "access" | "technical";
 export const BLOCKED_BY: readonly BlockedBy[] = ["spec", "scope", "lockedTest", "access", "technical"];
@@ -32,11 +32,13 @@ export const ACTORS: readonly Actor[] = [...ROLES, ...AGENTS, "Orchestrator", "C
 export const isPersonActor = (a: Actor): a is Role => (ROLES as readonly string[]).includes(a);
 export const isAgentActor = (a: Actor): a is Agent => (AGENTS as readonly string[]).includes(a);
 
-export interface Policy { version: string; ci: number; rework: number; replan: number; gateTimeoutMs: number }
+/** `highRiskApprovals`: G2 approvals a high-risk run needs, a project setting of 1 or 2 (PRD §4.4). */
+export interface Policy { version: string; ci: number; rework: number; replan: number; gateTimeoutMs: number; highRiskApprovals: 1 | 2 }
 /** Run limits (PRD §7). gateTimeoutMs is the gate SLA; the real SLA is [TBD] (§6), so callers decide when it applies. */
-export const POLICY: Policy = { version: "sim-policy-1", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000 };
+export const POLICY: Policy = { version: "sim-policy-1", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, highRiskApprovals: 2 };
 
-export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number }
+/** `version`: what a person decided on (Goal Baseline version or commit, NFR-04). `directed`: a person's direction that shapes the code (out of the G2 pool). */
+export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean }
 export interface Triage { path: Path; risk: Risk; rule: string }
 export interface Question { text: string; options: string[]; blocking: boolean; answer?: string }
 export interface Viewer { person: string; role: Role }
@@ -73,6 +75,12 @@ export interface RunState {
   /** Model and effort per agent role (TR-12). */
   models: Record<Agent, string>;
   policyVersion: string;
+  /** The Goal Baseline version G1 decides on; null until the Orchestrator binds one (PRD §4.4 "Terikat versi"). */
+  baselineVersion: string | null;
+  /** The commit G2 decides on; approvals for another commit are void. */
+  reviewSha: string | null;
+  /** G2 approvals so far, for the commit in reviewSha (a high-risk run needs Policy.highRiskApprovals). */
+  g2Approvals: { person: string; at: number; sha: string | null }[];
   log: LogEv[];
 }
 
@@ -84,7 +92,7 @@ export function newRun(i: { id: number; title: string; text: string; requester: 
     id: i.id, title: i.title.trim(), text: i.text.trim(), requester: i.requester, created: i.at, stage: "intake", at: i.at, triage: null,
     ci: 0, reworks: 0, replans: 0, replanning: false, totals: { ci: 0, reworks: 0, replans: 0 }, verdict: null, parkCause: null, blockedBy: null,
     escalated: false, question: null, resume: null, from: null, closed: false, models: { ...(i.models ?? NOT_RECORDED) },
-    policyVersion: (i.policy ?? POLICY).version,
+    policyVersion: (i.policy ?? POLICY).version, baselineVersion: null, reviewSha: null, g2Approvals: [],
     log: [{ actor: "Owner", person: i.requester, title: "Request sent", text: "Title and description sent to the Orchestrator.", at: i.at }],
   };
 }
@@ -127,20 +135,47 @@ const NOT_AT: Record<Decision, string> = {
   answer: "This run has no open question.",
   parked: "This run is not parked.",
 };
-/** Why this viewer may not take this decision now, or null when they may (FR-UI-02, FR-UI-03, §4.3). */
+const DECIDED: Record<Decision, RegExp> = { g1: /^G1 /, g2: /^G2 /, answer: /^Question answered$/, parked: /^(Run resumed|Manual replan|Parked run closed)$/ };
+const hhmm = (at: number) => `${new Date(at).toISOString().slice(11, 16)} UTC`;
+/** Why this viewer may not take this decision now, or null when they may (FR-UI-02, FR-UI-03, §4.3, §4.4). */
 export function blockReason(v: Viewer, r: RunState, d: Decision): string | null {
-  if (r.stage !== GATE_STAGE[d]) return NOT_AT[d];
-  if (d === "g1" && v.role !== "Owner") return `G1 is decided by an Owner. You are viewing as ${v.role}.`;
-  if (d === "answer" && v.role !== "Owner") return `Questions are answered by an Owner. You are viewing as ${v.role}.`;
+  if (r.stage !== GATE_STAGE[d]) {
+    const last = [...r.log].reverse().find((e) => e.person && DECIDED[d].test(e.title));
+    return last ? `Already decided by ${last.person}, at ${hhmm(last.at)}.` : NOT_AT[d];
+  }
+  const admin = v.role === "Admin" && r.escalated;
+  if (d === "g1" && v.role !== "Owner" && !admin) return `G1 is decided by an Owner. You are viewing as ${v.role}.`;
+  if (d === "answer" && v.role !== "Owner" && !admin) return `Questions are answered by an Owner. You are viewing as ${v.role}.`;
   if (d === "parked") {
     const by = waitingOn(r)!;
     return v.role === by ? null : `This parked run is decided by an ${by}. You are viewing as ${v.role}.`;
   }
   if (d === "g2") {
-    if (v.role !== "Approver") return `G2 is decided by an Approver. You are viewing as ${v.role}.`;
+    if (v.role !== "Approver" && !admin) return `G2 is decided by an Approver. You are viewing as ${v.role}.`;
     if (v.person === r.requester) return "You requested this run, so G2 must be decided by another Approver (separation of duties).";
+    if (r.log.some((e) => e.person === v.person && e.title === "G1 approved")) return "You decided G1 on this run, so G2 must be decided by someone else (separation of duties).";
+    if (r.log.some((e) => e.person === v.person && e.directed)) return "You directed the code on this run, so G2 must be decided by someone else (separation of duties).";
+    if (r.g2Approvals.some((a) => a.person === v.person)) return "You already approved this commit; another Approver gives the next approval.";
   }
   return null;
+}
+/** blockReason plus the rules of the choice itself: a rejection needs a reason, a decision must be on the current version. */
+export function decisionProblem(v: Viewer, r: RunState, d: Decision, choice: string, reason: string, version?: string): string | null {
+  const b = blockReason(v, r, d);
+  if (b) return b;
+  if (choice === "reject" && !why(reason)) return "A reason is required to reject.";
+  if (d === "g1" && version != null && r.baselineVersion != null && version !== r.baselineVersion) return `The Goal Baseline changed (now ${r.baselineVersion}). Read the new version, then decide.`;
+  if (d === "g2" && version != null && r.reviewSha != null && version !== r.reviewSha) return `The commit changed (now ${r.reviewSha.slice(0, 7)}). Read the new evidence, then decide.`;
+  return null;
+}
+/** Binds G1 to the Goal Baseline version the Orchestrator measured. */
+export function withBaseline<R extends RunState>(r: R, version: string): R { return { ...r, baselineVersion: version }; }
+/** Binds G2 to a commit; approvals given for another commit are void and asked again. */
+export function withReviewSha<R extends RunState>(r: R, sha: string, at: number = r.at): R {
+  if (r.reviewSha === sha) return r;
+  const voided = r.g2Approvals.length > 0;
+  const next = { ...r, reviewSha: sha, g2Approvals: [] };
+  return voided ? add(next, ev("Orchestrator", "G2 approvals void", `The change moved to ${sha.slice(0, 7)}; every approval is asked again.`, at)) : next;
 }
 
 // ---------------------------------------------------------------- reading a run
@@ -201,7 +236,11 @@ export function steps(r: RunState, p: Policy = POLICY): Step[] {
 // ---------------------------------------------------------------- transitions: outcomes of agent and system steps
 
 const ev = (actor: Actor, title: string, text: string, at: number, extra: Partial<LogEv> = {}): LogEv => ({ actor, title, text, at, ...extra });
-const enter = <R extends RunState>(r: R, stage: Stage, at: number, ...log: LogEv[]): R => ({ ...r, stage, at, log: [...r.log, ...log] });
+const GATES: readonly Stage[] = ["g1", "needsInput", "verified"];
+/** Entering a stage; a gate starts unescalated, and G2 starts with no approvals. */
+const enter = <R extends RunState>(r: R, stage: Stage, at: number, ...log: LogEv[]): R => ({
+  ...r, stage, at, log: [...r.log, ...log], ...(GATES.includes(stage) && r.stage !== stage ? { escalated: false } : {}), ...(stage === "verified" && r.stage !== stage ? { g2Approvals: [] } : {}),
+});
 const add = <R extends RunState>(r: R, ...log: LogEv[]): R => ({ ...r, log: [...r.log, ...log] });
 function park<R extends RunState>(r: R, cause: ParkCause, at: number, why: string, escalated = r.escalated): R {
   return enter({ ...r, parkCause: cause, from: r.stage, escalated }, "parked", at, ev("Orchestrator", "Run parked", `${why} A person decides what happens next.`, at));
@@ -286,12 +325,15 @@ export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Me
 }
 /** A gate waited past its SLA: G1 parks, G2 is escalated and stays open. Never an approval. */
 export function gateTimeout<R extends RunState>(r: R, at: number): R {
-  if (r.stage === "g1") return park(r, "g1Timeout", at, "G1 waited past its time. A run never goes on by itself.");
-  if (r.stage === "needsInput") return park(r, "questionTimeout", at, "The question waited past its time for an answer. A run never guesses.");
-  if (r.stage === "verified" && !r.escalated) {
-    return add({ ...r, escalated: true }, ev("Orchestrator", "G2 escalated", "G2 waited past its time. The pull request stays open; it is never approved by itself.", at));
-  }
-  return r;
+  const name: Partial<Record<Stage, [string, ParkCause, string]>> = {
+    g1: ["G1", "g1Timeout", "G1 waited past its time. A run never goes on by itself."],
+    needsInput: ["The question", "questionTimeout", "The question waited past its time for an answer. A run never guesses."],
+    verified: ["G2", "g2Timeout", "G2 waited past its time. The pull request stays open; it is never approved by itself."],
+  };
+  const g = name[r.stage];
+  if (!g) return r;
+  if (!r.escalated) return add({ ...r, escalated: true }, ev("Orchestrator", `${g[0]} escalated`, `${g[0]} waited past its time; the project Admin may now decide too. It is never approved by itself.`, at));
+  return park(r, g[1], at, g[2]);
 }
 
 /**
@@ -319,31 +361,49 @@ export function gateFailed<R extends RunState>(r: R, reason: string, at: number,
 const why = (reason: string) => reason.trim().slice(0, 160);
 const said = (reason: string) => (why(reason) ? ` Reason: "${why(reason)}".` : " No reason given.");
 const human = (v: Viewer, title: string, text: string, at: number): LogEv => ({ actor: v.role, person: v.person, title, text, at });
+/** An Admin deciding an escalated gate: the log says so and names the pool that should have decided (design ruling, E5.1). */
+const POOL: Record<"g1" | "g2" | "answer", string> = { g1: "the Owners", answer: "the Owners", g2: "the Approvers" };
+const decided = (v: Viewer, r: RunState, gate: "g1" | "g2" | "answer", title: string, text: string, at: number): LogEv =>
+  v.role === "Admin" && r.escalated
+    ? { ...human(v, title, `${text} Decided through escalation by the project Admin; the decision belonged to ${POOL[gate]}.`, at), viaEscalation: true }
+    : human(v, title, text, at);
 
 export function answerQuestion<R extends RunState>(r: R, v: Viewer, answer: string, at: number): R | null {
   if (blockReason(v, r, "answer") || !r.question?.options.includes(answer) || !r.resume) return null;
-  return enter({ ...r, question: { ...r.question, answer }, resume: null }, r.resume, at, human(v, "Question answered", `"${r.question.text}" Answer: ${answer}.`, at));
+  const a = decided(v, r, "answer", "Question answered", `"${r.question.text}" Answer: ${answer}.`, at);
+  return enter({ ...r, question: { ...r.question, answer }, resume: null }, r.resume, at, r.resume === "building" ? { ...a, directed: true } : a);
 }
-export function decideG1<R extends RunState>(r: R, v: Viewer, d: "approve" | "change" | "reject", reason: string, at: number): R | null {
-  if (blockReason(v, r, "g1")) return null;
-  if (d === "approve") return enter(r, "building", at, human(v, "G1 approved", `Goal Baseline agreed; acceptance tests are now locked.${said(reason)}`, at));
-  if (d === "change") return enter(r, "planning", at, human(v, "G1: changes requested", `The Planner revises the Goal Baseline; G1 is asked again.${said(reason)}`, at));
-  return enter({ ...r, from: r.stage }, "rejected", at, human(v, "G1 rejected", `Every agent stops.${said(reason)}`, at));
+/** `version`: the Goal Baseline version the person read; refused when it is no longer the current one. */
+export function decideG1<R extends RunState>(r: R, v: Viewer, d: "approve" | "change" | "reject", reason: string, at: number, version?: string): R | null {
+  if (decisionProblem(v, r, "g1", d, reason, version)) return null;
+  const at1 = r.baselineVersion ? { version: r.baselineVersion } : {};
+  if (d === "approve") return enter(r, "building", at, { ...decided(v, r, "g1", "G1 approved", `Goal Baseline agreed; acceptance tests are now locked.${said(reason)}`, at), ...at1 });
+  if (d === "change") return enter(r, "planning", at, { ...decided(v, r, "g1", "G1: changes requested", `The Planner revises the Goal Baseline; G1 is asked again.${said(reason)}`, at), ...at1 });
+  return enter({ ...r, from: r.stage }, "rejected", at, { ...decided(v, r, "g1", "G1 rejected", `Every agent stops.${said(reason)}`, at), ...at1 });
 }
-export function decideG2<R extends RunState>(r: R, v: Viewer, d: "approve" | "rework" | "reject", reason: string, at: number, p: Policy = POLICY): R | null {
-  if (blockReason(v, r, "g2")) return null;
+/** G2 approvals a run needs: Policy.highRiskApprovals for a high-risk run, else one (PRD §4.4). */
+export const approvalsNeeded = (r: RunState, p: Policy = POLICY) => (r.triage?.risk === "High" ? p.highRiskApprovals : 1);
+/** `sha`: the commit the person read; refused when the change moved on. One rejection ends the run; approvals add up. */
+export function decideG2<R extends RunState>(r: R, v: Viewer, d: "approve" | "rework" | "reject", reason: string, at: number, p: Policy = POLICY, sha?: string): R | null {
+  if (decisionProblem(v, r, "g2", d, reason, sha)) return null;
+  const on = r.reviewSha ? { version: r.reviewSha } : {};
   if (d === "approve") {
     if (r.verdict !== "PASS") return null;
-    return enter(r, "merged", at, human(v, "G2 approved", `Evidence bundle read.${said(reason)}`, at), ev("Orchestrator", "Merged", "The verified pull request is merged.", at));
+    const approvals = [...r.g2Approvals, { person: v.person, at, sha: r.reviewSha }];
+    const need = approvalsNeeded(r, p);
+    if (approvals.length < need) {
+      return add({ ...r, g2Approvals: approvals }, { ...decided(v, r, "g2", `G2 approval ${approvals.length} of ${need}`, `Evidence bundle read. High risk: another Approver must approve too.${said(reason)}`, at), ...on });
+    }
+    return enter({ ...r, g2Approvals: approvals }, "merged", at, { ...decided(v, r, "g2", "G2 approved", `Evidence bundle read.${said(reason)}`, at), ...on }, ev("Orchestrator", "Merged", "The verified pull request is merged.", at));
   }
   if (d === "rework") {
-    const asked = human(v, "G2: rework requested", `The Approver asked for another rework.${said(reason)}`, at);
+    const asked = { ...decided(v, r, "g2", "G2: rework requested", `The Approver asked for another rework.${said(reason)}`, at), ...on, directed: true };
     if (r.reworks >= p.rework) return park(add(r, asked), "reworkRequestLimit", at, `The Approver's rework request hit the rework limit of ${p.rework}.`);
     const n = r.reworks + 1;
     return enter({ ...r, reworks: n, verdict: null, totals: { ...r.totals, reworks: r.totals.reworks + 1 } }, "building", at,
-      human(v, `G2: rework requested (${n}/${p.rework})`, `The Builder fixes the code.${said(reason)}`, at));
+      { ...decided(v, r, "g2", `G2: rework requested (${n}/${p.rework})`, `The Builder fixes the code.${said(reason)}`, at), ...on, directed: true });
   }
-  return enter({ ...r, from: r.stage }, "rejected", at, human(v, "G2 rejected", `Every agent stops.${said(reason)}`, at));
+  return enter({ ...r, from: r.stage }, "rejected", at, { ...decided(v, r, "g2", "G2 rejected", `Every agent stops.${said(reason)}`, at), ...on });
 }
 
 const ENDED: readonly Stage[] = ["merged", "rejected", "killed"];
@@ -354,7 +414,7 @@ export function kill<R extends RunState>(r: R, v: Viewer, reason: string, at: nu
 }
 
 /** Where `resume` sends a parked run back to, by what parked it. */
-const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "building", reworkRequestLimit: "building", inconclusive: "qa", blocked: "building", g1Timeout: "g1", gate: "building", questionTimeout: "needsInput" };
+const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "building", reworkRequestLimit: "building", inconclusive: "qa", blocked: "building", g1Timeout: "g1", gate: "building", questionTimeout: "needsInput", g2Timeout: "verified" };
 /** A person acts on a parked run (FR-UI-09): resume with fresh limits, replan (full path), or close. Totals and the log keep every attempt. */
 export function decideParked<R extends RunState>(r: R, v: Viewer, d: "resume" | "replan" | "close", reason: string, at: number): R | null {
   if (!r.parkCause || blockReason(v, r, "parked")) return null;
