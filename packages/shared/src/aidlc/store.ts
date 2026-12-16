@@ -4,8 +4,8 @@
  * API worker a Postgres store, and both pass the same contract (`store-contract.ts`). Pure: no I/O here; MemoryRunStore
  * is the reference store the contract is checked on.
  */
-import { eventsSince, type RunEvent } from "./events";
-import type { Agent, RunState } from "./run";
+import { eventsSince, makeEvent, type RunEvent } from "./events";
+import { isAgentActor, type Agent, type RunState } from "./run";
 
 /** `Ci` and `Qa`: the engine's last CI run and QA answer, kept opaque here. */
 export interface RunRecord<Ci = unknown, Qa = unknown> {
@@ -53,6 +53,26 @@ export interface RunStore<Ci = unknown, Qa = unknown> {
   save(rec: RunRecord<Ci, Qa>, events: RunEvent[], expectedSeq: number): Promise<void>;
   /** Events after a sequence number or a time, in order, and how many stored lines were refused. */
   events(id: number, after?: { at?: number; seq?: number }): Promise<{ events: RunEvent[]; refused: number }>;
+}
+
+/**
+ * The record's log entries past `logged` as its next events, in order, numbered after `seq`: a person's entry is a decision,
+ * an agent's carries the role's model and effort (TR-12). The engine and the API write a run's events through this one
+ * function, so both logs read the same. Returns the events and the counters to save with them.
+ */
+export function logEvents(rec: RunRecord<unknown, unknown>, policyVersion = rec.run.policyVersion): { events: RunEvent[]; seq: number; logged: number } {
+  const events: RunEvent[] = [];
+  let seq = rec.seq;
+  for (const e of rec.run.log.slice(rec.logged)) {
+    events.push(makeEvent({
+      run: rec.run.id, seq: ++seq, at: e.at, actor: e.actor, kind: e.person ? "decision" : "step", title: e.title, text: e.text, policyVersion,
+      ...(e.person ? { person: e.person } : {}), ...(e.cost != null ? { cost: e.cost } : {}), ...(e.ms != null ? { ms: e.ms } : {}),
+      ...(e.version ? { version: e.version } : {}), ...(e.directed ? { directed: true } : {}), ...(e.viaEscalation ? { viaEscalation: true } : {}),
+      ...(e.card ? { card: e.card } : {}), ...(e.review ? { review: e.review } : {}), ...(e.setAside ? { setAside: e.setAside } : {}),
+      ...(isAgentActor(e.actor) ? { model: rec.run.models[e.actor], ...(rec.effort?.[e.actor] ? { effort: rec.effort[e.actor] } : {}) } : {}),
+    }));
+  }
+  return { events, seq, logged: rec.run.log.length };
 }
 
 /** Checks a write's events: consecutive from `from`, of this run, ending at `rec.seq`. */

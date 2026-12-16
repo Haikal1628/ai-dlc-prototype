@@ -4,8 +4,8 @@ import path from "node:path";
 import { projectProblem, viewerFor, type Act, type Project } from "@starterkit/shared/aidlc/members";
 import { ARTIFACTS, makeEvent, runDir, type EventInput, type EventKind, type RunEvent } from "@starterkit/shared/aidlc/events";
 import {
-  POLICY, answerQuestion, askQuestion, budgetStop, humanReview, decisionProblem, withBaseline, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
-  isAgentActor, kill, lockedTestsNamed, newRun, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
+  POLICY, answerQuestion, askQuestion, budgetStop, effectApplied, effectRefused, humanReview, decisionProblem, withBaseline, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
+  kill, lockedTestsNamed, newRun, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
 } from "@starterkit/shared/aidlc/run";
 import type { Agents, QaOut } from "./agents";
 import { BudgetStop } from "./agents";
@@ -13,9 +13,10 @@ import { runCi } from "./ci";
 import { evidenceMarkdown } from "./evidence";
 import { apply, gate, type GateRole } from "./gate";
 import { git, head, ORCHESTRATOR } from "./git";
+import { sh } from "./proc";
 import { readProject, type ProjectConfig } from "./project";
 import type { RunLog } from "@starterkit/shared/aidlc/metrics";
-import type { RunStore } from "@starterkit/shared/aidlc/store";
+import { logEvents, type RunStore } from "@starterkit/shared/aidlc/store";
 import type { CiRun } from "./ci";
 import { FileRunStore, type EngineRecord } from "./store";
 
@@ -61,6 +62,8 @@ const TRAILER = /^Aidlc-Run: (\d+)\s*$[\s\S]*?^Aidlc-Cost: ([\d.]+)\s*$/m;
 export const DEFAULT_GATE_SLA_MS = 24 * 3_600_000;
 const ENDED: RunState["stage"][] = ["merged", "rejected", "killed"];
 const branch = (id: number) => `aidlc/run-${id}`;
+/** The Goal Baseline's version: its full sha256, what G1 binds and the lock compares (design ruling on WB 4, condition 1). */
+const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 
 export class Engine {
   private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store">> & Pick<EngineOptions, "ids" | "project">;
@@ -109,8 +112,9 @@ export class Engine {
   }
   private async state(id: number): Promise<State> {
     const rec = await this.record(id);
-    await this.checkout(branch(id));
     const s: State = { ...rec, pending: [], readSeq: rec.seq, fresh: false };
+    if (rec.run.applying?.kind === "start") return s; // its branch may not exist yet: applyEffect makes it
+    await this.checkout(branch(id));
     await this.recover(s);
     return s;
   }
@@ -140,15 +144,10 @@ export class Engine {
   }
   /** Adds the run's new log entries to the pending events, in order, before any event recorded after them. */
   private sync(s: State) {
-    for (; s.logged < s.run.log.length; s.logged++) {
-      const e = s.run.log[s.logged]!;
-      this.push(s, e.actor, e.person ? "decision" : "step", e.title, e.text, {
-        at: e.at, ...(e.person ? { person: e.person } : {}), ...(e.cost != null ? { cost: e.cost } : {}), ...(e.ms != null ? { ms: e.ms } : {}),
-        ...(e.version ? { version: e.version } : {}), ...(e.directed ? { directed: true } : {}), ...(e.viaEscalation ? { viaEscalation: true } : {}),
-        ...(e.card ? { card: e.card } : {}), ...(e.review ? { review: e.review } : {}), ...(e.setAside ? { setAside: e.setAside } : {}),
-        ...(isAgentActor(e.actor) ? { model: s.run.models[e.actor], ...(s.effort?.[e.actor] ? { effort: s.effort[e.actor] } : {}) } : {}),
-      });
-    }
+    const out = logEvents(s);
+    s.pending.push(...out.events);
+    s.seq = out.seq;
+    s.logged = out.logged;
   }
   private push(s: State, actor: Actor, kind: EventKind, title: string, text: string, extra: Partial<EventInput> = {}) {
     s.pending.push(makeEvent({ run: s.run.id, seq: ++s.seq, at: this.o.now(), actor, kind, title, text, policyVersion: s.run.policyVersion, ...extra }));
@@ -183,17 +182,13 @@ export class Engine {
     v = this.as(v, "request", null);
     if (v.role !== "Owner") throw new Error(`Only an Owner opens a run. You act as ${v.role}.`);
     const id = this.o.ids ? await this.o.ids() : Math.max(0, ...(await this.store.ids())) + 1;
-    await this.checkout("main");
-    const base = await head(this.o.dir);
-    await git(this.o.dir, "checkout", "-q", "-B", branch(id)); // -B: a branch left by a submit whose save was lost
-    const run = newRun({ id, title, text, requester: v.person, at: this.o.now(), models: this.o.agents.models, policy: this.o.policy });
+    // The run starts with its branch to create, the same effect a run made through the API waits for (Option A).
+    const run = { ...newRun({ id, title, text, requester: v.person, at: this.o.now(), models: this.o.agents.models, policy: this.o.policy }), applying: { kind: "start" as const } };
     const s: State = {
-      run, base, lockedAt: base, head: base, seq: 0, logged: 0, attempts: { Planner: 0, Builder: 0, QA: 0 }, open: null, findings: [], lastCi: null, lastQa: null, effort: {},
+      run, base: "", lockedAt: "", head: "", seq: 0, logged: 0, attempts: { Planner: 0, Builder: 0, QA: 0 }, open: null, findings: [], lastCi: null, lastQa: null, effort: {},
       exported: null, pending: [], readSeq: 0, fresh: true,
     };
-    mkdirSync(path.dirname(this.file(id, ARTIFACTS.request)), { recursive: true });
-    writeFileSync(this.file(id, ARTIFACTS.request), `# ${run.title}\n\n${run.text}\n\nRequested by ${v.person}.\n`);
-    await this.save(s, "request");
+    await this.applyEffect(s);
     return s.run;
   }
 
@@ -203,6 +198,7 @@ export class Engine {
     for (let guard = 0; guard < 60; guard++) {
       const r = s.run, now = this.o.now(), sla = this.o.gateSlaMs;
       if (ENDED.includes(r.stage) || this.killed) return r;
+      if (r.applying) { await this.applyEffect(s); continue; }
       // A gate past its SLA is escalated to the project Admin, then parked after a second SLA (PRD §4.4).
       const due = r.at + sla * (r.escalated ? 2 : 1);
       if ((r.stage === "g1" || r.stage === "needsInput" || r.stage === "verified") && now >= due) {
@@ -271,7 +267,7 @@ export class Engine {
       s.run = planReady(r, now, meter, defaults);
       s.run = lockedTestsNamed(s.run, await this.lockedNamed(cfg, base, g.files, defaults), now);
       const gb = this.file(r.id, ARTIFACTS.goalBaseline);
-      if (s.run.stage === "g1" && existsSync(gb)) s.run = withBaseline(s.run, createHash("sha256").update(readFileSync(gb)).digest("hex").slice(0, 12));
+      if (s.run.stage === "g1" && existsSync(gb)) s.run = withBaseline(s.run, sha256(readFileSync(gb)));
     } else if (actor === "Builder") {
       // Triage layer 2 (PRD §5.2): a light change that touches a high-risk path or is too big moves up to the full path.
       const why = rerouteReason(r, g.files, g.lines, cfg.highRiskPaths, this.o.policy);
@@ -338,6 +334,66 @@ export class Engine {
     }));
   }
 
+  // ------------------------------------------------------------ decisions' git effects (design ruling on WB 4, Option A)
+
+  /**
+   * Applies the run's pending effect to git and records it as its own event, in one save. A person decided on the version
+   * recorded in the store; git is compared with what the decision stored, not with whatever the record holds by then, and a
+   * mismatch is never applied: the run parks, "Changed after the decision". Every effect checks git before acting, so a
+   * job retried after a crash never creates a branch twice or merges twice: it finds the effect done and only records it.
+   */
+  private async applyEffect(s: State) {
+    const a = s.run.applying, id = s.run.id, now = this.o.now();
+    if (!a) return;
+    if (a.kind === "start") {
+      const exists = (await sh(["git", "rev-parse", "--verify", "--quiet", `refs/heads/${branch(id)}`], this.o.dir)).exit === 0;
+      if (exists) await this.checkout(branch(id));
+      else {
+        await this.checkout("main");
+        await git(this.o.dir, "checkout", "-q", "-b", branch(id));
+      }
+      const base = (await git(this.o.dir, "merge-base", "main", "HEAD")).out.trim();
+      s.base = s.lockedAt = base;
+      s.head = await head(this.o.dir);
+      const request = this.file(id, ARTIFACTS.request);
+      if (!existsSync(request)) {
+        mkdirSync(path.dirname(request), { recursive: true });
+        writeFileSync(request, `# ${s.run.title}\n\n${s.run.text}\n\nRequested by ${s.run.requester}.\n`);
+      }
+      s.run = effectApplied(s.run, { kind: "start", sha: base }, now);
+      return this.save(s, "request");
+    }
+    if (a.kind === "lock") {
+      const gb = this.file(id, ARTIFACTS.goalBaseline);
+      const inGit = existsSync(gb) ? sha256(readFileSync(gb)) : "missing";
+      if (a.version && inGit !== a.version) {
+        s.run = effectRefused(s.run, `The Goal Baseline in git is not the approved one (approved ${a.version.slice(0, 12)}, now ${inGit.slice(0, 12)}).`, now,
+          inGit === "missing" ? {} : { baselineVersion: inGit });
+        return this.save(s, "G1 approval not applied");
+      }
+      s.lockedAt = await head(this.o.dir);
+      s.run = effectApplied(s.run, { kind: "lock", sha: s.lockedAt }, now);
+      return this.save(s, "acceptance tests locked");
+    }
+    const tip = await head(this.o.dir);
+    if ((await sh(["git", "merge-base", "--is-ancestor", tip, "main"], this.o.dir)).exit === 0) {
+      // Merged before its event was saved (a crash): record it, never merge again.
+      s.run = effectApplied(s.run, { kind: "merge", sha: (await git(this.o.dir, "rev-parse", "main")).out.trim() }, now);
+      return this.save(s, "merge recorded");
+    }
+    const moved = a.sha ? (await git(this.o.dir, "diff", "--name-only", a.sha, tip)).out.trim().split(/\r?\n/).filter((f) => f && !f.startsWith(".aidlc/")) : [];
+    if (moved.length) {
+      s.run = effectRefused(s.run, `Commits after the approved one (${a.sha!.slice(0, 7)}..${tip.slice(0, 7)}) changed ${moved.join(", ")}.`, now);
+      return this.save(s, "G2 approval not applied");
+    }
+    await git(this.o.dir, "checkout", "-q", "main");
+    await git(this.o.dir, ...ORCHESTRATOR, "merge", "-q", "--no-ff", "-m", `Merge run ${id}: ${s.run.title}`, branch(id));
+    const merged = await head(this.o.dir);
+    await git(this.o.dir, "checkout", "-q", branch(id));
+    s.run = effectApplied(s.run, { kind: "merge", sha: merged }, now);
+    return this.save(s, "merged");
+  }
+
   // ------------------------------------------------------------ people
 
   /** The viewer a person acts as: from the project's members when there is a project, else as the caller says. */
@@ -363,7 +419,7 @@ export class Engine {
     const r = s.run;
     if (d === "g1" && r.stage === "g1" && r.baselineVersion) {
       const gb = this.file(r.id, ARTIFACTS.goalBaseline);
-      const now = existsSync(gb) ? createHash("sha256").update(readFileSync(gb)).digest("hex").slice(0, 12) : "missing";
+      const now = existsSync(gb) ? sha256(readFileSync(gb)) : "missing";
       if (now !== r.baselineVersion) throw new Error(`The Goal Baseline in git changed since it was bound (${r.baselineVersion}, now ${now}). G1 is refused; the Planner's baseline must be read again.`);
     }
     if (d === "g2" && r.stage === "verified" && r.reviewSha) {
@@ -374,16 +430,13 @@ export class Engine {
   /** `version`: the Goal Baseline version the person read (refused when it changed since). */
   async decideG1(id: number, v: Viewer, d: "approve" | "change" | "reject", reason: string, version?: string): Promise<RunState> {
     const s = await this.decide(id, "g1", v, d, reason, version, (r, w) => decideG1(r, w, d, reason, this.o.now(), version), `G1 ${d}`);
-    if (d === "approve") { s.lockedAt = await head(this.o.dir); await this.save(s, "acceptance tests locked"); }
+    if (s.run.applying) await this.applyEffect(s);
     return s.run;
   }
   /** `sha`: the commit the person read (refused when the change moved on). A high-risk run merges after enough approvals. */
   async decideG2(id: number, v: Viewer, d: "approve" | "rework" | "reject", reason: string, sha?: string): Promise<RunState> {
     const s = await this.decide(id, "g2", v, d, reason, sha, (r, w) => decideG2(r, w, d, reason, this.o.now(), this.o.policy, sha), `G2 ${d}`);
-    if (s.run.stage === "merged") {
-      await git(this.o.dir, "checkout", "-q", "main");
-      await git(this.o.dir, ...ORCHESTRATOR, "merge", "-q", "--no-ff", "-m", `Merge run ${id}: ${s.run.title}`, branch(id));
-    }
+    if (s.run.applying) await this.applyEffect(s);
     return s.run;
   }
   async answer(id: number, v: Viewer, answer: string): Promise<RunState> {

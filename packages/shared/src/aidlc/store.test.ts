@@ -30,3 +30,22 @@ describe("an interrupted step: cost unknown, never shown as exact", () => {
     expect(toEvents(r).at(-1)).toMatchObject({ source: "system", basis: "evidence" });
   });
 });
+
+describe("logEvents: a record's new log entries as its next events (the engine and the API write them the same way)", () => {
+  it("one event per entry past `logged`, seq continuing; a person's entry is a decision; an agent's carries its model and effort", async () => {
+    const { contractRecord } = await import("./store-contract");
+    const { decideG1, planReady, withBaseline } = await import("./run");
+    const { logEvents } = await import("./store");
+    const rec = { ...contractRecord(1, 4), effort: { Planner: "high" } };
+    let run = withBaseline(planReady(triaged(intakeDone(rec.run, T), T), T, { cost: 0.2, ms: 9 }), "a".repeat(64));
+    rec.logged = rec.run.log.length;
+    run = decideG1(run, { person: "Ana", role: "Owner" }, "approve", "", T + 5)!;
+    const out = logEvents({ ...rec, run }, "p1");
+    expect(out.logged).toBe(run.log.length);
+    expect(out.events.map((e) => e.seq)).toEqual(Array.from({ length: out.events.length }, (_, i) => 5 + i));
+    const plan = out.events.find((e) => e.actor === "Planner")!;
+    expect(plan).toMatchObject({ kind: "step", model: run.models.Planner, effort: "high", cost: 0.2 });
+    expect(out.events.at(-1)).toMatchObject({ kind: "decision", person: "Ana", title: "G1 approved", version: "a".repeat(64), at: T + 5, policyVersion: "p1" });
+    expect(logEvents({ ...rec, run, logged: run.log.length }, "p1").events).toEqual([]);
+  });
+});

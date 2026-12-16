@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeEvent, parseEvent, toEvents, type RunEvent } from "./events";
 import { computeMetrics, METRICS_LABEL, type RunLog } from "./metrics";
-import { buildReady, humanReview, type ReviewLabel, ciResult, decideG2, intakeDone, newRun, qaResult, stepInterrupted, triaged, type RunState, type Viewer } from "./run";
+import { buildReady, effectApplied, humanReview, type ReviewLabel, ciResult, decideG2, intakeDone, newRun, qaResult, stepInterrupted, triaged, type RunState, type Viewer } from "./run";
 
 /** PRD §11.1: the five decision metrics, computed from event logs only. Exploration numbers, labelled as such. */
 const T = 1_800_000_000_000;
@@ -17,7 +17,8 @@ function verified(id: number, cost = 0.1, t = LIGHT): RunState {
   r = ciResult(r, true, T + 2 * MIN, 500);
   return qaResult(r, "PASS", T + 3 * MIN, M(cost));
 }
-const merged = (id: number, cost = 0.1) => decideG2(verified(id, cost), DIMAS, "approve", "ok", T + 13 * MIN)!;
+/** Approved at G2, then merged by the worker (Option A: the merge is its own effect). */
+const merged = (id: number, cost = 0.1) => effectApplied(decideG2(verified(id, cost), DIMAS, "approve", "ok", T + 13 * MIN)!, { kind: "merge", sha: "f".repeat(40) }, T + 13 * MIN);
 function parked(id: number): RunState {
   let r = triaged(intakeDone(newRun({ id, ...LIGHT, requester: "Rina", at: T }), T), T);
   r = buildReady(r, T, M(0.2));

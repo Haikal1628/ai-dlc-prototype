@@ -8,7 +8,7 @@
  */
 import {
   ACTORS, BLOCKED_BY, PARK_CAUSES, POLICY, ROLES, STAGES, answerQuestion as answerRun, askQuestion, blockReason as runBlockReason,
-  buildReady, ciResult, decideG1 as g1Run, decideG2 as g2Run, decideParked as parkedRun, gateTimeout, intakeDone, newRun, planReady, qaResult,
+  buildReady, ciResult, decideG1 as g1Run, decideG2 as g2Run, effectApplied, type Effect, decideParked as parkedRun, gateTimeout, intakeDone, newRun, planReady, qaResult,
   triaged, type Agent, type BlockedBy, type Decision, type LogEv, type Policy, type Question, type Role, type RunState, type Stage, type Verdict,
 } from "@starterkit/shared/aidlc/run";
 
@@ -147,6 +147,26 @@ export const find = (w: World, id: number) => w.runs.find((r) => r.id === id) ??
 export interface Outcome { world: World; flash: string; go: string; bad?: boolean }
 const put = (w: World, r: Run): World => ({ ...w, runs: w.runs.map((x) => (x.id === r.id ? r : x)) });
 const out = (w: World, r: Run, flash: string, bad = false): Outcome => ({ world: put(w, r), flash, go: href.request(r.id), ...(bad ? { bad } : {}) });
+/**
+ * The simulation's worker: a decision's git effect (locking the acceptance tests, merging) is applied at once, on a made-up
+ * commit, with the same events the engine writes; a real run waits for the worker and shows "Applying the decision".
+ */
+function settle(r: Run, at: number): Run {
+  const a = r.applying;
+  if (!a) return r;
+  const sha = `${r.id.toString(16).padStart(4, "0")}${(r.log.length * 2654435761 >>> 0).toString(16).padStart(8, "0")}`.padEnd(40, "0");
+  return effectApplied(r, { kind: a.kind, sha }, at);
+}
+/** A stored pending effect, or null when it is not one. */
+function effectOf(v: unknown): Effect | null {
+  if (!v || typeof v !== "object") return null;
+  const e = v as { kind?: unknown; version?: unknown; sha?: unknown; by?: unknown };
+  const by = typeof e.by === "string" ? str(e.by, 80) : "";
+  if (e.kind === "start") return { kind: "start" };
+  if (e.kind === "lock" && by) return { kind: "lock", version: typeof e.version === "string" ? str(e.version, 80) : null, by };
+  if (e.kind === "merge" && by) return { kind: "merge", sha: typeof e.sha === "string" ? str(e.sha, 80) : null, by };
+  return null;
+}
 
 export function requestErrors(d: Draft): Partial<Record<keyof Draft, string>> {
   const e: Partial<Record<keyof Draft, string>> = {};
@@ -179,14 +199,14 @@ export function answerQuestion(w: World, id: number, answer: string, now: number
   return nr ? out(w, nr, `Answer saved. Run ${ref(nr)} goes on.`) : null;
 }
 export function decideG1(w: World, id: number, d: "approve" | "change" | "reject", reason: string, now: number): Outcome | null {
-  const r = find(w, id), nr = r && g1Run(r, w.viewer, d, reason, now);
+  const r = find(w, id), nr0 = r && g1Run(r, w.viewer, d, reason, now), nr = nr0 && settle(nr0, now);
   if (!nr) return null;
   if (d === "approve") return out(w, nr, `G1 approved for ${ref(nr)}. The Builder starts.`);
   if (d === "change") return out(w, nr, `Changes requested for ${ref(nr)}. The Planner revises it.`);
   return out(w, nr, `${ref(nr)} rejected. Agents stopped.`, true);
 }
 export function decideG2(w: World, id: number, d: "approve" | "rework" | "reject", reason: string, now: number, p: Policy = POLICY): Outcome | null {
-  const r = find(w, id), nr = r && g2Run(r, w.viewer, d, reason, now, p);
+  const r = find(w, id), nr0 = r && g2Run(r, w.viewer, d, reason, now, p), nr = nr0 && settle(nr0, now);
   if (!nr) return null;
   if (nr.stage === "merged") return out(w, nr, `G2 approved. ${ref(nr)} is merged.`);
   if (nr.stage === "parked") return out(w, nr, `Rework limit used up. ${ref(nr)} is parked.`, true);
@@ -243,7 +263,7 @@ function parseRun(x: unknown): Run | null {
     escalated: r.escalated === true, question,
     baselineVersion: typeof r.baselineVersion === "string" ? str(r.baselineVersion, 80) : null,
     reviewSha: typeof r.reviewSha === "string" ? str(r.reviewSha, 80) : null,
-    costLowerBound: r.costLowerBound === true,
+    costLowerBound: r.costLowerBound === true, applying: effectOf(r.applying),
     g2Approvals: Array.isArray(r.g2Approvals) ? r.g2Approvals.flatMap((a) => (a && typeof a === "object" && typeof a.person === "string" ? [{ person: str(a.person, 80), at: num(a.at, 0), sha: typeof a.sha === "string" ? str(a.sha, 80) : null }] : [])) : [], resume: stage(r.resume), from: stage(r.from), closed: r.closed === true,
     models: { ...MODELS, ...(r.models && typeof r.models === "object" ? r.models : {}) },
     policyVersion: str(r.policyVersion, 40) || POLICY.version,

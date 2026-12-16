@@ -38,7 +38,8 @@ describe("engine: metrics from its event logs (E5.4)", () => {
 
     const { total, byProject } = computeMetrics([...(await ok.logs("a")), ...(await bad.logs("b"))]);
     expect(total).toMatchObject({ label: METRICS_LABEL, runs: 2, settled: 2, delivered: 1, vdr: 0.5, costLowerBound: false });
-    expect(total.qa).toMatchObject({ passDefect: 1, passClean: 1, labelled: 2, falsePassRate: 0.5 });
+    // Eko reviewed the same verdict twice: one review per (verdict, reviewer) counts, the latest (design ruling on 282ced2).
+    expect(total.qa).toMatchObject({ passDefect: 0, passClean: 1, labelled: 1, falsePassRate: 0 });
     expect(total.humanWaitMinutesPerDelivery).toBeGreaterThanOrEqual(5);
     expect(byProject.b).toMatchObject({ delivered: 0, cvd: null });
     expect((await ok.logs("a"))[0]).toMatchObject({ project: "a", run: a, task: LIGHT.title });

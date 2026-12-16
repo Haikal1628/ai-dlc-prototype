@@ -281,7 +281,7 @@ describe("engine: project members and multi-person decisions (PRD 4.3, 4.4)", ()
     const id = (await e.submit(RINA_OWNER, HIGH.title, HIGH.text)).id;
     const g1 = await e.advance(id);
     expect(g1).toMatchObject({ stage: "g1", triage: { risk: "High" } });
-    expect(g1.baselineVersion).toMatch(/^[0-9a-f]{12}$/);
+    expect(g1.baselineVersion).toMatch(/^[0-9a-f]{64}$/);
     await expect(e.decideG1(id, { person: "Dimas", role: "Owner" }, "approve", "")).rejects.toThrow(/Dimas cannot decide G1/);
     await expect(e.decideG1(id, { person: "Ana", role: "Owner" }, "approve", "", "000000000000")).rejects.toThrow(/Goal Baseline changed/);
     await e.decideG1(id, { person: "Ana", role: "Owner" }, "approve", "", g1.baselineVersion!);

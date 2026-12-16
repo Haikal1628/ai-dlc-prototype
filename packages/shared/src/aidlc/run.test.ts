@@ -88,7 +88,7 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
     const v = qaResult(ciResult(atCi(), true, T, 500), "PASS", T, M);
     expect(blockReason({ person: "Rina", role: "Approver" }, v, "g2")).toMatch(/requested this run/i);
     expect(decideG2(v, { person: "Rina", role: "Approver" }, "approve", "", T)).toBeNull();
-    expect(decideG2(v, APPROVER, "approve", "ok", T)?.stage).toBe("merged");
+    expect(decideG2(v, APPROVER, "approve", "ok", T)?.applying).toMatchObject({ kind: "merge" });
   });
   it("resume resets limits and keeps totals", () => {
     const parked = ciResult(buildReady(ciResult(atCi(), false, T, 500), T, M), false, T, 500);

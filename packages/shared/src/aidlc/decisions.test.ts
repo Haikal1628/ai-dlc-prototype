@@ -28,9 +28,10 @@ describe("decisions: approvals, separation of duties, versions", () => {
     expect(r1.stage).toBe("verified");
     expect(r1.log.at(-1)?.title).toBe("G2 approval 1 of 2");
     expect(blockReason(DIMAS, r1, "g2")).toMatch(/already approved/i);
-    expect(decideG2(r1, EKO, "approve", "ok", T)!.stage).toBe("merged");
-    expect(decideG2(verified(), DIMAS, "approve", "ok", T)!.stage).toBe("merged");
-    expect(decideG2(verified(HIGH), DIMAS, "approve", "ok", T, { ...POLICY, highRiskApprovals: 1 })!.stage).toBe("merged");
+    // The last approval leaves the merge to the worker (Option A): applying, not merged yet.
+    expect(decideG2(r1, EKO, "approve", "ok", T)!.applying).toMatchObject({ kind: "merge", by: "Eko" });
+    expect(decideG2(verified(), DIMAS, "approve", "ok", T)!.applying).toMatchObject({ kind: "merge", by: "Dimas" });
+    expect(decideG2(verified(HIGH), DIMAS, "approve", "ok", T, { ...POLICY, highRiskApprovals: 1 })!.applying).toMatchObject({ kind: "merge" });
   });
 
   it("the requester, the G1 approver and anyone who directed the code are out of the G2 pool", () => {
