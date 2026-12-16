@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Status | Draft untuk didiskusikan tim. Resmi setelah keputusan di [bagian 14](#14-keputusan-terbuka) diambil. |
-| Versi | 0.9, 16 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner) |
+| Versi | 0.9.1, 16 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent) |
 | Penyusun | Alvien (dengan bantuan Claude Code) |
 | Cakupan | PoC sampai **Verified PR**: arsitektur, alur, keamanan, recovery, metrik, dan interface `/aidlc` |
 | Dasar | Board FigJam V4, riset "AI-DLC Fully Agentic" (Des 2026), `prototype-html/docs/DECISIONS.md`, `prototype-html/docs/ROADMAP-AI-DLC.md`, dokumen konsep final (revisi riset Des 2026) |
@@ -852,8 +852,9 @@ Prioritas: M = Must, S = Should, C = Could.
 | 6 | SLA keputusan Owner sebelum diparkir, dan ambang naik otonomi | [TBD] |
 | 7 | Satu aplikasi atau dua website untuk area admin | Satu aplikasi, dua area berbasis peran (bagian 12.2) |
 | 8 | Visual utama alur: 3D atau 2D | Mode jaring 2D sebagai visual utama; Kantor 3D opsional dan ditunda sampai uji coba menunjukkan kebutuhannya (bagian 12.10, 12.12) |
+| 9 | Akun yang dipakai agent | **Diputuskan (Alvien, 16 Des 2026):** langganan Claude Code milik pemilik untuk run lokal (tahap mesin E2 dan E3), dengan izin pemilik per batch; API key Console dengan spend limit workspace, atau paket Team/Enterprise organisasi, untuk CI di GitHub Actions (E4). Alasan: langganan berbagi kuota dengan pemakaian pribadi, tidak punya batas biaya yang mengikat, terikat ke satu orang, dan ditujukan untuk pemakaian individu; CI repo tim butuh batas biaya pasti dan akun milik organisasi |
 
-Tambahan: 10 ambang metrik (bagian 11.1), rubrik triage (5.2), nilai batas per run (7), nama label status (8.3), bahasa teks produk (12.1), dan pilihan akun API (Console organisasi atau OAuth langganan).
+Tambahan: 10 ambang metrik (bagian 11.1), rubrik triage (5.2), nilai batas per run (7), nama label status (8.3), bahasa teks produk (12.1).
 
 ## 15. Roadmap
 
