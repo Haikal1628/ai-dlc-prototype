@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Status | Draft untuk didiskusikan tim. Resmi setelah keputusan di [bagian 14](#14-keputusan-terbuka) diambil. |
-| Versi | 0.8, 16 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur) |
+| Versi | 0.9, 16 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner) |
 | Penyusun | Alvien (dengan bantuan Claude Code) |
 | Cakupan | PoC sampai **Verified PR**: arsitektur, alur, keamanan, recovery, metrik, dan interface `/aidlc` |
 | Dasar | Board FigJam V4, riset "AI-DLC Fully Agentic" (Des 2026), `prototype-html/docs/DECISIONS.md`, `prototype-html/docs/ROADMAP-AI-DLC.md`, dokumen konsep final (revisi riset Des 2026) |
@@ -650,22 +650,46 @@ Dengan aturan ini pengguna belajar: bila semua berkumpul dan kursi menyala, bera
 
 #### 12.12.4 Storyboard
 
-| Adegan | Kejadian di log | Yang terlihat |
-| --- | --- | --- |
-| 0 Tenang | Tidak ada run aktif | Agent menganggur melakukan kegiatan santai (bagian 12.12.7), meja bundar redup |
-| 1 Kedatangan | Request dibuat | Owner masuk membawa kertas, kamera dari belakang dan sedikit di atas (adegan arrival) |
-| 2 Kumpul | Triage | Kertas diletakkan di meja, meja menyala, agent mendekat. Layar menampilkan jalur **Ringan** atau **Penuh** beserta alasannya |
-| 3a Jalur penuh | Planner bekerja | Planner menulis di layar meja, dokumen tumbuh menjadi Goal Baseline, agent lain membaca |
-| 3b Jalur ringan | Planner dan G1 dilewati | Kumpul singkat, langsung ke adegan 5 |
-| 4 G1 | Menunggu Owner | Meja berubah kuning, kursi Owner menyala, agent menunggu |
-| 5 Menyebar | Orchestrator membagi tugas | Garis cahaya dari meja ke meja Builder, mesin uji, dan ruang kaca; agent berjalan ke stasiunnya |
-| 6 Membangun | Builder dan CI | Builder mengetik. Mesin uji hijau, atau merah lalu kertas kembali ke Builder dengan counter "CI 1/2" |
-| 7 Evaluasi | QA | Map dibawa ke ruang kaca, distempel PASS, FAIL, INCONCLUSIVE, atau BLOCKED. FAIL kembali ke Builder dengan counter "Rework 1/2" |
-| 8 G2 | Verified PR siap | Agent membawa map bukti ke meja bundar, kursi Approver menyala |
-| 9 Diparkir | Batas habis, INCONCLUSIVE, atau BLOCKED | Agent kembali ke meja, map diberi label oranye berisi penyebab, kursi manusia yang berwenang menyala |
-| 10 Selesai | Merge | Map masuk lemari arsip, agent kembali ke meja masing-masing |
+Alur jalur penuh (fitur bisnis):
 
-Setiap adegan punya teks narasi berbahasa awam di bagian bawah layar, misalnya "Builder sedang memperbaiki kode, percobaan 2 dari 2".
+| No | Tahap | Kejadian di log | Yang terlihat | Kamera |
+| --- | --- | --- | --- | --- |
+| 0 | Tenang | Belum ada run aktif | Agent menganggur dengan kegiatan santai (bagian 12.12.7), label "Menganggur"; meja bundar redup | Pandangan atas |
+| 1 | Kedatangan | Owner membuat request | Owner masuk dari pintu membawa kertas request dan berjalan ke meja bundar | Pandangan atas. Klik Owner memutar sinematik kedatangan (aturan kamera, bagian 12.12.6) |
+| 2 | Kumpul | Triage oleh Orchestrator | Kertas diletakkan di meja bundar, meja menyala. Agent berhenti dari kegiatannya dan berjalan ke meja. Layar meja menampilkan **Jalur penuh** beserta alasannya | Mendekat ke meja bundar |
+| 3 | Perencanaan | Planner menyusun Goal Baseline, spec, acceptance test | Planner menulis di layar meja, dokumen tumbuh, agent lain ikut membaca | Di meja bundar |
+| 4 | G1 | Menunggu Owner | Meja berubah kuning, **kursi Owner menyala**, teks "Giliran Owner: setujui Goal Baseline" | Membingkai kursi yang menyala |
+| 5 | Menyebar | Owner setuju, Orchestrator membagi tugas | Garis cahaya dari meja ke meja Builder. Builder berjalan ke mejanya. Planner dan QA kembali ke meja masing-masing lalu menganggur | Naik ke pandangan atas |
+| 6 | Membangun | Builder menulis kode | Builder mengetik, monitor menampilkan kode dan label skill (FE, BE, Data, DevOps). Agent lain tetap menganggur | Pandangan atas. Pengguna dapat memeriksa meja Builder untuk melihat live coding |
+| 7 | Uji otomatis | CI berjalan | Mesin uji menyala. **Hijau**: kertas lanjut ke QA. **Merah**: kertas kembali ke Builder dengan counter "CI 1/2" | Pandangan atas |
+| 8 | Evaluasi | QA Evaluator menilai | QA berhenti menganggur dan menerima map di ruang kaca. Stempel **PASS, FAIL, INCONCLUSIVE, atau BLOCKED**. FAIL: map kembali ke Builder dengan counter "Rework 1/2" | Pandangan atas, ruang kaca disorot |
+| 9 | Verified PR | QA PASS | Agent membawa map bukti ke meja bundar dan berkumpul | Turun ke meja bundar |
+| 10 | G2 | Menunggu Approver | **Kursi Approver menyala**, teks "Giliran Approver: putuskan merge" | Membingkai kursi yang menyala |
+| 11 | Selesai | Approver menyetujui, merge | Map masuk lemari arsip, lampu hijau. Agent kembali ke meja dan menganggur | Pandangan atas, kembali ke tahap 0 |
+
+**Jalur ringan (perubahan kecil):** tahap 3 dan 4 dilewati. Setelah tahap 2 layar meja menampilkan **Jalur ringan**, kumpul singkat, lalu langsung ke tahap 5. Planner tetap menganggur sepanjang run.
+
+Cabang saat terjadi masalah:
+
+| Kondisi | Yang terlihat | Kamera |
+| --- | --- | --- |
+| CI gagal 2 kali, atau rework dan replan habis | Agent kembali ke meja bundar, map diberi **label oranye** berisi penyebab, kursi manusia yang berwenang menyala | Turun ke meja bundar |
+| QA INCONCLUSIVE atau BLOCKED | Sama seperti di atas, langsung tanpa percobaan ulang | Turun ke meja bundar |
+| Pertanyaan yang memblokir | Agent ke meja bundar, kursi Owner menyala, layar menampilkan pertanyaannya | Turun ke meja bundar |
+| G1 timeout | Kursi Owner padam, map pindah ke rak tunggu berlampu oranye | Membingkai rak tunggu |
+
+Kejadian di tengah alur:
+
+| Kejadian | Perilaku |
+| --- | --- |
+| Request baru masuk | Owner baru masuk dari pintu, terlihat dari pandangan atas; tidak ada sinematik otomatis dan kamera tidak berpindah |
+| Agent dibutuhkan run lain | Agent tampil bekerja dengan label "Bekerja di run #N", bukan menganggur |
+| Pengguna klik meja atau agent | Kamera mendekat, panel live coding view terbuka; Esc untuk kembali ke pandangan atas |
+| Pengguna klik Owner | Sinematik kedatangan atau panel Owner (aturan kamera, bagian 12.12.6) |
+
+Aturan yang menyatukan semuanya: meja bundar hanya dipakai saat run baru masuk dan saat manusia dibutuhkan. Pekerjaan dan perbaikan otomatis terjadi di meja masing-masing dan terlihat dari pandangan atas.
+
+Setiap tahap punya teks narasi berbahasa awam di bagian bawah layar, misalnya "Builder sedang memperbaiki kode, percobaan 2 dari 2".
 
 #### 12.12.5 Run yang difokuskan (urutan urgensi)
 
@@ -686,7 +710,7 @@ Keputusan pemilik fitur (Alvien), 16 Des 2026:
 | Gaya visual | Realistis seperti game 3D: ruangan, perabot, material, dan cahaya berkualitas game |
 | Teknologi | React Three Fiber (three.js dengan gaya React), cocok dengan aplikasi Next/React yang ada |
 | Karakter | Bergaya karakter game, proporsi tubuh wajar, **wajah tidak realistis** (tidak menyerupai manusia nyata) |
-| Kamera | Mengikuti kejadian: sinematik saat request masuk, lalu mengikuti pihak yang sedang bekerja; sinematik lagi saat ada request baru |
+| Kamera | Pandangan atas sebagai bawaan; turun ke meja bundar saat giliran manusia; sinematik kedatangan hanya saat pengguna mengklik karakter Owner |
 
 **Pembeda manusia, agent, dan sistem.** Karena semua karakter bergaya game, perbedaan peran harus terlihat tanpa membaca label (TR-02):
 
@@ -700,19 +724,19 @@ Bentuk penanda AI final ditetapkan saat desain aset; syaratnya konsisten di semu
 
 | Kejadian | Perilaku kamera |
 | --- | --- |
-| Request baru masuk | Adegan sinematik kedatangan: kamera di belakang dan sedikit di atas Owner, mengikuti dari pintu sampai meja bundar (adegan 1 dan 2) |
-| Setelah kumpul di meja bundar (masa pengerjaan) | Kamera naik ke **pandangan atas** seluruh kantor. Pihak yang sedang bekerja pada run yang difokuskan disorot. Pengguna dapat memeriksa meja agent satu per satu (bagian 12.12.7) |
-| Giliran manusia (G1, G2, pertanyaan, diparkir) | Kamera kembali ke meja bundar, membingkai kursi yang menyala |
-| Request baru lagi | Sinematik kedatangan diputar lagi untuk request tersebut |
+| Bawaan | **Pandangan atas** seluruh kantor, sedikit miring. Pihak yang sedang bekerja pada run yang difokuskan disorot |
+| Pengerjaan (Planner, Builder, CI, QA) | Tetap pandangan atas. Pengguna dapat memeriksa meja agent satu per satu (bagian 12.12.7) |
+| Giliran manusia (G1, G2, pertanyaan, diparkir) | Kamera turun ke meja bundar, membingkai kursi yang menyala |
+| Request baru masuk | Tidak ada perubahan kamera. Owner terlihat masuk dari pandangan atas |
+| Klik Owner saat sedang berjalan masuk | **Sinematik kedatangan**: kamera di belakang dan sedikit di atas Owner, mengikutinya sampai meja bundar, lalu kembali ke pandangan atas |
+| Klik Owner setelah sampai di meja | Panel Owner terbuka: request yang dibawanya, status run, keputusan yang menunggu, dan tombol **"Putar ulang kedatangan"** |
 
-Batasan agar sinematik tidak mengganggu:
+Ketentuan:
 
-- Sinematik tidak memotong saat pengguna sedang berinteraksi (panel live coding terbuka, sedang memilih run, atau sedang di adegan giliran manusia untuk perannya). Dalam kondisi itu request baru tampil sebagai pemberitahuan kecil dengan tombol "Tonton kedatangan".
-- Bila beberapa request masuk berdekatan, sinematik diputar satu per satu dalam antrean, atau digabung menjadi satu adegan "beberapa request masuk"; antrean tidak lebih dari [TBD] adegan.
-- Setiap sinematik bisa dilewati (tombol dan tombol Esc).
-- Pengguna bisa mematikan sinematik di pengaturan; kamera lalu langsung mengikuti pihak yang bekerja.
-- Dengan `prefers-reduced-motion`, sinematik tidak diputar; tampil versi diam.
-- Kamera tidak pernah berganti run tanpa alasan dari aturan fokus urgensi (bagian 12.12.5).
+- Sinematik hanya diputar atas permintaan pengguna (klik Owner atau "Putar ulang kedatangan"), tidak pernah otomatis.
+- Sinematik bisa dilewati dengan tombol "Lewati" atau Esc; kamera kembali ke pandangan atas.
+- Dengan `prefers-reduced-motion`, sinematik tidak diputar; panel Owner tetap terbuka.
+- Kamera tidak pernah berganti run tanpa alasan dari aturan fokus urgensi (bagian 12.12.5) atau pilihan pengguna.
 - Setelah pengguna selesai memeriksa sebuah meja (menutup panel atau Esc), kamera kembali ke pandangan atas.
 
 **Konsekuensi gaya realistis:**
@@ -735,14 +759,11 @@ Batasan agar sinematik tidak mengganggu:
 
 **Agent menganggur.** Agent yang tidak sedang mengerjakan tugas apa pun digambarkan melakukan kegiatan santai: bermain game, menonton film, makan, minum kopi, membaca, dan kegiatan lain. Keputusan pemilik fitur (Alvien), 16 Des 2026.
 
-Aturan agar tetap jujur (TR-09) dan tidak menyesatkan:
+Kegiatan santai adalah ilustrasi agar penonton cepat paham bahwa agent tersebut sedang tidak punya tugas. Aturannya:
 
-- **Menganggur adalah state nyata**, bukan aksi karangan: agent tersebut tidak punya tugas pada run mana pun. Kegiatan santai hanya muncul dalam state ini.
-- Label di atas agent menganggur selalu menulis **"Menganggur: tidak ada tugas, tidak memakan biaya"**. Di sistem nyata agent yang tidak bertugas tidak berjalan dan tidak dibayar; label ini mencegah kesan bahwa sistem membuang biaya.
+- Kegiatan santai hanya muncul bila agent tidak punya tugas pada run mana pun. Label di atasnya: **"Menganggur"**.
 - Bila agent sedang bekerja pada **run lain** yang tidak difokuskan, ia tidak digambarkan santai. Ia tampil bekerja dengan label "Bekerja di run #N", dan klik membuka run itu.
-- Saat ada tugas, agent langsung berhenti dari kegiatan santai dan berjalan ke stasiunnya. Transisi ini menjadi tanda visual bahwa Orchestrator baru membagi tugas.
-- Kegiatan dipilih acak dari daftar dan berganti berkala, tanpa arti apa pun selain "menganggur". Pengguna tidak boleh membaca kegiatan tertentu sebagai informasi.
-- Daftar kegiatan dapat diatur Admin, termasuk menonaktifkan kegiatan tertentu atau mengganti semuanya dengan pose netral. Ini disediakan untuk demo ke pihak yang mungkin menilai "agent bermain game" kurang profesional.
+- Saat ada tugas, agent berhenti dari kegiatan santai dan berjalan ke stasiunnya, sebagai tanda Orchestrator baru membagi tugas.
 - Dengan `prefers-reduced-motion` atau di versi diam, agent menganggur tampil dalam satu pose diam dengan label yang sama.
 
 #### 12.12.8 Batasan teknis
@@ -758,7 +779,6 @@ Aturan agar tetap jujur (TR-09) dan tidak menyesatkan:
 - Sumber aset karakter dan animasi: dibuat sendiri, dibeli, atau dipesan; lisensinya harus jelas untuk produk.
 - Bentuk penanda AI pada karakter agent.
 - Apakah tersedia mode "putar ulang run" (kamera mengikuti kertas dari awal sampai merge) di Detail run.
-- Batas antrean sinematik saat beberapa request masuk berdekatan.
 - Daftar awal kegiatan santai agent menganggur.
 
 ## 13. Kebutuhan fungsional dan kriteria penerimaan
@@ -787,7 +807,7 @@ Prioritas: M = Must, S = Should, C = Could.
 | FR-UI-16 | Skenario gagal | S | Pengaturan simulasi dapat memicu CI gagal 2x, QA FAIL 3x, QA INCONCLUSIVE, QA BLOCKED, dan G1 timeout; tiap skenario berakhir di status yang sesuai bagian 7 |
 | FR-UI-17 | Halaman admin baca | S | Kebijakan, Agent dan model, Biaya, Audit run tampil dari data simulasi, read-only |
 | FR-UI-18 | Ringkasan bahasa awam | S | Tab Ringkasan di Detail run menjelaskan status tanpa istilah teknis (misalnya "Builder sedang memperbaiki kode, percobaan 2 dari 2") |
-| FR-UI-19 | Kantor 3D: storyboard (ditunda) | C | Setiap adegan bagian 12.12.4 terpicu oleh kejadian log yang sesuai; agent ke meja bundar hanya saat run baru dan saat manusia dibutuhkan; retry dan rework tidak memanggil ke meja |
+| FR-UI-19 | Kantor 3D: storyboard (ditunda) | C | Setiap tahap bagian 12.12.4, termasuk jalur ringan dan cabang masalah, terpicu oleh kejadian log yang sesuai; agent ke meja bundar hanya saat run baru dan saat manusia dibutuhkan; retry dan rework tidak memanggil ke meja; sinematik hanya diputar saat Owner diklik |
 | FR-UI-20 | Kantor 3D: fokus urgensi (ditunda) | C | Run yang difokuskan mengikuti urutan bagian 12.12.5; pilihan manual dihormati; run lain yang lebih mendesak memunculkan pemberitahuan, bukan pindah fokus |
 | FR-UI-21 | Live coding view | M | Klik simpul di mode jaring atau tab Live coding membuka live coding view sesuai bagian 12.11 (pohon file, editor dengan animasi edit, terminal, pikiran kerja, status bar, linimasa putar ulang); read-only; berlabel simulasi |
 | FR-UI-23 | Mode jaring per run | M | Tab Alur punya pilihan Stepper / Jaring; jaring berbentuk bintang dengan Orchestrator di tengah, tanpa garis langsung antar agent; garis berlabel artefak; loop dengan counter; simpul tak terlibat redup; klik simpul membuka live coding view |
