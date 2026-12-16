@@ -1,3 +1,4 @@
+import { ACTOR_NAMES } from "./names";
 /**
  * AI-DLC run state machine (PRD v0.6 §4-§7), shared by the web simulation and the local agent engine.
  * Pure TypeScript: no React, no Next, no Bun, no I/O, no clock. Every transition takes the outcome of a step (a CI
@@ -267,13 +268,13 @@ export type StatusKind = "working" | "waiting" | "parked" | "done" | "rejected";
 export function status(r: RunState): { kind: StatusKind; label: string } {
   switch (r.stage) {
     case "intake": case "triage": return { kind: "working", label: "Orchestrator is triaging" };
-    case "planning": return { kind: "working", label: r.replanning ? "Planner is replanning" : "Planner is writing the Goal Baseline" };
-    case "building": return { kind: "working", label: r.reworks || r.ci ? "Builder is fixing the code" : "Builder is writing code" };
+    case "planning": return { kind: "working", label: r.replanning ? "System Analyst is replanning" : "System Analyst is writing the Goal Baseline" };
+    case "building": return { kind: "working", label: r.reworks || r.ci ? "Software Engineer is fixing the code" : "Software Engineer is writing code" };
     case "ci": return { kind: "working", label: "CI is running" };
-    case "qa": return { kind: "working", label: "QA is checking the work" };
-    case "g1": return { kind: "waiting", label: "Waiting for an Owner (G1)" };
-    case "needsInput": return { kind: "waiting", label: "Waiting for an Owner's answer" };
-    case "verified": return { kind: "waiting", label: r.escalated ? "Waiting for an Approver (G2), escalated" : "Waiting for an Approver (G2)" };
+    case "qa": return { kind: "working", label: "QA Engineer is checking the work" };
+    case "g1": return { kind: "waiting", label: "Waiting for a Product Owner (G1)" };
+    case "needsInput": return { kind: "waiting", label: "Waiting for a Product Owner's answer" };
+    case "verified": return { kind: "waiting", label: r.escalated ? "Waiting for a Tech Lead (G2), escalated" : "Waiting for a Tech Lead (G2)" };
     case "parked": return { kind: "parked", label: "Parked" };
     case "merged": return { kind: "done", label: "Merged" };
     case "rejected": return { kind: "rejected", label: r.closed ? "Closed" : "Rejected" };
@@ -285,8 +286,8 @@ export type StepKey = "request" | "triage" | "planning" | "g1" | "building" | "c
 export type StepState = "done" | "current" | "todo" | "skipped" | "stopped";
 export interface Step { key: StepKey; label: string; actor: Actor; state: StepState; count?: string }
 const STEP_DEFS: readonly [StepKey, string, Actor][] = [
-  ["request", "Request", "Owner"], ["triage", "Triage", "Orchestrator"], ["planning", "Planner", "Planner"], ["g1", "G1", "Owner"],
-  ["building", "Builder", "Builder"], ["ci", "CI", "CI"], ["qa", "QA", "QA"], ["verified", "Verified PR", "Orchestrator"],
+  ["request", "Request", "Owner"], ["triage", "Triage", "Orchestrator"], ["planning", ACTOR_NAMES.Planner.en, "Planner"], ["g1", "G1", "Owner"],
+  ["building", ACTOR_NAMES.Builder.en, "Builder"], ["ci", "CI", "CI"], ["qa", ACTOR_NAMES.QA.en, "QA"], ["verified", "Verified PR", "Orchestrator"],
   ["g2", "G2", "Approver"], ["merge", "Merge", "Orchestrator"],
 ];
 const STEP_AT: Partial<Record<Stage, number>> = { intake: 1, triage: 1, planning: 2, g1: 3, building: 4, ci: 5, qa: 6, verified: 8, merged: 10 };

@@ -147,3 +147,11 @@ describe("the Planner after a reroute", () => {
     expect(text).toContain("The diff touches the high-risk path auth.");
   });
 });
+
+describe("decision 19: agent prompts open with the job name", () => {
+  test("System Analyst, Software Engineer, QA Engineer", () => {
+    expect(SYSTEM.planner.startsWith("You are the System Analyst")).toBe(true);
+    expect(SYSTEM.builder.startsWith("You are the Software Engineer")).toBe(true);
+    expect(SYSTEM.qa.startsWith("You are the QA Engineer")).toBe(true);
+  });
+});

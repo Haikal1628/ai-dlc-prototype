@@ -49,11 +49,11 @@ describe("failure card: six lines on every park", () => {
 
 describe("L1 status line: stage, who acts, who is waited on", () => {
   it("one sentence per state", () => {
-    expect(statusLine(start(LIGHT))).toMatch(/^The Builder is/);
-    expect(statusLine(atG1())).toMatch(/Waiting on an Owner to decide G1/);
+    expect(statusLine(start(LIGHT))).toMatch(/^The Software Engineer is/);
+    expect(statusLine(atG1())).toMatch(/Waiting on a Product Owner to decide G1/);
     expect(statusLine(atCi())).toMatch(/^CI is running/);
     const parked = gateTimeout(gateTimeout(atG1(), T), T);
-    expect(statusLine(parked)).toMatch(/^Parked: .*Waiting on an Owner/);
+    expect(statusLine(parked)).toMatch(/^Parked: .*Waiting on a Product Owner/);
     expect(statusLine(kill(atCi(), { person: "Sari", role: "Admin" }, "stop", T)!)).toMatch(/^Stopped by the kill switch/);
   });
   it("never silent: says when the last event happened", () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { statusLine } from "./status";
 import { budgetStop, buildReady, decideParked, intakeDone, newRun, triaged, waitingOn } from "./run";
 
 /** Design ruling on E5.6 F2: a spend cap stop is the system's, decided by the Admin, never a gate refusal by an agent. */
@@ -15,6 +16,7 @@ describe("budget stop", () => {
     expect(card?.next).toMatch(/^The project Admin decides/);
     expect(r.log.some((e) => e.title === "Gate failed")).toBe(false);
     expect(waitingOn(r)).toBe("Admin");
+    expect(statusLine(r)).toMatch(/Waiting on the Project Admin\.$/);
   });
   it("only the Admin acts on it; resume goes back to the step that was stopped", () => {
     const r = budgetStop(building(), "cap", T);

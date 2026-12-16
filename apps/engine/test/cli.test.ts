@@ -22,8 +22,8 @@ describe("engine CLI (stub agents)", () => {
     expect(sub.exit).toBe(0);
     expect(sub.out).toMatch(/Run 1/);
     const adv = await cli("advance", "1");
-    expect(adv.out).toMatch(/Waiting for an Approver \(G2\)/);
-    expect(adv.out).toMatch(/Now: Waiting on an Approver to decide G2\./);
+    expect(adv.out).toMatch(/Waiting for a Tech Lead \(G2\)/);
+    expect(adv.out).toMatch(/Now: Waiting on a Tech Lead to decide G2\./);
     const self = await cli("g2", "1", "approve", "--as", "Rina:Approver");
     expect(self.exit).toBe(1);
     expect(self.out).toMatch(/requested this run/i);
@@ -46,8 +46,8 @@ describe("engine CLI (stub agents)", () => {
     }
     const adv = await fleet("advance");
     expect(adv.exit).toBe(0);
-    expect(adv.out).toMatch(/a run 1: Waiting for an Approver \(G2\)/);
-    expect(adv.out).toMatch(/b run 2: Waiting for an Approver \(G2\)/);
+    expect(adv.out).toMatch(/a run 1: Waiting for a Tech Lead \(G2\)/);
+    expect(adv.out).toMatch(/b run 2: Waiting for a Tech Lead \(G2\)/);
     expect(adv.out).toMatch(/Wall time: \d+ s/);
     expect((await fleet("g2", "a", "1", "approve", "--as", "Dimas:Approver")).out).toMatch(/Merged/);
     const sum = await fleet("summary");

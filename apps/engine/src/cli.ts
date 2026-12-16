@@ -7,6 +7,7 @@
  * Exit 0 = done, 1 = refused (the reason is printed), 2 = wrong usage.
  */
 import { computeMetrics, HUMAN_WAIT_LABEL, type Metrics } from "@starterkit/shared/aidlc/metrics";
+import { actorName } from "@starterkit/shared/aidlc/names";
 import { statusLine } from "@starterkit/shared/aidlc/status";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -64,10 +65,10 @@ export function describeRun(r: RunState): string {
     `Run ${r.id}: ${r.title}`,
     `Now: ${statusLine(r)}`,
     ...(r.stage === "parked" ? cardLines(r) : []),
-    `Status: ${status(r).label}${who ? ` (turn: ${who})` : ""}${r.parkCause ? `. Parked by: ${r.parkCause}${r.blockedBy ? ` (${r.blockedBy})` : ""}` : ""}`,
+    `Status: ${status(r).label}${who ? ` (turn: ${actorName(who)})` : ""}${r.parkCause ? `. Parked by: ${r.parkCause}${r.blockedBy ? ` (${r.blockedBy})` : ""}` : ""}`,
     `Path: ${r.triage ? `${r.triage.path}. ${r.triage.rule}` : "not triaged yet"}`,
     `Limits this run: CI ${l.ci.used}/${l.ci.max}, rework ${l.rework.used}/${l.rework.max}, replan ${l.replan.used}/${l.replan.max}`,
-    ...steps(r).map((s) => `  ${s.label.padEnd(12)}${s.state}${s.count ? `  ${s.count}` : ""}`),
+    ...steps(r).map((s) => `  ${s.label.padEnd(18)}${s.state}${s.count ? `  ${s.count}` : ""}`),
     ...(r.question && !r.question.answer ? [`Question: ${r.question.text} Options: ${r.question.options.join(" | ")}`] : []),
   ].join("\n");
 }
