@@ -20,6 +20,8 @@ export interface StubScript {
   touchLocked?: boolean;
   /** Paths the Planner names in its default answers (the G1 backstop must flag existing locked tests among them). */
   plannerMentions?: string[];
+  /** What each call reports as spent, in USD; 0 by default (spend caps are tested with it). */
+  cost?: number;
 }
 
 /** A correct Builder change for the sample project: a new function with its own test, the rest untouched. */
@@ -36,10 +38,10 @@ const write = (dir: string, files: Record<string, string>) => {
 };
 const pick = <T>(list: T[] | undefined, attempt: number): T | undefined => (list?.length ? list[Math.min(attempt, list.length) - 1] : undefined);
 const asking = (s: StubScript, by: "Planner" | "Builder", i: AgentInput) => (s.question?.by === by && !i.run.question?.answer ? s.question.q : undefined);
-const ZERO = { cost: 0, ms: 1 };
 const EFFORT = "stub";
 
 export function stubAgents(s: StubScript = {}): Agents {
+  const ZERO = { cost: s.cost ?? 0, ms: 1 };
   return {
     models: { Planner: "stub (no model)", Builder: "stub (no model)", QA: "stub (no model)" },
     async planner(i) {

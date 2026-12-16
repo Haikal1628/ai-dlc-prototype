@@ -98,7 +98,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
       "--append-system-prompt", SYSTEM[role],
       "--output-format", "json", "--json-schema", JSON.stringify(schema),
       "--model", o.model, "--effort", effort,
-      "--max-turns", String(l.turns), "--max-budget-usd", String(l.usd),
+      "--max-turns", String(l.turns), "--max-budget-usd", String(Math.min(l.usd, i.maxUsd ?? l.usd)),
       "--tools", TOOLS[role], "--allowedTools", TOOLS[role],
       "--permission-mode", "dontAsk", "--permission-prompts", "none",
       "--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence",

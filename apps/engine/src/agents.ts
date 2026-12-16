@@ -18,6 +18,8 @@ export interface AgentInput {
   findings: string[];
   /** The last CI round of this run, for a Builder retry and for QA's evidence. */
   ci: CiRun | null;
+  /** The most this call may spend, in USD, when a cap applies (`capped`): a real runner lowers its own limit to it. */
+  maxUsd?: number;
 }
 export interface Finding { criterion: string; met: boolean; evidence: string }
 export interface PlannerOut { meter: Meter; effort?: string; question?: Question; defaults?: string[] }
@@ -37,4 +39,25 @@ export interface Agents {
  */
 export class BudgetStop extends Error {
   override name = "BudgetStop";
+}
+
+/** The CLI's own cap is an estimate that can pass a little: a call is allowed this much less than what is left (E5.6). */
+export const BUDGET_MARGIN_USD = 0.15;
+/** Under this much left (after the margin) no call is made. */
+export const BUDGET_MIN_USD = 0.1;
+
+/**
+ * Spend caps before every agent call (DEC-066, design ruling on WB 5), the guarded-CLI rule: `budget` says what is left
+ * under the tightest cap and the text that names it; less the margin under the minimum is a BudgetStop (the run parks as
+ * the system's budget stop, no call made), else the call gets the rest as its `maxUsd`.
+ */
+export function capped(agents: Agents, budget: (i: AgentInput) => Promise<{ usd: number; stop: string }>): Agents {
+  const guard = <T>(call: (i: AgentInput) => Promise<T>) => async (i: AgentInput): Promise<T> => {
+    const b = await budget(i);
+    const left = b.usd - BUDGET_MARGIN_USD;
+    if (left < BUDGET_MIN_USD) throw new BudgetStop(b.stop);
+    // Whole cents, rounded down; the epsilon keeps 0.6 - 0.15 at 0.45, not 0.44.
+    return call({ ...i, maxUsd: Math.floor(Math.min(i.maxUsd ?? Infinity, left) * 100 + 1e-9) / 100 });
+  };
+  return { models: agents.models, planner: guard((i) => agents.planner(i)), builder: guard((i) => agents.builder(i)), qa: guard((i) => agents.qa(i)) };
 }

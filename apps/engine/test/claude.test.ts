@@ -23,6 +23,17 @@ const input = (over: Partial<AgentInput> = {}): AgentInput => ({ run, dir: "/tmp
 const opt = (v: string[], flag: string) => v[v.indexOf(flag) + 1];
 
 describe("Claude Code adapter (fake runner, no CLI call)", () => {
+  test("a spend cap lowers --max-budget-usd to the call's maxUsd, never raises it", async () => {
+    const { calls, runner } = fake(() => ({ json: { result: "", total_cost_usd: 0, duration_ms: 1, structured_output: { verdict: "PASS", findings: [] } } }));
+    const a = claudeAgents({ runner, model: "sonnet", version: "2.1.348" });
+    await a.qa(input());
+    await a.qa(input({ maxUsd: 0.37 }));
+    await a.qa(input({ maxUsd: 500 }));
+    const own = Number(opt(calls[0]!.args, "--max-budget-usd"));
+    expect(own).toBeGreaterThan(0.37);
+    expect(calls.map((c) => Number(opt(c.args, "--max-budget-usd")))).toEqual([own, 0.37, own]);
+  });
+
   test("every role runs headless, locked down and limited: no permission skipping, no code-running tool", async () => {
     const { calls, runner } = fake(() => ({ json: { result: "", total_cost_usd: 0.1, duration_ms: 900, structured_output: { verdict: "PASS", findings: [{ criterion: "AC-1", met: true, evidence: "src/farewell.ts" }] } } }));
     const a = claudeAgents({ runner, model: "sonnet", version: "2.1.348" });
