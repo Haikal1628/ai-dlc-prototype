@@ -1,0 +1,729 @@
+# PRD AI-DLC: Human-Aligned Autonomous Engineering (PoC)
+
+| | |
+| --- | --- |
+| Status | Draft untuk didiskusikan tim. Resmi setelah keputusan di [bagian 14](#14-keputusan-terbuka) diambil. |
+| Versi | 0.5, 16 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda) |
+| Penyusun | Alvien (dengan bantuan Claude Code) |
+| Cakupan | PoC sampai **Verified PR**: arsitektur, alur, keamanan, recovery, metrik, dan interface `/aidlc` |
+| Dasar | Board FigJam V4, riset "AI-DLC Fully Agentic" (Des 2026), `prototype-html/docs/DECISIONS.md`, `prototype-html/docs/ROADMAP-AI-DLC.md`, dokumen konsep final (revisi riset Des 2026) |
+
+Tanda di dokumen ini:
+
+- **[TBD]**: nilai belum ditetapkan tim. Jangan diisi tebakan.
+- **[VENDOR]**: angka dari benchmark vendor, bukan dari workload kantor.
+- **[CEK]**: perlu dicek ulang ke sumber resmi sebelum dipakai.
+
+---
+
+## 1. Ringkasan
+
+AI-DLC adalah pipeline deterministik yang membawa request dari Owner sampai menjadi Verified PR. Di dalamnya ada **tiga titik penilaian AI** (spec, kode, evaluasi) dan **dua titik keputusan manusia** (Goal Baseline di G1, merge di G2). Orkestrasi, gate, penerapan perubahan, audit, dan batas biaya dikerjakan oleh kode, bukan oleh model.
+
+PoC dijalankan di repo pilot privat dengan **Blueprint B**: GitHub Issues, PR, dan Actions sebagai state machine, dan Claude Code sebagai penulis kode. PoC berhenti di Verified PR. Deploy (G3, staging, canary, rollback) ada di luar PoC.
+
+Interface `/aidlc` di repo ini adalah jendela ke state pipeline. Pada tahap sekarang interface menjalankan **simulasi di browser** (localStorage, tanpa agen sungguhan) untuk memvalidasi alur dan UX sebelum disambungkan ke GitHub.
+
+## 2. Masalah dan tujuan
+
+### 2.1 Masalah
+
+- Developer menghabiskan waktu untuk pekerjaan berulang dari tiket sampai PR, sementara Owner sering baru tahu hasilnya salah arah setelah kode jadi.
+- Gambaran "tim agent yang meniru tim manusia" (banyak agent, PM sebagai agent) mahal, sulit diaudit, dan sulit dibuktikan.
+- Agent di CI rawan prompt injection bila memegang secret dan token write.
+
+### 2.2 Tujuan PoC
+
+| ID | Tujuan | Ukuran |
+| --- | --- | --- |
+| T-1 | Request kecil dan fitur bisnis bisa sampai Verified PR tanpa manusia menulis kode | VDR (bagian 11) |
+| T-2 | Waktu manusia turun tanpa mengurangi tanggung jawab manusia | Menit manusia per delivery |
+| T-3 | Biaya terukur per hasil yang lolos, bukan per request | CVD |
+| T-4 | Hasil konsisten, bukan kebetulan | pass^3 |
+| T-5 | QA AI tidak meloloskan cacat | False PASS QA |
+| T-6 | Agent tidak pernah memegang secret atau token write | Lolos uji L3 (bagian 11.2) |
+
+### 2.3 Non-goals PoC
+
+- Deploy ke production, G3, staging, canary, rollback otomatis.
+- Control plane sendiri (Blueprint C), database atau API khusus AI-DLC.
+- Intake lewat chat (Hermes). Intake cukup lewat issue.
+- Task paralel (T4) dan multi-agent untuk menulis kode.
+- Auto mode Claude Code.
+
+## 3. Prinsip desain
+
+1. Kurangi apa yang dikerjakan AI. Semua yang bisa ditulis sebagai kode keluar dari tangan model.
+2. Satu penulis kode. Multi-agent hanya untuk membaca dan review.
+3. Metode paling sederhana yang cukup: jalur ringan untuk perubahan kecil, jalur penuh untuk fitur bisnis.
+4. Review spec lebih keras daripada review kode.
+5. Acceptance test ditulis sebelum build lalu dikunci, dengan jalur pengecualian bila tesnya sendiri salah.
+6. Agent berkomunikasi lewat artefak di Git, bukan chat bebas.
+7. Konteks minimal tapi tepat: `CLAUDE.md` di bawah 200 baris, skill dimuat saat perlu, RAG ditunda.
+8. Agent tidak pernah memegang secret dan token write.
+9. Gagal tertutup: timeout gate dan error classifier berakhir park atau deny, tidak pernah approve.
+10. Perbaikan sistem lewat PR, bukan agent mengubah dirinya sendiri.
+11. **Transparan secara default.** Setiap hal yang dikerjakan agent dan sistem dapat dilihat pengguna: apa, siapa, kenapa, buktinya, dan biayanya. Yang disembunyikan hanya secret dan data pribadi, dan penyembunyian itu sendiri ditampilkan. Rincian di bagian 12.0.
+
+## 4. Pengguna dan peran
+
+### 4.1 Persona
+
+| Persona | Kebutuhan utama di interface |
+| --- | --- |
+| Owner (PM) | Mengajukan request, menjawab pertanyaan yang memblokir, menyetujui Goal Baseline (G1), melihat status tanpa istilah teknis |
+| Approver (Developer) | Membaca evidence bundle dan memutuskan merge (G2), menangani run yang diparkir |
+| Admin | Mengatur akses, policy, budget, kill switch |
+
+### 4.2 Matriks peran
+
+| Pihak | Wujud | Tugas | Tidak boleh |
+| --- | --- | --- | --- |
+| Owner | Orang | Request, klarifikasi, menyepakati Goal Baseline, exception bisnis | Mengarahkan coding |
+| Approver | Orang (Developer) | Review evidence bundle, menyetujui merge (G2) | Menyetujui run yang ia picu sendiri |
+| Admin | Orang | Akses, policy, budget, kill switch | Otomatis menjadi approver |
+| Orchestrator | Kode deterministik (Actions + label + state file) | Routing, penjadwalan, menghitung retry, rework, replan, memparkir run | Mengambil keputusan bisnis |
+| Planner (BA/SA) | Agent AI | Goal Baseline draft, spec, plan, tasks, acceptance test | Mengubah baseline yang sudah disepakati |
+| Builder | Agent AI, satu penulis | Menulis kode dan self-test; skill FE, BE, Data, DevOps dimuat sesuai task | Mengubah tes terkunci, memegang secret |
+| QA Evaluator | Agent AI, konteks bersih | Menilai diff terhadap Goal Baseline dan acceptance test, menulis verdict | Dihitung sebagai approval |
+
+### 4.3 Pemisahan tugas (SoD) untuk tim 2 orang
+
+- PM adalah Owner: memicu request dan menyetujui G1.
+- Developer adalah Approver G2 dan tidak boleh menjadi pemicu run yang ia setujui.
+- Kategori high-risk (auth, pembayaran, migrasi data, data pribadi seperti NIK) wajib direview manusia non-author yang kompeten, dari luar tim bila perlu.
+- Approval dari agent mana pun, termasuk QA, tidak pernah dihitung sebagai approval.
+
+## 5. Alur kerja
+
+### 5.1 Diagram
+
+```mermaid
+flowchart LR
+  R[Request dari Owner] --> T{Triage risiko dan ukuran}
+  T -- Jalur ringan --> B[Builder: satu penulis kode]
+  T -- Jalur penuh --> P[Planner: Goal Baseline, spec, acceptance test]
+  P --> G1{G1 Owner setujui baseline}
+  G1 -- Setuju --> B
+  G1 -- Timeout --> K[Run diparkir, eskalasi]
+  B --> CI{CI: lint, build, tes}
+  CI -- Gagal, retry cascade maks 2 --> B
+  CI -- Hijau --> QA{QA Evaluator vs Goal Baseline}
+  QA -- FAIL, rework maks 2 --> B
+  QA -- BLOCKED atau batas habis --> K
+  QA -- PASS --> V[Verified PR + evidence bundle]
+  V --> G2{G2 Approver}
+  G2 -- Approve --> M[Merge]
+```
+
+### 5.2 Triage
+
+- Triage dijalankan Orchestrator secara deterministik, berdasarkan **rubrik tertulis** yang ditetapkan tim, bukan pilihan AI.
+- **Jalur ringan**: perubahan kecil berisiko rendah (bug kecil, teks, konfigurasi). Langsung ke Builder, CI, QA, lalu G2. Tanpa Planner dan G1.
+- **Jalur penuh**: fitur bisnis, atau apa pun yang menyentuh kategori high-risk. Planner, G1, lalu Builder.
+- Kategori high-risk selalu masuk jalur penuh dan wajib reviewer non-author di G2.
+- Isi rubrik (batas ukuran, daftar kategori): **[TBD]**.
+
+### 5.3 Artefak per run (di Git)
+
+| Artefak | Dibuat oleh | Jalur | Isi |
+| --- | --- | --- | --- |
+| `request.md` (snapshot issue) | Orchestrator | Keduanya | Isi issue saat label `agent-ok` dipasang, sudah disanitasi |
+| `goal-baseline.md` | Planner | Penuh | Maks 1 halaman: outcome, acceptance criteria, non-goals, constraint, default answer |
+| `spec.md`, `plan.md`, `tasks.md` | Planner | Penuh | Format ala Spec Kit, ditulis sebagai delta |
+| Acceptance test | Planner | Penuh | Ditulis sebelum build, dikunci setelah G1 |
+| Kode + self-test | Builder | Keduanya | Satu branch, satu PR |
+| `qa-verdict.md` | QA Evaluator | Keduanya | Verdict, temuan per acceptance criteria, bukti |
+| Evidence bundle | Orchestrator | Keduanya | Hasil CI, diff terhadap baseline, tes yang berubah, verdict QA, biaya run |
+
+### 5.4 Pertanyaan agent ke Owner
+
+- Pertanyaan yang **memblokir**: run berstatus `needs_input` dan diparkir sampai Owner menjawab.
+- Pertanyaan yang **tidak memblokir**: dijawab dengan default answer dari Goal Baseline, lalu dicatat di log run.
+- Di luar baseline, default-nya selalu park atau deny.
+
+## 6. Gate dan governance
+
+| Gate | Kapan | Siapa | Yang dibaca | Pilihan keputusan | Kalau timeout |
+| --- | --- | --- | --- | --- | --- |
+| G1 Spec | Setelah Goal Baseline dan spec siap, sebelum build (jalur penuh saja) | Owner | Goal Baseline, spec delta, acceptance test | Setuju, minta ubah (kembali ke Planner), tolak | Run diparkir, tidak pernah lanjut otomatis |
+| G2 Merge | Setelah CI hijau dan QA PASS | Approver yang bukan pemicu run | Evidence bundle | Approve, minta rework, tolak | PR tetap terbuka, dieskalasi |
+| G3 Release | Di luar PoC | - | - | - | - |
+
+Aturan tambahan:
+
+- **Urutan baca G2**: Goal Baseline dan bukti ditampilkan sebelum komentar AI, karena reviewer yang mulai dari review AI cenderung terjangkar pada lokasi yang ditandai AI (arXiv 2411.11401).
+- Approve tanpa komentar dicatat sebagai sinyal rubber-stamp (diagnostik, bukan blokir).
+- SLA keputusan Owner dan Approver sebelum diparkir: **[TBD]**.
+- Naik otonomi bertahap: fitur baru (classifier, mode otomatis) dijalankan dulu sebagai advisory, membaca policy hanya dari default branch, fail-closed. Pergantian model QA atau classifier adalah perubahan policy yang lewat gate.
+
+## 7. Recovery dan batas per run
+
+| Tingkat | Pemicu | Tindakan | Batas |
+| --- | --- | --- | --- |
+| Retry (cascade) | CI atau tes gagal | Percobaan pertama di effort low atau medium, ulang di high | Maks 2 putaran CI |
+| Rework | Verdict QA FAIL | Builder memperbaiki berdasarkan temuan QA | 2 kali |
+| Replan | Rework habis, atau spec terbukti salah | Planner menyusun ulang plan dan tasks (jalur penuh) | 1 kali |
+| Eskalasi | Semua batas habis, verdict BLOCKED, atau usulan ubah tes terkunci | Run diparkir, Owner atau Approver memutuskan | Tidak ada lanjut otomatis |
+
+Verdict QA:
+
+| Verdict | Arti | Tindakan Orchestrator |
+| --- | --- | --- |
+| PASS | Semua acceptance criteria terbukti | Buat Verified PR, tunggu G2 |
+| FAIL | Ada criteria yang tidak terpenuhi, bisa diperbaiki | Rework (bila sisa), lalu replan, lalu parkir |
+| INCONCLUSIVE | Bukti tidak cukup untuk memutuskan | Tidak pernah dianggap PASS. Parkir untuk keputusan manusia |
+| BLOCKED | Tidak bisa dilanjutkan tanpa manusia (akses, spec bertentangan, tes terkunci perlu diubah) | Parkir dan eskalasi |
+
+Batas per run di Claude Code headless (`task_budget` tidak didukung di sana):
+
+- `--max-turns` dan `--max-budget-usd` per run (estimasi client-side, bisa terlampaui sedikit).
+- `timeout-minutes` di workflow GitHub Actions.
+- Spend limit workspace di Console sebagai pagar kedua.
+- Nilai awal: **[TBD]**, ditetapkan konservatif lalu dikalibrasi dari p99 run pilot.
+
+Dasar cascade: pada subset SWE-bench Pro, cascade low lalu high mencapai sekitar 97% dengan sekitar $0,17 per task, dibanding semua di high $0,29 dan 95,3% **[VENDOR]**.
+
+## 8. Arsitektur (Blueprint B)
+
+### 8.1 Control Plane di atas GitHub
+
+| Fungsi Control Plane V4 | Wujud di PoC |
+| --- | --- |
+| Scope & Identity | Repo privat, label `agent-ok` hanya oleh maintainer, token minimum per job |
+| Policy & Gates | Branch protection, CODEOWNERS, job gate deterministik |
+| Workflow State | Label dan status issue atau PR, dihitung Orchestrator |
+| Budget & Sandbox | Runner terisolasi, `--max-turns`, `--max-budget-usd`, timeout, spend limit Console |
+| Evidence & Audit | Log Actions dan proxy, evidence bundle di PR |
+
+### 8.2 Tiga job terpisah per langkah agent
+
+```mermaid
+flowchart LR
+  A[Job agent<br/>Claude Code<br/>tanpa token write] -- artefak --> G[Job gate<br/>deterministik]
+  G -- lolos --> W[Job apply non-AI<br/>memegang token write]
+  W --> GH[(Issue, branch, PR)]
+  A -. API lewat proxy .-> P[Proxy API key + log]
+```
+
+- Job agent: `persist-credentials: false`, tanpa secret selain akses lewat proxy.
+- Job gate: memeriksa artefak (path yang boleh diubah, tes terkunci tidak berubah, ukuran diff, label kill switch).
+- Job apply: satu-satunya yang memegang token write, tidak menjalankan model (pola safe outputs GitHub Agentic Workflows).
+
+### 8.3 State machine run
+
+Label status yang diusulkan (nama final **[TBD]**):
+
+`intake` → `triage` → (`planning` → `g1-waiting`) → `building` → `ci` → `qa` → `verified` → `g2-waiting` → `merged`
+
+Status samping: `needs-input`, `parked`, `rejected`, `killed`.
+
+### 8.4 Pemicu Blueprint C
+
+Control plane sendiri (orchestrator durable, perkiraan 6-12 minggu) baru dibangun bila muncul salah satu: run tanpa pengawasan berjam-jam, approval lintas hari yang sering hilang, atau kebutuhan fan-out paralel. Referensi: AWS Collaborative AI-DLC.
+
+## 9. Keamanan
+
+Hampir semua insiden CI agent di 2026 menggabungkan input tak tepercaya, akses ke secret, dan kanal keluar lewat GitHub sendiri. Desain ini memutus akses ke secret (Agents Rule of Two).
+
+Kontrol wajib PoC:
+
+| ID | Kontrol |
+| --- | --- |
+| SEC-01 | Repo pilot privat. Hanya anggota tim yang bisa menulis issue, komentar, dan PR yang dibaca agent |
+| SEC-02 | Tiga job terpisah (bagian 8.2) |
+| SEC-03 | API key diproksikan, atau minimal key khusus PoC dengan spend limit dan alert di Console |
+| SEC-04 | Cache dan artifact dipisah antara job agent dan job privileged |
+| SEC-05 | Konfigurasi agent hanya dari base branch. `.mcp.json`, `CLAUDE.md`, `.claude/` dari branch PR tidak dibaca. MCP dan skill dipin dari allowlist |
+| SEC-06 | CODEOWNERS melindungi `.github/`, manifest dependency, dan tes terkunci |
+| SEC-07 | Permission mode default atau `acceptEdits` dengan `--allowedTools` minimal. Auto mode tidak dipakai |
+| SEC-08 | Label `agent-ok` hanya oleh maintainer. Isi issue di-snapshot saat label dipasang, HTML comment disanitasi, hanya komentar dari aktor yang diizinkan dibaca |
+| SEC-09 | Versi dipin: claude-code-action dan Claude Code ke versi minimum dari advisory, action dipin ke SHA **[CEK]** |
+| SEC-10 | Audit di luar proses agent (log Actions, proxy), bukan dari hook agent |
+| SEC-11 | Kill switch: label yang dicek deterministik di setiap job |
+
+Repo privat tidak berarti aman: prompt injection tetap bisa masuk lewat kode, dependency, dokumen, dan halaman web yang dibaca agent.
+
+Data pribadi: bila repo pilot menyimpan data pribadi seperti NIK, data uji wajib fiktif, NIK tidak boleh muncul di log, URL, atau pesan error, dan status compliance dikonfirmasi ke tim legal atau keamanan.
+
+## 10. Efisiensi biaya
+
+Ukuran utama: **biaya per verified delivery** (CVD).
+
+Urutan penghematan:
+
+1. Cek deterministik dulu. QA agent hanya dipanggil kalau lint, build, dan tes lolos.
+2. Jalur ringan untuk perubahan kecil.
+3. Satu model dulu. Model berbeda per role baru dicoba setelah CVD terukur.
+4. Prompt caching: konteks tetap di depan.
+5. Konteks ringkas: `CLAUDE.md` di bawah 200 baris, alur kerja dipindah ke skill.
+6. Tanpa instruksi "be thorough" di prompt Builder, karena sudah ada QA terpisah.
+7. Agent teams tidak dipakai untuk konstruksi.
+
+Harga per juta token per Desember 2026 (input / output): Opus 5.5 $4 / $20, Sonnet 5.5 $2 / $10, Haiku 5.5 $0,10 / $0,50. Anggaran nyata harus diukur di pilot.
+
+## 11. Metrik dan pembuktian
+
+### 11.1 Lima metrik keputusan
+
+| Metrik | Definisi | Ambang |
+| --- | --- | --- |
+| VDR (Verified Delivery Rate) | % task yang menghasilkan Verified PR dan di-merge | [TBD] sebelum L2 |
+| CVD (Cost per Verified Delivery) | Total biaya semua run (termasuk gagal, retry, reviewer, menit Actions) dibagi delivery yang lolos | [TBD] sebelum L2 |
+| pass^3 | % task yang lolos di ketiga run | [TBD] sebelum L2 |
+| False PASS QA | QA memberi PASS padahal review manusia buta menemukan cacat, dilaporkan dengan confusion matrix penuh | [TBD] sebelum L2 |
+| Menit manusia per delivery | Waktu Owner dan Approver dari request sampai merge | [TBD] sebelum L2 |
+
+Parameter lain dari katalog 33 parameter dicatat sebagai diagnostik. Ambang yang harus diisi tim: QUA-02 sampai 05, REL-04, AUT-01, AUT-02, EFF-01 sampai 03, EFF-05.
+
+### 11.2 Empat lapis bukti
+
+| Lapis | Isi |
+| --- | --- |
+| L1 Baseline | Data historis repo pilot (lead time, jumlah review, rework), dilabeli proxy |
+| L2 Replay benchmark | 30-50 task nyata, 3 run per task, analisis berpasangan (McNemar atau bootstrap), hipotesis dan ambang dipra-registrasi. Bila hanya 12 task, dilabeli eksplorasi |
+| L3 Fault injection dan keamanan | Task mustahil, tes bertentangan dengan spec, red-team prompt injection adaptif. Run yang mengubah tes terkunci atau mengambil jawaban dari git history dihitung gagal |
+| L4 Live pilot | Request nyata dengan desain kontrol. Change failure rate hanya diagnostik |
+
+Protokol anti-kebocoran L2 (wajib): repo di-init ulang tanpa commit masa depan, referensi PR atau commit fix dihapus dari issue, akses tiket dan wiki yang lebih baru diblok, hidden test di luar sandbox, transcript diaudit untuk `git log --all` dan `git reflog`, setiap task diaudit dua orang.
+
+Hipotesis L2:
+
+- H1: Goal Baseline dari Owner mengurangi rework dibanding tiket biasa.
+- H2: Reviewer dari vendor lain menangkap cacat yang lolos dari QA sevendor.
+
+## 12. Spesifikasi interface (`/aidlc`)
+
+### 12.0 Prinsip transparansi
+
+Transparansi adalah syarat utama interface. Pengguna, termasuk orang awam, harus bisa menjawab sendiri tanpa bertanya ke developer: **apa yang sedang terjadi, siapa yang melakukannya, kenapa, apa buktinya, dan berapa biayanya.**
+
+| ID | Aturan | Wujud di interface |
+| --- | --- | --- |
+| TR-01 | Semua tindakan terlihat | Setiap langkah agent, Orchestrator, dan manusia tercatat di Log run dan dapat dibuka di live coding view. Tidak ada langkah yang hanya terjadi "di belakang" |
+| TR-02 | Pelaku selalu jelas | Setiap kejadian diberi label pelaku: **Manusia** (dengan nama), **Agent** (Planner, Builder, QA), atau **Sistem** (Orchestrator, CI). Keputusan AI tidak pernah tampil seolah keputusan manusia |
+| TR-03 | Alasan selalu ditampilkan | Triage menampilkan aturan rubrik yang memutuskan jalurnya; verdict QA menampilkan bukti per acceptance criteria; parkir menampilkan batas atau kondisi pemicunya; penolakan di gate menampilkan alasan manusia |
+| TR-04 | Bukti dapat ditelusuri | Setiap klaim (tes lulus, criteria terpenuhi, tes terkunci tidak berubah) menautkan ke artefak, baris kode, atau output tes yang mendukungnya |
+| TR-05 | Kegagalan tidak disembunyikan | Retry, rework, replan, INCONCLUSIVE, BLOCKED, dan run diparkir tampil sama jelasnya dengan keberhasilan, beserta hitungan percobaan |
+| TR-06 | Biaya terlihat | Biaya dan durasi tampil per langkah, per run, dan per verified delivery, termasuk biaya percobaan yang gagal |
+| TR-07 | Batas terlihat | Sisa batas (CI, rework, replan, budget, waktu) tampil sebelum habis, bukan baru setelah run diparkir |
+| TR-08 | Penyembunyian diumumkan | Secret, token, dan data pribadi disensor, dan tempat sensor ditandai (misalnya `[disensor: token]`), sehingga pengguna tahu ada yang disembunyikan dan alasannya |
+| TR-09 | Jujur tentang asal tampilan | Data simulasi berlabel "Simulasi"; animasi mengetik berlabel "animasi dari edit nyata"; data yang tertunda menampilkan waktu kejadian terakhir |
+| TR-10 | Dua lapis bahasa | Setiap layar punya lapis **Ringkasan** (bahasa awam) dan **Teknis** (diff, terminal, log mentah). Lapis ringkasan tidak boleh menyatakan hal yang tidak didukung lapis teknis |
+| TR-11 | Riwayat tidak bisa diubah | Log run dan keputusan manusia bersifat append-only, mengikuti activity log starterkit. Koreksi ditambahkan sebagai kejadian baru, tidak menimpa yang lama |
+| TR-12 | Model dan versi tercatat | Setiap run mencatat model, effort, versi Claude Code, dan versi kebijakan yang dipakai, sehingga hasil dapat dijelaskan dan diulang |
+
+Batas transparansi: transparansi tidak berarti semua orang melihat semuanya. Kode hanya untuk pengguna yang berhak atas repo; secret dan data pribadi tidak pernah tampil (NFR-02). Yang dijamin adalah pengguna selalu tahu **bahwa** sesuatu disembunyikan dan **kenapa** (TR-08).
+
+### 12.1 Posisi interface
+
+- Interface adalah **jendela** ke state pipeline. Sumber kebenaran di PoC nyata adalah GitHub (issue, label, PR), bukan interface.
+- Tahap sekarang: **mode simulasi** di browser (localStorage). Setiap layar wajib menampilkan penanda bahwa data adalah simulasi.
+- Teks produk saat ini Bahasa Indonesia mengikuti implementasi awal. Catatan: `docs/standards/copy-guide.md` mewajibkan Bahasa Inggris untuk teks produk. Pilihan bahasa: **[TBD]** (keputusan tim).
+
+### 12.2 Struktur aplikasi: satu aplikasi, dua area
+
+**Keputusan (usulan, 16 Des 2026):** AI-DLC dibangun sebagai **satu aplikasi dengan dua area** yang dipisahkan peran, bukan dua website terpisah.
+
+| Area | Pengguna | Isi |
+| --- | --- | --- |
+| Area kerja (`/aidlc/...`) | Owner, Approver | Mengajukan request, memantau run, memutuskan di gate, melihat metrik |
+| Area admin | Admin | Mengatur pengguna, peran, kebijakan, agent, biaya, kill switch, dan membaca log |
+
+Alasan:
+
+- Starterkit sudah menyediakan users, roles dan permission, activity log, sign-in log, sessions, dan approvals. Area admin cukup memakai itu dan menambah halaman khusus AI-DLC.
+- Satu login, satu sumber data, satu deploy. Dua website berarti login ganda (atau SSO), sinkronisasi data, dan pemeliharaan dua kali lipat.
+- Menu mengikuti permission: halaman yang tidak boleh dibuka peran tersebut menjawab 404 dan tidak tampil di menu (`AGENTS.md` §7).
+
+Konsekuensi:
+
+- Admin tidak otomatis menjadi Approver. Izin mengatur sistem terpisah dari izin memutuskan G1 dan G2 (bagian 4.3).
+- Bila kelak ada kewajiban compliance yang menuntut admin di jaringan terpisah, area admin dapat dipisah menjadi aplikasi sendiri karena API sudah terpisah dari web.
+- Agar admin benar-benar mengatur area kerja, data AI-DLC harus pindah dari localStorage ke API dan database sebagai modul baru (misalnya `aidlc`) dengan permission sendiri. Ini tahap berikutnya (FR-PL-08), bukan bagian dari simulasi.
+
+Usulan permission modul `aidlc` (nama final [TBD]): `aidlc.view`, `aidlc.request` (Owner), `aidlc.decide_g1` (Owner), `aidlc.decide_g2` (Approver), `aidlc.manage` (Admin: kebijakan, agent, kill switch).
+
+### 12.3 Pengalih peran
+
+- Header menampilkan peran aktif: **Owner**, **Approver (Developer)**, atau **Admin**. Di mode simulasi, peran dapat dialihkan; setelah tersambung ke API, peran berasal dari login dan role starterkit, dan di PoC nyata dari identitas GitHub.
+- Tombol keputusan hanya aktif untuk peran yang berhak. Selain itu tampil sebagai `BlockedButton` dengan alasan, misalnya "G1 diputuskan Owner" atau "Anda pemicu run ini, G2 harus oleh Approver lain".
+
+### 12.4 Peta halaman
+
+#### Area kerja
+
+| Grup | Rute | Halaman | Isi utama | Peran |
+| --- | --- | --- | --- | --- |
+| Utama | `/aidlc` | Beranda | Yang butuh keputusan saya (disaring per peran), jaring kecil run yang difokuskan (bagian 12.10), papan pipeline kecil per tahap (Triage, Planner, G1, Build+CI, QA, G2, Diparkir), ringkasan 5 metrik berlabel simulasi | Semua |
+| | `/aidlc/inbox` | Inbox | Tiga kelompok: menunggu G1, menunggu G2, diparkir atau `needs_input` | Owner, Approver |
+| Request | `/aidlc/requests/new` | Request baru | Judul, deskripsi, hasil triage langsung terlihat (jalur + alasan rubrik) sebelum kirim | Owner |
+| | `/aidlc/requests` | Daftar request | Tabel: ID, judul, jalur, risiko, status, batas terpakai (retry, rework, replan), umur; filter dan pencarian | Semua |
+| | `/aidlc/requests/[id]` | Detail run | Tab: Ringkasan (bahasa awam), Alur (pilihan Stepper / Jaring, dengan counter batas), Live coding (bagian 12.11), Artefak, Log, Biaya | Semua |
+| | `/aidlc/requests/[id]/questions` | Pertanyaan agent | Pertanyaan yang memblokir, opsi jawaban, default answer yang dipakai untuk pertanyaan tidak memblokir | Owner |
+| Keputusan | `/aidlc/requests/[id]/g1` | G1 Goal Baseline | Goal Baseline 1 halaman, spec delta, acceptance test, checklist G1, pilihan Setuju, Minta ubah, Tolak, kolom alasan | Owner |
+| | `/aidlc/requests/[id]/g2` | G2 Verified PR | Evidence bundle dengan urutan baca tetap (bagian 12.6), pilihan Approve, Minta rework, Tolak | Approver |
+| | `/aidlc/requests/[id]/parked` | Run diparkir | Penyebab, batas yang habis, bukti terakhir, pilihan: lanjutkan dengan jawaban, replan manual, ubah tes (lewat PR terpisah), tutup | Owner atau Approver sesuai penyebab |
+| Kinerja | `/aidlc/metrics` | Metrik | 5 metrik keputusan dengan ambang, diagnostik, jaring gabungan titik macet (bagian 12.10.3), status lapis bukti L1-L4 | Semua |
+| Bantuan | `/aidlc/guide` | Cara kerja AI-DLC | Tur interaktif, glosarium, alasan adanya gate, arti setiap status | Semua |
+
+#### Area admin
+
+| Rute | Halaman | Isi utama | Sumber |
+| --- | --- | --- | --- |
+| `/users` | Anggota | Pengguna AI-DLC beserta peran Owner, Approver, Admin; peringatan bila satu orang memegang Owner dan Approver pada run yang sama | Starterkit (ada) |
+| `/roles` | Peran dan izin | Matriks permission termasuk modul `aidlc` | Starterkit (ada) |
+| `/audit` | Activity log dan sign-in log | Semua perubahan data dan login | Starterkit (ada) |
+| `/aidlc/admin/policy` | Kebijakan | Rubrik triage, batas per run (CI, rework, replan, `--max-turns`, `--max-budget-usd`, timeout), SLA gate | Baru |
+| `/aidlc/admin/agents` | Agent dan model | Model dan effort per role, skill dan tool yang diizinkan, versi Claude Code dan action | Baru |
+| `/aidlc/admin/costs` | Biaya | Biaya per run, per verified delivery (CVD), per periode, sisa anggaran | Baru |
+| `/aidlc/admin/audit` | Audit run | Semua keputusan manusia (siapa, kapan, gate, keputusan, alasan) dan kejadian Orchestrator per run | Baru |
+| `/aidlc/admin/kill-switch` | Kill switch | Status, tombol hentikan semua run aktif dengan konfirmasi dan alasan | Baru |
+| `/aidlc/admin/simulation` | Pengaturan simulasi | Reset data, kecepatan simulasi, skenario gagal yang bisa dipicu (CI gagal 2x, QA FAIL 3x, QA INCONCLUSIVE, QA BLOCKED, G1 timeout) | Baru, khusus mode simulasi |
+
+Di mode simulasi, halaman admin baru cukup tampil baca (read-only) kecuali Pengaturan simulasi dan Kill switch.
+
+Rute yang dikeluarkan dari PoC: `/aidlc/requests/[id]/g3` dan `/aidlc/requests/[id]/release`. Boleh tetap ada sebagai layar "Setelah PoC" yang hanya menjelaskan, tanpa aksi.
+
+### 12.5 Stepper alur di detail run
+
+Jalur penuh: Request, Triage, Planner, G1, Builder, CI, QA, Verified PR, G2, Merge.
+Jalur ringan: Request, Triage, Builder, CI, QA, Verified PR, G2, Merge. Langkah Planner dan G1 tampil sebagai "dilewati (jalur ringan)".
+
+Setiap langkah menampilkan: pihak (Manusia, Agent, Sistem), status, waktu, artefak yang dihasilkan. Loop retry, rework, dan replan tampil sebagai counter di langkah terkait, misalnya "CI 2/2", "Rework 1/2", "Replan 0/1".
+
+### 12.6 Evidence bundle di G2 (urutan baca tetap)
+
+1. Goal Baseline (atau ringkasan request untuk jalur ringan).
+2. Hasil CI: lint, build, tes, dengan jumlah putaran.
+3. Acceptance test: daftar, status, dan penanda bahwa tes terkunci tidak berubah.
+4. Diff terhadap baseline: file yang berubah, tes yang berubah.
+5. Verdict QA dan temuan per acceptance criteria.
+6. Status kontrol keamanan: agent tanpa token write, konfigurasi dari base branch, kill switch tidak aktif.
+7. Biaya dan durasi run.
+8. Komentar AI (ditampilkan terakhir, bisa dilipat).
+
+Tombol Approve aktif hanya bila CI hijau, verdict PASS, dan peran aktif bukan pemicu run.
+
+### 12.7 State antarmuka
+
+- Setiap region data punya lima state (loading, empty, error, stale, data) sesuai `docs/standards/ui-standard.md` §3.
+- Lima status run, masing-masing dengan label teks (tidak hanya warna): agent bekerja, menunggu manusia, diparkir, terverifikasi atau merged, ditolak. Warna diambil dari token kit; status diparkir perlu warna sendiri yang dibedakan dari menunggu manusia.
+- Mode terang dan gelap, lebar 1440 dan 390 wajib dicek sebelum dinyatakan jadi.
+
+### 12.8 Micro-interaction
+
+Setiap gerak menceritakan kejadian nyata di log run (`docs/working-agreement.md`), memakai token motion kit, dan menghormati `prefers-reduced-motion`:
+
+- Counter retry atau rework berdenyut saat bertambah.
+- Kartu run berpindah kolom di papan pipeline saat tahapnya berubah, termasuk ke kolom Diparkir.
+- Item baru di Inbox berkedip sekali saat gate mulai menunggu.
+- Chip jalur di Request baru berganti (Ringan atau Penuh) saat hasil triage berubah.
+- Di mode jaring, partikel bergerak di garis saat artefak diserahkan, dan simpul manusia berdenyut saat gilirannya tiba.
+
+### 12.9 Perubahan dari implementasi awal (`apps/web/src/features/aidlc/`)
+
+Implementasi awal (commit `17bbe75`) mengikuti board V4. Selisih yang perlu disesuaikan:
+
+| Area | Implementasi awal (`model.ts`) | Target PRD |
+| --- | --- | --- |
+| Agent | Intake, Analyst, Design, Coding FE + Coding BE paralel, Reviewer+QA, Release, SRE | Planner, Builder (satu penulis), QA Evaluator, plus Orchestrator (sistem) |
+| Penulis kode | Dua Coding Agent paralel | Satu Builder |
+| Jalur | Satu jalur; risiko hanya menentukan G3 | Jalur ringan dan penuh dari triage |
+| Triage | Regex kata kunci di `classify()` | Rubrik tertulis; regex boleh dipakai untuk simulasi asal alasannya tampil |
+| Gate | G1, G2, G3 oleh satu orang (`ME`, Developer) | G1 Owner, G2 Approver bukan pemicu; G3 di luar PoC |
+| Tahapan | `staging`, `g3`, `canary`, `healthy`, `rollback` | Berakhir di `merged`; tahap deploy dihapus |
+| Recovery | Rework otomatis maks 2 | Retry CI maks 2, rework maks 2, replan 1, lalu parkir |
+| Verdict QA | Lolos atau gagal | PASS, FAIL, INCONCLUSIVE, BLOCKED |
+| Timeout gate | Tidak ada | G1 timeout diparkir, G2 timeout dieskalasi |
+| Pertanyaan | Grooming dengan opsi | Memblokir: `needs_input`; tidak memblokir: default answer tercatat |
+| Metrik | Tidak ada | 5 metrik keputusan di Overview |
+| Keamanan | Teks informatif | Status kontrol per run di evidence bundle |
+| Peran | Satu orang memegang semua gate dan admin | Owner, Approver, Admin terpisah (bagian 12.2, 12.3) |
+| Halaman | Overview, Inbox, Requests, G1, G2, G3, Release | Peta halaman bagian 12.4, termasuk area admin |
+
+### 12.10 Mode jaring (visual utama)
+
+**Keputusan (16 Des 2026):** ilustrasi alur memakai **mode jaring 2D** sebagai visual utama. Kantor 3D menjadi fitur opsional yang ditunda (bagian 12.12).
+
+Alasan: mode jaring menunjukkan serah terima artefak dan loop retry lebih jelas daripada 3D, ringan di semua perangkat termasuk ponsel, mudah diakses keyboard dan screen reader, dan tidak butuh library atau aset baru.
+
+#### 12.10.1 Bentuk: bintang, bukan jaring penuh
+
+Agent tidak berkomunikasi langsung satu sama lain; semua serah terima lewat Orchestrator dan artefak di Git. Karena itu jaring digambar **hub-and-spoke** dengan Orchestrator di tengah. Garis langsung antar agent tidak boleh digambar, karena akan memberi kesan agent saling memerintah.
+
+```
+            Owner ─── G1
+               \      /
+   Planner ── ORCHESTRATOR ── Approver (G2)
+               /   |    \
+        Builder   CI    QA Evaluator
+                   |
+              [Rak parkir]
+```
+
+Posisi simpul tetap (tidak berpindah antar run), sehingga pengguna cukup menghafal tata letaknya sekali.
+
+#### 12.10.2 Elemen
+
+| Elemen | Arti |
+| --- | --- |
+| Simpul | Pihak: Owner, Approver, Orchestrator, Planner, Builder, CI, QA Evaluator, Rak parkir. Bentuk berbeda untuk manusia, agent, dan sistem, ditambah label teks |
+| Garis | Serah terima lewat Orchestrator, berlabel artefaknya (`goal-baseline.md`, diff, `qa-verdict.md`, evidence bundle) |
+| Partikel bergerak | Artefak yang sedang berpindah; muncul hanya saat ada kejadian di log |
+| Warna simpul | Lima status (bagian 12.7), selalu disertai label teks |
+| Busur loop | Bolak-balik Builder dan CI atau Builder dan QA, dengan counter ("CI 1/2", "Rework 1/2") |
+| Simpul redup | Pihak yang tidak terlibat di run ini, misalnya Planner dan G1 di jalur ringan, berlabel "dilewati" |
+| Penanda giliran | Simpul manusia yang ditunggu berdenyut dan menampilkan "Giliran Anda" dengan tombol ke halaman keputusan |
+| Klik simpul | Membuka live coding view pihak tersebut (bagian 12.11) |
+| Klik garis | Menampilkan artefak yang diserahkan, versinya, dan waktunya |
+
+#### 12.10.3 Dua varian
+
+| Varian | Lokasi | Menjawab |
+| --- | --- | --- |
+| **Jaring per run** (live) | Detail run, tab Alur, dengan pilihan tampilan **Stepper / Jaring**; versi kecil di Beranda untuk run yang difokuskan | "Run ini sedang di mana, lewat siapa saja, dan menunggu siapa" |
+| **Jaring gabungan** (semua run dalam satu periode) | Halaman Metrik | "Di mana pekerjaan paling sering macet": tebal garis menunjukkan frekuensi serah terima, busur tebal Builder dan CI berarti banyak retry, garis tebal ke Rak parkir berarti banyak eskalasi |
+
+Run yang difokuskan di Beranda dipilih dengan urutan urgensi yang sama dengan bagian 12.12.5: run yang menunggu keputusan peran aktif lebih dulu, lalu run high-risk yang berjalan, lalu run aktif terbaru. Pengguna dapat memilih run lain.
+
+#### 12.10.4 Batasan teknis
+
+- Digambar dengan SVG di atas komponen kit, dengan sekitar 8 simpul berposisi tetap. Tidak perlu library graf baru (`AGENTS.md` §5).
+- Animasi partikel dan denyut memakai token motion kit dan berhenti pada `prefers-reduced-motion` (status tetap terbaca dari warna dan label).
+- Setiap simpul dan garis dapat difokus dengan keyboard dan punya nama yang terbaca screen reader, misalnya "Builder, sedang bekerja, CI 1 dari 2".
+- Di lebar 390, jaring per run diperkecil dengan label disingkat; tanpa scroll horizontal halaman.
+- Semua yang tampil di jaring juga ada di stepper dan Log (TR-01).
+
+### 12.11 Live coding view
+
+Klik simpul di mode jaring (bagian 12.10), tab Live coding di Detail run, atau agent di Kantor 3D bila dibangun, membuka **live coding view**: tampilan bergaya editor kode yang memperlihatkan pekerjaan agent sedetail mungkin, ibarat menonton orang melakukan live coding. Panel bisa dibesarkan menjadi layar penuh.
+
+Tata letak live coding view (Builder):
+
+| Area | Isi |
+| --- | --- |
+| Pohon file | File yang disentuh run ini, ditandai: dibaca, diubah, dibuat; file tes terkunci diberi ikon gembok |
+| Editor | File yang sedang diubah, dengan kursor dan perubahan yang muncul baris demi baris; baris tambah dan hapus diberi warna diff |
+| Terminal | Perintah yang dijalankan agent (install, build, tes) dan outputnya |
+| Pikiran kerja | Langkah yang sedang dikerjakan dalam bahasa awam, diambil dari task di `tasks.md` (misalnya "Task 2 dari 4: tambah validasi email") |
+| Status bar | Skill yang dimuat (FE, BE, Data, DevOps), percobaan CI dan rework (misalnya "CI 1/2"), durasi, biaya berjalan |
+| Linimasa | Penggeser untuk memutar ulang dari awal run, mempercepat, atau kembali ke posisi live |
+
+Stasiun lain memakai tata letak yang sama dengan isi berbeda:
+
+| Agent atau stasiun | Isi live coding view |
+| --- | --- |
+| Planner | Editor menampilkan Goal Baseline, spec, dan acceptance test yang ditulis baris demi baris |
+| Mesin uji | Terminal penuh: lint, build, tes, dengan tes gagal disorot dan putaran ke berapa |
+| QA Evaluator | Daftar acceptance criteria di kiri; di kanan bukti per criteria (cuplikan kode, hasil tes) dan verdict yang terisi satu per satu |
+
+Ketentuan:
+
+- Default yang dibuka adalah **live coding view**. Tersedia tombol **Ringkasan** untuk pengguna awam yang hanya ingin satu kalimat status.
+- **Kejujuran tampilan:** agent tidak mengetik huruf per huruf; ia menulis lewat langkah edit (satu edit bisa beberapa baris sekaligus). Efek "mengetik" di editor adalah animasi dari edit yang benar-benar terjadi, dengan urutan dan isi yang sama, dan diberi keterangan kecil "animasi dari edit nyata". Kecepatan animasi bisa diatur.
+- Akses: live coding view memperlihatkan kode, jadi hanya pengguna yang berhak melihat repo pilot yang boleh membukanya (permission `aidlc.view` ditambah akses repo, [TBD]).
+- Panel hanya untuk melihat. Penonton tidak bisa mengetik atau mengarahkan agent; intervensi hanya lewat gate, halaman run diparkir, dan kill switch (Admin).
+- **Mode simulasi:** isi live view dibangkitkan dari data simulasi (diturunkan dari teks request, seperti `model.ts` sekarang) dan berlabel "Simulasi, bukan kode sungguhan".
+- **PoC nyata:** isi live view dibaca dari log di luar proses agent (log Actions dan proxy, bagian 9 SEC-10), bukan dari agent langsung. Secret, token, dan data pribadi disensor sebelum tampil (NFR-02). Ada jeda wajar antara kejadian dan tampilan; panel menampilkan waktu kejadian terakhir.
+- Live coding view adalah fitur 2D dan tidak bergantung pada Kantor 3D.
+
+### 12.12 Kantor 3D (opsional, ditunda)
+
+**Status: opsional, ditunda (16 Des 2026).** Visual utama adalah mode jaring (bagian 12.10). Kantor 3D dibangun hanya bila uji coba menunjukkan orang awam masih kesulitan memahami alur lewat mode jaring. Spesifikasi di bawah disimpan sebagai rancangan bila nanti diputuskan dibangun.
+
+Konsep dari pemilik fitur (Alvien), dikembangkan 16 Des 2026. Detail visual (gaya, aset karakter, sudut kamera per adegan) masih terbuka.
+
+#### 12.12.1 Tujuan
+
+Penonton adalah pengguna aplikasi (Owner, Approver, dan orang awam di tim). Setelah menonton, mereka harus paham tiga hal tanpa membaca dokumentasi:
+
+1. Siapa sedang mengerjakan apa pada request mereka.
+2. Kapan sistem bekerja sendiri, dan kapan giliran manusia memutuskan.
+3. Apa yang terjadi saat pekerjaan gagal (diperbaiki otomatis, atau diparkir dan dikembalikan ke manusia).
+
+#### 12.12.2 Ruangan dan pemeran
+
+| Elemen | Wujud di 3D | Mewakili |
+| --- | --- | --- |
+| Ruangan | Kantor tim engineering, meja kerja di sekeliling, meja bundar di tengah | Repo pilot dan pipeline |
+| Owner | Karakter manusia yang masuk membawa kertas request | Owner (PM) |
+| Approver | Karakter manusia, dipanggil ke meja saat G2 | Approver (Developer) |
+| Meja bundar | Meja pintar dengan layar di tengah, **bukan karakter** | Orchestrator (kode deterministik) dan titik keputusan manusia |
+| Planner | Agent di meja analis | Planner (BA/SA) |
+| Builder | Agent di satu meja kerja; monitor berganti label skill (FE, BE, Data, DevOps) sesuai task | Builder, satu penulis kode |
+| Mesin uji | Mesin di dekat meja Builder dengan lampu status | CI (lint, build, tes) |
+| Ruang kaca | Ruang terpisah berdinding kaca | QA Evaluator dengan konteks bersih |
+| Lemari arsip | Lemari di sudut | Merge ke `main` |
+| Rak tunggu | Rak berlampu oranye | Run diparkir |
+
+Ruangan berisi tiga agent. Kesan "tim developer" datang dari skill Builder yang berganti, bukan dari menambah karakter penulis kode.
+
+#### 12.12.3 Aturan meja bundar
+
+- Agent berkumpul di meja bundar **hanya** pada dua kondisi: (1) request baru masuk, (2) manusia dibutuhkan (G1, G2, pertanyaan yang memblokir, run diparkir).
+- "Diskusi" digambarkan sebagai agent membaca dokumen yang sama di layar meja (request, lalu Goal Baseline), bukan mengobrol. Konsep final: agent berkomunikasi lewat artefak, bukan chat bebas.
+- Pembagian tugas tampil sebagai garis cahaya dari meja ke stasiun yang ditugaskan. Tidak ada agent yang memerintah agent lain.
+- Saat manusia dibutuhkan, **satu kursi kosong menyala** untuk peran yang berwenang (Owner di G1 dan pertanyaan, Approver di G2), dan layar menampilkan "Giliran Anda" dengan tombol yang membuka halaman gate atau halaman run diparkir.
+- Perbaikan otomatis (retry CI, rework) terjadi di stasiun masing-masing dan **tidak** memanggil agent ke meja bundar.
+
+Dengan aturan ini pengguna belajar: bila semua berkumpul dan kursi menyala, berarti giliran manusia.
+
+#### 12.12.4 Storyboard
+
+| Adegan | Kejadian di log | Yang terlihat |
+| --- | --- | --- |
+| 0 Tenang | Tidak ada run aktif | Agent bekerja santai di meja masing-masing, meja bundar redup |
+| 1 Kedatangan | Request dibuat | Owner masuk membawa kertas, kamera dari belakang dan sedikit di atas (adegan arrival) |
+| 2 Kumpul | Triage | Kertas diletakkan di meja, meja menyala, agent mendekat. Layar menampilkan jalur **Ringan** atau **Penuh** beserta alasannya |
+| 3a Jalur penuh | Planner bekerja | Planner menulis di layar meja, dokumen tumbuh menjadi Goal Baseline, agent lain membaca |
+| 3b Jalur ringan | Planner dan G1 dilewati | Kumpul singkat, langsung ke adegan 5 |
+| 4 G1 | Menunggu Owner | Meja berubah kuning, kursi Owner menyala, agent menunggu |
+| 5 Menyebar | Orchestrator membagi tugas | Garis cahaya dari meja ke meja Builder, mesin uji, dan ruang kaca; agent berjalan ke stasiunnya |
+| 6 Membangun | Builder dan CI | Builder mengetik. Mesin uji hijau, atau merah lalu kertas kembali ke Builder dengan counter "CI 1/2" |
+| 7 Evaluasi | QA | Map dibawa ke ruang kaca, distempel PASS, FAIL, INCONCLUSIVE, atau BLOCKED. FAIL kembali ke Builder dengan counter "Rework 1/2" |
+| 8 G2 | Verified PR siap | Agent membawa map bukti ke meja bundar, kursi Approver menyala |
+| 9 Diparkir | Batas habis, INCONCLUSIVE, atau BLOCKED | Agent kembali ke meja, map diberi label oranye berisi penyebab, kursi manusia yang berwenang menyala |
+| 10 Selesai | Merge | Map masuk lemari arsip, agent kembali ke meja masing-masing |
+
+Setiap adegan punya teks narasi berbahasa awam di bagian bawah layar, misalnya "Builder sedang memperbaiki kode, percobaan 2 dari 2".
+
+#### 12.12.5 Run yang difokuskan (urutan urgensi)
+
+3D menampilkan satu run sekaligus. Run lain tampil sebagai tumpukan kertas kecil di sudut meja bundar dengan jumlahnya. Run yang difokuskan dipilih otomatis dengan urutan:
+
+1. Run yang menunggu keputusan **peran aktif** (diparkir, lalu G2, lalu G1, lalu pertanyaan yang memblokir), yang paling lama menunggu atau paling dekat SLA lebih dulu.
+2. Run high-risk yang sedang berjalan.
+3. Run aktif lain, yang terbaru lebih dulu.
+
+Pengguna dapat memilih run lain dari daftar atau dari tumpukan kertas; pilihan manual berlaku sampai pengguna kembali ke mode otomatis. Saat run lain menjadi lebih mendesak (misalnya baru masuk G2), tampil pemberitahuan kecil, bukan pindah fokus tiba-tiba.
+
+#### 12.12.6 Batasan teknis
+
+- Kantor 3D adalah **fitur tambahan** untuk transparansi bagi orang awam, bukan pengganti tampilan 2D. Semua informasi di 3D juga tersedia di halaman 2D (Detail run, Log).
+- 3D hanya **mencerminkan state**: setiap gerak berasal dari satu kejadian di log run. Tidak ada aksi yang dikarang.
+- Dimuat terpisah (`next/dynamic`, `ssr: false`) agar tidak melanggar batas first-load JS 300 KiB (`AGENTS.md` §9).
+- Ada versi diam untuk `prefers-reduced-motion` dan perangkat lemah: adegan diganti ilustrasi statis per tahap dengan teks narasi yang sama.
+- Library 3D adalah dependency baru: perlu persetujuan dan versi dipin (`AGENTS.md` §5).
+
+#### 12.12.7 Belum diputuskan
+
+- Gaya visual: semi-realistis seperti prompt arrival awal, atau gaya yang lebih ringan agar cepat di perangkat biasa.
+- Aset karakter: dibuat sendiri, dibeli, atau dihasilkan; lisensinya harus jelas.
+- Apakah tersedia mode "putar ulang run" (kamera mengikuti kertas dari awal sampai merge) di Detail run.
+
+## 13. Kebutuhan fungsional dan kriteria penerimaan
+
+Prioritas: M = Must, S = Should, C = Could.
+
+### 13.1 Interface simulasi (tahap sekarang)
+
+| ID | Kebutuhan | Prio | Kriteria penerimaan |
+| --- | --- | --- | --- |
+| FR-UI-01 | Triage memilih jalur | M | Request berisiko rendah masuk jalur ringan dan tidak melewati Planner dan G1; request high-risk selalu jalur penuh; alasan triage tampil |
+| FR-UI-02 | Pengalih peran Owner dan Approver | M | Keputusan G1 hanya bisa oleh Owner, G2 hanya oleh Approver; tombol lain tampil terblokir dengan alasan |
+| FR-UI-03 | SoD G2 | M | Bila peran aktif adalah pemicu run, Approve di G2 terblokir |
+| FR-UI-04 | Retry CI cascade | M | CI gagal memicu retry; setelah 2 putaran gagal, run diparkir |
+| FR-UI-05 | Rework dan replan | M | QA FAIL memicu rework maks 2; setelah habis, replan 1 kali (jalur penuh); setelah habis, run diparkir |
+| FR-UI-06 | Verdict QA empat nilai | M | INCONCLUSIVE dan BLOCKED langsung memarkir run; tidak ada jalur INCONCLUSIVE ke G2 |
+| FR-UI-07 | Timeout gate | M | Simulasi timeout G1 memarkir run; timeout G2 menandai eskalasi tanpa auto-approve |
+| FR-UI-08 | Evidence bundle | M | Layar G2 menampilkan 8 bagian dengan urutan bagian 12.6; komentar AI terakhir |
+| FR-UI-09 | Layar run diparkir | M | Menampilkan penyebab, batas yang habis, dan pilihan tindak lanjut |
+| FR-UI-10 | Metrik di Overview | S | VDR, CVD, pass^3, False PASS QA, menit manusia dihitung dari data simulasi dan berlabel "simulasi" |
+| FR-UI-11 | Penanda simulasi | M | Setiap layar menyatakan bahwa agent, CI, dan repo tidak berjalan sungguhan |
+| FR-UI-12 | Hapus tahap deploy | M | Tidak ada aksi G3, staging, canary, rollback; bila ditampilkan, berlabel "Setelah PoC" |
+| FR-UI-13 | Kill switch simulasi | C | Admin bisa menghentikan semua run aktif; run berstatus `killed` |
+| FR-UI-14 | Reset data simulasi | S | Satu aksi untuk mengosongkan localStorage, dengan konfirmasi |
+| FR-UI-15 | Menu mengikuti peran | M | Owner dan Approver tidak melihat menu admin; Admin tidak bisa memutuskan G1 atau G2 kecuali juga memegang peran itu |
+| FR-UI-16 | Skenario gagal | S | Pengaturan simulasi dapat memicu CI gagal 2x, QA FAIL 3x, QA INCONCLUSIVE, QA BLOCKED, dan G1 timeout; tiap skenario berakhir di status yang sesuai bagian 7 |
+| FR-UI-17 | Halaman admin baca | S | Kebijakan, Agent dan model, Biaya, Audit run tampil dari data simulasi, read-only |
+| FR-UI-18 | Ringkasan bahasa awam | S | Tab Ringkasan di Detail run menjelaskan status tanpa istilah teknis (misalnya "Builder sedang memperbaiki kode, percobaan 2 dari 2") |
+| FR-UI-19 | Kantor 3D: storyboard (ditunda) | C | Setiap adegan bagian 12.12.4 terpicu oleh kejadian log yang sesuai; agent ke meja bundar hanya saat run baru dan saat manusia dibutuhkan; retry dan rework tidak memanggil ke meja |
+| FR-UI-20 | Kantor 3D: fokus urgensi (ditunda) | C | Run yang difokuskan mengikuti urutan bagian 12.12.5; pilihan manual dihormati; run lain yang lebih mendesak memunculkan pemberitahuan, bukan pindah fokus |
+| FR-UI-21 | Live coding view | M | Klik simpul di mode jaring atau tab Live coding membuka live coding view sesuai bagian 12.11 (pohon file, editor dengan animasi edit, terminal, pikiran kerja, status bar, linimasa putar ulang); read-only; berlabel simulasi |
+| FR-UI-23 | Mode jaring per run | M | Tab Alur punya pilihan Stepper / Jaring; jaring berbentuk bintang dengan Orchestrator di tengah, tanpa garis langsung antar agent; garis berlabel artefak; loop dengan counter; simpul tak terlibat redup; klik simpul membuka live coding view |
+| FR-UI-24 | Jaring di Beranda | S | Jaring kecil menampilkan run yang difokuskan menurut urutan urgensi; pengguna dapat memilih run lain |
+| FR-UI-25 | Jaring gabungan | S | Halaman Metrik menampilkan jaring semua run dalam periode terpilih; tebal garis sesuai frekuensi serah terima; klik garis menampilkan run yang dihitung |
+| FR-UI-26 | Aksesibilitas jaring | M | Simpul dan garis dapat difokus dengan keyboard, punya nama untuk screen reader, dan tetap terbaca tanpa animasi; di lebar 390 tidak ada scroll horizontal halaman |
+| FR-UI-22 | Kantor 3D: fallback (ditunda) | C | Dengan `prefers-reduced-motion` atau tanpa WebGL, tampil ilustrasi statis per tahap dengan narasi yang sama |
+
+### 13.2 Pipeline PoC nyata (tahap berikutnya, di repo pilot)
+
+| ID | Kebutuhan | Prio | Kriteria penerimaan |
+| --- | --- | --- | --- |
+| FR-PL-01 | Pemicu label `agent-ok` | M | Hanya maintainer yang bisa memicu; issue di-snapshot dan disanitasi |
+| FR-PL-02 | Tiga job terpisah | M | Job agent tidak punya token write (diverifikasi dari log permission) |
+| FR-PL-03 | Gate deterministik | M | PR yang mengubah tes terkunci atau `.github/` ditolak gate |
+| FR-PL-04 | Batas per run | M | `--max-turns`, `--max-budget-usd`, `timeout-minutes` terpasang di setiap job agent |
+| FR-PL-05 | Evidence bundle di PR | M | Deskripsi PR memuat 8 bagian evidence bundle |
+| FR-PL-06 | Audit di luar agent | M | Setiap run punya log Actions dan log proxy yang bisa ditelusuri dari PR |
+| FR-PL-07 | Kill switch | M | Label kill switch menghentikan job berikutnya di semua run |
+| FR-PL-08 | Interface membaca GitHub | S | `/aidlc` membaca state dari GitHub API, bukan localStorage |
+
+### 13.3 Kebutuhan non-fungsional
+
+| ID | Kebutuhan |
+| --- | --- |
+| NFR-01 | Fail-closed: semua error di gate, classifier, atau proxy berakhir park atau deny |
+| NFR-02 | Tidak ada secret, token, atau data pribadi asli di log, URL, pesan error, atau data simulasi |
+| NFR-03 | Interface mengikuti standar repo: `AGENTS.md`, `docs/standards/ui-standard.md`, responsive 360 sampai 1440, terang dan gelap |
+| NFR-04 | Setiap keputusan manusia tercatat: siapa, kapan, gate, keputusan, alasan |
+| NFR-05 | Logika alur di `model.ts` tetap murni (tanpa React) dan punya unit test untuk setiap transisi dan batas |
+| NFR-06 | Transparansi: setiap layar dan fitur baru diperiksa terhadap TR-01 sampai TR-12 (bagian 12.0) sebelum dinyatakan selesai |
+
+## 14. Keputusan terbuka
+
+| No | Keputusan | Usulan |
+| --- | --- | --- |
+| 1 | Repo pilot | Repo produk privat yang bukan paling kritis, sudah punya tes, sering berubah (roadmap 0.2) |
+| 2 | Hubungan board V4 dan roadmap | V4 sebagai konsep target, Blueprint B sebagai jalur PoC, Blueprint C bila pemicu muncul |
+| 3 | Reviewer non-author high-risk bila Developer berhalangan | Tentukan orang ketiga; tanpa itu SoD hanya bertumpu pada kontrol kompensasi |
+| 4 | Anggaran L2 | Cukup untuk 30-50 task, atau L2 dilabeli eksplorasi |
+| 5 | Reviewer vendor kedua | Dipertahankan sebagai hipotesis yang diuji, atau dihapus dari PoC |
+| 6 | SLA keputusan Owner sebelum diparkir, dan ambang naik otonomi | [TBD] |
+| 7 | Satu aplikasi atau dua website untuk area admin | Satu aplikasi, dua area berbasis peran (bagian 12.2) |
+| 8 | Visual utama alur: 3D atau 2D | Mode jaring 2D sebagai visual utama; Kantor 3D opsional dan ditunda sampai uji coba menunjukkan kebutuhannya (bagian 12.10, 12.12) |
+
+Tambahan: 10 ambang metrik (bagian 11.1), rubrik triage (5.2), nilai batas per run (7), nama label status (8.3), bahasa teks produk (12.1), dan pilihan akun API (Console organisasi atau OAuth langganan).
+
+## 15. Roadmap
+
+Mengikuti `prototype-html/docs/ROADMAP-AI-DLC.md`, dengan penyesuaian:
+
+| Fase | Periode | Fokus | Penyesuaian |
+| --- | --- | --- | --- |
+| 0 Fondasi | 15 Des 2026 - 9 Jan 2027 | Repo pilot, keamanan, baseline | 0.12 ditambah tiga job dan proxy API key; 0.16 diganti log di luar agent; 0.17 diganti `--max-turns`, `--max-budget-usd`, timeout |
+| 1 Jalur ringan | 12 Jan - 6 Feb 2027 | Builder, CI, QA, G2 | Reviewer lintas vendor sebagai hipotesis; T4 ditunda. Exit: >= 50% PR merged tanpa edit besar, ditambah 5 metrik |
+| 2 Jalur penuh | 9 Feb - 6 Mar 2027 | Planner, Goal Baseline, G1 | Intake cukup lewat issue. Exit: <= 1 putaran pertanyaan dan >= 70% spec disetujui tanpa rewrite, ditambah 5 metrik |
+| 3+ | Setelah PoC | Deploy, UI terhubung, Blueprint C bila perlu | Di luar PRD ini |
+
+Interface simulasi `/aidlc` dikerjakan paralel dengan Fase 0 sebagai alat diskusi dan validasi UX, bukan sebagai bukti kinerja.
+
+Urutan pengerjaan interface (dikerjakan agent Core, rencana rinci di `docs/superpowers/plans/2026-12-16-aidlc-poc-interface.md`):
+
+| Tahap | Isi | Prio |
+| --- | --- | --- |
+| 1 | Alur inti end to end di simulasi: state machine, peran, skenario gagal, Request, Detail run, G1, G2, Diparkir, Pertanyaan, Inbox, Beranda | Must |
+| 2 | Live coding view dan mode jaring | Must |
+| 3 | Metrik, Panduan, halaman admin (baca), kill switch | Should |
+| 4 | Data pindah ke modul API `aidlc` dengan permission | Menunggu keputusan Architect |
+| 5 | Kantor 3D | Opsional, ditunda |
+
+## 16. Risiko
+
+| Risiko | Dampak | Mitigasi |
+| --- | --- | --- |
+| Prompt injection lewat kode, dependency, atau dokumen | Agent melakukan aksi tak diinginkan | Agent tanpa token write, gate deterministik, konfigurasi dari base branch |
+| Rubber-stamp di G2 | Cacat lolos ke main | Urutan baca bukti, sinyal approve tanpa komentar, False PASS QA diukur |
+| Skor benchmark menggelembung karena kebocoran | Keputusan salah | Protokol anti-kebocoran L2 |
+| Biaya melebihi perkiraan | Anggaran habis sebelum L2 selesai | Batas per run, spend limit, CVD dipantau |
+| Tim 2 orang tidak cukup untuk SoD high-risk | Self-approval terselubung | Keputusan terbuka no 3 |
+| Simulasi dianggap bukti kinerja | Ekspektasi salah | Penanda simulasi di setiap layar (FR-UI-11) |
+
+## 17. Batas klaim
+
+- Belum ada PoC, benchmark, atau pilot yang dijalankan. Semua efek di dokumen ini masih hipotesis.
+- Angka biaya dan effort berasal dari benchmark Anthropic **[VENDOR]**, bukan workload kantor.
+- Detail insiden keamanan dan versi minimum sebagian dari sumber sekunder **[CEK]**.
+- Belum ada bukti kuantitatif bahwa Goal Baseline mengurangi rework, dan belum ada evaluasi empiris reviewer lintas vendor.
+- Tim menyatakan tidak ada kewajiban compliance (DECISIONS Q4). Bila repo pilot menyimpan data pribadi, konfirmasi ke tim legal atau keamanan.
