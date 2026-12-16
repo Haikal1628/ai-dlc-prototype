@@ -26,8 +26,13 @@ export interface Metrics {
   costLowerBound: boolean;
   /** CVD: cost / delivered, null with no delivery. */
   cvd: number | null;
-  /** QA's last verdict (PASS or not) against a blind human review; rate null ("not measured") with no PASS labelled. */
+  /**
+   * Blind reviews only, each against the verdict it judged: "QA missed" is a defect, "confirmed" is clean, an AC gap is
+   * left out (the criteria's miss, not QA's). Rate null ("not measured") with no PASS labelled.
+   */
   qa: { passDefect: number; passClean: number; notPassDefect: number; notPassClean: number; labelled: number; falsePassRate: number | null };
+  /** Reviews (blind or not) that found a defect the acceptance criteria did not cover. */
+  acGap: { reviews: number; gaps: number; rate: number | null };
   /** Person decisions on delivered runs, from the request to the merge. */
   humanDecisions: number;
   /** How long delivered runs waited on people (each decision's time since the event before it), per delivery. A proxy. */
@@ -45,7 +50,6 @@ function status(evs: RunEvent[]): Status {
   const back = evs.findLastIndex((e) => /^(Run resumed|Manual replan)$/.test(e.title));
   return park > back ? "parked" : "open";
 }
-const verdict = (evs: RunEvent[]) => evs.findLast((e) => e.title.startsWith("QA verdict: "))?.title.slice("QA verdict: ".length) ?? null;
 const reachedVerified = (evs: RunEvent[]) => evs.some((e) => e.title === "QA verdict: PASS");
 const ratio = (a: number, b: number) => (b > 0 ? a / b : null);
 
@@ -55,16 +59,23 @@ function measure(logs: RunLog[]): Metrics {
   const settled = runs.filter((r) => r.status !== "open").length;
   const cost = runs.reduce((n, r) => n + r.events.reduce((m, e) => m + (e.cost ?? 0), 0), 0);
   const qa = { passDefect: 0, passClean: 0, notPassDefect: 0, notPassClean: 0, labelled: 0, falsePassRate: null as number | null };
+  const acGap = { reviews: 0, gaps: 0, rate: null as number | null };
   for (const r of runs) {
-    const label = r.events.findLast((e) => e.review)?.review;
-    if (!label) continue;
-    const pass = verdict(r.events) === "PASS";
-    qa.labelled++;
-    if (pass && label === "defect") qa.passDefect++;
-    else if (pass) qa.passClean++;
-    else if (label === "defect") qa.notPassDefect++;
-    else qa.notPassClean++;
+    for (const e of r.events) {
+      if (!e.review) continue;
+      acGap.reviews++;
+      if (e.review.label === "acGap") { acGap.gaps++; continue; }
+      const judged = r.events.find((x) => x.seq === e.review!.verdictSeq && x.title.startsWith("QA verdict: "));
+      if (!e.review.blind || !judged) continue;
+      const pass = judged.title === "QA verdict: PASS", defect = e.review.label === "qaMissed";
+      qa.labelled++;
+      if (pass && defect) qa.passDefect++;
+      else if (pass) qa.passClean++;
+      else if (defect) qa.notPassDefect++;
+      else qa.notPassClean++;
+    }
   }
+  acGap.rate = ratio(acGap.gaps, acGap.reviews);
   qa.falsePassRate = ratio(qa.passDefect, qa.passDefect + qa.passClean);
   let decisions = 0, waitMs = 0;
   for (const r of delivered) {
@@ -81,7 +92,7 @@ function measure(logs: RunLog[]): Metrics {
   const passed = triples.filter((t) => t.every((r) => reachedVerified(r.events))).length;
   return {
     label: METRICS_LABEL, runs: runs.length, settled, open: runs.length - settled, delivered: delivered.length, vdr: ratio(delivered.length, settled),
-    cost, costLowerBound: runs.some((r) => r.events.some((e) => e.title === "Step interrupted, cost unknown")), cvd: ratio(cost, delivered.length), qa,
+    acGap, cost, costLowerBound: runs.some((r) => r.events.some((e) => e.title === "Step interrupted, cost unknown")), cvd: ratio(cost, delivered.length), qa,
     humanDecisions: decisions, humanWaitMinutesPerDelivery: delivered.length ? waitMs / 60_000 / delivered.length : null,
     pass3: { tasks: triples.length, passed, rate: ratio(passed, triples.length) },
   };

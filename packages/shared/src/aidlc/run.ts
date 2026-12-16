@@ -19,8 +19,8 @@ export type Risk = "High" | "Medium" | "Low";
 export type Verdict = "PASS" | "FAIL" | "INCONCLUSIVE" | "BLOCKED";
 export const VERDICTS: readonly Verdict[] = ["PASS", "FAIL", "INCONCLUSIVE", "BLOCKED"];
 /** `gate`: the deterministic gate refused an agent's change (paths, locked tests, diff size, an agent commit). */
-export type ParkCause = "ciLimit" | "qaLimit" | "reworkRequestLimit" | "inconclusive" | "blocked" | "g1Timeout" | "gate" | "questionTimeout" | "g2Timeout";
-export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkRequestLimit", "inconclusive", "blocked", "g1Timeout", "gate", "questionTimeout", "g2Timeout"];
+export type ParkCause = "ciLimit" | "qaLimit" | "reworkRequestLimit" | "inconclusive" | "blocked" | "g1Timeout" | "gate" | "questionTimeout" | "g2Timeout" | "budget";
+export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkRequestLimit", "inconclusive", "blocked", "g1Timeout", "gate", "questionTimeout", "g2Timeout", "budget"];
 /** What a BLOCKED verdict waits on. Spec, scope and a locked-test change are business calls (Owner); access and technical ones are the Approver's. */
 export type BlockedBy = "spec" | "scope" | "lockedTest" | "access" | "technical";
 export const BLOCKED_BY: readonly BlockedBy[] = ["spec", "scope", "lockedTest", "access", "technical"];
@@ -45,8 +45,15 @@ export const POLICY: Policy = { version: "sim-policy-1", ci: 2, rework: 2, repla
 export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside }
 /** What a reroute set aside: each changed file with its line count and the sha256 of the patch, never the diff itself. */
 export interface SetAside { files: { path: string; lines: number }[]; sha256: string }
-/** A blind human review of the change after QA judged it (PRD §11.1 False PASS QA): a defect found, or clean. */
-export type Review = "defect" | "clean";
+/**
+ * A human review of the change after QA judged it (PRD §11.1, design rulings on E5.6 F4): the label, whether the reviewer
+ * declared it blind (QA's verdict not read first), and the seq of the verdict event it judged. "acGap": a defect the
+ * acceptance criteria did not cover (the Planner's miss); "qaMissed": a defect the criteria covered and QA passed anyway.
+ */
+export type ReviewLabel = "confirmed" | "acGap" | "qaMissed";
+export const REVIEW_LABELS: readonly ReviewLabel[] = ["confirmed", "acGap", "qaMissed"];
+export const REVIEW_TEXT: Record<ReviewLabel, string> = { confirmed: "Confirmed: no defect found", acGap: "Defect: acceptance criteria gap", qaMissed: "Defect: QA missed" };
+export interface Review { label: ReviewLabel; blind: boolean; verdictSeq: number }
 export interface Triage { path: Path; risk: Risk; rule: string }
 export interface Question { text: string; options: string[]; blocking: boolean; answer?: string }
 export interface Viewer { person: string; role: Role }
@@ -130,15 +137,20 @@ const LIGHT = /\b(typo|text|teks|copy|wording|ejaan|label|colou?r|warna|icon|iko
 const BUG = /\b(bug|crash\w*|error|broken|rusak|fix|perbaiki|fails?|tidak bisa|gak bisa)\b/i;
 const REPRO = /\b(when|whenever|after|steps?|langkah|repro\w*|ketika|saat)\b|\b\d\.\s/i;
 
+/** Where a request's reproduction steps start: keywords are read from the intent before them (design ruling on E5.6 F1). */
+const STEPS = /\b(?:steps(?: to reproduce)?|to reproduce|reproduction|repro|langkah)\s*:/i;
+
 export function triage(title: string, text: string): Triage {
   const all = `${title} ${text}`;
+  const steps = text.search(STEPS);
+  const intent = steps < 0 ? all : `${title} ${text.slice(0, steps)}`;
   for (const [category, re] of HIGH_RISK) {
-    const m = all.match(re);
+    const m = intent.match(re);
     if (m) return { path: "full", risk: "High", rule: `High-risk category ${category}: mentions "${m[0].toLowerCase()}". High risk always takes the full path.` };
   }
-  const feature = all.match(FEATURE);
+  const feature = intent.match(FEATURE);
   if (feature) return { path: "full", risk: "Medium", rule: `A new feature or behaviour change: mentions "${feature[0].toLowerCase()}". It needs a Goal Baseline and G1.` };
-  const light = all.match(LIGHT);
+  const light = intent.match(LIGHT);
   if (light) return { path: "light", risk: "Low", rule: `Small change: only "${light[0].toLowerCase()}", behaviour stays the same, no high-risk category.` };
   const bug = all.match(BUG);
   if (bug && REPRO.test(all)) return { path: "light", risk: "Medium", rule: `Small bug fix with reproduction steps: mentions "${bug[0].toLowerCase()}", no high-risk category.` };
@@ -180,6 +192,7 @@ export function waitingOn(r: RunState): Role | null {
   if (r.stage === "g1" || r.stage === "needsInput") return "Owner";
   if (r.stage === "verified") return "Approver";
   if (r.stage === "parked") {
+    if (r.parkCause === "budget") return "Admin";
     const business = r.parkCause === "g1Timeout" || r.parkCause === "questionTimeout" || (r.parkCause === "blocked" && r.blockedBy != null && OWNER_BLOCKS.includes(r.blockedBy));
     return business ? "Owner" : "Approver";
   }
@@ -325,10 +338,12 @@ const WHAT: Record<ParkCause, string> = {
   questionTimeout: "Nobody answered the Builder's question in time.",
   g2Timeout: "Nobody decided G2 in time.",
   gate: "The gate refused an agent's change.",
+  budget: "Budget limit reached.",
 };
 const TIMEOUTS: readonly ParkCause[] = ["g1Timeout", "questionTimeout", "g2Timeout"];
 function causedBy(r: RunState): CausedBy {
   if (r.parkCause && TIMEOUTS.includes(r.parkCause)) return "person";
+  if (r.parkCause === "budget") return "system";
   if (r.parkCause === "blocked") return r.blockedBy === "access" ? "external" : r.blockedBy === "technical" ? "agent" : "person";
   return "agent";
 }
@@ -339,6 +354,7 @@ function attempts(r: RunState, p: Policy): string {
     case "qaLimit": return `Reworks ${r.reworks} of ${p.rework}, replans ${r.replans} of ${p.replan}; none left.`;
     case "reworkRequestLimit": return `Reworks ${r.reworks} of ${p.rework}; none left.`;
     case "gate": return "A gate refusal stops the run at once; there is no automatic retry.";
+    case "budget": return "A budget stop ends the step before the agent is called; nothing is retried until the budget allows it.";
     case "g1Timeout": case "questionTimeout": case "g2Timeout": return "Escalated to the project Admin after one SLA, parked after the second.";
     default: return `Reworks ${r.reworks} of ${p.rework} (${left(r.reworks, p.rework)}); CI ${r.ci} of ${p.ci}.`;
   }
@@ -346,7 +362,7 @@ function attempts(r: RunState, p: Policy): string {
 export function failureCard(r: RunState, why: string, p: Policy = POLICY): FailureCard | null {
   if (!r.parkCause) return null;
   const gate = r.parkCause === "gate" ? [...r.log].reverse().find((e) => e.title === "Gate failed")?.text : undefined;
-  const who = waitingOn(r) === "Owner" ? "An Owner" : "An Approver";
+  const by = waitingOn(r), who = by === "Owner" ? "An Owner" : by === "Admin" ? "The project Admin" : "An Approver";
   const options = r.triage?.path === "full" ? "resume with the limits reset, replan, or close the run" : "resume with the limits reset, or close the run";
   return {
     what: WHAT[r.parkCause],
@@ -465,9 +481,9 @@ const MOVABLE: readonly Stage[] = ["building", "ci", "qa", "verified"];
  */
 export function rerouteToFull<R extends RunState>(r: R, reason: string, at: number, m?: Meter, highRisk = /high-risk/.test(reason), setAside?: SetAside): R {
   const risk: Risk = highRisk ? "High" : r.triage?.risk === "High" ? "High" : "Medium";
-  const t: Triage = { path: "full", risk, rule: `${r.triage?.rule ?? ""} Rerouted after the Builder: ${reason}`.trim() };
+  const t: Triage = { path: "full", risk, rule: `Rerouted after the Builder: ${reason}` };
   return enter(add({ ...r, triage: t }, ...(m ? [{ ...ev("Builder", "Change set aside", `The light-path change is set aside; the work restarts on the full path.${setAside ? ` Changed: ${setAsideText(setAside)}.` : ""}`, at, { cost: m.cost, ms: m.ms }), ...(setAside ? { setAside } : {}) }] : [])),
-    "planning", at, ev("Orchestrator", "Rerouted to the full path", `${reason} Next: the Planner writes a Goal Baseline, then G1. Counters are kept.`, at));
+    "planning", at, ev("Orchestrator", "Rerouted to the full path", `${reason} Next: the Planner writes a Goal Baseline, then G1. Counters are kept.${r.triage ? ` Triage was: ${r.triage.rule}` : ""}`, at));
 }
 /** Why `v` may not move this run to `to`, or null. A run only moves up: the Owner may move a light run to full, nobody down. */
 export function pathChangeProblem(v: Viewer, r: RunState, to: Path): string | null {
@@ -507,6 +523,11 @@ const WORKING: readonly Stage[] = ["planning", "building", "ci", "qa"];
 const AGENT_AT: Record<string, Agent> = { planning: "Planner", building: "Builder", ci: "Builder", qa: "QA" };
 /** The deterministic gate refused an agent's change: the run parks with the gate's reason, nothing is applied (fail closed). */
 /** `by` and `m`: the agent whose change was refused and what its call cost; the cost counts though nothing was applied. */
+/** A spend cap stopped an agent step before the call (design ruling on E5.6 F2): the system's stop, decided by the Admin. */
+export function budgetStop<R extends RunState>(r: R, reason: string, at: number): R {
+  if (!WORKING.includes(r.stage)) return r;
+  return park(add(r, ev("Orchestrator", "Budget limit reached", reason, at)), "budget", at, reason);
+}
 export function gateFailed<R extends RunState>(r: R, reason: string, at: number, m?: Meter, by?: Agent): R {
   if (!WORKING.includes(r.stage)) return r;
   const spent = m ? [ev(by ?? AGENT_AT[r.stage] ?? "Builder", "Change refused", "The agent's change was undone by the gate.", at, { cost: m.cost, ms: m.ms })] : [];
@@ -571,16 +592,19 @@ export function kill<R extends RunState>(r: R, v: Viewer, reason: string, at: nu
 }
 
 /**
- * A blind human review (PRD §11.1): an Approver, who reads the change without QA's verdict, records whether they found a
- * defect. It is the human label False PASS QA is measured against; it changes nothing in the run. Never an agent's.
+ * A human review (PRD §11.1): an Approver labels the change after QA judged it. It is the human label False PASS QA and the
+ * AC gap rate are measured against; it changes nothing in the run. `verdictSeq` names the verdict event judged: the event
+ * seq in the engine's store, or here, by default, the last verdict's place in the log (`toEvents` numbers it the same way).
  */
-export function blindReview<R extends RunState>(r: R, v: Viewer, defect: boolean, note: string, at: number): R | null {
-  if (v.role !== "Approver" || !["verified", "merged", "parked", "rejected"].includes(r.stage) || r.verdict == null) return null;
-  return add(r, { ...human(v, defect ? "Blind review: defect found" : "Blind review: no defect", note.trim() || "No note.", at), review: defect ? "defect" : "clean" });
+export function humanReview<R extends RunState>(r: R, v: Viewer, o: { label: ReviewLabel; blind: boolean; note: string; verdictSeq?: number }, at: number): R | null {
+  const last = r.log.findLastIndex((e) => e.title.startsWith("QA verdict: "));
+  if (v.role !== "Approver" || last < 0) return null;
+  const how = o.blind ? "Blind: QA's verdict was not read first." : "Not blind: QA's verdict was read first.";
+  return add(r, { ...human(v, "Human review", `${REVIEW_TEXT[o.label]}. ${how} ${o.note.trim() || "No note."}`, at), review: { label: o.label, blind: o.blind, verdictSeq: o.verdictSeq ?? last + 1 } });
 }
 
 /** Where `resume` sends a parked run back to, by what parked it. */
-const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "building", reworkRequestLimit: "building", inconclusive: "qa", blocked: "building", g1Timeout: "g1", gate: "building", questionTimeout: "needsInput", g2Timeout: "verified" };
+const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "building", reworkRequestLimit: "building", inconclusive: "qa", blocked: "building", g1Timeout: "g1", gate: "building", questionTimeout: "needsInput", g2Timeout: "verified", budget: "building" };
 /** A person acts on a parked run (FR-UI-09): resume with fresh limits, replan (full path), or close. Totals and the log keep every attempt. */
 export function decideParked<R extends RunState>(r: R, v: Viewer, d: "resume" | "replan" | "close", reason: string, at: number): R | null {
   if (!r.parkCause || blockReason(v, r, "parked")) return null;
@@ -591,5 +615,6 @@ export function decideParked<R extends RunState>(r: R, v: Viewer, d: "resume" | 
     return enter({ ...fresh, replanning: true, replans: 1, totals: { ...r.totals, replans: r.totals.replans + 1 } }, "planning", at,
       human(v, "Manual replan", `Limits reset by a person. The Planner rewrites the plan.${said(reason)}`, at));
   }
-  return enter(fresh, RESUME[r.parkCause], at, human(v, "Run resumed", `Limits reset by a person.${said(reason)}`, at));
+  const back = r.parkCause === "budget" ? (r.from ?? RESUME.budget) : RESUME[r.parkCause];
+  return enter(fresh, back, at, human(v, "Run resumed", `Limits reset by a person.${said(reason)}`, at));
 }

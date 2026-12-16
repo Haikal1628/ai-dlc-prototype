@@ -80,6 +80,6 @@ describe("engine CLI: metrics", () => {
   test("prints the five metrics with their exploration label; False PASS reads 'not measured' without a human label", () => {
     const out = metricsText(computeMetrics([]).total);
     expect(out).toMatch(/Exploration numbers/);
-    for (const line of ["VDR:", "CVD:", "pass^3:", "False PASS QA: not measured", "Waiting on people per delivery (proxy; active effort not measured):"]) expect(out).toContain(line);
+    for (const line of ["VDR:", "CVD:", "pass^3:", "False PASS QA: not measured", "AC gap rate: not measured", "Waiting on people per delivery (proxy; active effort not measured):"]) expect(out).toContain(line);
   });
 });

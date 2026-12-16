@@ -83,7 +83,8 @@ export function metricsText(m: Metrics): string {
     `VDR: ${pct(m.vdr)}`,
     `CVD: ${money(m.cvd, m.costLowerBound)} (total ${money(m.cost, m.costLowerBound)}, failed attempts included)`,
     `pass^3: ${m.pass3.tasks ? `${m.pass3.passed} of ${m.pass3.tasks} tasks (${pct(m.pass3.rate)})` : "no task run three times"}`,
-    `False PASS QA: ${q.falsePassRate == null ? "not measured (no blind human review of a PASS yet)" : `${pct(q.falsePassRate)}. Matrix: PASS+defect ${q.passDefect}, PASS+clean ${q.passClean}, not PASS+defect ${q.notPassDefect}, not PASS+clean ${q.notPassClean}`}`,
+    `False PASS QA: ${q.falsePassRate == null ? "not measured (no blind human review of a PASS yet; a defect the criteria did not cover counts as an AC gap, not here)" : `${pct(q.falsePassRate)}. Matrix: PASS+defect ${q.passDefect}, PASS+clean ${q.passClean}, not PASS+defect ${q.notPassDefect}, not PASS+clean ${q.notPassClean}`}`,
+    `AC gap rate: ${m.acGap.rate == null ? "not measured (no human review yet)" : `${pct(m.acGap.rate)} (${m.acGap.gaps} of ${m.acGap.reviews} reviews found a defect the acceptance criteria did not cover)`}`,
     `${HUMAN_WAIT_LABEL}: ${m.humanWaitMinutesPerDelivery == null ? "no delivery" : `${m.humanWaitMinutesPerDelivery.toFixed(1)} min over ${m.humanDecisions} decisions`}`,
   ].join("\n");
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeEvent, parseEvent, toEvents, type RunEvent } from "./events";
 import { computeMetrics, METRICS_LABEL, type RunLog } from "./metrics";
-import { blindReview, buildReady, ciResult, decideG2, intakeDone, newRun, qaResult, stepInterrupted, triaged, type RunState, type Viewer } from "./run";
+import { buildReady, humanReview, type ReviewLabel, ciResult, decideG2, intakeDone, newRun, qaResult, stepInterrupted, triaged, type RunState, type Viewer } from "./run";
 
 /** PRD §11.1: the five decision metrics, computed from event logs only. Exploration numbers, labelled as such. */
 const T = 1_800_000_000_000;
@@ -41,19 +41,33 @@ describe("metrics from event logs (PRD 11.1)", () => {
     expect(b.costLowerBound).toBe(true);
     expect(computeMetrics([log(parked(2))]).total.cvd).toBeNull();
   });
-  it("False PASS QA: a full confusion matrix of QA's verdict against a blind human review", () => {
-    const passDefect = blindReview(merged(1), EKO, true, "The label is still wrong on the second screen.", T + 20 * MIN)!;
-    const passClean = blindReview(merged(2), EKO, false, "", T + 20 * MIN)!;
-    const notPassClean = blindReview(parked(3), EKO, false, "", T + 20 * MIN)!;
-    const m = computeMetrics([log(passDefect), log(passClean), log(notPassClean), log(merged(4))]).total;
+  const review = (r: RunState, label: ReviewLabel, blind = true, note = "") => humanReview(r, EKO, { label, blind, note }, T + 20 * MIN)!;
+  it("False PASS QA: blind reviews only, QA's judged verdict against the label; only 'QA missed' is a QA defect", () => {
+    const runs = [review(merged(1), "qaMissed"), review(merged(2), "confirmed"), review(parked(3), "confirmed"), review(merged(4), "qaMissed", false), review(merged(5), "acGap"), merged(6)];
+    const m = computeMetrics(runs.map((r) => log(r))).total;
     expect(m.qa).toEqual({ passDefect: 1, passClean: 1, notPassDefect: 0, notPassClean: 1, labelled: 3, falsePassRate: 0.5 });
-    expect(toEvents(passDefect).at(-1)).toMatchObject({ review: "defect", person: "Eko", basis: "decision" });
-    expect(parseEvent(JSON.parse(JSON.stringify(toEvents(passDefect).at(-1))))).toMatchObject({ review: "defect" });
+    expect(m.acGap).toEqual({ reviews: 5, gaps: 1, rate: 0.2 });
   });
-  it("a blind review is a person's, after QA judged: an agent never labels, a run still building is refused", () => {
-    expect(blindReview(merged(1), { person: "Rina", role: "Owner" }, false, "", T)).toBeNull();
+  it("the review is a 'Human review' event bound to the verdict it judged (its seq), with blind as declared", () => {
+    const r = review(merged(1), "acGap", false, "No criterion covers anonymous traffic.");
+    const evs = toEvents(r), last = evs.at(-1)!;
+    const verdict = evs.find((e) => e.title === "QA verdict: PASS")!;
+    expect(last).toMatchObject({ title: "Human review", person: "Eko", basis: "decision", review: { label: "acGap", blind: false, verdictSeq: verdict.seq } });
+    expect(last.text).toMatch(/acceptance criteria gap/);
+    expect(parseEvent(JSON.parse(JSON.stringify(last)))?.review).toEqual(last.review);
+    expect(parseEvent({ ...JSON.parse(JSON.stringify(last)), review: "defect" })).toBeNull();
+  });
+  it("a label binds to the verdict it judged, not the run's last one: a FAIL then PASS keeps the FAIL's label on the FAIL", () => {
+    let r = triaged(intakeDone(newRun({ id: 7, ...LIGHT, requester: "Rina", at: T }), T), T);
+    r = qaResult(ciResult(buildReady(r, T, M(0.1)), true, T, 10), "FAIL", T, M(0.1));
+    r = review(r, "confirmed");
+    r = qaResult(ciResult(buildReady(r, T, M(0.1)), true, T, 10), "PASS", T, M(0.1));
+    expect(computeMetrics([log(r)]).total.qa).toMatchObject({ passClean: 0, notPassClean: 1, labelled: 1 });
+  });
+  it("a review is an Approver's, after QA judged: an Owner never labels, a run with no verdict is refused", () => {
+    expect(humanReview(merged(1), { person: "Rina", role: "Owner" }, { label: "confirmed", blind: true, note: "" }, T)).toBeNull();
     const building = buildReady(triaged(intakeDone(newRun({ id: 9, ...LIGHT, requester: "Rina", at: T }), T), T), T, M(0));
-    expect(blindReview({ ...building, stage: "building" }, EKO, false, "", T)).toBeNull();
+    expect(humanReview({ ...building, stage: "building" }, EKO, { label: "confirmed", blind: true, note: "" }, T)).toBeNull();
   });
   it("human minutes per delivery: how long merged runs waited on people, from decision timestamps", () => {
     const m = computeMetrics([log(merged(1)), log(merged(2))]).total;

@@ -4,10 +4,11 @@ import path from "node:path";
 import { projectProblem, viewerFor, type Act, type Project } from "@starterkit/shared/aidlc/members";
 import { ARTIFACTS, makeEvent, runDir, type EventInput, type EventKind, type RunEvent } from "@starterkit/shared/aidlc/events";
 import {
-  POLICY, answerQuestion, blindReview, askQuestion, decisionProblem, withBaseline, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
-  isAgentActor, kill, lockedTestsNamed, newRun, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type Viewer,
+  POLICY, answerQuestion, askQuestion, budgetStop, humanReview, decisionProblem, withBaseline, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
+  isAgentActor, kill, lockedTestsNamed, newRun, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
 } from "@starterkit/shared/aidlc/run";
 import type { Agents, QaOut } from "./agents";
+import { BudgetStop } from "./agents";
 import { runCi } from "./ci";
 import { evidenceMarkdown } from "./evidence";
 import { apply, gate, type GateRole } from "./gate";
@@ -249,7 +250,7 @@ export class Engine {
       s.open = null;
       const g = await gate(this.o.dir, { role: "qa", runId: r.id, cfg, base, killFile: this.killFile });
       void g; // undo whatever the agent left
-      s.run = gateFailed(r, `The ${actor} failed to run: ${(e as Error).message}`, now);
+      s.run = e instanceof BudgetStop ? budgetStop(r, (e as Error).message, now) : gateFailed(r, `The ${actor} failed to run: ${(e as Error).message}`, now);
       return;
     }
     if (out.effort) (s.effort ??= {})[actor] = out.effort;
@@ -391,14 +392,20 @@ export class Engine {
   async decideParked(id: number, v: Viewer, d: "resume" | "replan" | "close", reason: string): Promise<RunState> {
     return (await this.decide(id, "parked", v, d, reason, undefined, (r, w) => decideParked(r, w, d, reason, this.o.now()), `parked run: ${d}`)).run;
   }
-  /** A blind human review after QA judged the change (PRD §11.1): the label False PASS QA is measured against. */
-  async blindReview(id: number, v0: Viewer, defect: boolean, note: string): Promise<RunState> {
+  /**
+   * A human review after QA judged the change (PRD §11.1): the label False PASS QA and the AC gap rate are measured against,
+   * bound to the verdict event it judged (`verdictSeq`, else the last verdict in the store), blind as the reviewer declares.
+   */
+  async humanReview(id: number, v0: Viewer, o: { label: ReviewLabel; blind: boolean; note: string; verdictSeq?: number }): Promise<RunState> {
     const s = await this.state(id);
     const v = this.as(v0, "g2", s.run);
-    const nr = blindReview(s.run, v, defect, note, this.o.now());
-    if (!nr) throw new Error("A blind review is an Approver's, after QA judged the change.");
+    const evs = (await this.store.events(id)).events, isVerdict = (e: { title: string }) => e.title.startsWith("QA verdict: ");
+    const judged = o.verdictSeq == null ? evs.findLast(isVerdict) : evs.find((e) => e.seq === o.verdictSeq);
+    if (o.verdictSeq != null && (!judged || !isVerdict(judged))) throw new Error(`Event ${o.verdictSeq} of run ${id} is not a QA verdict.`);
+    const nr = judged ? humanReview(s.run, v, { ...o, verdictSeq: judged.seq }, this.o.now()) : null;
+    if (!nr) throw new Error("A review is an Approver's, after QA judged the change.");
     s.run = nr;
-    await this.save(s, `blind review by ${v.person}`);
+    await this.save(s, `review by ${v.person}`);
     return s.run;
   }
   /** Every run's event log, for the metrics of PRD §11.1 (`computeMetrics`); `project` names this engine's project. */

@@ -99,3 +99,20 @@ describe("what a reroute set aside (design ruling on E5.2c)", () => {
     expect(parseEvent({ ...JSON.parse(JSON.stringify(ev)), setAside: { files: "x", sha256: 1 } })).toBeNull();
   });
 });
+
+describe("design rulings on the E5.6 findings", () => {
+  it("F1: keywords are matched on the request's intent, not its reproduction steps", () => {
+    const t = triage("Fix the header count when every task is done", "It shows 0 open tasks. Steps: add a task, complete it, look at the header.");
+    expect(t).toMatchObject({ path: "light", risk: "Medium" });
+    expect(t.rule).not.toMatch(/"add"/);
+    expect(triage("Fix typo in the greeting label", "The label says Helo. Steps: sign in, open the home page.")).toMatchObject({ path: "light", risk: "Low" });
+    expect(triage("Fix the sign in button colour", "Steps: open the page.")).toMatchObject({ path: "full", risk: "High" });
+  });
+  it("F3: a reroute replaces the rule; the original triage rule stays in the reroute event only", () => {
+    const r0 = buildReady(triaged(intakeDone(newRun({ id: 1, title: "Fix typo in a label", text: "The label says Recieve.", requester: "Rina", at: T }), T), T), T, { cost: 0.1, ms: 5 });
+    const before = r0.triage!.rule;
+    const r = rerouteToFull(r0, "The diff touches the high-risk path auth (api/auth/session.ts).", T, { cost: 0.2, ms: 5 });
+    expect(r.triage?.rule).toBe("Rerouted after the Builder: The diff touches the high-risk path auth (api/auth/session.ts).");
+    expect(r.log.find((e) => e.title === "Rerouted to the full path")?.text).toContain(`Triage was: ${before}`);
+  });
+});

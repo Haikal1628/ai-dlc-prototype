@@ -21,8 +21,15 @@ describe("engine: metrics from its event logs (E5.4)", () => {
     expect((await ok.advance(a)).stage).toBe("verified");
     clock += 5 * 60_000;
     expect((await ok.decideG2(a, DIMAS, "approve", "Evidence read")).stage).toBe("merged");
-    await ok.blindReview(a, EKO, true, "The label is still wrong on the second screen.");
-    await expect(ok.blindReview(a, RINA, false, "")).rejects.toThrow(/Approver/);
+    const reviewed = await ok.humanReview(a, EKO, { label: "qaMissed", blind: true, note: "The label is still wrong on the second screen." });
+    await expect(ok.humanReview(a, RINA, { label: "confirmed", blind: true, note: "" })).rejects.toThrow(/Approver/);
+    const evs = (await ok.logs("a"))[0]!.events;
+    const judged = evs.find((e) => e.seq === evs.at(-1)!.review?.verdictSeq);
+    expect(judged?.title).toBe("QA verdict: PASS");
+    expect(reviewed.log.at(-1)?.title).toBe("Human review");
+    await expect(ok.humanReview(a, EKO, { label: "confirmed", blind: true, note: "", verdictSeq: 1 })).rejects.toThrow(/not a QA verdict/);
+    const again = await ok.humanReview(a, EKO, { label: "confirmed", blind: true, note: "", verdictSeq: judged!.seq });
+    expect(again.log.at(-1)?.title).toBe("Human review");
 
     const dir2 = await freshProject("metrics-b");
     const bad = new Engine({ dir: dir2, home: `${dir2}-home`, agents: stubAgents({ qa: [{ verdict: "INCONCLUSIVE" }] }) });
@@ -31,7 +38,7 @@ describe("engine: metrics from its event logs (E5.4)", () => {
 
     const { total, byProject } = computeMetrics([...(await ok.logs("a")), ...(await bad.logs("b"))]);
     expect(total).toMatchObject({ label: METRICS_LABEL, runs: 2, settled: 2, delivered: 1, vdr: 0.5, costLowerBound: false });
-    expect(total.qa).toMatchObject({ passDefect: 1, labelled: 1, falsePassRate: 1 });
+    expect(total.qa).toMatchObject({ passDefect: 1, passClean: 1, labelled: 2, falsePassRate: 0.5 });
     expect(total.humanWaitMinutesPerDelivery).toBeGreaterThanOrEqual(5);
     expect(byProject.b).toMatchObject({ delivered: 0, cvd: null });
     expect((await ok.logs("a"))[0]).toMatchObject({ project: "a", run: a, task: LIGHT.title });

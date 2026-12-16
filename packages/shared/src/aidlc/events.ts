@@ -3,7 +3,7 @@
  * (PRD §5.3). Written by the agent engine, read by the web (log, live coding view §12.11, network view §12.10).
  * A reader refuses a line of another schema version instead of half-reading it. Pure: no I/O.
  */
-import { ACTORS, CAUSED_BY, isAgentActor, isPersonActor, type Actor, type FailureCard, type Review, type RunState, type SetAside } from "./run";
+import { ACTORS, CAUSED_BY, isAgentActor, isPersonActor, type Actor, REVIEW_LABELS, type FailureCard, type Review, type RunState, type SetAside } from "./run";
 
 /**
  * v2 (E5.2, PRD §12.0): every event says its source and its basis, and a park carries its failure card. v1 lines are still
@@ -55,7 +55,7 @@ export interface RunEvent {
   viaEscalation?: boolean;
   /** The six-line failure card, on a park. */
   card?: FailureCard;
-  /** A blind human review's label (False PASS QA). */
+  /** A human review: its label, blind as declared, and the verdict event it judged (False PASS QA, AC gap rate). */
   review?: Review;
   /** What a reroute set aside: files, line counts and the patch sha256. */
   setAside?: SetAside;
@@ -113,7 +113,11 @@ export function parseEvent(x: unknown): RunEvent | null {
   for (const k of ["person", "model", "effort", "file", "command", "version"] as const) if (typeof e[k] === "string") out[k] = e[k];
   for (const k of ["cost", "ms", "exit"] as const) if (isNum(e[k])) out[k] = e[k];
   for (const k of ["directed", "viaEscalation"] as const) if (e[k] === true) out[k] = true;
-  if (e.review === "defect" || e.review === "clean") out.review = e.review;
+  if (e.review !== undefined) {
+    const v = e.review as Partial<Review> | null;
+    if (!v || !(REVIEW_LABELS as readonly unknown[]).includes(v.label) || typeof v.blind !== "boolean" || !isNum(v.verdictSeq)) return null;
+    out.review = { label: v.label!, blind: v.blind, verdictSeq: v.verdictSeq };
+  }
   if (e.setAside !== undefined) {
     const s = e.setAside as { files?: unknown; sha256?: unknown } | null;
     const files = s && Array.isArray(s.files) ? s.files : null;

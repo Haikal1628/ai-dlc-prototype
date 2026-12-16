@@ -30,3 +30,11 @@ export interface Agents {
   builder(i: AgentInput): Promise<BuilderOut>;
   qa(i: AgentInput): Promise<QaOut>;
 }
+
+/**
+ * Thrown by an agent runner that refuses a call because a spend cap would be crossed (design ruling on E5.6 F2). The engine
+ * parks the run as the system's budget stop, for the Admin; any other error from an agent stays a gate failure.
+ */
+export class BudgetStop extends Error {
+  override name = "BudgetStop";
+}
