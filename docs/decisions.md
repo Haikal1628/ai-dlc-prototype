@@ -515,7 +515,7 @@ Yang diusulkan:
 
   Data space memakai `space_id`, row level security yang dipaksa, dan `withSpace`.
 - **Satu sumber kebenaran.** Database menyimpan state run, keputusan, dan event. Git hanya menyimpan kode dan artefak, dan database menyimpan path serta sha256-nya. Kontrak penyimpanan (`RunStore`) dan uji kontraknya sudah ada di `packages/shared/src/aidlc/store.ts` dan `store-contract.ts`. Implementasi Postgres di modul `aidlc` wajib lulus kontrak yang sama.
-- **Anggota dan peran.** Anggota project diambil dari modul `spaces`. Peran PRD (Requester, Owner, Approver, Admin project, Pengamat) dipetakan ke peran space. Peran yang belum ada ditambahkan lewat mekanisme peran space dinamis. Permission global hanya `aidlc.view` dan `aidlc.manage`.
+- **Anggota dan peran.** Anggota project diambil dari modul `spaces`. Peran PRD (Requester, Owner, Approver, Admin project, Pengamat) dipetakan ke peran space. Peran yang belum ada ditambahkan lewat mekanisme peran space dinamis. Permission hanya `aidlc.view` dan `aidlc.manage`, berlingkup space (seperti `report.*` dan `mapping.*`, `AGENTS.md` bagian 3), dan tidak termasuk preset Admin global.
 - **Worker.** Antrean pg-boss `aidlc.advance`, satu job aktif per run, menjalankan satu langkah mesin per job. Ada dua cara memanggil mesin, dan ini perlu dipilih:
   - **(a)** API mengimpor `@starterkit/engine` sebagai library. Mesin tetap tanpa driver database, dan penyimpanan Postgres tinggal di modul `aidlc`. Konsekuensinya, `AGENTS.md` bagian 1 dan uji arsitektur API perlu mengizinkan impor ini.
   - **(b)** Worker menjalankan CLI mesin sebagai proses anak, dan state dikirim lewat stdin/stdout. Batas antar-aplikasi tetap utuh, tapi lebih lambat dan lebih rumit.
