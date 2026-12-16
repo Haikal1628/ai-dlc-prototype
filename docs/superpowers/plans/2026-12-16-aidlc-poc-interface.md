@@ -53,7 +53,10 @@ Rules for every added library:
   - keep WCAG 1.4.10 Reflow: at high zoom, Home and the Decision card still work, and the narrow-width notice is a banner that does not block content (PRD §12.1).
 
   Get the owner's OK first. If the answer is no, build the responsive version.
-- [ ] Copy is English (owner decision, 16 Dec 2026, `AGENTS.md` §10). Use the copy-guide glossary.
+- [ ] **Two languages, English and Indonesian (owner decision, PRD decision 18).**
+  - English is the source language and follows the copy-guide glossary (`AGENTS.md` §10). Indonesian is a translation with its own glossary.
+  - Propose the mechanism in the decision record, together with the desktop-only exception: message catalogs, how the language is chosen and stored per person, and how tests cover both languages. If it needs a library, get the owner's OK and pin it exact.
+  - No string is typed directly in a component: every product text comes from the catalog.
 - [ ] Notebook: `.superpowers/sdd/aidlc-poc-interface/progress.md`. Record the resume point from the pause on 16 Dec.
 
 ## Global constraints

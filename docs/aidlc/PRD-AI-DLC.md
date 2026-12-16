@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Status | Draft untuk didiskusikan tim. Resmi setelah keputusan di [bagian 14](#14-keputusan-terbuka) diambil. |
-| Versi | 0.12, 16 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: interface siap produksi dengan API dan database (keputusan 15), usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis) |
+| Versi | 0.12, 16 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: SLA 24 jam lalu 24 jam, rubrik triage dua lapis, dua bahasa, PRD diselaraskan dengan keputusan 15, interface siap produksi dengan API dan database (keputusan 15), usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis) |
 | Penyusun | Alvien (dengan bantuan Claude Code) |
 | Cakupan | PoC sampai **Verified PR**: arsitektur, alur, keamanan, recovery, metrik, dan interface `/aidlc` |
 | Dasar | Board FigJam V4, riset "AI-DLC Fully Agentic" (Des 2026), `prototype-html/docs/DECISIONS.md`, `prototype-html/docs/ROADMAP-AI-DLC.md`, dokumen konsep final (revisi riset Des 2026) |
@@ -46,7 +46,7 @@ Interface `/aidlc` di repo ini adalah jendela ke state pipeline. Interface diban
 ### 2.3 Non-goals PoC
 
 - Deploy ke production, G3, staging, canary, rollback otomatis.
-- Control plane sendiri (Blueprint C), database atau API khusus AI-DLC.
+- Control plane sendiri (Blueprint C). Modul API dan database `aidlc` bukan non-goal lagi (keputusan 15).
 - Intake lewat chat (Hermes). Intake cukup lewat issue.
 - Task paralel di dalam satu run (T4) dan multi-agent untuk menulis kode. Catatan: menjalankan beberapa **run** bersamaan untuk project yang berbeda termasuk cakupan (keputusan 14).
 - Auto mode Claude Code.
@@ -112,7 +112,7 @@ Diadaptasi dari mekanisme terdokumentasi di GitHub (required reviewers, prevent 
 | Terikat versi | Persetujuan G1 terikat ke versi Goal Baseline, persetujuan G2 ke commit tertentu. Bila isinya berubah, persetujuan gugur dan keputusan diminta ulang |
 | Bersamaan | Server menerima keputusan pertama; aksi kedua mendapat pesan "Sudah diputuskan oleh X, pukul Y" |
 | Delegasi | Anggota dapat menandai diri tidak di tempat dan mendelegasikan perannya ke anggota lain untuk periode tertentu. Delegasi tidak dapat didelegasikan ulang dan tetap tunduk pada pemisahan tugas |
-| Eskalasi | Keputusan yang melewati SLA [TBD] dieskalasi ke Admin project, lalu run diparkir. Eskalasi tidak pernah berupa persetujuan otomatis |
+| Eskalasi | Keputusan yang melewati SLA (bawaan 24 jam, keputusan 16) dieskalasi ke Admin project; 24 jam berikutnya tanpa keputusan, run diparkir. Keputusan lewat eskalasi dicatat sebagai keputusan Admin lewat eskalasi beserta pool aslinya. Eskalasi tidak pernah berupa persetujuan otomatis |
 | Tanpa persetujuan massal | G1 dan G2 diputuskan satu per satu |
 | Agent bukan pemberi persetujuan | Approval dari agent mana pun, termasuk QA, tidak pernah dihitung sebagai persetujuan |
 | High-risk | Kategori high-risk (auth, pembayaran, migrasi data, data pribadi seperti NIK) selalu jalur penuh dan memakai jumlah persetujuan high-risk |
@@ -147,7 +147,13 @@ flowchart LR
 - **Jalur ringan**: perubahan kecil berisiko rendah (bug kecil, teks, konfigurasi). Langsung ke Builder, CI, QA, lalu G2. Tanpa Planner dan G1.
 - **Jalur penuh**: fitur bisnis, atau apa pun yang menyentuh kategori high-risk. Planner, G1, lalu Builder.
 - Kategori high-risk selalu masuk jalur penuh dan wajib reviewer non-author di G2.
-- Isi rubrik (batas ukuran, daftar kategori): **[TBD]**.
+- **Rubrik (keputusan 17, dua lapis):**
+  - **Lapis 1, saat triage (dari isi request, deterministik):**
+    - **High-risk, jalur penuh:** login dan sesi, izin dan peran, pembayaran, data pribadi (termasuk NIK), migrasi atau penghapusan data, keamanan dan enkripsi, secret, konfigurasi CI atau deploy, penambahan dependency.
+    - **Jalur penuh:** fitur baru, perubahan perilaku bisnis, atau request yang tidak jelas (ragu berarti jalur penuh).
+    - **Jalur ringan:** hanya teks, label, warna, ikon, nilai konfigurasi, atau perbaikan bug kecil dengan langkah reproduksi jelas, tanpa kategori high-risk.
+  - **Lapis 2, setelah Builder (dari diff, deterministik, oleh Orchestrator atau gate):** run jalur ringan yang diff-nya menyentuh path high-risk (daftar per project; bawaan: auth, pembayaran, migrasi, `.github/`, manifest dan lockfile dependency) atau melebihi batas ukuran jalur ringan dihentikan dan dipindah ke jalur penuh (Planner lalu G1), dengan event alasannya. Batas ukuran sementara: maksimal 3 file dan 100 baris berubah **[TBD, dikalibrasi dengan data E5.6]**.
+  - Owner boleh menaikkan run dari jalur ringan ke penuh; tidak ada yang boleh menurunkan dari jalur penuh ke ringan. Pemindahan jalur tidak mereset penghitung, dan log menyimpan kedua percobaan.
 
 ### 5.3 Artefak per run (di Git)
 
@@ -167,7 +173,7 @@ flowchart LR
 - Pertanyaan yang **tidak memblokir**: dijawab dengan default answer dari Goal Baseline, lalu dicatat di log run.
 - Di luar baseline, default-nya selalu park atau deny.
 - Konflik dengan tes terkunci **selalu** menjadi pertanyaan yang memblokir, tidak pernah dijawab dengan default answer, karena hanya manusia yang boleh mengubah atau mencabut tes terkunci. Jawaban Owner tidak membuka gate: perubahan tes terkunci tetap lewat PR terpisah (bagian 12.4, run diparkir).
-- Pertanyaan yang tidak dijawab melewati SLA [TBD] memarkir run dengan penyebab batas waktu pertanyaan; Owner yang memutuskan (fail-closed).
+- Pertanyaan yang tidak dijawab melewati SLA (24 jam, lalu eskalasi ke Admin project, lalu 24 jam berikutnya) memarkir run dengan penyebab batas waktu pertanyaan; Owner yang memutuskan (fail-closed).
 - Temuan E3 (16 Des 2026): agent nyata cenderung **bertanya** daripada melanggar aturan. Request yang mustahil atau bertentangan dengan tes terkunci berakhir sebagai pertanyaan yang memblokir, bukan QA BLOCKED. Keduanya hasil yang benar selama run tidak di-merge dan diarahkan ke manusia.
 
 ## 6. Gate dan governance
@@ -182,7 +188,7 @@ Aturan tambahan:
 
 - **Urutan baca G2**: Goal Baseline dan bukti ditampilkan sebelum komentar AI, karena reviewer yang mulai dari review AI cenderung terjangkar pada lokasi yang ditandai AI (arXiv 2411.11401).
 - Approve tanpa komentar dicatat sebagai sinyal rubber-stamp (diagnostik, bukan blokir).
-- SLA keputusan Owner dan Approver sebelum diparkir: **[TBD]**.
+- SLA keputusan Owner dan Approver: 24 jam, lalu eskalasi ke Admin project; 24 jam berikutnya tanpa keputusan, run diparkir (keputusan 16). Nilai dapat diubah per project. Berlaku sama untuk G1, G2, dan pertanyaan agent.
 - Naik otonomi bertahap: fitur baru (classifier, mode otomatis) dijalankan dulu sebagai advisory, membaca policy hanya dari default branch, fail-closed. Pergantian model QA atau classifier adalah perubahan policy yang lewat gate.
 
 ## 7. Recovery dan batas per run
@@ -467,16 +473,16 @@ Aturan penyajian:
 
 - **Bukti pasti dibedakan dari narasi agent.** Hasil tes, diff, dan pemeriksaan Orchestrator diberi tanda "Terverifikasi sistem"; penjelasan yang ditulis agent diberi tanda "Penjelasan agent". Penjelasan agent tidak boleh tampil seolah bukti.
 - **Tidak ada keadaan diam tanpa status.** Bila tidak ada kejadian baru, tampil kapan kejadian terakhir dan apa yang sedang ditunggu.
-- **Kartu kegagalan** selalu berisi enam baris: apa yang gagal, penyebab, pihak penyebab (agent, sistem, atau layanan luar), dampak, percobaan yang sudah dilakukan dan sisa batas, serta langkah berikutnya dan siapa yang memutuskan.
+- **Kartu kegagalan** selalu berisi enam baris: apa yang gagal, penyebab, pihak penyebab (agent, sistem, layanan luar, atau orang bila keputusan tidak diambil tepat waktu), dampak, percobaan yang sudah dilakukan dan sisa batas, serta langkah berikutnya dan siapa yang memutuskan.
 - **Verdict ditulis apa adanya:** INCONCLUSIVE ditampilkan "Tidak dapat dipastikan, butuh keputusan manusia", tidak pernah dengan warna atau ikon keberhasilan.
 
 Batas transparansi: transparansi tidak berarti semua orang melihat semuanya. Kode hanya untuk pengguna yang berhak atas repo; secret dan data pribadi tidak pernah tampil (NFR-02). Yang dijamin adalah pengguna selalu tahu **bahwa** sesuatu disembunyikan dan **kenapa** (TR-08).
 
 ### 12.1 Posisi interface
 
-- Interface adalah **jendela** ke state pipeline. Sumber kebenaran di PoC nyata adalah GitHub (issue, label, PR), bukan interface.
+- Interface adalah **jendela** ke state pipeline. Sumber kebenaran state run, keputusan, dan event adalah database modul `aidlc` (keputusan 15); GitHub menyimpan kode dan artefak, interface hanya menampilkan.
 - Data disimpan di database lewat modul API `aidlc` (keputusan 15). Run simulasi atau demo tetap boleh ada, dan setiap layar wajib menandai sumber datanya: Simulasi, Live, atau Recorded run.
-- Teks produk saat ini Bahasa Indonesia mengikuti implementasi awal. Catatan: `docs/standards/copy-guide.md` mewajibkan Bahasa Inggris untuk teks produk. Pilihan bahasa: **[TBD]** (keputusan tim).
+- Teks produk **dua bahasa: Inggris dan Indonesia** (keputusan 18). Usulan: Inggris sebagai bahasa sumber yang mengikuti `docs/standards/copy-guide.md`, Indonesia sebagai terjemahan dengan glosarium sendiri. Mekanisme terjemahan dan pengecualian copy-guide dicatat di `docs/decisions.md` sebelum layar dibangun.
 
 **Perangkat: hanya desktop.** Keputusan pemilik (Alvien, 16 Des 2026): AI-DLC dipakai hanya di desktop (laptop atau PC), tidak di ponsel atau tablet. Akibatnya:
 
@@ -558,7 +564,7 @@ Pengguna dapat menyaring Beranda per project. Semua angka dihitung dari log keja
 - Kepala halaman: nama repo, avatar anggota, versi kebijakan, keadaan agent.
 - **Tab Run:** tabel sebagai bawaan (ID, judul, jalur, risiko, status, batas terpakai, umur, menunggu siapa) dengan filter dan pencarian; pilihan tampilan papan per tahap (Triage, Planner, G1, Build dan CI, QA, G2, Diparkir). Kartu di papan **tidak dapat diseret**: tahap ditentukan pipeline, bukan pengguna.
 - **Tab Anggota:** tambah atau keluarkan anggota, atur peran, tandai tidak di tempat dan delegasi, peringatan bila syarat minimal (bagian 4.3) tidak terpenuhi.
-- **Tab Pengaturan** (Admin project): jumlah Approver untuk high-risk, SLA keputusan [TBD], kebijakan project yang boleh berbeda dari kebijakan organisasi.
+- **Tab Pengaturan** (Admin project): jumlah Approver untuk high-risk, SLA keputusan (bawaan 24 jam lalu 24 jam), daftar path high-risk dan batas ukuran jalur ringan, kebijakan project yang boleh berbeda dari kebijakan organisasi.
 
 #### Request baru (panel samping)
 
@@ -1016,16 +1022,19 @@ Prioritas: M = Must, S = Should, C = Could.
 | 3 | Reviewer non-author high-risk bila Developer berhalangan | Terjawab oleh project dengan banyak anggota, delegasi, dan syarat minimal dua Approver (bagian 4.3, 4.4) |
 | 4 | Anggaran L2 | Cukup untuk 30-50 task, atau L2 dilabeli eksplorasi |
 | 5 | Reviewer vendor kedua | Dipertahankan sebagai hipotesis yang diuji, atau dihapus dari PoC |
-| 6 | SLA keputusan Owner sebelum diparkir, dan ambang naik otonomi | [TBD] |
+| 6 | SLA keputusan Owner sebelum diparkir, dan ambang naik otonomi | SLA diputuskan di keputusan 16; ambang naik otonomi masih [TBD] |
 | 7 | Satu aplikasi atau dua website untuk area admin | Satu aplikasi, dua area berbasis peran (bagian 12.2) |
 | 8 | Visual utama alur: 3D atau 2D | Stepper sebagai tampilan bawaan, mode jaring 2D sebagai tampilan kedua; Kantor 3D opsional dan ditunda (bagian 12.5, 12.10, 12.12) |
 | 9 | Akun yang dipakai agent | **Diputuskan (Alvien, 16 Des 2026):** langganan Claude Code milik pemilik untuk run lokal (tahap mesin E2 dan E3), dengan izin pemilik per batch; API key Console dengan spend limit workspace, atau paket Team/Enterprise organisasi, untuk CI di GitHub Actions (E4). Alasan: langganan berbagi kuota dengan pemakaian pribadi, tidak punya batas biaya yang mengikat, terikat ke satu orang, dan ditujukan untuk pemakaian individu; CI repo tim butuh batas biaya pasti dan akun milik organisasi |
 | 10 | Perangkat pengguna | **Diputuskan (Alvien, 16 Des 2026):** hanya desktop (laptop atau PC), tanpa tata letak ponsel atau tablet; lebar minimum [TBD, usulan 1280] (bagian 12.1) |
 | 11 | Struktur area kerja | **Diputuskan (Alvien, 16 Des 2026):** tiga halaman (Beranda, Project, Detail run), Beranda dengan informasi lengkap termasuk jumlah project aktif; metrik pindah ke area admin (bagian 12.4) |
-| 12 | Keputusan oleh banyak orang | **Diputuskan (Alvien, 16 Des 2026):** project punya banyak anggota; aturan bagian 4.4. Masih terbuka: jumlah persetujuan G2 high-risk bawaan (usulan 2), nilai SLA dan tujuan eskalasi |
+| 12 | Keputusan oleh banyak orang | **Diputuskan (Alvien, 16 Des 2026):** project punya banyak anggota; aturan bagian 4.4. Jumlah persetujuan G2 high-risk bawaan 2 (bisa 1 atau 2 per project). SLA dan tujuan eskalasi: keputusan 16 |
 | 13 | Builder per bidang (UI/UX, frontend, backend) | Permintaan pemilik (16 Des 2026), bertentangan dengan prinsip 2 (satu penulis kode). **Ditunda sampai data E3** (ronde CI, rework, biaya per run). Usulan: uji terukur Builder per bidang yang bekerja bergiliran dengan kontrak yang dikunci Planner sebelum G1, gate per folder, dan konflik ditengahi Planner maksimal satu putaran lalu ke manusia; dibandingkan dengan satu Builder pada task yang sama (VDR, CVD, ronde CI). Sampai diputuskan, mesin tetap memakai satu Builder |
 | 14 | Run paralel | **Diputuskan (Alvien, 16 Des 2026):** beberapa run berjalan bersamaan, masing-masing dengan satu Builder (prinsip 2 tetap). Tingkat 1: paralel antar project, setiap project dengan salinan kerja sendiri, batas run paralel global [TBD, usulan 3] dengan antrean, kill switch menghentikan semua run dan antrean. Tingkat 2 (paralel dalam satu project dengan antrean merge, sinkron ke `main`, CI dan QA diulang sebelum G2) menyusul setelah tingkat 1 stabil |
 | 15 | Interface siap produksi | **Diputuskan (Alvien, 16 Des 2026):** web `/aidlc` tidak berhenti di simulasi localStorage. Setelah mesin agent E5, dibangun modul API `aidlc` (Elysia, Drizzle, PostgreSQL 18, mengikuti AGENTS.md bagian 13): tabel project AI-DLC, run, event, keputusan; anggota memakai modul `spaces`; run agent dijalankan worker pg-boss yang memanggil `apps/engine`; update langsung lewat SSE. Web utama dibangun di atas API ini, lalu dashboard admin. Prototipe HTML (`prototype-html/`) tidak dipakai. Run agent sungguhan dari web memakan biaya akun Claude, jadi butuh batas biaya dan izin pemilik. Catatan keputusan arsitektur di `docs/decisions.md` wajib sebelum modul dibuat. **Sumber kebenaran:** database adalah satu-satunya sumber state run, keputusan, dan event; mesin agent menjadi library dengan penyimpanan yang bisa diganti (file untuk CLI dan tes, Postgres untuk worker); git hanya menyimpan kode dan artefak, database menyimpan path dan hash-nya; evidence bundle di PR tetap memuat salinan log event beserta hash-nya. Cara mesin di GitHub Actions menulis ke database diputuskan bersama E4 |
+| 16 | SLA keputusan | **Diputuskan (Alvien, 16 Des 2026):** 24 jam tanpa keputusan, eskalasi ke Admin project; 24 jam berikutnya, run diparkir. Berlaku untuk G1, G2, dan pertanyaan agent; dapat diubah per project |
+| 17 | Rubrik triage | **Diputuskan (Alvien, 16 Des 2026):** rubrik dua lapis di bagian 5.2 (kata kunci saat triage, lalu cek diff setelah Builder). Batas ukuran jalur ringan sementara 3 file dan 100 baris, dikalibrasi dengan data E5.6 |
+| 18 | Bahasa teks produk | **Diputuskan (Alvien, 16 Des 2026):** dua bahasa, Inggris dan Indonesia. Usulan teknis: Inggris sumber, Indonesia terjemahan; mekanisme terjemahan perlu catatan keputusan arsitektur dan izin bila menambah library |
 
 Tambahan: 10 ambang metrik (bagian 11.1), rubrik triage (5.2), nilai batas per run (7), nama label status (8.3), bahasa teks produk (12.1).
 
@@ -1050,7 +1059,7 @@ Urutan pengerjaan interface (dikerjakan agent Core, rencana rinci di `docs/super
 | 2 | Live coding view dan mode jaring | Must |
 | Uji A | Uji rancangan dengan pengguna (bagian 11.4), setelah tahap 1 dan 2 | Must sebelum tahap 3 |
 | 3 | Metrik, Panduan, halaman admin (baca), kill switch | Should |
-| 4 | Data pindah ke modul API `aidlc` dengan permission | Menunggu keputusan Architect |
+| 4 | Modul API dan database `aidlc` (tahap WB rencana interface), dibangun sebelum layar web utama | Must (keputusan 15) |
 | 5 | Kantor 3D | Opsional, ditunda |
 
 ## 16. Risiko
