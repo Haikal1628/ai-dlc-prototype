@@ -38,7 +38,9 @@ export async function backend(path: string, init: BackendInit = {}): Promise<Res
   const pathname = path.split("?")[0]!;
   const id = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
   const download = method === "GET" && new RegExp("^/v1/spaces/" + id + "/reports/files/" + id + "/download$").test(pathname);
-  const sse = method === "GET" && pathname === "/v1/notifications/stream";
+  // A space's AI-DLC run stream: an exact anchored match on the whole path, so a trailing slash, an encoded segment or a
+  // query string is an ordinary JSON call (design ruling on WB 4c D).
+  const sse = method === "GET" && (pathname === "/v1/notifications/stream" || (path === pathname && new RegExp("^/v1/spaces/" + id + "/aidlc/stream$").test(pathname)));
   const streaming = sse || download;
   const handshake = new AbortController();
   const handshakeTimer = streaming ? setTimeout(() => handshake.abort(), 10_000) : undefined;

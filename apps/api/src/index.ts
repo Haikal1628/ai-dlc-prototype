@@ -6,6 +6,7 @@ import { unexpected } from "./kernel/errors";
 import { closeJobs } from "./kernel/jobs";
 import { log } from "./kernel/log";
 import { closeNotificationStreams } from "./modules/notifications";
+import { AIDLC_STREAM_PATH, closeAidlcStreams } from "./modules/aidlc";
 import { callsLogged } from "./modules/integrations";
 
 const { API_HOST, API_PORT, NODE_ENV, MAIL_TRANSPORT } = config();
@@ -14,7 +15,10 @@ const app = createApp();
 // `error`: the last resort for anything the app's own handlers let through (Bun's default page would show it).
 const server = Bun.serve({ hostname: API_HOST, port: API_PORT, fetch: (r, server) => {
   // Bun's default 10 s idle timeout is shorter than the SSE heartbeat. All other routes keep that default.
-  if (r.method === "GET" && new URL(r.url).pathname === "/v1/notifications/stream") server.timeout(r, 30);
+  if (r.method === "GET") {
+    const path = new URL(r.url).pathname;
+    if (path === "/v1/notifications/stream" || AIDLC_STREAM_PATH.test(path)) server.timeout(r, 30);
+  }
   return app.handle(r);
 }, error: (e) => unexpected(e) });
 log.info({ url: server.url.href }, "api listening");
@@ -27,6 +31,7 @@ async function shutdown(signal: string) {
   stopping = true;
   log.info({ signal }, "shutting down");
   closeNotificationStreams();
+  closeAidlcStreams();
   // The janitor's run in flight and the requests in flight both end before the pool closes.
   await Promise.all([stopJanitor(), Promise.race([server.stop(), Bun.sleep(10_000).then(() => server.stop(true))])]);
   await callsLogged(); // the call rows of the last requests are written before the pool closes

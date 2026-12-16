@@ -2,6 +2,7 @@ import { Elysia } from "elysia";
 import { AidlcDecisionBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRunListQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { body, idParam } from "../../kernel/parse";
 import { guard } from "../auth";
+import { aidlcStream } from "./stream";
 import { createProject, decideRun, eventPage, homeOf, importRun, projectOf, runDetail, runPage, setKillSwitch, submitRun, updateProject } from "./service";
 
 /**
@@ -40,6 +41,7 @@ export const aidlcController = () =>
       },
       { guard: { space: "aidlc.manage" } },
     )
+    .get("/v1/spaces/:spaceId/aidlc/stream", ({ ctx, request }) => aidlcStream(ctx, request), { guard: { space: "aidlc.view" } })
     .get("/v1/spaces/:spaceId/aidlc/runs", (c) => runPage(c.ctx, c.query), { query: AidlcRunListQuery, guard: { space: "aidlc.view" } })
     .post(
       "/v1/spaces/:spaceId/aidlc/runs",

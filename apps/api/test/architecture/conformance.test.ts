@@ -248,6 +248,7 @@ const NON_LIST_GETS: Record<string, string> = {
   "GET /v1/dashboard": "summary numbers; its recent list is fixed at 5",
   "GET /v1/me": "the signed-in user",
   "GET /v1/spaces/:spaceId/aidlc/project": "the space's one AI-DLC project (DEC-066)",
+  "GET /v1/spaces/:spaceId/aidlc/stream": "the space's run invalidation stream (SSE, {id, seq} only), not a paged list",
   "GET /v1/aidlc/home": "the AI-DLC Home summary across the caller's spaces, capped (FR-UI-24)",
   "GET /v1/approval-triggers": "the triggers the modules registered in code (a handful per module), each with its binding",
 };

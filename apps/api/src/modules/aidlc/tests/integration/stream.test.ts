@@ -1,0 +1,100 @@
+// The run event stream (design ruling on WB 4c D): invalidation only, `{id, seq}` of a run that changed in this space,
+// after commit; never event content. The session and the reader's aidlc.view are rechecked on every flush.
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { and, eq } from "drizzle-orm";
+import { effectApplied, intakeDone, planReady, triaged, withBaseline, type RunState } from "@starterkit/shared/aidlc/run";
+import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
+import { call } from "../../../../../test/helpers/app";
+import { db } from "../../../../kernel/db";
+import { spaceMembers } from "../../../spaces";
+import { aidlcProjects, aidlcRuns } from "../../schema";
+import { PgRunStore } from "../../store";
+import { closeAidlcStreams, runChanged } from "../../stream";
+import { aidlcFixture } from "./fixture";
+
+let f: Awaited<ReturnType<typeof aidlcFixture>>;
+let a: string, b: string;
+const T = Date.now(), M = { cost: 0.1, ms: 1 };
+const FULL = { title: "Export monthly report to CSV", text: "Admins download the monthly report as CSV." };
+const BASELINE = "a".repeat(64);
+async function place(spaceId: string, projectId: string, n: number, move: (r: RunState) => RunState) {
+  const base = requestRecord({ id: n, ...FULL, requester: f.ids.rina, at: T });
+  const out = recordWith(base.record, move(effectApplied(base.record.run, { kind: "start", sha: "b".repeat(40) }, T)));
+  await new PgRunStore({ spaceId, projectId }).create(out.record, [...base.events, ...out.events]);
+  const [row] = await db.select({ id: aidlcRuns.id }).from(aidlcRuns).where(and(eq(aidlcRuns.projectId, projectId), eq(aidlcRuns.number, n)));
+  return row!.id;
+}
+const atG1 = (r: RunState) => withBaseline(planReady(triaged(intakeDone(r, T), T), T, M), BASELINE);
+beforeEach(async () => {
+  f = await aidlcFixture();
+  a = Bun.randomUUIDv7(); b = Bun.randomUUIDv7();
+  await db.insert(aidlcProjects).values([
+    { id: a, spaceId: f.spaceId, name: "Tasks app", repoPath: "tasks-app" },
+    { id: b, spaceId: f.otherSpaceId, name: "Other app", repoPath: "other-app" },
+  ]);
+});
+afterEach(closeAidlcStreams);
+
+async function next(reader: Pick<ReadableStreamDefaultReader<Uint8Array>, "read">, ms = 2000) {
+  let timer: ReturnType<typeof setTimeout>;
+  try {
+    const chunk = await Promise.race([reader.read(), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("SSE frame timed out")), ms); })]);
+    return chunk.done ? "closed" : new TextDecoder().decode(chunk.value);
+  } finally { clearTimeout(timer!); }
+}
+async function open(token: string) {
+  const r = await call("GET", `${f.base}/stream`, { token });
+  expect(r.status).toBe(200);
+  expect(r.headers.get("content-type")).toContain("text/event-stream");
+  expect(r.headers.get("cache-control")).toContain("no-store");
+  const reader = r.body!.getReader();
+  expect(await next(reader)).toBe("event: sync\ndata: {}\n\n");
+  return reader;
+}
+
+describe("GET /v1/spaces/:spaceId/aidlc/stream", () => {
+  it("guards: no session 401, a non-UUID space 404, a member with no AI-DLC role 403; at most 8 per user (429)", async () => {
+    expect((await call("GET", `${f.base}/stream`)).status).toBe(401);
+    expect((await call("GET", "/v1/spaces/nope/aidlc/stream", { token: f.token.obi })).status).toBe(404);
+    expect((await call("GET", `${f.base}/stream`, { token: f.token.mira })).status).toBe(403);
+    const readers = [];
+    for (let i = 0; i < 8; i++) readers.push(await open(f.token.obi));
+    expect((await call("GET", `${f.base}/stream`, { token: f.token.obi })).status).toBe(429);
+    for (const r of readers) await r.cancel();
+  });
+
+  it("a decision in this space: one frame with only the run's id and seq, after commit; another space's run sends nothing", async () => {
+    const id = await place(f.spaceId, a, 1, atG1);
+    await place(f.otherSpaceId, b, 1, atG1); // before the stream opens: no frame expected from it
+    const reader = await open(f.token.obi);
+    const other = place(f.otherSpaceId, b, 2, atG1);
+    const decided = await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.owen, body: { gate: "g1", choice: "approve", reason: "", version: BASELINE } });
+    expect(decided.status).toBe(200);
+    await other;
+    const frame = await next(reader);
+    const [, data] = /^event: run\ndata: (.*)\n\n$/.exec(frame) ?? [];
+    const body = JSON.parse(data!) as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(["id", "seq"]);
+    const [row] = await db.select({ seq: aidlcRuns.seq }).from(aidlcRuns).where(eq(aidlcRuns.id, id));
+    expect(body).toEqual({ id, seq: row!.seq });
+    await expect(next(reader, 300)).rejects.toThrow("SSE frame timed out");
+    await reader.cancel();
+  });
+
+  it("a rolled-back change sends nothing", async () => {
+    const id = await place(f.spaceId, a, 1, atG1);
+    const reader = await open(f.token.obi);
+    await expect(db.transaction(async (tx) => { await runChanged(tx, f.spaceId, id, 99); throw new Error("rollback"); })).rejects.toThrow("rollback");
+    await expect(next(reader, 300)).rejects.toThrow("SSE frame timed out");
+    await reader.cancel();
+  });
+
+  it("a reader who lost aidlc.view is told so on the next change and the stream closes", async () => {
+    const id = await place(f.spaceId, a, 1, atG1);
+    const reader = await open(f.token.obi);
+    await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.userId, f.ids.obi)));
+    await db.transaction((tx) => runChanged(tx, f.spaceId, id, 5));
+    expect(await next(reader)).toBe("event: access-ended\ndata: {}\n\n");
+    expect(await next(reader)).toBe("closed");
+  });
+});

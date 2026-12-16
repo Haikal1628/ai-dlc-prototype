@@ -91,7 +91,34 @@ describe("backend", () => {
     expect(deadlines).toHaveBeenLastCalledWith(10_000);
   });
 
-  it.each(["/v1/notifications/stream", "/v1/spaces/f0000000-0000-4000-8000-000000000001/reports/files/f0000000-0000-4000-8000-000000000002/download"])("a stalled stream handshake on %s still times out after 10 seconds", async path => {
+  it("the AI-DLC run stream is a stream only on its exact path: GET, a UUID, no trailing slash, encoding or query", async () => {
+    vi.useFakeTimers();
+    const deadlines = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => new AbortController().signal);
+    const seen = fakeApi(() => new Response(": connected\n\n", { headers: { "content-type": "text/event-stream" } }));
+    const browser = new AbortController();
+    const stream = "/v1/spaces/f0000000-0000-4000-8000-000000000001/aidlc/stream";
+    await backend(stream, { req: new Request("http://local/api" + stream.slice(3), { signal: browser.signal }) });
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(seen[0]!.signal.aborted).toBe(false);
+    expect(deadlines).toHaveBeenLastCalledWith(360_000);
+    browser.abort();
+    expect(seen[0]!.signal.aborted).toBe(true);
+    // Everything else near it is an ordinary JSON call with the 10-second deadline.
+    for (const [path, method] of [
+      ["/v1/spaces/nope/aidlc/stream", "GET"],
+      [stream + "/", "GET"],
+      ["/v1/spaces/f0000000-0000-4000-8000-000000000001/aidlc/%2e%2e/stream", "GET"],
+      ["/v1/spaces/f0000000-0000-4000-8000-000000000001/aidlc/runs/%2e%2e/stream", "GET"],
+      [stream + "?since=1", "GET"],
+      [stream, "POST"],
+      ["/v1/spaces/f0000000-0000-4000-8000-000000000001/aidlc/streams", "GET"],
+    ] as const) {
+      await backend(path, { method });
+      expect(deadlines, `${method} ${path}`).toHaveBeenLastCalledWith(10_000);
+    }
+  });
+
+  it.each(["/v1/notifications/stream", "/v1/spaces/f0000000-0000-4000-8000-000000000001/aidlc/stream", "/v1/spaces/f0000000-0000-4000-8000-000000000001/reports/files/f0000000-0000-4000-8000-000000000002/download"])("a stalled stream handshake on %s still times out after 10 seconds", async path => {
     vi.useFakeTimers();
     vi.spyOn(log, "error").mockImplementation(() => undefined);
     fakeApi(r => new Promise<Response>((_, reject) => r.signal.addEventListener("abort", () => reject(new DOMException("Timeout", "AbortError")))));
