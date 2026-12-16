@@ -107,6 +107,37 @@ Follows `AGENTS.md` §12 and §13 end to end; `projects` and `approvals` are the
 
 Exit: every A1 scenario (A1-1 to A1-13, §11.4) runs to its expected end state in the browser, driven through the new pages, with several simulated people in several projects.
 
+### W1.0 Reusable AI-DLC elements first (owner decision, 16 Dec 2026)
+
+Every element is built once, as a presentational component (props in, no data fetching, no store access, no side effects), and pages only compose them. Exit: every page in W1 to W4 is assembled from these parts plus kit components; no page re-implements one.
+
+- [ ] Where they live:
+  - generic parts that another module could use go to `packages/ui/src/ds/`, with an entry on their design system page (`AGENTS.md` §7: extend the design system before a one-off);
+  - AI-DLC-specific parts go to `apps/web/src/features/aidlc/components/`.
+- [ ] The first set, derived from the PRD screens:
+  - run status chip with its legend (`statusChip`, never a colour literal);
+  - path and risk badges;
+  - stepper and stepper mini;
+  - limit counter ("CI rounds this run");
+  - actor label (person, agent or system);
+  - source mark ("Verified by system" vs "Agent explanation");
+  - L1 status line;
+  - six-line failure card;
+  - Decision card, with variants G1, G2, question and parked;
+  - G2 evidence bundle and checklist;
+  - approval progress ("1 of 2") and "already decided by X";
+  - person and role chip with avatar;
+  - project card;
+  - "needs your action" card;
+  - summary tile;
+  - activity row with the "since your last visit" marker;
+  - data source label (Simulation, Live, Recorded run);
+  - kill-switch banner.
+
+  The W2 parts (activity log row, network view, code and diff viewer) are added in W2 the same way.
+- [ ] Each part has unit tests for its states (`AGENTS.md` §11), five data-region states where it shows data, light and dark, and keyboard access.
+- [ ] Data comes from one data hook per page (React Query, query keys in `lib/shared/queries.ts`); a component never imports the hook.
+
 ### W1.1 Data, projects and people
 
 **Files:** `apps/web/src/features/aidlc/flow.ts`, `store.tsx`, `shell.tsx`.
