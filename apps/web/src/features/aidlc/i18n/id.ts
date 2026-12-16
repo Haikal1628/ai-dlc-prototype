@@ -81,7 +81,7 @@ export const id: Record<keyof typeof en, string> = {
   "choice.reject": "Tolak",
   "choice.rework": "Minta rework",
   "choice.resume": "Lanjutkan run",
-  "choice.replan": "Rencanakan ulang",
+  "choice.replan": "Replan",
   "choice.close": "Tutup run",
   "choice.answer": "Kirim jawaban",
   "decision.reason": "Alasan",
@@ -111,4 +111,9 @@ export const id: Record<keyof typeof en, string> = {
   "dur.days": "{n} hari",
   "dur.short": "kurang dari semenit",
   "activity.new": "Baru sejak kunjungan terakhir",
+  "limit.ci": "Putaran CI run ini",
+  "approvals.approvedAt": "Disetujui pukul {time}",
+  "home.waitingForYou": "Menunggu Anda",
+  "home.working": "Run berjalan",
+  "home.spentToday": "Terpakai hari ini",
 };

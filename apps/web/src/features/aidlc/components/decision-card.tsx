@@ -1,7 +1,8 @@
 "use client";
 import { useId, useState, type ReactNode } from "react";
 import type { Role } from "@starterkit/shared/aidlc/run";
-import { type ApprovalDecider, ApprovalProgress, BlockedButton, Field } from "@starterkit/ui/ds";
+import { ApprovalProgress, BlockedButton, Field } from "@starterkit/ui/ds";
+import { formatTime } from "@starterkit/ui/lib/format";
 import { Textarea } from "@starterkit/ui/ui/textarea";
 import { useT } from "../i18n/lang";
 
@@ -23,7 +24,7 @@ export type DecisionCardProps = {
   /** The Goal Baseline version (G1) or the commit (G2) the decision is bound to. */
   bound?: string;
   /** G2's approvals so far and how many are needed (names come in, nothing is looked up). */
-  approvals?: { needed: number; role: Role; decided: readonly ApprovalDecider[] };
+  approvals?: { needed: number; role: Role; decided: readonly { name: string; seed?: string; at: number }[] };
   /** A question's options, each one press. */
   options?: readonly string[];
   /** A parked run on the full path may replan. */
@@ -60,7 +61,7 @@ export function DecisionCard({ variant, summary, bound, approvals, options, full
       </header>
       <div className="text-body text-fg">{summary}</div>
       {approvals && (
-        <ApprovalProgress needed={approvals.needed} decided={approvals.decided} openLabel={t("approvals.open", { role: t.actor(approvals.role) })}
+        <ApprovalProgress needed={approvals.needed} decided={approvals.decided.map((d) => ({ name: d.name, seed: d.seed, note: t("approvals.approvedAt", { time: formatTime(d.at) }) }))} openLabel={t("approvals.open", { role: t.actor(approvals.role) })}
           text={t("approvals.progress", { done: approvals.decided.length, needed: approvals.needed })} />
       )}
       {children}

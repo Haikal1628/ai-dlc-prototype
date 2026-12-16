@@ -113,4 +113,9 @@ export const en = {
   "dur.days": "{n} days",
   "dur.short": "under a minute",
   "activity.new": "New since your last visit",
+  "limit.ci": "CI rounds this run",
+  "approvals.approvedAt": "Approved at {time}",
+  "home.waitingForYou": "Waiting for you",
+  "home.working": "Runs working",
+  "home.spentToday": "Spent today",
 } as const;

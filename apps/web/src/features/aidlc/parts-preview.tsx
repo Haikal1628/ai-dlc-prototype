@@ -1,7 +1,8 @@
 "use client";
 import type { ReactNode } from "react";
 import type { FailureCard as Card, Step } from "@starterkit/shared/aidlc/run";
-import { ApprovalProgress, LimitCounter, Panel, StatTile, StatTiles } from "@starterkit/ui/ds";
+import { ApprovalProgress, LimitCounter, Panel } from "@starterkit/ui/ds";
+import { formatTime } from "@starterkit/ui/lib/format";
 import { LangProvider, useT } from "./i18n/lang";
 import type { Lang } from "./i18n";
 import { ActorLabel, DataSourceLabel, PathBadge, PersonRoleChip, RiskBadge, RunStatusChip, runStatusLegend, SourceMark } from "./components/status";
@@ -12,6 +13,7 @@ import { DecisionCard } from "./components/decision-card";
 import { EvidenceBundle, type EvidenceItem } from "./components/evidence";
 import { ActivityRow, NeedsActionCard, ProjectCard } from "./components/cards";
 import { KillSwitchBanner, NarrowBanner } from "./components/banners";
+import { HomeTiles } from "./components/home-tiles";
 
 /**
  * /aidlc/parts: every AI-DLC part in its states, on fictional data (Contoh Logistik), for the design review before W1
@@ -78,16 +80,16 @@ function Parts() {
       <div className="grid gap-6 xl:grid-cols-2">
         <DecisionCard variant="g1" summary="Export the monthly report as CSV, one row per task, with the due date and the owner." bound={"b".repeat(64)} onDecide={none} />
         <DecisionCard variant="g2" summary="Fix the date format on the task list." bound={sha}
-          approvals={{ needed: 2, role: "Approver", decided: [{ name: "Dimas Prakoso", seed: "dimas.prakoso", note: "Approved at 08:35" }] }} onDecide={none}>
+          approvals={{ needed: 2, role: "Approver", decided: [{ name: "Dimas Prakoso", seed: "dimas.prakoso", at: NOW - 25 * M }] }} onDecide={none}>
           <EvidenceBundle items={evidence} />
         </DecisionCard>
         <DecisionCard variant="question" summary="Which date format should the due date use?" options={["DD/MM/YYYY", "YYYY-MM-DD"]} onDecide={none} />
         <DecisionCard variant="parked" summary="QA did not pass the change within the limits." full onDecide={none}><FailureCard card={card} /></DecisionCard>
-        <DecisionCard variant="g2" summary="Blocked for this viewer." bound={sha} blocked="You sent this request. G2 must be decided by another Approver." onDecide={none} />
-        <DecisionCard variant="g1" summary="Sending, and the last send failed." bound={"b".repeat(64)} pending="approve" error="The run moved on. Reload the run and decide again." onDecide={none} />
+        <DecisionCard variant="g2" summary="Fix the sort order of done tasks." bound={sha} blocked="You sent this request. G2 must be decided by another Approver." onDecide={none} />
+        <DecisionCard variant="g1" summary="Export the monthly report as CSV." bound={"b".repeat(64)} pending="approve" error="The run moved on. Reload the run and decide again." onDecide={none} />
       </div>
       <Section title="Home cards">
-        <StatTiles><StatTile label="Waiting for you" value="2" /><StatTile label="Runs working" value="3" /><StatTile label="Spent today" value="$1.84" /></StatTiles>
+        <HomeTiles waitingForYou={2} working={3} spentTodayUsd={1.84} />
         <div className="grid gap-3 xl:grid-cols-3">
           <ProjectCard href="#" name="Tasks app" source="simulation" waiting={2} working={1} killed={false} />
           <ProjectCard href="#" name="Invoice portal" source="simulation" waiting={0} working={1} killed />
@@ -106,8 +108,9 @@ function Parts() {
         </ul>
       </Section>
       <Section title="Generic parts (design system)">
-        <div className="flex flex-wrap items-center gap-6"><LimitCounter label="Retries" used={1} max={3} text="Retries: 1 of 3" /><LimitCounter label="Rework" used={2} max={2} text="Rework: 2 of 2, limit reached" /></div>
-        <ApprovalProgress needed={2} text="1 of 2 approvals" openLabel="Waiting for a Tech Lead" decided={[{ name: "Dimas Prakoso", seed: "dimas.prakoso", note: "Approved at 08:35" }]} />
+        <div className="flex flex-wrap items-center gap-6"><LimitCounter label={t("limit.ci")} used={1} max={3} text={t("count.ci", { used: 1, max: 3 })} /><LimitCounter label={t("limit.rework")} used={2} max={2} text={t("count.rework", { used: 2, max: 2 })} /></div>
+        <ApprovalProgress needed={2} text={t("approvals.progress", { done: 1, needed: 2 })} openLabel={t("approvals.open", { role: t.actor("Approver") })}
+          decided={[{ name: "Dimas Prakoso", seed: "dimas.prakoso", note: t("approvals.approvedAt", { time: formatTime(NOW - 25 * M) }) }]} />
       </Section>
     </div>
   );

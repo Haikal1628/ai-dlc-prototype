@@ -34,11 +34,13 @@ describe("Decision card", () => {
     for (const c of ["Approve", "Request changes", "Reject"]) expect(g1.en).toContain(`>${c}<`);
     expect(g1.en).toContain("bbbbbbbbbbbb");
     expect(g1.id).toContain("Setujui");
-    const g2 = both(card({ variant: "g2", summary: "Fix the date", bound: "a1b2c3d4e5f6", approvals: { needed: 2, role: "Approver", decided: [{ name: "Dimas Prakoso", note: "Approved" }] }, onDecide: none }));
+    const g2 = both(card({ variant: "g2", summary: "Fix the date", bound: "a1b2c3d4e5f6", approvals: { needed: 2, role: "Approver", decided: [{ name: "Dimas Prakoso", at: Date.UTC(2026, 11, 17, 1, 35) }] }, onDecide: none }));
     for (const c of ["Approve", "Request rework", "Reject"]) expect(g2.en).toContain(`>${c}<`);
     expect(g2.en).toContain("1 of 2 approvals");
     expect(g2.en).toContain("Waiting for a Tech Lead");
     expect(g2.id).toContain("1 dari 2 persetujuan");
+    expect(g2.en).toContain("Approved at 08:35");
+    expect(g2.id).toContain("Disetujui pukul 08:35");
     const light = both(card({ variant: "parked", summary: "CI limit", onDecide: none })).en;
     expect(light).toContain(">Resume run<");
     expect(light).not.toContain(">Replan<");

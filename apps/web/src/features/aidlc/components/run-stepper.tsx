@@ -11,7 +11,7 @@ const labelOf = (t: T, s: Step) => { const a = AGENT_STEP[s.key]; return a ? t.a
 
 type Limits = { ci: Limit; rework: Limit; replan: Limit };
 function counter(t: T, s: Step, l: Limits, light: boolean) {
-  if (s.key === "ci") return <LimitCounter label={t("limit.ciRounds", { used: l.ci.used, max: l.ci.max }).split(":")[0]!} used={l.ci.used} max={l.ci.max} text={t("count.ci", l.ci)} />;
+  if (s.key === "ci") return <LimitCounter label={t("limit.ci")} used={l.ci.used} max={l.ci.max} text={t("count.ci", l.ci)} />;
   if (s.key === "building") return <LimitCounter label={t("limit.rework")} used={l.rework.used} max={l.rework.max} text={t("count.rework", l.rework)} />;
   if (s.key === "planning" && !light) return <LimitCounter label={t("limit.replan")} used={l.replan.used} max={l.replan.max} text={t("count.replan", l.replan)} />;
   return undefined;
