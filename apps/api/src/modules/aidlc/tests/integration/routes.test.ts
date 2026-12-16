@@ -1,7 +1,8 @@
 // The aidlc routes without a decision (WB 4a): the project, its settings and kill switch, runs and their events, in the
 // §12 order (query 400, guard, body 400, 404, rules, change, activity).
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "bun:test";
+import { mkdirSync, rmSync } from "node:fs";
+import { afterAll, beforeEach, describe, expect, it } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { contractEvents as evs, contractRecord as rec } from "@starterkit/shared/aidlc/store-contract";
 import { call } from "../../../../../test/helpers/app";
@@ -13,10 +14,15 @@ import { PgRunStore } from "../../store";
 import { aidlcFixture } from "./fixture";
 
 let f: Awaited<ReturnType<typeof aidlcFixture>>;
+// The dev repositories root (AIDLC_REPOS_ROOT unset): the gitignored scratch area.
+const REPO = `aidlc-routes-${process.pid}`;
+const REPO_DIR = path.resolve(import.meta.dir, "../../../../../../..", ".superpowers", "scratch", REPO);
 beforeEach(async () => {
   f = await aidlcFixture();
+  mkdirSync(REPO_DIR, { recursive: true });
 });
-const project = { name: "Tasks app", repoPath: "/srv/aidlc/tasks", highRiskApprovals: 2, slaHours: 24 };
+afterAll(() => rmSync(REPO_DIR, { recursive: true, force: true }));
+const project = { name: "Tasks app", repoPath: REPO, highRiskApprovals: 2, slaHours: 24 };
 const create = () => call("POST", `${f.base}/project`, { token: f.token.ana, body: project });
 // Route answers are read as loosely typed JSON in these tests.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -35,11 +41,11 @@ describe("project", () => {
     expect((await call("POST", `${f.base}/project`, { token: f.token.obi, body: { name: "" } })).status).toBe(403);
     expect((await call("POST", `${f.base}/project`, { token: f.token.ana, body: { ...project, repoPath: "relative/path" } })).status).toBe(400);
     expect((await call("POST", `${f.base}/project`, { token: f.token.ana, body: { ...project, repoPath: "/srv/../etc" } })).status).toBe(400);
-    const inside = await call("POST", `${f.base}/project`, { token: f.token.ana, body: { ...project, repoPath: path.resolve(import.meta.dir, "../../../../../../..") } });
-    expect([inside.status, (await json(inside)).error.message]).toEqual([400, "The target repository must be outside this application's repository."]);
+    const missing = await call("POST", `${f.base}/project`, { token: f.token.ana, body: { ...project, repoPath: "no-such-repo" } });
+    expect([missing.status, (await json(missing)).error.message]).toEqual([400, "No folder named no-such-repo in the repositories root."]);
     const made = await create();
     expect(made.status).toBe(201);
-    expect(await made.json()).toMatchObject({ name: "Tasks app", repoPath: "/srv/aidlc/tasks", highRiskApprovals: 2, live: false, killed: null });
+    expect(await made.json()).toMatchObject({ name: "Tasks app", repoPath: REPO, highRiskApprovals: 2, live: false, killed: null });
     expect((await create()).status).toBe(409);
     expect(await actions("aidlc.project_create")).toBe(1);
     expect(await (await call("GET", `${f.base}/project`, { token: f.token.obi })).json()).toMatchObject({ name: "Tasks app" });

@@ -13,6 +13,8 @@ const Fields = z.object({
   API_HOST: z.string().default("127.0.0.1"),
   REPORT_SFTP_ALLOWED_HOSTS: z.string().default("").transform(s => s.toLowerCase().split(",").map(h => h.trim()).filter(Boolean)),
   REPORT_ROOT: z.string().optional(),
+  /** The one folder AI-DLC target repositories live under (DEC-066); a project names a folder inside it. Dev default: .superpowers/scratch. */
+  AIDLC_REPOS_ROOT: z.string().trim().min(1).optional(),
   REPORT_WORKER_ORIGIN: z.string().optional(),
   REPORT_CHROMIUM_PATH: z.string().min(1).optional(),
   API_PORT: int(1, 65535, 4000),
@@ -82,6 +84,8 @@ const WorkerFields = Fields.pick({
 /** The key of encryptSecret/decryptSecret (kernel/crypto.ts), read alone so the worker decrypts without the API's secrets. */
 const ReportFields = Fields.pick({ REPORT_SFTP_ALLOWED_HOSTS: true, REPORT_ROOT: true, REPORT_CHROMIUM_PATH: true, REPORT_WORKER_ORIGIN: true });
 export const reportConfig = () => loadPicked(ReportFields, process.env);
+const AidlcFields = Fields.pick({ NODE_ENV: true, AIDLC_REPOS_ROOT: true });
+export const aidlcConfig = () => loadPicked(AidlcFields, process.env);
 const EgressFields = Fields.pick({ NODE_ENV: true, INTEGRATION_ALLOW_PRIVATE: true, INTEGRATION_PRIVATE_CIDRS: true });
 const egressProblems = (e: Record<string, string>) => e.NODE_ENV === "production" && e.INTEGRATION_ALLOW_PRIVATE === "true"
   ? ["INTEGRATION_ALLOW_PRIVATE (must be false in production)"] : [];

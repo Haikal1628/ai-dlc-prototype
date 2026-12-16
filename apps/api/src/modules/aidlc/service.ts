@@ -8,11 +8,17 @@ import { one, pageQuery, sortSql } from "../../kernel/pagination";
 import { recordActivity } from "../audit";
 import { currentMutationActor, type Ctx } from "../auth";
 import { fullSpaceAccess, isSpaceArchived, spaceAccessOf, withSpace } from "../spaces";
-import { repoPathProblem } from "./rules";
+import { aidlcConfig } from "../../kernel/config";
+import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 
 /** This repository's root: a target repository must lie outside it (`repoPathProblem`). */
 const APP_ROOT = path.resolve(import.meta.dir, "../../../../..");
+/** AIDLC_REPOS_ROOT, else in development the gitignored scratch area (AGENTS §1); none in production. */
+export function reposRoot(): string | null {
+  const c = aidlcConfig();
+  return c.AIDLC_REPOS_ROOT ?? (c.NODE_ENV === "production" ? null : path.join(APP_ROOT, ".superpowers", "scratch"));
+}
 type Project = typeof p.$inferSelect;
 type Run = typeof r.$inferSelect;
 
@@ -48,8 +54,8 @@ export function projectOf(ctx: Ctx) {
 }
 
 export function createProject(ctx: Ctx, b: CreateAidlcProjectBody) {
-  const problem = repoPathProblem(b.repoPath, APP_ROOT);
-  if (problem) throw new ApiError("bad_request", problem);
+  const repo = resolveRepo(b.repoPath, reposRoot(), APP_ROOT);
+  if ("problem" in repo) throw new ApiError("bad_request", repo.problem);
   return inSpace(ctx, async (tx) => {
     const actor = await manager(tx, ctx);
     const made = await tx.insert(p).values({ id: Bun.randomUUIDv7(), spaceId: ctx.space!.id, ...b }).returning().catch((e: unknown) => {

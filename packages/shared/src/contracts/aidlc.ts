@@ -7,10 +7,13 @@ import { ListQuery, sortParam } from "./common";
  * the kill switch. `live` (Claude Code calls) is not set here: it needs the owner's OK per environment.
  */
 const name = z.string().trim().min(1).max(100);
-/** An absolute path on the worker's machine (POSIX or a Windows drive), with no `..` segment. */
-const repoPath = z.string().trim().min(2).max(500)
-  .refine((p) => /^(\/|[A-Za-z]:[\\/])/.test(p), "Give an absolute path.")
-  .refine((p) => !p.split(/[\\/]/).includes(".."), "The path must not contain '..'.");
+/**
+ * The repository's folder as a name under the server's repositories root (AIDLC_REPOS_ROOT): segments of letters, digits,
+ * ".", "_" and "-", each starting with a letter or digit, so no absolute path, drive or "..". The server resolves it.
+ */
+const repoPath = z.string().trim().max(200)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/, "Give a folder name inside the repositories root, such as tasks-app.")
+  .refine((p) => !p.split("/").includes(".."), "Give a folder name inside the repositories root, such as tasks-app.");
 const approvals = z.union([z.literal(1), z.literal(2)]);
 const slaHours = z.int().min(1).max(720);
 
