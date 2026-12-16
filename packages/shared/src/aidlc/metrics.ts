@@ -61,7 +61,10 @@ function measure(logs: RunLog[]): Metrics {
   const qa = { passDefect: 0, passClean: 0, notPassDefect: 0, notPassClean: 0, labelled: 0, falsePassRate: null as number | null };
   const acGap = { reviews: 0, gaps: 0, rate: null as number | null };
   for (const r of runs) {
-    for (const e of r.events) {
+    // One review per (verdict, reviewer), the latest wins; every review stays in the log (design ruling on 282ced2).
+    const latest = new Map<string, RunEvent>();
+    for (const e of r.events) if (e.review) latest.set(`${e.review.verdictSeq}\u0000${e.person ?? ""}`, e);
+    for (const e of latest.values()) {
       if (!e.review) continue;
       acGap.reviews++;
       if (e.review.label === "acGap") { acGap.gaps++; continue; }

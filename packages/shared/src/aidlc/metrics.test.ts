@@ -64,6 +64,15 @@ describe("metrics from event logs (PRD 11.1)", () => {
     r = qaResult(ciResult(buildReady(r, T, M(0.1)), true, T, 10), "PASS", T, M(0.1));
     expect(computeMetrics([log(r)]).total.qa).toMatchObject({ passClean: 0, notPassClean: 1, labelled: 1 });
   });
+  it("one review counts per (verdict, reviewer): the latest label wins; another reviewer counts apart", () => {
+    let r = review(merged(1), "qaMissed");
+    r = review(r, "confirmed");
+    const once = computeMetrics([log(r)]).total;
+    expect(once.qa).toMatchObject({ passDefect: 0, passClean: 1, labelled: 1 });
+    expect(once.acGap).toEqual({ reviews: 1, gaps: 0, rate: 0 });
+    r = humanReview(r, { person: "Fajar", role: "Approver" }, { label: "acGap", blind: true, note: "" }, T + 30 * MIN)!;
+    expect(computeMetrics([log(r)]).total.acGap).toEqual({ reviews: 2, gaps: 1, rate: 0.5 });
+  });
   it("a review is an Approver's, after QA judged: an Owner never labels, a run with no verdict is refused", () => {
     expect(humanReview(merged(1), { person: "Rina", role: "Owner" }, { label: "confirmed", blind: true, note: "" }, T)).toBeNull();
     const building = buildReady(triaged(intakeDone(newRun({ id: 9, ...LIGHT, requester: "Rina", at: T }), T), T), T, M(0));
