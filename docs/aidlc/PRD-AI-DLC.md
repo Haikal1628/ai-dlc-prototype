@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Status | Draft untuk didiskusikan tim. Resmi setelah keputusan di [bagian 14](#14-keputusan-terbuka) diambil. |
-| Versi | 0.9.1, 16 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent) |
+| Versi | 0.10, 16 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling) |
 | Penyusun | Alvien (dengan bantuan Claude Code) |
 | Cakupan | PoC sampai **Verified PR**: arsitektur, alur, keamanan, recovery, metrik, dan interface `/aidlc` |
 | Dasar | Board FigJam V4, riset "AI-DLC Fully Agentic" (Des 2026), `prototype-html/docs/DECISIONS.md`, `prototype-html/docs/ROADMAP-AI-DLC.md`, dokumen konsep final (revisi riset Des 2026) |
@@ -576,7 +576,7 @@ Run yang difokuskan di Beranda dipilih dengan urutan urgensi yang sama dengan ba
 
 ### 12.11 Live coding view
 
-Klik simpul di mode jaring (bagian 12.10), tab Live coding di Detail run, atau agent di Kantor 3D bila dibangun, membuka **live coding view**: tampilan bergaya editor kode yang memperlihatkan pekerjaan agent sedetail mungkin, ibarat menonton orang melakukan live coding. Panel bisa dibesarkan menjadi layar penuh.
+Klik simpul di mode jaring (bagian 12.10), tab Live coding di Detail run, atau agent di Kantor 3D bila dibangun, membuka **live coding view**: tampilan bergaya editor kode yang memperlihatkan pekerjaan agent sedetail mungkin, ibarat menonton orang melakukan live coding. Panel bisa dibesarkan menjadi layar penuh. Di Kantor 3D, live coding view tampil di monitor agent lewat kamera POV, bukan sebagai panel layar penuh (bagian 12.12.7).
 
 Tata letak live coding view (Builder):
 
@@ -641,6 +641,7 @@ Ruangan berisi tiga agent. Kesan "tim developer" datang dari skill Builder yang 
 #### 12.12.3 Aturan meja bundar
 
 - Agent berkumpul di meja bundar **hanya** pada dua kondisi: (1) request baru masuk, (2) manusia dibutuhkan (G1, G2, pertanyaan yang memblokir, run diparkir).
+- Urutan kedatangan: Owner masuk, berjalan ke meja bundar, dan **duduk lebih dulu**. Baru setelah Owner duduk, agent menyusul ke meja bundar.
 - "Diskusi" digambarkan sebagai agent membaca dokumen yang sama di layar meja (request, lalu Goal Baseline), bukan mengobrol. Konsep final: agent berkomunikasi lewat artefak, bukan chat bebas.
 - Pembagian tugas tampil sebagai garis cahaya dari meja ke stasiun yang ditugaskan. Tidak ada agent yang memerintah agent lain.
 - Saat manusia dibutuhkan, **satu kursi kosong menyala** untuk peran yang berwenang (Owner di G1 dan pertanyaan, Approver di G2), dan layar menampilkan "Giliran Anda" dengan tombol yang membuka halaman gate atau halaman run diparkir.
@@ -654,15 +655,15 @@ Alur jalur penuh (fitur bisnis):
 
 | No | Tahap | Kejadian di log | Yang terlihat | Kamera |
 | --- | --- | --- | --- | --- |
-| 0 | Tenang | Belum ada run aktif | Agent menganggur dengan kegiatan santai (bagian 12.12.7), label "Menganggur"; meja bundar redup | Pandangan atas |
-| 1 | Kedatangan | Owner membuat request | Owner masuk dari pintu membawa kertas request dan berjalan ke meja bundar | Pandangan atas. Klik Owner memutar sinematik kedatangan (aturan kamera, bagian 12.12.6) |
-| 2 | Kumpul | Triage oleh Orchestrator | Kertas diletakkan di meja bundar, meja menyala. Agent berhenti dari kegiatannya dan berjalan ke meja. Layar meja menampilkan **Jalur penuh** beserta alasannya | Mendekat ke meja bundar |
+| 0 | Tenang | Belum ada run aktif | Agent melakukan kegiatan santai secara natural, tanpa label (bagian 12.12.7); meja bundar redup | Pandangan atas |
+| 1 | Kedatangan | Owner membuat request | Owner masuk dari pintu membawa kertas request, berjalan ke meja bundar, lalu duduk | Pandangan atas. Klik Owner memutar sinematik kedatangan (aturan kamera, bagian 12.12.6) |
+| 2 | Kumpul | Triage oleh Orchestrator | Kertas diletakkan di meja bundar, meja menyala. Setelah Owner duduk, agent berhenti dari kegiatannya dan menyusul ke meja. Layar meja menampilkan **Jalur penuh** beserta alasannya | Mendekat ke meja bundar |
 | 3 | Perencanaan | Planner menyusun Goal Baseline, spec, acceptance test | Planner menulis di layar meja, dokumen tumbuh, agent lain ikut membaca | Di meja bundar |
 | 4 | G1 | Menunggu Owner | Meja berubah kuning, **kursi Owner menyala**, teks "Giliran Owner: setujui Goal Baseline" | Membingkai kursi yang menyala |
 | 5 | Menyebar | Owner setuju, Orchestrator membagi tugas | Garis cahaya dari meja ke meja Builder. Builder berjalan ke mejanya. Planner dan QA kembali ke meja masing-masing lalu menganggur | Naik ke pandangan atas |
-| 6 | Membangun | Builder menulis kode | Builder mengetik, monitor menampilkan kode dan label skill (FE, BE, Data, DevOps). Agent lain tetap menganggur | Pandangan atas. Pengguna dapat memeriksa meja Builder untuk melihat live coding |
+| 6 | Membangun | Builder menulis kode | Builder mengetik, monitor menampilkan kode dan label skill (FE, BE, Data, DevOps). Agent lain tetap menganggur | Pandangan atas. Klik meja Builder memindahkan kamera ke **POV Builder** yang menatap monitornya (bagian 12.12.7) |
 | 7 | Uji otomatis | CI berjalan | Mesin uji menyala. **Hijau**: kertas lanjut ke QA. **Merah**: kertas kembali ke Builder dengan counter "CI 1/2" | Pandangan atas |
-| 8 | Evaluasi | QA Evaluator menilai | QA berhenti menganggur dan menerima map di ruang kaca. Stempel **PASS, FAIL, INCONCLUSIVE, atau BLOCKED**. FAIL: map kembali ke Builder dengan counter "Rework 1/2" | Pandangan atas, ruang kaca disorot |
+| 8 | Evaluasi | QA Evaluator menilai | QA berhenti menganggur dan menerima map di ruang kaca. Monitor QA menampilkan pengujian berjalan: daftar acceptance criteria yang berubah hijau atau merah. Hasil: stempel **PASS, FAIL, INCONCLUSIVE, atau BLOCKED**. **FAIL (merah):** QA berjalan ke meja Builder, menyerahkan laporan kriteria yang gagal, lalu kembali ke ruang kaca; Builder memperbaiki sendiri, counter "Rework 1/2" | Pandangan atas, ruang kaca disorot. Klik meja QA memindahkan kamera ke **POV QA** |
 | 9 | Verified PR | QA PASS | Agent membawa map bukti ke meja bundar dan berkumpul | Turun ke meja bundar |
 | 10 | G2 | Menunggu Approver | **Kursi Approver menyala**, teks "Giliran Approver: putuskan merge" | Membingkai kursi yang menyala |
 | 11 | Selesai | Approver menyetujui, merge | Map masuk lemari arsip, lampu hijau. Agent kembali ke meja dan menganggur | Pandangan atas, kembali ke tahap 0 |
@@ -683,8 +684,8 @@ Kejadian di tengah alur:
 | Kejadian | Perilaku |
 | --- | --- |
 | Request baru masuk | Owner baru masuk dari pintu, terlihat dari pandangan atas; tidak ada sinematik otomatis dan kamera tidak berpindah |
-| Agent dibutuhkan run lain | Agent tampil bekerja dengan label "Bekerja di run #N", bukan menganggur |
-| Pengguna klik meja atau agent | Kamera mendekat, panel live coding view terbuka; Esc untuk kembali ke pandangan atas |
+| Agent dibutuhkan run lain | Agent tampil bekerja, bukan santai; arahkan kursor atau fokus keyboard ke agent untuk melihat "Run #N" |
+| Pengguna klik meja atau agent | Kamera pindah ke POV agent yang menatap monitornya; Esc untuk kembali ke pandangan atas |
 | Pengguna klik Owner | Sinematik kedatangan atau panel Owner (aturan kamera, bagian 12.12.6) |
 
 Aturan yang menyatukan semuanya: meja bundar hanya dipakai saat run baru masuk dan saat manusia dibutuhkan. Pekerjaan dan perbaikan otomatis terjadi di meja masing-masing dan terlihat dari pandangan atas.
@@ -743,28 +744,42 @@ Ketentuan:
 
 - Ukuran aset (model, tekstur, animasi) jauh lebih besar dari gaya ringan. Aset dimuat terpisah setelah halaman tampil, dikompresi (misalnya geometri dan tekstur terkompresi), dan memakai level detail berbeda per jarak kamera.
 - Perlu pengaturan kualitas (rendah, sedang, tinggi) yang dipilih otomatis dari kemampuan perangkat, dengan versi diam sebagai pilihan terendah.
-- Animasi karakter yang dibutuhkan minimal: berjalan, duduk, mengetik, membaca dokumen, menyerahkan map, menunggu, ditambah animasi kegiatan santai untuk agent menganggur (bagian 12.12.7). Sumber animasi harus berlisensi jelas untuk dipakai di produk.
+- Animasi karakter yang dibutuhkan minimal: berjalan, duduk, mengetik, membaca dokumen, menyerahkan map, menunggu, berkeliling, menyerahkan laporan, ditambah animasi kegiatan santai (bagian 12.12.7). Sumber animasi harus berlisensi jelas untuk dipakai di produk.
 - Biaya aset (dibuat sendiri, dibeli, atau dipesan) dan waktu pembuatan perlu diestimasi sebelum tahap 5 disetujui.
 
-#### 12.12.7 Pandangan atas, periksa meja, dan agent menganggur
+#### 12.12.7 Pandangan atas, POV monitor, dan perilaku agent
 
-**Pandangan atas saat pengerjaan.** Selama run berjalan, kamera bawaan adalah pandangan atas seluruh kantor (sedikit miring agar karakter dan meja terbaca). Dari sini pengguna melihat sekaligus siapa yang bekerja, siapa yang menganggur, dan di mana kertas run berada.
+**Pandangan atas saat pengerjaan.** Selama run berjalan, kamera bawaan adalah pandangan atas seluruh kantor (sedikit miring agar karakter dan meja terbaca). Dari sini pengguna melihat sekaligus siapa yang bekerja, siapa yang santai, dan di mana kertas run berada.
 
-**Periksa meja satu per satu.**
+**Tanpa label melayang.** Di pandangan atas tidak ada label di atas karakter agar suasana natural; keadaan agent terbaca dari perilakunya (mengetik, berjalan, santai). Status rinci muncul saat kursor diarahkan atau fokus keyboard ke agent atau meja: nama peran, status (bekerja, menunggu, santai), run yang dikerjakan, dan counter batas bila ada. Pembaca layar mendapat teks yang sama.
 
-- Klik meja atau agent, atau pakai tombol "meja berikutnya" dan "meja sebelumnya" (juga dengan keyboard), untuk mendekatkan kamera ke meja tersebut.
-- Saat kamera di meja, monitor agent terbaca dan panel live coding view (bagian 12.11) terbuka di samping.
-- Label di atas meja selalu menampilkan: nama peran, status (bekerja, menunggu, menganggur), run yang sedang dikerjakan, dan counter batas bila ada.
+**Periksa meja dengan POV monitor.**
+
+- Klik meja atau agent, atau pakai tombol "meja berikutnya" dan "meja sebelumnya" (juga dengan keyboard), untuk memeriksa meja tersebut.
+- Kamera berpindah ke **sudut pandang agent** (POV) yang sedang menatap monitornya: sedikit di belakang kepala, monitor mengisi sebagian besar layar, tepi meja dan tangan yang mengetik masih terlihat. Tidak ada panel yang menutup satu layar penuh.
+- Isi monitor adalah live coding view (bagian 12.11) yang dirender sebagai teks tajam, bukan gambar, agar kode terbaca.
+- Tombol "Buka tampilan lengkap" membuka live coding view 2D di Detail run untuk detail penuh (riwayat, putar ulang).
+- Pada layar sempit (lebar 390), POV monitor tidak terbaca; klik meja langsung membuka live coding view 2D.
 - Esc atau tombol "kembali" mengembalikan kamera ke pandangan atas.
 
-**Agent menganggur.** Agent yang tidak sedang mengerjakan tugas apa pun digambarkan melakukan kegiatan santai: bermain game, menonton film, makan, minum kopi, membaca, dan kegiatan lain. Keputusan pemilik fitur (Alvien), 16 Des 2026.
+Isi monitor per agent:
 
-Kegiatan santai adalah ilustrasi agar penonton cepat paham bahwa agent tersebut sedang tidak punya tugas. Aturannya:
+| Agent | Isi monitor saat POV |
+| --- | --- |
+| Builder | Pohon file, editor dengan edit yang sedang terjadi, terminal, task yang dikerjakan |
+| QA Evaluator | Daftar acceptance criteria yang dicentang satu per satu, output tes yang berjalan, bukti per kriteria, lalu verdict |
+| Planner | Dokumen yang sedang disusun (Goal Baseline, spec, plan, tasks, acceptance test) |
 
-- Kegiatan santai hanya muncul bila agent tidak punya tugas pada run mana pun. Label di atasnya: **"Menganggur"**.
-- Bila agent sedang bekerja pada **run lain** yang tidak difokuskan, ia tidak digambarkan santai. Ia tampil bekerja dengan label "Bekerja di run #N", dan klik membuka run itu.
+**Agent santai.** Agent yang tidak sedang mengerjakan tugas apa pun melakukan kegiatan santai: bermain game, menonton film, makan, minum kopi, membaca, dan kegiatan lain, tanpa label. Keputusan pemilik fitur (Alvien), 16 Des 2026. Aturannya:
+
+- Kegiatan santai hanya muncul bila agent tidak punya tugas pada run mana pun.
+- Bila agent sedang bekerja pada **run lain** yang tidak difokuskan, ia tampil bekerja, bukan santai.
 - Saat ada tugas, agent berhenti dari kegiatan santai dan berjalan ke stasiunnya, sebagai tanda Orchestrator baru membagi tugas.
-- Dengan `prefers-reduced-motion` atau di versi diam, agent menganggur tampil dalam satu pose diam dengan label yang sama.
+- Dengan `prefers-reduced-motion` atau di versi diam, agent santai tampil dalam satu pose diam.
+
+**Planner berkeliling.** Saat tidak sedang menyusun dokumen, Planner bergantian antara duduk di mejanya dan berjalan berkeliling di antara meja, sebagai ilustrasi suasana kantor (keputusan pemilik fitur, Alvien, 16 Des 2026). Berkeliling adalah bagian dari perilaku santai: Planner tidak berhenti untuk memeriksa monitor agent lain, karena dalam konsep tidak ada agent yang mengawasi agent lain (bagian 4.2, 12.12.3). Planner mendatangi sebuah meja dengan tujuan hanya saat replan: ia mengambil laporan kegagalan dari meja Builder atau ruang kaca, lalu kembali ke mejanya untuk menyusun ulang plan.
+
+**QA dan Builder saat merah.** Saat QA memberi FAIL, QA berjalan ke meja Builder, menyerahkan laporan kriteria yang gagal, lalu kembali ke ruang kaca. QA tidak duduk dan tidak ikut memperbaiki di meja Builder: Builder satu-satunya penulis kode, dan QA tetap independen dengan konteks bersih. Merah dari mesin uji (CI) berbeda: kertas kembali dari mesin uji ke Builder tanpa melibatkan QA.
 
 #### 12.12.8 Batasan teknis
 
@@ -779,7 +794,7 @@ Kegiatan santai adalah ilustrasi agar penonton cepat paham bahwa agent tersebut 
 - Sumber aset karakter dan animasi: dibuat sendiri, dibeli, atau dipesan; lisensinya harus jelas untuk produk.
 - Bentuk penanda AI pada karakter agent.
 - Apakah tersedia mode "putar ulang run" (kamera mengikuti kertas dari awal sampai merge) di Detail run.
-- Daftar awal kegiatan santai agent menganggur.
+- Daftar awal kegiatan santai.
 
 ## 13. Kebutuhan fungsional dan kriteria penerimaan
 
