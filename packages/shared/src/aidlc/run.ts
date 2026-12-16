@@ -33,9 +33,13 @@ export const isPersonActor = (a: Actor): a is Role => (ROLES as readonly string[
 export const isAgentActor = (a: Actor): a is Agent => (AGENTS as readonly string[]).includes(a);
 
 /** `highRiskApprovals`: G2 approvals a high-risk run needs, a project setting of 1 or 2 (PRD §4.4). */
-export interface Policy { version: string; ci: number; rework: number; replan: number; gateTimeoutMs: number; highRiskApprovals: 1 | 2 }
+/**
+ * `highRiskApprovals`: G2 approvals a high-risk run needs, a project setting of 1 or 2 (PRD §4.4). `lightMaxFiles` and
+ * `lightMaxLines`: the light path's size limit, checked on the Builder's diff (PRD §5.2 layer 2) [TBD, calibrate with E5.6].
+ */
+export interface Policy { version: string; ci: number; rework: number; replan: number; gateTimeoutMs: number; highRiskApprovals: 1 | 2; lightMaxFiles: number; lightMaxLines: number }
 /** Run limits (PRD §7). gateTimeoutMs is the gate SLA; the real SLA is [TBD] (§6), so callers decide when it applies. */
-export const POLICY: Policy = { version: "sim-policy-1", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, highRiskApprovals: 2 };
+export const POLICY: Policy = { version: "sim-policy-1", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, highRiskApprovals: 2, lightMaxFiles: 3, lightMaxLines: 100 };
 
 /** `version`: what a person decided on (Goal Baseline version or commit, NFR-04). `directed`: a person's direction that shapes the code (out of the G2 pool). */
 export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard }
@@ -101,20 +105,68 @@ export function newRun(i: { id: number; title: string; text: string; requester: 
 
 // ---------------------------------------------------------------- triage (PRD §5.2)
 
-/** The written rubric (simulated until the team writes the real one, [TBD]). The rule that decided is always kept (TR-03). */
-const HIGH = /\b(login|sign ?in|masuk|password|sandi|pin|otp|auth\w*|biometric|face ?id|token|pay\w*|bayar|pembayaran|transfer|saldo|rekening|delete|hapus|permission|izin|hak akses|security|keamanan|encrypt\w*|enkripsi|nik|personal data|data pribadi|migrat\w*|migrasi)\b/i;
-const LOW = /\b(typo|text|teks|copy|label|colou?r|warna|icon|ikon|tooltip|font|spacing|spasi|margin|wording|ejaan)\b/i;
-const BUG = /\b(bug|crash\w*|error|broken|rusak|fix|perbaiki|tidak bisa|gak bisa)\b/i;
+/**
+ * The written rubric, layer 1 (PRD §5.2, decision 17): read from the request, deterministic, never an AI's choice. The rule
+ * that decided is always kept (TR-03). High-risk categories first, then a new feature or behaviour change, then the light
+ * cases; anything else is unclear, and when in doubt the run takes the full path.
+ */
+const HIGH_RISK: readonly [string, RegExp][] = [
+  ["login and sessions", /\b(log ?in|log ?out|sign ?in|sign ?out|masuk|password|sandi|pin|otp|2fa|two-factor|auth\w*|biometric|face ?id|sessions?|sesi|token\w*)\b/i],
+  ["permissions and roles", /\b(permissions?|izin|hak akses|roles?|peran|access control)\b/i],
+  ["payments", /\b(pay\w*|bayar|pembayaran|transfer|saldo|rekening|invoice\w*|billing|refund\w*|checkout)\b/i],
+  ["personal data", /\b(nik|ktp|npwp|personal data|data pribadi|phone numbers?|nomor telepon)\b/i],
+  ["data migration or deletion", /\b(migrat\w*|migrasi|delet\w*|hapus|purge|drop table|backfill)\b/i],
+  ["security and encryption", /\b(security|keamanan|encrypt\w*|enkripsi|decrypt\w*|csrf|xss|vulnerab\w*)\b/i],
+  ["secrets", /\b(secrets?|api keys?|credentials?|kredensial|private keys?)\b/i],
+  ["CI or deploy configuration", /\b(ci|pipelines?|deploy\w*|github actions|workflows?|dockerfile|docker|kubernetes)\b/i],
+  ["adding a dependency", /\b(dependenc\w*|dependensi|librar\w*|packages?|npm|bun add)\b/i],
+];
+const FEATURE = /\b(add\w*|new|feature|fitur|tambah\w*|baru|create\w*|introduc\w*|allow\w*|let|enable\w*|behaviou?r)\b/i;
+const LIGHT = /\b(typo|text|teks|copy|wording|ejaan|label|colou?r|warna|icon|ikon|tooltip|font|spacing|margin|config\w* values?|nilai konfigurasi|setting)\b/i;
+const BUG = /\b(bug|crash\w*|error|broken|rusak|fix|perbaiki|fails?|tidak bisa|gak bisa)\b/i;
+const REPRO = /\b(when|whenever|after|steps?|langkah|repro\w*|ketika|saat)\b|\b\d\.\s/i;
 
 export function triage(title: string, text: string): Triage {
   const all = `${title} ${text}`;
-  const high = all.match(HIGH);
-  if (high) return { path: "full", risk: "High", rule: `High-risk category: mentions "${high[0].toLowerCase()}". High risk always takes the full path.` };
-  const low = all.match(LOW);
-  if (low) return { path: "light", risk: "Low", rule: `Small change: only "${low[0].toLowerCase()}", behaviour stays the same.` };
+  for (const [category, re] of HIGH_RISK) {
+    const m = all.match(re);
+    if (m) return { path: "full", risk: "High", rule: `High-risk category ${category}: mentions "${m[0].toLowerCase()}". High risk always takes the full path.` };
+  }
+  const feature = all.match(FEATURE);
+  if (feature) return { path: "full", risk: "Medium", rule: `A new feature or behaviour change: mentions "${feature[0].toLowerCase()}". It needs a Goal Baseline and G1.` };
+  const light = all.match(LIGHT);
+  if (light) return { path: "light", risk: "Low", rule: `Small change: only "${light[0].toLowerCase()}", behaviour stays the same, no high-risk category.` };
   const bug = all.match(BUG);
-  if (bug) return { path: "light", risk: "Medium", rule: `Small bug fix: mentions "${bug[0].toLowerCase()}", no high-risk category.` };
-  return { path: "full", risk: "Medium", rule: "Business feature: changes behaviour, so it needs a Goal Baseline and G1." };
+  if (bug && REPRO.test(all)) return { path: "light", risk: "Medium", rule: `Small bug fix with reproduction steps: mentions "${bug[0].toLowerCase()}", no high-risk category.` };
+  if (bug) return { path: "full", risk: "Medium", rule: `A bug without clear reproduction steps is unclear: mentions "${bug[0].toLowerCase()}". When in doubt, the full path.` };
+  return { path: "full", risk: "Medium", rule: "Unclear or a business change: no light-path case fits. When in doubt, the full path with a Goal Baseline and G1." };
+}
+
+/**
+ * Layer 2 (PRD §5.2): after the Builder, from its diff. High-risk paths are a per-project list; this is the default:
+ * auth, payments, migrations, .github/, dependency manifests and lockfiles. An entry ending in "/" is a folder anywhere in
+ * the path; any other entry is a folder name or a file name (with or without its extension).
+ */
+export const DEFAULT_HIGH_RISK_PATHS: readonly string[] = [
+  "auth", "payments", "migrations", ".github/", "package.json", "bun.lock", "bun.lockb", "package-lock.json", "yarn.lock", "pnpm-lock.yaml",
+];
+export function touchesHighRisk(file: string, list: readonly string[]): string | null {
+  const f = file.replace(/\\/g, "/"), parts = f.split("/"), name = parts.at(-1) ?? "";
+  for (const e of list) {
+    if (e.endsWith("/") ? f.startsWith(e) || f.includes(`/${e}`) : parts.slice(0, -1).includes(e) || name === e || name.replace(/\.[^.]+$/, "") === e) return e;
+  }
+  return null;
+}
+/** Why a light run must move to the full path after the Builder, or null when it stays light. */
+export function rerouteReason(r: RunState, files: readonly string[], lines: number, highRiskPaths: readonly string[], p: Policy = POLICY): string | null {
+  if (r.triage?.path !== "light") return null;
+  for (const f of files) {
+    const hit = touchesHighRisk(f, highRiskPaths);
+    if (hit) return `The diff touches the high-risk path ${hit} (${f}).`;
+  }
+  if (files.length > p.lightMaxFiles) return `The diff changes ${files.length} files, past the light-path limit of ${p.lightMaxFiles}.`;
+  if (lines > p.lightMaxLines) return `The diff changes ${lines} lines, past the light-path limit of ${p.lightMaxLines}.`;
+  return null;
 }
 
 // ---------------------------------------------------------------- who decides
@@ -399,6 +451,32 @@ export function gateTimeout<R extends RunState>(r: R, at: number): R {
 export function stepRetried<R extends RunState>(r: R, at: number, lost: number, commits: number): R {
   return add(r, ev("Orchestrator", "Step retried",
     `A step was applied to git but its record was not saved. ${commits} unrecorded commit${commits === 1 ? " was" : "s were"} undone and the step runs again. Both attempts count in the run's cost (${usd(lost)} lost).`, at, { cost: lost }));
+}
+
+const MOVABLE: readonly Stage[] = ["building", "ci", "qa", "verified"];
+/**
+ * The Orchestrator moves a light run to the full path (layer 2): the Builder's change is set aside (its cost stays on the
+ * run), the Planner writes a Goal Baseline, then G1. Counters are not reset; the log keeps both attempts.
+ */
+export function rerouteToFull<R extends RunState>(r: R, reason: string, at: number, m?: Meter, highRisk = /high-risk/.test(reason)): R {
+  const risk: Risk = highRisk ? "High" : r.triage?.risk === "High" ? "High" : "Medium";
+  const t: Triage = { path: "full", risk, rule: `${r.triage?.rule ?? ""} Rerouted after the Builder: ${reason}`.trim() };
+  return enter(add({ ...r, triage: t }, ...(m ? [ev("Builder", "Change set aside", "The light-path change is set aside; the work restarts on the full path.", at, { cost: m.cost, ms: m.ms })] : [])),
+    "planning", at, ev("Orchestrator", "Rerouted to the full path", `${reason} Next: the Planner writes a Goal Baseline, then G1. Counters are kept.`, at));
+}
+/** Why `v` may not move this run to `to`, or null. A run only moves up: the Owner may move a light run to full, nobody down. */
+export function pathChangeProblem(v: Viewer, r: RunState, to: Path): string | null {
+  if (to === "light") return "Nobody may move a run from the full path to the light path. A run only moves up.";
+  if (r.triage?.path === "full") return "This run is already on the full path.";
+  if (v.role !== "Owner") return `Only an Owner may move a run to the full path. You act as ${v.role}.`;
+  if (!MOVABLE.includes(r.stage)) return "A run moves to the full path while it is built, checked or waiting for G2.";
+  return null;
+}
+/** An Owner moves a light run to the full path: Planner, then G1. Approvals so far and the counters stay as they were. */
+export function upgradeToFull<R extends RunState>(r: R, v: Viewer, reason: string, at: number): R | null {
+  if (pathChangeProblem(v, r, "full")) return null;
+  const t: Triage = { path: "full", risk: r.triage?.risk === "High" ? "High" : "Medium", rule: `${r.triage?.rule ?? ""} Moved to the full path by ${v.person}.`.trim() };
+  return enter({ ...r, triage: t }, "planning", at, human(v, "Moved to the full path", `The Planner writes a Goal Baseline, then G1.${said(reason)}`, at));
 }
 
 /**

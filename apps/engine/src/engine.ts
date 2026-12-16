@@ -5,7 +5,7 @@ import { projectProblem, viewerFor, type Act, type Project } from "@starterkit/s
 import { ARTIFACTS, makeEvent, runDir, type EventInput, type EventKind, type RunEvent } from "@starterkit/shared/aidlc/events";
 import {
   POLICY, answerQuestion, askQuestion, decisionProblem, withBaseline, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
-  isAgentActor, kill, lockedTestsNamed, newRun, planReady, qaResult, stepInterrupted, stepRetried, triaged, type Actor, type Agent, type Policy, type RunState, type Viewer,
+  isAgentActor, kill, lockedTestsNamed, newRun, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
 import type { Agents, QaOut } from "./agents";
 import { runCi } from "./ci";
@@ -271,7 +271,13 @@ export class Engine {
       const gb = this.file(r.id, ARTIFACTS.goalBaseline);
       if (s.run.stage === "g1" && existsSync(gb)) s.run = withBaseline(s.run, createHash("sha256").update(readFileSync(gb)).digest("hex").slice(0, 12));
     } else if (actor === "Builder") {
-      s.run = buildReady(r, now, meter);
+      // Triage layer 2 (PRD §5.2): a light change that touches a high-risk path or is too big moves up to the full path.
+      const why = rerouteReason(r, g.files, g.lines, cfg.highRiskPaths, this.o.policy);
+      if (why) {
+        await git(this.o.dir, "reset", "-q", "--hard", base);
+        await git(this.o.dir, "clean", "-q", "-fd");
+        s.run = rerouteToFull(r, why, now, meter);
+      } else s.run = buildReady(r, now, meter);
     } else {
       const qa = out as QaOut;
       s.lastQa = qa;
@@ -378,6 +384,16 @@ export class Engine {
   }
   async decideParked(id: number, v: Viewer, d: "resume" | "replan" | "close", reason: string): Promise<RunState> {
     return (await this.decide(id, "parked", v, d, reason, undefined, (r, w) => decideParked(r, w, d, reason, this.o.now()), `parked run: ${d}`)).run;
+  }
+  /** An Owner moves a light run up to the full path (Planner, then G1). Nobody moves a run down; that throws with the reason. */
+  async changePath(id: number, v0: Viewer, to: "light" | "full", reason: string): Promise<RunState> {
+    const s = await this.state(id);
+    const v = to === "full" ? this.as(v0, "g1", s.run) : v0;
+    const problem = pathChangeProblem(v, s.run, to);
+    if (problem) throw new Error(problem);
+    s.run = upgradeToFull(s.run, v, reason, this.o.now())!;
+    await this.save(s, `moved to the full path by ${v.person}`);
+    return s.run;
   }
   /** The kill switch (FR-UI-13, FR-PL-07): an Admin stops every run that has not ended; no step and no new run follow. */
   async killAll(v: Viewer, reason: string): Promise<void> {
