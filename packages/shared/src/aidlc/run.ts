@@ -431,32 +431,60 @@ function causedBy(r: RunState): CausedBy {
   if (r.parkCause === "blocked") return r.blockedBy === "access" ? "external" : r.blockedBy === "technical" ? "agent" : "person";
   return "agent";
 }
-function attempts(r: RunState, p: Policy): string {
-  const left = (used: number, max: number) => (used >= max ? "none left" : `${max - used} left`);
+/** The attempts line as numbers, by kind of stop (failure card code). */
+export type AttemptsCode =
+  | { kind: "ci"; used: number; max: number; total: number }
+  | { kind: "qa"; reworks: number; rework: number; replans: number; replan: number }
+  | { kind: "reworkRequest"; reworks: number; rework: number }
+  | { kind: "gate" | "budget" | "changed" | "systemStop" | "timeout" }
+  | { kind: "default"; reworks: number; rework: number; ci: number; ciMax: number };
+/**
+ * The failure card as a code (design ruling on W1): the web words it in the viewer's language; `failureCard` gives the
+ * English the run log records. The cause sentence is not here: it is what the engine wrote, kept as recorded.
+ */
+export interface FailureCode { cause: ParkCause; causedBy: CausedBy; attempts: AttemptsCode; by: Role; escalated: boolean; full: boolean }
+function attemptsCode(r: RunState, p: Policy): AttemptsCode {
   switch (r.parkCause) {
-    case "ciLimit": return `CI ran ${r.ci} of ${p.ci} times; ${left(r.ci, p.ci)}. ${r.totals.ci} CI runs on this run in all.`;
-    case "qaLimit": return `Reworks ${r.reworks} of ${p.rework}, replans ${r.replans} of ${p.replan}; none left.`;
-    case "reworkRequestLimit": return `Reworks ${r.reworks} of ${p.rework}; none left.`;
+    case "ciLimit": return { kind: "ci", used: r.ci, max: p.ci, total: r.totals.ci };
+    case "qaLimit": return { kind: "qa", reworks: r.reworks, rework: p.rework, replans: r.replans, replan: p.replan };
+    case "reworkRequestLimit": return { kind: "reworkRequest", reworks: r.reworks, rework: p.rework };
+    case "gate": case "budget": case "changed": return { kind: r.parkCause };
+    case "repoMissing": case "liveOff": case "killSwitch": return { kind: "systemStop" };
+    case "g1Timeout": case "questionTimeout": case "g2Timeout": return { kind: "timeout" };
+    default: return { kind: "default", reworks: r.reworks, rework: p.rework, ci: r.ci, ciMax: p.ci };
+  }
+}
+export function failureCode(r: RunState, p: Policy = POLICY): FailureCode | null {
+  if (!r.parkCause) return null;
+  return { cause: r.parkCause, causedBy: causedBy(r), attempts: attemptsCode(r, p), by: waitingOn(r) ?? "Approver", escalated: r.escalated, full: r.triage?.path === "full" };
+}
+function attemptsText(a: AttemptsCode): string {
+  const left = (used: number, max: number) => (used >= max ? "none left" : `${max - used} left`);
+  switch (a.kind) {
+    case "ci": return `CI ran ${a.used} of ${a.max} times; ${left(a.used, a.max)}. ${a.total} CI runs on this run in all.`;
+    case "qa": return `Reworks ${a.reworks} of ${a.rework}, replans ${a.replans} of ${a.replan}; none left.`;
+    case "reworkRequest": return `Reworks ${a.reworks} of ${a.rework}; none left.`;
     case "gate": return "A gate refusal stops the run at once; there is no automatic retry.";
     case "budget": return "A budget stop ends the step before the agent is called; nothing is retried until the budget allows it.";
     case "changed": return "A decision that no longer matches git is never applied on its own; a person decides again.";
-    case "repoMissing": case "liveOff": case "killSwitch": return "No agent works on this run until the project Admin resumes it.";
-    case "g1Timeout": case "questionTimeout": case "g2Timeout": return "Escalated to the project Admin after one SLA, parked after the second.";
-    default: return `Reworks ${r.reworks} of ${p.rework} (${left(r.reworks, p.rework)}); CI ${r.ci} of ${p.ci}.`;
+    case "systemStop": return "No agent works on this run until the project Admin resumes it.";
+    case "timeout": return "Escalated to the project Admin after one SLA, parked after the second.";
+    case "default": return `Reworks ${a.reworks} of ${a.rework} (${left(a.reworks, a.rework)}); CI ${a.ci} of ${a.ciMax}.`;
   }
 }
 export function failureCard(r: RunState, why: string, p: Policy = POLICY): FailureCard | null {
-  if (!r.parkCause) return null;
-  const gate = r.parkCause === "gate" ? [...r.log].reverse().find((e) => e.title === "Gate failed")?.text : undefined;
-  const by = waitingOn(r), who = by === "Owner" ? "An Owner" : by === "Admin" ? "The project Admin" : "An Approver";
-  const options = r.triage?.path === "full" ? "resume with the limits reset, replan, or close the run" : "resume with the limits reset, or close the run";
+  const c = failureCode(r, p);
+  if (!c) return null;
+  const gate = c.cause === "gate" ? [...r.log].reverse().find((e) => e.title === "Gate failed")?.text : undefined;
+  const who = c.by === "Owner" ? "An Owner" : c.by === "Admin" ? "The project Admin" : "An Approver";
+  const options = c.full ? "resume with the limits reset, replan, or close the run" : "resume with the limits reset, or close the run";
   return {
-    what: WHAT[r.parkCause],
-    cause: gate ? `${why} ${gate}` : TIMEOUTS.includes(r.parkCause) ? `Decision not made in time. ${why}` : why,
-    causedBy: causedBy(r),
+    what: WHAT[c.cause],
+    cause: gate ? `${why} ${gate}` : TIMEOUTS.includes(c.cause) ? `Decision not made in time. ${why}` : why,
+    causedBy: c.causedBy,
     impact: "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
-    attempts: attempts(r, p),
-    next: `${who} decides${r.escalated ? " (or, once escalated, the project Admin)" : ""}: ${options}.`,
+    attempts: attemptsText(c.attempts),
+    next: `${who} decides${c.escalated ? " (or, once escalated, the project Admin)" : ""}: ${options}.`,
   };
 }
 const usd = (n: number) => `$${n.toFixed(2)}`;
