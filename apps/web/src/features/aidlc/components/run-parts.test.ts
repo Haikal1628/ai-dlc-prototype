@@ -57,7 +57,7 @@ describe("run stepper", () => {
     expect(en).toMatch(/role="meter" aria-label="CI rounds this run"[^>]*aria-valuenow="1"/);
     expect(id).toContain("Dilewati (jalur ringan)");
     expect(id).toContain("Analis Sistem");
-    expect(id).toContain("PR terverifikasi");
+    expect(id).toContain("Verified PR");
     expect(en).toContain(">Round 1/2<");
     expect(id).toContain(">Putaran 1/2<");
   });

@@ -14,6 +14,7 @@ import { ActivityRow, NeedsActionCard, ProjectCard } from "./cards";
 import { HomeTiles } from "./home-tiles";
 import { KillSwitchBanner, NarrowBanner } from "./banners";
 import { html } from "./render.test-util";
+import { KEPT } from "../i18n/glossary";
 
 /**
  * No part falls back to an English default (design, W1.0 review): every part rendered in Indonesian with props that
@@ -27,8 +28,6 @@ const fragments = [
 ].map((f) => f.trim().replace(/^[^\w]+|[^\w]+$/g, "")).filter((f) => f.length >= 3);
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const word = (f: string) => new RegExp(`(^|[^\\w])${esc(f)}([^\\w]|$)`);
-/** Terms Indonesian keeps as they are (the copy's choice: step.triage, kill.title); each must still be in the id catalog. */
-const KEPT = new Set(["Triage", "Kill switch"]);
 const english = (out: string) => {
   const text = out.replace(/<[^>]*>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
   return [...new Set(fragments.filter((f) => !KEPT.has(f) && word(f).test(text)))];

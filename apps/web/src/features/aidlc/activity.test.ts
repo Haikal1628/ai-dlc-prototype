@@ -38,7 +38,7 @@ describe("the event log", () => {
     expect(v.rows.map((r) => r.seq)).toEqual([8, 7, 6, 5, 4, 3, 2, 1]);
     const qa = v.rows.find((r) => r.seq === 7)!;
     expect(qa).toMatchObject({ actor: "QA", source: "agent", basis: "narrative", text: "Both criteria met.", at: T + 7 * 60_000 });
-    expect(qa.title).toEqual({ text: "Putusan QA: PASS", original: "QA verdict: PASS" });
+    expect(qa.title).toEqual({ text: "Verdict QA: PASS", original: "QA verdict: PASS" });
     expect(v.rows.find((r) => r.seq === 6)!.basis).toBe("evidence");
     expect(v.rows.find((r) => r.seq === 1)).toMatchObject({ source: "human", basis: "decision", person: "Rina" });
     expect(v.rows.find((r) => r.seq === 8)!.title).toEqual({ text: "Something an older engine wrote" });
