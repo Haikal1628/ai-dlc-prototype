@@ -17,15 +17,18 @@
 
 **Architecture:**
 - The run rules live only in `packages/shared/src/aidlc/` (run, members, events). The web adds a simulation clock, scenarios and storage around them in `apps/web/src/features/aidlc/flow.ts`, and never reimplements a rule.
-- State stays in localStorage. There is no API, database or real agent: the owner decided "Next.js only" for this stage. The old `model.ts` is deleted once every screen runs on `flow.ts`, which is then renamed to `model.ts` (approach B, approved).
-- **Real data without a server.** An admin can import an `events.jsonl` file produced by the engine. It is parsed in the browser with `parseEvent` and shown read-only under a "Recorded run" label. This puts real agent output on screen without breaking the rule that the web holds no runtime code or file access (`AGENTS.md` §1).
+- **Production-ready (owner decision, 16 Dec 2026; PRD decision 15).** State lives in PostgreSQL behind a new `aidlc` API module, never in localStorage. Sign-in, sessions and permissions come from the repo's auth. Project members come from the `spaces` module. Real runs are started by a pg-boss worker that calls `apps/engine`. The browser gets live updates through SSE. The HTML prototype (`prototype-html/`) is not used.
+- **One source of truth (design ruling, 16 Dec 2026).** The database holds run state, decisions and events. The engine is a library behind an injected RunStore (E5.2b): a file/git store for the CLI and tests, a Postgres store for the worker, both passing the same contract tests. Git holds code and artifacts only; the database stores their path and sha256. The Verified PR evidence bundle carries an events export with its hash. How a GitHub Actions run writes to the database is decided with E4.
+- **Simulation stays, as data.** Demo and simulated runs are rows in the same tables, marked with their source (Simulation, Live, Recorded run). A simulated run is advanced by the worker through the stub agents, so every screen is tested on the same data path as a real run.
+- **Recorded runs.** An admin can import an engine `events.jsonl` through the API. It is validated with `parseEvent` and stored read-only with the "Recorded run" label.
+- The old `model.ts` and the localStorage store are deleted once every screen reads the API.
 
 **Tech stack (owner decision, 16 Dec 2026: keep the repo stack, add libraries only where a feature needs them):**
 
 | Need | Choice | Why |
 | --- | --- | --- |
 | Pages, UI, data | Next.js 16, React 19, the kit design system, React Query (already in the repo) | Already proven in every module; no second framework |
-| API, jobs, database (W5) | Elysia on Bun, Drizzle on PostgreSQL 18, pg-boss worker, spaces and approvals modules (already in the repo) | Members, roles and maker-checker already exist; no Redis or broker |
+| API, jobs, database (WB) | Elysia on Bun, Drizzle on PostgreSQL 18, pg-boss worker, spaces and approvals modules (already in the repo) | Members, roles and maker-checker already exist; no Redis or broker |
 | Live updates | Server-sent events on the existing stream pattern in the BFF | No WebSocket server needed |
 | Live coding view and G2 diff | **Shiki** for code and diff highlighting, read-only. **CodeMirror 6** only if a scrollable editor feel is needed | Far lighter than Monaco; people read, the agent writes |
 | Network view | SVG on kit components, no graph library | About six fixed nodes; a graph library is more weight than value |
@@ -38,7 +41,7 @@ Rules for every added library:
 - it is loaded through `next/dynamic` with `ssr: false`, so first-load JS stays within 300 KiB (`AGENTS.md` §9);
 - the owner's OK is recorded in the notebook before `bun add`.
 
-**Order (owner, 16 Dec 2026):** agents (engine E5) first, then the main web (W1 to W3), then the admin dashboard (W4).
+**Order (owner, 16 Dec 2026):** agents (engine E5) first, then the `aidlc` API module and database (WB), then the main web (W1 to W3), then the admin dashboard (W4).
 
 **Owner of execution:** the session "code". Product Owner: Alvien. Spec questions go to the session "design".
 
@@ -66,11 +69,45 @@ Rules for every added library:
 - Light and dark, at 1440 and at the minimum desktop width, checked in a browser before a screen is called done. No 390 check once W0 is approved.
 - Run the related tests while working, and the full `bun run check` before each commit. Commits need the owner's own OK. No push or merge without his permission.
 
+## WB. `aidlc` API module and database (Must, before W1)
+
+Follows `AGENTS.md` §12 and §13 end to end; `projects` and `approvals` are the models to copy. Exit: every rule of the shared run modules is reachable through the API, guarded, tested, and documented in `docs/api/README.md`, and `bun run check` is green.
+
+- [ ] **Decision record first.** Propose a `docs/decisions.md` entry (next DEC number) covering:
+  - the module's scope;
+  - how it uses `spaces` for members;
+  - the worker that runs the engine;
+  - the desktop-only exception from W0.
+
+  Get the owner's OK before any table exists.
+- [ ] **Tables** (`apps/api/src/modules/aidlc/schema.ts`, migration through `db:generate`): AI-DLC project settings bound to a space (repo path, high-risk approval count, SLA), runs, run events (append-only, schema v2 from E5.2), decisions (gate, person, role, version or SHA, reason, through escalation), questions, artifacts metadata, and the kill switch. Space data uses `space_id`, forced row level security and `withSpace` (`AGENTS.md` §3).
+- [ ] **Permissions:** `aidlc.view`, `aidlc.manage` in `packages/shared/src/permissions.ts`. Per-project rights come from space roles mapped to the PRD roles (Requester, Owner, Approver, project Admin, Observer). Add the space roles if `spaces` lacks them.
+- [ ] **Contracts:** zod schemas in `packages/shared/src/contracts/aidlc.ts`, the activity actions, `bun run api:schemas`, and the endpoint table.
+- [ ] **Routes:**
+  - paged list and detail of projects and runs;
+  - submit a request;
+  - decide G1 and G2;
+  - answer a question;
+  - resume or close a parked run;
+  - the kill switch;
+  - import a recorded run;
+  - the Home summary as a named non-list GET;
+  - the run event stream over SSE.
+
+  Every decision goes through `decisionProblem` and `viewerFor` from shared, inside the transaction, after the row lock (first decision wins under concurrency).
+- [ ] **Worker:** a pg-boss queue `aidlc.advance`, one active job per run (`key`), that calls the engine for one step and writes the events and the new state in one transaction. Simulated runs use the stub agents. Live runs use Claude Code only when the owner has turned live runs on, with the engine's per-run limits and a kill switch check before every step. Target repositories stay outside this repository.
+- [ ] **Tests:** unit tests for rules; integration tests for every route (guard, 400 before guard, 404, rules, activity entry), plus the `AGENTS.md` §4 cases that apply. Required cases:
+  - IDOR across spaces;
+  - two Approvers deciding at once, where exactly one wins;
+  - a stale version refused;
+  - the requester refused at G2.
+- [ ] **Seed:** a demo space with fictional members covering every role, a few simulated runs in each state, and one recorded E3 run. No real names or IDs.
+
 ## W1. Work area core (Must)
 
 Exit: every A1 scenario (A1-1 to A1-13, §11.4) runs to its expected end state in the browser, driven through the new pages, with several simulated people in several projects.
 
-### W1.1 Store, projects and people
+### W1.1 Data, projects and people
 
 **Files:** `apps/web/src/features/aidlc/flow.ts`, `store.tsx`, `shell.tsx`.
 
@@ -78,7 +115,7 @@ Exit: every A1 scenario (A1-1 to A1-13, §11.4) runs to its expected end state i
 - [ ] Seed: 2 or 3 fictional projects with fictional people covering every role. One project should break the "1 Owner, 2 Approvers" rule, so its warning is visible. Use no real names, emails or IDs (`AGENTS.md` §3, owner's privacy rules).
 - [ ] Person switcher in the header, showing the person and their roles in the open project. The Simulation badge stays visible. Every decision goes through `viewerFor` and `decisionProblem` from shared, and a refused one renders a `BlockedButton` with the reason (§12.3).
 - [ ] Scenarios: a picker for the next run (the existing set plus `questionTimeout`, a gate refusal and a high-risk run with 2 approvals) and a reset with confirmation.
-- [ ] Storage key `aidlc-world-v3`. Old data is dropped (owner decision).
+- [ ] One data hook in `features/aidlc/` on React Query; query keys start with `aidlc` (`lib/shared/queries.ts`); pages prefetch through `Prefetch` (`AGENTS.md` §1). No localStorage.
 
 ### W1.2 Global frame
 
@@ -156,13 +193,9 @@ Starts only after W1 to W3 are accepted (owner's order, 16 Dec 2026: main web fi
 - [ ] Kill switch: active in simulation, stops every run and the queue (FR-UI-13).
 - [ ] Simulation: scenarios, speed, reset and run-log import move here from the top-bar Simulation menu.
 
-## W5. Live data (needs decisions)
+## W5. GitHub sync (after E4)
 
-Two possible sources, neither started without the owner's and the Architect's decision:
-- an `aidlc` API module per `AGENTS.md` §13, with the space module providing members and roles (§4.3);
-- reading run state from GitHub once E4 exists (pending, owner discussion on 17 Dec 2026).
-
-The admin area truly governs the work area only after this step.
+Once E4 runs on GitHub Actions, the `aidlc` module syncs run state from the pilot repository (issues, labels, PRs and the run's event log) into the database. The web keeps reading the API only. This needs the E4 decisions (pending, owner discussion on 17 Dec 2026).
 
 ## W6. 3D office (optional, deferred)
 

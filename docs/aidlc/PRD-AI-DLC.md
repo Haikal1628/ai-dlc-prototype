@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Status | Draft untuk didiskusikan tim. Resmi setelah keputusan di [bagian 14](#14-keputusan-terbuka) diambil. |
-| Versi | 0.12, 16 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis) |
+| Versi | 0.12, 16 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: interface siap produksi dengan API dan database (keputusan 15), usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis) |
 | Penyusun | Alvien (dengan bantuan Claude Code) |
 | Cakupan | PoC sampai **Verified PR**: arsitektur, alur, keamanan, recovery, metrik, dan interface `/aidlc` |
 | Dasar | Board FigJam V4, riset "AI-DLC Fully Agentic" (Des 2026), `prototype-html/docs/DECISIONS.md`, `prototype-html/docs/ROADMAP-AI-DLC.md`, dokumen konsep final (revisi riset Des 2026) |
@@ -22,7 +22,7 @@ AI-DLC adalah pipeline deterministik yang membawa request dari Owner sampai menj
 
 PoC dijalankan di repo pilot privat dengan **Blueprint B**: GitHub Issues, PR, dan Actions sebagai state machine, dan Claude Code sebagai penulis kode. PoC berhenti di Verified PR. Deploy (G3, staging, canary, rollback) ada di luar PoC.
 
-Interface `/aidlc` di repo ini adalah jendela ke state pipeline. Pada tahap sekarang interface menjalankan **simulasi di browser** (localStorage, tanpa agen sungguhan) untuk memvalidasi alur dan UX sebelum disambungkan ke GitHub.
+Interface `/aidlc` di repo ini adalah jendela ke state pipeline. Interface dibangun **siap produksi** (keputusan 15): data tersimpan di API dan database sebagai modul `aidlc`, login dan izin memakai sistem repo, run agent dijalankan worker. Mode simulasi tetap tersedia sebagai data demo lewat jalur data yang sama.
 
 ## 2. Masalah dan tujuan
 
@@ -475,7 +475,7 @@ Batas transparansi: transparansi tidak berarti semua orang melihat semuanya. Kod
 ### 12.1 Posisi interface
 
 - Interface adalah **jendela** ke state pipeline. Sumber kebenaran di PoC nyata adalah GitHub (issue, label, PR), bukan interface.
-- Tahap sekarang: **mode simulasi** di browser (localStorage). Setiap layar wajib menampilkan penanda bahwa data adalah simulasi.
+- Data disimpan di database lewat modul API `aidlc` (keputusan 15). Run simulasi atau demo tetap boleh ada, dan setiap layar wajib menandai sumber datanya: Simulasi, Live, atau Recorded run.
 - Teks produk saat ini Bahasa Indonesia mengikuti implementasi awal. Catatan: `docs/standards/copy-guide.md` mewajibkan Bahasa Inggris untuk teks produk. Pilihan bahasa: **[TBD]** (keputusan tim).
 
 **Perangkat: hanya desktop.** Keputusan pemilik (Alvien, 16 Des 2026): AI-DLC dipakai hanya di desktop (laptop atau PC), tidak di ponsel atau tablet. Akibatnya:
@@ -505,7 +505,7 @@ Konsekuensi:
 
 - Admin tidak otomatis menjadi Approver. Izin mengatur sistem terpisah dari izin memutuskan G1 dan G2 (bagian 4.4).
 - Bila kelak ada kewajiban compliance yang menuntut admin di jaringan terpisah, area admin dapat dipisah menjadi aplikasi sendiri karena API sudah terpisah dari web.
-- Agar admin benar-benar mengatur area kerja, data AI-DLC harus pindah dari localStorage ke API dan database sebagai modul baru (misalnya `aidlc`) dengan permission sendiri. Ini tahap berikutnya (FR-PL-08), bukan bagian dari simulasi.
+- Admin mengatur area kerja lewat modul API `aidlc` dengan permission sendiri, di database yang sama dengan area kerja (keputusan 15).
 
 Usulan permission modul `aidlc` (nama final [TBD]): `aidlc.view`, `aidlc.manage` (Admin organisasi: kebijakan, agent, biaya, metrik, kill switch). Hak per project (request, G1, G2, kelola anggota) berasal dari peran anggota di project itu (bagian 4.3), bukan dari permission global.
 
@@ -962,7 +962,7 @@ Prioritas: M = Must, S = Should, C = Could.
 | FR-UI-11 | Penanda simulasi | M | Setiap layar menyatakan bahwa agent, CI, dan repo tidak berjalan sungguhan |
 | FR-UI-12 | Hapus tahap deploy | M | Tidak ada aksi G3, staging, canary, rollback; bila ditampilkan, berlabel "Setelah PoC" |
 | FR-UI-13 | Kill switch simulasi | C | Admin bisa menghentikan semua run aktif; run berstatus `killed` |
-| FR-UI-14 | Reset data simulasi | S | Satu aksi untuk mengosongkan localStorage, dengan konfirmasi |
+| FR-UI-14 | Reset data simulasi | S | Satu aksi admin untuk menghapus run simulasi atau demo di database, dengan konfirmasi; run Live tidak ikut terhapus |
 | FR-UI-15 | Menu mengikuti peran | M | Hanya Admin organisasi melihat grup Admin; Admin tidak bisa memutuskan G1 atau G2 kecuali juga memegang peran itu di project |
 | FR-UI-16 | Skenario gagal | S | Pengaturan simulasi dapat memicu CI gagal 2x, QA FAIL 3x, QA INCONCLUSIVE, QA BLOCKED, dan G1 timeout; tiap skenario berakhir di status yang sesuai bagian 7 |
 | FR-UI-17 | Halaman admin baca | S | Kebijakan, Agent dan model, Biaya, Audit run tampil dari data simulasi, read-only |
@@ -994,7 +994,7 @@ Prioritas: M = Must, S = Should, C = Could.
 | FR-PL-05 | Evidence bundle di PR | M | Deskripsi PR memuat 8 bagian evidence bundle |
 | FR-PL-06 | Audit di luar agent | M | Setiap run punya log Actions dan log proxy yang bisa ditelusuri dari PR |
 | FR-PL-07 | Kill switch | M | Label kill switch menghentikan job berikutnya di semua run |
-| FR-PL-08 | Interface membaca GitHub | S | `/aidlc` membaca state dari GitHub API, bukan localStorage |
+| FR-PL-08 | Interface membaca GitHub | S | Setelah E4, modul `aidlc` menyinkronkan state run dari GitHub ke database; web tetap membaca dari API |
 
 ### 13.3 Kebutuhan non-fungsional
 
@@ -1025,6 +1025,7 @@ Prioritas: M = Must, S = Should, C = Could.
 | 12 | Keputusan oleh banyak orang | **Diputuskan (Alvien, 16 Des 2026):** project punya banyak anggota; aturan bagian 4.4. Masih terbuka: jumlah persetujuan G2 high-risk bawaan (usulan 2), nilai SLA dan tujuan eskalasi |
 | 13 | Builder per bidang (UI/UX, frontend, backend) | Permintaan pemilik (16 Des 2026), bertentangan dengan prinsip 2 (satu penulis kode). **Ditunda sampai data E3** (ronde CI, rework, biaya per run). Usulan: uji terukur Builder per bidang yang bekerja bergiliran dengan kontrak yang dikunci Planner sebelum G1, gate per folder, dan konflik ditengahi Planner maksimal satu putaran lalu ke manusia; dibandingkan dengan satu Builder pada task yang sama (VDR, CVD, ronde CI). Sampai diputuskan, mesin tetap memakai satu Builder |
 | 14 | Run paralel | **Diputuskan (Alvien, 16 Des 2026):** beberapa run berjalan bersamaan, masing-masing dengan satu Builder (prinsip 2 tetap). Tingkat 1: paralel antar project, setiap project dengan salinan kerja sendiri, batas run paralel global [TBD, usulan 3] dengan antrean, kill switch menghentikan semua run dan antrean. Tingkat 2 (paralel dalam satu project dengan antrean merge, sinkron ke `main`, CI dan QA diulang sebelum G2) menyusul setelah tingkat 1 stabil |
+| 15 | Interface siap produksi | **Diputuskan (Alvien, 16 Des 2026):** web `/aidlc` tidak berhenti di simulasi localStorage. Setelah mesin agent E5, dibangun modul API `aidlc` (Elysia, Drizzle, PostgreSQL 18, mengikuti AGENTS.md bagian 13): tabel project AI-DLC, run, event, keputusan; anggota memakai modul `spaces`; run agent dijalankan worker pg-boss yang memanggil `apps/engine`; update langsung lewat SSE. Web utama dibangun di atas API ini, lalu dashboard admin. Prototipe HTML (`prototype-html/`) tidak dipakai. Run agent sungguhan dari web memakan biaya akun Claude, jadi butuh batas biaya dan izin pemilik. Catatan keputusan arsitektur di `docs/decisions.md` wajib sebelum modul dibuat. **Sumber kebenaran:** database adalah satu-satunya sumber state run, keputusan, dan event; mesin agent menjadi library dengan penyimpanan yang bisa diganti (file untuk CLI dan tes, Postgres untuk worker); git hanya menyimpan kode dan artefak, database menyimpan path dan hash-nya; evidence bundle di PR tetap memuat salinan log event beserta hash-nya. Cara mesin di GitHub Actions menulis ke database diputuskan bersama E4 |
 
 Tambahan: 10 ambang metrik (bagian 11.1), rubrik triage (5.2), nilai batas per run (7), nama label status (8.3), bahasa teks produk (12.1).
 
