@@ -1,0 +1,19 @@
+import type { RunEvent } from "@starterkit/shared/aidlc/events";
+import type { InTx } from "../../kernel/db";
+import { aidlcDecisions } from "./schema";
+
+/**
+ * A person's decision as its queryable row (aidlc_decisions), next to the event that records it: the decision route and
+ * the demo seed both write through this, so audit and admin views agree with the events. The row takes its seq and
+ * escalation from the person's decision event among `events` (the ones the decision wrote), else `fallbackSeq`.
+ */
+export async function recordDecision(tx: InTx, d: {
+  spaceId: string; runId: string; events: readonly RunEvent[]; fallbackSeq: number;
+  gate: "g1" | "g2" | "answer" | "parked" | "kill"; choice: string; personId: string; role: string; boundTo: string | null; reason: string;
+}): Promise<void> {
+  const decided = d.events.find((e) => e.kind === "decision" && e.person === d.personId);
+  await tx.insert(aidlcDecisions).values({
+    id: Bun.randomUUIDv7(), spaceId: d.spaceId, runId: d.runId, seq: decided?.seq ?? d.fallbackSeq, gate: d.gate, choice: d.choice, personId: d.personId,
+    role: d.role, boundTo: d.boundTo, reason: d.reason, viaEscalation: decided?.viaEscalation === true,
+  });
+}

@@ -21,7 +21,8 @@ import { fullSpaceAccess, isSpaceArchived, memberships, spaceAccessById, spaceAc
 import { users } from "../users";
 import { aidlcConfig } from "../../kernel/config";
 import { resolveRepo } from "./repos";
-import { aidlcArtifacts, aidlcDecisions, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
+import { recordDecision } from "./decisions";
+import { aidlcArtifacts, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { PgRunStore } from "./store";
 
 /** This repository's root: a target repository must lie outside it (`repoPathProblem`). */
@@ -266,10 +267,9 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     if (!run) throw new ApiError("invalid_state", "The run's rules refuse this decision now. Reload the run and decide again.");
     const out = recordWith(rec, run);
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
-    const decided = out.events.find((e) => e.kind === "decision" && e.person === actor.user.id);
-    await tx.insert(aidlcDecisions).values({
-      id: Bun.randomUUIDv7(), spaceId: ctx.space!.id, runId: locked.id, seq: decided?.seq ?? out.record.seq, gate: b.gate, choice, personId: actor.user.id,
-      role: v.role, boundTo: bound ?? null, reason, viaEscalation: decided?.viaEscalation === true,
+    await recordDecision(tx, {
+      spaceId: ctx.space!.id, runId: locked.id, events: out.events, fallbackSeq: out.record.seq, gate: b.gate, choice, personId: actor.user.id,
+      role: v.role, boundTo: bound ?? null, reason,
     });
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: locked.id }, { key: locked.id, tx });
     await recordActivity(tx, actor, { action: "aidlc.decide", target: runTarget(locked), after: { gate: b.gate, choice, role: v.role, boundTo: bound ?? null, reason } });

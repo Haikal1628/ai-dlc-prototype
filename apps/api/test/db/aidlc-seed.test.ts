@@ -7,7 +7,7 @@ import { projectProblem } from "@starterkit/shared/aidlc/members";
 import { projectFrom } from "@starterkit/shared/aidlc/space-roles";
 import { AIDLC_DEMO, ILLUSTRATIVE, seedAidlcDemo } from "../../src/db/seed/aidlc";
 import { db } from "../../src/kernel/db";
-import { aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../src/modules/aidlc";
+import { aidlcArtifacts, aidlcDecisions, aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../src/modules/aidlc";
 import { spaceMembers, spaces } from "../../src/modules/spaces";
 import { users } from "../../src/modules/users";
 import { call, resetData, signIn } from "../helpers/app";
@@ -52,6 +52,38 @@ describe("seedAidlcDemo", () => {
     expect((await db.select({ n: count() }).from(aidlcRuns))[0]!.n).toBe(runs.length);
     expect((await db.select({ n: count() }).from(aidlcRunEvents))[0]!.n).toBe(events);
     expect((await db.select({ n: count() }).from(aidlcProjects))[0]!.n).toBe(2);
+  });
+
+  it("the recorded run's log has the same sha256 on every platform (the file is checked out with LF)", async () => {
+    await seedAidlcDemo({});
+    const [art] = await db.select().from(aidlcArtifacts);
+    expect(art).toMatchObject({ kind: "events", path: ".aidlc/runs/1/events.jsonl", sha256: "b1f030ea2b0d2f24cd4e95c3c5f3cf0430aca264e51315477a6da4bd0282f145" });
+  });
+
+  it("every seeded G1, G2 or kill decision event has its decision row: person, role, what it was bound to, escalation", async () => {
+    await seedAidlcDemo({});
+    const events = (await db.select().from(aidlcRunEvents)).filter((e) => {
+      const ev = e.event as { kind: string; title: string };
+      return ev.kind === "decision" && /^(G1 |G2 |Kill switch$)/.test(ev.title);
+    });
+    const simulated = new Set((await db.select({ id: aidlcRuns.id }).from(aidlcRuns).where(eq(aidlcRuns.source, "simulation"))).map((r) => r.id));
+    const seeded = events.filter((e) => simulated.has(e.runId));
+    expect(seeded.length).toBe(3);
+    const rows = await db.select().from(aidlcDecisions);
+    expect(rows).toHaveLength(seeded.length);
+    for (const e of seeded) {
+      const ev = e.event as { title: string; person: string; viaEscalation?: boolean };
+      const row = rows.find((x) => x.runId === e.runId && x.seq === e.seq);
+      expect(row, ev.title).toBeDefined();
+      const gate = ev.title.startsWith("G1") ? "g1" : ev.title.startsWith("G2") ? "g2" : "kill";
+      expect(row).toMatchObject({ gate, personId: ev.person, viaEscalation: ev.viaEscalation === true });
+      if (gate === "kill") expect(row!.role).toBe("Admin");
+      else {
+        expect(row!.role).toBe("Approver");
+        expect(row!.boundTo).toMatch(/^[0-9a-f]{40}$/);
+      }
+    }
+    expect(rows.map((x) => x.choice).sort()).toEqual(["approve", "kill", "reject"]);
   });
 
   it("the demo works through the API: the Owner's Home has the G1 card, the Approver's the G2 card", async () => {

@@ -1,1 +1,2 @@
 *.sql text eol=lf
+apps/api/src/db/seed/*.jsonl text eol=lf

@@ -9,7 +9,7 @@ import {
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { db } from "../../kernel/db";
 import { log } from "../../kernel/log";
-import { aidlcArtifacts, aidlcProjects, aidlcRuns, PgRunStore } from "../../modules/aidlc";
+import { aidlcArtifacts, aidlcProjects, aidlcRuns, PgRunStore, recordDecision } from "../../modules/aidlc";
 import { hashPassword } from "../../modules/auth";
 import { spaceMembers, spaces, withSpace } from "../../modules/spaces";
 import { users } from "../../modules/users";
@@ -88,9 +88,13 @@ export async function seedAidlcDemo(env: Record<string, string | undefined> = pr
   const base = (n: number, t: { title: string; text: string }, at: number) => newRun({ id: n, ...t, requester: rina, at });
   const verified = (r: RunState, at: number) => withReviewSha(qaResult(ciResult(buildReady(triaged(intakeDone(r, at), at), at + H / 4, M(0.42)), true, at + H / 3, 60_000), "PASS", at + H / 2, M(0.18)), "5e3d1c0a9b8f7e6d5c4b3a291807f6e5d4c3b2a1", at + H / 2);
   const tasks: RunState[] = [];
+  /** The people's decisions in these runs, written as decision rows like the decision route writes them. */
+  type Seeded = { gate: "g2" | "kill"; choice: string; personId: string; role: string; boundTo: string | null; reason: string };
+  const decided = new Map<number, Seeded>();
   // Merged (light): G2 approved by Dimas, the merge applied.
   { const v = verified(base(1, LIGHT("Fix typo in the greeting label"), now - 50 * H), now - 50 * H);
-    tasks.push(effectApplied(decideG2(v, dimas, "approve", "Diff and evidence read.", now - 48 * H, undefined, v.reviewSha!)!, { kind: "merge", sha: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678" }, now - 48 * H)); }
+    tasks.push(effectApplied(decideG2(v, dimas, "approve", "Diff and evidence read.", now - 48 * H, undefined, v.reviewSha!)!, { kind: "merge", sha: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678" }, now - 48 * H));
+    decided.set(1, { gate: "g2", choice: "approve", personId: dimas.person, role: "Approver", boundTo: v.reviewSha!, reason: "Diff and evidence read." }); }
   // Waiting for G1 (full): the Goal Baseline is ready for the Owner.
   tasks.push(withBaseline(planReady(triaged(intakeDone(base(2, FULL("Export monthly report to CSV"), now - 5 * H), now - 5 * H), now - 5 * H), now - 4 * H, M(0.65)), "b".repeat(64)));
   // A blocking question for the Owner from the Planner.
@@ -105,9 +109,12 @@ export async function seedAidlcDemo(env: Record<string, string | undefined> = pr
     "Run cap reached: $1.62 of $2.00 spent on this run. No agent call was made. This is the default cap, not yet confirmed.", now - 25 * H));
   // Rejected at G2 by Eko.
   { const v = verified(base(7, LIGHT("Fix the archive button label"), now - 30 * H), now - 30 * H);
-    tasks.push(decideG2(v, eko, "reject", "The label still says Archive in the menu; the change misses half the cases.", now - 29 * H, undefined, v.reviewSha!)!); }
+    const why = "The label still says Archive in the menu; the change misses half the cases.";
+    tasks.push(decideG2(v, eko, "reject", why, now - 29 * H, undefined, v.reviewSha!)!);
+    decided.set(7, { gate: "g2", choice: "reject", personId: eko.person, role: "Approver", boundTo: v.reviewSha!, reason: why }); }
   // Stopped by the project Admin's kill switch.
   tasks.push(kill(triaged(intakeDone(base(8, FULL("Delete tasks in bulk"), now - 10 * H), now - 10 * H), now - 10 * H), ana, "Bulk deletes need a recovery plan first.", now - 9 * H)!);
+  decided.set(8, { gate: "kill", choice: "kill", personId: ana.person, role: "Admin", boundTo: null, reason: "Bulk deletes need a recovery plan first." });
   const invoices = [base(1, LIGHT("Fix rounding on invoice totals"), now - H / 3)];
 
   const write = async (k: keyof typeof SPACES, runs: RunState[]) => {
@@ -117,6 +124,13 @@ export async function seedAidlcDemo(env: Record<string, string | undefined> = pr
       const blank = { ...requestRecord({ id: r.id, title: r.title, text: r.text, requester: rina, at: r.log[0]!.at }).record, seq: 0, logged: 0 };
       const out = recordWith(blank, marked(r));
       await store.create(out.record, out.events);
+      const d = k === "tasks" ? decided.get(r.id) : undefined;
+      if (d) {
+        await withSpace({ spaceIds: [space[k]], userId: null }, async (tx) => {
+          const [row] = await tx.select({ id: aidlcRuns.id }).from(aidlcRuns).where(and(eq(aidlcRuns.projectId, project[k]), eq(aidlcRuns.number, r.id)));
+          await recordDecision(tx, { spaceId: space[k], runId: row!.id, events: out.events, fallbackSeq: out.record.seq, ...d });
+        });
+      }
     }
   };
   await write("tasks", tasks);
