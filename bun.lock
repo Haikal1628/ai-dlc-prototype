@@ -15,6 +15,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@marcbachmann/cel-js": "8.0.0",
+        "@starterkit/engine": "workspace:*",
         "@starterkit/shared": "workspace:*",
         "@starterkit/ui": "workspace:*",
         "arctic": "3.7.0",

@@ -3,3 +3,4 @@ export { aidlcController } from "./controller";
 export { aidlcArtifacts, aidlcDecisions, aidlcProjects, aidlcQuestions, aidlcRunEvents, aidlcRuns } from "./schema";
 export { PgRunStore } from "./store";
 export { AIDLC_STREAM_PATH, closeAidlcStreams } from "./stream";
+export { aidlcHandlers } from "./worker";

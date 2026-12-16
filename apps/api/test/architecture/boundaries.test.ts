@@ -7,7 +7,7 @@
 // (8) every table with a space_id column has row level security forced with the one space_visible policy (or, for a
 // table GLOBAL_OR_SPACE names, the one space_or_global policy), plus only
 // the allowlisted read-only (FOR SELECT) policies, (9) every security definer function of the schema is allowlisted
-// with why it may pass row level security or the app role's grants.
+// with why it may pass row level security or the app role's grants, (10) only the aidlc worker imports the AI-DLC engine.
 // Each rule has a fixture that proves it fails.
 import { describe, expect, it } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -139,6 +139,18 @@ function workerPoolImports(files: File[]): string[] {
     .flatMap((f) => importsOf(f).filter((to) => to === "src/kernel/worker-db").map(() => `${f.file}: imports kernel/worker-db; the API process loads modules/spaces and must not open the worker pool`));
 }
 
+/**
+ * (10) The AI-DLC engine (DEC-066 option (a)) is imported in src/ by the aidlc worker alone, so the API's request path never
+ * runs an engine step; tests may import it (fixtures, a worker that dies mid-step).
+ */
+const ENGINE_IMPORTER = "src/modules/aidlc/worker.ts";
+function engineImports(files: File[]): string[] {
+  // Paths with forward slashes whatever the OS; a relative import out of apps/api resolves to "../engine/…".
+  return files.map((f) => ({ ...f, file: f.file.replaceAll("\\", "/") }))
+    .filter((f) => f.file.startsWith("src/") && !f.file.includes("/tests/") && f.file !== ENGINE_IMPORTER)
+    .flatMap((f) => importsOf(f).filter((to) => /^@starterkit\/engine(\/|$)|^(\.\.\/)+(apps\/)?engine\//.test(to)).map((to) => `${f.file}: imports ${to}; only ${ENGINE_IMPORTER} may import the AI-DLC engine`));
+}
+
 type SpaceTable = { table: string; rls: boolean; force: boolean; policies: { name: string; cmd: string; permissive: boolean; using: string | null; check: string | null }[] };
 
 /** Every table (partitions included) of the current schema with a space_id column, its RLS flags and its policies. */
@@ -248,6 +260,10 @@ describe("module boundaries (apps/api)", () => {
     expect(kernelImports(real)).toEqual([]);
   });
 
+  it("only the aidlc worker imports the AI-DLC engine", () => {
+    expect(engineImports(real)).toEqual([]);
+  });
+
   it("every table is owned by exactly one module, the database's tables included", async () => {
     const tables = await dbTables(client);
     expect(tables.length).toBeGreaterThan(0);
@@ -288,6 +304,21 @@ describe("module boundaries: fixtures", () => {
     expect(definerGaps(["fn_a", "fn_b"], { fn_a: "why", fn_gone: "why" })).toEqual([
       "fn_b: security definer but not in SECURITY_DEFINER (say what it answers and why it runs as the owner)",
       "fn_gone: in SECURITY_DEFINER but no such security definer function",
+    ]);
+  });
+
+  it("fixture: the engine imported anywhere in src/ but the aidlc worker fails; the worker and tests pass", () => {
+    expect(engineImports([
+      f("src/modules/aidlc/service.ts", `import { Engine } from "@starterkit/engine/src/engine";`),
+      f("src/modules/aidlc/controller.ts", `import { stubAgents } from "../../../../engine/src/stub";`),
+      f("src/worker.ts", `export { capped } from "@starterkit/engine";`),
+      f("src/modules/aidlc/worker.ts", `import { Engine } from "@starterkit/engine/src/engine";`),
+      f("src/modules/aidlc/tests/integration/worker.test.ts", `import { Engine } from "@starterkit/engine/src/engine";`),
+      f("src/modules/aidlc/store.ts", `import { withSpace } from "../spaces";`),
+    ])).toEqual([
+      "src/modules/aidlc/service.ts: imports @starterkit/engine/src/engine; only src/modules/aidlc/worker.ts may import the AI-DLC engine",
+      "src/modules/aidlc/controller.ts: imports ../engine/src/stub; only src/modules/aidlc/worker.ts may import the AI-DLC engine",
+      "src/worker.ts: imports @starterkit/engine; only src/modules/aidlc/worker.ts may import the AI-DLC engine",
     ]);
   });
 

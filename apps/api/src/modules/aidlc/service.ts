@@ -25,7 +25,7 @@ import { aidlcArtifacts, aidlcDecisions, aidlcProjects as p, aidlcRunEvents as e
 import { PgRunStore } from "./store";
 
 /** This repository's root: a target repository must lie outside it (`repoPathProblem`). */
-const APP_ROOT = path.resolve(import.meta.dir, "../../../../..");
+export const APP_ROOT = path.resolve(import.meta.dir, "../../../../..");
 /** AIDLC_REPOS_ROOT, else in development the gitignored scratch area (AGENTS §1); none in production. */
 export function reposRoot(): string | null {
   const c = aidlcConfig();
@@ -157,7 +157,7 @@ export function eventPage(ctx: Ctx, id: string, q: AidlcEventListQuery) {
 // ---------------------------------------------------------------- requests and decisions (WB 4b)
 
 /** The project's run limits: the shared policy with its own approval count and gate SLA. */
-const policyOf = (x: Project): Policy => ({ ...POLICY, version: "aidlc-policy-1", highRiskApprovals: x.highRiskApprovals as 1 | 2, gateTimeoutMs: x.slaHours * 3_600_000 });
+export const policyOf = (x: Project): Policy => ({ ...POLICY, version: "aidlc-policy-1", highRiskApprovals: x.highRiskApprovals as 1 | 2, gateTimeoutMs: x.slaHours * 3_600_000 });
 
 /**
  * The space's active members with their AI-DLC roles, as the shared rules read them (`person` = user id), and their names,

@@ -1,0 +1,131 @@
+// WB 5 (design ruling): the aidlc.advance worker runs one engine step per job through PgRunStore, on stub agents (live is
+// off). Before a step: the run's lock (one active job per run, past pg-boss too), a recorded or ended run, the project's
+// kill switch, live, and the repository resolved again; every agent call under the spend caps. A worker that dies during
+// a step leaves the "step started" mark, and the next job logs "Step interrupted".
+import { afterAll, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
+import { rmSync } from "node:fs";
+import path from "node:path";
+import { and, asc, eq } from "drizzle-orm";
+import { requestRecord } from "@starterkit/shared/aidlc/store";
+import { Engine } from "@starterkit/engine/src/engine";
+import { createFixture } from "@starterkit/engine/src/fixture";
+import { stubAgents } from "@starterkit/engine/src/stub";
+import { client, db } from "../../../../kernel/db";
+import { boss, enqueue, QUEUES } from "../../../../kernel/jobs";
+import { trySessionLock } from "../../../../kernel/locks";
+import { aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
+import { PgRunStore } from "../../store";
+import { advanceRun } from "../../worker";
+import { aidlcFixture } from "./fixture";
+
+setDefaultTimeout(120_000);
+const SCRATCH = path.resolve(import.meta.dir, "../../../../../../..", ".superpowers", "scratch");
+const DIR = "aidlc-worker-tests";
+const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
+let f: Awaited<ReturnType<typeof aidlcFixture>>;
+let projectId: string, n = 0;
+afterAll(() => rmSync(path.join(SCRATCH, DIR), { recursive: true, force: true }));
+beforeEach(async () => {
+  f = await aidlcFixture();
+  const repo = `${DIR}/w-${process.pid}-${n++}`;
+  rmSync(path.join(SCRATCH, repo), { recursive: true, force: true });
+  await createFixture(path.join(SCRATCH, repo));
+  projectId = Bun.randomUUIDv7();
+  await db.insert(aidlcProjects).values({ id: projectId, spaceId: f.spaceId, name: "Tasks app", repoPath: repo });
+});
+
+async function submit(number = 1, source: "simulation" | "live" | "recorded" = "simulation") {
+  const out = requestRecord({ id: number, ...LIGHT, requester: f.ids.rina, at: Date.now() });
+  await new PgRunStore({ spaceId: f.spaceId, projectId, source }).create(out.record, out.events);
+  const [row] = await db.select({ id: aidlcRuns.id }).from(aidlcRuns).where(and(eq(aidlcRuns.projectId, projectId), eq(aidlcRuns.number, number)));
+  return row!.id;
+}
+const job = (runId: string) => ({ spaceId: f.spaceId, runId });
+const runRow = async (id: string) => (await db.select().from(aidlcRuns).where(eq(aidlcRuns.id, id)))[0]!;
+const titles = async (id: string) => (await db.select({ e: aidlcRunEvents.event }).from(aidlcRunEvents).where(eq(aidlcRunEvents.runId, id)).orderBy(asc(aidlcRunEvents.seq))).map((r) => (r.e as { title: string }).title);
+const queued = async (id: string) => (await (await boss()).findJobs(QUEUES.aidlcAdvance, { key: id, queued: true }));
+async function drain(id: string, agents = () => stubAgents()) {
+  for (let i = 0; i < 40; i++) if (!(await advanceRun(db, job(id), { agents })).more) return;
+  throw new Error("the run did not settle");
+}
+
+describe("aidlc.advance", () => {
+  it("one job runs one step, saved through PgRunStore, and queues the next while more follows; the run reaches G2", async () => {
+    const id = await submit();
+    const first = await advanceRun(db, job(id), { agents: () => stubAgents() });
+    expect(first).toEqual({ stepped: true, more: true });
+    expect(await titles(id)).toContain("Run branch created");
+    expect((await runRow(id)).stage).toBe("intake");
+    expect(await queued(id)).toHaveLength(1);
+    await drain(id);
+    expect((await runRow(id)).stage).toBe("verified");
+  });
+
+  it("no step for a recorded run, an ended run, a killed project, a live project or a missing repository", async () => {
+    const recorded = await submit(1, "recorded");
+    expect(await advanceRun(db, job(recorded), { agents: () => stubAgents() })).toEqual({ stepped: false, more: false, why: "A recorded run is read-only." });
+    const id = await submit(2);
+    await db.update(aidlcProjects).set({ killedAt: new Date(), killReason: "Stop" }).where(eq(aidlcProjects.id, projectId));
+    const seq = (await runRow(id)).seq;
+    expect(await advanceRun(db, job(id), { agents: () => stubAgents() })).toMatchObject({ stepped: false, why: "The kill switch is on for this project." });
+    await db.update(aidlcProjects).set({ killedAt: null, live: true }).where(eq(aidlcProjects.id, projectId));
+    expect(await advanceRun(db, job(id), { agents: () => stubAgents() })).toMatchObject({ stepped: false, why: "Live runs are not available yet: this worker runs simulations only." });
+    await db.update(aidlcProjects).set({ live: false, repoPath: `${DIR}/gone` }).where(eq(aidlcProjects.id, projectId));
+    expect(await advanceRun(db, job(id), { agents: () => stubAgents() })).toMatchObject({ stepped: false, why: `No folder named ${DIR}/gone in the repositories root.` });
+    expect((await runRow(id)).seq).toBe(seq);
+    const ended = await submit(3);
+    await db.update(aidlcRuns).set({ stage: "merged" }).where(eq(aidlcRuns.id, ended));
+    expect(await advanceRun(db, job(ended), { agents: () => stubAgents() })).toMatchObject({ stepped: false, more: false });
+  });
+
+  it("spend caps with stub costs: a call that would pass the run's cap is not made, and the run parks as the budget stop", async () => {
+    await db.update(aidlcProjects).set({ runCapCents: 60 }).where(eq(aidlcProjects.id, projectId));
+    const id = await submit();
+    await drain(id, () => stubAgents({ cost: 0.5 }));
+    const row = await runRow(id);
+    expect(row.stage).toBe("parked");
+    // The Builder ran ($0.45 allowed, $0.50 spent); QA would have had -$0.05: refused with no call.
+    const record = row.record as { run: { parkCause: string; log: { cost?: number }[] } };
+    expect(record.run.parkCause).toBe("budget");
+    expect(record.run.log.reduce((s, e) => s + (e.cost ?? 0), 0)).toBeCloseTo(0.5, 6);
+    expect(JSON.stringify(record.run.log.at(-1))).toContain("Run cap reached: $0.50 of $0.60 spent on this run. No agent call was made. This is the default cap, not yet confirmed.");
+  });
+
+  it("one active job per run: the queue keeps one queued per run, and a job that finds the run locked steps nothing and queues itself again", async () => {
+    const id = await submit();
+    const other = Bun.randomUUIDv7();
+    expect(await enqueue(QUEUES.aidlcAdvance, job(other), { key: other })).not.toBeNull();
+    expect(await enqueue(QUEUES.aidlcAdvance, job(other), { key: other })).toBeNull();
+    const seq = (await runRow(id)).seq;
+    let inner: unknown;
+    await trySessionLock(client, "aidlcRun", id, async () => {
+      inner = await advanceRun(db, job(id), { agents: () => stubAgents() });
+    });
+    expect(inner).toEqual({ stepped: false, more: false, why: "Another job is working on this run." });
+    expect((await runRow(id)).seq).toBe(seq);
+    const again = await queued(id);
+    expect(again).toHaveLength(1);
+    expect(new Date(again[0]!.startAfter).getTime()).toBeGreaterThan(Date.now());
+    // Released: the next job steps.
+    expect((await advanceRun(db, job(id), { agents: () => stubAgents() })).stepped).toBe(true);
+  });
+
+  it("a worker that died during an agent step: the next job logs 'Step interrupted, cost unknown' once and the run goes on", async () => {
+    const id = await submit();
+    const [p] = await db.select().from(aidlcProjects).where(eq(aidlcProjects.id, projectId));
+    // The first worker: reaches the Builder, saves "Step started", then never returns (its process is gone).
+    const hang = { ...stubAgents(), builder: () => new Promise<never>(() => {}) };
+    const dead = new Engine({ dir: path.join(SCRATCH, p!.repoPath), home: path.join(SCRATCH, DIR, `home-${n}`), agents: hang, store: new PgRunStore({ spaceId: f.spaceId, projectId }) });
+    for (let i = 0; i < 4; i++) {
+      if ((await titles(id)).includes("Step started")) break;
+      await Promise.race([dead.step(1), Bun.sleep(3000)]);
+    }
+    expect((await titles(id)).filter((t) => t === "Step started")).toHaveLength(1);
+    await drain(id);
+    const after = await titles(id);
+    expect(after.filter((t) => t === "Step interrupted, cost unknown")).toHaveLength(1);
+    const row = await runRow(id);
+    expect(row.stage).toBe("verified");
+    expect((row.record as { run: { costLowerBound?: boolean } }).run.costLowerBound).toBe(true);
+  });
+});

@@ -1,4 +1,6 @@
+import type { SQL } from "bun";
 import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/bun-sql";
 import type { Tx } from "./db";
 
 /** PostgreSQL advisory lock keys (bigint), one per critical section, all here so no two sections share a key by accident. */
@@ -22,7 +24,29 @@ export const LOCKS = {
 export type LockName = keyof typeof LOCKS;
 
 /** Two-key advisory locks: a kind (int) and a hashed key. Two keys that hash alike wait on each other, never run together wrongly. */
-const LOCK_KINDS = { connectorToken: 4 } as const;
+const LOCK_KINDS = { connectorToken: 4, aidlcRun: 5 } as const;
+
+/**
+ * Runs `fn` while this process holds the session lock (`kind`, `key`) on a connection of its own; `{ held: false }`
+ * without running it when another session holds it. A session lock, not a transaction's: `fn` may run for minutes (an
+ * AI-DLC step), longer than a transaction may idle. The lock is released after `fn`, and with the connection if it breaks.
+ */
+export async function trySessionLock<T>(client: SQL, kind: keyof typeof LOCK_KINDS, key: string, fn: () => Promise<T>): Promise<{ held: true; value: T } | { held: false }> {
+  const conn = await client.reserve();
+  try {
+    const on = drizzle({ client: conn });
+    const [lock] = await on.execute<{ ok: boolean }>(sql`select pg_try_advisory_lock(${LOCK_KINDS[kind]}::int, hashtext(${key})) as ok`);
+    if (!lock?.ok) return { held: false };
+    try {
+      return { held: true, value: await fn() };
+    } finally {
+      // A failed unlock (a broken connection drops the lock anyway) must not hide an error from fn.
+      await on.execute(sql`select pg_advisory_unlock(${LOCK_KINDS[kind]}::int, hashtext(${key}))`).catch(() => {});
+    }
+  } finally {
+    conn.release();
+  }
+}
 
 /** Takes the token lock of a connector's environment (`key` = "<connector id>:<environment>") until `tx` ends: held only while the cached token is read or a request for one is claimed, never while the provider is asked. */
 export async function connectorTokenLock(tx: Tx, key: string): Promise<void> {
