@@ -15,6 +15,8 @@ describe("block codes", () => {
     [blockCode(v("Ana", "Owner"), g.fresh, "g1"), { code: "notAt", d: "g1" }],
     [blockCode(v("Sari", "Owner"), g.verified, "g1"), { code: "alreadyDecided", person: "Ana", at: T }],
     [blockCode(v("Sari", "Approver"), g.applying, "g2"), { code: "applying" }],
+    // the API gives this one (a recorded run is read-only, aidlc service), not a run rule
+    [{ code: "recorded" }, { code: "recorded" }],
     [blockCode(v("Dimas", "Approver"), g.atG1, "g1"), { code: "wrongRole", d: "g1", need: "Owner", have: "Approver" }],
     [blockCode(v("Rina", "Approver"), g.verified, "g2"), { code: "requestedRun" }],
     [blockCode(v("Ana", "Approver"), g.verified, "g2"), { code: "decidedG1" }],

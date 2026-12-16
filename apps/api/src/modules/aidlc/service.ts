@@ -1,8 +1,9 @@
 import path from "node:path";
 import { and, desc, eq, gte, inArray, max, notInArray, or, sql } from "drizzle-orm";
 import type { RunSource, AidlcDecisionBody, AidlcHomeQuery, ImportAidlcRunBody, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
-import { projectProblem, viewerFor, type Act } from "@starterkit/shared/aidlc/members";
+import { projectProblem, rolesAt, viewerCode, viewerFor, type Act, type Project as Team } from "@starterkit/shared/aidlc/members";
 import {
+  blockCode, blockText, type BlockCode,
   APPLYING_PROBLEM, POLICY, answerQuestion, decideG1, decideG2, decideParked, decisionProblem, newRun, separationProblem, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
 import { projectFrom } from "@starterkit/shared/aidlc/space-roles";
@@ -136,7 +137,7 @@ async function runRow(tx: InTx, spaceId: string, id: string): Promise<Run> {
 export function runDetail(ctx: Ctx, id: string) {
   return inSpace(ctx, async (tx) => {
     const x = await runRow(tx, ctx.space!.id, id);
-    return detail(x);
+    return detailFor(tx, ctx, x);
   });
 }
 
@@ -172,7 +173,7 @@ async function people(tx: InTx, spaceId: string, x: Project) {
   const project = projectFrom([...roles].map(([userId, keys]) => ({ userId, roles: keys })), { highRiskApprovals: x.highRiskApprovals as 1 | 2 });
   /** The message with every member's id replaced by their name. */
   const words = (msg: string) => [...names].reduce((m, [id, name]) => m.replaceAll(id, name), msg);
-  return { project, words };
+  return { project, words, names };
 }
 
 /**
@@ -200,6 +201,28 @@ function detail(x: Run) {
   const rec = x.record as RunRecord;
   return { ...row(x), recorded: rec.recorded ?? null, run: { ...(rec.run as unknown as Record<string, unknown>), stage: x.stage } };
 }
+const GATES = ["g1", "g2", "answer", "parked"] as const;
+/**
+ * The caller's side of a run (design ruling on W1): their own roles now and, per gate, the block code the decision route
+ * would refuse with, in the route's order (recorded, applying, PRD role, the run's rules). Advisory only: the route
+ * checks again under the row lock. A person in a code is named by display name.
+ */
+function viewerOf(team: Team, names: Map<string, string>, me: string, x: Run, now: number) {
+  const run = (x.record as RunRecord).run;
+  const block = (d: (typeof GATES)[number]): BlockCode | null => {
+    if (x.source === "recorded") return { code: "recorded" };
+    if (run.applying) return { code: "applying" };
+    const v = viewerCode(team, me, ACT[d], run, now);
+    const c = "code" in v ? v : blockCode(v, run, d);
+    return c?.code === "alreadyDecided" ? { ...c, person: names.get(c.person) ?? c.person } : c;
+  };
+  return { roles: rolesAt(team, me, now), blocked: Object.fromEntries(GATES.map((d) => [d, block(d)])) as Record<(typeof GATES)[number], BlockCode | null> };
+}
+/** A run for the caller: `detail` plus `viewer`, read in the same transaction. */
+async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
+  const { project, names } = await people(tx, ctx.space!.id, await projectRow(tx, ctx.space!.id));
+  return { ...detail(x), viewer: viewerOf(project, names, ctx.user.id, x, Date.now()) };
+}
 
 /**
  * Submit a request (FR-UI-01): the signed-in user is the requester and must hold Requester or Owner in this project; the
@@ -225,7 +248,7 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody) {
     const [made] = await tx.select().from(r).where(and(eq(r.projectId, x.id), eq(r.number, number)));
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: made!.id }, { key: made!.id, tx });
     await recordActivity(tx, actor, { action: "aidlc.request", target: runTarget(made!), after: { number, title: made!.title } });
-    return detail(made!);
+    return detailFor(tx, ctx, made!);
   });
 }
 
@@ -252,7 +275,7 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     if (!locked) throw notFound("run");
     const x = await projectRow(tx, ctx.space!.id);
     const rec = locked.record as RunRecord;
-    if (locked.source === "recorded") throw new ApiError("invalid_state", "A recorded run is read-only.");
+    if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
     if (rec.run.applying) throw new ApiError("invalid_state", APPLYING_PROBLEM);
     const { project, words } = await people(tx, ctx.space!.id, x);
     const now = Date.now();
@@ -274,7 +297,7 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: locked.id }, { key: locked.id, tx });
     await recordActivity(tx, actor, { action: "aidlc.decide", target: runTarget(locked), after: { gate: b.gate, choice, role: v.role, boundTo: bound ?? null, reason } });
     const [after] = await tx.select().from(r).where(eq(r.id, locked.id));
-    return detail(after!);
+    return detailFor(tx, ctx, after!);
   });
 }
 
@@ -301,7 +324,7 @@ export function importRun(ctx: Ctx, b: ImportAidlcRunBody) {
     await recordActivity(tx, actor, {
       action: "aidlc.import", target: runTarget(made!), after: { number, title: made!.title, fromRun: recorded.fromRun, stage: made!.stage, sha256 },
     });
-    return detail(made!);
+    return detailFor(tx, ctx, made!);
   });
 }
 

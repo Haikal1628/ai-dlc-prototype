@@ -195,3 +195,37 @@ describe("decide on a run", () => {
     expect(row!.stage).toBe("verified");
   });
 });
+
+describe("the run's viewer: what the caller may decide, advisory (design ruling on W1)", () => {
+  const viewer = async (who: keyof typeof f.token, id: string) => (await json(await call("GET", `${f.base}/runs/${id}`, { token: f.token[who] }))).viewer;
+  it("each gate's block as a code, for the caller only: their own roles, nobody else's", async () => {
+    const id = await place(1, atG1);
+    const owen = await viewer("owen", id);
+    expect(Object.keys(owen).sort()).toEqual(["blocked", "roles"]);
+    expect(owen.roles).toEqual(["Owner"]);
+    // the route's order: the PRD role before the run's state, so an Owner hears "needs an Approver" at G2
+    expect(owen.blocked).toEqual({ g1: null, g2: { code: "needsRole", act: "g2", role: "Approver", escalated: false }, answer: { code: "notAt", d: "answer" }, parked: { code: "notAt", d: "parked" } });
+    expect((await viewer("dimas", id)).blocked.g1).toEqual({ code: "needsRole", act: "g1", role: "Owner", escalated: false });
+    // a space member with no AI-DLC role never reads the run; a Superadmin reads it as a non-member
+    expect((await call("GET", `${f.base}/runs/${id}`, { token: f.token.mira })).status).toBe(403);
+    const sa = (await json(await call("GET", `${f.base}/runs/${id}`, { token: f.superadmin }))).viewer;
+    expect(sa).toMatchObject({ roles: [], blocked: { g1: { code: "notMember" } } });
+    expect(JSON.stringify(owen)).not.toContain(f.ids.owen);
+  });
+
+  it("separation of duties and an earlier decision, named by display name, never an id", async () => {
+    const id = await place(2, verified, { requester: f.ids.reza });
+    expect((await viewer("reza", id)).blocked.g2).toEqual({ code: "requestedRun" });
+    expect((await viewer("dimas", id)).blocked.g2).toBeNull();
+    const g1 = (await viewer("owen", id)).blocked.g1;
+    expect(g1).toMatchObject({ code: "alreadyDecided", person: "Owen" });
+    expect(typeof g1.at).toBe("number");
+  });
+
+  it("a recorded run blocks every gate as read-only; an applying run as applying", async () => {
+    const rec = await place(3, verified, { source: "recorded" });
+    expect(Object.values((await viewer("dimas", rec)).blocked)).toEqual(Array(4).fill({ code: "recorded" }));
+    const applying = await place(4, (r) => ({ ...verified(r), applying: { kind: "merge" as const, sha: SHA, by: f.ids.dimas } }));
+    expect((await viewer("eko", applying)).blocked.g2).toEqual({ code: "applying" });
+  });
+});

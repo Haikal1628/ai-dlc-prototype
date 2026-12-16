@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { viewerFor, type Project } from "./members";
-import { blockReason, decideG2, decisionProblem, withBaseline, withReviewSha, type RunState, type Viewer } from "./run";
+import { blockReason, blockText, decideG2, decisionProblem, withBaseline, withReviewSha, type RunState, type Viewer } from "./run";
 import { golden } from "./block-fixtures.test-util";
 
 /**
@@ -31,6 +31,7 @@ describe("block sentences, byte for byte", () => {
     ["reason", decisionProblem(v("Eko", "Approver"), g.verified, "g2", "reject", ""), "A reason is required to reject."],
     ["baseline", decisionProblem(v("Ana", "Owner"), withBaseline(g.atG1, "v2"), "g1", "approve", "", "v1"), "The Goal Baseline changed (now v2). Read the new version, then decide."],
     ["commit", decisionProblem(v("Eko", "Approver"), withReviewSha(g.verified, "abcdef1234567"), "g2", "approve", "", "1111111"), "The commit changed (now abcdef1). Read the new evidence, then decide."],
+    ["recorded", blockText({ code: "recorded" }), "A recorded run is read-only."],
     ["not member", viewerFor(project, "Zed", "g1", g.atG1, T) as string, "Zed is not a member of this project."],
     ["cannot request", viewerFor(project, "Obi", "request", g.atG1, T) as string, "Obi cannot send a request: it needs a Requester or an Owner."],
     ["needs role", viewerFor(project, "Dimas", "g1", g.atG1, T) as string, "Dimas cannot decide G1: it needs an Owner."],

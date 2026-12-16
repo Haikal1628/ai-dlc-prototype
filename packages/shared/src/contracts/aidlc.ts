@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BLOCK_CODES } from "../aidlc/run";
 import { ListQuery, sortParam } from "./common";
 
 /**
@@ -65,11 +66,27 @@ export const AidlcRunRowDto = z.object({
 });
 export type AidlcRunRowDto = z.infer<typeof AidlcRunRowDto>;
 
+/** Why the caller may not decide a gate now: a shared block code and the parameters its words need (`aidlc/run.ts`). */
+export const AidlcBlockDto = z.object({
+  code: z.enum(BLOCK_CODES), d: z.string().optional(), person: z.string().optional(), at: z.number().optional(), need: z.string().optional(),
+  have: z.string().optional(), version: z.string().optional(), sha: z.string().optional(), act: z.string().optional(), role: z.string().optional(),
+  escalated: z.boolean().optional(),
+});
+export type AidlcBlockDto = z.infer<typeof AidlcBlockDto>;
 /** A run with its state (the shared `RunState`, `aidlc/run.ts`). */
 export const AidlcRunDetailDto = AidlcRunRowDto.extend({
   /** A recorded run: where it came from and the stage its log shows, or null and why (its `stage` is then "recorded"). */
   recorded: z.object({ fromRun: z.int(), sha256: z.string(), stage: z.string().nullable(), reason: z.string().nullable() }).nullable(),
   run: z.record(z.string(), z.unknown()),
+  /**
+   * The caller only (design ruling on W1): their own AI-DLC roles in this project now, and for each gate why they may not
+   * decide it (null: they may). Advisory: the decision route checks everything again under the run row's lock, so a stale
+   * `blocked` can only end in a refusal, never in a wrong decision. A person in a code is the display name, never an id.
+   */
+  viewer: z.object({
+    roles: z.array(z.string()),
+    blocked: z.object({ g1: AidlcBlockDto.nullable(), g2: AidlcBlockDto.nullable(), answer: AidlcBlockDto.nullable(), parked: AidlcBlockDto.nullable() }),
+  }),
 });
 export type AidlcRunDetailDto = z.infer<typeof AidlcRunDetailDto>;
 

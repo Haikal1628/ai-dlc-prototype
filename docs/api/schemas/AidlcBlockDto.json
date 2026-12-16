@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AidlcBlockDto",
+  "type": "object",
+  "properties": {
+    "code": {
+      "type": "string",
+      "enum": [
+        "notAt",
+        "alreadyDecided",
+        "applying",
+        "recorded",
+        "wrongRole",
+        "requestedRun",
+        "decidedG1",
+        "directedCode",
+        "alreadyApproved",
+        "reasonRequired",
+        "baselineChanged",
+        "commitChanged",
+        "notMember",
+        "cannotRequest",
+        "needsRole"
+      ]
+    },
+    "d": {
+      "type": "string"
+    },
+    "person": {
+      "type": "string"
+    },
+    "at": {
+      "type": "number"
+    },
+    "need": {
+      "type": "string"
+    },
+    "have": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    },
+    "sha": {
+      "type": "string"
+    },
+    "act": {
+      "type": "string"
+    },
+    "role": {
+      "type": "string"
+    },
+    "escalated": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "code"
+  ],
+  "additionalProperties": false
+}

@@ -235,6 +235,7 @@ export type BlockCode =
   | { code: "notAt"; d: Decision }
   | { code: "alreadyDecided"; person: string; at: number }
   | { code: "applying" }
+  | { code: "recorded" }
   | { code: "wrongRole"; d: Decision; need: Role; have: Role }
   | { code: "requestedRun" } | { code: "decidedG1" } | { code: "directedCode" } | { code: "alreadyApproved" }
   | { code: "reasonRequired" }
@@ -243,7 +244,7 @@ export type BlockCode =
   | { code: "notMember" } | { code: "cannotRequest" }
   | { code: "needsRole"; act: Act; role: Role; escalated: boolean };
 export const BLOCK_CODES = [
-  "notAt", "alreadyDecided", "applying", "wrongRole", "requestedRun", "decidedG1", "directedCode", "alreadyApproved", "reasonRequired",
+  "notAt", "alreadyDecided", "applying", "recorded", "wrongRole", "requestedRun", "decidedG1", "directedCode", "alreadyApproved", "reasonRequired",
   "baselineChanged", "commitChanged", "notMember", "cannotRequest", "needsRole",
 ] as const satisfies readonly BlockCode["code"][];
 const ACT_NAME: Record<Act, string> = { g1: "G1", g2: "G2", answer: "this question", parked: "this parked run", kill: "the kill switch", request: "a request" };
@@ -253,6 +254,7 @@ export function blockText(b: BlockCode, person = "This person"): string {
     case "notAt": return NOT_AT[b.d];
     case "alreadyDecided": return `Already decided by ${b.person}, at ${hhmm(b.at)}.`;
     case "applying": return APPLYING_PROBLEM;
+    case "recorded": return "A recorded run is read-only.";
     case "wrongRole":
       return b.d === "g1" ? `G1 is decided by an Owner. You are viewing as ${b.have}.`
         : b.d === "answer" ? `Questions are answered by an Owner. You are viewing as ${b.have}.`
