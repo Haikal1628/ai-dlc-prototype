@@ -247,6 +247,7 @@ const NON_LIST_GETS: Record<string, string> = {
   "GET /v1/notifications/preferences": "the caller's notification preferences",
   "GET /v1/dashboard": "summary numbers; its recent list is fixed at 5",
   "GET /v1/me": "the signed-in user",
+  "GET /v1/spaces/:spaceId/aidlc/project": "the space's one AI-DLC project (DEC-066)",
   "GET /v1/approval-triggers": "the triggers the modules registered in code (a handful per module), each with its binding",
 };
 const ONE_RECORD = /\/:\w+$/;

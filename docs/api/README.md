@@ -269,6 +269,10 @@ only: the stored snapshots, JSON DTO, CSV column order, filters and formula-safe
 | `report.configuration_delete` | Saved report removed | report_configuration | design ID and masking mode | – |
 | `report.generate` | Report generation requested | report_file | – | version ID, sample and masking mode |
 | `report.download` | Report file downloaded | report_file | – | size and checksum |
+| `aidlc.project_create` | AI-DLC project created | aidlc_project | – | name, repository path, approvals and SLA |
+| `aidlc.project_update` | AI-DLC project settings changed | aidlc_project | changed settings | changed settings |
+| `aidlc.kill` | AI-DLC kill switch turned on | aidlc_project | – | reason |
+| `aidlc.kill_lift` | AI-DLC kill switch turned off | aidlc_project | – | reason |
 | `mapping.create` | Mapping created | mapping | – | initial version metadata |
 | `mapping.archive` | Mapping archive status changed | mapping | archive flag | archive flag |
 | `mapping.draft` | Mapping draft opened | mapping | – | version metadata |
@@ -438,6 +442,13 @@ endpoint adds to the guard's 401/403 and the 400 for an invalid body or query.
 | POST | `/api/spaces/{spaceId}/integration-bindings` | `member.manage` in the space and `integration.manage` | [CreateConnectorBindingBody](schemas/CreateConnectorBindingBody.json) | [ConnectorBindingDto](schemas/ConnectorBindingDto.json) | `forbidden`, `not_found`, `bad_request`, `invalid_state` |
 | PATCH | `/api/spaces/{spaceId}/integration-bindings/{id}` | `member.manage` in the space and `integration.manage` | [UpdateConnectorBindingBody](schemas/UpdateConnectorBindingBody.json) | [ConnectorBindingDto](schemas/ConnectorBindingDto.json) | `forbidden`, `not_found`, `bad_request`, `invalid_state` |
 | DELETE | `/api/spaces/{spaceId}/integration-bindings/{id}` | `member.manage` in the space and `integration.manage` | none | `{ ok: true }` | `forbidden`, `not_found`, `bad_request`, `invalid_state` |
+| GET | `/api/spaces/{spaceId}/aidlc/project` | `aidlc.view` in the space | none | [AidlcProjectDto](schemas/AidlcProjectDto.json) | `forbidden`, `not_found` |
+| POST | `/api/spaces/{spaceId}/aidlc/project` | `aidlc.manage` in the space | [CreateAidlcProjectBody](schemas/CreateAidlcProjectBody.json) | [AidlcProjectDto](schemas/AidlcProjectDto.json), 201 | `forbidden`, `not_found`, `bad_request`, `duplicate`, `space_archived` |
+| PATCH | `/api/spaces/{spaceId}/aidlc/project` | `aidlc.manage` in the space | [UpdateAidlcProjectBody](schemas/UpdateAidlcProjectBody.json) | [AidlcProjectDto](schemas/AidlcProjectDto.json) | `forbidden`, `not_found`, `bad_request`, `space_archived` |
+| POST | `/api/spaces/{spaceId}/aidlc/project/kill` | `aidlc.manage` in the space | [KillSwitchBody](schemas/KillSwitchBody.json) | [AidlcProjectDto](schemas/AidlcProjectDto.json) | `forbidden`, `not_found`, `bad_request`, `space_archived` |
+| GET | `/api/spaces/{spaceId}/aidlc/runs` | `aidlc.view` in the space | [AidlcRunListQuery](schemas/AidlcRunListQuery.json) | [AidlcRunPage](schemas/AidlcRunPage.json) | `forbidden`, `not_found` |
+| GET | `/api/spaces/{spaceId}/aidlc/runs/{id}` | `aidlc.view` in the space | none | [AidlcRunDetailDto](schemas/AidlcRunDetailDto.json) | `forbidden`, `not_found` |
+| GET | `/api/spaces/{spaceId}/aidlc/runs/{id}/events` | `aidlc.view` in the space | [AidlcEventListQuery](schemas/AidlcEventListQuery.json) | [AidlcEventPage](schemas/AidlcEventPage.json) | `forbidden`, `not_found` |
 | GET | `/api/spaces/{spaceId}/mappings/sources` | `mapping.view` in the space | [MappingSourceListQuery](schemas/MappingSourceListQuery.json) | [MappingSourcePage](schemas/MappingSourcePage.json) | `forbidden`, `not_found` |
 | GET | `/api/spaces/{spaceId}/mappings` | `mapping.view` in the space | [MappingListQuery](schemas/MappingListQuery.json) | [MappingPage](schemas/MappingPage.json) | `forbidden`, `not_found` |
 | POST | `/api/spaces/{spaceId}/mappings` | `mapping.edit` in the space | [CreateMappingBody](schemas/CreateMappingBody.json) | [MappingDetailDto](schemas/MappingDetailDto.json), 201 | `forbidden`, `not_found`, `bad_request`, `space_archived`, `invalid_state` |

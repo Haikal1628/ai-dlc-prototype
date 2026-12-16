@@ -12,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { ACTION_LABEL } from "@starterkit/shared/audit";
+import * as aidlc from "@starterkit/shared/contracts/aidlc";
 import * as approvals from "@starterkit/shared/contracts/approvals";
 import * as audit from "@starterkit/shared/contracts/audit";
 import * as auth from "@starterkit/shared/contracts/auth";
@@ -72,13 +73,15 @@ const COMPOSED = {
   ConnectorPage: pageOf(integrations.ConnectorRowDto),
   ConnectorBindingPage: pageOf(integrations.ConnectorBindingDto),
   ConnectorCallPage: pageOf(integrations.ConnectorCallRowDto),
+  AidlcRunPage: pageOf(aidlc.AidlcRunRowDto),
+  AidlcEventPage: pageOf(aidlc.AidlcEventDto),
   OkDto: z.object({ ok: z.literal(true) }),
   TemporaryPasswordDto: z.object({ temporaryPassword: z.string() }),
 };
 
 /** File name → file text, for every zod schema the contract modules export plus the composed ones. */
 export function apiSchemas(): Record<string, string> {
-  const named = [approvals, audit, auth, common, dashboard, integrations, mappings, notifications, me, projects, rbac, reports, spaces, users, workflows, COMPOSED].flatMap((m) => Object.entries(m));
+  const named = [aidlc, approvals, audit, auth, common, dashboard, integrations, mappings, notifications, me, projects, rbac, reports, spaces, users, workflows, COMPOSED].flatMap((m) => Object.entries(m));
   const out: Record<string, string> = {};
   for (const [name, schema] of named) {
     if (!(schema instanceof z.ZodType)) continue;
@@ -131,6 +134,10 @@ export const ACTION_SHAPES: Record<string, [target: string, before: string, afte
   "report.configuration_delete": ["report_configuration", "design ID and masking mode", "–"],
   "report.generate": ["report_file", "–", "version ID, sample and masking mode"],
   "report.download": ["report_file", "–", "size and checksum"],
+  "aidlc.project_create": ["aidlc_project", "–", "name, repository path, approvals and SLA"],
+  "aidlc.project_update": ["aidlc_project", "changed settings", "changed settings"],
+  "aidlc.kill": ["aidlc_project", "–", "reason"],
+  "aidlc.kill_lift": ["aidlc_project", "–", "reason"],
   "mapping.create": ["mapping", "–", "initial version metadata"],
   "mapping.archive": ["mapping", "archive flag", "archive flag"],
   "mapping.draft": ["mapping", "–", "version metadata"],

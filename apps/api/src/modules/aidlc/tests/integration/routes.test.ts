@@ -1,0 +1,110 @@
+// The aidlc routes without a decision (WB 4a): the project, its settings and kill switch, runs and their events, in the
+// §12 order (query 400, guard, body 400, 404, rules, change, activity).
+import path from "node:path";
+import { beforeEach, describe, expect, it } from "bun:test";
+import { and, eq } from "drizzle-orm";
+import { contractEvents as evs, contractRecord as rec } from "@starterkit/shared/aidlc/store-contract";
+import { call } from "../../../../../test/helpers/app";
+import { db } from "../../../../kernel/db";
+import { activity } from "../../../audit";
+import { spaceMembers } from "../../../spaces";
+import { aidlcProjects } from "../../schema";
+import { PgRunStore } from "../../store";
+import { aidlcFixture } from "./fixture";
+
+let f: Awaited<ReturnType<typeof aidlcFixture>>;
+beforeEach(async () => {
+  f = await aidlcFixture();
+});
+const project = { name: "Tasks app", repoPath: "/srv/aidlc/tasks", highRiskApprovals: 2, slaHours: 24 };
+const create = () => call("POST", `${f.base}/project`, { token: f.token.ana, body: project });
+// Route answers are read as loosely typed JSON in these tests.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const json = async (r: Response): Promise<any> => r.json();
+const actions = async (action: string) => (await db.select().from(activity).where(eq(activity.action, action))).length;
+
+describe("project", () => {
+  it("guards: no session 401, a non-UUID space 404, a member with no AI-DLC role 403; no project yet is 404", async () => {
+    expect((await call("GET", `${f.base}/project`)).status).toBe(401);
+    expect((await call("GET", "/v1/spaces/nope/aidlc/project", { token: f.token.obi })).status).toBe(404);
+    expect((await call("GET", `${f.base}/project`, { token: f.token.mira })).status).toBe(403);
+    expect((await call("GET", `${f.base}/project`, { token: f.token.obi })).status).toBe(404);
+  });
+
+  it("the project Admin creates it once, recorded; an Observer may read but not create; a bad body is 400 after the guard", async () => {
+    expect((await call("POST", `${f.base}/project`, { token: f.token.obi, body: { name: "" } })).status).toBe(403);
+    expect((await call("POST", `${f.base}/project`, { token: f.token.ana, body: { ...project, repoPath: "relative/path" } })).status).toBe(400);
+    expect((await call("POST", `${f.base}/project`, { token: f.token.ana, body: { ...project, repoPath: "/srv/../etc" } })).status).toBe(400);
+    const inside = await call("POST", `${f.base}/project`, { token: f.token.ana, body: { ...project, repoPath: path.resolve(import.meta.dir, "../../../../../../..") } });
+    expect([inside.status, (await json(inside)).error.message]).toEqual([400, "The target repository must be outside this application's repository."]);
+    const made = await create();
+    expect(made.status).toBe(201);
+    expect(await made.json()).toMatchObject({ name: "Tasks app", repoPath: "/srv/aidlc/tasks", highRiskApprovals: 2, live: false, killed: null });
+    expect((await create()).status).toBe(409);
+    expect(await actions("aidlc.project_create")).toBe(1);
+    expect(await (await call("GET", `${f.base}/project`, { token: f.token.obi })).json()).toMatchObject({ name: "Tasks app" });
+  });
+
+  it("settings change only by the project Admin, recorded with before and after; the same values record nothing", async () => {
+    await create();
+    expect((await call("PATCH", `${f.base}/project`, { token: f.token.dimas, body: { slaHours: 8 } })).status).toBe(403);
+    const r = await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { slaHours: 8, highRiskApprovals: 1 } });
+    expect(await r.json()).toMatchObject({ slaHours: 8, highRiskApprovals: 1 });
+    expect((await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { slaHours: 8 } })).status).toBe(200);
+    const [entry, ...rest] = await db.select().from(activity).where(eq(activity.action, "aidlc.project_update"));
+    expect(rest).toHaveLength(0);
+    expect(entry).toMatchObject({ before: { slaHours: 24, highRiskApprovals: 2 }, after: { slaHours: 8, highRiskApprovals: 1 } });
+    expect((await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { live: true } })).status).toBe(400);
+  });
+
+  it("the kill switch: the project Admin turns it on and off with a reason, each recorded once", async () => {
+    await create();
+    expect((await call("POST", `${f.base}/project/kill`, { token: f.token.owen, body: { on: true, reason: "Stop" } })).status).toBe(403);
+    expect((await call("POST", `${f.base}/project/kill`, { token: f.token.ana, body: { on: true, reason: "" } })).status).toBe(400);
+    const on = await call("POST", `${f.base}/project/kill`, { token: f.token.ana, body: { on: true, reason: "Agents edited the wrong files." } });
+    expect(await on.json()).toMatchObject({ killed: { by: f.ids.ana, reason: "Agents edited the wrong files." } });
+    await call("POST", `${f.base}/project/kill`, { token: f.token.ana, body: { on: true, reason: "Again." } });
+    expect(await actions("aidlc.kill")).toBe(1);
+    const off = await call("POST", `${f.base}/project/kill`, { token: f.token.ana, body: { on: false, reason: "Paths fixed." } });
+    expect(await off.json()).toMatchObject({ killed: null });
+    expect(await actions("aidlc.kill_lift")).toBe(1);
+  });
+});
+
+describe("runs and events", () => {
+  async function withRuns() {
+    await create();
+    const [p] = await db.select().from(aidlcProjects).where(eq(aidlcProjects.spaceId, f.spaceId));
+    const store = new PgRunStore({ spaceId: f.spaceId, projectId: p!.id });
+    await store.create(rec(1, 3), evs(1, 1, 3));
+    await store.create({ ...rec(2, 1), run: { ...rec(2, 1).run, stage: "g1" } }, evs(2, 1, 1));
+    return store;
+  }
+
+  it("a paged list, newest first by default, filtered by stage; a bad page size is 400 before the guard", async () => {
+    await withRuns();
+    expect((await call("GET", `${f.base}/runs?pageSize=7`)).status).toBe(400);
+    const page = await json(await call("GET", `${f.base}/runs`, { token: f.token.obi }));
+    expect(page).toMatchObject({ total: 2, page: 1, pageSize: 15 });
+    expect(page.items.map((r: { number: number }) => r.number)).toEqual([2, 1]);
+    const g1 = await json(await call("GET", `${f.base}/runs?stage=g1`, { token: f.token.obi }));
+    expect(g1.items.map((r: { number: number }) => r.number)).toEqual([2]);
+  });
+
+  it("a run's detail and its events, paged in order; another space's run through this space is 404 (IDOR)", async () => {
+    await withRuns();
+    const { items } = await json(await call("GET", `${f.base}/runs?sort=number`, { token: f.token.obi }));
+    const id = items[0].id;
+    const detail = await json(await call("GET", `${f.base}/runs/${id}`, { token: f.token.obi }));
+    expect(detail).toMatchObject({ number: 1, title: "Run 1", requester: "Rina", stage: "intake", seq: 3, run: { id: 1 } });
+    const events = await json(await call("GET", `${f.base}/runs/${id}/events?pageSize=25`, { token: f.token.obi }));
+    expect(events.items.map((e: { seq: number }) => e.seq)).toEqual([1, 2, 3]);
+    // Obi observes both spaces: the other space's URL with this space's run id finds nothing.
+    await db.insert(spaceMembers).values({ spaceId: f.otherSpaceId, userId: f.ids.obi, role: "aidlc_observer" });
+    expect((await call("GET", `/v1/spaces/${f.otherSpaceId}/aidlc/runs/${id}`, { token: f.token.obi })).status).toBe(404);
+    expect((await call("GET", `/v1/spaces/${f.otherSpaceId}/aidlc/runs/${id}/events`, { token: f.token.obi })).status).toBe(404);
+    expect((await call("GET", `${f.base}/runs/${Bun.randomUUIDv7()}`, { token: f.token.obi })).status).toBe(404);
+    expect((await call("GET", `${f.base}/runs/not-a-uuid`, { token: f.token.obi })).status).toBe(404);
+    expect(await db.select().from(activity).where(and(eq(activity.targetType, "aidlc_run")))).toHaveLength(0);
+  });
+});
