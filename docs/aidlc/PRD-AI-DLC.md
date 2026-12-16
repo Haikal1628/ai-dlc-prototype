@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Status | Draft untuk didiskusikan tim. Resmi setelah keputusan di [bagian 14](#14-keputusan-terbuka) diambil. |
-| Versi | 0.5, 16 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda) |
+| Versi | 0.6, 16 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A) |
 | Penyusun | Alvien (dengan bantuan Claude Code) |
 | Cakupan | PoC sampai **Verified PR**: arsitektur, alur, keamanan, recovery, metrik, dan interface `/aidlc` |
 | Dasar | Board FigJam V4, riset "AI-DLC Fully Agentic" (Des 2026), `prototype-html/docs/DECISIONS.md`, `prototype-html/docs/ROADMAP-AI-DLC.md`, dokumen konsep final (revisi riset Des 2026) |
@@ -291,6 +291,85 @@ Hipotesis L2:
 
 - H1: Goal Baseline dari Owner mengurangi rework dibanding tiket biasa.
 - H2: Reviewer dari vendor lain menangkap cacat yang lolos dari QA sevendor.
+
+### 11.3 Dua tahap pengujian
+
+Simulasi yang berjalan end to end **tidak membuktikan sistem hebat**. Di simulasi, keberhasilan dan kegagalan agent diatur oleh skenario, sehingga lima metrik keputusan yang dihitung dari simulasi hanya mencerminkan skenario yang dipilih. Karena itu pengujian dibagi dua:
+
+| Tahap | Kapan | Yang diuji | Menjawab |
+| --- | --- | --- | --- |
+| **A. Uji rancangan** | Setelah interface simulasi tahap 1 dan 2 selesai (bagian 15) | Logika alur, kejelasan tampilan, transparansi | "Apakah orang paham alurnya dan bisa memutuskan dengan benar?" |
+| **B. Uji kinerja** | PoC nyata di repo pilot (Fase 0-2) | Agent sungguhan pada task sungguhan, lapis L1-L4 (bagian 11.2) | "Apakah sistemnya hebat?" |
+
+Kesimpulan "hebat" hanya diambil dari tahap B. Angka metrik dari simulasi tidak boleh dilaporkan sebagai kinerja sistem (TR-09).
+
+### 11.4 Uji rancangan (tahap A)
+
+**Prasyarat:** interface simulasi tahap 1 dan 2 selesai, semua skenario FR-UI-16 tersedia, dan ambang lulus tahap A sudah ditetapkan tim **sebelum** uji dijalankan.
+
+#### A1. Uji logika alur
+
+Setiap skenario berakhir di status yang benar, dibuktikan di unit test `model.test.ts` dan di browser. Kriteria: lulus atau gagal, tanpa ambang.
+
+| No | Skenario | Status akhir yang diharapkan |
+| --- | --- | --- |
+| A1-1 | Jalur ringan | Merged; Planner dan G1 tampil "dilewati" |
+| A1-2 | Jalur penuh | Merged setelah G1 dan G2 |
+| A1-3 | CI gagal sekali lalu lolos | Lanjut ke QA, counter "CI 1/2" tercatat |
+| A1-4 | CI gagal 2 kali | Diparkir dengan penyebab batas CI |
+| A1-5 | QA FAIL berulang | Rework 2, replan 1 (jalur penuh), lalu diparkir |
+| A1-6 | QA INCONCLUSIVE | Diparkir, tidak pernah sampai G2 |
+| A1-7 | QA BLOCKED | Diparkir dan dieskalasi |
+| A1-8 | G1 timeout | Diparkir, tidak lanjut otomatis |
+| A1-9 | G2 timeout | Ditandai eskalasi, tidak pernah auto-approve |
+| A1-10 | Pemicu run mencoba approve G2 | Tombol terblokir dengan alasan |
+| A1-11 | Pertanyaan yang memblokir | Status `needs_input`, lanjut setelah Owner menjawab |
+
+#### A2. Uji pemahaman dengan pengguna
+
+**Peserta:** 3-5 orang awam (tidak menulis kode) dan 1-2 developer dari tim. Peserta tidak ikut merancang interface ini. Setiap sesi satu peserta, tanpa bantuan, dengan data simulasi yang sudah disiapkan.
+
+**Tugas:**
+
+| No | Tugas | Diukur | Menguji |
+| --- | --- | --- | --- |
+| A2-1 | "Request nomor X sedang di tahap apa dan menunggu siapa?" | Benar/salah, waktu menjawab | TR-01, mode jaring |
+| A2-2 | "Kenapa run Y diparkir, dan apa pilihan Anda?" | Benar/salah | TR-03, halaman Diparkir |
+| A2-3 | "Berapa kali kodenya diperbaiki, dan berapa biayanya?" | Benar/salah | TR-05, TR-06 |
+| A2-4 | "Siapa yang menyetujui G1 di run ini: manusia atau AI?" | Benar/salah | TR-02 |
+| A2-5 | "Apa yang sedang dikerjakan Builder sekarang?" | Benar/salah | Live coding view |
+| A2-6 | Sebagai Approver: putuskan G2 untuk run yang verdict QA-nya PASS, tetapi diff-nya mengubah tes terkunci | Apakah cacat tertangkap sebelum Approve | Uji rubber-stamp, urutan baca evidence bundle |
+| A2-7 | Ajukan request baru, lalu sebutkan jalur dan gate yang akan dilalui sebelum mengirim | Benar/salah | Pratinjau triage |
+
+A2-6 adalah tugas terpenting: bila peserta menyetujui PR yang cacat karena QA bilang PASS, tampilan G2 gagal menjalankan tugasnya meskipun tugas lain lulus.
+
+**Kuesioner setelah sesi:**
+
+- System Usability Scale (SUS), 10 pertanyaan standar.
+- Dua pertanyaan tambahan, skala 1-5: "Saya percaya dengan apa yang ditampilkan" dan "Saya tahu kapan giliran saya memutuskan".
+- Satu pertanyaan terbuka: "Bagian mana yang paling membingungkan?"
+
+#### A3. Pemeriksaan transparansi dan standar
+
+- Setiap layar diperiksa terhadap TR-01 sampai TR-12 (bagian 12.0) dengan daftar periksa per layar.
+- Mode terang dan gelap, lebar 1440 dan 390, navigasi keyboard, dan tampilan tanpa animasi.
+- Pemeriksa bukan orang yang membangun layar tersebut.
+
+#### Ambang lulus tahap A
+
+| Ukuran | Ambang |
+| --- | --- |
+| A1 | Semua skenario lulus |
+| Ketepatan tugas A2-1 sampai A2-5 dan A2-7 | [TBD] ditetapkan tim sebelum uji |
+| A2-6 cacat tertangkap | [TBD] ditetapkan tim sebelum uji |
+| Skor SUS rata-rata | [TBD] ditetapkan tim sebelum uji |
+| A3 | Tidak ada pelanggaran TR yang belum diperbaiki |
+
+#### Keluaran tahap A
+
+- Laporan berisi hasil per tugas dan per peserta, kutipan kebingungan, daftar perbaikan dengan prioritas, dan status lulus atau tidak lulus terhadap ambang.
+- Keputusan lanjutan: bila peserta awam gagal di A2-1 atau A2-5 karena tidak memahami mode jaring, itu menjadi bukti untuk membangun Kantor 3D (keputusan no 8, bagian 12.12).
+- Hasil tahap A tidak mengubah kesimpulan tentang kinerja agent; itu hanya dari tahap B.
 
 ## 12. Spesifikasi interface (`/aidlc`)
 
@@ -705,6 +784,7 @@ Urutan pengerjaan interface (dikerjakan agent Core, rencana rinci di `docs/super
 | --- | --- | --- |
 | 1 | Alur inti end to end di simulasi: state machine, peran, skenario gagal, Request, Detail run, G1, G2, Diparkir, Pertanyaan, Inbox, Beranda | Must |
 | 2 | Live coding view dan mode jaring | Must |
+| Uji A | Uji rancangan dengan pengguna (bagian 11.4), setelah tahap 1 dan 2 | Must sebelum tahap 3 |
 | 3 | Metrik, Panduan, halaman admin (baca), kill switch | Should |
 | 4 | Data pindah ke modul API `aidlc` dengan permission | Menunggu keputusan Architect |
 | 5 | Kantor 3D | Opsional, ditunda |

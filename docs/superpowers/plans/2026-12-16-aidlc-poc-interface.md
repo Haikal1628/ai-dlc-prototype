@@ -105,6 +105,13 @@ Exit: every scenario in Task 1.6 runs to its expected end state in the browser a
 - [ ] Flow tab gets a Stepper / Network toggle; Home gets the small network for the focused run (urgency order of §12.12.5).
 - [ ] Keyboard focus and screen-reader names on nodes and edges; static under reduced motion; no horizontal page scroll at 390.
 
+### Task 2.3: Prepare design test A (§11.4)
+
+- [ ] All A1 scenarios (A1-1 to A1-11) pass in `model.test.ts` and in a browser walk-through.
+- [ ] Seed a fixed simulation dataset for the user sessions: at least one run per A2 task, including a G2 run whose QA verdict is PASS while its diff changes a locked test (A2-6).
+- [ ] Per-screen transparency checklist (TR-01 to TR-12), filled by someone who did not build the screen (A3).
+- [ ] Hand the owner the dataset, the checklist results and a session script; the team sets the A thresholds before the sessions. The sessions themselves are run by the owner, not by an agent.
+
 ## Phase 3: metrics, guide and admin (Should)
 
 - [ ] Metrics page: 5 decision metrics with thresholds or "[TBD] not set by the team", diagnostics, aggregate network (FR-UI-25), each number drills down to its runs.
