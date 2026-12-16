@@ -18,16 +18,20 @@ import { html } from "./render.test-util";
 /**
  * No part falls back to an English default (design, W1.0 review): every part rendered in Indonesian with props that
  * carry no English must show no English catalog value. Only values that differ between the languages count (a job
- * name or "G1" is the same in both), matched as whole words, placeholders cut out.
+ * name or "G1" is the same in both), matched as whole words, placeholders cut out. A word the Indonesian catalog itself
+ * keeps on purpose (KEPT) is a term of both, not English left behind.
  */
 const fragments = [
   ...(Object.keys(en) as (keyof typeof en)[]).filter((k) => en[k] !== id[k]).flatMap((k) => en[k].split(/\{\w+\}/)),
   ...Object.values(ACTOR_NAMES).filter((n) => n.en !== n.id).map((n) => n.en),
 ].map((f) => f.trim().replace(/^[^\w]+|[^\w]+$/g, "")).filter((f) => f.length >= 3);
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const word = (f: string) => new RegExp(`(^|[^\\w])${esc(f)}([^\\w]|$)`);
+/** Terms Indonesian keeps as they are (the copy's choice: step.triage, kill.title); each must still be in the id catalog. */
+const KEPT = new Set(["Triage", "Kill switch"]);
 const english = (out: string) => {
   const text = out.replace(/<[^>]*>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
-  return [...new Set(fragments.filter((f) => new RegExp(`(^|[^\\w])${esc(f)}([^\\w]|$)`).test(text)))];
+  return [...new Set(fragments.filter((f) => !KEPT.has(f) && word(f).test(text)))];
 };
 
 const steps: Step[] = (["request", "triage", "planning", "g1", "building", "ci", "qa", "verified", "g2", "merge"] as const)
@@ -69,5 +73,11 @@ describe("Indonesian parity: no part shows an English default", () => {
   it("the check itself catches an English word (fixture)", () => {
     expect(english("<p>Menunggu, Approve sekarang</p>")).toEqual(["Approve"]);
     expect(english("<p>Software Engineer, G1</p>")).toEqual([]);
+    const found = english("<p>Triage, Kill switch aktif, Why the run stopped</p>");
+    expect(found).toContain("Why the run stopped");
+    expect(found.filter((f) => KEPT.has(f))).toEqual([]);
+  });
+  it("each kept term is one the Indonesian catalog uses", () => {
+    for (const k of KEPT) expect(Object.values(id).some((v) => word(k).test(v)), k).toBe(true);
   });
 });

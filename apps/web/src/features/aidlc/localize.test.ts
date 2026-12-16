@@ -7,7 +7,8 @@ import { getT } from "./i18n";
 import type { AidlcHomeDto } from "@starterkit/shared/contracts/aidlc";
 import { BUDGET_HIDDEN, BUDGET_OWNED } from "@starterkit/shared/aidlc/home";
 import { UNCONFIRMED_CAP } from "@starterkit/shared/aidlc/caps";
-import { blockWords, errorWords, failureWords, homeWords, lineWords, runWords } from "./localize";
+import { EVENT_TITLES, parseTitle, type EventTitleKey } from "@starterkit/shared/aidlc/event-titles";
+import { blockWords, errorWords, failureWords, homeWords, lineWords, runWords, titleWords } from "./localize";
 
 /** Content-language ruling (a): words built from codes in the viewer's language; the English source kept as the original. */
 const en = getT("en"), id = getT("id");
@@ -115,5 +116,32 @@ describe("Home's budget sentence", () => {
   });
   it("a sentence it does not know is shown as it came", () => {
     expect(homeWords(id, tiles({ shown: false, reason: "Something new." })).budget).toEqual({ text: "Something new." });
+  });
+});
+
+describe("event titles", () => {
+  const SAMPLE: Record<EventTitleKey, string> = Object.fromEntries((Object.entries(EVENT_TITLES) as [EventTitleKey, string][]).map(([k, tpl]) => [k, tpl
+    .replace("{path}", "light").replace("{risk}", "Medium").replace("{verdict}", "PASS").replace("{gate}", "The question").replace("{applied}", "G2")
+    .replace("{command}", "bun test").replace("{file}", "src/greet.ts").replace(/\{(n|max|need)\}/g, "2")])) as Record<EventTitleKey, string>;
+  it("every known title has words in Indonesian, with the recorded English as the original", () => {
+    for (const [k, title] of Object.entries(SAMPLE)) {
+      expect(parseTitle(title)?.key, title).toBe(k);
+      const w = titleWords(id, title);
+      expect(w.original, title).toBe(title);
+      expect(w.text, title).not.toMatch(/\{\w+\}|undefined/);
+    }
+  });
+  it("parameters are worded too; a command or a file stays as written", () => {
+    expect(titleWords(id, "Triage: light path, risk Medium").text).toBe("Triage: jalur ringan, risiko sedang");
+    expect(titleWords(id, "The question escalated").text).toBe("Pertanyaan dieskalasi");
+    expect(titleWords(id, "CI failed (1/2)").text).toBe("CI gagal (1/2)");
+    expect(titleWords(id, "Ran bun test").text).toBe("Menjalankan bun test");
+  });
+  it("in English the recorded title is shown, with no original", () => {
+    expect(titleWords(en, "CI failed (1/2)")).toEqual({ text: "CI failed (1/2)" });
+  });
+  it("an unknown title (an older log's) is shown as recorded, with no translation, no original and no error", () => {
+    expect(titleWords(id, "Request forwarded to the planner")).toEqual({ text: "Request forwarded to the planner" });
+    expect(titleWords(id, "")).toEqual({ text: "" });
   });
 });

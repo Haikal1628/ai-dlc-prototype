@@ -1,0 +1,100 @@
+/**
+ * Every event title the run rules (`run.ts`) and the engine write, as a key and an English template (design ruling on W1):
+ * the event log keeps the English title; the web words a known one in the viewer's language from its key and parameters.
+ * Each template matches whole titles only (anchored), and a parameter matches only its own kind of value, so a title
+ * either is one of these or is shown as recorded (an older log's title, for one). `event-titles.test.ts` drives every
+ * writer and fails on a title with no entry.
+ */
+const PARAM = {
+  n: "\\d+", max: "\\d+", need: "\\d+",
+  path: "light|full", risk: "High|Medium|Low", verdict: "PASS|FAIL|INCONCLUSIVE|BLOCKED",
+  gate: "G1|G2|The question", applied: "G1|G2",
+  command: ".+", file: ".+",
+} as const;
+export type TitleParam = keyof typeof PARAM;
+
+export const EVENT_TITLES = {
+  requestSent: "Request sent",
+  requestSnapshot: "Request snapshot taken",
+  triage: "Triage: {path} path, risk {risk}",
+  blockingQuestion: "Blocking question for the Owner",
+  questionAnswered: "Question answered",
+  defaultAnswer: "Non-blocking question answered by default",
+  planReady: "Goal Baseline, spec and acceptance tests ready",
+  replanReady: "Replan ready",
+  waitingG1: "Waiting for G1",
+  lockedTestsNamed: "Locked tests named in the plan",
+  g1Approved: "G1 approved",
+  g1Change: "G1: changes requested",
+  g1Rejected: "G1 rejected",
+  codePushed: "Code and self-tests pushed (effort medium)",
+  fixPushed: "Fix pushed (effort high)",
+  ciGreen: "CI green",
+  ciFailed: "CI failed ({n}/{max})",
+  retryHigh: "Retry at high effort",
+  qaVerdict: "QA verdict: {verdict}",
+  rework: "Rework {n}/{max}",
+  replan: "Replan {n}/{max}",
+  waitingG2: "Verified PR: waiting for G2",
+  g2Approval: "G2 approval {n} of {need}",
+  g2Approved: "G2 approved",
+  g2Rework: "G2: rework requested",
+  g2ReworkN: "G2: rework requested ({n}/{max})",
+  g2Rejected: "G2 rejected",
+  g2ApprovalsVoid: "G2 approvals void",
+  escalated: "{gate} escalated",
+  runParked: "Run parked",
+  budgetReached: "Budget limit reached",
+  repoMissing: "Repository not found",
+  liveOff: "Live mode not available",
+  killSwitchOn: "Kill switch is on",
+  changeRefused: "Change refused",
+  gateFailed: "Gate failed",
+  stepRetried: "Step retried",
+  stepInterrupted: "Step interrupted, cost unknown",
+  changeSetAside: "Change set aside",
+  rerouted: "Rerouted to the full path",
+  movedToFull: "Moved to the full path",
+  runResumed: "Run resumed",
+  manualReplan: "Manual replan",
+  parkedClosed: "Parked run closed",
+  killed: "Kill switch",
+  humanReview: "Human review",
+  branchCreated: "Run branch created",
+  testsLocked: "Acceptance tests locked",
+  merged: "Merged",
+  notApplied: "{applied} approval not applied",
+  // the engine's own (apps/engine)
+  stepStarted: "Step started",
+  appliedToBranch: "Applied to the run branch",
+  gatePassed: "Gate passed",
+  gateRefused: "Gate refused",
+  edited: "Edited {file}",
+  ran: "Ran {command}",
+  queued: "Queued",
+  // the demo seed's note on illustrative costs (apps/api db/seed/aidlc.ts; aidlc-seed.test.ts)
+  demoData: "Demo data",
+} as const satisfies Record<string, string>;
+export type EventTitleKey = keyof typeof EVENT_TITLES;
+export interface ParsedTitle { key: EventTitleKey; params: Partial<Record<TitleParam, string>> }
+
+const escape = (s: string) => s.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
+const MATCHERS = (Object.entries(EVENT_TITLES) as [EventTitleKey, string][]).map(([key, template]) => {
+  const names: TitleParam[] = [];
+  const body = template.split(/(\{\w+\})/).map((part) => {
+    const m = /^\{(\w+)\}$/.exec(part);
+    if (!m) return escape(part);
+    names.push(m[1] as TitleParam);
+    return `(${PARAM[m[1] as TitleParam]})`;
+  }).join("");
+  return { key, names, re: new RegExp(`^${body}$`) };
+});
+
+/** The key and parameters of a known title, or null: an unknown title is shown as recorded. */
+export function parseTitle(title: string): ParsedTitle | null {
+  for (const { key, names, re } of MATCHERS) {
+    const m = re.exec(title);
+    if (m) return { key, params: Object.fromEntries(names.map((n, i) => [n, m[i + 1]!])) };
+  }
+  return null;
+}

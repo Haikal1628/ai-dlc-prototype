@@ -3,6 +3,7 @@
 // costs marked illustrative, and one recorded E3 run from its event log. Refused in production, once only.
 import { beforeEach, describe, expect, it } from "bun:test";
 import { count, eq, inArray } from "drizzle-orm";
+import { parseTitle } from "@starterkit/shared/aidlc/event-titles";
 import { projectProblem } from "@starterkit/shared/aidlc/members";
 import { projectFrom } from "@starterkit/shared/aidlc/space-roles";
 import { AIDLC_DEMO, ILLUSTRATIVE, seedAidlcDemo } from "../../src/db/seed/aidlc";
@@ -58,6 +59,13 @@ describe("seedAidlcDemo", () => {
     await seedAidlcDemo({});
     const [art] = await db.select().from(aidlcArtifacts);
     expect(art).toMatchObject({ kind: "events", path: ".aidlc/runs/1/events.jsonl", sha256: "b1f030ea2b0d2f24cd4e95c3c5f3cf0430aca264e51315477a6da4bd0282f145" });
+  });
+
+  it("every event title of the seeded runs, the E3 log (schema v1) included, is a known title the web can word", async () => {
+    await seedAidlcDemo();
+    const titles = [...new Set((await db.select({ event: aidlcRunEvents.event }).from(aidlcRunEvents)).map((r) => (r.event as { title: string }).title))];
+    expect(titles.length).toBeGreaterThan(10);
+    expect(titles.filter((t) => !parseTitle(t))).toEqual([]);
   });
 
   it("every seeded G1, G2 or kill decision event has its decision row: person, role, what it was bound to, escalation", async () => {

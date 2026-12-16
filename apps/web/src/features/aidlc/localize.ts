@@ -4,6 +4,7 @@ import { BUDGET_HIDDEN, BUDGET_OWNED } from "@starterkit/shared/aidlc/home";
 import { UNCONFIRMED_CAP } from "@starterkit/shared/aidlc/caps";
 import { blockText, failureCode, POLICY, type AttemptsCode, type BlockCode, type FailureCard, type FailureCode, type Role, type RunState } from "@starterkit/shared/aidlc/run";
 import { lineCode, statusLine } from "@starterkit/shared/aidlc/status";
+import { parseTitle } from "@starterkit/shared/aidlc/event-titles";
 import type { T } from "./i18n";
 
 /**
@@ -136,4 +137,20 @@ export function homeWords(t: T, h: Pick<AidlcHomeDto, "tiles">): { budget: Words
   const english = b.shown ? b.note : b.reason;
   const key = english === BUDGET_HIDDEN ? "home.budgetHidden" : english === UNCONFIRMED_CAP ? "home.budgetUnconfirmed" : english === BUDGET_OWNED ? "home.budgetOwned" : null;
   return { budget: key ? withOriginal(t, t(key), english) : { text: english } };
+}
+
+/**
+ * An event's title: a known one (`parseTitle`, anchored) in the viewer's language with the recorded English as the
+ * original; an unknown one (an older log's) is shown as recorded, untranslated. In English the recorded title is shown.
+ */
+export function titleWords(t: T, title: string): Words {
+  if (t.lang === "en") return { text: title };
+  const p = parseTitle(title);
+  if (!p) return { text: title };
+  const { path, risk, gate, ...rest } = p.params;
+  const vars: Record<string, string> = { ...rest };
+  if (path) vars.path = t(`titlePath.${path as "light" | "full"}`);
+  if (risk) vars.risk = t(`titleRisk.${risk as "High" | "Medium" | "Low"}`);
+  if (gate) vars.gate = t(gate === "The question" ? "titleGate.question" : `titleGate.${gate as "G1" | "G2"}`);
+  return { text: (t as unknown as (k: string, v: Record<string, string>) => string)(`title.${p.key}`, vars), original: title };
 }
