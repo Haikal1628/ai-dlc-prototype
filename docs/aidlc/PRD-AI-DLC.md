@@ -1053,6 +1053,8 @@ Prioritas: M = Must, S = Should, C = Could.
 | 17 | Rubrik triage | **Diputuskan (Alvien, 16 Des 2026):** rubrik dua lapis di bagian 5.2 (kata kunci saat triage, lalu cek diff setelah Builder). Batas ukuran jalur ringan sementara 3 file dan 100 baris, dikalibrasi dengan data E5.6 |
 | 18 | Bahasa teks produk | **Diputuskan (Alvien, 16 Des 2026):** dua bahasa, Inggris dan Indonesia. Usulan teknis: Inggris sumber, Indonesia terjemahan; mekanisme terjemahan perlu catatan keputusan arsitektur dan izin bila menambah library |
 | 19 | Nama peran agent | **Diputuskan (Alvien, 16 Des 2026):** agent dan peran manusia memakai nama jabatan dunia nyata (bagian 4.2): System Analyst, Software Engineer, QA Engineer; Product Owner dan Tech Lead untuk manusia; Orchestrator tetap sistem. Hanya nama tampilan dan prompt; id di kode tetap |
+| 20 | Batas biaya per project | **Terbuka [TBD]:** mekanisme diputuskan (DEC-066): batas per run dan per hari (hari kalender Asia/Jakarta), diatur Admin Proyek, dicek worker sebelum setiap panggilan agent; bila habis, run diparkir sebagai "Batas biaya tercapai" oleh sistem. Nilai default sementara $2 per run dan $10 per hari, **wajib dikonfirmasi Alvien sebelum mode live dinyalakan** |
+| 21 | Superadmin di G1 dan G2 | **Terbuka:** Superadmin dapat membaca semua project AI-DLC (DEC-051). Hak memutuskan G1/G2 sementara ditolak tanpa peran AI-DLC. Pilihan: tetap ditolak (usulan), atau override dengan alasan wajib seperti DEC-052, tidak untuk request sendiri |
 
 Tambahan: 10 ambang metrik (bagian 11.1), rubrik triage (5.2), nilai batas per run (7), nama label status (8.3), bahasa teks produk (12.1).
 
