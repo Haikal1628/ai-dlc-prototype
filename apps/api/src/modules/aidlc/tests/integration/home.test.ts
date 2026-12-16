@@ -1,0 +1,64 @@
+// Home (FR-UI-24), a cross-space GET (design ruling on WB 4c): read through withSpace over the caller's spaces where they
+// hold aidlc.view only, every space for a Superadmin; computed by the shared homeSummary.
+import { beforeEach, describe, expect, it } from "bun:test";
+import { buildReady, ciResult, intakeDone, qaResult, triaged, withReviewSha, effectApplied, type RunState } from "@starterkit/shared/aidlc/run";
+import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
+import { call } from "../../../../../test/helpers/app";
+import { db } from "../../../../kernel/db";
+import { spaceMembers } from "../../../spaces";
+import { aidlcProjects } from "../../schema";
+import { PgRunStore } from "../../store";
+import { aidlcFixture } from "./fixture";
+
+let f: Awaited<ReturnType<typeof aidlcFixture>>;
+let a: string, b: string;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const json = async (r: Response): Promise<any> => r.json();
+const T = Date.now(), M = { cost: 0.5, ms: 1000 };
+const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
+async function place(spaceId: string, projectId: string, n: number, move: (r: RunState) => RunState) {
+  const base = requestRecord({ id: n, ...LIGHT, requester: f.ids.rina, at: T });
+  const out = recordWith(base.record, move(effectApplied(base.record.run, { kind: "start", sha: "b".repeat(40) }, T)));
+  await new PgRunStore({ spaceId, projectId }).create(out.record, [...base.events, ...out.events]);
+}
+const verified = (r: RunState) => withReviewSha(qaResult(ciResult(buildReady(triaged(intakeDone(r, T), T), T, M), true, T, 1), "PASS", T, M), "c".repeat(40));
+beforeEach(async () => {
+  f = await aidlcFixture();
+  a = Bun.randomUUIDv7(); b = Bun.randomUUIDv7();
+  await db.insert(aidlcProjects).values([
+    { id: a, spaceId: f.spaceId, name: "Tasks app", repoPath: "tasks-app" },
+    { id: b, spaceId: f.otherSpaceId, name: "Other app", repoPath: "other-app" },
+  ]);
+  // Dimas is an Approver in space A and holds no AI-DLC role in space B, whose project has a run at G2 too.
+  await db.insert(spaceMembers).values({ spaceId: f.otherSpaceId, userId: f.ids.dimas, role: "maker" });
+  await place(f.spaceId, a, 1, verified);
+  await place(f.otherSpaceId, b, 1, verified);
+});
+const home = (token: string, q = "") => call("GET", `/v1/aidlc/home${q}`, { token });
+
+describe("GET /v1/aidlc/home", () => {
+  it("the decisions this person may take, tiles and projects, from the spaces where they hold aidlc.view only", async () => {
+    const s = await json(await home(f.token.dimas));
+    expect(s.needsAction.total).toBe(1);
+    expect(s.needsAction.items[0]).toMatchObject({ projectName: "Tasks app", gate: "g2", number: 1, pool: ["Eko", "Reza"] });
+    expect(s.projects.map((p: { name: string }) => p.name)).toEqual(["Tasks app"]);
+    expect(s.tiles).toMatchObject({ projects: { active: 1, total: 1 }, waitingOnPeople: 1, cost: { usd: 1, lowerBound: false } });
+    expect(s.tiles.budget).toEqual({ shown: false, reason: "Budget is shown to the project's Owner and Admin." });
+    expect(JSON.stringify(s)).not.toContain("Other app");
+  });
+
+  it("a Superadmin reads every space; a member with no AI-DLC role anywhere sees an empty Home; no session is 401", async () => {
+    const s = await json(await home(f.superadmin));
+    expect(s.projects.map((p: { name: string }) => p.name).sort()).toEqual(["Other app", "Tasks app"]);
+    expect(s.needsAction.total).toBe(0);
+    const mira = await json(await home(f.token.mira));
+    expect(mira).toMatchObject({ needsAction: { total: 0 }, projects: [], tiles: { projects: { active: 0, total: 0 } } });
+    expect((await home("")).status).toBe(401);
+  });
+
+  it("the project filter narrows every part; a project outside the caller's spaces is the same as none", async () => {
+    expect((await json(await home(f.superadmin, `?projectId=${a}`))).projects.map((p: { name: string }) => p.name)).toEqual(["Tasks app"]);
+    expect((await json(await home(f.token.dimas, `?projectId=${b}`))).projects).toEqual([]);
+    expect((await home(f.token.dimas, "?projectId=nope")).status).toBe(400);
+  });
+});

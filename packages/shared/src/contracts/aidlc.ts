@@ -97,6 +97,32 @@ export const ImportAidlcRunBody = z.strictObject({
 });
 export type ImportAidlcRunBody = z.infer<typeof ImportAidlcRunBody>;
 
+/** Home (FR-UI-24) across the caller's spaces; `projectId` narrows every part to one project. */
+export const AidlcHomeQuery = z.object({ projectId: z.uuid().optional() });
+export type AidlcHomeQuery = z.infer<typeof AidlcHomeQuery>;
+
+const card = z.object({
+  runId: z.uuid(), projectId: z.uuid(), projectName: z.string(), spaceId: z.uuid(), number: z.int(), title: z.string(),
+  gate: z.enum(["g1", "g2", "answer", "parked"]), role: z.string(), waitingMs: z.number(), risk: z.string().nullable(), blocker: z.boolean(),
+  pool: z.array(z.string()),
+});
+/** The shared homeSummary (`aidlc/home.ts`): decisions the caller may take now (at most 50, with the total), tiles, projects. */
+export const AidlcHomeDto = z.object({
+  needsAction: z.object({ items: z.array(card), total: z.int() }),
+  tiles: z.object({
+    projects: z.object({ active: z.int(), total: z.int() }),
+    runningByStage: z.record(z.string(), z.int()),
+    waitingOnPeople: z.int(), parked: z.int(), mergedThisWeek: z.int(),
+    cost: z.object({ usd: z.number(), lowerBound: z.boolean() }),
+    budget: z.union([z.object({ shown: z.literal(true), limitUsd: z.number().nullable(), note: z.string() }), z.object({ shown: z.literal(false), reason: z.string() })]),
+  }),
+  projects: z.array(z.object({
+    id: z.uuid(), spaceId: z.uuid(), name: z.string(), roles: z.array(z.string()), running: z.int(), waiting: z.int(), killed: z.boolean(), idle: z.boolean(),
+    lastFinished: z.object({ number: z.int(), title: z.string(), stage: z.string(), at: z.number() }).nullable(),
+  })),
+});
+export type AidlcHomeDto = z.infer<typeof AidlcHomeDto>;
+
 export const AidlcEventListQuery = ListQuery.extend({ sort: sortParam(["seq"]) });
 export type AidlcEventListQuery = z.infer<typeof AidlcEventListQuery>;
 

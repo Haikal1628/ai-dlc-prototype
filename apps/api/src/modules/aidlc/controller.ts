@@ -1,8 +1,8 @@
 import { Elysia } from "elysia";
-import { AidlcDecisionBody, AidlcEventListQuery, AidlcRunListQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { AidlcDecisionBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRunListQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { body, idParam } from "../../kernel/parse";
 import { guard } from "../auth";
-import { createProject, decideRun, eventPage, importRun, projectOf, runDetail, runPage, setKillSwitch, submitRun, updateProject } from "./service";
+import { createProject, decideRun, eventPage, homeOf, importRun, projectOf, runDetail, runPage, setKillSwitch, submitRun, updateProject } from "./service";
 
 /**
  * DEC-066: a space's AI-DLC project, its runs and events. Sending a request and deciding on a run need only `aidlc.view`
@@ -11,6 +11,8 @@ import { createProject, decideRun, eventPage, importRun, projectOf, runDetail, r
 export const aidlcController = () =>
   new Elysia()
     .use(guard)
+    // Home spans the caller's spaces: any live session; homeOf reads only the spaces where they hold aidlc.view.
+    .get("/v1/aidlc/home", (c) => homeOf(c.ctx, c.query), { query: AidlcHomeQuery, guard: null })
     .get("/v1/spaces/:spaceId/aidlc/project", (c) => projectOf(c.ctx), { guard: { space: "aidlc.view" } })
     .post(
       "/v1/spaces/:spaceId/aidlc/project",

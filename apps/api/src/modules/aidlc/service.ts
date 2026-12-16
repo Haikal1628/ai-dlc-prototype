@@ -1,21 +1,22 @@
 import path from "node:path";
-import { and, eq, max, sql } from "drizzle-orm";
-import type { RunSource, AidlcDecisionBody, ImportAidlcRunBody, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { and, desc, eq, gte, inArray, max, notInArray, or, sql } from "drizzle-orm";
+import type { RunSource, AidlcDecisionBody, AidlcHomeQuery, ImportAidlcRunBody, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { projectProblem, viewerFor, type Act } from "@starterkit/shared/aidlc/members";
 import {
   APPLYING_PROBLEM, POLICY, answerQuestion, decideG1, decideG2, decideParked, decisionProblem, newRun, separationProblem, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
 import { projectFrom } from "@starterkit/shared/aidlc/space-roles";
+import { homeSummary, type HomeProject, type HomeRun } from "@starterkit/shared/aidlc/home";
 import { importLog } from "@starterkit/shared/aidlc/recorded";
 import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/aidlc/store";
-import { SUPERADMIN_ROLE } from "@starterkit/shared/permissions";
-import type { InTx } from "../../kernel/db";
+import { isSuperadmin, SUPERADMIN_ROLE } from "@starterkit/shared/permissions";
+import { db, type InTx } from "../../kernel/db";
 import { ApiError, isUniqueViolation, notFound } from "../../kernel/errors";
 import { enqueue, QUEUES } from "../../kernel/jobs";
 import { one, pageQuery, sortSql } from "../../kernel/pagination";
 import { recordActivity } from "../audit";
 import { currentMutationActor, type Ctx } from "../auth";
-import { fullSpaceAccess, isSpaceArchived, spaceAccessOf, spaceMembers, withSpace } from "../spaces";
+import { fullSpaceAccess, isSpaceArchived, memberships, spaceAccessById, spaceAccessOf, spaceMembers, withSpace } from "../spaces";
 import { users } from "../users";
 import { aidlcConfig } from "../../kernel/config";
 import { resolveRepo } from "./repos";
@@ -287,5 +288,50 @@ export function importRun(ctx: Ctx, b: ImportAidlcRunBody) {
       action: "aidlc.import", target: runTarget(made!), after: { number, title: made!.title, fromRun: recorded.fromRun, stage: made!.stage, sha256 },
     });
     return detail(made!);
+  });
+}
+
+const HOME_PROJECTS_MAX = 50, HOME_RUNS_MAX = 1000, WEEK_MS = 7 * 24 * 3_600_000;
+
+/** The spaces whose AI-DLC data the user reads: where a role of theirs carries aidlc.view; every space for a Superadmin. */
+async function aidlcSpaces(user: Ctx["user"]): Promise<string[]> {
+  const mine = await memberships(db, user);
+  if (isSuperadmin(user.roles)) return [...mine.keys()];
+  const access = await spaceAccessById(db, user.id, [...mine.keys()]);
+  return [...access].filter(([, a]) => a.can.has("aidlc.view")).map(([id]) => id);
+}
+
+/**
+ * Home (FR-UI-24) across the caller's spaces (design ruling on WB 4c): withSpace over the spaces aidlcSpaces names, so row
+ * level security bounds every read; a fixed number of queries, rows capped (projects 50, runs 1,000 open or changed in
+ * the last 7 days). The numbers come from the shared homeSummary.
+ */
+export async function homeOf(ctx: Ctx, q: AidlcHomeQuery) {
+  const spaceIds = await aidlcSpaces(ctx.user);
+  const now = Date.now();
+  if (!spaceIds.length) return homeSummary({ viewer: ctx.user.id, projects: [], runs: [], names: new Map(), now });
+  return withSpace({ spaceIds, userId: ctx.user.id }, async (tx) => {
+    const projects = await tx.select().from(p).where(and(inArray(p.spaceId, spaceIds), q.projectId ? eq(p.id, q.projectId) : undefined)).orderBy(p.name).limit(HOME_PROJECTS_MAX);
+    if (!projects.length) return homeSummary({ viewer: ctx.user.id, projects: [], runs: [], names: new Map(), now });
+    const ids = projects.map((x) => x.id);
+    const [open, last, members] = await Promise.all([
+      tx.select().from(r).where(and(inArray(r.projectId, ids), or(notInArray(r.stage, ["merged", "rejected", "killed"]), gte(r.updatedAt, new Date(now - WEEK_MS)))))
+        .orderBy(desc(r.updatedAt)).limit(HOME_RUNS_MAX),
+      tx.selectDistinctOn([r.projectId]).from(r).where(and(inArray(r.projectId, ids), inArray(r.stage, ["merged", "rejected", "killed"]))).orderBy(r.projectId, desc(r.updatedAt)),
+      tx.select({ spaceId: spaceMembers.spaceId, userId: spaceMembers.userId, role: spaceMembers.role, name: users.name }).from(spaceMembers)
+        .innerJoin(users, eq(users.id, spaceMembers.userId)).where(and(inArray(spaceMembers.spaceId, projects.map((x) => x.spaceId)), eq(users.isActive, true))),
+    ]);
+    const names = new Map(members.map((m) => [m.userId, m.name]));
+    const home: HomeProject[] = projects.map((x) => {
+      const keys = new Map<string, string[]>();
+      for (const m of members.filter((m) => m.spaceId === x.spaceId)) keys.set(m.userId, [...(keys.get(m.userId) ?? []), m.role]);
+      const project = projectFrom([...keys].map(([userId, roles]) => ({ userId, roles })), { highRiskApprovals: x.highRiskApprovals as 1 | 2 });
+      return { id: x.id, spaceId: x.spaceId, name: x.name, project, killed: Boolean(x.killedAt) };
+    });
+    const seen = new Set(open.map((x) => x.id));
+    const runs: HomeRun[] = [...open, ...last.filter((x) => !seen.has(x.id))].map((x) => ({
+      id: x.id, projectId: x.projectId, source: x.source as RunSource, updatedAt: x.updatedAt.getTime(), run: (x.record as RunRecord).run,
+    }));
+    return homeSummary({ viewer: ctx.user.id, projects: home, runs, names, now });
   });
 }

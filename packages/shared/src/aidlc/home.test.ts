@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import { homeSummary, type HomeProject, type HomeRun } from "./home";
+import type { Project } from "./members";
+import { buildReady, ciResult, decideG2, intakeDone, newRun, planReady, qaResult, triaged, withBaseline, withReviewSha, type RunState } from "./run";
+
+/** Home (FR-UI-24) from the runs and projects the viewer may read: decisions the viewer may take now, tiles, projects. */
+const T = 1_800_000_000_000, H = 3_600_000, M = { cost: 0.5, ms: 1000 };
+const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
+const FULL = { title: "Export monthly report to CSV", text: "Admins download the monthly report as CSV." };
+const team: Project = {
+  members: [{ person: "rina", roles: ["Requester"] }, { person: "owen", roles: ["Owner"] }, { person: "dimas", roles: ["Approver"] }, { person: "eko", roles: ["Approver"] }, { person: "ana", roles: ["Admin"] }],
+  highRiskApprovals: 2, delegations: [],
+};
+const names = new Map([["rina", "Rina"], ["owen", "Owen"], ["dimas", "Dimas"], ["eko", "Eko"], ["ana", "Ana"]]);
+const p = (id: string, o: Partial<HomeProject> = {}): HomeProject => ({ id, spaceId: `s-${id}`, name: `Project ${id}`, project: team, killed: false, ...o });
+const base = (n: number, t = LIGHT, at = T) => newRun({ id: n, ...t, requester: "rina", at });
+const atG1 = (n: number, at: number) => withBaseline(planReady(triaged(intakeDone(base(n, FULL, at), at), at), at, M), "a".repeat(64));
+const verified = (n: number, at: number) => withReviewSha(qaResult(ciResult(buildReady(triaged(intakeDone(base(n, LIGHT, at), at), at), at, M), true, at, 1), "PASS", at, M), "c".repeat(40));
+const parked = (n: number, at: number) => qaResult(ciResult(buildReady(triaged(intakeDone(base(n, LIGHT, at), at), at), at, M), true, at, 1), "INCONCLUSIVE", at, M);
+const row = (projectId: string, run: RunState, o: Partial<HomeRun> = {}): HomeRun => ({ id: `r-${projectId}-${run.id}`, projectId, source: "simulation", updatedAt: run.at, run, ...o });
+
+describe("homeSummary", () => {
+  it("needs action: only what this person may decide now, blockers first then the longest wait; the others in the pool by name", () => {
+    const runs = [row("a", atG1(1, T - 5 * H)), row("a", verified(2, T - 3 * H)), row("a", verified(3, T - 9 * H)), row("a", parked(4, T - H))];
+    const dimas = homeSummary({ viewer: "dimas", projects: [p("a")], runs, names, now: T });
+    // An inconclusive QA verdict parks the run for an Approver: a blocker, so it comes first.
+    expect(dimas.needsAction.items.map((c) => [c.number, c.gate, c.blocker])).toEqual([[4, "parked", true], [3, "g2", false], [2, "g2", false]]);
+    expect(dimas.needsAction.items[1]).toMatchObject({ projectName: "Project a", role: "Approver", waitingMs: 9 * H, pool: ["Eko"] });
+    const owen = homeSummary({ viewer: "owen", projects: [p("a")], runs, names, now: T });
+    expect(owen.needsAction.items.map((c) => [c.number, c.gate])).toEqual([[1, "g1"]]);
+    expect(homeSummary({ viewer: "rina", projects: [p("a")], runs, names, now: T }).needsAction.total).toBe(0);
+  });
+
+  it("tiles: active projects N of M, running by stage, waiting on people, parked, merged in 7 days, cost for everyone", () => {
+    const merged = { ...decideG2(verified(5, T - 2 * H), { person: "dimas", role: "Approver" }, "approve", "", T - 2 * H)!, stage: "merged" as const };
+    const runs = [row("a", base(1)), row("a", verified(2, T)), row("a", parked(3, T)), row("a", merged), row("b", { ...merged, id: 6, stage: "merged" as const }, { updatedAt: T - 8 * 24 * H })];
+    const s = homeSummary({ viewer: "owen", projects: [p("a"), p("b"), p("c", { killed: true })], runs, names, now: T });
+    expect(s.tiles).toMatchObject({ projects: { active: 1, total: 3 }, runningByStage: { intake: 1 }, waitingOnPeople: 1, parked: 1, mergedThisWeek: 1 });
+    // Four steps at $0.50 in the last 7 days; the run finished 8 days ago is outside.
+    expect(s.tiles.cost).toEqual({ usd: 3, lowerBound: false });
+  });
+
+  it("budget: shown to a project Owner or Admin, hidden for others with the reason; no budget is set yet", () => {
+    expect(homeSummary({ viewer: "owen", projects: [p("a")], runs: [], names, now: T }).tiles.budget).toEqual({ shown: true, limitUsd: null, note: "No budget is set for these projects." });
+    expect(homeSummary({ viewer: "dimas", projects: [p("a")], runs: [], names, now: T }).tiles.budget).toEqual({ shown: false, reason: "Budget is shown to the project's Owner and Admin." });
+  });
+
+  it("projects: your roles, running, waiting decisions, the last finished run; idle ones last; recorded runs count nowhere", () => {
+    const merged = { ...base(7), stage: "merged" as const, at: T - H };
+    const runs = [row("b", verified(1, T)), row("a", merged), row("b", verified(2, T), { source: "recorded" })];
+    const s = homeSummary({ viewer: "dimas", projects: [p("a"), p("b")], runs, names, now: T });
+    expect(s.projects.map((x) => x.id)).toEqual(["b", "a"]);
+    expect(s.projects[0]).toMatchObject({ roles: ["Approver"], running: 0, waiting: 1, idle: false });
+    expect(s.projects[1]).toMatchObject({ idle: true, lastFinished: { number: 7, stage: "merged", at: T - H } });
+    expect(s.needsAction.total).toBe(1);
+  });
+});
