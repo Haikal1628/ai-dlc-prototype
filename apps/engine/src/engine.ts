@@ -377,7 +377,8 @@ export class Engine {
     }
     const tip = await head(this.o.dir);
     if ((await sh(["git", "merge-base", "--is-ancestor", tip, "main"], this.o.dir)).exit === 0) {
-      // Merged before its event was saved (a crash): record it, never merge again.
+      // Merged before its event was saved (a crash): record it, never merge again. Defence in depth: git also refuses a
+      // second merge ("Already up to date"), so the green crash test does not prove this check on its own.
       s.run = effectApplied(s.run, { kind: "merge", sha: (await git(this.o.dir, "rev-parse", "main")).out.trim() }, now);
       return this.save(s, "merge recorded");
     }
