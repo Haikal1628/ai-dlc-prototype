@@ -239,6 +239,13 @@
       "when": 1797447503751,
       "tag": "0033_aidlc_run_source",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797450639904,
+      "tag": "0034_aidlc_caps",
+      "breakpoints": true
     }
   ]
 }

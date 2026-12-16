@@ -63,6 +63,26 @@ describe("project", () => {
     expect((await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { live: true } })).status).toBe(400);
   });
 
+  it("spend caps: the [TBD] default until the project Admin sets them; whole cents in range; null goes back to the default; recorded in USD", async () => {
+    const made = await create();
+    expect(await made.json()).toMatchObject({ caps: { runUsd: 2, dayUsd: 10, unconfirmed: true } });
+    for (const body of [{ runCapUsd: 0.05 }, { runCapUsd: 50.01 }, { dayCapUsd: 500.5 }, { runCapUsd: 1.234 }, { dayCapUsd: "5" }]) {
+      expect((await call("PATCH", `${f.base}/project`, { token: f.token.ana, body })).status, JSON.stringify(body)).toBe(400);
+    }
+    expect((await call("PATCH", `${f.base}/project`, { token: f.token.owen, body: { runCapUsd: 1 } })).status).toBe(403);
+    const r = await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { runCapUsd: 1.5, dayCapUsd: 8 } });
+    expect(await r.json()).toMatchObject({ caps: { runUsd: 1.5, dayUsd: 8, unconfirmed: false } });
+    const [row] = await db.select({ run: aidlcProjects.runCapCents, day: aidlcProjects.dayCapCents }).from(aidlcProjects);
+    expect(row).toEqual({ run: 150, day: 800 });
+    const back = await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { dayCapUsd: null } });
+    expect(await back.json()).toMatchObject({ caps: { runUsd: 1.5, dayUsd: 10, unconfirmed: true } });
+    const entries = await db.select({ before: activity.before, after: activity.after }).from(activity).where(eq(activity.action, "aidlc.project_update")).orderBy(activity.at);
+    expect(entries).toEqual([
+      { before: { runCapUsd: null, dayCapUsd: null }, after: { runCapUsd: 1.5, dayCapUsd: 8 } },
+      { before: { dayCapUsd: 8 }, after: { dayCapUsd: null } },
+    ]);
+  });
+
   it("the kill switch: the project Admin turns it on and off with a reason, each recorded once", async () => {
     await create();
     expect((await call("POST", `${f.base}/project/kill`, { token: f.token.owen, body: { on: true, reason: "Stop" } })).status).toBe(403);

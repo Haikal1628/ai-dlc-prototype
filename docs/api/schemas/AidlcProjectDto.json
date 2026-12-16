@@ -34,6 +34,26 @@
     "live": {
       "type": "boolean"
     },
+    "caps": {
+      "type": "object",
+      "properties": {
+        "runUsd": {
+          "type": "number"
+        },
+        "dayUsd": {
+          "type": "number"
+        },
+        "unconfirmed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "runUsd",
+        "dayUsd",
+        "unconfirmed"
+      ],
+      "additionalProperties": false
+    },
     "killed": {
       "anyOf": [
         {
@@ -81,6 +101,7 @@
     "highRiskApprovals",
     "slaHours",
     "live",
+    "caps",
     "killed",
     "createdAt"
   ],

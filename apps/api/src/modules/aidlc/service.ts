@@ -7,6 +7,7 @@ import {
 } from "@starterkit/shared/aidlc/run";
 import { projectFrom } from "@starterkit/shared/aidlc/space-roles";
 import { homeSummary, type HomeProject, type HomeRun } from "@starterkit/shared/aidlc/home";
+import { capsOf } from "@starterkit/shared/aidlc/caps";
 import { importLog } from "@starterkit/shared/aidlc/recorded";
 import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/aidlc/store";
 import { isSuperadmin, SUPERADMIN_ROLE } from "@starterkit/shared/permissions";
@@ -36,7 +37,7 @@ type Run = typeof r.$inferSelect;
 const inSpace = <T>(ctx: Ctx, f: (tx: InTx) => Promise<T>) => withSpace({ spaceIds: [ctx.space!.id], userId: ctx.user.id }, f);
 const iso = (d: Date) => d.toISOString();
 const dto = (x: Project): AidlcProjectDto => ({
-  id: x.id, name: x.name, repoPath: x.repoPath, highRiskApprovals: x.highRiskApprovals as 1 | 2, slaHours: x.slaHours, live: x.live,
+  id: x.id, name: x.name, repoPath: x.repoPath, highRiskApprovals: x.highRiskApprovals as 1 | 2, slaHours: x.slaHours, live: x.live, caps: capsOf(x),
   killed: x.killedAt ? { at: iso(x.killedAt), by: x.killedBy, reason: x.killReason ?? "" } : null, createdAt: iso(x.createdAt),
 });
 const row = (x: Run) => ({ id: x.id, number: x.number, title: x.title, requester: x.requester, stage: x.stage, source: x.source as RunSource, seq: x.seq, createdAt: iso(x.createdAt), updatedAt: iso(x.updatedAt) });
@@ -83,10 +84,16 @@ export function updateProject(ctx: Ctx, b: UpdateAidlcProjectBody) {
   return inSpace(ctx, async (tx) => {
     const actor = await manager(tx, ctx);
     const x = await projectRow(tx, ctx.space!.id, true);
-    const keys = (Object.keys(b) as (keyof UpdateAidlcProjectBody)[]).filter((k) => b[k] !== undefined && b[k] !== x[k]);
+    // Caps are set in USD and stored in cents (null: the [TBD] default); the activity entry shows USD.
+    const usd = (c: number | null) => (c == null ? null : c / 100), cents = (u: number | null) => (u == null ? null : Math.round(u * 100));
+    const now: Required<UpdateAidlcProjectBody> = { name: x.name, highRiskApprovals: x.highRiskApprovals as 1 | 2, slaHours: x.slaHours, runCapUsd: usd(x.runCapCents), dayCapUsd: usd(x.dayCapCents) };
+    const keys = (Object.keys(b) as (keyof UpdateAidlcProjectBody)[]).filter((k) => b[k] !== undefined && b[k] !== now[k]);
     if (!keys.length) return dto(x);
-    const before = Object.fromEntries(keys.map((k) => [k, x[k]])), after = Object.fromEntries(keys.map((k) => [k, b[k]]));
-    const [y] = await tx.update(p).set(after).where(eq(p.id, x.id)).returning();
+    const before = Object.fromEntries(keys.map((k) => [k, now[k]])), after = Object.fromEntries(keys.map((k) => [k, b[k]]));
+    const { runCapUsd, dayCapUsd, ...plain } = after as UpdateAidlcProjectBody;
+    const [y] = await tx.update(p).set({
+      ...plain, ...(runCapUsd !== undefined ? { runCapCents: cents(runCapUsd) } : {}), ...(dayCapUsd !== undefined ? { dayCapCents: cents(dayCapUsd) } : {}),
+    }).where(eq(p.id, x.id)).returning();
     await recordActivity(tx, actor, { action: "aidlc.project_update", target: target(x), before, after });
     return dto(y!);
   });
@@ -333,7 +340,7 @@ export async function homeOf(ctx: Ctx, q: AidlcHomeQuery) {
       const keys = new Map<string, string[]>();
       for (const m of members.filter((m) => m.spaceId === x.spaceId)) keys.set(m.userId, [...(keys.get(m.userId) ?? []), m.role]);
       const project = projectFrom([...keys].map(([userId, roles]) => ({ userId, roles })), { highRiskApprovals: x.highRiskApprovals as 1 | 2 });
-      return { id: x.id, spaceId: x.spaceId, name: x.name, project, killed: Boolean(x.killedAt) };
+      return { id: x.id, spaceId: x.spaceId, name: x.name, project, killed: Boolean(x.killedAt), caps: capsOf(x) };
     });
     const seen = new Set(open.map((x) => x.id));
     const runs: HomeRun[] = [...open, ...last.filter((x) => !seen.has(x.id))].map((x) => ({

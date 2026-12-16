@@ -24,6 +24,8 @@ export const AidlcProjectDto = z.object({
   highRiskApprovals: approvals,
   slaHours: z.int(),
   live: z.boolean(),
+  /** Spend caps in USD (DEC-066); `unconfirmed` while either is the [TBD] default (`aidlc/caps.ts`). */
+  caps: z.object({ runUsd: z.number(), dayUsd: z.number(), unconfirmed: z.boolean() }),
   killed: z.object({ at: z.string(), by: z.uuid().nullable(), reason: z.string() }).nullable(),
   createdAt: z.string(),
 });
@@ -31,7 +33,12 @@ export type AidlcProjectDto = z.infer<typeof AidlcProjectDto>;
 
 export const CreateAidlcProjectBody = z.strictObject({ name, repoPath, highRiskApprovals: approvals.default(2), slaHours: slaHours.default(24) });
 export type CreateAidlcProjectBody = z.infer<typeof CreateAidlcProjectBody>;
-export const UpdateAidlcProjectBody = z.strictObject({ name: name.optional(), highRiskApprovals: approvals.optional(), slaHours: slaHours.optional() });
+/** A cap in USD, whole cents, or null for the default ([TBD], `aidlc/caps.ts`); the ranges match CAP_RANGE_CENTS. */
+const cap = (max: number) => z.number().min(0.1).max(max).refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, "Give the cap in whole cents.").nullable();
+export const UpdateAidlcProjectBody = z.strictObject({
+  name: name.optional(), highRiskApprovals: approvals.optional(), slaHours: slaHours.optional(),
+  runCapUsd: cap(50).optional(), dayCapUsd: cap(500).optional(),
+});
 export type UpdateAidlcProjectBody = z.infer<typeof UpdateAidlcProjectBody>;
 
 /** Turn the project's kill switch on (no agent step runs, no run starts) or off; a reason both ways. */
@@ -118,7 +125,7 @@ export const AidlcHomeDto = z.object({
     runningByStage: z.record(z.string(), z.int()),
     waitingOnPeople: z.int(), parked: z.int(), mergedThisWeek: z.int(),
     cost: z.object({ usd: z.number(), lowerBound: z.boolean() }),
-    budget: z.union([z.object({ shown: z.literal(true), limitUsd: z.number().nullable(), note: z.string() }), z.object({ shown: z.literal(false), reason: z.string() })]),
+    budget: z.union([z.object({ shown: z.literal(true), limitUsd: z.number(), spentTodayUsd: z.number(), note: z.string() }), z.object({ shown: z.literal(false), reason: z.string() })]),
   }),
   projects: z.array(z.object({
     id: z.uuid(), spaceId: z.uuid(), name: z.string(), roles: z.array(z.string()), running: z.int(), waiting: z.int(), killed: z.boolean(), idle: z.boolean(),
