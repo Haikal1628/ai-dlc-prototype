@@ -1,4 +1,4 @@
-import { runCost, type RunState } from "@starterkit/shared/aidlc/run";
+import { runCostText, type RunState } from "@starterkit/shared/aidlc/run";
 import type { QaOut } from "./agents";
 import type { CiRun } from "./ci";
 
@@ -15,9 +15,10 @@ export interface EvidenceFacts {
   projectConfigUnchanged: boolean;
   killSwitchActive: boolean;
   qa: QaOut | null;
+  /** The event log exported beside the bundle (design ruling E5.2b): up to which event, and its sha256. */
+  eventLog?: { seq: number; sha256: string } | null;
 }
 
-const usd = (n: number) => `$${n.toFixed(2)}`;
 const list = (xs: string[], none: string) => (xs.length ? xs.map((x) => `- \`${x}\``).join("\n") : `- ${none}`);
 const yes = (b: boolean) => (b ? "yes" : "**no**");
 
@@ -55,9 +56,10 @@ export function evidenceMarkdown(r: RunState, f: EvidenceFacts): string {
     "- Agents run without tokens or keys (scrubbed environment) and never commit: the Orchestrator applies gated changes.",
     `- Project configuration unchanged from the base branch: ${yes(f.projectConfigUnchanged)}`,
     `- Kill switch inactive: ${yes(!f.killSwitchActive)}`,
+    f.eventLog ? `- Event log exported with this bundle: \`events.jsonl\`, events 1 to ${f.eventLog.seq}, sha256 \`${f.eventLog.sha256}\`.` : "- Event log: not exported.",
     "",
     "## 7. Cost and duration",
-    `- Cost: ${usd(runCost(r))} (failed attempts included). Agent and CI time: ${Math.round(ms / 1000)} s.`,
+    `- Cost: ${runCostText(r)} (failed attempts included). Agent and CI time: ${Math.round(ms / 1000)} s.`,
     `- Attempts: CI failures ${r.totals.ci}, reworks ${r.totals.reworks}, replans ${r.totals.replans}.`,
     `- Models: Planner ${r.models.Planner}; Builder ${r.models.Builder}; QA ${r.models.QA}. Policy ${r.policyVersion}.`,
     "",

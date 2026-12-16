@@ -2,26 +2,35 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { projectProblem, viewerFor, type Act, type Project } from "@starterkit/shared/aidlc/members";
-import { ARTIFACTS, eventsSince, makeEvent, readEvents, runDir, type EventInput, type EventKind, type RunEvent } from "@starterkit/shared/aidlc/events";
+import { ARTIFACTS, makeEvent, runDir, type EventInput, type EventKind, type RunEvent } from "@starterkit/shared/aidlc/events";
 import {
   POLICY, answerQuestion, askQuestion, decisionProblem, withBaseline, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
-  isAgentActor, kill, lockedTestsNamed, newRun, planReady, qaResult, triaged, type Actor, type Agent, type Policy, type RunState, type Viewer,
+  isAgentActor, kill, lockedTestsNamed, newRun, planReady, qaResult, stepInterrupted, stepRetried, triaged, type Actor, type Agent, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
 import type { Agents, QaOut } from "./agents";
-import { runCi, type CiRun } from "./ci";
+import { runCi } from "./ci";
 import { evidenceMarkdown } from "./evidence";
 import { apply, gate, type GateRole } from "./gate";
 import { git, head, ORCHESTRATOR } from "./git";
 import { readProject, type ProjectConfig } from "./project";
+import type { RunStore } from "@starterkit/shared/aidlc/store";
+import type { CiRun } from "./ci";
+import { FileRunStore, type EngineRecord } from "./store";
 
 /**
  * The Orchestrator as code (PRD §4.2, §8): it routes a run through the shared state machine, calls one agent per step,
- * runs CI and the deterministic gate, applies what passed to the run branch `aidlc/run-<id>`, and writes the run's
- * artifacts, `state.json` and `events.jsonl` there. People decide through decideG1, decideG2, answer, decideParked and
- * killAll; a refused decision throws with the reason. Nothing approves itself; an engine error parks or throws.
+ * runs CI and the deterministic gate, and applies what passed to the run branch `aidlc/run-<id>` with the run's artifacts.
+ * People decide through decideG1, decideG2, answer, decideParked and killAll; a refused decision throws with the reason.
+ * Nothing approves itself; an engine error parks or throws.
  *
- * One working copy per target project: every call checks out the run's branch first. State outside git (the run
- * counter, the kill switch) lives in `home`, a folder outside the target project that agents never see.
+ * Run state, decisions and events live in a RunStore, the only source of truth for them (design ruling E5.2b); git holds
+ * code and artifacts only. Each step is applied to git first, with the run and its cost in the commit's trailers, then
+ * saved with its events in one store write. A branch found ahead of its record holds a step whose save was lost: it is
+ * undone and retried in the open (stepRetried), so nothing is applied twice and no cost is hidden. The event log goes into
+ * the evidence bundle at G2 with its sha256, so a pull request stays auditable without the store.
+ *
+ * One working copy per target project: every call checks out the run's branch first. The kill switch lives in `home`, a
+ * folder outside the target project that agents never see.
  */
 export interface EngineOptions {
   dir: string;
@@ -40,46 +49,33 @@ export interface EngineOptions {
    * and the project must have one Owner and two Approvers. Without it (tests, demos) the caller's viewer is trusted.
    */
   project?: Project;
+  /** Where run state and events live; a FileRunStore under `<home>/runs` by default. */
+  store?: RunStore<CiRun, QaOut>;
 }
-interface State {
-  run: RunState;
-  /** main when the run started. */
-  base: string;
-  /** The commit at G1 (full path) or at the start (light path): locked acceptance tests must not change after it. */
-  lockedAt: string;
-  attempts: Record<Agent, number>;
-  findings: string[];
-  lastCi: CiRun | null;
-  lastQa: QaOut | null;
-  /** The effort of each agent's latest call, written on its log events (TR-12). */
-  effort: Partial<Record<Agent, string>>;
-  events: RunEvent[];
-  /** How many entries of run.log are already in `events`. */
-  logged: number;
-}
+/** A run being worked on: its record, the events not saved yet, and the seq it was read at. */
+interface State extends EngineRecord { pending: RunEvent[]; readSeq: number; fresh: boolean }
+const TRAILER = /^Aidlc-Run: (\d+)\s*$[\s\S]*?^Aidlc-Cost: ([\d.]+)\s*$/m;
 /** [TBD] in the PRD (§6 gate timeouts): 24 hours, the engine's own default until the owner sets one. */
 export const DEFAULT_GATE_SLA_MS = 24 * 3_600_000;
 const ENDED: RunState["stage"][] = ["merged", "rejected", "killed"];
 const branch = (id: number) => `aidlc/run-${id}`;
 
 export class Engine {
-  private readonly o: Required<Omit<EngineOptions, "ids" | "project">> & Pick<EngineOptions, "ids" | "project">;
+  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store">> & Pick<EngineOptions, "ids" | "project">;
+  private readonly store: RunStore<CiRun, QaOut>;
   constructor(o: EngineOptions) {
     this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, killFile: path.join(o.home, "KILL"), ...o };
     if (o.project) this.o.policy = { ...this.o.policy, highRiskApprovals: o.project.highRiskApprovals };
     mkdirSync(o.home, { recursive: true });
+    this.store = o.store ?? new FileRunStore(path.join(o.home, "runs"));
   }
   private get killFile() { return this.o.killFile; }
   private get killed() { return existsSync(this.o.killFile); }
   /** The runs of this project, oldest first. */
-  runs(): number[] { return [...this.index().runs]; }
-  private get indexFile() { return path.join(this.o.home, "index.json"); }
-  private index(): { next: number; runs: number[] } {
-    return existsSync(this.indexFile) ? JSON.parse(readFileSync(this.indexFile, "utf8")) : { next: 1, runs: [] };
-  }
+  runs(): Promise<number[]> { return this.store.ids(); }
   private file(id: number, name: string) { return path.join(this.o.dir, runDir(id), name); }
 
-  // ------------------------------------------------------------ state on the run branch
+  // ------------------------------------------------------------ state in the store, code on the run branch
 
   private async checkout(ref: string) {
     await git(this.o.dir, "reset", "-q", "--hard");
@@ -87,34 +83,60 @@ export class Engine {
     await git(this.o.dir, "checkout", "-q", ref);
   }
   async load(id: number): Promise<RunState> { return (await this.state(id)).run; }
-  /** Reads a run without checking out its branch: safe while another call works in this project. */
-  async peek(id: number): Promise<RunState> {
-    if (!this.index().runs.includes(id)) throw new Error(`Run ${id} does not exist.`);
-    return (JSON.parse((await git(this.o.dir, "show", `${branch(id)}:${runDir(id)}state.json`)).out) as State).run;
+  private async record(id: number): Promise<EngineRecord> {
+    const rec = await this.store.load(id);
+    if (!rec) throw new Error(`Run ${id} does not exist.`);
+    return rec;
   }
+  /** Reads a run from the store, without touching git: safe while another call works in this project. */
+  async peek(id: number): Promise<RunState> { return (await this.record(id)).run; }
   /**
-   * What changed on a run after a time (`at`, ms) or a sequence number (`seq`), read from the run branch without checking
-   * it out. Lines of an older schema are upgraded; a line that does not parse is left out, never guessed, and counted.
+   * What changed on a run after a time (`at`, ms) or a sequence number (`seq`), from the store. Lines that do not parse
+   * are left out, never guessed, and counted.
    */
   async since(id: number, after: { at?: number; seq?: number }): Promise<{ events: RunEvent[]; refused: number }> {
-    if (!this.index().runs.includes(id)) throw new Error(`Run ${id} does not exist.`);
-    const raw = (await git(this.o.dir, "show", `${branch(id)}:${runDir(id)}${ARTIFACTS.events}`)).out;
-    const { events, refused } = readEvents(raw);
-    return { events: eventsSince(events, after), refused };
+    await this.record(id);
+    return this.store.events(id, after);
   }
   /** An Orchestrator event that changes nothing in the run (it waited in the queue, for instance). */
   async note(id: number, kind: EventKind, title: string, text: string): Promise<void> {
     const s = await this.state(id);
     this.sync(s);
     this.push(s, "Orchestrator", kind, title, text);
-    await this.commit(s, title);
+    await this.save(s, title);
   }
   private async state(id: number): Promise<State> {
-    if (!this.index().runs.includes(id)) throw new Error(`Run ${id} does not exist.`);
+    const rec = await this.record(id);
     await this.checkout(branch(id));
-    return JSON.parse(readFileSync(this.file(id, "state.json"), "utf8")) as State;
+    const s: State = { ...rec, pending: [], readSeq: rec.seq, fresh: false };
+    await this.recover(s);
+    return s;
   }
-  /** Adds the run's new log entries to the event list, in order, before any event recorded after them. */
+  /**
+   * Git is checked before anything is applied: commits on the run branch past the recorded head that the Orchestrator made
+   * for this run (its trailers say so) are a step whose save was lost. They are undone and the run logs "Step retried"
+   * with their cost. A commit made by anyone else is left for the gate and the decision checks to judge. An agent step
+   * saved as started with nothing of it in git was interrupted: "Step interrupted, cost unknown", and the run's cost becomes
+   * a lower bound (design ruling E5.2b).
+   */
+  private async recover(s: State) {
+    if (await this.recoverCommits(s)) { s.open = null; return; }
+    if (s.open) {
+      s.run = stepInterrupted(s.run, this.o.now(), s.open.agent, s.open.attempt);
+      s.open = null;
+    }
+  }
+  private async recoverCommits(s: State): Promise<boolean> {
+    if ((await head(this.o.dir)) === s.head) return false;
+    const shas = (await git(this.o.dir, "rev-list", `${s.head}..HEAD`)).out.trim().split(/\r?\n/).filter(Boolean);
+    const bodies = await Promise.all(shas.map(async (c) => (await git(this.o.dir, "log", "-1", "--format=%B", c)).out));
+    const ours = bodies.map((b) => b.match(TRAILER)).filter((m) => m && Number(m[1]) === s.run.id);
+    if (!shas.length || ours.length !== shas.length) return false;
+    await git(this.o.dir, "reset", "-q", "--hard", s.head);
+    s.run = stepRetried(s.run, this.o.now(), ours.reduce((n, m) => n + Number(m![2]), 0), shas.length);
+    return true;
+  }
+  /** Adds the run's new log entries to the pending events, in order, before any event recorded after them. */
   private sync(s: State) {
     for (; s.logged < s.run.log.length; s.logged++) {
       const e = s.run.log[s.logged]!;
@@ -127,18 +149,25 @@ export class Engine {
     }
   }
   private push(s: State, actor: Actor, kind: EventKind, title: string, text: string, extra: Partial<EventInput> = {}) {
-    s.events.push(makeEvent({ run: s.run.id, seq: s.events.length + 1, at: this.o.now(), actor, kind, title, text, policyVersion: s.run.policyVersion, ...extra }));
+    s.pending.push(makeEvent({ run: s.run.id, seq: ++s.seq, at: this.o.now(), actor, kind, title, text, policyVersion: s.run.policyVersion, ...extra }));
   }
-  /** Writes state and events, then the Orchestrator commits everything that passed to the run branch. */
-  private async commit(s: State, message: string) {
+  /**
+   * Applies what passed to the run branch (the Orchestrator's commit, with the run and the step's cost as trailers), then
+   * saves the record and its events to the store in one write.
+   */
+  private async save(s: State, message: string) {
+    const cost = s.run.log.slice(s.logged).reduce((n, e) => n + (e.cost ?? 0), 0);
     this.sync(s);
-    const dir = path.join(this.o.dir, runDir(s.run.id));
-    mkdirSync(dir, { recursive: true });
-    const sha = await head(this.o.dir);
-    this.push(s, "Orchestrator", "apply", "Applied to the run branch", `${branch(s.run.id)} after ${sha.slice(0, 7)}: ${message}`);
-    writeFileSync(path.join(dir, "state.json"), `${JSON.stringify(s, null, 2)}\n`);
-    writeFileSync(path.join(dir, ARTIFACTS.events), s.events.map((e) => JSON.stringify(e)).join("\n") + "\n");
-    await apply(this.o.dir, `aidlc run ${s.run.id}: ${message}`);
+    const before = await head(this.o.dir);
+    const after = await apply(this.o.dir, `aidlc run ${s.run.id}: ${message}\n\nAidlc-Run: ${s.run.id}\nAidlc-Seq: ${s.readSeq}\nAidlc-Cost: ${cost}`);
+    if (after !== before) this.push(s, "Orchestrator", "apply", "Applied to the run branch", `${branch(s.run.id)} at ${after.slice(0, 7)}: ${message}`);
+    s.head = after;
+    const { pending, readSeq, fresh, ...rec } = s;
+    if (fresh) await this.store.create(rec, pending);
+    else await this.store.save(rec, pending, readSeq);
+    s.pending = [];
+    s.readSeq = s.seq;
+    s.fresh = false;
   }
 
   // ------------------------------------------------------------ opening and moving a run
@@ -151,17 +180,18 @@ export class Engine {
     }
     v = this.as(v, "request", null);
     if (v.role !== "Owner") throw new Error(`Only an Owner opens a run. You act as ${v.role}.`);
-    const id = this.o.ids ? await this.o.ids() : this.index().next;
+    const id = this.o.ids ? await this.o.ids() : Math.max(0, ...(await this.store.ids())) + 1;
     await this.checkout("main");
     const base = await head(this.o.dir);
-    await git(this.o.dir, "checkout", "-q", "-b", branch(id));
+    await git(this.o.dir, "checkout", "-q", "-B", branch(id)); // -B: a branch left by a submit whose save was lost
     const run = newRun({ id, title, text, requester: v.person, at: this.o.now(), models: this.o.agents.models, policy: this.o.policy });
-    const s: State = { run, base, lockedAt: base, attempts: { Planner: 0, Builder: 0, QA: 0 }, findings: [], lastCi: null, lastQa: null, effort: {}, events: [], logged: 0 };
+    const s: State = {
+      run, base, lockedAt: base, head: base, seq: 0, logged: 0, attempts: { Planner: 0, Builder: 0, QA: 0 }, open: null, findings: [], lastCi: null, lastQa: null, effort: {},
+      exported: null, pending: [], readSeq: 0, fresh: true,
+    };
     mkdirSync(path.dirname(this.file(id, ARTIFACTS.request)), { recursive: true });
     writeFileSync(this.file(id, ARTIFACTS.request), `# ${run.title}\n\n${run.text}\n\nRequested by ${v.person}.\n`);
-    const idx = this.index();
-    writeFileSync(this.indexFile, JSON.stringify({ next: Math.max(idx.next, id + 1), runs: [...idx.runs, id] }));
-    await this.commit(s, "request");
+    await this.save(s, "request");
     return s.run;
   }
 
@@ -175,7 +205,7 @@ export class Engine {
       const due = r.at + sla * (r.escalated ? 2 : 1);
       if ((r.stage === "g1" || r.stage === "needsInput" || r.stage === "verified") && now >= due) {
         s.run = gateTimeout(r, due);
-        await this.commit(s, "gate timeout");
+        await this.save(s, "gate timeout");
         continue;
       }
       if (r.stage === "intake") s.run = intakeDone(r, now);
@@ -183,7 +213,7 @@ export class Engine {
       else if (r.stage === "ci") await this.ci(s, now);
       else if (r.stage === "planning" || r.stage === "building" || r.stage === "qa") await this.agentStep(s, now);
       else return r;
-      await this.commit(s, s.run.log.at(-1)?.title ?? s.run.stage);
+      await this.save(s, s.run.log.at(-1)?.title ?? s.run.stage);
     }
     throw new Error(`Run ${id} did not settle after 60 steps.`);
   }
@@ -203,12 +233,19 @@ export class Engine {
     const role: GateRole = actor === "Planner" ? (r.replanning ? "replanner" : "planner") : actor === "Builder" ? "builder" : "qa";
     const base = await head(this.o.dir);
     const attempt = ++s.attempts[actor];
+    // Saved before the call: a process that dies during it leaves this mark, read as "interrupted, cost unknown" on load.
+    s.open = { agent: actor, attempt };
+    this.sync(s);
+    this.push(s, "Orchestrator", "step", "Step started", `${actor}, attempt ${attempt}.`);
+    await this.save(s, `${actor} started`);
     const input = { run: r, dir: this.o.dir, runDir: runDir(r.id), attempt, findings: s.findings, ci: s.lastCi };
     const t0 = performance.now();
     let out: Awaited<ReturnType<Agents["planner"]>> | Awaited<ReturnType<Agents["qa"]>>;
     try {
       out = actor === "Planner" ? await this.o.agents.planner(input) : actor === "Builder" ? await this.o.agents.builder(input) : await this.o.agents.qa(input);
+      s.open = null;
     } catch (e) {
+      s.open = null;
       const g = await gate(this.o.dir, { role: "qa", runId: r.id, cfg, base, killFile: this.killFile });
       void g; // undo whatever the agent left
       s.run = gateFailed(r, `The ${actor} failed to run: ${(e as Error).message}`, now);
@@ -243,6 +280,7 @@ export class Engine {
       s.run = qaResult(r, qa.verdict, now, meter, this.o.policy, qa.blockedBy, qa.note);
       if (s.run.stage === "verified") {
         s.run = withReviewSha(s.run, base, now); // G2 is bound to the commit QA judged
+        await this.exportEvents(s);
         await this.writeEvidence(s, cfg);
       }
     }
@@ -259,6 +297,14 @@ export class Engine {
     return existing.filter((f) => texts.includes(f) || texts.includes(path.posix.basename(f)));
   }
 
+  /** The event log as the store holds it plus this step's events, written beside the evidence bundle with its sha256 (G2). */
+  private async exportEvents(s: State) {
+    this.sync(s);
+    const all = [...(await this.store.events(s.run.id)).events, ...s.pending];
+    const text = all.map((e) => `${JSON.stringify(e)}\n`).join("");
+    writeFileSync(this.file(s.run.id, ARTIFACTS.events), text);
+    s.exported = { seq: s.seq, sha256: createHash("sha256").update(text).digest("hex") };
+  }
   private async writeEvidence(s: State, cfg: ProjectConfig) {
     const d = this.o.dir, names = async (...a: string[]) => (await git(d, "diff", "--name-only", ...a)).out.trim().split(/\r?\n/).filter(Boolean);
     const changed = (await names(`${s.base}..HEAD`)).filter((f) => !f.startsWith(".aidlc/"));
@@ -275,6 +321,7 @@ export class Engine {
       projectConfigUnchanged: (await names(`${s.base}..HEAD`, "--", ".aidlc/project.json")).length === 0,
       killSwitchActive: existsSync(this.killFile),
       qa: s.lastQa,
+      eventLog: s.exported,
     }));
   }
 
@@ -291,16 +338,30 @@ export class Engine {
     f: (r: RunState, v: Viewer) => RunState | null, message: string): Promise<State> {
     const s = await this.state(id);
     const v = this.as(v0, d, s.run);
+    await this.checkGit(s, d);
     const nr = f(s.run, v);
     if (!nr) throw new Error(decisionProblem(v, s.run, d, choice, reason, version) ?? "This decision is not possible on this run now.");
     s.run = nr;
-    await this.commit(s, `${message} by ${v.person}`);
+    await this.save(s, `${message} by ${v.person}`);
     return s;
+  }
+  /** G1 and G2 are checked against git when decided: what is on the run branch must still be what the decision is bound to. */
+  private async checkGit(s: State, d: "g1" | "g2" | "answer" | "parked") {
+    const r = s.run;
+    if (d === "g1" && r.stage === "g1" && r.baselineVersion) {
+      const gb = this.file(r.id, ARTIFACTS.goalBaseline);
+      const now = existsSync(gb) ? createHash("sha256").update(readFileSync(gb)).digest("hex").slice(0, 12) : "missing";
+      if (now !== r.baselineVersion) throw new Error(`The Goal Baseline in git changed since it was bound (${r.baselineVersion}, now ${now}). G1 is refused; the Planner's baseline must be read again.`);
+    }
+    if (d === "g2" && r.stage === "verified" && r.reviewSha) {
+      const moved = (await git(this.o.dir, "diff", "--name-only", r.reviewSha, "HEAD")).out.trim().split(/\r?\n/).filter((f) => f && !f.startsWith(".aidlc/"));
+      if (moved.length) throw new Error(`The code changed after QA judged it (${moved.join(", ")}). G2 is refused; the change must go through CI and QA again.`);
+    }
   }
   /** `version`: the Goal Baseline version the person read (refused when it changed since). */
   async decideG1(id: number, v: Viewer, d: "approve" | "change" | "reject", reason: string, version?: string): Promise<RunState> {
     const s = await this.decide(id, "g1", v, d, reason, version, (r, w) => decideG1(r, w, d, reason, this.o.now(), version), `G1 ${d}`);
-    if (d === "approve") { s.lockedAt = await head(this.o.dir); await this.commit(s, "acceptance tests locked"); }
+    if (d === "approve") { s.lockedAt = await head(this.o.dir); await this.save(s, "acceptance tests locked"); }
     return s.run;
   }
   /** `sha`: the commit the person read (refused when the change moved on). A high-risk run merges after enough approvals. */
@@ -323,10 +384,10 @@ export class Engine {
     v = this.as(v, "kill", null);
     if (v.role !== "Admin") throw new Error(`The kill switch is for an Admin. You act as ${v.role}.`);
     writeFileSync(this.killFile, `${v.person}: ${reason}\n`);
-    for (const id of this.index().runs) {
+    for (const id of await this.store.ids()) {
       const s = await this.state(id);
       const nr = kill(s.run, v, reason, this.o.now());
-      if (nr) { s.run = nr; await this.commit(s, `killed by ${v.person}`); }
+      if (nr) { s.run = nr; await this.save(s, `killed by ${v.person}`); }
     }
   }
 }

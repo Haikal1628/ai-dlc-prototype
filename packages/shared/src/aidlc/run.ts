@@ -81,6 +81,8 @@ export interface RunState {
   reviewSha: string | null;
   /** G2 approvals so far, for the commit in reviewSha (a high-risk run needs Policy.highRiskApprovals). */
   g2Approvals: { person: string; at: number; sha: string | null }[];
+  /** A step was interrupted with its cost unknown: the run's cost is a lower bound, never shown as exact. */
+  costLowerBound: boolean;
   log: LogEv[];
 }
 
@@ -92,7 +94,7 @@ export function newRun(i: { id: number; title: string; text: string; requester: 
     id: i.id, title: i.title.trim(), text: i.text.trim(), requester: i.requester, created: i.at, stage: "intake", at: i.at, triage: null,
     ci: 0, reworks: 0, replans: 0, replanning: false, totals: { ci: 0, reworks: 0, replans: 0 }, verdict: null, parkCause: null, blockedBy: null,
     escalated: false, question: null, resume: null, from: null, closed: false, models: { ...(i.models ?? NOT_RECORDED) },
-    policyVersion: (i.policy ?? POLICY).version, baselineVersion: null, reviewSha: null, g2Approvals: [],
+    policyVersion: (i.policy ?? POLICY).version, baselineVersion: null, reviewSha: null, g2Approvals: [], costLowerBound: false,
     log: [{ actor: "Owner", person: i.requester, title: "Request sent", text: "Title and description sent to the Orchestrator.", at: i.at }],
   };
 }
@@ -189,6 +191,8 @@ export function limits(r: RunState, p: Policy = POLICY): { ci: Limit; rework: Li
   };
 }
 export const runCost = (r: RunState) => r.log.reduce((n, e) => n + (e.cost ?? 0), 0);
+/** The run's cost as text: "at least" when a step was interrupted with its cost unknown. */
+export const runCostText = (r: RunState) => `${r.costLowerBound ? "at least " : ""}$${runCost(r).toFixed(2)}`;
 
 export type StatusKind = "working" | "waiting" | "parked" | "done" | "rejected";
 export function status(r: RunState): { kind: StatusKind; label: string } {
@@ -386,6 +390,24 @@ export function gateTimeout<R extends RunState>(r: R, at: number): R {
   if (!g) return r;
   if (!r.escalated) return add({ ...r, escalated: true }, ev("Orchestrator", `${g[0]} escalated`, `${g[0]} waited past its time; the project Admin may now decide too. It is never approved by itself.`, at));
   return park(r, g[1], at, g[2]);
+}
+
+/**
+ * A step that was applied to git but whose record was never saved (the store went away in between): the Orchestrator undid
+ * the unrecorded commits and runs the step again. The lost call's cost stays on the run (TR-05, TR-06): never hidden.
+ */
+export function stepRetried<R extends RunState>(r: R, at: number, lost: number, commits: number): R {
+  return add(r, ev("Orchestrator", "Step retried",
+    `A step was applied to git but its record was not saved. ${commits} unrecorded commit${commits === 1 ? " was" : "s were"} undone and the step runs again. Both attempts count in the run's cost (${usd(lost)} lost).`, at, { cost: lost }));
+}
+
+/**
+ * An agent step saved as started and never saved as finished, with nothing of it in git: its cost is unknown, so the run's
+ * cost becomes a lower bound (design ruling E5.2b). The step runs again.
+ */
+export function stepInterrupted<R extends RunState>(r: R, at: number, agent: Agent, attempt: number): R {
+  return add({ ...r, costLowerBound: true }, ev("Orchestrator", "Step interrupted, cost unknown",
+    `${agent}, attempt ${attempt}, started but its result was never recorded. Nothing of it reached git. Its cost is unknown, so the run's cost is shown as a lower bound. The step runs again.`, at));
 }
 
 /**

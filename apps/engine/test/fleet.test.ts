@@ -1,5 +1,5 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
 import type { Viewer } from "@starterkit/shared/aidlc/run";
 import type { Agents } from "../src/agents";
@@ -30,7 +30,6 @@ async function fleetOf(name: string, projects: string[], cap: number, agents: ()
   for (const p of projects) fleet.add(p, await freshProject(`${name}-${p}`));
   return fleet;
 }
-const events = (dir: string, id: number) => readFileSync(path.join(dir, `.aidlc/runs/${id}/events.jsonl`), "utf8");
 
 describe("fleet: parallel runs across projects (level 1)", () => {
   test("runs of three projects advance at the same time, each in its own working copy, with no cross-talk", async () => {
@@ -67,7 +66,11 @@ describe("fleet: parallel runs across projects (level 1)", () => {
     expect(s.seen.max).toBeLessThanOrEqual(2);
     expect(activeMax).toBe(2);
     expect(queuedSeen).toBeGreaterThanOrEqual(1);
-    const queuedRuns = ["a", "b", "c"].filter((p) => events(fleet.dir(p), fleet.runsOf(p)[0]!).includes("\"title\":\"Queued\""));
+    const queued = await Promise.all(["a", "b", "c"].map(async (p) => {
+      const id = (await fleet.runsOf(p))[0]!;
+      return (await fleet.with(p, (e) => e.since(id, {}))).events.some((e) => e.title === "Queued" && e.kind === "queue");
+    }));
+    const queuedRuns = queued.filter(Boolean);
     expect(queuedRuns.length).toBeGreaterThanOrEqual(1);
   });
 

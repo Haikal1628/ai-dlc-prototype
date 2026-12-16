@@ -200,13 +200,16 @@ describe("engine: gate, kill switch and the event log", () => {
     await expect(engine.submit(RINA_OWNER, LIGHT.title, LIGHT.text)).rejects.toThrow(/kill switch/i);
   });
 
-  test("events.jsonl holds every log entry plus each CI command and Builder edit, all valid schema-2 lines with source and basis", async () => {
+  test("the event log holds every log entry plus each CI command and Builder edit, all valid schema-2 lines with source and basis", async () => {
     const { dir, engine } = await setup("events");
     const r = await drive(engine, (await engine.submit(RINA_OWNER, LIGHT.title, LIGHT.text)).id);
-    const lines = readFileSync(path.join(dir, ".aidlc/runs/1/events.jsonl"), "utf8").trim().split("\n").map((l) => parseEvent(JSON.parse(l)));
+    // The store holds every event; the copy exported beside the evidence bundle at G2 holds those up to then.
+    const lines = (await engine.since(1, {})).events.map((e) => parseEvent(JSON.parse(JSON.stringify(e))));
     expect(lines.every((e) => e !== null)).toBe(true);
     expect(lines.map((e) => e!.seq)).toEqual(lines.map((_, i) => i + 1));
-    expect(lines.filter((e) => e!.kind === "step" || e!.kind === "decision")).toHaveLength(r.log.length);
+    // "Step started" marks are store events only (saved before each agent call), not run log entries.
+    expect(lines.filter((e) => (e!.kind === "step" || e!.kind === "decision") && e!.title !== "Step started")).toHaveLength(r.log.length);
+    expect(lines.filter((e) => e!.title === "Step started").length).toBeGreaterThanOrEqual(2);
     expect(lines.some((e) => e!.kind === "command" && e!.command === "bun test" && e!.exit === 0)).toBe(true);
     expect(lines.some((e) => e!.kind === "edit" && e!.actor === "Builder" && !!e!.file)).toBe(true);
     expect(lines.some((e) => e!.kind === "apply")).toBe(true);

@@ -129,7 +129,9 @@ async function runFleet(pos: string[], opt: Record<string, string>, makeAgents: 
       const t0 = performance.now();
       const names = pairs.map(([n]) => n);
       const runs = await fleet.advanceAll();
-      for (const r of runs) console.log(line(names.find((n) => fleet.runsOf(n).includes(r.id)) ?? "?", r));
+      const owner = new Map<number, string>();
+      for (const n of names) for (const id of await fleet.runsOf(n)) owner.set(id, n);
+      for (const r of runs) console.log(line(owner.get(r.id) ?? "?", r));
       console.log(`Wall time: ${Math.round((performance.now() - t0) / 1000)} s`);
       return 0;
     }

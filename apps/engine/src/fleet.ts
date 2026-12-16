@@ -77,7 +77,7 @@ export class Fleet {
     return e;
   }
   dir(name: string): string { return this.entry(name).dir; }
-  runsOf(name: string): number[] { return this.entry(name).engine.runs(); }
+  runsOf(name: string): Promise<number[]> { return this.entry(name).engine.runs(); }
   queued(): string[] { return [...this.queuedRuns]; }
   active(): string[] { return [...this.activeRuns]; }
 
@@ -119,7 +119,7 @@ export class Fleet {
   async advanceAll(): Promise<RunState[]> {
     const per = await Promise.all([...this.engines.keys()].map(async (p) => {
       const out: RunState[] = [];
-      for (const id of this.runsOf(p)) {
+      for (const id of await this.runsOf(p)) {
         const r = await this.entry(p).engine.peek(id);
         out.push(ENDED.includes(r.stage) ? r : await this.advance(p, id));
       }
@@ -133,9 +133,9 @@ export class Fleet {
     writeFileSync(this.killFile, `${v.person}: ${reason}\n`);
     await Promise.all([...this.engines.keys()].map((p) => this.with(p, (e) => e.killAll(v, reason))));
   }
-  /** A cross-project view the web Home can read: every value read from the run branches, without checking them out. */
+  /** A cross-project view the web Home can read: every value read from the stores, without touching git. */
   async summary(): Promise<FleetSummary> {
-    const runs = (await Promise.all([...this.engines.keys()].map((p) => Promise.all(this.runsOf(p).map((id) => this.entry(p).engine.peek(id)))))).flat();
+    const runs = (await Promise.all([...this.engines.keys()].map((p) => this.runsOf(p).then((ids) => Promise.all(ids.map((id) => this.entry(p).engine.peek(id))))))).flat();
     const byStage: Partial<Record<Stage, number>> = {};
     for (const r of runs) byStage[r.stage] = (byStage[r.stage] ?? 0) + 1;
     return {

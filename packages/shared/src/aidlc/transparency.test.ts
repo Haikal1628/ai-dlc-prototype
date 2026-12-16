@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_SCHEMA_VERSION, eventsSince, makeEvent, parseEvent, readEvents, toEvents } from "./events";
 import {
-  POLICY, buildReady, ciResult, decideG1, gateFailed, gateTimeout, intakeDone, kill, newRun, planReady, qaResult, triaged, type RunState, type Viewer,
+  POLICY, buildReady, ciResult, decideG1, runCost, stepRetried, gateFailed, gateTimeout, intakeDone, kill, newRun, planReady, qaResult, triaged, type RunState, type Viewer,
 } from "./run";
 import { statusLine } from "./status";
 
@@ -99,5 +99,14 @@ describe("event schema v2", () => {
     expect(eventsSince(evs, { at: T + 2000 }).map((e) => e.seq)).toEqual([3, 4]);
     expect(eventsSince(evs, { seq: 1 }).map((e) => e.seq)).toEqual([2, 3, 4]);
     expect(eventsSince(evs, {})).toHaveLength(4);
+  });
+});
+
+describe("a retried step is never hidden", () => {
+  it("logs the lost call's cost on the run, as system evidence", () => {
+    const r = stepRetried(atCi(), T, 0.25, 1);
+    expect(r.log.at(-1)).toMatchObject({ actor: "Orchestrator", title: "Step retried", cost: 0.25 });
+    expect(runCost(r)).toBeCloseTo(runCost(atCi()) + 0.25);
+    expect(toEvents(r).at(-1)).toMatchObject({ source: "system", basis: "evidence" });
   });
 });
