@@ -1,6 +1,6 @@
 export type Action = "view" | "create" | "edit" | "delete" | "manage" | "publish" | "test" | "debug" | "generate" | "download" | "download_full" | "deliver" | "destination_manage";
 
-export const MODULES: { key: "user" | "role" | "permission" | "audit" | "project" | "space" | "workflow" | "integration" | "member" | "report" | "mapping"; scope: "app" | "space"; actions: Action[] }[] = [
+export const MODULES: { key: "user" | "role" | "permission" | "audit" | "project" | "space" | "workflow" | "integration" | "member" | "report" | "mapping" | "aidlc"; scope: "app" | "space"; actions: Action[] }[] = [
   { key: "user", scope: "app", actions: ["view", "create", "edit", "delete"] },
   { key: "role", scope: "app", actions: ["view", "create", "edit", "delete"] },
   { key: "permission", scope: "app", actions: ["view", "create"] },
@@ -15,6 +15,8 @@ export const MODULES: { key: "user" | "role" | "permission" | "audit" | "project
   { key: "member", scope: "space", actions: ["manage"] },
   { key: "report", scope: "space", actions: ["view", "edit", "generate", "download", "download_full", "deliver", "destination_manage"] },
   { key: "mapping", scope: "space", actions: ["view", "edit", "publish", "test"] },
+  /** `aidlc.view` reads the space's AI-DLC project and runs; `aidlc.manage` changes its settings and the kill switch (DEC-066). Decisions follow the PRD roles, not these. */
+  { key: "aidlc", scope: "space", actions: ["view", "manage"] },
 ];
 
 export type PermissionName =
@@ -28,6 +30,7 @@ export type PermissionName =
   | "integration.view" | "integration.manage" | "integration.debug"
   | "mapping.view" | "mapping.edit" | "mapping.publish" | "mapping.test"
   | "member.manage"
+  | "aidlc.view" | "aidlc.manage"
   | "report.view" | "report.edit" | "report.generate" | "report.download" | "report.download_full" | "report.deliver" | "report.destination_manage";
 
 export type SpacePermission = string;

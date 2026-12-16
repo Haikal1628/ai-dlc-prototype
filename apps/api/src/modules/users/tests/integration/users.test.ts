@@ -161,7 +161,7 @@ describe("GET /v1/users", () => {
 });
 
 describe("GET /v1/users/roles", () => {
-  const seededNames = ["Admin", "Approver", "Maker", "Space admin", "Space checker", "Space maker", "Space viewer", "Superadmin", "Viewer"];
+  const seededNames = ["Admin", "AI-DLC observer", "AI-DLC product owner", "AI-DLC project admin", "AI-DLC requester", "AI-DLC tech lead", "Approver", "Maker", "Space admin", "Space checker", "Space maker", "Space viewer", "Superadmin", "Viewer"];
   const options = (qs = "", token?: string) => call("GET", `/v1/users/roles?${qs}`, { token });
   it("pages role options { id, name } by name with user.view and needs a session", async () => {
     expect((await options()).status).toBe(401);

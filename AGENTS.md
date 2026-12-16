@@ -253,7 +253,7 @@ update the table; `apps/web/src/test/api-contract.test.ts` fails on schema drift
 - Paging query: `page` 1–1000 (deeper is 400), `pageSize` 15, 25, 50 or 100 (default 15), `q`, `sort` (`field` or `-field`, whitelisted per endpoint with `sortParam`); answer `{ items, total, page, pageSize, totalCapped? }`. No endpoint answers an unbounded array. (`packages/shared/src/contracts/common.ts`, `paging.ts`)
 - Bulk answer: `{ done: string[]; skipped: { id, code }[] }`; only `done` rows reach the activity log. (`users.test.ts` "bulk deactivate with self and a Superadmin skips both with codes, logs only done ids")
 - Answers send `Cache-Control: no-store`. (`kernel/errors.ts`, `kernel/plugins/context.ts`, `test/app.test.ts`)
-- Permissions: `user.{view,create,edit,delete}`, `role.{view,create,edit,delete}`, `permission.{view,create}`, `audit.view`, `project.{view,create,edit,delete}`, `space.{view,manage}`, `workflow.{view,manage}`, `integration.{view,manage,debug}`; catalog in `packages/shared/src/permissions.ts`; a module's other actions imply its `view` (`withViews`). (`rbac.test.ts` "a module's view comes with its other actions")
+- Permissions: `user.{view,create,edit,delete}`, `role.{view,create,edit,delete}`, `permission.{view,create}`, `audit.view`, `project.{view,create,edit,delete}`, `space.{view,manage}`, `workflow.{view,manage}`, `integration.{view,manage,debug}`, and space-scoped `aidlc.{view,manage}` (DEC-066: the five `aidlc_*` space roles carry them, `packages/shared/src/aidlc/space-roles.ts`, `modules/aidlc/tests/integration/roles.test.ts`); catalog in `packages/shared/src/permissions.ts`; a module's other actions imply its `view` (`withViews`). (`rbac.test.ts` "a module's view comes with its other actions")
 
 ### Route order and helpers
 
