@@ -472,7 +472,25 @@ function dynamicSsrCalls(fs: F[]): string[] {
 const dynamicSsrViolations = (fs: F[], allowed: Record<string, string> = SSR_DYNAMIC_ALLOWED) =>
   dynamicSsrCalls(fs).filter((c) => !(c in allowed)).map((c) => `${c}: pass ssr: false (or allowlist it with a reason)`);
 
+/** The phone and tablet specs never visit a desktop-only page (DEC-066): no `/aidlc` literal, and a spec that walks `NAV` drops them through `desktopOnly`. */
+const RESPONSIVE_SPECS = ["tests/e2e/responsive.spec.ts", "tests/e2e/responsive-data.spec.ts"];
+const desktopOnlyViolations = (specs: { r: string; src: string }[]) => specs.flatMap(({ r, src }) => [
+  ...(/["'`]\/aidlc\b/.test(src) ? [`${r}: lists a desktop-only /aidlc page`] : []),
+  ...(/\bNAV\b/.test(src) && !/\bdesktopOnly\(/.test(src) ? [`${r}: walks NAV without dropping desktop-only pages (desktopOnly)`] : []),
+]);
+
 describe("architecture", () => {
+  it("the phone and tablet specs never visit a desktop-only page (/aidlc, DEC-066)", () => {
+    const specs = RESPONSIVE_SPECS.map((r) => ({ r, src: read(path.join(REPO, "apps/web", r)) }));
+    expect(desktopOnlyViolations(specs)).toEqual([]);
+  });
+
+  it("fixture: a desktop-only page listed, or NAV walked without desktopOnly, is caught", () => {
+    expect(desktopOnlyViolations([{ r: "a.spec.ts", src: 'const P = ["/users", "/aidlc/requests"];' }])).toHaveLength(1);
+    expect(desktopOnlyViolations([{ r: "b.spec.ts", src: "const P = NAV.map((n) => n.href);" }])).toHaveLength(1);
+    expect(desktopOnlyViolations([{ r: "c.spec.ts", src: "const P = NAV.map((n) => n.href).filter((p) => !desktopOnly(p));" }])).toEqual([]);
+  });
+
   it("inner scroll areas use the quiet scrollbar (scroll-quiet next to overflow-*-auto)", () => {
     expect(scrollViolations(files)).toEqual([]);
   });
