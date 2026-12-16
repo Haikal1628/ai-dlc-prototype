@@ -51,9 +51,10 @@ export interface SetAside { files: { path: string; lines: number }[]; sha256: st
  * declared it blind (QA's verdict not read first), and the seq of the verdict event it judged. "acGap": a defect the
  * acceptance criteria did not cover (the Planner's miss); "qaMissed": a defect the criteria covered and QA passed anyway.
  */
-export type ReviewLabel = "confirmed" | "acGap" | "qaMissed";
-export const REVIEW_LABELS: readonly ReviewLabel[] = ["confirmed", "acGap", "qaMissed"];
-export const REVIEW_TEXT: Record<ReviewLabel, string> = { confirmed: "Confirmed: no defect found", acGap: "Defect: acceptance criteria gap", qaMissed: "Defect: QA missed" };
+/** "retracted" withdraws the reviewer's earlier review of the same verdict: that verdict drops out of the metrics; the log keeps both. */
+export type ReviewLabel = "confirmed" | "acGap" | "qaMissed" | "retracted";
+export const REVIEW_LABELS: readonly ReviewLabel[] = ["confirmed", "acGap", "qaMissed", "retracted"];
+export const REVIEW_TEXT: Record<ReviewLabel, string> = { confirmed: "Confirmed: no defect found", acGap: "Defect: acceptance criteria gap", qaMissed: "Defect: QA missed", retracted: "Retracted: the earlier review of this verdict is withdrawn" };
 export interface Review { label: ReviewLabel; blind: boolean; verdictSeq: number }
 export interface Triage { path: Path; risk: Risk; rule: string }
 export interface Question { text: string; options: string[]; blocking: boolean; answer?: string }

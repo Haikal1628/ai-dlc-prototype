@@ -73,6 +73,15 @@ describe("metrics from event logs (PRD 11.1)", () => {
     r = humanReview(r, { person: "Fajar", role: "Approver" }, { label: "acGap", blind: true, note: "" }, T + 30 * MIN)!;
     expect(computeMetrics([log(r)]).total.acGap).toEqual({ reviews: 2, gaps: 1, rate: 0.5 });
   });
+  it("a 'retracted' review by the same reviewer of the same verdict takes that review out of the metrics; the log keeps both", () => {
+    let r = review(merged(1), "acGap");
+    r = review(r, "retracted", true, "Bound to the wrong verdict.");
+    const m = computeMetrics([log(r)]).total;
+    expect(m.acGap).toEqual({ reviews: 0, gaps: 0, rate: null });
+    expect(m.qa.labelled).toBe(0);
+    expect(toEvents(r).filter((e) => e.review).map((e) => e.review!.label)).toEqual(["acGap", "retracted"]);
+    expect(r.log.at(-1)?.text).toMatch(/^Retracted/);
+  });
   it("a review is an Approver's, after QA judged: an Owner never labels, a run with no verdict is refused", () => {
     expect(humanReview(merged(1), { person: "Rina", role: "Owner" }, { label: "confirmed", blind: true, note: "" }, T)).toBeNull();
     const building = buildReady(triaged(intakeDone(newRun({ id: 9, ...LIGHT, requester: "Rina", at: T }), T), T), T, M(0));

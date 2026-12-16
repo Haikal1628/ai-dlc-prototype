@@ -65,7 +65,7 @@ function measure(logs: RunLog[]): Metrics {
     const latest = new Map<string, RunEvent>();
     for (const e of r.events) if (e.review) latest.set(`${e.review.verdictSeq}\u0000${e.person ?? ""}`, e);
     for (const e of latest.values()) {
-      if (!e.review) continue;
+      if (!e.review || e.review.label === "retracted") continue;
       acGap.reviews++;
       if (e.review.label === "acGap") { acGap.gaps++; continue; }
       const judged = r.events.find((x) => x.seq === e.review!.verdictSeq && x.title.startsWith("QA verdict: "));
