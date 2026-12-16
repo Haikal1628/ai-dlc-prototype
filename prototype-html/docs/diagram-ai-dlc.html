@@ -1,0 +1,575 @@
+<meta charset="utf-8">
+<title>AI-DLC Blueprint</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=Instrument+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: satu kolom dokumen teknis; diagram pipeline = grid 6 tahap dengan baris gate di atas; alur Blueprint B = timeline vertikal */
+:root{
+  --bg:#F4F6F9; --surface:#FFFFFF; --fg:#16222E; --muted:#586879; --line:#D5DCE5;
+  --ai:#1F5FD0; --ai-bg:#E6EEFB; --human:#9A5B00; --human-bg:#FFF0D1; --ok:#1E7A4C; --ok-bg:#E2F3E9; --bad:#B3261E; --bad-bg:#FBE7E5;
+  --font-display:"Archivo","Instrument Sans",system-ui,sans-serif;
+  --font-body:"Instrument Sans","Segoe UI",system-ui,sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0F151C; --surface:#171F29; --fg:#E6ECF3; --muted:#9AA9BA; --line:#2C3846;
+  --ai:#7AA8F5; --ai-bg:#1B2A47; --human:#F0B855; --human-bg:#3A2A0E; --ok:#5FCB93; --ok-bg:#13312A; --bad:#F28B82; --bad-bg:#3D1A17;
+  color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#0F151C; --surface:#171F29; --fg:#E6ECF3; --muted:#9AA9BA; --line:#2C3846;
+  --ai:#7AA8F5; --ai-bg:#1B2A47; --human:#F0B855; --human-bg:#3A2A0E; --ok:#5FCB93; --ok-bg:#13312A; --bad:#F28B82; --bad-bg:#3D1A17;
+  color-scheme:dark }
+
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px 64px}
+.page{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-family:var(--font-display);text-wrap:balance;line-height:1.2}
+h1{font-size:clamp(26px,4vw,40px);margin:0}
+h2{font-size:22px;margin:0}
+h3{font-size:16px;margin:0}
+p{margin:0}
+code{font-family:var(--font-mono);font-size:.9em;background:var(--ai-bg);color:var(--ai);padding:1px 5px;border-radius:4px;word-break:break-word}
+.toc{display:flex;flex-wrap:wrap;gap:4px 6px;margin-bottom:14px}
+.toc a{font-size:12px;text-decoration:none;padding:3px 8px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--fg)}
+.toc a:hover,.toc a:focus-visible{border-color:var(--ai);color:var(--ai)}
+header.top{display:flex;flex-direction:column;gap:10px;padding-block:8px 22px;border-bottom:2px solid var(--fg);margin-bottom:28px}
+.eyebrow{font-family:var(--font-mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.lead{max-width:68ch;color:var(--muted);font-size:16px}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.legend span{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+section{display:flex;flex-direction:column;gap:14px;margin-bottom:44px}
+.sec-head{display:flex;flex-direction:column;gap:4px}
+.sec-head .sub{color:var(--muted);max-width:75ch}
+.note{font-size:13px;color:var(--muted);border-left:3px solid var(--line);padding:4px 0 4px 12px;max-width:85ch}
+
+/* pipeline */
+.pipe{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;overflow-x:auto;padding-bottom:4px}
+.gates{grid-column:1/-1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:-4px}
+.gate{grid-column:span 1;background:var(--human-bg);color:var(--human);border:1px solid var(--human);border-radius:6px;padding:6px 8px;font-size:12px;font-weight:600;text-align:center}
+.gate b{display:block;font-family:var(--font-display);font-size:14px}
+.gate.g1{grid-column:3}.gate.g2{grid-column:5}.gate.g3{grid-column:6}
+.stage{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.stage.has-gate{border-color:var(--human);box-shadow:inset 0 3px 0 var(--human)}
+.stage-head{display:flex;align-items:baseline;gap:6px}
+.stage-head .num{font-family:var(--font-mono);color:var(--muted);font-size:12px}
+.stage-head h3{font-size:15px}
+.stage dl{display:flex;flex-direction:column;gap:6px;margin:0;font-size:13px}
+.stage dt{font-family:var(--font-mono);font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.stage dd{margin:0}
+.stage dd.agent{color:var(--ai);font-weight:600}
+.status{margin-top:auto;align-self:flex-start;font-size:11.5px;font-weight:600;padding:3px 8px;border-radius:999px}
+.status.full{background:var(--ai-bg);color:var(--ai)}
+.status.part{background:var(--human-bg);color:var(--human)}
+.stage.has-gate .status{background:var(--human-bg);color:var(--human)}
+.loop{grid-column:1/-1;text-align:center;font-size:12.5px;color:var(--muted);border-top:1px dashed var(--line);padding-top:8px}
+.loop b{color:var(--fg)}
+
+/* flow timeline (Blueprint B) */
+.flow{list-style:none;margin:0;padding:0 0 0 22px;display:flex;flex-direction:column;gap:0;position:relative}
+.flow::before{content:"";position:absolute;left:7px;top:10px;bottom:10px;width:2px;background:var(--line)}
+.flow li{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:8px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.flow li::before{content:"";position:absolute;left:-19px;top:14px;width:12px;height:12px;border-radius:50%;background:var(--ai);border:2px solid var(--bg)}
+.flow li.human{border-color:var(--human);background:var(--human-bg)}
+.flow li.human::before{background:var(--human)}
+.flow li.ci::before{background:var(--ok)}
+.flow li.gate{font-weight:600}
+.flow .who{font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.flow li.human .who{color:var(--human)}
+.flow .d{font-size:13.5px;color:var(--muted)}
+.flow li.human .d{color:inherit}
+
+/* generic bits */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card.rec{border-color:var(--ai);box-shadow:inset 0 3px 0 var(--ai)}
+.card.warn{border-color:var(--bad);background:var(--bad-bg)}
+.card ul,.plain{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:3px}
+.card li,.plain li{font-size:13.5px}
+.procon{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.procon h4{margin:0;font-size:12px;font-family:var(--font-mono);letter-spacing:.06em;text-transform:uppercase}
+.procon .p h4{color:var(--ok)}.procon .k h4{color:var(--bad)}
+.tag{display:inline-block;font-family:var(--font-mono);font-size:11px;padding:2px 7px;border-radius:4px;background:var(--ai-bg);color:var(--ai);align-self:flex-start}
+.tag.h{background:var(--human-bg);color:var(--human)}
+.tag.g{background:var(--ok-bg);color:var(--ok)}
+pre{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px;font-family:var(--font-mono);font-size:12.5px;line-height:1.6;overflow-x:auto;white-space:pre}
+pre .c{color:var(--muted)}
+pre code{background:none;color:inherit;padding:0}
+pre .h{color:var(--human)} pre .a{color:var(--ai)}
+.tbl{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13.5px;background:var(--surface)}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--bg)}
+td b.h{color:var(--human)}
+.st{font-weight:600;white-space:nowrap}
+.st.y{color:var(--ok)}.st.m{color:var(--human)}.st.n{color:var(--bad)}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.tile .n{font-family:var(--font-display);font-size:26px;font-variant-numeric:tabular-nums;color:var(--ai)}
+.tile .l{font-size:13px;color:var(--muted)}
+.tri{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:8px;align-items:center}
+.tri .t{background:var(--bad-bg);color:var(--bad);border:1px solid var(--bad);border-radius:6px;padding:10px;text-align:center;font-weight:600;font-size:14px}
+.tri .plus{color:var(--bad);font-size:18px}
+footer{font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px}
+
+@media (max-width:1100px){
+  .pipe{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .gates{display:none}
+  .grid3{grid-template-columns:1fr}
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tri{grid-template-columns:1fr}
+  .tri .plus{text-align:center}
+}
+@media (max-width:720px){
+  .pipe{grid-template-columns:1fr}
+  .grid2{grid-template-columns:1fr}
+  .procon{grid-template-columns:1fr}
+  .tiles{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:no-preference){ a{transition:color .15s} }
+a{color:var(--ai)} a:focus-visible{outline:2px solid var(--ai);outline-offset:2px}
+</style>
+
+<div class="page">
+<nav class="toc" aria-label="Daftar isi"><a href="#pipeline">1 Enam tahap</a><a href="#gates">2 Gate</a><a href="#handoff">3 Handoff</a><a href="#clarify">4 Klarifikasi</a><a href="#orch">5 Orkestrasi</a><a href="#quality">6 Quality gates</a><a href="#security">7 Keamanan</a><a href="#deploy">8 Deploy</a><a href="#bp-b">9 Blueprint B</a><a href="#bp-a">10 Blueprint A</a><a href="#bp-c">11 Blueprint C</a><a href="#compare">12 Perbandingan</a><a href="#stack">13 Stack MVP</a><a href="#roadmap">14 Roadmap</a><a href="#evidence">15 Bukti</a><a href="#open">16 Pertanyaan terbuka</a></nav>
+<header class="top">
+  <span class="eyebrow">Riset lanskap &amp; blueprint · Desember 2026 · dari dokumen riset AI-DLC Fully Agentic</span>
+  <h1>Blueprint AI-DLC Fully Agentic</h1>
+  <p class="lead">Pipelinenya adalah <b>state machine yang digerakkan artefak di repo</b> (spec-driven) dengan <b>3 gate manusia berbasis risiko</b>, bukan segerombolan agent yang mengobrol bebas. Manusia hanya menjawab pertanyaan dan menyetujui; sisanya dikerjakan agent dan dinilai CI.</p>
+  <div class="legend">
+    <span><i style="background:var(--ai)"></i> Biru: AI / agent</span>
+    <span><i style="background:var(--human)"></i> Kuning: keputusan manusia</span>
+    <span><i style="background:var(--ok)"></i> Hijau: terverifikasi otomatis (CI)</span>
+    <span><i style="background:var(--bad)"></i> Merah: risiko / batas</span>
+  </div>
+</header>
+
+<section id="pipeline">
+  <div class="sec-head">
+    <span class="eyebrow">1 · Desain per tahap</span>
+    <h2>Enam tahap, tiga gate</h2>
+    <p class="sub">Setiap tahap punya agent, input, dan artefak keluaran yang jelas. Gate manusia (kuning) hanya ada di tiga titik. Alur berjalan dari kiri ke kanan; garis putus-putus di bawah adalah loop kembali ke Intake.</p>
+  </div>
+  <div class="pipe">
+    <div class="gates">
+      <div class="gate g1"><b>G1</b>Setujui spec / plan</div>
+      <div class="gate g2"><b>G2</b>Merge PR</div>
+      <div class="gate g3"><b>G3</b>Deploy prod (high risk)</div>
+    </div>
+
+    <article class="stage">
+      <div class="stage-head"><span class="num">01</span><h3>Request / intake</h3></div>
+      <dl>
+        <dt>Agent</dt><dd class="agent">Intake agent</dd>
+        <dt>Input</dt><dd>Pesan chat, issue, email, bug report</dd>
+        <dt>Output</dt><dd><code>request.md</code> / issue terstruktur: problem, user, urgensi, link bukti; label tipe (feature/bug/chore) dan risk tier awal</dd>
+        <dt>Tools</dt><dd>Gateway Slack/Telegram, MCP GitHub Issues / Linear / Jira</dd>
+        <dt>Manusia</dt><dd>Tidak ada (opsional konfirmasi ringkasan)</dd>
+      </dl>
+      <span class="status full">Otonom</span>
+    </article>
+
+    <article class="stage">
+      <div class="stage-head"><span class="num">02</span><h3>Grooming</h3></div>
+      <dl>
+        <dt>Agent</dt><dd class="agent">Product/grooming agent + subagent codebase explorer (read-only)</dd>
+        <dt>Input</dt><dd>Request + konteks repo, PRD lama, analytics</dd>
+        <dt>Output</dt><dd>Pertanyaan klarifikasi, jawaban, asumsi tercatat, acceptance criteria (Given/When/Then), estimasi ukuran, keputusan split / kill / proceed</dd>
+        <dt>Tools</dt><dd><code>clarify</code> / question queue, code search, docs</dd>
+        <dt>Manusia</dt><dd>Menjawab pertanyaan (async, ada default)</dd>
+      </dl>
+      <span class="status full">Otonom untuk pertanyaan &amp; AC; keputusan prioritas bisnis tetap manusia</span>
+    </article>
+
+    <article class="stage has-gate">
+      <div class="stage-head"><span class="num">03</span><h3>PRD + tech spec</h3></div>
+      <dl>
+        <dt>Agent</dt><dd class="agent">PRD writer (PM) → Architect / planner</dd>
+        <dt>Input</dt><dd>Request + AC + jawaban</dd>
+        <dt>Output</dt><dd><code>spec.md</code>/PRD (what &amp; why), <code>plan.md</code> (arsitektur, data model, API contract, NFR, risiko), <code>tasks.md</code> (task kecil yang bisa dites terpisah)</dd>
+        <dt>Tools</dt><dd>Template Spec Kit / BMAD, ADR, diagram</dd>
+        <dt>Manusia</dt><dd><b class="h">Gate 1: approve spec / plan (wajib untuk feature; opsional untuk bugfix kecil)</b></dd>
+      </dl>
+      <span class="status part">Draft otonom, approval manusia</span>
+    </article>
+
+    <article class="stage">
+      <div class="stage-head"><span class="num">04</span><h3>Development</h3></div>
+      <dl>
+        <dt>Agent</dt><dd class="agent">Coder agent per task + reviewer agent</dd>
+        <dt>Input</dt><dd><code>tasks.md</code> + <code>AGENTS.md</code> / <code>CLAUDE.md</code></dd>
+        <dt>Output</dt><dd>Branch + PR per task/fitur, deskripsi PR yang menautkan ke spec, test baru</dd>
+        <dt>Tools</dt><dd>Claude Code / Codex / Copilot agent, sandbox ephemeral, MCP (DB schema, docs), linters</dd>
+        <dt>Manusia</dt><dd>Tidak saat coding; review di G2</dd>
+      </dl>
+      <span class="status full">Otonom untuk task kecil–menengah</span>
+    </article>
+
+    <article class="stage has-gate">
+      <div class="stage-head"><span class="num">05</span><h3>Test / QA</h3></div>
+      <dl>
+        <dt>Agent</dt><dd class="agent">QA / test agent + verifier independen</dd>
+        <dt>Input</dt><dd>PR + AC dari spec</dd>
+        <dt>Output</dt><dd>Test plan, unit / integration / E2E tests, laporan "AC → test → hasil", preview env</dd>
+        <dt>Tools</dt><dd>GitHub Actions, Playwright, ephemeral preview env, SAST / secret scanning</dd>
+        <dt>Manusia</dt><dd><b class="h">Gate 2: merge PR (sesuai risk tier)</b></dd>
+      </dl>
+      <span class="status part">Sebagian besar otonom; verifikasi UX fitur besar masih perlu mata manusia</span>
+    </article>
+
+    <article class="stage has-gate">
+      <div class="stage-head"><span class="num">06</span><h3>Deploy &amp; operate</h3></div>
+      <dl>
+        <dt>Agent</dt><dd class="agent">Release agent + SRE / monitor agent</dd>
+        <dt>Input</dt><dd>PR merged + release policy</dd>
+        <dt>Output</dt><dd>Release notes, rollout canary, keputusan promote / rollback, incident ticket</dd>
+        <dt>Tools</dt><dd>Argo Rollouts / Flagger + Prometheus, feature flags, observability</dd>
+        <dt>Manusia</dt><dd><b class="h">Gate 3: hanya risiko tinggi</b></dd>
+      </dl>
+      <span class="status full">Otonom low-risk (canary + auto-rollback)</span>
+    </article>
+
+    <div class="loop"><b>Loop tertutup:</b> SRE agent membuka issue insiden dari alert → kembali ke tahap 01 (intake).</div>
+  </div>
+</section>
+
+<section id="gates">
+  <div class="sec-head">
+    <span class="eyebrow">2 · Penempatan gate</span>
+    <h2>Kapan wajib, kapan otomatis, apa yang dilihat manusia</h2>
+    <p class="sub">Prinsip dokumen: <b>review spec lebih keras daripada review kode</b> (lima menit review spec menghemat berjam-jam review kode hasil generate). Di G2, manusia melihat <b>evidence</b>, bukan cuma diff.</p>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>Gate</th><th>Wajib</th><th>Bisa otomatis</th><th>Yang dilihat manusia</th></tr></thead>
+    <tbody>
+      <tr><td><b class="h">G1</b> Spec / PRD approve</td><td>Selalu untuk feature; opsional untuk bugfix kecil</td><td>Chore, dependency bump, bugfix dengan reproduksi jelas</td><td>Ringkasan 1 halaman: problem, AC, asumsi yang di-default, risiko, estimasi biaya agent</td></tr>
+      <tr><td><b class="h">G2</b> Merge PR</td><td>Risk tier med/high; perubahan ke auth, payment, infra, schema</td><td>Low tier + CI hijau + review agent lolos + diff kecil + coverage AC lengkap</td><td>Diff + "AC → test evidence" + catatan reviewer agent</td></tr>
+      <tr><td><b class="h">G3</b> Deploy prod</td><td>High tier, migrasi data, perubahan irreversible</td><td>Low/med tier lewat canary dengan auto-rollback</td><td>Dashboard canary + rencana rollback</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="handoff">
+  <div class="sec-head">
+    <span class="eyebrow">3 · Handoff antar agent</span>
+    <h2>Lewat file di repo, bukan chat antar agent</h2>
+    <p class="sub">Ini menjawab dua mode kegagalan MAST: <i>information withholding</i> dan <i>conversation reset</i>. Source of truth = Git (spec, plan, tasks, state file) + issue tracker. Memory agent hanya untuk preferensi dan pelajaran, bukan status pekerjaan.</p>
+  </div>
+  <div class="grid2">
+<pre><code>specs/&lt;id&gt;-&lt;slug&gt;/
+├── <span class="a">request.md</span>        <span class="c">problem, user, urgensi, bukti</span>
+├── <span class="a">questions.md</span>      <span class="c">pertanyaan + jawaban + default yang dipakai</span>
+├── <span class="a">spec.md</span>           <span class="c">what &amp; why</span>
+├── <span class="a">plan.md</span>           <span class="c">arsitektur, data model, API contract, NFR, risiko</span>
+├── <span class="a">tasks.md</span>          <span class="c">task kecil, bisa dites terpisah</span>
+├── <span class="a">test-report.md</span>
+└── <span class="a">release.md</span>
+
+<span class="c"># state file (meniru aidlc-state.md):</span>
+<span class="c"># tahap saat ini, status gate, siapa approve, timestamp</span>
+<span class="c"># → sekaligus jadi audit trail</span></code></pre>
+<pre><code><span class="c"># frontmatter di setiap artefak</span>
+<span class="h">status:</span>      draft | approved
+<span class="h">risk_tier:</span>   low | med | high
+<span class="h">approved_by:</span> &lt;manusia&gt;
+<span class="h">spec_hash:</span>   &lt;hash artefak spec&gt;
+
+<span class="c"># Aturan:</span>
+<span class="c"># agent hilir hanya boleh mulai</span>
+<span class="c"># kalau artefak upstream ber-status</span>
+<span class="c"># "approved".</span></code></pre>
+  </div>
+</section>
+
+<section id="clarify">
+  <div class="sec-head">
+    <span class="eyebrow">4 · Mekanisme "agent bertanya ke manusia"</span>
+    <h2>Gabungan Hermes <code>clarify</code>, Spec Kit <code>/clarify</code>, dan sinyal Temporal</h2>
+  </div>
+  <div class="grid3">
+    <div class="card"><span class="tag">Aturan</span><ul>
+      <li>Maksimal <b>3–5 pertanyaan per putaran</b>, tiap pertanyaan punya opsi jawaban + rekomendasi agent ("saya sarankan B karena …").</li>
+      <li>Tiap pertanyaan punya <b>default aman</b>. Tidak dijawab dalam X jam (contoh: 24 jam untuk grooming) → lanjut dengan default, dicatat sebagai <b>asumsi</b> di <code>questions.md</code>, dan disorot di G1.</li>
+      <li>Semua pertanyaan dan approval masuk ke <b>satu inbox</b> per fitur.</li>
+    </ul></div>
+    <div class="card"><span class="tag h">Blocking vs non-blocking</span><ul>
+      <li><b>Blocking</b>: tidak bisa lanjut tanpa jawaban (aturan bisnis, hal legal). Hanya ini yang menghentikan pipeline.</li>
+      <li><b>Non-blocking</b>: pilihan desain yang bisa di-default.</li>
+      <li>Eskalasi: tidak dijawab → reminder → owner cadangan → kalau masih blocking, task jadi <code>blocked</code>, <b>bukan diam-diam lanjut</b>.</li>
+    </ul></div>
+    <div class="card"><span class="tag g">Wajib bertanya kalau</span><ul>
+      <li>Ada ambiguitas di acceptance criteria.</li>
+      <li>Perubahan menyentuh area berisiko: auth, payment, data migration, PII.</li>
+      <li>Ada konflik antara request dan <code>constitution.md</code> / arsitektur.</li>
+    </ul></div>
+  </div>
+</section>
+
+<section id="orch">
+  <div class="sec-head">
+    <span class="eyebrow">5 · Arsitektur orkestrasi</span>
+    <h2>Makro: state machine. Mikro: satu loop pegang kendali, subagent jadi pekerja</h2>
+    <p class="sub">Studi MAST mencatat failure rate 41–86,7% di 7 framework multi-agent open-source; Cognition menyimpulkan pola yang jalan adalah "one main loop carries state, subagents are stateless workers". Dua agent yang dibuat setara dengan shared memory kehilangan koherensi.</p>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>Makro: pipeline / state machine</h3><ul>
+      <li>Tahap berurutan dan saling bergantung → dimodelkan sebagai state machine eksplisit: workflow Temporal, Hermes Kanban dengan dependency, atau label GitHub.</li>
+      <li>Yang dihindari: "rapat" antar persona agent untuk keputusan mengikat, dan blackboard tanpa pemilik.</li>
+      <li>Paralelisme hanya untuk pekerjaan independen (beberapa task di <code>tasks.md</code> yang tidak saling menyentuh, masing-masing di worktree sendiri). Anthropic: multi-agent ≈ 15× token vs chat.</li>
+    </ul></div>
+    <div class="card"><h3>Mikro: orchestrator–worker</h3><ul>
+      <li>Di dalam satu tahap, satu agent utama memegang konteks dan memanggil subagent <b>read-only / stateless</b> untuk eksplorasi kode, riset, atau menjalankan test.</li>
+      <li>Subagent: scope sempit, tidak memegang state atau memory bersama.</li>
+      <li><code>AGENTS.md</code> / <code>CLAUDE.md</code> di root repo: cara build/test, konvensi, area terlarang, definisi "done".</li>
+      <li><code>SKILL.md</code> = SOP per tahap (<code>write-prd</code>, <code>groom-request</code>, <code>release-canary</code>), portabel antar harness lewat standar agentskills.io.</li>
+      <li>Protokol: MCP untuk tools (least privilege, server write ditandai untrusted). A2A belum perlu di MVP.</li>
+    </ul></div>
+  </div>
+</section>
+
+<section id="quality">
+  <div class="sec-head">
+    <span class="eyebrow">6 · Quality gates otomatis</span>
+    <h2>Supaya G2 bisa ringan</h2>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>Pemeriksaan</th><th>Isi</th><th>Ditegakkan oleh</th></tr></thead>
+    <tbody>
+      <tr><td>Test-first per task</td><td>Setiap task di <code>tasks.md</code> punya test yang bisa dijalankan sendiri</td><td>Prinsip Spec Kit</td></tr>
+      <tr><td>Jangan ubah test untuk meloloskan kode</td><td>Agent boleh mengubah kode, tidak boleh mengubah test yang menilainya</td><td>Hook <code>PreToolUse</code> / <code>CODEOWNERS</code></td></tr>
+      <tr><td>Reviewer agent independen</td><td>Model/vendor berbeda dari coder, konteks bersih, menilai terhadap spec</td><td>CI</td></tr>
+      <tr><td>Static checks</td><td>Lint, type check, SAST, secret scanning, dependency / license scan</td><td>GitHub Actions</td></tr>
+      <tr><td>E2E + preview env</td><td>Playwright di ephemeral preview env, AC → test</td><td>GitHub Actions</td></tr>
+      <tr><td>AC-coverage report</td><td>Setiap AC harus punya test yang lulus sebagai bukti, ditampilkan di PR</td><td>CI</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="security">
+  <div class="sec-head">
+    <span class="eyebrow">7 · Guardrails &amp; keamanan</span>
+    <h2>Risiko #1: prompt injection lewat issue / PR</h2>
+    <p class="sub">Sudah berulang kali terjadi di 2026. <b>Lethal trifecta</b> (Simon Willison) harus dipecah salah satu sudutnya di setiap run.</p>
+  </div>
+  <div class="tri">
+    <div class="t">Akses data privat</div><div class="plus">+</div>
+    <div class="t">Konten untrusted (issue, komentar PR)</div><div class="plus">+</div>
+    <div class="t">Kanal exfiltrasi</div>
+  </div>
+  <div class="card warn"><span class="tag">Insiden yang disebut</span><ul>
+    <li><b>Comment and Control</b> (Aonan Guan dkk.): judul/komentar PR buatan membuat Claude Code Security Review action, Gemini CLI Action, dan Copilot agent membocorkan API key.</li>
+    <li><b>GitLost</b> (Noma Labs, 7 Juli 2026): issue publik membuat GitHub Agentic Workflows membaca repo privat lalu mempostingnya secara publik.</li>
+    <li><b>Clinejection</b> (Adnan Khan, Februari 2026): judul issue memicu rantai serangan ke bot triage sampai paket <code>cline@2.3.0</code> yang tercompromise terbit (GHSA-9ppg-jx86-fqw7; tersedia ±8 jam).</li>
+    <li>GitHub mengakui hidden message di issue sebagai vektor injeksi dan memfilter HTML comment sebelum diteruskan ke Copilot cloud agent.</li>
+  </ul></div>
+  <div class="grid3">
+    <div class="card"><span class="tag">Intake</span><ul>
+      <li>Intake agent yang membaca input publik <b>tidak pegang secret</b> dan <b>tidak punya akses tulis ke repo</b>.</li>
+      <li>Output hanya artefak terstruktur yang divalidasi schema.</li>
+      <li>Workflow agent hanya dipicu label maintainer (mis. <code>agent-ok</code>), bukan oleh siapa pun yang bisa membuka issue.</li>
+    </ul></div>
+    <div class="card"><span class="tag">Coding agent</span><ul>
+      <li>Jalan di sandbox ephemeral dengan network egress allowlist.</li>
+      <li>Token GitHub fine-grained per repo, bukan PAT org-wide.</li>
+      <li>Tidak ada secret produksi.</li>
+    </ul></div>
+    <div class="card"><span class="tag">Release &amp; audit</span><ul>
+      <li>Deploy agent hanya memicu pipeline (GitOps), tanpa kredensial cloud langsung.</li>
+      <li>Audit trail: log semua tool call (hook <code>PostToolUse</code>), artefak, dan keputusan gate.</li>
+      <li>Kontrol biaya: <code>--max-turns</code>, token budget per task, kill switch, alert biaya per fitur.</li>
+    </ul></div>
+  </div>
+</section>
+
+<section id="deploy">
+  <div class="sec-head">
+    <span class="eyebrow">8 · Deploy otonom yang aman</span>
+    <h2>Progressive delivery, rollback deterministik</h2>
+  </div>
+  <div class="card"><ul>
+    <li>Argo Rollouts atau Flagger menggeser trafik bertahap (contoh <b>20% → 50% → 100%</b>), metrik diambil dari Prometheus, <b>rollback otomatis</b> kalau success rate / latency melanggar threshold.</li>
+    <li>Plugin <code>argoproj-labs/rollouts-plugin-metric-ai</code> bisa mendelegasikan analisis canary ke agent AI yang memutuskan promote/rollback dan membuka issue/PR perbaikan.</li>
+    <li>Rekomendasi dokumen: keputusan rollback tetap <b>berbasis threshold deterministik</b>; AI hanya untuk analisis tambahan dan triage, bukan satu-satunya penentu.</li>
+    <li>Bisa otonom: low/med tier lewat canary + auto-rollback. Wajib G3: high tier, migrasi data, perubahan irreversible.</li>
+  </ul></div>
+</section>
+
+<section id="bp-b">
+  <div class="sec-head">
+    <span class="eyebrow">9 · Blueprint B (rekomendasi MVP)</span>
+    <h2>GitHub-native: Spec Kit + coding agents + Actions sebagai state machine</h2>
+    <p class="sub">Cocok untuk tim produk yang sudah di GitHub. Audit trail gratis karena semuanya berupa PR/issue, memakai infrastruktur yang sudah ada, multi-vendor agent lewat Agent HQ, gate merge/deploy native. Kontra: Actions bukan durable workflow engine (tunggu berhari-hari dan retry rumit jadi canggung), permukaan prompt injection besar, lock-in GitHub.</p>
+  </div>
+  <ol class="flow">
+    <li><span class="who">GitHub</span><b>Issue dibuat dari template request</b><span class="d">Label <code>intake</code> memicu langkah berikutnya.</span></li>
+    <li><span class="who">AI · Action</span><b>Intake agent</b><span class="d">Read-only, tanpa secret. Membaca konteks dan menyusun pertanyaan klarifikasi.</span></li>
+    <li><span class="who">AI → Manusia</span><b>Komentar pertanyaan (@mention manusia)</b><span class="d">Dijawab di issue; setelah jawaban masuk, diberi label <code>groomed</code>.</span></li>
+    <li><span class="who">AI · Action</span><b>PRD agent</b><span class="d">Claude Code headless / Spec Kit membuka PR <code>spec/&lt;id&gt;</code> berisi <code>spec.md</code>, <code>plan.md</code>, <code>tasks.md</code>.</span></li>
+    <li class="human gate"><span class="who">Manusia · Gate 1</span><b>Approve / merge PR spec</b><span class="d">Ringkasan satu halaman: problem, AC, asumsi yang di-default, risiko, estimasi biaya agent.</span></li>
+    <li><span class="who">GitHub</span><b><code>/speckit.taskstoissues</code></b><span class="d">Satu sub-issue per task, di-assign ke Copilot / Claude / Codex lewat Agent HQ.</span></li>
+    <li><span class="who">AI · Agent HQ</span><b>PR kode</b><span class="d">Agent coding bekerja di environment Actions ephemeral: branch + PR + test baru.</span></li>
+    <li class="ci"><span class="who">CI · Hakim</span><b>CI: test, lint, SAST, reviewer agent (model berbeda), AC-coverage report</b><span class="d">PR tidak bisa di-merge sebelum semua lolos.</span></li>
+    <li class="human gate"><span class="who">Manusia · Gate 2</span><b>Auto-merge (low) / human review (med–high)</b><span class="d">Manusia melihat evidence AC → test, bukan cuma diff.</span></li>
+    <li><span class="who">GitOps</span><b>Merge → Argo CD → Argo Rollouts canary + auto-rollback</b><span class="d">Trafik bergeser bertahap, metrik Prometheus.</span></li>
+    <li class="human gate"><span class="who">Manusia · Gate 3</span><b>Approve produksi, hanya high risk</b><span class="d">Lewat GitHub Environments protection rules.</span></li>
+    <li><span class="who">AI · Ops</span><b>Release agent: release notes. SRE agent: buka issue insiden</b><span class="d">Issue insiden kembali ke intake (langkah 1).</span></li>
+  </ol>
+  <p class="note">Titik sentuh manusia di Blueprint B: notifikasi GitHub/Slack, review 2 PR (spec dan kode), approval environment produksi.</p>
+</section>
+
+<section id="bp-a">
+  <div class="sec-head">
+    <span class="eyebrow">10 · Blueprint A</span>
+    <h2>Hermes Agent sebagai front door + dispatcher</h2>
+    <p class="sub">Hermes 1.0.0 (Nous Research, MIT, model-agnostic): gateway chat Telegram/Discord/Slack/WhatsApp/Signal/Email, tool <code>clarify</code> (1–5 pertanyaan dengan tombol), approval perintah berbahaya (<code>approvals.mode: smart</code>, timeout 300 detik, fail-closed; default <code>deny</code> di mode unattended), cron, subagent (default 10 paralel, depth 1), Kanban multi-agent dengan profile.</p>
+  </div>
+  <pre><code>Human (Telegram/Slack)
+   │  request / jawab pertanyaan / approve
+   ▼
+<span class="a">Hermes Gateway</span> ── profile "intake"  ──► issue di GitHub/Linear (<span class="c">system of record</span>)
+   │              profile "pm"      ──► specs/&lt;id&gt;/spec.md, plan.md (<span class="c">PR draft spec</span>)
+   │              profile "dev"     ──► skill claude-code/codex → branch + PR
+   │              profile "qa"      ──► jalankan test/E2E, test-report.md
+   │              profile "release" ──► trigger GitOps deploy, pantau canary
+   ▼
+<span class="a">Hermes Kanban</span> (dependency, review/request-changes, PR completion contract)
+<span class="g">GitHub Actions</span> (CI gates) · <span class="g">Argo Rollouts</span> (canary) · cron (laporan harian, watchdog)</code></pre>
+  <div class="card"><div class="procon">
+    <div class="p"><h4>Pro</h4><ul><li>Paling dekat ke visi "aku cuma jawab dan review dari chat"</li><li>Cepat dipasang, murah, model-agnostic</li><li>SOP tersimpan sebagai skills</li></ul></div>
+    <div class="k"><h4>Kontra</h4><ul><li>State pipeline terpusat di satu host (SQLite), single point of failure</li><li>Skills yang self-improving perlu versioning</li><li>Lemah untuk tim besar dan audit/compliance</li><li>Delegasi coding lewat CLI skill lebih rapuh daripada integrasi native</li></ul></div>
+  </div><p class="note">Cocok untuk: solo founder / tim kecil (1–10 engineer), produk internal, eksperimen cepat. Verdict dokumen: pakai Hermes sebagai <b>"PM concierge + dispatcher"</b>, bukan satu-satunya system of record.</p></div>
+</section>
+
+<section id="bp-c">
+  <div class="sec-head">
+    <span class="eyebrow">11 · Blueprint C</span>
+    <h2>Temporal sebagai control plane, agent sebagai activity</h2>
+  </div>
+  <pre><code>Slack/Telegram bot ◄── signals/queries ──► <span class="a">Temporal Workflow "FeatureLifecycle"</span>
+   states: INTAKE → GROOMING → SPEC_REVIEW(<span class="h">G1</span>) → BUILD(<span class="c">fan-out per task</span>) → VERIFY → MERGE(<span class="h">G2</span>) → DEPLOY(<span class="h">G3</span>/canary) → DONE
+   activities: Claude Agent SDK / OpenHands / Codex di sandbox ephemeral, Git ops, CI trigger, Argo API
+   human: ask_human = wait_condition(signal, timeout) → default / eskalasi
+   durable timers, retry policy, budget per workflow, audit dari event history
+<span class="c">Repo tetap source of truth artefak; tracker disinkronkan oleh activity</span></code></pre>
+  <div class="card"><div class="procon">
+    <div class="p"><h4>Pro</h4><ul><li>Paling robust: crash-safe, menunggu berhari-hari tanpa biaya compute</li><li>Retry deterministik, audit lengkap dari event history</li><li>Vendor-neutral, cocok multi-repo dan volume tinggi</li><li>Human-in-the-loop jadi "async API" kelas satu</li></ul></div>
+    <div class="k"><h4>Kontra</h4><ul><li>Engineering effort terbesar: workflow, approval UI, dan integrasi ditulis sendiri</li><li>Butuh platform team</li></ul></div>
+  </div><p class="note">Cocok untuk: organisasi menengah–besar atau teregulasi, atau saat Blueprint B sudah mentok.</p></div>
+</section>
+
+<section id="compare">
+  <div class="sec-head">
+    <span class="eyebrow">12 · Perbandingan &amp; rekomendasi</span>
+    <h2>B sebagai tulang punggung, A sebagai lapisan percakapan</h2>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>Kriteria</th><th>A: Hermes</th><th>B: GitHub-native</th><th>C: Temporal</th></tr></thead>
+    <tbody>
+      <tr><td>Time-to-MVP</td><td>1–2 minggu</td><td><b>2–4 minggu</b></td><td>6–12 minggu</td></tr>
+      <tr><td>UX "jawab dari chat"</td><td>★★★</td><td>★★</td><td>★★★ (dibangun sendiri)</td></tr>
+      <tr><td>Auditability</td><td>★★</td><td><b>★★★</b></td><td>★★★</td></tr>
+      <tr><td>Durability / long waits</td><td>★★</td><td>★</td><td><b>★★★</b></td></tr>
+      <tr><td>Keamanan by default</td><td>★★ (approval fail-closed bagus)</td><td>★★ (rawan injection kalau ceroboh)</td><td>★★★ (kontrol penuh)</td></tr>
+      <tr><td>Lock-in</td><td>Rendah</td><td>GitHub</td><td>Rendah</td></tr>
+    </tbody>
+  </table></div>
+  <div class="grid3">
+    <div class="card rec"><span class="tag">1 · Mulai di sini</span><h3>Blueprint B</h3><p class="note" style="border:0;padding:0">Untuk dev + test. Infrastruktur sudah ada, audit trail gratis, gate native.</p></div>
+    <div class="card"><span class="tag">2 · Tambahkan</span><h3>Hermes (A) sebagai intake / PM concierge</h3><p class="note" style="border:0;padding:0">Hermes membaca dan menulis ke GitHub Issues, tidak menggantikannya.</p></div>
+    <div class="card"><span class="tag">3 · Naik kelas</span><h3>Temporal (C)</h3><p class="note" style="border:0;padding:0">Saat &gt; ±20 fitur paralel atau ada kebutuhan SLA / compliance.</p></div>
+  </div>
+</section>
+
+<section id="stack">
+  <div class="sec-head">
+    <span class="eyebrow">13 · Stack MVP yang disarankan</span>
+    <h2>Komponen per lapisan</h2>
+  </div>
+  <div class="tbl"><table>
+    <tbody>
+      <tr><th>Tracker &amp; source of truth</th><td>GitHub Issues / Projects (atau Linear dengan sync)</td></tr>
+      <tr><th>Metodologi &amp; artefak</th><td>Template GitHub Spec Kit (<code>constitution</code> / <code>spec</code> / <code>plan</code> / <code>tasks</code>), diperkaya persona dan checklist BMAD (PM, Architect, QA), state file ala AWS AI-DLC</td></tr>
+      <tr><th>Coding agent</th><td>Claude Code (headless + <code>claude-code-action@v1</code>, subagents, hooks) sebagai default; Codex / Copilot cloud agent sebagai pembanding via Agent HQ; reviewer agent memakai model berbeda</td></tr>
+      <tr><th>Front door chat</th><td>Hermes Agent (Slack/Telegram), profile intake + PM, <code>approvals.mode: smart</code>, backend Docker/sandbox, token GitHub fine-grained read + comment only</td></tr>
+      <tr><th>CI/CD</th><td>GitHub Actions (test, lint, SAST, secret scan, AC-coverage), preview env, Argo CD + Argo Rollouts canary dengan Prometheus AnalysisTemplate</td></tr>
+      <tr><th>Observability &amp; biaya</th><td>Log tool call lewat hooks, dashboard biaya per fitur, <code>--max-turns</code> dan budget</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="roadmap">
+  <div class="sec-head">
+    <span class="eyebrow">14 · Roadmap bertahap</span>
+    <h2>Lima fase dengan exit criteria</h2>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>Fase</th><th>Durasi</th><th>Scope</th><th>Gate manusia</th><th>Exit criteria</th></tr></thead>
+    <tbody>
+      <tr><td><b>0</b> Fondasi</td><td>1–2 minggu</td><td><code>AGENTS.md</code>, test suite andal, CI hijau stabil, sandbox, token least-privilege, label-gating</td><td>–</td><td>CI &lt; 15 menit, flaky test &lt; 2%</td></tr>
+      <tr><td><b>1</b> Dev + Test agentic</td><td>3–6 minggu</td><td>Issue (ditulis manusia) → PR otonom + reviewer agent + AC report</td><td>G2 untuk semua PR</td><td>≥ 50% PR agent di-merge tanpa edit manual besar</td></tr>
+      <tr><td><b>2</b> Grooming + PRD agentic</td><td>4–6 minggu</td><td>Hermes intake → clarify → spec/plan/tasks → taskstoissues</td><td>G1 + G2</td><td>Rata-rata ≤ 1 putaran pertanyaan per fitur; spec disetujui tanpa rewrite besar ≥ 70%</td></tr>
+      <tr><td><b>3</b> Deploy otonom (low risk)</td><td>4–8 minggu</td><td>Risk tiering otomatis, auto-merge low tier, canary + auto-rollback, release notes</td><td>G1 + G2 (med/high) + G3 (high)</td><td>Change failure rate tidak di atas baseline; rollback otomatis sudah dites</td></tr>
+      <tr><td><b>4</b> Closed loop ops</td><td>berjalan terus</td><td>SRE agent membuka issue dari alert, regresi kembali ke intake, laporan cron mingguan</td><td>sama</td><td>MTTR turun, insiden berulang terdeteksi</td></tr>
+    </tbody>
+  </table></div>
+  <div class="card"><span class="tag">Metrik keberhasilan</span><p class="note" style="border:0;padding:0">Lead time request → produksi (median, p90) · menit manusia per fitur (menjawab + review) · jumlah pertanyaan per request dan % asumsi default yang ternyata salah · % PR agent di-merge tanpa modifikasi manusia dan rework rate · change failure rate, rollback rate, escaped defects (DORA) · biaya token per PR merged / per fitur.</p></div>
+</section>
+
+<section id="evidence">
+  <div class="sec-head">
+    <span class="eyebrow">15 · Bukti &amp; keterbatasan</span>
+    <h2>Angka yang dikutip dokumen</h2>
+  </div>
+  <div class="tiles">
+    <div class="tile"><span class="n">1.300+</span><span class="l">PR per minggu oleh Stripe Minions (InfoQ, 20 Maret 2026). Setiap PR tetap direview dan disetujui manusia.</span></div>
+    <div class="tile"><span class="n">41–86,7%</span><span class="l">Failure rate di 7 framework multi-agent open-source (MAST, UC Berkeley, NeurIPS 2025; 1.642 trace).</span></div>
+    <div class="tile"><span class="n">19%</span><span class="l">Lebih lambat dengan AI pada developer berpengalaman (METR 2025, 16 dev, 246 issue), sambil merasa 20% lebih cepat. Rerun Februari 2026: −18% waktu, CI mencakup nol, data disebut "unreliable".</span></div>
+    <div class="tile"><span class="n">±5.000</span><span class="l">Responden DORA 2025: 90% memakai AI, &gt;80% merasa produktif naik, 30% kurang percaya kode AI. Throughput naik, stabilitas masih turun.</span></div>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>Tahap</th><th>Status Desember 2026</th></tr></thead>
+    <tbody>
+      <tr><td>Intake &amp; strukturisasi request</td><td class="st y">✓ Otonom</td></tr>
+      <tr><td>Grooming (pertanyaan, AC)</td><td class="st y">✓ Otonom untuk drafting; manusia menjawab</td></tr>
+      <tr><td>PRD / spec / plan</td><td class="st m">△ Draft otonom; approval manusia krusial</td></tr>
+      <tr><td>Coding task kecil–menengah</td><td class="st y">✓ Otonom (bukti produksi: Stripe, Copilot/Codex/Claude agents)</td></tr>
+      <tr><td>Refactor besar lintas modul / keputusan arsitektur</td><td class="st m">△ Perlu checkpoint manusia</td></tr>
+      <tr><td>Test &amp; verifikasi teknis</td><td class="st m">△ Otonom; verifikasi UX/produk fitur signifikan masih perlu manusia</td></tr>
+      <tr><td>Deploy low-risk dengan canary</td><td class="st y">✓ Otonom dengan auto-rollback</td></tr>
+      <tr><td>Deploy high-risk / migrasi data</td><td class="st n">✗ Tetap approval manusia</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Klaim vendor (AWS 10–15×, Wipro 3 bulan → 20 jam) berasal dari lingkungan terkontrol dan belum diverifikasi independen; perlakukan sebagai indikasi, bukan benchmark. Jangan janjikan 10× ke stakeholder; ukur sendiri. Benchmark model hanya untuk shortlist; keputusan akhir pakai eval di repo sendiri (replay 30–50 issue historis).</p>
+</section>
+
+<section id="open">
+  <div class="sec-head">
+    <span class="eyebrow">16 · Pertanyaan terbuka &amp; caveats</span>
+    <h2>Yang belum diputuskan sebelum membangun</h2>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>10 pertanyaan terbuka</h3><ol class="plain">
+      <li>Skala &amp; konteks tim: berapa engineer/PM? Produk sendiri atau software house banyak klien?</li>
+      <li>Stack &amp; repo: monorepo atau multi-repo? Seberapa baik test coverage sekarang?</li>
+      <li>Tooling yang sudah ada: GitHub/GitLab? Jira/Linear? Slack/Telegram? CI apa? Kubernetes atau PaaS?</li>
+      <li>Profil risiko deploy: data keuangan/kesehatan/PII? Compliance (ISO, SOC2, OJK)? Apa itu "high risk" di domain Anda?</li>
+      <li>Siapa approver: satu orang atau beberapa? SLA jawaban realistis (jam/hari)?</li>
+      <li>Model &amp; data residency: kode boleh keluar ke API vendor atau harus self-host?</li>
+      <li>Budget: plafon biaya token? Seat-based atau pay-per-token?</li>
+      <li>Definisi "request": siapa boleh mengajukan (internal saja atau pengguna eksternal)?</li>
+      <li>Toleransi otonomi: auto-merge low tier boleh, atau setiap PR harus dilihat manusia (seperti Stripe)?</li>
+      <li>Greenfield vs brownfield: brownfield butuh tahap reverse-engineering codebase.</li>
+    </ol></div>
+    <div class="card"><h3>Caveats</h3><ul>
+      <li>Banyak sumber 2026 adalah blog sekunder; beberapa situs Hermes secara eksplisit tidak berafiliasi dengan Nous Research. Verifikasi di dokumen resmi sebelum implementasi (default approval mode, timeout, limit subagent berubah selama 2026).</li>
+      <li>Dukungan ACP client (Hermes menyetir Claude Code/Codex) belum terkonfirmasi merged.</li>
+      <li>Leaderboard benchmark Desember 2026 saling bertentangan antar agregator; jangan pilih tool dari satu angka.</li>
+      <li>Lanskap bergerak cepat: nama produk berganti dan fitur keamanan terus ditambal (misalnya Copilot coding agent → "Copilot cloud agent" sejak 1 April 2026; Claude Code SDK → Claude Agent SDK). Re-evaluasi tiap kuartal.</li>
+      <li>"Fully agentic" ≠ tanpa tanggung jawab manusia. Bahkan implementasi paling agresif (Stripe) tetap me-review setiap PR. Desain ini meminimalkan <i>waktu</i> manusia, bukan <i>akuntabilitas</i> manusia.</li>
+    </ul></div>
+  </div>
+</section>
+
+<footer>Semua isi halaman ini diambil dari dokumen "AI-DLC Fully Agentic: Riset Lanskap &amp; Blueprint dari Request sampai Deploy (Desember 2026)". Tidak ada klaim di luar dokumen. Sesuai catatan dokumen: sebagian sumber 2026 berupa blog sekunder atau situs fan, dan klaim vendor belum diverifikasi independen — verifikasi ke dokumen resmi sebelum implementasi. Roadmap implementasi turunannya ada di <code>ROADMAP-AI-DLC.md</code>, dengan nomor dan nama fase yang sama dengan tabel "Roadmap bertahap" di atas.</footer>
+</div>
