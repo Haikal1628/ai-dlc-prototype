@@ -1,0 +1,66 @@
+import { createElement as h } from "react";
+import { describe, expect, it } from "vitest";
+import { ActivityRow, NeedsActionCard, ProjectCard } from "./cards";
+import { EvidenceBundle, type EvidenceItem } from "./evidence";
+import { both, html } from "./render.test-util";
+
+describe("project card", () => {
+  it("a link to the project with its name, source, and counts in words; the kill switch shows", () => {
+    const { en, id } = both(h(ProjectCard, { href: "/aidlc/p/1", name: "Tasks app", source: "simulation", waiting: 2, working: 1, killed: false }));
+    expect(en).toMatch(/<a [^>]*href="\/aidlc\/p\/1"/);
+    expect(en).toContain("Tasks app");
+    expect(en).toContain("Simulation");
+    expect(en).toContain("2 waiting for a person");
+    expect(id).toContain("2 menunggu manusia");
+    expect(html(h(ProjectCard, { href: "/x", name: "y", source: "live", waiting: 0, working: 0, killed: true }))).toContain("Kill switch is on");
+  });
+});
+
+describe("needs-your-action card", () => {
+  it("names the run, the gate and the project, links to the decision, says how long it has waited", () => {
+    const out = both(h(NeedsActionCard, { href: "/aidlc/runs/3", number: 3, title: "Add a due date", project: "Tasks app", gate: "g2", waitedMs: 2 * 3_600_000 }));
+    expect(out.en).toMatch(/<a [^>]*href="\/aidlc\/runs\/3"/);
+    expect(out.en).toContain("#3");
+    expect(out.en).toContain("Add a due date");
+    expect(out.en).toContain("G2");
+    expect(out.en).toContain("waiting 2 h");
+    expect(out.id).toContain("menunggu 2 jam");
+  });
+});
+
+describe("activity row", () => {
+  it("who, what, when; a row since the last visit is marked in words, not colour alone", () => {
+    const row = both(h("ul", null, h(ActivityRow, { actor: "Builder", title: "Code written", text: "3 files changed.", at: 0, now: 600_000, isNew: true })));
+    expect(row.en).toContain("Software Engineer");
+    expect(row.en).toContain("Code written");
+    expect(row.en).toContain("10 min ago");
+    expect(row.en).toContain("New since your last visit");
+    expect(row.id).toContain("Baru sejak kunjungan terakhir");
+    expect(html(h("ul", null, h(ActivityRow, { actor: "CI", title: "CI passed", text: "", at: 0, now: 0 })))).not.toContain("New since");
+  });
+});
+
+describe("G2 evidence bundle", () => {
+  const items: EvidenceItem[] = [
+    { key: "baseline", ok: true, text: "Goal Baseline v1" },
+    { key: "ci", ok: true, text: "Lint, build, tests passed in 1 round" },
+    { key: "tests", ok: true, text: "4 acceptance tests, locked, unchanged" },
+    { key: "diff", ok: true, text: "3 files, no test changed" },
+    { key: "qa", ok: true, text: "PASS on every criterion" },
+    { key: "safety", ok: false, text: "Kill switch is on" },
+    { key: "cost", ok: true, text: "$0.41, 6 min" },
+    { key: "comment", ok: true, text: "The fix changes the formatter only." },
+  ];
+  it("the eight items in the fixed read order, each with its check, a failing one said in words, the agent comment last and folded", () => {
+    const { en, id } = both(h(EvidenceBundle, { items: [...items].reverse() }));
+    const order = ["Goal Baseline", "CI result", "Acceptance tests", "Diff against the baseline", "QA verdict", "Safety controls", "Cost and duration", "AI comment"];
+    const at = order.map((o) => en.indexOf(o));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(en).toContain("Not met");
+    expect(en.indexOf("Agent explanation")).toBeGreaterThan(en.indexOf("Cost and duration"));
+    expect(en).toMatch(/<details[^>]*>.*AI comment/s);
+    expect((en.match(/Verified by system/g) ?? []).length).toBe(7);
+    expect(id).toContain("Hasil CI");
+  });
+});

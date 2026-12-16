@@ -4,7 +4,7 @@ import { getT, type Lang, type T } from "./index";
 
 /** The viewer's language for client parts, set once by the /aidlc layout from the prefs cookie (DEC-066). */
 const LangContext = createContext<Lang>("en");
-export function Lang({ value, children }: { value: Lang; children: ReactNode }) {
+export function LangProvider({ value, children }: { value: Lang; children: ReactNode }) {
   return <LangContext.Provider value={value}>{children}</LangContext.Provider>;
 }
 export function useT(): T {
