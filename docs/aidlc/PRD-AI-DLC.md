@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Status | Draft untuk didiskusikan tim. Resmi setelah keputusan di [bagian 14](#14-keputusan-terbuka) diambil. |
-| Versi | 0.6, 16 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A) |
+| Versi | 0.8, 16 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur) |
 | Penyusun | Alvien (dengan bantuan Claude Code) |
 | Cakupan | PoC sampai **Verified PR**: arsitektur, alur, keamanan, recovery, metrik, dan interface `/aidlc` |
 | Dasar | Board FigJam V4, riset "AI-DLC Fully Agentic" (Des 2026), `prototype-html/docs/DECISIONS.md`, `prototype-html/docs/ROADMAP-AI-DLC.md`, dokumen konsep final (revisi riset Des 2026) |
@@ -652,7 +652,7 @@ Dengan aturan ini pengguna belajar: bila semua berkumpul dan kursi menyala, bera
 
 | Adegan | Kejadian di log | Yang terlihat |
 | --- | --- | --- |
-| 0 Tenang | Tidak ada run aktif | Agent bekerja santai di meja masing-masing, meja bundar redup |
+| 0 Tenang | Tidak ada run aktif | Agent menganggur melakukan kegiatan santai (bagian 12.12.7), meja bundar redup |
 | 1 Kedatangan | Request dibuat | Owner masuk membawa kertas, kamera dari belakang dan sedikit di atas (adegan arrival) |
 | 2 Kumpul | Triage | Kertas diletakkan di meja, meja menyala, agent mendekat. Layar menampilkan jalur **Ringan** atau **Penuh** beserta alasannya |
 | 3a Jalur penuh | Planner bekerja | Planner menulis di layar meja, dokumen tumbuh menjadi Goal Baseline, agent lain membaca |
@@ -677,7 +677,75 @@ Setiap adegan punya teks narasi berbahasa awam di bagian bawah layar, misalnya "
 
 Pengguna dapat memilih run lain dari daftar atau dari tumpukan kertas; pilihan manual berlaku sampai pengguna kembali ke mode otomatis. Saat run lain menjadi lebih mendesak (misalnya baru masuk G2), tampil pemberitahuan kecil, bukan pindah fokus tiba-tiba.
 
-#### 12.12.6 Batasan teknis
+#### 12.12.6 Arah visual, karakter, dan kamera
+
+Keputusan pemilik fitur (Alvien), 16 Des 2026:
+
+| Aspek | Keputusan |
+| --- | --- |
+| Gaya visual | Realistis seperti game 3D: ruangan, perabot, material, dan cahaya berkualitas game |
+| Teknologi | React Three Fiber (three.js dengan gaya React), cocok dengan aplikasi Next/React yang ada |
+| Karakter | Bergaya karakter game, proporsi tubuh wajar, **wajah tidak realistis** (tidak menyerupai manusia nyata) |
+| Kamera | Mengikuti kejadian: sinematik saat request masuk, lalu mengikuti pihak yang sedang bekerja; sinematik lagi saat ada request baru |
+
+**Pembeda manusia, agent, dan sistem.** Karena semua karakter bergaya game, perbedaan peran harus terlihat tanpa membaca label (TR-02):
+
+- Manusia (Owner, Approver): pakaian kantor biasa, tanpa efek.
+- Agent (Planner, Builder, QA Evaluator): seragam atau aksen warna per peran, dengan penanda AI yang konsisten (misalnya lencana atau cahaya tipis di tepi tubuh).
+- Sistem (Orchestrator, CI): benda, bukan karakter (meja pintar, mesin uji).
+
+Bentuk penanda AI final ditetapkan saat desain aset; syaratnya konsisten di semua adegan dan tetap terbaca di versi diam.
+
+**Aturan kamera:**
+
+| Kejadian | Perilaku kamera |
+| --- | --- |
+| Request baru masuk | Adegan sinematik kedatangan: kamera di belakang dan sedikit di atas Owner, mengikuti dari pintu sampai meja bundar (adegan 1 dan 2) |
+| Setelah kumpul di meja bundar (masa pengerjaan) | Kamera naik ke **pandangan atas** seluruh kantor. Pihak yang sedang bekerja pada run yang difokuskan disorot. Pengguna dapat memeriksa meja agent satu per satu (bagian 12.12.7) |
+| Giliran manusia (G1, G2, pertanyaan, diparkir) | Kamera kembali ke meja bundar, membingkai kursi yang menyala |
+| Request baru lagi | Sinematik kedatangan diputar lagi untuk request tersebut |
+
+Batasan agar sinematik tidak mengganggu:
+
+- Sinematik tidak memotong saat pengguna sedang berinteraksi (panel live coding terbuka, sedang memilih run, atau sedang di adegan giliran manusia untuk perannya). Dalam kondisi itu request baru tampil sebagai pemberitahuan kecil dengan tombol "Tonton kedatangan".
+- Bila beberapa request masuk berdekatan, sinematik diputar satu per satu dalam antrean, atau digabung menjadi satu adegan "beberapa request masuk"; antrean tidak lebih dari [TBD] adegan.
+- Setiap sinematik bisa dilewati (tombol dan tombol Esc).
+- Pengguna bisa mematikan sinematik di pengaturan; kamera lalu langsung mengikuti pihak yang bekerja.
+- Dengan `prefers-reduced-motion`, sinematik tidak diputar; tampil versi diam.
+- Kamera tidak pernah berganti run tanpa alasan dari aturan fokus urgensi (bagian 12.12.5).
+- Setelah pengguna selesai memeriksa sebuah meja (menutup panel atau Esc), kamera kembali ke pandangan atas.
+
+**Konsekuensi gaya realistis:**
+
+- Ukuran aset (model, tekstur, animasi) jauh lebih besar dari gaya ringan. Aset dimuat terpisah setelah halaman tampil, dikompresi (misalnya geometri dan tekstur terkompresi), dan memakai level detail berbeda per jarak kamera.
+- Perlu pengaturan kualitas (rendah, sedang, tinggi) yang dipilih otomatis dari kemampuan perangkat, dengan versi diam sebagai pilihan terendah.
+- Animasi karakter yang dibutuhkan minimal: berjalan, duduk, mengetik, membaca dokumen, menyerahkan map, menunggu, ditambah animasi kegiatan santai untuk agent menganggur (bagian 12.12.7). Sumber animasi harus berlisensi jelas untuk dipakai di produk.
+- Biaya aset (dibuat sendiri, dibeli, atau dipesan) dan waktu pembuatan perlu diestimasi sebelum tahap 5 disetujui.
+
+#### 12.12.7 Pandangan atas, periksa meja, dan agent menganggur
+
+**Pandangan atas saat pengerjaan.** Selama run berjalan, kamera bawaan adalah pandangan atas seluruh kantor (sedikit miring agar karakter dan meja terbaca). Dari sini pengguna melihat sekaligus siapa yang bekerja, siapa yang menganggur, dan di mana kertas run berada.
+
+**Periksa meja satu per satu.**
+
+- Klik meja atau agent, atau pakai tombol "meja berikutnya" dan "meja sebelumnya" (juga dengan keyboard), untuk mendekatkan kamera ke meja tersebut.
+- Saat kamera di meja, monitor agent terbaca dan panel live coding view (bagian 12.11) terbuka di samping.
+- Label di atas meja selalu menampilkan: nama peran, status (bekerja, menunggu, menganggur), run yang sedang dikerjakan, dan counter batas bila ada.
+- Esc atau tombol "kembali" mengembalikan kamera ke pandangan atas.
+
+**Agent menganggur.** Agent yang tidak sedang mengerjakan tugas apa pun digambarkan melakukan kegiatan santai: bermain game, menonton film, makan, minum kopi, membaca, dan kegiatan lain. Keputusan pemilik fitur (Alvien), 16 Des 2026.
+
+Aturan agar tetap jujur (TR-09) dan tidak menyesatkan:
+
+- **Menganggur adalah state nyata**, bukan aksi karangan: agent tersebut tidak punya tugas pada run mana pun. Kegiatan santai hanya muncul dalam state ini.
+- Label di atas agent menganggur selalu menulis **"Menganggur: tidak ada tugas, tidak memakan biaya"**. Di sistem nyata agent yang tidak bertugas tidak berjalan dan tidak dibayar; label ini mencegah kesan bahwa sistem membuang biaya.
+- Bila agent sedang bekerja pada **run lain** yang tidak difokuskan, ia tidak digambarkan santai. Ia tampil bekerja dengan label "Bekerja di run #N", dan klik membuka run itu.
+- Saat ada tugas, agent langsung berhenti dari kegiatan santai dan berjalan ke stasiunnya. Transisi ini menjadi tanda visual bahwa Orchestrator baru membagi tugas.
+- Kegiatan dipilih acak dari daftar dan berganti berkala, tanpa arti apa pun selain "menganggur". Pengguna tidak boleh membaca kegiatan tertentu sebagai informasi.
+- Daftar kegiatan dapat diatur Admin, termasuk menonaktifkan kegiatan tertentu atau mengganti semuanya dengan pose netral. Ini disediakan untuk demo ke pihak yang mungkin menilai "agent bermain game" kurang profesional.
+- Dengan `prefers-reduced-motion` atau di versi diam, agent menganggur tampil dalam satu pose diam dengan label yang sama.
+
+#### 12.12.8 Batasan teknis
 
 - Kantor 3D adalah **fitur tambahan** untuk transparansi bagi orang awam, bukan pengganti tampilan 2D. Semua informasi di 3D juga tersedia di halaman 2D (Detail run, Log).
 - 3D hanya **mencerminkan state**: setiap gerak berasal dari satu kejadian di log run. Tidak ada aksi yang dikarang.
@@ -685,11 +753,13 @@ Pengguna dapat memilih run lain dari daftar atau dari tumpukan kertas; pilihan m
 - Ada versi diam untuk `prefers-reduced-motion` dan perangkat lemah: adegan diganti ilustrasi statis per tahap dengan teks narasi yang sama.
 - Library 3D adalah dependency baru: perlu persetujuan dan versi dipin (`AGENTS.md` §5).
 
-#### 12.12.7 Belum diputuskan
+#### 12.12.9 Belum diputuskan
 
-- Gaya visual: semi-realistis seperti prompt arrival awal, atau gaya yang lebih ringan agar cepat di perangkat biasa.
-- Aset karakter: dibuat sendiri, dibeli, atau dihasilkan; lisensinya harus jelas.
+- Sumber aset karakter dan animasi: dibuat sendiri, dibeli, atau dipesan; lisensinya harus jelas untuk produk.
+- Bentuk penanda AI pada karakter agent.
 - Apakah tersedia mode "putar ulang run" (kamera mengikuti kertas dari awal sampai merge) di Detail run.
+- Batas antrean sinematik saat beberapa request masuk berdekatan.
+- Daftar awal kegiatan santai agent menganggur.
 
 ## 13. Kebutuhan fungsional dan kriteria penerimaan
 
