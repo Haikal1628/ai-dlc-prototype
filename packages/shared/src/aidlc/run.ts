@@ -1,0 +1,340 @@
+/**
+ * AI-DLC run state machine (PRD v0.6 §4-§7), shared by the web simulation and the local agent engine.
+ * Pure TypeScript: no React, no Next, no Bun, no I/O, no clock. Every transition takes the outcome of a step (a CI
+ * result, a QA verdict, a person's decision) and the time it happened, and returns the run after it. Who produced the
+ * outcome (a simulated scenario or a real agent) is the caller's business; the rules, limits and log stay the same.
+ *
+ * Paths: light = Builder, CI, QA, G2. Full = Planner, G1, then the same. Limits per run come from a Policy (CI 2,
+ * rework 2, replan 1); past them the run is parked and a person decides. Nothing ever approves itself (fail closed).
+ */
+
+export const STAGES = ["intake", "triage", "planning", "g1", "needsInput", "building", "ci", "qa", "verified", "merged", "parked", "rejected", "killed"] as const;
+export type Stage = (typeof STAGES)[number];
+export type Role = "Owner" | "Approver" | "Admin";
+export type Agent = "Planner" | "Builder" | "QA";
+export type System = "Orchestrator" | "CI";
+export type Actor = Role | Agent | System;
+export type Path = "light" | "full";
+export type Risk = "High" | "Medium" | "Low";
+export type Verdict = "PASS" | "FAIL" | "INCONCLUSIVE" | "BLOCKED";
+export const VERDICTS: readonly Verdict[] = ["PASS", "FAIL", "INCONCLUSIVE", "BLOCKED"];
+export type ParkCause = "ciLimit" | "qaLimit" | "reworkRequestLimit" | "inconclusive" | "blocked" | "g1Timeout";
+export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkRequestLimit", "inconclusive", "blocked", "g1Timeout"];
+/** What a BLOCKED verdict waits on. Spec, scope and a locked-test change are business calls (Owner); access and technical ones are the Approver's. */
+export type BlockedBy = "spec" | "scope" | "lockedTest" | "access" | "technical";
+export const BLOCKED_BY: readonly BlockedBy[] = ["spec", "scope", "lockedTest", "access", "technical"];
+const OWNER_BLOCKS: readonly BlockedBy[] = ["spec", "scope", "lockedTest"];
+
+export const ROLES: readonly Role[] = ["Owner", "Approver", "Admin"];
+export const AGENTS: readonly Agent[] = ["Planner", "Builder", "QA"];
+export const ACTORS: readonly Actor[] = [...ROLES, ...AGENTS, "Orchestrator", "CI"];
+export const isPersonActor = (a: Actor): a is Role => (ROLES as readonly string[]).includes(a);
+export const isAgentActor = (a: Actor): a is Agent => (AGENTS as readonly string[]).includes(a);
+
+export interface Policy { version: string; ci: number; rework: number; replan: number; gateTimeoutMs: number }
+/** Run limits (PRD §7). gateTimeoutMs is the gate SLA; the real SLA is [TBD] (§6), so callers decide when it applies. */
+export const POLICY: Policy = { version: "sim-policy-1", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000 };
+
+export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number }
+export interface Triage { path: Path; risk: Risk; rule: string }
+export interface Question { text: string; options: string[]; blocking: boolean; answer?: string }
+export interface Viewer { person: string; role: Role }
+/** Cost (USD) and duration (ms) of one agent step, as measured or simulated. */
+export interface Meter { cost: number; ms: number }
+
+export interface RunState {
+  id: number;
+  title: string;
+  text: string;
+  requester: string;
+  created: number;
+  stage: Stage;
+  /** When the current stage began (ms). */
+  at: number;
+  triage: Triage | null;
+  ci: number;
+  reworks: number;
+  replans: number;
+  /** The planning step under way is a replan: it goes straight to the Builder, the agreed baseline is unchanged. */
+  replanning: boolean;
+  /** Attempts across every resume, for the log and the Cost tab (TR-05, TR-06): limits reset, totals never do. */
+  totals: { ci: number; reworks: number; replans: number };
+  verdict: Verdict | null;
+  parkCause: ParkCause | null;
+  blockedBy: BlockedBy | null;
+  escalated: boolean;
+  question: Question | null;
+  /** Where a run waiting for input goes back to once answered. */
+  resume: Stage | null;
+  /** The stage a parked, rejected or killed run stopped at. */
+  from: Stage | null;
+  closed: boolean;
+  /** Model and effort per agent role (TR-12). */
+  models: Record<Agent, string>;
+  policyVersion: string;
+  log: LogEv[];
+}
+
+export const NOT_RECORDED: Record<Agent, string> = { Planner: "not recorded", Builder: "not recorded", QA: "not recorded" };
+
+/** A new run at intake, opened by its requester (an Owner). */
+export function newRun(i: { id: number; title: string; text: string; requester: string; at: number; models?: Record<Agent, string>; policy?: Policy }): RunState {
+  return {
+    id: i.id, title: i.title.trim(), text: i.text.trim(), requester: i.requester, created: i.at, stage: "intake", at: i.at, triage: null,
+    ci: 0, reworks: 0, replans: 0, replanning: false, totals: { ci: 0, reworks: 0, replans: 0 }, verdict: null, parkCause: null, blockedBy: null,
+    escalated: false, question: null, resume: null, from: null, closed: false, models: { ...(i.models ?? NOT_RECORDED) },
+    policyVersion: (i.policy ?? POLICY).version,
+    log: [{ actor: "Owner", person: i.requester, title: "Request sent", text: "Title and description sent to the Orchestrator.", at: i.at }],
+  };
+}
+
+// ---------------------------------------------------------------- triage (PRD §5.2)
+
+/** The written rubric (simulated until the team writes the real one, [TBD]). The rule that decided is always kept (TR-03). */
+const HIGH = /\b(login|sign ?in|masuk|password|sandi|pin|otp|auth\w*|biometric|face ?id|token|pay\w*|bayar|pembayaran|transfer|saldo|rekening|delete|hapus|permission|izin|hak akses|security|keamanan|encrypt\w*|enkripsi|nik|personal data|data pribadi|migrat\w*|migrasi)\b/i;
+const LOW = /\b(typo|text|teks|copy|label|colou?r|warna|icon|ikon|tooltip|font|spacing|spasi|margin|wording|ejaan)\b/i;
+const BUG = /\b(bug|crash\w*|error|broken|rusak|fix|perbaiki|tidak bisa|gak bisa)\b/i;
+
+export function triage(title: string, text: string): Triage {
+  const all = `${title} ${text}`;
+  const high = all.match(HIGH);
+  if (high) return { path: "full", risk: "High", rule: `High-risk category: mentions "${high[0].toLowerCase()}". High risk always takes the full path.` };
+  const low = all.match(LOW);
+  if (low) return { path: "light", risk: "Low", rule: `Small change: only "${low[0].toLowerCase()}", behaviour stays the same.` };
+  const bug = all.match(BUG);
+  if (bug) return { path: "light", risk: "Medium", rule: `Small bug fix: mentions "${bug[0].toLowerCase()}", no high-risk category.` };
+  return { path: "full", risk: "Medium", rule: "Business feature: changes behaviour, so it needs a Goal Baseline and G1." };
+}
+
+// ---------------------------------------------------------------- who decides
+
+/** The role whose turn it is, or null while agents work or after the run ended. */
+export function waitingOn(r: RunState): Role | null {
+  if (r.stage === "g1" || r.stage === "needsInput") return "Owner";
+  if (r.stage === "verified") return "Approver";
+  if (r.stage === "parked") {
+    const business = r.parkCause === "g1Timeout" || (r.parkCause === "blocked" && r.blockedBy != null && OWNER_BLOCKS.includes(r.blockedBy));
+    return business ? "Owner" : "Approver";
+  }
+  return null;
+}
+export type Decision = "g1" | "g2" | "answer" | "parked";
+const GATE_STAGE: Record<Decision, Stage> = { g1: "g1", g2: "verified", answer: "needsInput", parked: "parked" };
+const NOT_AT: Record<Decision, string> = {
+  g1: "This run is not waiting for G1.",
+  g2: "This run is not waiting for G2.",
+  answer: "This run has no open question.",
+  parked: "This run is not parked.",
+};
+/** Why this viewer may not take this decision now, or null when they may (FR-UI-02, FR-UI-03, §4.3). */
+export function blockReason(v: Viewer, r: RunState, d: Decision): string | null {
+  if (r.stage !== GATE_STAGE[d]) return NOT_AT[d];
+  if (d === "g1" && v.role !== "Owner") return `G1 is decided by an Owner. You are viewing as ${v.role}.`;
+  if (d === "answer" && v.role !== "Owner") return `Questions are answered by an Owner. You are viewing as ${v.role}.`;
+  if (d === "parked") {
+    const by = waitingOn(r)!;
+    return v.role === by ? null : `This parked run is decided by an ${by}. You are viewing as ${v.role}.`;
+  }
+  if (d === "g2") {
+    if (v.role !== "Approver") return `G2 is decided by an Approver. You are viewing as ${v.role}.`;
+    if (v.person === r.requester) return "You requested this run, so G2 must be decided by another Approver (separation of duties).";
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- reading a run
+
+export interface Limit { used: number; max: number }
+export function limits(r: RunState, p: Policy = POLICY): { ci: Limit; rework: Limit; replan: Limit } {
+  return {
+    ci: { used: r.ci, max: p.ci },
+    rework: { used: r.reworks, max: p.rework },
+    replan: { used: r.replans, max: r.triage?.path === "light" ? 0 : p.replan },
+  };
+}
+export const runCost = (r: RunState) => r.log.reduce((n, e) => n + (e.cost ?? 0), 0);
+
+export type StatusKind = "working" | "waiting" | "parked" | "done" | "rejected";
+export function status(r: RunState): { kind: StatusKind; label: string } {
+  switch (r.stage) {
+    case "intake": case "triage": return { kind: "working", label: "Orchestrator is triaging" };
+    case "planning": return { kind: "working", label: r.replanning ? "Planner is replanning" : "Planner is writing the Goal Baseline" };
+    case "building": return { kind: "working", label: r.reworks || r.ci ? "Builder is fixing the code" : "Builder is writing code" };
+    case "ci": return { kind: "working", label: "CI is running" };
+    case "qa": return { kind: "working", label: "QA is checking the work" };
+    case "g1": return { kind: "waiting", label: "Waiting for an Owner (G1)" };
+    case "needsInput": return { kind: "waiting", label: "Waiting for an Owner's answer" };
+    case "verified": return { kind: "waiting", label: r.escalated ? "Waiting for an Approver (G2), escalated" : "Waiting for an Approver (G2)" };
+    case "parked": return { kind: "parked", label: "Parked" };
+    case "merged": return { kind: "done", label: "Merged" };
+    case "rejected": return { kind: "rejected", label: r.closed ? "Closed" : "Rejected" };
+    case "killed": return { kind: "rejected", label: "Stopped by kill switch" };
+  }
+}
+
+export type StepKey = "request" | "triage" | "planning" | "g1" | "building" | "ci" | "qa" | "verified" | "g2" | "merge";
+export type StepState = "done" | "current" | "todo" | "skipped" | "stopped";
+export interface Step { key: StepKey; label: string; actor: Actor; state: StepState; count?: string }
+const STEP_DEFS: readonly [StepKey, string, Actor][] = [
+  ["request", "Request", "Owner"], ["triage", "Triage", "Orchestrator"], ["planning", "Planner", "Planner"], ["g1", "G1", "Owner"],
+  ["building", "Builder", "Builder"], ["ci", "CI", "CI"], ["qa", "QA", "QA"], ["verified", "Verified PR", "Orchestrator"],
+  ["g2", "G2", "Approver"], ["merge", "Merge", "Orchestrator"],
+];
+const STEP_AT: Partial<Record<Stage, number>> = { intake: 1, triage: 1, planning: 2, g1: 3, building: 4, ci: 5, qa: 6, verified: 8, merged: 10 };
+/** The stepper of §12.5: every step with its state and limit counter; the light path shows Planner and G1 as skipped. */
+export function steps(r: RunState, p: Policy = POLICY): Step[] {
+  const stopped = r.stage === "parked" || r.stage === "rejected" || r.stage === "killed";
+  const here = r.stage === "needsInput" ? r.resume : stopped ? r.from : r.stage;
+  const at = (here && STEP_AT[here]) ?? 0;
+  const light = r.triage?.path === "light";
+  const l = limits(r, p);
+  return STEP_DEFS.map(([key, label, actor], i) => {
+    let state: StepState = i < at ? "done" : i === at ? (stopped ? "stopped" : "current") : "todo";
+    if (light && (key === "planning" || key === "g1")) state = "skipped";
+    const count = key === "ci" ? `CI ${l.ci.used}/${l.ci.max}` : key === "building" ? `Rework ${l.rework.used}/${l.rework.max}`
+      : key === "planning" && !light ? `Replan ${l.replan.used}/${l.replan.max}` : undefined;
+    return count ? { key, label, actor, state, count } : { key, label, actor, state };
+  });
+}
+
+// ---------------------------------------------------------------- transitions: outcomes of agent and system steps
+
+const ev = (actor: Actor, title: string, text: string, at: number, extra: Partial<LogEv> = {}): LogEv => ({ actor, title, text, at, ...extra });
+const enter = <R extends RunState>(r: R, stage: Stage, at: number, ...log: LogEv[]): R => ({ ...r, stage, at, log: [...r.log, ...log] });
+const add = <R extends RunState>(r: R, ...log: LogEv[]): R => ({ ...r, log: [...r.log, ...log] });
+function park<R extends RunState>(r: R, cause: ParkCause, at: number, why: string, escalated = r.escalated): R {
+  return enter({ ...r, parkCause: cause, from: r.stage, escalated }, "parked", at, ev("Orchestrator", "Run parked", `${why} A person decides what happens next.`, at));
+}
+const usd = (n: number) => `$${n.toFixed(2)}`;
+const only = <R extends RunState>(r: R, s: Stage): boolean => r.stage === s;
+
+/** The Orchestrator took the request snapshot. */
+export function intakeDone<R extends RunState>(r: R, at: number): R {
+  if (!only(r, "intake")) return r;
+  return enter(r, "triage", at, ev("Orchestrator", "Request snapshot taken", "Title and description saved as request.md. Triage by the written rubric starts.", at));
+}
+/** Triage by the rubric: the full path goes to the Planner, the light path to the Builder. */
+export function triaged<R extends RunState>(r: R, at: number): R {
+  if (!only(r, "triage")) return r;
+  const t = triage(r.title, r.text);
+  return enter({ ...r, triage: t }, t.path === "full" ? "planning" : "building", at, ev("Orchestrator", `Triage: ${t.path} path, risk ${t.risk}`,
+    `${t.rule} ${t.path === "full" ? "Next: Planner, then G1." : "Planner and G1 are skipped. Next: Builder."}`, at));
+}
+/** An agent needs a person: the run waits (needs input) and goes back to the same step once an Owner answers (§5.4). */
+export function askQuestion<R extends RunState>(r: R, by: Agent, q: Question, at: number): R {
+  if (!only(r, "planning") && !only(r, "building")) return r;
+  return enter({ ...r, question: { ...q, options: [...q.options] }, resume: r.stage }, "needsInput", at,
+    ev(by, "Blocking question for the Owner", `"${q.text}" The run waits until an Owner answers.`, at));
+}
+/** The Planner finished: the Goal Baseline waits for G1, or after a replan the Builder starts again. */
+export function planReady<R extends RunState>(r: R, at: number, m: Meter, defaults: string[] = []): R {
+  if (!only(r, "planning")) return r;
+  if (r.replanning) {
+    return enter({ ...r, replanning: false }, "building", at, ev("Planner", "Replan ready",
+      `New plan and tasks after the reworks ran out. Goal Baseline and locked tests unchanged. Cost ${usd(m.cost)}.`, at, { ...m }));
+  }
+  return enter(r, "g1", at,
+    ev("Planner", "Goal Baseline, spec and acceptance tests ready", `One-page Goal Baseline, spec delta, plan, tasks and acceptance tests. Cost ${usd(m.cost)}.`, at, { ...m }),
+    ...defaults.map((d) => ev("Planner", "Non-blocking question answered by default", d, at)),
+    ev("Orchestrator", "Waiting for G1", "An Owner reads the Goal Baseline and decides.", at));
+}
+/** The Builder pushed its change: CI runs next. A retry runs at high effort (cascade, §7). */
+export function buildReady<R extends RunState>(r: R, at: number, m: Meter): R {
+  if (!only(r, "building")) return r;
+  const high = r.ci > 0 || r.reworks > 0 || r.replans > 0;
+  return enter(r, "ci", at, ev("Builder", high ? "Fix pushed (effort high)" : "Code and self-tests pushed (effort medium)",
+    `One branch, one pull request. Locked tests untouched. Cost ${usd(m.cost)}.`, at, { ...m }));
+}
+/** CI finished. A failure retries until the CI limit, then parks. */
+export function ciResult<R extends RunState>(r: R, pass: boolean, at: number, ms: number, p: Policy = POLICY): R {
+  if (!only(r, "ci")) return r;
+  if (pass) return enter(r, "qa", at, ev("CI", "CI green", `Lint, build and tests pass. CI rounds used this run: ${r.ci + 1}.`, at, { ms }));
+  const n = r.ci + 1;
+  const nr = add({ ...r, ci: n, totals: { ...r.totals, ci: r.totals.ci + 1 } }, ev("CI", `CI failed (${n}/${p.ci})`, "Lint, build or tests failed on the pull request.", at, { ms }));
+  if (n >= p.ci) return park(nr, "ciLimit", at, `CI failed ${n} times, the CI limit of ${p.ci} is used up.`);
+  return enter(nr, "building", at, ev("Orchestrator", "Retry at high effort", `CI round ${n} of ${p.ci} used. The Builder retries.`, at));
+}
+/** QA's verdict. PASS waits for G2; FAIL reworks, then replans (full path), then parks; INCONCLUSIVE and BLOCKED park at once. */
+export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Meter, p: Policy = POLICY, blockedBy?: BlockedBy, note?: string): R {
+  if (!only(r, "qa")) return r;
+  const nr = { ...r, verdict: v };
+  const qa = (text: string) => ev("QA", `QA verdict: ${v}`, `${note ?? text} Cost ${usd(m.cost)}.`, at, { ...m });
+  if (v === "PASS") {
+    return enter(nr, "verified", at, qa("Every acceptance criterion is shown met, with evidence."),
+      ev("Orchestrator", "Verified PR: waiting for G2", "Evidence bundle attached. An Approver who did not request this run decides.", at));
+  }
+  if (v === "INCONCLUSIVE") return park(add(nr, qa("Not enough evidence to decide. Never counted as PASS.")), "inconclusive", at, "QA could not decide.");
+  if (v === "BLOCKED") {
+    const by = blockedBy ?? "technical";
+    return park(add({ ...nr, blockedBy: by }, qa(`QA cannot go on without a person (blocked by: ${by}).`)), "blocked", at, "QA is blocked. Escalated.", true);
+  }
+  const failed = add(nr, qa("At least one acceptance criterion is not met."));
+  if (r.reworks < p.rework) {
+    const n = r.reworks + 1;
+    return enter({ ...failed, reworks: n, totals: { ...failed.totals, reworks: failed.totals.reworks + 1 } }, "building", at,
+      ev("Orchestrator", `Rework ${n}/${p.rework}`, "The Builder fixes the code from QA's findings.", at));
+  }
+  if (r.triage?.path === "full" && r.replans < p.replan) {
+    const n = r.replans + 1;
+    // A replan rewrites plan and tasks only. A change to the Goal Baseline or a locked acceptance test is never a
+    // replan: it needs the Owner at G1, and a locked test changes only through a parked run (design review 2026-12-16).
+    return enter({ ...failed, replans: n, replanning: true, totals: { ...failed.totals, replans: failed.totals.replans + 1 } }, "planning", at,
+      ev("Orchestrator", `Replan ${n}/${p.replan}`, "Reworks used up. The Planner rewrites the plan and tasks.", at));
+  }
+  return park(failed, "qaLimit", at, `QA failed after ${p.rework} reworks${r.triage?.path === "full" ? ` and ${p.replan} replan` : ""}.`);
+}
+/** A gate waited past its SLA: G1 parks, G2 is escalated and stays open. Never an approval. */
+export function gateTimeout<R extends RunState>(r: R, at: number): R {
+  if (r.stage === "g1") return park(r, "g1Timeout", at, "G1 waited past its time. A run never goes on by itself.");
+  if (r.stage === "verified" && !r.escalated) {
+    return add({ ...r, escalated: true }, ev("Orchestrator", "G2 escalated", "G2 waited past its time. The pull request stays open; it is never approved by itself.", at));
+  }
+  return r;
+}
+
+// ---------------------------------------------------------------- transitions: people (null = refused)
+
+const why = (reason: string) => reason.trim().slice(0, 160);
+const said = (reason: string) => (why(reason) ? ` Reason: "${why(reason)}".` : " No reason given.");
+const human = (v: Viewer, title: string, text: string, at: number): LogEv => ({ actor: v.role, person: v.person, title, text, at });
+
+export function answerQuestion<R extends RunState>(r: R, v: Viewer, answer: string, at: number): R | null {
+  if (blockReason(v, r, "answer") || !r.question?.options.includes(answer) || !r.resume) return null;
+  return enter({ ...r, question: { ...r.question, answer }, resume: null }, r.resume, at, human(v, "Question answered", `"${r.question.text}" Answer: ${answer}.`, at));
+}
+export function decideG1<R extends RunState>(r: R, v: Viewer, d: "approve" | "change" | "reject", reason: string, at: number): R | null {
+  if (blockReason(v, r, "g1")) return null;
+  if (d === "approve") return enter(r, "building", at, human(v, "G1 approved", `Goal Baseline agreed; acceptance tests are now locked.${said(reason)}`, at));
+  if (d === "change") return enter(r, "planning", at, human(v, "G1: changes requested", `The Planner revises the Goal Baseline; G1 is asked again.${said(reason)}`, at));
+  return enter({ ...r, from: r.stage }, "rejected", at, human(v, "G1 rejected", `Every agent stops.${said(reason)}`, at));
+}
+export function decideG2<R extends RunState>(r: R, v: Viewer, d: "approve" | "rework" | "reject", reason: string, at: number, p: Policy = POLICY): R | null {
+  if (blockReason(v, r, "g2")) return null;
+  if (d === "approve") {
+    if (r.verdict !== "PASS") return null;
+    return enter(r, "merged", at, human(v, "G2 approved", `Evidence bundle read.${said(reason)}`, at), ev("Orchestrator", "Merged", "The verified pull request is merged.", at));
+  }
+  if (d === "rework") {
+    const asked = human(v, "G2: rework requested", `The Approver asked for another rework.${said(reason)}`, at);
+    if (r.reworks >= p.rework) return park(add(r, asked), "reworkRequestLimit", at, `The Approver's rework request hit the rework limit of ${p.rework}.`);
+    const n = r.reworks + 1;
+    return enter({ ...r, reworks: n, verdict: null, totals: { ...r.totals, reworks: r.totals.reworks + 1 } }, "building", at,
+      human(v, `G2: rework requested (${n}/${p.rework})`, `The Builder fixes the code.${said(reason)}`, at));
+  }
+  return enter({ ...r, from: r.stage }, "rejected", at, human(v, "G2 rejected", `Every agent stops.${said(reason)}`, at));
+}
+
+/** Where `resume` sends a parked run back to, by what parked it. */
+const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "building", reworkRequestLimit: "building", inconclusive: "qa", blocked: "building", g1Timeout: "g1" };
+/** A person acts on a parked run (FR-UI-09): resume with fresh limits, replan (full path), or close. Totals and the log keep every attempt. */
+export function decideParked<R extends RunState>(r: R, v: Viewer, d: "resume" | "replan" | "close", reason: string, at: number): R | null {
+  if (!r.parkCause || blockReason(v, r, "parked")) return null;
+  if (d === "close") return enter({ ...r, closed: true }, "rejected", at, human(v, "Parked run closed", `Closed without a merge.${said(reason)}`, at));
+  const fresh: R = { ...r, ci: 0, reworks: 0, replans: 0, escalated: false, parkCause: null, blockedBy: null, from: null, verdict: null };
+  if (d === "replan") {
+    if (r.triage?.path !== "full") return null;
+    return enter({ ...fresh, replanning: true, replans: 1, totals: { ...r.totals, replans: r.totals.replans + 1 } }, "planning", at,
+      human(v, "Manual replan", `Limits reset by a person. The Planner rewrites the plan.${said(reason)}`, at));
+  }
+  return enter(fresh, RESUME[r.parkCause], at, human(v, "Run resumed", `Limits reset by a person.${said(reason)}`, at));
+}

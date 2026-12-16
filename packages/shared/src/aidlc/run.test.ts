@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import {
+  POLICY, blockReason, buildReady, ciResult, decideG1, decideG2, decideParked, gateTimeout, intakeDone, newRun, planReady, qaResult, triaged,
+  waitingOn, type RunState, type Viewer,
+} from "./run";
+
+const T = 1_800_000_000_000;
+const OWNER: Viewer = { person: "Rina", role: "Owner" };
+const APPROVER: Viewer = { person: "Dimas", role: "Approver" };
+const M = { cost: 0.1, ms: 1000 };
+const fresh = (title = "Export monthly report to CSV", text = "Admins download the monthly report as CSV.") =>
+  newRun({ id: 1, title, text, requester: "Rina", at: T });
+/** A full-path run sitting at CI after G1. */
+function atCi(): RunState {
+  let r = triaged(intakeDone(fresh(), T), T);
+  r = planReady(r, T, M);
+  r = decideG1(r, OWNER, "approve", "", T)!;
+  return buildReady(r, T, M);
+}
+
+describe("aidlc run: outcome-driven transitions for the engine", () => {
+  it("starts at intake with the requester's event and zero counters", () => {
+    const r = fresh();
+    expect(r).toMatchObject({ stage: "intake", ci: 0, reworks: 0, replans: 0, totals: { ci: 0, reworks: 0, replans: 0 } });
+    expect(r.log[0]).toMatchObject({ actor: "Owner", person: "Rina" });
+  });
+  it("triage records path and rule; the full path goes to the Planner, the light path to the Builder", () => {
+    expect(triaged(intakeDone(fresh(), T), T)).toMatchObject({ stage: "planning", triage: { path: "full" } });
+    expect(triaged(intakeDone(fresh("Fix typo in a label", "The label says Recieve."), T), T)).toMatchObject({ stage: "building", triage: { path: "light" } });
+  });
+  it("a CI failure under the limit retries; at the limit it parks; totals count both", () => {
+    const once = ciResult(atCi(), false, T, 500);
+    expect(once).toMatchObject({ stage: "building", ci: 1, totals: { ci: 1 } });
+    const twice = ciResult(buildReady(once, T, M), false, T, 500);
+    expect(twice).toMatchObject({ stage: "parked", parkCause: "ciLimit", ci: POLICY.ci, totals: { ci: 2 } });
+  });
+  it("CI green goes to QA", () => {
+    expect(ciResult(atCi(), true, T, 500).stage).toBe("qa");
+  });
+  it("QA PASS waits for G2; INCONCLUSIVE parks; BLOCKED parks escalated with who decides from blockedBy", () => {
+    const qa = ciResult(atCi(), true, T, 500);
+    expect(qaResult(qa, "PASS", T, M).stage).toBe("verified");
+    expect(qaResult(qa, "INCONCLUSIVE", T, M)).toMatchObject({ stage: "parked", parkCause: "inconclusive" });
+    const spec = qaResult(qa, "BLOCKED", T, M, POLICY, "spec");
+    expect(spec).toMatchObject({ stage: "parked", parkCause: "blocked", blockedBy: "spec", escalated: true });
+    expect(waitingOn(spec)).toBe("Owner");
+    expect(waitingOn(qaResult(qa, "BLOCKED", T, M, POLICY, "access"))).toBe("Approver");
+  });
+  it("BLOCKED without a cause is treated as technical (fail closed to a person)", () => {
+    const qa = ciResult(atCi(), true, T, 500);
+    expect(qaResult(qa, "BLOCKED", T, M).blockedBy).toBe("technical");
+  });
+  it("QA FAIL reworks, then replans on the full path, then parks", () => {
+    let r = ciResult(atCi(), true, T, 500);
+    const seen: string[] = [];
+    for (let i = 0; i < 6 && r.stage !== "parked"; i++) {
+      r = qaResult(r, "FAIL", T, M);
+      seen.push(r.stage);
+      if (r.stage === "planning") r = planReady(r, T, M);
+      if (r.stage === "building") r = ciResult(buildReady(r, T, M), true, T, 500);
+    }
+    expect(seen).toEqual(["building", "building", "planning", "parked"]);
+    expect(r).toMatchObject({ parkCause: "qaLimit", totals: { reworks: 2, replans: 1 } });
+  });
+  it("a replan goes back to the Builder without a new G1", () => {
+    let r = ciResult(atCi(), true, T, 500);
+    for (let i = 0; i < 2; i++) r = ciResult(buildReady(qaResult(r, "FAIL", T, M), T, M), true, T, 500);
+    r = qaResult(r, "FAIL", T, M);
+    expect(r.stage).toBe("planning");
+    expect(planReady(r, T, M).stage).toBe("building");
+  });
+  it("gate timeout parks G1 and escalates G2 without approving", () => {
+    let r = planReady(triaged(intakeDone(fresh(), T), T), T, M);
+    expect(gateTimeout(r, T)).toMatchObject({ stage: "parked", parkCause: "g1Timeout" });
+    r = qaResult(ciResult(atCi(), true, T, 500), "PASS", T, M);
+    expect(gateTimeout(r, T)).toMatchObject({ stage: "verified", escalated: true });
+  });
+  it("human decisions enforce roles and separation of duties", () => {
+    const g1 = planReady(triaged(intakeDone(fresh(), T), T), T, M);
+    expect(decideG1(g1, APPROVER, "approve", "", T)).toBeNull();
+    const v = qaResult(ciResult(atCi(), true, T, 500), "PASS", T, M);
+    expect(blockReason({ person: "Rina", role: "Approver" }, v, "g2")).toMatch(/requested this run/i);
+    expect(decideG2(v, { person: "Rina", role: "Approver" }, "approve", "", T)).toBeNull();
+    expect(decideG2(v, APPROVER, "approve", "ok", T)?.stage).toBe("merged");
+  });
+  it("resume resets limits and keeps totals", () => {
+    const parked = ciResult(buildReady(ciResult(atCi(), false, T, 500), T, M), false, T, 500);
+    const r = decideParked(parked, APPROVER, "resume", "", T)!;
+    expect(r).toMatchObject({ stage: "building", ci: 0, totals: { ci: 2 } });
+  });
+});
