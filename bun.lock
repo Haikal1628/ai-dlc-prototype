@@ -38,6 +38,17 @@
         "typescript": "6.0.3",
       },
     },
+    "apps/engine": {
+      "name": "@starterkit/engine",
+      "version": "0.0.0",
+      "dependencies": {
+        "@starterkit/shared": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "1.4.3",
+        "typescript": "6.0.3",
+      },
+    },
     "apps/web": {
       "name": "@starterkit/web",
       "version": "0.0.0",
@@ -587,6 +598,8 @@
     "@standard-schema/utils": ["@standard-schema/utils@0.3.0", "", {}, "sha512-e7Mew686owMaPJVNNLs55PUvgz371nKgwsc4vxE49zsODpJEnxgxRo2y/OKrqueavXgZNMDVj3DdHFlaSAeU8g=="],
 
     "@starterkit/api": ["@starterkit/api@workspace:apps/api"],
+
+    "@starterkit/engine": ["@starterkit/engine@workspace:apps/engine"],
 
     "@starterkit/shared": ["@starterkit/shared@workspace:packages/shared"],
 

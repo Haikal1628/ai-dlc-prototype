@@ -1,0 +1,99 @@
+import { describe, expect, test } from "bun:test";
+import { newRun } from "@starterkit/shared/aidlc/run";
+import type { AgentInput } from "../src/agents";
+import { claudeAgents, effortFor, type Runner } from "../src/claude";
+import { parseQa } from "../src/qa-schema";
+
+/** A fake CLI: records each call and answers with the JSON the test gives. No process starts. */
+function fake(answer: (args: string[]) => { exit?: number; json?: unknown }) {
+  const calls: { args: string[]; cwd: string; timeoutMs: number }[] = [];
+  const runner: Runner = async (args, cwd, timeoutMs) => {
+    calls.push({ args, cwd, timeoutMs });
+    const a = answer(args);
+    return { exit: a.exit ?? 0, out: a.json === undefined ? "not json" : JSON.stringify(a.json), ms: 5 };
+  };
+  return { calls, runner };
+}
+const run = newRun({ id: 7, title: "Add a farewell message", text: "Users get a farewell with their name.", requester: "Rina", at: 0 });
+const input = (over: Partial<AgentInput> = {}): AgentInput => ({ run, dir: "/tmp/sample", runDir: ".aidlc/runs/7/", attempt: 1, findings: [], ci: null, ...over });
+const opt = (v: string[], flag: string) => v[v.indexOf(flag) + 1];
+
+describe("Claude Code adapter (fake runner, no CLI call)", () => {
+  test("every role runs headless, locked down and limited: no permission skipping, no code-running tool", async () => {
+    const { calls, runner } = fake(() => ({ json: { result: "", total_cost_usd: 0.1, duration_ms: 900, structured_output: { verdict: "PASS", findings: [{ criterion: "AC-1", met: true, evidence: "src/farewell.ts" }] } } }));
+    const a = claudeAgents({ runner, model: "sonnet", version: "2.1.348" });
+    await a.planner(input());
+    await a.builder(input());
+    await a.qa(input());
+    expect(calls).toHaveLength(3);
+    for (const { args, cwd, timeoutMs } of calls) {
+      expect(cwd).toBe("/tmp/sample");
+      expect(timeoutMs).toBeGreaterThan(0);
+      for (const f of ["-p", "--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence"]) expect(args).toContain(f);
+      expect(opt(args, "--output-format")).toBe("json");
+      expect(opt(args, "--permission-mode")).toBe("dontAsk");
+      expect(opt(args, "--permission-prompts")).toBe("none");
+      expect(opt(args, "--model")).toBe("sonnet");
+      expect(Number(opt(args, "--max-turns"))).toBeGreaterThan(0);
+      expect(Number(opt(args, "--max-budget-usd"))).toBeGreaterThan(0);
+      expect(() => JSON.parse(opt(args, "--json-schema")!)).not.toThrow();
+      expect(args.join(" ")).not.toMatch(/dangerously|bypassPermissions|--bare|\bauto\b|Bash|PowerShell|WebFetch|WebSearch/);
+    }
+    expect(opt(calls[0]!.args, "--tools")).toBe("Read,Glob,Grep,Write,Edit");
+    expect(opt(calls[1]!.args, "--tools")).toBe("Read,Glob,Grep,Write,Edit");
+    expect(opt(calls[2]!.args, "--tools")).toBe("Read,Glob,Grep");
+    expect(a.models.Builder).toMatch(/sonnet.*2\.1\.348/);
+  });
+
+  test("effort cascade (PRD §7): the first attempt at medium, every retry at high", () => {
+    expect(effortFor("Builder", 1)).toBe("medium");
+    expect(effortFor("Builder", 2)).toBe("high");
+    expect(effortFor("Builder", 3)).toBe("high");
+    expect(effortFor("Planner", 1)).toBe("medium");
+  });
+
+  test("the Builder's retry runs at high effort and carries QA's findings and the CI failure", async () => {
+    const { calls, runner } = fake(() => ({ json: { result: "", total_cost_usd: 0.2, duration_ms: 10, structured_output: { summary: "fixed" } } }));
+    const out = await claudeAgents({ runner, model: "sonnet", version: "x" }).builder(input({
+      attempt: 2, findings: ["AC-1: the name is missing"], ci: { pass: false, ms: 1, commands: [{ command: "bun test", exit: 1, ms: 1, tail: "expected Budi" }] },
+    }));
+    expect(opt(calls[0]!.args, "--effort")).toBe("high");
+    const prompt = opt(calls[0]!.args, "-p")!;
+    expect(prompt).toMatch(/AC-1: the name is missing/);
+    expect(prompt).toMatch(/expected Budi/);
+    expect(out).toMatchObject({ meter: { cost: 0.2, ms: 10 }, effort: "high" });
+  });
+
+  test("a Planner question comes back as a blocking question for the Owner", async () => {
+    const q = { text: "Which languages?", options: ["English", "English and Indonesian"], blocking: true };
+    const { runner } = fake(() => ({ json: { total_cost_usd: 0.05, duration_ms: 10, structured_output: { summary: "", question: q } } }));
+    expect((await claudeAgents({ runner, model: "sonnet", version: "x" }).planner(input())).question).toEqual(q);
+  });
+
+  test("a Planner or Builder run that fails throws (the engine parks the run), never passes silently", async () => {
+    const { runner } = fake(() => ({ exit: 1, json: { is_error: true, result: "Budget limit reached" } }));
+    await expect(claudeAgents({ runner, model: "sonnet", version: "x" }).builder(input())).rejects.toThrow(/Budget limit reached/);
+  });
+
+  test("QA output that is missing, broken or self-contradicting is INCONCLUSIVE, never PASS", async () => {
+    const answers: unknown[] = [
+      { total_cost_usd: 0.1 },
+      { structured_output: { verdict: "MAYBE", findings: [] } },
+      { structured_output: { verdict: "PASS", findings: [{ criterion: "AC-1", met: false, evidence: "no" }] } },
+      { structured_output: { verdict: "PASS", findings: [] } },
+      { structured_output: { verdict: "BLOCKED", findings: [{ criterion: "AC-1", met: false, evidence: "test contradicts spec" }] } },
+    ];
+    for (const json of answers) {
+      const { runner } = fake(() => ({ json }));
+      expect((await claudeAgents({ runner, model: "sonnet", version: "x" }).qa(input())).verdict).toBe("INCONCLUSIVE");
+    }
+    const { runner } = fake(() => ({ exit: 1 }));
+    expect((await claudeAgents({ runner, model: "sonnet", version: "x" }).qa(input())).verdict).toBe("INCONCLUSIVE");
+  });
+
+  test("parseQa accepts a well-formed verdict, BLOCKED with its cause included", () => {
+    expect(parseQa({ verdict: "BLOCKED", blockedBy: "spec", findings: [{ criterion: "AC-1", met: false, evidence: "contradiction" }], note: "n" }))
+      .toEqual({ verdict: "BLOCKED", blockedBy: "spec", findings: [{ criterion: "AC-1", met: false, evidence: "contradiction" }], note: "n" });
+    expect(parseQa({ verdict: "FAIL", findings: [{ criterion: "AC-1", met: false, evidence: "x" }] })?.verdict).toBe("FAIL");
+  });
+});

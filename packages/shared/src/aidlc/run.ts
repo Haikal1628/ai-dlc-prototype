@@ -18,8 +18,9 @@ export type Path = "light" | "full";
 export type Risk = "High" | "Medium" | "Low";
 export type Verdict = "PASS" | "FAIL" | "INCONCLUSIVE" | "BLOCKED";
 export const VERDICTS: readonly Verdict[] = ["PASS", "FAIL", "INCONCLUSIVE", "BLOCKED"];
-export type ParkCause = "ciLimit" | "qaLimit" | "reworkRequestLimit" | "inconclusive" | "blocked" | "g1Timeout";
-export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkRequestLimit", "inconclusive", "blocked", "g1Timeout"];
+/** `gate`: the deterministic gate refused an agent's change (paths, locked tests, diff size, an agent commit). */
+export type ParkCause = "ciLimit" | "qaLimit" | "reworkRequestLimit" | "inconclusive" | "blocked" | "g1Timeout" | "gate";
+export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkRequestLimit", "inconclusive", "blocked", "g1Timeout", "gate"];
 /** What a BLOCKED verdict waits on. Spec, scope and a locked-test change are business calls (Owner); access and technical ones are the Approver's. */
 export type BlockedBy = "spec" | "scope" | "lockedTest" | "access" | "technical";
 export const BLOCKED_BY: readonly BlockedBy[] = ["spec", "scope", "lockedTest", "access", "technical"];
@@ -292,6 +293,13 @@ export function gateTimeout<R extends RunState>(r: R, at: number): R {
   return r;
 }
 
+const WORKING: readonly Stage[] = ["planning", "building", "ci", "qa"];
+/** The deterministic gate refused an agent's change: the run parks with the gate's reason, nothing is applied (fail closed). */
+export function gateFailed<R extends RunState>(r: R, reason: string, at: number): R {
+  if (!WORKING.includes(r.stage)) return r;
+  return park(add(r, ev("Orchestrator", "Gate failed", reason, at)), "gate", at, "The gate refused the change.");
+}
+
 // ---------------------------------------------------------------- transitions: people (null = refused)
 
 const why = (reason: string) => reason.trim().slice(0, 160);
@@ -324,8 +332,15 @@ export function decideG2<R extends RunState>(r: R, v: Viewer, d: "approve" | "re
   return enter({ ...r, from: r.stage }, "rejected", at, human(v, "G2 rejected", `Every agent stops.${said(reason)}`, at));
 }
 
+const ENDED: readonly Stage[] = ["merged", "rejected", "killed"];
+/** The kill switch (FR-UI-13): an Admin stops a run that has not ended. A killed run never resumes. */
+export function kill<R extends RunState>(r: R, v: Viewer, reason: string, at: number): R | null {
+  if (v.role !== "Admin" || ENDED.includes(r.stage)) return null;
+  return enter({ ...r, from: r.stage }, "killed", at, human(v, "Kill switch", `Every agent of this run stops.${said(reason)}`, at));
+}
+
 /** Where `resume` sends a parked run back to, by what parked it. */
-const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "building", reworkRequestLimit: "building", inconclusive: "qa", blocked: "building", g1Timeout: "g1" };
+const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "building", reworkRequestLimit: "building", inconclusive: "qa", blocked: "building", g1Timeout: "g1", gate: "building" };
 /** A person acts on a parked run (FR-UI-09): resume with fresh limits, replan (full path), or close. Totals and the log keep every attempt. */
 export function decideParked<R extends RunState>(r: R, v: Viewer, d: "resume" | "replan" | "close", reason: string, at: number): R | null {
   if (!r.parkCause || blockReason(v, r, "parked")) return null;

@@ -1,0 +1,32 @@
+import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { violations } from "./boundaries";
+
+const ROOT = path.resolve(import.meta.dir, "..");
+const files = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : e.name.endsWith(".ts") ? [path.join(dir, e.name)] : []));
+const read = (dir: string) => files(path.join(ROOT, dir)).map((f) => ({ f: path.relative(ROOT, f), src: readFileSync(f, "utf8") }));
+
+describe("engine boundaries (AGENTS.md §1)", () => {
+  test("src/ imports only @starterkit/shared, node:, bun and its own files; no HTTP listener", () => {
+    expect(violations(read("src"), "src")).toEqual([]);
+  });
+  test("tests never start the Claude CLI or reach the network", () => {
+    expect(violations(read("test").filter(({ f }) => !f.endsWith("boundaries.test.ts") && !f.endsWith("boundaries.ts")), "test")).toEqual([]);
+  });
+  test("fixtures: each kind of violation is caught, the allowed imports pass", () => {
+    const bad = [
+      { f: "src/a.ts", src: `import { x } from "@starterkit/web/x";` },
+      { f: "src/b.ts", src: `import { db } from "../../api/src/kernel/db";` },
+      { f: "src/c.ts", src: `import pg from "pg";` },
+      { f: "src/d.ts", src: `Bun.serve({ port: 1, fetch: () => new Response("") });` },
+      { f: "src/e.ts", src: `import { y } from "@/lib/y";` },
+    ];
+    expect(violations(bad, "src").map((v) => v.split(":")[0])).toEqual(bad.map((b) => b.f));
+    const tests = [{ f: "test/x.test.ts", src: `Bun.spawn(["claude", "-p", "hi"]);` }, { f: "test/y.test.ts", src: `await fetch("https://example.com");` }, { f: "test/z.test.ts", src: `import { claudeCli } from "../src/claude";` }];
+    expect(violations(tests, "test").map((v) => v.split(":")[0])).toEqual(tests.map((t) => t.f));
+    const ok = [{ f: "src/ok.ts", src: `import { triage } from "@starterkit/shared/aidlc/run";\nimport path from "node:path";\nimport { $ } from "bun";\nimport { a } from "./a";` }];
+    expect(violations(ok, "src")).toEqual([]);
+  });
+});

@@ -1,0 +1,254 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { ARTIFACTS, EVENT_SCHEMA_VERSION, runDir, type EventKind, type RunEvent } from "@starterkit/shared/aidlc/events";
+import {
+  POLICY, answerQuestion, askQuestion, blockReason, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
+  isAgentActor, kill, newRun, planReady, qaResult, triaged, type Actor, type Agent, type Policy, type RunState, type Viewer,
+} from "@starterkit/shared/aidlc/run";
+import type { Agents, QaOut } from "./agents";
+import { runCi, type CiRun } from "./ci";
+import { evidenceMarkdown } from "./evidence";
+import { apply, gate, type GateRole } from "./gate";
+import { git, head, ORCHESTRATOR } from "./git";
+import { readProject, type ProjectConfig } from "./project";
+
+/**
+ * The Orchestrator as code (PRD §4.2, §8): it routes a run through the shared state machine, calls one agent per step,
+ * runs CI and the deterministic gate, applies what passed to the run branch `aidlc/run-<id>`, and writes the run's
+ * artifacts, `state.json` and `events.jsonl` there. People decide through decideG1, decideG2, answer, decideParked and
+ * killAll; a refused decision throws with the reason. Nothing approves itself; an engine error parks or throws.
+ *
+ * One working copy per target project: every call checks out the run's branch first. State outside git (the run
+ * counter, the kill switch) lives in `home`, a folder outside the target project that agents never see.
+ */
+export interface EngineOptions {
+  dir: string;
+  home: string;
+  agents: Agents;
+  policy?: Policy;
+  now?: () => number;
+  /** Gate SLA in ms; DEFAULT_GATE_SLA_MS when not given, so a run never waits forever. */
+  gateSlaMs?: number;
+}
+interface State {
+  run: RunState;
+  /** main when the run started. */
+  base: string;
+  /** The commit at G1 (full path) or at the start (light path): locked acceptance tests must not change after it. */
+  lockedAt: string;
+  attempts: Record<Agent, number>;
+  findings: string[];
+  lastCi: CiRun | null;
+  lastQa: QaOut | null;
+  /** The effort of each agent's latest call, written on its log events (TR-12). */
+  effort: Partial<Record<Agent, string>>;
+  events: RunEvent[];
+  /** How many entries of run.log are already in `events`. */
+  logged: number;
+}
+/** [TBD] in the PRD (§6 gate timeouts): 24 hours, the engine's own default until the owner sets one. */
+export const DEFAULT_GATE_SLA_MS = 24 * 3_600_000;
+const ENDED: RunState["stage"][] = ["merged", "rejected", "killed"];
+const branch = (id: number) => `aidlc/run-${id}`;
+
+export class Engine {
+  private readonly o: Required<EngineOptions>;
+  constructor(o: EngineOptions) {
+    this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, ...o };
+    mkdirSync(o.home, { recursive: true });
+  }
+  private get killFile() { return path.join(this.o.home, "KILL"); }
+  private get indexFile() { return path.join(this.o.home, "index.json"); }
+  private index(): { next: number; runs: number[] } {
+    return existsSync(this.indexFile) ? JSON.parse(readFileSync(this.indexFile, "utf8")) : { next: 1, runs: [] };
+  }
+  private file(id: number, name: string) { return path.join(this.o.dir, runDir(id), name); }
+
+  // ------------------------------------------------------------ state on the run branch
+
+  private async checkout(ref: string) {
+    await git(this.o.dir, "reset", "-q", "--hard");
+    await git(this.o.dir, "clean", "-q", "-fd");
+    await git(this.o.dir, "checkout", "-q", ref);
+  }
+  async load(id: number): Promise<RunState> { return (await this.state(id)).run; }
+  private async state(id: number): Promise<State> {
+    if (!this.index().runs.includes(id)) throw new Error(`Run ${id} does not exist.`);
+    await this.checkout(branch(id));
+    return JSON.parse(readFileSync(this.file(id, "state.json"), "utf8")) as State;
+  }
+  /** Adds the run's new log entries to the event list, in order, before any event recorded after them. */
+  private sync(s: State) {
+    for (; s.logged < s.run.log.length; s.logged++) {
+      const e = s.run.log[s.logged]!;
+      this.push(s, e.actor, e.person ? "decision" : "step", e.title, e.text, {
+        at: e.at, ...(e.person ? { person: e.person } : {}), ...(e.cost != null ? { cost: e.cost } : {}), ...(e.ms != null ? { ms: e.ms } : {}),
+        ...(isAgentActor(e.actor) ? { model: s.run.models[e.actor], ...(s.effort?.[e.actor] ? { effort: s.effort[e.actor] } : {}) } : {}),
+      });
+    }
+  }
+  private push(s: State, actor: Actor, kind: EventKind, title: string, text: string, extra: Partial<RunEvent> = {}) {
+    s.events.push({ v: EVENT_SCHEMA_VERSION, run: s.run.id, seq: s.events.length + 1, at: this.o.now(), actor, kind, title, text, policyVersion: s.run.policyVersion, ...extra });
+  }
+  /** Writes state and events, then the Orchestrator commits everything that passed to the run branch. */
+  private async commit(s: State, message: string) {
+    this.sync(s);
+    const dir = path.join(this.o.dir, runDir(s.run.id));
+    mkdirSync(dir, { recursive: true });
+    const sha = await head(this.o.dir);
+    this.push(s, "Orchestrator", "apply", "Applied to the run branch", `${branch(s.run.id)} after ${sha.slice(0, 7)}: ${message}`);
+    writeFileSync(path.join(dir, "state.json"), `${JSON.stringify(s, null, 2)}\n`);
+    writeFileSync(path.join(dir, ARTIFACTS.events), s.events.map((e) => JSON.stringify(e)).join("\n") + "\n");
+    await apply(this.o.dir, `aidlc run ${s.run.id}: ${message}`);
+  }
+
+  // ------------------------------------------------------------ opening and moving a run
+
+  async submit(v: Viewer, title: string, text: string): Promise<RunState> {
+    if (existsSync(this.killFile)) throw new Error("The kill switch is active: no new run starts.");
+    if (v.role !== "Owner") throw new Error(`Only an Owner opens a run. You act as ${v.role}.`);
+    const idx = this.index(), id = idx.next;
+    await this.checkout("main");
+    const base = await head(this.o.dir);
+    await git(this.o.dir, "checkout", "-q", "-b", branch(id));
+    const run = newRun({ id, title, text, requester: v.person, at: this.o.now(), models: this.o.agents.models, policy: this.o.policy });
+    const s: State = { run, base, lockedAt: base, attempts: { Planner: 0, Builder: 0, QA: 0 }, findings: [], lastCi: null, lastQa: null, effort: {}, events: [], logged: 0 };
+    mkdirSync(path.dirname(this.file(id, ARTIFACTS.request)), { recursive: true });
+    writeFileSync(this.file(id, ARTIFACTS.request), `# ${run.title}\n\n${run.text}\n\nRequested by ${v.person}.\n`);
+    writeFileSync(this.indexFile, JSON.stringify({ next: id + 1, runs: [...idx.runs, id] }));
+    await this.commit(s, "request");
+    return s.run;
+  }
+
+  /** Runs agent and system steps until a person is needed or the run ended; applies gate SLAs. */
+  async advance(id: number): Promise<RunState> {
+    const s = await this.state(id);
+    for (let guard = 0; guard < 60; guard++) {
+      const r = s.run, now = this.o.now(), sla = this.o.gateSlaMs;
+      if (ENDED.includes(r.stage)) return r;
+      if ((r.stage === "g1" || (r.stage === "verified" && !r.escalated)) && now >= r.at + sla) {
+        s.run = gateTimeout(r, r.at + sla);
+        await this.commit(s, "gate timeout");
+        continue;
+      }
+      if (r.stage === "intake") s.run = intakeDone(r, now);
+      else if (r.stage === "triage") s.run = triaged(r, now);
+      else if (r.stage === "ci") await this.ci(s, now);
+      else if (r.stage === "planning" || r.stage === "building" || r.stage === "qa") await this.agentStep(s, now);
+      else return r;
+      await this.commit(s, s.run.log.at(-1)?.title ?? s.run.stage);
+    }
+    throw new Error(`Run ${id} did not settle after 60 steps.`);
+  }
+
+  private async ci(s: State, now: number) {
+    const cfg = await readProject(this.o.dir);
+    const ci = await runCi(this.o.dir, cfg);
+    this.sync(s);
+    for (const c of ci.commands) this.push(s, "CI", "command", `Ran ${c.command}`, c.tail.slice(-2000), { command: c.command, exit: c.exit, ms: c.ms });
+    s.lastCi = ci;
+    s.run = ciResult(s.run, ci.pass, now, ci.ms, this.o.policy);
+  }
+
+  private async agentStep(s: State, now: number) {
+    const r = s.run, cfg = await readProject(this.o.dir);
+    const actor: Agent = r.stage === "planning" ? "Planner" : r.stage === "building" ? "Builder" : "QA";
+    const role: GateRole = actor === "Planner" ? (r.replanning ? "replanner" : "planner") : actor === "Builder" ? "builder" : "qa";
+    const base = await head(this.o.dir);
+    const attempt = ++s.attempts[actor];
+    const input = { run: r, dir: this.o.dir, runDir: runDir(r.id), attempt, findings: s.findings, ci: s.lastCi };
+    const t0 = performance.now();
+    let out: Awaited<ReturnType<Agents["planner"]>> | Awaited<ReturnType<Agents["qa"]>>;
+    try {
+      out = actor === "Planner" ? await this.o.agents.planner(input) : actor === "Builder" ? await this.o.agents.builder(input) : await this.o.agents.qa(input);
+    } catch (e) {
+      const g = await gate(this.o.dir, { role: "qa", runId: r.id, cfg, base, killFile: this.killFile });
+      void g; // undo whatever the agent left
+      s.run = gateFailed(r, `The ${actor} failed to run: ${(e as Error).message}`, now);
+      return;
+    }
+    if (out.effort) (s.effort ??= {})[actor] = out.effort;
+    const meter = { cost: out.meter.cost, ms: Math.max(out.meter.ms, Math.round(performance.now() - t0)) };
+    if ("question" in out && out.question && actor !== "QA") {
+      await git(this.o.dir, "reset", "-q", "--hard", base);
+      await git(this.o.dir, "clean", "-q", "-fd");
+      s.run = askQuestion(r, actor, out.question, now);
+      return;
+    }
+    const g = await gate(this.o.dir, { role, runId: r.id, cfg, base, killFile: this.killFile });
+    this.sync(s);
+    this.push(s, "Orchestrator", "gate", g.ok ? "Gate passed" : "Gate refused", g.ok ? `${g.files.length} files, ${g.lines} lines.` : g.reason);
+    if (!g.ok) { s.run = gateFailed(r, g.reason, now); return; }
+    for (const f of g.files) this.push(s, actor, "edit", `Edited ${f}`, "", { file: f });
+    if (actor === "Planner") {
+      s.run = planReady(r, now, meter, "defaults" in out ? out.defaults : []);
+    } else if (actor === "Builder") {
+      s.run = buildReady(r, now, meter);
+    } else {
+      const qa = out as QaOut;
+      s.lastQa = qa;
+      s.findings = qa.findings.filter((x) => !x.met).map((x) => `${x.criterion}: ${x.evidence}`);
+      writeFileSync(this.file(r.id, ARTIFACTS.qaVerdict), `${JSON.stringify({ verdict: qa.verdict, blockedBy: qa.blockedBy ?? null, findings: qa.findings }, null, 2)}\n`);
+      s.run = qaResult(r, qa.verdict, now, meter, this.o.policy, qa.blockedBy, qa.note);
+      if (s.run.stage === "verified") await this.writeEvidence(s, cfg);
+    }
+  }
+
+  private async writeEvidence(s: State, cfg: ProjectConfig) {
+    const d = this.o.dir, names = async (...a: string[]) => (await git(d, "diff", "--name-only", ...a)).out.trim().split(/\r?\n/).filter(Boolean);
+    const changed = (await names(`${s.base}..HEAD`)).filter((f) => !f.startsWith(".aidlc/"));
+    const gb = this.file(s.run.id, ARTIFACTS.goalBaseline);
+    const acceptance = (await git(d, "ls-files", ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter(Boolean);
+    writeFileSync(this.file(s.run.id, ARTIFACTS.evidence), evidenceMarkdown(s.run, {
+      goalBaseline: existsSync(gb) ? readFileSync(gb, "utf8") : null,
+      ci: s.lastCi,
+      acceptanceTests: acceptance,
+      lockedUnchanged: (await names(`${s.lockedAt}..HEAD`, "--", ...cfg.lockedPaths)).length === 0,
+      changedFiles: changed,
+      testsChanged: changed.filter((f) => /(^|\/)test\/|\.test\.ts$/.test(f)),
+      projectConfigUnchanged: (await names(`${s.base}..HEAD`, "--", ".aidlc/project.json")).length === 0,
+      killSwitchActive: existsSync(this.killFile),
+      qa: s.lastQa,
+    }));
+  }
+
+  // ------------------------------------------------------------ people
+
+  private async decide(id: number, d: "g1" | "g2" | "answer" | "parked", v: Viewer, f: (r: RunState) => RunState | null, message: string): Promise<State> {
+    const s = await this.state(id);
+    const nr = f(s.run);
+    if (!nr) throw new Error(blockReason(v, s.run, d) ?? "This decision is not possible on this run now.");
+    s.run = nr;
+    await this.commit(s, message);
+    return s;
+  }
+  async decideG1(id: number, v: Viewer, d: "approve" | "change" | "reject", reason: string): Promise<RunState> {
+    const s = await this.decide(id, "g1", v, (r) => decideG1(r, v, d, reason, this.o.now()), `G1 ${d} by ${v.person}`);
+    if (d === "approve") { s.lockedAt = await head(this.o.dir); await this.commit(s, "acceptance tests locked"); }
+    return s.run;
+  }
+  async decideG2(id: number, v: Viewer, d: "approve" | "rework" | "reject", reason: string): Promise<RunState> {
+    const s = await this.decide(id, "g2", v, (r) => decideG2(r, v, d, reason, this.o.now(), this.o.policy), `G2 ${d} by ${v.person}`);
+    if (s.run.stage === "merged") {
+      await git(this.o.dir, "checkout", "-q", "main");
+      await git(this.o.dir, ...ORCHESTRATOR, "merge", "-q", "--no-ff", "-m", `Merge run ${id}: ${s.run.title}`, branch(id));
+    }
+    return s.run;
+  }
+  async answer(id: number, v: Viewer, answer: string): Promise<RunState> {
+    return (await this.decide(id, "answer", v, (r) => answerQuestion(r, v, answer, this.o.now()), `question answered by ${v.person}`)).run;
+  }
+  async decideParked(id: number, v: Viewer, d: "resume" | "replan" | "close", reason: string): Promise<RunState> {
+    return (await this.decide(id, "parked", v, (r) => decideParked(r, v, d, reason, this.o.now()), `parked run: ${d} by ${v.person}`)).run;
+  }
+  /** The kill switch (FR-UI-13, FR-PL-07): an Admin stops every run that has not ended; no step and no new run follow. */
+  async killAll(v: Viewer, reason: string): Promise<void> {
+    if (v.role !== "Admin") throw new Error(`The kill switch is for an Admin. You act as ${v.role}.`);
+    writeFileSync(this.killFile, `${v.person}: ${reason}\n`);
+    for (const id of this.index().runs) {
+      const s = await this.state(id);
+      const nr = kill(s.run, v, reason, this.o.now());
+      if (nr) { s.run = nr; await this.commit(s, `killed by ${v.person}`); }
+    }
+  }
+}

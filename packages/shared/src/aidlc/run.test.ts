@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  POLICY, blockReason, buildReady, ciResult, decideG1, decideG2, decideParked, gateTimeout, intakeDone, newRun, planReady, qaResult, triaged,
+  POLICY, blockReason, buildReady, ciResult, gateFailed, kill, decideG1, decideG2, decideParked, gateTimeout, intakeDone, newRun, planReady, qaResult, triaged,
   waitingOn, type RunState, type Viewer,
 } from "./run";
 
@@ -87,5 +87,21 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
     const parked = ciResult(buildReady(ciResult(atCi(), false, T, 500), T, M), false, T, 500);
     const r = decideParked(parked, APPROVER, "resume", "", T)!;
     expect(r).toMatchObject({ stage: "building", ci: 0, totals: { ci: 2 } });
+  });
+  it("a failed deterministic gate parks the run with the gate's reason, decided by the Approver", () => {
+    const r = gateFailed(buildReady(triaged(intakeDone(fresh("Fix typo in a label", "The label says Recieve."), T), T), T, M), "Changed a locked test: test/acceptance/a.test.ts", T);
+    expect(r).toMatchObject({ stage: "parked", parkCause: "gate", from: "ci" });
+    expect(r.log.at(-2)?.text).toMatch(/locked test/);
+    expect(waitingOn(r)).toBe("Approver");
+    expect(decideParked(r, APPROVER, "resume", "", T)?.stage).toBe("building");
+  });
+  it("only an Admin may pull the kill switch; a killed run stops for good", () => {
+    const r = fresh();
+    expect(kill(r, OWNER, "stop", T)).toBeNull();
+    const k = kill(r, { person: "Sari", role: "Admin" }, "Budget alarm", T)!;
+    expect(k).toMatchObject({ stage: "killed", from: "intake" });
+    expect(k.log.at(-1)).toMatchObject({ actor: "Admin", person: "Sari" });
+    expect(kill(k, { person: "Sari", role: "Admin" }, "again", T)).toBeNull();
+    expect(kill({ ...r, stage: "merged" }, { person: "Sari", role: "Admin" }, "late", T)).toBeNull();
   });
 });
