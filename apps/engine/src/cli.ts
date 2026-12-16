@@ -6,6 +6,7 @@
  * Every person's command says who acts (`--as Rina:Owner`); the engine enforces roles and separation of duties.
  * Exit 0 = done, 1 = refused (the reason is printed), 2 = wrong usage.
  */
+import { statusLine } from "@starterkit/shared/aidlc/status";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { ROLES, limits, status, steps, waitingOn, type Role, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
@@ -51,10 +52,17 @@ function oneOf<T extends string>(x: string | undefined, all: readonly T[]): T {
   return x as T;
 }
 
-function describe(r: RunState): string {
+function cardLines(r: RunState): string[] {
+  const c = [...r.log].reverse().find((e) => e.card)?.card;
+  return c ? [`  What failed: ${c.what}`, `  Cause: ${c.cause}`, `  Caused by: ${c.causedBy}`, `  Impact: ${c.impact}`, `  Attempts: ${c.attempts}`, `  Next: ${c.next}`] : [];
+}
+/** What `show` and every command print: the status line, the failure card on a park, path, limits and steps. */
+export function describeRun(r: RunState): string {
   const l = limits(r), who = waitingOn(r);
   return [
     `Run ${r.id}: ${r.title}`,
+    `Now: ${statusLine(r)}`,
+    ...(r.stage === "parked" ? cardLines(r) : []),
     `Status: ${status(r).label}${who ? ` (turn: ${who})` : ""}${r.parkCause ? `. Parked by: ${r.parkCause}${r.blockedBy ? ` (${r.blockedBy})` : ""}` : ""}`,
     `Path: ${r.triage ? `${r.triage.path}. ${r.triage.rule}` : "not triaged yet"}`,
     `Limits this run: CI ${l.ci.used}/${l.ci.max}, rework ${l.rework.used}/${l.rework.max}, replan ${l.replan.used}/${l.replan.max}`,
@@ -79,7 +87,7 @@ export async function runCli(argv: string[], makeAgents: MakeAgents): Promise<nu
   }
   const engine = new Engine({ dir: project, home: path.resolve(opt.home ?? `${project}.aidlc-home`), agents: await makeAgents(project, opt) });
   if (cmd === "kill") { await engine.killAll(viewer(opt.as), opt.reason ?? ""); console.log("Kill switch on. Every active run is stopped."); return 0; }
-  console.log(describe(await act(engine, cmd, a1, a2, opt)));
+  console.log(describeRun(await act(engine, cmd, a1, a2, opt)));
   return 0;
 }
 
@@ -135,7 +143,7 @@ async function runFleet(pos: string[], opt: Record<string, string>, makeAgents: 
     case "submit": case "show": case "g1": case "g2": case "answer": case "parked": {
       if (!name) throw new Usage("Name the project first.");
       const r = cmd === "submit" ? await fleet.with(name, (e) => act(e, cmd, undefined, undefined, opt)) : await fleet.with(name, (e) => act(e, cmd, a1, a2, opt));
-      console.log(describe(r));
+      console.log(describeRun(r));
       return 0;
     }
     default: throw new Usage(`Unknown fleet command: ${cmd ?? "(none)"}.`);

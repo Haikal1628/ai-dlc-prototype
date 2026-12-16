@@ -3,12 +3,24 @@
  * (PRD §5.3). Written by the agent engine, read by the web (log, live coding view §12.11, network view §12.10).
  * A reader refuses a line of another schema version instead of half-reading it. Pure: no I/O.
  */
-import { ACTORS, type Actor, type RunState } from "./run";
+import { ACTORS, CAUSED_BY, isAgentActor, isPersonActor, type Actor, type FailureCard, type RunState } from "./run";
 
-export const EVENT_SCHEMA_VERSION = 1;
+/**
+ * v2 (E5.2, PRD §12.0): every event says its source and its basis, and a park carries its failure card. v1 lines are still
+ * read, upgraded to v2 on the way in. The shape maps one to one onto an append-only run_events row keyed by (run, seq).
+ */
+export const EVENT_SCHEMA_VERSION = 2;
 /** `queue`: the run waited for a free run slot (a cap on concurrent runs across projects). */
 export type EventKind = "step" | "decision" | "edit" | "command" | "gate" | "apply" | "queue";
 export const EVENT_KINDS: readonly EventKind[] = ["step", "decision", "edit", "command", "gate", "apply", "queue"];
+/** TR-02: who produced the event. */
+export type Source = "human" | "agent" | "system";
+/**
+ * What the event is worth as proof. `evidence`: recorded or checked by the system (tests run, diffs, gate and Orchestrator
+ * checks), shown as "Verified by the system". `narrative`: text an agent wrote, shown as "Agent explanation", never as
+ * proof. `decision`: a person's decision.
+ */
+export type Basis = "evidence" | "narrative" | "decision";
 
 export interface RunEvent {
   v: typeof EVENT_SCHEMA_VERSION;
@@ -18,6 +30,8 @@ export interface RunEvent {
   /** Epoch ms. */
   at: number;
   actor: Actor;
+  source: Source;
+  basis: Basis;
   /** A person's name, on events of a person (Owner, Approver, Admin). */
   person?: string;
   kind: EventKind;
@@ -33,37 +47,90 @@ export interface RunEvent {
   /** A command run by the Builder or CI, and its exit code. */
   command?: string;
   exit?: number;
+  /** The Goal Baseline version or commit a decision was bound to. */
+  version?: string;
+  /** A person's decision that directed the code (out of the G2 pool after it). */
+  directed?: boolean;
+  /** An Admin decided an escalated gate in place of the pool it belonged to. */
+  viaEscalation?: boolean;
+  /** The six-line failure card, on a park. */
+  card?: FailureCard;
 }
+export type EventInput = Omit<RunEvent, "v" | "source" | "basis">;
+
+export const sourceOf = (a: Actor): Source => (isPersonActor(a) ? "human" : isAgentActor(a) ? "agent" : "system");
+/** An agent's file edit and a command's exit code are recorded by the Orchestrator, not claimed by the agent. */
+export function basisOf(a: Actor, kind: EventKind): Basis {
+  if (isPersonActor(a)) return "decision";
+  if (isAgentActor(a)) return kind === "edit" || kind === "command" ? "evidence" : "narrative";
+  return "evidence";
+}
+export const makeEvent = (e: EventInput): RunEvent => ({ v: EVENT_SCHEMA_VERSION, ...e, source: sourceOf(e.actor), basis: basisOf(e.actor, e.kind) });
 
 /** The run's log as events: people's entries are decisions, the rest are steps. */
 export function toEvents(r: RunState): RunEvent[] {
   return r.log.map((e, i) => {
-    const out: RunEvent = {
-      v: EVENT_SCHEMA_VERSION, run: r.id, seq: i + 1, at: e.at, actor: e.actor, kind: e.person ? "decision" : "step", title: e.title, text: e.text,
-      policyVersion: r.policyVersion,
-    };
+    const out: EventInput = { run: r.id, seq: i + 1, at: e.at, actor: e.actor, kind: e.person ? "decision" : "step", title: e.title, text: e.text, policyVersion: r.policyVersion };
     if (e.person) out.person = e.person;
     if (e.cost != null) out.cost = e.cost;
     if (e.ms != null) out.ms = e.ms;
-    return out;
+    if (e.version) out.version = e.version;
+    if (e.directed) out.directed = true;
+    if (e.viaEscalation) out.viaEscalation = true;
+    if (e.card) out.card = e.card;
+    return makeEvent(out);
   });
 }
 
 const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
-/** One line read back, or null when it is not a valid event of this schema version. */
+const CARD_LINES = ["what", "cause", "impact", "attempts", "next"] as const;
+function parseCard(x: unknown): FailureCard | null {
+  if (!x || typeof x !== "object") return null;
+  const c = x as Record<string, unknown>;
+  if (!CARD_LINES.every((k) => typeof c[k] === "string") || !(CAUSED_BY as readonly unknown[]).includes(c.causedBy)) return null;
+  return { what: c.what, cause: c.cause, causedBy: c.causedBy, impact: c.impact, attempts: c.attempts, next: c.next } as FailureCard;
+}
+/**
+ * One line read back, or null when it is not a valid event. A v1 line is upgraded (its source and basis follow from its
+ * actor and kind); a v2 line must carry the source and basis its actor and kind give, so a line cannot dress narrative
+ * up as evidence.
+ */
 export function parseEvent(x: unknown): RunEvent | null {
   if (!x || typeof x !== "object") return null;
   const e = x as Record<string, unknown>;
-  if (e.v !== EVENT_SCHEMA_VERSION || !isNum(e.run) || !isNum(e.seq) || !isNum(e.at)) return null;
+  if ((e.v !== 1 && e.v !== EVENT_SCHEMA_VERSION) || !isNum(e.run) || !isNum(e.seq) || !isNum(e.at)) return null;
   if (!(ACTORS as readonly unknown[]).includes(e.actor) || !(EVENT_KINDS as readonly unknown[]).includes(e.kind)) return null;
   if (typeof e.title !== "string" || typeof e.text !== "string" || typeof e.policyVersion !== "string") return null;
-  const out: RunEvent = {
-    v: EVENT_SCHEMA_VERSION, run: e.run, seq: e.seq, at: e.at, actor: e.actor as Actor, kind: e.kind as EventKind, title: e.title, text: e.text,
-    policyVersion: e.policyVersion,
-  };
-  for (const k of ["person", "model", "effort", "file", "command"] as const) if (typeof e[k] === "string") out[k] = e[k];
+  const actor = e.actor as Actor, kind = e.kind as EventKind;
+  if (e.v === EVENT_SCHEMA_VERSION && (e.source !== sourceOf(actor) || e.basis !== basisOf(actor, kind))) return null;
+  const out: EventInput = { run: e.run, seq: e.seq, at: e.at, actor, kind, title: e.title, text: e.text, policyVersion: e.policyVersion };
+  for (const k of ["person", "model", "effort", "file", "command", "version"] as const) if (typeof e[k] === "string") out[k] = e[k];
   for (const k of ["cost", "ms", "exit"] as const) if (isNum(e[k])) out[k] = e[k];
-  return out;
+  for (const k of ["directed", "viaEscalation"] as const) if (e[k] === true) out[k] = true;
+  if (e.card !== undefined) {
+    const card = parseCard(e.card);
+    if (!card) return null;
+    out.card = card;
+  }
+  return makeEvent(out);
+}
+
+/** A whole events.jsonl read back: the events that parse, and how many non-empty lines were refused (never dropped silently). */
+export function readEvents(text: string): { events: RunEvent[]; refused: number } {
+  const events: RunEvent[] = [];
+  let refused = 0;
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    let e: RunEvent | null = null;
+    try { e = parseEvent(JSON.parse(line)); } catch { e = null; }
+    if (e) events.push(e);
+    else refused++;
+  }
+  return { events, refused };
+}
+/** What changed: events after a time (`at`, ms) or after a sequence number (`seq`, for a stream that resumes), in order. */
+export function eventsSince(evs: readonly RunEvent[], after: { at?: number; seq?: number }): RunEvent[] {
+  return evs.filter((e) => (after.at == null || e.at > after.at) && (after.seq == null || e.seq > after.seq)).sort((a, b) => a.seq - b.seq);
 }
 
 /** The files of one run in the target project, under runDir(id) (PRD §5.3). Acceptance tests are a folder. */

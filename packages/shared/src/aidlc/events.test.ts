@@ -21,7 +21,7 @@ describe("aidlc event log (events.jsonl)", () => {
     expect(parseEvent("x")).toBeNull();
   });
   it("keeps a Builder's file edit and command on the event", () => {
-    const line = { v: EVENT_SCHEMA_VERSION, run: 1, seq: 3, at: T, actor: "Builder", kind: "command", title: "Ran tests", text: "", policyVersion: "p", command: "bun test", exit: 1 };
+    const line = { v: EVENT_SCHEMA_VERSION, run: 1, seq: 3, at: T, actor: "Builder", source: "agent", basis: "evidence", kind: "command", title: "Ran tests", text: "", policyVersion: "p", command: "bun test", exit: 1 };
     expect(parseEvent(line)).toMatchObject({ kind: "command", command: "bun test", exit: 1 });
   });
   it("names the per-run artifact files of PRD 5.3 under .aidlc/runs/<id>/", () => {

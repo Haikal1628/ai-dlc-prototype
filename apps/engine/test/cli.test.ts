@@ -1,6 +1,8 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { rmSync } from "node:fs";
 import path from "node:path";
+import { POLICY, buildReady, ciResult, intakeDone, newRun, triaged } from "@starterkit/shared/aidlc/run";
+import { describeRun } from "../src/cli";
 import { sh } from "../src/proc";
 import { SCRATCH } from "./helpers";
 
@@ -20,6 +22,7 @@ describe("engine CLI (stub agents)", () => {
     expect(sub.out).toMatch(/Run 1/);
     const adv = await cli("advance", "1");
     expect(adv.out).toMatch(/Waiting for an Approver \(G2\)/);
+    expect(adv.out).toMatch(/Now: Waiting on an Approver to decide G2\./);
     const self = await cli("g2", "1", "approve", "--as", "Rina:Approver");
     expect(self.exit).toBe(1);
     expect(self.out).toMatch(/requested this run/i);
@@ -57,5 +60,17 @@ describe("engine CLI (stub agents)", () => {
     const project = path.join(SCRATCH, `cli-bad-${process.pid}`);
     expect((await sh(["bun", CLI, "fly", "--project", project], path.dirname(CLI))).exit).toBe(2);
     expect((await sh(["bun", CLI, "submit", "--as", "Rina", "--project", project], path.dirname(CLI))).out).toMatch(/Name:Role/);
+  });
+});
+
+describe("engine CLI: what a person reads", () => {
+  test("show on a parked run prints the six-line failure card under the status line", () => {
+    const T = 1_800_000_000_000, M = { cost: 0.1, ms: 10 };
+    let r = buildReady(triaged(intakeDone(newRun({ id: 4, title: "Fix typo in a label", text: "The label says Recieve.", requester: "Rina", at: T }), T), T), T, M);
+    r = ciResult(buildReady(ciResult(r, false, T, 10), T, M), false, T, 10, POLICY);
+    const out = describeRun(r);
+    expect(out).toMatch(/Now: Parked: /);
+    for (const line of ["What failed:", "Cause:", "Caused by: agent", "Impact:", "Attempts:", "Next:"]) expect(out).toContain(line);
+    expect(describeRun(buildReady(triaged(intakeDone(newRun({ id: 5, title: "x", text: "y", requester: "Rina", at: T }), T), T), T, M))).not.toContain("What failed:");
   });
 });

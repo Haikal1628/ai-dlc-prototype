@@ -38,7 +38,7 @@ export interface Policy { version: string; ci: number; rework: number; replan: n
 export const POLICY: Policy = { version: "sim-policy-1", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, highRiskApprovals: 2 };
 
 /** `version`: what a person decided on (Goal Baseline version or commit, NFR-04). `directed`: a person's direction that shapes the code (out of the G2 pool). */
-export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean }
+export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard }
 export interface Triage { path: Path; risk: Risk; rule: string }
 export interface Question { text: string; options: string[]; blocking: boolean; answer?: string }
 export interface Viewer { person: string; role: Role }
@@ -242,8 +242,60 @@ const enter = <R extends RunState>(r: R, stage: Stage, at: number, ...log: LogEv
   ...r, stage, at, log: [...r.log, ...log], ...(GATES.includes(stage) && r.stage !== stage ? { escalated: false } : {}), ...(stage === "verified" && r.stage !== stage ? { g2Approvals: [] } : {}),
 });
 const add = <R extends RunState>(r: R, ...log: LogEv[]): R => ({ ...r, log: [...r.log, ...log] });
-function park<R extends RunState>(r: R, cause: ParkCause, at: number, why: string, escalated = r.escalated): R {
-  return enter({ ...r, parkCause: cause, from: r.stage, escalated }, "parked", at, ev("Orchestrator", "Run parked", `${why} A person decides what happens next.`, at));
+function park<R extends RunState>(r: R, cause: ParkCause, at: number, why: string, escalated = r.escalated, p: Policy = POLICY): R {
+  const parked = { ...r, parkCause: cause, from: r.stage, escalated };
+  return enter(parked, "parked", at, ev("Orchestrator", "Run parked", `${why} A person decides what happens next.`, at, { card: failureCard({ ...parked, stage: "parked" }, why, p) ?? undefined }));
+}
+
+/**
+ * The failure card of PRD §12.0, written on every park: what failed, the cause, who caused it (an agent, the system, an
+ * outside service, or a person who did not decide in time), the impact, attempts and the limit left, and the next step
+ * with who decides. Built from the run's own counters, so it never claims more than the log shows.
+ */
+export interface FailureCard { what: string; cause: string; causedBy: CausedBy; impact: string; attempts: string; next: string }
+export type CausedBy = "agent" | "system" | "external" | "person";
+export const CAUSED_BY: readonly CausedBy[] = ["agent", "system", "external", "person"];
+const WHAT: Record<ParkCause, string> = {
+  ciLimit: "The project's tests kept failing in CI.",
+  qaLimit: "QA did not pass the change within the limits.",
+  reworkRequestLimit: "The Approver asked for more reworks than the limit allows.",
+  inconclusive: "QA could not be confirmed: not enough evidence to decide. A person decides.",
+  blocked: "QA cannot go on without a person.",
+  g1Timeout: "Nobody decided G1 in time.",
+  questionTimeout: "Nobody answered the Builder's question in time.",
+  g2Timeout: "Nobody decided G2 in time.",
+  gate: "The gate refused an agent's change.",
+};
+const TIMEOUTS: readonly ParkCause[] = ["g1Timeout", "questionTimeout", "g2Timeout"];
+function causedBy(r: RunState): CausedBy {
+  if (r.parkCause && TIMEOUTS.includes(r.parkCause)) return "person";
+  if (r.parkCause === "blocked") return r.blockedBy === "access" ? "external" : r.blockedBy === "technical" ? "agent" : "person";
+  return "agent";
+}
+function attempts(r: RunState, p: Policy): string {
+  const left = (used: number, max: number) => (used >= max ? "none left" : `${max - used} left`);
+  switch (r.parkCause) {
+    case "ciLimit": return `CI ran ${r.ci} of ${p.ci} times; ${left(r.ci, p.ci)}. ${r.totals.ci} CI runs on this run in all.`;
+    case "qaLimit": return `Reworks ${r.reworks} of ${p.rework}, replans ${r.replans} of ${p.replan}; none left.`;
+    case "reworkRequestLimit": return `Reworks ${r.reworks} of ${p.rework}; none left.`;
+    case "gate": return "A gate refusal stops the run at once; there is no automatic retry.";
+    case "g1Timeout": case "questionTimeout": case "g2Timeout": return "Escalated to the project Admin after one SLA, parked after the second.";
+    default: return `Reworks ${r.reworks} of ${p.rework} (${left(r.reworks, p.rework)}); CI ${r.ci} of ${p.ci}.`;
+  }
+}
+export function failureCard(r: RunState, why: string, p: Policy = POLICY): FailureCard | null {
+  if (!r.parkCause) return null;
+  const gate = r.parkCause === "gate" ? [...r.log].reverse().find((e) => e.title === "Gate failed")?.text : undefined;
+  const who = waitingOn(r) === "Owner" ? "An Owner" : "An Approver";
+  const options = r.triage?.path === "full" ? "resume with the limits reset, replan, or close the run" : "resume with the limits reset, or close the run";
+  return {
+    what: WHAT[r.parkCause],
+    cause: gate ? `${why} ${gate}` : TIMEOUTS.includes(r.parkCause) ? `Decision not made in time. ${why}` : why,
+    causedBy: causedBy(r),
+    impact: "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+    attempts: attempts(r, p),
+    next: `${who} decides${r.escalated ? " (or, once escalated, the project Admin)" : ""}: ${options}.`,
+  };
 }
 const usd = (n: number) => `$${n.toFixed(2)}`;
 const only = <R extends RunState>(r: R, s: Stage): boolean => r.stage === s;
@@ -291,7 +343,7 @@ export function ciResult<R extends RunState>(r: R, pass: boolean, at: number, ms
   if (pass) return enter(r, "qa", at, ev("CI", "CI green", `Lint, build and tests pass. CI rounds used this run: ${r.ci + 1}.`, at, { ms }));
   const n = r.ci + 1;
   const nr = add({ ...r, ci: n, totals: { ...r.totals, ci: r.totals.ci + 1 } }, ev("CI", `CI failed (${n}/${p.ci})`, "Lint, build or tests failed on the pull request.", at, { ms }));
-  if (n >= p.ci) return park(nr, "ciLimit", at, `CI failed ${n} times, the CI limit of ${p.ci} is used up.`);
+  if (n >= p.ci) return park(nr, "ciLimit", at, `CI failed ${n} times, the CI limit of ${p.ci} is used up.`, nr.escalated, p);
   return enter(nr, "building", at, ev("Orchestrator", "Retry at high effort", `CI round ${n} of ${p.ci} used. The Builder retries.`, at));
 }
 /** QA's verdict. PASS waits for G2; FAIL reworks, then replans (full path), then parks; INCONCLUSIVE and BLOCKED park at once. */
@@ -303,10 +355,10 @@ export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Me
     return enter(nr, "verified", at, qa("Every acceptance criterion is shown met, with evidence."),
       ev("Orchestrator", "Verified PR: waiting for G2", "Evidence bundle attached. An Approver who did not request this run decides.", at));
   }
-  if (v === "INCONCLUSIVE") return park(add(nr, qa("Not enough evidence to decide. Never counted as PASS.")), "inconclusive", at, "QA could not decide.");
+  if (v === "INCONCLUSIVE") return park(add(nr, qa("Not enough evidence to decide. Never counted as PASS.")), "inconclusive", at, "QA could not decide.", nr.escalated, p);
   if (v === "BLOCKED") {
     const by = blockedBy ?? "technical";
-    return park(add({ ...nr, blockedBy: by }, qa(`QA cannot go on without a person (blocked by: ${by}).`)), "blocked", at, "QA is blocked. Escalated.", true);
+    return park(add({ ...nr, blockedBy: by }, qa(`QA cannot go on without a person (blocked by: ${by}).`)), "blocked", at, "QA is blocked. Escalated.", true, p);
   }
   const failed = add(nr, qa("At least one acceptance criterion is not met."));
   if (r.reworks < p.rework) {
@@ -321,7 +373,7 @@ export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Me
     return enter({ ...failed, replans: n, replanning: true, totals: { ...failed.totals, replans: failed.totals.replans + 1 } }, "planning", at,
       ev("Orchestrator", `Replan ${n}/${p.replan}`, "Reworks used up. The Planner rewrites the plan and tasks.", at));
   }
-  return park(failed, "qaLimit", at, `QA failed after ${p.rework} reworks${r.triage?.path === "full" ? ` and ${p.replan} replan` : ""}.`);
+  return park(failed, "qaLimit", at, `QA failed after ${p.rework} reworks${r.triage?.path === "full" ? ` and ${p.replan} replan` : ""}.`, failed.escalated, p);
 }
 /** A gate waited past its SLA: G1 parks, G2 is escalated and stays open. Never an approval. */
 export function gateTimeout<R extends RunState>(r: R, at: number): R {
@@ -398,7 +450,7 @@ export function decideG2<R extends RunState>(r: R, v: Viewer, d: "approve" | "re
   }
   if (d === "rework") {
     const asked = { ...decided(v, r, "g2", "G2: rework requested", `The Approver asked for another rework.${said(reason)}`, at), ...on, directed: true };
-    if (r.reworks >= p.rework) return park(add(r, asked), "reworkRequestLimit", at, `The Approver's rework request hit the rework limit of ${p.rework}.`);
+    if (r.reworks >= p.rework) return park(add(r, asked), "reworkRequestLimit", at, `The Approver's rework request hit the rework limit of ${p.rework}.`, r.escalated, p);
     const n = r.reworks + 1;
     return enter({ ...r, reworks: n, verdict: null, totals: { ...r.totals, reworks: r.totals.reworks + 1 } }, "building", at,
       { ...decided(v, r, "g2", `G2: rework requested (${n}/${p.rework})`, `The Builder fixes the code.${said(reason)}`, at), ...on, directed: true });

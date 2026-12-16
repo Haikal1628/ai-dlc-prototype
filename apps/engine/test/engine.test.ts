@@ -200,7 +200,7 @@ describe("engine: gate, kill switch and the event log", () => {
     await expect(engine.submit(RINA_OWNER, LIGHT.title, LIGHT.text)).rejects.toThrow(/kill switch/i);
   });
 
-  test("events.jsonl holds every log entry plus each CI command and Builder edit, all valid schema-1 lines", async () => {
+  test("events.jsonl holds every log entry plus each CI command and Builder edit, all valid schema-2 lines with source and basis", async () => {
     const { dir, engine } = await setup("events");
     const r = await drive(engine, (await engine.submit(RINA_OWNER, LIGHT.title, LIGHT.text)).id);
     const lines = readFileSync(path.join(dir, ".aidlc/runs/1/events.jsonl"), "utf8").trim().split("\n").map((l) => parseEvent(JSON.parse(l)));
@@ -211,6 +211,25 @@ describe("engine: gate, kill switch and the event log", () => {
     expect(lines.some((e) => e!.kind === "edit" && e!.actor === "Builder" && !!e!.file)).toBe(true);
     expect(lines.some((e) => e!.kind === "apply")).toBe(true);
     expect(lines.filter((e) => e!.kind === "step" && (e!.actor === "Builder" || e!.actor === "QA")).every((e) => e!.effort === "stub" && !!e!.model)).toBe(true);
+    const raw = readFileSync(path.join(dir, ".aidlc/runs/1/events.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { v: number; source: string; basis: string; actor: string; kind: string });
+    expect(raw.every((e) => e.v === 2)).toBe(true);
+    expect(raw.find((e) => e.actor === "CI" && e.kind === "command")).toMatchObject({ source: "system", basis: "evidence" });
+    expect(raw.find((e) => e.actor === "Builder" && e.kind === "edit")).toMatchObject({ source: "agent", basis: "evidence" });
+    expect(raw.find((e) => e.actor === "Builder" && e.kind === "step")).toMatchObject({ source: "agent", basis: "narrative" });
+  });
+
+  test("a park writes its six-line failure card on the event; since() answers what changed after a time or a seq", async () => {
+    const { engine, tick } = await setup("events-v2", { touchLocked: true }, 60_000);
+    const id = (await engine.submit(RINA_OWNER, LIGHT.title, LIGHT.text)).id;
+    tick(1_000);
+    expect(await engine.advance(id)).toMatchObject({ stage: "parked", parkCause: "gate" });
+    const { events: all, refused } = await engine.since(id, {});
+    expect(refused).toBe(0);
+    const parked = all.find((e) => e.title === "Run parked");
+    expect(parked?.card).toMatchObject({ causedBy: "agent", what: expect.stringMatching(/gate refused/), next: expect.stringMatching(/decides/) });
+    const later = (await engine.since(id, { seq: all[2]!.seq })).events;
+    expect(later.map((e) => e.seq)).toEqual(all.slice(3).map((e) => e.seq));
+    expect((await engine.since(id, { at: all.at(-1)!.at })).events.length).toBe(0);
   });
 
   test("the evidence bundle has the 8 parts of PRD 12.6 in order, AI comments last", async () => {

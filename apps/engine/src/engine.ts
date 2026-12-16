@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { projectProblem, viewerFor, type Act, type Project } from "@starterkit/shared/aidlc/members";
-import { ARTIFACTS, EVENT_SCHEMA_VERSION, runDir, type EventKind, type RunEvent } from "@starterkit/shared/aidlc/events";
+import { ARTIFACTS, eventsSince, makeEvent, readEvents, runDir, type EventInput, type EventKind, type RunEvent } from "@starterkit/shared/aidlc/events";
 import {
   POLICY, answerQuestion, askQuestion, decisionProblem, withBaseline, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
   isAgentActor, kill, lockedTestsNamed, newRun, planReady, qaResult, triaged, type Actor, type Agent, type Policy, type RunState, type Viewer,
@@ -92,6 +92,16 @@ export class Engine {
     if (!this.index().runs.includes(id)) throw new Error(`Run ${id} does not exist.`);
     return (JSON.parse((await git(this.o.dir, "show", `${branch(id)}:${runDir(id)}state.json`)).out) as State).run;
   }
+  /**
+   * What changed on a run after a time (`at`, ms) or a sequence number (`seq`), read from the run branch without checking
+   * it out. Lines of an older schema are upgraded; a line that does not parse is left out, never guessed, and counted.
+   */
+  async since(id: number, after: { at?: number; seq?: number }): Promise<{ events: RunEvent[]; refused: number }> {
+    if (!this.index().runs.includes(id)) throw new Error(`Run ${id} does not exist.`);
+    const raw = (await git(this.o.dir, "show", `${branch(id)}:${runDir(id)}${ARTIFACTS.events}`)).out;
+    const { events, refused } = readEvents(raw);
+    return { events: eventsSince(events, after), refused };
+  }
   /** An Orchestrator event that changes nothing in the run (it waited in the queue, for instance). */
   async note(id: number, kind: EventKind, title: string, text: string): Promise<void> {
     const s = await this.state(id);
@@ -110,12 +120,14 @@ export class Engine {
       const e = s.run.log[s.logged]!;
       this.push(s, e.actor, e.person ? "decision" : "step", e.title, e.text, {
         at: e.at, ...(e.person ? { person: e.person } : {}), ...(e.cost != null ? { cost: e.cost } : {}), ...(e.ms != null ? { ms: e.ms } : {}),
+        ...(e.version ? { version: e.version } : {}), ...(e.directed ? { directed: true } : {}), ...(e.viaEscalation ? { viaEscalation: true } : {}),
+        ...(e.card ? { card: e.card } : {}),
         ...(isAgentActor(e.actor) ? { model: s.run.models[e.actor], ...(s.effort?.[e.actor] ? { effort: s.effort[e.actor] } : {}) } : {}),
       });
     }
   }
-  private push(s: State, actor: Actor, kind: EventKind, title: string, text: string, extra: Partial<RunEvent> = {}) {
-    s.events.push({ v: EVENT_SCHEMA_VERSION, run: s.run.id, seq: s.events.length + 1, at: this.o.now(), actor, kind, title, text, policyVersion: s.run.policyVersion, ...extra });
+  private push(s: State, actor: Actor, kind: EventKind, title: string, text: string, extra: Partial<EventInput> = {}) {
+    s.events.push(makeEvent({ run: s.run.id, seq: s.events.length + 1, at: this.o.now(), actor, kind, title, text, policyVersion: s.run.policyVersion, ...extra }));
   }
   /** Writes state and events, then the Orchestrator commits everything that passed to the run branch. */
   private async commit(s: State, message: string) {
