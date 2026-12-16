@@ -11,6 +11,7 @@ import path from "node:path";
 import { ROLES, limits, status, steps, waitingOn, type Role, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
 import { Engine } from "./engine";
 import { createFixture } from "./fixture";
+import { Fleet } from "./fleet";
 import type { Agents } from "./agents";
 import { stubAgents } from "./stub";
 
@@ -25,6 +26,8 @@ Commands:
   answer <id> <option>                     answer a blocking question (an Owner)
   parked <id> resume|replan|close          act on a parked run
   kill                                     stop every active run (an Admin)
+  fleet advance|summary|kill               every project of a fleet: --fleet <home> --projects a=dir,b=dir [--cap n]
+  fleet submit|show|g1|g2|answer|parked <project> ...   one run of one fleet project
 --as takes Name:Role, Role one of ${ROLES.join(", ")}.`;
 
 class Usage extends Error {}
@@ -65,6 +68,7 @@ export type MakeAgents = (project: string, opt: Record<string, string>) => Promi
 export async function runCli(argv: string[], makeAgents: MakeAgents): Promise<number> {
   const { pos, opt } = parse(argv);
   const [cmd, a1, a2] = pos;
+  if (cmd === "fleet") return runFleet(pos.slice(1), opt, makeAgents);
   if (!opt.project) throw new Usage("--project is required.");
   const project = path.resolve(opt.project);
   if (cmd === "sample") {
@@ -74,24 +78,68 @@ export async function runCli(argv: string[], makeAgents: MakeAgents): Promise<nu
     return 0;
   }
   const engine = new Engine({ dir: project, home: path.resolve(opt.home ?? `${project}.aidlc-home`), agents: await makeAgents(project, opt) });
+  if (cmd === "kill") { await engine.killAll(viewer(opt.as), opt.reason ?? ""); console.log("Kill switch on. Every active run is stopped."); return 0; }
+  console.log(describe(await act(engine, cmd, a1, a2, opt)));
+  return 0;
+}
+
+/** One person's or the Orchestrator's command on one run of one project's engine. */
+async function act(engine: Engine, cmd: string | undefined, a1: string | undefined, a2: string | undefined, opt: Record<string, string>): Promise<RunState> {
   const reason = opt.reason ?? "";
-  let r: RunState;
   switch (cmd) {
     case "submit":
       if (!opt.title || !opt.text) throw new Usage("submit needs --title and --text.");
-      r = await engine.submit(viewer(opt.as), opt.title, opt.text);
-      break;
-    case "advance": r = await engine.advance(id(a1)); break;
-    case "show": r = await engine.load(id(a1)); break;
-    case "g1": r = await engine.decideG1(id(a1), viewer(opt.as), oneOf(a2, ["approve", "change", "reject"] as const), reason); break;
-    case "g2": r = await engine.decideG2(id(a1), viewer(opt.as), oneOf(a2, ["approve", "rework", "reject"] as const), reason); break;
-    case "answer": if (!a2) throw new Usage("answer needs the option text."); r = await engine.answer(id(a1), viewer(opt.as), a2); break;
-    case "parked": r = await engine.decideParked(id(a1), viewer(opt.as), oneOf(a2, ["resume", "replan", "close"] as const), reason); break;
-    case "kill": await engine.killAll(viewer(opt.as), reason); console.log("Kill switch on. Every active run is stopped."); return 0;
+      return engine.submit(viewer(opt.as), opt.title, opt.text);
+    case "advance": return engine.advance(id(a1));
+    case "show": return engine.load(id(a1));
+    case "g1": return engine.decideG1(id(a1), viewer(opt.as), oneOf(a2, ["approve", "change", "reject"] as const), reason);
+    case "g2": return engine.decideG2(id(a1), viewer(opt.as), oneOf(a2, ["approve", "rework", "reject"] as const), reason);
+    case "answer": if (!a2) throw new Usage("answer needs the option text."); return engine.answer(id(a1), viewer(opt.as), a2);
+    case "parked": return engine.decideParked(id(a1), viewer(opt.as), oneOf(a2, ["resume", "replan", "close"] as const), reason);
     default: throw new Usage(`Unknown command: ${cmd ?? "(none)"}.`);
   }
-  console.log(describe(r));
-  return 0;
+}
+
+/**
+ * `fleet <command>`: several projects in one fleet (parallel runs across projects, level 1). `--projects a=dir,b=dir`,
+ * `--fleet <home>`, `--cap n`. `advance` works every open run of every project at once and prints the wall time.
+ * Per-run commands name the project first: `fleet g2 a 1 approve --as Dimas:Approver`.
+ */
+async function runFleet(pos: string[], opt: Record<string, string>, makeAgents: MakeAgents): Promise<number> {
+  const [cmd, name, a1, a2] = pos;
+  if (!opt.fleet || !opt.projects) throw new Usage("fleet needs --fleet <home> and --projects name=dir,name=dir.");
+  const pairs = opt.projects.split(",").map((p) => p.split("=") as [string, string | undefined]);
+  if (pairs.some(([, d]) => !d)) throw new Usage("--projects takes name=dir pairs, separated by commas.");
+  const agents = new Map<string, Agents>();
+  for (const [, d] of pairs) agents.set(path.resolve(d!), await makeAgents(path.resolve(d!), opt));
+  const cap = opt.cap ? Number(opt.cap) : undefined;
+  const fleet = new Fleet({ home: path.resolve(opt.fleet), agents: (dir) => agents.get(dir)!, ...(cap ? { cap } : {}) });
+  for (const [n, d] of pairs) fleet.add(n, path.resolve(d!));
+  const line = (p: string, r: RunState) => `${p} run ${r.id}: ${status(r).label}${r.parkCause ? ` (parked by: ${r.parkCause})` : ""}`;
+  switch (cmd) {
+    case "advance": {
+      const t0 = performance.now();
+      const names = pairs.map(([n]) => n);
+      const runs = await fleet.advanceAll();
+      for (const r of runs) console.log(line(names.find((n) => fleet.runsOf(n).includes(r.id)) ?? "?", r));
+      console.log(`Wall time: ${Math.round((performance.now() - t0) / 1000)} s`);
+      return 0;
+    }
+    case "summary": {
+      const s = await fleet.summary();
+      console.log(`Projects ${s.projects}, runs ${s.runs}. Waiting on people ${s.waitingOnHumans}, parked ${s.parked}, merged ${s.merged}.`);
+      console.log(`By stage: ${Object.entries(s.byStage).map(([k, v]) => `${k} ${v}`).join(", ")}`);
+      return 0;
+    }
+    case "kill": await fleet.killAll(viewer(opt.as), opt.reason ?? ""); console.log("Kill switch on in every project."); return 0;
+    case "submit": case "show": case "g1": case "g2": case "answer": case "parked": {
+      if (!name) throw new Usage("Name the project first.");
+      const r = cmd === "submit" ? await fleet.with(name, (e) => act(e, cmd, undefined, undefined, opt)) : await fleet.with(name, (e) => act(e, cmd, a1, a2, opt));
+      console.log(describe(r));
+      return 0;
+    }
+    default: throw new Usage(`Unknown fleet command: ${cmd ?? "(none)"}.`);
+  }
 }
 
 /** Runs the CLI and exits: 0 done, 1 refused (reason printed), 2 wrong usage. */

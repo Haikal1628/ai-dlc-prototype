@@ -19,8 +19,8 @@ export type Risk = "High" | "Medium" | "Low";
 export type Verdict = "PASS" | "FAIL" | "INCONCLUSIVE" | "BLOCKED";
 export const VERDICTS: readonly Verdict[] = ["PASS", "FAIL", "INCONCLUSIVE", "BLOCKED"];
 /** `gate`: the deterministic gate refused an agent's change (paths, locked tests, diff size, an agent commit). */
-export type ParkCause = "ciLimit" | "qaLimit" | "reworkRequestLimit" | "inconclusive" | "blocked" | "g1Timeout" | "gate";
-export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkRequestLimit", "inconclusive", "blocked", "g1Timeout", "gate"];
+export type ParkCause = "ciLimit" | "qaLimit" | "reworkRequestLimit" | "inconclusive" | "blocked" | "g1Timeout" | "gate" | "questionTimeout";
+export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkRequestLimit", "inconclusive", "blocked", "g1Timeout", "gate", "questionTimeout"];
 /** What a BLOCKED verdict waits on. Spec, scope and a locked-test change are business calls (Owner); access and technical ones are the Approver's. */
 export type BlockedBy = "spec" | "scope" | "lockedTest" | "access" | "technical";
 export const BLOCKED_BY: readonly BlockedBy[] = ["spec", "scope", "lockedTest", "access", "technical"];
@@ -114,7 +114,7 @@ export function waitingOn(r: RunState): Role | null {
   if (r.stage === "g1" || r.stage === "needsInput") return "Owner";
   if (r.stage === "verified") return "Approver";
   if (r.stage === "parked") {
-    const business = r.parkCause === "g1Timeout" || (r.parkCause === "blocked" && r.blockedBy != null && OWNER_BLOCKS.includes(r.blockedBy));
+    const business = r.parkCause === "g1Timeout" || r.parkCause === "questionTimeout" || (r.parkCause === "blocked" && r.blockedBy != null && OWNER_BLOCKS.includes(r.blockedBy));
     return business ? "Owner" : "Approver";
   }
   return null;
@@ -222,10 +222,10 @@ export function triaged<R extends RunState>(r: R, at: number): R {
     `${t.rule} ${t.path === "full" ? "Next: Planner, then G1." : "Planner and G1 are skipped. Next: Builder."}`, at));
 }
 /** An agent needs a person: the run waits (needs input) and goes back to the same step once an Owner answers (§5.4). */
-export function askQuestion<R extends RunState>(r: R, by: Agent, q: Question, at: number): R {
+export function askQuestion<R extends RunState>(r: R, by: Agent, q: Question, at: number, m?: Meter): R {
   if (!only(r, "planning") && !only(r, "building")) return r;
   return enter({ ...r, question: { ...q, options: [...q.options] }, resume: r.stage }, "needsInput", at,
-    ev(by, "Blocking question for the Owner", `"${q.text}" The run waits until an Owner answers.`, at));
+    ev(by, "Blocking question for the Owner", `"${q.text}" The run waits until an Owner answers.`, at, m ? { cost: m.cost, ms: m.ms } : {}));
 }
 /** The Planner finished: the Goal Baseline waits for G1, or after a replan the Builder starts again. */
 export function planReady<R extends RunState>(r: R, at: number, m: Meter, defaults: string[] = []): R {
@@ -287,17 +287,31 @@ export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Me
 /** A gate waited past its SLA: G1 parks, G2 is escalated and stays open. Never an approval. */
 export function gateTimeout<R extends RunState>(r: R, at: number): R {
   if (r.stage === "g1") return park(r, "g1Timeout", at, "G1 waited past its time. A run never goes on by itself.");
+  if (r.stage === "needsInput") return park(r, "questionTimeout", at, "The question waited past its time for an answer. A run never guesses.");
   if (r.stage === "verified" && !r.escalated) {
     return add({ ...r, escalated: true }, ev("Orchestrator", "G2 escalated", "G2 waited past its time. The pull request stays open; it is never approved by itself.", at));
   }
   return r;
 }
 
+/**
+ * A deterministic backstop for G1 (design review 2026-12-16): the Orchestrator found existing locked tests named in the
+ * Planner's artifacts or default answers. Only a person may retire a locked test, so the Owner sees it before deciding.
+ */
+export function lockedTestsNamed<R extends RunState>(r: R, files: string[], at: number): R {
+  if (!only(r, "g1") || !files.length) return r;
+  return add(r, ev("Orchestrator", "Locked tests named in the plan",
+    `The plan mentions existing locked tests: ${files.join(", ")}. No agent may change them; only a person can retire one.`, at));
+}
+
 const WORKING: readonly Stage[] = ["planning", "building", "ci", "qa"];
+const AGENT_AT: Record<string, Agent> = { planning: "Planner", building: "Builder", ci: "Builder", qa: "QA" };
 /** The deterministic gate refused an agent's change: the run parks with the gate's reason, nothing is applied (fail closed). */
-export function gateFailed<R extends RunState>(r: R, reason: string, at: number): R {
+/** `by` and `m`: the agent whose change was refused and what its call cost; the cost counts though nothing was applied. */
+export function gateFailed<R extends RunState>(r: R, reason: string, at: number, m?: Meter, by?: Agent): R {
   if (!WORKING.includes(r.stage)) return r;
-  return park(add(r, ev("Orchestrator", "Gate failed", reason, at)), "gate", at, "The gate refused the change.");
+  const spent = m ? [ev(by ?? AGENT_AT[r.stage] ?? "Builder", "Change refused", "The agent's change was undone by the gate.", at, { cost: m.cost, ms: m.ms })] : [];
+  return park(add(r, ...spent, ev("Orchestrator", "Gate failed", reason, at)), "gate", at, "The gate refused the change.");
 }
 
 // ---------------------------------------------------------------- transitions: people (null = refused)
@@ -340,7 +354,7 @@ export function kill<R extends RunState>(r: R, v: Viewer, reason: string, at: nu
 }
 
 /** Where `resume` sends a parked run back to, by what parked it. */
-const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "building", reworkRequestLimit: "building", inconclusive: "qa", blocked: "building", g1Timeout: "g1", gate: "building" };
+const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "building", reworkRequestLimit: "building", inconclusive: "qa", blocked: "building", g1Timeout: "g1", gate: "building", questionTimeout: "needsInput" };
 /** A person acts on a parked run (FR-UI-09): resume with fresh limits, replan (full path), or close. Totals and the log keep every attempt. */
 export function decideParked<R extends RunState>(r: R, v: Viewer, d: "resume" | "replan" | "close", reason: string, at: number): R | null {
   if (!r.parkCause || blockReason(v, r, "parked")) return null;

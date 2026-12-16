@@ -3,7 +3,7 @@ import path from "node:path";
 import { ARTIFACTS, EVENT_SCHEMA_VERSION, runDir, type EventKind, type RunEvent } from "@starterkit/shared/aidlc/events";
 import {
   POLICY, answerQuestion, askQuestion, blockReason, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
-  isAgentActor, kill, newRun, planReady, qaResult, triaged, type Actor, type Agent, type Policy, type RunState, type Viewer,
+  isAgentActor, kill, lockedTestsNamed, newRun, planReady, qaResult, triaged, type Actor, type Agent, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
 import type { Agents, QaOut } from "./agents";
 import { runCi, type CiRun } from "./ci";
@@ -29,6 +29,10 @@ export interface EngineOptions {
   now?: () => number;
   /** Gate SLA in ms; DEFAULT_GATE_SLA_MS when not given, so a run never waits forever. */
   gateSlaMs?: number;
+  /** The kill switch file; `<home>/KILL` by default. A fleet shares one across its projects. */
+  killFile?: string;
+  /** Run numbers; this engine's own counter by default. A fleet gives every project one counter. */
+  ids?: () => Promise<number>;
 }
 interface State {
   run: RunState;
@@ -52,12 +56,15 @@ const ENDED: RunState["stage"][] = ["merged", "rejected", "killed"];
 const branch = (id: number) => `aidlc/run-${id}`;
 
 export class Engine {
-  private readonly o: Required<EngineOptions>;
+  private readonly o: Required<Omit<EngineOptions, "ids">> & Pick<EngineOptions, "ids">;
   constructor(o: EngineOptions) {
-    this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, ...o };
+    this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, killFile: path.join(o.home, "KILL"), ...o };
     mkdirSync(o.home, { recursive: true });
   }
-  private get killFile() { return path.join(this.o.home, "KILL"); }
+  private get killFile() { return this.o.killFile; }
+  private get killed() { return existsSync(this.o.killFile); }
+  /** The runs of this project, oldest first. */
+  runs(): number[] { return [...this.index().runs]; }
   private get indexFile() { return path.join(this.o.home, "index.json"); }
   private index(): { next: number; runs: number[] } {
     return existsSync(this.indexFile) ? JSON.parse(readFileSync(this.indexFile, "utf8")) : { next: 1, runs: [] };
@@ -72,6 +79,18 @@ export class Engine {
     await git(this.o.dir, "checkout", "-q", ref);
   }
   async load(id: number): Promise<RunState> { return (await this.state(id)).run; }
+  /** Reads a run without checking out its branch: safe while another call works in this project. */
+  async peek(id: number): Promise<RunState> {
+    if (!this.index().runs.includes(id)) throw new Error(`Run ${id} does not exist.`);
+    return (JSON.parse((await git(this.o.dir, "show", `${branch(id)}:${runDir(id)}state.json`)).out) as State).run;
+  }
+  /** An Orchestrator event that changes nothing in the run (it waited in the queue, for instance). */
+  async note(id: number, kind: EventKind, title: string, text: string): Promise<void> {
+    const s = await this.state(id);
+    this.sync(s);
+    this.push(s, "Orchestrator", kind, title, text);
+    await this.commit(s, title);
+  }
   private async state(id: number): Promise<State> {
     if (!this.index().runs.includes(id)) throw new Error(`Run ${id} does not exist.`);
     await this.checkout(branch(id));
@@ -107,7 +126,7 @@ export class Engine {
   async submit(v: Viewer, title: string, text: string): Promise<RunState> {
     if (existsSync(this.killFile)) throw new Error("The kill switch is active: no new run starts.");
     if (v.role !== "Owner") throw new Error(`Only an Owner opens a run. You act as ${v.role}.`);
-    const idx = this.index(), id = idx.next;
+    const id = this.o.ids ? await this.o.ids() : this.index().next;
     await this.checkout("main");
     const base = await head(this.o.dir);
     await git(this.o.dir, "checkout", "-q", "-b", branch(id));
@@ -115,7 +134,8 @@ export class Engine {
     const s: State = { run, base, lockedAt: base, attempts: { Planner: 0, Builder: 0, QA: 0 }, findings: [], lastCi: null, lastQa: null, effort: {}, events: [], logged: 0 };
     mkdirSync(path.dirname(this.file(id, ARTIFACTS.request)), { recursive: true });
     writeFileSync(this.file(id, ARTIFACTS.request), `# ${run.title}\n\n${run.text}\n\nRequested by ${v.person}.\n`);
-    writeFileSync(this.indexFile, JSON.stringify({ next: id + 1, runs: [...idx.runs, id] }));
+    const idx = this.index();
+    writeFileSync(this.indexFile, JSON.stringify({ next: Math.max(idx.next, id + 1), runs: [...idx.runs, id] }));
     await this.commit(s, "request");
     return s.run;
   }
@@ -125,8 +145,8 @@ export class Engine {
     const s = await this.state(id);
     for (let guard = 0; guard < 60; guard++) {
       const r = s.run, now = this.o.now(), sla = this.o.gateSlaMs;
-      if (ENDED.includes(r.stage)) return r;
-      if ((r.stage === "g1" || (r.stage === "verified" && !r.escalated)) && now >= r.at + sla) {
+      if (ENDED.includes(r.stage) || this.killed) return r;
+      if ((r.stage === "g1" || r.stage === "needsInput" || (r.stage === "verified" && !r.escalated)) && now >= r.at + sla) {
         s.run = gateTimeout(r, r.at + sla);
         await this.commit(s, "gate timeout");
         continue;
@@ -172,16 +192,18 @@ export class Engine {
     if ("question" in out && out.question && actor !== "QA") {
       await git(this.o.dir, "reset", "-q", "--hard", base);
       await git(this.o.dir, "clean", "-q", "-fd");
-      s.run = askQuestion(r, actor, out.question, now);
+      s.run = askQuestion(r, actor, out.question, now, meter);
       return;
     }
     const g = await gate(this.o.dir, { role, runId: r.id, cfg, base, killFile: this.killFile });
     this.sync(s);
     this.push(s, "Orchestrator", "gate", g.ok ? "Gate passed" : "Gate refused", g.ok ? `${g.files.length} files, ${g.lines} lines.` : g.reason);
-    if (!g.ok) { s.run = gateFailed(r, g.reason, now); return; }
+    if (!g.ok) { s.run = gateFailed(r, g.reason, now, meter, actor); return; }
     for (const f of g.files) this.push(s, actor, "edit", `Edited ${f}`, "", { file: f });
     if (actor === "Planner") {
-      s.run = planReady(r, now, meter, "defaults" in out ? out.defaults : []);
+      const defaults = "defaults" in out ? out.defaults ?? [] : [];
+      s.run = planReady(r, now, meter, defaults);
+      s.run = lockedTestsNamed(s.run, await this.lockedNamed(cfg, base, g.files, defaults), now);
     } else if (actor === "Builder") {
       s.run = buildReady(r, now, meter);
     } else {
@@ -192,6 +214,17 @@ export class Engine {
       s.run = qaResult(r, qa.verdict, now, meter, this.o.policy, qa.blockedBy, qa.note);
       if (s.run.stage === "verified") await this.writeEvidence(s, cfg);
     }
+  }
+
+  /**
+   * The G1 backstop: existing locked tests (at `base`, so not the Planner's own new ones) whose path or file name appears in
+   * the Planner's artifacts or default answers. Plain text matching: deterministic, and it may over-flag, never under-flag a path.
+   */
+  private async lockedNamed(cfg: ProjectConfig, base: string, own: string[], defaults: string[]): Promise<string[]> {
+    if (!cfg.lockedPaths.length) return [];
+    const existing = (await git(this.o.dir, "ls-tree", "-r", "--name-only", base, "--", ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter((f) => f && !own.includes(f));
+    const texts = [...defaults, ...own.filter((f) => !cfg.lockedPaths.some((l) => f.startsWith(l))).map((f) => { try { return readFileSync(path.join(this.o.dir, f), "utf8"); } catch { return ""; } })].join("\n");
+    return existing.filter((f) => texts.includes(f) || texts.includes(path.posix.basename(f)));
   }
 
   private async writeEvidence(s: State, cfg: ProjectConfig) {

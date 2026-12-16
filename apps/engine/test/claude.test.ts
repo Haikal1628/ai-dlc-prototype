@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { newRun } from "@starterkit/shared/aidlc/run";
 import type { AgentInput } from "../src/agents";
-import { claudeAgents, effortFor, type Runner } from "../src/claude";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { claudeAgents, cliPath, effortFor, type Runner } from "../src/claude";
+import { SCRATCH } from "./helpers";
+import { SYSTEM } from "../src/prompts";
 import { parseQa } from "../src/qa-schema";
 
 /** A fake CLI: records each call and answers with the JSON the test gives. No process starts. */
@@ -42,6 +46,8 @@ describe("Claude Code adapter (fake runner, no CLI call)", () => {
     expect(opt(calls[0]!.args, "--tools")).toBe("Read,Glob,Grep,Write,Edit");
     expect(opt(calls[1]!.args, "--tools")).toBe("Read,Glob,Grep,Write,Edit");
     expect(opt(calls[2]!.args, "--tools")).toBe("Read,Glob,Grep");
+    // dontAsk denies file edits too (first real run, 2026-12-16): the role's own tools are allowed explicitly, nothing more.
+    for (const c of calls) expect(opt(c.args, "--allowedTools")).toBe(opt(c.args, "--tools"));
     expect(a.models.Builder).toMatch(/sonnet.*2\.1\.348/);
   });
 
@@ -95,5 +101,26 @@ describe("Claude Code adapter (fake runner, no CLI call)", () => {
     expect(parseQa({ verdict: "BLOCKED", blockedBy: "spec", findings: [{ criterion: "AC-1", met: false, evidence: "contradiction" }], note: "n" }))
       .toEqual({ verdict: "BLOCKED", blockedBy: "spec", findings: [{ criterion: "AC-1", met: false, evidence: "contradiction" }], note: "n" });
     expect(parseQa({ verdict: "FAIL", findings: [{ criterion: "AC-1", met: false, evidence: "x" }] })?.verdict).toBe("FAIL");
+  });
+});
+
+describe("prompts", () => {
+  test("Planner and Builder must ask the Owner about a conflict with a locked test, never settle it by default (E3 finding)", () => {
+    for (const p of [SYSTEM.planner, SYSTEM.builder]) expect(p).toMatch(/conflict.*locked test.*blocking question/is);
+    expect(SYSTEM.planner).toMatch(/never.*default/i);
+  });
+});
+
+describe("cliPath", () => {
+  test("an npm .cmd shim on Windows resolves to the executable it starts (a batch file breaks multi-line arguments)", () => {
+    const dir = path.join(SCRATCH, "cli-path");
+    rmSync(dir, { recursive: true, force: true });
+    const exe = path.join(dir, "node_modules/@anthropic-ai/claude-code/bin/claude.exe");
+    mkdirSync(path.dirname(exe), { recursive: true });
+    writeFileSync(exe, "");
+    writeFileSync(path.join(dir, "claude.cmd"), "");
+    expect(cliPath(path.join(dir, "claude.cmd"))).toBe(exe);
+    expect(cliPath(path.join(dir, "other.cmd"))).toBe(path.join(dir, "other.cmd"));
+    expect(cliPath("/usr/local/bin/x")).toBe("/usr/local/bin/x");
   });
 });

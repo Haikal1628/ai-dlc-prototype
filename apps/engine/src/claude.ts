@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import type { Agent, Question } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, Finding, QaOut } from "./agents";
 import { sh, type Ran } from "./proc";
@@ -18,7 +20,23 @@ import { parseQa, QA_SCHEMA } from "./qa-schema";
  */
 export type Runner = (args: string[], cwd: string, timeoutMs: number) => Promise<Ran>;
 /** The real CLI. Only scripts the owner starts use it; engine tests never do (`test/boundaries.test.ts`). */
-export const claudeCli: Runner = (args, cwd, timeoutMs) => sh([Bun.which("claude") ?? "claude", ...args], cwd, timeoutMs);
+/**
+ * The CLI's executable. npm on Windows installs `claude.cmd`, a batch file that passes `%*` on: it breaks an argument
+ * holding a newline, and prompts hold many. So the shim resolves to the `claude.exe` it would start.
+ */
+export function cliPath(found: string): string {
+  if (path.basename(found).toLowerCase() !== "claude.cmd") return found;
+  const exe = path.join(path.dirname(found), "node_modules/@anthropic-ai/claude-code/bin/claude.exe");
+  return existsSync(exe) ? exe : found;
+}
+const bin = () => cliPath(Bun.which("claude") ?? "claude");
+export const claudeCli: Runner = (args, cwd, timeoutMs) => sh([bin(), ...args], cwd, timeoutMs);
+/** `claude --version`, e.g. "2.1.348". */
+export async function cliVersion(cwd: string): Promise<string> {
+  const v = await sh([bin(), "--version"], cwd, 30_000);
+  if (v.exit !== 0) throw new Error(`Claude Code is not available: ${v.out.trim()}`);
+  return v.out.trim().split(/\s+/)[0] ?? "unknown";
+}
 
 type Role = "planner" | "builder" | "qa";
 const ACTOR: Record<Role, Agent> = { planner: "Planner", builder: "Builder", qa: "QA" };
@@ -81,7 +99,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
       "--output-format", "json", "--json-schema", JSON.stringify(schema),
       "--model", o.model, "--effort", effort,
       "--max-turns", String(l.turns), "--max-budget-usd", String(l.usd),
-      "--tools", TOOLS[role],
+      "--tools", TOOLS[role], "--allowedTools", TOOLS[role],
       "--permission-mode", "dontAsk", "--permission-prompts", "none",
       "--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence",
     ];

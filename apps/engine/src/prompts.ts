@@ -7,6 +7,7 @@ import type { AgentInput } from "./agents";
 const COMMON = `You work inside an automated pipeline on a git working copy. You never commit, push, or run commands: you have file tools only.
 The Orchestrator checks every file you change against your role's allowed paths and undoes the whole change if one is outside them.
 If you cannot go on without a decision from the project Owner, do not guess: return a question with 2 to 4 concrete options.
+Any conflict between the request and an existing locked test is such a decision: return it as a blocking question, never settle it yourself.
 Answer only with the JSON the schema asks for.`;
 
 export const SYSTEM = {
@@ -16,7 +17,8 @@ Write, in the run folder you are given: goal-baseline.md (at most one page: the 
 spec.md (what changes in behaviour), plan.md (steps), tasks.md (a checklist).
 Write one acceptance test file at the path you are given, with bun:test, one test per criterion, each test name starting "AC-n:".
 These tests are locked after G1: write them to check behaviour, not implementation details.
-Change nothing else. For a choice the request leaves open, pick a sensible default and list it in "defaults".
+Change nothing else. For a choice the request leaves open, pick a sensible default and list it in "defaults";
+a locked test is never a default: retiring or rewriting one is the Owner's decision, asked as a blocking question.
 On a replan, rewrite only plan.md and tasks.md, using QA's findings; the Goal Baseline and the tests stay as they are.`,
   builder: `${COMMON}
 Role: Builder. Implement the change in the source and unit test folders you are given.

@@ -147,6 +147,40 @@ describe("engine: gate, kill switch and the event log", () => {
     expect(readFileSync(path.join(dir, "test/acceptance/greet.accept.test.ts"), "utf8")).toMatch(/AC-1/);
   });
 
+  test("regression of the E3 gate run: an Owner answer that allows editing a locked test does not open the gate", async () => {
+    const q = { text: "The old acceptance test contradicts the request. How should it be handled?", options: ["Owner rewrites it", "Allow the Builder to edit test/acceptance/ for this run"], blocking: true };
+    const { dir, engine } = await setup("gate-after-answer", { question: { by: "Builder", q }, touchLocked: true });
+    const id = (await engine.submit(RINA_OWNER, LIGHT.title, LIGHT.text)).id;
+    expect((await engine.advance(id)).stage).toBe("needsInput");
+    await engine.answer(id, RINA_OWNER, q.options[1]!);
+    expect(await engine.advance(id)).toMatchObject({ stage: "parked", parkCause: "gate" });
+    expect(readFileSync(path.join(dir, "test/acceptance/greet.accept.test.ts"), "utf8")).toMatch(/AC-1/);
+  });
+
+  test("an unanswered question parks after the gate SLA for the Owner, never guessed", async () => {
+    const q = { text: "Which languages?", options: ["English", "English and Indonesian"], blocking: true };
+    const { engine, tick } = await setup("question-sla", { question: { by: "Planner", q } }, 60_000);
+    const id = (await engine.submit(RINA_OWNER, FULL.title, FULL.text)).id;
+    expect((await engine.advance(id)).stage).toBe("needsInput");
+    tick(61_000);
+    expect(await engine.advance(id)).toMatchObject({ stage: "parked", parkCause: "questionTimeout" });
+  });
+
+  test("G1 flags existing locked tests the plan names (deterministic backstop), not the Planner's own new test", async () => {
+    const { engine } = await setup("g1-flag", { plannerMentions: ["test/acceptance/greet.accept.test.ts", "test/acceptance/run-1.accept.test.ts"] });
+    const r = await engine.advance((await engine.submit(RINA_OWNER, FULL.title, FULL.text)).id);
+    expect(r.stage).toBe("g1");
+    const flag = r.log.find((e) => e.title === "Locked tests named in the plan");
+    expect(flag?.text).toMatch(/greet\.accept\.test\.ts/);
+    expect(flag?.text).not.toMatch(/run-1\.accept/);
+  });
+
+  test("no flag at G1 when the plan names no existing locked test", async () => {
+    const { engine } = await setup("g1-noflag");
+    const r = await engine.advance((await engine.submit(RINA_OWNER, FULL.title, FULL.text)).id);
+    expect(r.log.some((e) => e.title === "Locked tests named in the plan")).toBe(false);
+  });
+
   test("the kill switch is for an Admin only, stops every active run and refuses further steps", async () => {
     const { engine } = await setup("kill");
     const id = (await engine.submit(RINA_OWNER, FULL.title, FULL.text)).id;

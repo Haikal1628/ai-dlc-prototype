@@ -6,8 +6,9 @@
 import { ACTORS, type Actor, type RunState } from "./run";
 
 export const EVENT_SCHEMA_VERSION = 1;
-export type EventKind = "step" | "decision" | "edit" | "command" | "gate" | "apply";
-export const EVENT_KINDS: readonly EventKind[] = ["step", "decision", "edit", "command", "gate", "apply"];
+/** `queue`: the run waited for a free run slot (a cap on concurrent runs across projects). */
+export type EventKind = "step" | "decision" | "edit" | "command" | "gate" | "apply" | "queue";
+export const EVENT_KINDS: readonly EventKind[] = ["step", "decision", "edit", "command", "gate", "apply", "queue"];
 
 export interface RunEvent {
   v: typeof EVENT_SCHEMA_VERSION;

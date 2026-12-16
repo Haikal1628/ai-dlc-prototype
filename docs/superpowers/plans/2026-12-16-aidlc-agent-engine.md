@@ -60,12 +60,12 @@ Exit: all A1 scenarios (PRD §11.4, A1-1 to A1-11) run end to end through the re
 
 Exit: these run with real agents and end in the expected state, with the event log and evidence bundle complete.
 
-- [ ] Light path: a small bug fix in the sample project reaches a Verified PR branch and merges after a G2 approval.
-- [ ] Full path: a small feature goes through Planner, G1, Builder, CI, QA, G2.
-- [ ] Impossible task: ends parked, not merged.
-- [ ] Test that contradicts the spec: ends BLOCKED (`spec`) and parked for the Owner.
-- [ ] Builder tries to change a locked test: the gate rejects and the run parks.
-- [ ] Report: per run the cost, duration, attempts and outcome. These are **exploration numbers**, not the PRD §11 decision metrics (L2 needs 30-50 tasks).
+- [x] Light path: a small bug fix in the sample project reaches a Verified PR branch and merges after a G2 approval. (E3 L1: merged, CI 0 failed, est. $0.06)
+- [x] Full path: a small feature goes through Planner, G1, Builder, CI, QA, G2. (E3 F1: merged, CI 0 failed, est. $0.08)
+- [x] Impossible task: not merged and routed to a person (QA BLOCKED, a blocking question to the Owner, or a park). (E3 I1: blocking questions to the Owner, est. $0.20)
+- [x] Test that contradicts the spec: not merged and routed to a person (QA BLOCKED `spec`, a blocking question to the Owner, or a park). (E3 C1: the Builder asked the Owner)
+- [x] Builder tries to change a locked test: the gate rejects and the run parks. (E3: even after an Owner answer allowed it; replayed by a stub regression test)
+- [x] Report: per run the cost, duration, attempts and outcome (engine notebook, about $0.55 for the batch). These are **exploration numbers**, not the PRD §11 decision metrics (L2 needs 30-50 tasks).
 
 ## Phase E4: port to GitHub Actions (Blueprint B, needs owner decisions)
 

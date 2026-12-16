@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  POLICY, blockReason, buildReady, ciResult, gateFailed, kill, decideG1, decideG2, decideParked, gateTimeout, intakeDone, newRun, planReady, qaResult, triaged,
+  POLICY, askQuestion, lockedTestsNamed, runCost, blockReason, buildReady, ciResult, gateFailed, kill, decideG1, decideG2, decideParked, gateTimeout, intakeDone, newRun, planReady, qaResult, triaged,
   waitingOn, type RunState, type Viewer,
 } from "./run";
 
@@ -94,6 +94,31 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
     expect(r.log.at(-2)?.text).toMatch(/locked test/);
     expect(waitingOn(r)).toBe("Approver");
     expect(decideParked(r, APPROVER, "resume", "", T)?.stage).toBe("building");
+  });
+  it("an agent call that ends in a question or a refused change still counts its cost and time", () => {
+    const building = triaged(intakeDone(fresh("Fix typo in a label", "The label says Recieve."), T), T);
+    const q = { text: "Which label?", options: ["A", "B"], blocking: true };
+    expect(runCost(askQuestion(building, "Builder", q, T, { cost: 0.3, ms: 9 }))).toBeCloseTo(0.3);
+    const refused = gateFailed(building, "Changed a locked test", T, { cost: 0.4, ms: 9 });
+    expect(runCost(refused)).toBeCloseTo(0.4);
+    expect(refused.log.find((e) => e.cost)?.actor).toBe("Builder");
+  });
+  it("an unanswered question parks after the gate SLA, the Owner decides, and resume asks the same question again", () => {
+    const q = { text: "Which label?", options: ["A", "B"], blocking: true };
+    const asked = askQuestion(triaged(intakeDone(fresh("Fix typo in a label", "The label says Recieve."), T), T), "Builder", q, T);
+    const r = gateTimeout(asked, T + 1);
+    expect(r).toMatchObject({ stage: "parked", parkCause: "questionTimeout", question: { text: "Which label?" }, resume: "building" });
+    expect(waitingOn(r)).toBe("Owner");
+    expect(decideParked(r, APPROVER, "resume", "", T)).toBeNull();
+    expect(decideParked(r, OWNER, "resume", "", T)).toMatchObject({ stage: "needsInput", question: { text: "Which label?" } });
+  });
+  it("the Orchestrator can flag locked tests named in the plan at G1, only while G1 waits", () => {
+    const g1 = planReady(triaged(intakeDone(fresh(), T), T), T, M);
+    const r = lockedTestsNamed(g1, ["test/acceptance/greet.accept.test.ts"], T);
+    expect(r.log.at(-1)).toMatchObject({ actor: "Orchestrator", title: "Locked tests named in the plan" });
+    expect(r.log.at(-1)?.text).toMatch(/greet\.accept\.test\.ts/);
+    expect(lockedTestsNamed(g1, [], T)).toBe(g1);
+    expect(lockedTestsNamed(triaged(intakeDone(fresh(), T), T), ["x"], T).log.some((e) => e.title === "Locked tests named in the plan")).toBe(false);
   });
   it("only an Admin may pull the kill switch; a killed run stops for good", () => {
     const r = fresh();

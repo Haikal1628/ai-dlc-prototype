@@ -16,6 +16,8 @@ export interface StubScript {
   qa?: { verdict: Verdict; blockedBy?: BlockedBy }[];
   /** The Builder also edits a locked acceptance test (the gate must stop it). */
   touchLocked?: boolean;
+  /** Paths the Planner names in its default answers (the G1 backstop must flag existing locked tests among them). */
+  plannerMentions?: string[];
 }
 
 /** A correct Builder change for the sample project: a new function with its own test, the rest untouched. */
@@ -52,7 +54,7 @@ export function stubAgents(s: StubScript = {}): Agents {
         [`${i.runDir}tasks.md`]: "# Tasks\n\n- [ ] T1 farewell(name)\n",
         [`test/acceptance/run-${i.run.id}.accept.test.ts`]: `import { expect, test } from "bun:test";\nimport { farewell } from "../../src/farewell";\n\ntest("AC-1: the farewell names the person", () => {\n  expect(farewell("Budi")).toContain("Budi");\n});\n`,
       });
-      return { meter: ZERO, effort: EFFORT, defaults: ["\"Should the farewell be logged?\" Default from the Goal Baseline: no."] };
+      return { meter: ZERO, effort: EFFORT, defaults: ["\"Should the farewell be logged?\" Default from the Goal Baseline: no.", ...(s.plannerMentions ?? []).map((p) => `${p} is updated as part of the change.`)] };
     },
     async builder(i) {
       const q = asking(s, "Builder", i);
