@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Status | Draft untuk didiskusikan tim. Resmi setelah keputusan di [bagian 14](#14-keputusan-terbuka) diambil. |
-| Versi | 0.12, 16 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: SLA 24 jam lalu 24 jam, rubrik triage dua lapis, dua bahasa, PRD diselaraskan dengan keputusan 15, interface siap produksi dengan API dan database (keputusan 15), usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis) |
+| Versi | 0.12, 16 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: nama peran dunia nyata (keputusan 19), SLA 24 jam lalu 24 jam, rubrik triage dua lapis, dua bahasa, PRD diselaraskan dengan keputusan 15, interface siap produksi dengan API dan database (keputusan 15), usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis) |
 | Penyusun | Alvien (dengan bantuan Claude Code) |
 | Cakupan | PoC sampai **Verified PR**: arsitektur, alur, keamanan, recovery, metrik, dan interface `/aidlc` |
 | Dasar | Board FigJam V4, riset "AI-DLC Fully Agentic" (Des 2026), `prototype-html/docs/DECISIONS.md`, `prototype-html/docs/ROADMAP-AI-DLC.md`, dokumen konsep final (revisi riset Des 2026) |
@@ -83,13 +83,28 @@ Interface `/aidlc` di repo ini adalah jendela ke state pipeline. Interface diban
 | Pihak | Wujud | Tugas | Tidak boleh |
 | --- | --- | --- | --- |
 | Requester | Orang | Mengajukan request | Memberi G2 pada request sendiri |
-| Owner | Orang | Klarifikasi, menyepakati Goal Baseline, exception bisnis | Mengarahkan coding |
-| Approver | Orang (Developer) | Review evidence bundle, menyetujui merge (G2) | Menyetujui run yang ia picu sendiri |
+| Owner (Product Owner / Project Manager) | Orang | Klarifikasi, menyepakati Goal Baseline, exception bisnis | Mengarahkan coding |
+| Approver (Tech Lead / Senior Engineer) | Orang | Review evidence bundle, menyetujui merge (G2) | Menyetujui run yang ia picu sendiri |
 | Admin | Orang | Akses, policy, budget, kill switch | Otomatis menjadi approver |
-| Orchestrator | Kode deterministik (Actions + label + state file) | Routing, penjadwalan, menghitung retry, rework, replan, memparkir run | Mengambil keputusan bisnis |
-| Planner (BA/SA) | Agent AI | Goal Baseline draft, spec, plan, tasks, acceptance test | Mengubah baseline yang sudah disepakati |
-| Builder | Agent AI, satu penulis | Menulis kode dan self-test; skill FE, BE, Data, DevOps dimuat sesuai task | Mengubah tes terkunci, memegang secret |
-| QA Evaluator | Agent AI, konteks bersih | Menilai diff terhadap Goal Baseline dan acceptance test, menulis verdict | Dihitung sebagai approval |
+| Orchestrator (sistem, bukan jabatan) | Kode deterministik (worker dan state di database) | Routing, penjadwalan, menghitung retry, rework, replan, memparkir run | Mengambil keputusan bisnis |
+| System Analyst (id: Planner) | Agent AI | Goal Baseline draft, spec, plan, tasks, acceptance test | Mengubah baseline yang sudah disepakati |
+| Software Engineer (id: Builder) | Agent AI, satu penulis | Menulis kode dan self-test; skill FE, BE, Data, DevOps dimuat sesuai task | Mengubah tes terkunci, memegang secret |
+| QA Engineer (id: QA) | Agent AI, konteks bersih | Menilai diff terhadap Goal Baseline dan acceptance test, menulis verdict | Dihitung sebagai approval |
+
+**Nama peran (keputusan 19).** Agent dan peran manusia ditampilkan dengan nama jabatan dunia nyata agar mudah dipetakan oleh orang awam:
+
+| Id di kode dan log | Nama tampilan (Inggris) | Nama tampilan (Indonesia) | Padanan pekerjaan di dunia nyata |
+| --- | --- | --- | --- |
+| Planner | System Analyst | Analis Sistem | Menganalisis kebutuhan dan merancang solusi: Goal Baseline, kriteria penerimaan, spec, rencana, task |
+| Builder | Software Engineer | Software Engineer | Menulis kode dan unit test |
+| QA | QA Engineer | QA Engineer | Menguji dan menilai hasil terhadap kriteria penerimaan |
+| Orchestrator | Orchestrator (system) | Orchestrator (sistem) | Bukan jabatan: kode deterministik yang menjalankan aturan proses, tidak dipersonifikasi |
+| Owner | Product Owner | Product Owner | Pemilik kebutuhan bisnis, menyetujui G1 |
+| Approver | Tech Lead | Tech Lead | Me-review dan menyetujui G2 |
+
+- Nama tampilan diatur di satu tempat (katalog dua bahasa, DEC-066); id di kode, event log, dan skema data tidak diganti.
+- Prompt agent memakai nama jabatannya ("You are the System Analyst ...") supaya perilaku agent sesuai peran yang dikenal.
+- Analis Bisnis terpisah dari Analis Sistem berarti menambah agent; dinilai bersama keputusan 13 setelah data E5.6.
 
 ### 4.3 Project dan anggota
 
@@ -1035,6 +1050,7 @@ Prioritas: M = Must, S = Should, C = Could.
 | 16 | SLA keputusan | **Diputuskan (Alvien, 16 Des 2026):** 24 jam tanpa keputusan, eskalasi ke Admin project; 24 jam berikutnya, run diparkir. Berlaku untuk G1, G2, dan pertanyaan agent; dapat diubah per project |
 | 17 | Rubrik triage | **Diputuskan (Alvien, 16 Des 2026):** rubrik dua lapis di bagian 5.2 (kata kunci saat triage, lalu cek diff setelah Builder). Batas ukuran jalur ringan sementara 3 file dan 100 baris, dikalibrasi dengan data E5.6 |
 | 18 | Bahasa teks produk | **Diputuskan (Alvien, 16 Des 2026):** dua bahasa, Inggris dan Indonesia. Usulan teknis: Inggris sumber, Indonesia terjemahan; mekanisme terjemahan perlu catatan keputusan arsitektur dan izin bila menambah library |
+| 19 | Nama peran agent | **Diputuskan (Alvien, 16 Des 2026):** agent dan peran manusia memakai nama jabatan dunia nyata (bagian 4.2): System Analyst, Software Engineer, QA Engineer; Product Owner dan Tech Lead untuk manusia; Orchestrator tetap sistem. Hanya nama tampilan dan prompt; id di kode tetap |
 
 Tambahan: 10 ambang metrik (bagian 11.1), rubrik triage (5.2), nilai batas per run (7), nama label status (8.3), bahasa teks produk (12.1).
 
