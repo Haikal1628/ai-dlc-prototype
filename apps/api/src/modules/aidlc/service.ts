@@ -1,11 +1,12 @@
 import path from "node:path";
 import { and, eq, max, sql } from "drizzle-orm";
-import type { RunSource, AidlcDecisionBody, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import type { RunSource, AidlcDecisionBody, ImportAidlcRunBody, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { projectProblem, viewerFor, type Act } from "@starterkit/shared/aidlc/members";
 import {
   APPLYING_PROBLEM, POLICY, answerQuestion, decideG1, decideG2, decideParked, decisionProblem, newRun, separationProblem, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
 import { projectFrom } from "@starterkit/shared/aidlc/space-roles";
+import { importLog } from "@starterkit/shared/aidlc/recorded";
 import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/aidlc/store";
 import { SUPERADMIN_ROLE } from "@starterkit/shared/permissions";
 import type { InTx } from "../../kernel/db";
@@ -18,7 +19,7 @@ import { fullSpaceAccess, isSpaceArchived, spaceAccessOf, spaceMembers, withSpac
 import { users } from "../users";
 import { aidlcConfig } from "../../kernel/config";
 import { resolveRepo } from "./repos";
-import { aidlcDecisions, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
+import { aidlcArtifacts, aidlcDecisions, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { PgRunStore } from "./store";
 
 /** This repository's root: a target repository must lie outside it (`repoPathProblem`). */
@@ -259,5 +260,32 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     await recordActivity(tx, actor, { action: "aidlc.decide", target: runTarget(locked), after: { gate: b.gate, choice, role: v.role, boundTo: bound ?? null, reason } });
     const [after] = await tx.select().from(r).where(eq(r.id, locked.id));
     return detail(after!);
+  });
+}
+
+/**
+ * Import a recorded run (plan WB): the project Admin sends an engine log's events; `importLog` checks every line and
+ * derives the record from them. Stored read-only (source recorded), never queued for the worker; the log's sha256 kept
+ * as an artifact, so the import can be matched to its file. A log whose stage is unknown is listed as stage "recorded".
+ */
+export function importRun(ctx: Ctx, b: ImportAidlcRunBody) {
+  return inSpace(ctx, async (tx) => {
+    const actor = await manager(tx, ctx);
+    const x = await projectRow(tx, ctx.space!.id, true);
+    const jsonl = b.events.map((e) => JSON.stringify(e)).join("\n") + "\n";
+    const sha256 = new Bun.CryptoHasher("sha256").update(jsonl).digest("hex");
+    const [last] = await tx.select({ n: max(r.number) }).from(r).where(eq(r.projectId, x.id));
+    const number = (last?.n ?? 0) + 1;
+    const out = importLog(b.events, { id: number, title: b.title, sha256 });
+    if ("problem" in out) throw new ApiError("bad_request", out.problem);
+    await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx, source: "recorded" }).create(out.record, out.events);
+    const recorded = out.record.recorded!;
+    if (!recorded.stage) await tx.update(r).set({ stage: "recorded" }).where(and(eq(r.projectId, x.id), eq(r.number, number)));
+    const [made] = await tx.select().from(r).where(and(eq(r.projectId, x.id), eq(r.number, number)));
+    await tx.insert(aidlcArtifacts).values({ id: Bun.randomUUIDv7(), spaceId: ctx.space!.id, runId: made!.id, kind: "events", path: `.aidlc/runs/${recorded.fromRun}/events.jsonl`, sha256 });
+    await recordActivity(tx, actor, {
+      action: "aidlc.import", target: runTarget(made!), after: { number, title: made!.title, fromRun: recorded.fromRun, stage: made!.stage, sha256 },
+    });
+    return detail(made!);
   });
 }

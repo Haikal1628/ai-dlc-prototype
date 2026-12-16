@@ -5,7 +5,7 @@
  * is the reference store the contract is checked on.
  */
 import { eventsSince, makeEvent, type RunEvent } from "./events";
-import { isAgentActor, newRun, type Agent, type Policy, type RunState } from "./run";
+import { isAgentActor, newRun, type Agent, type Policy, type RunState, type Stage } from "./run";
 
 /** `Ci` and `Qa`: the engine's last CI run and QA answer, kept opaque here. */
 export interface RunRecord<Ci = unknown, Qa = unknown> {
@@ -30,7 +30,11 @@ export interface RunRecord<Ci = unknown, Qa = unknown> {
   effort: Partial<Record<Agent, string>>;
   /** The event log exported with the evidence bundle at G2: up to which event, and its sha256. */
   exported: { seq: number; sha256: string } | null;
+  /** A run imported from an engine log (read-only): where it came from and the stage its events show, or why none. */
+  recorded?: Recorded;
 }
+/** `stage` null = the log does not show one; `reason` says why. */
+export interface Recorded { fromRun: number; sha256: string; stage: Stage | null; reason: string | null }
 
 /** A save made from a read that is no longer current: another writer saved first. Nothing was written. */
 export class StaleWrite extends Error {

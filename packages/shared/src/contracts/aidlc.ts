@@ -87,6 +87,16 @@ export const AidlcDecisionBody = z.discriminatedUnion("gate", [
 ]);
 export type AidlcDecisionBody = z.infer<typeof AidlcDecisionBody>;
 
+/**
+ * Import a recorded run: the events of an engine `events.jsonl`, one object per line, parsed by the client; the server
+ * checks every line (schema v1 or v2, one run, seq from 1 without a gap). The run's title is the importer's: a log has none.
+ */
+export const ImportAidlcRunBody = z.strictObject({
+  title: z.string().trim().min(1, "Enter the run's title.").max(120),
+  events: z.array(z.record(z.string(), z.unknown())).min(1).max(5000),
+});
+export type ImportAidlcRunBody = z.infer<typeof ImportAidlcRunBody>;
+
 export const AidlcEventListQuery = ListQuery.extend({ sort: sortParam(["seq"]) });
 export type AidlcEventListQuery = z.infer<typeof AidlcEventListQuery>;
 

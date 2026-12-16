@@ -275,6 +275,7 @@ only: the stored snapshots, JSON DTO, CSV column order, filters and formula-safe
 | `aidlc.kill_lift` | AI-DLC kill switch turned off | aidlc_project | – | reason |
 | `aidlc.request` | AI-DLC request sent | aidlc_run | – | number, title |
 | `aidlc.decide` | AI-DLC run decided | aidlc_run | – | gate, choice, role, version or commit, reason |
+| `aidlc.import` | AI-DLC recorded run imported | aidlc_run | – | number, title, original run, stage and log sha256 |
 | `mapping.create` | Mapping created | mapping | – | initial version metadata |
 | `mapping.archive` | Mapping archive status changed | mapping | archive flag | archive flag |
 | `mapping.draft` | Mapping draft opened | mapping | – | version metadata |
@@ -450,6 +451,7 @@ endpoint adds to the guard's 401/403 and the 400 for an invalid body or query.
 | POST | `/api/spaces/{spaceId}/aidlc/project/kill` | `aidlc.manage` in the space | [KillSwitchBody](schemas/KillSwitchBody.json) | [AidlcProjectDto](schemas/AidlcProjectDto.json) | `forbidden`, `not_found`, `bad_request`, `space_archived` |
 | GET | `/api/spaces/{spaceId}/aidlc/runs` | `aidlc.view` in the space | [AidlcRunListQuery](schemas/AidlcRunListQuery.json) | [AidlcRunPage](schemas/AidlcRunPage.json) | `forbidden`, `not_found` |
 | POST | `/api/spaces/{spaceId}/aidlc/runs` | `aidlc.view` in the space; the requester is the signed-in user, a Requester or Owner of the project | [SubmitAidlcRunBody](schemas/SubmitAidlcRunBody.json) | [AidlcRunDetailDto](schemas/AidlcRunDetailDto.json), 201 | `forbidden`, `not_found`, `bad_request`, `invalid_state`, `space_archived` |
+| POST | `/api/spaces/{spaceId}/aidlc/runs/import` | `aidlc.manage` in the space | [ImportAidlcRunBody](schemas/ImportAidlcRunBody.json) | [AidlcRunDetailDto](schemas/AidlcRunDetailDto.json), 201 | `forbidden`, `not_found`, `bad_request`, `space_archived` |
 | GET | `/api/spaces/{spaceId}/aidlc/runs/{id}` | `aidlc.view` in the space | none | [AidlcRunDetailDto](schemas/AidlcRunDetailDto.json) | `forbidden`, `not_found` |
 | POST | `/api/spaces/{spaceId}/aidlc/runs/{id}/decisions` | `aidlc.view` in the space; the decision's PRD role in the project | [AidlcDecisionBody](schemas/AidlcDecisionBody.json) | [AidlcRunDetailDto](schemas/AidlcRunDetailDto.json) | `forbidden`, `not_found`, `bad_request`, `invalid_state`, `self_approval`, `space_archived` |
 | GET | `/api/spaces/{spaceId}/aidlc/runs/{id}/events` | `aidlc.view` in the space | [AidlcEventListQuery](schemas/AidlcEventListQuery.json) | [AidlcEventPage](schemas/AidlcEventPage.json) | `forbidden`, `not_found` |

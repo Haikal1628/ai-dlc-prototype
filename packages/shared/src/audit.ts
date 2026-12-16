@@ -70,6 +70,7 @@ export const ACTION_LABEL = {
   "aidlc.kill_lift": "AI-DLC kill switch turned off",
   "aidlc.request": "AI-DLC request sent",
   "aidlc.decide": "AI-DLC run decided",
+  "aidlc.import": "AI-DLC recorded run imported",
   "mapping.create": "Mapping created",
   "mapping.archive": "Mapping archive status changed",
   "mapping.draft": "Mapping draft opened",

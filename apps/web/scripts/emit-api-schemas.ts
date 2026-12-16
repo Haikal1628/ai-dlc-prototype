@@ -140,6 +140,7 @@ export const ACTION_SHAPES: Record<string, [target: string, before: string, afte
   "aidlc.kill_lift": ["aidlc_project", "–", "reason"],
   "aidlc.request": ["aidlc_run", "–", "number, title"],
   "aidlc.decide": ["aidlc_run", "–", "gate, choice, role, version or commit, reason"],
+  "aidlc.import": ["aidlc_run", "–", "number, title, original run, stage and log sha256"],
   "mapping.create": ["mapping", "–", "initial version metadata"],
   "mapping.archive": ["mapping", "archive flag", "archive flag"],
   "mapping.draft": ["mapping", "–", "version metadata"],
