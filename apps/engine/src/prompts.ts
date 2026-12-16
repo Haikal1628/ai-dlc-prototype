@@ -1,3 +1,4 @@
+import { setAsideText } from "@starterkit/shared/aidlc/run";
 import type { AgentInput } from "./agents";
 
 /**
@@ -45,6 +46,11 @@ export function taskPrompt(role: "planner" | "builder" | "qa", i: AgentInput, pa
   if (r.question?.answer) parts.push(block("The Owner answered your question", `${r.question.text}\nAnswer: ${r.question.answer}`));
   if (role === "planner") {
     parts.push(block(r.replanning ? "Replan" : "Acceptance test file", r.replanning ? "Rewrite plan.md and tasks.md only." : `test/acceptance/run-${r.id}.accept.test.ts`));
+  }
+  const aside = role === "planner" ? r.log.findLast((e) => e.setAside) : undefined;
+  if (aside?.setAside) {
+    const why = r.log.findLast((e) => e.title === "Rerouted to the full path")?.text ?? "";
+    parts.push(block("A light-path attempt was set aside", `${why}\nIt changed: ${setAsideText(aside.setAside)}. That code is gone; plan the change on the full path.`));
   }
   if (role === "builder") {
     parts.push(block("You may change", paths.builderPaths.join(", ")));

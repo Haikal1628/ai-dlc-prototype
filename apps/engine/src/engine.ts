@@ -144,7 +144,7 @@ export class Engine {
       this.push(s, e.actor, e.person ? "decision" : "step", e.title, e.text, {
         at: e.at, ...(e.person ? { person: e.person } : {}), ...(e.cost != null ? { cost: e.cost } : {}), ...(e.ms != null ? { ms: e.ms } : {}),
         ...(e.version ? { version: e.version } : {}), ...(e.directed ? { directed: true } : {}), ...(e.viaEscalation ? { viaEscalation: true } : {}),
-        ...(e.card ? { card: e.card } : {}), ...(e.review ? { review: e.review } : {}),
+        ...(e.card ? { card: e.card } : {}), ...(e.review ? { review: e.review } : {}), ...(e.setAside ? { setAside: e.setAside } : {}),
         ...(isAgentActor(e.actor) ? { model: s.run.models[e.actor], ...(s.effort?.[e.actor] ? { effort: s.effort[e.actor] } : {}) } : {}),
       });
     }
@@ -275,9 +275,14 @@ export class Engine {
       // Triage layer 2 (PRD §5.2): a light change that touches a high-risk path or is too big moves up to the full path.
       const why = rerouteReason(r, g.files, g.lines, cfg.highRiskPaths, this.o.policy);
       if (why) {
+        // Keep what was tried (files, lines, patch hash) for the Planner, not the diff itself (design ruling on E5.2c).
+        await git(this.o.dir, "add", "-A");
+        const rows = (await git(this.o.dir, "diff", "--cached", "--numstat", "--no-renames", base)).out.trim().split(/\r?\n/).filter(Boolean);
+        const files = rows.map((row) => { const [a, d, f] = row.split("\t") as [string, string, string]; return { path: f, lines: (Number(a) || 0) + (Number(d) || 0) }; });
+        const patch = (await git(this.o.dir, "diff", "--cached", "--binary", "--no-renames", base)).out;
         await git(this.o.dir, "reset", "-q", "--hard", base);
         await git(this.o.dir, "clean", "-q", "-fd");
-        s.run = rerouteToFull(r, why, now, meter);
+        s.run = rerouteToFull(r, why, now, meter, undefined, { files, sha256: createHash("sha256").update(patch).digest("hex") });
       } else s.run = buildReady(r, now, meter);
     } else {
       const qa = out as QaOut;

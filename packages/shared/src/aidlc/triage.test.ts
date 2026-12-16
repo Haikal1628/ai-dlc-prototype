@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseEvent, toEvents } from "./events";
 import {
   DEFAULT_HIGH_RISK_PATHS, POLICY, buildReady, intakeDone, newRun, pathChangeProblem, rerouteReason, rerouteToFull, touchesHighRisk, triage, triaged,
   upgradeToFull, type RunState, type Viewer,
@@ -81,5 +82,20 @@ describe("changing the path: the Owner may upgrade, nobody may downgrade", () =>
     expect(pathChangeProblem(RINA, fullPlanning(), "full")).toMatch(/already on the full path/);
     expect(pathChangeProblem(RINA, fullPlanning(), "light")).toMatch(/Nobody may move a run from the full path to the light path/);
     expect(pathChangeProblem({ person: "Sari", role: "Admin" }, fullPlanning(), "light")).toMatch(/Nobody/);
+  });
+});
+
+describe("what a reroute set aside (design ruling on E5.2c)", () => {
+  it("the Change set aside entry lists files, line counts and the patch sha256, never the diff; events carry it", () => {
+    const r0 = buildReady(triaged(intakeDone(newRun({ id: 1, title: "Fix typo in a label", text: "The label says Recieve.", requester: "Rina", at: T }), T), T), T, { cost: 0.1, ms: 5 });
+    const setAside = { files: [{ path: "src/auth/session.ts", lines: 3 }], sha256: "a".repeat(64) };
+    const r = rerouteToFull(r0, "The diff touches the high-risk path auth.", T, { cost: 0.2, ms: 5 }, undefined, setAside);
+    const entry = r.log.find((e) => e.title === "Change set aside");
+    expect(entry?.setAside).toEqual(setAside);
+    expect(entry?.text).toMatch(/src\/auth\/session\.ts \(3 lines\)/);
+    const ev = toEvents(r).find((e) => e.title === "Change set aside")!;
+    expect(ev.setAside).toEqual(setAside);
+    expect(parseEvent(JSON.parse(JSON.stringify(ev)))?.setAside).toEqual(setAside);
+    expect(parseEvent({ ...JSON.parse(JSON.stringify(ev)), setAside: { files: "x", sha256: 1 } })).toBeNull();
   });
 });

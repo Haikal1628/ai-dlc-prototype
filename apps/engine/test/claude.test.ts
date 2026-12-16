@@ -5,7 +5,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { claudeAgents, cliPath, effortFor, type Runner } from "../src/claude";
 import { SCRATCH } from "./helpers";
-import { SYSTEM } from "../src/prompts";
+import { SYSTEM, taskPrompt } from "../src/prompts";
 import { parseQa } from "../src/qa-schema";
 
 /** A fake CLI: records each call and answers with the JSON the test gives. No process starts. */
@@ -132,5 +132,18 @@ describe("cliPath", () => {
     expect(cliPath(path.join(dir, "claude.cmd"))).toBe(exe);
     expect(cliPath(path.join(dir, "other.cmd"))).toBe(path.join(dir, "other.cmd"));
     expect(cliPath("/usr/local/bin/x")).toBe("/usr/local/bin/x");
+  });
+});
+
+describe("the Planner after a reroute", () => {
+  test("is told what the light attempt changed (files and lines), not the diff", async () => {
+    const { buildReady, intakeDone, newRun, rerouteToFull, triaged } = await import("@starterkit/shared/aidlc/run");
+    const T = 1_800_000_000_000;
+    let r = buildReady(triaged(intakeDone(newRun({ id: 3, title: "Fix typo in a label", text: "The label says Recieve.", requester: "Rina", at: T }), T), T), T, { cost: 0, ms: 1 });
+    r = rerouteToFull(r, "The diff touches the high-risk path auth.", T, { cost: 0, ms: 1 }, undefined, { files: [{ path: "src/auth/session.ts", lines: 3 }], sha256: "b".repeat(64) });
+    const text = taskPrompt("planner", { run: r, dir: ".", runDir: ".aidlc/runs/3/", attempt: 1, findings: [], ci: null }, { builderPaths: ["src/"], lockedPaths: ["test/acceptance/"] });
+    expect(text).toContain("## A light-path attempt was set aside");
+    expect(text).toContain("src/auth/session.ts (3 lines)");
+    expect(text).toContain("The diff touches the high-risk path auth.");
   });
 });

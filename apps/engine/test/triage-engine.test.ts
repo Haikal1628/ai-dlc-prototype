@@ -34,6 +34,9 @@ describe("engine: triage layer 2 after the Builder", () => {
     expect(r.log.find((e) => e.title === "Rerouted to the full path")?.text).toMatch(/high-risk path auth \(src\/auth\/session\.ts\)/);
     expect(titles.some((t) => t.startsWith("CI"))).toBe(false);
     expect(existsSync(path.join(dir, "src/auth/session.ts"))).toBe(false);
+    const aside = r.log.find((e) => e.title === "Change set aside")?.setAside;
+    expect(aside?.files).toEqual(expect.arrayContaining([{ path: "src/auth/session.ts", lines: 1 }]));
+    expect(aside?.sha256).toMatch(/^[0-9a-f]{64}$/);
   });
 
   test("a light run with 4 changed files is rerouted", async () => {

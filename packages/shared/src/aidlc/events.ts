@@ -3,7 +3,7 @@
  * (PRD §5.3). Written by the agent engine, read by the web (log, live coding view §12.11, network view §12.10).
  * A reader refuses a line of another schema version instead of half-reading it. Pure: no I/O.
  */
-import { ACTORS, CAUSED_BY, isAgentActor, isPersonActor, type Actor, type FailureCard, type Review, type RunState } from "./run";
+import { ACTORS, CAUSED_BY, isAgentActor, isPersonActor, type Actor, type FailureCard, type Review, type RunState, type SetAside } from "./run";
 
 /**
  * v2 (E5.2, PRD §12.0): every event says its source and its basis, and a park carries its failure card. v1 lines are still
@@ -57,6 +57,8 @@ export interface RunEvent {
   card?: FailureCard;
   /** A blind human review's label (False PASS QA). */
   review?: Review;
+  /** What a reroute set aside: files, line counts and the patch sha256. */
+  setAside?: SetAside;
 }
 export type EventInput = Omit<RunEvent, "v" | "source" | "basis">;
 
@@ -81,6 +83,7 @@ export function toEvents(r: RunState): RunEvent[] {
     if (e.viaEscalation) out.viaEscalation = true;
     if (e.card) out.card = e.card;
     if (e.review) out.review = e.review;
+    if (e.setAside) out.setAside = e.setAside;
     return makeEvent(out);
   });
 }
@@ -111,6 +114,12 @@ export function parseEvent(x: unknown): RunEvent | null {
   for (const k of ["cost", "ms", "exit"] as const) if (isNum(e[k])) out[k] = e[k];
   for (const k of ["directed", "viaEscalation"] as const) if (e[k] === true) out[k] = true;
   if (e.review === "defect" || e.review === "clean") out.review = e.review;
+  if (e.setAside !== undefined) {
+    const s = e.setAside as { files?: unknown; sha256?: unknown } | null;
+    const files = s && Array.isArray(s.files) ? s.files : null;
+    if (!s || !files || typeof s.sha256 !== "string" || !files.every((f) => f && typeof f.path === "string" && isNum(f.lines))) return null;
+    out.setAside = { files: files.map((f) => ({ path: f.path as string, lines: f.lines as number })), sha256: s.sha256 };
+  }
   if (e.card !== undefined) {
     const card = parseCard(e.card);
     if (!card) return null;

@@ -42,7 +42,9 @@ export interface Policy { version: string; ci: number; rework: number; replan: n
 export const POLICY: Policy = { version: "sim-policy-1", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, highRiskApprovals: 2, lightMaxFiles: 3, lightMaxLines: 100 };
 
 /** `version`: what a person decided on (Goal Baseline version or commit, NFR-04). `directed`: a person's direction that shapes the code (out of the G2 pool). */
-export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review }
+export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside }
+/** What a reroute set aside: each changed file with its line count and the sha256 of the patch, never the diff itself. */
+export interface SetAside { files: { path: string; lines: number }[]; sha256: string }
 /** A blind human review of the change after QA judged it (PRD §11.1 False PASS QA): a defect found, or clean. */
 export type Review = "defect" | "clean";
 export interface Triage { path: Path; risk: Risk; rule: string }
@@ -455,15 +457,16 @@ export function stepRetried<R extends RunState>(r: R, at: number, lost: number, 
     `A step was applied to git but its record was not saved. ${commits} unrecorded commit${commits === 1 ? " was" : "s were"} undone and the step runs again. Both attempts count in the run's cost (${usd(lost)} lost).`, at, { cost: lost }));
 }
 
+export const setAsideText = (s: SetAside) => s.files.map((f) => `${f.path} (${f.lines} lines)`).join(", ");
 const MOVABLE: readonly Stage[] = ["building", "ci", "qa", "verified"];
 /**
  * The Orchestrator moves a light run to the full path (layer 2): the Builder's change is set aside (its cost stays on the
  * run), the Planner writes a Goal Baseline, then G1. Counters are not reset; the log keeps both attempts.
  */
-export function rerouteToFull<R extends RunState>(r: R, reason: string, at: number, m?: Meter, highRisk = /high-risk/.test(reason)): R {
+export function rerouteToFull<R extends RunState>(r: R, reason: string, at: number, m?: Meter, highRisk = /high-risk/.test(reason), setAside?: SetAside): R {
   const risk: Risk = highRisk ? "High" : r.triage?.risk === "High" ? "High" : "Medium";
   const t: Triage = { path: "full", risk, rule: `${r.triage?.rule ?? ""} Rerouted after the Builder: ${reason}`.trim() };
-  return enter(add({ ...r, triage: t }, ...(m ? [ev("Builder", "Change set aside", "The light-path change is set aside; the work restarts on the full path.", at, { cost: m.cost, ms: m.ms })] : [])),
+  return enter(add({ ...r, triage: t }, ...(m ? [{ ...ev("Builder", "Change set aside", `The light-path change is set aside; the work restarts on the full path.${setAside ? ` Changed: ${setAsideText(setAside)}.` : ""}`, at, { cost: m.cost, ms: m.ms }), ...(setAside ? { setAside } : {}) }] : [])),
     "planning", at, ev("Orchestrator", "Rerouted to the full path", `${reason} Next: the Planner writes a Goal Baseline, then G1. Counters are kept.`, at));
 }
 /** Why `v` may not move this run to `to`, or null. A run only moves up: the Owner may move a light run to full, nobody down. */
