@@ -1,4 +1,6 @@
 "use client";
+import { titleWords } from "../localize";
+import { Translated } from "./translated";
 import Link from "next/link";
 import type { Actor } from "@starterkit/shared/aidlc/run";
 import { InteractiveCard } from "@starterkit/ui/ds";
@@ -44,13 +46,14 @@ export function NeedsActionCard({ href, number, title, project, gate, waitedMs }
 }
 
 /** One activity entry: who acted, what happened, when; entries since the viewer's last visit say so in words. */
-export function ActivityRow({ actor, person, title, text, at, now, isNew = false }: { actor: Actor; person?: string; title: string; text: string; at: number; now: number; isNew?: boolean }) {
+/** One event: who, its title (a known one in the viewer's language, with Show original), when, and its recorded text. */
+export function ActivityRow({ actor, person, title, text, at, now, isNew = false, originalOpen = false }: { actor: Actor; person?: string; title: string; text: string; at: number; now: number; isNew?: boolean; originalOpen?: boolean }) {
   const t = useT();
   return (
     <li data-slot="activity-row" data-new={isNew || undefined} className="grid gap-0.5 border-b border-line py-2 last:border-b-0">
       <span className="flex flex-wrap items-baseline gap-x-2">
         <ActorLabel actor={actor} person={person} />
-        <span className="text-body-sm text-fg">{title}</span>
+        <span className="text-body-sm text-fg"><Translated words={titleWords(t, title)} defaultOpen={originalOpen} /></span>
         <span className="text-caption text-fg-3">{agoText(t, Math.max(0, now - at))}</span>
         {isNew && <span className="rounded-sm bg-tray px-1.5 text-caption text-fg">{t("activity.new")}</span>}
       </span>

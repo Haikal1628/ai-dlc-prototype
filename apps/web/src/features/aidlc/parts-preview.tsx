@@ -104,7 +104,8 @@ function Parts() {
         <ul>
           <ActivityRow actor="Approver" person="Dimas Prakoso" title="G2 approved" text="Diff and evidence read." at={NOW - 25 * M} now={NOW} isNew />
           <ActivityRow actor="QA" title="QA verdict: PASS" text="Both criteria met." at={NOW - 40 * M} now={NOW} isNew />
-          <ActivityRow actor="CI" title="CI passed" text="" at={NOW - 2 * H} now={NOW} />
+          <ActivityRow actor="CI" title="CI green" text="" at={NOW - 50 * M} now={NOW} />
+          <ActivityRow actor="CI" title="CI failed (1/2)" text="" at={NOW - 2 * H} now={NOW} originalOpen />
         </ul>
       </Section>
       <Section title="Generic parts (design system)">

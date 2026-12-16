@@ -34,4 +34,9 @@ describe("Translated", () => {
     await act(async () => button.click());
     expect(document.querySelector('[lang="en"]')).toBeNull();
   });
+  it("may start open (the parts preview shows both states)", () => {
+    const out = html(h(Translated, { words: { text: "CI hijau", original: "CI green" }, defaultOpen: true }), "id");
+    expect(out).toMatch(/aria-expanded="true"/);
+    expect(out).toMatch(/<span[^>]*lang="en"[^>]*>CI green<\/span>/);
+  });
 });

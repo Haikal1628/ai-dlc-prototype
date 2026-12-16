@@ -8,10 +8,10 @@ import type { Words } from "../localize";
  * A line in the viewer's language (content-language ruling (a)). When it was worded from an English source, "Show original"
  * reveals that source under it, marked as English (principle 11). In English there is no original, so no toggle.
  */
-export function Translated({ words }: { words: Words }) {
+export function Translated({ words, defaultOpen = false }: { words: Words; defaultOpen?: boolean }) {
   const t = useT();
   const id = useId();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   if (!words.original) return <span>{words.text}</span>;
   return (
     <span data-slot="translated" className="inline-grid gap-1">
