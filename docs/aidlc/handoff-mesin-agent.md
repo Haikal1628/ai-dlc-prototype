@@ -1,0 +1,54 @@
+# Serah terima mesin agent AI-DLC
+
+Untuk Haikal. Disusun Alvien (dengan bantuan Claude Code), 17 Desember 2026, dari PRD 0.17 dan branch `feat/aidlc-poc-scope`.
+Aturan yang diikuti ada di [PRD-AI-DLC.md](PRD-AI-DLC.md). Dokumen ini hanya mencatat **status**: apa yang sudah dibangun,
+apa yang belum, dan apa yang belum pernah dicoba dengan Claude sungguhan.
+
+## Pembagian
+
+- **Tim interface (Alvien):** web `/aidlc`, kontrak tampilan, dan API baca untuk layar.
+- **Haikal:** mesin agent (`apps/engine`), worker (`apps/api/src/modules/aidlc/worker.ts`), dan semua panggilan Claude sungguhan.
+- Sebagian butir mesin di bawah sudah dikerjakan lebih dulu di sisi interface dengan agent tiruan, atas keputusan Alvien,
+  supaya kartu keputusan punya data. Butir itu milik Haikal untuk ditinjau, diubah, atau diganti.
+
+## Status per butir
+
+| Butir | Aturan di PRD | Status |
+| --- | --- | --- |
+| Rekomendasi AI tahap 1 (`recommend()`) | Keputusan 24 | Dibangun: `packages/shared/src/aidlc/recommend.ts` (3dd4f89), kartu di web (524b8fa) |
+| Kolom `followed_recommendation`, dihitung server | 12.13 butir 5 | Dibangun: migrasi dan API (25dcb65) |
+| Hasil pemeriksaan bukti disimpan di run | 12.13 butir 2 | Sedang dikerjakan (migrasi, worker, DTO) |
+| Run diparkir karena bentrok saat merge (`mergeConflict`) | Bagian 7 | Sedang dikerjakan, dengan agent tiruan |
+| Sinkron ke `main` terbaru sebelum merge, CI dan QA diulang | Bagian 7 | Belum dibangun |
+| Goal Baseline terstruktur | 12.13 butir 1 | Belum dibangun |
+| Jawaban yang disarankan pada pertanyaan agent | 12.13 butir 3 | Belum dibangun |
+| Agent pemeriksa G1 (tahap 2) | 12.13 butir 4 | Belum dibangun |
+| Agent tambahan per project, dipanggil per bidang | Keputusan 13 | Belum dibangun, termasuk halaman `/aidlc/admin/agents` |
+
+Kolom status diperbarui setiap ada commit yang mengubahnya.
+
+## Belum pernah dicoba dengan Claude sungguhan
+
+Semua butir di atas sejauh ini hanya diuji dengan agent tiruan (`apps/engine/test/`, tanpa jaringan). Uji nyata memakan
+kuota, jadi setiap batch butuh izin pemilik lebih dulu (PRD keputusan 13 butir 4).
+
+## Temuan dari uji yang perlu diketahui
+
+- **Uji gabung vs pisah (17 Des 2026, biaya $5,86):** satu Software Engineer sama efektifnya dengan Backend Developer
+  ditambah Frontend Developer, dan sedikit lebih murah. Itulah dasar keputusan 13. Skripnya ada di folder lokal yang
+  tidak masuk repo; angkanya tercatat di PRD.
+- **Bug bentrok saat merge:** dalam 4 dari 4 pasangan permintaan di satu project, run kedua bentrok saat merge dan mesin
+  melempar error, bukan memarkir run. Perbaikannya sedang dikerjakan (tabel di atas).
+
+## Keputusan yang masih terbuka dan memengaruhi mesin
+
+- Keputusan 21: apakah Superadmin boleh memutuskan G1/G2. Perlu diputuskan sebelum aturan G1/G2 di API dikunci.
+- Keputusan 25: target lulus PoC (VDR, CVD, False PASS, dan lainnya). Perlu diputuskan sebelum uji L2.
+- Keputusan 1 dan 4: repo pilot dan anggaran L2.
+
+## Menjalankan
+
+- Tes mesin: `cd apps/engine && bun test` (agent tiruan saja, tanpa biaya).
+- Tes API modul aidlc: `cd apps/api && bun test src/modules/aidlc`.
+- Seluruh pemeriksaan: `bun run check`. Di Windows ada 4 tes web yang memang merah dan sudah diketahui; di Linux dan macOS
+  belum dicek.
