@@ -588,7 +588,7 @@ Pengguna dapat menyaring Beranda per project. Semua angka dihitung dari log keja
 - Kepala halaman: nama repo, avatar anggota, versi kebijakan, keadaan agent.
 - **Tab Run:** tabel sebagai bawaan (ID, judul, jalur, risiko, status, batas terpakai, umur, menunggu siapa) dengan filter dan pencarian; pilihan tampilan papan per tahap (Triage, Planner, G1, Build dan CI, QA, G2, Diparkir). Kartu di papan **tidak dapat diseret**: tahap ditentukan pipeline, bukan pengguna.
 - **Tab Anggota:** tambah atau keluarkan anggota, atur peran, tandai tidak di tempat dan delegasi, peringatan bila syarat minimal (bagian 4.3) tidak terpenuhi.
-- **Tab Pengaturan** (Admin project): jumlah Approver untuk high-risk, SLA keputusan (bawaan 24 jam lalu 24 jam), daftar path high-risk dan batas ukuran jalur ringan, kebijakan project yang boleh berbeda dari kebijakan organisasi.
+- **Tab Pengaturan** (Admin project): SLA keputusan (bawaan 24 jam lalu 24 jam), daftar path high-risk dan batas ukuran jalur ringan, kebijakan project yang boleh berbeda dari kebijakan organisasi.
 
 #### Request baru (panel samping)
 
