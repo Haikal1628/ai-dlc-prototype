@@ -48,7 +48,7 @@ test("Users is one direct destination in expanded/collapsed navigation, palette 
   await page.getByRole("heading", { level: 1 }).click();
   await page.keyboard.press("g"); await page.keyboard.press("u");
   await expect(page).toHaveURL(isRemembered);
-  await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+  await page.getByRole("button", { name: "Hide sidebar", exact: true }).click();
   const roles = nav.getByRole("link", { name: "Roles", exact: true });
   // Hover once the rail has finished narrowing: a hover on a link still sliding under the pointer opens no tooltip.
   await expect(page.getByRole("complementary", { name: "Main navigation" })).toHaveJSProperty("offsetWidth", 64);
@@ -71,7 +71,7 @@ test("Users is one direct destination in expanded/collapsed navigation, palette 
   await page.screenshot({ path: path.join(SCRATCH, "batch-a-nav-collapsed.png"), animations: "disabled" });
   expect(await axeSerious(page)).toEqual([]);
   await page.reload();
-  await expect(page.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show sidebar", exact: true })).toBeVisible();
 });
 
 for (const width of [834, 390]) test(`${width}: touch navigation has one Users destination and closes after remembered navigation`, async ({ browser, baseURL }) => {

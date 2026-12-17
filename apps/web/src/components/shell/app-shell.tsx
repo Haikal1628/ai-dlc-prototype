@@ -3,6 +3,7 @@ import { NewOrderMark, NewOrderWordmark } from "@/components/brand";
 import { ArrivalFocus } from "./arrival-focus";
 import { CommandPalette } from "./command-palette";
 import { Sidebar } from "./sidebar";
+import { TitleAsideProvider } from "./title-aside";
 import { ListToolbarProvider, TopBar } from "./top-bar";
 
 /**
@@ -17,11 +18,12 @@ import { ListToolbarProvider, TopBar } from "./top-bar";
 /**
  * The product's own frame (PRD 12.4, passed in by the layout while the starter modules are hidden): `bar` fills the top
  * bar in place of the breadcrumb, search and bell; `banner` sits under the bar across the sheet (the kill switch);
- * `navBadges` puts a count beside a sidebar item (by its href); `role` names the viewer's role on the name card.
+ * `navBadges` puts a count beside a sidebar item (by its href); `role` names the viewer's role on the name card;
+ * `titleAside` sits beside every page title that names no status of its own (the mode, PRD 0.55).
  */
-export type ShellSlots = { bar?: ReactNode; banner?: ReactNode; navBadges?: Partial<Record<string, ReactNode>>; role?: ReactNode };
+export type ShellSlots = { bar?: ReactNode; banner?: ReactNode; navBadges?: Partial<Record<string, ReactNode>>; role?: ReactNode; titleAside?: ReactNode };
 
-export function AppShell({ children, space, drawerSpace, notifications, bar, banner, navBadges, role }: { children: ReactNode; space?: ReactNode; drawerSpace?: ReactNode; notifications?: ReactNode } & ShellSlots) {
+export function AppShell({ children, space, drawerSpace, notifications, bar, banner, navBadges, role, titleAside }: { children: ReactNode; space?: ReactNode; drawerSpace?: ReactNode; notifications?: ReactNode } & ShellSlots) {
   return (
     <div className="app-shell flex min-h-svh bg-sheet px-safe">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:shadow-overlay">Skip to content</a>
@@ -33,7 +35,7 @@ export function AppShell({ children, space, drawerSpace, notifications, bar, ban
         <div className="animate-shell-sheet flex min-w-0 flex-1 flex-col rounded-tl-canvas bg-canvas max-md:rounded-none print:rounded-none print:bg-sheet">
           {banner}
           <main id="content" className="flex min-w-0 flex-1 flex-col px-section pt-section pb-zone max-md:px-gutter max-md:pt-gutter print:p-0">
-            <ListToolbarProvider><div className="grid w-full min-w-0 gap-section">{children}</div></ListToolbarProvider>
+            <ListToolbarProvider><TitleAsideProvider value={titleAside}><div className="grid w-full min-w-0 gap-section">{children}</div></TitleAsideProvider></ListToolbarProvider>
           </main>
         </div>
       </div>

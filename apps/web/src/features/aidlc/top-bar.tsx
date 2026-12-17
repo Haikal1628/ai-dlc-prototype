@@ -4,13 +4,13 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { BlockedButton, CountBadge, Kbd, Notice } from "@starterkit/ui/ds";
+import { BlockedButton, CountBadge, Notice } from "@starterkit/ui/ds";
 import { formatDateTime } from "@starterkit/ui/lib/format";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Button } from "@starterkit/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@starterkit/ui/ui/dropdown-menu";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { AddIcon, AlertsIcon, ChevronDownIcon, FolderIcon, SearchIcon } from "@starterkit/ui/ui/icons";
+import { AddIcon, AlertsIcon, ChevronDownIcon, SearchIcon } from "@starterkit/ui/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@starterkit/ui/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@starterkit/ui/ui/tooltip";
 import { openPalette } from "@/components/shell/command-palette";
@@ -44,8 +44,7 @@ export function useBar() {
  */
 export function AidlcBar() {
   const t = useT();
-  const { q, projects, selected, pick } = useBar();
-  const mode = barMode(projects, selected);
+  const { projects, selected, pick } = useBar();
   const current = projects.find((p) => p.id === selected);
   return (
     <div data-slot="aidlc-bar" className="flex min-w-0 flex-1 flex-wrap items-center gap-3 max-xl:py-2 xl:flex-nowrap">
@@ -55,10 +54,8 @@ export function AidlcBar() {
       <div aria-hidden="true" className="min-w-0 flex-1" />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="sm" className="max-w-64 shrink-0" aria-label={t("bar.picker", { name: current?.name ?? t("bar.allProjects") })}>
-            <Icon icon={FolderIcon} className="size-4 shrink-0 text-fg-3" />
+          <Button variant="ghost" size="sm" className="max-w-64 shrink-0 text-fg-2" aria-label={t("bar.picker", { name: current?.name ?? t("bar.allProjects") })}>
             <span className="truncate">{current?.name ?? t("bar.allProjects")}</span>
-            {!current && q.data && <span className="text-fg-3 tabular-nums">· {projects.length}</span>}
             <Icon icon={ChevronDownIcon} className="size-3.5 shrink-0 text-fg-3" />
           </Button>
         </DropdownMenuTrigger>
@@ -73,22 +70,35 @@ export function AidlcBar() {
         className="flex h-10 w-75 min-w-0 shrink xl:min-w-48 cursor-pointer max-md:order-last max-md:w-full items-center gap-2 rounded-full bg-tray px-4 text-left text-fg-3 transition-colors duration-(--dur-fast) hover:bg-inset">
         <Icon icon={SearchIcon} className="size-4 shrink-0" />
         <span className="min-w-0 flex-1 truncate text-body-sm">{t("bar.search")}</span>
-        <Kbd keys={["Ctrl", "K"]} />
+        {/* The shortcut as quiet text, no keycaps (curated bar, PRD 0.55); aria-keyshortcuts names it. */}
+        <span aria-hidden="true" className="shrink-0 text-caption text-fg-3">Ctrl K</span>
       </button>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          {/* The mode in words with a dot, never a badge (mockup bar-atas, item 3). */}
-          <span data-slot="aidlc-mode" data-mode={mode} tabIndex={0} className="flex shrink-0 items-center gap-1.5 rounded-sm text-body-sm text-fg-2 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
-            <span aria-hidden="true" className={cn("size-2 rounded-full", mode === "live" ? "bg-primary" : "bg-fg-4")} />
-            {t(`bar.mode.${mode}`)}
-          </span>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" className="max-w-64">{t(`bar.modeHelp.${mode}`)}</TooltipContent>
-      </Tooltip>
       <DecisionBell />
       <ThemeButton />
       <NewRequest />
     </div>
+  );
+}
+
+/**
+ * The mode once, beside the page title (curated bar, PRD 0.55): a dot and "Practice" or "Live"; on All projects it is
+ * Live when any project is live. The shell puts it in every title row that names no status of its own (AppShell
+ * `titleAside`); a project page names its own source there.
+ */
+export function AidlcMode() {
+  const t = useT();
+  const { projects, selected } = useBar();
+  const mode = barMode(projects, selected);
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span data-slot="aidlc-mode" data-mode={mode} tabIndex={0} className="flex shrink-0 items-center gap-1.5 rounded-sm text-body-sm text-fg-2 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
+          <span aria-hidden="true" className={cn("size-2 rounded-full", mode === "live" ? "bg-primary" : "bg-fg-4")} />
+          {t(`bar.mode.${mode}`)}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" className="max-w-64">{t(`bar.modeHelp.${mode}`)}</TooltipContent>
+    </Tooltip>
   );
 }
 

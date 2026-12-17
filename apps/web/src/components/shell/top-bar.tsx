@@ -33,7 +33,7 @@ export function TopBar({ mark, wordmark, space, notifications, bar }: { mark: Re
   const { perms, showcase, starter } = useAuth();
   const { prefs, update } = usePrefs();
   const collapsed = prefs.sidebar === "collapsed";
-  const sidebarLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
+  const sidebarLabel = collapsed ? "Show sidebar" : "Hide sidebar";
   const navHref = useNavHref();
   const list = crumbs(path, perms, showcase, starter);
   const sub = isSubPage(path);
@@ -49,7 +49,8 @@ export function TopBar({ mark, wordmark, space, notifications, bar }: { mark: Re
       <span className="contents md:hidden">{mark}</span>
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button type="button" variant="secondary" size="icon" className="absolute top-1/2 left-0 z-10 hidden -translate-x-1/2 -translate-y-1/2 xl:inline-flex" data-slot="sidebar-toggle"
+          {/* Curated bar (PRD 0.55): a quiet 16 px grey icon in a 28 px spot, no edge; a tray fill on hover or focus only. */}
+          <Button type="button" variant="ghost" size="icon-sm" className="absolute top-1/2 left-0 z-10 hidden -translate-x-1/2 -translate-y-1/2 text-fg-3 focus-visible:bg-tray xl:inline-flex" data-slot="sidebar-toggle"
             aria-label={sidebarLabel} aria-expanded={!collapsed} aria-controls="app-sidebar"
             onClick={() => update({ sidebar: collapsed ? "expanded" : "collapsed" })}>
             <Icon icon={collapsed ? SidebarExpandIcon : SidebarCollapseIcon} className="size-4" />

@@ -4,7 +4,7 @@
  * are `{name}`. Actor names are not here: they come from the shared ACTOR_NAMES (decision 19).
  */
 export const en = {
-  "source.simulation": "Simulation",
+  "source.simulation": "Practice",
   "source.live": "Live",
   "source.recorded": "Recorded run",
   "limit.ciRounds": "CI rounds this run: {used} of {max}",
@@ -645,7 +645,7 @@ export const en = {
   "settings.pathTwice": "List each path once.",
   "bar.allProjects": "All projects",
   "bar.picker": "Project: {name}. Change project",
-  "bar.search": "Search pages and tasks",
+  "bar.search": "Search",
   "bar.mode.practice": "Practice",
   "bar.mode.live": "Live",
   "bar.modeHelp.practice": "Practice mode: made-up data and stand-in agents. Nothing reaches a real app, and costs are illustrative.",

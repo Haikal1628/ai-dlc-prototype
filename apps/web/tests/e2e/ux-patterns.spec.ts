@@ -26,10 +26,10 @@ test("a press before the JS arrives acts once the page can: a toggle toggles onc
   // A slow network: every script chunk arrives 1 s late, so each press below lands on the server HTML.
   await page.route("**/_next/static/chunks/**", async (r) => { await new Promise((ok) => setTimeout(ok, 1000)); await r.continue(); });
   await page.goto("/users", { waitUntil: "commit" });
-  await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible({ timeout: 10_000 });
+  await page.getByRole("button", { name: "Hide sidebar" }).click();
+  await expect(page.getByRole("button", { name: "Show sidebar" })).toBeVisible({ timeout: 10_000 });
   await page.waitForLoadState("networkidle");
-  await expect(page.getByRole("button", { name: "Expand sidebar" }), "toggled once, not back").toBeVisible();
+  await expect(page.getByRole("button", { name: "Show sidebar" }), "toggled once, not back").toBeVisible();
 
   await page.goto("/users", { waitUntil: "commit" });
   await page.getByRole("button", { name: "Views", exact: true }).click();

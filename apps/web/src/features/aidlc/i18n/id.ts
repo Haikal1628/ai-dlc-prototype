@@ -2,7 +2,7 @@ import type { en } from "./en";
 
 /** The AI-DLC message catalog, Indonesian: a translation of `en.ts`, same keys and placeholders (DEC-066). */
 export const id: Record<keyof typeof en, string> = {
-  "source.simulation": "Simulasi",
+  "source.simulation": "Latihan",
   "source.live": "Live",
   "source.recorded": "Run rekaman",
   "limit.ciRounds": "Putaran CI run ini: {used} dari {max}",
@@ -643,8 +643,8 @@ export const id: Record<keyof typeof en, string> = {
   "settings.pathTwice": "Tulis setiap path sekali saja.",
   "bar.allProjects": "Semua project",
   "bar.picker": "Project: {name}. Ganti project",
-  "bar.search": "Cari halaman dan tugas",
-  "bar.mode.practice": "Practice",
+  "bar.search": "Cari",
+  "bar.mode.practice": "Latihan",
   "bar.mode.live": "Live",
   "bar.modeHelp.practice": "Mode latihan: data contoh dan agent pengganti. Tidak ada yang masuk ke aplikasi sungguhan, dan biayanya hanya ilustrasi.",
   "bar.modeHelp.live": "Live: agent sungguhan mengerjakan kode project, dan biayanya nyata.",

@@ -12,6 +12,7 @@ import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
 import { type TrailCrumb, usePublishTrail } from "@/lib/client/crumb-trail";
 import { destinationScope } from "@/lib/shared/page-scope";
 import { useSpaceScope } from "@/lib/client/page-scope";
+import { useTitleAside } from "./title-aside";
 
 /**
  * What a destructive header action asks before it runs (copy guide "Confirmations"): the title names the action and
@@ -103,6 +104,7 @@ export function PageHeader({ title, crumb, status, actions, more, description, t
   const scopeLabel = scope && <span data-slot="page-scope" className="min-w-0 wrap-anywhere text-body-sm text-fg-3">{scope}</span>;
   const extra = more?.length ? more : null;
   const [asking, setAsking] = useState<Confirmed | null>(null);
+  const aside = useTitleAside();
   return (
     <header data-slot="page-header" className={scope && description ? "flex flex-wrap items-start gap-x-3 gap-y-3 max-md:gap-y-1" : "flex flex-wrap items-start gap-x-3 gap-y-3"}>
       {/* Phone, with scope and description: the actions share the title row (under the title when it is too long to
@@ -110,7 +112,7 @@ export function PageHeader({ title, crumb, status, actions, more, description, t
       <div className={scope ? "grid min-w-0 max-w-full flex-1 gap-1" + (description ? " max-md:contents" : "") : "grid min-w-0 gap-1"}>
         <div data-slot="page-title-row" className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 tabIndex={-1} title={title} className="min-w-0 font-heading text-title-1 wrap-anywhere text-fg">{title}</h1>
-          {status}
+          {status ?? aside}
           {!description && scopeLabel}
         </div>
         {description && (scope ? <p className="min-w-0 max-w-[72ch] text-body-sm wrap-anywhere text-fg-3 max-md:order-last max-md:basis-full">

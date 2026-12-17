@@ -10,7 +10,10 @@ describe("project card", () => {
     const { en, id } = both(h(ProjectCard, { href: "/aidlc/p/1", name: "Tasks app", source: "simulation", waiting: 2, working: 1, killed: false }));
     expect(en).toMatch(/<a [^>]*href="\/aidlc\/p\/1"/);
     expect(en).toContain("Tasks app");
-    expect(en).toContain("Simulation");
+    // Curated bar (PRD 0.55): one word for the simulated source everywhere, "Practice" ("Latihan").
+    expect(en).toContain("Practice");
+    expect(en).not.toContain("Simulation");
+    expect(id).toContain("Latihan");
     expect(en).toContain("2 waiting for a person");
     expect(id).toContain("2 menunggu manusia");
     expect(html(h(ProjectCard, { href: "/x", name: "y", source: "live", waiting: 0, working: 0, killed: true }))).toContain("Kill switch is on");
