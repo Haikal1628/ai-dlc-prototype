@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Status | Draft untuk didiskusikan tim. Resmi setelah keputusan di [bagian 14](#14-keputusan-terbuka) diambil. |
-| Versi | 0.32, 17 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: nama peran dunia nyata (keputusan 19), SLA 24 jam lalu 24 jam, rubrik triage dua lapis, dua bahasa, PRD diselaraskan dengan keputusan 15, interface siap produksi dengan API dan database (keputusan 15), usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis; 0.13: mode jaring berbentuk kantor bermeja yang melebar ke samping, keputusan 22; 0.14: satu persetujuan G2 (keputusan 23), batas biaya $1 per run dan $10 per hari (keputusan 20); 0.15: mode jaring final tanpa Orchestrator tampil (keputusan 22), agent per bidang (keputusan 13), pengerjaan mesin agent oleh Haikal; batas harian sebagai status, keputusan 20; tanpa badge di atas judul; kartu keputusan berbahasa awam dan disederhanakan, rekomendasi AI keputusan 24; 0.16: keputusan 13 direvisi dari hasil uji menjadi satu Software Engineer dengan aturan per bidang, bentrok saat merge memarkir run, kontrak data kartu keputusan bagian 12.13; 0.17: satu Software Engineer dengan agent tambahan sesuai kebutuhan (keputusan 13), sinkron ke `main` terbaru sebelum merge (bagian 7), target lulus PoC dan Superadmin sebagai keputusan yang harus diambil sebelum serah terima, dokumen serah terima mesin agent; 0.18: Kantor 3D dibangun, paling akhir dalam urutan interface (keputusan 8); 0.19: aset 3D dibuat sendiri, gaya low-poly dengan kegiatan karakter tetap rinci; 0.20: putar ulang run dibangun, agent ditandai perannya saja tanpa penanda AI; 0.21: 3D hanya dibuka lewat tombol "Lihat 3D"; 0.22: bar atas satu baris; 0.23: Beranda dua kolom; 0.24: halaman masuk New Order; 0.25: Request baru sebagai modal dua langkah dengan lampiran dokumen; 0.26: tata letak live coding view dan istilah headless terminal; 0.27: delapan peran agent bernama jabatan industri, lima di antaranya bersyarat (keputusan 26); 0.28: Detail run berbahasa awam di seluruh halaman, gaya live coding view, tanpa gradasi warna di seluruh aplikasi (keputusan 27); 0.29: tindak lanjut temuan Security Engineer, tampilan live coding view Security Engineer dan QA Engineer; 0.30: susunan panel Bantuan; 0.31: lima menu dengan Decisions dan Requests, grup Admin empat menu (keputusan 11 direvisi); 0.32: area admin berbahasa awam, lencana Practice) |
+| Versi | 0.33, 17 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: nama peran dunia nyata (keputusan 19), SLA 24 jam lalu 24 jam, rubrik triage dua lapis, dua bahasa, PRD diselaraskan dengan keputusan 15, interface siap produksi dengan API dan database (keputusan 15), usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis; 0.13: mode jaring berbentuk kantor bermeja yang melebar ke samping, keputusan 22; 0.14: satu persetujuan G2 (keputusan 23), batas biaya $1 per run dan $10 per hari (keputusan 20); 0.15: mode jaring final tanpa Orchestrator tampil (keputusan 22), agent per bidang (keputusan 13), pengerjaan mesin agent oleh Haikal; batas harian sebagai status, keputusan 20; tanpa badge di atas judul; kartu keputusan berbahasa awam dan disederhanakan, rekomendasi AI keputusan 24; 0.16: keputusan 13 direvisi dari hasil uji menjadi satu Software Engineer dengan aturan per bidang, bentrok saat merge memarkir run, kontrak data kartu keputusan bagian 12.13; 0.17: satu Software Engineer dengan agent tambahan sesuai kebutuhan (keputusan 13), sinkron ke `main` terbaru sebelum merge (bagian 7), target lulus PoC dan Superadmin sebagai keputusan yang harus diambil sebelum serah terima, dokumen serah terima mesin agent; 0.18: Kantor 3D dibangun, paling akhir dalam urutan interface (keputusan 8); 0.19: aset 3D dibuat sendiri, gaya low-poly dengan kegiatan karakter tetap rinci; 0.20: putar ulang run dibangun, agent ditandai perannya saja tanpa penanda AI; 0.21: 3D hanya dibuka lewat tombol "Lihat 3D"; 0.22: bar atas satu baris; 0.23: Beranda dua kolom; 0.24: halaman masuk New Order; 0.25: Request baru sebagai modal dua langkah dengan lampiran dokumen; 0.26: tata letak live coding view dan istilah headless terminal; 0.27: delapan peran agent bernama jabatan industri, lima di antaranya bersyarat (keputusan 26); 0.28: Detail run berbahasa awam di seluruh halaman, gaya live coding view, tanpa gradasi warna di seluruh aplikasi (keputusan 27); 0.29: tindak lanjut temuan Security Engineer, tampilan live coding view Security Engineer dan QA Engineer; 0.30: susunan panel Bantuan; 0.31: lima menu dengan Decisions dan Requests, grup Admin empat menu (keputusan 11 direvisi); 0.32: area admin berbahasa awam, lencana Practice; 0.33: Kantor 3D di sudut lantai gedung dengan delapan agent, pola serah terima, bubble kutipan artefak, dan kegiatan santai; keputusan 28 sampai 30) |
 | Penyusun | Alvien (dengan bantuan Claude Code) |
 | Cakupan | PoC sampai **Verified PR**: arsitektur, alur, keamanan, recovery, metrik, dan interface `/aidlc` |
 | Dasar | Board FigJam V4, riset "AI-DLC Fully Agentic" (Des 2026), `prototype-html/docs/DECISIONS.md`, `prototype-html/docs/ROADMAP-AI-DLC.md`, dokumen konsep final (revisi riset Des 2026) |
@@ -578,12 +578,12 @@ Metrik pindah ke area admin. Tautan langsung tetap tersedia, misalnya `/aidlc/re
 **Bar atas (Alvien, 17 Des 2026, mockup `.superpowers/scratch/review/bar-atas.png`):** satu baris setinggi 56 px di atas lembar isi, urutan kiri ke kanan:
 
 1. Pemilih project: "Semua project" dengan jumlah project pengguna, atau satu project; pilihan ini menyaring halaman yang dibuka.
-2. Pencarian di tengah sebagai kotak yang terlihat, dengan petunjuk Ctrl K.
-3. Mode berupa titik dan teks "Simulasi" atau "Live", bukan badge.
+2. Pencarian di tengah sebagai kotak yang terlihat, dengan petunjuk Ctrl K. Isinya mencari halaman dan tugas; mencari run, project, dan orang menyusul (keputusan 28).
+3. Mode berupa titik dan teks "Practice" atau "Live", bukan badge. Pada "Semua project", Live bila ada satu project yang live, selain itu Practice.
 4. Lonceng keputusan; angkanya sama dengan badge menu Beranda karena sumber datanya sama. Diklik membuka daftar singkat, satu klik ke kartu Keputusan.
 5. Tombol **+ Request baru**, satu-satunya tombol solid di bar.
 
-Banner kill switch tampil di bawah bar, selebar lembar isi, tanpa menutupi isi: siapa yang menyalakan, jam, dan bahwa run berjalan lagi setelah Admin mematikannya.
+Banner kill switch tampil di bawah bar, selebar lembar isi, tanpa menutupi isi: siapa yang menyalakan, jam, dan bahwa run berjalan lagi setelah Admin mematikannya. Sampai kill switch seluruh organisasi tersedia (keputusan 30), banner menyebut project yang sedang dihentikan dalam cakupan pemilih project.
 
 #### Beranda `/aidlc`
 
@@ -624,8 +624,8 @@ Pengguna dapat menyaring Beranda per project. Semua angka dihitung dari log keja
 
 Keputusan pemilik (Alvien, 17 Des 2026, mockup `.superpowers/scratch/review/request-baru-modal.png`): request dibuat sesederhana mungkin; pengguna cukup menceritakan yang ingin dibuat. Dibuka dari tombol **+ Request baru** di mana saja sebagai modal di tengah layar (komponen dialog yang ada), tingginya mengikuti isi, dua langkah:
 
-1. **Ceritakan:** project (bawaan: project yang sedang dibuka, dapat diganti), satu kotak teks besar "Apa yang ingin dibuat atau diperbaiki?" untuk diceritakan dengan kata sendiri, dan **lampiran dokumen opsional** (misalnya PRD, spec, atau screenshot). Jenis request tidak ditanyakan; dibaca dari teks dan dapat diubah di langkah 2. Tidak ada pertanyaan lanjutan di formulir: bila ada yang kurang jelas, agent bertanya lewat kartu pertanyaan agent.
-2. **Periksa sebelum kirim:** project, teks request, dokumen, dan jenis yang terbaca, masing-masing dapat diubah; hasil triage (jalur ringan atau penuh dan aturan rubrik yang menentukannya), gate yang akan dilalui, dan siapa yang akan memutuskan.
+1. **Ceritakan:** project (bawaan: project yang sedang dibuka, dapat diganti), satu kotak teks besar "Apa yang ingin dibuat atau diperbaiki?" untuk diceritakan dengan kata sendiri, dan **lampiran dokumen opsional** (misalnya PRD, spec, atau screenshot). Jenis request tidak ditanyakan; dibaca dari teks dan ditampilkan di langkah 2 (keputusan 29). Teks minimal 20 karakter, dengan petunjuk di bawah kotak. Tidak ada pertanyaan lanjutan di formulir: bila ada yang kurang jelas, agent bertanya lewat kartu pertanyaan agent.
+2. **Periksa sebelum kirim:** project, judul, teks request, dan dokumen, masing-masing dapat diubah. Judul diusulkan dari kalimat pertama teks, paling banyak 120 karakter. Jenis yang terbaca (perubahan kecil, perbaikan bug, fitur baru, risiko tinggi) tampil dengan kata awam beserta aturan rubrik yang menentukannya, hanya untuk dibaca, dan ikut berubah saat judul atau teks diubah (keputusan 29); hasil triage (jalur ringan atau penuh dan aturan rubrik yang menentukannya), gate yang akan dilalui, dan siapa yang akan memutuskan.
 
 Menutup modal saat sudah ada isi meminta konfirmasi dulu. Lampiran: PDF, Word, Markdown, dan gambar; batas ukuran dan jumlah [TBD]. Isi lampiran adalah masukan tak tepercaya seperti teks request: agent membacanya sebagai data, bukan perintah. Di mode simulasi lampiran hanya disimpan dan tampil di tab Artefak; agent membacanya setelah mesin agent nyata terpasang.
 
@@ -893,7 +893,7 @@ Ketentuan:
 
 **Status: dibangun, paling akhir (Alvien, 17 Des 2026; sebelumnya ditunda sejak 16 Des 2026).** Visual utama tetap mode jaring (bagian 12.10); Kantor 3D adalah tampilan tambahan dan dikerjakan setelah semua halaman lain di bagian 12.4, termasuk area admin (keputusan 8). **3D tidak pernah tampil atau dimuat dengan sendirinya (Alvien, 17 Des 2026):** pengguna membukanya lewat tombol "Lihat 3D" / "View in 3D" di Detail run (tab Alur) dan di Beranda; tanpa tombol itu tidak ada animasi 3D dan kodenya tidak diunduh. Pilihan terakhir tidak diingat sebagai bawaan, jadi halaman selalu dibuka dalam 2D. Putar ulang run dibuka dari dalam tampilan 3D. Sebelum pengerjaan dimulai, empat hal di bagian 12.12.9 diputuskan lebih dulu, terutama sumber aset karakter dan lisensinya.
 
-Konsep dari pemilik fitur (Alvien), dikembangkan 16 Des 2026. Detail visual (gaya, aset karakter, sudut kamera per adegan) masih terbuka.
+Konsep dari pemilik fitur (Alvien), dikembangkan 16 Des 2026. **Arah visual disetujui (Alvien, 17 Des 2026, PRD 0.33):** mockup `.superpowers/scratch/review/kantor-3d.png`, dengan halaman hidup dan kode acuan di `.superpowers/scratch/review/kantor-3d/` (`office-live-light.html`, `office-live-dark.html`, `rig.js`, `office3d.js`, `outside.js`). Contoh di mockup memakai request fiktif "Export invoices to CSV".
 
 #### 12.12.1 Tujuan
 
@@ -907,24 +907,32 @@ Penonton adalah pengguna aplikasi (Owner, Approver, dan orang awam di tim). Sete
 
 | Elemen | Wujud di 3D | Mewakili |
 | --- | --- | --- |
-| Ruangan | Kantor tim engineering, meja kerja di sekeliling, meja bundar di tengah | Repo pilot dan pipeline |
-| Owner | Karakter manusia yang masuk membawa kertas request | Owner (PM) |
-| Approver | Karakter manusia, dipanggil ke meja saat G2 | Approver (Developer) |
-| Meja bundar | Meja pintar dengan layar di tengah, **bukan karakter** | Orchestrator (kode deterministik) dan titik keputusan manusia |
-| Planner | Agent di meja analis | Planner (BA/SA) |
-| Builder | Agent di satu meja kerja; monitor berganti label skill (FE, BE, Data, DevOps) sesuai task | Builder, satu penulis kode |
-| Mesin uji | Mesin di dekat meja Builder dengan lampu status | CI (lint, build, tes) |
-| Ruang kaca | Ruang terpisah berdinding kaca | QA Evaluator dengan konteks bersih |
+| Ruangan | Kantor tim engineering yang lebar, meja kerja di sekeliling, meja bundar di tengah | Repo pilot dan pipeline |
+| Pintu | Pintu di dinding kiri, terbuka sendiri saat orang mendekat | Jalan masuk dan keluar manusia |
+| Product Owner | Karakter manusia yang masuk membawa kertas request | Owner (PM) |
+| Approver | Karakter manusia (contoh: Tech Lead), dipanggil masuk saat G2 | Approver |
+| Meja bundar | Meja dengan kursi untuk peserta, **bukan karakter** | Orchestrator (kode deterministik) dan titik keputusan manusia |
+| System Analyst | Agent di meja barisan belakang | Peran inti (keputusan 26) |
+| Software Engineer | Agent di meja barisan belakang, satu-satunya penulis kode | Peran inti |
+| QA Engineer | Agent di ruang kaca | Peran inti, konteks bersih |
+| Business Analyst, Solution Architect | Agent di meja barisan belakang | Peran bersyarat |
+| UI/UX Designer, QA Automation Engineer | Agent di meja dinding kiri | Peran bersyarat |
+| Security Engineer | Agent di ruang kaca | Peran bersyarat |
+| Mesin uji | Rak server di dekat meja Software Engineer dengan lampu status | CI (lint, build, tes) |
+| Ruang kaca | Ruang berdinding kaca dengan pintu masuk sendiri | Peran pemeriksa dengan konteks bersih |
 | Lemari arsip | Lemari di sudut | Merge ke `main` |
 | Rak tunggu | Rak berlampu oranye | Run diparkir |
 
-Ruangan berisi tiga agent. Kesan "tim developer" datang dari skill Builder yang berganti, bukan dari menambah karakter penulis kode.
+**Delapan agent selalu ada di ruangan** (keputusan 26), masing-masing di mejanya sendiri dengan warna aksen peran di sekat meja. Agent bersyarat yang tidak dipanggil pada run yang difokuskan tetap di mejanya dan melakukan kegiatan santai (bagian 12.12.7). Agent bersyarat yang dipanggil ikut ke meja bundar seperti agent inti.
+
+**Ruangan di sudut sebuah lantai gedung tinggi (Alvien, 17 Des 2026).** Bukan di atap: ruangan adalah sudut salah satu lantai, digambar sebagai potongan (lantai di atas sudut ini diangkat agar isi ruangan terlihat). Di belakang dan di kiri ruangan, gedung yang sama berlanjut naik beberapa lantai dengan dinding polos agar ruangan menonjol; lantai-lantai gedung berlanjut turun di bawah ruangan dengan grid jendela. Di sekelilingnya berdiri gedung lain dengan tinggi berbeda, dan jalan kota tampak jauh di bawah. Tidak ada pohon, pejalan kaki, atau kendaraan. Dunia luar sengaja lebih sederhana dari isi ruangan dan nyaris diam: yang bergerak hanya beberapa burung yang sesekali lewat dan, di tema gelap, lampu penanda pesawat yang berkedip. Di tema gelap sebagian jendela gedung menyala secara acak per lantai. Tidak ada gradasi warna di dalam maupun di luar ruangan (keputusan 27).
 
 #### 12.12.3 Aturan meja bundar
 
 - Agent berkumpul di meja bundar **hanya** pada dua kondisi: (1) request baru masuk, (2) manusia dibutuhkan (G1, G2, pertanyaan yang memblokir, run diparkir).
 - Urutan kedatangan: Owner masuk, berjalan ke meja bundar, dan **duduk lebih dulu**. Baru setelah Owner duduk, agent menyusul ke meja bundar.
-- "Diskusi" digambarkan sebagai agent membaca dokumen yang sama di layar meja (request, lalu Goal Baseline), bukan mengobrol. Konsep final: agent berkomunikasi lewat artefak, bukan chat bebas.
+- **Diskusi dengan bubble kutipan (Alvien, 17 Des 2026, mengganti "bukan mengobrol").** Saat berkumpul dan saat serah terima, karakter yang berbicara menampilkan bubble teks di atas kepalanya: nama peran dengan titik warna perannya, lalu satu kalimat. Isi bubble **hanya kutipan atau ringkasan artefak run** (request, Goal Baseline, jumlah tujuan, bagian yang berubah, verdict, keputusan manusia), tidak pernah percakapan karangan; prinsip "agent berkomunikasi lewat artefak" tetap berlaku. Satu bubble tampil pada satu waktu, termasuk di pandangan atas. Pembicara menggerakkan mulut dan tangannya serta menoleh bergantian ke pendengar; pendengar menoleh dan sedikit memutar badan ke arah pembicara, sesekali mengangguk.
+- **Owner keluar setelah G1, Approver datang saat G2.** Setelah G1 diputuskan, Product Owner berdiri dan berjalan keluar lewat pintu, sementara agent kembali ke meja masing-masing. Saat G2, Approver masuk dari pintu, duduk di kursi yang menyala, lalu keluar lagi setelah memutuskan. Manusia tidak pernah hilang di tempat; mereka selalu berjalan keluar.
 - Pembagian tugas tampil sebagai garis cahaya dari meja ke stasiun yang ditugaskan. Tidak ada agent yang memerintah agent lain.
 - Saat manusia dibutuhkan, **satu kursi kosong menyala** untuk peran yang berwenang (Owner di G1 dan pertanyaan, Approver di G2), dan layar menampilkan "Giliran Anda" dengan tombol yang membuka halaman gate atau halaman run diparkir.
 - Perbaikan otomatis (retry CI, rework) terjadi di stasiun masing-masing dan **tidak** memanggil agent ke meja bundar.
@@ -974,6 +982,26 @@ Aturan yang menyatukan semuanya: meja bundar hanya dipakai saat run baru masuk d
 
 Setiap tahap punya teks narasi berbahasa awam di bagian bawah layar, misalnya "Builder sedang memperbaiki kode, percobaan 2 dari 2".
 
+**Pola serah terima (Alvien, 17 Des 2026).** Setiap perpindahan artefak antarperan digambarkan dengan pola yang sama, hanya untuk serah terima yang memang ada di pipeline:
+
+1. Pemberi membawa map berwarna peran pemberi ke meja penerima, lalu berdiri di sampingnya.
+2. Pemberi menyodorkan map sambil menjelaskan isinya (bubble kutipan artefak).
+3. Penerima memutar kursi dan badannya ke arah pemberi lalu menjawab (bubble).
+4. Map berpindah ke meja penerima, pemberi berjalan ke tujuan berikutnya, penerima kembali menghadap mejanya.
+
+Serah terima yang digambarkan, mengikuti storyboard:
+
+| Dari | Ke | Isi map |
+| --- | --- | --- |
+| System Analyst | UI/UX Designer (bila dipanggil) | Brief desain layar |
+| System Analyst | Software Engineer | Plan, task, dan tujuan yang harus dipenuhi |
+| UI/UX Designer | Software Engineer | Desain layar beserta keadaannya |
+| Software Engineer | Mesin uji | Hasil build: map diletakkan di atas mesin, lampu berkedip oranye selama pemeriksaan, lalu hijau dengan bubble "All checks passed."; map diambil kembali. Merah: map kembali ke Software Engineer dengan counter "CI 1/2" |
+| Software Engineer | QA Engineer di ruang kaca | Build yang lolos pemeriksaan otomatis |
+| QA Engineer | Software Engineer (FAIL) | Laporan kriteria yang gagal; QA kembali ke ruang kaca |
+| QA Engineer | Meja bundar | Map bukti untuk G2 |
+| Meja bundar | Lemari arsip | Map yang disetujui, saat merge |
+
 #### 12.12.5 Run yang difokuskan (urutan urgensi)
 
 3D menampilkan satu run sekaligus. Run lain tampil sebagai tumpukan kertas kecil di sudut meja bundar dengan jumlahnya. Run yang difokuskan dipilih otomatis dengan urutan:
@@ -992,13 +1020,14 @@ Keputusan pemilik fitur (Alvien), 16 Des 2026:
 | --- | --- |
 | Gaya visual | **Direvisi (Alvien, 17 Des 2026): low-poly bergaya**, dibuat sendiri lewat kode (bentuk geometri sederhana, warna rata dari token, cahaya lembut), menggantikan gaya realistis seperti game. Yang tidak boleh berkurang adalah **kegiatan karakter**: setiap adegan storyboard (bagian 12.12.4) dan perilaku di bagian 12.12.7 tetap terbaca dari gerak dan benda, misalnya berjalan membawa map, duduk dan mengetik, monitor yang isinya berubah, stempel verdict, map yang diserahkan, kursi yang menyala |
 | Teknologi | React Three Fiber (three.js dengan gaya React), cocok dengan aplikasi Next/React yang ada |
-| Karakter | Low-poly, proporsi tubuh wajar, **wajah sederhana** (tidak menyerupai manusia nyata), pose dan gerak cukup jelas untuk membedakan kegiatan |
+| Karakter | Low-poly halus **tanpa sambungan** (Alvien, 17 Des 2026): lengan dan kaki satu bentuk utuh yang menekuk di siku dan lutut, badan dan pinggul satu bentuk, bukan potongan kotak seperti mainan balok. Proporsi tubuh wajar, **wajah sederhana** (mata berkedip, mulut bergerak saat bicara, tidak menyerupai manusia nyata), pose dan gerak cukup jelas untuk membedakan kegiatan |
 | Kamera | Pandangan atas sebagai bawaan; turun ke meja bundar saat giliran manusia; sinematik kedatangan hanya saat pengguna mengklik karakter Owner |
 
 **Pembeda manusia, agent, dan sistem.** Karena semua karakter bergaya sama, perbedaan peran harus terlihat tanpa membaca label (TR-02):
 
-- Manusia (Owner, Approver): pakaian kantor biasa, tanpa efek.
-- Agent (System Analyst, Software Engineer, agent tambahan, QA Engineer): seragam atau aksen warna per peran sebagai **penanda peran**. **Tidak ada penanda AI terpisah** (Alvien, 17 Des 2026): seragam peran sudah membedakan agent dari manusia, yang berpakaian kantor biasa.
+- Semua karakter berpakaian **smart casual** (Alvien, 17 Des 2026; acuan umum smart casual kantor: celana chino atau celana bahan, kemeja berkancing, polo, atau rajut, blazer tanpa struktur tanpa dasi, sepatu kulit loafer atau sneakers bersih; tanpa jins sobek dan kaus polos).
+- Manusia (Product Owner, Approver): blazer atau kemeja oxford dengan nada netral, tanpa warna peran.
+- Agent: atasan berwarna peran sebagai **penanda peran** (misalnya System Analyst ungu, Software Engineer hijau, QA Engineer biru, UI/UX Designer kardigan pink, Security Engineer rajut merah), ditambah kartu identitas bertali di dada. **Tidak ada penanda AI terpisah** (Alvien, 17 Des 2026): seragam peran sudah membedakan agent dari manusia, yang berpakaian kantor biasa.
 - Sistem (Orchestrator, CI): benda, bukan karakter (meja pintar, mesin uji).
 
 Penanda peran konsisten di semua adegan dan tetap terbaca di versi diam; nama peran tetap muncul di panel saat meja atau karakter diklik.
@@ -1026,14 +1055,19 @@ Ketentuan:
 
 - Aset dibangun dari geometri di kode, tanpa tekstur besar, jadi ukurannya kecil. Tetap dimuat terpisah setelah halaman tampil (`next/dynamic`, bagian 9 AGENTS).
 - Perlu pengaturan kualitas (rendah, sedang, tinggi) yang dipilih otomatis dari kemampuan perangkat, dengan versi diam sebagai pilihan terendah.
-- Animasi karakter yang dibutuhkan minimal: berjalan, duduk, mengetik, membaca dokumen, menyerahkan map, menunggu, berkeliling, menyerahkan laporan, ditambah animasi kegiatan santai (bagian 12.12.7). Animasi dibuat sendiri (gerak sendi sederhana dan perpindahan posisi), durasi dan easing dari token motion.
+- Animasi karakter yang dibutuhkan minimal: berjalan, berjalan membawa map, duduk, mengetik, memakai mouse, berbicara, mendengarkan, membaca dokumen, menyerahkan map, menunggu, berkedip, ditambah animasi kegiatan santai (bagian 12.12.7). Animasi dibuat sendiri (gerak sendi sederhana dan perpindahan posisi), durasi dan easing dari token motion.
+- **Detail gerak (Alvien, 17 Des 2026):**
+  - Mengetik: lengan bawah dan tangan berada **di atas meja**, telapak menghadap keyboard, jari mengetuk; mata ke monitor.
+  - Duduk: karakter menarik kursi mundur, lalu duduk sementara kursi maju kembali (sekitar setengah detik). Berdiri: kebalikannya, kursi terdorong mundur, baru berjalan.
+  - Berbalik: **seluruh badan** berputar ke arah jalan sebelum melangkah, berbelok mulus di tikungan jalur, dan berputar menghadap kursi atau lawan bicara sebelum duduk. Kepala saja tidak cukup.
+  - Pintu terbuka sendiri saat ada orang mendekat dan menutup lagi setelahnya.
 - Biaya aset hanya waktu pembuatan; diestimasi sebelum pengerjaan 3D dimulai.
 
 #### 12.12.7 Pandangan atas, POV monitor, dan perilaku agent
 
 **Pandangan atas saat pengerjaan.** Selama run berjalan, kamera bawaan adalah pandangan atas seluruh kantor (sedikit miring agar karakter dan meja terbaca). Dari sini pengguna melihat sekaligus siapa yang bekerja, siapa yang santai, dan di mana kertas run berada.
 
-**Tanpa label melayang.** Di pandangan atas tidak ada label di atas karakter agar suasana natural; keadaan agent terbaca dari perilakunya (mengetik, berjalan, santai). Status rinci muncul saat kursor diarahkan atau fokus keyboard ke agent atau meja: nama peran, status (bekerja, menunggu, santai), run yang dikerjakan, dan counter batas bila ada. Pembaca layar mendapat teks yang sama.
+**Tanpa label melayang.** Di pandangan atas tidak ada label di atas karakter agar suasana natural, kecuali bubble kutipan artefak saat diskusi dan serah terima (bagian 12.12.3); keadaan agent terbaca dari perilakunya (mengetik, berjalan, santai). Status rinci muncul saat kursor diarahkan atau fokus keyboard ke agent atau meja: nama peran, status (bekerja, menunggu, santai), run yang dikerjakan, dan counter batas bila ada. Pembaca layar mendapat teks yang sama.
 
 **Periksa meja dengan POV monitor.**
 
@@ -1058,6 +1092,20 @@ Isi monitor per agent:
 - Saat ada tugas, agent berhenti dari kegiatan santai dan berjalan ke stasiunnya, sebagai tanda Orchestrator baru membagi tugas.
 - Dengan `prefers-reduced-motion` atau di versi diam, agent santai tampil dalam satu pose diam.
 
+Daftar awal kegiatan santai (Alvien, 17 Des 2026). Agent santai tetap duduk menghadap mejanya, kepala menunduk ke benda yang dipegang, dan sesekali menoleh singkat ke rekan lalu kembali; tidak menatap kosong ke atas atau memutar kursi menyamping:
+
+| Kegiatan | Gerak dan benda |
+| --- | --- |
+| Minum kopi | Cangkir di samping keyboard, tangan lain di mouse, mata ke layar; sesekali cangkir diangkat dan diminum dengan kepala sedikit mendongak, lalu ditaruh |
+| Makan | Mangkuk di meja; menunduk saat menyendok, mengunyah, melihat layar di antara suapan |
+| Main game | Badan condong, kepala menunduk ke konsol genggam, jempol bergerak, badan ikut miring sesekali |
+| Membaca | Siku di tepi meja, buku dimiringkan ke arah mata, pandangan turun sepanjang halaman, sesekali membalik halaman |
+| Menonton film | Satu tangan di mouse, satu di pangkuan, menatap monitor yang gambarnya berganti, sesekali tertawa |
+| Peregangan | Kedua tangan diangkat ke atas sambil menguap, lalu kembali santai |
+| Ke pantry | Berjalan ke pantry, minum kopi sambil berdiri, lalu kembali ke meja membawa cangkir |
+
+Agent yang tidak punya tugas berganti kegiatan dari waktu ke waktu.
+
 **Planner berkeliling.** Saat tidak sedang menyusun dokumen, Planner bergantian antara duduk di mejanya dan berjalan berkeliling di antara meja, sebagai ilustrasi suasana kantor (keputusan pemilik fitur, Alvien, 16 Des 2026). Berkeliling adalah bagian dari perilaku santai: Planner tidak berhenti untuk memeriksa monitor agent lain, karena dalam konsep tidak ada agent yang mengawasi agent lain (bagian 4.2, 12.12.3). Planner mendatangi sebuah meja dengan tujuan hanya saat replan: ia mengambil laporan kegagalan dari meja Builder atau ruang kaca, lalu kembali ke mejanya untuk menyusun ulang plan.
 
 **QA dan Builder saat merah.** Saat QA memberi FAIL, QA berjalan ke meja Builder, menyerahkan laporan kriteria yang gagal, lalu kembali ke ruang kaca. QA tidak duduk dan tidak ikut memperbaiki di meja Builder: Builder satu-satunya penulis kode, dan QA tetap independen dengan konteks bersih. Merah dari mesin uji (CI) berbeda: kertas kembali dari mesin uji ke Builder tanpa melibatkan QA.
@@ -1075,7 +1123,7 @@ Isi monitor per agent:
 - ~~Sumber aset karakter dan animasi~~ **Diputuskan (Alvien, 17 Des 2026): dibuat sendiri oleh tim**, jadi lisensi milik sendiri dan biaya aset hanya waktu pembuatan. Gaya visual menjadi low-poly dengan kegiatan karakter tetap rinci (bagian 12.12.6).
 - ~~Bentuk penanda AI pada karakter agent~~ **Diputuskan (Alvien, 17 Des 2026):** tidak ada penanda AI, hanya penanda peran (bagian 12.12.6).
 - ~~Mode putar ulang run~~ **Diputuskan (Alvien, 17 Des 2026): dibangun.** Run yang sudah selesai atau diparkir dapat diputar ulang dari Detail run: kamera mengikuti kertas permintaan dari kedatangan sampai merge (atau sampai titik parkir), dari log kejadian run tanpa data baru. Dapat dijeda, dipercepat, dan dilewati per adegan; dengan `prefers-reduced-motion` tampil sebagai urutan gambar diam per adegan.
-- Daftar awal kegiatan santai.
+- ~~Daftar awal kegiatan santai~~ **Diputuskan (Alvien, 17 Des 2026):** tabel di bagian 12.12.7.
 
 ### 12.13 Kontrak data kartu keputusan (untuk mesin agent dan API)
 
@@ -1215,6 +1263,9 @@ Tambahan: 10 ambang metrik (bagian 11.1), rubrik triage (5.2), nilai batas per r
 | 25 | Target lulus PoC | **Terbuka, diputuskan tim sebelum uji L2:** angka [TBD] di bagian 11.1 (VDR, CVD, pass^3, False PASS QA, menit manusia per delivery) dan bagian 11.4 (ketepatan tugas, cacat tertangkap, skor SUS). Tanpa angka ini PoC tidak bisa dinyatakan lulus atau gagal. Data awal yang sudah ada: E5.6 (8 run, VDR 100%, CVD $0,17) dan uji gabung vs pisah (keputusan 13), keduanya di repo contoh fiktif **[EKSPERIMEN]** |
 | 26 | Peran agent | **Diputuskan (Alvien, 17 Des 2026):** delapan peran bernama jabatan industri (bagian 4.2). Inti: System Analyst, Software Engineer, QA Engineer. Bersyarat: Business Analyst, Solution Architect, UI/UX Designer, QA Automation Engineer, Security Engineer. Alasan pemisahan: peran yang memeriksa harus terpisah dari yang membuat, butuh konteks atau akses berbeda, atau hasilnya dibaca audiens berbeda. Kelima peran bersyarat **[EKSPERIMEN]**: masing-masing diukur dibanding tanpa peran itu (hasil jadi, biaya per hasil jadi, ronde CI), seperti uji keputusan 13, sebelum menjadi bawaan; setiap batch dengan izin pemilik. Risiko: tambahan serah terima dan biaya run jalur penuh mendekati batas $1. Slot agent tambahan per bidang (keputusan 13) tetap ada. **Temuan Security Engineer (Alvien, 17 Des 2026):** temuan tingkat Medium ke atas mengembalikan pekerjaan ke Software Engineer sebelum QA dan dihitung sebagai satu kali kembalikan (rework); temuan Low menjadi catatan untuk Tech Lead di kartu Keputusan G2 |
 | 27 | Tanpa gradasi warna | **Diputuskan (Alvien, 17 Des 2026):** tidak ada gradasi warna di seluruh aplikasi, termasuk komponen bersama: tombol utama menjadi warna polos (perubahan terpisah yang mengubah aturan di AGENTS.md, design-system.md 3.7, dan tesnya), latar, avatar, progress, dan sorotan polos. Kedalaman cukup dari bayangan tipis dan sudut kartu. Alasan: gradasi membuat tampilan terlihat seperti hasil AI generik; yang dicari bersih dan modern. Tekstur yang bukan perpindahan warna (garis-garis pada bar, kilau loading) tetap |
+| 28 | Cakupan pencarian bar atas | **Diputuskan (Alvien, 17 Des 2026):** pencarian run, project, dan orang (seperti mockup bar atas) dibangun setelah modal Request baru, saat Requests dan Projects sudah punya daftar. Sampai saat itu kotak pencarian bertuliskan "Search pages and tasks" dan hanya mencari halaman dan tugas. Butuh endpoint pencarian baru |
+| 29 | Jenis request di modal Request baru | **Diputuskan (Alvien, 17 Des 2026):** jenis request hanya ditampilkan, tidak dapat diubah pengirim. Jalur ringan atau penuh ditentukan rubrik triage dari judul dan teks (lapis 1, deterministik), jadi pilihan jenis tidak akan mengubah apa pun. Langkah 2 menampilkan jenis dengan kata awam dan aturan yang menentukannya. Alternatif yang ditolak untuk sekarang: pengirim boleh menaikkan ke jalur penuh tetapi tidak menurunkan; itu perubahan rubrik |
+| 30 | Kill switch seluruh organisasi | **Diputuskan (Alvien, 17 Des 2026):** kill switch seluruh organisasi (kartu Kill switch di Settings, "stops all AI work in every project") dibangun bersama area admin. API saat ini baru punya kill switch per project; sementara itu banner menyebut project yang dihentikan |
 
 ## 15. Roadmap
 
