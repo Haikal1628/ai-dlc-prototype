@@ -708,13 +708,13 @@ Alasan: mode jaring menunjukkan serah terima artefak dan loop retry lebih jelas 
                  ╭─ Business Analyst ┤                      ├──────╯   ┆
  Product Owner ──┤                   ├─ Backend Developer ──╯       QA Engineer
                  ╰─ System Analyst ──╯                                 ┆
-                                        [Database Engineer]         Tech Lead (G2)
+                                        [Database Engineer]         Verified PR (hasil)
                                         [DevOps Engineer]              ┆
-                                                                    Verified PR (hasil)
+                                                                    Tech Lead (G2)
  [ ] = meja tidak ditugaskan di run ini (contoh)    ┆ = langkah yang belum terjadi
 ```
 
-- **Kolom tersambung langsung.** Setiap meja yang ditugaskan tersambung dengan garis lengkung ke meja yang ditugaskan di kolom berikutnya: Product Owner ke analis, analis ke pelaksana, pelaksana ke CI. Di kolom verifikasi, CI, QA Engineer, Tech Lead, dan Verified PR tersambung berurutan dari atas ke bawah. Tidak ada garis yang melintang di bawah meja dan tidak ada simpul Orchestrator; serah terima tetap diatur sistem di belakang.
+- **Kolom tersambung langsung.** Setiap meja yang ditugaskan tersambung dengan garis lengkung ke meja yang ditugaskan di kolom berikutnya: Product Owner ke analis, analis ke pelaksana, pelaksana ke CI. Di kolom verifikasi, CI, QA Engineer, Verified PR, dan Tech Lead (G2) tersambung berurutan dari atas ke bawah, mengikuti urutan alur. Tidak ada garis yang melintang di bawah meja dan tidak ada simpul Orchestrator; serah terima tetap diatur sistem di belakang.
 - **Hanya yang ditugaskan yang tersambung.** Meja yang tidak ditugaskan di run ini digambar redup dengan garis putus-putus, label teks "Tidak ditugaskan", dan tanpa garis. Tidak ditugaskan berarti tidak dipanggil dan tidak memakan biaya (keputusan 13).
 - **Satu sorotan.** Serah terima yang sedang berlangsung berwarna aksen dengan titik yang bergerak di garisnya; yang sudah lewat abu-abu; yang belum terjadi putus-putus tipis.
 - **Kalimat "Sekarang"** di atas jaring menjelaskan posisi run dalam satu kalimat, misalnya "Perbaikan dari Backend Developer diteruskan ke CI. Percobaan CI 1 dari 2."
