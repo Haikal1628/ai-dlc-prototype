@@ -60,7 +60,7 @@ services:
       OAUTH_MOCK: "true"
       LDAP_MOCK: "true"
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - .:/app
       - reportdata:/var/lib/starterkit
