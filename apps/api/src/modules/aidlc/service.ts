@@ -1,6 +1,6 @@
 import path from "node:path";
-import { and, desc, eq, gte, inArray, max, notInArray, or, sql } from "drizzle-orm";
-import type { RunSource, AidlcDecisionBody, AidlcHomeQuery, ImportAidlcRunBody, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { and, count, desc, eq, gte, inArray, max, ne, notInArray, or, sql } from "drizzle-orm";
+import type { RunSource, AidlcDecisionBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { projectGap, projectProblem, rolesAt, viewerCode, viewerFor, type Act, type Project as Team } from "@starterkit/shared/aidlc/members";
 import {
   blockCode, blockText, type BlockCode,
@@ -8,6 +8,7 @@ import {
 } from "@starterkit/shared/aidlc/run";
 import { projectFrom } from "@starterkit/shared/aidlc/space-roles";
 import { homeSummary, type HomeProject, type HomeRun } from "@starterkit/shared/aidlc/home";
+import { DECISION_KINDS, STATUS_STAGES, decisionWaits, listRun, requestStatus, type DecisionWait, type ListProject, type RequestStatus } from "@starterkit/shared/aidlc/lists";
 import { capsOf } from "@starterkit/shared/aidlc/caps";
 import { importLog } from "@starterkit/shared/aidlc/recorded";
 import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/aidlc/store";
@@ -16,7 +17,7 @@ import { isSuperadmin, SUPERADMIN_ROLE } from "@starterkit/shared/permissions";
 import { db, type InTx } from "../../kernel/db";
 import { ApiError, isUniqueViolation, notFound } from "../../kernel/errors";
 import { enqueue, QUEUES } from "../../kernel/jobs";
-import { one, pageQuery, sortSql } from "../../kernel/pagination";
+import { one, pageQuery, pageRegistry, sortSql } from "../../kernel/pagination";
 import { recordActivity } from "../audit";
 import { currentMutationActor, type Ctx } from "../auth";
 import { fullSpaceAccess, isSpaceArchived, memberships, spaceAccessById, spaceAccessOf, spaceMembers, withSpace } from "../spaces";
@@ -26,7 +27,7 @@ import { resolveRepo } from "./repos";
 import { engineSettings, SETTINGS_DEFAULTS } from "./rules";
 import { recordDecision } from "./decisions";
 import { delegationsOf } from "./delegations";
-import { aidlcArtifacts, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
+import { aidlcArtifacts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { PgRunStore } from "./store";
 
 /** This repository's root: a target repository must lie outside it (`repoPathProblem`). */
@@ -409,22 +410,155 @@ export async function homeOf(ctx: Ctx, q: AidlcHomeQuery) {
       tx.select().from(r).where(and(inArray(r.projectId, ids), or(notInArray(r.stage, ["merged", "rejected", "killed"]), gte(r.updatedAt, new Date(now - WEEK_MS)))))
         .orderBy(desc(r.updatedAt)).limit(HOME_RUNS_MAX),
       tx.selectDistinctOn([r.projectId]).from(r).where(and(inArray(r.projectId, ids), inArray(r.stage, ["merged", "rejected", "killed"]))).orderBy(r.projectId, desc(r.updatedAt)),
-      tx.select({ spaceId: spaceMembers.spaceId, userId: spaceMembers.userId, role: spaceMembers.role, name: users.name }).from(spaceMembers)
-        .innerJoin(users, eq(users.id, spaceMembers.userId)).where(and(inArray(spaceMembers.spaceId, projects.map((x) => x.spaceId)), eq(users.isActive, true))),
+      teamRows(tx, projects),
       killers.length ? tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, killers)) : Promise.resolve([]),
     ]);
     const names = new Map([...killerRows.map((u) => [u.id, u.name] as const), ...members.map((m) => [m.userId, m.name] as const)]);
-    const home: HomeProject[] = projects.map((x) => {
-      const keys = new Map<string, string[]>();
-      for (const m of members.filter((m) => m.spaceId === x.spaceId)) keys.set(m.userId, [...(keys.get(m.userId) ?? []), m.role]);
-      const project = projectFrom([...keys].map(([userId, roles]) => ({ userId, roles })));
-      return { id: x.id, spaceId: x.spaceId, name: x.name, project, killed: Boolean(x.killedAt), caps: capsOf(x), live: x.live,
-        kill: x.killedAt ? { at: iso(x.killedAt), by: x.killedBy } : null };
-    });
+    const home: HomeProject[] = listProjects(projects, members);
     const seen = new Set(open.map((x) => x.id));
     const runs: HomeRun[] = [...open, ...last.filter((x) => !seen.has(x.id))].map((x) => ({
       id: x.id, projectId: x.projectId, source: x.source as RunSource, updatedAt: x.updatedAt.getTime(), run: (x.record as RunRecord).run,
     }));
     return homeSummary({ viewer: ctx.user.id, projects: home, runs, names, now });
+  });
+}
+
+type TeamRow = { spaceId: string; userId: string; role: string; name: string };
+/** The active members of the projects' spaces with their space roles and names (Home, Decisions). */
+const teamRows = (tx: InTx, projects: readonly Project[]): Promise<TeamRow[]> =>
+  tx.select({ spaceId: spaceMembers.spaceId, userId: spaceMembers.userId, role: spaceMembers.role, name: users.name }).from(spaceMembers)
+    .innerJoin(users, eq(users.id, spaceMembers.userId)).where(and(inArray(spaceMembers.spaceId, projects.map((x) => x.spaceId)), eq(users.isActive, true)));
+/** Each project with its team as the shared rules read it (PRD roles from the space roles), its caps, mode, kill and SLA. */
+function listProjects(projects: readonly Project[], members: readonly TeamRow[]): ListProject[] {
+  return projects.map((x) => {
+    const keys = new Map<string, string[]>();
+    for (const m of members.filter((m) => m.spaceId === x.spaceId)) keys.set(m.userId, [...(keys.get(m.userId) ?? []), m.role]);
+    const project = projectFrom([...keys].map(([userId, roles]) => ({ userId, roles })));
+    return { id: x.id, spaceId: x.spaceId, name: x.name, project, killed: Boolean(x.killedAt), caps: capsOf(x), live: x.live,
+      kill: x.killedAt ? { at: iso(x.killedAt), by: x.killedBy } : null, slaHours: x.slaHours };
+  });
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The display names of these user ids (a requester is a user id in the API; anything else has none). */
+async function namesOf(tx: InTx, ids: readonly string[]): Promise<Map<string, string>> {
+  const valid = [...new Set(ids.filter((x) => UUID.test(x)))];
+  if (!valid.length) return new Map();
+  return new Map((await tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, valid))).map((u) => [u.id, u.name] as const));
+}
+/** A title search: the words anywhere in the title, or the run's number. */
+const titleSearch = (q: string | undefined) => {
+  const t = q?.trim();
+  if (!t) return undefined;
+  const n = /^#?(\d{1,9})$/.exec(t);
+  return or(sql`${r.title} ilike ${"%" + t.replace(/[\\%_]/g, "\\$&") + "%"}`, n ? eq(r.number, Number(n[1])) : undefined);
+};
+const ALL_STATUS_STAGES = Object.values(STATUS_STAGES).flat();
+/** The rows of one status, as `requestStatus` reads it: a recorded run is done whatever its stage. */
+function statusWhere(s: RequestStatus) {
+  if (s === "done") return or(eq(r.source, "recorded"), notInArray(r.stage, ALL_STATUS_STAGES));
+  return and(ne(r.source, "recorded"), inArray(r.stage, [...STATUS_STAGES[s]]));
+}
+const EMPTY_REQUESTS = { mine: 0, all: 0, running: 0, waiting: 0, parked: 0, done: 0 };
+
+/**
+ * The Requests page (PRD 12.4, decision 0.31) across the caller's spaces, read like Home (withSpace over the spaces where
+ * they hold aidlc.view). A server list through pageQuery; the counts are one grouped query, bounded by the stages.
+ */
+export async function requestPage(ctx: Ctx, q: AidlcRequestListQuery): Promise<AidlcRequestPage> {
+  const spaceIds = await aidlcSpaces(ctx.user);
+  if (!spaceIds.length) return { items: [], total: 0, page: q.page, pageSize: q.pageSize, counts: EMPTY_REQUESTS };
+  return withSpace({ spaceIds, userId: ctx.user.id }, async (tx) => {
+    const scope = and(inArray(r.spaceId, spaceIds), q.projectId ? eq(r.projectId, q.projectId) : undefined);
+    const tab = q.tab === "mine" ? eq(r.requester, ctx.user.id) : undefined;
+    const statuses = q.status?.length ? (q.status as RequestStatus[]) : null;
+    const where = and(scope, tab, titleSearch(q.q), statuses ? or(...statuses.map(statusWhere)) : undefined);
+    // Counts by stage and source, for everyone and for the caller's own: two grouped reads, bounded by the stages.
+    const grouped = (w: ReturnType<typeof and>) => tx.select({ stage: r.stage, source: r.source, n: count() }).from(r).where(w).groupBy(r.stage, r.source);
+    const [page, everyone, own] = await Promise.all([
+      pageQuery({
+        rows: tx.select({ run: r, project: p }).from(r).innerJoin(p, eq(p.id, r.projectId)).where(where).$dynamic(),
+        count: tx.select(one).from(r).where(where).$dynamic(),
+        orderBy: sortSql(q.sort, { number: r.number, updatedAt: r.updatedAt }, "-updatedAt", r.id),
+        query: q, map: (x) => x, on: tx,
+      }),
+      grouped(scope),
+      grouped(and(scope, eq(r.requester, ctx.user.id))),
+    ]);
+    const names = await namesOf(tx, page.items.map((x) => x.run.requester));
+    const counts = { ...EMPTY_REQUESTS };
+    for (const g of everyone) counts.all += g.n;
+    for (const g of own) counts.mine += g.n;
+    for (const g of q.tab === "all" ? everyone : own) counts[requestStatus(g.stage, g.source)] += g.n;
+    return {
+      ...page,
+      items: page.items.map(({ run: x, project: own }) => ({
+        ...row(policyOf(own))(x), spaceId: x.spaceId, projectId: x.projectId, projectName: own.name, requesterName: names.get(x.requester) ?? null,
+        run: listRun((x.record as RunRecord).run) as unknown as Record<string, unknown>,
+      })),
+      counts,
+    };
+  });
+}
+
+/** Open runs read for the waiting tabs at most: the cap is explicit, like Home's. */
+export const DECISION_RUNS_MAX = HOME_RUNS_MAX;
+const GATE_STAGES = ["g1", "needsInput", "verified", "parked"];
+const EMPTY_DECISIONS = { waitingForMe: 0, decidedByMe: 0, waitingForOthers: 0, g1: 0, g2: 0, answer: 0, parked: 0 };
+const waitDto = (w: DecisionWait) => ({
+  runId: w.runId, spaceId: w.spaceId, projectId: w.projectId, projectName: w.projectName, number: w.number, title: w.title, kind: w.kind, role: w.role,
+  blocker: w.blocker, pool: w.pool, waitingMs: w.waitingMs, dueAt: new Date(w.dueAt).toISOString(), run: w.run as unknown as Record<string, unknown>,
+  choice: null, decidedAt: null,
+});
+
+/**
+ * The Decisions page (PRD 12.4, decision 0.31) across the caller's spaces. The waiting tabs need each person's role on
+ * each run, so they are worked out in memory by the shared rules (`decisionWaits`, the same as Home and the bell) over at
+ * most DECISION_RUNS_MAX open runs at a gate and paged there; Decided by me (the four person gates only) pages in SQL. A
+ * fixed number of queries whatever the number of runs, as approvals reads "Waiting for me".
+ */
+export async function decisionPage(ctx: Ctx, q: AidlcDecisionListQuery): Promise<AidlcDecisionPage> {
+  const spaceIds = await aidlcSpaces(ctx.user);
+  if (!spaceIds.length) return { items: [], total: 0, page: q.page, pageSize: q.pageSize, counts: EMPTY_DECISIONS };
+  const now = Date.now();
+  return withSpace({ spaceIds, userId: ctx.user.id }, async (tx) => {
+    const projects = await tx.select().from(p).where(and(inArray(p.spaceId, spaceIds), q.projectId ? eq(p.id, q.projectId) : undefined)).orderBy(p.name).limit(HOME_PROJECTS_MAX);
+    if (!projects.length) return { items: [], total: 0, page: q.page, pageSize: q.pageSize, counts: EMPTY_DECISIONS };
+    const ids = projects.map((x) => x.id);
+    const kinds = q.kind?.length ? q.kind : null;
+    const decided = and(eq(d.personId, ctx.user.id), inArray(d.gate, [...DECISION_KINDS]), inArray(r.projectId, ids));
+    const [open, members, decidedByGate] = await Promise.all([
+      tx.select().from(r).where(and(inArray(r.projectId, ids), inArray(r.stage, GATE_STAGES), ne(r.source, "recorded"))).orderBy(r.updatedAt).limit(DECISION_RUNS_MAX),
+      teamRows(tx, projects),
+      tx.select({ gate: d.gate, n: count() }).from(d).innerJoin(r, eq(r.id, d.runId)).where(decided).groupBy(d.gate),
+    ]);
+    const names = new Map(members.map((m) => [m.userId, m.name] as const));
+    const waits = decisionWaits({
+      viewer: ctx.user.id, projects: listProjects(projects, members), names, now,
+      runs: open.map((x) => ({ id: x.id, projectId: x.projectId, source: x.source as RunSource, updatedAt: x.updatedAt.getTime(), run: (x.record as RunRecord).run })),
+    });
+    const tabCounts = { waitingForMe: waits.mine.length, waitingForOthers: waits.others.length, decidedByMe: decidedByGate.reduce((n, g) => n + g.n, 0) };
+    if (q.tab === "decidedByMe") {
+      const byGate = Object.fromEntries(decidedByGate.map((g) => [g.gate, g.n]));
+      const where = and(decided, kinds ? inArray(d.gate, kinds) : undefined, titleSearch(q.q));
+      const page = await pageQuery({
+        rows: tx.select({ decision: d, run: r, projectName: p.name }).from(d).innerJoin(r, eq(r.id, d.runId)).innerJoin(p, eq(p.id, r.projectId)).where(where).$dynamic(),
+        count: tx.select(one).from(d).innerJoin(r, eq(r.id, d.runId)).where(where).$dynamic(),
+        orderBy: [desc(d.decidedAt), desc(d.id)], query: q, on: tx,
+        map: ({ decision: x, run: y, projectName }) => ({
+          runId: y.id, spaceId: y.spaceId, projectId: y.projectId, projectName, number: y.number, title: y.title, kind: x.gate, role: x.role, blocker: false,
+          pool: [], waitingMs: 0, dueAt: null, run: listRun((y.record as RunRecord).run) as unknown as Record<string, unknown>, choice: x.choice, decidedAt: iso(x.decidedAt),
+        }),
+      });
+      return { ...page, counts: { ...tabCounts, g1: byGate.g1 ?? 0, g2: byGate.g2 ?? 0, answer: byGate.answer ?? 0, parked: byGate.parked ?? 0 } };
+    }
+    const list = q.tab === "waitingForOthers" ? waits.others : waits.mine;
+    const t = q.q?.trim().toLowerCase(), n = t ? /^#?(\d{1,9})$/.exec(t) : null;
+    const shown = list.filter((w) => (!kinds || kinds.includes(w.kind)) && (!t || (n ? w.number === Number(n[1]) : w.title.toLowerCase().includes(t))));
+    const byKind = Object.fromEntries(DECISION_KINDS.map((k) => [k, list.filter((w) => w.kind === k).length]));
+    return {
+      ...pageRegistry(shown.map(waitDto), q),
+      counts: { ...tabCounts, g1: byKind.g1 ?? 0, g2: byKind.g2 ?? 0, answer: byKind.answer ?? 0, parked: byKind.parked ?? 0 },
+    };
   });
 }

@@ -1,10 +1,10 @@
 import { Elysia } from "elysia";
-import { AidlcAwayBody, AidlcAwayListQuery, AidlcDecisionBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRunListQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { AidlcAwayBody, AidlcAwayListQuery, AidlcDecisionBody, AidlcDecisionListQuery, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { body, idParam } from "../../kernel/parse";
 import { guard } from "../auth";
 import { aidlcStream } from "./stream";
 import { awayPage, endAway, setAway } from "./away";
-import { createProject, decideRun, eventPage, homeOf, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, submitRun, updateProject } from "./service";
+import { createProject, decideRun, decisionPage, requestPage, eventPage, homeOf, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, submitRun, updateProject } from "./service";
 
 /**
  * DEC-066: a space's AI-DLC project, its runs and events. Sending a request and deciding on a run need only `aidlc.view`
@@ -15,6 +15,9 @@ export const aidlcController = () =>
     .use(guard)
     // Home spans the caller's spaces: any live session; homeOf reads only the spaces where they hold aidlc.view.
     .get("/v1/aidlc/home", (c) => homeOf(c.ctx, c.query), { query: AidlcHomeQuery, guard: null })
+    // The Requests and Decisions pages (PRD 12.4) span the caller's spaces the same way.
+    .get("/v1/aidlc/requests", (c) => requestPage(c.ctx, c.query), { query: AidlcRequestListQuery, guard: null })
+    .get("/v1/aidlc/decisions", (c) => decisionPage(c.ctx, c.query), { query: AidlcDecisionListQuery, guard: null })
     // Where a run lives, for the run page's address (PRD 12.4): any live session; runPlace reads only aidlc.view spaces.
     .get("/v1/aidlc/runs/:id", (c) => runPlace(c.ctx, idParam(c.params.id, "run")), { guard: null })
     // Where a project lives, for the project page's address (PRD 12.4), read the same way.

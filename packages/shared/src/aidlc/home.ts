@@ -29,15 +29,15 @@ export interface HomeSummary {
 const WORKING: readonly Stage[] = ["intake", "triage", "planning", "building", "ci", "qa"];
 const WAITING: readonly Stage[] = ["g1", "needsInput", "verified"];
 const ENDED: readonly Stage[] = ["merged", "rejected", "killed"];
-const GATE: Partial<Record<Stage, Decision>> = { g1: "g1", needsInput: "answer", verified: "g2", parked: "parked" };
+export const GATE: Partial<Record<Stage, Decision>> = { g1: "g1", needsInput: "answer", verified: "g2", parked: "parked" };
 const WEEK = 7 * 24 * 3_600_000;
 export const HOME_CARDS_MAX = 50;
 export const BUDGET_HIDDEN = "Budget is shown to the project's Owner and Admin.";
 export const BUDGET_OWNED = "Daily caps of the projects you own or run.";
 export const BUDGET_OVER = "Today's spend is over the daily cap in a project you own or run. Runs keep going.";
 
-/** The viewer as they may take this run's decision now, or null (role, separation of duties, a pending effect). */
-function decider(p: Project, person: string, r: RunState, gate: Decision, now: number) {
+/** The viewer as they may take this run's decision now, or null (role, separation of duties, a pending effect). Shared with the Decisions page (`lists.ts`). */
+export function decider(p: Project, person: string, r: RunState, gate: Decision, now: number) {
   if (r.applying) return null;
   const v = viewerFor(p, person, gate, r, now);
   return typeof v === "string" || blockReason(v, r, gate) ? null : v;

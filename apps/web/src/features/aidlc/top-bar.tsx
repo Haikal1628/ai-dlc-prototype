@@ -29,7 +29,7 @@ const NewRequestDialog = dynamic(() => import("./new-request-dialog").then((m) =
 const BELL_MAX = 5;
 
 /** Home's summary for every project (one source with the badge, the bell and the picker), and the picked project. */
-function useBar() {
+export function useBar() {
   const q = useAidlcHome();
   const { prefs, update } = usePrefs();
   const projects = q.data?.projects ?? [];

@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { BLOCK_CODES } from "../aidlc/run";
 import { DEFAULT_SLA_HOURS, PATHS_MAX, PATH_MAX_LENGTH, SLA_RANGE } from "../aidlc/settings";
+import { DECISION_KINDS, DECISION_TABS, REQUEST_STATUSES } from "../aidlc/lists";
 import { ListQuery, sortParam } from "./common";
+import { filterSelection } from "./filter-selection";
 
 /**
  * The aidlc module's contract (DEC-066): a space's AI-DLC project, its runs and their events. Decisions on a run follow the
@@ -174,6 +176,63 @@ export const AidlcHomeDto = z.object({
   })),
 });
 export type AidlcHomeDto = z.infer<typeof AidlcHomeDto>;
+
+const paged = <T extends z.ZodType>(row: T) => ({ items: z.array(row), total: z.int(), page: z.int(), pageSize: z.int(), totalCapped: z.boolean().optional() });
+
+/**
+ * The Requests page (PRD 12.4, decision 0.31): every request the caller may read across their projects (the spaces where
+ * they hold aidlc.view, like Home). `tab` mine = the caller sent it; `status` from `requestStatus` (`aidlc/lists.ts`).
+ */
+export const AidlcRequestListQuery = ListQuery.extend({
+  sort: sortParam(["number", "updatedAt"]), tab: z.enum(["mine", "all"]).default("mine"), status: filterSelection(z.enum(REQUEST_STATUSES)).optional(), projectId: z.uuid().optional(),
+});
+export type AidlcRequestListQuery = z.infer<typeof AidlcRequestListQuery>;
+export const AidlcRequestRowDto = AidlcRunRowDto.extend({
+  spaceId: z.uuid(), projectId: z.uuid(), projectName: z.string(),
+  /** The requester's display name; null when the account is gone. */
+  requesterName: z.string().nullable(),
+  /** The run as a row carries it (`listRun`): for the sentence of where it is now and the mini stepper, as on the run page. */
+  run: z.record(z.string(), z.unknown()),
+});
+export type AidlcRequestRowDto = z.infer<typeof AidlcRequestRowDto>;
+/** A page of requests, with the counts of the tabs (under the project) and of each status (under the tab and project). */
+export const AidlcRequestPage = z.object({
+  ...paged(AidlcRequestRowDto),
+  counts: z.object({ mine: z.int(), all: z.int(), running: z.int(), waiting: z.int(), parked: z.int(), done: z.int() }),
+});
+export type AidlcRequestPage = z.infer<typeof AidlcRequestPage>;
+
+/**
+ * The Decisions page (PRD 12.4, decision 0.31): Waiting for me (the same rule as Home and the bell), Decided by me (the
+ * four person gates only) and Waiting for others. The order is fixed: blocker first, then the nearest deadline; decided
+ * ones newest first.
+ */
+/** `sort` names the one fixed order (`due`): the table sends one, and there is no other. */
+export const AidlcDecisionListQuery = ListQuery.extend({
+  sort: sortParam(["due"]),
+  tab: z.enum(DECISION_TABS).default("waitingForMe"), kind: filterSelection(z.enum(DECISION_KINDS as [string, ...string[]])).optional(), projectId: z.uuid().optional(),
+});
+export type AidlcDecisionListQuery = z.infer<typeof AidlcDecisionListQuery>;
+export const AidlcDecisionRowDto = z.object({
+  runId: z.uuid(), spaceId: z.uuid(), projectId: z.uuid(), projectName: z.string(), number: z.int(), title: z.string(),
+  kind: z.enum(DECISION_KINDS as [string, ...string[]]),
+  /** The caller's role for their own, the role the run waits on for others', the role decided in for theirs. */
+  role: z.string(), blocker: z.boolean(),
+  /** Who else may take it (Waiting for me) or who may (Waiting for others), by name; empty when decided. */
+  pool: z.array(z.string()),
+  waitingMs: z.number(),
+  /** When the wait began plus the project's SLA hours; null when decided. */
+  dueAt: z.string().nullable(),
+  run: z.record(z.string(), z.unknown()),
+  /** Decided by me: the choice as stored (approve, change, reject, rework, answer, resume, replan, close) and when. */
+  choice: z.string().nullable(), decidedAt: z.string().nullable(),
+});
+export type AidlcDecisionRowDto = z.infer<typeof AidlcDecisionRowDto>;
+export const AidlcDecisionPage = z.object({
+  ...paged(AidlcDecisionRowDto),
+  counts: z.object({ waitingForMe: z.int(), decidedByMe: z.int(), waitingForOthers: z.int(), g1: z.int(), g2: z.int(), answer: z.int(), parked: z.int() }),
+});
+export type AidlcDecisionPage = z.infer<typeof AidlcDecisionPage>;
 
 /** Where a run lives (the run page's address carries only its id, PRD 12.4): its space, project and number. */
 /** Where a project lives, for the project page whose address carries only the project's id (PRD 12.4). */

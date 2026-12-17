@@ -1,7 +1,7 @@
 import type { PermissionName } from "@starterkit/shared/permissions";
 import { canonicalSelection } from "@starterkit/shared/filter-selection";
 
-export type NavIcon = "home" | "help" | "dashboard" | "users" | "roles" | "permissions" | "activity" | "signin" | "ds" | "profile" | "projects" | "members" | "integrations" | "approvals" | "workflows" | "reports" | "mappings";
+export type NavIcon = "home" | "decisions" | "requests" | "help" | "dashboard" | "users" | "roles" | "permissions" | "activity" | "signin" | "ds" | "profile" | "projects" | "members" | "integrations" | "approvals" | "workflows" | "reports" | "mappings";
 export type NavGroup = "aidlc" | "main" | "space" | "access" | "configuration" | "audit" | "personal";
 /**
  * `shortcut` is "" for an item without one; `perm` null = every signed-in user. `children`, listed under the item in
@@ -32,8 +32,10 @@ export type NavChild = { href: string; label: string; icon?: NavIcon };
 export type NavSection = { id: NavGroup; label: string; items: NavItem[] };
 
 export const NAV: readonly NavItem[] = [
-  // AI-DLC (PRD 12.4): Home, Projects and Help. Home is active on its runs too (/aidlc/requests/…), not on a deeper item's pages.
+  // AI-DLC (PRD 12.4, menu-lima): Home, Decisions, Requests, Projects and Help. A run (/aidlc/requests/…) is Requests'.
   { href: "/aidlc", label: "Home", icon: "home", shortcut: "G H", group: "aidlc", perm: null },
+  { href: "/aidlc/decisions", label: "Decisions", icon: "decisions", shortcut: "G C", group: "aidlc", perm: null },
+  { href: "/aidlc/requests", label: "Requests", icon: "requests", shortcut: "G Q", group: "aidlc", perm: null },
   { href: "/aidlc/projects", label: "Projects", icon: "projects", shortcut: "G J", group: "aidlc", perm: null },
   { href: "/aidlc/help", label: "Help", icon: "help", shortcut: "G L", group: "aidlc", perm: null },
   { href: "/", label: "Dashboard", icon: "dashboard", shortcut: "G D", group: "main", perm: null, starter: true },

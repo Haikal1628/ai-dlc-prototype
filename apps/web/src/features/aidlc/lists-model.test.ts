@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import { buildReady, ciResult, intakeDone, newRun, planReady, qaResult, triaged, withBaseline, type RunState } from "@starterkit/shared/aidlc/run";
+import { getT } from "./i18n";
+import { aboutWords, choiceWords, dueWords, kindWords } from "./lists-model";
+
+/** The Decisions and Requests pages (PRD 12.4): every word a row shows, in English and Indonesian, from codes only. */
+const T = 1_800_000_000_000, H = 3_600_000, M = { cost: 0.5, ms: 1000 };
+const FULL = { title: "Export monthly report to CSV", text: "Admins download the monthly report as CSV." };
+const run = newRun({ id: 1, ...FULL, requester: "rina", at: T });
+const atG1 = withBaseline(planReady(triaged(intakeDone(run, T), T), T, M), "a".repeat(64));
+const verified = qaResult(ciResult(buildReady(triaged(intakeDone(run, T), T), T, M), true, T, 1), "PASS", T, M);
+const en = getT("en"), id = getT("id");
+
+describe("kindWords and choiceWords", () => {
+  it("the four person decisions in plain words, as the mockup names them", () => {
+    expect((["g1", "g2", "answer", "parked"] as const).map((k) => kindWords(en, k))).toEqual(["Plan approval", "Final approval", "Question", "Paused"]);
+    expect(kindWords(id, "g1")).not.toBe("Plan approval");
+  });
+  it("a stored choice in plain words (design note 2); an unknown one is shown as stored", () => {
+    expect([["g1", "approve"], ["g1", "change"], ["g2", "rework"], ["g2", "reject"], ["answer", "answer"], ["parked", "resume"], ["parked", "replan"], ["parked", "close"]]
+      .map(([k, c]) => choiceWords(en, k!, c!))).toEqual(["Approved", "Asked for changes", "Sent back to fix", "Rejected", "Answered", "Tried again", "Made a new plan", "Closed"]);
+    expect(choiceWords(en, "g1", "later")).toBe("later");
+  });
+});
+
+describe("Indonesian (design note 4)", () => {
+  it("every kind and choice word differs from the English one, so none falls back to English", () => {
+    for (const k of ["g1", "g2", "answer", "parked"] as const) expect(kindWords(id, k)).not.toBe(kindWords(en, k));
+    for (const [k, c] of [["g1", "approve"], ["g1", "change"], ["g2", "rework"], ["answer", "answer"], ["parked", "resume"], ["parked", "replan"], ["parked", "close"]] as const)
+      expect(choiceWords(id, k, c), `${k}.${c}`).not.toBe(choiceWords(en, k, c));
+    expect(dueWords(id, T + 2 * H, T).text).not.toBe(dueWords(en, T + 2 * H, T).text);
+  });
+});
+
+describe("aboutWords", () => {
+  it("what the decision is about, from the run's state", () => {
+    expect(aboutWords(en, "g1", atG1)).toBe("The plan is ready to check.");
+    expect(aboutWords(en, "g2", verified)).toBe("Built and checked. The finished work is ready to check.");
+    const asked: RunState = { ...atG1, stage: "needsInput", question: { text: "Show tax per item or as one total?", options: [], blocking: true } };
+    expect(aboutWords(en, "answer", asked)).toBe("An agent asks: Show tax per item or as one total?");
+    expect(aboutWords(id, "g1", atG1)).not.toBe(aboutWords(en, "g1", atG1));
+  });
+});
+
+describe("dueWords", () => {
+  it("due in, overdue by, or none; the tone says whether it is late", () => {
+    expect(dueWords(en, T + 2 * H, T)).toEqual({ text: "Due in 2 h", late: false });
+    expect(dueWords(en, T - 3 * H, T)).toEqual({ text: "Overdue by 3 h", late: true });
+    expect(dueWords(en, null, T)).toEqual({ text: "No deadline", late: false });
+  });
+});

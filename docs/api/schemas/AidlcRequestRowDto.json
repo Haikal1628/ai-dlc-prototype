@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AidlcRequestRowDto",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+    },
+    "number": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "title": {
+      "type": "string"
+    },
+    "requester": {
+      "type": "string"
+    },
+    "stage": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "simulation",
+        "live",
+        "recorded"
+      ]
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "createdAt": {
+      "type": "string"
+    },
+    "updatedAt": {
+      "type": "string"
+    },
+    "path": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "light",
+            "full"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "risk": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "working",
+        "waiting",
+        "parked",
+        "done",
+        "rejected"
+      ]
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "ci": {
+          "type": "object",
+          "properties": {
+            "used": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "max": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "used",
+            "max"
+          ],
+          "additionalProperties": false
+        },
+        "rework": {
+          "type": "object",
+          "properties": {
+            "used": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "max": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "used",
+            "max"
+          ],
+          "additionalProperties": false
+        },
+        "replan": {
+          "type": "object",
+          "properties": {
+            "used": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "max": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "used",
+            "max"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "ci",
+        "rework",
+        "replan"
+      ],
+      "additionalProperties": false
+    },
+    "waitingOn": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "spaceId": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+    },
+    "projectId": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+    },
+    "projectName": {
+      "type": "string"
+    },
+    "requesterName": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "run": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
+    }
+  },
+  "required": [
+    "id",
+    "number",
+    "title",
+    "requester",
+    "stage",
+    "source",
+    "seq",
+    "createdAt",
+    "updatedAt",
+    "path",
+    "risk",
+    "status",
+    "limits",
+    "waitingOn",
+    "spaceId",
+    "projectId",
+    "projectName",
+    "requesterName",
+    "run"
+  ],
+  "additionalProperties": false
+}

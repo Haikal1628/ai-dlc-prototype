@@ -8,7 +8,7 @@ import { Hydrate } from "@/lib/client/hydrate";
 import { ApprovalListQuery } from "@starterkit/shared/contracts/approvals";
 import { ActivityQuery, AuthLogQuery } from "@starterkit/shared/contracts/audit";
 import { MappingListQuery, MappingExecutionListQuery } from "@starterkit/shared/contracts/mappings";
-import { AidlcRunListQuery } from "@starterkit/shared/contracts/aidlc";
+import { AidlcDecisionListQuery, AidlcRequestListQuery, AidlcRunListQuery } from "@starterkit/shared/contracts/aidlc";
 import { ConnectorBindingListQuery, CallListQuery, ConnectorListQuery } from "@starterkit/shared/contracts/integrations";
 import { ReportSendListQuery, ReportDestinationListQuery, ReportFileListQuery, ReportTemplateListQuery } from "@starterkit/shared/contracts/reports";
 import { SessionListQuery } from "@starterkit/shared/contracts/me";
@@ -21,7 +21,7 @@ import {
   mappingsList, mappingExecutions, adminBindings, reportSends, reportDestinations, reportTemplates, reportFiles, reportConfigurations, reportDatasets, reportFile, reportTemplate, reportVersion,
   NOTIFICATION_SUMMARY, NOTIFICATION_PREFERENCES,
   APPROVAL_TRIGGERS, approvalRequest, APPROVALS, WORKFLOW_OPTIONS, WORKFLOWS, workflowDetail,
-  AIDLC_RUNS, aidlcBoardColumn, aidlcEvents, aidlcHome, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, spaceMemberFaces,
+  AIDLC_DECISIONS, AIDLC_REQUESTS, AIDLC_RUNS, aidlcBoardColumn, aidlcEvents, aidlcHome, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, spaceMemberFaces,
   ACTIVITY, AUTH_LOG, activityEntry, CONNECTOR_CALLS, CONNECTOR_OPTIONS, connectorDetail, CONNECTORS, dashboardRead, ME_KEY, MY_DEVICES, MY_SESSIONS, PERMISSIONS_TABLE, projectDetail, PROJECTS, roleKey, roleOptions, roleUrl, ROLES,
   SPACE_MEMBERS, spaceDetail, spaceOptions, SUPERADMINS, type TableDef, userDetail as userDetailQuery, userDevices as userDevicesQuery, USERS,
   userSessions as userSessionsTable, userSpaces as userSpacesQuery,
@@ -68,6 +68,8 @@ export const reads = {
   reportTemplates: (space: string, sp: URLSearchParams) => table(reportTemplates(space), sp, ReportTemplateListQuery),
   reportFiles: (space: string, sp: URLSearchParams) => table(reportFiles(space), sp, ReportFileListQuery),
   aidlcHome: (projectId?: string): Read => ({ key: aidlcHome(projectId).key, path: aidlcHome(projectId).url }),
+  aidlcRequests: (sp: URLSearchParams, projectId: string | null) => table(AIDLC_REQUESTS(projectId), sp, AidlcRequestListQuery),
+  aidlcDecisions: (sp: URLSearchParams, projectId: string | null) => table(AIDLC_DECISIONS(projectId), sp, AidlcDecisionListQuery),
   aidlcRunPlace: (id: string): Read => ({ key: aidlcRunPlace(id).key, path: aidlcRunPlace(id).url }),
   aidlcProject: (space: string): Read => ({ key: aidlcProject(space).key, path: aidlcProject(space).url }),
   aidlcRun: (space: string, id: string): Read => ({ key: aidlcRun(space, id).key, path: aidlcRun(space, id).url }),

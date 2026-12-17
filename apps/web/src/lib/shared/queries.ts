@@ -264,6 +264,18 @@ export const AIDLC_RUNS = (space: string): TableDef<{ stage: string; q: string }
   // The project page's tab and Table or Board choice ride in the same URL; the table keeps them when it changes.
   transient: ["tab", "view"],
 });
+/** The Requests page (PRD 12.4): tab Mine or All and the statuses in the URL; the top bar's project rides as a parameter. */
+export type AidlcRequestFilters = { tab: string; status: string; q: string };
+const AIDLC_REQUEST_SPEC = { sorts: AIDLC_RUN_SORTS, defaultSort: "-updatedAt", search: ["q"], filters: { tab: oneOf(["mine", "all"], "mine"), status: multiChoice(), q: text(200) } } as const;
+export const AIDLC_REQUESTS = (projectId: string | null): TableDef<AidlcRequestFilters> => ({
+  key: AIDLC_KEY[0], path: "/api/aidlc/requests", spec: AIDLC_REQUEST_SPEC, ...(projectId ? { params: (f: AidlcRequestFilters) => ({ ...f, projectId }) } : {}),
+});
+/** The Decisions page (PRD 12.4): the tab and the kinds in the URL; one fixed order (`due`). */
+export type AidlcDecisionFilters = { tab: string; kind: string; q: string };
+const AIDLC_DECISION_SPEC = { sorts: ["due"], defaultSort: "due", search: ["q"], filters: { tab: oneOf(["waitingForMe", "decidedByMe", "waitingForOthers"], "waitingForMe"), kind: multiChoice(), q: text(200) } } as const;
+export const AIDLC_DECISIONS = (projectId: string | null): TableDef<AidlcDecisionFilters> => ({
+  key: AIDLC_KEY[0], path: "/api/aidlc/decisions", spec: AIDLC_DECISION_SPEC, ...(projectId ? { params: (f: AidlcDecisionFilters) => ({ ...f, projectId }) } : {}),
+});
 /** Where a project lives (its space), for the project page whose address carries only the project's id (PRD 12.4). */
 export const aidlcProjectPlace = (id: string) => ({ key: [...AIDLC_KEY, "projectPlace", id] as const, url: `/api/aidlc/projects/${encodeURIComponent(id)}` });
 /** The AI-DLC project's Members tab: the space's members table, keeping the page's tab in the URL. */

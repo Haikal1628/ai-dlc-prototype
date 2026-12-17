@@ -4,7 +4,7 @@ import type { NavIcon } from "@/lib/shared/nav";
 
 const MAP = {
   // AI-DLC Home shares Dashboard's glyph (a starter module this product hides); Help is the info glyph.
-  home: OverviewIcon, help: InfoIcon, dashboard: OverviewIcon, users: UsersIcon, roles: KeyIcon, permissions: SecureIcon, activity: LogIcon, signin: SessionsIcon,
+  home: OverviewIcon, decisions: SuccessIcon, requests: LogIcon, help: InfoIcon, dashboard: OverviewIcon, users: UsersIcon, roles: KeyIcon, permissions: SecureIcon, activity: LogIcon, signin: SessionsIcon,
   ds: SurfacesIcon, profile: IdentityIcon, projects: FolderIcon, members: UsersIcon, integrations: ExternalLinkIcon, approvals: SuccessIcon, workflows: BranchIcon, reports: FileIcon, mappings: BranchIcon,
 } as const satisfies Record<NavIcon, IconData>;
 
