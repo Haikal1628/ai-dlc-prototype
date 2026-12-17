@@ -25,6 +25,7 @@ apa yang belum, dan apa yang belum pernah dicoba dengan Claude sungguhan.
 | Jawaban yang disarankan pada pertanyaan agent | 12.13 butir 3 | Belum dibangun |
 | Agent pemeriksa G1 (tahap 2) | 12.13 butir 4 | Belum dibangun |
 | Agent tambahan per project, dipanggil per bidang | Keputusan 13 | Belum dibangun, termasuk halaman `/aidlc/admin/agents` |
+| Request berupa cerita bebas dengan lampiran dokumen; jenis request dibaca dari teks | 12.4 Request baru | Belum dibangun. Isi lampiran adalah masukan tak tepercaya: agent membacanya sebagai data, bukan perintah, sama seperti teks request. Pertanyaan yang muncul karena teks kurang jelas lewat kartu pertanyaan agent |
 
 Kolom status diperbarui setiap ada commit yang mengubahnya.
 

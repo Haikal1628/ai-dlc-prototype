@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Status | Draft untuk didiskusikan tim. Resmi setelah keputusan di [bagian 14](#14-keputusan-terbuka) diambil. |
-| Versi | 0.24, 17 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: nama peran dunia nyata (keputusan 19), SLA 24 jam lalu 24 jam, rubrik triage dua lapis, dua bahasa, PRD diselaraskan dengan keputusan 15, interface siap produksi dengan API dan database (keputusan 15), usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis; 0.13: mode jaring berbentuk kantor bermeja yang melebar ke samping, keputusan 22; 0.14: satu persetujuan G2 (keputusan 23), batas biaya $1 per run dan $10 per hari (keputusan 20); 0.15: mode jaring final tanpa Orchestrator tampil (keputusan 22), agent per bidang (keputusan 13), pengerjaan mesin agent oleh Haikal; batas harian sebagai status, keputusan 20; tanpa badge di atas judul; kartu keputusan berbahasa awam dan disederhanakan, rekomendasi AI keputusan 24; 0.16: keputusan 13 direvisi dari hasil uji menjadi satu Software Engineer dengan aturan per bidang, bentrok saat merge memarkir run, kontrak data kartu keputusan bagian 12.13; 0.17: satu Software Engineer dengan agent tambahan sesuai kebutuhan (keputusan 13), sinkron ke `main` terbaru sebelum merge (bagian 7), target lulus PoC dan Superadmin sebagai keputusan yang harus diambil sebelum serah terima, dokumen serah terima mesin agent; 0.18: Kantor 3D dibangun, paling akhir dalam urutan interface (keputusan 8); 0.19: aset 3D dibuat sendiri, gaya low-poly dengan kegiatan karakter tetap rinci; 0.20: putar ulang run dibangun, agent ditandai perannya saja tanpa penanda AI; 0.21: 3D hanya dibuka lewat tombol "Lihat 3D"; 0.22: bar atas satu baris; 0.23: Beranda dua kolom; 0.24: halaman masuk New Order) |
+| Versi | 0.25, 17 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: nama peran dunia nyata (keputusan 19), SLA 24 jam lalu 24 jam, rubrik triage dua lapis, dua bahasa, PRD diselaraskan dengan keputusan 15, interface siap produksi dengan API dan database (keputusan 15), usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis; 0.13: mode jaring berbentuk kantor bermeja yang melebar ke samping, keputusan 22; 0.14: satu persetujuan G2 (keputusan 23), batas biaya $1 per run dan $10 per hari (keputusan 20); 0.15: mode jaring final tanpa Orchestrator tampil (keputusan 22), agent per bidang (keputusan 13), pengerjaan mesin agent oleh Haikal; batas harian sebagai status, keputusan 20; tanpa badge di atas judul; kartu keputusan berbahasa awam dan disederhanakan, rekomendasi AI keputusan 24; 0.16: keputusan 13 direvisi dari hasil uji menjadi satu Software Engineer dengan aturan per bidang, bentrok saat merge memarkir run, kontrak data kartu keputusan bagian 12.13; 0.17: satu Software Engineer dengan agent tambahan sesuai kebutuhan (keputusan 13), sinkron ke `main` terbaru sebelum merge (bagian 7), target lulus PoC dan Superadmin sebagai keputusan yang harus diambil sebelum serah terima, dokumen serah terima mesin agent; 0.18: Kantor 3D dibangun, paling akhir dalam urutan interface (keputusan 8); 0.19: aset 3D dibuat sendiri, gaya low-poly dengan kegiatan karakter tetap rinci; 0.20: putar ulang run dibangun, agent ditandai perannya saja tanpa penanda AI; 0.21: 3D hanya dibuka lewat tombol "Lihat 3D"; 0.22: bar atas satu baris; 0.23: Beranda dua kolom; 0.24: halaman masuk New Order; 0.25: Request baru sebagai modal dua langkah dengan lampiran dokumen) |
 | Penyusun | Alvien (dengan bantuan Claude Code) |
 | Cakupan | PoC sampai **Verified PR**: arsitektur, alur, keamanan, recovery, metrik, dan interface `/aidlc` |
 | Dasar | Board FigJam V4, riset "AI-DLC Fully Agentic" (Des 2026), `prototype-html/docs/DECISIONS.md`, `prototype-html/docs/ROADMAP-AI-DLC.md`, dokumen konsep final (revisi riset Des 2026) |
@@ -553,7 +553,7 @@ Keputusan pemilik (Alvien, 16 Des 2026): area kerja dibuat sesederhana mungkin. 
 | Menu | Rute | Halaman | Menggantikan |
 | --- | --- | --- | --- |
 | Beranda (badge jumlah keputusan) | `/aidlc` | Beranda | Beranda, Inbox, Daftar request |
-| Project | `/aidlc/projects`, `/aidlc/projects/[id]` | Daftar project dan halaman project | Request baru (menjadi panel) |
+| Project | `/aidlc/projects`, `/aidlc/projects/[id]` | Daftar project dan halaman project | Request baru (menjadi modal) |
 | (dari Beranda, Project, pencarian, notifikasi) | `/aidlc/requests/[id]` | Detail run | Detail run, G1, G2, Pertanyaan, Run diparkir |
 | Bantuan | Panel samping | Bantuan | Cara kerja AI-DLC |
 
@@ -606,13 +606,14 @@ Pengguna dapat menyaring Beranda per project. Semua angka dihitung dari log keja
 - **Tab Anggota:** tambah atau keluarkan anggota, atur peran, tandai tidak di tempat dan delegasi, peringatan bila syarat minimal (bagian 4.3) tidak terpenuhi.
 - **Tab Pengaturan** (Admin project): SLA keputusan (bawaan 24 jam lalu 24 jam), daftar path high-risk dan batas ukuran jalur ringan, kebijakan project yang boleh berbeda dari kebijakan organisasi.
 
-#### Request baru (panel samping)
+#### Request baru (modal)
 
-Dibuka dari tombol **+ Request baru** di mana saja:
+Keputusan pemilik (Alvien, 17 Des 2026, mockup `.superpowers/scratch/review/request-baru-modal.png`): request dibuat sesederhana mungkin; pengguna cukup menceritakan yang ingin dibuat. Dibuka dari tombol **+ Request baru** di mana saja sebagai modal di tengah layar (komponen dialog yang ada), tingginya mengikuti isi, dua langkah:
 
-1. Pilih project dan **jenis request** (perbaikan bug, fitur baru, perubahan kecil, lainnya).
-2. Pertanyaan klarifikasi **satu per langkah** sesuai jenisnya (apa yang terjadi, apa yang diharapkan, siapa yang terdampak), dengan contoh jawaban yang baik.
-3. **Periksa sebelum kirim:** ringkasan jawaban, hasil triage (jalur ringan atau penuh dan aturan rubrik yang menentukannya), gate yang akan dilalui, dan siapa yang akan memutuskan. Setiap jawaban dapat diubah sebelum dikirim.
+1. **Ceritakan:** project (bawaan: project yang sedang dibuka, dapat diganti), satu kotak teks besar "Apa yang ingin dibuat atau diperbaiki?" untuk diceritakan dengan kata sendiri, dan **lampiran dokumen opsional** (misalnya PRD, spec, atau screenshot). Jenis request tidak ditanyakan; dibaca dari teks dan dapat diubah di langkah 2. Tidak ada pertanyaan lanjutan di formulir: bila ada yang kurang jelas, agent bertanya lewat kartu pertanyaan agent.
+2. **Periksa sebelum kirim:** project, teks request, dokumen, dan jenis yang terbaca, masing-masing dapat diubah; hasil triage (jalur ringan atau penuh dan aturan rubrik yang menentukannya), gate yang akan dilalui, dan siapa yang akan memutuskan.
+
+Menutup modal saat sudah ada isi meminta konfirmasi dulu. Lampiran: PDF, Word, Markdown, dan gambar; batas ukuran dan jumlah [TBD]. Isi lampiran adalah masukan tak tepercaya seperti teks request: agent membacanya sebagai data, bukan perintah. Di mode simulasi lampiran hanya disimpan dan tampil di tab Artefak; agent membacanya setelah mesin agent nyata terpasang.
 
 #### Detail run `/aidlc/requests/[id]`
 
@@ -708,7 +709,7 @@ Setiap gerak menceritakan kejadian nyata di log run (`docs/working-agreement.md`
 - Counter retry atau rework berdenyut saat bertambah.
 - Kartu run berpindah kolom di papan pipeline saat tahapnya berubah, termasuk ke kolom Diparkir.
 - Item baru di Inbox berkedip sekali saat gate mulai menunggu.
-- Chip jalur di Request baru berganti (Ringan atau Penuh) saat hasil triage berubah.
+- Chip jalur di langkah periksa Request baru berganti (Ringan atau Penuh) saat hasil triage berubah.
 - Di mode jaring, partikel bergerak di garis saat artefak diserahkan, dan simpul manusia berdenyut saat gilirannya tiba.
 
 ### 12.9 Perubahan dari implementasi awal (`apps/web/src/features/aidlc/`)
@@ -1095,7 +1096,7 @@ Prioritas: M = Must, S = Should, C = Could.
 | FR-UI-28 | Keputusan multi-orang | M | Keputusan tampil untuk semua anggota berwenang; setiap G2, termasuk high-risk, diputuskan satu Approver; satu penolakan menghentikan dengan alasan wajib; aksi kedua setelah keputusan mendapat pesan siapa yang sudah memutuskan |
 | FR-UI-29 | Persetujuan terikat versi | M | Persetujuan G1 gugur bila Goal Baseline berubah; persetujuan G2 gugur bila commit berubah |
 | FR-UI-30 | Delegasi dan eskalasi | S | Anggota dapat mendelegasikan peran untuk periode tertentu; keputusan melewati SLA dieskalasi ke Admin project tanpa persetujuan otomatis |
-| FR-UI-31 | Request baru bertahap | M | Panel Request baru: jenis, pertanyaan satu per langkah, lalu periksa sebelum kirim dengan hasil triage, gate, dan pemutus |
+| FR-UI-31 | Request baru sederhana | M | Modal Request baru dua langkah: cerita bebas dengan lampiran dokumen opsional, lalu periksa sebelum kirim dengan jenis yang terbaca, hasil triage, gate, dan pemutus |
 | FR-UI-32 | Detail run empat tab | M | Kartu Keputusan di atas tab; tab Ringkasan, Alur, Aktivitas, Artefak; biaya di panel kanan |
 | FR-UI-33 | Transparansi berlapis | M | Setiap run punya lapis L1 sampai L4 (bagian 12.0); bukti sistem dan penjelasan agent diberi tanda berbeda; kartu kegagalan berisi enam baris |
 | FR-UI-22 | Kantor 3D: fallback (dibangun paling akhir) | C | Dengan `prefers-reduced-motion` atau tanpa WebGL, tampil ilustrasi statis per tahap dengan narasi yang sama |
