@@ -1,0 +1,40 @@
+import { POLICY, type Policy, type RunState } from "./run";
+
+/**
+ * The AI recommendation on a decision card, stage 1 (decision 24): a pure rule over what the run and its checks already
+ * say, never a new agent call and never the word of the agent that did the work. It never recommends reject or close,
+ * says nothing on a high-risk run, and has nothing to say on G1 or a question yet (null: no box at all). When it holds
+ * back, `because` says why, so the card can say it in words.
+ */
+export type RecommendGate = "g1" | "g2" | "answer" | "parked";
+/** The G2 checks the card shows ("N of N checks passed"); a missing one means no recommendation. */
+export interface G2Checks { ci: boolean; qaAllMet: boolean; safety: boolean; lockedUnchanged: boolean; configUnchanged: boolean }
+export type RecommendWhy =
+  | "allChecks" | "replanFresh" | "replanCi" | "resumeRetry"
+  | "checkFailed" | "checksMissing" | "highRisk" | "noReplanLeft" | "personCall";
+export type Recommendation = { choice: "approve" | "resume" | "replan"; because: RecommendWhy } | { choice: null; because: RecommendWhy };
+
+const CHECK_KEYS: readonly (keyof G2Checks)[] = ["ci", "qaAllMet", "safety", "lockedUnchanged", "configUnchanged"];
+const RESUME: readonly string[] = ["inconclusive", "changed", "g1Timeout", "g2Timeout", "questionTimeout"];
+const REPLAN: readonly string[] = ["qaLimit", "reworkRequestLimit"];
+
+export function recommend(i: { gate: RecommendGate; run: RunState; checks?: Partial<G2Checks> | null; policy?: Policy }): Recommendation | null {
+  const { gate, run: r, policy = POLICY } = i;
+  if (gate === "g1" || gate === "answer") return null;
+  if (r.triage?.risk === "High") return { choice: null, because: "highRisk" };
+  if (gate === "g2") {
+    const c = i.checks;
+    if (!c || CHECK_KEYS.some((k) => typeof c[k] !== "boolean")) return { choice: null, because: "checksMissing" };
+    if (r.verdict !== "PASS" || CHECK_KEYS.some((k) => !c[k])) return { choice: null, because: "checkFailed" };
+    return { choice: "approve", because: "allChecks" };
+  }
+  const replanLeft = r.triage?.path === "full" && r.replans < policy.replan;
+  const replan = (because: RecommendWhy): Recommendation => (replanLeft ? { choice: "replan", because } : { choice: null, because: "noReplanLeft" });
+  const cause = r.parkCause;
+  if (cause && RESUME.includes(cause)) return { choice: "resume", because: "resumeRetry" };
+  if (cause && REPLAN.includes(cause)) return replan("replanFresh");
+  if (cause === "blocked" && (r.blockedBy === "spec" || r.blockedBy === "scope")) return replan("replanFresh");
+  // CI limit: one more try with the limits reset first; after an earlier resume (the totals outran the counter), a new plan.
+  if (cause === "ciLimit") return r.totals.ci <= r.ci ? { choice: "resume", because: "resumeRetry" } : replan("replanCi");
+  return { choice: null, because: "personCall" };
+}
