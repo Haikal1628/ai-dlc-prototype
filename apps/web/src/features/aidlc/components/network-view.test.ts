@@ -1,0 +1,56 @@
+import { createElement as h } from "react";
+import { describe, expect, it } from "vitest";
+import type { Limit, Step, StepKey } from "@starterkit/shared/aidlc/run";
+import { networkOf, type Network } from "../network";
+import { NetworkView } from "./network-view";
+import { RunFlow } from "./run-flow";
+import { both } from "./render.test-util";
+
+const KEYS: StepKey[] = ["request", "triage", "planning", "g1", "building", "ci", "qa", "verified", "g2", "merge"];
+const steps = (at: StepKey): Step[] => KEYS.map((key, i) => ({ key, label: key, actor: "Orchestrator", state: i < KEYS.indexOf(at) ? "done" : i === KEYS.indexOf(at) ? "current" : "todo" }));
+const L = { ci: { used: 1, max: 2 }, rework: { used: 0, max: 2 }, replan: { used: 0, max: 1 } } satisfies Record<string, Limit>;
+const none = () => {};
+const view = (network: Network) => both(h(NetworkView, { network, now: "The fix goes to CI. CI round 1 of 2.", cost: { spentUsd: 0.18, capUsd: 1 }, parked: 0, onSeeWork: none }));
+
+describe("network view", () => {
+  it("each desk is a button whose name says who, the state and the counter; the desk at work is selected in the panel", () => {
+    const { en, id } = view(networkOf(steps("ci"), L));
+    expect(en).toContain('aria-label="CI (system), working, CI round 1 of 2"');
+    expect(en).toContain('aria-label="Software Engineer, done, Rework round 0 of 2"');
+    expect((en.match(/<button[^>]*data-desk=/g) ?? []).length).toBe(7);
+    expect(en).toMatch(/data-desk="ci"[^>]*aria-pressed="true"/);
+    expect(en).toContain("The fix goes to CI. CI round 1 of 2.");
+    expect(en).toContain("$0.18 of the $1.00 run cap");
+    expect(en).toContain(">See the work<");
+    expect(id).toContain(">Intip pekerjaan<");
+    expect(id).toContain("CI (sistem), bekerja, Putaran CI 1 dari 2");
+  });
+
+  it("the legend says every mark in words, that the system runs the handoffs, and how many runs are parked", () => {
+    const { en, id } = view(networkOf(steps("building"), L));
+    for (const w of ["Done", "Working", "Waiting", "Not yet", "Not assigned", "Handoffs are run by the system · Parked 0"]) expect(en).toContain(w);
+    expect(id).toContain("Serah terima diatur otomatis oleh sistem · Diparkir 0");
+    // No Orchestrator desk, ever.
+    expect(en).not.toContain("Orchestrator");
+  });
+
+  it("an unassigned desk is drawn, named as costing nothing, and has no See the work", () => {
+    const n: Network = { columns: [[{ id: "owner", role: "Owner", kind: "person", state: "done" }], [{ id: "db", role: "Database", kind: "agent", state: "unassigned" }]] };
+    const out = both(h(NetworkView, { network: n, now: "", cost: { spentUsd: 0, capUsd: 1 }, parked: 0, initial: "db", onSeeWork: none })).en;
+    expect(out).toContain('aria-label="Database Engineer, not assigned, no cost"');
+    expect(out).toContain("Not called on this run, so it costs nothing.");
+    expect(out).not.toContain(">See the work<");
+  });
+});
+
+describe("run flow", () => {
+  it("one meta line under the title, the Now sentence, and Stepper as the default view", () => {
+    const { en, id } = both(h(RunFlow, { title: "Add a date filter", runRef: "RUN-142", project: "Tasks app", light: false, now: "The fix goes to CI.", steps: steps("ci"), limits: L, cost: { spentUsd: 0.18, capUsd: 1 }, parked: 0, onSeeWork: none }));
+    expect(en).toMatch(/<h2[^>]*>Add a date filter<\/h2><p[^>]*><span class="font-mono">RUN-142<\/span>/);
+    expect(en).toContain("Full path");
+    expect(en).toMatch(/role="radio"[^>]*aria-checked="true"[^>]*>.*Stepper/s);
+    expect(en).not.toContain("data-desk=");
+    expect(id).toContain("Sekarang");
+    expect(id).toContain("Jaring");
+  });
+});

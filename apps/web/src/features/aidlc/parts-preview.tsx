@@ -13,6 +13,7 @@ import { EvidenceBundle, type EvidenceItem } from "./components/evidence";
 import { ActivityRow, NeedsActionCard, ProjectCard } from "./components/cards";
 import { KillSwitchBanner, NarrowBanner } from "./components/banners";
 import { HomeTiles } from "./components/home-tiles";
+import { NetworkSections } from "./network-preview";
 import { blockWords, errorWords, failureWords } from "./localize";
 
 /**
@@ -123,6 +124,7 @@ function Parts() {
           <ActivityRow actor="CI" title="CI failed (1/2)" text="" at={NOW - 2 * H} now={NOW} originalOpen />
         </ul>
       </Section>
+      <NetworkSections parkedWhat={failure.what} />
       <Section title="Generic parts (design system)">
         <div className="flex flex-wrap items-center gap-6"><LimitCounter label={t("limit.ci")} used={1} max={3} text={t("count.ci", { used: 1, max: 3 })} /><LimitCounter label={t("limit.rework")} used={2} max={2} text={t("count.rework", { used: 2, max: 2 })} /></div>
       </Section>

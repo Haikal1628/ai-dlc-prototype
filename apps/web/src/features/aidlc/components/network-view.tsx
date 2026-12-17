@@ -1,0 +1,214 @@
+"use client";
+import { useLayoutEffect, useRef, useState } from "react";
+import { DUR, usePrefersReducedMotion } from "@starterkit/ui/motion";
+import { formatMinor } from "@starterkit/ui/lib/format";
+import { cn } from "@starterkit/ui/lib/cn";
+import { Button } from "@starterkit/ui/ui/button";
+import { Icon, type IconData } from "@starterkit/ui/ui/icon";
+import {
+  ActiveUserIcon, AllowlistIcon, ColumnChartIcon, CommandsIcon, CommitIcon, ComponentsIcon, DiskIcon, GaugeIcon, InfraIcon,
+  InsightIcon, InvestigateIcon, SecureIcon, SurfacesIcon,
+} from "@starterkit/ui/ui/icons";
+import { deskCountText, deskName, deskRole, deskStateText, edgesOf, type Desk, type DeskRole, type DeskState, type Edge, type Network } from "../network";
+import { useT } from "../i18n/lang";
+
+const ICON: Record<DeskRole, IconData> = {
+  Owner: ActiveUserIcon, Planner: InsightIcon, Builder: CommandsIcon, CI: AllowlistIcon, QA: InvestigateIcon, Verified: CommitIcon,
+  Approver: SecureIcon, BA: ColumnChartIcon, UIUX: SurfacesIcon, Frontend: ComponentsIcon, Backend: InfraIcon, Database: DiskIcon, DevOps: GaugeIcon,
+};
+/** The state's mark: a filled dot for done and working, a ring for waiting, none for the rest; always beside its words. */
+const MARK: Partial<Record<DeskState, string>> = {
+  done: "bg-healthy-mark", working: "bg-progress-mark", waiting: "border border-degraded-ink", stopped: "bg-down-mark",
+};
+const INK: Record<DeskState, string> = {
+  done: "text-healthy-ink", working: "text-progress-ink", waiting: "text-degraded-ink", stopped: "text-down-ink", todo: "text-fg-3", skipped: "text-fg-3", unassigned: "text-fg-3",
+};
+const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const NOW: readonly DeskState[] = ["working", "waiting", "stopped"];
+
+function Mark({ state }: { state: DeskState }) {
+  const m = MARK[state];
+  return m ? <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", m)} /> : null;
+}
+
+function DeskButton({ desk, selected, onSelect }: { desk: Desk; selected: boolean; onSelect: (id: string) => void }) {
+  const t = useT();
+  const quiet = desk.state === "unassigned" || desk.state === "skipped";
+  const count = deskCountText(t, desk);
+  return (
+    <button
+      type="button" data-desk={desk.id} data-state={desk.state} aria-label={deskName(t, desk)} aria-pressed={selected} onClick={() => onSelect(desk.id)}
+      className={cn(
+        "flex w-full min-w-0 items-center gap-2.5 rounded-lg border bg-card p-2.5 text-left transition-[border-color,box-shadow] duration-(--dur-fast)",
+        "outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-primary",
+        quiet ? "border-dashed border-line-strong bg-transparent" : "border-line shadow-xs",
+        desk.state === "working" && "border-progress-ink",
+        selected && "ring-2 ring-primary",
+      )}
+    >
+      <span aria-hidden="true" className={cn("flex size-8 shrink-0 items-center justify-center rounded-md", quiet ? "bg-tray text-fg-4" : "bg-tray text-fg-2")}>
+        <Icon icon={ICON[desk.role]} size={16} />
+      </span>
+      <span className="grid min-w-0 gap-0.5">
+        <span className={cn("truncate text-body-sm font-medium", quiet ? "text-fg-3" : "text-fg")}>{deskRole(t, desk)}</span>
+        <span className={cn("flex min-w-0 items-center gap-1.5 text-caption", INK[desk.state])}>
+          <Mark state={desk.state} />
+          <span className="truncate">{upper(deskStateText(t, desk))}{count ? ` · ${count}` : ""}</span>
+        </span>
+      </span>
+    </button>
+  );
+}
+
+type Path = Edge & { d: string };
+/** Each edge's path from the desks' boxes, relative to the diagram's box. */
+function pathsFrom(el: HTMLElement, edges: readonly Edge[]): Path[] {
+  const o = el.getBoundingClientRect();
+  const at = (id: string) => el.querySelector<HTMLElement>(`[data-desk="${id}"]`)?.getBoundingClientRect();
+  return edges.flatMap((e) => {
+    const a = at(e.from), b = at(e.to);
+    if (!a || !b) return [];
+    if (e.vertical) {
+      const x = a.left + a.width / 2 - o.left;
+      return [{ ...e, d: `M ${x} ${a.bottom - o.top} L ${x} ${b.top - o.top}` }];
+    }
+    const x1 = a.right - o.left, y1 = a.top + a.height / 2 - o.top, x2 = b.left - o.left, y2 = b.top + b.height / 2 - o.top, m = (x2 - x1) / 2;
+    return [{ ...e, d: `M ${x1} ${y1} C ${x1 + m} ${y1}, ${x2 - m} ${y2}, ${x2} ${y2}` }];
+  });
+}
+
+/**
+ * The edges as paths, measured from where the desks sit: when the diagram's box first gets its size and whenever it
+ * changes (the observer reports once on observe), and again when the edges themselves change (`key`).
+ */
+function useEdgePaths(box: React.RefObject<HTMLDivElement | null>, edges: readonly Edge[]): Path[] {
+  const [paths, setPaths] = useState<Path[]>([]);
+  const latest = useRef(edges);
+  const key = edges.map((e) => `${e.from}>${e.to}:${e.state}`).join("|");
+  useLayoutEffect(() => {
+    latest.current = edges;
+  });
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setPaths(pathsFrom(el, latest.current)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [box, key]);
+  return paths;
+}
+
+const STROKE: Record<Edge["state"], string> = { done: "stroke-fg-4", active: "stroke-progress-ink", todo: "stroke-line-strong" };
+
+function Edges({ paths }: { paths: readonly Path[] }) {
+  const reduced = usePrefersReducedMotion();
+  return (
+    <svg aria-hidden="true" className="pointer-events-none absolute inset-0 size-full overflow-visible">
+      {paths.map((p) => (
+        <path key={`${p.from}-${p.to}`} d={p.d} fill="none" data-edge={p.state} className={STROKE[p.state]}
+          strokeWidth={p.state === "active" ? 2 : p.state === "done" ? 1.5 : 1} strokeDasharray={p.state === "todo" ? "3 4" : undefined} />
+      ))}
+      {/* One dot travels the handoff in progress; under reduced motion it is not drawn (the colour and the words say it). */}
+      {!reduced && paths.filter((p) => p.state === "active").map((p) => (
+        <circle key={`dot-${p.from}-${p.to}`} r={3.5} className="fill-progress-ink">
+          <animateMotion dur={`${DUR.flash}s`} repeatCount="indefinite" path={p.d} />
+        </circle>
+      ))}
+    </svg>
+  );
+}
+
+export interface DeskDetail { doing?: string; last?: string }
+
+function Panel({ desk, network, edges, now, cost, details, onSeeWork }: {
+  desk: Desk; network: Network; edges: readonly Edge[]; now: string; cost: { spentUsd: number; capUsd: number };
+  details: Readonly<Record<string, DeskDetail>>; onSeeWork: (id: string) => void;
+}) {
+  const t = useT();
+  const all = network.columns.flat();
+  const name = (id: string) => { const d = all.find((x) => x.id === id); return d ? deskRole(t, d) : id; };
+  const from = edges.filter((e) => e.to === desk.id).map((e) => name(e.from));
+  const to = edges.filter((e) => e.from === desk.id).map((e) => name(e.to));
+  const usd = (n: number) => "$" + formatMinor(BigInt(Math.round(n * 100)), 2);
+  const count = deskCountText(t, desk);
+  const doing = details[desk.id]?.doing ?? (NOW.includes(desk.state) ? now : t(`net.doing.${desk.state as "done"}`));
+  const rows: [string, string][] = [
+    [t("net.panel.from"), from.join(", ") || t("net.panel.nobody")],
+    [t("net.panel.to"), to.join(", ") || t("net.panel.nobody")],
+    [t("net.panel.cost"), t("net.panel.costOf", { spent: usd(cost.spentUsd), cap: usd(cost.capUsd) })],
+  ];
+  return (
+    <aside aria-live="polite" className="grid content-start gap-3 rounded-lg border border-line bg-card p-4 shadow-xs">
+      <div className="grid gap-1">
+        <h3 className="text-title-sm text-fg">{deskRole(t, desk)}</h3>
+        <p className={cn("flex items-center gap-1.5 text-body-sm", INK[desk.state])}><Mark state={desk.state} />{upper(deskStateText(t, desk))}{count ? ` · ${count}` : ""}</p>
+      </div>
+      <p className="text-body text-fg">{doing}</p>
+      {desk.state !== "unassigned" && (
+        <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-md bg-tray p-3 text-body-sm">
+          {rows.map(([k, v]) => <div key={k} className="contents"><dt className="text-fg-3">{k}</dt><dd className="m-0 text-fg">{v}</dd></div>)}
+        </dl>
+      )}
+      {desk.state !== "unassigned" && (
+        <div className="grid gap-1">
+          <p className="text-caption font-medium text-fg-3">{t("net.panel.last")}</p>
+          <p className="text-body-sm text-fg-2">{details[desk.id]?.last ?? t("net.panel.none")}</p>
+        </div>
+      )}
+      {desk.state !== "unassigned" && desk.state !== "skipped" && <Button onClick={() => onSeeWork(desk.id)}>{t("net.panel.seeWork")}</Button>}
+    </aside>
+  );
+}
+
+function Legend({ parked }: { parked: number }) {
+  const t = useT();
+  const item = (mark: React.ReactNode, text: string) => <li className="flex items-center gap-1.5">{mark}{text}</li>;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-caption text-fg-3">
+      <p className="m-0">{t("net.legend.system")} · {t("net.legend.parked", { n: parked })}</p>
+      <ul aria-label={t("net.legend.label")} className="m-0 flex list-none flex-wrap items-center gap-x-4 gap-y-1 p-0">
+        {item(<Mark state="done" />, t("net.legend.done"))}
+        {item(<Mark state="working" />, t("net.legend.working"))}
+        {item(<Mark state="waiting" />, t("net.legend.waiting"))}
+        {item(<span aria-hidden="true" className="w-4 border-t border-dashed border-line-strong" />, t("net.legend.todo"))}
+        {item(<span aria-hidden="true" className="size-2.5 rounded-xs border border-dashed border-line-strong" />, t("net.legend.unassigned"))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * The network view (PRD §12.10, decision 22): desks that widen left to right, handoffs as curves between neighbouring
+ * columns and short links down the verification column, one moving dot on the handoff in progress, the selected desk's
+ * panel on the right, the legend under it. Edges are aria-hidden: each desk is a button whose name says its state.
+ */
+export function NetworkView({ network, now, cost, parked, details = {}, initial, onSeeWork }: {
+  network: Network; now: string; cost: { spentUsd: number; capUsd: number }; parked: number;
+  details?: Readonly<Record<string, DeskDetail>>; initial?: string; onSeeWork: (id: string) => void;
+}) {
+  const t = useT();
+  const box = useRef<HTMLDivElement>(null);
+  const edges = edgesOf(network);
+  const paths = useEdgePaths(box, edges);
+  const all = network.columns.flat();
+  const first = initial ?? all.find((d) => NOW.includes(d.state))?.id ?? all[0]?.id;
+  const [selected, setSelected] = useState(first);
+  const desk = all.find((d) => d.id === selected) ?? all[0];
+  const last = network.columns.length - 1;
+  return (
+    <section aria-label={t("net.label")} className="grid gap-4">
+      <div className="flex min-w-0 gap-6">
+        <div ref={box} className="relative grid min-w-0 flex-1 grid-cols-4 items-center gap-x-10 py-4">
+          <Edges paths={paths} />
+          {network.columns.map((col, i) => (
+            <div key={i} className={cn("relative flex min-w-0 flex-col", i === last ? "gap-5" : "gap-3")}>
+              {col.map((d) => <DeskButton key={d.id} desk={d} selected={d.id === desk?.id} onSelect={setSelected} />)}
+            </div>
+          ))}
+        </div>
+        {desk && <div className="w-64 shrink-0"><Panel desk={desk} network={network} edges={edges} now={now} cost={cost} details={details} onSeeWork={onSeeWork} /></div>}
+      </div>
+      <Legend parked={parked} />
+    </section>
+  );
+}
