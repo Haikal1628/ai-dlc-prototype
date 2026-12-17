@@ -1,6 +1,7 @@
 import { isTaskBookkeeping, type Task } from "@starterkit/shared/aidlc/tasks";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { Actor } from "@starterkit/shared/aidlc/run";
+import { isDocRole } from "./doc-model";
 
 /**
  * See the work (PRD 12.11, 0.59), the Software Engineer and QA Automation views: everything here is read from the run's
@@ -92,7 +93,8 @@ export type WorkSummary =
  * when none is left, else the agent's latest step, as under way (live) or last; null before the agent did anything.
  */
 export function workSummary(events: readonly RunEvent[], actor: Actor, live: boolean): WorkSummary | null {
-  const tasks = workTasks(events);
+  // The task list is the Builder's plan of work; a document role's sentence is its own latest step.
+  const tasks = isDocRole(actor) ? null : workTasks(events);
   if (tasks) return tasks.current < 0 ? { kind: "done", total: tasks.items.length } : { kind: "task", n: tasks.current + 1, total: tasks.items.length, title: tasks.items[tasks.current]!.title };
   const headline = workStatus(events, actor)?.headline;
   return headline ? { kind: live ? "live" : "last", headline } : null;

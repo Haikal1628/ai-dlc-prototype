@@ -42,6 +42,11 @@ describe("isTaskBookkeeping: a Builder's tick of its run's tasks.md is bookkeepi
 
 describe("the tasks field on an event (v4)", () => {
   const base = { run: 1, seq: 9, at: 0, actor: "Orchestrator", source: "system", basis: "evidence", kind: "step", title: "Task list updated", text: "", policyVersion: "p" };
+  it("a doc (PRD 0.61) parses on v4 as a string; refused on an older line or when not a string", () => {
+    expect(parseEvent({ ...base, kind: "edit", v: 4, file: ".aidlc/runs/1/plan.md", doc: "# Plan" })?.doc).toBe("# Plan");
+    expect(parseEvent({ ...base, kind: "edit", v: 3, file: ".aidlc/runs/1/plan.md", doc: "# Plan" })).toBeNull();
+    expect(parseEvent({ ...base, kind: "edit", v: 4, file: ".aidlc/runs/1/plan.md", doc: 3 })).toBeNull();
+  });
   it("parses on a v4 line within the caps; refused on an older line or past the caps", () => {
     const tasks = [{ title: "A", done: true }, { title: "B", done: false }];
     expect(parseEvent({ ...base, v: EVENT_SCHEMA_VERSION, tasks })?.tasks).toEqual(tasks);

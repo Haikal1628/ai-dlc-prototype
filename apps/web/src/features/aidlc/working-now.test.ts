@@ -10,11 +10,12 @@ const row = (id: string, run: RunState, title = "Export invoices"): AidlcRequest
   ({ id, number: 3, title, projectName: "Billing", spaceId: "s", projectId: "p", run }) as unknown as AidlcRequestRowDto;
 
 describe("workingNow: one item per request, the agent whose turn it is", () => {
-  it("lists the agent at work in each running request; one whose view is not built yet is left out for now", () => {
+  it("lists the agent at work in each running request; a stage with no agent at work (a gate) is left out", () => {
     const items = workingNow([row("a", at("building")), row("b", at("building", "TestAutomation"), "Fix the date"), row("c", at("planning")), row("d", at("g1"))]);
     expect(items).toEqual([
       { runId: "a", number: 3, title: "Export invoices", projectName: "Billing", actor: "Builder" },
       { runId: "b", number: 3, title: "Fix the date", projectName: "Billing", actor: "TestAutomation" },
+      { runId: "c", number: 3, title: "Export invoices", projectName: "Billing", actor: "Planner" },
     ]);
   });
 });

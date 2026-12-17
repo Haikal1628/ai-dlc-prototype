@@ -354,7 +354,7 @@ export class Engine {
     this.push(s, "Orchestrator", "gate", g.ok ? "Gate passed" : "Gate refused", g.ok ? `${g.files.length} files, ${g.lines} lines.` : g.reason);
     if (!g.ok) { s.run = gateFailed(r, g.reason, now, meter, actor); return; }
     // PRD 0.59: each edit carries its redacted, capped diff where it may be shown (src/patch.ts), for See the work.
-    for (const p of await patchesOf(this.o.dir, base, g.files, cfg)) this.push(s, actor, "edit", `Edited ${p.file}`, "", p);
+    for (const p of await patchesOf(this.o.dir, base, g.files, cfg, { runId: r.id, actor })) this.push(s, actor, "edit", `Edited ${p.file}`, "", p);
     if (actor === "Planner" || actor === "Builder") await this.logTasks(s);
     s.handed = { agent: actor, files: g.files };
     if (actor === "Planner") {

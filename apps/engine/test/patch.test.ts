@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { git, head } from "../src/git";
-import { PATCH_CAP, PATCH_CUT, PATCH_FILES, patchesOf } from "../src/patch";
+import { DOC_CAP, DOC_CUT, PATCH_CAP, PATCH_CUT, PATCH_FILES, patchesOf } from "../src/patch";
 import { freshProject } from "./helpers";
 
 // PRD 0.59 (See the work): an edit event carries the file's real change, redacted and capped; stub-only, no agent runs.
@@ -17,6 +17,34 @@ async function changed(files: Record<string, string | Buffer>) {
   await git(dir, "add", "-A");
   return { dir, base, list: Object.keys(files) };
 }
+
+// PRD 0.61: the document roles' own documents carry their full text (`doc`), the one exception to "no .aidlc/".
+describe("the doc on an analyst role's edit event (PRD 0.61)", () => {
+  it("is the role's own document in its own run folder, full text after the gate, redacted", async () => {
+    const { dir, base, list } = await changed({ ".aidlc/runs/4/goal-baseline.md": "# Goal Baseline\n\n**Outcome:** export.\n\nsecret=JBSWY3DPEHPK3PXP\n" });
+    const [p] = await patchesOf(dir, base, list, cfg, { runId: 4, actor: "Planner" });
+    expect(p!.doc).toContain("**Outcome:** export.");
+    expect(p!.doc).toContain("secret=[redacted]");
+    expect(p!.doc).not.toContain("JBSWY3DPEHPK3PXP");
+    expect(p!.patch).toBeUndefined();
+  });
+  it("is cut at 8,000 characters with the line that says where the rest is", async () => {
+    const { dir, base, list } = await changed({ ".aidlc/runs/4/requirements.md": Array.from({ length: 900 }, (_, i) => `- need ${i}`).join("\n") });
+    const [p] = await patchesOf(dir, base, list, cfg, { runId: 4, actor: "BusinessAnalyst" });
+    expect(DOC_CAP).toBe(8000);
+    expect(p!.doc!.endsWith(`\n${DOC_CUT}`)).toBe(true);
+    expect(p!.doc!.length).toBeLessThanOrEqual(DOC_CAP + DOC_CUT.length + 1);
+  });
+  it("is never on another .aidlc file, another run's or another role's document, or code", async () => {
+    const { dir, base, list } = await changed({
+      ".aidlc/runs/4/tasks.md": "- [ ] A\n", ".aidlc/runs/4/notes.md": "x\n", ".aidlc/project.json": "{}\n",
+      ".aidlc/runs/5/plan.md": "# Plan\n", ".aidlc/runs/4/design.md": "# Design\n", "src/date.js": "export const a = 1;\n",
+    });
+    const out = await patchesOf(dir, base, list, cfg, { runId: 4, actor: "Planner" });
+    expect(out.every((x) => x.doc === undefined)).toBe(true);
+    expect(out.find((x) => x.file === "src/date.js")!.patch).toContain("+export const a = 1;");
+  });
+});
 
 describe("the patch on a Builder's edit event (PRD 0.59)", () => {
   it("is the file's unified diff against the base, redacted the way the log is", async () => {

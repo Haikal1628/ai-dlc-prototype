@@ -13,8 +13,9 @@ import { ACTORS, AGENTS, CAUSED_BY, CONDITIONAL_AGENTS, ROSTER_REASONS, SEVERITI
  * (`handoff`) and the Security Engineer's findings (`security`). v2 lines are still read: a run without a list uses the
  * three core roles by its path.
  * v4 (PRD 0.59, See the work): a Builder's edit may carry `patch`, the file's unified diff against the run's base, and an
- * Orchestrator step `tasks`, the plan's checklist from tasks.md; both redacted and capped by the engine. v1 to v3 lines
- * are still read; one of them carrying either is not.
+ * Orchestrator step `tasks`, the plan's checklist from tasks.md, and (PRD 0.61) a document role's edit of its own run
+ * document `doc`, its full text; all redacted and capped by the engine. v1 to v3 lines are still read; one of them
+ * carrying any of these is not.
  */
 export const EVENT_SCHEMA_VERSION = 4;
 /** `queue`: the run waited for a free run slot (a cap on concurrent runs across projects). */
@@ -53,6 +54,8 @@ export interface RunEvent {
   file?: string;
   /** v4: the edit's unified diff (redacted, at most 4,000 characters); absent for a binary, locked or secret-looking file. */
   patch?: string;
+  /** v4 (PRD 0.61): a document role's own document in its run folder, full text after the gate, redacted, capped at 8,000. */
+  doc?: string;
   /** v4: the plan's checklist from tasks.md, logged when it changed (at most 30 items, 140 characters each, redacted). */
   tasks?: Task[];
   /** A command run by the Builder or CI, and its exit code. */
@@ -129,7 +132,7 @@ export function parseEvent(x: unknown): RunEvent | null {
   if (typeof e.title !== "string" || typeof e.text !== "string" || typeof e.policyVersion !== "string") return null;
   const actor = e.actor as Actor, kind = e.kind as EventKind;
   // What v3 added never appears on an older line: a v2 line naming a new agent or carrying a list is not a v2 line.
-  if (e.v !== EVENT_SCHEMA_VERSION && (e.patch !== undefined || e.tasks !== undefined)) return null;
+  if (e.v !== EVENT_SCHEMA_VERSION && (e.patch !== undefined || e.tasks !== undefined || e.doc !== undefined)) return null;
   if ((e.v === 1 || e.v === 2) && ((CONDITIONAL_AGENTS as readonly unknown[]).includes(actor) || e.roster !== undefined || e.handoff !== undefined || e.security !== undefined)) return null;
   if (e.v !== 1 && (e.source !== sourceOf(actor) || e.basis !== basisOf(actor, kind))) return null;
   const out: EventInput = { run: e.run, seq: e.seq, at: e.at, actor, kind, title: e.title, text: e.text, policyVersion: e.policyVersion };
@@ -138,6 +141,10 @@ export function parseEvent(x: unknown): RunEvent | null {
     const tasks = validTasks(e.tasks);
     if (!tasks) return null;
     out.tasks = tasks;
+  }
+  if (e.doc !== undefined) {
+    if (typeof e.doc !== "string") return null;
+    out.doc = e.doc;
   }
   if (e.patch !== undefined) {
     if (typeof e.patch !== "string") return null;

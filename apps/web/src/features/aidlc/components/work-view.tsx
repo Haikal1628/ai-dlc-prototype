@@ -11,6 +11,8 @@ import { CodeIcon, CommandsIcon, FileIcon, LockIcon, RefreshIcon, TimeIcon } fro
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
 import { RoleAvatar } from "./role-avatar";
+import { DocColumns, type WorkReading } from "./doc-view";
+import { isDocRole } from "../doc-model";
 import { titleWords } from "../localize";
 import { PRACTICE_NAME, PRACTICE_PATCH, patchLines, plainHeadline, workCommands, workFiles, workStatus, workSummary, workTasks, type PatchLine, type WorkFile, type WorkSummary, type WorkTasks } from "../work-model";
 
@@ -35,6 +37,8 @@ type Props = {
   limits: { rework: Limit }; practice: boolean; live: boolean; now: number;
   /** Summary only (in the URL): the header, the rail and one sentence; `onSummary` turns it on or off. */
   summary: boolean; onSummary: (on: boolean) => void;
+  /** The document view's right column (PRD 0.61): the request and the question to the requester. */
+  reading?: WorkReading;
 };
 
 /**
@@ -43,7 +47,7 @@ type Props = {
  * system ran, and the status bar. Every part reads the run's events; each says when it fills while it is empty.
  * Patches are text in React nodes only, never HTML (AGENTS §3).
  */
-export function WorkBody({ actor, events, steps, limits, practice, live, now, summary, onSummary }: Props) {
+export function WorkBody({ actor, events, steps, limits, practice, live, now, summary, onSummary, reading }: Props) {
   const t = useT();
   const files = useMemo(() => workFiles(events, actor), [events, actor]);
   const commands = useMemo(() => workCommands(events).slice(-6), [events]);
@@ -59,6 +63,7 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
   const tabs = sample ? [PRACTICE_FILE] : files.filter((f) => f.patch);
   const open = (pick === PRACTICE_NAME && sample ? PRACTICE_FILE : files.find((f) => f.file === pick)) ?? (sample ? PRACTICE_FILE : files.at(-1) ?? null);
   const name = t.actor(actor);
+  const docView = isDocRole(actor);
   return (
     <div data-slot="work-body" className={cn("grid min-h-0 gap-4", summary ? "content-start" : "grid-rows-[auto_auto_minmax(0,1fr)_auto]")}>
       <header className="flex items-start gap-3">
@@ -82,7 +87,7 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
       <WorkRail steps={steps} />
       {summary ? (
         <p data-slot="work-summary" className="rounded-lg bg-card p-6 text-title-3 text-fg shadow-xs">{sentence(t, name, said)}</p>
-      ) : <>
+      ) : docView ? <DocColumns actor={actor} events={events} live={live} reading={reading ?? { title: "", requester: null, question: null, waitingFor: [] }} /> : <>
       <div className="grid min-h-0 grid-cols-[16rem_minmax(0,1fr)] gap-4">
         <aside className="grid content-start gap-5 rounded-lg bg-card p-4 shadow-xs">
           <section className="grid gap-2">
@@ -108,9 +113,9 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
           {status && now > 0 && <MetaItem tip={false} icon={TimeIcon} label={t("work.started", { time: formatTime(status.startedAt) })}>{t("work.started", { time: formatTime(status.startedAt) })}</MetaItem>}
           {status && <span className="text-body-sm text-fg-2">{t("work.spent", { dur: durText(t, status.ms) })}</span>}
           {status && <span className="text-body-sm text-fg-2">{t("work.cost", { usd: usd(status.cost) })}</span>}
-          <span className="text-body-sm text-fg-2">{t("work.tries", limits.rework)}</span>
+          {!docView && <span className="text-body-sm text-fg-2">{t("work.tries", limits.rework)}</span>}
         </MetaRow>
-        {!summary && open?.patch && (
+        {!summary && !docView && open?.patch && (
           <button type="button" onClick={() => setReplay((n) => n + 1)}
             className="inline-flex items-center gap-1.5 rounded-full bg-tray px-3 py-1.5 text-body-sm text-fg hover:bg-inset focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
             <Icon icon={RefreshIcon} size={16} className="size-4 text-fg-3" />{t("work.replay")}

@@ -77,6 +77,15 @@ describe("engine: A1 scenarios through the real engine with stub agents (PRD 11.
     expect(r).toMatchObject({ stage: "parked", parkCause: "qaLimit", reworks: 2, replans: 1 });
   });
 
+  test("PRD 0.61: the Planner's own document carries its text; its tasks.md and the acceptance test do not", async () => {
+    const { engine } = await setup("docs");
+    await drive(engine, (await engine.submit(RINA_OWNER, FULL.title, FULL.text)).id);
+    const edits = (await engine.since(1, {})).events.filter((e) => e.kind === "edit" && e.actor === "Planner");
+    expect(edits.find((e) => e.file === ".aidlc/runs/1/goal-baseline.md")?.doc).toContain("# Goal Baseline");
+    expect(edits.find((e) => e.file === ".aidlc/runs/1/tasks.md")?.doc).toBeUndefined();
+    expect(edits.filter((e) => e.file!.startsWith("test/")).every((e) => e.doc === undefined && e.patch === undefined)).toBe(true);
+  });
+
   test("the plan's task list is logged when the Planner writes tasks.md, and again only when it changes", async () => {
     const { engine } = await setup("tasks", { qa: [{ verdict: "FAIL" }], replanTicks: true });
     await drive(engine, (await engine.submit(RINA_OWNER, FULL.title, FULL.text)).id);
