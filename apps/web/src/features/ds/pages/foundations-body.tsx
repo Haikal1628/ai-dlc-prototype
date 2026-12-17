@@ -4,6 +4,7 @@ import { Brand, Panel } from "@starterkit/ui/ds";
 import { Icon } from "@starterkit/ui/ui/icon";
 import * as Icons from "@starterkit/ui/ui/icons";
 import { NewOrderMark, NewOrderWordmark } from "@/components/brand";
+import { ThemeGlyph } from "@/components/shell/theme-button";
 import { SectionTitle } from "../section-title";
 import { useHashScroll } from "../use-hash-scroll";
 
@@ -15,6 +16,18 @@ export function FoundationsSections() {
       <div id="ds-foundations" className="scroll-mt-20"><SectionTitle>Tokens</SectionTitle></div>
       <Tokens />
       <section id="ds-icons" className="scroll-mt-20"><Panel title="Icon library" description="One shared icon source. Icons accompany labels; icon-only actions have accessible names."><div className="grid grid-cols-2 gap-4 md:grid-cols-4 xl:grid-cols-6">{Object.entries(Icons).filter(([name]) => name.endsWith("Icon")).map(([name, icon]) => <div key={name} className="grid justify-items-center gap-2 rounded-md bg-tray p-3"><Icon icon={icon} className="size-5 text-fg-2" /><span className="max-w-full break-words text-center text-caption text-fg-3">{name.replace(/Icon$/, "")}</span></div>)}</div></Panel></section>
+      {/* The theme glyph (PRD 0.48): the top bar's theme button draws it; its colours are the --sun, --sun-ray, --moon
+          and --moon-star tokens, its entrance plays after a press (base.css "theme glyph"), hover turns or twinkles. */}
+      <Panel title="Theme glyph" description="The theme button's drawing: the sun in light, the moon in dark. Hover one to see its idle motion; a press on the top bar's button plays the entrance.">
+        <div className="flex flex-wrap items-center gap-6">
+          {(["sun", "moon"] as const).map((show) => (
+            <span key={show} className="grid justify-items-center gap-2 rounded-md bg-tray p-4">
+              <span className="grid size-10 place-items-center"><ThemeGlyph show={show} className="size-7 overflow-visible" /></span>
+              <span className="text-caption text-fg-3">{show === "sun" ? "Light: --sun, --sun-ray" : "Dark: --moon, --moon-star"}</span>
+            </span>
+          ))}
+        </div>
+      </Panel>
     </>
   );
 }

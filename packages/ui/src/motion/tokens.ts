@@ -27,6 +27,8 @@ export const EASE = {
   standard: [0.2, 0, 0, 1] as Bezier,
   /** Reduced-motion fades and loops. */
   linear: [0, 0, 1, 1] as Bezier,
+  /** An overshoot for one-shot entrances (the theme glyph, PRD 0.48); never a loop or a layout change. */
+  spring: [0.34, 1.56, 0.64, 1] as Bezier,
 } as const;
 /** An EASE curve as CSS text, the way tokens.css writes it. */
 export const cssEase = (b: Bezier): string => `cubic-bezier(${b.join(", ")})`;

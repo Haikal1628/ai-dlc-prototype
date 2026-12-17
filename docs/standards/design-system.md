@@ -1380,6 +1380,13 @@ Rulings recorded here:
   to the state change (`useChangeKey`) on a checkbox; a menu item's check also draws when its menu opens. Reduced
   motion: no draw. Requested by the owner (DEC-029). A `SetupChecklist` task's check draws the same way when the
   task becomes done (§5.17; its own `base.css` rule scoped to `[data-slot="setup-checklist"]`).
+- **R12, the theme glyph.** The top bar's theme button (`ThemeGlyph`, `apps/web/src/components/shell/theme-button.tsx`;
+  PRD 0.48, Alvien) draws the sun in light and the moon in dark, in the `--sun`, `--sun-ray`, `--moon` and
+  `--moon-star` tokens. Only after a press: the sun rises (`--dur-tween`, `--ease-spring`) and its eight rays draw one
+  by one (`stroke-dashoffset` over `--dur-draw`, the third stroke animation beside R11, staggered by `--stagger`) with a
+  glow pulse (`--dur-flash`); the moon swings in and its three stars pop. On hover (pointer devices) the rays turn and
+  the stars twinkle. `--ease-spring` (`EASE.spring`) is for one-shot entrances only. Reduced motion: no movement, a
+  fade on a press. Shown on `/ds/foundations`.
 ### 7.9 Component micro-interactions
 
 The behavior lives in `packages/ui/src/styles/base.css` and the shared components, so app screens and the design system pages use

@@ -155,6 +155,7 @@
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-linear: cubic-bezier(0, 0, 1, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 @layer base {
@@ -685,3 +686,38 @@ details[open]::details-content { block-size: auto; opacity: 1; }
 
 /* Filter Menu group headers follow the DS reference: an open group is quiet at rest, highlighted on interaction. */
 [data-slot="filter-menu"] [data-filter-group-trigger][data-variant="ghost"][aria-expanded="true"]:not(:hover):not(:focus-visible) { background-color: transparent; color: var(--fg); }
+
+/* theme glyph (PRD 0.48, apps/web ThemeButton): the sun in light, the moon in dark. It plays only after a press
+   ([data-enter]): the sun rises and its eight rays draw one by one (stroke-dashoffset, the §7.8 stroke-draw exception,
+   like tick-draw) with a glow pulse; the moon swings in and its three stars pop. Hover turns the rays and twinkles the
+   stars. Reduced motion: no movement, a fade on a press. */
+[data-slot="theme-glyph"] .theme-core, [data-slot="theme-glyph"] .theme-glow { fill: var(--sun); }
+[data-slot="theme-glyph"] .theme-ray { stroke: var(--sun-ray); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 4; }
+[data-slot="theme-glyph"] .theme-glow { opacity: 0; }
+[data-slot="theme-glyph"] .theme-moon-body { fill: var(--moon); }
+[data-slot="theme-glyph"] .theme-star { fill: var(--moon-star); transform-box: fill-box; transform-origin: center; }
+[data-slot="theme-glyph"] :is(.theme-sun, .theme-rays, .theme-glow, .theme-core, .theme-moon-body) { transform-origin: 12px 12px; }
+.dark [data-slot="theme-glyph"]:not([data-show]) .theme-sun, :root:not(.dark) [data-slot="theme-glyph"]:not([data-show]) .theme-moon,
+[data-slot="theme-glyph"][data-show="sun"] .theme-moon, [data-slot="theme-glyph"][data-show="moon"] .theme-sun { display: none; }
+[data-slot="theme-glyph"][data-enter] .theme-sun { animation: theme-rise var(--dur-tween) var(--ease-spring) both; }
+[data-slot="theme-glyph"][data-enter] .theme-ray { animation: theme-draw var(--dur-draw) var(--ease-out) both; animation-delay: calc(var(--dur-enter) + var(--i) * var(--stagger)); }
+[data-slot="theme-glyph"][data-enter] .theme-glow { animation: theme-glow var(--dur-flash) var(--ease-out) var(--dur-enter) both; }
+[data-slot="theme-glyph"][data-enter] .theme-moon-body { animation: theme-swing var(--dur-tween) var(--ease-spring) both; }
+[data-slot="theme-glyph"][data-enter] .theme-star { animation: theme-pop var(--dur-slow) var(--ease-spring) both; animation-delay: calc(var(--dur-enter) + var(--i) * var(--stagger) * 3); }
+@media (hover: hover) {
+  :hover > [data-slot="theme-glyph"] .theme-rays { animation: theme-spin var(--dur-flash) linear infinite; }
+  :hover > [data-slot="theme-glyph"] .theme-star { animation: theme-twinkle var(--dur-flash) ease-in-out infinite; animation-delay: calc(var(--i) * var(--dur-draw)); }
+}
+@keyframes theme-rise { from { transform: translateY(6px) rotate(-90deg) scale(0.6); opacity: 0; } }
+@keyframes theme-draw { from { stroke-dashoffset: 4; } }
+@keyframes theme-glow { from { opacity: 0.45; transform: scale(0.8); } to { opacity: 0; transform: scale(2.2); } }
+@keyframes theme-swing { from { transform: rotate(-70deg) scale(0.6); opacity: 0; } }
+@keyframes theme-pop { from { transform: scale(0); opacity: 0; } }
+@keyframes theme-spin { to { transform: rotate(45deg); } }
+@keyframes theme-twinkle { 50% { opacity: 0.35; transform: scale(0.6); } }
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="theme-glyph"] * { animation: none !important; }
+  [data-slot="theme-glyph"][data-enter] { animation: fade-in var(--dur-enter) linear both; }
+}
+[data-motion-preview="reduced"] [data-slot="theme-glyph"] * { animation: none !important; }
+/* end theme glyph */

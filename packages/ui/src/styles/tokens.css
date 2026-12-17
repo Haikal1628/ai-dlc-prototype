@@ -93,6 +93,8 @@
   /* SQL syntax (SqlEditor), after VS Code's Light+ / Dark+: text colours, each ≥ 4.5:1 on card and inset */
   --code-keyword: #0000ff; --code-string: #a31515; --code-number: #097450; --code-comment: #00720a; --code-param: #795e26;
   /* categorical chart palette — fixed order (spec §3.3, CVD-validated) */
+  /* the theme glyph (PRD 0.48): the sun and its rays, the moon and its stars; drawing colours, never text or status */
+  --sun: #f2a516; --sun-ray: #f5b73b; --moon: #c9d2ff; --moon-star: #ffe9a8;
   --chart-1: #1a7cf0;
   --chart-2: #e8690c;
   --chart-3: #0f9e86;
@@ -155,6 +157,8 @@
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-linear: cubic-bezier(0, 0, 1, 1);
+  /* an overshoot for one-shot entrances (the theme glyph, PRD 0.48), never a loop or a layout change */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   /* Text reveal (spec §7.8 R10): per piece, between two pieces, curve. CSS only: this file has no JS mirror, since
      motion/tokens.ts ships in every route's first load (the /ds/motion row is checked against these, motion-section.test.ts). */
   --reveal-dur: 700ms;
@@ -267,6 +271,7 @@
   --unknown-mark: #5d5d66;  --unknown-ink: #a8a8b1;  --unknown-soft: #2a2a2f;
   --on-crit: #1f0a07;
   --code-keyword: #569cd6; --code-string: #ce9178; --code-number: #b5cea8; --code-comment: #7ca668; --code-param: #dcdcaa;
+  --sun: #f2a516; --sun-ray: #f5b73b; --moon: #c9d2ff; --moon-star: #ffe9a8;
   --chart-1: #3a8ff5;
   --chart-2: #d9692a;
   --chart-3: #1a9c86;
