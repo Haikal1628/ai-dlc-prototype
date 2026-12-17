@@ -840,6 +840,11 @@ every table and `DataTable` has it; decoration only (`aria-hidden`): the scroll 
 - **Count badge**: 18 px pill, `--tray` (in tray: `--card`), `label` fg-2, tabular.
 - **Result chip** (sign-in Success / Failed, a pass / fail, a try's Answered / Refused): a StatusChip by meaning, as
   any status (no longer the slot 1 / slot 2 dots).
+- **No badge above a title** (Alvien, 17 Dec 2026): no badge, chip or pill sits above a page, section or card
+  title. What would go there takes another form: the record's identifiers and context go in one meta line under the
+  title (plain `text-body-sm` `fg-3` words separated by a small dot, an ID in mono, a kind as a word with a small
+  square mark); its status goes beside the title (`PageHeader` `status`) or in the meta line. A plain text label above
+  a card title (an eyebrow, such as "Your decision") is not a badge and stays allowed.
 
 #### Global result toasts
 The [UI Stacks toast](https://uistacks.dev/components/toast) is the visual and interaction reference: a raised neutral

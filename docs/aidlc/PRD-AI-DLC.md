@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Status | Draft untuk didiskusikan tim. Resmi setelah keputusan di [bagian 14](#14-keputusan-terbuka) diambil. |
-| Versi | 0.15, 17 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: nama peran dunia nyata (keputusan 19), SLA 24 jam lalu 24 jam, rubrik triage dua lapis, dua bahasa, PRD diselaraskan dengan keputusan 15, interface siap produksi dengan API dan database (keputusan 15), usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis; 0.13: mode jaring berbentuk kantor bermeja yang melebar ke samping, keputusan 22; 0.14: satu persetujuan G2 (keputusan 23), batas biaya $1 per run dan $10 per hari (keputusan 20); 0.15: mode jaring final tanpa Orchestrator tampil (keputusan 22), agent per bidang (keputusan 13), pengerjaan mesin agent oleh Haikal; batas harian sebagai status, keputusan 20) |
+| Versi | 0.15, 17 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: nama peran dunia nyata (keputusan 19), SLA 24 jam lalu 24 jam, rubrik triage dua lapis, dua bahasa, PRD diselaraskan dengan keputusan 15, interface siap produksi dengan API dan database (keputusan 15), usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis; 0.13: mode jaring berbentuk kantor bermeja yang melebar ke samping, keputusan 22; 0.14: satu persetujuan G2 (keputusan 23), batas biaya $1 per run dan $10 per hari (keputusan 20); 0.15: mode jaring final tanpa Orchestrator tampil (keputusan 22), agent per bidang (keputusan 13), pengerjaan mesin agent oleh Haikal; batas harian sebagai status, keputusan 20; tanpa badge di atas judul) |
 | Penyusun | Alvien (dengan bantuan Claude Code) |
 | Cakupan | PoC sampai **Verified PR**: arsitektur, alur, keamanan, recovery, metrik, dan interface `/aidlc` |
 | Dasar | Board FigJam V4, riset "AI-DLC Fully Agentic" (Des 2026), `prototype-html/docs/DECISIONS.md`, `prototype-html/docs/ROADMAP-AI-DLC.md`, dokumen konsep final (revisi riset Des 2026) |
@@ -501,6 +501,8 @@ Batas transparansi: transparansi tidak berarti semua orang melihat semuanya. Kod
 - Data disimpan di database lewat modul API `aidlc` (keputusan 15). Run simulasi atau demo tetap boleh ada, dan setiap layar wajib menandai sumber datanya: Simulasi, Live, atau Recorded run.
 - Teks produk **dua bahasa: Inggris dan Indonesia** (keputusan 18). Usulan: Inggris sebagai bahasa sumber yang mengikuti `docs/standards/copy-guide.md`, Indonesia sebagai terjemahan dengan glosarium sendiri. Mekanisme terjemahan dan pengecualian copy-guide dicatat di `docs/decisions.md` sebelum layar dibangun.
 
+**Tanpa badge di atas judul** (Alvien, 17 Des 2026): tidak ada badge, chip, atau pil di atas judul halaman, bagian, atau kartu. Identitas dan konteks (ID run, project, jalur) ditulis dalam satu baris meta di bawah judul, berupa teks biasa yang dipisah titik kecil; status di samping judul atau di baris meta. Aturan lengkap di `docs/standards/design-system.md` §5.8.
+
 **Perangkat: hanya desktop.** Keputusan pemilik (Alvien, 16 Des 2026): AI-DLC dipakai hanya di desktop (laptop atau PC), tidak di ponsel atau tablet. Akibatnya:
 
 - Tata letak dirancang desktop-first dengan lebar minimum [TBD, usulan 1280]. Di bawah lebar itu tampil pemberitahuan "Buka di desktop", bukan tata letak ponsel. Pengecekan lebar 390 dari aturan kerja repo tidak berlaku untuk fitur AI-DLC.
@@ -701,21 +703,23 @@ Alasan: mode jaring menunjukkan serah terima artefak dan loop retry lebih jelas 
 **Keputusan 22 (Alvien, 17 Des 2026, direvisi hari yang sama setelah meninjau mockup):** mode jaring digambar sebagai **meja kerja** (kartu dengan ikon, nama jabatan, dan satu baris status) yang **melebar dari kiri ke kanan seperti kerucut dilihat dari samping**. Tidak ada judul kolom. Orchestrator **tidak ditampilkan**: perannya membagi tugas dan mengatur serah terima tetap berjalan di belakang.
 
 ```
-                                         [UI/UX Designer]
-                                          Frontend Developer        CI (sistem)
-                     Business Analyst     Backend Developer         QA Engineer
- Product Owner ──┬── System Analyst       [Database Engineer]       Tech Lead (G2)
-                 │                        [DevOps Engineer]         Verified PR (hasil)
-                 └──────────────── satu jalur di bawah, bercabang ke tiap kolom ────────────────┘
- [ ] = meja tidak ditugaskan di run ini (contoh)
+                                        [UI/UX Designer]
+                                     ╭─ Frontend Developer ─╮       CI (sistem)
+                 ╭─ Business Analyst ┤                      ├──────╯   ┆
+ Product Owner ──┤                   ├─ Backend Developer ──╯       QA Engineer
+                 ╰─ System Analyst ──╯                                 ┆
+                                        [Database Engineer]         Tech Lead (G2)
+                                        [DevOps Engineer]              ┆
+                                                                    Verified PR (hasil)
+ [ ] = meja tidak ditugaskan di run ini (contoh)    ┆ = langkah yang belum terjadi
 ```
 
-- **Satu jalur bercabang.** Jalur keluar dari Product Owner, turun ke satu garis di bawah meja, lalu bercabang ke tiap kolom. Setiap meja yang ditugaskan tersambung dengan garis pendek ke cabang kolomnya. Garis langsung dari meja ke meja tidak digambar, karena agent tidak saling memerintah; semua serah terima diatur sistem.
+- **Kolom tersambung langsung.** Setiap meja yang ditugaskan tersambung dengan garis lengkung ke meja yang ditugaskan di kolom berikutnya: Product Owner ke analis, analis ke pelaksana, pelaksana ke CI. Di kolom verifikasi, CI, QA Engineer, Tech Lead, dan Verified PR tersambung berurutan dari atas ke bawah. Tidak ada garis yang melintang di bawah meja dan tidak ada simpul Orchestrator; serah terima tetap diatur sistem di belakang.
 - **Hanya yang ditugaskan yang tersambung.** Meja yang tidak ditugaskan di run ini digambar redup dengan garis putus-putus, label teks "Tidak ditugaskan", dan tanpa garis. Tidak ditugaskan berarti tidak dipanggil dan tidak memakan biaya (keputusan 13).
-- **Satu sorotan.** Serah terima yang sedang berlangsung berwarna aksen dengan titik yang bergerak di jalurnya; yang sudah lewat abu-abu tipis; yang belum terjadi tidak digambar.
+- **Satu sorotan.** Serah terima yang sedang berlangsung berwarna aksen dengan titik yang bergerak di garisnya; yang sudah lewat abu-abu; yang belum terjadi putus-putus tipis.
 - **Kalimat "Sekarang"** di atas jaring menjelaskan posisi run dalam satu kalimat, misalnya "Perbaikan dari Backend Developer diteruskan ke CI. Percobaan CI 1 dari 2."
 - **Kejadian oleh sistem tetap terlihat.** Karena Orchestrator tidak tampil, keputusan yang diambil sistem (memarkir run, memindah jalur ringan ke penuh, batas biaya tercapai, kill switch) ditulis di status meja yang terdampak dan di panel Aktivitas dengan pelaku "oleh sistem". Baris keterangan di bawah jaring menyebut "Serah terima diatur otomatis oleh sistem" dan jumlah run di Rak parkir.
-- **Panel kanan** menampilkan meja yang dipilih: status, yang sedang dikerjakan, menerima dari dan menyerahkan ke siapa, biaya run terhadap batas, aktivitas terakhir, dan tombol "Buka live coding".
+- **Panel kanan** menampilkan meja yang dipilih: status, yang sedang dikerjakan, menerima dari dan menyerahkan ke siapa, biaya run terhadap batas, aktivitas terakhir, dan tombol "Intip pekerjaan" yang membuka live coding view (bagian 12.11).
 - **Keterangan arti tanda** satu baris di bawah jaring: Selesai, Bekerja, Menunggu, Tidak ditugaskan.
 - Posisi meja tetap (tidak berpindah antar run), sehingga pengguna cukup menghafal tata letaknya sekali. Run paralel di project yang sama (E5.7) menambah meja pelaksana bernomor run.
 - Acuan tampilan: mockup 17 Des 2026 (tema gelap, latar bertitik halus, kartu dengan ikon berwarna, sorotan biru, pendar pada meja yang bekerja), disimpan di `.superpowers/scratch/jaring/` (di luar git). Warna dan gerak di implementasi tetap memakai token kit (`AGENTS.md` §6 dan §8).
@@ -726,7 +730,7 @@ Alasan: mode jaring menunjukkan serah terima artefak dan loop retry lebih jelas 
 | --- | --- |
 | Simpul (meja) | Pihak sesuai bagian 12.10.1. Meja manusia, agent, dan sistem (CI) dibedakan dengan ikon dan label teks. Orchestrator tidak punya meja |
 | Meja "Tidak ditugaskan" | Peran yang tidak dipanggil di run ini: redup, garis putus-putus, label "Tidak ditugaskan", tanpa garis. Klik menampilkan penjelasan singkat (kapan peran ini dipanggil), bukan live coding view |
-| Garis | Jalur bercabang yang diatur sistem; klik menampilkan artefak yang diserahkan (`goal-baseline.md`, diff, `qa-verdict.md`, evidence bundle) |
+| Garis | Garis lengkung dari meja ke meja di kolom berikutnya, diatur sistem; klik menampilkan artefak yang diserahkan (`goal-baseline.md`, diff, `qa-verdict.md`, evidence bundle) |
 | Partikel bergerak | Artefak yang sedang berpindah; muncul hanya saat ada kejadian di log |
 | Warna simpul | Lima status (bagian 12.7), selalu disertai label teks |
 | Busur loop | Bolak-balik Builder dan CI atau Builder dan QA, dengan counter ("CI 1/2", "Rework 1/2") |
@@ -753,6 +757,8 @@ Run yang difokuskan di Beranda dipilih dengan urutan urgensi yang sama dengan ba
 - Semua yang tampil di jaring juga ada di stepper dan Log (TR-01).
 
 ### 12.11 Live coding view
+
+**Nama di layar (Alvien, 17 Des 2026):** tombol dan tautan yang membukanya bertuliskan **"Intip pekerjaan"** (Inggris: "See the work"), bukan "live coding", supaya tidak terlalu teknis. "Live coding view" tetap dipakai sebagai nama di dokumen ini dan di kode.
 
 Klik simpul di mode jaring (bagian 12.10), tab Aktivitas di Detail run, atau agent di Kantor 3D bila dibangun, membuka **live coding view**: tampilan bergaya editor kode yang memperlihatkan pekerjaan agent sedetail mungkin, ibarat menonton orang melakukan live coding. Panel bisa dibesarkan menjadi layar penuh. Di Kantor 3D, live coding view tampil di monitor agent lewat kamera POV, bukan sebagai panel layar penuh (bagian 12.12.7).
 
@@ -1002,7 +1008,7 @@ Prioritas: M = Must, S = Should, C = Could.
 | FR-UI-19 | Kantor 3D: storyboard (ditunda) | C | Setiap tahap bagian 12.12.4, termasuk jalur ringan dan cabang masalah, terpicu oleh kejadian log yang sesuai; agent ke meja bundar hanya saat run baru dan saat manusia dibutuhkan; retry dan rework tidak memanggil ke meja; sinematik hanya diputar saat Owner diklik |
 | FR-UI-20 | Kantor 3D: fokus urgensi (ditunda) | C | Run yang difokuskan mengikuti urutan bagian 12.12.5; pilihan manual dihormati; run lain yang lebih mendesak memunculkan pemberitahuan, bukan pindah fokus |
 | FR-UI-21 | Live coding view | M | Klik simpul di mode jaring atau tab Aktivitas membuka live coding view sesuai bagian 12.11 (pohon file, editor dengan animasi edit, terminal, pikiran kerja, status bar, linimasa putar ulang); read-only; berlabel simulasi |
-| FR-UI-23 | Mode jaring per run | M | Tab Alur menampilkan stepper sebagai bawaan dan punya pilihan Jaring; jaring berbentuk meja kerja yang melebar ke samping (bagian 12.10.1), satu jalur bercabang tanpa garis langsung antar meja, Orchestrator tidak ditampilkan dan kejadian sistem berlabel "oleh sistem"; meja yang tidak dipanggil berlabel "Tidak ditugaskan"; garis berlabel artefak; loop dengan counter; simpul tak terlibat redup; klik simpul membuka live coding view |
+| FR-UI-23 | Mode jaring per run | M | Tab Alur menampilkan stepper sebagai bawaan dan punya pilihan Jaring; jaring berbentuk meja kerja yang melebar ke samping (bagian 12.10.1), kolom tersambung langsung dengan garis lengkung tanpa jalur melintang di bawah, Orchestrator tidak ditampilkan dan kejadian sistem berlabel "oleh sistem"; meja yang tidak dipanggil berlabel "Tidak ditugaskan"; garis berlabel artefak; loop dengan counter; simpul tak terlibat redup; klik simpul membuka live coding view |
 | FR-UI-24 | Beranda lengkap | M | Beranda menampilkan, berurutan: kotak keputusan bertipe, ringkasan angka (project aktif, run berjalan per tahap, menunggu manusia, diparkir, selesai, biaya), kartu project, run yang sedang berjalan, dan aktivitas terbaru dengan penanda sejak kunjungan terakhir; setiap angka dapat diklik dan cocok dengan halaman lain |
 | FR-UI-25 | Jaring gabungan | S | Halaman Metrik (area admin) menampilkan jaring semua run dalam periode terpilih; tebal garis sesuai frekuensi serah terima; klik garis menampilkan run yang dihitung |
 | FR-UI-26 | Aksesibilitas jaring | M | Simpul dan garis dapat difokus dengan keyboard, punya nama untuk screen reader, dan tetap terbaca tanpa animasi; di lebar minimum desktop tidak ada scroll horizontal halaman |
@@ -1064,7 +1070,7 @@ Prioritas: M = Must, S = Should, C = Could.
 | 19 | Nama peran agent | **Diputuskan (Alvien, 16 Des 2026):** agent dan peran manusia memakai nama jabatan dunia nyata (bagian 4.2): System Analyst, Software Engineer, QA Engineer; Product Owner dan Tech Lead untuk manusia; Orchestrator tetap sistem. Hanya nama tampilan dan prompt; id di kode tetap |
 | 20 | Batas biaya per project | **Diputuskan (Alvien, 17 Des 2026, nilai diserahkan ke tim):** mekanisme sesuai DEC-066: batas per run dan per hari (hari kalender Asia/Jakarta), diatur Admin Proyek, dicek worker sebelum setiap panggilan agent. **Hanya batas per run yang menghentikan run:** bila habis, run diparkir sebagai "Batas biaya tercapai" oleh sistem. **Batas per hari hanya status, bukan penghenti** (Alvien, 17 Des 2026: "jangan berhenti otomatis biar jadi status aja kalau biaya hari ini melebihi batas"): project yang melewatinya tetap berjalan, dan Beranda menandainya untuk Owner dan Admin Proyek ("Over today's daily cap" di kartu project). Nilai default $1 per run dan $10 per hari per project, dapat diubah Admin Proyek. Dasar: run nyata E3 dan E5.6 (Sonnet, perkiraan `--max-budget-usd`) berbiaya $0,06 sampai $0,30 per run, rata-rata sekitar $0,17; run yang memakai semua batas (2 ronde CI, 2 rework, 1 replan) diperkirakan sekitar $0,60. Dikalibrasi ulang dengan data pilot setelah E4 |
 | 21 | Superadmin di G1 dan G2 | **Terbuka:** Superadmin dapat membaca semua project AI-DLC (DEC-051). Hak memutuskan G1/G2 sementara ditolak tanpa peran AI-DLC. Pilihan: tetap ditolak (usulan), atau override dengan alasan wajib seperti DEC-052, tidak untuk request sendiri |
-| 22 | Bentuk ilustrasi mode jaring | **Diputuskan (Alvien, 17 Des 2026, direvisi):** meja kerja yang melebar ke samping tanpa judul kolom; satu jalur bercabang dari Product Owner; Orchestrator tidak ditampilkan, kejadian sistem berlabel "oleh sistem"; meja yang tidak dipanggil berlabel "Tidak ditugaskan" (bagian 12.10.1) |
+| 22 | Bentuk ilustrasi mode jaring | **Diputuskan (Alvien, 17 Des 2026, direvisi):** meja kerja yang melebar ke samping tanpa judul kolom; kolom tersambung langsung dengan garis lengkung; Orchestrator tidak ditampilkan, kejadian sistem berlabel "oleh sistem"; meja yang tidak dipanggil berlabel "Tidak ditugaskan" (bagian 12.10.1) |
 | 23 | Jumlah persetujuan G2 | **Diputuskan (Alvien, 17 Des 2026):** setiap G2 diputuskan satu Approver, termasuk run high-risk; pengaturan jumlah persetujuan per project dihapus. Pemisahan tugas tetap: pengirim request, pemberi G1, dan pengirim arahan pengubah kode tidak boleh memberi G2. Syarat minimal dua Approver per project tetap, agar selalu ada Approver yang bukan pengirim request |
 
 Tambahan: 10 ambang metrik (bagian 11.1), rubrik triage (5.2), nilai batas per run (7), nama label status (8.3), bahasa teks produk (12.1).
