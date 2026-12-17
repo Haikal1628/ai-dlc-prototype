@@ -799,13 +799,16 @@ every table and `DataTable` has it; decoration only (`aria-hidden`): the scroll 
   soft / outline / solid variants. The [UI Stacks badge](https://uistacks.dev/components/badge) supplies the visual and
   interaction reference; colours, sizes and motion come from starterkit tokens. Neutral, accent, success, warning
   and danger tones use existing semantic inks and surfaces. App statuses still use the branded meaning map below.
-- **StatusChip** (glossary states only): 20 px full pill, soft fill by default, 6 px distinct state shape and ink label.
-  `variant="outline"` uses the card surface and a subtle status ring; `variant="solid"` uses status ink as the fill.
-  The legacy `strong` prop remains compatible with soft badges. Pending uses a 12 px spinner. Tooltip descriptions,
-  table legends, focus handling and status meanings are unchanged. Wrapping chips grow from a 20 px minimum.
-- **Category chip** (role, team, event type): 20 px full pill, padding 0 8, soft tint of its categorical slot
-  (10 % on card) with text in `--fg` (never the series colour, per text-token rule) and a 6 px slot-colour dot.
-  `slot="neutral"` (inset fill, `--fg-4` dot) is the plain, lowest member of a set (Viewer).
+- **StatusChip** (glossary states only; decision 33): the 6 px distinct state shape in the mark colour, then the label in
+  the status ink, as text: no fill, no pill, no ring (`strong` draws the same). Shape + colour + word, so colour is never
+  the only signal. Lowest ratios (tokens.css, 17 Dec): status text 4.56:1 (`degraded-ink` on the light tray), shapes
+  3.11:1 (`stopped-mark` on the light tray); tokens.test checks every ink on card, canvas and tray. `variant="outline"`
+  and `variant="solid"` keep the badge for the design system's examples. Pending uses a 12 px spinner. Tooltip
+  descriptions, table legends, focus handling and status meanings are unchanged.
+- **Category chip** (role, team, event type; decision 33): a 6 px slot-colour dot and text in `--fg` (never the series
+  colour, per text-token rule), no tinted fill or pill. `slot="neutral"` (`--fg-4` dot) is the plain, lowest member of a
+  set (Viewer). A removable token in a field (Combobox `multiple`) keeps the plain tray box so its × has a boundary;
+  its slot shows as the dot.
 - **Label transitions**: no entry animation on first render; a changed word slides up/out and the new label enters
   from below using the deferred motion layer. Exiting text is hidden from assistive technology. Reduced motion uses
   a short fade without translation or layout spring. Digit-only updates stay in place; LiveCount keeps its existing

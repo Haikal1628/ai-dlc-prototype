@@ -21,6 +21,8 @@ const SOFT: Record<Health, string> = {
   healthy: "bg-healthy-soft", degraded: "bg-degraded-soft", down: "bg-down-soft", stopped: "bg-stopped-soft", progress: "bg-progress-soft", unknown: "bg-unknown-soft",
 };
 const BADGE_TONE: Record<Health, BadgeTone> = { healthy: "success", degraded: "warning", down: "danger", stopped: "neutral", progress: "accent", unknown: "neutral" };
+/** A status as text (decision 33): its shape, then the label in the status's ink; no fill, no pill. */
+const TEXT_STATUS = "inline-flex min-h-5 shrink-0 items-center gap-1.5 text-label font-medium whitespace-nowrap transition-colors duration-(--dur-fast)";
 const INTERACTIVE = "a[href],button,[role=button],[role=link],[role=menuitem],[role=tab],summary,label";
 
 /** The square a status icon sits in: 28 px, `rounded-sm`, the status's soft fill, the icon in its mark (≥ 3:1 on it, tokens.test). */
@@ -80,7 +82,7 @@ export type StatusChipProps = {
    * to it. With it, the description is not repeated inline.
    */
   descriptionId?: string;
-  /** Strong variant for dense tables (spec §5.8): soft status fill, no border. */
+  /** Kept for callers; since decision 33 a status is text everywhere, so it draws the same as the default. */
   strong?: boolean;
   variant?: BadgeVariant;
   size?: BadgeSize;
@@ -108,8 +110,9 @@ function detect(el: HTMLElement | null): { mode: Mode; card: boolean } {
 }
 
 /**
- * Status chip (spec §5.8): 20 px soft pill, 6 px state shape in the mark colour + label in the ink
- * colour. Shape + colour + text, with an optional one-sentence description in a tooltip.
+ * Status (spec §5.8, decision 33): the 6 px state shape in the mark colour + the label in the ink colour, as text with
+ * no fill. Shape + colour + text, so colour is never the only signal, with an optional one-sentence description in a
+ * tooltip. `variant` outline / solid keep the badge for the design system's examples.
  */
 export function StatusChip(props: StatusChipProps) {
   const { label } = props;
@@ -129,11 +132,13 @@ export function StatusChip(props: StatusChipProps) {
   const mode: Mode = props.interactive === true ? "nested" : props.interactive === false ? "focusable" : where?.mode ?? "nested";
   const focusable = !!description && mode === "focusable";
 
+  // Decision 33: the default (and `strong`) is the shape + ink text with no fill; outline and solid stay badges.
+  const badge = props.variant === "outline" || props.variant === "solid";
   const chip = (
     <span ref={ref} data-slot="status-chip" data-status={health} data-changed={k > 0 || undefined} tabIndex={focusable ? 0 : undefined} aria-describedby={focusable ? descId : undefined}
-      className={cn(badgeStyles({ tone: BADGE_TONE[health], variant: props.variant ?? "soft", size: props.size }),
-        props.wrap && "h-auto min-h-5 max-w-full whitespace-normal py-0.5 leading-tight",
-        (props.variant ?? "soft") !== "solid" && INK[health],
+      className={cn(badge ? badgeStyles({ tone: BADGE_TONE[health], variant: props.variant, size: props.size }) : TEXT_STATUS,
+        props.wrap && (badge ? "h-auto min-h-5 max-w-full whitespace-normal py-0.5 leading-tight" : "max-w-full whitespace-normal leading-tight"),
+        props.variant !== "solid" && INK[health],
         description && "cursor-help",
         focusable && "outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-primary",
         where?.card && description && "relative z-10")}>

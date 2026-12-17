@@ -124,7 +124,9 @@ describe("Combobox (multiple)", () => {
     await mount(h(Combobox, { label: "Cities", multiple: true, options: OPTS, onChange: () => {}, value: [{ value: "jkt", label: "Jakarta", slot: 2 }, { value: "mdn", label: "Medan" }] }));
     const chip = (name: string) => document.querySelector(`[aria-label="Remove ${name}"]`)!.parentElement!;
     expect(chip("Jakarta").getAttribute("data-slot")).toBe("category-chip");
-    expect(chip("Jakarta").className).toContain("bg-chart-2/10");
+    // decision 33: a removable token in a field keeps the plain tray box (its × needs a boundary), the slot is its dot
+    expect(chip("Jakarta").className).toContain("bg-tray");
+    expect(chip("Jakarta").querySelector(".bg-chart-2")).not.toBeNull();
     expect(chip("Medan").getAttribute("data-slot")).toBeNull();
     expect(chip("Jakarta").parentElement).toBe(input().parentElement);
   });

@@ -19,10 +19,6 @@ export function CountBadge({ children, inTray, className, variant = "soft", size
  */
 export type CategoryHue = "indigo" | "violet" | "pink" | "teal" | "brown" | "slate";
 export type CategorySlot = 1 | 2 | 3 | 4 | 5 | 6 | CategoryHue | "neutral";
-const SLOT_BG: Record<CategorySlot, string> = {
-  1: "bg-chart-1/10", 2: "bg-chart-2/10", 3: "bg-chart-3/10", 4: "bg-chart-4/10", 5: "bg-chart-5/10", 6: "bg-chart-6/10",
-  indigo: "bg-cat-indigo/10", violet: "bg-cat-violet/10", pink: "bg-cat-pink/10", teal: "bg-cat-teal/10", brown: "bg-cat-brown/10", slate: "bg-cat-slate/10", neutral: "bg-inset",
-};
 const SLOT_DOT: Record<CategorySlot, string> = {
   1: "bg-chart-1", 2: "bg-chart-2", 3: "bg-chart-3", 4: "bg-chart-4", 5: "bg-chart-5", 6: "bg-chart-6",
   indigo: "bg-cat-indigo", violet: "bg-cat-violet", pink: "bg-cat-pink", teal: "bg-cat-teal", brown: "bg-cat-brown", slate: "bg-cat-slate", neutral: "bg-fg-4",
@@ -32,13 +28,13 @@ export const categoryColor = (slot: CategorySlot): string =>
   slot === "neutral" ? "var(--fg-4)" : typeof slot === "number" ? `var(--chart-${slot})` : `var(--cat-${slot})`;
 
 /**
- * Category chip (spec §5.8) for models, teams, result types: 22 px, radius 6, the categorical slot's soft tint
- * (10 %) with a 6 px slot-colour dot and text in --fg (never the series colour). `slot` follows the entity's
+ * Category (spec §5.8, decision 33) for models, teams, result types: a 6 px slot-colour dot and text in --fg (never
+ * the series colour), no tinted fill or pill. `slot` follows the entity's
  * series slot so the chip matches its chart colour. Internet results: Allowed = slot 1, Denied = slot 2.
  */
 export function CategoryChip({ label, slot, className, children }: { label: string; slot: CategorySlot; className?: string; children?: ReactNode }) {
   return (
-    <span data-slot="category-chip" className={cn("inline-flex h-5 max-w-full min-w-0 items-center gap-1 rounded-full px-2 text-label whitespace-nowrap text-fg transition-[background-color,color] duration-(--dur-fast)", SLOT_BG[slot], className)}>
+    <span data-slot="category-chip" className={cn("inline-flex h-5 max-w-full min-w-0 items-center gap-1.5 text-label whitespace-nowrap text-fg transition-colors duration-(--dur-fast)", className)}>
       <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", SLOT_DOT[slot])} /><span className="min-w-0 truncate" title={label}><BadgeLabel>{label}</BadgeLabel></span>{children}
     </span>
   );

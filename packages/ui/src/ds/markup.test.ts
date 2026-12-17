@@ -260,6 +260,16 @@ describe("EditorRow on a phone (one column)", () => {
   });
 });
 
+describe("CategoryChip as text (decision 33)", () => {
+  it("a slot-colour dot and fg text, no tinted fill or pill", () => {
+    const c = classOf(html(h(CategoryChip, { label: "Larger change", slot: "violet" })), "category-chip");
+    expect(c.filter((x) => /^bg-/.test(x))).toEqual([]);
+    expect(c.filter((x) => /^(rounded-|px-)/.test(x))).toEqual([]);
+    expect(c).toContain("text-fg");
+    expect(html(h(CategoryChip, { label: "Larger change", slot: "violet" }))).toContain("bg-cat-violet");
+  });
+});
+
 describe("CategoryChip long labels", () => {
   it("the label truncates inside the chip, which never grows past its line", () => {
     const out = html(h(CategoryChip, { label: "A very long name that would overflow a phone", slot: 2 }));

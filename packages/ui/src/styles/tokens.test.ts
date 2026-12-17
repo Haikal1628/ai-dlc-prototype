@@ -85,7 +85,8 @@ function hueSat(hex: string): [number, number] {
   return [h * 60, d / (1 - Math.abs(max + min - 1))];
 }
 
-const SURFACES = ["bg", "sheet", "tray", "card", "inset", "raised", "row-selected", "primary-soft"];
+// canvas: decision 33 content area; status and category text sit on it as on card and the tray (table head)
+const SURFACES = ["bg", "sheet", "canvas", "tray", "card", "inset", "raised", "row-selected", "primary-soft"];
 // create-ink / edit-ink: the action intents by verb (owner 24 Nov: Create green, Edit blue, Remove red)
 const INKS = ["fg", "fg-2", "fg-3", "primary", "primary-ink", "healthy-ink", "degraded-ink", "down-ink", "stopped-ink", "unknown-ink", "progress-ink", "create-ink", "edit-ink"];
 const STATES = ["healthy", "degraded", "down", "stopped", "unknown", "progress"];
@@ -114,6 +115,8 @@ const MARKS: [string, string][] = [
   ["ring", "bg"], ["ring", "sheet"], ["ring", "card"],
   // StatusChip draws Stopped and Unknown shapes in stopped-mark (unknown-mark is decorative only, < 3:1).
   ["stopped-mark", "card"], ["stopped-mark", "sheet"],
+  // decision 33: a status is its shape + ink text with no fill, so the shape sits on the canvas too
+  ...["healthy-mark", "degraded-mark", "down-mark", "stopped-mark", "progress-mark"].map((m) => [m, "canvas"] as [string, string]),
   // a Panel header (status legend, icons) sits on the tray
   ...["healthy-mark", "degraded-mark", "down-mark", "stopped-mark", "progress-mark"].map((m) => [m, "tray"] as [string, string]),
   // StatusGlyph: the icon in its status's mark on that status's soft square (unknown draws stopped-mark)

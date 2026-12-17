@@ -224,7 +224,7 @@ export function SearchCombobox(props: Single | Multiple) {
             </button>
           );
           return c.slot
-            ? <CategoryChip key={c.value} label={c.label} slot={c.slot} className="h-6 max-w-full gap-1 pr-0.5">{x}</CategoryChip>
+            ? <CategoryChip key={c.value} label={c.label} slot={c.slot} className="h-6 max-w-full gap-1 rounded-sm bg-tray pr-0.5 pl-2">{x}</CategoryChip>
             : (
               <span key={c.value} className="inline-flex h-6 max-w-full items-center gap-1 rounded-sm bg-tray pr-0.5 pl-2 text-body-sm text-fg">
                 <span className="truncate">{c.label}</span>{x}
