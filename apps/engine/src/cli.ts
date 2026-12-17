@@ -144,6 +144,20 @@ export function runCapOf(opt: Record<string, string>): number {
 }
 /** Every agent call checks what is left under the cap first, the guarded-CLI rule the worker uses (`capped`, `remaining`). */
 const cappedAt = (agents: Agents, runUsd: number) => capped(agents, async (i) => remaining({ caps: { runUsd, dayUsd: DEFAULT_CAPS.dayUsd }, run: i.run }));
+/** Commands on an existing run that may call an agent, so the cap they run under must be the one in the run's log. */
+const CALLS_AGENTS = new Set(["advance", "g1", "g2", "answer", "parked", "pipeline"]);
+const CAP_CHANGED = /^Run cap changed to \$(\d+\.\d{2})$/;
+/**
+ * A run continued under another cap than its log shows (design ruling, 17 Dec 2026): one Orchestrator event "Run cap
+ * changed to $X" first, so the log never shows a cap that is not the one applied. The last such event wins over the
+ * policy version's start value; a run from before PRD 0.49 (no value) gets the event too.
+ */
+async function recordCap(engine: Engine, id: number, runUsd: number): Promise<void> {
+  const run = await engine.peek(id);
+  const changed = (await engine.since(id, { seq: 0 })).events.map((e) => e.title.match(CAP_CHANGED)).filter((m) => m).at(-1);
+  const logged = changed ? changed[1] : run.policyVersion.match(/\+run-cap-(\d+\.\d{2})/)?.[1];
+  if (logged !== runUsd.toFixed(2)) await engine.note(id, "step", `Run cap changed to $${runUsd.toFixed(2)}`, `This run's spend cap is now $${runUsd.toFixed(2)} (--max-run-usd)${logged ? `, was $${logged}` : ""}.`);
+}
 /** The cap a run starts with goes in its log: the policy version, which every event line and the evidence bundle carry. */
 const withRunCap = (p: Policy, runUsd: number): Policy => ({ ...p, version: `${p.version}+run-cap-${runUsd.toFixed(2)}` });
 
@@ -161,6 +175,7 @@ export async function runCli(argv: string[], makeAgents: MakeAgents, ask: Ask = 
     return 0;
   }
   const engine = new Engine({ dir: project, home: path.resolve(opt.home ?? `${project}.aidlc-home`), agents: cappedAt(await makeAgents(project, opt), cap), roles: rolesOpt(opt.roles), policy: withRunCap(await projectPolicy(project), cap), ...pushOpt(opt, defaults), ...live(project, opt, "live" in opt || cmd === "pipeline") });
+  if (a1 && /^\d+$/.test(a1) && CALLS_AGENTS.has(cmd ?? "")) await recordCap(engine, Number(a1), cap);
   if (cmd === "pipeline") return pipeline(engine, project, a1, opt, ask);
   if (cmd === "metrics") { console.log(metricsText(computeMetrics(await engine.logs(path.basename(project))).total)); return 0; }
   if (cmd === "kill") { await engine.killAll(viewer(opt.as), opt.reason ?? ""); console.log("Kill switch on. Every active run is stopped."); return 0; }

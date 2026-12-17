@@ -143,3 +143,14 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
     expect(kill({ ...r, stage: "merged" }, { person: "Sari", role: "Admin" }, "late", T)).toBeNull();
   });
 });
+
+describe("isSoloRun (PRD 0.51: the visible Solo developer mark)", () => {
+  it("reads the policy version a solo-developer project's runs start with, never a look-alike", async () => {
+    const { isSoloRun } = await import("./run");
+    expect(isSoloRun({ policyVersion: "sim-policy-2+solo" })).toBe(true);
+    expect(isSoloRun({ policyVersion: "sim-policy-2+solo+run-cap-1.00" })).toBe(true);
+    expect(isSoloRun({ policyVersion: "sim-policy-2" })).toBe(false);
+    expect(isSoloRun({ policyVersion: "sim-policy-2+run-cap-1.00" })).toBe(false);
+    expect(isSoloRun({ policyVersion: "sim-policy-2+solos" })).toBe(false);
+  });
+});

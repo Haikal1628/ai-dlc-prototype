@@ -58,6 +58,12 @@ export const isAgentActor = (a: Actor): a is Agent => (AGENTS as readonly string
  * G2's separation of duties is waived and the waiver is written into the G2 decision's log entry. Off by default.
  */
 export interface Policy { version: string; ci: number; rework: number; replan: number; gateTimeoutMs: number; lightMaxFiles: number; lightMaxLines: number; soloDeveloper?: boolean }
+/**
+ * A run of a solo-developer project (PRD 0.51): its policy version, fixed when the run starts and carried by every event
+ * line, says `+solo` (`apps/engine/src/project.ts`). The web marks such a run "Solo developer" in words, so an approval of
+ * one's own run never reads like another person's.
+ */
+export const isSoloRun = (r: { policyVersion: string }): boolean => /\+solo(\+|$)/.test(r.policyVersion);
 /** Run limits (PRD §7). gateTimeoutMs is the gate SLA; the real SLA is [TBD] (§6), so callers decide when it applies. */
 export const POLICY: Policy = { version: "sim-policy-2", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, lightMaxFiles: 3, lightMaxLines: 100 };
 

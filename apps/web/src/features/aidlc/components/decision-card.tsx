@@ -57,6 +57,8 @@ export type DecisionCardProps = {
   full?: boolean;
   /** Why this viewer may not decide (every choice is then a BlockedButton with it); null when they may. */
   blocked?: string | null;
+  /** A solo-developer project's run (PRD 0.51, `isSoloRun`): the card says the requester may decide their own run. */
+  solo?: boolean;
   /** The choice being sent: it shows pending, and no press sends anything meanwhile. */
   pending?: string | null;
   /** The last send's failure, kept in the card. */
@@ -106,7 +108,7 @@ function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommen
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { variant, role, request, summary, plan, change, checks, details, cost, happened, recommendation = null, bound, options, full = false, blocked = null, pending = null, error = null, onDecide } = p;
+  const { variant, role, request, summary, plan, change, checks, details, cost, happened, recommendation = null, bound, options, full = false, blocked = null, pending = null, error = null, solo = false, onDecide } = p;
   const t = useT();
   const id = useId();
   const [text, setText] = useState("");
@@ -133,6 +135,11 @@ export function DecisionCard(p: DecisionCardProps) {
         <p className="m-0 text-caption text-fg-3">{variant === "question" ? t("decision.eyebrowQuestion") : t("decision.eyebrow", { role: role ?? "" })}</p>
         <h3 id={`${id}-title`} className="text-title-sm text-fg">{variant === "question" ? summary : t(`decision.ask.${variant}`)}</h3>
         <p className="m-0 text-body-sm text-fg-3">{request}</p>
+        {solo && (
+          <p data-slot="solo-mark" className="m-0 flex items-center gap-1.5 text-caption text-fg-2">
+            <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-fg-4" />{t("decision.solo")}
+          </p>
+        )}
       </header>
 
       {variant === "g1" && plan && (

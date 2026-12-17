@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { limits, steps, waitingOn, type RunState } from "@starterkit/shared/aidlc/run";
+import { isSoloRun, limits, steps, waitingOn, type RunState } from "@starterkit/shared/aidlc/run";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
 import { EmptyState, Notice, Panel } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
@@ -97,6 +97,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const spent = run.log.reduce((n, e) => n + (e.cost ?? 0), 0);
   const capUsd = project.data?.caps.runUsd ?? 0;
   const light = run.triage?.path === "light";
+  const solo = isSoloRun(run);
 
   const decide = async (choice: string, reason: string) => {
     if (!gate) return;
@@ -127,6 +128,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               <span>{project.data?.name ?? ""}</span><span aria-hidden="true">·</span>
               <span>{t(light ? "path.light" : "path.full")}</span>
               {decides && <><span aria-hidden="true">·</span><span>{t("run.waitingOn", { who: t.actor(decides) })}</span></>}
+              {solo && <><span aria-hidden="true">·</span><span data-slot="solo-mark" className="text-fg-2">{t("run.solo")}</span></>}
             </span>
             <StatusLine text={words.line.text} at={run.at} now={now || run.at} />
           </span>
@@ -147,7 +149,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
                 </span>
               ),
             } : undefined}
-            happened={gate === "parked" ? words.failure?.card.what : undefined} full={!light}
+            happened={gate === "parked" ? words.failure?.card.what : undefined} full={!light} solo={solo}
             recommendation={gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: null }) : null}
             blocked={blocked?.text ?? null} pending={actions.busy === "decide" ? sending : null} error={actions.problem?.text ?? null}
             onDecide={({ choice, reason }) => void decide(choice, reason)} />

@@ -46,6 +46,19 @@ describe("terminal spend cap (PRD 0.49)", () => {
     expect(r.policyVersion).toMatch(/\+run-cap-3\.00$/);
   });
 
+  test("a run continued with another cap logs \"Run cap changed to $X\" once, so the log always shows the cap applied", async () => {
+    const project = path.join(SCRATCH, `cap-default-${process.pid}`); // parked at $1 by the first test
+    const cli = (...a: string[]) => quiet(() => runCli([...a, "--project", project], async () => stubAgents({ cost: 0.8 })));
+    const titles = async () => (await new Engine({ dir: project, home: `${project}.aidlc-home`, agents: stubAgents() }).since(1, { seq: 0 })).events.map((e) => e.title);
+    expect(await cli("parked", "1", "resume", "--as", "Ana:Admin", "--max-run-usd", "3")).toBe(0);
+    expect(await cli("advance", "1", "--max-run-usd", "3")).toBe(0);
+    expect((await titles()).filter((t) => t.startsWith("Run cap changed"))).toEqual(["Run cap changed to $3.00"]);
+    expect(await cli("show", "1")).toBe(0); // show calls no agent: nothing to record
+    expect((await titles()).filter((t) => t.startsWith("Run cap changed"))).toEqual(["Run cap changed to $3.00"]);
+    const r = await new Engine({ dir: project, home: `${project}.aidlc-home`, agents: stubAgents() }).load(1);
+    expect(r.stage).not.toBe("parked");
+  });
+
   test("no unlimited run: a cap that is not a number from $0.10 to $50 is refused before anything runs", async () => {
     for (const bad of ["0", "-1", "abc", "Infinity", "51", ""]) {
       const project = path.join(SCRATCH, `cap-bad-${process.pid}`);
