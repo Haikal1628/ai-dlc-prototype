@@ -53,7 +53,7 @@ describe("MotionSection patterns and rules", () => {
     }
   });
   it("the text reveal row prints the values of --reveal-dur and --reveal-step in tokens.css (they have no JS mirror)", () => {
-    const css = readFileSync(path.resolve(import.meta.dirname, "../../../../../packages/ui/src/styles/tokens.css"), "utf8");
+    const css = readFileSync(path.resolve(import.meta.dirname, "../../../../../packages/ui/src/styles/tokens.css"), "utf8").replace(/\r\n/g, "\n");
     const ms = (name: string) => /^(\d+)ms$/.exec(new RegExp(`--${name}:\\s*([^;]+);`).exec(css)?.[1]?.trim() ?? "")?.[1];
     expect(PATTERNS.find((p) => p.id === "text-reveal")?.duration).toBe(`${ms("reveal-dur")} ms per piece · ${ms("reveal-step")} ms steps (CSS tokens --reveal-dur, --reveal-step)`);
   });

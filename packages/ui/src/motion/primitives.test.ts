@@ -57,7 +57,7 @@ describe("Stagger markup", () => {
 });
 
 describe("CSS enters (base.css)", () => {
-  const G = readFileSync(path.resolve(import.meta.dirname, "../styles/base.css"), "utf8");
+  const G = readFileSync(path.resolve(import.meta.dirname, "../styles/base.css"), "utf8").replace(/\r\n/g, "\n");
   const block = (name: string) => G.slice(G.indexOf(`@utility ${name} {`), G.indexOf("\n}", G.indexOf(`@utility ${name} {`)));
   it("enter = fade + rise over --dur-enter; reveal in 220 ms, out 150 ms", () => {
     expect(block("animate-enter")).toContain("animation: page-enter var(--dur-enter) var(--ease-out) both;");

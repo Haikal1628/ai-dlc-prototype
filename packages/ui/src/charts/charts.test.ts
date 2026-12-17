@@ -107,7 +107,7 @@ describe("charts barrel keeps recharts lazy", () => {
 describe("chart motion tokens", () => {
   it("the line draw uses --dur-draw (400 ms) from tokens.css", () => {
     expect(read("charts.css")).toContain("animation: chart-draw var(--dur-draw) var(--ease-out) both;");
-    expect(readFileSync(path.join(DIR, "../styles/tokens.css"), "utf8")).toMatch(/--dur-draw: 400ms;/);
+    expect(readFileSync(path.join(DIR, "../styles/tokens.css"), "utf8").replace(/\r\n/g, "\n")).toMatch(/--dur-draw: 400ms;/);
   });
 });
 

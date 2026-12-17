@@ -2,10 +2,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const CSS = readFileSync(path.resolve(import.meta.dirname, "./tokens.css"), "utf8");
+const CSS = readFileSync(path.resolve(import.meta.dirname, "./tokens.css"), "utf8").replace(/\r\n/g, "\n");
 
 describe("task text and opt-in density", () => {
-  const base = readFileSync(path.resolve(import.meta.dirname, "./base.css"), "utf8");
+  const base = readFileSync(path.resolve(import.meta.dirname, "./base.css"), "utf8").replace(/\r\n/g, "\n");
   it("caption and section labels have a 12/16 floor; body remains 14/20", () => {
     expect(base).toMatch(/--text-caption: 12px;\s*--text-caption--line-height: 16px/);
     expect(base).toMatch(/@utility eyebrow \{[^}]*font-size: var\(--text-caption\); line-height: var\(--text-caption--line-height\)/);
@@ -173,7 +173,7 @@ describe.each([["light", false], ["dark", true]] as const)("tokens (%s)", (name,
     expect(t["logo-ink"]).toBe(dark ? "#ffffff" : "#636466");
   });
   it("headings: Poppins (owner's ruling 2026-12-17); body, brand and eyebrow Plus Jakarta Sans (decision 32); no Inter left", () => {
-    const base = readFileSync(path.resolve(import.meta.dirname, "./base.css"), "utf8");
+    const base = readFileSync(path.resolve(import.meta.dirname, "./base.css"), "utf8").replace(/\r\n/g, "\n");
     expect(base).toMatch(/--font-heading: var\(--font-poppins\), var\(--font-jakarta\),/);
     expect(base).toMatch(/--font-sans: var\(--font-jakarta\),/);
     expect(base).toMatch(/--font-brand: var\(--font-jakarta\),/);
@@ -274,7 +274,7 @@ describe("token aliases", () => {
 });
 
 describe("scroll-quiet (inner scroll areas)", () => {
-  const BASE = readFileSync(path.resolve(import.meta.dirname, "./base.css"), "utf8");
+  const BASE = readFileSync(path.resolve(import.meta.dirname, "./base.css"), "utf8").replace(/\r\n/g, "\n");
   const rule = BASE.slice(BASE.indexOf("@utility scroll-quiet"), BASE.indexOf("@utility scroll-none"));
   it("a 6 px thumb without arrow buttons, hidden until the area is hovered or focused", () => {
     expect(rule).toMatch(/::-webkit-scrollbar \{ width: 6px; height: 6px; \}/);
@@ -288,7 +288,7 @@ describe("scroll-quiet (inner scroll areas)", () => {
 });
 
 describe("affectUI look on the shared components (design-system.md §3.7)", () => {
-  const BASE = readFileSync(path.resolve(import.meta.dirname, "./base.css"), "utf8");
+  const BASE = readFileSync(path.resolve(import.meta.dirname, "./base.css"), "utf8").replace(/\r\n/g, "\n");
   it("radius scale: md 10, lg 16, xl 20; xs, sm, tick, ctl, full unchanged; xl − tray padding = lg", () => {
     const px = (name: string) => Number(new RegExp(`--radius-${name}: (\\d+)px;`).exec(BASE)?.[1]);
     expect(["xs", "sm", "md", "tick", "ctl", "lg", "xl", "full"].map(px)).toEqual([4, 6, 10, 2, 10, 16, 20, 9999]);
@@ -351,7 +351,7 @@ describe("affectUI look on the shared components (design-system.md §3.7)", () =
   });
 });
 
-const PALETTES_CSS = readFileSync(path.resolve(import.meta.dirname, "./palettes.css"), "utf8");
+const PALETTES_CSS = readFileSync(path.resolve(import.meta.dirname, "./palettes.css"), "utf8").replace(/\r\n/g, "\n");
 describe("Figma palettes", () => {
   for (const match of PALETTES_CSS.matchAll(/(:root[^\{]+)\{([^}]+)\}/g)) {
     const selector = match[1]!, dark = selector.includes(".dark") && !selector.includes(":not");
