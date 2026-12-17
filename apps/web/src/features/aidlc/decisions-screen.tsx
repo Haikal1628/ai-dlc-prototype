@@ -53,8 +53,9 @@ function decisionColumns(t: T, tab: Tab): Column<AidlcDecisionRowDto>[] {
         ? (r.pool.length ? t("dec.alsoPool", { names: r.pool.join(", ") }) : t("dec.onlyYou"))
         : (r.pool.length ? r.pool.join(", ") : t("dec.nobody"))}</span>
     ) }]),
+    // Only the person who may answer sees Answer; on the other tabs a question row opens like the rest.
     { key: "open", header: t("dec.col.open"), mobile: "hidden", hideable: false, cell: (r) => (
-      <Button asChild variant="link" size="sm"><Link href={decisionHref(r.runId)} aria-label={t(r.kind === "answer" ? "dec.answerLabel" : "dec.openLabel", { n: r.number, title: r.title })}>{actionWords(t, r.kind)}<Icon icon={ArrowRightIcon} /></Link></Button>
+      <Button asChild variant="link" size="sm"><Link href={decisionHref(r.runId)} aria-label={t(tab === "waitingForMe" && r.kind === "answer" ? "dec.answerLabel" : "dec.openLabel", { n: r.number, title: r.title })}>{actionWords(t, tab === "waitingForMe" ? r.kind : "open")}<Icon icon={ArrowRightIcon} /></Link></Button>
     ) },
   ];
 }
