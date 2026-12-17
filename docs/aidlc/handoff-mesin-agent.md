@@ -25,7 +25,7 @@ apa yang belum, dan apa yang belum pernah dicoba dengan Claude sungguhan.
 | Jawaban yang disarankan pada pertanyaan agent | 12.13 butir 3 | Belum dibangun |
 | Agent pemeriksa G1 (tahap 2) | 12.13 butir 4 | Belum dibangun |
 | Agent tambahan per project, dipanggil per bidang | Keputusan 13 | Belum dibangun, termasuk halaman `/aidlc/admin/agents` |
-| Lima peran bersyarat: Business Analyst, Solution Architect, UI/UX Designer, QA Automation Engineer, Security Engineer, masing-masing dengan pemicunya | Keputusan 26, bagian 4.2 | Belum dibangun. [EKSPERIMEN]: diukur per peran dibanding tanpa peran itu sebelum jadi bawaan; panggilan nyata dengan izin pemilik |
+| Lima peran bersyarat: Business Analyst, Solution Architect, UI/UX Designer, QA Automation Engineer, Security Engineer, masing-masing dengan pemicunya; temuan Security Engineer Medium ke atas mengembalikan ke Software Engineer sebelum QA (dihitung rework), Low jadi catatan G2 | Keputusan 26, bagian 4.2 | Belum dibangun. [EKSPERIMEN]: diukur per peran dibanding tanpa peran itu sebelum jadi bawaan; panggilan nyata dengan izin pemilik |
 | Request berupa cerita bebas dengan lampiran dokumen; jenis request dibaca dari teks | 12.4 Request baru | Belum dibangun. Isi lampiran adalah masukan tak tepercaya: agent membacanya sebagai data, bukan perintah, sama seperti teks request. Pertanyaan yang muncul karena teks kurang jelas lewat kartu pertanyaan agent |
 
 Kolom status diperbarui setiap ada commit yang mengubahnya.
