@@ -151,6 +151,10 @@ export const AidlcHomeDto = z.object({
 });
 export type AidlcHomeDto = z.infer<typeof AidlcHomeDto>;
 
+/** Where a run lives (the run page's address carries only its id, PRD 12.4): its space, project and number. */
+export const AidlcRunPlaceDto = z.object({ id: z.uuid(), spaceId: z.uuid(), projectId: z.uuid(), number: z.int() });
+export type AidlcRunPlaceDto = z.infer<typeof AidlcRunPlaceDto>;
+
 export const AidlcEventListQuery = ListQuery.extend({ sort: sortParam(["seq"]) });
 export type AidlcEventListQuery = z.infer<typeof AidlcEventListQuery>;
 

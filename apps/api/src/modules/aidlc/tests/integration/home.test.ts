@@ -7,7 +7,7 @@ import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import { spaceMembers } from "../../../spaces";
-import { aidlcProjects } from "../../schema";
+import { aidlcProjects, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
 import { aidlcFixture } from "./fixture";
 
@@ -71,5 +71,31 @@ describe("GET /v1/aidlc/home", () => {
     expect((await json(await home(f.superadmin, `?projectId=${a}`))).projects.map((p: { name: string }) => p.name)).toEqual(["Tasks app"]);
     expect((await json(await home(f.token.dimas, `?projectId=${b}`))).projects).toEqual([]);
     expect((await home(f.token.dimas, "?projectId=nope")).status).toBe(400);
+  });
+});
+
+// The run page's address is /aidlc/requests/<run id> (PRD 12.4, design ruling: option B). Every run read is space-scoped, so
+// the page first asks where the run lives: only in the spaces where the caller holds aidlc.view, else 404 like an unknown id.
+describe("GET /v1/aidlc/runs/:id (where a run lives)", () => {
+  const runIn = async (projectId: string) => (await db.select({ id: aidlcRuns.id }).from(aidlcRuns).where(eq(aidlcRuns.projectId, projectId)))[0]!.id;
+  const where = (token: string | undefined, id: string) => call("GET", `/v1/aidlc/runs/${id}`, { token });
+  it("answers the run's space and project to a caller who holds aidlc.view there", async () => {
+    const id = await runIn(a);
+    const res = await where(f.token.dimas, id);
+    expect(res.status).toBe(200);
+    expect(await json(res)).toEqual({ id, spaceId: f.spaceId, projectId: a, number: 1 });
+  });
+  it("a run in a space where the caller holds no aidlc.view is 404, the same as an unknown id (IDOR)", async () => {
+    const other = await where(f.token.dimas, await runIn(b));
+    const unknown = await where(f.token.dimas, Bun.randomUUIDv7());
+    expect([other.status, unknown.status]).toEqual([404, 404]);
+    expect(await json(other)).toEqual(await json(unknown));
+  });
+  it("a Superadmin finds a run in any space", async () => {
+    expect((await json(await where(f.superadmin, await runIn(b)))).spaceId).toBe(f.otherSpaceId);
+  });
+  it("a non-UUID id is 404; no session is 401", async () => {
+    expect((await where(f.token.dimas, "not-a-uuid")).status).toBe(404);
+    expect((await where(undefined, await runIn(a))).status).toBe(401);
   });
 });

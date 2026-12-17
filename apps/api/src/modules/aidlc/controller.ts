@@ -3,7 +3,7 @@ import { AidlcDecisionBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRunListQue
 import { body, idParam } from "../../kernel/parse";
 import { guard } from "../auth";
 import { aidlcStream } from "./stream";
-import { createProject, decideRun, eventPage, homeOf, importRun, projectOf, runDetail, runPage, setKillSwitch, submitRun, updateProject } from "./service";
+import { createProject, decideRun, eventPage, homeOf, importRun, projectOf, runDetail, runPage, runPlace, setKillSwitch, submitRun, updateProject } from "./service";
 
 /**
  * DEC-066: a space's AI-DLC project, its runs and events. Sending a request and deciding on a run need only `aidlc.view`
@@ -14,6 +14,8 @@ export const aidlcController = () =>
     .use(guard)
     // Home spans the caller's spaces: any live session; homeOf reads only the spaces where they hold aidlc.view.
     .get("/v1/aidlc/home", (c) => homeOf(c.ctx, c.query), { query: AidlcHomeQuery, guard: null })
+    // Where a run lives, for the run page's address (PRD 12.4): any live session; runPlace reads only aidlc.view spaces.
+    .get("/v1/aidlc/runs/:id", (c) => runPlace(c.ctx, idParam(c.params.id, "run")), { guard: null })
     .get("/v1/spaces/:spaceId/aidlc/project", (c) => projectOf(c.ctx), { guard: { space: "aidlc.view" } })
     .post(
       "/v1/spaces/:spaceId/aidlc/project",

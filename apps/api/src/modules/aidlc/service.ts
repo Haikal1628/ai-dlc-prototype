@@ -344,6 +344,20 @@ async function aidlcSpaces(user: Ctx["user"]): Promise<string[]> {
 }
 
 /**
+ * Where a run lives, for the run page whose address carries only the run's id (PRD 12.4). Read through withSpace over the
+ * caller's aidlc.view spaces, like Home: a run elsewhere is the same 404 as an unknown id (IDOR).
+ */
+export async function runPlace(ctx: Ctx, id: string) {
+  const spaceIds = await aidlcSpaces(ctx.user);
+  const found = spaceIds.length
+    ? await withSpace({ spaceIds, userId: ctx.user.id }, (tx) =>
+      tx.select({ id: r.id, spaceId: r.spaceId, projectId: r.projectId, number: r.number }).from(r).where(and(eq(r.id, id), inArray(r.spaceId, spaceIds))).limit(1))
+    : [];
+  if (!found[0]) throw notFound("run");
+  return found[0];
+}
+
+/**
  * Home (FR-UI-24) across the caller's spaces (design ruling on WB 4c): withSpace over the spaces aidlcSpaces names, so row
  * level security bounds every read; a fixed number of queries, rows capped (projects 50, runs 1,000 open or changed in
  * the last 7 days). The numbers come from the shared homeSummary.
