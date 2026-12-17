@@ -3,7 +3,7 @@
 import { Brand, Panel } from "@starterkit/ui/ds";
 import { Icon } from "@starterkit/ui/ui/icon";
 import * as Icons from "@starterkit/ui/ui/icons";
-import { SunnyGoMark, SunnyGoWordmark } from "@/components/brand";
+import { NewOrderMark, NewOrderWordmark } from "@/components/brand";
 import { SectionTitle } from "../section-title";
 import { useHashScroll } from "../use-hash-scroll";
 
@@ -47,8 +47,8 @@ const TYPE = [
 
 /** The Brand slot at the sizes the app uses (the logo itself lives in components/brand). */
 const LOGOS = [
-  { name: "sidebar · wordmark 104 px", collapsed: false, wordmark: <SunnyGoWordmark className="w-26" /> },
-  { name: "sign-in card · wordmark 120 px", collapsed: false, wordmark: <SunnyGoWordmark className="w-30" /> },
+  { name: "sidebar · wordmark 112 px", collapsed: false, wordmark: <NewOrderWordmark className="w-28" /> },
+  { name: "sign-in card · wordmark 120 px", collapsed: false, wordmark: <NewOrderWordmark className="w-30" /> },
   { name: "rail · mark 28 px", collapsed: true, wordmark: null },
 ] as const;
 
@@ -59,7 +59,7 @@ function Tokens() {
         <ul className="flex flex-wrap items-end gap-12">
           {LOGOS.map((l) => (
             <li key={l.name} className="grid justify-items-start gap-4">
-              <Brand collapsed={l.collapsed} mark={<SunnyGoMark className="size-7" />} wordmark={l.wordmark} />
+              <Brand collapsed={l.collapsed} mark={<NewOrderMark className="size-7" />} wordmark={l.wordmark} />
               <span className="font-mono text-caption text-fg-3">{l.name}</span>
             </li>
           ))}

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useDelayedFlag } from "@starterkit/ui/motion";
-import { SunnyGoMark } from "@/components/brand";
+import { NewOrderMark } from "@/components/brand";
 
 /** A step that stays on the sign-in pages (the one-time code) is a client navigation; the app itself is a document load. */
 export function entersApp(next: string): boolean {
@@ -44,7 +44,7 @@ export function EnteringScreen({ on }: { on: boolean }) {
   return createPortal(
     <div role="status" className="fixed inset-0 z-50 grid place-items-center bg-sheet transition-opacity duration-(--dur-enter) starting:opacity-0">
       <div className="grid justify-items-center gap-4">
-        <span aria-hidden="true" className="contents"><SunnyGoMark className="size-12 motion-safe:animate-pulse" /></span>
+        <span aria-hidden="true" className="contents"><NewOrderMark className="size-12 motion-safe:animate-pulse" /></span>
         <p className="text-body text-fg-2">Signing you in…</p>
       </div>
     </div>,

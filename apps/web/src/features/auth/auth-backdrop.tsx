@@ -10,7 +10,7 @@ import { ThemeSun } from "./theme-sun";
 function tokenColors(): FieldColors {
   const css = getComputedStyle(document.documentElement);
   const v = (name: string) => css.getPropertyValue(name).trim();
-  return { ink: v("--brand-ink"), sun: v("--brand-sun"), idle: v("--stopped-mark"), dark: document.documentElement.classList.contains("dark") };
+  return { ink: v("--brand-ink"), sun: v("--brand-accent"), idle: v("--stopped-mark"), dark: document.documentElement.classList.contains("dark") };
 }
 
 /**
@@ -33,7 +33,7 @@ export function AuthBackdrop() {
       void import("./daybreak-field").then(({ createDaybreakField }) => {
         if (cancelled) return;
         try {
-          field = createDaybreakField(el, { reduced, colors: tokenColors(), sunFrom: () => document.querySelector("main header [data-brand-sun]")?.getBoundingClientRect() ?? null, onSun: setSun });
+          field = createDaybreakField(el, { reduced, colors: tokenColors(), sunFrom: () => document.querySelector("main header [data-brand-accent]")?.getBoundingClientRect() ?? null, onSun: setSun });
           setLive(true);
         } catch {
           // No WebGL: the static landscape stays.

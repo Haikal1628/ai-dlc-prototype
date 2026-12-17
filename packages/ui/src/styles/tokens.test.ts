@@ -157,22 +157,28 @@ describe.each([["light", false], ["dark", true]] as const)("tokens (%s)", (name,
     // Magnitude reads as contrast against the card: monotonic in the theme's direction.
     for (let i = 1; i < l.length; i++) expect(dark ? l[i]! > l[i - 1]! : l[i]! < l[i - 1]!).toBe(true);
   });
-  it("brand: navy (light) / white (dark) letters, amber sun in both; amber nowhere else; primary is navy in light", () => {
-    expect(t["brand-ink"]).toBe(dark ? "#ffffff" : "#0d1530");
-    expect(t["brand-sun"]).toBe("#ffa928");
-    expect(Object.keys(t).filter((k) => t[k] === "#ffa928")).toEqual(["brand-sun"]);
+  it("brand (New Order): near-black (light) / near-white (dark) ink, indigo accent; the accent nowhere else; primary stays navy in light", () => {
+    expect(t["brand-ink"]).toBe(dark ? "#f4f5f7" : "#16181d");
+    expect(t["brand-accent"]).toBe(dark ? "#8b80ff" : "#5b4cf0");
+    expect(t["brand-sun"]).toBeUndefined();
+    expect(Object.keys(t).filter((k) => t[k] === t["brand-accent"])).toEqual(["brand-accent"]);
     if (!dark) expect([t.primary, t["primary-ink"], t["primary-soft"]]).toEqual(["#0d1530", "#0d1530", "#eff2fa"]);
   });
   it("logo: the artwork's own colours in both themes; only the lettering turns white in dark", () => {
     expect(["yellow", "orange", "flame", "silver", "grey"].map((k) => t[`logo-${k}`])).toEqual(["#ffca08", "#fa9d1c", "#f37022", "#9e9fa3", "#636466"]);
     expect(t["logo-ink"]).toBe(dark ? "#ffffff" : "#636466");
   });
-  it("amber only for the sun: no amber/orange status token within 1.3:1 of --brand-sun", () => {
-    // Hue-scoped: luminance contrast alone ignores hue, and green or grey status inks at the sun's lightness are no amber.
-    const [sunHue] = hueSat(t["brand-sun"]!);
+  it("the accent is the brand's own: no status token of its hue within 1.3:1 of --brand-accent, but the known neighbour progress", () => {
+    // Hue-scoped: luminance contrast alone ignores hue, and status inks of another hue at the accent's lightness are no clash.
+    // Known neighbour: progress (the edit blue) sits near the indigo accent in light. That holds because the brand accent
+    // never carries a status meaning and never sits inside a status chip (design-system.md, brand tokens): it marks the
+    // logo, counts (nav badge, bell), the Simulation/Live mode dot, Home's "since your last visit" line and the sign-in
+    // headline, none of them a status. Any other status token that drifts this close still fails.
+    const KNOWN_NEIGHBOURS = new Set(["progress-mark", "progress-ink"]);
+    const [sunHue] = hueSat(t["brand-accent"]!);
     const near = Object.keys(t).filter((k) => /^(healthy|degraded|down|stopped|unknown|progress)-(mark|ink|soft)$/.test(k)).filter((k) => {
       const [h, sat] = hueSat(t[k]!);
-      return sat > 0.3 && Math.abs(h - sunHue) <= 30 && contrast(t[k]!, t["brand-sun"]!) < 1.3;
+      return !KNOWN_NEIGHBOURS.has(k) && sat > 0.3 && Math.abs(h - sunHue) <= 30 && contrast(t[k]!, t["brand-accent"]!) < 1.3;
     });
     expect(near).toEqual([]);
   });

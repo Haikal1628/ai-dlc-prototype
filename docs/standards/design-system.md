@@ -195,9 +195,9 @@ All colours are CSS custom properties in `packages/ui/src/styles/tokens.css`, ma
 | `--action-ring` | `#0d0d0d` | The primary button's ring: its 1 px border, inside the box | non-text |
 | `--action-edge-top` / `-mid` / `-bottom` | `#4b4951` / `#31303a` / `#18171b` | The lit edge just inside the ring (inset shadows): top, sides, bottom | non-text |
 | `--row-selected` | `#f5f9ff` | Selected table row | primary 17.03:1 |
-| `--brand-ink` | `#0d1530` | Logo letters only (`components/brand`) | logo, exempt |
-| `--brand-sun` | `#ffa928` | Logo sun only; amber is never a UI colour | logo, exempt |
-| `--logo-yellow` / `-orange` / `-flame` / `-silver` / `-grey` | `#ffca08` / `#fa9d1c` / `#f37022` / `#9e9fa3` / `#636466` | A product's own logo artwork, when it replaces the SunnyGo mark: its colours, the same in every theme and palette. The SunnyGo mark uses `--brand-ink` / `--brand-sun` | logo, exempt |
+| `--brand-ink` | `#16181d` | New Order logo ink only (`components/brand`): the hexagon and the letters | logo, exempt |
+| `--brand-accent` | `#5b4cf0` | The New Order accent: the logo's decision dot, the sign-in panel and headline, and the approved non-status marks (nav count badge, bell count, Simulation/Live mode dot, Home's "since your last visit" line); the same in every palette. It never carries a status meaning and never sits inside a status chip, so it may sit near the progress blue (`tokens.test.ts` lists progress as its one known neighbour) | brand, exempt |
+| `--logo-yellow` / `-orange` / `-flame` / `-silver` / `-grey` | `#ffca08` / `#fa9d1c` / `#f37022` / `#9e9fa3` / `#636466` | A product's own logo artwork, when it replaces the SunnyGo mark: its colours, the same in every theme and palette. The New Order mark uses `--brand-ink` / `--brand-accent` | logo, exempt |
 | `--logo-ink` | `#636466` | That logo's lettering | logo, exempt |
 
 Status (reserved — never used as series colours). Each has a mark (icon/dot), an ink (text, ≥ 4.5:1 on its soft)
@@ -237,7 +237,7 @@ Down ink on it 4.58:1 (dark 5.39:1), pinned by `tokens.test.ts` "text down-ink o
 | `--primary` | `#c9d3f0` (text `#0d1530`) | navy tint: 11.00:1 card, 12.91:1 bg; navy on it 12.05:1 |
 | `--primary-hover` | `#dde3f6` | navy on it 14.05:1 |
 | `--primary-soft` | `#18233a` | primary on it 10.49:1 |
-| `--brand-ink` / `--brand-sun` | `#ffffff` / `#ffa928` | logo only (dark version of the kit) |
+| `--brand-ink` / `--brand-accent` | `#f4f5f7` / `#8b80ff` | logo only (dark version) |
 | `--logo-ink` | `#ffffff` | logo lettering on a dark page (the symbol keeps its colours) |
 | `--action` | `#f2f2f3` (text `#151517`) | the CTA inverts to white in dark |
 | `--action-top` / `--action-bottom` | `#f4f4f5` / `#e4e4e7` | primary button gradient; `#151517` on them 16.59 / 14.37:1 |
@@ -1476,7 +1476,7 @@ This folder is a second visual language beside §3-§7, not part of it:
 
 The sign-in pages (`app/(auth)/layout.tsx`) stand on a full-bleed Three.js scene, "Daybreak"
 (`features/auth/daybreak-field.ts`, its plan in `daybreak-plan.ts`), the product's own story under "Your team. One
-clear view.": a halftone dot floor in `--brand-ink`; the logo's sun (`--brand-sun`, a solid disc and a soft halo)
+clear view.": a halftone dot floor in `--brand-ink`; the logo's sun (`--brand-accent`, a solid disc and a soft halo)
 stands over it, and a road of warm dots runs from under the sun down the gap between the headline and the form, with
 a slow swell of light running down it. Four teams sit on the floor there, each a dotted ring around a small sun.
 People keep arriving from the page's sides in the sun's colour, take a place on a ring, are linked to its centre
@@ -1485,7 +1485,7 @@ dots only, no rays or lines across the page (a louder floor of rings and beams w
 Decoration only: `aria-hidden`, no data, no text. The structure follows the sibling product's two-ledgers backdrop;
 the story, the palette and the timing are ours.
 
-- **The sun comes from the logo.** On load the sun sits on the wordmark's own sun (`data-brand-sun`, same size and
+- **The sun comes from the logo.** On load the sun sits on the wordmark's own sun (`data-brand-accent`, same size and
   colour), waits `SUN_WAIT`, then travels on a shallow arc to its spot over `SUN_TRAVEL`, growing to its size; its
   halo and road come up as it arrives. The logo stays whole. Reduced motion: the sun is already in place.
 - **Day and night.** Pressing the logo's sun (a 44 px button over the wordmark's dot, in the tab order) or the
