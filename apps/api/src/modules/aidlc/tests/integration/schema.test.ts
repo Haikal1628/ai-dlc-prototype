@@ -1,11 +1,11 @@
 // The aidlc tables (DEC-066): forced row level security on every one, isolation between spaces through withSpace as the
 // app role, and run events that never change once written.
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { count, eq, inArray, sql } from "drizzle-orm";
+import { count, eq, inArray } from "drizzle-orm";
 import { asAppRole } from "../../../../../test/helpers/app-role";
 import { db } from "../../../../kernel/db";
-import { spaces } from "../../../spaces/schema";
-import { withSpace } from "../../../spaces/service";
+import { tablesRls } from "../../../../../test/helpers/db";
+import { spaces, withSpace } from "../../../spaces";
 import { aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
 
 const A = Bun.randomUUIDv7(), B = Bun.randomUUIDv7(), U = Bun.randomUUIDv7();
@@ -29,7 +29,7 @@ afterAll(async () => {
 
 describe("aidlc tables", () => {
   it("every aidlc table has row level security enabled and forced", async () => {
-    const rows = (await db.execute(sql`select relname, relrowsecurity, relforcerowsecurity from pg_class where relname in ${TABLES} and relkind = 'r'`)) as unknown as { relname: string; relrowsecurity: boolean; relforcerowsecurity: boolean }[];
+    const rows = await tablesRls(TABLES);
     expect(rows.map((r) => r.relname).sort()).toEqual([...TABLES].sort());
     for (const r of rows) expect([r.relname, r.relrowsecurity, r.relforcerowsecurity]).toEqual([r.relname, true, true]);
   });

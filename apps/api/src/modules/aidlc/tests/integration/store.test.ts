@@ -5,7 +5,7 @@ import { eq, inArray } from "drizzle-orm";
 import { contractEvents as evs, contractRecord as rec, RUN_STORE_CONTRACT } from "@starterkit/shared/aidlc/store-contract";
 import { asAppRole } from "../../../../../test/helpers/app-role";
 import { db } from "../../../../kernel/db";
-import { spaces } from "../../../spaces/schema";
+import { spaces } from "../../../spaces";
 import { aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
 

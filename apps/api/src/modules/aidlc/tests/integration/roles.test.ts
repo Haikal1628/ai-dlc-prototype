@@ -5,7 +5,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { AIDLC_ROLE_PERMS, AIDLC_SPACE_ROLES } from "@starterkit/shared/aidlc/space-roles";
 import { call, resetData } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
-import { permissions, rolePermissions, roles } from "../../../rbac/schema";
+import { permissions, rolePermissions, roles } from "../../../rbac";
 import { activity } from "../../../audit";
 import { spaceMembers } from "../../../spaces";
 import { aidlcFixture } from "./fixture";
