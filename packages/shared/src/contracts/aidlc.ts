@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BLOCK_CODES } from "../aidlc/run";
+import { DEFAULT_SLA_HOURS, PATHS_MAX, PATH_MAX_LENGTH, SLA_RANGE } from "../aidlc/settings";
 import { ListQuery, sortParam } from "./common";
 
 /**
@@ -15,7 +16,7 @@ const name = z.string().trim().min(1).max(100);
 const repoPath = z.string().trim().max(200)
   .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/, "Give a folder name inside the repositories root, such as tasks-app.")
   .refine((p) => !p.split("/").includes(".."), "Give a folder name inside the repositories root, such as tasks-app.");
-const slaHours = z.int().min(1).max(720);
+const slaHours = z.int().min(SLA_RANGE.min).max(SLA_RANGE.max);
 
 export const AidlcProjectDto = z.object({
   id: z.uuid(),
@@ -35,11 +36,11 @@ export const AidlcProjectDto = z.object({
 });
 export type AidlcProjectDto = z.infer<typeof AidlcProjectDto>;
 
-export const CreateAidlcProjectBody = z.strictObject({ name, repoPath, slaHours: slaHours.default(24) });
+export const CreateAidlcProjectBody = z.strictObject({ name, repoPath, slaHours: slaHours.default(DEFAULT_SLA_HOURS) });
 export type CreateAidlcProjectBody = z.infer<typeof CreateAidlcProjectBody>;
 /** A cap in USD, whole cents, or null for the default (`aidlc/caps.ts`); the ranges match CAP_RANGE_CENTS. */
 const cap = (max: number) => z.number().min(0.1).max(max).refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, "Give the cap in whole cents.").nullable();
-const paths = z.array(z.string().trim().min(1).max(200)).max(100).refine((a) => new Set(a).size === a.length, "Each path once.");
+const paths = z.array(z.string().trim().min(1).max(PATH_MAX_LENGTH)).max(PATHS_MAX).refine((a) => new Set(a).size === a.length, "Each path once.");
 export const UpdateAidlcProjectBody = z.strictObject({
   name: name.optional(), slaHours: slaHours.optional(),
   runCapUsd: cap(50).optional(), dayCapUsd: cap(500).optional(),

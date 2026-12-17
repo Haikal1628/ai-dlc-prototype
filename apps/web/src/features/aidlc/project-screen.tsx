@@ -15,6 +15,7 @@ import { DataSourceLabel } from "./components/status";
 import { useT } from "./i18n/lang";
 import { projectTab, projectView, type ProjectTab } from "./project-page";
 import { ProjectMembers } from "./project-members";
+import { ProjectSettings } from "./project-settings-tab";
 import { ProjectRuns } from "./project-runs";
 import { AIDLC_PROJECT_SHAPE } from "./shapes";
 import { useAidlcMemberFaces, useAidlcProject, useAidlcProjectPlace } from "./use-aidlc";
@@ -83,7 +84,7 @@ function ProjectDetail({ space, can, roles }: { space: string; can: readonly str
   const setView = (v: "table" | "board") => router.replace(v === "board" ? `${pathname}?view=board` : pathname, { scroll: false });
   const people = faces.data?.items ?? [];
   const killer = p.killed ? people.find((m) => m.userId === p.killed!.by)?.name ?? t("projectPage.anAdmin") : "";
-  const tabs: ProjectTab[] = ["runs", "members"];
+  const tabs: ProjectTab[] = manage ? ["runs", "members", "settings"] : ["runs", "members"];
 
   return (
     <div className="grid gap-section">
@@ -115,6 +116,7 @@ function ProjectDetail({ space, can, roles }: { space: string; can: readonly str
       )}
       {tab === "runs" && <ProjectRuns space={space} view={view} onView={setView} />}
       {tab === "members" && <ProjectMembers space={space} name={p.name} can={can} myRoles={roles} />}
+      {tab === "settings" && <ProjectSettings space={space} project={p} />}
     </div>
   );
 }
