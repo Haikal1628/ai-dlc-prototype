@@ -1,13 +1,14 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useState } from "react";
-import type { AidlcAwayBody, AidlcAwayDto, AidlcDecisionBody, AidlcEventDto, AidlcHomeDto, AidlcProjectDto, AidlcProjectPlaceDto, AidlcRequestRowDto, AidlcRunDetailDto, AidlcRunPlaceDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcAwayBody, AidlcAwayDto, AidlcDecisionBody, AidlcEventDto, AidlcProjectDto, AidlcProjectPlaceDto, AidlcRequestRowDto, AidlcRunDetailDto, AidlcRunPlaceDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
 import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import type { Page } from "@starterkit/shared/contracts/common";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
-import { AIDLC_KEY, aidlcAway, aidlcBoardColumn, aidlcEvents, aidlcHome, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, spaceMemberFaces } from "@/lib/shared/queries";
+import { AIDLC_KEY, aidlcAway, aidlcBoardColumn, aidlcEvents, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, spaceMemberFaces } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
 import { errorWords, homeWords, runWords, type Words } from "./localize";
+import { useAidlcHomeData } from "./use-aidlc-home";
 
 /**
  * The AI-DLC data hooks (W1): every single read the pages make (the runs list is a table screen: `useTableQuery` with
@@ -19,8 +20,7 @@ export { AIDLC_KEY };
 /** Home: decisions the caller may take now, the tiles and their projects, across the caller's spaces. */
 export function useAidlcHome(projectId?: string) {
   const t = useT();
-  const { key, url } = aidlcHome(projectId);
-  const q = useQuery({ queryKey: key, queryFn: () => api<AidlcHomeDto>(url) });
+  const q = useAidlcHomeData(projectId);
   const words = useMemo(() => (q.data ? homeWords(t, q.data) : null), [t, q.data]);
   return { ...q, words };
 }

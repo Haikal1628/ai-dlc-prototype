@@ -9,7 +9,7 @@ import { ACTIVITY_ID_PATTERN } from "@starterkit/shared/audit-investigation";
 import { ACTION_OPTIONS, ACTIVITY_SORTS, AUDIT_RANGES, AUTH_LOG_SORTS, presetRange, rangeProblem } from "@starterkit/shared/audit";
 import { APPROVAL_SORTS, CALL_SORTS, CONNECTOR_SORTS, PERMISSION_SORTS, WORKFLOW_SORTS, PROJECT_SORTS, ROLE_SORTS, SESSION_SORTS, SPACE_MEMBER_SORTS, USER_SORTS } from "@starterkit/shared/paging";
 import { MODULES } from "@starterkit/shared/permissions";
-import { STAGES } from "@starterkit/shared/aidlc/run";
+import { STAGES } from "@starterkit/shared/aidlc/stages";
 import { timeRange } from "./time-controls";
 import { type FilterParser, isoDate, multiChoice, oneOf, type TableSpec, type TableState, text } from "./table-state";
 

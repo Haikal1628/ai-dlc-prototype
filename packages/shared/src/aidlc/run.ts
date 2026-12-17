@@ -9,8 +9,8 @@ import { ACTOR_NAMES } from "./names";
  * rework 2, replan 1); past them the run is parked and a person decides. Nothing ever approves itself (fail closed).
  */
 
-export const STAGES = ["intake", "triage", "planning", "g1", "needsInput", "building", "ci", "qa", "verified", "merged", "parked", "rejected", "killed"] as const;
-export type Stage = (typeof STAGES)[number];
+import { STAGES, type Stage } from "./stages";
+export { STAGES, type Stage };
 export type Role = "Owner" | "Approver" | "Admin";
 /** The three core roles (PRD §4.5): System Analyst (Planner), Software Engineer (Builder), QA Engineer (QA). */
 export type CoreAgent = "Planner" | "Builder" | "QA";

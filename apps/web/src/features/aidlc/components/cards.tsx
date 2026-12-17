@@ -4,19 +4,13 @@ import { Translated } from "./translated";
 import Link from "next/link";
 import type { Actor } from "@starterkit/shared/aidlc/run";
 import { InteractiveCard } from "@starterkit/ui/ds";
-import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
 import { agoText } from "./status-line";
 import { ActorLabel, DataSourceLabel, type RunSource } from "./status";
+import { durText } from "./dur-text";
 
-/** A duration in words ("2 h"), for how long something has waited. */
-export function durText(t: T, ms: number): string {
-  const m = Math.floor(ms / 60_000);
-  if (m < 1) return t("dur.short");
-  if (m < 60) return t("dur.min", { n: m });
-  const hours = Math.floor(m / 60);
-  return hours < 48 ? t("dur.hours", { n: hours }) : t("dur.days", { n: Math.floor(hours / 24) });
-}
+/** A duration in words ("2 h"), for how long something has waited; it lives in dur-text.ts, kept here for its callers. */
+export { durText };
 
 /**
  * One project on Home: a link with its name, its data source, how many runs wait or work, the kill switch, and (for its

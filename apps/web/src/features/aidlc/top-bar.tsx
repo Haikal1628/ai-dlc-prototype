@@ -17,11 +17,11 @@ import { openPalette } from "@/components/shell/command-palette";
 import { ThemeButton } from "@/components/shell/theme-button";
 import { useAuth } from "@/lib/client/auth-context";
 import { usePrefs } from "@/lib/client/prefs-context";
-import { durText } from "./components/cards";
+import { durText } from "./components/dur-text";
 import { useT } from "./i18n/lang";
 import { canRequest, defaultProject } from "./new-request-model";
 import { barMode, cardRole, decisionHref, newRequestBlock, picked, stopped } from "./top-bar-model";
-import { useAidlcHome } from "./use-aidlc";
+import { useAidlcHomeData } from "./use-aidlc-home";
 
 /** The New request modal loads on its first press (AGENTS §9: a dialog that opens on click mounts through next/dynamic). */
 const NewRequestDialog = dynamic(() => import("./new-request-dialog").then((m) => m.NewRequestDialog), { ssr: false });
@@ -31,7 +31,7 @@ const BELL_MAX = 5;
 
 /** Home's summary for every project (one source with the badge, the bell and the picker), and the picked project. */
 export function useBar() {
-  const q = useAidlcHome();
+  const q = useAidlcHomeData();
   const { prefs, update } = usePrefs();
   const projects = q.data?.projects ?? [];
   return { q, projects, selected: picked(projects, prefs.project), pick: (project: string | null) => update({ project }) };
