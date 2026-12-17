@@ -120,16 +120,29 @@ describe("engine: the eight agents (PRD 4.5)", () => {
     expect(evs.some((x) => x.roster || x.security)).toBe(false);
   });
 
-  test("the Security Engineer gets the run's code diff in its input, without the run folder", async () => {
+  test("the Security Engineer and the QA Engineer get the run's code diff in their input, without the run folder", async () => {
     const dir = await freshProject("eight-diff");
-    const agents = stubAgents(), seen: string[] = [], review = agents.security!;
+    const agents = stubAgents(), seen: string[] = [], review = agents.security!, judge = agents.qa;
     agents.security = async (i) => { seen.push(i.diff ?? ""); return review(i); };
+    agents.qa = async (i) => { seen.push(i.diff ?? ""); return judge(i); };
     const engine = new Engine({ dir, home: `${dir}-home`, agents, roles: ["Security"], highRiskPaths: ["farewell"] });
     const r = await drive(engine, (await engine.submit(RINA_OWNER, FULL.title, FULL.text)).id);
     expect(r.stage).toBe("merged");
-    expect(seen).toHaveLength(1);
-    expect(seen[0]).toMatch(/src\/farewell\.ts/);
-    expect(seen[0]).not.toMatch(/\.aidlc\//);
+    expect(seen).toHaveLength(2);
+    for (const d of seen) {
+      expect(d).toMatch(/src\/farewell\.ts/);
+      expect(d).not.toMatch(/\.aidlc\//);
+    }
+  });
+
+  test("a QA Automation Engineer with nothing to add writes no file, and the run goes on to G2", async () => {
+    const dir = await freshProject("eight-nothing");
+    const agents = stubAgents();
+    agents.testAutomation = async () => ({ meter: { cost: 0, ms: 0 } });
+    const engine = new Engine({ dir, home: `${dir}-home`, agents, roles: ["TestAutomation"] });
+    const r = await drive(engine, (await engine.submit(RINA_OWNER, FULL.title, FULL.text)).id);
+    expect(r.stage).toBe("merged");
+    expect(started(await events(engine, r.id))).toEqual(["Planner", "TestAutomation", "Builder", "QA"]);
   });
 
   test("the gate stops a Planner that writes another role's file", async () => {

@@ -22,6 +22,34 @@ const run = newRun({ id: 7, title: "Add a farewell message", text: "Users get a 
 const input = (over: Partial<AgentInput> = {}): AgentInput => ({ run, dir: "/tmp/sample", runDir: ".aidlc/runs/7/", attempt: 1, findings: [], ci: null, ...over });
 const opt = (v: string[], flag: string) => v[v.indexOf(flag) + 1];
 
+describe("Claude Code adapter: the reviewers' diff (fake runner, no CLI call)", () => {
+  test("a 60,000-character diff stays out of the command line: in a file the agent reads, gone before the gate", async () => {
+    const dir = track(path.join(SCRATCH, `claude-diff-${process.pid}`));
+    mkdirSync(path.join(dir, ".aidlc/runs/7"), { recursive: true });
+    const diff = `diff --git a/src/farewell.ts b/src/farewell.ts\n${"+x\n".repeat(20_000)}`;
+    const file = path.join(dir, ".aidlc/runs/7/change.diff");
+    let during = "";
+    const { calls, runner } = fake(() => {
+      during = Bun.file(file).size ? "present" : "empty";
+      return { json: { result: "", total_cost_usd: 0, duration_ms: 1, structured_output: { verdict: "PASS", findings: [{ criterion: "AC-1", met: true, evidence: "src/farewell.ts" }] } } };
+    });
+    await claudeAgents({ runner, model: "sonnet", version: "x" }).qa(input({ dir, diff }));
+    expect(during).toBe("present");
+    expect(await Bun.file(file).exists()).toBe(false);
+    const line = calls[0]!.args.join(" ");
+    expect(line.length).toBeLessThan(32_767);
+    expect(opt(calls[0]!.args, "-p")).toContain(".aidlc/runs/7/change.diff");
+    expect(opt(calls[0]!.args, "-p")).not.toContain("+x\n+x");
+  });
+  test("the file is removed also when the call fails", async () => {
+    const dir = track(path.join(SCRATCH, `claude-diff-fail-${process.pid}`));
+    mkdirSync(path.join(dir, ".aidlc/runs/7"), { recursive: true });
+    const runner: Runner = async () => { throw new Error("spawn failed"); };
+    await expect(claudeAgents({ runner, model: "sonnet", version: "x" }).security!(input({ dir, diff: "diff" }))).rejects.toThrow(/spawn failed/);
+    expect(await Bun.file(path.join(dir, ".aidlc/runs/7/change.diff")).exists()).toBe(false);
+  });
+});
+
 describe("Claude Code adapter (fake runner, no CLI call)", () => {
   test("a spend cap lowers --max-budget-usd to the call's maxUsd, never raises it", async () => {
     const { calls, runner } = fake(() => ({ json: { result: "", total_cost_usd: 0, duration_ms: 1, structured_output: { verdict: "PASS", findings: [] } } }));

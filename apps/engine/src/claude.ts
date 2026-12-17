@@ -1,9 +1,9 @@
-import { existsSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { SEVERITIES, type Agent, type Question, type Severity } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, Finding, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
 import { sh, type Ran } from "./proc";
-import { SYSTEM, taskPrompt, type PromptRole } from "./prompts";
+import { DIFF_FILE, SYSTEM, taskPrompt, type PromptRole } from "./prompts";
 import { parseQa, QA_SCHEMA } from "./qa-schema";
 
 /**
@@ -132,8 +132,12 @@ export function claudeAgents(o: ClaudeOptions): Agents {
   const paths = o.paths ?? { builderPaths: ["src/", "test/"], lockedPaths: ["test/acceptance/"] };
   async function call(role: Role, i: AgentInput, schema: object): Promise<Called> {
     const effort = effortFor(ACTOR[role], i.attempt), l = LIMITS[role];
+    // The diff goes in a file the agent reads, never in the command line: Windows refuses one over 32,767 characters,
+    // and a diff alone can pass that. Removed after the call, before the gate looks at what the agent changed.
+    const diffFile = i.diff !== undefined ? path.join(i.dir, i.runDir, DIFF_FILE) : null;
+    if (diffFile) writeFileSync(diffFile, i.diff!);
     const args = [
-      "-p", taskPrompt(role, i, paths),
+      "-p", taskPrompt(role, i, paths, !!diffFile),
       "--append-system-prompt", SYSTEM[role],
       "--output-format", "json", "--json-schema", JSON.stringify(schema),
       "--model", o.model, "--effort", effort,
@@ -142,7 +146,12 @@ export function claudeAgents(o: ClaudeOptions): Agents {
       "--permission-mode", "dontAsk", "--permission-prompts", "none",
       "--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence",
     ];
-    const r = await o.runner(args, i.dir, l.minutes * 60_000);
+    let r: Ran;
+    try {
+      r = await o.runner(args, i.dir, l.minutes * 60_000);
+    } finally {
+      if (diffFile) rmSync(diffFile, { force: true });
+    }
     const j = parseOut(r);
     const message = typeof j?.result === "string" && j.result ? j.result : r.out.trim().slice(-500) || `exit ${r.exit}`;
     return { ok: r.exit === 0 && !!j && j.is_error !== true, cost: num(j?.total_cost_usd), ms: num(j?.duration_ms) || r.ms, structured: j?.structured_output, message, effort };

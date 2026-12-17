@@ -1,6 +1,6 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { runCost, runCostText, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
@@ -91,6 +91,27 @@ describe("engine: the store is the source of truth (E5.2b)", () => {
     expect(runCost(r)).toBeCloseTo(0.5);
     const { events } = await engine.since(id, {});
     expect(events.find((e) => e.title === "Step retried")).toMatchObject({ source: "system", basis: "evidence" });
+  });
+
+  test("a process that dies during a reviewer's call leaves its diff file: the next load removes it, nothing commits it, the run goes on", async () => {
+    const dir = await freshProject("store-diff-left");
+    const home = `${dir}-home`;
+    const a = paidBuilder();
+    // The QA call "dies" after the Claude adapter wrote the diff it reads (claude.ts).
+    const dying = new Engine({ dir, home, agents: { ...a, qa: (i) => { writeFileSync(path.join(i.dir, i.runDir, "change.diff"), "diff --git a/x b/x\n"); return new Promise(() => {}); } } });
+    const id = (await dying.submit(RINA, LIGHT.title, LIGHT.text)).id;
+    void dying.advance(id);
+    const store = new FileRunStore(path.join(home, "runs"));
+    for (let i = 0; i < 400 && (await store.load(id))?.open?.agent !== "QA"; i++) await Bun.sleep(25);
+    for (let i = 0; i < 200 && !existsSync(path.join(dir, `.aidlc/runs/${id}/change.diff`)); i++) await Bun.sleep(25);
+    expect((await store.load(id))?.open).toEqual({ agent: "QA", attempt: 1 });
+    expect(existsSync(path.join(dir, `.aidlc/runs/${id}/change.diff`))).toBe(true);
+    // Loading the run cleans what git does not track (checkout: reset and clean) before anything is applied.
+    const next = new Engine({ dir, home, agents: a });
+    const r = await next.advance(id);
+    expect(r.stage).toBe("verified");
+    expect(existsSync(path.join(dir, `.aidlc/runs/${id}/change.diff`))).toBe(false);
+    expect((await git(dir, "log", "--all", "--name-only", "--format=")).out).not.toContain("change.diff");
   });
 
   test("a process that dies during an agent call: the next load logs the step as interrupted, cost unknown, and the run's cost becomes a lower bound", async () => {

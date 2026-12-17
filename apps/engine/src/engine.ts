@@ -82,7 +82,7 @@ const ENDED: RunState["stage"][] = ["merged", "rejected", "killed"];
 const branch = (id: number) => `aidlc/run-${id}`;
 /** The Goal Baseline's version: its full sha256, what G1 binds and the lock compares (design ruling on WB 4, condition 1). */
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
-/** The most diff the Security Engineer's prompt carries. */
+/** The most diff the Security Engineer's and the QA Engineer's prompts carry. */
 const DIFF_MAX = 60_000;
 /** security-review.md (PRD §5.3): findings per level in plain words, and the same findings as data for the evidence bundle. */
 function securityMarkdown(f: SecurityFinding[]): string {
@@ -317,7 +317,8 @@ export class Engine {
     this.push(s, "Orchestrator", "step", "Step started", `${actor}, attempt ${attempt}.`);
     await this.save(s, `${actor} started`);
     const input: AgentInput = { run: r, dir: this.o.dir, runDir: runDir(r.id), attempt, findings: s.findings, ci: s.lastCi };
-    if (actor === "Security") {
+    // The two reviewers read the change itself, not a guess of which files moved: the code diff since the run's base.
+    if (actor === "Security" || actor === "QA") {
       const d = (await git(this.o.dir, "diff", "--no-color", `${s.base}..HEAD`, "--", ".", ":(exclude).aidlc")).out;
       input.diff = d.length > DIFF_MAX ? `${d.slice(0, DIFF_MAX)}\n[cut at ${DIFF_MAX} characters; read the remaining files yourself]` : d;
     }

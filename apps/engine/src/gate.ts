@@ -15,7 +15,7 @@ import type { ProjectConfig } from "./project";
 export type GateRole = "planner" | "replanner" | "builder" | "qa" | "analyst" | "architect" | "designer" | "testAutomation";
 export interface GateInput { role: GateRole; runId: number; cfg: ProjectConfig; base: string; killFile: string }
 const OWN_FILE: Partial<Record<GateRole, string>> = { analyst: "requirements.md", architect: "architecture-review.md", designer: "design.md" };
-const RESERVED = ["requirements.md", "architecture-review.md", "design.md", "security-review.md", "qa-verdict.json", "evidence.md", "events.jsonl", "request.md"];
+const RESERVED = ["change.diff", "requirements.md", "architecture-review.md", "design.md", "security-review.md", "qa-verdict.json", "evidence.md", "events.jsonl", "request.md"];
 export type GateResult = { ok: true; files: string[]; lines: number } | { ok: false; reason: string };
 
 const under = (file: string, dirs: string[]) => dirs.some((d) => file === d || file.startsWith(d.endsWith("/") ? d : `${d}/`));

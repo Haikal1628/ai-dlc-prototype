@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { makeEvent, parseEvent, toEvents } from "./events";
 import { lineCode, statusLine } from "./status";
 import {
-  CONDITIONAL_AGENTS, answerQuestion, askQuestion, ciResult, decideG1, decideParked, gateFailed, hasScreenTask, intakeDone, newRun, planReady,
+  CONDITIONAL_AGENTS, POLICY, answerQuestion, buildReady, decideG2, directions, qaResult, upgradeToFull, askQuestion, ciResult, decideG1, decideParked, gateFailed, hasScreenTask, intakeDone, newRun, planReady,
   requirementsReady, reviewReady, securityResult, status, triaged, turnOf, waitingOn, type ConditionalAgent, type RunState,
 } from "./run";
 
@@ -94,5 +94,54 @@ describe("the eight agents (PRD 4.5)", () => {
     expect(parseEvent({ ...sec, security: { ...sec.security!, returned: true } })).toBeNull();
     const plain = evs.find((e) => e.actor === "Orchestrator" && !e.roster)!;
     expect(parseEvent({ ...plain, v: 2 })?.v).toBe(3);
+  });
+});
+
+describe("directions: what people decided, for the agent that acts on it", () => {
+  const LEAD = { person: "Eko", role: "Approver" as const };
+  const reasons = (r: RunState, k: Parameters<typeof directions>[1]) => directions(r, k).map((d) => d.reason);
+  /** A run at G2 with a PASS verdict, on the path its text gets. */
+  const atG2 = (t = FEATURE) => {
+    let r = triaged(intakeDone(newRun({ id: 1, ...t, requester: "Rina", at: 0, roles: [] }), 1), 2);
+    if (r.stage === "planning") r = decideG1(planReady(r, 3, M), OWNER, "approve", "", 4)!;
+    return qaResult(ciResult(buildReady(r, 5, M), true, 6, 100), "PASS", 7, M);
+  };
+  it("a real G1 change request reaches the System Analyst and the Solution Architect, past an answer, until G1 approves the new plan", () => {
+    let r = decideG1(planReady(start(["Security"]), 3, M), OWNER, "change", "Only the footer, not the header.", 4)!;
+    expect(directions(r, "plan")).toEqual([{ title: "G1: changes requested", reason: "Only the footer, not the header." }]);
+    expect(reasons(r, "review")).toEqual(["Only the footer, not the header."]);
+    expect(directions(r, "build")).toEqual([]);
+    r = answerQuestion(askQuestion(r, "Planner", { text: "Which footer?", options: ["main", "legal"], blocking: true }, 5)!, OWNER, "main", 6)!;
+    expect(reasons(r, "plan")).toEqual(["Only the footer, not the header."]);
+    r = decideG1(planReady(r, 7, M), OWNER, "approve", "", 8)!;
+    expect(directions(r, "plan")).toEqual([]);
+  });
+  it("a G2 rework request reaches the Builder; reasons keep quotes and survive the escalation note; none is an empty reason", () => {
+    const r = decideG2(atG2(), LEAD, "rework", "Use the brand colour.", 9)!;
+    expect(directions(r, "build")).toEqual([{ title: "G2: rework requested (1/2)", reason: "Use the brand colour." }]);
+    const quoted = decideG1(planReady(start(["Security"]), 3, M), OWNER, "change", 'Label it "Bye". Keep the header.', 4)!;
+    expect(reasons(quoted, "plan")).toEqual(['Label it "Bye". Keep the header.']);
+    const viaAdmin = decideG1({ ...planReady(start(["Security"]), 3, M), escalated: true }, { person: "Sari", role: "Admin" }, "change", 'Say "Bye".', 4)!;
+    expect(viaAdmin.log.at(-1)?.text).toMatch(/escalation/);
+    expect(reasons(viaAdmin, "plan")).toEqual(['Say "Bye".']);
+    expect(reasons(decideG1(planReady(start(["Security"]), 3, M), OWNER, "change", "", 4)!, "plan")).toEqual([""]);
+  });
+  it("a later decision never hides an earlier one: a rework request at the limit, then a manual replan", () => {
+    const parked = decideG2(atG2(), LEAD, "rework", "Use the brand colour.", 9, { ...POLICY, rework: 0 })!;
+    expect(parked.stage).toBe("parked");
+    const r = decideParked(parked, { person: "Rina", role: waitingOn(parked)! }, "replan", "Split the page in two.", 10)!;
+    expect(directions(r, "plan").map((d) => [d.title, d.reason])).toEqual([["G2: rework requested", "Use the brand colour."], ["Manual replan", "Split the page in two."]]);
+    expect(reasons(r, "build")).toEqual(["Use the brand colour."]);
+  });
+  it("a rework request on the light path, then a move to the full path: the Business Analyst, the System Analyst and the Solution Architect hear of it", () => {
+    const light = atG2({ title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." });
+    expect(light.triage?.path).toBe("light");
+    const r = upgradeToFull(decideG2(light, LEAD, "rework", "The label is wrong on the phone too.", 9)!, OWNER, "Bigger than it looked.", 10)!;
+    expect(reasons(r, "plan")).toEqual(["The label is wrong on the phone too.", "Bigger than it looked."]);
+    expect(reasons(r, "requirements")).toEqual(["Bigger than it looked."]);
+    expect(reasons(r, "review")).toEqual(["Bigger than it looked."]);    // The plan approved at G1 answers both: the Builder never gets the light-path rework request again.
+    const approved = decideG1(planReady(r, 11, M), OWNER, "approve", "", 12)!;
+    expect(directions(approved, "build")).toEqual([]);
+    expect(directions(approved, "plan")).toEqual([]);
   });
 });
