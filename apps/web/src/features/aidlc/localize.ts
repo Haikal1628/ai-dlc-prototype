@@ -1,6 +1,6 @@
 import { formatTime } from "@starterkit/ui/lib/format";
 import type { AidlcHomeDto, AidlcRunDetailDto, AidlcRunViewerDto } from "@starterkit/shared/contracts/aidlc";
-import { BUDGET_HIDDEN, BUDGET_OWNED } from "@starterkit/shared/aidlc/home";
+import { BUDGET_HIDDEN, BUDGET_OVER, BUDGET_OWNED } from "@starterkit/shared/aidlc/home";
 import { blockText, failureCode, POLICY, type AttemptsCode, type BlockCode, type FailureCard, type FailureCode, type Role, type RunState } from "@starterkit/shared/aidlc/run";
 import { lineCode, statusLine } from "@starterkit/shared/aidlc/status";
 import { parseTitle } from "@starterkit/shared/aidlc/event-titles";
@@ -130,7 +130,7 @@ export function runWords(t: T, d: { run: AidlcRunDetailDto["run"]; viewer: Aidlc
 export function homeWords(t: T, h: Pick<AidlcHomeDto, "tiles">): { budget: Words } {
   const b = h.tiles.budget;
   const english = b.shown ? b.note : b.reason;
-  const key = english === BUDGET_HIDDEN ? "home.budgetHidden" : english === BUDGET_OWNED ? "home.budgetOwned" : null;
+  const key = english === BUDGET_HIDDEN ? "home.budgetHidden" : english === BUDGET_OWNED ? "home.budgetOwned" : english === BUDGET_OVER ? "home.budgetOver" : null;
   return { budget: key ? withOriginal(t, t(key), english) : { text: english } };
 }
 

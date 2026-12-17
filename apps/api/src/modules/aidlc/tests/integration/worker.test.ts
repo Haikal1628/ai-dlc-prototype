@@ -123,6 +123,16 @@ describe("aidlc.advance", () => {
     expect(JSON.stringify(record.run.log.at(-1))).toContain("Run cap reached: $0.50 of $0.60 spent on this run. No agent call was made.");
   });
 
+  it("the day's cap never stops a run (Alvien's ruling, 2026-12-17): a project past its $0.10 day cap still reaches G2", async () => {
+    await db.update(aidlcProjects).set({ dayCapCents: 10 }).where(eq(aidlcProjects.id, projectId));
+    const id = await submit();
+    await drain(id, () => stubAgents({ cost: 0.2 }));
+    const row = await runRow(id);
+    expect(row.stage).toBe("verified");
+    const record = row.record as { run: { log: { cost?: number }[] } };
+    expect(record.run.log.reduce((s, e) => s + (e.cost ?? 0), 0)).toBeGreaterThan(0.1);
+  });
+
   it("one active job per run: the queue keeps one queued per run, and a job that finds the run locked steps nothing and queues itself again", async () => {
     const id = await submit();
     const other = Bun.randomUUIDv7();

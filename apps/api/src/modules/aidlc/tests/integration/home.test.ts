@@ -1,6 +1,7 @@
 // Home (FR-UI-24), a cross-space GET (design ruling on WB 4c): read through withSpace over the caller's spaces where they
 // hold aidlc.view only, every space for a Superadmin; computed by the shared homeSummary.
 import { beforeEach, describe, expect, it } from "bun:test";
+import { eq } from "drizzle-orm";
 import { buildReady, ciResult, intakeDone, qaResult, triaged, withReviewSha, effectApplied, type RunState } from "@starterkit/shared/aidlc/run";
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { call } from "../../../../../test/helpers/app";
@@ -45,6 +46,16 @@ describe("GET /v1/aidlc/home", () => {
     expect(s.tiles).toMatchObject({ projects: { active: 1, total: 1 }, waitingOnPeople: 1, cost: { usd: 1, lowerBound: false } });
     expect(s.tiles.budget).toEqual({ shown: false, reason: "Budget is shown to the project's Owner and Admin." });
     expect(JSON.stringify(s)).not.toContain("Other app");
+  });
+
+  it("over a day's cap is a status for the Owner, never for an Approver (Alvien's ruling, 2026-12-17)", async () => {
+    // The run spent $1 today; the project's day cap is $0.10.
+    await db.update(aidlcProjects).set({ dayCapCents: 10 }).where(eq(aidlcProjects.id, a));
+    const owen = await json(await home(f.token.owen));
+    expect(owen.tiles.budget).toMatchObject({ shown: true, over: true, note: "Today's spend is over the daily cap in a project you own or run. Runs keep going." });
+    expect(owen.projects.map((p: { name: string; overDayCap: boolean }) => [p.name, p.overDayCap])).toEqual([["Tasks app", true]]);
+    const dimas = await json(await home(f.token.dimas));
+    expect(dimas.projects.map((p: { overDayCap: boolean }) => p.overDayCap)).toEqual([false]);
   });
 
   it("a Superadmin reads every space; a member with no AI-DLC role anywhere sees an empty Home; no session is 401", async () => {

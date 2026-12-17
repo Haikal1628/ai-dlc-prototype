@@ -142,10 +142,10 @@ export const AidlcHomeDto = z.object({
     runningByStage: z.record(z.string(), z.int()),
     waitingOnPeople: z.int(), parked: z.int(), mergedThisWeek: z.int(),
     cost: z.object({ usd: z.number(), lowerBound: z.boolean() }),
-    budget: z.union([z.object({ shown: z.literal(true), limitUsd: z.number(), spentTodayUsd: z.number(), note: z.string() }), z.object({ shown: z.literal(false), reason: z.string() })]),
+    budget: z.union([z.object({ shown: z.literal(true), limitUsd: z.number(), spentTodayUsd: z.number(), over: z.boolean(), note: z.string() }), z.object({ shown: z.literal(false), reason: z.string() })]),
   }),
   projects: z.array(z.object({
-    id: z.uuid(), spaceId: z.uuid(), name: z.string(), roles: z.array(z.string()), running: z.int(), waiting: z.int(), killed: z.boolean(), idle: z.boolean(),
+    id: z.uuid(), spaceId: z.uuid(), name: z.string(), roles: z.array(z.string()), running: z.int(), waiting: z.int(), killed: z.boolean(), idle: z.boolean(), overDayCap: z.boolean(),
     lastFinished: z.object({ number: z.int(), title: z.string(), stage: z.string(), at: z.number() }).nullable(),
   })),
 });

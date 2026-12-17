@@ -29,7 +29,7 @@ const DETAIL: AidlcRunDetailDto = {
 const HOME: AidlcHomeDto = {
   needsAction: { items: [{ runId: R, projectId: P, projectName: "Tasks app", spaceId: S, number: 7, title: DETAIL.title, gate: "parked", role: "Approver", waitingMs: 60_000, risk: null, blocker: false, pool: ["Dimas"] }], total: 1 },
   tiles: { projects: { active: 1, total: 1 }, runningByStage: {}, waitingOnPeople: 1, parked: 1, mergedThisWeek: 0, cost: { usd: 0.4, lowerBound: false }, budget: { shown: false, reason: "Budget is shown to the project's Owner and Admin." } },
-  projects: [{ id: P, spaceId: S, name: "Tasks app", roles: ["Approver"], running: 0, waiting: 1, killed: false, idle: false, lastFinished: null }],
+  projects: [{ id: P, spaceId: S, name: "Tasks app", roles: ["Approver"], running: 0, waiting: 1, killed: false, idle: false, overDayCap: false, lastFinished: null }],
 };
 const PROJECT = { id: P, name: "Tasks app" } as unknown as AidlcProjectDto;
 const EVENTS = { items: [{ seq: 1, at: "2026-12-17T01:00:00.000Z", event: { title: "Request snapshot taken" } }] as AidlcEventDto[], total: 1, page: 1, pageSize: 100 };

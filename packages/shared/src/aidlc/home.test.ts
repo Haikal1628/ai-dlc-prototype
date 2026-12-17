@@ -44,10 +44,21 @@ describe("homeSummary", () => {
     // T is 15:00 in Jakarta: today began 15 hours ago. Run 1's steps were yesterday; run 2's ($1 in two steps) are today.
     const runs = [row("a", atG1(1, T - 30 * H)), row("a", verified(2, T)), row("b", verified(3, T))];
     const mine = [p("a"), p("b", { caps: { runUsd: 1, dayUsd: 5 } })];
-    expect(homeSummary({ viewer: "owen", projects: mine, runs, names, now: T }).tiles.budget).toEqual({ shown: true, limitUsd: 15, spentTodayUsd: 2, note: "Daily caps of the projects you own or run." });
+    expect(homeSummary({ viewer: "owen", projects: mine, runs, names, now: T }).tiles.budget).toEqual({ shown: true, limitUsd: 15, spentTodayUsd: 2, over: false, note: "Daily caps of the projects you own or run." });
     const own = [p("b", { caps: { runUsd: 1, dayUsd: 5 } })];
-    expect(homeSummary({ viewer: "ana", projects: own, runs, names, now: T }).tiles.budget).toEqual({ shown: true, limitUsd: 5, spentTodayUsd: 1, note: "Daily caps of the projects you own or run." });
+    expect(homeSummary({ viewer: "ana", projects: own, runs, names, now: T }).tiles.budget).toEqual({ shown: true, limitUsd: 5, spentTodayUsd: 1, over: false, note: "Daily caps of the projects you own or run." });
     expect(homeSummary({ viewer: "dimas", projects: mine, runs, names, now: T }).tiles.budget).toEqual({ shown: false, reason: "Budget is shown to the project's Owner and Admin." });
+  });
+
+  it("over a day's cap is a status for the project's Owner and Admin only; runs keep going (Alvien's ruling, 2026-12-17)", () => {
+    // Project b's cap is $0.50 and it spent $1 today; project a ($10) spent $1.
+    const runs = [row("a", verified(2, T)), row("b", verified(3, T))];
+    const projects = [p("a"), p("b", { caps: { runUsd: 1, dayUsd: 0.5 } })];
+    const owen = homeSummary({ viewer: "owen", projects, runs, names, now: T });
+    expect(owen.tiles.budget).toEqual({ shown: true, limitUsd: 10.5, spentTodayUsd: 2, over: true, note: "Today's spend is over the daily cap in a project you own or run. Runs keep going." });
+    expect(owen.projects.map((x) => [x.id, x.overDayCap])).toEqual([["a", false], ["b", true]]);
+    // An Approver sees no spend and no over-cap mark.
+    expect(homeSummary({ viewer: "dimas", projects, runs, names, now: T }).projects.map((x) => x.overDayCap)).toEqual([false, false]);
   });
 
   it("projects: your roles, running, waiting decisions, the last finished run; idle ones last; recorded runs count nowhere", () => {

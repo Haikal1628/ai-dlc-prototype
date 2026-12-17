@@ -64,7 +64,7 @@ function flows(): RunState[] {
   // gates timing out (escalated, then parked), at G1, a question and G2
   for (const r of [atG1(), asked, verified()]) w(gateTimeout(gateTimeout(r, T), T));
   // stops: budget, every system stop, a gate refusal; retried and interrupted steps
-  w(budgetStop(building(), "Daily cap reached.", T));
+  w(budgetStop(building(), "Run cap reached.", T));
   for (const c of ["repoMissing", "liveOff", "killSwitch"] as const) w(systemStop(building(), c, "The worker cannot go on.", T));
   w(gateFailed(building(), "A locked test changed.", T, M, "Builder"));
   w(stepRetried(building(), T, 0.2, 1));

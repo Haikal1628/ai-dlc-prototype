@@ -18,8 +18,11 @@ export function durText(t: T, ms: number): string {
   return hours < 48 ? t("dur.hours", { n: hours }) : t("dur.days", { n: Math.floor(hours / 24) });
 }
 
-/** One project on Home: a link with its name, its data source, how many runs wait or work, and the kill switch. */
-export function ProjectCard({ href, name, source, waiting, working, killed }: { href: string; name: string; source: RunSource; waiting: number; working: number; killed: boolean }) {
+/**
+ * One project on Home: a link with its name, its data source, how many runs wait or work, the kill switch, and (for its
+ * Owner and Admin) today's spend over the daily cap: a status, never a stop (Alvien's ruling, 2026-12-17).
+ */
+export function ProjectCard({ href, name, source, waiting, working, killed, overDayCap = false }: { href: string; name: string; source: RunSource; waiting: number; working: number; killed: boolean; overDayCap?: boolean }) {
   const t = useT();
   return (
     <InteractiveCard asChild>
@@ -27,6 +30,7 @@ export function ProjectCard({ href, name, source, waiting, working, killed }: { 
         <span className="flex items-center justify-between gap-2"><span className="truncate text-title-sm text-fg">{name}</span><DataSourceLabel source={source} /></span>
         <span className="text-body-sm text-fg-2">{t("project.waiting", { n: waiting })} · {t("project.working", { n: working })}</span>
         {killed && <span className="text-body-sm text-down-ink">{t("kill.title")}</span>}
+        {overDayCap && <span className="text-body-sm text-degraded-ink">{t("project.overDayCap")}</span>}
       </Link>
     </InteractiveCard>
   );

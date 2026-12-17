@@ -14,6 +14,6 @@ export const golden = () => {
   const verified = qaResult(ciResult(buildReady(answered, T, M), true, T, 500), "PASS", T, M);
   const once = decideG2(verified, v("Dimas", "Approver"), "approve", "ok", T)!;
   const applying = once.applying ? once : decideG2(once, v("Eko", "Approver"), "approve", "ok", T)!;
-  const parked = budgetStop(building, "Daily cap reached.", T);
+  const parked = budgetStop(building, "Run cap reached.", T);
   return { fresh, atG1, asked, answered, verified, applying, parked };
 };

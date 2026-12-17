@@ -177,6 +177,9 @@
                 "spentTodayUsd": {
                   "type": "number"
                 },
+                "over": {
+                  "type": "boolean"
+                },
                 "note": {
                   "type": "string"
                 }
@@ -185,6 +188,7 @@
                 "shown",
                 "limitUsd",
                 "spentTodayUsd",
+                "over",
                 "note"
               ],
               "additionalProperties": false
@@ -260,6 +264,9 @@
           "idle": {
             "type": "boolean"
           },
+          "overDayCap": {
+            "type": "boolean"
+          },
           "lastFinished": {
             "anyOf": [
               {
@@ -303,6 +310,7 @@
           "waiting",
           "killed",
           "idle",
+          "overDayCap",
           "lastFinished"
         ],
         "additionalProperties": false

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildReady, intakeDone, newRun, triaged, type RunState } from "./run";
-import { capsOf, DEFAULT_CAPS, jakartaDayStart, remaining } from "./caps";
+import { capsOf, dayStatus, DEFAULT_CAPS, jakartaDayStart, remaining } from "./caps";
 
 /** DEC-066 caps (design ruling on WB 5): per run and per day per project, the day in Asia/Jakarta. */
 const DAY = 24 * 3_600_000;
@@ -25,30 +25,31 @@ describe("spend caps", () => {
     expect(jakartaDayStart(MIDNIGHT - 1)).toBe(MIDNIGHT - DAY);
   });
 
-  it("what is left is the tighter of the run's cap and the project's day, and the stop names that one", () => {
+  it("only the run's cap stops a call: what is left is the run's, and the stop names it", () => {
     const caps = capsOf({ runCapCents: 200, dayCapCents: 1000 });
     const run = spent(1, [{ at: MIDNIGHT - 10, cost: 1.5 }, { at: MIDNIGHT + 10, cost: 0.3 }]);
-    const other = spent(2, [{ at: MIDNIGHT - 10, cost: 5 }, { at: MIDNIGHT + 20, cost: 9 }]);
-    // Run: $2 - $1.80 = $0.20. Day: $10 - ($0.30 + $9) = $0.70. The run's cap is tighter.
-    const a = remaining({ caps, run, projectRuns: [run, other], now: MIDNIGHT + 100 });
+    const a = remaining({ caps, run });
     expect(a.usd).toBeCloseTo(0.2, 6);
     expect(a.stop).toBe("Run cap reached: $1.80 of $2.00 spent on this run. No agent call was made.");
-    const fresh = spent(3, []);
-    const b = remaining({ caps, run: fresh, projectRuns: [run, other, fresh], now: MIDNIGHT + 100 });
-    expect(b.usd).toBeCloseTo(0.7, 6);
-    expect(b.stop).toBe("Daily cap reached: $9.30 of $10.00 spent in this project today. No agent call was made.");
+  });
+
+  it("the day's cap is a status, never a stop (Alvien's ruling, 2026-12-17): a fresh run keeps its whole run cap past it", () => {
+    const caps = capsOf({ runCapCents: 100, dayCapCents: 1000 });
+    const other = spent(2, [{ at: MIDNIGHT + 20, cost: 12 }]);
+    expect(dayStatus(caps, [other], MIDNIGHT + 100)).toEqual({ spentUsd: 12, capUsd: 10, over: true });
+    expect(remaining({ caps, run: spent(3, []) }).usd).toBeCloseTo(1, 6);
   });
 
   it("today's spend counts only today's entries: $0.40 yesterday and $0.10 today counts $0.10 toward the day", () => {
     const caps = capsOf({ runCapCents: 5000, dayCapCents: 100 });
     const run = spent(1, [{ at: MIDNIGHT - 60_000, cost: 0.4 }, { at: MIDNIGHT + 60_000, cost: 0.1 }]);
-    const r = remaining({ caps, run: spent(2, []), projectRuns: [run], now: MIDNIGHT + 120_000 });
-    expect(r.usd).toBeCloseTo(0.9, 6);
-    expect(r.stop).toContain("$0.10 of $1.00 spent in this project today");
+    expect(dayStatus(caps, [run], MIDNIGHT + 120_000)).toEqual({ spentUsd: 0.1, capUsd: 1, over: false });
+    // At the cap is not over it.
+    expect(dayStatus(caps, [spent(2, [{ at: MIDNIGHT + 1, cost: 1 }])], MIDNIGHT + 2).over).toBe(false);
   });
 
   it("the default cap stops like any other, with no note that it is a default", () => {
-    const r = remaining({ caps: capsOf({ runCapCents: null, dayCapCents: null }), run: spent(1, [{ at: MIDNIGHT, cost: 0.95 }]), projectRuns: [], now: MIDNIGHT + 1 });
+    const r = remaining({ caps: capsOf({ runCapCents: null, dayCapCents: null }), run: spent(1, [{ at: MIDNIGHT, cost: 0.95 }]) });
     expect(r.stop).toBe("Run cap reached: $0.95 of $1.00 spent on this run. No agent call was made.");
   });
 });

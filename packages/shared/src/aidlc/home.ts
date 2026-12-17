@@ -1,6 +1,6 @@
 import { blockReason, runCost, waitingOn, type Decision, type RunState, type Stage } from "./run";
 import { rolesAt, viewerFor, type Project, type ProjectRole } from "./members";
-import { jakartaDayStart, spentSince, type Caps } from "./caps";
+import { dayStatus, jakartaDayStart, spentSince, type Caps } from "./caps";
 
 /**
  * Home (FR-UI-24) from the projects and runs the viewer may read: the decisions they may take now, the summary tiles and
@@ -12,7 +12,7 @@ export interface HomeCard {
   runId: string; projectId: string; projectName: string; spaceId: string; number: number; title: string;
   gate: Decision; role: string; waitingMs: number; risk: string | null; blocker: boolean; pool: string[];
 }
-export type BudgetTile = { shown: true; limitUsd: number; spentTodayUsd: number; note: string } | { shown: false; reason: string };
+export type BudgetTile = { shown: true; limitUsd: number; spentTodayUsd: number; over: boolean; note: string } | { shown: false; reason: string };
 export interface HomeSummary {
   needsAction: { items: HomeCard[]; total: number };
   tiles: {
@@ -22,7 +22,7 @@ export interface HomeSummary {
     cost: { usd: number; lowerBound: boolean };
     budget: BudgetTile;
   };
-  projects: { id: string; spaceId: string; name: string; roles: ProjectRole[]; running: number; waiting: number; killed: boolean; idle: boolean; lastFinished: { number: number; title: string; stage: Stage; at: number } | null }[];
+  projects: { id: string; spaceId: string; name: string; roles: ProjectRole[]; running: number; waiting: number; killed: boolean; idle: boolean; overDayCap: boolean; lastFinished: { number: number; title: string; stage: Stage; at: number } | null }[];
 }
 
 const WORKING: readonly Stage[] = ["intake", "triage", "planning", "building", "ci", "qa"];
@@ -33,6 +33,7 @@ const WEEK = 7 * 24 * 3_600_000;
 export const HOME_CARDS_MAX = 50;
 export const BUDGET_HIDDEN = "Budget is shown to the project's Owner and Admin.";
 export const BUDGET_OWNED = "Daily caps of the projects you own or run.";
+export const BUDGET_OVER = "Today's spend is over the daily cap in a project you own or run. Runs keep going.";
 
 /** The viewer as they may take this run's decision now, or null (role, separation of duties, a pending effect). */
 function decider(p: Project, person: string, r: RunState, gate: Decision, now: number) {
@@ -66,8 +67,10 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
   const ownedIds = new Set(owned.map((p) => p.id));
   const today = spentSince(live.filter((x) => ownedIds.has(x.projectId)).map((x) => x.run), jakartaDayStart(i.now));
   const cents = (n: number) => Math.round(n * 100) / 100;
+  // Over a day's cap is a status, never a stop (Alvien's ruling, 2026-12-17), shown only where the spend is.
+  const over = new Set(owned.filter((p) => dayStatus(p.caps, live.filter((x) => x.projectId === p.id).map((x) => x.run), i.now).over).map((p) => p.id));
   const budget: BudgetTile = owned.length
-    ? { shown: true, limitUsd: cents(owned.reduce((n, p) => n + p.caps.dayUsd, 0)), spentTodayUsd: cents(today), note: BUDGET_OWNED }
+    ? { shown: true, limitUsd: cents(owned.reduce((n, p) => n + p.caps.dayUsd, 0)), spentTodayUsd: cents(today), over: over.size > 0, note: over.size ? BUDGET_OVER : BUDGET_OWNED }
     : { shown: false, reason: BUDGET_HIDDEN };
   const projects = i.projects.map((p) => {
     const mine = live.filter((x) => x.projectId === p.id);
@@ -76,7 +79,7 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
     const running = mine.filter((x) => WORKING.includes(x.run.stage)).length;
     const waiting = mine.filter((x) => WAITING.includes(x.run.stage) || (x.run.stage === "parked" && waitingOn(x.run))).length;
     return {
-      id: p.id, spaceId: p.spaceId, name: p.name, roles: rolesAt(p.project, i.viewer, i.now), running, waiting, killed: p.killed, idle: running + waiting === 0,
+      id: p.id, spaceId: p.spaceId, name: p.name, roles: rolesAt(p.project, i.viewer, i.now), running, waiting, killed: p.killed, idle: running + waiting === 0, overDayCap: over.has(p.id),
       lastFinished: finished ? { number: finished.run.id, title: finished.run.title, stage: finished.run.stage, at: finished.run.at } : null,
     };
   }).sort((a, b) => Number(a.idle) - Number(b.idle) || a.name.localeCompare(b.name));

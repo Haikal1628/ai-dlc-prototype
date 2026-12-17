@@ -1,11 +1,11 @@
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { and, eq, gte } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { capsOf, jakartaDayStart, remaining } from "@starterkit/shared/aidlc/caps";
-import { systemStop, type RunState, type SystemStop } from "@starterkit/shared/aidlc/run";
-import { recordWith, type RunRecord } from "@starterkit/shared/aidlc/store";
+import { capsOf, remaining } from "@starterkit/shared/aidlc/caps";
+import { systemStop, type SystemStop } from "@starterkit/shared/aidlc/run";
+import { recordWith } from "@starterkit/shared/aidlc/store";
 import { capped, type AgentInput, type Agents, type QaOut } from "@starterkit/engine/src/agents";
 import type { CiRun } from "@starterkit/engine/src/ci";
 import { Engine } from "@starterkit/engine/src/engine";
@@ -86,15 +86,14 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const repo = resolveRepo(project.repoPath, reposRoot(), APP_ROOT);
   if ("problem" in repo) return stop("repoMissing", repo.problem);
 
-  // Spend caps before every agent call, read fresh each time: this run's spend and the project's today (Asia/Jakarta).
+  // The run's cap before every agent call, read fresh each time. The day's cap is a status on Home, never a stop
+  // (Alvien's ruling, 2026-12-17).
   const budget = async (i: AgentInput) => {
-    const t = now();
-    const { caps, today } = await withSpace(at, async (tx) => {
+    const caps = await withSpace(at, async (tx) => {
       const [x] = await tx.select({ runCapCents: p.runCapCents, dayCapCents: p.dayCapCents }).from(p).where(eq(p.id, project.id));
-      const rows = await tx.select({ number: r.number, record: r.record }).from(r).where(and(eq(r.projectId, project.id), gte(r.updatedAt, new Date(jakartaDayStart(t)))));
-      return { caps: capsOf(x!), today: rows.filter((y) => y.number !== i.run.id).map((y) => (y.record as RunRecord).run as RunState) };
+      return capsOf(x!);
     }, on);
-    return remaining({ caps, run: i.run, projectRuns: [...today, i.run], now: t });
+    return remaining({ caps, run: i.run });
   };
   const home = engineHome(project.id, run.number);
   const engine = new Engine({

@@ -1,6 +1,7 @@
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
 import { ActivityRow, NeedsActionCard, ProjectCard } from "./cards";
+import { HomeTiles } from "./home-tiles";
 import { EvidenceBundle, type EvidenceItem } from "./evidence";
 import { both, html } from "./render.test-util";
 
@@ -13,6 +14,22 @@ describe("project card", () => {
     expect(en).toContain("2 waiting for a person");
     expect(id).toContain("2 menunggu manusia");
     expect(html(h(ProjectCard, { href: "/x", name: "y", source: "live", waiting: 0, working: 0, killed: true }))).toContain("Kill switch is on");
+  });
+
+  it("over today's daily cap is a status on the card, in words; the run keeps going (Alvien's ruling, 2026-12-17)", () => {
+    const over = both(h(ProjectCard, { href: "/x", name: "y", source: "live", waiting: 0, working: 1, killed: false, overDayCap: true }));
+    expect(over.en).toContain("Over today&#x27;s daily cap");
+    expect(over.id).toContain("Melewati batas harian hari ini");
+    expect(html(h(ProjectCard, { href: "/x", name: "y", source: "live", waiting: 0, working: 1, killed: false }))).not.toContain("daily cap");
+  });
+});
+
+describe("home tiles", () => {
+  it("spent today says when it is over a daily cap, and that runs keep going", () => {
+    const over = both(h(HomeTiles, { waitingForYou: 0, working: 1, spentTodayUsd: 12.5, overDayCap: true }));
+    expect(over.en).toContain("Over a daily cap. Runs keep going.");
+    expect(over.id).toContain("Melewati batas harian. Run tetap berjalan.");
+    expect(html(h(HomeTiles, { waitingForYou: 0, working: 1, spentTodayUsd: 1 }))).not.toContain("daily cap");
   });
 });
 
