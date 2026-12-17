@@ -32,6 +32,12 @@ describe("Stepper", () => {
     expect(last).toContain("Langkah terakhir");
   });
 
+  it("compact: every step done points at the last step, not the first (a merged run)", () => {
+    const all = renderToStaticMarkup(h(Stepper, { steps: steps.map((s) => ({ ...s, status: "done" as const })), label: "x", layout: "compact" }));
+    expect(all).toContain(`Step 4 of 4 · ${steps[3]!.label}`);
+    expect(all).not.toContain("Step 1 of 4");
+  });
+
   it("each step's status is text for a screen reader, in the caller's words when given", () => {
     const en = renderToStaticMarkup(h(StepIndicator, { steps, label: "Run steps" }));
     expect(en).toContain('<span class="sr-only"> (Current step)</span>');

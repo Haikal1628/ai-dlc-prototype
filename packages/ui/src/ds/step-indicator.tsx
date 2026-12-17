@@ -61,7 +61,9 @@ export function StepItem({ step, number, onSelect, words }: { step: IndicatorSte
 /** `layout="compact"` is the stepper mini: "Step 3 of 8 · CI", the next step and a thin bar. */
 export function Stepper({ steps, label, layout = "horizontal", onStepSelect, words }: { steps: readonly IndicatorStep[]; label: string; layout?: "horizontal" | "vertical" | "compact"; onStepSelect?: (id: string) => void; words?: StepWordsInput }) {
   const w = wordsOf(words);
-  const current = Math.max(0, steps.findIndex(s => s.status === "current" || s.status === "error"));
+  // No current or stopped step: the furthest done one (every step done is the last step, not the first).
+  const active = steps.findIndex(s => s.status === "current" || s.status === "error");
+  const current = active >= 0 ? active : Math.max(0, steps.findLastIndex(s => s.status === "done"));
   if (layout === "compact") return <div aria-label={label} className="grid gap-3"><p className="text-label">{w.stepOf(current + 1, steps.length)} · {steps[current]?.label}</p><p className="text-caption text-fg-3">{steps[current + 1] ? w.next(steps[current + 1]!.label) : w.final}</p><progress className="h-0.5 w-full accent-primary" aria-label={label} value={current + 1} max={steps.length} /></div>;
   return <ol aria-label={label} className={cn("grid gap-6", layout === "horizontal" && "md:flex md:flex-wrap md:gap-12")}>{steps.map((step, i) => <li key={step.id}><StepItem step={step} number={i + 1} words={words} onSelect={onStepSelect ? () => onStepSelect(step.id) : undefined} /></li>)}</ol>;
 }
