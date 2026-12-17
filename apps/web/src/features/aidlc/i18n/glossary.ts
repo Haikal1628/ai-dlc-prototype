@@ -14,6 +14,10 @@ export const GLOSSARY: readonly Term[] = [
   { en: "parked", id: "diparkir", avoid: ["ditangguhkan", "dijeda"] },
   { en: "Triage", id: "Triage", avoid: ["triase"], kept: true },
   { en: "Kill switch", id: "Kill switch", avoid: ["tombol darurat", "sakelar mati"], kept: true },
+  // The project roles and the request keep their English names in id.ts (projectRole.*, "Request baru", PRD 12.4).
+  { en: "Request", id: "Request", avoid: [], kept: true },
+  { en: "Product Owner", id: "Product Owner", avoid: [], kept: true },
+  { en: "Tech Lead", id: "Tech Lead", avoid: [], kept: true },
 ];
 
 /** The terms the parity test accepts in both catalogs. */

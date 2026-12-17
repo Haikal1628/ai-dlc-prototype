@@ -12,7 +12,7 @@ import { GLOSSARY, KEPT, termPattern } from "./glossary";
 describe("Indonesian glossary", () => {
   it("holds the PRD's five help terms, in its order, and the terms Indonesian keeps in English", () => {
     expect(GLOSSARY.slice(0, 5).map((g) => g.en)).toEqual(["G1", "G2", "Verified PR", "verdict", "parked"]);
-    expect([...KEPT]).toEqual(["Triage", "Kill switch"]);
+    expect([...KEPT]).toEqual(["Triage", "Kill switch", "Request", "Product Owner", "Tech Lead"]);
   });
   it("the id catalog never uses a form the glossary avoids", () => {
     const bad = GLOSSARY.flatMap((g) => g.avoid.flatMap((a) =>

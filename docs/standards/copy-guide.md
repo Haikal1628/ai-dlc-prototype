@@ -151,6 +151,9 @@ The first five rows are the help panel's glossary (PRD 12). "Kept in English" ma
 | parked | diparkir | ditangguhkan, dijeda | |
 | Triage | Triage | triase | yes |
 | Kill switch | Kill switch | tombol darurat, sakelar mati | yes |
+| Request | Request | | yes |
+| Product Owner | Product Owner | | yes |
+| Tech Lead | Tech Lead | | yes |
 
 ## 6. Words to avoid
 

@@ -45,7 +45,8 @@ export function useAidlcBoardColumn(space: string, stages: readonly string[], pa
 /** The first 15 members of the project's space by name, with the total: the faces in the project's header. */
 export function useAidlcMemberFaces(space: string) {
   const { key, url } = spaceMemberFaces(space);
-  return useQuery({ queryKey: key, queryFn: () => api<Page<SpaceMemberDto>>(url) });
+  // No space yet (New request before a project is picked): nothing to ask.
+  return useQuery({ queryKey: key, queryFn: () => api<Page<SpaceMemberDto>>(url), enabled: !!space });
 }
 
 /** The project's away periods not over yet, 15 a page (PRD 4.4); paging keeps the rows shown meanwhile. */

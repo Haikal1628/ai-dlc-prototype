@@ -1,14 +1,16 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { CountBadge, Kbd, Notice } from "@starterkit/ui/ds";
+import { BlockedButton, CountBadge, Kbd, Notice } from "@starterkit/ui/ds";
 import { formatDateTime } from "@starterkit/ui/lib/format";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Button } from "@starterkit/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@starterkit/ui/ui/dropdown-menu";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { AlertsIcon, ChevronDownIcon, FolderIcon, SearchIcon } from "@starterkit/ui/ui/icons";
+import { AddIcon, AlertsIcon, ChevronDownIcon, FolderIcon, SearchIcon } from "@starterkit/ui/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@starterkit/ui/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@starterkit/ui/ui/tooltip";
 import { openPalette } from "@/components/shell/command-palette";
@@ -16,8 +18,12 @@ import { useAuth } from "@/lib/client/auth-context";
 import { usePrefs } from "@/lib/client/prefs-context";
 import { durText } from "./components/cards";
 import { useT } from "./i18n/lang";
+import { canRequest, defaultProject } from "./new-request-model";
 import { barMode, cardRole, decisionHref, picked, stopped } from "./top-bar-model";
 import { useAidlcHome } from "./use-aidlc";
+
+/** The New request modal loads on its first press (AGENTS §9: a dialog that opens on click mounts through next/dynamic). */
+const NewRequestDialog = dynamic(() => import("./new-request-dialog").then((m) => m.NewRequestDialog), { ssr: false });
 
 /** How many waiting decisions the bell lists; the rest wait on Home. */
 const BELL_MAX = 5;
@@ -76,7 +82,31 @@ export function AidlcBar() {
         <TooltipContent side="bottom" className="max-w-64">{t(`bar.modeHelp.${mode}`)}</TooltipContent>
       </Tooltip>
       <DecisionBell />
+      <NewRequest />
     </div>
+  );
+}
+
+/**
+ * "+ New request" (PRD 12.4, item 5): the bar's one solid button. It opens the modal on the project the page shows, else
+ * the picked one, else the viewer's only one. Only a project's Requester or Product Owner sends requests to it.
+ */
+function NewRequest() {
+  const t = useT();
+  const path = usePathname();
+  const { q, projects, selected } = useBar();
+  const [open, setOpen] = useState(false);
+  const allowed = projects.filter((p) => canRequest(p.roles));
+  const page = path.match(/^\/aidlc\/projects\/([0-9a-f-]{36})/i)?.[1] ?? null;
+  const reason = !q.data ? t("bar.newLoading") : !allowed.length ? t("bar.newNoRole") : null;
+  return (
+    <>
+      <BlockedButton reason={reason} caption={false} variant="create-solid" size="sm" className="shrink-0" onClick={() => setOpen(true)}>
+        <Icon icon={AddIcon} className="size-4" />{t("bar.new")}
+      </BlockedButton>
+      {open && <NewRequestDialog projects={allowed.map((p) => ({ id: p.id, spaceId: p.spaceId, name: p.name }))}
+        initial={defaultProject(allowed.map((p) => p.id), page, selected)} onClose={() => setOpen(false)} />}
+    </>
   );
 }
 
