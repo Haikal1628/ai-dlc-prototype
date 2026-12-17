@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { effectApplied, intakeDone, planReady, triaged, withBaseline, type RunState } from "@starterkit/shared/aidlc/run";
+import { makeEvent } from "@starterkit/shared/aidlc/events";
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
@@ -79,6 +80,23 @@ describe("GET /v1/spaces/:spaceId/aidlc/stream", () => {
     expect(body).toEqual({ id, seq: row!.seq });
     await expect(next(reader, 300)).rejects.toThrow("SSE frame timed out");
     await reader.cancel();
+  });
+
+  it("an edit with its patch (PRD 0.59): the frame still holds only id and seq; the patch is read through the event page", async () => {
+    const id = await place(f.spaceId, a, 1, atG1);
+    const store = new PgRunStore({ spaceId: f.spaceId, projectId: a });
+    const reader = await open(f.token.obi);
+    const rec = (await store.load(1))!;
+    const seq = rec.seq + 1;
+    const patch = "diff --git a/src/a.js b/src/a.js\n@@ -1 +1 @@\n-old\n+const marker = 'PATCH-BODY';";
+    await store.save({ ...rec, seq }, [makeEvent({ run: 1, seq, at: T, actor: "Builder", kind: "edit", title: "Edited src/a.js", text: "", policyVersion: rec.run.policyVersion, file: "src/a.js", patch })], rec.seq);
+    const frame = await next(reader);
+    expect(frame).not.toContain("PATCH-BODY");
+    expect(frame).not.toContain("patch");
+    expect(JSON.parse(/^event: run\ndata: (.*)\n\n$/.exec(frame)![1]!)).toEqual({ id, seq });
+    await reader.cancel();
+    const page = await (await call("GET", `${f.base}/runs/${id}/events?sort=-seq`, { token: f.token.obi })).json() as { items: { event: { patch?: string } }[] };
+    expect(page.items[0]!.event.patch).toBe(patch);
   });
 
   it("a rolled-back change sends nothing", async () => {

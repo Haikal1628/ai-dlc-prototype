@@ -11,8 +11,10 @@ import { ACTORS, AGENTS, CAUSED_BY, CONDITIONAL_AGENTS, ROSTER_REASONS, SEVERITI
  * v3 (PRD §4.5.3): the five conditional agents as actors, the run's agent list (`roster`), handoffs between agents
  * (`handoff`) and the Security Engineer's findings (`security`). v2 lines are still read: a run without a list uses the
  * three core roles by its path.
+ * v4 (PRD 0.59): a Builder's edit may carry `patch`, the file's unified diff against the run's base, redacted and capped
+ * by the engine (See the work shows it). v1 to v3 lines are still read; one of them carrying a patch is not.
  */
-export const EVENT_SCHEMA_VERSION = 3;
+export const EVENT_SCHEMA_VERSION = 4;
 /** `queue`: the run waited for a free run slot (a cap on concurrent runs across projects). */
 export type EventKind = "step" | "decision" | "edit" | "command" | "gate" | "apply" | "queue";
 export const EVENT_KINDS: readonly EventKind[] = ["step", "decision", "edit", "command", "gate", "apply", "queue"];
@@ -47,6 +49,8 @@ export interface RunEvent {
   effort?: string;
   /** A Builder's edit: the file it changed. */
   file?: string;
+  /** v4: the edit's unified diff (redacted, at most 4,000 characters); absent for a binary, locked or secret-looking file. */
+  patch?: string;
   /** A command run by the Builder or CI, and its exit code. */
   command?: string;
   exit?: number;
@@ -116,15 +120,20 @@ function parseCard(x: unknown): FailureCard | null {
 export function parseEvent(x: unknown): RunEvent | null {
   if (!x || typeof x !== "object") return null;
   const e = x as Record<string, unknown>;
-  if ((e.v !== 1 && e.v !== 2 && e.v !== EVENT_SCHEMA_VERSION) || !isNum(e.run) || !isNum(e.seq) || !isNum(e.at)) return null;
+  if ((e.v !== 1 && e.v !== 2 && e.v !== 3 && e.v !== EVENT_SCHEMA_VERSION) || !isNum(e.run) || !isNum(e.seq) || !isNum(e.at)) return null;
   if (!(ACTORS as readonly unknown[]).includes(e.actor) || !(EVENT_KINDS as readonly unknown[]).includes(e.kind)) return null;
   if (typeof e.title !== "string" || typeof e.text !== "string" || typeof e.policyVersion !== "string") return null;
   const actor = e.actor as Actor, kind = e.kind as EventKind;
   // What v3 added never appears on an older line: a v2 line naming a new agent or carrying a list is not a v2 line.
-  if (e.v !== EVENT_SCHEMA_VERSION && ((CONDITIONAL_AGENTS as readonly unknown[]).includes(actor) || e.roster !== undefined || e.handoff !== undefined || e.security !== undefined)) return null;
+  if (e.v !== EVENT_SCHEMA_VERSION && e.patch !== undefined) return null;
+  if ((e.v === 1 || e.v === 2) && ((CONDITIONAL_AGENTS as readonly unknown[]).includes(actor) || e.roster !== undefined || e.handoff !== undefined || e.security !== undefined)) return null;
   if (e.v !== 1 && (e.source !== sourceOf(actor) || e.basis !== basisOf(actor, kind))) return null;
   const out: EventInput = { run: e.run, seq: e.seq, at: e.at, actor, kind, title: e.title, text: e.text, policyVersion: e.policyVersion };
   for (const k of ["person", "model", "effort", "file", "command", "version"] as const) if (typeof e[k] === "string") out[k] = e[k];
+  if (e.patch !== undefined) {
+    if (typeof e.patch !== "string") return null;
+    out.patch = e.patch;
+  }
   for (const k of ["cost", "ms", "exit"] as const) if (isNum(e[k])) out[k] = e[k];
   for (const k of ["directed", "viaEscalation"] as const) if (e[k] === true) out[k] = true;
   if (e.review !== undefined) {

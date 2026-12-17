@@ -24,6 +24,15 @@ describe("aidlc event log (events.jsonl)", () => {
     const line = { v: EVENT_SCHEMA_VERSION, run: 1, seq: 3, at: T, actor: "Builder", source: "agent", basis: "evidence", kind: "command", title: "Ran tests", text: "", policyVersion: "p", command: "bun test", exit: 1 };
     expect(parseEvent(line)).toMatchObject({ kind: "command", command: "bun test", exit: 1 });
   });
+  it("v4 (PRD 0.59): an edit carries its patch; a v3 line still parses, and a pre-v4 line with a patch is refused", () => {
+    const edit = { run: 1, seq: 4, at: T, actor: "Builder", source: "agent", basis: "evidence", kind: "edit", title: "Edited src/a.ts", text: "", policyVersion: "p", file: "src/a.ts" };
+    expect(EVENT_SCHEMA_VERSION).toBe(4);
+    expect(parseEvent({ ...edit, v: 4, patch: "@@ -1 +1 @@\n-a\n+b" })).toMatchObject({ v: 4, file: "src/a.ts", patch: "@@ -1 +1 @@\n-a\n+b" });
+    expect(parseEvent({ ...edit, v: 3 })).toMatchObject({ v: 4, file: "src/a.ts" });
+    expect(parseEvent({ ...edit, v: 3 })!.patch).toBeUndefined();
+    expect(parseEvent({ ...edit, v: 3, patch: "x" })).toBeNull();
+    expect(parseEvent({ ...edit, v: 4, patch: 7 })).toBeNull();
+  });
   it("names the per-run artifact files of PRD 5.3 under .aidlc/runs/<id>/", () => {
     expect(runDir(12)).toBe(".aidlc/runs/12/");
     expect(Object.values(ARTIFACTS)).toEqual(expect.arrayContaining(["request.md", "goal-baseline.md", "spec.md", "plan.md", "tasks.md", "qa-verdict.json", "evidence.md", "events.jsonl"]));

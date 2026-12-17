@@ -46,7 +46,7 @@ describe("engine: the eight agents (PRD 4.5)", () => {
     for (const f of ["requirements.md", "architecture-review.md", "design.md", "security-review.md"]) expect(existsSync(path.join(dir, ".aidlc/runs/1", f))).toBe(true);
     expect((await git(dir, "show", "main:test/acceptance/run-1.auto.test.ts")).out).toMatch(/AC-1/);
     // Event schema v3: every event, the agent list with its reasons, handoffs with versions, Security's counts.
-    expect(evs.every((x) => x.v === EVENT_SCHEMA_VERSION && EVENT_SCHEMA_VERSION === 3)).toBe(true);
+    expect(evs.every((x) => x.v === EVENT_SCHEMA_VERSION && EVENT_SCHEMA_VERSION === 4)).toBe(true);
     const lists = evs.filter((x) => x.roster);
     expect(lists[0]!.roster!.map((x) => `${x.agent}:${x.assigned}:${x.reason}`)).toEqual([
       "BusinessAnalyst:true:fullPath", "Planner:true:fullPath", "Architect:true:fullPath", "Designer:false:awaitsTasks",

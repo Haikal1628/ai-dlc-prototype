@@ -14,6 +14,7 @@ import { BudgetStop, ROLE_FN, rolesOf } from "./agents";
 import { runCi } from "./ci";
 import { evidenceMarkdown } from "./evidence";
 import { apply, gate, type GateRole } from "./gate";
+import { patchesOf } from "./patch";
 import { git, head, ORCHESTRATOR } from "./git";
 import { scrubbedEnv, sh } from "./proc";
 import { readProject, type ProjectConfig } from "./project";
@@ -351,7 +352,8 @@ export class Engine {
     this.sync(s);
     this.push(s, "Orchestrator", "gate", g.ok ? "Gate passed" : "Gate refused", g.ok ? `${g.files.length} files, ${g.lines} lines.` : g.reason);
     if (!g.ok) { s.run = gateFailed(r, g.reason, now, meter, actor); return; }
-    for (const f of g.files) this.push(s, actor, "edit", `Edited ${f}`, "", { file: f });
+    // PRD 0.59: each edit carries its redacted, capped diff where it may be shown (src/patch.ts), for See the work.
+    for (const p of await patchesOf(this.o.dir, base, g.files, cfg)) this.push(s, actor, "edit", `Edited ${p.file}`, "", p);
     s.handed = { agent: actor, files: g.files };
     if (actor === "Planner") {
       const defaults = "defaults" in out ? out.defaults ?? [] : [];

@@ -93,7 +93,7 @@ describe("the eight agents (PRD 4.5)", () => {
     expect(parseEvent({ ...list, v: 2 })).toBeNull();
     expect(parseEvent({ ...sec, security: { ...sec.security!, returned: true } })).toBeNull();
     const plain = evs.find((e) => e.actor === "Orchestrator" && !e.roster)!;
-    expect(parseEvent({ ...plain, v: 2 })?.v).toBe(3);
+    expect(parseEvent({ ...plain, v: 2 })?.v).toBe(4);
   });
 });
 

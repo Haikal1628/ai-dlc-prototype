@@ -212,6 +212,10 @@ describe("engine: gate, kill switch and the event log", () => {
     expect(lines.filter((e) => e!.title === "Step started").length).toBeGreaterThanOrEqual(2);
     expect(lines.some((e) => e!.kind === "command" && e!.command === "bun test" && e!.exit === 0)).toBe(true);
     expect(lines.some((e) => e!.kind === "edit" && e!.actor === "Builder" && !!e!.file)).toBe(true);
+    // PRD 0.59: the Builder's edit of app code carries its real diff (the stub's change, read from git after the gate).
+    const appEdit = lines.find((e) => e!.kind === "edit" && e!.actor === "Builder" && e!.file!.startsWith("src/"));
+    expect(appEdit?.patch).toContain(`diff --git a/${appEdit!.file}`);
+    expect(appEdit?.patch).toMatch(/^\+/m);
     expect(lines.some((e) => e!.kind === "apply")).toBe(true);
     expect(lines.filter((e) => e!.kind === "step" && (e!.actor === "Builder" || e!.actor === "QA")).every((e) => e!.effort === "stub" && !!e!.model)).toBe(true);
     const raw = readFileSync(path.join(dir, ".aidlc/runs/1/events.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { v: number; source: string; basis: string; actor: string; kind: string });
