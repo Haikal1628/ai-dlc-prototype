@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AidlcEventDto, AidlcHomeDto, AidlcProjectDto, AidlcRunDetailDto } from "@starterkit/shared/contracts/aidlc";
 import { lineCases } from "@starterkit/shared/aidlc/line-fixtures.test-util";
 import { aidlcEvents, aidlcHome, aidlcProject, aidlcRun } from "@/lib/shared/queries";
+import { messagesOf } from "./i18n";
 import { LangProvider } from "./i18n/lang";
 
 /** W1 data hooks: contract-shaped answers in, the page's data and words out; decisions post, then refresh every AI-DLC read. */
@@ -44,7 +45,7 @@ async function mount(lang: "en" | "id", use: () => Record<string, unknown>) {
   root = createRoot(document.getElementById("root")!);
   qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   function Probe() { out = use(); return null; }
-  await act(async () => root.render(h(QueryClientProvider, { client: qc }, h(LangProvider, { value: lang, children: h(Probe) }))));
+  await act(async () => root.render(h(QueryClientProvider, { client: qc }, h(LangProvider, { value: lang, messages: messagesOf(lang), children: h(Probe) }))));
   await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 }
 const data = (k: string) => (out[k] as { data?: unknown }).data;

@@ -4,6 +4,7 @@ import { MotionLayer, PageTransitionRoot } from "@starterkit/ui/motion";
 import { QueryProvider } from "@/components/query-provider";
 import { AppShell } from "@/components/shell/app-shell";
 import { AidlcBar, AidlcRole, DecisionBadge, KillBanner } from "@/features/aidlc/top-bar";
+import { messagesOf } from "@/features/aidlc/i18n";
 import { LangProvider } from "@/features/aidlc/i18n/lang";
 import { NotificationBell } from "@/features/notifications/notification-bell";
 import { SpaceSwitcher } from "@/features/spaces/space-switcher";
@@ -55,7 +56,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
           <Prefetch reads={[reads.spaceOptions(), ...(product ? [reads.aidlcHome()] : !user.mustChangePassword ? [reads.notificationSummary(), reads.notificationPreferences()] : [])]}>
             <MotionLayer>
               {/* The space switcher belongs to the starter modules (AI-DLC gets its project picker, PRD 12.4). */}
-              <LangProvider value={prefs.lang}>
+              <LangProvider value={prefs.lang} messages={messagesOf(prefs.lang)}>
               <AppShell {...slots} notifications={<NotificationBell />} space={config().STARTER_MODULES ? <SpaceSwitcher /> : undefined} drawerSpace={config().STARTER_MODULES ? <SpaceSwitcher drawer /> : undefined}><PageTransitionRoot>{children}</PageTransitionRoot></AppShell>
               </LangProvider>
             </MotionLayer>

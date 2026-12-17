@@ -8,6 +8,7 @@ import type { AidlcEventDto } from "@starterkit/shared/contracts/aidlc";
 import type { Page } from "@starterkit/shared/contracts/common";
 import { makeEvent } from "@starterkit/shared/aidlc/events";
 import { aidlcEvents } from "@/lib/shared/queries";
+import { messagesOf } from "./i18n";
 import { LangProvider } from "./i18n/lang";
 
 /** The Activity tab's hook: every page of the run's events, the filter given, new since the last visit in this browser. */
@@ -37,7 +38,7 @@ async function mount(filter = { actor: "" as const, source: "" as const }) {
   root = createRoot(document.getElementById("root")!);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   function Probe() { out = useAidlcActivity(S, R, filter); return null; }
-  await act(async () => root.render(h(QueryClientProvider, { client: qc }, h(LangProvider, { value: "en", children: h(Probe) }))));
+  await act(async () => root.render(h(QueryClientProvider, { client: qc }, h(LangProvider, { value: "en", messages: messagesOf("en"), children: h(Probe) }))));
   for (let i = 0; i < 5; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 }
 
@@ -71,7 +72,7 @@ describe("useAidlcActivity", () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     qc.setQueryData(aidlcEvents(S, R, 1).key, pages[1]);
     function Marks() { const a = useAidlcActivity(S, R, { actor: "", source: "" }); return h("p", null, (a.view?.rows ?? []).map((r) => (r.isNew ? "N" : "-")).join("")); }
-    const tree = () => h(QueryClientProvider, { client: qc }, h(LangProvider, { value: "en", children: h(Marks) }));
+    const tree = () => h(QueryClientProvider, { client: qc }, h(LangProvider, { value: "en", messages: messagesOf("en"), children: h(Marks) }));
     const html = renderToString(tree()); // the server has no memory of this browser's visits
     localStorage.setItem(`aidlc.seen.${R}`, "4");
     document.body.innerHTML = `<div id="root">${html}</div>`;

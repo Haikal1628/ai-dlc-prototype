@@ -1,12 +1,12 @@
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
-import { getT } from "./i18n";
+import { getT, messagesOf } from "./i18n";
 import { PartsPreview } from "./parts-preview";
 import { html } from "./components/render.test-util";
 
 // The preview is the design review's picture of the run page: what the page words from codes must show in the viewer's
 // language here too, so a reviewer reading the Indonesian screenshot sees what an Indonesian user will see.
-const page = (lang: "en" | "id") => html(h(PartsPreview, { lang }), lang).replace(/&#x27;/g, "'").replace(/&quot;/g, "\"");
+const page = (lang: "en" | "id") => html(h(PartsPreview, { lang, messages: messagesOf(lang) }), lang).replace(/&#x27;/g, "'").replace(/&quot;/g, "\"");
 
 describe("/aidlc/parts preview", () => {
   const id = page("id"), t = getT("id");

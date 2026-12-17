@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { FailureCard as Card, FailureCode, Step } from "@starterkit/shared/aidlc/run";
 import { LimitCounter, Panel } from "@starterkit/ui/ds";
 import { LangProvider, useT } from "./i18n/lang";
-import type { Lang } from "./i18n";
+import type { Lang, Messages } from "./i18n";
 import { ActorLabel, DataSourceLabel, PathBadge, PersonRoleChip, RiskBadge, RunStatusChip, runStatusLegend, SourceMark } from "./components/status";
 import { StatusLine } from "./components/status-line";
 import { FailureCard } from "./components/failure-card";
@@ -158,9 +158,9 @@ function Parts() {
   );
 }
 
-export function PartsPreview({ lang }: { lang: Lang }) {
+export function PartsPreview({ lang, messages }: { lang: Lang; messages: Messages }) {
   return (
-    <LangProvider value={lang}>
+    <LangProvider value={lang} messages={messages}>
       <main className="mx-auto grid gap-6 p-6">
         <h1 className="text-title text-fg">AI-DLC parts</h1>
         <Parts />
