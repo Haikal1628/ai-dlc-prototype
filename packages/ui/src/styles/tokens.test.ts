@@ -161,12 +161,19 @@ describe.each([["light", false], ["dark", true]] as const)("tokens (%s)", (name,
     expect(t["brand-ink"]).toBe(dark ? "#f4f5f7" : "#16181d");
     expect(t["brand-accent"]).toBe(dark ? "#8b80ff" : "#5b4cf0");
     expect(t["brand-sun"]).toBeUndefined();
-    expect(Object.keys(t).filter((k) => t[k] === t["brand-accent"])).toEqual(["brand-accent"]);
+    // The sign-in story panel is dark in both themes, so its accent is the dark-surface accent in both (story-accent).
+    expect(Object.keys(t).filter((k) => t[k] === t["brand-accent"])).toEqual(dark ? ["brand-accent", "story-accent"] : ["brand-accent"]);
     if (!dark) expect([t.primary, t["primary-ink"], t["primary-soft"]]).toEqual(["#0d1530", "#0d1530", "#eff2fa"]);
   });
   it("logo: the artwork's own colours in both themes; only the lettering turns white in dark", () => {
     expect(["yellow", "orange", "flame", "silver", "grey"].map((k) => t[`logo-${k}`])).toEqual(["#ffca08", "#fa9d1c", "#f37022", "#9e9fa3", "#636466"]);
     expect(t["logo-ink"]).toBe(dark ? "#ffffff" : "#636466");
+  });
+  it("sign-in story panel (PRD 12.4 Halaman masuk): a dark flat panel in both themes; its text 4.5:1, its stage outlines and track 3:1 to the panel", () => {
+    expect(t.story).toBe(dark ? "#1a1b24" : "#12131a");
+    for (const k of ["story-fg", "story-fg-2", "story-accent"]) expect(contrast(t[k]!, t.story!), k).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t["story-mute"]!, t.story!)).toBeGreaterThanOrEqual(3);
+    expect(t["story-accent"]).toBe("#8b80ff");
   });
   it("the accent is the brand's own: no status token of its hue within 1.3:1 of --brand-accent, but the known neighbour progress", () => {
     // Hue-scoped: luminance contrast alone ignores hue, and status inks of another hue at the accent's lightness are no clash.

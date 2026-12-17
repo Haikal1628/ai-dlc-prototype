@@ -1378,11 +1378,6 @@ Rulings recorded here:
   to the state change (`useChangeKey`) on a checkbox; a menu item's check also draws when its menu opens. Reduced
   motion: no draw. Requested by the owner (DEC-029). A `SetupChecklist` task's check draws the same way when the
   task becomes done (§5.17; its own `base.css` rule scoped to `[data-slot="setup-checklist"]`).
-- **R12, day and night from the sun.** On the sign-in pages the logo's sun and the backdrop's sun switch the theme
-  (`features/auth/theme-sun.tsx`): a same-document view transition whose new view grows as a `clip-path` circle from
-  the pressed sun over `DUR.flash`, `EASE` standard (`.theme-sweep` in `globals.css`). The one clip-path animation;
-  one-off and user-started. Reduced motion or no view transitions: the theme switches at once.
-
 ### 7.9 Component micro-interactions
 
 The behavior lives in `packages/ui/src/styles/base.css` and the shared components, so app screens and the design system pages use
@@ -1472,43 +1467,27 @@ This folder is a second visual language beside §3-§7, not part of it:
   fictional ones (as the demo files do where the item allows it) before showing them to users.
 - Text Reveal is the one item ported onto the tokens instead (R10 in §7.8).
 
-### 7.11 Sign-in backdrop "Daybreak" (2026-11-28)
+### 7.11 Sign-in story panel (2026-12-17, PRD 12.4 "Halaman masuk")
 
-The sign-in pages (`app/(auth)/layout.tsx`) stand on a full-bleed Three.js scene, "Daybreak"
-(`features/auth/daybreak-field.ts`, its plan in `daybreak-plan.ts`), the product's own story under "Your team. One
-clear view.": a halftone dot floor in `--brand-ink`; the logo's sun (`--brand-accent`, a solid disc and a soft halo)
-stands over it, and a road of warm dots runs from under the sun down the gap between the headline and the form, with
-a slow swell of light running down it. Four teams sit on the floor there, each a dotted ring around a small sun.
-People keep arriving from the page's sides in the sun's colour, take a place on a ring, are linked to its centre
-(activity pulses run along the links), and after a while leave in `--stopped-mark`. Quiet on purpose: two colours,
-dots only, no rays or lines across the page (a louder floor of rings and beams was tried and dropped, 2026-11-28).
-Decoration only: `aria-hidden`, no data, no text. The structure follows the sibling product's two-ledgers backdrop;
-the story, the palette and the timing are ours.
+The sign-in pages (`app/(auth)/layout.tsx`) put a dark story panel on the left (`features/auth/story-panel.tsx`, its
+model in `story-model.ts`) and the form alone on the plain sheet on the right (`AuthCard`, no card). The panel holds
+the wordmark, the headline "Agents do the work. / You make the call." (the second line in `--story-accent`), one line
+of copy and the row Plan, Build, Check, You decide (the last one the open-hexagon mark). Below `md` the panel is hidden
+and the phone shows the wordmark and the form. It replaces the "Daybreak" Three.js backdrop, the landscape artwork and
+the day-and-night sun, removed 2026-12-17.
 
-- **The sun comes from the logo.** On load the sun sits on the wordmark's own sun (`data-brand-accent`, same size and
-  colour), waits `SUN_WAIT`, then travels on a shallow arc to its spot over `SUN_TRAVEL`, growing to its size; its
-  halo and road come up as it arrives. The logo stays whole. Reduced motion: the sun is already in place.
-- **Day and night.** Pressing the logo's sun (a 44 px button over the wordmark's dot, in the tab order) or the
-  scene's sun (the same action, pointer only) switches light and dark, saved like the account menu's theme; the new
-  theme spreads from the sun (§7.8 R12) and the scene recolours in place.
-- **A loop without a seam.** The floor's swell and drift and the hubs' breathing run on the running clock and are periodic; each
-  person runs the same 34 s loop with their own offset and is away (off at the page's side) where it wraps, so
-  nothing resets (`daybreak-plan.test.ts` "loops without a seam"; at least half the places, and three per team, are
-  filled at any moment).
-- **First paint is static.** The server HTML shows `.auth-landscape`; `auth-backdrop.tsx` loads the scene with
-  `import()` after idle and crossfades it in (`--dur-tween` out, `--dur-flash` in). No WebGL: the landscape stays.
-  `three` is imported by `daybreak-field.ts` only, and that file only through `import()` (`architecture.test.ts`
-  "three stays out of first loads"), so the scene is never in a route's first load.
-- **Timing.** The load build-up is `DUR.flash + DUR.tween + DUR.tween`; the scene's own clock (`DAYBREAK` and the
-  shader constants) is its timing, not UI motion: named constants in the scene's own files.
-- **Reduced motion** draws one still frame. A hidden tab stops the loop; the clock resumes where it stopped. Pixel
-  ratio is capped (1.5 under 768 px, else 2); `dispose()` frees every geometry, material and the context on unmount.
-  A theme switch recolours in place from the tokens; on a light page, and on a phone, the sun's halo is smaller.
-- **Layout.** The sun is placed by its spot on screen (`SUN_DESK` above the gap between headline and form,
-  `SUN_PHONE` at the top between the header and the form), its road starting on the floor under it; the teams sit at
-  48 % / 56 % of the page (a phone: 50 % / 80 %, under the form).
-- **Readable text.** The headline and the footer note sit on `.auth-scrim` (the page's `--sheet` at 94 % behind
-  them); the form sits on its own card.
+- **Colours.** `--story`, `--story-fg`, `--story-fg-2`, `--story-mute`, `--story-line`, `--story-accent`: flat, dark in
+  both themes (so the accent is the dark-surface `#8b80ff` in both); text 4.5:1 and stage outlines 3:1 on the panel
+  (`tokens.test.ts` "sign-in story panel"). No gradient anywhere (decision 27): where the mockup faded the honeycomb
+  behind the text, each cell carries its own flat resting opacity (`clear`, lower by the text).
+- **Motion.** A faint honeycomb; one sample run loops in about 10 s (`storyBeats`): the stages light in turn with a
+  status line, the You decide dot pulses, its gap closes and one cell turns settled (10 at most, the oldest goes,
+  `settle`). A couple of cells far from the text glow briefly all the time (`glowable`). The pointer (mouse only) grows
+  cells within 170 px up to 1.3x and lights their edges only, strongest at the pointer and dimmer by the text
+  (`spotlight`), painted once per frame. Each cell's lit outline is its own path whose opacity animates; transform and
+  opacity only, durations from `--dur-*`. The beats' dwell times are story pacing, named constants in `story-model.ts`.
+- **Reduced motion.** The end state, still: every stage lit, the gap closed, a few settled cells; no spotlight, no glow.
+- **Decoration.** The honeycomb and the stage row are `aria-hidden`; the headline and the line are text.
 
 ### 7.12 Hand-over from sign-in to the app (2026-11-28)
 

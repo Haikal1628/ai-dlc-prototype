@@ -31,6 +31,14 @@
   /* logo only (components/brand) and the sign-in backdrop: the New Order ink and its indigo accent, never a UI colour */
   --brand-ink: #16181d;
   --brand-accent: #5b4cf0;
+  /* sign-in story panel only (features/auth/story-panel.tsx): flat and dark in both themes, so its accent is the
+     dark-surface accent; no gradient (decision 27) */
+  --story: #12131a;
+  --story-fg: #f4f5f7;
+  --story-fg-2: #a7adbb;
+  --story-mute: #6b7081; /* idle stage outline, 3:1 on the panel (the mockup's #5c6070 was 2.7:1) */
+  --story-line: #3a3d4d;
+  --story-accent: #8b80ff;
   /* logo only (components/brand): the artwork's own colours, never a UI colour; palettes leave them alone */
   --logo-yellow: #ffca08;
   --logo-orange: #fa9d1c;
@@ -233,6 +241,7 @@
   --primary-ink: #c9d3f0;
   --brand-ink: #f4f5f7;
   --brand-accent: #8b80ff;
+  --story: #1a1b24;
   --logo-ink: #ffffff; /* the lettering on a dark page */
   --action: #f2f2f3;
   --action-fg: #151517;

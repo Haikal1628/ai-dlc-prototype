@@ -5,11 +5,12 @@
   --font-sans: var(--font-inter), "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: var(--font-geist-mono), "Geist Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
   /* the product name beside the logo (sign-in pages) */
-  --font-brand: var(--font-jakarta), "Plus Jakarta Sans Variable", var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-brand: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 
   /* v3 surfaces, lines, ink */
   --color-bg: var(--bg);
   --color-sheet: var(--sheet);
+  --color-story: var(--story); --color-story-fg: var(--story-fg); --color-story-fg-2: var(--story-fg-2); --color-story-mute: var(--story-mute); --color-story-line: var(--story-line); --color-story-accent: var(--story-accent);
   --color-tray: var(--tray);
   --color-inset: var(--inset);
   --color-raised: var(--raised);

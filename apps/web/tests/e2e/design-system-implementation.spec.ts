@@ -86,7 +86,7 @@ test("form pack supports keyboard search, paste, boundary controls and wizard va
 });
 
 
-test("approved login artwork stays behind the form in both modes and at narrow widths", async ({ browser, baseURL }) => {
+test("sign-in: the story panel beside the form from md, the form alone on the phone, in both modes", async ({ browser, baseURL }) => {
   for (const colorScheme of ["light", "dark"] as const) {
     const ctx = await browser.newContext({ baseURL, colorScheme, reducedMotion: "reduce", storageState: { cookies: [], origins: [] } });
     const page = await ctx.newPage();
@@ -94,12 +94,9 @@ test("approved login artwork stays behind the form in both modes and at narrow w
       await page.setViewportSize({ width, height: 960 }); await page.goto("/login");
       await page.waitForLoadState("networkidle");
       await expectNoHorizontalScroll(page);
-      const art = page.locator(".auth-landscape");
-      await expect(art).toBeVisible();
-      await expect(art).toHaveCSS("background-image", new RegExp(`/illustrations/auth-landscape${colorScheme === "dark" ? "-dark" : ""}\\.svg`));
-      await expect(art).toHaveCSS("background-size", "cover");
-      await expect(art).toHaveAttribute("aria-hidden", "true");
-      expect(await art.evaluate(el => { const box = el.getBoundingClientRect(); return [box.x, box.y, box.width, box.height]; })).toEqual([0, 0, width, await page.locator("main").evaluate(el => el.getBoundingClientRect().height)]);
+      const headline = page.getByText("You make the call.");
+      if (width === 1440) await expect(headline).toBeVisible(); else await expect(headline).toBeHidden();
+      await expect(page.getByRole("heading", { name: "Sign in", level: 1 })).toBeVisible();
       await page.screenshot({ path: path.join(SCRATCH, `implemented-login-${colorScheme}-${width}.png`), animations: "disabled", fullPage: true });
       expect(await axeSerious(page)).toEqual([]);
     }

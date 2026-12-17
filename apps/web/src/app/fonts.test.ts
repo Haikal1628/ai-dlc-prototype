@@ -2,14 +2,14 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const FILES = ["fonts.ts", "(auth)/brand-font.ts"].map((f) => path.join(import.meta.dirname, f));
+const FILES = ["fonts.ts"].map((f) => path.join(import.meta.dirname, f));
 const PKG = JSON.parse(readFileSync(path.join(import.meta.dirname, "../../package.json"), "utf8")) as { dependencies: Record<string, string> };
 
 describe("self-hosted fonts", () => {
   const srcs = FILES.flatMap((f) => [...readFileSync(f, "utf8").matchAll(/src:\s*"([^"]+)"/g)].map((m) => path.resolve(path.dirname(f), m[1]!)));
 
   it("every next/font/local src resolves from apps/web (the build would fail on a missing file)", () => {
-    expect(srcs).toHaveLength(3);
+    expect(srcs).toHaveLength(2);
     expect(srcs.filter((s) => !existsSync(s))).toEqual([]);
   });
 
