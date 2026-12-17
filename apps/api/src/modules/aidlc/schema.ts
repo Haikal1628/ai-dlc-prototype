@@ -108,6 +108,11 @@ export const aidlcDecisions = pgTable(
     boundTo: text("bound_to"),
     reason: text("reason").notNull().default(""),
     viaEscalation: boolean("via_escalation").notNull().default(false),
+    /**
+     * Whether the choice was the one recommend() gave on the run as the person saw it (decision 24): worked out here, never
+     * sent by the browser; null when no recommendation was shown (G1 and a question in stage 1, or none for the run).
+     */
+    followedRecommendation: boolean("followed_recommendation"),
     decidedAt: time("decided_at").notNull().defaultNow(),
   },
   (t) => [

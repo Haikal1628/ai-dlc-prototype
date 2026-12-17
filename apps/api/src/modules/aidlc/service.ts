@@ -11,6 +11,7 @@ import { homeSummary, type HomeProject, type HomeRun } from "@starterkit/shared/
 import { capsOf } from "@starterkit/shared/aidlc/caps";
 import { importLog } from "@starterkit/shared/aidlc/recorded";
 import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/aidlc/store";
+import { recommend } from "@starterkit/shared/aidlc/recommend";
 import { isSuperadmin, SUPERADMIN_ROLE } from "@starterkit/shared/permissions";
 import { db, type InTx } from "../../kernel/db";
 import { ApiError, isUniqueViolation, notFound } from "../../kernel/errors";
@@ -287,13 +288,16 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     const bound = b.gate === "g1" ? b.version : b.gate === "g2" ? b.sha : undefined;
     const problem = decisionProblem(v, rec.run, b.gate, choice, reason, bound);
     if (problem) throw new ApiError(b.gate === "g2" && separationProblem(v, rec.run) === problem ? "self_approval" : "invalid_state", words(problem));
+    // What the card showed, worked out again from the run as it stood before the decision (decision 24); the G2 checks
+    // are not on the run yet, so G2 has none (fail closed).
+    const recommended = recommend({ gate: b.gate, run: rec.run, checks: null, policy: policyOf(x) })?.choice ?? null;
     const run = apply(rec.run, v, b, now, policyOf(x));
     if (!run) throw new ApiError("invalid_state", "The run's rules refuse this decision now. Reload the run and decide again.");
     const out = recordWith(rec, run);
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
     await recordDecision(tx, {
       spaceId: ctx.space!.id, runId: locked.id, events: out.events, fallbackSeq: out.record.seq, gate: b.gate, choice, personId: actor.user.id,
-      role: v.role, boundTo: bound ?? null, reason,
+      role: v.role, boundTo: bound ?? null, reason, recommended,
     });
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: locked.id }, { key: locked.id, tx });
     await recordActivity(tx, actor, { action: "aidlc.decide", target: runTarget(locked), after: { gate: b.gate, choice, role: v.role, boundTo: bound ?? null, reason } });

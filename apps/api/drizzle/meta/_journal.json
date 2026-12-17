@@ -253,6 +253,13 @@
       "when": 1797469376726,
       "tag": "0035_aidlc_one_approval",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797476732500,
+      "tag": "0036_aidlc_followed_recommendation",
+      "breakpoints": true
     }
   ]
 }

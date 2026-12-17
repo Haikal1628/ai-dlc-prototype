@@ -10,10 +10,13 @@ import { aidlcDecisions } from "./schema";
 export async function recordDecision(tx: InTx, d: {
   spaceId: string; runId: string; events: readonly RunEvent[]; fallbackSeq: number;
   gate: "g1" | "g2" | "answer" | "parked" | "kill"; choice: string; personId: string; role: string; boundTo: string | null; reason: string;
+  /** recommend()'s choice on the run before the decision; null or absent when it gave none. */
+  recommended?: string | null;
 }): Promise<void> {
   const decided = d.events.find((e) => e.kind === "decision" && e.person === d.personId);
   await tx.insert(aidlcDecisions).values({
     id: Bun.randomUUIDv7(), spaceId: d.spaceId, runId: d.runId, seq: decided?.seq ?? d.fallbackSeq, gate: d.gate, choice: d.choice, personId: d.personId,
     role: d.role, boundTo: d.boundTo, reason: d.reason, viaEscalation: decided?.viaEscalation === true,
+    followedRecommendation: d.recommended ? d.choice === d.recommended : null,
   });
 }

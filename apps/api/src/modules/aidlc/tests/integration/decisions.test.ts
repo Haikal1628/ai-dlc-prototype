@@ -196,6 +196,35 @@ describe("decide on a run", () => {
   });
 });
 
+/** Parked at the CI limit on its first park: recommend() says try again (decision 24). */
+const parkedCi = (r: RunState) => {
+  let x = decideG1(atG1(r), { person: f.ids.owen, role: "Owner" }, "approve", "", T)!;
+  x = effectApplied(x, { kind: "lock", sha: HEAD }, T);
+  x = ciResult(buildReady(x, T, M), false, T, 500);
+  return ciResult(buildReady(x, T, M), false, T, 500);
+};
+const followed = async (id: string) => (await db.select({ f: aidlcDecisions.followedRecommendation }).from(aidlcDecisions).where(eq(aidlcDecisions.runId, id)))[0]?.f;
+
+describe("followed_recommendation: the server works it out, the browser cannot claim it (decision 24)", () => {
+  it("parked at the CI limit, first park: resume follows the recommendation, close does not", async () => {
+    const a = await place(1, parkedCi), b = await place(2, parkedCi);
+    expect((await decide("eko", a, { gate: "parked", choice: "resume", reason: "" })).status).toBe(200);
+    expect((await decide("eko", b, { gate: "parked", choice: "close", reason: "" })).status).toBe(200);
+    expect([await followed(a), await followed(b)]).toEqual([true, false]);
+  });
+  it("no recommendation was shown: G1 (stage 1 has none) and G2 without its checks store null", async () => {
+    const g1 = await place(1, atG1), g2 = await place(2, verified);
+    expect((await decide("owen", g1, { gate: "g1", choice: "approve", reason: "", version: BASELINE })).status).toBe(200);
+    expect((await decide("eko", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
+    expect([await followed(g1), await followed(g2)]).toEqual([null, null]);
+  });
+  it("a body that claims it is 400 and writes nothing", async () => {
+    const id = await place(1, parkedCi);
+    expect((await decide("eko", id, { gate: "parked", choice: "resume", reason: "", followedRecommendation: true })).status).toBe(400);
+    expect(await db.select().from(aidlcDecisions)).toHaveLength(0);
+  });
+});
+
 describe("the run's viewer: what the caller may decide, advisory (design ruling on W1)", () => {
   const viewer = async (who: keyof typeof f.token, id: string) => (await json(await call("GET", `${f.base}/runs/${id}`, { token: f.token[who] }))).viewer;
   it("each gate's block as a code, for the caller only: their own roles, nobody else's", async () => {
