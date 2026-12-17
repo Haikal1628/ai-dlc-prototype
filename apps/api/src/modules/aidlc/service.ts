@@ -245,8 +245,11 @@ function viewerOf(team: Team, names: Map<string, string>, me: string, x: Run, no
 /** A run for the caller: `detail` plus `viewer`, read in the same transaction. */
 async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
   const own = await projectRow(tx, ctx.space!.id); // 404 without a project, as before
-  const [{ project, names }, { waitingFor }] = await Promise.all([people(tx, ctx.space!.id), whoDecides(tx, ctx.user.id, [{ run: x, project: own }])]);
-  return { ...detail(x, policyOf(own)), viewer: viewerOf(project, names, ctx.user.id, x, Date.now()), waitingFor: waitingFor.get(x.id) ?? null };
+  const [{ project, names }, { waitingFor }, asked] = await Promise.all([people(tx, ctx.space!.id), whoDecides(tx, ctx.user.id, [{ run: x, project: own }]), namesOf(tx, [x.requester])]);
+  return {
+    ...detail(x, policyOf(own)), viewer: viewerOf(project, names, ctx.user.id, x, Date.now()), waitingFor: waitingFor.get(x.id) ?? null,
+    requesterName: asked.get(x.requester) ?? null,
+  };
 }
 
 /**

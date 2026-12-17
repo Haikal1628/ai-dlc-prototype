@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { Actor, Question } from "@starterkit/shared/aidlc/run";
+import { AvatarStack } from "@starterkit/ui/ds";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { FileIcon } from "@starterkit/ui/ui/icons";
@@ -79,8 +80,8 @@ export function DocColumns({ actor, events, live, reading }: { actor: Actor; eve
         <section className="grid gap-2">
           <h3 className="text-caption text-fg-3">{t("work.reading")}</h3>
           <p className="flex items-center gap-2 text-body-sm text-fg">
-            <Icon icon={FileIcon} size={16} className="size-4 shrink-0 text-fg-3" />{t("work.reading.request")}
-            {reading.requester && <span className="ml-auto truncate text-caption text-fg-3">{reading.requester}</span>}
+            <Icon icon={FileIcon} size={16} className="size-4 shrink-0 text-fg-3" />
+            {reading.requester ? t("work.reading.requestOf", { name: reading.requester }) : t("work.reading.request")}
           </p>
           <p className="text-caption text-fg-3">{reading.title}</p>
         </section>
@@ -89,11 +90,15 @@ export function DocColumns({ actor, events, live, reading }: { actor: Actor; eve
           {reading.question ? (
             <div className="grid gap-1.5 rounded-md bg-tray p-3 text-body-sm text-fg">
               <p>{reading.question.text}</p>
-              <p className="text-caption text-fg-3">
-                {reading.question.answer !== undefined
-                  ? t("work.asked.answer", { answer: reading.question.answer })
-                  : t("work.asked.waiting", { name: reading.waitingFor.slice(0, 2).join(t("work.handoff.or")) || t("work.handoff.someone") })}
-              </p>
+              {reading.question.answer !== undefined
+                ? <p className="text-caption text-fg-3">{t("work.asked.answer", { answer: reading.question.answer })}</p>
+                : (
+                  // Who answers it, with their avatar as in the run header.
+                  <p className="flex items-center gap-2 text-caption text-fg-3">
+                    {reading.waitingFor.length > 0 && <AvatarStack names={[...reading.waitingFor]} seeds={[...reading.waitingFor]} size={24} max={2} />}
+                    {t("work.asked.waiting", { name: reading.waitingFor.slice(0, 2).join(t("work.handoff.or")) || t("work.handoff.someone") })}
+                  </p>
+                )}
             </div>
           ) : <p className="text-body-sm text-fg-3">{t("work.asked.none")}</p>}
         </section>

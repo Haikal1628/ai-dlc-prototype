@@ -84,6 +84,14 @@ describe("GET /v1/aidlc/requests", () => {
     expect((await detail(2, f.token.dimas)).waitingFor).toBeNull();
   });
 
+  it("the run detail names its requester by the same rule as its Requests row (See the work: Reading)", async () => {
+    const rows = await json(await get("/v1/aidlc/requests?tab=all", f.token.dimas));
+    const one = rows.items.find((x: { number: number }) => x.number === 1);
+    const d = await json(await call("GET", `${f.base}/runs/${one.id}`, { token: f.token.dimas }));
+    expect(d.requesterName).toBe(one.requesterName);
+    expect(d.requesterName).toBe("Rina");
+  });
+
   it("who decides now, for the plain status sentence: the caller when it is theirs, and the others by name; the last decider by name", async () => {
     const mine = await json(await get("/v1/aidlc/requests?tab=all", f.token.dimas));
     const byN = (s: { items: { number: number; waitingFor: unknown; decidedBy: unknown }[] }, n: number) => s.items.find((x) => x.number === n)!;

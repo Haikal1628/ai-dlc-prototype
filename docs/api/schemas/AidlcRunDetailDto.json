@@ -507,6 +507,12 @@
           "type": "null"
         }
       ]
+    },
+    "requesterName": {
+      "type": [
+        "string",
+        "null"
+      ]
     }
   },
   "required": [

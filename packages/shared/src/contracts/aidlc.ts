@@ -110,6 +110,8 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
   }),
   /** Who decides now, by the same rule as the Requests row's `waitingFor` (the run header's avatars); null when nobody's decision is due. */
   waitingFor: z.object({ you: z.boolean(), names: z.array(z.string()) }).nullable(),
+  /** The requester's display name, by the same rule as the Requests row; null when the account is gone (See the work: Reading). */
+  requesterName: z.string().nullable().optional(),
 });
 export type AidlcRunDetailDto = z.infer<typeof AidlcRunDetailDto>;
 /** The caller's side of a run (`AidlcRunDetailDto.viewer`). */

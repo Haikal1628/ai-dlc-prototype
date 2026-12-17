@@ -32,7 +32,8 @@ describe("the document view (PRD 0.61)", () => {
   };
   it("three columns: steps and documents, the open document as text, what it is reading and the questions", () => {
     const { en, id } = both(body(events()));
-    expect(en).toMatch(/Steps[\s\S]*Goal Baseline drafted[\s\S]*Documents[\s\S]*Goal baseline[\s\S]*Plan/);
+    // Documents by their plain names from the glossary (PRD 12.6: "Goal and done-when", "Steps the AI followed").
+    expect(en).toMatch(/Steps[\s\S]*Goal Baseline drafted[\s\S]*Documents[\s\S]*Goal and done-when[\s\S]*Steps the AI followed/);
     expect(en).not.toContain("(effort high)");
     // The latest version of the newest document is open; the section that changed is highlighted, the cursor sits in it.
     expect(en).toMatch(/data-slot="doc-section" data-active="true"[\s\S]*?Dates use DD MMM YYYY[\s\S]*?data-slot="doc-cursor"/);
@@ -42,7 +43,8 @@ describe("the document view (PRD 0.61)", () => {
     expect(en).not.toContain("<b>bold</b>");
     // A heading with nothing under it is not written yet.
     expect(en).toMatch(/Out of scope[\s\S]*?Not written yet\./);
-    expect(en).toMatch(/Reading[\s\S]*The request[\s\S]*Owen Halim/);
+    expect(en).toMatch(/Reading[\s\S]*Owen Halim&#x27;s request/);
+    expect(id).toContain("Request dari Owen Halim");
     expect(en).toContain("No questions to the requester.");
     expect(id).toContain("Belum ditulis.");
   });
@@ -57,7 +59,8 @@ describe("the document view (PRD 0.61)", () => {
   it("not live: no cursor; the question to the requester shows who answers it", () => {
     const en = html(body(events(), { live: false, question: { text: "Should paid invoices count?", options: [], blocking: true } }));
     expect(en).not.toContain('data-slot="doc-cursor"');
-    expect(en).toMatch(/Asked the requester[\s\S]*Should paid invoices count\?[\s\S]*Waiting for Owen Halim/);
+    // Who answers it, with their avatar as in the run header.
+    expect(en).toMatch(/Asked the requester[\s\S]*Should paid invoices count\?[\s\S]*>OH<[\s\S]*Waiting for Owen Halim/);
     const answered = html(body(events(), { question: { text: "Should paid invoices count?", options: [], blocking: true, answer: "Yes" } }));
     expect(answered).toContain("Answer: Yes");
   });
@@ -65,5 +68,13 @@ describe("the document view (PRD 0.61)", () => {
     seq = 0;
     const en = html(body([ev({ actor: "BusinessAnalyst", kind: "step", title: "Step started" })], { actor: "BusinessAnalyst" }));
     expect(en).toContain("No document yet. Documents show here as the Business Analyst writes them.");
+  });
+});
+
+describe("Reading without a requester name (an account that is gone)", () => {
+  it("says the request plainly", () => {
+    seq = 0;
+    const en = html(h(WorkBody, { actor: "Planner", events: [], steps, limits, practice: false, live: false, now: T, summary: false, onSummary: () => {}, reading: { title: "x", requester: null, question: null, waitingFor: [] } }));
+    expect(en).toContain("The request");
   });
 });
