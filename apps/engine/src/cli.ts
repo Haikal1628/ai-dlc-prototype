@@ -12,14 +12,15 @@ import { statusLine } from "@starterkit/shared/aidlc/status";
 import { existsSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import path from "node:path";
-import { CONDITIONAL_AGENTS, ROLES, limits, status, steps, waitingOn, type ConditionalAgent, type Role, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
+import { CONDITIONAL_AGENTS, ROLES, limits, status, steps, waitingOn, type ConditionalAgent, type Policy, type Role, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
 import { Engine } from "./engine";
 import { createAppFixture, createFixture } from "./fixture";
 import { Fleet } from "./fleet";
 import { LiveRunStore } from "./store";
 import { projectPolicy } from "./project";
 import { sh } from "./proc";
-import type { Agents } from "./agents";
+import { capped, type Agents } from "./agents";
+import { CAP_RANGE_CENTS, DEFAULT_CAPS, remaining } from "@starterkit/shared/aidlc/caps";
 import { stubAgents } from "./stub";
 
 const USAGE = `Usage: bun apps/engine/src/cli.ts <command> --project <dir> [--home <dir>] [--as Name:Role] [--reason text]
@@ -41,7 +42,9 @@ Commands:
 --as takes Name:Role, Role one of ${ROLES.join(", ")}.
 --roles all|${CONDITIONAL_AGENTS.join(",")} lets new runs call the conditional agents (PRD 4.5); none by default.
 --live prints every step of the run on screen as it happens.
---push <remote> pushes main to that git remote right after a G2 merge (real-cli.ts: origin).`;
+--push <remote> pushes main to that git remote right after a G2 merge (real-cli.ts: origin).
+--max-run-usd <n> raises the run's spend cap from $${DEFAULT_CAPS.runUsd} (up to $${CAP_RANGE_CENTS.run.max / 100}); a run is never unlimited.
+--max-turns <n>, --max-minutes <n> raise every agent call's turn and time limit (real-cli.ts); never lower or remove them.`;
 
 class Usage extends Error {}
 function parse(argv: string[]) {
@@ -126,19 +129,38 @@ const stdinAsk: Ask = async (q) => {
 /** What a CLI sets for every command: `pushTo`, the remote main goes to after a G2 merge (`--push <remote>` overrides). */
 export interface CliDefaults { pushTo?: string }
 
+/**
+ * The run's spend cap in the terminal (PRD 0.49, decision 20 row): $1 like the web worker unless `--max-run-usd` raises it,
+ * within the range a project Admin may set in the app. There is no unlimited value.
+ */
+export function runCapOf(opt: Record<string, string>): number {
+  const v = opt["max-run-usd"];
+  if (v === undefined) return DEFAULT_CAPS.runUsd;
+  const n = Number(v), { min, max } = CAP_RANGE_CENTS.run;
+  if (!v.trim() || !Number.isFinite(n) || Math.round(n * 100) < min || Math.round(n * 100) > max) {
+    throw new Usage(`--max-run-usd takes a dollar amount from $${(min / 100).toFixed(2)} to $${(max / 100).toFixed(2)}; a run is never unlimited.`);
+  }
+  return Math.round(n * 100) / 100;
+}
+/** Every agent call checks what is left under the cap first, the guarded-CLI rule the worker uses (`capped`, `remaining`). */
+const cappedAt = (agents: Agents, runUsd: number) => capped(agents, async (i) => remaining({ caps: { runUsd, dayUsd: DEFAULT_CAPS.dayUsd }, run: i.run }));
+/** The cap a run starts with goes in its log: the policy version, which every event line and the evidence bundle carry. */
+const withRunCap = (p: Policy, runUsd: number): Policy => ({ ...p, version: `${p.version}+run-cap-${runUsd.toFixed(2)}` });
+
 export async function runCli(argv: string[], makeAgents: MakeAgents, ask: Ask = stdinAsk, defaults: CliDefaults = {}): Promise<number> {
   const { pos, opt } = parse(argv);
   const [cmd, a1, a2] = pos;
   if (cmd === "fleet") return runFleet(pos.slice(1), opt, makeAgents);
   if (!opt.project) throw new Usage("--project is required.");
   const project = path.resolve(opt.project);
+  const cap = runCapOf(opt);
   if (cmd === "sample") {
     if (existsSync(project)) throw new Error(`${project} already exists.`);
     await (opt.kind === "app" ? createAppFixture(project) : createFixture(project));
     console.log(`${opt.kind === "app" ? "Tasks app" : "Sample project"} created in ${project}`);
     return 0;
   }
-  const engine = new Engine({ dir: project, home: path.resolve(opt.home ?? `${project}.aidlc-home`), agents: await makeAgents(project, opt), roles: rolesOpt(opt.roles), policy: await projectPolicy(project), ...pushOpt(opt, defaults), ...live(project, opt, "live" in opt || cmd === "pipeline") });
+  const engine = new Engine({ dir: project, home: path.resolve(opt.home ?? `${project}.aidlc-home`), agents: cappedAt(await makeAgents(project, opt), cap), roles: rolesOpt(opt.roles), policy: withRunCap(await projectPolicy(project), cap), ...pushOpt(opt, defaults), ...live(project, opt, "live" in opt || cmd === "pipeline") });
   if (cmd === "pipeline") return pipeline(engine, project, a1, opt, ask);
   if (cmd === "metrics") { console.log(metricsText(computeMetrics(await engine.logs(path.basename(project))).total)); return 0; }
   if (cmd === "kill") { await engine.killAll(viewer(opt.as), opt.reason ?? ""); console.log("Kill switch on. Every active run is stopped."); return 0; }

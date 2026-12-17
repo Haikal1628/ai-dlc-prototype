@@ -110,8 +110,26 @@ export interface ClaudeOptions {
   paths?: { builderPaths: string[]; lockedPaths: string[] };
   /** No dollar limit on a call (the owner's local runs): `--max-budget-usd` is left out; turns and minutes still apply. */
   noSpendCap?: boolean;
-  /** No turn or time limit on a call either (the owner's terminal runs, 17 Dec 2026): no `--max-turns`, no kill timer. */
+  /** No turn or time limit on a call either: no `--max-turns`, no kill timer. Not used by the terminal since PRD 0.49. */
   noLimits?: boolean;
+  /** Raised turn and time limits for every call (`raisedLimits`): each role keeps the higher of its own and these. */
+  limits?: { turns?: number; minutes?: number };
+}
+
+/**
+ * The terminal's `--max-turns` / `--max-minutes` (PRD 0.49, decision 20 row): an explicit, whole, positive number that can
+ * only raise a role's limit in LIMITS, never lower it or switch it off. Anything else is refused.
+ */
+export function raisedLimits(opt: Record<string, string | undefined>): { turns?: number; minutes?: number } {
+  const out: { turns?: number; minutes?: number } = {};
+  for (const [flag, key] of [["max-turns", "turns"], ["max-minutes", "minutes"]] as const) {
+    const v = opt[flag];
+    if (v === undefined) continue;
+    const n = Number(v);
+    if (!/^\d+$/.test(v) || !Number.isSafeInteger(n) || n < 1) throw new Error(`--${flag} takes a whole number above 0 (it can only raise the default limit).`);
+    out[key] = n;
+  }
+  return out;
 }
 interface Called { ok: boolean; cost: number; ms: number; structured: unknown; message: string; effort: string }
 
@@ -135,7 +153,8 @@ function asQuestion(x: unknown): Question | undefined {
 export function claudeAgents(o: ClaudeOptions): Agents {
   const paths = o.paths ?? { builderPaths: ["src/", "test/"], lockedPaths: ["test/acceptance/"] };
   async function call(role: Role, i: AgentInput, schema: object): Promise<Called> {
-    const effort = effortFor(ACTOR[role], i.attempt), l = LIMITS[role];
+    const own = LIMITS[role], effort = effortFor(ACTOR[role], i.attempt);
+    const l = { ...own, turns: Math.max(own.turns, o.limits?.turns ?? 0), minutes: Math.max(own.minutes, o.limits?.minutes ?? 0) };
     // The diff goes in a file the agent reads, never in the command line: Windows refuses one over 32,767 characters,
     // and a diff alone can pass that. Removed after the call, before the gate looks at what the agent changed.
     const diffFile = i.diff !== undefined ? path.join(i.dir, i.runDir, DIFF_FILE) : null;
