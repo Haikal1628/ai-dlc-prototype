@@ -33,3 +33,12 @@ describe("the AI-DLC top bar (PRD 12.4 Bar atas)", () => {
     expect(cardRole([p(A)])).toBeNull();
   });
 });
+
+describe("New request blocked (decision 33 step 3c): the reason as a visible grey line", () => {
+  it("loading: blocked with no line; no role: the short line visible and the full reason on the button; a role: open", async () => {
+    const { newRequestBlock } = await import("./top-bar-model");
+    expect(newRequestBlock(false, 0)).toEqual({ reason: "bar.newLoading", line: null });
+    expect(newRequestBlock(true, 0)).toEqual({ reason: "bar.newNoRole", line: "bar.newNoRoleLine" });
+    expect(newRequestBlock(true, 2)).toEqual({ reason: null, line: null });
+  });
+});

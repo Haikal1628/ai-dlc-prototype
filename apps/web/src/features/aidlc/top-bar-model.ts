@@ -29,3 +29,13 @@ export function cardRole(projects: readonly BarProject[]): (typeof RANK)[number]
   const held = new Set(projects.flatMap((p) => p.roles));
   return RANK.find((r) => held.has(r)) ?? null;
 }
+
+/**
+ * Why New request is blocked, and the short grey line the bar shows beside it (decision 33 step 3c): with no project
+ * where the viewer may request, the line stays visible and the full reason (who to ask) is the button's description and
+ * tooltip. While the projects load the button waits without a line, since that lasts a moment.
+ */
+export function newRequestBlock(loaded: boolean, allowed: number): { reason: "bar.newLoading" | "bar.newNoRole" | null; line: "bar.newNoRoleLine" | null } {
+  if (!loaded) return { reason: "bar.newLoading", line: null };
+  return allowed ? { reason: null, line: null } : { reason: "bar.newNoRole", line: "bar.newNoRoleLine" };
+}

@@ -662,6 +662,7 @@ export const en = {
   "bar.noRole": "No role",
   "bar.new": "New request",
   "bar.newLoading": "Your projects are loading.",
+  "bar.newNoRoleLine": "Requesters and Product Owners only",
   "bar.newNoRole": "You send requests in a project where you are a Requester or Product Owner. Ask its Project Admin to add you.",
   "req.title": "New request",
   "req.stepOf": "Step {n} of {of}",

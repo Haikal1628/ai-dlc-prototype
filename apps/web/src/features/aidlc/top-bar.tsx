@@ -20,7 +20,7 @@ import { usePrefs } from "@/lib/client/prefs-context";
 import { durText } from "./components/cards";
 import { useT } from "./i18n/lang";
 import { canRequest, defaultProject } from "./new-request-model";
-import { barMode, cardRole, decisionHref, picked, stopped } from "./top-bar-model";
+import { barMode, cardRole, decisionHref, newRequestBlock, picked, stopped } from "./top-bar-model";
 import { useAidlcHome } from "./use-aidlc";
 
 /** The New request modal loads on its first press (AGENTS §9: a dialog that opens on click mounts through next/dynamic). */
@@ -70,7 +70,7 @@ export function AidlcBar() {
         </DropdownMenuContent>
       </DropdownMenu>
       <button type="button" onClick={openPalette} aria-keyshortcuts="Meta+K Control+K"
-        className="flex h-10 w-75 min-w-0 shrink cursor-pointer max-md:order-last max-md:w-full items-center gap-2 rounded-full bg-tray px-4 text-left text-fg-3 transition-colors duration-(--dur-fast) hover:bg-inset">
+        className="flex h-10 w-75 min-w-0 shrink xl:min-w-48 cursor-pointer max-md:order-last max-md:w-full items-center gap-2 rounded-full bg-tray px-4 text-left text-fg-3 transition-colors duration-(--dur-fast) hover:bg-inset">
         <Icon icon={SearchIcon} className="size-4 shrink-0" />
         <span className="min-w-0 flex-1 truncate text-body-sm">{t("bar.search")}</span>
         <Kbd keys={["Ctrl", "K"]} />
@@ -103,12 +103,18 @@ function NewRequest() {
   const [open, setOpen] = useState(false);
   const allowed = projects.filter((p) => canRequest(p.roles));
   const page = path.match(/^\/aidlc\/projects\/([0-9a-f-]{36})/i)?.[1] ?? null;
-  const reason = !q.data ? t("bar.newLoading") : !allowed.length ? t("bar.newNoRole") : null;
+  const block = newRequestBlock(!!q.data, allowed.length);
+  const reason = block.reason && t(block.reason);
   return (
     <>
-      <BlockedButton reason={reason} caption={false} variant="create-solid" size="sm" className="shrink-0" onClick={() => setOpen(true)}>
-        <Icon icon={AddIcon} className="size-4" />{t("bar.new")}
-      </BlockedButton>
+      {/* The full reason is the button's description; the short grey line under it only shows it, so screen readers skip
+          it. Placed under the button inside the bar's height, it takes no width from the bar (decision 33 step 3c). */}
+      <span className="relative inline-flex shrink-0">
+        <BlockedButton reason={reason} caption={false} variant="create-solid" size="sm" className="shrink-0" onClick={() => setOpen(true)}>
+          <Icon icon={AddIcon} className="size-4" />{t("bar.new")}
+        </BlockedButton>
+        {block.line && <span data-slot="blocked-line" aria-hidden="true" className="pointer-events-none absolute top-full right-0 mt-0.5 text-caption whitespace-nowrap text-fg-3 max-xl:hidden">{t(block.line)}</span>}
+      </span>
       {open && <NewRequestDialog projects={allowed.map((p) => ({ id: p.id, spaceId: p.spaceId, name: p.name }))}
         initial={defaultProject(allowed.map((p) => p.id), page, selected)} onClose={() => setOpen(false)} />}
     </>

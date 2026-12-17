@@ -660,6 +660,7 @@ export const id: Record<keyof typeof en, string> = {
   "bar.noRole": "Tanpa peran",
   "bar.new": "Request baru",
   "bar.newLoading": "Project Anda sedang dimuat.",
+  "bar.newNoRoleLine": "Khusus Requester dan Product Owner",
   "bar.newNoRole": "Anda mengirim request di project tempat Anda menjadi Requester atau Product Owner. Minta Project Admin-nya menambahkan Anda.",
   "req.title": "Request baru",
   "req.stepOf": "Langkah {n} dari {of}",
