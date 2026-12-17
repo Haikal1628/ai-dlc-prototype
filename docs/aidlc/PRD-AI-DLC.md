@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Status | Draft untuk didiskusikan tim. Resmi setelah keputusan di [bagian 14](#14-keputusan-terbuka) diambil. |
-| Versi | 0.49, 17 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: nama peran dunia nyata (keputusan 19), SLA 24 jam lalu 24 jam, rubrik triage dua lapis, dua bahasa, PRD diselaraskan dengan keputusan 15, interface siap produksi dengan API dan database (keputusan 15), usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis; 0.13: mode jaring berbentuk kantor bermeja yang melebar ke samping, keputusan 22; 0.14: satu persetujuan G2 (keputusan 23), batas biaya $1 per run dan $10 per hari (keputusan 20); 0.15: mode jaring final tanpa Orchestrator tampil (keputusan 22), agent per bidang (keputusan 13), pengerjaan mesin agent oleh Haikal; batas harian sebagai status, keputusan 20; tanpa badge di atas judul; kartu keputusan berbahasa awam dan disederhanakan, rekomendasi AI keputusan 24; 0.16: keputusan 13 direvisi dari hasil uji menjadi satu Software Engineer dengan aturan per bidang, bentrok saat merge memarkir run, kontrak data kartu keputusan bagian 12.13; 0.17: satu Software Engineer dengan agent tambahan sesuai kebutuhan (keputusan 13), sinkron ke `main` terbaru sebelum merge (bagian 7), target lulus PoC dan Superadmin sebagai keputusan yang harus diambil sebelum serah terima, dokumen serah terima mesin agent; 0.18: Kantor 3D dibangun, paling akhir dalam urutan interface (keputusan 8); 0.19: aset 3D dibuat sendiri, gaya low-poly dengan kegiatan karakter tetap rinci; 0.20: putar ulang run dibangun, agent ditandai perannya saja tanpa penanda AI; 0.21: 3D hanya dibuka lewat tombol "Lihat 3D"; 0.22: bar atas satu baris; 0.23: Beranda dua kolom; 0.24: halaman masuk New Order; 0.25: Request baru sebagai modal dua langkah dengan lampiran dokumen; 0.26: tata letak live coding view dan istilah headless terminal; 0.27: delapan peran agent bernama jabatan industri, lima di antaranya bersyarat (keputusan 26); 0.28: Detail run berbahasa awam di seluruh halaman, gaya live coding view, tanpa gradasi warna di seluruh aplikasi (keputusan 27); 0.29: tindak lanjut temuan Security Engineer, tampilan live coding view Security Engineer dan QA Engineer; 0.30: susunan panel Bantuan; 0.31: lima menu dengan Decisions dan Requests, grup Admin empat menu (keputusan 11 direvisi); 0.32: area admin berbahasa awam, lencana Practice; 0.33: Kantor 3D di sudut lantai gedung dengan delapan agent, pola serah terima, bubble kutipan artefak, dan kegiatan santai; keputusan 28 sampai 30; 0.34: mode jaring dengan delapan peran, klik meja membuka panel kanan; 0.35: tiga peran orang per project, keputusan 31; 0.36: cara kerja delapan agent dan kontrak log kejadian, bagian 4.5; 0.37: halaman Projects dan Project, tab Requests; 0.38: tab File dan bukti di Detail run; 0.39: tampilan kosong, loading dan gangguan, huruf, tanpa liquid glass, keputusan 32; 0.40: Audit tab Run decisions, gaya minimalis modern untuk seluruh aplikasi, keputusan 33; 0.41: Insights tab Spending; 0.42: Settings tab AI helpers; 0.43: peran orang Admin, Product Owner, Member (keputusan 31 direvisi), People and access; 0.44: Ground rules dan Results gaya keputusan 33; 0.45: App activity, live coding view dengan Working now, serah terima, terminal besar, kurasi, UI/UX dan tab Sketch; 0.46: detail Kantor 3D, isi layar dari data run, hover dan kartu agent, dashboard dinding yang bisa diklik, konsol rak, jam, pilihan Quality; 0.47: isi kode di layar Software Engineer ditunda sampai agent Haikal selesai, dikerjakan tim web; 0.48: animasi tombol tema matahari dan bintang; 0.49: batas biaya mode terminal engine, solo developer hanya proyek pribadi) |
+| Versi | 0.50, 17 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: nama peran dunia nyata (keputusan 19), SLA 24 jam lalu 24 jam, rubrik triage dua lapis, dua bahasa, PRD diselaraskan dengan keputusan 15, interface siap produksi dengan API dan database (keputusan 15), usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis; 0.13: mode jaring berbentuk kantor bermeja yang melebar ke samping, keputusan 22; 0.14: satu persetujuan G2 (keputusan 23), batas biaya $1 per run dan $10 per hari (keputusan 20); 0.15: mode jaring final tanpa Orchestrator tampil (keputusan 22), agent per bidang (keputusan 13), pengerjaan mesin agent oleh Haikal; batas harian sebagai status, keputusan 20; tanpa badge di atas judul; kartu keputusan berbahasa awam dan disederhanakan, rekomendasi AI keputusan 24; 0.16: keputusan 13 direvisi dari hasil uji menjadi satu Software Engineer dengan aturan per bidang, bentrok saat merge memarkir run, kontrak data kartu keputusan bagian 12.13; 0.17: satu Software Engineer dengan agent tambahan sesuai kebutuhan (keputusan 13), sinkron ke `main` terbaru sebelum merge (bagian 7), target lulus PoC dan Superadmin sebagai keputusan yang harus diambil sebelum serah terima, dokumen serah terima mesin agent; 0.18: Kantor 3D dibangun, paling akhir dalam urutan interface (keputusan 8); 0.19: aset 3D dibuat sendiri, gaya low-poly dengan kegiatan karakter tetap rinci; 0.20: putar ulang run dibangun, agent ditandai perannya saja tanpa penanda AI; 0.21: 3D hanya dibuka lewat tombol "Lihat 3D"; 0.22: bar atas satu baris; 0.23: Beranda dua kolom; 0.24: halaman masuk New Order; 0.25: Request baru sebagai modal dua langkah dengan lampiran dokumen; 0.26: tata letak live coding view dan istilah headless terminal; 0.27: delapan peran agent bernama jabatan industri, lima di antaranya bersyarat (keputusan 26); 0.28: Detail run berbahasa awam di seluruh halaman, gaya live coding view, tanpa gradasi warna di seluruh aplikasi (keputusan 27); 0.29: tindak lanjut temuan Security Engineer, tampilan live coding view Security Engineer dan QA Engineer; 0.30: susunan panel Bantuan; 0.31: lima menu dengan Decisions dan Requests, grup Admin empat menu (keputusan 11 direvisi); 0.32: area admin berbahasa awam, lencana Practice; 0.33: Kantor 3D di sudut lantai gedung dengan delapan agent, pola serah terima, bubble kutipan artefak, dan kegiatan santai; keputusan 28 sampai 30; 0.34: mode jaring dengan delapan peran, klik meja membuka panel kanan; 0.35: tiga peran orang per project, keputusan 31; 0.36: cara kerja delapan agent dan kontrak log kejadian, bagian 4.5; 0.37: halaman Projects dan Project, tab Requests; 0.38: tab File dan bukti di Detail run; 0.39: tampilan kosong, loading dan gangguan, huruf, tanpa liquid glass, keputusan 32; 0.40: Audit tab Run decisions, gaya minimalis modern untuk seluruh aplikasi, keputusan 33; 0.41: Insights tab Spending; 0.42: Settings tab AI helpers; 0.43: peran orang Admin, Product Owner, Member (keputusan 31 direvisi), People and access; 0.44: Ground rules dan Results gaya keputusan 33; 0.45: App activity, live coding view dengan Working now, serah terima, terminal besar, kurasi, UI/UX dan tab Sketch; 0.46: detail Kantor 3D, isi layar dari data run, hover dan kartu agent, dashboard dinding yang bisa diklik, konsol rak, jam, pilihan Quality; 0.47: isi kode di layar Software Engineer ditunda sampai agent Haikal selesai, dikerjakan tim web; 0.48: animasi tombol tema matahari dan bintang; 0.49: batas biaya mode terminal engine, solo developer hanya proyek pribadi; 0.50: PoC end to end, deploy, G3, dan rollback masuk cakupan) |
 | Penyusun | Alvien (dengan bantuan Claude Code) |
 | Cakupan | PoC sampai **Verified PR**: arsitektur, alur, keamanan, recovery, metrik, dan interface `/aidlc` |
 | Dasar | Board FigJam V4, riset "AI-DLC Fully Agentic" (Des 2026), `prototype-html/docs/DECISIONS.md`, `prototype-html/docs/ROADMAP-AI-DLC.md`, dokumen konsep final (revisi riset Des 2026) |
@@ -21,7 +21,7 @@ Tanda di dokumen ini:
 
 AI-DLC adalah pipeline deterministik yang membawa request dari Owner sampai menjadi Verified PR. Di dalamnya ada **tiga titik penilaian AI** (spec, kode, evaluasi) dan **dua titik keputusan manusia** (Goal Baseline di G1, merge di G2). Orkestrasi, gate, penerapan perubahan, audit, dan batas biaya dikerjakan oleh kode, bukan oleh model.
 
-PoC dijalankan di repo pilot privat dengan **Blueprint B**: GitHub Issues, PR, dan Actions sebagai state machine, dan Claude Code sebagai penulis kode. PoC berhenti di Verified PR. Deploy (G3, staging, canary, rollback) ada di luar PoC.
+PoC dijalankan di repo pilot privat dengan **Blueprint B**: GitHub Issues, PR, dan Actions sebagai state machine, dan Claude Code sebagai penulis kode. **PoC berjalan end to end (Alvien, 17 Des 2026):** dari request sampai kode hidup di production: Verified PR, G2, merge, staging, G3, production, dengan rollback (bagian 8.6). Sebelumnya PoC berhenti di Verified PR.
 
 Interface `/aidlc` di repo ini adalah jendela ke state pipeline. Interface dibangun **siap produksi** (keputusan 15): data tersimpan di API dan database sebagai modul `aidlc`, login dan izin memakai sistem repo, run agent dijalankan worker. Mode simulasi tetap tersedia sebagai data demo lewat jalur data yang sama.
 
@@ -46,7 +46,7 @@ Interface `/aidlc` di repo ini adalah jendela ke state pipeline. Interface diban
 
 ### 2.3 Non-goals PoC
 
-- Deploy ke production, G3, staging, canary, rollback otomatis.
+- Canary bertahap (sebagian pengguna dulu), deploy multi-region, dan staging di server sungguhan. Deploy, G3, staging lokal, production, dan rollback **termasuk** cakupan sejak 0.50 (bagian 8.6).
 - Control plane sendiri (Blueprint C). Modul API dan database `aidlc` bukan non-goal lagi (keputusan 15).
 - Intake lewat chat (Hermes). Intake cukup lewat issue.
 - Task paralel di dalam satu run (T4) dan multi-agent untuk menulis kode. Catatan: menjalankan beberapa **run** bersamaan untuk project yang berbeda termasuk cakupan (keputusan 14).
@@ -241,6 +241,12 @@ flowchart LR
   QA -- PASS --> V[Verified PR + evidence bundle]
   V --> G2{G2 Approver}
   G2 -- Approve --> M[Merge]
+  M --> S[Staging lokal + cek kesehatan]
+  S -- Tidak sehat --> K
+  S -- Sehat --> G3{G3 rilis}
+  G3 -- Rilis --> PR[Production + cek kesehatan]
+  PR -- Tidak sehat --> RB[Rollback ke versi sebelumnya]
+  PR -- Sehat --> L[Live]
 ```
 
 ### 5.2 Triage
@@ -288,7 +294,7 @@ flowchart LR
 | --- | --- | --- | --- | --- | --- |
 | G1 Spec | Setelah Goal Baseline dan spec siap, sebelum build (jalur penuh saja) | Owner | Goal Baseline, spec delta, acceptance test | Setuju, minta ubah (kembali ke Planner), tolak | Run diparkir, tidak pernah lanjut otomatis |
 | G2 Merge | Setelah CI hijau dan QA PASS | Approver yang bukan pemicu run | Evidence bundle | Approve, minta rework, tolak | PR tetap terbuka, dieskalasi |
-| G3 Release | Di luar PoC | - | - | - | - |
+| G3 Release | Setelah merge dan staging sehat (bagian 8.6) | Product Owner atau Admin | Hasil cek kesehatan staging, alamat staging untuk dicoba, ringkasan perubahan, hasil G2 | Rilis ke production, tahan (staging tetap jalan), batalkan (kembalikan staging) | Run menunggu; tidak pernah rilis otomatis |
 
 Aturan tambahan:
 
@@ -358,9 +364,22 @@ flowchart LR
 
 Label status yang diusulkan (nama final **[TBD]**):
 
-`intake` → `triage` → (`planning` → `g1-waiting`) → `building` → `ci` → `qa` → `verified` → `g2-waiting` → `merged`
+`intake` → `triage` → (`planning` → `g1-waiting`) → `building` → `ci` → `qa` → `verified` → `g2-waiting` → `merged` → `staging` → `g3-waiting` → `releasing` → `live` (atau `rolled-back`)
 
 Status samping: `needs-input`, `parked`, `rejected`, `killed`.
+
+### 8.6 Deploy, G3, dan rollback (Alvien, 17 Des 2026: "pokoknya gua mau end to end")
+
+Cara yang dipilih: **staging lokal, production lewat perintah deploy milik proyek** (cara C dan A dari usulan design, 17 Des 2026).
+
+- **Konfigurasi di proyek target**, `.aidlc/project.json` di `main` (dibaca dari `main`, seperti `soloDeveloper`, agar branch run tidak bisa mengubahnya): perintah staging, perintah production, alamat cek kesehatan masing-masing, dan perintah rollback bila proyek punya caranya sendiri. Proyek tanpa konfigurasi deploy berhenti di `merged` dengan keterangan "This project has no deploy set up", bukan gagal.
+- **Staging lokal:** sesudah merge, engine menjalankan perintah staging di mesin yang menjalankan engine, mendengarkan hanya di `127.0.0.1`, lalu memanggil alamat cek kesehatan. Gagal atau tidak menjawab dalam batas waktu: run diparkir "Staging is not healthy", production tidak disentuh.
+- **G3:** Product Owner atau Admin membuka alamat staging, membaca hasil cek, lalu memilih rilis, tahan, atau batalkan. Tidak pernah rilis otomatis. Solo developer (bagian 4.3) boleh memutuskan G3 sendiri di proyek pribadinya.
+- **Production:** perintah production dijalankan dengan kunci akses dari penyimpanan rahasia engine (tidak pernah dari repo, tidak pernah tampil di log; bagian 9). Sesudahnya cek kesehatan production.
+- **Rollback:** production tidak sehat sesudah rilis, atau orang menekan "Roll back" di Detail run: engine memasang commit sebelumnya (atau perintah rollback proyek), mencatat "Rolled back to <commit>", dan run berakhir `rolled-back`. Kode di `main` tidak dihapus; perbaikannya lewat request baru.
+- **Log run:** setiap langkah deploy adalah kejadian `command` (perintah, kode keluar, baris terakhir keluaran) dengan nilai rahasia disamarkan, ditambah kejadian keputusan G3.
+- **Biaya:** production memakai server dan kunci yang disediakan pemilik proyek. New Order tidak menyewa server.
+- **Belum dibangun:** canary bertahap dan staging di server sungguhan.
 
 ### 8.4 Pemindahan ke GitHub Actions (tahap E4, usulan)
 
@@ -830,7 +849,7 @@ Banner merah kill switch di bar atas tetap tampil untuk semua orang saat aktif. 
 
 Di mode simulasi, halaman admin baru cukup tampil baca (read-only) kecuali Pengaturan simulasi dan Kill switch.
 
-Rute yang dikeluarkan dari PoC: `/aidlc/requests/[id]/g3` dan `/aidlc/requests/[id]/release`. Boleh tetap ada sebagai layar "Setelah PoC" yang hanya menjelaskan, tanpa aksi.
+G3 masuk cakupan sejak 0.50: keputusan G3 tampil di Decisions dan kartu keputusan seperti G1 dan G2 (bagian 12.13), dengan alamat staging yang bisa dibuka; Detail run menampilkan langkah Test server, Release approval, dan Live, serta tombol "Roll back" sesudah live. Rute terpisah `/g3` dan `/release` tidak dibuat.
 
 ### 12.5 Stepper alur di detail run
 
@@ -839,7 +858,7 @@ Stepper adalah tampilan bawaan tab Alur, karena riset UX menunjukkan orang awam 
 Jalur penuh: Request, Triage, Planner, G1, Builder, CI, QA, Verified PR, G2, Merge.
 Jalur ringan: Request, Triage, Builder, CI, QA, Verified PR, G2, Merge. Langkah Planner dan G1 tampil sebagai "dilewati (jalur ringan)".
 
-Langkah di atas dikelompokkan dalam enam langkah awam yang sama dengan stepper mini di kepala Detail run: Request (Request, Triage), Plan (Planner), Plan approval (G1), Build and check (Builder, CI, QA, Verified PR), Final approval (G2), Added to the app (Merge). Tab Progres menampilkan enam langkah ini dengan langkah teknisnya sebagai sub-langkah yang bisa dibuka.
+Langkah di atas dikelompokkan dalam delapan langkah awam yang sama dengan stepper mini di kepala Detail run (0.50): Request (Request, Triage), Plan (Planner), Plan approval (G1), Build and check (Builder, CI, QA, Verified PR), Final approval (G2, Merge), Test server (staging dan cek kesehatan), Release approval (G3), Live (production, cek kesehatan, atau rollback). Proyek tanpa deploy berhenti di Final approval dengan keterangan. Tab Progres menampilkan enam langkah ini dengan langkah teknisnya sebagai sub-langkah yang bisa dibuka.
 
 Setiap langkah menampilkan: pihak (Manusia, Agent, Sistem), status, waktu, artefak yang dihasilkan. Loop retry, rework, dan replan tampil sebagai counter di langkah terkait, misalnya "CI 2/2", "Rework 1/2", "Replan 0/1".
 
@@ -887,8 +906,8 @@ Implementasi awal (commit `17bbe75`) mengikuti board V4. Selisih yang perlu dise
 | Penulis kode | Dua Coding Agent paralel | Satu Builder |
 | Jalur | Satu jalur; risiko hanya menentukan G3 | Jalur ringan dan penuh dari triage |
 | Triage | Regex kata kunci di `classify()` | Rubrik tertulis; regex boleh dipakai untuk simulasi asal alasannya tampil |
-| Gate | G1, G2, G3 oleh satu orang (`ME`, Developer) | G1 Owner, G2 Approver bukan pemicu; G3 di luar PoC |
-| Tahapan | `staging`, `g3`, `canary`, `healthy`, `rollback` | Berakhir di `merged`; tahap deploy dihapus |
+| Gate | G1, G2, G3 oleh satu orang (`ME`, Developer) | G1 Owner, G2 Approver bukan pemicu; G3 Product Owner atau Admin (0.50, bagian 8.6) |
+| Tahapan | `staging`, `g3`, `canary`, `healthy`, `rollback` | Sejak 0.50: `merged`, `staging`, `g3-waiting`, `releasing`, `live`, `rolled-back`; canary tetap tidak ada |
 | Recovery | Rework otomatis maks 2 | Retry CI maks 2, rework maks 2, replan 1, lalu parkir |
 | Verdict QA | Lolos atau gagal | PASS, FAIL, INCONCLUSIVE, BLOCKED |
 | Timeout gate | Tidak ada | G1 timeout diparkir, G2 timeout dieskalasi |
@@ -1356,7 +1375,7 @@ Prioritas: M = Must, S = Should, C = Could.
 | FR-UI-09 | Layar run diparkir | M | Menampilkan penyebab, batas yang habis, dan pilihan tindak lanjut |
 | FR-UI-10 | Metrik di area admin | S | VDR, CVD, pass^3, False PASS QA, menit manusia dihitung dari data simulasi dan berlabel "simulasi" |
 | FR-UI-11 | Penanda simulasi | M | Setiap layar menyatakan bahwa agent, CI, dan repo tidak berjalan sungguhan |
-| FR-UI-12 | Hapus tahap deploy | M | Tidak ada aksi G3, staging, canary, rollback; bila ditampilkan, berlabel "Setelah PoC" |
+| FR-UI-12 | Tahap deploy dan G3 | M | Sesudah merge: staging sehat menampilkan keputusan G3 dengan alamat staging; rilis menjalankan production dan cek kesehatan; production tidak sehat memicu rollback; "Roll back" manual tersedia sesudah live; proyek tanpa deploy berhenti di merge dengan keterangan (bagian 8.6) |
 | FR-UI-13 | Kill switch simulasi | C | Admin bisa menghentikan semua run aktif; run berstatus `killed` |
 | FR-UI-14 | Reset data simulasi | S | Satu aksi admin untuk menghapus run simulasi atau demo di database, dengan konfirmasi; run Live tidak ikut terhapus |
 | FR-UI-15 | Menu mengikuti peran | M | Hanya Admin organisasi melihat grup Admin; Admin tidak bisa memutuskan G1 atau G2 kecuali juga memegang peran itu di project |
@@ -1452,7 +1471,7 @@ Mengikuti `prototype-html/docs/ROADMAP-AI-DLC.md`, dengan penyesuaian:
 | 0 Fondasi | 15 Des 2026 - 9 Jan 2027 | Repo pilot, keamanan, baseline | 0.12 ditambah tiga job dan proxy API key; 0.16 diganti log di luar agent; 0.17 diganti `--max-turns`, `--max-budget-usd`, timeout |
 | 1 Jalur ringan | 12 Jan - 6 Feb 2027 | Builder, CI, QA, G2 | Reviewer lintas vendor sebagai hipotesis; T4 ditunda. Exit: >= 50% PR merged tanpa edit besar, ditambah 5 metrik |
 | 2 Jalur penuh | 9 Feb - 6 Mar 2027 | Planner, Goal Baseline, G1 | Intake cukup lewat issue. Exit: <= 1 putaran pertanyaan dan >= 70% spec disetujui tanpa rewrite, ditambah 5 metrik |
-| 3+ | Setelah PoC | Deploy, UI terhubung, Blueprint C bila perlu | Di luar PRD ini |
+| 3+ | Setelah PoC | Canary bertahap, staging di server, Blueprint C bila perlu | Deploy, G3, dan rollback pindah ke dalam PoC (0.50) |
 
 Interface simulasi `/aidlc` dikerjakan paralel dengan Fase 0 sebagai alat diskusi dan validasi UX, bukan sebagai bukti kinerja.
 
