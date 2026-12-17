@@ -638,6 +638,7 @@ export const en = {
   "bar.modeHelp.live": "Live: real agents work on the project's code, and costs are real.",
   "bar.bell": "Decisions waiting for you",
   "bar.bellLabel": "{n} decisions waiting for you",
+  "bar.navWaiting": "{n} waiting",
   "bar.bellEmpty": "Nothing is waiting for you. A decision appears here when a run needs you.",
   "bar.bellFailed": "Couldn't load your decisions. They are on Home once it loads.",
   "bar.bellMore": "{n} more on Home",

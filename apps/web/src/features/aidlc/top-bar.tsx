@@ -151,7 +151,9 @@ export function DecisionBadge() {
   const t = useT();
   const total = useBar().q.data?.needsAction.total;
   if (!total) return null;
-  return <><CountBadge aria-hidden="true" className="bg-action text-action-fg">{total > 99 ? "99+" : total}</CountBadge><span className="sr-only">{t("bar.bellLabel", { n: total })}</span></>;
+  // Decision 33: grey text beside the item ("2 waiting"), action-fg on the current item; the rail keeps the number.
+  const n = total > 99 ? "99+" : String(total);
+  return <><span aria-hidden="true" className="text-caption font-medium text-fg-3 tabular group-data-current/nav:text-action-fg">{n}<span className="nav-badge-word">{t("bar.navWaiting", { n: "" }).replace(/^\s*/, " ")}</span></span><span className="sr-only">{t("bar.bellLabel", { n: total })}</span></>;
 }
 
 /** The kill switch banner under the bar (PRD 12.4): the stopped projects in the picker's scope, who turned it on, when. */

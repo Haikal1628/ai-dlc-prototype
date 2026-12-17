@@ -636,6 +636,7 @@ export const id: Record<keyof typeof en, string> = {
   "bar.modeHelp.live": "Live: agent sungguhan mengerjakan kode project, dan biayanya nyata.",
   "bar.bell": "Keputusan yang menunggu Anda",
   "bar.bellLabel": "{n} keputusan menunggu Anda",
+  "bar.navWaiting": "{n} menunggu",
   "bar.bellEmpty": "Tidak ada yang menunggu Anda. Keputusan muncul di sini saat sebuah run membutuhkan Anda.",
   "bar.bellFailed": "Keputusan Anda tidak dapat dimuat. Keputusan tampil di Beranda setelah dimuat.",
   "bar.bellMore": "{n} lagi di Beranda",
