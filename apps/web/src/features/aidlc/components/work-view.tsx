@@ -4,19 +4,22 @@ import { useMemo, useState, type CSSProperties } from "react";
 import type { PlainStepKey, PlainStepState } from "@starterkit/shared/aidlc/plain";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { Actor, Limit } from "@starterkit/shared/aidlc/run";
-import { Avatar } from "@starterkit/ui/ds";
 import { cn } from "@starterkit/ui/lib/cn";
 import { formatMinor, formatNumber, formatTime } from "@starterkit/ui/lib/format";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { CodeIcon, CommandsIcon, FileIcon, LockIcon, TimeIcon } from "@starterkit/ui/ui/icons";
 import { useT } from "../i18n/lang";
-import { PRACTICE_PATCH, patchLines, workCommands, workFiles, workStatus, type PatchLine, type WorkFile } from "../work-model";
+import { categoryChip } from "@/lib/shared/categories";
+import { titleWords } from "../localize";
+import { PRACTICE_NAME, PRACTICE_PATCH, patchLines, plainHeadline, workCommands, workFiles, workStatus, type PatchLine, type WorkFile } from "../work-model";
 import { durText } from "./dur-text";
 import { MetaItem, MetaRow } from "./meta";
-import { PlainStepper } from "./plain-stepper";
 import { agoText } from "./status-line";
 
-const PRACTICE_FILE: WorkFile = { file: "", patch: PRACTICE_PATCH, change: null, locked: false, at: 0, practice: true };
+const PRACTICE_FILE: WorkFile = { file: PRACTICE_NAME, patch: PRACTICE_PATCH, change: null, locked: false, at: 0, practice: true };
+/** The role avatar's solid fill, from the agent's category hue; its letters take the page colour (contrast either theme). */
+const FILL: Record<string, string> = { indigo: "bg-cat-indigo", violet: "bg-cat-violet", pink: "bg-cat-pink", teal: "bg-cat-teal", brown: "bg-cat-brown" };
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 const usd = (n: number) => "$" + formatMinor(BigInt(Math.round(n * 100)), 2);
 /** Changed lines reveal in order, `--stagger` apart, at most 20 steps (motion rule: no stagger past 20 siblings). */
 const STEPS_MAX = 19;
@@ -34,27 +37,31 @@ type Props = {
  */
 export function WorkBody({ actor, events, steps, limits, practice, live, now }: Props) {
   const t = useT();
-  const files = useMemo(() => workFiles(events, actor, { practice }), [events, actor, practice]);
+  const files = useMemo(() => workFiles(events, actor), [events, actor]);
   const commands = useMemo(() => workCommands(events).slice(-6), [events]);
   const status = useMemo(() => workStatus(events, actor), [events, actor]);
   const [pick, setPick] = useState<string | null>(null);
   // A practice run with no edit at all still shows the labelled sample in the editor; no file is listed for it.
-  const open = files.find((f) => f.file === pick) ?? files.at(-1) ?? (practice ? { ...PRACTICE_FILE, file: t("work.practiceFile") } : null);
+  // A practice run has no real code: the labelled sample is its own tab, never put on a real file's name.
+  const sample = practice && !files.some((f) => f.patch);
+  const tabs = sample ? [PRACTICE_FILE] : files.filter((f) => f.patch);
+  const open = (pick === PRACTICE_NAME && sample ? PRACTICE_FILE : files.find((f) => f.file === pick)) ?? (sample ? PRACTICE_FILE : files.at(-1) ?? null);
+  const name = t.actor(actor);
   return (
     <div data-slot="work-body" className="grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-4">
       <header className="flex items-start gap-3">
-        <Avatar name={t.actor(actor)} seed={actor} size={32} />
+        <span aria-hidden="true" data-slot="work-avatar" className={cn("grid size-10 shrink-0 place-items-center rounded-full text-label font-semibold text-bg", FILL[String(categoryChip("aidlcActor", actor))] ?? "bg-cat-slate")}>{initials(name)}</span>
         <div className="grid min-w-0 gap-0.5">
           <p className="flex items-center gap-2 text-body-sm text-fg-2">
-            <span className="font-medium text-fg">{t.actor(actor)}</span>
+            <span className="font-medium text-fg">{name}</span>
             {live
               ? <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-healthy-mark" />{t("work.live")}</span>
               : status && now > 0 && <span>{t("work.last", { ago: agoText(t, Math.max(0, now - status.lastAt)) })}</span>}
           </p>
-          <p className="truncate text-title-3 text-fg">{status?.headline ?? t("work.noHeadline")}</p>
+          <p className="truncate text-title-3 text-fg">{status?.headline ? plainHeadline(titleWords(t, status.headline).text) : t("work.noHeadline")}</p>
         </div>
       </header>
-      <PlainStepper t={t} steps={steps} />
+      <WorkRail steps={steps} />
       <div className="grid min-h-0 grid-cols-[16rem_minmax(0,1fr)] gap-4">
         <aside className="grid content-start gap-5 rounded-lg bg-card p-4 shadow-xs">
           <section className="grid gap-2">
@@ -69,7 +76,7 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now }: 
           </section>
         </aside>
         <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-4">
-          <Editor file={open} />
+          <Editor file={open} tabs={tabs} onPick={setPick} />
           <Terminal commands={commands} />
         </div>
       </div>
@@ -98,7 +105,29 @@ function FileRow({ f, on, onPick }: { f: WorkFile; on: boolean; onPick: () => vo
   );
 }
 
-function Editor({ file }: { file: WorkFile | null }) {
+/** The six plain steps as labelled pills: done with a tick, the step under way in the accent tray, the rest quiet. */
+function WorkRail({ steps }: { steps: Props["steps"] }) {
+  const t = useT();
+  return (
+    // As many pills as the step list has (plainSteps; G3 grows it to eight), never a fixed count.
+    <ol aria-label={t("steps.label")} className="grid auto-cols-fr grid-flow-col gap-1 rounded-full bg-card p-1 shadow-xs">
+      {steps.map((s) => {
+        const word = t(`plain.step.${s.key}`);
+        const here = s.state === "current" || s.state === "stopped" || s.state === "ended";
+        return (
+          <li key={s.key} data-slot="work-step" data-state={s.state} aria-current={here ? "step" : undefined}
+            className={cn("truncate rounded-full px-3 py-1.5 text-center text-body-sm", here ? "bg-primary-soft text-primary-ink" : s.state === "done" ? "text-fg-2" : "text-fg-3")}>
+            {s.state === "done" && <span aria-hidden="true">✓</span>}{s.state === "done" && " "}{here ? t("work.rail.here", { step: word, doing: t(`work.doing.${s.state === "current" ? s.key : s.state}` as "work.doing.build") })
+              : s.state === "skipped" ? t("work.rail.here", { step: word, doing: t("work.doing.skipped") }) : word}
+            <span className="sr-only">{`: ${t(`plain.state.${s.state}`)}`}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Editor({ file, tabs, onPick }: { file: WorkFile | null; tabs: readonly WorkFile[]; onPick: (file: string) => void }) {
   const t = useT();
   const patch = file?.patch;
   const lines = useMemo(() => (patch ? patchLines(patch) : []), [patch]);
@@ -106,12 +135,21 @@ function Editor({ file }: { file: WorkFile | null }) {
     <section aria-label={t("work.editor")} className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] rounded-lg bg-card shadow-xs">
       <div className="flex items-center gap-2 border-b border-line px-4 py-2 text-body-sm">
         <Icon icon={CodeIcon} size={16} className="size-4 text-fg-3" />
-        <span className={cn("truncate text-fg", file && !file.practice && "font-mono")}>{file?.file ?? t("work.editor")}</span>
-        {file?.practice && <span className="ml-auto text-caption text-fg-3">{t("work.editor.practice")}</span>}
+        {tabs.length === 0 ? <span className="truncate text-fg">{file?.file ?? t("work.editor")}</span> : (
+          <span className="scroll-quiet flex min-w-0 gap-1 overflow-x-auto">
+            {tabs.map((f) => (
+              <button key={f.file} type="button" data-slot="work-tab" aria-pressed={f.file === file?.file} onClick={() => onPick(f.file)}
+                className={cn("inline-flex shrink-0 items-center gap-2 rounded-sm px-2 py-0.5 font-mono focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", f.file === file?.file ? "bg-tray text-fg" : "text-fg-3 hover:text-fg")}>
+                {f.file.split("/").pop()}{f.practice && <span className="font-sans text-caption text-fg-3">{t("source.simulation")}</span>}
+              </button>
+            ))}
+          </span>
+        )}
+        {file?.practice && <span className="ml-auto shrink-0 text-caption text-fg-3">{t("work.editor.practice")}</span>}
       </div>
       {!file ? <p className="p-4 text-body-sm text-fg-3">{t("work.editor.empty")}</p>
         : !file.patch ? <div className="grid content-start gap-1 p-4 text-body-sm"><p className="text-fg">{t("work.editor.none")}</p><p className="font-mono text-fg-2">{file.file}</p><p className="text-fg-3">{t("work.editor.noneWhy")}</p></div>
-          : <Lines key={`${file.file}:${file.at}`} lines={lines} />}
+          : <Lines key={`${file.file}:${file.at}`} lines={lines} lineWord={(n) => t("work.line", { n })} />}
       {file?.patch && !file.practice && <p className="px-4 py-2 text-right text-caption text-fg-3">{t("work.editor.anim")}</p>}
     </section>
   );
@@ -123,7 +161,7 @@ const LINE_TONE: Record<PatchLine["kind"], string> = {
 const MARK: Record<PatchLine["kind"], string> = { add: "+", del: "-", ctx: " ", hunk: "", note: "" };
 
 /** The diff, one row per line: the new (or old) line number, the +/- mark and the text, revealed in order. */
-function Lines({ lines }: { lines: readonly PatchLine[] }) {
+function Lines({ lines, lineWord }: { lines: readonly PatchLine[]; lineWord: (n: number) => string }) {
   let step = 0;
   return (
     <ol className="scroll-quiet min-h-0 overflow-auto py-2 font-mono text-body-sm">
@@ -131,6 +169,8 @@ function Lines({ lines }: { lines: readonly PatchLine[] }) {
         const changed = l.kind === "add" || l.kind === "del";
         const style = changed ? ({ animationDelay: `calc(var(--stagger) * ${Math.min(step++, STEPS_MAX)})` } as CSSProperties) : undefined;
         const n = l.kind === "add" ? l.new : l.kind === "del" ? l.old : l.kind === "ctx" ? l.new : null;
+        // A hunk header is a quiet separator naming where the change starts, never the raw "@@ … @@".
+        if (l.kind === "hunk") return <li key={i} data-line="hunk" className={cn("px-2 py-1 font-sans text-caption text-fg-3", i > 0 && "mt-2 border-t border-line")}><span className="pl-16">{lineWord(l.at)}</span></li>;
         return (
           <li key={i} data-line={l.kind} style={style} className={cn("grid grid-cols-[3rem_1rem_minmax(0,1fr)] px-2", LINE_TONE[l.kind], changed && "animate-reveal-in")}>
             <span className="pr-2 text-right text-fg-3 tabular select-none">{n ?? ""}</span>
@@ -157,8 +197,8 @@ function Terminal({ commands }: { commands: ReturnType<typeof workCommands> }) {
           {commands.map((c) => (
             <div key={c.seq} className="grid gap-0.5 pb-3">
               <p className="flex flex-wrap gap-x-3 text-fg">
-                <span><span aria-hidden="true" className="text-fg-3">{"> "}</span>{c.command}</span>
-                {c.exit != null && <span className={c.exit === 0 ? "text-fg-3" : "text-down-ink"}>{t("work.exit", { code: c.exit })}</span>}
+                <span><span aria-hidden="true" className="text-fg-3">{"❯ "}</span>{c.command}</span>
+                {c.exit != null && <span className={c.exit === 0 ? "text-fg-3" : "text-down-ink"}><span aria-hidden="true">{c.exit === 0 ? "✓ " : "✗ "}</span>{t("work.exit", { code: c.exit })}</span>}
                 {c.ms != null && <span className="text-fg-3">{formatNumber(c.ms)} ms</span>}
               </p>
               {c.lines.map((l, i) => <p key={i} className="whitespace-pre-wrap break-all text-fg-2">{l}</p>)}

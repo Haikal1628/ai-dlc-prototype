@@ -25,7 +25,23 @@ describe("See the work: the Software Engineer view", () => {
       ev({ actor: "CI", kind: "command", source: "system", command: "bun test", exit: 1, ms: 1500, text: "✓ formats a date\n✗ keeps two decimals" }),
     ];
     const { en, id } = both(body(events, { live: true }));
-    expect(en).toContain("Code and self-tests pushed (effort medium)");
+    // Polish against mockup B: plain headline, a solid role-coloured avatar, labelled stage pills, file tabs, "Line n".
+    expect(en).toContain("Code and self-tests pushed");
+    expect(en).not.toContain("(effort medium)");
+    expect(en).toMatch(/data-slot="work-avatar"[^>]*bg-cat-teal[^>]*>SE</);
+    expect(en.match(/data-slot="work-step"/g)).toHaveLength(6);
+    expect(en).toContain("Build and check · building");
+    expect(en).toMatch(/data-state="done"[^>]*><span aria-hidden="true">✓<\/span> ?Request/);
+    expect(en).not.toContain("plain-stepper");
+    // A skipped step says so in words, not only to screen readers; the rail follows the step list's length.
+    const skipped = html(h(WorkBody, { actor: "Builder", events, steps: steps.map((s) => (s.key === "plan" ? { ...s, state: "skipped" as const } : s)), limits, practice: false, live: false, now: T }));
+    expect(skipped).toContain("Plan · skipped");
+    expect(en).toContain("grid-flow-col");
+    expect(en.match(/data-slot="work-tab"/g)).toHaveLength(1);
+    expect(en).toContain("Line 1");
+    expect(en).not.toContain("@@ -1,2 +1,2 @@");
+    expect(en).toContain("❯");
+    expect(en).toContain("✗");
     expect(en).toContain(">Live<");
     expect(en).toContain("src/date.js");
     expect(en).not.toContain("tests/acceptance/x.test.js"); // another agent's file
@@ -57,6 +73,7 @@ describe("See the work: the Software Engineer view", () => {
     seq = 0;
     const p = html(body([ev({ actor: "Builder", kind: "edit", file: "src/date.js" })], { practice: true }));
     expect(p).toContain("Sample change: practice runs have no real code.");
+    expect(p).toMatch(/data-slot="work-tab"[^>]*>[\s\S]*?format-date\.js[\s\S]*?Practice/);
     expect(p).toContain("padStart");
     // A practice run with no edit at all: the sample still shows in the editor, labelled, and no made-up file is listed.
     const empty = html(body([], { practice: true }));

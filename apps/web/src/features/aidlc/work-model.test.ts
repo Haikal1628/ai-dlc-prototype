@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { PRACTICE_PATCH, patchLines, workCommands, workFiles, workStatus } from "./work-model";
+import { PRACTICE_PATCH, patchLines, plainHeadline, workCommands, workFiles, workStatus } from "./work-model";
 
 // See the work (PRD 12.11, 0.59): what the Software Engineer and QA Automation views read from the run's real events.
 const T = Date.UTC(2026, 11, 18, 8, 0, 0);
@@ -26,6 +26,7 @@ describe("patchLines: a unified diff as lines, coloured by their first character
   it("drops the file headers, keeps the hunk line, and numbers old and new lines from the hunk", () => {
     const lines = patchLines(PATCH);
     expect(lines.map((l) => l.kind)).toEqual(["hunk", "ctx", "del", "add", "add", "ctx", "note"]);
+    expect(lines[0]).toEqual({ kind: "hunk", text: "@@ -3,3 +3,4 @@ export function fmt(d) {", at: 3 });
     expect(lines[1]).toEqual({ kind: "ctx", text: "  const y = d.getFullYear();", old: 3, new: 3 });
     expect(lines[2]).toEqual({ kind: "del", text: "  return `${y}`;", old: 4 });
     expect(lines[3]).toEqual({ kind: "add", text: "  const m = d.getMonth() + 1;", new: 4 });
@@ -56,11 +57,10 @@ describe("workFiles: the files one agent touched, in the order first touched, th
     ]);
     expect(workFiles(events, "TestAutomation")[0]).toMatchObject({ file: "tests/acceptance/date.test.js", locked: true });
   });
-  it("a practice run's edits have no patch: the first file gets the labelled sample, never on a real run", () => {
+  it("never puts the practice sample on a real file name: a file without a patch stays without one", () => {
     seq = 0;
-    const events = [ev({ actor: "Builder", kind: "edit", file: "src/date.js" })];
-    expect(workFiles(events, "Builder", { practice: true })[0]).toMatchObject({ file: "src/date.js", patch: PRACTICE_PATCH, practice: true });
-    expect(workFiles(events, "Builder")[0]!.patch).toBeUndefined();
+    expect(workFiles([ev({ actor: "Builder", kind: "edit", file: "src/date.js" })], "Builder")[0]!.patch).toBeUndefined();
+    expect(PRACTICE_PATCH).toContain("@@");
   });
 });
 
@@ -74,6 +74,14 @@ describe("workCommands: what the system ran, with exit code, time and the last 2
     expect(cmds[0]!.lines).toHaveLength(20);
     expect(cmds[0]!.lines[0]).toBe("line 11");
     expect(cmds[0]!.lines.at(-1)).toBe("line 30");
+  });
+});
+
+describe("plainHeadline: the step in plain words, without the effort or the model (those live in Technical details)", () => {
+  it("drops a trailing effort or model note", () => {
+    expect(plainHeadline("Code and self-tests pushed (effort medium)")).toBe("Code and self-tests pushed");
+    expect(plainHeadline("Plan written (model claude-x, effort high)")).toBe("Plan written");
+    expect(plainHeadline("Triage: light path, risk Medium")).toBe("Triage: light path, risk Medium");
   });
 });
 

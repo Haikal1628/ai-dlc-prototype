@@ -7,7 +7,7 @@ import type { Actor } from "@starterkit/shared/aidlc/run";
  * its first file shows a fixed sample, always labelled "Practice". Nothing is made up for a real run.
  */
 export type PatchLine =
-  | { kind: "hunk"; text: string }
+  | { kind: "hunk"; text: string; at: number }
   | { kind: "add"; text: string; new: number }
   | { kind: "del"; text: string; old: number }
   | { kind: "ctx"; text: string; old: number; new: number }
@@ -22,7 +22,7 @@ export function patchLines(patch: string): PatchLine[] {
   let old = 0, now = 0, inHunk = false;
   for (const line of patch.split(/\r?\n/)) {
     const h = HUNK.exec(line);
-    if (h) { old = Number(h[1]); now = Number(h[2]); inHunk = true; out.push({ kind: "hunk", text: line }); continue; }
+    if (h) { old = Number(h[1]); now = Number(h[2]); inHunk = true; out.push({ kind: "hunk", text: line, at: now }); continue; }
     if (!inHunk) { if (!HEADER.test(line) && line.trim()) out.push({ kind: "note", text: line }); continue; }
     const c = line[0];
     if (c === "+") out.push({ kind: "add", text: line.slice(1), new: now++ });
@@ -36,6 +36,8 @@ export function patchLines(patch: string): PatchLine[] {
 }
 
 /** The sample a practice run shows in place of a real change (labelled "Practice" wherever it appears). */
+/** The sample's tab name: shown only beside the word "Practice", never under Files touched. */
+export const PRACTICE_NAME = "format-date.js";
 export const PRACTICE_PATCH = [
   "@@ -1,4 +1,5 @@",
   " export function formatDate(d) {",
@@ -51,16 +53,14 @@ export type WorkFile = { file: string; patch: string | undefined; change: "added
  * The files one agent touched, in the order it first touched them, each with its latest change. A file the QA
  * Automation Engineer wrote is a locked acceptance test (the gate lets it write nowhere else).
  */
-export function workFiles(events: readonly RunEvent[], actor: Actor, o: { practice?: boolean } = {}): WorkFile[] {
+export function workFiles(events: readonly RunEvent[], actor: Actor): WorkFile[] {
   const files = new Map<string, WorkFile>();
   for (const e of events) {
     if (e.actor !== actor || e.kind !== "edit" || !e.file) continue;
     const change = e.patch == null ? null : /^new file mode/m.test(e.patch) ? "added" : "changed";
     files.set(e.file, { file: e.file, patch: e.patch, change, locked: actor === "TestAutomation", at: e.at });
   }
-  const list = [...files.values()];
-  if (o.practice && list.length && list.every((f) => f.patch === undefined)) list[0] = { ...list[0]!, patch: PRACTICE_PATCH, change: "changed", practice: true };
-  return list;
+  return [...files.values()];
 }
 
 export type WorkCommand = { seq: number; command: string; exit: number | undefined; ms: number | undefined; lines: string[]; at: number };
@@ -71,6 +71,9 @@ export function workCommands(events: readonly RunEvent[]): WorkCommand[] {
     lines: e.text.split(/\r?\n/).filter((l, i, all) => l !== "" || i < all.length - 1).slice(-20),
   }));
 }
+
+/** A step's title in plain words: a trailing "(effort …)" or "(model …)" note goes (Technical details shows those). */
+export const plainHeadline = (title: string): string => title.replace(/\s*\((?:effort|model)\b[^)]*\)\s*$/i, "");
 
 export type WorkStatus = { startedAt: number; ms: number; cost: number; headline: string | null; lastAt: number };
 /** The status bar: when the agent started, the time and cost of its own events, its latest step, its last event. */

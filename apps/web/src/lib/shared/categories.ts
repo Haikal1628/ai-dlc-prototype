@@ -52,6 +52,8 @@ export const CATEGORIES = {
   spaceRole: { space_admin: "violet", maker: "teal", checker: "pink", viewer: "neutral" } satisfies Record<SpaceRole, CategorySlot>,
   environment: { dev: "neutral", prod: "violet" } satisfies Record<Environment, CategorySlot>,
   decisionKind: { g1: "indigo", g2: "violet", answer: "brown", parked: "pink" } satisfies Record<DecisionKind, CategorySlot>,
+  // See the work's role avatar (mockup intip-pekerjaan B): one hue per AI-DLC agent, slate for the rest
+  aidlcActor: { Planner: "indigo", Designer: "pink", Builder: "teal", TestAutomation: "violet", Security: "brown" },
 } as const satisfies Record<string, Record<string, CategorySlot>>;
 
 export type CategoryDomain = keyof typeof CATEGORIES;
