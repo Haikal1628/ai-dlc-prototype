@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -67,5 +69,30 @@ describe("PageHeader on phone", () => {
 describe("PageHeader title font (owner's ruling 2026-12-17: Poppins for page titles)", () => {
   it("the page title is set in the heading font", () => {
     expect(html(undefined)).toMatch(/<h1 [^>]*class="[^"]*\bfont-heading\b[^"]*"[^>]*>Website redesign<\/h1>/);
+  });
+});
+
+/**
+ * Decision 33 step 3b (option A, design 17 Dec): from xl, in the AI-DLC shell (`data-lift-title`), the title row is lifted
+ * into the top bar by CSS alone: the h1 stays first in <main> (same DOM, focus and selectors, rendered on the server),
+ * ellipsised in its slot with the whole text still in the DOM.
+ */
+describe("PageHeader title lift (decision 33)", () => {
+  it("marks its title row and lets a long title ellipsise without cutting the DOM text", () => {
+    const long = "A very long project name that would push the bar controls off the row";
+    const out = renderToStaticMarkup(h(TooltipProvider, null, h(PageHeader, { title: long, description: "Text." })));
+    expect(out).toMatch(/data-slot="page-title-row"/);
+    // the whole text stays in the h1 (and its title attribute shows it when the lifted row cuts it)
+    expect(out).toMatch(new RegExp(`<h1[^>]*title="${long}"[^>]*>${long}</h1>`));
+  });
+  it("base.css lifts the row only in the AI-DLC shell from xl, by margin (no absolute: page transitions transform)", () => {
+    const css = readFileSync(path.resolve(import.meta.dirname, "../../../../../packages/ui/src/styles/base.css"), "utf8").replace(/\r\n/g, "\n");
+    const rule = /@media \(width >= 80rem\) \{\s*\[data-lift-title\] \[data-slot="page-title-row"\] \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).toContain("margin-top: calc(-1 * (var(--spacing-bar) + var(--spacing-section)))");
+    expect(rule).toContain("height: var(--spacing-bar)");
+    expect(rule).toContain("margin-bottom: var(--spacing-section)");
+    expect(rule).not.toMatch(/position:\s*absolute/);
+    expect(css).toMatch(/--spacing-bar: 4\.5rem;/);
+    expect(css).toMatch(/\[data-lift-title\] \[data-slot="page-title-row"\] h1 \{[^}]*text-overflow: ellipsis/);
   });
 });

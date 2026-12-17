@@ -121,6 +121,7 @@
   --shadow-overlay: var(--shadow-overlay);
 
   /* rhythm (spec §2.2): gap-section, p-tray, gap-gutter (--gap-grid), … */
+  --spacing-bar: 4.5rem; /* decision 33: the top bar's 72 px row (xl), where the AI-DLC shell lifts the page title */
   --spacing-section: 21px; /* golden rhythm: dense 8 · list, gutter 13 · section 21 · zone 34 */
   --spacing-zone: 34px; /* gap-zone: between PageZones */
   --spacing-gutter: 13px; /* not "grid": Tailwind 4.3 inline-<spacing> would turn `inline-grid` into inline-size: 16px */
@@ -410,6 +411,16 @@ details[open]::details-content { block-size: auto; opacity: 1; }
 @utility animate-shell-sheet {
   animation: page-enter var(--dur-page) var(--ease-out) var(--stagger) both;
   @media (prefers-reduced-motion: reduce) { animation: fade-in var(--dur-instant) linear both; }
+}
+
+/* Decision 33 step 3b (option A): from xl, in the AI-DLC shell (AppShell `data-lift-title`), the page title row is pulled
+   up into the top bar's left slot by margin alone. The h1 stays first in <main> (server rendered, same focus and
+   selectors); no position: absolute, since page transitions transform an ancestor. The bar keeps that slot empty
+   (AidlcBar's spacer, pointer-events none) and the row sits above it. A long title is ellipsised; its title attribute
+   and the DOM keep the whole text. Below xl (and at 400 % zoom) the title stays in the content. */
+@media (width >= 80rem) {
+  [data-lift-title] [data-slot="page-title-row"] { position: relative; z-index: 10; height: var(--spacing-bar); margin-top: calc(-1 * (var(--spacing-bar) + var(--spacing-section))); margin-bottom: var(--spacing-section); max-width: 20rem; flex-wrap: nowrap; }
+  [data-lift-title] [data-slot="page-title-row"] h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 @utility tabular { font-variant-numeric: tabular-nums; }

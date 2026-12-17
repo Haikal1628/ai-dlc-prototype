@@ -14,6 +14,7 @@ import { AddIcon, AlertsIcon, ChevronDownIcon, FolderIcon, SearchIcon } from "@s
 import { Popover, PopoverContent, PopoverTrigger } from "@starterkit/ui/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@starterkit/ui/ui/tooltip";
 import { openPalette } from "@/components/shell/command-palette";
+import { ThemeButton } from "@/components/shell/theme-button";
 import { useAuth } from "@/lib/client/auth-context";
 import { usePrefs } from "@/lib/client/prefs-context";
 import { durText } from "./components/cards";
@@ -37,8 +38,9 @@ export function useBar() {
 }
 
 /**
- * The AI-DLC top bar (PRD 12.4 "Bar atas", mockup bar-atas): the project picker, the search box with its shortcut, the
- * mode as a dot and words, and the decision bell. One row of the shell's 56 px bar; the page header stays the page's.
+ * The AI-DLC top bar (PRD 12.4 "Bar atas"; decision 33, design 17 Dec): the page title's slot (lifted from the page
+ * header from xl), then the project picker as a quiet text button, the search box with its shortcut, the mode as a dot
+ * and words, the decision bell, the theme, and New request.
  */
 export function AidlcBar() {
   const t = useT();
@@ -46,13 +48,17 @@ export function AidlcBar() {
   const mode = barMode(projects, selected);
   const current = projects.find((p) => p.id === selected);
   return (
-    <div data-slot="aidlc-bar" className="flex min-w-0 flex-1 items-center gap-3">
+    <div data-slot="aidlc-bar" className="flex min-w-0 flex-1 flex-wrap items-center gap-3 max-xl:py-2 xl:flex-nowrap">
+      {/* Decision 33: from xl the page's title row is lifted into this slot (base.css, data-lift-title); the spacer keeps
+          it free and never takes a pointer or focus. */}
+      <div aria-hidden="true" data-slot="title-slot" className="pointer-events-none hidden w-80 shrink-0 xl:block" />
+      <div aria-hidden="true" className="min-w-0 flex-1" />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="secondary" size="sm" className="max-w-64 shrink-0" aria-label={t("bar.picker", { name: current?.name ?? t("bar.allProjects") })}>
+          <Button variant="ghost" size="sm" className="max-w-64 shrink-0" aria-label={t("bar.picker", { name: current?.name ?? t("bar.allProjects") })}>
             <Icon icon={FolderIcon} className="size-4 shrink-0 text-fg-3" />
             <span className="truncate">{current?.name ?? t("bar.allProjects")}</span>
-            {!current && q.data && <span className="text-caption text-fg-3 tabular-nums">{projects.length}</span>}
+            {!current && q.data && <span className="text-fg-3 tabular-nums">· {projects.length}</span>}
             <Icon icon={ChevronDownIcon} className="size-3.5 shrink-0 text-fg-3" />
           </Button>
         </DropdownMenuTrigger>
@@ -63,14 +69,12 @@ export function AidlcBar() {
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      <div className="flex min-w-0 flex-1 justify-center">
-        <button type="button" onClick={openPalette} aria-keyshortcuts="Meta+K Control+K"
-          className="flex h-8 w-full max-w-105 cursor-pointer items-center gap-2 rounded-md border border-line bg-tray px-2.5 text-left text-fg-3 transition-colors duration-(--dur-fast) hover:border-fg-4">
-          <Icon icon={SearchIcon} className="size-4 shrink-0" />
-          <span className="min-w-0 flex-1 truncate text-body-sm">{t("bar.search")}</span>
-          <Kbd keys={["Ctrl", "K"]} />
-        </button>
-      </div>
+      <button type="button" onClick={openPalette} aria-keyshortcuts="Meta+K Control+K"
+        className="flex h-10 w-75 min-w-0 shrink cursor-pointer max-md:order-last max-md:w-full items-center gap-2 rounded-full bg-tray px-4 text-left text-fg-3 transition-colors duration-(--dur-fast) hover:bg-inset">
+        <Icon icon={SearchIcon} className="size-4 shrink-0" />
+        <span className="min-w-0 flex-1 truncate text-body-sm">{t("bar.search")}</span>
+        <Kbd keys={["Ctrl", "K"]} />
+      </button>
       <Tooltip>
         <TooltipTrigger asChild>
           {/* The mode in words with a dot, never a badge (mockup bar-atas, item 3). */}
@@ -82,6 +86,7 @@ export function AidlcBar() {
         <TooltipContent side="bottom" className="max-w-64">{t(`bar.modeHelp.${mode}`)}</TooltipContent>
       </Tooltip>
       <DecisionBell />
+      <ThemeButton />
       <NewRequest />
     </div>
   );

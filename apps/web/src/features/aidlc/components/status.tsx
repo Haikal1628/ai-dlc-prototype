@@ -37,12 +37,14 @@ export function RiskBadge({ risk }: { risk: Risk }) {
 }
 
 export type RunSource = "simulation" | "live" | "recorded";
-/** Simulation, Live or Recorded run: always visible text (TR rules), what it means as the title and for screen readers. */
+/** Simulation, Live or Recorded run: a dot and always visible text (TR rules), what it means as the title and for screen readers. */
 export function DataSourceLabel({ source, className }: { source: RunSource; className?: string }) {
   const t = useT();
   return (
     <span data-slot="data-source" data-source={source} title={t(`sourceHelp.${source}`)}
-      className={cn("inline-flex items-center gap-1.5 rounded-sm border border-line px-1.5 text-caption text-fg-2", source === "live" && "border-control-border text-fg", className)}>
+      className={cn("inline-flex items-center gap-1.5 text-body-sm text-fg-2", source === "live" && "text-fg", className)}>
+      {/* Decision 33: a dot and words, like the bar's mode (never an outlined chip); Live takes the primary dot. */}
+      <span aria-hidden="true" className={cn("size-2 rounded-full", source === "live" ? "bg-primary" : "bg-fg-4")} />
       {t(`source.${source}`)}<span className="sr-only">. {t(`sourceHelp.${source}`)}</span>
     </span>
   );

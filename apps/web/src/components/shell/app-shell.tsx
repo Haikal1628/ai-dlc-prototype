@@ -6,8 +6,8 @@ import { Sidebar } from "./sidebar";
 import { ListToolbarProvider, TopBar } from "./top-bar";
 
 /**
- * App frame: the sidebar sits on --bg; the content lives in one sheet (radius 20, 1 px line, 8 px from the sidebar and
- * the window edges) with the 56 px top bar; content padding 24 top / 24 sides / 40 bottom, filling the sheet's width
+ * App frame (decision 33): the sidebar and the top bar (56 px, 72 px from xl) sit on the sheet; the content sits on the
+ * canvas, its top-left corner rounded (`--radius-canvas`); content padding 21 top / 21 sides / 34 bottom, filling the width
  * (no cap: with the sidebar collapsed or on a wide screen the content uses the room instead of leaving it empty).
  * Below 768 px (design-system §0): no sidebar (the top bar's menu opens it as a drawer), the sheet fills the window
  * edge to edge and the content padding is 16 px. Safe-area insets left and right (a phone on its side). The sidebar
@@ -28,7 +28,7 @@ export function AppShell({ children, space, drawerSpace, notifications, bar, ban
       {/* Mark 28 px in the 64 px rail; wordmark 104 px in the 248 px sidebar header. */}
       <Sidebar space={space} navBadges={navBadges} role={role} mark={<NewOrderMark className="size-7" />} wordmark={<NewOrderWordmark className="w-28" />} />
       {/* decision 33: the sidebar and the top bar sit on the sheet; the content on the canvas, its top-left corner rounded */}
-      <div className="flex min-h-svh min-w-0 flex-1 flex-col">
+      <div data-lift-title={bar ? "" : undefined} className="flex min-h-svh min-w-0 flex-1 flex-col">
         <TopBar notifications={notifications} bar={bar} space={drawerSpace} mark={<NewOrderMark className="size-7" />} wordmark={<NewOrderWordmark className="w-28" />} />
         <div className="animate-shell-sheet flex min-w-0 flex-1 flex-col rounded-tl-canvas bg-canvas max-md:rounded-none print:rounded-none print:bg-sheet">
           {banner}

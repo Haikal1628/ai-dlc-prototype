@@ -539,3 +539,17 @@ test.describe("client navigation and table changes", () => {
     expect(m.doubled, "frames with the old page doubled (frozen copy over a leaving page)").toBe(0);
   });
 });
+
+/**
+ * Decision 33 step 3b (design 17 Dec, condition 4): the page title is lifted into the top bar by CSS only, so the server
+ * HTML already holds the h1; nothing publishes it after hydration. /aidlc is desktop only (DEC-066): skipped on the phone.
+ */
+test.describe("AI-DLC title in the server HTML", () => {
+  test.use({ storageState: STATE });
+  test("the /aidlc document holds its h1 before any script runs", async ({ request }, info) => {
+    test.skip(info.project.name !== "desktop", "/aidlc is desktop only (DEC-066)");
+    const res = await request.get("/aidlc");
+    expect(res.status()).toBe(200);
+    expect(await res.text()).toMatch(/<h1[^>]*>Home<\/h1>/);
+  });
+});
