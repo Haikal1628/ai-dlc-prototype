@@ -86,7 +86,7 @@ export async function seedAidlcDemo(env: Record<string, string | undefined> = pr
   const now = Date.now();
   const rina = id.rina, ana = { person: id.ana, role: "Admin" as const }, dimas = { person: id.dimas, role: "Approver" as const }, eko = { person: id.eko, role: "Approver" as const };
   const base = (n: number, t: { title: string; text: string }, at: number) => newRun({ id: n, ...t, requester: rina, at });
-  const verified = (r: RunState, at: number) => withReviewSha(qaResult(ciResult(buildReady(triaged(intakeDone(r, at), at), at + H / 4, M(0.42)), true, at + H / 3, 60_000), "PASS", at + H / 2, M(0.18)), "5e3d1c0a9b8f7e6d5c4b3a291807f6e5d4c3b2a1", at + H / 2);
+  const verified = (r: RunState, at: number) => withReviewSha(qaResult(ciResult(buildReady(triaged(intakeDone(r, at), at), at + H / 4, M(0.42)), true, at + H / 3, 60_000), "PASS", at + H / 2, M(0.18)), "5e3d1c0a9b8f7e6d5c4b3a291807f6e5d4c3b2a1");
   const tasks: RunState[] = [];
   /** The people's decisions in these runs, written as decision rows like the decision route writes them. */
   type Seeded = { gate: "g2" | "kill"; choice: string; personId: string; role: string; boundTo: string | null; reason: string };
@@ -105,8 +105,8 @@ export async function seedAidlcDemo(env: Record<string, string | undefined> = pr
   // Verified: waiting for G2.
   tasks.push(verified(base(5, LIGHT("Fix the date format on the task list"), now - 7 * H), now - 7 * H));
   // Parked by the budget stop, for the Admin.
-  tasks.push(budgetStop({ ...buildReady(triaged(intakeDone(base(6, LIGHT("Fix the sort order of done tasks"), now - 26 * H), now - 26 * H), now - 26 * H), now - 25 * H, M(1.62)), stage: "building" as const },
-    "Run cap reached: $1.62 of $2.00 spent on this run. No agent call was made. This is the default cap, not yet confirmed.", now - 25 * H));
+  tasks.push(budgetStop({ ...buildReady(triaged(intakeDone(base(6, LIGHT("Fix the sort order of done tasks"), now - 26 * H), now - 26 * H), now - 26 * H), now - 25 * H, M(0.96)), stage: "building" as const },
+    "Run cap reached: $0.96 of $1.00 spent on this run. No agent call was made.", now - 25 * H));
   // Rejected at G2 by Eko.
   { const v = verified(base(7, LIGHT("Fix the archive button label"), now - 30 * H), now - 30 * H);
     const why = "The label still says Archive in the menu; the change misses half the cases.";

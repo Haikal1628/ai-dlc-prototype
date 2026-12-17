@@ -64,10 +64,8 @@ describe("G2: approved now, merged by the worker", () => {
     expect(decisionProblem(EKO, r, "g2", "reject", "No.")).toBe("A decision on this run is being applied. Wait for it to finish.");
     expect(decideG2(r, EKO, "reject", "No.", T)).toBeNull();
   });
-  it("a high-risk run's first approval applies nothing; the second does", () => {
-    const one = decideG2(verified(HIGH), DIMAS, "approve", "", T)!;
-    expect(one.applying).toBeNull();
-    expect(decideG2(one, EKO, "approve", "", T)!.applying).toMatchObject({ kind: "merge", by: "Eko" });
+  it("a high-risk run's one approval applies the merge too", () => {
+    expect(decideG2(verified(HIGH), DIMAS, "approve", "", T)!.applying).toMatchObject({ kind: "merge", by: "Dimas" });
   });
   it("applied: merged with the merge commit as an Orchestrator event", () => {
     const r = effectApplied(decideG2(verified(), DIMAS, "approve", "", T)!, { kind: "merge", sha: HEAD }, T + 1);
@@ -81,7 +79,7 @@ describe("G2: approved now, merged by the worker", () => {
     expect(r.log.at(-1)!.card!.cause).toMatch(/Dimas approved G2.*api\/tasks\.ts/);
     expect(r.log.at(-1)!.card!.next).toMatch(/^An Approver decides/);
     const back = decideParked(r, EKO, "resume", "Check it again.", T + 2)!;
-    expect(back).toMatchObject({ stage: "ci", g2Approvals: [], verdict: null });
+    expect(back).toMatchObject({ stage: "ci", verdict: null });
   });
 });
 
@@ -96,14 +94,11 @@ describe("start: a run made outside the engine", () => {
 });
 
 describe("separationProblem: the G2 separation of duties on its own, so the API answers it as self_approval", () => {
-  it("the requester, the G1 approver and an Approver who already approved are named; another Approver is not", async () => {
+  it("the requester and the G1 approver are named; another Approver is not", async () => {
     const { separationProblem } = await import("./run");
     const r = verified();
     expect(separationProblem(v("Rina", "Approver"), r)).toMatch(/You requested this run/);
     expect(separationProblem(v("Ana", "Approver"), r)).toMatch(/You decided G1/);
     expect(separationProblem(DIMAS, r)).toBeNull();
-    const half = decideG2(verified(HIGH), DIMAS, "approve", "ok", T)!;
-    expect(separationProblem(DIMAS, half)).toMatch(/already approved/);
-    expect(separationProblem(EKO, half)).toBeNull();
   });
 });

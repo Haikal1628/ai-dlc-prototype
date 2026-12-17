@@ -15,29 +15,27 @@ const name = z.string().trim().min(1).max(100);
 const repoPath = z.string().trim().max(200)
   .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/, "Give a folder name inside the repositories root, such as tasks-app.")
   .refine((p) => !p.split("/").includes(".."), "Give a folder name inside the repositories root, such as tasks-app.");
-const approvals = z.union([z.literal(1), z.literal(2)]);
 const slaHours = z.int().min(1).max(720);
 
 export const AidlcProjectDto = z.object({
   id: z.uuid(),
   name: z.string(),
   repoPath: z.string(),
-  highRiskApprovals: approvals,
   slaHours: z.int(),
   live: z.boolean(),
-  /** Spend caps in USD (DEC-066); `unconfirmed` while either is the [TBD] default (`aidlc/caps.ts`). */
-  caps: z.object({ runUsd: z.number(), dayUsd: z.number(), unconfirmed: z.boolean() }),
+  /** Spend caps in USD (DEC-066): the project's own, or the default (`aidlc/caps.ts`). */
+  caps: z.object({ runUsd: z.number(), dayUsd: z.number() }),
   killed: z.object({ at: z.string(), by: z.uuid().nullable(), reason: z.string() }).nullable(),
   createdAt: z.string(),
 });
 export type AidlcProjectDto = z.infer<typeof AidlcProjectDto>;
 
-export const CreateAidlcProjectBody = z.strictObject({ name, repoPath, highRiskApprovals: approvals.default(2), slaHours: slaHours.default(24) });
+export const CreateAidlcProjectBody = z.strictObject({ name, repoPath, slaHours: slaHours.default(24) });
 export type CreateAidlcProjectBody = z.infer<typeof CreateAidlcProjectBody>;
-/** A cap in USD, whole cents, or null for the default ([TBD], `aidlc/caps.ts`); the ranges match CAP_RANGE_CENTS. */
+/** A cap in USD, whole cents, or null for the default (`aidlc/caps.ts`); the ranges match CAP_RANGE_CENTS. */
 const cap = (max: number) => z.number().min(0.1).max(max).refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, "Give the cap in whole cents.").nullable();
 export const UpdateAidlcProjectBody = z.strictObject({
-  name: name.optional(), highRiskApprovals: approvals.optional(), slaHours: slaHours.optional(),
+  name: name.optional(), slaHours: slaHours.optional(),
   runCapUsd: cap(50).optional(), dayCapUsd: cap(500).optional(),
 });
 export type UpdateAidlcProjectBody = z.infer<typeof UpdateAidlcProjectBody>;

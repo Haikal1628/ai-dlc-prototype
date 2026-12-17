@@ -39,7 +39,7 @@ type Run = typeof r.$inferSelect;
 const inSpace = <T>(ctx: Ctx, f: (tx: InTx) => Promise<T>) => withSpace({ spaceIds: [ctx.space!.id], userId: ctx.user.id }, f);
 const iso = (d: Date) => d.toISOString();
 const dto = (x: Project): AidlcProjectDto => ({
-  id: x.id, name: x.name, repoPath: x.repoPath, highRiskApprovals: x.highRiskApprovals as 1 | 2, slaHours: x.slaHours, live: x.live, caps: capsOf(x),
+  id: x.id, name: x.name, repoPath: x.repoPath, slaHours: x.slaHours, live: x.live, caps: capsOf(x),
   killed: x.killedAt ? { at: iso(x.killedAt), by: x.killedBy, reason: x.killReason ?? "" } : null, createdAt: iso(x.createdAt),
 });
 const row = (x: Run) => ({ id: x.id, number: x.number, title: x.title, requester: x.requester, stage: x.stage, source: x.source as RunSource, seq: x.seq, createdAt: iso(x.createdAt), updatedAt: iso(x.updatedAt) });
@@ -77,7 +77,7 @@ export function createProject(ctx: Ctx, b: CreateAidlcProjectBody) {
       throw e;
     });
     const x = made[0]!;
-    await recordActivity(tx, actor, { action: "aidlc.project_create", target: target(x), after: { name: x.name, repoPath: x.repoPath, highRiskApprovals: x.highRiskApprovals, slaHours: x.slaHours } });
+    await recordActivity(tx, actor, { action: "aidlc.project_create", target: target(x), after: { name: x.name, repoPath: x.repoPath, slaHours: x.slaHours } });
     return dto(x);
   });
 }
@@ -88,7 +88,7 @@ export function updateProject(ctx: Ctx, b: UpdateAidlcProjectBody) {
     const x = await projectRow(tx, ctx.space!.id, true);
     // Caps are set in USD and stored in cents (null: the [TBD] default); the activity entry shows USD.
     const usd = (c: number | null) => (c == null ? null : c / 100), cents = (u: number | null) => (u == null ? null : Math.round(u * 100));
-    const now: Required<UpdateAidlcProjectBody> = { name: x.name, highRiskApprovals: x.highRiskApprovals as 1 | 2, slaHours: x.slaHours, runCapUsd: usd(x.runCapCents), dayCapUsd: usd(x.dayCapCents) };
+    const now: Required<UpdateAidlcProjectBody> = { name: x.name, slaHours: x.slaHours, runCapUsd: usd(x.runCapCents), dayCapUsd: usd(x.dayCapCents) };
     const keys = (Object.keys(b) as (keyof UpdateAidlcProjectBody)[]).filter((k) => b[k] !== undefined && b[k] !== now[k]);
     if (!keys.length) return dto(x);
     const before = Object.fromEntries(keys.map((k) => [k, now[k]])), after = Object.fromEntries(keys.map((k) => [k, b[k]]));
@@ -159,18 +159,18 @@ export function eventPage(ctx: Ctx, id: string, q: AidlcEventListQuery) {
 // ---------------------------------------------------------------- requests and decisions (WB 4b)
 
 /** The project's run limits: the shared policy with its own approval count and gate SLA. */
-export const policyOf = (x: Project): Policy => ({ ...POLICY, version: "aidlc-policy-1", highRiskApprovals: x.highRiskApprovals as 1 | 2, gateTimeoutMs: x.slaHours * 3_600_000 });
+export const policyOf = (x: Project): Policy => ({ ...POLICY, version: "aidlc-policy-2", gateTimeoutMs: x.slaHours * 3_600_000 });
 
 /**
  * The space's active members with their AI-DLC roles, as the shared rules read them (`person` = user id), and their names,
  * so a refusal names people, never ids.
  */
-async function people(tx: InTx, spaceId: string, x: Project) {
+async function people(tx: InTx, spaceId: string) {
   const rows = await tx.select({ userId: spaceMembers.userId, role: spaceMembers.role, name: users.name }).from(spaceMembers)
     .innerJoin(users, eq(users.id, spaceMembers.userId)).where(and(eq(spaceMembers.spaceId, spaceId), eq(users.isActive, true)));
   const roles = new Map<string, string[]>(), names = new Map<string, string>();
   for (const m of rows) { roles.set(m.userId, [...(roles.get(m.userId) ?? []), m.role]); names.set(m.userId, m.name); }
-  const project = projectFrom([...roles].map(([userId, keys]) => ({ userId, roles: keys })), { highRiskApprovals: x.highRiskApprovals as 1 | 2 });
+  const project = projectFrom([...roles].map(([userId, keys]) => ({ userId, roles: keys })));
   /** The message with every member's id replaced by their name. */
   const words = (msg: string) => [...names].reduce((m, [id, name]) => m.replaceAll(id, name), msg);
   return { project, words, names };
@@ -220,7 +220,8 @@ function viewerOf(team: Team, names: Map<string, string>, me: string, x: Run, no
 }
 /** A run for the caller: `detail` plus `viewer`, read in the same transaction. */
 async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
-  const { project, names } = await people(tx, ctx.space!.id, await projectRow(tx, ctx.space!.id));
+  await projectRow(tx, ctx.space!.id); // 404 without a project, as before
+  const { project, names } = await people(tx, ctx.space!.id);
   return { ...detail(x), viewer: viewerOf(project, names, ctx.user.id, x, Date.now()) };
 }
 
@@ -234,7 +235,7 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody) {
     const actor = await member(tx, ctx);
     const x = await projectRow(tx, ctx.space!.id, true);
     if (x.killedAt) throw new ApiError("invalid_state", "The kill switch is on: no run starts in this project until the project Admin turns it off.");
-    const { project, words } = await people(tx, ctx.space!.id, x);
+    const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
     superadminWithoutRole(actor, project, "send a request");
     const v = viewerFor(project, actor.user.id, "request", newRun({ id: 0, title: "", text: "", requester: "", at: now }), now);
@@ -277,7 +278,7 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     const rec = locked.record as RunRecord;
     if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
     if (rec.run.applying) throw new ApiError("invalid_state", APPLYING_PROBLEM);
-    const { project, words } = await people(tx, ctx.space!.id, x);
+    const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
     superadminWithoutRole(actor, project, "decide");
     const v = viewerFor(project, actor.user.id, ACT[b.gate], rec.run, now);
@@ -362,7 +363,7 @@ export async function homeOf(ctx: Ctx, q: AidlcHomeQuery) {
     const home: HomeProject[] = projects.map((x) => {
       const keys = new Map<string, string[]>();
       for (const m of members.filter((m) => m.spaceId === x.spaceId)) keys.set(m.userId, [...(keys.get(m.userId) ?? []), m.role]);
-      const project = projectFrom([...keys].map(([userId, roles]) => ({ userId, roles })), { highRiskApprovals: x.highRiskApprovals as 1 | 2 });
+      const project = projectFrom([...keys].map(([userId, roles]) => ({ userId, roles })));
       return { id: x.id, spaceId: x.spaceId, name: x.name, project, killed: Boolean(x.killedAt), caps: capsOf(x) };
     });
     const seen = new Set(open.map((x) => x.id));

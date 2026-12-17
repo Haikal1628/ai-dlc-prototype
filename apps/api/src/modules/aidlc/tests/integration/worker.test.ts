@@ -120,7 +120,7 @@ describe("aidlc.advance", () => {
     const record = row.record as { run: { parkCause: string; log: { cost?: number }[] } };
     expect(record.run.parkCause).toBe("budget");
     expect(record.run.log.reduce((s, e) => s + (e.cost ?? 0), 0)).toBeCloseTo(0.5, 6);
-    expect(JSON.stringify(record.run.log.at(-1))).toContain("Run cap reached: $0.50 of $0.60 spent on this run. No agent call was made. This is the default cap, not yet confirmed.");
+    expect(JSON.stringify(record.run.log.at(-1))).toContain("Run cap reached: $0.50 of $0.60 spent on this run. No agent call was made.");
   });
 
   it("one active job per run: the queue keeps one queued per run, and a job that finds the run locked steps nothing and queues itself again", async () => {

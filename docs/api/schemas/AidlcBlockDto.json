@@ -14,7 +14,6 @@
         "requestedRun",
         "decidedG1",
         "directedCode",
-        "alreadyApproved",
         "reasonRequired",
         "baselineChanged",
         "commitChanged",

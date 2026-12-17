@@ -1,8 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
 import type { FailureCard as Card, FailureCode, Step } from "@starterkit/shared/aidlc/run";
-import { ApprovalProgress, LimitCounter, Panel } from "@starterkit/ui/ds";
-import { formatTime } from "@starterkit/ui/lib/format";
+import { LimitCounter, Panel } from "@starterkit/ui/ds";
 import { LangProvider, useT } from "./i18n/lang";
 import type { Lang } from "./i18n";
 import { ActorLabel, DataSourceLabel, PathBadge, PersonRoleChip, RiskBadge, RunStatusChip, runStatusLegend, SourceMark } from "./components/status";
@@ -81,7 +80,7 @@ function Parts() {
         <div className="flex flex-wrap items-center gap-4"><PersonRoleChip name="Rina Saputri" seed="rina.saputri" role="Admin" /><PersonRoleChip name="Owen Halim" seed="owen.halim" role="Owner" /><PersonRoleChip name="Dimas Prakoso" seed="dimas.prakoso" role="Approver" /></div>
       </Section>
       <Section title="L1 status line">
-        <StatusLine text={`${t("line.verified", { actor: approver })} ${t("line.approvalOne")}`} at={NOW - 25 * M} now={NOW} />
+        <StatusLine text={t("line.verified", { actor: approver })} at={NOW - 25 * M} now={NOW} />
         <StatusLine text={t("line.building", { actor: t.actor("Builder") })} at={NOW - 20_000} now={NOW} />
       </Section>
       <div className="grid gap-6 xl:grid-cols-2">
@@ -96,8 +95,7 @@ function Parts() {
       <Section title="Six-line failure card"><FailureCard card={failure} /></Section>
       <div className="grid gap-6 xl:grid-cols-2">
         <DecisionCard variant="g1" summary="Export the monthly report as CSV, one row per task, with the due date and the owner." bound={"b".repeat(64)} onDecide={none} />
-        <DecisionCard variant="g2" summary="Fix the date format on the task list." bound={sha}
-          approvals={{ needed: 2, role: "Approver", decided: [{ name: "Dimas Prakoso", seed: "dimas.prakoso", at: NOW - 25 * M }] }} onDecide={none}>
+        <DecisionCard variant="g2" summary="Fix the date format on the task list." bound={sha} onDecide={none}>
           <EvidenceBundle items={evidence} />
         </DecisionCard>
         <DecisionCard variant="question" summary="Which date format should the due date use?" options={["DD/MM/YYYY", "YYYY-MM-DD"]} onDecide={none} />
@@ -127,8 +125,6 @@ function Parts() {
       </Section>
       <Section title="Generic parts (design system)">
         <div className="flex flex-wrap items-center gap-6"><LimitCounter label={t("limit.ci")} used={1} max={3} text={t("count.ci", { used: 1, max: 3 })} /><LimitCounter label={t("limit.rework")} used={2} max={2} text={t("count.rework", { used: 2, max: 2 })} /></div>
-        <ApprovalProgress needed={2} text={t("approvals.progress", { done: 1, needed: 2 })} openLabel={t("approvals.open", { role: t.actor("Approver") })}
-          decided={[{ name: "Dimas Prakoso", seed: "dimas.prakoso", note: t("approvals.approvedAt", { time: formatTime(NOW - 25 * M) }) }]} />
       </Section>
     </div>
   );

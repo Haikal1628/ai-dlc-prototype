@@ -1,8 +1,6 @@
 "use client";
 import { useId, useState, type ReactNode } from "react";
-import type { Role } from "@starterkit/shared/aidlc/run";
-import { ApprovalProgress, BlockedButton, Field } from "@starterkit/ui/ds";
-import { formatTime } from "@starterkit/ui/lib/format";
+import { BlockedButton, Field } from "@starterkit/ui/ds";
 import { Textarea } from "@starterkit/ui/ui/textarea";
 import { useT } from "../i18n/lang";
 
@@ -23,8 +21,6 @@ export type DecisionCardProps = {
   summary: ReactNode;
   /** The Goal Baseline version (G1) or the commit (G2) the decision is bound to. */
   bound?: string;
-  /** G2's approvals so far and how many are needed (names come in, nothing is looked up). */
-  approvals?: { needed: number; role: Role; decided: readonly { name: string; seed?: string; at: number }[] };
   /** A question's options, each one press. */
   options?: readonly string[];
   /** A parked run on the full path may replan. */
@@ -45,7 +41,7 @@ export type DecisionCardProps = {
  * contract's choices only. A reason is saved with every choice and required to reject; a question is answered by an
  * option or a written answer. Presentational: it holds only the typed text and sends through `onDecide`.
  */
-export function DecisionCard({ variant, summary, bound, approvals, options, full = false, blocked = null, pending = null, error = null, children, onDecide }: DecisionCardProps) {
+export function DecisionCard({ variant, summary, bound, options, full = false, blocked = null, pending = null, error = null, children, onDecide }: DecisionCardProps) {
   const t = useT();
   const id = useId();
   const [text, setText] = useState("");
@@ -60,10 +56,6 @@ export function DecisionCard({ variant, summary, bound, approvals, options, full
         {bound && (variant === "g1" || variant === "g2") && <p className="font-mono text-caption text-fg-3">{t(`decision.bound.${variant}`, { v: bound.slice(0, 12) })}</p>}
       </header>
       <div className="text-body text-fg">{summary}</div>
-      {approvals && (
-        <ApprovalProgress needed={approvals.needed} decided={approvals.decided.map((d) => ({ name: d.name, seed: d.seed, note: t("approvals.approvedAt", { time: formatTime(d.at) }) }))} openLabel={t("approvals.open", { role: t.actor(approvals.role) })}
-          text={t("approvals.progress", { done: approvals.decided.length, needed: approvals.needed })} />
-      )}
       {children}
       {variant === "question" && options && options.length > 0 && (
         <div className="flex flex-wrap gap-2">

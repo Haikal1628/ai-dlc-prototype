@@ -23,13 +23,11 @@ export const aidlcProjects = pgTable(
     name: text("name").notNull(),
     /** The target working copy on the worker's machine, outside this repository. */
     repoPath: text("repo_path").notNull(),
-    /** G2 approvals a high-risk run needs (PRD §4.4). */
-    highRiskApprovals: integer("high_risk_approvals").notNull().default(2),
     /** Escalate to the project Admin after one SLA, park after the second (decision 16). */
     slaHours: integer("sla_hours").notNull().default(24),
     /** Live runs call Claude Code; off by default, turned on only with the owner's OK per environment. */
     live: boolean("live").notNull().default(false),
-    /** Spend caps in cents (DEC-066), checked before every agent call; null = the [TBD] default (`aidlc/caps.ts`). */
+    /** Spend caps in cents (DEC-066), checked before every agent call; null = the default (`aidlc/caps.ts`). */
     runCapCents: integer("run_cap_cents"),
     dayCapCents: integer("day_cap_cents"),
     /** The kill switch: set, no agent step runs in this project. */
@@ -41,7 +39,6 @@ export const aidlcProjects = pgTable(
   (t) => [
     unique().on(t.spaceId),
     unique().on(t.spaceId, t.id),
-    check("aidlc_projects_high_risk_approvals", sql`${t.highRiskApprovals} in (1, 2)`),
     check("aidlc_projects_sla_hours", sql`${t.slaHours} between 1 and 720`),
     check("aidlc_projects_run_cap", sql`${t.runCapCents} between 10 and 5000`),
     check("aidlc_projects_day_cap", sql`${t.dayCapCents} between 10 and 50000`),

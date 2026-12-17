@@ -18,8 +18,8 @@ describe("aidlc space roles", () => {
       { userId: "u2", roles: ["aidlc_approver"] },
       { userId: "u3", roles: ["aidlc_approver", "aidlc_requester"] },
       { userId: "u4", roles: ["checker"] },
-    ], { highRiskApprovals: 1 });
-    expect(p).toEqual({ highRiskApprovals: 1, delegations: [], members: [{ person: "u1", roles: ["Owner"] }, { person: "u2", roles: ["Approver"] }, { person: "u3", roles: ["Requester", "Approver"] }] });
+    ]);
+    expect(p).toEqual({ delegations: [], members: [{ person: "u1", roles: ["Owner"] }, { person: "u2", roles: ["Approver"] }, { person: "u3", roles: ["Requester", "Approver"] }] });
     expect(projectProblem(p)).toBeNull();
   });
   it("aidlc is a space module: aidlc.view and aidlc.manage; every aidlc role views, only the Admin manages", () => {

@@ -41,14 +41,12 @@ export const ACTORS: readonly Actor[] = [...ROLES, ...AGENTS, "Orchestrator", "C
 export const isPersonActor = (a: Actor): a is Role => (ROLES as readonly string[]).includes(a);
 export const isAgentActor = (a: Actor): a is Agent => (AGENTS as readonly string[]).includes(a);
 
-/** `highRiskApprovals`: G2 approvals a high-risk run needs, a project setting of 1 or 2 (PRD §4.4). */
 /**
- * `highRiskApprovals`: G2 approvals a high-risk run needs, a project setting of 1 or 2 (PRD §4.4). `lightMaxFiles` and
- * `lightMaxLines`: the light path's size limit, checked on the Builder's diff (PRD §5.2 layer 2) [TBD, calibrate with E5.6].
+ * `lightMaxFiles` and `lightMaxLines`: the light path's size limit, checked on the Builder's diff (PRD §5.2 layer 2) [TBD, calibrate with E5.6].
  */
-export interface Policy { version: string; ci: number; rework: number; replan: number; gateTimeoutMs: number; highRiskApprovals: 1 | 2; lightMaxFiles: number; lightMaxLines: number }
+export interface Policy { version: string; ci: number; rework: number; replan: number; gateTimeoutMs: number; lightMaxFiles: number; lightMaxLines: number }
 /** Run limits (PRD §7). gateTimeoutMs is the gate SLA; the real SLA is [TBD] (§6), so callers decide when it applies. */
-export const POLICY: Policy = { version: "sim-policy-1", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, highRiskApprovals: 2, lightMaxFiles: 3, lightMaxLines: 100 };
+export const POLICY: Policy = { version: "sim-policy-2", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, lightMaxFiles: 3, lightMaxLines: 100 };
 
 /** `version`: what a person decided on (Goal Baseline version or commit, NFR-04). `directed`: a person's direction that shapes the code (out of the G2 pool). */
 export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside }
@@ -102,10 +100,8 @@ export interface RunState {
   policyVersion: string;
   /** The Goal Baseline version G1 decides on; null until the Orchestrator binds one (PRD §4.4 "Terikat versi"). */
   baselineVersion: string | null;
-  /** The commit G2 decides on; approvals for another commit are void. */
+  /** The commit G2 decides on; a decision on another commit is refused (commitChanged). */
   reviewSha: string | null;
-  /** G2 approvals so far, for the commit in reviewSha (a high-risk run needs Policy.highRiskApprovals). */
-  g2Approvals: { person: string; at: number; sha: string | null }[];
   /** A step was interrupted with its cost unknown: the run's cost is a lower bound, never shown as exact. */
   costLowerBound: boolean;
   /** A decision's git effect not applied yet; absent on runs stored before it existed (read as none). */
@@ -121,7 +117,7 @@ export function newRun(i: { id: number; title: string; text: string; requester: 
     id: i.id, title: i.title.trim(), text: i.text.trim(), requester: i.requester, created: i.at, stage: "intake", at: i.at, triage: null,
     ci: 0, reworks: 0, replans: 0, replanning: false, totals: { ci: 0, reworks: 0, replans: 0 }, verdict: null, parkCause: null, blockedBy: null,
     escalated: false, question: null, resume: null, from: null, closed: false, models: { ...(i.models ?? NOT_RECORDED) },
-    policyVersion: (i.policy ?? POLICY).version, baselineVersion: null, reviewSha: null, g2Approvals: [], costLowerBound: false, applying: null,
+    policyVersion: (i.policy ?? POLICY).version, baselineVersion: null, reviewSha: null, costLowerBound: false, applying: null,
     log: [{ actor: "Owner", person: i.requester, title: "Request sent", text: "Title and description sent to the Orchestrator.", at: i.at }],
   };
 }
@@ -237,14 +233,14 @@ export type BlockCode =
   | { code: "applying" }
   | { code: "recorded" }
   | { code: "wrongRole"; d: Decision; need: Role; have: Role }
-  | { code: "requestedRun" } | { code: "decidedG1" } | { code: "directedCode" } | { code: "alreadyApproved" }
+  | { code: "requestedRun" } | { code: "decidedG1" } | { code: "directedCode" }
   | { code: "reasonRequired" }
   | { code: "baselineChanged"; version: string }
   | { code: "commitChanged"; sha: string }
   | { code: "notMember" } | { code: "cannotRequest" }
   | { code: "needsRole"; act: Act; role: Role; escalated: boolean };
 export const BLOCK_CODES = [
-  "notAt", "alreadyDecided", "applying", "recorded", "wrongRole", "requestedRun", "decidedG1", "directedCode", "alreadyApproved", "reasonRequired",
+  "notAt", "alreadyDecided", "applying", "recorded", "wrongRole", "requestedRun", "decidedG1", "directedCode", "reasonRequired",
   "baselineChanged", "commitChanged", "notMember", "cannotRequest", "needsRole",
 ] as const satisfies readonly BlockCode["code"][];
 const ACT_NAME: Record<Act, string> = { g1: "G1", g2: "G2", answer: "this question", parked: "this parked run", kill: "the kill switch", request: "a request" };
@@ -263,7 +259,6 @@ export function blockText(b: BlockCode, person = "This person"): string {
     case "requestedRun": return "You requested this run, so G2 must be decided by another Approver (separation of duties).";
     case "decidedG1": return "You decided G1 on this run, so G2 must be decided by someone else (separation of duties).";
     case "directedCode": return "You directed the code on this run, so G2 must be decided by someone else (separation of duties).";
-    case "alreadyApproved": return "You already approved this commit; another Approver gives the next approval.";
     case "reasonRequired": return "A reason is required to reject.";
     case "baselineChanged": return `The Goal Baseline changed (now ${b.version}). Read the new version, then decide.`;
     case "commitChanged": return `The commit changed (now ${b.sha}). Read the new evidence, then decide.`;
@@ -300,7 +295,6 @@ export function separationCode(v: Viewer, r: RunState): BlockCode | null {
   if (v.person === r.requester) return { code: "requestedRun" };
   if (r.log.some((e) => e.person === v.person && e.title === "G1 approved")) return { code: "decidedG1" };
   if (r.log.some((e) => e.person === v.person && e.directed)) return { code: "directedCode" };
-  if (r.g2Approvals.some((a) => a.person === v.person)) return { code: "alreadyApproved" };
   return null;
 }
 /** blockCode plus the rules of the choice itself: a rejection needs a reason, a decision must be on the current version. */
@@ -319,12 +313,9 @@ export const decisionProblem = (v: Viewer, r: RunState, d: Decision, choice: str
   text(decisionCode(v, r, d, choice, reason, version));
 /** Binds G1 to the Goal Baseline version the Orchestrator measured. */
 export function withBaseline<R extends RunState>(r: R, version: string): R { return { ...r, baselineVersion: version }; }
-/** Binds G2 to a commit; approvals given for another commit are void and asked again. */
-export function withReviewSha<R extends RunState>(r: R, sha: string, at: number = r.at): R {
-  if (r.reviewSha === sha) return r;
-  const voided = r.g2Approvals.length > 0;
-  const next = { ...r, reviewSha: sha, g2Approvals: [] };
-  return voided ? add(next, ev("Orchestrator", "G2 approvals void", `The change moved to ${sha.slice(0, 7)}; every approval is asked again.`, at)) : next;
+/** Binds G2 to a commit: the one G2 approval (owner's ruling, 2026-12-17) is given on it and merges it. */
+export function withReviewSha<R extends RunState>(r: R, sha: string): R {
+  return r.reviewSha === sha ? r : { ...r, reviewSha: sha };
 }
 
 // ---------------------------------------------------------------- reading a run
@@ -392,7 +383,7 @@ const ev = (actor: Actor, title: string, text: string, at: number, extra: Partia
 const GATES: readonly Stage[] = ["g1", "needsInput", "verified"];
 /** Entering a stage; a gate starts unescalated, and G2 starts with no approvals. */
 const enter = <R extends RunState>(r: R, stage: Stage, at: number, ...log: LogEv[]): R => ({
-  ...r, stage, at, log: [...r.log, ...log], ...(GATES.includes(stage) && r.stage !== stage ? { escalated: false } : {}), ...(stage === "verified" && r.stage !== stage ? { g2Approvals: [] } : {}),
+  ...r, stage, at, log: [...r.log, ...log], ...(GATES.includes(stage) && r.stage !== stage ? { escalated: false } : {}),
 });
 const add = <R extends RunState>(r: R, ...log: LogEv[]): R => ({ ...r, log: [...r.log, ...log] });
 function park<R extends RunState>(r: R, cause: ParkCause, at: number, why: string, escalated = r.escalated, p: Policy = POLICY): R {
@@ -686,21 +677,17 @@ export function decideG1<R extends RunState>(r: R, v: Viewer, d: "approve" | "ch
   if (d === "change") return enter(r, "planning", at, { ...decided(v, r, "g1", "G1: changes requested", `The Planner revises the Goal Baseline; G1 is asked again.${said(reason)}`, at), ...at1 });
   return enter({ ...r, from: r.stage }, "rejected", at, { ...decided(v, r, "g1", "G1 rejected", `Every agent stops.${said(reason)}`, at), ...at1 });
 }
-/** G2 approvals a run needs: Policy.highRiskApprovals for a high-risk run, else one (PRD §4.4). */
-export const approvalsNeeded = (r: RunState, p: Policy = POLICY) => (r.triage?.risk === "High" ? p.highRiskApprovals : 1);
-/** `sha`: the commit the person read; refused when the change moved on. One rejection ends the run; approvals add up. */
+/**
+ * `sha`: the commit the person read; refused when the change moved on. One Approver's approval merges, whatever the risk
+ * (owner's ruling, 2026-12-17: one person approves); one rejection ends the run.
+ */
 export function decideG2<R extends RunState>(r: R, v: Viewer, d: "approve" | "rework" | "reject", reason: string, at: number, p: Policy = POLICY, sha?: string): R | null {
   if (decisionProblem(v, r, "g2", d, reason, sha)) return null;
   const on = r.reviewSha ? { version: r.reviewSha } : {};
   if (d === "approve") {
     if (r.verdict !== "PASS") return null;
-    const approvals = [...r.g2Approvals, { person: v.person, at, sha: r.reviewSha }];
-    const need = approvalsNeeded(r, p);
-    if (approvals.length < need) {
-      return add({ ...r, g2Approvals: approvals }, { ...decided(v, r, "g2", `G2 approval ${approvals.length} of ${need}`, `Evidence bundle read. High risk: another Approver must approve too.${said(reason)}`, at), ...on });
-    }
     const merge: Effect = { kind: "merge", sha: r.reviewSha, by: v.person };
-    return add({ ...r, g2Approvals: approvals, applying: merge }, { ...decided(v, r, "g2", "G2 approved", `Evidence bundle read. The merge is applied next.${said(reason)}`, at), ...on });
+    return add({ ...r, applying: merge }, { ...decided(v, r, "g2", "G2 approved", `Evidence bundle read. The merge is applied next.${said(reason)}`, at), ...on });
   }
   if (d === "rework") {
     const asked = { ...decided(v, r, "g2", "G2: rework requested", `The Approver asked for another rework.${said(reason)}`, at), ...on, directed: true };
@@ -751,7 +738,7 @@ export function effectRefused<R extends RunState>(r: R, what: string, at: number
   const a = r.applying;
   if (!a || a.kind === "start") return r;
   const gate = a.kind === "lock" ? "G1" : "G2";
-  const base: R = { ...r, applying: null, ...(o.baselineVersion ? { baselineVersion: o.baselineVersion } : {}), ...(a.kind === "merge" ? { g2Approvals: [] } : {}) };
+  const base: R = { ...r, applying: null, ...(o.baselineVersion ? { baselineVersion: o.baselineVersion } : {}) };
   const noted = add(base, ev("Orchestrator", `${gate} approval not applied`, `${a.by} approved ${gate}; git no longer matches it. ${what}`, at));
   return park(noted, "changed", at, `${a.by} approved ${gate}, but ${what.charAt(0).toLowerCase()}${what.slice(1)}`);
 }

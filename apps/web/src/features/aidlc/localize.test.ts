@@ -6,7 +6,6 @@ import { lineCases } from "@starterkit/shared/aidlc/line-fixtures.test-util";
 import { getT } from "./i18n";
 import type { AidlcHomeDto } from "@starterkit/shared/contracts/aidlc";
 import { BUDGET_HIDDEN, BUDGET_OWNED } from "@starterkit/shared/aidlc/home";
-import { UNCONFIRMED_CAP } from "@starterkit/shared/aidlc/caps";
 import { EVENT_TITLES, parseTitle, type EventTitleKey } from "@starterkit/shared/aidlc/event-titles";
 import { blockWords, errorWords, failureWords, homeWords, lineWords, runWords, titleWords } from "./localize";
 
@@ -16,7 +15,7 @@ const AT = Date.UTC(2026, 11, 17, 2, 5);
 const SAMPLE: Record<(typeof BLOCK_CODES)[number], BlockCode> = {
   notAt: { code: "notAt", d: "g2" }, alreadyDecided: { code: "alreadyDecided", person: "Dimas", at: AT }, applying: { code: "applying" },
   recorded: { code: "recorded" }, wrongRole: { code: "wrongRole", d: "g1", need: "Owner", have: "Approver" }, requestedRun: { code: "requestedRun" },
-  decidedG1: { code: "decidedG1" }, directedCode: { code: "directedCode" }, alreadyApproved: { code: "alreadyApproved" },
+  decidedG1: { code: "decidedG1" }, directedCode: { code: "directedCode" },
   reasonRequired: { code: "reasonRequired" }, baselineChanged: { code: "baselineChanged", version: "v2" }, commitChanged: { code: "commitChanged", sha: "abcdef1" },
   notMember: { code: "notMember" }, cannotRequest: { code: "cannotRequest" }, needsRole: { code: "needsRole", act: "g2", role: "Approver", escalated: true },
 };
@@ -44,9 +43,9 @@ describe("the L1 line", () => {
     for (const [name, r] of lineCases()) for (const t of [en, id]) expect(lineWords(t, r).text, `${t.lang} ${name}`).not.toMatch(/\{\w+\}|undefined/);
   });
   it("Indonesian with the English line as the original", () => {
-    const r = Object.fromEntries(lineCases())["verified 2 approvals escalated"]!;
-    expect(lineCode(r)).toMatchObject({ approvals: 2 });
-    expect(lineWords(id, r)).toEqual({ text: "Menunggu Tech Lead memutuskan G2. 2 persetujuan sejauh ini. Dieskalasi: Admin Proyek juga boleh memutuskan.", original: statusLine(r) });
+    const r = Object.fromEntries(lineCases())["verified escalated"]!;
+    expect(lineCode(r)).toEqual({ stage: "verified", escalated: true });
+    expect(lineWords(id, r)).toEqual({ text: "Menunggu Tech Lead memutuskan G2. Dieskalasi: Admin Proyek juga boleh memutuskan.", original: statusLine(r) });
     expect(lineWords(en, r).text).toBe(statusLine(r));
   });
 });
@@ -111,7 +110,6 @@ describe("Home's budget sentence", () => {
   it("each of the shared sentences in the viewer's language, with the English as the original", () => {
     expect(homeWords(id, tiles({ shown: false, reason: BUDGET_HIDDEN })).budget).toEqual({ text: "Anggaran ditampilkan untuk Owner dan Admin project.", original: BUDGET_HIDDEN });
     expect(homeWords(id, tiles({ shown: true, limitUsd: 10, spentTodayUsd: 1, note: BUDGET_OWNED })).budget.text).toBe("Batas harian project yang Anda miliki atau jalankan.");
-    expect(homeWords(id, tiles({ shown: true, limitUsd: 10, spentTodayUsd: 1, note: UNCONFIRMED_CAP })).budget.text).toBe("Batas bawaan, belum dikonfirmasi.");
     expect(homeWords(en, tiles({ shown: false, reason: BUDGET_HIDDEN })).budget).toEqual({ text: "Budget is shown to the project's Owner and Admin." });
   });
   it("a sentence it does not know is shown as it came", () => {

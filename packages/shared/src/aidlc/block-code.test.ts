@@ -1,16 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { viewerCode, type Project } from "./members";
-import { BLOCK_CODES, blockCode, blockText, decisionCode, decideG2, type BlockCode, type Viewer } from "./run";
+import { BLOCK_CODES, blockCode, blockText, decisionCode, type BlockCode, type Viewer } from "./run";
 import { golden } from "./block-fixtures.test-util";
 
 /** Block reasons as codes (design ruling, W1): the web words them in the viewer's language, the API keeps the English. */
 const T = 1_800_000_000_000;
 const v = (person: string, role: Viewer["role"]): Viewer => ({ person, role });
-const project: Project = { highRiskApprovals: 2, delegations: [], members: [{ person: "Obi", roles: ["Observer"] }, { person: "Dimas", roles: ["Approver"] }] };
+const project: Project = { delegations: [], members: [{ person: "Obi", roles: ["Observer"] }, { person: "Dimas", roles: ["Approver"] }] };
 
 describe("block codes", () => {
   const g = golden();
-  const high = { ...g.verified, triage: { ...g.verified.triage!, risk: "High" as const }, g2Approvals: [] };
   const cases: [BlockCode | null, BlockCode][] = [
     [blockCode(v("Ana", "Owner"), g.fresh, "g1"), { code: "notAt", d: "g1" }],
     [blockCode(v("Sari", "Owner"), g.verified, "g1"), { code: "alreadyDecided", person: "Ana", at: T }],
@@ -21,7 +20,6 @@ describe("block codes", () => {
     [blockCode(v("Rina", "Approver"), g.verified, "g2"), { code: "requestedRun" }],
     [blockCode(v("Ana", "Approver"), g.verified, "g2"), { code: "decidedG1" }],
     [blockCode(v("Owen", "Approver"), g.verified, "g2"), { code: "directedCode" }],
-    [blockCode(v("Dimas", "Approver"), decideG2(high, v("Dimas", "Approver"), "approve", "ok", T)!, "g2"), { code: "alreadyApproved" }],
     [decisionCode(v("Eko", "Approver"), g.verified, "g2", "reject", ""), { code: "reasonRequired" }],
     [decisionCode(v("Ana", "Owner"), { ...g.atG1, baselineVersion: "v2" }, "g1", "approve", "", "v1"), { code: "baselineChanged", version: "v2" }],
     [decisionCode(v("Eko", "Approver"), { ...g.verified, reviewSha: "abcdef1234567" }, "g2", "approve", "", "1111111"), { code: "commitChanged", sha: "abcdef1" }],

@@ -261,7 +261,7 @@ describe("engine: project members and multi-person decisions (PRD 4.3, 4.4)", ()
       { person: "Dimas", roles: ["Approver"] }, { person: "Eko", roles: ["Approver"] },
       { person: "Sari", roles: ["Admin"] }, { person: "Lia", roles: ["Observer"] },
     ],
-    highRiskApprovals: 2, delegations: [], ...over,
+    delegations: [], ...over,
   });
   const HIGH = { title: "Change the login greeting", text: "The login page greets the person by name." };
   async function withProject(name: string, p: Project) {
@@ -276,7 +276,7 @@ describe("engine: project members and multi-person decisions (PRD 4.3, 4.4)", ()
     await expect(e.submit({ person: "Lia", role: "Owner" }, LIGHT.title, LIGHT.text)).rejects.toThrow(/Lia cannot send a request/);
   });
 
-  test("a role is the project's, not what the caller claims; high risk merges only after two different Approvers", async () => {
+  test("a role is the project's, not what the caller claims; one Approver merges even a high-risk run", async () => {
     const e = await withProject("members-high", members());
     const id = (await e.submit(RINA_OWNER, HIGH.title, HIGH.text)).id;
     const g1 = await e.advance(id);
@@ -290,11 +290,9 @@ describe("engine: project members and multi-person decisions (PRD 4.3, 4.4)", ()
     expect(v.reviewSha).toMatch(/^[0-9a-f]{40}$/);
     await expect(e.decideG2(id, { person: "Ana", role: "Approver" }, "approve", "")).rejects.toThrow(/Ana cannot decide G2|decided G1/);
     await expect(e.decideG2(id, { person: "Dimas", role: "Approver" }, "approve", "", "0".repeat(40))).rejects.toThrow(/commit changed/);
-    expect((await e.decideG2(id, { person: "Dimas", role: "Approver" }, "approve", "ok", v.reviewSha!)).stage).toBe("verified");
-    await expect(e.decideG2(id, { person: "Dimas", role: "Approver" }, "approve", "ok")).rejects.toThrow(/already approved/);
     await expect(e.decideG2(id, { person: "Eko", role: "Approver" }, "reject", "")).rejects.toThrow(/reason is required/);
-    expect((await e.decideG2(id, { person: "Eko", role: "Approver" }, "approve", "ok")).stage).toBe("merged");
-    await expect(e.decideG2(id, { person: "Eko", role: "Approver" }, "approve", "ok")).rejects.toThrow(/Already decided by Eko/);
+    expect((await e.decideG2(id, { person: "Dimas", role: "Approver" }, "approve", "ok", v.reviewSha!)).stage).toBe("merged");
+    await expect(e.decideG2(id, { person: "Eko", role: "Approver" }, "approve", "ok")).rejects.toThrow(/Already decided by Dimas/);
   });
 
   test("a delegate decides in the lender's place for the period; the project Admin decides only once escalated", async () => {

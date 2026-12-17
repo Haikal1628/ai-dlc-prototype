@@ -48,10 +48,8 @@ describe("aidlc tables", () => {
     expect(String((err as { cause?: Error }).cause?.message ?? err)).toMatch(/append-only/);
   });
 
-  it("one AI-DLC project per space; a high-risk approval count other than 1 or 2 is refused", async () => {
+  it("one AI-DLC project per space", async () => {
     const dup = await db.insert(aidlcProjects).values({ id: Bun.randomUUIDv7(), spaceId: A, name: "Second", repoPath: "/x" }).catch((e) => e);
     expect(dup).toBeInstanceOf(Error);
-    const bad = await db.update(aidlcProjects).set({ highRiskApprovals: 3 }).where(eq(aidlcProjects.spaceId, B)).catch((e) => e);
-    expect(bad).toBeInstanceOf(Error);
   });
 });

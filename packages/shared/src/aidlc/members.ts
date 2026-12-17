@@ -9,7 +9,7 @@ export type { Act };
 export type ProjectRole = "Requester" | "Owner" | "Approver" | "Admin" | "Observer";
 export interface Member { person: string; roles: ProjectRole[] }
 export interface Delegation { from: string; to: string; role: ProjectRole; start: number; end: number }
-export interface Project { members: Member[]; highRiskApprovals: 1 | 2; delegations: Delegation[] }
+export interface Project { members: Member[]; delegations: Delegation[] }
 
 const own = (p: Project, person: string): ProjectRole[] => p.members.find((m) => m.person === person)?.roles ?? [];
 const count = (p: Project, role: ProjectRole) => p.members.filter((m) => m.roles.includes(role)).length;

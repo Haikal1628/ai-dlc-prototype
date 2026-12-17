@@ -77,12 +77,8 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "line": "The Software Engineer is reworking the code (rework 2). Last event 3 h ago.",
     "card": null
   },
-  "verified 1 approval": {
-    "line": "Waiting on a Tech Lead to decide G2. 1 approval so far. Last event 3 h ago.",
-    "card": null
-  },
-  "verified 2 approvals escalated": {
-    "line": "Waiting on a Tech Lead to decide G2. 2 approvals so far. Escalated: the Project Admin may decide too. Last event 3 h ago.",
+  "verified escalated": {
+    "line": "Waiting on a Tech Lead to decide G2. Escalated: the Project Admin may decide too. Last event 3 h ago.",
     "card": null
   },
   "rejected closed": {

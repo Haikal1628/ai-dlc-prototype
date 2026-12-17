@@ -39,8 +39,8 @@ export function projectRolesOf(keys: readonly string[]): ProjectRole[] {
   return ORDER.filter((k) => keys.includes(k)).map((k) => AIDLC_SPACE_ROLES[k]);
 }
 
-/** The shared `Project` the decision rules read, from the space's members and the project's settings. */
-export function projectFrom(members: readonly { userId: string; roles: readonly string[] }[], settings: { highRiskApprovals: 1 | 2 }): Project {
+/** The shared `Project` the decision rules read, from the space's members. */
+export function projectFrom(members: readonly { userId: string; roles: readonly string[] }[]): Project {
   const list: Member[] = members.map((m) => ({ person: m.userId, roles: projectRolesOf(m.roles) })).filter((m) => m.roles.length);
-  return { members: list, highRiskApprovals: settings.highRiskApprovals, delegations: [] };
+  return { members: list, delegations: [] };
 }

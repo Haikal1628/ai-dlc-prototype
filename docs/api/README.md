@@ -269,7 +269,7 @@ only: the stored snapshots, JSON DTO, CSV column order, filters and formula-safe
 | `report.configuration_delete` | Saved report removed | report_configuration | design ID and masking mode | – |
 | `report.generate` | Report generation requested | report_file | – | version ID, sample and masking mode |
 | `report.download` | Report file downloaded | report_file | – | size and checksum |
-| `aidlc.project_create` | AI-DLC project created | aidlc_project | – | name, repository path, approvals and SLA |
+| `aidlc.project_create` | AI-DLC project created | aidlc_project | – | name, repository path and SLA |
 | `aidlc.project_update` | AI-DLC project settings changed | aidlc_project | changed settings | changed settings |
 | `aidlc.kill` | AI-DLC kill switch turned on | aidlc_project | – | reason |
 | `aidlc.kill_lift` | AI-DLC kill switch turned off | aidlc_project | – | reason |

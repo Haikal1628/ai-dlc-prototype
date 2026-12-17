@@ -264,7 +264,7 @@ function parseRun(x: unknown): Run | null {
     baselineVersion: typeof r.baselineVersion === "string" ? str(r.baselineVersion, 80) : null,
     reviewSha: typeof r.reviewSha === "string" ? str(r.reviewSha, 80) : null,
     costLowerBound: r.costLowerBound === true, applying: effectOf(r.applying),
-    g2Approvals: Array.isArray(r.g2Approvals) ? r.g2Approvals.flatMap((a) => (a && typeof a === "object" && typeof a.person === "string" ? [{ person: str(a.person, 80), at: num(a.at, 0), sha: typeof a.sha === "string" ? str(a.sha, 80) : null }] : [])) : [], resume: stage(r.resume), from: stage(r.from), closed: r.closed === true,
+    resume: stage(r.resume), from: stage(r.from), closed: r.closed === true,
     models: { ...MODELS, ...(r.models && typeof r.models === "object" ? r.models : {}) },
     policyVersion: str(r.policyVersion, 40) || POLICY.version,
     log: Array.isArray(r.log) ? r.log.map(parseEv).filter((e): e is LogEv => e !== null) : [],

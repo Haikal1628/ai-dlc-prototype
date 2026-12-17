@@ -134,7 +134,7 @@ export const ACTION_SHAPES: Record<string, [target: string, before: string, afte
   "report.configuration_delete": ["report_configuration", "design ID and masking mode", "–"],
   "report.generate": ["report_file", "–", "version ID, sample and masking mode"],
   "report.download": ["report_file", "–", "size and checksum"],
-  "aidlc.project_create": ["aidlc_project", "–", "name, repository path, approvals and SLA"],
+  "aidlc.project_create": ["aidlc_project", "–", "name, repository path and SLA"],
   "aidlc.project_update": ["aidlc_project", "changed settings", "changed settings"],
   "aidlc.kill": ["aidlc_project", "–", "reason"],
   "aidlc.kill_lift": ["aidlc_project", "–", "reason"],

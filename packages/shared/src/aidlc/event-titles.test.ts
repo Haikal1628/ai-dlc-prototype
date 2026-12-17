@@ -14,7 +14,7 @@ import { requestRecord } from "./store";
  */
 const T = 1_800_000_000_000, M = { cost: 0.1, ms: 1000 };
 const v = (person: string, role: Viewer["role"]): Viewer => ({ person, role });
-const OWNER = v("Owen", "Owner"), ANA = v("Ana", "Owner"), DIMAS = v("Dimas", "Approver"), EKO = v("Eko", "Approver"), ADMIN = v("Sari", "Admin");
+const OWNER = v("Owen", "Owner"), ANA = v("Ana", "Owner"), DIMAS = v("Dimas", "Approver"), ADMIN = v("Sari", "Admin");
 const FULL = { title: "Export monthly report to CSV", text: "Admins download the monthly report as CSV." };
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 const HIGH = { title: "Change the login rate limit", text: "Sign-in allows 5 attempts per minute instead of 10." };
@@ -44,10 +44,8 @@ function flows(): RunState[] {
   const asked = askQuestion(building(), "Builder", { text: "Which delimiter?", options: ["comma", "semicolon"], blocking: true }, T);
   w(answerQuestion(asked, OWNER, "comma", T));
   const hi = verified(HIGH);
-  const one = w(decideG2(hi, DIMAS, "approve", "ok", T));
-  w(effectApplied(decideG2(one, EKO, "approve", "ok", T)!, { kind: "merge", sha: "d".repeat(40) }, T));
+  w(effectApplied(w(decideG2(hi, DIMAS, "approve", "ok", T)), { kind: "merge", sha: "d".repeat(40) }, T));
   w(effectApplied(requestRecord({ id: 2, ...FULL, requester: "Rina", at: T }).record.run, { kind: "start", sha: "e".repeat(40) }, T)); // the API's request
-  w(withReviewSha(one, "f".repeat(40), T));
   // G1 change and reject, G2 rework (counted and not) and reject, a human review, the kill switch
   w(decideG1(atG1(), ANA, "change", "Tighten the scope.", T));
   w(decideG1(atG1(), ANA, "reject", "Not needed.", T));

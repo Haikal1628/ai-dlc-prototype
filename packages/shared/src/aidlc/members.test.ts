@@ -11,7 +11,6 @@ const project = (over: Partial<Project> = {}): Project => ({
     { person: "Sari", roles: ["Admin"] },
     { person: "Lia", roles: ["Observer"] },
   ],
-  highRiskApprovals: 2,
   delegations: [],
   ...over,
 });

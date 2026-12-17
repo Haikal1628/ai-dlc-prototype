@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildReady, intakeDone, newRun, triaged, type RunState } from "./run";
-import { capsOf, DEFAULT_CAPS_TBD, jakartaDayStart, remaining } from "./caps";
+import { capsOf, DEFAULT_CAPS, jakartaDayStart, remaining } from "./caps";
 
 /** DEC-066 caps (design ruling on WB 5): per run and per day per project, the day in Asia/Jakarta. */
 const DAY = 24 * 3_600_000;
@@ -12,11 +12,11 @@ const spent = (id: number, entries: { at: number; cost: number }[]): RunState =>
 };
 
 describe("spend caps", () => {
-  it("the defaults are placeholders: $2 a run, $10 a day, until Alvien confirms them", () => {
-    expect(DEFAULT_CAPS_TBD).toEqual({ runUsd: 2, dayUsd: 10 });
-    expect(capsOf({ runCapCents: null, dayCapCents: null })).toEqual({ runUsd: 2, dayUsd: 10, unconfirmed: true });
-    expect(capsOf({ runCapCents: 150, dayCapCents: null })).toEqual({ runUsd: 1.5, dayUsd: 10, unconfirmed: true });
-    expect(capsOf({ runCapCents: 150, dayCapCents: 800 })).toEqual({ runUsd: 1.5, dayUsd: 8, unconfirmed: false });
+  it("the defaults are $1 a run and $10 a day (Alvien's ruling, 2026-12-17); a project's own cap replaces either", () => {
+    expect(DEFAULT_CAPS).toEqual({ runUsd: 1, dayUsd: 10 });
+    expect(capsOf({ runCapCents: null, dayCapCents: null })).toEqual({ runUsd: 1, dayUsd: 10 });
+    expect(capsOf({ runCapCents: 150, dayCapCents: null })).toEqual({ runUsd: 1.5, dayUsd: 10 });
+    expect(capsOf({ runCapCents: 150, dayCapCents: 800 })).toEqual({ runUsd: 1.5, dayUsd: 8 });
   });
 
   it("the day starts at midnight in Jakarta", () => {
@@ -47,8 +47,8 @@ describe("spend caps", () => {
     expect(r.stop).toContain("$0.10 of $1.00 spent in this project today");
   });
 
-  it("an unconfirmed default says so in the stop", () => {
-    const r = remaining({ caps: capsOf({ runCapCents: null, dayCapCents: null }), run: spent(1, [{ at: MIDNIGHT, cost: 1.9 }]), projectRuns: [], now: MIDNIGHT + 1 });
-    expect(r.stop).toBe("Run cap reached: $1.90 of $2.00 spent on this run. No agent call was made. This is the default cap, not yet confirmed.");
+  it("the default cap stops like any other, with no note that it is a default", () => {
+    const r = remaining({ caps: capsOf({ runCapCents: null, dayCapCents: null }), run: spent(1, [{ at: MIDNIGHT, cost: 0.95 }]), projectRuns: [], now: MIDNIGHT + 1 });
+    expect(r.stop).toBe("Run cap reached: $0.95 of $1.00 spent on this run. No agent call was made.");
   });
 });

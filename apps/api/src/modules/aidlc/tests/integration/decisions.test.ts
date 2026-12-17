@@ -20,7 +20,7 @@ beforeEach(async () => {
   projectId = Bun.randomUUIDv7();
   otherProjectId = Bun.randomUUIDv7();
   await db.insert(aidlcProjects).values([
-    { id: projectId, spaceId: f.spaceId, name: "Tasks app", repoPath: "tasks-app", highRiskApprovals: 2 },
+    { id: projectId, spaceId: f.spaceId, name: "Tasks app", repoPath: "tasks-app" },
     { id: otherProjectId, spaceId: f.otherSpaceId, name: "Other app", repoPath: "other-app" },
   ]);
 });

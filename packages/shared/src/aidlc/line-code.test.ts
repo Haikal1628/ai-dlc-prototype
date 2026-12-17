@@ -10,7 +10,7 @@ describe("L1 line code", () => {
     expect(lineCode(cases["planning replanning"]!)).toEqual({ stage: "planning", replanning: true });
     expect(lineCode(cases["g1 escalated"]!)).toEqual({ stage: "g1", escalated: true });
     expect(lineCode(cases["building rework"]!)).toEqual({ stage: "building", reworks: 2 });
-    expect(lineCode(cases["verified 2 approvals escalated"]!)).toEqual({ stage: "verified", approvals: 2, escalated: true });
+    expect(lineCode(cases["verified escalated"]!)).toEqual({ stage: "verified", escalated: true });
     expect(lineCode(cases["parked blocked by spec"]!)).toEqual({ stage: "parked", cause: "blocked", by: "Owner" });
     expect(lineCode(cases["rejected closed"]!)).toEqual({ stage: "rejected", closed: true });
     expect(lineCode(cases["merged"]!)).toEqual({ stage: "merged" });

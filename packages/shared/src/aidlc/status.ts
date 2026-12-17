@@ -22,7 +22,7 @@ export type LineCode =
   | { stage: "planning"; replanning?: true }
   | { stage: "g1" | "needsInput"; escalated?: true }
   | { stage: "building"; reworks?: number }
-  | { stage: "verified"; approvals?: number; escalated?: true }
+  | { stage: "verified"; escalated?: true }
   | { stage: "parked"; cause?: ParkCause; by: Role }
   | { stage: "rejected"; closed?: true };
 export function lineCode(r: RunState): LineCode {
@@ -31,7 +31,7 @@ export function lineCode(r: RunState): LineCode {
     case "planning": return r.replanning ? { stage: "planning", replanning: true } : { stage: "planning" };
     case "g1": case "needsInput": return { stage: r.stage, ...esc };
     case "building": return r.reworks ? { stage: "building", reworks: r.reworks } : { stage: "building" };
-    case "verified": return { stage: "verified", ...(r.g2Approvals.length ? { approvals: r.g2Approvals.length } : {}), ...esc };
+    case "verified": return { stage: "verified", ...esc };
     case "parked": return { stage: "parked", ...(r.parkCause ? { cause: r.parkCause } : {}), by: waitingOn(r) ?? "Approver" };
     case "rejected": return r.closed ? { stage: "rejected", closed: true } : { stage: "rejected" };
     default: return { stage: r.stage };
@@ -51,10 +51,7 @@ function line(r: RunState): string {
     case "building": return c.reworks ? `The ${n("Builder")} is reworking the code (rework ${c.reworks}).` : `The ${n("Builder")} is writing the code.`;
     case "ci": return "CI is running the project's checks and tests.";
     case "qa": return `The ${n("QA")} is checking the change against the acceptance tests.`;
-    case "verified": {
-      const k = c.approvals ?? 0;
-      return `Waiting on a ${n("Approver")} to decide G2.${k ? ` ${k} approval${k > 1 ? "s" : ""} so far.` : ""}${esc}`;
-    }
+    case "verified": return `Waiting on a ${n("Approver")} to decide G2.${esc}`;
     case "merged": return "Merged after G2.";
     case "parked": {
       const card = [...r.log].reverse().find((e) => e.card)?.card;

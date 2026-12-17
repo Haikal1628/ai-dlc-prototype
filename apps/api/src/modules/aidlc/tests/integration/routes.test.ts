@@ -22,7 +22,7 @@ beforeEach(async () => {
   mkdirSync(REPO_DIR, { recursive: true });
 });
 afterAll(() => rmSync(REPO_DIR, { recursive: true, force: true }));
-const project = { name: "Tasks app", repoPath: REPO, highRiskApprovals: 2, slaHours: 24 };
+const project = { name: "Tasks app", repoPath: REPO, slaHours: 24 };
 const create = () => call("POST", `${f.base}/project`, { token: f.token.ana, body: project });
 // Route answers are read as loosely typed JSON in these tests.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -45,7 +45,7 @@ describe("project", () => {
     expect([missing.status, (await json(missing)).error.message]).toEqual([400, "No folder named no-such-repo in the repositories root."]);
     const made = await create();
     expect(made.status).toBe(201);
-    expect(await made.json()).toMatchObject({ name: "Tasks app", repoPath: REPO, highRiskApprovals: 2, live: false, killed: null });
+    expect(await made.json()).toMatchObject({ name: "Tasks app", repoPath: REPO, live: false, killed: null });
     expect((await create()).status).toBe(409);
     expect(await actions("aidlc.project_create")).toBe(1);
     expect(await (await call("GET", `${f.base}/project`, { token: f.token.obi })).json()).toMatchObject({ name: "Tasks app" });
@@ -54,28 +54,30 @@ describe("project", () => {
   it("settings change only by the project Admin, recorded with before and after; the same values record nothing", async () => {
     await create();
     expect((await call("PATCH", `${f.base}/project`, { token: f.token.dimas, body: { slaHours: 8 } })).status).toBe(403);
-    const r = await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { slaHours: 8, highRiskApprovals: 1 } });
-    expect(await r.json()).toMatchObject({ slaHours: 8, highRiskApprovals: 1 });
+    const r = await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { slaHours: 8, name: "Tasks" } });
+    expect(await r.json()).toMatchObject({ slaHours: 8, name: "Tasks" });
     expect((await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { slaHours: 8 } })).status).toBe(200);
     const [entry, ...rest] = await db.select().from(activity).where(eq(activity.action, "aidlc.project_update"));
     expect(rest).toHaveLength(0);
-    expect(entry).toMatchObject({ before: { slaHours: 24, highRiskApprovals: 2 }, after: { slaHours: 8, highRiskApprovals: 1 } });
+    expect(entry).toMatchObject({ before: { slaHours: 24, name: "Tasks app" }, after: { slaHours: 8, name: "Tasks" } });
+    // One Approver decides G2 (owner's ruling, 2026-12-17): there is no approval count to set.
+    expect((await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { highRiskApprovals: 1 } })).status).toBe(400);
     expect((await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { live: true } })).status).toBe(400);
   });
 
-  it("spend caps: the [TBD] default until the project Admin sets them; whole cents in range; null goes back to the default; recorded in USD", async () => {
+  it("spend caps: the default ($1 a run, $10 a day) until the project Admin sets them; whole cents in range; null goes back to the default; recorded in USD", async () => {
     const made = await create();
-    expect(await made.json()).toMatchObject({ caps: { runUsd: 2, dayUsd: 10, unconfirmed: true } });
+    expect(await made.json()).toEqual(expect.objectContaining({ caps: { runUsd: 1, dayUsd: 10 } }));
     for (const body of [{ runCapUsd: 0.05 }, { runCapUsd: 50.01 }, { dayCapUsd: 500.5 }, { runCapUsd: 1.234 }, { dayCapUsd: "5" }]) {
       expect((await call("PATCH", `${f.base}/project`, { token: f.token.ana, body })).status, JSON.stringify(body)).toBe(400);
     }
     expect((await call("PATCH", `${f.base}/project`, { token: f.token.owen, body: { runCapUsd: 1 } })).status).toBe(403);
     const r = await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { runCapUsd: 1.5, dayCapUsd: 8 } });
-    expect(await r.json()).toMatchObject({ caps: { runUsd: 1.5, dayUsd: 8, unconfirmed: false } });
+    expect(await r.json()).toEqual(expect.objectContaining({ caps: { runUsd: 1.5, dayUsd: 8 } }));
     const [row] = await db.select({ run: aidlcProjects.runCapCents, day: aidlcProjects.dayCapCents }).from(aidlcProjects);
     expect(row).toEqual({ run: 150, day: 800 });
     const back = await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { dayCapUsd: null } });
-    expect(await back.json()).toMatchObject({ caps: { runUsd: 1.5, dayUsd: 10, unconfirmed: true } });
+    expect(await back.json()).toEqual(expect.objectContaining({ caps: { runUsd: 1.5, dayUsd: 10 } }));
     const entries = await db.select({ before: activity.before, after: activity.after }).from(activity).where(eq(activity.action, "aidlc.project_update")).orderBy(activity.at);
     expect(entries).toEqual([
       { before: { runCapUsd: null, dayCapUsd: null }, after: { runCapUsd: 1.5, dayCapUsd: 8 } },

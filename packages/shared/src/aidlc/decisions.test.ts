@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  POLICY, answerQuestion, askQuestion, blockReason, buildReady, ciResult, decideG1, decideG2, decisionProblem, gateTimeout, intakeDone, newRun, planReady,
+  answerQuestion, askQuestion, blockReason, buildReady, ciResult, decideG1, decideG2, decisionProblem, gateTimeout, intakeDone, newRun, planReady,
   qaResult, triaged, withBaseline, withReviewSha, type RunState, type Viewer,
 } from "./run";
 
@@ -21,17 +21,15 @@ function verified(t = FULL, g1By: Viewer = ANA_O): RunState {
 }
 
 describe("decisions: approvals, separation of duties, versions", () => {
-  it("high risk needs two approvals from two different people; low risk needs one", () => {
-    const r0 = verified(HIGH);
-    expect(r0.triage?.risk).toBe("High");
-    const r1 = decideG2(r0, DIMAS, "approve", "ok", T)!;
-    expect(r1.stage).toBe("verified");
-    expect(r1.log.at(-1)?.title).toBe("G2 approval 1 of 2");
-    expect(blockReason(DIMAS, r1, "g2")).toMatch(/already approved/i);
-    // The last approval leaves the merge to the worker (Option A): applying, not merged yet.
-    expect(decideG2(r1, EKO, "approve", "ok", T)!.applying).toMatchObject({ kind: "merge", by: "Eko" });
+  it("one Approver's approval is enough at G2, whatever the risk (owner's ruling, 2026-12-17)", () => {
+    const high = verified(HIGH);
+    expect(high.triage?.risk).toBe("High");
+    // The approval leaves the merge to the worker (Option A): applying, not merged yet.
+    const r = decideG2(high, DIMAS, "approve", "ok", T)!;
+    expect(r.log.at(-1)?.title).toBe("G2 approved");
+    expect(r.applying).toMatchObject({ kind: "merge", by: "Dimas" });
+    expect(blockReason(EKO, r, "g2")).toMatch(/being applied/);
     expect(decideG2(verified(), DIMAS, "approve", "ok", T)!.applying).toMatchObject({ kind: "merge", by: "Dimas" });
-    expect(decideG2(verified(HIGH), DIMAS, "approve", "ok", T, { ...POLICY, highRiskApprovals: 1 })!.applying).toMatchObject({ kind: "merge" });
   });
 
   it("the requester, the G1 approver and anyone who directed the code are out of the G2 pool", () => {
@@ -58,22 +56,20 @@ describe("decisions: approvals, separation of duties, versions", () => {
     expect(decisionProblem(RINA_O, atG1(), "g1", "reject", "  ")).toMatch(/reason is required/i);
     expect(decideG1(atG1(), RINA_O, "reject", "", T)).toBeNull();
     expect(decideG1(atG1(), RINA_O, "reject", "Out of scope", T)!.stage).toBe("rejected");
-    const half = decideG2(verified(HIGH), DIMAS, "approve", "ok", T)!;
-    expect(decideG2(half, EKO, "reject", "Leaks the limit in the error", T)!.stage).toBe("rejected");
+    expect(decideG2(verified(HIGH), EKO, "reject", "Leaks the limit in the error", T)!.stage).toBe("rejected");
   });
 
-  it("G1 is bound to the Goal Baseline version and G2 to the commit; a change voids earlier approvals", () => {
+  it("G1 is bound to the Goal Baseline version and G2 to the commit", () => {
     const g1 = withBaseline(atG1(), "gb-2");
     expect(decisionProblem(RINA_O, g1, "g1", "approve", "", "gb-1")).toMatch(/Goal Baseline changed/);
     expect(decideG1(g1, RINA_O, "approve", "", T, "gb-1")).toBeNull();
     expect(decideG1(g1, RINA_O, "approve", "", T, "gb-2")!.log.at(-1)?.version).toBe("gb-2");
     const r = withReviewSha(verified(HIGH), "abc1234");
-    const one = decideG2(r, DIMAS, "approve", "ok", T, undefined, "abc1234")!;
-    expect(decisionProblem(EKO, one, "g2", "approve", "", "0000000")).toMatch(/commit changed/);
-    const moved = withReviewSha(one, "def5678");
-    expect(moved.g2Approvals).toEqual([]);
-    expect(moved.log.at(-1)?.title).toBe("G2 approvals void");
-    expect(decideG2(moved, EKO, "approve", "ok", T, undefined, "def5678")!.stage).toBe("verified");
+    expect(decisionProblem(EKO, r, "g2", "approve", "", "0000000")).toMatch(/commit changed/);
+    expect(decideG2(r, EKO, "approve", "ok", T, undefined, "0000000")).toBeNull();
+    const moved = withReviewSha(r, "def5678");
+    expect(moved.log.at(-1)?.title).toBe(r.log.at(-1)?.title);
+    expect(decideG2(moved, EKO, "approve", "ok", T, undefined, "def5678")!.applying).toMatchObject({ kind: "merge", sha: "def5678" });
   });
 
   it("an escalated gate adds the project Admin to the pool, still under separation of duties", () => {

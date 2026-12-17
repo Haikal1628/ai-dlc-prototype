@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { viewerFor, type Project } from "./members";
-import { blockReason, blockText, decideG2, decisionProblem, withBaseline, withReviewSha, type RunState, type Viewer } from "./run";
+import { blockReason, blockText, decisionProblem, withBaseline, withReviewSha, type Viewer } from "./run";
 import { golden } from "./block-fixtures.test-util";
 
 /**
@@ -9,7 +9,7 @@ import { golden } from "./block-fixtures.test-util";
  */
 const T = 1_800_000_000_000;
 const v = (person: string, role: Viewer["role"]): Viewer => ({ person, role });
-const project: Project = { highRiskApprovals: 2, delegations: [], members: [{ person: "Obi", roles: ["Observer"] }, { person: "Dimas", roles: ["Approver"] }] };
+const project: Project = { delegations: [], members: [{ person: "Obi", roles: ["Observer"] }, { person: "Dimas", roles: ["Approver"] }] };
 
 describe("block sentences, byte for byte", () => {
   const g = golden();
@@ -27,7 +27,6 @@ describe("block sentences, byte for byte", () => {
     ["requested", blockReason(v("Rina", "Approver"), g.verified, "g2"), "You requested this run, so G2 must be decided by another Approver (separation of duties)."],
     ["decided g1", blockReason(v("Ana", "Approver"), g.verified, "g2"), "You decided G1 on this run, so G2 must be decided by someone else (separation of duties)."],
     ["directed", blockReason(v("Owen", "Approver"), g.verified, "g2"), "You directed the code on this run, so G2 must be decided by someone else (separation of duties)."],
-    ["approved", blockReason(v("Dimas", "Approver"), decideG2(withHigh(g.verified), v("Dimas", "Approver"), "approve", "ok", T)!, "g2"), "You already approved this commit; another Approver gives the next approval."],
     ["reason", decisionProblem(v("Eko", "Approver"), g.verified, "g2", "reject", ""), "A reason is required to reject."],
     ["baseline", decisionProblem(v("Ana", "Owner"), withBaseline(g.atG1, "v2"), "g1", "approve", "", "v1"), "The Goal Baseline changed (now v2). Read the new version, then decide."],
     ["commit", decisionProblem(v("Eko", "Approver"), withReviewSha(g.verified, "abcdef1234567"), "g2", "approve", "", "1111111"), "The commit changed (now abcdef1). Read the new evidence, then decide."],
@@ -41,4 +40,3 @@ describe("block sentences, byte for byte", () => {
   it.each(cases)("%s", (_, got, want) => expect(got).toBe(want));
 });
 
-function withHigh(r: RunState): RunState { return { ...r, triage: { ...r.triage!, risk: "High" }, g2Approvals: [] }; }

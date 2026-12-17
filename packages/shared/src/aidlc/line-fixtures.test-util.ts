@@ -11,8 +11,7 @@ export function lineCases(): [string, RunState][] {
   out.push(["g1 escalated", at({ stage: "g1", escalated: true })]);
   out.push(["needsInput escalated", at({ stage: "needsInput", escalated: true })]);
   out.push(["building rework", at({ stage: "building", reworks: 2 })]);
-  out.push(["verified 1 approval", at({ stage: "verified", g2Approvals: [{ person: "Dimas", at: T }] as RunState["g2Approvals"] })]);
-  out.push(["verified 2 approvals escalated", at({ stage: "verified", escalated: true, g2Approvals: [{ person: "Dimas", at: T }, { person: "Eko", at: T }] as RunState["g2Approvals"] })]);
+  out.push(["verified escalated", at({ stage: "verified", escalated: true })]);
   out.push(["rejected closed", at({ stage: "rejected", closed: true })]);
   for (const c of PARK_CAUSES) out.push(...parked(c));
   return out;

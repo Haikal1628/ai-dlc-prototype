@@ -1,6 +1,6 @@
 import { blockReason, runCost, waitingOn, type Decision, type RunState, type Stage } from "./run";
 import { rolesAt, viewerFor, type Project, type ProjectRole } from "./members";
-import { jakartaDayStart, spentSince, UNCONFIRMED_CAP, type Caps } from "./caps";
+import { jakartaDayStart, spentSince, type Caps } from "./caps";
 
 /**
  * Home (FR-UI-24) from the projects and runs the viewer may read: the decisions they may take now, the summary tiles and
@@ -67,7 +67,7 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
   const today = spentSince(live.filter((x) => ownedIds.has(x.projectId)).map((x) => x.run), jakartaDayStart(i.now));
   const cents = (n: number) => Math.round(n * 100) / 100;
   const budget: BudgetTile = owned.length
-    ? { shown: true, limitUsd: cents(owned.reduce((n, p) => n + p.caps.dayUsd, 0)), spentTodayUsd: cents(today), note: owned.some((p) => p.caps.unconfirmed) ? UNCONFIRMED_CAP : BUDGET_OWNED }
+    ? { shown: true, limitUsd: cents(owned.reduce((n, p) => n + p.caps.dayUsd, 0)), spentTodayUsd: cents(today), note: BUDGET_OWNED }
     : { shown: false, reason: BUDGET_HIDDEN };
   const projects = i.projects.map((p) => {
     const mine = live.filter((x) => x.projectId === p.id);

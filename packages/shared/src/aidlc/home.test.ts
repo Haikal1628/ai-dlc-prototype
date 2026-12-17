@@ -9,10 +9,10 @@ const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting lab
 const FULL = { title: "Export monthly report to CSV", text: "Admins download the monthly report as CSV." };
 const team: Project = {
   members: [{ person: "rina", roles: ["Requester"] }, { person: "owen", roles: ["Owner"] }, { person: "dimas", roles: ["Approver"] }, { person: "eko", roles: ["Approver"] }, { person: "ana", roles: ["Admin"] }],
-  highRiskApprovals: 2, delegations: [],
+  delegations: [],
 };
 const names = new Map([["rina", "Rina"], ["owen", "Owen"], ["dimas", "Dimas"], ["eko", "Eko"], ["ana", "Ana"]]);
-const p = (id: string, o: Partial<HomeProject> = {}): HomeProject => ({ id, spaceId: `s-${id}`, name: `Project ${id}`, project: team, killed: false, caps: { runUsd: 2, dayUsd: 10, unconfirmed: true }, ...o });
+const p = (id: string, o: Partial<HomeProject> = {}): HomeProject => ({ id, spaceId: `s-${id}`, name: `Project ${id}`, project: team, killed: false, caps: { runUsd: 1, dayUsd: 10 }, ...o });
 const base = (n: number, t = LIGHT, at = T) => newRun({ id: n, ...t, requester: "rina", at });
 const atG1 = (n: number, at: number) => withBaseline(planReady(triaged(intakeDone(base(n, FULL, at), at), at), at, M), "a".repeat(64));
 const verified = (n: number, at: number) => withReviewSha(qaResult(ciResult(buildReady(triaged(intakeDone(base(n, LIGHT, at), at), at), at, M), true, at, 1), "PASS", at, M), "c".repeat(40));
@@ -43,10 +43,10 @@ describe("homeSummary", () => {
   it("budget: today's spend against the day caps of the projects the viewer owns or runs; hidden for others with the reason", () => {
     // T is 15:00 in Jakarta: today began 15 hours ago. Run 1's steps were yesterday; run 2's ($1 in two steps) are today.
     const runs = [row("a", atG1(1, T - 30 * H)), row("a", verified(2, T)), row("b", verified(3, T))];
-    const mine = [p("a"), p("b", { caps: { runUsd: 1, dayUsd: 5, unconfirmed: false } })];
-    expect(homeSummary({ viewer: "owen", projects: mine, runs, names, now: T }).tiles.budget).toEqual({ shown: true, limitUsd: 15, spentTodayUsd: 2, note: "Default cap, not yet confirmed." });
-    const confirmed = [p("b", { caps: { runUsd: 1, dayUsd: 5, unconfirmed: false } })];
-    expect(homeSummary({ viewer: "ana", projects: confirmed, runs, names, now: T }).tiles.budget).toEqual({ shown: true, limitUsd: 5, spentTodayUsd: 1, note: "Daily caps of the projects you own or run." });
+    const mine = [p("a"), p("b", { caps: { runUsd: 1, dayUsd: 5 } })];
+    expect(homeSummary({ viewer: "owen", projects: mine, runs, names, now: T }).tiles.budget).toEqual({ shown: true, limitUsd: 15, spentTodayUsd: 2, note: "Daily caps of the projects you own or run." });
+    const own = [p("b", { caps: { runUsd: 1, dayUsd: 5 } })];
+    expect(homeSummary({ viewer: "ana", projects: own, runs, names, now: T }).tiles.budget).toEqual({ shown: true, limitUsd: 5, spentTodayUsd: 1, note: "Daily caps of the projects you own or run." });
     expect(homeSummary({ viewer: "dimas", projects: mine, runs, names, now: T }).tiles.budget).toEqual({ shown: false, reason: "Budget is shown to the project's Owner and Admin." });
   });
 

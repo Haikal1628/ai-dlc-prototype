@@ -31,7 +31,7 @@ describe("seedAidlcDemo", () => {
       const members = await db.select({ userId: spaceMembers.userId, role: spaceMembers.role }).from(spaceMembers).where(eq(spaceMembers.spaceId, s.id));
       const byUser = new Map<string, string[]>();
       for (const m of members) byUser.set(m.userId, [...(byUser.get(m.userId) ?? []), m.role]);
-      problems[s.code] = projectProblem(projectFrom([...byUser].map(([userId, r]) => ({ userId, roles: r })), { highRiskApprovals: 2 }));
+      problems[s.code] = projectProblem(projectFrom([...byUser].map(([userId, r]) => ({ userId, roles: r }))));
     }
     expect(problems["aidlc-demo-tasks"]).toBeNull();
     expect(problems["aidlc-demo-invoices"]).not.toBeNull();

@@ -1,7 +1,6 @@
 import { formatTime } from "@starterkit/ui/lib/format";
 import type { AidlcHomeDto, AidlcRunDetailDto, AidlcRunViewerDto } from "@starterkit/shared/contracts/aidlc";
 import { BUDGET_HIDDEN, BUDGET_OWNED } from "@starterkit/shared/aidlc/home";
-import { UNCONFIRMED_CAP } from "@starterkit/shared/aidlc/caps";
 import { blockText, failureCode, POLICY, type AttemptsCode, type BlockCode, type FailureCard, type FailureCode, type Role, type RunState } from "@starterkit/shared/aidlc/run";
 import { lineCode, statusLine } from "@starterkit/shared/aidlc/status";
 import { parseTitle } from "@starterkit/shared/aidlc/event-titles";
@@ -28,7 +27,6 @@ export function blockWords(t: T, b: BlockCode): Words {
       case "requestedRun": return t("block.requestedRun", { role: role("Approver") });
       case "decidedG1": return t("block.decidedG1");
       case "directedCode": return t("block.directedCode");
-      case "alreadyApproved": return t("block.alreadyApproved", { role: role("Approver") });
       case "reasonRequired": return t("block.reasonRequired");
       case "baselineChanged": return t("block.baselineChanged", { version: b.version });
       case "commitChanged": return t("block.commitChanged", { sha: b.sha });
@@ -54,10 +52,7 @@ export function lineWords(t: T, r: RunState): Words {
       case "g1": case "needsInput": return t(`line.${c.stage}`, { actor: a("Owner") }) + esc;
       case "building": return c.reworks ? t("line.reworking", { actor: a("Builder"), n: c.reworks }) : t("line.building", { actor: a("Builder") });
       case "qa": return t("line.qa", { actor: a("QA") });
-      case "verified": {
-        const k = c.approvals ?? 0;
-        return t("line.verified", { actor: a("Approver") }) + (k ? ` ${k === 1 ? t("line.approvalOne") : t("line.approvalMany", { n: k })}` : "") + esc;
-      }
+      case "verified": return t("line.verified", { actor: a("Approver") }) + esc;
       case "parked": {
         const who = t(c.by === "Admin" ? "line.waitThe" : "line.waitA", { actor: a(c.by) });
         return t("line.parked", { what: c.cause ? whatWords(t, c.cause) : t("line.parkedUnknown"), who });
@@ -135,7 +130,7 @@ export function runWords(t: T, d: { run: AidlcRunDetailDto["run"]; viewer: Aidlc
 export function homeWords(t: T, h: Pick<AidlcHomeDto, "tiles">): { budget: Words } {
   const b = h.tiles.budget;
   const english = b.shown ? b.note : b.reason;
-  const key = english === BUDGET_HIDDEN ? "home.budgetHidden" : english === UNCONFIRMED_CAP ? "home.budgetUnconfirmed" : english === BUDGET_OWNED ? "home.budgetOwned" : null;
+  const key = english === BUDGET_HIDDEN ? "home.budgetHidden" : english === BUDGET_OWNED ? "home.budgetOwned" : null;
   return { budget: key ? withOriginal(t, t(key), english) : { text: english } };
 }
 

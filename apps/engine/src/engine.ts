@@ -70,7 +70,6 @@ export class Engine {
   private readonly store: RunStore<CiRun, QaOut>;
   constructor(o: EngineOptions) {
     this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, killFile: path.join(o.home, "KILL"), ...o };
-    if (o.project) this.o.policy = { ...this.o.policy, highRiskApprovals: o.project.highRiskApprovals };
     mkdirSync(o.home, { recursive: true });
     this.store = o.store ?? new FileRunStore(path.join(o.home, "runs"));
   }
@@ -298,7 +297,7 @@ export class Engine {
       writeFileSync(this.file(r.id, ARTIFACTS.qaVerdict), `${JSON.stringify({ verdict: qa.verdict, blockedBy: qa.blockedBy ?? null, findings: qa.findings }, null, 2)}\n`);
       s.run = qaResult(r, qa.verdict, now, meter, this.o.policy, qa.blockedBy, qa.note);
       if (s.run.stage === "verified") {
-        s.run = withReviewSha(s.run, base, now); // G2 is bound to the commit QA judged
+        s.run = withReviewSha(s.run, base); // G2 is bound to the commit QA judged
         await this.exportEvents(s);
         await this.writeEvidence(s, cfg);
       }

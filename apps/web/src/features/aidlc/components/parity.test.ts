@@ -51,7 +51,7 @@ const PARTS: [string, ReactNode][] = [
   ["stepper stopped", h(RunStepper, { steps: steps.map((s) => (s.state === "current" ? { ...s, state: "stopped" as const } : s)), limits })],
   ["stepper mini", h(RunStepper, { steps, limits, mini: true })],
   ["decision g1", h(DecisionCard, { variant: "g1", summary: "Ekspor laporan.", bound: "b".repeat(64), onDecide: none })],
-  ["decision g2", h(DecisionCard, { variant: "g2", summary: "Perbaiki tanggal.", bound: "a1b2c3d", approvals: { needed: 2, role: "Approver", decided: [{ name: "Dimas Prakoso", at: 0 }] }, onDecide: none })],
+  ["decision g2", h(DecisionCard, { variant: "g2", summary: "Perbaiki tanggal.", bound: "a1b2c3d", onDecide: none })],
   ["decision question", h(DecisionCard, { variant: "question", summary: "Format tanggal?", options: ["A", "B"], onDecide: none })],
   ["decision parked", h(DecisionCard, { variant: "parked", summary: "Batas habis.", full: true, onDecide: none })],
   ["decision blocked", h(DecisionCard, { variant: "g2", summary: "Perbaiki tanggal.", bound: "a1b2c3d", blocked: "Anda pengirim request ini.", onDecide: none })],
