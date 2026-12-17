@@ -190,10 +190,10 @@ All colours are CSS custom properties in `packages/ui/src/styles/tokens.css`, ma
 | `--primary-soft` | `#eff2fa` | Mist (`#eef2fa`, one step lighter so fg-3 on it is 4.51:1): selected nav item tint, info chip bg | primary on it 16.07:1 |
 | `--action` | `#18181b` | Primary button fill (near-black CTA) | white on it 17.7:1 |
 | `--action-hover` | `#2c2c31` | | |
-| `--action-top` / `--action-bottom` | `#323137` / `#201e25` | Primary button gradient over `--action`, top to bottom (§3.7); a palette other than Current aliases both to `--action` | white on them 12.88 / 16.49:1 |
-| `--action-hover-top` / `--action-hover-bottom` | `#3c3b42` / `#29272f` | The same gradient on hover | white on them 11.07 / 14.73:1 |
+| `--action-top` / `--action-bottom` | `var(--action)` | Primary button fill, flat: no gradient (§3.7, decision 27) | white on it 17.7:1 |
+| `--action-hover-top` / `--action-hover-bottom` | `var(--action-hover)` | The same on hover | white on it |
 | `--action-ring` | `#0d0d0d` | The primary button's ring: its 1 px border, inside the box | non-text |
-| `--action-edge-top` / `-mid` / `-bottom` | `#4b4951` / `#31303a` / `#18171b` | The lit edge just inside the ring (inset shadows): top, sides, bottom | non-text |
+| `--action-edge-top` / `-mid` / `-bottom` | `var(--action)` | The edge just inside the ring (inset shadows), flat: no lit edge | non-text |
 | `--row-selected` | `#f5f9ff` | Selected table row | primary 17.03:1 |
 | `--brand-ink` | `#16181d` | New Order logo ink only (`components/brand`): the hexagon and the letters | logo, exempt |
 | `--brand-accent` | `#5b4cf0` | The New Order accent: the logo's decision dot, the sign-in panel and headline, and the approved non-status marks (nav count badge, bell count, Simulation/Live mode dot, Home's "since your last visit" line); the same in every palette. It never carries a status meaning and never sits inside a status chip, so it may sit near the progress blue (`tokens.test.ts` lists progress as its one known neighbour) | brand, exempt |
@@ -240,10 +240,8 @@ Down ink on it 4.58:1 (dark 5.39:1), pinned by `tokens.test.ts` "text down-ink o
 | `--brand-ink` / `--brand-accent` | `#f4f5f7` / `#8b80ff` | logo only (dark version) |
 | `--logo-ink` | `#ffffff` | logo lettering on a dark page (the symbol keeps its colours) |
 | `--action` | `#f2f2f3` (text `#151517`) | the CTA inverts to white in dark |
-| `--action-top` / `--action-bottom` | `#f4f4f5` / `#e4e4e7` | primary button gradient; `#151517` on them 16.59 / 14.37:1 |
-| `--action-hover-top` / `--action-hover-bottom` | `#ffffff` / `#ececef` | `#151517` on them 18.24 / 15.47:1 |
-| `--action-ring` | `#d4d4d8` | the ring; upstream's 60 % black is lost on a dark page, so inside the box it is the edge's darkest stop |
-| `--action-edge-top` / `-mid` / `-bottom` | `#ffffff` / `#ececef` / `#d4d4d8` | the lit edge |
+| `--action-top` / `--action-bottom`, `--action-hover-*`, `--action-edge-*` | from `:root`, aliases of `--action` / `--action-hover` | flat, as in light |
+| `--action-ring` | `#d4d4d8` | the ring; upstream's 60 % black is lost on a dark page |
 | `--control-border` | `#80808c` | field boundary, 4.21:1 on card |
 | `--row-selected` | `#172033` | |
 | Healthy | mark `#3ec27e` · ink `#4cc98a` · soft `#143323` | ink/soft 6.57:1 |
@@ -346,7 +344,7 @@ their corners are large for the height and have not been reviewed by eye.
 | 0 | bg | — | — |
 | 1 | sheet, tray | 1 px `--line` | 1 px `--line` |
 | 2 | card; a secondary button; a field at rest (§5.12) | 1 px `--line` (a field: `--control-border`) + `--shadow-xs` `0 1px 2px rgb(21 21 24 / 0.06)` | 1 px line, no shadow; a card also has the inner top highlight `inset 0 1px 0 rgb(255 255 255 / 0.03)` |
-| 2 | primary button | no shadow outside the box: the ring is its 1 px border (`--action-ring` `#0d0d0d`), the lit edge three inset shadows | ring `#d4d4d8` |
+| 2 | primary button | no shadow outside the box: the ring is its 1 px border (`--action-ring` `#0d0d0d`), the edge three inset shadows in the flat fill | ring `#d4d4d8` |
 | 3 | active segment, active nav, hovered card | `--shadow-sm` `0 1px 2px rgb(21 21 24 / 0.06), 0 1px 1px rgb(21 21 24 / 0.04)` | fill `#2c2c31` |
 | 4 | popover, menu, tooltip, dialog | `--shadow-overlay` `0 1px 2px rgb(21 21 24 / 0.06), 0 12px 32px rgb(21 21 24 / 0.12)` | `0 0 0 1px #2c2c31, 0 16px 40px rgb(0 0 0 / 0.5)` |
 
@@ -413,19 +411,17 @@ Adopted:
 - **Radius scale.** `--radius-md` 8 → 10 px, `--radius-lg` 12 → 16 px, `--radius-xl` 16 → 20 px; `xs`, `sm`, `tick`,
   `ctl` and `full` stay. The nesting rule still holds (20 − 4 = 16); the elements that moved one step down are
   listed in §3.4. (`tokens.test.ts` "radius scale: md 10, lg 16, xl 20; …")
-- **Primary button.** `--action` under a top-lit gradient (`--action-top` → `--action-bottom`), a 1 px ring
-  (`--action-ring`) and a lit edge (`--action-edge-top` / `-mid` / `-bottom`); the hover stops are
-  `--action-hover-top` / `-bottom`. The stops are the light and dark values of
-  `packages/ui/src/affect/button.tsx`. Unlike upstream, all of it is inside the box: the ring is the transparent
-  1 px border (a second background layer) and the edge three inset shadows just inside it (top, bottom, the middle
-  stop down the sides), so a 32 px button draws 32 px beside its neighbours (§5.2) and the focus outline keeps its
-  2 px gap. Upstream's ring is a 1 px spread outside the box, which drew 34 px. In dark the ring is `#d4d4d8`, the
-  edge's darkest stop: upstream's 60 % black is lost on a dark page. The label stays above 4.5:1 on every stop:
-  light 12.88 / 16.49, hover 11.07 / 14.73; dark 16.59 / 14.37, hover 18.24 / 15.47. A palette other than Current
-  (`palettes.css`) aliases the stops, the edge and the ring to its flat `--action`, since the stops are tuned for
-  Current only.
+- **Primary button.** Flat `--action` (hover `--action-hover`) with a 1 px ring (`--action-ring`). Decision 27
+  (PRD 0.28): no colour gradients anywhere, so the top-lit gradient and the lit edge taken from
+  `packages/ui/src/affect/button.tsx` are gone: `--action-top` / `-bottom` and `--action-edge-*` alias `--action`,
+  `--action-hover-top` / `-bottom` alias `--action-hover`, in light and dark (`tokens.test.ts` "no gradient on the
+  primary button"). The tokens stay so the rule below needs no change. All of it is inside the box: the ring is the
+  transparent 1 px border (a second background layer) and the edge three inset shadows in the fill, so a 32 px button
+  draws 32 px beside its neighbours (§5.2) and the focus outline keeps its 2 px gap. In dark the ring is `#d4d4d8`:
+  upstream's 60 % black is lost on a dark page. The label on the fill: light 17.7:1, dark as `--action-fg` on
+  `--action`. A palette other than Current (`palettes.css`) rings it in its own `--action`.
   The rule is `.bg-action[data-variant="default"]` in `base.css`: under an `asChild` trigger the `data-slot` is the
-  trigger's, so the class and the variant are the key, and a caller that replaces `bg-action` loses the gradient.
+  trigger's, so the class and the variant are the key, and a caller that replaces `bg-action` loses the ring.
   (`tokens.test.ts` "the primary button's gradient, edge and ring are tokens, …", "the primary button draws nothing
   outside its box: …", "a palette other than Current
   keeps its flat --action on the primary button", "text action-fg on action-top ≥ 4.5:1" and its three siblings;
@@ -589,7 +585,7 @@ ancestors fg-2 (links). Header controls share a 32 px drawn height, radius 10 an
 ### 5.3 Buttons
 | Variant | Fill | Text | Border | Height |
 |---|---|---|---|---|
-| Primary | `--action` under a top-lit gradient, `--action-top` → `--action-bottom` (hover: `--action-hover-top` → `--action-hover-bottom`, swapped without a fade) | white (dark: `#151517`) | the 1 px ring `--action-ring` as the border, the lit edge (`--action-edge-top` / `-mid` / `-bottom`) inset just inside it; nothing outside the box | 32 (28 sm) |
+| Primary | flat `--action` (hover `--action-hover`), no gradient (decision 27) | white (dark: `#151517`) | the 1 px ring `--action-ring` as the border; nothing outside the box | 32 (28 sm) |
 | Secondary | `--card` | fg | 1 px `--line` + `--shadow-xs` | 32 |
 | Ghost | transparent → `--tray` on hover | fg-2 | none | 32 |
 | Danger | `--down-soft` → `--down-soft-hover` on hover | Down ink | none, no shadow; disabled: 1 px `--down-mark` | 32 |
@@ -631,7 +627,7 @@ Review is `variant="link"` with its `<Icon>` after the words.
 Disabled: opacity 0.4; a `BlockedButton` stays at 0.5, since it keeps focus and its label must stay readable. A
 `disabled` passed with a `reason` is ignored (aria-disabled instead), so the reason still reaches mouse and keyboard
 (`blocked-button.test.ts`). One
-primary per page. The primary's gradient, edge and ring are drawn by `base.css` on
+primary per page. The primary's fill, edge and ring are drawn by `base.css` on
 `.bg-action[data-variant="default"]` (under an `asChild` trigger the `data-slot` is the trigger's, so the rule keys on
 the class); under a palette other than Current the button is flat `--action`. Values, contrast and
 tests: §3.7.
@@ -1295,7 +1291,7 @@ allowed. Reduced motion: the indicator jumps (no spring) and crossfades 100 ms.
 - Charts below the fold mount when `LazyMount` reveals them — the mount animation runs then.
 
 ### 7.5 Micro-interactions
-- Buttons: hover fill change 150 ms (the primary's gradient swaps at once: a background image does not transition);
+- Buttons: hover fill change 150 ms (the primary's fill swaps at once: it is drawn as a background image, which does not transition);
   press `scale(0.97)` (`--press-scale`) 100 ms; primary hover lifts nothing.
 - Cards that open a detail: hover → `--shadow-sm` + border `--line-strong`,
   translateY −1 px, 150 ms; press scale 0.995.

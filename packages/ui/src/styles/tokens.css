@@ -55,16 +55,15 @@
   --action: #18181b;
   --action-fg: #ffffff;
   --action-hover: #2c2c31;
-  /* primary button (after affectUI's Button, MIT; design-system.md §3.7): top-lit gradient over --action, the ring as
-     its 1 px border and the lit edge just inside it, all within the box. --action-fg on the stops: 12.88 / 16.49:1,
-     hover 11.07 / 14.73:1 (dark 16.59 / 14.37, 18.24 / 15.47). */
-  --action-top: #323137;
-  --action-bottom: #201e25;
-  --action-hover-top: #3c3b42;
-  --action-hover-bottom: #29272f;
-  --action-edge-top: #4b4951;
-  --action-edge-mid: #31303a;
-  --action-edge-bottom: #18171b;
+  /* primary button (after affectUI's Button, MIT; design-system.md §3.7): flat, no gradient and no lit edge (decision
+     27: no colour gradients anywhere), so every stop is --action (hover --action-hover); the ring stays its 1 px border. */
+  --action-top: var(--action);
+  --action-bottom: var(--action);
+  --action-hover-top: var(--action-hover);
+  --action-hover-bottom: var(--action-hover);
+  --action-edge-top: var(--action);
+  --action-edge-mid: var(--action);
+  --action-edge-bottom: var(--action);
   --action-ring: #0d0d0d;
   --row-selected: #f5f9ff;
   --seg-active: #ffffff;
@@ -246,13 +245,6 @@
   --action: #f2f2f3;
   --action-fg: #151517;
   --action-hover: #d9d9dc;
-  --action-top: #f4f4f5;
-  --action-bottom: #e4e4e7;
-  --action-hover-top: #ffffff;
-  --action-hover-bottom: #ececef;
-  --action-edge-top: #ffffff;
-  --action-edge-mid: #ececef;
-  --action-edge-bottom: #d4d4d8;
   --action-ring: #d4d4d8; /* upstream's dark ring (60 % black) is lost on a dark page; inside the box it is the edge's darkest stop */
   --row-selected: #172033;
   --seg-active: #2c2c31;
@@ -300,10 +292,6 @@
 /* Keep neighbouring row targets apart on touch; wrapped content can still grow either row size. */
 @media (pointer: coarse) { :root[data-density="compact"] { --row-h: var(--touch-min); } }
 
-/* A palette (palettes.css) keeps its flat --action on the primary button: the gradient stops above are tuned for
-   Current only. <html> always carries data-palette, "current" included. */
-:root[data-palette]:not([data-palette="current"]) {
-  --action-top: var(--action); --action-bottom: var(--action);
-  --action-hover-top: var(--action-hover); --action-hover-bottom: var(--action-hover);
-  --action-edge-top: var(--action); --action-edge-mid: var(--action); --action-edge-bottom: var(--action); --action-ring: var(--action);
-}
+/* A palette (palettes.css) rings its primary button in its own --action; the stops are flat everywhere (decision 27).
+   <html> always carries data-palette, "current" included. */
+:root[data-palette]:not([data-palette="current"]) { --action-ring: var(--action); }

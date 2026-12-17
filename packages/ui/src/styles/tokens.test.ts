@@ -312,10 +312,16 @@ describe("affectUI look on the shared components (design-system.md §3.7)", () =
     expect(CSS).not.toContain("--shadow-action");
     expect(Object.keys(decls(".dark"))).toContain("action-ring");
   });
-  it("a palette other than Current keeps its flat --action on the primary button", () => {
+  it("no gradient on the primary button (decision 27): every stop and the lit edge are its flat colour, light and dark", () => {
+    for (const dark of [false, true]) {
+      const t = theme(dark);
+      for (const k of ["action-top", "action-bottom", "action-edge-top", "action-edge-mid", "action-edge-bottom"]) expect(t[k], `${dark ? "dark" : "light"} ${k}`).toBe(t.action);
+      for (const k of ["action-hover-top", "action-hover-bottom"]) expect(t[k], `${dark ? "dark" : "light"} ${k}`).toBe(t["action-hover"]);
+    }
+  });
+  it("a palette other than Current rings its primary button in its own --action (the stops are flat everywhere)", () => {
     const rule = /:root\[data-palette\]:not\(\[data-palette="current"\]\) \{([^}]+)\}/.exec(CSS)?.[1] ?? "";
-    for (const [k, v] of [["action-top", "action"], ["action-bottom", "action"], ["action-hover-top", "action-hover"], ["action-hover-bottom", "action-hover"], ["action-edge-top", "action"], ["action-edge-mid", "action"], ["action-edge-bottom", "action"], ["action-ring", "action"]])
-      expect(rule).toContain(`--${k}: var(--${v});`);
+    expect(rule.trim()).toBe("--action-ring: var(--action);");
   });
   it("a disabled Danger button keeps a boundary: at 0.4 its soft fill alone is 1.05:1 on the card", () => {
     expect(BASE).toContain('.bg-down-soft[data-variant="destructive"]:disabled { border-color: var(--down-mark); }');
