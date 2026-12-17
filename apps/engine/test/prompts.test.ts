@@ -41,6 +41,10 @@ describe("prompts: a person's direction reaches the agent that acts on it", () =
     for (const role of ["planner", "architect"] as const) expect(taskPrompt(role, input({ run: r }), PATHS)).toContain("- G1: changes requested. Reason: Only the footer, not the header.");
     for (const role of ["builder", "qa", "security", "designer", "testAutomation", "analyst"] as const) expect(taskPrompt(role, input({ run: r }), PATHS), role).not.toContain("What people decided");
   });
+  test("the Builder ticks a finished task's box in tasks.md and touches nothing else under .aidlc/", () => {
+    expect(taskPrompt("builder", input({}), PATHS)).toContain("the one exception is ticking a finished task's box in tasks.md");
+    expect(SYSTEM.builder).toContain('When you finish a task in the run\'s tasks.md, tick its box ("- [ ]" to "- [x]"); change nothing else under .aidlc/.');
+  });
   test("a G2 rework request goes to the Builder; a G1 change request settled by a later G1 approval is not sent", () => {
     const rework = at(lead.role, lead.person, "G2: rework requested (1/2)", 'The Builder fixes the code. Reason: "Use the brand colour.".');
     expect(taskPrompt("builder", input({ run: run({ log: [rework] }) }), PATHS)).toContain("- G2: rework requested (1/2). Reason: Use the brand colour.");

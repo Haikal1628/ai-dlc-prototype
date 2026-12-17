@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { runCi } from "../src/ci";
-import { apply, gate } from "../src/gate";
+import { apply, gate, ticksOnly } from "../src/gate";
 import { git, head } from "../src/git";
 import { readProject } from "../src/project";
 import { freshProject, SCRATCH } from "./helpers";
@@ -64,6 +64,55 @@ describe("deterministic gate", () => {
     const g = await gate(dir, { role: "builder", runId: 1, cfg, base, killFile: noKill });
     expect(g.ok).toBe(false);
     if (!g.ok) expect(g.reason).toMatch(/not allowed/i);
+  });
+  // Design decision (a), 2026-12-18: the Builder may tick its own run's tasks.md checkboxes, nothing else.
+  describe("the Builder ticks its own run's tasks.md, nothing else", () => {
+    const TASKS = ".aidlc/runs/1/tasks.md", LIST = "# Tasks\n\n- [ ] T1 farewell(name)\n- [ ] T2 show it on the page\n";
+    const planned = async (name: string, list = LIST) => {
+      const s = await setup(name);
+      write(s.dir, TASKS, list);
+      return { ...s, base: await apply(s.dir, "aidlc run 1: Planner") };
+    };
+    const builder = (s: { dir: string; cfg: Awaited<ReturnType<typeof readProject>>; base: string }) => gate(s.dir, { role: "builder", runId: 1, cfg: s.cfg, base: s.base, killFile: noKill });
+    test("one tick passes, with the code beside it", async () => {
+      const s = await planned("gate-tick");
+      write(s.dir, TASKS, LIST.replace("- [ ] T1", "- [x] T1"));
+      write(s.dir, "src/greet.ts", "export function greet(name: string): string { return `Hello, ${name}!`; }\n");
+      expect(await builder(s)).toMatchObject({ ok: true });
+    });
+    for (const [what, list] of [
+      ["an untick", LIST.replace("- [ ] T1", "- [x] T1")],
+      ["a changed title", null],
+      ["an added line", null],
+    ] as const) {
+      test(`${what} is refused and undone`, async () => {
+        const s = await planned(`gate-tick-${what.replace(/\W+/g, "-")}`, list ?? LIST);
+        const after = what === "an untick" ? LIST : what === "a changed title" ? LIST.replace("- [ ] T1 farewell(name)", "- [x] T1 farewell(anyone)") : `${LIST.replace("- [ ] T1", "- [x] T1")}- [x] T3 done already\n`;
+        write(s.dir, TASKS, after);
+        const g = await builder(s);
+        expect(g.ok).toBe(false);
+        if (!g.ok) expect(g.reason).toMatch(/tasks\.md/);
+        expect((await git(s.dir, "status", "--porcelain")).out.trim()).toBe("");
+      });
+    }
+    test("another run's tasks.md and any other .aidlc file are refused", async () => {
+      const s = await planned("gate-tick-other");
+      write(s.dir, ".aidlc/runs/2/tasks.md", LIST.replace("- [ ] T1", "- [x] T1"));
+      expect((await builder(s)).ok).toBe(false);
+      const t = await planned("gate-tick-plan");
+      write(t.dir, ".aidlc/runs/1/plan.md", "# Plan\n");
+      expect((await builder(t)).ok).toBe(false);
+    });
+    test("ticksOnly: line endings do not count; only [ ] to [x] on a checklist line does", () => {
+      expect(ticksOnly("- [ ] A\n- [ ] B\n", "- [x] A\r\n- [ ] B\r\n")).toBe(true);
+      expect(ticksOnly("- [ ] A\n", "- [ ] A\r\n")).toBe(false);
+      expect(ticksOnly("Plan: [ ] later\n", "Plan: [x] later\n")).toBe(false);
+    });
+    test("a tasks.md the Planner never wrote is not the Builder's to create", async () => {
+      const s = await setup("gate-tick-new");
+      write(s.dir, TASKS, "- [x] T1 made up\n");
+      expect((await gate(s.dir, { role: "builder", runId: 1, cfg: s.cfg, base: s.base, killFile: noKill })).ok).toBe(false);
+    });
   });
   test("QA may change nothing", async () => {
     const { dir, cfg, base } = await setup("gate-qa");

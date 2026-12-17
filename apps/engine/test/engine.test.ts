@@ -89,6 +89,13 @@ describe("engine: A1 scenarios through the real engine with stub agents (PRD 11.
     expect(lists.every((e) => parseEvent(JSON.parse(JSON.stringify(e))) !== null)).toBe(true);
   });
 
+  test("after the Software Engineer ticks a task, the list is logged once more", async () => {
+    const { engine } = await setup("tasks-tick", { builderTicks: true });
+    await drive(engine, (await engine.submit(RINA_OWNER, FULL.title, FULL.text)).id);
+    const lists = (await engine.since(1, {})).events.filter((e) => e.title === "Task list updated");
+    expect(lists.map((e) => e.tasks)).toEqual([[{ title: "T1 farewell(name)", done: false }], [{ title: "T1 farewell(name)", done: true }]]);
+  });
+
   test("A1-6 QA INCONCLUSIVE: parked, never waits for G2", async () => {
     const { engine } = await setup("a1-6", { qa: [{ verdict: "INCONCLUSIVE" }] });
     const r = await drive(engine, (await engine.submit(RINA_OWNER, LIGHT.title, LIGHT.text)).id);

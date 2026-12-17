@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { BlockedBy, Question, Severity, Verdict } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents } from "./agents";
@@ -28,6 +28,8 @@ export interface StubScript {
   security?: Severity[][];
   /** The QA Automation Engineer edits an existing locked test instead of adding one (the gate must stop it). */
   autoTouchesLocked?: boolean;
+  /** The Builder ticks T1 in its run's tasks.md (the gate allows a tick and nothing else there). */
+  builderTicks?: boolean;
   /** A replan also ticks T1 in tasks.md (the task list event fires again on a change only). */
   replanTicks?: boolean;
   /** The Planner also writes a security review of its own (the gate must stop it). */
@@ -79,6 +81,10 @@ export function stubAgents(s: StubScript = {}): Agents {
       const q = asking(s, "Builder", i);
       if (q) return { meter: ZERO, effort: EFFORT, question: q };
       write(i.dir, { ...(s.good ?? GOOD), ...(pick(s.builds, i.attempt) ?? {}) });
+      if (s.builderTicks) {
+        const f = path.join(i.dir, `${i.runDir}tasks.md`);
+        if (existsSync(f)) writeFileSync(f, readFileSync(f, "utf8").replace("- [ ] T1", "- [x] T1"));
+      }
       if (s.touchLocked) write(i.dir, { "test/acceptance/greet.accept.test.ts": "// weakened by the Builder\n" });
       return { meter: ZERO, effort: EFFORT };
     },

@@ -33,7 +33,8 @@ On a replan, rewrite only plan.md and tasks.md, using QA's findings; the Goal Ba
   builder: `You are the Software Engineer of this team.
 ${COMMON}
 Role: Builder. Implement the change in the source and unit test folders you are given.
-Never edit the acceptance tests or anything under .aidlc/. CI runs the project's tests after you; you cannot run them yourself.
+Never edit the acceptance tests or anything else under .aidlc/. CI runs the project's tests after you; you cannot run them yourself.
+When you finish a task in the run's tasks.md, tick its box ("- [ ]" to "- [x]"); change nothing else under .aidlc/.
 Read the plan in the run folder first, and design.md there when the UI/UX Designer wrote one: build the screens it describes.
 When the run has a spec.md, its locked tests were written before your code from the Interface section there: create exactly
 the files, exported names and element ids they use, and make them pass. If one of them cannot pass without changing it, ask a blocking question.
@@ -143,7 +144,7 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   }
   if (role === "builder") {
     parts.push(block("You may change", paths.builderPaths.join(", ")));
-    parts.push(block("Never change", [...paths.lockedPaths, ".aidlc/ (read the plan and tasks there)"].join(", ")));
+    parts.push(block("Never change", [...paths.lockedPaths, ".aidlc/ (read the plan and tasks there; the one exception is ticking a finished task's box in tasks.md)"].join(", ")));
   }
   if (role === "security" || role === "qa") {
     const title = "The change on this branch (git diff from the run's start, code only)";

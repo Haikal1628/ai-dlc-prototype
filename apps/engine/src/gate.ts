@@ -1,5 +1,7 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { git, head, ORCHESTRATOR } from "./git";
+import { sh } from "./proc";
 import type { ProjectConfig } from "./project";
 
 /**
@@ -17,6 +19,23 @@ export interface GateInput { role: GateRole; runId: number; cfg: ProjectConfig; 
 const OWN_FILE: Partial<Record<GateRole, string>> = { analyst: "requirements.md", architect: "architecture-review.md", designer: "design.md" };
 const RESERVED = ["change.diff", "requirements.md", "architecture-review.md", "design.md", "security-review.md", "qa-verdict.json", "evidence.md", "events.jsonl", "request.md"];
 export type GateResult = { ok: true; files: string[]; lines: number } | { ok: false; reason: string };
+
+/**
+ * Design decision (a), 2026-12-18: the Builder may tick its own run's tasks.md checkboxes, nothing else. `after` passes
+ * only when every line is the same as `before` but for "[ ]" becoming "[x]" on an existing checklist line: no untick, no
+ * changed title, no added or removed line.
+ */
+const BOX = /^(\s*(?:[-*+]|\d+[.)])\s+)\[ \](\s.*)?$/;
+export function ticksOnly(before: string, after: string): boolean {
+  const lf = (s: string) => s.replace(/\r\n/g, "\n");
+  const a = lf(before).split("\n"), b = lf(after).split("\n");
+  if (a.length !== b.length || a.every((line, i) => b[i] === line)) return false;
+  return a.every((line, i) => {
+    if (b[i] === line) return true;
+    const m = BOX.exec(line);
+    return !!m && b[i] === `${m[1]}[x]${m[2] ?? ""}`;
+  });
+}
 
 const under = (file: string, dirs: string[]) => dirs.some((d) => file === d || file.startsWith(d.endsWith("/") ? d : `${d}/`));
 function allowed(role: GateRole, file: string, i: GateInput): boolean {
@@ -55,6 +74,13 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
       files.push(file);
       lines += (Number(add) || 0) + (Number(del) || 0);
       if (i.role !== "planner" && under(file, i.cfg.lockedPaths) && !(i.role === "testAutomation" && added.includes(file))) return await refuse(`The ${ROLE[i.role]} changed a locked acceptance test: ${file}.`);
+      if (i.role === "builder" && file === `.aidlc/runs/${i.runId}/tasks.md`) {
+        // A tasks.md the Planner never committed is not the Builder's to create (git show fails: refused).
+        const was = await sh(["git", "show", `${i.base}:${file}`], dir);
+        const now = path.join(dir, file);
+        if (was.exit !== 0 || !existsSync(now) || !ticksOnly(was.out, readFileSync(now, "utf8"))) return await refuse(`The Builder may only tick boxes in tasks.md: ${file}.`);
+        continue;
+      }
       if (!allowed(i.role, file, i)) return await refuse(`The ${ROLE[i.role]} changed a path it is not allowed to touch: ${file}.`);
     }
     if (lines > i.cfg.maxDiffLines) return await refuse(`The change has ${lines} lines, over the limit of ${i.cfg.maxDiffLines}.`);
