@@ -77,6 +77,8 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(en).toContain("The agent tried 3 times, but the CSV column order is still wrong.");
     expect(en).toContain("Nothing went into the app. The work so far is kept.");
     expect(en).toMatch(/<fieldset[^>]*>.*<legend[^>]*>The work stopped. How should it go on\?<\/legend>.*type="radio"/s);
+    // The title already asks it: the group's legend stays for screen readers only, not shown twice.
+    expect(en).toMatch(/<fieldset[^>]*class="[^"]*\[&amp;&gt;legend\]:sr-only/);
     for (const s of ["Make a new plan", "Try again", "Close the run"]) expect(en).toContain(s);
     expect(id).toContain("Tidak ada yang masuk ke aplikasi. Pekerjaan sejauh ini disimpan.");
     expect(both(card(parked({ full: false, recommendation: { choice: "resume", because: "resumeRetry" } }))).en).not.toContain("Make a new plan");

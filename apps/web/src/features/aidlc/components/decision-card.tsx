@@ -181,7 +181,7 @@ export function DecisionCard(p: DecisionCardProps) {
       {recommendation && <RecommendationBox rec={recommendation} choiceLabel={label(recommended)} reasons={reasons} still={still} />}
 
       {variant === "parked" && (
-        <RadioGroup name={`${id}-way`} legend={t("decision.ask.parked")} value={way} onChange={(v) => setWay(v)}
+        <RadioGroup name={`${id}-way`} legend={t("decision.ask.parked")} className="[&>legend]:sr-only" value={way} onChange={(v) => setWay(v)}
           options={choices.map(([c, l]) => ({ value: c, label: c === recommended ? `${t(l)} · ${t("rec.tag")}` : t(l), description: t(WAYS[c as keyof typeof WAYS]) }))} />
       )}
 
