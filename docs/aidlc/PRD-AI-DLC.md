@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Status | Draft untuk didiskusikan tim. Resmi setelah keputusan di [bagian 14](#14-keputusan-terbuka) diambil. |
-| Versi | 0.18, 17 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: nama peran dunia nyata (keputusan 19), SLA 24 jam lalu 24 jam, rubrik triage dua lapis, dua bahasa, PRD diselaraskan dengan keputusan 15, interface siap produksi dengan API dan database (keputusan 15), usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis; 0.13: mode jaring berbentuk kantor bermeja yang melebar ke samping, keputusan 22; 0.14: satu persetujuan G2 (keputusan 23), batas biaya $1 per run dan $10 per hari (keputusan 20); 0.15: mode jaring final tanpa Orchestrator tampil (keputusan 22), agent per bidang (keputusan 13), pengerjaan mesin agent oleh Haikal; batas harian sebagai status, keputusan 20; tanpa badge di atas judul; kartu keputusan berbahasa awam dan disederhanakan, rekomendasi AI keputusan 24; 0.16: keputusan 13 direvisi dari hasil uji menjadi satu Software Engineer dengan aturan per bidang, bentrok saat merge memarkir run, kontrak data kartu keputusan bagian 12.13; 0.17: satu Software Engineer dengan agent tambahan sesuai kebutuhan (keputusan 13), sinkron ke `main` terbaru sebelum merge (bagian 7), target lulus PoC dan Superadmin sebagai keputusan yang harus diambil sebelum serah terima, dokumen serah terima mesin agent; 0.18: Kantor 3D dibangun, paling akhir dalam urutan interface (keputusan 8)) |
+| Versi | 0.19, 17 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: nama peran dunia nyata (keputusan 19), SLA 24 jam lalu 24 jam, rubrik triage dua lapis, dua bahasa, PRD diselaraskan dengan keputusan 15, interface siap produksi dengan API dan database (keputusan 15), usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis; 0.13: mode jaring berbentuk kantor bermeja yang melebar ke samping, keputusan 22; 0.14: satu persetujuan G2 (keputusan 23), batas biaya $1 per run dan $10 per hari (keputusan 20); 0.15: mode jaring final tanpa Orchestrator tampil (keputusan 22), agent per bidang (keputusan 13), pengerjaan mesin agent oleh Haikal; batas harian sebagai status, keputusan 20; tanpa badge di atas judul; kartu keputusan berbahasa awam dan disederhanakan, rekomendasi AI keputusan 24; 0.16: keputusan 13 direvisi dari hasil uji menjadi satu Software Engineer dengan aturan per bidang, bentrok saat merge memarkir run, kontrak data kartu keputusan bagian 12.13; 0.17: satu Software Engineer dengan agent tambahan sesuai kebutuhan (keputusan 13), sinkron ke `main` terbaru sebelum merge (bagian 7), target lulus PoC dan Superadmin sebagai keputusan yang harus diambil sebelum serah terima, dokumen serah terima mesin agent; 0.18: Kantor 3D dibangun, paling akhir dalam urutan interface (keputusan 8); 0.19: aset 3D dibuat sendiri, gaya low-poly dengan kegiatan karakter tetap rinci) |
 | Penyusun | Alvien (dengan bantuan Claude Code) |
 | Cakupan | PoC sampai **Verified PR**: arsitektur, alur, keamanan, recovery, metrik, dan interface `/aidlc` |
 | Dasar | Board FigJam V4, riset "AI-DLC Fully Agentic" (Des 2026), `prototype-html/docs/DECISIONS.md`, `prototype-html/docs/ROADMAP-AI-DLC.md`, dokumen konsep final (revisi riset Des 2026) |
@@ -908,12 +908,12 @@ Keputusan pemilik fitur (Alvien), 16 Des 2026:
 
 | Aspek | Keputusan |
 | --- | --- |
-| Gaya visual | Realistis seperti game 3D: ruangan, perabot, material, dan cahaya berkualitas game |
+| Gaya visual | **Direvisi (Alvien, 17 Des 2026): low-poly bergaya**, dibuat sendiri lewat kode (bentuk geometri sederhana, warna rata dari token, cahaya lembut), menggantikan gaya realistis seperti game. Yang tidak boleh berkurang adalah **kegiatan karakter**: setiap adegan storyboard (bagian 12.12.4) dan perilaku di bagian 12.12.7 tetap terbaca dari gerak dan benda, misalnya berjalan membawa map, duduk dan mengetik, monitor yang isinya berubah, stempel verdict, map yang diserahkan, kursi yang menyala |
 | Teknologi | React Three Fiber (three.js dengan gaya React), cocok dengan aplikasi Next/React yang ada |
-| Karakter | Bergaya karakter game, proporsi tubuh wajar, **wajah tidak realistis** (tidak menyerupai manusia nyata) |
+| Karakter | Low-poly, proporsi tubuh wajar, **wajah sederhana** (tidak menyerupai manusia nyata), pose dan gerak cukup jelas untuk membedakan kegiatan |
 | Kamera | Pandangan atas sebagai bawaan; turun ke meja bundar saat giliran manusia; sinematik kedatangan hanya saat pengguna mengklik karakter Owner |
 
-**Pembeda manusia, agent, dan sistem.** Karena semua karakter bergaya game, perbedaan peran harus terlihat tanpa membaca label (TR-02):
+**Pembeda manusia, agent, dan sistem.** Karena semua karakter bergaya sama, perbedaan peran harus terlihat tanpa membaca label (TR-02):
 
 - Manusia (Owner, Approver): pakaian kantor biasa, tanpa efek.
 - Agent (Planner, Builder, QA Evaluator): seragam atau aksen warna per peran, dengan penanda AI yang konsisten (misalnya lencana atau cahaya tipis di tepi tubuh).
@@ -940,12 +940,12 @@ Ketentuan:
 - Kamera tidak pernah berganti run tanpa alasan dari aturan fokus urgensi (bagian 12.12.5) atau pilihan pengguna.
 - Setelah pengguna selesai memeriksa sebuah meja (menutup panel atau Esc), kamera kembali ke pandangan atas.
 
-**Konsekuensi gaya realistis:**
+**Konsekuensi gaya low-poly buatan sendiri:**
 
-- Ukuran aset (model, tekstur, animasi) jauh lebih besar dari gaya ringan. Aset dimuat terpisah setelah halaman tampil, dikompresi (misalnya geometri dan tekstur terkompresi), dan memakai level detail berbeda per jarak kamera.
+- Aset dibangun dari geometri di kode, tanpa tekstur besar, jadi ukurannya kecil. Tetap dimuat terpisah setelah halaman tampil (`next/dynamic`, bagian 9 AGENTS).
 - Perlu pengaturan kualitas (rendah, sedang, tinggi) yang dipilih otomatis dari kemampuan perangkat, dengan versi diam sebagai pilihan terendah.
-- Animasi karakter yang dibutuhkan minimal: berjalan, duduk, mengetik, membaca dokumen, menyerahkan map, menunggu, berkeliling, menyerahkan laporan, ditambah animasi kegiatan santai (bagian 12.12.7). Sumber animasi harus berlisensi jelas untuk dipakai di produk.
-- Biaya aset (dibuat sendiri, dibeli, atau dipesan) dan waktu pembuatan perlu diestimasi sebelum tahap 5 disetujui.
+- Animasi karakter yang dibutuhkan minimal: berjalan, duduk, mengetik, membaca dokumen, menyerahkan map, menunggu, berkeliling, menyerahkan laporan, ditambah animasi kegiatan santai (bagian 12.12.7). Animasi dibuat sendiri (gerak sendi sederhana dan perpindahan posisi), durasi dan easing dari token motion.
+- Biaya aset hanya waktu pembuatan; diestimasi sebelum pengerjaan 3D dimulai.
 
 #### 12.12.7 Pandangan atas, POV monitor, dan perilaku agent
 
@@ -990,7 +990,7 @@ Isi monitor per agent:
 
 #### 12.12.9 Belum diputuskan
 
-- ~~Sumber aset karakter dan animasi~~ **Diputuskan (Alvien, 17 Des 2026): dibuat sendiri oleh tim**, jadi lisensi milik sendiri dan biaya aset hanya waktu pembuatan. Akibatnya gaya "realistis seperti game 3D" (bagian 12.12.6) perlu ditinjau ulang, karena karakter realistis beranimasi tidak realistis dibuat tanpa seniman 3D.
+- ~~Sumber aset karakter dan animasi~~ **Diputuskan (Alvien, 17 Des 2026): dibuat sendiri oleh tim**, jadi lisensi milik sendiri dan biaya aset hanya waktu pembuatan. Gaya visual menjadi low-poly dengan kegiatan karakter tetap rinci (bagian 12.12.6).
 - Bentuk penanda AI pada karakter agent.
 - Apakah tersedia mode "putar ulang run" (kamera mengikuti kertas dari awal sampai merge) di Detail run.
 - Daftar awal kegiatan santai.
