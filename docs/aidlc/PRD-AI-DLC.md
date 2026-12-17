@@ -990,7 +990,7 @@ Isi monitor per agent:
 
 #### 12.12.9 Belum diputuskan
 
-- Sumber aset karakter dan animasi: dibuat sendiri, dibeli, atau dipesan; lisensinya harus jelas untuk produk.
+- ~~Sumber aset karakter dan animasi~~ **Diputuskan (Alvien, 17 Des 2026): dibuat sendiri oleh tim**, jadi lisensi milik sendiri dan biaya aset hanya waktu pembuatan. Akibatnya gaya "realistis seperti game 3D" (bagian 12.12.6) perlu ditinjau ulang, karena karakter realistis beranimasi tidak realistis dibuat tanpa seniman 3D.
 - Bentuk penanda AI pada karakter agent.
 - Apakah tersedia mode "putar ulang run" (kamera mengikuti kertas dari awal sampai merge) di Detail run.
 - Daftar awal kegiatan santai.
