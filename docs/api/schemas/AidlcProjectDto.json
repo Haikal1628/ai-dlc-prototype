@@ -74,6 +74,41 @@
         }
       ]
     },
+    "notLive": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "owner",
+                "approvers"
+              ]
+            },
+            "owners": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "approvers": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "code",
+            "owners",
+            "approvers"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "createdAt": {
       "type": "string"
     }
@@ -86,6 +121,7 @@
     "live",
     "caps",
     "killed",
+    "notLive",
     "createdAt"
   ],
   "additionalProperties": false

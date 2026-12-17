@@ -525,7 +525,7 @@ export function buildReady<R extends RunState>(r: R, at: number, m: Meter): R {
 /** CI finished. A failure retries until the CI limit, then parks. */
 export function ciResult<R extends RunState>(r: R, pass: boolean, at: number, ms: number, p: Policy = POLICY): R {
   if (!only(r, "ci")) return r;
-  if (pass) return enter(r, "qa", at, ev("CI", "CI green", `Lint, build and tests pass. CI rounds used this run: ${r.ci + 1}.`, at, { ms }));
+  if (pass) return enter(r, "qa", at, ev("CI", "CI green", `Lint, build and tests pass. Failed CI rounds this run: ${r.ci} of ${p.ci}.`, at, { ms }));
   const n = r.ci + 1;
   const nr = add({ ...r, ci: n, totals: { ...r.totals, ci: r.totals.ci + 1 } }, ev("CI", `CI failed (${n}/${p.ci})`, "Lint, build or tests failed on the pull request.", at, { ms }));
   if (n >= p.ci) return park(nr, "ciLimit", at, `CI failed ${n} times, the CI limit of ${p.ci} is used up.`, nr.escalated, p);

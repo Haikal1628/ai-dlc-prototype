@@ -65,6 +65,15 @@ describe("project", () => {
     expect((await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { live: true } })).status).toBe(400);
   });
 
+  it("says why the project may not run, with the counts: at least one Owner and two Approvers", async () => {
+    await create();
+    expect((await json(await call("GET", `${f.base}/project`, { token: f.token.obi }))).notLive).toBeNull();
+    await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.role, "aidlc_approver"), eq(spaceMembers.userId, f.ids.eko)));
+    await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.role, "aidlc_approver"), eq(spaceMembers.userId, f.ids.reza)));
+    expect((await json(await call("GET", `${f.base}/project`, { token: f.token.obi }))).notLive).toEqual({ code: "approvers", owners: 1, approvers: 1 });
+    await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.userId, f.ids.owen)));
+    expect((await json(await call("GET", `${f.base}/project`, { token: f.token.obi }))).notLive).toEqual({ code: "owner", owners: 0, approvers: 1 });
+  });
   it("spend caps: the default ($1 a run, $10 a day) until the project Admin sets them; whole cents in range; null goes back to the default; recorded in USD", async () => {
     const made = await create();
     expect(await made.json()).toEqual(expect.objectContaining({ caps: { runUsd: 1, dayUsd: 10 } }));
@@ -117,6 +126,22 @@ describe("runs and events", () => {
     expect(page.items.map((r: { number: number }) => r.number)).toEqual([2, 1]);
     const g1 = await json(await call("GET", `${f.base}/runs?stage=g1`, { token: f.token.obi }));
     expect(g1.items.map((r: { number: number }) => r.number)).toEqual([2]);
+  });
+
+  it("a row carries what the project's run table shows: path, risk, status, limits used and who it waits on", async () => {
+    await withRuns();
+    const { items } = await json(await call("GET", `${f.base}/runs?sort=number`, { token: f.token.obi }));
+    expect(items[0]).toMatchObject({ number: 1, path: null, risk: null, status: "working", waitingOn: null,
+      limits: { ci: { used: 0, max: 2 }, rework: { used: 0, max: 2 }, replan: { used: 0, max: 1 } } });
+    expect(items[1]).toMatchObject({ number: 2, stage: "g1", status: "waiting", waitingOn: "Owner" });
+  });
+
+  it("stage takes a short list (the board's Build and CI column); a malformed list is 400 before the guard", async () => {
+    await withRuns();
+    const both = await json(await call("GET", `${f.base}/runs?stage=g1,intake&sort=number`, { token: f.token.obi }));
+    expect(both.items.map((r: { number: number }) => r.number)).toEqual([1, 2]);
+    expect((await call("GET", `${f.base}/runs?stage=g1,,ci`)).status).toBe(400);
+    expect((await call("GET", `${f.base}/runs?stage=${"a,".repeat(8)}a`)).status).toBe(400);
   });
 
   it("a run's detail and its events, paged in order; another space's run through this space is 404 (IDOR)", async () => {

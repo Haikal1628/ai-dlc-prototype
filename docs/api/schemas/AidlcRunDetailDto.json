@@ -41,6 +41,113 @@
     "updatedAt": {
       "type": "string"
     },
+    "path": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "light",
+            "full"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "risk": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "working",
+        "waiting",
+        "parked",
+        "done",
+        "rejected"
+      ]
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "ci": {
+          "type": "object",
+          "properties": {
+            "used": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "max": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "used",
+            "max"
+          ],
+          "additionalProperties": false
+        },
+        "rework": {
+          "type": "object",
+          "properties": {
+            "used": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "max": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "used",
+            "max"
+          ],
+          "additionalProperties": false
+        },
+        "replan": {
+          "type": "object",
+          "properties": {
+            "used": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "max": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "used",
+            "max"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "ci",
+        "rework",
+        "replan"
+      ],
+      "additionalProperties": false
+    },
+    "waitingOn": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "recorded": {
       "anyOf": [
         {
@@ -386,6 +493,11 @@
     "seq",
     "createdAt",
     "updatedAt",
+    "path",
+    "risk",
+    "status",
+    "limits",
+    "waitingOn",
     "recorded",
     "run",
     "viewer"

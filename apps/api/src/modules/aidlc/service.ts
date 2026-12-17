@@ -1,10 +1,10 @@
 import path from "node:path";
 import { and, desc, eq, gte, inArray, max, notInArray, or, sql } from "drizzle-orm";
 import type { RunSource, AidlcDecisionBody, AidlcHomeQuery, ImportAidlcRunBody, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
-import { projectProblem, rolesAt, viewerCode, viewerFor, type Act, type Project as Team } from "@starterkit/shared/aidlc/members";
+import { projectGap, projectProblem, rolesAt, viewerCode, viewerFor, type Act, type Project as Team } from "@starterkit/shared/aidlc/members";
 import {
   blockCode, blockText, type BlockCode,
-  APPLYING_PROBLEM, POLICY, answerQuestion, decideG1, decideG2, decideParked, decisionProblem, newRun, separationProblem, type Policy, type RunState, type Viewer,
+  APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideParked, decisionProblem, newRun, separationProblem, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
 import { projectFrom } from "@starterkit/shared/aidlc/space-roles";
 import { homeSummary, type HomeProject, type HomeRun } from "@starterkit/shared/aidlc/home";
@@ -39,11 +39,22 @@ type Run = typeof r.$inferSelect;
 
 const inSpace = <T>(ctx: Ctx, f: (tx: InTx) => Promise<T>) => withSpace({ spaceIds: [ctx.space!.id], userId: ctx.user.id }, f);
 const iso = (d: Date) => d.toISOString();
-const dto = (x: Project): AidlcProjectDto => ({
-  id: x.id, name: x.name, repoPath: x.repoPath, slaHours: x.slaHours, live: x.live, caps: capsOf(x),
-  killed: x.killedAt ? { at: iso(x.killedAt), by: x.killedBy, reason: x.killReason ?? "" } : null, createdAt: iso(x.createdAt),
-});
-const row = (x: Run) => ({ id: x.id, number: x.number, title: x.title, requester: x.requester, stage: x.stage, source: x.source as RunSource, seq: x.seq, createdAt: iso(x.createdAt), updatedAt: iso(x.updatedAt) });
+/** The project as answered, with why it may not run now, read from the space's members in the same transaction. */
+async function dto(tx: InTx, x: Project): Promise<AidlcProjectDto> {
+  return {
+    id: x.id, name: x.name, repoPath: x.repoPath, slaHours: x.slaHours, live: x.live, caps: capsOf(x),
+    killed: x.killedAt ? { at: iso(x.killedAt), by: x.killedBy, reason: x.killReason ?? "" } : null,
+    notLive: projectGap((await people(tx, x.spaceId)).project), createdAt: iso(x.createdAt),
+  };
+}
+/** A run list row: the record's triage, status, limits against the project's policy and the role it waits on (PRD 12.4). */
+const row = (policy: Policy) => (x: Run) => {
+  const run = (x.record as RunRecord).run;
+  return {
+    id: x.id, number: x.number, title: x.title, requester: x.requester, stage: x.stage, source: x.source as RunSource, seq: x.seq, createdAt: iso(x.createdAt), updatedAt: iso(x.updatedAt),
+    path: run.triage?.path ?? null, risk: run.triage?.risk ?? null, status: status(run).kind, limits: limits(run, policy), waitingOn: waitingOn(run),
+  };
+};
 const target = (x: Project) => ({ type: "aidlc_project", id: x.id, label: x.name });
 
 /**
@@ -65,7 +76,7 @@ async function projectRow(tx: InTx, spaceId: string, lock = false): Promise<Proj
 }
 
 export function projectOf(ctx: Ctx) {
-  return inSpace(ctx, async (tx) => dto(await projectRow(tx, ctx.space!.id)));
+  return inSpace(ctx, async (tx) => dto(tx, await projectRow(tx, ctx.space!.id)));
 }
 
 export function createProject(ctx: Ctx, b: CreateAidlcProjectBody) {
@@ -79,7 +90,7 @@ export function createProject(ctx: Ctx, b: CreateAidlcProjectBody) {
     });
     const x = made[0]!;
     await recordActivity(tx, actor, { action: "aidlc.project_create", target: target(x), after: { name: x.name, repoPath: x.repoPath, slaHours: x.slaHours } });
-    return dto(x);
+    return dto(tx, x);
   });
 }
 
@@ -91,14 +102,14 @@ export function updateProject(ctx: Ctx, b: UpdateAidlcProjectBody) {
     const usd = (c: number | null) => (c == null ? null : c / 100), cents = (u: number | null) => (u == null ? null : Math.round(u * 100));
     const now: Required<UpdateAidlcProjectBody> = { name: x.name, slaHours: x.slaHours, runCapUsd: usd(x.runCapCents), dayCapUsd: usd(x.dayCapCents) };
     const keys = (Object.keys(b) as (keyof UpdateAidlcProjectBody)[]).filter((k) => b[k] !== undefined && b[k] !== now[k]);
-    if (!keys.length) return dto(x);
+    if (!keys.length) return dto(tx, x);
     const before = Object.fromEntries(keys.map((k) => [k, now[k]])), after = Object.fromEntries(keys.map((k) => [k, b[k]]));
     const { runCapUsd, dayCapUsd, ...plain } = after as UpdateAidlcProjectBody;
     const [y] = await tx.update(p).set({
       ...plain, ...(runCapUsd !== undefined ? { runCapCents: cents(runCapUsd) } : {}), ...(dayCapUsd !== undefined ? { dayCapCents: cents(dayCapUsd) } : {}),
     }).where(eq(p.id, x.id)).returning();
     await recordActivity(tx, actor, { action: "aidlc.project_update", target: target(x), before, after });
-    return dto(y!);
+    return dto(tx, y!);
   });
 }
 
@@ -107,23 +118,26 @@ export function setKillSwitch(ctx: Ctx, b: KillSwitchBody) {
   return inSpace(ctx, async (tx) => {
     const actor = await manager(tx, ctx);
     const x = await projectRow(tx, ctx.space!.id, true);
-    if (Boolean(x.killedAt) === b.on) return dto(x);
+    if (Boolean(x.killedAt) === b.on) return dto(tx, x);
     const set = b.on ? { killedAt: new Date(), killedBy: actor.user.id, killReason: b.reason } : { killedAt: null, killedBy: null, killReason: null };
     const [y] = await tx.update(p).set(set).where(eq(p.id, x.id)).returning();
     await recordActivity(tx, actor, { action: b.on ? "aidlc.kill" : "aidlc.kill_lift", target: target(x), after: { reason: b.reason } });
-    return dto(y!);
+    return dto(tx, y!);
   });
 }
 
 export function runPage(ctx: Ctx, q: AidlcRunListQuery) {
-  return inSpace(ctx, (tx) => {
-    const where = and(eq(r.spaceId, ctx.space!.id), q.stage ? eq(r.stage, q.stage) : undefined, q.q ? sql`${r.title} ilike ${"%" + q.q.replace(/[\\%_]/g, "\\$&") + "%"}` : undefined);
+  return inSpace(ctx, async (tx) => {
+    // A space without its project has no runs either; the limits read the project's policy.
+    const [x] = await tx.select().from(p).where(eq(p.spaceId, ctx.space!.id));
+    const policy = x ? policyOf(x) : POLICY;
+    const where = and(eq(r.spaceId, ctx.space!.id), q.stage ? inArray(r.stage, q.stage.split(",")) : undefined, q.q ? sql`${r.title} ilike ${"%" + q.q.replace(/[\\%_]/g, "\\$&") + "%"}` : undefined);
     return pageQuery({
       rows: tx.select().from(r).where(where).$dynamic(),
       count: tx.select(one).from(r).where(where).$dynamic(),
       orderBy: sortSql(q.sort, { number: r.number, updatedAt: r.updatedAt }, "-number", r.id),
       query: q,
-      map: row,
+      map: row(policy),
       on: tx,
     });
   });
@@ -198,9 +212,9 @@ const runTarget = (x: Run | { id: string; number: number; title: string }) => ({
  * A run for the outside: its stage is the row's, always. A recorded run whose log shows no stage keeps "intake" inside its
  * record (Stage has no "recorded"); the row says "recorded" and `recorded.reason` says why (design ruling on WB 4c).
  */
-function detail(x: Run) {
+function detail(x: Run, policy: Policy) {
   const rec = x.record as RunRecord;
-  return { ...row(x), recorded: rec.recorded ?? null, run: { ...(rec.run as unknown as Record<string, unknown>), stage: x.stage } };
+  return { ...row(policy)(x), recorded: rec.recorded ?? null, run: { ...(rec.run as unknown as Record<string, unknown>), stage: x.stage } };
 }
 const GATES = ["g1", "g2", "answer", "parked"] as const;
 /**
@@ -221,9 +235,9 @@ function viewerOf(team: Team, names: Map<string, string>, me: string, x: Run, no
 }
 /** A run for the caller: `detail` plus `viewer`, read in the same transaction. */
 async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
-  await projectRow(tx, ctx.space!.id); // 404 without a project, as before
+  const own = await projectRow(tx, ctx.space!.id); // 404 without a project, as before
   const { project, names } = await people(tx, ctx.space!.id);
-  return { ...detail(x), viewer: viewerOf(project, names, ctx.user.id, x, Date.now()) };
+  return { ...detail(x, policyOf(own)), viewer: viewerOf(project, names, ctx.user.id, x, Date.now()) };
 }
 
 /**
@@ -354,6 +368,17 @@ export async function runPlace(ctx: Ctx, id: string) {
       tx.select({ id: r.id, spaceId: r.spaceId, projectId: r.projectId, number: r.number }).from(r).where(and(eq(r.id, id), inArray(r.spaceId, spaceIds))).limit(1))
     : [];
   if (!found[0]) throw notFound("run");
+  return found[0];
+}
+
+/** Where a project lives (PRD 12.4), read like `runPlace`: a project in a space without aidlc.view is the same 404 as an unknown id. */
+export async function projectPlace(ctx: Ctx, id: string) {
+  const spaceIds = await aidlcSpaces(ctx.user);
+  const found = spaceIds.length
+    ? await withSpace({ spaceIds, userId: ctx.user.id }, (tx) =>
+      tx.select({ id: p.id, spaceId: p.spaceId }).from(p).where(and(eq(p.id, id), inArray(p.spaceId, spaceIds))).limit(1))
+    : [];
+  if (!found[0]) throw notFound("AI-DLC project");
   return found[0];
 }
 

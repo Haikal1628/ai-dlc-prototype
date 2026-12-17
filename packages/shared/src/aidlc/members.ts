@@ -14,6 +14,13 @@ export interface Project { members: Member[]; delegations: Delegation[] }
 const own = (p: Project, person: string): ProjectRole[] => p.members.find((m) => m.person === person)?.roles ?? [];
 const count = (p: Project, role: ProjectRole) => p.members.filter((m) => m.roles.includes(role)).length;
 
+/** The same rule as `projectProblem`, as a code and the counts, for a screen that shows the numbers (PRD 4.3); null: it may run. */
+export function projectGap(p: Project): { code: "owner" | "approvers"; owners: number; approvers: number } | null {
+  const owners = count(p, "Owner"), approvers = count(p, "Approver");
+  if (owners < 1) return { code: "owner", owners, approvers };
+  if (approvers < 2) return { code: "approvers", owners, approvers };
+  return null;
+}
 /** Why the project may not run, or null: at least one Owner and two Approvers, so an Approver who did not ask always exists. */
 export function projectProblem(p: Project): string | null {
   if (count(p, "Owner") < 1) return "The project needs at least one Owner.";

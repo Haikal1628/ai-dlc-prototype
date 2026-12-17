@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { projectProblem, rolesAt, viewerFor, type Project } from "./members";
+import { projectGap, projectProblem, rolesAt, viewerFor, type Project } from "./members";
 import { decideG1, gateTimeout, intakeDone, newRun, planReady, triaged } from "./run";
 
 const T = 1_800_000_000_000, H = 3_600_000;
@@ -21,6 +21,11 @@ describe("project members (PRD 4.3)", () => {
     expect(projectProblem(project())).toBeNull();
     expect(projectProblem(project({ members: [{ person: "Rina", roles: ["Owner"] }, { person: "Dimas", roles: ["Approver"] }] }))).toMatch(/two Approvers/);
     expect(projectProblem(project({ members: [{ person: "Dimas", roles: ["Approver"] }, { person: "Eko", roles: ["Approver"] }] }))).toMatch(/one Owner/);
+  });
+  it("projectGap says the same rule as a code with the counts", () => {
+    expect(projectGap(project())).toBeNull();
+    expect(projectGap(project({ members: [{ person: "Rina", roles: ["Owner"] }, { person: "Dimas", roles: ["Approver"] }] }))).toEqual({ code: "approvers", owners: 1, approvers: 1 });
+    expect(projectGap(project({ members: [{ person: "Dimas", roles: ["Approver"] }] }))).toEqual({ code: "owner", owners: 0, approvers: 1 });
   });
 
   it("a delegation lends a role for its period only, and cannot be passed on", () => {

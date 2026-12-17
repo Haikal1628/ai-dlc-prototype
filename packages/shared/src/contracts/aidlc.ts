@@ -26,6 +26,8 @@ export const AidlcProjectDto = z.object({
   /** Spend caps in USD (DEC-066): the project's own, or the default (`aidlc/caps.ts`). */
   caps: z.object({ runUsd: z.number(), dayUsd: z.number() }),
   killed: z.object({ at: z.string(), by: z.uuid().nullable(), reason: z.string() }).nullable(),
+  /** Why the project may not run (PRD 4.3: at least one Owner and two Approvers), with the counts; null: it may. */
+  notLive: z.object({ code: z.enum(["owner", "approvers"]), owners: z.int(), approvers: z.int() }).nullable(),
   createdAt: z.string(),
 });
 export type AidlcProjectDto = z.infer<typeof AidlcProjectDto>;
@@ -44,13 +46,15 @@ export type UpdateAidlcProjectBody = z.infer<typeof UpdateAidlcProjectBody>;
 export const KillSwitchBody = z.strictObject({ on: z.boolean(), reason: z.string().trim().min(1).max(500) });
 export type KillSwitchBody = z.infer<typeof KillSwitchBody>;
 
-export const AidlcRunListQuery = ListQuery.extend({ sort: sortParam(["number", "updatedAt"]), stage: z.string().regex(/^[a-z0-9]+$/).max(20).optional() });
+/** `stage`: one stage, or up to eight separated by commas (the board's "Build and CI" column is `building,ci`). */
+export const AidlcRunListQuery = ListQuery.extend({ sort: sortParam(["number", "updatedAt"]), stage: z.string().regex(/^[a-z0-9]+(,[a-z0-9]+){0,7}$/).max(160).optional() });
 export type AidlcRunListQuery = z.infer<typeof AidlcRunListQuery>;
 
 /** Where a run comes from: Simulation (stub agents), Live (Claude Code) or Recorded run (an imported log, read-only). */
 export const RunSource = z.enum(["simulation", "live", "recorded"]);
 export type RunSource = z.infer<typeof RunSource>;
 
+const limit = z.object({ used: z.int(), max: z.int() });
 export const AidlcRunRowDto = z.object({
   id: z.uuid(),
   number: z.int(),
@@ -61,6 +65,14 @@ export const AidlcRunRowDto = z.object({
   seq: z.int(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  /** From the run's record, for the project's run table (PRD 12.4): null before triage. */
+  path: z.enum(["light", "full"]).nullable(),
+  risk: z.string().nullable(),
+  status: z.enum(["working", "waiting", "parked", "done", "rejected"]),
+  /** The loop limits used against the project's policy. */
+  limits: z.object({ ci: limit, rework: limit, replan: limit }),
+  /** The PRD role the run waits on (Owner, Approver, Admin), or null. */
+  waitingOn: z.string().nullable(),
 });
 export type AidlcRunRowDto = z.infer<typeof AidlcRunRowDto>;
 
@@ -152,6 +164,9 @@ export const AidlcHomeDto = z.object({
 export type AidlcHomeDto = z.infer<typeof AidlcHomeDto>;
 
 /** Where a run lives (the run page's address carries only its id, PRD 12.4): its space, project and number. */
+/** Where a project lives, for the project page whose address carries only the project's id (PRD 12.4). */
+export const AidlcProjectPlaceDto = z.object({ id: z.uuid(), spaceId: z.uuid() });
+export type AidlcProjectPlaceDto = z.infer<typeof AidlcProjectPlaceDto>;
 export const AidlcRunPlaceDto = z.object({ id: z.uuid(), spaceId: z.uuid(), projectId: z.uuid(), number: z.int() });
 export type AidlcRunPlaceDto = z.infer<typeof AidlcRunPlaceDto>;
 

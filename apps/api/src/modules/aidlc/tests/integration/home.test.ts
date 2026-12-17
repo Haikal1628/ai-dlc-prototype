@@ -76,6 +76,25 @@ describe("GET /v1/aidlc/home", () => {
 
 // The run page's address is /aidlc/requests/<run id> (PRD 12.4, design ruling: option B). Every run read is space-scoped, so
 // the page first asks where the run lives: only in the spaces where the caller holds aidlc.view, else 404 like an unknown id.
+describe("GET /v1/aidlc/projects/:id (where a project lives)", () => {
+  const where = (token: string | undefined, id: string) => call("GET", `/v1/aidlc/projects/${id}`, { token });
+  it("answers the project's space to a caller who holds aidlc.view there", async () => {
+    const res = await where(f.token.dimas, a);
+    expect(res.status).toBe(200);
+    expect(await json(res)).toEqual({ id: a, spaceId: f.spaceId });
+  });
+  it("a project in a space where the caller holds no aidlc.view is 404, the same as an unknown id (IDOR)", async () => {
+    const other = await where(f.token.dimas, b), unknown = await where(f.token.dimas, Bun.randomUUIDv7());
+    expect([other.status, unknown.status]).toEqual([404, 404]);
+    expect(await json(other)).toEqual(await json(unknown));
+  });
+  it("a Superadmin finds any project; a non-UUID id is 404; no session is 401", async () => {
+    expect((await json(await where(f.superadmin, b))).spaceId).toBe(f.otherSpaceId);
+    expect((await where(f.token.dimas, "not-a-uuid")).status).toBe(404);
+    expect((await where(undefined, a)).status).toBe(401);
+  });
+});
+
 describe("GET /v1/aidlc/runs/:id (where a run lives)", () => {
   const runIn = async (projectId: string) => (await db.select({ id: aidlcRuns.id }).from(aidlcRuns).where(eq(aidlcRuns.projectId, projectId)))[0]!.id;
   const where = (token: string | undefined, id: string) => call("GET", `/v1/aidlc/runs/${id}`, { token });

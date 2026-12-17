@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  POLICY, askQuestion, lockedTestsNamed, runCost, blockReason, buildReady, ciResult, gateFailed, kill, decideG1, decideG2, decideParked, gateTimeout, intakeDone, newRun, planReady, qaResult, triaged,
+  POLICY, askQuestion, lockedTestsNamed, runCost, blockReason, buildReady, ciResult, gateFailed, kill, limits, decideG1, decideG2, decideParked, gateTimeout, intakeDone, newRun, planReady, qaResult, triaged,
   waitingOn, type RunState, type Viewer,
 } from "./run";
 
@@ -36,6 +36,11 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
   });
   it("CI green goes to QA", () => {
     expect(ciResult(atCi(), true, T, 500).stage).toBe("qa");
+  });
+  it("CI green says the failed rounds against the limit, the same count the stepper shows", () => {
+    const green = ciResult(buildReady(ciResult(atCi(), false, T, 500), T, M), true, T, 500);
+    expect(green.log.find((e) => e.title === "CI green")?.text).toBe(`Lint, build and tests pass. Failed CI rounds this run: 1 of ${POLICY.ci}.`);
+    expect(limits(green).ci).toEqual({ used: 1, max: POLICY.ci });
   });
   it("QA PASS waits for G2; INCONCLUSIVE parks; BLOCKED parks escalated with who decides from blockedBy", () => {
     const qa = ciResult(atCi(), true, T, 500);
