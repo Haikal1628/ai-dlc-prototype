@@ -63,3 +63,9 @@ describe("PageHeader on phone", () => {
     route.path = "/";
   });
 });
+
+describe("PageHeader title font (owner's ruling 2026-12-17: Poppins for page titles)", () => {
+  it("the page title is set in the heading font", () => {
+    expect(html(undefined)).toMatch(/<h1 [^>]*class="[^"]*\bfont-heading\b[^"]*"[^>]*>Website redesign<\/h1>/);
+  });
+});

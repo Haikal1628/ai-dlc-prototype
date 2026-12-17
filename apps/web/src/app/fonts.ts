@@ -27,5 +27,15 @@ export const geistMono = localFont({
   adjustFontFallback: false,
 });
 
+/** Page titles and the sign-in headlines (`font-heading`, owner's ruling 2026-12-17): Poppins SemiBold, one static file. */
+export const poppins = localFont({
+  src: "../../node_modules/@fontsource/poppins/files/poppins-latin-600-normal.woff2",
+  weight: "600",
+  style: "normal",
+  display: "swap",
+  variable: "--font-poppins",
+  fallback: ["ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Helvetica Neue", "Arial", "sans-serif"],
+});
+
 /** Classes for <html>: expose the font variables to the token layer (globals.css → --font-sans / --font-mono). */
-export const fontVariables = `${inter.variable} ${geistMono.variable}`;
+export const fontVariables = `${inter.variable} ${geistMono.variable} ${poppins.variable}`;

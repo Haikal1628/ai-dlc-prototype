@@ -109,7 +109,7 @@ export function PageHeader({ title, crumb, status, actions, more, description, t
           share it) and the scope paragraph takes the full row underneath. From 768 px it wraps beside the actions. */}
       <div className={scope ? "grid min-w-0 max-w-full flex-1 gap-1" + (description ? " max-md:contents" : "") : "grid min-w-0 gap-1"}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 tabIndex={-1} className="min-w-0 text-title-1 wrap-anywhere text-fg">{title}</h1>
+          <h1 tabIndex={-1} className="min-w-0 font-heading text-title-1 wrap-anywhere text-fg">{title}</h1>
           {status}
           {!description && scopeLabel}
         </div>

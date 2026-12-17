@@ -169,6 +169,11 @@ describe.each([["light", false], ["dark", true]] as const)("tokens (%s)", (name,
     expect(["yellow", "orange", "flame", "silver", "grey"].map((k) => t[`logo-${k}`])).toEqual(["#ffca08", "#fa9d1c", "#f37022", "#9e9fa3", "#636466"]);
     expect(t["logo-ink"]).toBe(dark ? "#ffffff" : "#636466");
   });
+  it("headings: Poppins (owner's ruling 2026-12-17), falling back to Inter; body stays Inter", () => {
+    const base = readFileSync(path.resolve(import.meta.dirname, "./base.css"), "utf8");
+    expect(base).toMatch(/--font-heading: var\(--font-poppins\), var\(--font-inter\),/);
+    expect(base).toMatch(/--font-sans: var\(--font-inter\),/);
+  });
   it("sign-in story panel (PRD 12.4 Halaman masuk): a dark flat panel in both themes; its text 4.5:1, its stage outlines and track 3:1 to the panel", () => {
     expect(t.story).toBe(dark ? "#1a1b24" : "#12131a");
     for (const k of ["story-fg", "story-fg-2", "story-accent"]) expect(contrast(t[k]!, t.story!), k).toBeGreaterThanOrEqual(4.5);

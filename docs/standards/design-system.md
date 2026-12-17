@@ -353,13 +353,16 @@ their corners are large for the height and have not been reviewed by eye.
 ### 3.5 Typography
 
 - **Sans: Inter Variable** (`@fontsource-variable/inter`, OFL). `font-feature-settings: "cv11", "ss01"` off; `"tnum"` on for every number.
+- **Headings: Poppins SemiBold** (`@fontsource/poppins`, OFL, one static 600 file; owner's ruling 2026-12-17) through `font-heading`
+  (`--font-heading`, falling back to Inter): the page title (`PageHeader`), the sign-in form heading (`AuthCard`) and the
+  sign-in story headline. Body text, panel and card titles and the logo stay Inter.
 - **Mono: Geist Mono Variable** (already installed) for machine values only: IDs, IPs, hashes, codes, permission
   names, usernames, timestamps in tables. Never for words people read as words: names, emails, search text, labels.
 
 | Token | Size / line | Weight | Tracking | Use |
 |---|---|---|---|---|
 | `display` | 32 / 40 | 400 | −0.02em | Dashboard hero number |
-| `title-1` | 22 / 28 | 600 | −0.02em | Page title |
+| `title-1` | 22 / 28 | 600 | −0.02em | Page title (Poppins through `font-heading`) |
 | `title-2` | 15 / 22 | 500 | −0.01em | Panel title |
 | `title-3` | 14 / 20 | 600 | −0.006em | Card title, dialog section |
 | `stat` | 28 / 32 | 400 | −0.02em | KPI value (unit/denominator at `body`, `--fg-3`); regular, not bold, so the number reads light |

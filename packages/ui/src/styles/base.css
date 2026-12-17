@@ -6,6 +6,8 @@
   --font-mono: var(--font-geist-mono), "Geist Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
   /* the product name beside the logo (sign-in pages) */
   --font-brand: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  /* page titles and the sign-in headlines (owner's ruling 2026-12-17): Poppins SemiBold; body text stays Inter */
+  --font-heading: var(--font-poppins), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 
   /* v3 surfaces, lines, ink */
   --color-bg: var(--bg);

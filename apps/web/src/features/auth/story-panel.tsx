@@ -141,7 +141,7 @@ export function StoryPanel({ className }: { className?: string }) {
 
       <div className="[--brand-ink:var(--story-fg)] [--brand-accent:var(--story-accent)]"><NewOrderWordmark className="w-36" /></div>
 
-      <p className="mt-auto mb-4 text-display font-semibold tracking-tight xl:text-welcome xl:font-semibold">Agents do the work.<br /><span className="text-story-accent">You make the call.</span></p>
+      <p className="mt-auto mb-4 font-heading text-display font-semibold tracking-tight xl:text-welcome xl:font-semibold">Agents do the work.<br /><span className="text-story-accent">You make the call.</span></p>
       <p className="mb-8 max-w-110 text-body text-story-fg-2">Each request is planned, built and checked by agents. Nothing reaches the app until a person on your team approves it.</p>
 
       <div aria-hidden="true">
