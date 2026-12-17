@@ -6,7 +6,8 @@ import { dayStatus, jakartaDayStart, spentSince, type Caps } from "./caps";
  * Home (FR-UI-24) from the projects and runs the viewer may read: the decisions they may take now, the summary tiles and
  * one row per project. Pure: the API loads the rows (the viewer's spaces only) and the names; numbers match the run pages.
  */
-export interface HomeProject { id: string; spaceId: string; name: string; project: Project; killed: boolean; caps: Caps }
+/** `live`: real agents, not practice data; `kill`: when and by whom (a user id, null for the system) the kill switch went on. */
+export interface HomeProject { id: string; spaceId: string; name: string; project: Project; killed: boolean; caps: Caps; live?: boolean; kill?: { at: string; by: string | null } | null }
 export interface HomeRun { id: string; projectId: string; source: "simulation" | "live" | "recorded"; updatedAt: number; run: RunState }
 export interface HomeCard {
   runId: string; projectId: string; projectName: string; spaceId: string; number: number; title: string;
@@ -22,7 +23,7 @@ export interface HomeSummary {
     cost: { usd: number; lowerBound: boolean };
     budget: BudgetTile;
   };
-  projects: { id: string; spaceId: string; name: string; roles: ProjectRole[]; running: number; waiting: number; killed: boolean; idle: boolean; overDayCap: boolean; lastFinished: { number: number; title: string; stage: Stage; at: number } | null }[];
+  projects: { id: string; spaceId: string; name: string; roles: ProjectRole[]; running: number; waiting: number; killed: boolean; live: boolean; kill: { at: string; byName: string | null } | null; idle: boolean; overDayCap: boolean; lastFinished: { number: number; title: string; stage: Stage; at: number } | null }[];
 }
 
 const WORKING: readonly Stage[] = ["intake", "triage", "planning", "building", "ci", "qa"];
@@ -79,7 +80,8 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
     const running = mine.filter((x) => WORKING.includes(x.run.stage)).length;
     const waiting = mine.filter((x) => WAITING.includes(x.run.stage) || (x.run.stage === "parked" && waitingOn(x.run))).length;
     return {
-      id: p.id, spaceId: p.spaceId, name: p.name, roles: rolesAt(p.project, i.viewer, i.now), running, waiting, killed: p.killed, idle: running + waiting === 0, overDayCap: over.has(p.id),
+      id: p.id, spaceId: p.spaceId, name: p.name, roles: rolesAt(p.project, i.viewer, i.now), running, waiting, killed: p.killed, live: p.live ?? false,
+      kill: p.killed && p.kill ? { at: p.kill.at, byName: p.kill.by ? (i.names.get(p.kill.by) ?? null) : null } : null, idle: running + waiting === 0, overDayCap: over.has(p.id),
       lastFinished: finished ? { number: finished.run.id, title: finished.run.title, stage: finished.run.stage, at: finished.run.at } : null,
     };
   }).sort((a, b) => Number(a.idle) - Number(b.idle) || a.name.localeCompare(b.name));

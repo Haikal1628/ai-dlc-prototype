@@ -7,6 +7,7 @@ import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import { spaceMembers } from "../../../spaces";
+import { users } from "../../../users";
 import { aidlcProjects, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
 import { aidlcFixture } from "./fixture";
@@ -65,6 +66,16 @@ describe("GET /v1/aidlc/home", () => {
     const mira = await json(await home(f.token.mira));
     expect(mira).toMatchObject({ needsAction: { total: 0 }, projects: [], tiles: { projects: { active: 0, total: 0 } } });
     expect((await home("")).status).toBe(401);
+  });
+
+  it("the top bar's mode and kill switch banner: live per project, and who turned the switch on and when, a non-member by name too", async () => {
+    const [admin] = await db.select({ id: users.id, name: users.name }).from(users).where(eq(users.username, "superadmin"));
+    const at = new Date("2026-12-17T07:02:00.000Z");
+    await db.update(aidlcProjects).set({ live: true, killedAt: at, killedBy: admin!.id, killReason: "Checking a leak" }).where(eq(aidlcProjects.id, a));
+    const [p] = (await json(await home(f.token.dimas))).projects;
+    expect(p).toMatchObject({ name: "Tasks app", live: true, killed: true, kill: { at: at.toISOString(), byName: admin!.name } });
+    await db.update(aidlcProjects).set({ live: false, killedAt: null, killedBy: null, killReason: null }).where(eq(aidlcProjects.id, a));
+    expect((await json(await home(f.token.dimas))).projects[0]).toMatchObject({ live: false, killed: false, kill: null });
   });
 
   it("the project filter narrows every part; a project outside the caller's spaces is the same as none", async () => {

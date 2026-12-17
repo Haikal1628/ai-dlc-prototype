@@ -403,19 +403,23 @@ export async function homeOf(ctx: Ctx, q: AidlcHomeQuery) {
     const projects = await tx.select().from(p).where(and(inArray(p.spaceId, spaceIds), q.projectId ? eq(p.id, q.projectId) : undefined)).orderBy(p.name).limit(HOME_PROJECTS_MAX);
     if (!projects.length) return homeSummary({ viewer: ctx.user.id, projects: [], runs: [], names: new Map(), now });
     const ids = projects.map((x) => x.id);
-    const [open, last, members] = await Promise.all([
+    // Who turned a kill switch on is named in the top bar's banner, also when they are no member (a Superadmin).
+    const killers = [...new Set(projects.flatMap((x) => (x.killedAt && x.killedBy ? [x.killedBy] : [])))];
+    const [open, last, members, killerRows] = await Promise.all([
       tx.select().from(r).where(and(inArray(r.projectId, ids), or(notInArray(r.stage, ["merged", "rejected", "killed"]), gte(r.updatedAt, new Date(now - WEEK_MS)))))
         .orderBy(desc(r.updatedAt)).limit(HOME_RUNS_MAX),
       tx.selectDistinctOn([r.projectId]).from(r).where(and(inArray(r.projectId, ids), inArray(r.stage, ["merged", "rejected", "killed"]))).orderBy(r.projectId, desc(r.updatedAt)),
       tx.select({ spaceId: spaceMembers.spaceId, userId: spaceMembers.userId, role: spaceMembers.role, name: users.name }).from(spaceMembers)
         .innerJoin(users, eq(users.id, spaceMembers.userId)).where(and(inArray(spaceMembers.spaceId, projects.map((x) => x.spaceId)), eq(users.isActive, true))),
+      killers.length ? tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, killers)) : Promise.resolve([]),
     ]);
-    const names = new Map(members.map((m) => [m.userId, m.name]));
+    const names = new Map([...killerRows.map((u) => [u.id, u.name] as const), ...members.map((m) => [m.userId, m.name] as const)]);
     const home: HomeProject[] = projects.map((x) => {
       const keys = new Map<string, string[]>();
       for (const m of members.filter((m) => m.spaceId === x.spaceId)) keys.set(m.userId, [...(keys.get(m.userId) ?? []), m.role]);
       const project = projectFrom([...keys].map(([userId, roles]) => ({ userId, roles })));
-      return { id: x.id, spaceId: x.spaceId, name: x.name, project, killed: Boolean(x.killedAt), caps: capsOf(x) };
+      return { id: x.id, spaceId: x.spaceId, name: x.name, project, killed: Boolean(x.killedAt), caps: capsOf(x), live: x.live,
+        kill: x.killedAt ? { at: iso(x.killedAt), by: x.killedBy } : null };
     });
     const seen = new Set(open.map((x) => x.id));
     const runs: HomeRun[] = [...open, ...last.filter((x) => !seen.has(x.id))].map((x) => ({

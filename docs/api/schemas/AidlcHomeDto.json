@@ -261,6 +261,35 @@
           "killed": {
             "type": "boolean"
           },
+          "live": {
+            "type": "boolean"
+          },
+          "kill": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "type": "string"
+                  },
+                  "byName": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "at",
+                  "byName"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "idle": {
             "type": "boolean"
           },
@@ -309,6 +338,8 @@
           "running",
           "waiting",
           "killed",
+          "live",
+          "kill",
           "idle",
           "overDayCap",
           "lastFinished"

@@ -71,3 +71,15 @@ describe("homeSummary", () => {
     expect(s.needsAction.total).toBe(1);
   });
 });
+
+describe("homeSummary: the top bar's mode and kill switch banner (PRD 12.4 Bar atas)", () => {
+  it("each project says whether it is live and, when stopped, who turned the kill switch on and when (the name from the lookup)", () => {
+    const at = "2026-12-17T07:02:00.000Z";
+    const s = homeSummary({ viewer: "owen", projects: [p("a", { live: true }), p("b", { killed: true, kill: { at, by: "ana" } }), p("c", { killed: true, kill: { at, by: null } })], runs: [], names, now: T });
+    const by = new Map(s.projects.map((x) => [x.id, x]));
+    expect(by.get("a")).toMatchObject({ live: true, kill: null });
+    expect(by.get("b")).toMatchObject({ live: false, kill: { at, byName: "Ana" } });
+    // A switch turned on by the system (no person) names nobody.
+    expect(by.get("c")!.kill).toEqual({ at, byName: null });
+  });
+});
