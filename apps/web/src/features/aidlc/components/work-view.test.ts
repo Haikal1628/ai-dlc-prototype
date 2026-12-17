@@ -1,0 +1,74 @@
+import { createElement as h } from "react";
+import { describe, expect, it } from "vitest";
+import type { RunEvent } from "@starterkit/shared/aidlc/events";
+import { both, html } from "./render.test-util";
+import { WorkBody } from "./work-view";
+
+// See the work, the Software Engineer view (PRD 12.11, 0.59): real events only, text only, plain empty states.
+const T = Date.UTC(2026, 11, 18, 8, 0, 0);
+let seq = 0;
+const ev = (e: Partial<RunEvent> & Pick<RunEvent, "actor" | "kind">): RunEvent =>
+  ({ v: 4, run: 1, seq: ++seq, at: T + seq * 1000, source: "agent", basis: "evidence", title: "", text: "", policyVersion: "p", ...e }) as RunEvent;
+const limits = { ci: { used: 1, max: 2 }, rework: { used: 1, max: 2 }, replan: { used: 0, max: 1 } };
+const steps = [{ key: "request", state: "done" }, { key: "plan", state: "done" }, { key: "planApproval", state: "done" }, { key: "build", state: "current" }, { key: "finalApproval", state: "todo" }, { key: "added", state: "todo" }] as const;
+const body = (events: RunEvent[], o: { practice?: boolean; live?: boolean } = {}) =>
+  h(WorkBody, { actor: "Builder", events, steps, limits, practice: o.practice ?? false, live: o.live ?? false, now: T + 60_000 });
+
+describe("See the work: the Software Engineer view", () => {
+  it("files touched, the change as numbered diff lines, the terminal with exit code and the status bar", () => {
+    seq = 0;
+    const events = [
+      ev({ actor: "Builder", kind: "step", title: "Step started" }),
+      ev({ actor: "Builder", kind: "edit", file: "src/date.js", patch: "@@ -1,2 +1,2 @@\n const a = 1;\n-const b = 2;\n+const b = '<b>3</b>';" }),
+      ev({ actor: "TestAutomation", kind: "edit", file: "tests/acceptance/x.test.js", patch: "@@ -0,0 +1 @@\n+t" }),
+      ev({ actor: "Builder", kind: "step", title: "Code and self-tests pushed (effort medium)", cost: 0.42, ms: 90_000 }),
+      ev({ actor: "CI", kind: "command", source: "system", command: "bun test", exit: 1, ms: 1500, text: "✓ formats a date\n✗ keeps two decimals" }),
+    ];
+    const { en, id } = both(body(events, { live: true }));
+    expect(en).toContain("Code and self-tests pushed (effort medium)");
+    expect(en).toContain(">Live<");
+    expect(en).toContain("src/date.js");
+    expect(en).not.toContain("tests/acceptance/x.test.js"); // another agent's file
+    expect(en).toContain("&lt;b&gt;3&lt;/b&gt;"); // text, never HTML
+    expect(en).not.toContain("<b>3</b>");
+    expect(en).toMatch(/data-line="add"[^>]*>[\s\S]*?>2<[\s\S]*?const b/);
+    expect(en).toContain("Animation of a real edit");
+    expect(en).toContain("bun test");
+    expect(en).toContain("exit 1");
+    expect(en).toContain("✗ keeps two decimals");
+    expect(en).toContain("Fix attempts 1 of 2");
+    expect(en).toContain("$0.42");
+    expect(id).toContain("Percobaan perbaikan 1 dari 2");
+  });
+
+  it("a file without a patch says so with its name; nothing yet says when it fills", () => {
+    seq = 0;
+    const one = html(body([ev({ actor: "Builder", kind: "edit", file: "assets/logo.png" })]));
+    expect(one).toContain("This change has no line view.");
+    expect(one).toContain("assets/logo.png");
+    const none = html(body([]));
+    expect(none).toContain("The change shows here once the agent edits a file.");
+    expect(none).toContain("Commands show here once CI runs the checks on this change.");
+    expect(none).toContain("No file changed yet.");
+    expect(none).toContain("The plan&#x27;s task list shows here");
+  });
+
+  it("a practice run shows the labelled sample in place of real code", () => {
+    seq = 0;
+    const p = html(body([ev({ actor: "Builder", kind: "edit", file: "src/date.js" })], { practice: true }));
+    expect(p).toContain("Sample change: practice runs have no real code.");
+    expect(p).toContain("padStart");
+    // A practice run with no edit at all: the sample still shows in the editor, labelled, and no made-up file is listed.
+    const empty = html(body([], { practice: true }));
+    expect(empty).toContain("Sample change: practice runs have no real code.");
+    expect(empty).toContain("padStart");
+    expect(empty).toContain("No file changed yet.");
+    expect(p).not.toContain("Animation of a real edit"); // a sample is no real edit
+  });
+
+  it("a locked test is marked on the QA Automation view", () => {
+    seq = 0;
+    const q = html(h(WorkBody, { actor: "TestAutomation", events: [ev({ actor: "TestAutomation", kind: "edit", file: "tests/acceptance/x.test.js", patch: "@@ -0,0 +1 @@\n+t" })], steps, limits, practice: false, live: false, now: T }));
+    expect(q).toContain("Locked test");
+  });
+});

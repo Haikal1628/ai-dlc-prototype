@@ -95,6 +95,7 @@
   /* categorical chart palette — fixed order (spec §3.3, CVD-validated) */
   /* the theme glyph (PRD 0.48): the sun and its rays, the moon and its stars; drawing colours, never text or status */
   --sun: #f2a516; --sun-ray: #f5b73b; --moon: #c9d2ff; --moon-star: #ffe9a8;
+  --diff-add: #e7f5ec; --diff-add-ink: #17703a; --diff-del: #fdecec; --diff-del-ink: #b3261e;
   --chart-1: #1a7cf0;
   --chart-2: #e8690c;
   --chart-3: #0f9e86;
@@ -272,6 +273,7 @@
   --on-crit: #1f0a07;
   --code-keyword: #569cd6; --code-string: #ce9178; --code-number: #b5cea8; --code-comment: #7ca668; --code-param: #dcdcaa;
   --sun: #f2a516; --sun-ray: #f5b73b; --moon: #c9d2ff; --moon-star: #ffe9a8;
+  --diff-add: #13291c; --diff-add-ink: #7ad897; --diff-del: #321719; --diff-del-ink: #ff9a94;
   --chart-1: #3a8ff5;
   --chart-2: #d9692a;
   --chart-3: #1a9c86;

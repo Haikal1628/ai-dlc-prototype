@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newRun, type RunState } from "@starterkit/shared/aidlc/run";
-import { decisionBody, deskActor, gateOf, pendingKey, personName } from "./run-page";
+import { decisionBody, deskActor, gateOf, pendingKey, personName, workActor } from "./run-page";
 
 const base = newRun({ id: 5, title: "Fix the date format", text: "Steps to reproduce: 1.", requester: "Owner", at: 0 });
 const at = (r: Partial<RunState>): RunState => ({ ...base, ...r }) as RunState;
@@ -40,6 +40,12 @@ describe("run page: the decision sent to the API", () => {
 describe("run page: activity", () => {
   it("a desk opens the activity of whoever works there; an unknown desk opens nothing", () => {
     expect(deskActor("builder")).toBe("Builder");
+    // See the work (PRD 12.11): only the agents with a coding view open it from the URL; anything else is no view.
+    expect(workActor("Builder")).toBe("Builder");
+    expect(workActor("TestAutomation")).toBe("TestAutomation");
+    expect(workActor("Owner")).toBeNull();
+    expect(workActor("<script>")).toBeNull();
+    expect(workActor(null)).toBeNull();
     expect(deskActor("verified")).toBe("Orchestrator");
     expect(deskActor("nowhere")).toBeNull();
   });

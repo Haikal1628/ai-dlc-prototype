@@ -106,7 +106,7 @@ describe("event schema v3 (the eight agents)", () => {
     ev({ actor: "Designer", kind: "step", title: "Design written" }),
     ev({ actor: "TestAutomation", kind: "step", title: "Tests locked" }),
     ev({ actor: "Security", kind: "step", title: "Security review", security: { counts: { Low: 1, Medium: 1, High: 0, Critical: 0 }, returned: true } }),
-  ];
+  ].map((x) => ({ ...x, event: { ...x.event, v: 3 } })); // written by a v3 engine (the schema is v4 since PRD 0.59)
   it("keeps every v3 line, lists each new agent once, and names it in English and Indonesian", () => {
     expect(V3.every((e) => (e.event as { v: number }).v === 3)).toBe(true);
     const v = activityView(getT("en"), V3, { actor: "", source: "" }, 0);

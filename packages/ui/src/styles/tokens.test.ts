@@ -106,6 +106,8 @@ const TEXT: [string, string][] = [
   // the Create, Edit and Remove intent buttons: ink on their soft fill at rest and on hover
   ["create-ink", "create-soft"], ["create-ink", "create-soft-hover"], ["create-solid-fg", "create-solid"], ["create-solid-fg", "create-solid-hover"], ["edit-ink", "edit-soft"], ["edit-ink", "edit-soft-hover"],
   ["down-ink", "down-soft"], ["down-ink", "down-soft-hover"],
+  // See the work's diff lines (PRD 0.59): the code text and the +/- mark on an added or removed line
+  ["fg", "diff-add"], ["fg", "diff-del"], ["diff-add-ink", "diff-add"], ["diff-del-ink", "diff-del"], ["fg-3", "diff-add"], ["fg-3", "diff-del"],
 ];
 const MARKS: [string, string][] = [
   ...["healthy-mark", "degraded-mark", "down-mark", "progress-mark"].flatMap((m) => [[m, "card"], [m, "sheet"]] as [string, string][]),

@@ -1,0 +1,88 @@
+import type { RunEvent } from "@starterkit/shared/aidlc/events";
+import type { Actor } from "@starterkit/shared/aidlc/run";
+
+/**
+ * See the work (PRD 12.11, 0.59), the Software Engineer and QA Automation views: everything here is read from the run's
+ * real events. The patch is the engine's redacted, capped diff on an edit event (schema v4); a practice run has none, so
+ * its first file shows a fixed sample, always labelled "Practice". Nothing is made up for a real run.
+ */
+export type PatchLine =
+  | { kind: "hunk"; text: string }
+  | { kind: "add"; text: string; new: number }
+  | { kind: "del"; text: string; old: number }
+  | { kind: "ctx"; text: string; old: number; new: number }
+  | { kind: "note"; text: string };
+
+const HEADER = /^(diff --git |index |--- |\+\+\+ |new file mode|deleted file mode|similarity index|rename (from|to) |old mode|new mode)/;
+const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
+
+/** A unified diff as lines, the kind from each line's first character, the numbers from the hunk headers. Text only. */
+export function patchLines(patch: string): PatchLine[] {
+  const out: PatchLine[] = [];
+  let old = 0, now = 0, inHunk = false;
+  for (const line of patch.split(/\r?\n/)) {
+    const h = HUNK.exec(line);
+    if (h) { old = Number(h[1]); now = Number(h[2]); inHunk = true; out.push({ kind: "hunk", text: line }); continue; }
+    if (!inHunk) { if (!HEADER.test(line) && line.trim()) out.push({ kind: "note", text: line }); continue; }
+    const c = line[0];
+    if (c === "+") out.push({ kind: "add", text: line.slice(1), new: now++ });
+    else if (c === "-") out.push({ kind: "del", text: line.slice(1), old: old++ });
+    else if (c === " ") out.push({ kind: "ctx", text: line.slice(1), old: old++, new: now++ });
+    else if (line === "") continue;
+    else if (HEADER.test(line)) inHunk = false;
+    else out.push({ kind: "note", text: line });
+  }
+  return out;
+}
+
+/** The sample a practice run shows in place of a real change (labelled "Practice" wherever it appears). */
+export const PRACTICE_PATCH = [
+  "@@ -1,4 +1,5 @@",
+  " export function formatDate(d) {",
+  "-  return d.toISOString();",
+  "+  const pad = (n) => String(n).padStart(2, \"0\");",
+  "+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;",
+  " }",
+].join("\n");
+
+export type WorkFile = { file: string; patch: string | undefined; change: "added" | "changed" | null; locked: boolean; at: number; practice?: true };
+
+/**
+ * The files one agent touched, in the order it first touched them, each with its latest change. A file the QA
+ * Automation Engineer wrote is a locked acceptance test (the gate lets it write nowhere else).
+ */
+export function workFiles(events: readonly RunEvent[], actor: Actor, o: { practice?: boolean } = {}): WorkFile[] {
+  const files = new Map<string, WorkFile>();
+  for (const e of events) {
+    if (e.actor !== actor || e.kind !== "edit" || !e.file) continue;
+    const change = e.patch == null ? null : /^new file mode/m.test(e.patch) ? "added" : "changed";
+    files.set(e.file, { file: e.file, patch: e.patch, change, locked: actor === "TestAutomation", at: e.at });
+  }
+  const list = [...files.values()];
+  if (o.practice && list.length && list.every((f) => f.patch === undefined)) list[0] = { ...list[0]!, patch: PRACTICE_PATCH, change: "changed", practice: true };
+  return list;
+}
+
+export type WorkCommand = { seq: number; command: string; exit: number | undefined; ms: number | undefined; lines: string[]; at: number };
+/** What the system ran on the change (CI), in order, each with its exit code, time and the last 20 lines of output. */
+export function workCommands(events: readonly RunEvent[]): WorkCommand[] {
+  return events.filter((e) => e.kind === "command" && e.command).map((e) => ({
+    seq: e.seq, command: e.command!, exit: e.exit, ms: e.ms, at: e.at,
+    lines: e.text.split(/\r?\n/).filter((l, i, all) => l !== "" || i < all.length - 1).slice(-20),
+  }));
+}
+
+export type WorkStatus = { startedAt: number; ms: number; cost: number; headline: string | null; lastAt: number };
+/** The status bar: when the agent started, the time and cost of its own events, its latest step, its last event. */
+export function workStatus(events: readonly RunEvent[], actor: Actor): WorkStatus | null {
+  const own = events.filter((e) => e.actor === actor);
+  if (!own.length) return null;
+  const steps = own.filter((e) => e.kind === "step" && e.title !== "Step started");
+  return {
+    startedAt: own[0]!.at,
+    ms: own.reduce((n, e) => n + (e.ms ?? 0), 0),
+    cost: own.reduce((n, e) => n + (e.cost ?? 0), 0),
+    headline: steps.at(-1)?.title ?? null,
+    lastAt: own.at(-1)!.at,
+  };
+}

@@ -49,6 +49,7 @@
   --color-on-crit: var(--on-crit);
   --color-code-keyword: var(--code-keyword); --color-code-string: var(--code-string); --color-code-number: var(--code-number);
   --color-code-comment: var(--code-comment); --color-code-param: var(--code-param);
+  --color-diff-add: var(--diff-add); --color-diff-add-ink: var(--diff-add-ink); --color-diff-del: var(--diff-del); --color-diff-del-ink: var(--diff-del-ink);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);

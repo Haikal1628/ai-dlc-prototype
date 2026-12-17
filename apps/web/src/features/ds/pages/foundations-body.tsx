@@ -47,6 +47,9 @@ const COLOURS = [
   // SqlEditor's syntax colours (text on the field, design-system §5.12)
   { name: "code-keyword", cls: "bg-code-keyword" }, { name: "code-string", cls: "bg-code-string" }, { name: "code-number", cls: "bg-code-number" },
   { name: "code-comment", cls: "bg-code-comment" }, { name: "code-param", cls: "bg-code-param" },
+  // See the work's diff lines (PRD 0.59): an added and a removed line's fill, and its +/- mark
+  { name: "diff-add", cls: "bg-diff-add" }, { name: "diff-add-ink", cls: "bg-diff-add-ink" },
+  { name: "diff-del", cls: "bg-diff-del" }, { name: "diff-del-ink", cls: "bg-diff-del-ink" },
 ] as const;
 const TYPE = [
   { name: "display 32/40", cls: "text-display", sample: "1,284" }, { name: "title-1 22/28", cls: "text-title-1", sample: "Users" },

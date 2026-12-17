@@ -26,5 +26,10 @@ export function pendingKey(r: RunState, gate: Gate, choice: string, reason: stri
 const DESK_ACTOR: Record<string, Actor> = { owner: "Owner", planner: "Planner", builder: "Builder", ci: "CI", qa: "QA", verified: "Orchestrator", approver: "Approver" };
 export const deskActor = (desk: string): Actor | null => DESK_ACTOR[desk] ?? null;
 
+/** The agents whose See the work view is the coding view (PRD 12.11), read from the URL's `work`; anything else is none. */
+const WORK_ACTORS = ["Builder", "TestAutomation"] as const;
+export type WorkActor = (typeof WORK_ACTORS)[number];
+export const workActor = (x: string | null): WorkActor | null => (WORK_ACTORS as readonly string[]).includes(x ?? "") ? (x as WorkActor) : null;
+
 /** An event's person as the API stores it can be a user id; the events carry no names yet, so an id is never shown. */
 export const personName = (p?: string): string | undefined => (p && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(p) ? p : undefined);

@@ -49,6 +49,8 @@ export {
   UserIcon as PersonIcon, // Less text (PRD 0.57): a person, in a count or an actor kind
   BotIcon as AgentIcon, // Less text (PRD 0.57): an AI agent, in a count or an actor kind
   ComputerIcon as SystemIcon, // Less text (PRD 0.57): the system as an actor kind
+  LockIcon, // See the work (PRD 0.59): a locked acceptance test
+  SourceCodeIcon as CodeIcon, // See the work: the change view
   Activity01Icon as ActivityIcon,
   BulbIcon as InsightIcon,
   GitBranchIcon as BranchIcon, // Git branch of a repository (Fleet Working on, Projects, Activity review)

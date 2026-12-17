@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import type { RunEvent } from "@starterkit/shared/aidlc/events";
+import { PRACTICE_PATCH, patchLines, workCommands, workFiles, workStatus } from "./work-model";
+
+// See the work (PRD 12.11, 0.59): what the Software Engineer and QA Automation views read from the run's real events.
+const T = Date.UTC(2026, 11, 18, 8, 0, 0);
+let seq = 0;
+const ev = (e: Partial<RunEvent> & Pick<RunEvent, "actor" | "kind">): RunEvent =>
+  ({ v: 4, run: 1, seq: ++seq, at: T + seq * 1000, source: "agent", basis: "evidence", title: "", text: "", policyVersion: "p", ...e }) as RunEvent;
+
+const PATCH = [
+  "diff --git a/src/date.js b/src/date.js",
+  "index 1111111..2222222 100644",
+  "--- a/src/date.js",
+  "+++ b/src/date.js",
+  "@@ -3,3 +3,4 @@ export function fmt(d) {",
+  "   const y = d.getFullYear();",
+  "-  return `${y}`;",
+  "+  const m = d.getMonth() + 1;",
+  "+  return `${y}-${m}`;",
+  " }",
+  "\\ No newline at end of file",
+].join("\n");
+
+describe("patchLines: a unified diff as lines, coloured by their first character, numbered from the hunk", () => {
+  it("drops the file headers, keeps the hunk line, and numbers old and new lines from the hunk", () => {
+    const lines = patchLines(PATCH);
+    expect(lines.map((l) => l.kind)).toEqual(["hunk", "ctx", "del", "add", "add", "ctx", "note"]);
+    expect(lines[1]).toEqual({ kind: "ctx", text: "  const y = d.getFullYear();", old: 3, new: 3 });
+    expect(lines[2]).toEqual({ kind: "del", text: "  return `${y}`;", old: 4 });
+    expect(lines[3]).toEqual({ kind: "add", text: "  const m = d.getMonth() + 1;", new: 4 });
+    expect(lines[4]).toEqual({ kind: "add", text: "  return `${y}-${m}`;", new: 5 });
+    expect(lines[5]).toEqual({ kind: "ctx", text: "}", old: 5, new: 6 });
+  });
+  it("keeps the engine's cut line as a note, and text that looks like HTML stays text", () => {
+    const lines = patchLines("@@ -0,0 +1,2 @@\n+<img src=x onerror=alert(1)>\n+ok\ncut at 4,000 characters, the full change is in the branch");
+    expect(lines[1]).toEqual({ kind: "add", text: "<img src=x onerror=alert(1)>", new: 1 });
+    expect(lines.at(-1)).toEqual({ kind: "note", text: "cut at 4,000 characters, the full change is in the branch" });
+  });
+});
+
+describe("workFiles: the files one agent touched, in the order first touched, the latest change of each", () => {
+  it("added or changed from the patch, unknown without one; a QA Automation file is a locked test", () => {
+    seq = 0;
+    const events = [
+      ev({ actor: "Builder", kind: "edit", file: "src/date.js", patch: "@@ -1 +1 @@\n-a\n+b" }),
+      ev({ actor: "Builder", kind: "edit", file: "src/new.js", patch: "diff --git a/src/new.js b/src/new.js\nnew file mode 100644\n@@ -0,0 +1 @@\n+x" }),
+      ev({ actor: "Builder", kind: "edit", file: "src/date.js", patch: "@@ -1 +1 @@\n-b\n+c" }),
+      ev({ actor: "Builder", kind: "edit", file: "assets/logo.png" }),
+      ev({ actor: "TestAutomation", kind: "edit", file: "tests/acceptance/date.test.js", patch: "@@ -0,0 +1 @@\n+t" }),
+    ];
+    expect(workFiles(events, "Builder")).toEqual([
+      { file: "src/date.js", patch: "@@ -1 +1 @@\n-b\n+c", change: "changed", locked: false, at: T + 3000 },
+      { file: "src/new.js", patch: expect.stringContaining("new file mode"), change: "added", locked: false, at: T + 2000 },
+      { file: "assets/logo.png", patch: undefined, change: null, locked: false, at: T + 4000 },
+    ]);
+    expect(workFiles(events, "TestAutomation")[0]).toMatchObject({ file: "tests/acceptance/date.test.js", locked: true });
+  });
+  it("a practice run's edits have no patch: the first file gets the labelled sample, never on a real run", () => {
+    seq = 0;
+    const events = [ev({ actor: "Builder", kind: "edit", file: "src/date.js" })];
+    expect(workFiles(events, "Builder", { practice: true })[0]).toMatchObject({ file: "src/date.js", patch: PRACTICE_PATCH, practice: true });
+    expect(workFiles(events, "Builder")[0]!.patch).toBeUndefined();
+  });
+});
+
+describe("workCommands: what the system ran, with exit code, time and the last 20 lines", () => {
+  it("in order, the output cut to its last 20 lines", () => {
+    seq = 0;
+    const out = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join("\n");
+    const cmds = workCommands([ev({ actor: "CI", kind: "command", command: "bun test", exit: 1, ms: 1200, text: out }), ev({ actor: "Builder", kind: "step", title: "x" })]);
+    expect(cmds).toHaveLength(1);
+    expect(cmds[0]).toMatchObject({ command: "bun test", exit: 1, ms: 1200 });
+    expect(cmds[0]!.lines).toHaveLength(20);
+    expect(cmds[0]!.lines[0]).toBe("line 11");
+    expect(cmds[0]!.lines.at(-1)).toBe("line 30");
+  });
+});
+
+describe("workStatus: the status bar from the agent's own events", () => {
+  it("started, time spent and cost summed, the latest headline, the last event's time", () => {
+    seq = 0;
+    const events = [
+      ev({ actor: "Builder", kind: "step", title: "Step started" }),
+      ev({ actor: "Orchestrator", kind: "gate", title: "Gate passed", source: "system" }),
+      ev({ actor: "Builder", kind: "step", title: "Code and self-tests pushed", cost: 0.42, ms: 60_000 }),
+      ev({ actor: "Builder", kind: "edit", file: "src/a.js" }),
+    ];
+    expect(workStatus(events, "Builder")).toEqual({ startedAt: T + 1000, ms: 60_000, cost: 0.42, headline: "Code and self-tests pushed", lastAt: T + 4000 });
+    expect(workStatus([], "Builder")).toBeNull();
+  });
+});

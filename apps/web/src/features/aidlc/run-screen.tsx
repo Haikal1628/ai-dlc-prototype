@@ -1,4 +1,5 @@
 "use client";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -24,7 +25,7 @@ import { useT } from "./i18n/lang";
 import type { Gate } from "./localize";
 import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
-import { decisionBody, deskActor, gateOf, pendingKey, personName } from "./run-page";
+import { decisionBody, deskActor, gateOf, pendingKey, personName, workActor } from "./run-page";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { useNow } from "./store";
 import { useAidlcActivity } from "./use-activity";
@@ -72,6 +73,9 @@ export function AidlcRunScreen({ id }: { id: string }) {
   return <RunDetail space={place.data.spaceId} id={id} />;
 }
 
+// See the work loads on demand: no route's first load carries the view (PRD 0.59, budget headroom about 1 KB).
+const WorkDialog = dynamic(() => import("./components/work-dialog"), { ssr: false });
+
 function RunDetail({ space, id }: { space: string; id: string }) {
   const t = useT();
   const now = useNow();
@@ -116,9 +120,23 @@ function RunDetail({ space, id }: { space: string; id: string }) {
     const actor = deskActor(desk);
     if (!actor) return;
     const next = new URLSearchParams(search.toString());
+    // See the work (PRD 12.11): the Software Engineer's desk opens its coding view; the other desks keep their Activity
+    // until their slices land. In the URL, so the view is shareable and Back closes it.
+    if (workActor(actor)) {
+      next.set("work", actor);
+      router.push(`${pathname}?${next.toString()}`, { scroll: false });
+      return;
+    }
     next.set("actor", actor);
     router.replace(`${pathname}?${next.toString()}#activity`, { scroll: false });
     document.getElementById("activity")?.scrollIntoView({ block: "start" });
+  };
+  const work = workActor(search.get("work"));
+  const closeWork = () => {
+    const next = new URLSearchParams(search.toString());
+    next.delete("work");
+    const qs = next.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
   const openDecision = () => document.getElementById("decision")?.scrollIntoView({ block: "start" });
 
@@ -194,6 +212,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           {activity.truncated && <p className="m-0 text-caption text-fg-3">{t("run.activityCut")}</p>}
         </Panel>
       </section>
+      {work && <WorkDialog space={space} id={id} run={run} actor={work} practice={d.source === "simulation"} onClose={closeWork} />}
     </div>
   );
 }
