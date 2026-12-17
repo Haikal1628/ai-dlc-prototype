@@ -30,3 +30,6 @@ export function dueWords(t: T, dueAt: number | null, now: number): { text: strin
   if (dueAt == null) return { text: t("dec.noDue"), late: false };
   return dueAt >= now ? { text: t("dec.due", { in: durText(t, dueAt - now) }), late: false } : { text: t("dec.overdue", { by: durText(t, now - dueAt) }), late: true };
 }
+
+/** The row's button: a question is answered on the spot, every other decision is opened (mockup menu-lima). */
+export const actionWords = (t: T, kind: string): string => (kind === "answer" ? t("dec.answer") : t("dec.open"));

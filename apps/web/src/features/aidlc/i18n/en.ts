@@ -700,6 +700,8 @@ export const en = {
   "dec.choice.parked.replan": "Made a new plan",
   "dec.choice.parked.close": "Closed",
   "dec.open": "Open",
+  "dec.answer": "Answer",
+  "dec.answerLabel": "Answer the question on request #{n}: {title}",
   "dec.openLabel": "Open request #{n}: {title}",
   "dec.alsoPool": "Also: {names}",
   "dec.onlyYou": "Only you",

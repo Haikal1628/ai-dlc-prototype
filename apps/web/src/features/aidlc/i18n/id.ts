@@ -698,6 +698,8 @@ export const id: Record<keyof typeof en, string> = {
   "dec.choice.parked.replan": "Dibuat rencana baru",
   "dec.choice.parked.close": "Ditutup",
   "dec.open": "Buka",
+  "dec.answer": "Jawab",
+  "dec.answerLabel": "Jawab pertanyaan pada request #{n}: {title}",
   "dec.openLabel": "Buka request #{n}: {title}",
   "dec.alsoPool": "Juga: {names}",
   "dec.onlyYou": "Hanya Anda",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildReady, ciResult, intakeDone, newRun, planReady, qaResult, triaged, withBaseline, type RunState } from "@starterkit/shared/aidlc/run";
 import { getT } from "./i18n";
-import { aboutWords, choiceWords, dueWords, kindWords } from "./lists-model";
+import { aboutWords, actionWords, choiceWords, dueWords, kindWords } from "./lists-model";
 
 /** The Decisions and Requests pages (PRD 12.4): every word a row shows, in English and Indonesian, from codes only. */
 const T = 1_800_000_000_000, H = 3_600_000, M = { cost: 0.5, ms: 1000 };
@@ -29,6 +29,14 @@ describe("Indonesian (design note 4)", () => {
     for (const [k, c] of [["g1", "approve"], ["g1", "change"], ["g2", "rework"], ["answer", "answer"], ["parked", "resume"], ["parked", "replan"], ["parked", "close"]] as const)
       expect(choiceWords(id, k, c), `${k}.${c}`).not.toBe(choiceWords(en, k, c));
     expect(dueWords(id, T + 2 * H, T).text).not.toBe(dueWords(en, T + 2 * H, T).text);
+  });
+});
+
+describe("actionWords", () => {
+  it("a question row answers on the spot; every other row opens (mockup menu-lima)", () => {
+    expect(actionWords(en, "answer")).toBe("Answer");
+    for (const k of ["g1", "g2", "parked"] as const) expect(actionWords(en, k)).toBe("Open");
+    expect(actionWords(id, "answer")).not.toBe(actionWords(en, "answer"));
   });
 });
 

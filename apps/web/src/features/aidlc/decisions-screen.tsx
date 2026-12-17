@@ -16,7 +16,7 @@ import { withCounts } from "@/lib/shared/table-state";
 import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
 import { lineWords } from "./localize";
-import { aboutWords, choiceWords, dueWords, kindWords, type DecisionKind } from "./lists-model";
+import { aboutWords, actionWords, choiceWords, dueWords, kindWords, type DecisionKind } from "./lists-model";
 import { useBar } from "./top-bar";
 import { decisionHref } from "./top-bar-model";
 
@@ -54,7 +54,7 @@ function decisionColumns(t: T, tab: Tab): Column<AidlcDecisionRowDto>[] {
         : (r.pool.length ? r.pool.join(", ") : t("dec.nobody"))}</span>
     ) }]),
     { key: "open", header: t("dec.col.open"), mobile: "hidden", hideable: false, cell: (r) => (
-      <Button asChild variant="link" size="sm"><Link href={decisionHref(r.runId)} aria-label={t("dec.openLabel", { n: r.number, title: r.title })}>{t("dec.open")}<Icon icon={ArrowRightIcon} /></Link></Button>
+      <Button asChild variant="link" size="sm"><Link href={decisionHref(r.runId)} aria-label={t(r.kind === "answer" ? "dec.answerLabel" : "dec.openLabel", { n: r.number, title: r.title })}>{actionWords(t, r.kind)}<Icon icon={ArrowRightIcon} /></Link></Button>
     ) },
   ];
 }
