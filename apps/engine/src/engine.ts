@@ -5,7 +5,7 @@ import { projectProblem, viewerFor, type Act, type Project } from "@starterkit/s
 import { ARTIFACTS, makeEvent, runDir, type EventInput, type EventKind, type RunEvent } from "@starterkit/shared/aidlc/events";
 import {
   POLICY, answerQuestion, askQuestion, budgetStop, effectApplied, effectRefused, humanReview, decisionProblem, withBaseline, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
-  kill, lockedTestsNamed, newRun, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
+  kill, lockedTestsNamed, mergeConflicted, newRun, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
 } from "@starterkit/shared/aidlc/run";
 import type { Agents, QaOut } from "./agents";
 import { BudgetStop } from "./agents";
@@ -372,6 +372,28 @@ export class Engine {
       s.run = effectApplied(s.run, { kind: "start", sha: base }, now);
       return this.save(s, "request");
     }
+    if (a.kind === "rebase") {
+      // After a merge conflict (PRD 0.17 section 7): the branch starts again from the latest main, with the run's own files
+      // (its .aidlc folder and the acceptance tests it added) carried over; the change itself is built again.
+      const ref = `refs/heads/${branch(id)}`;
+      const old = (await sh(["git", "rev-parse", "--verify", "--quiet", ref], this.o.dir)).out.trim();
+      const main = (await git(this.o.dir, "rev-parse", "main")).out.trim();
+      if (old && (await git(this.o.dir, "merge-base", "main", old)).out.trim() !== main) {
+        const cfg = await readProject(this.o.dir);
+        const from = (await git(this.o.dir, "merge-base", "main", old)).out.trim();
+        const own = (await git(this.o.dir, "diff", "--name-only", "--diff-filter=AM", from, old, "--", runDir(id), ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter(Boolean);
+        await this.checkout("main");
+        await git(this.o.dir, "checkout", "-q", "-B", branch(id), "main");
+        if (own.length) {
+          await git(this.o.dir, "checkout", old, "--", ...own);
+          await git(this.o.dir, ...ORCHESTRATOR, "commit", "-q", "-m", `Run ${id}: restarted from main`);
+        }
+      }
+      s.base = main;
+      s.head = s.lockedAt = await head(this.o.dir);
+      s.run = effectApplied(s.run, { kind: "rebase", sha: main }, now);
+      return this.save(s, "branch restarted");
+    }
     if (a.kind === "lock") {
       const gb = this.file(id, ARTIFACTS.goalBaseline);
       const inGit = existsSync(gb) ? sha256(readFileSync(gb)) : "missing";
@@ -396,6 +418,15 @@ export class Engine {
       s.run = effectRefused(s.run, `Commits after the approved one (${a.sha!.slice(0, 7)}..${tip.slice(0, 7)}) changed ${moved.join(", ")}.`, now);
       return this.save(s, "G2 approval not applied");
     }
+    // A change that no longer fits main (another run merged the same lines first) is never half merged: merge-tree tries
+    // the merge without touching main or the working copy, and a conflict parks the run (PRD 0.17 section 7).
+    const trial = await sh(["git", "merge-tree", "--write-tree", "--name-only", "--no-messages", "main", tip], this.o.dir);
+    if (trial.exit === 1) {
+      const files = trial.out.trim().split(/\r?\n/).slice(1).filter(Boolean);
+      s.run = mergeConflicted(s.run, files, now);
+      return this.save(s, "merge conflict");
+    }
+    if (trial.exit !== 0) throw new Error(`git merge-tree failed (${trial.exit}).`);
     await git(this.o.dir, "checkout", "-q", "main");
     await git(this.o.dir, ...ORCHESTRATOR, "merge", "-q", "--no-ff", "-m", `Merge run ${id}: ${s.run.title}`, branch(id));
     const merged = await head(this.o.dir);

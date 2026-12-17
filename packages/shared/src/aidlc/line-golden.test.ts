@@ -458,6 +458,28 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "attempts": "No agent works on this run until the project Admin resumes it.",
       "next": "The project Admin decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
+  },
+  "parked mergeConflict": {
+    "line": "Parked: This change clashes with another run that is already in the app. Waiting on a Tech Lead. Last event 3 h ago.",
+    "card": {
+      "what": "This change clashes with another run that is already in the app.",
+      "cause": "The reason the engine gave.",
+      "causedBy": "system",
+      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "attempts": "A clash is never resolved on its own; main stays as it was until a person decides.",
+      "next": "An Approver decides: resume with the limits reset, or close the run."
+    }
+  },
+  "parked mergeConflict escalated full": {
+    "line": "Parked: This change clashes with another run that is already in the app. Waiting on a Tech Lead. Last event 3 h ago.",
+    "card": {
+      "what": "This change clashes with another run that is already in the app.",
+      "cause": "The reason the engine gave.",
+      "causedBy": "system",
+      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "attempts": "A clash is never resolved on its own; main stays as it was until a person decides.",
+      "next": "An Approver decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
+    }
   }
 };
 

@@ -16,7 +16,7 @@ export type Recommendation = { choice: "approve" | "resume" | "replan"; because:
 
 const CHECK_KEYS: readonly (keyof G2Checks)[] = ["ci", "qaAllMet", "safety", "lockedUnchanged", "configUnchanged"];
 const RESUME: readonly string[] = ["inconclusive", "changed", "g1Timeout", "g2Timeout", "questionTimeout"];
-const REPLAN: readonly string[] = ["qaLimit", "reworkRequestLimit"];
+const REPLAN: readonly string[] = ["qaLimit", "reworkRequestLimit", "mergeConflict"];
 
 export function recommend(i: { gate: RecommendGate; run: RunState; checks?: Partial<G2Checks> | null; policy?: Policy }): Recommendation | null {
   const { gate, run: r, policy = POLICY } = i;

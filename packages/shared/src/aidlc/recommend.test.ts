@@ -42,6 +42,11 @@ describe("recommend: a parked run, by its cause", () => {
     expect(parked("qaLimit", { replans: 1 })).toEqual({ choice: null, because: "noReplanLeft" });
     expect(parked("qaLimit", { path: "light" })).toEqual({ choice: null, because: "noReplanLeft" });
   });
+  it("a merge conflict: a new plan from the latest main while one is left, else no recommendation (PRD 12.13 item 6)", () => {
+    expect(parked("mergeConflict")).toEqual({ choice: "replan", because: "replanFresh" });
+    expect(parked("mergeConflict", { replans: 1 })).toEqual({ choice: null, because: "noReplanLeft" });
+    expect(parked("mergeConflict", { path: "light" })).toEqual({ choice: null, because: "noReplanLeft" });
+  });
   it("an unclear verdict, a changed run and a timeout: resume", () => {
     for (const c of ["inconclusive", "changed", "g1Timeout", "g2Timeout", "questionTimeout"] as const) expect(parked(c)).toEqual({ choice: "resume", because: "resumeRetry" });
   });

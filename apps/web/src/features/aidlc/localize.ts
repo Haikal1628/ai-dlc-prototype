@@ -74,7 +74,7 @@ function attemptsWords(t: T, a: AttemptsCode): string {
     case "ci": return t("attempts.ci", { used: a.used, max: a.max, left: left(a.used, a.max), total: a.total });
     case "qa": return t("attempts.qa", { reworks: a.reworks, rework: a.rework, replans: a.replans, replan: a.replan });
     case "reworkRequest": return t("attempts.reworkRequest", { reworks: a.reworks, rework: a.rework });
-    case "gate": case "budget": case "changed": return t(`attempts.${a.kind}`);
+    case "gate": case "budget": case "changed": case "mergeConflict": return t(`attempts.${a.kind}`);
     case "systemStop": case "timeout": return t(`attempts.${a.kind}`, { actor: t.actor("Admin") });
     case "default": return t("attempts.default", { reworks: a.reworks, rework: a.rework, left: left(a.reworks, a.rework), ci: a.ci, ciMax: a.ciMax });
   }

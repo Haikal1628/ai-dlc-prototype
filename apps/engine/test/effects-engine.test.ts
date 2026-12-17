@@ -124,6 +124,60 @@ describe("Option A: the worker applies decisions made in the store", () => {
   });
 });
 
+/**
+ * PRD 0.17 section 7, "Bentrok saat merge": two runs change the same file; the first merges, the second's change no longer
+ * fits main. main is never touched, nothing is half merged, the G2 approval lapses and the run parks (mergeConflict) with a
+ * card; trying again restarts the run's branch from the latest main, keeping the run's own files.
+ */
+describe("merge conflict: two runs change the same file", () => {
+  const OTHER = {
+    "src/farewell.ts": "export function farewell(name: string): string {\n  return `See you, ${name}`;\n}\n",
+    "test/farewell.test.ts": 'import { expect, test } from "bun:test";\nimport { farewell } from "../src/farewell";\n\ntest("says see you by name", () => {\n  expect(farewell("Ana")).toBe("See you, Ana");\n});\n',
+  };
+  async function twoRuns(name: string) {
+    const { dir, store, engine } = await setup(name);
+    const second = new Engine({ dir, home: `${dir}-home`, agents: stubAgents({ good: OTHER }), store });
+    await apiSubmit(store, 1);
+    await apiSubmit(store, 2);
+    await engine.advance(1);
+    expect((await second.advance(2)).stage).toBe("verified");
+    await apiDecide(store, 1, (r) => decideG2(r, DIMAS, "approve", "Evidence read", Date.now()));
+    await apiDecide(store, 2, (r) => decideG2(r, DIMAS, "approve", "Evidence read", Date.now()));
+    expect((await engine.advance(1)).stage).toBe("merged");
+    return { dir, store, second };
+  }
+
+  test("the second run parks with mergeConflict and a card; main and the working copy are untouched", async () => {
+    const { dir, store, second } = await twoRuns("fx-conflict");
+    const main = (await git(dir, "rev-parse", "main")).out.trim();
+    const r = await second.advance(2);
+    expect(r).toMatchObject({ stage: "parked", parkCause: "mergeConflict", applying: null });
+    expect((await git(dir, "rev-parse", "main")).out.trim()).toBe(main);
+    expect((await git(dir, "status", "--porcelain")).out.trim()).toBe("");
+    expect((await git(dir, "show", "main:src/farewell.ts")).out).toMatch(/Goodbye/);
+    const ev = (await store.events(2)).events;
+    expect(ev.at(-2)).toMatchObject({ title: "G2 approval not applied" });
+    expect(ev.at(-1)!.card).toMatchObject({ what: "This change clashes with another run that is already in the app.", causedBy: "system" });
+    expect(ev.at(-1)!.card!.cause).toMatch(/src\/farewell\.ts/);
+  });
+
+  test("trying again restarts the branch from the latest main, keeps the run's files, and can merge after a new G2", async () => {
+    const { dir, store, second } = await twoRuns("fx-conflict-again");
+    await second.advance(2);
+    await apiDecide(store, 2, (x) => decideParked(x, DIMAS, "resume", "Build it again on the new version.", Date.now()));
+    expect((await store.load(2))!.run).toMatchObject({ stage: "building", applying: { kind: "rebase" } });
+    const r = await second.advance(2);
+    expect(r.stage).toBe("verified");
+    expect(await titles(store, 2)).toContain("Run branch restarted from main");
+    const main = (await git(dir, "rev-parse", "main")).out.trim();
+    expect((await git(dir, "merge-base", "main", "aidlc/run-2")).out.trim()).toBe(main);
+    expect((await git(dir, "show", `aidlc/run-2:${runDir(2)}${ARTIFACTS.request}`)).out).toContain("Requested by Rina.");
+    await apiDecide(store, 2, (x) => decideG2(x, DIMAS, "approve", "Evidence read again", Date.now()));
+    expect((await second.advance(2)).stage).toBe("merged");
+    expect((await git(dir, "show", "main:src/farewell.ts")).out).toMatch(/See you/);
+  });
+});
+
 describe("step: one unit of work per worker job (WB 5)", () => {
   test("each step makes one transition and is saved; stepping until no more work ends where advance ends", async () => {
     const { store, engine } = await setup("fx-step");

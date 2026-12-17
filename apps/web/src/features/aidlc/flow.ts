@@ -163,6 +163,7 @@ function effectOf(v: unknown): Effect | null {
   const e = v as { kind?: unknown; version?: unknown; sha?: unknown; by?: unknown };
   const by = typeof e.by === "string" ? str(e.by, 80) : "";
   if (e.kind === "start") return { kind: "start" };
+  if (e.kind === "rebase") return { kind: "rebase" };
   if (e.kind === "lock" && by) return { kind: "lock", version: typeof e.version === "string" ? str(e.version, 80) : null, by };
   if (e.kind === "merge" && by) return { kind: "merge", sha: typeof e.sha === "string" ? str(e.sha, 80) : null, by };
   return null;

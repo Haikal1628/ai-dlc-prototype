@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildReady, ciResult, decideG1, decideG2, decideParked, decisionProblem, effectApplied, effectRefused, intakeDone, newRun, planReady, qaResult, status,
+  buildReady, ciResult, decideG1, decideG2, decideParked, decisionProblem, effectApplied, effectRefused, intakeDone, mergeConflicted, newRun, planReady, qaResult, status,
   triaged, withBaseline, withReviewSha, type RunState, type Viewer,
 } from "./run";
 
@@ -80,6 +80,39 @@ describe("G2: approved now, merged by the worker", () => {
     expect(r.log.at(-1)!.card!.next).toMatch(/^An Approver decides/);
     const back = decideParked(r, EKO, "resume", "Check it again.", T + 2)!;
     expect(back).toMatchObject({ stage: "ci", verdict: null });
+  });
+});
+
+describe("merge conflict (PRD 0.17 section 7): the change no longer fits main", () => {
+  const conflicted = (t = FULL) => mergeConflicted(decideG2(verified(t), DIMAS, "approve", "", T)!, ["src/farewell.ts"], T + 1);
+  it("parks with mergeConflict for an Approver: the G2 approval lapses, marked not applied, with the clashing files", () => {
+    const r = conflicted();
+    expect(r).toMatchObject({ stage: "parked", parkCause: "mergeConflict", applying: null });
+    expect(r.log.at(-2)).toMatchObject({ actor: "Orchestrator", title: "G2 approval not applied" });
+    const card = r.log.at(-1)!.card!;
+    expect(card).toMatchObject({ what: "This change clashes with another run that is already in the app.", causedBy: "system" });
+    expect(card.cause).toMatch(/Dimas approved G2.*src\/farewell\.ts/);
+    expect(card.next).toMatch(/^An Approver decides/);
+  });
+  it("only a pending merge can conflict", () => {
+    const r = verified();
+    expect(mergeConflicted(r, ["src/farewell.ts"], T)).toBe(r);
+  });
+  it("try again: back to building on a branch restarted from the latest main", () => {
+    const back = decideParked(conflicted(), EKO, "resume", "Build it on the new version.", T + 2)!;
+    expect(back).toMatchObject({ stage: "building", applying: { kind: "rebase" }, verdict: null });
+    expect(status(back).label).toBe("Applying the decision: restarting the run branch from main");
+  });
+  it("a new plan: back to planning, also from the latest main", () => {
+    expect(decideParked(conflicted(), EKO, "replan", "Plan it again.", T + 2)).toMatchObject({ stage: "planning", applying: { kind: "rebase" } });
+  });
+  it("closing applies nothing", () => {
+    expect(decideParked(conflicted(), EKO, "close", "Not needed now.", T + 2)).toMatchObject({ stage: "rejected", applying: null });
+  });
+  it("applied: the restart is its own Orchestrator event", () => {
+    const r = effectApplied(decideParked(conflicted(), EKO, "resume", "Again.", T + 2)!, { kind: "rebase", sha: HEAD }, T + 3);
+    expect(r).toMatchObject({ stage: "building", applying: null });
+    expect(r.log.at(-1)).toMatchObject({ actor: "Orchestrator", title: "Run branch restarted from main", text: `aidlc/run-1 from main at ${HEAD.slice(0, 7)}; the run's own files kept.` });
   });
 });
 

@@ -20,16 +20,17 @@ export type Risk = "High" | "Medium" | "Low";
 export type Verdict = "PASS" | "FAIL" | "INCONCLUSIVE" | "BLOCKED";
 export const VERDICTS: readonly Verdict[] = ["PASS", "FAIL", "INCONCLUSIVE", "BLOCKED"];
 /** `gate`: the deterministic gate refused an agent's change (paths, locked tests, diff size, an agent commit). */
-export type ParkCause = "ciLimit" | "qaLimit" | "reworkRequestLimit" | "inconclusive" | "blocked" | "g1Timeout" | "gate" | "questionTimeout" | "g2Timeout" | "budget" | "changed" | SystemStop;
+export type ParkCause = "ciLimit" | "qaLimit" | "reworkRequestLimit" | "inconclusive" | "blocked" | "g1Timeout" | "gate" | "questionTimeout" | "g2Timeout" | "budget" | "changed" | "mergeConflict" | SystemStop;
 /** Why the worker cannot move a run on (design ruling on WB 5, no silent skips): parked for the project Admin. */
 export type SystemStop = "repoMissing" | "liveOff" | "killSwitch";
-export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkRequestLimit", "inconclusive", "blocked", "g1Timeout", "gate", "questionTimeout", "g2Timeout", "budget", "changed", "repoMissing", "liveOff", "killSwitch"];
+export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkRequestLimit", "inconclusive", "blocked", "g1Timeout", "gate", "questionTimeout", "g2Timeout", "budget", "changed", "mergeConflict", "repoMissing", "liveOff", "killSwitch"];
 /**
  * A decision's git effect the worker still has to apply (design ruling on WB 4, Option A): create the run branch for a run
  * made outside the engine, lock the acceptance tests after G1 (on the approved Goal Baseline sha256), merge after G2 (on the
- * approved commit). Until it is applied the run says so, and no other decision is taken.
+ * approved commit), and restart the run branch from the latest main after a merge conflict (PRD 0.17 section 7: the
+ * run's own files kept, the change built again). Until it is applied the run says so, and no other decision is taken.
  */
-export type Effect = { kind: "start" } | { kind: "lock"; version: string | null; by: string } | { kind: "merge"; sha: string | null; by: string };
+export type Effect = { kind: "start" } | { kind: "rebase" } | { kind: "lock"; version: string | null; by: string } | { kind: "merge"; sha: string | null; by: string };
 /** What a BLOCKED verdict waits on. Spec, scope and a locked-test change are business calls (Owner); access and technical ones are the Approver's. */
 export type BlockedBy = "spec" | "scope" | "lockedTest" | "access" | "technical";
 export const BLOCKED_BY: readonly BlockedBy[] = ["spec", "scope", "lockedTest", "access", "technical"];
@@ -202,6 +203,7 @@ export function waitingOn(r: RunState): Role | null {
   if (r.stage === "parked") {
     if (r.parkCause === "budget" || (r.parkCause && SYSTEM_STOPS.includes(r.parkCause))) return "Admin";
     if (r.parkCause === "changed") return r.from === "verified" ? "Approver" : "Owner";
+    if (r.parkCause === "mergeConflict") return "Approver";
     const business = r.parkCause === "g1Timeout" || r.parkCause === "questionTimeout" || (r.parkCause === "blocked" && r.blockedBy != null && OWNER_BLOCKS.includes(r.blockedBy));
     return business ? "Owner" : "Approver";
   }
@@ -333,7 +335,7 @@ export const runCost = (r: RunState) => r.log.reduce((n, e) => n + (e.cost ?? 0)
 export const runCostText = (r: RunState) => `${r.costLowerBound ? "at least " : ""}$${runCost(r).toFixed(2)}`;
 
 export type StatusKind = "working" | "waiting" | "parked" | "done" | "rejected";
-const APPLYING: Record<Effect["kind"], string> = { start: "creating the run branch", lock: "locking the acceptance tests", merge: "merging" };
+const APPLYING: Record<Effect["kind"], string> = { start: "creating the run branch", rebase: "restarting the run branch from main", lock: "locking the acceptance tests", merge: "merging" };
 export function status(r: RunState): { kind: StatusKind; label: string } {
   if (r.applying) return { kind: "working", label: `Applying the decision: ${APPLYING[r.applying.kind]}` };
   switch (r.stage) {
@@ -411,6 +413,7 @@ const WHAT: Record<ParkCause, string> = {
   gate: "The gate refused an agent's change.",
   budget: "Budget limit reached.",
   changed: "Changed after the decision.",
+  mergeConflict: "This change clashes with another run that is already in the app.",
   repoMissing: "Repository not found.",
   liveOff: "Live mode is not available in this build.",
   killSwitch: "The project's kill switch is on.",
@@ -418,7 +421,7 @@ const WHAT: Record<ParkCause, string> = {
 const TIMEOUTS: readonly ParkCause[] = ["g1Timeout", "questionTimeout", "g2Timeout"];
 function causedBy(r: RunState): CausedBy {
   if (r.parkCause && TIMEOUTS.includes(r.parkCause)) return "person";
-  if (r.parkCause === "budget" || r.parkCause === "changed" || SYSTEM_STOPS.includes(r.parkCause!)) return "system";
+  if (r.parkCause === "budget" || r.parkCause === "changed" || r.parkCause === "mergeConflict" || SYSTEM_STOPS.includes(r.parkCause!)) return "system";
   if (r.parkCause === "blocked") return r.blockedBy === "access" ? "external" : r.blockedBy === "technical" ? "agent" : "person";
   return "agent";
 }
@@ -427,7 +430,7 @@ export type AttemptsCode =
   | { kind: "ci"; used: number; max: number; total: number }
   | { kind: "qa"; reworks: number; rework: number; replans: number; replan: number }
   | { kind: "reworkRequest"; reworks: number; rework: number }
-  | { kind: "gate" | "budget" | "changed" | "systemStop" | "timeout" }
+  | { kind: "gate" | "budget" | "changed" | "mergeConflict" | "systemStop" | "timeout" }
   | { kind: "default"; reworks: number; rework: number; ci: number; ciMax: number };
 /**
  * The failure card as a code (design ruling on W1): the web words it in the viewer's language; `failureCard` gives the
@@ -439,7 +442,7 @@ function attemptsCode(r: RunState, p: Policy): AttemptsCode {
     case "ciLimit": return { kind: "ci", used: r.ci, max: p.ci, total: r.totals.ci };
     case "qaLimit": return { kind: "qa", reworks: r.reworks, rework: p.rework, replans: r.replans, replan: p.replan };
     case "reworkRequestLimit": return { kind: "reworkRequest", reworks: r.reworks, rework: p.rework };
-    case "gate": case "budget": case "changed": return { kind: r.parkCause };
+    case "gate": case "budget": case "changed": case "mergeConflict": return { kind: r.parkCause };
     case "repoMissing": case "liveOff": case "killSwitch": return { kind: "systemStop" };
     case "g1Timeout": case "questionTimeout": case "g2Timeout": return { kind: "timeout" };
     default: return { kind: "default", reworks: r.reworks, rework: p.rework, ci: r.ci, ciMax: p.ci };
@@ -458,6 +461,7 @@ function attemptsText(a: AttemptsCode): string {
     case "gate": return "A gate refusal stops the run at once; there is no automatic retry.";
     case "budget": return "A budget stop ends the step before the agent is called; nothing is retried until the budget allows it.";
     case "changed": return "A decision that no longer matches git is never applied on its own; a person decides again.";
+    case "mergeConflict": return "A clash is never resolved on its own; main stays as it was until a person decides.";
     case "systemStop": return "No agent works on this run until the project Admin resumes it.";
     case "timeout": return "Escalated to the project Admin after one SLA, parked after the second.";
     case "default": return `Reworks ${a.reworks} of ${a.rework} (${left(a.reworks, a.rework)}); CI ${a.ci} of ${a.ciMax}.`;
@@ -726,6 +730,7 @@ export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"
   if (r.applying?.kind !== e.kind) return r;
   const done = { ...r, applying: null };
   if (e.kind === "start") return add(done, ev("Orchestrator", "Run branch created", `aidlc/run-${r.id} from main at ${short(e.sha)}.`, at));
+  if (e.kind === "rebase") return add(done, ev("Orchestrator", "Run branch restarted from main", `aidlc/run-${r.id} from main at ${short(e.sha)}; the run's own files kept.`, at));
   if (e.kind === "lock") return add(done, ev("Orchestrator", "Acceptance tests locked", `Locked at ${short(e.sha)}.`, at));
   return enter(done, "merged", at, ev("Orchestrator", "Merged", `Merged into main as ${short(e.sha)}.`, at));
 }
@@ -736,26 +741,41 @@ export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"
  */
 export function effectRefused<R extends RunState>(r: R, what: string, at: number, o: { baselineVersion?: string } = {}): R {
   const a = r.applying;
-  if (!a || a.kind === "start") return r;
+  if (!a || a.kind === "start" || a.kind === "rebase") return r;
   const gate = a.kind === "lock" ? "G1" : "G2";
   const base: R = { ...r, applying: null, ...(o.baselineVersion ? { baselineVersion: o.baselineVersion } : {}) };
   const noted = add(base, ev("Orchestrator", `${gate} approval not applied`, `${a.by} approved ${gate}; git no longer matches it. ${what}`, at));
   return park(noted, "changed", at, `${a.by} approved ${gate}, but ${what.charAt(0).toLowerCase()}${what.slice(1)}`);
 }
 
+/**
+ * The approved change no longer fits main: another run already merged changes to the same lines (PRD 0.17 section 7). The
+ * merge is not made and main stays as it was; the G2 approval lapses (kept in the log, marked not applied) and the run
+ * parks for an Approver. Only a pending merge can conflict.
+ */
+export function mergeConflicted<R extends RunState>(r: R, files: readonly string[], at: number): R {
+  const a = r.applying;
+  if (a?.kind !== "merge") return r;
+  const where = files.length ? files.join(", ") : "files another run changed";
+  const noted = add({ ...r, applying: null }, ev("Orchestrator", "G2 approval not applied", `${a.by} approved G2; the change clashes with main in ${where}. Nothing was merged.`, at));
+  return park(noted, "mergeConflict", at, `${a.by} approved G2, but the change clashes with another run already merged into main, in ${where}.`);
+}
+
 /** Where `resume` sends a parked run back to, by what parked it. */
-const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "building", reworkRequestLimit: "building", inconclusive: "qa", blocked: "building", g1Timeout: "g1", gate: "building", questionTimeout: "needsInput", g2Timeout: "verified", budget: "building", changed: "g1", repoMissing: "building", liveOff: "building", killSwitch: "building" };
+const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "building", reworkRequestLimit: "building", inconclusive: "qa", blocked: "building", g1Timeout: "g1", gate: "building", questionTimeout: "needsInput", g2Timeout: "verified", budget: "building", changed: "g1", mergeConflict: "building", repoMissing: "building", liveOff: "building", killSwitch: "building" };
 /** A person acts on a parked run (FR-UI-09): resume with fresh limits, replan (full path), or close. Totals and the log keep every attempt. */
 export function decideParked<R extends RunState>(r: R, v: Viewer, d: "resume" | "replan" | "close", reason: string, at: number): R | null {
   if (!r.parkCause || blockReason(v, r, "parked")) return null;
   if (d === "close") return enter({ ...r, closed: true }, "rejected", at, human(v, "Parked run closed", `Closed without a merge.${said(reason)}`, at));
   const fresh: R = { ...r, ci: 0, reworks: 0, replans: 0, escalated: false, parkCause: null, blockedBy: null, from: null, verdict: null };
+  // After a merge conflict both ways go on from the latest main (PRD 0.17 section 7): the worker restarts the branch first.
+  const rebase: Partial<RunState> = r.parkCause === "mergeConflict" ? { applying: { kind: "rebase" }, reviewSha: null } : {};
   if (d === "replan") {
     if (r.triage?.path !== "full") return null;
-    return enter({ ...fresh, replanning: true, replans: 1, totals: { ...r.totals, replans: r.totals.replans + 1 } }, "planning", at,
+    return enter({ ...fresh, ...rebase, replanning: true, replans: 1, totals: { ...r.totals, replans: r.totals.replans + 1 } }, "planning", at,
       human(v, "Manual replan", `Limits reset by a person. The Planner rewrites the plan.${said(reason)}`, at));
   }
   // A change after G2 goes through CI and QA again; a Goal Baseline changed after G1 is decided again at G1.
   const back = r.parkCause === "budget" || SYSTEM_STOPS.includes(r.parkCause) ? (r.from ?? RESUME[r.parkCause]) : r.parkCause === "changed" ? (r.from === "verified" ? "ci" : "g1") : RESUME[r.parkCause];
-  return enter(fresh, back, at, human(v, "Run resumed", `Limits reset by a person.${said(reason)}`, at));
+  return enter({ ...fresh, ...rebase }, back, at, human(v, "Run resumed", `Limits reset by a person.${said(reason)}`, at));
 }
