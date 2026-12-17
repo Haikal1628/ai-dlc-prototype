@@ -3,6 +3,7 @@
  * (PRD §5.3). Written by the agent engine, read by the web (log, live coding view §12.11, network view §12.10).
  * A reader refuses a line of another schema version instead of half-reading it. Pure: no I/O.
  */
+import { validTasks, type Task } from "./tasks";
 import { ACTORS, AGENTS, CAUSED_BY, CONDITIONAL_AGENTS, ROSTER_REASONS, SEVERITIES, isAgentActor, isPersonActor, type Actor, type Agent, REVIEW_LABELS, type FailureCard, type Review, type RosterEntry, type RunState, type SecurityCount, type SetAside } from "./run";
 
 /**
@@ -11,8 +12,9 @@ import { ACTORS, AGENTS, CAUSED_BY, CONDITIONAL_AGENTS, ROSTER_REASONS, SEVERITI
  * v3 (PRD §4.5.3): the five conditional agents as actors, the run's agent list (`roster`), handoffs between agents
  * (`handoff`) and the Security Engineer's findings (`security`). v2 lines are still read: a run without a list uses the
  * three core roles by its path.
- * v4 (PRD 0.59): a Builder's edit may carry `patch`, the file's unified diff against the run's base, redacted and capped
- * by the engine (See the work shows it). v1 to v3 lines are still read; one of them carrying a patch is not.
+ * v4 (PRD 0.59, See the work): a Builder's edit may carry `patch`, the file's unified diff against the run's base, and an
+ * Orchestrator step `tasks`, the plan's checklist from tasks.md; both redacted and capped by the engine. v1 to v3 lines
+ * are still read; one of them carrying either is not.
  */
 export const EVENT_SCHEMA_VERSION = 4;
 /** `queue`: the run waited for a free run slot (a cap on concurrent runs across projects). */
@@ -51,6 +53,8 @@ export interface RunEvent {
   file?: string;
   /** v4: the edit's unified diff (redacted, at most 4,000 characters); absent for a binary, locked or secret-looking file. */
   patch?: string;
+  /** v4: the plan's checklist from tasks.md, logged when it changed (at most 30 items, 140 characters each, redacted). */
+  tasks?: Task[];
   /** A command run by the Builder or CI, and its exit code. */
   command?: string;
   exit?: number;
@@ -125,11 +129,16 @@ export function parseEvent(x: unknown): RunEvent | null {
   if (typeof e.title !== "string" || typeof e.text !== "string" || typeof e.policyVersion !== "string") return null;
   const actor = e.actor as Actor, kind = e.kind as EventKind;
   // What v3 added never appears on an older line: a v2 line naming a new agent or carrying a list is not a v2 line.
-  if (e.v !== EVENT_SCHEMA_VERSION && e.patch !== undefined) return null;
+  if (e.v !== EVENT_SCHEMA_VERSION && (e.patch !== undefined || e.tasks !== undefined)) return null;
   if ((e.v === 1 || e.v === 2) && ((CONDITIONAL_AGENTS as readonly unknown[]).includes(actor) || e.roster !== undefined || e.handoff !== undefined || e.security !== undefined)) return null;
   if (e.v !== 1 && (e.source !== sourceOf(actor) || e.basis !== basisOf(actor, kind))) return null;
   const out: EventInput = { run: e.run, seq: e.seq, at: e.at, actor, kind, title: e.title, text: e.text, policyVersion: e.policyVersion };
   for (const k of ["person", "model", "effort", "file", "command", "version"] as const) if (typeof e[k] === "string") out[k] = e[k];
+  if (e.tasks !== undefined) {
+    const tasks = validTasks(e.tasks);
+    if (!tasks) return null;
+    out.tasks = tasks;
+  }
   if (e.patch !== undefined) {
     if (typeof e.patch !== "string") return null;
     out.patch = e.patch;

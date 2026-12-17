@@ -33,6 +33,15 @@ describe("See the work: the Software Engineer view", () => {
     expect(en).toContain("Build and check · building");
     expect(en).toMatch(/data-state="done"[^>]*><span aria-hidden="true">✓<\/span> ?Request/);
     expect(en).not.toContain("plain-stepper");
+    expect(en).toContain("task list shows here once the Planner writes it.");
+    // The latest logged list: done ones ticked, the first undone one current, "n of m".
+    const listed = both(body([...events, ev({ actor: "Orchestrator", kind: "step", source: "system", title: "Task list updated", tasks: [{ title: "Read the list", done: true }, { title: "Add the button", done: false }, { title: "Write tests", done: false }] })]));
+    expect(listed.en).toContain("1 of 3");
+    expect(listed.id).toContain("1 dari 3");
+    expect(listed.en).toMatch(/data-task="done"[^>]*>[\s\S]*?Read the list/);
+    expect(listed.en).toMatch(/data-task="current" aria-current="step"[^>]*>[\s\S]*?Add the button/);
+    expect(listed.en).toMatch(/data-task="todo"[^>]*>[\s\S]*?Write tests/);
+    expect(listed.en).not.toContain("task list shows here once");
     // A skipped step says so in words, not only to screen readers; the rail follows the step list's length.
     const skipped = html(h(WorkBody, { actor: "Builder", events, steps: steps.map((s) => (s.key === "plan" ? { ...s, state: "skipped" as const } : s)), limits, practice: false, live: false, now: T }));
     expect(skipped).toContain("Plan · skipped");

@@ -64,6 +64,9 @@ describe("needs-your-action card", () => {
 
 describe("activity row", () => {
   it("who, what, when; a row since the last visit is marked in words, not colour alone", () => {
+    const list = both(h("ul", null, h(ActivityRow, { actor: "Orchestrator", title: "Task list updated", text: "", tasks: { done: 3, total: 5 }, at: 0, now: 600_000 })));
+    expect(list.en).toMatch(/Task list updated[\s\S]*<span class="text-caption text-fg-3 tabular">3 of 5<\/span>/);
+    expect(list.id).toContain("3 dari 5");
     const row = both(h("ul", null, h(ActivityRow, { actor: "Builder", title: "Code written", text: "3 files changed.", at: 0, now: 600_000, isNew: true })));
     expect(row.en).toContain("Software Engineer");
     expect(row.en).toContain("Code written");

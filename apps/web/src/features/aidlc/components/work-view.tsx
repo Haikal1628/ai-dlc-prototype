@@ -11,7 +11,7 @@ import { CodeIcon, CommandsIcon, FileIcon, LockIcon, TimeIcon } from "@starterki
 import { useT } from "../i18n/lang";
 import { categoryChip } from "@/lib/shared/categories";
 import { titleWords } from "../localize";
-import { PRACTICE_NAME, PRACTICE_PATCH, patchLines, plainHeadline, workCommands, workFiles, workStatus, type PatchLine, type WorkFile } from "../work-model";
+import { PRACTICE_NAME, PRACTICE_PATCH, patchLines, plainHeadline, workCommands, workFiles, workStatus, workTasks, type PatchLine, type WorkFile, type WorkTasks } from "../work-model";
 import { durText } from "./dur-text";
 import { MetaItem, MetaRow } from "./meta";
 import { agoText } from "./status-line";
@@ -40,6 +40,7 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now }: 
   const files = useMemo(() => workFiles(events, actor), [events, actor]);
   const commands = useMemo(() => workCommands(events).slice(-6), [events]);
   const status = useMemo(() => workStatus(events, actor), [events, actor]);
+  const tasks = useMemo(() => workTasks(events), [events]);
   const [pick, setPick] = useState<string | null>(null);
   // A practice run with no edit at all still shows the labelled sample in the editor; no file is listed for it.
   // A practice run has no real code: the labelled sample is its own tab, never put on a real file's name.
@@ -65,8 +66,8 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now }: 
       <div className="grid min-h-0 grid-cols-[16rem_minmax(0,1fr)] gap-4">
         <aside className="grid content-start gap-5 rounded-lg bg-card p-4 shadow-xs">
           <section className="grid gap-2">
-            <h3 className="text-caption text-fg-3">{t("work.steps")}</h3>
-            <p className="text-body-sm text-fg-3">{t("work.steps.empty")}</p>
+            <h3 className="flex justify-between text-caption text-fg-3"><span>{t("work.steps")}</span>{tasks && <span className="tabular">{t("work.tasks.count", { done: tasks.done, total: tasks.items.length })}</span>}</h3>
+            {tasks ? <TaskList tasks={tasks} /> : <p className="text-body-sm text-fg-3">{t("work.steps.empty")}</p>}
           </section>
           <section className="grid gap-2">
             <h3 className="flex justify-between text-caption text-fg-3"><span>{t("work.files")}</span>{files.length > 0 && <span className="tabular">{files.length}</span>}</h3>
@@ -102,6 +103,25 @@ function FileRow({ f, on, onPick }: { f: WorkFile; on: boolean; onPick: () => vo
           : f.change && <span className="text-caption text-fg-3">{t(`work.change.${f.change}`)}</span>}
       </button>
     </li>
+  );
+}
+
+/** The plan's checklist: done ones ticked, the first undone one current (the accent tray), the rest quiet. */
+function TaskList({ tasks }: { tasks: WorkTasks }) {
+  const t = useT();
+  return (
+    <ol className="scroll-quiet grid max-h-64 gap-0.5 overflow-y-auto">
+      {tasks.items.map((x, i) => {
+        const state = x.done ? "done" : i === tasks.current ? "current" : "todo";
+        return (
+          <li key={i} data-task={state} aria-current={state === "current" ? "step" : undefined}
+            className={cn("flex items-start gap-2 rounded-sm px-2 py-1 text-body-sm", state === "current" ? "bg-primary-soft text-primary-ink" : state === "done" ? "text-fg-2" : "text-fg-3")}>
+            <span aria-hidden="true" className={cn("mt-1 grid size-3.5 shrink-0 place-items-center rounded-full text-caption leading-none", x.done ? "bg-fg-3 text-bg" : state === "current" ? "bg-primary-ink" : "ring-1 ring-line")}>{x.done ? "✓" : ""}</span>
+            <span className="min-w-0">{x.title}{state !== "todo" && <span className="sr-only">{`: ${t(`work.task.${state}`)}`}</span>}</span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

@@ -75,6 +75,7 @@ export const EVENT_TITLES = {
   stepStarted: "Step started",
   appliedToBranch: "Applied to the run branch",
   gatePassed: "Gate passed",
+  tasksUpdated: "Task list updated",
   gateRefused: "Gate refused",
   edited: "Edited {file}",
   ran: "Ran {command}",

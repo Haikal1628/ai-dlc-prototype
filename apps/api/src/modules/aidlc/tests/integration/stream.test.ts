@@ -99,6 +99,22 @@ describe("GET /v1/spaces/:spaceId/aidlc/stream", () => {
     expect(page.items[0]!.event.patch).toBe(patch);
   });
 
+  it("a task list event (See the work): the frame holds only id and seq; the list is read through the event page", async () => {
+    const id = await place(f.spaceId, a, 1, atG1);
+    const store = new PgRunStore({ spaceId: f.spaceId, projectId: a });
+    const reader = await open(f.token.obi);
+    const rec = (await store.load(1))!;
+    const seq = rec.seq + 1;
+    const tasks = [{ title: "TASK-MARKER", done: true }, { title: "Second", done: false }];
+    await store.save({ ...rec, seq }, [makeEvent({ run: 1, seq, at: T, actor: "Orchestrator", kind: "step", title: "Task list updated", text: "1 of 2 done.", policyVersion: rec.run.policyVersion, tasks })], rec.seq);
+    const frame = await next(reader);
+    expect(frame).not.toContain("TASK-MARKER");
+    expect(JSON.parse(/^event: run\ndata: (.*)\n\n$/.exec(frame)![1]!)).toEqual({ id, seq });
+    await reader.cancel();
+    const page = await (await call("GET", `${f.base}/runs/${id}/events?sort=-seq`, { token: f.token.obi })).json() as { items: { event: { tasks?: unknown } }[] };
+    expect(page.items[0]!.event.tasks).toEqual(tasks);
+  });
+
   it("a rolled-back change sends nothing", async () => {
     const id = await place(f.spaceId, a, 1, atG1);
     const reader = await open(f.token.obi);

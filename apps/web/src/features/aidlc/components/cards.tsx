@@ -59,13 +59,14 @@ export function NeedsActionCard({ href, title, project, gate, waitedMs }: { href
 
 /** One activity entry: who acted, what happened, when; entries since the viewer's last visit say so in words. */
 /** One event: who, its title (a known one in the viewer's language, with Show original), when, and its recorded text. */
-export function ActivityRow({ actor, person, title, text, at, now, isNew = false, originalOpen = false }: { actor: Actor; person?: string; title: string; text: string; at: number; now: number; isNew?: boolean; originalOpen?: boolean }) {
+export function ActivityRow({ actor, person, title, text, tasks, at, now, isNew = false, originalOpen = false }: { actor: Actor; person?: string; title: string; text: string; tasks?: { done: number; total: number }; at: number; now: number; isNew?: boolean; originalOpen?: boolean }) {
   const t = useT();
   return (
     <li data-slot="activity-row" data-new={isNew || undefined} className="grid gap-0.5 border-b border-line py-2 last:border-b-0">
       <span className="flex flex-wrap items-baseline gap-x-2">
         <ActorLabel actor={actor} person={person} />
         <span className="text-body-sm text-fg"><Translated words={titleWords(t, title)} defaultOpen={originalOpen} /></span>
+        {tasks && <span className="text-caption text-fg-3 tabular">{t("work.tasks.count", tasks)}</span>}
         <span className="text-caption text-fg-3">{Math.max(0, now - at) < 60_000 ? t("age.now") : agoText(t, Math.max(0, now - at))}</span>
         {/* Less text (PRD 0.57): new since the last visit is an accent dot, "New" for screen readers. */}
         {isNew && <span className="inline-flex items-center self-center"><span aria-hidden="true" className="size-1.5 rounded-full bg-primary" /><span className="sr-only">{t("activity.newShort")}</span></span>}

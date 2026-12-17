@@ -28,6 +28,8 @@ export interface StubScript {
   security?: Severity[][];
   /** The QA Automation Engineer edits an existing locked test instead of adding one (the gate must stop it). */
   autoTouchesLocked?: boolean;
+  /** A replan also ticks T1 in tasks.md (the task list event fires again on a change only). */
+  replanTicks?: boolean;
   /** The Planner also writes a security review of its own (the gate must stop it). */
   plannerForges?: boolean;
 }
@@ -60,6 +62,7 @@ export function stubAgents(s: StubScript = {}): Agents {
       if (q) return { meter: ZERO, effort: EFFORT, question: q };
       if (i.run.replanning) {
         write(i.dir, { [`${i.runDir}plan.md`]: `# Plan (replan ${i.run.replans})\n\nSmaller steps after QA's findings.\n` });
+        if (s.replanTicks) write(i.dir, { [`${i.runDir}tasks.md`]: "# Tasks\n\n- [x] T1 farewell(name)\n" });
         return { meter: ZERO, effort: EFFORT };
       }
       write(i.dir, {

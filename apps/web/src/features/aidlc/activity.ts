@@ -19,6 +19,8 @@ export function activityFilter(sp: URLSearchParams): ActivityFilter {
 
 export interface ActivityItem {
   seq: number; at: number; actor: Actor; person?: string; source: Source; basis: Basis; kind: EventKind; title: Words; text: string; isNew: boolean;
+  /** A task list event shows its count only ("3 of 5"); the list itself lives in See the work. */
+  tasks?: { done: number; total: number };
 }
 export interface FileEntry { path: string; edits: number; lastSeq: number; lastAt: number }
 export interface TerminalEntry { seq: number; at: number; actor: Actor; command: string; exit: number | null; output: string }
@@ -48,7 +50,8 @@ export function activityView(t: T, events: readonly AidlcEventDto[], f: Activity
   return {
     rows: log.filter((e) => (!f.actor || e.actor === f.actor) && (!f.source || e.source === f.source)).reverse().map((e) => ({
       seq: e.seq, at: e.at, actor: e.actor, ...(e.person ? { person: e.person } : {}), source: e.source, basis: e.basis, kind: e.kind,
-      title: titleWords(t, e.title), text: e.text, isNew: e.seq > seenSeq,
+      title: titleWords(t, e.title), text: e.tasks ? "" : e.text, isNew: e.seq > seenSeq,
+      ...(e.tasks ? { tasks: { done: e.tasks.filter((x) => x.done).length, total: e.tasks.length } } : {}),
     })),
     actors: [...byActor].map(([actor, n]) => ({ actor, count: n })),
     sources: SOURCES.filter((s) => bySource.has(s)).map((s) => ({ source: s, count: bySource.get(s)! })),

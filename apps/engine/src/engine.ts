@@ -20,6 +20,7 @@ import { scrubbedEnv, sh } from "./proc";
 import { readProject, type ProjectConfig } from "./project";
 import type { RunLog } from "@starterkit/shared/aidlc/metrics";
 import { logEvents, type RunStore } from "@starterkit/shared/aidlc/store";
+import { sameTasks, taskList } from "@starterkit/shared/aidlc/tasks";
 import type { CiRun } from "./ci";
 import { FileRunStore, type EngineRecord } from "./store";
 
@@ -354,6 +355,7 @@ export class Engine {
     if (!g.ok) { s.run = gateFailed(r, g.reason, now, meter, actor); return; }
     // PRD 0.59: each edit carries its redacted, capped diff where it may be shown (src/patch.ts), for See the work.
     for (const p of await patchesOf(this.o.dir, base, g.files, cfg)) this.push(s, actor, "edit", `Edited ${p.file}`, "", p);
+    if (actor === "Planner" || actor === "Builder") await this.logTasks(s);
     s.handed = { agent: actor, files: g.files };
     if (actor === "Planner") {
       const defaults = "defaults" in out ? out.defaults ?? [] : [];
@@ -417,6 +419,20 @@ export class Engine {
     const existing = (await git(this.o.dir, "ls-tree", "-r", "--name-only", base, "--", ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter((f) => f && !own.includes(f));
     const texts = [...defaults, ...own.filter((f) => !cfg.lockedPaths.some((l) => f.startsWith(l))).map((f) => { try { return readFileSync(path.join(this.o.dir, f), "utf8"); } catch { return ""; } })].join("\n");
     return existing.filter((f) => texts.includes(f) || texts.includes(path.posix.basename(f)));
+  }
+
+  /**
+   * The plan's checklist into the log (See the work): after the Planner (replans too) and each Software Engineer step,
+   * tasks.md is read and its list logged only when it differs from the last one logged. Redacted and capped (tasks.ts).
+   */
+  private async logTasks(s: State) {
+    const f = this.file(s.run.id, ARTIFACTS.tasks);
+    const tasks = existsSync(f) ? taskList(readFileSync(f, "utf8")) : [];
+    if (!tasks.length) return;
+    this.sync(s);
+    const last = [...(await this.store.events(s.run.id)).events, ...s.pending].findLast((e) => e.tasks)?.tasks;
+    if (sameTasks(tasks, last)) return;
+    this.push(s, "Orchestrator", "step", "Task list updated", `${tasks.filter((t) => t.done).length} of ${tasks.length} done.`, { tasks });
   }
 
   /** The event log as the store holds it plus this step's events, written beside the evidence bundle with its sha256 (G2). */

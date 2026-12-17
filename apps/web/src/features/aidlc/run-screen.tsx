@@ -205,7 +205,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
                 : (
                   <ul className="m-0 list-none p-0">
                     {[...activity.view.rows].reverse().map((r) => (
-                      <ActivityRow key={r.seq} actor={r.actor} person={personName(r.person)} title={r.title.original ?? r.title.text} text={r.text} at={r.at} now={now || r.at} isNew={r.isNew} />
+                      <ActivityRow key={r.seq} actor={r.actor} person={personName(r.person)} title={r.title.original ?? r.title.text} text={r.text} tasks={r.tasks} at={r.at} now={now || r.at} isNew={r.isNew} />
                     ))}
                   </ul>
                 )}

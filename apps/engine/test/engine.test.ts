@@ -77,6 +77,18 @@ describe("engine: A1 scenarios through the real engine with stub agents (PRD 11.
     expect(r).toMatchObject({ stage: "parked", parkCause: "qaLimit", reworks: 2, replans: 1 });
   });
 
+  test("the plan's task list is logged when the Planner writes tasks.md, and again only when it changes", async () => {
+    const { engine } = await setup("tasks", { qa: [{ verdict: "FAIL" }], replanTicks: true });
+    await drive(engine, (await engine.submit(RINA_OWNER, FULL.title, FULL.text)).id);
+    const lists = (await engine.since(1, {})).events.filter((e) => e.title === "Task list updated");
+    // Planner: the first list. Builder steps and reworks leave tasks.md as it was: nothing. The replan ticks T1: one more.
+    expect(lists.map((e) => [e.actor, e.kind, e.tasks])).toEqual([
+      ["Orchestrator", "step", [{ title: "T1 farewell(name)", done: false }]],
+      ["Orchestrator", "step", [{ title: "T1 farewell(name)", done: true }]],
+    ]);
+    expect(lists.every((e) => parseEvent(JSON.parse(JSON.stringify(e))) !== null)).toBe(true);
+  });
+
   test("A1-6 QA INCONCLUSIVE: parked, never waits for G2", async () => {
     const { engine } = await setup("a1-6", { qa: [{ verdict: "INCONCLUSIVE" }] });
     const r = await drive(engine, (await engine.submit(RINA_OWNER, LIGHT.title, LIGHT.text)).id);
@@ -208,7 +220,8 @@ describe("engine: gate, kill switch and the event log", () => {
     expect(lines.every((e) => e !== null)).toBe(true);
     expect(lines.map((e) => e!.seq)).toEqual(lines.map((_, i) => i + 1));
     // "Step started" marks and handoffs are store events only (written by the engine around agent calls), not run log entries.
-    expect(lines.filter((e) => (e!.kind === "step" || e!.kind === "decision") && e!.title !== "Step started" && e!.title !== "Work handed over")).toHaveLength(r.log.length);
+    const storeOnly = ["Step started", "Work handed over", "Task list updated"];
+    expect(lines.filter((e) => (e!.kind === "step" || e!.kind === "decision") && !storeOnly.includes(e!.title))).toHaveLength(r.log.length);
     expect(lines.filter((e) => e!.title === "Step started").length).toBeGreaterThanOrEqual(2);
     expect(lines.some((e) => e!.kind === "command" && e!.command === "bun test" && e!.exit === 0)).toBe(true);
     expect(lines.some((e) => e!.kind === "edit" && e!.actor === "Builder" && !!e!.file)).toBe(true);

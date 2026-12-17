@@ -20,7 +20,7 @@ const FULL = { title: "Export monthly report to CSV", text: "Admins download the
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 const HIGH = { title: "Change the login rate limit", text: "Sign-in allows 5 attempts per minute instead of 10." };
 /** Written outside the run rules: by the engine (driven in apps/engine) and by the demo seed (checked in apps/api). */
-const ENGINE_ONLY: EventTitleKey[] = ["stepStarted", "appliedToBranch", "gatePassed", "gateRefused", "edited", "ran", "queued", "handoff", "autoTestsLocked", "demoData", "pushed", "pushFailed"];
+const ENGINE_ONLY: EventTitleKey[] = ["stepStarted", "appliedToBranch", "gatePassed", "gateRefused", "edited", "ran", "queued", "handoff", "autoTestsLocked", "demoData", "pushed", "pushFailed", "tasksUpdated"];
 
 const start = (t = FULL) => triaged(intakeDone(newRun({ id: 1, ...t, requester: "Rina", at: T }), T), T);
 const atG1 = (t = FULL) => withBaseline(planReady(start(t), T, M, ["Default: CSV uses commas."]), "a".repeat(64));

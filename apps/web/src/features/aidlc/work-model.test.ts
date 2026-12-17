@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { PRACTICE_PATCH, patchLines, plainHeadline, workCommands, workFiles, workStatus } from "./work-model";
+import { PRACTICE_PATCH, patchLines, plainHeadline, workCommands, workFiles, workStatus, workTasks } from "./work-model";
 
 // See the work (PRD 12.11, 0.59): what the Software Engineer and QA Automation views read from the run's real events.
 const T = Date.UTC(2026, 11, 18, 8, 0, 0);
@@ -82,6 +82,17 @@ describe("plainHeadline: the step in plain words, without the effort or the mode
     expect(plainHeadline("Code and self-tests pushed (effort medium)")).toBe("Code and self-tests pushed");
     expect(plainHeadline("Plan written (model claude-x, effort high)")).toBe("Plan written");
     expect(plainHeadline("Triage: light path, risk Medium")).toBe("Triage: light path, risk Medium");
+  });
+});
+
+describe("workTasks: the latest logged task list, the first undone one current", () => {
+  it("reads the last tasks event; none logged yet is null", () => {
+    seq = 0;
+    const one = [{ title: "A", done: false }, { title: "B", done: false }];
+    const two = [{ title: "A", done: true }, { title: "B", done: false }, { title: "C", done: false }];
+    expect(workTasks([ev({ actor: "Builder", kind: "step" })])).toBeNull();
+    expect(workTasks([ev({ actor: "Orchestrator", kind: "step", tasks: one }), ev({ actor: "Orchestrator", kind: "step", tasks: two })])).toEqual({ items: two, done: 1, current: 1 });
+    expect(workTasks([ev({ actor: "Orchestrator", kind: "step", tasks: [{ title: "A", done: true }] })])).toEqual({ items: [{ title: "A", done: true }], done: 1, current: -1 });
   });
 });
 

@@ -1,3 +1,4 @@
+import type { Task } from "@starterkit/shared/aidlc/tasks";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { Actor } from "@starterkit/shared/aidlc/run";
 
@@ -70,6 +71,13 @@ export function workCommands(events: readonly RunEvent[]): WorkCommand[] {
     seq: e.seq, command: e.command!, exit: e.exit, ms: e.ms, at: e.at,
     lines: e.text.split(/\r?\n/).filter((l, i, all) => l !== "" || i < all.length - 1).slice(-20),
   }));
+}
+
+export type WorkTasks = { items: Task[]; done: number; current: number };
+/** The latest logged task list (an Orchestrator event with `tasks`): how many are done and the first undone one (-1: all done). */
+export function workTasks(events: readonly RunEvent[]): WorkTasks | null {
+  const items = events.findLast((e) => e.tasks)?.tasks;
+  return items ? { items, done: items.filter((x) => x.done).length, current: items.findIndex((x) => !x.done) } : null;
 }
 
 /** A step's title in plain words: a trailing "(effort …)" or "(model …)" note goes (Technical details shows those). */

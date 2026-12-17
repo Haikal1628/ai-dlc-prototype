@@ -31,6 +31,15 @@ describe("the filter, from the URL", () => {
   });
 });
 
+describe("the task list in the log (See the work)", () => {
+  it("a Task list updated row carries the count only, never the list; the list lives in See the work", () => {
+    seq = 0;
+    const tasks = [{ title: "A", done: true }, { title: "B", done: true }, { title: "C", done: false }, { title: "D", done: false }, { title: "E", done: false }];
+    const v = activityView(getT("en"), [ev({ actor: "Orchestrator", kind: "step", title: "Task list updated", text: "2 of 5 done.", tasks })], { actor: "", source: "" }, 0);
+    expect(v.rows[0]).toMatchObject({ tasks: { done: 2, total: 5 }, text: "" });
+  });
+});
+
 describe("the event log", () => {
   const id = getT("id");
   it("newest first; each row with who, the title in the viewer's language, the recorded text, and evidence apart from narrative", () => {
