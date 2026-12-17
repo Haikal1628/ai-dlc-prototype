@@ -16,7 +16,7 @@ describe("network view", () => {
   it("each desk is a button whose name says who, the state and the counter; the desk at work is selected in the panel", () => {
     const { en, id } = view(networkOf(steps("ci"), L));
     expect(en).toContain('aria-label="CI (system), working, CI round 1 of 2"');
-    expect(en).toContain('aria-label="Software Engineer, done, Rework round 0 of 2"');
+    expect(en).toContain('aria-label="Software Engineer, done"');
     expect((en.match(/<button[^>]*data-desk=/g) ?? []).length).toBe(7);
     expect(en).toMatch(/data-desk="ci"[^>]*aria-pressed="true"/);
     expect(en).toContain("The fix goes to CI. CI round 1 of 2.");
@@ -28,7 +28,7 @@ describe("network view", () => {
 
   it("the legend says every mark in words, that the system runs the handoffs, and how many runs are parked", () => {
     const { en, id } = view(networkOf(steps("building"), L));
-    for (const w of ["Done", "Working", "Waiting", "Not yet", "Not assigned", "Handoffs are run by the system · Parked 0"]) expect(en).toContain(w);
+    for (const w of ["Done", "Working", "Your turn", "Not started", "Not assigned", "Handoffs are run by the system · Parked 0"]) expect(en).toContain(w);
     expect(id).toContain("Serah terima diatur otomatis oleh sistem · Diparkir 0");
     // No Orchestrator desk, ever.
     expect(en).not.toContain("Orchestrator");
@@ -40,6 +40,34 @@ describe("network view", () => {
     expect(out).toContain('aria-label="Database Engineer, not assigned, no cost"');
     expect(out).toContain("Not called on this run, so it costs nothing.");
     expect(out).not.toContain(">See the work<");
+  });
+});
+
+describe("network view: whose turn", () => {
+  const parkedSteps = (): Step[] => steps("qa").map((x) => (x.key === "qa" ? { ...x, state: "stopped" } : x));
+  it("parked: the stopped desk's panel says who decides instead of where the work goes, and opens the decision", () => {
+    const n = networkOf(parkedSteps(), L, { decides: "Approver" });
+    const { en, id } = both(h(NetworkView, { network: n, now: "Parked.", cost: { spentUsd: 0.4, capUsd: 1 }, parked: 1, initial: "qa", onSeeWork: none, onOpenDecision: none }));
+    expect(en).toContain(">Waiting</dt>");
+    expect(en).toContain("Tech Lead to decide");
+    expect(en).not.toContain(">To</dt>");
+    expect(en).toContain('aria-label="Tech Lead, your turn"');
+    expect(en).toContain(">Open the decision<");
+    expect(en).toContain(">See the work<");
+    expect(id).toContain("Tech Lead memutuskan");
+    expect(id).toContain(">Buka keputusan<");
+  });
+
+  it("the person whose turn it is opens the decision; a desk at work has no decision button", () => {
+    const g2 = networkOf(steps("g2"), L);
+    const at = (initial: string) => both(h(NetworkView, { network: g2, now: "", cost: { spentUsd: 0, capUsd: 1 }, parked: 0, initial, onSeeWork: none, onOpenDecision: none })).en;
+    expect(at("approver")).toContain(">Open the decision<");
+    expect(at("qa")).not.toContain(">Open the decision<");
+  });
+
+  it("a desk's status is never cut off behind an ellipsis", () => {
+    const { en } = view(networkOf(steps("ci"), L));
+    expect(en).not.toContain('class="truncate">Working');
   });
 });
 

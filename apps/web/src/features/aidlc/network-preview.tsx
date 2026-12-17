@@ -41,8 +41,8 @@ const FIELDS: Network = {
   ],
 };
 
-function Case({ title, network, now, parked = 0 }: { title: string; network: Network; now: string; parked?: number }) {
-  return <Panel title={title}><NetworkView network={network} now={now} cost={{ spentUsd: 0.18, capUsd: 1 }} parked={parked} onSeeWork={none} /></Panel>;
+function Case({ title, network, now, parked = 0, initial }: { title: string; network: Network; now: string; parked?: number; initial?: string }) {
+  return <Panel title={title}><NetworkView network={network} now={now} cost={{ spentUsd: 0.18, capUsd: 1 }} parked={parked} initial={initial} onSeeWork={none} onOpenDecision={none} /></Panel>;
 }
 
 /** `parkedWhat`: what stopped the parked run, already in the viewer's words (`failureWords`). */
@@ -54,12 +54,12 @@ export function NetworkSections({ parkedWhat }: { parkedWhat: string }) {
       <Panel title="Network view: run detail, CI retry (toggle Stepper | Network)">
         <RunFlow title="Add a date filter to the shipping report" runRef="RUN-142" project="Contoh Logistik" light={false} initial="network"
           now={`${t("line.ci")} ${t("net.count.ci", { used: 1, max: 2 })}.`} steps={flow("ci")} limits={L(1, 1, 0)} cost={{ spentUsd: 0.18, capUsd: 1 }} parked={0}
-          details={{ ci: { last: "CI round 1 failed on the date validation test." }, builder: { last: "Fixed the date validation; 2 files changed." } }} onSeeWork={none} />
+          details={{ ci: { last: "CI round 1 failed on the date validation test." }, builder: { last: "Fixed the date validation; 2 files changed." } }} onSeeWork={none} onOpenDecision={none} />
       </Panel>
       <Case title="Network: building (full path)" network={networkOf(flow("building"), L(0, 0, 0))} now={t("line.building", { actor: a("Builder") })} />
       <Case title="Network: waiting on G2" network={networkOf(flow("g2"), L(1, 0, 0))} now={t("line.verified", { actor: a("Approver") })} />
       <Case title="Network: light path, building" network={networkOf(flow("building", { light: true }), L(0, 0, 0, true))} now={t("line.building", { actor: a("Builder") })} />
-      <Case title="Network: parked at QA, limits used" network={networkOf(flow("qa", { stopped: true }), L(2, 2, 1))} parked={1}
+      <Case title="Network: parked at QA, limits used" network={networkOf(flow("qa", { stopped: true }), L(2, 2, 1), { decides: "Approver" })} parked={1} initial="qa"
         now={t("line.parked", { what: parkedWhat, who: t("line.waitA", { actor: a("Approver") }) })} />
       <Case title="Network: example of decision 13, desks per field (the engine reports one Software Engineer today)" network={FIELDS}
         now={`${t("line.ci")} ${t("net.count.ci", { used: 1, max: 2 })}.`} />

@@ -14,13 +14,15 @@ type View = "stepper" | "network";
  * badge above the title, design-system §5.8), the "Now" sentence, and a Stepper | Network toggle; Stepper is the
  * default (FR-UI-23). The network's desks come from the same steps and limits as the stepper.
  */
-export function RunFlow({ title, runRef, project, light, now, steps, limits, cost, parked, details, network, onSeeWork, initial = "stepper" }: {
+export function RunFlow({ title, runRef, project, light, now, steps, limits, cost, parked, details, network, decides, onSeeWork, onOpenDecision, initial = "stepper" }: {
   title: string; runRef: string; project: string; light: boolean; now: ReactNode; steps: readonly Step[];
   limits: { ci: Limit; rework: Limit; replan: Limit }; cost: { spentUsd: number; capUsd: number }; parked: number;
   details?: Readonly<Record<string, DeskDetail>>;
   /** A network drawn by hand instead of from the steps: the decision 13 example only. */
   network?: Parameters<typeof NetworkView>[0]["network"];
-  onSeeWork: (deskId: string) => void; initial?: View;
+  /** The person a parked run waits on (the park's `by`). */
+  decides?: "Owner" | "Approver";
+  onSeeWork: (deskId: string) => void; onOpenDecision?: (deskId: string) => void; initial?: View;
 }) {
   const t = useT();
   const [view, setView] = useState<View>(initial);
@@ -42,7 +44,8 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, cos
       <p className="m-0 border-l-2 border-progress-ink pl-3 text-body text-fg"><span className="font-medium">{t("net.now")}</span> · {now}</p>
       {view === "stepper"
         ? <RunStepper steps={steps} limits={limits} />
-        : <NetworkView network={network ?? networkOf(steps, limits)} now={nowText} cost={cost} parked={parked} details={details} onSeeWork={onSeeWork} />}
+        : <NetworkView network={network ?? networkOf(steps, limits, decides ? { decides } : {})} now={nowText} cost={cost} parked={parked} details={details}
+            onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} />}
     </div>
   );
 }

@@ -53,7 +53,7 @@ function DeskButton({ desk, selected, onSelect }: { desk: Desk; selected: boolea
         <span className={cn("truncate text-body-sm font-medium", quiet ? "text-fg-3" : "text-fg")}>{deskRole(t, desk)}</span>
         <span className={cn("flex min-w-0 items-center gap-1.5 text-caption", INK[desk.state])}>
           <Mark state={desk.state} />
-          <span className="truncate">{upper(deskStateText(t, desk))}{count ? ` · ${count}` : ""}</span>
+          <span>{upper(deskStateText(t, desk))}{count ? ` · ${count}` : ""}</span>
         </span>
       </span>
     </button>
@@ -120,9 +120,12 @@ function Edges({ paths }: { paths: readonly Path[] }) {
 
 export interface DeskDetail { doing?: string; last?: string }
 
-function Panel({ desk, network, edges, now, cost, details, onSeeWork }: {
+/** A desk waits on a decision when it is the person whose turn it is, or the desk a parked run stopped at. */
+const DECIDING: readonly DeskState[] = ["waiting", "stopped"];
+
+function Panel({ desk, network, edges, now, cost, details, onSeeWork, onOpenDecision }: {
   desk: Desk; network: Network; edges: readonly Edge[]; now: string; cost: { spentUsd: number; capUsd: number };
-  details: Readonly<Record<string, DeskDetail>>; onSeeWork: (id: string) => void;
+  details: Readonly<Record<string, DeskDetail>>; onSeeWork: (id: string) => void; onOpenDecision?: (id: string) => void;
 }) {
   const t = useT();
   const all = network.columns.flat();
@@ -131,10 +134,15 @@ function Panel({ desk, network, edges, now, cost, details, onSeeWork }: {
   const to = edges.filter((e) => e.from === desk.id).map((e) => name(e.to));
   const usd = (n: number) => "$" + formatMinor(BigInt(Math.round(n * 100)), 2);
   const count = deskCountText(t, desk);
+  const decide = onOpenDecision != null && DECIDING.includes(desk.state);
   const doing = details[desk.id]?.doing ?? (NOW.includes(desk.state) ? now : t(`net.doing.${desk.state as "done"}`));
+  // Nothing goes on from a stopped desk: the panel says who decides instead of where the work would go.
+  const deciders = all.filter((d) => d.kind === "person" && d.state === "waiting").map((d) => deskRole(t, d));
   const rows: [string, string][] = [
     [t("net.panel.from"), from.join(", ") || t("net.panel.nobody")],
-    [t("net.panel.to"), to.join(", ") || t("net.panel.nobody")],
+    desk.state === "stopped" && deciders.length
+      ? [t("net.panel.waiting"), t("net.panel.decides", { who: deciders.join(", ") })]
+      : [t("net.panel.to"), to.join(", ") || t("net.panel.nobody")],
     [t("net.panel.cost"), t("net.panel.costOf", { spent: usd(cost.spentUsd), cap: usd(cost.capUsd) })],
   ];
   return (
@@ -155,7 +163,10 @@ function Panel({ desk, network, edges, now, cost, details, onSeeWork }: {
           <p className="text-body-sm text-fg-2">{details[desk.id]?.last ?? t("net.panel.none")}</p>
         </div>
       )}
-      {desk.state !== "unassigned" && desk.state !== "skipped" && <Button onClick={() => onSeeWork(desk.id)}>{t("net.panel.seeWork")}</Button>}
+      {decide && <Button onClick={() => onOpenDecision(desk.id)}>{t("net.panel.openDecision")}</Button>}
+      {desk.state !== "unassigned" && desk.state !== "skipped" && (
+        <Button variant={decide ? "secondary" : "default"} onClick={() => onSeeWork(desk.id)}>{t("net.panel.seeWork")}</Button>
+      )}
     </aside>
   );
 }
@@ -164,9 +175,9 @@ function Legend({ parked }: { parked: number }) {
   const t = useT();
   const item = (mark: React.ReactNode, text: string) => <li className="flex items-center gap-1.5">{mark}{text}</li>;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-caption text-fg-3">
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 text-caption text-fg-3">
       <p className="m-0">{t("net.legend.system")} · {t("net.legend.parked", { n: parked })}</p>
-      <ul aria-label={t("net.legend.label")} className="m-0 flex list-none flex-wrap items-center gap-x-4 gap-y-1 p-0">
+      <ul aria-label={t("net.legend.label")} className="m-0 flex min-w-0 list-none flex-wrap items-center gap-x-4 gap-y-1 p-0">
         {item(<Mark state="done" />, t("net.legend.done"))}
         {item(<Mark state="working" />, t("net.legend.working"))}
         {item(<Mark state="waiting" />, t("net.legend.waiting"))}
@@ -182,9 +193,11 @@ function Legend({ parked }: { parked: number }) {
  * columns and short links down the verification column, one moving dot on the handoff in progress, the selected desk's
  * panel on the right, the legend under it. Edges are aria-hidden: each desk is a button whose name says its state.
  */
-export function NetworkView({ network, now, cost, parked, details = {}, initial, onSeeWork }: {
+export function NetworkView({ network, now, cost, parked, details = {}, initial, onSeeWork, onOpenDecision }: {
   network: Network; now: string; cost: { spentUsd: number; capUsd: number }; parked: number;
   details?: Readonly<Record<string, DeskDetail>>; initial?: string; onSeeWork: (id: string) => void;
+  /** Opens the decision card (the gate, or the parked run's page); without it the panel offers no decision button. */
+  onOpenDecision?: (id: string) => void;
 }) {
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
@@ -206,7 +219,7 @@ export function NetworkView({ network, now, cost, parked, details = {}, initial,
             </div>
           ))}
         </div>
-        {desk && <div className="w-64 shrink-0"><Panel desk={desk} network={network} edges={edges} now={now} cost={cost} details={details} onSeeWork={onSeeWork} /></div>}
+        {desk && <div className="w-64 shrink-0"><Panel desk={desk} network={network} edges={edges} now={now} cost={cost} details={details} onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} /></div>}
       </div>
       <Legend parked={parked} />
     </section>

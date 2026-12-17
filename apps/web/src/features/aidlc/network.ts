@@ -49,7 +49,11 @@ function ownerStep(byKey: ReadonlyMap<StepKey, Step>): StepState {
   return g1 === "skipped" ? request : g1;
 }
 
-export function networkOf(steps: readonly Step[], limits: Limits): Network {
+/**
+ * `decides`: the person a parked run waits on (the park's `by`, PRD §12.10.2 "Penanda giliran"): their desk is waited on
+ * while the run stands still. Omit it for a run that is not parked; at G1 and G2 the step already says whose turn it is.
+ */
+export function networkOf(steps: readonly Step[], limits: Limits, o: { decides?: "Owner" | "Approver" } = {}): Network {
   const byKey = new Map(steps.map((s) => [s.key, s]));
   const light = byKey.get("planning")?.state === "skipped";
   const columns: Desk[][] = [[], [], [], []];
@@ -57,7 +61,8 @@ export function networkOf(steps: readonly Step[], limits: Limits): Network {
     const step = d.id === "owner" ? ownerStep(byKey) : byKey.get(d.keys[0]!)?.state ?? "todo";
     const count: DeskCount | undefined = d.id === "ci" ? { kind: "ci", ...limits.ci } : d.id === "builder" ? { kind: "rework", ...limits.rework }
       : d.id === "planner" && !light ? { kind: "replan", ...limits.replan } : undefined;
-    columns[d.column]!.push({ id: d.id, role: d.role, kind: d.kind, state: deskState(step, d.kind), ...(count ? { count } : {}) });
+    const state = o.decides === d.role ? "waiting" : deskState(step, d.kind);
+    columns[d.column]!.push({ id: d.id, role: d.role, kind: d.kind, state, ...(count ? { count } : {}) });
   }
   return { columns };
 }
@@ -97,9 +102,10 @@ export function deskRole(t: T, d: Pick<Desk, "role">): string {
 }
 /** The desk's state in words. */
 export const deskStateText = (t: T, d: Pick<Desk, "state">) => t(`net.state.${d.state}`);
-/** The loop counter in words ("CI 1 of 2"), only while the desk is in the run. */
+/** The loop counter in words ("CI round 1 of 2"), only where it means something: on the desk at work, or once a round was used. */
 export const deskCountText = (t: T, d: Desk) =>
-  d.count && d.state !== "skipped" && d.state !== "unassigned" ? t(`net.count.${d.count.kind}`, { used: d.count.used, max: d.count.max }) : null;
+  d.count && (NOW.includes(d.state) || (d.count.used > 0 && d.state !== "skipped" && d.state !== "unassigned"))
+    ? t(`net.count.${d.count.kind}`, { used: d.count.used, max: d.count.max }) : null;
 /** The accessible name: who, the state and the counter, in words ("Software Engineer, working, CI 1 of 2"). */
 export function deskName(t: T, d: Desk): string {
   return [deskRole(t, d), deskStateText(t, d), deskCountText(t, d)].filter(Boolean).join(", ");

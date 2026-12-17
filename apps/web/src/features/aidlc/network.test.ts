@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Limit, Step, StepKey, StepState } from "@starterkit/shared/aidlc/run";
-import { deskName, edgesOf, networkOf, type Network } from "./network";
+import { deskCountText, deskName, edgesOf, networkOf, type Network } from "./network";
 import { getT } from "./i18n";
 
 /** The network view (PRD §12.10, decision 22): desks in four columns from the stepper's steps, edges between columns. */
@@ -97,6 +97,27 @@ describe("edgesOf: handoffs between columns", () => {
   });
 });
 
+describe("whose turn: the person a parked run waits on (PRD §12.10.2)", () => {
+  it("parked: the deciding person's desk is waited on, and still nothing moves", () => {
+    const n = networkOf(flow("qa", { stopped: true }), L(1, 2, 1), { decides: "Approver" });
+    expect(states(n)[3]).toEqual(["ci:done", "qa:stopped", "verified:todo", "approver:waiting"]);
+    expect(edgesOf(n).some((e) => e.state === "active")).toBe(false);
+    expect(networkOf(flow("qa", { stopped: true }), L(), { decides: "Owner" }).columns[0]![0]!.state).toBe("waiting");
+  });
+});
+
+describe("deskCountText: a counter only where it means something", () => {
+  it("on the desk at work, or once a round was used; never a zero on a done desk", () => {
+    const n = networkOf(flow("ci"), L(1, 0, 0));
+    const [planner, builder, ci] = [n.columns[1]![0]!, n.columns[2]![0]!, n.columns[3]![0]!];
+    expect(deskCountText(getT("en"), planner)).toBeNull();
+    expect(deskCountText(getT("en"), builder)).toBeNull();
+    expect(deskCountText(getT("en"), ci)).toBe("CI round 1 of 2");
+    expect(deskCountText(getT("en"), networkOf(flow("ci"), L(1, 1, 0)).columns[2]![0]!)).toBe("Rework round 1 of 2");
+    expect(deskCountText(getT("en"), networkOf(flow("ci"), L(0, 0, 0)).columns[3]![0]!)).toBe("CI round 0 of 2");
+  });
+});
+
 describe("deskName: the accessible name says who, the state and the counter in words", () => {
   it("English and Indonesian", () => {
     const n = networkOf(flow("building"), L(1));
@@ -108,5 +129,10 @@ describe("deskName: the accessible name says who, the state and the counter in w
     expect(deskName(getT("en"), light)).toBe("System Analyst, skipped (light path)");
     expect(deskName(getT("id"), light)).toBe("Analis Sistem, dilewati (jalur ringan)");
     expect(deskName(getT("en"), { id: "db", role: "Database", kind: "agent", state: "unassigned" })).toBe("Database Engineer, not assigned, no cost");
+    const g2 = networkOf(flow("g2"), L()).columns[3]!;
+    expect(deskName(getT("en"), g2[3]!)).toBe("Tech Lead, your turn");
+    expect(deskName(getT("id"), g2[3]!)).toBe("Tech Lead, giliran Anda");
+    expect(deskName(getT("en"), networkOf(flow("ci"), L()).columns[3]![1]!)).toBe("QA Engineer, not started");
+    expect(deskName(getT("id"), networkOf(flow("ci"), L()).columns[3]![1]!)).toBe("QA Engineer, belum mulai");
   });
 });
