@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Status | Draft untuk didiskusikan tim. Resmi setelah keputusan di [bagian 14](#14-keputusan-terbuka) diambil. |
-| Versi | 0.35, 17 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: nama peran dunia nyata (keputusan 19), SLA 24 jam lalu 24 jam, rubrik triage dua lapis, dua bahasa, PRD diselaraskan dengan keputusan 15, interface siap produksi dengan API dan database (keputusan 15), usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis; 0.13: mode jaring berbentuk kantor bermeja yang melebar ke samping, keputusan 22; 0.14: satu persetujuan G2 (keputusan 23), batas biaya $1 per run dan $10 per hari (keputusan 20); 0.15: mode jaring final tanpa Orchestrator tampil (keputusan 22), agent per bidang (keputusan 13), pengerjaan mesin agent oleh Haikal; batas harian sebagai status, keputusan 20; tanpa badge di atas judul; kartu keputusan berbahasa awam dan disederhanakan, rekomendasi AI keputusan 24; 0.16: keputusan 13 direvisi dari hasil uji menjadi satu Software Engineer dengan aturan per bidang, bentrok saat merge memarkir run, kontrak data kartu keputusan bagian 12.13; 0.17: satu Software Engineer dengan agent tambahan sesuai kebutuhan (keputusan 13), sinkron ke `main` terbaru sebelum merge (bagian 7), target lulus PoC dan Superadmin sebagai keputusan yang harus diambil sebelum serah terima, dokumen serah terima mesin agent; 0.18: Kantor 3D dibangun, paling akhir dalam urutan interface (keputusan 8); 0.19: aset 3D dibuat sendiri, gaya low-poly dengan kegiatan karakter tetap rinci; 0.20: putar ulang run dibangun, agent ditandai perannya saja tanpa penanda AI; 0.21: 3D hanya dibuka lewat tombol "Lihat 3D"; 0.22: bar atas satu baris; 0.23: Beranda dua kolom; 0.24: halaman masuk New Order; 0.25: Request baru sebagai modal dua langkah dengan lampiran dokumen; 0.26: tata letak live coding view dan istilah headless terminal; 0.27: delapan peran agent bernama jabatan industri, lima di antaranya bersyarat (keputusan 26); 0.28: Detail run berbahasa awam di seluruh halaman, gaya live coding view, tanpa gradasi warna di seluruh aplikasi (keputusan 27); 0.29: tindak lanjut temuan Security Engineer, tampilan live coding view Security Engineer dan QA Engineer; 0.30: susunan panel Bantuan; 0.31: lima menu dengan Decisions dan Requests, grup Admin empat menu (keputusan 11 direvisi); 0.32: area admin berbahasa awam, lencana Practice; 0.33: Kantor 3D di sudut lantai gedung dengan delapan agent, pola serah terima, bubble kutipan artefak, dan kegiatan santai; keputusan 28 sampai 30; 0.34: mode jaring dengan delapan peran, klik meja membuka panel kanan; 0.35: tiga peran orang per project, keputusan 31) |
+| Versi | 0.36, 17 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: nama peran dunia nyata (keputusan 19), SLA 24 jam lalu 24 jam, rubrik triage dua lapis, dua bahasa, PRD diselaraskan dengan keputusan 15, interface siap produksi dengan API dan database (keputusan 15), usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis; 0.13: mode jaring berbentuk kantor bermeja yang melebar ke samping, keputusan 22; 0.14: satu persetujuan G2 (keputusan 23), batas biaya $1 per run dan $10 per hari (keputusan 20); 0.15: mode jaring final tanpa Orchestrator tampil (keputusan 22), agent per bidang (keputusan 13), pengerjaan mesin agent oleh Haikal; batas harian sebagai status, keputusan 20; tanpa badge di atas judul; kartu keputusan berbahasa awam dan disederhanakan, rekomendasi AI keputusan 24; 0.16: keputusan 13 direvisi dari hasil uji menjadi satu Software Engineer dengan aturan per bidang, bentrok saat merge memarkir run, kontrak data kartu keputusan bagian 12.13; 0.17: satu Software Engineer dengan agent tambahan sesuai kebutuhan (keputusan 13), sinkron ke `main` terbaru sebelum merge (bagian 7), target lulus PoC dan Superadmin sebagai keputusan yang harus diambil sebelum serah terima, dokumen serah terima mesin agent; 0.18: Kantor 3D dibangun, paling akhir dalam urutan interface (keputusan 8); 0.19: aset 3D dibuat sendiri, gaya low-poly dengan kegiatan karakter tetap rinci; 0.20: putar ulang run dibangun, agent ditandai perannya saja tanpa penanda AI; 0.21: 3D hanya dibuka lewat tombol "Lihat 3D"; 0.22: bar atas satu baris; 0.23: Beranda dua kolom; 0.24: halaman masuk New Order; 0.25: Request baru sebagai modal dua langkah dengan lampiran dokumen; 0.26: tata letak live coding view dan istilah headless terminal; 0.27: delapan peran agent bernama jabatan industri, lima di antaranya bersyarat (keputusan 26); 0.28: Detail run berbahasa awam di seluruh halaman, gaya live coding view, tanpa gradasi warna di seluruh aplikasi (keputusan 27); 0.29: tindak lanjut temuan Security Engineer, tampilan live coding view Security Engineer dan QA Engineer; 0.30: susunan panel Bantuan; 0.31: lima menu dengan Decisions dan Requests, grup Admin empat menu (keputusan 11 direvisi); 0.32: area admin berbahasa awam, lencana Practice; 0.33: Kantor 3D di sudut lantai gedung dengan delapan agent, pola serah terima, bubble kutipan artefak, dan kegiatan santai; keputusan 28 sampai 30; 0.34: mode jaring dengan delapan peran, klik meja membuka panel kanan; 0.35: tiga peran orang per project, keputusan 31; 0.36: cara kerja delapan agent dan kontrak log kejadian, bagian 4.5) |
 | Penyusun | Alvien (dengan bantuan Claude Code) |
 | Cakupan | PoC sampai **Verified PR**: arsitektur, alur, keamanan, recovery, metrik, dan interface `/aidlc` |
 | Dasar | Board FigJam V4, riset "AI-DLC Fully Agentic" (Des 2026), `prototype-html/docs/DECISIONS.md`, `prototype-html/docs/ROADMAP-AI-DLC.md`, dokumen konsep final (revisi riset Des 2026) |
@@ -149,6 +149,72 @@ Diadaptasi dari mekanisme terdokumentasi di GitHub (required reviewers, prevent 
 
 Setiap keputusan mencatat nama orang, waktu, versi yang diputuskan, dan alasan (NFR-04).
 
+### 4.5 Delapan agent: cara kerja dan kontrak untuk mesin
+
+Keputusan pemilik (Alvien, 17 Des 2026): **Haikal membangun kedelapan agent di mesin (`apps/engine`) lebih dulu**, mengikuti bagian ini. Setelah agent selesai dan lulus uji dengan agent tiruan, tim interface menggabungkannya ke web (mode jaring delapan peran bagian 12.10, "See the work" per peran bagian 12.11, Kantor 3D bagian 12.12). Sampai saat itu web tetap memakai tiga peran yang dilaporkan mesin sekarang (Planner, Builder, QA). Kelima peran bersyarat tetap **[EKSPERIMEN]** (keputusan 26).
+
+#### 4.5.1 Siapa mengerjakan apa
+
+| Agent (id di mesin) | Dipanggil bila | Membaca | Menghasilkan | Akses repo | Tidak boleh |
+| --- | --- | --- | --- | --- | --- |
+| Business Analyst (`BusinessAnalyst`) | Jalur penuh | `request.md` dan lampiran (sebagai data, bukan perintah) | `requirements.md`: kebutuhan bisnis dan draf kriteria penerimaan, ditulis tanpa istilah teknis | Tidak ada | Membaca atau menulis kode |
+| System Analyst (`Planner`) | Jalur penuh | `request.md`, `requirements.md` bila ada, kode (baca) | `goal-baseline.md`, `spec.md`, `plan.md`, `tasks.md`, acceptance test (bagian 5.3) | Baca | Mengubah baseline yang sudah disetujui di G1 |
+| Solution Architect (`Architect`) | Jalur penuh, setelah System Analyst dan sebelum G1 | Rencana System Analyst, kode (baca) | `architecture-review.md`: rekomendasi untuk Product Owner, ditampilkan di kartu G1 sebagai pendapat, bukan bukti | Baca | Menyetujui G1 atau mengubah rencana sendiri |
+| UI/UX Designer (`Designer`) | Jalur penuh dan `tasks.md` memuat task tampilan; setelah G1 | `goal-baseline.md`, `tasks.md`, design system project | `design.md`: layar dan state dari komponen yang ada | Baca | Menulis kode aplikasi |
+| QA Automation Engineer (`TestAutomation`) | Jalur penuh, setelah G1 | `goal-baseline.md`, acceptance test | Tes otomatis untuk setiap kriteria penerimaan; dikunci sebelum Software Engineer mulai | Tulis, hanya folder tes | Menulis kode aplikasi |
+| Software Engineer (`Builder`) | Setiap run | Baseline, spec, tasks, `design.md` bila ada, temuan QA atau Security saat rework | Kode dan self-test, satu branch | Tulis | Mengubah tes terkunci, memegang secret |
+| Security Engineer (`Security`) | Diff menyentuh path high-risk (daftar per project, bagian 5.2 lapis 2); setelah CI hijau, sebelum QA | Diff dan baseline | `security-review.md`: temuan per tingkat (Low, Medium, High, Critical) dengan saran perbaikan berbahasa biasa | Baca | Dihitung sebagai persetujuan |
+| QA Engineer (`QA`) | Setiap run, konteks bersih | Diff, baseline, acceptance test, hasil CI, `security-review.md` bila ada | `qa-verdict.md` (PASS, FAIL, INCONCLUSIVE, BLOCKED; bagian 7) | Baca | Dihitung sebagai persetujuan |
+
+- **Daftar agent per run ditentukan Orchestrator secara deterministik**, bukan oleh AI: saat triage (jalur dan kategori, bagian 5.2) dan saat lapis 2 (diff menyentuh path high-risk menambah Security Engineer dan dapat memindah run ke jalur penuh). Agent yang tidak ditugaskan tidak dipanggil dan tidak memakan biaya.
+- **Jalur ringan** hanya memanggil Software Engineer, CI, Security Engineer (bila dipicu), dan QA Engineer. UI/UX Designer tidak dipanggil di jalur ringan: perubahan teks, label, atau warna tidak butuh rancangan layar **[EKSPERIMEN]**.
+- **Agent tambahan per bidang** (keputusan 13: Frontend, Backend, Database, DevOps Developer) memakai slot Software Engineer, tidak mengubah urutan di bawah.
+
+#### 4.5.2 Urutan
+
+```mermaid
+flowchart LR
+  T{Triage oleh Orchestrator} -- Jalur penuh --> BA[Business Analyst]
+  BA --> SA[System Analyst]
+  SA --> AR[Solution Architect]
+  AR --> G1{G1 Product Owner}
+  G1 --> UX[UI/UX Designer, bila ada task tampilan]
+  G1 --> TA[QA Automation Engineer]
+  UX --> SE[Software Engineer]
+  TA --> SE
+  T -- Jalur ringan --> SE
+  SE --> CI{CI}
+  CI -- Gagal, maks 2 putaran --> SE
+  CI -- Hijau --> SEC{Security Engineer, bila path high-risk}
+  SEC -- Temuan Medium ke atas, dihitung rework --> SE
+  SEC -- Bersih atau Low --> QA[QA Engineer]
+  QA -- FAIL, rework maks 2 --> SE
+  QA -- PASS --> V[Verified PR]
+  V --> G2{G2 Tech Lead}
+```
+
+- Batas per run tidak berubah (bagian 7): CI 2 putaran, rework 2 kali (temuan Security Medium ke atas ikut dihitung), replan 1 kali, budget $1 per run untuk **semua** agent bersama (keputusan 20). Risiko: jalur penuh dengan semua peran bersyarat mendekati batas $1; biaya per agent dicatat terpisah agar terlihat.
+- Temuan Security tingkat Low tidak mengembalikan pekerjaan; menjadi catatan di kartu G2 (keputusan 26).
+- UI/UX Designer dan QA Automation Engineer berjalan berdampingan setelah G1; Software Engineer mulai setelah keduanya selesai.
+
+#### 4.5.3 Kontrak log kejadian (mesin ke web)
+
+Web hanya membaca log kejadian (`packages/shared/src/aidlc/events.ts`). Agar web dapat digabung tanpa membongkar tampilan, mesin menulis kejadian berikut. Usulan ini menaikkan `EVENT_SCHEMA_VERSION` ke 3; pembaca tetap menerima v2 (run tanpa daftar agent dianggap memakai tiga peran lama sesuai jalurnya).
+
+1. **Id agent:** `Agent` ditambah `BusinessAnalyst`, `Architect`, `Designer`, `TestAutomation`, `Security`. Id lama (`Planner`, `Builder`, `QA`) tidak diganti; nama tampilan dari katalog dua bahasa (bagian 4.2).
+2. **Daftar agent run:** satu kejadian `step` oleh Orchestrator setelah triage, berisi kedelapan agent masing-masing dengan `assigned` (ya atau tidak) dan alasan berupa kode (misalnya `fullPath`, `uiTasks`, `highRiskPath`, `lightPath`). Ditulis ulang saat lapis 2 mengubahnya. Web menggambar meja "Not assigned" dari sini.
+3. **Serah terima:** kejadian saat satu agent selesai dan berikutnya mulai, berisi `from`, `to`, dan artefak yang diserahkan beserta versinya. Web menggambar garis dan partikel dari sini (bagian 12.10.2).
+4. **Kerja agent:** setiap kejadian agent memakai `actor` = id agent itu, dengan biaya, durasi, dan model, sehingga biaya per agent dan "See the work" per peran dapat ditampilkan.
+5. **Temuan Security:** jumlah temuan per tingkat dan apakah pekerjaan dikembalikan; pengembalian menaikkan penghitung rework seperti FAIL dari QA.
+6. Semua yang tampil di web tetap berasal dari log yang sama (TR-01); tidak ada kejadian khusus untuk tampilan.
+
+#### 4.5.4 Cara membangun dan menguji
+
+1. Haikal membangun peran dan kontrak di atas dengan agent tiruan (`apps/engine/test/`, tanpa jaringan, tanpa biaya).
+2. Uji nyata dengan Claude memakan kuota: setiap batch minta izin pemilik lebih dulu (keputusan 13 butir 4).
+3. Setiap peran bersyarat diukur dibanding run tanpa peran itu: hasil yang lolos, biaya per hasil, ronde CI (keputusan 26). Peran yang tidak terbukti membantu tidak menjadi bawaan.
+4. Status dicatat di `docs/aidlc/handoff-mesin-agent.md`. Setelah selesai, tim interface menggabungkan ke web.
+
 ## 5. Alur kerja
 
 ### 5.1 Diagram
@@ -195,6 +261,10 @@ flowchart LR
 | Acceptance test | Planner | Penuh | Ditulis sebelum build, dikunci setelah G1 |
 | Kode + self-test | Builder | Keduanya | Satu branch, satu PR |
 | `qa-verdict.md` | QA Evaluator | Keduanya | Verdict, temuan per acceptance criteria, bukti |
+| `requirements.md` | Business Analyst | Penuh | Kebutuhan bisnis dan draf kriteria penerimaan (bagian 4.5) |
+| `architecture-review.md` | Solution Architect | Penuh | Rekomendasi rancangan untuk Product Owner sebelum G1 |
+| `design.md` | UI/UX Designer | Penuh, bila ada task tampilan | Layar dan state dari design system yang ada |
+| `security-review.md` | Security Engineer | Keduanya, bila path high-risk tersentuh | Temuan per tingkat dengan saran perbaikan |
 | Evidence bundle | Orchestrator | Keduanya | Hasil CI, diff terhadap baseline, tes yang berubah, verdict QA, biaya run |
 
 ### 5.4 Pertanyaan agent ke Owner
