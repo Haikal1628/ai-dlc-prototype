@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@starterkit/ui/lib/cn";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { plainSteps } from "@starterkit/shared/aidlc/plain";
-import { limits, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
+import { limits, type Agent, type RunState } from "@starterkit/shared/aidlc/run";
 import { ErrorState } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Skeleton } from "@starterkit/ui/ui/skeleton";
@@ -12,14 +12,23 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@starterk
 import { useT } from "../i18n/lang";
 import { useNow } from "../store";
 import { useRunEvents } from "../use-activity";
+import { useAidlcWorkingNow } from "../use-aidlc";
+import { handoff, workingNow, type Handoff, type WorkingItem } from "../working-now";
+import { HandoffCard, WorkingNowStrip } from "./working-now";
 import { WorkBody } from "./work-view";
 
 /**
  * See the work as a full-screen sheet (PRD 12.11), loaded on demand (next/dynamic, ssr: false) so no route's first load
  * carries it. View only: it reads the run's event pages with the same keys as Activity (aidlc.view, the route's guard).
  */
-export default function WorkDialog({ space, id, run, actor, practice, summary, onSummary, onClose, returnFocus }: {
-  space: string; id: string; run: RunState; actor: Actor; practice: boolean; summary: boolean; onSummary: (on: boolean) => void; onClose: () => void;
+export default function WorkDialog({ space, id, run, actor, practice, summary, onSummary, onClose, returnFocus, waitingFor, onFollow, onWatch }: {
+  space: string; id: string; run: RunState; actor: Agent; practice: boolean; summary: boolean; onSummary: (on: boolean) => void; onClose: () => void;
+  /** Who decides now (the run header's names), for the handoff card when the work goes to a person. */
+  waitingFor: readonly string[];
+  /** The handoff's countdown ended: watch the next agent on this request. */
+  onFollow: (to: Agent) => void;
+  /** A Working now item was picked: watch that request's agent (it never touches the agent). */
+  onWatch: (item: WorkingItem) => void;
   /** What opened the sheet, if it is still on the page: focus returns there on close. */
   returnFocus?: () => HTMLElement | null;
 }) {
@@ -30,6 +39,18 @@ export default function WorkDialog({ space, id, run, actor, practice, summary, o
   const live = run.turn === actor || (actor === "Builder" && run.stage === "building");
   const error = q.first.error ?? q.rest.find((x) => x.error)?.error;
   const loading = useDelayedFlag(!q.loaded && !error);
+  const working = useAidlcWorkingNow();
+  const items = useMemo(() => workingNow(working.data?.items ?? []), [working.data]);
+  // The handoff (PRD 12.11): the watched agent's turn ended between two reads of this run.
+  const [ho, setHo] = useState<Handoff | null>(null);
+  const prev = useRef<{ run: RunState; actor: Agent } | null>(null);
+  useEffect(() => {
+    const was = prev.current;
+    prev.current = { run, actor };
+    if (was && was.actor !== actor) { setHo(null); return; }
+    const next = handoff(was?.run ?? null, run, actor);
+    if (next) setHo(next);
+  }, [run, actor]);
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       {/* Summary only is short and looks short: the sheet keeps its top and takes its content's height (design). First
@@ -39,6 +60,9 @@ export default function WorkDialog({ space, id, run, actor, practice, summary, o
         className={cn("w-auto max-w-none translate-x-0 translate-y-0 bg-sheet p-6 md:max-h-none md:grid-rows-[minmax(0,1fr)]", summary ? "top-4 right-4 bottom-auto left-4 h-auto" : "inset-4 h-auto")}>
         <DialogTitle className="sr-only">{t("net.panel.seeWork")}: {t.actor(actor)}</DialogTitle>
         <DialogDescription className="sr-only">{run.title}</DialogDescription>
+        <div className={cn("grid min-h-0 gap-4", items.length > 0 && "grid-rows-[auto_minmax(0,1fr)]")}>
+        {items.length > 0 && <WorkingNowStrip items={items} watched={id} onWatch={onWatch} />}
+        <div className="relative grid min-h-0">
         {error ? <ErrorState title={t("work.error")} cause={t("work.errorWhy")} onRetry={() => { void q.first.refetch(); for (const x of q.rest) void x.refetch(); }} />
           : !q.loaded ? (loading && (
             // The view's own shape while its events load: header, rail, then the files beside the change.
@@ -47,7 +71,15 @@ export default function WorkDialog({ space, id, run, actor, practice, summary, o
               <div className="grid grid-cols-[16rem_minmax(0,1fr)] gap-4"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>
             </div>
           ))
-            : <WorkBody actor={actor} events={events} steps={plainSteps(run)} limits={limits(run)} practice={practice} live={live} now={now} summary={summary} onSummary={onSummary} />}
+            : <div className={cn("grid min-h-0 transition-opacity duration-(--dur-fast)", ho && "opacity-55")}><WorkBody actor={actor} events={events} steps={plainSteps(run)} limits={limits(run)} practice={practice} live={live} now={now} summary={summary} onSummary={onSummary} /></div>}
+        {ho && (
+          // The card sits over the work it ends, which dims behind it (mockup see-the-work).
+          <div className="absolute inset-x-0 top-24 z-10 flex justify-center">
+            <div className="w-full max-w-2xl"><HandoffCard h={ho} waitingFor={waitingFor} onStay={() => setHo(null)} onFollow={(to) => { setHo(null); onFollow(to); }} /></div>
+          </div>
+        )}
+        </div>
+        </div>
       </DialogContent>
     </Dialog>
   );

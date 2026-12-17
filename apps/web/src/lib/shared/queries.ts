@@ -301,6 +301,11 @@ export const aidlcBoardColumn = (projectId: string, stages: readonly string[], p
   key: [...AIDLC_KEY, "board", projectId, stages.join(","), page] as const,
   url: `/api/aidlc/requests?${new URLSearchParams([["page", String(page)], ["pageSize", "15"], ["sort", "-updatedAt"], ["tab", "all"], ["projectId", projectId], ...stages.map((s) => ["stage", s])])}`,
 });
+/** See the work's Working now strip (PRD 12.11): every running request the caller may see, newest first, one page. */
+export const aidlcWorkingNow = () => ({
+  key: [...AIDLC_KEY, "workingNow"] as const,
+  url: `/api/aidlc/requests?${new URLSearchParams([["page", "1"], ["pageSize", "25"], ["sort", "-updatedAt"], ["tab", "all"], ["status", "running"]])}`,
+});
 /** Where a run lives (its space), for the run page whose address carries only the run's id (PRD 12.4). */
 export const aidlcRunPlace = (id: string) => ({ key: [...AIDLC_KEY, "place", id] as const, url: `/api/aidlc/runs/${encodeURIComponent(id)}` });
 export const aidlcRun = (space: string, id: string) => ({ key: [...AIDLC_KEY, "run", space, id] as const, url: `${aidlcRoot(space)}/runs/${encodeURIComponent(id)}` });

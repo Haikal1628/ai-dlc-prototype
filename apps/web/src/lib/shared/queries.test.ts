@@ -85,4 +85,7 @@ describe("AI-DLC reads (DEC-066)", () => {
       url: `/api/aidlc/requests?page=2&pageSize=15&sort=-updatedAt&tab=all&projectId=${R}&stage=building&stage=ci`,
     });
   });
+  it("See the work's Working now strip is the Requests read of every running request the caller may see", () => {
+    expect(q.aidlcWorkingNow()).toEqual({ key: ["aidlc", "workingNow"], url: "/api/aidlc/requests?page=1&pageSize=25&sort=-updatedAt&tab=all&status=running" });
+  });
 });

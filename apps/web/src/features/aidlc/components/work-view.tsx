@@ -10,7 +10,7 @@ import { Icon } from "@starterkit/ui/ui/icon";
 import { CodeIcon, CommandsIcon, FileIcon, LockIcon, RefreshIcon, TimeIcon } from "@starterkit/ui/ui/icons";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
-import { categoryChip } from "@/lib/shared/categories";
+import { RoleAvatar } from "./role-avatar";
 import { titleWords } from "../localize";
 import { PRACTICE_NAME, PRACTICE_PATCH, patchLines, plainHeadline, workCommands, workFiles, workStatus, workSummary, workTasks, type PatchLine, type WorkFile, type WorkSummary, type WorkTasks } from "../work-model";
 
@@ -26,9 +26,6 @@ import { MetaItem, MetaRow } from "./meta";
 import { agoText } from "./status-line";
 
 const PRACTICE_FILE: WorkFile = { file: PRACTICE_NAME, patch: PRACTICE_PATCH, change: null, locked: false, at: 0, practice: true };
-/** The role avatar's solid fill, from the agent's category hue; its letters take the page colour (contrast either theme). */
-const FILL: Record<string, string> = { indigo: "bg-cat-indigo", violet: "bg-cat-violet", pink: "bg-cat-pink", teal: "bg-cat-teal", brown: "bg-cat-brown" };
-const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 const usd = (n: number) => "$" + formatMinor(BigInt(Math.round(n * 100)), 2);
 /** Changed lines reveal in order, `--stagger` apart, at most 20 steps (motion rule: no stagger past 20 siblings). */
 const STEPS_MAX = 19;
@@ -65,7 +62,7 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
   return (
     <div data-slot="work-body" className={cn("grid min-h-0 gap-4", summary ? "content-start" : "grid-rows-[auto_auto_minmax(0,1fr)_auto]")}>
       <header className="flex items-start gap-3">
-        <span aria-hidden="true" data-slot="work-avatar" className={cn("grid size-10 shrink-0 place-items-center rounded-full text-label font-semibold text-bg", FILL[String(categoryChip("aidlcActor", actor))] ?? "bg-cat-slate")}>{initials(name)}</span>
+        <RoleAvatar actor={actor} name={name} />
         {/* The sheet's first focus (design): who is working and on what, announced before any control. */}
         <div data-slot="work-heading" tabIndex={-1} className="grid min-w-0 gap-0.5 rounded-sm outline-none">
           <p className="flex items-center gap-2 text-body-sm text-fg-2">
@@ -90,7 +87,7 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
         <aside className="grid content-start gap-5 rounded-lg bg-card p-4 shadow-xs">
           <section className="grid gap-2">
             <h3 className="flex justify-between text-caption text-fg-3"><span>{t("work.steps")}</span>{tasks && <span className="tabular">{t("work.tasks.count", { done: tasks.done, total: tasks.items.length })}</span>}</h3>
-            {tasks ? <TaskList tasks={tasks} /> : <p className="text-body-sm text-fg-3">{t("work.steps.empty")}</p>}
+            {tasks ? <TaskList tasks={tasks} /> : <p className="text-body-sm text-fg-3">{t("work.steps.empty", { role: t.actor("Planner") })}</p>}
           </section>
           <section className="grid gap-2">
             <h3 className="flex justify-between text-caption text-fg-3"><span>{t("work.files")}</span>{files.length > 0 && <span className="tabular">{files.length}</span>}</h3>

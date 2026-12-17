@@ -5,7 +5,7 @@ import type { AidlcAwayBody, AidlcAwayDto, AidlcDecisionBody, AidlcEventDto, Aid
 import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import type { Page } from "@starterkit/shared/contracts/common";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
-import { AIDLC_KEY, aidlcAway, aidlcBoardColumn, aidlcEvents, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, spaceMemberFaces } from "@/lib/shared/queries";
+import { AIDLC_KEY, aidlcAway, aidlcBoardColumn, aidlcEvents, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWorkingNow, spaceMemberFaces } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
 import { errorWords, homeWords, runWords, type Words } from "./localize";
 import { useAidlcHomeData } from "./use-aidlc-home";
@@ -39,6 +39,12 @@ export function useAidlcProjectPlace(id: string) {
 /** One board column's page of runs (PRD 12.4: the board of a project); paging keeps the cards shown meanwhile. */
 export function useAidlcBoardColumn(projectId: string, stages: readonly string[], page: number) {
   const { key, url } = aidlcBoardColumn(projectId, stages, page);
+  return useQuery({ queryKey: key, queryFn: () => api<Page<AidlcRequestRowDto>>(url), placeholderData: (prev) => prev });
+}
+
+/** See the work's Working now strip: the running requests the caller may see (the Requests read, one page). */
+export function useAidlcWorkingNow() {
+  const { key, url } = aidlcWorkingNow();
   return useQuery({ queryKey: key, queryFn: () => api<Page<AidlcRequestRowDto>>(url), placeholderData: (prev) => prev });
 }
 

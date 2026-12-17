@@ -62,7 +62,7 @@ describe("See the work: the Software Engineer view", () => {
     expect(en).toContain("Build and check · building");
     expect(en).toMatch(/data-state="done"[^>]*><span aria-hidden="true">✓<\/span> ?Request/);
     expect(en).not.toContain("plain-stepper");
-    expect(en).toContain("task list shows here once the Planner writes it.");
+    expect(en).toContain("task list shows here once the System Analyst writes it.");
     // The latest logged list: done ones ticked, the first undone one current, "n of m".
     const listed = both(body([...events, ev({ actor: "Orchestrator", kind: "step", source: "system", title: "Task list updated", tasks: [{ title: "Read the list", done: true }, { title: "Add the button", done: false }, { title: "Write tests", done: false }] })]));
     expect(listed.en).toContain("1 of 3");

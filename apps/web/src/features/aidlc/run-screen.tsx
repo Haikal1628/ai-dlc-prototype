@@ -143,6 +143,12 @@ function RunDetail({ space, id }: { space: string; id: string }) {
     const qs = next.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
+  // The handoff's countdown ended: the sheet follows this request to the next agent (Back returns to the one before).
+  const followWork = (to: string) => {
+    const next = new URLSearchParams(search.toString());
+    next.set("work", to);
+    router.push(`${pathname}?${next.toString()}`, { scroll: false });
+  };
   // Summary only (PRD 12.11) lives in the URL beside the view it trims, so a shared link opens the same way.
   const setSummary = (on: boolean) => {
     const next = new URLSearchParams(search.toString());
@@ -223,7 +229,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           {activity.truncated && <p className="m-0 text-caption text-fg-3">{t("run.activityCut")}</p>}
         </Panel>
       </section>
-      {work && <WorkDialog space={space} id={id} run={run} actor={work} practice={d.source === "simulation"} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork} returnFocus={() => workFrom.current?.isConnected ? workFrom.current : null} />}
+      {work && <WorkDialog space={space} id={id} run={run} actor={work} practice={d.source === "simulation"} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}
+        waitingFor={d.waitingFor?.names ?? []} onFollow={followWork} onWatch={(x) => router.push(`/aidlc/requests/${encodeURIComponent(x.runId)}?work=${x.actor}`, { scroll: false })} returnFocus={() => workFrom.current?.isConnected ? workFrom.current : null} />}
     </div>
   );
 }
