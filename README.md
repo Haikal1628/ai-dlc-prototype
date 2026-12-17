@@ -1,36 +1,90 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/sunnygo-wordmark-dark.svg">
-    <img src="docs/assets/brand/sunnygo-wordmark.svg" alt="SunnyGo" width="200">
-  </picture>
-</p>
-
-<h1 align="center">Starterkit</h1>
+<h1 align="center">New Order</h1>
 
 <p align="center">
-  A template for internal web apps and admin products: sign-in, users, roles, audit logs, a responsive UI and an API on Bun and PostgreSQL.
+  AI-DLC: request masuk, agent mengerjakan, manusia cukup menjawab dan memutuskan di gate.
 </p>
 
 <p align="center">
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#architecture">Architecture</a> ·
-  <a href="#commands">Commands</a> ·
-  <a href="docs/api/README.md">API contract</a> ·
-  <a href="AGENTS.md">Rules</a>
+  <a href="docs/aidlc/PRD-AI-DLC.md">PRD</a> ·
+  <a href="prototype-html/docs/AI-DLC%20Fully%20Agentic_%20Riset%20Lanskap%20dan%20Blueprint%20dari%20Request%20sampai%20Deploy%20(Desember%202026).md">Riset dan blueprint</a> ·
+  <a href="#menjalankan">Menjalankan</a> ·
+  <a href="#platform-starter-kit">Platform</a> ·
+  <a href="AGENTS.md">Aturan</a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/dashboard-dark.png">
-  <img src="docs/assets/screenshots/dashboard.png" alt="The dashboard: active users, new users, failed sign-ins and active sessions, sign-ins per day, recent activity">
-</picture>
+New Order adalah pipeline AI-DLC (AI-driven development lifecycle): satu request dari Owner dibawa agent sampai jadi
+**Verified PR**. Pipeline-nya deterministik. Orkestrasi, gate, audit dan batas biaya dikerjakan kode, bukan model.
+Manusia hanya menjawab pertanyaan agent dan memutuskan di dua gate.
 
-The SunnyGo starterkit ships sign-in (password, two-factor, Google/Apple, LDAP), users, roles and permissions, an
-activity log and a sign-in log, a sample projects CRUD module, a responsive design system (phone, tablet, desktop) in the SunnyGo brand, and an API
-on Bun and PostgreSQL. A new project copies this repository and changes it; nothing here is published as a library.
+## Cara kerjanya
 
-## Project context and team
+Dasarnya riset [AI-DLC Fully Agentic (Desember 2026)](prototype-html/docs/AI-DLC%20Fully%20Agentic_%20Riset%20Lanskap%20dan%20Blueprint%20dari%20Request%20sampai%20Deploy%20(Desember%202026).md)
+dan [PRD PoC](docs/aidlc/PRD-AI-DLC.md):
 
-Start with [product context](docs/product.md), [backlog](docs/backlog.md), [design](docs/design.md), [architecture](docs/architecture.md), [decisions](docs/decisions.md), [QA](docs/qa.md) and [team rules / handoff](docs/team.md). Detailed implementation rules remain in AGENTS.md and docs/standards.
+- **Spec-driven, bukan agent yang ngobrol bebas.** Satu orchestrator memegang state, agent pekerja stateless dengan
+  tugas sempit. Artefak (spec, plan, tasks, laporan tes) disimpan di Git dan menjadi kontrak antartahap.
+- **Gate manusia berbasis risiko.** G1 menyetujui spec (Goal Baseline), G2 menyetujui merge PR. G3 (deploy produksi)
+  ada di luar PoC.
+- **Pertanyaan agent lewat satu inbox**, dengan pilihan jawaban, saran, default yang aman, dan batas waktu.
+- **Blueprint B (GitHub-native).** Issue, PR dan GitHub Actions menjadi state machine; Claude Code sebagai penulis kode;
+  CI sebagai hakim.
+- **Aman sejak hari pertama.** Agent tidak memegang secret atau token write, dan hanya jalan atas izin maintainer
+  (mencegah prompt injection lewat issue atau PR).
+
+```
+Request ─► Triage ─► Pertanyaan ke Owner ─► Spec ─► G1 ─► Build ─► CI + QA ─► G2 ─► Verified PR
+```
+
+## Status
+
+| Bagian | Keadaan | Letak |
+|---|---|---|
+| Interface `/aidlc` | Simulasi di browser: data di `localStorage`, tanpa login dan database | `apps/web/src/features/aidlc` |
+| Agent engine | Jalan lokal dengan agent stub (tanpa model, tanpa biaya); adapter Claude Code tersedia | `apps/engine` |
+| State machine run dan log kejadian | Dipakai bersama web dan engine | `packages/shared/src/aidlc` |
+| Interface siap produksi (modul API `aidlc` + PostgreSQL) | Disetujui (DEC-066), belum dibangun | [`docs/decisions.md`](docs/decisions.md) |
+| Pindah ke GitHub Actions (E4) | Menunggu keputusan repo pilot dan akun API dengan batas biaya | [rencana engine](docs/superpowers/plans/2026-12-16-aidlc-agent-engine.md) |
+| Prototipe HTML awal | Arsip, beserta dokumen roadmap dan keputusannya | [`prototype-html/`](prototype-html) |
+
+Agent sungguhan (Claude Code) tidak dijalankan tanpa izin Owner, karena memakai kuota atau biaya API.
+
+## Menjalankan
+
+Butuh Bun 1.4.3 dan Node 24.
+
+```sh
+bun install
+cd apps/web && bunx next dev -H 127.0.0.1 -p 3000   # buka http://127.0.0.1:3000/aidlc
+```
+
+Interface `/aidlc` tidak butuh API atau database. Data tersimpan di browser; hapus lewat menu akun, "Hapus semua request".
+
+Engine dengan agent stub:
+
+```sh
+cd apps/engine && bun test                          # tes engine, tanpa model dan tanpa jaringan
+bun apps/engine/src/cli.ts sample --project <folder>
+bun apps/engine/src/cli.ts submit --project <folder> --as Rina:Owner --title "..." --text "..."
+bun apps/engine/src/cli.ts advance 1 --project <folder>
+```
+
+Perintah lengkap: `bun apps/engine/src/cli.ts` tanpa argumen. Peran `--as`: Owner, Approver, Admin.
+
+## Dokumen
+
+- [PRD AI-DLC (PoC)](docs/aidlc/PRD-AI-DLC.md): peran, alur, gate, keamanan, metrik, interface.
+- [Riset dan blueprint](prototype-html/docs/AI-DLC%20Fully%20Agentic_%20Riset%20Lanskap%20dan%20Blueprint%20dari%20Request%20sampai%20Deploy%20(Desember%202026).md): lanskap AI-DLC, Blueprint A/B/C, roadmap.
+- [Rencana agent engine](docs/superpowers/plans/2026-12-16-aidlc-agent-engine.md) dan [rencana interface](docs/superpowers/plans/2026-12-16-aidlc-poc-interface.md).
+- [Roadmap](prototype-html/docs/ROADMAP-AI-DLC.md) dan [keputusan](prototype-html/docs/DECISIONS.md) dari tahap prototipe.
+
+---
+
+# Platform: starter kit
+
+New Order dibangun di atas Project Starterkit karya Farhan Riuzaki: sign-in, user, role dan permission, activity log,
+design system responsif, dan API di Bun + PostgreSQL. Bagian di bawah ini adalah referensi teknis platform tersebut
+(dalam bahasa Inggris, seperti aslinya). Dokumen tim starter kit (product, backlog, design, architecture, decisions, QA,
+team) ada di [`docs/`](docs) sebagai riwayat; aturan implementasi tetap di `AGENTS.md` dan `docs/standards`.
 
 Adding a module? Follow the [Projects extension walkthrough](docs/extension-walkthrough.md).
 
@@ -330,7 +384,7 @@ or invalid value stops the process with an error that names the key, never the v
 | `APP_URL` | yes | `http://localhost:3000` | The web's public origin: links in emails and the OAuth redirect URIs. |
 | `MAIL_TRANSPORT` | `smtp` | `log` | `log` writes a log line instead of sending (development, tests). |
 | `SMTP_URL` | with `smtp` | – | `smtps://user:pass@host:465` (TLS from the first byte) or `smtp://user:pass@host:587?requireTLS=true` (STARTTLS, refused when the server doesn't offer it); production refuses plain `smtp://`. |
-| `MAIL_FROM` | with `smtp` | – | Sender, e.g. `SunnyGo <noreply@example.com>`. |
+| `MAIL_FROM` | with `smtp` | – | Sender, e.g. `New Order <noreply@example.com>`. |
 | `AUDIT_RETENTION_DAYS` | no | `365` | Activity and sign-in log entries older than this are deleted by the janitor, 30 to 3650. |
 | `LOG_LEVEL` | no | `info` | pino level: `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent`. |
 | `OAUTH_MOCK` | must be `false` | `false` | Fake Google/Apple authorize step (the web needs it too). |
