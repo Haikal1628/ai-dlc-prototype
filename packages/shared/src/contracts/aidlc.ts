@@ -184,3 +184,22 @@ export type AidlcEventListQuery = z.infer<typeof AidlcEventListQuery>;
 /** One event of a run's log (schema v2, `aidlc/events.ts`). */
 export const AidlcEventDto = z.object({ seq: z.int(), at: z.string(), event: z.record(z.string(), z.unknown()) });
 export type AidlcEventDto = z.infer<typeof AidlcEventDto>;
+
+// ---------------------------------------------------------------- away and delegation (PRD 4.4)
+
+const projectRole = z.enum(["Requester", "Owner", "Approver", "Admin", "Observer"]);
+/** Mark oneself away for a period, optionally lending some of one's own roles to other members for that period. */
+export const AidlcAwayBody = z.strictObject({
+  start: z.iso.datetime({ offset: true }),
+  end: z.iso.datetime({ offset: true }),
+  delegations: z.array(z.strictObject({ role: projectRole, to: z.uuid() })).max(5).default([]),
+});
+export type AidlcAwayBody = z.infer<typeof AidlcAwayBody>;
+/** The away periods not over yet (current and coming), for the Members tab. */
+export const AidlcAwayListQuery = ListQuery.extend({ sort: sortParam(["start"]) });
+export type AidlcAwayListQuery = z.infer<typeof AidlcAwayListQuery>;
+export const AidlcAwayDto = z.object({
+  id: z.uuid(), userId: z.uuid(), name: z.string(), start: z.string(), end: z.string(), endedEarlyAt: z.string().nullable(),
+  delegations: z.array(z.object({ role: projectRole, to: z.uuid(), toName: z.string() })),
+});
+export type AidlcAwayDto = z.infer<typeof AidlcAwayDto>;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { projectGap, projectProblem, rolesAt, viewerFor, type Project } from "./members";
-import { decideG1, gateTimeout, intakeDone, newRun, planReady, triaged } from "./run";
+import { awayProblem, projectGap, projectProblem, rolesAt, viewerFor, type Project } from "./members";
+import { blockReason, decideG1, gateTimeout, intakeDone, newRun, planReady, triaged } from "./run";
 
 const T = 1_800_000_000_000, H = 3_600_000;
 const project = (over: Partial<Project> = {}): Project => ({
@@ -34,6 +34,56 @@ describe("project members (PRD 4.3)", () => {
     expect(rolesAt(p, "Lia", T + 25 * H)).not.toContain("Approver");
     expect(rolesAt(p, "Budi", T + H)).not.toContain("Approver");
     expect(rolesAt(project({ delegations: [{ from: "Rina", to: "Lia", role: "Approver", start: T, end: T + H }] }), "Lia", T)).not.toContain("Approver");
+  });
+
+  it("a lent role counts from its start up to, not at, its end", () => {
+    const p = project({ delegations: [{ from: "Dimas", to: "Lia", role: "Approver", start: T, end: T + H }] });
+    expect(rolesAt(p, "Lia", T - 1)).not.toContain("Approver");
+    expect(rolesAt(p, "Lia", T)).toContain("Approver");
+    expect(rolesAt(p, "Lia", T + H - 1)).toContain("Approver");
+    expect(rolesAt(p, "Lia", T + H)).not.toContain("Approver");
+  });
+  it("a lent role ends when the delegate leaves the project or the lender loses the role", () => {
+    const lent = [{ from: "Dimas", to: "Lia", role: "Approver" as const, start: T, end: T + 24 * H }];
+    const left = project({ delegations: lent });
+    left.members = left.members.filter((m) => m.person !== "Lia");
+    expect(rolesAt(left, "Lia", T + H)).toEqual([]);
+    const stripped = project({ delegations: lent });
+    stripped.members = stripped.members.map((m) => (m.person === "Dimas" ? { ...m, roles: ["Observer"] } : m));
+    expect(rolesAt(stripped, "Lia", T + H)).not.toContain("Approver");
+  });
+  it("separation of duties holds for a delegate: the requester cannot decide G2 of their run with a lent Approver role", () => {
+    const decided = decideG1(atG1(), { person: "Rina", role: "Owner" }, "approve", "", T)!;
+    const p = project({ delegations: [{ from: "Dimas", to: "Rina", role: "Approver", start: T, end: T + H }] });
+    const v = viewerFor(p, "Rina", "g2", decided, T);
+    expect(v).toEqual({ person: "Rina", role: "Approver" });
+    expect(blockReason(v as { person: string; role: "Approver" }, decided, "g2")).toBeTruthy();
+  });
+
+  describe("awayProblem: marking oneself away and lending roles (PRD 4.4)", () => {
+    const at = T, plan = (over = {}) => ({ start: T, end: T + 24 * H, delegations: [{ role: "Approver" as const, to: "Lia" }], ...over });
+    it("allows an away period with or without delegations", () => {
+      expect(awayProblem(project(), "Dimas", plan(), [], at)).toBeNull();
+      expect(awayProblem(project(), "Dimas", plan({ delegations: [] }), [], at)).toBeNull();
+    });
+    it("refuses a non-member, a bad period and an overlap with the person's other away period", () => {
+      expect(awayProblem(project(), "Nobody", plan(), [], at)).toBe("notMember");
+      expect(awayProblem(project(), "Dimas", plan({ end: T }), [], at)).toBe("period");
+      expect(awayProblem(project(), "Dimas", plan({ start: T - 48 * H, end: T - H }), [], at)).toBe("period");
+      expect(awayProblem(project(), "Dimas", plan(), [{ start: T + 23 * H, end: T + 30 * H }], at)).toBe("overlap");
+      expect(awayProblem(project(), "Dimas", plan(), [{ start: T + 24 * H, end: T + 30 * H }], at)).toBeNull();
+    });
+    it("refuses lending to oneself, to a non-member, a role not one's own, a role the delegate holds, and one role twice", () => {
+      expect(awayProblem(project(), "Dimas", plan({ delegations: [{ role: "Approver", to: "Dimas" }] }), [], at)).toBe("self");
+      expect(awayProblem(project(), "Dimas", plan({ delegations: [{ role: "Approver", to: "Budi" }] }), [], at)).toBe("delegateNotMember");
+      expect(awayProblem(project(), "Dimas", plan({ delegations: [{ role: "Owner", to: "Lia" }] }), [], at)).toBe("notOwnRole");
+      expect(awayProblem(project(), "Dimas", plan({ delegations: [{ role: "Approver", to: "Eko" }] }), [], at)).toBe("delegateHolds");
+      expect(awayProblem(project(), "Dimas", plan({ delegations: [{ role: "Approver", to: "Lia" }, { role: "Approver", to: "Sari" }] }), [], at)).toBe("roleTwice");
+    });
+    it("a borrowed role is never lent on", () => {
+      const p = project({ delegations: [{ from: "Dimas", to: "Lia", role: "Approver", start: T, end: T + 48 * H }] });
+      expect(awayProblem(p, "Lia", plan({ delegations: [{ role: "Approver", to: "Sari" }] }), [], at)).toBe("notOwnRole");
+    });
   });
 
   it("viewerFor picks the role a person decides with, or says why they cannot", () => {

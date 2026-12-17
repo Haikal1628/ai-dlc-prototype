@@ -1,8 +1,9 @@
 import { Elysia } from "elysia";
-import { AidlcDecisionBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRunListQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { AidlcAwayBody, AidlcAwayListQuery, AidlcDecisionBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRunListQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { body, idParam } from "../../kernel/parse";
 import { guard } from "../auth";
 import { aidlcStream } from "./stream";
+import { awayPage, endAway, setAway } from "./away";
 import { createProject, decideRun, eventPage, homeOf, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, submitRun, updateProject } from "./service";
 
 /**
@@ -19,6 +20,19 @@ export const aidlcController = () =>
     // Where a project lives, for the project page's address (PRD 12.4), read the same way.
     .get("/v1/aidlc/projects/:id", (c) => projectPlace(c.ctx, idParam(c.params.id, "AI-DLC project")), { guard: null })
     .get("/v1/spaces/:spaceId/aidlc/project", (c) => projectOf(c.ctx), { guard: { space: "aidlc.view" } })
+    // PRD 4.4: a member marks only themselves away (awayProblem, read after their membership rows' lock).
+    .get("/v1/spaces/:spaceId/aidlc/away", (c) => awayPage(c.ctx, c.query), { query: AidlcAwayListQuery, guard: { space: "aidlc.view" } })
+    .post(
+      "/v1/spaces/:spaceId/aidlc/away",
+      async (c) => {
+        const b = await body(c, AidlcAwayBody);
+        const result = await setAway(c.ctx, b);
+        c.set.status = 201;
+        return result;
+      },
+      { guard: { space: "aidlc.view" } },
+    )
+    .post("/v1/spaces/:spaceId/aidlc/away/:id/end", (c) => endAway(c.ctx, idParam(c.params.id, "away period")), { guard: { space: "aidlc.view" } })
     .post(
       "/v1/spaces/:spaceId/aidlc/project",
       async (c) => {

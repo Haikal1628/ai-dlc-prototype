@@ -27,9 +27,13 @@ export function projectProblem(p: Project): string | null {
   if (count(p, "Approver") < 2) return "The project needs at least two Approvers, so one who did not send the request can decide G2.";
   return null;
 }
-/** A person's roles at `at`: their own, plus roles lent to them by a delegation running then (only roles the lender holds). */
+/**
+ * A person's roles at `at`: their own, plus roles lent to them by a delegation running then (start inclusive, end
+ * exclusive), only while the delegate is still a project member and the lender still holds the role as their own.
+ */
 export function rolesAt(p: Project, person: string, at: number): ProjectRole[] {
-  const lent = p.delegations.filter((d) => d.to === person && d.start <= at && at < d.end && own(p, d.from).includes(d.role)).map((d) => d.role);
+  const member = own(p, person).length > 0;
+  const lent = member ? p.delegations.filter((d) => d.to === person && d.start <= at && at < d.end && own(p, d.from).includes(d.role)).map((d) => d.role) : [];
   return [...new Set([...own(p, person), ...lent])];
 }
 const ROLE_FOR: Record<Exclude<Act, "parked">, Role> = { g1: "Owner", answer: "Owner", g2: "Approver", kill: "Admin", request: "Owner" };
@@ -56,4 +60,29 @@ export function viewerCode(p: Project, person: string, act: Act, r: RunState, at
     if (act === "parked" || !blockReason(asAdmin, r, act)) return asAdmin;
   }
   return { code: "needsRole", act, role, escalated: r.escalated };
+}
+
+/** Why a member may not mark themselves away with these delegations (PRD 4.4), as a code; null: they may. */
+export type AwayProblem = "notMember" | "period" | "overlap" | "self" | "delegateNotMember" | "notOwnRole" | "delegateHolds" | "roleTwice";
+export interface AwayPlan { start: number; end: number; delegations: readonly { role: ProjectRole; to: string }[] }
+/**
+ * `others`: the person's other away periods not ended yet. A period ends after it starts and after `now`, and never
+ * overlaps another of theirs, so one role has one delegate at a time. A delegate is another project member who does not
+ * hold the role; the role is one the person holds as their own, so a borrowed role is never lent on.
+ */
+export function awayProblem(p: Project, person: string, plan: AwayPlan, others: readonly { start: number; end: number }[], now: number): AwayProblem | null {
+  const mine = own(p, person);
+  if (!mine.length) return "notMember";
+  if (!(plan.end > plan.start) || plan.end <= now) return "period";
+  if (others.some((o) => o.start < plan.end && plan.start < o.end)) return "overlap";
+  const seen = new Set<ProjectRole>();
+  for (const d of plan.delegations) {
+    if (d.to === person) return "self";
+    if (!own(p, d.to).length) return "delegateNotMember";
+    if (!mine.includes(d.role)) return "notOwnRole";
+    if (own(p, d.to).includes(d.role)) return "delegateHolds";
+    if (seen.has(d.role)) return "roleTwice";
+    seen.add(d.role);
+  }
+  return null;
 }

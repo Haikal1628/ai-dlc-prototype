@@ -25,6 +25,7 @@ import { aidlcConfig } from "../../kernel/config";
 import { resolveRepo } from "./repos";
 import { engineSettings, SETTINGS_DEFAULTS } from "./rules";
 import { recordDecision } from "./decisions";
+import { delegationsOf } from "./delegations";
 import { aidlcArtifacts, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { PgRunStore } from "./store";
 
@@ -38,8 +39,8 @@ export function reposRoot(): string | null {
 type Project = typeof p.$inferSelect;
 type Run = typeof r.$inferSelect;
 
-const inSpace = <T>(ctx: Ctx, f: (tx: InTx) => Promise<T>) => withSpace({ spaceIds: [ctx.space!.id], userId: ctx.user.id }, f);
-const iso = (d: Date) => d.toISOString();
+export const inSpace = <T>(ctx: Ctx, f: (tx: InTx) => Promise<T>) => withSpace({ spaceIds: [ctx.space!.id], userId: ctx.user.id }, f);
+export const iso = (d: Date) => d.toISOString();
 /** The project as answered, with why it may not run now, read from the space's members in the same transaction. */
 async function dto(tx: InTx, x: Project): Promise<AidlcProjectDto> {
   return {
@@ -186,12 +187,13 @@ export const policyOf = (x: Project): Policy => engineSettings(x).policy;
  * The space's active members with their AI-DLC roles, as the shared rules read them (`person` = user id), and their names,
  * so a refusal names people, never ids.
  */
-async function people(tx: InTx, spaceId: string) {
+export async function people(tx: InTx, spaceId: string) {
   const rows = await tx.select({ userId: spaceMembers.userId, role: spaceMembers.role, name: users.name }).from(spaceMembers)
     .innerJoin(users, eq(users.id, spaceMembers.userId)).where(and(eq(spaceMembers.spaceId, spaceId), eq(users.isActive, true)));
   const roles = new Map<string, string[]>(), names = new Map<string, string>();
   for (const m of rows) { roles.set(m.userId, [...(roles.get(m.userId) ?? []), m.role]); names.set(m.userId, m.name); }
-  const project = projectFrom([...roles].map(([userId, keys]) => ({ userId, roles: keys })));
+  // The roles lent in away periods (PRD 4.4) decide like the lender's; rolesAt bounds them by period and membership.
+  const project = { ...projectFrom([...roles].map(([userId, keys]) => ({ userId, roles: keys }))), delegations: await delegationsOf(tx, spaceId) };
   /** The message with every member's id replaced by their name. */
   const words = (msg: string) => [...names].reduce((m, [id, name]) => m.replaceAll(id, name), msg);
   return { project, words, names };
@@ -208,7 +210,7 @@ function superadminWithoutRole(actor: Ctx, project: { members: { person: string 
 }
 
 /** A live session, a space that is not archived: the actor of a request or a decision, read inside the transaction. */
-async function member(tx: InTx, ctx: Ctx): Promise<Ctx> {
+export async function member(tx: InTx, ctx: Ctx): Promise<Ctx> {
   const actor = await currentMutationActor(tx, ctx, null, "request");
   if (await isSpaceArchived(tx, ctx.space!.id)) throw new ApiError("space_archived");
   return actor;

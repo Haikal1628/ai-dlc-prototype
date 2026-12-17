@@ -168,3 +168,46 @@ export const aidlcArtifacts = pgTable(
     check("aidlc_artifacts_sha256", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
   ],
 );
+
+/**
+ * A member marked away for a period (PRD 4.4): only the member marks themselves; they stay in every decision pool. Ending
+ * early moves `ends_at` to that moment and sets `ended_early_at`. Two periods of one person never overlap (checked under
+ * the person's membership row locks, `away.ts`).
+ */
+export const aidlcAway = pgTable(
+  "aidlc_away",
+  {
+    id: uuid("id").primaryKey(),
+    spaceId: space(),
+    userId: uuid("user_id").notNull(),
+    startsAt: time("starts_at").notNull(),
+    endsAt: time("ends_at").notNull(),
+    endedEarlyAt: time("ended_early_at"),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique().on(t.spaceId, t.id),
+    index("aidlc_away_user").on(t.spaceId, t.userId, t.endsAt),
+    check("aidlc_away_period", sql`${t.endsAt} > ${t.startsAt}`),
+  ],
+);
+
+/**
+ * A role the away member lends for their away period (PRD 4.4): one delegate per role, never lent on (the role is the
+ * lender's own), and it counts only while the delegate is a member and the lender still holds the role (`rolesAt`).
+ */
+export const aidlcDelegations = pgTable(
+  "aidlc_delegations",
+  {
+    id: uuid("id").primaryKey(),
+    spaceId: space(),
+    awayId: uuid("away_id").notNull(),
+    role: text("role").notNull(),
+    toUserId: uuid("to_user_id").notNull(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.spaceId, t.awayId], foreignColumns: [aidlcAway.spaceId, aidlcAway.id] }).onDelete("cascade"),
+    unique().on(t.awayId, t.role),
+    check("aidlc_delegations_role", sql`${t.role} in ('Requester', 'Owner', 'Approver', 'Admin', 'Observer')`),
+  ],
+);

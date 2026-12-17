@@ -274,6 +274,20 @@
       "when": 1797483086411,
       "tag": "0038_aidlc_project_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797483434403,
+      "tag": "0039_aidlc_away",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797483436246,
+      "tag": "0040_aidlc_away_rls",
+      "breakpoints": true
     }
   ]
 }

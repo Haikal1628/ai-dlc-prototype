@@ -71,6 +71,8 @@ export const ACTION_LABEL = {
   "aidlc.request": "AI-DLC request sent",
   "aidlc.decide": "AI-DLC run decided",
   "aidlc.import": "AI-DLC recorded run imported",
+  "aidlc.away_set": "AI-DLC member marked away",
+  "aidlc.away_end": "AI-DLC away period ended early",
   "mapping.create": "Mapping created",
   "mapping.archive": "Mapping archive status changed",
   "mapping.draft": "Mapping draft opened",
