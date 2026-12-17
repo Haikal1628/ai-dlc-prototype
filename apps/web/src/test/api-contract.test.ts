@@ -9,12 +9,12 @@ import { ACTION_LABEL } from "@starterkit/shared/audit";
  * against the API's routes in apps/api/test/architecture/conformance.test.ts.
  */
 const DOCS = path.dirname(SCHEMA_DIR);
-const README = readFileSync(path.join(DOCS, "README.md"), "utf8");
+const README = readFileSync(path.join(DOCS, "README.md"), "utf8").replace(/\r\n/g, "\n");
 
 describe("API contract (docs/api)", () => {
   it("docs/api/schemas matches the zod contracts (run `bun run api:schemas` after changing a contract)", () => {
     const want = apiSchemas();
-    const have = Object.fromEntries(readdirSync(SCHEMA_DIR).map((f) => [f, readFileSync(path.join(SCHEMA_DIR, f), "utf8")]));
+    const have = Object.fromEntries(readdirSync(SCHEMA_DIR).map((f) => [f, readFileSync(path.join(SCHEMA_DIR, f), "utf8").replace(/\r\n/g, "\n")]));
     expect(Object.keys(have).sort()).toEqual(Object.keys(want).sort());
     for (const [file, text] of Object.entries(want)) expect(have[file], file).toBe(text);
   });

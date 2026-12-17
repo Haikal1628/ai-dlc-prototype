@@ -93,3 +93,29 @@ describe("last visit, per run, kept in this browser", () => {
     expect(createSeenStore(null).get("x")).toBe(0);
   });
 });
+
+/**
+ * Haikal's event schema v3 (ef05868, PRD 4.5.3): the five conditional agents as actors, `handoff` and `security`. The
+ * Activity tab and its filter keep every such line and name the new agents in both languages (integration 17 Dec).
+ */
+describe("event schema v3 (the eight agents)", () => {
+  seq = 100;
+  const V3: AidlcEventDto[] = [
+    ev({ actor: "BusinessAnalyst", kind: "step", title: "Requirements written" }),
+    ev({ actor: "Architect", kind: "step", title: "Architecture reviewed", handoff: { from: "Architect", to: "Builder", artifacts: [{ path: "architecture-review.md", version: "a".repeat(64) }] } }),
+    ev({ actor: "Designer", kind: "step", title: "Design written" }),
+    ev({ actor: "TestAutomation", kind: "step", title: "Tests locked" }),
+    ev({ actor: "Security", kind: "step", title: "Security review", security: { counts: { Low: 1, Medium: 1, High: 0, Critical: 0 }, returned: true } }),
+  ];
+  it("keeps every v3 line, lists each new agent once, and names it in English and Indonesian", () => {
+    expect(V3.every((e) => (e.event as { v: number }).v === 3)).toBe(true);
+    const v = activityView(getT("en"), V3, { actor: "", source: "" }, 0);
+    expect(v.rows).toHaveLength(V3.length);
+    expect(v.actors.map((a) => a.actor).sort()).toEqual(["Architect", "BusinessAnalyst", "Designer", "Security", "TestAutomation"]);
+    expect(activityView(getT("en"), V3, { actor: "Security", source: "" }, 0).rows).toHaveLength(1);
+    expect(activityFilter(new URLSearchParams("actor=Security")).actor).toBe("Security");
+    for (const lang of ["en", "id"] as const) {
+      for (const a of ["BusinessAnalyst", "Architect", "Designer", "TestAutomation", "Security"] as const) expect(getT(lang).actor(a), `${lang} ${a}`).not.toBe(a);
+    }
+  });
+});
