@@ -23,6 +23,7 @@ import { fullSpaceAccess, isSpaceArchived, memberships, spaceAccessById, spaceAc
 import { users } from "../users";
 import { aidlcConfig } from "../../kernel/config";
 import { resolveRepo } from "./repos";
+import { engineSettings, SETTINGS_DEFAULTS } from "./rules";
 import { recordDecision } from "./decisions";
 import { aidlcArtifacts, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { PgRunStore } from "./store";
@@ -44,7 +45,9 @@ async function dto(tx: InTx, x: Project): Promise<AidlcProjectDto> {
   return {
     id: x.id, name: x.name, repoPath: x.repoPath, slaHours: x.slaHours, live: x.live, caps: capsOf(x),
     killed: x.killedAt ? { at: iso(x.killedAt), by: x.killedBy, reason: x.killReason ?? "" } : null,
-    notLive: projectGap((await people(tx, x.spaceId)).project), createdAt: iso(x.createdAt),
+    notLive: projectGap((await people(tx, x.spaceId)).project),
+    settings: { highRiskPaths: x.highRiskPaths, lightMaxFiles: x.lightMaxFiles, lightMaxLines: x.lightMaxLines }, defaults: SETTINGS_DEFAULTS,
+    createdAt: iso(x.createdAt),
   };
 }
 /** A run list row: the record's triage, status, limits against the project's policy and the role it waits on (PRD 12.4). */
@@ -100,8 +103,11 @@ export function updateProject(ctx: Ctx, b: UpdateAidlcProjectBody) {
     const x = await projectRow(tx, ctx.space!.id, true);
     // Caps are set in USD and stored in cents (null: the [TBD] default); the activity entry shows USD.
     const usd = (c: number | null) => (c == null ? null : c / 100), cents = (u: number | null) => (u == null ? null : Math.round(u * 100));
-    const now: Required<UpdateAidlcProjectBody> = { name: x.name, slaHours: x.slaHours, runCapUsd: usd(x.runCapCents), dayCapUsd: usd(x.dayCapCents) };
-    const keys = (Object.keys(b) as (keyof UpdateAidlcProjectBody)[]).filter((k) => b[k] !== undefined && b[k] !== now[k]);
+    const now: Required<UpdateAidlcProjectBody> = {
+      name: x.name, slaHours: x.slaHours, runCapUsd: usd(x.runCapCents), dayCapUsd: usd(x.dayCapCents),
+      highRiskPaths: x.highRiskPaths, lightMaxFiles: x.lightMaxFiles, lightMaxLines: x.lightMaxLines,
+    };
+    const keys = (Object.keys(b) as (keyof UpdateAidlcProjectBody)[]).filter((k) => b[k] !== undefined && JSON.stringify(b[k]) !== JSON.stringify(now[k]));
     if (!keys.length) return dto(tx, x);
     const before = Object.fromEntries(keys.map((k) => [k, now[k]])), after = Object.fromEntries(keys.map((k) => [k, b[k]]));
     const { runCapUsd, dayCapUsd, ...plain } = after as UpdateAidlcProjectBody;
@@ -174,7 +180,7 @@ export function eventPage(ctx: Ctx, id: string, q: AidlcEventListQuery) {
 // ---------------------------------------------------------------- requests and decisions (WB 4b)
 
 /** The project's run limits: the shared policy with its own approval count and gate SLA. */
-export const policyOf = (x: Project): Policy => ({ ...POLICY, version: "aidlc-policy-2", gateTimeoutMs: x.slaHours * 3_600_000 });
+export const policyOf = (x: Project): Policy => engineSettings(x).policy;
 
 /**
  * The space's active members with their AI-DLC roles, as the shared rules read them (`person` = user id), and their names,

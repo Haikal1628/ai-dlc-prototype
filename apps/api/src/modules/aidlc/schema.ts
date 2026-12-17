@@ -30,6 +30,10 @@ export const aidlcProjects = pgTable(
     /** Spend caps in cents (DEC-066), checked before every agent call; null = the default (`aidlc/caps.ts`). */
     runCapCents: integer("run_cap_cents"),
     dayCapCents: integer("day_cap_cents"),
+    /** Triage settings of the project (PRD 12.4 Settings); null = the org policy (`POLICY`, `DEFAULT_HIGH_RISK_PATHS`). */
+    highRiskPaths: text("high_risk_paths").array(),
+    lightMaxFiles: integer("light_max_files"),
+    lightMaxLines: integer("light_max_lines"),
     /** The kill switch: set, no agent step runs in this project. */
     killedAt: time("killed_at"),
     killedBy: uuid("killed_by"),
@@ -42,6 +46,8 @@ export const aidlcProjects = pgTable(
     check("aidlc_projects_sla_hours", sql`${t.slaHours} between 1 and 720`),
     check("aidlc_projects_run_cap", sql`${t.runCapCents} between 10 and 5000`),
     check("aidlc_projects_day_cap", sql`${t.dayCapCents} between 10 and 50000`),
+    check("aidlc_projects_light_max_files", sql`${t.lightMaxFiles} >= 1`),
+    check("aidlc_projects_light_max_lines", sql`${t.lightMaxLines} >= 1`),
   ],
 );
 

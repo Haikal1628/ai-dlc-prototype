@@ -109,6 +109,85 @@
         }
       ]
     },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "highRiskPaths": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lightMaxFiles": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lightMaxLines": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "highRiskPaths",
+        "lightMaxFiles",
+        "lightMaxLines"
+      ],
+      "additionalProperties": false
+    },
+    "defaults": {
+      "type": "object",
+      "properties": {
+        "policyVersion": {
+          "type": "string"
+        },
+        "highRiskPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "lightMaxFiles": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "lightMaxLines": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "policyVersion",
+        "highRiskPaths",
+        "lightMaxFiles",
+        "lightMaxLines"
+      ],
+      "additionalProperties": false
+    },
     "createdAt": {
       "type": "string"
     }
@@ -122,6 +201,8 @@
     "caps",
     "killed",
     "notLive",
+    "settings",
+    "defaults",
     "createdAt"
   ],
   "additionalProperties": false

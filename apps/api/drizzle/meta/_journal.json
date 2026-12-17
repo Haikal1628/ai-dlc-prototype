@@ -267,6 +267,13 @@
       "when": 1797482454186,
       "tag": "0037_aidlc_admin_members",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797483086411,
+      "tag": "0038_aidlc_project_settings",
+      "breakpoints": true
     }
   ]
 }

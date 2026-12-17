@@ -28,6 +28,9 @@ export const AidlcProjectDto = z.object({
   killed: z.object({ at: z.string(), by: z.uuid().nullable(), reason: z.string() }).nullable(),
   /** Why the project may not run (PRD 4.3: at least one Owner and two Approvers), with the counts; null: it may. */
   notLive: z.object({ code: z.enum(["owner", "approvers"]), owners: z.int(), approvers: z.int() }).nullable(),
+  /** The project's own triage settings (null: the default below) and the org policy's values. */
+  settings: z.object({ highRiskPaths: z.array(z.string()).nullable(), lightMaxFiles: z.int().nullable(), lightMaxLines: z.int().nullable() }),
+  defaults: z.object({ policyVersion: z.string(), highRiskPaths: z.array(z.string()), lightMaxFiles: z.int(), lightMaxLines: z.int() }),
   createdAt: z.string(),
 });
 export type AidlcProjectDto = z.infer<typeof AidlcProjectDto>;
@@ -36,9 +39,14 @@ export const CreateAidlcProjectBody = z.strictObject({ name, repoPath, slaHours:
 export type CreateAidlcProjectBody = z.infer<typeof CreateAidlcProjectBody>;
 /** A cap in USD, whole cents, or null for the default (`aidlc/caps.ts`); the ranges match CAP_RANGE_CENTS. */
 const cap = (max: number) => z.number().min(0.1).max(max).refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, "Give the cap in whole cents.").nullable();
+const paths = z.array(z.string().trim().min(1).max(200)).max(100).refine((a) => new Set(a).size === a.length, "Each path once.");
 export const UpdateAidlcProjectBody = z.strictObject({
   name: name.optional(), slaHours: slaHours.optional(),
   runCapUsd: cap(50).optional(), dayCapUsd: cap(500).optional(),
+  /** Triage settings (PRD 12.4 Settings); null goes back to the org policy. */
+  highRiskPaths: paths.nullable().optional(),
+  lightMaxFiles: z.int().min(1).nullable().optional(),
+  lightMaxLines: z.int().min(1).nullable().optional(),
 });
 export type UpdateAidlcProjectBody = z.infer<typeof UpdateAidlcProjectBody>;
 

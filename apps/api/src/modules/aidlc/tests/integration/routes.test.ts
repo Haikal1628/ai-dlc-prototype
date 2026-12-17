@@ -4,6 +4,7 @@ import path from "node:path";
 import { mkdirSync, rmSync } from "node:fs";
 import { afterAll, beforeEach, describe, expect, it } from "bun:test";
 import { and, eq } from "drizzle-orm";
+import { DEFAULT_HIGH_RISK_PATHS, POLICY } from "@starterkit/shared/aidlc/run";
 import { contractEvents as evs, contractRecord as rec } from "@starterkit/shared/aidlc/store-contract";
 import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
@@ -63,6 +64,25 @@ describe("project", () => {
     // One Approver decides G2 (owner's ruling, 2026-12-17): there is no approval count to set.
     expect((await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { highRiskApprovals: 1 } })).status).toBe(400);
     expect((await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { live: true } })).status).toBe(400);
+  });
+
+  it("triage settings (PRD 12.4): the org defaults until the project Admin sets its own; recorded; null goes back to the default", async () => {
+    await create();
+    const got = await json(await call("GET", `${f.base}/project`, { token: f.token.obi }));
+    expect(got.settings).toEqual({ highRiskPaths: null, lightMaxFiles: null, lightMaxLines: null });
+    expect(got.defaults).toEqual({ policyVersion: "aidlc-policy-2", highRiskPaths: [...DEFAULT_HIGH_RISK_PATHS], lightMaxFiles: POLICY.lightMaxFiles, lightMaxLines: POLICY.lightMaxLines });
+    const set = { highRiskPaths: ["billing/", "auth/"], lightMaxFiles: 5, lightMaxLines: 200 };
+    expect((await call("PATCH", `${f.base}/project`, { token: f.token.obi, body: set })).status).toBe(403);
+    expect((await json(await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: set }))).settings).toEqual(set);
+    expect((await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: set })).status).toBe(200);
+    const entries = await db.select().from(activity).where(eq(activity.action, "aidlc.project_update"));
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ before: { highRiskPaths: null, lightMaxFiles: null, lightMaxLines: null }, after: set });
+    const back = await json(await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { highRiskPaths: null, lightMaxFiles: null } }));
+    expect(back.settings).toEqual({ highRiskPaths: null, lightMaxFiles: null, lightMaxLines: 200 });
+    for (const bad of [{ highRiskPaths: [""] }, { highRiskPaths: ["a", "a"] }, { lightMaxFiles: 0 }, { lightMaxLines: 1.5 }]) {
+      expect((await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: bad })).status).toBe(400);
+    }
   });
 
   it("says why the project may not run, with the counts: at least one Owner and two Approvers", async () => {

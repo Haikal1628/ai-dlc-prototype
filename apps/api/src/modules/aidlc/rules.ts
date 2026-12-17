@@ -1,4 +1,5 @@
 import path from "node:path";
+import { DEFAULT_HIGH_RISK_PATHS, POLICY, type Policy } from "@starterkit/shared/aidlc/run";
 
 /**
  * Why a target repository path is refused, or null (DEC-066, AGENTS §1): the target lives outside this repository, so a
@@ -15,4 +16,20 @@ export function repoPathProblem(repoPath: string, appRoot: string): string | nul
   if (target.startsWith(scratch) && target.length > scratch.length) return null;
   if (target === root || target.startsWith(`${root}/`) || root.startsWith(`${target}/`)) return "The target repository must be outside this application's repository.";
   return null;
+}
+
+/** The policy version the app runs projects under (their gate SLA and triage settings over the org `POLICY`). */
+export const POLICY_VERSION = "aidlc-policy-2";
+interface Settings { slaHours: number; highRiskPaths: string[] | null; lightMaxFiles: number | null; lightMaxLines: number | null }
+/** The org defaults the Settings tab shows next to the project's own values. */
+export const SETTINGS_DEFAULTS = { policyVersion: POLICY_VERSION, highRiskPaths: [...DEFAULT_HIGH_RISK_PATHS], lightMaxFiles: POLICY.lightMaxFiles, lightMaxLines: POLICY.lightMaxLines };
+/**
+ * What the engine runs a project with (PRD 12.4 Settings): the org policy with the project's gate SLA and light-path size
+ * limits, and its high-risk paths when set (undefined: the repository's `.aidlc/project.json`, or the default list).
+ */
+export function engineSettings(x: Settings): { policy: Policy; highRiskPaths: readonly string[] | undefined } {
+  return {
+    policy: { ...POLICY, version: POLICY_VERSION, gateTimeoutMs: x.slaHours * 3_600_000, lightMaxFiles: x.lightMaxFiles ?? POLICY.lightMaxFiles, lightMaxLines: x.lightMaxLines ?? POLICY.lightMaxLines },
+    highRiskPaths: x.highRiskPaths ?? undefined,
+  };
 }

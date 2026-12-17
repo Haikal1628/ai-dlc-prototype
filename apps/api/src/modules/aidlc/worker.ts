@@ -16,7 +16,8 @@ import { trySessionLock } from "../../kernel/locks";
 import { withSpace } from "../spaces";
 import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
-import { APP_ROOT, policyOf, reposRoot } from "./service";
+import { engineSettings } from "./rules";
+import { APP_ROOT, reposRoot } from "./service";
 import { PgRunStore } from "./store";
 
 /**
@@ -96,9 +97,12 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     return remaining({ caps, run: i.run });
   };
   const home = engineHome(project.id, run.number);
+  // The project's triage settings from the app (PRD 12.4): its policy, and its high-risk paths over the repository's file.
+  const settings = engineSettings(project);
   const engine = new Engine({
     dir: repo.path, home, agents: capped((deps.agents ?? stubAgents)(), budget),
-    store, policy: policyOf(project), gateSlaMs: project.slaHours * 3_600_000, now,
+    store, policy: settings.policy, gateSlaMs: project.slaHours * 3_600_000, now,
+    ...(settings.highRiskPaths ? { highRiskPaths: settings.highRiskPaths } : {}),
   });
   const out = await engine.step(run.number);
   if (ENDED.includes(out.run.stage)) rmSync(home, { recursive: true, force: true });

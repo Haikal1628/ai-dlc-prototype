@@ -19,7 +19,7 @@ apa yang belum, dan apa yang belum pernah dicoba dengan Claude sungguhan.
 | Kolom `followed_recommendation`, dihitung server | 12.13 butir 5 | Dibangun: migrasi dan API (25dcb65) |
 | Hasil pemeriksaan bukti disimpan di run | 12.13 butir 2 | Sedang dikerjakan (migrasi, worker, DTO) |
 | Run diparkir karena bentrok saat merge (`mergeConflict`) | Bagian 7 | Dibangun dengan agent tiruan: bentrok dicek tanpa menyentuh `main`, run diparkir dengan kartu, coba lagi dan rencana baru memulai cabang dari `main` terbaru (522973b). Saat ini bentrok dicek pada langkah merge; setelah sinkron dibangun, pengecekan pindah ke langkah sinkron |
-| Path berisiko tinggi per project diatur di aplikasi | 12.4 tab Pengaturan | Mesin siap: opsi `highRiskPaths` pada `Engine`, bila diisi menggantikan daftar di `.aidlc/project.json` (tes di `triage-engine.test.ts`). Kolom project dan worker yang meneruskannya belum dibangun |
+| Path berisiko tinggi per project diatur di aplikasi | 12.4 tab Pengaturan | Dibangun: opsi `highRiskPaths` pada `Engine` menggantikan daftar di `.aidlc/project.json` bila diisi (665e6d1, tes di `triage-engine.test.ts`); kolom project (migrasi 0038) dan worker meneruskan daftar serta batas jalur ringan dari Pengaturan |
 | Sinkron ke `main` terbaru sebelum merge, CI dan QA diulang | Bagian 7 | Belum dibangun |
 | Goal Baseline terstruktur | 12.13 butir 1 | Belum dibangun |
 | Jawaban yang disarankan pada pertanyaan agent | 12.13 butir 3 | Belum dibangun |
