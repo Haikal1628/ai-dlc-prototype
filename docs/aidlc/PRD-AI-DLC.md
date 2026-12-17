@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Status | Draft untuk didiskusikan tim. Resmi setelah keputusan di [bagian 14](#14-keputusan-terbuka) diambil. |
-| Versi | 0.15, 17 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: nama peran dunia nyata (keputusan 19), SLA 24 jam lalu 24 jam, rubrik triage dua lapis, dua bahasa, PRD diselaraskan dengan keputusan 15, interface siap produksi dengan API dan database (keputusan 15), usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis; 0.13: mode jaring berbentuk kantor bermeja yang melebar ke samping, keputusan 22; 0.14: satu persetujuan G2 (keputusan 23), batas biaya $1 per run dan $10 per hari (keputusan 20); 0.15: mode jaring final tanpa Orchestrator tampil (keputusan 22), agent per bidang (keputusan 13), pengerjaan mesin agent oleh Haikal; batas harian sebagai status, keputusan 20; tanpa badge di atas judul; kartu keputusan berbahasa awam dan disederhanakan, rekomendasi AI keputusan 24) |
+| Versi | 0.16, 17 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: nama peran dunia nyata (keputusan 19), SLA 24 jam lalu 24 jam, rubrik triage dua lapis, dua bahasa, PRD diselaraskan dengan keputusan 15, interface siap produksi dengan API dan database (keputusan 15), usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis; 0.13: mode jaring berbentuk kantor bermeja yang melebar ke samping, keputusan 22; 0.14: satu persetujuan G2 (keputusan 23), batas biaya $1 per run dan $10 per hari (keputusan 20); 0.15: mode jaring final tanpa Orchestrator tampil (keputusan 22), agent per bidang (keputusan 13), pengerjaan mesin agent oleh Haikal; batas harian sebagai status, keputusan 20; tanpa badge di atas judul; kartu keputusan berbahasa awam dan disederhanakan, rekomendasi AI keputusan 24; 0.16: keputusan 13 direvisi dari hasil uji menjadi satu Software Engineer dengan aturan per bidang, bentrok saat merge memarkir run, kontrak data kartu keputusan bagian 12.13) |
 | Penyusun | Alvien (dengan bantuan Claude Code) |
 | Cakupan | PoC sampai **Verified PR**: arsitektur, alur, keamanan, recovery, metrik, dan interface `/aidlc` |
 | Dasar | Board FigJam V4, riset "AI-DLC Fully Agentic" (Des 2026), `prototype-html/docs/DECISIONS.md`, `prototype-html/docs/ROADMAP-AI-DLC.md`, dokumen konsep final (revisi riset Des 2026) |
@@ -13,6 +13,7 @@ Tanda di dokumen ini:
 - **[TBD]**: nilai belum ditetapkan tim. Jangan diisi tebakan.
 - **[VENDOR]**: angka dari benchmark vendor, bukan dari workload kantor.
 - **[CEK]**: perlu dicek ulang ke sumber resmi sebelum dipakai.
+- **[EKSPERIMEN]**: angka dari uji kecil tim di repo contoh fiktif, bukan dari repo pilot.
 
 ---
 
@@ -216,6 +217,7 @@ Aturan tambahan:
 | Rework | Verdict QA FAIL | Builder memperbaiki berdasarkan temuan QA | 2 kali |
 | Replan | Rework habis, atau spec terbukti salah | Planner menyusun ulang plan dan tasks (jalur penuh) | 1 kali |
 | Eskalasi | Semua batas habis, verdict BLOCKED, atau usulan ubah tes terkunci | Run diparkir, Owner atau Approver memutuskan | Tidak ada lanjut otomatis |
+| Bentrok saat merge | Setelah G2 disetujui, perubahan run tidak bisa digabung ke `main` karena run lain sudah mengubah baris yang sama | Merge dibatalkan dan `main` dibiarkan utuh. Run diparkir dengan penyebab `mergeConflict` dan kartu keputusan: buat rencana baru dari `main` terbaru (disarankan bila replan tersisa), coba lagi dari `main` terbaru, atau tutup run. Persetujuan G2 sebelumnya gugur, karena yang akan digabung berubah | Tidak pernah error tanpa kartu; tidak ada penyelesaian bentrok otomatis |
 
 Verdict QA:
 
@@ -232,6 +234,8 @@ Batas per run di Claude Code headless (`task_budget` tidak didukung di sana):
 - `timeout-minutes` di workflow GitHub Actions.
 - Spend limit workspace di Console sebagai pagar kedua.
 - Nilai awal: **[TBD]**, ditetapkan konservatif lalu dikalibrasi dari p99 run pilot.
+
+Dasar aturan bentrok saat merge: uji gabung vs pisah (17 Des 2026, keputusan 13). Pada 4 dari 4 pasangan permintaan yang sama-sama mengubah API di satu project, run kedua bentrok di `api/store.ts` dan `test/api.test.ts`; mesin saat itu melempar error sehingga run tertahan tanpa kartu keputusan **[EKSPERIMEN]**.
 
 Dasar cascade: pada subset SWE-bench Pro, cascade low lalu high mencapai sekitar 97% dengan sekitar $0,17 per task, dibanding semua di high $0,29 dan 95,3% **[VENDOR]**.
 
@@ -990,6 +994,43 @@ Isi monitor per agent:
 - Apakah tersedia mode "putar ulang run" (kamera mengikuti kertas dari awal sampai merge) di Detail run.
 - Daftar awal kegiatan santai.
 
+### 12.13 Kontrak data kartu keputusan (untuk mesin agent dan API)
+
+Bagian ini adalah pegangan pengerjaan keputusan 24 di mesin agent, worker, dan API. Prinsip: kartu hanya menampilkan dan menyarankan dari data terstruktur; teks bebas (markdown) tidak pernah diurai untuk mengambil keputusan. Data yang tidak ada atau tidak valid berarti kartu tidak memberi rekomendasi, dengan alasannya, bukan menebak (fail closed).
+
+**1. Goal Baseline terstruktur (untuk kartu G1).** Selain `goal-baseline.md`, System Analyst menulis versi terstruktur yang divalidasi skema seperti verdict QA:
+
+| Field | Isi | Ditampilkan sebagai |
+| --- | --- | --- |
+| `build` | Satu kalimat: apa yang akan dibuat | "Yang akan dibuat" |
+| `criteria[]` | Kriteria penerimaan bernomor, sama dengan tes terkunci | "Dianggap selesai kalau" |
+| `notIncluded[]` | Yang sengaja tidak dikerjakan | "Tidak termasuk" |
+| `fields[]` | Bidang yang tersentuh (frontend, backend, database, DevOps) | Detail teknis; memilih paket aturan Software Engineer (keputusan 13) |
+
+Disimpan bersama run dan dikirim di detail run. Versi terstruktur diikat ke `baselineVersion` yang sama: G1 menyetujui keduanya sekaligus. Tidak ada atau tidak valid: kartu G1 menampilkan "Rencana belum tersedia dalam bentuk ringkas" dan tautan ke dokumennya.
+
+**2. Hasil pemeriksaan bukti (untuk kartu G2).** Worker menyimpan fakta evidence bundle di run, bukan hanya di markdown, dan API mengirimnya di detail run:
+
+| Fakta | Isi |
+| --- | --- |
+| `ci` | Lulus atau gagal, ronde ke berapa |
+| `qa` | Verdict dan status per kriteria (terpenuhi atau tidak, dengan bukti singkat) |
+| `lockedUnchanged` | Tes terkunci tidak berubah sejak G1 |
+| `configUnchanged` | `.aidlc/` dan konfigurasi project tidak berubah |
+| `safety` | Pemeriksaan keamanan dan kill switch |
+| `files[]` | File yang berubah dengan jumlah baris |
+| `risk` | Risiko hasil triage |
+
+Rekomendasi G2 (keputusan 24) hanya dihitung dari fakta ini. Satu fakta tidak ada: "Hasil pemeriksaan belum tersedia", tanpa rekomendasi. Stage `verified` dan verdict PASS saja tidak cukup sebagai bukti.
+
+**3. Jawaban yang disarankan (untuk pertanyaan agent).** Skema pertanyaan (bagian 5.4) mendapat `suggested` (nomor pilihan, opsional) dan `suggestedWhy` (satu kalimat). Kartu menandai pilihan itu "Disarankan AI" dan memilihnya lebih dulu; jawaban tetap ditekan Owner. Saran tidak pernah diberikan untuk pertanyaan yang mengubah cakupan atau tes terkunci.
+
+**4. Agent pemeriksa G1 (tahap 2).** Peran terpisah dari System Analyst, dengan prompt sendiri dan alat hanya-baca. Masukan: permintaan asli dan Goal Baseline terstruktur. Keluaran tervalidasi: `recommend` (`approve` atau `change`, tidak pernah `reject`), `reasons[]` (2 sampai 3), `check[]` (hal yang tetap perlu dicek manusia). Biaya per keputusan dicatat di run dan diukur sebelum dipakai di repo pilot; panggilan nyata hanya dengan izin pemilik.
+
+**5. Riwayat "sesuai rekomendasi AI".** Tabel `aidlc_decisions` mendapat kolom `followed_recommendation` (boolean, boleh kosong). Nilainya dihitung server dengan aturan yang sama seperti kartu pada saat keputusan, bukan dikirim browser: `true` bila pilihan sama dengan rekomendasi, `false` bila berbeda, kosong bila tidak ada rekomendasi. Persentase `true` dari keputusan yang punya rekomendasi masuk Metrik (bagian 11) sebagai tanda persetujuan yang hanya formalitas. Migrasi bersifat menambah saja (disetujui Alvien, 17 Des 2026).
+
+**6. Bentrok saat merge.** Penyebab parkir baru `mergeConflict` (bagian 7). Kartu keputusan memakai pola run diparkir: "Yang terjadi: perubahan ini bentrok dengan run lain yang sudah masuk ke aplikasi", "Sekarang: tidak ada yang masuk ke aplikasi". Rekomendasi: buat rencana baru dari `main` terbaru bila replan tersisa; selain itu tanpa rekomendasi.
+
 ## 13. Kebutuhan fungsional dan kriteria penerimaan
 
 Prioritas: M = Must, S = Should, C = Could.
@@ -1072,7 +1113,7 @@ Prioritas: M = Must, S = Should, C = Could.
 | 10 | Perangkat pengguna | **Diputuskan (Alvien, 16 Des 2026):** hanya desktop (laptop atau PC), tanpa tata letak ponsel atau tablet; lebar minimum [TBD, usulan 1280] (bagian 12.1) |
 | 11 | Struktur area kerja | **Diputuskan (Alvien, 16 Des 2026):** tiga halaman (Beranda, Project, Detail run), Beranda dengan informasi lengkap termasuk jumlah project aktif; metrik pindah ke area admin (bagian 12.4) |
 | 12 | Keputusan oleh banyak orang | **Diputuskan (Alvien, 16 Des 2026):** project punya banyak anggota; aturan bagian 4.4. Jumlah persetujuan G2 diubah menjadi satu orang oleh keputusan 23. SLA dan tujuan eskalasi: keputusan 16 |
-| 13 | Agent per bidang | **Diputuskan (Alvien, 17 Des 2026):** agent memakai peran per bidang: Business Analyst, System Analyst, UI/UX Designer, Frontend Developer, Backend Developer, Database Engineer, DevOps Engineer, QA Engineer. Aturan: (1) dipanggil hanya bila perlu: System Analyst menentukan bidang yang tersentuh di Goal Baseline, dan hanya agent bidang itu yang dipanggil, sehingga peran yang tidak dipakai tidak memakan biaya; (2) bergiliran: dalam satu run hanya satu agent yang menulis kode pada satu waktu, mengikuti kontrak yang dikunci sebelum G1 (prinsip satu penulis kode tetap); (3) pembagian tugas dijalankan Orchestrator (kode deterministik), bukan agent Project Manager; (4) diukur: dibandingkan dengan satu Software Engineer pada task yang sama (VDR, biaya per PR, ronde CI), tiap batch dengan izin pemilik karena memakan kuota. **Pengerjaan mesin agent diserahkan ke Haikal** |
+| 13 | Agent per bidang | **Direvisi dari hasil uji (Alvien, 17 Des 2026):** kode ditulis **satu Software Engineer** yang memakai **paket aturan per bidang** (frontend, backend, database, DevOps). Paket dipilih dari bidang yang disebut Goal Baseline, jadi aturan yang tidak relevan tidak dimuat. Peran perencana dan penguji tetap: System Analyst (Planner) dan QA Engineer. **Uji gabung vs pisah** (skrip dan catatan lengkap di folder lokal yang tidak masuk repo; ringkasannya di sini; kriteria ditulis sebelum hasil): A satu Software Engineer vs B Backend Developer lalu Frontend Developer bergiliran, 4 tugas x 3 ulangan per cara di aplikasi contoh fiktif, model sonnet. Hasil: A 12/12 merge, $0,160 per hasil jadi, ronde CI rata-rata 0,08; B 12/12 merge, $0,176 per hasil jadi (1,1 kali A), ronde CI 0,25; dua permintaan di satu project bentrok saat merge di kedua cara (2/2 dan 2/2). B tidak menambah hasil jadi dan tidak mengurangi bentrok, jadi menurut kriteria A dipakai **[EKSPERIMEN]**. Batasan: repo kecil dan fiktif, persetujuan disimulasikan, pemilihan bidang di B selalu memanggil kedua developer. Diuji ulang bila repo pilot jauh lebih besar atau bidangnya terpisah jelas (misal repo frontend dan backend berbeda). Akibat untuk interface: mode jaring tetap menampilkan satu meja Software Engineer; contoh meja per bidang di `/aidlc/parts` diberi label contoh. Bentrok antar run ditangani di bagian 7 (bentrok saat merge). **Pengerjaan mesin agent diserahkan ke Haikal** |
 | 14 | Run paralel | **Diputuskan (Alvien, 16 Des 2026):** beberapa run berjalan bersamaan, masing-masing dengan satu Builder (prinsip 2 tetap). Tingkat 1: paralel antar project, setiap project dengan salinan kerja sendiri, batas run paralel global [TBD, usulan 3] dengan antrean, kill switch menghentikan semua run dan antrean. Tingkat 2 (paralel dalam satu project dengan antrean merge, sinkron ke `main`, CI dan QA diulang sebelum G2) menyusul setelah tingkat 1 stabil |
 | 15 | Interface siap produksi | **Diputuskan (Alvien, 16 Des 2026):** web `/aidlc` tidak berhenti di simulasi localStorage. Setelah mesin agent E5, dibangun modul API `aidlc` (Elysia, Drizzle, PostgreSQL 18, mengikuti AGENTS.md bagian 13): tabel project AI-DLC, run, event, keputusan; anggota memakai modul `spaces`; run agent dijalankan worker pg-boss yang memanggil `apps/engine`; update langsung lewat SSE. Web utama dibangun di atas API ini, lalu dashboard admin. Prototipe HTML (`prototype-html/`) tidak dipakai. Run agent sungguhan dari web memakan biaya akun Claude, jadi butuh batas biaya dan izin pemilik. Catatan keputusan arsitektur di `docs/decisions.md` wajib sebelum modul dibuat. **Sumber kebenaran:** database adalah satu-satunya sumber state run, keputusan, dan event; mesin agent menjadi library dengan penyimpanan yang bisa diganti (file untuk CLI dan tes, Postgres untuk worker); git hanya menyimpan kode dan artefak, database menyimpan path dan hash-nya; evidence bundle di PR tetap memuat salinan log event beserta hash-nya. Cara mesin di GitHub Actions menulis ke database diputuskan bersama E4 |
 | 16 | SLA keputusan | **Diputuskan (Alvien, 16 Des 2026):** 24 jam tanpa keputusan, eskalasi ke Admin project; 24 jam berikutnya, run diparkir. Berlaku untuk G1, G2, dan pertanyaan agent; dapat diubah per project |
