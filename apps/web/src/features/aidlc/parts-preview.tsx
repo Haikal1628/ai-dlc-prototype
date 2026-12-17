@@ -14,6 +14,8 @@ import { ActivityRow, NeedsActionCard, ProjectCard } from "./components/cards";
 import { KillSwitchBanner, NarrowBanner } from "./components/banners";
 import { HomeTiles } from "./components/home-tiles";
 import { NetworkSections } from "./network-preview";
+import { newRun, type Risk, type RunState } from "@starterkit/shared/aidlc/run";
+import { recommend, type G2Checks } from "@starterkit/shared/aidlc/recommend";
 import { blockWords, errorWords, failureWords } from "./localize";
 
 /**
@@ -50,6 +52,18 @@ const evidence: EvidenceItem[] = [
   { key: "cost", ok: true, text: "$0.07, 4 min (illustrative)" }, { key: "comment", ok: true, text: "The change only touches the date formatter and its test." },
 ];
 const sha = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
+/** A fictional run in a given state, for recommend() (decision 24): the card shows what the rule says on it. */
+const runAt = (o: Partial<RunState> & { risk?: Risk }): RunState => {
+  const { risk = "Medium", ...rest } = o;
+  return { ...newRun({ id: 7, title: "Export", text: "Export the monthly report as CSV.", requester: "Rina", at: NOW }), triage: { path: "full", risk, rule: "preview" }, ...rest };
+};
+const allChecks: G2Checks = { ci: true, qaAllMet: true, safety: true, lockedUnchanged: true, configUnchanged: true };
+/** The fictional structured Goal Baseline G1 shows (the engine does not write one yet). */
+const plan = {
+  build: "An Export CSV button on the Reports page, one row per task.",
+  criteria: ["A CSV file downloads with one row per task", "It has the due date and owner columns", "Deleted tasks are left out"],
+  notIncluded: ["Export to Excel or PDF"],
+};
 const none = () => {};
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -64,6 +78,8 @@ function Parts() {
   const t = useT();
   const failure = failureWords(t, code, card).card;
   const approver = t.actor("Approver");
+  const a = t.actor;
+  const checks = evidence.filter((e) => e.key !== "comment").map((e) => ({ label: t(`evidence.${e.key as "ci"}`), ok: e.ok }));
   return (
     <div className="grid gap-6">
       <NarrowBanner />
@@ -95,14 +111,24 @@ function Parts() {
       </Section>
       <Section title="Six-line failure card"><FailureCard card={failure} /></Section>
       <div className="grid gap-6 xl:grid-cols-2">
-        <DecisionCard variant="g1" summary="Export the monthly report as CSV, one row per task, with the due date and the owner." bound={"b".repeat(64)} onDecide={none} />
-        <DecisionCard variant="g2" summary="Fix the date format on the task list." bound={sha} onDecide={none}>
-          <EvidenceBundle items={evidence} />
-        </DecisionCard>
-        <DecisionCard variant="question" summary="Which date format should the due date use?" options={["DD/MM/YYYY", "YYYY-MM-DD"]} onDecide={none} />
-        <DecisionCard variant="parked" summary={failure.what} full onDecide={none}><FailureCard card={failure} /></DecisionCard>
-        <DecisionCard variant="g2" summary="Fix the sort order of done tasks." bound={sha} blocked={blockWords(t, { code: "requestedRun" }).text} onDecide={none} />
-        <DecisionCard variant="g1" summary="Export the monthly report as CSV." bound={"b".repeat(64)} pending="approve" error={errorWords(t, moved).text} onDecide={none} />
+        <Recorded what="the request, the plan, the change and what happened (the decision 24 layout; the G1 plan waits on a structured Goal Baseline from the engine)" />
+        <div />
+        <DecisionCard variant="g1" role={a("Owner")} request="Your request: export the monthly report as CSV" plan={plan} bound={"b".repeat(64)} onDecide={none} />
+        <DecisionCard variant="g2" role={a("Approver")} request="Dimas's request: fix the date format on the task list" change={{ before: "2026-12-17", after: "17/12/2026" }}
+          checks={checks} details={<EvidenceBundle items={evidence} />} cost={{ usd: 0.07, capUsd: 1 }} bound={sha}
+          recommendation={recommend({ gate: "g2", run: runAt({ stage: "verified", verdict: "PASS" }), checks: allChecks })} onDecide={none} />
+        <DecisionCard variant="parked" role={a("Approver")} request="Export the monthly report as CSV" happened="The agent tried 3 times, but the CSV column order is still wrong." full
+          recommendation={recommend({ gate: "parked", run: runAt({ stage: "parked", parkCause: "qaLimit", reworks: 2 }) })} onDecide={none} />
+        <DecisionCard variant="question" request="Export the monthly report as CSV" summary="Which date format should the due date use?" options={["DD/MM/YYYY", "YYYY-MM-DD"]} onDecide={none} />
+        <DecisionCard variant="g2" role={a("Approver")} request="Rina's request: add a login reminder email" change={{ text: "3 files changed: the sign-in email and its test." }}
+          checks={[...checks.slice(0, 6), { label: t("evidence.cost"), ok: false }]} details={<EvidenceBundle items={evidence} />} cost={{ usd: 0.92, capUsd: 1 }} bound={sha}
+          recommendation={recommend({ gate: "g2", run: runAt({ stage: "verified", verdict: "PASS", risk: "High" }), checks: allChecks })} onDecide={none} />
+        <DecisionCard variant="g2" role={a("Approver")} request="Dimas's request: fix the sort order of done tasks" change={{ text: "1 file changed." }} bound={sha}
+          recommendation={recommend({ gate: "g2", run: runAt({ stage: "verified", verdict: "PASS" }), checks: null })} onDecide={none} />
+        <DecisionCard variant="parked" role={a("Approver")} request="Sync invoices from the billing service" happened="The run reached its cost cap before CI finished." full
+          recommendation={recommend({ gate: "parked", run: runAt({ stage: "parked", parkCause: "budget" }) })} onDecide={none} />
+        <DecisionCard variant="g2" role={a("Approver")} request="Fix the sort order of done tasks" bound={sha} blocked={blockWords(t, { code: "requestedRun" }).text} onDecide={none} />
+        <DecisionCard variant="g1" role={a("Owner")} request="Export the monthly report as CSV" plan={plan} bound={"b".repeat(64)} pending="approve" error={errorWords(t, moved).text} onDecide={none} />
       </div>
       <Section title="Home cards">
         <HomeTiles waitingForYou={2} working={3} spentTodayUsd={12.4} overDayCap />

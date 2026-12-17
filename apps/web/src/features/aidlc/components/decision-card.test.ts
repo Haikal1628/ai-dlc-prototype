@@ -26,79 +26,135 @@ const type = async (el: HTMLElement, text: string) => {
   });
 };
 const none = () => {};
+const plan = { build: "An Export CSV button on the Reports page.", criteria: ["A CSV downloads with one row per task", "It has the due date and owner columns"], notIncluded: ["Export to Excel or PDF"] };
+const checks = [{ label: "Automatic tests", ok: true }, { label: "Request criteria", ok: true }, { label: "Safety", ok: true }];
+const g1 = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({ variant: "g1", role: "Product Owner", request: "Your request: export the monthly report as CSV", plan, bound: "b".repeat(64), onDecide: none, ...p });
+const g2 = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
+  variant: "g2", role: "Tech Lead", request: "Dimas's request: fix the date format", change: { before: "2026-12-17", after: "17/12/2026" }, checks,
+  cost: { usd: 0.07, capUsd: 1 }, bound: "a1b2c3d4e5f6", recommendation: { choice: "approve", because: "allChecks" }, onDecide: none, ...p,
+});
+const parked = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
+  variant: "parked", role: "Tech Lead", request: "Export the monthly report as CSV", happened: "The agent tried 3 times, but the CSV column order is still wrong.",
+  full: true, recommendation: { choice: "replan", because: "replanFresh" }, onDecide: none, ...p,
+});
 
-describe("Decision card", () => {
-  it("each variant has its title and only its contract's choices (G1 approve/change/reject, G2 approve/rework/reject, parked resume/replan/close)", () => {
-    const g1 = both(card({ variant: "g1", summary: "Export to CSV", bound: "b".repeat(64), onDecide: none }));
-    expect(g1.en).toContain("Check the plan before work starts");
-    for (const c of ["Approve the plan", "Ask for changes", "Reject the request"]) expect(g1.en).toContain(`>${c}<`);
-    expect(g1.en).toContain("bbbbbbbbbbbb");
-    expect(g1.id).toContain("Periksa rencana sebelum pekerjaan dimulai");
-    for (const c of ["Setujui rencana", "Minta perubahan", "Tolak permintaan"]) expect(g1.id).toContain(`>${c}<`);
-    const g2 = both(card({ variant: "g2", summary: "Fix the date", bound: "a1b2c3d4e5f6", onDecide: none }));
-    expect(g2.en).toContain("Check the finished work before it goes into the app");
-    for (const c of ["Approve and add to the app", "Send back to fix", "Reject the work"]) expect(g2.en).toContain(`>${c}<`);
-    for (const c of ["Setujui dan masukkan ke aplikasi", "Kembalikan untuk diperbaiki", "Tolak hasil kerja"]) expect(g2.id).toContain(`>${c}<`);
-    // One Approver decides G2 (owner's ruling, 2026-12-17): no approval count on the card.
-    expect(g2.en).not.toMatch(/approvals/i);
-    expect(g2.id).not.toMatch(/persetujuan/i);
-    const light = both(card({ variant: "parked", summary: "CI limit", onDecide: none })).en;
-    expect(light).toContain(">Try again<");
-    expect(light).not.toContain(">Make a new plan<");
-    expect(both(card({ variant: "parked", summary: "QA limit", full: true, onDecide: none })).en).toContain(">Make a new plan<");
+describe("Decision card: one question, what is judged, the AI recommendation, then the buttons (decision 24)", () => {
+  it("the title is one question; above it a plain eyebrow with the viewer's job; under it the request", () => {
+    const a = both(card(g1()));
+    expect(a.en).toContain(">Is this plan right?<");
+    expect(a.en).toContain("Your decision · as Product Owner");
+    expect(a.en).toContain("Your request: export the monthly report as CSV");
+    expect(a.id).toContain(">Apakah rencana ini sudah benar?<");
+    expect(a.id).toContain("Keputusan Anda · sebagai Product Owner");
+    expect(both(card(g2())).en).toContain(">Can this work go into the app?<");
+    expect(both(card(g2())).id).toContain(">Apakah hasil kerjanya boleh masuk ke aplikasi?<");
+    expect(both(card(parked())).en).toContain(">The work stopped. How should it go on?<");
+    expect(both(card(parked())).id).toContain(">Pekerjaan berhenti. Mau dilanjutkan bagaimana?<");
   });
 
-  it("plain words first (Alvien, 2026-12-17): what to check, a field that asks with an example, the technical names folded away", () => {
-    const g2 = both(card({ variant: "g2", summary: "Fix the date", bound: "a1b2c3d4e5f6", onDecide: none }));
-    expect(g2.en).toContain("What to check");
-    expect(g2.en).toContain("Do the test results below show the work does what was asked?");
-    expect(g2.id).toContain("Yang perlu Anda cek");
-    expect(g2.en).toContain('placeholder="For example: done tasks still show at the top of the list."');
-    expect(g2.id).toContain('placeholder="Contoh: tugas yang sudah selesai masih muncul paling atas."');
-    // G2 and the commit sit under "Technical details", after the plain title.
-    expect(g2.en).toMatch(/<summary[^>]*>.*Technical details/s);
-    expect(g2.en.indexOf("Technical details")).toBeLessThan(g2.en.indexOf("G2 · Commit a1b2c3d4e5f6"));
-    expect(g2.en.indexOf("Check the finished work")).toBeLessThan(g2.en.indexOf("G2 · Commit"));
-    expect(g2.id).toContain("Detail teknis");
-    // A parked run explains each way on, only the ways it has.
-    const light = both(card({ variant: "parked", summary: "CI limit", onDecide: none }));
-    expect(light.en).toContain("Try again: the agent works on it again, with its tries reset.");
-    expect(light.en).not.toContain("Make a new plan:");
-    expect(light.id).toContain("Tutup run: run selesai dan tidak ada yang masuk ke aplikasi.");
-    expect(light.en).not.toContain("Technical details");
+  it("G1 shows the plan itself: what will be built, done when (numbered), not included", () => {
+    const { en, id } = both(card(g1()));
+    for (const s of ["What will be built", "An Export CSV button on the Reports page.", "Done when", "A CSV downloads with one row per task", "Not included", "Export to Excel or PDF"]) expect(en).toContain(s);
+    expect(en).toMatch(/<ol[^>]*>.*It has the due date and owner columns.*<\/ol>/s);
+    expect(id).toContain("Dianggap selesai kalau");
   });
 
-  it("the note says when it may stay empty: needed to reject only where Reject exists", () => {
-    expect(both(card({ variant: "g2", summary: "x", bound: "a1b2c3d", onDecide: none })).en).toContain("Optional to approve, needed to reject. Saved in the run&#x27;s history with your name.");
-    expect(both(card({ variant: "parked", summary: "x", onDecide: none })).en).not.toContain("needed to reject");
-    expect(both(card({ variant: "parked", summary: "x", onDecide: none })).id).toContain("Boleh kosong. Disimpan di riwayat run dengan nama Anda.");
+  it("G2 shows what changed, N of N checks passed with a bar, the details folded, and the cost against the cap", () => {
+    const { en, id } = both(card(g2({ details: h("p", null, "evidence list") })));
+    expect(en).toContain("What changed");
+    expect(en).toMatch(/2026-12-17.*17\/12\/2026/s);
+    expect(en).toContain("3 of 3 checks passed");
+    expect(en).toContain('role="progressbar"');
+    expect(en).toMatch(/<summary[^>]*>.*See the details/s);
+    expect(en).toContain("evidence list");
+    expect(en).toContain("$0.07 of the $1.00 cap");
+    expect(id).toContain("3 dari 3 pemeriksaan lulus");
+    expect(both(card(g2({ checks: [...checks, { label: "Cost", ok: false }] }))).en).toContain("3 of 4 checks passed");
   });
 
-  it("Reject and Close run say their intent (caution), Approve is the primary", async () => {
-    const el = await mount({ variant: "g2", summary: "x", bound: "a1b2c3d", onDecide: none });
-    expect(button(el, "Reject the work").dataset.variant).toBe("caution");
+  it("parked shows what happened, that nothing went in, and the ways on as options with their effect", () => {
+    const { en, id } = both(card(parked()));
+    expect(en).toContain("The agent tried 3 times, but the CSV column order is still wrong.");
+    expect(en).toContain("Nothing went into the app. The work so far is kept.");
+    expect(en).toMatch(/<fieldset[^>]*>.*<legend[^>]*>The work stopped. How should it go on\?<\/legend>.*type="radio"/s);
+    for (const s of ["Make a new plan", "Try again", "Close the run"]) expect(en).toContain(s);
+    expect(id).toContain("Tidak ada yang masuk ke aplikasi. Pekerjaan sejauh ini disimpan.");
+    expect(both(card(parked({ full: false, recommendation: { choice: "resume", because: "resumeRetry" } }))).en).not.toContain("Make a new plan");
+  });
+
+  it("the recommendation box: the choice, why, what to still check, and its source; never on G1 or a question", () => {
+    const { en, id } = both(card(g2()));
+    expect(en).toContain("AI recommendation: Approve and add to the app");
+    expect(en).toContain("Still read what changed above");
+    expect(en).toContain("From the checks above, not from the agent that did the work.");
+    expect(id).toContain("Rekomendasi AI: Setujui dan masukkan ke aplikasi");
+    expect(both(card(g1())).en).not.toContain('data-slot="recommendation"');
+    expect(both(card({ variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["A", "B"], onDecide: none })).en).not.toContain('data-slot="recommendation"');
+  });
+
+  it("no recommendation says why, and then no choice is the solid primary", async () => {
+    const out = both(card(g2({ recommendation: { choice: null, because: "highRisk" } }))).en;
+    expect(out).toContain("No AI recommendation");
+    expect(out).toContain("This change is high risk");
+    const el = await mount(g2({ recommendation: { choice: null, because: "checksMissing" } }));
+    expect(el.textContent).toContain("The checks are not available yet");
+    expect([...el.querySelectorAll("button")].some((b) => b.dataset.variant === "default")).toBe(false);
+  });
+
+  it("the recommended choice is the solid primary; Reject says its intent (caution)", async () => {
+    const el = await mount(g2());
     expect(button(el, "Approve and add to the app").dataset.variant).toBe("default");
-    await act(async () => root!.unmount()); root = undefined;
-    const p = await mount({ variant: "parked", summary: "x", onDecide: none });
-    expect(button(p, "Close the run").dataset.variant).toBe("caution");
+    expect(button(el, "Send back to fix").dataset.variant).toBe("secondary");
+    expect(button(el, "Reject the work").dataset.variant).toBe("caution");
   });
 
-  it("reject needs a reason: blocked with why until one is written, then sends choice and reason", async () => {
+  it("approve sends at once, recorded as following the recommendation", async () => {
     const onDecide = vi.fn();
-    const el = await mount({ variant: "g1", summary: "x", bound: "b".repeat(64), onDecide });
-    expect(button(el, "Reject the request").getAttribute("aria-disabled")).toBe("true");
+    const el = await mount(g2({ onDecide }));
+    expect(el.querySelector("textarea")).toBeNull();
+    await act(async () => button(el, "Approve and add to the app").click());
+    expect(onDecide).toHaveBeenCalledWith({ choice: "approve", reason: "", followed: true });
+  });
+
+  it("the note appears only after picking change or reject, and is needed to reject", async () => {
+    const onDecide = vi.fn();
+    const el = await mount(g1({ onDecide }));
+    expect(el.querySelector("textarea")).toBeNull();
     await act(async () => button(el, "Reject the request").click());
     expect(onDecide).not.toHaveBeenCalled();
+    expect(el.querySelector("textarea")).not.toBeNull();
+    expect(el.textContent).toContain("Needed to reject.");
+    const send = button(el, "Send: Reject the request");
+    expect(send.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => send.click());
+    expect(onDecide).not.toHaveBeenCalled();
     await type(el, "Out of scope for this quarter.");
-    await act(async () => button(el, "Reject the request").click());
-    expect(onDecide).toHaveBeenCalledWith({ choice: "reject", reason: "Out of scope for this quarter." });
-    await act(async () => button(el, "Approve the plan").click());
-    expect(onDecide).toHaveBeenLastCalledWith({ choice: "approve", reason: "Out of scope for this quarter." });
+    await act(async () => button(el, "Send: Reject the request").click());
+    expect(onDecide).toHaveBeenCalledWith({ choice: "reject", reason: "Out of scope for this quarter.", followed: false });
+  });
+
+  it("parked: the recommended way is picked already; Go on sends it; another pick is not following", async () => {
+    const onDecide = vi.fn();
+    const el = await mount(parked({ onDecide }));
+    const picked = el.querySelector<HTMLInputElement>('input[type="radio"]:checked')!;
+    expect(picked.value).toBe("replan");
+    expect(el.textContent).toContain("AI recommendation");
+    await act(async () => button(el, "Go on with this choice").click());
+    expect(onDecide).toHaveBeenCalledWith({ choice: "replan", reason: "", followed: true });
+    await act(async () => el.querySelector<HTMLInputElement>('input[value="resume"]')!.click());
+    await act(async () => button(el, "Go on with this choice").click());
+    expect(onDecide).toHaveBeenLastCalledWith({ choice: "resume", reason: "", followed: false });
+  });
+
+  it("parked without a recommendation: nothing is picked, and Go on says why it waits", async () => {
+    const el = await mount(parked({ recommendation: { choice: null, because: "personCall" } }));
+    expect(el.querySelector('input[type="radio"]:checked')).toBeNull();
+    expect(button(el, "Go on with this choice").getAttribute("aria-disabled")).toBe("true");
   });
 
   it("a viewer who may not decide sees every choice blocked with the reason, and nothing is sent", async () => {
     const onDecide = vi.fn();
-    const el = await mount({ variant: "g2", summary: "x", bound: "a1b2c3d", blocked: "You sent this request. G2 must be decided by another Approver.", onDecide });
+    const el = await mount(g2({ blocked: "You sent this request. G2 must be decided by another Approver.", onDecide }));
     for (const b of ["Approve and add to the app", "Send back to fix", "Reject the work"]) expect(button(el, b).getAttribute("aria-disabled")).toBe("true");
     expect(el.querySelector('[data-slot="decision-blocked"]')?.textContent).toBe("You sent this request. G2 must be decided by another Approver.");
     await act(async () => button(el, "Approve and add to the app").click());
@@ -107,29 +163,37 @@ describe("Decision card", () => {
 
   it("while a choice is sent it shows pending and a second press sends nothing; a failure stays in the card", async () => {
     const onDecide = vi.fn();
-    const el = await mount({ variant: "g1", summary: "x", bound: "b".repeat(64), pending: "approve", error: "The run moved on. Reload and decide again.", onDecide });
+    const el = await mount(g1({ pending: "approve", error: "The run moved on. Reload and decide again.", onDecide }));
     expect(button(el, "Approve the plan").getAttribute("aria-busy")).toBe("true");
     await act(async () => button(el, "Approve the plan").click());
     expect(onDecide).not.toHaveBeenCalled();
     expect(el.querySelector('[role="alert"]')?.textContent).toContain("The run moved on.");
   });
 
-  it("question: each option answers in one press; a written answer goes with Send answer", async () => {
-    const onDecide = vi.fn();
-    const el = await mount({ variant: "question", summary: "Which date format?", options: ["DD/MM/YYYY", "YYYY-MM-DD"], onDecide }, "id");
-    expect(el.textContent).toContain("Agent butuh jawaban Anda untuk lanjut");
-    expect(el.textContent).toContain("Pilih salah satu jawaban, atau tulis jawaban sendiri.");
-    await act(async () => button(el, "YYYY-MM-DD").click());
-    expect(onDecide).toHaveBeenCalledWith({ choice: "answer", reason: "YYYY-MM-DD" });
-    await type(el, "Use the user's locale.");
-    await act(async () => button(el, "Kirim jawaban").click());
-    expect(onDecide).toHaveBeenLastCalledWith({ choice: "answer", reason: "Use the user's locale." });
+  it("the gate and the version or commit stay under Technical details", () => {
+    const { en, id } = both(card(g2()));
+    expect(en).toMatch(/<summary[^>]*>.*Technical details/s);
+    expect(en.indexOf("Technical details")).toBeLessThan(en.indexOf("G2 · Commit a1b2c3d4e5f6"));
+    expect(id).toContain("Detail teknis");
   });
 
-  it("every control is reachable by keyboard: native buttons and a labelled text field", async () => {
-    const el = await mount({ variant: "g2", summary: "x", bound: "a1b2c3d", onDecide: none });
+  it("question: each option answers in one press; a written answer goes with Send answer", async () => {
+    const onDecide = vi.fn();
+    const el = await mount({ variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["DD/MM/YYYY", "YYYY-MM-DD"], onDecide }, "id");
+    expect(el.textContent).toContain("Which date format?");
+    expect(el.textContent).toContain("Pertanyaan dari agent");
+    await act(async () => button(el, "YYYY-MM-DD").click());
+    expect(onDecide).toHaveBeenCalledWith({ choice: "answer", reason: "YYYY-MM-DD", followed: false });
+    await type(el, "Use the user's locale.");
+    await act(async () => button(el, "Kirim jawaban").click());
+    expect(onDecide).toHaveBeenLastCalledWith({ choice: "answer", reason: "Use the user's locale.", followed: false });
+  });
+
+  it("every control is reachable by keyboard: native buttons, radios, and a labelled text field", async () => {
+    const el = await mount(g1());
+    await act(async () => button(el, "Ask for changes").click());
     const area = el.querySelector("textarea")!;
     expect(el.querySelector(`label[for="${area.id}"]`)?.textContent).toContain("Your note");
-    expect([...el.querySelectorAll("button")].every((b) => b.tabIndex >= 0)).toBe(true);
+    expect([...el.querySelectorAll("button, input")].every((b) => (b as HTMLElement).tabIndex >= 0)).toBe(true);
   });
 });

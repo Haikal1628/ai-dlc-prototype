@@ -1,31 +1,54 @@
 "use client";
-import { useId, useState, type ReactNode } from "react";
-import { BlockedButton, Disclosure, Field } from "@starterkit/ui/ds";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import type { Recommendation } from "@starterkit/shared/aidlc/recommend";
+import { BlockedButton, Disclosure, Field, Progress, RadioGroup } from "@starterkit/ui/ds";
+import { formatMinor } from "@starterkit/ui/lib/format";
+import { cn } from "@starterkit/ui/lib/cn";
+import { Icon } from "@starterkit/ui/ui/icon";
+import { CheckIcon, InsightIcon, WarningIcon } from "@starterkit/ui/ui/icons";
 import { Textarea } from "@starterkit/ui/ui/textarea";
 import { useT } from "../i18n/lang";
 
 export type DecisionVariant = "g1" | "g2" | "question" | "parked";
 type Choice = "approve" | "change" | "reject" | "rework" | "resume" | "replan" | "close";
 /**
- * The choices the decision contract allows per gate (`AidlcDecisionBody`), each with its button's words (they say the
- * outcome, so they differ per gate); replan only on the full path.
+ * The choices the decision contract allows per gate (`AidlcDecisionBody`), each with its words (they say the outcome, so
+ * they differ per gate); replan only on the full path. A parked run's ways on carry their effect too.
  */
 const CHOICES = {
   g1: [["approve", "choice.g1.approve"], ["change", "choice.g1.change"], ["reject", "choice.g1.reject"]],
   g2: [["approve", "choice.g2.approve"], ["rework", "choice.g2.rework"], ["reject", "choice.g2.reject"]],
-  parked: [["resume", "choice.parked.resume"], ["replan", "choice.parked.replan"], ["close", "choice.parked.close"]],
+  parked: [["replan", "choice.parked.replan"], ["resume", "choice.parked.resume"], ["close", "choice.parked.close"]],
 } as const satisfies Record<Exclude<DecisionVariant, "question">, readonly (readonly [Choice, string])[]>;
-/** What each way on from a parked run does. */
-const WAYS = { resume: "check.parked.resume", replan: "check.parked.replan", close: "check.parked.close" } as const;
-/** Intent by verb (AGENTS §7): the positive step is the primary, a negative decision is caution. */
-const VARIANT: Record<Choice, "default" | "secondary" | "caution"> = {
-  approve: "default", resume: "default", change: "secondary", rework: "secondary", replan: "secondary", reject: "caution", close: "caution",
-};
+const WAYS = { resume: "way.resume", replan: "way.replan", close: "way.close" } as const;
+/** A choice that asks for a note before it is sent (Alvien, 2026-12-17: a note only when the person disagrees). */
+const NEEDS_NOTE: readonly Choice[] = ["change", "rework", "reject"];
+
+/** A G2 check as the card counts it ("N of N checks passed"). */
+export type DecisionCheck = { label: string; ok: boolean };
 
 export type DecisionCardProps = {
   variant: DecisionVariant;
-  /** What is decided, as recorded (the request, the Goal Baseline summary, the question, the park cause). */
-  summary: ReactNode;
+  /** The viewer's job name for the eyebrow ("Your decision · as Tech Lead"). */
+  role?: string;
+  /** The request, in the meta line under the title. */
+  request: ReactNode;
+  /** A question's own words (its title). */
+  summary?: ReactNode;
+  /** G1: the plan itself, from the structured Goal Baseline. */
+  plan?: { build: string; criteria: readonly string[]; notIncluded: readonly string[] };
+  /** G2: what changed, before and after when the evidence has them, else a sentence. */
+  change?: { before?: string; after?: string; text?: string };
+  /** G2: the checks, counted in one line. */
+  checks?: readonly DecisionCheck[];
+  /** G2: the full evidence, folded under "See the details". */
+  details?: ReactNode;
+  /** G2: the run's cost against the run cap. */
+  cost?: { usd: number; capUsd: number };
+  /** Parked: what happened, in one sentence. */
+  happened?: string;
+  /** `recommend()`'s answer (decision 24); null or absent: no box at all. */
+  recommendation?: Recommendation | null;
   /** The Goal Baseline version (G1) or the commit (G2) the decision is bound to. */
   bound?: string;
   /** A question's options, each one press. */
@@ -38,63 +61,176 @@ export type DecisionCardProps = {
   pending?: string | null;
   /** The last send's failure, kept in the card. */
   error?: string | null;
-  /** Evidence or anything else to read before deciding. */
-  children?: ReactNode;
-  onDecide: (d: { choice: string; reason: string }) => void;
+  onDecide: (d: { choice: string; reason: string; followed: boolean }) => void;
 };
 
-/** What a person checks before deciding, per variant (Alvien, 2026-12-17: plain words a first-time reader can act on). */
-const CHECKS = { g1: ["check.g1.1", "check.g1.2", "check.g1.3"], g2: ["check.g2.1", "check.g2.2", "check.g2.3"], question: ["check.question"] } as const;
+const usd = (n: number) => "$" + formatMinor(BigInt(Math.round(n * 100)), 2);
+
+/** One labelled row of what is judged: the label left, its content right. */
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-x-4 gap-y-1 sm:grid-cols-[9rem_1fr]">
+      <dt className="text-body-sm text-fg-3">{label}</dt>
+      <dd className="m-0 min-w-0 text-body text-fg">{children}</dd>
+    </div>
+  );
+}
+
+function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommendation; choiceLabel: string | null; reasons: readonly string[]; still: string | null }) {
+  const t = useT();
+  const has = rec.choice != null;
+  return (
+    <section data-slot="recommendation" data-choice={rec.choice ?? "none"} aria-label={t("rec.tag")}
+      className={cn("grid gap-2 rounded-lg border p-3.5", has ? "border-primary/30 bg-primary-soft" : "border-line bg-tray")}>
+      <p className="m-0 flex items-center gap-2 text-body font-medium text-fg">
+        <Icon icon={InsightIcon} size={16} className={has ? "text-primary" : "text-fg-3"} />
+        {has ? t("rec.title", { choice: choiceLabel ?? "" }) : t("rec.noneTitle")}
+      </p>
+      <ul className="m-0 grid list-none gap-1 p-0 text-body-sm text-fg-2">
+        {reasons.map((r) => <li key={r} className="flex items-start gap-2"><Icon icon={CheckIcon} size={14} className="mt-0.5 shrink-0 text-healthy-ink" />{r}</li>)}
+        {!has && <li className="flex items-start gap-2">{t(`rec.none.${rec.because as "highRisk"}`)}</li>}
+        {still && <li className="flex items-start gap-2"><Icon icon={WarningIcon} size={14} className="mt-0.5 shrink-0 text-degraded-ink" />{still}</li>}
+      </ul>
+      <p className="m-0 text-caption text-fg-3">{t("rec.source")}</p>
+    </section>
+  );
+}
 
 /**
- * The Decision card (PRD §12.3, §12.4): one per waiting decision, variants G1, G2, question and parked, with the
- * contract's choices only. Plain words first (Alvien, 2026-12-17): the title says the task, a short list says what to
- * check (for a parked run, what each way on does), the note asks with an example, each button says its outcome; the
- * gate's name and the version or commit it is bound to fold under "Technical details". A note is saved with every
- * choice and required to reject; a question is answered by an option or a written answer. Presentational: it holds
- * only the typed text and sends through `onDecide`.
+ * The Decision card (PRD §12.4 "Susunan kartu yang disederhanakan", decision 24): a plain eyebrow with the viewer's job,
+ * one question as the title, the request under it; then what is judged in a tray (G1 the plan, G2 what changed with the
+ * checks counted and the cost, parked what happened and the ways on as options); then the AI recommendation, where stage
+ * 1 has one; then the buttons. The recommended choice is the one solid primary (with none, no choice is); a parked run's
+ * recommended way is picked already. A note is asked only after a choice that disagrees (change, send back, reject) and
+ * is needed to reject. The gate's name and its version or commit fold under "Technical details". Presentational: it
+ * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
-export function DecisionCard({ variant, summary, bound, options, full = false, blocked = null, pending = null, error = null, children, onDecide }: DecisionCardProps) {
+export function DecisionCard(p: DecisionCardProps) {
+  const { variant, role, request, summary, plan, change, checks, details, cost, happened, recommendation = null, bound, options, full = false, blocked = null, pending = null, error = null, onDecide } = p;
   const t = useT();
   const id = useId();
   const [text, setText] = useState("");
+  const recommended = recommendation?.choice ?? null;
+  const [way, setWay] = useState<Choice | "">(variant === "parked" && recommended ? recommended : "");
+  const [picked, setPicked] = useState<Choice | null>(null);
+  const note = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { if (picked) note.current?.focus(); }, [picked]);
   const busy = pending != null;
-  const send = (choice: string, reason = text.trim()) => { if (!busy && !blocked) onDecide({ choice, reason }); };
+  const send = (choice: string, reason = text.trim()) => { if (!busy && !blocked) onDecide({ choice, reason, followed: choice === recommended }); };
+  const choices = variant === "question" ? [] : CHOICES[variant].filter(([c]) => c !== "replan" || full);
+  const label = (c: Choice | null) => { const hit = choices.find(([x]) => x === c); return hit ? t(hit[1]) : null; };
   const reasonFor = (c: Choice | "answer") => blocked ?? (c === "reject" && !text.trim() ? t("decision.needReason") : c === "answer" && !text.trim() ? t("decision.needAnswer") : null);
-  const choices: readonly (readonly [Choice, (typeof CHOICES)[keyof typeof CHOICES][number][1]])[] = variant === "question" ? [] : CHOICES[variant].filter(([c]) => c !== "replan" || full);
-  const checks = variant === "parked" ? choices.map(([c]) => WAYS[c as keyof typeof WAYS]) : CHECKS[variant];
+
+  const passed = checks?.filter((c) => c.ok).length ?? 0;
+  const reasons = recommendation?.choice == null ? []
+    : variant === "g2" ? (checks ?? []).filter((c) => c.ok).slice(0, 3).map((c) => t("rec.passed", { check: c.label }))
+      : [t(`rec.why.${recommendation.because as "replanFresh"}`)];
+  const still = recommendation?.choice == null ? null : t(variant === "g2" ? "rec.still.g2" : "rec.still.parked");
+
   return (
-    <section data-slot="decision-card" data-variant={variant} aria-labelledby={`${id}-title`} className="grid content-start gap-4 rounded-lg border border-line bg-card p-4 shadow-xs">
-      <h3 id={`${id}-title`} className="text-title-sm text-fg">{t(`decision.title.${variant}`)}</h3>
-      <div className="text-body text-fg">{summary}</div>
-      <div className="grid gap-1.5">
-        {variant !== "question" && <p className="text-body-sm font-medium text-fg-2">{t(variant === "parked" ? "decision.ways" : "decision.check")}</p>}
-        <ul className="m-0 grid list-disc gap-1 pl-5 text-body-sm text-fg-2">
-          {checks.map((k) => <li key={k}>{t(k)}</li>)}
-        </ul>
-      </div>
-      {children}
+    <section data-slot="decision-card" data-variant={variant} aria-labelledby={`${id}-title`} className="grid content-start gap-4 rounded-lg border border-line bg-card p-5 shadow-xs">
+      <header className="grid gap-1">
+        <p className="m-0 text-caption text-fg-3">{variant === "question" ? t("decision.eyebrowQuestion") : t("decision.eyebrow", { role: role ?? "" })}</p>
+        <h3 id={`${id}-title`} className="text-title-sm text-fg">{variant === "question" ? summary : t(`decision.ask.${variant}`)}</h3>
+        <p className="m-0 text-body-sm text-fg-3">{request}</p>
+      </header>
+
+      {variant === "g1" && plan && (
+        <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
+          <Row label={t("plan.build")}>{plan.build}</Row>
+          <Row label={t("plan.done")}>
+            <ol className="m-0 grid list-none gap-1.5 p-0">
+              {plan.criteria.map((c, i) => (
+                <li key={c} className="flex items-start gap-2"><span aria-hidden="true" className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-card text-caption tabular text-fg-3">{i + 1}</span>{c}</li>
+              ))}
+            </ol>
+          </Row>
+          <Row label={t("plan.out")}>{plan.notIncluded.length ? plan.notIncluded.join(", ") : t("plan.outNone")}</Row>
+        </dl>
+      )}
+
+      {variant === "g2" && (change || checks || cost) && (
+        <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
+          {change && (
+            <Row label={t("g2.changed")}>
+              {change.before != null && change.after != null
+                ? <span className="flex flex-wrap items-center gap-2 font-mono text-body-sm"><span className="rounded-sm border border-line bg-card px-2 py-0.5">{change.before}</span><span role="img" aria-label={t("g2.becomes")}>→</span><span className="rounded-sm border border-line bg-card px-2 py-0.5">{change.after}</span></span>
+                : change.text}
+            </Row>
+          )}
+          {checks && checks.length > 0 && (
+            <Row label={t("g2.checks")}>
+              <span className="grid gap-2">
+                <span className="font-medium">{t("g2.passed", { n: passed, total: checks.length })}</span>
+                <Progress label={t("g2.checks")} hideLabel value={passed} max={checks.length} valueText={t("g2.passed", { n: passed, total: checks.length })} failed={passed < checks.length} />
+                {details && <Disclosure summary={<span className="text-body-sm text-primary">{t("g2.details")}</span>}><div className="pt-2">{details}</div></Disclosure>}
+              </span>
+            </Row>
+          )}
+          {cost && <Row label={t("g2.cost")}>{t("g2.costOf", { spent: usd(cost.usd), cap: usd(cost.capUsd) })}</Row>}
+        </dl>
+      )}
+
+      {variant === "parked" && (
+        <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
+          {happened && <Row label={t("parked.happened")}>{happened}</Row>}
+          <Row label={t("parked.now")}>{t("parked.nowText")}</Row>
+        </dl>
+      )}
+
+      {recommendation && <RecommendationBox rec={recommendation} choiceLabel={label(recommended)} reasons={reasons} still={still} />}
+
+      {variant === "parked" && (
+        <RadioGroup name={`${id}-way`} legend={t("decision.ask.parked")} value={way} onChange={(v) => setWay(v)}
+          options={choices.map(([c, l]) => ({ value: c, label: c === recommended ? `${t(l)} · ${t("rec.tag")}` : t(l), description: t(WAYS[c as keyof typeof WAYS]) }))} />
+      )}
+
       {variant === "question" && options && options.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {options.map((o) => <BlockedButton key={o} variant="secondary" reason={blocked} pending={busy ? pending === o : undefined} onClick={() => send("answer", o)}>{o}</BlockedButton>)}
         </div>
       )}
-      <Field id={`${id}-text`} label={t(variant === "question" ? "decision.answer" : "decision.reason")} note={variant === "question" ? undefined : t(choices.some(([c]) => c === "reject") ? "decision.noteReject" : "decision.note")}>
-        <Textarea id={`${id}-text`} value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder={t(`placeholder.${variant}`)} />
-      </Field>
-      {blocked && <p data-slot="decision-blocked" className="text-body-sm text-fg-2">{blocked}</p>}
-      {error && <p role="alert" className="text-body-sm text-down-ink">{error}</p>}
+      {variant === "question" && (
+        <Field id={`${id}-text`} label={t("decision.answer")}>
+          <Textarea id={`${id}-text`} value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder={t("placeholder.question")} />
+        </Field>
+      )}
+
+      {blocked && <p data-slot="decision-blocked" className="m-0 text-body-sm text-fg-2">{blocked}</p>}
+      {error && <p role="alert" className="m-0 text-body-sm text-down-ink">{error}</p>}
+
       <div className="flex flex-wrap items-center gap-2">
-        {variant === "question"
-          ? <BlockedButton reason={reasonFor("answer")} pending={busy ? pending === "answer" : undefined} onClick={() => send("answer")}>{t("choice.answer")}</BlockedButton>
-          : choices.map(([c, label]) => (
-            <BlockedButton key={c} variant={VARIANT[c]} reason={reasonFor(c)} pending={busy ? pending === c : undefined} onClick={() => send(c)}>{t(label)}</BlockedButton>
-          ))}
+        {variant === "question" && <BlockedButton reason={reasonFor("answer")} pending={busy ? pending === "answer" : undefined} onClick={() => send("answer")}>{t("choice.answer")}</BlockedButton>}
+        {variant === "parked" && (
+          <BlockedButton reason={blocked ?? (way ? null : t("parked.needPick"))} pending={busy ? pending === way : undefined} onClick={() => way && send(way, "")}>{t("parked.go")}</BlockedButton>
+        )}
+        {(variant === "g1" || variant === "g2") && choices.map(([c, l]) => (
+          <BlockedButton key={c} variant={c === "reject" ? "caution" : c === recommended ? "default" : "secondary"} aria-pressed={NEEDS_NOTE.includes(c) ? picked === c : undefined}
+            reason={blocked} pending={busy ? pending === c : undefined}
+            onClick={() => (NEEDS_NOTE.includes(c) ? setPicked(picked === c ? null : c) : send(c, ""))}>{t(l)}</BlockedButton>
+        ))}
       </div>
+
+      {picked && (variant === "g1" || variant === "g2") && (
+        <div className="grid gap-3">
+          <Field id={`${id}-text`} label={t("decision.reason")} note={t(picked === "reject" ? "decision.noteNeeded" : "decision.note")}>
+            <Textarea ref={note} id={`${id}-text`} value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder={t(`placeholder.${variant}`)} />
+          </Field>
+          <div>
+            <BlockedButton variant={picked === "reject" ? "caution" : "secondary"} reason={reasonFor(picked)} pending={busy ? pending === picked : undefined} onClick={() => send(picked)}>
+              {t("decision.send", { choice: label(picked) ?? "" })}
+            </BlockedButton>
+          </div>
+        </div>
+      )}
+
       {bound && (variant === "g1" || variant === "g2") && (
         <Disclosure summary={<span className="text-body-sm text-fg-2">{t("decision.details")}</span>}>
           <p className="px-3 pb-2 font-mono text-caption text-fg-3">{t(`decision.bound.${variant}`, { v: bound.slice(0, 12) })}</p>
         </Disclosure>
+      )}
+      {variant !== "question" && (
+        <p className="m-0 border-t border-line pt-3 text-caption text-fg-3">{t(variant === "parked" ? "decision.footerParked" : "decision.footer")}</p>
       )}
     </section>
   );
