@@ -54,8 +54,8 @@ describe("plainStepLabel (the words under the six-step bar)", () => {
   it("names the step it is on, marks the small-change path, and says Done at the end", () => {
     const steps = (s: string[]) => ["request", "plan", "planApproval", "build", "finalApproval", "added"].map((key, i) => ({ key, state: s[i] })) as never;
     expect(plainStepLabel(en, steps(["done", "done", "done", "done", "current", "todo"]))).toBe("Final approval");
-    expect(plainStepLabel(en, steps(["done", "skipped", "skipped", "current", "todo", "todo"]))).toBe("Build and check · small change");
-    expect(plainStepLabel(en, steps(["done", "skipped", "skipped", "stopped", "todo", "todo"]))).toBe("Paused at Build and check · small change");
+    expect(plainStepLabel(en, steps(["done", "skipped", "skipped", "current", "todo", "todo"]))).toBe("Build and check (small change)");
+    expect(plainStepLabel(en, steps(["done", "skipped", "skipped", "stopped", "todo", "todo"]))).toBe("Paused at Build and check (small change)");
     expect(plainStepLabel(en, steps(["done", "done", "ended", "todo", "todo", "todo"]))).toBe("Stopped at Plan approval");
     expect(plainStepLabel(en, steps(["done", "done", "done", "done", "done", "done"]))).toBe("Done");
   });
@@ -81,9 +81,9 @@ describe("the project Requests tab's words (PRD 0.37)", () => {
     expect(waitingNames(id, { you: true, names: [] })).toBe("Anda");
   });
   it("room used: check rounds and cost against the cap; an unknown step's cost says at least", () => {
-    expect(roomWords(en, { used: 1, max: 2 }, { usd: 0.62, lowerBound: false, capUsd: 1 })).toBe("CI 1/2 · $0.62 of $1.00");
+    expect(roomWords(en, { used: 1, max: 2 }, { usd: 0.62, lowerBound: false, capUsd: 1 })).toBe("CI 1/2, $0.62 of $1.00");
     expect(roomWords(en, { used: 0, max: 2 }, { usd: 0, lowerBound: false, capUsd: 1 })).toBe("Nothing used yet");
-    expect(roomWords(en, { used: 2, max: 2 }, { usd: 1, lowerBound: true, capUsd: 1 })).toBe("CI 2/2 · at least $1.00 of $1.00");
+    expect(roomWords(en, { used: 2, max: 2 }, { usd: 1, lowerBound: true, capUsd: 1 })).toBe("CI 2/2, at least $1.00 of $1.00");
   });
 });
 
@@ -106,9 +106,9 @@ describe("the Projects list's words (PRD 0.37)", () => {
   });
   it("the last finished request: its title and how it ended, with the date", () => {
     const at = formatDate(AT);
-    expect(lastFinishedWords(en, { number: 7, title: "Late fee email", stage: "merged", at: AT })).toBe(`Late fee email · added ${at}`);
-    expect(lastFinishedWords(en, { number: 7, title: "Late fee email", stage: "rejected", at: AT })).toBe(`Late fee email · rejected ${at}`);
-    expect(lastFinishedWords(en, { number: 7, title: "Late fee email", stage: "killed", at: AT })).toBe(`Late fee email · stopped ${at}`);
+    expect(lastFinishedWords(en, { number: 7, title: "Late fee email", stage: "merged", at: AT })).toBe(`Late fee email, added ${at}`);
+    expect(lastFinishedWords(en, { number: 7, title: "Late fee email", stage: "rejected", at: AT })).toBe(`Late fee email, rejected ${at}`);
+    expect(lastFinishedWords(en, { number: 7, title: "Late fee email", stage: "killed", at: AT })).toBe(`Late fee email, stopped ${at}`);
     expect(lastFinishedWords(en, null)).toBe("Nothing finished yet");
   });
 });

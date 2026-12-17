@@ -481,6 +481,32 @@
         "blocked"
       ],
       "additionalProperties": false
+    },
+    "waitingFor": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "you": {
+              "type": "boolean"
+            },
+            "names": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "you",
+            "names"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [
@@ -500,7 +526,8 @@
     "waitingOn",
     "recorded",
     "run",
-    "viewer"
+    "viewer",
+    "waitingFor"
   ],
   "additionalProperties": false
 }

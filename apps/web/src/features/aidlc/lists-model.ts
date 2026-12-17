@@ -1,5 +1,5 @@
 import type { RunState } from "@starterkit/shared/aidlc/run";
-import { durText } from "./components/cards";
+import { ageWords, durText } from "./components/dur-text";
 import type { T } from "./i18n";
 import { causeWords } from "./plain-words";
 
@@ -26,11 +26,26 @@ export function aboutWords(t: T, kind: DecisionKind | string, run: RunState): st
   }
 }
 
-/** The deadline in words: due in, overdue by (late), or none. */
-export function dueWords(t: T, dueAt: number | null, now: number): { text: string; late: boolean } {
-  if (dueAt == null) return { text: t("dec.noDue"), late: false };
-  return dueAt >= now ? { text: t("dec.due", { in: durText(t, dueAt - now) }), late: false } : { text: t("dec.overdue", { by: durText(t, now - dueAt) }), late: true };
+/**
+ * The deadline in words: due in, overdue by (late), or none. `short` sits beside a clock or a warning icon (Less text,
+ * PRD 0.57: "3 h", "2 h late"); `text` is its tooltip and screen reader words.
+ */
+export function dueWords(t: T, dueAt: number | null, now: number): { text: string; short: string | null; late: boolean } {
+  if (dueAt == null) return { text: t("dec.noDue"), short: null, late: false };
+  return dueAt >= now
+    ? { text: t("dec.due", { in: durText(t, dueAt - now) }), short: ageWords(t, dueAt - now), late: false }
+    : { text: t("dec.overdue", { by: durText(t, now - dueAt) }), short: t("dec.late", { by: ageWords(t, now - dueAt) }), late: true };
 }
 
 /** The row's button: a question is answered on the spot, every other decision is opened (mockup menu-lima). */
 export const actionWords = (t: T, kind: string): string => (kind === "answer" ? t("dec.answer") : t("dec.open"));
+
+/** Less text (PRD 0.57): the run's state as a short word, the gate a person acts on first, else the stage. */
+const GATE_OF_STAGE: Partial<Record<RunState["stage"], "g1" | "g2" | "parked">> = { g1: "g1", verified: "g2", parked: "parked" };
+export function stateWord(t: T, run: RunState): string {
+  if (run.stage === "needsInput") return t("short.answer");
+  const gate = GATE_OF_STAGE[run.stage];
+  return gate ? t(`needs.gate.${gate}`) : t(`stage.${run.stage}`);
+}
+
+export { ageWords };

@@ -10,14 +10,15 @@ import { cn } from "@starterkit/ui/lib/cn";
 import { Button } from "@starterkit/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@starterkit/ui/ui/dropdown-menu";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { AddIcon, AlertsIcon, ChevronDownIcon, SearchIcon } from "@starterkit/ui/ui/icons";
+import { AddIcon, AlertsIcon, ChevronDownIcon, FolderIcon, SearchIcon, TimeIcon } from "@starterkit/ui/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@starterkit/ui/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@starterkit/ui/ui/tooltip";
 import { openPalette } from "@/components/shell/command-palette";
 import { ThemeButton } from "@/components/shell/theme-button";
 import { useAuth } from "@/lib/client/auth-context";
 import { usePrefs } from "@/lib/client/prefs-context";
-import { durText } from "./components/dur-text";
+import { ageWords, durText } from "./components/dur-text";
+import { MetaItem, MetaRow } from "./components/meta";
 import { useT } from "./i18n/lang";
 import { canRequest, defaultProject } from "./new-request-model";
 import { barMode, cardRole, decisionHref, newRequestBlock, picked, stopped } from "./top-bar-model";
@@ -155,8 +156,13 @@ function DecisionBell() {
             {items.map((c) => (
               <li key={`${c.runId}-${c.gate}`}>
                 <Link href={decisionHref(c.runId)} onClick={() => setOpen(false)} className="grid gap-0.5 rounded-md px-2 py-1.5 hover:bg-tray">
-                  <span className="flex items-baseline gap-2"><span className="font-mono text-caption text-fg-3">#{c.number}</span><span className="truncate text-body-sm text-fg">{c.title}</span></span>
-                  <span className="text-caption text-fg-3">{t(`needs.gate.${c.gate === "answer" ? "question" : c.gate}`)} · {c.projectName} · {t("needs.waited", { ago: durText(t, c.waitingMs) })}</span>
+                  <span className="truncate text-body-sm text-fg">{c.title}</span>
+                  {/* Less text (PRD 0.57): a dot and the gate word, a folder and the project, a clock and the wait. */}
+                  <MetaRow>
+                    <span className="inline-flex items-center gap-1.5 text-body-sm font-medium text-fg"><span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />{t(`needs.gate.${c.gate === "answer" ? "question" : c.gate}`)}</span>
+                    <MetaItem tip={false} icon={FolderIcon} label={t("meta.project", { name: c.projectName })}>{c.projectName}</MetaItem>
+                    <MetaItem tip={false} icon={TimeIcon} label={t("needs.waited", { ago: durText(t, c.waitingMs) })}>{ageWords(t, c.waitingMs)}</MetaItem>
+                  </MetaRow>
                 </Link>
               </li>
             ))}
@@ -181,7 +187,8 @@ export function DecisionBadge() {
 export function KillBanner() {
   const t = useT();
   const { projects, selected } = useBar();
-  const list = stopped(projects, selected);
+  const page = usePathname().match(/^\/aidlc\/projects\/([0-9a-f-]{36})/i)?.[1] ?? null;
+  const list = stopped(projects, selected, page);
   if (!list.length) return null;
   return (
     <div data-slot="kill-banner" className="grid gap-2 border-b border-line px-6 py-2">

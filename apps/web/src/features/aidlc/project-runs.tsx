@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { plainLine, plainSize, plainSteps } from "@starterkit/shared/aidlc/plain";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import type { AidlcRequestPage, AidlcRequestRowDto } from "@starterkit/shared/contracts/aidlc";
-import { AvatarStack, type Column, ColumnsMenu, DataTable, FilterChecks, FilterLayout, FilterSurface, InteractiveCard, Notice, Panel, RelativeTime, Segmented, Toolbar, Truncate } from "@starterkit/ui/ds";
+import { type Column, ColumnsMenu, DataTable, FilterChecks, FilterLayout, FilterSurface, InteractiveCard, Notice, Panel, RelativeTime, Segmented, Toolbar, Truncate } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Skeleton } from "@starterkit/ui/ui/skeleton";
@@ -16,6 +16,8 @@ import { useTableQuery } from "@/lib/client/use-table-query";
 import { AIDLC_PROJECT_REQUESTS, type AidlcProjectRequestFilters } from "@/lib/shared/queries";
 import { withCounts } from "@/lib/shared/table-state";
 import { PlainStepper } from "./components/plain-stepper";
+import { RequestWhere } from "./components/request-where";
+import { useNow } from "./store";
 import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
 import { careWords, plainLineWords, roomWords, sizeWords, waitingNames } from "./plain-words";
@@ -35,7 +37,8 @@ export function projectRequestColumns(t: T): Column<AidlcRequestRowDto>[] {
   const run = (r: AidlcRequestRowDto) => r.run as unknown as RunState;
   const ink = (r: AidlcRequestRowDto) => (r.status === "done" || r.status === "rejected" ? "text-fg-3" : "text-fg");
   return [
-    { key: "number", header: "#", sortable: true, mobile: "lead", cell: (r) => <span className="font-mono text-body-sm text-fg-2">#{r.number}</span> },
+    // Less text (Alvien): the run number is no default column; it stays in Columns and the search still takes "#12".
+    { key: "number", header: "#", sortable: true, defaultHidden: true, mobile: "meta", cell: (r) => <span className="font-mono text-body-sm text-fg-2">#{r.number}</span> },
     { key: "request", header: t("reqs.col.request"), mobile: "title", hideable: false, className: "min-w-56", cell: (r) => {
       const { size, care } = plainSize(run(r));
       return (
@@ -122,6 +125,7 @@ function BoardLane({ projectId, column }: { projectId: string; column: BoardColu
   const [page, setPage] = useState(1);
   const q = useAidlcBoardColumn(projectId, column.stages, page);
   const title = t(`board.col.${column.id}`);
+  const now = useNow();
   const pages = q.data ? Math.max(1, Math.ceil(q.data.total / q.data.pageSize)) : 1;
   const headingId = `board-${column.id}`;
   const loading = useDelayedFlag(!q.data && !q.error);
@@ -145,9 +149,9 @@ function BoardLane({ projectId, column }: { projectId: string; column: BoardColu
             <li key={r.id}>
               <InteractiveCard asChild className="gap-1 p-2.5">
                 <Link href={runHref(r.id)}>
-                  <span className="font-mono text-caption text-fg-3">#{r.number}</span><span className="line-clamp-3 text-body-sm font-medium text-fg">{r.title}</span>
-                  <span className="text-caption text-fg-2">{plainLineWords(t, plainLine(r.run as unknown as RunState), r.waitingFor, r.decidedBy)}</span>
-                  {!!r.waitingFor?.names.length && <AvatarStack names={r.waitingFor.names} seeds={r.waitingFor.names} size={24} max={3} />}
+                  <span className="line-clamp-3 text-body-sm font-medium text-fg">{r.title}</span>
+                  {/* Less text (PRD 0.57): who it waits on and a clock; the column names the step, the sentence is read aloud. */}
+                  <RequestWhere sentence={plainLineWords(t, plainLine(r.run as unknown as RunState), r.waitingFor, r.decidedBy)} names={r.waitingFor?.names ?? []} updatedAt={Date.parse(r.updatedAt)} now={now} />
                 </Link>
               </InteractiveCard>
             </li>

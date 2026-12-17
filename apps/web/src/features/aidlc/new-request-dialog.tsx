@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useId, useMemo, useRef, useState } from "react";
 import { triage } from "@starterkit/shared/aidlc/run";
 import type { AidlcRunDetailDto } from "@starterkit/shared/contracts/aidlc";
-import { Field } from "@starterkit/ui/ds";
+import { Field, InfoTip } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@starterkit/ui/ui/dialog";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -109,9 +109,10 @@ export function NewRequestDialog({ projects, initial, onClose }: { projects: rea
                       {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </Select>
                   </Field>
-                  <div className="grid gap-1">
+                  {/* Less text (PRD 0.57): the helper line is one press away behind the ⓘ. */}
+                  <div className="flex items-center gap-1">
                     <h3 className="font-heading text-title-2 text-fg">{t("req.ask")}</h3>
-                    <p className="text-body-sm text-fg-2">{t("req.askHelp")}</p>
+                    <InfoTip label={t("req.ask")}>{t("req.askHelp")}</InfoTip>
                   </div>
                   <Field id={`${id}-text`} label={t("req.textLabel")} required error={textError} note={t("req.textNote", { min: TEXT_MIN })}>
                     <Textarea ref={textRef} id={`${id}-text`} rows={7} limit={TEXT_MAX} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("req.placeholder")} />
@@ -119,9 +120,9 @@ export function NewRequestDialog({ projects, initial, onClose }: { projects: rea
                 </>
               ) : (
                 <>
-                  <div className="grid gap-1">
+                  <div className="flex items-center gap-1">
                     <h3 className="font-heading text-title-2 text-fg">{t("req.check")}</h3>
-                    <p className="text-body-sm text-fg-2">{t("req.checkHelp")}</p>
+                    <InfoTip label={t("req.check")}>{t("req.checkHelp")}</InfoTip>
                   </div>
                   <dl className="rounded-lg border border-line">
                     <div className={ROW}>
@@ -142,7 +143,7 @@ export function NewRequestDialog({ projects, initial, onClose }: { projects: rea
                     </div>
                     <div className={ROW}>
                       <dt className="text-body-sm text-fg-3">{t("req.readAs")}</dt>
-                      <dd className="col-span-2 grid gap-0.5"><span className="text-body-sm text-fg">{t(`req.kind.${readAs(read)}`)}</span><span className="text-caption text-fg-3">{t("req.readAsNote")}</span></dd>
+                      <dd className="col-span-2 flex items-center gap-1"><span className="text-body-sm text-fg">{t(`req.kind.${readAs(read)}`)}</span><InfoTip label={t("req.readAs")}>{t("req.readAsNote")}</InfoTip></dd>
                     </div>
                   </dl>
                   <section aria-labelledby={`${id}-path`} className="grid gap-1 rounded-lg bg-tray p-4">
@@ -154,10 +155,11 @@ export function NewRequestDialog({ projects, initial, onClose }: { projects: rea
                     <p className="text-body-sm text-fg-2">
                       {faces.isPending ? t("req.whoLoading")
                         : faces.isError ? t("req.whoFailed")
+                        // No "·" chain (PRD 0.57): each decision on its own line.
                         : [
                           ...(read.path === "full" ? [t("req.whoPlan", { names: who.plan.join(", ") || t("req.nobody") })] : []),
                           t("req.whoFinal", { names: who.final.join(", ") || t("req.nobody") }),
-                        ].join(" · ")}
+                        ].map((line) => <span key={line} className="block">{line}</span>)}
                     </p>
                     <ol aria-label={t("req.steps")} className="flex flex-wrap items-center gap-1.5">
                       {stepWords.map((w, i) => (

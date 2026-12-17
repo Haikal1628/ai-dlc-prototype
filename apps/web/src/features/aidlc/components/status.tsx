@@ -3,6 +3,8 @@ import { type Actor, isAgentActor, isPersonActor, type Path, type Risk, type Rol
 import { Avatar, CategoryChip, type CategorySlot, type LegendItem, StatusChip } from "@starterkit/ui/ds";
 import type { StatusTone } from "@starterkit/ui/lib/status";
 import { cn } from "@starterkit/ui/lib/cn";
+import { Icon } from "@starterkit/ui/ui/icon";
+import { AgentIcon, PersonIcon, SystemIcon } from "@starterkit/ui/ui/icons";
 import { statusTone } from "@/lib/shared/categories";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
@@ -63,14 +65,20 @@ export function SourceMark({ kind }: { kind: "system" | "agent" }) {
 type ActorKind = "person" | "agent" | "system";
 const kindOf = (a: Actor): ActorKind => (isPersonActor(a) ? "person" : isAgentActor(a) ? "agent" : "system");
 /** Who acted: the person's name if any, the job name (decision 19), and the kind in words. */
+const SYSTEM_SUFFIX = / \((system|sistem)\)$/;
+const KIND_ICON = { person: PersonIcon, agent: AgentIcon, system: SystemIcon } as const;
+
 export function ActorLabel({ actor, person, className }: { actor: Actor; person?: string; className?: string }) {
   const t = useT();
   const kind = kindOf(actor);
   return (
     <span data-slot="actor-label" data-kind={kind} className={cn("inline-flex min-w-0 items-baseline gap-1.5 text-body-sm", className)}>
       {person && <span className="truncate text-fg">{person}</span>}
-      <span className={cn("truncate", person ? "text-fg-3" : "text-fg")}>{t.actor(actor)}</span>
-      <span className="text-caption text-fg-3">({t(`actorKind.${kind}`)})</span>
+      {/* The kind icon beside it says "system" (less text review): the shown name drops its "(system)" suffix here only. */}
+      <span className={cn("truncate", person ? "text-fg-3" : "text-fg")}>{t.actor(actor).replace(SYSTEM_SUFFIX, "")}</span>
+      {/* Less text (PRD 0.57): the kind is an icon (person, agent, system); its word stays for screen readers. */}
+      <Icon icon={KIND_ICON[kind]} size={16} strokeWidth={2.5} aria-hidden="true" className="shrink-0 self-center text-fg-3" />
+      <span className="sr-only">({t(`actorKind.${kind}`)})</span>
     </span>
   );
 }

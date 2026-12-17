@@ -7,7 +7,9 @@ import { InteractiveCard } from "@starterkit/ui/ds";
 import { useT } from "../i18n/lang";
 import { agoText } from "./status-line";
 import { ActorLabel, DataSourceLabel, type RunSource } from "./status";
-import { durText } from "./dur-text";
+import { ageWords, durText } from "./dur-text";
+import { MetaItem, MetaRow } from "./meta";
+import { AgentIcon, FolderIcon, PersonIcon, TimeIcon, WarningIcon } from "@starterkit/ui/ui/icons";
 
 /** A duration in words ("2 h"), for how long something has waited; it lives in dur-text.ts, kept here for its callers. */
 export { durText };
@@ -21,9 +23,15 @@ export function ProjectCard({ href, name, source, waiting, working, killed, over
   const body = (
     <>
       <span className="flex items-center justify-between gap-2"><span className="truncate text-title-sm text-fg">{name}</span>{source && <DataSourceLabel source={source} />}</span>
-      <span className="text-body-sm text-fg-2">{t("project.waiting", { n: waiting })} · {t("project.working", { n: working })}</span>
+      {/* Less text (PRD 0.57): a person and an agent icon with the count (hidden at 0), the words for screen readers. */}
+      {(waiting > 0 || working > 0 || overDayCap) && (
+        <MetaRow>
+          <MetaItem icon={PersonIcon} label={t("project.waiting", { n: waiting })} hidden={waiting === 0}>{waiting}</MetaItem>
+          <MetaItem icon={AgentIcon} label={t("project.working", { n: working })} hidden={working === 0}>{working}</MetaItem>
+          <MetaItem icon={WarningIcon} label={t("project.overDayCap")} hidden={!overDayCap} className="text-degraded-ink" iconClassName="text-degraded-ink">{t("project.overCap")}</MetaItem>
+        </MetaRow>
+      )}
       {killed && <span className="text-body-sm text-down-ink">{t("kill.title")}</span>}
-      {overDayCap && <span className="text-body-sm text-degraded-ink">{t("project.overDayCap")}</span>}
     </>
   );
   // Without a page to open (the project page comes later), the card is not a link: nothing invites a press that goes nowhere.
@@ -32,13 +40,18 @@ export function ProjectCard({ href, name, source, waiting, working, killed, over
 }
 
 /** A decision waiting for this viewer: the run, its gate, the project, how long it has waited; opens the decision. */
-export function NeedsActionCard({ href, number, title, project, gate, waitedMs }: { href: string; number: number; title: string; project: string; gate: "g1" | "g2" | "question" | "parked"; waitedMs: number }) {
+export function NeedsActionCard({ href, title, project, gate, waitedMs }: { href: string; number: number; title: string; project: string; gate: "g1" | "g2" | "question" | "parked"; waitedMs: number }) {
   const t = useT();
   return (
     <InteractiveCard asChild>
       <Link href={href} className="grid gap-1 p-4">
-        <span className="flex items-baseline gap-2"><span className="font-mono text-caption text-fg-3">#{number}</span><span className="truncate text-body text-fg">{title}</span></span>
-        <span className="text-body-sm text-fg-2">{t(`needs.gate.${gate}`)} · {project} · {t("needs.waited", { ago: durText(t, waitedMs) })}</span>
+        <span className="truncate text-body text-fg">{title}</span>
+        {/* Less text (PRD 0.57): a dot and the gate word, a folder and the project, a clock and the wait. */}
+        <MetaRow>
+          <span className="inline-flex items-center gap-1.5 text-body-sm font-medium text-fg"><span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />{t(`needs.gate.${gate}`)}</span>
+          <MetaItem icon={FolderIcon} label={t("meta.project", { name: project })}>{project}</MetaItem>
+          <MetaItem icon={TimeIcon} label={t("needs.waited", { ago: durText(t, waitedMs) })}>{ageWords(t, waitedMs)}</MetaItem>
+        </MetaRow>
       </Link>
     </InteractiveCard>
   );
@@ -53,8 +66,9 @@ export function ActivityRow({ actor, person, title, text, at, now, isNew = false
       <span className="flex flex-wrap items-baseline gap-x-2">
         <ActorLabel actor={actor} person={person} />
         <span className="text-body-sm text-fg"><Translated words={titleWords(t, title)} defaultOpen={originalOpen} /></span>
-        <span className="text-caption text-fg-3">{agoText(t, Math.max(0, now - at))}</span>
-        {isNew && <span className="rounded-sm bg-tray px-1.5 text-caption text-fg">{t("activity.new")}</span>}
+        <span className="text-caption text-fg-3">{Math.max(0, now - at) < 60_000 ? t("age.now") : agoText(t, Math.max(0, now - at))}</span>
+        {/* Less text (PRD 0.57): new since the last visit is an accent dot, "New" for screen readers. */}
+        {isNew && <span className="inline-flex items-center self-center"><span aria-hidden="true" className="size-1.5 rounded-full bg-primary" /><span className="sr-only">{t("activity.newShort")}</span></span>}
       </span>
       {text && <span className="text-body-sm text-fg-2">{text}</span>}
     </li>

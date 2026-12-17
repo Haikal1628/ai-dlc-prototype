@@ -108,6 +108,8 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
     roles: z.array(z.string()),
     blocked: z.object({ g1: AidlcBlockDto.nullable(), g2: AidlcBlockDto.nullable(), answer: AidlcBlockDto.nullable(), parked: AidlcBlockDto.nullable() }),
   }),
+  /** Who decides now, by the same rule as the Requests row's `waitingFor` (the run header's avatars); null when nobody's decision is due. */
+  waitingFor: z.object({ you: z.boolean(), names: z.array(z.string()) }).nullable(),
 });
 export type AidlcRunDetailDto = z.infer<typeof AidlcRunDetailDto>;
 /** The caller's side of a run (`AidlcRunDetailDto.viewer`). */

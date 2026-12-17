@@ -11,6 +11,9 @@ import {
 } from "@starterkit/ui/ui/icons";
 import { deskCountText, deskName, deskRole, deskStateText, edgesOf, type Desk, type DeskRole, type DeskState, type Edge, type Network } from "../network";
 import { useT } from "../i18n/lang";
+import type { T } from "../i18n";
+import type { LegendItem } from "@starterkit/ui/ds";
+import { statusTone } from "@/lib/shared/categories";
 
 const ICON: Record<DeskRole, IconData> = {
   Owner: ActiveUserIcon, Planner: InsightIcon, Builder: CommandsIcon, CI: AllowlistIcon, QA: InvestigateIcon, Verified: CommitIcon,
@@ -173,6 +176,21 @@ function Panel({ desk, network, edges, now, cost, details, onSeeWork, onOpenDeci
   );
 }
 
+/**
+ * The marks in words for a Panel's legend button (Less text, PRD 0.57), the same words as the inline legend: done,
+ * working (the system runs the handoffs), waiting, the parked runs, not started and not assigned.
+ */
+export function networkLegend(t: T, { mine, parked }: { mine: boolean; parked: number }): LegendItem[] {
+  return [
+    { health: statusTone("done"), label: t("net.legend.done") },
+    { health: statusTone("running"), label: t("net.legend.working"), description: t("net.legend.system") },
+    { health: statusTone("check"), label: t(mine ? "net.legend.waiting" : "net.legend.waitingOn") },
+    { health: statusTone("parked"), label: t("net.legend.parked", { n: parked }) },
+    { health: statusTone("nothing"), label: t("net.legend.todo") },
+    { health: statusTone("skipped"), label: t("net.legend.unassigned") },
+  ];
+}
+
 function Legend({ parked, mine }: { parked: number; mine: boolean }) {
   const t = useT();
   const item = (mark: React.ReactNode, text: string) => <li className="flex items-center gap-1.5">{mark}{text}</li>;
@@ -195,8 +213,10 @@ function Legend({ parked, mine }: { parked: number; mine: boolean }) {
  * columns and short links down the verification column, one moving dot on the handoff in progress, the selected desk's
  * panel on the right, the legend under it. Edges are aria-hidden: each desk is a button whose name says its state.
  */
-export function NetworkView({ network, now, cost, parked, details = {}, initial, onSeeWork, onOpenDecision }: {
+export function NetworkView({ network, now, cost, parked, details = {}, initial, legend = true, onSeeWork, onOpenDecision }: {
   network: Network; now: string; cost: { spentUsd: number; capUsd: number }; parked: number;
+  /** false: the legend is behind the surrounding Panel's legend button (`networkLegend`, PRD 0.57), not under the drawing. */
+  legend?: boolean;
   details?: Readonly<Record<string, DeskDetail>>; initial?: string; onSeeWork: (id: string) => void;
   /** Opens the decision card (the gate, or the parked run's page); without it the panel offers no decision button. */
   onOpenDecision?: (id: string) => void;
@@ -223,7 +243,7 @@ export function NetworkView({ network, now, cost, parked, details = {}, initial,
         </div>
         {desk && <div className="w-64 shrink-0"><Panel desk={desk} network={network} edges={edges} now={now} cost={cost} details={details} onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} /></div>}
       </div>
-      <Legend parked={parked} mine={all.some((d) => d.mine)} />
+      {legend && <Legend parked={parked} mine={all.some((d) => d.mine)} />}
     </section>
   );
 }

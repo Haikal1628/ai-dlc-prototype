@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildReady, ciResult, intakeDone, newRun, planReady, qaResult, triaged, withBaseline, type RunState } from "@starterkit/shared/aidlc/run";
 import { getT } from "./i18n";
-import { aboutWords, actionWords, choiceWords, dueWords, kindWords } from "./lists-model";
+import { aboutWords, actionWords, ageWords, choiceWords, dueWords, kindWords, stateWord } from "./lists-model";
 
 /** The Decisions and Requests pages (PRD 12.4): every word a row shows, in English and Indonesian, from codes only. */
 const T = 1_800_000_000_000, H = 3_600_000, M = { cost: 0.5, ms: 1000 };
@@ -55,8 +55,30 @@ describe("aboutWords", () => {
 
 describe("dueWords", () => {
   it("due in, overdue by, or none; the tone says whether it is late", () => {
-    expect(dueWords(en, T + 2 * H, T)).toEqual({ text: "Due in 2 h", late: false });
-    expect(dueWords(en, T - 3 * H, T)).toEqual({ text: "Overdue by 3 h", late: true });
-    expect(dueWords(en, null, T)).toEqual({ text: "No deadline", late: false });
+    expect(dueWords(en, T + 2 * H, T)).toEqual({ text: "Due in 2 h", short: "2 h", late: false });
+    expect(dueWords(en, T - 3 * H, T)).toEqual({ text: "Overdue by 3 h", short: "3 h late", late: true });
+    expect(dueWords(id, T - 3 * H, T).short).toBe("telat 3 j");
+    expect(dueWords(en, null, T)).toEqual({ text: "No deadline", short: null, late: false });
   });
 });
+
+/** Less text (PRD 0.57): the run header's short state word and the short age beside a clock. */
+describe("less text: short words", () => {
+  it("the state is a short word: the gate a person acts on, else the stage", () => {
+    expect(stateWord(en, at("needsInput"))).toBe("Answer needed");
+    expect(stateWord(id, at("needsInput"))).toBe("Perlu jawaban");
+    expect(stateWord(en, atG1)).toBe("Plan to check");
+    expect(stateWord(en, at("verified"))).toBe("Finished work to check");
+    expect(stateWord(en, at("parked"))).toBe("Work stopped");
+    expect(stateWord(en, at("building"))).toBe("Building");
+  });
+  it("an age is a number and a unit, no 'ago': now, 5 min, 15 h, 3 d", () => {
+    expect(ageWords(en, 20_000)).toBe("now");
+    expect(ageWords(en, 5 * 60_000)).toBe("5 min");
+    expect(ageWords(en, 15 * H)).toBe("15 h");
+    expect(ageWords(en, 72 * H)).toBe("3 d");
+    expect(ageWords(id, 72 * H)).toBe("3 hr");
+    expect(ageWords(id, 20_000)).toBe("baru saja");
+  });
+});
+const at = (stage: RunState["stage"]): RunState => ({ ...run, stage }) as RunState;

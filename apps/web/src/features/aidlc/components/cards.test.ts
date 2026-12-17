@@ -18,10 +18,18 @@ describe("project card", () => {
     expect(id).toContain("2 menunggu manusia");
     expect(html(h(ProjectCard, { href: "/x", name: "y", source: "live", waiting: 0, working: 0, killed: true }))).toContain("Kill switch is on");
   });
+  it("less text (PRD 0.57): counts are a person and an agent icon with the number, the words for screen readers; 0 hides", () => {
+    const en = html(h(ProjectCard, { href: "/x", name: "y", waiting: 2, working: 0, killed: false }));
+    expect(en).not.toContain("·");
+    expect(en).toContain('<span class="sr-only">2 waiting for a person</span>');
+    expect(en).toMatch(/<span aria-hidden="true"[^>]*>2<\/span>/);
+    expect(en).not.toContain("with an agent");
+  });
 
   it("over today's daily cap is a status on the card, in words; the run keeps going (Alvien's ruling, 2026-12-17)", () => {
     const over = both(h(ProjectCard, { href: "/x", name: "y", source: "live", waiting: 0, working: 1, killed: false, overDayCap: true }));
     expect(over.en).toContain("Over today&#x27;s daily cap");
+    expect(over.en).toMatch(/<span aria-hidden="true"[^>]*>Over cap<\/span>/);
     expect(over.id).toContain("Melewati batas harian hari ini");
     expect(html(h(ProjectCard, { href: "/x", name: "y", source: "live", waiting: 0, working: 1, killed: false }))).not.toContain("daily cap");
   });
@@ -40,7 +48,11 @@ describe("needs-your-action card", () => {
   it("names the run, the gate and the project, links to the decision, says how long it has waited", () => {
     const out = both(h(NeedsActionCard, { href: "/aidlc/runs/3", number: 3, title: "Add a due date", project: "Tasks app", gate: "g2", waitedMs: 2 * 3_600_000 }));
     expect(out.en).toMatch(/<a [^>]*href="\/aidlc\/runs\/3"/);
-    expect(out.en).toContain("#3");
+    // Less text (PRD 0.57): no run number; a dot and the gate word, a folder and the project, a clock and "2 h".
+    expect(out.en).not.toContain("#3");
+    expect(out.en).not.toContain("·");
+    expect(out.en).toMatch(/<span aria-hidden="true"[^>]*>2 h<\/span>/);
+    expect(out.en).toMatch(/<span aria-hidden="true"[^>]*>Tasks app<\/span>/);
     expect(out.en).toContain("Add a due date");
     // Plain words for what waits (Alvien, 2026-12-17), not the gate's name.
     expect(out.en).toContain("Finished work to check");
@@ -56,8 +68,13 @@ describe("activity row", () => {
     expect(row.en).toContain("Software Engineer");
     expect(row.en).toContain("Code written");
     expect(row.en).toContain("10 min ago");
-    expect(row.en).toContain("New since your last visit");
-    expect(row.id).toContain("Baru sejak kunjungan terakhir");
+    // Less text (PRD 0.57): new is an accent dot with "New" for screen readers; the actor kind an icon with sr-only words.
+    expect(row.en).not.toContain("New since your last visit");
+    expect(row.en).toMatch(/<span class="sr-only">New<\/span>/);
+    expect(row.id).toMatch(/<span class="sr-only">Baru<\/span>/);
+    expect(row.en).toMatch(/<svg[^>]*aria-hidden="true"[\s\S]*<span class="sr-only">\(Agent\)<\/span>/);
+    expect(row.en).not.toContain('text-caption text-fg-3">(Agent)');
+    expect(html(h("ul", null, h(ActivityRow, { actor: "CI", title: "CI passed", text: "", at: 0, now: 20_000 })))).toContain(">now<");
     expect(html(h("ul", null, h(ActivityRow, { actor: "CI", title: "CI passed", text: "", at: 0, now: 0 })))).not.toContain("New since");
   });
   it("a known title in the viewer's language with Show original; an unknown one as recorded, no toggle", () => {

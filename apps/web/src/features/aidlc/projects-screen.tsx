@@ -14,7 +14,8 @@ import { PageHeader } from "@/components/shell/page-header";
 import { statusTone } from "@/lib/shared/categories";
 import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
-import { agentsWords, gapWords, lastFinishedWords } from "./plain-words";
+import { AgentCounts } from "./components/agent-counts";
+import { gapWords, lastFinishedWords } from "./plain-words";
 import { projectCounts, projectList, type ProjectFilter } from "./project-page";
 import { AIDLC_PROJECTS_SHAPE } from "./shapes";
 import { useAidlcHome } from "./use-aidlc";
@@ -33,7 +34,7 @@ export function AidlcProjectsScreen() {
   const t = useT();
   const q = useAidlcHome();
   const skeleton = useDelayedFlag(!q.data && !q.error);
-  const header = <PageHeader title={t("projects.title")} description={t("projects.description")} />;
+  const header = <PageHeader title={t("projects.title")}/>;
   if (q.error && !q.data) {
     return (
       <div className="grid gap-section">
@@ -125,7 +126,7 @@ function ProjectRow({ t, p }: { t: T; p: Row }) {
         </span>
       </TableCell>
       <TableCell className={`text-body-sm ${ink}`}>{p.roles.length ? p.roles.map((r) => t.actor(r as "Owner")).join(", ") : t("projects.member")}</TableCell>
-      <TableCell className="text-body-sm text-fg-2">{agentsWords(t, p.running, p.waiting)}</TableCell>
+      <TableCell className="text-body-sm text-fg-2"><AgentCounts running={p.running} waiting={p.waiting} /></TableCell>
       <TableCell className="min-w-48 text-body-sm text-fg-2">{lastFinishedWords(t, p.lastFinished)}</TableCell>
       <TableCell>
         {p.members.total ? (

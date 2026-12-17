@@ -17,9 +17,12 @@ export function barMode(projects: readonly BarProject[], selected: string | null
   return scope.some((p) => p.live) ? "live" : "practice";
 }
 
-/** The projects in the picker's scope whose kill switch is on, with who turned it on and when. */
-export const stopped = (projects: readonly BarProject[], selected: string | null) =>
-  projects.filter((p) => p.kill && (!selected || p.id === selected)).map((p) => ({ id: p.id, name: p.name, at: p.kill!.at, byName: p.kill!.byName }));
+/**
+ * The projects in the picker's scope whose kill switch is on, with who turned it on and when. The project whose own page
+ * is open is left out: that page's banner says it with the reason (Less text, PRD 0.57: never twice on one page).
+ */
+export const stopped = (projects: readonly BarProject[], selected: string | null, page: string | null = null) =>
+  projects.filter((p) => p.kill && (!selected || p.id === selected) && p.id !== page).map((p) => ({ id: p.id, name: p.name, at: p.kill!.at, byName: p.kill!.byName }));
 
 /** Highest first: who manages, who owns, who approves, who asks, who watches (PRD 4.3). */
 const RANK = ["Admin", "Owner", "Approver", "Requester", "Observer"] as const;

@@ -41,12 +41,13 @@ function memberColumns(t: T, awayOf: (userId: string) => AidlcAwayDto | undefine
     { key: "roles", header: t("members.col.roles"), mobile: "meta", cell: (m) => {
       const roles = projectRolesOf(m.roles);
       return roles.length
-        ? <span className="text-body-sm text-fg">{roles.map((r) => t(`projectRole.${r}`)).join(" · ")}</span>
+        ? <span className="text-body-sm text-fg">{roles.map((r) => t(`projectRole.${r}`)).join(", ")}</span>
         : <span className="text-body-sm text-fg-3">{t("members.noRole")}</span>;
     } },
     { key: "away", header: t("members.col.away"), mobile: "meta", cell: (m) => {
       const a = awayOf(m.userId);
-      if (!a) return <span className="text-body-sm text-fg-3">{t("members.here")}</span>;
+      // Less text (PRD 0.57): a member who is here needs no word; only an absence is shown.
+      if (!a) return null;
       // Who decides while they're away, by name (the period's lent roles), under the date it ends.
       const who = [...new Set(a.delegations.map((d) => d.toName))];
       return (
@@ -161,7 +162,7 @@ function AwayPanel({ periods, me, query, page, setPage, space, onMark }: {
               <span className="font-medium text-fg">{a.name}</span>
               <span className="text-body-sm text-fg-2">{t("away.period", { start: when(a.start), end: when(a.end) })}</span>
               <span className="text-body-sm text-fg-2">{a.delegations.length
-                ? a.delegations.map((d) => t("away.lent", { role: t(`projectRole.${d.role}`), name: d.toName })).join(" · ")
+                ? a.delegations.map((d) => t("away.lent", { role: t(`projectRole.${d.role}`), name: d.toName })).join(", ")
                 : t("away.noLend")}</span>
               {a.userId === me && (
                 <Button size="sm" variant="secondary" className="ml-auto" pending={ending === a.id} onClick={() => void end(a.id)}>{t("away.endNow")}</Button>

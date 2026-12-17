@@ -12,7 +12,7 @@ export function AidlcHelpScreen() {
   const t = useT();
   return (
     <div className="grid gap-section">
-      <PageHeader title={t("help.title")} description={t("help.intro")} />
+      <PageHeader title={t("help.title")}/>
       <Panel title={t("help.glossary")}>
         <dl className="m-0 grid gap-4">
           {helpGlossary(t).map((g) => (

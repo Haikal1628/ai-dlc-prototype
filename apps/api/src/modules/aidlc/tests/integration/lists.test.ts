@@ -75,6 +75,15 @@ describe("GET /v1/aidlc/requests", () => {
     expect(byN(1).run.log.length).toBeLessThanOrEqual(2);
   });
 
+  it("the run detail says who decides now by the same rule as its Requests row (design: the run header's avatar)", async () => {
+    const rows = await json(await get("/v1/aidlc/requests?tab=all", f.token.dimas));
+    const row = (n: number) => rows.items.find((x: { number: number }) => x.number === n);
+    const detail = async (n: number, token: string) => json(await call("GET", `${f.base}/runs/${row(n).id}`, { token }));
+    expect((await detail(1, f.token.dimas)).waitingFor).toEqual({ you: true, names: ["Eko", "Reza"] });
+    expect((await detail(1, f.token.rina)).waitingFor).toEqual({ you: false, names: ["Dimas", "Eko", "Reza"] });
+    expect((await detail(2, f.token.dimas)).waitingFor).toBeNull();
+  });
+
   it("who decides now, for the plain status sentence: the caller when it is theirs, and the others by name; the last decider by name", async () => {
     const mine = await json(await get("/v1/aidlc/requests?tab=all", f.token.dimas));
     const byN = (s: { items: { number: number; waitingFor: unknown; decidedBy: unknown }[] }, n: number) => s.items.find((x) => x.number === n)!;

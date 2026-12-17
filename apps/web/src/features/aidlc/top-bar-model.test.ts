@@ -25,6 +25,9 @@ describe("the AI-DLC top bar (PRD 12.4 Bar atas)", () => {
     expect(stopped(list, null)).toEqual([{ id: A, name: "Tasks app", ...kill }]);
     expect(stopped(list, B)).toEqual([]);
     expect(stopped(list, A)).toHaveLength(1);
+    // Less text (PRD 0.57): on that project's own page its banner (with the reason) says it; the bar leaves it out.
+    expect(stopped(list, null, A)).toEqual([]);
+    expect(stopped(list, null, B)).toHaveLength(1);
   });
 
   it("name card: the viewer's highest AI-DLC role across their projects, else none (the account's own roles show then)", () => {

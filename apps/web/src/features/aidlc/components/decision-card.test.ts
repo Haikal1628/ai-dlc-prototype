@@ -42,10 +42,10 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
   it("the title is one question; above it a plain eyebrow with the viewer's job; under it the request", () => {
     const a = both(card(g1()));
     expect(a.en).toContain(">Is this plan right?<");
-    expect(a.en).toContain("Your decision · as Product Owner");
+    expect(a.en).toContain("Your decision as Product Owner");
     expect(a.en).toContain("Your request: export the monthly report as CSV");
     expect(a.id).toContain(">Apakah rencana ini sudah benar?<");
-    expect(a.id).toContain("Keputusan Anda · sebagai Product Owner");
+    expect(a.id).toContain("Keputusan Anda sebagai Product Owner");
     expect(both(card(g2())).en).toContain(">Can this work go into the app?<");
     expect(both(card(g2())).id).toContain(">Apakah hasil kerjanya boleh masuk ke aplikasi?<");
     expect(both(card(parked())).en).toContain(">The work stopped. How should it go on?<");
@@ -64,6 +64,8 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(en).toContain("What changed");
     expect(en).toMatch(/2026-12-17.*17\/12\/2026/s);
     expect(en).toContain("3 of 3 checks passed");
+    // Less text (PRD 0.57): a check icon and "3/3" beside the bar; the words stay for screen readers.
+    expect(en).toMatch(/<span aria-hidden="true"[^>]*>3\/3<\/span>/);
     expect(en).toContain('role="progressbar"');
     expect(en).toMatch(/<summary[^>]*>.*See the details/s);
     expect(en).toContain("evidence list");
@@ -84,11 +86,22 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(both(card(parked({ full: false, recommendation: { choice: "resume", because: "resumeRetry" } }))).en).not.toContain("Make a new plan");
   });
 
+  it("less text (PRD 0.57): the footer sentences sit behind an ⓘ How this is recorded; a parked card has none", () => {
+    const g = both(card(g2())).en;
+    expect(g).not.toContain("The decision stays in your name");
+    expect(g).toContain('aria-label="About How this is recorded"');
+    const p = both(card(parked())).en;
+    expect(p).not.toContain("picked already");
+    expect(p).not.toContain("How this is recorded");
+  });
+
   it("the recommendation box: the choice, why, what to still check, and its source; never on G1 or a question", () => {
     const { en, id } = both(card(g2()));
     expect(en).toContain("AI recommendation: Approve and add to the app");
     expect(en).toContain("Still read what changed above");
-    expect(en).toContain("From the checks above, not from the agent that did the work.");
+    // Less text (PRD 0.57): where it comes from is behind an ⓘ, one press away, not a line on every card.
+    expect(en).not.toContain("From the checks above, not from the agent that did the work.");
+    expect(en).toContain('aria-label="About Where this comes from"');
     expect(id).toContain("Rekomendasi AI: Setujui dan masukkan ke aplikasi");
     expect(both(card(g1())).en).not.toContain('data-slot="recommendation"');
     expect(both(card({ variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["A", "B"], onDecide: none })).en).not.toContain('data-slot="recommendation"');
@@ -175,7 +188,7 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
   it("the gate and the version or commit stay under Technical details", () => {
     const { en, id } = both(card(g2()));
     expect(en).toMatch(/<summary[^>]*>.*Technical details/s);
-    expect(en.indexOf("Technical details")).toBeLessThan(en.indexOf("G2 · Commit a1b2c3d4e5f6"));
+    expect(en.indexOf("Technical details")).toBeLessThan(en.indexOf("G2: Commit a1b2c3d4e5f6"));
     expect(id).toContain("Detail teknis");
   });
 

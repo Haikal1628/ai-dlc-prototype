@@ -5,7 +5,7 @@ import { cloneElement, type FormEvent, useRef, useState } from "react";
 import type { AidlcProjectDto } from "@starterkit/shared/contracts/aidlc";
 import { DEFAULT_CAPS } from "@starterkit/shared/aidlc/caps";
 import { DEFAULT_SLA_HOURS } from "@starterkit/shared/aidlc/settings";
-import { ErrorSummary, FormFooter, Panel, useForm } from "@starterkit/ui/ds";
+import { ErrorSummary, FormFooter, InfoTip, Panel, useForm } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { SpinnerIcon } from "@starterkit/ui/ui/icons";
@@ -120,13 +120,17 @@ function Rule({ id, sentence, org, error, unit, wide, children }: {
   id: string; sentence: string; org: string; error?: string | null; unit?: { before?: string; after?: string }; wide?: boolean;
   children: React.ReactElement<Record<string, unknown>>;
 }) {
+  const t = useT();
   const orgId = `${id}-org`, errorId = `${id}-error`;
   const control = cloneElement(children, { id, "aria-describedby": [error ? errorId : null, orgId].filter(Boolean).join(" "), ...(error ? { "aria-invalid": true } : {}) });
   return (
     <div className={wide ? "grid gap-2" : "grid items-start gap-x-6 gap-y-2 md:grid-cols-[minmax(0,1fr)_auto]"}>
-      <div className="grid gap-1">
+      {/* Less text (PRD 0.57): the organisation value is the field's placeholder and one press away behind the ⓘ; the
+          field still names it to screen readers (aria-describedby on the hidden line). */}
+      <div className="flex items-start gap-1">
         <label htmlFor={id} className="text-body-sm text-fg-2">{strong(sentence)}</label>
-        <span id={orgId} className="text-caption text-fg-3">{org}</span>
+        <InfoTip label={t("settings.orgTitle")}>{org}</InfoTip>
+        <span id={orgId} className="sr-only">{org}</span>
       </div>
       <div className="grid gap-1">
         <span className="flex items-center gap-2 text-body-sm text-fg-2">{unit?.before}{control}{unit?.after}</span>

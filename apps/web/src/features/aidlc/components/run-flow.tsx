@@ -33,22 +33,24 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, cos
   const nowText = typeof now === "string" ? now : "";
   return (
     <div className="grid gap-4">
-      <div className={heading ? "flex flex-wrap items-start justify-between gap-4" : "flex justify-end"}>
+      <div className={heading ? "flex flex-wrap items-start justify-between gap-4" : "flex flex-wrap items-center justify-between gap-4"}>
+        {/* On the run page the header already says the state (PRD 0.57): the path moves here, the "Now" line goes. */}
+        {!heading && <span className="text-body-sm text-fg-3">{t(light ? "path.light" : "path.full")}</span>}
         {heading && <div className="grid min-w-0 gap-1">
           <h2 className="text-title-2 text-fg">{title}</h2>
           <p className="m-0 flex flex-wrap items-center gap-x-2 text-body-sm text-fg-3">
-            <span className="font-mono">{runRef}</span><span aria-hidden="true">·</span>
-            <span>{project}</span><span aria-hidden="true">·</span>
+            <span className="font-mono">{runRef}</span>
+            <span>{project}</span>
             <span>{t(light ? "path.light" : "path.full")}</span>
           </p>
         </div>}
         <Segmented label={t("net.view.label")} value={view} onChange={setView}
           options={[{ value: "stepper", label: t("net.view.stepper") }, { value: "network", label: t("net.view.network") }]} />
       </div>
-      <p className="m-0 border-l-2 border-progress-ink pl-3 text-body text-fg"><span className="font-medium">{t("net.now")}</span> · {now}</p>
+      {heading && <p className="m-0 border-l-2 border-progress-ink pl-3 text-body text-fg"><span className="font-medium">{t("net.now")}</span> · {now}</p>}
       {view === "stepper"
         ? <RunStepper steps={steps} limits={limits} />
-        : <NetworkView network={network ?? networkOf(steps, limits, { ...(decides ? { decides } : {}), mine })} now={nowText} cost={cost} parked={parked} details={details}
+        : <NetworkView legend={heading} network={network ?? networkOf(steps, limits, { ...(decides ? { decides } : {}), mine })} now={nowText} cost={cost} parked={parked} details={details}
             onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} />}
     </div>
   );

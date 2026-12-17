@@ -13,7 +13,7 @@ import { statusTone } from "@/lib/shared/categories";
 import { KillSwitchBanner } from "./components/banners";
 import { DataSourceLabel } from "./components/status";
 import { useT } from "./i18n/lang";
-import { agentsWords } from "./plain-words";
+import { AgentCounts } from "./components/agent-counts";
 import { projectTab, projectView, type ProjectTab } from "./project-page";
 import { ProjectMembers } from "./project-members";
 import { ProjectSettings } from "./project-settings-tab";
@@ -98,7 +98,7 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
         </span>}
         description={<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="font-mono text-body-sm">{p.repoPath}</span>
-          {now && <span>{agentsWords(t, now.running, now.waiting)}</span>}
+          {now && <AgentCounts running={now.running} waiting={now.waiting} />}
           <span title={t("projectPage.policyHelp")}>{t("projectPage.policy", { version: p.defaults.policyVersion })}</span>
         </span>}
         actions={people.length ? (

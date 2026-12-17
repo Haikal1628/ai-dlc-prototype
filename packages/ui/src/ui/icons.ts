@@ -46,6 +46,9 @@ export {
   Award01Icon as TopIcon, // Top developers
   LeftToRightListNumberIcon as RankedListIcon, // Top denied domains, horizontal-bar rankings
   Clock01Icon as TimeIcon,
+  UserIcon as PersonIcon, // Less text (PRD 0.57): a person, in a count or an actor kind
+  BotIcon as AgentIcon, // Less text (PRD 0.57): an AI agent, in a count or an actor kind
+  ComputerIcon as SystemIcon, // Less text (PRD 0.57): the system as an actor kind
   Activity01Icon as ActivityIcon,
   BulbIcon as InsightIcon,
   GitBranchIcon as BranchIcon, // Git branch of a repository (Fleet Working on, Projects, Activity review)

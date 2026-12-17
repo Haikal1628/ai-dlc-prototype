@@ -1,13 +1,14 @@
 "use client";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { Recommendation } from "@starterkit/shared/aidlc/recommend";
-import { BlockedButton, Disclosure, Field, Progress, RadioGroup } from "@starterkit/ui/ds";
+import { BlockedButton, Disclosure, Field, InfoTip, Progress, RadioGroup } from "@starterkit/ui/ds";
 import { formatMinor } from "@starterkit/ui/lib/format";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { CheckIcon, InsightIcon, WarningIcon } from "@starterkit/ui/ui/icons";
 import { Textarea } from "@starterkit/ui/ui/textarea";
 import { useT } from "../i18n/lang";
+import { MetaItem } from "./meta";
 
 export type DecisionVariant = "g1" | "g2" | "question" | "parked";
 type Choice = "approve" | "change" | "reject" | "rework" | "resume" | "replan" | "close";
@@ -87,13 +88,14 @@ function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommen
       <p className="m-0 flex items-center gap-2 text-body font-medium text-fg">
         <Icon icon={InsightIcon} size={16} className={has ? "text-primary" : "text-fg-3"} />
         {has ? t("rec.title", { choice: choiceLabel ?? "" }) : t("rec.noneTitle")}
+        {/* Less text (PRD 0.57): where it comes from is one press away, not a line on every card. */}
+        <InfoTip label={t("rec.sourceTitle")}>{t("rec.source")}</InfoTip>
       </p>
       <ul className="m-0 grid list-none gap-1 p-0 text-body-sm text-fg-2">
         {reasons.map((r) => <li key={r} className="flex items-start gap-2"><Icon icon={CheckIcon} size={14} className="mt-0.5 shrink-0 text-healthy-ink" />{r}</li>)}
         {!has && <li className="flex items-start gap-2">{t(`rec.none.${rec.because as "highRisk"}`)}</li>}
         {still && <li className="flex items-start gap-2"><Icon icon={WarningIcon} size={14} className="mt-0.5 shrink-0 text-degraded-ink" />{still}</li>}
       </ul>
-      <p className="m-0 text-caption text-fg-3">{t("rec.source")}</p>
     </section>
   );
 }
@@ -168,7 +170,8 @@ export function DecisionCard(p: DecisionCardProps) {
           {checks && checks.length > 0 && (
             <Row label={t("g2.checks")}>
               <span className="grid gap-2">
-                <span className="font-medium">{t("g2.passed", { n: passed, total: checks.length })}</span>
+                {/* Less text (PRD 0.57): a check icon and "12/12" beside the bar; the sentence for screen readers. */}
+                <MetaItem icon={CheckIcon} label={t("g2.passed", { n: passed, total: checks.length })} className="font-medium text-fg" iconClassName={passed === checks.length ? "text-healthy-ink" : undefined}>{`${passed}/${checks.length}`}</MetaItem>
                 <Progress label={t("g2.checks")} hideLabel value={passed} max={checks.length} valueText={t("g2.passed", { n: passed, total: checks.length })} failed={passed < checks.length} />
                 {details && <Disclosure summary={<span className="text-body-sm text-primary">{t("g2.details")}</span>}><div className="pt-2">{details}</div></Disclosure>}
               </span>
@@ -236,8 +239,10 @@ export function DecisionCard(p: DecisionCardProps) {
           <p className="px-3 pb-2 font-mono text-caption text-fg-3">{t(`decision.bound.${variant}`, { v: bound.slice(0, 12) })}</p>
         </Disclosure>
       )}
-      {variant !== "question" && (
-        <p className="m-0 border-t border-line pt-3 text-caption text-fg-3">{t(variant === "parked" ? "decision.footerParked" : "decision.footer")}</p>
+      {/* Less text (PRD 0.57): how a decision is recorded is one press away; the parked card's line went (its choice
+          shows as picked). */}
+      {(variant === "g1" || variant === "g2") && (
+        <p className="m-0 flex items-center justify-end gap-1 border-t border-line pt-2 text-caption text-fg-3">{t("decision.recordedTitle")}<InfoTip label={t("decision.recordedTitle")}>{t("decision.footer")}</InfoTip></p>
       )}
     </section>
   );

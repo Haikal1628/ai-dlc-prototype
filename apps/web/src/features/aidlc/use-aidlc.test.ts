@@ -27,6 +27,7 @@ const DETAIL: AidlcRunDetailDto = {
   createdAt: "2026-12-17T01:00:00.000Z", updatedAt: "2026-12-17T02:00:00.000Z", recorded: null,
   path: "full", risk: "Medium", status: "parked", waitingOn: "Approver", limits: { ci: { used: 1, max: 2 }, rework: { used: 0, max: 2 }, replan: { used: 0, max: 1 } }, run: parked as unknown as Record<string, unknown>,
   viewer: { roles: ["Approver"], blocked: { g1: { code: "notAt", d: "g1" }, g2: { code: "notAt", d: "g2" }, answer: { code: "notAt", d: "answer" }, parked: null } },
+  waitingFor: null,
 };
 const HOME: AidlcHomeDto = {
   needsAction: { items: [{ runId: R, projectId: P, projectName: "Tasks app", spaceId: S, number: 7, title: DETAIL.title, gate: "parked", role: "Approver", waitingMs: 60_000, risk: null, blocker: false, pool: ["Dimas"] }], total: 1 },

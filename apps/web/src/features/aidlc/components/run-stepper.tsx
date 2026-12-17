@@ -1,6 +1,6 @@
 "use client";
 import type { Limit, Step, StepKey, StepState } from "@starterkit/shared/aidlc/run";
-import { type IndicatorStep, LimitCounter, Stepper, type StepStatus } from "@starterkit/ui/ds";
+import { type IndicatorStep, Stepper, type StepStatus } from "@starterkit/ui/ds";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
 
@@ -10,13 +10,16 @@ const AGENT_STEP: Partial<Record<StepKey, "Planner" | "Builder" | "QA">> = { pla
 const labelOf = (t: T, s: Step) => { const a = AGENT_STEP[s.key]; return a ? t.actor(a) : t(`step.${s.key as "request"}`); };
 
 type Limits = { ci: Limit; rework: Limit; replan: Limit };
-/** A loop counter, in words, only where it means something (the network's rule): on the step at work, or once a round was used. */
+/**
+ * A loop counter only once a round was used ("Rework 1 of 2"), in plain grey text: at 0 it says nothing, and pips
+ * beside a step read as a badge (design review of less text, PRD 0.57).
+ */
 function counter(t: T, s: Step, l: Limits, light: boolean) {
   const kind = s.key === "ci" ? "ci" : s.key === "building" ? "rework" : s.key === "planning" && !light ? "replan" : null;
   if (!kind) return undefined;
   const c = l[kind];
-  if (s.state === "skipped" || (s.state !== "current" && c.used === 0)) return undefined;
-  return <LimitCounter label={t(`limit.${kind}`)} used={c.used} max={c.max} text={t(`net.count.${kind}`, c)} plain />;
+  if (s.state === "skipped" || c.used === 0) return undefined;
+  return <span className="text-caption text-fg-3">{t(`stepCount.${kind}`, c)}</span>;
 }
 
 /**

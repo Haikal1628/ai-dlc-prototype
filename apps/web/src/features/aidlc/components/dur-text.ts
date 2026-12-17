@@ -11,3 +11,12 @@ export function durText(t: T, ms: number): string {
   const hours = Math.floor(m / 60);
   return hours < 48 ? t("dur.hours", { n: hours }) : t("dur.days", { n: Math.floor(hours / 24) });
 }
+
+/** Less text (PRD 0.57): an age beside a clock, a number and a unit without "ago" ("15 h"); under a minute, "now". */
+export function ageWords(t: T, ms: number): string {
+  const m = Math.floor(ms / 60_000);
+  if (m < 1) return t("age.now");
+  if (m < 60) return t("age.min", { n: m });
+  const hours = Math.floor(m / 60);
+  return hours < 48 ? t("age.hours", { n: hours }) : t("age.days", { n: Math.floor(hours / 24) });
+}

@@ -4,11 +4,11 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { isSoloRun, limits, steps, waitingOn, type RunState } from "@starterkit/shared/aidlc/run";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
-import { EmptyState, Notice, Panel } from "@starterkit/ui/ds";
+import { AvatarStack, EmptyState, Notice, Panel } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { NotFoundIcon, RefreshIcon } from "@starterkit/ui/ui/icons";
+import { AgentIcon, FolderIcon, NotFoundIcon, PersonIcon, RefreshIcon, TimeIcon } from "@starterkit/ui/ui/icons";
 import { toast } from "@starterkit/ui/ui/toast";
 import { LoadingShape } from "@/components/route-skeleton";
 import { PageHeader } from "@/components/shell/page-header";
@@ -16,10 +16,14 @@ import { isNotFound } from "@/lib/client/api";
 import { activityFilter } from "./activity";
 import { ActivityRow } from "./components/cards";
 import { DecisionCard, type DecisionVariant } from "./components/decision-card";
+import { networkLegend } from "./components/network-view";
 import { RunFlow } from "./components/run-flow";
-import { StatusLine } from "./components/status-line";
+import { MetaItem, MetaRow } from "./components/meta";
+import { agoText } from "./components/status-line";
 import { useT } from "./i18n/lang";
 import type { Gate } from "./localize";
+import { stateWord } from "./lists-model";
+import { ageWords } from "./components/dur-text";
 import { decisionBody, deskActor, gateOf, pendingKey, personName } from "./run-page";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { useNow } from "./store";
@@ -122,16 +126,17 @@ function RunDetail({ space, id }: { space: string; id: string }) {
     <div className="grid gap-section">
       <PageHeader title={run.title} crumb={`#${d.number}`}
         description={(
-          <span className="grid gap-1">
-            <span className="flex flex-wrap items-center gap-x-2 text-body-sm text-fg-3">
-              <span className="font-mono">#{d.number}</span><span aria-hidden="true">·</span>
-              <span>{project.data?.name ?? ""}</span><span aria-hidden="true">·</span>
-              <span>{t(light ? "path.light" : "path.full")}</span>
-              {decides && <><span aria-hidden="true">·</span><span>{t("run.waitingOn", { who: t.actor(decides) })}</span></>}
-              {solo && <><span aria-hidden="true">·</span><span data-slot="solo-mark" className="text-fg-2">{t("run.solo")}</span></>}
-            </span>
-            <StatusLine text={words.line.text} at={run.at} now={now || run.at} />
-          </span>
+          // Less text (PRD 0.57): the project, the state in a short word, the age; the full sentence and who it waits on
+          // stay as each item's tooltip and screen reader text. The path moved into Flow, the run number is gone.
+          <MetaRow>
+            {project.data?.name && <MetaItem icon={FolderIcon} label={t("meta.project", { name: project.data.name })}>{project.data.name}</MetaItem>}
+            <MetaItem icon={gate ? PersonIcon : AgentIcon} className="font-medium text-fg"
+              label={decides ? `${words.line.text} ${t("run.waitingOn", { who: t.actor(decides) })}` : words.line.text}>{stateWord(t, run)}</MetaItem>
+            {/* Who may decide now, by the Requests row's rule (design: the header's avatar instead of "Waiting on"). */}
+            {d.waitingFor && d.waitingFor.names.length > 0 && <AvatarStack names={d.waitingFor.names} seeds={d.waitingFor.names} size={24} max={3} />}
+            <MetaItem icon={TimeIcon} label={t("statusLine.last", { ago: agoText(t, Math.max(0, (now || run.at) - run.at)) })}>{ageWords(t, Math.max(0, (now || run.at) - run.at))}</MetaItem>
+            {solo && <span data-slot="solo-mark" className="inline-flex items-center gap-1.5 text-body-sm text-fg-2"><span aria-hidden="true" className="size-1.5 rounded-full bg-fg-4" />{t("run.solo")}</span>}
+          </MetaRow>
         )} />
       {q.error && <Notice tone="warn" live>{t("data.stale")}</Notice>}
       {gate && (
@@ -155,7 +160,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             onDecide={({ choice, reason }) => void decide(choice, reason)} />
         </div>
       )}
-      <Panel title={t("run.flow")}>
+      <Panel title={t("run.flow")} legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>
         <RunFlow title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
           steps={steps(run)} limits={limits(run)} cost={{ spentUsd: spent, capUsd }} parked={run.stage === "parked" ? 1 : 0}
           decides={run.stage === "parked" ? decides : undefined} mine={mine} heading={false} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined} />

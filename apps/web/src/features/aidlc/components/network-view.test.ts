@@ -84,4 +84,20 @@ describe("run flow", () => {
     expect(id).toContain("Sekarang");
     expect(id).toContain("Jaring");
   });
+  it("on the run page (no heading) the header already says the state: no 'Now' line, and the path moves here (PRD 0.57)", () => {
+    const { en } = both(h(RunFlow, { title: "Add a date filter", runRef: "RUN-142", project: "Tasks app", light: false, now: "The fix goes to CI.", steps: steps("ci"), limits: L, cost: { spentUsd: 0.18, capUsd: 1 }, parked: 0, heading: false, onSeeWork: none }));
+    expect(en).not.toContain(">Now</span>");
+    expect(en).not.toContain("The fix goes to CI.");
+    expect(en).toContain("Full path");
+    expect(en).not.toContain("RUN-142");
+  });
+  it("on the run page the marks' legend is behind the Flow panel's legend button, not under the drawing (PRD 0.57)", async () => {
+    const { networkLegend } = await import("./network-view");
+    const { getT } = await import("../i18n");
+    const items = networkLegend(getT("en"), { mine: false, parked: 2 });
+    expect(items.map((i) => i.label)).toEqual(["Done", "Working", "Waiting on a person", "Parked 2", "Not started", "Not assigned"]);
+    expect(items.find((i) => i.label === "Working")?.description).toBe("Handoffs are run by the system");
+    const net = both(h(NetworkView, { network: networkOf(steps("building"), L), now: "x", cost: { spentUsd: 0, capUsd: 1 }, parked: 0, legend: false, onSeeWork: none })).en;
+    expect(net).not.toContain("What the marks mean");
+  });
 });

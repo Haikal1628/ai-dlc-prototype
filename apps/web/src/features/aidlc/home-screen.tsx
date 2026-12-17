@@ -32,7 +32,7 @@ export function AidlcHomeScreen() {
   const one = useAidlcHome(project ?? undefined);
   const q = project ? one : all;
   const skeleton = useDelayedFlag(!q.data && !q.error);
-  const header = <PageHeader title={t("home.title")} description={t("home.description")} />;
+  const header = <PageHeader title={t("home.title")}/>;
   if (q.error && !q.data) {
     return (
       <div className="grid gap-section">
