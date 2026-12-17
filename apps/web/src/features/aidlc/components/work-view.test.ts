@@ -11,8 +11,37 @@ const ev = (e: Partial<RunEvent> & Pick<RunEvent, "actor" | "kind">): RunEvent =
   ({ v: 4, run: 1, seq: ++seq, at: T + seq * 1000, source: "agent", basis: "evidence", title: "", text: "", policyVersion: "p", ...e }) as RunEvent;
 const limits = { ci: { used: 1, max: 2 }, rework: { used: 1, max: 2 }, replan: { used: 0, max: 1 } };
 const steps = [{ key: "request", state: "done" }, { key: "plan", state: "done" }, { key: "planApproval", state: "done" }, { key: "build", state: "current" }, { key: "finalApproval", state: "todo" }, { key: "added", state: "todo" }] as const;
-const body = (events: RunEvent[], o: { practice?: boolean; live?: boolean } = {}) =>
-  h(WorkBody, { actor: "Builder", events, steps, limits, practice: o.practice ?? false, live: o.live ?? false, now: T + 60_000 });
+const body = (events: RunEvent[], o: { practice?: boolean; live?: boolean; summary?: boolean } = {}) =>
+  h(WorkBody, { actor: "Builder", events, steps, limits, practice: o.practice ?? false, live: o.live ?? false, now: T + 60_000, summary: o.summary ?? false, onSummary: () => {} });
+
+describe("Summary only and the dock (PRD 12.11, curation: no slider, no speed control)", () => {
+  const tasks = [{ title: "Read the list", done: true }, { title: "Add the button", done: false }, { title: "Write tests", done: false }];
+  it("Summary only keeps the header and the rail and says one sentence; the files, editor and terminal go", () => {
+    seq = 0;
+    const events = [ev({ actor: "Orchestrator", kind: "step", source: "system", title: "Task list updated", tasks }), ev({ actor: "Builder", kind: "edit", file: "src/a.js", patch: "@@ -1 +1 @@\n-a\n+b" })];
+    const { en, id } = both(body(events, { live: true, summary: true }));
+    expect(en).toMatch(/<button[^>]*aria-pressed="true"[^>]*bg-tray[^>]*>[\s\S]*?Summary only/);
+    // Focus lands on who is working when the sheet opens (not a control): the heading block takes it.
+    expect(en).toMatch(/data-slot="work-heading" tabindex="-1"/);
+    expect(en).toContain("The Software Engineer is on task 2 of 3: Add the button.");
+    expect(id).toContain("tugas 2 dari 3");
+    expect(en.match(/data-slot="work-step"/g)).toHaveLength(6);
+    expect(en).not.toContain('data-slot="work-tab"');
+    expect(en).not.toContain("Terminal");
+    const full = html(body(events, { live: true }));
+    expect(full).toMatch(/<button[^>]*aria-pressed="false"[^>]*>[\s\S]*?Summary only/);
+    expect(full).not.toContain("The Software Engineer is on task");
+  });
+  it("the status bar is a floating dock with Replay for the open file's lines; no slider and no speed control", () => {
+    seq = 0;
+    const withLines = html(body([ev({ actor: "Builder", kind: "edit", file: "src/a.js", patch: "@@ -1 +1 @@\n-a\n+b" }), ev({ actor: "Builder", kind: "step", title: "Code written", cost: 0.1, ms: 1000 })]));
+    expect(withLines).toMatch(/data-slot="work-dock"[\s\S]*Started[\s\S]*Replay/);
+    expect(withLines).not.toContain('type="range"');
+    expect(withLines).not.toMatch(/speed/i);
+    // Nothing to replay: no Replay button.
+    expect(html(body([ev({ actor: "Builder", kind: "step", title: "Code written" })]))).not.toContain("Replay");
+  });
+});
 
 describe("See the work: the Software Engineer view", () => {
   it("files touched, the change as numbered diff lines, the terminal with exit code and the status bar", () => {
@@ -43,7 +72,7 @@ describe("See the work: the Software Engineer view", () => {
     expect(listed.en).toMatch(/data-task="todo"[^>]*>[\s\S]*?Write tests/);
     expect(listed.en).not.toContain("task list shows here once");
     // A skipped step says so in words, not only to screen readers; the rail follows the step list's length.
-    const skipped = html(h(WorkBody, { actor: "Builder", events, steps: steps.map((s) => (s.key === "plan" ? { ...s, state: "skipped" as const } : s)), limits, practice: false, live: false, now: T }));
+    const skipped = html(h(WorkBody, { actor: "Builder", events, steps: steps.map((s) => (s.key === "plan" ? { ...s, state: "skipped" as const } : s)), limits, practice: false, live: false, now: T, summary: false, onSummary: () => {} }));
     expect(skipped).toContain("Plan · skipped");
     expect(en).toContain("grid-flow-col");
     expect(en.match(/data-slot="work-tab"/g)).toHaveLength(1);
@@ -94,7 +123,7 @@ describe("See the work: the Software Engineer view", () => {
 
   it("a locked test is marked on the QA Automation view", () => {
     seq = 0;
-    const q = html(h(WorkBody, { actor: "TestAutomation", events: [ev({ actor: "TestAutomation", kind: "edit", file: "tests/acceptance/x.test.js", patch: "@@ -0,0 +1 @@\n+t" })], steps, limits, practice: false, live: false, now: T }));
+    const q = html(h(WorkBody, { actor: "TestAutomation", events: [ev({ actor: "TestAutomation", kind: "edit", file: "tests/acceptance/x.test.js", patch: "@@ -0,0 +1 @@\n+t" })], steps, limits, practice: false, live: false, now: T, summary: false, onSummary: () => {} }));
     expect(q).toContain("Locked test");
   });
 });

@@ -1,4 +1,4 @@
-import type { Task } from "@starterkit/shared/aidlc/tasks";
+import { isTaskBookkeeping, type Task } from "@starterkit/shared/aidlc/tasks";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { Actor } from "@starterkit/shared/aidlc/run";
 
@@ -57,7 +57,7 @@ export type WorkFile = { file: string; patch: string | undefined; change: "added
 export function workFiles(events: readonly RunEvent[], actor: Actor): WorkFile[] {
   const files = new Map<string, WorkFile>();
   for (const e of events) {
-    if (e.actor !== actor || e.kind !== "edit" || !e.file) continue;
+    if (e.actor !== actor || e.kind !== "edit" || !e.file || isTaskBookkeeping(e)) continue;
     const change = e.patch == null ? null : /^new file mode/m.test(e.patch) ? "added" : "changed";
     files.set(e.file, { file: e.file, patch: e.patch, change, locked: actor === "TestAutomation", at: e.at });
   }
@@ -82,6 +82,21 @@ export function workTasks(events: readonly RunEvent[]): WorkTasks | null {
 
 /** A step's title in plain words: a trailing "(effort …)" or "(model …)" note goes (Technical details shows those). */
 export const plainHeadline = (title: string): string => title.replace(/\s*\((?:effort|model)\b[^)]*\)\s*$/i, "");
+
+export type WorkSummary =
+  | { kind: "task"; n: number; total: number; title: string }
+  | { kind: "done"; total: number }
+  | { kind: "live" | "last"; headline: string };
+/**
+ * Summary only (PRD 12.11, "Ringkasan"): the one status sentence. The current task when a list is logged, every task done
+ * when none is left, else the agent's latest step, as under way (live) or last; null before the agent did anything.
+ */
+export function workSummary(events: readonly RunEvent[], actor: Actor, live: boolean): WorkSummary | null {
+  const tasks = workTasks(events);
+  if (tasks) return tasks.current < 0 ? { kind: "done", total: tasks.items.length } : { kind: "task", n: tasks.current + 1, total: tasks.items.length, title: tasks.items[tasks.current]!.title };
+  const headline = workStatus(events, actor)?.headline;
+  return headline ? { kind: live ? "live" : "last", headline } : null;
+}
 
 export type WorkStatus = { startedAt: number; ms: number; cost: number; headline: string | null; lastAt: number };
 /** The status bar: when the agent started, the time and cost of its own events, its latest step, its last event. */

@@ -40,6 +40,15 @@ describe("the task list in the log (See the work)", () => {
   });
 });
 
+describe("the tasks.md tick in Activity", () => {
+  it("has no edit row and no file entry; the Task list updated row says it", () => {
+    seq = 0;
+    const v = activityView(getT("en"), [ev({ actor: "Builder", kind: "edit", title: "Edited .aidlc/runs/7/tasks.md", file: ".aidlc/runs/7/tasks.md" }), ev({ actor: "Builder", kind: "edit", title: "Edited src/a.js", file: "src/a.js" })], { actor: "", source: "" }, 0);
+    expect(v.rows.map((r) => r.title.original ?? r.title.text)).toEqual(["Edited src/a.js"]);
+    expect(v.files.map((f) => f.path)).toEqual(["src/a.js"]);
+  });
+});
+
 describe("the event log", () => {
   const id = getT("id");
   it("newest first; each row with who, the title in the viewer's language, the recorded text, and evidence apart from narrative", () => {

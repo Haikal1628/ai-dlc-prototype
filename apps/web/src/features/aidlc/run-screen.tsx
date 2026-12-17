@@ -2,7 +2,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { isSoloRun, limits, steps, waitingOn, type RunState } from "@starterkit/shared/aidlc/run";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
 import { AvatarStack, EmptyState, Notice, Panel } from "@starterkit/ui/ds";
@@ -89,6 +89,9 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const filter = useMemo(() => activityFilter(new URLSearchParams(search.toString())), [search]);
   const activity = useAidlcActivity(space, id, filter);
   const skeleton = useDelayedFlag(!q.data && !q.error);
+  // Focus goes back to what opened See the work when it closes (the sheet mounts after the URL changes, so Radix alone
+  // finds focus already on the page body).
+  const workFrom = useRef<HTMLElement | null>(null);
 
   if (isNotFound(q.error)) return <AidlcRunScreenGone />;
   if (q.error && !q.data) return <Failed title={t("home.title")} text={t("run.loadFailed")} onRetry={() => void q.refetch()} />;
@@ -119,6 +122,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const seeWork = (desk: string) => {
     const actor = deskActor(desk);
     if (!actor) return;
+    workFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const next = new URLSearchParams(search.toString());
     // See the work (PRD 12.11): the Software Engineer's desk opens its coding view; the other desks keep their Activity
     // until their slices land. In the URL, so the view is shareable and Back closes it.
@@ -135,8 +139,15 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const closeWork = () => {
     const next = new URLSearchParams(search.toString());
     next.delete("work");
+    next.delete("view");
     const qs = next.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+  // Summary only (PRD 12.11) lives in the URL beside the view it trims, so a shared link opens the same way.
+  const setSummary = (on: boolean) => {
+    const next = new URLSearchParams(search.toString());
+    if (on) next.set("view", "summary"); else next.delete("view");
+    router.replace(`${pathname}?${next.toString()}`, { scroll: false });
   };
   const openDecision = () => document.getElementById("decision")?.scrollIntoView({ block: "start" });
 
@@ -212,7 +223,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           {activity.truncated && <p className="m-0 text-caption text-fg-3">{t("run.activityCut")}</p>}
         </Panel>
       </section>
-      {work && <WorkDialog space={space} id={id} run={run} actor={work} practice={d.source === "simulation"} onClose={closeWork} />}
+      {work && <WorkDialog space={space} id={id} run={run} actor={work} practice={d.source === "simulation"} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork} returnFocus={() => workFrom.current?.isConnected ? workFrom.current : null} />}
     </div>
   );
 }

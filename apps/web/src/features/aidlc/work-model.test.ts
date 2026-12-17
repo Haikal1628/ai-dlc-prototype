@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { PRACTICE_PATCH, patchLines, plainHeadline, workCommands, workFiles, workStatus, workTasks } from "./work-model";
+import { PRACTICE_PATCH, patchLines, plainHeadline, workCommands, workFiles, workStatus, workSummary, workTasks } from "./work-model";
 
 // See the work (PRD 12.11, 0.59): what the Software Engineer and QA Automation views read from the run's real events.
 const T = Date.UTC(2026, 11, 18, 8, 0, 0);
@@ -82,6 +82,27 @@ describe("plainHeadline: the step in plain words, without the effort or the mode
     expect(plainHeadline("Code and self-tests pushed (effort medium)")).toBe("Code and self-tests pushed");
     expect(plainHeadline("Plan written (model claude-x, effort high)")).toBe("Plan written");
     expect(plainHeadline("Triage: light path, risk Medium")).toBe("Triage: light path, risk Medium");
+  });
+});
+
+describe("workFiles: the tasks.md tick is bookkeeping", () => {
+  it("is not listed under Files touched (the Steps column shows it)", () => {
+    seq = 0;
+    const files = workFiles([ev({ actor: "Builder", kind: "edit", file: "src/a.js" }), ev({ actor: "Builder", kind: "edit", file: ".aidlc/runs/3/tasks.md", patch: "@@ -1 +1 @@\n-- [ ] A\n+- [x] A" })], "Builder");
+    expect(files.map((f) => f.file)).toEqual(["src/a.js"]);
+  });
+});
+
+describe("workSummary: the one-sentence status for Summary only", () => {
+  it("names the current task when a list is logged, else what the agent did last", () => {
+    seq = 0;
+    const tasks = [{ title: "A", done: true }, { title: "Add the button", done: false }, { title: "C", done: false }];
+    expect(workSummary([ev({ actor: "Orchestrator", kind: "step", tasks }), ev({ actor: "Builder", kind: "step", title: "Code and self-tests pushed (effort medium)" })], "Builder", true))
+      .toEqual({ kind: "task", n: 2, total: 3, title: "Add the button" });
+    expect(workSummary([ev({ actor: "Builder", kind: "step", title: "Code and self-tests pushed (effort medium)" })], "Builder", true)).toEqual({ kind: "live", headline: "Code and self-tests pushed (effort medium)" });
+    expect(workSummary([ev({ actor: "Builder", kind: "step", title: "Code and self-tests pushed" })], "Builder", false)).toMatchObject({ kind: "last", headline: "Code and self-tests pushed" });
+    expect(workSummary([ev({ actor: "Orchestrator", kind: "step", tasks: [{ title: "A", done: true }] })], "Builder", false)).toEqual({ kind: "done", total: 1 });
+    expect(workSummary([], "Builder", false)).toBeNull();
   });
 });
 

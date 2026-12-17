@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_SCHEMA_VERSION, parseEvent } from "./events";
-import { TASKS_MAX, TASK_TITLE_MAX, sameTasks, taskList } from "./tasks";
+import { TASKS_MAX, TASK_TITLE_MAX, isTaskBookkeeping, sameTasks, taskList } from "./tasks";
 
 // The plan's task list in the log (design, See the work): the engine reads tasks.md and the web shows "3 of 5".
 describe("taskList: the checklist lines of tasks.md", () => {
@@ -28,6 +28,15 @@ describe("taskList: the checklist lines of tasks.md", () => {
     expect(sameTasks(a, [{ title: "A", done: false }])).toBe(true);
     expect(sameTasks(a, [{ title: "A", done: true }])).toBe(false);
     expect(sameTasks(a, undefined)).toBe(false);
+  });
+});
+
+describe("isTaskBookkeeping: a Builder's tick of its run's tasks.md is bookkeeping, hidden from file lists", () => {
+  it("matches a tasks.md edit in a run folder only", () => {
+    expect(isTaskBookkeeping({ kind: "edit", file: ".aidlc/runs/12/tasks.md" })).toBe(true);
+    expect(isTaskBookkeeping({ kind: "edit", file: ".aidlc/runs/12/plan.md" })).toBe(false);
+    expect(isTaskBookkeeping({ kind: "edit", file: "src/tasks.md" })).toBe(false);
+    expect(isTaskBookkeeping({ kind: "step", file: ".aidlc/runs/12/tasks.md" })).toBe(false);
   });
 });
 

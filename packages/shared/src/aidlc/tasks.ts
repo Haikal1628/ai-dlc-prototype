@@ -23,6 +23,13 @@ export function taskList(md: string): Task[] {
   return out;
 }
 
+/**
+ * A Builder's tick of its run's tasks.md (the gate allows only that there): bookkeeping. It stays in the event log, but
+ * file lists and Activity's edit rows leave it out; the Steps column and the "Task list updated" row show it (design).
+ */
+const TASKS_FILE = /^\.aidlc\/runs\/\d+\/tasks\.md$/;
+export const isTaskBookkeeping = (e: { kind: string; file?: string }): boolean => e.kind === "edit" && !!e.file && TASKS_FILE.test(e.file);
+
 /** Whether two lists say the same (titles and ticks, in order). */
 export const sameTasks = (a: readonly Task[], b: readonly Task[] | undefined): boolean =>
   !!b && a.length === b.length && a.every((x, i) => x.title === b[i]!.title && x.done === b[i]!.done);

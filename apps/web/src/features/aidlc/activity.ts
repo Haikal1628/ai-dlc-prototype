@@ -1,3 +1,4 @@
+import { isTaskBookkeeping } from "@starterkit/shared/aidlc/tasks";
 import type { AidlcEventDto } from "@starterkit/shared/contracts/aidlc";
 import type { Basis, EventKind, RunEvent, Source } from "@starterkit/shared/aidlc/events";
 import { ACTORS, type Actor } from "@starterkit/shared/aidlc/run";
@@ -38,7 +39,8 @@ export interface ActivityView {
 
 /** `seenSeq`: the last seq the viewer saw on this run (0: none); later events are new. */
 export function activityView(t: T, events: readonly AidlcEventDto[], f: ActivityFilter, seenSeq: number): ActivityView {
-  const log = [...events].sort((a, b) => a.seq - b.seq).map((e) => e.event as unknown as RunEvent);
+  // The tasks.md tick is bookkeeping: no edit row, no file entry (the Task list updated row says it).
+  const log = [...events].sort((a, b) => a.seq - b.seq).map((e) => e.event as unknown as RunEvent).filter((e) => !isTaskBookkeeping(e));
   const count = <K extends string>(keys: K[]) => keys.reduce((m, k) => m.set(k, (m.get(k) ?? 0) + 1), new Map<K, number>());
   const byActor = count(log.map((e) => e.actor)), bySource = count(log.map((e) => e.source));
   const files = new Map<string, FileEntry>();

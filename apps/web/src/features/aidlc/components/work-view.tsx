@@ -7,11 +7,20 @@ import type { Actor, Limit } from "@starterkit/shared/aidlc/run";
 import { cn } from "@starterkit/ui/lib/cn";
 import { formatMinor, formatNumber, formatTime } from "@starterkit/ui/lib/format";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { CodeIcon, CommandsIcon, FileIcon, LockIcon, TimeIcon } from "@starterkit/ui/ui/icons";
+import { CodeIcon, CommandsIcon, FileIcon, LockIcon, RefreshIcon, TimeIcon } from "@starterkit/ui/ui/icons";
+import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
 import { categoryChip } from "@/lib/shared/categories";
 import { titleWords } from "../localize";
-import { PRACTICE_NAME, PRACTICE_PATCH, patchLines, plainHeadline, workCommands, workFiles, workStatus, workTasks, type PatchLine, type WorkFile, type WorkTasks } from "../work-model";
+import { PRACTICE_NAME, PRACTICE_PATCH, patchLines, plainHeadline, workCommands, workFiles, workStatus, workSummary, workTasks, type PatchLine, type WorkFile, type WorkSummary, type WorkTasks } from "../work-model";
+
+/** The Summary only sentence, in the viewer's language; the step title in plain words. */
+function sentence(t: T, role: string, s: WorkSummary | null): string {
+  if (!s) return t("work.summary.none", { role });
+  if (s.kind === "task") return t("work.summary.task", { role, n: s.n, total: s.total, title: s.title });
+  if (s.kind === "done") return t("work.summary.done", { role, total: s.total });
+  return t(`work.summary.${s.kind}`, { role, step: plainHeadline(titleWords(t, s.headline).text) });
+}
 import { durText } from "./dur-text";
 import { MetaItem, MetaRow } from "./meta";
 import { agoText } from "./status-line";
@@ -27,6 +36,8 @@ const STEPS_MAX = 19;
 type Props = {
   actor: Actor; events: readonly RunEvent[]; steps: readonly { key: PlainStepKey; state: PlainStepState }[];
   limits: { rework: Limit }; practice: boolean; live: boolean; now: number;
+  /** Summary only (in the URL): the header, the rail and one sentence; `onSummary` turns it on or off. */
+  summary: boolean; onSummary: (on: boolean) => void;
 };
 
 /**
@@ -35,13 +46,16 @@ type Props = {
  * system ran, and the status bar. Every part reads the run's events; each says when it fills while it is empty.
  * Patches are text in React nodes only, never HTML (AGENTS §3).
  */
-export function WorkBody({ actor, events, steps, limits, practice, live, now }: Props) {
+export function WorkBody({ actor, events, steps, limits, practice, live, now, summary, onSummary }: Props) {
   const t = useT();
   const files = useMemo(() => workFiles(events, actor), [events, actor]);
   const commands = useMemo(() => workCommands(events).slice(-6), [events]);
   const status = useMemo(() => workStatus(events, actor), [events, actor]);
   const tasks = useMemo(() => workTasks(events), [events]);
   const [pick, setPick] = useState<string | null>(null);
+  // Replay re-runs the open file's line reveal (a new key remounts the lines); no slider, no speed (PRD 12.11 curation).
+  const [replay, setReplay] = useState(0);
+  const said = useMemo(() => workSummary(events, actor, live), [events, actor, live]);
   // A practice run with no edit at all still shows the labelled sample in the editor; no file is listed for it.
   // A practice run has no real code: the labelled sample is its own tab, never put on a real file's name.
   const sample = practice && !files.some((f) => f.patch);
@@ -49,10 +63,11 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now }: 
   const open = (pick === PRACTICE_NAME && sample ? PRACTICE_FILE : files.find((f) => f.file === pick)) ?? (sample ? PRACTICE_FILE : files.at(-1) ?? null);
   const name = t.actor(actor);
   return (
-    <div data-slot="work-body" className="grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-4">
+    <div data-slot="work-body" className={cn("grid min-h-0 gap-4", summary ? "content-start" : "grid-rows-[auto_auto_minmax(0,1fr)_auto]")}>
       <header className="flex items-start gap-3">
         <span aria-hidden="true" data-slot="work-avatar" className={cn("grid size-10 shrink-0 place-items-center rounded-full text-label font-semibold text-bg", FILL[String(categoryChip("aidlcActor", actor))] ?? "bg-cat-slate")}>{initials(name)}</span>
-        <div className="grid min-w-0 gap-0.5">
+        {/* The sheet's first focus (design): who is working and on what, announced before any control. */}
+        <div data-slot="work-heading" tabIndex={-1} className="grid min-w-0 gap-0.5 rounded-sm outline-none">
           <p className="flex items-center gap-2 text-body-sm text-fg-2">
             <span className="font-medium text-fg">{name}</span>
             {live
@@ -61,8 +76,16 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now }: 
           </p>
           <p className="truncate text-title-3 text-fg">{status?.headline ? plainHeadline(titleWords(t, status.headline).text) : t("work.noHeadline")}</p>
         </div>
+        {/* The close button of the sheet sits in the corner; Summary only sits left of it. */}
+        <button type="button" aria-pressed={summary} onClick={() => onSummary(!summary)}
+          className={cn("mr-10 ml-auto shrink-0 rounded-md px-3 py-1.5 text-body-sm focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", summary ? "bg-tray text-fg shadow-sm" : "text-fg-2 hover:bg-tray hover:text-fg")}>
+          {t("work.summaryOnly")}
+        </button>
       </header>
       <WorkRail steps={steps} />
+      {summary ? (
+        <p data-slot="work-summary" className="rounded-lg bg-card p-6 text-title-3 text-fg shadow-xs">{sentence(t, name, said)}</p>
+      ) : <>
       <div className="grid min-h-0 grid-cols-[16rem_minmax(0,1fr)] gap-4">
         <aside className="grid content-start gap-5 rounded-lg bg-card p-4 shadow-xs">
           <section className="grid gap-2">
@@ -77,16 +100,26 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now }: 
           </section>
         </aside>
         <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-4">
-          <Editor file={open} tabs={tabs} onPick={setPick} />
+          <Editor file={open} tabs={tabs} onPick={setPick} replay={replay} />
           <Terminal commands={commands} />
         </div>
       </div>
-      <MetaRow>
-        {status && now > 0 && <MetaItem tip={false} icon={TimeIcon} label={t("work.started", { time: formatTime(status.startedAt) })}>{t("work.started", { time: formatTime(status.startedAt) })}</MetaItem>}
-        {status && <span className="text-body-sm text-fg-2">{t("work.spent", { dur: durText(t, status.ms) })}</span>}
-        {status && <span className="text-body-sm text-fg-2">{t("work.cost", { usd: usd(status.cost) })}</span>}
-        <span className="text-body-sm text-fg-2">{t("work.tries", limits.rework)}</span>
-      </MetaRow>
+      </>}
+      {/* The status bar as a floating dock (mockup B): facts, and Replay when the open file has lines to reveal. */}
+      <div data-slot="work-dock" className="flex items-center gap-4 justify-self-center rounded-full bg-card py-1.5 pr-1.5 pl-5 shadow-overlay">
+        <MetaRow>
+          {status && now > 0 && <MetaItem tip={false} icon={TimeIcon} label={t("work.started", { time: formatTime(status.startedAt) })}>{t("work.started", { time: formatTime(status.startedAt) })}</MetaItem>}
+          {status && <span className="text-body-sm text-fg-2">{t("work.spent", { dur: durText(t, status.ms) })}</span>}
+          {status && <span className="text-body-sm text-fg-2">{t("work.cost", { usd: usd(status.cost) })}</span>}
+          <span className="text-body-sm text-fg-2">{t("work.tries", limits.rework)}</span>
+        </MetaRow>
+        {!summary && open?.patch && (
+          <button type="button" onClick={() => setReplay((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 rounded-full bg-tray px-3 py-1.5 text-body-sm text-fg hover:bg-inset focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
+            <Icon icon={RefreshIcon} size={16} className="size-4 text-fg-3" />{t("work.replay")}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -147,7 +180,7 @@ function WorkRail({ steps }: { steps: Props["steps"] }) {
   );
 }
 
-function Editor({ file, tabs, onPick }: { file: WorkFile | null; tabs: readonly WorkFile[]; onPick: (file: string) => void }) {
+function Editor({ file, tabs, onPick, replay }: { file: WorkFile | null; tabs: readonly WorkFile[]; onPick: (file: string) => void; replay: number }) {
   const t = useT();
   const patch = file?.patch;
   const lines = useMemo(() => (patch ? patchLines(patch) : []), [patch]);
@@ -169,7 +202,7 @@ function Editor({ file, tabs, onPick }: { file: WorkFile | null; tabs: readonly 
       </div>
       {!file ? <p className="p-4 text-body-sm text-fg-3">{t("work.editor.empty")}</p>
         : !file.patch ? <div className="grid content-start gap-1 p-4 text-body-sm"><p className="text-fg">{t("work.editor.none")}</p><p className="font-mono text-fg-2">{file.file}</p><p className="text-fg-3">{t("work.editor.noneWhy")}</p></div>
-          : <Lines key={`${file.file}:${file.at}`} lines={lines} lineWord={(n) => t("work.line", { n })} />}
+          : <Lines key={`${file.file}:${file.at}:${replay}`} lines={lines} lineWord={(n) => t("work.line", { n })} />}
       {file?.patch && !file.practice && <p className="px-4 py-2 text-right text-caption text-fg-3">{t("work.editor.anim")}</p>}
     </section>
   );
