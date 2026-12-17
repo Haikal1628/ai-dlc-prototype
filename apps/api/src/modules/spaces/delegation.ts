@@ -1,4 +1,5 @@
 // Callers hold the spaceAdmins transaction lock across the checks and the writes they protect.
+import { AIDLC_SPACE_ROLES } from "@starterkit/shared/aidlc/space-roles";
 import { isSpacePermission } from "@starterkit/shared/permissions";
 import type { RoleOptionQuery, SpaceRoleOptionDto } from "@starterkit/shared/contracts/rbac";
 import { SPACE_ACTION } from "@starterkit/shared/spaces";
@@ -23,6 +24,21 @@ function delegationBlock(global: boolean, local: { roles: string[]; can: Set<str
   return null;
 }
 
+/**
+ * PRD 4.3: an AI-DLC project's Admin adds and removes the project's members and sets their roles. A member manager who
+ * holds `aidlc_admin` in this space may grant and remove the five `aidlc_*` roles, though they hold only their own, as long
+ * as each carries no permission outside their authority. Every other role (space admin, maker, checker, viewer, custom)
+ * still goes through `delegationBlock`: a role the actor does not hold can be neither granted nor removed, so a PUT that
+ * would drop such a role from the target is refused whole.
+ */
+const AIDLC_KEYS: readonly string[] = Object.keys(AIDLC_SPACE_ROLES);
+function aidlcAdminMay(local: { roles: string[]; can: Set<string> }, key: string, can: string[]) {
+  return local.can.has(manage) && local.roles.includes("aidlc_admin") && AIDLC_KEYS.includes(key) && can.every((p) => local.can.has(p));
+}
+function grantBlock(global: boolean, local: { roles: string[]; can: Set<string> }, grants: ReadonlySet<string>, key: string, can: string[]) {
+  return !global && aidlcAdminMay(local, key, can) ? null : delegationBlock(global, local, grants, key, can);
+}
+
 export async function spaceRoleOptions(q: RoleOptionQuery, ctx?: Ctx) {
   const where = q.q?.trim() ? ilike(roles.name, `%${likeEscape(q.q.trim())}%`) : undefined;
   if (ctx && !(await db.$count(spaces, eq(spaces.id, ctx.space!.id)))) throw notFound("space");
@@ -35,7 +51,7 @@ export async function spaceRoleOptions(q: RoleOptionQuery, ctx?: Ctx) {
     map: (row): SpaceRoleOptionDto => {
       const can = row.grants.filter(isSpacePermission);
       const blockedReason = row.locked ? "This role is locked." : ctx
-        ? delegationBlock(ctx.perms.has("space.manage"), ctx.space!, ctx.grantablePermissions, row.key, can) : null;
+        ? grantBlock(ctx.perms.has("space.manage"), ctx.space!, ctx.grantablePermissions, row.key, can) : null;
       return { key: row.key, name: row.name, can, assignable: !blockedReason, blockedReason };
     },
   });
@@ -55,7 +71,7 @@ export async function assertMemberDelegation(tx: InTx, ctx: Ctx, spaceId: string
   if (new Set(rows.map(r => r.key)).size !== changed.length || rows.some(r => r.locked)) {
     throw new ApiError("bad_request", "Choose an existing, unlocked role.");
   }
-  if (rows.some(r => delegationBlock(global, local, grants, r.key, r.permission && isSpacePermission(r.permission) ? [r.permission] : []))) {
+  if (rows.some(r => grantBlock(global, local, grants, r.key, r.permission && isSpacePermission(r.permission) ? [r.permission] : []))) {
     throw new ApiError("forbidden", "You can only grant or remove roles within your delegation authority in this space.");
   }
 }

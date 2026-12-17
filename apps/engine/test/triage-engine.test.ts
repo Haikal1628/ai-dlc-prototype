@@ -12,7 +12,7 @@ setDefaultTimeout(90_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 
-async function setup(name: string, script: StubScript, highRiskPaths?: string[]) {
+async function setup(name: string, script: StubScript, highRiskPaths?: string[], projectList?: string[]) {
   const dir = await freshProject(name);
   if (highRiskPaths) {
     const file = path.join(dir, ".aidlc/project.json");
@@ -20,7 +20,7 @@ async function setup(name: string, script: StubScript, highRiskPaths?: string[])
     await git(dir, "add", "-A");
     await git(dir, ...ORCHESTRATOR, "commit", "-q", "-m", "project settings: high-risk paths");
   }
-  return { dir, engine: new Engine({ dir, home: `${dir}-home`, agents: stubAgents(script) }) };
+  return { dir, engine: new Engine({ dir, home: `${dir}-home`, agents: stubAgents(script), ...(projectList ? { highRiskPaths: projectList } : {}) }) };
 }
 
 describe("engine: triage layer 2 after the Builder", () => {
@@ -51,6 +51,15 @@ describe("engine: triage layer 2 after the Builder", () => {
     const { engine } = await setup("reroute-project", {}, ["farewell"]);
     const id = (await engine.submit(RINA, LIGHT.title, LIGHT.text)).id;
     expect((await engine.advance(id)).log.find((e) => e.title === "Rerouted to the full path")?.text).toMatch(/high-risk path farewell/);
+  });
+
+  test("the project's list set in the app wins over the repo file, both ways", async () => {
+    const quiet = await setup("reroute-app-quiet", {}, ["farewell"], ["billing"]);
+    const a = (await quiet.engine.submit(RINA, LIGHT.title, LIGHT.text)).id;
+    expect((await quiet.engine.advance(a)).log.some((e) => e.title === "Rerouted to the full path")).toBe(false);
+    const strict = await setup("reroute-app-strict", {}, undefined, ["farewell"]);
+    const b = (await strict.engine.submit(RINA, LIGHT.title, LIGHT.text)).id;
+    expect((await strict.engine.advance(b)).log.find((e) => e.title === "Rerouted to the full path")?.text).toMatch(/high-risk path farewell/);
   });
 
   test("an Owner moves a light run up to the full path; a move down is refused", async () => {

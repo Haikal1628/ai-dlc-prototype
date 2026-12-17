@@ -14,12 +14,15 @@ export const AIDLC_SPACE_ROLES = {
 } as const satisfies Record<string, ProjectRole>;
 export type AidlcSpaceRole = keyof typeof AIDLC_SPACE_ROLES;
 
-/** The space permissions each role carries: every aidlc role reads the project; only its Admin manages it (settings, kill switch). */
+/**
+ * The space permissions each role carries: every aidlc role reads the project; only its Admin manages it (settings, kill
+ * switch) and its members (PRD 4.3, the Members tab), within the space's own delegation rules.
+ */
 export const AIDLC_ROLE_PERMS: Record<AidlcSpaceRole, readonly PermissionName[]> = {
   aidlc_requester: ["aidlc.view"],
   aidlc_owner: ["aidlc.view"],
   aidlc_approver: ["aidlc.view"],
-  aidlc_admin: ["aidlc.view", "aidlc.manage"],
+  aidlc_admin: ["aidlc.view", "aidlc.manage", "member.manage"],
   aidlc_observer: ["aidlc.view"],
 };
 

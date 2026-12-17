@@ -22,9 +22,9 @@ describe("aidlc space roles", () => {
     expect(p).toEqual({ delegations: [], members: [{ person: "u1", roles: ["Owner"] }, { person: "u2", roles: ["Approver"] }, { person: "u3", roles: ["Requester", "Approver"] }] });
     expect(projectProblem(p)).toBeNull();
   });
-  it("aidlc is a space module: aidlc.view and aidlc.manage; every aidlc role views, only the Admin manages", () => {
+  it("aidlc is a space module: aidlc.view and aidlc.manage; every aidlc role views, only the Admin manages the project and its members (PRD 4.3)", () => {
     expect(PERMISSIONS).toEqual(expect.arrayContaining(["aidlc.view", "aidlc.manage"]));
     expect(isSpacePermission("aidlc.view")).toBe(true);
-    expect(AIDLC_ROLE_PERMS).toEqual({ aidlc_requester: ["aidlc.view"], aidlc_owner: ["aidlc.view"], aidlc_approver: ["aidlc.view"], aidlc_admin: ["aidlc.view", "aidlc.manage"], aidlc_observer: ["aidlc.view"] });
+    expect(AIDLC_ROLE_PERMS).toEqual({ aidlc_requester: ["aidlc.view"], aidlc_owner: ["aidlc.view"], aidlc_approver: ["aidlc.view"], aidlc_admin: ["aidlc.view", "aidlc.manage", "member.manage"], aidlc_observer: ["aidlc.view"] });
   });
 });

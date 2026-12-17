@@ -260,6 +260,13 @@
       "when": 1797476732500,
       "tag": "0036_aidlc_followed_recommendation",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797482454186,
+      "tag": "0037_aidlc_admin_members",
+      "breakpoints": true
     }
   ]
 }

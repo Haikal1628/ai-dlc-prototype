@@ -1,11 +1,14 @@
 // DEC-066: the aidlc permissions and the space roles the PRD's project roles map to exist after the migration, and the
 // seed recreates them in an emptied database (resetData).
 import { describe, expect, it } from "bun:test";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { AIDLC_ROLE_PERMS, AIDLC_SPACE_ROLES } from "@starterkit/shared/aidlc/space-roles";
-import { resetData } from "../../../../../test/helpers/app";
+import { call, resetData } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import { permissions, rolePermissions, roles } from "../../../rbac/schema";
+import { activity } from "../../../audit";
+import { spaceMembers } from "../../../spaces";
+import { aidlcFixture } from "./fixture";
 
 const KEYS = Object.keys(AIDLC_SPACE_ROLES);
 
@@ -20,5 +23,53 @@ describe("aidlc permissions and space roles", () => {
     for (const r of rows) (got[r.key] ??= []).push(...(r.permission ? [r.permission] : []));
     for (const k of KEYS) got[k]!.sort();
     expect(got).toEqual(Object.fromEntries(Object.entries(AIDLC_ROLE_PERMS).map(([k, v]) => [k, [...v].sort()])));
+  });
+});
+
+describe("the AI-DLC project Admin manages the project's members (PRD 4.3) within the space's delegation rules", () => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const json = async (r: Response): Promise<any> => r.json();
+  const put = (token: string, spaceId: string, userId: string, keys: string[]) => call("PUT", `/v1/spaces/${spaceId}/members/${userId}`, { token, body: { roles: keys } });
+  const rolesOf = async (spaceId: string, userId: string) =>
+    (await db.select({ role: spaceMembers.role }).from(spaceMembers).where(and(eq(spaceMembers.spaceId, spaceId), eq(spaceMembers.userId, userId)))).map((x) => x.role).sort();
+  const entries = async () => db.$count(activity, eq(activity.action, "space.member_set"));
+
+  it("grants and removes AI-DLC roles, keeping the member's other roles, each change recorded", async () => {
+    const f = await aidlcFixture();
+    const before = await entries();
+    expect((await put(f.token.ana, f.spaceId, f.ids.mira, ["maker", "aidlc_approver"])).status).toBe(200);
+    expect(await rolesOf(f.spaceId, f.ids.mira)).toEqual(["aidlc_approver", "maker"]);
+    expect((await put(f.token.ana, f.spaceId, f.ids.owen, ["aidlc_owner", "aidlc_requester"])).status).toBe(200);
+    expect((await put(f.token.ana, f.spaceId, f.ids.mira, ["maker"])).status).toBe(200);
+    expect(await rolesOf(f.spaceId, f.ids.mira)).toEqual(["maker"]);
+    expect(await entries()).toBe(before + 3);
+  });
+
+  it("refuses every other role, and a change that would drop one the Admin does not hold, with nothing changed", async () => {
+    const f = await aidlcFixture();
+    const before = await entries();
+    for (const role of ["space_admin", "checker", "viewer"]) {
+      const res = await put(f.token.ana, f.spaceId, f.ids.mira, ["maker", role]);
+      expect([role, res.status, (await json(res)).error.code]).toEqual([role, 403, "forbidden"]);
+    }
+    expect((await put(f.token.ana, f.spaceId, f.ids.owen, ["aidlc_owner", "maker"])).status).toBe(403);
+    expect((await put(f.token.ana, f.spaceId, f.ids.mira, ["aidlc_approver"])).status).toBe(403);
+    expect(await rolesOf(f.spaceId, f.ids.mira)).toEqual(["maker"]);
+    expect(await rolesOf(f.spaceId, f.ids.owen)).toEqual(["aidlc_owner"]);
+    expect(await entries()).toBe(before);
+  });
+
+  it("the role picker marks the AI-DLC roles assignable for the AI-DLC Admin, and the others not", async () => {
+    const f = await aidlcFixture();
+    const page = await json(await call("GET", `/v1/spaces/${f.spaceId}/roles?pageSize=100`, { token: f.token.ana }));
+    const may = Object.fromEntries(page.items.map((r: { key: string; assignable: boolean }) => [r.key, r.assignable]));
+    expect(may).toMatchObject({ aidlc_requester: true, aidlc_owner: true, aidlc_approver: true, aidlc_admin: true, aidlc_observer: true, space_admin: false, maker: false, checker: false, viewer: false });
+  });
+
+  it("a member manager without aidlc_admin is unchanged: only roles they hold", async () => {
+    const f = await aidlcFixture();
+    await db.insert(spaceMembers).values({ spaceId: f.spaceId, userId: f.ids.eko, role: "space_admin" });
+    expect((await put(f.token.eko, f.spaceId, f.ids.mira, ["maker", "aidlc_owner"])).status).toBe(403);
+    expect((await put(f.token.eko, f.spaceId, f.ids.mira, ["maker", "aidlc_approver"])).status).toBe(200);
   });
 });

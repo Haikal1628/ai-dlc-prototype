@@ -52,6 +52,11 @@ export interface EngineOptions {
    * and the project must have one Owner and two Approvers. Without it (tests, demos) the caller's viewer is trusted.
    */
   project?: Project;
+  /**
+   * The project's high-risk paths as set in the app (PRD §12.4 Settings); when given they replace the list in the
+   * repository's `.aidlc/project.json` for triage layer 2. Not given: the repository's list, or the default.
+   */
+  highRiskPaths?: readonly string[];
   /** Where run state and events live; a FileRunStore under `<home>/runs` by default. */
   store?: RunStore<CiRun, QaOut>;
 }
@@ -66,7 +71,7 @@ const branch = (id: number) => `aidlc/run-${id}`;
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 
 export class Engine {
-  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store">> & Pick<EngineOptions, "ids" | "project">;
+  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths">;
   private readonly store: RunStore<CiRun, QaOut>;
   constructor(o: EngineOptions) {
     this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, killFile: path.join(o.home, "KILL"), ...o };
@@ -279,7 +284,7 @@ export class Engine {
       if (s.run.stage === "g1" && existsSync(gb)) s.run = withBaseline(s.run, sha256(readFileSync(gb)));
     } else if (actor === "Builder") {
       // Triage layer 2 (PRD §5.2): a light change that touches a high-risk path or is too big moves up to the full path.
-      const why = rerouteReason(r, g.files, g.lines, cfg.highRiskPaths, this.o.policy);
+      const why = rerouteReason(r, g.files, g.lines, this.o.highRiskPaths ?? cfg.highRiskPaths, this.o.policy);
       if (why) {
         // Keep what was tried (files, lines, patch hash) for the Planner, not the diff itself (design ruling on E5.2c).
         await git(this.o.dir, "add", "-A");
