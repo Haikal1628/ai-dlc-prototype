@@ -1,0 +1,151 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { CountBadge, Kbd, Notice } from "@starterkit/ui/ds";
+import { formatDateTime } from "@starterkit/ui/lib/format";
+import { cn } from "@starterkit/ui/lib/cn";
+import { Button } from "@starterkit/ui/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@starterkit/ui/ui/dropdown-menu";
+import { Icon } from "@starterkit/ui/ui/icon";
+import { AlertsIcon, ChevronDownIcon, FolderIcon, SearchIcon } from "@starterkit/ui/ui/icons";
+import { Popover, PopoverContent, PopoverTrigger } from "@starterkit/ui/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@starterkit/ui/ui/tooltip";
+import { openPalette } from "@/components/shell/command-palette";
+import { useAuth } from "@/lib/client/auth-context";
+import { usePrefs } from "@/lib/client/prefs-context";
+import { durText } from "./components/cards";
+import { useT } from "./i18n/lang";
+import { barMode, cardRole, decisionHref, picked, stopped } from "./top-bar-model";
+import { useAidlcHome } from "./use-aidlc";
+
+/** How many waiting decisions the bell lists; the rest wait on Home. */
+const BELL_MAX = 5;
+
+/** Home's summary for every project (one source with the badge, the bell and the picker), and the picked project. */
+function useBar() {
+  const q = useAidlcHome();
+  const { prefs, update } = usePrefs();
+  const projects = q.data?.projects ?? [];
+  return { q, projects, selected: picked(projects, prefs.project), pick: (project: string | null) => update({ project }) };
+}
+
+/**
+ * The AI-DLC top bar (PRD 12.4 "Bar atas", mockup bar-atas): the project picker, the search box with its shortcut, the
+ * mode as a dot and words, and the decision bell. One row of the shell's 56 px bar; the page header stays the page's.
+ */
+export function AidlcBar() {
+  const t = useT();
+  const { q, projects, selected, pick } = useBar();
+  const mode = barMode(projects, selected);
+  const current = projects.find((p) => p.id === selected);
+  return (
+    <div data-slot="aidlc-bar" className="flex min-w-0 flex-1 items-center gap-3">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="secondary" size="sm" className="max-w-64 shrink-0" aria-label={t("bar.picker", { name: current?.name ?? t("bar.allProjects") })}>
+            <Icon icon={FolderIcon} className="size-4 shrink-0 text-fg-3" />
+            <span className="truncate">{current?.name ?? t("bar.allProjects")}</span>
+            {!current && q.data && <span className="text-caption text-fg-3 tabular-nums">{projects.length}</span>}
+            <Icon icon={ChevronDownIcon} className="size-3.5 shrink-0 text-fg-3" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-64">
+          <DropdownMenuRadioGroup value={selected ?? ""} onValueChange={(v) => pick(v || null)}>
+            <DropdownMenuRadioItem value="">{t("bar.allProjects")}<span className="ml-auto text-caption text-fg-3 tabular-nums">{projects.length}</span></DropdownMenuRadioItem>
+            {projects.map((p) => <DropdownMenuRadioItem key={p.id} value={p.id}><span className="truncate">{p.name}</span></DropdownMenuRadioItem>)}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <div className="flex min-w-0 flex-1 justify-center">
+        <button type="button" onClick={openPalette} aria-keyshortcuts="Meta+K Control+K"
+          className="flex h-8 w-full max-w-105 cursor-pointer items-center gap-2 rounded-md border border-line bg-tray px-2.5 text-left text-fg-3 transition-colors duration-(--dur-fast) hover:border-fg-4">
+          <Icon icon={SearchIcon} className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1 truncate text-body-sm">{t("bar.search")}</span>
+          <Kbd keys={["Ctrl", "K"]} />
+        </button>
+      </div>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          {/* The mode in words with a dot, never a badge (mockup bar-atas, item 3). */}
+          <span data-slot="aidlc-mode" data-mode={mode} tabIndex={0} className="flex shrink-0 items-center gap-1.5 rounded-sm text-body-sm text-fg-2 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
+            <span aria-hidden="true" className={cn("size-2 rounded-full", mode === "live" ? "bg-primary" : "bg-fg-4")} />
+            {t(`bar.mode.${mode}`)}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" className="max-w-64">{t(`bar.modeHelp.${mode}`)}</TooltipContent>
+      </Tooltip>
+      <DecisionBell />
+    </div>
+  );
+}
+
+/** The decision bell (PRD 12.4, item 4): the count Home's badge shows, a short list, one click to the Decision card. */
+function DecisionBell() {
+  const t = useT();
+  const { q } = useBar();
+  const [open, setOpen] = useState(false);
+  const total = q.data?.needsAction.total;
+  const items = q.data?.needsAction.items.slice(0, BELL_MAX) ?? [];
+  const label = total ? t("bar.bellLabel", { n: total }) : t("bar.bell");
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="secondary" size="icon" data-slot="decision-bell" aria-label={label} title={label} className="relative shrink-0">
+          <Icon icon={AlertsIcon} className="size-4" />
+          {!!total && <span aria-hidden="true" className="absolute -top-1.5 -right-1.5"><CountBadge className="bg-action text-action-fg">{total > 99 ? "99+" : total}</CountBadge></span>}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" aria-label={t("bar.bell")} className="grid w-96 gap-1 p-2">
+        <h2 className="px-2 pt-1 pb-1 text-title-3">{t("bar.bell")}</h2>
+        {q.isError ? <p className="px-2 pb-2 text-body-sm text-fg-2">{t("bar.bellFailed")}</p>
+          : !items.length ? <p className="px-2 pb-2 text-body-sm text-fg-2">{t("bar.bellEmpty")}</p>
+          : <ul className="grid gap-0.5">
+            {items.map((c) => (
+              <li key={`${c.runId}-${c.gate}`}>
+                <Link href={decisionHref(c.runId)} onClick={() => setOpen(false)} className="grid gap-0.5 rounded-md px-2 py-1.5 hover:bg-tray">
+                  <span className="flex items-baseline gap-2"><span className="font-mono text-caption text-fg-3">#{c.number}</span><span className="truncate text-body-sm text-fg">{c.title}</span></span>
+                  <span className="text-caption text-fg-3">{t(`needs.gate.${c.gate === "answer" ? "question" : c.gate}`)} · {c.projectName} · {t("needs.waited", { ago: durText(t, c.waitingMs) })}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>}
+        {!!total && total > items.length && <Link href="/aidlc" onClick={() => setOpen(false)} className="px-2 py-1.5 text-body-sm text-primary hover:underline">{t("bar.bellMore", { n: total - items.length })}</Link>}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** Home's count in the sidebar (PRD 12.4): the same number as the bell; its words for screen readers. */
+export function DecisionBadge() {
+  const t = useT();
+  const total = useBar().q.data?.needsAction.total;
+  if (!total) return null;
+  return <><CountBadge aria-hidden="true" className="bg-action text-action-fg">{total > 99 ? "99+" : total}</CountBadge><span className="sr-only">{t("bar.bellLabel", { n: total })}</span></>;
+}
+
+/** The kill switch banner under the bar (PRD 12.4): the stopped projects in the picker's scope, who turned it on, when. */
+export function KillBanner() {
+  const t = useT();
+  const { projects, selected } = useBar();
+  const list = stopped(projects, selected);
+  if (!list.length) return null;
+  return (
+    <div data-slot="kill-banner" className="grid gap-2 border-b border-line px-6 py-2">
+      {list.map((k) => (
+        <Notice key={k.id} tone="error">
+          <strong className="font-medium">{t("bar.kill.title", { name: k.name })}</strong>{" "}
+          {t(k.byName ? "bar.kill.by" : "bar.kill.bySystem", { name: k.byName ?? "", time: formatDateTime(Date.parse(k.at)) })}
+        </Notice>
+      ))}
+    </div>
+  );
+}
+
+/** The role on the sidebar's name card: the viewer's highest AI-DLC role, else their account's own roles. */
+export function AidlcRole() {
+  const t = useT();
+  const { user } = useAuth();
+  const role = cardRole(useBar().projects);
+  return <>{role ? t(`projectRole.${role}`) : user.roles.join(", ") || t("bar.noRole")}</>;
+}

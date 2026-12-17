@@ -12,12 +12,14 @@ import { canonicalFilterQuery } from "@starterkit/shared/filter-selection";
 export type Prefs = {
   sidebar: "expanded" | "collapsed"; density: "comfortable" | "compact"; views: Partial<Record<ViewPage, string>>;
   columns: Partial<Record<string, ColumnChoice>>; keys: "on" | "off"; space: string | null;
+  /** The AI-DLC top bar's project (PRD 12.4 Bar atas); null: All projects. */
+  project: string | null;
   /** The AI-DLC pages' language (DEC-066): English (the source) or Indonesian. */
   lang: "en" | "id";
 };
 const isUuid = (v: string | null | undefined) => !!v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 export const PREFS_COOKIE = "sk_prefs";
-export const DEFAULT_PREFS: Prefs = { sidebar: "expanded", density: "comfortable", views: {}, columns: {}, keys: "on", space: null, lang: "en" };
+export const DEFAULT_PREFS: Prefs = { sidebar: "expanded", density: "comfortable", views: {}, columns: {}, keys: "on", space: null, project: null, lang: "en" };
 
 /**
  * The list pages whose view is remembered (each a `useTableQuery` screen). A `[segment]` matches any one path segment,
@@ -75,6 +77,7 @@ export function parsePrefs(raw: string | undefined): Prefs {
     columns,
     keys: q.get("keys") === "off" ? "off" : "on",
     space: isUuid(q.get("space")) ? q.get("space") : null,
+    project: isUuid(q.get("project")) ? q.get("project") : null,
     lang: q.get("lang") === "id" ? "id" : "en",
   };
 }
@@ -82,6 +85,7 @@ export function parsePrefs(raw: string | undefined): Prefs {
 export function prefsCookie(p: Prefs, secure: boolean): string {
   const q = new URLSearchParams({ sidebar: p.sidebar, density: p.density, keys: p.keys, lang: p.lang });
   if (p.space) q.set("space", p.space); // parsePrefs drops anything but a UUID
+  if (p.project) q.set("project", p.project);
   for (const [page, raw] of Object.entries(p.views)) { const v = page === "/audit/activity" ? viewParams(page, raw ?? "").toString() : raw ?? ""; if (v && isViewPage(page) && v.length <= VIEW_MAX) q.set(`view:${page}`, v); }
   for (const [k, c] of Object.entries(p.columns)) { const v = c && isColumnsKey(k) ? choiceOf(choiceValue(c)) : null; if (v) q.set(`columns:${k}`, choiceValue(v)); }
   return `${PREFS_COOKIE}=${encodeURIComponent(q.toString())}; Path=/; Max-Age=31536000; SameSite=Strict${secure ? "; Secure" : ""}`;

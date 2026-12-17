@@ -13,7 +13,7 @@ import type { Page } from "@starterkit/shared/contracts/common";
 import { api } from "@/lib/client/api";
 import { useAuth } from "@/lib/client/auth-context";
 import { usePrefs } from "@/lib/client/prefs-context";
-import { activeChild, listedChildren, NAV, navFor, onItem, spaceEntry } from "@/lib/shared/nav";
+import { activeChild, listedChildren, NAV, navFor, onItem, sidebarSections, spaceEntry } from "@/lib/shared/nav";
 import { viewHref } from "@/lib/shared/prefs";
 import { spaceOptions } from "@/lib/shared/queries";
 import { goKeys } from "@/lib/shared/shortcuts";
@@ -67,7 +67,7 @@ export function useNavHref(): (href: string) => string {
  * sits under them. Its links mark the route change they start (`markNavigation`, from Link `onNavigate`), so arrival
  * focus moves only off the link that asked.
  */
-export function Sidebar({ mark, wordmark, space }: { mark: ReactNode; wordmark: ReactNode; space?: ReactNode }) {
+export function Sidebar({ mark, wordmark, space, navBadges, role }: { mark: ReactNode; wordmark: ReactNode; space?: ReactNode; navBadges?: Partial<Record<string, ReactNode>>; role?: ReactNode }) {
   const path = usePathname();
   const sp = useSearchParams();
   const { perms, showcase, starter } = useAuth();
@@ -75,7 +75,7 @@ export function Sidebar({ mark, wordmark, space }: { mark: ReactNode; wordmark: 
   const navHref = useNavHref();
   const reports = useReportNavigation();
   const mappings = useReportNavigation("mapping.view");
-  const sections = navFor(perms, useNoSpace(), showcase, reports, mappings, starter);
+  const sections = sidebarSections(navFor(perms, useNoSpace(), showcase, reports, mappings, starter), starter);
   const collapsed = prefs.sidebar === "collapsed";
   // Labels keep `hidden` in the rail (never animated out); on expand they fade in as the width opens.
   const label = (cls: string) => (collapsed ? "hidden" : cn(cls, "animate-reveal-in"));
@@ -93,16 +93,17 @@ export function Sidebar({ mark, wordmark, space }: { mark: ReactNode; wordmark: 
       <nav data-slot="sidebar-nav" aria-label="Menu" className="mt-1 flex min-h-0 flex-1 flex-col">
         <ScrollArea className="-mx-1 px-1" thumbClassName="-right-2">
         {sections.map((s, si) => (
-          <div key={s.id} role="group" aria-labelledby={`nav-section-${s.id}`} className={cn("grid gap-0.5", si > 0 && "mt-2")}>
+          <div key={s.id} role="group" aria-labelledby={s.label ? `nav-section-${s.id}` : undefined} aria-label={s.label ? undefined : "Main"} className={cn("grid gap-0.5", si > 0 && "mt-2")}>
             {/* The rail has no group labels: a hairline separates the groups instead. */}
             {si > 0 && <div aria-hidden="true" className={cn("mx-2 mb-2 border-t border-line", !collapsed && "xl:hidden")} />}
             {/* Hidden in the rail, still names the group (aria-labelledby reads hidden text). */}
-            <span key={`${s.id}-${collapsed}`} id={`nav-section-${s.id}`} className={cn("eyebrow hidden px-2.5 py-1 text-fg-3", label("xl:block"))}>{s.label}</span>
+            {s.label && <span key={`${s.id}-${collapsed}`} id={`nav-section-${s.id}`} className={cn("eyebrow hidden px-2.5 py-1 text-fg-3", label("xl:block"))}>{s.label}</span>}
             {s.items.map((n) => {
               const active = onItem(path, n);
               const child = active ? activeChild(n, path, sp) : null;
+              const badge = navBadges?.[n.href];
               return (
-                <div key={n.href} className="grid gap-0.5">
+                <div key={n.href} className="relative grid gap-0.5">
                 {n.children?.length ? <SidebarRailMenu item={n} active={active} child={child} collapsed={collapsed} /> : null}
                 {(!n.children?.length || !collapsed) && (
                   <RailTooltip label={<>{n.label}{n.shortcut && <Kbd keys={goKeys(n.shortcut)} />}</>} className={cn(!collapsed && "xl:hidden")}>
@@ -119,6 +120,9 @@ export function Sidebar({ mark, wordmark, space }: { mark: ReactNode; wordmark: 
                     </Link>
                   </RailTooltip>
                 )}
+                {/* A count beside the item (PRD 12.4: decisions waiting on Home), after the link so the link keeps its
+                    name; the badge brings its own words for screen readers. Rail: on the square's corner. */}
+                {badge && <span data-slot="nav-badge" className={cn("pointer-events-none absolute top-0 right-0", !collapsed && "xl:top-1/2 xl:right-2 xl:-translate-y-1/2")}>{badge}</span>}
                 {listedChildren(n, active).length > 0 && !collapsed && (
                   <div className="nav-tree ml-4.5 hidden gap-0.5 pl-3 xl:grid">
                     {listedChildren(n, active).map((c) => (
@@ -138,7 +142,7 @@ export function Sidebar({ mark, wordmark, space }: { mark: ReactNode; wordmark: 
         </ScrollArea>
       </nav>
       <div className="grid gap-2 border-t border-line pt-3">
-        <AccountMenu compact={collapsed} />
+        <AccountMenu compact={collapsed} roleLabel={role} />
       </div>
     </aside>
   );

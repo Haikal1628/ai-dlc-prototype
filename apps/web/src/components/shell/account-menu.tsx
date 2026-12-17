@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Avatar } from "@starterkit/ui/ds";
 import { cn } from "@starterkit/ui/lib/cn";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@starterkit/ui/ui/dropdown-menu";
@@ -22,7 +22,7 @@ function AccountMenuFailure() {
  * Sidebar account menu: profile, security, sessions, theme, density and Sign out.
  * The drawer shows full labels; the tablet/collapsed rail shows the avatar, the name in a tooltip (hover and focus).
  */
-export function AccountMenu({ compact, drawer }: { compact?: boolean; drawer?: boolean }) {
+export function AccountMenu({ compact, drawer, roleLabel }: { compact?: boolean; drawer?: boolean; roleLabel?: ReactNode }) {
   const { user } = useAuth();
   const [used, setUsed] = useState(false);
   const [open, setOpen] = useState(false);
@@ -36,7 +36,7 @@ export function AccountMenu({ compact, drawer }: { compact?: boolean; drawer?: b
         <Avatar name={user.name} seed={user.username} size={32} />
         <span className={cn("hidden min-w-0 flex-1 leading-tight", drawer ? "grid" : !compact && "xl:grid")}>
           <span className="truncate text-body-sm font-medium text-fg">{user.name}</span>
-          <span className="truncate text-caption text-fg-3">{role}</span>
+          <span className="truncate text-caption text-fg-3">{roleLabel ?? role}</span>
         </span>
         <Icon icon={ChevronsUpDownIcon} className={cn("hidden size-4 shrink-0 text-fg-3", drawer ? "block" : !compact && "xl:block")} />
       </button>

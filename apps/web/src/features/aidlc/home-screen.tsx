@@ -12,10 +12,12 @@ import { HomeTiles } from "./components/home-tiles";
 import { emptyNeedsAction } from "./help";
 import { useT } from "./i18n/lang";
 import { AIDLC_HOME_SHAPE } from "./shapes";
+import { usePrefs } from "@/lib/client/prefs-context";
+import { decisionHref, picked } from "./top-bar-model";
 import { useAidlcHome } from "./use-aidlc";
 
 /** The run page of a decision, opened at its Decision card (PRD 12.4: one press opens the card). */
-export const decisionHref = (runId: string) => `/aidlc/requests/${encodeURIComponent(runId)}#decision`;
+export { decisionHref };
 
 /**
  * Home (PRD 12.4, FR-UI-24): what needs the viewer first, then the tiles and their projects, across every space where they
@@ -24,7 +26,11 @@ export const decisionHref = (runId: string) => `/aidlc/requests/${encodeURICompo
  */
 export function AidlcHomeScreen() {
   const t = useT();
-  const q = useAidlcHome();
+  // The top bar's project picker narrows Home (PRD 12.4 Bar atas, item 1); a project the viewer lost is All projects.
+  const all = useAidlcHome();
+  const project = picked(all.data?.projects ?? [], usePrefs().prefs.project);
+  const one = useAidlcHome(project ?? undefined);
+  const q = project ? one : all;
   const skeleton = useDelayedFlag(!q.data && !q.error);
   const header = <PageHeader title={t("home.title")} description={t("home.description")} />;
   if (q.error && !q.data) {

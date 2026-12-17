@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionsFor, activeChild, crumbs, isActive, isShowcasePath, isStarterPath, isSubPage, listedChildren, NAV, navFor, onItem, pagePerm, spaceEntry, type NavItem } from "./nav";
+import { actionsFor, activeChild, crumbs, sidebarSections, isActive, isShowcasePath, isStarterPath, isSubPage, listedChildren, NAV, navFor, onItem, pagePerm, spaceEntry, type NavItem } from "./nav";
 import { DEFAULT_PREFS, viewHref } from "./prefs";
 import { PERMISSIONS } from "@starterkit/shared/permissions";
 
@@ -56,6 +56,14 @@ describe("the starter modules (STARTER_MODULES): this product hides them", () =>
   it("off, no permissions: the sidebar is never empty (AI-DLC and Profile); no Admin heading without its permissions", () => {
     expect(off(new Set())).toEqual([["AI-DLC", ["Home", "Projects", "Help"]], ["Personal", ["Profile"]]]);
     expect(off(new Set(["audit.view"]))).toContainEqual(["Admin", ["Activity log"]]);
+  });
+  it("off, the sidebar follows PRD 12.4 (mockup bar-atas): the AI-DLC items without a heading, Admin, no Profile (it is in the name card's menu)", () => {
+    const side = (perms: Parameters<typeof navFor>[0]) => sidebarSections(navFor(perms, false, true, true, true, false), false).map((s) => [s.label, s.items.map((i) => i.label)]);
+    expect(side(new Set(PERMISSIONS))).toEqual([["", ["Home", "Projects", "Help"]], ["Admin", ["Users", "Roles", "Activity log"]]]);
+    expect(side(new Set())).toEqual([["", ["Home", "Projects", "Help"]]]);
+    // On, the starter kit's own sidebar stays as it is.
+    const all = navFor(new Set(PERMISSIONS), false, true, true, true, true);
+    expect(sidebarSections(all, true)).toEqual(all);
   });
   it("on: every starter module is back, in its own groups", () => {
     const on = navFor(new Set(PERMISSIONS), false, true, true, true, true).flatMap((s) => s.items.map((i) => i.label));

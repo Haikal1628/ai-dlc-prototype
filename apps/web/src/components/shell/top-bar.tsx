@@ -28,7 +28,7 @@ export function ListToolbarProvider({ children }: { children: ReactNode }) {
 
 /** Shared navbar: breadcrumb, scoped calendar range, refresh and search.
  * Phone list controls live in the list toolbar; dashboard and sessions retain their header controls. */
-export function TopBar({ mark, wordmark, space, notifications }: { mark: ReactNode; wordmark: ReactNode; space?: ReactNode; notifications?: ReactNode }) {
+export function TopBar({ mark, wordmark, space, notifications, bar }: { mark: ReactNode; wordmark: ReactNode; space?: ReactNode; notifications?: ReactNode; bar?: ReactNode }) {
   const path = usePathname();
   const { perms, showcase, starter } = useAuth();
   const { prefs, update } = usePrefs();
@@ -57,6 +57,8 @@ export function TopBar({ mark, wordmark, space, notifications }: { mark: ReactNo
         </TooltipTrigger>
         <TooltipContent side="bottom">{sidebarLabel}</TooltipContent>
       </Tooltip>
+      {/* The product's own bar (AppShell `bar`) takes the place of the breadcrumb, time controls, search and bell. */}
+      {bar ?? <>
       {/* A route without crumbs keeps the spacer but no empty landmark. */}
       {list.length === 0 ? <div className="flex-1" /> : <nav aria-label="Breadcrumb" className="min-w-0 flex-1 max-md:min-h-14 max-md:content-center">
         <CrumbList items={[...list, ...(sub ? trail : [])]} sub={sub} navHref={view ? (href) => (href === list[0]!.href ? view : navHref(href)) : navHref} />
@@ -73,6 +75,7 @@ export function TopBar({ mark, wordmark, space, notifications }: { mark: ReactNo
         <TooltipContent side="bottom" className="xl:hidden">{SEARCH}</TooltipContent>
       </Tooltip>
       {notifications}
+      </>}
     </div>
   );
 }

@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { MotionLayer, PageTransitionRoot } from "@starterkit/ui/motion";
 import { QueryProvider } from "@/components/query-provider";
 import { AppShell } from "@/components/shell/app-shell";
+import { AidlcBar, AidlcRole, DecisionBadge, KillBanner } from "@/features/aidlc/top-bar";
+import { LangProvider } from "@/features/aidlc/i18n/lang";
 import { NotificationBell } from "@/features/notifications/notification-bell";
 import { SpaceSwitcher } from "@/features/spaces/space-switcher";
 import { AuthProvider } from "@/lib/client/auth-context";
@@ -41,14 +43,21 @@ export default async function MainLayout({ children }: { children: React.ReactNo
     if (!space || (/^\/spaces\/[^/]+\/reports(?:[/?#]|$)/.test(path) && !space.can.includes("report.view"))) notFound();
   }
   const prefs = parsePrefs((await cookies()).get(PREFS_COOKIE)?.value);
+  // This product (the starter modules hidden): the AI-DLC frame of PRD 12.4 on every page, the top bar with the project
+  // picker, mode and decision bell, the kill switch banner, Home's count and the role on the name card, all from Home's
+  // summary (prefetched, so the shell renders filled). Not while a password must change: the API answers nothing else.
+  const product = !config().STARTER_MODULES && !user.mustChangePassword;
+  const slots = product ? { bar: <AidlcBar />, banner: <KillBanner />, navBadges: { "/aidlc": <DecisionBadge /> }, role: <AidlcRole /> } : {};
   return (
     <AuthProvider user={user} perms={perms} grantablePermissions={grantablePermissions} csrf={csrf} showcase={config().DESIGN_SYSTEM_PAGES} starter={config().STARTER_MODULES}>
       <PrefsProvider initial={prefs} secure={process.env.COOKIE_SECURE === "true"}>
         <QueryProvider>
-          <Prefetch reads={[reads.spaceOptions(), ...(!user.mustChangePassword ? [reads.notificationSummary(), reads.notificationPreferences()] : [])]}>
+          <Prefetch reads={[reads.spaceOptions(), ...(product ? [reads.aidlcHome()] : !user.mustChangePassword ? [reads.notificationSummary(), reads.notificationPreferences()] : [])]}>
             <MotionLayer>
               {/* The space switcher belongs to the starter modules (AI-DLC gets its project picker, PRD 12.4). */}
-              <AppShell notifications={<NotificationBell />} space={config().STARTER_MODULES ? <SpaceSwitcher /> : undefined} drawerSpace={config().STARTER_MODULES ? <SpaceSwitcher drawer /> : undefined}><PageTransitionRoot>{children}</PageTransitionRoot></AppShell>
+              <LangProvider value={prefs.lang}>
+              <AppShell {...slots} notifications={<NotificationBell />} space={config().STARTER_MODULES ? <SpaceSwitcher /> : undefined} drawerSpace={config().STARTER_MODULES ? <SpaceSwitcher drawer /> : undefined}><PageTransitionRoot>{children}</PageTransitionRoot></AppShell>
+              </LangProvider>
             </MotionLayer>
           </Prefetch>
         </QueryProvider>

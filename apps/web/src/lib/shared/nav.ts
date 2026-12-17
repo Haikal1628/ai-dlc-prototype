@@ -85,6 +85,16 @@ export function navFor(perms: ReadonlySet<PermissionName>, noSpace: boolean, sho
     .filter((s) => s.items.length > 0);
 }
 
+/**
+ * The sidebar's sections. While the deployment hides the starter modules (this product, PRD 12.4, mockup bar-atas) the
+ * AI-DLC items stand without a heading and Profile leaves the sidebar: it is in the name card's menu, and the page search
+ * still finds it. Otherwise the sections as they are.
+ */
+export function sidebarSections(sections: NavSection[], starter: boolean): NavSection[] {
+  if (starter) return sections;
+  return sections.filter((s) => s.id !== "personal").map((s) => (s.id === "aidlc" ? { ...s, label: "" } : s));
+}
+
 /** The palette actions of the items the viewer sees (navFor), each only when its own page's permission is held. */
 export function actionsFor(perms: ReadonlySet<PermissionName>, noSpace: boolean, showcase: boolean, starter = true): NavAction[] {
   return navFor(perms, noSpace, showcase, false, false, starter).flatMap((s) => s.items).flatMap((n) => n.actions ?? []).filter((a) => {
