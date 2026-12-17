@@ -324,3 +324,18 @@ describe("Checkbox (audit 2 A7)", () => {
     expect(c).not.toContain("-mx-1.5");
   });
 });
+
+describe("AvatarStack (review 17 Dec: overlapping initials read as one word)", () => {
+  it("each avatar in the stack sits on an opaque surface disc, so the tinted (translucent) one under it never shows through", async () => {
+    const { AvatarStack } = await import("./avatar");
+    const out = html(h(AvatarStack, { names: ["Ana Kusuma", "Dimas Prakoso", "Eko Wibowo"], size: 28 }));
+    const discs = [...out.matchAll(/<span data-slot="avatar-disc" class="([^"]*)"/g)].map((m) => m[1]!.split(" "));
+    expect(discs).toHaveLength(3);
+    for (const c of discs) expect(c).toEqual(expect.arrayContaining(["bg-card", "rounded-full", "ring-2", "ring-card"]));
+    // 28 px and up overlap 4 px, clear of the initials; at 24 px any overlap cut the second letter, so they sit side by side
+    expect(discs.slice(1).every((c) => c.includes("-ml-1"))).toBe(true);
+    expect(out).not.toContain("-ml-1.5");
+    const small = html(h(AvatarStack, { names: ["Ana Kusuma", "Dimas Prakoso"], size: 24 }));
+    expect(small).not.toMatch(/-ml-/);
+  });
+});

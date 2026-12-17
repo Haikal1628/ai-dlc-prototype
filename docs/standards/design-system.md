@@ -350,10 +350,10 @@ their corners are large for the height and have not been reviewed by eye.
 
 ### 3.5 Typography
 
-- **Sans: Inter Variable** (`@fontsource-variable/inter`, OFL). `font-feature-settings: "cv11", "ss01"` off; `"tnum"` on for every number.
+- **Sans: Plus Jakarta Sans Variable** (`@fontsource-variable/plus-jakarta-sans`, OFL; decision 32, replacing Inter). `"tnum"` on for every number (`tabular-nums` on `body`).
 - **Headings: Poppins SemiBold** (`@fontsource/poppins`, OFL, one static 600 file; owner's ruling 2026-12-17) through `font-heading`
-  (`--font-heading`, falling back to Inter): the page title (`PageHeader`), the sign-in form heading (`AuthCard`) and the
-  sign-in story headline. Body text, panel and card titles and the logo stay Inter.
+  (`--font-heading`, falling back to Plus Jakarta Sans): the page title (`PageHeader`), the sign-in form heading (`AuthCard`) and the
+  sign-in story headline. Body text, panel and card titles and the logo lettering are Plus Jakarta Sans.
 - **Mono: Geist Mono Variable** (already installed) for machine values only: IDs, IPs, hashes, codes, permission
   names, usernames, timestamps in tables. Never for words people read as words: names, emails, search text, labels.
 
@@ -369,7 +369,7 @@ their corners are large for the height and have not been reviewed by eye.
 | `body-sm` | 13 / 18 | 400 | 0 | Secondary line, descriptions |
 | `label` | 12 / 16 | 500 | 0 | Chips, field labels; table header cells use it at 400 (`ui/table.tsx`) |
 | `caption` | 12 / 16 | 400 | 0.01em | Hints, counters, helper copy, metadata and footnotes |
-| `eyebrow` | 12 / 16 Inter | 500 | 0.04em uppercase | Sidebar section labels, tooltip period |
+| `eyebrow` | 12 / 16 Plus Jakarta Sans | 500 | 0.04em uppercase | Sidebar section labels, tooltip period |
 
 Task-critical text has a 12/16 floor through `caption`: shared Field notes, RequiredNote, password checks,
 filter hints, disabled-action reasons and Textarea counters all inherit it. Section labels (`eyebrow`) use
@@ -749,7 +749,7 @@ recoverable error. API encoding/canonical rules remain DEC-017's contract, not a
 
 Keep deferred overlays recoverable: before primitive arrives, launcher busy/status+Retry without claiming modal;
 after shell is available, local fields can load/retry with Close reachable. Use existing colors/radii/motion/shadow,
-Inter/Geist Mono and reduced motion. `/ds/data` (`#ds-tables`) demonstrates the shared pattern; do not ship per-feature variants.
+Plus Jakarta Sans/Geist Mono and reduced motion. `/ds/data` (`#ds-tables`) demonstrates the shared pattern; do not ship per-feature variants.
 [Complete active UX and QA acceptance](../design.md#fil-des-004--rail-hug-content-ikon-sidebar-dan-refresh-stabil) and
 [Figma v1.0.4 review](https://www.figma.com/design/yWRVvatRqyDZapm52tQHWA?node-id=211-10924) are In review;
 implementation approval waits for review of the delivered revision.

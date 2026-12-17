@@ -71,7 +71,7 @@ function Tokens() {
       <Panel title="Color" description="Ink is neutral; color is information" className="col-span-12 md:col-span-6">
         <ul className="grid grid-cols-4 gap-2">{COLOURS.map((s) => <Swatch key={s.name} {...s} />)}</ul>
       </Panel>
-      <Panel title="Type scale" description="Inter Variable + Geist Mono" className="col-span-12">
+      <Panel title="Type scale" description="Plus Jakarta Sans + Poppins titles + Geist Mono" className="col-span-12">
         <dl className="grid">
           {TYPE.map((t) => (
             <div key={t.name} className="flex min-w-0 items-baseline gap-4 border-b border-dashed border-line py-2 last:border-b-0">
