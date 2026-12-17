@@ -13,12 +13,13 @@ import { statusTone } from "@/lib/shared/categories";
 import { KillSwitchBanner } from "./components/banners";
 import { DataSourceLabel } from "./components/status";
 import { useT } from "./i18n/lang";
+import { agentsWords } from "./plain-words";
 import { projectTab, projectView, type ProjectTab } from "./project-page";
 import { ProjectMembers } from "./project-members";
 import { ProjectSettings } from "./project-settings-tab";
 import { ProjectRuns } from "./project-runs";
 import { AIDLC_PROJECT_SHAPE } from "./shapes";
-import { useAidlcMemberFaces, useAidlcProject, useAidlcProjectPlace } from "./use-aidlc";
+import { useAidlcHome, useAidlcMemberFaces, useAidlcProject, useAidlcProjectPlace } from "./use-aidlc";
 
 const PROJECTS = "/aidlc/projects";
 
@@ -59,16 +60,18 @@ export function AidlcProjectScreen({ id, can, roles }: { id: string; can: readon
   }
   if (place.error) return <Failed title={t("projects.title")} text={t("projectPage.loadFailed")} onRetry={() => void place.refetch()} />;
   if (!place.data || skeleton) return <LoadingShape sections={AIDLC_PROJECT_SHAPE} shown={skeleton} />;
-  return <ProjectDetail space={place.data.spaceId} can={can} roles={roles} />;
+  return <ProjectDetail id={id} space={place.data.spaceId} can={can} roles={roles} />;
 }
 
-function ProjectDetail({ space, can, roles }: { space: string; can: readonly string[]; roles: readonly string[] }) {
+function ProjectDetail({ id, space, can, roles }: { id: string; space: string; can: readonly string[]; roles: readonly string[] }) {
   const t = useT();
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
   const q = useAidlcProject(space);
   const faces = useAidlcMemberFaces(space);
+  // What the project's AI is doing now (PRD 0.37 header): Home's counts for this project, the same read the top bar uses.
+  const now = useAidlcHome(id).data?.projects.find((x) => x.id === id);
   const skeleton = useDelayedFlag(!q.data && !q.error);
   const manage = can.includes("aidlc.manage");
   const tab = projectTab(search.get("tab"), manage);
@@ -91,10 +94,11 @@ function ProjectDetail({ space, can, roles }: { space: string; can: readonly str
       <PageHeader title={p.name}
         status={<span className="flex flex-wrap items-center gap-2">
           <DataSourceLabel source={p.live ? "live" : "simulation"} />
-          {p.killed ? <StatusChip health={statusTone("off")} label={t("kill.title")} /> : <StatusChip health={statusTone("active")} label={t("projectPage.agentsOn")} />}
+          {p.killed && <StatusChip health={statusTone("off")} label={t("kill.title")} />}
         </span>}
         description={<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="font-mono text-body-sm">{t("projectPage.repo", { path: p.repoPath })}</span>
+          <span className="font-mono text-body-sm">{p.repoPath}</span>
+          {now && <span>{agentsWords(t, now.running, now.waiting)}</span>}
           <span title={t("projectPage.policyHelp")}>{t("projectPage.policy", { version: p.defaults.policyVersion })}</span>
         </span>}
         actions={people.length ? (
@@ -114,8 +118,8 @@ function ProjectDetail({ space, can, roles }: { space: string; can: readonly str
           {tabs.map((x) => <Link key={x} href={tabHref(x)} aria-current={x === tab ? "page" : undefined}>{t(`tab.${x}`)}</Link>)}
         </RouteTabs>
       )}
-      {tab === "runs" && <ProjectRuns space={space} view={view} onView={setView} />}
-      {tab === "members" && <ProjectMembers space={space} name={p.name} can={can} myRoles={roles} />}
+      {tab === "runs" && <ProjectRuns projectId={id} view={view} onView={setView} />}
+      {tab === "members" && <ProjectMembers space={space} name={p.name} can={can} myRoles={roles} notLive={now?.notLive ?? null} />}
       {tab === "settings" && <ProjectSettings space={space} project={p} />}
     </div>
   );

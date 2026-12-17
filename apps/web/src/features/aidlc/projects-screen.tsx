@@ -1,19 +1,33 @@
 "use client";
-import { EmptyState, Notice, Panel } from "@starterkit/ui/ds";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import type { AidlcHomeDto } from "@starterkit/shared/contracts/aidlc";
+import { AvatarStack, EmptyState, Notice, Panel, Segmented, StatusChip } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { FolderIcon, RefreshIcon } from "@starterkit/ui/ui/icons";
+import { ArrowRightIcon, FolderIcon, RefreshIcon } from "@starterkit/ui/ui/icons";
+import { Input } from "@starterkit/ui/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@starterkit/ui/ui/table";
 import { LoadingShape } from "@/components/route-skeleton";
 import { PageHeader } from "@/components/shell/page-header";
-import { ProjectCard } from "./components/cards";
+import { statusTone } from "@/lib/shared/categories";
+import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
+import { agentsWords, gapWords, lastFinishedWords } from "./plain-words";
+import { projectCounts, projectList, type ProjectFilter } from "./project-page";
 import { AIDLC_PROJECTS_SHAPE } from "./shapes";
 import { useAidlcHome } from "./use-aidlc";
 
+type Row = AidlcHomeDto["projects"][number];
+const FILTERS: readonly ProjectFilter[] = ["all", "working", "idle"];
+const filterOf = (v: string | null): ProjectFilter => ((FILTERS as readonly string[]).includes(v ?? "") ? (v as ProjectFilter) : "all");
+
 /**
- * The caller's AI-DLC projects (PRD 12.4 Project, the sidebar's Projects): every project in a space where they hold
- * aidlc.view, from Home's read (the same data, the same cards). Five states like Home.
+ * Projects (PRD 0.37, mockup halaman-project): one row per project the caller belongs to, with their roles, what the AI
+ * is doing now, the last finished request, the members and Open. Projects with nothing running go last and quieter; a
+ * project below the minimum team is labelled. Home's read (at most 50 projects), so the filter and search run here and
+ * live in the URL (`show`, `q`). Five states like Home.
  */
 export function AidlcProjectsScreen() {
   const t = useT();
@@ -39,15 +53,91 @@ export function AidlcProjectsScreen() {
     <div className="grid gap-section">
       {header}
       {q.error && <Notice tone="warn" live>{t("data.stale")}</Notice>}
-      <Panel title={t("home.projects")}>
-        {h.projects.length
-          ? (
-            <div className="grid gap-3 xl:grid-cols-3">
-              {h.projects.map((p) => <ProjectCard key={p.id} href={`/aidlc/projects/${encodeURIComponent(p.id)}`} name={p.name} waiting={p.waiting} working={p.running} killed={p.killed} overDayCap={p.overDayCap} />)}
-            </div>
-          )
-          : <EmptyState icon={FolderIcon} title={t("home.projects")} description={t("home.projectsEmpty")} />}
-      </Panel>
+      {h.projects.length ? <ProjectTable t={t} projects={h.projects} /> : (
+        <Panel><EmptyState icon={FolderIcon} title={t("home.projects")} description={t("home.projectsEmpty")} /></Panel>
+      )}
     </div>
+  );
+}
+
+function ProjectTable({ t, projects }: { t: T; projects: readonly Row[] }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const filter = filterOf(search.get("show"));
+  const text = search.get("q") ?? "";
+  const counts = projectCounts(projects);
+  const rows = projectList(projects, filter, text);
+  const set = (next: { show?: ProjectFilter; q?: string }) => {
+    const sp = new URLSearchParams(search.toString());
+    for (const [k, v] of Object.entries(next)) {
+      if (v && v !== "all") sp.set(k, v);
+      else sp.delete(k);
+    }
+    const qs = sp.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+  return (
+    <Panel flush icon={FolderIcon} title={t(`projects.filter.${filter}`)} count={rows.length}
+      toolbar={(
+        <span className="flex flex-wrap items-center gap-2">
+          <Input type="search" aria-label={t("projects.search")} placeholder={t("projects.search")} defaultValue={text} className="w-56"
+            onChange={(e) => set({ q: e.currentTarget.value })} />
+          <Segmented label={t("projects.show")} value={filter} onChange={(show) => set({ show })}
+            options={FILTERS.map((v) => ({ value: v, label: t(`projects.filter.${v}`), count: counts[v] }))} />
+        </span>
+      )}>
+      {rows.length ? (
+        <div className="scroll-quiet overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t("projects.col.project")}</TableHead>
+                <TableHead>{t("projects.col.roles")}</TableHead>
+                <TableHead>{t("projects.col.now")}</TableHead>
+                <TableHead>{t("projects.col.last")}</TableHead>
+                <TableHead>{t("projects.col.members")}</TableHead>
+                <TableHead><span className="sr-only">{t("projects.col.open")}</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((p) => <ProjectRow key={p.id} t={t} p={p} />)}
+            </TableBody>
+          </Table>
+        </div>
+      ) : (
+        <EmptyState icon={FolderIcon} title={t("projects.noMatch")} description={t("projects.noMatchText")} />
+      )}
+    </Panel>
+  );
+}
+
+function ProjectRow({ t, p }: { t: T; p: Row }) {
+  const href = `/aidlc/projects/${encodeURIComponent(p.id)}`;
+  // A project with nothing running is quieter: grey ink, never below the body text's contrast.
+  const ink = p.idle ? "text-fg-3" : "text-fg";
+  return (
+    <TableRow>
+      <TableCell className="min-w-52">
+        <span className="grid justify-items-start gap-1">
+          <Link href={href} className={`font-medium ${ink} underline-offset-2 hover:underline`}>{p.name}</Link>
+          {p.notLive && <StatusChip health={statusTone("check")} label={gapWords(t, p.notLive)} />}
+        </span>
+      </TableCell>
+      <TableCell className={`text-body-sm ${ink}`}>{p.roles.length ? p.roles.map((r) => t.actor(r as "Owner")).join(", ") : t("projects.member")}</TableCell>
+      <TableCell className="text-body-sm text-fg-2">{agentsWords(t, p.running, p.waiting)}</TableCell>
+      <TableCell className="min-w-48 text-body-sm text-fg-2">{lastFinishedWords(t, p.lastFinished)}</TableCell>
+      <TableCell>
+        {p.members.total ? (
+          <span className="flex items-center gap-2">
+            <AvatarStack names={p.members.names} seeds={p.members.names} size={24} max={5} />
+            {p.members.total > p.members.names.length && <span className="text-caption text-fg-3 tabular-nums">+{p.members.total - p.members.names.length}</span>}
+          </span>
+        ) : <span className="text-body-sm text-fg-3">{t("preq.none")}</span>}
+      </TableCell>
+      <TableCell className="text-right">
+        <Button asChild variant="link" size="sm"><Link href={href} aria-label={t("projects.openLabel", { name: p.name })}>{t("projects.open")}<Icon icon={ArrowRightIcon} /></Link></Button>
+      </TableCell>
+    </TableRow>
   );
 }

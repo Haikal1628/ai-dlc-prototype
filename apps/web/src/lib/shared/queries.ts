@@ -270,6 +270,17 @@ const AIDLC_REQUEST_SPEC = { sorts: AIDLC_RUN_SORTS, defaultSort: "-updatedAt", 
 export const AIDLC_REQUESTS = (projectId: string | null): TableDef<AidlcRequestFilters> => ({
   key: AIDLC_KEY[0], path: "/api/aidlc/requests", spec: AIDLC_REQUEST_SPEC, ...(projectId ? { params: (f: AidlcRequestFilters) => ({ ...f, projectId }) } : {}),
 });
+/**
+ * A project's Requests tab (PRD 0.37): the Requests read narrowed to the project, every request (no Mine or All: the
+ * project page's own `tab` names Requests, Members or Settings), with the same status filter.
+ */
+export type AidlcProjectRequestFilters = { status: string; q: string };
+export const AIDLC_PROJECT_REQUESTS = (projectId: string): TableDef<AidlcProjectRequestFilters> => ({
+  key: AIDLC_KEY[0], path: "/api/aidlc/requests",
+  spec: { sorts: AIDLC_RUN_SORTS, defaultSort: "-updatedAt", search: ["q"], filters: { status: multiChoice(), q: text(200) } },
+  params: (f) => ({ ...f, tab: "all", projectId }),
+  transient: ["tab", "view"],
+});
 /** The Decisions page (PRD 12.4): the tab and the kinds in the URL; one fixed order (`due`). */
 export type AidlcDecisionFilters = { tab: string; kind: string; q: string };
 const AIDLC_DECISION_SPEC = { sorts: ["due"], defaultSort: "due", search: ["q"], filters: { tab: oneOf(["waitingForMe", "decidedByMe", "waitingForOthers"], "waitingForMe"), kind: multiChoice(), q: text(200) } } as const;
@@ -286,9 +297,9 @@ export const aidlcAway = (space: string, page = 1) => ({
   url: `${aidlcRoot(space)}/away?${new URLSearchParams({ page: String(page), pageSize: "15", sort: "start" })}`,
 });
 /** One column of the project's board: the runs in its stages, newest change first, one page of 15 (never unbounded). */
-export const aidlcBoardColumn = (space: string, stages: readonly string[], page = 1) => ({
-  key: [...AIDLC_KEY, "board", space, stages.join(","), page] as const,
-  url: `${aidlcRoot(space)}/runs?${new URLSearchParams({ page: String(page), pageSize: "15", sort: "-updatedAt", stage: stages.join(",") })}`,
+export const aidlcBoardColumn = (projectId: string, stages: readonly string[], page = 1) => ({
+  key: [...AIDLC_KEY, "board", projectId, stages.join(","), page] as const,
+  url: `/api/aidlc/requests?${new URLSearchParams([["page", String(page)], ["pageSize", "15"], ["sort", "-updatedAt"], ["tab", "all"], ["projectId", projectId], ...stages.map((s) => ["stage", s])])}`,
 });
 /** Where a run lives (its space), for the run page whose address carries only the run's id (PRD 12.4). */
 export const aidlcRunPlace = (id: string) => ({ key: [...AIDLC_KEY, "place", id] as const, url: `/api/aidlc/runs/${encodeURIComponent(id)}` });

@@ -1,7 +1,7 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useState } from "react";
-import type { AidlcAwayBody, AidlcAwayDto, AidlcDecisionBody, AidlcEventDto, AidlcHomeDto, AidlcProjectDto, AidlcProjectPlaceDto, AidlcRunDetailDto, AidlcRunPlaceDto, AidlcRunRowDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcAwayBody, AidlcAwayDto, AidlcDecisionBody, AidlcEventDto, AidlcHomeDto, AidlcProjectDto, AidlcProjectPlaceDto, AidlcRequestRowDto, AidlcRunDetailDto, AidlcRunPlaceDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
 import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import type { Page } from "@starterkit/shared/contracts/common";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
@@ -37,9 +37,9 @@ export function useAidlcProjectPlace(id: string) {
 }
 
 /** One board column's page of runs (PRD 12.4: the board of a project); paging keeps the cards shown meanwhile. */
-export function useAidlcBoardColumn(space: string, stages: readonly string[], page: number) {
-  const { key, url } = aidlcBoardColumn(space, stages, page);
-  return useQuery({ queryKey: key, queryFn: () => api<Page<AidlcRunRowDto>>(url), placeholderData: (prev) => prev });
+export function useAidlcBoardColumn(projectId: string, stages: readonly string[], page: number) {
+  const { key, url } = aidlcBoardColumn(projectId, stages, page);
+  return useQuery({ queryKey: key, queryFn: () => api<Page<AidlcRequestRowDto>>(url), placeholderData: (prev) => prev });
 }
 
 /** The first 15 members of the project's space by name, with the total: the faces in the project's header. */

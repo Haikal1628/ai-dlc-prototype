@@ -63,6 +63,13 @@ describe("AI-DLC reads (DEC-066)", () => {
     expect(t.spec.filters.q("login")).toBe("login");
     expect(t.transient).toEqual(["tab", "view"]);
   });
+  it("a project's Requests tab is the Requests read narrowed to the project, every request, its tab and view kept", () => {
+    const t = q.AIDLC_PROJECT_REQUESTS(R);
+    expect(t).toMatchObject({ key: "aidlc", path: "/api/aidlc/requests", transient: ["tab", "view"] });
+    expect(t.spec.sorts).toEqual(["number", "updatedAt"]);
+    expect(t.spec.filters.status("waiting,parked")).toBe(q.AIDLC_REQUESTS(null).spec.filters.status("waiting,parked"));
+    expect(t.params!({ status: "waiting", q: "csv" })).toEqual({ status: "waiting", q: "csv", tab: "all", projectId: R });
+  });
   it("the Members tab is the space's members table that keeps the tab; away periods page by 15; a delegate is found by name", () => {
     const m = q.AIDLC_MEMBERS(S);
     expect(m).toMatchObject({ key: "spaces", path: `/api/spaces/${S}/members`, transient: ["tab"] });
@@ -72,9 +79,10 @@ describe("AI-DLC reads (DEC-066)", () => {
   });
   it("the project page finds its space by the project's id; a board column is one paged read of its stages", () => {
     expect(q.aidlcProjectPlace(R)).toEqual({ key: ["aidlc", "projectPlace", R], url: `/api/aidlc/projects/${R}` });
-    expect(q.aidlcBoardColumn(S, ["building", "ci"], 2)).toEqual({
-      key: ["aidlc", "board", S, "building,ci", 2],
-      url: `/api/spaces/${S}/aidlc/runs?page=2&pageSize=15&sort=-updatedAt&stage=building%2Cci`,
+    // Its cards are request rows (the plain sentence, who it waits on): the Requests read narrowed to the project and stages.
+    expect(q.aidlcBoardColumn(R, ["building", "ci"], 2)).toEqual({
+      key: ["aidlc", "board", R, "building,ci", 2],
+      url: `/api/aidlc/requests?page=2&pageSize=15&sort=-updatedAt&tab=all&projectId=${R}&stage=building&stage=ci`,
     });
   });
 });

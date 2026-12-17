@@ -38,7 +38,7 @@ function requestColumns(t: T): Column<AidlcRequestRowDto>[] {
     ) },
     { key: "where", header: t("reqs.col.where"), mobile: "meta", className: "min-w-64", cell: (r) => <span className="text-body-sm text-fg-2">{plainLineWords(t, plainLine(r.run as unknown as RunState), r.waitingFor, r.decidedBy)}</span> },
     { key: "step", header: t("reqs.col.step"), mobile: "meta", className: "min-w-40", cell: (r) => <PlainStepper t={t} steps={plainSteps(r.run as unknown as RunState)} /> },
-    { key: "by", header: t("reqs.col.by"), mobile: "hidden", cell: (r) => <span className="text-body-sm text-fg">{r.requesterName ?? (USER_ID.test(r.requester) ? t("reqs.unknownPerson") : r.requester)}</span> },
+    { key: "by", header: t("reqs.col.by"), mobile: "hidden", cell: (r) => <span className="whitespace-nowrap text-body-sm text-fg">{r.requesterName ?? (USER_ID.test(r.requester) ? t("reqs.unknownPerson") : r.requester)}</span> },
     { key: "updatedAt", header: t("reqs.col.updated"), sortable: true, mobile: "hidden", cell: (r) => <RelativeTime at={Date.parse(r.updatedAt)} /> },
   ];
 }

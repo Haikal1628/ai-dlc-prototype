@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PARK_CAUSES } from "@starterkit/shared/aidlc/run";
 import { formatDate } from "@starterkit/ui/lib/format";
 import { getT } from "./i18n";
-import { causeWords, plainLineWords, plainStepLabel } from "./plain-words";
+import { agentsWords, careWords, causeWords, gapWords, lastFinishedWords, notLiveWords, plainLineWords, plainStepLabel, roomWords, sizeWords, waitingNames } from "./plain-words";
 
 const en = getT("en"), id = getT("id");
 const AT = Date.UTC(2026, 11, 15, 10);
@@ -58,5 +58,66 @@ describe("plainStepLabel (the words under the six-step bar)", () => {
     expect(plainStepLabel(en, steps(["done", "skipped", "skipped", "stopped", "todo", "todo"]))).toBe("Paused at Build and check · small change");
     expect(plainStepLabel(en, steps(["done", "done", "ended", "todo", "todo", "todo"]))).toBe("Stopped at Plan approval");
     expect(plainStepLabel(en, steps(["done", "done", "done", "done", "done", "done"]))).toBe("Done");
+  });
+});
+
+describe("the project Requests tab's words (PRD 0.37)", () => {
+  it("size: small or larger change; nothing before the request is sorted", () => {
+    expect(sizeWords(en, "small")).toBe("Small change");
+    expect(sizeWords(en, "larger")).toBe("Larger change");
+    expect(sizeWords(en, null)).toBe("");
+    expect(sizeWords(id, "small")).toBe("Perubahan kecil");
+  });
+  it("extra care names what the request touches, by category or by path", () => {
+    expect(careWords(en, { category: "payments" })).toBe("Needs extra care: payments");
+    expect(careWords(en, { category: "personalData" })).toBe("Needs extra care: personal data");
+    expect(careWords(en, { path: "migrations" })).toBe("Needs extra care: it touches migrations");
+    expect(careWords(en, {})).toBe("Needs extra care");
+  });
+  it("waiting on: you first, then the others by name; nobody is empty", () => {
+    expect(waitingNames(en, { you: true, names: ["Dimas", "Sari"] })).toBe("You, Dimas, Sari");
+    expect(waitingNames(en, { you: false, names: ["Rina"] })).toBe("Rina");
+    expect(waitingNames(en, null)).toBe("");
+    expect(waitingNames(id, { you: true, names: [] })).toBe("Anda");
+  });
+  it("room used: check rounds and cost against the cap; an unknown step's cost says at least", () => {
+    expect(roomWords(en, { used: 1, max: 2 }, { usd: 0.62, lowerBound: false, capUsd: 1 })).toBe("CI 1/2 · $0.62 of $1.00");
+    expect(roomWords(en, { used: 0, max: 2 }, { usd: 0, lowerBound: false, capUsd: 1 })).toBe("Nothing used yet");
+    expect(roomWords(en, { used: 2, max: 2 }, { usd: 1, lowerBound: true, capUsd: 1 })).toBe("CI 2/2 · at least $1.00 of $1.00");
+  });
+});
+
+describe("agentsWords (the project header and the Projects list, PRD 0.37)", () => {
+  it("how many requests the AI is on and how many wait for a person; nothing running when neither", () => {
+    expect(agentsWords(en, 2, 1)).toBe("2 with an agent · 1 waiting for a person");
+    expect(agentsWords(en, 1, 0)).toBe("1 with an agent");
+    expect(agentsWords(en, 0, 3)).toBe("3 waiting for a person");
+    expect(agentsWords(en, 0, 0)).toBe("Nothing running");
+    expect(agentsWords(id, 2, 1)).toBe("2 dikerjakan agent · 1 menunggu orang");
+  });
+});
+
+describe("the Projects list's words (PRD 0.37)", () => {
+  it("below the minimum team says who is missing, by role", () => {
+    expect(gapWords(en, { code: "owner", owners: 0, approvers: 2 })).toBe("Needs a Product Owner");
+    expect(gapWords(en, { code: "approvers", owners: 1, approvers: 1 })).toBe("Needs a second Tech Lead");
+    expect(gapWords(en, { code: "approvers", owners: 1, approvers: 0 })).toBe("Needs two Tech Leads");
+    expect(gapWords(id, { code: "approvers", owners: 1, approvers: 1 })).toBe("Butuh Tech Lead kedua");
+  });
+  it("the last finished request: its title and how it ended, with the date", () => {
+    const at = formatDate(AT);
+    expect(lastFinishedWords(en, { number: 7, title: "Late fee email", stage: "merged", at: AT })).toBe(`Late fee email · added ${at}`);
+    expect(lastFinishedWords(en, { number: 7, title: "Late fee email", stage: "rejected", at: AT })).toBe(`Late fee email · rejected ${at}`);
+    expect(lastFinishedWords(en, { number: 7, title: "Late fee email", stage: "killed", at: AT })).toBe(`Late fee email · stopped ${at}`);
+    expect(lastFinishedWords(en, null)).toBe("Nothing finished yet");
+  });
+});
+
+describe("notLiveWords (the warning over the members, PRD 12.4)", () => {
+  const RULE = "New requests can't start in this project. It needs at least 1 Product Owner and 2 Tech Leads, so the person who asked never approves their own work.";
+  it("says the rule, what the project has, what to add, and that running work carries on", () => {
+    expect(notLiveWords(en, { code: "approvers", owners: 1, approvers: 1 })).toBe(`${RULE} It has 1 Tech Lead. Add a second Tech Lead to fix this. Work already running carries on.`);
+    expect(notLiveWords(en, { code: "approvers", owners: 1, approvers: 0 })).toBe(`${RULE} It has no Tech Lead. Add two Tech Leads to fix this. Work already running carries on.`);
+    expect(notLiveWords(en, { code: "owner", owners: 0, approvers: 2 })).toBe(`${RULE} It has no Product Owner. Add a Product Owner to fix this. Work already running carries on.`);
   });
 });

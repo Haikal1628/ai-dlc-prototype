@@ -20,6 +20,7 @@ import { statusTone } from "@/lib/shared/categories";
 import { AIDLC_MEMBERS } from "@/lib/shared/queries";
 import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
+import { notLiveWords } from "./plain-words";
 import { lendable } from "./project-page";
 import { useAidlcAway, useAidlcAwayActions } from "./use-aidlc";
 
@@ -40,12 +41,20 @@ function memberColumns(t: T, awayOf: (userId: string) => AidlcAwayDto | undefine
     { key: "roles", header: t("members.col.roles"), mobile: "meta", cell: (m) => {
       const roles = projectRolesOf(m.roles);
       return roles.length
-        ? <span className="flex flex-wrap gap-1.5">{roles.map((r) => <span key={r} className="rounded-sm bg-tray px-1.5 text-body-sm text-fg">{t(`projectRole.${r}`)}</span>)}</span>
+        ? <span className="text-body-sm text-fg">{roles.map((r) => t(`projectRole.${r}`)).join(" · ")}</span>
         : <span className="text-body-sm text-fg-3">{t("members.noRole")}</span>;
     } },
     { key: "away", header: t("members.col.away"), mobile: "meta", cell: (m) => {
       const a = awayOf(m.userId);
-      return a ? <span className="text-body-sm text-degraded-ink">{t("members.awayUntil", { date: when(a.end) })}</span> : <span className="text-body-sm text-fg-3">{t("members.here")}</span>;
+      if (!a) return <span className="text-body-sm text-fg-3">{t("members.here")}</span>;
+      // Who decides while they're away, by name (the period's lent roles), under the date it ends.
+      const who = [...new Set(a.delegations.map((d) => d.toName))];
+      return (
+        <span className="grid">
+          <span className="text-body-sm text-degraded-ink">{t("members.awayUntil", { date: when(a.end) })}</span>
+          {who.length > 0 && <span className="text-caption text-fg-3">{t(who.length > 1 ? "members.decideFor" : "members.decidesFor", { who: who.join(", "), name: m.name })}</span>}
+        </span>
+      );
     } },
     { key: "status", header: t("members.col.status"), mobile: "hidden", cell: (m) => (m.active
       ? <StatusChip health={statusTone("active")} label={t("members.active")} />
@@ -57,7 +66,11 @@ function memberColumns(t: T, awayOf: (userId: string) => AidlcAwayDto | undefine
  * The Members tab (PRD 4.3, 4.4): the project's people with their AI-DLC roles and who is away. Add, change roles and
  * remove show only with member.manage in the space; anyone in the project marks themselves away and ends their own period.
  */
-export function ProjectMembers({ space, name, can, myRoles }: { space: string; name: string; can: readonly string[]; myRoles: readonly string[] }) {
+export function ProjectMembers({ space, name, can, myRoles, notLive }: {
+  space: string; name: string; can: readonly string[]; myRoles: readonly string[];
+  /** The project below the minimum team (Home's read): the warning over the members, PRD 12.4. */
+  notLive: { code: "owner" | "approvers"; owners: number; approvers: number } | null;
+}) {
   const t = useT();
   const { user } = useAuth();
   const q = useTableQuery<SpaceMemberDto, { q: string }>(AIDLC_MEMBERS(space));
@@ -80,6 +93,7 @@ export function ProjectMembers({ space, name, can, myRoles }: { space: string; n
 
   return (
     <div className="grid gap-section" onPointerDown={() => void loadDialogs()}>
+      {notLive && <Notice tone="warn">{notLiveWords(t, notLive)}</Notice>}
       <FilterSurface>
         {q.staleError && <Notice tone="warn" live>{t("data.stale")}</Notice>}
         <FilterLayout search={{ key: "q", label: t("members.search"), placeholder: t("members.searchPlaceholder") }} busy={q.paging.busy}

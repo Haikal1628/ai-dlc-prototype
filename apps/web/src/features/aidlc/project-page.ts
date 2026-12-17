@@ -41,3 +41,18 @@ export function awayBody(start: string, end: string, lends: Partial<Record<Proje
   const delegations = (Object.entries(lends) as [ProjectRole, string | undefined][]).filter(([, to]) => !!to).map(([role, to]) => ({ role, to: to! }));
   return { start: new Date(s).toISOString(), end: new Date(e).toISOString(), delegations };
 }
+
+/** The Projects list's filter chips (PRD 0.37): All, Working now, Nothing running. */
+export type ProjectFilter = "all" | "working" | "idle";
+type Listed = { name: string; idle: boolean };
+/**
+ * The Projects list (PRD 0.37): the filter and a name search, projects with nothing running last (dimmed on the page),
+ * the rest in the order the API gave (by name). At most 50 projects, Home's bound, so it is filtered here.
+ */
+export function projectList<P extends Listed>(projects: readonly P[], filter: ProjectFilter, q: string): P[] {
+  const needle = q.trim().toLowerCase();
+  const shown = projects.filter((x) => (filter === "all" || (filter === "idle") === x.idle) && (!needle || x.name.toLowerCase().includes(needle)));
+  return [...shown.filter((x) => !x.idle), ...shown.filter((x) => x.idle)];
+}
+export const projectCounts = (projects: readonly Listed[]): Record<ProjectFilter, number> =>
+  ({ all: projects.length, working: projects.filter((x) => !x.idle).length, idle: projects.filter((x) => x.idle).length });

@@ -25,6 +25,29 @@ export function plainSteps(r: RunState): { key: PlainStepKey; state: PlainStepSt
   });
 }
 
+/** The rubric's high-risk categories (`triage`, PRD 5.2) as the keys the page words them by. */
+const CARE_CATEGORY: Record<string, string> = {
+  "login and sessions": "login", "permissions and roles": "permissions", payments: "payments", "personal data": "personalData",
+  "data migration or deletion": "dataChange", "security and encryption": "security", secrets: "secrets",
+  "CI or deploy configuration": "deploy", "adding a dependency": "dependency",
+};
+/**
+ * A request's size and, when it is high risk, what makes it so (PRD 12.4: "Small change", "Needs extra care: it touches
+ * payment data"), read from the rule triage kept (TR-03): the rubric's category, or the high-risk path a change touched.
+ * `care` is `{}` when the rule names neither; null when the request is not high risk.
+ */
+export type PlainCare = { category?: string; path?: string };
+export function plainSize(r: RunState): { size: "small" | "larger" | null; care: PlainCare | null } {
+  const t = r.triage;
+  if (!t) return { size: null, care: null };
+  const size = t.path === "light" ? "small" : "larger";
+  if (t.risk !== "High") return { size, care: null };
+  const cat = /^High-risk category (.+?):/.exec(t.rule)?.[1];
+  if (cat && CARE_CATEGORY[cat]) return { size, care: { category: CARE_CATEGORY[cat] } };
+  const path = /high-risk path (\S+)/.exec(t.rule)?.[1];
+  return { size, care: path ? { path } : {} };
+}
+
 /** What the status sentence says, as a code each language words (the people's names come from the page). */
 export type PlainLine =
   | { kind: "sorting" }

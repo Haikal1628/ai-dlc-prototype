@@ -204,6 +204,26 @@
               "null"
             ]
           },
+          "cost": {
+            "type": "object",
+            "properties": {
+              "usd": {
+                "type": "number"
+              },
+              "lowerBound": {
+                "type": "boolean"
+              },
+              "capUsd": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "usd",
+              "lowerBound",
+              "capUsd"
+            ],
+            "additionalProperties": false
+          },
           "run": {
             "type": "object",
             "propertyNames": {
@@ -233,6 +253,7 @@
           "requesterName",
           "waitingFor",
           "decidedBy",
+          "cost",
           "run"
         ],
         "additionalProperties": false

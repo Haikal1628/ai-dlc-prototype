@@ -328,6 +328,62 @@
                 "type": "null"
               }
             ]
+          },
+          "members": {
+            "type": "object",
+            "properties": {
+              "names": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "total": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "names",
+              "total"
+            ],
+            "additionalProperties": false
+          },
+          "notLive": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "owner",
+                      "approvers"
+                    ]
+                  },
+                  "owners": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "approvers": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "code",
+                  "owners",
+                  "approvers"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -342,7 +398,9 @@
           "kill",
           "idle",
           "overDayCap",
-          "lastFinished"
+          "lastFinished",
+          "members",
+          "notLive"
         ],
         "additionalProperties": false
       }

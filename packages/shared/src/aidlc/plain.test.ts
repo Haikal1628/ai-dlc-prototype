@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { plainLine, plainSteps, PLAIN_STEPS } from "./plain";
+import { plainLine, plainSize, plainSteps, PLAIN_STEPS } from "./plain";
 import { buildReady, ciResult, intakeDone, newRun, planReady, qaResult, triaged, withBaseline, type RunState } from "./run";
 
 /** PRD 12.4 "Bahasa awam di seluruh halaman": six plain steps and a status line with no agent or gate names. */
@@ -66,5 +66,22 @@ describe("plainLine (the status sentence, as a code the page words)", () => {
   it("paused carries its cause and who it waits on", () => {
     expect(plainLine({ ...light, stage: "parked", from: "building", parkCause: "budget" })).toEqual({ kind: "paused", cause: "budget" });
     expect(plainLine({ ...light, stage: "parked", from: "building", parkCause: null })).toEqual({ kind: "paused", cause: null });
+  });
+});
+
+describe("plainSize (size and extra care, PRD 0.37 Requests tab)", () => {
+  const care = (rule: string) => plainSize({ ...full, triage: { path: "full", risk: "High", rule } });
+  it("no size before triage; small or larger change after", () => {
+    expect(plainSize(base())).toEqual({ size: null, care: null });
+    expect(plainSize(light)).toEqual({ size: "small", care: null });
+    expect(plainSize(full)).toEqual({ size: "larger", care: null });
+  });
+  it("high risk names what it touches: the rubric's category, or the high-risk path the change touched", () => {
+    expect(care('High-risk category payments: mentions "invoice". High risk always takes the full path.')).toEqual({ size: "larger", care: { category: "payments" } });
+    expect(care('High-risk category personal data: mentions "nik". High risk always takes the full path.').care).toEqual({ category: "personalData" });
+    expect(care("The diff touches the high-risk path migrations (db/migrations/1.sql).").care).toEqual({ path: "migrations" });
+  });
+  it("high risk with a rule it can't read still needs extra care, without a reason", () => {
+    expect(care("Something else.").care).toEqual({});
   });
 });

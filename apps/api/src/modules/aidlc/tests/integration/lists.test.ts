@@ -56,6 +56,25 @@ describe("GET /v1/aidlc/requests", () => {
     expect((await json(await get("/v1/aidlc/requests?tab=all&q=due%20date", f.token.dimas))).items.map((x: { title: string }) => x.title)).toEqual(["Show the due date on each task card"]);
   });
 
+  it("stage narrows to the board column's stages, one or several, with the project; an unknown stage is 400 before the session is read", async () => {
+    const one = await json(await get(`/v1/aidlc/requests?tab=all&projectId=${a}&stage=verified`, f.token.dimas));
+    expect(one.items.map((x: { number: number }) => x.number)).toEqual([1]);
+    const two = await json(await get(`/v1/aidlc/requests?tab=all&projectId=${a}&stage=building&stage=verified&stage=intake&sort=number`, f.token.dimas));
+    expect(two.items.map((x: { number: number }) => x.number)).toEqual([1, 2]);
+    expect((await json(await get(`/v1/aidlc/requests?tab=all&projectId=${a}&stage=parked`, f.token.dimas))).items).toEqual([]);
+    const bad = await call("GET", "/v1/aidlc/requests?tab=all&stage=nonsense");
+    expect(bad.status).toBe(400);
+  });
+
+  it("each row's cost against the project's cap per request, summed from the whole log (the row's run keeps only its last entry)", async () => {
+    await db.update(aidlcProjects).set({ runCapCents: 150 }).where(eq(aidlcProjects.id, a));
+    const s = await json(await get("/v1/aidlc/requests?tab=all&sort=number", f.token.dimas));
+    const byN = (n: number) => s.items.find((x: { number: number }) => x.number === n);
+    expect(byN(1).cost).toEqual({ usd: 1, lowerBound: false, capUsd: 1.5 });
+    expect(byN(2).cost).toEqual({ usd: 0, lowerBound: false, capUsd: 1.5 });
+    expect(byN(1).run.log.length).toBeLessThanOrEqual(2);
+  });
+
   it("who decides now, for the plain status sentence: the caller when it is theirs, and the others by name; the last decider by name", async () => {
     const mine = await json(await get("/v1/aidlc/requests?tab=all", f.token.dimas));
     const byN = (s: { items: { number: number; waitingFor: unknown; decidedBy: unknown }[] }, n: number) => s.items.find((x) => x.number === n)!;

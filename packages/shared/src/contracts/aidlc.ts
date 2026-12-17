@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BLOCK_CODES } from "../aidlc/run";
+import { BLOCK_CODES, STAGES } from "../aidlc/run";
 import { DEFAULT_SLA_HOURS, PATHS_MAX, PATH_MAX_LENGTH, SLA_RANGE } from "../aidlc/settings";
 import { DECISION_KINDS, DECISION_TABS, REQUEST_STATUSES } from "../aidlc/lists";
 import { ListQuery, sortParam } from "./common";
@@ -173,6 +173,10 @@ export const AidlcHomeDto = z.object({
     live: z.boolean(), kill: z.object({ at: z.string(), byName: z.string().nullable() }).nullable(),
     idle: z.boolean(), overDayCap: z.boolean(),
     lastFinished: z.object({ number: z.int(), title: z.string(), stage: z.string(), at: z.number() }).nullable(),
+    /** The Projects list (PRD 0.37): the members' display names (the first five by name) and how many there are. */
+    members: z.object({ names: z.array(z.string()), total: z.int() }),
+    /** Below the minimum team (1 Owner, 2 Approvers): the same answer as the project's own `notLive`; null when it may run. */
+    notLive: z.object({ code: z.enum(["owner", "approvers"]), owners: z.int(), approvers: z.int() }).nullable(),
   })),
 });
 export type AidlcHomeDto = z.infer<typeof AidlcHomeDto>;
@@ -185,6 +189,8 @@ const paged = <T extends z.ZodType>(row: T) => ({ items: z.array(row), total: z.
  */
 export const AidlcRequestListQuery = ListQuery.extend({
   sort: sortParam(["number", "updatedAt"]), tab: z.enum(["mine", "all"]).default("mine"), status: filterSelection(z.enum(REQUEST_STATUSES)).optional(), projectId: z.uuid().optional(),
+  /** A project board column's stages (PRD 0.37): its cards are request rows, with the plain sentence and who it waits on. */
+  stage: filterSelection(z.enum(STAGES)).optional(),
 });
 export type AidlcRequestListQuery = z.infer<typeof AidlcRequestListQuery>;
 export const AidlcRequestRowDto = AidlcRunRowDto.extend({
@@ -198,6 +204,12 @@ export const AidlcRequestRowDto = AidlcRunRowDto.extend({
   waitingFor: z.object({ you: z.boolean(), names: z.array(z.string()) }).nullable(),
   /** The name of the person who took the run's latest decision ("Rejected at final approval by Dimas"); null when none. */
   decidedBy: z.string().nullable(),
+  /**
+   * What the run has spent against the project's cap per request (PRD 0.37 "Room used"), summed on the server from the
+   * whole log, which the row's `run` no longer carries. `lowerBound`: a step was interrupted with its cost unknown, so the
+   * page says "at least".
+   */
+  cost: z.object({ usd: z.number(), lowerBound: z.boolean(), capUsd: z.number() }),
   /** The run as a row carries it (`listRun`): for the sentence of where it is now and the mini stepper, as on the run page. */
   run: z.record(z.string(), z.unknown()),
 });

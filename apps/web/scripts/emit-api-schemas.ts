@@ -199,7 +199,8 @@ export const ACTION_SHAPES: Record<string, [target: string, before: string, afte
 };
 
 export const README = path.join(path.dirname(SCHEMA_DIR), "README.md");
-const MARK = /(<!-- actions:start -->\n)[\s\S]*?(<!-- actions:end -->)/;
+// \r?\n: a Windows checkout (core.autocrlf) has CRLF; a bare \n matched nothing there, so the table went stale unseen.
+const MARK = /(<!-- actions:start -->\r?\n)[\s\S]*?(<!-- actions:end -->)/;
 
 /** The action table: one row per action of ACTION_LABEL, in that order. */
 export function actionTable(): string {
@@ -212,7 +213,11 @@ export function actionTable(): string {
 }
 
 /** README text with the action table regenerated. */
-export const withActionTable = (md: string) => md.replace(MARK, (_, start: string, end: string) => `${start}${actionTable()}${end}`);
+export function withActionTable(md: string): string {
+  if (!MARK.test(md)) throw new Error("docs/api/README.md has no actions:start/end markers");
+  const nl = md.includes("\r\n") ? "\r\n" : "\n";
+  return md.replace(MARK, (_, start: string, end: string) => `${start}${actionTable().replace(/\n/g, nl)}${end}`);
+}
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const files = apiSchemas();

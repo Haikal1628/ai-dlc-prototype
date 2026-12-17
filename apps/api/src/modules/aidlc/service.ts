@@ -4,10 +4,10 @@ import type { RunSource, AidlcDecisionBody, AidlcDecisionListQuery, AidlcDecisio
 import { projectGap, projectProblem, rolesAt, viewerCode, viewerFor, type Act, type Project as Team } from "@starterkit/shared/aidlc/members";
 import {
   blockCode, blockText, type BlockCode,
-  APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideParked, decisionProblem, newRun, separationProblem, type Policy, type RunState, type Viewer,
+  APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideParked, decisionProblem, newRun, runCost, separationProblem, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
 import { projectFrom } from "@starterkit/shared/aidlc/space-roles";
-import { homeSummary, type HomeProject, type HomeRun } from "@starterkit/shared/aidlc/home";
+import { homeSummary, type HomeRun } from "@starterkit/shared/aidlc/home";
 import { DECISION_KINDS, STATUS_STAGES, decisionWaits, listRun, requestStatus, type DecisionWait, type ListProject, type RequestStatus } from "@starterkit/shared/aidlc/lists";
 import { capsOf } from "@starterkit/shared/aidlc/caps";
 import { importLog } from "@starterkit/shared/aidlc/recorded";
@@ -414,12 +414,18 @@ export async function homeOf(ctx: Ctx, q: AidlcHomeQuery) {
       killers.length ? tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, killers)) : Promise.resolve([]),
     ]);
     const names = new Map([...killerRows.map((u) => [u.id, u.name] as const), ...members.map((m) => [m.userId, m.name] as const)]);
-    const home: HomeProject[] = listProjects(projects, members);
+    const home: ListProject[] = listProjects(projects, members);
     const seen = new Set(open.map((x) => x.id));
     const runs: HomeRun[] = [...open, ...last.filter((x) => !seen.has(x.id))].map((x) => ({
       id: x.id, projectId: x.projectId, source: x.source as RunSource, updatedAt: x.updatedAt.getTime(), run: (x.record as RunRecord).run,
     }));
-    return homeSummary({ viewer: ctx.user.id, projects: home, runs, names, now });
+    const out = homeSummary({ viewer: ctx.user.id, projects: home, runs, names, now });
+    // The Projects list (PRD 0.37): each project's members and its gap, from the team already read (no further query).
+    const team = new Map(home.map((x) => {
+      const people = [...new Map(members.filter((m) => m.spaceId === x.spaceId).map((m) => [m.userId, m.name])).values()].sort((m, n) => m.localeCompare(n));
+      return [x.id, { members: { names: people.slice(0, 5), total: people.length }, notLive: projectGap(x.project) }] as const;
+    }));
+    return { ...out, projects: out.projects.map((x) => ({ ...x, ...team.get(x.id)! })) };
   });
 }
 
@@ -472,7 +478,8 @@ export async function requestPage(ctx: Ctx, q: AidlcRequestListQuery): Promise<A
     const scope = and(inArray(r.spaceId, spaceIds), q.projectId ? eq(r.projectId, q.projectId) : undefined);
     const tab = q.tab === "mine" ? eq(r.requester, ctx.user.id) : undefined;
     const statuses = q.status?.length ? (q.status as RequestStatus[]) : null;
-    const where = and(scope, tab, titleSearch(q.q), statuses ? or(...statuses.map(statusWhere)) : undefined);
+    const stages = q.stage?.length ? q.stage : null;
+    const where = and(scope, tab, titleSearch(q.q), statuses ? or(...statuses.map(statusWhere)) : undefined, stages ? inArray(r.stage, stages) : undefined);
     // Counts by stage and source, for everyone and for the caller's own: two grouped reads, bounded by the stages.
     const grouped = (w: ReturnType<typeof and>) => tx.select({ stage: r.stage, source: r.source, n: count() }).from(r).where(w).groupBy(r.stage, r.source);
     const [page, everyone, own] = await Promise.all([
@@ -496,12 +503,17 @@ export async function requestPage(ctx: Ctx, q: AidlcRequestListQuery): Promise<A
       items: page.items.map(({ run: x, project: own }) => ({
         ...row(policyOf(own))(x), spaceId: x.spaceId, projectId: x.projectId, projectName: own.name, requesterName: names.get(x.requester) ?? null,
         waitingFor: waitingFor.get(x.id) ?? null, decidedBy: decidedBy.get(x.id) ?? null,
+        cost: costOf((x.record as RunRecord).run, own),
         run: listRun((x.record as RunRecord).run) as unknown as Record<string, unknown>,
       })),
       counts,
     };
   });
 }
+
+/** A run's cost against its project's cap per request, from the whole log (`runCost`), rounded to the cent. */
+const costOf = (run: RunState, project: Project) =>
+  ({ usd: Math.round(runCost(run) * 100) / 100, lowerBound: run.costLowerBound, capUsd: capsOf(project).runUsd });
 
 /**
  * For one page of request rows: who decides each now (the caller, and the others by name, through the same rule as the

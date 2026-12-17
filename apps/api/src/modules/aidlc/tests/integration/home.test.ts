@@ -1,7 +1,7 @@
 // Home (FR-UI-24), a cross-space GET (design ruling on WB 4c): read through withSpace over the caller's spaces where they
 // hold aidlc.view only, every space for a Superadmin; computed by the shared homeSummary.
 import { beforeEach, describe, expect, it } from "bun:test";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { buildReady, ciResult, intakeDone, qaResult, triaged, withReviewSha, effectApplied, type RunState } from "@starterkit/shared/aidlc/run";
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { call } from "../../../../../test/helpers/app";
@@ -47,6 +47,16 @@ describe("GET /v1/aidlc/home", () => {
     expect(s.tiles).toMatchObject({ projects: { active: 1, total: 1 }, waitingOnPeople: 1, cost: { usd: 1, lowerBound: false } });
     expect(s.tiles.budget).toEqual({ shown: false, reason: "Budget is shown to the project's Owner and Admin." });
     expect(JSON.stringify(s)).not.toContain("Other app");
+  });
+
+  it("each project names its members (the first five by name, display names only) and whether it is below the minimum team", async () => {
+    const s = await json(await home(f.token.dimas));
+    expect(s.projects[0].members).toEqual({ names: ["Ana", "Dimas", "Eko", "Mira", "Obi"], total: 8 });
+    expect(s.projects[0].notLive).toBeNull();
+    expect(JSON.stringify(s.projects[0].members)).not.toContain(f.ids.ana);
+    // Down to one Approver: the same gap the project page names.
+    await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.role, "aidlc_approver"), inArray(spaceMembers.userId, [f.ids.eko, f.ids.reza])));
+    expect((await json(await home(f.token.dimas))).projects[0].notLive).toEqual({ code: "approvers", owners: 1, approvers: 1 });
   });
 
   it("over a day's cap is a status for the Owner, never for an Approver (Alvien's ruling, 2026-12-17)", async () => {

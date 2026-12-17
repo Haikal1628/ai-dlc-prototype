@@ -48,7 +48,7 @@ function decisionColumns(t: T, tab: Tab): Column<AidlcDecisionRowDto>[] {
       ) }
       : { key: "due", header: t("dec.col.due"), mobile: "meta", cell: (r) => {
         const due = dueWords(t, r.dueAt ? Date.parse(r.dueAt) : null, Date.now());
-        return <span suppressHydrationWarning className={due.late ? "text-body-sm font-medium text-fg" : "text-body-sm text-fg-2"}>{due.text}</span>;
+        return <span suppressHydrationWarning className={due.late ? "whitespace-nowrap text-body-sm font-medium text-fg" : "whitespace-nowrap text-body-sm text-fg-2"}>{due.text}</span>;
       } },
     ...(decided ? [] : [{ key: "who", header: t("dec.col.who"), mobile: "hidden" as const, cell: (r: AidlcDecisionRowDto) => (
       <span className="text-body-sm text-fg-2">{tab === "waitingForMe"

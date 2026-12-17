@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { STAGES } from "@starterkit/shared/aidlc/run";
-import { awayBody, BOARD, lendable, projectTab, projectView } from "./project-page";
+import { awayBody, BOARD, lendable, projectList, projectTab, projectView } from "./project-page";
 
 describe("the project page (PRD 12.4 Project)", () => {
   it("the board's seven columns follow the pipeline, and a run still under way sits in exactly one of them", () => {
@@ -36,5 +36,23 @@ describe("Mark me away (PRD 4.4)", () => {
   it("lends only the viewer's own AI-DLC roles, in PRD order", () => {
     expect(lendable(["aidlc_approver", "space_maker", "aidlc_owner"])).toEqual(["Owner", "Approver"]);
     expect(lendable(["space_admin"])).toEqual([]);
+  });
+});
+
+describe("the Projects list (PRD 0.37)", () => {
+  const p = (name: string, running: number, waiting: number) => ({ name, running, waiting, idle: !running && !waiting });
+  const rows = [p("Billing portal", 2, 1), p("HR portal", 0, 0), p("Shop admin", 1, 1), p("Logistics demo", 1, 0)];
+  const names = (x: { name: string }[]) => x.map((r) => r.name);
+  it("projects with nothing running go last, the rest keep their order", () => {
+    expect(names(projectList(rows, "all", ""))).toEqual(["Billing portal", "Shop admin", "Logistics demo", "HR portal"]);
+  });
+  it("Working now and Nothing running split them; the search matches the name, any case", () => {
+    expect(names(projectList(rows, "working", ""))).toEqual(["Billing portal", "Shop admin", "Logistics demo"]);
+    expect(names(projectList(rows, "idle", ""))).toEqual(["HR portal"]);
+    expect(names(projectList(rows, "all", "PORTAL"))).toEqual(["Billing portal", "HR portal"]);
+  });
+  it("counts each filter for its chip", async () => {
+    const { projectCounts } = await import("./project-page");
+    expect(projectCounts(rows)).toEqual({ all: 4, working: 3, idle: 1 });
   });
 });
