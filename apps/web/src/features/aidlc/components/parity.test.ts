@@ -70,7 +70,7 @@ describe("Indonesian parity: no part shows an English default", () => {
   });
 
   it("the check itself catches an English word (fixture)", () => {
-    expect(english("<p>Menunggu, Approve sekarang</p>")).toEqual(["Approve"]);
+    expect(english("<p>Menunggu, Try again sekarang</p>")).toEqual(["Try again"]);
     expect(english("<p>Software Engineer, G1</p>")).toEqual([]);
     const found = english("<p>Triage, Kill switch aktif, Why the run stopped</p>");
     expect(found).toContain("Why the run stopped");

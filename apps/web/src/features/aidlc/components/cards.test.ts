@@ -39,7 +39,9 @@ describe("needs-your-action card", () => {
     expect(out.en).toMatch(/<a [^>]*href="\/aidlc\/runs\/3"/);
     expect(out.en).toContain("#3");
     expect(out.en).toContain("Add a due date");
-    expect(out.en).toContain("G2");
+    // Plain words for what waits (Alvien, 2026-12-17), not the gate's name.
+    expect(out.en).toContain("Finished work to check");
+    expect(out.id).toContain("Hasil kerja menunggu dicek");
     expect(out.en).toContain("waiting 2 h");
     expect(out.id).toContain("menunggu 2 jam");
   });
@@ -80,14 +82,15 @@ describe("G2 evidence bundle", () => {
   ];
   it("the eight items in the fixed read order, each with its check, a failing one said in words, the agent comment last and folded", () => {
     const { en, id } = both(h(EvidenceBundle, { items: [...items].reverse() }));
-    const order = ["Goal Baseline", "CI result", "Acceptance tests", "Diff against the baseline", "QA verdict", "Safety controls", "Cost and duration", "AI comment"];
+    // Plain words first, the technical name in brackets (Alvien, 2026-12-17).
+    const order = ["The agreed plan (Goal Baseline)", "Automatic checks (CI)", "Tests of what was asked", "What changed in the code", "The QA agent&#x27;s review (verdict)", "Safety checks", "Cost and time", "AI comment"];
     const at = order.map((o) => en.indexOf(o));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(en).toContain("Not met");
-    expect(en.indexOf("Agent explanation")).toBeGreaterThan(en.indexOf("Cost and duration"));
+    expect(en.indexOf("Agent explanation")).toBeGreaterThan(en.indexOf("Cost and time"));
     expect(en).toMatch(/<details[^>]*>.*AI comment/s);
     expect((en.match(/Verified by system/g) ?? []).length).toBe(7);
-    expect(id).toContain("Hasil CI");
+    expect(id).toContain("Pemeriksaan otomatis (CI)");
   });
 });

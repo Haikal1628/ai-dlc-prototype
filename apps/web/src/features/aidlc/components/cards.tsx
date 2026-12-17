@@ -43,7 +43,7 @@ export function NeedsActionCard({ href, number, title, project, gate, waitedMs }
     <InteractiveCard asChild>
       <Link href={href} className="grid gap-1 p-4">
         <span className="flex items-baseline gap-2"><span className="font-mono text-caption text-fg-3">#{number}</span><span className="truncate text-body text-fg">{title}</span></span>
-        <span className="text-body-sm text-fg-2">{t(`decision.title.${gate}`)} · {project} · {t("needs.waited", { ago: durText(t, waitedMs) })}</span>
+        <span className="text-body-sm text-fg-2">{t(`needs.gate.${gate}`)} · {project} · {t("needs.waited", { ago: durText(t, waitedMs) })}</span>
       </Link>
     </InteractiveCard>
   );
