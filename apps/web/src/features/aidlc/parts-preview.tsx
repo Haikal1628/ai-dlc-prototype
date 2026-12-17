@@ -104,9 +104,9 @@ function Parts() {
         <DecisionCard variant="g1" summary="Export the monthly report as CSV." bound={"b".repeat(64)} pending="approve" error={errorWords(t, moved).text} onDecide={none} />
       </div>
       <Section title="Home cards">
-        <HomeTiles waitingForYou={2} working={3} spentTodayUsd={1.84} />
+        <HomeTiles waitingForYou={2} working={3} spentTodayUsd={12.4} overDayCap />
         <div className="grid gap-3 xl:grid-cols-3">
-          <ProjectCard href="#" name="Tasks app" source="simulation" waiting={2} working={1} killed={false} />
+          <ProjectCard href="#" name="Tasks app" source="simulation" waiting={2} working={1} killed={false} overDayCap />
           <ProjectCard href="#" name="Invoice portal" source="simulation" waiting={0} working={1} killed />
           <ProjectCard href="#" name="Recorded E3 run" source="recorded" waiting={0} working={0} killed={false} />
         </div>
