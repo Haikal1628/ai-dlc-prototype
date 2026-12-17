@@ -92,7 +92,8 @@ describe("seedSystem", () => {
       ["Admin", false, PERMISSIONS.filter((p) => !p.startsWith("role.") && !p.startsWith("permission.") && p !== "integration.debug" && !p.startsWith("report.") && !p.startsWith("mapping.") && !p.startsWith("aidlc.")).sort()],
       ["AI-DLC observer", false, ["aidlc.view"]],
       ["AI-DLC product owner", false, ["aidlc.view"]],
-      ["AI-DLC project admin", false, ["aidlc.manage", "aidlc.view"]],
+      // member.manage since 0037 (the project Admin adds members, bounded to the five aidlc_* roles)
+      ["AI-DLC project admin", false, ["aidlc.manage", "aidlc.view", "member.manage"]],
       ["AI-DLC requester", false, ["aidlc.view"]],
       ["AI-DLC tech lead", false, ["aidlc.view"]],
       ["Approver", false, ["audit.view", "project.view", "user.view"]],
