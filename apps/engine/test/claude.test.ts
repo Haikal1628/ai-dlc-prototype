@@ -4,7 +4,7 @@ import type { AgentInput } from "../src/agents";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { claudeAgents, cliPath, effortFor, type Runner } from "../src/claude";
-import { SCRATCH } from "./helpers";
+import { SCRATCH, track } from "./helpers";
 import { SYSTEM, taskPrompt } from "../src/prompts";
 import { parseQa } from "../src/qa-schema";
 
@@ -134,7 +134,7 @@ describe("prompts", () => {
 
 describe("cliPath", () => {
   test("an npm .cmd shim on Windows resolves to the executable it starts (a batch file breaks multi-line arguments)", () => {
-    const dir = path.join(SCRATCH, "cli-path");
+    const dir = track(path.join(SCRATCH, "cli-path"));
     rmSync(dir, { recursive: true, force: true });
     const exe = path.join(dir, "node_modules/@anthropic-ai/claude-code/bin/claude.exe");
     mkdirSync(path.dirname(exe), { recursive: true });

@@ -3,11 +3,11 @@ import path from "node:path";
 import { describe, expect, test } from "bun:test";
 import { contractEvents as evs, contractRecord as record, RUN_STORE_CONTRACT } from "@starterkit/shared/aidlc/store-contract";
 import { FileRunStore, type EngineRecord } from "../src/store";
-import { SCRATCH } from "./helpers";
+import { SCRATCH, track } from "./helpers";
 
 let n = 0;
 const fresh = () => {
-  const dir = path.join(SCRATCH, `store-${process.pid}-${++n}`);
+  const dir = track(path.join(SCRATCH, `store-${process.pid}-${++n}`));
   rmSync(dir, { recursive: true, force: true });
   return dir;
 };

@@ -10,11 +10,13 @@ const AGENT_STEP: Partial<Record<StepKey, "Planner" | "Builder" | "QA">> = { pla
 const labelOf = (t: T, s: Step) => { const a = AGENT_STEP[s.key]; return a ? t.actor(a) : t(`step.${s.key as "request"}`); };
 
 type Limits = { ci: Limit; rework: Limit; replan: Limit };
+/** A loop counter, in words, only where it means something (the network's rule): on the step at work, or once a round was used. */
 function counter(t: T, s: Step, l: Limits, light: boolean) {
-  if (s.key === "ci") return <LimitCounter label={t("limit.ci")} used={l.ci.used} max={l.ci.max} text={t("count.ci", l.ci)} />;
-  if (s.key === "building") return <LimitCounter label={t("limit.rework")} used={l.rework.used} max={l.rework.max} text={t("count.rework", l.rework)} />;
-  if (s.key === "planning" && !light) return <LimitCounter label={t("limit.replan")} used={l.replan.used} max={l.replan.max} text={t("count.replan", l.replan)} />;
-  return undefined;
+  const kind = s.key === "ci" ? "ci" : s.key === "building" ? "rework" : s.key === "planning" && !light ? "replan" : null;
+  if (!kind) return undefined;
+  const c = l[kind];
+  if (s.state === "skipped" || (s.state !== "current" && c.used === 0)) return undefined;
+  return <LimitCounter label={t(`limit.${kind}`)} used={c.used} max={c.max} text={t(`net.count.${kind}`, c)} plain />;
 }
 
 /**

@@ -17,6 +17,8 @@ export interface Desk {
   id: string; role: DeskRole; kind: DeskKind; state: DeskState; count?: DeskCount;
   /** The one desk whose handoff into this one is in progress, when its column holds several. */
   from?: string;
+  /** A waiting person's desk: whether the viewer is the one who may decide ("your turn"), never assumed. */
+  mine?: boolean;
 }
 export interface Network { columns: Desk[][] }
 export type EdgeState = "done" | "active" | "todo";
@@ -53,7 +55,8 @@ function ownerStep(byKey: ReadonlyMap<StepKey, Step>): StepState {
  * `decides`: the person a parked run waits on (the park's `by`, PRD §12.10.2 "Penanda giliran"): their desk is waited on
  * while the run stands still. Omit it for a run that is not parked; at G1 and G2 the step already says whose turn it is.
  */
-export function networkOf(steps: readonly Step[], limits: Limits, o: { decides?: "Owner" | "Approver" } = {}): Network {
+/** `mine`: the viewer may take the decision a person's desk waits on (the gate's block is null for them). */
+export function networkOf(steps: readonly Step[], limits: Limits, o: { decides?: "Owner" | "Approver"; mine?: boolean } = {}): Network {
   const byKey = new Map(steps.map((s) => [s.key, s]));
   const light = byKey.get("planning")?.state === "skipped";
   const columns: Desk[][] = [[], [], [], []];
@@ -62,7 +65,7 @@ export function networkOf(steps: readonly Step[], limits: Limits, o: { decides?:
     const count: DeskCount | undefined = d.id === "ci" ? { kind: "ci", ...limits.ci } : d.id === "builder" ? { kind: "rework", ...limits.rework }
       : d.id === "planner" && !light ? { kind: "replan", ...limits.replan } : undefined;
     const state = o.decides === d.role ? "waiting" : deskState(step, d.kind);
-    columns[d.column]!.push({ id: d.id, role: d.role, kind: d.kind, state, ...(count ? { count } : {}) });
+    columns[d.column]!.push({ id: d.id, role: d.role, kind: d.kind, state, ...(count ? { count } : {}), ...(state === "waiting" ? { mine: o.mine === true } : {}) });
   }
   return { columns };
 }
@@ -101,7 +104,8 @@ export function deskRole(t: T, d: Pick<Desk, "role">): string {
   return AGENTS.has(d.role) ? t.actor(d.role as "Owner") : t(`net.role.${d.role as "Verified"}`);
 }
 /** The desk's state in words. */
-export const deskStateText = (t: T, d: Pick<Desk, "state">) => t(`net.state.${d.state}`);
+export const deskStateText = (t: T, d: Pick<Desk, "state" | "role" | "mine">) =>
+  d.state === "waiting" && !d.mine ? t("net.state.waitingOn", { who: deskRole(t, d) }) : t(`net.state.${d.state}`);
 /** The loop counter in words ("CI round 1 of 2"), only where it means something: on the desk at work, or once a round was used. */
 export const deskCountText = (t: T, d: Desk) =>
   d.count && (NOW.includes(d.state) || (d.count.used > 0 && d.state !== "skipped" && d.state !== "unassigned"))

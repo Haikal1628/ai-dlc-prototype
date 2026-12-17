@@ -7,7 +7,7 @@ import { Fleet } from "../src/fleet";
 import { git } from "../src/git";
 import { sh } from "../src/proc";
 import { stubAgents } from "../src/stub";
-import { freshProject, SCRATCH } from "./helpers";
+import { freshProject, SCRATCH, track } from "./helpers";
 
 setDefaultTimeout(120_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" };
@@ -24,7 +24,7 @@ function slow(ms: number) {
   return { seen, agents: () => wrap(stubAgents()) };
 }
 async function fleetOf(name: string, projects: string[], cap: number, agents: () => Agents) {
-  const home = path.join(SCRATCH, `${name}-fleet-home`);
+  const home = track(path.join(SCRATCH, `${name}-fleet-home`));
   rmSync(home, { recursive: true, force: true });
   const fleet = new Fleet({ home, agents, cap });
   for (const p of projects) fleet.add(p, await freshProject(`${name}-${p}`));
@@ -91,7 +91,7 @@ describe("fleet: parallel runs across projects (level 1)", () => {
   });
 
   test("the run counter gives unique numbers to writers in separate processes", async () => {
-    const home = path.join(SCRATCH, "counter-home");
+    const home = track(path.join(SCRATCH, "counter-home"));
     rmSync(home, { recursive: true, force: true });
     const script = path.resolve(import.meta.dir, "counter-worker.ts");
     const outs = await Promise.all([1, 2, 3, 4].map(() => sh(["bun", script, home, "6"], import.meta.dir, 60_000)));

@@ -1,10 +1,10 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useState } from "react";
-import type { AidlcDecisionBody, AidlcEventDto, AidlcHomeDto, AidlcProjectDto, AidlcRunDetailDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcDecisionBody, AidlcEventDto, AidlcHomeDto, AidlcProjectDto, AidlcRunDetailDto, AidlcRunPlaceDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
 import type { Page } from "@starterkit/shared/contracts/common";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
-import { AIDLC_KEY, aidlcEvents, aidlcHome, aidlcProject, aidlcRun } from "@/lib/shared/queries";
+import { AIDLC_KEY, aidlcEvents, aidlcHome, aidlcProject, aidlcRun, aidlcRunPlace } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
 import { errorWords, homeWords, runWords, type Words } from "./localize";
 
@@ -27,6 +27,12 @@ export function useAidlcHome(projectId?: string) {
 export function useAidlcProject(space: string) {
   const { key, url } = aidlcProject(space);
   return useQuery({ queryKey: key, queryFn: () => api<AidlcProjectDto>(url), retry: retryUnlessNotFound });
+}
+
+/** Where a run lives (its space), for the run page's address (PRD 12.4). A 404 is final: unknown, or not the caller's to see. */
+export function useAidlcRunPlace(id: string) {
+  const { key, url } = aidlcRunPlace(id);
+  return useQuery({ queryKey: key, queryFn: () => api<AidlcRunPlaceDto>(url), retry: retryUnlessNotFound, staleTime: Infinity });
 }
 
 /** One run, with its L1 line, failure card and each gate's block in the viewer's language. A 404 is final. */

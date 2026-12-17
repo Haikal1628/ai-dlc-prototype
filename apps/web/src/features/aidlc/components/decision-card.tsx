@@ -38,7 +38,7 @@ export type DecisionCardProps = {
   /** G1: the plan itself, from the structured Goal Baseline. */
   plan?: { build: string; criteria: readonly string[]; notIncluded: readonly string[] };
   /** G2: what changed, before and after when the evidence has them, else a sentence. */
-  change?: { before?: string; after?: string; text?: string };
+  change?: { before?: string; after?: string; text?: ReactNode };
   /** G2: the checks, counted in one line. */
   checks?: readonly DecisionCheck[];
   /** G2: the full evidence, folded under "See the details". */

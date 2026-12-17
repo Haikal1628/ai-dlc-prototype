@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, createElement as h } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AidlcEventDto } from "@starterkit/shared/contracts/aidlc";
 import type { Page } from "@starterkit/shared/contracts/common";
@@ -64,6 +65,20 @@ describe("useAidlcActivity", () => {
     await mount();
     expect(out.view?.newCount).toBe(3);
     expect(out.view?.rows.filter((r) => r.isNew).map((r) => r.seq)).toEqual([8, 7, 6]);
+  });
+  it("the server's page and the browser's first render agree, though only the browser remembers the last visit", async () => {
+    pages = { 1: pageOf(1, 6) };
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    qc.setQueryData(aidlcEvents(S, R, 1).key, pages[1]);
+    function Marks() { const a = useAidlcActivity(S, R, { actor: "", source: "" }); return h("p", null, (a.view?.rows ?? []).map((r) => (r.isNew ? "N" : "-")).join("")); }
+    const tree = () => h(QueryClientProvider, { client: qc }, h(LangProvider, { value: "en", children: h(Marks) }));
+    const html = renderToString(tree()); // the server has no memory of this browser's visits
+    localStorage.setItem(`aidlc.seen.${R}`, "4");
+    document.body.innerHTML = `<div id="root">${html}</div>`;
+    const errors: unknown[] = [];
+    await act(async () => { root = hydrateRoot(document.getElementById("root")!, tree(), { onRecoverableError: (e) => errors.push(e) }); });
+    expect(errors).toEqual([]);
+    expect(document.getElementById("root")!.textContent).toBe("NN----");
   });
   it("applies the filter it is given", async () => {
     pages = { 1: pageOf(1, 6) };

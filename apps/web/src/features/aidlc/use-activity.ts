@@ -1,6 +1,6 @@
 "use client";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { AidlcEventDto } from "@starterkit/shared/contracts/aidlc";
 import type { Page } from "@starterkit/shared/contracts/common";
 import { api } from "@/lib/client/api";
@@ -11,6 +11,15 @@ import { useT } from "./i18n/lang";
 /** At most this many pages of 100 events are read for the Activity tab (1,000 events); past that the view says it was cut. */
 export const ACTIVITY_MAX_PAGES = 10;
 const seenStore = () => createSeenStore(typeof window === "undefined" ? null : window.localStorage);
+/**
+ * The last visit as it was when the run's Activity opened, kept until it closes so the marks stay while the person reads.
+ * The server never knows it (it lives in this browser), so the server's page and hydration mark nothing new, and the
+ * browser's own value follows right after: the two renders always agree.
+ */
+const opened = new Map<string, number>();
+const seenAtOpenOf = (id: string) => { if (!opened.has(id)) opened.set(id, seenStore().get(id)); return opened.get(id)!; };
+const noSubscribe = () => () => {};
+const NOTHING_NEW = Number.POSITIVE_INFINITY;
 
 /**
  * The Activity tab (W2.1): every page of the run's events, worded in the viewer's language and filtered as given (the page
@@ -28,7 +37,8 @@ export function useAidlcActivity(space: string, id: string, filter: ActivityFilt
       return { queryKey: key, queryFn: () => api<Page<AidlcEventDto>>(url) };
     }),
   });
-  const [seenAtOpen] = useState(() => seenStore().get(id));
+  const seenAtOpen = useSyncExternalStore(noSubscribe, () => seenAtOpenOf(id), () => NOTHING_NEW);
+  useEffect(() => () => { opened.delete(id); }, [id]);
   const loaded = first.data != null && rest.every((q) => q.data != null);
   const items = useMemo(() => (loaded ? [first.data!, ...rest.map((q) => q.data!)].flatMap((p) => p.items) : null), [loaded, first.data, rest]);
   const view = useMemo(() => (items ? activityView(t, items, filter, seenAtOpen) : null), [items, t, filter, seenAtOpen]);

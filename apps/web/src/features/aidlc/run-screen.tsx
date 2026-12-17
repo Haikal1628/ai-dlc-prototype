@@ -1,0 +1,205 @@
+"use client";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useMemo, useState } from "react";
+import { limits, steps, waitingOn, type RunState } from "@starterkit/shared/aidlc/run";
+import { recommend } from "@starterkit/shared/aidlc/recommend";
+import { EmptyState, Notice, Panel } from "@starterkit/ui/ds";
+import { useDelayedFlag } from "@starterkit/ui/motion";
+import { Button } from "@starterkit/ui/ui/button";
+import { Icon } from "@starterkit/ui/ui/icon";
+import { NotFoundIcon, RefreshIcon } from "@starterkit/ui/ui/icons";
+import { toast } from "@starterkit/ui/ui/toast";
+import { LoadingShape } from "@/components/route-skeleton";
+import { PageHeader } from "@/components/shell/page-header";
+import { isNotFound } from "@/lib/client/api";
+import { activityFilter } from "./activity";
+import { ActivityRow } from "./components/cards";
+import { DecisionCard, type DecisionVariant } from "./components/decision-card";
+import { RunFlow } from "./components/run-flow";
+import { StatusLine } from "./components/status-line";
+import { useT } from "./i18n/lang";
+import type { Gate } from "./localize";
+import { decisionBody, deskActor, gateOf, pendingKey, personName } from "./run-page";
+import { AIDLC_RUN_SHAPE } from "./shapes";
+import { useNow } from "./store";
+import { useAidlcActivity } from "./use-activity";
+import { useAidlcActions, useAidlcProject, useAidlcRun, useAidlcRunPlace } from "./use-aidlc";
+
+const HOME = "/aidlc";
+const VARIANT: Record<Gate, DecisionVariant> = { g1: "g1", g2: "g2", answer: "question", parked: "parked" };
+
+function Failed({ title, text, onRetry }: { title: string; text: string; onRetry: () => void }) {
+  const t = useT();
+  return (
+    <div className="grid gap-section">
+      <PageHeader title={title} />
+      <Panel>
+        <div className="grid justify-items-start gap-3">
+          <p role="alert" className="m-0 text-body text-fg">{text}</p>
+          <Button variant="secondary" onClick={onRetry}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+/**
+ * The run page (PRD 12.4 "Detail run"): its address carries only the run's id, so where it lives is read first; a run the
+ * viewer can't see is the same "doesn't exist" as an unknown one, with the way back to Home.
+ */
+export function AidlcRunScreen({ id }: { id: string }) {
+  const t = useT();
+  const place = useAidlcRunPlace(id);
+  const skeleton = useDelayedFlag(!place.data && !place.error);
+  if (isNotFound(place.error)) {
+    return (
+      <div className="grid gap-section">
+        <PageHeader title={t("run.notFound")} />
+        <Panel>
+          <EmptyState icon={NotFoundIcon} title={t("run.notFound")} description={t("run.notFoundText")}
+            action={<Button asChild variant="secondary"><Link href={HOME}>{t("run.toHome")}</Link></Button>} />
+        </Panel>
+      </div>
+    );
+  }
+  if (place.error) return <Failed title={t("home.title")} text={t("run.loadFailed")} onRetry={() => void place.refetch()} />;
+  if (!place.data || skeleton) return <LoadingShape sections={AIDLC_RUN_SHAPE} shown={skeleton} />;
+  return <RunDetail space={place.data.spaceId} id={id} />;
+}
+
+function RunDetail({ space, id }: { space: string; id: string }) {
+  const t = useT();
+  const now = useNow();
+  const router = useRouter();
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const q = useAidlcRun(space, id);
+  const project = useAidlcProject(space);
+  const actions = useAidlcActions(space);
+  const [sending, setSending] = useState<string | null>(null);
+  const filter = useMemo(() => activityFilter(new URLSearchParams(search.toString())), [search]);
+  const activity = useAidlcActivity(space, id, filter);
+  const skeleton = useDelayedFlag(!q.data && !q.error);
+
+  if (isNotFound(q.error)) return <AidlcRunScreenGone />;
+  if (q.error && !q.data) return <Failed title={t("home.title")} text={t("run.loadFailed")} onRetry={() => void q.refetch()} />;
+  const d = q.data, words = q.words;
+  if (!d || !words || skeleton) return <LoadingShape sections={AIDLC_RUN_SHAPE} shown={skeleton} />;
+
+  const run = d.run as unknown as RunState;
+  const gate = gateOf(run);
+  const blocked = gate ? words.blocked[gate] : null;
+  // "Your turn" only for a viewer who may take the decision the run waits on (the same rule as the gate's block).
+  const mine = gate != null && blocked == null;
+  const waits = waitingOn(run);
+  const decides = waits === "Owner" || waits === "Approver" ? waits : undefined;
+  const spent = run.log.reduce((n, e) => n + (e.cost ?? 0), 0);
+  const capUsd = project.data?.caps.runUsd ?? 0;
+  const light = run.triage?.path === "light";
+
+  const decide = async (choice: string, reason: string) => {
+    if (!gate) return;
+    const body = decisionBody(run, gate, choice, reason);
+    if (!body) return;
+    setSending(pendingKey(run, gate, choice, reason));
+    const ok = await actions.decide(id, body);
+    setSending(null);
+    if (ok) toast(t("run.decided"));
+  };
+  const seeWork = (desk: string) => {
+    const actor = deskActor(desk);
+    if (!actor) return;
+    const next = new URLSearchParams(search.toString());
+    next.set("actor", actor);
+    router.replace(`${pathname}?${next.toString()}#activity`, { scroll: false });
+    document.getElementById("activity")?.scrollIntoView({ block: "start" });
+  };
+  const openDecision = () => document.getElementById("decision")?.scrollIntoView({ block: "start" });
+
+  return (
+    <div className="grid gap-section">
+      <PageHeader title={run.title} crumb={`#${d.number}`}
+        description={(
+          <span className="grid gap-1">
+            <span className="flex flex-wrap items-center gap-x-2 text-body-sm text-fg-3">
+              <span className="font-mono">#{d.number}</span><span aria-hidden="true">·</span>
+              <span>{project.data?.name ?? ""}</span><span aria-hidden="true">·</span>
+              <span>{t(light ? "path.light" : "path.full")}</span>
+              {decides && <><span aria-hidden="true">·</span><span>{t("run.waitingOn", { who: t.actor(decides) })}</span></>}
+            </span>
+            <StatusLine text={words.line.text} at={run.at} now={now || run.at} />
+          </span>
+        )} />
+      {q.error && <Notice tone="warn" live>{t("data.stale")}</Notice>}
+      {gate && (
+        <div id="decision" className="scroll-mt-24">
+          <DecisionCard variant={VARIANT[gate]} role={waits ? t.actor(waits) : undefined} request={run.text}
+            summary={gate === "answer" ? run.question?.text : undefined} options={gate === "answer" ? run.question?.options : undefined}
+            bound={gate === "g1" ? run.baselineVersion ?? undefined : gate === "g2" ? run.reviewSha ?? undefined : undefined}
+            cost={gate === "g2" && capUsd ? { usd: spent, capUsd } : undefined}
+            change={gate === "g2" ? {
+              // The evidence facts are not served yet (PRD 12.13 item 2): say so and point at the work, never a made-up count.
+              text: (
+                <span className="flex flex-wrap items-center gap-2">
+                  {t("g2.changedNotYet")}
+                  <button type="button" onClick={() => seeWork("builder")} className="rounded-xs font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">{t("net.panel.seeWork")}</button>
+                </span>
+              ),
+            } : undefined}
+            happened={gate === "parked" ? words.failure?.card.what : undefined} full={!light}
+            recommendation={gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: null }) : null}
+            blocked={blocked?.text ?? null} pending={actions.busy === "decide" ? sending : null} error={actions.problem?.text ?? null}
+            onDecide={({ choice, reason }) => void decide(choice, reason)} />
+        </div>
+      )}
+      <Panel title={t("run.flow")}>
+        <RunFlow title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
+          steps={steps(run)} limits={limits(run)} cost={{ spentUsd: spent, capUsd }} parked={run.stage === "parked" ? 1 : 0}
+          decides={run.stage === "parked" ? decides : undefined} mine={mine} heading={false} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined} />
+      </Panel>
+      <section id="activity" className="scroll-mt-24">
+        <Panel title={t("run.activity")}>
+          {filter.actor && (
+            <p className="m-0 flex flex-wrap items-center gap-2 text-body-sm text-fg-2">
+              {t("run.filtered", { actor: t.actor(filter.actor) })}
+              <Link href={pathname} className="font-medium text-fg underline underline-offset-4">{t("run.showAll")}</Link>
+            </p>
+          )}
+          {activity.error && !activity.view
+            ? (
+              <div className="grid justify-items-start gap-3">
+                <p role="alert" className="m-0 text-body text-fg">{t("run.activityFailed")}</p>
+                <Button variant="secondary" onClick={activity.refetch}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>
+              </div>
+            )
+            : !activity.view
+              ? <p aria-busy="true" className="m-0 text-body-sm text-fg-3">{t("run.activity")}</p>
+              : activity.view.rows.length === 0
+                ? <p className="m-0 text-body-sm text-fg-2">{t("run.activityEmpty")}</p>
+                : (
+                  <ul className="m-0 list-none p-0">
+                    {[...activity.view.rows].reverse().map((r) => (
+                      <ActivityRow key={r.seq} actor={r.actor} person={personName(r.person)} title={r.title.original ?? r.title.text} text={r.text} at={r.at} now={now || r.at} isNew={r.isNew} />
+                    ))}
+                  </ul>
+                )}
+          {activity.truncated && <p className="m-0 text-caption text-fg-3">{t("run.activityCut")}</p>}
+        </Panel>
+      </section>
+    </div>
+  );
+}
+
+function AidlcRunScreenGone() {
+  const t = useT();
+  return (
+    <div className="grid gap-section">
+      <PageHeader title={t("run.notFound")} />
+      <Panel>
+        <EmptyState icon={NotFoundIcon} title={t("run.notFound")} description={t("run.notFoundText")}
+          action={<Button asChild variant="secondary"><Link href={HOME}>{t("run.toHome")}</Link></Button>} />
+      </Panel>
+    </div>
+  );
+}

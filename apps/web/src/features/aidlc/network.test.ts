@@ -118,6 +118,19 @@ describe("deskCountText: a counter only where it means something", () => {
   });
 });
 
+describe("whose turn: \"your turn\" only for a viewer who may decide (same rule as the gate's block)", () => {
+  it("another viewer reads whose turn it is by job name", () => {
+    const g2 = networkOf(flow("g2"), L()).columns[3]!;
+    expect(g2[3]).toMatchObject({ state: "waiting", mine: false });
+    expect(deskName(getT("en"), g2[3]!)).toBe("Tech Lead, Tech Lead's turn");
+    expect(deskName(getT("id"), g2[3]!)).toBe("Tech Lead, giliran Tech Lead");
+  });
+  it("only a waiting desk carries the viewer's turn", () => {
+    const n = networkOf(flow("g2"), L(), { mine: true });
+    expect(n.columns.flat().filter((d) => d.mine).map((d) => d.id)).toEqual(["approver"]);
+  });
+});
+
 describe("deskName: the accessible name says who, the state and the counter in words", () => {
   it("English and Indonesian", () => {
     const n = networkOf(flow("building"), L(1));
@@ -129,7 +142,7 @@ describe("deskName: the accessible name says who, the state and the counter in w
     expect(deskName(getT("en"), light)).toBe("System Analyst, skipped (light path)");
     expect(deskName(getT("id"), light)).toBe("Analis Sistem, dilewati (jalur ringan)");
     expect(deskName(getT("en"), { id: "db", role: "Database", kind: "agent", state: "unassigned" })).toBe("Database Engineer, not assigned, no cost");
-    const g2 = networkOf(flow("g2"), L()).columns[3]!;
+    const g2 = networkOf(flow("g2"), L(), { mine: true }).columns[3]!;
     expect(deskName(getT("en"), g2[3]!)).toBe("Tech Lead, your turn");
     expect(deskName(getT("id"), g2[3]!)).toBe("Tech Lead, giliran Anda");
     expect(deskName(getT("en"), networkOf(flow("ci"), L()).columns[3]![1]!)).toBe("QA Engineer, not started");

@@ -51,7 +51,7 @@ function line(r: RunState): string {
     case "building": return c.reworks ? `The ${n("Builder")} is reworking the code (rework ${c.reworks}).` : `The ${n("Builder")} is writing the code.`;
     case "ci": return "CI is running the project's checks and tests.";
     case "qa": return `The ${n("QA")} is checking the change against the acceptance tests.`;
-    case "verified": return `Waiting on a ${n("Approver")} to decide G2.${esc}`;
+    case "verified": return `Waiting on the ${n("Approver")} to decide whether the work goes into the app.${esc}`;
     case "merged": return "Merged after G2.";
     case "parked": {
       const card = [...r.log].reverse().find((e) => e.card)?.card;

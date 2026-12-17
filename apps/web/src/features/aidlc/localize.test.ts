@@ -45,7 +45,7 @@ describe("the L1 line", () => {
   it("Indonesian with the English line as the original", () => {
     const r = Object.fromEntries(lineCases())["verified escalated"]!;
     expect(lineCode(r)).toEqual({ stage: "verified", escalated: true });
-    expect(lineWords(id, r)).toEqual({ text: "Menunggu Tech Lead memutuskan G2. Dieskalasi: Admin Proyek juga boleh memutuskan.", original: statusLine(r) });
+    expect(lineWords(id, r)).toEqual({ text: "Menunggu Tech Lead memutuskan apakah hasil kerjanya boleh masuk ke aplikasi. Dieskalasi: Admin Proyek juga boleh memutuskan.", original: statusLine(r) });
     expect(lineWords(en, r).text).toBe(statusLine(r));
   });
 });

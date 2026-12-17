@@ -1,9 +1,7 @@
-import type { Metadata } from "next";
-import { GateScreen } from "@/features/aidlc/gate-screens";
-import { requestId } from "../id";
+import { redirect } from "next/navigation";
+import { runId } from "../id";
 
-export const metadata: Metadata = { title: "AI-DLC · G1" };
-
+/** The prototype's G1 page: PRD 12.4 puts the decision on the run page as its Decision card. */
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
-  return <GateScreen id={await requestId(params)} gate="g1" />;
+  redirect(`/aidlc/requests/${await runId(params)}#decision`);
 }

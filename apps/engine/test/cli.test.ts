@@ -5,14 +5,14 @@ import { POLICY, buildReady, ciResult, intakeDone, newRun, triaged } from "@star
 import { describeRun, metricsText } from "../src/cli";
 import { computeMetrics } from "@starterkit/shared/aidlc/metrics";
 import { sh } from "../src/proc";
-import { SCRATCH } from "./helpers";
+import { SCRATCH, track } from "./helpers";
 
 setDefaultTimeout(120_000);
 const CLI = path.resolve(import.meta.dir, "../src/cli.ts");
 
 describe("engine CLI (stub agents)", () => {
   test("a person drives a light run from the command line, with separation of duties at G2", async () => {
-    const project = path.join(SCRATCH, `cli-${process.pid}`);
+    const project = track(path.join(SCRATCH, `cli-${process.pid}`));
     rmSync(project, { recursive: true, force: true });
     rmSync(`${project}.aidlc-home`, { recursive: true, force: true });
     const cli = (...args: string[]) => sh(["bun", CLI, ...args, "--project", project], path.dirname(CLI));
@@ -23,7 +23,7 @@ describe("engine CLI (stub agents)", () => {
     expect(sub.out).toMatch(/Run 1/);
     const adv = await cli("advance", "1");
     expect(adv.out).toMatch(/Waiting for a Tech Lead \(G2\)/);
-    expect(adv.out).toMatch(/Now: Waiting on a Tech Lead to decide G2\./);
+    expect(adv.out).toMatch(/Now: Waiting on the Tech Lead to decide whether the work goes into the app\./);
     const self = await cli("g2", "1", "approve", "--as", "Rina:Approver");
     expect(self.exit).toBe(1);
     expect(self.out).toMatch(/requested this run/i);
@@ -35,7 +35,7 @@ describe("engine CLI (stub agents)", () => {
   });
 
   test("fleet: runs of two projects from one command, with a cross-project summary and decisions per project", async () => {
-    const base = path.join(SCRATCH, `cli-fleet-${process.pid}`);
+    const base = track(path.join(SCRATCH, `cli-fleet-${process.pid}`));
     rmSync(base, { recursive: true, force: true });
     const [a, b] = [path.join(base, "a"), path.join(base, "b")];
     for (const d of [a, b]) expect((await sh(["bun", CLI, "sample", "--project", d], path.dirname(CLI))).exit).toBe(0);
@@ -58,7 +58,7 @@ describe("engine CLI (stub agents)", () => {
   });
 
   test("an unknown command or a bad --as prints usage and fails", async () => {
-    const project = path.join(SCRATCH, `cli-bad-${process.pid}`);
+    const project = track(path.join(SCRATCH, `cli-bad-${process.pid}`));
     expect((await sh(["bun", CLI, "fly", "--project", project], path.dirname(CLI))).exit).toBe(2);
     expect((await sh(["bun", CLI, "submit", "--as", "Rina", "--project", project], path.dirname(CLI))).out).toMatch(/Name:Role/);
   });

@@ -9,7 +9,7 @@ const MAX_PIPS = 10;
  * caller's `text` ("CI rounds this run: 2 of 3"). Up to 10 allowed rounds also show one pip each, filled per round
  * used, in the meter's threshold tone; at the limit `data-state="reached"`, and the text says so (never colour alone).
  */
-export function LimitCounter({ label, used, max, text, className }: { label: string; used: number; max: number; text: string; className?: string }) {
+export function LimitCounter({ label, used, max, text, plain = false, className }: { label: string; used: number; max: number; text: string; plain?: boolean; className?: string }) {
   const now = Math.max(0, Math.min(used, max));
   const reached = max > 0 && now >= max;
   const tone = meterTone(max > 0 ? now / max : 0);
@@ -23,7 +23,7 @@ export function LimitCounter({ label, used, max, text, className }: { label: str
           ))}
         </span>
       )}
-      <span className={cn("font-mono tabular", reached ? "text-fg" : "text-fg-2")}>{text}</span>
+      <span className={cn(!plain && "font-mono", "tabular", reached ? "text-fg" : "text-fg-2")}>{text}</span>
     </span>
   );
 }

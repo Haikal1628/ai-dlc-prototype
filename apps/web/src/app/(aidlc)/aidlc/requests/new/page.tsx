@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import { NewRequestScreen } from "@/features/aidlc/new-request-screen";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "AI-DLC · Request baru" };
-
+/** The prototype's New request page: PRD 12.4 makes it a side panel, which comes later. Kept as a redirect so old links still land. */
 export default function Page() {
-  return <NewRequestScreen />;
+  redirect("/aidlc");
 }

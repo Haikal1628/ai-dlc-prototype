@@ -28,7 +28,9 @@ describe("network view", () => {
 
   it("the legend says every mark in words, that the system runs the handoffs, and how many runs are parked", () => {
     const { en, id } = view(networkOf(steps("building"), L));
-    for (const w of ["Done", "Working", "Your turn", "Not started", "Not assigned", "Handoffs are run by the system · Parked 0"]) expect(en).toContain(w);
+    for (const w of ["Done", "Working", "Waiting on a person", "Not started", "Not assigned", "Handoffs are run by the system · Parked 0"]) expect(en).toContain(w);
+    expect(en).not.toContain("Your turn");
+    expect(id).toContain("Menunggu orang");
     expect(id).toContain("Serah terima diatur otomatis oleh sistem · Diparkir 0");
     // No Orchestrator desk, ever.
     expect(en).not.toContain("Orchestrator");
@@ -46,7 +48,7 @@ describe("network view", () => {
 describe("network view: whose turn", () => {
   const parkedSteps = (): Step[] => steps("qa").map((x) => (x.key === "qa" ? { ...x, state: "stopped" } : x));
   it("parked: the stopped desk's panel says who decides instead of where the work goes, and opens the decision", () => {
-    const n = networkOf(parkedSteps(), L, { decides: "Approver" });
+    const n = networkOf(parkedSteps(), L, { decides: "Approver", mine: true });
     const { en, id } = both(h(NetworkView, { network: n, now: "Parked.", cost: { spentUsd: 0.4, capUsd: 1 }, parked: 1, initial: "qa", onSeeWork: none, onOpenDecision: none }));
     expect(en).toContain(">Waiting</dt>");
     expect(en).toContain("Tech Lead to decide");
@@ -56,6 +58,7 @@ describe("network view: whose turn", () => {
     expect(en).toContain(">See the work<");
     expect(id).toContain("Tech Lead memutuskan");
     expect(id).toContain(">Buka keputusan<");
+    expect(en).toContain("Your turn");
   });
 
   it("the person whose turn it is opens the decision; a desk at work has no decision button", () => {

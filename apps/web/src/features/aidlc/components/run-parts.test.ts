@@ -58,8 +58,14 @@ describe("run stepper", () => {
     expect(id).toContain("Dilewati (jalur ringan)");
     expect(id).toContain("Analis Sistem");
     expect(id).toContain("Verified PR");
-    expect(en).toContain(">Round 1/2<");
-    expect(id).toContain(">Putaran 1/2<");
+    expect(en).toContain(">CI round 1 of 2<");
+    expect(id).toContain(">Putaran CI 1 dari 2<");
+  });
+  it("a counter only on the step at work or once a round was used, never 0 on a done step, and never in mono", () => {
+    const { en } = both(h(RunStepper, { steps, limits }));
+    expect(en).not.toContain("Rework round 0 of 2");
+    expect(en).not.toMatch(/font-mono[^"]*"[^>]*>CI round/);
+    expect(both(h(RunStepper, { steps, limits: { ...limits, rework: { used: 1, max: 2 } } })).en).toContain(">Rework round 1 of 2<");
   });
   it("mini: step N of 10 and the step's name", () => {
     expect(html(h(RunStepper, { steps, limits, mini: true }))).toContain("Step 6 of 10 · CI");

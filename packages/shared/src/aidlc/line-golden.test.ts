@@ -42,7 +42,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "verified": {
-    "line": "Waiting on a Tech Lead to decide G2. Last event 3 h ago.",
+    "line": "Waiting on the Tech Lead to decide whether the work goes into the app. Last event 3 h ago.",
     "card": null
   },
   "merged": {
@@ -78,7 +78,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "verified escalated": {
-    "line": "Waiting on a Tech Lead to decide G2. Escalated: the Project Admin may decide too. Last event 3 h ago.",
+    "line": "Waiting on the Tech Lead to decide whether the work goes into the app. Escalated: the Project Admin may decide too. Last event 3 h ago.",
     "card": null
   },
   "rejected closed": {

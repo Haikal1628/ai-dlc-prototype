@@ -254,6 +254,8 @@ export const AIDLC_RUNS = (space: string): TableDef<{ stage: string }> => ({
   key: AIDLC_KEY[0], path: `${aidlcRoot(space)}/runs`,
   spec: { sorts: AIDLC_RUN_SORTS, defaultSort: "-updatedAt", filters: { stage: oneOf(["", ...STAGES], "") } },
 });
+/** Where a run lives (its space), for the run page whose address carries only the run's id (PRD 12.4). */
+export const aidlcRunPlace = (id: string) => ({ key: [...AIDLC_KEY, "place", id] as const, url: `/api/aidlc/runs/${encodeURIComponent(id)}` });
 export const aidlcRun = (space: string, id: string) => ({ key: [...AIDLC_KEY, "run", space, id] as const, url: `${aidlcRoot(space)}/runs/${encodeURIComponent(id)}` });
 /** A run's events in log order, 100 a page (the API's largest page). */
 export const aidlcEvents = (space: string, id: string, page = 1) => ({

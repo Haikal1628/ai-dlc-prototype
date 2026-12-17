@@ -6,7 +6,7 @@ import type { RunState, Viewer } from "@starterkit/shared/aidlc/run";
 import { Engine } from "../src/engine";
 import { Fleet } from "../src/fleet";
 import { stubAgents, type StubScript } from "../src/stub";
-import { freshProject, SCRATCH } from "./helpers";
+import { freshProject, SCRATCH, track } from "./helpers";
 
 /**
  * Event titles from the engine's side (design ruling on W1): stub runs through a merge, a gate refusal and a queue write
@@ -30,7 +30,7 @@ async function run(name: string, script: StubScript = {}) {
   return (await e.since(id, {})).events.map((x) => x.title);
 }
 async function queued() {
-  const home = path.join(SCRATCH, "titles-fleet-home");
+  const home = track(path.join(SCRATCH, "titles-fleet-home"));
   rmSync(home, { recursive: true, force: true });
   const fleet = new Fleet({ home, agents: () => stubAgents(), cap: 1 });
   for (const p of ["a", "b"]) fleet.add(p, await freshProject(`titles-${p}`));

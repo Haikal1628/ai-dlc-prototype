@@ -50,7 +50,7 @@ function DeskButton({ desk, selected, onSelect }: { desk: Desk; selected: boolea
         <Icon icon={ICON[desk.role]} size={16} />
       </span>
       <span className="grid min-w-0 gap-0.5">
-        <span className={cn("truncate text-body-sm font-medium", quiet ? "text-fg-3" : "text-fg")}>{deskRole(t, desk)}</span>
+        <span className={cn("text-body-sm font-medium [overflow-wrap:anywhere]", quiet ? "text-fg-3" : "text-fg")}>{deskRole(t, desk)}</span>
         <span className={cn("flex min-w-0 items-center gap-1.5 text-caption", INK[desk.state])}>
           <Mark state={desk.state} />
           <span>{upper(deskStateText(t, desk))}{count ? ` · ${count}` : ""}</span>
@@ -140,7 +140,9 @@ function Panel({ desk, network, edges, now, cost, details, onSeeWork, onOpenDeci
   const deciders = all.filter((d) => d.kind === "person" && d.state === "waiting").map((d) => deskRole(t, d));
   const rows: [string, string][] = [
     [t("net.panel.from"), from.join(", ") || t("net.panel.nobody")],
-    desk.state === "stopped" && deciders.length
+    desk.state === "waiting" && desk.kind === "person"
+      ? [t("net.panel.waiting"), t("net.panel.decides", { who: deskRole(t, desk) })]
+      : desk.state === "stopped" && deciders.length
       ? [t("net.panel.waiting"), t("net.panel.decides", { who: deciders.join(", ") })]
       : [t("net.panel.to"), to.join(", ") || t("net.panel.nobody")],
     [t("net.panel.cost"), t("net.panel.costOf", { spent: usd(cost.spentUsd), cap: usd(cost.capUsd) })],
@@ -171,7 +173,7 @@ function Panel({ desk, network, edges, now, cost, details, onSeeWork, onOpenDeci
   );
 }
 
-function Legend({ parked }: { parked: number }) {
+function Legend({ parked, mine }: { parked: number; mine: boolean }) {
   const t = useT();
   const item = (mark: React.ReactNode, text: string) => <li className="flex items-center gap-1.5">{mark}{text}</li>;
   return (
@@ -180,7 +182,7 @@ function Legend({ parked }: { parked: number }) {
       <ul aria-label={t("net.legend.label")} className="m-0 flex min-w-0 list-none flex-wrap items-center gap-x-4 gap-y-1 p-0">
         {item(<Mark state="done" />, t("net.legend.done"))}
         {item(<Mark state="working" />, t("net.legend.working"))}
-        {item(<Mark state="waiting" />, t("net.legend.waiting"))}
+        {item(<Mark state="waiting" />, t(mine ? "net.legend.waiting" : "net.legend.waitingOn"))}
         {item(<span aria-hidden="true" className="w-4 border-t border-dashed border-line-strong" />, t("net.legend.todo"))}
         {item(<span aria-hidden="true" className="size-2.5 rounded-xs border border-dashed border-line-strong" />, t("net.legend.unassigned"))}
       </ul>
@@ -221,7 +223,7 @@ export function NetworkView({ network, now, cost, parked, details = {}, initial,
         </div>
         {desk && <div className="w-64 shrink-0"><Panel desk={desk} network={network} edges={edges} now={now} cost={cost} details={details} onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} /></div>}
       </div>
-      <Legend parked={parked} />
+      <Legend parked={parked} mine={all.some((d) => d.mine)} />
     </section>
   );
 }

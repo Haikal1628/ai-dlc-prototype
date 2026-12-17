@@ -20,6 +20,7 @@ import {
   mappingsList, mappingExecutions, adminBindings, reportSends, reportDestinations, reportTemplates, reportFiles, reportConfigurations, reportDatasets, reportFile, reportTemplate, reportVersion,
   NOTIFICATION_SUMMARY, NOTIFICATION_PREFERENCES,
   APPROVAL_TRIGGERS, approvalRequest, APPROVALS, WORKFLOW_OPTIONS, WORKFLOWS, workflowDetail,
+  aidlcEvents, aidlcHome, aidlcProject, aidlcRun, aidlcRunPlace,
   ACTIVITY, AUTH_LOG, activityEntry, CONNECTOR_CALLS, CONNECTOR_OPTIONS, connectorDetail, CONNECTORS, dashboardRead, ME_KEY, MY_DEVICES, MY_SESSIONS, PERMISSIONS_TABLE, projectDetail, PROJECTS, roleKey, roleOptions, roleUrl, ROLES,
   SPACE_MEMBERS, spaceDetail, spaceOptions, SUPERADMINS, type TableDef, userDetail as userDetailQuery, userDevices as userDevicesQuery, USERS,
   userSessions as userSessionsTable, userSpaces as userSpacesQuery,
@@ -65,6 +66,11 @@ export const reads = {
   reportDestinations: (space:string, sp:URLSearchParams) => table(reportDestinations(space),sp,ReportDestinationListQuery),
   reportTemplates: (space: string, sp: URLSearchParams) => table(reportTemplates(space), sp, ReportTemplateListQuery),
   reportFiles: (space: string, sp: URLSearchParams) => table(reportFiles(space), sp, ReportFileListQuery),
+  aidlcHome: (): Read => ({ key: aidlcHome().key, path: aidlcHome().url }),
+  aidlcRunPlace: (id: string): Read => ({ key: aidlcRunPlace(id).key, path: aidlcRunPlace(id).url }),
+  aidlcProject: (space: string): Read => ({ key: aidlcProject(space).key, path: aidlcProject(space).url }),
+  aidlcRun: (space: string, id: string): Read => ({ key: aidlcRun(space, id).key, path: aidlcRun(space, id).url }),
+  aidlcEvents: (space: string, id: string): Read => ({ key: aidlcEvents(space, id, 1).key, path: aidlcEvents(space, id, 1).url }),
   notificationSummary: (): Read => ({ key: NOTIFICATION_SUMMARY.key, path: NOTIFICATION_SUMMARY.url }),
   notificationPreferences: (): Read => ({ key: NOTIFICATION_PREFERENCES.key, path: NOTIFICATION_PREFERENCES.url }),
   dashboard: (sp = new URLSearchParams()): Read => dashboardRead(sp),
@@ -131,4 +137,16 @@ export async function Prefetch({ reads, children }: { reads: readonly Read[]; ch
   const s = await getSession();
   const state = s.token && s.csrf ? await prefetchState(s.token, list, { headers: await headers() }) : undefined;
   return <Hydrate state={state}>{children}</Hydrate>;
+}
+
+/**
+ * The run page's reads (PRD 12.4): its address carries only the run's id, so where it lives is asked first; then the run
+ * and its first page of events in that space. A run the caller can't see reads only the place (its 404 is the screen's).
+ */
+export async function aidlcRunReads(id: string): Promise<Read[]> {
+  const place = reads.aidlcRunPlace(id);
+  const s = await getSession();
+  const at = s.token && s.csrf ? await backendJson<{ spaceId: string }>(v1Path(place.path!)!, { token: s.token, req: { headers: await headers() } }) : null;
+  const space = at?.status === 200 ? at.data!.spaceId : null;
+  return space ? [place, reads.aidlcRun(space, id), reads.aidlcProject(space), reads.aidlcEvents(space, id)] : [place];
 }

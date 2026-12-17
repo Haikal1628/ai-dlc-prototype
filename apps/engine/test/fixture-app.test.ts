@@ -9,14 +9,14 @@ import { createAppFixture } from "../src/fixture";
 import { git } from "../src/git";
 import { readProject } from "../src/project";
 import { stubAgents } from "../src/stub";
-import { SCRATCH } from "./helpers";
+import { SCRATCH, track } from "./helpers";
 
 /** E5.5: a realistic target (API, UI, shared types, unit tests, locked acceptance tests) for the E5.6 runs. */
 setDefaultTimeout(120_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 let n = 0;
 async function fresh() {
-  const dir = path.join(SCRATCH, `app-${process.pid}-${n++}`);
+  const dir = track(path.join(SCRATCH, `app-${process.pid}-${n++}`));
   rmSync(dir, { recursive: true, force: true });
   await createAppFixture(dir);
   return dir;

@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import { ListScreen } from "@/features/aidlc/list-screen";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "AI-DLC · Requests" };
-
+/** The prototype's request list page: PRD 12.4 folds it into Home. Kept as a redirect so old links still land. */
 export default function Page() {
-  return <ListScreen />;
+  redirect("/aidlc");
 }

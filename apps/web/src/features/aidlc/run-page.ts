@@ -1,0 +1,30 @@
+import type { AidlcDecisionBody } from "@starterkit/shared/contracts/aidlc";
+import type { Actor, RunState } from "@starterkit/shared/aidlc/run";
+import type { Gate } from "./localize";
+
+/** The decision a run waits on, by its stage; none while a decision's git effect is being applied. */
+export function gateOf(r: RunState): Gate | null {
+  if (r.applying) return null;
+  return r.stage === "g1" ? "g1" : r.stage === "verified" ? "g2" : r.stage === "needsInput" ? "answer" : r.stage === "parked" ? "parked" : null;
+}
+
+/** What the Decision card's press sends: G1 bound to the plan version, G2 to the reviewed commit; null when that is missing. */
+export function decisionBody(r: RunState, gate: Gate, choice: string, reason: string): AidlcDecisionBody | null {
+  if (gate === "g1") return r.baselineVersion ? { gate, choice: choice as "approve", reason, version: r.baselineVersion } : null;
+  if (gate === "g2") return r.reviewSha ? { gate, choice: choice as "approve", reason, sha: r.reviewSha } : null;
+  if (gate === "answer") return { gate, answer: reason };
+  return { gate, choice: choice as "resume", reason };
+}
+
+/** Which of the card's buttons shows pending: a question's option by its text, a typed answer as "answer", else the choice. */
+export function pendingKey(r: RunState, gate: Gate, choice: string, reason: string): string {
+  if (gate !== "answer") return choice;
+  return r.question?.options.includes(reason) ? reason : "answer";
+}
+
+/** "See the work" on a desk opens the Activity of whoever works there (the live coding view comes later, PRD 12.11). */
+const DESK_ACTOR: Record<string, Actor> = { owner: "Owner", planner: "Planner", builder: "Builder", ci: "CI", qa: "QA", verified: "Orchestrator", approver: "Approver" };
+export const deskActor = (desk: string): Actor | null => DESK_ACTOR[desk] ?? null;
+
+/** An event's person as the API stores it can be a user id; the events carry no names yet, so an id is never shown. */
+export const personName = (p?: string): string | undefined => (p && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(p) ? p : undefined);

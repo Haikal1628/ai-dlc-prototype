@@ -32,7 +32,7 @@ describe("/aidlc/parts preview", () => {
 
   it("English shows the same English sentences the shared rules write", () => {
     const en = page("en");
-    expect(en).toContain("Waiting on a Tech Lead to decide G2.");
+    expect(en).toContain("Waiting on the Tech Lead to decide whether the work goes into the app.");
     expect(en).not.toContain("approval so far");
     expect(en).toContain("Reworks 2 of 2, replans 1 of 1; none left.");
   });

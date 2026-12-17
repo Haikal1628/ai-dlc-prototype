@@ -1,0 +1,81 @@
+"use client";
+import { EmptyState, Notice, Panel } from "@starterkit/ui/ds";
+import { useDelayedFlag } from "@starterkit/ui/motion";
+import { Button } from "@starterkit/ui/ui/button";
+import { Icon } from "@starterkit/ui/ui/icon";
+import { FolderIcon, RefreshIcon } from "@starterkit/ui/ui/icons";
+import type { ProjectRole } from "@starterkit/shared/aidlc/members";
+import { LoadingShape } from "@/components/route-skeleton";
+import { PageHeader } from "@/components/shell/page-header";
+import { NeedsActionCard, ProjectCard } from "./components/cards";
+import { HomeTiles } from "./components/home-tiles";
+import { emptyNeedsAction } from "./help";
+import { useT } from "./i18n/lang";
+import { AIDLC_HOME_SHAPE } from "./shapes";
+import { useAidlcHome } from "./use-aidlc";
+
+/** The run page of a decision, opened at its Decision card (PRD 12.4: one press opens the card). */
+export const decisionHref = (runId: string) => `/aidlc/requests/${encodeURIComponent(runId)}#decision`;
+
+/**
+ * Home (PRD 12.4, FR-UI-24): what needs the viewer first, then the tiles and their projects, across every space where they
+ * hold aidlc.view. Five states: the loading shape (after 150 ms), a failure with a retry, the last data under a stale
+ * notice, an empty Needs your action that says what would appear there for each role the viewer holds, and the data.
+ */
+export function AidlcHomeScreen() {
+  const t = useT();
+  const q = useAidlcHome();
+  const skeleton = useDelayedFlag(!q.data && !q.error);
+  const header = <PageHeader title={t("home.title")} description={t("home.description")} />;
+  if (q.error && !q.data) {
+    return (
+      <div className="grid gap-section">
+        {header}
+        <Panel>
+          <div className="grid justify-items-start gap-3">
+            <p role="alert" className="m-0 text-body text-fg">{t("home.loadFailed")}</p>
+            <Button variant="secondary" onClick={() => void q.refetch()}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>
+          </div>
+        </Panel>
+      </div>
+    );
+  }
+  const h = q.data;
+  if (!h || skeleton) return <LoadingShape sections={AIDLC_HOME_SHAPE} shown={skeleton} />;
+  const budget = h.tiles.budget;
+  const working = Object.values(h.tiles.runningByStage).reduce((n, x) => n + x, 0);
+  const roles = [...new Set(h.projects.flatMap((p) => p.roles))] as ProjectRole[];
+  return (
+    <div className="grid gap-section">
+      {header}
+      {q.error && <Notice tone="warn" live>{t("data.stale")}</Notice>}
+      <HomeTiles waitingForYou={h.needsAction.total} working={working} spentTodayUsd={budget.shown ? budget.spentTodayUsd : null}
+        spentNote={q.words?.budget.text} overDayCap={budget.shown && budget.over} />
+      <Panel title={t("home.needs")}>
+        {h.needsAction.items.length
+          ? (
+            <div className="grid gap-3 xl:grid-cols-2">
+              {h.needsAction.items.map((c) => (
+                <NeedsActionCard key={`${c.runId}-${c.gate}`} href={decisionHref(c.runId)} number={c.number} title={c.title} project={c.projectName}
+                  gate={c.gate === "answer" ? "question" : c.gate} waitedMs={c.waitingMs} />
+              ))}
+            </div>
+          )
+          : (
+            <ul data-slot="needs-empty" className="m-0 grid list-none gap-1 p-0 text-body-sm text-fg-2">
+              {emptyNeedsAction(t, roles).map((line) => <li key={line}>{line}</li>)}
+            </ul>
+          )}
+      </Panel>
+      <Panel title={t("home.projects")}>
+        {h.projects.length
+          ? (
+            <div className="grid gap-3 xl:grid-cols-3">
+              {h.projects.map((p) => <ProjectCard key={p.id} name={p.name} waiting={p.waiting} working={p.running} killed={p.killed} overDayCap={p.overDayCap} />)}
+            </div>
+          )
+          : <EmptyState icon={FolderIcon} title={t("home.projects")} description={t("home.projectsEmpty")} />}
+      </Panel>
+    </div>
+  );
+}
