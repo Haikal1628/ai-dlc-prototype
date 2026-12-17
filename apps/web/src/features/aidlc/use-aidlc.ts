@@ -1,10 +1,11 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useState } from "react";
-import type { AidlcDecisionBody, AidlcEventDto, AidlcHomeDto, AidlcProjectDto, AidlcRunDetailDto, AidlcRunPlaceDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcDecisionBody, AidlcEventDto, AidlcHomeDto, AidlcProjectDto, AidlcProjectPlaceDto, AidlcRunDetailDto, AidlcRunPlaceDto, AidlcRunRowDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
+import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import type { Page } from "@starterkit/shared/contracts/common";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
-import { AIDLC_KEY, aidlcEvents, aidlcHome, aidlcProject, aidlcRun, aidlcRunPlace } from "@/lib/shared/queries";
+import { AIDLC_KEY, aidlcBoardColumn, aidlcEvents, aidlcHome, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, spaceMemberFaces } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
 import { errorWords, homeWords, runWords, type Words } from "./localize";
 
@@ -27,6 +28,24 @@ export function useAidlcHome(projectId?: string) {
 export function useAidlcProject(space: string) {
   const { key, url } = aidlcProject(space);
   return useQuery({ queryKey: key, queryFn: () => api<AidlcProjectDto>(url), retry: retryUnlessNotFound });
+}
+
+/** Where a project lives (its space), for the project page's address (PRD 12.4). A 404 is final. */
+export function useAidlcProjectPlace(id: string) {
+  const { key, url } = aidlcProjectPlace(id);
+  return useQuery({ queryKey: key, queryFn: () => api<AidlcProjectPlaceDto>(url), retry: retryUnlessNotFound, staleTime: Infinity });
+}
+
+/** One board column's page of runs (PRD 12.4: the board of a project); paging keeps the cards shown meanwhile. */
+export function useAidlcBoardColumn(space: string, stages: readonly string[], page: number) {
+  const { key, url } = aidlcBoardColumn(space, stages, page);
+  return useQuery({ queryKey: key, queryFn: () => api<Page<AidlcRunRowDto>>(url), placeholderData: (prev) => prev });
+}
+
+/** The first 15 members of the project's space by name, with the total: the faces in the project's header. */
+export function useAidlcMemberFaces(space: string) {
+  const { key, url } = spaceMemberFaces(space);
+  return useQuery({ queryKey: key, queryFn: () => api<Page<SpaceMemberDto>>(url) });
 }
 
 /** Where a run lives (its space), for the run page's address (PRD 12.4). A 404 is final: unknown, or not the caller's to see. */

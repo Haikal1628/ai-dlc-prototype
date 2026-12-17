@@ -160,6 +160,8 @@ describe("runs and events", () => {
     await withRuns();
     const both = await json(await call("GET", `${f.base}/runs?stage=g1,intake&sort=number`, { token: f.token.obi }));
     expect(both.items.map((r: { number: number }) => r.number)).toEqual([1, 2]);
+    // The board's Planner column asks for a stage with a capital (needsInput, run.ts STAGES).
+    expect((await call("GET", `${f.base}/runs?stage=planning,needsInput`, { token: f.token.obi })).status).toBe(200);
     expect((await call("GET", `${f.base}/runs?stage=g1,,ci`)).status).toBe(400);
     expect((await call("GET", `${f.base}/runs?stage=${"a,".repeat(8)}a`)).status).toBe(400);
   });

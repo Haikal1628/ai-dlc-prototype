@@ -55,7 +55,7 @@ export const KillSwitchBody = z.strictObject({ on: z.boolean(), reason: z.string
 export type KillSwitchBody = z.infer<typeof KillSwitchBody>;
 
 /** `stage`: one stage, or up to eight separated by commas (the board's "Build and CI" column is `building,ci`). */
-export const AidlcRunListQuery = ListQuery.extend({ sort: sortParam(["number", "updatedAt"]), stage: z.string().regex(/^[a-z0-9]+(,[a-z0-9]+){0,7}$/).max(160).optional() });
+export const AidlcRunListQuery = ListQuery.extend({ sort: sortParam(["number", "updatedAt"]), stage: z.string().regex(/^[a-zA-Z0-9]+(,[a-zA-Z0-9]+){0,7}$/).max(160).optional() });
 export type AidlcRunListQuery = z.infer<typeof AidlcRunListQuery>;
 
 /** Where a run comes from: Simulation (stub agents), Live (Claude Code) or Recorded run (an imported log, read-only). */

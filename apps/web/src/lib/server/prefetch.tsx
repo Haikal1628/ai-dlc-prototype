@@ -8,6 +8,7 @@ import { Hydrate } from "@/lib/client/hydrate";
 import { ApprovalListQuery } from "@starterkit/shared/contracts/approvals";
 import { ActivityQuery, AuthLogQuery } from "@starterkit/shared/contracts/audit";
 import { MappingListQuery, MappingExecutionListQuery } from "@starterkit/shared/contracts/mappings";
+import { AidlcRunListQuery } from "@starterkit/shared/contracts/aidlc";
 import { ConnectorBindingListQuery, CallListQuery, ConnectorListQuery } from "@starterkit/shared/contracts/integrations";
 import { ReportSendListQuery, ReportDestinationListQuery, ReportFileListQuery, ReportTemplateListQuery } from "@starterkit/shared/contracts/reports";
 import { SessionListQuery } from "@starterkit/shared/contracts/me";
@@ -20,7 +21,7 @@ import {
   mappingsList, mappingExecutions, adminBindings, reportSends, reportDestinations, reportTemplates, reportFiles, reportConfigurations, reportDatasets, reportFile, reportTemplate, reportVersion,
   NOTIFICATION_SUMMARY, NOTIFICATION_PREFERENCES,
   APPROVAL_TRIGGERS, approvalRequest, APPROVALS, WORKFLOW_OPTIONS, WORKFLOWS, workflowDetail,
-  aidlcEvents, aidlcHome, aidlcProject, aidlcRun, aidlcRunPlace,
+  AIDLC_RUNS, aidlcBoardColumn, aidlcEvents, aidlcHome, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, spaceMemberFaces,
   ACTIVITY, AUTH_LOG, activityEntry, CONNECTOR_CALLS, CONNECTOR_OPTIONS, connectorDetail, CONNECTORS, dashboardRead, ME_KEY, MY_DEVICES, MY_SESSIONS, PERMISSIONS_TABLE, projectDetail, PROJECTS, roleKey, roleOptions, roleUrl, ROLES,
   SPACE_MEMBERS, spaceDetail, spaceOptions, SUPERADMINS, type TableDef, userDetail as userDetailQuery, userDevices as userDevicesQuery, USERS,
   userSessions as userSessionsTable, userSpaces as userSpacesQuery,
@@ -145,8 +146,31 @@ export async function Prefetch({ reads, children }: { reads: readonly Read[]; ch
  */
 export async function aidlcRunReads(id: string): Promise<Read[]> {
   const place = reads.aidlcRunPlace(id);
+  const space = await placeOf(place);
+  return space ? [place, reads.aidlcRun(space, id), reads.aidlcProject(space), reads.aidlcEvents(space, id)] : [place];
+}
+
+async function placeOf(place: Read): Promise<string | null> {
   const s = await getSession();
   const at = s.token && s.csrf ? await backendJson<{ spaceId: string }>(v1Path(place.path!)!, { token: s.token, req: { headers: await headers() } }) : null;
-  const space = at?.status === 200 ? at.data!.spaceId : null;
-  return space ? [place, reads.aidlcRun(space, id), reads.aidlcProject(space), reads.aidlcEvents(space, id)] : [place];
+  return at?.status === 200 ? at.data!.spaceId : null;
+}
+
+/**
+ * The project page's reads (PRD 12.4 Project): where the project lives first, then the project, its member faces and the
+ * open tab's first page (the runs table, or each board column's first page). A project the caller can't see reads only
+ * the place. Also answers the space, for the page's space capability check.
+ */
+export async function aidlcProjectReads(id: string, sp: URLSearchParams, columns: readonly (readonly string[])[]): Promise<{ reads: Read[]; space: string | null }> {
+  const place: Read = { key: aidlcProjectPlace(id).key, path: aidlcProjectPlace(id).url };
+  const space = await placeOf(place);
+  if (!space) return { reads: [place], space };
+  const faces = spaceMemberFaces(space);
+  const tab = sp.get("tab");
+  const runs = !tab || tab === "runs"
+    ? sp.get("view") === "board"
+      ? columns.map((c) => ({ key: aidlcBoardColumn(space, c).key, path: aidlcBoardColumn(space, c).url }))
+      : [table(AIDLC_RUNS(space), sp, AidlcRunListQuery)]
+    : [];
+  return { reads: [place, reads.aidlcProject(space), { key: faces.key, path: faces.url }, ...runs], space };
 }

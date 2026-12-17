@@ -126,6 +126,10 @@ export const SPACE_MEMBERS = (id: string): TableDef<{ q: string }> => ({ key: SP
 export const userSpaces = (userId: string) => ({
   key: [...SPACES_KEY, "user", userId] as const, url: `/api/users/${encodeURIComponent(userId)}/spaces?pageSize=100`,
 });
+/** The first 15 members of a space by name, with the total: the faces in an AI-DLC project's header (PRD 12.4). */
+export const spaceMemberFaces = (id: string) => ({
+  key: [...SPACES_KEY, "faces", id] as const, url: `/api/spaces/${encodeURIComponent(id)}/members?pageSize=15&sort=name`,
+});
 /** Add-member picker: one page of 100 users (name A–Z), or those matching `q`, each flagged when already a member. */
 export const spaceCandidates = (id: string, q = "") => ({
   key: [...SPACES_KEY, "candidates", id, q] as const,
@@ -250,9 +254,18 @@ export const aidlcHome = (projectId?: string) => ({
 });
 export const aidlcProject = (space: string) => ({ key: [...AIDLC_KEY, "project", space] as const, url: `${aidlcRoot(space)}/project` });
 export const AIDLC_RUN_SORTS = ["number", "updatedAt"] as const;
-export const AIDLC_RUNS = (space: string): TableDef<{ stage: string }> => ({
+export const AIDLC_RUNS = (space: string): TableDef<{ stage: string; q: string }> => ({
   key: AIDLC_KEY[0], path: `${aidlcRoot(space)}/runs`,
-  spec: { sorts: AIDLC_RUN_SORTS, defaultSort: "-updatedAt", filters: { stage: oneOf(["", ...STAGES], "") } },
+  spec: { sorts: AIDLC_RUN_SORTS, defaultSort: "-updatedAt", search: ["q"], filters: { stage: oneOf(["", ...STAGES], ""), q: text(200) } },
+  // The project page's tab and Table or Board choice ride in the same URL; the table keeps them when it changes.
+  transient: ["tab", "view"],
+});
+/** Where a project lives (its space), for the project page whose address carries only the project's id (PRD 12.4). */
+export const aidlcProjectPlace = (id: string) => ({ key: [...AIDLC_KEY, "projectPlace", id] as const, url: `/api/aidlc/projects/${encodeURIComponent(id)}` });
+/** One column of the project's board: the runs in its stages, newest change first, one page of 15 (never unbounded). */
+export const aidlcBoardColumn = (space: string, stages: readonly string[], page = 1) => ({
+  key: [...AIDLC_KEY, "board", space, stages.join(","), page] as const,
+  url: `${aidlcRoot(space)}/runs?${new URLSearchParams({ page: String(page), pageSize: "15", sort: "-updatedAt", stage: stages.join(",") })}`,
 });
 /** Where a run lives (its space), for the run page whose address carries only the run's id (PRD 12.4). */
 export const aidlcRunPlace = (id: string) => ({ key: [...AIDLC_KEY, "place", id] as const, url: `/api/aidlc/runs/${encodeURIComponent(id)}` });

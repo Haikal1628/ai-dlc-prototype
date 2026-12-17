@@ -59,5 +59,15 @@ describe("AI-DLC reads (DEC-066)", () => {
     expect(t.spec.defaultSort).toBe("-updatedAt");
     expect(t.spec.filters.stage("parked")).toBe("parked");
     expect(t.spec.filters.stage("nonsense")).toBe("");
+    expect(t.spec.search).toEqual(["q"]);
+    expect(t.spec.filters.q("login")).toBe("login");
+    expect(t.transient).toEqual(["tab", "view"]);
+  });
+  it("the project page finds its space by the project's id; a board column is one paged read of its stages", () => {
+    expect(q.aidlcProjectPlace(R)).toEqual({ key: ["aidlc", "projectPlace", R], url: `/api/aidlc/projects/${R}` });
+    expect(q.aidlcBoardColumn(S, ["building", "ci"], 2)).toEqual({
+      key: ["aidlc", "board", S, "building,ci", 2],
+      url: `/api/spaces/${S}/aidlc/runs?page=2&pageSize=15&sort=-updatedAt&stage=building%2Cci`,
+    });
   });
 });

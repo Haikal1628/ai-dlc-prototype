@@ -13,7 +13,7 @@ import { useAidlcHome } from "./use-aidlc";
 
 /**
  * The caller's AI-DLC projects (PRD 12.4 Project, the sidebar's Projects): every project in a space where they hold
- * aidlc.view, from Home's read (the same data, the same cards). Five states like Home. The project page comes in step 2.
+ * aidlc.view, from Home's read (the same data, the same cards). Five states like Home.
  */
 export function AidlcProjectsScreen() {
   const t = useT();
@@ -43,7 +43,7 @@ export function AidlcProjectsScreen() {
         {h.projects.length
           ? (
             <div className="grid gap-3 xl:grid-cols-3">
-              {h.projects.map((p) => <ProjectCard key={p.id} name={p.name} waiting={p.waiting} working={p.running} killed={p.killed} overDayCap={p.overDayCap} />)}
+              {h.projects.map((p) => <ProjectCard key={p.id} href={`/aidlc/projects/${encodeURIComponent(p.id)}`} name={p.name} waiting={p.waiting} working={p.running} killed={p.killed} overDayCap={p.overDayCap} />)}
             </div>
           )
           : <EmptyState icon={FolderIcon} title={t("home.projects")} description={t("home.projectsEmpty")} />}
