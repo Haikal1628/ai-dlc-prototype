@@ -20,7 +20,7 @@ export function FoundationsSections() {
 }
 
 const SURFACES = [
-  { name: "bg", cls: "bg-bg" }, { name: "sheet", cls: "bg-sheet" }, { name: "tray", cls: "bg-tray" }, { name: "card", cls: "bg-card" },
+  { name: "bg", cls: "bg-bg" }, { name: "sheet", cls: "bg-sheet" }, { name: "canvas", cls: "bg-canvas" }, { name: "tray", cls: "bg-tray" }, { name: "card", cls: "bg-card" },
   { name: "inset", cls: "bg-inset" }, { name: "raised", cls: "bg-raised" },
 ] as const;
 const COLOURS = [

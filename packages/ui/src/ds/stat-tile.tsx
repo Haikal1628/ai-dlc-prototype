@@ -34,15 +34,16 @@ export function fitStat(value: string, force = false): { shown: string; exact: s
  */
 export type Delta = { text: string; direction: DeltaDirection; good: "up" | "down" | null };
 
-const PILL = { good: "bg-healthy-soft text-healthy-ink", bad: "bg-down-soft text-down-ink", neutral: "bg-tray text-fg-2" } as const;
+/** The change as coloured text (decision 33: never a pill); the ink tokens hold 4.5:1 on the card. */
+const CHANGE = { good: "text-healthy-ink", bad: "text-down-ink", neutral: "text-fg-2" } as const;
 
 /**
- * KPI tray (spec §5.5): one tray, tiles side by side with a 4 px gap, always filling the row (4 or 3 equal tiles
- * at ≥ 1024, 2 per row below). Tiles enter staggered (CSS, 35 ms per tile).
+ * KPI row (spec §5.5, decision 33): the tiles side by side on the canvas, no tray, always filling the row (4 or 3 equal
+ * tiles at ≥ 1024, 2 per row below). Tiles rise staggered (CSS, 35 ms per tile).
  */
 export function StatTiles({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div data-slot="kpi-tray" className={cn("stagger-children grid grid-cols-2 gap-tray rounded-xl border border-line bg-tray p-tray lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none", className)}>
+    <div data-slot="kpi-tray" className={cn("stagger-children grid grid-cols-2 gap-4 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none", className)}>
       {children}
     </div>
   );
@@ -71,18 +72,12 @@ export function StatTile({ label, value, unit, delta, caption: captionProp, tren
   const Root = onSelect ? "button" : "div";
   return (
     <Root data-slot="stat-tile" {...(onSelect ? { type: "button" as const, onClick: onSelect, "aria-pressed": !!selected } : {})}
-      className={cn("flex min-h-26 min-w-0 flex-col gap-2.5 rounded-lg border bg-card p-4 text-left",
-        selected ? "border-primary" : "border-line",
+      className={cn("flex min-h-26 min-w-0 flex-col gap-2.5 rounded-xl bg-card p-5 text-left shadow-card",
+        selected && "ring-2 ring-primary",
         onSelect && "card-lift cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-primary")}>
       <div className="flex min-w-0 items-start gap-2 text-body-sm text-fg-2">
         {icon && <Icon icon={icon} className="mt-0.5 size-4 shrink-0 text-fg-3" />}
-        {/* a label beside a change pill in a narrow tile wraps to a second line rather than losing its words (24 Nov) */}
         <span className="line-clamp-2 min-w-0 break-words" title={label}>{label}</span>
-        {pill && (
-          <span className={cn("-my-0.5 ml-auto inline-flex h-5 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-label", PILL[tone])}>
-            {arrow && <Icon icon={arrow} className="size-3" />}{pill}
-          </span>
-        )}
       </div>
       <StatValue value={value} unit={unit} tween={tween} nested={!!onSelect} />
       {progress != null && (
@@ -90,7 +85,12 @@ export function StatTile({ label, value, unit, delta, caption: captionProp, tren
           <span className="striped block h-full rounded-full bg-primary" style={{ width: `${clampRatio(progress) * 100}%` }} />
         </span>
       )}
-      {caption && <span className="text-caption text-fg-3">{caption}</span>}
+      {(pill || caption) && (
+        <span className="text-caption text-fg-3">
+          {pill && <span className={cn("inline-flex items-center gap-0.5 font-medium", CHANGE[tone])}>{arrow && <Icon icon={arrow} className="size-3" />}{pill}</span>}
+          {pill && caption ? ` ${caption}` : caption}
+        </span>
+      )}
       {trend && <div className="mt-auto h-7">{trend}</div>}
     </Root>
   );

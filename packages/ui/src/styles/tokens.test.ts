@@ -222,6 +222,12 @@ describe.each([["light", false], ["dark", true]] as const)("tokens (%s)", (name,
     expect(new Set([t.bg, t.sheet, t.tray]).size).toBe(3);
     expect(t.card).not.toBe(t.tray);
   });
+  // Decision 33: the shell (sidebar, top bar) on the sheet, the content on a soft blue-grey canvas, cards on it.
+  it("canvas (decision 33): the content area under the cards, soft blue-grey in light; a card reads on it ≥ 1.1:1 and it reads against the shell's sheet", () => {
+    if (!dark) expect(t.canvas).toBe("#eef1f8");
+    expect(contrast(t.canvas!, t.card!), "card on canvas").toBeGreaterThanOrEqual(1.1);
+    expect(contrast(t.canvas!, t.sheet!), "canvas against the sheet").toBeGreaterThanOrEqual(1.05);
+  });
 });
 
 describe("invalid field fill (base.css: --invalid-wash of Down over the card)", () => {
@@ -283,6 +289,8 @@ describe("affectUI look on the shared components (design-system.md §3.7)", () =
   it("radius scale: md 10, lg 16, xl 20; xs, sm, tick, ctl, full unchanged; xl − tray padding = lg", () => {
     const px = (name: string) => Number(new RegExp(`--radius-${name}: (\\d+)px;`).exec(BASE)?.[1]);
     expect(["xs", "sm", "md", "tick", "ctl", "lg", "xl", "full"].map(px)).toEqual([4, 6, 10, 2, 10, 16, 20, 9999]);
+    // decision 33: the canvas's rounded top-left corner, where it meets the sidebar and the top bar
+    expect(px("canvas")).toBe(28);
     expect(px("xl") - Number(/--spacing-tray: (\d+)px;/.exec(BASE)?.[1])).toBe(px("lg"));
   });
   it("spacing scale (audit 2 A1-A5, golden rhythm 2026-11-28): card 16, panels 21 apart, list items 13, expanded row 12 / 16 / 16, dialog end 16; base.css spacing = tokens.css gap", () => {

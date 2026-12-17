@@ -1,15 +1,17 @@
 import type { ReactNode } from "react";
 import { cn } from "../lib/cn";
 
-/** Shared tray/card geometry, also usable by error boundaries without interactive panel dependencies. No `children` = the header alone, no card. */
+/**
+ * Shared card geometry (decision 33), also usable by error boundaries without interactive panel dependencies: one white
+ * card on the canvas, radius 20, no border, the thin card shadow (none in dark). No `children` = the header alone.
+ * `cards` = no card of its own: the header and the caller's cards sit on the canvas.
+ */
 export function CardSurface({ children, header, footer, className, bodyClassName, flush, cards }: {
   children?: ReactNode; header?: ReactNode; footer?: ReactNode; className?: string; bodyClassName?: string; flush?: boolean; cards?: boolean;
 }) {
-  return <section className={cn("flex min-w-0 flex-col rounded-xl border border-line bg-tray p-tray", className)}>
-    {header}
-    {/* cards on the tray: 16 from its edge (tray 4 + 12), the caller's gap-list between them (audit 2 B7) */}
-    {children === undefined ? null : cards ? <div className={cn("min-w-0 flex-1 px-3 pb-3", !header && "pt-3", bodyClassName)}>{children}</div> :
-      <div className={cn("min-w-0 flex-1 rounded-lg border border-line bg-card", flush ? "overflow-clip" : "p-card", bodyClassName)}>{children}</div>}
-    {footer}
-  </section>;
+  const body = children === undefined ? null
+    : cards ? <div className={cn("min-w-0 flex-1", header && "pt-2", bodyClassName)}>{children}</div>
+    : flush ? <div className={cn("min-w-0 flex-1 overflow-clip", header ? "rounded-b-xl" : "rounded-xl", bodyClassName)}>{children}</div>
+    : <div className={cn("min-w-0 flex-1", header ? "px-card pb-card" : "p-card", bodyClassName)}>{children}</div>;
+  return <section className={cn("flex min-w-0 flex-col", !cards && "rounded-xl bg-card shadow-card", className)}>{header}{body}{footer}</section>;
 }

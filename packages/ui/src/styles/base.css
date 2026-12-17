@@ -12,6 +12,7 @@
   /* v3 surfaces, lines, ink */
   --color-bg: var(--bg);
   --color-sheet: var(--sheet);
+  --color-canvas: var(--canvas);
   --color-story: var(--story); --color-story-fg: var(--story-fg); --color-story-fg-2: var(--story-fg-2); --color-story-mute: var(--story-mute); --color-story-line: var(--story-line); --color-story-accent: var(--story-accent);
   --color-tray: var(--tray);
   --color-inset: var(--inset);
@@ -113,6 +114,7 @@
   --radius-lg: 16px;
   --radius-xl: 20px;
   --radius-full: 9999px;
+  --radius-canvas: 28px; /* decision 33: the canvas's top-left corner, where it meets the sidebar and the top bar */
 
   --shadow-xs: var(--shadow-xs);
   --shadow-sm: var(--shadow-sm);

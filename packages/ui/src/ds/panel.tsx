@@ -6,7 +6,6 @@ import { Icon, type IconData } from "../ui/icon";
 import { ChevronDownIcon } from "../ui/icons";
 import { cn } from "../lib/cn";
 import { CardSurface } from "./card-surface";
-import { CountBadge } from "./badges";
 import { type LegendItem, StatusLegend } from "./status-legend";
 import { BulkToolbar, type BulkToolbarState } from "./bulk-toolbar";
 
@@ -35,7 +34,7 @@ import { BulkToolbar, type BulkToolbarState } from "./bulk-toolbar";
 /** The heading a Panel titles itself with: h2, or h3 inside a PageZone (whose title is the h2). */
 export const PanelHeading = createContext<"h2" | "h3">("h2");
 
-export function Panel({ title, description, actions, children, flush, className, icon, count, footnote, notice, variant = "tray", tone, cards, bodyClassName, legend, toolbar, bulk, collapsible }: {
+export function Panel({ title, description, actions, children, flush, className, icon, count, footnote, notice, variant: _variant, tone, cards, bodyClassName, legend, toolbar, bulk, collapsible }: {
   title?: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode; flush?: boolean; className?: string;
   icon?: IconData; count?: number | string; footnote?: ReactNode; variant?: "tray" | "flat"; cards?: boolean; bodyClassName?: string;
   legend?: readonly LegendItem[]; toolbar?: ReactNode; tone?: "quiet";
@@ -55,10 +54,10 @@ export function Panel({ title, description, actions, children, flush, className,
   const level = useContext(PanelHeading);
   const titleClass = cn("text-title-3", quiet ? "text-fg-2" : "text-fg");
   const header = (title || actions || legend || toolbar) && (
-    <header className={cn("flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1", variant === "tray" ? "px-4 py-1.5" : "px-4 pt-3")}>
+    <header className={cn("flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1", cards ? "py-1.5" : "px-card pt-3 pb-2")}>
       {icon && <Icon icon={icon} className="size-4 shrink-0 text-fg-2" />}
       {title && (level === "h3" ? <h3 className={titleClass}>{title}</h3> : <h2 className={titleClass}>{title}</h2>)}
-      {count != null && <CountBadge inTray={variant === "tray"}>{count}</CountBadge>}
+      {count != null && <span data-slot="panel-count" className="text-body-sm text-fg-3 tabular">{count}</span>}
       {/* Phone: the description takes its own line under the title row, without the middot. Wider: it wraps inside
           its own box (from 12rem) before it pushes the actions or the legend button onto a line of their own. */}
       {description && (toolbar
@@ -70,17 +69,9 @@ export function Panel({ title, description, actions, children, flush, className,
       {(actions || legend) && <div className={cn("ml-auto flex flex-wrap items-center gap-2", toolbar && "order-1 md:order-3")}>{actions}{legend && <StatusLegend items={legend} />}</div>}
     </header>
   );
-  const shownHeader = bulk ? <BulkToolbar bulk={bulk} className={variant === "tray" ? "bg-tray" : "bg-card"}>{header}</BulkToolbar> : header;
-  const foot = footnote && <div className="px-4 pt-2 pb-1.5 text-caption text-fg-3">{footnote}</div>;
+  const shownHeader = bulk ? <BulkToolbar bulk={bulk} className="rounded-t-xl bg-card">{header}</BulkToolbar> : header;
+  const foot = footnote && <div className="px-card pt-2 pb-3 text-caption text-fg-3">{footnote}</div>;
   const content = notice ? <><div data-slot="panel-notice" className={flush && !cards ? "p-3" : "pb-3"}>{notice}</div>{children}</> : children;
-  if (variant === "flat") {
-    return (
-      <section className={cn("flex min-w-0 flex-col rounded-lg border border-line bg-card", className)}>
-        {shownHeader}
-        <div className={cn("min-w-0 flex-1", !flush && "p-card", flush && "overflow-hidden rounded-b-lg", bodyClassName)}>{content}</div>
-        {foot}
-      </section>
-    );
-  }
-  return <CardSurface header={shownHeader} footer={foot} className={cn(quiet && "bg-transparent", className)} bodyClassName={bodyClassName} flush={flush} cards={cards}>{content}</CardSurface>;
+  // decision 33: "flat" and the default are the same one card now; `variant` stays for callers that pass it.
+  return <CardSurface header={shownHeader} footer={foot} className={className} bodyClassName={bodyClassName} flush={flush} cards={cards}>{content}</CardSurface>;
 }

@@ -13,6 +13,7 @@
   /* surfaces */
   --bg: #f1f1f3;
   --sheet: #ffffff;
+  --canvas: #eef1f8; /* decision 33: the content area under the cards, soft blue-grey; the shell stays on the sheet */
   --tray: #eeeef2;
   --card: #ffffff;
   --inset: #f4f4f5;
@@ -222,6 +223,7 @@
   --auth-art-accent: #6e9efa;
   --bg: #0e0e10;
   --sheet: #151517;
+  --canvas: #0e0e10;
   --tray: #1a1a1d;
   --card: #1f1f23;
   --inset: #18181b;
