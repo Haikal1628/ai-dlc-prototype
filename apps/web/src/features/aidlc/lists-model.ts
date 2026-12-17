@@ -1,7 +1,7 @@
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import { durText } from "./components/cards";
 import type { T } from "./i18n";
-import { lineWords } from "./localize";
+import { causeWords } from "./plain-words";
 
 /** The Decisions and Requests pages (PRD 12.4, decision 0.31): what a row says, from the codes the API sends. */
 export type DecisionKind = "g1" | "g2" | "answer" | "parked";
@@ -21,7 +21,8 @@ export function aboutWords(t: T, kind: DecisionKind | string, run: RunState): st
     case "g1": return t("dec.about.g1");
     case "g2": return t("dec.about.g2");
     case "answer": return t("dec.about.answer", { text: run.question?.text ?? "" });
-    default: return lineWords(t, run).text;
+    // A stopped run says why in plain words and asks for the choice (mockup menu-lima).
+    default: return t("dec.about.parked", { cause: run.parkCause ? causeWords(t, run.parkCause) : t("plain.cause.unknown") });
   }
 }
 

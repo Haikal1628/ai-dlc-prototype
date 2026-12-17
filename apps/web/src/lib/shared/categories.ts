@@ -2,6 +2,7 @@ import { permissionLabel } from "@starterkit/shared/permissions";
 import type { CategorySlot, StatusChipProps } from "@starterkit/ui/ds";
 import { type Health, type StatusTone, toStatusTone } from "@starterkit/ui/lib/status";
 import type { Environment } from "@starterkit/shared/integrations";
+import type { Decision as DecisionKind } from "@starterkit/shared/aidlc/run";
 import type { SpaceRole } from "@starterkit/shared/spaces";
 
 /**
@@ -50,6 +51,7 @@ export const CATEGORIES = {
   role: { Superadmin: 4, Admin: 1, Viewer: "neutral" },
   spaceRole: { space_admin: "violet", maker: "teal", checker: "pink", viewer: "neutral" } satisfies Record<SpaceRole, CategorySlot>,
   environment: { dev: "neutral", prod: "violet" } satisfies Record<Environment, CategorySlot>,
+  decisionKind: { g1: "indigo", g2: "violet", answer: "brown", parked: "pink" } satisfies Record<DecisionKind, CategorySlot>,
 } as const satisfies Record<string, Record<string, CategorySlot>>;
 
 export type CategoryDomain = keyof typeof CATEGORIES;

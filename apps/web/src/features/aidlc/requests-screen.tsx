@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useMemo } from "react";
-import { steps, type RunState } from "@starterkit/shared/aidlc/run";
+import { plainLine, plainSteps } from "@starterkit/shared/aidlc/plain";
+import type { RunState } from "@starterkit/shared/aidlc/run";
 import type { AidlcRequestPage, AidlcRequestRowDto } from "@starterkit/shared/contracts/aidlc";
 import { type Column, ColumnsMenu, DataTable, FilterChecks, FilterLayout, FilterSurface, Notice, Panel, RelativeTime, Segmented, Toolbar, Truncate } from "@starterkit/ui/ds";
 import { LogIcon } from "@starterkit/ui/ui/icons";
@@ -11,10 +12,10 @@ import { errorText } from "@/lib/client/api";
 import { useTableQuery } from "@/lib/client/use-table-query";
 import { AIDLC_REQUESTS, type AidlcRequestFilters } from "@/lib/shared/queries";
 import { withCounts } from "@/lib/shared/table-state";
-import { RunStepper } from "./components/run-stepper";
+import { PlainStepper } from "./components/plain-stepper";
 import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
-import { lineWords } from "./localize";
+import { plainLineWords } from "./plain-words";
 import { useBar } from "./top-bar";
 
 type Tab = "mine" | "all";
@@ -35,10 +36,8 @@ function requestColumns(t: T): Column<AidlcRequestRowDto>[] {
         <span className="text-caption text-fg-3">{r.projectName}</span>
       </span>
     ) },
-    { key: "where", header: t("reqs.col.where"), mobile: "meta", className: "min-w-64", cell: (r) => <span className="text-body-sm text-fg-2">{lineWords(t, r.run as unknown as RunState).text}</span> },
-    { key: "step", header: t("reqs.col.step"), mobile: "meta", className: "min-w-40", cell: (r) => (r.source === "recorded"
-      ? <span className="text-body-sm text-fg-3">{t("source.recorded")}</span>
-      : <RunStepper steps={steps(r.run as unknown as RunState)} limits={r.limits} mini />) },
+    { key: "where", header: t("reqs.col.where"), mobile: "meta", className: "min-w-64", cell: (r) => <span className="text-body-sm text-fg-2">{plainLineWords(t, plainLine(r.run as unknown as RunState), r.waitingFor, r.decidedBy)}</span> },
+    { key: "step", header: t("reqs.col.step"), mobile: "meta", className: "min-w-40", cell: (r) => <PlainStepper t={t} steps={plainSteps(r.run as unknown as RunState)} /> },
     { key: "by", header: t("reqs.col.by"), mobile: "hidden", cell: (r) => <span className="text-body-sm text-fg">{r.requesterName ?? (USER_ID.test(r.requester) ? t("reqs.unknownPerson") : r.requester)}</span> },
     { key: "updatedAt", header: t("reqs.col.updated"), sortable: true, mobile: "hidden", cell: (r) => <RelativeTime at={Date.parse(r.updatedAt)} /> },
   ];

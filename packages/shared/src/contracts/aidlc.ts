@@ -191,6 +191,13 @@ export const AidlcRequestRowDto = AidlcRunRowDto.extend({
   spaceId: z.uuid(), projectId: z.uuid(), projectName: z.string(),
   /** The requester's display name; null when the account is gone. */
   requesterName: z.string().nullable(),
+  /**
+   * Who decides now, for the plain status sentence (PRD 12.4): `you` when the caller may, and the other people who may, by
+   * name (the same rule as Decisions). Null when nobody's decision is due.
+   */
+  waitingFor: z.object({ you: z.boolean(), names: z.array(z.string()) }).nullable(),
+  /** The name of the person who took the run's latest decision ("Rejected at final approval by Dimas"); null when none. */
+  decidedBy: z.string().nullable(),
   /** The run as a row carries it (`listRun`): for the sentence of where it is now and the mini stepper, as on the run page. */
   run: z.record(z.string(), z.unknown()),
 });

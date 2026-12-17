@@ -45,7 +45,10 @@ describe("aboutWords", () => {
     expect(aboutWords(en, "g1", atG1)).toBe("The plan is ready to check.");
     expect(aboutWords(en, "g2", verified)).toBe("Built and checked. The finished work is ready to check.");
     const asked: RunState = { ...atG1, stage: "needsInput", question: { text: "Show tax per item or as one total?", options: [], blocking: true } };
-    expect(aboutWords(en, "answer", asked)).toBe("An agent asks: Show tax per item or as one total?");
+    expect(aboutWords(en, "answer", asked)).toBe("The AI asks: Show tax per item or as one total?");
+    const paused: RunState = { ...verified, stage: "parked", from: "building", parkCause: "budget" };
+    expect(aboutWords(en, "parked", paused)).toBe("Paused: the budget for this request is used up. Choose what happens next.");
+    expect(aboutWords(en, "parked", paused)).not.toMatch(/Admin|Parked|Orchestrator/);
     expect(aboutWords(id, "g1", atG1)).not.toBe(aboutWords(en, "g1", atG1));
   });
 });

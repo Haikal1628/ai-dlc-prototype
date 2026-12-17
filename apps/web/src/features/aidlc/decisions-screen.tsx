@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useMemo } from "react";
+import { plainLine } from "@starterkit/shared/aidlc/plain";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import type { AidlcDecisionPage, AidlcDecisionRowDto } from "@starterkit/shared/contracts/aidlc";
-import { type Column, ColumnsMenu, DataTable, FilterChecks, FilterLayout, FilterSurface, Notice, Panel, RelativeTime, Segmented, Toolbar, Truncate } from "@starterkit/ui/ds";
+import { CategoryChip, type Column, ColumnsMenu, DataTable, FilterChecks, FilterLayout, FilterSurface, Notice, Panel, RelativeTime, Segmented, Toolbar, Truncate } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { ArrowRightIcon, SuccessIcon } from "@starterkit/ui/ui/icons";
@@ -12,10 +13,11 @@ import { PageHeader } from "@/components/shell/page-header";
 import { errorText } from "@/lib/client/api";
 import { useTableQuery } from "@/lib/client/use-table-query";
 import { AIDLC_DECISIONS, type AidlcDecisionFilters } from "@/lib/shared/queries";
+import { categoryChip } from "@/lib/shared/categories";
 import { withCounts } from "@/lib/shared/table-state";
 import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
-import { lineWords } from "./localize";
+import { plainLineWords } from "./plain-words";
 import { aboutWords, actionWords, choiceWords, dueWords, kindWords, type DecisionKind } from "./lists-model";
 import { useBar } from "./top-bar";
 import { decisionHref } from "./top-bar-model";
@@ -29,7 +31,7 @@ const DEFAULTS = { q: "", kind: "" };
 function decisionColumns(t: T, tab: Tab): Column<AidlcDecisionRowDto>[] {
   const decided = tab === "decidedByMe";
   return [
-    { key: "kind", header: t("dec.col.kind"), mobile: "meta", cell: (r) => <span className="text-body-sm text-fg">{kindWords(t, r.kind)}</span> },
+    { key: "kind", header: t("dec.col.kind"), mobile: "meta", cell: (r) => <CategoryChip label={kindWords(t, r.kind)} slot={categoryChip("decisionKind", r.kind)} /> },
     { key: "request", header: t("dec.col.request"), mobile: "title", hideable: false, className: "min-w-56", cell: (r) => (
       <span className="grid gap-0.5">
         <Truncate title={r.title}><Link href={decisionHref(r.runId)} className="font-medium text-fg underline-offset-2 hover:underline">{r.title}</Link></Truncate>
@@ -38,7 +40,7 @@ function decisionColumns(t: T, tab: Tab): Column<AidlcDecisionRowDto>[] {
     ) },
     { key: "about", header: t(decided ? "reqs.col.where" : "dec.col.about"), mobile: "meta", className: "min-w-64", cell: (r) => (
       // A decided one says where the run is now; a waiting one what the decision is about.
-      <span className="text-body-sm text-fg-2">{decided ? lineWords(t, r.run as unknown as RunState).text : aboutWords(t, r.kind, r.run as unknown as RunState)}</span>
+      <span className="text-body-sm text-fg-2">{decided ? plainLineWords(t, plainLine(r.run as unknown as RunState), null, null) : aboutWords(t, r.kind, r.run as unknown as RunState)}</span>
     ) },
     decided
       ? { key: "decided", header: t("dec.col.decided"), mobile: "meta", cell: (r) => (

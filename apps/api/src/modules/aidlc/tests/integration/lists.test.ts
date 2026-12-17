@@ -56,6 +56,22 @@ describe("GET /v1/aidlc/requests", () => {
     expect((await json(await get("/v1/aidlc/requests?tab=all&q=due%20date", f.token.dimas))).items.map((x: { title: string }) => x.title)).toEqual(["Show the due date on each task card"]);
   });
 
+  it("who decides now, for the plain status sentence: the caller when it is theirs, and the others by name; the last decider by name", async () => {
+    const mine = await json(await get("/v1/aidlc/requests?tab=all", f.token.dimas));
+    const byN = (s: { items: { number: number; waitingFor: unknown; decidedBy: unknown }[] }, n: number) => s.items.find((x) => x.number === n)!;
+    expect(byN(mine, 1).waitingFor).toEqual({ you: true, names: ["Eko", "Reza"] });
+    expect(byN(mine, 2).waitingFor).toBeNull();
+    expect(byN(mine, 1).decidedBy).toBeNull();
+    const theirs = await json(await get("/v1/aidlc/requests", f.token.rina));
+    expect(byN(theirs, 1).waitingFor).toEqual({ you: false, names: ["Dimas", "Eko", "Reza"] });
+    const [run] = await db.select().from(aidlcRuns).where(eq(aidlcRuns.projectId, a)).orderBy(aidlcRuns.number).limit(1);
+    await db.insert(aidlcDecisions).values([
+      { id: Bun.randomUUIDv7(), spaceId: f.spaceId, runId: run!.id, seq: 1, gate: "g1", choice: "approve", personId: f.ids.owen, role: "Owner", decidedAt: new Date(T - 2 * H) },
+      { id: Bun.randomUUIDv7(), spaceId: f.spaceId, runId: run!.id, seq: 2, gate: "g2", choice: "reject", personId: f.ids.dimas, role: "Approver", decidedAt: new Date(T - H) },
+    ]);
+    expect(byN(await json(await get("/v1/aidlc/requests", f.token.rina)), 1).decidedBy).toBe("Dimas");
+  });
+
   it("the project picker narrows it; a bad status or project is 400; no session is 401", async () => {
     expect((await json(await get(`/v1/aidlc/requests?tab=all&projectId=${b}`, f.token.dimas))).items).toEqual([]);
     expect((await get("/v1/aidlc/requests?status=lost", f.token.dimas)).status).toBe(400);

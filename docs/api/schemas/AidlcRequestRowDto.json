@@ -167,6 +167,38 @@
         "null"
       ]
     },
+    "waitingFor": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "you": {
+              "type": "boolean"
+            },
+            "names": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "you",
+            "names"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "decidedBy": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "run": {
       "type": "object",
       "propertyNames": {
@@ -194,6 +226,8 @@
     "projectId",
     "projectName",
     "requesterName",
+    "waitingFor",
+    "decidedBy",
     "run"
   ],
   "additionalProperties": false

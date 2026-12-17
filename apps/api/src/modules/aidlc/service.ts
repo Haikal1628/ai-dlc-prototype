@@ -486,6 +486,7 @@ export async function requestPage(ctx: Ctx, q: AidlcRequestListQuery): Promise<A
       grouped(and(scope, eq(r.requester, ctx.user.id))),
     ]);
     const names = await namesOf(tx, page.items.map((x) => x.run.requester));
+    const { waitingFor, decidedBy } = await whoDecides(tx, ctx.user.id, page.items);
     const counts = { ...EMPTY_REQUESTS };
     for (const g of everyone) counts.all += g.n;
     for (const g of own) counts.mine += g.n;
@@ -494,11 +495,37 @@ export async function requestPage(ctx: Ctx, q: AidlcRequestListQuery): Promise<A
       ...page,
       items: page.items.map(({ run: x, project: own }) => ({
         ...row(policyOf(own))(x), spaceId: x.spaceId, projectId: x.projectId, projectName: own.name, requesterName: names.get(x.requester) ?? null,
+        waitingFor: waitingFor.get(x.id) ?? null, decidedBy: decidedBy.get(x.id) ?? null,
         run: listRun((x.record as RunRecord).run) as unknown as Record<string, unknown>,
       })),
       counts,
     };
   });
+}
+
+/**
+ * For one page of request rows: who decides each now (the caller, and the others by name, through the same rule as the
+ * Decisions page) and who took its latest decision. Two reads bounded by the page: the teams of its projects and its
+ * runs' decisions.
+ */
+async function whoDecides(tx: InTx, viewer: string, items: readonly { run: typeof r.$inferSelect; project: Project }[]) {
+  const waitingFor = new Map<string, { you: boolean; names: string[] }>(), decidedBy = new Map<string, string>();
+  if (!items.length) return { waitingFor, decidedBy };
+  const projects = [...new Map(items.map((x) => [x.project.id, x.project])).values()];
+  const [members, last] = await Promise.all([
+    teamRows(tx, projects),
+    tx.select({ runId: d.runId, personId: d.personId }).from(d).where(inArray(d.runId, items.map((x) => x.run.id))).orderBy(desc(d.decidedAt), desc(d.seq)),
+  ]);
+  const names = new Map(members.map((m) => [m.userId, m.name] as const));
+  const waits = decisionWaits({
+    viewer, projects: listProjects(projects, members), names, now: Date.now(),
+    runs: items.map(({ run: x }) => ({ id: x.id, projectId: x.projectId, source: x.source as RunSource, updatedAt: x.updatedAt.getTime(), run: (x.record as RunRecord).run })),
+  });
+  for (const w of waits.mine) waitingFor.set(w.runId, { you: true, names: w.pool });
+  for (const w of waits.others) waitingFor.set(w.runId, { you: false, names: w.pool });
+  const people = await namesOf(tx, last.map((x) => x.personId).filter((id) => !names.has(id)));
+  for (const x of last) if (!decidedBy.has(x.runId)) decidedBy.set(x.runId, names.get(x.personId) ?? people.get(x.personId) ?? x.personId);
+  return { waitingFor, decidedBy };
 }
 
 /** Open runs read for the waiting tabs at most: the cap is explicit, like Home's. */

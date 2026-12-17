@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DECISION_KINDS } from "@starterkit/shared/aidlc/lists";
 import { SPACE_ROLES } from "@starterkit/shared/spaces";
 import { CATEGORIES, categoryChip, STATUS_TONE, statusChip, statusChips, statusTone } from "./categories";
 
@@ -29,6 +30,10 @@ describe("categories (design-system §5.8): one slot per categorical value, neve
     expect(SPACE_ROLES.map((r) => categoryChip("spaceRole", r))).toEqual(["violet", "teal", "pink", "neutral"]);
     expect(Object.keys(CATEGORIES.spaceRole).sort()).toEqual([...SPACE_ROLES].sort());
     expect(categoryChip("spaceRole", "owner")).toBe("neutral");
+  });
+  it("AI-DLC decision kinds (Decisions page, mockup menu-lima): a hue each, never a status colour; every kind is in the map", () => {
+    expect(Object.keys(CATEGORIES.decisionKind).sort()).toEqual([...DECISION_KINDS].sort());
+    expect(DECISION_KINDS.map((k) => categoryChip("decisionKind", k))).toEqual(["indigo", "violet", "brown", "pink"]);
   });
   it("within a set every value but the neutral one has a slot of its own", () => {
     for (const [domain, map] of Object.entries(CATEGORIES)) {
