@@ -63,6 +63,13 @@ describe("AI-DLC reads (DEC-066)", () => {
     expect(t.spec.filters.q("login")).toBe("login");
     expect(t.transient).toEqual(["tab", "view"]);
   });
+  it("the Members tab is the space's members table that keeps the tab; away periods page by 15; a delegate is found by name", () => {
+    const m = q.AIDLC_MEMBERS(S);
+    expect(m).toMatchObject({ key: "spaces", path: `/api/spaces/${S}/members`, transient: ["tab"] });
+    expect(m.spec).toBe(q.SPACE_MEMBERS(S).spec);
+    expect(q.aidlcAway(S, 2)).toEqual({ key: ["aidlc", "away", S, 2], url: `/api/spaces/${S}/aidlc/away?page=2&pageSize=15&sort=start` });
+    expect(q.spaceMemberSearch(S, "an")).toEqual({ key: ["spaces", "memberSearch", S, "an"], url: `/api/spaces/${S}/members?pageSize=15&sort=name&q=an` });
+  });
   it("the project page finds its space by the project's id; a board column is one paged read of its stages", () => {
     expect(q.aidlcProjectPlace(R)).toEqual({ key: ["aidlc", "projectPlace", R], url: `/api/aidlc/projects/${R}` });
     expect(q.aidlcBoardColumn(S, ["building", "ci"], 2)).toEqual({

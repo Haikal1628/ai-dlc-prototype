@@ -17,6 +17,6 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const id = raw.toLowerCase();
   const { reads, space } = await aidlcProjectReads(id, toSearch(await searchParams), BOARD.map((c) => c.stages));
   // The viewer's capabilities in the project's space decide which tabs and actions show; the API checks each again.
-  const can = space ? (await openSpace(space))?.can ?? [] : [];
-  return <Prefetch reads={reads}><AidlcProjectScreen id={id} can={can} /></Prefetch>;
+  const row = space ? await openSpace(space) : null;
+  return <Prefetch reads={reads}><AidlcProjectScreen id={id} can={row?.can ?? []} roles={row?.roles ?? []} /></Prefetch>;
 }

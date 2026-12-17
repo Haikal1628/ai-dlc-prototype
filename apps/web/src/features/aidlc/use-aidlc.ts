@@ -1,11 +1,11 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useState } from "react";
-import type { AidlcDecisionBody, AidlcEventDto, AidlcHomeDto, AidlcProjectDto, AidlcProjectPlaceDto, AidlcRunDetailDto, AidlcRunPlaceDto, AidlcRunRowDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcAwayBody, AidlcAwayDto, AidlcDecisionBody, AidlcEventDto, AidlcHomeDto, AidlcProjectDto, AidlcProjectPlaceDto, AidlcRunDetailDto, AidlcRunPlaceDto, AidlcRunRowDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
 import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import type { Page } from "@starterkit/shared/contracts/common";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
-import { AIDLC_KEY, aidlcBoardColumn, aidlcEvents, aidlcHome, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, spaceMemberFaces } from "@/lib/shared/queries";
+import { AIDLC_KEY, aidlcAway, aidlcBoardColumn, aidlcEvents, aidlcHome, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, spaceMemberFaces } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
 import { errorWords, homeWords, runWords, type Words } from "./localize";
 
@@ -46,6 +46,27 @@ export function useAidlcBoardColumn(space: string, stages: readonly string[], pa
 export function useAidlcMemberFaces(space: string) {
   const { key, url } = spaceMemberFaces(space);
   return useQuery({ queryKey: key, queryFn: () => api<Page<SpaceMemberDto>>(url) });
+}
+
+/** The project's away periods not over yet, 15 a page (PRD 4.4); paging keeps the rows shown meanwhile. */
+export function useAidlcAway(space: string, page: number) {
+  const { key, url } = aidlcAway(space, page);
+  return useQuery({ queryKey: key, queryFn: () => api<Page<AidlcAwayDto>>(url), placeholderData: (prev) => prev });
+}
+
+/** Mark oneself away and end one's own period; each refreshes every AI-DLC read (who may decide changes with it). */
+export function useAidlcAwayActions(space: string) {
+  const qc = useQueryClient();
+  const root = `/api/spaces/${encodeURIComponent(space)}/aidlc/away` as const;
+  const mark = useCallback(async (body: AidlcAwayBody) => {
+    await api<AidlcAwayDto>(root, { method: "POST", body: JSON.stringify(body) });
+    await qc.invalidateQueries({ queryKey: AIDLC_KEY });
+  }, [qc, root]);
+  const end = useCallback(async (id: string) => {
+    await api<AidlcAwayDto>(`/api/spaces/${encodeURIComponent(space)}/aidlc/away/${encodeURIComponent(id)}/end`, { method: "POST" });
+    await qc.invalidateQueries({ queryKey: AIDLC_KEY });
+  }, [qc, space]);
+  return { mark, end };
 }
 
 /** Where a run lives (its space), for the run page's address (PRD 12.4). A 404 is final: unknown, or not the caller's to see. */

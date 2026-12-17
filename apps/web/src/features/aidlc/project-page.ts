@@ -1,4 +1,6 @@
+import type { ProjectRole } from "@starterkit/shared/aidlc/members";
 import type { Stage } from "@starterkit/shared/aidlc/run";
+import { projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
 
 /**
  * The project page's pure parts (PRD 12.4 Project): the board's columns and the tab and view the URL names. A board
@@ -24,3 +26,18 @@ export function projectTab(v: string | null, settings = true): ProjectTab {
   return tab === "settings" && !settings ? "runs" : tab;
 }
 export const projectView = (v: string | null): "table" | "board" => (v === "board" ? "board" : "table");
+
+/** The AI-DLC roles a viewer may lend while away: their own, from their role keys in the space (PRD order). */
+export const lendable = (keys: readonly string[]): ProjectRole[] => projectRolesOf(keys);
+
+/**
+ * The Mark me away body from the form: `datetime-local` values (the viewer's own time) as instants, and only the roles
+ * lent to someone. An end not after the start is refused here; the API checks overlap, membership and roles again.
+ */
+export function awayBody(start: string, end: string, lends: Partial<Record<ProjectRole, string>>):
+  { start: string; end: string; delegations: { role: ProjectRole; to: string }[] } | { problem: "period" } {
+  const s = Date.parse(start), e = Date.parse(end);
+  if (!start || !end || Number.isNaN(s) || Number.isNaN(e) || e <= s) return { problem: "period" };
+  const delegations = (Object.entries(lends) as [ProjectRole, string | undefined][]).filter(([, to]) => !!to).map(([role, to]) => ({ role, to: to! }));
+  return { start: new Date(s).toISOString(), end: new Date(e).toISOString(), delegations };
+}

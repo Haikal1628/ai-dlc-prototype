@@ -130,6 +130,10 @@ export const userSpaces = (userId: string) => ({
 export const spaceMemberFaces = (id: string) => ({
   key: [...SPACES_KEY, "faces", id] as const, url: `/api/spaces/${encodeURIComponent(id)}/members?pageSize=15&sort=name`,
 });
+/** A space's members matching `q` by name or username, one page of 15: the delegate picker of Mark me away (AI-DLC). */
+export const spaceMemberSearch = (id: string, q: string) => ({
+  key: [...SPACES_KEY, "memberSearch", id, q] as const, url: `/api/spaces/${encodeURIComponent(id)}/members?${new URLSearchParams({ pageSize: "15", sort: "name", q })}`,
+});
 /** Add-member picker: one page of 100 users (name A–Z), or those matching `q`, each flagged when already a member. */
 export const spaceCandidates = (id: string, q = "") => ({
   key: [...SPACES_KEY, "candidates", id, q] as const,
@@ -262,6 +266,13 @@ export const AIDLC_RUNS = (space: string): TableDef<{ stage: string; q: string }
 });
 /** Where a project lives (its space), for the project page whose address carries only the project's id (PRD 12.4). */
 export const aidlcProjectPlace = (id: string) => ({ key: [...AIDLC_KEY, "projectPlace", id] as const, url: `/api/aidlc/projects/${encodeURIComponent(id)}` });
+/** The AI-DLC project's Members tab: the space's members table, keeping the page's tab in the URL. */
+export const AIDLC_MEMBERS = (space: string): TableDef<{ q: string }> => ({ ...SPACE_MEMBERS(space), transient: ["tab"] });
+/** The project's away periods not over yet (PRD 4.4), soonest first, 15 a page. */
+export const aidlcAway = (space: string, page = 1) => ({
+  key: [...AIDLC_KEY, "away", space, page] as const,
+  url: `${aidlcRoot(space)}/away?${new URLSearchParams({ page: String(page), pageSize: "15", sort: "start" })}`,
+});
 /** One column of the project's board: the runs in its stages, newest change first, one page of 15 (never unbounded). */
 export const aidlcBoardColumn = (space: string, stages: readonly string[], page = 1) => ({
   key: [...AIDLC_KEY, "board", space, stages.join(","), page] as const,

@@ -14,6 +14,7 @@ import { KillSwitchBanner } from "./components/banners";
 import { DataSourceLabel } from "./components/status";
 import { useT } from "./i18n/lang";
 import { projectTab, projectView, type ProjectTab } from "./project-page";
+import { ProjectMembers } from "./project-members";
 import { ProjectRuns } from "./project-runs";
 import { AIDLC_PROJECT_SHAPE } from "./shapes";
 import { useAidlcMemberFaces, useAidlcProject, useAidlcProjectPlace } from "./use-aidlc";
@@ -40,7 +41,7 @@ function Failed({ title, text, onRetry }: { title: string; text: string; onRetry
  * the viewer can't see is the same "doesn't exist" as an unknown one, with the way back to Projects. `can` is the
  * viewer's capabilities in the project's space (the page asks the API): Settings shows only with aidlc.manage.
  */
-export function AidlcProjectScreen({ id, can }: { id: string; can: readonly string[] }) {
+export function AidlcProjectScreen({ id, can, roles }: { id: string; can: readonly string[]; roles: readonly string[] }) {
   const t = useT();
   const place = useAidlcProjectPlace(id);
   const skeleton = useDelayedFlag(!place.data && !place.error);
@@ -57,10 +58,10 @@ export function AidlcProjectScreen({ id, can }: { id: string; can: readonly stri
   }
   if (place.error) return <Failed title={t("projects.title")} text={t("projectPage.loadFailed")} onRetry={() => void place.refetch()} />;
   if (!place.data || skeleton) return <LoadingShape sections={AIDLC_PROJECT_SHAPE} shown={skeleton} />;
-  return <ProjectDetail space={place.data.spaceId} can={can} />;
+  return <ProjectDetail space={place.data.spaceId} can={can} roles={roles} />;
 }
 
-function ProjectDetail({ space, can }: { space: string; can: readonly string[] }) {
+function ProjectDetail({ space, can, roles }: { space: string; can: readonly string[]; roles: readonly string[] }) {
   const t = useT();
   const router = useRouter();
   const pathname = usePathname();
@@ -82,7 +83,7 @@ function ProjectDetail({ space, can }: { space: string; can: readonly string[] }
   const setView = (v: "table" | "board") => router.replace(v === "board" ? `${pathname}?view=board` : pathname, { scroll: false });
   const people = faces.data?.items ?? [];
   const killer = p.killed ? people.find((m) => m.userId === p.killed!.by)?.name ?? t("projectPage.anAdmin") : "";
-  const tabs: ProjectTab[] = ["runs"];
+  const tabs: ProjectTab[] = ["runs", "members"];
 
   return (
     <div className="grid gap-section">
@@ -113,6 +114,7 @@ function ProjectDetail({ space, can }: { space: string; can: readonly string[] }
         </RouteTabs>
       )}
       {tab === "runs" && <ProjectRuns space={space} view={view} onView={setView} />}
+      {tab === "members" && <ProjectMembers space={space} name={p.name} can={can} myRoles={roles} />}
     </div>
   );
 }
