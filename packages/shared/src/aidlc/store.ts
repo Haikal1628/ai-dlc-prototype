@@ -20,7 +20,8 @@ export interface RunRecord<Ci = unknown, Qa = unknown> {
   seq: number;
   /** How many entries of run.log are already events. */
   logged: number;
-  attempts: Record<Agent, number>;
+  /** Calls per agent so far; a role never called has no entry. */
+  attempts: Partial<Record<Agent, number>>;
   /** An agent step saved as started and not saved as finished: on load it was interrupted. */
   open: { agent: Agent; attempt: number } | null;
   findings: string[];
@@ -28,6 +29,10 @@ export interface RunRecord<Ci = unknown, Qa = unknown> {
   lastQa: Qa | null;
   /** The effort of each agent's latest call, written on its log events (TR-12). */
   effort: Partial<Record<Agent, string>>;
+  /** The QA Automation Engineer's tests are applied and not locked yet: the next step locks them first. */
+  relock?: boolean;
+  /** The agent that finished last and the files it handed over (for the next agent's handoff event, PRD §4.5.3). */
+  handed?: { agent: Agent; files: string[] } | null;
   /** The event log exported with the evidence bundle at G2: up to which event, and its sha256. */
   exported: { seq: number; sha256: string } | null;
   /** A run imported from an engine log (read-only): where it came from and the stage its events show, or why none. */
@@ -73,7 +78,8 @@ export function logEvents(rec: RunRecord<unknown, unknown>, policyVersion = rec.
       ...(e.person ? { person: e.person } : {}), ...(e.cost != null ? { cost: e.cost } : {}), ...(e.ms != null ? { ms: e.ms } : {}),
       ...(e.version ? { version: e.version } : {}), ...(e.directed ? { directed: true } : {}), ...(e.viaEscalation ? { viaEscalation: true } : {}),
       ...(e.card ? { card: e.card } : {}), ...(e.review ? { review: e.review } : {}), ...(e.setAside ? { setAside: e.setAside } : {}),
-      ...(isAgentActor(e.actor) ? { model: rec.run.models[e.actor], ...(rec.effort?.[e.actor] ? { effort: rec.effort[e.actor] } : {}) } : {}),
+      ...(e.roster ? { roster: e.roster } : {}), ...(e.security ? { security: e.security } : {}),
+      ...(isAgentActor(e.actor) && rec.run.models[e.actor] ? { model: rec.run.models[e.actor], ...(rec.effort?.[e.actor] ? { effort: rec.effort[e.actor] } : {}) } : {}),
     }));
   }
   return { events, seq, logged: rec.run.log.length };

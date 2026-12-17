@@ -13,6 +13,11 @@ export const ACTOR_NAMES: Record<Actor, Record<Lang, string>> = {
   Planner: { en: "System Analyst", id: "Analis Sistem" },
   Builder: { en: "Software Engineer", id: "Software Engineer" },
   QA: { en: "QA Engineer", id: "QA Engineer" },
+  BusinessAnalyst: { en: "Business Analyst", id: "Analis Bisnis" },
+  Architect: { en: "Solution Architect", id: "Arsitek Solusi" },
+  Designer: { en: "UI/UX Designer", id: "Desainer UI/UX" },
+  TestAutomation: { en: "QA Automation Engineer", id: "QA Automation Engineer" },
+  Security: { en: "Security Engineer", id: "Security Engineer" },
   Orchestrator: { en: "Orchestrator (system)", id: "Orchestrator (sistem)" },
   CI: { en: "CI (system)", id: "CI (sistem)" },
 };

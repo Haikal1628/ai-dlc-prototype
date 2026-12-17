@@ -1,5 +1,6 @@
-import { runCostText, type RunState } from "@starterkit/shared/aidlc/run";
-import type { QaOut } from "./agents";
+import { actorName } from "@starterkit/shared/aidlc/names";
+import { AGENTS, isAgentActor, runCostText, type RunState } from "@starterkit/shared/aidlc/run";
+import type { QaOut, SecurityFinding } from "./agents";
 import type { CiRun } from "./ci";
 
 /** What the Orchestrator measured for the evidence bundle; every value comes from git, CI or the run, none from an agent. */
@@ -17,6 +18,10 @@ export interface EvidenceFacts {
   qa: QaOut | null;
   /** The event log exported beside the bundle (design ruling E5.2b): up to which event, and its sha256. */
   eventLog?: { seq: number; sha256: string } | null;
+  /** The Security Engineer's last findings, when it reviewed this run (PRD §4.5): Low ones are notes for G2. */
+  security?: SecurityFinding[] | null;
+  /** The Solution Architect's review, an opinion for G1 kept with the AI comments. */
+  architectureReview?: string | null;
 }
 
 const list = (xs: string[], none: string) => (xs.length ? xs.map((x) => `- \`${x}\``).join("\n") : `- ${none}`);
@@ -27,6 +32,11 @@ export function evidenceMarkdown(r: RunState, f: EvidenceFacts): string {
   const ms = r.log.reduce((n, e) => n + (e.ms ?? 0), 0);
   const ci = f.ci;
   const qa = f.qa;
+  const sec = f.security ?? null;
+  const spent = new Map<string, number>();
+  for (const e of r.log) if (isAgentActor(e.actor) && e.cost) spent.set(e.actor, (spent.get(e.actor) ?? 0) + e.cost);
+  const perAgent = AGENTS.filter((a) => spent.has(a)).map((a) => `${actorName(a)} $${spent.get(a)!.toFixed(2)}`);
+  const models = AGENTS.filter((a) => r.models[a]).map((a) => `${actorName(a)} ${r.models[a]}`);
   return [
     `# Evidence bundle: run ${r.id}, ${r.title}`,
     "",
@@ -56,12 +66,14 @@ export function evidenceMarkdown(r: RunState, f: EvidenceFacts): string {
     "- Agents run without tokens or keys (scrubbed environment) and never commit: the Orchestrator applies gated changes.",
     `- Project configuration unchanged from the base branch: ${yes(f.projectConfigUnchanged)}`,
     `- Kill switch inactive: ${yes(!f.killSwitchActive)}`,
+    sec ? `- Security Engineer review: ${sec.length ? ["Critical", "High", "Medium", "Low"].map((l) => `${sec.filter((x) => x.level === l).length} ${l}`).join(", ") : "no finding"}; open findings Medium and up: ${sec.filter((x) => x.level !== "Low").length} (\`security-review.md\`).` : "- Security Engineer review: not called (no high-risk path in the diff, or the role is not enabled).",
     f.eventLog ? `- Event log exported with this bundle: \`events.jsonl\`, events 1 to ${f.eventLog.seq}, sha256 \`${f.eventLog.sha256}\`.` : "- Event log: not exported.",
     "",
     "## 7. Cost and duration",
     `- Cost: ${runCostText(r)} (failed attempts included). Agent and CI time: ${Math.round(ms / 1000)} s.`,
     `- Attempts: CI failures ${r.totals.ci}, reworks ${r.totals.reworks}, replans ${r.totals.replans}.`,
-    `- Models: Planner ${r.models.Planner}; Builder ${r.models.Builder}; QA ${r.models.QA}. Policy ${r.policyVersion}.`,
+    ...(perAgent.length ? [`- Cost per agent: ${perAgent.join("; ")}.`] : []),
+    `- Models: ${models.join("; ")}. Policy ${r.policyVersion}.`,
     "",
     "## 8. AI comments",
     "<details><summary>QA's notes (read after the evidence above)</summary>",
@@ -69,6 +81,9 @@ export function evidenceMarkdown(r: RunState, f: EvidenceFacts): string {
     qa?.note ?? "No comments.",
     "",
     "</details>",
+    ...(sec?.some((x) => x.level === "Low") ? ["", "<details><summary>Security Engineer's Low findings (notes, not failures)</summary>", "",
+      ...sec.filter((x) => x.level === "Low").map((x) => `- ${x.title}${x.file ? ` (\`${x.file}\`)` : ""}: ${x.advice}`), "", "</details>"] : []),
+    ...(f.architectureReview ? ["", "<details><summary>Solution Architect's review (an opinion given before G1)</summary>", "", f.architectureReview.trim(), "", "</details>"] : []),
     "",
   ].join("\n");
 }

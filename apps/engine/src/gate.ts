@@ -8,20 +8,32 @@ import type { ProjectConfig } from "./project";
  * role's paths, no locked acceptance test touched, the diff within the size limit. A refused change is undone, so the
  * branch keeps only what passed. Fail closed: anything unexpected refuses.
  */
-export type GateRole = "planner" | "replanner" | "builder" | "qa";
+/**
+ * `analyst`, `architect`, `designer`: their own file in the run folder only. `testAutomation`: new files under the locked
+ * test paths only (never an existing locked test, never app code). `qa` stands for every read-only role (QA, Security).
+ */
+export type GateRole = "planner" | "replanner" | "builder" | "qa" | "analyst" | "architect" | "designer" | "testAutomation";
 export interface GateInput { role: GateRole; runId: number; cfg: ProjectConfig; base: string; killFile: string }
+const OWN_FILE: Partial<Record<GateRole, string>> = { analyst: "requirements.md", architect: "architecture-review.md", designer: "design.md" };
+const RESERVED = ["requirements.md", "architecture-review.md", "design.md", "security-review.md", "qa-verdict.json", "evidence.md", "events.jsonl", "request.md"];
 export type GateResult = { ok: true; files: string[]; lines: number } | { ok: false; reason: string };
 
 const under = (file: string, dirs: string[]) => dirs.some((d) => file === d || file.startsWith(d.endsWith("/") ? d : `${d}/`));
 function allowed(role: GateRole, file: string, i: GateInput): boolean {
   const own = [`.aidlc/runs/${i.runId}/`];
-  if (role === "planner") return under(file, [...own, ...i.cfg.lockedPaths]);
+  // The Planner writes its own artifacts, never another role's file or the Orchestrator's (a security review it wrote would pass for one).
+  if (role === "planner") return under(file, [...own, ...i.cfg.lockedPaths]) && !RESERVED.some((f) => file === `${own[0]}${f}`);
   // A replan rewrites plan and tasks only; the Goal Baseline, spec and locked tests change only through G1 (design review 2026-12-16).
   if (role === "replanner") return file === `${own[0]}plan.md` || file === `${own[0]}tasks.md`;
   if (role === "builder") return under(file, i.cfg.builderPaths) && !under(file, i.cfg.lockedPaths) && !file.startsWith(".aidlc/");
-  return false;
+  if (role === "testAutomation") return under(file, i.cfg.lockedPaths);
+  const own1 = OWN_FILE[role];
+  return !!own1 && file === `${own[0]}${own1}`;
 }
-const ROLE: Record<GateRole, string> = { planner: "Planner", replanner: "Planner (replan)", builder: "Builder", qa: "QA" };
+const ROLE: Record<GateRole, string> = {
+  planner: "Planner", replanner: "Planner (replan)", builder: "Builder", qa: "QA", analyst: "Business Analyst", architect: "Solution Architect",
+  designer: "UI/UX Designer", testAutomation: "QA Automation Engineer",
+};
 
 async function undo(dir: string, base: string) {
   await git(dir, "reset", "-q", "--hard", base);
@@ -35,13 +47,14 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
     if ((await head(dir)) !== i.base) return await refuse("The agent made a commit itself; only the Orchestrator commits.");
     await git(dir, "add", "-A");
     const rows = (await git(dir, "diff", "--cached", "--numstat", "--no-renames")).out.trim().split(/\r?\n/).filter(Boolean);
+    const added = i.role === "testAutomation" ? (await git(dir, "diff", "--cached", "--name-only", "--no-renames", "--diff-filter=A")).out.trim().split(/\r?\n/) : [];
     let lines = 0;
     const files: string[] = [];
     for (const row of rows) {
       const [add, del, file] = row.split("\t") as [string, string, string];
       files.push(file);
       lines += (Number(add) || 0) + (Number(del) || 0);
-      if (i.role !== "planner" && under(file, i.cfg.lockedPaths)) return await refuse(`The ${ROLE[i.role]} changed a locked acceptance test: ${file}.`);
+      if (i.role !== "planner" && under(file, i.cfg.lockedPaths) && !(i.role === "testAutomation" && added.includes(file))) return await refuse(`The ${ROLE[i.role]} changed a locked acceptance test: ${file}.`);
       if (!allowed(i.role, file, i)) return await refuse(`The ${ROLE[i.role]} changed a path it is not allowed to touch: ${file}.`);
     }
     if (lines > i.cfg.maxDiffLines) return await refuse(`The change has ${lines} lines, over the limit of ${i.cfg.maxDiffLines}.`);

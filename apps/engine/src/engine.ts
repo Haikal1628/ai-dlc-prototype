@@ -3,12 +3,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { projectProblem, viewerFor, type Act, type Project } from "@starterkit/shared/aidlc/members";
 import { ARTIFACTS, makeEvent, runDir, type EventInput, type EventKind, type RunEvent } from "@starterkit/shared/aidlc/events";
+import { actorName } from "@starterkit/shared/aidlc/names";
 import {
   POLICY, answerQuestion, askQuestion, budgetStop, effectApplied, effectRefused, humanReview, decisionProblem, withBaseline, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
   kill, lockedTestsNamed, mergeConflicted, newRun, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
+  designReady, hasScreenTask, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
-import type { Agents, QaOut } from "./agents";
-import { BudgetStop } from "./agents";
+import type { AgentInput, Agents, PlannerOut, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
+import { BudgetStop, ROLE_FN, rolesOf } from "./agents";
 import { runCi } from "./ci";
 import { evidenceMarkdown } from "./evidence";
 import { apply, gate, type GateRole } from "./gate";
@@ -59,9 +61,20 @@ export interface EngineOptions {
   highRiskPaths?: readonly string[];
   /** Where run state and events live; a FileRunStore under `<home>/runs` by default. */
   store?: RunStore<CiRun, QaOut>;
+  /**
+   * The conditional roles new runs may call (PRD §4.5, decision 26): Business Analyst, Solution Architect, UI/UX Designer,
+   * QA Automation Engineer, Security Engineer. None by default: each is [EKSPERIMEN] until measured against runs without it
+   * (§4.5.4 point 3). Each must be a role the agents can play.
+   */
+  roles?: readonly ConditionalAgent[];
 }
-/** A run being worked on: its record, the events not saved yet, and the seq it was read at. */
+/** A run being worked on: its record, the events not saved yet, and the seq it was read at; `relock`: lock new tests after the save. */
 interface State extends EngineRecord { pending: RunEvent[]; readSeq: number; fresh: boolean }
+type AgentOut = PlannerOut | QaOut | WorkOut | SecurityOut;
+/** The gate each agent's change goes through (the Planner's replan has its own). The Security Engineer only reads, like QA. */
+const GATE_ROLE: Record<Agent, GateRole> = {
+  Planner: "planner", Builder: "builder", QA: "qa", BusinessAnalyst: "analyst", Architect: "architect", Designer: "designer", TestAutomation: "testAutomation", Security: "qa",
+};
 const TRAILER = /^Aidlc-Run: (\d+)\s*$[\s\S]*?^Aidlc-Cost: ([\d.]+)\s*$/m;
 /** [TBD] in the PRD (§6 gate timeouts): 24 hours, the engine's own default until the owner sets one. */
 export const DEFAULT_GATE_SLA_MS = 24 * 3_600_000;
@@ -69,14 +82,23 @@ const ENDED: RunState["stage"][] = ["merged", "rejected", "killed"];
 const branch = (id: number) => `aidlc/run-${id}`;
 /** The Goal Baseline's version: its full sha256, what G1 binds and the lock compares (design ruling on WB 4, condition 1). */
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+/** The most diff the Security Engineer's prompt carries. */
+const DIFF_MAX = 60_000;
+/** security-review.md (PRD §5.3): findings per level in plain words, and the same findings as data for the evidence bundle. */
+function securityMarkdown(f: SecurityFinding[]): string {
+  const rows = ["Critical", "High", "Medium", "Low"].flatMap((l) => f.filter((x) => x.level === l).map((x) => `- **${l}**: ${x.title}${x.file ? ` (\`${x.file}\`)` : ""}. ${x.advice}`));
+  return `# Security review\n\n${rows.length ? rows.join("\n") : "No finding."}\n\nMedium and up go back to the Software Engineer; Low findings are notes for G2.\n\n<!-- findings: ${JSON.stringify(f)} -->\n`;
+}
 
 export class Engine {
-  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths">;
+  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles">;
   private readonly store: RunStore<CiRun, QaOut>;
   constructor(o: EngineOptions) {
     this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, killFile: path.join(o.home, "KILL"), ...o };
     mkdirSync(o.home, { recursive: true });
     this.store = o.store ?? new FileRunStore(path.join(o.home, "runs"));
+    const can = rolesOf(o.agents), missing = (o.roles ?? []).filter((r) => !can.includes(r));
+    if (missing.length) throw new Error(`These agents cannot play ${missing.join(", ")}.`);
   }
   private get killFile() { return this.o.killFile; }
   private get killed() { return existsSync(this.o.killFile); }
@@ -187,9 +209,9 @@ export class Engine {
     if (v.role !== "Owner") throw new Error(`Only an Owner opens a run. You act as ${v.role}.`);
     const id = this.o.ids ? await this.o.ids() : Math.max(0, ...(await this.store.ids())) + 1;
     // The run starts with its branch to create, the same effect a run made through the API waits for (Option A).
-    const run = { ...newRun({ id, title, text, requester: v.person, at: this.o.now(), models: this.o.agents.models, policy: this.o.policy }), applying: { kind: "start" as const } };
+    const run = { ...newRun({ id, title, text, requester: v.person, at: this.o.now(), models: this.o.agents.models, policy: this.o.policy, roles: this.o.roles }), applying: { kind: "start" as const } };
     const s: State = {
-      run, base: "", lockedAt: "", head: "", seq: 0, logged: 0, attempts: { Planner: 0, Builder: 0, QA: 0 }, open: null, findings: [], lastCi: null, lastQa: null, effort: {},
+      run, base: "", lockedAt: "", head: "", seq: 0, logged: 0, attempts: {}, open: null, findings: [], lastCi: null, lastQa: null, effort: {},
       exported: null, pending: [], readSeq: 0, fresh: true,
     };
     await this.applyEffect(s);
@@ -213,6 +235,7 @@ export class Engine {
     const s = await this.state(id);
     const r = s.run, now = this.o.now(), sla = this.o.gateSlaMs;
     if (ENDED.includes(r.stage) || this.killed) return { run: r, more: false };
+    if (s.relock) { await this.relock(s); return { run: s.run, more: true }; }
     if (r.applying) { await this.applyEffect(s); return { run: s.run, more: true }; }
     // A gate past its SLA is escalated to the project Admin, then parked after a second SLA (PRD §4.4).
     const due = r.at + sla * (r.escalated ? 2 : 1);
@@ -227,6 +250,7 @@ export class Engine {
     else if (r.stage === "planning" || r.stage === "building" || r.stage === "qa") await this.agentStep(s, now);
     else return { run: r, more: false };
     await this.save(s, s.run.log.at(-1)?.title ?? s.run.stage);
+    if (s.relock) await this.relock(s);
     return { run: s.run, more: true };
   }
 
@@ -236,25 +260,71 @@ export class Engine {
     this.sync(s);
     for (const c of ci.commands) this.push(s, "CI", "command", `Ran ${c.command}`, c.tail.slice(-2000), { command: c.command, exit: c.exit, ms: c.ms });
     s.lastCi = ci;
+    if (ci.pass && s.run.roles?.includes("Security")) {
+      // The Security Engineer's trigger (PRD §4.5.1): the run's diff touches a high-risk path, read after green CI.
+      const list = this.o.highRiskPaths ?? cfg.highRiskPaths;
+      const changed = (await git(this.o.dir, "diff", "--name-only", `${s.base}..HEAD`)).out.trim().split(/\r?\n/).filter((f) => f && !f.startsWith(".aidlc/"));
+      s.run = rosterUpdate(s.run, "Security", changed.some((f) => touchesHighRisk(f, list)), now);
+    }
     s.run = ciResult(s.run, ci.pass, now, ci.ms, this.o.policy);
+  }
+
+  /**
+   * The QA Automation Engineer's tests join the locked ones before the Software Engineer starts (PRD §4.5.1). The mark is
+   * saved with the step, so a process that stops in between locks them on the next step, never later than the Builder.
+   */
+  private async relock(s: State) {
+    s.relock = false;
+    s.lockedAt = s.head;
+    this.sync(s);
+    this.push(s, "Orchestrator", "step", "Automated tests locked", `Locked at ${s.head.slice(0, 7)}: no agent may change them from here on.`);
+    await this.save(s, "automated tests locked");
+  }
+  /** One agent's call, by its role. */
+  private call(actor: Agent, i: AgentInput): Promise<AgentOut> {
+    const a = this.o.agents;
+    if (actor === "Planner") return a.planner(i);
+    if (actor === "Builder") return a.builder(i);
+    if (actor === "QA") return a.qa(i);
+    const f = a[ROLE_FN[actor]] as ((i: AgentInput) => Promise<AgentOut>) | undefined;
+    if (!f) throw new Error(`This engine has no ${actorName(actor)}.`);
+    return f.call(a, i);
+  }
+  /**
+   * The handoff event (PRD §4.5.3 point 3): the agent that finished last hands its files to the one starting, each with its
+   * sha256 as the version. A role that starts again after itself (a CI retry) hands nothing over.
+   */
+  private handoff(s: State, to: Agent) {
+    const h = s.handed;
+    if (!h || h.agent === to) return;
+    const artifacts = h.files.filter((f) => existsSync(path.join(this.o.dir, f))).map((f) => ({ path: f, version: sha256(readFileSync(path.join(this.o.dir, f))) }));
+    this.push(s, "Orchestrator", "step", "Work handed over",
+      `${actorName(h.agent)} to ${actorName(to)}. ${artifacts.length ? `Handed over: ${artifacts.map((a) => a.path).join(", ")}.` : "Nothing written to hand over."}`, { handoff: { from: h.agent, to, artifacts } });
+    s.handed = null;
   }
 
   private async agentStep(s: State, now: number) {
     const r = s.run, cfg = await readProject(this.o.dir);
-    const actor: Agent = r.stage === "planning" ? "Planner" : r.stage === "building" ? "Builder" : "QA";
-    const role: GateRole = actor === "Planner" ? (r.replanning ? "replanner" : "planner") : actor === "Builder" ? "builder" : "qa";
+    const actor: Agent = turnOf(r) ?? "Builder";
+    const role: GateRole = actor === "Planner" && r.replanning ? "replanner" : GATE_ROLE[actor];
     const base = await head(this.o.dir);
-    const attempt = ++s.attempts[actor];
+    const attempt = (s.attempts[actor] ?? 0) + 1;
+    s.attempts[actor] = attempt;
     // Saved before the call: a process that dies during it leaves this mark, read as "interrupted, cost unknown" on load.
     s.open = { agent: actor, attempt };
     this.sync(s);
+    this.handoff(s, actor);
     this.push(s, "Orchestrator", "step", "Step started", `${actor}, attempt ${attempt}.`);
     await this.save(s, `${actor} started`);
-    const input = { run: r, dir: this.o.dir, runDir: runDir(r.id), attempt, findings: s.findings, ci: s.lastCi };
+    const input: AgentInput = { run: r, dir: this.o.dir, runDir: runDir(r.id), attempt, findings: s.findings, ci: s.lastCi };
+    if (actor === "Security") {
+      const d = (await git(this.o.dir, "diff", "--no-color", `${s.base}..HEAD`, "--", ".", ":(exclude).aidlc")).out;
+      input.diff = d.length > DIFF_MAX ? `${d.slice(0, DIFF_MAX)}\n[cut at ${DIFF_MAX} characters; read the remaining files yourself]` : d;
+    }
     const t0 = performance.now();
-    let out: Awaited<ReturnType<Agents["planner"]>> | Awaited<ReturnType<Agents["qa"]>>;
+    let out: AgentOut;
     try {
-      out = actor === "Planner" ? await this.o.agents.planner(input) : actor === "Builder" ? await this.o.agents.builder(input) : await this.o.agents.qa(input);
+      out = await this.call(actor, input);
       s.open = null;
     } catch (e) {
       s.open = null;
@@ -265,7 +335,7 @@ export class Engine {
     }
     if (out.effort) (s.effort ??= {})[actor] = out.effort;
     const meter = { cost: out.meter.cost, ms: Math.max(out.meter.ms, Math.round(performance.now() - t0)) };
-    if ("question" in out && out.question && actor !== "QA") {
+    if ("question" in out && out.question && actor !== "QA" && actor !== "Security") {
       await git(this.o.dir, "reset", "-q", "--hard", base);
       await git(this.o.dir, "clean", "-q", "-fd");
       s.run = askQuestion(r, actor, out.question, now, meter);
@@ -276,12 +346,29 @@ export class Engine {
     this.push(s, "Orchestrator", "gate", g.ok ? "Gate passed" : "Gate refused", g.ok ? `${g.files.length} files, ${g.lines} lines.` : g.reason);
     if (!g.ok) { s.run = gateFailed(r, g.reason, now, meter, actor); return; }
     for (const f of g.files) this.push(s, actor, "edit", `Edited ${f}`, "", { file: f });
+    s.handed = { agent: actor, files: g.files };
     if (actor === "Planner") {
       const defaults = "defaults" in out ? out.defaults ?? [] : [];
-      s.run = planReady(r, now, meter, defaults);
+      const tasks = this.file(r.id, ARTIFACTS.tasks);
+      // The UI/UX Designer's trigger, read from the plan the Owner approves at G1 (PRD §4.5.1).
+      const planned = r.replanning ? r : rosterUpdate(r, "Designer", existsSync(tasks) && hasScreenTask(readFileSync(tasks, "utf8")), now);
+      s.run = planReady(planned, now, meter, defaults);
       s.run = lockedTestsNamed(s.run, await this.lockedNamed(cfg, base, g.files, defaults), now);
-      const gb = this.file(r.id, ARTIFACTS.goalBaseline);
-      if (s.run.stage === "g1" && existsSync(gb)) s.run = withBaseline(s.run, sha256(readFileSync(gb)));
+    } else if (actor === "BusinessAnalyst") s.run = requirementsReady(r, now, meter);
+    else if (actor === "Architect") s.run = reviewReady(r, now, meter);
+    else if (actor === "Designer") s.run = designReady(r, now, meter);
+    else if (actor === "TestAutomation") {
+      s.run = testsReady(r, now, meter);
+      s.relock = true;
+    } else if (actor === "Security") {
+      const sec = (out as SecurityOut).findings;
+      const file = this.file(r.id, ARTIFACTS.securityReview);
+      writeFileSync(file, securityMarkdown(sec));
+      s.handed = { agent: actor, files: [`${runDir(r.id)}${ARTIFACTS.securityReview}`] };
+      const counts = Object.fromEntries(SEVERITIES.map((l) => [l, sec.filter((x) => x.level === l).length])) as Record<(typeof SEVERITIES)[number], number>;
+      const open = sec.filter((x) => x.level !== "Low");
+      if (open.length) s.findings = open.map((x) => `Security ${x.level}: ${x.title}${x.file ? ` (${x.file})` : ""}. ${x.advice}`);
+      s.run = securityResult(r, counts, now, meter, this.o.policy);
     } else if (actor === "Builder") {
       // Triage layer 2 (PRD §5.2): a light change that touches a high-risk path or is too big moves up to the full path.
       const why = rerouteReason(r, g.files, g.lines, this.o.highRiskPaths ?? cfg.highRiskPaths, this.o.policy);
@@ -300,6 +387,7 @@ export class Engine {
       s.lastQa = qa;
       s.findings = qa.findings.filter((x) => !x.met).map((x) => `${x.criterion}: ${x.evidence}`);
       writeFileSync(this.file(r.id, ARTIFACTS.qaVerdict), `${JSON.stringify({ verdict: qa.verdict, blockedBy: qa.blockedBy ?? null, findings: qa.findings }, null, 2)}\n`);
+      s.handed = { agent: actor, files: [`${runDir(r.id)}${ARTIFACTS.qaVerdict}`] };
       s.run = qaResult(r, qa.verdict, now, meter, this.o.policy, qa.blockedBy, qa.note);
       if (s.run.stage === "verified") {
         s.run = withReviewSha(s.run, base); // G2 is bound to the commit QA judged
@@ -307,6 +395,9 @@ export class Engine {
         await this.writeEvidence(s, cfg);
       }
     }
+    // G1 is bound to the Goal Baseline it is asked on, whichever agent finished last before it (PRD §4.5.2).
+    const gb = this.file(r.id, ARTIFACTS.goalBaseline);
+    if (s.run.stage === "g1" && r.stage !== "g1" && existsSync(gb)) s.run = withBaseline(s.run, sha256(readFileSync(gb)));
   }
 
   /**
@@ -345,7 +436,16 @@ export class Engine {
       killSwitchActive: existsSync(this.killFile),
       qa: s.lastQa,
       eventLog: s.exported,
+      security: this.readSecurity(s.run.id),
+      architectureReview: existsSync(this.file(s.run.id, ARTIFACTS.architectureReview)) ? readFileSync(this.file(s.run.id, ARTIFACTS.architectureReview), "utf8") : null,
     }));
+  }
+  /** The Security Engineer's last findings as written beside the run, or null when it did not review this run. */
+  private readSecurity(id: number): SecurityFinding[] | null {
+    const f = this.file(id, ARTIFACTS.securityReview);
+    if (!existsSync(f)) return null;
+    const m = readFileSync(f, "utf8").match(/<!-- findings: (.*) -->/);
+    try { return m ? (JSON.parse(m[1]!) as SecurityFinding[]) : null; } catch { return null; }
   }
 
   // ------------------------------------------------------------ decisions' git effects (design ruling on WB 4, Option A)

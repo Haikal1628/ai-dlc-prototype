@@ -9,7 +9,7 @@
 import {
   ACTORS, BLOCKED_BY, PARK_CAUSES, POLICY, ROLES, STAGES, answerQuestion as answerRun, askQuestion, blockReason as runBlockReason,
   buildReady, ciResult, decideG1 as g1Run, decideG2 as g2Run, effectApplied, type Effect, decideParked as parkedRun, gateTimeout, intakeDone, newRun, planReady, qaResult,
-  triaged, type Agent, type BlockedBy, type Decision, type LogEv, type Policy, type Question, type Role, type RunState, type Stage, type Verdict,
+  triaged, type Models, type BlockedBy, type Decision, type LogEv, type Policy, type Question, type Role, type RunState, type Stage, type Verdict,
 } from "@starterkit/shared/aidlc/run";
 
 export {
@@ -30,7 +30,7 @@ export const PEOPLE: Record<Person, string> = { Rina: "PM", Dimas: "Developer", 
 export const PERSONS = Object.keys(PEOPLE) as Person[];
 
 /** Simulated model and effort per agent role (TR-12). Labelled as simulation wherever shown. */
-export const MODELS: Record<Agent, string> = {
+export const MODELS: Models = {
   Planner: "claude-opus-5-5 · effort high",
   Builder: "claude-sonnet-5-5 · effort medium, high on retry",
   QA: "claude-opus-5-5 · effort high",

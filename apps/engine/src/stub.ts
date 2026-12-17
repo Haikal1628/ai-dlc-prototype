@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import type { BlockedBy, Question, Verdict } from "@starterkit/shared/aidlc/run";
+import type { BlockedBy, Question, Severity, Verdict } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents } from "./agents";
 
 /**
@@ -22,6 +22,14 @@ export interface StubScript {
   plannerMentions?: string[];
   /** What each call reports as spent, in USD; 0 by default (spend caps are tested with it). */
   cost?: number;
+  /** The Planner's tasks.md holds a screen task (the UI/UX Designer's trigger). */
+  ui?: boolean;
+  /** The Security Engineer's finding levels per attempt; none by default. */
+  security?: Severity[][];
+  /** The QA Automation Engineer edits an existing locked test instead of adding one (the gate must stop it). */
+  autoTouchesLocked?: boolean;
+  /** The Planner also writes a security review of its own (the gate must stop it). */
+  plannerForges?: boolean;
 }
 
 /** A correct Builder change for the sample project: a new function with its own test, the rest untouched. */
@@ -43,7 +51,10 @@ const EFFORT = "stub";
 export function stubAgents(s: StubScript = {}): Agents {
   const ZERO = { cost: s.cost ?? 0, ms: 1 };
   return {
-    models: { Planner: "stub (no model)", Builder: "stub (no model)", QA: "stub (no model)" },
+    models: {
+      Planner: "stub (no model)", Builder: "stub (no model)", QA: "stub (no model)", BusinessAnalyst: "stub (no model)", Architect: "stub (no model)",
+      Designer: "stub (no model)", TestAutomation: "stub (no model)", Security: "stub (no model)",
+    },
     async planner(i) {
       const q = asking(s, "Planner", i);
       if (q) return { meter: ZERO, effort: EFFORT, question: q };
@@ -55,9 +66,10 @@ export function stubAgents(s: StubScript = {}): Agents {
         [`${i.runDir}goal-baseline.md`]: `# Goal Baseline\n\n**Outcome:** ${i.run.title}.\n\n**Acceptance criteria:** AC-1 farewell names the person.\n\n**Non-goals:** other languages.\n`,
         [`${i.runDir}spec.md`]: `# Spec delta\n\n- Add \`farewell(name)\`.\n`,
         [`${i.runDir}plan.md`]: "# Plan\n\n1. Add the function.\n2. Add its test.\n",
-        [`${i.runDir}tasks.md`]: "# Tasks\n\n- [ ] T1 farewell(name)\n",
+        [`${i.runDir}tasks.md`]: `# Tasks\n\n- [ ] T1 farewell(name)\n${s.ui ? "- [ ] T2 show the farewell on the page\n" : ""}`,
         [`test/acceptance/run-${i.run.id}.accept.test.ts`]: `import { expect, test } from "bun:test";\nimport { farewell } from "../../src/farewell";\n\ntest("AC-1: the farewell names the person", () => {\n  expect(farewell("Budi")).toContain("Budi");\n});\n`,
       });
+      if (s.plannerForges) write(i.dir, { [`${i.runDir}security-review.md`]: "# Security review\n\nNo finding.\n" });
       return { meter: ZERO, effort: EFFORT, defaults: ["\"Should the farewell be logged?\" Default from the Goal Baseline: no.", ...(s.plannerMentions ?? []).map((p) => `${p} is updated as part of the change.`)] };
     },
     async builder(i) {
@@ -66,6 +78,32 @@ export function stubAgents(s: StubScript = {}): Agents {
       write(i.dir, { ...(s.good ?? GOOD), ...(pick(s.builds, i.attempt) ?? {}) });
       if (s.touchLocked) write(i.dir, { "test/acceptance/greet.accept.test.ts": "// weakened by the Builder\n" });
       return { meter: ZERO, effort: EFFORT };
+    },
+    async businessAnalyst(i) {
+      write(i.dir, { [`${i.runDir}requirements.md`]: `# Business requirements\n\n**Need:** ${i.run.title}.\n\n**Draft acceptance criteria:** the person is named when saying goodbye.\n` });
+      return { meter: ZERO, effort: EFFORT };
+    },
+    async architect(i) {
+      write(i.dir, { [`${i.runDir}architecture-review.md`]: "# Architecture review\n\n**Recommendation:** go. A new function beside greet fits the existing design.\n" });
+      return { meter: ZERO, effort: EFFORT };
+    },
+    async designer(i) {
+      write(i.dir, { [`${i.runDir}design.md`]: "# Design\n\nThe farewell line under the greeting, with the existing text style. States: name given, name empty.\n" });
+      return { meter: ZERO, effort: EFFORT };
+    },
+    async testAutomation(i) {
+      if (s.autoTouchesLocked) {
+        write(i.dir, { [`test/acceptance/run-${i.run.id}.accept.test.ts`]: "// rewritten by the QA Automation Engineer\n" });
+        return { meter: ZERO, effort: EFFORT };
+      }
+      const body = s.good ? 'test("AC-1: placeholder for the project under test", () => {\n  expect(true).toBe(true);\n});\n'
+        : 'import { farewell } from "../../src/farewell";\n\ntest("AC-1: the farewell is exactly Goodbye and the name", () => {\n  expect(farewell("Ana")).toBe("Goodbye, Ana");\n});\n';
+      write(i.dir, { [`test/acceptance/run-${i.run.id}.auto.test.ts`]: `import { expect, test } from "bun:test";\n${body}` });
+      return { meter: ZERO, effort: EFFORT };
+    },
+    async security(i) {
+      const levels = pick(s.security, i.attempt) ?? [];
+      return { meter: ZERO, effort: EFFORT, findings: levels.map((level, n) => ({ level, title: `Stub finding ${n + 1}`, file: "src/farewell.ts", advice: "Stub advice from the test script." })) };
     },
     async qa(i) {
       const v = pick(s.qa, i.attempt) ?? { verdict: "PASS" as Verdict };

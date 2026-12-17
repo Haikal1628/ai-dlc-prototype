@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toEvents } from "./events";
+import { EVENT_SCHEMA_VERSION, toEvents } from "./events";
 import { buildReady, ciResult, decideG2, decideParked, intakeDone, newRun, qaResult, triaged, waitingOn, withReviewSha, type RunState } from "./run";
 import { checkSequence } from "./store";
 import { importLog } from "./recorded";
@@ -50,9 +50,9 @@ describe("importLog", () => {
     expect(importLog([], { id: 1, title: "t", sha256: "e".repeat(64) })).toEqual({ problem: "The log holds no events." });
   });
 
-  it("a schema v1 line (E3) is read and stored as v2", () => {
+  it("a schema v1 line (E3) is read and stored as the current version", () => {
     const l = lines(verified()).map((e) => { const { source: _s, basis: _b, ...rest } = e; return { ...rest, v: 1 }; });
     const out = ok(importLog(l, { id: 1, title: "t", sha256: "e".repeat(64) }));
-    expect(out.events.every((e) => e.v === 2)).toBe(true);
+    expect(out.events.every((e) => e.v === EVENT_SCHEMA_VERSION)).toBe(true);
   });
 });

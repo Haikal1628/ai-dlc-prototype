@@ -3,7 +3,7 @@
  * given the time now, it ends with when the last event happened. Pure: no I/O, no clock.
  */
 import { actorName as n } from "./names";
-import { waitingOn, type ParkCause, type Role, type RunState } from "./run";
+import { CONDITIONAL_AGENTS, turnOf, waitingOn, type ConditionalAgent, type ParkCause, type Role, type RunState } from "./run";
 
 const ago = (ms: number) => {
   const m = Math.floor(ms / 60_000);
@@ -17,20 +17,24 @@ const ago = (ms: number) => {
  * The L1 line as a code (design ruling on W1): the stage and what its words need, for the web to word in the viewer's
  * language. `statusLine` gives the English sentence the API and the engine keep.
  */
+/** `turn`: a conditional role at work in that stage (PRD §4.5); absent, the stage's core role. */
 export type LineCode =
-  | { stage: "intake" | "triage" | "ci" | "qa" | "merged" | "killed" }
-  | { stage: "planning"; replanning?: true }
+  | { stage: "intake" | "triage" | "ci" | "merged" | "killed" }
+  | { stage: "qa"; turn?: ConditionalAgent }
+  | { stage: "planning"; replanning?: true; turn?: ConditionalAgent }
   | { stage: "g1" | "needsInput"; escalated?: true }
-  | { stage: "building"; reworks?: number }
+  | { stage: "building"; reworks?: number; turn?: ConditionalAgent }
   | { stage: "verified"; escalated?: true }
   | { stage: "parked"; cause?: ParkCause; by: Role }
   | { stage: "rejected"; closed?: true };
 export function lineCode(r: RunState): LineCode {
   const esc = r.escalated ? { escalated: true as const } : {};
+  const who = turnOf(r), turn = who && (CONDITIONAL_AGENTS as readonly string[]).includes(who) ? { turn: who as ConditionalAgent } : {};
   switch (r.stage) {
-    case "planning": return r.replanning ? { stage: "planning", replanning: true } : { stage: "planning" };
+    case "planning": return r.replanning ? { stage: "planning", replanning: true, ...turn } : { stage: "planning", ...turn };
+    case "qa": return { stage: "qa", ...turn };
     case "g1": case "needsInput": return { stage: r.stage, ...esc };
-    case "building": return r.reworks ? { stage: "building", reworks: r.reworks } : { stage: "building" };
+    case "building": return r.reworks ? { stage: "building", reworks: r.reworks, ...turn } : { stage: "building", ...turn };
     case "verified": return { stage: "verified", ...esc };
     case "parked": return { stage: "parked", ...(r.parkCause ? { cause: r.parkCause } : {}), by: waitingOn(r) ?? "Approver" };
     case "rejected": return r.closed ? { stage: "rejected", closed: true } : { stage: "rejected" };
@@ -38,9 +42,17 @@ export function lineCode(r: RunState): LineCode {
   }
 }
 
+const TURN_LINE: Record<ConditionalAgent, string> = {
+  BusinessAnalyst: "is writing the business requirements.",
+  Architect: "is reviewing the plan before G1.",
+  Designer: "is designing the screens from the existing components.",
+  TestAutomation: "is writing the automated tests, locked before the code.",
+  Security: "is reviewing the change for security.",
+};
 /** The English line; a parked run says what its recorded failure card says. */
 function line(r: RunState): string {
   const c = lineCode(r);
+  if ("turn" in c && c.turn) return `The ${n(c.turn)} ${TURN_LINE[c.turn]}`;
   const esc = "escalated" in c && c.escalated ? ` Escalated: the ${n("Admin")} may decide too.` : "";
   switch (c.stage) {
     case "intake": return "The Orchestrator is reading the request.";

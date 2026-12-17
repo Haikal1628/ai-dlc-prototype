@@ -11,7 +11,7 @@ import { actorName } from "@starterkit/shared/aidlc/names";
 import { statusLine } from "@starterkit/shared/aidlc/status";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { ROLES, limits, status, steps, waitingOn, type Role, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
+import { CONDITIONAL_AGENTS, ROLES, limits, status, steps, waitingOn, type ConditionalAgent, type Role, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
 import { Engine } from "./engine";
 import { createAppFixture, createFixture } from "./fixture";
 import { Fleet } from "./fleet";
@@ -31,7 +31,8 @@ Commands:
   kill                                     stop every active run (an Admin)
   fleet advance|summary|kill               every project of a fleet: --fleet <home> --projects a=dir,b=dir [--cap n]
   fleet submit|show|g1|g2|answer|parked <project> ...   one run of one fleet project
---as takes Name:Role, Role one of ${ROLES.join(", ")}.`;
+--as takes Name:Role, Role one of ${ROLES.join(", ")}.
+--roles all|${CONDITIONAL_AGENTS.join(",")} lets new runs call the conditional agents (PRD 4.5); none by default.`;
 
 class Usage extends Error {}
 function parse(argv: string[]) {
@@ -47,6 +48,15 @@ function viewer(as: string | undefined): Viewer {
   const m = as?.match(/^([^:]+):(\w+)$/);
   if (!m || !(ROLES as readonly string[]).includes(m[2]!)) throw new Usage(`--as needs Name:Role, Role one of ${ROLES.join(", ")}.`);
   return { person: m[1]!, role: m[2] as Role };
+}
+/** `--roles`: "all", or a comma list of conditional roles; nothing when not given. */
+export function rolesOpt(x: string | undefined): ConditionalAgent[] {
+  if (!x) return [];
+  if (x === "all") return [...CONDITIONAL_AGENTS];
+  const list = x.split(",").map((r) => r.trim()).filter(Boolean);
+  const bad = list.filter((r) => !(CONDITIONAL_AGENTS as readonly string[]).includes(r));
+  if (bad.length) throw new Usage(`--roles takes all, or some of: ${CONDITIONAL_AGENTS.join(", ")}. Not a role: ${bad.join(", ")}.`);
+  return list as ConditionalAgent[];
 }
 const id = (x: string | undefined) => { if (!x || !/^\d+$/.test(x)) throw new Usage("Give the run number."); return Number(x); };
 function oneOf<T extends string>(x: string | undefined, all: readonly T[]): T {
@@ -104,7 +114,7 @@ export async function runCli(argv: string[], makeAgents: MakeAgents): Promise<nu
     console.log(`${opt.kind === "app" ? "Tasks app" : "Sample project"} created in ${project}`);
     return 0;
   }
-  const engine = new Engine({ dir: project, home: path.resolve(opt.home ?? `${project}.aidlc-home`), agents: await makeAgents(project, opt) });
+  const engine = new Engine({ dir: project, home: path.resolve(opt.home ?? `${project}.aidlc-home`), agents: await makeAgents(project, opt), roles: rolesOpt(opt.roles) });
   if (cmd === "metrics") { console.log(metricsText(computeMetrics(await engine.logs(path.basename(project))).total)); return 0; }
   if (cmd === "kill") { await engine.killAll(viewer(opt.as), opt.reason ?? ""); console.log("Kill switch on. Every active run is stopped."); return 0; }
   console.log(describeRun(await act(engine, cmd, a1, a2, opt)));
@@ -141,7 +151,7 @@ async function runFleet(pos: string[], opt: Record<string, string>, makeAgents: 
   const agents = new Map<string, Agents>();
   for (const [, d] of pairs) agents.set(path.resolve(d!), await makeAgents(path.resolve(d!), opt));
   const cap = opt.cap ? Number(opt.cap) : undefined;
-  const fleet = new Fleet({ home: path.resolve(opt.fleet), agents: (dir) => agents.get(dir)!, ...(cap ? { cap } : {}) });
+  const fleet = new Fleet({ home: path.resolve(opt.fleet), agents: (dir) => agents.get(dir)!, ...(cap ? { cap } : {}), roles: rolesOpt(opt.roles) });
   for (const [n, d] of pairs) fleet.add(n, path.resolve(d!));
   const line = (p: string, r: RunState) => `${p} run ${r.id}: ${status(r).label}${r.parkCause ? ` (parked by: ${r.parkCause})` : ""}`;
   switch (cmd) {

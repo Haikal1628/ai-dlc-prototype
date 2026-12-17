@@ -3,13 +3,16 @@
  * (PRD §5.3). Written by the agent engine, read by the web (log, live coding view §12.11, network view §12.10).
  * A reader refuses a line of another schema version instead of half-reading it. Pure: no I/O.
  */
-import { ACTORS, CAUSED_BY, isAgentActor, isPersonActor, type Actor, REVIEW_LABELS, type FailureCard, type Review, type RunState, type SetAside } from "./run";
+import { ACTORS, AGENTS, CAUSED_BY, CONDITIONAL_AGENTS, ROSTER_REASONS, SEVERITIES, isAgentActor, isPersonActor, type Actor, type Agent, REVIEW_LABELS, type FailureCard, type Review, type RosterEntry, type RunState, type SecurityCount, type SetAside } from "./run";
 
 /**
  * v2 (E5.2, PRD §12.0): every event says its source and its basis, and a park carries its failure card. v1 lines are still
- * read, upgraded to v2 on the way in. The shape maps one to one onto an append-only run_events row keyed by (run, seq).
+ * read, upgraded on the way in. The shape maps one to one onto an append-only run_events row keyed by (run, seq).
+ * v3 (PRD §4.5.3): the five conditional agents as actors, the run's agent list (`roster`), handoffs between agents
+ * (`handoff`) and the Security Engineer's findings (`security`). v2 lines are still read: a run without a list uses the
+ * three core roles by its path.
  */
-export const EVENT_SCHEMA_VERSION = 2;
+export const EVENT_SCHEMA_VERSION = 3;
 /** `queue`: the run waited for a free run slot (a cap on concurrent runs across projects). */
 export type EventKind = "step" | "decision" | "edit" | "command" | "gate" | "apply" | "queue";
 export const EVENT_KINDS: readonly EventKind[] = ["step", "decision", "edit", "command", "gate", "apply", "queue"];
@@ -59,7 +62,14 @@ export interface RunEvent {
   review?: Review;
   /** What a reroute set aside: files, line counts and the patch sha256. */
   setAside?: SetAside;
+  /** v3: the run's agent list, each agent assigned or not with its reason code (written at triage, rewritten on a trigger). */
+  roster?: RosterEntry[];
+  /** v3: one agent finished and the next starts, with the artifacts handed over and their sha256. */
+  handoff?: Handoff;
+  /** v3: the Security Engineer's findings per level, and whether the work went back to the Software Engineer. */
+  security?: SecurityCount;
 }
+export interface Handoff { from: Agent; to: Agent; artifacts: { path: string; version: string }[] }
 export type EventInput = Omit<RunEvent, "v" | "source" | "basis">;
 
 export const sourceOf = (a: Actor): Source => (isPersonActor(a) ? "human" : isAgentActor(a) ? "agent" : "system");
@@ -84,6 +94,8 @@ export function toEvents(r: RunState): RunEvent[] {
     if (e.card) out.card = e.card;
     if (e.review) out.review = e.review;
     if (e.setAside) out.setAside = e.setAside;
+    if (e.roster) out.roster = e.roster;
+    if (e.security) out.security = e.security;
     return makeEvent(out);
   });
 }
@@ -104,11 +116,13 @@ function parseCard(x: unknown): FailureCard | null {
 export function parseEvent(x: unknown): RunEvent | null {
   if (!x || typeof x !== "object") return null;
   const e = x as Record<string, unknown>;
-  if ((e.v !== 1 && e.v !== EVENT_SCHEMA_VERSION) || !isNum(e.run) || !isNum(e.seq) || !isNum(e.at)) return null;
+  if ((e.v !== 1 && e.v !== 2 && e.v !== EVENT_SCHEMA_VERSION) || !isNum(e.run) || !isNum(e.seq) || !isNum(e.at)) return null;
   if (!(ACTORS as readonly unknown[]).includes(e.actor) || !(EVENT_KINDS as readonly unknown[]).includes(e.kind)) return null;
   if (typeof e.title !== "string" || typeof e.text !== "string" || typeof e.policyVersion !== "string") return null;
   const actor = e.actor as Actor, kind = e.kind as EventKind;
-  if (e.v === EVENT_SCHEMA_VERSION && (e.source !== sourceOf(actor) || e.basis !== basisOf(actor, kind))) return null;
+  // What v3 added never appears on an older line: a v2 line naming a new agent or carrying a list is not a v2 line.
+  if (e.v !== EVENT_SCHEMA_VERSION && ((CONDITIONAL_AGENTS as readonly unknown[]).includes(actor) || e.roster !== undefined || e.handoff !== undefined || e.security !== undefined)) return null;
+  if (e.v !== 1 && (e.source !== sourceOf(actor) || e.basis !== basisOf(actor, kind))) return null;
   const out: EventInput = { run: e.run, seq: e.seq, at: e.at, actor, kind, title: e.title, text: e.text, policyVersion: e.policyVersion };
   for (const k of ["person", "model", "effort", "file", "command", "version"] as const) if (typeof e[k] === "string") out[k] = e[k];
   for (const k of ["cost", "ms", "exit"] as const) if (isNum(e[k])) out[k] = e[k];
@@ -123,6 +137,24 @@ export function parseEvent(x: unknown): RunEvent | null {
     const files = s && Array.isArray(s.files) ? s.files : null;
     if (!s || !files || typeof s.sha256 !== "string" || !files.every((f) => f && typeof f.path === "string" && isNum(f.lines))) return null;
     out.setAside = { files: files.map((f) => ({ path: f.path as string, lines: f.lines as number })), sha256: s.sha256 };
+  }
+  if (e.roster !== undefined) {
+    const list = Array.isArray(e.roster) ? e.roster : null;
+    if (!list || !list.every((x) => x && (AGENTS as readonly unknown[]).includes(x.agent) && typeof x.assigned === "boolean" && (ROSTER_REASONS as readonly unknown[]).includes(x.reason))) return null;
+    out.roster = list.map((x) => ({ agent: x.agent as Agent, assigned: x.assigned as boolean, reason: x.reason }));
+  }
+  if (e.handoff !== undefined) {
+    const h = e.handoff as { from?: unknown; to?: unknown; artifacts?: unknown } | null;
+    const arts = h && Array.isArray(h.artifacts) ? h.artifacts : null;
+    const agent = (x: unknown) => (AGENTS as readonly unknown[]).includes(x);
+    if (!h || !agent(h.from) || !agent(h.to) || !arts || !arts.every((a) => a && typeof a.path === "string" && typeof a.version === "string")) return null;
+    out.handoff = { from: h.from as Agent, to: h.to as Agent, artifacts: arts.map((a) => ({ path: a.path as string, version: a.version as string })) };
+  }
+  if (e.security !== undefined) {
+    const c = e.security as { counts?: Record<string, unknown>; returned?: unknown } | null;
+    if (!c || !c.counts || typeof c.returned !== "boolean" || !SEVERITIES.every((l) => isNum(c.counts![l]))) return null;
+    if (c.returned !== ((c.counts.Medium as number) + (c.counts.High as number) + (c.counts.Critical as number) > 0)) return null;
+    out.security = { counts: { Low: c.counts.Low as number, Medium: c.counts.Medium as number, High: c.counts.High as number, Critical: c.counts.Critical as number }, returned: c.returned };
   }
   if (e.card !== undefined) {
     const card = parseCard(e.card);
@@ -159,6 +191,10 @@ export const ARTIFACTS = {
   tasks: "tasks.md",
   acceptanceTests: "acceptance/",
   qaVerdict: "qa-verdict.json",
+  requirements: "requirements.md",
+  architectureReview: "architecture-review.md",
+  design: "design.md",
+  securityReview: "security-review.md",
   evidence: "evidence.md",
   events: "events.jsonl",
 } as const;

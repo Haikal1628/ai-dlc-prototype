@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { waitingOn, type RunState, type Stage, type Viewer } from "@starterkit/shared/aidlc/run";
+import { waitingOn, type ConditionalAgent, type RunState, type Stage, type Viewer } from "@starterkit/shared/aidlc/run";
 import type { Agents } from "./agents";
 import { Engine } from "./engine";
 
@@ -37,6 +37,8 @@ export interface FleetOptions {
   cap?: number;
   now?: () => number;
   gateSlaMs?: number;
+  /** The conditional roles new runs may call in every project (PRD §4.5); none by default. */
+  roles?: readonly ConditionalAgent[];
 }
 export interface FleetSummary {
   projects: number;
@@ -67,7 +69,7 @@ export class Fleet {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(name) || this.engines.has(name)) throw new Error(`Project name ${name} is taken or not a lower-case slug.`);
     const engine = new Engine({
       dir, home: path.join(this.o.home, "projects", name), agents: this.o.agents(dir), killFile: this.killFile, ids: () => nextRunId(this.o.home),
-      ...(this.o.now ? { now: this.o.now } : {}), ...(this.o.gateSlaMs != null ? { gateSlaMs: this.o.gateSlaMs } : {}),
+      ...(this.o.now ? { now: this.o.now } : {}), ...(this.o.gateSlaMs != null ? { gateSlaMs: this.o.gateSlaMs } : {}), ...(this.o.roles ? { roles: this.o.roles } : {}),
     });
     this.engines.set(name, { dir, engine, tail: Promise.resolve() });
   }

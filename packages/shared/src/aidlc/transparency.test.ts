@@ -64,7 +64,7 @@ describe("L1 status line: stage, who acts, who is waited on", () => {
 describe("event schema v2", () => {
   it("tags the source and keeps evidence apart from agent narrative", () => {
     const evs = toEvents(atCi());
-    expect(evs.every((e) => e.v === EVENT_SCHEMA_VERSION && EVENT_SCHEMA_VERSION === 2)).toBe(true);
+    expect(evs.every((e) => e.v === EVENT_SCHEMA_VERSION && EVENT_SCHEMA_VERSION === 3)).toBe(true);
     expect(evs.find((e) => e.actor === "Owner")).toMatchObject({ source: "human", basis: "decision" });
     expect(evs.find((e) => e.actor === "Planner")).toMatchObject({ source: "agent", basis: "narrative" });
     expect(evs.find((e) => e.actor === "Orchestrator")).toMatchObject({ source: "system", basis: "evidence" });
@@ -81,7 +81,7 @@ describe("event schema v2", () => {
   });
   it("still reads a v1 line, upgraded, and refuses an unknown version", () => {
     const v1 = { v: 1, run: 1, seq: 2, at: T, actor: "QA", kind: "step", title: "QA verdict", text: "PASS", policyVersion: "p" };
-    expect(parseEvent(v1)).toMatchObject({ v: 2, source: "agent", basis: "narrative", title: "QA verdict" });
+    expect(parseEvent(v1)).toMatchObject({ v: 3, source: "agent", basis: "narrative", title: "QA verdict" });
     expect(parseEvent({ ...v1, v: 3 })).toBeNull();
     const e = toEvents(atCi())[0]!;
     expect(parseEvent(JSON.parse(JSON.stringify(e)))).toEqual(e);

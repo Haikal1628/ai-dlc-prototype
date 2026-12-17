@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import type { Agent, Question } from "@starterkit/shared/aidlc/run";
-import type { AgentInput, Agents, Finding, QaOut } from "./agents";
+import { SEVERITIES, type Agent, type Question, type Severity } from "@starterkit/shared/aidlc/run";
+import type { AgentInput, Agents, Finding, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
 import { sh, type Ran } from "./proc";
-import { SYSTEM, taskPrompt } from "./prompts";
+import { SYSTEM, taskPrompt, type PromptRole } from "./prompts";
 import { parseQa, QA_SCHEMA } from "./qa-schema";
 
 /**
@@ -38,15 +38,30 @@ export async function cliVersion(cwd: string): Promise<string> {
   return v.out.trim().split(/\s+/)[0] ?? "unknown";
 }
 
-type Role = "planner" | "builder" | "qa";
-const ACTOR: Record<Role, Agent> = { planner: "Planner", builder: "Builder", qa: "QA" };
-/** Per agent run. [TBD] in the PRD (§7); conservative starting values, recorded in the engine notebook. */
+type Role = PromptRole;
+const ACTOR: Record<Role, Agent> = {
+  planner: "Planner", builder: "Builder", qa: "QA", analyst: "BusinessAnalyst", architect: "Architect", designer: "Designer", testAutomation: "TestAutomation", security: "Security",
+};
+/**
+ * Per agent run. [TBD] in the PRD (§7); conservative starting values, recorded in the engine notebook. The conditional
+ * roles get less: the run's $1 covers every agent together (PRD §4.5.2); `real-cli.ts` and the API worker wrap these agents
+ * in `capped`, which lowers each call's limit to what the run has left.
+ */
 export const LIMITS: Record<Role, { turns: number; usd: number; minutes: number }> = {
   planner: { turns: 30, usd: 1, minutes: 10 },
   builder: { turns: 40, usd: 2, minutes: 15 },
   qa: { turns: 20, usd: 1, minutes: 10 },
+  analyst: { turns: 10, usd: 0.3, minutes: 5 },
+  architect: { turns: 20, usd: 0.4, minutes: 8 },
+  designer: { turns: 20, usd: 0.4, minutes: 8 },
+  testAutomation: { turns: 30, usd: 0.6, minutes: 10 },
+  security: { turns: 20, usd: 0.4, minutes: 8 },
 };
-const TOOLS: Record<Role, string> = { planner: "Read,Glob,Grep,Write,Edit", builder: "Read,Glob,Grep,Write,Edit", qa: "Read,Glob,Grep" };
+/** The Business Analyst has no repository access (PRD §4.5.1): it writes its one file and reads nothing of the code. */
+const TOOLS: Record<Role, string> = {
+  planner: "Read,Glob,Grep,Write,Edit", builder: "Read,Glob,Grep,Write,Edit", qa: "Read,Glob,Grep", analyst: "Write",
+  architect: "Read,Glob,Grep,Write", designer: "Read,Glob,Grep,Write", testAutomation: "Read,Glob,Grep,Write", security: "Read,Glob,Grep",
+};
 
 /** Effort cascade (PRD §7 "Retry (cascade)"): the first attempt at medium, every retry of the role at high. */
 export function effortFor(_actor: Agent, attempt: number): "medium" | "high" {
@@ -61,6 +76,30 @@ const WORK_SCHEMA = {
   type: "object", additionalProperties: false, required: ["summary"],
   properties: { summary: { type: "string" }, question: QUESTION, defaults: { type: "array", items: { type: "string" } } },
 };
+
+const SECURITY_SCHEMA = {
+  type: "object", additionalProperties: false, required: ["findings"],
+  properties: {
+    findings: {
+      type: "array",
+      items: {
+        type: "object", additionalProperties: false, required: ["level", "title", "advice"],
+        properties: { level: { type: "string", enum: [...SEVERITIES] }, title: { type: "string" }, file: { type: "string" }, advice: { type: "string" } },
+      },
+    },
+  },
+};
+/** The Security Engineer's answer, or null when it does not match the schema (the step then fails closed). */
+export function parseSecurity(x: unknown): SecurityFinding[] | null {
+  if (!x || typeof x !== "object" || !Array.isArray((x as { findings?: unknown }).findings)) return null;
+  const out: SecurityFinding[] = [];
+  for (const f of (x as { findings: unknown[] }).findings) {
+    const g = f as Record<string, unknown> | null;
+    if (!g || !(SEVERITIES as readonly unknown[]).includes(g.level) || typeof g.title !== "string" || typeof g.advice !== "string") return null;
+    out.push({ level: g.level as Severity, title: g.title, advice: g.advice, ...(typeof g.file === "string" ? { file: g.file } : {}) });
+  }
+  return out;
+}
 
 export interface ClaudeOptions {
   runner: Runner;
@@ -108,7 +147,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     const message = typeof j?.result === "string" && j.result ? j.result : r.out.trim().slice(-500) || `exit ${r.exit}`;
     return { ok: r.exit === 0 && !!j && j.is_error !== true, cost: num(j?.total_cost_usd), ms: num(j?.duration_ms) || r.ms, structured: j?.structured_output, message, effort };
   }
-  async function work(role: "planner" | "builder", i: AgentInput) {
+  async function work(role: "planner" | "builder" | "analyst" | "architect" | "designer" | "testAutomation", i: AgentInput) {
     const c = await call(role, i, WORK_SCHEMA);
     if (!c.ok || !c.structured || typeof c.structured !== "object") throw new Error(`${ACTOR[role]} run ended without an answer: ${c.message}`);
     const s = c.structured as Record<string, unknown>;
@@ -117,10 +156,28 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, ...(question ? { question } : {}), ...(role === "planner" ? { defaults } : {}) };
   }
   const label = (role: Role) => `${o.model} via Claude Code ${o.version}, ${TOOLS[role]}`;
+  const step = (role: "analyst" | "architect" | "designer" | "testAutomation") => async (i: AgentInput): Promise<WorkOut> => {
+    const w = await work(role, i);
+    return { meter: w.meter, effort: w.effort, ...(w.question ? { question: w.question } : {}) };
+  };
   return {
-    models: { Planner: label("planner"), Builder: label("builder"), QA: label("qa") },
+    models: {
+      Planner: label("planner"), Builder: label("builder"), QA: label("qa"), BusinessAnalyst: label("analyst"), Architect: label("architect"),
+      Designer: label("designer"), TestAutomation: label("testAutomation"), Security: label("security"),
+    },
     planner: (i) => work("planner", i),
     builder: (i) => work("builder", i),
+    businessAnalyst: step("analyst"),
+    architect: step("architect"),
+    designer: step("designer"),
+    testAutomation: step("testAutomation"),
+    async security(i): Promise<SecurityOut> {
+      const c = await call("security", i, SECURITY_SCHEMA);
+      const findings = c.ok ? parseSecurity(c.structured) : null;
+      // Fail closed: an answer that is missing or off the schema is not "no finding"; the run parks for a person.
+      if (!findings) throw new Error(`Security Engineer run ended without a valid answer: ${c.ok ? JSON.stringify(c.structured ?? null).slice(0, 500) : c.message}`);
+      return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, findings };
+    },
     async qa(i): Promise<QaOut> {
       const c = await call("qa", i, QA_SCHEMA);
       const a = c.ok ? parseQa(c.structured) : null;

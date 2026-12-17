@@ -4,6 +4,7 @@ import {
   answerQuestion, askQuestion, budgetStop, buildReady, ciResult, decideG1, decideG2, decideParked, effectApplied, effectRefused, gateFailed, gateTimeout,
   humanReview, intakeDone, kill, lockedTestsNamed, newRun, planReady, POLICY, qaResult, rerouteToFull, stepInterrupted, stepRetried, systemStop, triaged,
   upgradeToFull, withBaseline, withReviewSha, type RunState, type Viewer,
+  CONDITIONAL_AGENTS, designReady, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
 } from "./run";
 import { requestRecord } from "./store";
 
@@ -19,7 +20,7 @@ const FULL = { title: "Export monthly report to CSV", text: "Admins download the
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 const HIGH = { title: "Change the login rate limit", text: "Sign-in allows 5 attempts per minute instead of 10." };
 /** Written outside the run rules: by the engine (driven in apps/engine) and by the demo seed (checked in apps/api). */
-const ENGINE_ONLY: EventTitleKey[] = ["stepStarted", "appliedToBranch", "gatePassed", "gateRefused", "edited", "ran", "queued", "demoData"];
+const ENGINE_ONLY: EventTitleKey[] = ["stepStarted", "appliedToBranch", "gatePassed", "gateRefused", "edited", "ran", "queued", "handoff", "autoTestsLocked", "demoData"];
 
 const start = (t = FULL) => triaged(intakeDone(newRun({ id: 1, ...t, requester: "Rina", at: T }), T), T);
 const atG1 = (t = FULL) => withBaseline(planReady(start(t), T, M, ["Default: CSV uses commas."]), "a".repeat(64));
@@ -75,6 +76,13 @@ function flows(): RunState[] {
   // a decision whose git effect is refused: G1's lock and G2's merge
   w(effectRefused(decideG1(atG1(), ANA, "approve", "", T)!, "The Goal Baseline changed.", T, { baselineVersion: "9".repeat(64) }));
   w(effectRefused(decideG2(verified(), DIMAS, "approve", "ok", T)!, "The branch moved.", T));
+  // the eight agents (PRD 4.5): every conditional role on, a screen task and a high-risk diff, Security sending work back once
+  let e = triaged(intakeDone(newRun({ id: 3, ...FULL, requester: "Rina", at: T, roles: CONDITIONAL_AGENTS }), T), T);
+  e = w(reviewReady(planReady(rosterUpdate(requirementsReady(e, T, M), "Designer", true, T), T, M), T, M));
+  e = w(testsReady(designReady(effectApplied(decideG1(e, ANA, "approve", "", T)!, { kind: "lock", sha: "b".repeat(40) }, T), T, M), T, M));
+  e = ciResult(rosterUpdate(buildReady(e, T, M), "Security", true, T), true, T, 500);
+  w(securityResult(e, { Low: 0, Medium: 1, High: 0, Critical: 0 }, T, M));
+  w(securityResult(e, { Low: 1, Medium: 0, High: 0, Critical: 0 }, T, M));
   return out;
 }
 

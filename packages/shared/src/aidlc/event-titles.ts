@@ -62,6 +62,15 @@ export const EVENT_TITLES = {
   testsLocked: "Acceptance tests locked",
   merged: "Merged",
   notApplied: "{applied} approval not applied",
+  // the conditional agents (PRD §4.5)
+  rosterSet: "Agents for this run",
+  rosterChanged: "Agents for this run changed",
+  requirementsReady: "Business requirements ready",
+  reviewReady: "Architecture review ready",
+  designReady: "Screen design ready",
+  autoTestsReady: "Automated tests ready",
+  securityBack: "Security review: work sent back",
+  securityClear: "Security review: no blocking finding",
   // the engine's own (apps/engine)
   stepStarted: "Step started",
   appliedToBranch: "Applied to the run branch",
@@ -70,6 +79,8 @@ export const EVENT_TITLES = {
   edited: "Edited {file}",
   ran: "Ran {command}",
   queued: "Queued",
+  handoff: "Work handed over",
+  autoTestsLocked: "Automated tests locked",
   // the demo seed's note on illustrative costs (apps/api db/seed/aidlc.ts; aidlc-seed.test.ts)
   demoData: "Demo data",
 } as const satisfies Record<string, string>;

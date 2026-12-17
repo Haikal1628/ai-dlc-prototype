@@ -12,7 +12,14 @@ import { ACTOR_NAMES } from "./names";
 export const STAGES = ["intake", "triage", "planning", "g1", "needsInput", "building", "ci", "qa", "verified", "merged", "parked", "rejected", "killed"] as const;
 export type Stage = (typeof STAGES)[number];
 export type Role = "Owner" | "Approver" | "Admin";
-export type Agent = "Planner" | "Builder" | "QA";
+/** The three core roles (PRD §4.5): System Analyst (Planner), Software Engineer (Builder), QA Engineer (QA). */
+export type CoreAgent = "Planner" | "Builder" | "QA";
+/**
+ * The five conditional roles (PRD §4.5, decision 26, [EKSPERIMEN]): Business Analyst, Solution Architect, UI/UX Designer,
+ * QA Automation Engineer and Security Engineer. Called only when the Orchestrator's deterministic trigger holds.
+ */
+export type ConditionalAgent = "BusinessAnalyst" | "Architect" | "Designer" | "TestAutomation" | "Security";
+export type Agent = CoreAgent | ConditionalAgent;
 export type System = "Orchestrator" | "CI";
 export type Actor = Role | Agent | System;
 export type Path = "light" | "full";
@@ -37,7 +44,10 @@ export const BLOCKED_BY: readonly BlockedBy[] = ["spec", "scope", "lockedTest", 
 const OWNER_BLOCKS: readonly BlockedBy[] = ["spec", "scope", "lockedTest"];
 
 export const ROLES: readonly Role[] = ["Owner", "Approver", "Admin"];
-export const AGENTS: readonly Agent[] = ["Planner", "Builder", "QA"];
+export const CORE_AGENTS: readonly CoreAgent[] = ["Planner", "Builder", "QA"];
+export const CONDITIONAL_AGENTS: readonly ConditionalAgent[] = ["BusinessAnalyst", "Architect", "Designer", "TestAutomation", "Security"];
+/** Every agent, in the order of PRD §4.5.1. */
+export const AGENTS: readonly Agent[] = ["BusinessAnalyst", "Planner", "Architect", "Designer", "TestAutomation", "Builder", "Security", "QA"];
 export const ACTORS: readonly Actor[] = [...ROLES, ...AGENTS, "Orchestrator", "CI"];
 export const isPersonActor = (a: Actor): a is Role => (ROLES as readonly string[]).includes(a);
 export const isAgentActor = (a: Actor): a is Agent => (AGENTS as readonly string[]).includes(a);
@@ -50,7 +60,19 @@ export interface Policy { version: string; ci: number; rework: number; replan: n
 export const POLICY: Policy = { version: "sim-policy-2", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, lightMaxFiles: 3, lightMaxLines: 100 };
 
 /** `version`: what a person decided on (Goal Baseline version or commit, NFR-04). `directed`: a person's direction that shapes the code (out of the G2 pool). */
-export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside }
+export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount }
+/**
+ * Why an agent is or is not on a run (PRD §4.5.3 point 2), as a code the web words: `fullPath`, `lightPath`, `everyRun`,
+ * `uiTasks` and `noUiTasks` (tasks.md read after the System Analyst), `awaitsTasks` (not read yet), `highRiskPath` and
+ * `noHighRiskPath` (the diff read after green CI), `awaitsDiff` (no green CI yet), `off` (the role is not enabled for runs).
+ */
+export type RosterReason = "fullPath" | "lightPath" | "everyRun" | "uiTasks" | "noUiTasks" | "awaitsTasks" | "highRiskPath" | "noHighRiskPath" | "awaitsDiff" | "off";
+export const ROSTER_REASONS: readonly RosterReason[] = ["fullPath", "lightPath", "everyRun", "uiTasks", "noUiTasks", "awaitsTasks", "highRiskPath", "noHighRiskPath", "awaitsDiff", "off"];
+export interface RosterEntry { agent: Agent; assigned: boolean; reason: RosterReason }
+/** Security Engineer findings by level (PRD §4.5.1). Medium and up send the work back to the Software Engineer. */
+export type Severity = "Low" | "Medium" | "High" | "Critical";
+export const SEVERITIES: readonly Severity[] = ["Low", "Medium", "High", "Critical"];
+export interface SecurityCount { counts: Record<Severity, number>; returned: boolean }
 /** What a reroute set aside: each changed file with its line count and the sha256 of the patch, never the diff itself. */
 export interface SetAside { files: { path: string; lines: number }[]; sha256: string }
 /**
@@ -97,7 +119,7 @@ export interface RunState {
   from: Stage | null;
   closed: boolean;
   /** Model and effort per agent role (TR-12). */
-  models: Record<Agent, string>;
+  models: Models;
   policyVersion: string;
   /** The Goal Baseline version G1 decides on; null until the Orchestrator binds one (PRD §4.4 "Terikat versi"). */
   baselineVersion: string | null;
@@ -107,14 +129,26 @@ export interface RunState {
   costLowerBound: boolean;
   /** A decision's git effect not applied yet; absent on runs stored before it existed (read as none). */
   applying?: Effect | null;
+  /**
+   * The conditional roles this run may call (PRD §4.5, decision 26). Absent or empty: the three core roles only, as every
+   * run before event schema v3. Fixed when the run opens.
+   */
+  roles?: ConditionalAgent[];
+  /** The run's agent list (PRD §4.5.3 point 2): written at triage, rewritten when a trigger changes it. Absent: core roles. */
+  roster?: RosterEntry[] | null;
+  /** The agent whose turn it is inside a working stage; absent or not of this stage: the stage's core agent (`turnOf`). */
+  turn?: Agent | null;
   log: LogEv[];
 }
 
-export const NOT_RECORDED: Record<Agent, string> = { Planner: "not recorded", Builder: "not recorded", QA: "not recorded" };
+/** Model per role: always the core three, a conditional role's only when an engine has it. */
+export type Models = Record<CoreAgent, string> & Partial<Record<ConditionalAgent, string>>;
+export const NOT_RECORDED: Models = { Planner: "not recorded", Builder: "not recorded", QA: "not recorded" };
 
-/** A new run at intake, opened by its requester (an Owner). */
-export function newRun(i: { id: number; title: string; text: string; requester: string; at: number; models?: Record<Agent, string>; policy?: Policy }): RunState {
+/** A new run at intake, opened by its requester (an Owner). `roles`: the conditional roles it may call (none by default). */
+export function newRun(i: { id: number; title: string; text: string; requester: string; at: number; models?: Models; policy?: Policy; roles?: readonly ConditionalAgent[] }): RunState {
   return {
+    ...(i.roles?.length ? { roles: CONDITIONAL_AGENTS.filter((a) => i.roles!.includes(a)) } : {}),
     id: i.id, title: i.title.trim(), text: i.text.trim(), requester: i.requester, created: i.at, stage: "intake", at: i.at, triage: null,
     ci: 0, reworks: 0, replans: 0, replanning: false, totals: { ci: 0, reworks: 0, replans: 0 }, verdict: null, parkCause: null, blockedBy: null,
     escalated: false, question: null, resume: null, from: null, closed: false, models: { ...(i.models ?? NOT_RECORDED) },
@@ -193,6 +227,85 @@ export function rerouteReason(r: RunState, files: readonly string[], lines: numb
   if (lines > p.lightMaxLines) return `The diff changes ${lines} lines, past the light-path limit of ${p.lightMaxLines}.`;
   return null;
 }
+
+// ---------------------------------------------------------------- the eight agents (PRD §4.5)
+
+const enabled = (r: RunState, a: ConditionalAgent) => !!r.roles?.includes(a);
+/** Whether `a` is on this run. Without a list (a run of the three core roles) the core roles by path, never a conditional one. */
+export function assigned(r: RunState, a: Agent): boolean {
+  const e = r.roster?.find((x) => x.agent === a);
+  if (e) return e.assigned;
+  if (a === "Planner") return r.triage?.path !== "light";
+  return a === "Builder" || a === "QA";
+}
+/**
+ * The list the Orchestrator writes at triage and on a move to the full path (deterministic, never an AI's choice). The UI/UX
+ * Designer waits for tasks.md and the Security Engineer for the diff after green CI: `rosterUpdate` sets them.
+ */
+function baseRoster(r: RunState, path: Path): RosterEntry[] {
+  const full = path === "full";
+  const byPath = (a: ConditionalAgent): RosterEntry => ({ agent: a, assigned: enabled(r, a) && full, reason: !enabled(r, a) ? "off" : full ? "fullPath" : "lightPath" });
+  return [
+    byPath("BusinessAnalyst"),
+    { agent: "Planner", assigned: full, reason: full ? "fullPath" : "lightPath" },
+    byPath("Architect"),
+    { agent: "Designer", assigned: false, reason: !enabled(r, "Designer") ? "off" : full ? "awaitsTasks" : "lightPath" },
+    byPath("TestAutomation"),
+    { agent: "Builder", assigned: true, reason: "everyRun" },
+    r.roster?.find((x) => x.agent === "Security") ?? { agent: "Security", assigned: false, reason: enabled(r, "Security") ? "awaitsDiff" : "off" },
+    { agent: "QA", assigned: true, reason: "everyRun" },
+  ];
+}
+const REASON_TEXT: Record<RosterReason, string> = {
+  fullPath: "full path", lightPath: "light path", everyRun: "every run", uiTasks: "tasks.md has a screen task", noUiTasks: "no screen task in tasks.md",
+  awaitsTasks: "decided after the System Analyst", highRiskPath: "the diff touches a high-risk path", noHighRiskPath: "no high-risk path in the diff",
+  awaitsDiff: "decided after green CI", off: "role not enabled",
+};
+const rosterText = (list: readonly RosterEntry[]) => {
+  const named = (e: RosterEntry) => `${ACTOR_NAMES[e.agent].en} (${REASON_TEXT[e.reason]})`;
+  return `Assigned: ${list.filter((e) => e.assigned).map(named).join(", ")}. Not assigned: ${list.filter((e) => !e.assigned).map(named).join(", ") || "none"}.`;
+};
+/** Writes the list as an Orchestrator event when it changed; a run without conditional roles keeps the three-role log. */
+function rostered<R extends RunState>(r: R, list: RosterEntry[], at: number, title: string): R {
+  if (!r.roles?.length || (r.roster && JSON.stringify(r.roster) === JSON.stringify(list))) return r;
+  return add({ ...r, roster: list }, ev("Orchestrator", title, rosterText(list), at, { roster: list }));
+}
+/**
+ * A trigger read by the Orchestrator after a step: tasks.md after the System Analyst (`Designer`: a screen task) or the diff
+ * after green CI (`Security`: a high-risk path). Rewrites the list, with its event, only when it changes.
+ */
+export function rosterUpdate<R extends RunState>(r: R, agent: "Designer" | "Security", yes: boolean, at: number): R {
+  if (!r.roster || !enabled(r, agent)) return r;
+  if (agent === "Designer" && r.triage?.path !== "full") return r;
+  const reason: RosterReason = agent === "Designer" ? (yes ? "uiTasks" : "noUiTasks") : yes ? "highRiskPath" : "noHighRiskPath";
+  return rostered(r, r.roster.map((e) => (e.agent === agent ? { agent, assigned: yes, reason } : e)), at, "Agents for this run changed");
+}
+/**
+ * The UI/UX Designer's trigger (PRD §4.5.1): a task line of tasks.md (a "-", "*" or numbered item) that names a screen part.
+ * Plain word matching, deterministic, [EKSPERIMEN]: it may call the Designer for a task without screens, never skip one
+ * that names a screen, page, form, button or style.
+ */
+const SCREEN_WORDS = /\b(ui|ux|screens?|layar|pages?|halaman|views?|tampilan|buttons?|tombol|forms?|formulir|modals?|dialogs?|layouts?|components?|komponen|css|styles?|menus?|navbar|sidebar|tables?|tabel|icons?|ikon|landing|hero|header|footer)\b/i;
+export function hasScreenTask(tasks: string): boolean {
+  return tasks.split(/\r?\n/).some((l) => /^\s*(?:[-*]|\d+[.)])\s/.test(l) && SCREEN_WORDS.test(l));
+}
+/**
+ * Who works inside each working stage, in order (PRD §4.5.2): Business Analyst, System Analyst, Solution Architect before G1;
+ * UI/UX Designer and QA Automation Engineer after G1, then the Software Engineer; the Security Engineer before QA.
+ */
+const TURNS: Partial<Record<Stage, readonly Agent[]>> = {
+  planning: ["BusinessAnalyst", "Planner", "Architect"], building: ["Designer", "TestAutomation", "Builder"], qa: ["Security", "QA"],
+};
+const CORE_TURN: Partial<Record<Stage, CoreAgent>> = { planning: "Planner", building: "Builder", qa: "QA" };
+/** The agent whose turn it is in a working stage, or null outside one. */
+export function turnOf(r: RunState): Agent | null {
+  const list = TURNS[r.stage];
+  if (!list) return null;
+  return r.turn && list.includes(r.turn) ? r.turn : CORE_TURN[r.stage]!;
+}
+/** The first agent on the run from `list`, or null. */
+const firstOn = (r: RunState, list: readonly Agent[]): Agent | null => list.find((a) => assigned(r, a)) ?? null;
+const withTurn = <R extends RunState>(r: R, turn: Agent | null): R => (turn ? { ...r, turn } : r);
 
 // ---------------------------------------------------------------- who decides
 
@@ -335,9 +448,19 @@ export const runCost = (r: RunState) => r.log.reduce((n, e) => n + (e.cost ?? 0)
 export const runCostText = (r: RunState) => `${r.costLowerBound ? "at least " : ""}$${runCost(r).toFixed(2)}`;
 
 export type StatusKind = "working" | "waiting" | "parked" | "done" | "rejected";
+/** The status of a conditional role's turn; the core roles keep the labels below. */
+const TURN_LABEL: Partial<Record<Agent, string>> = {
+  BusinessAnalyst: "Business Analyst is writing the business requirements",
+  Architect: "Solution Architect is reviewing the plan",
+  Designer: "UI/UX Designer is designing the screens",
+  TestAutomation: "QA Automation Engineer is writing the automated tests",
+  Security: "Security Engineer is reviewing the change",
+};
 const APPLYING: Record<Effect["kind"], string> = { start: "creating the run branch", rebase: "restarting the run branch from main", lock: "locking the acceptance tests", merge: "merging" };
 export function status(r: RunState): { kind: StatusKind; label: string } {
   if (r.applying) return { kind: "working", label: `Applying the decision: ${APPLYING[r.applying.kind]}` };
+  const turn = r.turn && turnOf(r) === r.turn ? TURN_LABEL[r.turn] : undefined;
+  if (turn) return { kind: "working", label: turn };
   switch (r.stage) {
     case "intake": case "triage": return { kind: "working", label: "Orchestrator is triaging" };
     case "planning": return { kind: "working", label: r.replanning ? "System Analyst is replanning" : "System Analyst is writing the Goal Baseline" };
@@ -384,8 +507,11 @@ export function steps(r: RunState, p: Policy = POLICY): Step[] {
 const ev = (actor: Actor, title: string, text: string, at: number, extra: Partial<LogEv> = {}): LogEv => ({ actor, title, text, at, ...extra });
 const GATES: readonly Stage[] = ["g1", "needsInput", "verified"];
 /** Entering a stage; a gate starts unescalated, and G2 starts with no approvals. */
+/** Waits that keep the agent whose turn it was: the run goes back to the same agent after an answer or a resume. */
+const HOLDS: readonly Stage[] = ["needsInput", "parked"];
 const enter = <R extends RunState>(r: R, stage: Stage, at: number, ...log: LogEv[]): R => ({
   ...r, stage, at, log: [...r.log, ...log], ...(GATES.includes(stage) && r.stage !== stage ? { escalated: false } : {}),
+  ...(r.turn && stage !== r.stage && !HOLDS.includes(stage) && !HOLDS.includes(r.stage) ? { turn: null } : {}),
 });
 const add = <R extends RunState>(r: R, ...log: LogEv[]): R => ({ ...r, log: [...r.log, ...log] });
 function park<R extends RunState>(r: R, cause: ParkCause, at: number, why: string, escalated = r.escalated, p: Policy = POLICY): R {
@@ -494,8 +620,11 @@ export function intakeDone<R extends RunState>(r: R, at: number): R {
 export function triaged<R extends RunState>(r: R, at: number): R {
   if (!only(r, "triage")) return r;
   const t = triage(r.title, r.text);
-  return enter({ ...r, triage: t }, t.path === "full" ? "planning" : "building", at, ev("Orchestrator", `Triage: ${t.path} path, risk ${t.risk}`,
-    `${t.rule} ${t.path === "full" ? "Next: Planner, then G1." : "Planner and G1 are skipped. Next: Builder."}`, at));
+  const roles = { ...r, triage: t };
+  const ba = t.path === "full" && enabled(roles, "BusinessAnalyst");
+  const nr = enter(roles, t.path === "full" ? "planning" : "building", at, ev("Orchestrator", `Triage: ${t.path} path, risk ${t.risk}`,
+    `${t.rule} ${t.path === "full" ? (ba ? "Next: Business Analyst, then Planner and G1." : "Next: Planner, then G1.") : "Planner and G1 are skipped. Next: Builder."}`, at));
+  return withTurn(rostered(nr, baseRoster(nr, t.path), at, "Agents for this run"), ba ? "BusinessAnalyst" : null);
 }
 /** An agent needs a person: the run waits (needs input) and goes back to the same step once an Owner answers (§5.4). */
 export function askQuestion<R extends RunState>(r: R, by: Agent, q: Question, at: number, m?: Meter): R {
@@ -510,10 +639,38 @@ export function planReady<R extends RunState>(r: R, at: number, m: Meter, defaul
     return enter({ ...r, replanning: false }, "building", at, ev("Planner", "Replan ready",
       `New plan and tasks after the reworks ran out. Goal Baseline and locked tests unchanged. Cost ${usd(m.cost)}.`, at, { ...m }));
   }
-  return enter(r, "g1", at,
+  const done = [
     ev("Planner", "Goal Baseline, spec and acceptance tests ready", `One-page Goal Baseline, spec delta, plan, tasks and acceptance tests. Cost ${usd(m.cost)}.`, at, { ...m }),
     ...defaults.map((d) => ev("Planner", "Non-blocking question answered by default", d, at)),
-    ev("Orchestrator", "Waiting for G1", "An Owner reads the Goal Baseline and decides.", at));
+  ];
+  // The Solution Architect reviews the plan before G1 (PRD §4.5.2); a G1 "change" goes through it again.
+  if (assigned(r, "Architect")) return add({ ...r, turn: "Architect" }, ...done);
+  return enter(r, "g1", at, ...done, WAITING_G1(at));
+}
+const WAITING_G1 = (at: number) => ev("Orchestrator", "Waiting for G1", "An Owner reads the Goal Baseline and decides.", at);
+/** The Business Analyst wrote requirements.md (PRD §4.5.1): the System Analyst plans from it next. */
+export function requirementsReady<R extends RunState>(r: R, at: number, m: Meter): R {
+  if (!only(r, "planning") || turnOf(r) !== "BusinessAnalyst") return r;
+  return add({ ...r, turn: "Planner" }, ev("BusinessAnalyst", "Business requirements ready",
+    `requirements.md: business needs and draft acceptance criteria, in plain words. Cost ${usd(m.cost)}.`, at, { ...m }));
+}
+/** The Solution Architect's review is ready: a recommendation for the Owner at G1, an opinion and never evidence. */
+export function reviewReady<R extends RunState>(r: R, at: number, m: Meter): R {
+  if (!only(r, "planning") || turnOf(r) !== "Architect") return r;
+  return enter(r, "g1", at, ev("Architect", "Architecture review ready",
+    `architecture-review.md: a recommendation for the Product Owner, shown at G1 as an opinion, not as evidence. Cost ${usd(m.cost)}.`, at, { ...m }), WAITING_G1(at));
+}
+/** The UI/UX Designer's design.md is ready: the QA Automation Engineer (when on the run) or the Software Engineer is next. */
+export function designReady<R extends RunState>(r: R, at: number, m: Meter): R {
+  if (!only(r, "building") || turnOf(r) !== "Designer") return r;
+  return add({ ...r, turn: assigned(r, "TestAutomation") ? "TestAutomation" : "Builder" }, ev("Designer", "Screen design ready",
+    `design.md: screens and states from the project's existing components. Cost ${usd(m.cost)}.`, at, { ...m }));
+}
+/** The QA Automation Engineer's tests are ready; the Orchestrator locks them before the Software Engineer starts. */
+export function testsReady<R extends RunState>(r: R, at: number, m: Meter): R {
+  if (!only(r, "building") || turnOf(r) !== "TestAutomation") return r;
+  return add({ ...r, turn: "Builder" }, ev("TestAutomation", "Automated tests ready",
+    `One automated test per acceptance criterion, in the test folder only; locked before the Software Engineer starts. Cost ${usd(m.cost)}.`, at, { ...m }));
 }
 /** The Builder pushed its change: CI runs next. A retry runs at high effort (cascade, §7). */
 export function buildReady<R extends RunState>(r: R, at: number, m: Meter): R {
@@ -525,7 +682,7 @@ export function buildReady<R extends RunState>(r: R, at: number, m: Meter): R {
 /** CI finished. A failure retries until the CI limit, then parks. */
 export function ciResult<R extends RunState>(r: R, pass: boolean, at: number, ms: number, p: Policy = POLICY): R {
   if (!only(r, "ci")) return r;
-  if (pass) return enter(r, "qa", at, ev("CI", "CI green", `Lint, build and tests pass. Failed CI rounds this run: ${r.ci} of ${p.ci}.`, at, { ms }));
+  if (pass) return withTurn(enter(r, "qa", at, ev("CI", "CI green", `Lint, build and tests pass. Failed CI rounds this run: ${r.ci} of ${p.ci}.`, at, { ms })), assigned(r, "Security") ? "Security" : null);
   const n = r.ci + 1;
   const nr = add({ ...r, ci: n, totals: { ...r.totals, ci: r.totals.ci + 1 } }, ev("CI", `CI failed (${n}/${p.ci})`, "Lint, build or tests failed on the pull request.", at, { ms }));
   if (n >= p.ci) return park(nr, "ciLimit", at, `CI failed ${n} times, the CI limit of ${p.ci} is used up.`, nr.escalated, p);
@@ -546,19 +703,39 @@ export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Me
     return park(add({ ...nr, blockedBy: by }, qa(`QA cannot go on without a person (blocked by: ${by}).`)), "blocked", at, "QA is blocked. Escalated.", true, p);
   }
   const failed = add(nr, qa("At least one acceptance criterion is not met."));
-  if (r.reworks < p.rework) {
-    const n = r.reworks + 1;
+  return sentBack(failed, at, p, "The Builder fixes the code from QA's findings.", `QA failed after ${p.rework} reworks${r.triage?.path === "full" ? ` and ${p.replan} replan` : ""}.`);
+}
+/** Work sent back to the Software Engineer (a QA FAIL, or Security findings Medium and up): rework, then replan (full path), then park. */
+function sentBack<R extends RunState>(failed: R, at: number, p: Policy, rework: string, parked: string): R {
+  if (failed.reworks < p.rework) {
+    const n = failed.reworks + 1;
     return enter({ ...failed, reworks: n, totals: { ...failed.totals, reworks: failed.totals.reworks + 1 } }, "building", at,
-      ev("Orchestrator", `Rework ${n}/${p.rework}`, "The Builder fixes the code from QA's findings.", at));
+      ev("Orchestrator", `Rework ${n}/${p.rework}`, rework, at));
   }
-  if (r.triage?.path === "full" && r.replans < p.replan) {
-    const n = r.replans + 1;
+  if (failed.triage?.path === "full" && failed.replans < p.replan) {
+    const n = failed.replans + 1;
     // A replan rewrites plan and tasks only. A change to the Goal Baseline or a locked acceptance test is never a
     // replan: it needs the Owner at G1, and a locked test changes only through a parked run (design review 2026-12-16).
     return enter({ ...failed, replans: n, replanning: true, totals: { ...failed.totals, replans: failed.totals.replans + 1 } }, "planning", at,
       ev("Orchestrator", `Replan ${n}/${p.replan}`, "Reworks used up. The Planner rewrites the plan and tasks.", at));
   }
-  return park(failed, "qaLimit", at, `QA failed after ${p.rework} reworks${r.triage?.path === "full" ? ` and ${p.replan} replan` : ""}.`, failed.escalated, p);
+  return park(failed, "qaLimit", at, parked, failed.escalated, p);
+}
+/**
+ * The Security Engineer's review (PRD §4.5.2), after green CI and before QA: findings Medium and up go back to the Software
+ * Engineer and count as a rework, like a QA FAIL; Low findings are notes for G2 and QA goes on. Never an approval.
+ */
+export function securityResult<R extends RunState>(r: R, counts: Record<Severity, number>, at: number, m: Meter, p: Policy = POLICY): R {
+  if (!only(r, "qa") || turnOf(r) !== "Security") return r;
+  const c = { Low: counts.Low, Medium: counts.Medium, High: counts.High, Critical: counts.Critical };
+  const returned = c.Medium + c.High + c.Critical > 0;
+  const found = SEVERITIES.map((s) => `${c[s]} ${s}`).join(", ");
+  const e = ev("Security", returned ? "Security review: work sent back" : "Security review: no blocking finding",
+    `Findings: ${found}. ${returned ? "Medium and up go back to the Software Engineer and count as a rework." : c.Low ? "Low findings are notes for G2." : "Nothing to fix."} Cost ${usd(m.cost)}.`,
+    at, { ...m, security: { counts: c, returned } });
+  if (!returned) return add({ ...r, turn: "QA" }, e);
+  return sentBack(add(r, e), at, p, "The Builder fixes the code from the Security Engineer's findings.",
+    `The Security Engineer's findings were still open after ${p.rework} reworks${r.triage?.path === "full" ? ` and ${p.replan} replan` : ""}.`);
 }
 /** A gate waited past its SLA: G1 parks, G2 is escalated and stays open. Never an approval. */
 export function gateTimeout<R extends RunState>(r: R, at: number): R {
@@ -591,9 +768,14 @@ const MOVABLE: readonly Stage[] = ["building", "ci", "qa", "verified"];
 export function rerouteToFull<R extends RunState>(r: R, reason: string, at: number, m?: Meter, highRisk = /high-risk/.test(reason), setAside?: SetAside): R {
   const risk: Risk = highRisk ? "High" : r.triage?.risk === "High" ? "High" : "Medium";
   const t: Triage = { path: "full", risk, rule: `Rerouted after the Builder: ${reason}` };
-  return enter(add({ ...r, triage: t }, ...(m ? [{ ...ev("Builder", "Change set aside", `The light-path change is set aside; the work restarts on the full path.${setAside ? ` Changed: ${setAsideText(setAside)}.` : ""}`, at, { cost: m.cost, ms: m.ms }), ...(setAside ? { setAside } : {}) }] : [])),
-    "planning", at, ev("Orchestrator", "Rerouted to the full path", `${reason} Next: the Planner writes a Goal Baseline, then G1. Counters are kept.${r.triage ? ` Triage was: ${r.triage.rule}` : ""}`, at));
+  return toFull(enter(add({ ...r, triage: t }, ...(m ? [{ ...ev("Builder", "Change set aside", `The light-path change is set aside; the work restarts on the full path.${setAside ? ` Changed: ${setAsideText(setAside)}.` : ""}`, at, { cost: m.cost, ms: m.ms }), ...(setAside ? { setAside } : {}) }] : [])),
+    "planning", at, ev("Orchestrator", "Rerouted to the full path", `${reason} Next: the Planner writes a Goal Baseline, then G1. Counters are kept.${r.triage ? ` Triage was: ${r.triage.rule}` : ""}`, at)), at);
 }
+/** On the full path now: the list is written again and the Business Analyst (when enabled) goes first. */
+const toFull = <R extends RunState>(r: R, at: number): R => {
+  const nr = rostered(r, baseRoster(r, "full"), at, "Agents for this run changed");
+  return withTurn(nr, firstOn(nr, ["BusinessAnalyst"]));
+};
 /** Why `v` may not move this run to `to`, or null. A run only moves up: the Owner may move a light run to full, nobody down. */
 export function pathChangeProblem(v: Viewer, r: RunState, to: Path): string | null {
   if (to === "light") return "Nobody may move a run from the full path to the light path. A run only moves up.";
@@ -606,7 +788,7 @@ export function pathChangeProblem(v: Viewer, r: RunState, to: Path): string | nu
 export function upgradeToFull<R extends RunState>(r: R, v: Viewer, reason: string, at: number): R | null {
   if (pathChangeProblem(v, r, "full")) return null;
   const t: Triage = { path: "full", risk: r.triage?.risk === "High" ? "High" : "Medium", rule: `${r.triage?.rule ?? ""} Moved to the full path by ${v.person}.`.trim() };
-  return enter({ ...r, triage: t }, "planning", at, human(v, "Moved to the full path", `The Planner writes a Goal Baseline, then G1.${said(reason)}`, at));
+  return toFull(enter({ ...r, triage: t }, "planning", at, human(v, "Moved to the full path", `The Planner writes a Goal Baseline, then G1.${said(reason)}`, at)), at);
 }
 
 /**
@@ -623,7 +805,8 @@ export function stepInterrupted<R extends RunState>(r: R, at: number, agent: Age
  * Planner's artifacts or default answers. Only a person may retire a locked test, so the Owner sees it before deciding.
  */
 export function lockedTestsNamed<R extends RunState>(r: R, files: string[], at: number): R {
-  if (!only(r, "g1") || !files.length) return r;
+  // Or while the Solution Architect still reviews the plan before G1 (PRD §4.5.2): the Owner sees it at G1 all the same.
+  if ((!only(r, "g1") && !(only(r, "planning") && r.turn === "Architect")) || !files.length) return r;
   return add(r, ev("Orchestrator", "Locked tests named in the plan",
     `The plan mentions existing locked tests: ${files.join(", ")}. No agent may change them; only a person can retire one.`, at));
 }
@@ -649,7 +832,7 @@ export function systemStop<R extends RunState>(r: R, cause: SystemStop, reason: 
 }
 export function gateFailed<R extends RunState>(r: R, reason: string, at: number, m?: Meter, by?: Agent): R {
   if (!WORKING.includes(r.stage)) return r;
-  const spent = m ? [ev(by ?? AGENT_AT[r.stage] ?? "Builder", "Change refused", "The agent's change was undone by the gate.", at, { cost: m.cost, ms: m.ms })] : [];
+  const spent = m ? [ev(by ?? turnOf(r) ?? AGENT_AT[r.stage] ?? "Builder", "Change refused", "The agent's change was undone by the gate.", at, { cost: m.cost, ms: m.ms })] : [];
   return park(add(r, ...spent, ev("Orchestrator", "Gate failed", reason, at)), "gate", at, "The gate refused the change.");
 }
 
@@ -676,7 +859,9 @@ export function decideG1<R extends RunState>(r: R, v: Viewer, d: "approve" | "ch
   const at1 = r.baselineVersion ? { version: r.baselineVersion } : {};
   if (d === "approve") {
     const lock: Effect = { kind: "lock", version: r.baselineVersion, by: v.person };
-    return enter({ ...r, applying: lock }, "building", at, { ...decided(v, r, "g1", "G1 approved", `Goal Baseline agreed; the acceptance tests are locked next.${said(reason)}`, at), ...at1 });
+    // After G1 the UI/UX Designer and the QA Automation Engineer, when on the run, work before the Software Engineer (PRD §4.5.2).
+    return withTurn(enter({ ...r, applying: lock }, "building", at, { ...decided(v, r, "g1", "G1 approved", `Goal Baseline agreed; the acceptance tests are locked next.${said(reason)}`, at), ...at1 }),
+      firstOn(r, ["Designer", "TestAutomation"]));
   }
   if (d === "change") return enter(r, "planning", at, { ...decided(v, r, "g1", "G1: changes requested", `The Planner revises the Goal Baseline; G1 is asked again.${said(reason)}`, at), ...at1 });
   return enter({ ...r, from: r.stage }, "rejected", at, { ...decided(v, r, "g1", "G1 rejected", `Every agent stops.${said(reason)}`, at), ...at1 });
@@ -772,10 +957,13 @@ export function decideParked<R extends RunState>(r: R, v: Viewer, d: "resume" | 
   const rebase: Partial<RunState> = r.parkCause === "mergeConflict" ? { applying: { kind: "rebase" }, reviewSha: null } : {};
   if (d === "replan") {
     if (r.triage?.path !== "full") return null;
-    return enter({ ...fresh, ...rebase, replanning: true, replans: 1, totals: { ...r.totals, replans: r.totals.replans + 1 } }, "planning", at,
+    return enter({ ...fresh, ...rebase, ...(r.turn ? { turn: null } : {}), replanning: true, replans: 1, totals: { ...r.totals, replans: r.totals.replans + 1 } }, "planning", at,
       human(v, "Manual replan", `Limits reset by a person. The Planner rewrites the plan.${said(reason)}`, at));
   }
   // A change after G2 goes through CI and QA again; a Goal Baseline changed after G1 is decided again at G1.
-  const back = r.parkCause === "budget" || SYSTEM_STOPS.includes(r.parkCause) ? (r.from ?? RESUME[r.parkCause]) : r.parkCause === "changed" ? (r.from === "verified" ? "ci" : "g1") : RESUME[r.parkCause];
-  return enter({ ...fresh, ...rebase }, back, at, human(v, "Run resumed", `Limits reset by a person.${said(reason)}`, at));
+  const by = r.parkCause === "budget" || SYSTEM_STOPS.includes(r.parkCause) ? (r.from ?? RESUME[r.parkCause]) : r.parkCause === "changed" ? (r.from === "verified" ? "ci" : "g1") : RESUME[r.parkCause];
+  // A run stopped while it was planned goes back to planning: code is never written before G1 (a gate refusal of the
+  // Planner, Business Analyst or Solution Architect parks with RESUME "building", which would skip G1).
+  const back: Stage = r.from === "planning" && by === "building" ? "planning" : by;
+  return enter({ ...fresh, ...rebase, ...(r.turn && back !== r.from ? { turn: null } : {}) }, back, at, human(v, "Run resumed", `Limits reset by a person.${said(reason)}`, at));
 }
