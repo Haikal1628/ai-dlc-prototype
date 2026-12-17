@@ -317,6 +317,8 @@ export const id: Record<keyof typeof en, string> = {
   "title.securityBack": "Review keamanan: pekerjaan dikembalikan",
   "title.securityClear": "Review keamanan: tidak ada temuan yang menahan",
   "title.handoff": "Pekerjaan diserahkan",
+  "title.pushed": "Di-push ke remote",
+  "title.pushFailed": "Push gagal",
   "title.autoTestsLocked": "Tes otomatis dikunci",
   "titlePath.light": "ringan",
   "titlePath.full": "penuh",

@@ -54,8 +54,10 @@ export const isAgentActor = (a: Actor): a is Agent => (AGENTS as readonly string
 
 /**
  * `lightMaxFiles` and `lightMaxLines`: the light path's size limit, checked on the Builder's diff (PRD §5.2 layer 2) [TBD, calibrate with E5.6].
+ * `soloDeveloper`: a project with one developer, who requests, decides G1 and approves at G2 (owner's ruling, 2026-12-17).
+ * G2's separation of duties is waived and the waiver is written into the G2 decision's log entry. Off by default.
  */
-export interface Policy { version: string; ci: number; rework: number; replan: number; gateTimeoutMs: number; lightMaxFiles: number; lightMaxLines: number }
+export interface Policy { version: string; ci: number; rework: number; replan: number; gateTimeoutMs: number; lightMaxFiles: number; lightMaxLines: number; soloDeveloper?: boolean }
 /** Run limits (PRD §7). gateTimeoutMs is the gate SLA; the real SLA is [TBD] (§6), so callers decide when it applies. */
 export const POLICY: Policy = { version: "sim-policy-2", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, lightMaxFiles: 3, lightMaxLines: 100 };
 
@@ -385,7 +387,7 @@ export function blockText(b: BlockCode, person = "This person"): string {
 const text = (b: BlockCode | null) => (b ? blockText(b) : null);
 
 /** Why this viewer may not take this decision now, as a code, or null when they may (FR-UI-02, FR-UI-03, §4.3, §4.4). */
-export function blockCode(v: Viewer, r: RunState, d: Decision): BlockCode | null {
+export function blockCode(v: Viewer, r: RunState, d: Decision, p: Policy = POLICY): BlockCode | null {
   if (r.stage !== GATE_STAGE[d]) {
     const last = [...r.log].reverse().find((e) => e.person && DECIDED[d].test(e.title));
     return last ? { code: "alreadyDecided", person: last.person!, at: last.at } : { code: "notAt", d };
@@ -401,20 +403,24 @@ export function blockCode(v: Viewer, r: RunState, d: Decision): BlockCode | null
   }
   if (d === "g2") {
     if (v.role !== "Approver" && !admin) return { code: "wrongRole", d, need: "Approver", have: v.role };
-    return separationCode(v, r);
+    return separationCode(v, r, p);
   }
   return null;
 }
-/** Why this person may not give a G2 approval on this run whatever their role (separation of duties, PRD §4.3), or null. */
-export function separationCode(v: Viewer, r: RunState): BlockCode | null {
+/**
+ * Why this person may not give a G2 approval on this run whatever their role (separation of duties, PRD §4.3), or null.
+ * A solo-developer project (`Policy.soloDeveloper`) waives it: the one developer decides G2 on their own run.
+ */
+export function separationCode(v: Viewer, r: RunState, p: Policy = POLICY): BlockCode | null {
+  if (p.soloDeveloper) return null;
   if (v.person === r.requester) return { code: "requestedRun" };
   if (r.log.some((e) => e.person === v.person && e.title === "G1 approved")) return { code: "decidedG1" };
   if (r.log.some((e) => e.person === v.person && e.directed)) return { code: "directedCode" };
   return null;
 }
 /** blockCode plus the rules of the choice itself: a rejection needs a reason, a decision must be on the current version. */
-export function decisionCode(v: Viewer, r: RunState, d: Decision, choice: string, reason: string, version?: string): BlockCode | null {
-  const b = blockCode(v, r, d);
+export function decisionCode(v: Viewer, r: RunState, d: Decision, choice: string, reason: string, version?: string, p: Policy = POLICY): BlockCode | null {
+  const b = blockCode(v, r, d, p);
   if (b) return b;
   if (choice === "reject" && !why(reason)) return { code: "reasonRequired" };
   if (d === "g1" && version != null && r.baselineVersion != null && version !== r.baselineVersion) return { code: "baselineChanged", version: r.baselineVersion };
@@ -422,10 +428,10 @@ export function decisionCode(v: Viewer, r: RunState, d: Decision, choice: string
   return null;
 }
 /** The English sentences of the three rules above (the API's error message, the engine, the simulation). */
-export const blockReason = (v: Viewer, r: RunState, d: Decision): string | null => text(blockCode(v, r, d));
-export const separationProblem = (v: Viewer, r: RunState): string | null => text(separationCode(v, r));
-export const decisionProblem = (v: Viewer, r: RunState, d: Decision, choice: string, reason: string, version?: string): string | null =>
-  text(decisionCode(v, r, d, choice, reason, version));
+export const blockReason = (v: Viewer, r: RunState, d: Decision, p: Policy = POLICY): string | null => text(blockCode(v, r, d, p));
+export const separationProblem = (v: Viewer, r: RunState, p: Policy = POLICY): string | null => text(separationCode(v, r, p));
+export const decisionProblem = (v: Viewer, r: RunState, d: Decision, choice: string, reason: string, version?: string, p: Policy = POLICY): string | null =>
+  text(decisionCode(v, r, d, choice, reason, version, p));
 /** Binds G1 to the Goal Baseline version the Orchestrator measured. */
 export function withBaseline<R extends RunState>(r: R, version: string): R { return { ...r, baselineVersion: version }; }
 /** Binds G2 to a commit: the one G2 approval (owner's ruling, 2026-12-17) is given on it and merges it. */
@@ -695,7 +701,7 @@ export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Me
   const qa = (text: string) => ev("QA", `QA verdict: ${v}`, `${note ?? text} Cost ${usd(m.cost)}.`, at, { ...m });
   if (v === "PASS") {
     return enter(nr, "verified", at, qa("Every acceptance criterion is shown met, with evidence."),
-      ev("Orchestrator", "Verified PR: waiting for G2", "Evidence bundle attached. An Approver who did not request this run decides.", at));
+      ev("Orchestrator", "Verified PR: waiting for G2", `Evidence bundle attached. ${p.soloDeveloper ? "The developer who requested this run may decide (solo developer)." : "An Approver who did not request this run decides."}`, at));
   }
   if (v === "INCONCLUSIVE") return park(add(nr, qa("Not enough evidence to decide. Never counted as PASS.")), "inconclusive", at, "QA could not decide.", nr.escalated, p);
   if (v === "BLOCKED") {
@@ -895,12 +901,14 @@ export function decideG1<R extends RunState>(r: R, v: Viewer, d: "approve" | "ch
  * (owner's ruling, 2026-12-17: one person approves); one rejection ends the run.
  */
 export function decideG2<R extends RunState>(r: R, v: Viewer, d: "approve" | "rework" | "reject", reason: string, at: number, p: Policy = POLICY, sha?: string): R | null {
-  if (decisionProblem(v, r, "g2", d, reason, sha)) return null;
+  if (decisionProblem(v, r, "g2", d, reason, sha, p)) return null;
   const on = r.reviewSha ? { version: r.reviewSha } : {};
   if (d === "approve") {
     if (r.verdict !== "PASS") return null;
     const merge: Effect = { kind: "merge", sha: r.reviewSha, by: v.person };
-    return add({ ...r, applying: merge }, { ...decided(v, r, "g2", "G2 approved", `Evidence bundle read. The merge is applied next.${said(reason)}`, at), ...on });
+    // Written down whenever the waiver is what let this person approve, so the log shows no second person checked.
+    const solo = p.soloDeveloper && separationCode(v, r) ? " Solo developer: separation of duties waived by the project's policy." : "";
+    return add({ ...r, applying: merge }, { ...decided(v, r, "g2", "G2 approved", `Evidence bundle read. The merge is applied next.${solo}${said(reason)}`, at), ...on });
   }
   if (d === "rework") {
     const asked = { ...decided(v, r, "g2", "G2: rework requested", `The Approver asked for another rework.${said(reason)}`, at), ...on, directed: true };

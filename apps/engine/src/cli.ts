@@ -10,17 +10,24 @@ import { computeMetrics, HUMAN_WAIT_LABEL, type Metrics } from "@starterkit/shar
 import { actorName } from "@starterkit/shared/aidlc/names";
 import { statusLine } from "@starterkit/shared/aidlc/status";
 import { existsSync } from "node:fs";
+import { createInterface } from "node:readline/promises";
 import path from "node:path";
 import { CONDITIONAL_AGENTS, ROLES, limits, status, steps, waitingOn, type ConditionalAgent, type Role, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
 import { Engine } from "./engine";
 import { createAppFixture, createFixture } from "./fixture";
 import { Fleet } from "./fleet";
+import { LiveRunStore } from "./store";
+import { projectPolicy } from "./project";
+import { sh } from "./proc";
 import type { Agents } from "./agents";
 import { stubAgents } from "./stub";
 
 const USAGE = `Usage: bun apps/engine/src/cli.ts <command> --project <dir> [--home <dir>] [--as Name:Role] [--reason text]
 Commands:
   sample [--kind app]                      create the sample project (or the tasks app) in --project
+  pipeline [<id>] --as <Name> [--title <t> --text <x>]
+                                           the whole run on screen: opens it (or takes run <id>), runs every agent in
+                                           order and asks Setuju / Ubah / Tolak in this terminal at G1 and G2
   submit --title <t> --text <x>            open a run (an Owner)
   advance <id>                             run agent and system steps until a person is needed
   show <id>                                status, steps and limits
@@ -32,14 +39,17 @@ Commands:
   fleet advance|summary|kill               every project of a fleet: --fleet <home> --projects a=dir,b=dir [--cap n]
   fleet submit|show|g1|g2|answer|parked <project> ...   one run of one fleet project
 --as takes Name:Role, Role one of ${ROLES.join(", ")}.
---roles all|${CONDITIONAL_AGENTS.join(",")} lets new runs call the conditional agents (PRD 4.5); none by default.`;
+--roles all|${CONDITIONAL_AGENTS.join(",")} lets new runs call the conditional agents (PRD 4.5); none by default.
+--live prints every step of the run on screen as it happens.
+--push <remote> pushes main to that git remote right after a G2 merge (real-cli.ts: origin).`;
 
 class Usage extends Error {}
 function parse(argv: string[]) {
   const pos: string[] = [], opt: Record<string, string> = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
-    if (a.startsWith("--")) opt[a.slice(2)] = argv[++i] ?? "";
+    if (a === "--live") opt.live = "";
+    else if (a.startsWith("--")) opt[a.slice(2)] = argv[++i] ?? "";
     else pos.push(a);
   }
   return { pos, opt };
@@ -100,9 +110,23 @@ export function metricsText(m: Metrics): string {
   ].join("\n");
 }
 
+/** `--live`: every event printed as the engine saves it. */
+const live = (project: string, opt: Record<string, string>, on: boolean) => (on ? { store: new LiveRunStore(path.join(path.resolve(opt.home ?? `${project}.aidlc-home`), "runs")) } : {});
+
 export type MakeAgents = (project: string, opt: Record<string, string>) => Promise<Agents>;
 
-export async function runCli(argv: string[], makeAgents: MakeAgents): Promise<number> {
+const pushOpt = (opt: Record<string, string>, d: CliDefaults) => { const to = opt.push ?? d.pushTo; return to ? { pushTo: to } : {}; };
+/** A question to the person at the terminal; the answer as typed. */
+export type Ask = (question: string) => Promise<string>;
+const stdinAsk: Ask = async (q) => {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try { return await rl.question(q); } finally { rl.close(); }
+};
+
+/** What a CLI sets for every command: `pushTo`, the remote main goes to after a G2 merge (`--push <remote>` overrides). */
+export interface CliDefaults { pushTo?: string }
+
+export async function runCli(argv: string[], makeAgents: MakeAgents, ask: Ask = stdinAsk, defaults: CliDefaults = {}): Promise<number> {
   const { pos, opt } = parse(argv);
   const [cmd, a1, a2] = pos;
   if (cmd === "fleet") return runFleet(pos.slice(1), opt, makeAgents);
@@ -114,7 +138,8 @@ export async function runCli(argv: string[], makeAgents: MakeAgents): Promise<nu
     console.log(`${opt.kind === "app" ? "Tasks app" : "Sample project"} created in ${project}`);
     return 0;
   }
-  const engine = new Engine({ dir: project, home: path.resolve(opt.home ?? `${project}.aidlc-home`), agents: await makeAgents(project, opt), roles: rolesOpt(opt.roles) });
+  const engine = new Engine({ dir: project, home: path.resolve(opt.home ?? `${project}.aidlc-home`), agents: await makeAgents(project, opt), roles: rolesOpt(opt.roles), policy: await projectPolicy(project), ...pushOpt(opt, defaults), ...live(project, opt, "live" in opt || cmd === "pipeline") });
+  if (cmd === "pipeline") return pipeline(engine, project, a1, opt, ask);
   if (cmd === "metrics") { console.log(metricsText(computeMetrics(await engine.logs(path.basename(project))).total)); return 0; }
   if (cmd === "kill") { await engine.killAll(viewer(opt.as), opt.reason ?? ""); console.log("Kill switch on. Every active run is stopped."); return 0; }
   console.log(describeRun(await act(engine, cmd, a1, a2, opt)));
@@ -136,6 +161,110 @@ async function act(engine: Engine, cmd: string | undefined, a1: string | undefin
     case "parked": return engine.decideParked(id(a1), viewer(opt.as), oneOf(a2, ["resume", "replan", "close"] as const), reason);
     default: throw new Usage(`Unknown command: ${cmd ?? "(none)"}.`);
   }
+}
+
+type Pick = "setuju" | "ubah" | "tolak";
+/** "setuju", "iya", "s"... as one of the three choices; null for anything else. */
+export function pickOf(x: string): Pick | null {
+  const a = x.trim().toLowerCase();
+  if (/^(s|y|ya|iya|yes|ok|oke|setuju)\b/.test(a)) return "setuju";
+  if (/^(u|ubah|change)\b/.test(a)) return "ubah";
+  if (/^(t|tolak|reject)\b/.test(a)) return "tolak";
+  return null;
+}
+async function choose(ask: Ask, q: string): Promise<{ pick: Pick; reason: string }> {
+  for (;;) {
+    const pick = pickOf(await ask(`${q} Setuju / Ubah / Tolak? `));
+    if (!pick) { console.log("Jawab setuju, ubah atau tolak."); continue; }
+    if (pick === "setuju") return { pick, reason: "" };
+    for (;;) {
+      const reason = (await ask(pick === "ubah" ? "Apa yang harus diubah? " : "Alasan menolak? ")).trim();
+      if (reason) return { pick, reason };
+    }
+  }
+}
+const rule = (t: string) => console.log(`\n===== ${t} ${"=".repeat(Math.max(0, 70 - t.length))}`);
+/** The run's own files on its branch (requirements, spec, design...), printed whole for the person to read at G1. */
+async function showPlan(project: string, id: number) {
+  const b = `aidlc/run-${id}`;
+  const ls = await sh(["git", "ls-tree", "-r", "--name-only", b, `.aidlc/runs/${id}/`], project);
+  for (const f of ls.exit === 0 ? ls.out.split(/\r?\n/).filter((x) => x.endsWith(".md")) : []) {
+    rule(f);
+    console.log((await sh(["git", "show", `${b}:${f}`], project)).out.trimEnd());
+  }
+}
+/** What the run changed against main, for the person to read at G2. */
+async function showChange(project: string, id: number) {
+  rule(`Perubahan aidlc/run-${id} dibanding main`);
+  console.log((await sh(["git", "diff", "--stat", `main...aidlc/run-${id}`], project)).out.trimEnd());
+}
+
+/**
+ * `pipeline`: one person drives a whole run from this terminal. Agents run in order with every step printed (`--live`);
+ * at G1 and G2 the engine stops and asks; only after the answer do the next agents start. Questions and parked runs are
+ * asked here too. Ends when the run is merged, rejected or killed.
+ */
+async function pipeline(engine: Engine, project: string, a1: string | undefined, opt: Record<string, string>, ask: Ask): Promise<number> {
+  const person = opt.as?.split(":")[0]?.trim();
+  if (!person) throw new Usage("pipeline needs --as <Name>, the person who requests and decides.");
+  const as = (role: Role): Viewer => ({ person, role });
+  let r: RunState;
+  if (a1) r = await engine.load(id(a1));
+  else {
+    if (!opt.title || !opt.text) throw new Usage("pipeline needs --title and --text, or the number of a run to continue.");
+    r = await engine.submit(as("Owner"), opt.title, opt.text);
+  }
+  for (;;) {
+    rule(`Run ${r.id}: agent bekerja`);
+    const before = r.log.length;
+    r = await engine.advance(r.id);
+    rule(`Run ${r.id}: status`);
+    console.log(describeRun(r));
+    try {
+      if (r.stage === "g1") {
+        await showPlan(project, r.id);
+        rule("G1: persetujuan rencana");
+        const c = await choose(ask, "G1, rencana ini:");
+        r = await engine.decideG1(r.id, as("Owner"), ({ setuju: "approve", ubah: "change", tolak: "reject" } as const)[c.pick], c.reason);
+      } else if (r.stage === "verified") {
+        await showChange(project, r.id);
+        rule("G2: persetujuan hasil kerja");
+        const c = await choose(ask, "G2, gabungkan hasil ini ke main:");
+        r = await engine.decideG2(r.id, as("Approver"), ({ setuju: "approve", ubah: "rework", tolak: "reject" } as const)[c.pick], c.reason);
+      } else if (r.stage === "needsInput" && r.question) {
+        const opts = r.question.options;
+        console.log(`Pertanyaan agent: ${r.question.text}`);
+        opts.forEach((o, i) => console.log(`  ${i + 1}. ${o}`));
+        let n = 0;
+        while (!(n >= 1 && n <= opts.length)) n = Number((await ask(`Pilih nomor 1-${opts.length}: `)).trim());
+        r = await engine.answer(r.id, as("Owner"), opts[n - 1]!);
+      } else if (r.stage === "parked") {
+        const m = pickParked(await ask("Run berhenti. Lanjut / Rencana ulang / Tutup? "));
+        if (!m) { console.log("Jawab lanjut, rencana ulang atau tutup."); continue; }
+        const reason = m === "close" ? (await ask("Alasan menutup? ")).trim() || "Ditutup dari terminal" : "";
+        r = await engine.decideParked(r.id, as(waitingOn(r) ?? "Owner"), m, reason);
+      } else if (r.log.length === before) {
+        console.log("Run tidak bergerak dan tidak menunggu keputusan. Berhenti di sini.");
+        return 1;
+      }
+    } catch (e) {
+      if (e instanceof Usage) throw e;
+      console.log(`Ditolak engine: ${(e as Error).message}`);
+      return 1;
+    }
+    if (r.stage === "merged" || r.stage === "rejected" || r.stage === "killed") {
+      rule(`Run ${r.id}: selesai`);
+      console.log(describeRun(r));
+      return 0;
+    }
+  }
+}
+function pickParked(x: string): "resume" | "replan" | "close" | null {
+  const a = x.trim().toLowerCase();
+  if (/^(l|lanjut|resume)\b/.test(a)) return "resume";
+  if (/^(r|rencana|replan)\b/.test(a)) return "replan";
+  if (/^(t|tutup|close)\b/.test(a)) return "close";
+  return null;
 }
 
 /**
@@ -183,8 +312,8 @@ async function runFleet(pos: string[], opt: Record<string, string>, makeAgents: 
 }
 
 /** Runs the CLI and exits: 0 done, 1 refused (reason printed), 2 wrong usage. */
-export function main(argv: string[], makeAgents: MakeAgents): void {
-  runCli(argv, makeAgents).then(
+export function main(argv: string[], makeAgents: MakeAgents, defaults: CliDefaults = {}): void {
+  runCli(argv, makeAgents, stdinAsk, defaults).then(
     (code) => process.exit(code),
     (e: unknown) => {
       if (e instanceof Usage) { console.log(`${e.message}\n\n${USAGE}`); process.exit(2); }

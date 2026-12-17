@@ -62,6 +62,22 @@ describe("Claude Code adapter (fake runner, no CLI call)", () => {
     expect(calls.map((c) => Number(opt(c.args, "--max-budget-usd")))).toEqual([own, 0.37, own]);
   });
 
+  test("noSpendCap leaves out --max-budget-usd and keeps the turn limit", async () => {
+    const { calls, runner } = fake(() => ({ json: { result: "", total_cost_usd: 0, duration_ms: 1, structured_output: { verdict: "PASS", findings: [] } } }));
+    await claudeAgents({ runner, model: "sonnet", version: "x", noSpendCap: true }).qa(input({ maxUsd: 0.2 }));
+    expect(calls[0]!.args).not.toContain("--max-budget-usd");
+    expect(Number(opt(calls[0]!.args, "--max-turns"))).toBeGreaterThan(0);
+  });
+
+  test("noLimits leaves out --max-turns and the kill timer, and keeps the lock-down flags", async () => {
+    const { calls, runner } = fake(() => ({ json: { result: "", total_cost_usd: 0, duration_ms: 1, structured_output: { verdict: "PASS", findings: [] } } }));
+    await claudeAgents({ runner, model: "sonnet", version: "x", noSpendCap: true, noLimits: true }).qa(input());
+    expect(calls[0]!.args).not.toContain("--max-turns");
+    expect(calls[0]!.args).not.toContain("--max-budget-usd");
+    expect(calls[0]!.timeoutMs).toBe(0);
+    expect(calls[0]!.args).toContain("--restricted");
+  });
+
   test("every role runs headless, locked down and limited: no permission skipping, no code-running tool", async () => {
     const { calls, runner } = fake(() => ({ json: { result: "", total_cost_usd: 0.1, duration_ms: 900, structured_output: { verdict: "PASS", findings: [{ criterion: "AC-1", met: true, evidence: "src/farewell.ts" }] } } }));
     const a = claudeAgents({ runner, model: "sonnet", version: "2.1.348" });

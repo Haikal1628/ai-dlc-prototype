@@ -108,6 +108,10 @@ export interface ClaudeOptions {
   /** `claude --version`, recorded with the model on every run (TR-12). */
   version: string;
   paths?: { builderPaths: string[]; lockedPaths: string[] };
+  /** No dollar limit on a call (the owner's local runs): `--max-budget-usd` is left out; turns and minutes still apply. */
+  noSpendCap?: boolean;
+  /** No turn or time limit on a call either (the owner's terminal runs, 17 Dec 2026): no `--max-turns`, no kill timer. */
+  noLimits?: boolean;
 }
 interface Called { ok: boolean; cost: number; ms: number; structured: unknown; message: string; effort: string }
 
@@ -141,14 +145,15 @@ export function claudeAgents(o: ClaudeOptions): Agents {
       "--append-system-prompt", SYSTEM[role],
       "--output-format", "json", "--json-schema", JSON.stringify(schema),
       "--model", o.model, "--effort", effort,
-      "--max-turns", String(l.turns), "--max-budget-usd", String(Math.min(l.usd, i.maxUsd ?? l.usd)),
+      ...(o.noLimits ? [] : ["--max-turns", String(l.turns)]),
+      ...(o.noSpendCap ? [] : ["--max-budget-usd", String(Math.min(l.usd, i.maxUsd ?? l.usd))]),
       "--tools", TOOLS[role], "--allowedTools", TOOLS[role],
       "--permission-mode", "dontAsk", "--permission-prompts", "none",
       "--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence",
     ];
     let r: Ran;
     try {
-      r = await o.runner(args, i.dir, l.minutes * 60_000);
+      r = await o.runner(args, i.dir, o.noLimits ? 0 : l.minutes * 60_000);
     } finally {
       if (diffFile) rmSync(diffFile, { force: true });
     }

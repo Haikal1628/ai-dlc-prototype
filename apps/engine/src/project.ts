@@ -1,6 +1,7 @@
-import { DEFAULT_HIGH_RISK_PATHS } from "@starterkit/shared/aidlc/run";
-import { readFileSync } from "node:fs";
+import { DEFAULT_HIGH_RISK_PATHS, POLICY, type Policy } from "@starterkit/shared/aidlc/run";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { sh } from "./proc";
 
 /**
  * A target project's settings, read by the engine from `.aidlc/project.json` on the base branch (an agent may never
@@ -12,11 +13,36 @@ import path from "node:path";
 export interface ProjectConfig { ci: string[][]; builderPaths: string[]; lockedPaths: string[]; maxDiffLines: number; highRiskPaths: string[] }
 
 const strs = (x: unknown): string[] => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string") : []);
+/** The settings as `main` holds them, so a run branch cut before a settings change still gets it; the working copy without `main`. */
+async function projectText(dir: string): Promise<string> {
+  if (existsSync(dir)) {
+    const r = await sh(["git", "show", "main:.aidlc/project.json"], dir);
+    if (r.exit === 0) return r.out;
+  }
+  return readFileSync(path.join(dir, ".aidlc/project.json"), "utf8");
+}
 export async function readProject(dir: string): Promise<ProjectConfig> {
-  const raw = JSON.parse(readFileSync(path.join(dir, ".aidlc/project.json"), "utf8")) as Record<string, unknown>;
+  const raw = JSON.parse(await projectText(dir)) as Record<string, unknown>;
   const ci = Array.isArray(raw.ci) ? raw.ci.map(strs).filter((c) => c.length > 0) : [];
   const max = typeof raw.maxDiffLines === "number" && raw.maxDiffLines > 0 ? raw.maxDiffLines : 400;
   if (!ci.length) throw new Error(".aidlc/project.json has no CI command");
   const highRiskPaths = Array.isArray(raw.highRiskPaths) ? strs(raw.highRiskPaths) : [...DEFAULT_HIGH_RISK_PATHS];
   return { ci, builderPaths: strs(raw.builderPaths), lockedPaths: strs(raw.lockedPaths), maxDiffLines: max, highRiskPaths };
+}
+
+/**
+ * The engine's policy for a project: POLICY, plus `soloDeveloper` when `.aidlc/project.json` on `main` sets it to true
+ * (one developer requests, decides G1 and approves at G2; owner's ruling, 2026-12-17). Read from `main`, never from the
+ * working copy, so a run branch cannot switch it on. The version says so, and every run records it.
+ */
+export async function projectPolicy(dir: string): Promise<Policy> {
+  if (!existsSync(dir)) return POLICY;
+  const r = await sh(["git", "show", "main:.aidlc/project.json"], dir);
+  if (r.exit !== 0) return POLICY;
+  try {
+    const raw = JSON.parse(r.out) as Record<string, unknown>;
+    return raw.soloDeveloper === true ? { ...POLICY, version: `${POLICY.version}+solo`, soloDeveloper: true } : POLICY;
+  } catch {
+    return POLICY;
+  }
 }

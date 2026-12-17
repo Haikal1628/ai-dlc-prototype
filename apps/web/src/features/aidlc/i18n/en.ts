@@ -319,6 +319,8 @@ export const en = {
   "title.securityBack": "Security review: work sent back",
   "title.securityClear": "Security review: no blocking finding",
   "title.handoff": "Work handed over",
+  "title.pushed": "Pushed to the remote",
+  "title.pushFailed": "Push failed",
   "title.autoTestsLocked": "Automated tests locked",
   "titlePath.light": "light",
   "titlePath.full": "full",

@@ -17,6 +17,7 @@ peran dan handoff di [team.md](team.md). Pemilik mengubahnya dengan bilang saja;
 - Tanya hanya bila jawabannya mengubah hasil: satu pertanyaan, pilihannya konkret, dengan saran dan alasannya.
 - Fitur besar: baca dulu yang ada, ajukan rancangan singkat dengan 2 atau 3 cara, baru bangun sesudah disetujui. Perubahan kecil langsung dikerjakan.
 - Selalu minta izin dulu: push, merge ke `main`, membuat repository, deploy ke tempat baru, menghapus data, dan apa pun yang memakan kuota atau uang. Izin untuk satu hal tidak berlaku untuk hal berikutnya.
+- Pengecualian di engine New Order (17 Des 2026): "Setuju" di G2 sekaligus izin merge ke `main` proyek target dan push `main` itu ke `origin`-nya (`real-cli.ts`). Repo ini sendiri tetap minta izin dulu.
 
 ## Mengerjakan
 

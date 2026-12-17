@@ -15,7 +15,7 @@ import { runCi } from "./ci";
 import { evidenceMarkdown } from "./evidence";
 import { apply, gate, type GateRole } from "./gate";
 import { git, head, ORCHESTRATOR } from "./git";
-import { sh } from "./proc";
+import { scrubbedEnv, sh } from "./proc";
 import { readProject, type ProjectConfig } from "./project";
 import type { RunLog } from "@starterkit/shared/aidlc/metrics";
 import { logEvents, type RunStore } from "@starterkit/shared/aidlc/store";
@@ -67,6 +67,11 @@ export interface EngineOptions {
    * (§4.5.4 point 3). Each must be a role the agents can play.
    */
   roles?: readonly ConditionalAgent[];
+  /**
+   * The git remote `main` is pushed to right after a G2 merge (the owner's flow, 17 Dec 2026: G2 approved means merged and
+   * pushed). Not given: the merge stays local. A failed push never undoes the merge: the run stays merged and logs "Push failed".
+   */
+  pushTo?: string;
 }
 /** A run being worked on: its record, the events not saved yet, and the seq it was read at; `relock`: lock new tests after the save. */
 interface State extends EngineRecord { pending: RunEvent[]; readSeq: number; fresh: boolean }
@@ -91,7 +96,7 @@ function securityMarkdown(f: SecurityFinding[]): string {
 }
 
 export class Engine {
-  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles">;
+  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo">;
   private readonly store: RunStore<CiRun, QaOut>;
   constructor(o: EngineOptions) {
     this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, killFile: path.join(o.home, "KILL"), ...o };
@@ -541,6 +546,17 @@ export class Engine {
     return this.save(s, "merged");
   }
 
+  /** `git push <remote> main` after a merge, logged either way; the run stays merged when the push fails. */
+  private async pushMain(id: number, remote: string): Promise<RunState> {
+    const s = await this.state(id);
+    const main = (await git(this.o.dir, "rev-parse", "main")).out.trim();
+    const r = await sh(["git", "push", remote, "main"], this.o.dir, 300_000, { ...scrubbedEnv(), GIT_TERMINAL_PROMPT: "0" });
+    if (r.exit === 0) this.push(s, "Orchestrator", "apply", "Pushed to the remote", `main at ${main.slice(0, 7)} pushed to ${remote}.`);
+    else this.push(s, "Orchestrator", "apply", "Push failed", `git push ${remote} main failed (${r.exit}): ${r.out.trim().slice(-500)} The merge stays on the local main.`);
+    await this.save(s, r.exit === 0 ? "pushed" : "push failed");
+    return s.run;
+  }
+
   // ------------------------------------------------------------ people
 
   /** The viewer a person acts as: from the project's members when there is a project, else as the caller says. */
@@ -556,7 +572,7 @@ export class Engine {
     const v = this.as(v0, d, s.run);
     await this.checkGit(s, d);
     const nr = f(s.run, v);
-    if (!nr) throw new Error(decisionProblem(v, s.run, d, choice, reason, version) ?? "This decision is not possible on this run now.");
+    if (!nr) throw new Error(decisionProblem(v, s.run, d, choice, reason, version, this.o.policy) ?? "This decision is not possible on this run now.");
     s.run = nr;
     await this.save(s, `${message} by ${v.person}`);
     return s;
@@ -584,6 +600,7 @@ export class Engine {
   async decideG2(id: number, v: Viewer, d: "approve" | "rework" | "reject", reason: string, sha?: string): Promise<RunState> {
     const s = await this.decide(id, "g2", v, d, reason, sha, (r, w) => decideG2(r, w, d, reason, this.o.now(), this.o.policy, sha), `G2 ${d}`);
     if (s.run.applying) await this.applyEffect(s);
+    if (s.run.stage === "merged" && this.o.pushTo) return this.pushMain(id, this.o.pushTo);
     return s.run;
   }
   async answer(id: number, v: Viewer, answer: string): Promise<RunState> {

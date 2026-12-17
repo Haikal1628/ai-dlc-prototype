@@ -57,3 +57,17 @@ export class FileRunStore implements RunStore<CiRun, QaOut> {
     return { events: eventsSince(events.filter((e) => e.seq <= rec.seq), after), refused };
   }
 }
+
+/** One event as a screen line: local time, who, what, and the first part of the text. */
+export function liveLine(e: RunEvent): string {
+  const t = new Date(e.at).toLocaleTimeString("en-GB");
+  const text = (e.text ?? "").replace(/\s+/g, " ").trim();
+  const cost = typeof e.cost === "number" && e.cost > 0 ? ` ($${e.cost.toFixed(2)})` : "";
+  return `${t}  ${e.actor.padEnd(14)} ${e.title}${cost}${text ? `: ${text.length > 160 ? `${text.slice(0, 157)}...` : text}` : ""}`;
+}
+/** A FileRunStore that also prints every event it saves, as it saves it (`--live`): the run on screen while it works. */
+export class LiveRunStore extends FileRunStore {
+  constructor(dir: string, private readonly print: (line: string) => void = (l) => console.log(l)) { super(dir); }
+  override async create(rec: EngineRecord, events: RunEvent[]) { await super.create(rec, events); for (const e of events) this.print(liveLine(e)); }
+  override async save(rec: EngineRecord, events: RunEvent[], expectedSeq: number) { await super.save(rec, events, expectedSeq); for (const e of events) this.print(liveLine(e)); }
+}

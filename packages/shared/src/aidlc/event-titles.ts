@@ -81,6 +81,8 @@ export const EVENT_TITLES = {
   queued: "Queued",
   handoff: "Work handed over",
   autoTestsLocked: "Automated tests locked",
+  pushed: "Pushed to the remote",
+  pushFailed: "Push failed",
   // the demo seed's note on illustrative costs (apps/api db/seed/aidlc.ts; aidlc-seed.test.ts)
   demoData: "Demo data",
 } as const satisfies Record<string, string>;
