@@ -23,6 +23,13 @@ const Env = z.object({
    * outside production.
    */
   DESIGN_SYSTEM_PAGES: z.preprocess(unsetIfEmpty, z.enum(["true", "false"]).optional()),
+  /**
+   * The starter kit's own modules this product does not use (Dashboard, Projects, Approvals, the space pages, Workflows,
+   * Integrations, Permissions, Sign-in log, the design-system catalog): their navigation entries and pages, which answer
+   * "Page not found" while off (page-guard `starterHidden`), and / goes to AI-DLC Home. Users, Roles and Activity log stay.
+   * Their API routes stay either way. Unset: off.
+   */
+  STARTER_MODULES: z.preprocess(unsetIfEmpty, z.enum(["true", "false"]).default("false")).transform((v) => v === "true"),
 });
 
 /** Every key the schema reads (apps/web/.env.example must name each; its test checks). */
@@ -30,7 +37,7 @@ export const CONFIG_KEYS = Object.keys(Env.shape);
 
 export type Config = {
   SESSION_SECRET: string; SESSION_TTL_HOURS: number; COOKIE_SECURE: boolean; API_BASE_URL: string; INTERNAL_API_TOKEN: string;
-  APP_URL: string; OAUTH_MOCK: boolean; DESIGN_SYSTEM_PAGES: boolean;
+  APP_URL: string; OAUTH_MOCK: boolean; DESIGN_SYSTEM_PAGES: boolean; STARTER_MODULES: boolean;
 };
 
 /** Where `bun run dev` starts the API; used outside production when API_BASE_URL is unset. */

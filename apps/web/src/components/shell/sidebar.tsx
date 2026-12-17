@@ -70,12 +70,12 @@ export function useNavHref(): (href: string) => string {
 export function Sidebar({ mark, wordmark, space }: { mark: ReactNode; wordmark: ReactNode; space?: ReactNode }) {
   const path = usePathname();
   const sp = useSearchParams();
-  const { perms, showcase } = useAuth();
+  const { perms, showcase, starter } = useAuth();
   const { prefs } = usePrefs();
   const navHref = useNavHref();
   const reports = useReportNavigation();
   const mappings = useReportNavigation("mapping.view");
-  const sections = navFor(perms, useNoSpace(), showcase, reports, mappings);
+  const sections = navFor(perms, useNoSpace(), showcase, reports, mappings, starter);
   const collapsed = prefs.sidebar === "collapsed";
   // Labels keep `hidden` in the rail (never animated out); on expand they fade in as the width opens.
   const label = (cls: string) => (collapsed ? "hidden" : cn(cls, "animate-reveal-in"));

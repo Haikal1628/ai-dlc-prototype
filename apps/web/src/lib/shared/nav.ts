@@ -1,8 +1,8 @@
 import type { PermissionName } from "@starterkit/shared/permissions";
 import { canonicalSelection } from "@starterkit/shared/filter-selection";
 
-export type NavIcon = "dashboard" | "users" | "roles" | "permissions" | "activity" | "signin" | "ds" | "profile" | "projects" | "members" | "integrations" | "approvals" | "workflows" | "reports" | "mappings";
-export type NavGroup = "main" | "space" | "access" | "configuration" | "audit" | "personal";
+export type NavIcon = "home" | "help" | "dashboard" | "users" | "roles" | "permissions" | "activity" | "signin" | "ds" | "profile" | "projects" | "members" | "integrations" | "approvals" | "workflows" | "reports" | "mappings";
+export type NavGroup = "aidlc" | "main" | "space" | "access" | "configuration" | "audit" | "personal";
 /**
  * `shortcut` is "" for an item without one; `perm` null = every signed-in user. `children`, listed under the item in
  * the sidebar while its section is open: views of its own page (same path, a filter in the query) or pages below it
@@ -15,10 +15,13 @@ export type NavGroup = "main" | "space" | "access" | "configuration" | "audit" |
  * `keywords`: other words the page search finds the item by (a former label).
  * `showcase`: the design-system catalog, shown only while the deployment exposes it (config DESIGN_SYSTEM_PAGES; its
  * pages answer 404 otherwise, `catalogHidden` in page-guard.ts).
+ * `starter`: a module of the starter kit this product does not use, shown only while the deployment turns them on (config
+ * STARTER_MODULES; its pages answer 404 otherwise, `starterHidden` in page-guard.ts). Users, Roles and Activity log stay:
+ * AI-DLC members are picked from the users they create.
  */
 export type NavItem = {
   href: string; label: string; keywords?: readonly string[]; icon: NavIcon; shortcut: string; group: NavGroup; perm: PermissionName | null; children?: readonly NavChild[];
-  space?: SpacePage; actions?: readonly NavAction[]; showcase?: true;
+  space?: SpacePage; actions?: readonly NavAction[]; showcase?: true; starter?: true;
 };
 /** A palette action: a verb + object label and the page it opens (architecture.test.ts: a real page guarded by pagePerm). */
 export type NavAction = { href: string; label: string };
@@ -29,27 +32,31 @@ export type NavChild = { href: string; label: string; icon?: NavIcon };
 export type NavSection = { id: NavGroup; label: string; items: NavItem[] };
 
 export const NAV: readonly NavItem[] = [
-  { href: "/", label: "Dashboard", icon: "dashboard", shortcut: "G D", group: "main", perm: null },
-  { href: "/projects", label: "Projects", icon: "projects", shortcut: "", group: "main", perm: "project.view", actions: [{ href: "/projects/new", label: "Create project" }] },
-  { href: "/approvals", label: "Approvals", icon: "approvals", shortcut: "G V", group: "main", perm: null, children: [
+  // AI-DLC (PRD 12.4): Home, Projects and Help. Home is active on its runs too (/aidlc/requests/…), not on a deeper item's pages.
+  { href: "/aidlc", label: "Home", icon: "home", shortcut: "G H", group: "aidlc", perm: null },
+  { href: "/aidlc/projects", label: "Projects", icon: "projects", shortcut: "G J", group: "aidlc", perm: null },
+  { href: "/aidlc/help", label: "Help", icon: "help", shortcut: "G L", group: "aidlc", perm: null },
+  { href: "/", label: "Dashboard", icon: "dashboard", shortcut: "G D", group: "main", perm: null, starter: true },
+  { href: "/projects", label: "Projects", icon: "projects", shortcut: "", group: "main", perm: "project.view", starter: true, actions: [{ href: "/projects/new", label: "Create project" }] },
+  { href: "/approvals", label: "Approvals", icon: "approvals", shortcut: "G V", group: "main", perm: null, starter: true, children: [
     { href: "/approvals?mine=1", label: "Waiting for me" }, { href: "/approvals", label: "All requests" },
   ] },
-  { href: "/spaces", label: "Members", icon: "members", shortcut: "G E", group: "space", perm: null, space: "members" },
-  { href: "/reports", label: "Reports", icon: "reports", shortcut: "", group: "space", perm: null, space: "reports" },
-  { href: "/mappings", label: "API mappings", icon: "mappings", shortcut: "", group: "space", perm: null, space: "mappings" },
+  { href: "/spaces", label: "Members", icon: "members", shortcut: "G E", group: "space", perm: null, space: "members", starter: true },
+  { href: "/reports", label: "Reports", icon: "reports", shortcut: "", group: "space", perm: null, space: "reports", starter: true },
+  { href: "/mappings", label: "API mappings", icon: "mappings", shortcut: "", group: "space", perm: null, space: "mappings", starter: true },
   { href: "/users", label: "Users", icon: "users", shortcut: "G U", group: "access", perm: "user.view", actions: [{ href: "/users/new", label: "Create user" }] },
   { href: "/roles", label: "Roles", icon: "roles", shortcut: "G R", group: "access", perm: "role.view" },
-  { href: "/permissions", label: "Permissions", icon: "permissions", shortcut: "G P", group: "access", perm: "permission.view" },
-  { href: "/workflows", label: "Workflows", icon: "workflows", shortcut: "G W", group: "configuration", perm: "workflow.view", children: [
+  { href: "/permissions", label: "Permissions", icon: "permissions", shortcut: "G P", group: "access", perm: "permission.view", starter: true },
+  { href: "/workflows", label: "Workflows", icon: "workflows", shortcut: "G W", group: "configuration", perm: "workflow.view", starter: true, children: [
     { href: "/workflows", label: "Workflows" }, { href: "/workflows/rules", label: "Approval rules" },
   ] },
   // Named "Open API" until W2-2 (G O kept, D8: existing shortcuts stay); the page search still finds it by that name.
-  { href: "/integrations", label: "Integrations", keywords: ["Open API"], icon: "integrations", shortcut: "G O", group: "configuration", perm: "integration.view", children: [
+  { href: "/integrations", label: "Integrations", keywords: ["Open API"], icon: "integrations", shortcut: "G O", group: "configuration", perm: "integration.view", starter: true, children: [
     { href: "/integrations", label: "Connectors" }, { href: "/integrations/calls", label: "Call log" },
   ] },
   { href: "/audit/activity", label: "Activity log", icon: "activity", shortcut: "G A", group: "audit", perm: "audit.view" },
-  { href: "/audit/auth", label: "Sign-in log", icon: "signin", shortcut: "G S", group: "audit", perm: "audit.view" },
-  { href: "/ds", label: "Design system", icon: "ds", shortcut: "", group: "personal", perm: null, showcase: true, children: [
+  { href: "/audit/auth", label: "Sign-in log", icon: "signin", shortcut: "G S", group: "audit", perm: "audit.view", starter: true },
+  { href: "/ds", label: "Design system", icon: "ds", shortcut: "", group: "personal", perm: null, showcase: true, starter: true, children: [
     { href: "/ds", label: "Overview" }, { href: "/ds/foundations", label: "Foundations" }, { href: "/ds/components", label: "Components" },
     { href: "/ds/forms", label: "Forms" }, { href: "/ds/feedback", label: "Feedback" }, { href: "/ds/data", label: "Data display" },
     { href: "/ds/visuals", label: "Illustrations" }, { href: "/ds/motion", label: "Motion" },
@@ -58,23 +65,29 @@ export const NAV: readonly NavItem[] = [
 ];
 
 /** Every group's heading, in sidebar order; a Record, so a NavGroup without a heading fails typecheck instead of hiding its items. */
-const GROUPS: Record<NavGroup, string> = { main: "Main", space: "Space", access: "Access", configuration: "Configuration", audit: "Audit", personal: "Personal" };
+const GROUPS: Record<NavGroup, string> = { aidlc: "AI-DLC", main: "Main", space: "Space", access: "Access", configuration: "Configuration", audit: "Audit", personal: "Personal" };
 
 /**
  * Sidebar sections for these permissions: items the user cannot open are left out, then empty groups. `noSpace` (the
  * caller is in no space) drops every page of a space, which all need one, unless they hold space.manage: /spaces is
- * where they create one. `showcase` false (the deployment hides the catalog) drops the catalog item.
+ * where they create one. `showcase` false (the deployment hides the catalog) drops the catalog item. `starter` false (the
+ * deployment hides the starter modules) drops them, and Users, Roles and Activity log, all that is left of Access and
+ * Audit, share one "Admin" heading.
  */
-export function navFor(perms: ReadonlySet<PermissionName>, noSpace: boolean, showcase: boolean, reports = false, mappings = false): NavSection[] {
+export function navFor(perms: ReadonlySet<PermissionName>, noSpace: boolean, showcase: boolean, reports = false, mappings = false, starter = true): NavSection[] {
   const dropSpace = noSpace && !perms.has("space.manage");
+  const groupOf = (n: NavItem): NavGroup => (!starter && n.group === "audit" ? "access" : n.group);
   return (Object.keys(GROUPS) as NavGroup[])
-    .map((id) => ({ id, label: GROUPS[id], items: NAV.filter((n) => n.group === id && (n.space !== "reports" || reports) && (n.space !== "mappings" || mappings) && !(dropSpace && n.space) && !(n.showcase && !showcase) && (n.perm === null || perms.has(n.perm))) }))
+    .map((id) => ({
+      id, label: !starter && id === "access" ? "Admin" : GROUPS[id],
+      items: NAV.filter((n) => groupOf(n) === id && (n.space !== "reports" || reports) && (n.space !== "mappings" || mappings) && !(dropSpace && n.space) && !(n.showcase && !showcase) && !(n.starter && !starter) && (n.perm === null || perms.has(n.perm))),
+    }))
     .filter((s) => s.items.length > 0);
 }
 
 /** The palette actions of the items the viewer sees (navFor), each only when its own page's permission is held. */
-export function actionsFor(perms: ReadonlySet<PermissionName>, noSpace: boolean, showcase: boolean): NavAction[] {
-  return navFor(perms, noSpace, showcase).flatMap((s) => s.items).flatMap((n) => n.actions ?? []).filter((a) => {
+export function actionsFor(perms: ReadonlySet<PermissionName>, noSpace: boolean, showcase: boolean, starter = true): NavAction[] {
+  return navFor(perms, noSpace, showcase, false, false, starter).flatMap((s) => s.items).flatMap((n) => n.actions ?? []).filter((a) => {
     const need = pagePerm(a.href);
     return need === null || perms.has(need);
   });
@@ -82,6 +95,8 @@ export function actionsFor(perms: ReadonlySet<PermissionName>, noSpace: boolean,
 
 /** Whether the path is the catalog's page or below it (page-guard `catalogHidden` answers 404 there while the deployment hides it). */
 export const isShowcasePath = (pathname: string) => NAV.some((n) => n.showcase && isActive(pathname, n.href));
+/** Whether the path is a starter module's page or below it (page-guard `starterHidden` answers 404 there while the deployment hides them). */
+export const isStarterPath = (pathname: string) => !!navItemOf(clean(pathname))?.starter;
 
 /** `exact`: active only on its own path. "/" is always exact. */
 export function isActive(pathname: string, href: string, exact = false): boolean {
@@ -102,7 +117,8 @@ export function spaceEntry(page: SpacePage, spaces: readonly { id: string }[], r
 
 /** Whether the path is on nav item `n`'s page: its href or below; a space page only its own entry and /spaces/<id>/<space>[/…]. */
 export function onItem(pathname: string, n: Pick<NavItem, "href" | "space">): boolean {
-  if (!n.space) return isActive(pathname, n.href);
+  // A deeper item's pages are its own (/aidlc/projects is Projects, not Home).
+  if (!n.space) return isActive(pathname, n.href) && !NAV.some((o) => o.href.startsWith(`${n.href}/`) && isActive(pathname, o.href));
   const p = clean(pathname);
   return p === n.href || new RegExp(`^/spaces/[^/]+/${n.space}(/|$)`).test(p);
 }
@@ -147,10 +163,10 @@ const navItemOf = (p: string) => [...NAV].sort((a, b) => b.href.length - a.href.
  * the deployment hides it, `showcase` false), so a page the role can't open ("Page not found") doesn't name itself in
  * the breadcrumb. A sub-page adds its own crumbs (PageHeader's trail).
  */
-export function crumbs(pathname: string, perms: ReadonlySet<PermissionName>, showcase: boolean): Crumb[] {
+export function crumbs(pathname: string, perms: ReadonlySet<PermissionName>, showcase: boolean, starter = true): Crumb[] {
   if (clean(pathname) === "/spaces") return []; // the no-space screen: "Members" would name a page the caller can't open
   const top = navItemOf(clean(pathname));
-  return top && !(top.showcase && !showcase) && (top.perm === null || perms.has(top.perm)) ? [{ label: top.label, href: top.href, icon: top.icon }] : [];
+  return top && !(top.showcase && !showcase) && !(top.starter && !starter) && (top.perm === null || perms.has(top.perm)) ? [{ label: top.label, href: top.href, icon: top.icon }] : [];
 }
 
 /**

@@ -11,15 +11,17 @@ type Auth = {
   grantablePermissions: ReadonlySet<string>;
   can: (p: PermissionName) => boolean;
   showcase: boolean;
+  starter: boolean;
 };
 const Ctx = createContext<Auth | null>(null);
 
 /**
  * Signed-in viewer for the (main) layout: the user, their permissions (for UI hints only; the server enforces), the CSRF
- * token, and `showcase`: whether this deployment exposes the design-system catalog (config DESIGN_SYSTEM_PAGES, for navFor).
+ * token, `showcase`: whether this deployment exposes the design-system catalog (config DESIGN_SYSTEM_PAGES, for navFor),
+ * and `starter`: whether it shows the starter kit's modules (config STARTER_MODULES; on when not given).
  */
-export function AuthProvider({ user, perms, grantablePermissions, csrf, showcase, children }: {
-  user: UserDto; perms: readonly PermissionName[]; grantablePermissions: readonly string[]; csrf: string; showcase: boolean; children: ReactNode;
+export function AuthProvider({ user, perms, grantablePermissions, csrf, showcase, starter = true, children }: {
+  user: UserDto; perms: readonly PermissionName[]; grantablePermissions: readonly string[]; csrf: string; showcase: boolean; starter?: boolean; children: ReactNode;
 }) {
   // During render, not in an effect: children's effects (first queries) run before the provider's. Browser only: the
   // server module is shared by all requests.
@@ -27,7 +29,7 @@ export function AuthProvider({ user, perms, grantablePermissions, csrf, showcase
   const set = useMemo(() => new Set(perms), [perms]);
   const grantable = useMemo(() => new Set(grantablePermissions), [grantablePermissions]);
   const can = useCallback((p: PermissionName) => set.has(p), [set]);
-  const value = useMemo(() => ({ user, perms: set, grantablePermissions: grantable, can, showcase }), [user, set, grantable, can, showcase]);
+  const value = useMemo(() => ({ user, perms: set, grantablePermissions: grantable, can, showcase, starter }), [user, set, grantable, can, showcase, starter]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

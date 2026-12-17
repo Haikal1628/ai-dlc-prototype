@@ -1,26 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { actionsFor, activeChild, crumbs, isActive, isShowcasePath, isSubPage, listedChildren, NAV, navFor, onItem, pagePerm, spaceEntry, type NavItem } from "./nav";
+import { actionsFor, activeChild, crumbs, isActive, isShowcasePath, isStarterPath, isSubPage, listedChildren, NAV, navFor, onItem, pagePerm, spaceEntry, type NavItem } from "./nav";
 import { DEFAULT_PREFS, viewHref } from "./prefs";
 import { PERMISSIONS } from "@starterkit/shared/permissions";
 
 const labels = (perms: Parameters<typeof navFor>[0], showcase = true) => navFor(perms, false, showcase).flatMap((s) => s.items.map((i) => i.label));
 
 describe("navFor", () => {
-  it("user.view sees Dashboard, Approvals, Members, Users, Design system, Profile only", () => {
-    expect(labels(new Set(["user.view"]))).toEqual(["Dashboard", "Approvals", "Members", "Users", "Design system", "Profile"]);
+  it("user.view sees AI-DLC's three, Dashboard, Approvals, Members, Users, Design system, Profile only", () => {
+    expect(labels(new Set(["user.view"]))).toEqual(["Home", "Projects", "Help", "Dashboard", "Approvals", "Members", "Users", "Design system", "Profile"]);
   });
 
   it("no permissions: items without a permission only; empty groups disappear", () => {
     const sections = navFor(new Set(), false, true);
-    expect(sections.map((s) => s.id)).toEqual(["main", "space", "personal"]);
-    expect(labels(new Set())).toEqual(["Dashboard", "Approvals", "Members", "Design system", "Profile"]);
+    expect(sections.map((s) => s.id)).toEqual(["aidlc", "main", "space", "personal"]);
+    expect(labels(new Set())).toEqual(["Home", "Projects", "Help", "Dashboard", "Approvals", "Members", "Design system", "Profile"]);
   });
 
   it("all permissions: every item, the brief's eight keeping their order (a new module's item goes anywhere between)", () => {
     const BRIEF = ["Dashboard", "Users", "Roles", "Permissions", "Activity log", "Sign-in log", "Design system", "Profile"];
     const all = NAV.map((n) => n.label);
     expect(all.filter((l) => BRIEF.includes(l))).toEqual(BRIEF);
-    expect([all[0], ...all.slice(-2)]).toEqual(["Dashboard", "Design system", "Profile"]);
+    expect([...all.slice(0, 4), ...all.slice(-2)]).toEqual(["Home", "Projects", "Help", "Dashboard", "Design system", "Profile"]);
     expect(navFor(new Set(PERMISSIONS), false, true, true, true).flatMap(s => s.items.map(n => n.label))).toEqual(all);
     expect(labels(new Set(PERMISSIONS))).not.toContain("Reports");
   });
@@ -31,7 +31,7 @@ describe("navFor", () => {
       expect(off).not.toContain("Design system");
       expect(off).toEqual(labels(perms).filter((l) => l !== "Design system"));
     }
-    expect(navFor(new Set(), false, false).map((s) => s.id)).toEqual(["main", "space", "personal"]);
+    expect(navFor(new Set(), false, false).map((s) => s.id)).toEqual(["aidlc", "main", "space", "personal"]);
     expect(navFor(new Set(PERMISSIONS), false, false).flatMap((s) => s.items).flatMap((n) => [n.href, ...(n.children ?? []).map((c) => c.href)])
       .filter((h) => isShowcasePath(h))).toEqual([]);
   });
@@ -48,10 +48,43 @@ describe("navFor", () => {
   });
 });
 
+describe("the starter modules (STARTER_MODULES): this product hides them", () => {
+  const off = (perms: Parameters<typeof navFor>[0]) => navFor(perms, false, true, true, true, false).map((s) => [s.label, s.items.map((i) => i.label)]);
+  it("off, every permission: AI-DLC's Home, Projects and Help; Users, Roles and Activity log under Admin; Profile", () => {
+    expect(off(new Set(PERMISSIONS))).toEqual([["AI-DLC", ["Home", "Projects", "Help"]], ["Admin", ["Users", "Roles", "Activity log"]], ["Personal", ["Profile"]]]);
+  });
+  it("off, no permissions: the sidebar is never empty (AI-DLC and Profile); no Admin heading without its permissions", () => {
+    expect(off(new Set())).toEqual([["AI-DLC", ["Home", "Projects", "Help"]], ["Personal", ["Profile"]]]);
+    expect(off(new Set(["audit.view"]))).toContainEqual(["Admin", ["Activity log"]]);
+  });
+  it("on: every starter module is back, in its own groups", () => {
+    const on = navFor(new Set(PERMISSIONS), false, true, true, true, true).flatMap((s) => s.items.map((i) => i.label));
+    expect(on).toEqual(NAV.map((n) => n.label));
+  });
+  it("off: no page search action, breadcrumb or shortcut into a hidden module", () => {
+    expect(actionsFor(new Set(PERMISSIONS), false, true, false).map((a) => a.href)).toEqual(["/users/new"]);
+    expect(crumbs("/approvals", new Set(PERMISSIONS), true, false)).toEqual([]);
+    expect(crumbs("/users", new Set(PERMISSIONS), true, false).map((c) => c.label)).toEqual(["Users"]);
+    expect(navFor(new Set(PERMISSIONS), false, true, true, true, false).flatMap((s) => s.items).filter((n) => n.starter)).toEqual([]);
+  });
+  it("the hidden modules are design's list, the catalog included; Users, Roles, Activity log, Profile and AI-DLC are not among them", () => {
+    expect(NAV.filter((n) => n.starter).map((n) => n.label)).toEqual(["Dashboard", "Projects", "Approvals", "Members", "Reports", "API mappings", "Permissions", "Workflows", "Integrations", "Sign-in log", "Design system"]);
+    for (const p of ["/approvals", "/spaces/x/members", "/projects/new", "/ds/forms", "/audit/auth"]) expect(isStarterPath(p), p).toBe(true);
+    for (const p of ["/", "/users", "/roles", "/audit/activity", "/me", "/aidlc", "/aidlc/projects", "/aidlc/requests/x"]) expect(isStarterPath(p), p).toBe(p === "/");
+  });
+  it("AI-DLC Home is active on Home and its runs, not on Projects or Help", () => {
+    const home = NAV.find((n) => n.href === "/aidlc")!, projects = NAV.find((n) => n.href === "/aidlc/projects")!;
+    for (const p of ["/aidlc", "/aidlc/requests/x"]) expect(onItem(p, home), p).toBe(true);
+    for (const p of ["/aidlc/projects", "/aidlc/help"]) expect(onItem(p, home), p).toBe(false);
+    expect(onItem("/aidlc/projects/x", projects)).toBe(true);
+    expect(crumbs("/aidlc/projects", new Set(), true, false).map((c) => c.label)).toEqual(["Projects"]);
+  });
+});
+
 describe("space group", () => {
   const S = "/spaces/5b0c1f2e-0000-4000-8000-000000000000";
   it("in no space the Space group is gone, other permitted items stay; a space.manage holder keeps it (Create space on /spaces)", () => {
-    expect(navFor(new Set(), true, true).map((s) => s.id)).toEqual(["main", "personal"]);
+    expect(navFor(new Set(), true, true).map((s) => s.id)).toEqual(["aidlc", "main", "personal"]);
     expect(navFor(new Set(["space.manage"]), true, true).map((s) => s.id)).toContain("space");
     expect(navFor(new Set(), false, true).map((s) => s.id)).toContain("space");
   });
@@ -182,16 +215,16 @@ describe("nav children", () => {
 
 describe("groups (W2-2)", () => {
   const sections = (perms: Parameters<typeof navFor>[0]) => navFor(perms, false, true).map((s) => [s.label, s.items.map((i) => i.label)]);
-  it("every permission: Main, Space, Access (who can do what), Configuration (what the app is set up to do), Audit, Personal", () => {
+  it("every permission: AI-DLC, Main, Space, Access (who can do what), Configuration (what the app is set up to do), Audit, Personal", () => {
     expect(sections(new Set(PERMISSIONS))).toEqual([
-      ["Main", ["Dashboard", "Projects", "Approvals"]], ["Space", ["Members"]], ["Access", ["Users", "Roles", "Permissions"]],
+      ["AI-DLC", ["Home", "Projects", "Help"]], ["Main", ["Dashboard", "Projects", "Approvals"]], ["Space", ["Members"]], ["Access", ["Users", "Roles", "Permissions"]],
       ["Configuration", ["Workflows", "Integrations"]], ["Audit", ["Activity log", "Sign-in log"]], ["Personal", ["Design system", "Profile"]],
     ]);
   });
   it("a role without a group's permissions sees no heading for it; one of the group's permissions brings the heading with that item only", () => {
     const ids = (perms: Parameters<typeof navFor>[0]) => navFor(perms, false, true).map((s) => s.id);
-    expect(ids(new Set(["user.view", "audit.view"]))).toEqual(["main", "space", "access", "audit", "personal"]); // the demo Viewer
-    expect(ids(new Set(["workflow.view"]))).toEqual(["main", "space", "configuration", "personal"]);
+    expect(ids(new Set(["user.view", "audit.view"]))).toEqual(["aidlc", "main", "space", "access", "audit", "personal"]); // the demo Viewer
+    expect(ids(new Set(["workflow.view"]))).toEqual(["aidlc", "main", "space", "configuration", "personal"]);
     expect(sections(new Set(["integration.view"]))).toContainEqual(["Configuration", ["Integrations"]]);
     expect(sections(new Set(["role.view", "workflow.view"]))).toContainEqual(["Access", ["Roles"]]);
   });

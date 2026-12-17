@@ -42,12 +42,13 @@ export default async function MainLayout({ children }: { children: React.ReactNo
   }
   const prefs = parsePrefs((await cookies()).get(PREFS_COOKIE)?.value);
   return (
-    <AuthProvider user={user} perms={perms} grantablePermissions={grantablePermissions} csrf={csrf} showcase={config().DESIGN_SYSTEM_PAGES}>
+    <AuthProvider user={user} perms={perms} grantablePermissions={grantablePermissions} csrf={csrf} showcase={config().DESIGN_SYSTEM_PAGES} starter={config().STARTER_MODULES}>
       <PrefsProvider initial={prefs} secure={process.env.COOKIE_SECURE === "true"}>
         <QueryProvider>
           <Prefetch reads={[reads.spaceOptions(), ...(!user.mustChangePassword ? [reads.notificationSummary(), reads.notificationPreferences()] : [])]}>
             <MotionLayer>
-              <AppShell notifications={<NotificationBell />} space={<SpaceSwitcher />} drawerSpace={<SpaceSwitcher drawer />}><PageTransitionRoot>{children}</PageTransitionRoot></AppShell>
+              {/* The space switcher belongs to the starter modules (AI-DLC gets its project picker, PRD 12.4). */}
+              <AppShell notifications={<NotificationBell />} space={config().STARTER_MODULES ? <SpaceSwitcher /> : undefined} drawerSpace={config().STARTER_MODULES ? <SpaceSwitcher drawer /> : undefined}><PageTransitionRoot>{children}</PageTransitionRoot></AppShell>
             </MotionLayer>
           </Prefetch>
         </QueryProvider>

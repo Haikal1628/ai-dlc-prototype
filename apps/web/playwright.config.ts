@@ -87,6 +87,8 @@ export default defineConfig({
         API_BASE_URL: `http://127.0.0.1:${API_PORT}`, APP_URL: `http://localhost:${PORT}`, INTERNAL_API_TOKEN, OAUTH_MOCK: "true",
         // A production build hides the design-system catalog unless told; the /ds specs and baselines need it.
         DESIGN_SYSTEM_PAGES: "true",
+        // The starter modules stay on in E2E: their specs cover the kit; the product turns them off (STARTER_MODULES unset).
+        STARTER_MODULES: "true",
       },
     },
   ],

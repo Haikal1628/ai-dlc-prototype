@@ -123,6 +123,7 @@ services:
       TRUSTED_PROXY: ${TRUSTED_PROXY:-}
       # true shows the design-system catalog (/ds); unset, a production web answers 404 there.
       DESIGN_SYSTEM_PAGES: ${DESIGN_SYSTEM_PAGES:-}
+      STARTER_MODULES: ${STARTER_MODULES:-}
     ports:
       - "3001:3000"
     depends_on:

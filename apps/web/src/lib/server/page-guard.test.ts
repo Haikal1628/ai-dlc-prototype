@@ -75,6 +75,33 @@ describe("requirePagePermission", () => {
   });
 });
 
+describe("the starter modules while the deployment hides them (STARTER_MODULES unset)", () => {
+  const ALL = ["user.view", "role.view", "permission.view", "audit.view", "project.view", "workflow.view", "integration.view", "space.view"] as PermissionName[];
+  it("/ opens AI-DLC Home, also right after sign-in (the sign-in lands on /)", async () => {
+    contextApi(ALL);
+    await sealCookie(jar);
+    path.value = "/";
+    await expect(requirePagePermission(null)).rejects.toThrow("redirect:/aidlc");
+  });
+  it("a starter module's page and every page below it is Page not found, whatever the permissions; its title names nothing", async () => {
+    contextApi(ALL);
+    await sealCookie(jar);
+    for (const p of ["/approvals", "/approvals?mine=1", "/projects/new", "/spaces", "/spaces/0199f0a0-0000-7000-8000-000000000009/members", "/workflows/rules", "/integrations/calls", "/permissions", "/audit/auth", "/ds/forms"]) {
+      path.value = p;
+      await expect(requirePagePermission(null), p).rejects.toThrow("not-found");
+      expect(await guardedTitle("Somewhere"), p).toEqual({ title: "Page not found" });
+    }
+  });
+  it("Users, Roles, Activity log, the account pages and AI-DLC stay", async () => {
+    contextApi(ALL);
+    await sealCookie(jar);
+    for (const p of ["/users", "/users/new", "/roles", "/audit/activity", "/me", "/me/security", "/aidlc", "/aidlc/projects", "/aidlc/help", "/aidlc/requests/0199f0a0-0000-7000-8000-000000000009"]) {
+      path.value = p;
+      await expect(requirePagePermission(null), p).resolves.toMatchObject({ csrf: TEST_CSRF });
+    }
+  });
+});
+
 describe("a password an admin set (mustChangePassword)", () => {
   it("every page but Security sends the user to Security; Security itself opens", async () => {
     contextApi(["user.view"], { ...user, mustChangePassword: true });

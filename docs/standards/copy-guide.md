@@ -131,6 +131,7 @@ deleted."
 | active / inactive | enabled / disabled, on / off | A user's state; an inactive user can't sign in |
 | Healthy / Degraded / Down / Stopped / Unknown / In progress | OK, Warning, Error, Offline, N/A, Pending | The six status tones (`packages/ui/src/lib/status.ts`); a chip picks its tone by meaning (design-system §5.8) |
 | Dashboard, Projects, Approvals (Waiting for me, All requests), Members, Users, Roles, Permissions, Workflows (Workflows, Approval rules), Integrations (Connectors, Call log), Activity log, Sign-in log, Design system, Profile | Home, Admin, History, Account, Open API (as the menu name) | The navigation labels, under the group headings Main, Space, Access, Configuration, Audit and Personal: a new module adds its own (a plural noun, sentence case) to this row. Page copy may still say what an Open API connector is. Sessions live at /me/sessions and on a user's detail page, not in the nav |
+| Home, Projects, Help | | AI-DLC's navigation labels (PRD 12.4: Beranda, Project, Bantuan), under the group heading AI-DLC. The one exception to the row above: AI-DLC's PRD names its Home, and while the starter modules are off (web config `STARTER_MODULES`) Users, Roles and Activity log share the heading Admin |
 | Overview, Foundations, Components, Forms, Feedback, Data display, Illustrations, Motion | | The submenu labels under Design system, one per page; each is also its page's title, except Overview, whose page title is "Design system" |
 
 ### Indonesian glossary (/aidlc)

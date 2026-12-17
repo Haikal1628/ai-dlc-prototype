@@ -1,9 +1,10 @@
 import { Icon, type IconData } from "@starterkit/ui/ui/icon";
-import { BranchIcon, ExternalLinkIcon, FileIcon, FolderIcon, IdentityIcon, KeyIcon, LogIcon, OverviewIcon, SecureIcon, SessionsIcon, SuccessIcon, SurfacesIcon, UsersIcon } from "@starterkit/ui/ui/icons";
+import { BranchIcon, ExternalLinkIcon, FileIcon, FolderIcon, IdentityIcon, InfoIcon, KeyIcon, LogIcon, OverviewIcon, SecureIcon, SessionsIcon, SuccessIcon, SurfacesIcon, UsersIcon } from "@starterkit/ui/ui/icons";
 import type { NavIcon } from "@/lib/shared/nav";
 
 const MAP = {
-  dashboard: OverviewIcon, users: UsersIcon, roles: KeyIcon, permissions: SecureIcon, activity: LogIcon, signin: SessionsIcon,
+  // AI-DLC Home shares Dashboard's glyph (a starter module this product hides); Help is the info glyph.
+  home: OverviewIcon, help: InfoIcon, dashboard: OverviewIcon, users: UsersIcon, roles: KeyIcon, permissions: SecureIcon, activity: LogIcon, signin: SessionsIcon,
   ds: SurfacesIcon, profile: IdentityIcon, projects: FolderIcon, members: UsersIcon, integrations: ExternalLinkIcon, approvals: SuccessIcon, workflows: BranchIcon, reports: FileIcon, mappings: BranchIcon,
 } as const satisfies Record<NavIcon, IconData>;
 

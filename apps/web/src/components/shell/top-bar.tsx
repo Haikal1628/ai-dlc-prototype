@@ -30,12 +30,12 @@ export function ListToolbarProvider({ children }: { children: ReactNode }) {
  * Phone list controls live in the list toolbar; dashboard and sessions retain their header controls. */
 export function TopBar({ mark, wordmark, space, notifications }: { mark: ReactNode; wordmark: ReactNode; space?: ReactNode; notifications?: ReactNode }) {
   const path = usePathname();
-  const { perms, showcase } = useAuth();
+  const { perms, showcase, starter } = useAuth();
   const { prefs, update } = usePrefs();
   const collapsed = prefs.sidebar === "collapsed";
   const sidebarLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
   const navHref = useNavHref();
-  const list = crumbs(path, perms, showcase);
+  const list = crumbs(path, perms, showcase, starter);
   const sub = isSubPage(path);
   const trail = useTrail(path);
   // A sub-page opened from a view of its own nav page (an approval request from the queue's filters and page) sends

@@ -9,7 +9,12 @@ const prod = { ...base, NODE_ENV: "production", API_BASE_URL: "http://api:4000",
 
 describe("config", () => {
   it("defaults: cookie not secure, 12 h sessions, the dev API address", () => {
-    expect(parseConfig(base)).toEqual({ ...base, SESSION_TTL_HOURS: 12, COOKIE_SECURE: false, API_BASE_URL: DEV_API_BASE_URL, APP_URL: DEV_APP_URL, OAUTH_MOCK: false, DESIGN_SYSTEM_PAGES: true });
+    expect(parseConfig(base)).toEqual({ ...base, SESSION_TTL_HOURS: 12, COOKIE_SECURE: false, API_BASE_URL: DEV_API_BASE_URL, APP_URL: DEV_APP_URL, OAUTH_MOCK: false, DESIGN_SYSTEM_PAGES: true, STARTER_MODULES: false });
+  });
+  it("STARTER_MODULES: off unless set to true, in every environment; empty is unset; true/false only", () => {
+    for (const env of [base, prod, { ...base, STARTER_MODULES: "" }, { ...base, STARTER_MODULES: "false" }]) expect(parseConfig(env).STARTER_MODULES).toBe(false);
+    expect(parseConfig({ ...prod, STARTER_MODULES: "true" }).STARTER_MODULES).toBe(true);
+    for (const v of ["1", "yes", "TRUE"]) expect(() => parseConfig({ ...base, STARTER_MODULES: v }), v).toThrow();
   });
   it("DESIGN_SYSTEM_PAGES: on outside production, off in production unless set to true; true/false only", () => {
     for (const NODE_ENV of [undefined, "development", "test"]) expect(parseConfig({ ...base, NODE_ENV }).DESIGN_SYSTEM_PAGES, NODE_ENV).toBe(true);
