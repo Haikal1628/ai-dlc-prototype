@@ -32,6 +32,8 @@ export interface Room {
   door: THREE.Group;
   /** Each agent's workstation (desk, screens, chair), for pointing at a desk to inspect it. */
   deskGroup: Map<Agent, THREE.Group>;
+  /** An idle agent watching a film (PRD §12.12.7): their monitors show a moving picture instead of the wallpaper. */
+  film(who: Agent, on: boolean): void;
   /** Screen materials not on a mesh at the moment (work or wallpaper), for dispose. */
   materials: THREE.Material[];
 }
@@ -202,6 +204,10 @@ export function buildRoom(k: Kit): Room {
   // Workstations: a white desk on metal legs, one or two monitors, the role's divider, a keyboard, a mug and a chair.
   interface Desk { work: THREE.MeshBasicMaterial[]; idle: THREE.MeshBasicMaterial[]; screens: THREE.Mesh[]; glow: THREE.PointLight; tall: typeof scroll }
   const desks = new Map<Agent, Desk>();
+  // A film on an idle agent's monitors: one flat picture whose colour changes scene by scene (the v2 mockup's FILM).
+  const FILM = [0x2c3e6b, 0x6b3c2c, 0x2c6b4a, 0x5a2c6b, 0x8a6a2c];
+  const filmMat = new THREE.MeshBasicMaterial({ color: FILM[0], toneMapped: false });
+  const filming = new Set<Agent>(), working = new Set<Agent>();
   const deskGroup = new Map<Agent, THREE.Group>();
   for (const who of Object.keys(DESKS) as Agent[]) {
     const d = DESKS[who], g = G(d.x, 0, d.z, d.ry), kinds = DESK_SCREENS[who], single = kinds.length === 1;
@@ -349,20 +355,28 @@ export function buildRoom(k: Kit): Room {
   let ci: OfficeScene["ci"] = "off", ciSince = 0, now = 0;
   return {
     tableChair, door, deskGroup,
-    materials: [...desks.values()].flatMap((d) => [...d.work, ...d.idle]),
+    materials: [...desks.values()].flatMap((d) => [...d.work, ...d.idle]).concat(filmMat),
+    film(who, on) {
+      if (on === filming.has(who) || working.has(who)) return;
+      const d = desks.get(who)!;
+      if (on) filming.add(who); else filming.delete(who);
+      d.screens.forEach((m, i) => { m.material = on ? filmMat : d.idle[i]!; });
+    },
     tick(t) {
       now = t;
       for (const sc of scroll) if (sc.on) sc.t.offset.y = (1 - sc.t.repeat.y) - ((t * sc.speed) % (1 - sc.t.repeat.y));
       tickClock();
+      if (filming.size) filmMat.color.setHex(FILM[Math.floor(t / 2.5) % FILM.length]!);
       // While the checks run, the console counts through its rows (a loop: the real duration is not known here).
       drawRack(ci, ci === "run" ? Math.floor((t - ciSince) / 2.5) % 3 : 0);
     },
     show(scene) {
       for (const [who, d] of desks) {
-        const it = scene.who[who], working = it.place === "desk" && it.doing === "work";
-        d.screens.forEach((m, i) => { m.material = working ? d.work[i]! : d.idle[i]!; });
-        for (const sc of d.tall) sc.on = working;
-        d.glow.intensity = working ? (dark ? 2.5 : 0.8) : 0;
+        const it = scene.who[who], busy = it.place === "desk" && it.doing === "work";
+        if (busy) { working.add(who); filming.delete(who); } else working.delete(who);
+        d.screens.forEach((m, i) => { m.material = busy ? d.work[i]! : filming.has(who) ? filmMat : d.idle[i]!; });
+        for (const sc of d.tall) sc.on = busy;
+        d.glow.intensity = busy ? (dark ? 2.5 : 0.8) : 0;
       }
       for (const [w, g] of tableChair) {
         const m = g.userData.seat as THREE.MeshStandardMaterial, lit = scene.chair === w;

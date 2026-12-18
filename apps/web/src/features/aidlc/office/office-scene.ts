@@ -9,6 +9,8 @@ import { along, pathLength, route, spotOf, type Pt, type Spot } from "../office-
 import { buildOutside, type Kit } from "./outside";
 import { CAST, makeRig, pose, type CastKey, type PoseState, type Rig } from "./rig";
 import { buildRoom } from "./room";
+import { makeProps, type Props } from "./props";
+import { idleAct, type IdleAct } from "../office-idle";
 
 /**
  * The 3D office's scene (PRD §12.12, the approved v2 mockup `.superpowers/scratch/review/kantor-3d-v2/office3d.js`). The
@@ -46,6 +48,7 @@ export interface OfficeEvents {
 }
 
 type Agent = keyof typeof DESKS;
+const isAgent = (w: OfficeWho): w is Agent => w in DESKS;
 const CAST_OF: Record<OfficeWho, CastKey> = {
   owner: "owner", approver: "approver", ba: "ba", planner: "sa", architect: "arch", designer: "design",
   testauto: "testauto", builder: "se", security: "security", qa: "qa",
@@ -129,6 +132,9 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
     s.add(rig.g);
     people.set(w, { rig, k: i * 1.37, spot: null, walk: null });
   });
+  // What an idle agent holds, by person; the poses that hold something (office-idle.ts).
+  const props = new Map<OfficeWho, Props>([...people].map(([w, b]) => [w, makeProps(kit, b.rig)] as const));
+  const IDLE = new Set<PoseState>(["coffee", "eat", "game", "book", "film", "stretch"]);
 
   let scene: OfficeScene | null = null, speaker: OfficeWho | null = null, bubble: HTMLElement | null = null;
   /** Seat a body at its place: at the desk facing it, at the table facing its middle, at the console. */
@@ -192,7 +198,8 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
     }
     if (it.doing === "work") return { st: TYPES.has(w) ? "type" : "mouse" };
     if (it.doing === "wait") return { st: "read" };
-    return { st: "stretch" };
+    // No task on this run: an idle activity at the desk, changing now and then (office-idle.ts).
+    return { st: it.place === "desk" && isAgent(w) ? idleAct(w, clock) : "stretch" };
   };
   // The door opens while someone walks near it and closes behind them.
   const doorSwing = (dt: number) => {
@@ -303,6 +310,9 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
         if (!rig.g.visible) continue;
         const { st, ...opts } = stateOf(w);
         rig.apply(pose(st, t, k, opts));
+        const act = IDLE.has(st) ? (st as IdleAct) : null;
+        props.get(w)!.show(act);
+        if (isAgent(w)) room.film(w, act === "film");
       }
     }
     camera(dt);
