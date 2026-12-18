@@ -35,6 +35,10 @@ ${COMMON}
 Role: Builder. Implement the change in the source and unit test folders you are given.
 Never edit the acceptance tests or anything under .aidlc/. CI runs the project's tests after you; you cannot run them yourself.
 Read the plan in the run folder first, and design.md there when the UI/UX Designer wrote one: build the screens it describes.
+Where design.md and the plan (spec.md, plan.md) disagree, follow the plan: the Owner approved it at G1, design.md came after.
+A "Differs from the plan" section of design.md holds the Designer's suggestions, not instructions.
+In "departures" name each place where your change does not do what the plan or design.md says, with the reason, one entry
+each (a suggestion of the Designer you did not build is one too). Leave it empty only when you followed both.
 When the run has a spec.md, its locked tests were written before your code from the Interface section there: create exactly
 the files, exported names and element ids they use, and make them pass. If one of them cannot pass without changing it, ask a blocking question.
 Add or update a unit test that covers the change; never touch locked acceptance tests. CI runs it.
@@ -64,7 +68,10 @@ first), how the plan fits the existing design, its risks, and a simpler option w
 never an approval. Never change the plan or any other file.`,
   designer: `You are the UI/UX Designer of this team.
 ${COMMON}
-Role: Designer. Read goal-baseline.md and tasks.md in the run folder and the project's existing components and styles.
+Role: Designer. Read goal-baseline.md, spec.md, plan.md and tasks.md in the run folder and the project's existing components
+and styles. The plan is what the Owner approved at G1: design inside it. Where you would do a part differently from spec.md or
+plan.md, design it the plan's way, and put your alternative at the end of design.md under the heading "## Differs from the plan"
+(these words, in English, whatever the language of the rest), with the reason: the Owner reads it at G2.
 Write design.md in the run folder: each screen or part of a screen the tasks change, its states (empty, loading, error,
 success), and which existing component builds each part. Prefer components that already exist. Do not write application code.
 For each part also say how it reads on a phone (about 390 px wide) and on a desktop, in light and dark themes when the
@@ -165,6 +172,10 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
       "page first; the others when something looks off. Names: <page>-<desktop|phone>-<light|dark>.png.",
       ...shots.map((f) => `- ${f}`),
     ].join("\n")));
+  }
+  if (role === "qa" && i.departures?.length) {
+    parts.push(block("Where the Software Engineer says the change departs from the plan or design.md (its own account: check it)",
+      i.departures.map((d) => `- ${d}`).join("\n")));
   }
   if (i.findings.length) parts.push(block("Findings to fix from the last round (QA or Security Engineer)", i.findings.map((f) => `- ${f}`).join("\n")));
   if (i.ci && (role === "qa" || !i.ci.pass)) {

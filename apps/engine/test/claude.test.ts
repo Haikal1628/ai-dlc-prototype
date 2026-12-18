@@ -7,6 +7,7 @@ import { claudeAgents, cliPath, effortFor, type Runner } from "../src/claude";
 import { SCRATCH, track } from "./helpers";
 import { SYSTEM, taskPrompt } from "../src/prompts";
 import { parseQa } from "../src/qa-schema";
+import { departuresMarkdown, designDiffers, readDepartures } from "../src/evidence";
 
 /** A fake CLI: records each call and answers with the JSON the test gives. No process starts. */
 function fake(answer: (args: string[]) => { exit?: number; json?: unknown }) {
@@ -293,5 +294,43 @@ describe("the agents at work on screen (onActivity, fake runner, no CLI call)", 
     // A screenshot QA opens comes back as an image, not as lines of text.
     see(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "img", name: "Read", input: { file_path: at(".aidlc/runs/2/screens/menu-phone-dark.png") } }] } }));
     expect(see(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "img", content: [{ type: "image", source: { type: "base64", media_type: "image/png", data: "iVBO" } }] }] } }))).toEqual(["  ⎿ Viewed the image"]);
+  });
+});
+
+describe("departures from the plan (fake runner, no CLI call)", () => {
+  test("the Software Engineer's departures come back from its answer; empty or blank entries drop; other roles report none", async () => {
+    const { runner } = fake(() => ({ json: { result: "", total_cost_usd: 0, duration_ms: 1, structured_output: { summary: "done", departures: ["Kept the legend: the plan hides it", " ", 3] } } }));
+    const a = claudeAgents({ runner, model: "sonnet", version: "x" });
+    expect((await a.builder(input())).departures).toEqual(["Kept the legend: the plan hides it"]);
+    expect("departures" in (await a.planner(input()))).toBe(false);
+  });
+
+  test("the prompts: the plan wins over design.md, the Designer keeps its alternative under a fixed heading, QA checks the account", () => {
+    expect(SYSTEM.builder).toMatch(/design\.md and the plan .* disagree, follow the plan/s);
+    expect(SYSTEM.builder).toMatch(/"departures"/);
+    expect(SYSTEM.designer).toMatch(/spec\.md, plan\.md and tasks\.md/);
+    expect(SYSTEM.designer).toContain('"## Differs from the plan"');
+    const paths = { builderPaths: ["src/"], lockedPaths: ["test/acceptance/"] };
+    const qa = taskPrompt("qa", input({ departures: ["Kept the legend"] }), paths);
+    expect(qa).toContain("departs from the plan or design.md");
+    expect(qa).toContain("- Kept the legend");
+    expect(taskPrompt("qa", input(), paths)).not.toContain("departs from the plan");
+    expect(taskPrompt("builder", input({ departures: ["x"] }), paths)).not.toContain("departs from the plan");
+  });
+
+  test("departures.md keeps the list as data; a file without it reads as not reported", () => {
+    expect(readDepartures(departuresMarkdown(["a", "b: c"]))).toEqual(["a", "b: c"]);
+    expect(readDepartures(departuresMarkdown([]))).toEqual([]);
+    expect(departuresMarkdown([])).toContain("None reported");
+    expect(readDepartures("# Departures\n\n- typed by hand\n")).toBeNull();
+    expect(readDepartures("<!-- departures: {broken -->")).toBeNull();
+  });
+
+  test("the Designer's section runs to the next heading of its level; none, or an empty one, is null", () => {
+    const d = "# Design\n\n## Theme\n\nradios\n\n## Differs From The Plan\n\nA radiogroup.\n\n### Why\n\nOne heading.\n\n## Keyboard\n\nTab order.\n";
+    expect(designDiffers(d)).toBe("A radiogroup.\n\n### Why\n\nOne heading.");
+    expect(designDiffers("# Design\n\n## Theme\n")).toBeNull();
+    expect(designDiffers("## Differs from the plan\n\n## Next\n")).toBeNull();
+    expect(designDiffers("# Design\r\n\r\n## Differs from the plan\r\n\r\nLast part.\r\n")).toBe("Last part.");
   });
 });

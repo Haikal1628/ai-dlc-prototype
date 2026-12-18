@@ -74,7 +74,7 @@ const QUESTION = {
 };
 const WORK_SCHEMA = {
   type: "object", additionalProperties: false, required: ["summary"],
-  properties: { summary: { type: "string" }, question: QUESTION, defaults: { type: "array", items: { type: "string" } } },
+  properties: { summary: { type: "string" }, question: QUESTION, defaults: { type: "array", items: { type: "string" } }, departures: { type: "array", items: { type: "string" } } },
 };
 
 const SECURITY_SCHEMA = {
@@ -267,8 +267,9 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     if (!c.ok || !c.structured || typeof c.structured !== "object") throw new Error(`${ACTOR[role]} run ended without an answer: ${c.message}`);
     const s = c.structured as Record<string, unknown>;
     const question = asQuestion(s.question);
-    const defaults = Array.isArray(s.defaults) ? s.defaults.filter((d): d is string => typeof d === "string") : [];
-    return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, ...(question ? { question } : {}), ...(role === "planner" ? { defaults } : {}) };
+    const strings = (x: unknown) => (Array.isArray(x) ? x.filter((d): d is string => typeof d === "string" && d.trim() !== "") : []);
+    const defaults = strings(s.defaults), departures = strings(s.departures);
+    return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, ...(question ? { question } : {}), ...(role === "planner" ? { defaults } : {}), ...(role === "builder" ? { departures } : {}) };
   }
   const label = (role: Role) => `${o.model} via Claude Code ${o.version}, ${TOOLS[role]}`;
   const step = (role: "analyst" | "architect" | "designer" | "testAutomation") => async (i: AgentInput): Promise<WorkOut> => {

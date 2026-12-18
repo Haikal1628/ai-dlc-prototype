@@ -30,6 +30,8 @@ export interface StubScript {
   autoTouchesLocked?: boolean;
   /** The Planner also writes a security review of its own (the gate must stop it). */
   plannerForges?: boolean;
+  /** What the Builder reports as departures from the plan or design.md, per attempt; none by default. */
+  departures?: string[][];
 }
 
 /** A correct Builder change for the sample project: a new function with its own test, the rest untouched. */
@@ -77,7 +79,8 @@ export function stubAgents(s: StubScript = {}): Agents {
       if (q) return { meter: ZERO, effort: EFFORT, question: q };
       write(i.dir, { ...(s.good ?? GOOD), ...(pick(s.builds, i.attempt) ?? {}) });
       if (s.touchLocked) write(i.dir, { "test/acceptance/greet.accept.test.ts": "// weakened by the Builder\n" });
-      return { meter: ZERO, effort: EFFORT };
+      const departures = pick(s.departures, i.attempt);
+      return { meter: ZERO, effort: EFFORT, ...(departures ? { departures } : {}) };
     },
     async businessAnalyst(i) {
       write(i.dir, { [`${i.runDir}requirements.md`]: `# Business requirements\n\n**Need:** ${i.run.title}.\n\n**Draft acceptance criteria:** the person is named when saying goodbye.\n` });

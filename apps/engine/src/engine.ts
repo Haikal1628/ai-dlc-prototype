@@ -9,11 +9,11 @@ import {
   kill, lockedTestsNamed, mergeConflicted, newRun, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
   designReady, hasScreenTask, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
-import type { AgentInput, Agents, PlannerOut, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
+import type { AgentInput, Agents, BuilderOut, PlannerOut, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
 import { BudgetStop, ROLE_FN, rolesOf } from "./agents";
 import { lastShots, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
 import { runCi } from "./ci";
-import { evidenceMarkdown } from "./evidence";
+import { DEPARTURES, departuresMarkdown, designDiffers, evidenceMarkdown, readDepartures } from "./evidence";
 import { apply, gate, type GateRole } from "./gate";
 import { git, head, ORCHESTRATOR } from "./git";
 import { scrubbedEnv, sh } from "./proc";
@@ -336,6 +336,8 @@ export class Engine {
     const input: AgentInput = { run: r, dir: this.o.dir, runDir: runDir(r.id), attempt, findings: s.findings, ci: s.lastCi };
     // QA looks at the page itself: the screenshots of the last browser check, when the project has one.
     if (actor === "QA") { const shots = lastShots(this.o.home, r.id); if (shots.length) input.screens = shots; }
+    // QA checks the Software Engineer's own account of where it left the plan or the design.
+    if (actor === "QA") { const d = this.departures(r.id); if (d?.length) input.departures = d; }
     // The two reviewers read the change itself, not a guess of which files moved: the code diff since the run's base.
     if (actor === "Security" || actor === "QA") {
       const d = (await git(this.o.dir, "diff", "--no-color", `${s.base}..HEAD`, "--", ".", ":(exclude).aidlc")).out;
@@ -406,7 +408,13 @@ export class Engine {
         await git(this.o.dir, "reset", "-q", "--hard", base);
         await git(this.o.dir, "clean", "-q", "-fd");
         s.run = rerouteToFull(r, why, done, meter, undefined, { files, sha256: createHash("sha256").update(patch).digest("hex") });
-      } else s.run = buildReady(r, done, meter);
+      } else {
+        // The Builder's account of where it left the plan or design.md: written by the engine, read by QA and at G2.
+        const file = `${runDir(r.id)}${DEPARTURES}`;
+        writeFileSync(path.join(this.o.dir, file), departuresMarkdown((out as BuilderOut).departures ?? []));
+        s.handed = { agent: actor, files: [...g.files, file] };
+        s.run = buildReady(r, done, meter);
+      }
     } else {
       const qa = out as QaOut;
       s.lastQa = qa;
@@ -463,7 +471,14 @@ export class Engine {
       eventLog: s.exported,
       security: this.readSecurity(s.run.id),
       architectureReview: existsSync(this.file(s.run.id, ARTIFACTS.architectureReview)) ? readFileSync(this.file(s.run.id, ARTIFACTS.architectureReview), "utf8") : null,
+      departures: this.departures(s.run.id),
+      designDiffers: existsSync(this.file(s.run.id, ARTIFACTS.design)) ? designDiffers(readFileSync(this.file(s.run.id, ARTIFACTS.design), "utf8")) : null,
     }));
+  }
+  /** The Software Engineer's last departures as the engine wrote them beside the run; null when none was written. */
+  private departures(id: number): string[] | null {
+    const f = this.file(id, DEPARTURES);
+    return existsSync(f) ? readDepartures(readFileSync(f, "utf8")) : null;
   }
   /** The Security Engineer's last findings as written beside the run, or null when it did not review this run. */
   private readSecurity(id: number): SecurityFinding[] | null {

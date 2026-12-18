@@ -1,11 +1,12 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { EVENT_SCHEMA_VERSION, type RunEvent } from "@starterkit/shared/aidlc/events";
 import { parseTitle } from "@starterkit/shared/aidlc/event-titles";
 import { CONDITIONAL_AGENTS, type ConditionalAgent, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
 import { Engine } from "../src/engine";
 import { git } from "../src/git";
+import type { AgentInput } from "../src/agents";
 import { stubAgents, type StubScript } from "../src/stub";
 import { freshProject } from "./helpers";
 
@@ -37,6 +38,52 @@ const events = async (e: Engine, id: number): Promise<RunEvent[]> => (await e.si
 const started = (evs: RunEvent[]) => evs.filter((x) => x.title === "Step started").map((x) => x.text.split(",")[0]);
 
 describe("engine: the eight agents (PRD 4.5)", () => {
+  test("where the Software Engineer leaves the plan or the design, QA reads it and G2's evidence shows it, with the Designer's own suggestions", async () => {
+    const dir = await freshProject("eight-departures");
+    let clock = 1_800_000_000_000;
+    const stub = stubAgents({ ui: true, departures: [["Kept the theme legend visible: the plan hides it, the Designer's radiogroup was not built"]] });
+    let seenByQa: string[] | undefined;
+    const agents = {
+      ...stub,
+      // The Designer writes its alternative under the fixed heading, as its prompt asks.
+      designer: async (i: AgentInput) => {
+        const out = await stub.designer!(i);
+        appendFileSync(path.join(dir, i.runDir, "design.md"), "\n## Differs from the plan\n\nA radiogroup instead of the hidden legend: one heading less.\n\n### Why\n\nScreen readers read it once.\n");
+        return out;
+      },
+      qa: (i: AgentInput) => { seenByQa = i.departures; return stub.qa(i); },
+    };
+    const engine = new Engine({ dir, home: `${dir}-home`, agents, now: () => (clock += 1000), roles: CONDITIONAL_AGENTS });
+    const r = await drive(engine, (await engine.submit(RINA_OWNER, FULL.title, FULL.text)).id);
+    expect(r.stage).toBe("merged");
+    expect(seenByQa).toEqual(["Kept the theme legend visible: the plan hides it, the Designer's radiogroup was not built"]);
+    const kept = (await git(dir, "show", "main:.aidlc/runs/1/departures.md")).out;
+    expect(kept).toContain("- Kept the theme legend visible");
+    const evidence = (await git(dir, "show", "main:.aidlc/runs/1/evidence.md")).out;
+    expect(evidence).toMatch(/Departures from the plan or design\.md[^\n]*\n- Kept the theme legend visible/);
+    // The Designer's section, its own sub-heading included, sits with the AI comments, read after the evidence.
+    const notes = evidence.slice(evidence.indexOf("## 8. AI comments"));
+    expect(notes).toContain("UI/UX Designer's suggestions that differ from the approved plan");
+    expect(notes).toContain("A radiogroup instead of the hidden legend");
+    expect(notes).toContain("Screen readers read it once.");
+    // The Builder hands its account to QA with the code.
+    const hand = (await events(engine, r.id)).find((x) => x.handoff?.from === "Builder")!.handoff!;
+    expect(hand.artifacts.map((a) => a.path)).toContain(".aidlc/runs/1/departures.md");
+  });
+
+  test("a Software Engineer that reports no departure says so in the evidence, and QA gets no such block", async () => {
+    const dir = await freshProject("eight-no-departures");
+    const stub = stubAgents();
+    let seenByQa: string[] | undefined = ["unset"];
+    const engine = new Engine({ dir, home: `${dir}-home`, agents: { ...stub, qa: (i: AgentInput) => { seenByQa = i.departures; return stub.qa(i); } }, now: () => 1_800_000_000_000 });
+    const r = await drive(engine, (await engine.submit(RINA_OWNER, LIGHT.title, LIGHT.text)).id);
+    expect(r.stage).toBe("merged");
+    expect(seenByQa).toBeUndefined();
+    const evidence = (await git(dir, "show", "main:.aidlc/runs/1/evidence.md")).out;
+    expect(evidence).toMatch(/Departures from the plan or design\.md[^\n]*\n- none reported/);
+    expect(evidence).not.toContain("UI/UX Designer's suggestions");
+  });
+
   test("the log reads in time order: an agent's result is stamped when it finished, after the step's own lines", async () => {
     const { engine } = await setup("eight-time-order", { ui: true }, { highRiskPaths: ["farewell"] });
     const r = await drive(engine, (await engine.submit(RINA_OWNER, FULL.title, FULL.text)).id);
