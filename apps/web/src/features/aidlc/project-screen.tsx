@@ -1,7 +1,8 @@
 "use client";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { AvatarStack, EmptyState, Notice, Panel, RouteTabs, StatusChip } from "@starterkit/ui/ds";
+import { AvatarStack, ChunkBoundary, EmptyState, Notice, Panel, RouteTabs, StatusChip } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -16,11 +17,14 @@ import { NewRequest } from "./top-bar";
 import { useBack } from "./use-back";
 import { AgentCounts } from "./components/agent-counts";
 import { projectTab, projectView, type ProjectTab } from "./project-page";
-import { ProjectMembers } from "./project-members";
-import { ProjectSettings } from "./project-settings-tab";
-import { ProjectParts } from "./project-parts";
 import { ProjectRuns } from "./project-runs";
 import { AIDLC_PROJECT_SHAPE } from "./shapes";
+import { LazyShape } from "./components/lazy-shape";
+
+// Runs is the default tab and loads with the page; the others arrive when opened (bundle budget, lazy-parts.test.ts).
+const ProjectMembers = dynamic(() => import("./project-members").then((m) => m.ProjectMembers), { ssr: false, loading: () => <LazyShape h={420} /> });
+const ProjectParts = dynamic(() => import("./project-parts").then((m) => m.ProjectParts), { ssr: false, loading: () => <LazyShape h={420} /> });
+const ProjectSettings = dynamic(() => import("./project-settings-tab").then((m) => m.ProjectSettings), { ssr: false, loading: () => <LazyShape h={420} /> });
 import { useAidlcHome, useAidlcMemberFaces, useAidlcProject, useAidlcProjectPlace } from "./use-aidlc";
 
 const PROJECTS = "/aidlc/projects";
@@ -122,9 +126,11 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
         </RouteTabs>
       )}
       {tab === "runs" && <ProjectRuns projectId={id} view={view} onView={setView} />}
-      {tab === "members" && <ProjectMembers space={space} name={p.name} can={can} myRoles={roles} notLive={now?.notLive ?? null} />}
-      {tab === "parts" && <ProjectParts space={space} name={p.name} edit={can.includes("aidlc.parts")} onAgreed={() => router.push(`${pathname}?tab=members`)} />}
-      {tab === "settings" && <ProjectSettings space={space} project={p} />}
+      {tab !== "runs" && <ChunkBoundary>
+        {tab === "members" && <ProjectMembers space={space} name={p.name} can={can} myRoles={roles} notLive={now?.notLive ?? null} />}
+        {tab === "parts" && <ProjectParts space={space} name={p.name} edit={can.includes("aidlc.parts")} onAgreed={() => router.push(`${pathname}?tab=members`)} />}
+        {tab === "settings" && <ProjectSettings space={space} project={p} />}
+      </ChunkBoundary>}
     </div>
   );
 }

@@ -106,7 +106,7 @@ describe("run flow", () => {
     expect(en).not.toContain("RUN-142");
   });
   it("on the run page the marks' legend is behind the Flow panel's legend button, not under the drawing (PRD 0.57)", async () => {
-    const { networkLegend } = await import("./network-view");
+    const { networkLegend } = await import("./network-legend");
     const { getT } = await import("../i18n");
     const items = networkLegend(getT("en"), { mine: false, parked: 2 });
     expect(items.map((i) => i.label)).toEqual(["Done", "Working", "Waiting on a person", "Parked 2", "Not started", "Not assigned"]);

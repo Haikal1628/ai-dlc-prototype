@@ -21,7 +21,7 @@ import { FlowStepper } from "./components/flow-stepper";
 import { RunKpis } from "./components/run-kpis";
 import { activityEntries, flowRows, kpis, runEnded, type DocKey } from "./detail-model";
 import { DecisionCard, type DecisionVariant } from "./components/decision-card";
-import { networkLegend } from "./components/network-view";
+import { networkLegend } from "./components/network-legend";
 import { RunFlow } from "./components/run-flow";
 import { MetaItem, MetaRow } from "./components/meta";
 import { agoText } from "./components/status-line";

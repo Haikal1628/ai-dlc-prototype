@@ -437,6 +437,7 @@ export const en = {
   "office.open": "View in 3D",
   "office.close": "Back to 2D",
   "office.title": "The office",
+  "lazy.loading": "Loading this part",
   "office.loading": "Opening the office",
   "office.still": "Still view: your device asks for less motion.",
   "office.noWebgl": "Still view: this browser can't draw 3D.",

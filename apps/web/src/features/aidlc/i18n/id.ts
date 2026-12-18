@@ -435,6 +435,7 @@ export const id: Record<keyof typeof en, string> = {
   "office.open": "Lihat 3D",
   "office.close": "Kembali ke 2D",
   "office.title": "Kantor",
+  "lazy.loading": "Bagian ini sedang dimuat",
   "office.loading": "Membuka kantor",
   "office.still": "Tampilan diam: perangkat Anda meminta gerak dikurangi.",
   "office.noWebgl": "Tampilan diam: browser ini tidak bisa menggambar 3D.",

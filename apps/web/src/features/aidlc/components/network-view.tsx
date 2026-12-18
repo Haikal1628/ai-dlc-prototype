@@ -14,8 +14,6 @@ import { useT } from "../i18n/lang";
 import { useNow } from "../store";
 import { agoText } from "./status-line";
 import type { T } from "../i18n";
-import type { LegendItem } from "@starterkit/ui/ds";
-import { statusTone } from "@/lib/shared/categories";
 
 const ICON: Record<DeskRole, IconData> = {
   Owner: ActiveUserIcon, BusinessAnalyst: RoleBusinessAnalystIcon, Planner: RoleSystemAnalystIcon, Architect: RoleArchitectIcon, Designer: RoleDesignerIcon,
@@ -238,17 +236,6 @@ function Panel({ desk, network, edges, now, cost, details, onSeeWork, onOpenDeci
  * The marks in words for a Panel's legend button (Less text, PRD 0.57), the same words as the inline legend: done,
  * working (the system runs the handoffs), waiting, the parked runs, not started and not assigned.
  */
-export function networkLegend(t: T, { mine, parked }: { mine: boolean; parked: number }): LegendItem[] {
-  return [
-    { health: statusTone("done"), label: t("net.legend.done") },
-    { health: statusTone("running"), label: t("net.legend.working"), description: t("net.legend.system") },
-    { health: statusTone("check"), label: t(mine ? "net.legend.waiting" : "net.legend.waitingOn") },
-    { health: statusTone("parked"), label: t("net.legend.parked", { n: parked }) },
-    { health: statusTone("nothing"), label: t("net.legend.todo") },
-    { health: statusTone("skipped"), label: t("net.legend.unassigned") },
-  ];
-}
-
 function Legend({ parked, mine }: { parked: number; mine: boolean }) {
   const t = useT();
   const item = (mark: React.ReactNode, text: string) => <li className="flex items-center gap-1.5">{mark}{text}</li>;
