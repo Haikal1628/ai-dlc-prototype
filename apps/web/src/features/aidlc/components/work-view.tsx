@@ -76,7 +76,8 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
   return (
     <div data-slot="work-body" className={cn("stagger-children grid min-h-0 gap-4", summary ? "content-start" : "grid-rows-[auto_auto_minmax(0,1fr)_auto]")}>
       <header className="flex items-start gap-3">
-        <RoleAvatar actor={actor} name={name} glyph={isAgentActor(actor) ? <RoleGlyph agent={actor} size={20} move={live && gate == null ? "loop" : null} /> : undefined} />
+        <RoleAvatar actor={actor} name={name} glyph={isAgentActor(actor) ? <RoleGlyph agent={actor} size={20} move={live && gate == null ? "loop" : null} />
+          : actor === "CI" ? <span data-slot="ci-glyph" className="inline-flex"><Icon icon={CommandsIcon} size={20} className="size-5" /></span> : undefined} />
         {/* The sheet's first focus (design): who is working and on what, announced before any control. */}
         <div data-slot="work-heading" tabIndex={-1} className="grid min-w-0 gap-0.5 rounded-sm outline-none">
           <p className="flex items-center gap-2 text-body-sm text-fg-2">
@@ -85,7 +86,7 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
               ? <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-healthy-mark" />{t("work.live")}</span>
               : status && now > 0 && <span>{t("work.last", { ago: agoText(t, Math.max(0, now - status.lastAt)) })}</span>}
           </p>
-          <p className="truncate text-title-3 text-fg">{gate ? t(`work.gate.${gate}`) : status?.headline ? plainHeadline(titleWords(t, status.headline).text) : t("work.noHeadline")}</p>
+          <p className="truncate text-title-3 text-fg">{gate ? t(`work.gate.${gate}`) : actor === "CI" && practice && !status ? t("work.ci.practiceHead") : status?.headline ? plainHeadline(titleWords(t, status.headline).text) : t("work.noHeadline")}</p>
         </div>
         {/* The close button of the sheet sits in the corner; Summary only sits left of it. */}
         <button type="button" aria-pressed={summary} onClick={() => onSummary(!summary)}

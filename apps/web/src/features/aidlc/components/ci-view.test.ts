@@ -45,6 +45,10 @@ describe("See the work: CI's full terminal", () => {
     expect(en).toMatch(/data-slot="work-dock"/);
     expect(en).not.toContain("Replay");
     expect(en).not.toContain("Fix attempts");
+    // Design review of ee0a5ab: a neutral caption (a run may record only some checks), and an icon, not initials.
+    expect(en).toContain("Checks as CI ran them");
+    expect(en).not.toContain("C(");
+    expect(en).toMatch(/data-slot="ci-glyph"/);
   });
 
   it("empty says when it fills; a practice run shows a labelled sample", () => {
@@ -55,6 +59,9 @@ describe("See the work: CI's full terminal", () => {
     expect(p).toMatch(/data-slot="ci-terminal"[\s\S]*?Practice/);
     expect(p).toContain('data-slot="ci-check"');
     expect(p).not.toContain("Checks show here once they run.");
+    // The headline says what the panel shows, as the SE practice view labels its sample.
+    expect(p).toContain("Practice checks");
+    expect(p).not.toContain("Not started on this request yet");
     // No run facts yet and nothing else to show: no empty dock.
     expect(p).not.toContain('data-slot="work-dock"');
     // A result with no command recorded before it (older runs) says so instead of an empty round.
