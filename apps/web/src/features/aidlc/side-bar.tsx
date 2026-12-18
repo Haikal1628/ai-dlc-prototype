@@ -11,7 +11,7 @@ import { openPalette } from "@/components/shell/command-palette";
 import { HelpPanel } from "./components/help-panel";
 import { helpRole } from "./help-v2";
 import { useT } from "./i18n/lang";
-import { barMode, held, nowCounts } from "./top-bar-model";
+import { NOW_HREF, barMode, held, nowCounts } from "./top-bar-model";
 import { KillRow } from "./kill-row";
 import { useBar } from "./top-bar";
 import { useAidlcHomeData } from "./use-aidlc-home";
@@ -62,7 +62,6 @@ export function AidlcSideTop() {
 }
 
 const DOT = { running: `${DOT_FILL.running} motion-safe:animate-pulse`, queued: DOT_FILL.queued, paused: DOT_FILL.paused } as const;
-const NOW_HREF = { running: "/aidlc/requests?tab=all&status=running,waiting", queued: "/aidlc/requests?tab=all&status=running", paused: "/aidlc/requests?tab=all&status=parked" } as const;
 
 /** The labels show from xl; below it the sidebar is the rail with icons and dots only (Sidebar v4 has no collapse). */
 function useWide() {

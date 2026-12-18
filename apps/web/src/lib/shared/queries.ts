@@ -272,7 +272,7 @@ export const AIDLC_RUNS = (space: string): TableDef<{ stage: string; q: string }
 });
 /** The Requests page (PRD 12.4): tab Mine or All and the statuses in the URL; the top bar's project rides as a parameter. */
 export type AidlcRequestFilters = { tab: string; status: string; q: string };
-const AIDLC_REQUEST_SPEC = { sorts: AIDLC_RUN_SORTS, defaultSort: "-updatedAt", search: ["q"], filters: { tab: oneOf(["mine", "all"], "mine"), status: multiChoice(), q: text(200) } } as const;
+export const AIDLC_REQUEST_SPEC = { sorts: AIDLC_RUN_SORTS, defaultSort: "-updatedAt", search: ["q"], filters: { tab: oneOf(["mine", "all"], "mine"), status: multiChoice(), q: text(200) } } as const;
 export const AIDLC_REQUESTS = (projectId: string | null): TableDef<AidlcRequestFilters> => ({
   key: AIDLC_KEY[0], path: "/api/aidlc/requests", spec: AIDLC_REQUEST_SPEC, ...(projectId ? { params: (f: AidlcRequestFilters) => ({ ...f, projectId }) } : {}),
 });

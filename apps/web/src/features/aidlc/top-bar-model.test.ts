@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { barMode, cardRole, held, killRow, nowCounts, picked, stopLines, type BarProject } from "./top-bar-model";
+import { AidlcRequestListQuery } from "@starterkit/shared/contracts/aidlc";
+import { AIDLC_REQUEST_SPEC } from "@/lib/shared/queries";
+import { readTable, tableRequest } from "@/lib/shared/table-state";
+import { NOW_HREF, barMode, cardRole, held, killRow, nowCounts, picked, stopLines, type BarProject } from "./top-bar-model";
 
 const A = "01a28217-1011-7507-86f1-57993128176c", B = "01a28217-1011-7507-86f1-57993128176d";
 const p = (id: string, o: Partial<BarProject> = {}): BarProject => ({ id, name: id === A ? "Tasks app" : "Invoice portal", roles: [], live: false, kill: null, running: 0, ...o });
@@ -72,5 +75,22 @@ describe("the kill switch row in the sidebar (PRD 0.84)", () => {
     const lines = stopLines([p(A, { kill: k("Ana", "Wrong database") }), p(B, { kill: k("Ana", "Wrong database", "2026-12-18T12:52:30.000Z") }), p("c", { kill: k("Eko", "Cost") })], null);
     expect(lines).toEqual([{ byName: "Ana", at: "2026-12-18T12:52:00.000Z", reason: "Wrong database", projects: [A, B] }, { byName: "Eko", at: "2026-12-18T12:52:00.000Z", reason: "Cost", projects: ["c"] }]);
     expect(stopLines([p(A, { kill: k("Ana", "x") }), p(B)], B)).toEqual([]);
+  });
+});
+
+describe("the sidebar's Now links (Sidebar v4)", () => {
+  it("each opens a Requests URL the API's query contract accepts, read as the Requests page reads it", () => {
+    const want = { running: ["running", "waiting"], queued: ["running"], paused: ["parked"] } as const;
+    for (const [k, href] of Object.entries(NOW_HREF) as [keyof typeof NOW_HREF, string][]) {
+      const url = new URL(href, "http://x");
+      expect(url.pathname).toBe("/aidlc/requests");
+      const state = readTable(url.searchParams, AIDLC_REQUEST_SPEC);
+      const sent = new URL(tableRequest("/api/aidlc/requests", state, AIDLC_REQUEST_SPEC).url, "http://x").searchParams;
+      const query = Object.fromEntries([...new Set(sent.keys())].map((key) => [key, sent.getAll(key).length > 1 ? sent.getAll(key) : sent.get(key)]));
+      const parsed = AidlcRequestListQuery.safeParse(query);
+      expect(parsed.success, `${k}: ${href}`).toBe(true);
+      expect(parsed.data?.status).toEqual(want[k]);
+      expect(parsed.data?.tab).toBe("all");
+    }
   });
 });

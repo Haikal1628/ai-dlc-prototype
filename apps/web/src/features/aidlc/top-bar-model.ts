@@ -88,3 +88,9 @@ export function nowCounts(d: { tiles: { runningByStage: Record<string, number>; 
   const working = Object.values(d.tiles.runningByStage).reduce((n, k) => n + k, 0);
   return { running: working + d.tiles.waitingOnPeople, queued: d.runs.queued, paused: d.tiles.parked };
 }
+
+/**
+ * Where each Now row of the sidebar opens the Requests page; "Running" is running or waiting. A choice of several is the
+ * key repeated (status=a&status=b), as the filter sheet writes it and the API's filterSelection reads it.
+ */
+export const NOW_HREF = { running: "/aidlc/requests?tab=all&status=running&status=waiting", queued: "/aidlc/requests?tab=all&status=running", paused: "/aidlc/requests?tab=all&status=parked" } as const;
