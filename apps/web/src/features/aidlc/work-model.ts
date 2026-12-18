@@ -1,6 +1,6 @@
 import { isTaskBookkeeping, type Task } from "@starterkit/shared/aidlc/tasks";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import type { Actor } from "@starterkit/shared/aidlc/run";
+import { VERDICTS, type Actor, type Verdict } from "@starterkit/shared/aidlc/run";
 
 /**
  * See the work (PRD 12.11, 0.59), the Software Engineer and QA Automation views: everything here is read from the run's
@@ -150,4 +150,20 @@ export function ciRounds(events: readonly RunEvent[]): CiRound[] {
   }
   if (open.length > 0) close("running");
   return rounds;
+}
+
+export type QaCriterion = { criterion: string; met: boolean; evidence: string };
+export type QaReview = { verdict: Verdict; note: string; criteria: QaCriterion[] | null };
+/**
+ * See the work for the QA Engineer (PRD 12.11, QA Evaluator): the latest "QA verdict: X" with its note (the cost
+ * sentence dropped), and the goals as the Verified PR's evidence carries them (PRD 12.13); a verdict that made no
+ * Verified PR recorded no goals. Null before any verdict.
+ */
+export function qaReview(events: readonly RunEvent[]): QaReview | null {
+  const at = events.findLastIndex((e) => e.actor === "QA" && e.title.startsWith("QA verdict: "));
+  if (at < 0) return null;
+  const v = events[at]!.title.slice("QA verdict: ".length) as Verdict;
+  if (!VERDICTS.includes(v)) return null;
+  const proof = events.slice(at).findLast((e) => e.evidence?.qa)?.evidence?.qa;
+  return { verdict: v, note: events[at]!.text.replace(/\s*Cost \$[\d.,]+\.\s*$/, "").trim(), criteria: proof ? proof.criteria : null };
 }

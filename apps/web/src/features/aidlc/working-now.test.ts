@@ -23,7 +23,8 @@ describe("workingNow: one item per request, the agent whose turn it is", () => {
 describe("handoff: the watched agent's turn ended", () => {
   it("to the next agent: from, to; with a view the sheet follows after the countdown", () => {
     expect(handoff(at("building", "TestAutomation"), at("building"), "TestAutomation")).toEqual({ kind: "next", from: "TestAutomation", to: "Builder", follow: true });
-    expect(handoff(at("building"), at("qa"), "Builder")).toEqual({ kind: "next", from: "Builder", to: "QA", follow: false });
+    // The QA Engineer has a view (QA Evaluator), so the sheet follows the work there.
+    expect(handoff(at("building"), at("qa"), "Builder")).toEqual({ kind: "next", from: "Builder", to: "QA", follow: true });
   });
   it("to a person: the sheet stays and says who decides", () => {
     expect(handoff(at("planning"), at("g1"), "Planner")).toEqual({ kind: "wait", from: "Planner", gate: "g1" });

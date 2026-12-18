@@ -56,6 +56,7 @@ describe("run page: activity", () => {
     expect(workActor("Builder")).toBe("Builder");
     expect(workActor("TestAutomation")).toBe("TestAutomation");
     expect(workActor("CI")).toBe("CI"); // the full terminal (PRD 12.11)
+    expect(workActor("QA")).toBe("QA"); // the goals and their evidence (QA Evaluator)
     expect(workActor("Owner")).toBeNull();
     expect(workActor("<script>")).toBeNull();
     expect(workActor(null)).toBeNull();

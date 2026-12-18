@@ -16,6 +16,7 @@ import type { RailRole } from "../role-rail";
 import { Lines } from "./diff-lines";
 import { SecurityColumns } from "./security-view";
 import { CiTerminal } from "./ci-view";
+import { QaColumns } from "./qa-view";
 import { DocColumns, type WorkReading } from "./doc-view";
 import { isDocRole } from "../doc-model";
 import { titleWords } from "../localize";
@@ -97,7 +98,8 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
       {rail.length > 0 && <RoleRail rail={rail} still={gate != null} />}
       {summary ? (
         <p data-slot="work-summary" className="rounded-lg bg-card p-6 text-title-3 text-fg shadow-xs">{sentence(t, name, said)}</p>
-      ) : actor === "CI" ? <CiTerminal events={events} practice={practice} max={limits.ci?.max ?? null} />
+      ) : actor === "QA" ? <QaColumns events={events} practice={practice} />
+      : actor === "CI" ? <CiTerminal events={events} practice={practice} max={limits.ci?.max ?? null} />
       : actor === "Security" ? <SecurityColumns events={events} live={live} />
       : docView ? <DocColumns actor={actor} events={events} live={live} reading={reading ?? { title: "", requester: null, question: null, waitingFor: [] }} /> : <>
       <div className="grid min-h-0 grid-cols-[16rem_minmax(0,1fr)] gap-4">
@@ -131,7 +133,7 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
           {status && <span className="text-body-sm text-fg-2">{t("work.cost", { usd: usd(status.cost) })}</span>}
           {!docView && actor !== "CI" && <span className="text-body-sm text-fg-2">{t("work.tries", limits.rework)}</span>}
         </MetaRow>
-        {!summary && !docView && actor !== "Security" && actor !== "CI" && open?.patch && (
+        {!summary && !docView && actor !== "Security" && actor !== "CI" && actor !== "QA" && open?.patch && (
           <button type="button" onClick={() => setReplay((n) => n + 1)}
             className="inline-flex items-center gap-1.5 rounded-full bg-tray px-3 py-1.5 text-body-sm text-fg hover:bg-inset focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
             <Icon icon={RefreshIcon} size={16} className="size-4 text-fg-3" />{t("work.replay")}

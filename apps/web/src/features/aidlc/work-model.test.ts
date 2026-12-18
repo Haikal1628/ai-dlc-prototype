@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { PRACTICE_PATCH, checkKind, ciRounds, patchLines, plainHeadline, workCommands, workFiles, workStatus, workSummary, workTasks } from "./work-model";
+import { PRACTICE_PATCH, checkKind, ciRounds, patchLines, qaReview, plainHeadline, workCommands, workFiles, workStatus, workSummary, workTasks } from "./work-model";
 
 // See the work (PRD 12.11, 0.59): what the Software Engineer and QA Automation views read from the run's real events.
 const T = Date.UTC(2026, 11, 18, 8, 0, 0);
@@ -162,5 +162,25 @@ describe("ciRounds: the checks as CI ran them, round by round (PRD 12.11, CI ful
   });
   it("names a check by its command: lint, build, tests, the browser check, else the command itself", () => {
     expect(["bun run lint", "npm run build", "bun test", "vitest run", "browser check", "make deploy"].map(checkKind)).toEqual(["lint", "build", "test", "test", "browser", "other"]);
+  });
+});
+
+describe("qaReview: the QA Engineer's verdict and its goals (PRD 12.11, QA Evaluator)", () => {
+  it("the latest verdict, its note, and the goals the Verified PR's evidence carries", () => {
+    seq = 0;
+    const criteria = [{ criterion: "Zero shows No open tasks", met: true, evidence: "openCount([]) is \"No open tasks\"." }];
+    const events = [
+      ev({ actor: "QA", kind: "step", title: "QA verdict: FAIL", text: "One goal is not met. Cost $0.02." }),
+      ev({ actor: "QA", kind: "step", title: "QA verdict: PASS", text: "Every goal is met. Cost $0.03." }),
+      ev({ actor: "Orchestrator", kind: "step", title: "Verified PR: waiting for G2",
+        evidence: { ci: { green: true, round: 1 }, qa: { verdict: "PASS", criteria }, lockedUnchanged: true, configUnchanged: true, safety: { killSwitchOff: true, security: "notCalled" }, files: [], risk: "Low" } }),
+    ];
+    expect(qaReview(events)).toEqual({ verdict: "PASS", note: "Every goal is met.", criteria });
+  });
+  it("a verdict without recorded goals has none; no verdict yet is null", () => {
+    seq = 0;
+    expect(qaReview([ev({ actor: "QA", kind: "step", title: "QA verdict: BLOCKED", text: "A locked test needs a change. Cost $0.01." })]))
+      .toEqual({ verdict: "BLOCKED", note: "A locked test needs a change.", criteria: null });
+    expect(qaReview([ev({ actor: "QA", kind: "step", title: "Reading the change" })])).toBeNull();
   });
 });

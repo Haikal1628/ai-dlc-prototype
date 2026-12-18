@@ -30,7 +30,7 @@ export const deskActor = (desk: string): Actor | null => DESK_ACTOR[desk] ?? nul
 
 /** The agents whose See the work view is the coding view (PRD 12.11), read from the URL's `work`; anything else is none. */
 /** The agents with a See the work view: the code views, the document view (PRD 0.61), then the security review (0.62) and CI's full terminal. */
-const WORK_ACTORS = ["Builder", "TestAutomation", "Planner", "BusinessAnalyst", "Architect", "Designer", "Security", "CI"] as const;
+const WORK_ACTORS = ["Builder", "TestAutomation", "Planner", "BusinessAnalyst", "Architect", "Designer", "Security", "QA", "CI"] as const;
 export type WorkActor = (typeof WORK_ACTORS)[number];
 export const workActor = (x: string | null): WorkActor | null => (WORK_ACTORS as readonly string[]).includes(x ?? "") ? (x as WorkActor) : null;
 

@@ -1,0 +1,85 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import type { RunEvent } from "@starterkit/shared/aidlc/events";
+import type { Verdict } from "@starterkit/shared/aidlc/run";
+import { cn } from "@starterkit/ui/lib/cn";
+import { useT } from "../i18n/lang";
+import { qaReview, type QaReview } from "../work-model";
+
+/** A practice run is never judged: a labelled sample of the view, three goals met. */
+const PRACTICE_REVIEW: QaReview = {
+  verdict: "PASS", note: "", criteria: [
+    { criterion: "Dates show as day/month/year", met: true, evidence: "formatDate(new Date(2026, 11, 18)) is \"18/12/2026\"." },
+    { criterion: "Single-digit days keep a leading zero", met: true, evidence: "formatDate(new Date(2026, 0, 5)) is \"05/01/2026\"." },
+    { criterion: "The list shows the new format", met: true, evidence: "The task list renders \"18/12/2026\" for a task due today." },
+  ],
+};
+const BAND: Record<Verdict, string> = {
+  PASS: "bg-healthy-soft text-healthy-ink", FAIL: "bg-down-soft text-down-ink",
+  INCONCLUSIVE: "bg-degraded-soft text-degraded-ink", BLOCKED: "bg-degraded-soft text-degraded-ink",
+};
+
+/**
+ * See the work for the QA Engineer (PRD 12.11, QA Evaluator; mockup intip-security-qa.png, part D): the goals from the
+ * plan on the left with their state as a dot and a word, the open goal's evidence on the right, then the verdict. The
+ * goals come from the Verified PR's evidence (PRD 12.13); before a verdict the view says when they show.
+ */
+export function QaColumns({ events, practice }: { events: readonly RunEvent[]; practice: boolean }) {
+  const t = useT();
+  const real = useMemo(() => qaReview(events), [events]);
+  const sample = practice && !real;
+  const review = sample ? PRACTICE_REVIEW : real;
+  const goals = review?.criteria ?? [];
+  const [pick, setPick] = useState(0);
+  const open = Math.min(pick, Math.max(0, goals.length - 1));
+  const met = goals.filter((g) => g.met).length;
+  const goal = goals[open];
+  return (
+    <div className="grid min-h-0 grid-cols-[16rem_minmax(0,1fr)] gap-4">
+      <aside data-slot="qa-goals" className="grid content-start gap-3 rounded-xl bg-card p-4 shadow-xs">
+        <h3 className="flex justify-between gap-2 text-caption text-fg-3">
+          <span>{t("work.qa.goals")}{sample && <span className="ml-2">{t("source.simulation")}</span>}</span>
+          {goals.length > 0 && <span className="tabular">{t("work.qa.met", { n: met, m: goals.length })}</span>}
+        </h3>
+        {goals.length === 0
+          ? <p className="text-body-sm text-fg-3">{review ? t("work.qa.noGoals") : t("work.qa.waiting")}</p>
+          : (
+            <ol className={cn("m-0 grid list-none gap-2 p-0", goals.length <= 20 && "stagger-children")}>
+              {goals.map((g, i) => (
+                <li key={i}>
+                  <button type="button" data-slot="qa-goal" data-met={g.met} aria-pressed={i === open} onClick={() => setPick(i)}
+                    className={cn("grid w-full gap-1 rounded-lg p-3 text-left focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary",
+                      i === open ? "bg-tray shadow-sm" : "hover:bg-tray")}>
+                    <span className="flex items-center justify-between gap-2 text-caption text-fg-3">
+                      <span>{t("work.qa.goal", { n: i + 1 })}</span>
+                      <span className={cn("inline-flex items-center gap-1.5", g.met ? "text-healthy-ink" : "text-down-ink")}>
+                        <span aria-hidden="true" className={cn("size-1.5 rounded-full", g.met ? "bg-healthy-mark" : "bg-down-mark")} />
+                        {g.met ? t("work.qa.goalMet") : t("work.qa.goalNotMet")}
+                      </span>
+                    </span>
+                    <span className="text-body-sm text-fg">{g.criterion}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          )}
+      </aside>
+      <section className="grid min-h-0 content-start gap-4">
+        {goal && (
+          <div data-slot="qa-evidence" className="grid gap-2 rounded-xl bg-card p-5 shadow-xs">
+            <h3 className="text-caption text-fg-3">{t("work.qa.evidence", { n: open + 1 })}</h3>
+            <p className="text-body font-medium text-fg">{goal.criterion}</p>
+            <p className="rounded-lg bg-code-panel px-4 py-3 font-mono text-body-sm text-code-ink ring-1 ring-code-sep">{goal.evidence}</p>
+          </div>
+        )}
+        {review && (
+          <p data-slot="qa-verdict" data-verdict={review.verdict} className={cn("grid gap-1 rounded-xl px-5 py-3 text-body-sm", BAND[review.verdict])}>
+            <span className="font-medium">{t("work.qa.verdict", { verdict: review.verdict, means: t(`help.verdict.${review.verdict}.means`) })}</span>
+            {review.note && <span>{review.note}</span>}
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}
