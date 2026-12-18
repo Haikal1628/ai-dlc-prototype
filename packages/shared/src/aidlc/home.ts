@@ -68,7 +68,9 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
   cards.sort((a, b) => Number(b.blocker) - Number(a.blocker) || a.at - b.at || a.number - b.number);
 
   const runningByStage: Partial<Record<Stage, number>> = {};
-  for (const x of live) if (WORKING.includes(x.run.stage)) runningByStage[x.run.stage] = (runningByStage[x.run.stage] ?? 0) + 1;
+  // A decision being applied is the worker's to do, not a person's: it counts as running under the stage it is at.
+  const busy = (r: RunState) => WORKING.includes(r.stage) || (!!r.applying && r.applying.kind !== "start" && r.stage !== "parked");
+  for (const x of live) if (busy(x.run)) runningByStage[x.run.stage] = (runningByStage[x.run.stage] ?? 0) + 1;
   const recent = live.filter((x) => i.now - x.updatedAt <= WEEK);
   // Budget: today's spend (Asia/Jakarta) against the day caps of the projects this person owns or runs.
   const owned = i.projects.filter((p) => rolesAt(p.project, i.viewer, i.now).some((r) => r === "Owner" || r === "Admin"));
@@ -103,7 +105,7 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
     tiles: {
       projects: { active: projects.filter((p) => !p.killed && p.running + p.waiting > 0).length, total: i.projects.length },
       runningByStage,
-      waitingOnPeople: live.filter((x) => WAITING.includes(x.run.stage)).length,
+      waitingOnPeople: live.filter((x) => WAITING.includes(x.run.stage) && !busy(x.run)).length,
       parked: live.filter((x) => x.run.stage === "parked").length,
       openRequests: live.filter((x) => !ENDED.includes(x.run.stage)).length,
       mergedThisWeek: recent.filter((x) => x.run.stage === "merged").length,

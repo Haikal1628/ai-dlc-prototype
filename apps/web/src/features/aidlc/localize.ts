@@ -53,6 +53,7 @@ export function lineWords(t: T, r: RunState): Words {
   const esc = "escalated" in c && c.escalated ? ` ${t("line.escalated", { actor: a("Admin") })}` : "";
   const text = ((): string => {
     switch (c.stage) {
+      case "applying": return t(`line.applying.${c.effect}`);
       case "intake": case "triage": case "ci": case "merged": case "killed": return t(`line.${c.stage}`);
       case "planning": return t(c.replanning ? "line.replanning" : "line.planning", { actor: a("Planner") });
       case "g1": case "needsInput": return t(`line.${c.stage}`, { actor: a("Owner") }) + esc;

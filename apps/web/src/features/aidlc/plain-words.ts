@@ -31,6 +31,7 @@ export function plainLineWords(t: T, line: PlainLine, who: WaitingFor, decidedBy
     case "fixing": return t("plain.fixing", { n: line.attempt, of: line.of });
     case "wait": return t(`plain.wait.${line.act}`, { who: people(t, who) });
     case "added": return t("plain.added", { date: t.date(line.at) });
+    case "applying": return t(`plain.applying.${line.effect}`);
     case "rejected": {
       const where = line.at ? t(`plain.rejected.${line.at}`) : t("plain.rejected");
       return decidedBy && line.at ? t("plain.by", { what: where, name: decidedBy }) : `${where}.`;

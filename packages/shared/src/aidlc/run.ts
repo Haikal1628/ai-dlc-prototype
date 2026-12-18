@@ -478,7 +478,8 @@ const TURN_LABEL: Partial<Record<Agent, string>> = {
   TestAutomation: "QA Automation Engineer is writing the automated tests",
   Security: "Security Engineer is reviewing the change",
 };
-const APPLYING: Record<Effect["kind"], string> = { start: "creating the run branch", rebase: "restarting the run branch from main", lock: "locking the acceptance tests", merge: "merging" };
+/** What applying a decision's effect does, in words (the status label and the L1 line, `status.ts`). */
+export const APPLYING: Record<Effect["kind"], string> = { start: "creating the run branch", rebase: "restarting the run branch from main", lock: "locking the acceptance tests", merge: "merging" };
 export function status(r: RunState): { kind: StatusKind; label: string } {
   if (r.applying) return { kind: "working", label: `Applying the decision: ${APPLYING[r.applying.kind]}` };
   const turn = r.turn && turnOf(r) === r.turn ? TURN_LABEL[r.turn] : undefined;

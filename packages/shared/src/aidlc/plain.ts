@@ -1,4 +1,4 @@
-import { limits, type ParkCause, type RunState, type Stage } from "./run";
+import { limits, type Effect, type ParkCause, type RunState, type Stage } from "./run";
 
 /**
  * PRD 12.4 "Bahasa awam di seluruh halaman" and 12.5: the six plain steps and the status sentence a first-time reader
@@ -61,9 +61,12 @@ export type PlainLine =
   | { kind: "rejected"; at: "planApproval" | "finalApproval" | null }
   | { kind: "closed" }
   | { kind: "stopped" }
-  | { kind: "paused"; cause: ParkCause | null };
+  | { kind: "paused"; cause: ParkCause | null }
+  /** A decision taken, its effect (the merge, the test lock) not applied yet by the worker. */
+  | { kind: "applying"; effect: Exclude<Effect["kind"], "start"> };
 
 export function plainLine(r: RunState): PlainLine {
+  if (r.applying && r.applying.kind !== "start" && r.stage !== "parked") return { kind: "applying", effect: r.applying.kind };
   switch (r.stage) {
     case "intake": case "triage": return { kind: "sorting" };
     case "planning": return { kind: "planning", rewriting: r.replanning };
