@@ -152,12 +152,13 @@ describe("engine: A1 scenarios through the real engine with stub agents (PRD 11.
     expect(await engine.advance(id)).toMatchObject({ stage: "parked", parkCause: "g2Timeout" });
   });
 
-  test("A1-10 the requester as Approver cannot approve G2; another Approver can", async () => {
+  test("A1-10 (PRD 0.78) the requester approves G2 of their own run, logged under their own name", async () => {
     const { engine } = await setup("a1-10");
     const id = (await engine.submit(RINA_OWNER, LIGHT.title, LIGHT.text)).id;
     expect((await engine.advance(id)).stage).toBe("verified");
-    await expect(engine.decideG2(id, { person: "Rina", role: "Approver" }, "approve", "")).rejects.toThrow(/requested this run/i);
-    expect((await engine.decideG2(id, DIMAS_APPROVER, "approve", "ok")).stage).toBe("merged");
+    const r = await engine.decideG2(id, { person: "Rina", role: "Approver" }, "approve", "ok");
+    expect(r.stage).toBe("merged");
+    expect(r.log.find((e) => e.title === "G2 approved")).toMatchObject({ person: "Rina", actor: "Approver" });
   });
 
   test("A1-11 a blocking question: needs input, then goes on with the Owner's answer", async () => {
@@ -302,14 +303,16 @@ describe("engine: project members and multi-person decisions (PRD 4.3, 4.4)", ()
     return new Engine({ dir, home: `${dir}-home`, agents: stubAgents(), now: () => 1_800_000_000_000, project: p });
   }
 
-  test("a project without one Owner and two Approvers runs nothing; an Observer cannot send a request", async () => {
+  test("a project without one Owner runs nothing (PRD 0.78: one Owner and one Approver is enough); an Observer cannot send a request", async () => {
     const thin = await withProject("members-thin", members({ members: [{ person: "Rina", roles: ["Owner"] }, { person: "Dimas", roles: ["Approver"] }] }));
-    await expect(thin.submit(RINA_OWNER, LIGHT.title, LIGHT.text)).rejects.toThrow(/two Approvers/);
+    expect((await thin.submit(RINA_OWNER, LIGHT.title, LIGHT.text)).stage).toBeDefined();
+    const ownerless = await withProject("members-ownerless", members({ members: [{ person: "Dimas", roles: ["Approver"] }, { person: "Eko", roles: ["Approver"] }] }));
+    await expect(ownerless.submit({ person: "Dimas", role: "Owner" }, LIGHT.title, LIGHT.text)).rejects.toThrow(/one Owner/);
     const e = await withProject("members-observer", members());
     await expect(e.submit({ person: "Lia", role: "Owner" }, LIGHT.title, LIGHT.text)).rejects.toThrow(/Lia cannot send a request/);
   });
 
-  test("a role is the project's, not what the caller claims; one Approver merges even a high-risk run", async () => {
+  test("a role is the project's, not what the caller claims; one decider merges even a high-risk run (PRD 0.78: the G1 decider may decide G2)", async () => {
     const e = await withProject("members-high", members());
     const id = (await e.submit(RINA_OWNER, HIGH.title, HIGH.text)).id;
     const g1 = await e.advance(id);
@@ -321,19 +324,20 @@ describe("engine: project members and multi-person decisions (PRD 4.3, 4.4)", ()
     const v = await e.advance(id);
     expect(v.stage).toBe("verified");
     expect(v.reviewSha).toMatch(/^[0-9a-f]{40}$/);
-    await expect(e.decideG2(id, { person: "Ana", role: "Approver" }, "approve", "")).rejects.toThrow(/Ana cannot decide G2|decided G1/);
-    await expect(e.decideG2(id, { person: "Dimas", role: "Approver" }, "approve", "", "0".repeat(40))).rejects.toThrow(/commit changed/);
-    await expect(e.decideG2(id, { person: "Eko", role: "Approver" }, "reject", "")).rejects.toThrow(/reason is required/);
-    expect((await e.decideG2(id, { person: "Dimas", role: "Approver" }, "approve", "ok", v.reviewSha!)).stage).toBe("merged");
-    await expect(e.decideG2(id, { person: "Eko", role: "Approver" }, "approve", "ok")).rejects.toThrow(/Already decided by Dimas/);
+    // Dimas, an Approver (a Member since PRD 0.78), does not decide Rina's request; Ana, the Owner who decided G1, may.
+    await expect(e.decideG2(id, { person: "Dimas", role: "Approver" }, "approve", "")).rejects.toThrow(/Dimas cannot decide G2/);
+    await expect(e.decideG2(id, { person: "Ana", role: "Approver" }, "approve", "", "0".repeat(40))).rejects.toThrow(/commit changed/);
+    await expect(e.decideG2(id, { person: "Rina", role: "Approver" }, "reject", "")).rejects.toThrow(/reason is required/);
+    expect((await e.decideG2(id, { person: "Ana", role: "Approver" }, "approve", "ok", v.reviewSha!)).stage).toBe("merged");
+    await expect(e.decideG2(id, { person: "Rina", role: "Approver" }, "approve", "ok")).rejects.toThrow(/Already decided by Ana/);
   });
 
-  test("a delegate decides in the lender's place for the period", async () => {
+  test("a delegate decides in the lender's place for the period (PRD 0.78: a lent Owner role decides anyone's request)", async () => {
     const T = 1_800_000_000_000;
-    const e = await withProject("members-deleg", members({ delegations: [{ from: "Dimas", to: "Lia", role: "Approver", start: T - 1, end: T + 1 }] }));
+    const e = await withProject("members-deleg", members({ delegations: [{ from: "Ana", to: "Lia", role: "Owner", start: T - 1, end: T + 1 }] }));
     const id = (await e.submit(RINA_OWNER, LIGHT.title, LIGHT.text)).id;
     expect((await e.advance(id)).stage).toBe("verified");
-    expect((await e.decideG2(id, { person: "Lia", role: "Approver" }, "approve", "Delegated by Dimas")).stage).toBe("merged");
+    expect((await e.decideG2(id, { person: "Lia", role: "Approver" }, "approve", "Delegated by Ana")).stage).toBe("merged");
   });
 
   test("decision 31 revised: the Admin gives the final approval without an escalation", async () => {
