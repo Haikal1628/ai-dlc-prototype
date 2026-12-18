@@ -8,7 +8,7 @@ import { ScrollArea } from "@starterkit/ui/ui/scroll-area";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { type ReactNode, useCallback } from "react";
+import { type MouseEvent, type ReactNode, useCallback, useEffect, useState } from "react";
 import type { Page } from "@starterkit/shared/contracts/common";
 import { api } from "@/lib/client/api";
 import { useAuth } from "@/lib/client/auth-context";
@@ -16,12 +16,32 @@ import { usePrefs } from "@/lib/client/prefs-context";
 import { activeChild, listedChildren, NAV, navFor, onItem, sidebarSections, spaceEntry } from "@/lib/shared/nav";
 import { viewHref } from "@/lib/shared/prefs";
 import { navPath } from "@/lib/shared/back-list";
+import { HELP_PANEL_ID, HELP_STATE, HELP_TOGGLE, type HelpState } from "@/lib/shared/help-event";
 import { spaceOptions } from "@/lib/shared/queries";
 import { goKeys } from "@/lib/shared/shortcuts";
 import { markNavigation } from "./arrival-focus";
 import { NavGlyph } from "./nav-icon";
 import { AccountMenu } from "./account-menu";
 import { RailTooltip, SidebarRailMenu } from "./sidebar-rail-menu";
+
+/**
+ * Help v2: the Help item opens the panel once the panel is on the page (it marks `data-help-ready` on <html>); before
+ * that, or with a modifier for a new tab, the link opens /aidlc/help. The panel says whether it is open (aria-expanded).
+ */
+function openPanel(e: MouseEvent<HTMLAnchorElement>) {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0 || !("helpReady" in document.documentElement.dataset)) return;
+  e.preventDefault();
+  window.dispatchEvent(new Event(HELP_TOGGLE));
+}
+function useHelpOpen() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const on = (e: Event) => setOpen((e as CustomEvent<HelpState>).detail.open);
+    window.addEventListener(HELP_STATE, on);
+    return () => window.removeEventListener(HELP_STATE, on);
+  }, []);
+  return open;
+}
 
 /** The caller's spaces (the switcher's list, prefetched by the (main) layout; useSpaces reads the same key). */
 function useSpaceList() {
@@ -84,6 +104,7 @@ export function Sidebar({ mark, wordmark, space, navBadges, role }: { mark: Reac
   const label = (cls: string) => (collapsed ? "hidden" : cn(cls, "animate-reveal-in"));
   // The rail (below 1280 px, or collapsed): every control is a centred 36 px square; expanded, a full-width row.
   const square = collapsed ? "mx-auto size-9" : "max-xl:mx-auto max-xl:size-9";
+  const helpOpen = useHelpOpen();
   return (
     <aside id="app-sidebar" data-print="hide" aria-label="Main navigation" className={cn("animate-shell-side motion-safe:transition-sidebar sticky top-0 flex h-svh w-16 shrink-0 flex-col px-3 py-4 max-md:hidden", !collapsed && "xl:w-62")}>
       <div className={cn("flex h-9 items-center justify-center px-1.5", !collapsed && "xl:justify-start")}>
@@ -101,7 +122,8 @@ export function Sidebar({ mark, wordmark, space, navBadges, role }: { mark: Reac
             {/* Hidden in the rail, still names the group (aria-labelledby reads hidden text). */}
             {s.label && <span key={`${s.id}-${collapsed}`} id={`nav-section-${s.id}`} className={cn("hidden px-3.5 pt-3 pb-1.5 text-caption text-fg-3", label("xl:block"))}>{s.label}</span>}
             {s.items.map((n) => {
-              const active = onItem(marked, n);
+              // An item that opens a panel (Help v2) is never current: the panel is not a page.
+              const active = !n.opens && onItem(marked, n);
               const child = active ? activeChild(n, marked, sp) : null;
               const badge = navBadges?.[n.href];
               return (
@@ -112,6 +134,7 @@ export function Sidebar({ mark, wordmark, space, navBadges, role }: { mark: Reac
                     {/* aria-label: the text label is hidden in the rail; the link keeps its name. */}
                     {/* With a child view open (expanded sidebar), the child carries the highlight and the item just reads fg. */}
                     <Link href={navHref(n.href)} onNavigate={() => markNavigation(navHref(n.href))} aria-label={n.label} aria-current={active && !(child && !collapsed) ? "page" : undefined}
+                      {...(n.opens ? { "aria-expanded": helpOpen, "aria-controls": HELP_PANEL_ID, onClick: openPanel } : null)}
                       className={cn("relative flex h-9 items-center justify-center gap-3 rounded-lg px-2.5 text-body font-medium text-fg-2 transition-colors duration-(--dur-fast)",
                         square, !collapsed && "xl:h-10.5 xl:justify-start xl:px-3.5",
                         !!n.children?.length && "hidden xl:flex",

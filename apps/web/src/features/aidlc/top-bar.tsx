@@ -24,6 +24,8 @@ import { canRequest, defaultProject } from "./new-request-model";
 import { barMode, cardRole, decisionHref, newRequestBlock, picked, stopped } from "./top-bar-model";
 import { useAidlcHomeData } from "./use-aidlc-home";
 import { withFrom } from "@/lib/shared/back-list";
+import { HelpPanel } from "./components/help-panel";
+import { helpRole } from "./help-v2";
 
 /** The New request modal loads on its first press (AGENTS §9: a dialog that opens on click mounts through next/dynamic). */
 const NewRequestDialog = dynamic(() => import("./new-request-dialog").then((m) => m.NewRequestDialog), { ssr: false });
@@ -78,6 +80,7 @@ export function AidlcBar() {
       <DecisionBell />
       <ThemeButton />
       <NewRequest />
+      <HelpPanel role={helpRole(projects, selected)} />
     </div>
   );
 }
@@ -122,7 +125,7 @@ function NewRequest() {
       {/* The full reason is the button's description; the short grey line under it only shows it, so screen readers skip
           it. Placed under the button inside the bar's height, it takes no width from the bar (decision 33 step 3c). */}
       <span className="relative inline-flex shrink-0">
-        <BlockedButton reason={reason} caption={false} variant="create-solid" size="sm" className="shrink-0" onClick={() => setOpen(true)}>
+        <BlockedButton reason={reason} caption={false} variant="create-solid" size="sm" className="shrink-0" onClick={() => setOpen(true)} data-help="new-request">
           <Icon icon={AddIcon} className="size-4" />{t("bar.new")}
         </BlockedButton>
         {block.line && <span data-slot="blocked-line" aria-hidden="true" className="pointer-events-none absolute top-full right-0 mt-0.5 text-caption whitespace-nowrap text-fg-3 max-xl:hidden">{t(block.line)}</span>}

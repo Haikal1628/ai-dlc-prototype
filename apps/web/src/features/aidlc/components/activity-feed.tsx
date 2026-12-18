@@ -118,7 +118,7 @@ export function ActivityFeed({ rows, now, onOpenDoc, onOpenFile }: {
         ))}
         <span>{t("act.clickHint")}</span>
         {systemCount > 0 && (
-          <button type="button" aria-expanded={withSystem} onClick={() => setWithSystem((v) => !v)}
+          <button type="button" data-help="system-steps" aria-expanded={withSystem} onClick={() => setWithSystem((v) => !v)}
             className="ml-auto rounded-xs font-medium text-fg-2 underline underline-offset-4 outline-none hover:text-fg focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
             {withSystem ? t("act.hideSystem") : t("act.showSystem", { n: systemCount })}
           </button>

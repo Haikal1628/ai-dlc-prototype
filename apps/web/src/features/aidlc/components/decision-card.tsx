@@ -254,6 +254,7 @@ export function DecisionCard(p: DecisionCardProps) {
         )}
         {(variant === "g1" || variant === "g2") && choices.map(([c, l]) => (
           <BlockedButton key={c} variant={c === "reject" ? "caution" : c === recommended ? "default" : "secondary"} aria-pressed={NEEDS_NOTE.includes(c) ? picked === c : undefined}
+            data-help={c === "approve" ? "decide-approve" : c === "reject" ? "decide-reject" : c === "change" || c === "rework" ? "decide-changes" : undefined}
             reason={blocked} pending={busy ? pending === c : undefined}
             onClick={() => (NEEDS_NOTE.includes(c) ? setPicked(picked === c ? null : c) : send(c, ""))}>{t(l)}</BlockedButton>
         ))}

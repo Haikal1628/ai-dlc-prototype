@@ -9,6 +9,7 @@ import { StatusLine } from "./components/status-line";
 import { FailureCard } from "./components/failure-card";
 import { RunStepper } from "./components/run-stepper";
 import { DecisionCard } from "./components/decision-card";
+import { HelpPanel } from "./components/help-panel";
 import { EvidenceBundle, type EvidenceItem } from "./components/evidence";
 import { ActivityRow, NeedsActionCard, ProjectCard } from "./components/cards";
 import { KillSwitchBanner, NarrowBanner } from "./components/banners";
@@ -113,6 +114,8 @@ function Parts() {
       <div className="grid gap-6 xl:grid-cols-2">
         <Recorded what="the request, the plan, the change and what happened (the decision 24 layout; the G1 plan waits on a structured Goal Baseline from the engine)" />
         <div />
+        {/* Help v2 on a decision card (press ?): Show me points at this card's buttons. */}
+        <HelpPanel role="Admin" page="decision" />
         <DecisionCard variant="g1" role={a("Owner")} request="Your request: export the monthly report as CSV" plan={plan} bound={"b".repeat(64)} onDecide={none} />
         <DecisionCard variant="g2" role={a("Approver")} request="Dimas's request: fix the date format on the task list" change={{ before: "2026-12-17", after: "17/12/2026" }}
           checks={checks} details={<EvidenceBundle items={evidence} />} cost={{ usd: 0.07, capUsd: 1 }} bound={sha}

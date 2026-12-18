@@ -129,7 +129,7 @@ export function FlowStepper({ rows, now, onSeeWork }: { rows: readonly FlowRow[]
               {row.state === "current" ? (
                 <span className="flex shrink-0 items-center gap-4">
                   {actor && onSeeWork && (
-                    <button type="button" onClick={() => onSeeWork(actor)}
+                    <button type="button" data-help="see-work" onClick={() => onSeeWork(actor)}
                       className="group/go inline-flex items-center gap-1 rounded-xs text-body-sm font-medium text-primary outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
                       {t("flow.seeWork")}<span aria-hidden="true" className="inline-block transition-transform duration-(--dur-fast) group-hover/go:translate-x-0.5 motion-reduce:transition-none">→</span>
                     </button>

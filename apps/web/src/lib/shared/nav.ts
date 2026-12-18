@@ -21,6 +21,8 @@ export type NavGroup = "aidlc" | "main" | "space" | "access" | "configuration" |
  */
 export type NavItem = {
   href: string; label: string; keywords?: readonly string[]; icon: NavIcon; shortcut: string; group: NavGroup; perm: PermissionName | null; children?: readonly NavChild[];
+  /** Opens a panel instead of a page once the panel is there (Help v2); the href stays the fallback page. Never current. */
+  opens?: "help";
   space?: SpacePage; actions?: readonly NavAction[]; showcase?: true; starter?: true;
 };
 /** A palette action: a verb + object label and the page it opens (architecture.test.ts: a real page guarded by pagePerm). */
@@ -37,7 +39,7 @@ export const NAV: readonly NavItem[] = [
   { href: "/aidlc/decisions", label: "Decisions", icon: "decisions", shortcut: "G C", group: "aidlc", perm: null },
   { href: "/aidlc/requests", label: "Requests", icon: "requests", shortcut: "G Q", group: "aidlc", perm: null },
   { href: "/aidlc/projects", label: "Projects", icon: "projects", shortcut: "G J", group: "aidlc", perm: null },
-  { href: "/aidlc/help", label: "Help", icon: "help", shortcut: "G L", group: "aidlc", perm: null },
+  { href: "/aidlc/help", label: "Help", icon: "help", shortcut: "G L", group: "aidlc", perm: null, opens: "help" },
   { href: "/", label: "Dashboard", icon: "dashboard", shortcut: "G D", group: "main", perm: null, starter: true },
   { href: "/projects", label: "Projects", icon: "projects", shortcut: "", group: "main", perm: "project.view", starter: true, actions: [{ href: "/projects/new", label: "Create project" }] },
   { href: "/approvals", label: "Approvals", icon: "approvals", shortcut: "G V", group: "main", perm: null, starter: true, children: [

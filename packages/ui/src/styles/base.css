@@ -309,6 +309,17 @@
   .nav-glyph * { transition: none; animation: none !important; transform: none !important; }
 }
 
+/* Help v2 (design 18 Dec 2026): the panel slides in from the right; Show me rings the real control in the logo's
+   accent, and when the panel would cover it the page makes room on the right (the 440 px panel and its 16 px gaps). */
+@keyframes help-in { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
+@keyframes help-fade { from { opacity: 0; } to { opacity: 1; } }
+.help-panel { animation: help-in var(--dur-page) var(--ease-out) both; }
+[data-help-spot] { position: relative; z-index: 30; outline: 3px solid var(--brand-accent); outline-offset: 4px; }
+html[data-help-shift] body { padding-right: 472px; }
+@media (prefers-reduced-motion: reduce) {
+  .help-panel { animation: help-fade var(--dur-page) var(--ease-out) both; }
+}
+
 @utility pt-safe { padding-top: env(safe-area-inset-top); }
 @utility pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 @utility pl-safe { padding-left: env(safe-area-inset-left); }
