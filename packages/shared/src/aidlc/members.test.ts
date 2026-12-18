@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { awayProblem, projectGap, projectProblem, rolesAt, viewerFor, type Project } from "./members";
-import { blockReason, buildReady, ciResult, decideG1, decideG2, gateTimeout, intakeDone, newRun, planReady, qaResult, triaged } from "./run";
+import { blockReason, buildReady, ciResult, decideG1, decideG2, decideParked, gateTimeout, intakeDone, newRun, planReady, qaResult, triaged } from "./run";
 
 const T = 1_800_000_000_000, H = 3_600_000;
 const project = (over: Partial<Project> = {}): Project => ({
@@ -115,6 +115,13 @@ describe("decision 31 revised (PRD 0.43): the Admin gives the final approval", (
     const r = { ...atG2(), requester: "Ana" };
     expect(viewerFor(p, "Ana", "g2", r, T)).toEqual({ person: "Ana", role: "Approver" });
     expect(blockReason({ person: "Ana", role: "Approver" }, r, "g2")).toMatch(/You requested this run/);
+  });
+  it("closing a parked run drops a pending effect, so an ended run holds no merge to apply", () => {
+    const r = { ...atG2(), stage: "parked" as const, parkCause: "liveOff" as const, from: "verified" as const, applying: { kind: "merge" as const, sha: "a".repeat(40), by: "Sari" } };
+    const closed = decideParked(r, { person: "Sari", role: "Admin" }, "close", "", T);
+    expect(closed?.stage).toBe("rejected");
+    expect(closed?.applying ?? null).toBeNull();
+    expect(decideParked(r, { person: "Sari", role: "Admin" }, "resume", "", T)?.applying?.kind).toBe("merge");
   });
   it("the plan stays the Product Owner's: an Admin does not decide G1 unless escalated", () => {
     expect(typeof viewerFor(project(), "Sari", "g1", atG1(), T)).toBe("string");

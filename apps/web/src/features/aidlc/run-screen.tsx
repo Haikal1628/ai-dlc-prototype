@@ -223,6 +223,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               </ul>
             ) : undefined}
             happened={gate === "parked" ? words.failure?.card.what : undefined} full={!light} solo={solo}
+            pendingMerge={gate === "parked" && run.applying?.kind === "merge"}
             recommendation={gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: g2?.checks ?? null }) : null}
             blocked={blocked?.text ?? null} pending={actions.busy === "decide" ? sending : null} error={actions.problem?.text ?? null}
             onDecide={({ choice, reason }) => void decide(choice, reason)} />

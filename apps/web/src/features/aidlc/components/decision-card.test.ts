@@ -185,6 +185,30 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(onDecide).toHaveBeenLastCalledWith({ choice: "resume", reason: "", followed: false });
   });
 
+  it("Close the run confirms first, with its impact; only the confirm sends it (AGENTS §7)", async () => {
+    const onDecide = vi.fn();
+    const el = await mount(parked({ onDecide }));
+    await act(async () => el.querySelector<HTMLInputElement>('input[value="close"]')!.click());
+    await act(async () => button(el, "Go on with this choice").click());
+    expect(onDecide).not.toHaveBeenCalled();
+    for (let i = 0; i < 20 && !document.body.textContent?.includes("can't be reopened"); i++) await act(async () => new Promise((r) => setTimeout(r, 25)));
+    expect(document.body.textContent).toContain("Nothing from this run goes into the app, and it can't be reopened.");
+    const confirm = [...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Close the run" && b.closest('[role="dialog"], [role="alertdialog"]'))!;
+    await act(async () => confirm.click());
+    for (let i = 0; i < 10 && !onDecide.mock.calls.length; i++) await act(async () => new Promise((r) => setTimeout(r, 25)));
+    expect(onDecide).toHaveBeenCalledWith({ choice: "close", reason: "", followed: false });
+  });
+
+  it("a run parked with its approved merge pending: it says so, and going on adds the approved work to the app", () => {
+    const { en, id } = both(card(parked({ pendingMerge: true, happened: "ignored" })));
+    expect(en).toMatch(/The final approval was given, but this worker couldn(&#x27;|')t apply it\./);
+    expect(en).not.toContain("ignored");
+    expect(en).toContain("Add to the app");
+    expect(en).toContain("The work you approved goes into the app. No agent runs again.");
+    expect(en).not.toContain("The agent works on it again");
+    expect(id).not.toMatch(/\{\w+\}/);
+  });
+
   it("parked without a recommendation: nothing is picked, and Go on says why it waits", async () => {
     const el = await mount(parked({ recommendation: { choice: null, because: "personCall" } }));
     expect(el.querySelector('input[type="radio"]:checked')).toBeNull();

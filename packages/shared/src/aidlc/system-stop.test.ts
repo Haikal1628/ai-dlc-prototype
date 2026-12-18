@@ -13,7 +13,7 @@ const atG1 = () => withBaseline(planReady(triaged(intakeDone({ ...base(), title:
 describe("systemStop", () => {
   it.each([
     ["repoMissing", "Repository not found.", "No folder named tasks-app in the repositories root."],
-    ["liveOff", "Live mode is not available in this build.", "This project is set to live, and this worker runs simulations only."],
+    ["liveOff", "Live mode is not available on this server. An Admin turns on live mode.", "This project is set to live, and this worker runs simulations only."],
     ["killSwitch", "The project's kill switch is on.", "Agents edited the wrong files."],
   ] as const)("%s: parked, caused by the system, for the project Admin, the reason on the card; resume returns to where it stopped", (cause, what, why) => {
     const r = systemStop(building(), cause, why, T);

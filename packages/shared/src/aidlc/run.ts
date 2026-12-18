@@ -569,7 +569,7 @@ const WHAT: Record<ParkCause, string> = {
   changed: "Changed after the decision.",
   mergeConflict: "This change clashes with another run that is already in the app.",
   repoMissing: "Repository not found.",
-  liveOff: "Live mode is not available in this build.",
+  liveOff: "Live mode is not available on this server. An Admin turns on live mode.",
   killSwitch: "The project's kill switch is on.",
 };
 const TIMEOUTS: readonly ParkCause[] = ["g1Timeout", "questionTimeout", "g2Timeout"];
@@ -1010,7 +1010,8 @@ const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "buildi
 /** A person acts on a parked run (FR-UI-09): resume with fresh limits, replan (full path), or close. Totals and the log keep every attempt. */
 export function decideParked<R extends RunState>(r: R, v: Viewer, d: "resume" | "replan" | "close", reason: string, at: number): R | null {
   if (!r.parkCause || blockReason(v, r, "parked")) return null;
-  if (d === "close") return enter({ ...r, closed: true }, "rejected", at, human(v, "Parked run closed", `Closed without a merge.${said(reason)}`, at));
+  // A closed run applies nothing: a pending effect (an approved merge that could not run) is dropped with it.
+  if (d === "close") return enter({ ...r, closed: true, applying: null }, "rejected", at, human(v, "Parked run closed", `Closed without a merge.${said(reason)}`, at));
   const fresh: R = { ...r, ci: 0, reworks: 0, replans: 0, escalated: false, parkCause: null, blockedBy: null, from: null, verdict: null };
   // After a merge conflict both ways go on from the latest main (PRD 0.17 section 7): the worker restarts the branch first.
   const rebase: Partial<RunState> = r.parkCause === "mergeConflict" ? { applying: { kind: "rebase" }, reviewSha: null } : {};

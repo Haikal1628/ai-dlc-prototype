@@ -8,6 +8,7 @@ import { CheckIcon, InsightIcon, WarningIcon } from "@starterkit/ui/ui/icons";
 import { Textarea } from "@starterkit/ui/ui/textarea";
 import { useT } from "../i18n/lang";
 import { overCap, usdText as usd } from "../run-page";
+import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
 import { MetaItem } from "./meta";
 
 export type DecisionVariant = "g1" | "g2" | "question" | "parked";
@@ -56,6 +57,8 @@ export type DecisionCardProps = {
   bound?: string;
   /** A question's options, each one press. */
   options?: readonly string[];
+  /** Parked with the final approval's merge still pending (it could not be applied): going on adds that work. */
+  pendingMerge?: boolean;
   /** A parked run on the full path may replan. */
   full?: boolean;
   /** Why this viewer may not decide (every choice is then a BlockedButton with it); null when they may. */
@@ -111,18 +114,22 @@ function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommen
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { variant, role, request, summary, plan, change, checks, notes, details, cost, happened, recommendation = null, bound, options, full = false, blocked = null, pending = null, error = null, solo = false, onDecide } = p;
+  const { variant, role, request, summary, plan, change, checks, notes, details, cost, happened, pendingMerge = false, recommendation = null, bound, options, full = false, blocked = null, pending = null, error = null, solo = false, onDecide } = p;
   const t = useT();
   const id = useId();
   const [text, setText] = useState("");
   const recommended = recommendation?.choice ?? null;
   const [way, setWay] = useState<Choice | "">(variant === "parked" && recommended ? recommended : "");
   const [picked, setPicked] = useState<Choice | null>(null);
+  const [closing, setClosing] = useState(false);
   const note = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (picked) note.current?.focus(); }, [picked]);
   const busy = pending != null;
   const send = (choice: string, reason = text.trim()) => { if (!busy && !blocked) onDecide({ choice, reason, followed: choice === recommended }); };
-  const choices = variant === "question" ? [] : CHOICES[variant].filter(([c]) => c !== "replan" || full);
+  // A pending merge goes on by adding the approved work; it is no new try for an agent.
+  const choices = variant === "question" ? [] : CHOICES[variant].filter(([c]) => c !== "replan" || full)
+    .map(([c, l]) => (pendingMerge && c === "resume" ? [c, "choice.parked.addToApp"] as const : [c, l] as const));
+  const wayText = (c: Choice) => t(pendingMerge && c === "resume" ? "way.addToApp" : WAYS[c as keyof typeof WAYS]);
   const label = (c: Choice | null) => { const hit = choices.find(([x]) => x === c); return hit ? t(hit[1]) : null; };
   const reasonFor = (c: Choice | "answer") => blocked ?? (c === "reject" && !text.trim() ? t("decision.needReason") : c === "answer" && !text.trim() ? t("decision.needAnswer") : null);
 
@@ -208,7 +215,7 @@ export function DecisionCard(p: DecisionCardProps) {
 
       {variant === "parked" && (
         <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
-          {happened && <Row label={t("parked.happened")}>{happened}</Row>}
+          {(pendingMerge || happened) && <Row label={t("parked.happened")}>{pendingMerge ? t("parked.mergePending") : happened}</Row>}
           <Row label={t("parked.now")}>{t("parked.nowText")}</Row>
         </dl>
       )}
@@ -217,7 +224,7 @@ export function DecisionCard(p: DecisionCardProps) {
 
       {variant === "parked" && (
         <RadioGroup name={`${id}-way`} legend={t("decision.ask.parked")} className="[&>legend]:sr-only" value={way} onChange={(v) => setWay(v)}
-          options={choices.map(([c, l]) => ({ value: c, label: c === recommended ? `${t(l)} · ${t("rec.tag")}` : t(l), description: t(WAYS[c as keyof typeof WAYS]) }))} />
+          options={choices.map(([c, l]) => ({ value: c, label: c === recommended ? `${t(l)} · ${t("rec.tag")}` : t(l), description: wayText(c) }))} />
       )}
 
       {variant === "question" && options && options.length > 0 && (
@@ -237,7 +244,13 @@ export function DecisionCard(p: DecisionCardProps) {
       <div className="flex flex-wrap items-center gap-2">
         {variant === "question" && <BlockedButton reason={reasonFor("answer")} pending={busy ? pending === "answer" : undefined} onClick={() => send("answer")}>{t("choice.answer")}</BlockedButton>}
         {variant === "parked" && (
-          <BlockedButton reason={blocked ?? (way ? null : t("parked.needPick"))} pending={busy ? pending === way : undefined} onClick={() => way && send(way, "")}>{t("parked.go")}</BlockedButton>
+          <BlockedButton reason={blocked ?? (way ? null : t("parked.needPick"))} pending={busy ? pending === way : undefined} onClick={() => (way === "close" ? setClosing(true) : way && send(way, ""))}>{t("parked.go")}</BlockedButton>
+        )}
+        {/* Closing ends the run for good (AGENTS §7: a destructive action confirms with its impact). */}
+        {closing && (
+          <LazyConfirmActionDialog open onOpenChange={(o) => { if (!o) setClosing(false); }} auditFields={false} reasons={[]} destructive
+            title={t("parked.closeTitle")} description={t("parked.closeBody")} impact={[t("parked.closeImpact")]} actionLabel={t("choice.parked.close")}
+            onConfirm={async () => { setClosing(false); send("close", ""); }} />
         )}
         {(variant === "g1" || variant === "g2") && choices.map(([c, l]) => (
           <BlockedButton key={c} variant={c === "reject" ? "caution" : c === recommended ? "default" : "secondary"} aria-pressed={NEEDS_NOTE.includes(c) ? picked === c : undefined}

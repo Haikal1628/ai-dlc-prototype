@@ -84,7 +84,7 @@ describe("aidlc.advance", () => {
   // the seq moves by the park's own events only. A second job finds it parked and adds nothing.
   it.each([
     ["repoMissing", "Repository not found", "Repository not found.", `No folder named ${DIR}/gone in the repositories root.`],
-    ["liveOff", "Live mode not available", "Live mode is not available in this build.", "This project is set to live, and this worker runs simulations only."],
+    ["liveOff", "Live mode not available", "Live mode is not available on this server. An Admin turns on live mode.", "This project is set to live, and this worker runs simulations only."],
     ["killSwitch", "Kill switch is on", "The project's kill switch is on.", "Agents edited the wrong files."],
   ] as const)("%s: the run parks with the system cause, for the project Admin", async (cause, title, what, why) => {
     const id = await submit();
