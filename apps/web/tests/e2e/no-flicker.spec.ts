@@ -38,6 +38,10 @@ const PAGES = [
   { path: "/roles", filled: 'href="/roles/{viewerRole}"' },
   { path: "/audit/activity", filled: "View entry" },
   { path: "/me", filled: 'id="me-username"' },
+  // A starter module's list, in the (starter) route group since the split of the signed-in layout (19 Dec 2026).
+  { path: "/projects", filled: 'href="/projects/01' },
+  // AI-DLC Home, (aidlc): desktop only (DEC-066), so skipped on the phone.
+  { path: "/aidlc", filled: 'data-slot="runs-card"', desktop: true },
 ] as const;
 
 type Interval = { at: number; ms: number; path: string; what: string };
@@ -177,6 +181,7 @@ for (const mode of [{ name: "light", colorScheme: "light", reducedMotion: "no-pr
 
     for (const p of PAGES) {
       test(`${p.path} renders filled on first paint: no flash, no shift, no duplicate page read`, async ({ page, baseURL }) => {
+        test.skip("desktop" in p && test.info().project.name !== "desktop", "/aidlc is desktop only (DEC-066)");
         const filled = await withIds(p.filled, baseURL);
         // A 4× slower CPU (a CI runner, a phone): the browser gets to paint a frame before React's reveal script
         // runs, which is what app/layout.tsx's render-blocking link must cover.

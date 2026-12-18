@@ -1,6 +1,6 @@
 /**
  * The design system's eight pages, in sidebar order: `label` is the sidebar's, `title` the page's h1 and document
- * title, `summary` its line on the Overview page. Each page is `app/(main)/ds/…/page.tsx` + `pages/<id>.tsx`.
+ * title, `summary` its line on the Overview page. Each page is `app/(starter)/ds/…/page.tsx` + `pages/<id>.tsx`.
  */
 export const DS_PAGES = [
   { id: "overview", href: "/ds", label: "Overview", title: "Design system", summary: "The component catalog and the way to every other page." },

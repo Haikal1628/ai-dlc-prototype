@@ -1,6 +1,6 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { NAV, type NavItem, pagePerm } from "@/lib/shared/nav";
+import { NAV, type NavItem, isStarterPath, pagePerm } from "@/lib/shared/nav";
 import { VIEW_PAGES } from "@/lib/shared/prefs";
 import { BRAND } from "@starterkit/shared/brand";
 import { SPACE_ROLES } from "@starterkit/shared/spaces";
@@ -197,6 +197,37 @@ function editorRuntimeViolations(fs: F[]) {
  * (localize.ts pulls every event title), and the Help panel's content (help-body.tsx, loaded on the first open).
  */
 const SHELL_ROOT = `${WEB}app/(main)/layout.tsx`;
+/**
+ * The starter modules' own route group (decision of the bundle budget, 19 Dec 2026): its layout is the same signed-in
+ * frame without the AI-DLC shell parts, which the product's pages need and the starter modules never show (they answer
+ * "Page not found" while the deployment hides them, STARTER_MODULES). So none of features/aidlc rides in their first load.
+ */
+const STARTER_ROOT = `${WEB}app/(starter)/layout.tsx`;
+/** The signed-in route groups whose page.tsx files the page checks read: the shell's own and the starter modules'. */
+const SIGNED_IN = /^apps\/web\/src\/app\/\((main|starter)\)(?=\/)/;
+/** A signed-in page.tsx and its route ("/users/[id]/edit"), or null for any other file. */
+const signedInRoute = (r: string): string | null => {
+  const m = SIGNED_IN.exec(r);
+  return m && r.endsWith("/page.tsx") ? r.slice(m[0].length, -"/page.tsx".length) || "/" : null;
+};
+/** Every route group's page.tsx by route, to see one route in one group only. */
+const groupRoute = (r: string): string | null => {
+  const m = /^apps\/web\/src\/app\/\([^)]+\)(?=\/)/.exec(r);
+  return m && r.endsWith("/page.tsx") ? r.slice(m[0].length, -"/page.tsx".length) || "/" : null;
+};
+function groupSplitViolations(fs: F[]): string[] {
+  const out: string[] = [], seen = new Map<string, string>();
+  for (const { r } of fs) {
+    const route = groupRoute(r);
+    if (route === null) continue;
+    if (seen.has(route)) out.push(`${r}: ${route} is also ${seen.get(route)}`);
+    seen.set(route, r);
+    const starter = r.startsWith(`${WEB}app/(starter)/`), main = r.startsWith(`${WEB}app/(main)/`);
+    if (starter && !isStarterPath(route)) out.push(`${r}: ${route} is no starter module; it belongs in (main)`);
+    if (main && route !== "/" && isStarterPath(route)) out.push(`${r}: ${route} is a starter module; it belongs in (starter)`);
+  }
+  return out;
+}
 const OFF_SHELL = [`${WEB}features/aidlc/localize.ts`, `${WEB}features/aidlc/use-aidlc.ts`, `${WEB}features/aidlc/components/help-body.tsx`, `${WEB}features/aidlc/office/`, `${SHARED}aidlc/event-titles.ts`];
 /** Value imports only: `import type`, `export type` and import() don't load a module with the page. */
 const staticImports = (src: string) =>
@@ -405,8 +436,8 @@ function columnsMenuViolations(fs: F[], allowed: Record<string, string> = COLUMN
 function viewPageViolations(fs: F[], viewPages: readonly string[]): string[] {
   const byPath = new Map(fs.map((x) => [x.r, x]));
   const isList = (x: F | undefined) => !!x && LIST_CALL.test(strip(x.src));
-  return fs.filter(({ r }) => r.startsWith(`${WEB}app/(main)/`) && r.endsWith("/page.tsx")).flatMap(({ r, imp }) => {
-    const route = r.slice(`${WEB}app/(main)`.length, -"/page.tsx".length) || "/";
+  return fs.filter(({ r }) => signedInRoute(r) !== null).flatMap(({ r, imp }) => {
+    const route = signedInRoute(r)!;
     const screens = imp.filter((i) => i.startsWith("@/features/")).map((i) => `${WEB}${i.slice(2)}.tsx`);
     const reached = screens.flatMap((s) => {
       const dir = s.slice(0, s.lastIndexOf("/") + 1);
@@ -428,9 +459,9 @@ const spaceRoleLiteralViolations = (fs: F[]) => fs
   .flatMap(({ r, src }) => strip(src).split("\n").flatMap((l, i) => [...l.matchAll(SPACE_ROLE_LITERAL)].map((m) => `${r}:${i + 1} "${m[1]}": check the space can list`)));
 
 /** Each signed-in page.tsx: its route ("/users/x/edit" for /users/[id]/edit) and the permission it guards with. */
-const pageGuards = (fs: F[]) => fs.filter(({ r }) => r.startsWith(`${WEB}app/(main)/`) && r.endsWith("/page.tsx")).map(({ r, src }) => {
+const pageGuards = (fs: F[]) => fs.filter(({ r }) => signedInRoute(r) !== null).map(({ r, src }) => {
   const arg = strip(src).match(/requirePagePermission\(\s*(null|"[^"]+")?\s*\)/)?.[1];
-  return { r, route: r.slice(`${WEB}app/(main)`.length, -"/page.tsx".length).replace(/\[\w+\]/g, "x") || "/", own: arg && arg !== "null" ? arg.slice(1, -1) : null };
+  return { r, route: signedInRoute(r)!.replace(/\[\w+\]/g, "x"), own: arg && arg !== "null" ? arg.slice(1, -1) : null };
 });
 function pageGuardViolations(fs: F[]): string[] {
   return pageGuards(fs).flatMap(({ r, route, own }) =>
@@ -692,6 +723,77 @@ describe("architecture", () => {
     ]);
   });
 
+  it("the starter modules' layout reaches nothing of features/aidlc; it exists and every starter page sits under it", () => {
+    expect(files.some((x) => x.r === STARTER_ROOT)).toBe(true);
+    expect(shellViolations(files, STARTER_ROOT, [`${WEB}features/aidlc/`])).toEqual([]);
+    expect(shellViolations([
+      { r: STARTER_ROOT, src: `import { SignedInFrame } from "@/components/shell/signed-in-frame";`, imp: [] },
+      { r: `${WEB}components/shell/signed-in-frame.tsx`, src: `import { StopLine } from "@/features/aidlc/kill-row";`, imp: [] },
+      { r: `${WEB}features/aidlc/kill-row.tsx`, src: ``, imp: [] },
+    ], STARTER_ROOT, [`${WEB}features/aidlc/`])).toEqual([`${WEB}features/aidlc/kill-row.tsx (from ${WEB}components/shell/signed-in-frame.tsx)`]);
+  });
+
+  it("the routes moved into (starter) keep their paths, and each page still guards with the permission pagePerm gives it", () => {
+    // The 38 page routes that lived in (main) before the split (HEAD d10d36c); a route group adds no URL segment.
+    const MOVED = [
+    "/approvals",
+    "/approvals/[id]",
+    "/audit/auth",
+    "/ds",
+    "/ds/components",
+    "/ds/data",
+    "/ds/feedback",
+    "/ds/forms",
+    "/ds/foundations",
+    "/ds/motion",
+    "/ds/visuals",
+    "/integrations",
+    "/integrations/[id]",
+    "/integrations/calls",
+    "/mappings",
+    "/permissions",
+    "/projects",
+    "/projects/[id]",
+    "/projects/[id]/edit",
+    "/projects/new",
+    "/reports",
+    "/spaces",
+    "/spaces/[spaceId]/mappings",
+    "/spaces/[spaceId]/mappings/[id]",
+    "/spaces/[spaceId]/mappings/[id]/executions/[execution]",
+    "/spaces/[spaceId]/mappings/[id]/versions/[versionId]",
+    "/spaces/[spaceId]/mappings/bindings",
+    "/spaces/[spaceId]/members",
+    "/spaces/[spaceId]/reports",
+    "/spaces/[spaceId]/reports/destinations",
+    "/spaces/[spaceId]/reports/files/[id]",
+    "/spaces/[spaceId]/reports/templates",
+    "/spaces/[spaceId]/reports/templates/[id]",
+    "/spaces/[spaceId]/reports/templates/[id]/versions/[version]",
+    "/spaces/[spaceId]/reports/templates/new",
+    "/workflows",
+    "/workflows/[id]",
+    "/workflows/rules",
+    ];
+    expect(files.map((x) => x.r.startsWith(`${WEB}app/(starter)/`) ? signedInRoute(x.r) : null).filter((x): x is string => x !== null).sort()).toEqual(MOVED);
+    expect(pageGuardViolations(files.filter((x) => x.r.startsWith(`${WEB}app/(starter)/`)))).toEqual([]);
+    expect(pageGuards(files.filter((x) => x.r.startsWith(`${WEB}app/(starter)/`))).length).toBe(MOVED.length);
+  });
+
+  it("one route lives in one route group; (starter) holds the starter modules and (main) none but /", () => {
+    const f = (r: string, src: string): F => ({ r, src, imp: importsIn(src) });
+    expect(groupSplitViolations(files)).toEqual([]);
+    expect(groupSplitViolations([
+      f(`${WEB}app/(starter)/users/page.tsx`, ``), f(`${WEB}app/(main)/integrations/page.tsx`, ``),
+      f(`${WEB}app/(main)/roles/page.tsx`, ``), f(`${WEB}app/(starter)/roles/page.tsx`, ``), f(`${WEB}app/(main)/page.tsx`, ``),
+    ])).toEqual([
+      `${WEB}app/(starter)/users/page.tsx: /users is no starter module; it belongs in (main)`,
+      `${WEB}app/(main)/integrations/page.tsx: /integrations is a starter module; it belongs in (starter)`,
+      `${WEB}app/(starter)/roles/page.tsx: /roles is also ${WEB}app/(main)/roles/page.tsx`,
+      `${WEB}app/(starter)/roles/page.tsx: /roles is no starter module; it belongs in (main)`,
+    ]);
+  });
+
   it("sonner stays out of first loads: only ui/sonner.tsx and ui/toast.ts import it; ui/sonner only through import()", () => {
     expect(sonnerViolations(files)).toEqual([]);
     expect(sonnerViolations([
@@ -739,10 +841,16 @@ describe("architecture", () => {
     expect(legendViolations(files)).toEqual([]);
   });
 
-  it("app motion is wired once: (main)/layout.tsx wraps the page in MotionLayer + PageTransitionRoot, (main)/template.tsx renders PageTransition", () => {
+  // The signed-in frame moved out of (main)/layout.tsx into app/_frame/signed-in-frame.tsx when the starter modules got
+  // their own route group (bundle budget, 19 Dec 2026): both group layouts render that one frame, and (starter)'s
+  // template re-exports (main)'s, so the wiring still exists once.
+  it("app motion is wired once: the signed-in frame wraps the page in MotionLayer + PageTransitionRoot, (main)/template.tsx renders PageTransition; (main) and (starter) use both", () => {
     const src = (r: string) => strip(files.find((f) => f.r === r)?.src ?? "");
-    expect(src(`${WEB}app/(main)/layout.tsx`)).toMatch(/<MotionLayer>[\s\S]*<PageTransitionRoot>\{children\}<\/PageTransitionRoot>[\s\S]*<\/MotionLayer>/);
+    expect(src(`${WEB}app/_frame/signed-in-frame.tsx`)).toMatch(/<MotionLayer>[\s\S]*<PageTransitionRoot>\{children\}<\/PageTransitionRoot>[\s\S]*<\/MotionLayer>/);
     expect(src(`${WEB}app/(main)/template.tsx`)).toMatch(/<PageTransition>\{children\}<\/PageTransition>/);
+    for (const g of ["(main)", "(starter)"]) expect(src(`${WEB}app/${g}/layout.tsx`)).toMatch(/<SignedInFrame\b[\s\S]*\{children\}[\s\S]*<\/SignedInFrame>/);
+    expect(src(`${WEB}app/(starter)/template.tsx`)).toMatch(/export \{ default \} from "@\/app\/\(main\)\/template"/);
+    expect(files.filter((f) => /<MotionLayer>/.test(strip(f.src)) && f.r.startsWith(`${WEB}app/`)).map((f) => f.r)).toEqual([`${WEB}app/_frame/signed-in-frame.tsx`]);
   });
 
   it("no literal colour or arbitrary pixel class in .tsx", () => {
