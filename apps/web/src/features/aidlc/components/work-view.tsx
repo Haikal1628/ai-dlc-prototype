@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PlainStepKey, PlainStepState } from "@starterkit/shared/aidlc/plain";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import type { Actor, Limit } from "@starterkit/shared/aidlc/run";
+import { isAgentActor, type Actor, type Limit } from "@starterkit/shared/aidlc/run";
 import { cn } from "@starterkit/ui/lib/cn";
 import { formatMinor, formatNumber, formatTime } from "@starterkit/ui/lib/format";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -11,6 +11,8 @@ import { CodeIcon, CommandsIcon, FileIcon, LockIcon, RefreshIcon, TimeIcon } fro
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
 import { RoleAvatar } from "./role-avatar";
+import { RoleGlyph, RoleRail } from "./role-rail-view";
+import type { RailRole } from "../role-rail";
 import { Lines } from "./diff-lines";
 import { SecurityColumns } from "./security-view";
 import { DocColumns, type WorkReading } from "./doc-view";
@@ -39,6 +41,8 @@ type Props = {
   limits: { rework: Limit }; practice: boolean; live: boolean; now: number;
   /** Summary only (in the URL): the header, the rail and one sentence; `onSummary` turns it on or off. */
   summary: boolean; onSummary: (on: boolean) => void;
+  /** The role rail (PRD 0.66, 0.69: it replaces the stage pills here); `gate`: G1 or G2 waits, so the header says so and nothing moves. */
+  rail?: readonly RailRole[]; gate?: "g1" | "g2" | null;
   /** The document view's right column (PRD 0.61): the request and the question to the requester. */
   reading?: WorkReading;
 };
@@ -49,7 +53,7 @@ type Props = {
  * system ran, and the status bar. Every part reads the run's events; each says when it fills while it is empty.
  * Patches are text in React nodes only, never HTML (AGENTS §3).
  */
-export function WorkBody({ actor, events, steps, limits, practice, live, now, summary, onSummary, reading }: Props) {
+export function WorkBody({ actor, events, steps, limits, practice, live, now, summary, onSummary, reading, rail = [], gate = null }: Props) {
   const t = useT();
   const files = useMemo(() => workFiles(events, actor), [events, actor]);
   const commands = useMemo(() => workCommands(events).slice(-6), [events]);
@@ -69,7 +73,7 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
   return (
     <div data-slot="work-body" className={cn("grid min-h-0 gap-4", summary ? "content-start" : "grid-rows-[auto_auto_minmax(0,1fr)_auto]")}>
       <header className="flex items-start gap-3">
-        <RoleAvatar actor={actor} name={name} />
+        <RoleAvatar actor={actor} name={name} glyph={isAgentActor(actor) ? <RoleGlyph agent={actor} size={20} move={live && gate == null ? "loop" : null} /> : undefined} />
         {/* The sheet's first focus (design): who is working and on what, announced before any control. */}
         <div data-slot="work-heading" tabIndex={-1} className="grid min-w-0 gap-0.5 rounded-sm outline-none">
           <p className="flex items-center gap-2 text-body-sm text-fg-2">
@@ -78,7 +82,7 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
               ? <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-healthy-mark" />{t("work.live")}</span>
               : status && now > 0 && <span>{t("work.last", { ago: agoText(t, Math.max(0, now - status.lastAt)) })}</span>}
           </p>
-          <p className="truncate text-title-3 text-fg">{status?.headline ? plainHeadline(titleWords(t, status.headline).text) : t("work.noHeadline")}</p>
+          <p className="truncate text-title-3 text-fg">{gate ? t(`work.gate.${gate}`) : status?.headline ? plainHeadline(titleWords(t, status.headline).text) : t("work.noHeadline")}</p>
         </div>
         {/* The close button of the sheet sits in the corner; Summary only sits left of it. */}
         <button type="button" aria-pressed={summary} onClick={() => onSummary(!summary)}
@@ -86,7 +90,7 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
           {t("work.summaryOnly")}
         </button>
       </header>
-      <WorkRail steps={steps} />
+      {rail.length > 0 && <RoleRail rail={rail} still={gate != null} />}
       {summary ? (
         <p data-slot="work-summary" className="rounded-lg bg-card p-6 text-title-3 text-fg shadow-xs">{sentence(t, name, said)}</p>
       ) : actor === "Security" ? <SecurityColumns events={events} live={live} />
@@ -167,27 +171,6 @@ function TaskList({ tasks }: { tasks: WorkTasks }) {
 }
 
 /** The six plain steps as labelled pills: done with a tick, the step under way in the accent tray, the rest quiet. */
-function WorkRail({ steps }: { steps: Props["steps"] }) {
-  const t = useT();
-  return (
-    // As many pills as the step list has (plainSteps; G3 grows it to eight), never a fixed count.
-    <ol aria-label={t("steps.label")} className="grid auto-cols-fr grid-flow-col gap-1 rounded-full bg-card p-1 shadow-xs">
-      {steps.map((s) => {
-        const word = t(`plain.step.${s.key}`);
-        const here = s.state === "current" || s.state === "stopped" || s.state === "ended";
-        return (
-          <li key={s.key} data-slot="work-step" data-state={s.state} aria-current={here ? "step" : undefined}
-            className={cn("truncate rounded-full px-3 py-1.5 text-center text-body-sm", here ? "bg-primary-soft text-primary-ink" : s.state === "done" ? "text-fg-2" : "text-fg-3")}>
-            {s.state === "done" && <span aria-hidden="true">✓</span>}{s.state === "done" && " "}{here ? t("work.rail.here", { step: word, doing: t(`work.doing.${s.state === "current" ? s.key : s.state}` as "work.doing.build") })
-              : s.state === "skipped" ? t("work.rail.here", { step: word, doing: t("work.doing.skipped") }) : word}
-            <span className="sr-only">{`: ${t(`plain.state.${s.state}`)}`}</span>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
 function Editor({ file, tabs, onPick, replay }: { file: WorkFile | null; tabs: readonly WorkFile[]; onPick: (file: string) => void; replay: number }) {
   const t = useT();
   const patch = file?.patch;

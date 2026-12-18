@@ -232,6 +232,37 @@
 /* The neon glow of See the work's code panel (PRD 0.68): a thin text shadow in the text's own colour, never a gradient. */
 @utility glow { text-shadow: 0 0 6px currentColor; }
 @utility dot-glow { box-shadow: 0 0 8px currentColor; }
+
+/* See the work's role rail (PRD 0.66): each role's glyph moves its own way, transform only. `loop` while the role works,
+   `once` when a done role appears, and its wrapper plays it again on hover. The progress ring draws in once; a dot
+   travels the line into the role at work. Reduced motion: nothing moves. */
+@keyframes role-wander { 25% { transform: translate(1.5px, -1.5px); } 50% { transform: translateY(-2.5px); } 75% { transform: translate(-1.5px, -1px); } }
+@keyframes role-bob { 50% { transform: translateY(-2px); } }
+@keyframes role-lift { 50% { transform: translateY(-3px) scale(1.05); } }
+@keyframes role-write { 25% { transform: rotate(-12deg); } 75% { transform: rotate(9deg); } }
+@keyframes role-swirl { 25% { transform: rotate(-10deg); } 75% { transform: rotate(10deg); } }
+@keyframes role-type { 50% { transform: scaleX(1.2); } }
+@keyframes role-scan { 50% { transform: scale(1.12); } }
+@keyframes role-tick { 50% { transform: translateX(2px); } }
+@keyframes role-spark { from { transform: translateX(-100%); opacity: 0; } 20% { opacity: 1; } to { transform: translateX(0); opacity: 0; } }
+@keyframes role-arc { from { stroke-dasharray: 0 100; } }
+[data-role="BusinessAnalyst"] { --role-move: role-wander; }
+[data-role="Planner"] { --role-move: role-bob; }
+[data-role="Architect"] { --role-move: role-lift; }
+[data-role="Designer"] { --role-move: role-write; }
+[data-role="TestAutomation"] { --role-move: role-swirl; }
+[data-role="Builder"] { --role-move: role-type; }
+[data-role="Security"] { --role-move: role-scan; }
+[data-role="QA"] { --role-move: role-tick; }
+[data-role-move] { animation: var(--role-move) var(--dur-flash) var(--ease-standard); }
+[data-role-move="loop"] { animation-iteration-count: infinite; }
+.group:hover > div > [data-slot="role-circle"] > [data-slot="role-glyph"] { animation: var(--role-move) var(--dur-flash) var(--ease-standard); }
+[data-slot="role-spark"] > span { animation: role-spark var(--dur-flash) var(--ease-standard) infinite; }
+.role-arc { animation: role-arc var(--dur-draw) var(--ease-out) both; }
+@media (prefers-reduced-motion: reduce) {
+  [data-role-move], [data-slot="role-glyph"], [data-slot="role-spark"] > span, .role-arc { animation: none !important; }
+  [data-slot="role-spark"] { display: none; }
+}
 @utility pt-safe { padding-top: env(safe-area-inset-top); }
 @utility pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 @utility pl-safe { padding-left: env(safe-area-inset-left); }

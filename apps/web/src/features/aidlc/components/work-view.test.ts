@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { both, html } from "./render.test-util";
 import { WorkBody } from "./work-view";
+import type { RailRole } from "../role-rail";
 
 // See the work, the Software Engineer view (PRD 12.11, 0.59): real events only, text only, plain empty states.
 const T = Date.UTC(2026, 11, 18, 8, 0, 0);
@@ -11,8 +12,12 @@ const ev = (e: Partial<RunEvent> & Pick<RunEvent, "actor" | "kind">): RunEvent =
   ({ v: 4, run: 1, seq: ++seq, at: T + seq * 1000, source: "agent", basis: "evidence", title: "", text: "", policyVersion: "p", ...e }) as RunEvent;
 const limits = { ci: { used: 1, max: 2 }, rework: { used: 1, max: 2 }, replan: { used: 0, max: 1 } };
 const steps = [{ key: "request", state: "done" }, { key: "plan", state: "done" }, { key: "planApproval", state: "done" }, { key: "build", state: "current" }, { key: "finalApproval", state: "todo" }, { key: "added", state: "todo" }] as const;
-const body = (events: RunEvent[], o: { practice?: boolean; live?: boolean; summary?: boolean } = {}) =>
-  h(WorkBody, { actor: "Builder", events, steps, limits, practice: o.practice ?? false, live: o.live ?? false, now: T + 60_000, summary: o.summary ?? false, onSummary: () => {} });
+const rail: RailRole[] = [
+  { agent: "BusinessAnalyst", state: "skipped" }, { agent: "Planner", state: "done" }, { agent: "Architect", state: "skipped" }, { agent: "Designer", state: "done" },
+  { agent: "TestAutomation", state: "done" }, { agent: "Builder", state: "now", task: 3, of: 5 }, { agent: "Security", state: "next" }, { agent: "QA", state: "later" },
+];
+const body = (events: RunEvent[], o: { practice?: boolean; live?: boolean; summary?: boolean; rail?: RailRole[]; gate?: "g1" | "g2" } = {}) =>
+  h(WorkBody, { actor: "Builder", events, steps, limits, practice: o.practice ?? false, live: o.live ?? false, now: T + 60_000, summary: o.summary ?? false, onSummary: () => {}, rail: o.rail ?? rail, gate: o.gate ?? null });
 
 describe("Summary only and the dock (PRD 12.11, curation: no slider, no speed control)", () => {
   const tasks = [{ title: "Read the list", done: true }, { title: "Add the button", done: false }, { title: "Write tests", done: false }];
@@ -25,7 +30,7 @@ describe("Summary only and the dock (PRD 12.11, curation: no slider, no speed co
     expect(en).toMatch(/data-slot="work-heading" tabindex="-1"/);
     expect(en).toContain("The Software Engineer is on task 2 of 3: Add the button.");
     expect(id).toContain("tugas 2 dari 3");
-    expect(en.match(/data-slot="work-step"/g)).toHaveLength(6);
+    expect(en.match(/data-slot="role-node"/g)).toHaveLength(8);
     expect(en).not.toContain('data-slot="work-tab"');
     expect(en).not.toContain("Terminal");
     const full = html(body(events, { live: true }));
@@ -57,10 +62,9 @@ describe("See the work: the Software Engineer view", () => {
     // Polish against mockup B: plain headline, a solid role-coloured avatar, labelled stage pills, file tabs, "Line n".
     expect(en).toContain("Code and self-tests pushed");
     expect(en).not.toContain("(effort medium)");
-    expect(en).toMatch(/data-slot="work-avatar"[^>]*bg-cat-teal[^>]*>SE</);
-    expect(en.match(/data-slot="work-step"/g)).toHaveLength(6);
-    expect(en).toContain("Build and check · building");
-    expect(en).toMatch(/data-state="done"[^>]*><span aria-hidden="true">✓<\/span> ?Request/);
+    expect(en).toMatch(/data-slot="work-avatar"[^>]*bg-cat-teal[^>]*><span data-slot="role-glyph" data-role="Builder"/);
+    expect(en.match(/data-slot="role-node"/g)).toHaveLength(8);
+    expect(en).not.toContain('data-slot="work-step"');
     expect(en).not.toContain("plain-stepper");
     expect(en).toContain("task list shows here once the System Analyst writes it.");
     // The latest logged list: done ones ticked, the first undone one current, "n of m".
@@ -73,7 +77,6 @@ describe("See the work: the Software Engineer view", () => {
     expect(listed.en).not.toContain("task list shows here once");
     // A skipped step says so in words, not only to screen readers; the rail follows the step list's length.
     const skipped = html(h(WorkBody, { actor: "Builder", events, steps: steps.map((s) => (s.key === "plan" ? { ...s, state: "skipped" as const } : s)), limits, practice: false, live: false, now: T, summary: false, onSummary: () => {} }));
-    expect(skipped).toContain("Plan · skipped");
     // Light path (design, first real run): no plan is ever written, so Steps says so instead of waiting for one.
     expect(skipped).toContain("Light path: there is no written plan. The Software Engineer works from the request.");
     expect(skipped).not.toContain("once the System Analyst writes it");
@@ -135,6 +138,39 @@ describe("See the work: the Software Engineer view", () => {
     expect(en).toMatch(/<p class="[^"]*text-code-mute[^"]*">1 problem<\/p>/);
     // The caption sits in the editor's header beside the tabs, not under the code.
     expect(en).toMatch(/data-slot="work-tab"[\s\S]*?Animation of a real edit[\s\S]*?data-line=/);
+  });
+
+  it("the role rail replaces the stage pills: every role in order with its icon and state (PRD 0.66, 0.69)", () => {
+    seq = 0;
+    const { en, id } = both(body([], { live: true }));
+    expect(en).toMatch(/<ol aria-label="Who works on this request, in order"/);
+    const nodes = [...en.matchAll(/data-slot="role-node" data-agent="(\w+)" data-state="(\w+)"/g)].map((m) => `${m[1]}:${m[2]}`);
+    expect(nodes).toEqual(rail.map((r) => `${r.agent}:${r.state}`));
+    // Words under each circle: the done roles' own wording, the task count, Next, Later, Not needed.
+    expect(en).toMatch(/data-agent="Planner"[\s\S]*?System Analyst[\s\S]*?Plan written/);
+    expect(en).toMatch(/data-agent="Builder"[\s\S]*?Software Engineer[\s\S]*?Task 3 of 5/);
+    expect(en).toMatch(/data-agent="Security"[\s\S]*?Next/);
+    expect(en).toMatch(/data-agent="QA"[\s\S]*?Later/);
+    expect(en).toMatch(/data-agent="BusinessAnalyst"[\s\S]*?Not needed/);
+    expect(id).toContain("Tugas 3 dari 5");
+    // The one at work moves and carries its progress ring and the travelling dot; a done one has its green check.
+    expect(en).toMatch(/data-agent="Builder" data-state="now"[\s\S]*?data-role-move="loop"[\s\S]*?data-slot="role-ring"/);
+    expect(en).toMatch(/data-slot="role-spark"/);
+    expect(en).toMatch(/data-agent="Planner" data-state="done"[\s\S]*?data-role-move="once"[\s\S]*?data-slot="role-check"/);
+    expect(en).toMatch(/data-agent="BusinessAnalyst" data-state="skipped"[^>]*>[\s\S]*?border-dashed/);
+    // The header's avatar is the role's icon, moving while it works.
+    expect(en).toMatch(/data-slot="work-avatar"[\s\S]*?data-role-move="loop"/);
+  });
+
+  it("waiting at G1 or G2: the header says so and nothing moves (design, PRD 0.69)", () => {
+    seq = 0;
+    const still: RailRole[] = rail.map((r) => (r.state === "now" ? { agent: r.agent, state: "done" as const } : r));
+    const g2 = both(body([], { rail: still, gate: "g2" }));
+    expect(g2.en).toContain("Waiting for final approval");
+    expect(g2.en).not.toContain('data-role-move="loop"');
+    expect(g2.en).not.toContain("role-spark");
+    expect(html(body([], { rail: still, gate: "g1" }))).toContain("Waiting for plan approval");
+    expect(g2.id).toContain("Menunggu persetujuan akhir");
   });
 
   it("a file without a patch says so with its name; nothing yet says when it fills", () => {

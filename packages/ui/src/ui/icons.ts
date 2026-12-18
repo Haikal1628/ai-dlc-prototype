@@ -120,4 +120,13 @@ export {
   Menu01Icon as MenuIcon, // Open the navigation drawer (phone top bar)
   DragDropVerticalIcon as DragHandleIcon, // Drag a row to reorder it (SortableList's grip)
   CircleIcon as DotIcon, // Radio item indicator (filled with `fill-current`)
+  // The AI-DLC roles on See the work's role rail (PRD 0.66): one glyph per role, the same in the header's avatar.
+  Search01Icon as RoleBusinessAnalystIcon, // Business Analyst: a magnifier
+  File02Icon as RoleSystemAnalystIcon, // System Analyst: a document
+  Layers01Icon as RoleArchitectIcon, // Solution Architect: layers
+  PencilEdit02Icon as RoleDesignerIcon, // UI/UX Designer: a pen
+  FlaskConicalIcon as RoleTestAutomationIcon, // QA Automation Engineer: a flask
+  SourceCodeIcon as RoleEngineerIcon, // Software Engineer: </>
+  SecurityCheckIcon as RoleSecurityIcon, // Security Engineer: a shield
+  CheckListIcon as RoleQaIcon, // QA Engineer: a checklist
 } from "@hugeicons/core-free-icons";

@@ -40,7 +40,7 @@ describe("the Security Engineer's view (PRD 0.62)", () => {
     expect(en).not.toContain("Tech Lead");
     expect(id).toContain("Masih memeriksa");
     // Its avatar never reads like the Software Engineer's "SE" (mockup: SC); no Replay, it edits nothing.
-    expect(en).toMatch(/data-slot="work-avatar"[^>]*>SC</);
+    expect(en).toMatch(/data-slot="work-avatar"[^>]*><span data-slot="role-glyph" data-role="Security"/);
     expect(en).not.toContain("Replay");
   });
   it("a finished review: each finding above its file's diff with its fix, the list worst first, levels as text", () => {

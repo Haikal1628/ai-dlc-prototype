@@ -16,6 +16,8 @@ import { useAidlcWorkingNow } from "../use-aidlc";
 import { handoff, workingNow, type Handoff, type WorkingItem } from "../working-now";
 import { HandoffCard, WorkingNowStrip } from "./working-now";
 import { WorkBody } from "./work-view";
+import { roleRail } from "../role-rail";
+import { workTasks } from "../work-model";
 
 /**
  * See the work as a full-screen sheet (PRD 12.11), loaded on demand (next/dynamic, ssr: false) so no route's first load
@@ -43,6 +45,9 @@ export default function WorkDialog({ space, id, run, actor, practice, summary, o
   const loading = useDelayedFlag(!q.loaded && !error);
   const working = useAidlcWorkingNow();
   const items = useMemo(() => workingNow(working.data?.items ?? []), [working.data]);
+  // The role rail (PRD 0.66, 0.69): every role's state from the run, the one at work with its task count.
+  const rail = useMemo(() => { const tk = workTasks(events); return roleRail(run, tk ? { done: tk.done, total: tk.items.length } : null); }, [run, events]);
+  const gate = run.stage === "g1" ? "g1" : run.stage === "verified" ? "g2" : null;
   // The handoff (PRD 12.11): the watched agent's turn ended between two reads of this run.
   const [ho, setHo] = useState<Handoff | null>(null);
   const prev = useRef<{ run: RunState; actor: Agent } | null>(null);
@@ -73,7 +78,7 @@ export default function WorkDialog({ space, id, run, actor, practice, summary, o
               <div className="grid grid-cols-[16rem_minmax(0,1fr)] gap-4"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>
             </div>
           ))
-            : <div className={cn("grid min-h-0 transition-opacity duration-(--dur-fast)", ho && "opacity-55")}><WorkBody actor={actor} events={events} steps={plainSteps(run)} limits={limits(run)} practice={practice} live={live} now={now} summary={summary} onSummary={onSummary}
+            : <div className={cn("grid min-h-0 transition-opacity duration-(--dur-fast)", ho && "opacity-55")}><WorkBody actor={actor} events={events} steps={plainSteps(run)} rail={rail} gate={gate} limits={limits(run)} practice={practice} live={live} now={now} summary={summary} onSummary={onSummary}
               reading={{ title: run.title, requester, question: run.question, waitingFor }} /></div>}
         {ho && (
           // The card sits over the work it ends, which dims behind it (mockup see-the-work).
