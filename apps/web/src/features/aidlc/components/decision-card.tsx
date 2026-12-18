@@ -184,7 +184,7 @@ export function DecisionCard(p: DecisionCardProps) {
                 {overCap(cost.usd, cost.capUsd) && (
                   <span data-slot="over-cap" className="inline-flex items-start gap-1.5 text-body-sm text-degraded-ink">
                     <Icon icon={WarningIcon} size={14} className="mt-0.5 shrink-0" />
-                    <span><span className="font-medium">{t("cost.overCap", { cap: usd(cost.capUsd) })}</span>. {t("cost.overCapText", { spent: usd(cost.usd), cap: usd(cost.capUsd) })}</span>
+                    <span>{t("cost.overCapShort")}</span>
                   </span>
                 )}
               </span>

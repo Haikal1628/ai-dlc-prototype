@@ -78,11 +78,12 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
   it("PRD 0.64: past the cap the cost row says so in words with a warning icon, never a badge; the run still waits on G2", () => {
     const { en, id } = both(card(g2({ cost: { usd: 1.4, capUsd: 1 } })));
     expect(en).toContain("$1.40 of the $1.00 cap");
-    expect(en).toContain("Over the $1.00 cost cap");
-    expect(en).toContain("This run cost $1.40, over its $1.00 cost cap. It went on; the cap only warns.");
+    // Design follow-up: the row says the amounts once; the warning line is short.
+    expect(en).toContain("Over the cap. The run kept going; the cap only warns.");
+    expect(en).not.toContain("This run cost");
     expect(en).toMatch(/data-slot="over-cap"[^>]*class="[^"]*text-degraded-ink/);
     expect(en).toContain("Approve");
-    expect(id).toContain("Melewati batas biaya $1.00");
+    expect(id).toContain("Melewati batas. Run tetap jalan; batas ini hanya memberi peringatan.");
     // At the cap is not over it.
     expect(both(card(g2({ cost: { usd: 1, capUsd: 1 } }))).en).not.toContain("cost cap");
   });

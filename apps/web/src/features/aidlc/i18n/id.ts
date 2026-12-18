@@ -120,6 +120,7 @@ export const id: Record<keyof typeof en, string> = {
   "g2.costOf": "{spent} dari batas {cap}",
   "cost.overCap": "Melewati batas biaya {cap}",
   "cost.overCapText": "Biaya run ini {spent}, melewati batas biayanya {cap}. Run tetap jalan; batas ini hanya memberi peringatan.",
+  "cost.overCapShort": "Melewati batas. Run tetap jalan; batas ini hanya memberi peringatan.",
   "parked.happened": "Yang terjadi",
   "parked.now": "Sekarang",
   "parked.nowText": "Tidak ada yang masuk ke aplikasi. Pekerjaan sejauh ini disimpan.",
