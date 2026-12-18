@@ -12,13 +12,18 @@
  * explicit option raises them: --max-run-usd <n> (up to $50, recorded in the run's log), --max-turns <n>, --max-minutes <n>.
  *
  * G2 approved = merged and pushed: main goes to the project's `origin` right after the merge (owner, 17 Dec 2026).
+ *
+ * `--live` (and `pipeline`) also prints what each agent does while it works: every file it reads, writes or edits, every
+ * search and what it says (owner, 18 Dec 2026: "saya mau lihat prosesnya, bukan hanya notifikasi").
  */
 import { claudeAgents, claudeCli, cliVersion, raisedLimits } from "./claude";
 import { main } from "./cli";
 import { readProject } from "./project";
+import { activityLine } from "./store";
 
 main(process.argv.slice(2), async (project, opt) => {
   const version = await cliVersion(project);
   const cfg = await readProject(project);
-  return claudeAgents({ runner: claudeCli, model: opt.model || "sonnet", version, paths: cfg, limits: raisedLimits(opt) });
+  const watch = "live" in opt ? { onActivity: (actor: string, line: string) => console.log(activityLine(actor, line)) } : {};
+  return claudeAgents({ runner: claudeCli, model: opt.model || "sonnet", version, paths: cfg, limits: raisedLimits(opt), ...watch });
 }, { pushTo: "origin" });

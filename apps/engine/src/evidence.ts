@@ -22,6 +22,39 @@ export interface EvidenceFacts {
   security?: SecurityFinding[] | null;
   /** The Solution Architect's review, an opinion for G1 kept with the AI comments. */
   architectureReview?: string | null;
+  /** Where the Software Engineer says its change departs from the plan or design.md (`departures.md`); null: not reported. */
+  departures?: string[] | null;
+  /** The "Differs from the plan" section of the UI/UX Designer's design.md, when it wrote one. */
+  designDiffers?: string | null;
+}
+
+/** The engine's record of the Software Engineer's departures, beside the run's other files; the list again as data at its end. */
+export const DEPARTURES = "departures.md";
+export function departuresMarkdown(d: string[]): string {
+  return [
+    "# Departures from the plan",
+    "",
+    "The Software Engineer's own account of where its change does not do what the plan (spec.md, plan.md) or design.md says.",
+    "",
+    ...(d.length ? d.map((x) => `- ${x}`) : ["None reported: the change follows the plan and design.md, by the Software Engineer's account."]),
+    "",
+    `<!-- departures: ${JSON.stringify(d)} -->`,
+    "",
+  ].join("\n");
+}
+export function readDepartures(text: string): string[] | null {
+  const m = text.match(/<!-- departures: (.*) -->/);
+  try { const x: unknown = m ? JSON.parse(m[1]!) : null; return Array.isArray(x) ? x.filter((s): s is string => typeof s === "string") : null; } catch { return null; }
+}
+/** The design's "Differs from the plan" section, up to the next heading of the same or a higher level; null without one. */
+export function designDiffers(design: string): string | null {
+  const lines = design.split(/\r?\n/);
+  const at = lines.findIndex((l) => /^#{1,6}\s+differs from the plan\s*$/i.test(l.trim()));
+  if (at < 0) return null;
+  const level = lines[at]!.trim().match(/^#+/)![0].length;
+  const end = lines.findIndex((l, i) => i > at && /^#{1,6}\s/.test(l.trim()) && l.trim().match(/^#+/)![0].length <= level);
+  const body = lines.slice(at + 1, end < 0 ? undefined : end).join("\n").trim();
+  return body || null;
 }
 
 const list = (xs: string[], none: string) => (xs.length ? xs.map((x) => `- \`${x}\``).join("\n") : `- ${none}`);
@@ -57,6 +90,8 @@ export function evidenceMarkdown(r: RunState, f: EvidenceFacts): string {
     "Tests changed:",
     list(f.testsChanged, "none"),
     `Unit tests added or changed by the Builder: ${f.builderTests.length ? `yes (${f.builderTests.map((t) => `\`${t}\``).join(", ")})` : "**no**"}`,
+    "Departures from the plan or design.md (the Software Engineer's own account, `departures.md`):",
+    ...(f.departures == null ? ["- not reported"] : f.departures.length ? f.departures.map((x) => `- ${x}`) : ["- none reported"]),
     "",
     "## 5. QA verdict",
     qa ? `**${qa.verdict}**${qa.blockedBy ? ` (blocked by: ${qa.blockedBy})` : ""}` : "No verdict.",
@@ -84,6 +119,7 @@ export function evidenceMarkdown(r: RunState, f: EvidenceFacts): string {
     ...(sec?.some((x) => x.level === "Low") ? ["", "<details><summary>Security Engineer's Low findings (notes, not failures)</summary>", "",
       ...sec.filter((x) => x.level === "Low").map((x) => `- ${x.title}${x.file ? ` (\`${x.file}\`)` : ""}: ${x.advice}`), "", "</details>"] : []),
     ...(f.architectureReview ? ["", "<details><summary>Solution Architect's review (an opinion given before G1)</summary>", "", f.architectureReview.trim(), "", "</details>"] : []),
+    ...(f.designDiffers ? ["", "<details><summary>UI/UX Designer's suggestions that differ from the approved plan (not built unless listed as a departure)</summary>", "", f.designDiffers, "", "</details>"] : []),
     "",
   ].join("\n");
 }

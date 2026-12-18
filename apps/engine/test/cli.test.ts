@@ -2,7 +2,7 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { POLICY, buildReady, ciResult, intakeDone, newRun, triaged } from "@starterkit/shared/aidlc/run";
-import { describeRun, metricsText, pickOf, runCli } from "../src/cli";
+import { describeRun, metricsText, nextCommand, pickOf, runCli, viewer } from "../src/cli";
 import { stubAgents } from "../src/stub";
 import { computeMetrics } from "@starterkit/shared/aidlc/metrics";
 import { sh } from "../src/proc";
@@ -155,6 +155,30 @@ describe("engine CLI: what a person reads", () => {
     expect(out).toMatch(/Now: Parked: /);
     for (const line of ["What failed:", "Cause:", "Caused by: agent", "Impact:", "Attempts:", "Next:"]) expect(out).toContain(line);
     expect(describeRun(buildReady(triaged(intakeDone(newRun({ id: 5, title: "x", text: "y", requester: "Rina", at: T }), T), T), T, M))).not.toContain("What failed:");
+    // A parked run says who acts on it, once, beside the card's own "Next:".
+    expect(out.match(/^Decide with: parked 4 resume\|replan\|close --as <Name>:\w+ \(the [^)]+\)$/m)).not.toBeNull();
+    expect(out.match(/Next:/g)!.length).toBe(1);
+  });
+
+  test("a run waiting on a person names the command and the role, by the job name people see", () => {
+    const T = 1_800_000_000_000, M = { cost: 0.1, ms: 10 };
+    const r = buildReady(triaged(intakeDone(newRun({ id: 7, title: "x", text: "y", requester: "Rina", at: T }), T), T), T, M);
+    expect(nextCommand({ ...r, stage: "g1" })).toBe("g1 7 approve|change|reject --as <Name>:Owner (the Product Owner)");
+    expect(nextCommand({ ...r, stage: "verified" })).toBe("g2 7 approve|rework|reject --as <Name>:Approver (the Admin)");
+    expect(describeRun({ ...r, stage: "verified" })).toContain("Decide with: g2 7 approve|rework|reject --as <Name>:Approver (the Admin)");
+    // While agents or CI work, nobody needs to type anything.
+    expect(nextCommand(r)).toBeNull();
+    expect(describeRun(r)).not.toContain("Decide with:");
+  });
+
+  test("--as takes the role or its job name, in any case or spacing", () => {
+    for (const as of ["Dimas:Approver", "Dimas:Tech Lead", "Dimas:techlead", "Dimas:tech-lead"]) expect(viewer(as)).toEqual({ person: "Dimas", role: "Approver" });
+    expect(viewer("Rina:Product Owner")).toEqual({ person: "Rina", role: "Owner" });
+    expect(viewer("Ana:project admin")).toEqual({ person: "Ana", role: "Admin" });
+    // The G2 seat shows as "Admin" too (decision 31 revised): the role's id wins, so "Admin" is the Admin.
+    expect(viewer("Ana:Admin")).toEqual({ person: "Ana", role: "Admin" });
+    expect(() => viewer("Dimas:Boss")).toThrow(/Approver \(Admin\)/);
+    expect(() => viewer("Dimas")).toThrow(/Name:Role/);
   });
 });
 
@@ -172,6 +196,19 @@ describe("--live", () => {
     const line = liveLine({ v: 3, run: 1, seq: 5, at: Date.UTC(2026, 11, 17, 15, 36, 0), actor: "Builder", kind: "step", title: "Change ready", text: "Wrote src/a.js\nand tests", cost: 0.289, policyVersion: "p", source: "agent", basis: "narrative" } as never);
     expect(line).toContain("Builder");
     expect(line).toContain("Change ready ($0.29): Wrote src/a.js and tests");
+  });
+  test("activityLine puts an agent's own step in the same columns, marked with >", async () => {
+    const { activityLine, liveLine } = await import("../src/store");
+    const at = Date.UTC(2026, 11, 18, 2, 25, 30);
+    const a = activityLine("Builder", "Reading src/app.js", at);
+    const e = liveLine({ v: 3, run: 1, seq: 5, at, actor: "Builder", kind: "step", title: "Step started", policyVersion: "p", source: "system", basis: "evidence" } as never);
+    expect(a.endsWith("Builder        > Reading src/app.js")).toBe(true);
+    expect(a.slice(0, a.indexOf(">"))).toBe(e.slice(0, e.indexOf("Step started")));
+    // A block's further lines sit under its text, at the same column.
+    const b = activityLine("Builder", "Editing src/app.js\n- old\n+ new", at).split("\n");
+    expect(b.length).toBe(3);
+    expect(b[1]!.indexOf("- old")).toBe(b[0]!.indexOf("Editing"));
+    expect(b[2]!.trim()).toBe("+ new");
   });
   test("LiveRunStore prints each event it saves, after the save", async () => {
     const { LiveRunStore } = await import("../src/store");

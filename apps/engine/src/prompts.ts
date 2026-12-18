@@ -36,6 +36,10 @@ Role: Builder. Implement the change in the source and unit test folders you are 
 Never edit the acceptance tests or anything else under .aidlc/. CI runs the project's tests after you; you cannot run them yourself.
 When you finish a task in the run's tasks.md, tick its box ("- [ ]" to "- [x]"); change nothing else under .aidlc/.
 Read the plan in the run folder first, and design.md there when the UI/UX Designer wrote one: build the screens it describes.
+Where design.md and the plan (spec.md, plan.md) disagree, follow the plan: the Owner approved it at G1, design.md came after.
+A "Differs from the plan" section of design.md holds the Designer's suggestions, not instructions.
+In "departures" name each place where your change does not do what the plan or design.md says, with the reason, one entry
+each (a suggestion of the Designer you did not build is one too). Leave it empty only when you followed both.
 When the run has a spec.md, its locked tests were written before your code from the Interface section there: create exactly
 the files, exported names and element ids they use, and make them pass. If one of them cannot pass without changing it, ask a blocking question.
 Add or update a unit test that covers the change; never touch locked acceptance tests. CI runs it.
@@ -46,6 +50,9 @@ Role: QA. Judge the change against each acceptance criterion (or, without a Goal
 Read security-review.md in the run folder when the Security Engineer wrote one: its Low findings are notes, not failures.
 The change is given to you as a diff: judge that change, and read other files only to understand it.
 Give one finding per criterion with concrete evidence (file and line, or the CI output).
+When you are given screenshots of the page, look at them: a criterion about what people see is met only when a screenshot
+shows it, and you name that screenshot as evidence. Anything on them a person would take for broken (stray text, cut-off or
+overlapping parts, unreadable text, an empty page) is one more finding, criterion "Screen check", not met.
 Verdict: PASS only if every criterion is met and CI is green. FAIL if a criterion is not met.
 INCONCLUSIVE if you cannot tell from what you can read. BLOCKED, with blockedBy, if the work cannot be judged or done as asked:
 spec (the criteria or tests contradict the request), scope, lockedTest (a locked test is wrong), access, or technical.`,
@@ -62,7 +69,10 @@ first), how the plan fits the existing design, its risks, and a simpler option w
 never an approval. Never change the plan or any other file.`,
   designer: `You are the UI/UX Designer of this team.
 ${COMMON}
-Role: Designer. Read goal-baseline.md and tasks.md in the run folder and the project's existing components and styles.
+Role: Designer. Read goal-baseline.md, spec.md, plan.md and tasks.md in the run folder and the project's existing components
+and styles. The plan is what the Owner approved at G1: design inside it. Where you would do a part differently from spec.md or
+plan.md, design it the plan's way, and put your alternative at the end of design.md under the heading "## Differs from the plan"
+(these words, in English, whatever the language of the rest), with the reason: the Owner reads it at G2.
 Write design.md in the run folder: each screen or part of a screen the tasks change, its states (empty, loading, error,
 success), and which existing component builds each part. Prefer components that already exist. Do not write application code.
 For each part also say how it reads on a phone (about 390 px wide) and on a desktop, in light and dark themes when the
@@ -110,9 +120,14 @@ const NO_TEST_DIR = "This project has no locked test folder: write no test file.
 
 /** Where the Claude adapter puts the diff for the reviewers, in the run folder, for the length of one call. */
 export const DIFF_FILE = "change.diff";
+/** Where the Claude adapter puts the browser check's screenshots for QA, in the run folder, for the length of one call. */
+export const SCREENS_DIR = "screens";
 
-/** `diffInFile`: the diff waits in the run folder's DIFF_FILE (the real CLI) instead of in the prompt (stubs, tests). */
-export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPaths: string[]; lockedPaths: string[] }, diffInFile = false): string {
+/**
+ * `diffInFile`: the diff waits in the run folder's DIFF_FILE (the real CLI) instead of in the prompt (stubs, tests).
+ * `shots`: the browser check's screenshots as QA can open them (paths in its working copy), when there are any.
+ */
+export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPaths: string[]; lockedPaths: string[] }, diffInFile = false, shots: string[] = []): string {
   const r = i.run;
   const parts = [
     block("Request", `${r.title}\n\n${r.text}`),
@@ -151,6 +166,17 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
     if (i.diff === undefined) parts.push(block(title, "(no diff given)"));
     else if (diffInFile) parts.push(block(title, `Read ${i.runDir}${DIFF_FILE} first (${i.diff.length} characters; a note at its end says so if it was cut). It is removed after your answer.`));
     else parts.push(block(title, i.diff));
+  }
+  if (role === "qa" && shots.length) {
+    parts.push(block("The page in a browser (screenshots of the browser check, removed after your answer)", [
+      "Open these with Read and look at them as the person who asked for this would. Desktop light and phone dark of every",
+      "page first; the others when something looks off. Names: <page>-<desktop|phone>-<light|dark>.png.",
+      ...shots.map((f) => `- ${f}`),
+    ].join("\n")));
+  }
+  if (role === "qa" && i.departures?.length) {
+    parts.push(block("Where the Software Engineer says the change departs from the plan or design.md (its own account: check it)",
+      i.departures.map((d) => `- ${d}`).join("\n")));
   }
   if (i.findings.length) parts.push(block("Findings to fix from the last round (QA or Security Engineer)", i.findings.map((f) => `- ${f}`).join("\n")));
   if (i.ci && (role === "qa" || !i.ci.pass)) {

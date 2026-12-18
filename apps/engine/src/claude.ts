@@ -1,9 +1,9 @@
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { SEVERITIES, type Agent, type Question, type Severity } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, Finding, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
-import { sh, type Ran } from "./proc";
-import { DIFF_FILE, SYSTEM, taskPrompt, type PromptRole } from "./prompts";
+import { scrubbedEnv, sh, type Ran } from "./proc";
+import { DIFF_FILE, SCREENS_DIR, SYSTEM, taskPrompt, type PromptRole } from "./prompts";
 import { parseQa, QA_SCHEMA } from "./qa-schema";
 
 /**
@@ -18,7 +18,7 @@ import { parseQa, QA_SCHEMA } from "./qa-schema";
  * - `--max-turns` and a wall-clock timeout. No `--max-budget-usd` (PRD 0.64): the run's cost cap only warns.
  * Never `--bare` (it ignores a subscription sign-in), `--dangerously-skip-permissions` or the auto mode.
  */
-export type Runner = (args: string[], cwd: string, timeoutMs: number) => Promise<Ran>;
+export type Runner = (args: string[], cwd: string, timeoutMs: number, onLine?: (line: string) => void) => Promise<Ran>;
 /** The real CLI. Only scripts the owner starts use it; engine tests never do (`test/boundaries.test.ts`). */
 /**
  * The CLI's executable. npm on Windows installs `claude.cmd`, a batch file that passes `%*` on: it breaks an argument
@@ -30,7 +30,7 @@ export function cliPath(found: string): string {
   return existsSync(exe) ? exe : found;
 }
 const bin = () => cliPath(Bun.which("claude") ?? "claude");
-export const claudeCli: Runner = (args, cwd, timeoutMs) => sh([bin(), ...args], cwd, timeoutMs);
+export const claudeCli: Runner = (args, cwd, timeoutMs, onLine) => sh([bin(), ...args], cwd, timeoutMs, scrubbedEnv(), onLine);
 /** `claude --version`, e.g. "2.1.348". */
 export async function cliVersion(cwd: string): Promise<string> {
   const v = await sh([bin(), "--version"], cwd, 30_000);
@@ -73,7 +73,7 @@ const QUESTION = {
 };
 const WORK_SCHEMA = {
   type: "object", additionalProperties: false, required: ["summary"],
-  properties: { summary: { type: "string" }, question: QUESTION, defaults: { type: "array", items: { type: "string" } } },
+  properties: { summary: { type: "string" }, question: QUESTION, defaults: { type: "array", items: { type: "string" } }, departures: { type: "array", items: { type: "string" } } },
 };
 
 const SECURITY_SCHEMA = {
@@ -111,6 +111,13 @@ export interface ClaudeOptions {
   noLimits?: boolean;
   /** Raised turn and time limits for every call (`raisedLimits`): each role keeps the higher of its own and these. */
   limits?: { turns?: number; minutes?: number };
+  /**
+   * Each thing an agent does, as it does it (`--live`: the owner watches the agents work, 18 Dec 2026). When set, the call
+   * streams (`--output-format stream-json --verbose`) and every tool use, result or message becomes one block through
+   * `agentWatcher` (a header line, then the content: an edit's lines, the start of a written file);
+   * the answer is still the last line, the same result object `json` gives. Unset: one `json` answer at the end.
+   */
+  onActivity?: (actor: Agent, line: string) => void;
 }
 
 /**
@@ -127,6 +134,93 @@ export function raisedLimits(opt: Record<string, string | undefined>): { turns?:
     out[key] = n;
   }
   return out;
+}
+
+const oneLine = (s: string, max: number) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > max ? `${t.slice(0, max - 3)}...` : t; };
+/** A path as the agent's working copy names it: relative and with forward slashes, or as given when it lies outside. */
+function rel(dir: string, p: unknown): string {
+  if (typeof p !== "string" || !p) return "";
+  const r = path.relative(dir, p).replace(/\\/g, "/");
+  return !r ? "." : r.startsWith("..") || path.isAbsolute(r) ? p.replace(/\\/g, "/") : r;
+}
+const lineCount = (s: unknown) => (typeof s === "string" ? s.split("\n").length - (s.endsWith("\n") ? 1 : 0) : 0);
+/** A line of code kept as written (its spaces too), only cut when it is long. */
+const cut = (l: string, max: number) => (l.length > max ? `${l.slice(0, max - 3)}...` : l);
+const linesOf = (s: unknown) => (typeof s === "string" ? s.replace(/\r/g, "").replace(/\n$/, "").split("\n") : []);
+/** At most `max` lines of `lines`, each with `mark` in front, and how many were left out. */
+function shown(lines: string[], mark: string, max: number): string[] {
+  const out = lines.slice(0, max).map((l) => `${mark}${l}`);
+  if (lines.length > max) out.push(`… ${lines.length - max} more line${lines.length - max === 1 ? "" : "s"}`);
+  return out;
+}
+/** How much of an agent's work shows on screen: enough to follow it, not whole files. */
+export const SHOW = { editLines: 40, writeLines: 30, textLines: 15, resultLines: 5 } as const;
+
+/** A tool call as the screen shows it: a header line and, for a change, the change itself (- removed, + added). */
+function toolBlock(name: string, x: Record<string, unknown>, dir: string): string {
+  const file = rel(dir, x.file_path), where = x.path ? ` in ${rel(dir, x.path)}` : "";
+  if (name === "Read") return `Reading ${file}${typeof x.offset === "number" ? ` from line ${x.offset}` : ""}`;
+  if (name === "Write") {
+    const n = lineCount(x.content);
+    return [`Writing ${file} (${n} line${n === 1 ? "" : "s"})`, ...shown(linesOf(x.content), "+ ", SHOW.writeLines)].join("\n");
+  }
+  if (name === "Edit") {
+    const a = linesOf(x.old_string), b = linesOf(x.new_string);
+    const head = `Editing ${file} (${a.length} line${a.length === 1 ? "" : "s"} replaced by ${b.length}${x.replace_all === true ? ", every occurrence" : ""})`;
+    return [head, ...shown(a, "- ", SHOW.editLines), ...shown(b, "+ ", SHOW.editLines)].join("\n");
+  }
+  if (name === "Glob") return `Listing files ${oneLine(String(x.pattern ?? ""), 80)}${where}`;
+  if (name === "Grep") return `Searching for "${oneLine(String(x.pattern ?? ""), 80)}"${where}`;
+  if (name === "StructuredOutput") return ["Handing in the answer", ...shown(linesOf(JSON.stringify(x, null, 1)).map((l) => l.trim()).filter((l) => l && l !== "{" && l !== "}"), "", SHOW.textLines)].join("\n");
+  return `Using ${name}`;
+}
+const textOf = (c: unknown) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p) => (p && typeof p === "object" && typeof (p as { text?: unknown }).text === "string" ? (p as { text: string }).text : "")).join("\n") : JSON.stringify(c ?? ""));
+/** What a tool answered, in one or a few lines: how much was read, what a search found. Silent for a change that went through. */
+function resultBlock(name: string, content: unknown): string | null {
+  const lines = linesOf(textOf(content)).filter((l) => l.trim());
+  const image = Array.isArray(content) && content.some((p) => p && typeof p === "object" && (p as { type?: unknown }).type === "image");
+  if (name === "Read") return image ? "  ⎿ Viewed the image" : `  ⎿ Read ${lines.length} line${lines.length === 1 ? "" : "s"}`;
+  if (name === "Glob" || name === "Grep") {
+    if (!lines.length || /^No (files|matches) found/i.test(lines[0]!)) return "  ⎿ Nothing found";
+    return [`  ⎿ ${lines.length} result${lines.length === 1 ? "" : "s"}`, ...shown(lines.map((l) => cut(l, 160)), "    ", SHOW.resultLines)].join("\n");
+  }
+  return null;
+}
+
+/**
+ * Reads an agent's `stream-json` lines as they come and turns each into screen blocks (owner, 18 Dec 2026: "the process
+ * as Claude Code shows it, for every agent"): every tool call with its content (an edit's removed and added lines, the
+ * start of a written file), what each read or search gave back, what the agent says and thinks, and each tool call that
+ * was refused or failed. A block's first line says what happens; the lines under it show it. Not JSON, or nothing to show:
+ * no block. One watcher per agent call: it remembers which tool each answer belongs to.
+ */
+export function agentWatcher(dir: string): (line: string) => string[] {
+  const tools = new Map<string, string>();
+  return (line) => {
+    let j: { type?: string; message?: { content?: unknown } };
+    try { j = JSON.parse(line); } catch { return []; }
+    const content = Array.isArray(j?.message?.content) ? (j.message!.content as Record<string, unknown>[]) : [];
+    if (j.type === "assistant") {
+      return content.flatMap((c) => {
+        if (c.type === "tool_use") {
+          if (typeof c.id === "string") tools.set(c.id, String(c.name));
+          return [toolBlock(String(c.name), (c.input ?? {}) as Record<string, unknown>, dir)];
+        }
+        if (c.type === "text" && typeof c.text === "string" && c.text.trim()) return [["Says:", ...shown(linesOf(c.text.trim()), "  ", SHOW.textLines)].join("\n")];
+        if (c.type === "thinking" && typeof c.thinking === "string" && c.thinking.trim()) return [["Thinking:", ...shown(linesOf(c.thinking.trim()), "  ", SHOW.textLines)].join("\n")];
+        return [];
+      });
+    }
+    if (j.type === "user") {
+      return content.flatMap((c) => {
+        if (c.type !== "tool_result") return [];
+        if (c.is_error === true) return [`  ⎿ Refused or failed: ${oneLine(textOf(c.content), 200)}`];
+        const r = resultBlock(tools.get(String(c.tool_use_id)) ?? "", c.content);
+        return r ? [r] : [];
+      });
+    }
+    return [];
+  };
 }
 interface Called { ok: boolean; cost: number; ms: number; structured: unknown; message: string; effort: string }
 
@@ -156,10 +250,14 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     // and a diff alone can pass that. Removed after the call, before the gate looks at what the agent changed.
     const diffFile = i.diff !== undefined ? path.join(i.dir, i.runDir, DIFF_FILE) : null;
     if (diffFile) writeFileSync(diffFile, i.diff!);
+    // The screenshots too: the agent's file tools reach only its working copy, so they wait in the run folder for the call.
+    const shotDir = i.screens?.length ? path.join(i.dir, i.runDir, SCREENS_DIR) : null;
+    const shots = shotDir ? i.screens!.map((f) => `${i.runDir}${SCREENS_DIR}/${path.basename(f)}`) : [];
+    if (shotDir) { mkdirSync(shotDir, { recursive: true }); for (const f of i.screens!) copyFileSync(f, path.join(shotDir, path.basename(f))); }
     const args = [
-      "-p", taskPrompt(role, i, paths, !!diffFile),
+      "-p", taskPrompt(role, i, paths, !!diffFile, shots),
       "--append-system-prompt", SYSTEM[role],
-      "--output-format", "json", "--json-schema", JSON.stringify(schema),
+      ...(o.onActivity ? ["--output-format", "stream-json", "--verbose"] : ["--output-format", "json"]), "--json-schema", JSON.stringify(schema),
       "--model", o.model, "--effort", effort,
       ...(o.noLimits ? [] : ["--max-turns", String(l.turns)]),
       "--tools", TOOLS[role], "--allowedTools", TOOLS[role],
@@ -168,9 +266,12 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     ];
     let r: Ran;
     try {
-      r = await o.runner(args, i.dir, o.noLimits ? 0 : l.minutes * 60_000);
+      const watch = o.onActivity;
+      const see = watch ? agentWatcher(i.dir) : null;
+      r = await o.runner(args, i.dir, o.noLimits ? 0 : l.minutes * 60_000, watch && see ? (line) => { for (const a of see(line)) watch(ACTOR[role], a); } : undefined);
     } finally {
       if (diffFile) rmSync(diffFile, { force: true });
+      if (shotDir) rmSync(shotDir, { recursive: true, force: true });
     }
     const j = parseOut(r);
     const message = typeof j?.result === "string" && j.result ? j.result : r.out.trim().slice(-500) || `exit ${r.exit}`;
@@ -181,8 +282,9 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     if (!c.ok || !c.structured || typeof c.structured !== "object") throw new Error(`${ACTOR[role]} run ended without an answer: ${c.message}`);
     const s = c.structured as Record<string, unknown>;
     const question = asQuestion(s.question);
-    const defaults = Array.isArray(s.defaults) ? s.defaults.filter((d): d is string => typeof d === "string") : [];
-    return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, ...(question ? { question } : {}), ...(role === "planner" ? { defaults } : {}) };
+    const strings = (x: unknown) => (Array.isArray(x) ? x.filter((d): d is string => typeof d === "string" && d.trim() !== "") : []);
+    const defaults = strings(s.defaults), departures = strings(s.departures);
+    return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, ...(question ? { question } : {}), ...(role === "planner" ? { defaults } : {}), ...(role === "builder" ? { departures } : {}) };
   }
   const label = (role: Role) => `${o.model} via Claude Code ${o.version}, ${TOOLS[role]}`;
   const step = (role: "analyst" | "architect" | "designer" | "testAutomation") => async (i: AgentInput): Promise<WorkOut> => {

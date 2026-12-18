@@ -9,11 +9,12 @@ import {
   kill, lockedTestsNamed, mergeConflicted, newRun, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
   designReady, hasScreenTask, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
-import type { AgentInput, Agents, PlannerOut, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
+import type { AgentInput, Agents, BuilderOut, PlannerOut, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
 import { ROLE_FN, rolesOf } from "./agents";
+import { lastShots, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
 import { runCi } from "./ci";
 import { evidenceOf } from "@starterkit/shared/aidlc/evidence";
-import { evidenceMarkdown, type EvidenceFacts } from "./evidence";
+import { DEPARTURES, departuresMarkdown, designDiffers, evidenceMarkdown, readDepartures, type EvidenceFacts } from "./evidence";
 import { apply, gate, type GateRole } from "./gate";
 import { patchesOf } from "./patch";
 import { git, head, ORCHESTRATOR } from "./git";
@@ -80,6 +81,8 @@ export interface EngineOptions {
    * logs "Over the cost cap" once and the run goes on. Not given: no check.
    */
   runCapUsd?: (r: RunState) => Promise<number>;
+  /** The browser check after green CI, for a project whose `.aidlc/project.json` names a `browser.entry`; the real tool by default. */
+  browserCheck?: BrowserCheck;
 }
 /** A run being worked on: its record, the events not saved yet, and the seq it was read at; `relock`: lock new tests after the save. */
 interface State extends EngineRecord { pending: RunEvent[]; readSeq: number; fresh: boolean }
@@ -107,7 +110,7 @@ export class Engine {
   private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd">;
   private readonly store: RunStore<CiRun, QaOut>;
   constructor(o: EngineOptions) {
-    this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, killFile: path.join(o.home, "KILL"), ...o };
+    this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, killFile: path.join(o.home, "KILL"), browserCheck: realBrowserCheck, ...o };
     mkdirSync(o.home, { recursive: true });
     this.store = o.store ?? new FileRunStore(path.join(o.home, "runs"));
     const can = rolesOf(o.agents), missing = (o.roles ?? []).filter((r) => !can.includes(r));
@@ -259,30 +262,40 @@ export class Engine {
     }
     if (r.stage === "intake") s.run = intakeDone(r, now);
     else if (r.stage === "triage") s.run = triaged(r, now);
-    else if (r.stage === "ci") await this.ci(s, now);
+    else if (r.stage === "ci") await this.ci(s);
     else if (r.stage === "planning" || r.stage === "building" || r.stage === "qa") {
-      await this.agentStep(s, now);
+      await this.agentStep(s);
       // PRD 0.64: past the run's cap the run goes on; the log says so once (the worker tells the Owner and Admin).
-      if (this.o.runCapUsd) s.run = costOverCap(s.run, await this.o.runCapUsd(s.run), now);
+      // Stamped after the step's own lines, so the log reads in time order.
+      if (this.o.runCapUsd) s.run = costOverCap(s.run, await this.o.runCapUsd(s.run), this.o.now());
     } else return { run: r, more: false };
     await this.save(s, s.run.log.at(-1)?.title ?? s.run.stage);
     if (s.relock) await this.relock(s);
     return { run: s.run, more: true };
   }
 
-  private async ci(s: State, now: number) {
+  private async ci(s: State) {
     const cfg = await readProject(this.o.dir);
     const ci = await runCi(this.o.dir, cfg);
+    // The page as a person sees it, only once the tests are green: a red round already goes back to the Software Engineer.
+    if (ci.pass && cfg.browser) {
+      const b = await this.o.browserCheck(this.o.dir, cfg.browser.entry, screensDir(this.o.home, s.run.id));
+      ci.commands.push(b.command);
+      ci.ms += b.command.ms;
+      ci.pass = b.pass;
+    }
     this.sync(s);
     for (const c of ci.commands) this.push(s, "CI", "command", `Ran ${c.command}`, c.tail.slice(-2000), { command: c.command, exit: c.exit, ms: c.ms });
+    // The result is stamped after the lines that say what ran, so the log reads in time order (not when the step began).
+    const done = this.o.now();
     s.lastCi = ci;
     if (ci.pass && s.run.roles?.includes("Security")) {
       // The Security Engineer's trigger (PRD §4.5.1): the run's diff touches a high-risk path, read after green CI.
       const list = this.o.highRiskPaths ?? cfg.highRiskPaths;
       const changed = (await git(this.o.dir, "diff", "--name-only", `${s.base}..HEAD`)).out.trim().split(/\r?\n/).filter((f) => f && !f.startsWith(".aidlc/"));
-      s.run = rosterUpdate(s.run, "Security", changed.some((f) => touchesHighRisk(f, list)), now);
+      s.run = rosterUpdate(s.run, "Security", changed.some((f) => touchesHighRisk(f, list)), done);
     }
-    s.run = ciResult(s.run, ci.pass, now, ci.ms, this.o.policy);
+    s.run = ciResult(s.run, ci.pass, done, ci.ms, this.o.policy);
   }
 
   /**
@@ -319,7 +332,7 @@ export class Engine {
     s.handed = null;
   }
 
-  private async agentStep(s: State, now: number) {
+  private async agentStep(s: State) {
     // A run the app created records no models; the agents doing its work name theirs (evidence bundle, event lines).
     s.run = withModels(s.run, this.o.agents.models);
     const r = s.run, cfg = await readProject(this.o.dir);
@@ -335,6 +348,10 @@ export class Engine {
     this.push(s, "Orchestrator", "step", "Step started", `${actor}, attempt ${attempt}.`);
     await this.save(s, `${actor} started`);
     const input: AgentInput = { run: r, dir: this.o.dir, runDir: runDir(r.id), attempt, findings: s.findings, ci: s.lastCi };
+    // QA looks at the page itself: the screenshots of the last browser check, when the project has one.
+    if (actor === "QA") { const shots = lastShots(this.o.home, r.id); if (shots.length) input.screens = shots; }
+    // QA checks the Software Engineer's own account of where it left the plan or the design.
+    if (actor === "QA") { const d = this.departures(r.id); if (d?.length) input.departures = d; }
     // The two reviewers read the change itself, not a guess of which files moved: the code diff since the run's base.
     if (actor === "Security" || actor === "QA") {
       const d = (await git(this.o.dir, "diff", "--no-color", `${s.base}..HEAD`, "--", ".", ":(exclude).aidlc")).out;
@@ -342,14 +359,17 @@ export class Engine {
     }
     const t0 = performance.now();
     let out: AgentOut;
+    let done: number;
     try {
       out = await this.call(actor, input);
       s.open = null;
+      done = this.o.now();
     } catch (e) {
       s.open = null;
+      done = this.o.now();
       const g = await gate(this.o.dir, { role: "qa", runId: r.id, cfg, base, killFile: this.killFile });
       void g; // undo whatever the agent left
-      s.run = gateFailed(r, `The ${actor} failed to run: ${(e as Error).message}`, now);
+      s.run = gateFailed(r, `The ${actor} failed to run: ${(e as Error).message}`, done);
       return;
     }
     if (out.effort) (s.effort ??= {})[actor] = out.effort;
@@ -357,29 +377,31 @@ export class Engine {
     if ("question" in out && out.question && actor !== "QA" && actor !== "Security") {
       await git(this.o.dir, "reset", "-q", "--hard", base);
       await git(this.o.dir, "clean", "-q", "-fd");
-      s.run = askQuestion(r, actor, out.question, now, meter);
+      s.run = askQuestion(r, actor, out.question, done, meter);
       return;
     }
     const g = await gate(this.o.dir, { role, runId: r.id, cfg, base, killFile: this.killFile });
     this.sync(s);
     this.push(s, "Orchestrator", "gate", g.ok ? "Gate passed" : "Gate refused", g.ok ? `${g.files.length} files, ${g.lines} lines.` : g.reason);
-    if (!g.ok) { s.run = gateFailed(r, g.reason, now, meter, actor); return; }
+    if (!g.ok) { s.run = gateFailed(r, g.reason, done, meter, actor); return; }
     // PRD 0.59: each edit carries its redacted, capped diff where it may be shown (src/patch.ts), for See the work.
     for (const p of await patchesOf(this.o.dir, base, g.files, cfg, { runId: r.id, actor })) this.push(s, actor, "edit", `Edited ${p.file}`, "", p);
     if (actor === "Planner" || actor === "Builder") await this.logTasks(s);
+    // The step's result follows the gate's lines in the log, so it takes the time after them.
+    done = this.o.now();
     s.handed = { agent: actor, files: g.files };
     if (actor === "Planner") {
       const defaults = "defaults" in out ? out.defaults ?? [] : [];
       const tasks = this.file(r.id, ARTIFACTS.tasks);
       // The UI/UX Designer's trigger, read from the plan the Owner approves at G1 (PRD §4.5.1).
-      const planned = r.replanning ? r : rosterUpdate(r, "Designer", existsSync(tasks) && hasScreenTask(readFileSync(tasks, "utf8")), now);
-      s.run = planReady(planned, now, meter, defaults);
-      s.run = lockedTestsNamed(s.run, await this.lockedNamed(cfg, base, g.files, defaults), now);
-    } else if (actor === "BusinessAnalyst") s.run = requirementsReady(r, now, meter);
-    else if (actor === "Architect") s.run = reviewReady(r, now, meter);
-    else if (actor === "Designer") s.run = designReady(r, now, meter);
+      const planned = r.replanning ? r : rosterUpdate(r, "Designer", existsSync(tasks) && hasScreenTask(readFileSync(tasks, "utf8")), done);
+      s.run = planReady(planned, done, meter, defaults);
+      s.run = lockedTestsNamed(s.run, await this.lockedNamed(cfg, base, g.files, defaults), done);
+    } else if (actor === "BusinessAnalyst") s.run = requirementsReady(r, done, meter);
+    else if (actor === "Architect") s.run = reviewReady(r, done, meter);
+    else if (actor === "Designer") s.run = designReady(r, done, meter);
     else if (actor === "TestAutomation") {
-      s.run = testsReady(r, now, meter);
+      s.run = testsReady(r, done, meter);
       s.relock = true;
     } else if (actor === "Security") {
       const sec = (out as SecurityOut).findings;
@@ -389,7 +411,7 @@ export class Engine {
       const counts = Object.fromEntries(SEVERITIES.map((l) => [l, sec.filter((x) => x.level === l).length])) as Record<(typeof SEVERITIES)[number], number>;
       const open = sec.filter((x) => x.level !== "Low");
       if (open.length) s.findings = open.map((x) => `Security ${x.level}: ${x.title}${x.file ? ` (${x.file})` : ""}. ${x.advice}`);
-      s.run = securityResult(r, counts, now, meter, this.o.policy, sec);
+      s.run = securityResult(r, counts, done, meter, this.o.policy, sec);
     } else if (actor === "Builder") {
       // Triage layer 2 (PRD §5.2): a light change that touches a high-risk path or is too big moves up to the full path.
       const why = rerouteReason(r, g.files, g.lines, this.o.highRiskPaths ?? cfg.highRiskPaths, this.o.policy);
@@ -401,15 +423,21 @@ export class Engine {
         const patch = (await git(this.o.dir, "diff", "--cached", "--binary", "--no-renames", base)).out;
         await git(this.o.dir, "reset", "-q", "--hard", base);
         await git(this.o.dir, "clean", "-q", "-fd");
-        s.run = rerouteToFull(r, why, now, meter, undefined, { files, sha256: createHash("sha256").update(patch).digest("hex") });
-      } else s.run = buildReady(r, now, meter);
+        s.run = rerouteToFull(r, why, done, meter, undefined, { files, sha256: createHash("sha256").update(patch).digest("hex") });
+      } else {
+        // The Builder's account of where it left the plan or design.md: written by the engine, read by QA and at G2.
+        const file = `${runDir(r.id)}${DEPARTURES}`;
+        writeFileSync(path.join(this.o.dir, file), departuresMarkdown((out as BuilderOut).departures ?? []));
+        s.handed = { agent: actor, files: [...g.files, file] };
+        s.run = buildReady(r, done, meter);
+      }
     } else {
       const qa = out as QaOut;
       s.lastQa = qa;
       s.findings = qa.findings.filter((x) => !x.met).map((x) => `${x.criterion}: ${x.evidence}`);
       writeFileSync(this.file(r.id, ARTIFACTS.qaVerdict), `${JSON.stringify({ verdict: qa.verdict, blockedBy: qa.blockedBy ?? null, findings: qa.findings }, null, 2)}\n`);
       s.handed = { agent: actor, files: [`${runDir(r.id)}${ARTIFACTS.qaVerdict}`] };
-      s.run = qaResult(r, qa.verdict, now, meter, this.o.policy, qa.blockedBy, qa.note);
+      s.run = qaResult(r, qa.verdict, done, meter, this.o.policy, qa.blockedBy, qa.note);
       if (s.run.stage === "verified") {
         s.run = withReviewSha(s.run, base); // G2 is bound to the commit QA judged
         // The G2 facts go on the Verified PR event before the log is exported (PRD §12.13 item 2), so the bundle's
@@ -487,7 +515,14 @@ export class Engine {
       qa: s.lastQa,
       security: this.readSecurity(s.run.id),
       architectureReview: existsSync(this.file(s.run.id, ARTIFACTS.architectureReview)) ? readFileSync(this.file(s.run.id, ARTIFACTS.architectureReview), "utf8") : null,
+      departures: this.departures(s.run.id),
+      designDiffers: existsSync(this.file(s.run.id, ARTIFACTS.design)) ? designDiffers(readFileSync(this.file(s.run.id, ARTIFACTS.design), "utf8")) : null,
     };
+  }
+  /** The Software Engineer's last departures as the engine wrote them beside the run; null when none was written. */
+  private departures(id: number): string[] | null {
+    const f = this.file(id, DEPARTURES);
+    return existsSync(f) ? readDepartures(readFileSync(f, "utf8")) : null;
   }
   /** The Security Engineer's last findings as written beside the run, or null when it did not review this run. */
   private readSecurity(id: number): SecurityFinding[] | null {

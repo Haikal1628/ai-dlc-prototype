@@ -23,6 +23,8 @@ import type { Agents } from "./agents";
 import { CAP_RANGE_CENTS, DEFAULT_CAPS } from "@starterkit/shared/aidlc/caps";
 import { stubAgents } from "./stub";
 
+/** The three roles with the job name people see on screen: G2 waits on "the Tech Lead", who acts as Approver. */
+const ROLE_HELP = ROLES.map((r) => `${r} (${actorName(r)})`).join(", ");
 const USAGE = `Usage: bun apps/engine/src/cli.ts <command> --project <dir> [--home <dir>] [--as Name:Role] [--reason text]
 Commands:
   sample [--kind app]                      create the sample project (or the tasks app) in --project
@@ -39,7 +41,7 @@ Commands:
   kill                                     stop every active run (an Admin)
   fleet advance|summary|kill               every project of a fleet: --fleet <home> --projects a=dir,b=dir [--cap n]
   fleet submit|show|g1|g2|answer|parked <project> ...   one run of one fleet project
---as takes Name:Role, Role one of ${ROLES.join(", ")}.
+--as takes Name:Role, Role one of ${ROLE_HELP}; the job name works too (Dimas:"Tech Lead").
 --roles all|${CONDITIONAL_AGENTS.join(",")} lets new runs call the conditional agents (PRD 4.5); none by default.
 --live prints every step of the run on screen as it happens.
 --push <remote> pushes main to that git remote right after a G2 merge (real-cli.ts: origin).
@@ -57,10 +59,31 @@ function parse(argv: string[]) {
   }
   return { pos, opt };
 }
-function viewer(as: string | undefined): Viewer {
-  const m = as?.match(/^([^:]+):(\w+)$/);
-  if (!m || !(ROLES as readonly string[]).includes(m[2]!)) throw new Usage(`--as needs Name:Role, Role one of ${ROLES.join(", ")}.`);
-  return { person: m[1]!, role: m[2] as Role };
+const squash = (x: string) => x.toLowerCase().replace(/[\s_-]+/g, "");
+/** Job names people may still type from before decision 31 revised, when the G2 seat and the Admin had their own. */
+const OLD_NAMES: Record<string, Role> = { techlead: "Approver", projectadmin: "Admin" };
+/**
+ * A role by its id or its job name, any case or spacing: "Approver", "Tech Lead" and "techlead" are one role. The id wins:
+ * the G2 seat now shows as "Admin" too (decision 31 revised), so "Admin" stays the Admin role.
+ */
+export function roleOf(x: string): Role | null {
+  const k = squash(x);
+  return ROLES.find((r) => squash(r) === k) ?? ROLES.find((r) => squash(actorName(r)) === k) ?? OLD_NAMES[k] ?? null;
+}
+export function viewer(as: string | undefined): Viewer {
+  const m = as?.match(/^([^:]+):(.+)$/);
+  const role = m ? roleOf(m[2]!) : null;
+  if (!m || !role) throw new Usage(`--as needs Name:Role, Role one of ${ROLE_HELP}.`);
+  return { person: m[1]!.trim(), role };
+}
+/** The command that moves a run waiting on a person, with the role that may type it. */
+export function nextCommand(r: RunState): string | null {
+  const as = (role: Role) => `--as <Name>:${role} (the ${actorName(role)})`;
+  if (r.stage === "g1") return `g1 ${r.id} approve|change|reject ${as("Owner")}`;
+  if (r.stage === "verified") return `g2 ${r.id} approve|rework|reject ${as("Approver")}`;
+  if (r.stage === "needsInput") return `answer ${r.id} <option> ${as("Owner")}`;
+  const who = r.stage === "parked" ? waitingOn(r) : null;
+  return who ? `parked ${r.id} resume|replan|close ${as(who)}` : null;
 }
 /** `--roles`: "all", or a comma list of conditional roles; nothing when not given. */
 export function rolesOpt(x: string | undefined): ConditionalAgent[] {
@@ -93,6 +116,7 @@ export function describeRun(r: RunState): string {
     `Limits this run: CI ${l.ci.used}/${l.ci.max}, rework ${l.rework.used}/${l.rework.max}, replan ${l.replan.used}/${l.replan.max}`,
     ...steps(r).map((s) => `  ${s.label.padEnd(18)}${s.state}${s.count ? `  ${s.count}` : ""}`),
     ...(r.question && !r.question.answer ? [`Question: ${r.question.text} Options: ${r.question.options.join(" | ")}`] : []),
+    ...(nextCommand(r) ? [`Decide with: ${nextCommand(r)}`] : []),
   ].join("\n");
 }
 
@@ -173,7 +197,9 @@ export async function runCli(argv: string[], makeAgents: MakeAgents, ask: Ask = 
     console.log(`${opt.kind === "app" ? "Tasks app" : "Sample project"} created in ${project}`);
     return 0;
   }
-  const engine = new Engine({ dir: project, home: path.resolve(opt.home ?? `${project}.aidlc-home`), agents: await makeAgents(project, opt), runCapUsd: async () => cap, roles: rolesOpt(opt.roles), policy: withRunCap(await projectPolicy(project), cap), ...pushOpt(opt, defaults), ...live(project, opt, "live" in opt || cmd === "pipeline") });
+  // `pipeline` always shows the run as it works, the agents' own steps included (makeAgents reads `live`).
+  if (cmd === "pipeline") opt.live ??= "";
+  const engine = new Engine({ dir: project, home: path.resolve(opt.home ?? `${project}.aidlc-home`), agents: await makeAgents(project, opt), runCapUsd: async () => cap, roles: rolesOpt(opt.roles), policy: withRunCap(await projectPolicy(project), cap), ...pushOpt(opt, defaults), ...live(project, opt, "live" in opt) });
   if (a1 && /^\d+$/.test(a1) && CALLS_AGENTS.has(cmd ?? "")) await recordCap(engine, Number(a1), cap);
   if (cmd === "pipeline") return pipeline(engine, project, a1, opt, ask);
   if (cmd === "metrics") { console.log(metricsText(computeMetrics(await engine.logs(path.basename(project))).total)); return 0; }

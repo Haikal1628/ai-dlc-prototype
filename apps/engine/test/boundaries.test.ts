@@ -12,6 +12,17 @@ describe("engine boundaries (AGENTS.md §1)", () => {
   test("src/ imports only @starterkit/shared, node:, bun and its own files; no HTTP listener", () => {
     expect(violations(read("src"), "src")).toEqual([]);
   });
+  test("tools/ imports only playwright-core, node:, bun and other tools; no HTTP listener", () => {
+    expect(violations(read("tools"), "tools")).toEqual([]);
+    const bad = [
+      { f: "tools/a.ts", src: `import { claudeCli } from "../src/claude";` },
+      { f: "tools/b.ts", src: `import express from "express";` },
+      { f: "tools/c.ts", src: `Bun.serve({ fetch: () => new Response("") });` },
+      { f: "tools/d.ts", src: `import http from "node:http";\nhttp.createServer(() => {});` },
+    ];
+    expect(violations(bad, "tools").map((v) => v.split(":")[0])).toEqual(bad.map((b) => b.f));
+    expect(violations([{ f: "tools/ok.ts", src: `import { chromium } from "playwright-core";\nimport path from "node:path";` }], "tools")).toEqual([]);
+  });
   test("tests never start the Claude CLI or reach the network", () => {
     expect(violations(read("test").filter(({ f }) => !f.endsWith("boundaries.test.ts") && !f.endsWith("boundaries.ts")), "test")).toEqual([]);
   });

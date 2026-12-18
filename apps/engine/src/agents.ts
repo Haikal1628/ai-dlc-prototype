@@ -21,10 +21,15 @@ export interface AgentInput {
   ci: CiRun | null;
   /** The run's change against main (code only, no .aidlc/), for the Security Engineer; cut at a fixed length. */
   diff?: string;
+  /** For QA: the screenshots of the last browser check (absolute paths, outside the project), when the project has one. */
+  screens?: string[];
+  /** For QA: where the Software Engineer says its change does not do what the plan or design.md says, and why. */
+  departures?: string[];
 }
 export interface Finding { criterion: string; met: boolean; evidence: string }
 export interface PlannerOut { meter: Meter; effort?: string; question?: Question; defaults?: string[] }
-export interface BuilderOut { meter: Meter; effort?: string; question?: Question }
+/** `departures`: each place the change does not do what the plan or design.md says, and why; empty when it follows both. */
+export interface BuilderOut { meter: Meter; effort?: string; question?: Question; departures?: string[] }
 export interface QaOut { meter: Meter; effort?: string; verdict: Verdict; blockedBy?: BlockedBy; findings: Finding[]; note?: string }
 /** One step of a role that writes a file: the Business Analyst, Solution Architect, UI/UX Designer, QA Automation Engineer. */
 export interface WorkOut { meter: Meter; effort?: string; question?: Question }
