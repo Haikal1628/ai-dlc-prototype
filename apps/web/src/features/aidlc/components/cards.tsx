@@ -24,14 +24,13 @@ export function ProjectCard({ href, name, source, waiting, working, killed, over
   const body = (
     <>
       <span className="flex items-center justify-between gap-2"><span className="truncate text-title-sm text-fg">{name}</span>{source && <DataSourceLabel source={source} />}</span>
-      {/* Less text (PRD 0.57): a person and an agent icon with the count (hidden at 0), the words for screen readers. */}
-      {(waiting > 0 || working > 0 || overDayCap) && (
-        <MetaRow>
-          <MetaItem icon={PersonIcon} label={t("project.waiting", { n: waiting })} hidden={waiting === 0}><Count value={waiting} /></MetaItem>
-          <MetaItem icon={AgentIcon} label={t("project.working", { n: working })} hidden={working === 0}><Count value={working} /></MetaItem>
-          <MetaItem icon={WarningIcon} label={t("project.overDayCap")} hidden={!overDayCap} className="text-degraded-ink" iconClassName="text-degraded-ink">{t("project.overCap")}</MetaItem>
-        </MetaRow>
-      )}
+      {/* Less text (PRD 0.57): a person and an agent icon with the count, the words for screen readers. A 0 shows as 0
+          (design review of cf3c528), so Home's cards line up whatever their counts. */}
+      <MetaRow>
+        <MetaItem icon={PersonIcon} label={t("project.waiting", { n: waiting })}><Count value={waiting} /></MetaItem>
+        <MetaItem icon={AgentIcon} label={t("project.working", { n: working })}><Count value={working} /></MetaItem>
+        <MetaItem icon={WarningIcon} label={t("project.overDayCap")} hidden={!overDayCap} className="text-degraded-ink" iconClassName="text-degraded-ink">{t("project.overCap")}</MetaItem>
+      </MetaRow>
       {killed && <span className="text-body-sm text-down-ink">{t("kill.title")}</span>}
     </>
   );

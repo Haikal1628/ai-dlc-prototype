@@ -18,12 +18,15 @@ describe("project card", () => {
     expect(id).toContain("2 menunggu manusia");
     expect(html(h(ProjectCard, { href: "/x", name: "y", source: "live", waiting: 0, working: 0, killed: true }))).toContain("Kill switch is on");
   });
-  it("less text (PRD 0.57): counts are a person and an agent icon with the number, the words for screen readers; 0 hides", () => {
+  it("less text (PRD 0.57): counts are a person and an agent icon with the number, the words for screen readers", () => {
     const en = html(h(ProjectCard, { href: "/x", name: "y", waiting: 2, working: 0, killed: false }));
     expect(en).not.toContain("·");
     expect(en).toContain('<span class="sr-only">2 waiting for a person</span>');
     expect(en).toMatch(/<span aria-hidden="true"[^>]*>2<\/span>/);
-    expect(en).not.toContain("with an agent");
+    // Design review of cf3c528: a 0 shows as 0, so Home's cards line up whatever their counts.
+    expect(en).toContain('<span class="sr-only">0 with an agent</span>');
+    const idle = html(h(ProjectCard, { href: "/x", name: "y", waiting: 0, working: 0, killed: false }));
+    expect(idle.match(/data-slot="meta-item"/g)).toHaveLength(2);
   });
 
   it("over today's daily cap is a status on the card, in words; the run keeps going (Alvien's ruling, 2026-12-17)", () => {
