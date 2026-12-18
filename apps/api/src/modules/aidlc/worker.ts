@@ -9,7 +9,10 @@ import { recordWith } from "@starterkit/shared/aidlc/store";
 import type { Agents, QaOut } from "@starterkit/engine/src/agents";
 import type { CiRun } from "@starterkit/engine/src/ci";
 import { Engine } from "@starterkit/engine/src/engine";
+import { claudeAgents, claudeCli, cliVersion } from "@starterkit/engine/src/claude";
+import { readProject } from "@starterkit/engine/src/project";
 import { stubAgents } from "@starterkit/engine/src/stub";
+import { aidlcLive } from "../../kernel/config";
 import type { db } from "../../kernel/db";
 import { enqueue, type JobHandler, QUEUES } from "../../kernel/jobs";
 import { trySessionLock } from "../../kernel/locks";
@@ -23,12 +26,22 @@ import { PgRunStore } from "./store";
 
 /**
  * The aidlc.advance worker (DEC-066 option (a), WB 5): the only file in src/ that imports @starterkit/engine. One job runs
- * one engine step (`Engine.step`) through PgRunStore and queues the next while more follows. Live is off: every run is a
- * simulation on stub agents. The run's cost cap only warns (PRD 0.64): past it the run goes on, and its Owner and Admin
+ * one engine step (`Engine.step`) through PgRunStore and queues the next while more follows. A simulation runs on stub
+ * agents; a live run on Claude Code only with the AIDLC_LIVE switch on (never in production), else it parks with liveOff.
+ * The worker never pushes: the engine gets no `pushTo`, so an approved G2 merges in the project's repository only. The run's cost cap only warns (PRD 0.64): past it the run goes on, and its Owner and Admin
  * are told once.
  */
 const Job = z.object({ spaceId: z.uuid(), runId: z.uuid() });
-type Deps = { agents?: () => Agents; now?: () => number };
+type Deps = {
+  agents?: () => Agents; now?: () => number;
+  /** The AIDLC_LIVE switch (kernel/config.ts `aidlcLive`); tests pass it. */
+  live?: boolean;
+  /** The agents of a live run, made for its repository; tests pass the stub runner, never a real call. */
+  liveAgents?: (dir: string) => Promise<Agents>;
+};
+/** A live run's agents: Claude Code headless on the owner's own sign-in, as real-cli.ts (decision 9). */
+const claudeFor = async (dir: string): Promise<Agents> =>
+  claudeAgents({ runner: claudeCli, model: "sonnet", version: await cliVersion(dir), paths: await readProject(dir) });
 export type Advanced = { stepped: boolean; more: boolean; why?: string };
 /** A job that finds its run locked tries again after this long. */
 const BUSY_RETRY_MS = 10_000;
@@ -84,7 +97,8 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     return skip(why);
   };
   if (project.killedAt) return stop("killSwitch", project.killReason || "The project's kill switch is on.");
-  if (project.live || run.source === "live") return stop("liveOff", LIVE_OFF);
+  const isLive = project.live || run.source === "live";
+  if (isLive && !(deps.live ?? aidlcLive())) return stop("liveOff", LIVE_OFF);
   // Resolved again before every step: the folder may have moved or become a link since the project was saved.
   const repo = resolveRepo(project.repoPath, reposRoot(), APP_ROOT);
   if ("problem" in repo) return stop("repoMissing", repo.problem);
@@ -100,7 +114,7 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   // The project's triage settings from the app (PRD 12.4): its policy, and its high-risk paths over the repository's file.
   const settings = engineSettings(project);
   const engine = new Engine({
-    dir: repo.path, home, agents: (deps.agents ?? stubAgents)(), runCapUsd,
+    dir: repo.path, home, agents: isLive ? await (deps.liveAgents ?? claudeFor)(repo.path) : (deps.agents ?? stubAgents)(), runCapUsd,
     store, policy: settings.policy, gateSlaMs: project.slaHours * 3_600_000, now,
     ...(settings.highRiskPaths ? { highRiskPaths: settings.highRiskPaths } : {}),
   });

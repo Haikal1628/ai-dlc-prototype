@@ -98,6 +98,25 @@ describe("aidlc.advance", () => {
     expect((await runRow(id)).seq).toBe(after.seq);
   });
 
+  // Live mode (design ruling on the first real run): real agents only with the AIDLC_LIVE switch on and a live run; the
+  // switch off parks it as before. The test's "real" agents are the stub runner: no Claude call in the test suite.
+  it("live with the AIDLC_LIVE switch on: the run works on the live agents and reaches G2; never the stub default", async () => {
+    await db.update(aidlcProjects).set({ live: true }).where(eq(aidlcProjects.id, projectId));
+    const id = await submit(1, "live");
+    let made = 0;
+    const live = async (dir: string) => { made++; expect(existsSync(dir)).toBe(true); return stubAgents({ cost: 0.01 }); };
+    for (let i = 0; i < 40; i++) if (!(await advanceRun(db, job(id), { live: true, liveAgents: live })).more) break;
+    expect((await runRow(id)).stage).toBe("verified");
+    expect(made).toBeGreaterThan(0);
+  });
+
+  it("live with the switch off: parks with liveOff, and the live agents are never made", async () => {
+    const id = await submit(1, "live");
+    const liveAgents = async () => { throw new Error("no live agents without the switch"); };
+    expect(await advanceRun(db, job(id), { live: false, liveAgents })).toMatchObject({ stepped: false, why: "This project is set to live, and this worker runs simulations only." });
+    expect((await runRow(id)).stage).toBe("parked");
+  });
+
   it("the engine home is scratch only: it exists while the run works and is removed when the run ends", async () => {
     const id = await submit();
     await drain(id);

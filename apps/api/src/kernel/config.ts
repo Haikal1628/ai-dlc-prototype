@@ -15,6 +15,11 @@ const Fields = z.object({
   REPORT_ROOT: z.string().optional(),
   /** The one folder AI-DLC target repositories live under (DEC-066); a project names a folder inside it. Dev default: .superpowers/scratch. */
   AIDLC_REPOS_ROOT: z.string().trim().min(1).optional(),
+  /**
+   * Real Claude Code agents in the aidlc worker for a live run (the owner's local sign-in, decision 9). Off by default;
+   * refused in production. Off: a live run parks with liveOff.
+   */
+  AIDLC_LIVE: flag,
   REPORT_WORKER_ORIGIN: z.string().optional(),
   REPORT_CHROMIUM_PATH: z.string().min(1).optional(),
   API_PORT: int(1, 65535, 4000),
@@ -84,7 +89,12 @@ const WorkerFields = Fields.pick({
 /** The key of encryptSecret/decryptSecret (kernel/crypto.ts), read alone so the worker decrypts without the API's secrets. */
 const ReportFields = Fields.pick({ REPORT_SFTP_ALLOWED_HOSTS: true, REPORT_ROOT: true, REPORT_CHROMIUM_PATH: true, REPORT_WORKER_ORIGIN: true });
 export const reportConfig = () => loadPicked(ReportFields, process.env);
-const AidlcFields = Fields.pick({ NODE_ENV: true, AIDLC_REPOS_ROOT: true });
+const AidlcFields = Fields.pick({ NODE_ENV: true, AIDLC_REPOS_ROOT: true, AIDLC_LIVE: true });
+/** The worker's live switch, read alone (the worker never loads the API's config): never on in production. */
+export const aidlcLive = (env: Record<string, string | undefined> = process.env): boolean => {
+  const c = loadPicked(AidlcFields, env);
+  return c.AIDLC_LIVE && c.NODE_ENV !== "production";
+};
 export const aidlcConfig = () => loadPicked(AidlcFields, process.env);
 const EgressFields = Fields.pick({ NODE_ENV: true, INTEGRATION_ALLOW_PRIVATE: true, INTEGRATION_PRIVATE_CIDRS: true });
 const egressProblems = (e: Record<string, string>) => e.NODE_ENV === "production" && e.INTEGRATION_ALLOW_PRIVATE === "true"
@@ -119,6 +129,7 @@ function crossKeyProblems(e: Record<string, string>): string[] {
     if (!e.APP_URL) out.push("APP_URL (required in production: the public origin the reset and invitation links point to)");
     if (e.OAUTH_MOCK === "true") out.push("OAUTH_MOCK (must be false in production)");
     if (e.LDAP_MOCK === "true") out.push("LDAP_MOCK (must be false in production)");
+    if (e.AIDLC_LIVE === "true") out.push("AIDLC_LIVE (must be false in production)");
     if (/^ldap:\/\//i.test(e.LDAP_URL ?? "") && e.LDAP_STARTTLS !== "true") out.push("LDAP_URL (production needs ldaps:// or LDAP_STARTTLS=true)");
     // smtp:// alone sends the password and the reset links in clear text whenever the server offers no STARTTLS.
     if (e.MAIL_TRANSPORT === "smtp" && e.SMTP_URL && !/^smtps:\/\//i.test(e.SMTP_URL) && !/[?&]requireTLS=true(&|$)/.test(e.SMTP_URL)) {

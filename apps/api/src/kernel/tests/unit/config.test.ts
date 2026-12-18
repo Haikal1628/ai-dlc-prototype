@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { CONFIG_KEYS, loadConfig, loadDbConfig, loadJobsConfig, loadWorkerConfig } from "../../config";
+import { aidlcLive, CONFIG_KEYS, loadConfig, loadDbConfig, loadJobsConfig, loadWorkerConfig } from "../../config";
 
 const KEY = Buffer.alloc(32, 7).toString("base64");
 const base = {
@@ -58,6 +58,17 @@ describe("loadConfig", () => {
     expect(failure({ ...prod, LDAP_MOCK: "true" })).toContain("LDAP_MOCK");
     expect(failure({ ...prod, INTEGRATION_ALLOW_PRIVATE: "true" })).toContain("INTEGRATION_ALLOW_PRIVATE (must be false in production)");
     expect(loadConfig({ ...base, INTEGRATION_ALLOW_PRIVATE: "true" }).INTEGRATION_ALLOW_PRIVATE).toBe(true);
+  });
+
+  it("AIDLC_LIVE (real Claude Code agents in the worker) is off by default and refused in production", () => {
+    const prod = { ...base, NODE_ENV: "production", MAIL_TRANSPORT: "smtp", SMTP_URL: "smtps://mail:465", MAIL_FROM: "a@b.c", APP_URL: "https://app.example.com" };
+    expect(loadConfig(base).AIDLC_LIVE).toBe(false);
+    expect(loadConfig({ ...base, AIDLC_LIVE: "true" }).AIDLC_LIVE).toBe(true);
+    expect(failure({ ...prod, AIDLC_LIVE: "true" })).toContain("AIDLC_LIVE (must be false in production)");
+    // The worker reads it alone: in production it stays off whatever the environment says.
+    expect(aidlcLive({ NODE_ENV: "production", AIDLC_LIVE: "true" })).toBe(false);
+    expect(aidlcLive({ NODE_ENV: "development", AIDLC_LIVE: "true" })).toBe(true);
+    expect(aidlcLive({ NODE_ENV: "development" })).toBe(false);
   });
 
   it("names cross-key problems next to field problems", () => {
