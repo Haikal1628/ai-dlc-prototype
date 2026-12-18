@@ -15,6 +15,7 @@ import { useAuth } from "@/lib/client/auth-context";
 import { usePrefs } from "@/lib/client/prefs-context";
 import { activeChild, listedChildren, NAV, navFor, onItem, sidebarSections, spaceEntry } from "@/lib/shared/nav";
 import { viewHref } from "@/lib/shared/prefs";
+import { navPath } from "@/lib/shared/back-list";
 import { spaceOptions } from "@/lib/shared/queries";
 import { goKeys } from "@/lib/shared/shortcuts";
 import { markNavigation } from "./arrival-focus";
@@ -70,6 +71,8 @@ export function useNavHref(): (href: string) => string {
 export function Sidebar({ mark, wordmark, space, navBadges, role }: { mark: ReactNode; wordmark: ReactNode; space?: ReactNode; navBadges?: Partial<Record<string, ReactNode>>; role?: ReactNode }) {
   const path = usePathname();
   const sp = useSearchParams();
+  // A detail page opened from a list marks that list (design, 18 Dec 2026), the same one its back link names.
+  const marked = navPath(path, sp.get("from"));
   const { perms, showcase, starter } = useAuth();
   const { prefs } = usePrefs();
   const navHref = useNavHref();
@@ -98,8 +101,8 @@ export function Sidebar({ mark, wordmark, space, navBadges, role }: { mark: Reac
             {/* Hidden in the rail, still names the group (aria-labelledby reads hidden text). */}
             {s.label && <span key={`${s.id}-${collapsed}`} id={`nav-section-${s.id}`} className={cn("hidden px-3.5 pt-3 pb-1.5 text-caption text-fg-3", label("xl:block"))}>{s.label}</span>}
             {s.items.map((n) => {
-              const active = onItem(path, n);
-              const child = active ? activeChild(n, path, sp) : null;
+              const active = onItem(marked, n);
+              const child = active ? activeChild(n, marked, sp) : null;
               const badge = navBadges?.[n.href];
               return (
                 <div key={n.href} data-current={active && !(child && !collapsed) ? "" : undefined} className="group/nav relative grid gap-0.5">

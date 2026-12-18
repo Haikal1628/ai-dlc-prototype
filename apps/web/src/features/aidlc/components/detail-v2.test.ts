@@ -1,0 +1,86 @@
+import { createElement as h } from "react";
+import { describe, expect, it } from "vitest";
+import type { ActivityEntry, FlowRow } from "../detail-model";
+import { ActivityFeed } from "./activity-feed";
+import { FlowStepper } from "./flow-stepper";
+import { RunKpis } from "./run-kpis";
+import { both, html } from "./render.test-util";
+
+// Request detail v2 (PRD 0.76, mockup detail-run-v2).
+const row = (r: Partial<FlowRow> & Pick<FlowRow, "key" | "state">): FlowRow =>
+  ({ outcome: null, who: null, ms: null, startAt: null, cost: 0, sentence: null, file: null, ...r });
+
+describe("FlowStepper", () => {
+  const rows: FlowRow[] = [
+    row({ key: "request", state: "done", outcome: { code: "sent", tone: "neutral" }, who: { kind: "person", name: "Rina Saputri", role: "Owner" }, ms: 2000, sentence: "Title and description sent." }),
+    row({ key: "planApproval", state: "done", outcome: { code: "decision", result: "approved", tone: "ok" }, who: { kind: "person", name: null, role: "Owner" }, ms: 33 * 3_600_000, sentence: "Agreed." }),
+    row({ key: "build", state: "current", who: { kind: "agent", actor: "Builder" }, file: "src/report/export-csv.ts", startAt: 0, ms: 192_000 }),
+    row({ key: "checks", state: "todo" }),
+  ];
+
+  it("a done row: its name, one outcome, a face and the time; the sentence for screen readers", () => {
+    const { en, id } = both(h(FlowStepper, { rows, now: 0 }));
+    expect(en).toContain("Request");
+    expect(en).toContain("Sent");
+    expect(en).toContain("2 s");
+    expect(en).toContain('<span class="sr-only">Title and description sent.</span>');
+    expect(en).toContain("Approved");
+    expect(id).toContain("Disetujui");
+  });
+
+  it("a person whose account is gone shows the role, never an id", () => {
+    const en = html(h(FlowStepper, { rows, now: 0 }));
+    expect(en).toContain(">PO<"); // Product Owner's initials on the role disc
+  });
+
+  it("the current row: who works, the file (static), a clock and See the work only with a handler", () => {
+    const en = html(h(FlowStepper, { rows, now: 0, onSeeWork: () => {} }));
+    expect(en).toContain("Software Engineer");
+    expect(en).toContain("src/report/export-csv.ts");
+    expect(en).toContain("3:12");
+    expect(en).toContain("See the work");
+    expect(html(h(FlowStepper, { rows, now: 0 }))).not.toContain("See the work");
+  });
+
+  it("a step still to do: its name and state only, a dashed icon, no time", () => {
+    const en = html(h(FlowStepper, { rows: [rows[3]!], now: 0 }));
+    expect(en).toContain("Checks");
+    expect(en).toContain("border-dashed");
+    expect(en).toContain('<span class="sr-only">Still to do</span>');
+    expect(en).not.toMatch(/tabular[^>]*>\d/);
+  });
+});
+
+describe("RunKpis", () => {
+  it("steps done of the total, time so far, spent of the cap, checks", () => {
+    const { en, id } = both(h(RunKpis, { k: { done: 4, total: 9, ms: (33 * 60 + 5) * 60_000, spent: 0.65, checks: { code: "locked" } }, capUsd: 1 }));
+    expect(en).toContain("4 of 9");
+    expect(en).toContain("33 h 05 m");
+    expect(en).toContain("$0.65");
+    expect(en).toContain("of $1.00");
+    expect(en).toContain("Tests locked");
+    expect(id).toContain("Tes dikunci");
+  });
+});
+
+describe("ActivityFeed", () => {
+  const e = (x: Partial<ActivityEntry>): ActivityEntry => ({
+    seq: 1, at: 0, actor: "Planner", title: "Goal Baseline, spec and acceptance tests ready", text: "One page.", who: { kind: "agent", actor: "Planner" },
+    basis: "narrative", kind: "step", step: "plan", cost: 0.65, decision: null, docs: ["baseline", "spec"], file: null, ...x,
+  });
+  it("one line: the title in bold, who, the cost, the basis; the details closed until a click", () => {
+    const en = html(h(ActivityFeed, { rows: [e({})], now: 0 }));
+    expect(en).toContain("Goal Baseline, spec and acceptance tests ready");
+    expect(en).toContain("System Analyst");
+    expect(en).toContain("$0.65");
+    expect(en).toContain("Agent explanation");
+    expect(en).toContain('aria-expanded="false"');
+    expect(en).toMatch(/<div id="act-1" hidden=""/);
+  });
+  it("a decision is tinted by its result; the legend names the three bases", () => {
+    const en = html(h(ActivityFeed, { rows: [e({ seq: 2, title: "G1 approved", who: { kind: "person", name: "Owen Halim", role: "Owner" }, basis: "decision", decision: "approved", docs: [], cost: 0 })], now: 0 }));
+    expect(en).toContain("text-healthy-ink");
+    expect(en).toContain("Owen Halim");
+    for (const w of ["Verified by the system", "Agent explanation", "Decision"]) expect(en).toContain(w);
+  });
+});

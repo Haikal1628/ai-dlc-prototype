@@ -267,6 +267,18 @@
   [data-role-move], [data-slot="role-glyph"], [data-slot="role-spark"] > span, .role-arc { animation: none !important; }
   [data-slot="role-spark"] { display: none; }
 }
+/* Request detail v2 (PRD 0.76): the Flow Stepper's rail fills in --ok from the top, one segment after the other (each row
+   sets --flow-i); a done step's icon pops in; the current step's icon sends out a halo. Transform and opacity only.
+   Reduced motion: nothing moves, the rail and icons are simply there. */
+@keyframes flow-fill { from { transform: scaleY(0); } }
+@keyframes flow-halo { from { opacity: 0.7; transform: scale(0.85); } to { opacity: 0; transform: scale(1.3); } }
+[data-slot="flow-fill"] { transform-origin: top; animation: flow-fill var(--dur-enter) var(--ease-out) both; animation-delay: calc(var(--stagger) * var(--flow-i, 0)); }
+[data-slot="flow-row"][data-state="done"] [data-slot="flow-icon"] { animation: pop var(--dur-pop) var(--ease-out) both; animation-delay: calc(var(--stagger) * var(--flow-i, 0)); }
+[data-slot="flow-halo"] { animation: flow-halo var(--dur-flash) var(--ease-out) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="flow-fill"], [data-slot="flow-row"] [data-slot="flow-icon"] { animation: none !important; }
+  [data-slot="flow-halo"] { display: none; }
+}
 @utility pt-safe { padding-top: env(safe-area-inset-top); }
 @utility pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 @utility pl-safe { padding-left: env(safe-area-inset-left); }

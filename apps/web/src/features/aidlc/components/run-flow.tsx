@@ -14,7 +14,7 @@ type View = "stepper" | "network";
  * badge above the title, design-system §5.8), the "Now" sentence, and a Stepper | Network toggle; Stepper is the
  * default (FR-UI-23). The network's desks come from the same steps and limits as the stepper.
  */
-export function RunFlow({ title, runRef, project, light, now, steps, limits, cost, parked, details, network, decides, mine = false, heading = true, onSeeWork, onOpenDecision, initial = "stepper" }: {
+export function RunFlow({ title, runRef, project, light, now, steps, limits, cost, parked, details, network, decides, mine = false, heading = true, onSeeWork, onOpenDecision, initial = "stepper", stepper }: {
   title: string; runRef: string; project: string; light: boolean; now: ReactNode; steps: readonly Step[];
   limits: { ci: Limit; rework: Limit; replan: Limit }; cost: { spentUsd: number; capUsd: number }; parked: number;
   details?: Readonly<Record<string, DeskDetail>>;
@@ -27,6 +27,8 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, cos
   /** The title and meta line; off where the page header above already says them (the run page). */
   heading?: boolean;
   onSeeWork: (deskId: string) => void; onOpenDecision?: (deskId: string) => void; initial?: View;
+  /** Request detail v2 (PRD 0.76): the page's own Stepper in place of the checklist. */
+  stepper?: ReactNode;
 }) {
   const t = useT();
   const [view, setView] = useState<View>(initial);
@@ -49,7 +51,7 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, cos
       </div>
       {heading && <p className="m-0 border-l-2 border-progress-ink pl-3 text-body text-fg"><span className="font-medium">{t("net.now")}</span> · {now}</p>}
       {view === "stepper"
-        ? <RunStepper steps={steps} limits={limits} />
+        ? stepper ?? <RunStepper steps={steps} limits={limits} />
         : <NetworkView legend={heading} network={network ?? networkOf(steps, limits, { ...(decides ? { decides } : {}), mine })} now={nowText} cost={cost} parked={parked} details={details}
             onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} />}
     </div>

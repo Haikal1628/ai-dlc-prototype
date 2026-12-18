@@ -1,0 +1,165 @@
+"use client";
+import type { CSSProperties, ReactNode } from "react";
+import type { Actor } from "@starterkit/shared/aidlc/run";
+import { BRAND } from "@starterkit/shared/brand";
+import { Avatar, StatusChip } from "@starterkit/ui/ds";
+import { cn } from "@starterkit/ui/lib/cn";
+import { Icon, type IconData } from "@starterkit/ui/ui/icon";
+import {
+  BranchIcon, CodeIcon, FileIcon, FlagIcon, PersonIcon, ShieldIcon, SystemIcon, TerminalIcon, TriageIcon,
+} from "@starterkit/ui/ui/icons";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@starterkit/ui/ui/tooltip";
+import { statusTone, type StatusMeaning } from "@/lib/shared/categories";
+import type { FlowKey, FlowRow, Outcome, Tone, Who } from "../detail-model";
+import type { T } from "../i18n";
+import { useT } from "../i18n/lang";
+import { usdText } from "../run-page";
+import { roleFill } from "./role-avatar";
+import { stepTime } from "./run-kpis";
+
+export const FLOW_ICON: Record<FlowKey, IconData> = {
+  request: FlagIcon, triage: TriageIcon, plan: FileIcon, planApproval: PersonIcon, build: CodeIcon, checks: TerminalIcon,
+  qa: ShieldIcon, finalApproval: PersonIcon, added: BranchIcon,
+};
+/** An outcome's tone onto the shared status meanings (green worked, amber needs a look, red failed). */
+const MEANING: Record<Exclude<Tone, "neutral">, StatusMeaning> = { ok: "done", warn: "sent_back", bad: "failed" };
+
+/** The outcome in one or two words; a decision, check or verdict as a status (shape and ink, no fill), a fact as grey text. */
+function outcomeText(t: T, o: Outcome): string {
+  switch (o.code) {
+    case "sent": return t("out.sent");
+    case "triage": return t("out.triage", { path: t(o.path === "light" ? "path.light" : "path.full"), risk: o.risk });
+    case "cost": return usdText(o.usd);
+    case "decision": return t(`out.${o.result}`);
+    case "files": return o.n === 1 ? t("out.file") : t("out.files", { n: o.n });
+    case "checks": return t(o.passed ? "out.passed" : "out.failed");
+    case "verdict": return (["PASS", "FAIL", "INCONCLUSIVE", "BLOCKED"] as const).includes(o.verdict as "PASS") ? t(`out.verdict.${o.verdict as "PASS"}`) : o.verdict;
+    case "added": return t("out.added");
+  }
+}
+export function OutcomeMark({ o }: { o: Outcome }) {
+  const t = useT();
+  const text = outcomeText(t, o);
+  // A rejection is a decision that ended the work on purpose: grey, like the Requests list says it.
+  if (o.code === "decision" && o.result === "rejected") return <StatusChip health={statusTone("rejected")} label={text} />;
+  return o.tone === "neutral" ? <span className="text-body-sm whitespace-nowrap text-fg-2">{text}</span> : <StatusChip health={statusTone(MEANING[o.tone])} label={text} />;
+}
+
+export function whoName(t: T, w: Who): string {
+  return w.kind === "person" ? w.name ?? t.actor(w.role) : w.kind === "agent" ? t.actor(w.actor) : BRAND.name;
+}
+/** The actor's face: a person's avatar by name (their role's disc when the account is gone), an agent's role disc, the system's grey disc. */
+export function Face({ who, size = 24 }: { who: Who; size?: 24 | 28 }) {
+  const t = useT();
+  if (who.kind === "person" && who.name) return <Avatar name={who.name} seed={who.name} size={size} />;
+  const box = size === 24 ? "size-6" : "size-7";
+  if (who.kind === "system") return <span aria-hidden="true" className={cn("grid shrink-0 place-items-center rounded-full bg-tray text-fg-3", box)}><Icon icon={SystemIcon} size={14} /></span>;
+  const actor: Actor = who.kind === "agent" ? who.actor : who.role;
+  const letters = t.actor(actor).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
+  return <span aria-hidden="true" className={cn("grid shrink-0 place-items-center rounded-full text-caption font-semibold text-role-on", box, roleFill(actor))}>{letters}</span>;
+}
+
+/** A live clock for the current step, "3:12", then "1:05:12" past an hour; ticks with the page's shared second. */
+function clock(ms: number): string {
+  const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = String(s % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
+}
+
+const REACHED = (s: FlowRow["state"]) => s !== "todo";
+const PASSED = (s: FlowRow["state"]) => s === "done" || s === "skipped";
+
+/** One half of the rail beside a row's icon: grey, with an --ok fill that grows down from the top once its step is passed. */
+function Rail({ half, filled }: { half: "top" | "bottom"; filled: boolean }) {
+  return (
+    <span aria-hidden="true" className={cn("absolute left-7.5 h-1/2 w-0.5 -translate-x-1/2 bg-line", half === "top" ? "top-0" : "top-1/2")}>
+      {filled && <span data-slot="flow-fill" className="block size-full bg-healthy-mark" />}
+    </span>
+  );
+}
+
+function StepIcon({ row, actor }: { row: FlowRow; actor: Actor | null }) {
+  const icon = <Icon icon={FLOW_ICON[row.key]} size={20} strokeWidth={1.8} />;
+  if (row.state === "current") {
+    const fill = actor ? roleFill(actor) : "bg-fg";
+    return (
+      <span className="relative z-10 grid size-10 shrink-0 place-items-center">
+        <span aria-hidden="true" data-slot="flow-halo" className={cn("absolute inset-0 rounded-full", fill)} />
+        <span data-slot="flow-icon" className={cn("relative grid size-10 place-items-center rounded-full", fill, actor ? "text-role-on" : "text-bg")}>{icon}</span>
+      </span>
+    );
+  }
+  return (
+    <span data-slot="flow-icon" className={cn("relative z-10 grid size-10 shrink-0 place-items-center rounded-full border-2 bg-card",
+      row.state === "done" ? "border-healthy-mark text-healthy-ink"
+        : row.state === "stopped" ? "border-down-mark text-down-ink"
+          : "border-dashed border-line text-fg-3")}>{icon}</span>
+  );
+}
+
+/**
+ * Request detail v2's Flow Stepper (PRD 0.76, mockup detail-run-v2): one row per lay step with hairline dividers; icons
+ * on a rail that fills in --ok up to the current step. Right side: one outcome, the actor's face, the time; the sentence
+ * is the row's tooltip (and screen reader text). The current row: a tray fill, a halo on its icon, the file being
+ * written (static), a ticking time and "See the work". A step still to do: a dashed icon and its name only.
+ */
+export function FlowStepper({ rows, now, onSeeWork }: { rows: readonly FlowRow[]; now: number; onSeeWork?: (actor: Actor) => void }) {
+  const t = useT();
+  return (
+    <div className="grid gap-2">
+      <ol aria-label={t("flow.label")} className="m-0 list-none divide-y divide-line p-0">
+        {rows.map((row, i) => {
+          const prev = rows[i - 1], next = rows[i + 1];
+          const actor: Actor | null = row.who?.kind === "agent" ? row.who.actor : row.key === "checks" ? "CI" : row.key === "qa" ? "QA" : null;
+          const name = t(`flow.${row.key}`);
+          const state = row.state === "current" ? t("flow.now") : row.state === "skipped" ? t("flow.skipped") : row.state === "stopped" ? t("flow.stopped") : row.state === "todo" ? t("flow.todo") : null;
+          const style = { "--flow-i": i } as CSSProperties;
+          const body: ReactNode = (
+            <>
+              {prev && <Rail half="top" filled={PASSED(prev.state) && REACHED(row.state)} />}
+              {next && <Rail half="bottom" filled={PASSED(row.state) && REACHED(next.state)} />}
+              <StepIcon row={row} actor={actor} />
+              <span className="grid min-w-0 flex-1 gap-0.5">
+                <span className={cn("text-body-sm font-semibold", row.state === "todo" || row.state === "skipped" ? "text-fg-2" : "text-fg")}>{name}</span>
+                {row.state === "current" && row.who && <span className="text-caption text-fg-2">{whoName(t, row.who)}</span>}
+                {row.state === "current" && row.file && <span className="truncate font-mono text-caption text-fg-2">{row.file}</span>}
+                {(row.state === "skipped" || row.state === "stopped") && <span className="text-caption text-fg-3">{state}</span>}
+                {state && row.state !== "skipped" && row.state !== "stopped" && <span className="sr-only">{state}</span>}
+                {row.sentence && row.state !== "current" && <span className="sr-only">{row.sentence}</span>}
+              </span>
+              {row.state === "current" ? (
+                <span className="flex shrink-0 items-center gap-4">
+                  {actor && onSeeWork && (
+                    <button type="button" onClick={() => onSeeWork(actor)}
+                      className="group/go inline-flex items-center gap-1 rounded-xs text-body-sm font-medium text-primary outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
+                      {t("flow.seeWork")}<span aria-hidden="true" className="inline-block transition-transform duration-(--dur-fast) group-hover/go:translate-x-0.5 motion-reduce:transition-none">→</span>
+                    </button>
+                  )}
+                  <span className="w-16 text-right text-body-sm font-semibold text-fg tabular" aria-label={t("flow.elapsed", { time: stepTime(t, row.ms ?? 0) })}>
+                    {now && row.startAt != null ? clock(Math.max(0, now - row.startAt)) : clock(row.ms ?? 0)}
+                  </span>
+                </span>
+              ) : row.state === "done" || row.state === "stopped" ? (
+                <span className="flex shrink-0 items-center gap-3">
+                  {row.outcome && <OutcomeMark o={row.outcome} />}
+                  {row.who && <Face who={row.who} />}
+                  <span className="w-16 text-right text-caption text-fg-3 tabular">{row.ms != null ? stepTime(t, row.ms) : ""}</span>
+                </span>
+              ) : null}
+            </>
+          );
+          const cls = cn("relative flex items-center gap-3 px-2.5 py-2.5", row.state === "current" && "my-0.5 rounded-lg border-transparent bg-tray",
+            row.sentence && row.state !== "current" && "rounded-lg outline-none transition-colors duration-(--dur-fast) hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary");
+          return row.sentence && row.state !== "current" ? (
+            <Tooltip key={row.key}>
+              <TooltipTrigger asChild>
+                <li data-slot="flow-row" data-state={row.state} style={style} tabIndex={0} className={cls}>{body}</li>
+              </TooltipTrigger>
+              <TooltipContent className="max-w-80">{row.sentence}</TooltipContent>
+            </Tooltip>
+          ) : <li key={row.key} data-slot="flow-row" data-state={row.state} style={style} className={cls}>{body}</li>;
+        })}
+      </ol>
+      <p className="m-0 px-2.5 text-caption text-fg-3">{t("flow.hint")}</p>
+    </div>
+  );
+}

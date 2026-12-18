@@ -23,7 +23,7 @@ import { useT } from "./i18n/lang";
 import { canRequest, defaultProject } from "./new-request-model";
 import { barMode, cardRole, decisionHref, newRequestBlock, picked, stopped } from "./top-bar-model";
 import { useAidlcHomeData } from "./use-aidlc-home";
-import { withFrom } from "./back-model";
+import { withFrom } from "@/lib/shared/back-list";
 
 /** The New request modal loads on its first press (AGENTS §9: a dialog that opens on click mounts through next/dynamic). */
 const NewRequestDialog = dynamic(() => import("./new-request-dialog").then((m) => m.NewRequestDialog), { ssr: false });

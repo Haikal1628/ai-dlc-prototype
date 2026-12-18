@@ -25,3 +25,8 @@ export function withFrom(href: string, from: BackList): string {
   const [base, hash] = href.split("#") as [string, string | undefined];
   return `${base}${base.includes("?") ? "&" : "?"}from=${from}${hash !== undefined ? `#${hash}` : ""}`;
 }
+
+/** The path the sidebar marks (design, 18 Dec 2026): a detail page opened from a list marks that list, so it agrees with the back link. */
+export function navPath(path: string, from: string | null): string {
+  return isList(from) && backList(path, from) ? BACK_PATH[from] : path;
+}

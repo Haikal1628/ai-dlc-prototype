@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backList, BACK_PATH, withFrom } from "./back-model";
+import { backList, BACK_PATH, navPath, withFrom } from "./back-list";
 
 // Alvien, 18 Dec 2026 (via design): a detail page has a way back to the list it came from.
 describe("backList", () => {
@@ -30,5 +30,20 @@ describe("withFrom", () => {
     expect(withFrom("/aidlc/requests/abc#decision", "decisions")).toBe("/aidlc/requests/abc?from=decisions#decision");
     expect(withFrom("/aidlc/requests/abc", "home")).toBe("/aidlc/requests/abc?from=home");
     expect(withFrom("/aidlc/requests/abc?tab=flow", "decisions")).toBe("/aidlc/requests/abc?tab=flow&from=decisions");
+  });
+});
+
+// Design, 18 Dec 2026: the sidebar follows `from`, so it agrees with the back link.
+describe("navPath", () => {
+  const RUN = "/aidlc/requests/01a28217-112e-720a-b15f-8dc060803b40";
+  it("a detail page opened from a list marks that list in the sidebar", () => {
+    expect(navPath(RUN, "decisions")).toBe("/aidlc/decisions");
+    expect(navPath(RUN, "home")).toBe("/aidlc");
+  });
+  it("without a valid from, or off a detail page, the path itself", () => {
+    expect(navPath(RUN, null)).toBe(RUN);
+    expect(navPath(RUN, "https://evil.example")).toBe(RUN);
+    expect(navPath("/aidlc/requests", "decisions")).toBe("/aidlc/requests");
+    expect(navPath("/users", "decisions")).toBe("/users");
   });
 });

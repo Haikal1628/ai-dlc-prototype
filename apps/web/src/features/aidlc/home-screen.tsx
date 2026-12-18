@@ -15,7 +15,7 @@ import { useT } from "./i18n/lang";
 import { AIDLC_HOME_SHAPE } from "./shapes";
 import { usePrefs } from "@/lib/client/prefs-context";
 import { decisionHref, picked } from "./top-bar-model";
-import { withFrom } from "./back-model";
+import { withFrom } from "@/lib/shared/back-list";
 import { useAidlcHome } from "./use-aidlc";
 
 /** The run page of a decision, opened at its Decision card (PRD 12.4: one press opens the card). */

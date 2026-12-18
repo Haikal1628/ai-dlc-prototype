@@ -22,7 +22,7 @@ import { aboutWords, actionWords, choiceWords, dueWords, kindWords, type Decisio
 import { MetaItem } from "./components/meta";
 import { useBar } from "./top-bar";
 import { decisionHref } from "./top-bar-model";
-import { withFrom } from "./back-model";
+import { withFrom } from "@/lib/shared/back-list";
 
 type Tab = "waitingForMe" | "decidedByMe" | "waitingForOthers";
 const TABS: readonly Tab[] = ["waitingForMe", "decidedByMe", "waitingForOthers"];

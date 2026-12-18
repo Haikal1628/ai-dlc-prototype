@@ -3,7 +3,8 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
-import { isSoloRun, limits, steps, waitingOn, type RunState } from "@starterkit/shared/aidlc/run";
+import type { RunEvent } from "@starterkit/shared/aidlc/events";
+import { isSoloRun, limits, steps, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
 import { AvatarStack, EmptyState, Notice, Panel } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
@@ -15,7 +16,10 @@ import { LoadingShape } from "@/components/route-skeleton";
 import { PageHeader } from "@/components/shell/page-header";
 import { isNotFound } from "@/lib/client/api";
 import { activityFilter } from "./activity";
-import { ActivityRow } from "./components/cards";
+import { ActivityFeed } from "./components/activity-feed";
+import { FlowStepper } from "./components/flow-stepper";
+import { RunKpis } from "./components/run-kpis";
+import { activityEntries, flowRows, kpis, type DocKey } from "./detail-model";
 import { DecisionCard, type DecisionVariant } from "./components/decision-card";
 import { networkLegend } from "./components/network-view";
 import { RunFlow } from "./components/run-flow";
@@ -31,7 +35,7 @@ import { g2View } from "./g2-model";
 import { decisionBody, deskActor, gateOf, overCap, pendingKey, personName, usdText, workActor } from "./run-page";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { useNow } from "./store";
-import { useAidlcActivity } from "./use-activity";
+import { useAidlcActivity, useRunEvents } from "./use-activity";
 import { useAidlcActions, useAidlcLive, useAidlcProject, useAidlcRun, useAidlcRunPlace } from "./use-aidlc";
 
 const HOME = "/aidlc";
@@ -99,6 +103,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const [sending, setSending] = useState<string | null>(null);
   const filter = useMemo(() => activityFilter(new URLSearchParams(search.toString())), [search]);
   const activity = useAidlcActivity(space, id, filter);
+  const events = useRunEvents(space, id).items;
   const skeleton = useDelayedFlag(!q.data && !q.error);
   // Focus goes back to what opened See the work when it closes (the sheet mounts after the URL changes, so Radix alone
   // finds focus already on the page body).
@@ -132,9 +137,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
     setSending(null);
     if (ok) toast(t("run.decided"));
   };
-  const seeWork = (desk: string) => {
-    const actor = deskActor(desk);
-    if (!actor) return;
+  const seeWork = (desk: string) => { const actor = deskActor(desk); if (actor) openWork(actor); };
+  const openWork = (actor: Actor) => {
     workFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const next = new URLSearchParams(search.toString());
     // See the work (PRD 12.11): the Software Engineer's desk opens its coding view; the other desks keep their Activity
@@ -172,6 +176,14 @@ function RunDetail({ space, id }: { space: string; id: string }) {
     <button type="button" onClick={() => seeWork("builder")} className="rounded-xs font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">{t("net.panel.seeWork")}</button>
   );
   const openDecision = () => document.getElementById("decision")?.scrollIntoView({ block: "start" });
+  // Request detail v2 (PRD 0.76): the KPI strip, the Stepper's nine lay steps and the Activity lines, from the log.
+  const log = (events ?? []).map((x) => x.event as unknown as RunEvent);
+  const names = (p: string) => d.people?.[p] ?? (p === d.requester ? d.requesterName ?? undefined : undefined);
+  const clockNow = now || run.at;
+  const feed = activityEntries(log, names);
+  const feedRows = filter.actor ? feed.rows.filter((r) => r.actor === filter.actor) : feed.rows;
+  // A document named by an event opens in the System Analyst's document view (See the work, PRD 0.61).
+  const openDoc = (_doc: DocKey) => openWork("Planner");
 
   return (
     <div className="grid gap-section">
@@ -192,6 +204,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             {solo && <span data-slot="solo-mark" className="inline-flex items-center gap-1.5 text-body-sm text-fg-2"><span aria-hidden="true" className="size-1.5 rounded-full bg-fg-4" />{t("run.solo")}</span>}
           </MetaRow>
         )} />
+      {events && <RunKpis k={kpis(run, log, clockNow)} capUsd={capUsd} />}
       {q.error && <Notice tone="warn" live>{t("data.stale")}</Notice>}
       {gate && (
         <div id="decision" className="scroll-mt-24">
@@ -235,10 +248,16 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       <Panel title={t("run.flow")} legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>
         <RunFlow title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
           steps={steps(run)} limits={limits(run)} cost={{ spentUsd: spent, capUsd }} parked={run.stage === "parked" ? 1 : 0}
-          decides={run.stage === "parked" ? decides : undefined} mine={mine} heading={false} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined} />
+          decides={run.stage === "parked" ? decides : undefined} mine={mine} heading={false} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
+          stepper={events ? <FlowStepper rows={flowRows(run, log, names, clockNow)} now={now} onSeeWork={openWork} /> : undefined} />
       </Panel>
       <section id="activity" className="scroll-mt-24">
-        <Panel title={t("run.activity")}>
+        <Panel title={t("run.activity")} actions={(
+          <span className="flex items-center gap-3 text-caption text-fg-3">
+            {feed.demo && <span title={t("act.demoTip")} className="rounded-sm bg-tray px-2 py-0.5 text-fg-2">{t("act.demo")}</span>}
+            {t("act.newest")}
+          </span>
+        )}>
           {filter.actor && (
             <p className="m-0 flex flex-wrap items-center gap-2 text-body-sm text-fg-2">
               {t("run.filtered", { actor: t.actor(filter.actor) })}
@@ -256,13 +275,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               ? <p aria-busy="true" className="m-0 text-body-sm text-fg-3">{t("run.activity")}</p>
               : activity.view.rows.length === 0
                 ? <p className="m-0 text-body-sm text-fg-2">{t("run.activityEmpty")}</p>
-                : (
-                  <ul className="m-0 list-none p-0">
-                    {[...activity.view.rows].reverse().map((r) => (
-                      <ActivityRow key={r.seq} actor={r.actor} person={personName(r.person)} title={r.title.original ?? r.title.text} text={r.text} tasks={r.tasks} at={r.at} now={now || r.at} isNew={r.isNew} />
-                    ))}
-                  </ul>
-                )}
+                : <ActivityFeed rows={feedRows} now={now} onOpenDoc={openDoc} onOpenFile={() => openWork("Builder")} />}
           {activity.truncated && <p className="m-0 text-caption text-fg-3">{t("run.activityCut")}</p>}
         </Panel>
       </section>

@@ -1,0 +1,221 @@
+import type { RunEvent } from "@starterkit/shared/aidlc/events";
+import { steps, type Actor, type RunState, type StepKey, type StepState } from "@starterkit/shared/aidlc/run";
+import { personName } from "./run-page";
+
+/**
+ * Request detail v2 (PRD 0.76, mockup detail-run-v2): the run's log read as nine lay steps, a KPI strip and one Activity
+ * line per event. Pure: the screen only draws what this returns. Every value comes from the log or the run; a step with
+ * no event of its own says nothing (no made-up outcome, person, time or cost).
+ */
+export type FlowKey = "request" | "triage" | "plan" | "planApproval" | "build" | "checks" | "qa" | "finalApproval" | "added";
+export const FLOW_KEYS: readonly FlowKey[] = ["request", "triage", "plan", "planApproval", "build", "checks", "qa", "finalApproval", "added"];
+
+export type Tone = "neutral" | "ok" | "warn" | "bad";
+export type DecisionResult = "approved" | "changes" | "rejected";
+export type Outcome =
+  | { code: "sent"; tone: Tone }
+  | { code: "triage"; path: "light" | "full"; risk: string; tone: Tone }
+  | { code: "cost"; usd: number; tone: Tone }
+  | { code: "decision"; result: DecisionResult; tone: Tone }
+  | { code: "files"; n: number; tone: Tone }
+  | { code: "checks"; passed: boolean; tone: Tone }
+  | { code: "verdict"; verdict: string; tone: Tone }
+  | { code: "added"; tone: Tone };
+export type Who =
+  | { kind: "person"; name: string | null; role: Actor }
+  | { kind: "agent"; actor: Actor }
+  | { kind: "system" };
+export interface FlowRow {
+  key: FlowKey; state: StepState; outcome: Outcome | null; who: Who | null;
+  /** How long the step took; for the current step, how long it has run so far. */
+  ms: number | null; startAt: number | null; cost: number; sentence: string | null;
+  /** The current step's last edited file (static, never typed out). */
+  file: string | null;
+}
+export type Names = (personId: string) => string | undefined;
+
+const SYSTEM = new Set<Actor>(["Orchestrator", "CI"]);
+const PEOPLE = new Set<Actor>(["Owner", "Approver", "Admin"]);
+const DEMO = "Demo data";
+const isDemo = (e: RunEvent) => e.title === DEMO;
+
+/** The step an event belongs to, or null: it then belongs to the step of the event before it. */
+function ownStep(e: RunEvent): FlowKey | null {
+  const t = e.title;
+  if (t === "Request sent") return "request";
+  if (t.startsWith("Triage:") || t === "Rerouted to the full path") return "triage";
+  if (t === "Waiting for G1" || t.startsWith("G1")) return "planApproval";
+  if (t.startsWith("Verified PR") || t.startsWith("G2")) return "finalApproval";
+  if (t === "Merged") return "added";
+  if (t === "Step started") return e.text.startsWith("QA") ? "qa" : e.text.startsWith("Builder") ? "build" : null;
+  switch (e.actor) {
+    case "Planner": case "BusinessAnalyst": case "Architect": case "Designer": case "TestAutomation": return "plan";
+    case "Builder": return "build";
+    case "CI": return "checks";
+    case "QA": return "qa";
+    default: return null;
+  }
+}
+
+/** Each non-demo event with its step, oldest first. */
+function placed(log: readonly RunEvent[]): { e: RunEvent; step: FlowKey }[] {
+  let at: FlowKey = "request";
+  return [...log].sort((a, b) => a.seq - b.seq).filter((e) => !isDemo(e)).map((e) => {
+    at = ownStep(e) ?? at;
+    return { e, step: at };
+  });
+}
+
+const nameOf = (names: Names, p?: string): string | null => (p ? names(p) ?? personName(p) ?? null : null);
+const whoOf = (e: RunEvent, names: Names): Who =>
+  PEOPLE.has(e.actor) ? { kind: "person", name: nameOf(names, e.person), role: e.actor }
+    : SYSTEM.has(e.actor) ? { kind: "system" } : { kind: "agent", actor: e.actor };
+
+export function decisionOf(title: string): DecisionResult | null {
+  if (!/^(G1|G2)\b/.test(title)) return null;
+  if (/approved$/.test(title)) return "approved";
+  if (/rejected$/.test(title)) return "rejected";
+  if (/changes requested|rework requested/.test(title)) return "changes";
+  return null;
+}
+const DECISION_TONE: Record<DecisionResult, Tone> = { approved: "ok", changes: "warn", rejected: "bad" };
+
+function outcomeOf(key: FlowKey, evs: readonly RunEvent[], run: RunState): Outcome | null {
+  if (evs.length === 0) return null;
+  const last = <T>(f: (e: RunEvent) => T | null | undefined): T | null => { for (let i = evs.length - 1; i >= 0; i--) { const v = f(evs[i]!); if (v != null) return v; } return null; };
+  switch (key) {
+    case "request": return { code: "sent", tone: "neutral" };
+    case "triage": {
+      const m = last((e) => /^Triage: (light|full) path, risk (\w+)/.exec(e.title));
+      const path = run.triage?.path ?? (m?.[1] as "light" | "full" | undefined);
+      const risk = run.triage?.risk ?? m?.[2];
+      return path && risk ? { code: "triage", path, risk, tone: "neutral" } : null;
+    }
+    case "plan": {
+      const usd = evs.reduce((s, e) => s + (e.cost ?? 0), 0);
+      return usd > 0 ? { code: "cost", usd, tone: "neutral" } : null;
+    }
+    case "planApproval": case "finalApproval": {
+      const result = last((e) => decisionOf(e.title));
+      return result ? { code: "decision", result, tone: DECISION_TONE[result] } : null;
+    }
+    case "build": {
+      const n = new Set(evs.filter((e) => e.kind === "edit" && e.file).map((e) => e.file)).size;
+      return n > 0 ? { code: "files", n, tone: "neutral" } : null;
+    }
+    case "checks": {
+      const passed = last((e) => (e.title === "CI green" ? true : e.title.startsWith("CI failed") ? false : null));
+      return passed == null ? null : { code: "checks", passed, tone: passed ? "ok" : "bad" };
+    }
+    case "qa": {
+      const verdict = last((e) => /^QA verdict: (\w+)/.exec(e.title)?.[1]);
+      return verdict ? { code: "verdict", verdict, tone: verdict === "PASS" ? "ok" : verdict === "FAIL" ? "bad" : "warn" } : null;
+    }
+    case "added": return evs.some((e) => e.title === "Merged") ? { code: "added", tone: "ok" } : null;
+  }
+}
+
+/** The event that says who did the step: a person's decision first, then the agent, then the system. */
+function principal(evs: readonly RunEvent[], key: FlowKey): RunEvent | null {
+  const from = (f: (e: RunEvent) => boolean) => [...evs].reverse().find(f) ?? null;
+  // Then the system's own word for this step ("CI green"), not a later bookkeeping line it carried ("Work handed over").
+  return from((e) => PEOPLE.has(e.actor)) ?? from((e) => !SYSTEM.has(e.actor) && e.kind !== "edit") ?? from((e) => !SYSTEM.has(e.actor))
+    ?? from((e) => ownStep(e) === key && e.kind !== "command") ?? evs.at(-1) ?? null;
+}
+
+/** The shared stepper's ten steps onto the nine lay ones: Verified PR folds into Final approval. */
+function statesOf(run: RunState): Record<FlowKey, StepState> {
+  const s = Object.fromEntries(steps(run).map((x) => [x.key, x.state])) as Record<StepKey, StepState>;
+  const verified = s.verified, g2 = s.g2;
+  return {
+    request: s.request, triage: s.triage, plan: s.planning, planApproval: s.g1, build: s.building, checks: s.ci, qa: s.qa,
+    finalApproval: verified === "current" || verified === "stopped" ? verified : g2, added: s.merge,
+  };
+}
+
+/** Who works a step when it has no event yet: the shared stepper's actor for it. */
+const STEP_ACTOR: Record<FlowKey, Actor> = {
+  request: "Owner", triage: "Orchestrator", plan: "Planner", planApproval: "Owner", build: "Builder", checks: "CI", qa: "QA",
+  finalApproval: "Approver", added: "Orchestrator",
+};
+const roleOnly = (actor: Actor): Who => PEOPLE.has(actor) ? { kind: "person", name: null, role: actor } : SYSTEM.has(actor) ? { kind: "system" } : { kind: "agent", actor };
+
+/**
+ * The nine rows. A step's time runs from the end of the step before (its last event) to its own last event, since an
+ * agent logs only its result; the current step's runs to now. The first step starts at its own first event.
+ */
+export function flowRows(run: RunState, log: readonly RunEvent[], names: Names, now: number): FlowRow[] {
+  const states = statesOf(run);
+  const all = placed(log);
+  const evsOf = (k: FlowKey) => all.filter((x) => x.step === k).map((x) => x.e);
+  const byKey = new Map(FLOW_KEYS.map((k) => [k, evsOf(k)] as const));
+  // The end of the last step before `i` that has an event: where step `i` starts.
+  const endBefore = (i: number): number | null => {
+    for (let j = i - 1; j >= 0; j--) { const e = byKey.get(FLOW_KEYS[j]!)!; if (e.length) return e.at(-1)!.at; }
+    return null;
+  };
+  return FLOW_KEYS.map((key, i) => {
+    const evs = byKey.get(key)!;
+    const state = states[key];
+    const startAt = endBefore(i) ?? evs[0]?.at ?? null;
+    if (evs.length === 0) {
+      return state === "current"
+        ? { key, state, outcome: null, who: roleOnly(STEP_ACTOR[key]), ms: startAt == null ? null : Math.max(0, now - startAt), startAt, cost: 0, sentence: null, file: null }
+        : { key, state, outcome: null, who: null, ms: null, startAt: null, cost: 0, sentence: null, file: null };
+    }
+    const ms = Math.max(0, (state === "current" ? now : evs.at(-1)!.at) - startAt!);
+    // The step's own agent while only the system has spoken for it ("Step started").
+    const p0 = principal(evs, key);
+    const p = state === "current" && p0 && SYSTEM.has(p0.actor) && !SYSTEM.has(STEP_ACTOR[key]) ? null : p0;
+    const file = [...evs].reverse().find((e) => e.kind === "edit" && e.file)?.file ?? null;
+    return {
+      key, state, outcome: state === "current" ? null : outcomeOf(key, evs, run), who: p ? whoOf(p, names) : roleOnly(STEP_ACTOR[key]),
+      ms, startAt, cost: evs.reduce((s, e) => s + (e.cost ?? 0), 0), sentence: p?.text || null, file,
+    };
+  });
+}
+
+const ENDED = new Set<RunState["stage"]>(["merged", "rejected", "killed"]);
+export type ChecksKpi = { code: "none" | "locked" | "passed" | "failed" };
+export interface Kpis { done: number; total: number; ms: number; spent: number; checks: ChecksKpi }
+
+export function kpis(run: RunState, log: readonly RunEvent[], now: number): Kpis {
+  const states = Object.values(statesOf(run));
+  const sorted = [...log].sort((a, b) => a.seq - b.seq);
+  const first = sorted[0]?.at ?? now, lastAt = sorted.at(-1)?.at ?? now;
+  let checks: ChecksKpi["code"] = "none";
+  for (const e of sorted) {
+    if (e.title === "CI green") checks = "passed";
+    else if (e.title.startsWith("CI failed")) checks = "failed";
+    else if (checks === "none" && (e.title === "G1 approved" || e.title === "Acceptance tests locked")) checks = "locked";
+  }
+  return {
+    done: states.filter((s) => s === "done").length, total: states.filter((s) => s !== "skipped").length,
+    ms: Math.max(0, (ENDED.has(run.stage) ? lastAt : now) - first), spent: sorted.reduce((s, e) => s + (e.cost ?? 0), 0), checks: { code: checks },
+  };
+}
+
+export type DocKey = "request" | "baseline" | "spec" | "tests";
+export interface ActivityEntry {
+  seq: number; at: number; actor: Actor; title: string; text: string; who: Who; basis: RunEvent["basis"]; kind: RunEvent["kind"];
+  step: FlowKey; cost: number; decision: DecisionResult | null; docs: DocKey[]; file: string | null;
+}
+function docsOf(title: string): DocKey[] {
+  const d: DocKey[] = [];
+  if (/^Request snapshot/.test(title)) d.push("request");
+  if (/Goal Baseline/.test(title)) d.push("baseline");
+  if (/\bspec\b/i.test(title)) d.push("spec");
+  if (/acceptance tests/i.test(title) && !/locked/.test(title)) d.push("tests");
+  return d;
+}
+
+/** One line per event, oldest first; the demo marker becomes a flag for the card's header, not a row. */
+export function activityEntries(log: readonly RunEvent[], names: Names): { demo: boolean; rows: ActivityEntry[] } {
+  return {
+    demo: log.some(isDemo),
+    rows: placed(log).map(({ e, step }) => ({
+      seq: e.seq, at: e.at, actor: e.actor, title: e.title, text: e.text, who: whoOf(e, names), basis: e.basis, kind: e.kind, step,
+      cost: e.cost ?? 0, decision: decisionOf(e.title), docs: docsOf(e.title), file: e.file ?? null,
+    })),
+  };
+}

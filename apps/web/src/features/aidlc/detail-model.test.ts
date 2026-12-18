@@ -1,0 +1,139 @@
+import { describe, expect, it } from "vitest";
+import type { RunEvent } from "@starterkit/shared/aidlc/events";
+import { newRun, type RunState } from "@starterkit/shared/aidlc/run";
+import { activityEntries, flowRows, kpis } from "./detail-model";
+
+// Request detail v2 (PRD 0.76, mockup detail-run-v2): one row per lay step, a KPI strip, an Activity line per event.
+const H = 3_600_000;
+const T0 = Date.parse("2026-12-17T08:00:00Z");
+let seq = 0;
+const e = (min: number, actor: RunEvent["actor"], title: string, extra: Partial<RunEvent> = {}): RunEvent => ({
+  v: 4, run: 1, seq: ++seq, at: T0 + min * 60_000, actor, source: actor === "Orchestrator" || actor === "CI" ? "system" : extra.person ? "human" : "agent",
+  basis: extra.person ? "decision" : actor === "Orchestrator" || actor === "CI" ? "evidence" : "narrative", kind: extra.person ? "decision" : "step",
+  title, text: `${title}.`, policyVersion: "p", ...extra,
+} as RunEvent);
+const OWEN = "01a28217-101b-75d9-9616-73ab800b933f";
+const names = (id: string) => (id === OWEN ? "Owen Halim" : undefined);
+
+function running(): { run: RunState; log: RunEvent[] } {
+  seq = 0;
+  const log = [
+    e(0, "Owner", "Request sent", { person: OWEN }),
+    e(0, "Orchestrator", "Demo data"),
+    e(1, "Orchestrator", "Request snapshot taken"),
+    e(1, "Orchestrator", "Triage: full path, risk Medium"),
+    e(5, "Planner", "Goal Baseline, spec and acceptance tests ready", { cost: 0.65, ms: 240_000 }),
+    e(5, "Orchestrator", "Waiting for G1"),
+    e(65, "Owner", "G1 approved", { person: OWEN }),
+    e(66, "Orchestrator", "Step started", { text: "Builder, attempt 1." }),
+    e(68, "Builder", "Edited src/report/export-csv.ts", { kind: "edit", basis: "evidence", file: "src/report/export-csv.ts" }),
+    e(69, "Builder", "Edited src/report/index.ts", { kind: "edit", basis: "evidence", file: "src/report/index.ts" }),
+  ];
+  const run = { ...newRun({ id: 1, title: "Export", text: "x", requester: OWEN, at: T0 }), stage: "building", at: T0 + 66 * 60_000,
+    triage: { path: "full", risk: "Medium", reasons: [], rule: "r" } } as unknown as RunState;
+  return { run, log };
+}
+
+describe("flowRows", () => {
+  it("nine lay steps; Verified PR folds into Final approval", () => {
+    const { run, log } = running();
+    expect(flowRows(run, log, names, T0 + 70 * 60_000).map((r) => r.key)).toEqual(["request", "triage", "plan", "planApproval", "build", "checks", "qa", "finalApproval", "added"]);
+  });
+
+  // A step's time: from the end of the step before to its own last event (an agent logs only its result).
+  it("done rows: an outcome, who, how long and the cost, from the step's own events", () => {
+    const { run, log } = running();
+    const [req, tri, plan, g1] = flowRows(run, log, names, T0 + 70 * 60_000);
+    expect(req).toMatchObject({ state: "done", outcome: { code: "sent", tone: "neutral" }, who: { kind: "person", name: "Owen Halim" }, ms: 60_000 });
+    expect(tri).toMatchObject({ state: "done", outcome: { code: "triage", path: "full", risk: "Medium" }, who: { kind: "system" } });
+    expect(plan).toMatchObject({ state: "done", outcome: { code: "cost", usd: 0.65 }, who: { kind: "agent", actor: "Planner" }, cost: 0.65, ms: 4 * 60_000 });
+    expect(g1).toMatchObject({ state: "done", outcome: { code: "decision", result: "approved", tone: "ok" }, who: { kind: "person", name: "Owen Halim" }, ms: 60 * 60_000 });
+    expect(plan!.sentence).toBe("Goal Baseline, spec and acceptance tests ready.");
+  });
+
+  it("the current row: who works, the file being written, the live time since the step before ended", () => {
+    const { run, log } = running();
+    const build = flowRows(run, log, names, T0 + 70 * 60_000)[4]!;
+    expect(build).toMatchObject({ state: "current", who: { kind: "agent", actor: "Builder" }, file: "src/report/index.ts", startAt: T0 + 65 * 60_000, ms: 5 * 60_000 });
+  });
+
+  it("a current step with no event yet: its own agent, timed from the step before", () => {
+    const { run, log } = running();
+    const rows = flowRows(run, log.slice(0, 7), names, T0 + 70 * 60_000);
+    expect(rows[4]).toMatchObject({ state: "current", who: { kind: "agent", actor: "Builder" }, startAt: T0 + 65 * 60_000, ms: 5 * 60_000, file: null });
+  });
+
+  it("a step still to do has nothing but its name and state: no outcome, who, time or cost", () => {
+    const { run, log } = running();
+    for (const r of flowRows(run, log, names, T0 + 70 * 60_000).slice(5)) {
+      expect(r).toMatchObject({ state: "todo", outcome: null, who: null, ms: null, cost: 0, sentence: null });
+    }
+  });
+
+  it("an unknown person id shows no name, never the id", () => {
+    const { run, log } = running();
+    expect(flowRows(run, log, () => undefined, T0 + 70 * 60_000)[0]!.who).toEqual({ kind: "person", name: null, role: "Owner" });
+  });
+
+  it("a finished run: CI and QA say their result, Final approval its decision, Added to the app merged", () => {
+    seq = 0;
+    const log = [
+      e(0, "Owner", "Request sent", { person: OWEN }), e(1, "Orchestrator", "Triage: light path, risk Low"),
+      e(2, "Builder", "Edited ui/labels.ts", { kind: "edit", basis: "evidence", file: "ui/labels.ts" }),
+      e(3, "Builder", "Code and self-tests pushed (effort medium)", { cost: 0.02 }),
+      e(4, "CI", "Ran bun test", { kind: "command", command: "bun test", exit: 0 }), e(4, "CI", "CI green"), e(5, "Orchestrator", "Work handed over"),
+      e(6, "QA", "QA verdict: PASS", { cost: 0.01 }), e(6, "Orchestrator", "Verified PR: waiting for G2"),
+      e(30, "Approver", "G2 approved", { person: OWEN }), e(31, "Orchestrator", "Merged"),
+    ];
+    const run = { ...newRun({ id: 1, title: "x", text: "x", requester: OWEN, at: T0 }), stage: "merged", triage: { path: "light", risk: "Low", reasons: [], rule: "r" } } as unknown as RunState;
+    const rows = flowRows(run, log, names, T0 + 99 * 60_000);
+    expect(rows.map((r) => r.state)).toEqual(["done", "done", "skipped", "skipped", "done", "done", "done", "done", "done"]);
+    expect(rows[4]!.outcome).toEqual({ code: "files", n: 1, tone: "neutral" });
+    expect(rows[5]!.outcome).toEqual({ code: "checks", passed: true, tone: "ok" });
+    expect(rows[5]!.sentence).toBe("CI green."); // the step's own word, not the handover it carried
+    expect(rows[6]!.outcome).toEqual({ code: "verdict", verdict: "PASS", tone: "ok" });
+    expect(rows[7]!.outcome).toMatchObject({ code: "decision", result: "approved" });
+    expect(rows[8]!.outcome).toEqual({ code: "added", tone: "ok" });
+    expect(rows[8]!.ms).toBe(60_000);
+  });
+
+  it("decision words: changes asked and rejected", () => {
+    seq = 0;
+    const base = { ...newRun({ id: 1, title: "x", text: "x", requester: OWEN, at: T0 }), stage: "planning" } as unknown as RunState;
+    const ch = flowRows(base, [e(0, "Owner", "Request sent", { person: OWEN }), e(9, "Owner", "G1: changes requested", { person: OWEN })], names, T0)[3]!;
+    expect(ch.outcome).toMatchObject({ result: "changes", tone: "warn" });
+    const rj = flowRows(base, [e(0, "Owner", "Request sent", { person: OWEN }), e(9, "Approver", "G2 rejected", { person: OWEN })], names, T0)[7]!;
+    expect(rj.outcome).toMatchObject({ result: "rejected", tone: "bad" });
+  });
+});
+
+describe("kpis", () => {
+  it("steps done of the steps on this path, time so far, spent against the cap, checks", () => {
+    const { run, log } = running();
+    expect(kpis(run, log, T0 + 70 * 60_000)).toEqual({ done: 4, total: 9, ms: 70 * 60_000, spent: 0.65, checks: { code: "locked" } });
+  });
+  it("a finished run's time stops at its last event; skipped steps leave the total", () => {
+    seq = 0;
+    const log = [e(0, "Owner", "Request sent", { person: OWEN }), e(4, "CI", "CI green"), e(31, "Orchestrator", "Merged")];
+    const run = { ...newRun({ id: 1, title: "x", text: "x", requester: OWEN, at: T0 }), stage: "merged", triage: { path: "light", risk: "Low", reasons: [], rule: "r" } } as unknown as RunState;
+    expect(kpis(run, log, T0 + 5 * H)).toMatchObject({ done: 7, total: 7, ms: 31 * 60_000, checks: { code: "passed" } });
+  });
+});
+
+describe("activityEntries", () => {
+  it("one line per event, oldest first; Demo data is a flag, not a row", () => {
+    const { log } = running();
+    const a = activityEntries(log, names);
+    expect(a.demo).toBe(true);
+    expect(a.rows.map((r) => r.title)).not.toContain("Demo data");
+    expect(a.rows[0]).toMatchObject({ title: "Request sent", who: { kind: "person", name: "Owen Halim" }, basis: "decision", step: "request" });
+    expect(a.rows.at(-1)!.seq).toBeGreaterThan(a.rows[0]!.seq);
+  });
+  it("a decision carries its result; a cost stays on its row; documents named by the event become links", () => {
+    const { log } = running();
+    const rows = activityEntries(log, names).rows;
+    expect(rows.find((r) => r.title === "G1 approved")!.decision).toBe("approved");
+    expect(rows.find((r) => r.title.startsWith("Goal Baseline"))).toMatchObject({ cost: 0.65, docs: ["baseline", "spec", "tests"], who: { kind: "agent", actor: "Planner" } });
+    expect(rows.find((r) => r.title === "Request snapshot taken")!.docs).toEqual(["request"]);
+  });
+});

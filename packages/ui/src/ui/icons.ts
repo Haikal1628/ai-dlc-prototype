@@ -109,6 +109,11 @@ export {
   ArrowUp02Icon as ArrowUpIcon, // Delta up, sort ascending
   ArrowDown02Icon as ArrowDownIcon, // Delta down, sort descending
   ArrowRight02Icon as ArrowRightIcon, // "Go to page" links
+  Flag02Icon as FlagIcon, // Request detail v2: the Request step
+  CheckListIcon as TriageIcon, // Request detail v2: the Triage step
+  ComputerTerminal01Icon as TerminalIcon, // Request detail v2: the Checks step
+  Shield02Icon as ShieldIcon, // Request detail v2: the QA step; Activity's "Verified by the system"
+  Comment01Icon as CommentIcon, // Request detail v2: Activity's "Agent explanation"
   ArrowLeft02Icon as ArrowLeftIcon, // Back to the list a detail page came from
   ArrowDown01Icon as ChevronDownIcon,
   ArrowLeft01Icon as ChevronLeftIcon,
