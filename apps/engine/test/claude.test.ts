@@ -290,5 +290,8 @@ describe("the agents at work on screen (onActivity, fake runner, no CLI call)", 
     expect(see(JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "  " }, { type: "thinking", thinking: "" }] } }))).toEqual([]);
     expect(see(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "Read", input: { file_path: "C:/elsewhere/x.md" } }] } }))).toEqual(["Reading C:/elsewhere/x.md"]);
     expect(see(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "unknown", content: "File created" }] } }))).toEqual([]);
+    // A screenshot QA opens comes back as an image, not as lines of text.
+    see(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "img", name: "Read", input: { file_path: at(".aidlc/runs/2/screens/menu-phone-dark.png") } }] } }));
+    expect(see(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "img", content: [{ type: "image", source: { type: "base64", media_type: "image/png", data: "iVBO" } }] }] } }))).toEqual(["  ⎿ Viewed the image"]);
   });
 });

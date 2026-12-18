@@ -163,7 +163,8 @@ const textOf = (c: unknown) => (typeof c === "string" ? c : Array.isArray(c) ? c
 /** What a tool answered, in one or a few lines: how much was read, what a search found. Silent for a change that went through. */
 function resultBlock(name: string, content: unknown): string | null {
   const lines = linesOf(textOf(content)).filter((l) => l.trim());
-  if (name === "Read") return `  ⎿ Read ${lines.length} line${lines.length === 1 ? "" : "s"}`;
+  const image = Array.isArray(content) && content.some((p) => p && typeof p === "object" && (p as { type?: unknown }).type === "image");
+  if (name === "Read") return image ? "  ⎿ Viewed the image" : `  ⎿ Read ${lines.length} line${lines.length === 1 ? "" : "s"}`;
   if (name === "Glob" || name === "Grep") {
     if (!lines.length || /^No (files|matches) found/i.test(lines[0]!)) return "  ⎿ Nothing found";
     return [`  ⎿ ${lines.length} result${lines.length === 1 ? "" : "s"}`, ...shown(lines.map((l) => cut(l, 160)), "    ", SHOW.resultLines)].join("\n");
