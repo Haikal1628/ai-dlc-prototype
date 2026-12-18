@@ -165,10 +165,10 @@ function focusRingViolations(fs: F[]): string[] {
 }
 
 /**
- * Heavy decoration loads on demand: three (the AI-DLC 3D office's scene, PRD §12.12) is imported by one file only, and
- * other files reach that file only through import() (a type-only import is erased).
+ * Heavy decoration loads on demand: three (the AI-DLC 3D office, PRD §12.12) is imported only inside its one folder, and
+ * files outside that folder reach it only through import() (a type-only import is erased).
  */
-const LAZY_LIBS = [{ lib: "three", home: `${WEB}features/aidlc/office/office-scene.ts`, file: "office-scene" }] as const;
+const LAZY_LIBS = [{ lib: "three", home: `${WEB}features/aidlc/office/`, dir: "office" }] as const;
 function editorRuntimeViolations(fs: F[]) {
   const flow = `${UI}flow/`;
   const pointerAdapter = `${UI}ds/sortable-list-impl`;
@@ -192,11 +192,11 @@ function editorRuntimeViolations(fs: F[]) {
 }
 
 function lazyLibViolations(fs: F[]): string[] {
-  return LAZY_LIBS.flatMap(({ lib, home, file }) => {
-    const valueImport = new RegExp(`\\bimport\\s+(?!type\\b)[^;]*?from\\s+["'][^"']*/${file}["']`);
-    return fs.flatMap(({ r, src, imp }) => [
-      ...(r !== home && imp.some((i) => i === lib || i.startsWith(`${lib}/`)) ? [`${r}: imports ${lib}`] : []),
-      ...(valueImport.test(src) ? [`${r}: imports ${file} statically`] : []),
+  return LAZY_LIBS.flatMap(({ lib, home, dir }) => {
+    const valueImport = new RegExp(`\\bimport\\s+(?!type\\b)[^;]*?from\\s+["'][^"']*/${dir}/[^"']*["']`);
+    return fs.flatMap(({ r, src, imp }) => r.startsWith(home) ? [] : [
+      ...(imp.some((i) => i === lib || i.startsWith(`${lib}/`)) ? [`${r}: imports ${lib}`] : []),
+      ...(valueImport.test(src) ? [`${r}: imports ${dir}/ statically`] : []),
     ]);
   });
 }
@@ -639,15 +639,16 @@ describe("architecture", () => {
     expect(Object.keys(SSR_DYNAMIC_ALLOWED).filter((k) => !calls.includes(k))).toEqual([]);
   });
 
-  it("three stays out of first loads: one file imports it, and that file only through import()", () => {
+  it("three stays out of first loads: one folder imports it, and other files reach that folder only through import()", () => {
     expect(lazyLibViolations(files)).toEqual([]);
     expect(lazyLibViolations([
       { r: `${WEB}features/x/a.tsx`, src: `import { Scene } from "three";`, imp: ["three"] },
       { r: `${WEB}features/x/e.tsx`, src: `import { OrbitControls } from "three/addons/controls/OrbitControls.js";`, imp: ["three/addons/controls/OrbitControls.js"] },
       { r: `${WEB}features/aidlc/components/b.tsx`, src: `import { createOffice } from "../office/office-scene";`, imp: ["../office/office-scene"] },
       { r: `${WEB}features/aidlc/components/d.tsx`, src: `import type { Office } from "../office/office-scene"; void import("../office/office-scene");`, imp: ["../office/office-scene"] },
-      { r: `${WEB}features/aidlc/office/office-scene.ts`, src: `import { Scene } from "three";`, imp: ["three"] },
-    ])).toEqual([`${WEB}features/x/a.tsx: imports three`, `${WEB}features/x/e.tsx: imports three`, `${WEB}features/aidlc/components/b.tsx: imports office-scene statically`]);
+      { r: `${WEB}features/aidlc/office/office-scene.ts`, src: `import { Scene } from "three"; import { makeRig } from "./rig";`, imp: ["three", "./rig"] },
+      { r: `${WEB}features/aidlc/office/rig.ts`, src: `import * as THREE from "three";`, imp: ["three"] },
+    ])).toEqual([`${WEB}features/x/a.tsx: imports three`, `${WEB}features/x/e.tsx: imports three`, `${WEB}features/aidlc/components/b.tsx: imports office/ statically`]);
   });
 
   it("sonner stays out of first loads: only ui/sonner.tsx and ui/toast.ts import it; ui/sonner only through import()", () => {

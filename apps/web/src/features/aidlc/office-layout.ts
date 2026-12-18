@@ -6,12 +6,12 @@ import type { OfficeWho } from "./office-model";
  * right (−8 to 8), z back to front (−5 to 5). The still view and the 3D scene both place everyone from here.
  */
 export const ROOM = { w: 16, d: 10 } as const;
-export const TABLE = { x: 0, z: 1.6, r: 1.05, seat: 1.6 } as const;
+export const TABLE = { x: 0, z: 1.6, r: 1.2, seat: 1.68 } as const;
 export const DOOR = { z0: 3.35, z1: 4.55 } as const;
 /** The QA glass room, right back; the rack of the automatic checks beside the Software Engineer. */
-export const GLASS = { x0: 3.3, x1: 8, z0: -5, z1: -2.4 } as const;
-export const RACK = { x: -0.4, z: -4.3 } as const;
-export const CONSOLE = { x: -0.4, z: -3.3 } as const;
+export const GLASS = { x0: 3.0, x1: 7.9, z0: -5, z1: -1 } as const;
+export const RACK = { x: -0.4, z: -4.2 } as const;
+export const CONSOLE = { x: -0.4, z: -3.25 } as const;
 
 type Agent = Exclude<OfficeWho, "owner" | "approver">;
 /** Each agent's desk: its centre and which way the sitter faces (ry, radians; 0 faces the back wall). */
