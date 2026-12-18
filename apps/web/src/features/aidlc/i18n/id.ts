@@ -442,6 +442,7 @@ export const id: Record<keyof typeof en, string> = {
   "work.noHeadline": "Belum mulai di permintaan ini",
   "work.steps": "Langkah",
   "work.steps.empty": "Daftar tugas dari rencana tampil di sini begitu {role} menulisnya.",
+  "work.steps.light": "Jalur ringan: tidak ada rencana tertulis. Software Engineer bekerja langsung dari permintaan.",
   "work.docs": "Dokumen",
   "work.docs.none": "Belum ada.",
   "work.docs.empty": "Belum ada dokumen. Dokumen tampil di sini saat {role} menulisnya.",

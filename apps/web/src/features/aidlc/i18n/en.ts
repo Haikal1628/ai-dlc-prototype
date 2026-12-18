@@ -444,6 +444,7 @@ export const en = {
   "work.noHeadline": "Not started on this request yet",
   "work.steps": "Steps",
   "work.steps.empty": "The plan's task list shows here once the {role} writes it.",
+  "work.steps.light": "Light path: there is no written plan. The Software Engineer works from the request.",
   "work.docs": "Documents",
   "work.docs.none": "None yet.",
   "work.docs.empty": "No document yet. Documents show here as the {role} writes them.",

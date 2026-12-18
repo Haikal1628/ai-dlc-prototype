@@ -74,6 +74,9 @@ describe("See the work: the Software Engineer view", () => {
     // A skipped step says so in words, not only to screen readers; the rail follows the step list's length.
     const skipped = html(h(WorkBody, { actor: "Builder", events, steps: steps.map((s) => (s.key === "plan" ? { ...s, state: "skipped" as const } : s)), limits, practice: false, live: false, now: T, summary: false, onSummary: () => {} }));
     expect(skipped).toContain("Plan · skipped");
+    // Light path (design, first real run): no plan is ever written, so Steps says so instead of waiting for one.
+    expect(skipped).toContain("Light path: there is no written plan. The Software Engineer works from the request.");
+    expect(skipped).not.toContain("once the System Analyst writes it");
     expect(en).toContain("grid-flow-col");
     expect(en.match(/data-slot="work-tab"/g)).toHaveLength(1);
     expect(en).toContain("Line 1");

@@ -93,7 +93,8 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
         <aside className="grid content-start gap-5 rounded-lg bg-card p-4 shadow-xs">
           <section className="grid gap-2">
             <h3 className="flex justify-between text-caption text-fg-3"><span>{t("work.steps")}</span>{tasks && <span className="tabular">{t("work.tasks.count", { done: tasks.done, total: tasks.items.length })}</span>}</h3>
-            {tasks ? <TaskList tasks={tasks} /> : <p className="text-body-sm text-fg-3">{t("work.steps.empty", { role: t.actor("Planner") })}</p>}
+            {/* Light path: the plan step is skipped, so no task list will come; Steps says so instead of waiting. */}
+            {tasks ? <TaskList tasks={tasks} /> : <p className="text-body-sm text-fg-3">{steps.some((s) => s.key === "plan" && s.state === "skipped") ? t("work.steps.light") : t("work.steps.empty", { role: t.actor("Planner") })}</p>}
           </section>
           <section className="grid gap-2">
             <h3 className="flex justify-between text-caption text-fg-3"><span>{t("work.files")}</span>{files.length > 0 && <span className="tabular">{files.length}</span>}</h3>
