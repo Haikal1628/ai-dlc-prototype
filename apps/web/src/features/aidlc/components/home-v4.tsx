@@ -66,7 +66,16 @@ function DotChart({ runs, now }: { runs: Home["runs"]; now: number }) {
   const label = (k: number) => (today ? c.columns[k]!.label : (k === c.columns.length - 1 || c.columns.length === 7 || (c.columns.length - 1 - k) % 5 === 0) ? dayWord(end(k), lang) : "");
   return (
     <div data-slot="dot-chart" className="grid min-w-0 content-end gap-2">
-      <div className="relative">
+      <div className={cn("relative", today && "pt-6")}>
+        {today && (
+          // The Now line (PRD 0.83): a thin rule at the current time, its time on top.
+          // Near an edge the label leans inward so it stays inside the card.
+          <span data-slot="now-line" aria-hidden="true" className={cn("pointer-events-none absolute top-0 bottom-0 z-10 flex flex-col", c.nowAt > 0.85 ? "items-end" : c.nowAt < 0.15 ? "items-start" : "items-center")}
+            style={{ left: `${c.nowAt * 100}%`, transform: `translateX(${c.nowAt > 0.85 ? "-100%" : c.nowAt < 0.15 ? "0" : "-50%"})` }}>
+            <span className="rounded-xs bg-card px-1 text-caption font-medium whitespace-nowrap text-fg tabular">{t("home4.nowLine", { time: formatTime(now) })}</span>
+            <span className="w-px flex-1 bg-fg" />
+          </span>
+        )}
         {c.peak && (
           <p className="m-0 mb-2 text-caption text-fg-3" style={{ paddingLeft: `${(c.peak.column / c.columns.length) * 100}%` }}>
             {today ? t("home4.peak", { time: `${String(c.peak.column).padStart(2, "0")}:00`, n: c.peak.count }) : t("home4.peakDay", { day: dayWord(end(c.peak.column), lang), n: c.peak.count })}
@@ -74,10 +83,10 @@ function DotChart({ runs, now }: { runs: Home["runs"]; now: number }) {
         )}
         <div className="grid items-end gap-1" style={{ gridTemplateColumns: `repeat(${c.columns.length}, minmax(0, 1fr))` }}>
           {c.columns.map((col, k) => (
-            <div key={k} className={cn("relative flex flex-col-reverse items-center gap-1 py-0.5", k === c.now && "rounded-sm bg-tray")}>
+            <div key={k} className="relative flex flex-col-reverse items-center gap-1 py-0.5">
               {Array.from({ length: c.rows }, (_, r) => {
                 const d = col.dots[r];
-                if (!d) return <span key={r} aria-hidden="true" className="size-2.5 rounded-full ring-1 ring-inset ring-line" />;
+                if (!d) return <span key={r} aria-hidden="true" className="size-2.5 rounded-full inset-ring-1 inset-ring-line" />;
                 const name = t("home4.dot", { n: d.number, state: t(`home4.legend.${d.state}`), time: formatTime(d.at) });
                 return (
                   <Link key={d.runId} href={withFrom(runHref(d.runId), "home")} aria-label={name} title={name} data-state={d.state}
@@ -91,8 +100,8 @@ function DotChart({ runs, now }: { runs: Home["runs"]; now: number }) {
       </div>
       <div className="grid gap-1 border-t border-line pt-1.5 text-caption text-fg-3 tabular" style={{ gridTemplateColumns: `repeat(${c.columns.length}, minmax(0, 1fr))` }}>
         {c.columns.map((_, k) => (
-          <span key={k} className={cn("whitespace-nowrap", k === c.columns.length - 1 ? "justify-self-end text-right" : "text-center", k === c.now && "font-medium text-fg")}>
-            {k === c.now ? (today ? t("home4.nowLine", { time: formatTime(now) }) : label(k)) : label(k)}
+          <span key={k} className={cn("whitespace-nowrap", k === c.columns.length - 1 ? "justify-self-end text-right" : "text-center", !today && k === c.now && "font-medium text-fg")}>
+            {label(k)}
           </span>
         ))}
       </div>
@@ -181,7 +190,7 @@ export function ProjectsCard({ h }: { h: Home }) {
                       {p.hourly.map((b, k) => {
                         const s = barState(b), n = Object.values(b).reduce((x, y) => x + y, 0);
                         const name = s ? t("home4.bar", { time: hourOf(k), n, state: t(`home4.legend.${s}`) }) : t("home4.barEmpty", { time: hourOf(k) });
-                        return <span key={k} role="img" aria-label={name} title={name} className={cn("w-2 min-w-1 flex-1 rounded-xs", s ? (s === "queued" ? "bg-tray ring-1 ring-inset ring-fg-3" : DOT_FILL[s]) : "bg-tray")} />;
+                        return <span key={k} role="img" aria-label={name} title={name} className={cn("w-2 min-w-1 flex-1 rounded-xs", s ? (s === "queued" ? "bg-tray inset-ring-1 inset-ring-fg-2" : DOT_FILL[s]) : "bg-tray")} />;
                       })}
                     </div>
                   </td>

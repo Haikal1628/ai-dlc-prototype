@@ -19,6 +19,12 @@ describe("Home v4 model", () => {
     expect(c.columns.map((x) => x.label).filter(Boolean)).toEqual(["00", "03", "06", "09", "12", "15", "18", "21"]);
   });
 
+  it("today: the Now line sits at the current time's share of the day, between 0 and 1", () => {
+    expect(chartColumns({ range: "today", from: MID, now: MID + 18 * H, dots: [] }).nowAt).toBeCloseTo(0.75);
+    expect(chartColumns({ range: "today", from: MID, now: MID - H, dots: [] }).nowAt).toBe(0);
+    expect(chartColumns({ range: "today", from: MID, now: MID + 30 * H, dots: [] }).nowAt).toBe(1);
+  });
+
   it("7 and 30 days: one column per day, the newest day last and holding now; more rows when a column is fuller", () => {
     const dots = Array.from({ length: 9 }, (_, k) => dot(k + 1, NOW - H - k * 60_000));
     const c = chartColumns({ range: "7d", from: NOW - 7 * D, now: NOW, dots: [...dots, dot(20, NOW - 6.5 * D)] });

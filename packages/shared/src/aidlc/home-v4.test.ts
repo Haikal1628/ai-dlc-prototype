@@ -94,6 +94,11 @@ describe("Home v4: the Runs card", () => {
 });
 
 describe("Home v4: projects and decisions", () => {
+  it("open requests: every run not ended yet, whenever it started (the sidebar's Requests count)", () => {
+    const s = home([row("a", building(1, T - 40 * D)), row("a", parked(2, T - H)), row("b", merged(3, T - 2 * H, H)), row("b", rejected(4, T - 3 * H)), row("b", verified(5, T - H))]);
+    expect(s.tiles.openRequests).toBe(3);
+  });
+
   it("hourly: 24 buckets for the last 24 hours by start hour, the last one the current hour; lastActivityAt the newest update", () => {
     // T is on the hour: the current hour's bucket (23) starts at T, so a run 30 minutes before falls in bucket 22.
     const s = home([row("a", merged(1, T - 30 * 60_000, 10 * 60_000)), row("a", building(2, T - 23 * H + 60_000)), row("a", building(3, T - 30 * H))]);

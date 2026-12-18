@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { MotionLayer, PageTransitionRoot } from "@starterkit/ui/motion";
 import { QueryProvider } from "@/components/query-provider";
 import { AppShell } from "@/components/shell/app-shell";
-import { AidlcRole, DecisionBadge, KillBanner, ProjectsBadge } from "@/features/aidlc/top-bar";
+import { AidlcRole, DecisionBadge, KillBanner, ProjectsBadge, RequestsBadge } from "@/features/aidlc/top-bar";
 import { AidlcSideExtra, AidlcSideTop } from "@/features/aidlc/side-bar";
 import { messagesOf } from "@/features/aidlc/i18n";
 import { LangProvider } from "@/features/aidlc/i18n/lang";
@@ -51,7 +51,7 @@ export default async function MainLayout({ children }: { children: React.ReactNo
   const product = !config().STARTER_MODULES && !user.mustChangePassword;
   // Sidebar v4 (PRD 0.83): no top bar; the picker and search top the floating sidebar, NOW and PROJECTS follow the menu,
   // the mode is the picker's second line.
-  const slots = product ? { sideTop: <AidlcSideTop />, sideExtra: <AidlcSideExtra />, banner: <KillBanner />, navBadges: { "/aidlc/decisions": <DecisionBadge />, "/aidlc/projects": <ProjectsBadge /> }, role: <AidlcRole /> } : {};
+  const slots = product ? { sideTop: <AidlcSideTop />, sideExtra: <AidlcSideExtra />, banner: <KillBanner />, navBadges: { "/aidlc/decisions": <DecisionBadge />, "/aidlc/requests": <RequestsBadge />, "/aidlc/projects": <ProjectsBadge /> }, role: <AidlcRole /> } : {};
   return (
     <AuthProvider user={user} perms={perms} grantablePermissions={grantablePermissions} csrf={csrf} showcase={config().DESIGN_SYSTEM_PAGES} starter={config().STARTER_MODULES}>
       <PrefsProvider initial={prefs} secure={process.env.COOKIE_SECURE === "true"}>

@@ -25,6 +25,8 @@ export interface HomeSummary {
     projects: { active: number; total: number };
     runningByStage: Partial<Record<Stage, number>>;
     waitingOnPeople: number; parked: number; mergedThisWeek: number;
+    /** Sidebar v4: runs not ended yet (the Requests count). */
+    openRequests: number;
     cost: { usd: number; lowerBound: boolean };
     budget: BudgetTile;
   };
@@ -103,6 +105,7 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
       runningByStage,
       waitingOnPeople: live.filter((x) => WAITING.includes(x.run.stage)).length,
       parked: live.filter((x) => x.run.stage === "parked").length,
+      openRequests: live.filter((x) => !ENDED.includes(x.run.stage)).length,
       mergedThisWeek: recent.filter((x) => x.run.stage === "merged").length,
       cost: { usd: Math.round(recent.reduce((n, x) => n + runCost(x.run), 0) * 100) / 100, lowerBound: recent.some((x) => x.run.costLowerBound) },
       budget,

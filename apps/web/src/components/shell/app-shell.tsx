@@ -36,7 +36,7 @@ export function AppShell({ children, space, drawerSpace, notifications, bar, ban
         <Sidebar floating top={sideTop} extra={sideExtra} navBadges={navBadges} role={role} mark={<NewOrderMark className="size-7" />} wordmark={<NewOrderWordmark className="w-28" />} />
       </div>
       <div className="flex min-h-svh min-w-0 flex-1 flex-col py-3 pr-3">
-        <div className="animate-shell-sheet flex min-w-0 flex-1 flex-col rounded-xl bg-sheet shadow-xs print:rounded-none">
+        <div className="animate-shell-sheet flex min-w-0 flex-1 flex-col rounded-xl bg-inset shadow-xs print:rounded-none print:bg-sheet">
           {banner}
           <FloatingCrumbs />
           <main id="content" className="flex min-w-0 flex-1 flex-col px-section pt-3 pb-zone print:p-0">

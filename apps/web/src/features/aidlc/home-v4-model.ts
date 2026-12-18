@@ -26,7 +26,9 @@ export function chartColumns(i: { range: Range; from: number; now: number; dots:
   }
   const now = Math.min(n - 1, Math.max(0, Math.floor((i.now - i.from) / step)));
   const top = columns.reduce((best, c, k) => (c.dots.length > (best?.count ?? 0) ? { column: k, count: c.dots.length } : best), null as { column: number; count: number } | null);
-  return { columns, now, peak: top, rows: Math.max(MIN_ROWS, ...columns.map((c) => c.dots.length)), step };
+  // Where the Now line stands: the current time's share of the whole window, 0 to 1.
+  const nowAt = Math.min(1, Math.max(0, (i.now - i.from) / (n * step)));
+  return { columns, now, nowAt, peak: top, rows: Math.max(MIN_ROWS, ...columns.map((c) => c.dots.length)), step };
 }
 
 /** "+3 vs last Thursday" today; against the window before for 7 and 30 days. */

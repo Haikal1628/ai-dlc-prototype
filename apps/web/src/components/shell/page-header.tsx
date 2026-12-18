@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@starterkit/ui/lib/cn";
 import { BlockedButton, verbVariant } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@starterkit/ui/ui/dropdown-menu";
@@ -94,8 +95,10 @@ function MoreMenu({ actions, onConfirm }: { actions: HeaderAction[]; onConfirm: 
  * action is always in the menu and opens its confirmation. `back` (a detail page): "← Back to <list>", a quiet text link
  * that is the content's first line, to the list the page came from; it sits beside the breadcrumb, never in its place.
  */
-export function PageHeader({ title, crumb, status, actions, more, description, trail = [], back }: {
+export function PageHeader({ title, crumb, status, actions, more, description, trail = [], back, large }: {
   title: string;
+  /** A dashboard's landing title (AI-DLC Home, PRD 0.83): the `display` scale, regular weight. */
+  large?: boolean;
   /** The breadcrumb's last crumb when it differs from the title (a version page: "Version 2" under "{name} · version 2"). */
   crumb?: string; status?: ReactNode; actions?: ReactNode; more?: HeaderAction[]; description?: ReactNode; trail?: TrailCrumb[];
   back?: { label: string; href: string };
@@ -113,7 +116,7 @@ export function PageHeader({ title, crumb, status, actions, more, description, t
           share it) and the scope paragraph takes the full row underneath. From 768 px it wraps beside the actions. */}
       <div className={scope ? "grid min-w-0 max-w-full flex-1 gap-1" + (description ? " max-md:contents" : "") : "grid min-w-0 gap-1"}>
         <div data-slot="page-title-row" className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 tabIndex={-1} title={title} className="min-w-0 font-heading text-title-1 wrap-anywhere text-fg">{title}</h1>
+          <h1 tabIndex={-1} title={title} className={cn("min-w-0 font-heading wrap-anywhere text-fg", large ? "text-display" : "text-title-1")}>{title}</h1>
           {status ?? aside}
           {!description && scopeLabel}
         </div>

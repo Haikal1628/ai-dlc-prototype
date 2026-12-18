@@ -53,7 +53,7 @@ export function AidlcHomeScreen() {
   const total = q.data?.needsAction.total ?? 0;
   const sub = clock ? t(total === 0 ? "home4.subNone" : total === 1 ? "home4.subOne" : "home4.sub", { date: formatDate(clock), time: formatTime(clock), n: total }) : "\u00a0";
   const header = (
-    <PageHeader title={t("home.title")} description={q.data ? sub : undefined}
+    <PageHeader large title={t("home.title")} description={q.data ? sub : undefined}
       actions={<>
         <Segmented label={t("home4.range")} value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r, label: t(`home4.range.${r}`) }))} />
         <Button variant="secondary" size="icon" aria-label={t("home4.refresh")} title={t("home4.refresh")} aria-busy={busy || undefined} onClick={() => void q.refetch()}>

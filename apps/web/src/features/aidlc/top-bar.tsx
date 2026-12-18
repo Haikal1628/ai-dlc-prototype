@@ -115,6 +115,12 @@ export function DecisionBadge() {
   return <><span aria-hidden="true" className="flex items-center gap-1.5 text-caption font-medium text-fg tabular"><span className="size-1.5 rounded-full bg-brand-accent motion-safe:animate-pulse" />{n}</span><span className="sr-only">{t("bar.bellLabel", { n: total })}</span></>;
 }
 
+/** Sidebar v4: the open requests (runs not ended) in the picker's scope, beside Requests. */
+export function RequestsBadge() {
+  const n = useBar().q.data?.tiles.openRequests;
+  return n ? <span aria-hidden="true" className="text-caption text-fg-3 tabular">{n}</span> : null;
+}
+
 /** Sidebar v4: how many projects the viewer has, beside Projects. */
 export function ProjectsBadge() {
   const n = useBar().projects.length;

@@ -328,6 +328,11 @@
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
         },
+        "openRequests": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
         "cost": {
           "type": "object",
           "properties": {
@@ -401,6 +406,7 @@
         "waitingOnPeople",
         "parked",
         "mergedThisWeek",
+        "openRequests",
         "cost",
         "budget"
       ],

@@ -7,5 +7,5 @@ import type { DotState } from "@starterkit/shared/aidlc/home-runs";
 export type { DotState };
 export const DOT_STATES: readonly DotState[] = ["merged", "running", "paused", "rejected", "queued"];
 export const DOT_FILL: Record<DotState, string> = {
-  merged: "bg-fg", running: "bg-chart-1", paused: "bg-degraded-mark", rejected: "bg-down-mark", queued: "ring-1 ring-inset ring-fg-2",
+  merged: "bg-fg", running: "bg-chart-1", paused: "bg-degraded-mark", rejected: "bg-down-mark", queued: "inset-ring-2 inset-ring-fg-3",
 };

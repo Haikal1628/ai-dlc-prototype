@@ -189,6 +189,8 @@ export const AidlcHomeDto = z.object({
     projects: z.object({ active: z.int(), total: z.int() }),
     runningByStage: z.record(z.string(), z.int()),
     waitingOnPeople: z.int(), parked: z.int(), mergedThisWeek: z.int(),
+    /** Sidebar v4: runs not ended yet (the Requests count). */
+    openRequests: z.int(),
     cost: z.object({ usd: z.number(), lowerBound: z.boolean() }),
     budget: z.union([z.object({ shown: z.literal(true), limitUsd: z.number(), spentTodayUsd: z.number(), over: z.boolean(), note: z.string() }), z.object({ shown: z.literal(false), reason: z.string() })]),
   }),
