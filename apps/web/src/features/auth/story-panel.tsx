@@ -1,15 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { usePrefersReducedMotion } from "@starterkit/ui/motion";
 import { cn } from "@starterkit/ui/lib/cn";
 import { NewOrderWordmark } from "@/components/brand";
-import { STORY_END, STORY_STAGES, STORY_STATUS, type Cell, type StoryBeat, glowable, honeycomb, settle, spotlight, storyBeats } from "./story-model";
+import { STORY_END, STORY_STAGES, STORY_STATUS, type Cell, type StoryBeat, glowable, settle, spotlight, storyBeats, tileGrid } from "./story-model";
 
-const HEX = "M24 5 L40.45 14.5 L40.45 33.5 L24 43 L7.55 33.5 L7.55 14.5 Z";
-const STAGE_HEX = "M24 7 L38.72 15.5 L38.72 32.5 L24 41 L9.28 32.5 L9.28 15.5 Z";
-const OPEN_HEX = "M38.72,19.24 L38.72,32.5 L24,41 L9.28,32.5 L9.28,15.5 L19.88,9.38";
-const GAP = "M19.88,9.38 L24,7 L38.72,15.5 L38.72,19.24";
+/** Logo v2's shape (PRD 0.71): a rounded tile for the grid cells and the stages. */
+const TILE = "M17 7 H31 A10 10 0 0 1 41 17 V31 A10 10 0 0 1 31 41 H17 A10 10 0 0 1 7 31 V17 A10 10 0 0 1 17 7 Z";
+const STAGE_TILE = "M18 9 H30 A9 9 0 0 1 39 18 V30 A9 9 0 0 1 30 39 H18 A9 9 0 0 1 9 30 V18 A9 9 0 0 1 18 9 Z";
 /** Ambient glow: a couple of random cells every TWINKLE_EVERY_MS, each lit for TWINKLE_DWELL_MS (story pacing). */
 const TWINKLE_EVERY_MS = 350;
 const TWINKLE_DWELL_MS = 1400;
@@ -25,7 +24,7 @@ const stillSettled = (cells: Cell[], height: number) => cells.filter((c) => runC
 
 /**
  * The sign-in story panel (PRD 12.4 "Halaman masuk"): the logo, the headline, the line and the Plan, Build, Check,
- * You decide row over a faint honeycomb. A sample run loops (about 10 s), each approved run leaves a settled cell (10 at
+ * You decide row over a faint grid of rounded tiles (logo v2, PRD 0.71). A sample run loops (about 10 s), each approved run leaves a settled cell (10 at
  * most), a couple of cells glow at random, and the pointer grows the cells near it and lights their edges only. Flat
  * colours (decision 27); transform and opacity only, durations from the motion tokens. Reduced motion: the end state,
  * still, with no spotlight. Hidden below md (the phone shows the form only).
@@ -40,8 +39,9 @@ export function StoryPanel({ className }: { className?: string }) {
   const shown = reduced ? STORY_END : beat;
   const svgs = useRef<(SVGSVGElement | null)[]>([]);
   const spots = useRef<(SVGPathElement | null)[]>([]);
+  const cut = `story-cut-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
-  // Lay the honeycomb out for the panel's size.
+  // Lay the grid out for the panel's size.
   useEffect(() => {
     const el = comb.current;
     if (!el) return;
@@ -51,7 +51,7 @@ export function StoryPanel({ className }: { className?: string }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const cells = useMemo(() => (size ? honeycomb(size.w, size.h) : []), [size]);
+  const cells = useMemo(() => (size ? tileGrid(size.w, size.h) : []), [size]);
   const still = useMemo(() => new Map<number, CellState>(size ? stillSettled(cells, size.h).map((id) => [id, "settled"]) : []), [cells, size]);
 
   // The sample run, the settled cells and the ambient glow.
@@ -77,7 +77,7 @@ export function StoryPanel({ className }: { className?: string }) {
       i++;
       timer = window.setTimeout(step, b.ms);
     };
-    // The first beat starts on the next task, so a new layout begins with a clean honeycomb.
+    // The first beat starts on the next task, so a new layout begins with a clean grid.
     timer = window.setTimeout(() => { setStates(new Map()); step(); }, 0);
     const glows = new Set<number>();
     const twinkle = window.setInterval(() => {
@@ -131,15 +131,15 @@ export function StoryPanel({ className }: { className?: string }) {
           return (
             <svg key={c.id} ref={(el) => { svgs.current[c.id] = el; }} viewBox="0 0 48 48" className="absolute origin-center overflow-visible transition-transform duration-(--dur-enter) ease-(--ease-out)"
               style={{ left: c.x, top: c.y, width: c.size, height: c.size }}>
-              <path d={HEX} fill="none" className="stroke-story-fg" strokeWidth={1.5} style={{ opacity: c.rest }} />
-              <path d={HEX} fill="none" className={cn("stroke-story-accent opacity-0 transition-opacity duration-(--dur-tween)", st === "working" && "opacity-55", st === "settled" && "opacity-30", st === "twinkle" && "opacity-40")} strokeWidth={1.5} />
-              <path ref={(el) => { spots.current[c.id] = el; }} d={HEX} fill="none" className="stroke-story-accent opacity-0 transition-opacity duration-(--dur-fast)" strokeWidth={1.5} />
+              <path d={TILE} fill="none" className="stroke-story-fg" strokeWidth={1.5} style={{ opacity: c.rest }} />
+              <path d={TILE} fill="none" className={cn("stroke-story-accent opacity-0 transition-opacity duration-(--dur-tween)", st === "working" && "opacity-55", st === "settled" && "opacity-30", st === "twinkle" && "opacity-40")} strokeWidth={1.5} />
+              <path ref={(el) => { spots.current[c.id] = el; }} d={TILE} fill="none" className="stroke-story-accent opacity-0 transition-opacity duration-(--dur-fast)" strokeWidth={1.5} />
             </svg>
           );
         })}
       </div>
 
-      <div className="[--brand-ink:var(--story-fg)] [--brand-accent:var(--story-accent)]"><NewOrderWordmark className="w-36" /></div>
+      <div className="[--brand-ink:var(--story-fg)]"><NewOrderWordmark className="w-36" /></div>
 
       <p className="mt-auto mb-4 font-heading text-display font-semibold tracking-tight xl:text-welcome xl:font-semibold">Agents do the work.<br /><span className="text-story-accent">You make the call.</span></p>
       <p className="mb-8 max-w-110 text-body text-story-fg-2">Each request is planned, built and checked by agents. Nothing reaches the app until a person on your team approves it.</p>
@@ -154,15 +154,20 @@ export function StoryPanel({ className }: { className?: string }) {
                 {i > 0 && <span className="relative mt-5 h-0.5 flex-1 overflow-hidden bg-story-line"><span className={cn("absolute inset-0 origin-left bg-story-accent transition-transform duration-(--dur-tween) ease-(--ease-out)", shown.links >= i ? "scale-x-100" : "scale-x-0")} /></span>}
                 <span className={cn("flex w-23 flex-col items-center gap-2 text-label", on || decide ? "text-story-fg" : "text-story-fg-2")}>
                   {decide ? (
-                    <svg viewBox="0 0 48 48" className="size-10">
-                      <path d={OPEN_HEX} fill="none" className="stroke-story-fg" strokeWidth={4.5} strokeLinecap="round" strokeLinejoin="round" />
-                      <path d={GAP} fill="none" className={cn("stroke-story-accent transition-opacity duration-(--dur-draw)", shown.decide === "done" ? "opacity-100" : "opacity-0")} strokeWidth={4.5} strokeLinecap="round" strokeLinejoin="round" />
-                      <circle cx="31.36" cy="11.25" r="4.5" className={cn("fill-story-accent", shown.decide === "ask" && "animate-pulse")} />
+                    // The logo: its dot pulses in the accent while the run waits, then is cut out like the logo's once approved.
+                    <svg data-slot="story-decide" data-decide={shown.decide} viewBox="0 0 48 48" className="size-10">
+                      <mask id={cut} maskUnits="userSpaceOnUse">
+                        <rect width="48" height="48" fill="white" />
+                        <path d="M15 34 V14 L31 32" fill="none" stroke="black" strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" />
+                        <circle cx="33" cy="15.5" r="4.6" fill="black" className={cn("origin-center transition-transform duration-(--dur-pop) ease-(--ease-out) [transform-box:fill-box]", shown.decide === "done" ? "scale-100" : "scale-0")} />
+                      </mask>
+                      <rect x="3" y="3" width="42" height="42" rx="13" className="fill-story-fg" mask={`url(#${cut})`} />
+                      <circle cx="33" cy="15.5" r="4.6" className={cn("fill-story-accent transition-opacity duration-(--dur-fast)", shown.decide === "ask" ? "animate-pulse opacity-100" : "opacity-0")} />
                     </svg>
                   ) : (
                     <svg viewBox="0 0 48 48" className="size-10">
-                      <path d={STAGE_HEX} fill="none" className="stroke-story-mute" strokeWidth={3} strokeLinejoin="round" />
-                      <path d={STAGE_HEX} fill="none" className={cn("stroke-story-fg transition-opacity duration-(--dur-slow)", on ? "opacity-100" : "opacity-0")} strokeWidth={3} strokeLinejoin="round" />
+                      <path d={STAGE_TILE} fill="none" className="stroke-story-mute" strokeWidth={3} strokeLinejoin="round" />
+                      <path d={STAGE_TILE} fill="none" className={cn("stroke-story-fg transition-opacity duration-(--dur-slow)", on ? "opacity-100" : "opacity-0")} strokeWidth={3} strokeLinejoin="round" />
                     </svg>
                   )}
                   {label}

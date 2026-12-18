@@ -1,6 +1,6 @@
 /**
  * The sign-in story panel's model (PRD 12.4 "Halaman masuk"): one sample run loops through Plan, Build, Check and
- * You decide over a faint honeycomb, a settled cell stays for each approved run, and the pointer lights the cells near
+ * You decide over a faint grid of rounded tiles (logo v2, PRD 0.71), a settled cell stays for each approved run, and the pointer lights the cells near
  * it. Pure: the component (story-panel.tsx) only paints what this returns. Decoration, never data.
  */
 
@@ -49,18 +49,19 @@ const REST_MAX = 0.11;
 const REST_MIN = 0.03;
 
 /**
- * Offset rows of hexagon cells covering a `width` x `height` panel. Each cell's resting edge opacity falls toward the
- * text in the lower left (one flat value per cell), so the headline stays clear without a gradient (decision 27).
+ * Aligned rows and columns of rounded tiles, the shape of logo v2, covering a `width` x `height` panel. Each cell's
+ * resting edge opacity falls toward the text in the lower left (one flat value per cell), so the headline stays clear
+ * without a gradient (decision 27).
  */
-export function honeycomb(width: number, height: number): Cell[] {
+export function tileGrid(width: number, height: number): Cell[] {
   const hx = CELL * 0.9;
-  const hy = CELL * 0.78;
+  const hy = CELL * 0.9;
   const focus = { x: width * 0.2, y: height * 0.9 };
   const reach = Math.hypot(width, height) * 0.6;
   const cells: Cell[] = [];
   for (let r = 0; r * hy < height + CELL; r++) {
     for (let c = 0; c * hx < width + CELL; c++) {
-      const x = c * hx + (r % 2 ? hx / 2 : 0) - 20;
+      const x = c * hx - 20;
       const y = r * hy - 20;
       const cx = x + CELL / 2;
       const cy = y + CELL / 2;

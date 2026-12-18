@@ -287,6 +287,14 @@ details[open]::details-content { block-size: auto; opacity: 1; }
 /* Page enter (spec §7.2) — components/motion/page-transition.tsx. Reduced motion: fade only, 100 ms. */
 @keyframes page-enter { from { opacity: 0; transform: translateY(var(--shift-enter)); } }
 @keyframes fade-in { from { opacity: 0; } }
+/* Logo v2's opening motion (components/brand/mark-tile.tsx, PRD 0.71): the tile enters, then the decision dot is cut
+   out. Once per full page load (the mark sets data-brand-intro only then); reduced motion draws the logo whole. */
+@keyframes brand-tile-in { from { opacity: 0; transform: scale(0.6); } }
+@keyframes brand-cut { from { transform: scale(0); } }
+@media (prefers-reduced-motion: no-preference) {
+  [data-brand-intro] [data-brand-tile] { transform-box: fill-box; transform-origin: center; animation: brand-tile-in var(--dur-enter) var(--ease-out) both; }
+  [data-brand-intro] [data-brand-hole] { transform-box: fill-box; transform-origin: center; animation: brand-cut var(--dur-pop) var(--ease-out) var(--dur-enter) both; }
+}
 /* Indeterminate progress (ds/progress.tsx): a third-width fill crossing the track. Reduced motion: it stands still. */
 @keyframes progress-slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 @utility animate-progress {
