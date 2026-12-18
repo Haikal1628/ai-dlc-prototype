@@ -9,6 +9,7 @@ import { ACTOR_NAMES } from "./names";
  * rework 2, replan 1); past them the run is parked and a person decides. Nothing ever approves itself (fail closed).
  */
 
+import type { Evidence } from "./evidence";
 import { findingList, type Finding } from "./findings";
 import { STAGES, type Stage } from "./stages";
 export { STAGES, type Stage };
@@ -69,7 +70,7 @@ export const isSoloRun = (r: { policyVersion: string }): boolean => /\+solo(\+|$
 export const POLICY: Policy = { version: "sim-policy-2", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, lightMaxFiles: 3, lightMaxLines: 100 };
 
 /** `version`: what a person decided on (Goal Baseline version or commit, NFR-04). `directed`: a person's direction that shapes the code (out of the G2 pool). */
-export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount; findings?: Finding[] }
+export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount; findings?: Finding[]; evidence?: Evidence }
 /**
  * Why an agent is or is not on a run (PRD §4.5.3 point 2), as a code the web words: `fullPath`, `lightPath`, `everyRun`,
  * `uiTasks` and `noUiTasks` (tasks.md read after the System Analyst), `awaitsTasks` (not read yet), `highRiskPath` and
@@ -442,6 +443,20 @@ export const decisionProblem = (v: Viewer, r: RunState, d: Decision, choice: str
 /** Binds G1 to the Goal Baseline version the Orchestrator measured. */
 export function withBaseline<R extends RunState>(r: R, version: string): R { return { ...r, baselineVersion: version }; }
 /** Binds G2 to a commit: the one G2 approval (owner's ruling, 2026-12-17) is given on it and merges it. */
+/**
+ * The G2 facts (PRD §12.13 item 2) on the run's last "Verified PR" entry, before it is logged: the engine measures them at
+ * verify (`evidenceOf`). A run that is not verified is returned unchanged.
+ */
+export function withEvidence<R extends RunState>(r: R, evidence: Evidence): R {
+  const i = r.log.findLastIndex((e) => e.title === "Verified PR: waiting for G2");
+  if (r.stage !== "verified" || i < 0) return r;
+  return { ...r, log: r.log.map((e, n) => (n === i ? { ...e, evidence } : e)) };
+}
+/** The agents' models where the run has none recorded (a run the app created before an engine took it); recorded ones stay. */
+export function withModels<R extends RunState>(r: R, models: Partial<Models>): R {
+  const fill = Object.entries(models).filter(([k, v]) => v && (r.models[k as keyof Models] ?? NOT_RECORDED.Planner) === NOT_RECORDED.Planner);
+  return fill.length ? { ...r, models: { ...r.models, ...Object.fromEntries(fill) } } : r;
+}
 export function withReviewSha<R extends RunState>(r: R, sha: string): R {
   return r.reviewSha === sha ? r : { ...r, reviewSha: sha };
 }

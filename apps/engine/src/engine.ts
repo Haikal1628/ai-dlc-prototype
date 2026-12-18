@@ -5,14 +5,15 @@ import { projectProblem, viewerFor, type Act, type Project } from "@starterkit/s
 import { ARTIFACTS, makeEvent, runDir, type EventInput, type EventKind, type RunEvent } from "@starterkit/shared/aidlc/events";
 import { actorName } from "@starterkit/shared/aidlc/names";
 import {
-  POLICY, answerQuestion, askQuestion, costOverCap, effectApplied, effectRefused, humanReview, decisionProblem, withBaseline, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
+  POLICY, answerQuestion, askQuestion, costOverCap, effectApplied, effectRefused, humanReview, decisionProblem, withBaseline, withEvidence, withModels, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
   kill, lockedTestsNamed, mergeConflicted, newRun, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
   designReady, hasScreenTask, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, PlannerOut, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
 import { ROLE_FN, rolesOf } from "./agents";
 import { runCi } from "./ci";
-import { evidenceMarkdown } from "./evidence";
+import { evidenceOf } from "@starterkit/shared/aidlc/evidence";
+import { evidenceMarkdown, type EvidenceFacts } from "./evidence";
 import { apply, gate, type GateRole } from "./gate";
 import { patchesOf } from "./patch";
 import { git, head, ORCHESTRATOR } from "./git";
@@ -319,6 +320,8 @@ export class Engine {
   }
 
   private async agentStep(s: State, now: number) {
+    // A run the app created records no models; the agents doing its work name theirs (evidence bundle, event lines).
+    s.run = withModels(s.run, this.o.agents.models);
     const r = s.run, cfg = await readProject(this.o.dir);
     const actor: Agent = turnOf(r) ?? "Builder";
     const role: GateRole = actor === "Planner" && r.replanning ? "replanner" : GATE_ROLE[actor];
@@ -409,8 +412,16 @@ export class Engine {
       s.run = qaResult(r, qa.verdict, now, meter, this.o.policy, qa.blockedBy, qa.note);
       if (s.run.stage === "verified") {
         s.run = withReviewSha(s.run, base); // G2 is bound to the commit QA judged
+        // The G2 facts go on the Verified PR event before the log is exported (PRD §12.13 item 2), so the bundle's
+        // event log and its sha256 include them.
+        const facts = await this.evidenceFacts(s, cfg);
+        s.run = withEvidence(s.run, evidenceOf({
+          ci: facts.ci ? { pass: facts.ci.pass, round: s.run.totals.ci + 1 } : null,
+          qa: facts.qa, lockedUnchanged: facts.lockedUnchanged, configUnchanged: facts.projectConfigUnchanged, killSwitchActive: facts.killSwitchActive,
+          security: facts.security ?? null, files: await this.numstat(s.base), risk: s.run.triage?.risk ?? "Medium",
+        }));
         await this.exportEvents(s);
-        await this.writeEvidence(s, cfg);
+        writeFileSync(this.file(s.run.id, ARTIFACTS.evidence), evidenceMarkdown(s.run, { ...facts, eventLog: s.exported }));
       }
     }
     // G1 is bound to the Goal Baseline it is asked on, whichever agent finished last before it (PRD §4.5.2).
@@ -451,12 +462,19 @@ export class Engine {
     writeFileSync(this.file(s.run.id, ARTIFACTS.events), text);
     s.exported = { seq: s.seq, sha256: createHash("sha256").update(text).digest("hex") };
   }
-  private async writeEvidence(s: State, cfg: ProjectConfig) {
+  /** Lines added and removed per file of the run's change (code only, no .aidlc/); a binary file counts 0. */
+  private async numstat(base: string) {
+    const rows = (await git(this.o.dir, "diff", "--numstat", "--no-renames", `${base}..HEAD`)).out.trim().split(/\r?\n/).filter(Boolean);
+    return rows.map((row) => { const [a, d, f] = row.split("\t") as [string, string, string]; return { path: f, added: Number(a) || 0, removed: Number(d) || 0 }; })
+      .filter((f) => !f.path.startsWith(".aidlc/"));
+  }
+  /** What the Orchestrator measured for the evidence bundle and the G2 card, all from git, CI and the run. */
+  private async evidenceFacts(s: State, cfg: ProjectConfig): Promise<EvidenceFacts> {
     const d = this.o.dir, names = async (...a: string[]) => (await git(d, "diff", "--name-only", ...a)).out.trim().split(/\r?\n/).filter(Boolean);
     const changed = (await names(`${s.base}..HEAD`)).filter((f) => !f.startsWith(".aidlc/"));
     const gb = this.file(s.run.id, ARTIFACTS.goalBaseline);
     const acceptance = (await git(d, "ls-files", ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter(Boolean);
-    writeFileSync(this.file(s.run.id, ARTIFACTS.evidence), evidenceMarkdown(s.run, {
+    return {
       goalBaseline: existsSync(gb) ? readFileSync(gb, "utf8") : null,
       ci: s.lastCi,
       acceptanceTests: acceptance,
@@ -467,10 +485,9 @@ export class Engine {
       projectConfigUnchanged: (await names(`${s.base}..HEAD`, "--", ".aidlc/project.json")).length === 0,
       killSwitchActive: existsSync(this.killFile),
       qa: s.lastQa,
-      eventLog: s.exported,
       security: this.readSecurity(s.run.id),
       architectureReview: existsSync(this.file(s.run.id, ARTIFACTS.architectureReview)) ? readFileSync(this.file(s.run.id, ARTIFACTS.architectureReview), "utf8") : null,
-    }));
+    };
   }
   /** The Security Engineer's last findings as written beside the run, or null when it did not review this run. */
   private readSecurity(id: number): SecurityFinding[] | null {

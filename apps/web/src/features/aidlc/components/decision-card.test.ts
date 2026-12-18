@@ -75,6 +75,16 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(en).not.toContain("cost cap");
   });
 
+  it("Low Security findings are a short note under the checks: titles with a small dot, never a badge; none shows nothing", () => {
+    const { en, id } = both(card(g2({ notes: ["A cell starting with = could run as a formula", "Logs name the file"] })));
+    expect(en).toContain("Security notes");
+    expect(en).toMatch(/data-slot="g2-note"[^>]*>[\s\S]*?rounded-full[\s\S]*?A cell starting with = could run as a formula/);
+    expect(en.match(/data-slot="g2-note"/g)).toHaveLength(2);
+    expect(id).toContain("Catatan keamanan");
+    expect(both(card(g2())).en).not.toContain("Security notes");
+    expect(both(card(g2({ notes: [] }))).en).not.toContain("Security notes");
+  });
+
   it("PRD 0.64: past the cap the cost row says so in words with a warning icon, never a badge; the run still waits on G2", () => {
     const { en, id } = both(card(g2({ cost: { usd: 1.4, capUsd: 1 } })));
     expect(en).toContain("$1.40 of the $1.00 cap");

@@ -1,0 +1,34 @@
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { g2Checks } from "@starterkit/shared/aidlc/evidence";
+import { ARTIFACTS, parseEvent, runDir } from "@starterkit/shared/aidlc/events";
+import type { Viewer } from "@starterkit/shared/aidlc/run";
+import { Engine } from "../src/engine";
+import { stubAgents } from "../src/stub";
+import { freshProject } from "./helpers";
+
+/** PRD §12.13 item 2 (design ruling after the first real run): the G2 facts ride on the Verified PR event. */
+setDefaultTimeout(90_000);
+const RINA: Viewer = { person: "Rina", role: "Owner" };
+
+describe("engine: the G2 evidence on the Verified PR event", () => {
+  test("a verified light run logs CI, QA, locked and config, safety, the files with line counts and the risk; the exported log has it", async () => {
+    const dir = await freshProject("evidence-event");
+    const engine = new Engine({ dir, home: `${dir}-home`, agents: stubAgents() });
+    const r = await engine.advance((await engine.submit(RINA, "Fix typo in the greeting label", "The greeting label has a typo.")).id);
+    expect(r.stage).toBe("verified");
+    const e = r.log.find((x) => x.title === "Verified PR: waiting for G2")?.evidence;
+    expect(e).toBeDefined();
+    expect(e!.ci).toEqual({ green: true, round: 1 });
+    expect(e!.qa?.verdict).toBe("PASS");
+    expect(e!).toMatchObject({ lockedUnchanged: true, configUnchanged: true, safety: { killSwitchOff: true, security: "notCalled" }, risk: "Low" });
+    expect(e!.files.length).toBeGreaterThan(0);
+    expect(e!.files.every((f) => !f.path.startsWith(".aidlc/") && f.added + f.removed > 0)).toBe(true);
+    expect(g2Checks(e!)).toEqual({ ci: true, qaAllMet: true, safety: true, lockedUnchanged: true, configUnchanged: true });
+    // The bundle's exported event log includes the evidence line, so its sha256 covers it.
+    const lines = readFileSync(path.join(dir, runDir(r.id), ARTIFACTS.events), "utf8").trim().split("\n").map((l) => parseEvent(JSON.parse(l)));
+    expect(lines.find((x) => x?.evidence)?.evidence).toEqual(e);
+    expect(readFileSync(path.join(dir, runDir(r.id), ARTIFACTS.evidence), "utf8")).toContain(`events 1 to ${lines.length}`);
+  });
+});

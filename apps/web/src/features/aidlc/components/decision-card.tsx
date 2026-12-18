@@ -42,6 +42,8 @@ export type DecisionCardProps = {
   change?: { before?: string; after?: string; text?: ReactNode };
   /** G2: the checks, counted in one line. */
   checks?: readonly DecisionCheck[];
+  /** G2: the Security Engineer's Low findings, titles only (PRD §4: "Low becomes a note on the final approval card"). */
+  notes?: readonly string[];
   /** G2: the full evidence, folded under "See the details". */
   details?: ReactNode;
   /** G2: the run's cost against the run cap. */
@@ -109,7 +111,7 @@ function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommen
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { variant, role, request, summary, plan, change, checks, details, cost, happened, recommendation = null, bound, options, full = false, blocked = null, pending = null, error = null, solo = false, onDecide } = p;
+  const { variant, role, request, summary, plan, change, checks, notes, details, cost, happened, recommendation = null, bound, options, full = false, blocked = null, pending = null, error = null, solo = false, onDecide } = p;
   const t = useT();
   const id = useId();
   const [text, setText] = useState("");
@@ -174,6 +176,17 @@ export function DecisionCard(p: DecisionCardProps) {
                 <Progress label={t("g2.checks")} hideLabel value={passed} max={checks.length} valueText={t("g2.passed", { n: passed, total: checks.length })} failed={passed < checks.length} />
                 {details && <Disclosure summary={<span className="text-body-sm text-primary">{t("g2.details")}</span>}><div className="pt-2">{details}</div></Disclosure>}
               </span>
+            </Row>
+          )}
+          {notes && notes.length > 0 && (
+            <Row label={t("g2.notes")}>
+              <ul className="m-0 grid list-none gap-1 p-0">
+                {notes.map((n, i) => (
+                  <li key={i} data-slot="g2-note" className="flex items-start gap-2 text-body-sm text-fg-2">
+                    <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-stopped-mark" />{n}
+                  </li>
+                ))}
+              </ul>
             </Row>
           )}
           {cost && (

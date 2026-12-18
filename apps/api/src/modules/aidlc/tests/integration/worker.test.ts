@@ -60,7 +60,14 @@ describe("aidlc.advance", () => {
     expect((await runRow(id)).stage).toBe("intake");
     expect(await queued(id)).toHaveLength(1);
     await drain(id);
-    expect((await runRow(id)).stage).toBe("verified");
+    const row = await runRow(id);
+    expect(row.stage).toBe("verified");
+    // First real run findings: the app-made run records the agents' models, and the G2 facts ride on Verified PR.
+    const run = (row.record as { run: { models: Record<string, string>; log: { title: string; evidence?: { ci: unknown } }[] } }).run;
+    expect(run.models.Builder).not.toBe("not recorded");
+    expect(run.log.find((e) => e.title === "Verified PR: waiting for G2")?.evidence?.ci).toEqual({ green: true, round: 1 });
+    const [line] = await db.select({ e: aidlcRunEvents.event }).from(aidlcRunEvents).where(and(eq(aidlcRunEvents.runId, id), eq(aidlcRunEvents.seq, row.seq)));
+    expect(JSON.stringify(line)).not.toContain("not recorded");
   });
 
   it("a recorded or an ended run: nothing is waiting, so the job ends without a trace", async () => {

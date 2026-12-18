@@ -25,6 +25,8 @@ import { useT } from "./i18n/lang";
 import type { Gate } from "./localize";
 import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
+import { cn } from "@starterkit/ui/lib/cn";
+import { g2View } from "./g2-model";
 import { decisionBody, deskActor, gateOf, overCap, pendingKey, personName, usdText, workActor } from "./run-page";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { useNow } from "./store";
@@ -33,6 +35,12 @@ import { useAidlcActions, useAidlcProject, useAidlcRun, useAidlcRunPlace } from 
 
 const HOME = "/aidlc";
 const VARIANT: Record<Gate, DecisionVariant> = { g1: "g1", g2: "g2", answer: "question", parked: "parked" };
+/** The final approval card's files, at most this many named; the rest are counted. */
+const FILES_SHOWN = 5;
+/** The five G2 checks of PRD §12.13 in the card's order, each with its label. */
+const CHECKS = [
+  ["ci", "g2.check.ci"], ["qaAllMet", "g2.check.qa"], ["safety", "g2.check.safety"], ["lockedUnchanged", "g2.check.locked"], ["configUnchanged", "g2.check.config"],
+] as const;
 
 function Failed({ title, text, onRetry }: { title: string; text: string; onRetry: () => void }) {
   const t = useT();
@@ -108,6 +116,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const spent = run.log.reduce((n, e) => n + (e.cost ?? 0), 0);
   const capUsd = project.data?.caps.runUsd ?? 0;
   const light = run.triage?.path === "light";
+  // PRD §12.13 item 2: the final approval card from the facts logged on Verified PR; none logged keeps "not available".
+  const g2 = gate === "g2" ? g2View(run) : null;
   const solo = isSoloRun(run);
 
   const decide = async (choice: string, reason: string) => {
@@ -155,6 +165,9 @@ function RunDetail({ space, id }: { space: string; id: string }) {
     if (on) next.set("view", "summary"); else next.delete("view");
     router.replace(`${pathname}?${next.toString()}`, { scroll: false });
   };
+  const seeWorkLink = (
+    <button type="button" onClick={() => seeWork("builder")} className="rounded-xs font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">{t("net.panel.seeWork")}</button>
+  );
   const openDecision = () => document.getElementById("decision")?.scrollIntoView({ block: "start" });
 
   return (
@@ -184,16 +197,33 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             bound={gate === "g1" ? run.baselineVersion ?? undefined : gate === "g2" ? run.reviewSha ?? undefined : undefined}
             cost={gate === "g2" && capUsd ? { usd: spent, capUsd } : undefined}
             change={gate === "g2" ? {
-              // The evidence facts are not served yet (PRD 12.13 item 2): say so and point at the work, never a made-up count.
-              text: (
-                <span className="flex flex-wrap items-center gap-2">
-                  {t("g2.changedNotYet")}
-                  <button type="button" onClick={() => seeWork("builder")} className="rounded-xs font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">{t("net.panel.seeWork")}</button>
+              // From the logged facts: the files with their line counts; a run without them says so, never a made-up count.
+              text: g2?.files ? (
+                <span className="grid gap-1">
+                  <span className="flex flex-wrap items-center gap-2">{t("g2.files", { n: g2.files.length })}{seeWorkLink}</span>
+                  <ul className="m-0 grid list-none gap-0.5 p-0">
+                    {g2.files.slice(0, FILES_SHOWN).map((f) => (
+                      <li key={f.path} className="flex items-baseline gap-2 text-body-sm"><span className="truncate font-mono text-fg">{f.path}</span><span className="tabular shrink-0 text-fg-3">+{f.added} −{f.removed}</span></li>
+                    ))}
+                    {g2.files.length > FILES_SHOWN && <li className="text-body-sm text-fg-3">{t("g2.moreFiles", { n: g2.files.length - FILES_SHOWN })}</li>}
+                  </ul>
                 </span>
-              ),
+              ) : <span className="flex flex-wrap items-center gap-2">{t("g2.changedNotYet")}{seeWorkLink}</span>,
             } : undefined}
+            checks={g2?.checks ? CHECKS.filter(([k]) => typeof g2.checks![k] === "boolean").map(([k, label]) => ({ label: t(label), ok: g2.checks![k]! })) : undefined}
+            notes={g2?.notes}
+            details={g2 && g2.criteria.length > 0 ? (
+              <ul className="m-0 grid list-none gap-2 p-0">
+                {g2.criteria.map((c, i) => (
+                  <li key={i} className="grid gap-0.5 text-body-sm">
+                    <span className="flex items-start gap-2 text-fg"><span aria-hidden="true" className={cn("mt-2 size-1.5 shrink-0 rounded-full", c.met ? "bg-healthy-mark" : "bg-down-mark")} />{c.criterion}<span className="sr-only">{c.met ? t("g2.met") : t("g2.notMet")}</span></span>
+                    {c.evidence && <span className="pl-3.5 text-fg-3">{c.evidence}</span>}
+                  </li>
+                ))}
+              </ul>
+            ) : undefined}
             happened={gate === "parked" ? words.failure?.card.what : undefined} full={!light} solo={solo}
-            recommendation={gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: null }) : null}
+            recommendation={gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: g2?.checks ?? null }) : null}
             blocked={blocked?.text ?? null} pending={actions.busy === "decide" ? sending : null} error={actions.problem?.text ?? null}
             onDecide={({ choice, reason }) => void decide(choice, reason)} />
         </div>
