@@ -47,6 +47,10 @@ const COLOURS = [
   // SqlEditor's syntax colours (text on the field, design-system §5.12)
   { name: "code-keyword", cls: "bg-code-keyword" }, { name: "code-string", cls: "bg-code-string" }, { name: "code-number", cls: "bg-code-number" },
   { name: "code-comment", cls: "bg-code-comment" }, { name: "code-param", cls: "bg-code-param" },
+  // The AI-DLC roles' fills (PRD 0.66): the same in both themes, a white icon on each
+  { name: "role-ba", cls: "bg-role-ba" }, { name: "role-sa", cls: "bg-role-sa" }, { name: "role-arch", cls: "bg-role-arch" },
+  { name: "role-ux", cls: "bg-role-ux" }, { name: "role-ta", cls: "bg-role-ta" }, { name: "role-se", cls: "bg-role-se" },
+  { name: "role-sec", cls: "bg-role-sec" }, { name: "role-qa", cls: "bg-role-qa" }, { name: "role-on", cls: "bg-role-on" },
   // See the work's code panel (PRD 0.68): one dark panel in both themes, its neon inks and the diff bands
   { name: "code-panel", cls: "bg-code-panel" }, { name: "code-surface", cls: "bg-code-surface" }, { name: "code-sep", cls: "bg-code-sep" },
   { name: "code-ink", cls: "bg-code-ink" }, { name: "code-mute", cls: "bg-code-mute" }, { name: "code-pink", cls: "bg-code-pink" },

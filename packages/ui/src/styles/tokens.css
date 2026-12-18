@@ -96,6 +96,10 @@
      ink 4.5:1 on the panel, its command surface and the diff bands (tokens.test.ts) */
   --code-panel: #15131f; --code-surface: #1b1828; --code-sep: #2c2940; --code-ink: #e8e6f3; --code-mute: #9590ae;
   --code-pink: #ff7edb; --code-mint: #72f1b8; --code-cyan: #36f9f6; --code-red: #fe4450; --code-gold: #fede5d; --code-orange: #ff8b39;
+  /* The AI-DLC roles' fills (PRD 0.66, design review of afea9b3): a disc with a white icon (--role-on, 3:1 non-text),
+     the same in both themes. The five with a category hue take its light value; amber, blue and orange for the rest. */
+  --role-ba: #c27a0e; --role-sa: #4f46e5; --role-arch: #2f6fd6; --role-ux: #c2297c; --role-ta: #9333ea;
+  --role-se: #3d7682; --role-sec: #7a6250; --role-qa: #c4521a; --role-on: #ffffff;
   --code-add: #1f2b30; --code-del: #331925; --code-del-ink: #ff8a93;
   /* categorical chart palette — fixed order (spec §3.3, CVD-validated) */
   /* the theme glyph (PRD 0.48): the sun and its rays, the moon and its stars; drawing colours, never text or status */

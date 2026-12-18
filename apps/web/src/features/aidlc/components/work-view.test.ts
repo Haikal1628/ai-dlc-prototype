@@ -62,7 +62,7 @@ describe("See the work: the Software Engineer view", () => {
     // Polish against mockup B: plain headline, a solid role-coloured avatar, labelled stage pills, file tabs, "Line n".
     expect(en).toContain("Code and self-tests pushed");
     expect(en).not.toContain("(effort medium)");
-    expect(en).toMatch(/data-slot="work-avatar"[^>]*bg-cat-teal[^>]*><span data-slot="role-glyph" data-role="Builder"/);
+    expect(en).toMatch(/data-slot="work-avatar"[^>]*text-role-on[^>]*bg-role-se[^>]*><span data-slot="role-glyph" data-role="Builder"/);
     expect(en.match(/data-slot="role-node"/g)).toHaveLength(8);
     expect(en).not.toContain('data-slot="work-step"');
     expect(en).not.toContain("plain-stepper");
@@ -158,6 +158,9 @@ describe("See the work: the Software Engineer view", () => {
     expect(en).toMatch(/data-slot="role-spark"/);
     expect(en).toMatch(/data-agent="Planner" data-state="done"[\s\S]*?data-role-move="once"[\s\S]*?data-slot="role-check"/);
     expect(en).toMatch(/data-agent="BusinessAnalyst" data-state="skipped"[^>]*>[\s\S]*?border-dashed/);
+    // The line is brand-accent from the start up to the role at work, --line after it (design review of afea9b3).
+    const segs = [...en.matchAll(/data-slot="role-line" data-to="(\w+)" class="[^"]*\b(bg-brand-accent|bg-line)\b/g)].map((m) => `${m[1]}:${m[2]}`);
+    expect(segs).toEqual(["Planner:bg-brand-accent", "Architect:bg-brand-accent", "Designer:bg-brand-accent", "TestAutomation:bg-brand-accent", "Builder:bg-brand-accent", "Security:bg-line", "QA:bg-line"]);
     // The header's avatar is the role's icon, moving while it works.
     expect(en).toMatch(/data-slot="work-avatar"[\s\S]*?data-role-move="loop"/);
   });
@@ -191,11 +194,14 @@ describe("See the work: the Software Engineer view", () => {
     expect(p).toContain("Sample change: practice runs have no real code.");
     expect(p).toMatch(/data-slot="work-tab"[^>]*>[\s\S]*?format-date\.js[\s\S]*?Practice/);
     expect(p).toContain("padStart");
-    // A practice run with no edit at all: the sample still shows in the editor, labelled, and no made-up file is listed.
+    // A practice run with no edit at all: the sample shows in the editor, and Files touched lists it with the same
+    // "Practice" label, so the two agree (design review of afea9b3).
     const empty = html(body([], { practice: true }));
     expect(empty).toContain("Sample change: practice runs have no real code.");
     expect(empty).toContain("padStart");
-    expect(empty).toContain("No file changed yet.");
+    expect(empty).not.toContain("No file changed yet.");
+    expect(empty).toMatch(/<aside[\s\S]*?format-date\.js<\/span><span class="[^"]*">Practice<\/span>/);
+    expect(p).toMatch(/<aside[\s\S]*?format-date\.js[\s\S]*?src\/date\.js/);
     expect(p).not.toContain("Animation of a real edit"); // a sample is no real edit
   });
 

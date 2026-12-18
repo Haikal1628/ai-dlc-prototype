@@ -49,6 +49,10 @@
   --color-on-crit: var(--on-crit);
   --color-code-keyword: var(--code-keyword); --color-code-string: var(--code-string); --color-code-number: var(--code-number);
   --color-code-comment: var(--code-comment); --color-code-param: var(--code-param);
+  --color-brand-accent: var(--brand-accent);
+  --color-role-ba: var(--role-ba); --color-role-sa: var(--role-sa); --color-role-arch: var(--role-arch); --color-role-ux: var(--role-ux);
+  --color-role-ta: var(--role-ta); --color-role-se: var(--role-se); --color-role-sec: var(--role-sec); --color-role-qa: var(--role-qa);
+  --color-role-on: var(--role-on);
   --color-code-panel: var(--code-panel); --color-code-surface: var(--code-surface); --color-code-sep: var(--code-sep);
   --color-code-ink: var(--code-ink); --color-code-mute: var(--code-mute); --color-code-pink: var(--code-pink);
   --color-code-mint: var(--code-mint); --color-code-cyan: var(--code-cyan); --color-code-red: var(--code-red);

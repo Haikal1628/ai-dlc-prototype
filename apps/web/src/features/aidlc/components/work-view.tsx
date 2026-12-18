@@ -67,6 +67,8 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
   // A practice run has no real code: the labelled sample is its own tab, never put on a real file's name.
   const sample = practice && !files.some((f) => f.patch);
   const tabs = sample ? [PRACTICE_FILE] : files.filter((f) => f.patch);
+  // Files touched agrees with the editor: the labelled sample is listed first, with the same "Practice" label.
+  const listed = sample ? [PRACTICE_FILE, ...files] : files;
   const open = (pick === PRACTICE_NAME && sample ? PRACTICE_FILE : files.find((f) => f.file === pick)) ?? (sample ? PRACTICE_FILE : files.at(-1) ?? null);
   const name = t.actor(actor);
   const docView = isDocRole(actor);
@@ -104,9 +106,9 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
           </section>
           <section className="grid gap-2">
             <h3 className="flex justify-between text-caption text-fg-3"><span>{t("work.files")}</span>{files.length > 0 && <span className="tabular">{files.length}</span>}</h3>
-            {files.length === 0
+            {listed.length === 0
               ? <p className="text-body-sm text-fg-3">{t("work.files.empty")}</p>
-              : <ul className="grid gap-1">{files.map((f) => <FileRow key={f.file} f={f} on={f.file === open?.file} onPick={() => setPick(f.file)} />)}</ul>}
+              : <ul className="grid gap-1">{listed.map((f) => <FileRow key={f.file} f={f} on={f.file === open?.file} onPick={() => setPick(f.file)} />)}</ul>}
           </section>
         </aside>
         {/* One dark panel in both themes, like VS Code (PRD 0.68): the editor gets the main space, the terminal under a
@@ -144,8 +146,9 @@ function FileRow({ f, on, onPick }: { f: WorkFile; on: boolean; onPick: () => vo
         className={cn("flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-body-sm hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", on ? "bg-tray text-fg" : "text-fg-2")}>
         <Icon icon={f.locked ? LockIcon : FileIcon} size={16} className="size-4 shrink-0 text-fg-3" />
         <span className="min-w-0 flex-1 truncate font-mono">{f.file}</span>
-        {f.locked ? <span className="text-caption text-fg-3">{t("work.locked")}</span>
-          : f.change && <span className="text-caption text-fg-3">{t(`work.change.${f.change}`)}</span>}
+        {f.practice ? <span className="text-caption text-fg-3">{t("source.simulation")}</span>
+          : f.locked ? <span className="text-caption text-fg-3">{t("work.locked")}</span>
+            : f.change && <span className="text-caption text-fg-3">{t(`work.change.${f.change}`)}</span>}
       </button>
     </li>
   );

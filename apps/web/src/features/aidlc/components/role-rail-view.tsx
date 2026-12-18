@@ -40,7 +40,7 @@ const REACHED = new Set<RailRole["state"]>(["done", "now", "stopped"]);
  */
 export function RoleRail({ rail, still }: { rail: readonly RailRole[]; still: boolean }) {
   const t = useT();
-  // A line segment is drawn in the primary colour up to the last role reached; a skipped one between them too.
+  // The line is brand-accent up to the last role reached (the one at work, or the last one done at a gate); --line after.
   const last = rail.findLastIndex((r) => REACHED.has(r.state));
   return (
     <ol aria-label={t("work.roles.label")} className="grid auto-cols-fr grid-flow-col">
@@ -55,19 +55,19 @@ export function RoleRail({ rail, still }: { rail: readonly RailRole[]; still: bo
           <li key={r.agent} data-slot="role-node" data-agent={r.agent} data-state={r.state} aria-current={r.state === "now" || r.state === "stopped" ? "step" : undefined}
             className="group grid min-w-0 justify-items-center gap-2 text-center">
             <div className="relative flex h-16 w-full items-center justify-center">
-              {i > 0 && <span aria-hidden="true" className={cn("absolute top-1/2 right-1/2 left-0 h-0.5 -translate-y-1/2", i <= last ? "bg-primary" : "bg-line")} />}
-              {i < rail.length - 1 && <span aria-hidden="true" className={cn("absolute top-1/2 right-0 left-1/2 h-0.5 -translate-y-1/2", i < last ? "bg-primary" : "bg-line")} />}
+              {i > 0 && <span aria-hidden="true" data-slot="role-line" data-to={r.agent} className={cn("absolute top-1/2 right-1/2 left-0 h-0.5 -translate-y-1/2", i <= last ? "bg-brand-accent" : "bg-line")} />}
+              {i < rail.length - 1 && <span aria-hidden="true" className={cn("absolute top-1/2 right-0 left-1/2 h-0.5 -translate-y-1/2", i < last ? "bg-brand-accent" : "bg-line")} />}
               {/* The dot travelling the line into the role at work. */}
-              {at && i > 0 && <span aria-hidden="true" data-slot="role-spark" className="absolute top-1/2 right-1/2 left-0 h-2 -translate-y-1/2 overflow-hidden"><span className="flex h-full w-full justify-end"><span className="size-2 rounded-full bg-primary ring-4 ring-primary-soft" /></span></span>}
+              {at && i > 0 && <span aria-hidden="true" data-slot="role-spark" className="absolute top-1/2 right-1/2 left-0 h-2 -translate-y-1/2 overflow-hidden"><span className="flex h-full w-full justify-end"><span className="size-2 rounded-full bg-brand-accent ring-4 ring-brand-accent/25" /></span></span>}
               <span aria-hidden="true" data-slot="role-circle"
                 className={cn("relative z-10 grid place-items-center rounded-full",
                   r.state === "skipped" ? "size-8 border-2 border-dashed border-line bg-sheet text-fg-3"
-                    : filled ? cn(r.state === "now" ? "size-14" : "size-12", roleFill(r.agent), "text-bg") : "size-12 bg-card text-fg-3 ring-2 ring-line ring-inset")}>
+                    : filled ? cn(r.state === "now" ? "size-14" : "size-12", roleFill(r.agent), "text-role-on") : "size-12 bg-card text-fg-3 ring-2 ring-line ring-inset")}>
                 <RoleGlyph agent={r.agent} size={r.state === "skipped" ? 14 : r.state === "now" ? 26 : 22} move={at ? "loop" : r.state === "done" && !still ? "once" : null} />
                 {r.state === "now" && (
                   <svg data-slot="role-ring" viewBox="0 0 80 80" className="absolute -inset-2 size-18 -rotate-90 fill-none stroke-3">
                     <circle cx="40" cy="40" r="37" className="stroke-line" />
-                    {pct > 0 && <circle cx="40" cy="40" r="37" pathLength={100} strokeDasharray={`${pct} 100`} strokeLinecap="round" className="role-arc stroke-primary" />}
+                    {pct > 0 && <circle cx="40" cy="40" r="37" pathLength={100} strokeDasharray={`${pct} 100`} strokeLinecap="round" className="role-arc stroke-brand-accent" />}
                   </svg>
                 )}
                 {r.state === "done" && (

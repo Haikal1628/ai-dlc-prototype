@@ -196,6 +196,15 @@ describe.each([["light", false], ["dark", true]] as const)("tokens (%s)", (name,
     for (const k of ["code-del-ink", "code-red", "code-mute"]) expect(contrast(t[k]!, t["code-del"]!), `${k} on code-del`).toBeGreaterThanOrEqual(4.5);
     expect(contrast(t["code-sep"]!, t["code-panel"]!), "hairline on the panel").toBeGreaterThanOrEqual(1.2);
   });
+  it("role fills (PRD 0.66, design review of afea9b3): eight hues, the same in both themes, a white icon 3:1 on each; QA reads apart from Security", () => {
+    const roles = ["role-ba", "role-sa", "role-arch", "role-ux", "role-ta", "role-se", "role-sec", "role-qa"];
+    expect([t["role-ba"], t["role-arch"], t["role-qa"], t["role-on"]]).toEqual(["#c27a0e", "#2f6fd6", "#c4521a", "#ffffff"]);
+    for (const k of roles) expect(contrast(t["role-on"]!, t[k]!), `icon on ${k}`).toBeGreaterThanOrEqual(3);
+    expect(new Set(roles.map((k) => t[k])).size).toBe(8);
+    for (const k of [...roles, "role-on"]) expect(decls(".dark")[k], `${k} is not redefined in dark`).toBeUndefined();
+    const [qa] = hueSat(t["role-qa"]!), [sec] = hueSat(t["role-sec"]!);
+    expect(Math.abs(qa - sec), "QA orange vs Security brown, hue apart").toBeGreaterThanOrEqual(5);
+  });
   it("the accent is the brand's own: no status token of its hue within 1.3:1 of --brand-accent, but the known neighbour progress", () => {
     // Hue-scoped: luminance contrast alone ignores hue, and status inks of another hue at the accent's lightness are no clash.
     // Known neighbour: progress (the edit blue) sits near the indigo accent in light. That holds because the brand accent
