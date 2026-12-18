@@ -1,6 +1,6 @@
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
-import { HelpBody } from "./help-panel";
+import { HelpBody } from "./help-body";
 import { html as render } from "./render.test-util";
 
 const html = (props: Partial<Parameters<typeof HelpBody>[0]>, lang: "en" | "id" = "en") =>

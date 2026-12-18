@@ -13,7 +13,7 @@ import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
 import { useT } from "./i18n/lang";
 import { killRow, stopLines } from "./top-bar-model";
 import { useBar } from "./top-bar";
-import { useAidlcKill } from "./use-aidlc";
+import { useAidlcKill } from "./use-aidlc-kill";
 
 const ROW = "flex h-9 items-center justify-center gap-3 rounded-lg px-2.5 text-body transition-colors duration-(--dur-fast) xl:justify-start xl:px-3.5";
 

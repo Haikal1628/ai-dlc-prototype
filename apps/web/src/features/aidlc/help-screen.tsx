@@ -1,7 +1,7 @@
 "use client";
 import { Panel } from "@starterkit/ui/ds";
 import { PageHeader } from "@/components/shell/page-header";
-import { HelpBody } from "./components/help-panel";
+import { HelpBody } from "./components/help-body";
 import { helpRole } from "./help-v2";
 import { useT } from "./i18n/lang";
 import { useBar } from "./top-bar";

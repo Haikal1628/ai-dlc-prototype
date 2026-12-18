@@ -191,6 +191,30 @@ function editorRuntimeViolations(fs: F[]) {
   }).map(file => file.r);
 }
 
+/**
+ * The signed-in layout renders on every page, so whatever it imports statically, and whatever that imports, is in every
+ * route's first load (bun run budget). These run-page modules must stay out of it: the run hooks and the words they bring
+ * (localize.ts pulls every event title), and the Help panel's content (help-body.tsx, loaded on the first open).
+ */
+const SHELL_ROOT = `${WEB}app/(main)/layout.tsx`;
+const OFF_SHELL = [`${WEB}features/aidlc/localize.ts`, `${WEB}features/aidlc/use-aidlc.ts`, `${WEB}features/aidlc/components/help-body.tsx`, `${WEB}features/aidlc/office/`, `${SHARED}aidlc/event-titles.ts`];
+/** Value imports only: `import type`, `export type` and import() don't load a module with the page. */
+const staticImports = (src: string) =>
+  [...strip(src).matchAll(/(?:^|[;\n])\s*(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?["']([^"']+)["']/g)].map((m) => m[1]!);
+function shellViolations(fs: F[], root = SHELL_ROOT, off = OFF_SHELL): string[] {
+  const byPath = new Map(fs.map((f) => [f.r, f]));
+  const find = (p: string) => ["", ".ts", ".tsx", "/index.ts", "/index.tsx"].map((x) => p + x).find((x) => byPath.has(x));
+  const seen = new Map<string, string>(), queue = [root];
+  seen.set(root, root);
+  while (queue.length) {
+    const r = queue.shift()!;
+    for (const spec of staticImports(byPath.get(r)?.src ?? "")) {
+      const to = resolveSpec(r, spec), hit = to && find(to);
+      if (hit && !seen.has(hit)) { seen.set(hit, r); queue.push(hit); }
+    }
+  }
+  return [...seen.keys()].filter((r) => off.some((o) => r === o || (o.endsWith("/") && r.startsWith(o)))).map((r) => `${r} (from ${seen.get(r)})`);
+}
 function lazyLibViolations(fs: F[]): string[] {
   return LAZY_LIBS.flatMap(({ lib, home, dir }) => {
     const valueImport = new RegExp(`\\bimport\\s+(?!type\\b)[^;]*?from\\s+["'][^"']*/${dir}/[^"']*["']`);
@@ -649,6 +673,23 @@ describe("architecture", () => {
       { r: `${WEB}features/aidlc/office/office-scene.ts`, src: `import { Scene } from "three"; import { makeRig } from "./rig";`, imp: ["three", "./rig"] },
       { r: `${WEB}features/aidlc/office/rig.ts`, src: `import * as THREE from "three";`, imp: ["three"] },
     ])).toEqual([`${WEB}features/x/a.tsx: imports three`, `${WEB}features/x/e.tsx: imports three`, `${WEB}features/aidlc/components/b.tsx: imports office/ statically`]);
+  });
+
+  it("the signed-in layout's static imports never reach the run hooks, their words, Help's content or the 3D office", () => {
+    expect(shellViolations(files)).toEqual([]);
+    const L = `${WEB}app/(main)/layout.tsx`;
+    expect(shellViolations([
+      { r: L, src: `import { KillRow } from "@/features/aidlc/kill-row";\nimport type { X } from "@/features/aidlc/use-aidlc";`, imp: [] },
+      { r: `${WEB}features/aidlc/kill-row.tsx`, src: `import { useAidlcKill } from "./use-aidlc";\nconst P = dynamic(() => import("./components/help-body"));`, imp: [] },
+      { r: `${WEB}features/aidlc/use-aidlc.ts`, src: `export { words } from "./localize";`, imp: [] },
+      { r: `${WEB}features/aidlc/localize.ts`, src: `import { parseTitle } from "@starterkit/shared/aidlc/event-titles";`, imp: [] },
+      { r: `${SHARED}aidlc/event-titles.ts`, src: ``, imp: [] },
+      { r: `${WEB}features/aidlc/components/help-body.tsx`, src: ``, imp: [] },
+    ])).toEqual([
+      `${WEB}features/aidlc/use-aidlc.ts (from ${WEB}features/aidlc/kill-row.tsx)`,
+      `${WEB}features/aidlc/localize.ts (from ${WEB}features/aidlc/use-aidlc.ts)`,
+      `${SHARED}aidlc/event-titles.ts (from ${WEB}features/aidlc/localize.ts)`,
+    ]);
   });
 
   it("sonner stays out of first loads: only ui/sonner.tsx and ui/toast.ts import it; ui/sonner only through import()", () => {
