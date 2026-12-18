@@ -13,6 +13,7 @@ import { statusTone } from "@/lib/shared/categories";
 import { KillSwitchBanner } from "./components/banners";
 import { DataSourceLabel } from "./components/status";
 import { useT } from "./i18n/lang";
+import { useBack } from "./use-back";
 import { AgentCounts } from "./components/agent-counts";
 import { projectTab, projectView, type ProjectTab } from "./project-page";
 import { ProjectMembers } from "./project-members";
@@ -65,6 +66,7 @@ export function AidlcProjectScreen({ id, can, roles }: { id: string; can: readon
 
 function ProjectDetail({ id, space, can, roles }: { id: string; space: string; can: readonly string[]; roles: readonly string[] }) {
   const t = useT();
+  const back = useBack();
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
@@ -91,7 +93,7 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
 
   return (
     <div className="grid gap-section">
-      <PageHeader title={p.name}
+      <PageHeader title={p.name} back={back}
         status={<span className="flex flex-wrap items-center gap-2">
           <DataSourceLabel source={p.live ? "live" : "simulation"} />
           {p.killed && <StatusChip health={statusTone("off")} label={t("kill.title")} />}

@@ -15,6 +15,7 @@ import { useT } from "./i18n/lang";
 import { AIDLC_HOME_SHAPE } from "./shapes";
 import { usePrefs } from "@/lib/client/prefs-context";
 import { decisionHref, picked } from "./top-bar-model";
+import { withFrom } from "./back-model";
 import { useAidlcHome } from "./use-aidlc";
 
 /** The run page of a decision, opened at its Decision card (PRD 12.4: one press opens the card). */
@@ -63,7 +64,7 @@ export function AidlcHomeScreen() {
           ? (
             <div className={`grid gap-3 xl:grid-cols-2 ${enterIn(h.needsAction.items.length)}`}>
               {h.needsAction.items.map((c) => (
-                <NeedsActionCard key={`${c.runId}-${c.gate}`} href={decisionHref(c.runId)} number={c.number} title={c.title} project={c.projectName}
+                <NeedsActionCard key={`${c.runId}-${c.gate}`} href={withFrom(decisionHref(c.runId), "home")} number={c.number} title={c.title} project={c.projectName}
                   gate={c.gate === "answer" ? "question" : c.gate} waitedMs={c.waitingMs} />
               ))}
             </div>

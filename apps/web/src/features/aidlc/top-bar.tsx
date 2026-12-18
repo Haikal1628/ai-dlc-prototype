@@ -23,6 +23,7 @@ import { useT } from "./i18n/lang";
 import { canRequest, defaultProject } from "./new-request-model";
 import { barMode, cardRole, decisionHref, newRequestBlock, picked, stopped } from "./top-bar-model";
 import { useAidlcHomeData } from "./use-aidlc-home";
+import { withFrom } from "./back-model";
 
 /** The New request modal loads on its first press (AGENTS §9: a dialog that opens on click mounts through next/dynamic). */
 const NewRequestDialog = dynamic(() => import("./new-request-dialog").then((m) => m.NewRequestDialog), { ssr: false });
@@ -155,7 +156,7 @@ function DecisionBell() {
           : <ul className="grid gap-0.5">
             {items.map((c) => (
               <li key={`${c.runId}-${c.gate}`}>
-                <Link href={decisionHref(c.runId)} onClick={() => setOpen(false)} className="grid gap-0.5 rounded-md px-2 py-1.5 hover:bg-tray">
+                <Link href={withFrom(decisionHref(c.runId), "decisions")} onClick={() => setOpen(false)} className="grid gap-0.5 rounded-md px-2 py-1.5 hover:bg-tray">
                   <span className="truncate text-body-sm text-fg">{c.title}</span>
                   {/* Less text (PRD 0.57): a dot and the gate word, a folder and the project, a clock and the wait. */}
                   <MetaRow>

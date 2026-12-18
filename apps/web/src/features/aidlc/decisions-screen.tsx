@@ -22,6 +22,7 @@ import { aboutWords, actionWords, choiceWords, dueWords, kindWords, type Decisio
 import { MetaItem } from "./components/meta";
 import { useBar } from "./top-bar";
 import { decisionHref } from "./top-bar-model";
+import { withFrom } from "./back-model";
 
 type Tab = "waitingForMe" | "decidedByMe" | "waitingForOthers";
 const TABS: readonly Tab[] = ["waitingForMe", "decidedByMe", "waitingForOthers"];
@@ -36,7 +37,7 @@ function decisionColumns(t: T, tab: Tab): Column<AidlcDecisionRowDto>[] {
     { key: "kind", header: t("dec.col.kind"), mobile: "meta", cell: (r) => <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-body-sm text-fg"><span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />{kindWords(t, r.kind)}</span> },
     { key: "request", header: t("dec.col.request"), mobile: "title", hideable: false, className: "min-w-56", cell: (r) => (
       <span className="grid gap-0.5">
-        <Truncate title={r.title}><Link href={decisionHref(r.runId)} className="font-medium text-fg underline-offset-2 hover:underline">{r.title}</Link></Truncate>
+        <Truncate title={r.title}><Link href={withFrom(decisionHref(r.runId), "decisions")} className="font-medium text-fg underline-offset-2 hover:underline">{r.title}</Link></Truncate>
         <MetaItem icon={FolderIcon} label={t("meta.project", { name: r.projectName })} className="text-caption">{r.projectName}</MetaItem>
       </span>
     ) },
@@ -64,7 +65,7 @@ function decisionColumns(t: T, tab: Tab): Column<AidlcDecisionRowDto>[] {
     ) }]),
     // Only the person who may answer sees Answer; on the other tabs a question row opens like the rest.
     { key: "open", header: t("dec.col.open"), mobile: "hidden", hideable: false, cell: (r) => (
-      <Button asChild variant="link" size="sm"><Link href={decisionHref(r.runId)} aria-label={t(tab === "waitingForMe" && r.kind === "answer" ? "dec.answerLabel" : "dec.openLabel", { n: r.number, title: r.title })}>{actionWords(t, tab === "waitingForMe" ? r.kind : "open")}<Icon icon={ArrowRightIcon} /></Link></Button>
+      <Button asChild variant="link" size="sm"><Link href={withFrom(decisionHref(r.runId), "decisions")} aria-label={t(tab === "waitingForMe" && r.kind === "answer" ? "dec.answerLabel" : "dec.openLabel", { n: r.number, title: r.title })}>{actionWords(t, tab === "waitingForMe" ? r.kind : "open")}<Icon icon={ArrowRightIcon} /></Link></Button>
     ) },
   ];
 }

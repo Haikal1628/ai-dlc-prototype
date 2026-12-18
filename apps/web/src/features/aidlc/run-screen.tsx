@@ -22,6 +22,7 @@ import { RunFlow } from "./components/run-flow";
 import { MetaItem, MetaRow } from "./components/meta";
 import { agoText } from "./components/status-line";
 import { useT } from "./i18n/lang";
+import { useBack } from "./use-back";
 import type { Gate } from "./localize";
 import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
@@ -86,6 +87,7 @@ const WorkDialog = dynamic(() => import("./components/work-dialog"), { ssr: fals
 
 function RunDetail({ space, id }: { space: string; id: string }) {
   const t = useT();
+  const back = useBack();
   const now = useNow();
   const router = useRouter();
   const pathname = usePathname();
@@ -173,7 +175,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
 
   return (
     <div className="grid gap-section">
-      <PageHeader title={run.title} crumb={`#${d.number}`}
+      <PageHeader title={run.title} crumb={`#${d.number}`} back={back}
         description={(
           // Less text (PRD 0.57): the project, the state in a short word, the age; the full sentence and who it waits on
           // stay as each item's tooltip and screen reader text. The path moved into Flow, the run number is gone.

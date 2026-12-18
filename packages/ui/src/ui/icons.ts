@@ -109,6 +109,7 @@ export {
   ArrowUp02Icon as ArrowUpIcon, // Delta up, sort ascending
   ArrowDown02Icon as ArrowDownIcon, // Delta down, sort descending
   ArrowRight02Icon as ArrowRightIcon, // "Go to page" links
+  ArrowLeft02Icon as ArrowLeftIcon, // Back to the list a detail page came from
   ArrowDown01Icon as ChevronDownIcon,
   ArrowLeft01Icon as ChevronLeftIcon,
   ArrowRight01Icon as ChevronRightIcon,
