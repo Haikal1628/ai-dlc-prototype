@@ -693,6 +693,13 @@ details[open]::details-content { block-size: auto; opacity: 1; }
   .filter-rail-toggle, .filter-rail-label { display: none; }
 }
 
+/* WCAG 1.4.10 at 400% zoom (a 1280 px desktop is then 320 × ~250 CSS px): the phone top bar wraps to three rows, and
+   kept sticky it would cover more than half the view. A short, narrow viewport lets it scroll away with the page; a
+   phone held upright keeps it sticky. */
+@media (max-width: 767px) and (max-height: 479px) {
+  [data-shell-header] { position: static; }
+}
+
 /* SetupChecklist (ds/setup-checklist.tsx): the check of a task that just became done draws its stroke, like the
    Checkbox tick above. StepMarker keys the icon on the change (.animate-swap), so a first paint or a refetch never
    draws; reduced motion and the /ds/motion reduced preview keep the swap's fade only. */
