@@ -56,6 +56,9 @@ describe("the Security Engineer's view (PRD 0.62)", () => {
     expect(en).toMatch(/data-slot="finding"[\s\S]*?Medium[\s\S]*?Export ignores who is asking[\s\S]*?Suggested fix: Pass the viewer&#x27;s company[\s\S]*?data-slot="finding"[\s\S]*?formula[\s\S]*?db\.invoices/);
     expect(en.match(/data-slot="finding"/g)).toHaveLength(2);
     expect(en).toContain("3 found");
+    // Design follow-up to 0.62: only the open file's name sits on the tray fill; "2 found" stays plain grey text beside it.
+    expect(en).toMatch(/<span class="[^"]*bg-tray[^"]*">export-csv\.ts<\/span><span class="[^"]*text-fg-3[^"]*">2 found<\/span>/);
+    expect(en).not.toMatch(/data-slot="work-tab"[^>]*class="[^"]*bg-tray/);
     expect(en).toContain("Logs name the file");
     expect(en).not.toContain("Still checking");
   });

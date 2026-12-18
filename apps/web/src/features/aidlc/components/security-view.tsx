@@ -70,8 +70,9 @@ export function SecurityColumns({ events, live }: { events: readonly RunEvent[];
             <span className="scroll-quiet flex min-w-0 gap-1 overflow-x-auto">
               {tabs.map((f) => (
                 <button key={f.file} type="button" data-slot="work-tab" aria-pressed={f.file === open?.file} onClick={() => setPick(f.file)}
-                  className={cn("inline-flex shrink-0 items-center gap-2 rounded-sm px-2 py-0.5 font-mono focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", f.file === open?.file ? "bg-tray text-fg" : "text-fg-3 hover:text-fg")}>
-                  {f.file.split("/").pop()}
+                  className={cn("inline-flex shrink-0 items-center gap-2 rounded-sm font-mono focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", f.file === open?.file ? "text-fg" : "text-fg-3 hover:text-fg")}>
+                  {/* The open file's name sits on the tray fill; its count stays plain grey text beside it (no badges). */}
+                  <span className={cn("rounded-sm px-2 py-0.5", f.file === open?.file && "bg-tray")}>{f.file.split("/").pop()}</span>
                   {v.byFile.has(f.file) && <span className="font-sans text-caption text-fg-3">{t("work.sec.onFile", { n: v.byFile.get(f.file)!.length })}</span>}
                 </button>
               ))}
