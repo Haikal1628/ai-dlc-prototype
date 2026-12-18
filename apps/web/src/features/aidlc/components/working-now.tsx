@@ -28,7 +28,7 @@ export function WorkingNowStrip({ items, watched, onWatch }: { items: readonly W
           return (
             <li key={x.runId} className="shrink-0">
               <button type="button" data-slot="working-item" aria-current={on ? "true" : undefined} onClick={() => onWatch(x)}
-                className={cn("flex items-center gap-2.5 rounded-md py-1.5 pr-3 pl-1.5 text-left hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", on && "bg-tray ring-1 ring-primary ring-inset")}>
+                className={cn("flex items-center gap-2.5 rounded-md py-1.5 pr-3 pl-1.5 text-left hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", on && "bg-tray inset-ring-1 inset-ring-primary")}>
                 <RoleAvatar actor={x.actor} name={role} size={32} live />
                 <span className="grid">
                   <span className="text-body-sm font-medium whitespace-nowrap text-fg">{x.title}</span>

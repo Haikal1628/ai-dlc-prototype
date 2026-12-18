@@ -148,6 +148,16 @@ function statusToneViolations(fs: F[]): string[] {
     .flatMap(({ r, src }) => src.split("\n").flatMap((l, i) => (/\btoStatusTone\b|\bas\s+(unknown\s+as\s+)?StatusTone\b|<StatusTone>/.test(l) ? [`${r}:${i + 1}`] : [])));
 }
 
+/**
+ * Tailwind 4 with a colour token named `inset` (`--color-inset`): `ring-inset` is the ring COLOUR --inset, not an inset
+ * ring, and it overrides the ring colour beside it (the queued dots went invisible). An inset ring is `inset-ring-*`.
+ * The vendored affect folder keeps upstream's classes.
+ */
+function ringInsetViolations(fs: F[]): string[] {
+  return fs.filter(({ r }) => /\.tsx?$/.test(r) && !r.includes("packages/ui/src/affect/")).flatMap(({ r, src }) =>
+    src.split("\n").flatMap((l, i) => (/(?<![\w-])ring-inset(?![\w-])/.test(l) ? [`${r}:${i + 1}`] : [])));
+}
+
 /** Tailwind 4: `outline-none` sets --tw-outline-style: none, which `focus-visible:outline-2` reads, so no ring shows unless `focus-visible:outline-solid` is also there (AGENTS.md §7). */
 function focusRingViolations(fs: F[]): string[] {
   return fs.filter(({ r }) => r.endsWith(".tsx")).flatMap(({ r, src }) =>
@@ -524,6 +534,10 @@ describe("architecture", () => {
     expect(focusRingViolations(files)).toEqual([]);
   });
 
+  it("an inset ring is inset-ring-*, never ring-inset (read as the ring colour --inset)", () => {
+    expect(ringInsetViolations(files)).toEqual([]);
+  });
+
   it("layers import downward only (ui/motion → ds → charts → components/shell → features)", () => {
     expect(layerViolations(files)).toEqual([]);
   });
@@ -768,6 +782,15 @@ describe("architecture checkers (fixtures)", () => {
       f(`${WEB}features/ds/pages/x.tsx`, `toStatusTone(h)`),
       f(`${WEB}features/x/d.test.ts`, `toStatusTone("down")`),
     ])).toEqual([`${WEB}features/x/a.tsx:1`, `${WEB}features/x/a.tsx:2`, `${WEB}lib/shared/b.ts:1`, `${WEB}lib/shared/b.ts:2`, `${WEB}lib/shared/b.ts:3`]);
+  });
+  it("ring-inset: a bare or variant ring-inset class fails; inset-ring-*, words around it and the affect folder pass", () => {
+    expect(ringInsetViolations([
+      f(`${UI}ui/a.tsx`, `<b className="ring-1 ring-inset ring-fg-3" />`),
+      f(`${WEB}features/x/b.ts`, `const q = "focus:ring-inset ring-line";`),
+      f(`${UI}ui/c.tsx`, `<b className="inset-ring-2 inset-ring-fg-3" />`),
+      f(`${UI}ui/d.tsx`, `const ringInsetDepth = 1; // my-ring-inset-x`),
+      f(`${UI}affect/e.tsx`, `<b className="ring-1 ring-inset" />`),
+    ])).toEqual([`${UI}ui/a.tsx:1`, `${WEB}features/x/b.ts:1`]);
   });
   it("focus ring: outline-none + focus-visible:outline-2 without outline-solid", () => {
     expect(focusRingViolations([

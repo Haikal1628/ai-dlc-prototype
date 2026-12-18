@@ -173,7 +173,7 @@ function TaskList({ tasks }: { tasks: WorkTasks }) {
           <li key={i} data-task={state} aria-current={state === "current" ? "step" : undefined}
             className={cn("relative flex items-start gap-3 py-1.5 text-body-sm", state === "current" ? "font-medium text-fg" : state === "done" ? "text-fg-2" : "text-fg-3")}>
             <span aria-hidden="true" data-slot="task-dot" className={cn("relative z-10 mt-0.5 grid size-4 shrink-0 place-items-center rounded-full",
-              x.done ? "bg-healthy-mark text-role-on" : state === "current" ? "bg-brand-accent ring-4 ring-brand-accent/20" : "bg-card ring-2 ring-line ring-inset")}>
+              x.done ? "bg-healthy-mark text-role-on" : state === "current" ? "bg-brand-accent ring-4 ring-brand-accent/20" : "bg-card inset-ring-2 inset-ring-line")}>
               {x.done && <Icon icon={CheckIcon} size={10} strokeWidth={3} />}
             </span>
             <span className="min-w-0">{x.title}{state !== "todo" && <span className="sr-only">{`: ${t(`work.task.${state}`)}`}</span>}</span>
