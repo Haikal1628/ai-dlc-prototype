@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
-import { ActionMenu, Avatar, BlockedButton, CategoryChip, InputAffix } from "@starterkit/ui/ds";
+import { ActionMenu, Avatar, CategoryChip, InputAffix } from "@starterkit/ui/ds";
 import { Button, buttonVariants } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { SecureIcon, SpinnerIcon } from "@starterkit/ui/ui/icons";
@@ -15,8 +15,8 @@ import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
 import type { ConnectionProvider } from "@starterkit/shared/contracts/me";
 import { AuthCard, FormError } from "./auth-card";
 import { EnteringScreen, useEnter } from "./entering";
+import { shownProviders } from "./login-providers";
 
-const PROVIDERS = [{ id: "google", label: "Google" }, { id: "apple", label: "Apple" }] as const;
 
 /** `POST /api/auth/device`: a challenge for a trusted account (`next`), or the password is needed. */
 type DeviceAnswer = { next: string; password?: undefined } | { password: true; next?: undefined };
@@ -27,7 +27,7 @@ type DeviceAnswer = { next: string; password?: undefined } | { password: true; n
  * password optional.
  *
  * Sign in with email or username + password (or LDAP directory password), or a connected Google / Apple account
- * (`providers`: the ones the server has set up; the others stay visible, blocked with the reason). `error`: a
+ * (`providers`: only the ones the server has set up are shown, PRD 0.67; with none, no "or" either). `error`: a
  * message to show first (a provider sign-in that came back failed); its `?error=` is then dropped from the URL.
  */
 export function LoginForm({ next, providers, accounts: initialAccounts = [], error: initialError = null }: {
@@ -153,16 +153,16 @@ export function LoginForm({ next, providers, accounts: initialAccounts = [], err
       {accounts.length > 0 && (
         <Button type="button" variant="link" className="justify-self-start px-0" onClick={() => { setAnother(false); setError(null); }}>Choose a trusted account</Button>
       )}
-      <div className="grid gap-2">
-        <p className="flex items-center gap-3 text-caption text-fg-3 before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or</p>
-        {PROVIDERS.map((p) => (providers[p.id]
-          ? <a key={p.id} href={`/api/auth/oauth/${p.id}${back}`} className={buttonVariants({ variant: "secondary", size: "lg", className: "h-10 w-full" })}>
+      {shownProviders(providers).length > 0 && (
+        <div className="grid gap-2">
+          <p className="flex items-center gap-3 text-caption text-fg-3 before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">or</p>
+          {shownProviders(providers).map((p) => (
+            <a key={p.id} href={`/api/auth/oauth/${p.id}${back}`} className={buttonVariants({ variant: "secondary", size: "lg", className: "h-10 w-full" })}>
               Continue with {p.label}
             </a>
-          : <BlockedButton key={p.id} variant="secondary" size="lg" className="h-10 w-full" wrapClassName="w-full" reason={`${p.label} sign-in isn't set up on this server. Sign in another way.`}>
-              Continue with {p.label}
-            </BlockedButton>))}
-      </div>
+          ))}
+        </div>
+      )}
       <p className="flex items-center gap-1.5 border-t border-line pt-4 text-caption text-fg-3">
         <Icon icon={SecureIcon} className="size-3.5 shrink-0" />Every sign-in is logged.
       </p>

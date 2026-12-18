@@ -1,6 +1,7 @@
 // `bun run setup [--database-url <url>]`: env files (only when missing), the database (when missing), migrations, seeds.
 // SEED_SUPERADMIN_NAME/EMAIL/USERNAME/PASSWORD from the environment go into apps/api/.env; empty = fill in later. New
-// env files turn on the mock Google/Apple and directory sign-in (OAUTH_MOCK, LDAP_MOCK), never with NODE_ENV=production.
+// env files turn on the mock directory sign-in (LDAP_MOCK), never with NODE_ENV=production. No Google/Apple sign-in by
+// default (PRD 0.67: the Admin invites people); set OAUTH_MOCK=true in both files to try it. Playwright sets its own.
 // Prints file names and steps only, never a value.
 import { randomBytes } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
@@ -46,17 +47,16 @@ export function apiEnvText(databaseUrl: string, token: string, env: Record<strin
     ["REPORT_ROOT", env.REPORT_ROOT ?? (env.NODE_ENV === "production" ? "" : ".report-files")],
     ["INTERNAL_API_TOKEN", token],
     ["DATA_ENCRYPTION_KEY", randomBytes(32).toString("base64")],
-    ...mocks(env, ["OAUTH_MOCK", "LDAP_MOCK"]),
+    ...mocks(env, ["LDAP_MOCK"]),
   ]) + "# Superadmin that `bun run db:seed` creates; empty = none.\n" + lines(SEED_KEYS.map((k) => [k, env[k] ?? ""]));
 }
 
 /** A new apps/web/.env.local. */
-export function webEnvText(token: string, env: Record<string, string | undefined>): string {
+export function webEnvText(token: string, _env: Record<string, string | undefined>): string {
   return "# Written by `bun run setup`. Never commit this file.\n" + lines([
     ["API_BASE_URL", "http://127.0.0.1:4000"],
     ["INTERNAL_API_TOKEN", token],
     ["SESSION_SECRET", randomBytes(32).toString("base64url")],
-    ...mocks(env, ["OAUTH_MOCK"]),
   ]);
 }
 

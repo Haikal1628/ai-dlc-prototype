@@ -210,17 +210,17 @@ bun run dev     # web http://localhost:3000, API http://127.0.0.1:4000
 `bun run setup` (`scripts/setup.ts`) prints file names and steps, never a value. It:
 
 1. writes `apps/api/.env` when missing: `DATABASE_URL`, a random `INTERNAL_API_TOKEN` and `DATA_ENCRYPTION_KEY`,
-   `OAUTH_MOCK=true` and `LDAP_MOCK=true` (the demo Google, Apple and LDAP sign-in), and `SEED_SUPERADMIN_*` from the
+   `LDAP_MOCK=true` (the demo directory sign-in), and `SEED_SUPERADMIN_*` from the
    environment (empty when unset);
 2. writes `apps/web/.env.local` when missing: `API_BASE_URL=http://127.0.0.1:4000`, the same `INTERNAL_API_TOKEN`, a
-   random `SESSION_SECRET`, `OAUTH_MOCK=true`;
+   random `SESSION_SECRET`;
 3. creates the database when missing, applies the migrations, and runs `db:seed` and `db:seed:demo`.
 
 Both files are written with mode 0600 and are gitignored; an existing file is kept as it is. `--database-url <url>`
 works too, but `bun run` echoes the command line, password included. With `NODE_ENV=production` setup writes no
-`*_MOCK` line (both apps refuse the mocks there). An env file written before setup did this lacks them: add
-`OAUTH_MOCK=true` and `LDAP_MOCK=true` to `apps/api/.env` and `OAUTH_MOCK=true` to `apps/web/.env.local` by hand, then
-restart `bun run dev`.
+`*_MOCK` line (both apps refuse the mocks there). Google and Apple sign-in are off by default: an Admin adds people with
+"Invite a person" (PRD 0.67). To try the demo Google and Apple sign-in, add `OAUTH_MOCK=true` to `apps/api/.env` and
+`apps/web/.env.local` by hand and restart `bun run dev`; the E2E servers set it themselves.
 
 ### Quick start in Docker (hot reload)
 
