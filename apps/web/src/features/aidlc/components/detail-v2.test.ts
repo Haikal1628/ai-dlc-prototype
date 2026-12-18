@@ -53,7 +53,7 @@ describe("FlowStepper", () => {
 
 describe("RunKpis", () => {
   it("steps done of the total, time so far, spent of the cap, checks", () => {
-    const { en, id } = both(h(RunKpis, { k: { done: 4, total: 9, ms: (33 * 60 + 5) * 60_000, spent: 0.65, checks: { code: "locked" } }, capUsd: 1 }));
+    const { en, id } = both(h(RunKpis, { k: { done: 4, total: 9, ms: (33 * 60 + 5) * 60_000, spent: 0.65, checks: { code: "locked" }, ended: false }, capUsd: 1 }));
     expect(en).toContain("4 of 9");
     expect(en).toContain("33 h 05 m");
     expect(en).toContain("$0.65");
@@ -61,12 +61,17 @@ describe("RunKpis", () => {
     expect(en).toContain("Tests locked");
     expect(id).toContain("Tes dikunci");
   });
+  it("an ended run says how long it took", () => {
+    const en = html(h(RunKpis, { k: { done: 7, total: 7, ms: 21 * 60_000, spent: 0.04, checks: { code: "passed" }, ended: true }, capUsd: 1 }));
+    expect(en).toContain("Took");
+    expect(en).not.toContain("Time so far");
+  });
 });
 
 describe("ActivityFeed", () => {
   const e = (x: Partial<ActivityEntry>): ActivityEntry => ({
     seq: 1, at: 0, actor: "Planner", title: "Goal Baseline, spec and acceptance tests ready", text: "One page.", who: { kind: "agent", actor: "Planner" },
-    basis: "narrative", kind: "step", step: "plan", cost: 0.65, decision: null, docs: ["baseline", "spec"], file: null, ...x,
+    basis: "narrative", kind: "step", step: "plan", cost: 0.65, decision: null, docs: ["baseline", "spec"], file: null, files: [], system: false, ...x,
   });
   it("one line: the title in bold, who, the cost, the basis; the details closed until a click", () => {
     const en = html(h(ActivityFeed, { rows: [e({})], now: 0 }));
@@ -82,5 +87,18 @@ describe("ActivityFeed", () => {
     expect(en).toContain("text-healthy-ink");
     expect(en).toContain("Owen Halim");
     for (const w of ["Verified by the system", "Agent explanation", "Decision"]) expect(en).toContain(w);
+  });
+  it("system steps stay folded behind one toggle with their count; an agent's edits in a row read as one line", () => {
+    const rows = [
+      e({}), e({ seq: 2, actor: "Orchestrator", title: "Gate passed", who: { kind: "system" }, basis: "evidence", system: true }),
+      e({ seq: 3, actor: "Builder", title: "Edited a.ts", kind: "edit", who: { kind: "agent", actor: "Builder" }, files: ["a.ts", "b.ts"], file: "a.ts", docs: [], cost: 0 }),
+    ];
+    const { en, id } = both(h(ActivityFeed, { rows, now: 0 }));
+    expect(en).not.toContain("Gate passed");
+    expect(en).toContain("Show system steps (1)");
+    expect(id).toContain("Tampilkan langkah sistem (1)");
+    expect(en).toContain("Edited 2 files");
+    expect(en).toContain("b.ts");
+    expect(html(h(ActivityFeed, { rows: [e({})], now: 0 }))).not.toContain("Show system steps");
   });
 });

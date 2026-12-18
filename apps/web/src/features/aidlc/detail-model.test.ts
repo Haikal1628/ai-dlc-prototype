@@ -110,13 +110,14 @@ describe("flowRows", () => {
 describe("kpis", () => {
   it("steps done of the steps on this path, time so far, spent against the cap, checks", () => {
     const { run, log } = running();
-    expect(kpis(run, log, T0 + 70 * 60_000)).toEqual({ done: 4, total: 9, ms: 70 * 60_000, spent: 0.65, checks: { code: "locked" } });
+    expect(kpis(run, log, T0 + 70 * 60_000)).toEqual({ done: 4, total: 9, ms: 70 * 60_000, spent: 0.65, checks: { code: "locked" }, ended: false });
   });
   it("a finished run's time stops at its last event; skipped steps leave the total", () => {
     seq = 0;
     const log = [e(0, "Owner", "Request sent", { person: OWEN }), e(4, "CI", "CI green"), e(31, "Orchestrator", "Merged")];
     const run = { ...newRun({ id: 1, title: "x", text: "x", requester: OWEN, at: T0 }), stage: "merged", triage: { path: "light", risk: "Low", reasons: [], rule: "r" } } as unknown as RunState;
-    expect(kpis(run, log, T0 + 5 * H)).toMatchObject({ done: 7, total: 7, ms: 31 * 60_000, checks: { code: "passed" } });
+    // Design, 18 Dec 2026: an ended run says "Took", request to merge, never the time since.
+    expect(kpis(run, log, T0 + 5 * H)).toMatchObject({ done: 7, total: 7, ms: 31 * 60_000, checks: { code: "passed" }, ended: true });
   });
 });
 
@@ -135,5 +136,40 @@ describe("activityEntries", () => {
     expect(rows.find((r) => r.title === "G1 approved")!.decision).toBe("approved");
     expect(rows.find((r) => r.title.startsWith("Goal Baseline"))).toMatchObject({ cost: 0.65, docs: ["baseline", "spec", "tests"], who: { kind: "agent", actor: "Planner" } });
     expect(rows.find((r) => r.title === "Request snapshot taken")!.docs).toEqual(["request"]);
+  });
+});
+
+// Design, 18 Dec 2026 (fix 1 on cfb8377): Activity shows what means something to a person; the plumbing folds away.
+describe("activityEntries: system steps and grouped edits", () => {
+  seq = 0;
+  const log = [
+    e(0, "Owner", "Request sent", { person: OWEN }), e(0, "Orchestrator", "Run branch created"),
+    e(0, "Orchestrator", "Applied to the run branch", { kind: "apply" }), e(1, "Orchestrator", "Triage: light path, risk Low"),
+    e(1, "Orchestrator", "Step started", { text: "Builder, attempt 1." }), e(1, "Orchestrator", "Gate passed", { kind: "gate" }),
+    e(2, "Builder", "Edited test/ui.test.ts", { kind: "edit", basis: "evidence", file: "test/ui.test.ts" }),
+    e(2, "Builder", "Edited ui/labels.ts", { kind: "edit", basis: "evidence", file: "ui/labels.ts" }),
+    e(3, "Builder", "Code and self-tests pushed (effort medium)", { cost: 0.02 }),
+    e(4, "CI", "Ran bun test", { kind: "command", command: "bun test", exit: 0 }), e(4, "CI", "CI green"),
+    e(5, "Orchestrator", "Work handed over"), e(6, "QA", "QA verdict: PASS", { cost: 0.01 }),
+    e(6, "Orchestrator", "Verified PR: waiting for G2"), e(30, "Approver", "G2 approved", { person: OWEN }),
+    e(31, "Orchestrator", "Run parked"), e(32, "Orchestrator", "Merged"),
+  ];
+  const rows = activityEntries(log, names).rows;
+  it("requests, triage, documents, edits, the CI result, the QA verdict, decisions, parks and the merge are for people", () => {
+    expect(rows.filter((r) => !r.system).map((r) => r.title)).toEqual([
+      "Request sent", "Triage: light path, risk Low", "Edited test/ui.test.ts", "Code and self-tests pushed (effort medium)",
+      "CI green", "QA verdict: PASS", "G2 approved", "Run parked", "Merged",
+    ]);
+  });
+  it("everything else is a system step, kept, one click away (TR-01)", () => {
+    expect(rows.filter((r) => r.system).map((r) => r.title)).toEqual([
+      "Run branch created", "Applied to the run branch", "Step started", "Gate passed", "Ran bun test", "Work handed over", "Verified PR: waiting for G2",
+    ]);
+  });
+  it("one agent's edits in a row are one line holding the files", () => {
+    const edit = rows.find((r) => r.kind === "edit")!;
+    expect(edit.files).toEqual(["test/ui.test.ts", "ui/labels.ts"]);
+    expect(rows.filter((r) => r.kind === "edit")).toHaveLength(1);
+    expect(rows.find((r) => r.title === "Request sent")!.files).toEqual([]);
   });
 });

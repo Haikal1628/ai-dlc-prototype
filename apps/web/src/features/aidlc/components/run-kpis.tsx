@@ -55,7 +55,7 @@ export function RunKpis({ k, capUsd }: { k: Kpis; capUsd: number }) {
         <span className="sr-only">{t("kpi.stepsOf", { done: k.done, total: k.total })}</span>
         <span aria-hidden="true"><NumberTween value={k.done} format={whole} countUp /> <span className="text-body text-fg-3">{t("kpi.of", { cap: k.total })}</span></span>
       </Kpi>
-      <Kpi label={t("kpi.time")}>{hoursMinutes(t, k.ms)}</Kpi>
+      <Kpi label={t(k.ended ? "kpi.took" : "kpi.time")}>{hoursMinutes(t, k.ms)}</Kpi>
       <Kpi label={t("kpi.spent")}>
         <NumberTween value={k.spent} format={usdText} countUp />
         {capUsd > 0 && <span className="ml-1.5 text-body text-fg-3">{t("kpi.of", { cap: usdText(capUsd) })}</span>}

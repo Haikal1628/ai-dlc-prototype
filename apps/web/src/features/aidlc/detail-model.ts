@@ -177,7 +177,8 @@ export function flowRows(run: RunState, log: readonly RunEvent[], names: Names, 
 
 const ENDED = new Set<RunState["stage"]>(["merged", "rejected", "killed"]);
 export type ChecksKpi = { code: "none" | "locked" | "passed" | "failed" };
-export interface Kpis { done: number; total: number; ms: number; spent: number; checks: ChecksKpi }
+/** `ended`: the run is over (merged, rejected, stopped): `ms` is then how long it took, request to its last event. */
+export interface Kpis { done: number; total: number; ms: number; spent: number; checks: ChecksKpi; ended: boolean }
 
 export function kpis(run: RunState, log: readonly RunEvent[], now: number): Kpis {
   const states = Object.values(statesOf(run));
@@ -191,7 +192,7 @@ export function kpis(run: RunState, log: readonly RunEvent[], now: number): Kpis
   }
   return {
     done: states.filter((s) => s === "done").length, total: states.filter((s) => s !== "skipped").length,
-    ms: Math.max(0, (ENDED.has(run.stage) ? lastAt : now) - first), spent: sorted.reduce((s, e) => s + (e.cost ?? 0), 0), checks: { code: checks },
+    ms: Math.max(0, (ENDED.has(run.stage) ? lastAt : now) - first), spent: sorted.reduce((s, e) => s + (e.cost ?? 0), 0), checks: { code: checks }, ended: ENDED.has(run.stage),
   };
 }
 
@@ -199,7 +200,14 @@ export type DocKey = "request" | "baseline" | "spec" | "tests";
 export interface ActivityEntry {
   seq: number; at: number; actor: Actor; title: string; text: string; who: Who; basis: RunEvent["basis"]; kind: RunEvent["kind"];
   step: FlowKey; cost: number; decision: DecisionResult | null; docs: DocKey[]; file: string | null;
+  /** An edit line: every file of the agent's edits in a row (one line, opening to the list); else empty. */
+  files: string[];
+  /** Plumbing (branch, apply, gate, a step starting, a hand-over, a command line): folded under "Show system steps". */
+  system: boolean;
 }
+/** What means something to a person (design, 18 Dec 2026): besides a person's or an agent's own event, these system words. */
+const FOR_PEOPLE = /^(Triage:|CI green|CI failed|QA verdict|Run parked|Merged$|Over the cost cap)/;
+const isSystemStep = (e: RunEvent) => SYSTEM.has(e.actor) && !FOR_PEOPLE.test(e.title);
 function docsOf(title: string): DocKey[] {
   const d: DocKey[] = [];
   if (/^Request snapshot/.test(title)) d.push("request");
@@ -209,13 +217,24 @@ function docsOf(title: string): DocKey[] {
   return d;
 }
 
-/** One line per event, oldest first; the demo marker becomes a flag for the card's header, not a row. */
+/**
+ * One line per event, oldest first; the demo marker becomes a flag for the card's header, not a row. One agent's edits
+ * in a row become one line with their files; plumbing is marked `system` (kept, shown on request).
+ */
 export function activityEntries(log: readonly RunEvent[], names: Names): { demo: boolean; rows: ActivityEntry[] } {
-  return {
-    demo: log.some(isDemo),
-    rows: placed(log).map(({ e, step }) => ({
+  const rows: ActivityEntry[] = [];
+  for (const { e, step } of placed(log)) {
+    const last = rows.at(-1);
+    if (e.kind === "edit" && e.file && last?.kind === "edit" && last.actor === e.actor && last.step === step) {
+      if (!last.files.includes(e.file)) last.files.push(e.file);
+      last.at = e.at;
+      continue;
+    }
+    rows.push({
       seq: e.seq, at: e.at, actor: e.actor, title: e.title, text: e.text, who: whoOf(e, names), basis: e.basis, kind: e.kind, step,
       cost: e.cost ?? 0, decision: decisionOf(e.title), docs: docsOf(e.title), file: e.file ?? null,
-    })),
-  };
+      files: e.kind === "edit" && e.file ? [e.file] : [], system: isSystemStep(e),
+    });
+  }
+  return { demo: log.some(isDemo), rows };
 }

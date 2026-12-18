@@ -53,27 +53,31 @@ export function ActivityFeed({ rows, now, onOpenDoc, onOpenFile }: {
 }) {
   const t = useT();
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
+  // Design, 18 Dec 2026: the plumbing folds under one toggle at the foot, still one click away (TR-01).
+  const [withSystem, setWithSystem] = useState(false);
+  const systemCount = rows.filter((r) => r.system).length;
+  const shown = useMemo(() => (withSystem ? rows : rows.filter((r) => !r.system)), [rows, withSystem]);
   const keys = useMemo(() => rows.map((r) => String(r.seq)), [rows]);
   const fresh = useNewKeys(keys, { enabled: rows.length > 0 });
   const toggle = (seq: number) => setOpen((o) => { const n = new Set(o); if (n.has(seq)) n.delete(seq); else n.add(seq); return n; });
   return (
     <div className="grid gap-3">
       <ol className="m-0 list-none p-0">
-        {rows.map((r, i) => {
+        {shown.map((r, i) => {
           const isOpen = open.has(r.seq);
           const docs = DOCS.filter((d) => r.docs.includes(d));
           const id = `act-${r.seq}`;
           return (
             <li key={r.seq} data-slot="activity-line" className={cn("relative rounded-lg", fresh.has(String(r.seq)) && "animate-row-new", isOpen && "bg-tray")}>
               {/* the rail through the dots: from the first dot's centre to the last one's */}
-              <span aria-hidden="true" className={cn("absolute left-5 w-0.5 -translate-x-1/2 bg-line", i === 0 ? "top-1/2" : "top-0", i === rows.length - 1 ? "bottom-1/2" : "bottom-0", rows.length === 1 && "hidden")} />
+              <span aria-hidden="true" className={cn("absolute left-5 w-0.5 -translate-x-1/2 bg-line", i === 0 ? "top-1/2" : "top-0", i === shown.length - 1 ? "bottom-1/2" : "bottom-0", shown.length === 1 && "hidden")} />
               <button type="button" aria-expanded={isOpen} aria-controls={id} onClick={() => toggle(r.seq)}
                 className="relative flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left outline-none transition-colors duration-(--dur-fast) hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
                 <span aria-hidden="true" className={cn("relative z-10 grid size-7 shrink-0 place-items-center rounded-full text-role-on", dotFill(r))}>
                   <Icon icon={FLOW_ICON[r.step]} size={15} />
                 </span>
                 <span className="min-w-0 flex-1 text-body-sm">
-                  <span className={cn("font-semibold", r.decision ? DECISION_INK[r.decision] : "text-fg")}>{titleWords(t, r.title).text}</span>
+                  <span className={cn("font-semibold", r.decision ? DECISION_INK[r.decision] : r.system ? "text-fg-2" : "text-fg")}>{r.files.length > 1 ? t("act.edited", { n: r.files.length }) : titleWords(t, r.title).text}</span>
                   <span className="text-fg-3"> · {whoName(t, r.who)}</span>
                   {r.cost > 0 && <span className="text-fg-3 tabular"> · {usdText(r.cost)}</span>}
                   <BasisMark basis={r.basis} />
@@ -82,12 +86,21 @@ export function ActivityFeed({ rows, now, onOpenDoc, onOpenFile }: {
               </button>
               <div id={id} hidden={!isOpen} className="grid gap-1 pr-2 pb-2 pl-11 text-body-sm text-fg-2">
                 {r.text && <p className="m-0 whitespace-pre-line">{r.text}</p>}
-                {(docs.length > 0 || r.file) && (
+                {r.files.length > 1 && (
+                  <ul className="m-0 grid list-none gap-0.5 p-0">
+                    {r.files.map((f) => (
+                      <li key={f}>{onOpenFile
+                        ? <button type="button" onClick={() => onOpenFile(f)} className="rounded-xs font-mono text-caption text-primary underline underline-offset-4 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">{f}</button>
+                        : <span className="font-mono text-caption">{f}</span>}</li>
+                    ))}
+                  </ul>
+                )}
+                {(docs.length > 0 || (r.file && r.files.length < 2)) && (
                   <p className="m-0 flex flex-wrap items-center gap-x-2">
                     {docs.map((d) => onOpenDoc
                       ? <button key={d} type="button" onClick={() => onOpenDoc(d)} className="rounded-xs font-medium text-primary underline underline-offset-4 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">{t(`act.doc.${d}`)}</button>
                       : <span key={d}>{t(`act.doc.${d}`)}</span>)}
-                    {r.file && (onOpenFile
+                    {r.file && r.files.length < 2 && (onOpenFile
                       ? <button type="button" onClick={() => onOpenFile(r.file!)} className="rounded-xs font-mono text-caption text-primary underline underline-offset-4 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">{r.file}</button>
                       : <span className="font-mono text-caption">{r.file}</span>)}
                   </p>
@@ -104,6 +117,12 @@ export function ActivityFeed({ rows, now, onOpenDoc, onOpenFile }: {
           </span>
         ))}
         <span>{t("act.clickHint")}</span>
+        {systemCount > 0 && (
+          <button type="button" aria-expanded={withSystem} onClick={() => setWithSystem((v) => !v)}
+            className="ml-auto rounded-xs font-medium text-fg-2 underline underline-offset-4 outline-none hover:text-fg focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
+            {withSystem ? t("act.hideSystem") : t("act.showSystem", { n: systemCount })}
+          </button>
+        )}
       </p>
     </div>
   );

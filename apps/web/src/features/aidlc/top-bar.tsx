@@ -106,7 +106,7 @@ export function AidlcMode() {
 
 /**
  * "+ New request" (PRD 12.4, item 5): the bar's one solid button. It opens the modal on the project the page shows, else
- * the picked one, else the viewer's only one. Only a project's Requester or Product Owner sends requests to it.
+ * the picked one, else the viewer's only one. Only a project's Requester, Product Owner or Admin sends requests to it.
  */
 function NewRequest() {
   const t = useT();
