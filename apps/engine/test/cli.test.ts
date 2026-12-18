@@ -173,6 +173,14 @@ describe("--live", () => {
     expect(line).toContain("Builder");
     expect(line).toContain("Change ready ($0.29): Wrote src/a.js and tests");
   });
+  test("activityLine puts an agent's own step in the same columns, marked with >", async () => {
+    const { activityLine, liveLine } = await import("../src/store");
+    const at = Date.UTC(2026, 11, 18, 2, 25, 30);
+    const a = activityLine("Builder", "Reading src/app.js", at);
+    const e = liveLine({ v: 3, run: 1, seq: 5, at, actor: "Builder", kind: "step", title: "Step started", policyVersion: "p", source: "system", basis: "evidence" } as never);
+    expect(a.endsWith("Builder        > Reading src/app.js")).toBe(true);
+    expect(a.slice(0, a.indexOf(">"))).toBe(e.slice(0, e.indexOf("Step started")));
+  });
   test("LiveRunStore prints each event it saves, after the save", async () => {
     const { LiveRunStore } = await import("../src/store");
     const { mkdtempSync } = await import("node:fs");

@@ -2,7 +2,7 @@ import { existsSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { SEVERITIES, type Agent, type Question, type Severity } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, Finding, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
-import { sh, type Ran } from "./proc";
+import { scrubbedEnv, sh, type Ran } from "./proc";
 import { DIFF_FILE, SYSTEM, taskPrompt, type PromptRole } from "./prompts";
 import { parseQa, QA_SCHEMA } from "./qa-schema";
 
@@ -18,7 +18,7 @@ import { parseQa, QA_SCHEMA } from "./qa-schema";
  * - `--max-turns`, `--max-budget-usd` (a client-side estimate, can pass the cap a little) and a wall-clock timeout.
  * Never `--bare` (it ignores a subscription sign-in), `--dangerously-skip-permissions` or the auto mode.
  */
-export type Runner = (args: string[], cwd: string, timeoutMs: number) => Promise<Ran>;
+export type Runner = (args: string[], cwd: string, timeoutMs: number, onLine?: (line: string) => void) => Promise<Ran>;
 /** The real CLI. Only scripts the owner starts use it; engine tests never do (`test/boundaries.test.ts`). */
 /**
  * The CLI's executable. npm on Windows installs `claude.cmd`, a batch file that passes `%*` on: it breaks an argument
@@ -30,7 +30,7 @@ export function cliPath(found: string): string {
   return existsSync(exe) ? exe : found;
 }
 const bin = () => cliPath(Bun.which("claude") ?? "claude");
-export const claudeCli: Runner = (args, cwd, timeoutMs) => sh([bin(), ...args], cwd, timeoutMs);
+export const claudeCli: Runner = (args, cwd, timeoutMs, onLine) => sh([bin(), ...args], cwd, timeoutMs, scrubbedEnv(), onLine);
 /** `claude --version`, e.g. "2.1.348". */
 export async function cliVersion(cwd: string): Promise<string> {
   const v = await sh([bin(), "--version"], cwd, 30_000);
@@ -112,6 +112,57 @@ export interface ClaudeOptions {
   noSpendCap?: boolean;
   /** No turn or time limit on a call either (the owner's terminal runs, 17 Dec 2026): no `--max-turns`, no kill timer. */
   noLimits?: boolean;
+  /**
+   * Each thing an agent does, as it does it (`--live`: the owner watches the agents work, 18 Dec 2026). When set, the call
+   * streams (`--output-format stream-json --verbose`) and every tool use or message becomes one line through `activity`;
+   * the answer is still the last line, the same result object `json` gives. Unset: one `json` answer at the end.
+   */
+  onActivity?: (actor: Agent, line: string) => void;
+}
+
+const oneLine = (s: string, max: number) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > max ? `${t.slice(0, max - 3)}...` : t; };
+/** A path as the agent's working copy names it: relative and with forward slashes, or as given when it lies outside. */
+function rel(dir: string, p: unknown): string {
+  if (typeof p !== "string" || !p) return "";
+  const r = path.relative(dir, p).replace(/\\/g, "/");
+  return !r ? "." : r.startsWith("..") || path.isAbsolute(r) ? p.replace(/\\/g, "/") : r;
+}
+const lineCount = (s: unknown) => (typeof s === "string" ? s.split("\n").length - (s.endsWith("\n") ? 1 : 0) : 0);
+function toolLine(name: string, x: Record<string, unknown>, dir: string): string {
+  const file = rel(dir, x.file_path), where = x.path ? ` in ${rel(dir, x.path)}` : "";
+  if (name === "Read") return `Reading ${file}`;
+  if (name === "Write") return `Writing ${file} (${lineCount(x.content)} lines)`;
+  if (name === "Edit") {
+    const a = lineCount(x.old_string), b = lineCount(x.new_string);
+    return `Editing ${file} (${a} line${a === 1 ? "" : "s"} replaced by ${b})`;
+  }
+  if (name === "Glob") return `Listing files ${oneLine(String(x.pattern ?? ""), 80)}${where}`;
+  if (name === "Grep") return `Searching for "${oneLine(String(x.pattern ?? ""), 80)}"${where}`;
+  if (name === "StructuredOutput") return "Handing in the answer";
+  return `Using ${name}`;
+}
+/**
+ * One line of `stream-json` as screen lines: each tool the agent calls, each thing it says, and each tool call that was
+ * refused or failed. System, rate-limit and result lines say nothing here; a line that is not JSON is skipped.
+ */
+export function activity(line: string, dir: string): string[] {
+  let j: { type?: string; message?: { content?: unknown } };
+  try { j = JSON.parse(line); } catch { return []; }
+  const content = Array.isArray(j?.message?.content) ? (j.message!.content as Record<string, unknown>[]) : [];
+  if (j.type === "assistant") {
+    return content.flatMap((c) => {
+      if (c.type === "tool_use") return [toolLine(String(c.name), (c.input ?? {}) as Record<string, unknown>, dir)];
+      if (c.type === "text" && typeof c.text === "string" && c.text.trim()) return [`Says: "${oneLine(c.text, 200)}"`];
+      return [];
+    });
+  }
+  if (j.type === "user") {
+    return content.filter((c) => c.type === "tool_result" && c.is_error === true).map((c) => {
+      const t = typeof c.content === "string" ? c.content : JSON.stringify(c.content ?? "");
+      return `Tool refused or failed: ${oneLine(t, 160)}`;
+    });
+  }
+  return [];
 }
 interface Called { ok: boolean; cost: number; ms: number; structured: unknown; message: string; effort: string }
 
@@ -143,7 +194,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     const args = [
       "-p", taskPrompt(role, i, paths, !!diffFile),
       "--append-system-prompt", SYSTEM[role],
-      "--output-format", "json", "--json-schema", JSON.stringify(schema),
+      ...(o.onActivity ? ["--output-format", "stream-json", "--verbose"] : ["--output-format", "json"]), "--json-schema", JSON.stringify(schema),
       "--model", o.model, "--effort", effort,
       ...(o.noLimits ? [] : ["--max-turns", String(l.turns)]),
       ...(o.noSpendCap ? [] : ["--max-budget-usd", String(Math.min(l.usd, i.maxUsd ?? l.usd))]),
@@ -153,7 +204,8 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     ];
     let r: Ran;
     try {
-      r = await o.runner(args, i.dir, o.noLimits ? 0 : l.minutes * 60_000);
+      const watch = o.onActivity;
+      r = await o.runner(args, i.dir, o.noLimits ? 0 : l.minutes * 60_000, watch ? (line) => { for (const a of activity(line, i.dir)) watch(ACTOR[role], a); } : undefined);
     } finally {
       if (diffFile) rmSync(diffFile, { force: true });
     }

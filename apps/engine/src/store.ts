@@ -65,6 +65,10 @@ export function liveLine(e: RunEvent): string {
   const cost = typeof e.cost === "number" && e.cost > 0 ? ` ($${e.cost.toFixed(2)})` : "";
   return `${t}  ${e.actor.padEnd(14)} ${e.title}${cost}${text ? `: ${text.length > 160 ? `${text.slice(0, 157)}...` : text}` : ""}`;
 }
+/** One thing an agent does while it works (`--live`), in the same columns as `liveLine`, marked as inside the step. */
+export function activityLine(actor: string, text: string, at = Date.now()): string {
+  return `${new Date(at).toLocaleTimeString("en-GB")}  ${actor.padEnd(14)} > ${text}`;
+}
 /** A FileRunStore that also prints every event it saves, as it saves it (`--live`): the run on screen while it works. */
 export class LiveRunStore extends FileRunStore {
   constructor(dir: string, private readonly print: (line: string) => void = (l) => console.log(l)) { super(dir); }

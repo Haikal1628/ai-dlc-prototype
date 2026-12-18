@@ -10,10 +10,31 @@ export function scrubbedEnv(): Record<string, string> {
 
 /** `out` is stdout and stderr together; `stdout` alone when a caller parses it. */
 export interface Ran { exit: number; out: string; ms: number; stdout?: string }
-/** Runs `cmd` in `cwd` with the scrubbed environment; stdout and stderr together; killed after `timeoutMs` (0: never). */
-export async function sh(cmd: string[], cwd: string, timeoutMs = 120_000, env: Record<string, string> = scrubbedEnv()): Promise<Ran> {
+/**
+ * Runs `cmd` in `cwd` with the scrubbed environment; stdout and stderr together; killed after `timeoutMs` (0: never).
+ * `onLine` gets each stdout line as the process writes it (a watcher on screen); the result still holds all of it.
+ */
+export async function sh(cmd: string[], cwd: string, timeoutMs = 120_000, env: Record<string, string> = scrubbedEnv(), onLine?: (line: string) => void): Promise<Ran> {
   const t0 = performance.now();
   const p = Bun.spawn(cmd, { cwd, env, stdout: "pipe", stderr: "pipe", stdin: "ignore", ...(timeoutMs > 0 ? { timeout: timeoutMs } : {}) });
-  const [out, err, exit] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+  const [out, err, exit] = await Promise.all([onLine ? readLines(p.stdout, onLine) : new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
   return { exit, out: out + err, stdout: out, ms: Math.max(1, Math.round(performance.now() - t0)) };
+}
+
+/** The whole stream as text, handing each complete line to `onLine` on the way; a watcher that throws never stops the read. */
+async function readLines(stream: ReadableStream<Uint8Array>, onLine: (line: string) => void): Promise<string> {
+  const dec = new TextDecoder();
+  let all = "", rest = "";
+  const emit = (l: string) => { try { onLine(l.replace(/\r$/, "")); } catch { /* the watcher's fault, not the process's */ } };
+  for await (const chunk of stream) {
+    const text = dec.decode(chunk, { stream: true });
+    all += text;
+    const parts = (rest + text).split("\n");
+    rest = parts.pop() ?? "";
+    for (const l of parts) emit(l);
+  }
+  const tail = dec.decode();
+  all += tail;
+  if (rest + tail) emit(rest + tail);
+  return all;
 }

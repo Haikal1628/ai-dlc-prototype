@@ -138,7 +138,9 @@ export async function runCli(argv: string[], makeAgents: MakeAgents, ask: Ask = 
     console.log(`${opt.kind === "app" ? "Tasks app" : "Sample project"} created in ${project}`);
     return 0;
   }
-  const engine = new Engine({ dir: project, home: path.resolve(opt.home ?? `${project}.aidlc-home`), agents: await makeAgents(project, opt), roles: rolesOpt(opt.roles), policy: await projectPolicy(project), ...pushOpt(opt, defaults), ...live(project, opt, "live" in opt || cmd === "pipeline") });
+  // `pipeline` always shows the run as it works, the agents' own steps included (makeAgents reads `live`).
+  if (cmd === "pipeline") opt.live ??= "";
+  const engine = new Engine({ dir: project, home: path.resolve(opt.home ?? `${project}.aidlc-home`), agents: await makeAgents(project, opt), roles: rolesOpt(opt.roles), policy: await projectPolicy(project), ...pushOpt(opt, defaults), ...live(project, opt, "live" in opt) });
   if (cmd === "pipeline") return pipeline(engine, project, a1, opt, ask);
   if (cmd === "metrics") { console.log(metricsText(computeMetrics(await engine.logs(path.basename(project))).total)); return 0; }
   if (cmd === "kill") { await engine.killAll(viewer(opt.as), opt.reason ?? ""); console.log("Kill switch on. Every active run is stopped."); return 0; }
