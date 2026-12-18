@@ -33,24 +33,26 @@ async function lightRun(name: string, extra: string[], cost: number) {
 }
 
 describe("terminal spend cap (PRD 0.49)", () => {
-  test("by default a run is capped at $1: the second $0.80 call is refused and the run parks as the budget stop", async () => {
+  test("PRD 0.64: by default a run's cap is $1 and only warns: two $0.80 calls go on to G2, \"Over the cost cap\" once", async () => {
     const r = await lightRun("cap-default", [], 0.8);
-    expect(r).toMatchObject({ stage: "parked", parkCause: "budget" });
-    expect(JSON.stringify(r.log.at(-1))).toContain("Run cap reached: $0.80 of $1.00 spent on this run.");
+    expect(r.stage).toBe("verified");
+    expect(r.parkCause ?? null).toBeNull();
+    expect(r.log.filter((e) => e.title === "Over the cost cap").map((e) => e.text)).toEqual(["This run cost $1.60, over its $1.00 cap. It goes on; the cap only warns."]);
     expect(r.policyVersion).toMatch(/\+run-cap-1\.00$/);
   });
 
   test("--max-run-usd raises it, and the run's log records the value", async () => {
     const r = await lightRun("cap-raised", ["--max-run-usd", "3"], 0.8);
     expect(r.stage).not.toBe("parked");
+    expect(r.log.some((e) => e.title === "Over the cost cap")).toBe(false);
     expect(r.policyVersion).toMatch(/\+run-cap-3\.00$/);
   });
 
   test("a run continued with another cap logs \"Run cap changed to $X\" once, so the log always shows the cap applied", async () => {
-    const project = path.join(SCRATCH, `cap-default-${process.pid}`); // parked at $1 by the first test
+    const project = path.join(SCRATCH, `cap-default-${process.pid}`); // at G2 with a $1 cap from the first test
     const cli = (...a: string[]) => quiet(() => runCli([...a, "--project", project], async () => stubAgents({ cost: 0.8 })));
     const titles = async () => (await new Engine({ dir: project, home: `${project}.aidlc-home`, agents: stubAgents() }).since(1, { seq: 0 })).events.map((e) => e.title);
-    expect(await cli("parked", "1", "resume", "--as", "Ana:Admin", "--max-run-usd", "3")).toBe(0);
+    expect(await cli("advance", "1", "--max-run-usd", "3")).toBe(0);
     expect(await cli("advance", "1", "--max-run-usd", "3")).toBe(0);
     expect((await titles()).filter((t) => t.startsWith("Run cap changed"))).toEqual(["Run cap changed to $3.00"]);
     expect(await cli("show", "1")).toBe(0); // show calls no agent: nothing to record

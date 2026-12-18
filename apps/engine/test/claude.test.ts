@@ -51,27 +51,16 @@ describe("Claude Code adapter: the reviewers' diff (fake runner, no CLI call)", 
 });
 
 describe("Claude Code adapter (fake runner, no CLI call)", () => {
-  test("a spend cap lowers --max-budget-usd to the call's maxUsd, never raises it", async () => {
+  test("PRD 0.64: no call carries a dollar limit (--max-budget-usd); the turn limit stays", async () => {
     const { calls, runner } = fake(() => ({ json: { result: "", total_cost_usd: 0, duration_ms: 1, structured_output: { verdict: "PASS", findings: [] } } }));
-    const a = claudeAgents({ runner, model: "sonnet", version: "2.1.348" });
-    await a.qa(input());
-    await a.qa(input({ maxUsd: 0.37 }));
-    await a.qa(input({ maxUsd: 500 }));
-    const own = Number(opt(calls[0]!.args, "--max-budget-usd"));
-    expect(own).toBeGreaterThan(0.37);
-    expect(calls.map((c) => Number(opt(c.args, "--max-budget-usd")))).toEqual([own, 0.37, own]);
-  });
-
-  test("noSpendCap leaves out --max-budget-usd and keeps the turn limit", async () => {
-    const { calls, runner } = fake(() => ({ json: { result: "", total_cost_usd: 0, duration_ms: 1, structured_output: { verdict: "PASS", findings: [] } } }));
-    await claudeAgents({ runner, model: "sonnet", version: "x", noSpendCap: true }).qa(input({ maxUsd: 0.2 }));
+    await claudeAgents({ runner, model: "sonnet", version: "x" }).qa(input());
     expect(calls[0]!.args).not.toContain("--max-budget-usd");
     expect(Number(opt(calls[0]!.args, "--max-turns"))).toBeGreaterThan(0);
   });
 
   test("noLimits leaves out --max-turns and the kill timer, and keeps the lock-down flags", async () => {
     const { calls, runner } = fake(() => ({ json: { result: "", total_cost_usd: 0, duration_ms: 1, structured_output: { verdict: "PASS", findings: [] } } }));
-    await claudeAgents({ runner, model: "sonnet", version: "x", noSpendCap: true, noLimits: true }).qa(input());
+    await claudeAgents({ runner, model: "sonnet", version: "x", noLimits: true }).qa(input());
     expect(calls[0]!.args).not.toContain("--max-turns");
     expect(calls[0]!.args).not.toContain("--max-budget-usd");
     expect(calls[0]!.timeoutMs).toBe(0);
@@ -94,7 +83,7 @@ describe("Claude Code adapter (fake runner, no CLI call)", () => {
       expect(opt(args, "--permission-prompts")).toBe("none");
       expect(opt(args, "--model")).toBe("sonnet");
       expect(Number(opt(args, "--max-turns"))).toBeGreaterThan(0);
-      expect(Number(opt(args, "--max-budget-usd"))).toBeGreaterThan(0);
+      expect(args).not.toContain("--max-budget-usd");
       expect(() => JSON.parse(opt(args, "--json-schema")!)).not.toThrow();
       expect(args.join(" ")).not.toMatch(/dangerously|bypassPermissions|--bare|\bauto\b|Bash|PowerShell|WebFetch|WebSearch/);
     }

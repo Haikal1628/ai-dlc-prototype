@@ -42,7 +42,7 @@ describe("seedAidlcDemo", () => {
     const runs = await db.select().from(aidlcRuns);
     const simulated = runs.filter((r) => r.source === "simulation");
     const states = new Set(simulated.map((r) => ((r.record as Rec).run.parkCause ? `parked:${(r.record as Rec).run.parkCause}` : r.stage)));
-    for (const s of ["intake", "building", "g1", "needsInput", "verified", "merged", "parked:budget", "rejected", "killed"]) expect(states.has(s), s).toBe(true);
+    for (const s of ["intake", "building", "g1", "needsInput", "verified", "merged", "parked:repoMissing", "rejected", "killed"]) expect(states.has(s), s).toBe(true);
     for (const r of simulated) expect((r.record as Rec).run.log.some((e) => e.text === ILLUSTRATIVE), `run ${r.number}`).toBe(true);
     const recorded = runs.filter((r) => r.source === "recorded");
     expect(recorded).toHaveLength(1);

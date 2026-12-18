@@ -829,10 +829,14 @@ const WORKING: readonly Stage[] = ["planning", "building", "ci", "qa"];
 const AGENT_AT: Record<string, Agent> = { planning: "Planner", building: "Builder", ci: "Builder", qa: "QA" };
 /** The deterministic gate refused an agent's change: the run parks with the gate's reason, nothing is applied (fail closed). */
 /** `by` and `m`: the agent whose change was refused and what its call cost; the cost counts though nothing was applied. */
-/** A spend cap stopped an agent step before the call (design ruling on E5.6 F2): the system's stop, decided by the Admin. */
-export function budgetStop<R extends RunState>(r: R, reason: string, at: number): R {
-  if (!WORKING.includes(r.stage)) return r;
-  return park(add(r, ev("Orchestrator", "Budget limit reached", reason, at)), "budget", at, reason);
+/**
+ * PRD 0.64 (decision 20 revised): the run's cost passed its cap. A warning only, logged once per run; the run goes on and
+ * the turn, time and CI / rework / replan limits still bound it. "Budget limit reached" parks remain only in old logs.
+ */
+export function costOverCap<R extends RunState>(r: R, capUsd: number, at: number): R {
+  const cost = runCost(r);
+  if (cost <= capUsd || r.log.some((e) => e.title === "Over the cost cap")) return r;
+  return add(r, ev("Orchestrator", "Over the cost cap", `This run cost $${cost.toFixed(2)}, over its $${capUsd.toFixed(2)} cap. It goes on; the cap only warns.`, at));
 }
 export const SYSTEM_STOPS: readonly ParkCause[] = ["repoMissing", "liveOff", "killSwitch"];
 const STOP_TITLE: Record<SystemStop, string> = { repoMissing: "Repository not found", liveOff: "Live mode not available", killSwitch: "Kill switch is on" };

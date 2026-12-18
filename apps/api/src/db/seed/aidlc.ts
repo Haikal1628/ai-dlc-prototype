@@ -3,7 +3,7 @@ import path from "node:path";
 import { and, eq, inArray } from "drizzle-orm";
 import { importLog } from "@starterkit/shared/aidlc/recorded";
 import {
-  askQuestion, budgetStop, buildReady, ciResult, decideG2, effectApplied, intakeDone, kill, newRun, planReady, qaResult, triaged, withBaseline, withReviewSha,
+  askQuestion, buildReady, ciResult, decideG2, effectApplied, intakeDone, kill, newRun, planReady, qaResult, systemStop, triaged, withBaseline, withReviewSha,
   type LogEv, type RunState,
 } from "@starterkit/shared/aidlc/run";
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
@@ -104,9 +104,9 @@ export async function seedAidlcDemo(env: Record<string, string | undefined> = pr
   tasks.push({ ...buildReady(triaged(intakeDone(base(4, LIGHT("Fix the task count in the header"), now - H), now - H), now - H), now - H / 2, M(0.37)), stage: "building" as const });
   // Verified: waiting for G2.
   tasks.push(verified(base(5, LIGHT("Fix the date format on the task list"), now - 7 * H), now - 7 * H));
-  // Parked by the budget stop, for the Admin.
-  tasks.push(budgetStop({ ...buildReady(triaged(intakeDone(base(6, LIGHT("Fix the sort order of done tasks"), now - 26 * H), now - 26 * H), now - 26 * H), now - 25 * H, M(0.96)), stage: "building" as const },
-    "Run cap reached: $0.96 of $1.00 spent on this run. No agent call was made.", now - 25 * H));
+  // Parked by the system (the repository moved), for the Admin. The run cost cap no longer parks a run (PRD 0.64).
+  tasks.push(systemStop({ ...buildReady(triaged(intakeDone(base(6, LIGHT("Fix the sort order of done tasks"), now - 26 * H), now - 26 * H), now - 26 * H), now - 25 * H, M(0.96)), stage: "building" as const },
+    "repoMissing", "No folder named tasks-app in the repositories root.", now - 25 * H));
   // Rejected at G2 by Eko.
   { const v = verified(base(7, LIGHT("Fix the archive button label"), now - 30 * H), now - 30 * H);
     const why = "The label still says Archive in the menu; the change misses half the cases.";

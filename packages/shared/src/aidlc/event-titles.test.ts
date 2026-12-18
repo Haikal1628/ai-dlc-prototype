@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_TITLES, parseTitle, type EventTitleKey } from "./event-titles";
 import {
-  answerQuestion, askQuestion, budgetStop, buildReady, ciResult, decideG1, decideG2, decideParked, effectApplied, effectRefused, gateFailed, gateTimeout,
+  answerQuestion, askQuestion, buildReady, ciResult, costOverCap, decideG1, decideG2, decideParked, effectApplied, effectRefused, gateFailed, gateTimeout,
   humanReview, intakeDone, kill, lockedTestsNamed, newRun, planReady, POLICY, qaResult, rerouteToFull, stepInterrupted, stepRetried, systemStop, triaged,
   upgradeToFull, withBaseline, withReviewSha, type RunState, type Viewer,
   CONDITIONAL_AGENTS, designReady, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
 } from "./run";
 import { requestRecord } from "./store";
+import { oldBudgetPark } from "./block-fixtures.test-util";
 
 /**
  * Event titles from the write side (design ruling on W1): every transition that writes a title is driven here, through
@@ -65,7 +66,8 @@ function flows(): RunState[] {
   // gates timing out (escalated, then parked), at G1, a question and G2
   for (const r of [atG1(), asked, verified()]) w(gateTimeout(gateTimeout(r, T), T));
   // stops: budget, every system stop, a gate refusal; retried and interrupted steps
-  w(budgetStop(building(), "Run cap reached.", T));
+  w(oldBudgetPark(building(), "Run cap reached.", T));
+  w(costOverCap(buildReady(building(), T, { cost: 1.5, ms: 1 }), 1, T));
   for (const c of ["repoMissing", "liveOff", "killSwitch"] as const) w(systemStop(building(), c, "The worker cannot go on.", T));
   w(gateFailed(building(), "A locked test changed.", T, M, "Builder"));
   w(stepRetried(building(), T, 0.2, 1));

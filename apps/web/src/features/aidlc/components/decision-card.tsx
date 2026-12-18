@@ -2,12 +2,12 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { Recommendation } from "@starterkit/shared/aidlc/recommend";
 import { BlockedButton, Disclosure, Field, InfoTip, Progress, RadioGroup } from "@starterkit/ui/ds";
-import { formatMinor } from "@starterkit/ui/lib/format";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { CheckIcon, InsightIcon, WarningIcon } from "@starterkit/ui/ui/icons";
 import { Textarea } from "@starterkit/ui/ui/textarea";
 import { useT } from "../i18n/lang";
+import { overCap, usdText as usd } from "../run-page";
 import { MetaItem } from "./meta";
 
 export type DecisionVariant = "g1" | "g2" | "question" | "parked";
@@ -67,7 +67,6 @@ export type DecisionCardProps = {
   onDecide: (d: { choice: string; reason: string; followed: boolean }) => void;
 };
 
-const usd = (n: number) => "$" + formatMinor(BigInt(Math.round(n * 100)), 2);
 
 /** One labelled row of what is judged: the label left, its content right. */
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -177,7 +176,20 @@ export function DecisionCard(p: DecisionCardProps) {
               </span>
             </Row>
           )}
-          {cost && <Row label={t("g2.cost")}>{t("g2.costOf", { spent: usd(cost.usd), cap: usd(cost.capUsd) })}</Row>}
+          {cost && (
+            <Row label={t("g2.cost")}>
+              <span className="grid gap-1">
+                {t("g2.costOf", { spent: usd(cost.usd), cap: usd(cost.capUsd) })}
+                {/* PRD 0.64: past the cap the run went on; the card says so in words with a warning icon, never a badge. */}
+                {overCap(cost.usd, cost.capUsd) && (
+                  <span data-slot="over-cap" className="inline-flex items-start gap-1.5 text-body-sm text-degraded-ink">
+                    <Icon icon={WarningIcon} size={14} className="mt-0.5 shrink-0" />
+                    <span><span className="font-medium">{t("cost.overCap", { cap: usd(cost.capUsd) })}</span>. {t("cost.overCapText", { spent: usd(cost.usd), cap: usd(cost.capUsd) })}</span>
+                  </span>
+                )}
+              </span>
+            </Row>
+          )}
         </dl>
       )}
 

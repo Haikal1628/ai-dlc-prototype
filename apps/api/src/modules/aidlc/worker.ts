@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { capsOf, remaining } from "@starterkit/shared/aidlc/caps";
-import { systemStop, type SystemStop } from "@starterkit/shared/aidlc/run";
+import { capsOf } from "@starterkit/shared/aidlc/caps";
+import { runCost, systemStop, type SystemStop } from "@starterkit/shared/aidlc/run";
 import { recordWith } from "@starterkit/shared/aidlc/store";
-import { capped, type AgentInput, type Agents, type QaOut } from "@starterkit/engine/src/agents";
+import type { Agents, QaOut } from "@starterkit/engine/src/agents";
 import type { CiRun } from "@starterkit/engine/src/ci";
 import { Engine } from "@starterkit/engine/src/engine";
 import { stubAgents } from "@starterkit/engine/src/stub";
@@ -14,6 +14,7 @@ import type { db } from "../../kernel/db";
 import { enqueue, type JobHandler, QUEUES } from "../../kernel/jobs";
 import { trySessionLock } from "../../kernel/locks";
 import { withSpace } from "../spaces";
+import { notifyCostOverCap } from "./notifications";
 import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { engineSettings } from "./rules";
@@ -23,7 +24,8 @@ import { PgRunStore } from "./store";
 /**
  * The aidlc.advance worker (DEC-066 option (a), WB 5): the only file in src/ that imports @starterkit/engine. One job runs
  * one engine step (`Engine.step`) through PgRunStore and queues the next while more follows. Live is off: every run is a
- * simulation on stub agents, under the project's spend caps.
+ * simulation on stub agents. The run's cost cap only warns (PRD 0.64): past it the run goes on, and its Owner and Admin
+ * are told once.
  */
 const Job = z.object({ spaceId: z.uuid(), runId: z.uuid() });
 type Deps = { agents?: () => Agents; now?: () => number };
@@ -87,24 +89,27 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const repo = resolveRepo(project.repoPath, reposRoot(), APP_ROOT);
   if ("problem" in repo) return stop("repoMissing", repo.problem);
 
-  // The run's cap before every agent call, read fresh each time. The day's cap is a status on Home, never a stop
-  // (Alvien's ruling, 2026-12-17).
-  const budget = async (i: AgentInput) => {
-    const caps = await withSpace(at, async (tx) => {
-      const [x] = await tx.select({ runCapCents: p.runCapCents, dayCapCents: p.dayCapCents }).from(p).where(eq(p.id, project.id));
-      return capsOf(x!);
-    }, on);
-    return remaining({ caps, run: i.run });
-  };
+  // The run's cap, read fresh after each agent step: a warning only (PRD 0.64). The day's cap is a status on Home, never a
+  // stop (Alvien's ruling, 2026-12-17).
+  let capUsd = 0;
+  const runCapUsd = async () => (capUsd = await withSpace(at, async (tx) => {
+    const [x] = await tx.select({ runCapCents: p.runCapCents, dayCapCents: p.dayCapCents }).from(p).where(eq(p.id, project.id));
+    return capsOf(x!).runUsd;
+  }, on));
   const home = engineHome(project.id, run.number);
   // The project's triage settings from the app (PRD 12.4): its policy, and its high-risk paths over the repository's file.
   const settings = engineSettings(project);
   const engine = new Engine({
-    dir: repo.path, home, agents: capped((deps.agents ?? stubAgents)(), budget),
+    dir: repo.path, home, agents: (deps.agents ?? stubAgents)(), runCapUsd,
     store, policy: settings.policy, gateSlaMs: project.slaHours * 3_600_000, now,
     ...(settings.highRiskPaths ? { highRiskPaths: settings.highRiskPaths } : {}),
   });
   const out = await engine.step(run.number);
+  // The step that logged "Over the cost cap" (the engine adds it last, once per run) tells the Owner and Admin.
+  const before = (run.record as { run?: { log?: unknown[] } }).run?.log?.length ?? 0;
+  if (out.run.log.length > before && out.run.log.at(-1)?.title === "Over the cost cap") {
+    await withSpace(at, (tx) => notifyCostOverCap(tx, spaceId, { runId, number: run.number, title: run.title, costUsd: Math.round(runCost(out.run) * 100) / 100, capUsd }), on);
+  }
   if (ENDED.includes(out.run.stage)) rmSync(home, { recursive: true, force: true });
   return { stepped: true, more: out.more };
 }

@@ -7,9 +7,9 @@
  * Commands, roles and exit codes as in cli.ts. Auth: the person's own Claude Code sign-in (or CLAUDE_CODE_OAUTH_TOKEN);
  * the agent process gets the engine's scrubbed environment, never ANTHROPIC_API_KEY or other keys of this shell.
  *
- * Limits as in the web worker (PRD 0.49, decision 20 row): $1 per run, each agent call's turn and time limit from LIMITS.
- * Only an explicit option raises them: --max-run-usd <n> (up to $50, recorded in the run's log), --max-turns <n>,
- * --max-minutes <n>. None can be switched off.
+ * Limits as in the web worker: each agent call's turn and time limit from LIMITS, and a $1 cost cap per run that only
+ * warns (PRD 0.64, decision 20 revised): past it the log says "Over the cost cap" once and the run goes on. Only an
+ * explicit option raises them: --max-run-usd <n> (up to $50, recorded in the run's log), --max-turns <n>, --max-minutes <n>.
  *
  * G2 approved = merged and pushed: main goes to the project's `origin` right after the merge (owner, 17 Dec 2026).
  */

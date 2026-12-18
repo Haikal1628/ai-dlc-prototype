@@ -9,7 +9,7 @@ import { AvatarStack, EmptyState, Notice, Panel } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { AgentIcon, FolderIcon, NotFoundIcon, PersonIcon, RefreshIcon, TimeIcon } from "@starterkit/ui/ui/icons";
+import { AgentIcon, FolderIcon, NotFoundIcon, PersonIcon, RefreshIcon, TimeIcon, WarningIcon } from "@starterkit/ui/ui/icons";
 import { toast } from "@starterkit/ui/ui/toast";
 import { LoadingShape } from "@/components/route-skeleton";
 import { PageHeader } from "@/components/shell/page-header";
@@ -25,7 +25,7 @@ import { useT } from "./i18n/lang";
 import type { Gate } from "./localize";
 import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
-import { decisionBody, deskActor, gateOf, pendingKey, personName, workActor } from "./run-page";
+import { decisionBody, deskActor, gateOf, overCap, pendingKey, personName, usdText, workActor } from "./run-page";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { useNow } from "./store";
 import { useAidlcActivity } from "./use-activity";
@@ -170,6 +170,9 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             {/* Who may decide now, by the Requests row's rule (design: the header's avatar instead of "Waiting on"). */}
             {d.waitingFor && d.waitingFor.names.length > 0 && <AvatarStack names={d.waitingFor.names} seeds={d.waitingFor.names} size={24} max={3} />}
             <MetaItem icon={TimeIcon} label={t("statusLine.last", { ago: agoText(t, Math.max(0, (now || run.at) - run.at)) })}>{ageWords(t, Math.max(0, (now || run.at) - run.at))}</MetaItem>
+            {/* PRD 0.64: past its cost cap the run goes on; the header says so in words with a warning icon, never a badge. */}
+            {overCap(spent, capUsd) && <MetaItem icon={WarningIcon} className="text-degraded-ink" iconClassName="text-degraded-ink"
+              label={t("cost.overCapText", { spent: usdText(spent), cap: usdText(capUsd) })}>{t("cost.overCap", { cap: usdText(capUsd) })}</MetaItem>}
             {solo && <span data-slot="solo-mark" className="inline-flex items-center gap-1.5 text-body-sm text-fg-2"><span aria-hidden="true" className="size-1.5 rounded-full bg-fg-4" />{t("run.solo")}</span>}
           </MetaRow>
         )} />

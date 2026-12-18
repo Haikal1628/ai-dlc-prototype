@@ -1,5 +1,6 @@
 import type { AidlcDecisionBody } from "@starterkit/shared/contracts/aidlc";
 import type { Actor, RunState } from "@starterkit/shared/aidlc/run";
+import { formatMinor } from "@starterkit/ui/lib/format";
 import type { Gate } from "./localize";
 
 /** The decision a run waits on, by its stage; none while a decision's git effect is being applied. */
@@ -33,4 +34,8 @@ export type WorkActor = (typeof WORK_ACTORS)[number];
 export const workActor = (x: string | null): WorkActor | null => (WORK_ACTORS as readonly string[]).includes(x ?? "") ? (x as WorkActor) : null;
 
 /** An event's person as the API stores it can be a user id; the events carry no names yet, so an id is never shown. */
+/** Dollars as the page shows them: "$1.40". */
+export const usdText = (n: number) => "$" + formatMinor(BigInt(Math.round(n * 100)), 2);
+/** PRD 0.64: a run past its cost cap goes on; the page only warns. At the cap is not over it; no cap, no warning. */
+export const overCap = (spentUsd: number, capUsd: number): boolean => capUsd > 0 && Math.round(spentUsd * 100) > Math.round(capUsd * 100);
 export const personName = (p?: string): string | undefined => (p && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(p) ? p : undefined);

@@ -1,26 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { statusLine } from "./status";
-import { budgetStop, buildReady, decideParked, intakeDone, newRun, triaged, waitingOn } from "./run";
+import { parseTitle } from "./event-titles";
+import { buildReady, costOverCap, intakeDone, newRun, runCost, triaged } from "./run";
 
-/** Design ruling on E5.6 F2: a spend cap stop is the system's, decided by the Admin, never a gate refusal by an agent. */
+/** PRD 0.64 (decision 20 revised): the per-run cost cap warns and never stops a run. */
 const T = 1_800_000_000_000;
-const building = () => ({ ...buildReady(triaged(intakeDone(newRun({ id: 1, title: "Fix typo in a label", text: "Recieve.", requester: "Rina", at: T }), T), T), T, { cost: 0.1, ms: 1 }), stage: "building" as const });
+const building = (cost: number) => ({ ...buildReady(triaged(intakeDone(newRun({ id: 1, title: "Fix typo in a label", text: "Recieve.", requester: "Rina", at: T }), T), T), T, { cost, ms: 1 }), stage: "building" as const });
 
-describe("budget stop", () => {
-  it("parks as 'Budget limit reached', caused by the system, decided by the Admin", () => {
-    const r = budgetStop(building(), "Batch cap reached: $2.950 of $3 spent.", T);
-    expect(r).toMatchObject({ stage: "parked", parkCause: "budget", from: "building" });
-    const card = r.log.at(-1)?.card;
-    expect(card).toMatchObject({ what: "Budget limit reached.", causedBy: "system" });
-    expect(card?.cause).toMatch(/Batch cap reached/);
-    expect(card?.next).toMatch(/^The project Admin decides/);
-    expect(r.log.some((e) => e.title === "Gate failed")).toBe(false);
-    expect(waitingOn(r)).toBe("Admin");
-    expect(statusLine(r)).toMatch(/Waiting on the Project Admin\.$/);
+describe("costOverCap: a warning, never a stop", () => {
+  it("under or at the cap: nothing", () => {
+    expect(costOverCap(building(0.5), 1, T).log).toHaveLength(building(0.5).log.length);
+    expect(costOverCap(building(1), 1, T).log).toHaveLength(building(1).log.length);
   });
-  it("only the Admin acts on it; resume goes back to the step that was stopped", () => {
-    const r = budgetStop(building(), "cap", T);
-    expect(decideParked(r, { person: "Dimas", role: "Approver" }, "resume", "", T)).toBeNull();
-    expect(decideParked(r, { person: "Sari", role: "Admin" }, "resume", "Budget raised", T)?.stage).toBe("building");
+  it("past the cap: one Orchestrator line with the cost and the cap; the stage and the turn stay", () => {
+    const r = building(1.23);
+    const w = costOverCap(r, 1, T);
+    expect([w.stage, w.turn]).toEqual([r.stage, r.turn]);
+    expect(w.parkCause ?? null).toBeNull();
+    expect(w.log.at(-1)).toMatchObject({ actor: "Orchestrator", title: "Over the cost cap" });
+    expect(w.log.at(-1)?.text).toBe("This run cost $1.23, over its $1.00 cap. It goes on; the cap only warns.");
+    expect(w.log.at(-1)?.cost).toBeUndefined();
+    expect(runCost(w)).toBe(runCost(r));
+    expect(parseTitle("Over the cost cap")).not.toBeNull();
+  });
+  it("once per run", () => {
+    const w = costOverCap(costOverCap(building(1.5), 1, T), 1, T);
+    expect(w.log.filter((e) => e.title === "Over the cost cap")).toHaveLength(1);
   });
 });

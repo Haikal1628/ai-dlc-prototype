@@ -15,7 +15,7 @@ import { parseQa, QA_SCHEMA } from "./qa-schema";
  * - `--permission-mode dontAsk` + `--permission-prompts none`: anything that would ask is denied; nobody answers.
  * - `--tools`: file tools only. No agent runs a command: CI runs the tests, in its own environment.
  * - `--json-schema`: the answer arrives in `structured_output`; absent when the run ends without one (docs).
- * - `--max-turns`, `--max-budget-usd` (a client-side estimate, can pass the cap a little) and a wall-clock timeout.
+ * - `--max-turns` and a wall-clock timeout. No `--max-budget-usd` (PRD 0.64): the run's cost cap only warns.
  * Never `--bare` (it ignores a subscription sign-in), `--dangerously-skip-permissions` or the auto mode.
  */
 export type Runner = (args: string[], cwd: string, timeoutMs: number) => Promise<Ran>;
@@ -43,19 +43,18 @@ const ACTOR: Record<Role, Agent> = {
   planner: "Planner", builder: "Builder", qa: "QA", analyst: "BusinessAnalyst", architect: "Architect", designer: "Designer", testAutomation: "TestAutomation", security: "Security",
 };
 /**
- * Per agent run. [TBD] in the PRD (§7); conservative starting values, recorded in the engine notebook. The conditional
- * roles get less: the run's $1 covers every agent together (PRD §4.5.2); `real-cli.ts` and the API worker wrap these agents
- * in `capped`, which lowers each call's limit to what the run has left.
+ * Per agent run. [TBD] in the PRD (§7); conservative starting values, recorded in the engine notebook. No call carries a
+ * dollar limit (PRD 0.64, decision 20 revised): the run's cost cap only warns, and turns and minutes bound each call.
  */
-export const LIMITS: Record<Role, { turns: number; usd: number; minutes: number }> = {
-  planner: { turns: 30, usd: 1, minutes: 10 },
-  builder: { turns: 40, usd: 2, minutes: 15 },
-  qa: { turns: 20, usd: 1, minutes: 10 },
-  analyst: { turns: 10, usd: 0.3, minutes: 5 },
-  architect: { turns: 20, usd: 0.4, minutes: 8 },
-  designer: { turns: 20, usd: 0.4, minutes: 8 },
-  testAutomation: { turns: 30, usd: 0.6, minutes: 10 },
-  security: { turns: 20, usd: 0.4, minutes: 8 },
+export const LIMITS: Record<Role, { turns: number; minutes: number }> = {
+  planner: { turns: 30, minutes: 10 },
+  builder: { turns: 40, minutes: 15 },
+  qa: { turns: 20, minutes: 10 },
+  analyst: { turns: 10, minutes: 5 },
+  architect: { turns: 20, minutes: 8 },
+  designer: { turns: 20, minutes: 8 },
+  testAutomation: { turns: 30, minutes: 10 },
+  security: { turns: 20, minutes: 8 },
 };
 /** The Business Analyst has no repository access (PRD §4.5.1): it writes its one file and reads nothing of the code. */
 const TOOLS: Record<Role, string> = {
@@ -108,8 +107,6 @@ export interface ClaudeOptions {
   /** `claude --version`, recorded with the model on every run (TR-12). */
   version: string;
   paths?: { builderPaths: string[]; lockedPaths: string[] };
-  /** No dollar limit on a call (the owner's local runs): `--max-budget-usd` is left out; turns and minutes still apply. */
-  noSpendCap?: boolean;
   /** No turn or time limit on a call either: no `--max-turns`, no kill timer. Not used by the terminal since PRD 0.49. */
   noLimits?: boolean;
   /** Raised turn and time limits for every call (`raisedLimits`): each role keeps the higher of its own and these. */
@@ -165,7 +162,6 @@ export function claudeAgents(o: ClaudeOptions): Agents {
       "--output-format", "json", "--json-schema", JSON.stringify(schema),
       "--model", o.model, "--effort", effort,
       ...(o.noLimits ? [] : ["--max-turns", String(l.turns)]),
-      ...(o.noSpendCap ? [] : ["--max-budget-usd", String(Math.min(l.usd, i.maxUsd ?? l.usd))]),
       "--tools", TOOLS[role], "--allowedTools", TOOLS[role],
       "--permission-mode", "dontAsk", "--permission-prompts", "none",
       "--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence",

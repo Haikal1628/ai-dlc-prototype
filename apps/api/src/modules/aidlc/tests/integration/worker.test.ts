@@ -14,6 +14,7 @@ import { call } from "../../../../../test/helpers/app";
 import { client, db } from "../../../../kernel/db";
 import { boss, enqueue, QUEUES } from "../../../../kernel/jobs";
 import { trySessionLock } from "../../../../kernel/locks";
+import { notificationEvents } from "../../../notifications";
 import { aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
 import { advanceRun, engineHome } from "../../worker";
@@ -110,17 +111,20 @@ describe("aidlc.advance", () => {
     expect(existsSync(home)).toBe(false);
   });
 
-  it("spend caps with stub costs: a call that would pass the run's cap is not made, and the run parks as the budget stop", async () => {
+  it("PRD 0.64: the run's cap only warns: past it the run reaches G2, and the Owner and Admin are told once", async () => {
     await db.update(aidlcProjects).set({ runCapCents: 60 }).where(eq(aidlcProjects.id, projectId));
     const id = await submit();
     await drain(id, () => stubAgents({ cost: 0.5 }));
     const row = await runRow(id);
-    expect(row.stage).toBe("parked");
-    // The Builder ran ($0.45 allowed, $0.50 spent); QA would have had -$0.05: refused with no call.
-    const record = row.record as { run: { parkCause: string; log: { cost?: number }[] } };
-    expect(record.run.parkCause).toBe("budget");
-    expect(record.run.log.reduce((s, e) => s + (e.cost ?? 0), 0)).toBeCloseTo(0.5, 6);
-    expect(JSON.stringify(record.run.log.at(-1))).toContain("Run cap reached: $0.50 of $0.60 spent on this run. No agent call was made.");
+    expect(row.stage).toBe("verified");
+    const record = row.record as { run: { parkCause?: string; log: { title: string; text: string; cost?: number }[] } };
+    expect(record.run.parkCause ?? null).toBeNull();
+    expect(record.run.log.reduce((s, e) => s + (e.cost ?? 0), 0)).toBeCloseTo(1, 6);
+    expect(record.run.log.filter((e) => e.title === "Over the cost cap").map((e) => e.text)).toEqual(["This run cost $1.00, over its $0.60 cap. It goes on; the cap only warns."]);
+    const sent = await db.select().from(notificationEvents).where(and(eq(notificationEvents.type, "aidlc.run_cost_over_cap"), eq(notificationEvents.subjectId, id)));
+    expect(sent).toHaveLength(1);
+    expect([...sent[0]!.recipientIds].sort()).toEqual([f.ids.ana, f.ids.owen].sort());
+    expect(sent[0]!.spaceId).toBe(f.spaceId);
   });
 
   it("the day's cap never stops a run (Alvien's ruling, 2026-12-17): a project past its $0.10 day cap still reaches G2", async () => {

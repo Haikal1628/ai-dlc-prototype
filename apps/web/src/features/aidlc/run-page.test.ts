@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { newRun, type RunState } from "@starterkit/shared/aidlc/run";
-import { decisionBody, deskActor, gateOf, pendingKey, personName, workActor } from "./run-page";
+import { decisionBody, deskActor, gateOf, overCap, pendingKey, personName, workActor } from "./run-page";
 
 const base = newRun({ id: 5, title: "Fix the date format", text: "Steps to reproduce: 1.", requester: "Owner", at: 0 });
 const at = (r: Partial<RunState>): RunState => ({ ...base, ...r }) as RunState;
+
+describe("run page: the run's cost against its cap (PRD 0.64, a warning only)", () => {
+  it("over only past the cap, and never without one", () => {
+    expect(overCap(1.4, 1)).toBe(true);
+    expect(overCap(1, 1)).toBe(false);
+    expect(overCap(0.2, 1)).toBe(false);
+    expect(overCap(3, 0)).toBe(false);
+  });
+});
 
 describe("run page: which decision the run waits on", () => {
   it("G1 at g1, G2 when verified, a question when input is needed, the parked choice when parked, else none", () => {

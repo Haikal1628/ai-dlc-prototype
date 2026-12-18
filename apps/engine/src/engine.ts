@@ -5,12 +5,12 @@ import { projectProblem, viewerFor, type Act, type Project } from "@starterkit/s
 import { ARTIFACTS, makeEvent, runDir, type EventInput, type EventKind, type RunEvent } from "@starterkit/shared/aidlc/events";
 import { actorName } from "@starterkit/shared/aidlc/names";
 import {
-  POLICY, answerQuestion, askQuestion, budgetStop, effectApplied, effectRefused, humanReview, decisionProblem, withBaseline, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
+  POLICY, answerQuestion, askQuestion, costOverCap, effectApplied, effectRefused, humanReview, decisionProblem, withBaseline, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
   kill, lockedTestsNamed, mergeConflicted, newRun, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
   designReady, hasScreenTask, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, PlannerOut, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
-import { BudgetStop, ROLE_FN, rolesOf } from "./agents";
+import { ROLE_FN, rolesOf } from "./agents";
 import { runCi } from "./ci";
 import { evidenceMarkdown } from "./evidence";
 import { apply, gate, type GateRole } from "./gate";
@@ -74,6 +74,11 @@ export interface EngineOptions {
    * pushed). Not given: the merge stays local. A failed push never undoes the merge: the run stays merged and logs "Push failed".
    */
   pushTo?: string;
+  /**
+   * The run's cost cap in USD, read before the check (PRD 0.64, decision 20 revised): a warning only. Past it the engine
+   * logs "Over the cost cap" once and the run goes on. Not given: no check.
+   */
+  runCapUsd?: (r: RunState) => Promise<number>;
 }
 /** A run being worked on: its record, the events not saved yet, and the seq it was read at; `relock`: lock new tests after the save. */
 interface State extends EngineRecord { pending: RunEvent[]; readSeq: number; fresh: boolean }
@@ -98,7 +103,7 @@ function securityMarkdown(f: SecurityFinding[]): string {
 }
 
 export class Engine {
-  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo">;
+  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd">;
   private readonly store: RunStore<CiRun, QaOut>;
   constructor(o: EngineOptions) {
     this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, killFile: path.join(o.home, "KILL"), ...o };
@@ -254,8 +259,11 @@ export class Engine {
     if (r.stage === "intake") s.run = intakeDone(r, now);
     else if (r.stage === "triage") s.run = triaged(r, now);
     else if (r.stage === "ci") await this.ci(s, now);
-    else if (r.stage === "planning" || r.stage === "building" || r.stage === "qa") await this.agentStep(s, now);
-    else return { run: r, more: false };
+    else if (r.stage === "planning" || r.stage === "building" || r.stage === "qa") {
+      await this.agentStep(s, now);
+      // PRD 0.64: past the run's cap the run goes on; the log says so once (the worker tells the Owner and Admin).
+      if (this.o.runCapUsd) s.run = costOverCap(s.run, await this.o.runCapUsd(s.run), now);
+    } else return { run: r, more: false };
     await this.save(s, s.run.log.at(-1)?.title ?? s.run.stage);
     if (s.relock) await this.relock(s);
     return { run: s.run, more: true };
@@ -338,7 +346,7 @@ export class Engine {
       s.open = null;
       const g = await gate(this.o.dir, { role: "qa", runId: r.id, cfg, base, killFile: this.killFile });
       void g; // undo whatever the agent left
-      s.run = e instanceof BudgetStop ? budgetStop(r, (e as Error).message, now) : gateFailed(r, `The ${actor} failed to run: ${(e as Error).message}`, now);
+      s.run = gateFailed(r, `The ${actor} failed to run: ${(e as Error).message}`, now);
       return;
     }
     if (out.effort) (s.effort ??= {})[actor] = out.effort;

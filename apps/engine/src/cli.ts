@@ -19,8 +19,8 @@ import { Fleet } from "./fleet";
 import { LiveRunStore } from "./store";
 import { projectPolicy } from "./project";
 import { sh } from "./proc";
-import { capped, type Agents } from "./agents";
-import { CAP_RANGE_CENTS, DEFAULT_CAPS, remaining } from "@starterkit/shared/aidlc/caps";
+import type { Agents } from "./agents";
+import { CAP_RANGE_CENTS, DEFAULT_CAPS } from "@starterkit/shared/aidlc/caps";
 import { stubAgents } from "./stub";
 
 const USAGE = `Usage: bun apps/engine/src/cli.ts <command> --project <dir> [--home <dir>] [--as Name:Role] [--reason text]
@@ -43,7 +43,7 @@ Commands:
 --roles all|${CONDITIONAL_AGENTS.join(",")} lets new runs call the conditional agents (PRD 4.5); none by default.
 --live prints every step of the run on screen as it happens.
 --push <remote> pushes main to that git remote right after a G2 merge (real-cli.ts: origin).
---max-run-usd <n> raises the run's spend cap from $${DEFAULT_CAPS.runUsd} (up to $${CAP_RANGE_CENTS.run.max / 100}); a run is never unlimited.
+--max-run-usd <n> raises the run's cost cap from $${DEFAULT_CAPS.runUsd} (up to $${CAP_RANGE_CENTS.run.max / 100}); past it the run goes on with a warning.
 --max-turns <n>, --max-minutes <n> raise every agent call's turn and time limit (real-cli.ts); never lower or remove them.`;
 
 class Usage extends Error {}
@@ -130,8 +130,9 @@ const stdinAsk: Ask = async (q) => {
 export interface CliDefaults { pushTo?: string }
 
 /**
- * The run's spend cap in the terminal (PRD 0.49, decision 20 row): $1 like the web worker unless `--max-run-usd` raises it,
- * within the range a project Admin may set in the app. There is no unlimited value.
+ * The run's cost cap in the terminal: $1 like the web worker unless `--max-run-usd` raises it, within the range a project
+ * Admin may set in the app. A warning only (PRD 0.64, decision 20 revised): past it the log says "Over the cost cap" once
+ * and the run goes on, bounded by turns, minutes and the CI, rework and replan limits.
  */
 export function runCapOf(opt: Record<string, string>): number {
   const v = opt["max-run-usd"];
@@ -142,8 +143,6 @@ export function runCapOf(opt: Record<string, string>): number {
   }
   return Math.round(n * 100) / 100;
 }
-/** Every agent call checks what is left under the cap first, the guarded-CLI rule the worker uses (`capped`, `remaining`). */
-const cappedAt = (agents: Agents, runUsd: number) => capped(agents, async (i) => remaining({ caps: { runUsd, dayUsd: DEFAULT_CAPS.dayUsd }, run: i.run }));
 /** Commands on an existing run that may call an agent, so the cap they run under must be the one in the run's log. */
 const CALLS_AGENTS = new Set(["advance", "g1", "g2", "answer", "parked", "pipeline"]);
 const CAP_CHANGED = /^Run cap changed to \$(\d+\.\d{2})$/;
@@ -174,7 +173,7 @@ export async function runCli(argv: string[], makeAgents: MakeAgents, ask: Ask = 
     console.log(`${opt.kind === "app" ? "Tasks app" : "Sample project"} created in ${project}`);
     return 0;
   }
-  const engine = new Engine({ dir: project, home: path.resolve(opt.home ?? `${project}.aidlc-home`), agents: cappedAt(await makeAgents(project, opt), cap), roles: rolesOpt(opt.roles), policy: withRunCap(await projectPolicy(project), cap), ...pushOpt(opt, defaults), ...live(project, opt, "live" in opt || cmd === "pipeline") });
+  const engine = new Engine({ dir: project, home: path.resolve(opt.home ?? `${project}.aidlc-home`), agents: await makeAgents(project, opt), runCapUsd: async () => cap, roles: rolesOpt(opt.roles), policy: withRunCap(await projectPolicy(project), cap), ...pushOpt(opt, defaults), ...live(project, opt, "live" in opt || cmd === "pipeline") });
   if (a1 && /^\d+$/.test(a1) && CALLS_AGENTS.has(cmd ?? "")) await recordCap(engine, Number(a1), cap);
   if (cmd === "pipeline") return pipeline(engine, project, a1, opt, ask);
   if (cmd === "metrics") { console.log(metricsText(computeMetrics(await engine.logs(path.basename(project))).total)); return 0; }

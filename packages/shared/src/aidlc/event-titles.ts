@@ -43,6 +43,7 @@ export const EVENT_TITLES = {
   escalated: "{gate} escalated",
   runParked: "Run parked",
   budgetReached: "Budget limit reached",
+  costOverCap: "Over the cost cap",
   repoMissing: "Repository not found",
   liveOff: "Live mode not available",
   killSwitchOn: "Kill switch is on",

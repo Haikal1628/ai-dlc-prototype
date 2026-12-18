@@ -1,5 +1,5 @@
 import { Elysia } from "elysia";
-import { aidlcController } from "./aidlc";
+import { aidlcController, aidlcNotifications } from "./aidlc";
 import { approvalsController, registerTriggers, workflowNotifications } from "./approvals";
 import { auditController } from "./audit";
 import { authController } from "./auth";
@@ -34,7 +34,7 @@ export function registerModuleDefinitions() {
     if ("reportDatasets" in controller) registerReportDatasets(controller.reportDatasets);
   }
   registerTriggers(projectTriggers());
-  registerNotifications([...workflowNotifications(), ...reportNotifications,...mappingNotifications]);
+  registerNotifications([...workflowNotifications(), ...reportNotifications,...mappingNotifications, ...aidlcNotifications]);
 }
 
 export const modules = (deps: AppDeps = {}) => {
