@@ -37,6 +37,20 @@ const events = async (e: Engine, id: number): Promise<RunEvent[]> => (await e.si
 const started = (evs: RunEvent[]) => evs.filter((x) => x.title === "Step started").map((x) => x.text.split(",")[0]);
 
 describe("engine: the eight agents (PRD 4.5)", () => {
+  test("the log reads in time order: an agent's result is stamped when it finished, after the step's own lines", async () => {
+    const { engine } = await setup("eight-time-order", { ui: true }, { highRiskPaths: ["farewell"] });
+    const r = await drive(engine, (await engine.submit(RINA_OWNER, FULL.title, FULL.text)).id);
+    expect(r.stage).toBe("merged");
+    const evs = (await events(engine, r.id)).sort((a, b) => a.seq - b.seq);
+    const back = evs.filter((x, i) => i > 0 && x.at < evs[i - 1]!.at).map((x) => `${x.seq} ${x.actor}: ${x.title}`);
+    expect(back).toEqual([]);
+    // Each result comes after the step that made it began, not at the same moment.
+    const at = (title: string) => evs.find((x) => x.title === title)!.at;
+    const begun = evs.filter((x) => x.title === "Step started" && x.text.startsWith("Designer,"))[0]!.at;
+    expect(at("Screen design ready")).toBeGreaterThan(begun);
+    expect(at("CI green")).toBeGreaterThan(evs.find((x) => x.title.startsWith("Ran "))!.at);
+  });
+
   test("full path with every role: BA, System Analyst, Architect, G1, Designer, QA Automation, Builder, CI, Security, QA, merged", async () => {
     const { dir, engine } = await setup("eight-full", { ui: true }, { highRiskPaths: ["farewell"] });
     const r = await drive(engine, (await engine.submit(RINA_OWNER, FULL.title, FULL.text)).id);

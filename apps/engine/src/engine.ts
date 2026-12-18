@@ -254,15 +254,15 @@ export class Engine {
     }
     if (r.stage === "intake") s.run = intakeDone(r, now);
     else if (r.stage === "triage") s.run = triaged(r, now);
-    else if (r.stage === "ci") await this.ci(s, now);
-    else if (r.stage === "planning" || r.stage === "building" || r.stage === "qa") await this.agentStep(s, now);
+    else if (r.stage === "ci") await this.ci(s);
+    else if (r.stage === "planning" || r.stage === "building" || r.stage === "qa") await this.agentStep(s);
     else return { run: r, more: false };
     await this.save(s, s.run.log.at(-1)?.title ?? s.run.stage);
     if (s.relock) await this.relock(s);
     return { run: s.run, more: true };
   }
 
-  private async ci(s: State, now: number) {
+  private async ci(s: State) {
     const cfg = await readProject(this.o.dir);
     const ci = await runCi(this.o.dir, cfg);
     // The page as a person sees it, only once the tests are green: a red round already goes back to the Software Engineer.
@@ -274,14 +274,16 @@ export class Engine {
     }
     this.sync(s);
     for (const c of ci.commands) this.push(s, "CI", "command", `Ran ${c.command}`, c.tail.slice(-2000), { command: c.command, exit: c.exit, ms: c.ms });
+    // The result is stamped after the lines that say what ran, so the log reads in time order (not when the step began).
+    const done = this.o.now();
     s.lastCi = ci;
     if (ci.pass && s.run.roles?.includes("Security")) {
       // The Security Engineer's trigger (PRD §4.5.1): the run's diff touches a high-risk path, read after green CI.
       const list = this.o.highRiskPaths ?? cfg.highRiskPaths;
       const changed = (await git(this.o.dir, "diff", "--name-only", `${s.base}..HEAD`)).out.trim().split(/\r?\n/).filter((f) => f && !f.startsWith(".aidlc/"));
-      s.run = rosterUpdate(s.run, "Security", changed.some((f) => touchesHighRisk(f, list)), now);
+      s.run = rosterUpdate(s.run, "Security", changed.some((f) => touchesHighRisk(f, list)), done);
     }
-    s.run = ciResult(s.run, ci.pass, now, ci.ms, this.o.policy);
+    s.run = ciResult(s.run, ci.pass, done, ci.ms, this.o.policy);
   }
 
   /**
@@ -318,7 +320,7 @@ export class Engine {
     s.handed = null;
   }
 
-  private async agentStep(s: State, now: number) {
+  private async agentStep(s: State) {
     const r = s.run, cfg = await readProject(this.o.dir);
     const actor: Agent = turnOf(r) ?? "Builder";
     const role: GateRole = actor === "Planner" && r.replanning ? "replanner" : GATE_ROLE[actor];
@@ -341,14 +343,17 @@ export class Engine {
     }
     const t0 = performance.now();
     let out: AgentOut;
+    let done: number;
     try {
       out = await this.call(actor, input);
       s.open = null;
+      done = this.o.now();
     } catch (e) {
       s.open = null;
+      done = this.o.now();
       const g = await gate(this.o.dir, { role: "qa", runId: r.id, cfg, base, killFile: this.killFile });
       void g; // undo whatever the agent left
-      s.run = e instanceof BudgetStop ? budgetStop(r, (e as Error).message, now) : gateFailed(r, `The ${actor} failed to run: ${(e as Error).message}`, now);
+      s.run = e instanceof BudgetStop ? budgetStop(r, (e as Error).message, done) : gateFailed(r, `The ${actor} failed to run: ${(e as Error).message}`, done);
       return;
     }
     if (out.effort) (s.effort ??= {})[actor] = out.effort;
@@ -356,27 +361,29 @@ export class Engine {
     if ("question" in out && out.question && actor !== "QA" && actor !== "Security") {
       await git(this.o.dir, "reset", "-q", "--hard", base);
       await git(this.o.dir, "clean", "-q", "-fd");
-      s.run = askQuestion(r, actor, out.question, now, meter);
+      s.run = askQuestion(r, actor, out.question, done, meter);
       return;
     }
     const g = await gate(this.o.dir, { role, runId: r.id, cfg, base, killFile: this.killFile });
     this.sync(s);
     this.push(s, "Orchestrator", "gate", g.ok ? "Gate passed" : "Gate refused", g.ok ? `${g.files.length} files, ${g.lines} lines.` : g.reason);
-    if (!g.ok) { s.run = gateFailed(r, g.reason, now, meter, actor); return; }
+    if (!g.ok) { s.run = gateFailed(r, g.reason, done, meter, actor); return; }
     for (const f of g.files) this.push(s, actor, "edit", `Edited ${f}`, "", { file: f });
+    // The step's result follows the gate's lines in the log, so it takes the time after them.
+    done = this.o.now();
     s.handed = { agent: actor, files: g.files };
     if (actor === "Planner") {
       const defaults = "defaults" in out ? out.defaults ?? [] : [];
       const tasks = this.file(r.id, ARTIFACTS.tasks);
       // The UI/UX Designer's trigger, read from the plan the Owner approves at G1 (PRD §4.5.1).
-      const planned = r.replanning ? r : rosterUpdate(r, "Designer", existsSync(tasks) && hasScreenTask(readFileSync(tasks, "utf8")), now);
-      s.run = planReady(planned, now, meter, defaults);
-      s.run = lockedTestsNamed(s.run, await this.lockedNamed(cfg, base, g.files, defaults), now);
-    } else if (actor === "BusinessAnalyst") s.run = requirementsReady(r, now, meter);
-    else if (actor === "Architect") s.run = reviewReady(r, now, meter);
-    else if (actor === "Designer") s.run = designReady(r, now, meter);
+      const planned = r.replanning ? r : rosterUpdate(r, "Designer", existsSync(tasks) && hasScreenTask(readFileSync(tasks, "utf8")), done);
+      s.run = planReady(planned, done, meter, defaults);
+      s.run = lockedTestsNamed(s.run, await this.lockedNamed(cfg, base, g.files, defaults), done);
+    } else if (actor === "BusinessAnalyst") s.run = requirementsReady(r, done, meter);
+    else if (actor === "Architect") s.run = reviewReady(r, done, meter);
+    else if (actor === "Designer") s.run = designReady(r, done, meter);
     else if (actor === "TestAutomation") {
-      s.run = testsReady(r, now, meter);
+      s.run = testsReady(r, done, meter);
       s.relock = true;
     } else if (actor === "Security") {
       const sec = (out as SecurityOut).findings;
@@ -386,7 +393,7 @@ export class Engine {
       const counts = Object.fromEntries(SEVERITIES.map((l) => [l, sec.filter((x) => x.level === l).length])) as Record<(typeof SEVERITIES)[number], number>;
       const open = sec.filter((x) => x.level !== "Low");
       if (open.length) s.findings = open.map((x) => `Security ${x.level}: ${x.title}${x.file ? ` (${x.file})` : ""}. ${x.advice}`);
-      s.run = securityResult(r, counts, now, meter, this.o.policy);
+      s.run = securityResult(r, counts, done, meter, this.o.policy);
     } else if (actor === "Builder") {
       // Triage layer 2 (PRD §5.2): a light change that touches a high-risk path or is too big moves up to the full path.
       const why = rerouteReason(r, g.files, g.lines, this.o.highRiskPaths ?? cfg.highRiskPaths, this.o.policy);
@@ -398,15 +405,15 @@ export class Engine {
         const patch = (await git(this.o.dir, "diff", "--cached", "--binary", "--no-renames", base)).out;
         await git(this.o.dir, "reset", "-q", "--hard", base);
         await git(this.o.dir, "clean", "-q", "-fd");
-        s.run = rerouteToFull(r, why, now, meter, undefined, { files, sha256: createHash("sha256").update(patch).digest("hex") });
-      } else s.run = buildReady(r, now, meter);
+        s.run = rerouteToFull(r, why, done, meter, undefined, { files, sha256: createHash("sha256").update(patch).digest("hex") });
+      } else s.run = buildReady(r, done, meter);
     } else {
       const qa = out as QaOut;
       s.lastQa = qa;
       s.findings = qa.findings.filter((x) => !x.met).map((x) => `${x.criterion}: ${x.evidence}`);
       writeFileSync(this.file(r.id, ARTIFACTS.qaVerdict), `${JSON.stringify({ verdict: qa.verdict, blockedBy: qa.blockedBy ?? null, findings: qa.findings }, null, 2)}\n`);
       s.handed = { agent: actor, files: [`${runDir(r.id)}${ARTIFACTS.qaVerdict}`] };
-      s.run = qaResult(r, qa.verdict, now, meter, this.o.policy, qa.blockedBy, qa.note);
+      s.run = qaResult(r, qa.verdict, done, meter, this.o.policy, qa.blockedBy, qa.note);
       if (s.run.stage === "verified") {
         s.run = withReviewSha(s.run, base); // G2 is bound to the commit QA judged
         await this.exportEvents(s);
