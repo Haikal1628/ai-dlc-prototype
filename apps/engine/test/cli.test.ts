@@ -23,8 +23,8 @@ describe("engine CLI (stub agents)", () => {
     expect(sub.exit).toBe(0);
     expect(sub.out).toMatch(/Run 1/);
     const adv = await cli("advance", "1");
-    expect(adv.out).toMatch(/Waiting for a Tech Lead \(G2\)/);
-    expect(adv.out).toMatch(/Now: Waiting on the Tech Lead to decide whether the work goes into the app\./);
+    expect(adv.out).toMatch(/Waiting for an Admin \(G2\)/);
+    expect(adv.out).toMatch(/Now: Waiting on an Admin to decide whether the work goes into the app\./);
     const self = await cli("g2", "1", "approve", "--as", "Rina:Approver");
     expect(self.exit).toBe(1);
     expect(self.out).toMatch(/requested this run/i);
@@ -48,7 +48,7 @@ describe("engine CLI (stub agents)", () => {
     expect((await git("commit", "-qam", "one developer")).exit).toBe(0);
 
     expect((await cli("submit", "--as", "Dimas:Owner", "--title", "Fix typo in the greeting label", "--text", "The greeting label has a typo users notice.")).exit).toBe(0);
-    expect((await cli("advance", "1")).out).toMatch(/Waiting for a Tech Lead \(G2\)/);
+    expect((await cli("advance", "1")).out).toMatch(/Waiting for an Admin \(G2\)/);
     const ok = await cli("g2", "1", "approve", "--as", "Dimas:Approver", "--reason", "Evidence read");
     expect(ok.exit).toBe(0);
     expect(ok.out).toMatch(/Merged/);
@@ -107,7 +107,7 @@ describe("engine CLI (stub agents)", () => {
 
     expect((await cli("sample")).exit).toBe(0);
     expect((await cli("submit", "--as", "Dimas:Owner", "--title", "Fix typo in the greeting label", "--text", "The greeting label has a typo users notice.")).exit).toBe(0);
-    expect((await cli("advance", "1")).out).toMatch(/Waiting for a Tech Lead \(G2\)/);
+    expect((await cli("advance", "1")).out).toMatch(/Waiting for an Admin \(G2\)/);
     // the working copy (the run branch) says solo; main does not
     const file = path.join(project, ".aidlc/project.json");
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), soloDeveloper: true }, null, 2) + "\n");
@@ -128,8 +128,8 @@ describe("engine CLI (stub agents)", () => {
     }
     const adv = await fleet("advance");
     expect(adv.exit).toBe(0);
-    expect(adv.out).toMatch(/a run 1: Waiting for a Tech Lead \(G2\)/);
-    expect(adv.out).toMatch(/b run 2: Waiting for a Tech Lead \(G2\)/);
+    expect(adv.out).toMatch(/a run 1: Waiting for an Admin \(G2\)/);
+    expect(adv.out).toMatch(/b run 2: Waiting for an Admin \(G2\)/);
     expect(adv.out).toMatch(/Wall time: \d+ s/);
     expect((await fleet("g2", "a", "1", "approve", "--as", "Dimas:Approver")).out).toMatch(/Merged/);
     const sum = await fleet("summary");

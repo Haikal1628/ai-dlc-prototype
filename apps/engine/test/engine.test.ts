@@ -328,12 +328,18 @@ describe("engine: project members and multi-person decisions (PRD 4.3, 4.4)", ()
     await expect(e.decideG2(id, { person: "Eko", role: "Approver" }, "approve", "ok")).rejects.toThrow(/Already decided by Dimas/);
   });
 
-  test("a delegate decides in the lender's place for the period; the project Admin decides only once escalated", async () => {
+  test("a delegate decides in the lender's place for the period", async () => {
     const T = 1_800_000_000_000;
     const e = await withProject("members-deleg", members({ delegations: [{ from: "Dimas", to: "Lia", role: "Approver", start: T - 1, end: T + 1 }] }));
     const id = (await e.submit(RINA_OWNER, LIGHT.title, LIGHT.text)).id;
     expect((await e.advance(id)).stage).toBe("verified");
-    await expect(e.decideG2(id, { person: "Sari", role: "Admin" }, "approve", "")).rejects.toThrow(/Sari cannot decide G2/);
     expect((await e.decideG2(id, { person: "Lia", role: "Approver" }, "approve", "Delegated by Dimas")).stage).toBe("merged");
+  });
+
+  test("decision 31 revised: the Admin gives the final approval without an escalation", async () => {
+    const e = await withProject("members-admin-g2", members());
+    const id = (await e.submit(RINA_OWNER, LIGHT.title, LIGHT.text)).id;
+    expect((await e.advance(id)).stage).toBe("verified");
+    expect((await e.decideG2(id, { person: "Sari", role: "Approver" }, "approve", "")).stage).toBe("merged");
   });
 });

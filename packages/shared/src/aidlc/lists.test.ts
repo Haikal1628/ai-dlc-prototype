@@ -48,7 +48,7 @@ describe("decisionWaits (Decisions: Waiting for me, Waiting for others)", () => 
   it("waiting for me: the same decisions as Home's, blocker first then the nearest deadline; who else may take it, by name", () => {
     const w = decisionWaits({ viewer: "dimas", projects: [p("a")], runs, names, now: T });
     expect(w.mine.map((x) => [x.number, x.kind, x.blocker])).toEqual([[4, "parked", true], [3, "g2", false], [2, "g2", false]]);
-    expect(w.mine[1]).toMatchObject({ projectName: "Project a", role: "Approver", pool: ["Eko"], waitingMs: 9 * H, dueAt: T - 9 * H + 24 * H });
+    expect(w.mine[1]).toMatchObject({ projectName: "Project a", role: "Approver", pool: ["Eko", "Ana"], waitingMs: 9 * H, dueAt: T - 9 * H + 24 * H });
   });
 
   it("waiting for others: what the viewer can see but may not take now, with who may take it", () => {

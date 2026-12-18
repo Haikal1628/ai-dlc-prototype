@@ -497,7 +497,7 @@ export function status(r: RunState): { kind: StatusKind; label: string } {
     case "qa": return { kind: "working", label: "QA Engineer is checking the work" };
     case "g1": return { kind: "waiting", label: "Waiting for a Product Owner (G1)" };
     case "needsInput": return { kind: "waiting", label: "Waiting for a Product Owner's answer" };
-    case "verified": return { kind: "waiting", label: r.escalated ? "Waiting for a Tech Lead (G2), escalated" : "Waiting for a Tech Lead (G2)" };
+    case "verified": return { kind: "waiting", label: r.escalated ? "Waiting for an Admin (G2), escalated" : "Waiting for an Admin (G2)" };
     case "parked": return { kind: "parked", label: "Parked" };
     case "merged": return { kind: "done", label: "Merged" };
     case "rejected": return { kind: "rejected", label: r.closed ? "Closed" : "Rejected" };

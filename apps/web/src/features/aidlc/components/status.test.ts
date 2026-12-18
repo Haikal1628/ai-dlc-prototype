@@ -53,7 +53,7 @@ describe("badges and labels", () => {
     expect(agent.en).toContain('data-kind="agent"');
     expect(agent.id).toContain("Analis Sistem");
     const person = html(h(ActorLabel, { actor: "Approver", person: "Dimas Prakoso" }));
-    expect(person).toMatch(/Dimas Prakoso.*Tech Lead/);
+    expect(person).toMatch(/Dimas Prakoso.*Admin/);
     expect(person).toContain('data-kind="person"');
     expect(html(h(ActorLabel, { actor: "CI" }))).toContain('data-kind="system"');
     // The kind icon says "system" (design, less text): the shown name drops its "(system)", screen readers still hear it once.
@@ -66,7 +66,7 @@ describe("badges and labels", () => {
   it("a person and role chip shows the avatar, the name and the role's job name", () => {
     const out = both(h(PersonRoleChip, { name: "Rina Saputri", seed: "rina.saputri", role: "Admin" }));
     expect(out.en).toContain('data-slot="avatar"');
-    expect(out.en).toMatch(/Rina Saputri.*Project Admin/);
-    expect(out.id).toContain("Admin Proyek");
+    expect(out.en).toMatch(/Rina Saputri.*Admin/);
+    expect(out.id).toContain(">Admin<");
   });
 });

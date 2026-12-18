@@ -2,6 +2,7 @@ import { formatTime } from "@starterkit/ui/lib/format";
 import type { AidlcHomeDto, AidlcRunDetailDto, AidlcRunViewerDto } from "@starterkit/shared/contracts/aidlc";
 import { BUDGET_HIDDEN, BUDGET_OVER, BUDGET_OWNED } from "@starterkit/shared/aidlc/home";
 import { blockText, failureCode, POLICY, type AttemptsCode, type BlockCode, type FailureCard, type FailureCode, type Role, type RunState } from "@starterkit/shared/aidlc/run";
+import { withArticle } from "@starterkit/shared/aidlc/names";
 import { lineCode, statusLine } from "@starterkit/shared/aidlc/status";
 import { parseTitle } from "@starterkit/shared/aidlc/event-titles";
 import type { T } from "./i18n";
@@ -17,13 +18,15 @@ const withOriginal = (t: T, text: string, english: string): Words => (t.lang ===
 /** Why the caller may not decide (the run detail's `viewer.blocked`, a shared block code). */
 export function blockWords(t: T, b: BlockCode): Words {
   const role = (r: Role) => t.actor(r);
+  // English needs its article ("an Admin", "a Product Owner"); Indonesian has none.
+  const a = (r: Role) => (t.lang === "en" ? withArticle(role(r)) : role(r));
   const text = ((): string => {
     switch (b.code) {
       case "notAt": return t(`block.notAt.${b.d}`);
       case "alreadyDecided": return t("block.alreadyDecided", { person: b.person, time: formatTime(b.at) });
       case "applying": return t("block.applying");
       case "recorded": return t("block.recorded");
-      case "wrongRole": return t(`block.wrongRole.${b.d}`, { need: role(b.need), have: role(b.have) });
+      case "wrongRole": return t(`block.wrongRole.${b.d}`, { need: a(b.need), have: role(b.have) });
       case "requestedRun": return t("block.requestedRun", { role: role("Approver") });
       case "decidedG1": return t("block.decidedG1");
       case "directedCode": return t("block.directedCode");
@@ -31,9 +34,10 @@ export function blockWords(t: T, b: BlockCode): Words {
       case "baselineChanged": return t("block.baselineChanged", { version: b.version });
       case "commitChanged": return t("block.commitChanged", { sha: b.sha });
       case "notMember": return t("block.notMember");
-      case "cannotRequest": return t("block.cannotRequest", { role: role("Owner") });
+      case "cannotRequest": return t("block.cannotRequest", { role: a("Owner") });
       case "needsRole":
-        return b.escalated ? t("block.needsRoleEscalated", { role: role(b.role), admin: role("Admin") }) : t("block.needsRole", { role: role(b.role) });
+        // The final approval is the Admin's already (decision 31 revised): escalating it names no one else.
+        return b.escalated && b.role !== "Approver" ? t("block.needsRoleEscalated", { role: a(b.role), admin: role("Admin") }) : t("block.needsRole", { role: a(b.role) });
     }
   })();
   return withOriginal(t, text, blockText(b));
@@ -52,7 +56,7 @@ export function lineWords(t: T, r: RunState): Words {
       case "g1": case "needsInput": return t(`line.${c.stage}`, { actor: a("Owner") }) + esc;
       case "building": return c.reworks ? t("line.reworking", { actor: a("Builder"), n: c.reworks }) : t("line.building", { actor: a("Builder") });
       case "qa": return t("line.qa", { actor: a("QA") });
-      case "verified": return t("line.verified", { actor: a("Approver") }) + esc;
+      case "verified": return t("line.verified", { actor: a("Approver") }); // the Admin's already: no escalation to name
       case "parked": {
         const who = t(c.by === "Admin" ? "line.waitThe" : "line.waitA", { actor: a(c.by) });
         return t("line.parked", { what: c.cause ? whatWords(t, c.cause) : t("line.parkedUnknown"), who });

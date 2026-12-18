@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { awayProblem, projectGap, projectProblem, rolesAt, viewerFor, type Project } from "./members";
-import { blockReason, decideG1, gateTimeout, intakeDone, newRun, planReady, triaged } from "./run";
+import { blockReason, buildReady, ciResult, decideG1, decideG2, gateTimeout, intakeDone, newRun, planReady, qaResult, triaged } from "./run";
 
 const T = 1_800_000_000_000, H = 3_600_000;
 const project = (over: Partial<Project> = {}): Project => ({
@@ -98,5 +98,25 @@ describe("project members (PRD 4.3)", () => {
     expect(viewerFor(project(), "Sari", "kill", decided, T)).toEqual({ person: "Sari", role: "Admin" });
     expect(viewerFor(project(), "Rina", "request", decided, T)).toEqual({ person: "Rina", role: "Owner" });
     expect(viewerFor(project(), "Dimas", "request", decided, T)).toMatch(/Requester or an Owner/);
+  });
+});
+
+describe("decision 31 revised (PRD 0.43): the Admin gives the final approval", () => {
+  const atG2 = () => qaResult(ciResult(buildReady(triaged(intakeDone(newRun({ id: 2, title: "Fix the label text", text: "Fix the label text.", requester: "Rina", at: T }), T), T), T, { cost: 0, ms: 1 }), true, T, 1), "PASS", T, { cost: 0, ms: 1 });
+  it("an Admin who did not ask decides G2 in the final approval seat, without an escalation", () => {
+    const r = atG2();
+    expect(r.escalated).toBeFalsy();
+    expect(viewerFor(project(), "Sari", "g2", r, T)).toEqual({ person: "Sari", role: "Approver" });
+    expect(blockReason({ person: "Sari", role: "Approver" }, r, "g2")).toBeNull();
+    expect(decideG2(r, { person: "Sari", role: "Approver" }, "approve", "", T)?.log.at(-1)?.person).toBe("Sari");
+  });
+  it("the Admin who asked still never approves their own request", () => {
+    const p = project({ members: [...project().members, { person: "Ana", roles: ["Requester", "Admin"] }] });
+    const r = { ...atG2(), requester: "Ana" };
+    expect(viewerFor(p, "Ana", "g2", r, T)).toEqual({ person: "Ana", role: "Approver" });
+    expect(blockReason({ person: "Ana", role: "Approver" }, r, "g2")).toMatch(/You requested this run/);
+  });
+  it("the plan stays the Product Owner's: an Admin does not decide G1 unless escalated", () => {
+    expect(typeof viewerFor(project(), "Sari", "g1", atG1(), T)).toBe("string");
   });
 });

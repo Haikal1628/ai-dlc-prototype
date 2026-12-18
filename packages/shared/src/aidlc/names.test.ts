@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actorName, ACTOR_NAMES } from "./names";
+import { actorName, ACTOR_NAMES, withArticle } from "./names";
 import { ACTORS, steps, newRun } from "./run";
 
 /** Decision 19 (PRD §4.2): real-world job names for display; ids in code, events and data stay as they are. */
@@ -17,7 +17,10 @@ describe("display names", () => {
     expect(actorName("Builder")).toBe("Software Engineer");
     expect(actorName("QA")).toBe("QA Engineer");
     expect(actorName("Owner")).toBe("Product Owner");
-    expect(actorName("Approver")).toBe("Tech Lead");
+    expect(actorName("Approver")).toBe("Admin"); // decision 31 revised: the final approval seat is the Admin's
+    expect(actorName("Admin")).toBe("Admin");
+    expect(withArticle(actorName("Approver"))).toBe("an Admin");
+    expect(withArticle(actorName("Owner"))).toBe("a Product Owner");
     expect(actorName("Orchestrator")).toBe("Orchestrator (system)");
     expect(actorName("Orchestrator", "id")).toBe("Orchestrator (sistem)");
   });

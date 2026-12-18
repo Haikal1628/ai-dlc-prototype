@@ -30,8 +30,8 @@ describe("block reasons", () => {
   });
   it("Indonesian keeps the English sentence as the original; English shows no original", () => {
     const b = SAMPLE.wrongRole;
-    expect(blockWords(id, b)).toEqual({ text: "G1 diputuskan oleh Product Owner. Anda melihat sebagai Tech Lead.", original: blockText(b) });
-    expect(blockWords(en, b)).toEqual({ text: "G1 is decided by a Product Owner. You are viewing as Tech Lead." });
+    expect(blockWords(id, b)).toEqual({ text: "G1 diputuskan oleh Product Owner. Anda melihat sebagai Admin.", original: blockText(b) });
+    expect(blockWords(en, b)).toEqual({ text: "G1 is decided by a Product Owner. You are viewing as Admin." });
   });
   it("a time is in WIB, a person is the name the API gave", () => {
     expect(blockWords(id, SAMPLE.alreadyDecided).text).toBe("Sudah diputuskan oleh Dimas, pukul 09:05.");
@@ -45,7 +45,7 @@ describe("the L1 line", () => {
   it("Indonesian with the English line as the original", () => {
     const r = Object.fromEntries(lineCases())["verified escalated"]!;
     expect(lineCode(r)).toEqual({ stage: "verified", escalated: true });
-    expect(lineWords(id, r)).toEqual({ text: "Menunggu Tech Lead memutuskan apakah hasil kerjanya boleh masuk ke aplikasi. Dieskalasi: Admin Proyek juga boleh memutuskan.", original: statusLine(r) });
+    expect(lineWords(id, r)).toEqual({ text: "Menunggu Admin memutuskan apakah hasil kerjanya boleh masuk ke aplikasi.", original: statusLine(r) });
     expect(lineWords(en, r).text).toBe(statusLine(r));
   });
 });
@@ -94,11 +94,11 @@ describe("the run page's words from a run detail answer", () => {
   };
   it("line, failure card and each gate's block, in Indonesian with the English kept", () => {
     const w = runWords(id, detail);
-    expect(w.line.text).toBe("Diparkir: Tes project terus gagal di CI. Menunggu Tech Lead.");
+    expect(w.line.text).toBe("Diparkir: Tes project terus gagal di CI. Menunggu Admin.");
     expect(w.failure?.card.what).toBe("Tes project terus gagal di CI.");
     expect(w.failure?.original?.what).toBe("The project's tests kept failing in CI.");
     expect(w.blocked.answer).toBeNull();
-    expect(w.blocked.parked).toEqual({ text: "Run yang diparkir ini diputuskan oleh Admin Proyek. Anda melihat sebagai Tech Lead.", original: "This parked run is decided by an Admin. You are viewing as Approver." });
+    expect(w.blocked.parked).toEqual({ text: "Run yang diparkir ini diputuskan oleh Admin. Anda melihat sebagai Admin.", original: "This parked run is decided by an Admin. You are viewing as Approver." });
   });
   it("a run that is not parked has no failure card", () => {
     expect(runWords(id, { ...detail, run: Object.fromEntries(lineCases())["ci"] as unknown as Record<string, unknown> }).failure).toBeNull();

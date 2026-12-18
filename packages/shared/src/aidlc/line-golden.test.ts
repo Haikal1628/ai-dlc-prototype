@@ -42,7 +42,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "verified": {
-    "line": "Waiting on the Tech Lead to decide whether the work goes into the app. Last event 3 h ago.",
+    "line": "Waiting on an Admin to decide whether the work goes into the app. Last event 3 h ago.",
     "card": null
   },
   "merged": {
@@ -50,7 +50,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "parked": {
-    "line": "Parked: a limit or condition stopped the run. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: a limit or condition stopped the run. Waiting on an Admin. Last event 3 h ago.",
     "card": null
   },
   "rejected": {
@@ -66,11 +66,11 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "g1 escalated": {
-    "line": "Waiting on a Product Owner to decide G1 on the Goal Baseline. Escalated: the Project Admin may decide too. Last event 3 h ago.",
+    "line": "Waiting on a Product Owner to decide G1 on the Goal Baseline. Escalated: the Admin may decide too. Last event 3 h ago.",
     "card": null
   },
   "needsInput escalated": {
-    "line": "Waiting on a Product Owner to answer the question. Escalated: the Project Admin may decide too. Last event 3 h ago.",
+    "line": "Waiting on a Product Owner to answer the question. Escalated: the Admin may decide too. Last event 3 h ago.",
     "card": null
   },
   "building rework": {
@@ -78,7 +78,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "verified escalated": {
-    "line": "Waiting on the Tech Lead to decide whether the work goes into the app. Escalated: the Project Admin may decide too. Last event 3 h ago.",
+    "line": "Waiting on an Admin to decide whether the work goes into the app. Last event 3 h ago.",
     "card": null
   },
   "rejected closed": {
@@ -86,7 +86,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "parked ciLimit": {
-    "line": "Parked: The project's tests kept failing in CI. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: The project's tests kept failing in CI. Waiting on an Admin. Last event 3 h ago.",
     "card": {
       "what": "The project's tests kept failing in CI.",
       "cause": "The reason the engine gave.",
@@ -97,7 +97,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked ciLimit escalated full": {
-    "line": "Parked: The project's tests kept failing in CI. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: The project's tests kept failing in CI. Waiting on an Admin. Last event 3 h ago.",
     "card": {
       "what": "The project's tests kept failing in CI.",
       "cause": "The reason the engine gave.",
@@ -108,7 +108,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked ciLimit one left": {
-    "line": "Parked: The project's tests kept failing in CI. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: The project's tests kept failing in CI. Waiting on an Admin. Last event 3 h ago.",
     "card": {
       "what": "The project's tests kept failing in CI.",
       "cause": "The reason the engine gave.",
@@ -119,7 +119,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked qaLimit": {
-    "line": "Parked: QA did not pass the change within the limits. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: QA did not pass the change within the limits. Waiting on an Admin. Last event 3 h ago.",
     "card": {
       "what": "QA did not pass the change within the limits.",
       "cause": "The reason the engine gave.",
@@ -130,7 +130,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked qaLimit escalated full": {
-    "line": "Parked: QA did not pass the change within the limits. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: QA did not pass the change within the limits. Waiting on an Admin. Last event 3 h ago.",
     "card": {
       "what": "QA did not pass the change within the limits.",
       "cause": "The reason the engine gave.",
@@ -141,7 +141,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked reworkRequestLimit": {
-    "line": "Parked: The Approver asked for more reworks than the limit allows. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: The Approver asked for more reworks than the limit allows. Waiting on an Admin. Last event 3 h ago.",
     "card": {
       "what": "The Approver asked for more reworks than the limit allows.",
       "cause": "The reason the engine gave.",
@@ -152,7 +152,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked reworkRequestLimit escalated full": {
-    "line": "Parked: The Approver asked for more reworks than the limit allows. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: The Approver asked for more reworks than the limit allows. Waiting on an Admin. Last event 3 h ago.",
     "card": {
       "what": "The Approver asked for more reworks than the limit allows.",
       "cause": "The reason the engine gave.",
@@ -163,7 +163,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked inconclusive": {
-    "line": "Parked: QA could not be confirmed: not enough evidence to decide. A person decides. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: QA could not be confirmed: not enough evidence to decide. A person decides. Waiting on an Admin. Last event 3 h ago.",
     "card": {
       "what": "QA could not be confirmed: not enough evidence to decide. A person decides.",
       "cause": "The reason the engine gave.",
@@ -174,7 +174,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked inconclusive escalated full": {
-    "line": "Parked: QA could not be confirmed: not enough evidence to decide. A person decides. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: QA could not be confirmed: not enough evidence to decide. A person decides. Waiting on an Admin. Last event 3 h ago.",
     "card": {
       "what": "QA could not be confirmed: not enough evidence to decide. A person decides.",
       "cause": "The reason the engine gave.",
@@ -185,7 +185,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked blocked": {
-    "line": "Parked: QA cannot go on without a person. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: QA cannot go on without a person. Waiting on an Admin. Last event 3 h ago.",
     "card": {
       "what": "QA cannot go on without a person.",
       "cause": "The reason the engine gave.",
@@ -196,7 +196,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked blocked escalated full": {
-    "line": "Parked: QA cannot go on without a person. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: QA cannot go on without a person. Waiting on an Admin. Last event 3 h ago.",
     "card": {
       "what": "QA cannot go on without a person.",
       "cause": "The reason the engine gave.",
@@ -218,7 +218,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked blocked by access": {
-    "line": "Parked: QA cannot go on without a person. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: QA cannot go on without a person. Waiting on an Admin. Last event 3 h ago.",
     "card": {
       "what": "QA cannot go on without a person.",
       "cause": "The reason the engine gave.",
@@ -229,7 +229,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked blocked by technical": {
-    "line": "Parked: QA cannot go on without a person. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: QA cannot go on without a person. Waiting on an Admin. Last event 3 h ago.",
     "card": {
       "what": "QA cannot go on without a person.",
       "cause": "The reason the engine gave.",
@@ -262,7 +262,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked gate": {
-    "line": "Parked: The gate refused an agent's change. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: The gate refused an agent's change. Waiting on an Admin. Last event 3 h ago.",
     "card": {
       "what": "The gate refused an agent's change.",
       "cause": "The reason the engine gave.",
@@ -273,7 +273,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked gate escalated full": {
-    "line": "Parked: The gate refused an agent's change. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: The gate refused an agent's change. Waiting on an Admin. Last event 3 h ago.",
     "card": {
       "what": "The gate refused an agent's change.",
       "cause": "The reason the engine gave.",
@@ -284,7 +284,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked gate with gate text": {
-    "line": "Parked: The gate refused an agent's change. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: The gate refused an agent's change. Waiting on an Admin. Last event 3 h ago.",
     "card": {
       "what": "The gate refused an agent's change.",
       "cause": "The reason the engine gave. A file outside the plan changed.",
@@ -317,7 +317,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked g2Timeout": {
-    "line": "Parked: Nobody decided G2 in time. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: Nobody decided G2 in time. Waiting on an Admin. Last event 3 h ago.",
     "card": {
       "what": "Nobody decided G2 in time.",
       "cause": "Decision not made in time. The reason the engine gave.",
@@ -328,7 +328,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked g2Timeout escalated full": {
-    "line": "Parked: Nobody decided G2 in time. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: Nobody decided G2 in time. Waiting on an Admin. Last event 3 h ago.",
     "card": {
       "what": "Nobody decided G2 in time.",
       "cause": "Decision not made in time. The reason the engine gave.",
@@ -339,7 +339,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked budget": {
-    "line": "Parked: Budget limit reached. Waiting on the Project Admin. Last event 3 h ago.",
+    "line": "Parked: Budget limit reached. Waiting on the Admin. Last event 3 h ago.",
     "card": {
       "what": "Budget limit reached.",
       "cause": "The reason the engine gave.",
@@ -350,7 +350,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked budget escalated full": {
-    "line": "Parked: Budget limit reached. Waiting on the Project Admin. Last event 3 h ago.",
+    "line": "Parked: Budget limit reached. Waiting on the Admin. Last event 3 h ago.",
     "card": {
       "what": "Budget limit reached.",
       "cause": "The reason the engine gave.",
@@ -383,7 +383,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked changed from verified": {
-    "line": "Parked: Changed after the decision. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: Changed after the decision. Waiting on an Admin. Last event 3 h ago.",
     "card": {
       "what": "Changed after the decision.",
       "cause": "The reason the engine gave.",
@@ -394,7 +394,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked repoMissing": {
-    "line": "Parked: Repository not found. Waiting on the Project Admin. Last event 3 h ago.",
+    "line": "Parked: Repository not found. Waiting on the Admin. Last event 3 h ago.",
     "card": {
       "what": "Repository not found.",
       "cause": "The reason the engine gave.",
@@ -405,7 +405,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked repoMissing escalated full": {
-    "line": "Parked: Repository not found. Waiting on the Project Admin. Last event 3 h ago.",
+    "line": "Parked: Repository not found. Waiting on the Admin. Last event 3 h ago.",
     "card": {
       "what": "Repository not found.",
       "cause": "The reason the engine gave.",
@@ -416,7 +416,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked liveOff": {
-    "line": "Parked: Live mode is not available in this build. Waiting on the Project Admin. Last event 3 h ago.",
+    "line": "Parked: Live mode is not available in this build. Waiting on the Admin. Last event 3 h ago.",
     "card": {
       "what": "Live mode is not available in this build.",
       "cause": "The reason the engine gave.",
@@ -427,7 +427,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked liveOff escalated full": {
-    "line": "Parked: Live mode is not available in this build. Waiting on the Project Admin. Last event 3 h ago.",
+    "line": "Parked: Live mode is not available in this build. Waiting on the Admin. Last event 3 h ago.",
     "card": {
       "what": "Live mode is not available in this build.",
       "cause": "The reason the engine gave.",
@@ -438,7 +438,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked killSwitch": {
-    "line": "Parked: The project's kill switch is on. Waiting on the Project Admin. Last event 3 h ago.",
+    "line": "Parked: The project's kill switch is on. Waiting on the Admin. Last event 3 h ago.",
     "card": {
       "what": "The project's kill switch is on.",
       "cause": "The reason the engine gave.",
@@ -449,7 +449,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked killSwitch escalated full": {
-    "line": "Parked: The project's kill switch is on. Waiting on the Project Admin. Last event 3 h ago.",
+    "line": "Parked: The project's kill switch is on. Waiting on the Admin. Last event 3 h ago.",
     "card": {
       "what": "The project's kill switch is on.",
       "cause": "The reason the engine gave.",
@@ -460,7 +460,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked mergeConflict": {
-    "line": "Parked: This change clashes with another run that is already in the app. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: This change clashes with another run that is already in the app. Waiting on an Admin. Last event 3 h ago.",
     "card": {
       "what": "This change clashes with another run that is already in the app.",
       "cause": "The reason the engine gave.",
@@ -471,7 +471,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked mergeConflict escalated full": {
-    "line": "Parked: This change clashes with another run that is already in the app. Waiting on a Tech Lead. Last event 3 h ago.",
+    "line": "Parked: This change clashes with another run that is already in the app. Waiting on an Admin. Last event 3 h ago.",
     "card": {
       "what": "This change clashes with another run that is already in the app.",
       "cause": "The reason the engine gave.",

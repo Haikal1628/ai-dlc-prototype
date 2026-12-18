@@ -42,7 +42,7 @@ describe("GET /v1/aidlc/home", () => {
   it("the decisions this person may take, tiles and projects, from the spaces where they hold aidlc.view only", async () => {
     const s = await json(await home(f.token.dimas));
     expect(s.needsAction.total).toBe(1);
-    expect(s.needsAction.items[0]).toMatchObject({ projectName: "Tasks app", gate: "g2", number: 1, pool: ["Eko", "Reza"] });
+    expect(s.needsAction.items[0]).toMatchObject({ projectName: "Tasks app", gate: "g2", number: 1, pool: ["Eko", "Ana", "Reza"] });
     expect(s.projects.map((p: { name: string }) => p.name)).toEqual(["Tasks app"]);
     expect(s.tiles).toMatchObject({ projects: { active: 1, total: 1 }, waitingOnPeople: 1, cost: { usd: 1, lowerBound: false } });
     expect(s.tiles.budget).toEqual({ shown: false, reason: "Budget is shown to the project's Owner and Admin." });

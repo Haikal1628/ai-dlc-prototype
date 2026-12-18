@@ -51,12 +51,12 @@ describe("network view: whose turn", () => {
     const n = networkOf(parkedSteps(), L, { decides: "Approver", mine: true });
     const { en, id } = both(h(NetworkView, { network: n, now: "Parked.", cost: { spentUsd: 0.4, capUsd: 1 }, parked: 1, initial: "qa", onSeeWork: none, onOpenDecision: none }));
     expect(en).toContain(">Waiting</dt>");
-    expect(en).toContain("Tech Lead to decide");
+    expect(en).toContain("Admin to decide");
     expect(en).not.toContain(">To</dt>");
-    expect(en).toContain('aria-label="Tech Lead, your turn"');
+    expect(en).toContain('aria-label="Admin, your turn"');
     expect(en).toContain(">Open the decision<");
     expect(en).toContain(">See the work<");
-    expect(id).toContain("Tech Lead memutuskan");
+    expect(id).toContain("Admin memutuskan");
     expect(id).toContain(">Buka keputusan<");
     expect(en).toContain("Your turn");
   });

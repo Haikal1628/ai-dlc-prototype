@@ -120,7 +120,7 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
     block("Attempt", String(i.attempt)),
   ];
   if (r.question?.answer) parts.push(block("The Owner answered your question", `${r.question.text}\nAnswer: ${r.question.answer}`));
-  // A person's direction reaches the agent that acts on it: what the Owner asked at G1, what the Tech Lead asked at G2.
+  // A person's direction reaches the agent that acts on it: what the Owner asked at G1, what the Admin asked at G2.
   const kind = DIRECTION_OF[role];
   const ds = kind ? directions(r, kind) : [];
   if (ds.length) {

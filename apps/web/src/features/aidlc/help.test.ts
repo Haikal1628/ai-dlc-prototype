@@ -20,7 +20,7 @@ describe("glossary", () => {
     const g = Object.fromEntries(helpGlossary(en).map((x) => [x.term, x.definition]));
     expect(g.G1).toMatch(/Product Owner/);
     expect(g.G1).toMatch(/Goal Baseline/);
-    expect(g.G2).toMatch(/Tech Lead/);
+    expect(g.G2).toMatch(/An Admin who did not request/);
     expect(g.G2).toMatch(/never merges on its own/);
     expect(g["Verified PR"]).toMatch(/CI is green and QA says PASS/);
     expect(g.Parked).toMatch(/no agent works/i);

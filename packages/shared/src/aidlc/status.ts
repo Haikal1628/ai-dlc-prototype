@@ -2,7 +2,7 @@
  * The L1 status line of PRD §12.0: one sentence that says the stage, who acts and who is waited on. It is never silent:
  * given the time now, it ends with when the last event happened. Pure: no I/O, no clock.
  */
-import { actorName as n } from "./names";
+import { actorName as n, withArticle } from "./names";
 import { CONDITIONAL_AGENTS, turnOf, waitingOn, type ConditionalAgent, type ParkCause, type Role, type RunState } from "./run";
 
 const ago = (ms: number) => {
@@ -63,11 +63,12 @@ function line(r: RunState): string {
     case "building": return c.reworks ? `The ${n("Builder")} is reworking the code (rework ${c.reworks}).` : `The ${n("Builder")} is writing the code.`;
     case "ci": return "CI is running the project's checks and tests.";
     case "qa": return `The ${n("QA")} is checking the change against the acceptance tests.`;
-    case "verified": return `Waiting on the ${n("Approver")} to decide whether the work goes into the app.${esc}`;
+    // The final approval is the Admin's already (decision 31 revised), so an escalation adds no one to name.
+    case "verified": return `Waiting on ${withArticle(n("Approver"))} to decide whether the work goes into the app.`;
     case "merged": return "Merged after G2.";
     case "parked": {
       const card = [...r.log].reverse().find((e) => e.card)?.card;
-      const who = c.by === "Admin" ? `the ${n(c.by)}` : `a ${n(c.by)}`;
+      const who = c.by === "Admin" ? `the ${n(c.by)}` : withArticle(n(c.by));
       return `Parked: ${card?.what ?? "a limit or condition stopped the run."} Waiting on ${who}.`;
     }
     case "rejected": return c.closed ? "Closed without a merge." : "Rejected at a gate.";

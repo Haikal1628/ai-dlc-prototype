@@ -54,7 +54,9 @@ export function viewerCode(p: Project, person: string, act: Act, r: RunState, at
     return roles.includes("Requester") || roles.includes("Owner") ? { person, role: "Owner" } : { code: "cannotRequest" };
   }
   const role: Role = act === "parked" ? waitingOn(r) ?? "Owner" : ROLE_FOR[act];
-  if (roles.includes(role)) return { person, role };
+  // Decision 31 revised (PRD 0.43): the Admin gives the final approval. The seat keeps its id, "Approver", in code and in
+  // the append-only log; an Admin holds it as well as a former Tech Lead, so no logged run changes meaning.
+  if (roles.includes(role) || (role === "Approver" && roles.includes("Admin"))) return { person, role };
   if (act !== "kill" && roles.includes("Admin") && r.escalated) {
     const asAdmin: Viewer = { person, role: "Admin" };
     if (act === "parked" || !blockReason(asAdmin, r, act)) return asAdmin;

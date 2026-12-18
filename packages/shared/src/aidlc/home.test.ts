@@ -25,7 +25,7 @@ describe("homeSummary", () => {
     const dimas = homeSummary({ viewer: "dimas", projects: [p("a")], runs, names, now: T });
     // An inconclusive QA verdict parks the run for an Approver: a blocker, so it comes first.
     expect(dimas.needsAction.items.map((c) => [c.number, c.gate, c.blocker])).toEqual([[4, "parked", true], [3, "g2", false], [2, "g2", false]]);
-    expect(dimas.needsAction.items[1]).toMatchObject({ projectName: "Project a", role: "Approver", waitingMs: 9 * H, pool: ["Eko"] });
+    expect(dimas.needsAction.items[1]).toMatchObject({ projectName: "Project a", role: "Approver", waitingMs: 9 * H, pool: ["Eko", "Ana"] });
     const owen = homeSummary({ viewer: "owen", projects: [p("a")], runs, names, now: T });
     expect(owen.needsAction.items.map((c) => [c.number, c.gate])).toEqual([[1, "g1"]]);
     expect(homeSummary({ viewer: "rina", projects: [p("a")], runs, names, now: T }).needsAction.total).toBe(0);

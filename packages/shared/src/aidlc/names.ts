@@ -1,15 +1,16 @@
 /**
  * Display names (decision 19, PRD §4.2): agents and people show real-world job names; ids in code, the event log and the
  * data stay as they are. One map, keyed by Actor id, English and Indonesian; the web's two-language catalog (DEC-066)
- * reuses it. Admin and CI are not in the PRD's table: "Project Admin" and "CI (system)" follow its pattern.
+ * reuses it. CI is not in the PRD's table: "CI (system)" follows its pattern.
  */
 import type { Actor } from "./run";
 
 export type Lang = "en" | "id";
 export const ACTOR_NAMES: Record<Actor, Record<Lang, string>> = {
   Owner: { en: "Product Owner", id: "Product Owner" },
-  Approver: { en: "Tech Lead", id: "Tech Lead" },
-  Admin: { en: "Project Admin", id: "Admin Proyek" },
+  // Decision 31 revised: the final approval seat (id Approver) is the Admin's; Tech Lead no longer exists.
+  Approver: { en: "Admin", id: "Admin" },
+  Admin: { en: "Admin", id: "Admin" },
   Planner: { en: "System Analyst", id: "Analis Sistem" },
   Builder: { en: "Software Engineer", id: "Software Engineer" },
   QA: { en: "QA Engineer", id: "QA Engineer" },
@@ -22,3 +23,5 @@ export const ACTOR_NAMES: Record<Actor, Record<Lang, string>> = {
   CI: { en: "CI (system)", id: "CI (sistem)" },
 };
 export const actorName = (a: Actor, lang: Lang = "en"): string => ACTOR_NAMES[a][lang];
+/** An English name with its indefinite article: "an Admin", "a Product Owner". */
+export const withArticle = (name: string): string => `${/^[AEIOU]/.test(name) ? "an" : "a"} ${name}`;

@@ -79,8 +79,8 @@ describe("GET /v1/aidlc/requests", () => {
     const rows = await json(await get("/v1/aidlc/requests?tab=all", f.token.dimas));
     const row = (n: number) => rows.items.find((x: { number: number }) => x.number === n);
     const detail = async (n: number, token: string) => json(await call("GET", `${f.base}/runs/${row(n).id}`, { token }));
-    expect((await detail(1, f.token.dimas)).waitingFor).toEqual({ you: true, names: ["Eko", "Reza"] });
-    expect((await detail(1, f.token.rina)).waitingFor).toEqual({ you: false, names: ["Dimas", "Eko", "Reza"] });
+    expect((await detail(1, f.token.dimas)).waitingFor).toEqual({ you: true, names: ["Eko", "Ana", "Reza"] });
+    expect((await detail(1, f.token.rina)).waitingFor).toEqual({ you: false, names: ["Dimas", "Eko", "Ana", "Reza"] });
     expect((await detail(2, f.token.dimas)).waitingFor).toBeNull();
   });
 
@@ -95,11 +95,11 @@ describe("GET /v1/aidlc/requests", () => {
   it("who decides now, for the plain status sentence: the caller when it is theirs, and the others by name; the last decider by name", async () => {
     const mine = await json(await get("/v1/aidlc/requests?tab=all", f.token.dimas));
     const byN = (s: { items: { number: number; waitingFor: unknown; decidedBy: unknown }[] }, n: number) => s.items.find((x) => x.number === n)!;
-    expect(byN(mine, 1).waitingFor).toEqual({ you: true, names: ["Eko", "Reza"] });
+    expect(byN(mine, 1).waitingFor).toEqual({ you: true, names: ["Eko", "Ana", "Reza"] });
     expect(byN(mine, 2).waitingFor).toBeNull();
     expect(byN(mine, 1).decidedBy).toBeNull();
     const theirs = await json(await get("/v1/aidlc/requests", f.token.rina));
-    expect(byN(theirs, 1).waitingFor).toEqual({ you: false, names: ["Dimas", "Eko", "Reza"] });
+    expect(byN(theirs, 1).waitingFor).toEqual({ you: false, names: ["Dimas", "Eko", "Ana", "Reza"] });
     const [run] = await db.select().from(aidlcRuns).where(eq(aidlcRuns.projectId, a)).orderBy(aidlcRuns.number).limit(1);
     await db.insert(aidlcDecisions).values([
       { id: Bun.randomUUIDv7(), spaceId: f.spaceId, runId: run!.id, seq: 1, gate: "g1", choice: "approve", personId: f.ids.owen, role: "Owner", decidedAt: new Date(T - 2 * H) },
@@ -123,14 +123,14 @@ describe("GET /v1/aidlc/decisions", () => {
     const s = await json(await get("/v1/aidlc/decisions", f.token.dimas));
     expect(s.items).toHaveLength(1);
     const [run] = await db.select().from(aidlcRuns).where(eq(aidlcRuns.projectId, a));
-    expect(s.items[0]).toMatchObject({ number: 1, projectName: "Tasks app", kind: "g2", role: "Approver", pool: ["Eko", "Reza"], blocker: false, choice: null });
+    expect(s.items[0]).toMatchObject({ number: 1, projectName: "Tasks app", kind: "g2", role: "Approver", pool: ["Eko", "Ana", "Reza"], blocker: false, choice: null });
     expect(Date.parse(s.items[0].dueAt)).toBe((run!.record as { run: RunState }).run.at + 8 * H);
     expect(s.counts).toMatchObject({ waitingForMe: 1, waitingForOthers: 0, decidedByMe: 0, g2: 1, g1: 0 });
   });
 
   it("Waiting for others: what the caller sees but may not take, with who may; a kind filter keeps the counts", async () => {
     const s = await json(await get("/v1/aidlc/decisions?tab=waitingForOthers", f.token.owen));
-    expect(s.items.map((x: { number: number; role: string; pool: string[] }) => [x.number, x.role, x.pool])).toEqual([[1, "Approver", ["Dimas", "Eko", "Reza"]]]);
+    expect(s.items.map((x: { number: number; role: string; pool: string[] }) => [x.number, x.role, x.pool])).toEqual([[1, "Approver", ["Dimas", "Eko", "Ana", "Reza"]]]);
     const none = await json(await get("/v1/aidlc/decisions?kind=g1", f.token.dimas));
     expect(none.items).toEqual([]);
     expect(none.counts).toMatchObject({ waitingForMe: 1, g2: 1 });
