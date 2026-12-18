@@ -71,11 +71,11 @@ describe("submit a request", () => {
     expect(await db.select().from(aidlcRuns)).toHaveLength(0);
   });
 
-  it("only a Requester or an Owner sends one; a member with no AI-DLC role is stopped by the guard; a short need is 400", async () => {
+  it("only a Requester, an Owner or an Admin sends one; a member with no AI-DLC role is stopped by the guard; a short need is 400", async () => {
     expect((await call("POST", `${f.base}/runs`, { body: NEED })).status).toBe(401);
     expect((await call("POST", `${f.base}/runs`, { token: f.token.mira, body: NEED })).status).toBe(403);
     const dimas = await call("POST", `${f.base}/runs`, { token: f.token.dimas, body: NEED });
-    expect([dimas.status, (await json(dimas)).error.message]).toEqual([403, "Dimas cannot send a request: it needs a Requester or an Owner."]);
+    expect([dimas.status, (await json(dimas)).error.message]).toEqual([403, "Dimas cannot send a request: it needs a Requester, an Owner or an Admin."]);
     expect((await call("POST", `${f.base}/runs`, { token: f.token.rina, body: { title: "x", text: "short" } })).status).toBe(400);
     expect(await db.select().from(aidlcRuns)).toHaveLength(0);
   });

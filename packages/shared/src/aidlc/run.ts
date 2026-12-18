@@ -388,7 +388,7 @@ export function blockText(b: BlockCode, person = "This person"): string {
     case "baselineChanged": return `The Goal Baseline changed (now ${b.version}). Read the new version, then decide.`;
     case "commitChanged": return `The commit changed (now ${b.sha}). Read the new evidence, then decide.`;
     case "notMember": return `${person} is not a member of this project.`;
-    case "cannotRequest": return `${person} cannot send a request: it needs a Requester or an Owner.`;
+    case "cannotRequest": return `${person} cannot send a request: it needs a Requester, an Owner or an Admin.`;
     case "needsRole": return `${person} cannot decide ${ACT_NAME[b.act]}: it needs an ${b.role}${b.escalated ? " or, once escalated, the project Admin" : ""}.`;
   }
 }

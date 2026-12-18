@@ -211,7 +211,7 @@ export const id: Record<keyof typeof en, string> = {
   "block.baselineChanged": "Goal Baseline berubah (sekarang {version}). Baca versi baru, lalu putuskan.",
   "block.commitChanged": "Commit berubah (sekarang {sha}). Baca bukti baru, lalu putuskan.",
   "block.notMember": "Anda bukan anggota project ini.",
-  "block.cannotRequest": "Anda tidak bisa mengirim permintaan: perlu Requester atau {role}.",
+  "block.cannotRequest": "Anda tidak bisa mengirim permintaan: perlu Requester, {owner} atau {admin}.",
   "block.needsRole": "Ini perlu {role}.",
   "block.needsRoleEscalated": "Ini perlu {role} atau, setelah dieskalasi, {admin}.",
   "line.intake": "Orchestrator sedang membaca permintaan.",

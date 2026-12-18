@@ -97,7 +97,7 @@ describe("project members (PRD 4.3)", () => {
     expect(viewerFor(project(), "Dimas", "g2", decided, T)).toEqual({ person: "Dimas", role: "Approver" });
     expect(viewerFor(project(), "Sari", "kill", decided, T)).toEqual({ person: "Sari", role: "Admin" });
     expect(viewerFor(project(), "Rina", "request", decided, T)).toEqual({ person: "Rina", role: "Owner" });
-    expect(viewerFor(project(), "Dimas", "request", decided, T)).toMatch(/Requester or an Owner/);
+    expect(viewerFor(project(), "Dimas", "request", decided, T)).toMatch(/a Requester, an Owner or an Admin/);
   });
 });
 
@@ -109,6 +109,11 @@ describe("decision 31 revised (PRD 0.43): the Admin gives the final approval", (
     expect(viewerFor(project(), "Sari", "g2", r, T)).toEqual({ person: "Sari", role: "Approver" });
     expect(blockReason({ person: "Sari", role: "Approver" }, r, "g2")).toBeNull();
     expect(decideG2(r, { person: "Sari", role: "Approver" }, "approve", "", T)?.log.at(-1)?.person).toBe("Sari");
+  });
+  it("PRD §4.3 (Admin bisa semua): an Admin may send a request, as a Requester does; an Observer still may not", () => {
+    const r = atG2();
+    expect(viewerFor(project(), "Sari", "request", r, T)).toEqual({ person: "Sari", role: "Owner" });
+    expect(viewerFor(project(), "Dimas", "request", r, T)).toMatch(/a Requester, an Owner or an Admin/);
   });
   it("the Admin who asked still never approves their own request", () => {
     const p = project({ members: [...project().members, { person: "Ana", roles: ["Requester", "Admin"] }] });

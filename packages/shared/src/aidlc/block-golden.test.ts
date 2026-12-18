@@ -32,7 +32,7 @@ describe("block sentences, byte for byte", () => {
     ["commit", decisionProblem(v("Eko", "Approver"), withReviewSha(g.verified, "abcdef1234567"), "g2", "approve", "", "1111111"), "The commit changed (now abcdef1). Read the new evidence, then decide."],
     ["recorded", blockText({ code: "recorded" }), "A recorded run is read-only."],
     ["not member", viewerFor(project, "Zed", "g1", g.atG1, T) as string, "Zed is not a member of this project."],
-    ["cannot request", viewerFor(project, "Obi", "request", g.atG1, T) as string, "Obi cannot send a request: it needs a Requester or an Owner."],
+    ["cannot request", viewerFor(project, "Obi", "request", g.atG1, T) as string, "Obi cannot send a request: it needs a Requester, an Owner or an Admin."],
     ["needs role", viewerFor(project, "Dimas", "g1", g.atG1, T) as string, "Dimas cannot decide G1: it needs an Owner."],
     ["needs role escalated", viewerFor(project, "Dimas", "answer", { ...g.asked, escalated: true }, T) as string, "Dimas cannot decide this question: it needs an Owner or, once escalated, the project Admin."],
     ["needs role kill", viewerFor(project, "Dimas", "kill", g.atG1, T) as string, "Dimas cannot decide the kill switch: it needs an Admin."],

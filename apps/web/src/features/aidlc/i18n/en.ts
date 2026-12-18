@@ -213,7 +213,7 @@ export const en = {
   "block.baselineChanged": "The Goal Baseline changed (now {version}). Read the new version, then decide.",
   "block.commitChanged": "The commit changed (now {sha}). Read the new evidence, then decide.",
   "block.notMember": "You are not a member of this project.",
-  "block.cannotRequest": "You cannot send a request: it needs a Requester or {role}.",
+  "block.cannotRequest": "You cannot send a request: it needs a Requester, {owner} or {admin}.",
   "block.needsRole": "This needs {role}.",
   "block.needsRoleEscalated": "This needs {role} or, once escalated, the {admin}.",
   "line.intake": "The Orchestrator is reading the request.",

@@ -14,7 +14,7 @@ describe("self-hosted fonts", () => {
   });
 
   it("each comes from a package this app pins itself (never a transitive or hoisted copy)", () => {
-    const pkgs = srcs.map((s) => /node_modules\/(@[^/]+\/[^/]+)\//.exec(s)?.[1]);
+    const pkgs = srcs.map((s) => /node_modules\/(@[^/]+\/[^/]+)\//.exec(s.replaceAll(path.sep, "/"))?.[1]);
     expect(pkgs.every((p) => !!p && /^\d+\.\d+\.\d+$/.test(PKG.dependencies[p!] ?? ""))).toBe(true);
   });
 });

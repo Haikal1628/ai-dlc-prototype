@@ -51,7 +51,8 @@ export function viewerCode(p: Project, person: string, act: Act, r: RunState, at
   const roles = rolesAt(p, person, at);
   if (!roles.length) return { code: "notMember" };
   if (act === "request") {
-    return roles.includes("Requester") || roles.includes("Owner") ? { person, role: "Owner" } : { code: "cannotRequest" };
+    // PRD §4.3: "Admin bisa semua", sending a request included. Separation of duties still keeps them off their own G2.
+    return roles.includes("Requester") || roles.includes("Owner") || roles.includes("Admin") ? { person, role: "Owner" } : { code: "cannotRequest" };
   }
   const role: Role = act === "parked" ? waitingOn(r) ?? "Owner" : ROLE_FOR[act];
   // Decision 31 revised (PRD 0.43): the Admin gives the final approval. The seat keeps its id, "Approver", in code and in

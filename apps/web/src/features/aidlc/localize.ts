@@ -34,7 +34,7 @@ export function blockWords(t: T, b: BlockCode): Words {
       case "baselineChanged": return t("block.baselineChanged", { version: b.version });
       case "commitChanged": return t("block.commitChanged", { sha: b.sha });
       case "notMember": return t("block.notMember");
-      case "cannotRequest": return t("block.cannotRequest", { role: a("Owner") });
+      case "cannotRequest": return t("block.cannotRequest", { owner: a("Owner"), admin: a("Admin") });
       case "needsRole":
         // The final approval is the Admin's already (decision 31 revised): escalating it names no one else.
         return b.escalated && b.role !== "Approver" ? t("block.needsRoleEscalated", { role: a(b.role), admin: role("Admin") }) : t("block.needsRole", { role: a(b.role) });

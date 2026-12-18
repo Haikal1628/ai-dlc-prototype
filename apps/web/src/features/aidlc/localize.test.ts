@@ -31,6 +31,9 @@ describe("block reasons", () => {
   it("Indonesian keeps the English sentence as the original; English shows no original", () => {
     const b = SAMPLE.wrongRole;
     expect(blockWords(id, b)).toEqual({ text: "G1 diputuskan oleh Product Owner. Anda melihat sebagai Admin.", original: blockText(b) });
+    // PRD §4.3: an Admin may send a request too, and the block says so (design review, 18 Des 2026).
+    expect(blockWords(getT("en"), { code: "cannotRequest" }).text).toBe("You cannot send a request: it needs a Requester, a Product Owner or an Admin.");
+    expect(blockWords(id, { code: "cannotRequest" }).text).toBe("Anda tidak bisa mengirim permintaan: perlu Requester, Product Owner atau Admin.");
     expect(blockWords(en, b)).toEqual({ text: "G1 is decided by a Product Owner. You are viewing as Admin." });
   });
   it("a time is in WIB, a person is the name the API gave", () => {
