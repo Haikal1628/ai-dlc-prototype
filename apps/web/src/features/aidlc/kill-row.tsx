@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { dialogWords } from "./dialog-words";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Field } from "@starterkit/ui/ds";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -70,7 +71,7 @@ export function KillRow() {
         <span className="hidden min-w-0 flex-1 truncate text-left xl:inline">{label}</span>
       </button>
       {open && (
-        <LazyConfirmActionDialog open onOpenChange={(o) => { setOpen(o); if (!o) setReason(""); }} auditFields={false} reasons={[]} destructive
+        <LazyConfirmActionDialog {...dialogWords(t)} open onOpenChange={(o) => { setOpen(o); if (!o) setReason(""); }} auditFields={false} reasons={[]} destructive
           title={row.scope === "all" ? t(row.every ? "side.kill.titleAll" : "side.kill.titleMine") : t("side.kill.titleOne", { name })}
           description={t("side.kill.desc")}
           impact={[row.running === 0 ? t("side.kill.impactNone") : row.running === 1 ? t("side.kill.impactOne") : t("side.kill.impact", { n: row.running })]}

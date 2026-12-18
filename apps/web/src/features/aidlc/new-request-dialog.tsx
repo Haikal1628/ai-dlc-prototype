@@ -1,6 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
+import { dialogWords } from "./dialog-words";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useRef, useState } from "react";
 import { triage } from "@starterkit/shared/aidlc/run";
@@ -96,7 +97,7 @@ export function NewRequestDialog({ projects, initial, onClose }: { projects: rea
   return (
     <>
       <Dialog open={!asking} onOpenChange={(o) => { if (!o) close(); }}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-170">
+        <DialogContent closeLabel={t("dialog.close")} className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-170">
           <form noValidate className="flex min-h-0 flex-col" onSubmit={(e) => { e.preventDefault(); if (step === 1) next(); else void send(); }}>
             <DialogHeader className="shrink-0">
               <DialogTitle className="flex items-baseline gap-2">{t("req.title")}<span className="text-caption font-normal text-fg-3">{t("req.stepOf", { n: step, of: 2 })}</span></DialogTitle>
@@ -197,7 +198,7 @@ export function NewRequestDialog({ projects, initial, onClose }: { projects: rea
         </DialogContent>
       </Dialog>
       {asking && (
-        <LazyConfirmActionDialog open onOpenChange={(o) => { if (!o) setAsking(false); }} auditFields={false} reasons={[]} destructive
+        <LazyConfirmActionDialog {...dialogWords(t)} open onOpenChange={(o) => { if (!o) setAsking(false); }} auditFields={false} reasons={[]} destructive
           title={t("req.discardTitle")} description={t("req.discardBody")} impact={[t("req.discardImpact")]} actionLabel={t("req.discardAction")}
           onConfirm={async () => onClose()} />
       )}

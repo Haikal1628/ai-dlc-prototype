@@ -2,7 +2,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Notice, Panel, Segmented } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
-import { formatDate, formatTime } from "@starterkit/ui/lib/format";
+import { formatTime } from "@starterkit/ui/lib/format";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { RefreshIcon } from "@starterkit/ui/ui/icons";
@@ -57,7 +57,7 @@ export function AidlcHomeScreen() {
   // window start, and the subline waits, so the server HTML stays filled and matches the first client render.
   const clock = useNow();
   const total = q.data?.needsAction.total ?? 0;
-  const sub = clock ? t(total === 0 ? "home4.subNone" : total === 1 ? "home4.subOne" : "home4.sub", { date: formatDate(clock), time: formatTime(clock), n: total }) : "\u00a0";
+  const sub = clock ? t(total === 0 ? "home4.subNone" : total === 1 ? "home4.subOne" : "home4.sub", { date: t.date(clock), time: formatTime(clock), n: total }) : "\u00a0";
   const header = (
     <PageHeader large title={t("home.title")} description={q.data ? sub : undefined}
       actions={<>

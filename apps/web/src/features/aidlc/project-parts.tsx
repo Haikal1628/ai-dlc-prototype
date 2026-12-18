@@ -1,5 +1,6 @@
 "use client";
 import { useId, useRef, useState } from "react";
+import { dialogWords } from "./dialog-words";
 import type { Part } from "@starterkit/shared/aidlc/parts";
 import type { AidlcPartsDto, PlacePartDto } from "@starterkit/shared/contracts/aidlc";
 import { ActionMenu, EmptyState, Field, Notice, Panel } from "@starterkit/ui/ds";
@@ -138,7 +139,7 @@ function Cards({ space, d, edit }: { space: string; d: AidlcPartsDto; edit: bool
         toast.success(t("parts.renamed", { name: n.trim() }));
       }} />}
       {removing && (
-        <LazyConfirmActionDialog open onOpenChange={(o) => { if (!o) setRemoving(null); }} auditFields={false} reasons={[]} destructive
+        <LazyConfirmActionDialog {...dialogWords(t)} open onOpenChange={(o) => { if (!o) setRemoving(null); }} auditFields={false} reasons={[]} destructive
           title={t("parts.removeTitle", { name: removing.name })} description={t("parts.removeText")} impact={[t("parts.removeImpact")]}
           actionLabel={t("parts.removeAction")}
           onConfirm={async () => {
@@ -162,7 +163,7 @@ function RenameDialog({ part, onClose, onSave }: { part: Part; onClose: () => vo
   const [error, setError] = useState<string | null>(null);
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
-      <DialogContent>
+      <DialogContent closeLabel={t("dialog.close")}>
         <form noValidate onSubmit={async (e) => {
           e.preventDefault();
           if (!value.trim()) { setError(t("parts.nameEmpty")); return; }
@@ -197,7 +198,7 @@ function AddDialog({ space, onClose, onAdd }: { space: string; onClose: () => vo
   const field = useRef<HTMLInputElement>(null);
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
-      <DialogContent>
+      <DialogContent closeLabel={t("dialog.close")}>
         <form noValidate onSubmit={async (e) => {
           e.preventDefault();
           if (sentence.trim().length < 3) { setError(t("parts.sentenceShort")); field.current?.focus(); return; }

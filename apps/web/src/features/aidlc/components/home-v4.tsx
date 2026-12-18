@@ -1,5 +1,6 @@
 "use client";
 
+import { riskText } from "../home-v4-model";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -254,7 +255,7 @@ export function DecideCard({ h }: { h: Home }) {
                 </div>
                 <span className="text-caption text-fg-3 tabular">#{c.number}</span>
                 <Link href={href(k)} onFocus={() => setAt(k)} className="truncate text-body font-medium text-fg hover:underline">{c.title}</Link>
-                <p className="m-0 truncate text-caption text-fg-3">{c.projectName}{c.risk && ` · ${c.risk}`}</p>
+                <p className="m-0 truncate text-caption text-fg-3">{c.projectName}{c.risk && ` · ${riskText(t, c.risk)}`}</p>
                 {open && (
                   <div className="mt-2 flex items-center justify-between gap-3 motion-safe:animate-reveal-in">
                     <Button asChild size="sm"><Link href={href(k)}>{t(w.open)}<Icon icon={ArrowRightIcon} className="size-4" /></Link></Button>

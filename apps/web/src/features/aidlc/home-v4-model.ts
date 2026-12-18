@@ -1,5 +1,6 @@
 import { APP_TIME_ZONE } from "@starterkit/ui/lib/format";
 import type { DotState } from "./dot-tone";
+import type { T } from "./i18n";
 
 /**
  * Home v4 (PRD 0.83), pure: the dot chart's columns (24 hours from midnight today, else one per day), the delta against
@@ -74,3 +75,6 @@ export function homePart(projects: readonly { id: string; parts: readonly { id: 
   if (!project || !v) return null;
   return projects.find((p) => p.id === project)?.parts.some((x) => x.id === v) ? v : null;
 }
+
+/** A run's risk in the viewer's words ("Medium risk", "Risiko sedang"); a value the catalog doesn't know stays as sent. */
+export const riskText = (t: T, r: string) => (r === "High" || r === "Medium" || r === "Low" ? t(`risk.${r}`) : r);

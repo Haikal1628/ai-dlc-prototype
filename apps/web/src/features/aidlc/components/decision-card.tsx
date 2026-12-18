@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { dialogWords } from "../dialog-words";
 import type { Recommendation } from "@starterkit/shared/aidlc/recommend";
 import { BlockedButton, Disclosure, Field, InfoTip, Progress, RadioGroup } from "@starterkit/ui/ds";
 import { cn } from "@starterkit/ui/lib/cn";
@@ -241,7 +242,7 @@ export function DecisionCard(p: DecisionCardProps) {
         )}
         {/* Closing ends the run for good (AGENTS §7: a destructive action confirms with its impact). */}
         {closing && (
-          <LazyConfirmActionDialog open onOpenChange={(o) => { if (!o) setClosing(false); }} auditFields={false} reasons={[]} destructive
+          <LazyConfirmActionDialog {...dialogWords(t)} open onOpenChange={(o) => { if (!o) setClosing(false); }} auditFields={false} reasons={[]} destructive
             title={t("parked.closeTitle")} description={t("parked.closeBody")} impact={[t("parked.closeImpact")]} actionLabel={t("choice.parked.close")}
             onConfirm={async () => { setClosing(false); send("close", ""); }} />
         )}

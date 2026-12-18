@@ -15,6 +15,8 @@ type Props = {
   title: string; description: string; impact: string[]; reasons: readonly string[]; actionLabel: string;
   /** The label of the button that closes without acting ("Keep TLS"); Cancel by default. */
   cancelLabel?: string;
+  /** The dialog's own words for a screen in another language: the impact box's heading and the close button. */
+  impactLabel?: string; closeLabel?: string;
   /** A dangerous confirmation that interrupts the task (WAI-ARIA alertdialog). */
   alert?: boolean;
   destructive?: boolean; confirmText?: string;
@@ -103,7 +105,7 @@ export function ConfirmActionDialog(p: Props) {
       if (o) p.onOpenChange(true); else close();
     }}>
       {/* Capped at the viewport: header and footer stay put, the fields scroll (the T4c Open dialog is ~950 px tall). */}
-      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)]" {...(p.alert ? { role: "alertdialog" } : {})}
+      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)]" {...(p.alert ? { role: "alertdialog" } : {})} {...(p.closeLabel ? { closeLabel: p.closeLabel } : {})}
         onCloseAutoFocus={(e) => {
           p.onCloseAutoFocus?.(e);
           if (e.defaultPrevented) return;
@@ -124,7 +126,7 @@ export function ConfirmActionDialog(p: Props) {
             {p.lead}
             {p.impact.length > 0 && (
               <div className="grid gap-1.5 rounded-lg border border-line bg-tray px-3 py-2.5 text-body-sm text-fg-2">
-                <span>Impact</span>
+                <span>{p.impactLabel ?? "Impact"}</span>
                 <ul className="grid gap-1">{p.impact.map((x) => <li key={x} className="font-medium text-fg">{x}</li>)}</ul>
               </div>
             )}
@@ -163,7 +165,7 @@ export function ConfirmActionDialog(p: Props) {
           </DialogBody>
           <DialogFooter className="shrink-0">
             {canDetach
-              ? <Button type="button" variant="ghost" onClick={detach}>Close</Button>
+              ? <Button type="button" variant="ghost" onClick={detach}>{p.closeLabel ?? "Close"}</Button>
               : <Button type="button" variant="ghost" onClick={close} disabled={busy}>{p.cancelLabel ?? "Cancel"}</Button>}
             {/* pending, not disabled, while the action runs: the button keeps focus (WCAG 2.4.3); submit ignores a second press */}
             <Button type="submit" variant={p.destructive ? "destructive" : "default"} pending={busy} disabled={!!p.unavailableReason || !p.onConfirm}>

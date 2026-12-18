@@ -1,7 +1,7 @@
 "use client";
 import { useLayoutEffect, useRef, useState } from "react";
 import { DUR, usePrefersReducedMotion } from "@starterkit/ui/motion";
-import { formatMinor, formatRelative } from "@starterkit/ui/lib/format";
+import { formatMinor } from "@starterkit/ui/lib/format";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon, type IconData } from "@starterkit/ui/ui/icon";
@@ -11,6 +11,8 @@ import {
 } from "@starterkit/ui/ui/icons";
 import { deskCountText, deskName, deskRole, deskStatus, edgesOf, type Desk, type DeskKind, type DeskRole, type DeskState, type Edge, type Network } from "../network";
 import { useT } from "../i18n/lang";
+import { useNow } from "../store";
+import { agoText } from "./status-line";
 import type { T } from "../i18n";
 import type { LegendItem } from "@starterkit/ui/ds";
 import { statusTone } from "@/lib/shared/categories";
@@ -184,6 +186,7 @@ function Panel({ desk, network, edges, now, cost, details, onSeeWork, onOpenDeci
     [t("net.panel.cost"), t("net.panel.costOf", { spent: usd(cost.spentUsd), cap: usd(cost.capUsd) })],
   ];
   const recent = (details[desk.id]?.recent ?? []).slice(0, 3);
+  const clock = useNow();
   const work = desk.state !== "unassigned" && desk.state !== "skipped";
   return (
     <aside aria-live="polite" className="grid h-full content-start gap-3 rounded-lg border border-line bg-card p-4 shadow-xs">
@@ -211,7 +214,7 @@ function Panel({ desk, network, edges, now, cost, details, onSeeWork, onOpenDeci
               {recent.map((r, i) => (
                 <li key={i} className="flex items-start justify-between gap-3 text-body-sm">
                   <span className="min-w-0 text-fg-2">{r.text}</span>
-                  <span className="shrink-0 text-caption text-fg-3 tabular-nums">{formatRelative(r.at)}</span>
+                  <span className="shrink-0 text-caption text-fg-3 tabular-nums">{clock ? agoText(t, clock - r.at) : ""}</span>
                 </li>
               ))}
             </ul>

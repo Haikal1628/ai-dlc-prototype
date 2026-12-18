@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { barState, cardKind, chartColumns, deltaOf, homePart, nowOf } from "./home-v4-model";
+import { barState, cardKind, chartColumns, deltaOf, homePart, nowOf, riskText } from "./home-v4-model";
+import { getT } from "./i18n";
 
 const H = 3_600_000, D = 24 * H;
 // Midnight in Jakarta (UTC+7) on Friday 18 December 2026, and 14:30 that day.
@@ -75,5 +76,12 @@ describe("Home's part filter (PRD 0.85)", () => {
     expect(homePart(P, null, "shop")).toBeNull();
     expect(homePart(P, "b", "shop")).toBeNull();
     expect(homePart(P, "a", null)).toBeNull();
+  });
+});
+
+describe("riskText: the decision card's risk in the viewer's words (id mapping)", () => {
+  it("translates the three levels; an unknown value stays as sent", () => {
+    expect([getT("en"), getT("id")].map((t) => riskText(t, "Medium"))).toEqual(["Medium risk", "Risiko sedang"]);
+    expect(riskText(getT("id"), "Critical")).toBe("Critical");
   });
 });

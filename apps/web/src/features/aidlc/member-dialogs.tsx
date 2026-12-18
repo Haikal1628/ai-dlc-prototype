@@ -1,5 +1,6 @@
 "use client";
 import { useQueryClient } from "@tanstack/react-query";
+import { dialogWords } from "./dialog-words";
 import { type FormEvent, type ReactNode, useCallback, useState } from "react";
 import type { ProjectRole } from "@starterkit/shared/aidlc/members";
 import type { Page } from "@starterkit/shared/contracts/common";
@@ -52,7 +53,7 @@ function FormDialog({ title, description, busy, error, submit, create = false, p
   const t = useT();
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
-      <DialogContent phone={phone} className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)]" onCloseAutoFocus={(e) => { e.preventDefault(); returnFocus(); }}>
+      <DialogContent closeLabel={t("dialog.close")} phone={phone} className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)]" onCloseAutoFocus={(e) => { e.preventDefault(); returnFocus(); }}>
         <form noValidate className="flex min-h-0 flex-col" onSubmit={(e: FormEvent) => { e.preventDefault(); if (!busy) onSubmit(); }}>
           <DialogHeader className="shrink-0">
             <DialogTitle>{title}</DialogTitle>
@@ -143,7 +144,7 @@ export function RemoveMemberDialog({ project, member, onClose, returnFocus }: { 
     await after();
   }
   return (
-    <ConfirmActionDialog open onOpenChange={(o) => { if (!o) onClose(); }} auditFields={false} reasons={[]} destructive impact={[]}
+    <ConfirmActionDialog {...dialogWords(t)} open onOpenChange={(o) => { if (!o) onClose(); }} auditFields={false} reasons={[]} destructive impact={[]}
       title={t("members.removeTitle", { name: member.name })} description={t("members.removeText", { name: member.name })}
       actionLabel={t("members.remove")} onConfirm={remove} onCloseAutoFocus={(e) => { e.preventDefault(); returnFocus(); }} />
   );

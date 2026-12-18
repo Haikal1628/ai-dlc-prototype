@@ -1,6 +1,6 @@
 import type { PlainCare, PlainLine, PlainStepKey, PlainStepState } from "@starterkit/shared/aidlc/plain";
 import type { ParkCause } from "@starterkit/shared/aidlc/run";
-import { formatDate, formatMinor } from "@starterkit/ui/lib/format";
+import { formatMinor } from "@starterkit/ui/lib/format";
 import type { T } from "./i18n";
 
 /**
@@ -30,7 +30,7 @@ export function plainLineWords(t: T, line: PlainLine, who: WaitingFor, decidedBy
     case "planning": return t(line.rewriting ? "plain.replanning" : "plain.planning");
     case "fixing": return t("plain.fixing", { n: line.attempt, of: line.of });
     case "wait": return t(`plain.wait.${line.act}`, { who: people(t, who) });
-    case "added": return t("plain.added", { date: formatDate(line.at) });
+    case "added": return t("plain.added", { date: t.date(line.at) });
     case "rejected": {
       const where = line.at ? t(`plain.rejected.${line.at}`) : t("plain.rejected");
       return decidedBy && line.at ? t("plain.by", { what: where, name: decidedBy }) : `${where}.`;
@@ -99,7 +99,7 @@ export function gapWords(t: T, _gap: { code: "owner" | "approvers"; owners: numb
 export function lastFinishedWords(t: T, last: { number?: number; title: string; stage: string; at: number } | null): string {
   if (!last) return t("plain.last.none");
   const how = last.stage === "merged" ? "added" : last.stage === "rejected" ? "rejected" : "stopped";
-  return t(`plain.last.${how}`, { title: last.title, date: formatDate(last.at) });
+  return t(`plain.last.${how}`, { title: last.title, date: t.date(last.at) });
 }
 
 /** The warning over a project below the minimum team (PRD 12.4 Members): the rule, what it has, the fix, and that work goes on. */

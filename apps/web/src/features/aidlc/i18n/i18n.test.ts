@@ -38,6 +38,34 @@ describe("AI-DLC message catalogs", () => {
     expect([langOf("id"), langOf("en"), langOf("fr"), langOf(undefined)]).toEqual(["id", "en", "en", "en"]);
   });
 
+  it("an Indonesian text equal to its English source is one of the listed terms Indonesian keeps; anything new is English left behind (id mapping)", () => {
+    // Kept on purpose: gate and stage names (G1, G2, CI, QA, Triage, Merge, Verified PR, verdict), the words the catalog keeps
+    // in English (Request, Project, Live, Agent, rework, replan, Status, file, Terminal), job names, codes and pure placeholders.
+    const SAME = new Set([
+      "source.live", "actorKind.agent", "meta.endedAgo", "step.request", "step.triage", "step.g1", "step.ci", "step.verified", "step.g2", "step.merge",
+      "count.rework", "count.replan", "decision.bound.g2", "title.rework", "title.replan", "title.killed", "titleGate.G1", "titleGate.G2",
+      "projects.col.project", "help.term.g1", "help.term.g2", "help.term.verifiedPr", "help.term.verdict", "net.view.stepper", "net.role.Verified",
+      "net.role.Frontend", "net.role.Backend", "net.role.Database", "net.role.DevOps", "net.kind.agent", "work.live", "work.terminal", "work.rail.here",
+      "work.ci.kind.lint", "work.ci.kind.build", "work.qa.goal", "work.qa.verdict", "stage.triage", "stage.ci", "stage.qa", "stage.merged",
+      "projectPage.repo", "runs.col.number", "runs.col.status", "runs.limits", "projectRole.Owner", "projectRole.Approver", "projectRole.Admin",
+      "members.col.status", "home4.tab.live", "home4.col.project", "side.countOne", "side.nowLabel", "bar.mode.live", "dec.col.request",
+      "reqs.statusFilter", "reqs.col.request", "plain.step.request", "flow.request", "flow.qa", "out.triage", "out.file", "act.doc.request",
+      "act.doc.baseline", "act.doc.spec", "act.file", "hstep.request.name", "hstep.testServer.name", "hstep.live.name", "hstep.who.ai",
+    ]);
+    const same = (Object.keys(en) as (keyof typeof en)[]).filter((k) => en[k] === id[k]);
+    expect(same.filter((k) => !SAME.has(k))).toEqual([]);
+    // A listed key that now differs is stale: take it off the list.
+    expect([...SAME].filter((k) => !same.includes(k as keyof typeof en))).toEqual([]);
+  });
+
+  it("dates go through format.ts in the viewer's language: Indonesian month names, the same numbers and clock (id mapping)", () => {
+    const dec = Date.UTC(2026, 11, 19, 5, 7), oct = Date.UTC(2026, 9, 3, 1, 0), may = Date.UTC(2026, 4, 9, 2, 0), aug = Date.UTC(2026, 7, 30, 3, 0);
+    expect([getT("en").date(dec), getT("id").date(dec)]).toEqual(["19 Dec", "19 Des"]);
+    expect([oct, may, aug].map((d) => getT("id").date(d))).toEqual(["3 Okt", "9 Mei", "30 Agu"]);
+    expect(getT("id").dateTime(dec)).toBe("19 Des, 12:07");
+    expect(getT("en").dateTime(dec)).toBe("19 Dec, 12:07");
+  });
+
   it("the English source follows the copy guide: no exclamation marks, no banned words", () => {
     const banned = /\b(sorry|oops|simply|just|easily|successfully|utilize|in order to|N\/A)\b|!/i;
     for (const [k, v] of Object.entries(en)) expect(banned.test(v), `${k}: ${v}`).toBe(false);

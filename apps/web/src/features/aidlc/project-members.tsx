@@ -6,7 +6,6 @@ import { projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
 import type { AidlcAwayDto } from "@starterkit/shared/contracts/aidlc";
 import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import { ActionMenu, activeElement, type Column, ColumnsMenu, DataTable, EmptyState, FilterLayout, FilterSurface, focusBack, Notice, Panel, StatusChip, Toolbar, Truncate } from "@starterkit/ui/ds";
-import { formatDateTime } from "@starterkit/ui/lib/format";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -32,7 +31,8 @@ const ChangeRolesDialog = dynamic(() => loadDialogs().then((m) => m.ChangeRolesD
 const RemoveMemberDialog = dynamic(() => loadDialogs().then((m) => m.RemoveMemberDialog), { ssr: false });
 const AwayDialog = dynamic(() => loadDialogs().then((m) => m.AwayDialog), { ssr: false });
 
-const when = (iso: string) => formatDateTime(Date.parse(iso));
+/** A date of an absence, through format.ts in the viewer's language (`t.dateTime`). */
+const when = (t: { dateTime(ms: number): string }, iso: string) => t.dateTime(Date.parse(iso));
 
 function memberColumns(t: T, awayOf: (userId: string) => AidlcAwayDto | undefined): Column<SpaceMemberDto>[] {
   return [
@@ -53,7 +53,7 @@ function memberColumns(t: T, awayOf: (userId: string) => AidlcAwayDto | undefine
       const who = [...new Set(a.delegations.map((d) => d.toName))];
       return (
         <span className="grid">
-          <span className="text-body-sm text-degraded-ink">{t("members.awayUntil", { date: when(a.end) })}</span>
+          <span className="text-body-sm text-degraded-ink">{t("members.awayUntil", { date: when(t, a.end) })}</span>
           {who.length > 0 && <span className="text-caption text-fg-3">{t(who.length > 1 ? "members.decideFor" : "members.decidesFor", { who: who.join(", "), name: m.name })}</span>}
         </span>
       );
@@ -161,7 +161,7 @@ function AwayPanel({ periods, me, query, page, setPage, space, onMark }: {
           {periods.map((a) => (
             <li key={a.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-line px-3 py-2">
               <span className="font-medium text-fg">{a.name}</span>
-              <span className="text-body-sm text-fg-2">{t("away.period", { start: when(a.start), end: when(a.end) })}</span>
+              <span className="text-body-sm text-fg-2">{t("away.period", { start: when(t, a.start), end: when(t, a.end) })}</span>
               <span className="text-body-sm text-fg-2">{a.delegations.length
                 ? a.delegations.map((d) => t("away.lent", { role: t(`projectRole.${d.role}`), name: d.toName })).join(", ")
                 : t("away.noLend")}</span>
