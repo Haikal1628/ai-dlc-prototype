@@ -24,7 +24,7 @@ export const SCENARIOS = ["none", "ciFailOnce", "ciFailTwice", "qaFailAlways", "
 export type Scenario = (typeof SCENARIOS)[number];
 
 /** The two people of the team (fictional): Rina the PM, Dimas the developer. Either may hold any role in the simulation. */
-/** Three people, so a second Approver exists when one is out of the G2 pool (PRD §4.3: one Owner, two Approvers). */
+/** Three people in the simulation (kept as before PRD 0.78 removed the two-Approver rule). */
 export type Person = "Rina" | "Dimas" | "Eko";
 export const PEOPLE: Record<Person, string> = { Rina: "PM", Dimas: "Developer", Eko: "Tech lead" };
 export const PERSONS = Object.keys(PEOPLE) as Person[];

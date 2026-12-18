@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { isSoloRun, limits, steps, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
+import { limits, steps, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
 import { AvatarStack, EmptyState, Notice, Panel } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
@@ -126,7 +126,6 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const light = run.triage?.path === "light";
   // PRD §12.13 item 2: the final approval card from the facts logged on Verified PR; none logged keeps "not available".
   const g2 = gate === "g2" ? g2View(run) : null;
-  const solo = isSoloRun(run);
 
   const decide = async (choice: string, reason: string) => {
     if (!gate) return;
@@ -207,7 +206,6 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             {/* PRD 0.64: past its cost cap the run goes on; the header says so in words with a warning icon, never a badge. */}
             {overCap(spent, capUsd) && <MetaItem icon={WarningIcon} className="text-degraded-ink" iconClassName="text-degraded-ink"
               label={t("cost.overCapText", { spent: usdText(spent), cap: usdText(capUsd) })}>{t("cost.overCap", { cap: usdText(capUsd) })}</MetaItem>}
-            {solo && <span data-slot="solo-mark" className="inline-flex items-center gap-1.5 text-body-sm text-fg-2"><span aria-hidden="true" className="size-1.5 rounded-full bg-fg-4" />{t("run.solo")}</span>}
           </MetaRow>
         )} />
       {events && <RunKpis k={kpis(run, log, clockNow)} capUsd={capUsd} />}
@@ -244,7 +242,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
                 ))}
               </ul>
             ) : undefined}
-            happened={gate === "parked" ? words.failure?.card.what : undefined} full={!light} solo={solo}
+            happened={gate === "parked" ? words.failure?.card.what : undefined} full={!light}
             pendingMerge={gate === "parked" && run.applying?.kind === "merge"}
             recommendation={gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: g2?.checks ?? null }) : null}
             blocked={blocked?.text ?? null} pending={actions.busy === "decide" ? sending : null} error={actions.problem?.text ?? null}

@@ -4,7 +4,7 @@ export type { Act };
 
 /**
  * Project members and their roles (PRD §4.3). One person may hold several roles in a project; a delegation lends one
- * of the lender's own roles for a period (never passed on; separation of duties still applies to the person who acts).
+ * of the lender's own roles for a period (never passed on).
  */
 export type ProjectRole = "Requester" | "Owner" | "Approver" | "Admin" | "Observer";
 export interface Member { person: string; roles: ProjectRole[] }
@@ -14,18 +14,17 @@ export interface Project { members: Member[]; delegations: Delegation[] }
 const own = (p: Project, person: string): ProjectRole[] => p.members.find((m) => m.person === person)?.roles ?? [];
 const count = (p: Project, role: ProjectRole) => p.members.filter((m) => m.roles.includes(role)).length;
 
-/** The same rule as `projectProblem`, as a code and the counts, for a screen that shows the numbers (PRD 4.3); null: it may run. */
+/**
+ * The same rule as `projectProblem`, as a code and the counts, for a screen that shows the numbers (PRD 4.3); null: it
+ * may run. Since PRD 0.78 only a Product Owner is required; "approvers" is no longer returned (kept in the type for old answers).
+ */
 export function projectGap(p: Project): { code: "owner" | "approvers"; owners: number; approvers: number } | null {
   const owners = count(p, "Owner"), approvers = count(p, "Approver");
-  if (owners < 1) return { code: "owner", owners, approvers };
-  if (approvers < 2) return { code: "approvers", owners, approvers };
-  return null;
+  return owners < 1 ? { code: "owner", owners, approvers } : null;
 }
-/** Why the project may not run, or null: at least one Owner and two Approvers, so an Approver who did not ask always exists. */
+/** Why the project may not run, or null: it needs at least one Product Owner (PRD 0.78: no second Approver needed). */
 export function projectProblem(p: Project): string | null {
-  if (count(p, "Owner") < 1) return "The project needs at least one Owner.";
-  if (count(p, "Approver") < 2) return "The project needs at least two Approvers, so one who did not send the request can decide G2.";
-  return null;
+  return count(p, "Owner") < 1 ? "The project needs at least one Owner." : null;
 }
 /**
  * A person's roles at `at`: their own, plus roles lent to them by a delegation running then (start inclusive, end
@@ -39,8 +38,8 @@ export function rolesAt(p: Project, person: string, at: number): ProjectRole[] {
 const ROLE_FOR: Record<Exclude<Act, "parked">, Role> = { g1: "Owner", answer: "Owner", g2: "Approver", kill: "Admin", request: "Owner" };
 
 /**
- * The viewer a person acts as for one decision on one run, or why they cannot. The run's own rules (separation of duties,
- * escalation, already decided) stay in blockReason; this adds who is a member and which role they hold.
+ * The viewer a person acts as for one decision on one run, or why they cannot. The run's own rules (escalation, already
+ * decided) stay in blockReason; this adds who is a member and which role they hold.
  */
 export function viewerFor(p: Project, person: string, act: Act, r: RunState, at: number): Viewer | string {
   const c = viewerCode(p, person, act, r, at);
@@ -51,10 +50,20 @@ export function viewerCode(p: Project, person: string, act: Act, r: RunState, at
   const roles = rolesAt(p, person, at);
   if (!roles.length) return { code: "notMember" };
   if (act === "request") {
-    // PRD §4.3: "Admin bisa semua", sending a request included. Separation of duties still keeps them off their own G2.
+    // PRD §4.3: "Admin bisa semua", sending a request included.
     return roles.includes("Requester") || roles.includes("Owner") || roles.includes("Admin") ? { person, role: "Owner" } : { code: "cannotRequest" };
   }
   const role: Role = act === "parked" ? waitingOn(r) ?? "Owner" : ROLE_FOR[act];
+  if (act === "g1" || act === "g2") {
+    // PRD 0.78 (design, 18 Dec 2026): the requester decides their own request; a Product Owner (Owner) or an Admin
+    // decides anyone's; a Member (Requester, Approver, Observer) never someone else's. The seat stays Owner for G1 and
+    // Approver for G2, so the log reads as before.
+    if (person === r.requester || roles.includes("Owner")) return { person, role };
+    // An Admin may decide any request (PRD 4.3, "Admin bisa semua"); on an escalated G1 the log still says it went
+    // through escalation (PRD 4.4, the Eskalasi row), so they act as the Admin there, as before.
+    if (roles.includes("Admin")) return { person, role: act === "g1" && r.escalated ? "Admin" : role };
+    return { code: "needsRole", act, role, escalated: r.escalated };
+  }
   // Decision 31 revised (PRD 0.43): the Admin gives the final approval. The seat keeps its id, "Approver", in code and in
   // the append-only log; an Admin holds it as well as a former Tech Lead, so no logged run changes meaning.
   if (roles.includes(role) || (role === "Approver" && roles.includes("Admin"))) return { person, role };

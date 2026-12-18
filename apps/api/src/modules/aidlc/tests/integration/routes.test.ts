@@ -85,12 +85,12 @@ describe("project", () => {
     }
   });
 
-  it("says why the project may not run, with the counts: at least one Owner and two Approvers", async () => {
+  it("says why the project may not run, with the counts: at least one Owner (PRD 0.78: one Approver is enough)", async () => {
     await create();
     expect((await json(await call("GET", `${f.base}/project`, { token: f.token.obi }))).notLive).toBeNull();
     await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.role, "aidlc_approver"), eq(spaceMembers.userId, f.ids.eko)));
     await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.role, "aidlc_approver"), eq(spaceMembers.userId, f.ids.reza)));
-    expect((await json(await call("GET", `${f.base}/project`, { token: f.token.obi }))).notLive).toEqual({ code: "approvers", owners: 1, approvers: 1 });
+    expect((await json(await call("GET", `${f.base}/project`, { token: f.token.obi }))).notLive).toBeNull();
     await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.userId, f.ids.owen)));
     expect((await json(await call("GET", `${f.base}/project`, { token: f.token.obi }))).notLive).toEqual({ code: "owner", owners: 0, approvers: 1 });
   });

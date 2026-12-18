@@ -4,8 +4,8 @@ import type { T } from "./i18n";
  * Help v2 (PRD 12 "Help v2", mockup `.superpowers/scratch/review/help-v2.html`): the side panel's content. Questions for
  * the open page then the five asked most, the eight lay steps of PRD 12.5 with whose step each is, the words (plain word
  * first, technical name after), and one search over all three. Who decides follows PRD 0.78: the requester decides
- * their own plan and final approval, a project's Product Owners and Admins can too; the release is a Product Owner's or
- * an Admin's (kontrak-g3.md).
+ * their own plan approval, final approval and release approval, a project's Product Owners and Admins can too
+ * (kontrak-agent-0.79.md §1).
  */
 export type HelpPage = "home" | "decisions" | "decision" | "requests" | "request" | "projects";
 /** The viewer's role in the open project as Help names it (PRD 0.43: Admin, Product Owner, Member). */
@@ -54,9 +54,9 @@ export function helpQuestions(t: T, page: HelpPage | null): { page: HelpQuestion
 
 export const HELP_STEPS = ["request", "plan", "planApproval", "build", "finalApproval", "testServer", "releaseApproval", "live"] as const;
 export type HelpStep = (typeof HELP_STEPS)[number];
-type Doer = "anyone" | "ai" | "decide" | "release" | "auto";
+type Doer = "anyone" | "ai" | "decide" | "auto";
 const DOER: Record<HelpStep, Doer> = {
-  request: "anyone", plan: "ai", planApproval: "decide", build: "ai", finalApproval: "decide", testServer: "auto", releaseApproval: "release", live: "auto",
+  request: "anyone", plan: "ai", planApproval: "decide", build: "ai", finalApproval: "decide", testServer: "auto", releaseApproval: "decide", live: "auto",
 };
 const ROLE_KEY: Record<HelpRole, "admin" | "owner" | "member"> = { Admin: "admin", Owner: "owner", Member: "member" };
 
@@ -64,8 +64,8 @@ const ROLE_KEY: Record<HelpRole, "admin" | "owner" | "member"> = { Admin: "admin
 export function helpSteps(t: T, role: HelpRole): { key: HelpStep; name: string; text: string; who: string; mine: boolean }[] {
   return HELP_STEPS.map((key) => {
     const d = DOER[key];
-    const mine = d === "anyone" || d === "decide" || (d === "release" && role !== "Member");
-    const who = d === "decide" || d === "release" ? t(`hstep.who.${d}.${ROLE_KEY[role]}` as never) : t(`hstep.who.${d}` as never);
+    const mine = d === "anyone" || d === "decide";
+    const who = d === "decide" ? t(`hstep.who.${d}.${ROLE_KEY[role]}` as never) : t(`hstep.who.${d}` as never);
     return { key, name: t(`hstep.${key}.name` as never), text: t(`hstep.${key}.text` as never), who, mine };
   });
 }

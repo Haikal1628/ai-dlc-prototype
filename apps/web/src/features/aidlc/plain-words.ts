@@ -87,10 +87,12 @@ export function agentsWords(t: T, running: number, waiting: number): string {
   return parts.length ? parts.join(" · ") : t("plain.agents.idle");
 }
 
-/** A project below the minimum team (1 Product Owner, 2 Tech Leads), named by who is missing (PRD 0.37 label). */
-export function gapWords(t: T, gap: { code: "owner" | "approvers"; owners: number; approvers: number }): string {
-  if (gap.code === "owner") return t("plain.gap.owner");
-  return t(gap.approvers >= 1 ? "plain.gap.secondApprover" : "plain.gap.approvers");
+/**
+ * A project below the minimum team, named by who is missing (PRD 0.37 label). Since PRD 0.78 the only rule is one Product
+ * Owner; `gap` keeps the contract's shape, whose "approvers" code the API no longer gives.
+ */
+export function gapWords(t: T, _gap: { code: "owner" | "approvers"; owners: number; approvers: number }): string {
+  return t("plain.gap.owner");
 }
 
 /** A project's last finished request: its title and how it ended, with the date; or that none has finished. */
@@ -101,8 +103,6 @@ export function lastFinishedWords(t: T, last: { number?: number; title: string; 
 }
 
 /** The warning over a project below the minimum team (PRD 12.4 Members): the rule, what it has, the fix, and that work goes on. */
-export function notLiveWords(t: T, gap: { code: "owner" | "approvers"; owners: number; approvers: number }): string {
-  const has = gap.code === "owner" ? t("plain.notLive.noOwner") : gap.approvers === 0 ? t("plain.notLive.noApprover") : t("plain.notLive.oneApprover");
-  const fix = gap.code === "owner" ? t("plain.notLive.addOwner") : gap.approvers === 0 ? t("plain.notLive.addTwo") : t("plain.notLive.addSecond");
-  return [t("plain.notLive.rule"), has, fix, t("plain.notLive.carriesOn")].join(" ");
+export function notLiveWords(t: T, _gap: { code: "owner" | "approvers"; owners: number; approvers: number }): string {
+  return [t("plain.notLive.rule"), t("plain.notLive.noOwner"), t("plain.notLive.addOwner"), t("plain.notLive.carriesOn")].join(" ");
 }

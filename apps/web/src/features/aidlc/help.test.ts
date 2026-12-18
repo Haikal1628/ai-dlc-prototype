@@ -20,7 +20,9 @@ describe("glossary", () => {
     const g = Object.fromEntries(helpGlossary(en).map((x) => [x.term, x.definition]));
     expect(g.G1).toMatch(/Product Owner/);
     expect(g.G1).toMatch(/Goal Baseline/);
-    expect(g.G2).toMatch(/An Admin who did not request/);
+    // PRD 0.78: the requester decides their own G2; no "did not request" rule is left.
+    expect(g.G2).toMatch(/The person who sent the request, a Product Owner or an Admin/);
+    expect(g.G2).not.toMatch(/did not request/);
     expect(g.G2).toMatch(/never merges on its own/);
     expect(g["Verified PR"]).toMatch(/CI is green and QA says PASS/);
     expect(g.Parked).toMatch(/no agent works/i);

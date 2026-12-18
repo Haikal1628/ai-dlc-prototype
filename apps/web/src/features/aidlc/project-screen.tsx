@@ -111,9 +111,7 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
         ) : undefined} />
       {p.killed && <KillSwitchBanner by={killer} reason={p.killed.reason} />}
       {p.notLive && (
-        <Notice tone="warn">{p.notLive.code === "owner"
-          ? t("projectPage.notLive.owner", { owners: p.notLive.owners })
-          : t("projectPage.notLive.approvers", { approvers: p.notLive.approvers })}</Notice>
+        <Notice tone="warn">{t("projectPage.notLive.owner", { owners: p.notLive.owners })}</Notice>
       )}
       {tabs.length > 1 && (
         <RouteTabs aria-label={t("projectPage.tabs")}>

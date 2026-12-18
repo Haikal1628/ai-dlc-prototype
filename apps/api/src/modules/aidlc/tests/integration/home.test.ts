@@ -40,9 +40,11 @@ const home = (token: string, q = "") => call("GET", `/v1/aidlc/home${q}`, { toke
 
 describe("GET /v1/aidlc/home", () => {
   it("the decisions this person may take, tiles and projects, from the spaces where they hold aidlc.view only", async () => {
+    // PRD 0.78: Dimas (an Approver, a Member now) takes no one else's request; Owen, the Product Owner, takes it, with the
+    // requester and the Admin as the others who may.
+    expect((await json(await home(f.token.dimas))).needsAction.total).toBe(0);
     const s = await json(await home(f.token.dimas));
-    expect(s.needsAction.total).toBe(1);
-    expect(s.needsAction.items[0]).toMatchObject({ projectName: "Tasks app", gate: "g2", number: 1, pool: ["Eko", "Ana", "Reza"] });
+    expect((await json(await home(f.token.owen))).needsAction.items[0]).toMatchObject({ projectName: "Tasks app", gate: "g2", number: 1, pool: ["Rina", "Ana"] });
     expect(s.projects.map((p: { name: string }) => p.name)).toEqual(["Tasks app"]);
     expect(s.tiles).toMatchObject({ projects: { active: 1, total: 1 }, waitingOnPeople: 1, cost: { usd: 1, lowerBound: false } });
     expect(s.tiles.budget).toEqual({ shown: false, reason: "Budget is shown to the project's Owner and Admin." });
@@ -54,9 +56,11 @@ describe("GET /v1/aidlc/home", () => {
     expect(s.projects[0].members).toEqual({ names: ["Ana", "Dimas", "Eko", "Mira", "Obi"], total: 8 });
     expect(s.projects[0].notLive).toBeNull();
     expect(JSON.stringify(s.projects[0].members)).not.toContain(f.ids.ana);
-    // Down to one Approver: the same gap the project page names.
+    // Down to one Approver is fine since PRD 0.78; no Product Owner is the gap the project page names.
     await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.role, "aidlc_approver"), inArray(spaceMembers.userId, [f.ids.eko, f.ids.reza])));
-    expect((await json(await home(f.token.dimas))).projects[0].notLive).toEqual({ code: "approvers", owners: 1, approvers: 1 });
+    expect((await json(await home(f.token.dimas))).projects[0].notLive).toBeNull();
+    await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.role, "aidlc_owner")));
+    expect((await json(await home(f.token.dimas))).projects[0].notLive).toEqual({ code: "owner", owners: 0, approvers: 1 });
   });
 
   it("over a day's cap is a status for the Owner, never for an Approver (Alvien's ruling, 2026-12-17)", async () => {

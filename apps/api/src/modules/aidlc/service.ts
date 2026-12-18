@@ -4,7 +4,7 @@ import type { RunSource, AidlcDecisionBody, AidlcDecisionListQuery, AidlcDecisio
 import { projectGap, projectProblem, rolesAt, viewerCode, viewerFor, type Act, type Project as Team } from "@starterkit/shared/aidlc/members";
 import {
   blockCode, blockText, type BlockCode,
-  APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideParked, decisionProblem, newRun, runCost, separationProblem, type Policy, type RunState, type Viewer,
+  APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideParked, decisionProblem, newRun, runCost, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
 import { projectFrom } from "@starterkit/shared/aidlc/space-roles";
 import { homeSummary, type HomeRun } from "@starterkit/shared/aidlc/home";
@@ -318,7 +318,8 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     const choice = b.gate === "answer" ? "answer" : b.choice, reason = b.gate === "answer" ? "" : b.reason;
     const bound = b.gate === "g1" ? b.version : b.gate === "g2" ? b.sha : undefined;
     const problem = decisionProblem(v, rec.run, b.gate, choice, reason, bound);
-    if (problem) throw new ApiError(b.gate === "g2" && separationProblem(v, rec.run) === problem ? "self_approval" : "invalid_state", words(problem));
+    // PRD 0.78: no separation of duties, so a run's refusal is never self_approval (the approvals module keeps its own).
+    if (problem) throw new ApiError("invalid_state", words(problem));
     // What the card showed, worked out again from the run as it stood before the decision (decision 24); the G2 checks
     // are not on the run yet, so G2 has none (fail closed).
     const recommended = recommend({ gate: b.gate, run: rec.run, checks: null, policy: policyOf(x) })?.choice ?? null;

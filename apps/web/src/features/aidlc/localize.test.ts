@@ -36,6 +36,13 @@ describe("block reasons", () => {
     expect(blockWords(id, { code: "cannotRequest" }).text).toBe("Anda tidak bisa mengirim permintaan: perlu Requester, Product Owner atau Admin.");
     expect(blockWords(en, b)).toEqual({ text: "G1 is decided by a Product Owner. You are viewing as Admin." });
   });
+  it("PRD 0.78: a Member refused at G1 or G2 is told who decides, not a role they may hold", () => {
+    for (const act of ["g1", "g2"] as const) {
+      const b: BlockCode = { code: "needsRole", act, role: act === "g1" ? "Owner" : "Approver", escalated: false };
+      expect(blockWords(en, b).text).toBe("Only the person who sent it, a Product Owner or an Admin decides this.");
+      expect(blockWords(id, b).text).toBe("Hanya pengirimnya, Product Owner, atau Admin yang memutuskan ini.");
+    }
+  });
   it("a time is in WIB, a person is the name the API gave", () => {
     expect(blockWords(id, SAMPLE.alreadyDecided).text).toBe("Sudah diputuskan oleh Dimas, pukul 09:05.");
   });

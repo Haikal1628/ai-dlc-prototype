@@ -130,7 +130,7 @@ function Parts() {
           recommendation={recommend({ gate: "g2", run: runAt({ stage: "verified", verdict: "PASS" }), checks: null })} onDecide={none} />
         <DecisionCard variant="parked" role={a("Approver")} request="Sync invoices from the billing service" happened="The run reached its cost cap before CI finished." full
           recommendation={recommend({ gate: "parked", run: runAt({ stage: "parked", parkCause: "budget" }) })} onDecide={none} />
-        <DecisionCard variant="g2" role={a("Approver")} request="Fix the sort order of done tasks" bound={sha} blocked={blockWords(t, { code: "requestedRun" }).text} onDecide={none} />
+        <DecisionCard variant="g2" role={a("Approver")} request="Fix the sort order of done tasks" bound={sha} blocked={blockWords(t, { code: "needsRole", act: "g2", role: "Approver", escalated: false }).text} onDecide={none} />
         <DecisionCard variant="g1" role={a("Owner")} request="Export the monthly report as CSV" plan={plan} bound={"b".repeat(64)} pending="approve" error={errorWords(t, moved).text} onDecide={none} />
       </div>
       <Section title="Home cards">

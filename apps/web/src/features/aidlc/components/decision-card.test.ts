@@ -261,16 +261,10 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
   });
 });
 
-describe("the Solo developer mark (PRD 0.51)", () => {
-  it("says in words, in both languages, that the requester may decide their own run; nothing without it", async () => {
-    const base: DecisionCardProps = { variant: "g2", role: "Tech Lead", request: "Add a farewell message.", onDecide: none };
-    let el = await mount({ ...base, solo: true });
-    expect(el.querySelector('[data-slot="solo-mark"]')?.textContent).toBe("Solo developer: this project lets the person who asked decide their own run.");
-    await act(async () => root?.unmount());
-    el = await mount({ ...base, solo: true }, "id");
-    expect(el.querySelector('[data-slot="solo-mark"]')?.textContent).toBe("Solo developer: project ini membolehkan peminta memutuskan run-nya sendiri.");
-    await act(async () => root?.unmount());
-    el = await mount(base);
+describe("no Solo developer mark (PRD 0.78: every requester decides their own request)", () => {
+  it("the card never says Solo developer", async () => {
+    const el = await mount({ variant: "g2", role: "Tech Lead", request: "Add a farewell message.", onDecide: none });
     expect(el.querySelector('[data-slot="solo-mark"]')).toBeNull();
+    expect(el.textContent).not.toMatch(/Solo developer/);
   });
 });

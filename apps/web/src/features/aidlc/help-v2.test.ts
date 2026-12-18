@@ -65,9 +65,14 @@ describe("How it works", () => {
     expect(HELP_STEPS).toEqual(["request", "plan", "planApproval", "build", "finalApproval", "testServer", "releaseApproval", "live"]);
     expect(helpSteps(en, "Admin").map((s) => s.name)).toEqual(["Request", "Plan", "Plan approval", "Build and check", "Final approval", "Test server", "Release approval", "Live"]);
   });
-  it("the viewer's own steps are marked: a Member decides their own request too; the release stays with Product Owners and Admins", () => {
+  it("the viewer's own steps are marked: a Member decides their own request, its release included (kontrak-agent-0.79 §1)", () => {
     const mine = (r: "Admin" | "Owner" | "Member") => helpSteps(en, r).filter((s) => s.mine).map((s) => s.key);
-    expect(mine("Member")).toEqual(["request", "planApproval", "finalApproval"]);
+    expect(mine("Member")).toEqual(["request", "planApproval", "finalApproval", "releaseApproval"]);
+    for (const r of ["Admin", "Owner", "Member"] as const) {
+      const who = (k: string) => helpSteps(en, r).find((s) => s.key === k)!.who;
+      expect(who("releaseApproval"), r).toBe(who("planApproval"));
+    }
+    expect(en("hq.often.who.a")).not.toMatch(/release is decided by/);
     expect(mine("Owner")).toEqual(["request", "planApproval", "finalApproval", "releaseApproval"]);
     expect(mine("Admin")).toEqual(["request", "planApproval", "finalApproval", "releaseApproval"]);
     const plan = helpSteps(en, "Member").find((s) => s.key === "planApproval")!;

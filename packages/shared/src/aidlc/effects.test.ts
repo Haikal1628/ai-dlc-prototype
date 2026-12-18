@@ -126,12 +126,10 @@ describe("start: a run made outside the engine", () => {
   });
 });
 
-describe("separationProblem: the G2 separation of duties on its own, so the API answers it as self_approval", () => {
-  it("the requester and the G1 approver are named; another Approver is not", async () => {
+describe("separationProblem after PRD 0.78: separation of duties is gone, so the API never answers self_approval for a run", () => {
+  it("no one is refused, the requester and the G1 approver included", async () => {
     const { separationProblem } = await import("./run");
     const r = verified();
-    expect(separationProblem(v("Rina", "Approver"), r)).toMatch(/You requested this run/);
-    expect(separationProblem(v("Ana", "Approver"), r)).toMatch(/You decided G1/);
-    expect(separationProblem(DIMAS, r)).toBeNull();
+    for (const who of [v("Rina", "Approver"), v("Ana", "Approver"), DIMAS]) expect(separationProblem(who, r)).toBeNull();
   });
 });

@@ -18,7 +18,7 @@ export function helpGlossary(t: T): { key: (typeof HELP_TERMS)[number]; term: st
   const p = people(t);
   return [
     { key: "g1", term: t("help.term.g1"), definition: t("help.def.g1", p) },
-    { key: "g2", term: t("help.term.g2"), definition: t("help.def.g2", p) },
+    { key: "g2", term: t("help.term.g2"), definition: t("help.def.g2") },
     { key: "verifiedPr", term: t("help.term.verifiedPr"), definition: t("help.def.verifiedPr") },
     { key: "verdict", term: t("help.term.verdict"), definition: t("help.def.verdict") },
     { key: "parked", term: t("help.term.parked"), definition: t("help.def.parked") },

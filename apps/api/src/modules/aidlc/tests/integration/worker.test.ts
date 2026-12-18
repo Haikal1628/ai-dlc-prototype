@@ -131,7 +131,7 @@ describe("aidlc.advance", () => {
     const id = await submit(1, "live");
     for (let i = 0; i < 40; i++) if (!(await advanceRun(db, job(id), { live: true, liveAgents: async () => stubAgents() })).more) break;
     const sha = ((await runRow(id)).record as { run: { reviewSha: string } }).run.reviewSha;
-    expect((await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.dimas, body: { gate: "g2", choice: "approve", reason: "", sha } })).status).toBe(200);
+    expect((await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.owen, body: { gate: "g2", choice: "approve", reason: "", sha } })).status).toBe(200);
     const refuse = () => { throw new Error("no agent may be made for an effect"); };
     for (let i = 0; i < 10; i++) if (!(await advanceRun(db, job(id), { live: false, liveAgents: refuse, agents: refuse })).more) break;
     const row = await runRow(id);
@@ -143,7 +143,7 @@ describe("aidlc.advance", () => {
     const id = await submit();
     await drain(id);
     const sha = ((await runRow(id)).record as { run: { reviewSha: string } }).run.reviewSha;
-    expect((await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.dimas, body: { gate: "g2", choice: "approve", reason: "", sha } })).status).toBe(200);
+    expect((await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.owen, body: { gate: "g2", choice: "approve", reason: "", sha } })).status).toBe(200);
     await db.update(aidlcProjects).set({ killedAt: new Date(), killReason: "Paused." }).where(eq(aidlcProjects.id, projectId));
     await advanceRun(db, job(id), { agents: () => stubAgents() });
     expect((await runRow(id)).stage).toBe("parked");
@@ -160,7 +160,7 @@ describe("aidlc.advance", () => {
     const home = engineHome(projectId, 1);
     expect(existsSync(home)).toBe(true);
     const sha = ((await runRow(id)).record as { run: { reviewSha: string } }).run.reviewSha;
-    const decided = await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.dimas, body: { gate: "g2", choice: "approve", reason: "", sha } });
+    const decided = await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.owen, body: { gate: "g2", choice: "approve", reason: "", sha } });
     expect(decided.status).toBe(200);
     await drain(id);
     expect((await runRow(id)).stage).toBe("merged");

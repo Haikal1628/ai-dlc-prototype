@@ -98,11 +98,9 @@ describe("agentsWords (the project header and the Projects list, PRD 0.37)", () 
 });
 
 describe("the Projects list's words (PRD 0.37)", () => {
-  it("below the minimum team says who is missing, by role", () => {
+  it("below the minimum team says a Product Owner is missing (PRD 0.78: the only rule left)", () => {
     expect(gapWords(en, { code: "owner", owners: 0, approvers: 2 })).toBe("Needs a Product Owner");
-    expect(gapWords(en, { code: "approvers", owners: 1, approvers: 1 })).toBe("Needs a second Tech Lead");
-    expect(gapWords(en, { code: "approvers", owners: 1, approvers: 0 })).toBe("Needs two Tech Leads");
-    expect(gapWords(id, { code: "approvers", owners: 1, approvers: 1 })).toBe("Butuh Tech Lead kedua");
+    expect(gapWords(id, { code: "owner", owners: 0, approvers: 0 })).toBe("Butuh Product Owner");
   });
   it("the last finished request: its title and how it ended, with the date", () => {
     const at = formatDate(AT);
@@ -114,10 +112,9 @@ describe("the Projects list's words (PRD 0.37)", () => {
 });
 
 describe("notLiveWords (the warning over the members, PRD 12.4)", () => {
-  const RULE = "New requests can't start in this project. It needs at least 1 Product Owner and 2 Tech Leads, so the person who asked never approves their own work.";
-  it("says the rule, what the project has, what to add, and that running work carries on", () => {
-    expect(notLiveWords(en, { code: "approvers", owners: 1, approvers: 1 })).toBe(`${RULE} It has 1 Tech Lead. Add a second Tech Lead to fix this. Work already running carries on.`);
-    expect(notLiveWords(en, { code: "approvers", owners: 1, approvers: 0 })).toBe(`${RULE} It has no Tech Lead. Add two Tech Leads to fix this. Work already running carries on.`);
+  const RULE = "New requests can't start in this project. It needs at least 1 Product Owner.";
+  it("says the rule, what the project has, what to add, and that running work carries on; no Tech Lead count (PRD 0.78)", () => {
     expect(notLiveWords(en, { code: "owner", owners: 0, approvers: 2 })).toBe(`${RULE} It has no Product Owner. Add a Product Owner to fix this. Work already running carries on.`);
+    expect(notLiveWords(en, { code: "owner", owners: 0, approvers: 0 })).not.toMatch(/Tech Lead|approves their own/);
   });
 });

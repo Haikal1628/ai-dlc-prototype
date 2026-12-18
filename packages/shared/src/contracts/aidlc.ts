@@ -29,7 +29,7 @@ export const AidlcProjectDto = z.object({
   /** Spend caps in USD (DEC-066): the project's own, or the default (`aidlc/caps.ts`). */
   caps: z.object({ runUsd: z.number(), dayUsd: z.number() }),
   killed: z.object({ at: z.string(), by: z.uuid().nullable(), reason: z.string() }).nullable(),
-  /** Why the project may not run (PRD 4.3: at least one Owner and two Approvers), with the counts; null: it may. */
+  /** Why the project may not run (PRD 0.78: at least one Product Owner), with the counts; null: it may. */
   notLive: z.object({ code: z.enum(["owner", "approvers"]), owners: z.int(), approvers: z.int() }).nullable(),
   /** The project's own triage settings (null: the default below) and the org policy's values. */
   settings: z.object({ highRiskPaths: z.array(z.string()).nullable(), lightMaxFiles: z.int().nullable(), lightMaxLines: z.int().nullable() }),

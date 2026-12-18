@@ -169,13 +169,13 @@ describe("flow: A1 scenarios (PRD 11.4)", () => {
     expect(later.log.filter((e) => /escalat/i.test(e.title))).toHaveLength(1);
   });
 
-  it("A1-10 the requester switched to Approver cannot approve G2, and is told why", () => {
+  it("A1-10 (PRD 0.78) the requester approves G2 of their own run; another Approver may too in the simulation", () => {
     const s = sent(LIGHT);
     let w = s.w, now = s.now;
     for (let i = 0; i < 20 && run(w, s.id).stage !== "verified"; i++) { const r = run(w, s.id); now = r.at + DUR[r.stage]!; w = tick(w, now); }
     const self = as(w, "Rina", "Approver");
-    expect(blockReason(self, run(w, s.id), "g2")).toMatch(/requested this run/i);
-    expect(decideG2(self, s.id, "approve", "", now + 1)).toBeNull();
+    expect(blockReason(self, run(w, s.id), "g2")).toBeNull();
+    expect(decideG2(self, s.id, "approve", "", now + 1)).not.toBeNull();
     expect(blockReason(as(w, "Dimas", "Approver"), run(w, s.id), "g2")).toBeNull();
   });
 
@@ -196,19 +196,19 @@ describe("flow: A1 scenarios (PRD 11.4)", () => {
 
 describe("flow: who decides", () => {
   const atG1 = () => { const s = sent(FULL); return drive(s.w, s.id, s.now, "g1"); };
-  it("G1 is decided only by an Owner", () => {
+  it("G1 is decided by the requester, a Product Owner or an Admin (PRD 0.78); not by another Approver", () => {
     const { w, r, now } = atG1();
     expect(blockReason(as(w, "Dimas", "Approver"), r, "g1")).toMatch(/Owner/);
-    expect(blockReason(as(w, "Dimas", "Admin"), r, "g1")).toMatch(/Owner/);
+    expect(blockReason(as(w, "Dimas", "Admin"), r, "g1")).toBeNull();
     expect(decideG1(as(w, "Dimas", "Approver"), r.id, "approve", "", now)).toBeNull();
     expect(blockReason(as(w, "Rina", "Owner"), r, "g1")).toBeNull();
   });
-  it("G2 is decided only by an Approver; an Admin is not one", () => {
+  it("G2 is decided by a Product Owner or an Admin too (PRD 0.78)", () => {
     const s = sent(LIGHT);
     let w = s.w;
     for (let i = 0; i < 20 && run(w, s.id).stage !== "verified"; i++) { const r = run(w, s.id); w = tick(w, r.at + DUR[r.stage]!); }
-    expect(blockReason(as(w, "Dimas", "Owner"), run(w, s.id), "g2")).toMatch(/Approver/);
-    expect(blockReason(as(w, "Dimas", "Admin"), run(w, s.id), "g2")).toMatch(/Approver/);
+    expect(blockReason(as(w, "Dimas", "Owner"), run(w, s.id), "g2")).toBeNull();
+    expect(blockReason(as(w, "Dimas", "Admin"), run(w, s.id), "g2")).toBeNull();
   });
   it("a decision on a run that is not at that gate is refused", () => {
     const { w, id } = sent(FULL);
@@ -293,13 +293,12 @@ describe("flow: who decides a parked run follows its cause (design review, 2026-
   it("an Approver's rework request past the limit parks the run with that cause", () => {
     const s = sent(LIGHT);
     let w = s.w, now = s.now;
-    // Whoever asks for a rework directs the code and leaves the G2 pool, so each request needs another Approver; with a rework
-    // limit of 1, Dimas uses it and Eko's request parks the run.
+    // PRD 0.78: asking for a rework no longer takes Dimas out of the pool, so he asks twice; with a rework limit of 1, his
+    // second request parks the run.
     const p = { ...POLICY, rework: 1 };
-    for (const who of ["Dimas", "Eko"] as const) {
+    for (const who of ["Dimas", "Dimas"] as const) {
       for (let i = 0; i < 20 && run(w, s.id).stage !== "verified"; i++) { const r = run(w, s.id); now = r.at + DUR[r.stage]!; w = tick(w, now); }
       now += 1000;
-      expect(decideG2(as(w, "Dimas", "Approver"), s.id, "rework", "Again", now, p) === null).toBe(who === "Eko");
       w = ok(decideG2(as(w, who, "Approver"), s.id, "rework", "Rename it", now, p));
     }
     const r = run(w, s.id);

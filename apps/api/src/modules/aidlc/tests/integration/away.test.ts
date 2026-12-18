@@ -1,5 +1,5 @@
 // PRD 4.4: a member marks themselves away and lends their own roles for the period. The lent role decides like the
-// lender's, with separation of duties checked on the person who acts; it ends with the period or early on request.
+// lender's (PRD 0.78: a lent Product Owner role decides anyone's request); it ends with the period or early on request.
 import { beforeEach, describe, expect, it } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { buildReady, ciResult, decideG1, effectApplied, intakeDone, planReady, qaResult, triaged, withBaseline, withReviewSha, type RunState } from "@starterkit/shared/aidlc/run";
@@ -56,24 +56,24 @@ describe("away and delegation (PRD 4.4)", () => {
   it("a member marks themselves away and lends a role; the delegate decides G2 with it; recorded", async () => {
     const g2 = await place(1, verified);
     expect((await decide("obi", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(403);
-    const r = await away("dimas", { ...period(-1), delegations: [{ role: "Approver", to: f.ids.obi }] });
+    const r = await away("owen", { ...period(-1), delegations: [{ role: "Owner", to: f.ids.obi }] });
     expect(r.status).toBe(201);
-    expect(await json(r)).toMatchObject({ userId: f.ids.dimas, name: "Dimas", endedEarlyAt: null, delegations: [{ role: "Approver", to: f.ids.obi, toName: "Obi" }] });
+    expect(await json(r)).toMatchObject({ userId: f.ids.owen, name: "Owen", endedEarlyAt: null, delegations: [{ role: "Owner", to: f.ids.obi, toName: "Obi" }] });
     expect(await actions("aidlc.away_set")).toBe(1);
     expect((await decide("obi", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
   });
 
   it("the away member stays in the pool and may still decide", async () => {
     const g2 = await place(1, verified);
-    expect((await away("dimas", { ...period(-1), delegations: [] })).status).toBe(201);
-    expect((await decide("dimas", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
+    expect((await away("owen", { ...period(-1), delegations: [] })).status).toBe(201);
+    expect((await decide("owen", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
   });
 
-  it("separation of duties holds for the delegate: the requester cannot decide G2 with a lent Approver role", async () => {
+  it("PRD 0.78: a lent Approver role decides no one else's request; the requester decides their own without one", async () => {
     const g2 = await place(1, verified, { requester: f.ids.rina });
-    expect((await away("dimas", { ...period(-1), delegations: [{ role: "Approver", to: f.ids.rina }] })).status).toBe(201);
-    const r = await decide("rina", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA });
-    expect([r.status, (await json(r)).error.code]).toEqual([409, "self_approval"]);
+    expect((await away("dimas", { ...period(-1), delegations: [{ role: "Approver", to: f.ids.obi }] })).status).toBe(201);
+    expect((await decide("obi", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(403);
+    expect((await decide("rina", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
   });
 
   it("refuses a bad period, an overlap, a role not one's own, a role the delegate holds, a non-member delegate and a lent-on role, writing nothing", async () => {
