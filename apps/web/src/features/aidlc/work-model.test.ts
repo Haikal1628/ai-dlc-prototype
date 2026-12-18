@@ -129,4 +129,14 @@ describe("workStatus: the status bar from the agent's own events", () => {
     expect(workStatus(events, "Builder")).toEqual({ startedAt: T + 1000, ms: 60_000, cost: 0.42, headline: "Code and self-tests pushed", lastAt: T + 4000 });
     expect(workStatus([], "Builder")).toBeNull();
   });
+
+  it("Cost so far is the run's total, every role's events, the same number as the G2 card (Alvien, run 2: $0.02 vs $0.04)", () => {
+    seq = 0;
+    const events = [
+      ev({ actor: "Planner", kind: "step", title: "Plan ready", cost: 0.015 }),
+      ev({ actor: "Builder", kind: "step", title: "Code and self-tests pushed", cost: 0.02 }),
+      ev({ actor: "QA", kind: "step", title: "QA passed", cost: 0.005 }),
+    ];
+    expect(workStatus(events, "Builder")?.cost).toBeCloseTo(0.04);
+  });
 });

@@ -31,7 +31,7 @@ import { decisionBody, deskActor, gateOf, overCap, pendingKey, personName, usdTe
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { useNow } from "./store";
 import { useAidlcActivity } from "./use-activity";
-import { useAidlcActions, useAidlcProject, useAidlcRun, useAidlcRunPlace } from "./use-aidlc";
+import { useAidlcActions, useAidlcLive, useAidlcProject, useAidlcRun, useAidlcRunPlace } from "./use-aidlc";
 
 const HOME = "/aidlc";
 const VARIANT: Record<Gate, DecisionVariant> = { g1: "g1", g2: "g2", answer: "question", parked: "parked" };
@@ -91,6 +91,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const pathname = usePathname();
   const search = useSearchParams();
   const q = useAidlcRun(space, id);
+  useAidlcLive(space);
   const project = useAidlcProject(space);
   const actions = useAidlcActions(space);
   const [sending, setSending] = useState<string | null>(null);

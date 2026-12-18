@@ -1,12 +1,13 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AidlcAwayBody, AidlcAwayDto, AidlcDecisionBody, AidlcEventDto, AidlcProjectDto, AidlcProjectPlaceDto, AidlcRequestRowDto, AidlcRunDetailDto, AidlcRunPlaceDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
 import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import type { Page } from "@starterkit/shared/contracts/common";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
 import { AIDLC_KEY, aidlcAway, aidlcBoardColumn, aidlcEvents, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWorkingNow, spaceMemberFaces } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
+import { connectAidlcRuns } from "./live-runs";
 import { errorWords, homeWords, runWords, type Words } from "./localize";
 import { useAidlcHomeData } from "./use-aidlc-home";
 
@@ -89,6 +90,15 @@ export function useAidlcRun(space: string, id: string) {
   const q = useQuery({ queryKey: key, queryFn: () => api<AidlcRunDetailDto>(url), retry: retryUnlessNotFound });
   const words = useMemo(() => (q.data ? runWords(t, q.data) : null), [t, q.data]);
   return { ...q, words };
+}
+
+/**
+ * Follows one space's runs while the page is open (PRD 12.11: See the work updates on its own): each changed run the
+ * stream names refreshes the AI-DLC reads on screen, through their normal permission-checked GETs.
+ */
+export function useAidlcLive(space: string) {
+  const qc = useQueryClient();
+  useEffect(() => connectAidlcRuns(space, () => { void qc.invalidateQueries({ queryKey: AIDLC_KEY }); }), [qc, space]);
 }
 
 /** A run's events in log order, 100 a page. */

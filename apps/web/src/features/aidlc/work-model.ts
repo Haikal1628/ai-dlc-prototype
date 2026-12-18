@@ -100,7 +100,10 @@ export function workSummary(events: readonly RunEvent[], actor: Actor, live: boo
 }
 
 export type WorkStatus = { startedAt: number; ms: number; cost: number; headline: string | null; lastAt: number };
-/** The status bar: when the agent started, the time and cost of its own events, its latest step, its last event. */
+/**
+ * The status bar: when the agent started, the time of its own events, its latest step, its last event, and the cost so
+ * far of the whole run (every role's events: the same number as the G2 card).
+ */
 export function workStatus(events: readonly RunEvent[], actor: Actor): WorkStatus | null {
   const own = events.filter((e) => e.actor === actor);
   if (!own.length) return null;
@@ -108,7 +111,7 @@ export function workStatus(events: readonly RunEvent[], actor: Actor): WorkStatu
   return {
     startedAt: own[0]!.at,
     ms: own.reduce((n, e) => n + (e.ms ?? 0), 0),
-    cost: own.reduce((n, e) => n + (e.cost ?? 0), 0),
+    cost: events.reduce((n, e) => n + (e.cost ?? 0), 0),
     headline: steps.at(-1)?.title ?? null,
     lastAt: own.at(-1)!.at,
   };

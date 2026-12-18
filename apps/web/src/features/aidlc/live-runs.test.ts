@@ -1,0 +1,57 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { connectAidlcRuns } from "./live-runs";
+
+/** The page follows a run while agents work (PRD 12.11: See the work updates on its own). */
+class Source extends EventTarget {
+  static all: Source[] = [];
+  closed = false;
+  onerror: (() => void) | null = null;
+  constructor(readonly url: string) { super(); Source.all.push(this); }
+  close() { this.closed = true; }
+}
+const SPACE = "01a2870c-91bc-73c0-b34b-e5d6a6d9c295";
+const frame = (type: string, data: unknown = {}) => new MessageEvent(type, { data: JSON.stringify(data) });
+let stop: (() => void) | undefined;
+beforeEach(() => {
+  vi.useFakeTimers(); Source.all = [];
+  vi.stubGlobal("EventSource", Source);
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+});
+afterEach(() => { stop?.(); stop = undefined; vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it("opens the space's run stream on its exact path and refreshes once per burst of changed runs, never polling", async () => {
+  const refresh = vi.fn(); stop = connectAidlcRuns(SPACE, refresh);
+  expect(Source.all[0]!.url).toBe(`/api/spaces/${SPACE}/aidlc/stream`);
+  Source.all[0]!.dispatchEvent(frame("run", { id: "r1", seq: 4 }));
+  Source.all[0]!.dispatchEvent(frame("run", { id: "r1", seq: 5 }));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(Source.all).toHaveLength(1);
+});
+
+it("a sync frame (after a reconnect) refreshes too; an error reconnects with backoff; cleanup closes it", async () => {
+  const refresh = vi.fn(); stop = connectAidlcRuns(SPACE, refresh);
+  Source.all[0]!.onerror!();
+  expect(Source.all[0]!.closed).toBe(true);
+  await vi.advanceTimersByTimeAsync(1600);
+  expect(Source.all).toHaveLength(2);
+  Source.all[1]!.dispatchEvent(frame("sync"));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(refresh).toHaveBeenCalled();
+  stop(); stop = undefined;
+  expect(Source.all[1]!.closed).toBe(true);
+});
+
+it("the session or the access ended: it stops and refreshes once, so the page shows why", async () => {
+  const refresh = vi.fn(); stop = connectAidlcRuns(SPACE, refresh);
+  Source.all[0]!.dispatchEvent(frame("access-ended"));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(Source.all[0]!.closed).toBe(true);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(Source.all).toHaveLength(1);
+});
