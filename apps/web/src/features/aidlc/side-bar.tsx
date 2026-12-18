@@ -11,7 +11,8 @@ import { openPalette } from "@/components/shell/command-palette";
 import { HelpPanel } from "./components/help-panel";
 import { helpRole } from "./help-v2";
 import { useT } from "./i18n/lang";
-import { barMode, nowCounts } from "./top-bar-model";
+import { barMode, held, nowCounts } from "./top-bar-model";
+import { KillRow } from "./kill-row";
 import { useBar } from "./top-bar";
 import { useAidlcHomeData } from "./use-aidlc-home";
 import { DOT_FILL } from "./dot-tone";
@@ -90,16 +91,20 @@ export function AidlcSideExtra() {
   // NOW in the picker's scope: one project's own summary, else everyone's (the bar's own query, shared).
   const now = nowCounts(useAidlcHomeData(selected ?? undefined).data);
   const page = path.match(/^\/aidlc\/projects\/([0-9a-f-]{36})/i)?.[1] ?? null;
+  // While AI is stopped in the whole scope, Running reads Held with a grey dot (PRD 0.84), for everyone.
+  const hold = held(projects, selected);
+  const word = (k: "running" | "queued" | "paused") => t(k === "running" && hold ? "side.held" : `side.${k}`);
   return (
     <>
       <Group id="now" label={t("side.now")}>
         {(["running", "queued", "paused"] as const).map((k) => (
-          <Link key={k} href={NOW_HREF[k]} data-slot={`now-${k}`} aria-label={t("side.nowLabel", { label: t(`side.${k}`), n: now ? now[k] : "" })} className={cn(ROW, wide(ROW_WIDE))}>
-            <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center"><span className={cn("size-2 rounded-full", DOT[k])} /></span>
-            <span className={cn("hidden min-w-0 flex-1 truncate", wide("xl:inline"))}>{t(`side.${k}`)}</span>
+          <Link key={k} href={NOW_HREF[k]} data-slot={`now-${k}`} aria-label={t("side.nowLabel", { label: word(k), n: now ? now[k] : "" })} className={cn(ROW, wide(ROW_WIDE))}>
+            <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center"><span className={cn("size-2 rounded-full", k === "running" && hold ? "bg-fg-3" : DOT[k])} /></span>
+            <span className={cn("hidden min-w-0 flex-1 truncate", wide("xl:inline"))}>{word(k)}</span>
             <span aria-hidden="true" className={cn("hidden text-caption text-fg-3 tabular-nums", wide("xl:inline"))}>{now ? now[k] : ""}</span>
           </Link>
         ))}
+        <KillRow />
       </Group>
       {projects.length > 0 && (
         <Group id="projects" label={t("side.projects")}>

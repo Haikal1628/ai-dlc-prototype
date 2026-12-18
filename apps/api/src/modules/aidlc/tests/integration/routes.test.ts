@@ -114,9 +114,30 @@ describe("project", () => {
     ]);
   });
 
+  it("the kill switch (PRD 0.84): aidlc.kill, so only the Product Owner and the Admin; anyone else 403 before the project is read", async () => {
+    // No project yet: a role without aidlc.kill is 403, not 404 (the guard runs before any read).
+    for (const who of ["rina", "dimas", "obi", "mira"] as const) {
+      expect((await call("POST", `${f.base}/project/kill`, { token: f.token[who], body: { on: true, reason: "Stop" } })).status, who).toBe(403);
+    }
+    expect((await call("POST", `${f.base}/project/kill`, { token: f.token.owen, body: { on: true, reason: "Stop" } })).status).toBe(404);
+    await create();
+    for (const who of ["rina", "dimas", "obi", "mira"] as const) {
+      expect((await call("POST", `${f.base}/project/kill`, { token: f.token[who], body: { on: true, reason: "Stop" } })).status, who).toBe(403);
+    }
+    const on = await call("POST", `${f.base}/project/kill`, { token: f.token.owen, body: { on: true, reason: "Wrong database in the test settings." } });
+    expect(await on.json()).toMatchObject({ killed: { by: f.ids.owen, reason: "Wrong database in the test settings." } });
+    expect((await call("PATCH", `${f.base}/project`, { token: f.token.owen, body: { slaHours: 8 } })).status).toBe(403);
+    const off = await call("POST", `${f.base}/project/kill`, { token: f.token.owen, body: { on: false, reason: "Settings fixed." } });
+    expect(await off.json()).toMatchObject({ killed: null });
+    const entries = await db.select({ action: activity.action, after: activity.after }).from(activity).where(eq(activity.targetType, "aidlc_project")).orderBy(activity.at);
+    expect(entries.filter((e) => e.action.startsWith("aidlc.kill"))).toEqual([
+      { action: "aidlc.kill", after: { reason: "Wrong database in the test settings." } },
+      { action: "aidlc.kill_lift", after: { reason: "Settings fixed." } },
+    ]);
+  });
+
   it("the kill switch: the project Admin turns it on and off with a reason, each recorded once", async () => {
     await create();
-    expect((await call("POST", `${f.base}/project/kill`, { token: f.token.owen, body: { on: true, reason: "Stop" } })).status).toBe(403);
     expect((await call("POST", `${f.base}/project/kill`, { token: f.token.ana, body: { on: true, reason: "" } })).status).toBe(400);
     const on = await call("POST", `${f.base}/project/kill`, { token: f.token.ana, body: { on: true, reason: "Agents edited the wrong files." } });
     expect(await on.json()).toMatchObject({ killed: { by: f.ids.ana, reason: "Agents edited the wrong files." } });

@@ -10,7 +10,6 @@ import { LoadingShape } from "@/components/route-skeleton";
 import { PageHeader } from "@/components/shell/page-header";
 import { isNotFound } from "@/lib/client/api";
 import { statusTone } from "@/lib/shared/categories";
-import { KillSwitchBanner } from "./components/banners";
 import { DataSourceLabel } from "./components/status";
 import { useT } from "./i18n/lang";
 import { NewRequest } from "./top-bar";
@@ -89,7 +88,6 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
   const tabHref = (to: ProjectTab) => (to === "runs" ? pathname : `${pathname}?tab=${to}`);
   const setView = (v: "table" | "board") => router.replace(v === "board" ? `${pathname}?view=board` : pathname, { scroll: false });
   const people = faces.data?.items ?? [];
-  const killer = p.killed ? people.find((m) => m.userId === p.killed!.by)?.name ?? t("projectPage.anAdmin") : "";
   const tabs: ProjectTab[] = manage ? ["runs", "members", "settings"] : ["runs", "members"];
 
   return (
@@ -114,7 +112,6 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
           {/* Sidebar v4 (design, 18 Dec): New request on the project page too, with this project picked. */}
           <NewRequest />
         </>} />
-      {p.killed && <KillSwitchBanner by={killer} reason={p.killed.reason} />}
       {p.notLive && (
         <Notice tone="warn">{t("projectPage.notLive.owner", { owners: p.notLive.owners })}</Notice>
       )}

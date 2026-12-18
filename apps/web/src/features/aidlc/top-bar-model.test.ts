@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { barMode, cardRole, nowCounts, picked, stopped, type BarProject } from "./top-bar-model";
+import { barMode, cardRole, held, killRow, nowCounts, picked, stopLines, type BarProject } from "./top-bar-model";
 
 const A = "01a28217-1011-7507-86f1-57993128176c", B = "01a28217-1011-7507-86f1-57993128176d";
-const p = (id: string, o: Partial<BarProject> = {}): BarProject => ({ id, name: id === A ? "Tasks app" : "Invoice portal", roles: [], live: false, kill: null, ...o });
+const p = (id: string, o: Partial<BarProject> = {}): BarProject => ({ id, name: id === A ? "Tasks app" : "Invoice portal", roles: [], live: false, kill: null, running: 0, ...o });
 
 describe("the AI-DLC top bar (PRD 12.4 Bar atas)", () => {
   it("picker: the remembered project while the viewer still has it, else All projects", () => {
@@ -17,17 +17,6 @@ describe("the AI-DLC top bar (PRD 12.4 Bar atas)", () => {
     expect(barMode([p(A), p(B, { live: true })], null)).toBe("live");
     expect(barMode([p(A), p(B)], null)).toBe("practice");
     expect(barMode([], null)).toBe("practice");
-  });
-
-  it("kill switch banner: the stopped projects in the picker's scope, by name, with who and when", () => {
-    const kill = { at: "2026-12-17T07:02:00.000Z", byName: "Rina Hartono" };
-    const list = [p(A, { kill }), p(B)];
-    expect(stopped(list, null)).toEqual([{ id: A, name: "Tasks app", ...kill }]);
-    expect(stopped(list, B)).toEqual([]);
-    expect(stopped(list, A)).toHaveLength(1);
-    // Less text (PRD 0.57): on that project's own page its banner (with the reason) says it; the bar leaves it out.
-    expect(stopped(list, null, A)).toEqual([]);
-    expect(stopped(list, null, B)).toHaveLength(1);
   });
 
   it("name card: the viewer's highest AI-DLC role across their projects, else none (the account's own roles show then)", () => {
@@ -51,5 +40,36 @@ describe("Sidebar v4 NOW (PRD 0.83)", () => {
     const tiles = { runningByStage: { building: 2, qa: 1 }, waitingOnPeople: 3, parked: 1 };
     expect(nowCounts({ tiles, runs: { queued: 2 } })).toEqual({ running: 6, queued: 2, paused: 1 });
     expect(nowCounts(undefined)).toBeNull();
+  });
+});
+
+describe("the kill switch row in the sidebar (PRD 0.84)", () => {
+  const k = (by: string, reason: string, at = "2026-12-18T12:52:00.000Z") => ({ at, byName: by, reason });
+  it("an Admin with All projects stops every project they administer; the impact counts their running runs", () => {
+    const r = killRow([p(A, { roles: ["Admin"], running: 2 }), p(B, { roles: ["Admin"], running: 1 }), p("c", { roles: ["Owner"], running: 4 })], null);
+    expect(r).toEqual({ scope: "all", name: null, targets: [A, B], stopped: [], running: 3, held: false });
+  });
+  it("a Product Owner sees it only when the picker names a project they own; a Member, Approver or Observer never", () => {
+    expect(killRow([p(A, { roles: ["Owner"] })], null)).toBeNull();
+    expect(killRow([p(A, { roles: ["Owner"], running: 1 })], A)).toEqual({ scope: "project", name: "Tasks app", targets: [A], stopped: [], running: 1, held: false });
+    for (const role of ["Requester", "Approver", "Observer"]) expect(killRow([p(A, { roles: [role] })], A)).toBeNull();
+  });
+  it("once every target is stopped the row turns into AI stopped (held); a partial stop still offers Stop AI", () => {
+    const one = killRow([p(A, { roles: ["Admin"], kill: k("Ana", "x") }), p(B, { roles: ["Admin"] })], null)!;
+    expect([one.held, one.stopped]).toEqual([false, [A]]);
+    const all = killRow([p(A, { roles: ["Admin"], kill: k("Ana", "x") }), p(B, { roles: ["Admin"], kill: k("Ana", "x") })], null)!;
+    expect([all.held, all.stopped]).toEqual([true, [A, B]]);
+  });
+  it("NOW reads Held, for everyone, while every project in the picker's scope is stopped", () => {
+    const s = { at: "2026-12-18T12:52:00.000Z", byName: "Ana", reason: "x" };
+    expect(held([p(A, { kill: s }), p(B)], null)).toBe(false);
+    expect(held([p(A, { kill: s }), p(B, { kill: s })], null)).toBe(true);
+    expect(held([p(A, { kill: s }), p(B)], A)).toBe(true);
+    expect(held([], null)).toBe(false);
+  });
+  it("the thin line: one per stop (same person, reason and minute fold together), in the picker's scope, for everyone", () => {
+    const lines = stopLines([p(A, { kill: k("Ana", "Wrong database") }), p(B, { kill: k("Ana", "Wrong database", "2026-12-18T12:52:30.000Z") }), p("c", { kill: k("Eko", "Cost") })], null);
+    expect(lines).toEqual([{ byName: "Ana", at: "2026-12-18T12:52:00.000Z", reason: "Wrong database", projects: [A, B] }, { byName: "Eko", at: "2026-12-18T12:52:00.000Z", reason: "Cost", projects: ["c"] }]);
+    expect(stopLines([p(A, { kill: k("Ana", "x") }), p(B)], B)).toEqual([]);
   });
 });

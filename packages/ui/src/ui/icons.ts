@@ -137,6 +137,7 @@ export {
   SourceCodeIcon as RoleEngineerIcon, // Software Engineer: </>
   SecurityCheckIcon as RoleSecurityIcon, // Security Engineer: a shield
   CheckListIcon as RoleQaIcon, // QA Engineer: a checklist
+  PowerIcon as StopAiIcon, // the AI-DLC kill switch row in the sidebar (PRD 0.84): stop AI, AI stopped
 } from "@hugeicons/core-free-icons";
 
 /*

@@ -288,6 +288,13 @@
       "when": 1797483436246,
       "tag": "0040_aidlc_away_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797612090091,
+      "tag": "0041_aidlc_kill",
+      "breakpoints": true
     }
   ]
 }

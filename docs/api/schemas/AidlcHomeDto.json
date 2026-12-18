@@ -465,11 +465,15 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "reason": {
+                    "type": "string"
                   }
                 },
                 "required": [
                   "at",
-                  "byName"
+                  "byName",
+                  "reason"
                 ],
                 "additionalProperties": false
               },

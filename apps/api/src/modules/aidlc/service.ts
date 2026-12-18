@@ -64,12 +64,12 @@ const target = (x: Project) => ({ type: "aidlc_project", id: x.id, label: x.name
 
 /**
  * The actor of a settings change, read inside the transaction (AGENTS §12): a live session, `aidlc.manage` in this space
- * now (a role removed meanwhile counts), a space that is not archived.
+ * now (a role removed meanwhile counts), a space that is not archived. The kill switch asks `aidlc.kill` (PRD 0.84).
  */
-async function manager(tx: InTx, ctx: Ctx): Promise<Ctx> {
+async function manager(tx: InTx, ctx: Ctx, perm: "aidlc.manage" | "aidlc.kill" = "aidlc.manage"): Promise<Ctx> {
   const actor = await currentMutationActor(tx, ctx, null, "request");
   const access = actor.user.roles.includes(SUPERADMIN_ROLE) ? await fullSpaceAccess(tx) : await spaceAccessOf(tx, actor.user.id, ctx.space!.id);
-  if (!access.can.has("aidlc.manage")) throw new ApiError("forbidden");
+  if (!access.can.has(perm)) throw new ApiError("forbidden");
   if (await isSpaceArchived(tx, ctx.space!.id)) throw new ApiError("space_archived");
   return actor;
 }
@@ -124,7 +124,7 @@ export function updateProject(ctx: Ctx, b: UpdateAidlcProjectBody) {
 /** The kill switch (PRD §4.3): on, no agent step runs and no run starts in this project until the Admin turns it off. */
 export function setKillSwitch(ctx: Ctx, b: KillSwitchBody) {
   return inSpace(ctx, async (tx) => {
-    const actor = await manager(tx, ctx);
+    const actor = await manager(tx, ctx, "aidlc.kill");
     const x = await projectRow(tx, ctx.space!.id, true);
     if (Boolean(x.killedAt) === b.on) return dto(tx, x);
     const set = b.on ? { killedAt: new Date(), killedBy: actor.user.id, killReason: b.reason } : { killedAt: null, killedBy: null, killReason: null };
@@ -452,7 +452,7 @@ function listProjects(projects: readonly Project[], members: readonly TeamRow[])
     for (const m of members.filter((m) => m.spaceId === x.spaceId)) keys.set(m.userId, [...(keys.get(m.userId) ?? []), m.role]);
     const project = projectFrom([...keys].map(([userId, roles]) => ({ userId, roles })));
     return { id: x.id, spaceId: x.spaceId, name: x.name, project, killed: Boolean(x.killedAt), caps: capsOf(x), live: x.live,
-      kill: x.killedAt ? { at: iso(x.killedAt), by: x.killedBy } : null, slaHours: x.slaHours };
+      kill: x.killedAt ? { at: iso(x.killedAt), by: x.killedBy, reason: x.killReason ?? "" } : null, slaHours: x.slaHours };
   });
 }
 

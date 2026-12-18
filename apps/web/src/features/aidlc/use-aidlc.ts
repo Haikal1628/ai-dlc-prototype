@@ -1,7 +1,7 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { AidlcAwayBody, AidlcAwayDto, AidlcDecisionBody, AidlcEventDto, AidlcProjectDto, AidlcProjectPlaceDto, AidlcRequestRowDto, AidlcRunDetailDto, AidlcRunPlaceDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcAwayBody, AidlcAwayDto, AidlcDecisionBody, AidlcEventDto, AidlcProjectDto, AidlcProjectPlaceDto, AidlcRequestRowDto, AidlcRunDetailDto, AidlcRunPlaceDto, KillSwitchBody, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
 import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import type { Page } from "@starterkit/shared/contracts/common";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
@@ -75,6 +75,20 @@ export function useAidlcAwayActions(space: string) {
     await qc.invalidateQueries({ queryKey: AIDLC_KEY });
   }, [qc, space]);
   return { mark, end };
+}
+
+/**
+ * The sidebar's kill switch (PRD 0.84): stop or turn on AI in each listed project's space, one call per project (the
+ * organisation switch does not exist yet, decision 30), then every AI-DLC read refreshes. Answers how many failed.
+ */
+export function useAidlcKill() {
+  const qc = useQueryClient();
+  return useCallback(async (spaces: readonly string[], body: KillSwitchBody) => {
+    const out = await Promise.allSettled(spaces.map((space) =>
+      api<AidlcProjectDto>(`/api/spaces/${encodeURIComponent(space)}/aidlc/project/kill`, { method: "POST", body: JSON.stringify(body) })));
+    await qc.invalidateQueries({ queryKey: AIDLC_KEY });
+    return { failed: out.filter((r) => r.status === "rejected").length, first: out.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined };
+  }, [qc]);
 }
 
 /** Where a run lives (its space), for the run page's address (PRD 12.4). A 404 is final: unknown, or not the caller's to see. */

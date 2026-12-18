@@ -196,8 +196,8 @@ export const AidlcHomeDto = z.object({
   }),
   projects: z.array(z.object({
     id: z.uuid(), spaceId: z.uuid(), name: z.string(), roles: z.array(z.string()), running: z.int(), waiting: z.int(), killed: z.boolean(),
-    /** The top bar (PRD 12.4): real agents or practice data, and who turned the kill switch on and when (null while off). */
-    live: z.boolean(), kill: z.object({ at: z.string(), byName: z.string().nullable() }).nullable(),
+    /** The top bar (PRD 12.4): real agents or practice data, who turned the kill switch on, when and why (null while off; the reason feeds the thin stop line, PRD 0.84). */
+    live: z.boolean(), kill: z.object({ at: z.string(), byName: z.string().nullable(), reason: z.string() }).nullable(),
     idle: z.boolean(), overDayCap: z.boolean(),
     lastFinished: z.object({ number: z.int(), title: z.string(), stage: z.string(), at: z.number() }).nullable(),
     /** The Projects list (PRD 0.37): the members' display names (the first five by name) and how many there are. */

@@ -4,8 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { BlockedButton, CountBadge, Notice } from "@starterkit/ui/ds";
-import { formatDateTime } from "@starterkit/ui/lib/format";
+import { BlockedButton, CountBadge } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { AddIcon, AlertsIcon, FolderIcon, TimeIcon } from "@starterkit/ui/ui/icons";
@@ -16,7 +15,7 @@ import { ageWords, durText } from "./components/dur-text";
 import { MetaItem, MetaRow } from "./components/meta";
 import { useT } from "./i18n/lang";
 import { canRequest, defaultProject } from "./new-request-model";
-import { cardRole, decisionHref, newRequestBlock, picked, stopped } from "./top-bar-model";
+import { cardRole, decisionHref, newRequestBlock, picked } from "./top-bar-model";
 import { useAidlcHomeData } from "./use-aidlc-home";
 import { withFrom } from "@/lib/shared/back-list";
 
@@ -125,25 +124,6 @@ export function RequestsBadge() {
 export function ProjectsBadge() {
   const n = useBar().projects.length;
   return n ? <span aria-hidden="true" className="text-caption text-fg-3 tabular">{n}</span> : null;
-}
-
-/** The kill switch banner under the bar (PRD 12.4): the stopped projects in the picker's scope, who turned it on, when. */
-export function KillBanner() {
-  const t = useT();
-  const { projects, selected } = useBar();
-  const page = usePathname().match(/^\/aidlc\/projects\/([0-9a-f-]{36})/i)?.[1] ?? null;
-  const list = stopped(projects, selected, page);
-  if (!list.length) return null;
-  return (
-    <div data-slot="kill-banner" className="grid gap-2 border-b border-line px-6 py-2">
-      {list.map((k) => (
-        <Notice key={k.id} tone="error">
-          <strong className="font-medium">{t("bar.kill.title", { name: k.name })}</strong>{" "}
-          {t(k.byName ? "bar.kill.by" : "bar.kill.bySystem", { name: k.byName ?? "", time: formatDateTime(Date.parse(k.at)) })}
-        </Notice>
-      ))}
-    </div>
-  );
 }
 
 /** The role on the sidebar's name card: the viewer's highest AI-DLC role, else their account's own roles. */

@@ -2,7 +2,7 @@
  * The AI-DLC top bar (PRD 12.4 "Bar atas"), pure: which project the picker shows, the mode beside the bell, the kill
  * switch banners and the role on the sidebar's name card, all from Home's project rows (one source with the badge).
  */
-export interface BarProject { id: string; name: string; roles: readonly string[]; live: boolean; kill: { at: string; byName: string | null } | null }
+export interface BarProject { id: string; name: string; roles: readonly string[]; live: boolean; kill: { at: string; byName: string | null; reason?: string } | null; running?: number }
 
 /** The Decision card of a run (the bell's rows and Home's cards). */
 export const decisionHref = (runId: string) => `/aidlc/requests/${encodeURIComponent(runId)}#decision`;
@@ -18,11 +18,45 @@ export function barMode(projects: readonly BarProject[], selected: string | null
 }
 
 /**
- * The projects in the picker's scope whose kill switch is on, with who turned it on and when. The project whose own page
- * is open is left out: that page's banner says it with the reason (Less text, PRD 0.57: never twice on one page).
+ * The kill switch row under NOW (PRD 0.84). With All projects an Admin stops every project they administer (until the
+ * organisation switch exists, decision 30); with one project picked, its Admin or Product Owner stops that one. Anyone
+ * else sees no row. `held`: every target is stopped, so the row reads "AI stopped" with Turn on.
  */
-export const stopped = (projects: readonly BarProject[], selected: string | null, page: string | null = null) =>
-  projects.filter((p) => p.kill && (!selected || p.id === selected) && p.id !== page).map((p) => ({ id: p.id, name: p.name, at: p.kill!.at, byName: p.kill!.byName }));
+export function killRow(projects: readonly BarProject[], selected: string | null) {
+  const one = selected ? projects.find((p) => p.id === selected) : undefined;
+  const targets = selected
+    ? (one && (one.roles.includes("Admin") || one.roles.includes("Owner")) ? [one] : [])
+    : projects.filter((p) => p.roles.includes("Admin"));
+  if (!targets.length) return null;
+  const stopped = targets.filter((p) => p.kill).map((p) => p.id);
+  return {
+    scope: selected ? ("project" as const) : ("all" as const), name: one?.name ?? null, targets: targets.map((p) => p.id), stopped,
+    running: targets.reduce((n, p) => n + (p.running ?? 0), 0), held: stopped.length === targets.length,
+  };
+}
+
+/** NOW's Running reads Held (grey) while every project in the picker's scope is stopped (PRD 0.84), for everyone. */
+export function held(projects: readonly BarProject[], selected: string | null) {
+  const scope = selected ? projects.filter((p) => p.id === selected) : projects;
+  return scope.length > 0 && scope.every((p) => p.kill);
+}
+
+/**
+ * The thin line on top of every page (PRD 0.84, replacing the kill banners), for everyone: one line per stop in the
+ * picker's scope. Stops by the same person for the same reason within the same minute (one Admin stopping every project)
+ * fold into one line.
+ */
+export function stopLines(projects: readonly BarProject[], selected: string | null) {
+  const lines: { byName: string | null; at: string; reason: string; projects: string[] }[] = [];
+  for (const p of projects) {
+    if (!p.kill || (selected && p.id !== selected)) continue;
+    const minute = p.kill.at.slice(0, 16), reason = p.kill.reason ?? "";
+    const same = lines.find((l) => l.byName === p.kill!.byName && l.reason === reason && l.at.slice(0, 16) === minute);
+    if (same) same.projects.push(p.id);
+    else lines.push({ byName: p.kill.byName, at: p.kill.at, reason, projects: [p.id] });
+  }
+  return lines;
+}
 
 /** Highest first: who manages, who owns, who approves, who asks, who watches (PRD 4.3). */
 const RANK = ["Admin", "Owner", "Approver", "Requester", "Observer"] as const;

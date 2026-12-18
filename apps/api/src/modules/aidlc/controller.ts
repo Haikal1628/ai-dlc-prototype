@@ -60,7 +60,7 @@ export const aidlcController = () =>
         const b = await body(c, KillSwitchBody);
         return setKillSwitch(c.ctx, b);
       },
-      { guard: { space: "aidlc.manage" } },
+      { guard: { space: "aidlc.kill" } },
     )
     .get("/v1/spaces/:spaceId/aidlc/stream", ({ ctx, request }) => aidlcStream(ctx, request), { guard: { space: "aidlc.view" } })
     .get("/v1/spaces/:spaceId/aidlc/runs", (c) => runPage(c.ctx, c.query), { query: AidlcRunListQuery, guard: { space: "aidlc.view" } })
