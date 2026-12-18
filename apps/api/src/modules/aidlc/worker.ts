@@ -47,6 +47,12 @@ export type Advanced = { stepped: boolean; more: boolean; why?: string };
 const BUSY_RETRY_MS = 10_000;
 const ENDED = ["merged", "rejected", "killed"];
 const LIVE_OFF = "This project is set to live, and this worker runs simulations only.";
+/** A live run's agents while the switch is off: an effect step never calls one, and any call fails loudly. */
+function noAgents(): ReturnType<typeof stubAgents> {
+  const s = stubAgents();
+  const refuse = () => { throw new Error("Live mode is off: no agent may run."); };
+  return Object.fromEntries(Object.entries(s).map(([k, v]) => [k, typeof v === "function" ? refuse : v])) as ReturnType<typeof stubAgents>;
+}
 
 /**
  * The engine's home for one run: scratch only, never state (the run lives in PgRunStore, the code in the project's
@@ -97,8 +103,13 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     return skip(why);
   };
   if (project.killedAt) return stop("killSwitch", project.killReason || "The project's kill switch is on.");
-  const isLive = project.live || run.source === "live";
-  if (isLive && !(deps.live ?? aidlcLive())) return stop("liveOff", LIVE_OFF);
+  const isLive = project.live || run.source === "live", liveOn = deps.live ?? aidlcLive();
+  // Only an agent step needs the live switch (design ruling A after real runs 1 and 2): the effect of a person's decision
+  // (an approved merge, a rebase, a lock) is git work the engine applies before any agent, so it runs with the switch off
+  // on agents that refuse to be called. A new run's start is not a decision: it still parks.
+  const applying = (run.record as { run?: { applying?: { kind: string } | null } }).run?.applying;
+  const effectOnly = Boolean(applying && applying.kind !== "start");
+  if (isLive && !liveOn && !effectOnly) return stop("liveOff", LIVE_OFF);
   // Resolved again before every step: the folder may have moved or become a link since the project was saved.
   const repo = resolveRepo(project.repoPath, reposRoot(), APP_ROOT);
   if ("problem" in repo) return stop("repoMissing", repo.problem);
@@ -114,7 +125,7 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   // The project's triage settings from the app (PRD 12.4): its policy, and its high-risk paths over the repository's file.
   const settings = engineSettings(project);
   const engine = new Engine({
-    dir: repo.path, home, agents: isLive ? await (deps.liveAgents ?? claudeFor)(repo.path) : (deps.agents ?? stubAgents)(), runCapUsd,
+    dir: repo.path, home, agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? stubAgents)(), runCapUsd,
     store, policy: settings.policy, gateSlaMs: project.slaHours * 3_600_000, now,
     ...(settings.highRiskPaths ? { highRiskPaths: settings.highRiskPaths } : {}),
   });

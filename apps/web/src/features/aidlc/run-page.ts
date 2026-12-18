@@ -5,7 +5,8 @@ import type { Gate } from "./localize";
 
 /** The decision a run waits on, by its stage; none while a decision's git effect is being applied. */
 export function gateOf(r: RunState): Gate | null {
-  if (r.applying) return null;
+  // A decision's effect being applied leaves nothing to decide, unless the run parked meanwhile: then a person must act.
+  if (r.applying && r.stage !== "parked") return null;
   return r.stage === "g1" ? "g1" : r.stage === "verified" ? "g2" : r.stage === "needsInput" ? "answer" : r.stage === "parked" ? "parked" : null;
 }
 

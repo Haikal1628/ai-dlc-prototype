@@ -124,6 +124,36 @@ describe("aidlc.advance", () => {
     expect((await runRow(id)).stage).toBe("parked");
   });
 
+  // Real runs 1 and 2 (design ruling A): a pending effect (an approved merge, a rebase, a lock, the start) is git work, not
+  // an agent call, so it runs with the switch off; only an agent step needs AIDLC_LIVE.
+  it("live with the switch off: an approved merge still merges, and no agent is made or called", async () => {
+    await db.update(aidlcProjects).set({ live: true }).where(eq(aidlcProjects.id, projectId));
+    const id = await submit(1, "live");
+    for (let i = 0; i < 40; i++) if (!(await advanceRun(db, job(id), { live: true, liveAgents: async () => stubAgents() })).more) break;
+    const sha = ((await runRow(id)).record as { run: { reviewSha: string } }).run.reviewSha;
+    expect((await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.dimas, body: { gate: "g2", choice: "approve", reason: "", sha } })).status).toBe(200);
+    const refuse = () => { throw new Error("no agent may be made for an effect"); };
+    for (let i = 0; i < 10; i++) if (!(await advanceRun(db, job(id), { live: false, liveAgents: refuse, agents: refuse })).more) break;
+    const row = await runRow(id);
+    expect(row.stage).toBe("merged");
+    expect(JSON.stringify(row.record)).not.toContain("Live mode not available");
+  });
+
+  it("a run parked with its approved merge pending: the Admin resumes it and it merges, with no second approval", async () => {
+    const id = await submit();
+    await drain(id);
+    const sha = ((await runRow(id)).record as { run: { reviewSha: string } }).run.reviewSha;
+    expect((await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.dimas, body: { gate: "g2", choice: "approve", reason: "", sha } })).status).toBe(200);
+    await db.update(aidlcProjects).set({ killedAt: new Date(), killReason: "Paused." }).where(eq(aidlcProjects.id, projectId));
+    await advanceRun(db, job(id), { agents: () => stubAgents() });
+    expect((await runRow(id)).stage).toBe("parked");
+    await db.update(aidlcProjects).set({ killedAt: null, killReason: null }).where(eq(aidlcProjects.id, projectId));
+    const resumed = await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.ana, body: { gate: "parked", choice: "resume", reason: "" } });
+    expect(resumed.status).toBe(200);
+    await drain(id);
+    expect((await runRow(id)).stage).toBe("merged");
+  });
+
   it("the engine home is scratch only: it exists while the run works and is removed when the run ends", async () => {
     const id = await submit();
     await drain(id);

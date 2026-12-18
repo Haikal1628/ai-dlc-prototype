@@ -18,6 +18,9 @@ describe("run page: which decision the run waits on", () => {
   it("G1 at g1, G2 when verified, a question when input is needed, the parked choice when parked, else none", () => {
     expect(gateOf(at({ stage: "g1" }))).toBe("g1");
     expect(gateOf(at({ stage: "verified" }))).toBe("g2");
+    // Real runs 1 and 2: a run parked with its approved merge still pending waits on a person; the card must show.
+    expect(gateOf(at({ stage: "parked", parkCause: "liveOff", applying: { kind: "merge", sha: "a".repeat(40), by: "u" } }))).toBe("parked");
+    expect(gateOf(at({ stage: "verified", applying: { kind: "merge", sha: "a".repeat(40), by: "u" } }))).toBeNull();
     expect(gateOf(at({ stage: "needsInput" }))).toBe("answer");
     expect(gateOf(at({ stage: "parked" }))).toBe("parked");
     expect(gateOf(at({ stage: "building" }))).toBeNull();

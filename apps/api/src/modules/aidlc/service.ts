@@ -235,7 +235,8 @@ function viewerOf(team: Team, names: Map<string, string>, me: string, x: Run, no
   const run = (x.record as RunRecord).run;
   const block = (d: (typeof GATES)[number]): BlockCode | null => {
     if (x.source === "recorded") return { code: "recorded" };
-    if (run.applying) return { code: "applying" };
+    // A run that parked with an effect pending (an approved merge when live mode was off) still takes the parked decision.
+    if (run.applying && !(run.stage === "parked" && d === "parked")) return { code: "applying" };
     const v = viewerCode(team, me, ACT[d], run, now);
     const c = "code" in v ? v : blockCode(v, run, d);
     return c?.code === "alreadyDecided" ? { ...c, person: names.get(c.person) ?? c.person } : c;
@@ -304,7 +305,7 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     const x = await projectRow(tx, ctx.space!.id);
     const rec = locked.record as RunRecord;
     if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
-    if (rec.run.applying) throw new ApiError("invalid_state", APPLYING_PROBLEM);
+    if (rec.run.applying && !(rec.run.stage === "parked" && b.gate === "parked")) throw new ApiError("invalid_state", APPLYING_PROBLEM);
     const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
     superadminWithoutRole(actor, project, "decide");
