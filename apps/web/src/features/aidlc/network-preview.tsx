@@ -2,6 +2,7 @@
 import type { Limit, Step, StepKey, StepState } from "@starterkit/shared/aidlc/run";
 import { Panel } from "@starterkit/ui/ds";
 import { networkOf, type Network } from "./network";
+import type { RailRole } from "./role-rail";
 import { useT } from "./i18n/lang";
 import { NetworkView } from "./components/network-view";
 import { RunFlow } from "./components/run-flow";
@@ -22,24 +23,22 @@ const flow = (at: StepKey, o: { stopped?: boolean; light?: boolean } = {}): Step
 const L = (ci: number, rework: number, replan: number, light = false): { ci: Limit; rework: Limit; replan: Limit } =>
   ({ ci: { used: ci, max: 2 }, rework: { used: rework, max: 2 }, replan: { used: replan, max: light ? 0 : 1 } });
 const none = () => {};
+/** When the preview loaded: its fictional events are minutes before it. */
+const LOADED = Date.now();
 
-/** Decision 13's example (the approved mockup): field desks, three of them not assigned on this run. */
-const FIELDS: Network = {
-  columns: [
-    [{ id: "owner", role: "Owner", kind: "person", state: "done" }],
-    [{ id: "ba", role: "BA", kind: "agent", state: "done" }, { id: "sa", role: "Planner", kind: "agent", state: "done", count: { kind: "replan", used: 0, max: 1 } }],
-    [
-      { id: "uiux", role: "UIUX", kind: "agent", state: "unassigned" }, { id: "fe", role: "Frontend", kind: "agent", state: "done" },
-      { id: "be", role: "Backend", kind: "agent", state: "done", count: { kind: "rework", used: 1, max: 2 } },
-      { id: "db", role: "Database", kind: "agent", state: "unassigned" }, { id: "devops", role: "DevOps", kind: "agent", state: "unassigned" },
-    ],
-    [
-      { id: "ci", role: "CI", kind: "system", state: "working", from: "be", count: { kind: "ci", used: 1, max: 2 } },
-      { id: "qa", role: "QA", kind: "agent", state: "todo" }, { id: "verified", role: "Verified", kind: "result", state: "todo" },
-      { id: "approver", role: "Approver", kind: "person", state: "todo" },
-    ],
-  ],
-};
+/** The v2 mockup's run (17 Dec 2026): Business Analyst, System Analyst and UI/UX Designer done, the Software Engineer on task 3 of 4. */
+const RAIL: RailRole[] = [
+  { agent: "BusinessAnalyst", state: "done" }, { agent: "Planner", state: "done" }, { agent: "Architect", state: "skipped" },
+  { agent: "Designer", state: "done" }, { agent: "TestAutomation", state: "skipped" }, { agent: "Builder", state: "now", task: 3, of: 4 },
+  { agent: "Security", state: "later" }, { agent: "QA", state: "later" },
+];
+/** Decision 13's example: an extra agent slot beside the Software Engineer, not assigned on this run. */
+const FIELDS: Network = (() => {
+  const n = networkOf(flow("ci"), L(1, 0, 0), { rail: RAIL.map((r) => (r.agent === "Builder" ? { agent: "Builder", state: "done" } : r)) });
+  const columns = n.columns.map((c) => [...c]);
+  columns[3]!.push({ id: "fe", role: "Frontend", kind: "agent", state: "unassigned" });
+  return { columns };
+})();
 
 function Case({ title, network, now, parked = 0, initial }: { title: string; network: Network; now: string; parked?: number; initial?: string }) {
   return <Panel title={title}><NetworkView network={network} now={now} cost={{ spentUsd: 0.18, capUsd: 1 }} parked={parked} initial={initial} onSeeWork={none} onOpenDecision={none} /></Panel>;
@@ -53,15 +52,22 @@ export function NetworkSections({ parkedWhat }: { parkedWhat: string }) {
     <>
       <Panel title="Network view: run detail, CI retry (toggle Stepper | Network)">
         <RunFlow title="Add a date filter to the shipping report" runRef="RUN-142" project="Contoh Logistik" light={false} initial="network"
-          now={`${t("line.ci")} ${t("net.count.ci", { used: 1, max: 2 })}.`} steps={flow("ci")} limits={L(1, 1, 0)} cost={{ spentUsd: 0.18, capUsd: 1 }} parked={0}
-          details={{ ci: { last: "CI round 1 failed on the date validation test." }, builder: { last: "Fixed the date validation; 2 files changed." } }} onSeeWork={none} onOpenDecision={none} />
+          now={`${t("line.ci")} ${t("net.count.ci", { used: 1, max: 2 })}.`} steps={flow("building")} limits={L(1, 0, 0)} rail={RAIL} cost={{ spentUsd: 0.31, capUsd: 1 }} parked={0}
+          details={{
+            ci: { last: "CI round 1 failed on the date validation test." },
+            builder: { doing: "Fixing the date check that made 1 automatic check fail. Task 3 of 4.", recent: [
+              { text: "1 of 12 checks failed: date filter", at: LOADED - 2 * 60_000 },
+              { text: "Sent the first change to the checks", at: LOADED - 6 * 60_000 },
+              { text: "Finished task 2 of 4: filter on screen", at: LOADED - 9 * 60_000 },
+            ] },
+          }} onSeeWork={none} onOpenDecision={none} />
       </Panel>
       <Case title="Network: building (full path)" network={networkOf(flow("building"), L(0, 0, 0))} now={t("line.building", { actor: a("Builder") })} />
       <Case title="Network: waiting on G2, seen by someone who does not decide" network={networkOf(flow("g2"), L(1, 0, 0))} now={t("line.verified", { actor: a("Approver") })} />
       <Case title="Network: light path, building" network={networkOf(flow("building", { light: true }), L(0, 0, 0, true))} now={t("line.building", { actor: a("Builder") })} />
       <Case title="Network: parked at QA, limits used, seen by the Tech Lead who decides" network={networkOf(flow("qa", { stopped: true }), L(2, 2, 1), { decides: "Approver", mine: true })} parked={1} initial="qa"
         now={t("line.parked", { what: parkedWhat, who: t("line.waitA", { actor: a("Approver") }) })} />
-      <Case title="Network: example of decision 13, desks per field (the engine reports one Software Engineer today)" network={FIELDS}
+      <Case title="Network: example of decision 13, an extra agent slot (not assigned on this run)" network={FIELDS}
         now={`${t("line.ci")} ${t("net.count.ci", { used: 1, max: 2 })}.`} />
     </>
   );

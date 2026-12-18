@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import type { Limit, Step } from "@starterkit/shared/aidlc/run";
 import { Segmented } from "@starterkit/ui/ds";
 import { networkOf } from "../network";
+import type { RailRole } from "../role-rail";
 import { useT } from "../i18n/lang";
 import { NetworkView, type DeskDetail } from "./network-view";
 import { RunStepper } from "./run-stepper";
@@ -14,9 +15,12 @@ type View = "stepper" | "network";
  * badge above the title, design-system §5.8), the "Now" sentence, and a Stepper | Network toggle; Stepper is the
  * default (FR-UI-23). The network's desks come from the same steps and limits as the stepper.
  */
-export function RunFlow({ title, runRef, project, light, now, steps, limits, cost, parked, details, network, decides, mine = false, heading = true, onSeeWork, onOpenDecision, initial = "stepper", stepper }: {
+export function RunFlow({ title, runRef, project, light, now, steps, limits, rail, cost, parked, details, network, decides, mine = false, heading = true, onSeeWork, onOpenDecision, initial = "stepper", stepper }: {
   title: string; runRef: string; project: string; light: boolean; now: ReactNode; steps: readonly Step[];
-  limits: { ci: Limit; rework: Limit; replan: Limit }; cost: { spentUsd: number; capUsd: number }; parked: number;
+  limits: { ci: Limit; rework: Limit; replan: Limit };
+  /** The run's role rail: the network draws the eight agents from it (v2); without it the conditional roles are not assigned. */
+  rail?: readonly RailRole[];
+  cost: { spentUsd: number; capUsd: number }; parked: number;
   details?: Readonly<Record<string, DeskDetail>>;
   /** A network drawn by hand instead of from the steps: the decision 13 example only. */
   network?: Parameters<typeof NetworkView>[0]["network"];
@@ -52,7 +56,7 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, cos
       {heading && <p className="m-0 border-l-2 border-progress-ink pl-3 text-body text-fg"><span className="font-medium">{t("net.now")}</span> · {now}</p>}
       {view === "stepper"
         ? stepper ?? <RunStepper steps={steps} limits={limits} />
-        : <NetworkView legend={heading} network={network ?? networkOf(steps, limits, { ...(decides ? { decides } : {}), mine })} now={nowText} cost={cost} parked={parked} details={details}
+        : <NetworkView legend={heading} network={network ?? networkOf(steps, limits, { ...(decides ? { decides } : {}), mine, ...(rail ? { rail } : {}) })} now={nowText} cost={cost} parked={parked} details={details}
             onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} />}
     </div>
   );

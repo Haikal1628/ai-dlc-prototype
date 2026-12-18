@@ -25,7 +25,10 @@ export function pendingKey(r: RunState, gate: Gate, choice: string, reason: stri
 }
 
 /** "See the work" on a desk opens the Activity of whoever works there (the live coding view comes later, PRD 12.11). */
-const DESK_ACTOR: Record<string, Actor> = { owner: "Owner", planner: "Planner", builder: "Builder", ci: "CI", qa: "QA", verified: "Orchestrator", approver: "Approver" };
+const DESK_ACTOR: Record<string, Actor> = {
+  owner: "Owner", ba: "BusinessAnalyst", planner: "Planner", architect: "Architect", designer: "Designer", testauto: "TestAutomation", builder: "Builder",
+  ci: "CI", security: "Security", qa: "QA", verified: "Orchestrator", approver: "Approver",
+};
 export const deskActor = (desk: string): Actor | null => DESK_ACTOR[desk] ?? null;
 
 /** The agents whose See the work view is the coding view (PRD 12.11), read from the URL's `work`; anything else is none. */

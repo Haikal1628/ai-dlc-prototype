@@ -1,24 +1,27 @@
 "use client";
 import { useLayoutEffect, useRef, useState } from "react";
 import { DUR, usePrefersReducedMotion } from "@starterkit/ui/motion";
-import { formatMinor } from "@starterkit/ui/lib/format";
+import { formatMinor, formatRelative } from "@starterkit/ui/lib/format";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon, type IconData } from "@starterkit/ui/ui/icon";
 import {
-  ActiveUserIcon, AllowlistIcon, ColumnChartIcon, CommandsIcon, CommitIcon, ComponentsIcon, DiskIcon, GaugeIcon, InfraIcon,
-  InsightIcon, InvestigateIcon, SecureIcon, SurfacesIcon,
+  ActiveUserIcon, AllowlistIcon, ArrowRightIcon, CloseIcon, CommitIcon, ComponentsIcon, DiskIcon, GaugeIcon, InfraIcon, RoleArchitectIcon,
+  RoleBusinessAnalystIcon, RoleDesignerIcon, RoleEngineerIcon, RoleQaIcon, RoleSecurityIcon, RoleSystemAnalystIcon, RoleTestAutomationIcon, SecureIcon,
 } from "@starterkit/ui/ui/icons";
-import { deskCountText, deskName, deskRole, deskStateText, edgesOf, type Desk, type DeskRole, type DeskState, type Edge, type Network } from "../network";
+import { deskCountText, deskName, deskRole, deskStatus, edgesOf, type Desk, type DeskKind, type DeskRole, type DeskState, type Edge, type Network } from "../network";
 import { useT } from "../i18n/lang";
 import type { T } from "../i18n";
 import type { LegendItem } from "@starterkit/ui/ds";
 import { statusTone } from "@/lib/shared/categories";
 
 const ICON: Record<DeskRole, IconData> = {
-  Owner: ActiveUserIcon, Planner: InsightIcon, Builder: CommandsIcon, CI: AllowlistIcon, QA: InvestigateIcon, Verified: CommitIcon,
-  Approver: SecureIcon, BA: ColumnChartIcon, UIUX: SurfacesIcon, Frontend: ComponentsIcon, Backend: InfraIcon, Database: DiskIcon, DevOps: GaugeIcon,
+  Owner: ActiveUserIcon, BusinessAnalyst: RoleBusinessAnalystIcon, Planner: RoleSystemAnalystIcon, Architect: RoleArchitectIcon, Designer: RoleDesignerIcon,
+  TestAutomation: RoleTestAutomationIcon, Builder: RoleEngineerIcon, CI: AllowlistIcon, Security: RoleSecurityIcon, QA: RoleQaIcon, Verified: CommitIcon,
+  Approver: SecureIcon, Frontend: ComponentsIcon, Backend: InfraIcon, Database: DiskIcon, DevOps: GaugeIcon,
 };
+/** The small kind label in a desk's corner (v2): plain text, never a chip. */
+const kindText = (t: T, k: DeskKind) => t(`net.kind.${k}`);
 /** The state's mark: a filled dot for done and working, a ring for waiting, none for the rest; always beside its words. */
 const MARK: Partial<Record<DeskState, string>> = {
   done: "bg-healthy-mark", working: "bg-progress-mark", waiting: "border border-degraded-ink", stopped: "bg-down-mark",
@@ -26,7 +29,6 @@ const MARK: Partial<Record<DeskState, string>> = {
 const INK: Record<DeskState, string> = {
   done: "text-healthy-ink", working: "text-progress-ink", waiting: "text-degraded-ink", stopped: "text-down-ink", todo: "text-fg-3", skipped: "text-fg-3", unassigned: "text-fg-3",
 };
-const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const NOW: readonly DeskState[] = ["working", "waiting", "stopped"];
 
 function Mark({ state }: { state: DeskState }) {
@@ -37,33 +39,33 @@ function Mark({ state }: { state: DeskState }) {
 function DeskButton({ desk, selected, onSelect }: { desk: Desk; selected: boolean; onSelect: (id: string) => void }) {
   const t = useT();
   const quiet = desk.state === "unassigned" || desk.state === "skipped";
-  const count = deskCountText(t, desk);
   return (
     <button
       type="button" data-desk={desk.id} data-state={desk.state} aria-label={deskName(t, desk)} aria-pressed={selected} onClick={() => onSelect(desk.id)}
       className={cn(
-        "flex w-full min-w-0 items-center gap-2.5 rounded-lg border bg-card p-2.5 text-left transition-[border-color,box-shadow] duration-(--dur-fast)",
+        "grid w-full min-w-0 gap-1.5 rounded-lg border bg-card p-2.5 text-left transition-[border-color,box-shadow] duration-(--dur-fast)",
         "outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-primary",
         quiet ? "border-dashed border-line-strong bg-transparent" : "border-line shadow-xs",
         desk.state === "working" && "border-progress-ink",
         selected && "ring-2 ring-primary",
       )}
     >
-      <span aria-hidden="true" className={cn("flex size-8 shrink-0 items-center justify-center rounded-md", quiet ? "bg-tray text-fg-4" : "bg-tray text-fg-2")}>
-        <Icon icon={ICON[desk.role]} size={16} />
-      </span>
-      <span className="grid min-w-0 gap-0.5">
-        <span className={cn("text-body-sm font-medium [overflow-wrap:anywhere]", quiet ? "text-fg-3" : "text-fg")}>{deskRole(t, desk)}</span>
-        <span className={cn("flex min-w-0 items-center gap-1.5 text-caption", INK[desk.state])}>
-          <Mark state={desk.state} />
-          <span>{upper(deskStateText(t, desk))}{count ? ` · ${count}` : ""}</span>
+      <span aria-hidden="true" className="flex items-start justify-between gap-2">
+        <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-md bg-tray", quiet ? "text-fg-4" : "text-fg-2")}>
+          <Icon icon={ICON[desk.role]} size={15} />
         </span>
+        <span className="text-caption text-fg-3">{kindText(t, desk.kind)}</span>
+      </span>
+      <span className={cn("text-body-sm font-medium [overflow-wrap:anywhere]", quiet ? "text-fg-3" : "text-fg")}>{deskRole(t, desk)}</span>
+      <span className={cn("flex min-w-0 items-start gap-1.5 text-caption", INK[desk.state])}>
+        <span className="mt-1.5"><Mark state={desk.state} /></span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">{deskStatus(t, desk)}</span>
       </span>
     </button>
   );
 }
 
-type Path = Edge & { d: string };
+type Path = Edge & { d: string; label?: { x: number; y: number } };
 /** Each edge's path from the desks' boxes, relative to the diagram's box. */
 function pathsFrom(el: HTMLElement, edges: readonly Edge[]): Path[] {
   const o = el.getBoundingClientRect();
@@ -71,6 +73,12 @@ function pathsFrom(el: HTMLElement, edges: readonly Edge[]): Path[] {
   return edges.flatMap((e) => {
     const a = at(e.from), b = at(e.to);
     if (!a || !b) return [];
+    if (e.back) {
+      // Out of the check's left side, round the corner and down into the Software Engineer's top (or up into its bottom).
+      const x1 = a.left - o.left, y1 = a.top + a.height / 2 - o.top, bx = b.left + b.width / 2 - o.left;
+      const by = y1 < b.top ? b.top - o.top : b.bottom - o.top;
+      return [{ ...e, d: `M ${x1} ${y1} C ${bx} ${y1}, ${bx} ${y1}, ${bx} ${by}`, label: { x: x1, y: y1 } }];
+    }
     if (e.vertical) {
       const x = a.left + a.width / 2 - o.left;
       return [{ ...e, d: `M ${x} ${a.bottom - o.top} L ${x} ${b.top - o.top}` }];
@@ -105,11 +113,19 @@ const STROKE: Record<Edge["state"], string> = { done: "stroke-fg-4", active: "st
 
 function Edges({ paths }: { paths: readonly Path[] }) {
   const reduced = usePrefersReducedMotion();
+  const t = useT();
   return (
+    <>
     <svg aria-hidden="true" className="pointer-events-none absolute inset-0 size-full overflow-visible">
+      <defs>
+        <marker id="net-back-head" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+          <path d="M 0 0 L 8 4 L 0 8 z" className="fill-progress-ink" />
+        </marker>
+      </defs>
       {paths.map((p) => (
-        <path key={`${p.from}-${p.to}`} d={p.d} fill="none" data-edge={p.state} className={STROKE[p.state]}
-          strokeWidth={p.state === "active" ? 2 : p.state === "done" ? 1.5 : 1} strokeDasharray={p.state === "todo" ? "3 4" : undefined} />
+        <path key={`${p.from}-${p.to}${p.back ? "-back" : ""}`} d={p.d} fill="none" data-edge={p.back ? "back" : p.state} className={STROKE[p.state]}
+          strokeWidth={p.state === "active" ? 2 : p.state === "done" ? 1.5 : 1} strokeDasharray={p.state === "todo" ? "3 4" : undefined}
+          markerEnd={p.back ? "url(#net-back-head)" : undefined} />
       ))}
       {/* One dot travels the handoff in progress; under reduced motion it is not drawn (the colour and the words say it). */}
       {!reduced && paths.filter((p) => p.state === "active").map((p) => (
@@ -118,25 +134,40 @@ function Edges({ paths }: { paths: readonly Path[] }) {
         </circle>
       ))}
     </svg>
+    {/* The sent-back arc's words sit over its corner; the Software Engineer's desk says the same in its counter. */}
+    {paths.filter((p) => p.back && p.label && p.round).map((p) => (
+      <span key={`label-${p.from}`} aria-hidden="true" data-slot="net-back" style={{ left: p.label!.x, top: p.label!.y }}
+        className="pointer-events-none absolute -translate-x-full -translate-y-full pr-2 pb-1 text-caption whitespace-nowrap text-progress-ink">
+        {t("net.back", { used: p.round!.used, max: p.round!.max })}
+      </span>
+    ))}
+    </>
   );
 }
 
-export interface DeskDetail { doing?: string; last?: string }
+export interface DeskDetail {
+  doing?: string; last?: string;
+  /** The desk's latest events, newest first, in the viewer's words (v2: three at most are shown). */
+  recent?: readonly { text: string; at: number }[];
+}
 
 /** A desk waits on a decision when it is the person whose turn it is, or the desk a parked run stopped at. */
 const DECIDING: readonly DeskState[] = ["waiting", "stopped"];
 
-function Panel({ desk, network, edges, now, cost, details, onSeeWork, onOpenDecision }: {
+function Panel({ desk, network, edges, now, cost, details, onSeeWork, onOpenDecision, onClose }: {
   desk: Desk; network: Network; edges: readonly Edge[]; now: string; cost: { spentUsd: number; capUsd: number };
-  details: Readonly<Record<string, DeskDetail>>; onSeeWork: (id: string) => void; onOpenDecision?: (id: string) => void;
+  details: Readonly<Record<string, DeskDetail>>; onSeeWork: (id: string) => void; onOpenDecision?: (id: string) => void; onClose: () => void;
 }) {
   const t = useT();
   const all = network.columns.flat();
   const name = (id: string) => { const d = all.find((x) => x.id === id); return d ? deskRole(t, d) : id; };
-  const from = edges.filter((e) => e.to === desk.id).map((e) => name(e.from));
-  const to = edges.filter((e) => e.from === desk.id).map((e) => name(e.to));
+  const from = [...new Set(edges.filter((e) => e.to === desk.id).map((e) => name(e.from)))];
+  const to = [...new Set(edges.filter((e) => e.from === desk.id && !e.back).map((e) => name(e.to)))];
   const usd = (n: number) => "$" + formatMinor(BigInt(Math.round(n * 100)), 2);
   const count = deskCountText(t, desk);
+  // Sent back by a check: the tries that matter are that check's rounds (CI's own, or QA's rework on this desk).
+  const back = edges.find((e) => e.back && e.to === desk.id && e.round);
+  const tries = back ? t(`net.count.${back.from === "ci" ? "ci" : "rework"}`, back.round!) : count;
   const decide = onOpenDecision != null && DECIDING.includes(desk.state);
   const doing = details[desk.id]?.doing ?? (NOW.includes(desk.state) ? now : t(`net.doing.${desk.state as "done"}`));
   // Nothing goes on from a stopped desk: the panel says who decides instead of where the work would go.
@@ -148,13 +179,22 @@ function Panel({ desk, network, edges, now, cost, details, onSeeWork, onOpenDeci
       : desk.state === "stopped" && deciders.length
       ? [t("net.panel.waiting"), t("net.panel.decides", { who: deciders.join(", ") })]
       : [t("net.panel.to"), to.join(", ") || t("net.panel.nobody")],
+    ...(tries ? [[t("net.panel.tries"), t("net.panel.triesOf", { count: tries, max: back?.round?.max ?? desk.count!.max })] as [string, string]] : []),
     [t("net.panel.cost"), t("net.panel.costOf", { spent: usd(cost.spentUsd), cap: usd(cost.capUsd) })],
   ];
+  const recent = (details[desk.id]?.recent ?? []).slice(0, 3);
+  const work = desk.state !== "unassigned" && desk.state !== "skipped";
   return (
-    <aside aria-live="polite" className="grid content-start gap-3 rounded-lg border border-line bg-card p-4 shadow-xs">
-      <div className="grid gap-1">
-        <h3 className="text-title-sm text-fg">{deskRole(t, desk)}</h3>
-        <p className={cn("flex items-center gap-1.5 text-body-sm", INK[desk.state])}><Mark state={desk.state} />{upper(deskStateText(t, desk))}{count ? ` · ${count}` : ""}</p>
+    <aside aria-live="polite" className="grid h-full content-start gap-3 rounded-lg border border-line bg-card p-4 shadow-xs">
+      <div className="flex items-start justify-between gap-2">
+        <div className="grid min-w-0 gap-1">
+          <h3 className="text-title-sm text-fg">{deskRole(t, desk)}</h3>
+          <p className="m-0 flex flex-wrap items-center gap-x-2 text-body-sm">
+            <span className="text-fg-3">{kindText(t, desk.kind)}</span>
+            <span className={cn("flex items-center gap-1.5", INK[desk.state])}><Mark state={desk.state} />{deskStatus(t, desk)}</span>
+          </p>
+        </div>
+        <Button variant="ghost" size="icon" aria-label={t("net.panel.close")} onClick={onClose}><Icon icon={CloseIcon} /></Button>
       </div>
       <p className="text-body text-fg">{doing}</p>
       {desk.state !== "unassigned" && (
@@ -163,15 +203,29 @@ function Panel({ desk, network, edges, now, cost, details, onSeeWork, onOpenDeci
         </dl>
       )}
       {desk.state !== "unassigned" && (
-        <div className="grid gap-1">
-          <p className="text-caption font-medium text-fg-3">{t("net.panel.last")}</p>
-          <p className="text-body-sm text-fg-2">{details[desk.id]?.last ?? t("net.panel.none")}</p>
+        <div className="grid gap-1.5">
+          <p className="m-0 text-caption font-medium text-fg-3">{t("net.panel.last")}</p>
+          {recent.length > 0 ? (
+            <ul className="m-0 grid list-none gap-1.5 p-0">
+              {recent.map((r, i) => (
+                <li key={i} className="flex items-start justify-between gap-3 text-body-sm">
+                  <span className="min-w-0 text-fg-2">{r.text}</span>
+                  <span className="shrink-0 text-caption text-fg-3 tabular-nums">{formatRelative(r.at)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="m-0 text-body-sm text-fg-2">{details[desk.id]?.last ?? t("net.panel.none")}</p>}
         </div>
       )}
-      {decide && <Button onClick={() => onOpenDecision(desk.id)}>{t("net.panel.openDecision")}</Button>}
-      {desk.state !== "unassigned" && desk.state !== "skipped" && (
-        <Button variant={decide ? "secondary" : "default"} onClick={() => onSeeWork(desk.id)}>{t("net.panel.seeWork")}</Button>
-      )}
+      <div className="mt-auto grid gap-2">
+        {decide && <Button onClick={() => onOpenDecision(desk.id)}>{t("net.panel.openDecision")}</Button>}
+        {work && (
+          <div className="grid gap-1">
+            <Button variant={decide ? "secondary" : "default"} onClick={() => onSeeWork(desk.id)}>{t("net.panel.seeWork")}<Icon icon={ArrowRightIcon} /></Button>
+            <p className="m-0 text-center text-caption text-fg-3">{t("net.panel.seeWorkHint")}</p>
+          </div>
+        )}
+      </div>
     </aside>
   );
 }
@@ -227,23 +281,30 @@ export function NetworkView({ network, now, cost, parked, details = {}, initial,
   const paths = useEdgePaths(box, edges);
   const all = network.columns.flat();
   const first = initial ?? all.find((d) => NOW.includes(d.state))?.id ?? all[0]?.id;
-  const [selected, setSelected] = useState(first);
-  const desk = all.find((d) => d.id === selected) ?? all[0];
+  const [selected, setSelected] = useState<string | null>(first ?? null);
+  const desk = selected ? all.find((d) => d.id === selected) : undefined;
   const last = network.columns.length - 1;
+  // Closing the panel empties the choice and gives focus back to the desk it described.
+  const close = () => {
+    const id = selected;
+    setSelected(null);
+    if (id) requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-desk="${id}"]`)?.focus());
+  };
   return (
-    <section aria-label={t("net.label")} className="grid gap-4">
-      <div className="flex min-w-0 gap-6">
-        <div ref={box} className="relative grid min-w-0 flex-1 grid-cols-4 items-center gap-x-10 py-4">
+    <section aria-label={t("net.label")} className="flex min-w-0 items-stretch gap-4">
+      {/* The drawing's card grows to the panel's height (v2); its legend sits at the card's base. */}
+      <div className="flex min-w-0 flex-1 flex-col justify-between gap-4 rounded-lg border border-line p-4">
+        <div ref={box} className="relative grid min-w-0 flex-1 grid-cols-5 items-center gap-x-7 pt-6 pb-2">
           <Edges paths={paths} />
           {network.columns.map((col, i) => (
-            <div key={i} className={cn("relative flex min-w-0 flex-col", i === last ? "gap-5" : "gap-3")}>
+            <div key={i} className={cn("relative flex min-w-0 flex-col", i === last ? "gap-4" : "gap-3")}>
               {col.map((d) => <DeskButton key={d.id} desk={d} selected={d.id === desk?.id} onSelect={setSelected} />)}
             </div>
           ))}
         </div>
-        {desk && <div className="w-64 shrink-0"><Panel desk={desk} network={network} edges={edges} now={now} cost={cost} details={details} onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} /></div>}
+        {legend && <Legend parked={parked} mine={all.some((d) => d.mine)} />}
       </div>
-      {legend && <Legend parked={parked} mine={all.some((d) => d.mine)} />}
+      {desk && <div className="w-72 shrink-0"><Panel desk={desk} network={network} edges={edges} now={now} cost={cost} details={details} onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} onClose={close} /></div>}
     </section>
   );
 }
