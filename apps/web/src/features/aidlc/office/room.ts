@@ -30,6 +30,8 @@ export interface Room {
   tableChair: Map<OfficeWho, THREE.Group>;
   /** The door's leaf, hinged at its back edge: rotation.y opens it into the room (the scene opens it for a walker). */
   door: THREE.Group;
+  /** Each agent's workstation (desk, screens, chair), for pointing at a desk to inspect it. */
+  deskGroup: Map<Agent, THREE.Group>;
   /** Screen materials not on a mesh at the moment (work or wallpaper), for dispose. */
   materials: THREE.Material[];
 }
@@ -200,6 +202,7 @@ export function buildRoom(k: Kit): Room {
   // Workstations: a white desk on metal legs, one or two monitors, the role's divider, a keyboard, a mug and a chair.
   interface Desk { work: THREE.MeshBasicMaterial[]; idle: THREE.MeshBasicMaterial[]; screens: THREE.Mesh[]; glow: THREE.PointLight; tall: typeof scroll }
   const desks = new Map<Agent, Desk>();
+  const deskGroup = new Map<Agent, THREE.Group>();
   for (const who of Object.keys(DESKS) as Agent[]) {
     const d = DESKS[who], g = G(d.x, 0, d.z, d.ry), kinds = DESK_SCREENS[who], single = kinds.length === 1;
     put(g, rb(1.9, 0.07, 0.85, 0.02), M(P.desk, { roughness: 0.4 }), 0, 0.92, 0);
@@ -225,6 +228,7 @@ export function buildRoom(k: Kit): Room {
     glow.position.set(0, 1.4, 0.3); g.add(glow);
     chair(g, 0, 0.7, 0);
     desks.set(who, { work, idle, screens, glow, tall });
+    deskGroup.set(who, g);
   }
 
   // The round table on its carpet, under a pendant; its rim lights for a meeting and warms when it is someone's turn.
@@ -344,7 +348,7 @@ export function buildRoom(k: Kit): Room {
   const LAMP = { off: 0x3a3d46, run: 0xffb040, pass: 0x5fe08a, fail: 0xff5a4a } as const;
   let ci: OfficeScene["ci"] = "off", ciSince = 0, now = 0;
   return {
-    tableChair, door,
+    tableChair, door, deskGroup,
     materials: [...desks.values()].flatMap((d) => [...d.work, ...d.idle]),
     tick(t) {
       now = t;

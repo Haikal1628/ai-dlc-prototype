@@ -1,7 +1,9 @@
 import * as THREE from "three";
+import { DUR, EASE } from "@starterkit/ui/motion";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { DESKS, DOOR, TABLE } from "../office-layout";
+import { OVERVIEW, autoShot, blend, deskShot, easeOf, followShot, type Shot } from "../office-camera";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "../office-model";
 import { along, pathLength, route, spotOf, type Pt, type Spot } from "../office-walk";
 import { buildOutside, type Kit } from "./outside";
@@ -22,7 +24,25 @@ export interface Office {
   show(scene: OfficeScene, speaker?: OfficeWho | null): void;
   /** Keep this element over the speaker's head each frame (the HTML bubble), hidden while no one seated speaks. */
   follow(el: HTMLElement | null): void;
+  /** Point the camera (§12.12.6): the scene's own shot, a desk's POV, or following the Owner in (the arrival cinematic). */
+  aim(focus: Focus): void;
+  /** "Replay arrival": the Owner walks in from the door to their chair again, the camera behind them. */
+  replay(): void;
+  /** Where someone's head (or, out of the room, their desk) is on the canvas, in pixels: the hover card for keyboard focus. */
+  where(who: OfficeWho): { x: number; y: number } | null;
   dispose(): void;
+}
+/** `auto`: the top view, or the table on a person's turn; `desk`: that desk's POV; `follow`: behind the Owner walking in. */
+export type Focus = { kind: "auto" } | { kind: "desk"; who: Agent } | { kind: "follow" };
+export interface OfficeEvents {
+  /** The pointer is over someone or a desk (null: over nothing), with where their head is on the canvas, in pixels. */
+  onHover?(who: OfficeWho | null, at: { x: number; y: number } | null): void;
+  /** Someone or a desk was clicked. A click on the Owner walking in starts the cinematic instead (§12.12.6). */
+  onPick?(who: OfficeWho): void;
+  /** The arrival cinematic started (a click on the Owner walking in, or replay()): the view offers "Skip". */
+  onFollowStart?(): void;
+  /** The cinematic ended (the Owner sat down): the view goes back to its own shot. */
+  onFollowEnd?(): void;
 }
 
 type Agent = keyof typeof DESKS;
@@ -47,7 +67,7 @@ function spotFor(w: OfficeWho, place: OfficeScene["who"][OfficeWho]["place"]): S
 interface Walk { path: Pt[]; len: number; d: number; wait: number; to: Spot | null; carry: boolean }
 interface Body { rig: Rig; k: number; spot: Spot | null; walk: Walk | null }
 
-export function createOffice(host: HTMLElement, o: { dark: boolean }): Office {
+export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEvents): Office {
   const dark = o.dark;
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -65,10 +85,13 @@ export function createOffice(host: HTMLElement, o: { dark: boolean }): Office {
   const pmrem = new THREE.PMREMGenerator(renderer);
   s.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   s.environmentIntensity = dark ? 0.15 : 0.35;
-  // The mockup's top view, slightly tilted (§12.12.7 "Pandangan atas").
-  const cam = new THREE.PerspectiveCamera(15.5, 36 / 21.5, 1, 200);
-  cam.position.set(30, 22, 34);
-  cam.lookAt(0.3, 0.9, 0.2);
+  // The mockup's top view, slightly tilted (§12.12.7 "Pandangan atas"); aim() moves it (office-camera.ts).
+  const cam = new THREE.PerspectiveCamera(OVERVIEW.fov, 36 / 21.5, 0.1, 200);
+  const put = (sh: Shot) => {
+    cam.position.set(...sh.pos); cam.lookAt(...sh.look);
+    if (cam.fov !== sh.fov) { cam.fov = sh.fov; cam.updateProjectionMatrix(); }
+  };
+  put(OVERVIEW);
 
   s.add(new THREE.HemisphereLight(dark ? 0x6a5aa0 : 0xffe8cc, dark ? 0x1a1022 : 0x7a4a3a, dark ? 0.3 : 0.6));
   const key = new THREE.DirectionalLight(dark ? 0x9db0ff : 0xffe0b8, dark ? 0.45 : 2.4);
@@ -191,10 +214,83 @@ export function createOffice(host: HTMLElement, o: { dark: boolean }): Office {
     bubble.style.visibility = "visible";
   };
 
+  // The camera (§12.12.6): a move between two shots over DUR.flash on EASE.standard, or, while following the Owner in,
+  // a soft chase of the shot behind them. `focus` is what the view asked for; `auto` follows the scene (table on a turn).
+  const ease = easeOf(EASE.standard);
+  let focus: Focus = { kind: "auto" }, shot: Shot = OVERVIEW, move: { from: Shot; to: Shot; t0: number } | null = null, clock = 0;
+  const target = (): Shot => focus.kind === "desk" ? deskShot(focus.who) : autoShot(scene ?? { chair: null });
+  const aimAt = (to: Shot) => {
+    if (JSON.stringify(move ? move.to : shot) === JSON.stringify(to)) return;
+    move = { from: shot, to, t0: clock };
+  };
+  const owner = people.get("owner")!;
+  const camera = (dt: number) => {
+    if (focus.kind === "follow") {
+      if (!owner.walk) { focus = { kind: "auto" }; aimAt(target()); o.onFollowEnd?.(); }
+      else {
+        const g = owner.rig.g;
+        shot = blend(shot, followShot({ x: g.position.x, z: g.position.z }, g.rotation.y), Math.min(1, dt / DUR.slow));
+        put(shot);
+        return;
+      }
+    }
+    if (!move) return;
+    const p = Math.min(1, (clock - move.t0) / DUR.flash);
+    shot = blend(move.from, move.to, ease(p));
+    if (p >= 1) move = null;
+    put(shot);
+  };
+
+  // Pointing at someone or a desk: the hover card's who and where, and a click to inspect (or to follow the Owner in).
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  const owners = new Map<THREE.Object3D, OfficeWho>();
+  for (const [w, b] of people) owners.set(b.rig.g, w);
+  for (const [w, g] of room.deskGroup) owners.set(g, w);
+  const hit = (e: PointerEvent): OfficeWho | null => {
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, cam);
+    const roots = [...owners.keys()].filter((x) => x.visible);
+    for (const h of ray.intersectObjects(roots, true)) {
+      let x: THREE.Object3D | null = h.object;
+      while (x && !owners.has(x)) x = x.parent;
+      if (x) return owners.get(x)!;
+    }
+    return null;
+  };
+  const headAt = (w: OfficeWho) => {
+    const b = people.get(w)!;
+    const g = b.rig.g.visible ? b.rig.head : room.deskGroup.get(w as Agent);
+    if (!g) return null;
+    g.getWorldPosition(head);
+    head.y += 0.45;
+    head.project(cam);
+    return { x: ((head.x + 1) / 2) * host.clientWidth, y: ((1 - head.y) / 2) * host.clientHeight };
+  };
+  let hovered: OfficeWho | null = null;
+  const onMove = (e: PointerEvent) => {
+    const w = hit(e);
+    renderer.domElement.style.cursor = w ? "pointer" : "";
+    if (w === hovered) return;
+    hovered = w;
+    o.onHover?.(w, w ? headAt(w) : null);
+  };
+  const onLeave = () => { if (hovered) { hovered = null; o.onHover?.(null, null); } renderer.domElement.style.cursor = ""; };
+  const onClick = (e: PointerEvent) => {
+    const w = hit(e);
+    if (!w) return;
+    if (w === "owner" && owner.walk && owner.walk.wait <= 0) { focus = { kind: "follow" }; move = null; o.onFollowStart?.(); return; }
+    o.onPick?.(w);
+  };
+  renderer.domElement.addEventListener("pointermove", onMove);
+  renderer.domElement.addEventListener("pointerleave", onLeave);
+  renderer.domElement.addEventListener("click", onClick);
+
   let frames = 0, last = 0;
   const frame = (t: number) => {
     const dt = Math.min(0.1, Math.max(0, t - last));
     last = t;
+    clock = t;
     outside(t);
     room.tick(t);
     if (scene) {
@@ -207,6 +303,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean }): Office {
         rig.apply(pose(st, t, k, opts));
       }
     }
+    camera(dt);
     anchor();
     if (frames++ % 6 === 0) renderer.shadowMap.needsUpdate = true;
     renderer.render(s, cam);
@@ -245,6 +342,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean }): Office {
       scene = next;
       speaker = said;
       place(first);
+      if (focus.kind === "auto") { if (first) put(shot = target()); else aimAt(target()); }
       room.show(next);
       liveMat.color.set(next.live ? 0x5fe08a : 0x3a3d46);
       liveMat.emissive.set(next.live ? 0x5fe08a : 0x000000);
@@ -253,9 +351,25 @@ export function createOffice(host: HTMLElement, o: { dark: boolean }): Office {
       frame(now());
     },
     follow(el) { bubble = el; anchor(); },
+    aim(f) {
+      focus = f;
+      if (f.kind === "follow") { move = null; return; }
+      aimAt(target());
+    },
+    where: (w) => headAt(w),
+    replay() {
+      if (!scene || scene.who.owner.place !== "table") return;
+      owner.spot = null; owner.walk = null; seat(owner);
+      send(owner, { kind: "table", who: "owner" }, 0, true);
+      focus = { kind: "follow" }; move = null;
+      o.onFollowStart?.();
+    },
     dispose() {
       cancelAnimationFrame(raf); raf = 0;
       io.disconnect(); ro.disconnect();
+      renderer.domElement.removeEventListener("pointermove", onMove);
+      renderer.domElement.removeEventListener("pointerleave", onLeave);
+      renderer.domElement.removeEventListener("click", onClick);
       document.removeEventListener("visibilitychange", sync);
       const textures = new Set<THREE.Texture>(), materials = new Set<THREE.Material>(room.materials);
       s.traverse((x) => {

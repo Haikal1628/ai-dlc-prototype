@@ -4,13 +4,14 @@ import dynamic from "next/dynamic";
 import { Button } from "@starterkit/ui/ui/button";
 import type { Limit, Step } from "@starterkit/shared/aidlc/run";
 import { ChunkBoundary, Segmented } from "@starterkit/ui/ds";
-import { networkOf, type Network } from "../network";
+import { deskStatus, networkOf, type Network } from "../network";
 import type { RailRole } from "../role-rail";
 import { useT } from "../i18n/lang";
+import type { T } from "../i18n";
 import type { DeskDetail } from "./network-view";
 import { LazyShape } from "./lazy-shape";
 import { RunStepper } from "./run-stepper";
-import { officeOf } from "../office-model";
+import { OFFICE_WHO, officeOf, type OfficeWho } from "../office-model";
 
 /** The 3D office (PRD §12.12): its code and three.js download only once "View in 3D" is pressed (AGENTS.md §9). */
 const OfficeView = dynamic(() => import("./office-view"), { ssr: false });
@@ -71,11 +72,18 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, rai
         </div>}
       </div>
       {heading && <p className="m-0 border-l-2 border-progress-ink pl-3 text-body text-fg"><span className="font-medium">{t("net.now")}</span> · {now}</p>}
-      {office ? <OfficeView scene={officeOf(steps, net, { applying })} narration={nowText} said={details} onClose={() => setOffice(false)} />
+      {office ? <OfficeView scene={officeOf(steps, net, { applying })} narration={nowText} said={details} onClose={() => setOffice(false)}
+          status={officeStatus(t, net)} run={`${runRef} ${title}`} onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} />
         : view === "stepper"
         ? stepper ?? <RunStepper steps={steps} limits={limits} />
         : <ChunkBoundary><NetworkView legend={heading} network={net} now={nowText} cost={cost} parked={parked} details={details}
             onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} /></ChunkBoundary>}
     </div>
   );
+}
+
+/** Each one's status in the 3D office's hover card: their desk's words with its counter, as the network says them. */
+function officeStatus(t: T, net: Network): Partial<Record<OfficeWho, string>> {
+  const desks = new Map(net.columns.flat().map((d) => [d.id, d] as const));
+  return Object.fromEntries(OFFICE_WHO.flatMap((w) => { const d = desks.get(w); return d ? [[w, deskStatus(t, d)]] : []; }));
 }
