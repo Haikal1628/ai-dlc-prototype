@@ -110,8 +110,10 @@ does not need to know who owns an area.
 
 ### 3.7 Not in this contract
 
-- How areas look in the web (picking an area on a request, area settings, filtering Home by area). Design sends a mockup to
-  Alvien first, and the code session builds it.
+- How areas look in the web. Decided (PRD 0.85, "Parts"): nobody picks an area or a folder. The Product Owner describes the
+  app in words, the web suggests areas (names, sentences and paths) with a model call, and saves them in
+  `.aidlc/project.json` once the PO agrees; a request names no area, the web reads it from the request text and sends the
+  area id, or `app` when none or several fit. The engine contract above is unchanged.
 - A suggested area list for an existing repository (from `CODEOWNERS`, workspaces, top folders). That is web work at
   project creation.
 
