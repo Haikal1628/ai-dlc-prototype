@@ -29,6 +29,12 @@ const cut = (s: string) => {
 };
 
 /** What the engine measured at verify (`EvidenceFacts` in apps/engine/src/evidence.ts), mapped to the logged shape. */
+/** One acceptance criterion as the QA Engineer judged it: the goal, met or not, and its evidence in words. */
+export interface QaCriterion { criterion: string; met: boolean; evidence: string }
+/** QA's goals as the log carries them (the Verified PR's evidence, and every "QA verdict" event): capped and redacted. */
+export function qaCriteriaOf(findings: readonly QaCriterion[]): QaCriterion[] {
+  return findings.slice(0, EVIDENCE_CRITERIA_MAX).map((c) => ({ criterion: cut(c.criterion), met: c.met, evidence: cut(c.evidence) }));
+}
 export function evidenceOf(f: {
   ci: { pass: boolean; round: number } | null;
   qa: { verdict: Verdict; findings: readonly { criterion: string; met: boolean; evidence: string }[] } | null;
@@ -40,7 +46,7 @@ export function evidenceOf(f: {
 }): Evidence {
   return {
     ci: f.ci ? { green: f.ci.pass, round: f.ci.round } : null,
-    qa: f.qa ? { verdict: f.qa.verdict, criteria: f.qa.findings.slice(0, EVIDENCE_CRITERIA_MAX).map((c) => ({ criterion: cut(c.criterion), met: c.met, evidence: cut(c.evidence) })) } : null,
+    qa: f.qa ? { verdict: f.qa.verdict, criteria: qaCriteriaOf(f.qa.findings) } : null,
     lockedUnchanged: f.lockedUnchanged,
     configUnchanged: f.configUnchanged,
     safety: { killSwitchOff: !f.killSwitchActive, security: f.security === null ? "notCalled" : f.security.length ? "lowOnly" : "passed" },
@@ -53,6 +59,12 @@ const str = (x: unknown) => typeof x === "string" && x.length <= EVIDENCE_TEXT_M
 const count = (x: unknown) => Number.isInteger(x) && (x as number) >= 0;
 const bool = (x: unknown) => typeof x === "boolean";
 
+/** Logged goals as the parser accepts them: at most EVIDENCE_CRITERIA_MAX, each text within its cap, else null. */
+export function validCriteria(x: unknown): QaCriterion[] | null {
+  if (!Array.isArray(x) || x.length > EVIDENCE_CRITERIA_MAX) return null;
+  if (!x.every((c: Record<string, unknown>) => c && str(c.criterion) && bool(c.met) && str(c.evidence))) return null;
+  return x.map((c: QaCriterion) => ({ criterion: c.criterion, met: c.met, evidence: c.evidence }));
+}
 /** A logged value as the parser accepts it: the shape above within its caps, else null (the line is refused). */
 export function validEvidence(x: unknown): Evidence | null {
   if (!x || typeof x !== "object") return null;
@@ -62,7 +74,7 @@ export function validEvidence(x: unknown): Evidence | null {
   const safety = e.safety as Record<string, unknown> | undefined;
   const ok = (ci === null || (ci && bool(ci.green) && count(ci.round)))
     && (qa === null || (qa && (VERDICTS as readonly unknown[]).includes(qa.verdict) && Array.isArray(qa.criteria) && qa.criteria.length <= EVIDENCE_CRITERIA_MAX
-      && qa.criteria.every((c: Record<string, unknown>) => c && str(c.criterion) && bool(c.met) && str(c.evidence))))
+      && validCriteria(qa.criteria) !== null))
     && bool(e.lockedUnchanged) && bool(e.configUnchanged)
     && safety && bool(safety.killSwitchOff) && (SECURITY as readonly unknown[]).includes(safety.security)
     && Array.isArray(e.files) && e.files.length <= EVIDENCE_FILES_MAX

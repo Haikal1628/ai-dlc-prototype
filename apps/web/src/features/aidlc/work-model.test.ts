@@ -183,6 +183,15 @@ describe("qaReview: the QA Engineer's verdict and its goals (PRD 12.11, QA Evalu
     seq = 0;
     expect(qaReview([ev({ actor: "QA", kind: "step", title: "QA verdict: BLOCKED", text: "QA cannot go on without a person (blocked by: access). Cost $0.01." })])!.note).toBe("");
   });
+  it("a FAIL's goals ride on its own verdict event (design ruling on gap 1); they win over an older Verified PR's", () => {
+    seq = 0;
+    const failed = [{ criterion: "Zero shows No open tasks", met: false, evidence: "It still says 0 open tasks." }];
+    const events = [
+      ev({ actor: "Orchestrator", kind: "step", title: "Verified PR: waiting for G2", evidence: { ci: null, qa: { verdict: "PASS", criteria: [{ criterion: "old", met: true, evidence: "old" }] }, lockedUnchanged: true, configUnchanged: true, safety: { killSwitchOff: true, security: "notCalled" }, files: [], risk: "Low" } }),
+      ev({ actor: "QA", kind: "step", title: "QA verdict: FAIL", text: "At least one acceptance criterion is not met. Cost $0.02.", criteria: failed }),
+    ];
+    expect(qaReview(events)).toEqual({ verdict: "FAIL", note: "", criteria: failed });
+  });
   it("a verdict without recorded goals has none; no verdict yet is null", () => {
     seq = 0;
     expect(qaReview([ev({ actor: "QA", kind: "step", title: "QA verdict: BLOCKED", text: "A locked test needs a change. Cost $0.01." })]))

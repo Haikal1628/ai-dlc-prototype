@@ -9,7 +9,7 @@ import { ACTOR_NAMES } from "./names";
  * rework 2, replan 1); past them the run is parked and a person decides. Nothing ever approves itself (fail closed).
  */
 
-import type { Evidence } from "./evidence";
+import type { Evidence, QaCriterion } from "./evidence";
 import { findingList, type Finding } from "./findings";
 import { STAGES, type Stage } from "./stages";
 export { STAGES, type Stage };
@@ -70,7 +70,7 @@ export const isSoloRun = (r: { policyVersion: string }): boolean => /\+solo(\+|$
 export const POLICY: Policy = { version: "sim-policy-2", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, lightMaxFiles: 3, lightMaxLines: 100 };
 
 /** `version`: what a person decided on (Goal Baseline version or commit, NFR-04). `directed`: a person's direction that shapes the code (out of the G2 pool). */
-export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount; findings?: Finding[]; evidence?: Evidence }
+export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount; findings?: Finding[]; evidence?: Evidence; criteria?: QaCriterion[] }
 /**
  * Why an agent is or is not on a run (PRD §4.5.3 point 2), as a code the web words: `fullPath`, `lightPath`, `everyRun`,
  * `uiTasks` and `noUiTasks` (tasks.md read after the System Analyst), `awaitsTasks` (not read yet), `highRiskPath` and
@@ -725,12 +725,13 @@ export const QA_VERDICT_TEXT = {
 } as const;
 /** Whether a "QA verdict" event's text (the cost sentence cut) is the engine's own sentence, not the QA Engineer's note. */
 export const isQaVerdictText = (text: string) =>
-  [QA_VERDICT_TEXT.PASS, QA_VERDICT_TEXT.INCONCLUSIVE, QA_VERDICT_TEXT.FAIL].includes(text) || /^QA cannot go on without a person \(blocked by: [A-Za-z]+\)\.$/.test(text);
+  ([QA_VERDICT_TEXT.PASS, QA_VERDICT_TEXT.INCONCLUSIVE, QA_VERDICT_TEXT.FAIL] as readonly string[]).includes(text) || /^QA cannot go on without a person \(blocked by: [A-Za-z]+\)\.$/.test(text);
 /** QA's verdict. PASS waits for G2; FAIL reworks, then replans (full path), then parks; INCONCLUSIVE and BLOCKED park at once. */
-export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Meter, p: Policy = POLICY, blockedBy?: BlockedBy, note?: string): R {
+export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Meter, p: Policy = POLICY, blockedBy?: BlockedBy, note?: string, criteria?: QaCriterion[]): R {
   if (!only(r, "qa")) return r;
   const nr = { ...r, verdict: v };
-  const qa = (text: string) => ev("QA", `QA verdict: ${v}`, `${note ?? text} Cost ${usd(m.cost)}.`, at, { ...m });
+  // The goals ride on every verdict (QA Evaluator view), not only a PASS's Verified PR evidence.
+  const qa = (text: string) => ev("QA", `QA verdict: ${v}`, `${note ?? text} Cost ${usd(m.cost)}.`, at, { ...m, ...(criteria ? { criteria } : {}) });
   if (v === "PASS") {
     return enter(nr, "verified", at, qa(QA_VERDICT_TEXT.PASS),
       ev("Orchestrator", "Verified PR: waiting for G2", `Evidence bundle attached. ${p.soloDeveloper ? "The developer who requested this run may decide (solo developer)." : "An Approver who did not request this run decides."}`, at));

@@ -3,7 +3,7 @@
  * (PRD §5.3). Written by the agent engine, read by the web (log, live coding view §12.11, network view §12.10).
  * A reader refuses a line of another schema version instead of half-reading it. Pure: no I/O.
  */
-import { validEvidence, type Evidence } from "./evidence";
+import { validCriteria, validEvidence, type Evidence, type QaCriterion } from "./evidence";
 import { validFindings, type Finding } from "./findings";
 import { validTasks, type Task } from "./tasks";
 import { ACTORS, AGENTS, CAUSED_BY, CONDITIONAL_AGENTS, ROSTER_REASONS, SEVERITIES, isAgentActor, isPersonActor, type Actor, type Agent, REVIEW_LABELS, type FailureCard, type Review, type RosterEntry, type RunState, type SecurityCount, type SetAside } from "./run";
@@ -62,6 +62,8 @@ export interface RunEvent {
   findings?: Finding[];
   /** v4 (PRD §12.13 item 2): the G2 facts on the "Verified PR" event, measured by the Orchestrator, redacted and capped. */
   evidence?: Evidence;
+  /** v4, optional (QA Evaluator view): the QA Engineer's goals on every "QA verdict" event, capped and redacted like evidence. */
+  criteria?: QaCriterion[];
   /** v4: the plan's checklist from tasks.md, logged when it changed (at most 30 items, 140 characters each, redacted). */
   tasks?: Task[];
   /** A command run by the Builder or CI, and its exit code. */
@@ -115,6 +117,7 @@ export function toEvents(r: RunState): RunEvent[] {
     if (e.security) out.security = e.security;
     if (e.findings) out.findings = e.findings;
     if (e.evidence) out.evidence = e.evidence;
+    if (e.criteria) out.criteria = e.criteria;
     return makeEvent(out);
   });
 }
@@ -140,7 +143,7 @@ export function parseEvent(x: unknown): RunEvent | null {
   if (typeof e.title !== "string" || typeof e.text !== "string" || typeof e.policyVersion !== "string") return null;
   const actor = e.actor as Actor, kind = e.kind as EventKind;
   // What v3 added never appears on an older line: a v2 line naming a new agent or carrying a list is not a v2 line.
-  if (e.v !== EVENT_SCHEMA_VERSION && (e.patch !== undefined || e.tasks !== undefined || e.doc !== undefined || e.findings !== undefined || e.evidence !== undefined)) return null;
+  if (e.v !== EVENT_SCHEMA_VERSION && (e.patch !== undefined || e.tasks !== undefined || e.doc !== undefined || e.findings !== undefined || e.evidence !== undefined || e.criteria !== undefined)) return null;
   if ((e.v === 1 || e.v === 2) && ((CONDITIONAL_AGENTS as readonly unknown[]).includes(actor) || e.roster !== undefined || e.handoff !== undefined || e.security !== undefined)) return null;
   if (e.v !== 1 && (e.source !== sourceOf(actor) || e.basis !== basisOf(actor, kind))) return null;
   const out: EventInput = { run: e.run, seq: e.seq, at: e.at, actor, kind, title: e.title, text: e.text, policyVersion: e.policyVersion };
@@ -154,6 +157,11 @@ export function parseEvent(x: unknown): RunEvent | null {
     const findings = validFindings(e.findings);
     if (!findings) return null;
     out.findings = findings;
+  }
+  if (e.criteria !== undefined) {
+    const criteria = validCriteria(e.criteria);
+    if (!criteria) return null;
+    out.criteria = criteria;
   }
   if (e.evidence !== undefined) {
     const evidence = validEvidence(e.evidence);

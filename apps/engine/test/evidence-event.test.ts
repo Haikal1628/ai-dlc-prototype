@@ -30,5 +30,10 @@ describe("engine: the G2 evidence on the Verified PR event", () => {
     const lines = readFileSync(path.join(dir, runDir(r.id), ARTIFACTS.events), "utf8").trim().split("\n").map((l) => parseEvent(JSON.parse(l)));
     expect(lines.find((x) => x?.evidence)?.evidence).toEqual(e);
     expect(readFileSync(path.join(dir, runDir(r.id), ARTIFACTS.evidence), "utf8")).toContain(`events 1 to ${lines.length}`);
+    // Design's ruling (QA Evaluator view): the QA verdict event carries the same goals, for every verdict, in the log too.
+    const verdict = r.log.find((x) => x.title === "QA verdict: PASS");
+    expect(verdict?.criteria?.length).toBeGreaterThan(0);
+    expect(verdict?.criteria).toEqual(e!.qa?.criteria);
+    expect(lines.find((x) => x?.title === "QA verdict: PASS")?.criteria).toEqual(e!.qa?.criteria);
   });
 });
