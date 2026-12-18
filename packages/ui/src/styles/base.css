@@ -230,7 +230,7 @@
 
 /* Safe-area insets (notch, home indicator; app/layout.tsx sets viewport-fit=cover): 0 where there is none. */
 /* The neon glow of See the work's code panel (PRD 0.68): a thin text shadow in the text's own colour, never a gradient. */
-@utility text-glow { text-shadow: 0 0 6px currentColor; }
+@utility glow { text-shadow: 0 0 6px currentColor; }
 @utility dot-glow { box-shadow: 0 0 8px currentColor; }
 @utility pt-safe { padding-top: env(safe-area-inset-top); }
 @utility pb-safe { padding-bottom: env(safe-area-inset-bottom); }

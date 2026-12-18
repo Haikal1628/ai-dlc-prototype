@@ -51,3 +51,11 @@ export function codeTokens(line: string, lang: CodeLang): CodeToken[] {
   }
   return out;
 }
+
+/** A terminal line's result (design review of 60618cf): a pass or a count of passes, a failure or a count above 0. */
+export function outputTone(line: string): "pass" | "fail" | "plain" {
+  const l = line.trim();
+  if (/^\(fail\)|^✗/.test(l) || /^[1-9]\d* fail\b/.test(l)) return "fail";
+  if (/^\(pass\)|^✓/.test(l) || /^\d+ pass\b/.test(l)) return "pass";
+  return "plain";
+}

@@ -32,7 +32,7 @@ describe("the Security Engineer's view (PRD 0.62)", () => {
     expect(en).toContain("export-csv.ts");
     // The change sits on the neon code panel; its text read without the syntax colours' spans.
     expect(en.replace(/<[^>]+>/g, "")).toContain("db.invoices.forMonth(month)");
-    expect(en).toMatch(/bg-code-panel[\s\S]*?<span class="text-code-cyan text-glow">forMonth<\/span>/);
+    expect(en).toMatch(/bg-code-panel[\s\S]*?<span class="text-code-cyan glow">forMonth<\/span>/);
     expect(en).toContain("Still checking");
     expect(en).toContain("Findings show here when the review finishes.");
     expect(en).toContain("Medium or higher goes back to the Software Engineer.");

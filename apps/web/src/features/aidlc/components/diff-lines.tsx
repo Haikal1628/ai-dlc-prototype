@@ -15,7 +15,7 @@ const LINE_TONE: Record<PatchLine["kind"], string> = {
 // The removed mark is the minus sign (U+2212): a hyphen reads as part of the code.
 const MARK: Record<PatchLine["kind"], string> = { add: "+", del: "\u2212", ctx: " ", hunk: "", note: "" };
 const INK: Record<CodeKind, string> = {
-  keyword: "text-code-pink text-glow", fn: "text-code-cyan text-glow", string: "text-code-mint text-glow", comment: "text-code-mute italic", plain: "",
+  keyword: "text-code-pink glow", fn: "text-code-cyan glow", string: "text-code-mint glow", comment: "text-code-mute italic", plain: "",
 };
 
 /** One line's text in its syntax colours; text in React nodes only, never HTML (AGENTS §3). */
@@ -38,7 +38,7 @@ export function Lines({ lines, lineWord, file = "" }: { lines: readonly PatchLin
         return (
           <li key={i} data-line={l.kind} style={style} className={cn("grid grid-cols-[3rem_1.25rem_minmax(0,1fr)] px-2", LINE_TONE[l.kind], changed && "animate-reveal-in")}>
             <span className={cn("pr-2 text-right tabular select-none", changed ? "text-code-ink" : "text-code-mute")}>{n ?? ""}</span>
-            <span aria-hidden="true" className={cn("text-center select-none", l.kind === "add" ? "text-code-mint text-glow" : "text-code-red")}>{MARK[l.kind]}</span>
+            <span aria-hidden="true" className={cn("text-center select-none", l.kind === "add" ? "text-code-mint glow" : "text-code-red")}>{MARK[l.kind]}</span>
             {l.kind === "del"
               ? <span className="whitespace-pre-wrap break-all text-code-del-ink line-through decoration-code-del-ink/40">{l.text}</span>
               : <span className="whitespace-pre-wrap break-all"><Code text={l.text} lang={lang} /></span>}

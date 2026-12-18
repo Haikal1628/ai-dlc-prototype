@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { codeTokens, langOf } from "./code-tokens";
+import { codeTokens, langOf, outputTone } from "./code-tokens";
 
 /** See the work's neon editor (PRD 0.68): keywords pink, functions cyan, strings mint, comments grey italic. */
 const kinds = (line: string) => codeTokens(line, "js").filter((t) => t.kind !== "plain").map((t) => `${t.kind}:${t.text}`);
+
+describe("outputTone: a terminal line's result stands out (design review of 60618cf)", () => {
+  it("passes mint, failures red, everything else quiet", () => {
+    for (const l of ["(pass) AC-1: a signed-in user adds a task [0.37ms]", " 19 pass", "✓ formats a date"]) expect(outputTone(l), l).toBe("pass");
+    for (const l of ["(fail) AC-2: a completed task shows as done", " 2 fail", "✗ keeps two decimals"]) expect(outputTone(l), l).toBe("fail");
+    for (const l of [" 0 fail", " 25 expect() calls", "test\\acceptance\\tasks.accept.test.ts:", "Ran 19 tests"]) expect(outputTone(l), l).toBe("plain");
+  });
+});
 
 describe("codeTokens: one line of a script, coloured by kind", () => {
   it("keywords, a string and a function call", () => {
