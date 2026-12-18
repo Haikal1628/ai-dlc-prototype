@@ -68,3 +68,9 @@ export function cardKind(c: { gate: Gate; yours: boolean; role: string }, roles:
     : roles.includes("Admin") ? "home4.tie.Admin" : roles.includes("Owner") ? "home4.tie.Owner" : null;
   return { kind: `home4.kind.${c.gate}`, tie, open: `home4.open.${c.gate}`, dot: c.gate === "parked" ? "paused" : "accent" } as const;
 }
+
+/** Home's part filter (PRD 0.85): the URL's part, only when it is a part of the picked project; else no filter. */
+export function homePart(projects: readonly { id: string; parts: readonly { id: string }[] }[], project: string | null, v: string | null): string | null {
+  if (!project || !v) return null;
+  return projects.find((p) => p.id === project)?.parts.some((x) => x.id === v) ? v : null;
+}

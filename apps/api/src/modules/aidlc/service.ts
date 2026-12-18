@@ -1,5 +1,5 @@
 import path from "node:path";
-import { and, count, desc, eq, gte, inArray, max, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNotNull, max, ne, notInArray, or, sql } from "drizzle-orm";
 import type { RunSource, AidlcDecisionBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { projectGap, projectProblem, rolesAt, viewerCode, viewerFor, type Act, type Project as Team } from "@starterkit/shared/aidlc/members";
 import {
@@ -27,7 +27,7 @@ import { resolveRepo } from "./repos";
 import { engineSettings, SETTINGS_DEFAULTS } from "./rules";
 import { recordDecision } from "./decisions";
 import { delegationsOf } from "./delegations";
-import { aidlcArtifacts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
+import { aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { PgRunStore } from "./store";
 import { requestArea } from "./parts";
 
@@ -423,12 +423,20 @@ export async function homeOf(ctx: Ctx, q: AidlcHomeQuery) {
     // Who turned a kill switch on is named in the top bar's banner, also when they are no member (a Superadmin).
     const killers = [...new Set(projects.flatMap((x) => (x.killedAt && x.killedBy ? [x.killedBy] : [])))];
     const [open, last, members, killerRows] = await Promise.all([
-      tx.select().from(r).where(and(inArray(r.projectId, ids), or(notInArray(r.stage, ["merged", "rejected", "killed"]), gte(r.updatedAt, new Date(now - homeLookback(q.range))))))
+      tx.select().from(r).where(and(inArray(r.projectId, ids), q.part ? eq(r.area, q.part) : undefined, or(notInArray(r.stage, ["merged", "rejected", "killed"]), gte(r.updatedAt, new Date(now - homeLookback(q.range))))))
         .orderBy(desc(r.updatedAt)).limit(HOME_RUNS_MAX),
-      tx.selectDistinctOn([r.projectId]).from(r).where(and(inArray(r.projectId, ids), inArray(r.stage, ["merged", "rejected", "killed"]))).orderBy(r.projectId, desc(r.updatedAt)),
+      tx.selectDistinctOn([r.projectId]).from(r).where(and(inArray(r.projectId, ids), q.part ? eq(r.area, q.part) : undefined, inArray(r.stage, ["merged", "rejected", "killed"]))).orderBy(r.projectId, desc(r.updatedAt)),
       teamRows(tx, projects),
       killers.length ? tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, killers)) : Promise.resolve([]),
     ]);
+    // Parts (PRD 0.85) and their runs not ended, whatever the part filter, for the sidebar's tree.
+    const [partRows, partRuns] = await Promise.all([
+      tx.select({ projectId: aidlcParts.projectId, key: aidlcParts.key, name: aidlcParts.name }).from(aidlcParts).where(inArray(aidlcParts.projectId, ids)).orderBy(aidlcParts.position),
+      tx.select({ projectId: r.projectId, area: r.area, n: count() }).from(r)
+        .where(and(inArray(r.projectId, ids), isNotNull(r.area), notInArray(r.stage, ["merged", "rejected", "killed"]))).groupBy(r.projectId, r.area),
+    ]);
+    const partsOf = (id: string) => partRows.filter((x) => x.projectId === id)
+      .map((x) => ({ id: x.key, name: x.name, active: partRuns.find((y) => y.projectId === id && y.area === x.key)?.n ?? 0 }));
     const names = new Map([...killerRows.map((u) => [u.id, u.name] as const), ...members.map((m) => [m.userId, m.name] as const)]);
     const home: ListProject[] = listProjects(projects, members);
     const seen = new Set(open.map((x) => x.id));
@@ -441,7 +449,7 @@ export async function homeOf(ctx: Ctx, q: AidlcHomeQuery) {
       const people = [...new Map(members.filter((m) => m.spaceId === x.spaceId).map((m) => [m.userId, m.name])).values()].sort((m, n) => m.localeCompare(n));
       return [x.id, { members: { names: people.slice(0, 5), total: people.length }, notLive: projectGap(x.project) }] as const;
     }));
-    return { ...out, projects: out.projects.map((x) => ({ ...x, ...team.get(x.id)! })) };
+    return { ...out, projects: out.projects.map((x) => ({ ...x, ...team.get(x.id)!, parts: partsOf(x.id) })) };
   });
 }
 

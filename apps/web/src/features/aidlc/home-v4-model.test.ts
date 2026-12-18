@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barState, cardKind, chartColumns, deltaOf, nowOf } from "./home-v4-model";
+import { barState, cardKind, chartColumns, deltaOf, homePart, nowOf } from "./home-v4-model";
 
 const H = 3_600_000, D = 24 * H;
 // Midnight in Jakarta (UTC+7) on Friday 18 December 2026, and 14:30 that day.
@@ -64,5 +64,16 @@ describe("Home v4 model", () => {
     expect(cardKind({ gate: "g2", yours: false, role: "Approver" }, ["Admin", "Owner"])).toEqual({ kind: "home4.kind.g2", tie: "home4.tie.Admin", open: "home4.open.g2", dot: "accent" });
     expect(cardKind({ gate: "parked", yours: false, role: "Approver" }, ["Owner"])).toEqual({ kind: "home4.kind.parked", tie: "home4.tie.Owner", open: "home4.open.parked", dot: "paused" });
     expect(cardKind({ gate: "answer", yours: true, role: "Requester" }, [])).toEqual({ kind: "home4.kind.answer", tie: null, open: "home4.open.answer", dot: "accent" });
+  });
+});
+
+describe("Home's part filter (PRD 0.85)", () => {
+  const P = [{ id: "a", parts: [{ id: "shop", name: "Shop", active: 1 }] }, { id: "b", parts: [] }];
+  it("a part in the URL counts only when it is a part of the picked project", () => {
+    expect(homePart(P, "a", "shop")).toBe("shop");
+    expect(homePart(P, "a", "staff")).toBeNull();
+    expect(homePart(P, null, "shop")).toBeNull();
+    expect(homePart(P, "b", "shop")).toBeNull();
+    expect(homePart(P, "a", null)).toBeNull();
   });
 });

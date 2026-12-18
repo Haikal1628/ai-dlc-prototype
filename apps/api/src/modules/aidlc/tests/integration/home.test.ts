@@ -8,7 +8,7 @@ import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import { spaceMembers } from "../../../spaces";
 import { users } from "../../../users";
-import { aidlcProjects, aidlcRuns } from "../../schema";
+import { aidlcParts, aidlcProjects, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
 import { aidlcFixture } from "./fixture";
 
@@ -110,6 +110,23 @@ describe("GET /v1/aidlc/home", () => {
     expect((await json(await home(f.superadmin, `?projectId=${a}`))).projects.map((p: { name: string }) => p.name)).toEqual(["Tasks app"]);
     expect((await json(await home(f.token.dimas, `?projectId=${b}`))).projects).toEqual([]);
     expect((await home(f.token.dimas, "?projectId=nope")).status).toBe(400);
+  });
+
+  it("parts (PRD 0.85): each project lists its parts with their open runs; part= narrows the project's runs to one part", async () => {
+    await place(f.spaceId, a, 2, verified);
+    await db.update(aidlcRuns).set({ area: "shop" }).where(and(eq(aidlcRuns.projectId, a), eq(aidlcRuns.number, 2)));
+    await db.insert(aidlcParts).values([
+      { id: Bun.randomUUIDv7(), spaceId: f.spaceId, projectId: a, key: "shop", name: "Shop pages and cart", sentence: "What customers see.", paths: ["src/shop/"], position: 0 },
+      { id: Bun.randomUUIDv7(), spaceId: f.spaceId, projectId: a, key: "staff", name: "Staff dashboard", sentence: "The back office.", paths: ["src/admin/"], position: 1 },
+    ]);
+    const all = await json(await home(f.token.dimas));
+    expect(all.projects.find((p: { id: string }) => p.id === a).parts).toEqual([{ id: "shop", name: "Shop pages and cart", active: 1 }, { id: "staff", name: "Staff dashboard", active: 0 }]);
+    expect(all.tiles.openRequests).toBe(2);
+    const shop = await json(await home(f.token.dimas, `?projectId=${a}&part=shop`));
+    expect(shop.tiles.openRequests).toBe(1);
+    // A part without the project, or a malformed one, is 400 before anything is read.
+    expect((await home(f.token.dimas, "?part=shop")).status).toBe(400);
+    expect((await home(f.token.dimas, `?projectId=${a}&part=Shop!`)).status).toBe(400);
   });
 });
 

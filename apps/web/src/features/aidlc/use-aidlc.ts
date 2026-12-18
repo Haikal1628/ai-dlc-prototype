@@ -20,9 +20,9 @@ import { useAidlcHomeData } from "./use-aidlc-home";
 export { AIDLC_KEY };
 
 /** Home: decisions the caller may take now, the tiles and their projects, across the caller's spaces. */
-export function useAidlcHome(projectId?: string, range: "today" | "7d" | "30d" = "today") {
+export function useAidlcHome(projectId?: string, range: "today" | "7d" | "30d" = "today", part?: string | null) {
   const t = useT();
-  const q = useAidlcHomeData(projectId, range);
+  const q = useAidlcHomeData(projectId, range, part);
   const words = useMemo(() => (q.data ? homeWords(t, q.data) : null), [t, q.data]);
   return { ...q, words };
 }

@@ -159,7 +159,10 @@ export type ImportAidlcRunBody = z.infer<typeof ImportAidlcRunBody>;
 
 /** Home (FR-UI-24) across the caller's spaces; `projectId` narrows every part to one project. */
 /** Home v4 (PRD 0.83): `range` is the Runs card's window (today since midnight Jakarta, the last 7 or 30 days). */
-export const AidlcHomeQuery = z.object({ projectId: z.uuid().optional(), range: z.enum(["today", "7d", "30d"]).default("today") });
+/** `part` (PRD 0.85) narrows one project's runs to one of its parts, so it needs `projectId`. */
+export const AidlcHomeQuery = z.object({
+  projectId: z.uuid().optional(), range: z.enum(["today", "7d", "30d"]).default("today"), part: z.string().regex(/^[a-z0-9-]+$/).max(60).optional(),
+}).refine((q) => !q.part || q.projectId, { message: "A part needs its project.", path: ["part"] });
 export type AidlcHomeQuery = z.infer<typeof AidlcHomeQuery>;
 
 const card = z.object({
@@ -206,6 +209,8 @@ export const AidlcHomeDto = z.object({
     notLive: z.object({ code: z.enum(["owner", "approvers"]), owners: z.int(), approvers: z.int() }).nullable(),
     /** Home v4: runs of the last 24 hours by start hour (the last bucket is the current hour), and the newest update ("Quiet since"). */
     hourly: z.array(hourBucket), lastActivityAt: z.number().nullable(),
+    /** Parts (PRD 0.85) in their order, with the runs not ended in each: the sidebar's project tree and Home's part filter. */
+    parts: z.array(z.object({ id: z.string(), name: z.string(), active: z.int() })),
   })),
 });
 export type AidlcHomeDto = z.infer<typeof AidlcHomeDto>;

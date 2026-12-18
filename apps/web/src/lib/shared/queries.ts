@@ -253,9 +253,11 @@ export function memberSampleRead(space:string,q="",page=1) {
 export const AIDLC_KEY = ["aidlc"] as const;
 const aidlcRoot = (space: string) => `/api/spaces/${encodeURIComponent(space)}/aidlc` as const;
 /** Home v4 (PRD 0.83): `range` is the Runs card's window; today (the default) keeps the key the sidebar and the prefetch share. */
-export const aidlcHome = (projectId?: string, range: "today" | "7d" | "30d" = "today") => {
-  const q = new URLSearchParams({ ...(projectId ? { projectId } : {}), ...(range !== "today" ? { range } : {}) }).toString();
-  return { key: [...AIDLC_KEY, "home", projectId ?? "", ...(range !== "today" ? [range] : [])] as const, url: `/api/aidlc/home${q ? `?${q}` : ""}` };
+/** `part` (PRD 0.85) narrows one project to one part; without the project it is dropped (the API refuses it alone). */
+export const aidlcHome = (projectId?: string, range: "today" | "7d" | "30d" = "today", part?: string | null) => {
+  const p = projectId && part ? part : null;
+  const q = new URLSearchParams({ ...(projectId ? { projectId } : {}), ...(range !== "today" ? { range } : {}), ...(p ? { part: p } : {}) }).toString();
+  return { key: [...AIDLC_KEY, "home", projectId ?? "", ...(range !== "today" ? [range] : []), ...(p ? [`part:${p}`] : [])] as const, url: `/api/aidlc/home${q ? `?${q}` : ""}` };
 };
 export const aidlcProject = (space: string) => ({ key: [...AIDLC_KEY, "project", space] as const, url: `${aidlcRoot(space)}/project` });
 /** A project's parts (PRD 0.85), and the part read from a request's words for New request's check step (a POST, read only). */

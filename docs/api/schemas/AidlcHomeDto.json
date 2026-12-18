@@ -623,6 +623,31 @@
               "number",
               "null"
             ]
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "active": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "active"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
@@ -641,7 +666,8 @@
           "members",
           "notLive",
           "hourly",
-          "lastActivityAt"
+          "lastActivityAt",
+          "parts"
         ],
         "additionalProperties": false
       }

@@ -6,6 +6,7 @@ import { formatDate, formatTime } from "@starterkit/ui/lib/format";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { RefreshIcon } from "@starterkit/ui/ui/icons";
+import { Select } from "@starterkit/ui/ui/select";
 import { LoadingShape } from "@/components/route-skeleton";
 import { PageHeader } from "@/components/shell/page-header";
 import { usePrefs } from "@/lib/client/prefs-context";
@@ -16,6 +17,7 @@ import { DecisionBell, NewRequest } from "./top-bar";
 import { decisionHref, picked } from "./top-bar-model";
 import { useAidlcHome } from "./use-aidlc";
 import { useNow } from "./store";
+import { homePart } from "./home-v4-model";
 
 /** The run page of a decision, opened at its Decision card (PRD 12.4: one press opens the card). */
 export { decisionHref };
@@ -39,14 +41,18 @@ export function AidlcHomeScreen() {
   // The sidebar's project picker narrows Home; a project the viewer lost is All projects.
   const all = useAidlcHome();
   const project = picked(all.data?.projects ?? [], usePrefs().prefs.project);
-  const q = useAidlcHome(project ?? undefined, range);
+  // A part of the picked project narrows it further (PRD 0.85); the sidebar's tree links here with ?part=.
+  const part = homePart(all.data?.projects ?? [], project, search.get("part"));
+  const parts = all.data?.projects.find((p) => p.id === project)?.parts ?? [];
+  const q = useAidlcHome(project ?? undefined, range, part);
   const skeleton = useDelayedFlag(!q.data && !q.error);
   const busy = useDelayedFlag(q.isFetching && !!q.data);
-  const setRange = (next: Range) => {
+  const setParam = (k: "range" | "part", v: string | null) => {
     const u = new URLSearchParams(search.toString());
-    if (next === "today") u.delete("range"); else u.set("range", next);
+    if (v) u.set(k, v); else u.delete(k);
     router.replace(`${path}${u.size ? `?${u}` : ""}`, { scroll: false });
   };
+  const setRange = (next: Range) => setParam("range", next === "today" ? null : next);
   // The shared clock (0 on the server and while hydrating): until it ticks, the chart's now is its newest dot or its
   // window start, and the subline waits, so the server HTML stays filled and matches the first client render.
   const clock = useNow();
@@ -55,6 +61,12 @@ export function AidlcHomeScreen() {
   const header = (
     <PageHeader large title={t("home.title")} description={q.data ? sub : undefined}
       actions={<>
+        {parts.length > 0 && (
+          <Select aria-label={t("home4.part")} value={part ?? ""} onChange={(e) => setParam("part", e.target.value || null)} className="w-56" data-slot="home-part">
+            <option value="">{t("home4.allParts")}</option>
+            {parts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </Select>
+        )}
         <Segmented label={t("home4.range")} value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r, label: t(`home4.range.${r}`) }))} />
         <Button variant="secondary" size="icon" aria-label={t("home4.refresh")} title={t("home4.refresh")} aria-busy={busy || undefined} onClick={() => void q.refetch()}>
           <Icon icon={RefreshIcon} className={busy ? "size-4 motion-safe:animate-spin" : "size-4"} />

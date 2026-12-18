@@ -16,6 +16,11 @@
         "7d",
         "30d"
       ]
+    },
+    "part": {
+      "type": "string",
+      "maxLength": 60,
+      "pattern": "^[a-z0-9-]+$"
     }
   }
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { cn } from "@starterkit/ui/lib/cn";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@starterkit/ui/ui/dropdown-menu";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -20,8 +20,8 @@ import { DOT_FILL } from "./dot-tone";
 /**
  * Sidebar v4 (PRD 0.83), the product's parts of the floating sidebar. Top: the project picker (the picked project or
  * "All projects", how many and the mode) and the search box with its shortcut. Below the menu: NOW (Running, Queued,
- * Paused with a dot and the live count, in the picker's scope) and PROJECTS (each project with its active runs; areas
- * join once Parts exists). The Help panel is mounted here, since there is no top bar.
+ * Paused with a dot and the live count, in the picker's scope) and PROJECTS (each project with its active runs, then its
+ * parts (PRD 0.85), which open Home on that part). The Help panel is mounted here, since there is no top bar.
  */
 export function AidlcSideTop() {
   const t = useT();
@@ -87,7 +87,9 @@ export function AidlcSideExtra() {
   const t = useT();
   const path = usePathname();
   const wide = useWide();
-  const { projects, selected } = useBar();
+  const { projects, selected, pick } = useBar();
+  const search = useSearchParams();
+  const onHome = path === "/aidlc";
   // NOW in the picker's scope: one project's own summary, else everyone's (the bar's own query, shared).
   const now = nowCounts(useAidlcHomeData(selected ?? undefined).data);
   const page = path.match(/^\/aidlc\/projects\/([0-9a-f-]{36})/i)?.[1] ?? null;
@@ -108,15 +110,27 @@ export function AidlcSideExtra() {
       </Group>
       {projects.length > 0 && (
         <Group id="projects" label={t("side.projects")}>
-          {projects.map((p) => (
+          {projects.flatMap((p) => [
             <Link key={p.id} href={`/aidlc/projects/${encodeURIComponent(p.id)}`} aria-current={p.id === page ? "page" : undefined}
               aria-label={t("side.projectRuns", { name: p.name, n: p.running + p.waiting })}
               className={cn(ROW, wide(ROW_WIDE), "text-body-sm", p.id === page && "bg-card text-fg shadow-xs ring-1 ring-line")}>
               <Icon icon={FolderIcon} className="size-4 shrink-0" />
               <span className={cn("hidden min-w-0 flex-1 truncate", wide("xl:inline"))}>{p.name}</span>
               <span aria-hidden="true" className={cn("hidden text-caption text-fg-3 tabular-nums", wide("xl:inline"))}>{p.running + p.waiting}</span>
-            </Link>
-          ))}
+            </Link>,
+            // The project's parts (PRD 0.85), each opening Home on that project and part; shown only with the labels.
+            ...p.parts.map((x) => {
+              const here = onHome && selected === p.id && search.get("part") === x.id;
+              return (
+                <Link key={`${p.id}/${x.id}`} href={`/aidlc?part=${encodeURIComponent(x.id)}`} onClick={() => pick(p.id)} data-slot="side-part"
+                  aria-current={here ? "page" : undefined} aria-label={t("side.partRuns", { name: x.name, project: p.name, n: x.active })}
+                  className={cn(ROW, "hidden pl-9 text-caption", wide("xl:flex"), here && "bg-card text-fg shadow-xs ring-1 ring-line")}>
+                  <span className="min-w-0 flex-1 truncate">{x.name}</span>
+                  <span aria-hidden="true" className="text-fg-3 tabular-nums">{x.active}</span>
+                </Link>
+              );
+            }),
+          ])}
         </Group>
       )}
       <HelpPanel role={helpRole(projects, selected)} />
