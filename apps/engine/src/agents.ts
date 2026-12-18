@@ -23,6 +23,8 @@ export interface AgentInput {
   diff?: string;
   /** The most this call may spend, in USD, when a cap applies (`capped`): a real runner lowers its own limit to it. */
   maxUsd?: number;
+  /** For QA: the screenshots of the last browser check (absolute paths, outside the project), when the project has one. */
+  screens?: string[];
 }
 export interface Finding { criterion: string; met: boolean; evidence: string }
 export interface PlannerOut { meter: Meter; effort?: string; question?: Question; defaults?: string[] }

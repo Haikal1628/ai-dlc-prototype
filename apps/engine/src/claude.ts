@@ -1,9 +1,9 @@
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { SEVERITIES, type Agent, type Question, type Severity } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, Finding, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
 import { scrubbedEnv, sh, type Ran } from "./proc";
-import { DIFF_FILE, SYSTEM, taskPrompt, type PromptRole } from "./prompts";
+import { DIFF_FILE, SCREENS_DIR, SYSTEM, taskPrompt, type PromptRole } from "./prompts";
 import { parseQa, QA_SCHEMA } from "./qa-schema";
 
 /**
@@ -191,8 +191,12 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     // and a diff alone can pass that. Removed after the call, before the gate looks at what the agent changed.
     const diffFile = i.diff !== undefined ? path.join(i.dir, i.runDir, DIFF_FILE) : null;
     if (diffFile) writeFileSync(diffFile, i.diff!);
+    // The screenshots too: the agent's file tools reach only its working copy, so they wait in the run folder for the call.
+    const shotDir = i.screens?.length ? path.join(i.dir, i.runDir, SCREENS_DIR) : null;
+    const shots = shotDir ? i.screens!.map((f) => `${i.runDir}${SCREENS_DIR}/${path.basename(f)}`) : [];
+    if (shotDir) { mkdirSync(shotDir, { recursive: true }); for (const f of i.screens!) copyFileSync(f, path.join(shotDir, path.basename(f))); }
     const args = [
-      "-p", taskPrompt(role, i, paths, !!diffFile),
+      "-p", taskPrompt(role, i, paths, !!diffFile, shots),
       "--append-system-prompt", SYSTEM[role],
       ...(o.onActivity ? ["--output-format", "stream-json", "--verbose"] : ["--output-format", "json"]), "--json-schema", JSON.stringify(schema),
       "--model", o.model, "--effort", effort,
@@ -208,6 +212,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
       r = await o.runner(args, i.dir, o.noLimits ? 0 : l.minutes * 60_000, watch ? (line) => { for (const a of activity(line, i.dir)) watch(ACTOR[role], a); } : undefined);
     } finally {
       if (diffFile) rmSync(diffFile, { force: true });
+      if (shotDir) rmSync(shotDir, { recursive: true, force: true });
     }
     const j = parseOut(r);
     const message = typeof j?.result === "string" && j.result ? j.result : r.out.trim().slice(-500) || `exit ${r.exit}`;

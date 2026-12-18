@@ -11,6 +11,7 @@ import {
 } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, PlannerOut, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
 import { BudgetStop, ROLE_FN, rolesOf } from "./agents";
+import { lastShots, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
 import { runCi } from "./ci";
 import { evidenceMarkdown } from "./evidence";
 import { apply, gate, type GateRole } from "./gate";
@@ -72,6 +73,8 @@ export interface EngineOptions {
    * pushed). Not given: the merge stays local. A failed push never undoes the merge: the run stays merged and logs "Push failed".
    */
   pushTo?: string;
+  /** The browser check after green CI, for a project whose `.aidlc/project.json` names a `browser.entry`; the real tool by default. */
+  browserCheck?: BrowserCheck;
 }
 /** A run being worked on: its record, the events not saved yet, and the seq it was read at; `relock`: lock new tests after the save. */
 interface State extends EngineRecord { pending: RunEvent[]; readSeq: number; fresh: boolean }
@@ -99,7 +102,7 @@ export class Engine {
   private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo">;
   private readonly store: RunStore<CiRun, QaOut>;
   constructor(o: EngineOptions) {
-    this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, killFile: path.join(o.home, "KILL"), ...o };
+    this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, killFile: path.join(o.home, "KILL"), browserCheck: realBrowserCheck, ...o };
     mkdirSync(o.home, { recursive: true });
     this.store = o.store ?? new FileRunStore(path.join(o.home, "runs"));
     const can = rolesOf(o.agents), missing = (o.roles ?? []).filter((r) => !can.includes(r));
@@ -262,6 +265,13 @@ export class Engine {
   private async ci(s: State, now: number) {
     const cfg = await readProject(this.o.dir);
     const ci = await runCi(this.o.dir, cfg);
+    // The page as a person sees it, only once the tests are green: a red round already goes back to the Software Engineer.
+    if (ci.pass && cfg.browser) {
+      const b = await this.o.browserCheck(this.o.dir, cfg.browser.entry, screensDir(this.o.home, s.run.id));
+      ci.commands.push(b.command);
+      ci.ms += b.command.ms;
+      ci.pass = b.pass;
+    }
     this.sync(s);
     for (const c of ci.commands) this.push(s, "CI", "command", `Ran ${c.command}`, c.tail.slice(-2000), { command: c.command, exit: c.exit, ms: c.ms });
     s.lastCi = ci;
@@ -322,6 +332,8 @@ export class Engine {
     this.push(s, "Orchestrator", "step", "Step started", `${actor}, attempt ${attempt}.`);
     await this.save(s, `${actor} started`);
     const input: AgentInput = { run: r, dir: this.o.dir, runDir: runDir(r.id), attempt, findings: s.findings, ci: s.lastCi };
+    // QA looks at the page itself: the screenshots of the last browser check, when the project has one.
+    if (actor === "QA") { const shots = lastShots(this.o.home, r.id); if (shots.length) input.screens = shots; }
     // The two reviewers read the change itself, not a guess of which files moved: the code diff since the run's base.
     if (actor === "Security" || actor === "QA") {
       const d = (await git(this.o.dir, "diff", "--no-color", `${s.base}..HEAD`, "--", ".", ":(exclude).aidlc")).out;

@@ -9,8 +9,21 @@ import { sh } from "./proc";
  * `builderPaths`: where the Builder may write. `lockedPaths`: acceptance tests, written by the Planner before G1 and
  * never changed by an agent after. `maxDiffLines`: the largest change the gate lets through.
  */
-/** `highRiskPaths`: the project's high-risk paths for triage layer 2 (PRD §5.2); the default list when not set. */
-export interface ProjectConfig { ci: string[][]; builderPaths: string[]; lockedPaths: string[]; maxDiffLines: number; highRiskPaths: string[] }
+/**
+ * `highRiskPaths`: the project's high-risk paths for triage layer 2 (PRD §5.2); the default list when not set.
+ * `browser`: the page the browser check opens after green CI (`src/browser.ts`), a file of the project such as
+ * `index.html`; not set, no browser check.
+ */
+export interface ProjectConfig { ci: string[][]; builderPaths: string[]; lockedPaths: string[]; maxDiffLines: number; highRiskPaths: string[]; browser?: { entry: string } }
+
+/** A browser entry inside the project: a relative file path that never climbs out of it. */
+function browserOf(x: unknown): { entry: string } | undefined {
+  const entry = x && typeof x === "object" ? (x as { entry?: unknown }).entry : undefined;
+  if (typeof entry !== "string" || !entry.trim()) return undefined;
+  const e = entry.trim().replace(/\\/g, "/");
+  if (path.isAbsolute(e) || e.split("/").includes("..")) throw new Error(".aidlc/project.json: browser.entry must be a file inside the project");
+  return { entry: e };
+}
 
 const strs = (x: unknown): string[] => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string") : []);
 /** The settings as `main` holds them, so a run branch cut before a settings change still gets it; the working copy without `main`. */
@@ -27,7 +40,8 @@ export async function readProject(dir: string): Promise<ProjectConfig> {
   const max = typeof raw.maxDiffLines === "number" && raw.maxDiffLines > 0 ? raw.maxDiffLines : 400;
   if (!ci.length) throw new Error(".aidlc/project.json has no CI command");
   const highRiskPaths = Array.isArray(raw.highRiskPaths) ? strs(raw.highRiskPaths) : [...DEFAULT_HIGH_RISK_PATHS];
-  return { ci, builderPaths: strs(raw.builderPaths), lockedPaths: strs(raw.lockedPaths), maxDiffLines: max, highRiskPaths };
+  const browser = browserOf(raw.browser);
+  return { ci, builderPaths: strs(raw.builderPaths), lockedPaths: strs(raw.lockedPaths), maxDiffLines: max, highRiskPaths, ...(browser ? { browser } : {}) };
 }
 
 /**
