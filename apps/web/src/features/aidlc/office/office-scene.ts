@@ -3,7 +3,7 @@ import { DUR, EASE } from "@starterkit/ui/motion";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { DESKS, DOOR, TABLE } from "../office-layout";
-import { OVERVIEW, autoShot, blend, deskShot, easeOf, followShot, type Shot } from "../office-camera";
+import { OVERVIEW, autoShot, blend, boxOver, deskShot, easeOf, followShot, type Shot } from "../office-camera";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "../office-model";
 import { along, pathLength, route, spotOf, type Pt, type Spot } from "../office-walk";
 import { buildOutside, type Kit } from "./outside";
@@ -210,7 +210,9 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
     head.y += 0.45;
     head.project(cam);
     const w = host.clientWidth, h = host.clientHeight;
-    bubble.style.transform = `translate(${((head.x + 1) / 2) * w}px, ${((1 - head.y) / 2) * h}px) translate(-50%, -100%)`;
+    const at = boxOver({ x: ((head.x + 1) / 2) * w, y: ((1 - head.y) / 2) * h, behind: head.z > 1 }, { w: bubble.offsetWidth, h: bubble.offsetHeight }, { w, h });
+    if (!at) { bubble.style.visibility = "hidden"; return; }
+    bubble.style.transform = `translate(${at.x}px, ${at.y}px)`;
     bubble.style.visibility = "visible";
   };
 

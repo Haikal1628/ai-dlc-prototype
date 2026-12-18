@@ -67,3 +67,15 @@ export function easeOf([x1, y1, x2, y2]: readonly [number, number, number, numbe
     return ((ay * u + by) * u + cy) * u;
   };
 }
+
+/** The gap a box over a head keeps from the canvas's edges, in pixels. */
+const EDGE = 8;
+/**
+ * Where a box (the speech bubble) goes over a point on the canvas: centred above it, pushed back inside the canvas when the
+ * head is near an edge (the close table shot), none when the head is behind the camera. Top-left corner, in pixels.
+ */
+export function boxOver(p: { x: number; y: number; behind: boolean }, box: { w: number; h: number }, canvas: { w: number; h: number }): { x: number; y: number } | null {
+  if (p.behind) return null;
+  const fit = (v: number, size: number, room: number) => Math.max(EDGE, Math.min(v, room - size - EDGE));
+  return { x: fit(p.x - box.w / 2, box.w, canvas.w), y: fit(p.y - box.h, box.h, canvas.h) };
+}

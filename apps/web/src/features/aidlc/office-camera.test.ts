@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DESKS, TABLE, tableSeat } from "./office-layout";
-import { DESK_ORDER, OVERVIEW, autoShot, blend, deskShot, easeOf, followShot, stepDesk, tableShot, type Shot } from "./office-camera";
+import { DESK_ORDER, OVERVIEW, autoShot, boxOver, blend, deskShot, easeOf, followShot, stepDesk, tableShot, type Shot } from "./office-camera";
 import type { OfficeScene } from "./office-model";
 
 const scene = (chair: OfficeScene["chair"]) => ({ chair } as OfficeScene);
@@ -63,5 +63,15 @@ describe("3D office camera (PRD 12.12.6, 12.12.7)", () => {
     let prev = 0;
     for (let i = 1; i <= 20; i++) { const v = e(i / 20); expect(v).toBeGreaterThanOrEqual(prev); prev = v; }
     expect(e(0.5)).toBeGreaterThan(0.5);
+  });
+  it("a box over a head (the bubble) sits centred above it, kept inside the canvas, and hides behind the camera", () => {
+    const canvas = { w: 800, h: 480 }, box = { w: 200, h: 60 };
+    expect(boxOver({ x: 400, y: 200, behind: false }, box, canvas)).toEqual({ x: 300, y: 140 });
+    // Near the right and top edges: pushed in, 8 px from the edge.
+    expect(boxOver({ x: 790, y: 20, behind: false }, box, canvas)).toEqual({ x: 592, y: 8 });
+    expect(boxOver({ x: 5, y: 470, behind: false }, box, canvas)).toEqual({ x: 8, y: 410 });
+    expect(boxOver({ x: 400, y: 200, behind: true }, box, canvas)).toBeNull();
+    // A box wider than the canvas starts at its margin.
+    expect(boxOver({ x: 400, y: 200, behind: false }, { w: 900, h: 60 }, canvas)?.x).toBe(8);
   });
 });

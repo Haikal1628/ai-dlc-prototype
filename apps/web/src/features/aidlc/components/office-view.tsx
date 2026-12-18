@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useTheme } from "next-themes";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -9,7 +9,7 @@ import { usePrefersReducedMotion } from "@starterkit/ui/motion";
 import { cn } from "@starterkit/ui/lib/cn";
 import { useT } from "../i18n/lang";
 import { deskRole } from "../network";
-import { stepDesk } from "../office-camera";
+import { boxOver, stepDesk } from "../office-camera";
 import { officeCard } from "../office-card";
 import { OFFICE_ROLE } from "../office-layout";
 import { OFFICE_WHO, type OfficeDoing, type OfficeScene, type OfficeWho } from "../office-model";
@@ -130,6 +130,14 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, r
   const live = mode === "scene";
   const step = (by: 1 | -1) => inspect(stepDesk(panel && isAgent(panel) ? panel : null, by));
   const shown = hover && !panel && !following ? hover : null;
+  // The hover card is placed like the bubble (boxOver): over the head, kept inside the canvas.
+  const hoverEl = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = hoverEl.current, box = host.current;
+    if (!el || !box || !shown) return;
+    const at = boxOver({ ...shown.at, behind: false }, { w: el.offsetWidth, h: el.offsetHeight }, { w: box.clientWidth, h: box.clientHeight });
+    if (at) el.style.transform = `translate(${at.x}px, ${at.y}px)`;
+  });
   return (
     <section data-slot="office" data-mode={mode} aria-labelledby="office-stage" className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -153,8 +161,7 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, r
             </div>
           )}
           {live && shown && (
-            <div data-slot="office-hover" aria-hidden="true" className="pointer-events-none absolute top-0 left-0 pb-2"
-              style={{ transform: `translate(${shown.at.x}px, ${shown.at.y}px) translate(-50%, -100%)` }}>
+            <div ref={hoverEl} data-slot="office-hover" aria-hidden="true" className="pointer-events-none absolute top-0 left-0 pb-2">
               <HoverCard who={shown.who} {...card(shown.who)} />
             </div>
           )}
