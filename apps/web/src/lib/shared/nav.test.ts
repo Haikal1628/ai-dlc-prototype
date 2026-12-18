@@ -59,8 +59,8 @@ describe("the starter modules (STARTER_MODULES): this product hides them", () =>
   });
   it("off, the sidebar follows PRD 12.4 (mockup bar-atas): the AI-DLC items without a heading, Admin, no Profile (it is in the name card's menu)", () => {
     const side = (perms: Parameters<typeof navFor>[0]) => sidebarSections(navFor(perms, false, true, true, true, false), false).map((s) => [s.label, s.items.map((i) => i.label)]);
-    expect(side(new Set(PERMISSIONS))).toEqual([["", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Users", "Roles", "Activity log"]]]);
-    expect(side(new Set())).toEqual([["", ["Home", "Decisions", "Requests", "Projects", "Help"]]]);
+    expect(side(new Set(PERMISSIONS))).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Users", "Roles", "Activity log"]]]);
+    expect(side(new Set())).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]]]);
     // On, the starter kit's own sidebar stays as it is.
     const all = navFor(new Set(PERMISSIONS), false, true, true, true, true);
     expect(sidebarSections(all, true)).toEqual(all);

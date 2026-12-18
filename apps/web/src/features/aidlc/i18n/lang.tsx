@@ -16,3 +16,9 @@ export function useT(): T {
   if (!v) throw new Error("useT needs a LangProvider (the signed-in layout sets it)");
   return useMemo(() => makeT(v.lang, v.messages), [v]);
 }
+
+/** The viewer's language as a BCP 47 tag for Intl (weekday names on Home's chart). */
+export function useLang(): string {
+  const v = useContext(LangContext);
+  return v?.lang === "id" ? "id-ID" : "en-US";
+}

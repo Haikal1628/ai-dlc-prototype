@@ -13,6 +13,7 @@ import { statusTone } from "@/lib/shared/categories";
 import { KillSwitchBanner } from "./components/banners";
 import { DataSourceLabel } from "./components/status";
 import { useT } from "./i18n/lang";
+import { NewRequest } from "./top-bar";
 import { useBack } from "./use-back";
 import { AgentCounts } from "./components/agent-counts";
 import { projectTab, projectView, type ProjectTab } from "./project-page";
@@ -103,12 +104,16 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
           {now && <AgentCounts running={now.running} waiting={now.waiting} />}
           <span title={t("projectPage.policyHelp")}>{t("projectPage.policy", { version: p.defaults.policyVersion })}</span>
         </span>}
-        actions={people.length ? (
-          <span className="flex items-center gap-2">
-            <AvatarStack names={people.map((m) => m.name)} seeds={people.map((m) => m.userId)} size={28} max={4} />
-            <span className="text-body-sm text-fg-2">{t("projectPage.members", { n: faces.data!.total })}</span>
-          </span>
-        ) : undefined} />
+        actions={<>
+          {people.length > 0 && (
+            <span className="flex items-center gap-2">
+              <AvatarStack names={people.map((m) => m.name)} seeds={people.map((m) => m.userId)} size={28} max={4} />
+              <span className="text-body-sm text-fg-2">{t("projectPage.members", { n: faces.data!.total })}</span>
+            </span>
+          )}
+          {/* Sidebar v4 (design, 18 Dec): New request on the project page too, with this project picked. */}
+          <NewRequest />
+        </>} />
       {p.killed && <KillSwitchBanner by={killer} reason={p.killed.reason} />}
       {p.notLive && (
         <Notice tone="warn">{t("projectPage.notLive.owner", { owners: p.notLive.owners })}</Notice>

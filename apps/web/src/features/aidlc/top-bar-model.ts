@@ -42,3 +42,13 @@ export function newRequestBlock(loaded: boolean, allowed: number): { reason: "ba
   if (!loaded) return { reason: "bar.newLoading", line: null };
   return allowed ? { reason: null, line: null } : { reason: "bar.newNoRole", line: "bar.newNoRoleLine" };
 }
+
+/**
+ * Sidebar v4's NOW group (PRD 0.83): Running is agents at work plus runs waiting on a person (as on Home's dot chart),
+ * Paused the parked runs, Queued the runs waiting for a run slot. Null until Home's summary is in.
+ */
+export function nowCounts(d: { tiles: { runningByStage: Record<string, number>; waitingOnPeople: number; parked: number }; runs: { queued: number } } | undefined) {
+  if (!d) return null;
+  const working = Object.values(d.tiles.runningByStage).reduce((n, k) => n + k, 0);
+  return { running: working + d.tiles.waitingOnPeople, queued: d.runs.queued, paused: d.tiles.parked };
+}

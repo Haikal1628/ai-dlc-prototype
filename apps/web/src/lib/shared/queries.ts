@@ -252,10 +252,11 @@ export function memberSampleRead(space:string,q="",page=1) {
 // module's. A decision or a request invalidates AIDLC_KEY: every AI-DLC read refreshes, Home's tiles included.
 export const AIDLC_KEY = ["aidlc"] as const;
 const aidlcRoot = (space: string) => `/api/spaces/${encodeURIComponent(space)}/aidlc` as const;
-export const aidlcHome = (projectId?: string) => ({
-  key: [...AIDLC_KEY, "home", projectId ?? ""] as const,
-  url: `/api/aidlc/home${projectId ? `?${new URLSearchParams({ projectId })}` : ""}`,
-});
+/** Home v4 (PRD 0.83): `range` is the Runs card's window; today (the default) keeps the key the sidebar and the prefetch share. */
+export const aidlcHome = (projectId?: string, range: "today" | "7d" | "30d" = "today") => {
+  const q = new URLSearchParams({ ...(projectId ? { projectId } : {}), ...(range !== "today" ? { range } : {}) }).toString();
+  return { key: [...AIDLC_KEY, "home", projectId ?? "", ...(range !== "today" ? [range] : [])] as const, url: `/api/aidlc/home${q ? `?${q}` : ""}` };
+};
 export const aidlcProject = (space: string) => ({ key: [...AIDLC_KEY, "project", space] as const, url: `${aidlcRoot(space)}/project` });
 export const AIDLC_RUN_SORTS = ["number", "updatedAt"] as const;
 export const AIDLC_RUNS = (space: string): TableDef<{ stage: string; q: string }> => ({

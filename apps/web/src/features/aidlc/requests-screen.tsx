@@ -19,7 +19,7 @@ import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
 import { plainLineWords } from "./plain-words";
 import { useNow } from "./store";
-import { useBar } from "./top-bar";
+import { NewRequest, useBar } from "./top-bar";
 
 type Tab = "mine" | "all";
 const TABS: readonly Tab[] = ["mine", "all"];
@@ -80,7 +80,7 @@ export function AidlcRequestsScreen() {
   ] as const;
   return (
     <div className="grid gap-section">
-      <PageHeader title={t("reqs.title")}/>
+      <PageHeader title={t("reqs.title")} actions={<NewRequest />} />
       <Segmented label={t("reqs.tabs")} value={tab} onChange={(v) => q.set({ tab: v })} options={TABS.map((v) => ({ value: v, label: t(`reqs.tab.${v}`), count: counts?.[v] }))} />
       <FilterSurface>
         {q.staleError && <Notice tone="warn" live>{t("data.stale")}</Notice>}

@@ -6,26 +6,19 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { BlockedButton, CountBadge, Notice } from "@starterkit/ui/ds";
 import { formatDateTime } from "@starterkit/ui/lib/format";
-import { cn } from "@starterkit/ui/lib/cn";
 import { Button } from "@starterkit/ui/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@starterkit/ui/ui/dropdown-menu";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { AddIcon, AlertsIcon, ChevronDownIcon, FolderIcon, SearchIcon, TimeIcon } from "@starterkit/ui/ui/icons";
+import { AddIcon, AlertsIcon, FolderIcon, TimeIcon } from "@starterkit/ui/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@starterkit/ui/ui/popover";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@starterkit/ui/ui/tooltip";
-import { openPalette } from "@/components/shell/command-palette";
-import { ThemeButton } from "@/components/shell/theme-button";
 import { useAuth } from "@/lib/client/auth-context";
 import { usePrefs } from "@/lib/client/prefs-context";
 import { ageWords, durText } from "./components/dur-text";
 import { MetaItem, MetaRow } from "./components/meta";
 import { useT } from "./i18n/lang";
 import { canRequest, defaultProject } from "./new-request-model";
-import { barMode, cardRole, decisionHref, newRequestBlock, picked, stopped } from "./top-bar-model";
+import { cardRole, decisionHref, newRequestBlock, picked, stopped } from "./top-bar-model";
 import { useAidlcHomeData } from "./use-aidlc-home";
 import { withFrom } from "@/lib/shared/back-list";
-import { HelpPanel } from "./components/help-panel";
-import { helpRole } from "./help-v2";
 
 /** The New request modal loads on its first press (AGENTS §9: a dialog that opens on click mounts through next/dynamic). */
 const NewRequestDialog = dynamic(() => import("./new-request-dialog").then((m) => m.NewRequestDialog), { ssr: false });
@@ -42,76 +35,10 @@ export function useBar() {
 }
 
 /**
- * The AI-DLC top bar (PRD 12.4 "Bar atas"; decision 33, design 17 Dec): the page title's slot (lifted from the page
- * header from xl), then the project picker as a quiet text button, the search box with its shortcut, the mode as a dot
- * and words, the decision bell, the theme, and New request.
- */
-export function AidlcBar() {
-  const t = useT();
-  const { projects, selected, pick } = useBar();
-  const current = projects.find((p) => p.id === selected);
-  return (
-    <div data-slot="aidlc-bar" className="flex min-w-0 flex-1 flex-wrap items-center gap-3 max-xl:py-2 xl:flex-nowrap">
-      {/* Decision 33: from xl the page's title row is lifted into this slot (base.css, data-lift-title); the spacer keeps
-          it free and never takes a pointer or focus. */}
-      <div aria-hidden="true" data-slot="title-slot" className="pointer-events-none hidden w-80 shrink-0 xl:block" />
-      <div aria-hidden="true" className="min-w-0 flex-1" />
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="sm" className="max-w-64 shrink-0 text-fg-2" aria-label={t("bar.picker", { name: current?.name ?? t("bar.allProjects") })}>
-            <span className="truncate">{current?.name ?? t("bar.allProjects")}</span>
-            <Icon icon={ChevronDownIcon} className="size-3.5 shrink-0 text-fg-3" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-64">
-          <DropdownMenuRadioGroup value={selected ?? ""} onValueChange={(v) => pick(v || null)}>
-            <DropdownMenuRadioItem value="">{t("bar.allProjects")}<span className="ml-auto text-caption text-fg-3 tabular-nums">{projects.length}</span></DropdownMenuRadioItem>
-            {projects.map((p) => <DropdownMenuRadioItem key={p.id} value={p.id}><span className="truncate">{p.name}</span></DropdownMenuRadioItem>)}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <button type="button" onClick={openPalette} aria-keyshortcuts="Meta+K Control+K"
-        className="flex h-10 w-75 min-w-0 shrink xl:min-w-48 cursor-pointer max-md:order-last max-md:w-full items-center gap-2 rounded-full bg-tray px-4 text-left text-fg-3 transition-colors duration-(--dur-fast) hover:bg-inset">
-        <Icon icon={SearchIcon} className="size-4 shrink-0" />
-        <span className="min-w-0 flex-1 truncate text-body-sm">{t("bar.search")}</span>
-        {/* The shortcut as quiet text, no keycaps (curated bar, PRD 0.55); aria-keyshortcuts names it. */}
-        <span aria-hidden="true" className="shrink-0 text-caption text-fg-3">Ctrl K</span>
-      </button>
-      <DecisionBell />
-      <ThemeButton />
-      <NewRequest />
-      <HelpPanel role={helpRole(projects, selected)} />
-    </div>
-  );
-}
-
-/**
- * The mode once, beside the page title (curated bar, PRD 0.55): a dot and "Practice" or "Live"; on All projects it is
- * Live when any project is live. The shell puts it in every title row that names no status of its own (AppShell
- * `titleAside`); a project page names its own source there.
- */
-export function AidlcMode() {
-  const t = useT();
-  const { projects, selected } = useBar();
-  const mode = barMode(projects, selected);
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span data-slot="aidlc-mode" data-mode={mode} tabIndex={0} className="flex shrink-0 items-center gap-1.5 rounded-sm text-body-sm text-fg-2 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
-          <span aria-hidden="true" className={cn("size-2 rounded-full", mode === "live" ? "bg-primary" : "bg-fg-4")} />
-          {t(`bar.mode.${mode}`)}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" className="max-w-64">{t(`bar.modeHelp.${mode}`)}</TooltipContent>
-    </Tooltip>
-  );
-}
-
-/**
  * "+ New request" (PRD 12.4, item 5): the bar's one solid button. It opens the modal on the project the page shows, else
  * the picked one, else the viewer's only one. Only a project's Requester, Product Owner or Admin sends requests to it.
  */
-function NewRequest() {
+export function NewRequest() {
   const t = useT();
   const path = usePathname();
   const { q, projects, selected } = useBar();
@@ -137,7 +64,7 @@ function NewRequest() {
 }
 
 /** The decision bell (PRD 12.4, item 4): the count Home's badge shows, a short list, one click to the Decision card. */
-function DecisionBell() {
+export function DecisionBell() {
   const t = useT();
   const { q } = useBar();
   const [open, setOpen] = useState(false);
@@ -182,9 +109,16 @@ export function DecisionBadge() {
   const t = useT();
   const total = useBar().q.data?.needsAction.total;
   if (!total) return null;
-  // Decision 33: grey text beside the item ("2 waiting"), action-fg on the current item; the rail keeps the number.
+  // Sidebar v4 (PRD 0.83): the decision dot of the logo in --brand-accent, pulsing while decisions wait, and the number
+  // as plain text (not a filled bubble); its words for screen readers.
   const n = total > 99 ? "99+" : String(total);
-  return <><span aria-hidden="true" className="text-caption font-medium text-fg-3 tabular group-data-current/nav:text-action-fg">{n}<span className="nav-badge-word">{t("bar.navWaiting", { n: "" }).replace(/^\s*/, " ")}</span></span><span className="sr-only">{t("bar.bellLabel", { n: total })}</span></>;
+  return <><span aria-hidden="true" className="flex items-center gap-1.5 text-caption font-medium text-fg tabular"><span className="size-1.5 rounded-full bg-brand-accent motion-safe:animate-pulse" />{n}</span><span className="sr-only">{t("bar.bellLabel", { n: total })}</span></>;
+}
+
+/** Sidebar v4: how many projects the viewer has, beside Projects. */
+export function ProjectsBadge() {
+  const n = useBar().projects.length;
+  return n ? <span aria-hidden="true" className="text-caption text-fg-3 tabular">{n}</span> : null;
 }
 
 /** The kill switch banner under the bar (PRD 12.4): the stopped projects in the picker's scope, who turned it on, when. */
