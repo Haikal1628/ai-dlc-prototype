@@ -7,7 +7,7 @@ import { isAgentActor, type Actor, type Limit } from "@starterkit/shared/aidlc/r
 import { cn } from "@starterkit/ui/lib/cn";
 import { formatMinor, formatNumber, formatTime } from "@starterkit/ui/lib/format";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { CodeIcon, CommandsIcon, FileIcon, LockIcon, RefreshIcon, TimeIcon } from "@starterkit/ui/ui/icons";
+import { CheckIcon, CodeIcon, CommandsIcon, FileIcon, LockIcon, RefreshIcon, TimeIcon } from "@starterkit/ui/ui/icons";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
 import { RoleAvatar } from "./role-avatar";
@@ -73,7 +73,7 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
   const name = t.actor(actor);
   const docView = isDocRole(actor);
   return (
-    <div data-slot="work-body" className={cn("grid min-h-0 gap-4", summary ? "content-start" : "grid-rows-[auto_auto_minmax(0,1fr)_auto]")}>
+    <div data-slot="work-body" className={cn("stagger-children grid min-h-0 gap-4", summary ? "content-start" : "grid-rows-[auto_auto_minmax(0,1fr)_auto]")}>
       <header className="flex items-start gap-3">
         <RoleAvatar actor={actor} name={name} glyph={isAgentActor(actor) ? <RoleGlyph agent={actor} size={20} move={live && gate == null ? "loop" : null} /> : undefined} />
         {/* The sheet's first focus (design): who is working and on what, announced before any control. */}
@@ -98,7 +98,7 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
       ) : actor === "Security" ? <SecurityColumns events={events} live={live} />
       : docView ? <DocColumns actor={actor} events={events} live={live} reading={reading ?? { title: "", requester: null, question: null, waitingFor: [] }} /> : <>
       <div className="grid min-h-0 grid-cols-[16rem_minmax(0,1fr)] gap-4">
-        <aside className="grid content-start gap-5 rounded-lg bg-card p-4 shadow-xs">
+        <aside className="grid content-start gap-5 rounded-xl bg-card p-4 shadow-xs">
           <section className="grid gap-2">
             <h3 className="flex justify-between text-caption text-fg-3"><span>{t("work.steps")}</span>{tasks && <span className="tabular">{t("work.tasks.count", { done: tasks.done, total: tasks.items.length })}</span>}</h3>
             {/* Light path: the plan step is skipped, so no task list will come; Steps says so instead of waiting. */}
@@ -143,7 +143,7 @@ function FileRow({ f, on, onPick }: { f: WorkFile; on: boolean; onPick: () => vo
   return (
     <li>
       <button type="button" onClick={onPick} aria-pressed={on}
-        className={cn("flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-body-sm hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", on ? "bg-tray text-fg" : "text-fg-2")}>
+        className={cn("flex w-full items-center gap-2 rounded-full px-3 py-1.5 text-left text-body-sm hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", on ? "bg-tray text-fg" : "text-fg-2")}>
         <Icon icon={f.locked ? LockIcon : FileIcon} size={16} className="size-4 shrink-0 text-fg-3" />
         <span className="min-w-0 flex-1 truncate font-mono">{f.file}</span>
         {f.practice ? <span className="text-caption text-fg-3">{t("source.simulation")}</span>
@@ -158,13 +158,18 @@ function FileRow({ f, on, onPick }: { f: WorkFile; on: boolean; onPick: () => vo
 function TaskList({ tasks }: { tasks: WorkTasks }) {
   const t = useT();
   return (
-    <ol className="scroll-quiet grid max-h-64 gap-0.5 overflow-y-auto">
+    // A dot timeline (PRD 0.66): one line down the left, a dot per task; tasks appear in order (no stagger past 20).
+    <ol data-slot="task-timeline" className={cn("scroll-quiet relative grid max-h-64 overflow-y-auto", tasks.items.length <= 20 && "stagger-children")}>
+      <span aria-hidden="true" data-slot="timeline-line" className="absolute top-3 bottom-3 left-2 w-0.5 -translate-x-1/2 rounded-full bg-line" />
       {tasks.items.map((x, i) => {
         const state = x.done ? "done" : i === tasks.current ? "current" : "todo";
         return (
           <li key={i} data-task={state} aria-current={state === "current" ? "step" : undefined}
-            className={cn("flex items-start gap-2 rounded-sm px-2 py-1 text-body-sm", state === "current" ? "bg-primary-soft text-primary-ink" : state === "done" ? "text-fg-2" : "text-fg-3")}>
-            <span aria-hidden="true" className={cn("mt-1 grid size-3.5 shrink-0 place-items-center rounded-full text-caption leading-none", x.done ? "bg-fg-3 text-bg" : state === "current" ? "bg-primary-ink" : "ring-1 ring-line")}>{x.done ? "✓" : ""}</span>
+            className={cn("relative flex items-start gap-3 py-1.5 text-body-sm", state === "current" ? "font-medium text-fg" : state === "done" ? "text-fg-2" : "text-fg-3")}>
+            <span aria-hidden="true" data-slot="task-dot" className={cn("relative z-10 mt-0.5 grid size-4 shrink-0 place-items-center rounded-full",
+              x.done ? "bg-healthy-mark text-role-on" : state === "current" ? "bg-brand-accent ring-4 ring-brand-accent/20" : "bg-card ring-2 ring-line ring-inset")}>
+              {x.done && <Icon icon={CheckIcon} size={10} strokeWidth={3} />}
+            </span>
             <span className="min-w-0">{x.title}{state !== "todo" && <span className="sr-only">{`: ${t(`work.task.${state}`)}`}</span>}</span>
           </li>
         );

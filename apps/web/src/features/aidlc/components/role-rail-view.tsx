@@ -43,7 +43,7 @@ export function RoleRail({ rail, still }: { rail: readonly RailRole[]; still: bo
   // The line is brand-accent up to the last role reached (the one at work, or the last one done at a gate); --line after.
   const last = rail.findLastIndex((r) => REACHED.has(r.state));
   return (
-    <ol aria-label={t("work.roles.label")} className="grid auto-cols-fr grid-flow-col">
+    <ol aria-label={t("work.roles.label")} className="stagger-children grid auto-cols-fr grid-flow-col">
       {rail.map((r, i) => {
         const at = r.state === "now" && !still;
         const words = r.state === "done" ? t(DONE_WORD.has(r.agent) ? (`work.role.done.${r.agent}` as "work.role.done") : "work.role.done")

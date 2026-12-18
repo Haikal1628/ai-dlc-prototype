@@ -165,6 +165,24 @@ describe("See the work: the Software Engineer view", () => {
     expect(en).toMatch(/data-slot="work-avatar"[\s\S]*?data-role-move="loop"/);
   });
 
+  it("shapes and entry (PRD 0.66): Steps a dot timeline, files as pills, large radii, parts appear in order", () => {
+    seq = 0;
+    const tasks = [{ title: "Read the list", done: true }, { title: "Add the button", done: false }, { title: "Write tests", done: false }];
+    const en = html(body([ev({ actor: "Orchestrator", kind: "step", source: "system", title: "Task list updated", tasks }), ev({ actor: "Builder", kind: "edit", file: "src/a.js", patch: "@@ -1 +1 @@\n-a\n+b" })], { live: true }));
+    // A timeline: one line down the left, a dot per task (done green with a check, current accent with a halo, todo hollow).
+    expect(en).toMatch(/data-slot="task-timeline"[^>]*>[\s\S]*?data-slot="timeline-line"/);
+    expect(en).toMatch(/data-task="done"[\s\S]*?data-slot="task-dot"[^>]*bg-healthy-mark/);
+    expect(en).toMatch(/data-task="current"[\s\S]*?data-slot="task-dot"[^>]*bg-brand-accent[^>]*ring-4/);
+    expect(en).toMatch(/data-task="todo"[\s\S]*?data-slot="task-dot"[^>]*ring-line/);
+    // The open file is a pill; the side column has the large radius.
+    expect(en).toMatch(/<button type="button" aria-pressed="true" class="[^"]*rounded-full[^"]*">[\s\S]*?src\/a\.js/);
+    expect(en).toMatch(/<aside class="[^"]*rounded-xl/);
+    // Entry in order: the body's parts, the rail's roles, the tasks and the files (stagger-children: reduced motion fades).
+    expect(en).toMatch(/data-slot="work-body" class="[^"]*stagger-children/);
+    expect(en).toMatch(/<ol aria-label="Who works on this request, in order" class="[^"]*stagger-children/);
+    expect(en).toMatch(/data-slot="task-timeline" class="[^"]*stagger-children/);
+  });
+
   it("waiting at G1 or G2: the header says so and nothing moves (design, PRD 0.69)", () => {
     seq = 0;
     const still: RailRole[] = rail.map((r) => (r.state === "now" ? { agent: r.agent, state: "done" as const } : r));
