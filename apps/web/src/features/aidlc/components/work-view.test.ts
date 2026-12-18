@@ -98,6 +98,15 @@ describe("See the work: the Software Engineer view", () => {
     expect(id).toContain("Percobaan perbaikan 1 dari 2");
   });
 
+  it("the editor gets the main space; the terminal is capped at about a third of the body and scrolls itself (Alvien, 1875 px)", () => {
+    seq = 0;
+    const events = [ev({ actor: "Builder", kind: "edit", file: "a.ts", patch: "@@ -1 +1 @@\n-a\n+b" }), ev({ actor: "CI", kind: "command", source: "system", command: "bun test", exit: 0, ms: 9, text: "ok" })];
+    const { en } = both(body(events, { live: true }));
+    expect(en).toMatch(/data-slot="work-split"[^>]*grid-rows-\[minmax\(0,1fr\)_fit-content\(35%\)\]/);
+    expect(en).not.toContain("max-h-72");
+    expect(en).toMatch(/aria-label="Terminal"[\s\S]*?data-slot="terminal-scroll"[^>]*scroll-quiet/);
+  });
+
   it("a file without a patch says so with its name; nothing yet says when it fills", () => {
     seq = 0;
     const one = html(body([ev({ actor: "Builder", kind: "edit", file: "assets/logo.png" })]));

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { PlainStepKey, PlainStepState } from "@starterkit/shared/aidlc/plain";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { Actor, Limit } from "@starterkit/shared/aidlc/run";
@@ -103,7 +103,8 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
               : <ul className="grid gap-1">{files.map((f) => <FileRow key={f.file} f={f} on={f.file === open?.file} onPick={() => setPick(f.file)} />)}</ul>}
           </section>
         </aside>
-        <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] gap-4">
+        {/* The editor gets the main space; the terminal takes what it needs up to about a third (mockup v2: 1fr / 272px). */}
+        <div data-slot="work-split" className="grid min-h-0 grid-rows-[minmax(0,1fr)_fit-content(35%)] gap-4">
           <Editor file={open} tabs={tabs} onPick={setPick} replay={replay} />
           <Terminal commands={commands} />
         </div>
@@ -214,15 +215,29 @@ function Editor({ file, tabs, onPick, replay }: { file: WorkFile | null; tabs: r
 
 function Terminal({ commands }: { commands: ReturnType<typeof workCommands> }) {
   const t = useT();
+  // The newest output in view, like a terminal: kept at the end when a command arrives or the panel settles its size,
+  // until the person scrolls up to read; scrolling back to the end follows again.
+  const scroller = useRef<HTMLDivElement>(null), stick = useRef(true);
+  const last = commands.at(-1)?.seq;
+  const toEnd = () => { const el = scroller.current; if (el && stick.current) el.scrollTop = el.scrollHeight; };
+  useEffect(toEnd, [last]);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(toEnd);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [last]);
+  const onScroll = () => { const el = scroller.current; if (el) stick.current = el.scrollHeight - el.clientHeight - el.scrollTop < 8; };
   return (
-    <section aria-label={t("work.terminal")} className="grid max-h-72 min-h-0 grid-rows-[auto_minmax(0,1fr)] rounded-lg bg-card shadow-xs">
+    <section aria-label={t("work.terminal")} className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] rounded-lg bg-card shadow-xs">
       <div className="flex items-center gap-2 border-b border-line px-4 py-2 text-body-sm">
         <Icon icon={CommandsIcon} size={16} className="size-4 text-fg-3" />
         <span className="text-fg">{t("work.terminal")}</span>
         <span className="ml-auto text-caption text-fg-3">{t("work.terminal.hint")}</span>
       </div>
       {commands.length === 0 ? <p className="p-4 text-body-sm text-fg-3">{t("work.terminal.empty")}</p> : (
-        <div className="scroll-quiet min-h-0 overflow-auto p-4 font-mono text-body-sm">
+        <div ref={scroller} onScroll={onScroll} data-slot="terminal-scroll" className="scroll-quiet min-h-0 overflow-auto p-4 font-mono text-body-sm">
           {commands.map((c) => (
             <div key={c.seq} className="grid gap-0.5 pb-3">
               <p className="flex flex-wrap gap-x-3 text-fg">
