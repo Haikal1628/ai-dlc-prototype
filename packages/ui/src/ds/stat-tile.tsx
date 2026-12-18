@@ -61,7 +61,7 @@ export function StatTile({ label, value, unit, delta, caption: captionProp, tren
   label: string; value: string; unit?: string; delta?: Delta; caption?: string; trend?: ReactNode; icon?: IconData;
   /** 0–1: 6 px striped bar under the value (e.g. 19 of 24 connected). */
   progress?: number | null;
-  tween?: { value: number; format: (v: number) => string; total?: number };
+  tween?: { value: number; format: (v: number) => string; total?: number; countUp?: boolean };
   onSelect?: () => void; selected?: boolean;
 }) {
   const split = delta ? splitDelta(delta.text) : null;
@@ -102,7 +102,7 @@ export function StatTile({ label, value, unit, delta, caption: captionProp, tren
  * Inside a tile that is a button itself (`nested`, onSelect) no button may nest: the exact value stays in the title.
  * Screen readers read the exact value either way.
  */
-function StatValue({ value, unit, tween, nested }: { value: string; unit?: string; tween?: { value: number; format: (v: number) => string; total?: number }; nested?: boolean }) {
+function StatValue({ value, unit, tween, nested }: { value: string; unit?: string; tween?: { value: number; format: (v: number) => string; total?: number; countUp?: boolean }; nested?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
   const need = useRef(0);
   const [force, setForce] = useState(false);
@@ -125,7 +125,7 @@ function StatValue({ value, unit, tween, nested }: { value: string; unit?: strin
   const unitText = unit && <span aria-hidden={trigger || undefined} className="ml-0.5 text-body font-normal tracking-normal text-fg-3">{unit}</span>;
   return (
     <span ref={ref} data-compact={fit.exact ? "true" : undefined} className="min-w-0 text-stat whitespace-nowrap text-fg tabular" title={fit.exact && nested ? exactText! : undefined}>
-      {tween ? <NumberTween value={tween.value} format={tween.format} total={tween.total} />
+      {tween ? <NumberTween value={tween.value} format={tween.format} total={tween.total} countUp={tween.countUp} />
         : trigger ? (
           <Tooltip open={open} onOpenChange={setOpen}>
             <TooltipTrigger asChild>

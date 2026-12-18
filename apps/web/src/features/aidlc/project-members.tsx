@@ -1,5 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
+import { panelCount } from "./components/count";
 import { useRef, useState } from "react";
 import { projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
 import type { AidlcAwayDto } from "@starterkit/shared/contracts/aidlc";
@@ -100,7 +101,7 @@ export function ProjectMembers({ space, name, can, myRoles, notLive }: {
         <FilterLayout search={{ key: "q", label: t("members.search"), placeholder: t("members.searchPlaceholder") }} busy={q.paging.busy}
           values={{ q: q.state.q }} defaults={{ q: "" }} fields={[{ key: "q", label: t("members.searchField") }]} onApply={(v, o) => q.set(v, o)} filters={() => null}>
           {({ summary }) => (
-            <Panel flush icon={UsersIcon} title={t("members.title")} count={q.count} legend={legend}
+            <Panel flush icon={UsersIcon} title={t("members.title")} count={panelCount(q.total, q.totalCapped)} legend={legend}
               toolbar={<Toolbar end={<>
                 {manage && <Button variant="create" onClick={() => open({ kind: "add" })}><Icon icon={AddIcon} />{t("members.add")}</Button>}
                 <SavedViewsMenu /><ColumnsMenu columns={columns} hidden={q.hidden} onChange={q.setHidden} />

@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { Count } from "./components/count";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { AidlcHomeDto } from "@starterkit/shared/contracts/aidlc";
 import { AvatarStack, EmptyState, Notice, Panel, Segmented, StatusChip } from "@starterkit/ui/ds";
@@ -79,7 +80,7 @@ function ProjectTable({ t, projects }: { t: T; projects: readonly Row[] }) {
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
   return (
-    <Panel flush icon={FolderIcon} title={t(`projects.filter.${filter}`)} count={rows.length}
+    <Panel flush icon={FolderIcon} title={t(`projects.filter.${filter}`)} count={<Count value={rows.length} />}
       toolbar={(
         <span className="flex flex-wrap items-center gap-2">
           <Input type="search" aria-label={t("projects.search")} placeholder={t("projects.search")} defaultValue={text} className="w-56"

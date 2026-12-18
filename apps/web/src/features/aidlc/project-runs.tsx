@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { panelCount } from "./components/count";
 import { useMemo, useState } from "react";
 import { plainLine, plainSize, plainSteps } from "@starterkit/shared/aidlc/plain";
 import type { RunState } from "@starterkit/shared/aidlc/run";
@@ -87,7 +88,7 @@ function RequestTable({ projectId, toggle }: { projectId: string; toggle: React.
           <FilterChecks label={t("reqs.statusFilter")} value={draft.status} options={withCounts(statusOptions, counts ? { running: counts.running, waiting: counts.waiting, parked: counts.parked, done: counts.done } : undefined)} onChange={(status) => patch({ status })} />
         )}>
         {({ summary }) => (
-          <Panel flush icon={LogIcon} title={t("preq.title")} count={q.count}
+          <Panel flush icon={LogIcon} title={t("preq.title")} count={panelCount(q.total, q.totalCapped)}
             toolbar={<Toolbar end={<>{toggle}<SavedViewsMenu /><ColumnsMenu columns={columns} hidden={q.hidden} onChange={q.setHidden} /></>}>{null}</Toolbar>}>
             {summary}
             <DataTable label={t("preq.title")} columns={columns} hidden={q.hidden} rows={q.rows} rowKey={(r) => r.id} loading={q.loading}

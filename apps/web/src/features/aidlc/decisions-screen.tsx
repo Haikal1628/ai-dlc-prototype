@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { panelCount } from "./components/count";
 import { useMemo } from "react";
 import { plainLine } from "@starterkit/shared/aidlc/plain";
 import type { RunState } from "@starterkit/shared/aidlc/run";
@@ -100,7 +101,7 @@ export function AidlcDecisionsScreen() {
             <FilterChecks label={t("dec.kindFilter")} value={draft.kind} options={withCounts(kindOptions, counts ? { g1: counts.g1, g2: counts.g2, answer: counts.answer, parked: counts.parked } : undefined)} onChange={(kind) => patch({ kind })} />
           )}>
           {({ summary }) => (
-            <Panel flush icon={SuccessIcon} title={t(`dec.tab.${tab}`)} count={q.count}
+            <Panel flush icon={SuccessIcon} title={t(`dec.tab.${tab}`)} count={panelCount(q.total, q.totalCapped)}
               toolbar={<Toolbar end={<><SavedViewsMenu /><ColumnsMenu columns={columns} hidden={q.hidden} onChange={q.setHidden} /></>}>{null}</Toolbar>}>
               {summary}
               <DataTable label={t(`dec.tab.${tab}`)} columns={columns} hidden={q.hidden} rows={q.rows} rowKey={(r) => `${r.runId}-${r.kind}-${r.decidedAt ?? ""}`} loading={q.loading}

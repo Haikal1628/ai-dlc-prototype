@@ -24,6 +24,11 @@ describe("NumberTween markup", () => {
     expect(html).toContain('<span aria-hidden="true">0 req</span>');
     expect(html).toContain('<span class="sr-only">40 req</span>');
   });
+  it("with `countUp`, the server HTML holds the real value, and the final value reserves the width (no layout shift)", () => {
+    const html = renderToStaticMarkup(h(NumberTween, { value: 1284, format: fmt, countUp: true }));
+    expect(html).toBe('<span class="inline-grid"><span aria-hidden="true" class="invisible col-start-1 row-start-1">1,284 req</span>'
+      + '<span aria-hidden="true" class="col-start-1 row-start-1">1,284 req</span><span class="sr-only">1,284 req</span></span>');
+  });
 });
 
 describe("Reveal markup", () => {

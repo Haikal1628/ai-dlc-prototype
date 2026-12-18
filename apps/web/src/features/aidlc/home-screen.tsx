@@ -9,6 +9,7 @@ import { LoadingShape } from "@/components/route-skeleton";
 import { PageHeader } from "@/components/shell/page-header";
 import { NeedsActionCard, ProjectCard } from "./components/cards";
 import { HomeTiles } from "./components/home-tiles";
+import { enterIn } from "./components/count";
 import { emptyNeedsAction } from "./help";
 import { useT } from "./i18n/lang";
 import { AIDLC_HOME_SHAPE } from "./shapes";
@@ -60,7 +61,7 @@ export function AidlcHomeScreen() {
       <Panel title={t("home.needs")}>
         {h.needsAction.items.length
           ? (
-            <div className="grid gap-3 xl:grid-cols-2">
+            <div className={`grid gap-3 xl:grid-cols-2 ${enterIn(h.needsAction.items.length)}`}>
               {h.needsAction.items.map((c) => (
                 <NeedsActionCard key={`${c.runId}-${c.gate}`} href={decisionHref(c.runId)} number={c.number} title={c.title} project={c.projectName}
                   gate={c.gate === "answer" ? "question" : c.gate} waitedMs={c.waitingMs} />
@@ -76,7 +77,7 @@ export function AidlcHomeScreen() {
       <Panel title={t("home.projects")}>
         {h.projects.length
           ? (
-            <div className="grid gap-3 xl:grid-cols-3">
+            <div className={`grid gap-3 xl:grid-cols-3 ${enterIn(h.projects.length)}`}>
               {h.projects.map((p) => <ProjectCard key={p.id} href={`/aidlc/projects/${encodeURIComponent(p.id)}`} name={p.name} waiting={p.waiting} working={p.running} killed={p.killed} overDayCap={p.overDayCap} />)}
             </div>
           )

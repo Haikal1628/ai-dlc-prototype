@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { panelCount } from "./components/count";
 import { useMemo } from "react";
 import { plainLine, plainSteps } from "@starterkit/shared/aidlc/plain";
 import type { RunState } from "@starterkit/shared/aidlc/run";
@@ -89,7 +90,7 @@ export function AidlcRequestsScreen() {
             <FilterChecks label={t("reqs.statusFilter")} value={draft.status} options={withCounts(statusOptions, counts ? { running: counts.running, waiting: counts.waiting, parked: counts.parked, done: counts.done } : undefined)} onChange={(status) => patch({ status })} />
           )}>
           {({ summary }) => (
-            <Panel flush icon={LogIcon} title={t(`reqs.tab.${tab}`)} count={q.count}
+            <Panel flush icon={LogIcon} title={t(`reqs.tab.${tab}`)} count={panelCount(q.total, q.totalCapped)}
               toolbar={<Toolbar end={<><SavedViewsMenu /><ColumnsMenu columns={columns} hidden={q.hidden} onChange={q.setHidden} /></>}>{null}</Toolbar>}>
               {summary}
               <DataTable label={t("reqs.title")} columns={columns} hidden={q.hidden} rows={q.rows} rowKey={(r) => r.id} loading={q.loading}

@@ -36,7 +36,7 @@ export const PanelHeading = createContext<"h2" | "h3">("h2");
 
 export function Panel({ title, description, actions, children, flush, className, icon, count, footnote, notice, variant: _variant, tone, cards, bodyClassName, legend, toolbar, bulk, collapsible }: {
   title?: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode; flush?: boolean; className?: string;
-  icon?: IconData; count?: number | string; footnote?: ReactNode; variant?: "tray" | "flat"; cards?: boolean; bodyClassName?: string;
+  icon?: IconData; count?: ReactNode; footnote?: ReactNode; variant?: "tray" | "flat"; cards?: boolean; bodyClassName?: string;
   legend?: readonly LegendItem[]; toolbar?: ReactNode; tone?: "quiet";
   notice?: ReactNode;
   /** Replace the header controls in its existing footprint; the normal header alone determines its height. */

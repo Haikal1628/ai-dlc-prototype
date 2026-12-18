@@ -9,6 +9,7 @@ import { agoText } from "./status-line";
 import { ActorLabel, DataSourceLabel, type RunSource } from "./status";
 import { ageWords, durText } from "./dur-text";
 import { MetaItem, MetaRow } from "./meta";
+import { Count } from "./count";
 import { AgentIcon, FolderIcon, PersonIcon, TimeIcon, WarningIcon } from "@starterkit/ui/ui/icons";
 
 /** A duration in words ("2 h"), for how long something has waited; it lives in dur-text.ts, kept here for its callers. */
@@ -26,8 +27,8 @@ export function ProjectCard({ href, name, source, waiting, working, killed, over
       {/* Less text (PRD 0.57): a person and an agent icon with the count (hidden at 0), the words for screen readers. */}
       {(waiting > 0 || working > 0 || overDayCap) && (
         <MetaRow>
-          <MetaItem icon={PersonIcon} label={t("project.waiting", { n: waiting })} hidden={waiting === 0}>{waiting}</MetaItem>
-          <MetaItem icon={AgentIcon} label={t("project.working", { n: working })} hidden={working === 0}>{working}</MetaItem>
+          <MetaItem icon={PersonIcon} label={t("project.waiting", { n: waiting })} hidden={waiting === 0}><Count value={waiting} /></MetaItem>
+          <MetaItem icon={AgentIcon} label={t("project.working", { n: working })} hidden={working === 0}><Count value={working} /></MetaItem>
           <MetaItem icon={WarningIcon} label={t("project.overDayCap")} hidden={!overDayCap} className="text-degraded-ink" iconClassName="text-degraded-ink">{t("project.overCap")}</MetaItem>
         </MetaRow>
       )}
