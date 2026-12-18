@@ -1,6 +1,6 @@
 import { isTaskBookkeeping, type Task } from "@starterkit/shared/aidlc/tasks";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { VERDICTS, type Actor, type Verdict } from "@starterkit/shared/aidlc/run";
+import { isQaVerdictText, VERDICTS, type Actor, type Verdict } from "@starterkit/shared/aidlc/run";
 
 /**
  * See the work (PRD 12.11, 0.59), the Software Engineer and QA Automation views: everything here is read from the run's
@@ -165,5 +165,7 @@ export function qaReview(events: readonly RunEvent[]): QaReview | null {
   const v = events[at]!.title.slice("QA verdict: ".length) as Verdict;
   if (!VERDICTS.includes(v)) return null;
   const proof = events.slice(at).findLast((e) => e.evidence?.qa)?.evidence?.qa;
-  return { verdict: v, note: events[at]!.text.replace(/\s*Cost \$[\d.,]+\.\s*$/, "").trim(), criteria: proof ? proof.criteria : null };
+  const said = events[at]!.text.replace(/\s*Cost \$[\d.,]+\.\s*$/, "").trim();
+  // The engine's own sentence restates the verdict's meaning, which the view already shows: only QA's words count.
+  return { verdict: v, note: isQaVerdictText(said) ? "" : said, criteria: proof ? proof.criteria : null };
 }

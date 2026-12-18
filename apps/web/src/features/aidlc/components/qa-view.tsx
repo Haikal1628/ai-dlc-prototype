@@ -37,7 +37,7 @@ export function QaColumns({ events, practice }: { events: readonly RunEvent[]; p
   const goal = goals[open];
   return (
     <div className="grid min-h-0 grid-cols-[16rem_minmax(0,1fr)] gap-4">
-      <aside data-slot="qa-goals" className="grid content-start gap-3 rounded-xl bg-card p-4 shadow-xs">
+      <aside data-slot="qa-goals" className="grid content-start gap-3 rounded-xl bg-card p-4 shadow-xs ring-1 ring-line">
         <h3 className="flex justify-between gap-2 text-caption text-fg-3">
           <span>{t("work.qa.goals")}{sample && <span className="ml-2">{t("source.simulation")}</span>}</span>
           {goals.length > 0 && <span className="tabular">{t("work.qa.met", { n: met, m: goals.length })}</span>}
@@ -67,7 +67,7 @@ export function QaColumns({ events, practice }: { events: readonly RunEvent[]; p
       </aside>
       <section className="grid min-h-0 content-start gap-4">
         {goal && (
-          <div data-slot="qa-evidence" className="grid gap-2 rounded-xl bg-card p-5 shadow-xs">
+          <div data-slot="qa-evidence" className="grid gap-2 rounded-xl bg-card p-5 shadow-xs ring-1 ring-line">
             <h3 className="text-caption text-fg-3">{t("work.qa.evidence", { n: open + 1 })}</h3>
             <p className="text-body font-medium text-fg">{goal.criterion}</p>
             <p className="rounded-lg bg-code-panel px-4 py-3 font-mono text-body-sm text-code-ink ring-1 ring-code-sep">{goal.evidence}</p>

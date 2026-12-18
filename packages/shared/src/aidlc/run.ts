@@ -716,21 +716,31 @@ export function ciResult<R extends RunState>(r: R, pass: boolean, at: number, ms
   if (n >= p.ci) return park(nr, "ciLimit", at, `CI failed ${n} times, the CI limit of ${p.ci} is used up.`, nr.escalated, p);
   return enter(nr, "building", at, ev("Orchestrator", "Retry at high effort", `CI round ${n} of ${p.ci} used. The Builder retries.`, at));
 }
+/** The engine's own sentence on a "QA verdict" event when the QA Engineer left no note: a restatement, not QA's words. */
+export const QA_VERDICT_TEXT = {
+  PASS: "Every acceptance criterion is shown met, with evidence.",
+  INCONCLUSIVE: "Not enough evidence to decide. Never counted as PASS.",
+  FAIL: "At least one acceptance criterion is not met.",
+  BLOCKED: (by: BlockedBy) => `QA cannot go on without a person (blocked by: ${by}).`,
+} as const;
+/** Whether a "QA verdict" event's text (the cost sentence cut) is the engine's own sentence, not the QA Engineer's note. */
+export const isQaVerdictText = (text: string) =>
+  [QA_VERDICT_TEXT.PASS, QA_VERDICT_TEXT.INCONCLUSIVE, QA_VERDICT_TEXT.FAIL].includes(text) || /^QA cannot go on without a person \(blocked by: [A-Za-z]+\)\.$/.test(text);
 /** QA's verdict. PASS waits for G2; FAIL reworks, then replans (full path), then parks; INCONCLUSIVE and BLOCKED park at once. */
 export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Meter, p: Policy = POLICY, blockedBy?: BlockedBy, note?: string): R {
   if (!only(r, "qa")) return r;
   const nr = { ...r, verdict: v };
   const qa = (text: string) => ev("QA", `QA verdict: ${v}`, `${note ?? text} Cost ${usd(m.cost)}.`, at, { ...m });
   if (v === "PASS") {
-    return enter(nr, "verified", at, qa("Every acceptance criterion is shown met, with evidence."),
+    return enter(nr, "verified", at, qa(QA_VERDICT_TEXT.PASS),
       ev("Orchestrator", "Verified PR: waiting for G2", `Evidence bundle attached. ${p.soloDeveloper ? "The developer who requested this run may decide (solo developer)." : "An Approver who did not request this run decides."}`, at));
   }
-  if (v === "INCONCLUSIVE") return park(add(nr, qa("Not enough evidence to decide. Never counted as PASS.")), "inconclusive", at, "QA could not decide.", nr.escalated, p);
+  if (v === "INCONCLUSIVE") return park(add(nr, qa(QA_VERDICT_TEXT.INCONCLUSIVE)), "inconclusive", at, "QA could not decide.", nr.escalated, p);
   if (v === "BLOCKED") {
     const by = blockedBy ?? "technical";
-    return park(add({ ...nr, blockedBy: by }, qa(`QA cannot go on without a person (blocked by: ${by}).`)), "blocked", at, "QA is blocked. Escalated.", true, p);
+    return park(add({ ...nr, blockedBy: by }, qa(QA_VERDICT_TEXT.BLOCKED(by))), "blocked", at, "QA is blocked. Escalated.", true, p);
   }
-  const failed = add(nr, qa("At least one acceptance criterion is not met."));
+  const failed = add(nr, qa(QA_VERDICT_TEXT.FAIL));
   return sentBack(failed, at, p, "The Builder fixes the code from QA's findings.", `QA failed after ${p.rework} reworks${r.triage?.path === "full" ? ` and ${p.replan} replan` : ""}.`);
 }
 /** Work sent back to the Software Engineer (a QA FAIL, or Security findings Medium and up): rework, then replan (full path), then park. */

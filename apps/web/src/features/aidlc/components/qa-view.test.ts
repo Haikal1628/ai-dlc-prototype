@@ -35,6 +35,11 @@ describe("See the work: the QA Engineer's goals and evidence", () => {
     // No badge: the state is a dot and a word (Alvien's rule).
     expect(en).not.toMatch(/qa-goal[^>]*rounded-full px/);
     expect(en).not.toContain('aria-label="Change"');
+    // Design review of 02c7224: both are whole cards in light too (white on the white sheet showed no top edge).
+    expect(en).toMatch(/data-slot="qa-goals" class="[^"]*ring-1 ring-line/);
+    expect(en).toMatch(/data-slot="qa-evidence" class="[^"]*ring-1 ring-line/);
+    // The engine's restatement of PASS is no note: the band says the meaning once.
+    expect(en).not.toContain("Every acceptance criterion is shown met");
   });
   it("before a verdict it says when the goals show; a verdict without goals says so; a practice run shows a labelled sample", () => {
     seq = 0;

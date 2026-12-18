@@ -177,6 +177,12 @@ describe("qaReview: the QA Engineer's verdict and its goals (PRD 12.11, QA Evalu
     ];
     expect(qaReview(events)).toEqual({ verdict: "PASS", note: "Every goal is met.", criteria });
   });
+  it("the engine's own sentence for a verdict is no note: only the QA Engineer's words count (design review of 02c7224)", () => {
+    seq = 0;
+    expect(qaReview([ev({ actor: "QA", kind: "step", title: "QA verdict: PASS", text: "Every acceptance criterion is shown met, with evidence. Cost $0.04." })])!.note).toBe("");
+    seq = 0;
+    expect(qaReview([ev({ actor: "QA", kind: "step", title: "QA verdict: BLOCKED", text: "QA cannot go on without a person (blocked by: access). Cost $0.01." })])!.note).toBe("");
+  });
   it("a verdict without recorded goals has none; no verdict yet is null", () => {
     seq = 0;
     expect(qaReview([ev({ actor: "QA", kind: "step", title: "QA verdict: BLOCKED", text: "A locked test needs a change. Cost $0.01." })]))
