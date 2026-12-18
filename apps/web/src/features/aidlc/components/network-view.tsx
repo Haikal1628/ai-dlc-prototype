@@ -50,16 +50,17 @@ function DeskButton({ desk, selected, onSelect }: { desk: Desk; selected: boolea
         selected && "ring-2 ring-primary",
       )}
     >
-      <span aria-hidden="true" className="flex items-start justify-between gap-2">
+      {/* At the narrowest desktop width the kind label drops under the icon rather than being cut (PRD 12.10.4). */}
+      <span aria-hidden="true" className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
         <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-md bg-tray", quiet ? "text-fg-4" : "text-fg-2")}>
           <Icon icon={ICON[desk.role]} size={15} />
         </span>
-        <span className="text-caption text-fg-3">{kindText(t, desk.kind)}</span>
+        <span className="ml-auto text-caption text-fg-3">{kindText(t, desk.kind)}</span>
       </span>
       <span className={cn("text-body-sm font-medium [overflow-wrap:anywhere]", quiet ? "text-fg-3" : "text-fg")}>{deskRole(t, desk)}</span>
-      <span className={cn("flex min-w-0 items-start gap-1.5 text-caption", INK[desk.state])}>
+      <span className={cn("flex min-w-0 items-start gap-1.5 text-caption", desk.sentBack ? "text-progress-ink" : INK[desk.state])}>
         <span className="mt-1.5"><Mark state={desk.state} /></span>
-        <span className="min-w-0 [overflow-wrap:anywhere]">{deskStatus(t, desk)}</span>
+        <span className={cn("min-w-0", desk.sentBack ? "whitespace-nowrap" : "[overflow-wrap:anywhere]")}>{deskStatus(t, desk)}</span>
       </span>
     </button>
   );
@@ -294,7 +295,9 @@ export function NetworkView({ network, now, cost, parked, details = {}, initial,
     <section aria-label={t("net.label")} className="flex min-w-0 items-stretch gap-4">
       {/* The drawing's card grows to the panel's height (v2); its legend sits at the card's base. */}
       <div className="flex min-w-0 flex-1 flex-col justify-between gap-4 rounded-lg border border-line p-4">
-        <div ref={box} className="relative grid min-w-0 flex-1 grid-cols-5 items-center gap-x-7 pt-6 pb-2">
+        {/* The checks' column takes what its cards need, so a round stays on one line ("Sent back · round 1 of 2"). */}
+        <div ref={box} className="relative grid min-w-0 flex-1 items-center gap-x-6 pt-6 pb-2"
+          style={{ gridTemplateColumns: `repeat(${Math.max(network.columns.length - 1, 0)}, minmax(0, 1fr)) auto` }}>
           <Edges paths={paths} />
           {network.columns.map((col, i) => (
             <div key={i} className={cn("relative flex min-w-0 flex-col", i === last ? "gap-4" : "gap-3")}>

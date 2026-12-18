@@ -439,6 +439,7 @@ export const en = {
   "net.state.todo": "not started",
   "net.state.skipped": "skipped (light path)",
   "net.state.stopped": "stopped here",
+  "net.state.sentBack": "sent back",
   "net.state.unassigned": "not assigned, no cost",
   "net.task": "task {n} of {of}",
   "net.count.ci": "CI round {used} of {max}",

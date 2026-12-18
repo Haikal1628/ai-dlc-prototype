@@ -23,6 +23,8 @@ export interface Desk {
   mine?: boolean;
   /** The task at work, from the latest task list ("task 3 of 4"). */
   task?: number; of?: number;
+  /** A check that sent the work back to the Software Engineer now fixing it, with its round: it has run, never "not started". */
+  sentBack?: { used: number; max: number };
 }
 export interface Network { columns: Desk[][] }
 export type EdgeState = "done" | "active" | "todo";
@@ -89,6 +91,14 @@ export function networkOf(steps: readonly Step[], limits: Limits, o: { decides?:
     const task = onRail?.state === "now" && onRail.task != null ? { task: onRail.task, of: onRail.of! } : {};
     columns[d.column]!.push({ id: d.id, role: d.role, kind: d.kind, state, ...(count ? { count } : {}), ...task, ...(state === "waiting" ? { mine: o.mine === true } : {}) });
   }
+  // Sent back (v2): while the Software Engineer fixes, the check that failed: QA once it sent work back (its rounds count on
+  // the Software Engineer's desk as rework), else CI.
+  const all = columns.flat(), at = (id: string) => all.find((d) => d.id === id)!;
+  const builder = at("builder");
+  if (builder.state === "working") {
+    const by = limits.rework.used > 0 && at("qa").state !== "unassigned" ? { desk: at("qa"), round: limits.rework } : limits.ci.used > 0 ? { desk: at("ci"), round: limits.ci } : null;
+    if (by) by.desk.sentBack = { used: by.round.used, max: by.round.max };
+  }
   return { columns };
 }
 
@@ -117,14 +127,10 @@ export function edgesOf(n: Network): Edge[] {
     const next = i + 1 === last ? assigned[last]!.slice(0, 1) : assigned[i + 1]!;
     for (const a of col) for (const b of next) edges.push({ from: a.id, to: b.id, state: state(a, b), vertical: false });
   });
-  // Sent back (v2): while the Software Engineer fixes, one arc from the check that failed, QA once it sent work back, else CI.
+  // Sent back (v2): one arc from the check that sent the work back to the Software Engineer fixing it (`networkOf` marks it).
   const all = n.columns.flat();
   const builder = all.find((d) => d.role === "Builder" && d.state === "working");
-  const qa = all.find((d) => d.id === "qa"), ci = all.find((d) => d.id === "ci");
-  // QA's sendbacks count on the Software Engineer's desk (rework), CI's on its own.
-  const sent = builder?.count && builder.count.used > 0 && qa ? { by: qa, round: builder.count }
-    : builder && ci?.count && ci.count.used > 0 ? { by: ci, round: ci.count } : null;
-  const back: Edge[] = builder && sent ? [{ from: sent.by.id, to: builder.id, state: "active", vertical: false, back: true, round: { used: sent.round.used, max: sent.round.max } }] : [];
+  const back: Edge[] = builder ? all.filter((d) => d.sentBack).map((d) => ({ from: d.id, to: builder.id, state: "active" as const, vertical: false, back: true as const, round: d.sentBack! })) : [];
   // The verification column's links follow its entry, so they come last.
   return [...edges.filter((e) => !e.vertical), ...edges.filter((e) => e.vertical), ...back];
 }
@@ -135,8 +141,8 @@ export function deskRole(t: T, d: Pick<Desk, "role">): string {
   return AGENTS.has(d.role) ? t.actor(d.role as "Owner") : t(`net.role.${d.role as "Verified"}`);
 }
 /** The desk's state in words. */
-export const deskStateText = (t: T, d: Pick<Desk, "state" | "role" | "mine">) =>
-  d.state === "waiting" && !d.mine ? t("net.state.waitingOn", { who: deskRole(t, d) }) : t(`net.state.${d.state}`);
+export const deskStateText = (t: T, d: Pick<Desk, "state" | "role" | "mine" | "sentBack">) =>
+  d.sentBack ? t("net.state.sentBack") : d.state === "waiting" && !d.mine ? t("net.state.waitingOn", { who: deskRole(t, d) }) : t(`net.state.${d.state}`);
 /** The loop counter in words ("CI round 1 of 2"), only where it means something: on the desk at work, or once a round was used. */
 export const deskCountText = (t: T, d: Desk) =>
   d.count && (NOW.includes(d.state) || (d.count.used > 0 && d.state !== "skipped" && d.state !== "unassigned"))
@@ -155,6 +161,7 @@ export function recentByDesk(log: readonly RunEvent[], words: (e: RunEvent) => s
 /** The card's short status line (v2): the state, then the task at work or the counter ("Working · task 3 of 4"). */
 export function deskStatus(t: T, d: Desk): string {
   if (d.state === "unassigned") return t("net.legend.unassigned");
+  if (d.sentBack) return t("net.back", d.sentBack);
   const more = NOW.includes(d.state) && d.task != null ? t("net.task", { n: d.task, of: d.of ?? d.task }) : d.count?.used ? deskCountText(t, d) : null;
   return [upper(deskStateText(t, d)), more].filter(Boolean).join(" · ");
 }

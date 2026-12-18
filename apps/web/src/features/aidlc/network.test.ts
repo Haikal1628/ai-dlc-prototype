@@ -111,6 +111,15 @@ describe("edgesOf: handoffs between columns", () => {
     expect(ci.filter((e) => e.back)).toEqual([{ from: "ci", to: "builder", state: "active", vertical: false, back: true, round: { used: 1, max: 2 } }]);
     const qa = edgesOf(networkOf(flow("building"), L(1, 1)));
     expect(qa.filter((e) => e.back).map((e) => `${e.from}>${e.to}`)).toEqual(["qa>builder"]);
+    // The check that sent the work back has run: its desk says so, never "Not started" (design review of 77aa326).
+    const n = networkOf(flow("building"), L(1, 0));
+    expect(at(n, "ci").sentBack).toEqual({ used: 1, max: 2 });
+    expect(deskStatus(getT("en"), at(n, "ci"))).toBe("Sent back · round 1 of 2");
+    expect(deskStatus(getT("id"), at(n, "ci"))).toBe("Dikembalikan · putaran 1 dari 2");
+    expect(deskName(getT("en"), at(n, "ci"))).toBe("CI (system), sent back, CI round 1 of 2");
+    const byQa = networkOf(flow("building"), L(1, 1));
+    expect(deskStatus(getT("en"), at(byQa, "qa"))).toBe("Sent back · round 1 of 2");
+    expect(at(byQa, "ci").sentBack).toBeUndefined();
     // No arc on a first build, or while the checks run.
     expect(edgesOf(networkOf(flow("building"), L())).some((e) => e.back)).toBe(false);
     expect(edgesOf(networkOf(flow("ci"), L(1))).some((e) => e.back)).toBe(false);

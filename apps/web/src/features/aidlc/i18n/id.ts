@@ -437,6 +437,7 @@ export const id: Record<keyof typeof en, string> = {
   "net.state.todo": "belum mulai",
   "net.state.skipped": "dilewati (jalur ringan)",
   "net.state.stopped": "berhenti di sini",
+  "net.state.sentBack": "dikembalikan",
   "net.state.unassigned": "tidak ditugaskan, tanpa biaya",
   "net.task": "tugas {n} dari {of}",
   "net.count.ci": "Putaran CI {used} dari {max}",
