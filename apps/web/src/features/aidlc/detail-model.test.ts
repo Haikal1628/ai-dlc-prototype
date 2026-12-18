@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { newRun, type RunState } from "@starterkit/shared/aidlc/run";
-import { activityEntries, flowRows, kpis } from "./detail-model";
+import { activityEntries, flowRows, kpis, runEnded } from "./detail-model";
 
 // Request detail v2 (PRD 0.76, mockup detail-run-v2): one row per lay step, a KPI strip, an Activity line per event.
 const H = 3_600_000;
@@ -171,5 +171,13 @@ describe("activityEntries: system steps and grouped edits", () => {
     expect(edit.files).toEqual(["test/ui.test.ts", "ui/labels.ts"]);
     expect(rows.filter((r) => r.kind === "edit")).toHaveLength(1);
     expect(rows.find((r) => r.title === "Request sent")!.files).toEqual([]);
+  });
+});
+
+// Design, 18 Dec 2026: an ended run's header says what the time is ("Merged 5 h ago"), never a bare age beside "Took".
+describe("runEnded", () => {
+  it("merged, rejected and stopped runs are over; the others go on", () => {
+    expect(["merged", "rejected", "killed"].every((s) => runEnded(s as never))).toBe(true);
+    expect(runEnded("build" as never)).toBe(false);
   });
 });

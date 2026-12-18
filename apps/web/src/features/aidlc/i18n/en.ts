@@ -43,6 +43,7 @@ export const en = {
   "age.days": "{n} d",
   "short.answer": "Answer needed",
   "meta.project": "Project: {name}",
+  "meta.endedAgo": "{state} {ago}",
   "project.overCap": "Over cap",
   "reqs.moved": "Last moved: {ago}",
   "failure.title": "Why the run stopped",

@@ -19,7 +19,7 @@ import { activityFilter } from "./activity";
 import { ActivityFeed } from "./components/activity-feed";
 import { FlowStepper } from "./components/flow-stepper";
 import { RunKpis } from "./components/run-kpis";
-import { activityEntries, flowRows, kpis, type DocKey } from "./detail-model";
+import { activityEntries, flowRows, kpis, runEnded, type DocKey } from "./detail-model";
 import { DecisionCard, type DecisionVariant } from "./components/decision-card";
 import { networkLegend } from "./components/network-view";
 import { RunFlow } from "./components/run-flow";
@@ -180,6 +180,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const log = (events ?? []).map((x) => x.event as unknown as RunEvent);
   const names = (p: string) => d.people?.[p] ?? (p === d.requester ? d.requesterName ?? undefined : undefined);
   const clockNow = now || run.at;
+  const age = Math.max(0, clockNow - run.at);
+  const ended = runEnded(run.stage);
   const feed = activityEntries(log, names);
   const feedRows = filter.actor ? feed.rows.filter((r) => r.actor === filter.actor) : feed.rows;
   // A document named by an event opens in the System Analyst's document view (See the work, PRD 0.61).
@@ -193,11 +195,15 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           // stay as each item's tooltip and screen reader text. The path moved into Flow, the run number is gone.
           <MetaRow>
             {project.data?.name && <MetaItem icon={FolderIcon} label={t("meta.project", { name: project.data.name })}>{project.data.name}</MetaItem>}
+            {/* Design, 18 Dec 2026: an ended run's state carries its time ("Merged 5 h ago"), one item instead of the word
+                and a bare age that read like a duration beside the KPI's "Took". */}
             <MetaItem icon={gate ? PersonIcon : AgentIcon} className="font-medium text-fg"
-              label={decides ? `${words.line.text} ${t("run.waitingOn", { who: t.actor(decides) })}` : words.line.text}>{stateWord(t, run)}</MetaItem>
+              label={decides ? `${words.line.text} ${t("run.waitingOn", { who: t.actor(decides) })}` : words.line.text}>
+              {ended ? t("meta.endedAgo", { state: stateWord(t, run), ago: agoText(t, age) }) : stateWord(t, run)}
+            </MetaItem>
             {/* Who may decide now, by the Requests row's rule (design: the header's avatar instead of "Waiting on"). */}
             {d.waitingFor && d.waitingFor.names.length > 0 && <AvatarStack names={d.waitingFor.names} seeds={d.waitingFor.names} size={24} max={3} />}
-            <MetaItem icon={TimeIcon} label={t("statusLine.last", { ago: agoText(t, Math.max(0, (now || run.at) - run.at)) })}>{ageWords(t, Math.max(0, (now || run.at) - run.at))}</MetaItem>
+            {!ended && <MetaItem icon={TimeIcon} label={t("statusLine.last", { ago: agoText(t, age) })}>{ageWords(t, age)}</MetaItem>}
             {/* PRD 0.64: past its cost cap the run goes on; the header says so in words with a warning icon, never a badge. */}
             {overCap(spent, capUsd) && <MetaItem icon={WarningIcon} className="text-degraded-ink" iconClassName="text-degraded-ink"
               label={t("cost.overCapText", { spent: usdText(spent), cap: usdText(capUsd) })}>{t("cost.overCap", { cap: usdText(capUsd) })}</MetaItem>}

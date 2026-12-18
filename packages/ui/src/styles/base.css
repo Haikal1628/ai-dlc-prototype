@@ -279,6 +279,36 @@
   [data-slot="flow-fill"], [data-slot="flow-row"] [data-slot="flow-icon"] { animation: none !important; }
   [data-slot="flow-halo"] { display: none; }
 }
+/* Sidebar menu icons (PRD 0.77): two-tone, and each moves the way its page works when hovered (Home and Projects stay
+   open on their own page). The decision dot shows only while Decisions has a count beside it, and pulses. */
+.nav-glyph { overflow: visible; }
+.nav-glyph * { transform-box: fill-box; transform-origin: center; transition: transform var(--dur-enter) var(--ease-spring); }
+.nav-glyph .nav-f { fill-opacity: 0.14; }
+[aria-current="page"] > .nav-glyph .nav-f { fill-opacity: 0.28; }
+[data-slot="sidebar-nav"] a:hover .nav-home .nav-t1, [aria-current="page"] > .nav-home .nav-t1 { transform: translate(-1px, -1px); }
+[data-slot="sidebar-nav"] a:hover .nav-home .nav-t4, [aria-current="page"] > .nav-home .nav-t4 { transform: translate(1px, 1px); }
+[data-slot="sidebar-nav"] a:hover .nav-home .nav-t2, [aria-current="page"] > .nav-home .nav-t2 { transform: scale(1.15); }
+@keyframes nav-tick { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.nav-decisions .nav-tick { stroke-dasharray: 1; }
+[data-slot="sidebar-nav"] a:hover .nav-decisions .nav-tick { animation: nav-tick var(--dur-draw) var(--ease-out); }
+[data-slot="sidebar-nav"] a:hover .nav-decisions .nav-ring { transform: scale(1.06); }
+@keyframes nav-dot { 50% { transform: scale(1.2); } }
+.nav-decisions .nav-dot { display: none; fill: var(--brand-accent); stroke: var(--bg); stroke-width: 2; }
+[aria-current="page"] > .nav-decisions .nav-dot { stroke: var(--action); }
+:has([data-slot="nav-badge"]:not(:empty)) .nav-dot { display: inline; animation: nav-dot var(--dur-flash) var(--ease-standard) infinite; }
+@keyframes nav-line { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.nav-requests .nav-l1, .nav-requests .nav-l2 { transform-origin: left center; }
+[data-slot="sidebar-nav"] a:hover .nav-requests .nav-l1 { animation: nav-line var(--dur-tween) var(--ease-out); }
+[data-slot="sidebar-nav"] a:hover .nav-requests .nav-l2 { animation: nav-line var(--dur-tween) var(--ease-out) var(--stagger) both; }
+.nav-projects .nav-lid { transform-origin: left bottom; }
+[data-slot="sidebar-nav"] a:hover .nav-projects .nav-lid, [aria-current="page"] > .nav-projects .nav-lid { transform: skewX(-14deg) scaleY(0.85) translateY(-1px); }
+@keyframes nav-nod { 25% { transform: rotate(-8deg); } 75% { transform: rotate(6deg); } }
+.nav-help .nav-bub { transform-box: view-box; transform-origin: 12px 12px; }
+[data-slot="sidebar-nav"] a:hover .nav-help .nav-bub { animation: nav-nod var(--dur-tween) var(--ease-standard); }
+@media (prefers-reduced-motion: reduce) {
+  .nav-glyph * { transition: none; animation: none !important; transform: none !important; }
+}
+
 @utility pt-safe { padding-top: env(safe-area-inset-top); }
 @utility pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 @utility pl-safe { padding-left: env(safe-area-inset-left); }

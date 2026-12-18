@@ -176,6 +176,8 @@ export function flowRows(run: RunState, log: readonly RunEvent[], names: Names, 
 }
 
 const ENDED = new Set<RunState["stage"]>(["merged", "rejected", "killed"]);
+/** The run is over: merged, rejected or stopped. */
+export const runEnded = (stage: RunState["stage"]) => ENDED.has(stage);
 export type ChecksKpi = { code: "none" | "locked" | "passed" | "failed" };
 /** `ended`: the run is over (merged, rejected, stopped): `ms` is then how long it took, request to its last event. */
 export interface Kpis { done: number; total: number; ms: number; spent: number; checks: ChecksKpi; ended: boolean }

@@ -39,6 +39,7 @@ export const id: Record<keyof typeof en, string> = {
   "age.hours": "{n} j",
   "age.days": "{n} hr",
   "short.answer": "Perlu jawaban",
+  "meta.endedAgo": "{state} {ago}",
   "meta.project": "Nama project: {name}",
   "project.overCap": "Lewat batas",
   "reqs.moved": "Terakhir bergerak: {ago}",
