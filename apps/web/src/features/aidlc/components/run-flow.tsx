@@ -1,5 +1,7 @@
 "use client";
 import { useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
+import { Button } from "@starterkit/ui/ui/button";
 import type { Limit, Step } from "@starterkit/shared/aidlc/run";
 import { Segmented } from "@starterkit/ui/ds";
 import { networkOf } from "../network";
@@ -7,6 +9,10 @@ import type { RailRole } from "../role-rail";
 import { useT } from "../i18n/lang";
 import { NetworkView, type DeskDetail } from "./network-view";
 import { RunStepper } from "./run-stepper";
+import { officeOf } from "../office-model";
+
+/** The 3D office (PRD §12.12): its code and three.js download only once "View in 3D" is pressed (AGENTS.md §9). */
+const OfficeView = dynamic(() => import("./office-view"), { ssr: false });
 
 type View = "stepper" | "network";
 
@@ -36,7 +42,10 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, rai
 }) {
   const t = useT();
   const [view, setView] = useState<View>(initial);
+  // Never remembered: the page always opens in 2D (§12.12), and "Back to 2D" returns to the view it left.
+  const [office, setOffice] = useState(false);
   const nowText = typeof now === "string" ? now : "";
+  const net = network ?? networkOf(steps, limits, { ...(decides ? { decides } : {}), mine, ...(rail ? { rail } : {}) });
   return (
     <div className="grid gap-4">
       <div className={heading ? "flex flex-wrap items-start justify-between gap-4" : "flex flex-wrap items-center justify-between gap-4"}>
@@ -50,13 +59,17 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, rai
             <span>{t(light ? "path.light" : "path.full")}</span>
           </p>
         </div>}
-        <Segmented label={t("net.view.label")} value={view} onChange={setView}
-          options={[{ value: "stepper", label: t("net.view.stepper") }, { value: "network", label: t("net.view.network") }]} />
+        {!office && <div className="flex flex-wrap items-center gap-2">
+          <Segmented label={t("net.view.label")} value={view} onChange={setView}
+            options={[{ value: "stepper", label: t("net.view.stepper") }, { value: "network", label: t("net.view.network") }]} />
+          {!network && <Button type="button" variant="secondary" data-slot="office-open" onClick={() => setOffice(true)}>{t("office.open")}</Button>}
+        </div>}
       </div>
       {heading && <p className="m-0 border-l-2 border-progress-ink pl-3 text-body text-fg"><span className="font-medium">{t("net.now")}</span> · {now}</p>}
-      {view === "stepper"
+      {office ? <OfficeView scene={officeOf(steps, net)} narration={nowText} onClose={() => setOffice(false)} />
+        : view === "stepper"
         ? stepper ?? <RunStepper steps={steps} limits={limits} />
-        : <NetworkView legend={heading} network={network ?? networkOf(steps, limits, { ...(decides ? { decides } : {}), mine, ...(rail ? { rail } : {}) })} now={nowText} cost={cost} parked={parked} details={details}
+        : <NetworkView legend={heading} network={net} now={nowText} cost={cost} parked={parked} details={details}
             onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} />}
     </div>
   );

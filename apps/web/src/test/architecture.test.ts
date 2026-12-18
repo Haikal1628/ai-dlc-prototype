@@ -165,10 +165,10 @@ function focusRingViolations(fs: F[]): string[] {
 }
 
 /**
- * Heavy decoration loads on demand: three (the sign-in backdrop's WebGL field) is imported by one file only, and other
- * files reach that file only through import() (a type-only import is erased).
+ * Heavy decoration loads on demand: three (the AI-DLC 3D office's scene, PRD §12.12) is imported by one file only, and
+ * other files reach that file only through import() (a type-only import is erased).
  */
-const LAZY_LIBS = [{ lib: "three", home: `${WEB}features/auth/daybreak-field.ts`, file: "daybreak-field" }] as const;
+const LAZY_LIBS = [{ lib: "three", home: `${WEB}features/aidlc/office/office-scene.ts`, file: "office-scene" }] as const;
 function editorRuntimeViolations(fs: F[]) {
   const flow = `${UI}flow/`;
   const pointerAdapter = `${UI}ds/sortable-list-impl`;
@@ -644,10 +644,10 @@ describe("architecture", () => {
     expect(lazyLibViolations([
       { r: `${WEB}features/x/a.tsx`, src: `import { Scene } from "three";`, imp: ["three"] },
       { r: `${WEB}features/x/e.tsx`, src: `import { OrbitControls } from "three/addons/controls/OrbitControls.js";`, imp: ["three/addons/controls/OrbitControls.js"] },
-      { r: `${WEB}features/auth/b.tsx`, src: `import { createDaybreakField } from "./daybreak-field";`, imp: ["./daybreak-field"] },
-      { r: `${WEB}features/auth/d.tsx`, src: `import type { DaybreakField } from "./daybreak-field"; void import("./daybreak-field");`, imp: ["./daybreak-field"] },
-      { r: `${WEB}features/auth/daybreak-field.ts`, src: `import { Scene } from "three";`, imp: ["three"] },
-    ])).toEqual([`${WEB}features/x/a.tsx: imports three`, `${WEB}features/x/e.tsx: imports three`, `${WEB}features/auth/b.tsx: imports daybreak-field statically`]);
+      { r: `${WEB}features/aidlc/components/b.tsx`, src: `import { createOffice } from "../office/office-scene";`, imp: ["../office/office-scene"] },
+      { r: `${WEB}features/aidlc/components/d.tsx`, src: `import type { Office } from "../office/office-scene"; void import("../office/office-scene");`, imp: ["../office/office-scene"] },
+      { r: `${WEB}features/aidlc/office/office-scene.ts`, src: `import { Scene } from "three";`, imp: ["three"] },
+    ])).toEqual([`${WEB}features/x/a.tsx: imports three`, `${WEB}features/x/e.tsx: imports three`, `${WEB}features/aidlc/components/b.tsx: imports office-scene statically`]);
   });
 
   it("sonner stays out of first loads: only ui/sonner.tsx and ui/toast.ts import it; ui/sonner only through import()", () => {
