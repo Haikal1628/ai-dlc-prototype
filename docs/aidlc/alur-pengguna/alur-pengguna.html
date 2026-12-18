@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><title>Alur pemakaian New Order: Admin, Product Owner, Member</title>
+<style>
+:root{--bg:#f4f4f6;--card:#fff;--line:#e3e4ea;--fg:#151518;--fg2:#4a5263;--fg3:#6b7280;--ok:#1f9d61;--ok-soft:#e6f6ee;--plan:#2f6fde;--plan-soft:#e8f0fd;--idea:#b26a00;--idea-soft:#fdf2e1;--accent:#5b4cf0;--accent-soft:#efedfe}
+*{box-sizing:border-box;margin:0}
+body{font-family:"Plus Jakarta Sans",Inter,"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--fg);padding:28px 32px 32px;width:1720px}
+h1{font-size:24px;font-weight:700;letter-spacing:-.01em}
+.sub{color:var(--fg2);font-size:14px;margin-top:6px;max-width:1100px;line-height:1.5}
+.legend{display:flex;gap:18px;margin:16px 0 18px;font-size:13px;color:var(--fg2);align-items:center;flex-wrap:wrap}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.tag::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.t-run{color:var(--ok);background:var(--ok-soft)}.t-plan{color:var(--plan);background:var(--plan-soft)}.t-idea{color:var(--idea);background:var(--idea-soft)}
+.board{position:relative;display:grid;grid-template-columns:150px repeat(7,1fr);gap:0;background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.colh{padding:14px 12px 12px;font-size:12px;font-weight:700;color:var(--fg3);text-transform:uppercase;letter-spacing:.06em;border-bottom:1px solid var(--line);border-left:1px solid var(--line)}
+.colh small{display:block;font-weight:500;text-transform:none;letter-spacing:0;color:var(--fg2);font-size:12.5px;margin-top:3px}
+.corner{border-bottom:1px solid var(--line)}
+.lane{padding:16px 14px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;justify-content:center;gap:4px}
+.lane b{font-size:15px}.lane span{font-size:12px;color:var(--fg3);line-height:1.4}
+.lane.admin{background:#f7f7f9}.lane.po{background:var(--accent-soft)}.lane.mem{background:var(--ok-soft)}.lane.ag{background:#f1f2f5}
+.cell{border-left:1px solid var(--line);border-bottom:1px solid var(--line);padding:12px 10px;display:flex;flex-direction:column;gap:8px;min-height:120px}
+.row-last .cell,.row-last.lane{border-bottom:0}
+.box{position:relative;z-index:2;background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:10px 11px;font-size:13px;line-height:1.4;box-shadow:0 1px 2px rgba(20,20,30,.05)}
+.box h4{font-size:13.5px;font-weight:700;margin-bottom:3px}
+.box p{color:var(--fg2);font-size:12.5px}
+.box .tag{margin-top:7px}
+.box.key{border-color:var(--fg)}
+.box.gate{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.box.back{border-style:dashed;background:transparent;box-shadow:none}
+.box ol{padding-left:16px;color:var(--fg2);font-size:12.5px;display:grid;gap:2px}
+.num{position:absolute;top:-9px;left:-9px;width:22px;height:22px;border-radius:50%;background:var(--fg);color:#fff;font-size:11.5px;font-weight:700;display:grid;place-items:center}
+svg.wires{position:absolute;inset:0;pointer-events:none;z-index:1;overflow:visible}
+svg.wires path{fill:none;stroke:#9aa1b0;stroke-width:1.6}
+svg.wires path.main{stroke:var(--fg);stroke-width:2}
+.foot{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:16px;margin-top:18px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.panel h3{font-size:14px;margin-bottom:8px}
+.panel ul{padding-left:18px;color:var(--fg2);font-size:13px;line-height:1.55}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}
+th{color:var(--fg3);font-weight:600}td.y{color:var(--ok);font-weight:600}td.n{color:var(--fg3)}
+.src{margin-top:14px;font-size:12px;color:var(--fg3)}
+</style></head><body>
+<h1>Alur pemakaian New Order: Admin, Product Owner, Member</h1>
+<p class="sub">Satu project = satu aplikasi (satu repo). Developer adalah Member. Sejak PRD 0.78 pengirim request memutuskan rencana dan hasil request-nya sendiri, jadi tidak ada yang saling menunggu; Product Owner dan Admin hanya cadangan. Garis tebal = jalur satu request dari awal sampai live.</p>
+<div class="legend">
+  <span class="tag t-run">Jalan</span> sudah ada di aplikasi
+  <span class="tag t-plan">Dirancang</span> ada di PRD, belum dibangun
+  <span class="tag t-idea">Usulan</span> dibahas 18 Des 2026, belum masuk PRD
+  <span style="margin-left:12px">Kotak garis putus = boleh, tidak wajib</span>
+</div>
+
+<div class="board" id="board">
+  <div class="corner"></div>
+  <div class="colh">1 · Persiapan<small>sekali di awal</small></div>
+  <div class="colh">2 · Project<small>sekali per aplikasi</small></div>
+  <div class="colh">3 · Request<small>setiap kebutuhan</small></div>
+  <div class="colh">4 · Rencana (G1)<small>jalur penuh saja</small></div>
+  <div class="colh">5 · Kerja agent<small>otomatis</small></div>
+  <div class="colh">6 · Hasil (G2)<small>masuk ke main</small></div>
+  <div class="colh">7 · Rilis (G3)<small>bila project punya deploy</small></div>
+
+  <!-- Admin -->
+  <div class="lane admin"><b>Admin</b><span>Pengelola New Order untuk semua project</span></div>
+  <div class="cell"><div class="box key" id="a1"><span class="num">1</span><h4>Buat akun orang</h4><p>Tidak ada daftar sendiri atau Google; Admin menambah akun.</p><span class="tag t-run">Jalan</span></div>
+    <div class="box" id="a2"><h4>Beri hak "Can create projects"</h4><p>Ke calon Product Owner.</p><span class="tag t-plan">Dirancang</span></div></div>
+  <div class="cell"></div><div class="cell"></div>
+  <div class="cell" style="grid-column:span 3"><div class="box back" id="a4"><h4>Cadangan di semua project</h4><p>Boleh memutuskan rencana, hasil, atau run dijeda milik siapa pun. Menerima eskalasi bila keputusan lewat 24 jam.</p></div></div>
+  <div class="cell"></div>
+
+  <!-- Product Owner -->
+  <div class="lane po"><b>Product Owner</b><span>Pengelola satu project. Boleh lebih dari satu (saran 1-2).</span></div>
+  <div class="cell"></div>
+  <div class="cell"><div class="box key" id="p1"><span class="num">2</span><h4>New project</h4><p>Kosong, atau repo yang sudah ada (folder / GitHub). Mulai di Practice.</p><span class="tag t-plan">Dirancang</span></div>
+    <div class="box" id="p2"><h4>Siapkan project</h4><ol><li>Tambah anggota <span class="tag t-run">Jalan</span></li><li>Bagi area, tautkan developer <span class="tag t-idea">Usulan</span></li><li>Settings: CI, budget, deploy</li><li>Practice → Live</li></ol></div></div>
+  <div class="cell"></div>
+  <div class="cell" style="grid-column:span 3"><div class="box back" id="p4"><h4>Cadangan di project-nya</h4><p>Boleh memutuskan request siapa pun di project itu bila developernya tidak ada, dan membantu run yang dijeda. Tidak wajib. <span class="tag t-plan">Dirancang, 0.78</span></p></div>
+    <div class="box" id="p5"><h4>Pantau di Home</h4><p>Run berjalan, yang menunggu, yang dijeda, biaya bulan ini. <span class="tag t-run">Jalan</span></p></div></div>
+  <div class="cell"><div class="box back" id="p7"><h4>Ikut memutuskan rilis</h4><p>Release, Hold, Cancel; Roll back bila production bermasalah.</p><span class="tag t-plan">Dirancang</span></div></div>
+
+  <!-- Member -->
+  <div class="lane mem"><b>Member</b><span>Biasanya developer. Bisa juga orang bisnis, atau hanya melihat.</span></div>
+  <div class="cell"></div><div class="cell"></div>
+  <div class="cell"><div class="box key" id="m1"><span class="num">3</span><h4>+ New request</h4><p>Pilih project dan area, tulis kebutuhan dengan kata sendiri, lampirkan dokumen.</p><span class="tag t-run">Jalan</span> <span class="tag t-idea">pilih area: Usulan</span></div></div>
+  <div class="cell"><div class="box gate" id="m2"><span class="num">5</span><h4>Setujui rencana sendiri</h4><p>Approve, Ask for changes, atau Reject. Tes penerimaan dikunci.</p><span class="tag t-plan">sendiri: sedang dibangun</span></div></div>
+  <div class="cell"><div class="box back" id="m3"><h4>Tonton See the work</h4><p>Jawab pertanyaan agent bila ada.</p><span class="tag t-run">Jalan</span></div></div>
+  <div class="cell"><div class="box gate" id="m4"><span class="num">7</span><h4>Setujui hasil sendiri</h4><p>Lihat perubahan dan bukti cek, lalu Approve.</p><span class="tag t-plan">sendiri: sedang dibangun</span></div></div>
+  <div class="cell"><div class="box gate" id="m5"><span class="num">9</span><h4>Putuskan rilis</h4><p>Coba di server test, lalu Release.</p><span class="tag t-plan">Dirancang</span></div></div>
+
+  <!-- Agent -->
+  <div class="lane ag row-last"><b>Agent dan sistem</b><span>Delapan peran agent, Orchestrator, CI</span></div>
+  <div class="cell"></div><div class="cell"></div>
+  <div class="cell"><div class="box key" id="g1"><span class="num">4</span><h4>Triage otomatis</h4><p>Jalur ringan (perubahan kecil) langsung ke langkah 6; jalur penuh ke rencana.</p><span class="tag t-run">Jalan</span></div></div>
+  <div class="cell"><div class="box" id="g2"><h4>System Analyst menulis rencana</h4><p>Kebutuhan, rencana, tes penerimaan.</p><span class="tag t-run">Jalan</span></div></div>
+  <div class="cell"><div class="box key" id="g3"><span class="num">6</span><h4>Software Engineer → CI → QA</h4><p>Hanya di folder area-nya. Gagal: diperbaiki ulang sampai batas.</p><span class="tag t-run">Jalan</span> <span class="tag t-idea">batas area: Usulan</span></div></div>
+  <div class="cell"><div class="box key" id="g4"><span class="num">8</span><h4>Sinkron, lalu merge</h4><p>Bila main berubah: sinkron, CI dan QA ulang, satu merge sekali waktu.</p><span class="tag t-plan">Dirancang, kontrak 0.79</span></div></div>
+  <div class="cell"><div class="box key" id="g5"><span class="num">10</span><h4>Server test → live</h4><p>Staging di 127.0.0.1, cek kesehatan; production; rollback otomatis bila sakit.</p><span class="tag t-plan">Dirancang, G3</span></div></div>
+
+  <svg class="wires" id="wires"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#151518"/></marker><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9aa1b0"/></marker></defs></svg>
+</div>
+
+<div class="foot">
+  <div class="panel"><h3>Siapa boleh apa</h3>
+    <table><tr><th></th><th>Admin</th><th>Product Owner</th><th>Member</th></tr>
+      <tr><td>Buat akun</td><td class="y">Ya</td><td class="n">-</td><td class="n">-</td></tr>
+      <tr><td>Buat project</td><td class="y">Ya</td><td class="y">Bila diberi hak</td><td class="n">-</td></tr>
+      <tr><td>Atur anggota, area, setelan</td><td class="y">Semua project</td><td class="y">Project-nya</td><td class="n">-</td></tr>
+      <tr><td>Kirim request</td><td class="y">Ya</td><td class="y">Ya</td><td class="y">Ya</td></tr>
+      <tr><td>Putuskan request sendiri (G1, G2, G3)</td><td class="y">Ya</td><td class="y">Ya</td><td class="y">Ya</td></tr>
+      <tr><td>Putuskan request orang lain</td><td class="y">Ya</td><td class="y">Di project-nya</td><td class="n">Tidak</td></tr>
+    </table></div>
+  <div class="panel"><h3>Bila run dijeda</h3>
+    <ul><li>Sebab: batas percobaan habis, QA tidak yakin, bentrok saat merge, batas biaya.</li>
+      <li>Pengirim memilih: lanjut, rencana ulang, atau tutup. Product Owner dan Admin boleh membantu.</li>
+      <li>Tidak ada yang masuk ke aplikasi selama dijeda.</li></ul></div>
+  <div class="panel"><h3>Bekerja paralel</h3>
+    <ul><li>Antar project: sudah paralel, maksimal 3 run aktif <span class="tag t-run">Jalan</span></li>
+      <li>Dalam satu project: banyak request boleh menunggu keputusan bersamaan; kerja agent masih bergantian <span class="tag t-run">Jalan</span></li>
+      <li>Paralel penuh dalam satu project: folder kerja per run, sinkron sebelum merge, area <span class="tag t-idea">Usulan</span></li>
+      <li>Rilis tetap antre satu per satu: satu server test per project.</li></ul></div>
+</div>
+<p class="src">Sumber: PRD AI-DLC 0.79 (bagian 4.3, 4.4, 7, 8.6, keputusan 14), docs/aidlc/kontrak-g3.md, docs/aidlc/kontrak-agent-0.79.md, diskusi Alvien 18 Des 2026.</p>
+
+<script>
+const wires=[["a1","a2",0],["a2","p1",0],["p1","p2",0],["p2","m1",0],["m1","g1",1],["g1","g2",1],["g2","m2",1],["m2","g3",1],["g3","m4",1],["m4","g4",1],["g4","m5",1],["m5","g5",1],["g1","g3",2]];
+function draw(){const b=document.getElementById("board").getBoundingClientRect(),svg=document.getElementById("wires");
+svg.setAttribute("width",b.width);svg.setAttribute("height",b.height);svg.querySelectorAll("path.w").forEach(p=>p.remove());
+const r=id=>{const e=document.getElementById(id).getBoundingClientRect();return{l:e.left-b.left,r:e.right-b.left,t:e.top-b.top,b:e.bottom-b.top,cx:(e.left+e.right)/2-b.left,cy:(e.top+e.bottom)/2-b.top}};
+for(const[f,t,k]of wires){const A=r(f),B=r(t);let d;
+ if(k===2){const y=A.b+14,y2=B.b+14;d=`M${A.cx} ${A.b}V${y}H${B.cx}V${B.b+2}`;}
+ else if(Math.abs(A.cx-B.cx)<40){d=B.t>A.b?`M${A.cx} ${A.b}V${B.t-2}`:`M${A.cx} ${A.t}V${B.b+2}`;}
+ else if(B.t>A.b+4){const x=A.r+ (B.l-A.r)/2;d=`M${A.r} ${A.cy}H${Math.max(x,A.r+10)}V${B.cy}H${B.l-2}`;if(B.l<A.r){d=`M${A.cx} ${A.b}V${(A.b+B.t)/2}H${B.cx}V${B.t-2}`}}
+ else if(B.b<A.t-4){const x=A.r+(B.l-A.r)/2;d=`M${A.r} ${A.cy}H${x}V${B.cy}H${B.l-2}`;}
+ else{d=`M${A.r} ${A.cy}H${B.l-2}`;}
+ const p=document.createElementNS("http://www.w3.org/2000/svg","path");p.setAttribute("d",d);p.setAttribute("class","w"+(k===1?" main":""));
+ if(k===2)p.setAttribute("stroke-dasharray","5 5");p.setAttribute("marker-end",k===1?"url(#ar)":"url(#ar2)");svg.appendChild(p);}}
+addEventListener("load",draw);addEventListener("resize",draw);
+</script>
+</body></html>
