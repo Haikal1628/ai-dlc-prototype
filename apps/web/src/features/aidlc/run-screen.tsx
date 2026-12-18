@@ -259,7 +259,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       <Panel title={t("run.flow")} legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>
         <RunFlow title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
           steps={steps(run)} limits={limits(run)} rail={rail} details={recent} cost={{ spentUsd: spent, capUsd }} parked={run.stage === "parked" ? 1 : 0}
-          decides={run.stage === "parked" ? decides : undefined} mine={mine} heading={false} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
+          decides={run.stage === "parked" ? decides : undefined} applying={run.applying?.kind ?? null} mine={mine} heading={false} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
           stepper={events ? <FlowStepper rows={flowRows(run, log, names, clockNow)} now={now} onSeeWork={openWork} /> : undefined} />
       </Panel>
       <section id="activity" className="scroll-mt-24">

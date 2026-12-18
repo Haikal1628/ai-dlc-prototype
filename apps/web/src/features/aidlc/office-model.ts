@@ -29,15 +29,21 @@ const STAGE: Record<StepKey, OfficeStage> = { request: "arrival", triage: "gathe
 /** The stages when everyone on the run sits at the round table (§12.12.3): a run comes in, or a person is needed. */
 const GATHERED: readonly OfficeStage[] = ["gather", "planning", "g1", "verified", "g2", "parked"];
 
-export function officeOf(steps: readonly Step[], network: Network): OfficeScene {
+/**
+ * `applying`: a decision's git effect the worker has yet to apply (the run's `applying`). The decision is taken, so no chair
+ * is lit for it: a G1 being locked has no Owner's turn left, and a G2 being merged is the release stage (§12.12.4 no 11).
+ */
+export function officeOf(steps: readonly Step[], network: Network, o: { applying?: "start" | "rebase" | "lock" | "merge" | null } = {}): OfficeScene {
   const desks = new Map(network.columns.flat().map((d) => [d.id, d] as const));
   const desk = (id: string): Desk | undefined => desks.get(id);
   const at = steps.find((s) => s.state === "current" || s.state === "stopped");
-  const stage: OfficeStage = !at ? (steps.every((s) => s.state === "done" || s.state === "skipped") ? "done" : "arrival") : at.state === "stopped" ? "parked" : STAGE[at.key];
+  const decided = o.applying === "lock" || o.applying === "merge";
+  const stage: OfficeStage = o.applying === "merge" && at?.state !== "stopped" ? "merge"
+    : !at ? (steps.every((s) => s.state === "done" || s.state === "skipped") ? "done" : "arrival") : at.state === "stopped" ? "parked" : STAGE[at.key];
   const light = steps.find((s) => s.key === "planning")?.state === "skipped";
   const gathered = GATHERED.includes(stage);
   const waiting = (id: string) => desk(id)?.state === "waiting";
-  const chair: OfficeScene["chair"] = stage === "g1" ? "owner" : stage === "g2" ? "approver"
+  const chair: OfficeScene["chair"] = decided ? null : stage === "g1" ? "owner" : stage === "g2" ? "approver"
     : stage === "parked" ? (waiting("approver") ? "approver" : "owner") : null;
 
   const who = {} as OfficeScene["who"];

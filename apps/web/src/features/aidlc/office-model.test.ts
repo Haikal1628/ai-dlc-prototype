@@ -79,6 +79,19 @@ describe("officeOf: the storyboard stage from the run's step", () => {
 });
 
 describe("office layout: one seat each, none on another", () => {
+  it("a decision being applied (the worker's merge or test lock) is no one's turn: the merge is the release stage", () => {
+    const steps = flow("g2"), net = networkOf(steps, L());
+    const merging = officeOf(steps, net, { applying: "merge" });
+    expect(merging.stage).toBe("merge");
+    expect(merging.chair).toBeNull();
+    expect(merging.table).toBe("dim");
+    expect(placeOf(merging)).toMatchObject({ approver: "out", builder: "desk", qa: "desk" });
+    const g1 = flow("g1"), locking = officeOf(g1, networkOf(g1, L()), { applying: "lock" });
+    expect(locking.chair).toBeNull();
+    expect(locking.who.owner.place).toBe("out");
+    expect(officeOf(steps, net, { applying: null }).chair).toBe("approver");
+  });
+
   it("desk seats and table chairs are each at least 0.5 m apart", async () => {
     const { deskSeat, tableSeat, DESKS } = await import("./office-layout");
     const { OFFICE_WHO } = await import("./office-model");
