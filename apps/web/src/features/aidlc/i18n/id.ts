@@ -247,7 +247,7 @@ export const id: Record<keyof typeof en, string> = {
   "what.changed": "Berubah setelah keputusan.",
   "what.mergeConflict": "Perubahan ini bentrok dengan run lain yang sudah masuk ke aplikasi.",
   "what.repoMissing": "Repository tidak ditemukan.",
-  "what.liveOff": "Mode live tidak tersedia di server ini. Admin yang menyalakan mode live.",
+  "what.liveOff": "Mode live tidak tersedia di server ini. Admin dapat menyalakan mode live.",
   "what.killSwitch": "Kill switch project aktif.",
   "failure.impactText": "Tidak ada yang di-merge. Branch run menyimpan pekerjaan sejauh ini, dan tidak ada agent yang bekerja sampai orang memutuskan.",
   "attempts.ci": "CI berjalan {used} dari {max} kali; {left}. Total {total} kali CI di run ini.",

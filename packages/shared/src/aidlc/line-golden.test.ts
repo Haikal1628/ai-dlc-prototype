@@ -416,9 +416,9 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked liveOff": {
-    "line": "Parked: Live mode is not available on this server. An Admin turns on live mode. Waiting on the Admin. Last event 3 h ago.",
+    "line": "Parked: Live mode is not available on this server. An Admin can turn on live mode. Waiting on the Admin. Last event 3 h ago.",
     "card": {
-      "what": "Live mode is not available on this server. An Admin turns on live mode.",
+      "what": "Live mode is not available on this server. An Admin can turn on live mode.",
       "cause": "The reason the engine gave.",
       "causedBy": "system",
       "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
@@ -427,9 +427,9 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked liveOff escalated full": {
-    "line": "Parked: Live mode is not available on this server. An Admin turns on live mode. Waiting on the Admin. Last event 3 h ago.",
+    "line": "Parked: Live mode is not available on this server. An Admin can turn on live mode. Waiting on the Admin. Last event 3 h ago.",
     "card": {
-      "what": "Live mode is not available on this server. An Admin turns on live mode.",
+      "what": "Live mode is not available on this server. An Admin can turn on live mode.",
       "cause": "The reason the engine gave.",
       "causedBy": "system",
       "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",

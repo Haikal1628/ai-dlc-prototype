@@ -569,7 +569,7 @@ const WHAT: Record<ParkCause, string> = {
   changed: "Changed after the decision.",
   mergeConflict: "This change clashes with another run that is already in the app.",
   repoMissing: "Repository not found.",
-  liveOff: "Live mode is not available on this server. An Admin turns on live mode.",
+  liveOff: "Live mode is not available on this server. An Admin can turn on live mode.",
   killSwitch: "The project's kill switch is on.",
 };
 const TIMEOUTS: readonly ParkCause[] = ["g1Timeout", "questionTimeout", "g2Timeout"];

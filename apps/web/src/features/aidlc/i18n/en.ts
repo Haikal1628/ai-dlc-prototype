@@ -249,7 +249,7 @@ export const en = {
   "what.changed": "Changed after the decision.",
   "what.mergeConflict": "This change clashes with another run that is already in the app.",
   "what.repoMissing": "Repository not found.",
-  "what.liveOff": "Live mode is not available on this server. An Admin turns on live mode.",
+  "what.liveOff": "Live mode is not available on this server. An Admin can turn on live mode.",
   "what.killSwitch": "The project's kill switch is on.",
   "failure.impactText": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
   "attempts.ci": "CI ran {used} of {max} times; {left}. {total} CI runs on this run in all.",
