@@ -169,3 +169,9 @@ Open points for Alvien before anything runs (each one uses quota or money, so it
 3. The pilot repository in the organization.
 4. Where a per-run test server (§5) is reachable: a self-hosted runner on a team machine inside the organization, or a
    hosting service. A self-hosted runner also removes the minutes question for long jobs.
+
+**Decided (Alvien, 18 Dec 2026, PRD 0.82): a self-hosted runner on a team machine**, registered to the organization. Agent
+and CI jobs and the per-run test servers run there. Still open: which machine, and how people reach a test server. The
+servers themselves listen on `127.0.0.1` only (working agreement). Letting teammates open them needs one reviewed entry
+point (for example a reverse proxy on the office network that asks for a New Order sign-in), which is an exception to the
+working agreement and needs Alvien's explicit OK before it is set up.
