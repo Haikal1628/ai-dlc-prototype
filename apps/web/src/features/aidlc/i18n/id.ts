@@ -504,7 +504,7 @@ export const id: Record<keyof typeof en, string> = {
   "work.summary.live": "{role} sedang bekerja: {step}.",
   "work.summary.last": "Langkah terakhir {role}: {step}.",
   "work.summary.none": "{role} belum mulai.",
-  "work.tasks.count": "{done} dari {total}",
+  "work.tasks.count": "{done} dari {total} selesai",
   "work.task.done": "selesai",
   "work.task.current": "sekarang",
   "work.files": "File yang disentuh",

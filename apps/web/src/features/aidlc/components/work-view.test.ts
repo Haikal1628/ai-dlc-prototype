@@ -69,8 +69,9 @@ describe("See the work: the Software Engineer view", () => {
     expect(en).toContain("task list shows here once the System Analyst writes it.");
     // The latest logged list: done ones ticked, the first undone one current, "n of m".
     const listed = both(body([...events, ev({ actor: "Orchestrator", kind: "step", source: "system", title: "Task list updated", tasks: [{ title: "Read the list", done: true }, { title: "Add the button", done: false }, { title: "Write tests", done: false }] })]));
-    expect(listed.en).toContain("1 of 3");
-    expect(listed.id).toContain("1 dari 3");
+    // Steps counts what is done, the rail names the task under way: "1 of 3 done" beside "Task 2 of 3" (design).
+    expect(listed.en).toContain("1 of 3 done");
+    expect(listed.id).toContain("1 dari 3 selesai");
     expect(listed.en).toMatch(/data-task="done"[^>]*>[\s\S]*?Read the list/);
     expect(listed.en).toMatch(/data-task="current" aria-current="step"[^>]*>[\s\S]*?Add the button/);
     expect(listed.en).toMatch(/data-task="todo"[^>]*>[\s\S]*?Write tests/);
@@ -170,7 +171,7 @@ describe("See the work: the Software Engineer view", () => {
     const tasks = [{ title: "Read the list", done: true }, { title: "Add the button", done: false }, { title: "Write tests", done: false }];
     const en = html(body([ev({ actor: "Orchestrator", kind: "step", source: "system", title: "Task list updated", tasks }), ev({ actor: "Builder", kind: "edit", file: "src/a.js", patch: "@@ -1 +1 @@\n-a\n+b" })], { live: true }));
     // A timeline: one line down the left, a dot per task (done green with a check, current accent with a halo, todo hollow).
-    expect(en).toMatch(/data-slot="task-timeline"[^>]*>[\s\S]*?data-slot="timeline-line"/);
+    expect(en).toMatch(/data-slot="task-timeline"[^>]*>[\s\S]*?data-slot="timeline-line" class="[^"]*bg-line-strong/);
     expect(en).toMatch(/data-task="done"[\s\S]*?data-slot="task-dot"[^>]*bg-healthy-mark/);
     expect(en).toMatch(/data-task="current"[\s\S]*?data-slot="task-dot"[^>]*bg-brand-accent[^>]*ring-4/);
     expect(en).toMatch(/data-task="todo"[\s\S]*?data-slot="task-dot"[^>]*ring-line/);

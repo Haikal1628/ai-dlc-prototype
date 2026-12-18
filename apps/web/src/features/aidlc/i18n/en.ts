@@ -506,7 +506,7 @@ export const en = {
   "work.summary.live": "The {role} is working: {step}.",
   "work.summary.last": "The {role}'s last step: {step}.",
   "work.summary.none": "The {role} has not started yet.",
-  "work.tasks.count": "{done} of {total}",
+  "work.tasks.count": "{done} of {total} done",
   "work.task.done": "done",
   "work.task.current": "now",
   "work.files": "Files touched",

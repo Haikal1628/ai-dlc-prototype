@@ -160,7 +160,7 @@ function TaskList({ tasks }: { tasks: WorkTasks }) {
   return (
     // A dot timeline (PRD 0.66): one line down the left, a dot per task; tasks appear in order (no stagger past 20).
     <ol data-slot="task-timeline" className={cn("scroll-quiet relative grid max-h-64 overflow-y-auto", tasks.items.length <= 20 && "stagger-children")}>
-      <span aria-hidden="true" data-slot="timeline-line" className="absolute top-3 bottom-3 left-2 w-0.5 -translate-x-1/2 rounded-full bg-line" />
+      <span aria-hidden="true" data-slot="timeline-line" className="absolute top-3 bottom-3 left-2 w-0.5 -translate-x-1/2 rounded-full bg-line-strong" />
       {tasks.items.map((x, i) => {
         const state = x.done ? "done" : i === tasks.current ? "current" : "todo";
         return (
