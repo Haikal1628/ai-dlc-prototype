@@ -1,9 +1,10 @@
 import { Elysia } from "elysia";
-import { AidlcAwayBody, AidlcAwayListQuery, AidlcDecisionBody, AidlcDecisionListQuery, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { AidlcAwayBody, AidlcAwayListQuery, AidlcDecisionBody, AidlcDecisionListQuery, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { body, idParam } from "../../kernel/parse";
 import { guard } from "../auth";
 import { aidlcStream } from "./stream";
 import { awayPage, endAway, setAway } from "./away";
+import { matchRequest, partsOf, placePart, retryPartsWrite, saveParts, suggestParts } from "./parts";
 import { createProject, decideRun, decisionPage, requestPage, eventPage, homeOf, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, submitRun, updateProject } from "./service";
 
 /**
@@ -23,6 +24,13 @@ export const aidlcController = () =>
     // Where a project lives, for the project page's address (PRD 12.4), read the same way.
     .get("/v1/aidlc/projects/:id", (c) => projectPlace(c.ctx, idParam(c.params.id, "AI-DLC project")), { guard: null })
     .get("/v1/spaces/:spaceId/aidlc/project", (c) => projectOf(c.ctx), { guard: { space: "aidlc.view" } })
+    // Parts (PRD 0.85): every member reads them and asks a request's part; the PO and the Admin (aidlc.parts) change them.
+    .get("/v1/spaces/:spaceId/aidlc/parts", (c) => partsOf(c.ctx), { guard: { space: "aidlc.view" } })
+    .put("/v1/spaces/:spaceId/aidlc/parts", async (c) => saveParts(c.ctx, await body(c, SavePartsBody)), { guard: { space: "aidlc.parts" } })
+    .post("/v1/spaces/:spaceId/aidlc/parts/suggest", async (c) => suggestParts(c.ctx, await body(c, SuggestPartsBody)), { guard: { space: "aidlc.parts" } })
+    .post("/v1/spaces/:spaceId/aidlc/parts/place", async (c) => placePart(c.ctx, await body(c, PlacePartBody)), { guard: { space: "aidlc.parts" } })
+    .post("/v1/spaces/:spaceId/aidlc/parts/write", (c) => retryPartsWrite(c.ctx), { guard: { space: "aidlc.parts" } })
+    .post("/v1/spaces/:spaceId/aidlc/parts/match", async (c) => matchRequest(c.ctx, await body(c, MatchPartBody)), { guard: { space: "aidlc.view" } })
     // PRD 4.4: a member marks only themselves away (awayProblem, read after their membership rows' lock).
     .get("/v1/spaces/:spaceId/aidlc/away", (c) => awayPage(c.ctx, c.query), { query: AidlcAwayListQuery, guard: { space: "aidlc.view" } })
     .post(

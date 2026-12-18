@@ -29,6 +29,7 @@ import { recordDecision } from "./decisions";
 import { delegationsOf } from "./delegations";
 import { aidlcArtifacts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { PgRunStore } from "./store";
+import { requestArea } from "./parts";
 
 /** This repository's root: a target repository must lie outside it (`repoPathProblem`). */
 export const APP_ROOT = path.resolve(import.meta.dir, "../../../../..");
@@ -64,16 +65,17 @@ const target = (x: Project) => ({ type: "aidlc_project", id: x.id, label: x.name
 
 /**
  * The actor of a settings change, read inside the transaction (AGENTS §12): a live session, `aidlc.manage` in this space
- * now (a role removed meanwhile counts), a space that is not archived. The kill switch asks `aidlc.kill` (PRD 0.84).
+ * now (a role removed meanwhile counts), a space that is not archived. The kill switch asks `aidlc.kill` (PRD 0.84), parts
+ * `aidlc.parts` (PRD 0.85).
  */
-async function manager(tx: InTx, ctx: Ctx, perm: "aidlc.manage" | "aidlc.kill" = "aidlc.manage"): Promise<Ctx> {
+export async function manager(tx: InTx, ctx: Ctx, perm: "aidlc.manage" | "aidlc.kill" | "aidlc.parts" = "aidlc.manage"): Promise<Ctx> {
   const actor = await currentMutationActor(tx, ctx, null, "request");
   const access = actor.user.roles.includes(SUPERADMIN_ROLE) ? await fullSpaceAccess(tx) : await spaceAccessOf(tx, actor.user.id, ctx.space!.id);
   if (!access.can.has(perm)) throw new ApiError("forbidden");
   if (await isSpaceArchived(tx, ctx.space!.id)) throw new ApiError("space_archived");
   return actor;
 }
-async function projectRow(tx: InTx, spaceId: string, lock = false): Promise<Project> {
+export async function projectRow(tx: InTx, spaceId: string, lock = false): Promise<Project> {
   const q = tx.select().from(p).where(eq(p.spaceId, spaceId));
   const [x] = lock ? await q.for("update") : await q;
   if (!x) throw notFound("AI-DLC project");
@@ -279,6 +281,9 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody) {
     const out = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x) });
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx, source: x.live ? "live" : "simulation" }).create(out.record, out.events);
     const [made] = await tx.select().from(r).where(and(eq(r.projectId, x.id), eq(r.number, number)));
+    // The part of the app read from the request (PRD 0.85): shown on the run until G3, when the engine takes it (contract 0.79 §3.2).
+    const area = await requestArea(tx, x.id, `${b.title}\n${b.text}`);
+    if (area) await tx.update(r).set({ area }).where(eq(r.id, made!.id));
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: made!.id }, { key: made!.id, tx });
     await recordActivity(tx, actor, { action: "aidlc.request", target: runTarget(made!), after: { number, title: made!.title } });
     return detailFor(tx, ctx, made!);

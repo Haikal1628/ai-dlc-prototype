@@ -26,11 +26,13 @@ export const QUEUES = {
   notificationReconcile: "notification_reconcile",
   /** One step of an AI-DLC run (DEC-066): a decision's git effect or the next agent step; one queued and one active per run. */
   aidlcAdvance: "aidlc.advance",
+  /** Parts (PRD 0.85): commit a project's saved parts into its repository's .aidlc/project.json on main; one per project. */
+  aidlcPartsWrite: "aidlc.parts_write",
 } as const;
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 
 /** Jobs of one queue a worker process runs at once (WorkerTuning.concurrency overrides it). */
-export const CONCURRENCY: Record<QueueName, number> = { "mappings.execute": 2, "reports.send": 2, "reports.make": REPORT_LIMITS.concurrentJobs, maintenance: 1, approval_recipients: 1, notification_fanout: 2, notification_email: 4, notification_reconcile: 1, "aidlc.advance": 2 };
+export const CONCURRENCY: Record<QueueName, number> = { "mappings.execute": 2, "reports.send": 2, "reports.make": REPORT_LIMITS.concurrentJobs, maintenance: 1, approval_recipients: 1, notification_fanout: 2, notification_email: 4, notification_reconcile: 1, "aidlc.advance": 2 , "aidlc.parts_write": 1};
 
 /**
  * Queue options that boss() writes to every queue on start (create, then update, so an existing queue takes a change).
@@ -51,6 +53,7 @@ export const QUEUE_OPTIONS: Record<QueueName, QueueOptions> = {
   notification_reconcile: { heartbeatSeconds: 30, expireInSeconds: 600 },
   // An agent step may run a model for many minutes; the engine's own per-run limits bound it first.
   "aidlc.advance": { heartbeatSeconds: 30, expireInSeconds: 1800 },
+  "aidlc.parts_write": { heartbeatSeconds: 30, expireInSeconds: 300 },
 };
 
 /** The cron time zone of every schedule. */

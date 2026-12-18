@@ -139,6 +139,8 @@ export const ACTION_SHAPES: Record<string, [target: string, before: string, afte
   "aidlc.project_update": ["aidlc_project", "changed settings", "changed settings"],
   "aidlc.kill": ["aidlc_project", "–", "reason"],
   "aidlc.kill_lift": ["aidlc_project", "–", "reason"],
+  "aidlc.parts_save": ["aidlc_project", "parts", "parts"],
+  "aidlc.parts_write": ["aidlc_project", "–", "retry"],
   "aidlc.request": ["aidlc_run", "–", "number, title"],
   "aidlc.decide": ["aidlc_run", "–", "gate, choice, role, version or commit, reason"],
   "aidlc.away_set": ["aidlc_away", "–", "period and lent roles"],

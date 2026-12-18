@@ -20,7 +20,7 @@ import { useAuth } from "@/lib/client/auth-context";
 import { AIDLC_KEY } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
 import { deciders, readAs, steps, TITLE_MAX, titleFrom } from "./new-request-model";
-import { useAidlcMemberFaces } from "./use-aidlc";
+import { useAidlcMemberFaces, useAidlcPartMatch } from "./use-aidlc";
 
 /** The API's limits on a request's text (SubmitAidlcRunBody). */
 const TEXT_MIN = 20, TEXT_MAX = 2000;
@@ -57,6 +57,8 @@ export function NewRequestDialog({ projects, initial, onClose }: { projects: rea
   const shownTitle = title ?? titleFrom(trimmed);
   const read = useMemo(() => triage(shownTitle, trimmed), [shownTitle, trimmed]);
   const faces = useAidlcMemberFaces(chosen?.spaceId ?? "");
+  // The part of the app read from the words (PRD 0.85); a project without parts shows no part line.
+  const part = useAidlcPartMatch(chosen?.spaceId ?? "", `${shownTitle.trim()}\n${trimmed}`, step === 2).data;
   const who = deciders(faces.data?.items ?? [], user.id, read.path);
   const textError = tried && trimmed.length < TEXT_MIN ? t("req.textShort", { min: TEXT_MIN }) : null;
   const projectError = tried && !chosen ? t("req.pickProject") : null;
@@ -145,6 +147,15 @@ export function NewRequestDialog({ projects, initial, onClose }: { projects: rea
                       <dt className="text-body-sm text-fg-3">{t("req.readAs")}</dt>
                       <dd className="col-span-2 flex items-center gap-1"><span className="text-body-sm text-fg">{t(`req.kind.${readAs(read)}`)}</span><InfoTip label={t("req.readAs")}>{t("req.readAsNote")}</InfoTip></dd>
                     </div>
+                    {part && part.parts > 0 && (
+                      <div className={ROW} data-slot="request-part">
+                        <dt className="text-body-sm text-fg-3">{t("req.part")}</dt>
+                        <dd className="col-span-2 grid gap-0.5">
+                          <span className="text-body-sm text-fg">{part.name ?? t("req.partWhole")}</span>
+                          <span className="text-caption text-fg-3">{part.word ? `${t("req.partRead", { word: part.word })} ${t("req.partWrong")}` : t("req.partWholeNote")}</span>
+                        </dd>
+                      </div>
+                    )}
                   </dl>
                   <section aria-labelledby={`${id}-path`} className="grid gap-1 rounded-lg bg-tray p-4">
                     <h4 id={`${id}-path`} className="text-title-3 text-fg">{t(read.path === "full" ? "req.pathFull" : "req.pathLight")}</h4>

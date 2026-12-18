@@ -15,8 +15,8 @@ const KEYS = Object.keys(AIDLC_SPACE_ROLES);
 describe("aidlc permissions and space roles", () => {
   it("the catalog holds aidlc.view, aidlc.manage and aidlc.kill, and the five aidlc space roles exist with their space permissions", async () => {
     await resetData();
-    const perms = await db.select({ name: permissions.name }).from(permissions).where(inArray(permissions.name, ["aidlc.view", "aidlc.manage", "aidlc.kill"]));
-    expect(perms.map((p) => p.name).sort()).toEqual(["aidlc.kill", "aidlc.manage", "aidlc.view"]);
+    const perms = await db.select({ name: permissions.name }).from(permissions).where(inArray(permissions.name, ["aidlc.view", "aidlc.manage", "aidlc.kill", "aidlc.parts"]));
+    expect(perms.map((p) => p.name).sort()).toEqual(["aidlc.kill", "aidlc.manage", "aidlc.parts", "aidlc.view"]);
     const rows = await db.select({ key: roles.key, permission: rolePermissions.permission }).from(roles)
       .leftJoin(rolePermissions, eq(rolePermissions.roleId, roles.id)).where(inArray(roles.key, KEYS));
     const got: Record<string, string[]> = {};

@@ -91,10 +91,10 @@ describe("seedSystem", () => {
     expect(first.roles.map((r: { name: string; locked: boolean; perms: string[] }) => [r.name, r.locked, r.perms])).toEqual([
       ["Admin", false, PERMISSIONS.filter((p) => !p.startsWith("role.") && !p.startsWith("permission.") && p !== "integration.debug" && !p.startsWith("report.") && !p.startsWith("mapping.") && !p.startsWith("aidlc.")).sort()],
       ["AI-DLC observer", false, ["aidlc.view"]],
-      // aidlc.kill since 0041 (PRD 0.84: the Product Owner and Admin stop and turn on the project's AI)
-      ["AI-DLC product owner", false, ["aidlc.kill", "aidlc.view"]],
+      // aidlc.kill since 0041, aidlc.parts since 0042 (PRD 0.85) (PRD 0.84: the Product Owner and Admin stop and turn on the project's AI)
+      ["AI-DLC product owner", false, ["aidlc.kill", "aidlc.parts", "aidlc.view"]],
       // member.manage since 0037 (the project Admin adds members, bounded to the five aidlc_* roles)
-      ["AI-DLC project admin", false, ["aidlc.kill", "aidlc.manage", "aidlc.view", "member.manage"]],
+      ["AI-DLC project admin", false, ["aidlc.kill", "aidlc.manage", "aidlc.parts", "aidlc.view", "member.manage"]],
       ["AI-DLC requester", false, ["aidlc.view"]],
       ["AI-DLC tech lead", false, ["aidlc.view"]],
       ["Approver", false, ["audit.view", "project.view", "user.view"]],

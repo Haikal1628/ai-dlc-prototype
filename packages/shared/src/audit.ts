@@ -68,6 +68,8 @@ export const ACTION_LABEL = {
   "aidlc.project_update": "AI-DLC project settings changed",
   "aidlc.kill": "AI-DLC kill switch turned on",
   "aidlc.kill_lift": "AI-DLC kill switch turned off",
+  "aidlc.parts_save": "AI-DLC parts changed",
+  "aidlc.parts_write": "AI-DLC parts sent to the repository again",
   "aidlc.request": "AI-DLC request sent",
   "aidlc.decide": "AI-DLC run decided",
   "aidlc.import": "AI-DLC recorded run imported",

@@ -314,3 +314,42 @@ export const AidlcAwayDto = z.object({
   delegations: z.array(z.object({ role: projectRole, to: z.uuid(), toName: z.string() })),
 });
 export type AidlcAwayDto = z.infer<typeof AidlcAwayDto>;
+
+/**
+ * Parts (PRD 0.85; the engine's areas, contract 0.79 §3): the project's parts with their runs this week, how many
+ * "Suggest again" are left, and the worker's write of them into the repository's `.aidlc/project.json` on main.
+ */
+const partPath = z.string().trim().min(2).max(200).regex(/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*\/$/);
+export const AidlcPartShape = z.object({ id: z.string(), name: z.string(), sentence: z.string(), paths: z.array(z.string()) });
+export type AidlcPartShape = z.infer<typeof AidlcPartShape>;
+export const AidlcPartsDto = z.object({
+  parts: z.array(AidlcPartShape.extend({ runsThisWeek: z.int(), usual: z.array(z.string()) })),
+  sharedPaths: z.array(z.string()),
+  suggestsLeft: z.int(),
+  write: z.object({ state: z.enum(["idle", "pending", "failed", "written"]), error: z.string().nullable(), at: z.string().nullable(), commit: z.string().nullable() }),
+});
+export type AidlcPartsDto = z.infer<typeof AidlcPartsDto>;
+/** Step 1 of the split, or "Not quite" with what the project should have (`again`, at most 5 per split). */
+export const SuggestPartsBody = z.strictObject({ description: z.string().trim().min(10).max(2000), again: z.boolean().default(false) });
+export type SuggestPartsBody = z.infer<typeof SuggestPartsBody>;
+export const SuggestPartsDto = z.object({ parts: z.array(AidlcPartShape), suggestsLeft: z.int() });
+export type SuggestPartsDto = z.infer<typeof SuggestPartsDto>;
+/** "Looks right", Add, Rename and Remove all save the whole list; a part without an id gets one from its name. */
+export const SavePartsBody = z.strictObject({
+  parts: z.array(z.strictObject({
+    id: z.string().regex(/^[a-z0-9-]+$/).max(60).optional(),
+    name: z.string().trim().min(1).max(60), sentence: z.string().trim().min(1).max(200), paths: z.array(partPath).min(1).max(10),
+  })).max(12),
+});
+export type SavePartsBody = z.infer<typeof SavePartsBody>;
+/** Add a part: one sentence; the answer places it in the code and names the part it is taken out of. */
+export const PlacePartBody = z.strictObject({ sentence: z.string().trim().min(3).max(200) });
+export type PlacePartBody = z.infer<typeof PlacePartBody>;
+export const PlacePartDto = z.object({ part: AidlcPartShape, takenFrom: z.object({ id: z.string(), name: z.string() }).nullable() });
+export type PlacePartDto = z.infer<typeof PlacePartDto>;
+/** New request's check step: the part read from the request text, or the whole app (`id: "app"`, no name). */
+export const MatchPartBody = z.strictObject({ text: z.string().trim().min(1).max(4000) });
+export type MatchPartBody = z.infer<typeof MatchPartBody>;
+/** `parts`: how many parts the project has; with none, the check step shows no part line. */
+export const MatchPartDto = z.object({ id: z.string(), name: z.string().nullable(), word: z.string().nullable(), parts: z.int() });
+export type MatchPartDto = z.infer<typeof MatchPartDto>;

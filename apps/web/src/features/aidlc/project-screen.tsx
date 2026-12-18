@@ -18,6 +18,7 @@ import { AgentCounts } from "./components/agent-counts";
 import { projectTab, projectView, type ProjectTab } from "./project-page";
 import { ProjectMembers } from "./project-members";
 import { ProjectSettings } from "./project-settings-tab";
+import { ProjectParts } from "./project-parts";
 import { ProjectRuns } from "./project-runs";
 import { AIDLC_PROJECT_SHAPE } from "./shapes";
 import { useAidlcHome, useAidlcMemberFaces, useAidlcProject, useAidlcProjectPlace } from "./use-aidlc";
@@ -88,7 +89,7 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
   const tabHref = (to: ProjectTab) => (to === "runs" ? pathname : `${pathname}?tab=${to}`);
   const setView = (v: "table" | "board") => router.replace(v === "board" ? `${pathname}?view=board` : pathname, { scroll: false });
   const people = faces.data?.items ?? [];
-  const tabs: ProjectTab[] = manage ? ["runs", "members", "settings"] : ["runs", "members"];
+  const tabs: ProjectTab[] = manage ? ["runs", "members", "parts", "settings"] : ["runs", "members", "parts"];
 
   return (
     <div className="grid gap-section">
@@ -122,6 +123,7 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
       )}
       {tab === "runs" && <ProjectRuns projectId={id} view={view} onView={setView} />}
       {tab === "members" && <ProjectMembers space={space} name={p.name} can={can} myRoles={roles} notLive={now?.notLive ?? null} />}
+      {tab === "parts" && <ProjectParts space={space} name={p.name} edit={can.includes("aidlc.parts")} onAgreed={() => router.push(`${pathname}?tab=members`)} />}
       {tab === "settings" && <ProjectSettings space={space} project={p} />}
     </div>
   );

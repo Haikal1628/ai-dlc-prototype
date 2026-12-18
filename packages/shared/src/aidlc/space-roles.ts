@@ -17,13 +17,13 @@ export type AidlcSpaceRole = keyof typeof AIDLC_SPACE_ROLES;
 /**
  * The space permissions each role carries: every aidlc role reads the project; only its Admin manages it (settings)
  * and its members (PRD 4.3, the Members tab), within the space's own delegation rules. Its Product Owner and Admin
- * stop and turn on its AI (aidlc.kill, PRD 0.84).
+ * stop and turn on its AI (aidlc.kill, PRD 0.84) and change its parts (aidlc.parts, PRD 0.85).
  */
 export const AIDLC_ROLE_PERMS: Record<AidlcSpaceRole, readonly PermissionName[]> = {
   aidlc_requester: ["aidlc.view"],
-  aidlc_owner: ["aidlc.view", "aidlc.kill"],
+  aidlc_owner: ["aidlc.view", "aidlc.kill", "aidlc.parts"],
   aidlc_approver: ["aidlc.view"],
-  aidlc_admin: ["aidlc.view", "aidlc.manage", "aidlc.kill", "member.manage"],
+  aidlc_admin: ["aidlc.view", "aidlc.manage", "aidlc.kill", "aidlc.parts", "member.manage"],
   aidlc_observer: ["aidlc.view"],
 };
 

@@ -273,6 +273,8 @@ only: the stored snapshots, JSON DTO, CSV column order, filters and formula-safe
 | `aidlc.project_update` | AI-DLC project settings changed | aidlc_project | changed settings | changed settings |
 | `aidlc.kill` | AI-DLC kill switch turned on | aidlc_project | – | reason |
 | `aidlc.kill_lift` | AI-DLC kill switch turned off | aidlc_project | – | reason |
+| `aidlc.parts_save` | AI-DLC parts changed | aidlc_project | parts | parts |
+| `aidlc.parts_write` | AI-DLC parts sent to the repository again | aidlc_project | – | retry |
 | `aidlc.request` | AI-DLC request sent | aidlc_run | – | number, title |
 | `aidlc.decide` | AI-DLC run decided | aidlc_run | – | gate, choice, role, version or commit, reason |
 | `aidlc.import` | AI-DLC recorded run imported | aidlc_run | – | number, title, original run, stage and log sha256 |
@@ -459,6 +461,12 @@ endpoint adds to the guard's 401/403 and the 400 for an invalid body or query.
 | POST | `/api/spaces/{spaceId}/aidlc/project` | `aidlc.manage` in the space | [CreateAidlcProjectBody](schemas/CreateAidlcProjectBody.json) | [AidlcProjectDto](schemas/AidlcProjectDto.json), 201 | `forbidden`, `not_found`, `bad_request`, `duplicate`, `space_archived` |
 | PATCH | `/api/spaces/{spaceId}/aidlc/project` | `aidlc.manage` in the space | [UpdateAidlcProjectBody](schemas/UpdateAidlcProjectBody.json) | [AidlcProjectDto](schemas/AidlcProjectDto.json) | `forbidden`, `not_found`, `bad_request`, `space_archived` |
 | POST | `/api/spaces/{spaceId}/aidlc/project/kill` | `aidlc.kill` in the space (the project's Product Owner and Admin, PRD 0.84) | [KillSwitchBody](schemas/KillSwitchBody.json) | [AidlcProjectDto](schemas/AidlcProjectDto.json) | `forbidden`, `not_found`, `bad_request`, `space_archived` |
+| GET | `/api/spaces/{spaceId}/aidlc/parts` | `aidlc.view` in the space | none | [AidlcPartsDto](schemas/AidlcPartsDto.json) | `forbidden`, `not_found` |
+| PUT | `/api/spaces/{spaceId}/aidlc/parts` | `aidlc.parts` in the space (the project's Product Owner and Admin, PRD 0.85) | [SavePartsBody](schemas/SavePartsBody.json) | [AidlcPartsDto](schemas/AidlcPartsDto.json) | `forbidden`, `not_found`, `bad_request`, `space_archived` |
+| POST | `/api/spaces/{spaceId}/aidlc/parts/suggest` | `aidlc.parts` in the space | [SuggestPartsBody](schemas/SuggestPartsBody.json) | [SuggestPartsDto](schemas/SuggestPartsDto.json) | `forbidden`, `not_found`, `bad_request`, `invalid_state` (Suggest again past 5), `space_archived` |
+| POST | `/api/spaces/{spaceId}/aidlc/parts/place` | `aidlc.parts` in the space | [PlacePartBody](schemas/PlacePartBody.json) | [PlacePartDto](schemas/PlacePartDto.json) | `forbidden`, `not_found`, `bad_request`, `space_archived` |
+| POST | `/api/spaces/{spaceId}/aidlc/parts/write` | `aidlc.parts` in the space | none | [AidlcPartsDto](schemas/AidlcPartsDto.json) | `forbidden`, `not_found`, `invalid_state` (no failed write), `space_archived` |
+| POST | `/api/spaces/{spaceId}/aidlc/parts/match` | `aidlc.view` in the space | [MatchPartBody](schemas/MatchPartBody.json) | [MatchPartDto](schemas/MatchPartDto.json) | `forbidden`, `not_found`, `bad_request`, `space_archived` |
 | GET | `/api/spaces/{spaceId}/aidlc/stream` | `aidlc.view` in the space | none | `text/event-stream`: `sync` on connect, `run` with `{id, seq}` of a run that changed, `session-ended` or `access-ended` before it closes; never event content | `forbidden`, `not_found`, `rate_limited` |
 | GET | `/api/spaces/{spaceId}/aidlc/runs` | `aidlc.view` in the space | [AidlcRunListQuery](schemas/AidlcRunListQuery.json) | [AidlcRunPage](schemas/AidlcRunPage.json) | `forbidden`, `not_found` |
 | POST | `/api/spaces/{spaceId}/aidlc/runs` | `aidlc.view` in the space; the requester is the signed-in user, a Requester or Owner of the project | [SubmitAidlcRunBody](schemas/SubmitAidlcRunBody.json) | [AidlcRunDetailDto](schemas/AidlcRunDetailDto.json), 201 | `forbidden`, `not_found`, `bad_request`, `invalid_state`, `space_archived` |

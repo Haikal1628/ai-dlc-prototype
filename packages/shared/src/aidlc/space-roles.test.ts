@@ -25,7 +25,8 @@ describe("aidlc space roles", () => {
   it("aidlc is a space module: aidlc.view, aidlc.manage and aidlc.kill; every aidlc role views, only the Admin manages the project and its members (PRD 4.3), the Product Owner and Admin stop its AI (PRD 0.84)", () => {
     expect(PERMISSIONS).toEqual(expect.arrayContaining(["aidlc.view", "aidlc.manage", "aidlc.kill"]));
     expect(isSpacePermission("aidlc.kill")).toBe(true);
+    expect(isSpacePermission("aidlc.parts")).toBe(true);
     expect(isSpacePermission("aidlc.view")).toBe(true);
-    expect(AIDLC_ROLE_PERMS).toEqual({ aidlc_requester: ["aidlc.view"], aidlc_owner: ["aidlc.view", "aidlc.kill"], aidlc_approver: ["aidlc.view"], aidlc_admin: ["aidlc.view", "aidlc.manage", "aidlc.kill", "member.manage"], aidlc_observer: ["aidlc.view"] });
+    expect(AIDLC_ROLE_PERMS).toEqual({ aidlc_requester: ["aidlc.view"], aidlc_owner: ["aidlc.view", "aidlc.kill", "aidlc.parts"], aidlc_approver: ["aidlc.view"], aidlc_admin: ["aidlc.view", "aidlc.manage", "aidlc.kill", "aidlc.parts", "member.manage"], aidlc_observer: ["aidlc.view"] });
   });
 });

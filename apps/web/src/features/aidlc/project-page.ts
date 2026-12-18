@@ -18,7 +18,8 @@ export const BOARD: readonly BoardColumn[] = [
   { id: "parked", stages: ["parked"] },
 ];
 
-export const PROJECT_TABS = ["runs", "members", "settings"] as const;
+/** Requests, Members, Parts (PRD 0.85: every member sees the cards), Settings. */
+export const PROJECT_TABS = ["runs", "members", "parts", "settings"] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 /** The tab in the URL; Settings only for a viewer who may change them (aidlc.manage), else Runs. */
 export function projectTab(v: string | null, settings = true): ProjectTab {

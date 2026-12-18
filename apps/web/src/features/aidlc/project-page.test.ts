@@ -14,6 +14,7 @@ describe("the project page (PRD 12.4 Project)", () => {
     expect(projectTab(null)).toBe("runs");
     expect(projectTab("members")).toBe("members");
     expect(projectTab("settings")).toBe("settings");
+    expect(projectTab("parts", false)).toBe("parts");
     expect(projectTab("nonsense")).toBe("runs");
     expect(projectTab("settings", false)).toBe("runs");
     expect(projectView(null)).toBe("table");

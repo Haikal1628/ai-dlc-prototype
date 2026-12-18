@@ -23,6 +23,7 @@ import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { engineSettings } from "./rules";
 import { APP_ROOT, reposRoot } from "./service";
 import { PgRunStore } from "./store";
+import { partsHandlers } from "./parts";
 
 /**
  * The aidlc.advance worker (DEC-066 option (a), WB 5): the only file in src/ that imports @starterkit/engine. One job runs
@@ -61,8 +62,9 @@ function noAgents(): ReturnType<typeof stubAgents> {
  */
 export const engineHome = (projectId: string, number: number) => path.join(tmpdir(), "aidlc-worker", projectId, String(number));
 
-export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance, JobHandler> => ({
+export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite, JobHandler> => ({
   [QUEUES.aidlcAdvance]: async (job) => { await advanceRun(on, job.data); },
+  ...partsHandlers(on),
 });
 
 /** One job: under the run's session lock (one active job per run, past pg-boss too), one step; then the next job. */

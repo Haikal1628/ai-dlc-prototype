@@ -1,11 +1,12 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { AidlcPartsDto, MatchPartDto, PlacePartDto, SavePartsBody, SuggestPartsDto } from "@starterkit/shared/contracts/aidlc";
 import type { AidlcAwayBody, AidlcAwayDto, AidlcDecisionBody, AidlcEventDto, AidlcProjectDto, AidlcProjectPlaceDto, AidlcRequestRowDto, AidlcRunDetailDto, AidlcRunPlaceDto, KillSwitchBody, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
 import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import type { Page } from "@starterkit/shared/contracts/common";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
-import { AIDLC_KEY, aidlcAway, aidlcBoardColumn, aidlcEvents, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWorkingNow, spaceMemberFaces } from "@/lib/shared/queries";
+import { AIDLC_KEY, aidlcPartMatch, aidlcParts, aidlcAway, aidlcBoardColumn, aidlcEvents, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWorkingNow, spaceMemberFaces } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
 import { connectAidlcRuns } from "./live-runs";
 import { errorWords, homeWords, runWords, type Words } from "./localize";
@@ -89,6 +90,36 @@ export function useAidlcKill() {
     await qc.invalidateQueries({ queryKey: AIDLC_KEY });
     return { failed: out.filter((r) => r.status === "rejected").length, first: out.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined };
   }, [qc]);
+}
+
+/** A project's parts (PRD 0.85): the Parts tab. Every member reads them. */
+export function useAidlcParts(space: string) {
+  const { key, url } = aidlcParts(space);
+  return useQuery({ queryKey: key, queryFn: () => api<AidlcPartsDto>(url), enabled: !!space, retry: retryUnlessNotFound });
+}
+
+/** The part read from a request's words, for New request's check step; read only, though the API takes it as a POST. */
+export function useAidlcPartMatch(space: string, text: string, enabled: boolean) {
+  const { key, url } = aidlcPartMatch(space, text);
+  return useQuery({ queryKey: key, queryFn: () => api<MatchPartDto>(url, { method: "POST", body: JSON.stringify({ text }) }), enabled: enabled && !!space && !!text, staleTime: 60_000 });
+}
+
+/** The parts actions (PRD 0.85): suggest, place a new part, save the list, try the repository write again. */
+export function useAidlcPartsActions(space: string) {
+  const qc = useQueryClient();
+  const root = `/api/spaces/${encodeURIComponent(space)}/aidlc/parts`;
+  const post = <T>(url: string, body?: unknown) => api<T>(url, { method: "POST", ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const done = useCallback(async (dto: AidlcPartsDto) => {
+    qc.setQueryData(aidlcParts(space).key, dto);
+    await qc.invalidateQueries({ queryKey: AIDLC_KEY });
+    return dto;
+  }, [qc, space]);
+  return useMemo(() => ({
+    suggest: (description: string, again: boolean) => post<SuggestPartsDto>(`${root}/suggest`, { description, again }),
+    place: (sentence: string) => post<PlacePartDto>(`${root}/place`, { sentence }),
+    save: async (parts: SavePartsBody["parts"]) => done(await api<AidlcPartsDto>(root, { method: "PUT", body: JSON.stringify({ parts }) })),
+    retry: async () => done(await post<AidlcPartsDto>(`${root}/write`)),
+  }), [root, done]);
 }
 
 /** Where a run lives (its space), for the run page's address (PRD 12.4). A 404 is final: unknown, or not the caller's to see. */
