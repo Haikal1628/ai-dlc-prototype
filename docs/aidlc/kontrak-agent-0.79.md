@@ -1,4 +1,4 @@
-# Engine changes after PRD 0.78 (for Haikal; sent by Alvien, 18 Dec 2026; PRD 0.79)
+# Engine changes after PRD 0.78 (for Haikal; sent by Alvien, 18 Dec 2026; PRD 0.79, extended in 0.81)
 
 Three changes reach the agent engine. Each one keeps old runs and old event lines valid: the event schema stays v4, and new
 fields are optional, like `criteria`. The order below is design's recommendation, and Alvien may change it.
@@ -8,6 +8,9 @@ fields are optional, like `criteria`. The order below is design's recommendation
 | 1 | Approval rules without waiting (PRD 0.78) | Shared rules: the code session. Engine: small | Now, after Help v2 |
 | 2 | Sync before merge (PRD §7, specified in 0.17, not built yet) | Haikal (`apps/engine`) | Before G3 |
 | 3 | Areas: an agent works only in the part of the app its request is for | Haikal: shared types and engine. Web: code session | After G3 |
+| 4 | Parallel runs in one project: a working folder per run, a per-project cap, an early clash warning at G1 | Haikal | After G3, with 3 |
+| 5 | A test server per run, before G2 | Haikal and the code session | After 4 |
+| 6 | Where the engine runs: GitHub Actions in the organization `new-order-aidlc` (Alvien, 18 Dec 2026) | Haikal, with Alvien for the account and quota | Decided; how and when below |
 
 ## 1. Approval rules without waiting (PRD 0.78, §4.3 and §4.4)
 
@@ -111,3 +114,58 @@ does not need to know who owns an area.
   Alvien first, and the code session builds it.
 - A suggested area list for an existing repository (from `CODEOWNERS`, workspaces, top folders). That is web work at
   project creation.
+
+## 4. Parallel runs in one project (PRD decision 14, level 2; added in 0.81)
+
+Today runs of one project advance one after another behind a per-project lock (`fleet.ts`), because they share one working
+copy. Level 2 lets them work at the same time.
+
+- **A working folder per run.** Each run gets its own `git worktree` on its run branch (cheap: the object store is shared).
+  The Orchestrator still owns `main`; only the merge step touches it, under the project merge lock of §2.
+- **Caps.** The global cap stays (`DEFAULT_RUN_CAP`, 3 today). Add a per-project cap (default 2) in `.aidlc/project.json`
+  as `parallelRuns`, so one busy project cannot take every slot. A run over a cap waits with the existing `queue` event.
+- **Early clash warning at G1.** When a plan reaches G1, compare its expected file list (§3.4 asks the plan to list them)
+  with the files of every other active run of the project (planned or changed so far). An overlap adds one event,
+  "Run #<n> also changes <files>", and the G1 card shows it. Nothing is blocked: the requester decides, and §2 still
+  catches a real conflict at merge.
+- **Tests (stub agents):** two runs of one project building at once in separate worktrees; the per-project cap queues a
+  third; the clash warning appears for an overlap and not for disjoint files; the kill switch stops every worktree's run.
+
+## 5. A test server per run, before G2 (added in 0.81)
+
+G3 keeps one staging per project after merge. This adds a short-lived test server per run, so several developers can try
+their own change at the same time before G2 (like preview deployments).
+
+- **Settings:** an optional `deploy.preview` in `.aidlc/project.json` with a command and a health path, like
+  `deploy.staging`. Without it, there is no preview and nothing changes.
+- **When:** after green CI and QA, before the run waits for G2. Stopped at merge, at reject, at kill and when the run is
+  closed. Own PID only, never by name.
+- **Isolation:** its own port, given by the engine through an environment variable (`PORT`), and its own data: the
+  command gets a per-run name (`AIDLC_RUN_ID`) to create a throwaway database or schema. A preview never touches
+  production data or secrets.
+- **Where people open it:** see §6. On a laptop it is `127.0.0.1:<port>`. In GitHub Actions a runner is not reachable from
+  people's browsers, so a preview needs a place people can reach; that is an open point for Alvien.
+- **Events:** "Test server ready at <address>" or "Test server is not healthy" (the run is not parked for it: the G2 card
+  shows the failure, and the requester decides).
+- **Shared types:** the G2 card's data gains an optional `preview: { url, healthy }`.
+
+## 6. Where the engine runs: GitHub Actions in the organization (Alvien, 18 Dec 2026; PRD §8.4 and 0.81)
+
+Alvien decided that the engine runs in the GitHub organization `new-order-aidlc`, not on a laptop. PRD §8.4 (the E4
+proposal) describes the shape: the same `apps/engine` inside Actions jobs, every workflow started by an event, one step per
+job, no job waiting on a person, and a scheduled workflow for SLA and escalation.
+
+Changes to §8.4 that follow from 0.78 to 0.81:
+- **No GitHub rule may require a second person.** Branch protection must not require another reviewer, must allow the
+  requester's own approval, and must not dismiss the requester's approval on the Orchestrator's own merge commit. The
+  Orchestrator enforces the 0.78 rule.
+- **Parallel:** a workflow `concurrency` group per run (so one run never has two steps at once), the project merge lock of
+  §2 as a separate `concurrency` group per repository, and the caps of §4.
+- **Worktrees** are not needed inside Actions: each job checks out its own run branch on a fresh runner.
+
+Open points for Alvien before anything runs (each one uses quota or money, so it needs his OK, working agreement):
+1. The Actions minutes of the organization's plan, and whether CI and agent jobs fit in them.
+2. The Claude account the jobs use, with a spend limit (PRD decision 9).
+3. The pilot repository in the organization.
+4. Where a per-run test server (§5) is reachable: a self-hosted runner on a team machine inside the organization, or a
+   hosting service. A self-hosted runner also removes the minutes question for long jobs.
