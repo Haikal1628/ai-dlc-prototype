@@ -92,6 +92,18 @@ describe("GET /v1/aidlc/requests", () => {
     expect(d.requesterName).toBe("Rina");
   });
 
+  it("the run detail names the persons of its log by display name only, for the Stepper and Activity faces (Detail run v2)", async () => {
+    const rows = await json(await get("/v1/aidlc/requests?tab=all", f.token.dimas));
+    const one = rows.items.find((x: { number: number }) => x.number === 1);
+    const d = await json(await call("GET", `${f.base}/runs/${one.id}`, { token: f.token.dimas }));
+    const inLog = new Set((d.run.log as { person?: string }[]).map((e) => e.person).filter((p): p is string => !!p));
+    expect(inLog.size).toBeGreaterThan(0);
+    expect(Object.keys(d.people).sort()).toEqual([...inLog].sort());
+    expect(d.people[one.requester]).toBe("Rina");
+    // Names only: never an email, a username or a role in the map.
+    for (const v of Object.values(d.people)) expect(typeof v === "string" && !v.includes("@")).toBe(true);
+  });
+
   it("who decides now, for the plain status sentence: the caller when it is theirs, and the others by name; the last decider by name", async () => {
     const mine = await json(await get("/v1/aidlc/requests?tab=all", f.token.dimas));
     const byN = (s: { items: { number: number; waitingFor: unknown; decidedBy: unknown }[] }, n: number) => s.items.find((x) => x.number === n)!;

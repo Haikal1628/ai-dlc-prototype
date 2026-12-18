@@ -112,6 +112,11 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
   waitingFor: z.object({ you: z.boolean(), names: z.array(z.string()) }).nullable(),
   /** The requester's display name, by the same rule as the Requests row; null when the account is gone (See the work: Reading). */
   requesterName: z.string().nullable().optional(),
+  /**
+   * Detail run v2: the display name of each person the run's log names (a decision's `person`), at most 50; an account that
+   * is gone is left out, so the page shows the role instead. Names only: the event already carries the role.
+   */
+  people: z.record(z.uuid(), z.string()).optional(),
 });
 export type AidlcRunDetailDto = z.infer<typeof AidlcRunDetailDto>;
 /** The caller's side of a run (`AidlcRunDetailDto.viewer`). */

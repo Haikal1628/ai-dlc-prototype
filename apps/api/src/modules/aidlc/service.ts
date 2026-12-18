@@ -243,13 +243,17 @@ function viewerOf(team: Team, names: Map<string, string>, me: string, x: Run, no
   };
   return { roles: rolesAt(team, me, now), blocked: Object.fromEntries(GATES.map((d) => [d, block(d)])) as Record<(typeof GATES)[number], BlockCode | null> };
 }
+const PEOPLE_MAX = 50;
 /** A run for the caller: `detail` plus `viewer`, read in the same transaction. */
 async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
   const own = await projectRow(tx, ctx.space!.id); // 404 without a project, as before
-  const [{ project, names }, { waitingFor }, asked] = await Promise.all([people(tx, ctx.space!.id), whoDecides(tx, ctx.user.id, [{ run: x, project: own }]), namesOf(tx, [x.requester])]);
+  // The persons the log names, for the Stepper's and Activity's faces (Detail run v2): at most PEOPLE_MAX, gone accounts left out.
+  const named = [...new Set((x.record as RunRecord).run.log.map((e) => e.person).filter((p): p is string => !!p && UUID.test(p)))].slice(0, PEOPLE_MAX);
+  const [{ project, names }, { waitingFor }, asked] = await Promise.all([people(tx, ctx.space!.id), whoDecides(tx, ctx.user.id, [{ run: x, project: own }]), namesOf(tx, [x.requester, ...named])]);
   return {
     ...detail(x, policyOf(own)), viewer: viewerOf(project, names, ctx.user.id, x, Date.now()), waitingFor: waitingFor.get(x.id) ?? null,
     requesterName: asked.get(x.requester) ?? null,
+    people: Object.fromEntries(named.flatMap((p) => (asked.has(p) ? [[p, asked.get(p)!]] : []))),
   };
 }
 
