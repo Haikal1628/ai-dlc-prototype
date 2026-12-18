@@ -158,17 +158,33 @@ export const ImportAidlcRunBody = z.strictObject({
 export type ImportAidlcRunBody = z.infer<typeof ImportAidlcRunBody>;
 
 /** Home (FR-UI-24) across the caller's spaces; `projectId` narrows every part to one project. */
-export const AidlcHomeQuery = z.object({ projectId: z.uuid().optional() });
+/** Home v4 (PRD 0.83): `range` is the Runs card's window (today since midnight Jakarta, the last 7 or 30 days). */
+export const AidlcHomeQuery = z.object({ projectId: z.uuid().optional(), range: z.enum(["today", "7d", "30d"]).default("today") });
 export type AidlcHomeQuery = z.infer<typeof AidlcHomeQuery>;
 
 const card = z.object({
   runId: z.uuid(), projectId: z.uuid(), projectName: z.string(), spaceId: z.uuid(), number: z.int(), title: z.string(),
   gate: z.enum(["g1", "g2", "answer", "parked"]), role: z.string(), waitingMs: z.number(), risk: z.string().nullable(), blocker: z.boolean(),
   pool: z.array(z.string()),
+  /** Home v4: the viewer sent this request. */
+  yours: z.boolean(),
 });
+const dotState = z.enum(["merged", "running", "paused", "rejected", "queued"]);
+const hourBucket = z.object({ merged: z.int(), running: z.int(), paused: z.int(), rejected: z.int(), queued: z.int() });
 /** The shared homeSummary (`aidlc/home.ts`): decisions the caller may take now (at most 50, with the total), tiles, projects. */
 export const AidlcHomeDto = z.object({
-  needsAction: z.object({ items: z.array(card), total: z.int() }),
+  needsAction: z.object({ items: z.array(card), total: z.int(), typicalWaitMs: z.number().nullable() }),
+  /**
+   * Home v4 (PRD 0.83), from the logged events (`aidlc/home-runs.ts`): runs started in the window and in the one compared
+   * with, how many ended and merged, the median request-to-merge time (last 30 days), today's spend and cap (null when the
+   * budget is hidden), queued runs, the newest 200 dots and the newest run on its last QA or CI try.
+   */
+  runs: z.object({
+    range: z.enum(["today", "7d", "30d"]), from: z.number(), started: z.int(), previous: z.int(), ended: z.int(), merged: z.int(),
+    typicalMs: z.number().nullable(), spentUsd: z.number().nullable(), capUsd: z.number().nullable(), queued: z.int(),
+    dots: z.array(z.object({ runId: z.uuid(), spaceId: z.uuid(), number: z.int(), projectId: z.uuid(), at: z.number(), state: dotState })),
+    attention: z.object({ runId: z.uuid(), spaceId: z.uuid(), number: z.int(), kind: z.enum(["qaLastTry", "ciLastTry"]), left: z.int() }).nullable(),
+  }),
   tiles: z.object({
     projects: z.object({ active: z.int(), total: z.int() }),
     runningByStage: z.record(z.string(), z.int()),
@@ -184,8 +200,10 @@ export const AidlcHomeDto = z.object({
     lastFinished: z.object({ number: z.int(), title: z.string(), stage: z.string(), at: z.number() }).nullable(),
     /** The Projects list (PRD 0.37): the members' display names (the first five by name) and how many there are. */
     members: z.object({ names: z.array(z.string()), total: z.int() }),
-    /** Below the minimum team (1 Owner, 2 Approvers): the same answer as the project's own `notLive`; null when it may run. */
+    /** Below the minimum team (PRD 0.78: at least one Product Owner): the same answer as the project's own `notLive`; null when it may run. */
     notLive: z.object({ code: z.enum(["owner", "approvers"]), owners: z.int(), approvers: z.int() }).nullable(),
+    /** Home v4: runs of the last 24 hours by start hour (the last bucket is the current hour), and the newest update ("Quiet since"). */
+    hourly: z.array(hourBucket), lastActivityAt: z.number().nullable(),
   })),
 });
 export type AidlcHomeDto = z.infer<typeof AidlcHomeDto>;

@@ -365,7 +365,9 @@ export function importRun(ctx: Ctx, b: ImportAidlcRunBody) {
   });
 }
 
-const HOME_PROJECTS_MAX = 50, HOME_RUNS_MAX = 1000, WEEK_MS = 7 * 24 * 3_600_000;
+const HOME_PROJECTS_MAX = 50, HOME_RUNS_MAX = 1000, DAY_MS = 24 * 3_600_000;
+/** Home v4 (PRD 0.83): ended rows as far back as the Runs card reads (the window and the one before; 31 days for the typical run time). */
+const homeLookback = (range: AidlcHomeQuery["range"]) => (range === "30d" ? 60 : 31) * DAY_MS;
 
 /** The spaces whose AI-DLC data the user reads: where a role of theirs carries aidlc.view; every space for a Superadmin. */
 async function aidlcSpaces(user: Ctx["user"]): Promise<string[]> {
@@ -408,15 +410,15 @@ export async function projectPlace(ctx: Ctx, id: string) {
 export async function homeOf(ctx: Ctx, q: AidlcHomeQuery) {
   const spaceIds = await aidlcSpaces(ctx.user);
   const now = Date.now();
-  if (!spaceIds.length) return homeSummary({ viewer: ctx.user.id, projects: [], runs: [], names: new Map(), now });
+  if (!spaceIds.length) return homeSummary({ viewer: ctx.user.id, projects: [], runs: [], names: new Map(), now, range: q.range });
   return withSpace({ spaceIds, userId: ctx.user.id }, async (tx) => {
     const projects = await tx.select().from(p).where(and(inArray(p.spaceId, spaceIds), q.projectId ? eq(p.id, q.projectId) : undefined)).orderBy(p.name).limit(HOME_PROJECTS_MAX);
-    if (!projects.length) return homeSummary({ viewer: ctx.user.id, projects: [], runs: [], names: new Map(), now });
+    if (!projects.length) return homeSummary({ viewer: ctx.user.id, projects: [], runs: [], names: new Map(), now, range: q.range });
     const ids = projects.map((x) => x.id);
     // Who turned a kill switch on is named in the top bar's banner, also when they are no member (a Superadmin).
     const killers = [...new Set(projects.flatMap((x) => (x.killedAt && x.killedBy ? [x.killedBy] : [])))];
     const [open, last, members, killerRows] = await Promise.all([
-      tx.select().from(r).where(and(inArray(r.projectId, ids), or(notInArray(r.stage, ["merged", "rejected", "killed"]), gte(r.updatedAt, new Date(now - WEEK_MS)))))
+      tx.select().from(r).where(and(inArray(r.projectId, ids), or(notInArray(r.stage, ["merged", "rejected", "killed"]), gte(r.updatedAt, new Date(now - homeLookback(q.range))))))
         .orderBy(desc(r.updatedAt)).limit(HOME_RUNS_MAX),
       tx.selectDistinctOn([r.projectId]).from(r).where(and(inArray(r.projectId, ids), inArray(r.stage, ["merged", "rejected", "killed"]))).orderBy(r.projectId, desc(r.updatedAt)),
       teamRows(tx, projects),
@@ -428,7 +430,7 @@ export async function homeOf(ctx: Ctx, q: AidlcHomeQuery) {
     const runs: HomeRun[] = [...open, ...last.filter((x) => !seen.has(x.id))].map((x) => ({
       id: x.id, projectId: x.projectId, source: x.source as RunSource, updatedAt: x.updatedAt.getTime(), run: (x.record as RunRecord).run,
     }));
-    const out = homeSummary({ viewer: ctx.user.id, projects: home, runs, names, now });
+    const out = homeSummary({ viewer: ctx.user.id, projects: home, runs, names, now, range: q.range });
     // The Projects list (PRD 0.37): each project's members and its gap, from the team already read (no further query).
     const team = new Map(home.map((x) => {
       const people = [...new Map(members.filter((m) => m.spaceId === x.spaceId).map((m) => [m.userId, m.name])).values()].sort((m, n) => m.localeCompare(n));

@@ -63,6 +63,20 @@ describe("GET /v1/aidlc/home", () => {
     expect((await json(await home(f.token.dimas))).projects[0].notLive).toEqual({ code: "owner", owners: 0, approvers: 1 });
   });
 
+  it("Home v4 (PRD 0.83): the Runs card reads the window the query names, from rows ended up to 60 days ago; a bad range is 400", async () => {
+    // Two more runs in Tasks app, ended 20 days ago: the 30-day window counts them, which needs rows older than a week.
+    await place(f.spaceId, a, 2, verified);
+    await place(f.spaceId, a, 3, verified);
+    await db.update(aidlcRuns).set({ stage: "rejected", updatedAt: new Date(T - 20 * 24 * 3_600_000) }).where(and(eq(aidlcRuns.projectId, a), inArray(aidlcRuns.number, [2, 3])));
+    const s = await json(await home(f.token.owen, "?range=30d"));
+    expect(s.runs).toMatchObject({ range: "30d", started: 3 });
+    expect(s.runs.dots.map((d: { number: number }) => d.number)).toEqual([1, 2, 3]);
+    expect(s.projects[0].hourly).toHaveLength(24);
+    expect(s.needsAction.items[0].yours).toBe(false);
+    expect((await json(await home(f.token.owen))).runs.range).toBe("today");
+    expect((await home(f.token.owen, "?range=week")).status).toBe(400);
+  });
+
   it("over a day's cap is a status for the Owner, never for an Approver (Alvien's ruling, 2026-12-17)", async () => {
     // The run spent $1 today; the project's day cap is $0.10.
     await db.update(aidlcProjects).set({ dayCapCents: 10 }).where(eq(aidlcProjects.id, a));

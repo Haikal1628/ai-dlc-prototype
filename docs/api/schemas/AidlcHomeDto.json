@@ -66,6 +66,9 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "yours": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -80,7 +83,8 @@
               "waitingMs",
               "risk",
               "blocker",
-              "pool"
+              "pool",
+              "yours"
             ],
             "additionalProperties": false
           }
@@ -89,11 +93,189 @@
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
+        },
+        "typicalWaitMs": {
+          "type": [
+            "number",
+            "null"
+          ]
         }
       },
       "required": [
         "items",
-        "total"
+        "total",
+        "typicalWaitMs"
+      ],
+      "additionalProperties": false
+    },
+    "runs": {
+      "type": "object",
+      "properties": {
+        "range": {
+          "type": "string",
+          "enum": [
+            "today",
+            "7d",
+            "30d"
+          ]
+        },
+        "from": {
+          "type": "number"
+        },
+        "started": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "previous": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "ended": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "merged": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "typicalMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "spentUsd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "capUsd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "queued": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "dots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "runId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "spaceId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "number": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "projectId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "at": {
+                "type": "number"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "merged",
+                  "running",
+                  "paused",
+                  "rejected",
+                  "queued"
+                ]
+              }
+            },
+            "required": [
+              "runId",
+              "spaceId",
+              "number",
+              "projectId",
+              "at",
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "attention": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "runId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "spaceId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "number": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "qaLastTry",
+                    "ciLastTry"
+                  ]
+                },
+                "left": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "runId",
+                "spaceId",
+                "number",
+                "kind",
+                "left"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "range",
+        "from",
+        "started",
+        "previous",
+        "ended",
+        "merged",
+        "typicalMs",
+        "spentUsd",
+        "capUsd",
+        "queued",
+        "dots",
+        "attention"
       ],
       "additionalProperties": false
     },
@@ -384,6 +566,53 @@
                 "type": "null"
               }
             ]
+          },
+          "hourly": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "merged": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "running": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "paused": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "rejected": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "queued": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "merged",
+                "running",
+                "paused",
+                "rejected",
+                "queued"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "lastActivityAt": {
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "required": [
@@ -400,7 +629,9 @@
           "overDayCap",
           "lastFinished",
           "members",
-          "notLive"
+          "notLive",
+          "hourly",
+          "lastActivityAt"
         ],
         "additionalProperties": false
       }
@@ -408,6 +639,7 @@
   },
   "required": [
     "needsAction",
+    "runs",
     "tiles",
     "projects"
   ],
