@@ -914,6 +914,7 @@ export const en = {
   "side.kill.stopped": "AI stopped",
   "side.kill.turnOn": "Turn on",
   "side.kill.titleAll": "Stop AI in every project?",
+  "side.kill.titleMine": "Stop AI in every project you manage?",
   "side.kill.titleOne": "Stop AI in {name}?",
   "side.kill.desc": "The AI stops working until someone turns it on again. People can still read, decide and send requests.",
   "side.kill.impact": "{n} running runs pause where they are. Nothing is lost.",

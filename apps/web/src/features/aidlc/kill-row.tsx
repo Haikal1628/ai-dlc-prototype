@@ -71,7 +71,7 @@ export function KillRow() {
       </button>
       {open && (
         <LazyConfirmActionDialog open onOpenChange={(o) => { setOpen(o); if (!o) setReason(""); }} auditFields={false} reasons={[]} destructive
-          title={row.scope === "all" ? t("side.kill.titleAll") : t("side.kill.titleOne", { name })}
+          title={row.scope === "all" ? t(row.every ? "side.kill.titleAll" : "side.kill.titleMine") : t("side.kill.titleOne", { name })}
           description={t("side.kill.desc")}
           impact={[row.running === 0 ? t("side.kill.impactNone") : row.running === 1 ? t("side.kill.impactOne") : t("side.kill.impact", { n: row.running })]}
           actionLabel={t("side.kill.stop")}

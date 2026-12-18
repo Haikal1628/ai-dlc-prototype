@@ -47,11 +47,12 @@ describe("the kill switch row in the sidebar (PRD 0.84)", () => {
   const k = (by: string, reason: string, at = "2026-12-18T12:52:00.000Z") => ({ at, byName: by, reason });
   it("an Admin with All projects stops every project they administer; the impact counts their running runs", () => {
     const r = killRow([p(A, { roles: ["Admin"], running: 2 }), p(B, { roles: ["Admin"], running: 1 }), p("c", { roles: ["Owner"], running: 4 })], null);
-    expect(r).toEqual({ scope: "all", name: null, targets: [A, B], stopped: [], running: 3, held: false });
+    expect(r).toEqual({ scope: "all", name: null, targets: [A, B], stopped: [], running: 3, held: false, every: false });
+    expect(killRow([p(A, { roles: ["Admin"] }), p(B, { roles: ["Admin", "Owner"] })], null)!.every).toBe(true);
   });
   it("a Product Owner sees it only when the picker names a project they own; a Member, Approver or Observer never", () => {
     expect(killRow([p(A, { roles: ["Owner"] })], null)).toBeNull();
-    expect(killRow([p(A, { roles: ["Owner"], running: 1 })], A)).toEqual({ scope: "project", name: "Tasks app", targets: [A], stopped: [], running: 1, held: false });
+    expect(killRow([p(A, { roles: ["Owner"], running: 1 })], A)).toEqual({ scope: "project", name: "Tasks app", targets: [A], stopped: [], running: 1, held: false, every: false });
     for (const role of ["Requester", "Approver", "Observer"]) expect(killRow([p(A, { roles: [role] })], A)).toBeNull();
   });
   it("once every target is stopped the row turns into AI stopped (held); a partial stop still offers Stop AI", () => {

@@ -912,6 +912,7 @@ export const id: Record<keyof typeof en, string> = {
   "side.kill.stopped": "AI dihentikan",
   "side.kill.turnOn": "Nyalakan",
   "side.kill.titleAll": "Hentikan AI di semua project?",
+  "side.kill.titleMine": "Hentikan AI di semua project yang Anda kelola?",
   "side.kill.titleOne": "Hentikan AI di {name}?",
   "side.kill.desc": "AI berhenti bekerja sampai ada yang menyalakannya lagi. Orang tetap bisa membaca, memutuskan, dan mengirim request.",
   "side.kill.impact": "{n} run yang berjalan berhenti di tempatnya. Tidak ada yang hilang.",

@@ -32,6 +32,8 @@ export function killRow(projects: readonly BarProject[], selected: string | null
   return {
     scope: selected ? ("project" as const) : ("all" as const), name: one?.name ?? null, targets: targets.map((p) => p.id), stopped,
     running: targets.reduce((n, p) => n + (p.running ?? 0), 0), held: stopped.length === targets.length,
+    // With All projects: true when the Admin holds Admin in every project they see ("every project", else "you manage").
+    every: !selected && targets.length === projects.length,
   };
 }
 
