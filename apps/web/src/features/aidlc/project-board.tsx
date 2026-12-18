@@ -1,0 +1,85 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { plainLine } from "@starterkit/shared/aidlc/plain";
+import type { RunState } from "@starterkit/shared/aidlc/run";
+import { InteractiveCard, Panel, Toolbar } from "@starterkit/ui/ds";
+import { useDelayedFlag } from "@starterkit/ui/motion";
+import { Button } from "@starterkit/ui/ui/button";
+import { Skeleton } from "@starterkit/ui/ui/skeleton";
+import { Icon } from "@starterkit/ui/ui/icon";
+import { RefreshIcon, LogIcon } from "@starterkit/ui/ui/icons";
+import { RequestWhere } from "./components/request-where";
+import { useNow } from "./store";
+import { useT } from "./i18n/lang";
+import { plainLineWords } from "./plain-words";
+import { BOARD, type BoardColumn } from "./project-page";
+import { runHref } from "./project-runs";
+import { useAidlcBoardColumn } from "./use-aidlc";
+
+/**
+ * The board (PRD 0.37): seven plain columns, each its own paged read (15 a page). The work moves the cards; they open the
+ * request and can't be dragged. Finished requests are in the table.
+ */
+export function RunBoard({ projectId, toggle }: { projectId: string; toggle: React.ReactNode }) {
+  const t = useT();
+  return (
+    <Panel icon={LogIcon} title={t("preq.title")} description={t("board.ended")} toolbar={<Toolbar end={toggle}>{null}</Toolbar>}>
+      <div className="scroll-quiet overflow-x-auto">
+        <ol aria-label={t("runs.board")} className="grid min-w-252 grid-cols-7 gap-2">
+          {BOARD.map((c) => <BoardLane key={c.id} projectId={projectId} column={c} />)}
+        </ol>
+      </div>
+    </Panel>
+  );
+}
+
+function BoardLane({ projectId, column }: { projectId: string; column: BoardColumn }) {
+  const t = useT();
+  const [page, setPage] = useState(1);
+  const q = useAidlcBoardColumn(projectId, column.stages, page);
+  const title = t(`board.col.${column.id}`);
+  const now = useNow();
+  const pages = q.data ? Math.max(1, Math.ceil(q.data.total / q.data.pageSize)) : 1;
+  const headingId = `board-${column.id}`;
+  const loading = useDelayedFlag(!q.data && !q.error);
+  return (
+    <li aria-labelledby={headingId} className="grid min-w-0 content-start gap-2 rounded-lg border border-line p-1.5">
+      <h3 id={headingId} className="m-0 flex items-baseline justify-between gap-2 px-1 text-label text-fg">
+        {title}{q.data && <span className="text-caption text-fg-3 tabular-nums">{q.data.totalCapped ? `${q.data.total}+` : q.data.total}</span>}
+      </h3>
+      {q.error && !q.data ? (
+        <div className="grid justify-items-start gap-2 p-1">
+          <p role="alert" className="m-0 text-body-sm text-fg">{t("board.failed")}</p>
+          <Button size="sm" variant="secondary" onClick={() => void q.refetch()}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>
+        </div>
+      ) : !q.data ? (
+        loading ? <Skeleton aria-busy="true" className="h-24 rounded-md" /> : <div className="h-24" />
+      ) : q.data.items.length === 0 ? (
+        <p className="m-0 px-1 py-2 text-body-sm text-fg-3">{t("board.empty")}</p>
+      ) : (
+        <ul className="grid gap-2" aria-busy={q.isPlaceholderData || undefined}>
+          {q.data.items.map((r) => (
+            <li key={r.id}>
+              <InteractiveCard asChild className="gap-1 p-2.5">
+                <Link href={runHref(r.id)}>
+                  <span className="line-clamp-3 text-body-sm font-medium text-fg">{r.title}</span>
+                  {/* Less text (PRD 0.57): who it waits on and a clock; the column names the step, the sentence is read aloud. */}
+                  <RequestWhere sentence={plainLineWords(t, plainLine(r.run as unknown as RunState), r.waitingFor, r.decidedBy)} names={r.waitingFor?.names ?? []} updatedAt={Date.parse(r.updatedAt)} now={now} />
+                </Link>
+              </InteractiveCard>
+            </li>
+          ))}
+        </ul>
+      )}
+      {pages > 1 && (
+        <div className="flex items-center justify-between gap-1 px-1">
+          <Button size="sm" variant="ghost" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>{t("board.prev")}</Button>
+          <span className="text-caption text-fg-3 tabular-nums">{t("board.page", { page, pages })}</span>
+          <Button size="sm" variant="ghost" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>{t("board.next")}</Button>
+        </div>
+      )}
+    </li>
+  );
+}

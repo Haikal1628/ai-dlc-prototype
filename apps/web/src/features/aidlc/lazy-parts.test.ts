@@ -23,6 +23,13 @@ describe("lazy parts of the AI-DLC project and run pages", () => {
       expect(lazy(s, tab)).toBe(true);
     }
   });
+  it("the Requests tab keeps its table static and loads the board (not the default view) through next/dynamic", () => {
+    const s = src("project-runs.tsx");
+    expect(staticFrom(s)).not.toContain("./project-board");
+    expect(lazy(s, "./project-board")).toBe(true);
+    expect(s).toMatch(/loading:\s*\(\)\s*=>\s*<LazyShape\b/);
+    expect(s).toMatch(/<ChunkBoundary>/);
+  });
   it("the run flow imports the stepper statically and the network view only through next/dynamic; the run page reads the legend from its own file", () => {
     const f = src("components/run-flow.tsx");
     expect(staticFrom(f)).toContain("./run-stepper");
