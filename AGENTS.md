@@ -196,7 +196,7 @@ API cases live in `apps/api/src/modules/<m>/tests/integration/` and `apps/api/te
 
 - Component micro-interactions use the shared rules in `packages/ui/src/styles/base.css`; press only small controls, preserve input/focus identity, suppress press on disabled/read-only/busy controls, and mirror reduced motion in the `/ds/motion` preview. Inventory: `docs/standards/design-system.md` §7.9; checks: `tests/e2e/micro-interactions.spec.ts`.
 
-- Motion durations and easings come from tokens, never literals: `instant 0.1`, `fast 0.15`, `pop 0.18`, `enter 0.22`, `page 0.26`, `exit 0.16`, `slow 0.28`, `tween 0.6`, `flash 1.2`, `draw 0.4` s; text reveal has CSS-only tokens (`--reveal-dur` 700 ms, `--reveal-step` 40 ms, `--reveal-ease`). (`packages/ui/src/motion/tokens.ts`, `tokens.test.ts`)
+- Motion durations and easings come from tokens, never literals: `instant 0.1`, `fast 0.15`, `pop 0.18`, `enter 0.22`, `page 0.26`, `exit 0.16`, `slow 0.28`, `tween 0.6`, `flash 1.2`, `draw 0.4` s; text reveal has CSS-only tokens (`--reveal-dur` 700 ms, `--reveal-step` 40 ms, `--reveal-ease`), and so has the 3D office's typed speech bubble (`--type-step` 70 ms, `typed-text` in `base.css`, `motion-section.test.ts`). (`packages/ui/src/motion/tokens.ts`, `tokens.test.ts`)
 - Stagger is 35 ms per item, at most 8 items, 6 px shift. No stagger or `layout` on tables or lists with more than 20 siblings. (`tokens.ts`, `design-system.md` §7.7)
 - Animate `transform` and `opacity` only; `will-change` never in static CSS. Exceptions are listed in `design-system.md` §7.8 (R3, R9).
 - Honor `prefers-reduced-motion`: opacity only, no translate, scale, spring, stroke-draw, number tween or shimmer sweep. (`packages/ui/src/motion/reduced-motion.ts`, `globals-css.test.ts`)

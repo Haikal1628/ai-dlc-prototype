@@ -387,6 +387,20 @@ details[open]::details-content { block-size: auto; opacity: 1; }
   animation: fade-out var(--dur-fast) var(--ease-in) forwards;
 }
 
+/* Typed speech bubble (PRD 12.12, 0.58; the 3D office): each word lights --type-step after the one before, one pop after
+   the bubble appears; a thin caret follows the last word lit, then blinks three times and goes. Every word is laid out
+   from the start (only unlit), so the box never grows. Reduced motion: the whole line at once (the global rule zeroes
+   the delays), no caret. */
+@keyframes type-word { from { opacity: 0; } to { opacity: 1; } }
+@keyframes type-caret { 0% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes type-blink { 0% { opacity: 1; } 50% { opacity: 0; } 100% { opacity: 0; } }
+@utility typed-text {
+  & [data-word] { animation: type-word var(--dur-instant) linear both; animation-delay: calc(var(--dur-pop) + var(--i) * var(--type-step)); }
+  & [data-word]::after { content: ""; display: inline-block; inline-size: 1px; block-size: 1em; margin-inline-start: 1px; vertical-align: -0.15em; background: currentColor; opacity: 0; animation: type-caret var(--type-step) step-end forwards; animation-delay: inherit; }
+  & [data-word]:last-of-type::after { animation: type-blink var(--dur-tween) step-end 3 forwards; animation-delay: inherit; }
+  @media (prefers-reduced-motion: reduce) { & [data-word]::after { display: none; } }
+}
+
 /* Text reveal (R10; motion/text-reveal.tsx, after affectUI's Text Reveal, MIT): each word or letter fades out of a
    soft blur while it rises 0.35em, --reveal-step apart. The one filter animation; headings and empty states only.
    Reduced motion: fade only, no delay (the global rule zeroes it). */

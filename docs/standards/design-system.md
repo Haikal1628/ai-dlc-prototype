@@ -1255,6 +1255,7 @@ Library: **`motion` 14.0.0** (Framer Motion's current package name), imported fr
 | `--reveal-dur` | 700 ms | text reveal, per piece (R10) |
 | `--reveal-step` | 40 ms per word or letter, not capped | text reveal (R10) |
 | `--reveal-ease` | `cubic-bezier(0.2, 0.7, 0.2, 1)` | text reveal (R10) |
+| `--type-step` | 70 ms per word, starting `--dur-pop` after the bubble | typed speech bubble of the 3D office (PRD 12.12, 0.58; `typed-text`) |
 | spring `indicator` | `{ type: "spring", stiffness: 520, damping: 40, mass: 0.8 }` | segment thumb, tab underline, nav pill |
 | spring `flip` | `{ type: "spring", stiffness: 420, damping: 42, mass: 0.9 }` (`SPRING_FLIP`) | card reorder glide |
 | `--shift-enter` | 6 px | translateY distance for enters |

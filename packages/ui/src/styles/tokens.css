@@ -174,6 +174,9 @@
   --reveal-dur: 700ms;
   --reveal-step: 40ms;
   --reveal-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* Typed speech bubble (PRD 12.12, 0.58): one word after another. CSS only, like the reveal; the /ds/motion row is
+     checked against it (motion-section.test.ts). */
+  --type-step: 70ms;
   --shift-enter: 6px;
   --stagger: 35ms;
 

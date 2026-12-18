@@ -461,6 +461,7 @@ export const en = {
   "office.ci.pass": "Checks passed",
   "office.ci.fail": "Checks sent the work back",
   "office.ci.off": "Checks not run yet",
+  "office.said": "Last said",
   "office.roster": "Who is where",
   "office.picture": "The office from above: {stage}",
   "net.label": "Run network",

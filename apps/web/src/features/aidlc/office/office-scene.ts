@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { CONSOLE, DESKS, TABLE, deskSeat, tableSeat } from "../office-layout";
+import { DESKS, DOOR, TABLE } from "../office-layout";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "../office-model";
+import { along, pathLength, route, spotOf, type Pt, type Spot } from "../office-walk";
 import { buildOutside, type Kit } from "./outside";
 import { CAST, makeRig, pose, type CastKey, type PoseState, type Rig } from "./rig";
 import { buildRoom } from "./room";
@@ -11,10 +12,18 @@ import { buildRoom } from "./room";
  * The 3D office's scene (PRD §12.12, the approved v2 mockup `.superpowers/scratch/review/kantor-3d-v2/office3d.js`). The
  * office/ folder is the only place that imports three.js (architecture.test.ts LAZY_LIBS), reached only through import()
  * from OfficeView. It draws what `show(scene)` says and nothing of its own (§12.12.8): who sits where, who works, whose
- * turn it is at the table, the checks' lamp. The people breathe, blink and type while the canvas is in view; the loop
- * stops while it is off screen or the tab is hidden. Reduced motion never reaches here (OfficeView shows the still).
+ * turn it is at the table, the checks' lamp. When a scene moves someone, they get up and walk there by the route of
+ * office-walk.ts (the Owner first, the agents once the Owner sits, §12.12.3), people in and out through the door, which
+ * opens for them. The people breathe, blink and type while the canvas is in view; the loop stops while it is off screen
+ * or the tab is hidden. Reduced motion never reaches here (OfficeView shows the still).
  */
-export interface Office { show(scene: OfficeScene): void; dispose(): void }
+export interface Office {
+  /** Draw this scene; `speaker` (the bubble's) talks and the others at the table turn to them. */
+  show(scene: OfficeScene, speaker?: OfficeWho | null): void;
+  /** Keep this element over the speaker's head each frame (the HTML bubble), hidden while no one seated speaks. */
+  follow(el: HTMLElement | null): void;
+  dispose(): void;
+}
 
 type Agent = keyof typeof DESKS;
 const CAST_OF: Record<OfficeWho, CastKey> = {
@@ -24,6 +33,19 @@ const CAST_OF: Record<OfficeWho, CastKey> = {
 /** Who types and who reads with a hand on the mouse while working (both are "working at the desk"). */
 const TYPES: ReadonlySet<OfficeWho> = new Set(["builder", "testauto", "ba", "security"]);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** Walking pace, metres per second, and how far apart the agents reach the table after the Owner sits. */
+const PACE = 1.3, SPACING = 0.25;
+const DOOR_AT: Pt = { x: -7.6, z: (DOOR.z0 + DOOR.z1) / 2 };
+const sameSpot = (a: Spot | null, b: Spot | null) => JSON.stringify(a) === JSON.stringify(b);
+/** Where a scene puts someone: their desk, their chair at the table, the console, or (null) out of the room. */
+function spotFor(w: OfficeWho, place: OfficeScene["who"][OfficeWho]["place"]): Spot | null {
+  if (place === "out") return null;
+  if (place === "console") return { kind: "console" };
+  if (place === "table" || w === "owner" || w === "approver") return { kind: "table", who: w };
+  return { kind: "desk", who: w as Agent };
+}
+interface Walk { path: Pt[]; len: number; d: number; wait: number; to: Spot | null; carry: boolean }
+interface Body { rig: Rig; k: number; spot: Spot | null; walk: Walk | null }
 
 export function createOffice(host: HTMLElement, o: { dark: boolean }): Office {
   const dark = o.dark;
@@ -77,58 +99,115 @@ export function createOffice(host: HTMLElement, o: { dark: boolean }): Office {
   kit.put(s, new THREE.SphereGeometry(0.1, 16, 12), liveMat, -2.45, 3.3, -4.88);
 
   // Everyone, as the mockup's figures; a per-person offset keeps them out of step.
-  const people = new Map<OfficeWho, { rig: Rig; k: number }>();
+  const people = new Map<OfficeWho, Body>();
   OFFICE_WHO.forEach((w, i) => {
     const rig = makeRig(CAST[CAST_OF[w]]);
     rig.g.visible = false;
     s.add(rig.g);
-    people.set(w, { rig, k: i * 1.37 });
+    people.set(w, { rig, k: i * 1.37, spot: null, walk: null });
   });
 
-  let scene: OfficeScene | null = null;
-  const atTable = (w: OfficeWho) => scene!.who[w].place === "table" || ((w === "owner" || w === "approver") && scene!.who[w].place !== "out");
-  const place = () => {
-    for (const w of OFFICE_WHO) {
-      const { rig } = people.get(w)!, it = scene!.who[w];
-      rig.g.visible = it.place !== "out";
-      if (!rig.g.visible) continue;
-      if (it.place === "console") { rig.g.position.set(CONSOLE.x, 0, CONSOLE.z); rig.g.rotation.y = 0; continue; }
-      if (!atTable(w)) {
-        const p = deskSeat(w as Agent);
-        rig.g.position.set(p.x, 0, p.z); rig.g.rotation.y = DESKS[w as Agent].ry;
-        continue;
-      }
-      const p = tableSeat(w);
-      rig.g.position.set(p.x, 0, p.z); rig.g.rotation.y = Math.atan2(p.x - TABLE.x, p.z - TABLE.z);
+  let scene: OfficeScene | null = null, speaker: OfficeWho | null = null, bubble: HTMLElement | null = null;
+  /** Seat a body at its place: at the desk facing it, at the table facing its middle, at the console. */
+  const seat = (b: Body) => {
+    const g = b.rig.g, sp = b.spot;
+    g.visible = !!sp;
+    if (!sp) return;
+    const p = spotOf(sp);
+    g.position.set(p.x, 0, p.z);
+    g.rotation.y = sp.kind === "desk" ? DESKS[sp.who].ry : sp.kind === "table" ? Math.atan2(p.x - TABLE.x, p.z - TABLE.z) : 0;
+  };
+  /** Send a body to its scene place: from where it sits (or the door, or where it is mid-walk); `arrive` says when it
+   * may get there at the earliest (seconds from now), so it sets off late enough not to beat the Owner to the table. */
+  const send = (b: Body, to: Spot | null, arrive: number, carry: boolean) => {
+    const from = b.walk ? b.walk.to : b.spot;
+    const path = route(from ?? { kind: "door" }, to ?? { kind: "door" });
+    if (b.walk) path[0] = { x: b.rig.g.position.x, z: b.rig.g.position.z };
+    const len = pathLength(path);
+    b.walk = { path, len, d: 0, wait: b.walk ? 0 : Math.max(0, arrive - len / PACE), to, carry };
+  };
+  const place = (first: boolean) => {
+    // The Owner (and the Approver) first: an agent heading for the table sets off once the Owner would be seated.
+    let owner = 0, nth = 0;
+    for (const w of ["owner", "approver", ...OFFICE_WHO.filter((x) => x !== "owner" && x !== "approver")] as OfficeWho[]) {
+      const b = people.get(w)!, to = spotFor(w, scene!.who[w].place);
+      if (first) { b.spot = to; b.walk = null; seat(b); continue; }
+      if (sameSpot(b.walk ? b.walk.to : b.spot, to)) continue;
+      const human = w === "owner" || w === "approver";
+      const arrive = human ? 0 : (to?.kind === "table" ? owner + SPACING : 0) + SPACING * nth++;
+      send(b, to, arrive, w === "owner" && !b.spot && !b.walk);
+      if (human && to?.kind === "table") owner = Math.max(owner, b.walk!.len / PACE);
     }
   };
-  // What each body does this frame, from the scene: the one whose turn it is talks, the table turns to them.
-  const stateOf = (w: OfficeWho): { st: PoseState; yaw?: number; typing?: boolean } => {
-    const it = scene!.who[w];
-    if (it.place === "console") return { st: "console", typing: scene!.ci === "run" };
-    if (atTable(w)) {
-      const speaker = scene!.chair;
-      if (speaker === w) return { st: "talk" };
-      if (!speaker || !atTable(speaker)) return { st: "listen" };
-      const me = tableSeat(w), them = tableSeat(speaker), mine = people.get(w)!.rig.g.rotation.y;
-      const toward = Math.atan2(me.x - them.x, me.z - them.z);
-      return { st: "listen", yaw: Math.max(-0.9, Math.min(0.9, wrap(toward - mine))) };
+  /** One frame of walking: those on their way move along their route and sit down when they arrive. */
+  const walk = (dt: number) => {
+    for (const b of people.values()) {
+      const wk = b.walk;
+      if (!wk) continue;
+      if (wk.wait > 0) { wk.wait -= dt; continue; }
+      wk.d += PACE * dt;
+      const at = along(wk.path, wk.d), g = b.rig.g;
+      g.visible = true;
+      g.position.set(at.x, 0, at.z);
+      g.rotation.y += wrap(at.heading - g.rotation.y) * Math.min(1, dt * 10);
+      if (at.done) { b.spot = wk.to; b.walk = null; seat(b); }
+    }
+  };
+  // What each body does this frame: walking, standing up to go, or what its place and the scene say.
+  const stateOf = (w: OfficeWho): { st: PoseState; yaw?: number; typing?: boolean; carry?: boolean } => {
+    const b = people.get(w)!, it = scene!.who[w], sp = b.spot;
+    if (b.walk) return b.walk.wait > 0 ? { st: "stand" } : { st: "walk", carry: b.walk.carry };
+    if (sp?.kind === "console") return { st: "console", typing: scene!.ci === "run" };
+    if (sp?.kind === "table") {
+      const talker = speaker && people.get(speaker)!.spot?.kind === "table" ? speaker : scene!.chair;
+      if (talker === w) return { st: "talk" };
+      const them = talker ? people.get(talker)! : null;
+      if (!them || them.walk || them.spot?.kind !== "table") return { st: "listen" };
+      const me = b.rig.g.position, there = them.rig.g.position;
+      const toward = Math.atan2(me.x - there.x, me.z - there.z);
+      return { st: "listen", yaw: Math.max(-0.9, Math.min(0.9, wrap(toward - b.rig.g.rotation.y))) };
     }
     if (it.doing === "work") return { st: TYPES.has(w) ? "type" : "mouse" };
     if (it.doing === "wait") return { st: "read" };
     return { st: "stretch" };
   };
+  // The door opens while someone walks near it and closes behind them.
+  const doorSwing = (dt: number) => {
+    let near = false;
+    for (const b of people.values()) if (b.walk && b.walk.wait <= 0 && Math.hypot(b.rig.g.position.x - DOOR_AT.x, b.rig.g.position.z - DOOR_AT.z) < 1.8) near = true;
+    room.door.rotation.y += ((near ? 1.4 : 0) - room.door.rotation.y) * Math.min(1, dt * 4);
+  };
+  // The bubble rides over the speaker's head while they sit or stand at their place.
+  const head = new THREE.Vector3();
+  const anchor = () => {
+    if (!bubble) return;
+    const b = speaker ? people.get(speaker) : undefined;
+    if (!b || !b.rig.g.visible || b.walk) { bubble.style.visibility = "hidden"; return; }
+    b.rig.head.getWorldPosition(head);
+    head.y += 0.45;
+    head.project(cam);
+    const w = host.clientWidth, h = host.clientHeight;
+    bubble.style.transform = `translate(${((head.x + 1) / 2) * w}px, ${((1 - head.y) / 2) * h}px) translate(-50%, -100%)`;
+    bubble.style.visibility = "visible";
+  };
 
-  let frames = 0;
+  let frames = 0, last = 0;
   const frame = (t: number) => {
+    const dt = Math.min(0.1, Math.max(0, t - last));
+    last = t;
     outside(t);
     room.tick(t);
-    if (scene) for (const w of OFFICE_WHO) {
-      const { rig, k } = people.get(w)!;
-      if (!rig.g.visible) continue;
-      const { st, ...opts } = stateOf(w);
-      rig.apply(pose(st, t, k, opts));
+    if (scene) {
+      walk(dt);
+      doorSwing(dt);
+      for (const w of OFFICE_WHO) {
+        const { rig, k } = people.get(w)!;
+        if (!rig.g.visible) continue;
+        const { st, ...opts } = stateOf(w);
+        rig.apply(pose(st, t, k, opts));
+      }
     }
+    anchor();
     if (frames++ % 6 === 0) renderer.shadowMap.needsUpdate = true;
     renderer.render(s, cam);
   };
@@ -161,9 +240,11 @@ export function createOffice(host: HTMLElement, o: { dark: boolean }): Office {
   sync();
 
   return {
-    show(next) {
+    show(next, said = null) {
+      const first = !scene;
       scene = next;
-      place();
+      speaker = said;
+      place(first);
       room.show(next);
       liveMat.color.set(next.live ? 0x5fe08a : 0x3a3d46);
       liveMat.emissive.set(next.live ? 0x5fe08a : 0x000000);
@@ -171,6 +252,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean }): Office {
       renderer.shadowMap.needsUpdate = true;
       frame(now());
     },
+    follow(el) { bubble = el; anchor(); },
     dispose() {
       cancelAnimationFrame(raf); raf = 0;
       io.disconnect(); ro.disconnect();

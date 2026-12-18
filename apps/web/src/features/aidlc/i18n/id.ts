@@ -459,6 +459,7 @@ export const id: Record<keyof typeof en, string> = {
   "office.ci.pass": "Pemeriksaan lolos",
   "office.ci.fail": "Pemeriksaan mengembalikan pekerjaan",
   "office.ci.off": "Pemeriksaan belum berjalan",
+  "office.said": "Terakhir disampaikan",
   "office.roster": "Siapa di mana",
   "office.picture": "Kantor dari atas: {stage}",
   "net.label": "Jaring run",

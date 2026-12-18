@@ -28,6 +28,8 @@ export interface Room {
   show(scene: OfficeScene): void;
   /** The round table's chairs, by whose they are. */
   tableChair: Map<OfficeWho, THREE.Group>;
+  /** The door's leaf, hinged at its back edge: rotation.y opens it into the room (the scene opens it for a walker). */
+  door: THREE.Group;
   /** Screen materials not on a mesh at the moment (work or wallpaper), for dispose. */
   materials: THREE.Material[];
 }
@@ -56,6 +58,7 @@ export function buildRoom(k: Kit): Room {
 
   // The left wall with the door near the front corner (§12.12.4: the Owner and the Approver come in here).
   const D0 = DOOR.z0, D1 = DOOR.z1, DH = 2.45;
+  const door = G(xl + 0.02, 0, D0 + 0.04);
   put(s, rb(T2, WH, D0 + RD / 2, 0.04), wm, xl, WH / 2 - 0.05, (-RD / 2 + D0) / 2);
   put(s, rb(T2, WH, RD / 2 - D1, 0.04), wm, xl, WH / 2 - 0.05, (D1 + RD / 2) / 2);
   put(s, rb(T2, WH - DH, D1 - D0, 0.02), wm, xl, DH + (WH - DH) / 2 - 0.05, (D0 + D1) / 2);
@@ -64,7 +67,6 @@ export function buildRoom(k: Kit): Room {
     for (const z of [D0, D1]) put(s, rb(T2 + 0.08, DH, 0.08, 0.02), fr, xl, DH / 2, z);
     put(s, rb(T2 + 0.08, 0.08, D1 - D0 + 0.08, 0.02), fr, xl, DH, (D0 + D1) / 2);
     put(s, new THREE.PlaneGeometry(D1 - D0, DH), M(dark ? 0x232634 : 0xdfe6ee, { roughness: 1 }), xl - 0.12, DH / 2, (D0 + D1) / 2, 0, Math.PI / 2);
-    const door = G(xl + 0.02, 0, D0 + 0.04);
     put(door, rb(0.06, DH - 0.06, D1 - D0 - 0.08, 0.02), M(P.wood, { roughness: 0.55 }), 0, DH / 2, (D1 - D0 - 0.08) / 2);
     put(door, rb(0.05, 1.3, 0.34, 0.02), M(0xcfe3f2, { roughness: 0.1, transparent: true, opacity: 0.6 }), 0.03, 1.55, (D1 - D0) / 2);
     put(door, new THREE.CylinderGeometry(0.025, 0.025, 0.28, 12), M(0x2a2c34, { metalness: 0.6, roughness: 0.3 }), 0.08, 1.05, D1 - D0 - 0.2);
@@ -342,7 +344,7 @@ export function buildRoom(k: Kit): Room {
   const LAMP = { off: 0x3a3d46, run: 0xffb040, pass: 0x5fe08a, fail: 0xff5a4a } as const;
   let ci: OfficeScene["ci"] = "off", ciSince = 0, now = 0;
   return {
-    tableChair,
+    tableChair, door,
     materials: [...desks.values()].flatMap((d) => [...d.work, ...d.idle]),
     tick(t) {
       now = t;
