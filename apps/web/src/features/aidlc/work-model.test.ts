@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { PRACTICE_PATCH, patchLines, plainHeadline, workCommands, workFiles, workStatus, workSummary, workTasks } from "./work-model";
+import { PRACTICE_PATCH, checkKind, ciRounds, patchLines, plainHeadline, workCommands, workFiles, workStatus, workSummary, workTasks } from "./work-model";
 
 // See the work (PRD 12.11, 0.59): what the Software Engineer and QA Automation views read from the run's real events.
 const T = Date.UTC(2026, 11, 18, 8, 0, 0);
@@ -138,5 +138,29 @@ describe("workStatus: the status bar from the agent's own events", () => {
       ev({ actor: "QA", kind: "step", title: "QA passed", cost: 0.005 }),
     ];
     expect(workStatus(events, "Builder")?.cost).toBeCloseTo(0.04);
+  });
+});
+
+describe("ciRounds: the checks as CI ran them, round by round (PRD 12.11, CI full terminal)", () => {
+  it("a round is its commands up to the result; the last one without a result is still running", () => {
+    seq = 0;
+    const cmd = (command: string, exit: number, text = "") => ev({ actor: "CI", kind: "command", source: "system", command, exit, ms: 100, text });
+    const events = [
+      cmd("bun run lint", 0), cmd("bun run build", 0), cmd("bun test", 1, "(pass) a\n(fail) b"),
+      ev({ actor: "CI", kind: "step", source: "system", title: "CI failed (1/2)" }),
+      ev({ actor: "Builder", kind: "step", title: "Fix pushed (effort high)" }),
+      cmd("bun run lint", 0), cmd("bun run build", 0), cmd("bun test", 0, "(pass) a\n(pass) b"),
+      ev({ actor: "CI", kind: "step", source: "system", title: "CI green" }),
+      cmd("bun run lint", 0),
+    ];
+    const r = ciRounds(events);
+    expect(r.map((x) => `${x.n}:${x.result}:${x.checks.map((c) => `${c.kind}${c.exit}`).join(",")}`)).toEqual([
+      "1:failed:lint0,build0,test1", "2:passed:lint0,build0,test0", "3:running:lint0",
+    ]);
+    expect(r[0]!.checks[2]!.lines).toEqual(["(pass) a", "(fail) b"]);
+    expect(ciRounds([])).toEqual([]);
+  });
+  it("names a check by its command: lint, build, tests, the browser check, else the command itself", () => {
+    expect(["bun run lint", "npm run build", "bun test", "vitest run", "browser check", "make deploy"].map(checkKind)).toEqual(["lint", "build", "test", "test", "browser", "other"]);
   });
 });

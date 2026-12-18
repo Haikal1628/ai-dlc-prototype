@@ -15,6 +15,7 @@ import { RoleGlyph, RoleRail } from "./role-rail-view";
 import type { RailRole } from "../role-rail";
 import { Lines } from "./diff-lines";
 import { SecurityColumns } from "./security-view";
+import { CiTerminal } from "./ci-view";
 import { DocColumns, type WorkReading } from "./doc-view";
 import { isDocRole } from "../doc-model";
 import { titleWords } from "../localize";
@@ -38,7 +39,7 @@ const usd = (n: number) => "$" + formatMinor(BigInt(Math.round(n * 100)), 2);
 
 type Props = {
   actor: Actor; events: readonly RunEvent[]; steps: readonly { key: PlainStepKey; state: PlainStepState }[];
-  limits: { rework: Limit }; practice: boolean; live: boolean; now: number;
+  limits: { rework: Limit; ci?: Limit }; practice: boolean; live: boolean; now: number;
   /** Summary only (in the URL): the header, the rail and one sentence; `onSummary` turns it on or off. */
   summary: boolean; onSummary: (on: boolean) => void;
   /** The role rail (PRD 0.66, 0.69: it replaces the stage pills here); `gate`: G1 or G2 waits, so the header says so and nothing moves. */
@@ -95,7 +96,8 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
       {rail.length > 0 && <RoleRail rail={rail} still={gate != null} />}
       {summary ? (
         <p data-slot="work-summary" className="rounded-lg bg-card p-6 text-title-3 text-fg shadow-xs">{sentence(t, name, said)}</p>
-      ) : actor === "Security" ? <SecurityColumns events={events} live={live} />
+      ) : actor === "CI" ? <CiTerminal events={events} practice={practice} max={limits.ci?.max ?? null} />
+      : actor === "Security" ? <SecurityColumns events={events} live={live} />
       : docView ? <DocColumns actor={actor} events={events} live={live} reading={reading ?? { title: "", requester: null, question: null, waitingFor: [] }} /> : <>
       <div className="grid min-h-0 grid-cols-[16rem_minmax(0,1fr)] gap-4">
         <aside className="grid content-start gap-5 rounded-xl bg-card p-4 shadow-xs">
@@ -119,21 +121,22 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
         </div>
       </div>
       </>}
-      {/* The status bar as a floating dock (mockup B): facts, and Replay when the open file has lines to reveal. */}
-      <div data-slot="work-dock" className="flex items-center gap-4 justify-self-center rounded-full bg-card py-1.5 pr-1.5 pl-5 shadow-overlay">
+      {/* The status bar as a floating dock (mockup B): facts, and Replay when the open file has lines to reveal.
+          CI before its first fact has nothing to say there, so no empty pill. */}
+      {(status || actor !== "CI") && <div data-slot="work-dock" className="flex items-center gap-4 justify-self-center rounded-full bg-card py-1.5 pr-1.5 pl-5 shadow-overlay">
         <MetaRow>
           {status && now > 0 && <MetaItem tip={false} icon={TimeIcon} label={t("work.started", { time: formatTime(status.startedAt) })}>{t("work.started", { time: formatTime(status.startedAt) })}</MetaItem>}
           {status && <span className="text-body-sm text-fg-2">{t("work.spent", { dur: durText(t, status.ms) })}</span>}
           {status && <span className="text-body-sm text-fg-2">{t("work.cost", { usd: usd(status.cost) })}</span>}
-          {!docView && <span className="text-body-sm text-fg-2">{t("work.tries", limits.rework)}</span>}
+          {!docView && actor !== "CI" && <span className="text-body-sm text-fg-2">{t("work.tries", limits.rework)}</span>}
         </MetaRow>
-        {!summary && !docView && actor !== "Security" && open?.patch && (
+        {!summary && !docView && actor !== "Security" && actor !== "CI" && open?.patch && (
           <button type="button" onClick={() => setReplay((n) => n + 1)}
             className="inline-flex items-center gap-1.5 rounded-full bg-tray px-3 py-1.5 text-body-sm text-fg hover:bg-inset focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
             <Icon icon={RefreshIcon} size={16} className="size-4 text-fg-3" />{t("work.replay")}
           </button>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

@@ -116,3 +116,38 @@ export function workStatus(events: readonly RunEvent[], actor: Actor): WorkStatu
     lastAt: own.at(-1)!.at,
   };
 }
+
+/** What a CI command checks, read from the command the project names (the engine runs them in order, then the browser check). */
+export type CheckKind = "lint" | "build" | "test" | "browser" | "other";
+export function checkKind(command: string): CheckKind {
+  if (command.startsWith("browser check")) return "browser";
+  if (/\blint\b/.test(command)) return "lint";
+  if (/\bbuild\b/.test(command)) return "build";
+  if (/\b(test|tests|vitest|jest)\b/.test(command)) return "test";
+  return "other";
+}
+export type CiCheck = { seq: number; kind: CheckKind; command: string; exit: number | undefined; ms: number | undefined; lines: string[] };
+export type CiRound = { n: number; result: "passed" | "failed" | "running"; checks: CiCheck[]; ms: number };
+/**
+ * The CI full terminal (PRD 12.11): CI's commands grouped by round. A round ends at CI's result step ("CI green" or
+ * "CI failed (n/max)"); commands after the last result are the round still running.
+ */
+export function ciRounds(events: readonly RunEvent[]): CiRound[] {
+  const rounds: CiRound[] = [];
+  let open: CiCheck[] = [];
+  const close = (result: CiRound["result"]) => {
+    rounds.push({ n: rounds.length + 1, result, checks: open, ms: open.reduce((s, c) => s + (c.ms ?? 0), 0) });
+    open = [];
+  };
+  for (const e of events) {
+    if (e.actor !== "CI") continue;
+    if (e.kind === "command" && e.command) {
+      open.push({ seq: e.seq, kind: checkKind(e.command), command: e.command, exit: e.exit, ms: e.ms,
+        lines: e.text.split(/\r?\n/).filter((l, i, all) => l !== "" || i < all.length - 1).slice(-40) });
+    } else if (e.kind === "step" && (e.title === "CI green" || e.title.startsWith("CI failed"))) {
+      close(e.title === "CI green" ? "passed" : "failed");
+    }
+  }
+  if (open.length > 0) close("running");
+  return rounds;
+}

@@ -24,7 +24,8 @@ import { workTasks } from "../work-model";
  * carries it. View only: it reads the run's event pages with the same keys as Activity (aidlc.view, the route's guard).
  */
 export default function WorkDialog({ space, id, run, actor, practice, summary, onSummary, onClose, returnFocus, waitingFor, requester, onFollow, onWatch }: {
-  space: string; id: string; run: RunState; actor: Agent; practice: boolean; summary: boolean; onSummary: (on: boolean) => void; onClose: () => void;
+  /** An agent, or CI for its full terminal (PRD 12.11). */
+  space: string; id: string; run: RunState; actor: Agent | "CI"; practice: boolean; summary: boolean; onSummary: (on: boolean) => void; onClose: () => void;
   /** Who decides now (the run header's names), for the handoff card when the work goes to a person. */
   waitingFor: readonly string[];
   /** The requester's display name (the document view's "Reading"); null when the account is gone. */
@@ -40,7 +41,7 @@ export default function WorkDialog({ space, id, run, actor, practice, summary, o
   const now = useNow();
   const q = useRunEvents(space, id);
   const events = useMemo(() => (q.items ?? []).map((x) => x.event as unknown as RunEvent).sort((a, b) => a.seq - b.seq), [q.items]);
-  const live = run.turn === actor || (actor === "Builder" && run.stage === "building");
+  const live = actor === "CI" ? run.stage === "ci" : run.turn === actor || (actor === "Builder" && run.stage === "building");
   const error = q.first.error ?? q.rest.find((x) => x.error)?.error;
   const loading = useDelayedFlag(!q.loaded && !error);
   const working = useAidlcWorkingNow();
@@ -50,12 +51,13 @@ export default function WorkDialog({ space, id, run, actor, practice, summary, o
   const gate = run.stage === "g1" ? "g1" : run.stage === "verified" ? "g2" : null;
   // The handoff (PRD 12.11): the watched agent's turn ended between two reads of this run.
   const [ho, setHo] = useState<Handoff | null>(null);
-  const prev = useRef<{ run: RunState; actor: Agent } | null>(null);
+  const prev = useRef<{ run: RunState; actor: Agent | "CI" } | null>(null);
   useEffect(() => {
     const was = prev.current;
     prev.current = { run, actor };
     if (was && was.actor !== actor) { setHo(null); return; }
-    const next = handoff(was?.run ?? null, run, actor);
+    // CI hands nothing over by turn: its result moves the run, and the rail and the run page say where.
+    const next = actor === "CI" ? null : handoff(was?.run ?? null, run, actor);
     if (next) setHo(next);
   }, [run, actor]);
   return (

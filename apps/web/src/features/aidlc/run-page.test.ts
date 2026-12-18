@@ -55,6 +55,7 @@ describe("run page: activity", () => {
     // See the work (PRD 12.11): only the agents with a coding view open it from the URL; anything else is no view.
     expect(workActor("Builder")).toBe("Builder");
     expect(workActor("TestAutomation")).toBe("TestAutomation");
+    expect(workActor("CI")).toBe("CI"); // the full terminal (PRD 12.11)
     expect(workActor("Owner")).toBeNull();
     expect(workActor("<script>")).toBeNull();
     expect(workActor(null)).toBeNull();
