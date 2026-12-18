@@ -13,7 +13,8 @@ import type { Page } from "@starterkit/shared/contracts/common";
 import { api } from "@/lib/client/api";
 import { useAuth } from "@/lib/client/auth-context";
 import { usePrefs } from "@/lib/client/prefs-context";
-import { activeChild, listedChildren, NAV, navFor, onItem, sidebarSections, spaceEntry } from "@/lib/shared/nav";
+import { activeChild, listedChildren, NAV, navFor, onItem, sidebarSections, spaceEntry, wordedSections } from "@/lib/shared/nav";
+import { useNavWords } from "./nav-words";
 import { viewHref } from "@/lib/shared/prefs";
 import { navPath } from "@/lib/shared/back-list";
 import { HELP_PANEL_ID, HELP_STATE, HELP_TOGGLE, type HelpState } from "@/lib/shared/help-event";
@@ -103,7 +104,7 @@ export function Sidebar({ mark, wordmark, space, navBadges, role, floating, top,
   const navHref = useNavHref();
   const reports = useReportNavigation();
   const mappings = useReportNavigation("mapping.view");
-  const sections = sidebarSections(navFor(perms, useNoSpace(), showcase, reports, mappings, starter), starter);
+  const sections = wordedSections(sidebarSections(navFor(perms, useNoSpace(), showcase, reports, mappings, starter), starter), useNavWords(), path);
   // Sidebar v4 floats with no top bar, so no toggle: it is always expanded (the rail stays below 1280 px).
   const collapsed = !floating && prefs.sidebar === "collapsed";
   // Labels keep `hidden` in the rail (never animated out); on expand they fade in as the width opens.

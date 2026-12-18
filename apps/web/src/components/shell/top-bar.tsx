@@ -13,7 +13,8 @@ import { isSidebarShortcut } from "./sidebar-shortcut";
 import { useAuth } from "@/lib/client/auth-context";
 import { usePrefs } from "@/lib/client/prefs-context";
 import { useTrail } from "@/lib/client/crumb-trail";
-import { crumbs, isSubPage } from "@/lib/shared/nav";
+import { crumbs, wordedCrumbs, isSubPage } from "@/lib/shared/nav";
+import { useNavWords } from "./nav-words";
 import { refreshScope } from "@/lib/shared/time-controls";
 import { openPalette } from "./command-palette";
 import { MobileNav } from "./mobile-nav";
@@ -31,6 +32,7 @@ export function ListToolbarProvider({ children }: { children: ReactNode }) {
  * Phone list controls live in the list toolbar; dashboard and sessions retain their header controls. */
 export function TopBar({ mark, wordmark, space, notifications, bar }: { mark: ReactNode; wordmark: ReactNode; space?: ReactNode; notifications?: ReactNode; bar?: ReactNode }) {
   const path = usePathname();
+  const words = useNavWords();
   const { perms, showcase, starter } = useAuth();
   const { prefs, update } = usePrefs();
   const collapsed = prefs.sidebar === "collapsed";
@@ -46,7 +48,7 @@ export function TopBar({ mark, wordmark, space, notifications, bar }: { mark: Re
     return () => window.removeEventListener("keydown", on);
   }, [collapsed, update]);
   const navHref = useNavHref();
-  const list = crumbs(path, perms, showcase, starter);
+  const list = wordedCrumbs(crumbs(path, perms, showcase, starter), words, path);
   const sub = isSubPage(path);
   const trail = useTrail(path);
   // A sub-page opened from a view of its own nav page (an approval request from the queue's filters and page) sends

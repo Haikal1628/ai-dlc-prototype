@@ -100,6 +100,24 @@ export function sidebarSections(sections: NavSection[], starter: boolean): NavSe
   return sections.filter((s) => s.id !== "personal").map((s) => (s.id === "aidlc" ? { ...s, label: "Work" } : s));
 }
 
+/**
+ * The AI-DLC pages speak the viewer's AI-DLC language (decision 18): on /aidlc, the WORK group's heading and items, and
+ * the breadcrumb's nav crumbs, take `words` (English label → the viewer's word, from the AI-DLC catalog; null in
+ * English). Elsewhere the app stays English. Only nav labels change, never a page's own name.
+ */
+const AIDLC_HREFS = new Set(NAV.filter((n) => n.group === "aidlc").map((n) => n.href));
+const onAidlc = (path: string) => isActive(path, "/aidlc");
+export function wordedSections(sections: NavSection[], words: Readonly<Record<string, string>> | null, path: string): NavSection[] {
+  if (!words || !onAidlc(path)) return sections;
+  return sections.map((s) => s.id !== "aidlc" ? s : {
+    ...s, label: words[s.label] ?? s.label, items: s.items.map((n) => ({ ...n, label: words[n.label] ?? n.label })),
+  });
+}
+export function wordedCrumbs(list: Crumb[], words: Readonly<Record<string, string>> | null, path: string): Crumb[] {
+  if (!words || !onAidlc(path)) return list;
+  return list.map((c) => (c.href && AIDLC_HREFS.has(c.href) && words[c.label] ? { ...c, label: words[c.label]! } : c));
+}
+
 /** The palette actions of the items the viewer sees (navFor), each only when its own page's permission is held. */
 export function actionsFor(perms: ReadonlySet<PermissionName>, noSpace: boolean, showcase: boolean, starter = true): NavAction[] {
   return navFor(perms, noSpace, showcase, false, false, starter).flatMap((s) => s.items).flatMap((n) => n.actions ?? []).filter((a) => {

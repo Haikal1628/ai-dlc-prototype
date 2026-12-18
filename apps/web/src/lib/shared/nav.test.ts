@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionsFor, activeChild, crumbs, sidebarSections, isActive, isShowcasePath, isStarterPath, isSubPage, listedChildren, NAV, navFor, onItem, pagePerm, spaceEntry, type NavItem } from "./nav";
+import { actionsFor, activeChild, crumbs, sidebarSections, wordedCrumbs, wordedSections, isActive, isShowcasePath, isStarterPath, isSubPage, listedChildren, NAV, navFor, onItem, pagePerm, spaceEntry, type NavItem } from "./nav";
 import { DEFAULT_PREFS, viewHref } from "./prefs";
 import { PERMISSIONS } from "@starterkit/shared/permissions";
 
@@ -316,5 +316,23 @@ describe("listedChildren: the children under an item in the sidebar and the draw
     ] };
     expect(listedChildren(item, false).map((c) => c.label)).toEqual(["Open things", "My things"]);
     expect(listedChildren({ ...item, children: [{ href: "/things/sub", label: "Sub" }, { href: "/things?x=1", label: "X" }] }, false)).toEqual([]);
+  });
+});
+
+describe("the AI-DLC language on /aidlc pages (design, after id mapping)", () => {
+  const ALL = new Set(PERMISSIONS);
+  const ID = { Work: "Kerja", Home: "Beranda", Decisions: "Keputusan", Requests: "Request", Projects: "Project", Help: "Bantuan" };
+  const work = (path: string, words: Record<string, string> | null) =>
+    wordedSections(sidebarSections(navFor(ALL, false, false, false, false, false), false), words, path).find((s) => s.id === "aidlc")!;
+  it("on an /aidlc page the WORK group and its items read in the viewer's AI-DLC language", () => {
+    const s = work("/aidlc/projects/x", ID);
+    expect([s.label, ...s.items.map((n) => n.label)]).toEqual(["Kerja", "Beranda", "Keputusan", "Request", "Project", "Bantuan"]);
+    expect(wordedCrumbs(crumbs("/aidlc/decisions", ALL, false, false), ID, "/aidlc/decisions").map((c) => c.label)).toEqual(["Keputusan"]);
+  });
+  it("elsewhere, or with no words (English), nothing changes; only nav labels are worded, never a page's own name", () => {
+    expect(work("/users", ID).label).toBe("Work");
+    expect(work("/aidlc", null).items[0]!.label).toBe("Home");
+    expect(wordedCrumbs([{ label: "Home", href: "/somewhere-else" }], ID, "/aidlc")).toEqual([{ label: "Home", href: "/somewhere-else" }]);
+    expect(wordedSections([], ID, "/aidlc")).toEqual([]);
   });
 });

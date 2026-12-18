@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 import { BRAND } from "@starterkit/shared/brand";
 import { useAuth } from "@/lib/client/auth-context";
 import { useTrail } from "@/lib/client/crumb-trail";
-import { crumbs, isSubPage } from "@/lib/shared/nav";
+import { crumbs, wordedCrumbs, isSubPage } from "@/lib/shared/nav";
+import { useNavWords } from "./nav-words";
 import { markNavigation } from "./arrival-focus";
 import { useNavHref } from "./sidebar";
 
@@ -15,9 +16,10 @@ import { useNavHref } from "./sidebar";
  */
 export function FloatingCrumbs() {
   const path = usePathname();
+  const words = useNavWords();
   const { perms, showcase, starter } = useAuth();
   const navHref = useNavHref();
-  const list = crumbs(path, perms, showcase, starter);
+  const list = wordedCrumbs(crumbs(path, perms, showcase, starter), words, path);
   const sub = isSubPage(path);
   const trail = useTrail(path);
   const items = [...list, ...(sub ? trail : [])];

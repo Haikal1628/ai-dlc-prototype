@@ -6,7 +6,7 @@ import { formatTime } from "@starterkit/ui/lib/format";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { RefreshIcon } from "@starterkit/ui/ui/icons";
-import { Select } from "@starterkit/ui/ui/select";
+import { PartFilter } from "./components/part-filter";
 import { LoadingShape } from "@/components/route-skeleton";
 import { PageHeader } from "@/components/shell/page-header";
 import { usePrefs } from "@/lib/client/prefs-context";
@@ -62,10 +62,7 @@ export function AidlcHomeScreen() {
     <PageHeader large title={t("home.title")} description={q.data ? sub : undefined}
       actions={<>
         {parts.length > 0 && (
-          <Select aria-label={t("home4.part")} value={part ?? ""} onChange={(e) => setParam("part", e.target.value || null)} className="w-56" data-slot="home-part">
-            <option value="">{t("home4.allParts")}</option>
-            {parts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-          </Select>
+          <PartFilter parts={parts} value={part} onChange={(p) => setParam("part", p)} />
         )}
         <Segmented label={t("home4.range")} value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r, label: t(`home4.range.${r}`) }))} />
         <Button variant="secondary" size="icon" aria-label={t("home4.refresh")} title={t("home4.refresh")} aria-busy={busy || undefined} onClick={() => void q.refetch()}>

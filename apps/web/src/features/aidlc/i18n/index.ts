@@ -22,3 +22,10 @@ export function translate<K extends MessageKey>(lang: Lang, key: K, ...vars: Var
 export const getT = (lang: Lang): T => makeT(lang, CATALOG[lang]);
 /** The language from the prefs cookie's value, English when unset or unknown. */
 export const langOf = (v: unknown): Lang => (v === "id" ? "id" : "en");
+
+/** The shell's AI-DLC navigation labels in `lang` (English label → word) for `NavWordsProvider`; null in English. */
+export function navWordsOf(lang: Lang): Record<string, string> | null {
+  if (lang === "en") return null;
+  const m = CATALOG[lang];
+  return { Work: m["nav.work"], Home: m["nav.home"], Decisions: m["nav.decisions"], Requests: m["nav.requests"], Projects: m["nav.projects"], Help: m["nav.help"] };
+}
