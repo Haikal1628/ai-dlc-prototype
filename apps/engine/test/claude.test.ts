@@ -217,13 +217,15 @@ describe("the agents at work on screen (onActivity, fake runner, no CLI call)", 
   /** What `claude -p --output-format stream-json --verbose` writes, one JSON object per line (checked against 2.1.352). */
   const stream = [
     JSON.stringify({ type: "system", subtype: "init", cwd: dir }),
-    JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "I start with the router.\nThen the data." }, { type: "tool_use", name: "Read", input: { file_path: at("src/app.js") } }] } }),
-    JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", content: "1\tconst a = 1;" }] } }),
-    JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "Write", input: { file_path: at("src/router.js"), content: "a\nb\nc\n" } }] } }),
-    JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "Edit", input: { file_path: at("src/app.js"), old_string: "x", new_string: "y\nz" } }] } }),
-    JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "Grep", input: { pattern: "flashBox", path: at("src") } }, { type: "tool_use", name: "Glob", input: { pattern: "**/*.js" } }] } }),
-    JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", is_error: true, content: "Permission to use Bash has been denied." }] } }),
-    JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "StructuredOutput", input: { summary: "done" } }] } }),
+    JSON.stringify({ type: "assistant", message: { content: [{ type: "thinking", thinking: "The null comes from append." }, { type: "text", text: "I start with the router.\nThen the data." }, { type: "tool_use", id: "t1", name: "Read", input: { file_path: at("src/app.js") } }] } }),
+    JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", content: "1\tconst a = 1;\n2\tconst b = 2;\n" }] } }),
+    JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "t2", name: "Write", input: { file_path: at("src/router.js"), content: "a\nb\nc\n" } }] } }),
+    JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t2", content: "File created successfully" }] } }),
+    JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "t3", name: "Edit", input: { file_path: at("src/app.js"), old_string: "root.append(flashBox());", new_string: "appendNodes(root, [\n  flashBox(),\n]);" } }] } }),
+    JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "t4", name: "Grep", input: { pattern: "flashBox", path: at("src") } }, { type: "tool_use", id: "t5", name: "Glob", input: { pattern: "**/*.js" } }] } }),
+    JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t4", content: "src/app.js:59:function flashBox() {\nsrc/app.js:155:  root.append(flashBox());" }, { type: "tool_result", tool_use_id: "t5", content: "No files found" }] } }),
+    JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t9", is_error: true, content: "Permission to use Bash has been denied." }] } }),
+    JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "t6", name: "StructuredOutput", input: { summary: "done" } }] } }),
     JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "", total_cost_usd: 0.12, duration_ms: 4000, structured_output: { summary: "done" } }),
   ];
   const streaming = () => {
@@ -236,25 +238,40 @@ describe("the agents at work on screen (onActivity, fake runner, no CLI call)", 
     return { calls, runner };
   };
 
-  test("each tool use and message is one line, in order, with paths relative to the working copy", async () => {
+  test("each step is one block, in order: what happens, then the content (edit lines, file start, what a search found)", async () => {
     const { calls, runner } = streaming();
     const seen: string[] = [];
     const out = await claudeAgents({ runner, model: "sonnet", version: "x", onActivity: (a, l) => seen.push(`${a}: ${l}`) }).builder(input({ dir }));
     expect(seen).toEqual([
-      'Builder: Says: "I start with the router. Then the data."',
+      "Builder: Thinking:\n  The null comes from append.",
+      "Builder: Says:\n  I start with the router.\n  Then the data.",
       "Builder: Reading src/app.js",
-      "Builder: Writing src/router.js (3 lines)",
-      "Builder: Editing src/app.js (1 line replaced by 2)",
+      "Builder:   ⎿ Read 2 lines",
+      "Builder: Writing src/router.js (3 lines)\n+ a\n+ b\n+ c",
+      "Builder: Editing src/app.js (1 line replaced by 3)\n- root.append(flashBox());\n+ appendNodes(root, [\n+   flashBox(),\n+ ]);",
       'Builder: Searching for "flashBox" in src',
       "Builder: Listing files **/*.js",
-      "Builder: Tool refused or failed: Permission to use Bash has been denied.",
-      "Builder: Handing in the answer",
+      "Builder:   ⎿ 2 results\n    src/app.js:59:function flashBox() {\n    src/app.js:155:  root.append(flashBox());",
+      "Builder:   ⎿ Nothing found",
+      "Builder:   ⎿ Refused or failed: Permission to use Bash has been denied.",
+      'Builder: Handing in the answer\n"summary": "done"',
     ]);
     expect(calls[0]!.watched).toBe(true);
     expect(opt(calls[0]!.args, "--output-format")).toBe("stream-json");
     expect(calls[0]!.args).toContain("--verbose");
     // The answer still comes from the last line: the result object, as with json.
     expect(out.meter.cost).toBe(0.12);
+  });
+
+  test("a long file or edit shows its start and how much more there is", async () => {
+    const { agentWatcher, SHOW } = await import("../src/claude");
+    const see = agentWatcher(dir);
+    const big = Array.from({ length: 100 }, (_, n) => `line ${n + 1}`).join("\n");
+    const [w] = see(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "w", name: "Write", input: { file_path: at("src/big.js"), content: big } }] } }));
+    const lines = w!.split("\n");
+    expect(lines[0]).toBe("Writing src/big.js (100 lines)");
+    expect(lines.length).toBe(1 + SHOW.writeLines + 1);
+    expect(lines.at(-1)).toBe(`… ${100 - SHOW.writeLines} more lines`);
   });
 
   test("without onActivity the call stays one json answer and nothing streams", async () => {
@@ -265,11 +282,13 @@ describe("the agents at work on screen (onActivity, fake runner, no CLI call)", 
     expect(calls[0]!.watched).toBe(false);
   });
 
-  test("a line that is not JSON, or says nothing, gives no screen line", async () => {
-    const { activity } = await import("../src/claude");
-    expect(activity("not json", dir)).toEqual([]);
-    expect(activity(JSON.stringify({ type: "rate_limit_event" }), dir)).toEqual([]);
-    expect(activity(JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "  " }, { type: "thinking", thinking: "hm" }] } }), dir)).toEqual([]);
-    expect(activity(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "Read", input: { file_path: "C:/elsewhere/x.md" } }] } }), dir)).toEqual(["Reading C:/elsewhere/x.md"]);
+  test("a line that is not JSON, or says nothing, gives no block", async () => {
+    const { agentWatcher } = await import("../src/claude");
+    const see = agentWatcher(dir);
+    expect(see("not json")).toEqual([]);
+    expect(see(JSON.stringify({ type: "rate_limit_event" }))).toEqual([]);
+    expect(see(JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "  " }, { type: "thinking", thinking: "" }] } }))).toEqual([]);
+    expect(see(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "Read", input: { file_path: "C:/elsewhere/x.md" } }] } }))).toEqual(["Reading C:/elsewhere/x.md"]);
+    expect(see(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "unknown", content: "File created" }] } }))).toEqual([]);
   });
 });

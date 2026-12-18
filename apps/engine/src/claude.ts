@@ -114,7 +114,8 @@ export interface ClaudeOptions {
   noLimits?: boolean;
   /**
    * Each thing an agent does, as it does it (`--live`: the owner watches the agents work, 18 Dec 2026). When set, the call
-   * streams (`--output-format stream-json --verbose`) and every tool use or message becomes one line through `activity`;
+   * streams (`--output-format stream-json --verbose`) and every tool use, result or message becomes one block through
+   * `agentWatcher` (a header line, then the content: an edit's lines, the start of a written file);
    * the answer is still the last line, the same result object `json` gives. Unset: one `json` answer at the end.
    */
   onActivity?: (actor: Agent, line: string) => void;
@@ -128,41 +129,82 @@ function rel(dir: string, p: unknown): string {
   return !r ? "." : r.startsWith("..") || path.isAbsolute(r) ? p.replace(/\\/g, "/") : r;
 }
 const lineCount = (s: unknown) => (typeof s === "string" ? s.split("\n").length - (s.endsWith("\n") ? 1 : 0) : 0);
-function toolLine(name: string, x: Record<string, unknown>, dir: string): string {
+/** A line of code kept as written (its spaces too), only cut when it is long. */
+const cut = (l: string, max: number) => (l.length > max ? `${l.slice(0, max - 3)}...` : l);
+const linesOf = (s: unknown) => (typeof s === "string" ? s.replace(/\r/g, "").replace(/\n$/, "").split("\n") : []);
+/** At most `max` lines of `lines`, each with `mark` in front, and how many were left out. */
+function shown(lines: string[], mark: string, max: number): string[] {
+  const out = lines.slice(0, max).map((l) => `${mark}${l}`);
+  if (lines.length > max) out.push(`… ${lines.length - max} more line${lines.length - max === 1 ? "" : "s"}`);
+  return out;
+}
+/** How much of an agent's work shows on screen: enough to follow it, not whole files. */
+export const SHOW = { editLines: 40, writeLines: 30, textLines: 15, resultLines: 5 } as const;
+
+/** A tool call as the screen shows it: a header line and, for a change, the change itself (- removed, + added). */
+function toolBlock(name: string, x: Record<string, unknown>, dir: string): string {
   const file = rel(dir, x.file_path), where = x.path ? ` in ${rel(dir, x.path)}` : "";
-  if (name === "Read") return `Reading ${file}`;
-  if (name === "Write") return `Writing ${file} (${lineCount(x.content)} lines)`;
+  if (name === "Read") return `Reading ${file}${typeof x.offset === "number" ? ` from line ${x.offset}` : ""}`;
+  if (name === "Write") {
+    const n = lineCount(x.content);
+    return [`Writing ${file} (${n} line${n === 1 ? "" : "s"})`, ...shown(linesOf(x.content), "+ ", SHOW.writeLines)].join("\n");
+  }
   if (name === "Edit") {
-    const a = lineCount(x.old_string), b = lineCount(x.new_string);
-    return `Editing ${file} (${a} line${a === 1 ? "" : "s"} replaced by ${b})`;
+    const a = linesOf(x.old_string), b = linesOf(x.new_string);
+    const head = `Editing ${file} (${a.length} line${a.length === 1 ? "" : "s"} replaced by ${b.length}${x.replace_all === true ? ", every occurrence" : ""})`;
+    return [head, ...shown(a, "- ", SHOW.editLines), ...shown(b, "+ ", SHOW.editLines)].join("\n");
   }
   if (name === "Glob") return `Listing files ${oneLine(String(x.pattern ?? ""), 80)}${where}`;
   if (name === "Grep") return `Searching for "${oneLine(String(x.pattern ?? ""), 80)}"${where}`;
-  if (name === "StructuredOutput") return "Handing in the answer";
+  if (name === "StructuredOutput") return ["Handing in the answer", ...shown(linesOf(JSON.stringify(x, null, 1)).map((l) => l.trim()).filter((l) => l && l !== "{" && l !== "}"), "", SHOW.textLines)].join("\n");
   return `Using ${name}`;
 }
+const textOf = (c: unknown) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p) => (p && typeof p === "object" && typeof (p as { text?: unknown }).text === "string" ? (p as { text: string }).text : "")).join("\n") : JSON.stringify(c ?? ""));
+/** What a tool answered, in one or a few lines: how much was read, what a search found. Silent for a change that went through. */
+function resultBlock(name: string, content: unknown): string | null {
+  const lines = linesOf(textOf(content)).filter((l) => l.trim());
+  if (name === "Read") return `  ⎿ Read ${lines.length} line${lines.length === 1 ? "" : "s"}`;
+  if (name === "Glob" || name === "Grep") {
+    if (!lines.length || /^No (files|matches) found/i.test(lines[0]!)) return "  ⎿ Nothing found";
+    return [`  ⎿ ${lines.length} result${lines.length === 1 ? "" : "s"}`, ...shown(lines.map((l) => cut(l, 160)), "    ", SHOW.resultLines)].join("\n");
+  }
+  return null;
+}
+
 /**
- * One line of `stream-json` as screen lines: each tool the agent calls, each thing it says, and each tool call that was
- * refused or failed. System, rate-limit and result lines say nothing here; a line that is not JSON is skipped.
+ * Reads an agent's `stream-json` lines as they come and turns each into screen blocks (owner, 18 Dec 2026: "the process
+ * as Claude Code shows it, for every agent"): every tool call with its content (an edit's removed and added lines, the
+ * start of a written file), what each read or search gave back, what the agent says and thinks, and each tool call that
+ * was refused or failed. A block's first line says what happens; the lines under it show it. Not JSON, or nothing to show:
+ * no block. One watcher per agent call: it remembers which tool each answer belongs to.
  */
-export function activity(line: string, dir: string): string[] {
-  let j: { type?: string; message?: { content?: unknown } };
-  try { j = JSON.parse(line); } catch { return []; }
-  const content = Array.isArray(j?.message?.content) ? (j.message!.content as Record<string, unknown>[]) : [];
-  if (j.type === "assistant") {
-    return content.flatMap((c) => {
-      if (c.type === "tool_use") return [toolLine(String(c.name), (c.input ?? {}) as Record<string, unknown>, dir)];
-      if (c.type === "text" && typeof c.text === "string" && c.text.trim()) return [`Says: "${oneLine(c.text, 200)}"`];
-      return [];
-    });
-  }
-  if (j.type === "user") {
-    return content.filter((c) => c.type === "tool_result" && c.is_error === true).map((c) => {
-      const t = typeof c.content === "string" ? c.content : JSON.stringify(c.content ?? "");
-      return `Tool refused or failed: ${oneLine(t, 160)}`;
-    });
-  }
-  return [];
+export function agentWatcher(dir: string): (line: string) => string[] {
+  const tools = new Map<string, string>();
+  return (line) => {
+    let j: { type?: string; message?: { content?: unknown } };
+    try { j = JSON.parse(line); } catch { return []; }
+    const content = Array.isArray(j?.message?.content) ? (j.message!.content as Record<string, unknown>[]) : [];
+    if (j.type === "assistant") {
+      return content.flatMap((c) => {
+        if (c.type === "tool_use") {
+          if (typeof c.id === "string") tools.set(c.id, String(c.name));
+          return [toolBlock(String(c.name), (c.input ?? {}) as Record<string, unknown>, dir)];
+        }
+        if (c.type === "text" && typeof c.text === "string" && c.text.trim()) return [["Says:", ...shown(linesOf(c.text.trim()), "  ", SHOW.textLines)].join("\n")];
+        if (c.type === "thinking" && typeof c.thinking === "string" && c.thinking.trim()) return [["Thinking:", ...shown(linesOf(c.thinking.trim()), "  ", SHOW.textLines)].join("\n")];
+        return [];
+      });
+    }
+    if (j.type === "user") {
+      return content.flatMap((c) => {
+        if (c.type !== "tool_result") return [];
+        if (c.is_error === true) return [`  ⎿ Refused or failed: ${oneLine(textOf(c.content), 200)}`];
+        const r = resultBlock(tools.get(String(c.tool_use_id)) ?? "", c.content);
+        return r ? [r] : [];
+      });
+    }
+    return [];
+  };
 }
 interface Called { ok: boolean; cost: number; ms: number; structured: unknown; message: string; effort: string }
 
@@ -209,7 +251,8 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     let r: Ran;
     try {
       const watch = o.onActivity;
-      r = await o.runner(args, i.dir, o.noLimits ? 0 : l.minutes * 60_000, watch ? (line) => { for (const a of activity(line, i.dir)) watch(ACTOR[role], a); } : undefined);
+      const see = watch ? agentWatcher(i.dir) : null;
+      r = await o.runner(args, i.dir, o.noLimits ? 0 : l.minutes * 60_000, watch && see ? (line) => { for (const a of see(line)) watch(ACTOR[role], a); } : undefined);
     } finally {
       if (diffFile) rmSync(diffFile, { force: true });
       if (shotDir) rmSync(shotDir, { recursive: true, force: true });

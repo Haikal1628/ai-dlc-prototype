@@ -180,6 +180,11 @@ describe("--live", () => {
     const e = liveLine({ v: 3, run: 1, seq: 5, at, actor: "Builder", kind: "step", title: "Step started", policyVersion: "p", source: "system", basis: "evidence" } as never);
     expect(a.endsWith("Builder        > Reading src/app.js")).toBe(true);
     expect(a.slice(0, a.indexOf(">"))).toBe(e.slice(0, e.indexOf("Step started")));
+    // A block's further lines sit under its text, at the same column.
+    const b = activityLine("Builder", "Editing src/app.js\n- old\n+ new", at).split("\n");
+    expect(b.length).toBe(3);
+    expect(b[1]!.indexOf("- old")).toBe(b[0]!.indexOf("Editing"));
+    expect(b[2]!.trim()).toBe("+ new");
   });
   test("LiveRunStore prints each event it saves, after the save", async () => {
     const { LiveRunStore } = await import("../src/store");
