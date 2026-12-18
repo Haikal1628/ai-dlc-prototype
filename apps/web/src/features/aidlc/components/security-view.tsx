@@ -82,7 +82,7 @@ export function SecurityColumns({ events, live }: { events: readonly RunEvent[];
         {!open ? <p className="p-4 text-body-sm text-fg-3">{t("work.sec.change.empty")}</p> : (
           <div className="scroll-quiet grid min-h-0 content-start gap-3 overflow-y-auto p-4">
             {(v.byFile.get(open.file) ?? []).map((f, i) => <FindingCard key={i} f={f} />)}
-            <div className="rounded-md bg-sheet"><Lines key={`${open.file}:${open.at}`} lines={lines} lineWord={(n) => t("work.line", { n })} /></div>
+            <div className="overflow-hidden rounded-xl bg-code-panel ring-1 ring-code-sep"><Lines key={`${open.file}:${open.at}`} lines={lines} file={open.file} lineWord={(n) => t("work.line", { n })} /></div>
           </div>
         )}
         {open && <p className="px-4 py-2 text-right text-caption text-fg-3">{t("work.sec.anim")}</p>}

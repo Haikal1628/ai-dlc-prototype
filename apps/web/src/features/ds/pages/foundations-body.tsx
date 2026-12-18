@@ -47,6 +47,12 @@ const COLOURS = [
   // SqlEditor's syntax colours (text on the field, design-system §5.12)
   { name: "code-keyword", cls: "bg-code-keyword" }, { name: "code-string", cls: "bg-code-string" }, { name: "code-number", cls: "bg-code-number" },
   { name: "code-comment", cls: "bg-code-comment" }, { name: "code-param", cls: "bg-code-param" },
+  // See the work's code panel (PRD 0.68): one dark panel in both themes, its neon inks and the diff bands
+  { name: "code-panel", cls: "bg-code-panel" }, { name: "code-surface", cls: "bg-code-surface" }, { name: "code-sep", cls: "bg-code-sep" },
+  { name: "code-ink", cls: "bg-code-ink" }, { name: "code-mute", cls: "bg-code-mute" }, { name: "code-pink", cls: "bg-code-pink" },
+  { name: "code-mint", cls: "bg-code-mint" }, { name: "code-cyan", cls: "bg-code-cyan" }, { name: "code-red", cls: "bg-code-red" },
+  { name: "code-gold", cls: "bg-code-gold" }, { name: "code-orange", cls: "bg-code-orange" },
+  { name: "code-add", cls: "bg-code-add" }, { name: "code-del", cls: "bg-code-del" }, { name: "code-del-ink", cls: "bg-code-del-ink" },
   // See the work's diff lines (PRD 0.59): an added and a removed line's fill, and its +/- mark
   { name: "diff-add", cls: "bg-diff-add" }, { name: "diff-add-ink", cls: "bg-diff-add-ink" },
   { name: "diff-del", cls: "bg-diff-del" }, { name: "diff-del-ink", cls: "bg-diff-del-ink" },

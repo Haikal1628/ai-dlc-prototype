@@ -92,6 +92,11 @@
   --on-crit: #ffffff;
   /* SQL syntax (SqlEditor), after VS Code's Light+ / Dark+: text colours, each ≥ 4.5:1 on card and inset */
   --code-keyword: #0000ff; --code-string: #a31515; --code-number: #097450; --code-comment: #00720a; --code-param: #795e26;
+  /* See the work's editor and terminal (PRD 0.68): one dark panel in both themes, neon inks after SynthWave '84; every
+     ink 4.5:1 on the panel, its command surface and the diff bands (tokens.test.ts) */
+  --code-panel: #15131f; --code-surface: #1b1828; --code-sep: #2c2940; --code-ink: #e8e6f3; --code-mute: #9590ae;
+  --code-pink: #ff7edb; --code-mint: #72f1b8; --code-cyan: #36f9f6; --code-red: #fe4450; --code-gold: #fede5d; --code-orange: #ff8b39;
+  --code-add: #1f2b30; --code-del: #331925; --code-del-ink: #ff8a93;
   /* categorical chart palette — fixed order (spec §3.3, CVD-validated) */
   /* the theme glyph (PRD 0.48): the sun and its rays, the moon and its stars; drawing colours, never text or status */
   --sun: #f2a516; --sun-ray: #f5b73b; --moon: #c9d2ff; --moon-star: #ffe9a8;

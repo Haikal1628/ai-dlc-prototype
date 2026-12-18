@@ -2,32 +2,46 @@
 
 import type { CSSProperties } from "react";
 import { cn } from "@starterkit/ui/lib/cn";
+import { codeTokens, langOf, type CodeKind } from "../code-tokens";
 import type { PatchLine } from "../work-model";
 
 /** Changed lines reveal in order, `--stagger` apart, at most 20 steps (motion rule: no stagger past 20 siblings). */
 const STEPS_MAX = 19;
 
+/** The neon panel (PRD 0.68): a removed line is plain and struck through; every other line keeps its syntax colours. */
 const LINE_TONE: Record<PatchLine["kind"], string> = {
-  add: "bg-diff-add", del: "bg-diff-del", ctx: "", hunk: "text-fg-3", note: "text-fg-3 italic",
+  add: "bg-code-add", del: "bg-code-del", ctx: "", hunk: "text-code-mute", note: "text-code-mute italic",
 };
-const MARK: Record<PatchLine["kind"], string> = { add: "+", del: "-", ctx: " ", hunk: "", note: "" };
+// The removed mark is the minus sign (U+2212): a hyphen reads as part of the code.
+const MARK: Record<PatchLine["kind"], string> = { add: "+", del: "\u2212", ctx: " ", hunk: "", note: "" };
+const INK: Record<CodeKind, string> = {
+  keyword: "text-code-pink text-glow", fn: "text-code-cyan text-glow", string: "text-code-mint text-glow", comment: "text-code-mute italic", plain: "",
+};
 
-/** The diff, one row per line: the new (or old) line number, the +/- mark and the text, revealed in order. */
-export function Lines({ lines, lineWord }: { lines: readonly PatchLine[]; lineWord: (n: number) => string }) {
+/** One line's text in its syntax colours; text in React nodes only, never HTML (AGENTS §3). */
+function Code({ text, lang }: { text: string; lang: ReturnType<typeof langOf> }) {
+  return <>{codeTokens(text, lang).map((tk, i) => (tk.kind === "plain" ? tk.text : <span key={i} className={INK[tk.kind]}>{tk.text}</span>))}</>;
+}
+
+/** The diff, one row per line: the new (or old) line number, the +/− mark and the text, revealed in order. */
+export function Lines({ lines, lineWord, file = "" }: { lines: readonly PatchLine[]; lineWord: (n: number) => string; file?: string }) {
+  const lang = langOf(file);
   let step = 0;
   return (
-    <ol className="scroll-quiet min-h-0 overflow-auto py-2 font-mono text-body-sm">
+    <ol className="scroll-quiet min-h-0 overflow-auto py-2 font-mono text-body-sm text-code-ink">
       {lines.map((l, i) => {
         const changed = l.kind === "add" || l.kind === "del";
         const style = changed ? ({ animationDelay: `calc(var(--stagger) * ${Math.min(step++, STEPS_MAX)})` } as CSSProperties) : undefined;
         const n = l.kind === "add" ? l.new : l.kind === "del" ? l.old : l.kind === "ctx" ? l.new : null;
         // A hunk header is a quiet separator naming where the change starts, never the raw "@@ … @@".
-        if (l.kind === "hunk") return <li key={i} data-line="hunk" className={cn("px-2 py-1 font-sans text-caption text-fg-3", i > 0 && "mt-2 border-t border-line")}><span className="pl-16">{lineWord(l.at)}</span></li>;
+        if (l.kind === "hunk") return <li key={i} data-line="hunk" className={cn("px-2 py-1 font-sans text-caption text-code-mute", i > 0 && "mt-2 border-t border-code-sep")}><span className="pl-16">{lineWord(l.at)}</span></li>;
         return (
-          <li key={i} data-line={l.kind} style={style} className={cn("grid grid-cols-[3rem_1rem_minmax(0,1fr)] px-2", LINE_TONE[l.kind], changed && "animate-reveal-in")}>
-            <span className="pr-2 text-right text-fg-3 tabular select-none">{n ?? ""}</span>
-            <span aria-hidden="true" className={cn("select-none", l.kind === "add" ? "text-diff-add-ink" : "text-diff-del-ink")}>{MARK[l.kind]}</span>
-            <span className="whitespace-pre-wrap break-all text-fg">{l.text}</span>
+          <li key={i} data-line={l.kind} style={style} className={cn("grid grid-cols-[3rem_1.25rem_minmax(0,1fr)] px-2", LINE_TONE[l.kind], changed && "animate-reveal-in")}>
+            <span className={cn("pr-2 text-right tabular select-none", changed ? "text-code-ink" : "text-code-mute")}>{n ?? ""}</span>
+            <span aria-hidden="true" className={cn("text-center select-none", l.kind === "add" ? "text-code-mint text-glow" : "text-code-red")}>{MARK[l.kind]}</span>
+            {l.kind === "del"
+              ? <span className="whitespace-pre-wrap break-all text-code-del-ink line-through decoration-code-del-ink/40">{l.text}</span>
+              : <span className="whitespace-pre-wrap break-all"><Code text={l.text} lang={lang} /></span>}
           </li>
         );
       })}

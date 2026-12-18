@@ -49,6 +49,11 @@
   --color-on-crit: var(--on-crit);
   --color-code-keyword: var(--code-keyword); --color-code-string: var(--code-string); --color-code-number: var(--code-number);
   --color-code-comment: var(--code-comment); --color-code-param: var(--code-param);
+  --color-code-panel: var(--code-panel); --color-code-surface: var(--code-surface); --color-code-sep: var(--code-sep);
+  --color-code-ink: var(--code-ink); --color-code-mute: var(--code-mute); --color-code-pink: var(--code-pink);
+  --color-code-mint: var(--code-mint); --color-code-cyan: var(--code-cyan); --color-code-red: var(--code-red);
+  --color-code-gold: var(--code-gold); --color-code-orange: var(--code-orange); --color-code-add: var(--code-add);
+  --color-code-del: var(--code-del); --color-code-del-ink: var(--code-del-ink);
   --color-diff-add: var(--diff-add); --color-diff-add-ink: var(--diff-add-ink); --color-diff-del: var(--diff-del); --color-diff-del-ink: var(--diff-del-ink);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
@@ -224,6 +229,9 @@
 }
 
 /* Safe-area insets (notch, home indicator; app/layout.tsx sets viewport-fit=cover): 0 where there is none. */
+/* The neon glow of See the work's code panel (PRD 0.68): a thin text shadow in the text's own colour, never a gradient. */
+@utility text-glow { text-shadow: 0 0 6px currentColor; }
+@utility dot-glow { box-shadow: 0 0 8px currentColor; }
 @utility pt-safe { padding-top: env(safe-area-inset-top); }
 @utility pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 @utility pl-safe { padding-left: env(safe-area-inset-left); }

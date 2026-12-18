@@ -103,8 +103,9 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
               : <ul className="grid gap-1">{files.map((f) => <FileRow key={f.file} f={f} on={f.file === open?.file} onPick={() => setPick(f.file)} />)}</ul>}
           </section>
         </aside>
-        {/* The editor gets the main space; the terminal takes what it needs up to about a third (mockup v2: 1fr / 272px). */}
-        <div data-slot="work-split" className="grid min-h-0 grid-rows-[minmax(0,1fr)_fit-content(35%)] gap-4">
+        {/* One dark panel in both themes, like VS Code (PRD 0.68): the editor gets the main space, the terminal under a
+            hairline takes what it needs up to about a third. */}
+        <div data-slot="work-split" className="grid min-h-0 grid-rows-[minmax(0,1fr)_fit-content(35%)] overflow-hidden rounded-xl bg-code-panel text-code-ink ring-1 ring-code-sep">
           <Editor file={open} tabs={tabs} onPick={setPick} replay={replay} />
           <Terminal commands={commands} />
         </div>
@@ -190,25 +191,25 @@ function Editor({ file, tabs, onPick, replay }: { file: WorkFile | null; tabs: r
   const patch = file?.patch;
   const lines = useMemo(() => (patch ? patchLines(patch) : []), [patch]);
   return (
-    <section aria-label={t("work.editor")} className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] rounded-lg bg-card shadow-xs">
-      <div className="flex items-center gap-2 border-b border-line px-4 py-2 text-body-sm">
-        <Icon icon={CodeIcon} size={16} className="size-4 text-fg-3" />
-        {tabs.length === 0 ? <span className="truncate text-fg">{file?.file ?? t("work.editor")}</span> : (
+    <section aria-label={t("work.editor")} className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)_auto]">
+      <div className="flex items-center gap-2 border-b border-code-sep px-4 py-2 text-body-sm">
+        <Icon icon={CodeIcon} size={16} className="size-4 text-code-mute" />
+        {tabs.length === 0 ? <span className="truncate text-code-ink">{file?.file ?? t("work.editor")}</span> : (
           <span className="scroll-quiet flex min-w-0 gap-1 overflow-x-auto">
             {tabs.map((f) => (
               <button key={f.file} type="button" data-slot="work-tab" aria-pressed={f.file === file?.file} onClick={() => onPick(f.file)}
-                className={cn("inline-flex shrink-0 items-center gap-2 rounded-sm px-2 py-0.5 font-mono focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", f.file === file?.file ? "bg-tray text-fg" : "text-fg-3 hover:text-fg")}>
-                {f.file.split("/").pop()}{f.practice && <span className="font-sans text-caption text-fg-3">{t("source.simulation")}</span>}
+                className={cn("inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-0.5 font-mono focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", f.file === file?.file ? "bg-code-surface text-code-ink" : "text-code-mute hover:text-code-ink")}>
+                {f.file.split("/").pop()}{f.practice && <span className="font-sans text-caption text-code-mute">{t("source.simulation")}</span>}
               </button>
             ))}
           </span>
         )}
-        {file?.practice && <span className="ml-auto shrink-0 text-caption text-fg-3">{t("work.editor.practice")}</span>}
+        {file?.practice && <span className="ml-auto shrink-0 text-caption text-code-mute">{t("work.editor.practice")}</span>}
       </div>
-      {!file ? <p className="p-4 text-body-sm text-fg-3">{t("work.editor.empty")}</p>
-        : !file.patch ? <div className="grid content-start gap-1 p-4 text-body-sm"><p className="text-fg">{t("work.editor.none")}</p><p className="font-mono text-fg-2">{file.file}</p><p className="text-fg-3">{t("work.editor.noneWhy")}</p></div>
-          : <Lines key={`${file.file}:${file.at}:${replay}`} lines={lines} lineWord={(n) => t("work.line", { n })} />}
-      {file?.patch && !file.practice && <p className="px-4 py-2 text-right text-caption text-fg-3">{t("work.editor.anim")}</p>}
+      {!file ? <p className="p-4 text-body-sm text-code-mute">{t("work.editor.empty")}</p>
+        : !file.patch ? <div className="grid content-start gap-1 p-4 text-body-sm"><p className="text-code-ink">{t("work.editor.none")}</p><p className="font-mono text-code-ink">{file.file}</p><p className="text-code-mute">{t("work.editor.noneWhy")}</p></div>
+          : <Lines key={`${file.file}:${file.at}:${replay}`} lines={lines} file={file.file} lineWord={(n) => t("work.line", { n })} />}
+      {file?.patch && !file.practice && <p className="px-4 py-2 text-right text-caption text-code-mute">{t("work.editor.anim")}</p>}
     </section>
   );
 }
@@ -230,24 +231,30 @@ function Terminal({ commands }: { commands: ReturnType<typeof workCommands> }) {
   }, [last]);
   const onScroll = () => { const el = scroller.current; if (el) stick.current = el.scrollHeight - el.clientHeight - el.scrollTop < 8; };
   return (
-    <section aria-label={t("work.terminal")} className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] rounded-lg bg-card shadow-xs">
-      <div className="flex items-center gap-2 border-b border-line px-4 py-2 text-body-sm">
-        <Icon icon={CommandsIcon} size={16} className="size-4 text-fg-3" />
-        <span className="text-fg">{t("work.terminal")}</span>
-        <span className="ml-auto text-caption text-fg-3">{t("work.terminal.hint")}</span>
+    <section aria-label={t("work.terminal")} className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] border-t border-code-sep">
+      {/* TERMINAL in small caps over a hairline (PRD 0.68), then one row per command: status dot, command, duration. */}
+      <div className="flex items-center gap-2 border-b border-code-sep px-5 py-2 text-caption">
+        <Icon icon={CommandsIcon} size={16} className="size-4 text-code-mute" />
+        <span className="tracking-wide text-code-mute uppercase">{t("work.terminal")}</span>
+        <span className="ml-auto text-code-mute">{t("work.terminal.hint")}</span>
       </div>
-      {commands.length === 0 ? <p className="p-4 text-body-sm text-fg-3">{t("work.terminal.empty")}</p> : (
-        <div ref={scroller} onScroll={onScroll} data-slot="terminal-scroll" className="scroll-quiet min-h-0 overflow-auto p-4 font-mono text-body-sm">
-          {commands.map((c) => (
-            <div key={c.seq} className="grid gap-0.5 pb-3">
-              <p className="flex flex-wrap gap-x-3 text-fg">
-                <span><span aria-hidden="true" className="text-fg-3">{"❯ "}</span>{c.command}</span>
-                {c.exit != null && <span className={c.exit === 0 ? "text-fg-3" : "text-down-ink"}><span aria-hidden="true">{c.exit === 0 ? "✓ " : "✗ "}</span>{t("work.exit", { code: c.exit })}</span>}
-                {c.ms != null && <span className="text-fg-3">{formatNumber(c.ms)} ms</span>}
-              </p>
-              {c.lines.map((l, i) => <p key={i} className="whitespace-pre-wrap break-all text-fg-2">{l}</p>)}
-            </div>
-          ))}
+      {commands.length === 0 ? <p className="p-4 text-body-sm text-code-mute">{t("work.terminal.empty")}</p> : (
+        <div ref={scroller} onScroll={onScroll} data-slot="terminal-scroll" className="scroll-quiet min-h-0 overflow-auto font-mono text-body-sm">
+          {commands.map((c) => {
+            const state = c.exit == null ? "running" : c.exit === 0 ? "ok" : "fail";
+            return (
+              <div key={c.seq} data-slot="term-row" data-status={state} className="relative grid gap-0.5 border-b border-code-sep py-1.5 pr-5 pl-10">
+                <span aria-hidden="true" className={cn("absolute top-3 left-5 size-2 rounded-full bg-current dot-glow", state === "ok" ? "text-code-mint" : state === "fail" ? "text-code-red" : "text-code-gold")} />
+                <p className="flex flex-wrap gap-x-3 text-code-ink">
+                  <span><span aria-hidden="true" className="text-code-pink text-glow">{"❯ "}</span>{c.command}</span>
+                  {state === "fail" && <span className="text-code-red"><span aria-hidden="true">{"✗ "}</span>{t("work.exit", { code: c.exit! })}</span>}
+                  {state === "ok" && <span className="sr-only">{t("work.exit", { code: 0 })}</span>}
+                  {c.ms != null && <span className="ml-auto text-code-mute">{formatNumber(c.ms)} ms</span>}
+                </p>
+                {c.lines.map((l, i) => <p key={i} className="whitespace-pre-wrap break-all text-code-mute">{l}</p>)}
+              </div>
+            );
+          })}
         </div>
       )}
     </section>

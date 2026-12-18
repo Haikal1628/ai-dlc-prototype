@@ -187,6 +187,15 @@ describe.each([["light", false], ["dark", true]] as const)("tokens (%s)", (name,
     expect(contrast(t["story-mute"]!, t.story!)).toBeGreaterThanOrEqual(3);
     expect(t["story-accent"]).toBe("#8b80ff");
   });
+  it("See the work code panel (PRD 0.68): one dark panel in both themes; its text and neon inks 4.5:1 on the panel and on the diff bands", () => {
+    expect(t["code-panel"]).toBe("#15131f");
+    const inks = ["code-ink", "code-mute", "code-pink", "code-mint", "code-cyan", "code-red", "code-gold", "code-orange", "code-del-ink"];
+    for (const s of ["code-panel", "code-surface"]) for (const k of inks) expect(contrast(t[k]!, t[s]!), `${k} on ${s}`).toBeGreaterThanOrEqual(4.5);
+    // An added line keeps its syntax colours on the green band; a removed line is plain del-ink with the red − mark.
+    for (const k of ["code-ink", "code-mute", "code-pink", "code-mint", "code-cyan", "code-gold", "code-orange"]) expect(contrast(t[k]!, t["code-add"]!), `${k} on code-add`).toBeGreaterThanOrEqual(4.5);
+    for (const k of ["code-del-ink", "code-red", "code-mute"]) expect(contrast(t[k]!, t["code-del"]!), `${k} on code-del`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t["code-sep"]!, t["code-panel"]!), "hairline on the panel").toBeGreaterThanOrEqual(1.2);
+  });
   it("the accent is the brand's own: no status token of its hue within 1.3:1 of --brand-accent, but the known neighbour progress", () => {
     // Hue-scoped: luminance contrast alone ignores hue, and status inks of another hue at the accent's lightness are no clash.
     // Known neighbour: progress (the edit blue) sits near the indigo accent in light. That holds because the brand accent

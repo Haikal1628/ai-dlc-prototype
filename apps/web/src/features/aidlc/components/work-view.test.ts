@@ -88,7 +88,7 @@ describe("See the work: the Software Engineer view", () => {
     expect(en).not.toContain("tests/acceptance/x.test.js"); // another agent's file
     expect(en).toContain("&lt;b&gt;3&lt;/b&gt;"); // text, never HTML
     expect(en).not.toContain("<b>3</b>");
-    expect(en).toMatch(/data-line="add"[^>]*>[\s\S]*?>2<[\s\S]*?const b/);
+    expect(en).toMatch(/data-line="add"[^>]*>[\s\S]*?>2<[\s\S]*?const<\/span> b/);
     expect(en).toContain("Animation of a real edit");
     expect(en).toContain("bun test");
     expect(en).toContain("exit 1");
@@ -105,6 +105,31 @@ describe("See the work: the Software Engineer view", () => {
     expect(en).toMatch(/data-slot="work-split"[^>]*grid-rows-\[minmax\(0,1fr\)_fit-content\(35%\)\]/);
     expect(en).not.toContain("max-h-72");
     expect(en).toMatch(/aria-label="Terminal"[\s\S]*?data-slot="terminal-scroll"[^>]*scroll-quiet/);
+  });
+
+  it("editor and terminal are one dark panel in both themes, a hairline between; neon syntax; diff bands with a +/− gutter (PRD 0.68)", () => {
+    seq = 0;
+    const events = [
+      ev({ actor: "Builder", kind: "edit", file: "ui/labels.ts", patch: "@@ -1,2 +1,2 @@\n // labels\n-export const empty = \"No tasks yet\";\n+export const empty = \"Nothing to do yet\";" }),
+      ev({ actor: "CI", kind: "command", source: "system", command: "bun test", exit: 0, ms: 2100, text: "✓ 3 pass" }),
+      ev({ actor: "CI", kind: "command", source: "system", command: "bun run lint", exit: 1, ms: 800, text: "1 problem" }),
+    ];
+    const { en } = both(body(events, { live: true }));
+    // One panel: the split itself is the dark surface, and the editor and terminal draw no card of their own.
+    expect(en).toMatch(/data-slot="work-split"[^>]*bg-code-panel/);
+    expect(en).toMatch(/aria-label="Terminal"[^>]*border-t border-code-sep/);
+    expect(en).not.toMatch(/aria-label="(Editor|Terminal)"[^>]*bg-card/);
+    // Neon: a keyword pink, a string mint, both glowing; a comment grey italic.
+    expect(en).toMatch(/<span class="[^"]*text-code-pink[^"]*text-glow[^"]*">export<\/span>/);
+    expect(en).toMatch(/<span class="[^"]*text-code-mint[^"]*text-glow[^"]*">&quot;Nothing to do yet&quot;<\/span>/);
+    expect(en).toMatch(/<span class="[^"]*text-code-mute[^"]*italic[^"]*">\/\/ labels<\/span>/);
+    // Diff bands: added on the green band with +, removed on the red band struck through with − (U+2212), plain text.
+    expect(en).toMatch(/data-line="add"[^>]*bg-code-add[\s\S]*?>\+</);
+    expect(en).toMatch(/data-line="del"[^>]*bg-code-del[^>]*>[\s\S]*?>\u2212<[\s\S]*?line-through[^>]*>export const empty = &quot;No tasks yet&quot;;</);
+    // TERMINAL in small caps; a row per command with its status dot and duration.
+    expect(en).toMatch(/aria-label="Terminal"[\s\S]*?uppercase[^>]*>[\s\S]*?Terminal/);
+    expect(en).toMatch(/data-slot="term-row" data-status="ok"[\s\S]*?bun test[\s\S]*?2,100 ms/);
+    expect(en).toMatch(/data-slot="term-row" data-status="fail"[\s\S]*?bun run lint[\s\S]*?exit 1/);
   });
 
   it("a file without a patch says so with its name; nothing yet says when it fills", () => {
