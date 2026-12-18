@@ -378,7 +378,7 @@ export class Engine {
       const counts = Object.fromEntries(SEVERITIES.map((l) => [l, sec.filter((x) => x.level === l).length])) as Record<(typeof SEVERITIES)[number], number>;
       const open = sec.filter((x) => x.level !== "Low");
       if (open.length) s.findings = open.map((x) => `Security ${x.level}: ${x.title}${x.file ? ` (${x.file})` : ""}. ${x.advice}`);
-      s.run = securityResult(r, counts, now, meter, this.o.policy);
+      s.run = securityResult(r, counts, now, meter, this.o.policy, sec);
     } else if (actor === "Builder") {
       // Triage layer 2 (PRD §5.2): a light change that touches a high-risk path or is too big moves up to the full path.
       const why = rerouteReason(r, g.files, g.lines, this.o.highRiskPaths ?? cfg.highRiskPaths, this.o.policy);

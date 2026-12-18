@@ -99,6 +99,9 @@ describe("engine: the eight agents (PRD 4.5)", () => {
     const evs = await events(engine, r.id);
     expect(started(evs)).toEqual(["Planner", "Builder", "Security", "Builder", "Security", "QA"]);
     expect(evs.filter((x) => x.security).map((x) => x.security!.returned)).toEqual([true, false]);
+    // PRD 0.62: each review's findings ride on its event in words, so See the work shows them.
+    expect(evs.filter((x) => x.security).map((x) => x.findings?.map((f) => f.level))).toEqual([["Medium", "Low"], ["Low"]]);
+    expect(evs.find((x) => x.security)!.findings![0]!.title.length).toBeGreaterThan(0);
     expect([...new Set(evs.map((x) => x.title))].filter((t) => !parseTitle(t))).toEqual([]);
     expect(evs.some((x) => x.handoff?.from === "Security" && x.handoff.to === "Builder" && x.handoff.artifacts[0]?.path === ".aidlc/runs/1/security-review.md")).toBe(true);
   });

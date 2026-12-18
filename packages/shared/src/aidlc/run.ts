@@ -9,6 +9,7 @@ import { ACTOR_NAMES } from "./names";
  * rework 2, replan 1); past them the run is parked and a person decides. Nothing ever approves itself (fail closed).
  */
 
+import { findingList, type Finding } from "./findings";
 import { STAGES, type Stage } from "./stages";
 export { STAGES, type Stage };
 export type Role = "Owner" | "Approver" | "Admin";
@@ -68,7 +69,7 @@ export const isSoloRun = (r: { policyVersion: string }): boolean => /\+solo(\+|$
 export const POLICY: Policy = { version: "sim-policy-2", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, lightMaxFiles: 3, lightMaxLines: 100 };
 
 /** `version`: what a person decided on (Goal Baseline version or commit, NFR-04). `directed`: a person's direction that shapes the code (out of the G2 pool). */
-export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount }
+export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount; findings?: Finding[] }
 /**
  * Why an agent is or is not on a run (PRD §4.5.3 point 2), as a code the web words: `fullPath`, `lightPath`, `everyRun`,
  * `uiTasks` and `noUiTasks` (tasks.md read after the System Analyst), `awaitsTasks` (not read yet), `highRiskPath` and
@@ -737,14 +738,15 @@ function sentBack<R extends RunState>(failed: R, at: number, p: Policy, rework: 
  * The Security Engineer's review (PRD §4.5.2), after green CI and before QA: findings Medium and up go back to the Software
  * Engineer and count as a rework, like a QA FAIL; Low findings are notes for G2 and QA goes on. Never an approval.
  */
-export function securityResult<R extends RunState>(r: R, counts: Record<Severity, number>, at: number, m: Meter, p: Policy = POLICY): R {
+/** `list`: the findings in words (PRD 0.62), carried on the event redacted and capped so See the work can show them. */
+export function securityResult<R extends RunState>(r: R, counts: Record<Severity, number>, at: number, m: Meter, p: Policy = POLICY, list?: readonly Finding[]): R {
   if (!only(r, "qa") || turnOf(r) !== "Security") return r;
   const c = { Low: counts.Low, Medium: counts.Medium, High: counts.High, Critical: counts.Critical };
   const returned = c.Medium + c.High + c.Critical > 0;
   const found = SEVERITIES.map((s) => `${c[s]} ${s}`).join(", ");
   const e = ev("Security", returned ? "Security review: work sent back" : "Security review: no blocking finding",
     `Findings: ${found}. ${returned ? "Medium and up go back to the Software Engineer and count as a rework." : c.Low ? "Low findings are notes for G2." : "Nothing to fix."} Cost ${usd(m.cost)}.`,
-    at, { ...m, security: { counts: c, returned } });
+    at, { ...m, security: { counts: c, returned }, ...(list ? { findings: findingList(list) } : {}) });
   if (!returned) return add({ ...r, turn: "QA" }, e);
   return sentBack(add(r, e), at, p, "The Builder fixes the code from the Security Engineer's findings.",
     `The Security Engineer's findings were still open after ${p.rework} reworks${r.triage?.path === "full" ? ` and ${p.replan} replan` : ""}.`);

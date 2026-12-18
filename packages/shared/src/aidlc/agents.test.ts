@@ -73,6 +73,14 @@ describe("the eight agents (PRD 4.5)", () => {
     expect(used.log.at(-1)?.text).toMatch(/Security Engineer's findings were still open/);
   });
 
+  it("PRD 0.62: the Security event carries its findings in words, redacted, and they survive the log", () => {
+    const list = [{ level: "Low" as const, title: "Formula in a cell", file: "src/csv.ts", advice: "Prefix a quote; secret=JBSWY3DPEHPK3PXP" }];
+    const sec = toEvents(securityResult(atSecurity(), { ...NONE, Low: 1 }, 6, M, undefined, list)).find((e) => e.security)!;
+    expect(sec.findings?.[0]).toMatchObject({ level: "Low", title: "Formula in a cell", file: "src/csv.ts" });
+    expect(sec.findings?.[0]?.advice).not.toContain("JBSWY3DPEHPK3PXP");
+    expect(parseEvent(JSON.parse(JSON.stringify(sec)))?.findings).toEqual(sec.findings);
+  });
+
   it("the UI/UX Designer's trigger reads task lines only", () => {
     expect(hasScreenTask("# Tasks\n\n- [ ] T1 show the farewell on the page\n")).toBe(true);
     expect(hasScreenTask("# Tasks\n\n- [ ] T1 farewell(name)\n")).toBe(false);
@@ -85,6 +93,7 @@ describe("the eight agents (PRD 4.5)", () => {
     expect(parseEvent(JSON.parse(JSON.stringify(list)))).toEqual(list);
     const sec = evs.find((e) => e.security)!;
     expect(parseEvent(JSON.parse(JSON.stringify(sec)))?.security?.counts.Low).toBe(1);
+    expect(sec.findings).toBeUndefined();
     expect(parseEvent({ ...list, roster: [{ agent: "Intern", assigned: true, reason: "fullPath" }] })).toBeNull();
     const hand = makeEvent({ run: 1, seq: 9, at: 1, actor: "Orchestrator", kind: "step", title: "Handoff", text: "", policyVersion: "p", handoff: { from: "Planner", to: "Architect", artifacts: [{ path: "a.md", version: "f".repeat(64) }] } });
     expect(parseEvent(JSON.parse(JSON.stringify(hand)))).toEqual(hand);

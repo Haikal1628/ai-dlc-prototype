@@ -27,8 +27,8 @@ const DESK_ACTOR: Record<string, Actor> = { owner: "Owner", planner: "Planner", 
 export const deskActor = (desk: string): Actor | null => DESK_ACTOR[desk] ?? null;
 
 /** The agents whose See the work view is the coding view (PRD 12.11), read from the URL's `work`; anything else is none. */
-/** The agents with a See the work view: the code views, then the document view (PRD 0.61). */
-const WORK_ACTORS = ["Builder", "TestAutomation", "Planner", "BusinessAnalyst", "Architect", "Designer"] as const;
+/** The agents with a See the work view: the code views, the document view (PRD 0.61), then the security review (0.62). */
+const WORK_ACTORS = ["Builder", "TestAutomation", "Planner", "BusinessAnalyst", "Architect", "Designer", "Security"] as const;
 export type WorkActor = (typeof WORK_ACTORS)[number];
 export const workActor = (x: string | null): WorkActor | null => (WORK_ACTORS as readonly string[]).includes(x ?? "") ? (x as WorkActor) : null;
 

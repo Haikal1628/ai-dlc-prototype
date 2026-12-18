@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState } from "react";
 import type { PlainStepKey, PlainStepState } from "@starterkit/shared/aidlc/plain";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { Actor, Limit } from "@starterkit/shared/aidlc/run";
@@ -11,10 +11,12 @@ import { CodeIcon, CommandsIcon, FileIcon, LockIcon, RefreshIcon, TimeIcon } fro
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
 import { RoleAvatar } from "./role-avatar";
+import { Lines } from "./diff-lines";
+import { SecurityColumns } from "./security-view";
 import { DocColumns, type WorkReading } from "./doc-view";
 import { isDocRole } from "../doc-model";
 import { titleWords } from "../localize";
-import { PRACTICE_NAME, PRACTICE_PATCH, patchLines, plainHeadline, workCommands, workFiles, workStatus, workSummary, workTasks, type PatchLine, type WorkFile, type WorkSummary, type WorkTasks } from "../work-model";
+import { PRACTICE_NAME, PRACTICE_PATCH, patchLines, plainHeadline, workCommands, workFiles, workStatus, workSummary, workTasks, type WorkFile, type WorkSummary, type WorkTasks } from "../work-model";
 
 /** The Summary only sentence, in the viewer's language; the step title in plain words. */
 function sentence(t: T, role: string, s: WorkSummary | null): string {
@@ -29,8 +31,6 @@ import { agoText } from "./status-line";
 
 const PRACTICE_FILE: WorkFile = { file: PRACTICE_NAME, patch: PRACTICE_PATCH, change: null, locked: false, at: 0, practice: true };
 const usd = (n: number) => "$" + formatMinor(BigInt(Math.round(n * 100)), 2);
-/** Changed lines reveal in order, `--stagger` apart, at most 20 steps (motion rule: no stagger past 20 siblings). */
-const STEPS_MAX = 19;
 
 type Props = {
   actor: Actor; events: readonly RunEvent[]; steps: readonly { key: PlainStepKey; state: PlainStepState }[];
@@ -87,7 +87,8 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
       <WorkRail steps={steps} />
       {summary ? (
         <p data-slot="work-summary" className="rounded-lg bg-card p-6 text-title-3 text-fg shadow-xs">{sentence(t, name, said)}</p>
-      ) : docView ? <DocColumns actor={actor} events={events} live={live} reading={reading ?? { title: "", requester: null, question: null, waitingFor: [] }} /> : <>
+      ) : actor === "Security" ? <SecurityColumns events={events} live={live} />
+      : docView ? <DocColumns actor={actor} events={events} live={live} reading={reading ?? { title: "", requester: null, question: null, waitingFor: [] }} /> : <>
       <div className="grid min-h-0 grid-cols-[16rem_minmax(0,1fr)] gap-4">
         <aside className="grid content-start gap-5 rounded-lg bg-card p-4 shadow-xs">
           <section className="grid gap-2">
@@ -115,7 +116,7 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
           {status && <span className="text-body-sm text-fg-2">{t("work.cost", { usd: usd(status.cost) })}</span>}
           {!docView && <span className="text-body-sm text-fg-2">{t("work.tries", limits.rework)}</span>}
         </MetaRow>
-        {!summary && !docView && open?.patch && (
+        {!summary && !docView && actor !== "Security" && open?.patch && (
           <button type="button" onClick={() => setReplay((n) => n + 1)}
             className="inline-flex items-center gap-1.5 rounded-full bg-tray px-3 py-1.5 text-body-sm text-fg hover:bg-inset focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
             <Icon icon={RefreshIcon} size={16} className="size-4 text-fg-3" />{t("work.replay")}
@@ -207,34 +208,6 @@ function Editor({ file, tabs, onPick, replay }: { file: WorkFile | null; tabs: r
           : <Lines key={`${file.file}:${file.at}:${replay}`} lines={lines} lineWord={(n) => t("work.line", { n })} />}
       {file?.patch && !file.practice && <p className="px-4 py-2 text-right text-caption text-fg-3">{t("work.editor.anim")}</p>}
     </section>
-  );
-}
-
-const LINE_TONE: Record<PatchLine["kind"], string> = {
-  add: "bg-diff-add", del: "bg-diff-del", ctx: "", hunk: "text-fg-3", note: "text-fg-3 italic",
-};
-const MARK: Record<PatchLine["kind"], string> = { add: "+", del: "-", ctx: " ", hunk: "", note: "" };
-
-/** The diff, one row per line: the new (or old) line number, the +/- mark and the text, revealed in order. */
-function Lines({ lines, lineWord }: { lines: readonly PatchLine[]; lineWord: (n: number) => string }) {
-  let step = 0;
-  return (
-    <ol className="scroll-quiet min-h-0 overflow-auto py-2 font-mono text-body-sm">
-      {lines.map((l, i) => {
-        const changed = l.kind === "add" || l.kind === "del";
-        const style = changed ? ({ animationDelay: `calc(var(--stagger) * ${Math.min(step++, STEPS_MAX)})` } as CSSProperties) : undefined;
-        const n = l.kind === "add" ? l.new : l.kind === "del" ? l.old : l.kind === "ctx" ? l.new : null;
-        // A hunk header is a quiet separator naming where the change starts, never the raw "@@ … @@".
-        if (l.kind === "hunk") return <li key={i} data-line="hunk" className={cn("px-2 py-1 font-sans text-caption text-fg-3", i > 0 && "mt-2 border-t border-line")}><span className="pl-16">{lineWord(l.at)}</span></li>;
-        return (
-          <li key={i} data-line={l.kind} style={style} className={cn("grid grid-cols-[3rem_1rem_minmax(0,1fr)] px-2", LINE_TONE[l.kind], changed && "animate-reveal-in")}>
-            <span className="pr-2 text-right text-fg-3 tabular select-none">{n ?? ""}</span>
-            <span aria-hidden="true" className={cn("select-none", l.kind === "add" ? "text-diff-add-ink" : "text-diff-del-ink")}>{MARK[l.kind]}</span>
-            <span className="whitespace-pre-wrap break-all text-fg">{l.text}</span>
-          </li>
-        );
-      })}
-    </ol>
   );
 }
 
