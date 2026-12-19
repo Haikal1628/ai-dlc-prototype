@@ -43,7 +43,7 @@ apa yang dikerjakan sesi web sesudahnya supaya integrasinya tinggal sambung.
 
 | Urutan | Butir | Ukuran | Kenapa urutan ini |
 | --- | --- | --- | --- |
-| 1 | A1 sampai A6 (rapikan, batas, dan enam agent) | Kecil, sehari | Murah, langsung terasa, tidak menunggu siapa pun |
+| 1 | A1 sampai A7 (rapikan, batas, enam agent, antrean CLI) | Kecil, sehari | Murah, langsung terasa, tidak menunggu siapa pun |
 | 2 | B1 sinkron sebelum merge dan kunci merge | Sedang | Mencegah `main` rusak saat dua run lolos sendiri-sendiri |
 | 3 | B2 G3, deploy, rollback | Besar | Kontrak sudah ada; web menunggu tahap baru |
 | 4 | B3 Parts dan folder kerja per run | Besar | Membuka run paralel dalam satu project |
@@ -111,6 +111,15 @@ apa yang dikerjakan sesi web sesudahnya supaya integrasinya tinggal sambung.
   terbaca (aturan 0.2). Software Engineer tidak berubah sama sekali.
 - **Selesai bila:** tes dengan agent tiruan menunjukkan jalur penuh tanpa kedua langkah itu, dan tes terkunci tetap
   dicek tidak berubah sampai QA. Web menyesuaikan jaring, Stepper, dan Kantor 3D sendiri.
+
+### A7. Antrean run di CLI engine mengikuti keputusan 14
+
+- **Kenapa:** worker aplikasi sudah memakai aturan antrean sendiri (`apps/api/src/modules/aidlc/rules.ts`, commit `f8c6fe8`):
+  satu run berjalan per project, antrean maksimal 5, 2 slot langkah agent dan 1 slot CI untuk seluruh aplikasi. CLI engine
+  masih memakai `DEFAULT_RUN_CAP = 3` di `fleet.ts`.
+- **Ubah:** samakan angka di `fleet.ts` dengan `rules.ts` (per project 1, antrean 5, langkah agent 2, CI 1).
+- **Selesai bila:** tes fleet dengan agent tiruan membuktikan run kedua di project yang sama menunggu sampai run pertama
+  selesai, dan antrean keenam ditolak.
 
 ## B. Kontrak sudah ada, tinggal dibangun
 
