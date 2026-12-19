@@ -131,16 +131,8 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, r
   // The bubble's box exists only once the scene is on screen: hand it to the scene then.
   useEffect(() => { if (mode === "scene") office.current?.follow(bubbleEl.current); }, [mode]);
 
-  // Esc leaves a desk's POV, a person's panel or the cinematic, back to the top view (§12.12.6).
-  const away = panel !== null || following || atDash;
-  const backRef = useRef(back);
-  useEffect(() => { backRef.current = back; });
-  useEffect(() => {
-    if (!away) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); backRef.current(); } };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [away]);
+  // Esc belongs to the office's screen (PRD 0.90): it closes the office back to 2D. A desk's POV, a panel, the cinematic
+  // and the wall screen each return to the top view by their own button.
 
   const note = mode === "still" ? t("office.still") : mode === "noWebgl" ? t("office.noWebgl") : mode === "failed" ? t("office.failed") : null;
   const present = OFFICE_WHO.filter((w) => scene.who[w].place !== "out");
@@ -157,22 +149,22 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, r
     if (at) el.style.transform = `translate(${at.x}px, ${at.y}px)`;
   });
   return (
-    <section data-slot="office" data-mode={mode} aria-labelledby="office-stage" className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 id="office-stage" className="m-0 text-title-3 text-fg">{t(`office.stage.${scene.stage}`)}</h3>
+    <section data-slot="office" data-mode={mode} aria-labelledby="office-stage" className="relative size-full overflow-hidden bg-tray">
+      <div className="absolute inset-x-0 top-0 z-10 flex flex-wrap items-center justify-between gap-3 p-4">
+        <h3 id="office-stage" className="m-0 rounded-md border border-line bg-card px-3 py-1.5 text-title-3 text-fg shadow-overlay">{t(`office.stage.${scene.stage}`)}</h3>
         <div className="flex flex-wrap items-center gap-2">
           {live && <>
             <Button type="button" variant="secondary" onClick={() => step(-1)} data-slot="office-desk-prev"><Icon icon={ChevronLeftIcon} />{t("office.deskPrev")}</Button>
             <Button type="button" variant="secondary" onClick={() => step(1)} data-slot="office-desk-next">{t("office.deskNext")}<Icon icon={ChevronRightIcon} /></Button>
           </>}
-          <Button type="button" variant="secondary" onClick={onClose} data-slot="office-close">
+          <Button type="button" variant="secondary" onClick={onClose} data-slot="office-close" className="shadow-overlay">
             <Icon icon={ArrowLeftIcon} />{t("office.close")}
           </Button>
         </div>
       </div>
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_16rem]">
-        <div className="relative self-start overflow-hidden rounded-lg border border-line bg-tray">
-          <div ref={host} data-slot="office-canvas" aria-hidden="true" className={cn("aspect-[36/21.5] w-full", mode !== "scene" && mode !== "loading" && "hidden")} />
+      <div className="absolute inset-0">
+        <div className="absolute inset-0">
+          <div ref={host} data-slot="office-canvas" aria-hidden="true" className={cn("size-full", mode !== "scene" && mode !== "loading" && "hidden")} />
           {live && (
             <div ref={bubbleEl} data-slot="office-bubble" aria-hidden="true" className="pointer-events-none invisible absolute top-0 left-0 pb-2">
               {bubble && <SpeechBubble key={bubble.key} who={bubble.who} name={deskRole(t, { role: OFFICE_ROLE[bubble.who] })} text={bubble.text} />}
@@ -184,13 +176,13 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, r
             </div>
           )}
           {live && following && (
-            <div data-slot="office-following" className="absolute top-3 right-3 flex items-center gap-2 rounded-md border border-line bg-card py-1 pr-1 pl-3 shadow-overlay">
+            <div data-slot="office-following" className="absolute top-20 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-md border border-line bg-card py-1 pr-1 pl-3 shadow-overlay">
               <span className="text-body-sm text-fg">{t("office.following")}</span>
               <Button type="button" size="sm" variant="secondary" onClick={back}>{t("office.skip")}<Icon icon={ArrowRightIcon} /></Button>
             </div>
           )}
           {live && atDash && (
-            <div data-slot="office-dash-back" className="absolute top-3 left-3">
+            <div data-slot="office-dash-back" className="absolute top-20 left-4">
               <DashBack onBack={back} />
             </div>
           )}
@@ -203,13 +195,14 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, r
               onReplay={panel === "owner" && scene.who.owner.place === "table" ? () => office.current?.replay() : undefined} />
           )}
           {mode !== "scene" && (
-            <div className={mode === "loading" ? "absolute inset-0 grid place-items-center p-4" : "p-4"}>
+            <div className="absolute inset-0 grid place-items-center px-80 py-24">
               <OfficeStill scene={scene} className={mode === "loading" ? "opacity-60" : undefined} />
             </div>
           )}
-          {mode === "loading" && <p role="status" className="absolute bottom-3 left-3 m-0 text-caption text-fg-3">{t("office.loading")}</p>}
+          {mode === "loading" && <p role="status" className="absolute top-20 left-4 m-0 rounded-md bg-card px-3 py-1.5 text-caption text-fg-3 shadow-overlay">{t("office.loading")}</p>}
         </div>
-        <aside aria-labelledby="office-roster" className="grid content-start gap-2">
+        <div className="pointer-events-none absolute top-20 right-4 bottom-20 z-10 flex items-start">
+        <aside aria-labelledby="office-roster" className="scroll-quiet pointer-events-auto grid max-h-full w-72 content-start gap-2 overflow-y-auto rounded-lg border border-line bg-card p-3 shadow-overlay">
           <h4 id="office-roster" className="m-0 text-label text-fg">{t("office.roster")}</h4>
           <ul className="m-0 grid list-none gap-1.5 p-0">
             {present.map((w) => {
@@ -247,9 +240,12 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, r
             {t(`office.ci.${scene.ci}`)}
           </p>
         </aside>
+        </div>
       </div>
-      {note && <p className="m-0 text-body-sm text-fg-3" data-slot="office-note">{note}</p>}
-      <p className="m-0 border-l-2 border-progress-ink pl-3 text-body text-fg" aria-live="polite"><span className="font-medium">{t("net.now")}</span> · {narration}</p>
+      <div className="absolute right-80 bottom-4 left-4 z-10 grid justify-items-start gap-2">
+        {note && <p className="m-0 rounded-md bg-card px-3 py-1.5 text-body-sm text-fg-3 shadow-overlay" data-slot="office-note">{note}</p>}
+        <p className="m-0 rounded-md border-l-2 border-progress-ink bg-card px-3 py-2 text-body text-fg shadow-overlay" aria-live="polite"><span className="font-medium">{t("net.now")}</span> · {narration}</p>
+      </div>
     </section>
   );
 }
@@ -290,7 +286,7 @@ function DeskPanel({ who, title, lines, said, turn, onBack, onSeeWork, onOpenDec
   useEffect(() => { first.current?.focus(); }, [who]);
   return (
     <div role="region" aria-labelledby="office-panel-title" data-slot="office-panel" data-who={who}
-      className="absolute bottom-3 left-3 grid w-80 gap-2 rounded-lg border border-line bg-card p-3 shadow-overlay">
+      className="absolute bottom-20 left-4 grid w-80 gap-2 rounded-lg border border-line bg-card p-3 shadow-overlay">
       <div className="flex items-start justify-between gap-2">
         <h4 id="office-panel-title" className="m-0 flex items-center gap-1.5 text-label text-fg"><span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", ROLE_DOT[who])} />{title}</h4>
         <Button ref={first} type="button" size="sm" variant="ghost" onClick={onBack} aria-label={t("office.back")}><Icon icon={CloseIcon} /></Button>
