@@ -3,7 +3,7 @@
 // row's lock, saves the record and its events, and queues aidlc.advance for the worker (Option A).
 import { beforeEach, describe, expect, it } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { APPLYING_PROBLEM, buildReady, ciResult, decideG1, effectApplied, intakeDone, planReady, qaResult, triaged, withBaseline, withReviewSha, type RunState } from "@starterkit/shared/aidlc/run";
+import { APPLYING_PROBLEM, buildReady, ciResult, decideG1, effectApplied, intakeDone, planReady, qaResult, triaged, withBaseline, withReviewSha, type RunState, withEvidence } from "@starterkit/shared/aidlc/run";
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { call } from "../../../../../test/helpers/app";
 import { boss, QUEUES } from "../../../../kernel/jobs";
@@ -235,6 +235,15 @@ describe("followed_recommendation: the server works it out, the browser cannot c
     expect((await decide("owen", g1, { gate: "g1", choice: "approve", reason: "", version: BASELINE })).status).toBe(200);
     expect((await decide("owen", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
     expect([await followed(g1), await followed(g2)]).toEqual([null, null]);
+  });
+  it("Q7: G2 with its checks, as the card shows them: approve follows the recommendation when every check passed, rework does not", async () => {
+    const ok = { ci: { green: true, round: 1 }, qa: { verdict: "PASS" as const, criteria: [{ criterion: "CSV downloads", met: true, evidence: "test" }] }, lockedUnchanged: true,
+      configUnchanged: true, safety: { killSwitchOff: true, security: "passed" as const }, files: [{ path: "src/report.ts", added: 4, removed: 1 }], risk: "Low" as const };
+    const withChecks = (r: RunState) => withEvidence(verified(r), ok);
+    const a = await place(1, withChecks), b = await place(2, withChecks);
+    expect((await decide("owen", a, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
+    expect((await decide("owen", b, { gate: "g2", choice: "rework", reason: "The header row is missing.", sha: SHA })).status).toBe(200);
+    expect([await followed(a), await followed(b)]).toEqual([true, false]);
   });
   it("a body that claims it is 400 and writes nothing", async () => {
     const id = await place(1, parkedCi);

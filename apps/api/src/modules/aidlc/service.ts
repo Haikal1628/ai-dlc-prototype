@@ -10,6 +10,7 @@ import { projectFrom } from "@starterkit/shared/aidlc/space-roles";
 import { homeSummary, type HomeRun } from "@starterkit/shared/aidlc/home";
 import { DECISION_KINDS, STATUS_STAGES, decisionWaits, listRun, requestStatus, type DecisionWait, type ListProject, type RequestStatus } from "@starterkit/shared/aidlc/lists";
 import { capsOf } from "@starterkit/shared/aidlc/caps";
+import { g2Checks } from "@starterkit/shared/aidlc/evidence";
 import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { importLog } from "@starterkit/shared/aidlc/recorded";
 import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/aidlc/store";
@@ -375,7 +376,9 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     if (problem) throw new ApiError("invalid_state", words(problem));
     // What the card showed, worked out again from the run as it stood before the decision (decision 24); the G2 checks
     // are not on the run yet, so G2 has none (fail closed).
-    const recommended = recommend({ gate: b.gate, run: rec.run, checks: null, policy: policyOf(x) })?.choice ?? null;
+    // G2's checks as the card shows them (web g2-model): the last logged evidence, else none, so no recommendation (Q7).
+    const evidence = b.gate === "g2" ? rec.run.log.findLast((e) => e.evidence)?.evidence : undefined;
+    const recommended = recommend({ gate: b.gate, run: rec.run, checks: evidence ? g2Checks(evidence) : null, policy: policyOf(x) })?.choice ?? null;
     const run = apply(rec.run, v, b, now, policyOf(x));
     if (!run) throw new ApiError("invalid_state", "The run's rules refuse this decision now. Reload the run and decide again.");
     const out = recordWith(rec, run);
