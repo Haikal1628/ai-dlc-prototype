@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { createContext, useContext, useId, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { dialogWords } from "./dialog-words";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Field } from "@starterkit/ui/ds";
@@ -14,6 +15,19 @@ import { useT } from "./i18n/lang";
 import { killRow, stopLines } from "./top-bar-model";
 import { useBar } from "./top-bar";
 import { useAidlcKill } from "./use-aidlc-kill";
+
+/** The slider loads with the dialog, never with the shell (bundle budget, DEC-067). */
+const LazySlide = dynamic(() => import("@starterkit/ui/ds/slide-to-confirm").then((m) => m.SlideToConfirm), { ssr: false });
+type SlideWords = { label: string; locked: boolean; ready: string; sliding: string; lockedText: string; pendingText: string };
+const SlideWordsContext = createContext<SlideWords | null>(null);
+/**
+ * The kill dialog's only way to stop (PRD 0.91): press the knob and slide it to the end. A component at module level, so
+ * the dialog keeps one slider across renders; its words and lock come from the row through context.
+ */
+function KillSlide({ confirm }: { confirm: () => Promise<void>; busy: boolean }) {
+  const w = useContext(SlideWordsContext)!;
+  return <LazySlide {...w} onConfirm={confirm} />;
+}
 
 const ROW = "flex h-9 items-center justify-center gap-3 rounded-lg px-2.5 text-body transition-colors duration-(--dur-fast) xl:justify-start xl:px-3.5";
 
@@ -71,11 +85,15 @@ export function KillRow() {
         <span className="hidden min-w-0 flex-1 truncate text-left xl:inline">{label}</span>
       </button>
       {open && (
+        <SlideWordsContext.Provider value={{
+          label: row.scope === "all" ? t(row.every ? "side.kill.slideAll" : "side.kill.slideMine") : t("side.kill.slideOne", { name }),
+          locked: !reason.trim(), ready: t("side.kill.slide"), sliding: t("side.kill.sliding"), lockedText: t("side.kill.reasonFirst"), pendingText: t("side.kill.stopping"),
+        }}>
         <LazyConfirmActionDialog {...dialogWords(t)} open onOpenChange={(o) => { setOpen(o); if (!o) setReason(""); }} auditFields={false} reasons={[]} destructive
           title={row.scope === "all" ? t(row.every ? "side.kill.titleAll" : "side.kill.titleMine") : t("side.kill.titleOne", { name })}
           description={t("side.kill.desc")}
           impact={[row.running === 0 ? t("side.kill.impactNone") : row.running === 1 ? t("side.kill.impactOne") : t("side.kill.impact", { n: row.running })]}
-          actionLabel={t("side.kill.stop")}
+          actionLabel={t("side.kill.stop")} slide={KillSlide} slideNote={t("side.kill.keys")}
           extra={(
             <Field id={`${id}-reason`} label={t("side.kill.reason")} required>
               <Input ref={field} id={`${id}-reason`} value={reason} maxLength={500} autoComplete="off" onChange={(e) => setReason(e.target.value)} />
@@ -86,6 +104,7 @@ export function KillRow() {
             await run(live, true, reason.trim());
             setReason("");
           }} />
+        </SlideWordsContext.Provider>
       )}
     </>
   );

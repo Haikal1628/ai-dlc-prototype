@@ -129,6 +129,13 @@
   --shadow-xs: var(--shadow-xs);
   --shadow-sm: var(--shadow-sm);
   --shadow-overlay: var(--shadow-overlay);
+  --shadow-slide-track: var(--shadow-slide-track);
+  --shadow-slide-fill: var(--shadow-slide-fill);
+  --shadow-slide-knob: var(--shadow-slide-knob);
+  --shadow-slide-knob-held: var(--shadow-slide-knob-held);
+  --shadow-slide-knob-off: var(--shadow-slide-knob-off);
+  --shadow-slide-knob-done: var(--shadow-slide-knob-done);
+  --drop-shadow-slide-icon: var(--drop-shadow-slide-icon);
 
   /* rhythm (spec §2.2): gap-section, p-tray, gap-gutter (--gap-grid), … */
   --spacing-bar: 4.5rem; /* decision 33: the top bar's 72 px row (xl), where the AI-DLC shell lifts the page title */

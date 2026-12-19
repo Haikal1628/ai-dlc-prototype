@@ -4,6 +4,7 @@ import {
   ActionCard, ActionMenu, Avatar, DropZone, FieldList, FormatExample, Inspector, InspectorSection, SwitchRow, ToggleChips, AvatarStack, BlockedButton, Breadcrumb, CategoryChip, Checkbox, ConfirmActionDialog, CountBadge, EmptyState, ErrorState, Field, PasswordChecks,
   EditorRow, Kbd, LiveCountBadge, StatusGlyph, Meter, NavigationPreview, PageZone, Panel, RouteTabs, SecretOnceDialog, Spec, StatusChip, StepItem, Stepper, TickMeter, LimitCounter, ApprovalProgress, type IndicatorStep,
 } from "@starterkit/ui/ds";
+import { SlideToConfirm } from "@starterkit/ui/ds/slide-to-confirm";
 import { HEALTH, type Health, toStatusTone } from "@starterkit/ui/lib/status";
 import { Reveal } from "@starterkit/ui/motion";
 import { Badge } from "@starterkit/ui/ui/badge";
@@ -167,6 +168,10 @@ export function ComponentsSections() {
             </Panel>
           </PageZone>
         </div>
+        <Panel title="Slide to confirm" className="col-span-12 md:col-span-6"
+          description="For an action that takes a deliberate gesture (the AI-DLC kill switch): press the knob and slide it to the end. Let go early and it springs back; a click alone does nothing. Keyboard: hold → or press End.">
+          <SlideSample />
+        </Panel>
       </div>
 
       <section id="ds-navigation" className="grid scroll-mt-20 gap-6" aria-label="Navigation patterns">
@@ -280,4 +285,20 @@ function BadgeExamples() {
     </div>)}
     <div className="flex flex-wrap items-center gap-2"><Badge size="sm">Small</Badge><Badge>Medium</Badge><Badge size="lg">Large</Badge><CountBadge>{step + 1}</CountBadge></div>
   </div>;
+}
+
+/** SlideToConfirm (design-system §5.20): locked until a reason is written, then press and slide; the sample only says so. */
+function SlideSample() {
+  const [reason, setReason] = useState("");
+  const [done, setDone] = useState(0);
+  return (
+    <div className="grid gap-3">
+      <Field id="ds-slide-reason" label="Reason shown to everyone" required>
+        <Input id="ds-slide-reason" value={reason} onChange={(e) => setReason(e.target.value)} autoComplete="off" />
+      </Field>
+      <SlideToConfirm label="Slide to stop the sample" ready="Slide to stop" sliding="Keep sliding" locked={!reason.trim()} lockedText="Write a reason first"
+        pendingText="Stopping…" onConfirm={() => new Promise<void>((r) => setTimeout(() => { setDone((n) => n + 1); r(); }, 900))} />
+      <p role="status" className="m-0 text-body-sm text-fg-3">{done ? `Confirmed ${done} ${done === 1 ? "time" : "times"} (preview only).` : "Nothing confirmed yet."}</p>
+    </div>
+  );
 }

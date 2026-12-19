@@ -1,6 +1,7 @@
 "use client";
 
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type ComponentType, type ReactNode, useId, useRef, useState } from "react";
+import { cn } from "../lib/cn";
 import { Icon } from "../ui/icon";
 import { SpinnerIcon } from "../ui/icons";
 import { Button } from "../ui/button";
@@ -37,6 +38,13 @@ type Props = {
    */
   pendingNote?: string;
   onConfirm?: (v: ActionInput, o: { detached: () => boolean }) => Promise<void>;
+  /**
+   * Confirm by sliding instead of pressing (design-system §5.20, the kill switch, PRD 0.91): the action button goes and
+   * this component renders under the fields, given `confirm` (the same checks, pending state and failure as the button)
+   * and whether it runs. `slideNote` sits in the footer beside Cancel (how to do it by keyboard).
+   */
+  slide?: ComponentType<{ confirm: () => Promise<void>; busy: boolean }>;
+  slideNote?: ReactNode;
   /**
    * Where focus goes after closing (opened from a menu item that no longer exists, Radix can't return focus itself).
    * Without one, or when it doesn't `preventDefault()`, focus returns to the control that had it when the dialog opened,
@@ -80,8 +88,14 @@ export function ConfirmActionDialog(p: Props) {
     p.onOpenChange(false);
   }
 
+  const Slide = p.slide;
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    // With a slide, only the slide confirms: Enter in the reason field (implicit submission) must not.
+    if (p.slide) return;
+    await confirm();
+  }
+  async function confirm() {
     if (p.unavailableReason || !p.onConfirm || running.current) return;
     const errs = p.auditFields === false ? validateConfirmText(v, p.confirmText) : validateActionInput(v, { reasons: p.reasons, confirmText: p.confirmText });
     setErrors(errs);
@@ -161,16 +175,20 @@ export function ConfirmActionDialog(p: Props) {
             )}
             {p.unavailableReason && <p className="rounded-md bg-primary-soft px-3 py-2 text-body-sm text-primary-ink">{p.unavailableReason}</p>}
             {busy && p.pendingNote && <p role="status" className="rounded-md bg-primary-soft px-3 py-2 text-body-sm text-primary-ink">{p.pendingNote}</p>}
+            {Slide && <Slide confirm={confirm} busy={busy} />}
             {failure && <p role="alert" className="rounded-md bg-down-soft px-3 py-2 text-body-sm text-down-ink">{failure}</p>}
           </DialogBody>
-          <DialogFooter className="shrink-0">
+          <DialogFooter className={cn("shrink-0", p.slideNote && "items-center")}>
+            {p.slideNote && <span className="mr-auto text-caption text-fg-3">{p.slideNote}</span>}
             {canDetach
               ? <Button type="button" variant="ghost" onClick={detach}>{p.closeLabel ?? "Close"}</Button>
               : <Button type="button" variant="ghost" onClick={close} disabled={busy}>{p.cancelLabel ?? "Cancel"}</Button>}
             {/* pending, not disabled, while the action runs: the button keeps focus (WCAG 2.4.3); submit ignores a second press */}
-            <Button type="submit" variant={p.destructive ? "destructive" : "default"} pending={busy} disabled={!!p.unavailableReason || !p.onConfirm}>
-              {busy && <Icon icon={SpinnerIcon} className="motion-safe:animate-spin" />}{p.actionLabel}
-            </Button>
+            {!p.slide && (
+              <Button type="submit" variant={p.destructive ? "destructive" : "default"} pending={busy} disabled={!!p.unavailableReason || !p.onConfirm}>
+                {busy && <Icon icon={SpinnerIcon} className="motion-safe:animate-spin" />}{p.actionLabel}
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>
