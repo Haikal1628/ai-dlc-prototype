@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AIDLC_SEARCH_MAX, AIDLC_SEARCH_MAX_Q, AIDLC_SEARCH_MIN_Q } from "../aidlc/search";
 import { BLOCK_CODES, STAGES } from "../aidlc/run";
 import { DEFAULT_SLA_HOURS, PATHS_MAX, PATH_MAX_LENGTH, SLA_RANGE } from "../aidlc/settings";
 import { DECISION_KINDS, DECISION_TABS, REQUEST_STATUSES } from "../aidlc/lists";
@@ -366,3 +367,19 @@ export type MatchPartBody = z.infer<typeof MatchPartBody>;
 /** `parts`: how many parts the project has; with none, the check step shows no part line. */
 export const MatchPartDto = z.object({ id: z.string(), name: z.string().nullable(), word: z.string().nullable(), parts: z.int() });
 export type MatchPartDto = z.infer<typeof MatchPartDto>;
+
+/**
+ * Q8 (decision 28): the AI-DLC bar's search across the caller's spaces where they hold aidlc.view; at most
+ * AIDLC_SEARCH_MAX of each kind. A run matches by title words or its number ("12", "#12"); a project by name; a person
+ * (a member with an AI-DLC role) by name, shown with their first role in the most recently active of their projects the
+ * caller sees (ties by name) and how many more.
+ */
+export { AIDLC_SEARCH_MAX };
+export const AidlcSearchQuery = z.object({ q: z.string().trim().min(AIDLC_SEARCH_MIN_Q).max(AIDLC_SEARCH_MAX_Q) });
+export type AidlcSearchQuery = z.infer<typeof AidlcSearchQuery>;
+export const AidlcSearchDto = z.object({
+  runs: z.array(z.object({ id: z.uuid(), number: z.int(), title: z.string(), projectId: z.uuid(), projectName: z.string() })),
+  projects: z.array(z.object({ id: z.uuid(), name: z.string() })),
+  people: z.array(z.object({ id: z.uuid(), name: z.string(), role: projectRole, projectId: z.uuid(), projectName: z.string(), more: z.int() })),
+});
+export type AidlcSearchDto = z.infer<typeof AidlcSearchDto>;

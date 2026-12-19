@@ -1,12 +1,13 @@
 import path from "node:path";
 import { and, count, desc, eq, gte, inArray, isNotNull, max, ne, notInArray, or, sql } from "drizzle-orm";
-import type { AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { AIDLC_SEARCH_MAX } from "@starterkit/shared/aidlc/search";
+import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { projectGap, projectProblem, rolesAt, viewerCode, viewerFor, type Act, type Project as Team } from "@starterkit/shared/aidlc/members";
 import {
   blockCode, blockText, type BlockCode,
   APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideParked, decisionProblem, newRun, runCost, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
-import { projectFrom } from "@starterkit/shared/aidlc/space-roles";
+import { AIDLC_SPACE_ROLES, projectFrom, projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
 import { homeSummary, type HomeRun } from "@starterkit/shared/aidlc/home";
 import { DECISION_KINDS, STATUS_STAGES, decisionWaits, listRun, requestStatus, type DecisionWait, type ListProject, type RequestStatus } from "@starterkit/shared/aidlc/lists";
 import { capsOf } from "@starterkit/shared/aidlc/caps";
@@ -19,7 +20,7 @@ import { isSuperadmin, SUPERADMIN_ROLE } from "@starterkit/shared/permissions";
 import { db, type InTx } from "../../kernel/db";
 import { ApiError, isUniqueViolation, notFound } from "../../kernel/errors";
 import { enqueue, QUEUES } from "../../kernel/jobs";
-import { one, pageQuery, pageRegistry, sortSql } from "../../kernel/pagination";
+import { likeEscape, one, pageQuery, pageRegistry, sortSql } from "../../kernel/pagination";
 import { recordActivity } from "../audit";
 import { currentMutationActor, type Ctx } from "../auth";
 import { fullSpaceAccess, isSpaceArchived, memberships, spaceAccessById, spaceAccessOf, spaceMembers, withSpace } from "../spaces";
@@ -467,6 +468,53 @@ export async function projectPlace(ctx: Ctx, id: string) {
  * Home with the organisation's kill switch (Q4): `orgKill` for the sidebar's row, and while it is on every project reads
  * stopped with the Admin's name and reason (a project's own stop, if any, stays), so the stop line and Held need nothing new.
  */
+/**
+ * Q8 (decision 28): runs, projects and people across the caller's AI-DLC spaces, at most AIDLC_SEARCH_MAX of each, in
+ * one withSpace transaction. A project's activity is its latest run change; a person's project is the most recently
+ * active of theirs the caller sees, ties by name (projects with no run after those with one).
+ */
+export async function searchOf(ctx: Ctx, q: AidlcSearchQuery): Promise<AidlcSearchDto> {
+  const spaceIds = await aidlcSpaces(ctx.user);
+  if (!spaceIds.length) return { runs: [], projects: [], people: [] };
+  const like = `%${likeEscape(q.q)}%`;
+  return withSpace({ spaceIds, userId: ctx.user.id }, async (tx) => {
+    const projects = await tx.select({ id: p.id, spaceId: p.spaceId, name: p.name }).from(p).where(inArray(p.spaceId, spaceIds));
+    if (!projects.length) return { runs: [], projects: [], people: [] };
+    const ids = projects.map((x) => x.id);
+    const [active, runs, members] = await Promise.all([
+      tx.select({ projectId: r.projectId, at: max(r.updatedAt) }).from(r).where(inArray(r.projectId, ids)).groupBy(r.projectId),
+      tx.select({ id: r.id, number: r.number, title: r.title, projectId: r.projectId }).from(r).where(and(inArray(r.projectId, ids), titleSearch(q.q)))
+        .orderBy(desc(r.updatedAt), r.id).limit(AIDLC_SEARCH_MAX),
+      tx.select({ spaceId: spaceMembers.spaceId, userId: spaceMembers.userId, role: spaceMembers.role, name: users.name }).from(spaceMembers)
+        .innerJoin(users, eq(users.id, spaceMembers.userId))
+        .where(and(inArray(spaceMembers.spaceId, spaceIds), eq(users.isActive, true), inArray(spaceMembers.role, Object.keys(AIDLC_SPACE_ROLES)), sql`${users.name} ilike ${like}`))
+        .orderBy(users.name, users.id).limit(SEARCH_MEMBER_ROWS),
+    ]);
+    const at = new Map(active.map((x) => [x.projectId, x.at?.getTime() ?? 0] as const));
+    const ranked = [...projects].sort((x, y) => (at.get(y.id) ?? 0) - (at.get(x.id) ?? 0) || x.name.localeCompare(y.name) || x.id.localeCompare(y.id));
+    const name = new Map(projects.map((x) => [x.id, x.name] as const));
+    const needle = q.q.toLowerCase();
+    const people = new Map<string, { name: string; roles: Map<string, string[]> }>();
+    for (const m of members) {
+      const one = people.get(m.userId) ?? { name: m.name, roles: new Map<string, string[]>() };
+      one.roles.set(m.spaceId, [...(one.roles.get(m.spaceId) ?? []), m.role]);
+      people.set(m.userId, one);
+    }
+    return {
+      runs: runs.map((x) => ({ ...x, projectName: name.get(x.projectId)! })),
+      projects: ranked.filter((x) => x.name.toLowerCase().includes(needle)).slice(0, AIDLC_SEARCH_MAX).map((x) => ({ id: x.id, name: x.name })),
+      people: [...people].flatMap(([id, x]) => {
+        const theirs = ranked.filter((y) => x.roles.has(y.spaceId));
+        const first = theirs[0];
+        const role = first && projectRolesOf(x.roles.get(first.spaceId)!)[0];
+        return first && role ? [{ id, name: x.name, role, projectId: first.id, projectName: first.name, more: theirs.length - 1 }] : [];
+      }).slice(0, AIDLC_SEARCH_MAX),
+    };
+  });
+}
+/** Member rows read for one search: enough for AIDLC_SEARCH_MAX people in many spaces each, never every member. */
+const SEARCH_MEMBER_ROWS = 200;
+
 export async function homeOf(ctx: Ctx, q: AidlcHomeQuery) {
   const [out, orgKill] = await Promise.all([homeOnly(ctx, q), db.transaction((tx) => orgKillDto(tx, ctx.user.roles))]);
   const kill = orgKill.on ? { at: orgKill.at!, byName: orgKill.byName, reason: orgKill.reason ?? "" } : null;

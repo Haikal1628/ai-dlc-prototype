@@ -1,11 +1,11 @@
 import { Elysia } from "elysia";
-import { AidlcAwayBody, AidlcAwayListQuery, AidlcDecisionBody, AidlcDecisionListQuery, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { AidlcAwayBody, AidlcAwayListQuery, AidlcDecisionBody, AidlcDecisionListQuery, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { body, idParam } from "../../kernel/parse";
 import { guard } from "../auth";
 import { aidlcStream } from "./stream";
 import { awayPage, endAway, setAway } from "./away";
 import { matchRequest, partsOf, placePart, retryPartsWrite, saveParts, suggestParts } from "./parts";
-import { orgKillOf, setOrgKill, createProject, decideRun, decisionPage, requestPage, eventPage, homeOf, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, submitRun, updateProject } from "./service";
+import { searchOf, orgKillOf, setOrgKill, createProject, decideRun, decisionPage, requestPage, eventPage, homeOf, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, submitRun, updateProject } from "./service";
 
 /**
  * DEC-066: a space's AI-DLC project, its runs and events. Sending a request and deciding on a run need only `aidlc.view`
@@ -16,6 +16,7 @@ export const aidlcController = () =>
     .use(guard)
     // Home spans the caller's spaces: any live session; homeOf reads only the spaces where they hold aidlc.view.
     .get("/v1/aidlc/home", (c) => homeOf(c.ctx, c.query), { query: AidlcHomeQuery, guard: null })
+    .get("/v1/aidlc/search", (c) => searchOf(c.ctx, c.query), { query: AidlcSearchQuery, guard: null })
     // The Requests and Decisions pages (PRD 12.4) span the caller's spaces the same way.
     .get("/v1/aidlc/requests", (c) => requestPage(c.ctx, c.query), { query: AidlcRequestListQuery, guard: null })
     .get("/v1/aidlc/decisions", (c) => decisionPage(c.ctx, c.query), { query: AidlcDecisionListQuery, guard: null })

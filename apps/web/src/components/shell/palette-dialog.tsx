@@ -6,8 +6,10 @@ import { Command, CommandCount, CommandEmpty, CommandGroup, CommandInput, Comman
 import { Icon } from "@starterkit/ui/ui/icon";
 import { AddIcon, ShortcutsIcon } from "@starterkit/ui/ui/icons";
 import { Dialog, DialogContent, DialogTitle } from "@starterkit/ui/ui/dialog";
-import { useRouter } from "next/navigation";
-import { useRef } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { isActive } from "@/lib/shared/nav";
+import { AidlcSearchGroups } from "./aidlc-search";
 import { useAuth } from "@/lib/client/auth-context";
 import { actionsFor, navFor } from "@/lib/shared/nav";
 import { leaveHeld } from "@/lib/client/use-leave-guard";
@@ -18,6 +20,8 @@ import { NavGlyph } from "./nav-icon";
 import { useNavHref } from "./sidebar";
 
 const PLACEHOLDER = "Search pages";
+/** On /aidlc the palette also finds requests, projects and people (Q8, decision 28). */
+const AIDLC_PLACEHOLDER = "Search requests, projects, people, pages";
 const SEARCH_BUTTON = '[data-shell-header] button[aria-label="Go to a page or task"]';
 
 /**
@@ -33,6 +37,9 @@ const SEARCH_BUTTON = '[data-shell-header] button[aria-label="Go to a page or ta
  */
 export function PaletteDialog({ open, onOpenChange, noSpace }: { open: boolean; onOpenChange: (o: boolean) => void; noSpace: boolean }) {
   const router = useRouter();
+  const aidlc = isActive(usePathname(), "/aidlc");
+  const [text, setText] = useState("");
+  const [selected, setSelected] = useState("");
   const { perms, showcase, starter } = useAuth();
   const reports = useReportNavigation();
   const mappings = useReportNavigation("mapping.view");
@@ -51,18 +58,19 @@ export function PaletteDialog({ open, onOpenChange, noSpace }: { open: boolean; 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent phone="top" showCloseButton={false} className="top-24 translate-y-0 p-0 md:max-w-xl"
-        onOpenAutoFocus={() => { opener.current = activeElement(); leaving.current = false; }}
+        onOpenAutoFocus={() => { opener.current = activeElement(); leaving.current = false; setText(""); }}
         onCloseAutoFocus={(e) => {
           e.preventDefault();
           // Not when the focus is already elsewhere: the shortcut list opened from the palette holds it.
           if (!leaving.current && document.activeElement === document.body) focusBack(opener.current, document, { fallbacks: [SEARCH_BUTTON] });
         }}>
         <DialogTitle className="sr-only">Go to a page or task</DialogTitle>
-        <Command label="Command palette">
-          <CommandInput placeholder={PLACEHOLDER} aria-label={PLACEHOLDER} />
+        <Command label="Command palette" value={selected} onValueChange={setSelected}>
+          <CommandInput placeholder={aidlc ? AIDLC_PLACEHOLDER : PLACEHOLDER} aria-label={aidlc ? AIDLC_PLACEHOLDER : PLACEHOLDER} value={text} onValueChange={setText} />
           <CommandCount />
           <CommandList className="max-md:max-h-[50dvh]">
-            <CommandEmpty>No pages or actions match.</CommandEmpty>
+            {!aidlc && <CommandEmpty>No pages or actions match.</CommandEmpty>}
+            {aidlc && <AidlcSearchGroups text={text} go={go} select={setSelected} />}
             <CommandGroup heading="Pages">
               {/* A submenu's pages follow their item ("Design system / Forms"); a child on the item's own path is the item. Both match the item's `keywords`. */}
               {navFor(perms, noSpace, showcase, reports, mappings, starter).flatMap((s) => s.items).flatMap((n) => [n, ...(n.children ?? []).filter((c) => c.href !== n.href)
