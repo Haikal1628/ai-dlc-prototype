@@ -39,6 +39,12 @@ export const aidlcProjects = pgTable(
     killedBy: uuid("killed_by"),
     killReason: text("kill_reason"),
     /**
+     * Whose turn it is (Q1, PRD keputusan 14): the one run of this project that works now; the others wait in order. Kept
+     * by the worker only, read through `slotHolder` (a run that left its working stages holds nothing). No foreign key: a
+     * stale id is simply nobody's turn.
+     */
+    slotRunId: uuid("slot_run_id"),
+    /**
      * Parts (PRD 0.85): how many times the PO asked "Suggest again" in the current split (at most 5), and the write of
      * the saved parts into the target repository's `.aidlc/project.json` on main by the worker: idle (nothing to write),
      * pending, failed (with the reason in plain words) or written (with the commit).

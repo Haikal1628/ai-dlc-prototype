@@ -21,8 +21,9 @@ import { withSpace } from "../spaces";
 import { notifyCostOverCap } from "./notifications";
 import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
+import { mayWork, nextInQueue, slotHolder, type SlotRun, stepNeeds, working } from "./rules";
 import { engineSettings } from "./rules";
-import { APP_ROOT, reposRoot } from "./service";
+import { APP_ROOT, reposRoot, slotRuns } from "./service";
 import { PgRunStore } from "./store";
 import { partsHandlers } from "./parts";
 
@@ -68,16 +69,85 @@ export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance 
   ...partsHandlers(on),
 });
 
-/** One job: under the run's session lock (one active job per run, past pg-boss too), one step; then the next job. */
+/**
+ * One job: under the run's session lock (one active job per run, past pg-boss too), then its project's (one step at a time
+ * per working copy), its turn (Q1: one run works per project, the others wait in order) and the global limits (2 agent
+ * steps, 1 CI), one step; then the next job. A job that finds a lock taken tries again shortly.
+ */
 export async function advanceRun(on: typeof db, data: unknown, deps: Deps = {}): Promise<Advanced> {
   const { spaceId, runId } = Job.parse(data);
-  const out = await trySessionLock(on.$client, "aidlcRun", runId, () => stepOnce(on, spaceId, runId, deps));
+  const out = await trySessionLock(on.$client, "aidlcRun", runId, () => inTurn(on, spaceId, runId, deps));
+  const later = () => enqueue(QUEUES.aidlcAdvance, { spaceId, runId }, { key: runId, startAfter: new Date(Date.now() + BUSY_RETRY_MS) });
   if (!out.held) {
-    await enqueue(QUEUES.aidlcAdvance, { spaceId, runId }, { key: runId, startAfter: new Date(Date.now() + BUSY_RETRY_MS) });
+    await later();
     return { stepped: false, more: false, why: "Another job is working on this run." };
   }
-  if (out.value.more) await enqueue(QUEUES.aidlcAdvance, { spaceId, runId }, { key: runId });
-  return out.value;
+  const { retry, ...done } = out.value;
+  if (retry) await later();
+  else if (done.more) await enqueue(QUEUES.aidlcAdvance, { spaceId, runId }, { key: runId });
+  return done;
+}
+
+const WAITS = "Another run of this project is working; this one waits its turn.";
+const SLOT_BUSY = { agent: "Two agent steps are already running; this one tries again shortly.", ci: "Another project's checks are running; this one tries again shortly." };
+type Turn = Advanced & { retry?: boolean };
+
+async function inTurn(on: typeof db, spaceId: string, runId: string, deps: Deps): Promise<Turn> {
+  const at = { spaceIds: [spaceId], userId: null };
+  const [row] = await withSpace(at, (tx) => tx.select({ projectId: r.projectId }).from(r).where(eq(r.id, runId)), on);
+  if (!row) return stepOnce(on, spaceId, runId, deps);
+  const projectId = row.projectId;
+  const out = await trySessionLock(on.$client, "aidlcProject", projectId, async (): Promise<Turn> => {
+    const read = () => withSpace(at, async (tx) => {
+      const [x] = await tx.select({ slot: p.slotRunId }).from(p).where(eq(p.id, projectId));
+      const [me] = await tx.select({ number: r.number, record: r.record, source: r.source }).from(r).where(eq(r.id, runId));
+      return { slot: x?.slot ?? null, runs: await slotRuns(tx, projectId), me };
+    }, on);
+    const setSlot = (id: string | null) => withSpace(at, (tx) => tx.update(p).set({ slotRunId: id }).where(eq(p.id, projectId)), on);
+    const before = await read();
+    const me = before.runs.find((x) => x.id === runId);
+    // Ended or recorded: not in the list; stepOnce skips it.
+    if (!me) return stepOnce(on, spaceId, runId, deps);
+    const holder = slotHolder(before.slot, before.runs);
+    if (!mayWork(me, holder, before.runs)) {
+      if (me.queuedAt === null) await logQueued(on, spaceId, projectId, before.me!.number, before.runs.find((x) => x.id === holder)?.number ?? null, deps);
+      return { stepped: false, more: false, why: WAITS };
+    }
+    const run = (before.me!.record as { run: { stage: SlotRun["stage"]; applying?: { kind: string } | null } }).run;
+    const need = stepNeeds(run);
+    const step = async (): Promise<Turn> => {
+      if (working(me) && holder !== me.id) await setSlot(me.id);
+      const done = await stepOnce(on, spaceId, runId, deps);
+      // After the step: a turn nobody holds goes to the first in line, who is woken.
+      const after = await read();
+      if (!slotHolder(after.slot, after.runs)) {
+        if (after.slot) await setSlot(null);
+        const next = nextInQueue(after.runs);
+        if (next && next !== runId) await enqueue(QUEUES.aidlcAdvance, { spaceId, runId: next }, { key: next });
+      }
+      return done;
+    };
+    if (!need) return step();
+    const slots = need === "agent" ? ["0", "1"] : ["ci"];
+    for (const key of slots) {
+      const held = await trySessionLock(on.$client, need === "agent" ? "aidlcAgent" : "aidlcCi", key, step);
+      if (held.held) return held.value;
+    }
+    return { stepped: false, more: false, why: SLOT_BUSY[need], retry: true };
+  });
+  return out.held ? out.value : { stepped: false, more: false, why: "Another run of this project is stepping; this one tries again shortly.", retry: true };
+}
+
+/** The run waits its turn: one "Queued" line in its log (the Home's dots read it), written once, no git touched. */
+async function logQueued(on: typeof db, spaceId: string, projectId: string, number: number, holder: number | null, deps: Deps) {
+  const store = new PgRunStore<CiRun, QaOut>({ spaceId, projectId, on });
+  const rec = await store.load(number);
+  if (!rec) return;
+  const text = holder !== null
+    ? `Waiting for its turn: #${holder} is working in this project. Runs here go one at a time, in the order they came.`
+    : "Waiting for its turn behind earlier requests of this project. Runs here go one at a time, in the order they came.";
+  const out = recordWith(rec, { ...rec.run, log: [...rec.run.log, { actor: "Orchestrator", title: "Queued", text, at: (deps.now ?? Date.now)() }] });
+  await store.save(out.record, out.events, rec.seq);
 }
 
 async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Deps): Promise<Advanced> {

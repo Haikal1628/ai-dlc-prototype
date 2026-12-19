@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { POLICY } from "@starterkit/shared/aidlc/run";
-import { engineSettings, repoPathProblem } from "../../rules";
+import type { Stage } from "@starterkit/shared/aidlc/stages";
+import { AGENT_SLOTS, engineSettings, mayWork, nextInQueue, QUEUE_MAX, queueFull, queuedAtOf, repoPathProblem, slotHolder, type SlotRun, stepNeeds } from "../../rules";
 
 describe("repoPathProblem", () => {
   const root = "/home/dev/ai-dlc-prototype";
@@ -31,5 +32,64 @@ describe("engineSettings: the project's triage settings as the engine reads them
     const s = engineSettings({ ...base, highRiskPaths: ["billing/"], lightMaxFiles: 5, lightMaxLines: 200 });
     expect(s.policy).toMatchObject({ lightMaxFiles: 5, lightMaxLines: 200 });
     expect(s.highRiskPaths).toEqual(["billing/"]);
+  });
+});
+
+describe("one run per project at a time (PRD keputusan 14, Q1)", () => {
+  const run = (id: string, number: number, stage: Stage, queuedAt: number | null = null): SlotRun => ({ id, number, stage, queuedAt });
+  it("the holder is the slot's run only while it works and is not queued", () => {
+    const runs = [run("a", 1, "building"), run("b", 2, "g1"), run("c", 3, "intake", 50)];
+    expect(slotHolder("a", runs)).toBe("a");
+    expect(slotHolder("b", runs)).toBeNull(); // waiting at a gate holds nothing
+    expect(slotHolder("c", runs)).toBeNull(); // queued
+    expect(slotHolder("gone", runs)).toBeNull();
+    expect(slotHolder(null, runs)).toBeNull();
+  });
+  it("a run outside a working stage always steps: a gate's clock, a decision's effect", () => {
+    expect(mayWork(run("b", 2, "verified"), "a", [run("a", 1, "building")])).toBe(true);
+    expect(mayWork(run("b", 2, "g1"), "a", [run("a", 1, "building")])).toBe(true);
+  });
+  it("while another run holds the slot, a working run waits; the holder goes on", () => {
+    const runs = [run("a", 1, "building"), run("b", 2, "intake")];
+    expect(mayWork(runs[1]!, "a", runs)).toBe(false);
+    expect(mayWork(runs[0]!, "a", runs)).toBe(true);
+  });
+  it("a free slot goes in arrival order: the first queued, then runs that never queued", () => {
+    const runs = [run("a", 1, "building", 300), run("b", 2, "intake", 100), run("c", 3, "intake")];
+    expect(mayWork(runs[0]!, null, runs)).toBe(false);
+    expect(mayWork(runs[1]!, null, runs)).toBe(true);
+    expect(mayWork(runs[2]!, null, runs)).toBe(false);
+    expect(nextInQueue(runs)).toBe("b");
+    expect(nextInQueue([run("c", 3, "intake")])).toBeNull();
+    // Two runs queued at the same moment: the lower number first.
+    expect(nextInQueue([run("y", 9, "intake", 5), run("x", 8, "intake", 5)])).toBe("x");
+  });
+  it("two fresh runs and no one queued: the one stepping first takes the slot", () => {
+    const runs = [run("a", 1, "intake"), run("b", 2, "intake")];
+    expect(mayWork(runs[1]!, null, runs)).toBe(true);
+  });
+  it("a project's queue holds 5: the 6th request is refused; the holder and runs at a gate don't count", () => {
+    const waiting = (k: number) => Array.from({ length: k }, (_, i) => run(`q${i}`, i + 2, "intake", i));
+    expect(QUEUE_MAX).toBe(5);
+    expect(queueFull("a", [run("a", 1, "building"), run("g", 9, "g1"), ...waiting(4)])).toBe(false);
+    expect(queueFull("a", [run("a", 1, "building"), ...waiting(5)])).toBe(true);
+    // No one works yet: the first of them takes the turn, so 5 wait only once there are 6.
+    expect(queueFull(null, waiting(5))).toBe(false);
+    expect(queueFull(null, waiting(6))).toBe(true);
+  });
+  it("the global step limits: agent stages share 2 slots, CI goes one at a time, the rest needs neither", () => {
+    expect(AGENT_SLOTS).toBe(2);
+    expect(stepNeeds({ stage: "building", applying: null })).toBe("agent");
+    expect(stepNeeds({ stage: "planning", applying: null })).toBe("agent");
+    expect(stepNeeds({ stage: "qa", applying: null })).toBe("agent");
+    expect(stepNeeds({ stage: "ci", applying: null })).toBe("ci");
+    expect(stepNeeds({ stage: "building", applying: { kind: "g1" } })).toBeNull(); // a decision's git effect, no agent
+    expect(stepNeeds({ stage: "intake", applying: null })).toBeNull();
+    expect(stepNeeds({ stage: "g1", applying: null })).toBeNull();
+  });
+  it("a queued run is one whose last event says so", () => {
+    expect(queuedAtOf({ log: [{ title: "Run branch created", at: 1 }, { title: "Queued", at: 7 }] })).toBe(7);
+    expect(queuedAtOf({ log: [{ title: "Queued", at: 7 }, { title: "Triage", at: 9 }] })).toBeNull();
+    expect(queuedAtOf({ log: [] })).toBeNull();
   });
 });

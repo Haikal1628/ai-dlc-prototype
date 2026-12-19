@@ -302,6 +302,13 @@
       "when": 1797613934687,
       "tag": "0042_aidlc_parts",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797648153755,
+      "tag": "0043_aidlc_run_slot",
+      "breakpoints": true
     }
   ]
 }

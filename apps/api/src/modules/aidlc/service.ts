@@ -24,7 +24,7 @@ import { fullSpaceAccess, isSpaceArchived, memberships, spaceAccessById, spaceAc
 import { users } from "../users";
 import { aidlcConfig } from "../../kernel/config";
 import { resolveRepo } from "./repos";
-import { engineSettings, SETTINGS_DEFAULTS } from "./rules";
+import { engineSettings, queuedAtOf, queueFull, SETTINGS_DEFAULTS, slotHolder, type SlotRun } from "./rules";
 import { recordDecision } from "./decisions";
 import { delegationsOf } from "./delegations";
 import { aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
@@ -259,6 +259,14 @@ async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
   };
 }
 
+/** The project's runs as the turn rules read them (Q1): recorded runs never work, so they never take a turn. */
+export async function slotRuns(tx: InTx, projectId: string): Promise<SlotRun[]> {
+  const rows = await tx.select({ id: r.id, number: r.number, stage: r.stage, record: r.record }).from(r)
+    .where(and(eq(r.projectId, projectId), ne(r.source, "recorded"), notInArray(r.stage, ["merged", "rejected", "killed"])));
+  return rows.map((x) => ({ id: x.id, number: x.number, stage: x.stage as SlotRun["stage"], queuedAt: queuedAtOf((x.record as RunRecord).run) }));
+}
+export const QUEUE_FULL = "This project already has 5 requests waiting for their turn. Send this one once one of them starts.";
+
 /**
  * Submit a request (FR-UI-01): the signed-in user is the requester and must hold Requester or Owner in this project; the
  * run is numbered under the project row's lock, written with its branch still to create (`requestRecord`), and the worker
@@ -276,6 +284,9 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody) {
     if (typeof v === "string") throw new ApiError("forbidden", words(v));
     const problem = projectProblem(project);
     if (problem) throw new ApiError("invalid_state", problem);
+    // One run works per project, at most 5 wait (Q1); read under the project row's lock, so two sends can't both pass.
+    const waiting = await slotRuns(tx, x.id);
+    if (queueFull(slotHolder(x.slotRunId, waiting), waiting)) throw new ApiError("invalid_state", QUEUE_FULL);
     const [last] = await tx.select({ n: max(r.number) }).from(r).where(eq(r.projectId, x.id));
     const number = (last?.n ?? 0) + 1;
     const out = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x) });
