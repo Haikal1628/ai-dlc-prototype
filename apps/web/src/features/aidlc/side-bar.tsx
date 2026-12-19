@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
+import { useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { cn } from "@starterkit/ui/lib/cn";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@starterkit/ui/ui/dropdown-menu";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { ChevronsUpDownIcon, FolderIcon, SearchIcon } from "@starterkit/ui/ui/icons";
+import { ChevronsUpDownIcon, FolderIcon, OfficeIcon, SearchIcon } from "@starterkit/ui/ui/icons";
 import { NewOrderMark } from "@/components/brand";
 import { openPalette } from "@/components/shell/command-palette";
 import { HelpPanel } from "./components/help-panel";
@@ -16,6 +18,11 @@ import { KillRow } from "./kill-row";
 import { useBar } from "./top-bar";
 import { useAidlcHomeData } from "./use-aidlc-home";
 import { DOT_FILL } from "./dot-tone";
+import { officeRowShown } from "./office-screen";
+import { useOfficeScreen } from "./components/office-screen";
+
+/** The office and three.js load only once the row is pressed (AGENTS.md §9). */
+const OfficeEntry = dynamic(() => import("./components/office-entry"), { ssr: false });
 
 /**
  * Sidebar v4 (PRD 0.83), the product's parts of the floating sidebar. Top: the project picker (the picked project or
@@ -82,6 +89,29 @@ function Group({ id, label, children }: { id: string; label: string; children: R
 const ROW = "flex h-9 items-center justify-center gap-3 rounded-lg px-2.5 text-body text-fg-2 transition-colors duration-(--dur-fast) hover:bg-tray hover:text-fg";
 const ROW_WIDE = "xl:justify-start xl:px-3.5";
 
+/**
+ * "View in 3D" right above the kill switch (PRD 0.93, §12.12.5): a menu row, no box. It opens the 3D office full screen
+ * at once on the run in focus, in the picker's scope; leaving it puts the focus back on the row.
+ */
+function OfficeRow() {
+  const t = useT();
+  const wide = useWide();
+  const { projects, selected } = useBar();
+  const row = useRef<HTMLButtonElement>(null);
+  const screen = useOfficeScreen(row);
+  if (!officeRowShown(projects)) return null;
+  return (
+    <>
+      <button ref={row} type="button" data-slot="office-row" onClick={screen.open} aria-label={t("office.open")} title={t("office.open")}
+        className={cn(ROW, wide(ROW_WIDE), "w-full outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary")}>
+        <Icon icon={OfficeIcon} className="size-4 shrink-0" />
+        <span className={cn("hidden min-w-0 flex-1 truncate text-left", wide("xl:inline"))}>{t("office.open")}</span>
+      </button>
+      {screen.host && <OfficeEntry screen={screen} project={selected} />}
+    </>
+  );
+}
+
 export function AidlcSideExtra() {
   const t = useT();
   const path = usePathname();
@@ -105,6 +135,7 @@ export function AidlcSideExtra() {
             <span aria-hidden="true" className={cn("hidden text-caption text-fg-3 tabular-nums", wide("xl:inline"))}>{now ? now[k] : ""}</span>
           </Link>
         ))}
+        <OfficeRow />
         <KillRow />
       </Group>
       {projects.length > 0 && (

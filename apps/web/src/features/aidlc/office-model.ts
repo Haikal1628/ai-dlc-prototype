@@ -6,7 +6,8 @@ import type { Desk, Network } from "./network";
  * network (the same desks the 2D network draws), so the office shows only what the log says (§12.12.8). The scene and the
  * still version both draw this; neither decides anything of its own.
  */
-export type OfficeStage = "arrival" | "gather" | "planning" | "g1" | "build" | "ci" | "qa" | "verified" | "g2" | "merge" | "done" | "parked";
+/** `rest`: no run is active (the sidebar's View in 3D, PRD 0.93): everyone at their desk, idle. */
+export type OfficeStage = "arrival" | "gather" | "planning" | "g1" | "build" | "ci" | "qa" | "verified" | "g2" | "merge" | "done" | "parked" | "rest";
 export type OfficeWho = "owner" | "ba" | "planner" | "architect" | "designer" | "testauto" | "builder" | "security" | "qa" | "approver";
 /** `console`: the Software Engineer at the rack's console while the checks run; `out`: a person not in the room. */
 export type OfficePlace = "desk" | "table" | "console" | "out";
@@ -64,4 +65,10 @@ export function officeOf(steps: readonly Step[], network: Network, o: { applying
   const ciStep = steps.find((s) => s.key === "ci")?.state;
   const ci: OfficeScene["ci"] = stage === "ci" ? "run" : desk("ci")?.sentBack ? "fail" : ciStep === "done" ? "pass" : "off";
   return { stage, light, who, chair, table: chair ? "turn" : gathered ? "lit" : "dim", ci, live: stage === "done" };
+}
+
+/** The office with no run (PRD 0.93): the agents rest at their desks, the Owner and the Approver are out. */
+export function restScene(): OfficeScene {
+  const who = Object.fromEntries(OFFICE_WHO.map((w) => [w, { place: w === "owner" || w === "approver" ? "out" : "desk", doing: "idle" }])) as OfficeScene["who"];
+  return { stage: "rest", light: false, who, chair: null, table: "dim", ci: "off", live: false };
 }

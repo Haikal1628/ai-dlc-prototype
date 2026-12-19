@@ -17,3 +17,6 @@ export const leftScreen = (mode: ScreenMode | null, doc: { fullscreenElement: El
 
 /** The page closes on Esc only in the layer: in full screen the browser's Esc leaves it, and `leftScreen` closes. */
 export const closesOnEsc = (mode: ScreenMode | null, key: string) => mode === "layer" && key === "Escape";
+
+/** The sidebar's View in 3D row (PRD 0.93) is for everyone who may view runs: the bar lists only those projects. */
+export const officeRowShown = (projects: readonly { id: string }[]) => projects.length > 0;

@@ -23,11 +23,11 @@ export interface Dash {
 
 type Stage = OfficeScene["stage"];
 const STEP: Record<Stage, number | null> = {
-  arrival: 0, gather: 0, planning: 1, g1: 2, build: 3, ci: 3, qa: 3, verified: 3, g2: 4, merge: 5, done: 6, parked: null,
+  arrival: 0, gather: 0, planning: 1, g1: 2, build: 3, ci: 3, qa: 3, verified: 3, g2: 4, merge: 5, done: 6, parked: null, rest: null,
 };
 const LINE: Record<Stage, string> = {
   arrival: "sorting", gather: "sorting", planning: "working", g1: "g1", build: "working", ci: "working", qa: "working",
-  verified: "working", g2: "g2", merge: "merge", done: "done", parked: "parked",
+  verified: "working", g2: "g2", merge: "merge", done: "done", parked: "parked", rest: "rest",
 };
 
 /** What the screen reads of Home (the summary or its DTO, the same shape). */

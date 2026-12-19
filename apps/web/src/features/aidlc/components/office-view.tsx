@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useTheme } from "next-themes";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -48,8 +48,10 @@ function webgl(): boolean {
  * click on the Owner walking in follows them to the table, with Skip. Esc or "Back to top view" returns. Pointing at
  * someone or a desk, or focusing them in the roster, shows the hover card: role, status, run (`officeCard`).
  */
-export default function OfficeView({ scene, narration, said = {}, status = {}, run = "", title = "", project = "", cost = { spentUsd: 0, capUsd: 0 }, onSeeWork, onOpenDecision, onClose }: {
+export default function OfficeView({ scene, narration, said = {}, status = {}, run = "", title = "", project = "", cost = { spentUsd: 0, capUsd: 0 }, onSeeWork, onOpenDecision, onClose, extra }: {
   scene: OfficeScene; narration: string; said?: Said;
+  /** Before the desk buttons: the sidebar's entry shows the run on screen and "Next run" there (PRD 0.93). */
+  extra?: ReactNode;
   /** Each desk's status in words with its counter (network `deskStatus`), for the hover card and the roster. */
   status?: Partial<Record<OfficeWho, string>>;
   /** The run in a few words ("#3 Add a due date"). */
@@ -153,6 +155,7 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, r
       <div className="absolute inset-x-0 top-0 z-10 flex flex-wrap items-center justify-between gap-3 p-4">
         <h3 id="office-stage" className="m-0 rounded-md border border-line bg-card px-3 py-1.5 text-title-3 text-fg shadow-overlay">{t(`office.stage.${scene.stage}`)}</h3>
         <div className="flex flex-wrap items-center gap-2">
+          {extra}
           {live && <>
             <Button type="button" variant="secondary" onClick={() => step(-1)} data-slot="office-desk-prev"><Icon icon={ChevronLeftIcon} />{t("office.deskPrev")}</Button>
             <Button type="button" variant="secondary" onClick={() => step(1)} data-slot="office-desk-next">{t("office.deskNext")}<Icon icon={ChevronRightIcon} /></Button>

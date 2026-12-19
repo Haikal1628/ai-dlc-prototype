@@ -75,7 +75,7 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, rai
         </div>
       </div>
       {heading && <p className="m-0 border-l-2 border-progress-ink pl-3 text-body text-fg"><span className="font-medium">{t("net.now")}</span> · {now}</p>}
-      {screen.host && <OfficeLayer screen={screen} steps={steps} net={net} applying={applying} narration={nowText} said={details}
+      {screen.host && <OfficeLayer screen={screen} from={{ steps, net, applying }} narration={nowText} said={details}
         onClose={screen.close} run={`${runRef} ${title}`} title={title} project={project} cost={cost}
         onSeeWork={leave(onSeeWork)} onOpenDecision={leave(onOpenDecision)} />}
       {view === "stepper"

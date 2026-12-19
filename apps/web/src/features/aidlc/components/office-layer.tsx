@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import type { Step } from "@starterkit/shared/aidlc/run";
 import { closesOnEsc, leftScreen } from "../office-screen";
 import { deskStatus, type Network } from "../network";
-import { OFFICE_WHO, officeOf, type OfficeWho } from "../office-model";
+import { OFFICE_WHO, officeOf, type OfficeScene, type OfficeWho } from "../office-model";
 import { useT } from "../i18n/lang";
 import type { T } from "../i18n";
 import type { OfficeScreenState } from "./office-screen";
@@ -17,8 +17,10 @@ type Office = Omit<ComponentProps<typeof OfficeView>, "scene" | "status">;
  * What the office's screen does once open, loaded with the office: it is a dialog, takes the focus, and as the fallback
  * layer keeps the focus inside and closes on Esc (in full screen the browser's own Esc leaves, `useOfficeScreen` closes).
  */
-export default function OfficeLayer({ screen, steps, net, applying, ...office }: Office & {
-  screen: OfficeScreenState; steps: readonly Step[]; net: Network; applying?: "start" | "rebase" | "lock" | "merge" | null;
+/** `run`: a run's steps and network, as on the run page; `scene`: a ready one (the resting office, PRD 0.93). */
+export default function OfficeLayer({ screen, from, ...office }: Office & {
+  screen: OfficeScreenState;
+  from: { steps: readonly Step[]; net: Network; applying?: "start" | "rebase" | "lock" | "merge" | null } | { scene: OfficeScene };
 }) {
   const t = useT();
   const label = t("office.title");
@@ -52,7 +54,8 @@ export default function OfficeLayer({ screen, steps, net, applying, ...office }:
     return () => host.removeEventListener("keydown", onKey);
   }, [host, mode, close]);
   return host ? createPortal(
-    <OfficeView scene={officeOf(steps, net, { applying })} status={officeStatus(t, net)} {...office} />,
+    "scene" in from ? <OfficeView scene={from.scene} {...office} />
+      : <OfficeView scene={officeOf(from.steps, from.net, { applying: from.applying })} status={officeStatus(t, from.net)} {...office} />,
     host,
   ) : null;
 }
