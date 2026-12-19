@@ -17,7 +17,7 @@ import { trySessionLock } from "../../../../kernel/locks";
 import { notificationEvents } from "../../../notifications";
 import { aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
-import { advanceRun, engineHome } from "../../worker";
+import { advanceRun, engineHome, slaSweep } from "../../worker";
 import { aidlcFixture } from "./fixture";
 
 setDefaultTimeout(120_000);
@@ -276,5 +276,30 @@ describe("aidlc.advance", () => {
       expect(r.status).toBe(409);
       expect(((await r.json()) as { error: { message: string } }).error.message).toBe("This project already has 5 requests waiting for their turn. Send this one once one of them starts.");
     });
+  });
+
+  it("the gate clock (Q2): the sweep wakes a run at G2 past its time; it escalates, the Admin is told, and it parks after the next SLA", async () => {
+    const id = await submit();
+    await drain(id);
+    const at = ((await runRow(id)).record as { run: { at: number } }).run.at, H = 3_600_000;
+    // Not yet due: the sweep wakes nothing.
+    expect(await slaSweep(db, () => at + 23 * H)).not.toContain(id);
+    expect(await slaSweep(db, () => at + 24 * H + 1)).toContain(id);
+    expect(await queued(id)).toHaveLength(1);
+    await advanceRun(db, job(id), { agents: () => stubAgents(), now: () => at + 24 * H + 1 });
+    expect(await titles(id)).toContain("G2 escalated");
+    const sent = async () => db.select().from(notificationEvents).where(and(eq(notificationEvents.type, "aidlc.gate_overdue"), eq(notificationEvents.subjectId, id)));
+    expect(await sent()).toHaveLength(1);
+    expect((await sent())[0]!.recipientIds).toEqual([f.ids.ana]);
+    // Escalated: the next due time is the second SLA.
+    expect(await slaSweep(db, () => at + 47 * H)).not.toContain(id);
+    expect(await slaSweep(db, () => at + 48 * H + 1)).toContain(id);
+    await advanceRun(db, job(id), { agents: () => stubAgents(), now: () => at + 48 * H + 1 });
+    const row = await runRow(id);
+    expect(row.stage).toBe("parked");
+    expect((row.record as { run: { parkCause: string } }).run.parkCause).toBe("g2Timeout");
+    expect(await sent()).toHaveLength(2);
+    // Parked: no clock any more.
+    expect(await slaSweep(db, () => at + 99 * H)).not.toContain(id);
   });
 });

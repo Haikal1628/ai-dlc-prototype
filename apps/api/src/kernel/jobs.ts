@@ -28,11 +28,13 @@ export const QUEUES = {
   aidlcAdvance: "aidlc.advance",
   /** Parts (PRD 0.85): commit a project's saved parts into its repository's .aidlc/project.json on main; one per project. */
   aidlcPartsWrite: "aidlc.parts_write",
+  /** The gate clock (Q2): every 5 minutes, wake the runs waiting on a person past their time; one at a time. */
+  aidlcSla: "aidlc.sla",
 } as const;
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 
 /** Jobs of one queue a worker process runs at once (WorkerTuning.concurrency overrides it). */
-export const CONCURRENCY: Record<QueueName, number> = { "mappings.execute": 2, "reports.send": 2, "reports.make": REPORT_LIMITS.concurrentJobs, maintenance: 1, approval_recipients: 1, notification_fanout: 2, notification_email: 4, notification_reconcile: 1, "aidlc.advance": 2 , "aidlc.parts_write": 1};
+export const CONCURRENCY: Record<QueueName, number> = { "mappings.execute": 2, "reports.send": 2, "reports.make": REPORT_LIMITS.concurrentJobs, maintenance: 1, approval_recipients: 1, notification_fanout: 2, notification_email: 4, notification_reconcile: 1, "aidlc.advance": 2 , "aidlc.parts_write": 1, "aidlc.sla": 1};
 
 /**
  * Queue options that boss() writes to every queue on start (create, then update, so an existing queue takes a change).
@@ -54,6 +56,7 @@ export const QUEUE_OPTIONS: Record<QueueName, QueueOptions> = {
   // An agent step may run a model for many minutes; the engine's own per-run limits bound it first.
   "aidlc.advance": { heartbeatSeconds: 30, expireInSeconds: 1800 },
   "aidlc.parts_write": { heartbeatSeconds: 30, expireInSeconds: 300 },
+  "aidlc.sla": { heartbeatSeconds: 30, expireInSeconds: 300 },
 };
 
 /** The cron time zone of every schedule. */

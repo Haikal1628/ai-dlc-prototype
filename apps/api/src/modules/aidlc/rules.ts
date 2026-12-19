@@ -87,3 +87,14 @@ export function stepNeeds(run: { stage: Stage; applying?: { kind: string } | nul
   if (AGENT_STAGES.includes(run.stage)) return "agent";
   return run.stage === "ci" ? "ci" : null;
 }
+
+const GATES: readonly Stage[] = ["g1", "needsInput", "verified"];
+/**
+ * When a run waiting on a person is due (Q2, PRD §4.4, decision 16): one SLA after it reached G1, a question or G2, and a
+ * second once escalated; the engine's step escalates, then parks (`gateTimeout`). Null for anything else, and for a
+ * gate whose decision is being applied.
+ */
+export function slaDue(run: { stage: Stage; at: number; escalated?: boolean; applying?: { kind: string } | null }, slaHours: number): number | null {
+  if (!GATES.includes(run.stage) || run.applying) return null;
+  return run.at + slaHours * 3_600_000 * (run.escalated ? 2 : 1);
+}

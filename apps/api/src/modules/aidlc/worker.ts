@@ -1,7 +1,7 @@
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { capsOf } from "@starterkit/shared/aidlc/caps";
 import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
@@ -18,10 +18,11 @@ import type { db } from "../../kernel/db";
 import { enqueue, type JobHandler, QUEUES } from "../../kernel/jobs";
 import { trySessionLock } from "../../kernel/locks";
 import { withSpace } from "../spaces";
-import { notifyCostOverCap } from "./notifications";
+import { notifyCostOverCap, notifyGateOverdue } from "./notifications";
 import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
-import { mayWork, nextInQueue, slotHolder, type SlotRun, stepNeeds, working } from "./rules";
+import { spaces } from "../spaces";
+import { mayWork, nextInQueue, slaDue, slotHolder, type SlotRun, stepNeeds, working } from "./rules";
 import { engineSettings } from "./rules";
 import { APP_ROOT, reposRoot, slotRuns } from "./service";
 import { PgRunStore } from "./store";
@@ -64,10 +65,30 @@ function noAgents(): ReturnType<typeof stubAgents> {
  */
 export const engineHome = (projectId: string, number: number) => path.join(tmpdir(), "aidlc-worker", projectId, String(number));
 
-export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite, JobHandler> => ({
+export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite | typeof QUEUES.aidlcSla, JobHandler> => ({
   [QUEUES.aidlcAdvance]: async (job) => { await advanceRun(on, job.data); },
+  [QUEUES.aidlcSla]: async () => { await slaSweep(on); },
   ...partsHandlers(on),
 });
+
+/**
+ * The gate clock (Q2): every run waiting on a person past its due time (`slaDue`) gets a step, in which the engine
+ * escalates it, then parks it (`gateTimeout`); the step tells the Admin. Runs in every space; returns the runs woken.
+ */
+export async function slaSweep(on: typeof db, now: () => number = Date.now): Promise<string[]> {
+  const ids = (await on.select({ id: spaces.id }).from(spaces)).map((x) => x.id);
+  if (!ids.length) return [];
+  const due = await withSpace({ spaceIds: ids, userId: null }, async (tx) => {
+    const rows = await tx.select({ id: r.id, spaceId: r.spaceId, record: r.record, sla: p.slaHours }).from(r).innerJoin(p, eq(p.id, r.projectId))
+      .where(and(inArray(r.stage, ["g1", "needsInput", "verified"]), ne(r.source, "recorded")));
+    return rows.filter((x) => {
+      const t = slaDue((x.record as { run: Parameters<typeof slaDue>[0] }).run, x.sla);
+      return t !== null && now() >= t;
+    });
+  }, on);
+  for (const x of due) await enqueue(QUEUES.aidlcAdvance, { spaceId: x.spaceId, runId: x.id }, { key: x.id });
+  return due.map((x) => x.id);
+}
 
 /**
  * One job: under the run's session lock (one active job per run, past pg-boss too), then its project's (one step at a time
@@ -207,6 +228,14 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const before = (run.record as { run?: { log?: unknown[] } }).run?.log?.length ?? 0;
   if (out.run.log.length > before && out.run.log.at(-1)?.title === "Over the cost cap") {
     await withSpace(at, (tx) => notifyCostOverCap(tx, spaceId, { runId, number: run.number, title: run.title, costUsd: Math.round(runCost(out.run) * 100) / 100, capUsd }), on);
+  }
+  // The gate clock (Q2): an escalation or a park for time tells the Admin, once each.
+  const gate = run.stage as "g1" | "needsInput" | "verified";
+  const timedOut = ["g1Timeout", "questionTimeout", "g2Timeout"];
+  const fresh = out.run.log.slice(before);
+  const kind = fresh.some((e) => / escalated$/.test(e.title)) ? "escalated" : out.run.stage === "parked" && run.stage !== "parked" && timedOut.includes(out.run.parkCause ?? "") ? "parked" : null;
+  if (kind && ["g1", "needsInput", "verified"].includes(gate)) {
+    await withSpace(at, (tx) => notifyGateOverdue(tx, spaceId, now(), { runId, number: run.number, title: run.title, gate, kind }), on);
   }
   if (ENDED.includes(out.run.stage)) rmSync(home, { recursive: true, force: true });
   return { stepped: true, more: out.more };

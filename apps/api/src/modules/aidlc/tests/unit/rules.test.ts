@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { POLICY } from "@starterkit/shared/aidlc/run";
 import type { Stage } from "@starterkit/shared/aidlc/stages";
-import { AGENT_SLOTS, engineSettings, mayWork, nextInQueue, QUEUE_MAX, queueFull, queuedAtOf, repoPathProblem, slotHolder, type SlotRun, stepNeeds } from "../../rules";
+import { AGENT_SLOTS, engineSettings, slaDue, mayWork, nextInQueue, QUEUE_MAX, queueFull, queuedAtOf, repoPathProblem, slotHolder, type SlotRun, stepNeeds } from "../../rules";
 
 describe("repoPathProblem", () => {
   const root = "/home/dev/ai-dlc-prototype";
@@ -91,5 +91,18 @@ describe("one run per project at a time (PRD keputusan 14, Q1)", () => {
     expect(queuedAtOf({ log: [{ title: "Run branch created", at: 1 }, { title: "Queued", at: 7 }] })).toBe(7);
     expect(queuedAtOf({ log: [{ title: "Queued", at: 7 }, { title: "Triage", at: 9 }] })).toBeNull();
     expect(queuedAtOf({ log: [] })).toBeNull();
+  });
+});
+
+describe("the gate clock (Q2, PRD §4.4: escalate after one SLA, park after the next)", () => {
+  const H = 3_600_000;
+  it("a run at G1, a question or G2 is due one SLA after it got there, and the second SLA once escalated", () => {
+    expect(slaDue({ stage: "g1", at: 1000, escalated: false }, 24)).toBe(1000 + 24 * H);
+    expect(slaDue({ stage: "needsInput", at: 1000, escalated: false }, 8)).toBe(1000 + 8 * H);
+    expect(slaDue({ stage: "verified", at: 1000, escalated: true }, 24)).toBe(1000 + 48 * H);
+  });
+  it("nothing else has a clock: a working run, a parked or ended one, or a gate whose decision is being applied", () => {
+    for (const stage of ["building", "parked", "merged", "intake"] as const) expect(slaDue({ stage, at: 0, escalated: false }, 24)).toBeNull();
+    expect(slaDue({ stage: "verified", at: 0, escalated: false, applying: { kind: "g2" } }, 24)).toBeNull();
   });
 });

@@ -35,6 +35,30 @@ export const aidlcNotifications: NotificationDefinition[] = [{
   },
 }];
 
+/**
+ * Q2 (PRD §4.4, keputusan 31: escalation goes to the Admin): a run waited on a person past its time. Escalated, the Admin
+ * may decide too; past the second time, it parked for them. Told to the space's AI-DLC Admins, once per escalation and
+ * once per park (the key carries the moment).
+ */
+const overdue = z.strictObject({ runId: z.uuid(), number: z.int(), title: z.string().max(200), gate: z.enum(["g1", "needsInput", "verified"]), kind: z.enum(["escalated", "parked"]) });
+const GATE_WORDS = { g1: "Plan approval", needsInput: "An agent's question", verified: "Final approval" } as const;
+aidlcNotifications.push({
+  type: "aidlc.gate_overdue", version: 1, module: "aidlc", category: "activity", email: false, schema: overdue,
+  audience: async (tx, _ctx, event) => (await tx.select({ id: spaceMembers.userId }).from(spaceMembers)
+    .innerJoin(users, eq(users.id, spaceMembers.userId))
+    .where(and(eq(spaceMembers.spaceId, event.spaceId!), eq(spaceMembers.role, "aidlc_admin"), eq(users.isActive, true)))).map((x) => x.id),
+  visible: aidlcNotifications[0]!.visible,
+  render: (event) => {
+    const p = overdue.parse(event.payload);
+    const what = GATE_WORDS[p.gate];
+    return p.kind === "escalated"
+      ? { title: `${what} is overdue`, body: `#${p.number} ${p.title} waited past its time. You may decide it now too.`, href: `/aidlc/requests/${p.runId}` }
+      : { title: `${what} waited too long`, body: `#${p.number} ${p.title} is parked for you. Nothing goes on by itself.`, href: `/aidlc/requests/${p.runId}` };
+  },
+});
+export const notifyGateOverdue = (tx: InTx, spaceId: string, at: number, p: z.infer<typeof overdue>) =>
+  notify(tx, null, { type: "aidlc.gate_overdue", eventKey: `${p.runId}:${p.kind}:${at}`, subjectId: p.runId, spaceId, payload: p });
+
 /** Once per run: the event key is the run, so a second send is the same notification. */
 export const notifyCostOverCap = (tx: InTx, spaceId: string, p: z.infer<typeof payload>) =>
   notify(tx, null, { type: "aidlc.run_cost_over_cap", eventKey: p.runId, subjectId: p.runId, spaceId, payload: p });
