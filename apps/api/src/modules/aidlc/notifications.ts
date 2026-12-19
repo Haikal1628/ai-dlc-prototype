@@ -1,6 +1,7 @@
 import { and, eq, exists, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { isSuperadmin } from "@starterkit/shared/permissions";
+import { isSuperadmin, SUPERADMIN_ROLE } from "@starterkit/shared/permissions";
+import { roles, userRoles } from "../rbac";
 import { AIDLC_SPACE_ROLES } from "@starterkit/shared/aidlc/space-roles";
 import { db, type InTx } from "../../kernel/db";
 import { one } from "../../kernel/pagination";
@@ -37,17 +38,20 @@ export const aidlcNotifications: NotificationDefinition[] = [{
 
 /**
  * Q2 (PRD §4.4, keputusan 31: escalation goes to the Admin): a run waited on a person past its time. Escalated, the Admin
- * may decide too; past the second time, it parked for them. Told to the space's AI-DLC Admins, once per escalation and
- * once per park (the key carries the moment).
+ * may decide too; past the second time, it parked for them. Told to the app's Admins (PRD 4.2: "Peran aplikasi, bukan
+ * peran project"): every active holder of the global role Admin or Superadmin, once per escalation and once per park
+ * (the key carries the moment).
  */
+const APP_ADMINS = ["Admin", SUPERADMIN_ROLE];
 const overdue = z.strictObject({ runId: z.uuid(), number: z.int(), title: z.string().max(200), gate: z.enum(["g1", "needsInput", "verified"]), kind: z.enum(["escalated", "parked"]) });
 const GATE_WORDS = { g1: "Plan approval", needsInput: "An agent's question", verified: "Final approval" } as const;
 aidlcNotifications.push({
   type: "aidlc.gate_overdue", version: 1, module: "aidlc", category: "activity", email: false, schema: overdue,
-  audience: async (tx, _ctx, event) => (await tx.select({ id: spaceMembers.userId }).from(spaceMembers)
-    .innerJoin(users, eq(users.id, spaceMembers.userId))
-    .where(and(eq(spaceMembers.spaceId, event.spaceId!), eq(spaceMembers.role, "aidlc_admin"), eq(users.isActive, true)))).map((x) => x.id),
-  visible: aidlcNotifications[0]!.visible,
+  audience: async (tx) => [...new Set((await tx.select({ id: users.id }).from(users)
+    .innerJoin(userRoles, eq(userRoles.userId, users.id)).innerJoin(roles, eq(roles.id, userRoles.roleId))
+    .where(and(inArray(roles.name, APP_ADMINS), eq(users.isActive, true)))).map((x) => x.id))],
+  // An app Admin may not be a member of the space: the role itself lets them read it.
+  visible: (who, ...rest) => who.user.roles.some((x) => APP_ADMINS.includes(x)) ? sql`true` : aidlcNotifications[0]!.visible(who, ...rest),
   render: (event) => {
     const p = overdue.parse(event.payload);
     const what = GATE_WORDS[p.gate];

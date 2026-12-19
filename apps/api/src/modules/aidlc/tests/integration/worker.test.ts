@@ -5,7 +5,9 @@
 import { afterAll, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { roles, userRoles } from "../../../rbac";
+import { users } from "../../../users";
 import { requestRecord } from "@starterkit/shared/aidlc/store";
 import { Engine } from "@starterkit/engine/src/engine";
 import { createFixture } from "@starterkit/engine/src/fixture";
@@ -290,7 +292,12 @@ describe("aidlc.advance", () => {
     expect(await titles(id)).toContain("G2 escalated");
     const sent = async () => db.select().from(notificationEvents).where(and(eq(notificationEvents.type, "aidlc.gate_overdue"), eq(notificationEvents.subjectId, id)));
     expect(await sent()).toHaveLength(1);
-    expect((await sent())[0]!.recipientIds).toEqual([f.ids.ana]);
+    // The app's Admins (PRD 4.2: an app role, not a project one): every active Admin and Superadmin, not the space's aidlc_admin.
+    const admins = (await db.select({ id: users.id }).from(users).innerJoin(userRoles, eq(userRoles.userId, users.id)).innerJoin(roles, eq(roles.id, userRoles.roleId))
+      .where(and(inArray(roles.name, ["Admin", "Superadmin"]), eq(users.isActive, true)))).map((x) => x.id);
+    expect(admins.length).toBeGreaterThan(0);
+    expect([...(await sent())[0]!.recipientIds].sort()).toEqual([...new Set(admins)].sort());
+    expect((await sent())[0]!.recipientIds).not.toContain(f.ids.ana);
     // Escalated: the next due time is the second SLA.
     expect(await slaSweep(db, () => at + 47 * H)).not.toContain(id);
     expect(await slaSweep(db, () => at + 48 * H + 1)).toContain(id);
