@@ -1,4 +1,4 @@
-import { DESKS, TABLE, TABLE_ANGLE, tableSeat } from "./office-layout";
+import { DESKS, ROOM, TABLE, TABLE_ANGLE, tableSeat } from "./office-layout";
 import type { OfficeScene, OfficeWho } from "./office-model";
 import type { Pt } from "./office-walk";
 
@@ -32,6 +32,11 @@ export function deskShot(who: Agent): Shot {
   const at = (z: number, y: number, x = 0): V3 => [d.x + x * c + s * z, y, d.z - x * s + c * z];
   return { pos: at(1.1, 2.2, 0.5), look: at(-0.22, 1.25), fov: 38 };
 }
+
+/** The wall screen with today's summary (PRD §12.12.7a): on the back wall, left of the release lamp (v2 mockup). */
+export const DASH = { x: -4.4, y: 2.75, z: -ROOM.d / 2 + 0.075, w: 3.18, h: 1.54 } as const;
+/** Straight in front of the wall screen, close enough to read it whole (§12.12.7a: "klik membawa kamera ke depan layar"). */
+export const dashShot = (): Shot => ({ pos: [DASH.x, DASH.y, DASH.z + 3.2], look: [DASH.x, DASH.y, DASH.z], fov: 38 });
 
 /** The arrival cinematic: behind and a little above someone walking, looking the way they go (rig heading, −z ahead). */
 export function followShot(p: Pt, heading: number): Shot {

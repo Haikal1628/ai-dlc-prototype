@@ -73,7 +73,7 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, rai
       </div>
       {heading && <p className="m-0 border-l-2 border-progress-ink pl-3 text-body text-fg"><span className="font-medium">{t("net.now")}</span> · {now}</p>}
       {office ? <OfficeView scene={officeOf(steps, net, { applying })} narration={nowText} said={details} onClose={() => setOffice(false)}
-          status={officeStatus(t, net)} run={`${runRef} ${title}`} onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} />
+          status={officeStatus(t, net)} run={`${runRef} ${title}`} title={title} project={project} cost={cost} onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} />
         : view === "stepper"
         ? stepper ?? <RunStepper steps={steps} limits={limits} />
         : <ChunkBoundary><NetworkView legend={heading} network={net} now={nowText} cost={cost} parked={parked} details={details}

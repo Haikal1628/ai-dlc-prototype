@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DESKS, TABLE, tableSeat } from "./office-layout";
-import { DESK_ORDER, OVERVIEW, autoShot, boxOver, blend, deskShot, easeOf, followShot, stepDesk, tableShot, type Shot } from "./office-camera";
+import { DASH, DESK_ORDER, OVERVIEW, autoShot, boxOver, dashShot, blend, deskShot, easeOf, followShot, stepDesk, tableShot, type Shot } from "./office-camera";
 import type { OfficeScene } from "./office-model";
 
 const scene = (chair: OfficeScene["chair"]) => ({ chair } as OfficeScene);
@@ -73,5 +73,15 @@ describe("3D office camera (PRD 12.12.6, 12.12.7)", () => {
     expect(boxOver({ x: 400, y: 200, behind: true }, box, canvas)).toBeNull();
     // A box wider than the canvas starts at its margin.
     expect(boxOver({ x: 400, y: 200, behind: false }, { w: 900, h: 60 }, canvas)?.x).toBe(8);
+  });
+  it("the wall screen's shot: straight in front of it, the whole screen in view", () => {
+    const s = dashShot();
+    expect(s.look).toEqual([DASH.x, DASH.y, DASH.z]);
+    expect(s.pos[0]).toBe(DASH.x);
+    expect(s.pos[1]).toBe(DASH.y);
+    const d = s.pos[2] - DASH.z, aspect = 36 / 21.5;
+    const wide = 2 * d * Math.tan((s.fov * Math.PI) / 360) * aspect;
+    expect(wide).toBeGreaterThan(DASH.w * 1.05);
+    expect(wide).toBeLessThan(DASH.w * 1.3);
   });
 });

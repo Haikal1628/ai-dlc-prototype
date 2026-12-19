@@ -11,10 +11,12 @@ import { useT } from "../i18n/lang";
 import { deskRole } from "../network";
 import { boxOver, stepDesk } from "../office-camera";
 import { officeCard } from "../office-card";
+import { dashOf } from "../office-dash";
+import { useAidlcHomeData } from "../use-aidlc-home";
 import { OFFICE_ROLE } from "../office-layout";
 import { OFFICE_WHO, type OfficeDoing, type OfficeScene, type OfficeWho } from "../office-model";
 import { bubbleOf, type Said } from "../office-walk";
-import type { Office } from "../office/office-scene";
+import type { Office, Pickable } from "../office/office-scene";
 import { OfficeStill } from "./office-still";
 
 /** What the stage area shows: the scene, or the still picture with why (reduced motion, no WebGL, a failed load). */
@@ -46,12 +48,14 @@ function webgl(): boolean {
  * click on the Owner walking in follows them to the table, with Skip. Esc or "Back to top view" returns. Pointing at
  * someone or a desk, or focusing them in the roster, shows the hover card: role, status, run (`officeCard`).
  */
-export default function OfficeView({ scene, narration, said = {}, status = {}, run = "", onSeeWork, onOpenDecision, onClose }: {
+export default function OfficeView({ scene, narration, said = {}, status = {}, run = "", title = "", project = "", cost = { spentUsd: 0, capUsd: 0 }, onSeeWork, onOpenDecision, onClose }: {
   scene: OfficeScene; narration: string; said?: Said;
   /** Each desk's status in words with its counter (network `deskStatus`), for the hover card and the roster. */
   status?: Partial<Record<OfficeWho, string>>;
   /** The run in a few words ("#3 Add a due date"). */
   run?: string;
+  /** The request's title, its project and its cost against the run's cap, for the wall screen (§12.12.7a). */
+  title?: string; project?: string; cost?: { spentUsd: number; capUsd: number };
   onSeeWork?: (who: OfficeWho) => void; onOpenDecision?: (who: OfficeWho) => void; onClose: () => void;
 }) {
   const t = useT();
@@ -69,15 +73,23 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, r
   const [loaded, setLoaded] = useState<"loading" | "scene" | "failed">("loading");
   const mode: Mode = reduced ? "still" : !gl ? "noWebgl" : loaded;
 
-  const [hover, setHover] = useState<{ who: OfficeWho; at: { x: number; y: number } } | null>(null);
+  const [hover, setHover] = useState<{ who: Pickable; at: { x: number; y: number } } | null>(null);
+  /** The camera is in front of the wall screen. */
+  const [atDash, setAtDash] = useState(false);
+  // The wall screen shows Home's numbers for today: the same query and cache entry as Home and the bar.
+  const home = useAidlcHomeData();
+  const dash = dashOf(t, home.data ?? null, { title, project, stage: scene.stage, cost });
+  const dashKey = JSON.stringify(dash);
   /** The desk whose POV the camera shows, or the person whose panel is open. */
   const [panel, setPanel] = useState<OfficeWho | null>(null);
   const [following, setFollowing] = useState(false);
   const roster = useRef(new Map<OfficeWho, HTMLButtonElement>());
   const opener = useRef<HTMLElement | null>(null);
 
-  const inspect = (w: OfficeWho) => {
+  const inspect = (w: Pickable) => {
     if (!opener.current) opener.current = document.activeElement as HTMLElement | null;
+    if (w === "dash") { setPanel(null); setAtDash(true); office.current?.aim({ kind: "dash" }); return; }
+    setAtDash(false);
     setPanel(w);
     office.current?.aim(isAgent(w) ? { kind: "desk", who: w } : { kind: "auto" });
   };
@@ -85,6 +97,7 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, r
     office.current?.aim({ kind: "auto" });
     setPanel(null);
     setFollowing(false);
+    setAtDash(false);
     const to = opener.current;
     opener.current = null;
     if (to?.isConnected) to.focus();
@@ -110,11 +123,16 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, r
     return () => { live = false; office.current?.dispose(); office.current = null; };
   }, [reduced, gl, dark]);
 
+  // Draw the wall screen once the scene is up, and again whenever its words change.
+  const dashRef = useRef(dash);
+  useEffect(() => { dashRef.current = dash; });
+  useEffect(() => { if (mode === "scene") office.current?.dash(dashRef.current); }, [mode, dashKey]);
+
   // The bubble's box exists only once the scene is on screen: hand it to the scene then.
   useEffect(() => { if (mode === "scene") office.current?.follow(bubbleEl.current); }, [mode]);
 
   // Esc leaves a desk's POV, a person's panel or the cinematic, back to the top view (§12.12.6).
-  const away = panel !== null || following;
+  const away = panel !== null || following || atDash;
   const backRef = useRef(back);
   useEffect(() => { backRef.current = back; });
   useEffect(() => {
@@ -129,7 +147,7 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, r
   const card = (w: OfficeWho) => officeCard(t, scene, w, { status: status[w], run });
   const live = mode === "scene";
   const step = (by: 1 | -1) => inspect(stepDesk(panel && isAgent(panel) ? panel : null, by));
-  const shown = hover && !panel && !following ? hover : null;
+  const shown = hover && !panel && !following && !atDash ? hover : null;
   // The hover card is placed like the bubble (boxOver): over the head, kept inside the canvas.
   const hoverEl = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -162,13 +180,18 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, r
           )}
           {live && shown && (
             <div ref={hoverEl} data-slot="office-hover" aria-hidden="true" className="pointer-events-none absolute top-0 left-0 pb-2">
-              <HoverCard who={shown.who} {...card(shown.who)} />
+              {shown.who === "dash" ? <HoverCard who={null} title={t("office.dash.hover")} lines={[]} /> : <HoverCard who={shown.who} {...card(shown.who)} />}
             </div>
           )}
           {live && following && (
             <div data-slot="office-following" className="absolute top-3 right-3 flex items-center gap-2 rounded-md border border-line bg-card py-1 pr-1 pl-3 shadow-overlay">
               <span className="text-body-sm text-fg">{t("office.following")}</span>
               <Button type="button" size="sm" variant="secondary" onClick={back}>{t("office.skip")}<Icon icon={ArrowRightIcon} /></Button>
+            </div>
+          )}
+          {live && atDash && (
+            <div data-slot="office-dash-back" className="absolute top-3 left-3">
+              <DashBack onBack={back} />
             </div>
           )}
           {live && panel && (
@@ -245,10 +268,10 @@ function SpeechBubble({ who, name, text }: { who: OfficeWho; name: string; text:
 }
 
 /** The hover card over someone's head (§12.12.7): role with its dot, then status, run, and a turn. Mirrors the roster. */
-function HoverCard({ who, title, lines }: { who: OfficeWho; title: string; lines: string[] }) {
+function HoverCard({ who, title, lines }: { who: OfficeWho | null; title: string; lines: string[] }) {
   return (
     <div className="grid max-w-64 gap-0.5 rounded-md border border-line bg-card px-3 py-2 shadow-overlay">
-      <span className="flex items-center gap-1.5 text-label text-fg"><span className={cn("size-2 shrink-0 rounded-full", ROLE_DOT[who])} />{title}</span>
+      <span className="flex items-center gap-1.5 text-label text-fg">{who && <span className={cn("size-2 shrink-0 rounded-full", ROLE_DOT[who])} />}{title}</span>
       {lines.map((l, i) => <span key={i} className="text-caption text-fg-2">{l}</span>)}
     </div>
   );
@@ -284,4 +307,12 @@ function DeskPanel({ who, title, lines, said, turn, onBack, onSeeWork, onOpenDec
       </div>
     </div>
   );
+}
+
+/** In front of the wall screen (§12.12.7a): one way back to the office, focused so Enter or Esc returns. */
+function DashBack({ onBack }: { onBack: () => void }) {
+  const t = useT();
+  const ref = useRef<HTMLButtonElement>(null);
+  useEffect(() => { ref.current?.focus(); }, []);
+  return <Button ref={ref} type="button" size="sm" variant="secondary" onClick={onBack} className="shadow-overlay"><Icon icon={ArrowLeftIcon} />{t("office.dash.back")}</Button>;
 }

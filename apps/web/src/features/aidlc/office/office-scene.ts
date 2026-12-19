@@ -3,7 +3,9 @@ import { DUR, EASE } from "@starterkit/ui/motion";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { DESKS, DOOR, TABLE } from "../office-layout";
-import { OVERVIEW, autoShot, blend, boxOver, deskShot, easeOf, followShot, type Shot } from "../office-camera";
+import { DASH, OVERVIEW, autoShot, blend, boxOver, dashShot, deskShot, easeOf, followShot, type Shot } from "../office-camera";
+import type { Dash } from "../office-dash";
+import { buildDash } from "./dash";
 import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "../office-model";
 import { along, pathLength, route, spotOf, type Pt, type Spot } from "../office-walk";
 import { buildOutside, type Kit } from "./outside";
@@ -31,16 +33,21 @@ export interface Office {
   /** "Replay arrival": the Owner walks in from the door to their chair again, the camera behind them. */
   replay(): void;
   /** Where someone's head (or, out of the room, their desk) is on the canvas, in pixels: the hover card for keyboard focus. */
-  where(who: OfficeWho): { x: number; y: number } | null;
+  where(who: Pickable): { x: number; y: number } | null;
+  /** Draw today's summary on the wall screen (office-dash.ts). */
+  dash(d: Dash): void;
   dispose(): void;
 }
-/** `auto`: the top view, or the table on a person's turn; `desk`: that desk's POV; `follow`: behind the Owner walking in. */
-export type Focus = { kind: "auto" } | { kind: "desk"; who: Agent } | { kind: "follow" };
+/** `auto`: the top view, or the table on a person's turn; `desk`: that desk's POV; `follow`: behind the Owner walking in;
+ * `dash`: in front of the wall screen. */
+export type Focus = { kind: "auto" } | { kind: "desk"; who: Agent } | { kind: "follow" } | { kind: "dash" };
+/** What a pointer can rest on: someone, their desk (by whose it is), or the wall screen. */
+export type Pickable = OfficeWho | "dash";
 export interface OfficeEvents {
   /** The pointer is over someone or a desk (null: over nothing), with where their head is on the canvas, in pixels. */
-  onHover?(who: OfficeWho | null, at: { x: number; y: number } | null): void;
+  onHover?(who: Pickable | null, at: { x: number; y: number } | null): void;
   /** Someone or a desk was clicked. A click on the Owner walking in starts the cinematic instead (§12.12.6). */
-  onPick?(who: OfficeWho): void;
+  onPick?(who: Pickable): void;
   /** The arrival cinematic started (a click on the Owner walking in, or replay()): the view offers "Skip". */
   onFollowStart?(): void;
   /** The cinematic ended (the Owner sat down): the view goes back to its own shot. */
@@ -121,6 +128,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
   };
   const outside = buildOutside(kit);
   const room = buildRoom(kit);
+  const wall = buildDash(kit);
   const liveMat = kit.E(0x3a3d46, 0);
   kit.put(s, new THREE.SphereGeometry(0.1, 16, 12), liveMat, -2.45, 3.3, -4.88);
 
@@ -227,7 +235,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
   // a soft chase of the shot behind them. `focus` is what the view asked for; `auto` follows the scene (table on a turn).
   const ease = easeOf(EASE.standard);
   let focus: Focus = { kind: "auto" }, shot: Shot = OVERVIEW, move: { from: Shot; to: Shot; t0: number } | null = null, clock = 0;
-  const target = (): Shot => focus.kind === "desk" ? deskShot(focus.who) : autoShot(scene ?? { chair: null });
+  const target = (): Shot => focus.kind === "desk" ? deskShot(focus.who) : focus.kind === "dash" ? dashShot() : autoShot(scene ?? { chair: null });
   const aimAt = (to: Shot) => {
     if (JSON.stringify(move ? move.to : shot) === JSON.stringify(to)) return;
     move = { from: shot, to, t0: clock };
@@ -252,10 +260,11 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
 
   // Pointing at someone or a desk: the hover card's who and where, and a click to inspect (or to follow the Owner in).
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-  const owners = new Map<THREE.Object3D, OfficeWho>();
+  const owners = new Map<THREE.Object3D, Pickable>();
   for (const [w, b] of people) owners.set(b.rig.g, w);
   for (const [w, g] of room.deskGroup) owners.set(g, w);
-  const hit = (e: PointerEvent): OfficeWho | null => {
+  owners.set(wall.mesh, "dash");
+  const hit = (e: PointerEvent): Pickable | null => {
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, cam);
@@ -267,16 +276,19 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
     }
     return null;
   };
-  const headAt = (w: OfficeWho) => {
-    const b = people.get(w)!;
-    const g = b.rig.g.visible ? b.rig.head : room.deskGroup.get(w as Agent);
-    if (!g) return null;
-    g.getWorldPosition(head);
-    head.y += 0.45;
+  const headAt = (w: Pickable) => {
+    if (w === "dash") head.set(DASH.x, DASH.y + DASH.h / 2, DASH.z);
+    else {
+      const b = people.get(w)!;
+      const g = b.rig.g.visible ? b.rig.head : room.deskGroup.get(w as Agent);
+      if (!g) return null;
+      g.getWorldPosition(head);
+      head.y += 0.45;
+    }
     head.project(cam);
     return { x: ((head.x + 1) / 2) * host.clientWidth, y: ((1 - head.y) / 2) * host.clientHeight };
   };
-  let hovered: OfficeWho | null = null;
+  let hovered: Pickable | null = null;
   const onMove = (e: PointerEvent) => {
     const w = hit(e);
     renderer.domElement.style.cursor = w ? "pointer" : "";
@@ -369,6 +381,7 @@ export function createOffice(host: HTMLElement, o: { dark: boolean } & OfficeEve
       aimAt(target());
     },
     where: (w) => headAt(w),
+    dash: (d) => wall.draw(d),
     replay() {
       if (!scene || scene.who.owner.place !== "table") return;
       owner.spot = null; owner.walk = null; seat(owner);
