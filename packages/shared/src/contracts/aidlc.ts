@@ -182,6 +182,8 @@ const dotState = z.enum(["merged", "running", "paused", "rejected", "queued"]);
 const hourBucket = z.object({ merged: z.int(), running: z.int(), paused: z.int(), rejected: z.int(), queued: z.int() });
 /** The shared homeSummary (`aidlc/home.ts`): decisions the caller may take now (at most 50, with the total), tiles, projects. */
 export const AidlcHomeDto = z.object({
+  /** The organisation's kill switch (Q4); while on, every project below also reads stopped. */
+  orgKill: AidlcOrgKillDto,
   needsAction: z.object({ items: z.array(card), total: z.int(), typicalWaitMs: z.number().nullable() }),
   /**
    * Home v4 (PRD 0.83), from the logged events (`aidlc/home-runs.ts`): runs started in the window and in the one compared

@@ -3,6 +3,43 @@
   "title": "AidlcHomeDto",
   "type": "object",
   "properties": {
+    "orgKill": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "byName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "canChange": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "on",
+        "at",
+        "byName",
+        "reason",
+        "canChange"
+      ],
+      "additionalProperties": false
+    },
     "needsAction": {
       "type": "object",
       "properties": {
@@ -674,6 +711,7 @@
     }
   },
   "required": [
+    "orgKill",
     "needsAction",
     "runs",
     "tiles",

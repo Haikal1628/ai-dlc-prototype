@@ -18,22 +18,27 @@ export function barMode(projects: readonly BarProject[], selected: string | null
 }
 
 /**
- * The kill switch row under NOW (PRD 0.84). With All projects an Admin stops every project they administer (until the
- * organisation switch exists, decision 30); with one project picked, its Admin or Product Owner stops that one. Anyone
- * else sees no row. `held`: every target is stopped, so the row reads "AI stopped" with Turn on.
+ * The kill switch row under NOW (PRD 0.84). With All projects an app Admin (who may change the organisation's switch,
+ * Q4) turns that switch over every project, and a project Admin stops every project they administer; with one project
+ * picked, its Admin or Product Owner stops that one. Anyone else sees no row. `held`: every target is stopped, so the
+ * row reads "AI stopped" with Turn on, which only an app Admin gets while the organisation's switch is on.
  */
-export function killRow(projects: readonly BarProject[], selected: string | null) {
+export interface OrgKill { on: boolean; canChange: boolean }
+export function killRow(projects: readonly BarProject[], selected: string | null, orgKill?: OrgKill | null) {
+  const org = !selected && !!orgKill?.canChange;
   const one = selected ? projects.find((p) => p.id === selected) : undefined;
-  const targets = selected
+  const targets = org ? projects : selected
     ? (one && (one.roles.includes("Admin") || one.roles.includes("Owner")) ? [one] : [])
     : projects.filter((p) => p.roles.includes("Admin"));
   if (!targets.length) return null;
+  // While the organisation's switch is on, Home reads every project stopped.
   const stopped = targets.filter((p) => p.kill).map((p) => p.id);
   return {
     scope: selected ? ("project" as const) : ("all" as const), name: one?.name ?? null, targets: targets.map((p) => p.id), stopped,
-    running: targets.reduce((n, p) => n + (p.running ?? 0), 0), held: stopped.length === targets.length,
+    running: targets.reduce((n, p) => n + (p.running ?? 0), 0), held: org ? orgKill!.on : stopped.length === targets.length,
     // With All projects: true when the Admin holds Admin in every project they see ("every project", else "you manage").
     every: !selected && targets.length === projects.length,
+    org, canTurnOn: org || !orgKill?.on,
   };
 }
 

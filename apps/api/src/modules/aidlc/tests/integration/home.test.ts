@@ -8,7 +8,7 @@ import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import { spaceMembers } from "../../../spaces";
 import { users } from "../../../users";
-import { aidlcParts, aidlcProjects, aidlcRuns } from "../../schema";
+import { aidlcOrg, aidlcParts, aidlcProjects, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
 import { aidlcFixture } from "./fixture";
 
@@ -39,6 +39,19 @@ beforeEach(async () => {
 const home = (token: string, q = "") => call("GET", `/v1/aidlc/home${q}`, { token });
 
 describe("GET /v1/aidlc/home", () => {
+  it("Q4: the organisation's kill switch rides on Home: every project reads stopped with the Admin's name and reason, and who may change it", async () => {
+    await db.delete(aidlcOrg);
+    const off = await json(await home(f.token.rina));
+    expect(off.orgKill).toEqual({ on: false, at: null, byName: null, reason: null, canChange: false });
+    expect(off.projects.every((x: { kill: unknown }) => x.kill === null)).toBe(true);
+    expect((await call("POST", "/v1/aidlc/kill", { token: f.superadmin, body: { on: true, reason: "Bill is too high." } })).status).toBe(200);
+    const on = await json(await home(f.token.rina));
+    expect(on.orgKill).toMatchObject({ on: true, reason: "Bill is too high.", canChange: false });
+    expect(on.projects.length).toBeGreaterThan(0);
+    for (const x of on.projects) expect(x).toMatchObject({ killed: true, kill: { at: on.orgKill.at, byName: on.orgKill.byName, reason: "Bill is too high." } });
+    expect((await json(await home(f.superadmin))).orgKill.canChange).toBe(true);
+  });
+
   it("the decisions this person may take, tiles and projects, from the spaces where they hold aidlc.view only", async () => {
     // PRD 0.78: Dimas (an Approver, a Member now) takes no one else's request; Owen, the Product Owner, takes it, with the
     // requester and the Admin as the others who may.

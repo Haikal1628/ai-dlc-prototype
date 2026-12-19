@@ -460,7 +460,17 @@ export async function projectPlace(ctx: Ctx, id: string) {
  * level security bounds every read; a fixed number of queries, rows capped (projects 50, runs 1,000 open or changed in
  * the last 7 days). The numbers come from the shared homeSummary.
  */
+/**
+ * Home with the organisation's kill switch (Q4): `orgKill` for the sidebar's row, and while it is on every project reads
+ * stopped with the Admin's name and reason (a project's own stop, if any, stays), so the stop line and Held need nothing new.
+ */
 export async function homeOf(ctx: Ctx, q: AidlcHomeQuery) {
+  const [out, orgKill] = await Promise.all([homeOnly(ctx, q), db.transaction((tx) => orgKillDto(tx, ctx.user.roles))]);
+  const kill = orgKill.on ? { at: orgKill.at!, byName: orgKill.byName, reason: orgKill.reason ?? "" } : null;
+  return { ...out, orgKill, projects: out.projects.map((x) => (kill && !x.kill ? { ...x, killed: true, kill } : x)) };
+}
+
+async function homeOnly(ctx: Ctx, q: AidlcHomeQuery) {
   const spaceIds = await aidlcSpaces(ctx.user);
   const now = Date.now();
   if (!spaceIds.length) return homeSummary({ viewer: ctx.user.id, projects: [], runs: [], names: new Map(), now, range: q.range });

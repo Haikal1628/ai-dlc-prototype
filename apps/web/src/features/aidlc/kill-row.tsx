@@ -39,20 +39,22 @@ const ROW = "flex h-9 items-center justify-center gap-3 rounded-lg px-2.5 text-b
 export function KillRow() {
   const t = useT();
   const id = useId();
-  const { projects, selected } = useBar();
+  const { q, projects, selected } = useBar();
   const kill = useAidlcKill();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLInputElement>(null);
-  const row = killRow(projects, selected);
+  const row = killRow(projects, selected, q.data?.orgKill);
   if (!row) return null;
   const spaces = (ids: readonly string[]) => ids.map((x) => projects.find((p) => p.id === x)!.spaceId);
   const name = row.name ?? "";
 
   async function run(ids: readonly string[], on: boolean, why: string) {
-    const r = await kill(spaces(ids), { on, reason: why });
-    if (r.failed) throw new Error(t("side.kill.failed", { n: r.failed, total: ids.length }));
+    // An app Admin's row turns the organisation's switch, one call (Q4); otherwise one call per project.
+    const r = await kill(row!.org ? null : spaces(ids), { on, reason: why });
+    // The organisation's one call failing means no project changed.
+    if (r.failed) throw new Error(t("side.kill.failed", { n: row!.org ? ids.length : r.failed, total: ids.length }));
     toast.success(t(on ? "side.kill.done" : "side.kill.on"));
   }
 
@@ -61,7 +63,8 @@ export function KillRow() {
       <div data-slot="kill-row" className={cn(ROW, "text-down-ink")}>
         <Icon icon={StopAiIcon} className="size-4 shrink-0" />
         <span className="hidden min-w-0 flex-1 truncate xl:inline">{t("side.kill.stopped")}</span>
-        <button type="button" aria-busy={busy || undefined} disabled={busy}
+        {/* While the organisation's switch is on, only an app Admin can turn AI on (Q4): no Turn on for anyone else. */}
+        {row.canTurnOn && <button type="button" aria-busy={busy || undefined} disabled={busy}
           className="hidden rounded-sm px-1 text-body-sm font-medium text-fg underline-offset-2 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary disabled:opacity-40 xl:inline"
           onClick={async () => {
             setBusy(true);
@@ -70,7 +73,7 @@ export function KillRow() {
             finally { setBusy(false); }
           }}>
           {t("side.kill.turnOn")}
-        </button>
+        </button>}
       </div>
     );
   }
