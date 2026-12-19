@@ -4,6 +4,7 @@ import path from "node:path";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { capsOf } from "@starterkit/shared/aidlc/caps";
+import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
 import { runCost, systemStop, type SystemStop } from "@starterkit/shared/aidlc/run";
 import { recordWith } from "@starterkit/shared/aidlc/store";
 import type { Agents, QaOut } from "@starterkit/engine/src/agents";
@@ -40,9 +41,9 @@ type Deps = {
   /** The agents of a live run, made for its repository; tests pass the stub runner, never a real call. */
   liveAgents?: (dir: string) => Promise<Agents>;
 };
-/** A live run's agents: Claude Code headless on the owner's own sign-in, as real-cli.ts (decision 9). */
+/** A live run's agents: Claude Code headless on the owner's own sign-in, as real-cli.ts (decision 9), on the one shared model. */
 const claudeFor = async (dir: string): Promise<Agents> =>
-  claudeAgents({ runner: claudeCli, model: "sonnet", version: await cliVersion(dir), paths: await readProject(dir) });
+  claudeAgents({ runner: claudeCli, model: AGENT_MODEL, version: await cliVersion(dir), paths: await readProject(dir) });
 export type Advanced = { stepped: boolean; more: boolean; why?: string };
 /** A job that finds its run locked tries again after this long. */
 const BUSY_RETRY_MS = 10_000;
