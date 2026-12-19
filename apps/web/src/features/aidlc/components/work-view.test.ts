@@ -202,7 +202,7 @@ describe("See the work: the Software Engineer view", () => {
     expect(one).toContain("assets/logo.png");
     const none = html(body([]));
     expect(none).toContain("The change shows here once the agent edits a file.");
-    expect(none).toContain("Commands show here once CI runs the checks on this change.");
+    expect(none).toContain("Commands show here once the automatic checks run on this change.");
     expect(none).toContain("No file changed yet.");
     expect(none).toContain("The plan&#x27;s task list shows here");
   });
