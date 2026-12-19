@@ -18,6 +18,12 @@ type Props = {
   cancelLabel?: string;
   /** The dialog's own words for a screen in another language: the impact box's heading and the close button. */
   impactLabel?: string; closeLabel?: string;
+  /**
+   * The kill switch's look (PRD 0.91 mockup): `impactTone="down"` shows the impact on --down-soft with a red dot and no
+   * heading; `titleIcon` sits before the title; `cancelPill` makes Cancel a white pill with an outline. Unset, nothing
+   * changes.
+   */
+  impactTone?: "down"; titleIcon?: ReactNode; cancelPill?: boolean;
   /** A dangerous confirmation that interrupts the task (WAI-ARIA alertdialog). */
   alert?: boolean;
   destructive?: boolean; confirmText?: string;
@@ -133,12 +139,17 @@ export function ConfirmActionDialog(p: Props) {
         <form onSubmit={submit} noValidate className="flex min-h-0 flex-col">
           {/* 16 + 1 + 3 px keeps the 20 px gap of a dialog that fits; the rule shows only while the body is scrolled. */}
           <DialogHeader className="shrink-0 border-b border-transparent transition-colors duration-(--dur-fast) data-scrolled:border-line" data-scrolled={scrolled || undefined}>
-            <DialogTitle>{p.title}</DialogTitle>
+            {p.titleIcon ? <DialogTitle className="flex items-center gap-2.5">{p.titleIcon}{p.title}</DialogTitle> : <DialogTitle>{p.title}</DialogTitle>}
             <DialogDescription>{p.description}</DialogDescription>
           </DialogHeader>
           <DialogBody onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}>
             {p.lead}
-            {p.impact.length > 0 && (
+            {p.impact.length > 0 && p.impactTone === "down" && (
+              <ul className="m-0 grid list-none gap-1 rounded-md bg-down-soft px-3 py-2.5 text-body-sm text-fg">
+                {p.impact.map((x) => <li key={x} className="flex items-start gap-2.5"><span aria-hidden="true" className="mt-1.5 size-1.75 shrink-0 rounded-full bg-down-mark" />{x}</li>)}
+              </ul>
+            )}
+            {p.impact.length > 0 && p.impactTone !== "down" && (
               <div className="grid gap-1.5 rounded-lg border border-line bg-tray px-3 py-2.5 text-body-sm text-fg-2">
                 <span>{p.impactLabel ?? "Impact"}</span>
                 <ul className="grid gap-1">{p.impact.map((x) => <li key={x} className="font-medium text-fg">{x}</li>)}</ul>
@@ -182,7 +193,9 @@ export function ConfirmActionDialog(p: Props) {
             {p.slideNote && <span className="mr-auto text-caption text-fg-3">{p.slideNote}</span>}
             {canDetach
               ? <Button type="button" variant="ghost" onClick={detach}>{p.closeLabel ?? "Close"}</Button>
-              : <Button type="button" variant="ghost" onClick={close} disabled={busy}>{p.cancelLabel ?? "Cancel"}</Button>}
+              : p.cancelPill
+                ? <Button type="button" variant="secondary" className="rounded-full" onClick={close} disabled={busy}>{p.cancelLabel ?? "Cancel"}</Button>
+                : <Button type="button" variant="ghost" onClick={close} disabled={busy}>{p.cancelLabel ?? "Cancel"}</Button>}
             {/* pending, not disabled, while the action runs: the button keeps focus (WCAG 2.4.3); submit ignores a second press */}
             {!p.slide && (
               <Button type="submit" variant={p.destructive ? "destructive" : "default"} pending={busy} disabled={!!p.unavailableReason || !p.onConfirm}>

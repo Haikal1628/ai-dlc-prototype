@@ -94,6 +94,7 @@ export function KillRow() {
           description={t("side.kill.desc")}
           impact={[row.running === 0 ? t("side.kill.impactNone") : row.running === 1 ? t("side.kill.impactOne") : t("side.kill.impact", { n: row.running })]}
           actionLabel={t("side.kill.stop")} slide={KillSlide} slideNote={t("side.kill.keys")}
+          impactTone="down" cancelPill titleIcon={<Icon icon={StopAiIcon} className="size-5 shrink-0 text-down-mark" />}
           extra={(
             <Field id={`${id}-reason`} label={t("side.kill.reason")} required>
               <Input ref={field} id={`${id}-reason`} value={reason} maxLength={500} autoComplete="off" onChange={(e) => setReason(e.target.value)} />
