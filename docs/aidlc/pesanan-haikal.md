@@ -148,7 +148,7 @@ apa yang dikerjakan sesi web sesudahnya supaya integrasinya tinggal sambung.
 - **Apa dan bagaimana:** [kontrak-agent-0.79.md](kontrak-agent-0.79.md) butir 3 dan 4. Mesin membaca bagian aplikasi
   (`Part {id, name, sentence, paths}`, `packages/shared/src/aidlc/parts.ts:10`; API menulis `areas` dan `sharedPaths` ke
   `.aidlc/project.json`, `apps/api/src/modules/aidlc/parts-git.ts`), agent hanya menulis di area request-nya, kode bersama
-  memindah run ke jalur penuh; setiap run bekerja di folder kerja sendiri (git worktree); batas run per project; peringatan
+  memindah run ke jalur penuh; setiap run bekerja di folder kerja sendiri (git worktree); batas run per part (PRD 1.08); peringatan
   bentrok dini di G1 ("Run #n also changes …").
 - **Penting untuk integrasi:** worker mengunci per run, sedangkan mesin sekarang menganggap satu folder kerja per project
   (`engine.ts:41`, `:127-131`). Dengan folder kerja per run, kunci per run di worker menjadi benar; tanpa itu, dua job paralel
