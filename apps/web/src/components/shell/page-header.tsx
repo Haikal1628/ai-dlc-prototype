@@ -114,7 +114,9 @@ export function PageHeader({ title, crumb, status, actions, more, description, t
     <header data-slot="page-header" className={scope && description ? "flex flex-wrap items-start gap-x-3 gap-y-3 max-md:gap-y-1" : "flex flex-wrap items-start gap-x-3 gap-y-3"}>
       {/* Phone, with scope and description: the actions share the title row (under the title when it is too long to
           share it) and the scope paragraph takes the full row underneath. From 768 px it wraps beside the actions. */}
-      <div className={scope ? "grid min-w-0 max-w-full flex-1 gap-1" + (description ? " max-md:contents" : "") : "grid min-w-0 gap-1"}>
+      {/* Without scope, from 768 px the title block takes the row's free width (basis 0), so a long title wraps beside the
+          actions instead of pushing them onto a row of their own (run page, Q5); a short one looks as before. */}
+      <div className={scope ? "grid min-w-0 max-w-full flex-1 gap-1" + (description ? " max-md:contents" : "") : "grid min-w-0 gap-1" + (actions || extra ? " md:flex-1 md:basis-0" : "")}>
         <div data-slot="page-title-row" className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 tabIndex={-1} title={title} className={cn("min-w-0 font-heading wrap-anywhere text-fg", large ? "text-display" : "text-title-1")}>{title}</h1>
           {status ?? aside}

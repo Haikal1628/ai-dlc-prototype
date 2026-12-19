@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newRun, type RunState } from "@starterkit/shared/aidlc/run";
-import { decisionBody, deskActor, gateOf, overCap, pendingKey, personName, workActor } from "./run-page";
+import { runMode, decisionBody, deskActor, gateOf, overCap, pendingKey, personName, workActor } from "./run-page";
 
 const base = newRun({ id: 5, title: "Fix the date format", text: "Steps to reproduce: 1.", requester: "Owner", at: 0 });
 const at = (r: Partial<RunState>): RunState => ({ ...base, ...r }) as RunState;
@@ -67,5 +67,13 @@ describe("run page: activity", () => {
     expect(personName("01a28217-1014-76f4-b0ab-8b22c8d982d9")).toBeUndefined();
     expect(personName("Rina Saputri")).toBe("Rina Saputri");
     expect(personName(undefined)).toBeUndefined();
+  });
+});
+
+describe("Q5: the run's mode beside its title (PRD 12.4, less text)", () => {
+  it("practice data reads Practice, a recorded run Recorded, a real run Live", () => {
+    expect(runMode("simulation")).toBe("practice");
+    expect(runMode("recorded")).toBe("recorded");
+    expect(runMode("live")).toBe("live");
   });
 });

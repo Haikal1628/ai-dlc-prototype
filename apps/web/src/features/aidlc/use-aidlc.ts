@@ -129,7 +129,10 @@ export function useAidlcRun(space: string, id: string) {
  */
 export function useAidlcLive(space: string) {
   const qc = useQueryClient();
-  useEffect(() => connectAidlcRuns(space, () => { void qc.invalidateQueries({ queryKey: AIDLC_KEY }); }), [qc, space]);
+  // Q5: while the stream is broken, when it tries again ("Live updates paused" with a countdown); null while live.
+  const [retryAt, setRetryAt] = useState<number | null>(null);
+  useEffect(() => connectAidlcRuns(space, () => { void qc.invalidateQueries({ queryKey: AIDLC_KEY }); }, setRetryAt), [qc, space]);
+  return retryAt;
 }
 
 /** A run's events in log order, 100 a page. */

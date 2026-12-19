@@ -55,3 +55,16 @@ it("the session or the access ended: it stops and refreshes once, so the page sh
   await vi.advanceTimersByTimeAsync(60_000);
   expect(Source.all).toHaveLength(1);
 });
+
+it("Q5: it reports a broken stream with when it tries again, and live again once a frame arrives", async () => {
+  const states: (number | null)[] = [];
+  stop = connectAidlcRuns(SPACE, vi.fn(), (retryAt) => states.push(retryAt));
+  const t0 = Date.now();
+  Source.all[0]!.onerror!();
+  expect(states).toHaveLength(1);
+  expect(states[0]).toBeGreaterThanOrEqual(t0 + 1000);
+  expect(states[0]).toBeLessThanOrEqual(t0 + 1500);
+  await vi.advanceTimersByTimeAsync(1600);
+  Source.all[1]!.dispatchEvent(frame("sync"));
+  expect(states.at(-1)).toBeNull();
+});

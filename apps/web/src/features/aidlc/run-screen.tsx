@@ -34,8 +34,9 @@ import { workTasks } from "./work-model";
 import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
 import { cn } from "@starterkit/ui/lib/cn";
+import { formatTime } from "@starterkit/ui/lib/format";
 import { g2View } from "./g2-model";
-import { decisionBody, deskActor, gateOf, overCap, pendingKey, personName, usdText, workActor } from "./run-page";
+import { decisionBody, deskActor, gateOf, overCap, pendingKey, personName, runMode, usdText, workActor } from "./run-page";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { useNow } from "./store";
 import { useAidlcActivity, useRunEvents } from "./use-activity";
@@ -100,7 +101,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const pathname = usePathname();
   const search = useSearchParams();
   const q = useAidlcRun(space, id);
-  useAidlcLive(space);
+  const retryAt = useAidlcLive(space);
   const project = useAidlcProject(space);
   const actions = useAidlcActions(space);
   const [sending, setSending] = useState<string | null>(null);
@@ -186,6 +187,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const recent = Object.fromEntries(Object.entries(recentByDesk(log, (e) => titleWords(t, e.title).text)).map(([k, v]) => [k, { recent: v }]));
   const names = (p: string) => d.people?.[p] ?? (p === d.requester ? d.requesterName ?? undefined : undefined);
   const clockNow = now || run.at;
+  const mode = runMode(d.source);
   const age = Math.max(0, clockNow - run.at);
   const ended = runEnded(run.stage);
   const feed = activityEntries(log, names);
@@ -196,6 +198,13 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   return (
     <div className="grid gap-section">
       <PageHeader title={run.title} crumb={`#${d.number}`} back={back}
+        // Q5: the mode once, beside the title (PRD 12.4), and Copy link in the ⋯ menu (the number stays in the address).
+        status={<span data-slot="run-mode" title={t(`bar.modeHelp.${mode}`)} className="inline-flex items-center gap-1.5 text-body-sm text-fg-2">
+          <span aria-hidden="true" className={cn("size-1.5 rounded-full", mode === "live" ? "bg-healthy-mark" : "bg-fg-3")} />{t(`bar.mode.${mode}`)}</span>}
+        more={[{ label: t("run.copyLink"), menuOnly: true, onSelect: () => {
+          navigator.clipboard.writeText(`${location.origin}/aidlc/requests/${encodeURIComponent(id)}`)
+            .then(() => toast.success(t("run.linkCopied")), () => toast.error(t("run.linkFailed")));
+        } }]}
         description={(
           // Less text (PRD 0.57): the project, the state in a short word, the age; the full sentence and who it waits on
           // stay as each item's tooltip and screen reader text. The path moved into Flow, the run number is gone.
@@ -216,7 +225,15 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           </MetaRow>
         )} />
       {events && <RunKpis k={kpis(run, log, clockNow)} capUsd={capUsd} />}
-      {q.error && <Notice tone="warn" live>{t("data.stale")}</Notice>}
+      {/* Q5: kept data after a failed refresh says from when, with Refresh now (PRD 12.4, catalog of states). */}
+      {q.error && (
+        <Notice tone="warn" live>
+          <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+            {t("data.staleAt", { time: formatTime(q.dataUpdatedAt) })}
+            <Button variant="secondary" size="sm" pending={q.isFetching} onClick={() => void q.refetch()}><Icon icon={RefreshIcon} />{t("data.refreshNow")}</Button>
+          </span>
+        </Notice>
+      )}
       {gate && (
         <div id="decision" className="scroll-mt-24">
           <DecisionCard variant={VARIANT[gate]} role={waits ? t.actor(waits) : undefined} request={run.text}
@@ -269,6 +286,13 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             {t("act.newest")}
           </span>
         )}>
+          {/* Q5: the stream broke; what is shown stays, and it says when it tries again. */}
+          {retryAt && (
+            <p data-slot="live-paused" role="status" className="m-0 flex items-center gap-2 text-body-sm text-fg-2">
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-fg-3" />
+              {t("run.livePaused", { s: Math.max(1, Math.ceil((retryAt - (now || retryAt)) / 1000)) })}
+            </p>
+          )}
           {filter.actor && (
             <p className="m-0 flex flex-wrap items-center gap-2 text-body-sm text-fg-2">
               {t("run.filtered", { actor: t.actor(filter.actor) })}
