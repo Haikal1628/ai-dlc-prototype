@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { officeFocus } from "./office-focus";
+import { officeFocus, pickAuto, pickNext, pickOf, pickTop, urgentOf, PICK_START } from "./office-focus";
 import { officeRowShown } from "./office-screen";
 import { restScene, OFFICE_WHO } from "./office-model";
 
@@ -32,5 +32,41 @@ describe("the run the sidebar's View in 3D opens (PRD 0.93, §12.12.5)", () => {
   it("the row shows for everyone who may view runs: anyone with a project", () => {
     expect(officeRowShown([])).toBe(false);
     expect(officeRowShown([{ id: "p" }])).toBe(true);
+  });
+});
+
+describe("which run the office shows, and when it changes (§12.12.5)", () => {
+  it("starts on the most urgent run, automatic", () => {
+    expect(pickOf(PICK_START, ["a", "b", "c"])).toEqual({ shown: "a", manual: false, seenTop: "a" });
+    expect(pickOf(PICK_START, [])).toEqual(PICK_START);
+  });
+  it("Next run is a manual pick that holds until Back to automatic", () => {
+    let p = pickOf(PICK_START, ["a", "b", "c"]);
+    p = pickNext(p, ["a", "b", "c"]);
+    expect(p).toMatchObject({ shown: "b", manual: true });
+    expect(pickOf(p, ["a", "b", "c"]).shown).toBe("b");
+    expect(pickNext(pickNext(p, ["a", "b", "c"]), ["a", "b", "c"]).shown).toBe("a");
+    expect(pickAuto(p, ["a", "b", "c"])).toEqual({ shown: "a", manual: false, seenTop: "a" });
+  });
+  it("a run that becomes more urgent shows a notice, never a jump", () => {
+    const p = pickOf(PICK_START, ["a", "b"]);
+    const later = ["c", "a", "b"]; // c just reached final approval
+    expect(pickOf(p, later).shown).toBe("a");
+    expect(urgentOf(pickOf(p, later), later)).toBe("c");
+    expect(urgentOf(p, ["a", "b"])).toBeNull();
+    // Show it: the office moves to it, automatic again, the notice goes
+    const shown = pickTop(pickOf(p, later), later);
+    expect(shown).toEqual({ shown: "c", manual: false, seenTop: "c" });
+    expect(urgentOf(shown, later)).toBeNull();
+  });
+  it("a manual pick of a calmer run gets no notice for the order it was picked in, only for a new top", () => {
+    const p = pickNext(pickOf(PICK_START, ["a", "b"]), ["a", "b"]);
+    expect(urgentOf(p, ["a", "b"])).toBeNull();
+    expect(urgentOf(p, ["z", "a", "b"])).toBe("z");
+  });
+  it("when the run on screen ends, the office goes back to the most urgent one", () => {
+    const p = pickNext(pickOf(PICK_START, ["a", "b"]), ["a", "b"]);
+    expect(pickOf(p, ["a"])).toEqual({ shown: "a", manual: false, seenTop: "a" });
+    expect(pickOf(p, [])).toEqual(PICK_START);
   });
 });
