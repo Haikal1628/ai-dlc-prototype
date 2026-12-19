@@ -2,6 +2,8 @@ import { createElement as h } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { formatTime } from "@starterkit/ui/lib/format";
 import { html } from "./components/render.test-util";
+// Imported here, not in the test: the screen's module graph is large, and its load must not count against the test's time.
+import { AidlcRequestsScreen } from "./requests-screen";
 
 // A list region with kept rows after a failed refresh shows the one stale notice (ui-standard §3, design after Q5).
 const AT = Date.UTC(2026, 11, 19, 4, 12);
@@ -19,10 +21,9 @@ vi.mock("@/lib/client/use-table-query", () => ({
 }));
 
 describe("Requests: a refresh that failed over kept rows", () => {
-  it("shows the shared stale notice with the time of the kept data and Refresh now", async () => {
-    const { AidlcRequestsScreen } = await import("./requests-screen");
+  it("shows the shared stale notice with the time of the kept data and Refresh now", () => {
     const out = html(h(AidlcRequestsScreen));
     expect(out).toContain(`Couldn&#x27;t reach the server. Showing what we had at ${formatTime(AT)}.`);
     expect(out).toContain("Refresh now");
-  }, 60_000);
+  });
 });

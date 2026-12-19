@@ -65,7 +65,7 @@ export function NetworkSections({ parkedWhat }: { parkedWhat: string }) {
       <Case title="Network: building (full path)" network={networkOf(flow("building"), L(0, 0, 0))} now={t("line.building", { actor: a("Builder") })} />
       <Case title="Network: waiting on G2, seen by someone who does not decide" network={networkOf(flow("g2"), L(1, 0, 0))} now={t("line.verified", { actor: a("Approver") })} />
       <Case title="Network: light path, building" network={networkOf(flow("building", { light: true }), L(0, 0, 0, true))} now={t("line.building", { actor: a("Builder") })} />
-      <Case title="Network: parked at QA, limits used, seen by the Tech Lead who decides" network={networkOf(flow("qa", { stopped: true }), L(2, 2, 1), { decides: "Approver", mine: true })} parked={1} initial="qa"
+      <Case title="Network: parked at QA, limits used, seen by the Admin who decides" network={networkOf(flow("qa", { stopped: true }), L(2, 2, 1), { decides: "Approver", mine: true })} parked={1} initial="qa"
         now={t("line.parked", { what: parkedWhat, who: t("line.waitA", { actor: a("Approver") }) })} />
       <Case title="Network: example of decision 13, an extra agent slot (not assigned on this run)" network={FIELDS}
         now={`${t("line.ci")} ${t("net.count.ci", { used: 1, max: 2 })}.`} />

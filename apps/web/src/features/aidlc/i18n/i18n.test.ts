@@ -2,10 +2,15 @@ import { describe, expect, it } from "vitest";
 import { en } from "./en";
 import { id } from "./id";
 import { ACTORS } from "@starterkit/shared/aidlc/run";
+import { actorName } from "@starterkit/shared/aidlc/names";
 import { getT, LANGS, langOf, placeholders, translate } from "./index";
 
 /** DEC-066: English is the source, Indonesian a translation; both catalogs hold the same keys and the same placeholders. */
 describe("AI-DLC message catalogs", () => {
+  it("decision 31 (revised): no text names a Tech Lead; the final approval seat is the Admin's, as names.ts says", () => {
+    for (const cat of [en, id]) expect(Object.entries(cat).filter(([, v]) => /tech lead/i.test(v)).map(([k]) => k)).toEqual([]);
+    expect([en["projectRole.Approver"], id["projectRole.Approver"]]).toEqual([actorName("Approver", "en"), actorName("Approver", "id")]);
+  });
   it("both languages have exactly the same keys", () => {
     expect(Object.keys(id).sort()).toEqual(Object.keys(en).sort());
     expect(LANGS).toEqual(["en", "id"]);
