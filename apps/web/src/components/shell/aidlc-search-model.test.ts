@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AidlcSearchDto } from "@starterkit/shared/contracts/aidlc";
 import { searchRows, searchable } from "./aidlc-search-model";
+import { SEARCH_WORDS_EN } from "./aidlc-search-words";
 
 const R = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", P = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c", U = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d";
 const dto: AidlcSearchDto = {
@@ -24,5 +25,12 @@ describe("AI-DLC search rows (Q8, PRD bar rules)", () => {
   });
   it("asks the server only from 2 characters, trimmed, at most 80", () => {
     expect([searchable(" a "), searchable("ab"), searchable(` ${"x".repeat(90)} `)]).toEqual([null, "ab", "x".repeat(80)]);
+  });
+});
+
+describe("AI-DLC search rows in the viewer's language (Q18b)", () => {
+  it("a person's line takes the words the layout passed", () => {
+    const words = { ...SEARCH_WORDS_EN, personIn: "{role} di {project}", more: ", +{n} lainnya", roles: { ...SEARCH_WORDS_EN.roles, Owner: "Pemilik Produk" } };
+    expect(searchRows(dto, words).people[0]!.line).toBe("Pemilik Produk di Tasks app, +2 lainnya");
   });
 });

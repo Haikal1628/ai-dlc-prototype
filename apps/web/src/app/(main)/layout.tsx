@@ -2,9 +2,9 @@ import { SignedInFrame } from "@/app/_frame/signed-in-frame";
 import { AidlcRole, DecisionBadge, ProjectsBadge, RequestsBadge } from "@/features/aidlc/top-bar";
 import { AidlcSideExtra, AidlcSideTop } from "@/features/aidlc/side-bar";
 import { StopLine } from "@/features/aidlc/kill-row";
-import { messagesOf, navWordsOf } from "@/features/aidlc/i18n";
+import { messagesOf, navWordsOf, searchWordsOf } from "@/features/aidlc/i18n";
 import { LangProvider } from "@/features/aidlc/i18n/lang";
-import { NavWordsProvider } from "@/components/shell/nav-words";
+import { NavWordsProvider, SearchWordsProvider } from "@/components/shell/nav-words";
 
 /**
  * The product's signed-in pages (/, /aidlc through its own layout, users, roles, the activity log, me): the signed-in
@@ -16,7 +16,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
   return (
     <SignedInFrame
       // The viewer's AI-DLC language: its one dictionary and the navigation's words, around the whole shell.
-      wrap={(shell, lang) => <LangProvider value={lang} messages={messagesOf(lang)}><NavWordsProvider words={navWordsOf(lang)}>{shell}</NavWordsProvider></LangProvider>}
+      wrap={(shell, lang) => <LangProvider value={lang} messages={messagesOf(lang)}><NavWordsProvider words={navWordsOf(lang)}><SearchWordsProvider words={searchWordsOf(lang)}>{shell}</SearchWordsProvider></NavWordsProvider></LangProvider>}
       aidlc={{ sideTop: <AidlcSideTop />, sideExtra: <AidlcSideExtra />, banner: <StopLine />, navBadges: { "/aidlc/decisions": <DecisionBadge />, "/aidlc/requests": <RequestsBadge />, "/aidlc/projects": <ProjectsBadge /> }, role: <AidlcRole /> }}>
       {children}
     </SignedInFrame>

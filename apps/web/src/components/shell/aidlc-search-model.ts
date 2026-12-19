@@ -1,6 +1,6 @@
-import { actorName } from "@starterkit/shared/aidlc/names";
 import type { AidlcSearchDto } from "@starterkit/shared/contracts/aidlc";
 import { AIDLC_SEARCH_MAX_Q, AIDLC_SEARCH_MIN_Q } from "@starterkit/shared/aidlc/search";
+import { fillWords, SEARCH_WORDS_EN, type SearchWords } from "./aidlc-search-words";
 
 /**
  * The AI-DLC search's rows in the palette (Q8, decision 28). Per the bar rules (PRD 12.4) a row has no "·" chain and no
@@ -8,15 +8,13 @@ import { AIDLC_SEARCH_MAX_Q, AIDLC_SEARCH_MIN_Q } from "@starterkit/shared/aidlc
  * <project>", "+N more" when they are in several. A person opens that project's Members tab (no person page exists).
  */
 export interface SearchRow { key: string; title: string; line: string; href: string }
-type Role = AidlcSearchDto["people"][number]["role"];
-const ROLE: Record<Role, string> = { Requester: "Requester", Owner: actorName("Owner"), Approver: actorName("Approver"), Admin: actorName("Admin"), Observer: "Observer" };
 
-export function searchRows(d: AidlcSearchDto): { runs: SearchRow[]; projects: SearchRow[]; people: SearchRow[] } {
+export function searchRows(d: AidlcSearchDto, w: SearchWords = SEARCH_WORDS_EN): { runs: SearchRow[]; projects: SearchRow[]; people: SearchRow[] } {
   return {
     runs: d.runs.map((x) => ({ key: `run:${x.id}`, title: x.title, line: x.projectName, href: `/aidlc/requests/${x.id}` })),
     projects: d.projects.map((x) => ({ key: `project:${x.id}`, title: x.name, line: "", href: `/aidlc/projects/${x.id}` })),
     people: d.people.map((x) => ({
-      key: `person:${x.id}`, title: x.name, line: `${ROLE[x.role]} in ${x.projectName}${x.more ? `, +${x.more} more` : ""}`, href: `/aidlc/projects/${x.projectId}?tab=members`,
+      key: `person:${x.id}`, title: x.name, line: fillWords(w.personIn, { role: w.roles[x.role], project: x.projectName }) + (x.more ? fillWords(w.more, { n: x.more }) : ""), href: `/aidlc/projects/${x.projectId}?tab=members`,
     })),
   };
 }

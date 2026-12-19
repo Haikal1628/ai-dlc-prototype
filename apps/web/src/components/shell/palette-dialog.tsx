@@ -8,7 +8,8 @@ import { AddIcon, ShortcutsIcon } from "@starterkit/ui/ui/icons";
 import { Dialog, DialogContent, DialogTitle } from "@starterkit/ui/ui/dialog";
 import { usePathname, useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { isActive } from "@/lib/shared/nav";
+import { isActive, wordedSections } from "@/lib/shared/nav";
+import { useNavWords, useSearchWords } from "./nav-words";
 import { AidlcSearchGroups } from "./aidlc-search";
 import { useAuth } from "@/lib/client/auth-context";
 import { actionsFor, navFor } from "@/lib/shared/nav";
@@ -20,8 +21,6 @@ import { NavGlyph } from "./nav-icon";
 import { useNavHref } from "./sidebar";
 
 const PLACEHOLDER = "Search pages";
-/** On /aidlc the palette also finds requests, projects and people (Q8, decision 28). */
-const AIDLC_PLACEHOLDER = "Search requests, projects, people, pages";
 const SEARCH_BUTTON = '[data-shell-header] button[aria-label="Go to a page or task"]';
 
 /**
@@ -37,7 +36,12 @@ const SEARCH_BUTTON = '[data-shell-header] button[aria-label="Go to a page or ta
  */
 export function PaletteDialog({ open, onOpenChange, noSpace }: { open: boolean; onOpenChange: (o: boolean) => void; noSpace: boolean }) {
   const router = useRouter();
-  const aidlc = isActive(usePathname(), "/aidlc");
+  const path = usePathname();
+  // On /aidlc the palette also finds requests, projects and people (Q8, decision 28), in the viewer's language (Q18b).
+  const aidlc = isActive(path, "/aidlc");
+  const words = useSearchWords();
+  const navWords = useNavWords();
+  const placeholder = aidlc ? words.placeholder : PLACEHOLDER;
   const [text, setText] = useState("");
   const [selected, setSelected] = useState("");
   const { perms, showcase, starter } = useAuth();
@@ -66,14 +70,14 @@ export function PaletteDialog({ open, onOpenChange, noSpace }: { open: boolean; 
         }}>
         <DialogTitle className="sr-only">Go to a page or task</DialogTitle>
         <Command label="Command palette" value={selected} onValueChange={setSelected}>
-          <CommandInput placeholder={aidlc ? AIDLC_PLACEHOLDER : PLACEHOLDER} aria-label={aidlc ? AIDLC_PLACEHOLDER : PLACEHOLDER} value={text} onValueChange={setText} />
+          <CommandInput placeholder={placeholder} aria-label={placeholder} value={text} onValueChange={setText} />
           <CommandCount />
           <CommandList className="max-md:max-h-[50dvh]">
             {!aidlc && <CommandEmpty>No pages or actions match.</CommandEmpty>}
             {aidlc && <AidlcSearchGroups text={text} go={go} select={setSelected} />}
-            <CommandGroup heading="Pages">
+            <CommandGroup heading={aidlc ? words.pages : "Pages"}>
               {/* A submenu's pages follow their item ("Design system / Forms"); a child on the item's own path is the item. Both match the item's `keywords`. */}
-              {navFor(perms, noSpace, showcase, reports, mappings, starter).flatMap((s) => s.items).flatMap((n) => [n, ...(n.children ?? []).filter((c) => c.href !== n.href)
+              {wordedSections(navFor(perms, noSpace, showcase, reports, mappings, starter), navWords, path).flatMap((s) => s.items).flatMap((n) => [n, ...(n.children ?? []).filter((c) => c.href !== n.href)
                 .map((c) => ({ href: c.href, label: `${n.label} / ${c.label}`, keywords: n.keywords, icon: n.icon, shortcut: "" }))]).map((n) => (
                 <CommandItem key={n.href} value={`${n.label} ${n.href}`} keywords={n.keywords && [...n.keywords]} onSelect={() => go(n.href)}>
                   <NavGlyph icon={n.icon} />{n.label}{n.shortcut && <span className="ml-auto"><Kbd keys={goKeys(n.shortcut)} /></span>}
@@ -89,9 +93,9 @@ export function PaletteDialog({ open, onOpenChange, noSpace }: { open: boolean; 
                 ))}
               </CommandGroup>
             )}
-            <CommandGroup heading="Help">
-              <CommandItem value="Keyboard shortcuts" onSelect={() => { onOpenChange(false); openShortcuts(); }}>
-                <Icon icon={ShortcutsIcon} />Keyboard shortcuts<span className="ml-auto"><Kbd keys={["?"]} /></span>
+            <CommandGroup heading={aidlc ? words.help : "Help"}>
+              <CommandItem value={aidlc ? words.shortcuts : "Keyboard shortcuts"} onSelect={() => { onOpenChange(false); openShortcuts(); }}>
+                <Icon icon={ShortcutsIcon} />{aidlc ? words.shortcuts : "Keyboard shortcuts"}<span className="ml-auto"><Kbd keys={["?"]} /></span>
               </CommandItem>
             </CommandGroup>
           </CommandList>
