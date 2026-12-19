@@ -560,3 +560,12 @@ Keputusan:
 - Menambah route ke daftar atau menaikkan batasnya butuh keputusan baru.
 
 Biaya kalau keliru: sekitar 3 dan 10 KiB JS gzip tambahan di dua halaman yang hanya untuk desktop (DEC-066: 1280 px ke atas).
+
+**Perubahan, 19 Desember 2026 (diputuskan sesi design, pilihan (a) dari usulan sesi code): batas `/aidlc/requests/[id]` naik dari 310 ke 311 KiB.** Batas halaman project tetap 310 KiB.
+
+- Sebelum Q4 (kill switch organisasi) route ini sudah 159 byte di atas 310 KiB. Diukur dari build tanpa perubahan sidebar Q4; type check build itu gagal, tetapi bundle-nya sudah terkompilasi.
+- Q4 menambah 74 byte (baris kill switch di sidebar membaca switch organisasi).
+- Percobaan memindahkan dialog kill switch ke chunk yang dimuat saat dibutuhkan: route lain turun 1,3 KiB, tetapi route ini naik 440 byte (stub pemuat, dan halaman ini tetap memakai bagian yang sama). Dibatalkan.
+- Q5 (mode di samping judul, Copy link, keadaan "Showing what we had at" dan "Live updates paused") menambah 439 byte: 310,7 KiB, sisa 352 byte di bawah 311.
+- Tidak ada bagian lain yang bisa dimuat belakangan tanpa berkedip: kartu keputusan dan Aktivitas terisi di paint pertama dari prefetch. Aturan no-flicker (`AGENTS.md` bagian 8) tidak diubah.
+- Uji: `apps/web/src/test/bundle-budget.test.ts` "bundle-budget exceptions (DEC-067)". Menaikkan lagi tetap butuh keputusan baru.

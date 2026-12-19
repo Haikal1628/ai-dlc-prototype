@@ -62,19 +62,19 @@ describe("bundle-budget byte boundary", () => {
 });
 
 describe("bundle-budget exceptions (DEC-067)", () => {
-  it("only the two AI-DLC detail pages may go past the budget, to 310 KiB, each with its reason", () => {
+  it("only the two AI-DLC detail pages may go past the budget, the project page to 310 KiB and the run page to 311 (DEC-067 amendment), each with its reason", () => {
     expect(Object.keys(BUDGET_EXCEPTIONS).sort()).toEqual(["/aidlc/projects/[id]", "/aidlc/requests/[id]"]);
     for (const [route, x] of Object.entries(BUDGET_EXCEPTIONS as Record<string, { kb: number; why: string }>)) {
-      expect(x.kb, route).toBe(310);
+      expect(x.kb, route).toBe(route === "/aidlc/requests/[id]" ? 311 : 310);
       expect(x.why, route).toMatch(/DEC-067/);
     }
-    expect(ceilingOf("/aidlc/requests/[id]", 300)).toBe(310);
+    expect(ceilingOf("/aidlc/requests/[id]", 300)).toBe(311);
     expect(ceilingOf("/aidlc/projects/[id]", 300)).toBe(310);
     expect(ceilingOf("/aidlc/requests", 300)).toBe(300);
     expect(ceilingOf("/users", 300)).toBe(300);
   });
 
-  it("a listed route over its 310 KiB ceiling still fails, and an unlisted route over 300 KiB still fails", () => {
+  it("a listed route over its own ceiling (311 KiB for the run page) still fails, and an unlisted route over 300 KiB still fails", () => {
     const web = path.resolve(import.meta.dirname, "../..");
     const scratch = path.resolve(web, "../../.superpowers/scratch");
     mkdirSync(scratch, { recursive: true });
@@ -100,7 +100,7 @@ describe("bundle-budget exceptions (DEC-067)", () => {
       // 305 KiB on a listed route: within its ceiling.
       const ok = run();
       expect(ok.status, ok.stderr).toBe(0);
-      expect(ok.stdout).toMatch(/ok +\/aidlc\/requests\/\[id\].*ceiling 310 KiB/);
+      expect(ok.stdout).toMatch(/ok +\/aidlc\/requests\/\[id\].*ceiling 311 KiB/);
       // The same 305 KiB on a route that is not listed fails.
       writeFileSync(path.join(fixture, "other.js"), chunkOf(305));
       page("list", "/(aidlc)/aidlc/requests/page", "other.js");
@@ -108,9 +108,9 @@ describe("bundle-budget exceptions (DEC-067)", () => {
       expect(unlisted.status).toBe(1);
       expect(unlisted.stderr).toContain("1 route(s) over the 300 KiB budget.");
       expect(unlisted.stdout).toMatch(/OVER {2}\/aidlc\/requests {2}/);
-      // A listed route past its 310 KiB ceiling fails too.
+      // A listed route past its 311 KiB ceiling fails too.
       rmSync(path.join(fixture, "server/app/list"), { recursive: true });
-      writeFileSync(path.join(fixture, "listed.js"), chunkOf(311));
+      writeFileSync(path.join(fixture, "listed.js"), chunkOf(312));
       const past = run();
       expect(past.status).toBe(1);
       expect(past.stdout).toMatch(/OVER {2}\/aidlc\/requests\/\[id\]/);
