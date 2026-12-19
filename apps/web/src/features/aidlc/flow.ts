@@ -202,8 +202,8 @@ export function answerQuestion(w: World, id: number, answer: string, now: number
 export function decideG1(w: World, id: number, d: "approve" | "change" | "reject", reason: string, now: number): Outcome | null {
   const r = find(w, id), nr0 = r && g1Run(r, w.viewer, d, reason, now), nr = nr0 && settle(nr0, now);
   if (!nr) return null;
-  if (d === "approve") return out(w, nr, `G1 approved for ${ref(nr)}. The Builder starts.`);
-  if (d === "change") return out(w, nr, `Changes requested for ${ref(nr)}. The Planner revises it.`);
+  if (d === "approve") return out(w, nr, `Plan approved for ${ref(nr)}. The Software Engineer starts.`);
+  if (d === "change") return out(w, nr, `Changes requested for ${ref(nr)}. The System Analyst revises it.`);
   return out(w, nr, `${ref(nr)} rejected. Agents stopped.`, true);
 }
 export function decideG2(w: World, id: number, d: "approve" | "rework" | "reject", reason: string, now: number, p: Policy = POLICY): Outcome | null {

@@ -763,7 +763,7 @@ export const en = {
   "projectPage.policyHelp": "The organisation's triage and limit rules this project follows. Read-only here.",
   "projectPage.agentsOn": "Agents can work",
   "projectPage.members": "{n} members",
-  "projectPage.notLive.owner": "This project can't start runs: it needs at least one Owner, and it has {owners}.",
+  "projectPage.notLive.owner": "This project can't start runs: it needs at least 1 Product Owner, and it has {owners}.",
   "projectPage.tabs": "Project sections",
   "tab.runs": "Requests",
   "tab.members": "Members",
