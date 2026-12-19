@@ -46,8 +46,8 @@ apa yang dikerjakan sesi web sesudahnya supaya integrasinya tinggal sambung.
 | 1 | A1 sampai A7 (rapikan, batas, enam agent, antrean CLI) | Kecil, sehari | Murah, langsung terasa, tidak menunggu siapa pun |
 | 2 | B3 Parts dan folder kerja per run | Besar | Membuka run paralel per part di dalam satu project (PRD 1.08, dinaikkan) |
 | 3 | B1 sinkron sebelum merge dan kunci merge | Sedang | Mencegah `main` rusak saat dua run paralel lolos sendiri-sendiri |
-| 4 | B2 G3, deploy, rollback | Besar | Kontrak sudah ada; web menunggu tahap baru |
-| 5 | B4 server test per run | Sedang | Sesudah B3 |
+| 4 | B4 server test per run | Sedang | Alamat coba di G2 "Try it, then approve" (PRD 1.10, dinaikkan) |
+| 5 | B2 G3, deploy, rollback | Besar | Kontrak sudah ada; web menunggu tahap baru |
 | 6 | C1 sampai C4 (data untuk kartu dan tampilan) | Sedang | Bisa paralel dengan B, kontraknya kecil |
 | 7 | D1, D2 | Menunggu izin | Butuh kuota atau akun |
 
