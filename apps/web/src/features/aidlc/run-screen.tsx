@@ -284,7 +284,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       <RouteTabs aria-label={t("run.tabs")}>
         {RUN_TABS.map((x) => <Link key={x} href={tabHref(x)} scroll={false} aria-current={x === tab ? "page" : undefined}>{t(`run.${x}`)}</Link>)}
       </RouteTabs>
-      {tab === "files" && <FilesTab run={run} />}
+      {tab === "files" && <FilesTab space={space} id={id} run={run} name={names} />}
       {tab === "flow" && <Panel title={t("run.flow")} legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>
         <RunFlow title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
           steps={steps(run)} limits={limits(run)} rail={rail} details={recent} cost={{ spentUsd: spent, capUsd }} parked={run.stage === "parked" ? 1 : 0}
