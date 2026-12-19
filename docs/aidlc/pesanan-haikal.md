@@ -112,6 +112,16 @@ apa yang dikerjakan sesi web sesudahnya supaya integrasinya tinggal sambung.
 - **Selesai bila:** tes dengan agent tiruan menunjukkan jalur penuh tanpa kedua langkah itu, dan tes terkunci tetap
   dicek tidak berubah sampai QA. Web menyesuaikan jaring, Stepper, dan Kantor 3D sendiri.
 
+### A8. Teks kejadian memakai nama tampilan agent (PRD 1.09)
+
+- **Kenapa:** teks kejadian di `packages/shared/src/aidlc/run.ts` masih menyebut Planner, Builder, dan Business Analyst
+  (misalnya "The Builder retries.", "Next: Business Analyst, then Planner and G1."). Teks ini disimpan di log dan tampil di
+  layar. Web sementara menerjemahkannya saat ditampilkan (sesi code), tanpa mengubah log.
+- **Ubah:** teks baru memakai nama tampilan (System Analyst, Software Engineer, QA Engineer) dan urutan enam agent; triage tidak
+  lagi menyebut Business Analyst. Id agent di kode tidak diganti (aturan 0.2).
+- **Selesai bila:** tes kontrak membaca semua judul dan pesan kejadian dan tidak menemukan "Planner", "Builder", atau
+  "Business Analyst" di teks untuk pengguna.
+
 ### A7. Antrean run di CLI engine mengikuti keputusan 14
 
 - **Kenapa:** worker aplikasi sudah memakai aturan antrean sendiri (`apps/api/src/modules/aidlc/rules.ts`, commit `f8c6fe8`):
