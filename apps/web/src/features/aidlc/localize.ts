@@ -156,3 +156,22 @@ export function titleWords(t: T, title: string): Words {
   if (gate) vars.gate = t(gate === "The question" ? "titleGate.question" : `titleGate.${gate as "G1" | "G2"}`);
   return { text: (t as unknown as (k: string, v: Record<string, string>) => string)(`title.${p.key}`, vars), original: title };
 }
+
+/**
+ * The engine's stored sentences (packages/shared/src/aidlc/run.ts, the engine contract) still name agents by their
+ * internal names; the screen shows display names only (PRD 1.09). Read time, so old runs read right too: only the known
+ * sentence shapes change, never a request's own words, and never a person's reason (quoted after ` Reason: "`).
+ */
+export function storedText(t: T, text: string): string {
+  if (!text) return text;
+  const cut = text.indexOf(' Reason: "');
+  const head = cut < 0 ? text : text.slice(0, cut), tail = cut < 0 ? "" : text.slice(cut);
+  const P = t.actor("Planner"), B = t.actor("Builder");
+  const out = head
+    .replace(/\bNext: (?:Business Analyst, then )?Planner(?: and G1|, then G1)\./g, `Next: ${P}, then G1.`)
+    .replace(/\bPlanner and G1 are skipped\. Next: Builder\./g, `${P} and G1 are skipped. Next: ${B}.`)
+    .replace(/\b(The|the) (Builder|Planner) (retries|fixes|starts|rewrites|revises|writes)\b/g, (_, a: string, r: string, v: string) => `${a} ${r === "Builder" ? B : P} ${v}`)
+    .replace(/\bthe Builder's question\b/g, `the ${B}'s question`)
+    .replace(/\bRerouted after the Builder:/g, `Rerouted after the ${B}:`);
+  return out + tail;
+}

@@ -8,7 +8,7 @@ import { CommentIcon, PersonIcon, ShieldIcon } from "@starterkit/ui/ui/icons";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@starterkit/ui/ui/tooltip";
 import type { ActivityEntry, DecisionResult, DocKey } from "../detail-model";
 import { useT } from "../i18n/lang";
-import { titleWords } from "../localize";
+import { storedText, titleWords } from "../localize";
 import { usdText } from "../run-page";
 import { FLOW_ICON, whoName } from "./flow-stepper";
 import { roleFill } from "./role-avatar";
@@ -85,7 +85,7 @@ export function ActivityFeed({ rows, now, onOpenDoc, onOpenFile }: {
                 <span className="shrink-0 text-caption text-fg-3 tabular">{now ? agoText(t, Math.max(0, now - r.at)) : ""}</span>
               </button>
               <div id={id} hidden={!isOpen} className="grid gap-1 pr-2 pb-2 pl-11 text-body-sm text-fg-2">
-                {r.text && <p className="m-0 whitespace-pre-line">{r.text}</p>}
+                {r.text && <p className="m-0 whitespace-pre-line">{storedText(t, r.text)}</p>}
                 {r.files.length > 1 && (
                   <ul className="m-0 grid list-none gap-0.5 p-0">
                     {r.files.map((f) => (

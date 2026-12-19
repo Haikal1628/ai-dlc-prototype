@@ -7,7 +7,7 @@ import { getT } from "./i18n";
 import type { AidlcHomeDto } from "@starterkit/shared/contracts/aidlc";
 import { BUDGET_HIDDEN, BUDGET_OVER, BUDGET_OWNED } from "@starterkit/shared/aidlc/home";
 import { EVENT_TITLES, parseTitle, type EventTitleKey } from "@starterkit/shared/aidlc/event-titles";
-import { blockWords, errorWords, failureWords, homeWords, lineWords, runWords, titleWords } from "./localize";
+import { blockWords, errorWords, failureWords, homeWords, lineWords, runWords, titleWords, storedText } from "./localize";
 
 /** Content-language ruling (a): words built from codes in the viewer's language; the English source kept as the original. */
 const en = getT("en"), id = getT("id");
@@ -152,5 +152,26 @@ describe("event titles", () => {
   it("an unknown title (an older log's) is shown as recorded, with no translation, no original and no error", () => {
     expect(titleWords(id, "Request forwarded to the planner")).toEqual({ text: "Request forwarded to the planner" });
     expect(titleWords(id, "")).toEqual({ text: "" });
+  });
+});
+
+describe("stored run texts read with display names (PRD 1.09: no Planner or Builder on screen)", () => {
+  const en = getT("en"), id = getT("id");
+  it("the engine's sentences name the agents by their display names, in either language", () => {
+    expect(storedText(en, "CI round 2 of 3 used. The Builder retries.")).toBe(`CI round 2 of 3 used. The ${en.actor("Builder")} retries.`);
+    expect(storedText(en, "Reworks used up. The Planner rewrites the plan and tasks.")).toBe(`Reworks used up. The ${en.actor("Planner")} rewrites the plan and tasks.`);
+    expect(storedText(en, "Nobody answered the Builder's question in time.")).toBe(`Nobody answered the ${en.actor("Builder")}'s question in time.`);
+    expect(storedText(id, "The Builder fixes the code.")).toBe(`The ${id.actor("Builder")} fixes the code.`);
+    expect(storedText(en, "Next: the Planner writes a Goal Baseline, then G1.")).not.toMatch(/Planner/);
+  });
+  it("the Business Analyst folded into the Planner (PRD 1.07): an old triage line names one agent once", () => {
+    expect(storedText(en, "Small change. Next: Business Analyst, then Planner and G1.")).toBe(`Small change. Next: ${en.actor("Planner")}, then G1.`);
+    expect(storedText(en, "Planner and G1 are skipped. Next: Builder.")).toBe(`${en.actor("Planner")} and G1 are skipped. Next: ${en.actor("Builder")}.`);
+  });
+  it("a person's quoted reason is never changed, and other text passes through", () => {
+    const said = 'The Builder fixes the code. Reason: "The Builder page is wrong".';
+    expect(storedText(en, said)).toBe(`The ${en.actor("Builder")} fixes the code. Reason: "The Builder page is wrong".`);
+    expect(storedText(en, "Fix the Builder settings page")).toBe("Fix the Builder settings page");
+    expect(storedText(en, "")).toBe("");
   });
 });
