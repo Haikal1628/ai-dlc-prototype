@@ -26,7 +26,7 @@ export function budgetFrom(args, env) {
  */
 export const BUDGET_EXCEPTIONS = {
   "/aidlc/projects/[id]": { kb: 310, why: "DEC-067: the default Requests tab's server table (filters, saved views, columns with their plain sentences and stepper) renders filled on first paint (AGENTS §8)." },
-  "/aidlc/requests/[id]": { kb: 311, why: "DEC-067 (311 since its 19 Dec amendment): the decision card is the page's purpose while a run waits on someone and must be there on first paint (AGENTS §7, 400% zoom)." },
+  "/aidlc/requests/[id]": { kb: 312, why: "DEC-067 (312 since its second 19 Dec amendment, Q18 tabs): the decision card is the page's purpose while a run waits on someone and must be there on first paint (AGENTS §7, 400% zoom)." },
 };
 
 /** The most first-load JS a route may carry, in KiB: its listed ceiling, else the budget. */

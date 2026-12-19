@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newRun, type RunState } from "@starterkit/shared/aidlc/run";
-import { runMode, decisionBody, deskActor, gateOf, overCap, pendingKey, personName, workActor } from "./run-page";
+import { runMode, decisionBody, deskActor, gateOf, overCap, pendingKey, personName, workActor, runTab } from "./run-page";
 
 const base = newRun({ id: 5, title: "Fix the date format", text: "Steps to reproduce: 1.", requester: "Owner", at: 0 });
 const at = (r: Partial<RunState>): RunState => ({ ...base, ...r }) as RunState;
@@ -75,5 +75,16 @@ describe("Q5: the run's mode beside its title (PRD 12.4, less text)", () => {
     expect(runMode("simulation")).toBe("practice");
     expect(runMode("recorded")).toBe("recorded");
     expect(runMode("live")).toBe("live");
+  });
+});
+
+describe("runTab (Q18): Flow, Activity, Files in the URL", () => {
+  it("reads ?tab=, Flow by default and for anything unknown", () => {
+    const at = (q: string) => runTab(new URLSearchParams(q));
+    expect([at(""), at("tab=activity"), at("tab=files"), at("tab=flow"), at("tab=nope")]).toEqual(["flow", "activity", "files", "flow", "flow"]);
+  });
+  it("a link from before the tabs that filters Activity by an agent (?actor=) opens Activity", () => {
+    expect(runTab(new URLSearchParams("actor=Builder"))).toBe("activity");
+    expect(runTab(new URLSearchParams("actor=Builder&tab=files"))).toBe("files");
   });
 });

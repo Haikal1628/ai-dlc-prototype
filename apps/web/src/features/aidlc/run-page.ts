@@ -45,3 +45,11 @@ export const usdText = (n: number) => "$" + formatMinor(BigInt(Math.round(n * 10
 /** PRD 0.64: a run past its cost cap goes on; the page only warns. At the cap is not over it; no cap, no warning. */
 export const overCap = (spentUsd: number, capUsd: number): boolean => capUsd > 0 && Math.round(spentUsd * 100) > Math.round(capUsd * 100);
 export const personName = (p?: string): string | undefined => (p && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(p) ? p : undefined);
+
+/** The run page's tabs (PRD 0.95, Q18), in the URL; a link from before them that filters Activity (?actor=) opens it. */
+export const RUN_TABS = ["flow", "activity", "files"] as const;
+export type RunTab = (typeof RUN_TABS)[number];
+export function runTab(q: URLSearchParams): RunTab {
+  const v = q.get("tab");
+  return (RUN_TABS as readonly string[]).includes(v ?? "") ? (v as RunTab) : q.has("actor") ? "activity" : "flow";
+}

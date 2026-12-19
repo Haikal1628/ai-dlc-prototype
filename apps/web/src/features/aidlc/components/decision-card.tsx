@@ -48,6 +48,8 @@ export type DecisionCardProps = {
   notes?: readonly string[];
   /** G2: the full evidence, folded under "See the details". */
   details?: ReactNode;
+  /** Room left (PRD 0.95, Q18): the small line of what is left of the retry limits, under the header. */
+  room?: ReactNode;
   /** G2: the run's cost against the run cap. */
   cost?: { usd: number; capUsd: number };
   /** Parked: what happened, in one sentence. */
@@ -113,7 +115,7 @@ function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommen
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { variant, role, request, summary, plan, change, checks, notes, details, cost, happened, pendingMerge = false, recommendation = null, bound, options, full = false, blocked = null, pending = null, error = null, onDecide } = p;
+  const { room, variant, role, request, summary, plan, change, checks, notes, details, cost, happened, pendingMerge = false, recommendation = null, bound, options, full = false, blocked = null, pending = null, error = null, onDecide } = p;
   const t = useT();
   const id = useId();
   const [text, setText] = useState("");
@@ -145,6 +147,7 @@ export function DecisionCard(p: DecisionCardProps) {
         <h3 id={`${id}-title`} className="text-title-sm text-fg">{variant === "question" ? summary : t(`decision.ask.${variant}`)}</h3>
         <p className="m-0 text-body-sm text-fg-3">{request}</p>
       </header>
+      {room}
 
       {variant === "g1" && plan && (
         <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">

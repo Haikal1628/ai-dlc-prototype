@@ -6,7 +6,7 @@ import { useMemo, useRef, useState } from "react";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { limits, steps, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
-import { AvatarStack, EmptyState, Panel } from "@starterkit/ui/ds";
+import { AvatarStack, EmptyState, Panel, RouteTabs } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -24,6 +24,8 @@ import { DecisionCard, type DecisionVariant } from "./components/decision-card";
 import { networkLegend } from "./components/network-legend";
 import { RunFlow } from "./components/run-flow";
 import { StaleNotice } from "./components/stale-notice";
+import { RoomLine } from "./components/room-line";
+import { roomLeft } from "./room-left";
 import { MetaItem, MetaRow } from "./components/meta";
 import { agoText } from "./components/status-line";
 import { useT } from "./i18n/lang";
@@ -36,7 +38,7 @@ import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
 import { cn } from "@starterkit/ui/lib/cn";
 import { g2View } from "./g2-model";
-import { decisionBody, deskActor, gateOf, overCap, pendingKey, personName, runMode, usdText, workActor } from "./run-page";
+import { decisionBody, deskActor, gateOf, overCap, pendingKey, personName, runMode, usdText, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { useNow } from "./store";
 import { useAidlcActivity, useRunEvents } from "./use-activity";
@@ -92,6 +94,8 @@ export function AidlcRunScreen({ id }: { id: string }) {
 
 // See the work loads on demand: no route's first load carries the view (PRD 0.59, budget headroom about 1 KB).
 const WorkDialog = dynamic(() => import("./components/work-dialog"), { ssr: false });
+// Q18: the Files tab's body loads when the tab opens, outside the page's first load.
+const FilesTab = dynamic(() => import("./components/files-tab"), { ssr: false });
 
 function RunDetail({ space, id }: { space: string; id: string }) {
   const t = useT();
@@ -106,6 +110,14 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const actions = useAidlcActions(space);
   const [sending, setSending] = useState<string | null>(null);
   const filter = useMemo(() => activityFilter(new URLSearchParams(search.toString())), [search]);
+  const tab = runTab(search);
+  // Flow is the plain address; the other tabs keep the rest of the query (Activity's agent filter).
+  const tabHref = (x: RunTab) => {
+    const next = new URLSearchParams(search.toString());
+    if (x === "flow") next.delete("tab"); else next.set("tab", x);
+    const qs = next.toString();
+    return qs ? `${pathname}?${qs}` : pathname;
+  };
   const activity = useAidlcActivity(space, id, filter);
   const events = useRunEvents(space, id).items;
   const skeleton = useDelayedFlag(!q.data && !q.error);
@@ -152,6 +164,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       return;
     }
     next.set("actor", actor);
+    next.set("tab", "activity");
     router.replace(`${pathname}?${next.toString()}#activity`, { scroll: false });
     document.getElementById("activity")?.scrollIntoView({ block: "start" });
   };
@@ -227,6 +240,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {events && <RunKpis k={kpis(run, log, clockNow)} capUsd={capUsd} />}
       {/* Q5: kept data after a failed refresh says from when, with Refresh now (PRD 12.4, catalog of states). */}
       {q.error && <StaleNotice q={q} />}
+      {!gate && <RoomLine rooms={roomLeft(limits(run))} />}
       {gate && (
         <div id="decision" className="scroll-mt-24">
           <DecisionCard variant={VARIANT[gate]} role={waits ? t.actor(waits) : undefined} request={run.text}
@@ -263,16 +277,21 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             pendingMerge={gate === "parked" && run.applying?.kind === "merge"}
             recommendation={gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: g2?.checks ?? null }) : null}
             blocked={blocked?.text ?? null} pending={actions.busy === "decide" ? sending : null} error={actions.problem?.text ?? null}
+            room={<RoomLine rooms={roomLeft(limits(run))} />}
             onDecide={({ choice, reason }) => void decide(choice, reason)} />
         </div>
       )}
-      <Panel title={t("run.flow")} legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>
+      <RouteTabs aria-label={t("run.tabs")}>
+        {RUN_TABS.map((x) => <Link key={x} href={tabHref(x)} scroll={false} aria-current={x === tab ? "page" : undefined}>{t(`run.${x}`)}</Link>)}
+      </RouteTabs>
+      {tab === "files" && <FilesTab run={run} />}
+      {tab === "flow" && <Panel title={t("run.flow")} legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>
         <RunFlow title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
           steps={steps(run)} limits={limits(run)} rail={rail} details={recent} cost={{ spentUsd: spent, capUsd }} parked={run.stage === "parked" ? 1 : 0}
           decides={run.stage === "parked" ? decides : undefined} applying={run.applying?.kind ?? null} mine={mine} heading={false} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
           stepper={events ? <FlowStepper rows={flowRows(run, log, names, clockNow)} now={now} onSeeWork={openWork} /> : undefined} />
-      </Panel>
-      <section id="activity" className="scroll-mt-24">
+      </Panel>}
+      {tab === "activity" && <section id="activity" className="scroll-mt-24">
         <Panel title={t("run.activity")} actions={(
           <span className="flex items-center gap-3 text-caption text-fg-3">
             {feed.demo && <span title={t("act.demoTip")} className="rounded-sm bg-tray px-2 py-0.5 text-fg-2">{t("act.demo")}</span>}
@@ -289,7 +308,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           {filter.actor && (
             <p className="m-0 flex flex-wrap items-center gap-2 text-body-sm text-fg-2">
               {t("run.filtered", { actor: t.actor(filter.actor) })}
-              <Link href={pathname} className="font-medium text-fg underline underline-offset-4">{t("run.showAll")}</Link>
+              <Link href={`${pathname}?tab=activity`} className="font-medium text-fg underline underline-offset-4">{t("run.showAll")}</Link>
             </p>
           )}
           {activity.error && !activity.view
@@ -306,7 +325,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
                 : <ActivityFeed rows={feedRows} now={now} onOpenDoc={openDoc} onOpenFile={() => openWork("Builder")} />}
           {activity.truncated && <p className="m-0 text-caption text-fg-3">{t("run.activityCut")}</p>}
         </Panel>
-      </section>
+      </section>}
       {work && <WorkDialog space={space} id={id} run={run} actor={work} practice={d.source === "simulation"} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}
         waitingFor={d.waitingFor?.names ?? []} requester={d.requesterName ?? personName(d.requester) ?? null} onFollow={followWork} onWatch={(x) => router.push(`/aidlc/requests/${encodeURIComponent(x.runId)}?work=${x.actor}`, { scroll: false })} returnFocus={() => workFrom.current?.isConnected ? workFrom.current : null} />}
     </div>

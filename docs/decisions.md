@@ -563,6 +563,8 @@ Biaya kalau keliru: sekitar 3 dan 10 KiB JS gzip tambahan di dua halaman yang ha
 
 **Perubahan, 19 Desember 2026 (diputuskan sesi design, pilihan (a) dari usulan sesi code): batas `/aidlc/requests/[id]` naik dari 310 ke 311 KiB.** Batas halaman project tetap 310 KiB.
 
+**Perubahan kedua, 19 Desember 2026 (diputuskan sesi design, Q18): batas `/aidlc/requests/[id]` naik dari 311 ke 312 KiB.** Sebelum Q18 halaman ini 310,9 KiB (sisa 77 byte); sesudahnya 311,6 KiB (574 byte di atas 311), tambahan sekitar 650 byte gzip, semuanya dibutuhkan saat tampilan pertama: tiga tab Flow, Activity, Files di alamat (`RouteTabs`, `runTab`, `tabHref`), baris Room left (`RoomLine`, `roomLeft`), dan pemuat `next/dynamic` tab Files (isi tab Files sendiri di luar first load). Memuat Room left belakangan ditolak karena melanggar aturan tanpa kedip. Mulai sekarang, apa pun yang baru di halaman ini dan tidak dibutuhkan saat tampilan pertama dimuat lewat `next/dynamic`; permintaan menaikkan batas berikutnya wajib disertai pemeriksaan apa yang sudah ada di first load dan bisa dipindah keluar.
+
 - Sebelum Q4 (kill switch organisasi) route ini sudah 159 byte di atas 310 KiB. Diukur dari build tanpa perubahan sidebar Q4; type check build itu gagal, tetapi bundle-nya sudah terkompilasi.
 - Q4 menambah 74 byte (baris kill switch di sidebar membaca switch organisasi).
 - Percobaan memindahkan dialog kill switch ke chunk yang dimuat saat dibutuhkan: route lain turun 1,3 KiB, tetapi route ini naik 440 byte (stub pemuat, dan halaman ini tetap memakai bagian yang sama). Dibatalkan.
