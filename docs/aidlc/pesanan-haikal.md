@@ -44,9 +44,9 @@ apa yang dikerjakan sesi web sesudahnya supaya integrasinya tinggal sambung.
 | Urutan | Butir | Ukuran | Kenapa urutan ini |
 | --- | --- | --- | --- |
 | 1 | A1 sampai A7 (rapikan, batas, enam agent, antrean CLI) | Kecil, sehari | Murah, langsung terasa, tidak menunggu siapa pun |
-| 2 | B1 sinkron sebelum merge dan kunci merge | Sedang | Mencegah `main` rusak saat dua run lolos sendiri-sendiri |
-| 3 | B2 G3, deploy, rollback | Besar | Kontrak sudah ada; web menunggu tahap baru |
-| 4 | B3 Parts dan folder kerja per run | Besar | Membuka run paralel dalam satu project |
+| 2 | B3 Parts dan folder kerja per run | Besar | Membuka run paralel per part di dalam satu project (PRD 1.08, dinaikkan) |
+| 3 | B1 sinkron sebelum merge dan kunci merge | Sedang | Mencegah `main` rusak saat dua run paralel lolos sendiri-sendiri |
+| 4 | B2 G3, deploy, rollback | Besar | Kontrak sudah ada; web menunggu tahap baru |
 | 5 | B4 server test per run | Sedang | Sesudah B3 |
 | 6 | C1 sampai C4 (data untuk kartu dan tampilan) | Sedang | Bisa paralel dengan B, kontraknya kecil |
 | 7 | D1, D2 | Menunggu izin | Butuh kuota atau akun |
@@ -117,7 +117,7 @@ apa yang dikerjakan sesi web sesudahnya supaya integrasinya tinggal sambung.
 - **Kenapa:** worker aplikasi sudah memakai aturan antrean sendiri (`apps/api/src/modules/aidlc/rules.ts`, commit `f8c6fe8`):
   satu run berjalan per project, antrean maksimal 5, 2 slot langkah agent dan 1 slot CI untuk seluruh aplikasi. CLI engine
   masih memakai `DEFAULT_RUN_CAP = 3` di `fleet.ts`.
-- **Ubah:** samakan angka di `fleet.ts` dengan `rules.ts` (per project 1, antrean 5, langkah agent 2, CI 1).
+- **Ubah:** samakan angka di `fleet.ts` dengan `rules.ts` (per project 1, antrean 5, langkah agent 2, CI 1; sesudah B3 jadi: per part 1, PRD 1.08).
 - **Selesai bila:** tes fleet dengan agent tiruan membuktikan run kedua di project yang sama menunggu sampai run pertama
   selesai, dan antrean keenam ditolak.
 
@@ -153,8 +153,9 @@ apa yang dikerjakan sesi web sesudahnya supaya integrasinya tinggal sambung.
 - **Penting untuk integrasi:** worker mengunci per run, sedangkan mesin sekarang menganggap satu folder kerja per project
   (`engine.ts:41`, `:127-131`). Dengan folder kerja per run, kunci per run di worker menjadi benar; tanpa itu, dua job paralel
   di satu project bisa bertabrakan.
-- **Angka (PRD 0.98):** secara global 2 langkah agent bersamaan dan automatic checks satu per satu; per project 1 run berjalan
-  dan antrean FIFO 5. `DEFAULT_RUN_CAP = 3` (`fleet.ts:14`) disesuaikan.
+- **Angka (PRD 1.08, keputusan 14 diubah):** secara global 2 langkah agent bersamaan dan automatic checks satu per satu; **per part**
+  1 run berjalan dan antrean FIFO 5; run yang menyentuh lebih dari satu part atau kode bersama berjalan sendirian sesudah
+  semua part kosong. Part berbeda dalam satu project berjalan bersamaan (sebelumnya PRD 0.98: per project 1 run, antrean 5). `DEFAULT_RUN_CAP = 3` (`fleet.ts:14`) disesuaikan.
 - **Web:** baris "Run #n also changes" di kartu G1, nama bagian di daftar dan detail run (sudah ditampilkan dari
   `aidlc_runs.area`).
 
