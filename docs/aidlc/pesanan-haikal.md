@@ -32,9 +32,10 @@ apa yang dikerjakan sesi web sesudahnya supaya integrasinya tinggal sambung.
    harus lolos di sana. Uji dengan Claude sungguhan memakan kuota: setiap batch minta izin Alvien dulu.
 7. **Model:** semua agent memakai Opus 5.5 (`AGENT_MODEL = "claude-opus-5-5"`, `packages/shared/src/aidlc/model.ts:6`).
    Tidak ada pengaturan model per agent di web; bawaan saja (Alvien, 19 Des 2026).
-8. **Agent tetap delapan** (PRD 1.01, 1.02): Business Analyst, System Analyst (`Planner`), Solution Architect, UI/UX
-   Designer, QA Automation Engineer, **Software Engineer** (`Builder`, mengerjakan frontend, backend, database, dan
-   DevOps), Security Engineer, QA Engineer. Tidak ada agent tambahan per bidang.
+8. **Agent enam** (PRD 1.06, semula delapan): System Analyst (`Planner`), Solution Architect, UI/UX Designer,
+   **Software Engineer** (`Builder`, mengerjakan frontend, backend, database, dan DevOps, tidak berubah), Security
+   Engineer, QA Engineer. Business Analyst digabung ke System Analyst, QA Automation Engineer dihapus (butir A6).
+   Tidak ada agent tambahan per bidang.
 9. **Selesai satu butir:** tes hijau, `handoff-mesin-agent.md` diperbarui (status, commit, yang belum dicoba dengan Claude),
    lalu kabari Alvien supaya sesi web mengerjakan bagian sambungnya.
 
@@ -42,7 +43,7 @@ apa yang dikerjakan sesi web sesudahnya supaya integrasinya tinggal sambung.
 
 | Urutan | Butir | Ukuran | Kenapa urutan ini |
 | --- | --- | --- | --- |
-| 1 | A1 sampai A5 (rapikan dan batas) | Kecil, sehari | Murah, langsung terasa, tidak menunggu siapa pun |
+| 1 | A1 sampai A6 (rapikan, batas, dan enam agent) | Kecil, sehari | Murah, langsung terasa, tidak menunggu siapa pun |
 | 2 | B1 sinkron sebelum merge dan kunci merge | Sedang | Mencegah `main` rusak saat dua run lolos sendiri-sendiri |
 | 3 | B2 G3, deploy, rollback | Besar | Kontrak sudah ada; web menunggu tahap baru |
 | 4 | B3 Parts dan folder kerja per run | Besar | Membuka run paralel dalam satu project |
@@ -95,6 +96,21 @@ apa yang dikerjakan sesi web sesudahnya supaya integrasinya tinggal sambung.
   dalam keadaan tersensor.
 - **Web:** worker mengirim baris ke stream run dan terminal "See the work" menampilkannya (sesi code). Uji nyata satu run
   di bawah $0,20 dengan izin Alvien.
+
+### A6. Enam agent: Business Analyst digabung, QA Automation Engineer dihapus (PRD 1.06)
+
+- **Kenapa:** System Analyst sudah menulis tes yang dikunci sebelum build, dan tes itu terlihat di G1. Tes kedua dari
+  QA Automation dikunci sesudah G1 (`engine.ts` `relock`) tanpa pernah dilihat manusia. Riset:
+  `D:/Magang/ai-dlc/reports/Susunan peran tim produk software.md`.
+- **Ubah:** Orchestrator tidak lagi menugaskan `BusinessAnalyst` dan `TestAutomation` (keduanya dibuang dari daftar
+  agent run dan dari `--roles all`); hapus langkah `TestAutomation` dan `relock` sesudahnya; urutan setelah G1 menjadi
+  UI/UX Designer (bila ada task tampilan) lalu Software Engineer.
+- **Prompt System Analyst:** tulis dulu kebutuhan bisnis berbahasa awam (tanpa istilah teknis) di awal
+  `goal-baseline.md`, karena itu yang dibaca Product Owner di G1. `requirements.md` tidak dibuat lagi.
+- **Jangan ubah:** id `BusinessAnalyst` dan `TestAutomation` di kontrak bersama tetap ada supaya run lama tetap
+  terbaca (aturan 0.2). Software Engineer tidak berubah sama sekali.
+- **Selesai bila:** tes dengan agent tiruan menunjukkan jalur penuh tanpa kedua langkah itu, dan tes terkunci tetap
+  dicek tidak berubah sampai QA. Web menyesuaikan jaring, Stepper, dan Kantor 3D sendiri.
 
 ## B. Kontrak sudah ada, tinggal dibangun
 
@@ -186,7 +202,7 @@ apa yang dikerjakan sesi web sesudahnya supaya integrasinya tinggal sambung.
 - **Web sesudahnya:** API menyinkronkan status run dari GitHub (FR-PL-08).
 
 ### Juga perlu keputusan sebelum dinyalakan di web
-- Lima peran bersyarat sudah dibangun tapi **mati secara bawaan** (`roles`, CLI `--roles all`). Worker belum menyalakannya.
+- Tiga peran bersyarat (Solution Architect, UI/UX Designer, Security Engineer; sejak PRD 1.06) sudah dibangun tapi **mati secara bawaan** (`roles`, CLI `--roles all`). Worker belum menyalakannya.
   Menyalakannya di worker menunggu uji perbandingan dengan Claude sungguhan (keputusan 26) dan izin kuota.
 
 ## Yang dibatalkan, jangan dikerjakan
