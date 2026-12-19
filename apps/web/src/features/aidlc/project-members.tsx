@@ -23,6 +23,7 @@ import { useT } from "./i18n/lang";
 import { notLiveWords } from "./plain-words";
 import { lendable } from "./project-page";
 import { useAidlcAway, useAidlcAwayActions } from "./use-aidlc";
+import { StaleNotice } from "./components/stale-notice";
 
 /** The dialogs load on first use, outside the page's first load. */
 const loadDialogs = () => import("./member-dialogs");
@@ -97,7 +98,7 @@ export function ProjectMembers({ space, name, can, myRoles, notLive }: {
     <div className="grid gap-section" onPointerDown={() => void loadDialogs()}>
       {notLive && <Notice tone="warn">{notLiveWords(t, notLive)}</Notice>}
       <FilterSurface>
-        {q.staleError && <Notice tone="warn" live>{t("data.stale")}</Notice>}
+        {q.staleError && <StaleNotice q={q.query} />}
         <FilterLayout search={{ key: "q", label: t("members.search"), placeholder: t("members.searchPlaceholder") }} busy={q.paging.busy}
           values={{ q: q.state.q }} defaults={{ q: "" }} fields={[{ key: "q", label: t("members.searchField") }]} onApply={(v, o) => q.set(v, o)} filters={() => null}>
           {({ summary }) => (

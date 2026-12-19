@@ -6,7 +6,7 @@ import { useMemo, useRef, useState } from "react";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { limits, steps, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
-import { AvatarStack, EmptyState, Notice, Panel } from "@starterkit/ui/ds";
+import { AvatarStack, EmptyState, Panel } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -23,6 +23,7 @@ import { activityEntries, flowRows, kpis, runEnded, type DocKey } from "./detail
 import { DecisionCard, type DecisionVariant } from "./components/decision-card";
 import { networkLegend } from "./components/network-legend";
 import { RunFlow } from "./components/run-flow";
+import { StaleNotice } from "./components/stale-notice";
 import { MetaItem, MetaRow } from "./components/meta";
 import { agoText } from "./components/status-line";
 import { useT } from "./i18n/lang";
@@ -34,7 +35,6 @@ import { workTasks } from "./work-model";
 import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
 import { cn } from "@starterkit/ui/lib/cn";
-import { formatTime } from "@starterkit/ui/lib/format";
 import { g2View } from "./g2-model";
 import { decisionBody, deskActor, gateOf, overCap, pendingKey, personName, runMode, usdText, workActor } from "./run-page";
 import { AIDLC_RUN_SHAPE } from "./shapes";
@@ -226,14 +226,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         )} />
       {events && <RunKpis k={kpis(run, log, clockNow)} capUsd={capUsd} />}
       {/* Q5: kept data after a failed refresh says from when, with Refresh now (PRD 12.4, catalog of states). */}
-      {q.error && (
-        <Notice tone="warn" live>
-          <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
-            {t("data.staleAt", { time: formatTime(q.dataUpdatedAt) })}
-            <Button variant="secondary" size="sm" pending={q.isFetching} onClick={() => void q.refetch()}><Icon icon={RefreshIcon} />{t("data.refreshNow")}</Button>
-          </span>
-        </Notice>
-      )}
+      {q.error && <StaleNotice q={q} />}
       {gate && (
         <div id="decision" className="scroll-mt-24">
           <DecisionCard variant={VARIANT[gate]} role={waits ? t.actor(waits) : undefined} request={run.text}

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Count } from "./components/count";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { AidlcHomeDto } from "@starterkit/shared/contracts/aidlc";
-import { AvatarStack, EmptyState, Notice, Panel, Segmented, StatusChip } from "@starterkit/ui/ds";
+import { AvatarStack, EmptyState, Panel, Segmented, StatusChip } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -20,6 +20,7 @@ import { gapWords, lastFinishedWords } from "./plain-words";
 import { projectCounts, projectList, type ProjectFilter } from "./project-page";
 import { AIDLC_PROJECTS_SHAPE } from "./shapes";
 import { useAidlcHome } from "./use-aidlc";
+import { StaleNotice } from "./components/stale-notice";
 
 type Row = AidlcHomeDto["projects"][number];
 const FILTERS: readonly ProjectFilter[] = ["all", "working", "idle"];
@@ -54,7 +55,7 @@ export function AidlcProjectsScreen() {
   return (
     <div className="grid gap-section">
       {header}
-      {q.error && <Notice tone="warn" live>{t("data.stale")}</Notice>}
+      {q.error && <StaleNotice q={q} />}
       {h.projects.length ? <ProjectTable t={t} projects={h.projects} /> : (
         <Panel><EmptyState icon={FolderIcon} title={t("home.projects")} description={t("home.projectsEmpty")} /></Panel>
       )}

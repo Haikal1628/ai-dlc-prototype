@@ -720,7 +720,6 @@ export const en = {
   "home.projects": "Your projects",
   "home.projectsEmpty": "No AI-DLC project in your spaces yet. A project appears here once a space admin creates one.",
   "home.loadFailed": "Couldn't load Home.",
-  "data.stale": "Couldn't refresh. Showing the data loaded last.",
   "data.retry": "Try again",
   "data.staleAt": "Couldn't reach the server. Showing what we had at {time}.",
   "data.refreshNow": "Refresh now",

@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { plainLine } from "@starterkit/shared/aidlc/plain";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import type { AidlcDecisionPage, AidlcDecisionRowDto } from "@starterkit/shared/contracts/aidlc";
-import { AvatarStack, type Column, ColumnsMenu, DataTable, FilterChecks, FilterLayout, FilterSurface, Notice, Panel, RelativeTime, Segmented, Toolbar, Truncate } from "@starterkit/ui/ds";
+import { AvatarStack, type Column, ColumnsMenu, DataTable, FilterChecks, FilterLayout, FilterSurface, Panel, RelativeTime, Segmented, Toolbar, Truncate } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { ArrowRightIcon, FolderIcon, SuccessIcon, TimeIcon, WarningIcon } from "@starterkit/ui/ui/icons";
@@ -23,6 +23,7 @@ import { MetaItem } from "./components/meta";
 import { useBar } from "./top-bar";
 import { decisionHref } from "./top-bar-model";
 import { withFrom } from "@/lib/shared/back-list";
+import { StaleNotice } from "./components/stale-notice";
 
 type Tab = "waitingForMe" | "decidedByMe" | "waitingForOthers";
 const TABS: readonly Tab[] = ["waitingForMe", "decidedByMe", "waitingForOthers"];
@@ -95,7 +96,7 @@ export function AidlcDecisionsScreen() {
       <Segmented label={t("dec.tabs")} value={tab} onChange={(v) => q.set({ tab: v, kind: "" })}
         options={TABS.map((v) => ({ value: v, label: t(`dec.tab.${v}`), count: counts?.[v] }))} />
       <FilterSurface>
-        {q.staleError && <Notice tone="warn" live>{t("data.stale")}</Notice>}
+        {q.staleError && <StaleNotice q={q.query} />}
         <FilterLayout<typeof DEFAULTS> search={{ key: "q", label: t("dec.search"), placeholder: t("dec.searchPlaceholder") }} busy={q.paging.busy}
           values={{ q: q.state.q, kind: q.state.kind }} defaults={DEFAULTS} fields={fields} onApply={(v, o) => q.set(v, o)}
           filters={(draft, patch) => (

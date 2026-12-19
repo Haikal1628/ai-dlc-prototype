@@ -6,7 +6,7 @@ import { useMemo } from "react";
 import { plainLine, plainSize, plainSteps } from "@starterkit/shared/aidlc/plain";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import type { AidlcRequestPage, AidlcRequestRowDto } from "@starterkit/shared/contracts/aidlc";
-import { ChunkBoundary, type Column, ColumnsMenu, DataTable, FilterChecks, FilterLayout, FilterSurface, Notice, Panel, RelativeTime, Segmented, Toolbar, Truncate } from "@starterkit/ui/ds";
+import { ChunkBoundary, type Column, ColumnsMenu, DataTable, FilterChecks, FilterLayout, FilterSurface, Panel, RelativeTime, Segmented, Toolbar, Truncate } from "@starterkit/ui/ds";
 import { LogIcon } from "@starterkit/ui/ui/icons";
 import { SavedViewsMenu } from "@/components/saved-views-menu";
 import { errorText } from "@/lib/client/api";
@@ -18,6 +18,7 @@ import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
 import { careWords, plainLineWords, roomWords, sizeWords, waitingNames } from "./plain-words";
 import { LazyShape } from "./components/lazy-shape";
+import { StaleNotice } from "./components/stale-notice";
 
 // The table is the default view; the board arrives when chosen (bundle budget, lazy-parts.test.ts).
 const RunBoard = dynamic(() => import("./project-board").then((m) => m.RunBoard), { ssr: false, loading: () => <LazyShape h={420} /> });
@@ -78,7 +79,7 @@ function RequestTable({ projectId, toggle }: { projectId: string; toggle: React.
   ] as const;
   return (
     <FilterSurface>
-      {q.staleError && <Notice tone="warn" live>{t("data.stale")}</Notice>}
+      {q.staleError && <StaleNotice q={q.query} />}
       <FilterLayout<typeof DEFAULTS> search={{ key: "q", label: t("reqs.search"), placeholder: t("reqs.searchPlaceholder") }} busy={q.paging.busy}
         values={{ q: q.state.q, status: q.state.status }} defaults={DEFAULTS} fields={fields} onApply={(v, o) => q.set(v, o)}
         filters={(draft, patch) => (

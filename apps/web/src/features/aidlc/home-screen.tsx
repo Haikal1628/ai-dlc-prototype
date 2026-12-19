@@ -1,6 +1,6 @@
 "use client";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Notice, Panel, Segmented } from "@starterkit/ui/ds";
+import { Panel, Segmented } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { formatTime } from "@starterkit/ui/lib/format";
 import { Button } from "@starterkit/ui/ui/button";
@@ -18,6 +18,7 @@ import { decisionHref, picked } from "./top-bar-model";
 import { useAidlcHome } from "./use-aidlc";
 import { useNow } from "./store";
 import { homePart } from "./home-v4-model";
+import { StaleNotice } from "./components/stale-notice";
 
 /** The run page of a decision, opened at its Decision card (PRD 12.4: one press opens the card). */
 export { decisionHref };
@@ -91,7 +92,7 @@ export function AidlcHomeScreen() {
   return (
     <div className="grid gap-section" aria-busy={busy || undefined}>
       {header}
-      {q.error && <Notice tone="warn" live>{t("data.stale")}</Notice>}
+      {q.error && <StaleNotice q={q} />}
       <RunsCard h={h} now={now} />
       <div className="grid items-start gap-section xl:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)]">
         <ProjectsCard h={h} />

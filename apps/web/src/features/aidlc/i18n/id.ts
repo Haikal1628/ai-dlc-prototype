@@ -718,7 +718,6 @@ export const id: Record<keyof typeof en, string> = {
   "home.projects": "Project Anda",
   "home.projectsEmpty": "Belum ada project AI-DLC di space Anda. Project muncul di sini setelah admin space membuatnya.",
   "home.loadFailed": "Beranda tidak dapat dimuat.",
-  "data.stale": "Gagal memperbarui. Yang tampil adalah data terakhir yang dimuat.",
   "data.retry": "Coba lagi",
   "data.staleAt": "Server tidak bisa dihubungi. Menampilkan data per pukul {time}.",
   "data.refreshNow": "Muat ulang",
