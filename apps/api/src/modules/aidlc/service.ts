@@ -1,6 +1,6 @@
 import path from "node:path";
 import { and, count, desc, eq, gte, inArray, isNotNull, max, ne, notInArray, or, sql } from "drizzle-orm";
-import type { RunSource, AidlcDecisionBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { projectGap, projectProblem, rolesAt, viewerCode, viewerFor, type Act, type Project as Team } from "@starterkit/shared/aidlc/members";
 import {
   blockCode, blockText, type BlockCode,
@@ -10,6 +10,7 @@ import { projectFrom } from "@starterkit/shared/aidlc/space-roles";
 import { homeSummary, type HomeRun } from "@starterkit/shared/aidlc/home";
 import { DECISION_KINDS, STATUS_STAGES, decisionWaits, listRun, requestStatus, type DecisionWait, type ListProject, type RequestStatus } from "@starterkit/shared/aidlc/lists";
 import { capsOf } from "@starterkit/shared/aidlc/caps";
+import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { importLog } from "@starterkit/shared/aidlc/recorded";
 import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/aidlc/store";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
@@ -27,7 +28,7 @@ import { resolveRepo } from "./repos";
 import { engineSettings, queuedAtOf, queueFull, SETTINGS_DEFAULTS, slotHolder, type SlotRun } from "./rules";
 import { recordDecision } from "./decisions";
 import { delegationsOf } from "./delegations";
-import { aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
+import { aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { PgRunStore } from "./store";
 import { requestArea } from "./parts";
 
@@ -133,6 +134,41 @@ export function setKillSwitch(ctx: Ctx, b: KillSwitchBody) {
     const [y] = await tx.update(p).set(set).where(eq(p.id, x.id)).returning();
     await recordActivity(tx, actor, { action: b.on ? "aidlc.kill" : "aidlc.kill_lift", target: target(x), after: { reason: b.reason } });
     return dto(tx, y!);
+  });
+}
+
+/** The organisation's kill switch as a reader sees it (Q4); `canChange` for the app's Admins (PRD 4.2). */
+async function orgKillDto(tx: InTx, roles: readonly string[]): Promise<AidlcOrgKillDto> {
+  const [o] = await tx.select().from(org);
+  const on = Boolean(o?.killedAt);
+  const [by] = on && o!.killedBy ? await tx.select({ name: users.name }).from(users).where(eq(users.id, o!.killedBy)) : [];
+  return { on, at: on ? o!.killedAt!.toISOString() : null, byName: on ? by?.name ?? null : null, reason: on ? o!.killReason : null, canChange: isAppAdmin(roles) };
+}
+/** Is the organisation's kill switch on, and why (the worker and a new request read it). */
+export async function orgKilled(tx: InTx): Promise<{ reason: string } | null> {
+  const [o] = await tx.select({ at: org.killedAt, reason: org.killReason }).from(org);
+  return o?.at ? { reason: o.reason ?? "" } : null;
+}
+export const ORG_KILLED = "AI is stopped in every project: no run starts until an Admin turns it on again.";
+export function orgKillOf(ctx: Ctx) {
+  return db.transaction((tx) => orgKillDto(tx, ctx.user.roles));
+}
+/**
+ * Turn the organisation's kill switch on or off (Q4, decision 30), with a reason everyone sees: the app's Admins only (a
+ * PRD role, read inside the transaction like the module's other PRD roles), 403 for anyone else. Pressing it into the
+ * state it is in changes nothing and logs nothing.
+ */
+export function setOrgKill(ctx: Ctx, b: KillSwitchBody) {
+  return db.transaction(async (tx) => {
+    const actor = await currentMutationActor(tx, ctx, null, "request");
+    if (!isAppAdmin(actor.user.roles)) throw new ApiError("forbidden", "Only an Admin can stop or turn on AI in every project.");
+    await tx.insert(org).values({ id: true }).onConflictDoNothing();
+    const [o] = await tx.select().from(org).for("update");
+    if (Boolean(o!.killedAt) !== b.on) {
+      await tx.update(org).set(b.on ? { killedAt: new Date(), killedBy: actor.user.id, killReason: b.reason } : { killedAt: null, killedBy: null, killReason: null });
+      await recordActivity(tx, actor, { action: b.on ? "aidlc.kill_org" : "aidlc.kill_org_lift", target: { type: "aidlc_org", id: "org", label: "Every project" }, after: { reason: b.reason } });
+    }
+    return orgKillDto(tx, actor.user.roles);
   });
 }
 
@@ -277,6 +313,7 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody) {
     const actor = await member(tx, ctx);
     const x = await projectRow(tx, ctx.space!.id, true);
     if (x.killedAt) throw new ApiError("invalid_state", "The kill switch is on: no run starts in this project until the project Admin turns it off.");
+    if (await orgKilled(tx)) throw new ApiError("invalid_state", ORG_KILLED);
     const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
     superadminWithoutRole(actor, project, "send a request");

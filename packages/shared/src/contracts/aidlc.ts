@@ -56,6 +56,12 @@ export type UpdateAidlcProjectBody = z.infer<typeof UpdateAidlcProjectBody>;
 /** Turn the project's kill switch on (no agent step runs, no run starts) or off; a reason both ways. */
 export const KillSwitchBody = z.strictObject({ on: z.boolean(), reason: z.string().trim().min(1).max(500) });
 export type KillSwitchBody = z.infer<typeof KillSwitchBody>;
+/**
+ * The organisation's kill switch (Q4, decision 30): on, who turned it on, when and why (all null while off), and whether
+ * the reader may change it (the app's Admins, PRD 4.2).
+ */
+export const AidlcOrgKillDto = z.object({ on: z.boolean(), at: z.string().nullable(), byName: z.string().nullable(), reason: z.string().nullable(), canChange: z.boolean() });
+export type AidlcOrgKillDto = z.infer<typeof AidlcOrgKillDto>;
 
 /** `stage`: one stage, or up to eight separated by commas (the board's "Build and CI" column is `building,ci`). */
 export const AidlcRunListQuery = ListQuery.extend({ sort: sortParam(["number", "updatedAt"]), stage: z.string().regex(/^[a-zA-Z0-9]+(,[a-zA-Z0-9]+){0,7}$/).max(160).optional() });

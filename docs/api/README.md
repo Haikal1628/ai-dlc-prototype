@@ -273,6 +273,8 @@ only: the stored snapshots, JSON DTO, CSV column order, filters and formula-safe
 | `aidlc.project_update` | AI-DLC project settings changed | aidlc_project | changed settings | changed settings |
 | `aidlc.kill` | AI-DLC kill switch turned on | aidlc_project | – | reason |
 | `aidlc.kill_lift` | AI-DLC kill switch turned off | aidlc_project | – | reason |
+| `aidlc.kill_org` | AI stopped in every project | aidlc_org | – | reason |
+| `aidlc.kill_org_lift` | AI turned on in every project | aidlc_org | – | reason |
 | `aidlc.parts_save` | AI-DLC parts changed | aidlc_project | parts | parts |
 | `aidlc.parts_write` | AI-DLC parts sent to the repository again | aidlc_project | – | retry |
 | `aidlc.request` | AI-DLC request sent | aidlc_run | – | number, title |
@@ -460,6 +462,8 @@ endpoint adds to the guard's 401/403 and the 400 for an invalid body or query.
 | POST | `/api/spaces/{spaceId}/aidlc/away/{id}/end` | `aidlc.view` in the space; only the member who is away | none | [AidlcAwayDto](schemas/AidlcAwayDto.json) | `forbidden`, `not_found`, `invalid_state` (already over), `space_archived` |
 | POST | `/api/spaces/{spaceId}/aidlc/project` | `aidlc.manage` in the space | [CreateAidlcProjectBody](schemas/CreateAidlcProjectBody.json) | [AidlcProjectDto](schemas/AidlcProjectDto.json), 201 | `forbidden`, `not_found`, `bad_request`, `duplicate`, `space_archived` |
 | PATCH | `/api/spaces/{spaceId}/aidlc/project` | `aidlc.manage` in the space | [UpdateAidlcProjectBody](schemas/UpdateAidlcProjectBody.json) | [AidlcProjectDto](schemas/AidlcProjectDto.json) | `forbidden`, `not_found`, `bad_request`, `space_archived` |
+| GET | `/api/aidlc/kill` | any signed-in user (the stop line shows to everyone) | none | [AidlcOrgKillDto](schemas/AidlcOrgKillDto.json) | `unauthenticated` |
+| POST | `/api/aidlc/kill` | app Admin (Admin or Superadmin, PRD 4.2; checked in the service, Q4) | [KillSwitchBody](schemas/KillSwitchBody.json) | [AidlcOrgKillDto](schemas/AidlcOrgKillDto.json) | `forbidden`, `bad_request` |
 | POST | `/api/spaces/{spaceId}/aidlc/project/kill` | `aidlc.kill` in the space (the project's Product Owner and Admin, PRD 0.84) | [KillSwitchBody](schemas/KillSwitchBody.json) | [AidlcProjectDto](schemas/AidlcProjectDto.json) | `forbidden`, `not_found`, `bad_request`, `space_archived` |
 | GET | `/api/spaces/{spaceId}/aidlc/parts` | `aidlc.view` in the space | none | [AidlcPartsDto](schemas/AidlcPartsDto.json) | `forbidden`, `not_found` |
 | PUT | `/api/spaces/{spaceId}/aidlc/parts` | `aidlc.parts` in the space (the project's Product Owner and Admin, PRD 0.85) | [SavePartsBody](schemas/SavePartsBody.json) | [AidlcPartsDto](schemas/AidlcPartsDto.json) | `forbidden`, `not_found`, `bad_request`, `space_archived` |

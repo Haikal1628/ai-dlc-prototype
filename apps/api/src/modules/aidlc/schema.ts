@@ -223,6 +223,21 @@ export const aidlcArtifacts = pgTable(
  * early moves `ends_at` to that moment and sets `ended_early_at`. Two periods of one person never overlap (checked under
  * the person's membership row locks, `away.ts`).
  */
+/**
+ * The organisation's AI-DLC settings: one row (id true), global (no space). Today only its kill switch (Q4, decision 30):
+ * set, no run starts and no agent step runs in any project. No row = off.
+ */
+export const aidlcOrg = pgTable(
+  "aidlc_org",
+  {
+    id: boolean("id").primaryKey().default(true),
+    killedAt: time("killed_at"),
+    killedBy: uuid("killed_by"),
+    killReason: text("kill_reason"),
+  },
+  (t) => [check("aidlc_org_one_row", sql`${t.id}`)],
+);
+
 export const aidlcAway = pgTable(
   "aidlc_away",
   {

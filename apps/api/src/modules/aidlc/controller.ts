@@ -5,7 +5,7 @@ import { guard } from "../auth";
 import { aidlcStream } from "./stream";
 import { awayPage, endAway, setAway } from "./away";
 import { matchRequest, partsOf, placePart, retryPartsWrite, saveParts, suggestParts } from "./parts";
-import { createProject, decideRun, decisionPage, requestPage, eventPage, homeOf, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, submitRun, updateProject } from "./service";
+import { orgKillOf, setOrgKill, createProject, decideRun, decisionPage, requestPage, eventPage, homeOf, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, submitRun, updateProject } from "./service";
 
 /**
  * DEC-066: a space's AI-DLC project, its runs and events. Sending a request and deciding on a run need only `aidlc.view`
@@ -61,6 +61,17 @@ export const aidlcController = () =>
         return updateProject(c.ctx, b);
       },
       { guard: { space: "aidlc.manage" } },
+    )
+    // The organisation's kill switch (Q4): read by anyone signed in; changed by the app's Admins (a PRD role, checked in
+    // the transaction, like the module's decisions).
+    .get("/v1/aidlc/kill", (c) => orgKillOf(c.ctx), { guard: null })
+    .post(
+      "/v1/aidlc/kill",
+      async (c) => {
+        const b = await body(c, KillSwitchBody);
+        return setOrgKill(c.ctx, b);
+      },
+      { guard: null },
     )
     .post(
       "/v1/spaces/:spaceId/aidlc/project/kill",

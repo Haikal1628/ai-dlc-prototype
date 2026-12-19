@@ -251,6 +251,7 @@ const NON_LIST_GETS: Record<string, string> = {
   "GET /v1/spaces/:spaceId/aidlc/parts": "the project's parts (PRD 0.85), at most 12, with the repository write's state; not a paged list",
   "GET /v1/spaces/:spaceId/aidlc/stream": "the space's run invalidation stream (SSE, {id, seq} only), not a paged list",
   "GET /v1/aidlc/home": "the AI-DLC Home summary across the caller's spaces, capped (FR-UI-24)",
+  "GET /v1/aidlc/kill": "the organisation's kill switch, one row (Q4, decision 30)",
   "GET /v1/approval-triggers": "the triggers the modules registered in code (a handful per module), each with its binding",
 };
 const ONE_RECORD = /\/:\w+$/;

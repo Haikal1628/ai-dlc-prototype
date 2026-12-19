@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AidlcOrgKillDto",
+  "type": "object",
+  "properties": {
+    "on": {
+      "type": "boolean"
+    },
+    "at": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "byName": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "canChange": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "on",
+    "at",
+    "byName",
+    "reason",
+    "canChange"
+  ],
+  "additionalProperties": false
+}

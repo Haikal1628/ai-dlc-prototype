@@ -24,7 +24,7 @@ import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { spaces } from "../spaces";
 import { mayWork, nextInQueue, slaDue, slotHolder, type SlotRun, stepNeeds, working } from "./rules";
 import { engineSettings } from "./rules";
-import { APP_ROOT, reposRoot, slotRuns } from "./service";
+import { APP_ROOT, orgKilled, reposRoot, slotRuns } from "./service";
 import { PgRunStore } from "./store";
 import { partsHandlers } from "./parts";
 
@@ -197,6 +197,9 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     return skip(why);
   };
   if (project.killedAt) return stop("killSwitch", project.killReason || "The project's kill switch is on.");
+  // The organisation's kill switch (Q4) stops every project the same way, with the Admin's reason.
+  const all = await on.transaction((tx) => orgKilled(tx));
+  if (all) return stop("killSwitch", all.reason || "AI is stopped in every project.");
   const isLive = project.live || run.source === "live", liveOn = deps.live ?? aidlcLive();
   // Only an agent step needs the live switch (design ruling A after real runs 1 and 2): the effect of a person's decision
   // (an approved merge, a rebase, a lock) is git work the engine applies before any agent, so it runs with the switch off
