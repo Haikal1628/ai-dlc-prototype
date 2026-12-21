@@ -44,6 +44,8 @@ export const actionWords = (t: T, kind: string): string => (kind === "answer" ? 
 const GATE_OF_STAGE: Partial<Record<RunState["stage"], "g1" | "g2" | "parked">> = { g1: "g1", verified: "g2", parked: "parked" };
 export function stateWord(t: T, run: RunState): string {
   if (run.stage === "needsInput") return t("short.answer");
+  // A decision taken, its git effect still to run (run.applying): the gate is decided, so say what is pending (run #5).
+  if (run.applying && run.stage !== "parked") return t(`short.applying.${run.applying.kind}`);
   const gate = GATE_OF_STAGE[run.stage];
   return gate ? t(`needs.gate.${gate}`) : t(`stage.${run.stage}`);
 }
