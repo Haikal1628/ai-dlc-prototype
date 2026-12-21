@@ -11,12 +11,12 @@ import { deployOnlyChange, PROJECT_FILE, type ProjectConfig } from "./project";
  * branch keeps only what passed. Fail closed: anything unexpected refuses.
  */
 /**
- * `analyst`, `architect`, `designer`: their own file in the run folder only. `testAutomation`: new files under the locked
- * test paths only (never an existing locked test, never app code). `qa` stands for every read-only role (QA, Security).
+ * `architect`, `designer`: their own file in the run folder only. `qa` stands for every read-only role (QA, Security).
+ * Locked tests come from the System Analyst alone, before G1 (PRD 1.06: no second set written after it).
  */
-export type GateRole = "planner" | "replanner" | "builder" | "qa" | "analyst" | "architect" | "designer" | "testAutomation";
+export type GateRole = "planner" | "replanner" | "builder" | "qa" | "architect" | "designer";
 export interface GateInput { role: GateRole; runId: number; cfg: ProjectConfig; base: string; killFile: string }
-const OWN_FILE: Partial<Record<GateRole, string>> = { analyst: "requirements.md", architect: "architecture-review.md", designer: "design.md" };
+const OWN_FILE: Partial<Record<GateRole, string>> = { architect: "architecture-review.md", designer: "design.md" };
 const RESERVED = ["change.diff", "requirements.md", "architecture-review.md", "design.md", "security-review.md", "qa-verdict.json", "evidence.md", "events.jsonl", "request.md"];
 export type GateResult = { ok: true; files: string[]; lines: number } | { ok: false; reason: string };
 
@@ -45,13 +45,12 @@ function allowed(role: GateRole, file: string, i: GateInput): boolean {
   // A replan rewrites plan and tasks only; the Goal Baseline, spec and locked tests change only through G1 (design review 2026-12-16).
   if (role === "replanner") return file === `${own[0]}plan.md` || file === `${own[0]}tasks.md`;
   if (role === "builder") return under(file, i.cfg.builderPaths) && !under(file, i.cfg.lockedPaths) && !file.startsWith(".aidlc/");
-  if (role === "testAutomation") return under(file, i.cfg.lockedPaths);
   const own1 = OWN_FILE[role];
   return !!own1 && file === `${own[0]}${own1}`;
 }
 const ROLE: Record<GateRole, string> = {
-  planner: "Planner", replanner: "Planner (replan)", builder: "Builder", qa: "QA", analyst: "Business Analyst", architect: "Solution Architect",
-  designer: "UI/UX Designer", testAutomation: "QA Automation Engineer",
+  planner: "System Analyst", replanner: "System Analyst (replan)", builder: "Software Engineer", qa: "QA Engineer", architect: "Solution Architect",
+  designer: "UI/UX Designer",
 };
 
 async function undo(dir: string, base: string) {
@@ -66,14 +65,13 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
     if ((await head(dir)) !== i.base) return await refuse("The agent made a commit itself; only the Orchestrator commits.");
     await git(dir, "add", "-A");
     const rows = (await git(dir, "diff", "--cached", "--numstat", "--no-renames")).out.trim().split(/\r?\n/).filter(Boolean);
-    const added = i.role === "testAutomation" ? (await git(dir, "diff", "--cached", "--name-only", "--no-renames", "--diff-filter=A")).out.trim().split(/\r?\n/) : [];
     let lines = 0;
     const files: string[] = [];
     for (const row of rows) {
       const [add, del, file] = row.split("\t") as [string, string, string];
       files.push(file);
       lines += (Number(add) || 0) + (Number(del) || 0);
-      if (i.role !== "planner" && under(file, i.cfg.lockedPaths) && !(i.role === "testAutomation" && added.includes(file))) return await refuse(`The ${ROLE[i.role]} changed a locked acceptance test: ${file}.`);
+      if (i.role !== "planner" && under(file, i.cfg.lockedPaths)) return await refuse(`The ${ROLE[i.role]} changed a locked acceptance test: ${file}.`);
       if (i.role === "builder" && file === `.aidlc/runs/${i.runId}/tasks.md`) {
         // A tasks.md the Planner never committed is not the Builder's to create (git show fails: refused).
         const was = await sh(["git", "show", `${i.base}:${file}`], dir);

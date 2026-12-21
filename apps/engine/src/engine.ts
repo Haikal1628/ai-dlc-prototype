@@ -8,7 +8,7 @@ import {
   POLICY, answerQuestion, askQuestion, costOverCap, effectApplied, effectRefused, isDeployEffect, isEnded, decideG3, decideRollback, deployReadiness, stagingChecked,
   productionChecked, deployCommandFailed, rollbackFailed, type DeployEffect, humanReview, decisionProblem, withBaseline, withEvidence, withModels, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
   kill, lockedTestsNamed, mergeConflicted, newRun, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
-  designReady, hasScreenTask, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
+  designReady, hasScreenTask, reviewReady, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, BuilderOut, PlannerOut, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
 import { ROLE_FN, rolesOf } from "./agents";
@@ -69,8 +69,8 @@ export interface EngineOptions {
   /** Where run state and events live; a FileRunStore under `<home>/runs` by default. */
   store?: RunStore<CiRun, QaOut>;
   /**
-   * The conditional roles new runs may call (PRD §4.5, decision 26): Business Analyst, Solution Architect, UI/UX Designer,
-   * QA Automation Engineer, Security Engineer. None by default: each is [EKSPERIMEN] until measured against runs without it
+   * The conditional roles new runs may call (PRD §4.5, decision 26; six agents since PRD 1.06): Solution Architect, UI/UX
+   * Designer, Security Engineer. None by default: each is [EKSPERIMEN] until measured against runs without it
    * (§4.5.4 point 3). Each must be a role the agents can play.
    */
   roles?: readonly ConditionalAgent[];
@@ -101,12 +101,15 @@ export interface EngineOptions {
    */
   ciSlot?: <T>(f: () => Promise<T>) => Promise<T>;
 }
-/** A run being worked on: its record, the events not saved yet, and the seq it was read at; `relock`: lock new tests after the save. */
+/** A run being worked on: its record, the events not saved yet, and the seq it was read at. */
 interface State extends EngineRecord { pending: RunEvent[]; readSeq: number; fresh: boolean }
 type AgentOut = PlannerOut | QaOut | WorkOut | SecurityOut;
-/** The gate each agent's change goes through (the Planner's replan has its own). The Security Engineer only reads, like QA. */
+/**
+ * The gate each agent's change goes through (the Planner's replan has its own). The Security Engineer only reads, like QA.
+ * The two roles retired by PRD 1.06 are never called (`call` refuses them); read-only, should an old run still name one.
+ */
 const GATE_ROLE: Record<Agent, GateRole> = {
-  Planner: "planner", Builder: "builder", QA: "qa", BusinessAnalyst: "analyst", Architect: "architect", Designer: "designer", TestAutomation: "testAutomation", Security: "qa",
+  Planner: "planner", Builder: "builder", QA: "qa", BusinessAnalyst: "qa", Architect: "architect", Designer: "designer", TestAutomation: "qa", Security: "qa",
 };
 const TRAILER = /^Aidlc-Run: (\d+)\s*$[\s\S]*?^Aidlc-Cost: ([\d.]+)\s*$/m;
 /** [TBD] in the PRD (§6 gate timeouts): 24 hours, the engine's own default until the owner sets one. */
@@ -275,7 +278,6 @@ export class Engine {
     // run waits. An ended run still stops its test server, and a live run still rolls back.
     const underWay = isDeployEffect(r.applying) && !(r.applying.kind === "staging" && !r.applying.ready);
     if (isEnded(r) || (this.killed && !underWay)) return { run: r, more: false };
-    if (s.relock) { await this.relock(s); return { run: s.run, more: true }; }
     if (r.applying) { const moved = await this.applyEffect(s); return { run: s.run, more: moved !== false }; }
     // A gate past its SLA is escalated to the project Admin, then parked after a second SLA (PRD §4.4).
     const due = r.at + sla * (r.escalated ? 2 : 1);
@@ -294,7 +296,6 @@ export class Engine {
       if (this.o.runCapUsd) s.run = costOverCap(s.run, await this.o.runCapUsd(s.run), this.o.now());
     } else return { run: r, more: false };
     await this.save(s, s.run.log.at(-1)?.title ?? s.run.stage);
-    if (s.relock) await this.relock(s);
     return { run: s.run, more: true };
   }
 
@@ -322,24 +323,16 @@ export class Engine {
     s.run = ciResult(s.run, ci.pass, done, ci.ms, this.o.policy);
   }
 
-  /**
-   * The QA Automation Engineer's tests join the locked ones before the Software Engineer starts (PRD §4.5.1). The mark is
-   * saved with the step, so a process that stops in between locks them on the next step, never later than the Builder.
-   */
-  private async relock(s: State) {
-    s.relock = false;
-    s.lockedAt = s.head;
-    this.sync(s);
-    this.push(s, "Orchestrator", "step", "Automated tests locked", `Locked at ${s.head.slice(0, 7)}: no agent may change them from here on.`);
-    await this.save(s, "automated tests locked");
-  }
   /** One agent's call, by its role. */
   private call(actor: Agent, i: AgentInput): Promise<AgentOut> {
     const a = this.o.agents;
     if (actor === "Planner") return a.planner(i);
     if (actor === "Builder") return a.builder(i);
     if (actor === "QA") return a.qa(i);
-    const f = a[ROLE_FN[actor]] as ((i: AgentInput) => Promise<AgentOut>) | undefined;
+    const fn = (ROLE_FN as Partial<Record<Agent, keyof Agents>>)[actor];
+    // Six agents since PRD 1.06: an old run still waiting on a retired role parks with this reason, for a person to restart.
+    if (!fn) throw new Error(`No run calls the ${actorName(actor)} since PRD 1.06 (six agents).`);
+    const f = a[fn] as ((i: AgentInput) => Promise<AgentOut>) | undefined;
     if (!f) throw new Error(`This engine has no ${actorName(actor)}.`);
     return f.call(a, i);
   }
@@ -422,13 +415,9 @@ export class Engine {
       const planned = r.replanning ? r : rosterUpdate(r, "Designer", existsSync(tasks) && hasScreenTask(readFileSync(tasks, "utf8")), done);
       s.run = planReady(planned, done, meter, defaults);
       s.run = lockedTestsNamed(s.run, await this.lockedNamed(cfg, base, g.files, defaults), done);
-    } else if (actor === "BusinessAnalyst") s.run = requirementsReady(r, done, meter);
-    else if (actor === "Architect") s.run = reviewReady(r, done, meter);
+    } else if (actor === "Architect") s.run = reviewReady(r, done, meter);
     else if (actor === "Designer") s.run = designReady(r, done, meter);
-    else if (actor === "TestAutomation") {
-      s.run = testsReady(r, done, meter);
-      s.relock = true;
-    } else if (actor === "Security") {
+    else if (actor === "Security") {
       const sec = (out as SecurityOut).findings;
       const file = this.file(r.id, ARTIFACTS.securityReview);
       writeFileSync(file, securityMarkdown(sec));

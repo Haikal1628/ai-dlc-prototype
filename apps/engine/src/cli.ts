@@ -13,14 +13,14 @@ import { statusLine } from "@starterkit/shared/aidlc/status";
 import { existsSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import path from "node:path";
-import { CONDITIONAL_AGENTS, ROLES, isEnded, limits, status, steps, waitingOn, type ConditionalAgent, type Policy, type Role, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
+import { ROLES, isEnded, limits, status, steps, waitingOn, type ConditionalAgent, type Policy, type Role, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
 import { Engine } from "./engine";
 import { createAppFixture, createFixture } from "./fixture";
 import { Fleet } from "./fleet";
 import { LiveRunStore } from "./store";
 import { projectPolicy } from "./project";
 import { sh } from "./proc";
-import type { Agents } from "./agents";
+import { ENGINE_ROLES, type Agents } from "./agents";
 import { CAP_RANGE_CENTS, DEFAULT_CAPS } from "@starterkit/shared/aidlc/caps";
 import { stubAgents } from "./stub";
 
@@ -46,7 +46,7 @@ Commands:
   fleet advance|summary|kill               every project of a fleet: --fleet <home> --projects a=dir,b=dir [--cap n]
   fleet submit|show|g1|g2|g3|rollback|answer|parked <project> ...   one run of one fleet project
 --as takes Name:Role, Role one of ${ROLE_HELP}; the job name works too (Dimas:"Tech Lead").
---roles all|${CONDITIONAL_AGENTS.join(",")} lets new runs call the conditional agents (PRD 4.5); none by default.
+--roles all|${ENGINE_ROLES.join(",")} lets new runs call the conditional agents (PRD 4.5; six agents since 1.06); none by default.
 --live prints every step of the run on screen as it happens.
 --push <remote> pushes main to that git remote right after a G2 merge (real-cli.ts: origin).
 --max-run-usd <n> raises the run's cost cap from $${DEFAULT_CAPS.runUsd} (up to $${CAP_RANGE_CENTS.run.max / 100}); past it the run goes on with a warning.
@@ -93,10 +93,10 @@ export function nextCommand(r: RunState): string | null {
 /** `--roles`: "all", or a comma list of conditional roles; nothing when not given. */
 export function rolesOpt(x: string | undefined): ConditionalAgent[] {
   if (!x) return [];
-  if (x === "all") return [...CONDITIONAL_AGENTS];
+  if (x === "all") return [...ENGINE_ROLES];
   const list = x.split(",").map((r) => r.trim()).filter(Boolean);
-  const bad = list.filter((r) => !(CONDITIONAL_AGENTS as readonly string[]).includes(r));
-  if (bad.length) throw new Usage(`--roles takes all, or some of: ${CONDITIONAL_AGENTS.join(", ")}. Not a role: ${bad.join(", ")}.`);
+  const bad = list.filter((r) => !(ENGINE_ROLES as readonly string[]).includes(r));
+  if (bad.length) throw new Usage(`--roles takes all, or some of: ${ENGINE_ROLES.join(", ")}. Not a role: ${bad.join(", ")}.`);
   return list as ConditionalAgent[];
 }
 const id = (x: string | undefined) => { if (!x || !/^\d+$/.test(x)) throw new Usage("Give the run number."); return Number(x); };

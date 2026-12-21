@@ -42,13 +42,17 @@ export interface Agents {
   builder(i: AgentInput): Promise<BuilderOut>;
   qa(i: AgentInput): Promise<QaOut>;
   /** The conditional roles (PRD §4.5, decision 26); a role an engine lacks can never be enabled for its runs. */
-  businessAnalyst?(i: AgentInput): Promise<WorkOut>;
   architect?(i: AgentInput): Promise<WorkOut>;
   designer?(i: AgentInput): Promise<WorkOut>;
-  testAutomation?(i: AgentInput): Promise<WorkOut>;
   security?(i: AgentInput): Promise<SecurityOut>;
 }
-/** The method of each conditional role on `Agents`. */
-export const ROLE_FN = { BusinessAnalyst: "businessAnalyst", Architect: "architect", Designer: "designer", TestAutomation: "testAutomation", Security: "security" } as const satisfies Record<ConditionalAgent, keyof Agents>;
+/**
+ * The method of each conditional role on `Agents`. Six agents since PRD 1.06 (pesanan A6): the Business Analyst's work is
+ * the System Analyst's and the QA Automation Engineer is gone, so no engine can play them and no new run may name them.
+ * Their ids stay in the shared contract, so an old run's log still reads.
+ */
+export const ROLE_FN = { Architect: "architect", Designer: "designer", Security: "security" } as const satisfies Partial<Record<ConditionalAgent, keyof Agents>>;
+/** The conditional roles an engine can be given: `--roles all`. */
+export const ENGINE_ROLES = Object.keys(ROLE_FN) as (keyof typeof ROLE_FN)[];
 /** The conditional roles these agents can play. */
-export const rolesOf = (a: Agents): ConditionalAgent[] => (Object.keys(ROLE_FN) as ConditionalAgent[]).filter((r) => typeof a[ROLE_FN[r]] === "function");
+export const rolesOf = (a: Agents): ConditionalAgent[] => ENGINE_ROLES.filter((r) => typeof a[ROLE_FN[r]] === "function");

@@ -41,7 +41,7 @@ export async function cliVersion(cwd: string): Promise<string> {
 
 type Role = PromptRole;
 const ACTOR: Record<Role, Agent> = {
-  planner: "Planner", builder: "Builder", qa: "QA", analyst: "BusinessAnalyst", architect: "Architect", designer: "Designer", testAutomation: "TestAutomation", security: "Security",
+  planner: "Planner", builder: "Builder", qa: "QA", architect: "Architect", designer: "Designer", security: "Security",
 };
 /**
  * Per agent run. [TBD] in the PRD (§7); conservative starting values, recorded in the engine notebook. No call carries a
@@ -51,16 +51,13 @@ export const LIMITS: Record<Role, { turns: number; minutes: number }> = {
   planner: { turns: 30, minutes: 10 },
   builder: { turns: 40, minutes: 20 }, // PRD 0.98 section 7 (pesanan A3): from 15 minutes
   qa: { turns: 20, minutes: 10 },
-  analyst: { turns: 10, minutes: 5 },
   architect: { turns: 20, minutes: 8 },
   designer: { turns: 20, minutes: 8 },
-  testAutomation: { turns: 30, minutes: 10 },
   security: { turns: 20, minutes: 8 },
 };
-/** The Business Analyst has no repository access (PRD §4.5.1): it writes its one file and reads nothing of the code. */
 const TOOLS: Record<Role, string> = {
-  planner: "Read,Glob,Grep,Write,Edit", builder: "Read,Glob,Grep,Write,Edit", qa: "Read,Glob,Grep", analyst: "Write",
-  architect: "Read,Glob,Grep,Write", designer: "Read,Glob,Grep,Write", testAutomation: "Read,Glob,Grep,Write", security: "Read,Glob,Grep",
+  planner: "Read,Glob,Grep,Write,Edit", builder: "Read,Glob,Grep,Write,Edit", qa: "Read,Glob,Grep",
+  architect: "Read,Glob,Grep,Write", designer: "Read,Glob,Grep,Write", security: "Read,Glob,Grep",
 };
 
 /** Effort cascade (PRD §7 "Retry (cascade)"): the first attempt at medium, every retry of the role at high. */
@@ -281,7 +278,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     const message = typeof j?.result === "string" && j.result ? j.result : r.out.trim().slice(-500) || `exit ${r.exit}`;
     return { ok: r.exit === 0 && !!j && j.is_error !== true, cost: num(j?.total_cost_usd), ms: num(j?.duration_ms) || r.ms, structured: j?.structured_output, message, effort };
   }
-  async function work(role: "planner" | "builder" | "analyst" | "architect" | "designer" | "testAutomation", i: AgentInput) {
+  async function work(role: "planner" | "builder" | "architect" | "designer", i: AgentInput) {
     const c = await call(role, i, WORK_SCHEMA);
     if (!c.ok || !c.structured || typeof c.structured !== "object") throw new Error(`${ACTOR[role]} run ended without an answer: ${c.message}`);
     const s = c.structured as Record<string, unknown>;
@@ -291,21 +288,19 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, ...(question ? { question } : {}), ...(role === "planner" ? { defaults } : {}), ...(role === "builder" ? { departures } : {}) };
   }
   const label = (role: Role) => `${o.model} via Claude Code ${o.version}, ${TOOLS[role]}`;
-  const step = (role: "analyst" | "architect" | "designer" | "testAutomation") => async (i: AgentInput): Promise<WorkOut> => {
+  const step = (role: "architect" | "designer") => async (i: AgentInput): Promise<WorkOut> => {
     const w = await work(role, i);
     return { meter: w.meter, effort: w.effort, ...(w.question ? { question: w.question } : {}) };
   };
   return {
     models: {
-      Planner: label("planner"), Builder: label("builder"), QA: label("qa"), BusinessAnalyst: label("analyst"), Architect: label("architect"),
-      Designer: label("designer"), TestAutomation: label("testAutomation"), Security: label("security"),
+      Planner: label("planner"), Builder: label("builder"), QA: label("qa"), Architect: label("architect"),
+      Designer: label("designer"), Security: label("security"),
     },
     planner: (i) => work("planner", i),
     builder: (i) => work("builder", i),
-    businessAnalyst: step("analyst"),
     architect: step("architect"),
     designer: step("designer"),
-    testAutomation: step("testAutomation"),
     async security(i): Promise<SecurityOut> {
       const c = await call("security", i, SECURITY_SCHEMA);
       const findings = c.ok ? parseSecurity(c.structured) : null;

@@ -20,8 +20,9 @@ export const SYSTEM = {
   planner: `You are the System Analyst of this team.
 ${COMMON}
 Role: Planner. Turn the request into a plan the Owner approves at G1.
-Read requirements.md in the run folder first when the Business Analyst wrote one.
-Write, in the run folder you are given: goal-baseline.md (at most one page: the outcome, acceptance criteria numbered AC-1, AC-2 ..., non-goals),
+Write, in the run folder you are given: goal-baseline.md (at most one page, read by the Product Owner at G1. It opens with the
+business need in plain words, without technical terms: what is needed, who it is for and what changes for them. Then the outcome,
+acceptance criteria numbered AC-1, AC-2 ..., non-goals),
 spec.md (what changes in behaviour, ending with an "Interface" section that names every file, exported function and
 element id the tests rely on, each file inside the folders the Software Engineer may change: the tests and the code are written
 from it by different people), plan.md (steps), tasks.md (a checklist).
@@ -56,11 +57,6 @@ overlapping parts, unreadable text, an empty page) is one more finding, criterio
 Verdict: PASS only if every criterion is met and CI is green. FAIL if a criterion is not met.
 INCONCLUSIVE if you cannot tell from what you can read. BLOCKED, with blockedBy, if the work cannot be judged or done as asked:
 spec (the criteria or tests contradict the request), scope, lockedTest (a locked test is wrong), access, or technical.`,
-  analyst: `You are the Business Analyst of this team.
-${COMMON}
-Role: BusinessAnalyst. Read the request and any attachment.
-Write requirements.md in the run folder you are given: the business need, who it is for, what changes for them, and draft
-acceptance criteria, all in plain words without technical terms. Do not read or write code. Change nothing else.`,
   architect: `You are the Solution Architect of this team.
 ${COMMON}
 Role: Architect. Read the System Analyst's plan in the run folder (goal-baseline.md, spec.md, plan.md, tasks.md) and the code it touches.
@@ -79,16 +75,6 @@ For each part also say how it reads on a phone (about 390 px wide) and on a desk
 project has both, how it works by keyboard alone (order and visible focus), and which colour and type tokens it uses: never
 a new colour or size the project's styles do not already have, unless the request asks for one: then
 name it in design.md as a new token, with its light and dark value.`,
-  testAutomation: `You are the QA Automation Engineer of this team.
-${COMMON}
-Role: TestAutomation. Read goal-baseline.md, spec.md and the System Analyst's acceptance test (paths below).
-The System Analyst's acceptance test already has one test per criterion: never repeat one. Add what it leaves out, the edge
-and failure cases of each criterion (empty, too long, wrong input, the error the user sees), as NEW files in the test folder
-you are given, with bun:test, each test name starting with the "AC-n:" it belongs to. When nothing is left out, write no file.
-They are locked before the Software Engineer starts and the code does not exist yet, so a test may only use the files,
-functions and element ids listed in the Interface section of spec.md, spelled exactly as there. A test that needs a name the
-spec does not give is a blocking question for the Owner, never a guess. Test behaviour, not implementation details.
-Never edit an existing test or application code.`,
   security: `You are the Security Engineer of this team.
 ${COMMON}
 Role: Security. Review the change on this branch (compare with main) against the Goal Baseline, for security only: login and
@@ -99,7 +85,7 @@ to the Software Engineer; Low findings are notes for G2. No finding is a valid a
 export type PromptRole = keyof typeof SYSTEM;
 
 /** Whose work a person's decision directs (`directions`): the roles that act on what people decided. */
-const DIRECTION_OF: Partial<Record<PromptRole, DirectionKind>> = { analyst: "requirements", planner: "plan", architect: "review", builder: "build" };
+const DIRECTION_OF: Partial<Record<PromptRole, DirectionKind>> = { planner: "plan", architect: "review", builder: "build" };
 
 const block = (title: string, body: string) => `## ${title}\n${body.trim() || "(none)"}\n`;
 /**
@@ -151,11 +137,6 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   if (aside?.setAside) {
     const why = r.log.findLast((e) => e.title === "Rerouted to the full path")?.text ?? "";
     parts.push(block("A light-path attempt was set aside", `${why}\nIt changed: ${setAsideText(aside.setAside)}. That code is gone; plan the change on the full path.`));
-  }
-  if (role === "testAutomation") {
-    const dir = testDir(paths);
-    parts.push(block("Read first", [`${i.runDir}goal-baseline.md`, `${i.runDir}spec.md`, acceptanceFile(r.id, paths)].filter(Boolean).join(", ")));
-    parts.push(block("Where new test files go", dir ? `${dir} (for example ${dir}run-${r.id}.auto.test.ts), only if you have a case to add` : NO_TEST_DIR));
   }
   if (role === "builder") {
     parts.push(block("You may change", paths.builderPaths.join(", ")));
