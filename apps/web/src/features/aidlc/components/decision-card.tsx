@@ -79,6 +79,8 @@ export type DecisionCardProps = {
   bound?: string;
   /** A question's options, each one press. */
   options?: readonly string[];
+  /** The option the agent suggests and why (pesanan C2): shown first, as the main button; a person still presses it. */
+  suggested?: { option: string; why: string };
   /** Parked with the final approval's merge still pending (it could not be applied): going on adds that work. */
   pendingMerge?: boolean;
   /** A parked run on the full path may replan. */
@@ -202,7 +204,7 @@ function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommen
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { room, variant, role, request, summary, plan, clashes = [], change, preview, checks, notes, details, cost, ready, happened, pendingMerge = false, recommendation = null, bound, options, full = false, blocked = null, choiceBlocked = {}, pending = null, error = null, onDecide } = p;
+  const { room, variant, role, request, summary, plan, clashes = [], change, preview, checks, notes, details, cost, ready, happened, pendingMerge = false, recommendation = null, bound, options, suggested, full = false, blocked = null, choiceBlocked = {}, pending = null, error = null, onDecide } = p;
   const t = useT();
   const id = useId();
   const [text, setText] = useState("");
@@ -242,7 +244,7 @@ export function DecisionCard(p: DecisionCardProps) {
           <Row label={t("plan.done")}>
             <ol className="m-0 grid list-none gap-1.5 p-0">
               {plan.criteria.map((c, i) => (
-                <li key={c} className="flex items-start gap-2"><span aria-hidden="true" className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-card text-caption tabular text-fg-3">{i + 1}</span>{c}</li>
+                <li key={`${i}-${c}`} className="flex items-start gap-2"><span aria-hidden="true" className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-card text-caption tabular text-fg-3">{i + 1}</span>{c}</li>
               ))}
             </ol>
           </Row>
@@ -332,9 +334,20 @@ export function DecisionCard(p: DecisionCardProps) {
           options={choices.map(([c, l]) => ({ value: c, label: c === recommended ? `${t(l)} · ${t("rec.tag")}` : t(l), description: wayText(c) }))} />
       )}
 
+      {variant === "question" && suggested && options?.includes(suggested.option) && (
+        <p data-slot="suggested" className="m-0 flex items-start gap-2 rounded-lg bg-tray px-4 py-3 text-body-sm text-fg-2">
+          <Icon icon={InsightIcon} size={16} className="mt-0.5 shrink-0 text-fg-3" />
+          <span><span className="font-medium text-fg">{t("q.suggests", { option: suggested.option })}</span> {suggested.why}</span>
+        </p>
+      )}
       {variant === "question" && options && options.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          {options.map((o) => <BlockedButton key={o} variant="secondary" reason={blocked} pending={busy ? pending === o : undefined} onClick={() => send("answer", o)}>{o}</BlockedButton>)}
+          {[...options].sort((a, b) => Number(b === suggested?.option) - Number(a === suggested?.option)).map((o) => (
+            <BlockedButton key={o} variant={o === suggested?.option ? "default" : "secondary"} reason={blocked} pending={busy ? pending === o : undefined}
+              onClick={() => { if (!busy && !blocked && !choiceBlocked.answer) onDecide({ choice: "answer", reason: o, followed: o === suggested?.option }); }}>
+              {o === suggested?.option ? `${o} · ${t("q.tag")}` : o}
+            </BlockedButton>
+          ))}
         </div>
       )}
       {variant === "question" && (
@@ -347,7 +360,7 @@ export function DecisionCard(p: DecisionCardProps) {
       {error && <p role="alert" className="m-0 text-body-sm text-down-ink">{error}</p>}
 
       <div className="flex flex-wrap items-center gap-2">
-        {variant === "question" && <BlockedButton reason={reasonFor("answer")} pending={busy ? pending === "answer" : undefined} onClick={() => send("answer")}>{t("choice.answer")}</BlockedButton>}
+        {variant === "question" && <BlockedButton variant={suggested && options?.includes(suggested.option) ? "secondary" : undefined} reason={reasonFor("answer")} pending={busy ? pending === "answer" : undefined} onClick={() => send("answer")}>{t("choice.answer")}</BlockedButton>}
         {variant === "parked" && (
           <BlockedButton reason={blocked ?? (way ? null : t("parked.needPick"))} pending={busy ? pending === way : undefined} onClick={() => (way === "close" ? setClosing(true) : way && send(way, ""))}>{t("parked.go")}</BlockedButton>
         )}

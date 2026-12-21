@@ -119,7 +119,17 @@ describe("Claude Code adapter (fake runner, no CLI call)", () => {
   test("a Planner question comes back as a blocking question for the Owner", async () => {
     const q = { text: "Which languages?", options: ["English", "English and Indonesian"], blocking: true };
     const { runner } = fake(() => ({ json: { total_cost_usd: 0.05, duration_ms: 10, structured_output: { summary: "", question: q } } }));
-    expect((await claudeAgents({ runner, model: "sonnet", version: "x" }).planner(input())).question).toEqual(q);
+    // Without "changesScope" the adapter takes the safe side: a question that may change the scope, with no suggestion.
+    expect((await claudeAgents({ runner, model: "sonnet", version: "x" }).planner(input())).question).toEqual({ ...q, changesScope: true });
+  });
+
+  test("a suggested answer comes back only on a question that does not change the scope (pesanan C2)", async () => {
+    const ask = (extra: object) => fake(() => ({ json: { total_cost_usd: 0.05, duration_ms: 10, structured_output: { summary: "", question: {
+      text: "Which date format?", options: ["DD/MM/YYYY", "YYYY-MM-DD"], blocking: true, suggested: 1, suggestedWhy: "The report sorts dates this way.", ...extra } } } })).runner;
+    expect((await claudeAgents({ runner: ask({ changesScope: false }), model: "sonnet", version: "x" }).planner(input())).question)
+      .toMatchObject({ changesScope: false, suggested: 1, suggestedWhy: "The report sorts dates this way." });
+    const scope = (await claudeAgents({ runner: ask({ changesScope: true }), model: "sonnet", version: "x" }).planner(input())).question!;
+    expect([scope.suggested, scope.suggestedWhy]).toEqual([undefined, undefined]);
   });
 
   test("a Planner or Builder run that fails throws (the engine parks the run), never passes silently", async () => {

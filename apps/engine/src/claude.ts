@@ -68,8 +68,11 @@ export function effortFor(_actor: Agent, attempt: number): "medium" | "high" {
 }
 
 const QUESTION = {
-  type: "object", additionalProperties: false, required: ["text", "options", "blocking"],
-  properties: { text: { type: "string" }, options: { type: "array", items: { type: "string" }, minItems: 2, maxItems: 4 }, blocking: { type: "boolean" } },
+  type: "object", additionalProperties: false, required: ["text", "options", "blocking", "changesScope"],
+  properties: {
+    text: { type: "string" }, options: { type: "array", items: { type: "string" }, minItems: 2, maxItems: 4 }, blocking: { type: "boolean" },
+    changesScope: { type: "boolean" }, suggested: { type: "integer", minimum: 0, maximum: 3 }, suggestedWhy: { type: "string" },
+  },
 };
 const WORK_SCHEMA = {
   type: "object", additionalProperties: false, required: ["summary"],
@@ -241,7 +244,10 @@ function asQuestion(x: unknown): Question | undefined {
   const q = x as Record<string, unknown>;
   const options = Array.isArray(q.options) ? q.options.filter((o): o is string => typeof o === "string") : [];
   if (typeof q.text !== "string" || options.length < 2) return undefined;
-  return { text: q.text, options, blocking: q.blocking !== false };
+  // A suggestion is kept only as asked (pesanan C2); `askQuestion` checks it again and drops it on a scope question.
+  const changesScope = q.changesScope !== false;
+  const hint = !changesScope && typeof q.suggested === "number" && typeof q.suggestedWhy === "string" ? { suggested: q.suggested, suggestedWhy: q.suggestedWhy } : {};
+  return { text: q.text, options, blocking: q.blocking !== false, changesScope, ...hint };
 }
 
 export function claudeAgents(o: ClaudeOptions): Agents {

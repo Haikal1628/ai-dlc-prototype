@@ -247,6 +247,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         <div id="decision" className="scroll-mt-24">
           <DecisionCard variant={VARIANT[gate]} role={waits ? t.actor(waits) : undefined} request={run.text}
             summary={gate === "answer" ? run.question?.text : undefined} options={gate === "answer" ? run.question?.options : undefined}
+            suggested={gate === "answer" && run.question?.suggested != null && run.question.options[run.question.suggested] && run.question.suggestedWhy
+              ? { option: run.question.options[run.question.suggested]!, why: run.question.suggestedWhy } : undefined}
             clashes={gate === "g1" ? clashesOf(log) : undefined}
             plan={gate === "g1" ? shortPlan(run.planSummary, run.baselineVersion) ?? undefined : undefined}
             bound={gate === "g1" ? run.baselineVersion ?? undefined : gate === "g2" ? run.reviewSha ?? undefined : gate === "g3" ? releaseSha(run) : undefined}

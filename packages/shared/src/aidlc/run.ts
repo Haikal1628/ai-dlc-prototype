@@ -119,7 +119,19 @@ export interface Triage { path: Path; risk: Risk; rule: string }
  * may write. A project with no areas has one, the whole app.
  */
 export interface Area { id: string; name: string; paths: string[] }
-export interface Question { text: string; options: string[]; blocking: boolean; answer?: string }
+/**
+ * An agent's question to a person. `suggested` (pesanan C2, PRD 12.13 item 3): the option the agent suggests, by its index
+ * in `options`, with `suggestedWhy` in one sentence; a person still presses the answer. `changesScope`: the answer would
+ * change what is built or a locked test, so it never carries a suggestion (`askQuestion` drops it).
+ */
+export interface Question { text: string; options: string[]; blocking: boolean; answer?: string; suggested?: number; suggestedWhy?: string; changesScope?: boolean }
+/** A question as it is stored: its suggestion only when it names one of its options with a reason, and not on a scope question. */
+export function withSuggestion(q: Question): Question {
+  const { suggested, suggestedWhy, changesScope: _scope, ...rest } = q;
+  const why = typeof suggestedWhy === "string" ? suggestedWhy.trim() : "";
+  const ok = q.changesScope !== true && Number.isInteger(suggested) && suggested! >= 0 && suggested! < q.options.length && why.length > 0 && why.length <= 300 && !/[\r\n]/.test(why);
+  return { ...rest, options: [...q.options], ...(ok ? { suggested, suggestedWhy: why } : {}) };
+}
 export interface Viewer { person: string; role: Role }
 /** Cost (USD) and duration (ms) of one agent step, as measured or simulated. */
 export interface Meter { cost: number; ms: number }
@@ -801,7 +813,7 @@ export function triaged<R extends RunState>(r: R, at: number): R {
 /** An agent needs a person: the run waits (needs input) and goes back to the same step once an Owner answers (§5.4). */
 export function askQuestion<R extends RunState>(r: R, by: Agent, q: Question, at: number, m?: Meter): R {
   if (!only(r, "planning") && !only(r, "building")) return r;
-  return enter({ ...r, question: { ...q, options: [...q.options] }, resume: r.stage }, "needsInput", at,
+  return enter({ ...r, question: withSuggestion(q), resume: r.stage }, "needsInput", at,
     ev(by, "Blocking question for the Owner", `"${q.text}" The run waits until an Owner answers.`, at, m ? { cost: m.cost, ms: m.ms } : {}));
 }
 /** The Planner finished: the Goal Baseline waits for G1, or after a replan the Builder starts again. */

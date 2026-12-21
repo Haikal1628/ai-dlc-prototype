@@ -12,7 +12,9 @@ export interface BoundPlanSummary extends PlanSummary { version: string }
 
 export const PLAN_SUMMARY_MAX = { text: 300, criteria: 20, notIncluded: 20 } as const;
 const KEYS = ["build", "criteria", "notIncluded", "fields"];
-const line = (x: unknown): x is string => typeof x === "string" && x.trim().length > 0 && x.length <= PLAN_SUMMARY_MAX.text && !/[\r\n]/.test(x);
+/** No control, line or paragraph separator, or text-direction character: each value is one plain line. */
+const ODD = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
+const line = (x: unknown): x is string => typeof x === "string" && x.trim().length > 0 && x.length <= PLAN_SUMMARY_MAX.text && !ODD.test(x);
 const lines = (x: unknown, min: number, max: number): x is string[] => Array.isArray(x) && x.length >= min && x.length <= max && x.every(line);
 
 /** The short form when `x` is one (exactly its four keys, each within its limits), else null. */

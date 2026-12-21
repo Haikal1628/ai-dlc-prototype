@@ -1,6 +1,6 @@
 import { planSummaryOf, type PlanSummary } from "@starterkit/shared/aidlc/plan-summary";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { projectProblem, viewerFor, type Act, type Project } from "@starterkit/shared/aidlc/members";
 import { ARTIFACTS, makeEvent, runDir, type EventInput, type EventKind, type RunEvent } from "@starterkit/shared/aidlc/events";
@@ -444,6 +444,9 @@ export class Engine {
       const d = (await git(this.wd(s.run.id), "diff", "--no-color", `${s.base}..HEAD`, "--", ".", ":(exclude).aidlc")).out;
       input.diff = d.length > DIFF_MAX ? `${d.slice(0, DIFF_MAX)}\n[cut at ${DIFF_MAX} characters; read the remaining files yourself]` : d;
     }
+    // A plan written again (a change asked at G1, an answer) starts with no short form: one left from the round before
+    // would be bound to the new plan's version (review C1). A replan keeps the agreed plan, so it keeps its short form.
+    if (actor === "Planner" && !r.replanning) rmSync(this.file(r.id, ARTIFACTS.planSummary), { force: true });
     const tell = this.o.onActivity;
     if (tell) input.onActivity = (line) => { try { tell(r.id, actor, redactActivity(line)); } catch { /* a listener never fails a step */ } };
     const t0 = performance.now();
@@ -549,10 +552,10 @@ export class Engine {
     }
     // G1 is bound to the Goal Baseline it is asked on, whichever agent finished last before it (PRD §4.5.2).
     const gb = this.file(r.id, ARTIFACTS.goalBaseline);
-    if (s.run.stage === "g1" && r.stage !== "g1" && existsSync(gb)) {
-      s.run = withBaseline(s.run, sha256(readFileSync(gb)));
+    if (s.run.stage === "g1" && r.stage !== "g1") {
+      if (existsSync(gb)) s.run = withBaseline(s.run, sha256(readFileSync(gb)));
       // The plan in short form, bound to the same version (pesanan C1); one that fails its schema is none, never a failed run.
-      s.run = withPlanSummary(s.run, this.planSummary(r.id));
+      s.run = withPlanSummary(s.run, existsSync(gb) ? this.planSummary(r.id) : null);
     }
     // The early clash warning (kontrak-agent-0.79 section 4): files this plan names that another active run plans or changed.
     if (s.run.stage === "g1" && r.stage !== "g1") s.run = clashWarning(s.run, await this.clashes(s.run.id), this.o.now());
@@ -607,11 +610,17 @@ export class Engine {
     s.run = previewStopped(s.run, await stopRunPreview(this.o.dir, this.deployHome, s.run.id), this.o.now());
   }
 
-  /** The System Analyst's plan-summary.json when it passes its schema (pesanan C1), else null. */
+  /**
+   * The System Analyst's plan-summary.json when it passes its schema (pesanan C1) and lists as many criteria as the plan
+   * numbers (AC-1, AC-2 ... in goal-baseline.md), else null. A file over 64 KB is not read.
+   */
   private planSummary(id: number): PlanSummary | null {
-    const f = this.file(id, ARTIFACTS.planSummary);
-    if (!existsSync(f)) return null;
-    try { return planSummaryOf(JSON.parse(readFileSync(f, "utf8"))); } catch { return null; }
+    const f = this.file(id, ARTIFACTS.planSummary), gb = this.file(id, ARTIFACTS.goalBaseline);
+    if (!existsSync(f) || statSync(f).size > 64 * 1024) return null;
+    let p: PlanSummary | null;
+    try { p = planSummaryOf(JSON.parse(readFileSync(f, "utf8"))); } catch { return null; }
+    const acs = existsSync(gb) ? new Set(readFileSync(gb, "utf8").match(/\bAC-\d+\b/g) ?? []).size : 0;
+    return p && (acs === 0 || p.criteria.length === acs) ? p : null;
   }
 
   /** A run's plan as git holds it on its branch (PLAN_DOCS), for the files it names. */
@@ -801,6 +810,8 @@ export class Engine {
       if (a.version && inGit !== a.version) {
         s.run = effectRefused(s.run, `The Goal Baseline in git is not the approved one (approved ${a.version.slice(0, 12)}, now ${inGit.slice(0, 12)}).`, now,
           inGit === "missing" ? {} : { baselineVersion: inGit });
+        // Read again for the plan now in git, so the next plan approval shows its own short form or none (review C1).
+        s.run = withPlanSummary(s.run, inGit === "missing" ? null : this.planSummary(id));
         return this.save(s, "G1 approval not applied");
       }
       s.lockedAt = await head(this.wd(s.run.id));

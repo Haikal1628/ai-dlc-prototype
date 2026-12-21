@@ -14,7 +14,8 @@ describe("planSummaryOf", () => {
   it("refuses anything else: a missing or extra key, no criterion, an unknown or repeated field, a line break, too long", () => {
     const { fields: _f, ...noFields } = OK;
     for (const bad of [null, "text", [], noFields, { ...OK, extra: 1 }, { ...OK, criteria: [] }, { ...OK, fields: ["mobile"] }, { ...OK, fields: ["backend", "backend"] },
-      { ...OK, build: "two\nlines" }, { ...OK, build: "x".repeat(301) }, { ...OK, criteria: [""] }, { ...OK, notIncluded: [3] }, { ...OK, criteria: Array(21).fill("AC") }]) {
+      { ...OK, build: "two\nlines" }, { ...OK, build: "x".repeat(301) }, { ...OK, criteria: [""] }, { ...OK, notIncluded: [3] }, { ...OK, criteria: Array(21).fill("AC") },
+      { ...OK, build: "one\u2028line" }, { ...OK, build: "abc\u202edef" }, { ...OK, criteria: ["tab\there"] }]) {
       expect(planSummaryOf(bad), JSON.stringify(bad)?.slice(0, 60)).toBeNull();
     }
   });

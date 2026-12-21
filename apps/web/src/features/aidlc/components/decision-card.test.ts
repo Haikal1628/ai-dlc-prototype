@@ -341,6 +341,17 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(id).toContain("Detail teknis");
   });
 
+  it("question with a suggestion (pesanan C2): the suggested option comes first as the main button with why; a person still presses it", async () => {
+    const onDecide = vi.fn();
+    const el = await mount({ variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["DD/MM/YYYY", "YYYY-MM-DD"],
+      suggested: { option: "YYYY-MM-DD", why: "The report already sorts dates this way." }, onDecide });
+    expect(el.querySelector('[data-slot="suggested"]')!.textContent).toBe("AI suggests: YYYY-MM-DD. The report already sorts dates this way.");
+    const answers = [...el.querySelectorAll("button")].map((b) => b.textContent);
+    expect(answers.indexOf("YYYY-MM-DD · AI suggests")).toBeLessThan(answers.indexOf("DD/MM/YYYY"));
+    expect(onDecide).not.toHaveBeenCalled();
+    await act(async () => button(el, "YYYY-MM-DD · AI suggests").click());
+    expect(onDecide).toHaveBeenCalledWith({ choice: "answer", reason: "YYYY-MM-DD", followed: true });
+  });
   it("question: each option answers in one press; a written answer goes with Send answer", async () => {
     const onDecide = vi.fn();
     const el = await mount({ variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["DD/MM/YYYY", "YYYY-MM-DD"], onDecide }, "id");

@@ -163,6 +163,8 @@ export const id: Record<keyof typeof en, string> = {
   "parked.closeBody": "Run berakhir di sini. Branch-nya tetap ada di repository.",
   "parked.closeImpact": "Tidak ada hasil run ini yang masuk ke aplikasi, dan run tidak bisa dibuka lagi.",
   "rec.tag": "Rekomendasi AI",
+  "q.tag": "Saran AI",
+  "q.suggests": "Saran AI: {option}.",
   "rec.title": "Rekomendasi AI: {choice}",
   "rec.noneTitle": "Tidak ada rekomendasi AI",
   "rec.source": "Disusun dari hasil pemeriksaan di atas, bukan dari agent yang mengerjakannya.",
