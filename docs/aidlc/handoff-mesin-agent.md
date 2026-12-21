@@ -30,6 +30,28 @@ apa yang belum, dan apa yang belum pernah dicoba dengan Claude sungguhan.
 
 Kolom status diperbarui setiap ada commit yang mengubahnya.
 
+## Status pesanan 19 Desember 2026 ([pesanan-haikal.md](pesanan-haikal.md))
+
+Dikerjakan Haikal (dengan Claude Code) pada 21 Desember 2026 di cabang `feat/g3-contract`, sesudah menggabungkan
+`feat/aidlc-poc-scope` (PRD 1.12). Semua diuji dengan agent tiruan saja. Belum di-push.
+
+| Butir | Status | Commit | Yang perlu disambung sesi web |
+| --- | --- | --- | --- |
+| A1 model bawaan CLI Opus 5.5 | Selesai: `cliModel` memakai `AGENT_MODEL`, `--model` tetap menimpa | ea7f7e39 | Tidak ada |
+| A2 aturan sebelum PRD 0.78 dibuang | Selesai: teks bantuan CLI, komentar, `soloDeveloper` dibaca sebagai no-op tanpa menandai versi policy | ea7f7e39 | Tidak ada |
+| A3 batas waktu Software Engineer 20 menit | Selesai (`LIMITS.builder`) | ea7f7e39 | Tidak ada |
+| A4 batas biaya per langkah | Selesai: `--max-budget-usd` $3 / $1 / $0,50, penyebab parkir `stepCostLimit`, kejadian "Step stopped at its cost limit" membawa biaya langkah | 52d5f081 | Kata Inggris dan Indonesia untuk penyebab, baris percobaan, dan judul sudah masuk katalog; kartu parkir memakai pilihan yang sama dengan `gate`. Tinjau kalimatnya |
+| A5 aktivitas agent langsung | Selesai di mesin: `EngineOptions.onActivity(runId, actor, line)`, disensor oleh `redactActivity` (`apps/engine/src/activity.ts`), bukan kejadian run | d59ffe5e | Worker meneruskan `onActivity` ke stream run; terminal "See the work" menampilkannya |
+| A6 enam agent | Selesai: Business Analyst dan QA Automation Engineer tidak bisa lagi diberikan ke run baru (`ENGINE_ROLES`), langkah dan kunci tes kedua dihapus, System Analyst membuka `goal-baseline.md` dengan kebutuhan bisnis berbahasa awam. Id keduanya tetap di kontrak bersama | 7d976a3f | Jaring, Stepper, Kantor 3D (daftar agent di kejadian "Agents for this run" masih memuat kedua id itu dengan `assigned: false`, `reason: off`) |
+| A7 antrean run di CLI | Selesai: 2 run bekerja bersamaan lintas project, antrean 5 per project (yang keenam ditolak), automatic checks satu per satu (`ciSlot`) | 6df5003e | Tidak ada |
+| A8 teks kejadian memakai nama tampilan | Selesai: kalimat di `run.ts` dan pesan gate memakai System Analyst / Software Engineer. Teks "Step started" sengaja tetap memakai id agent, karena `detail-model.ts` membacanya | 07d6a1e7, 1fd3ed3e | Penerjemah teks lama di `localize.ts` tetap dipakai untuk log lama |
+| B2 G3, deploy, rollback | Dibangun sebelum pesanan ini (d6ab3507), lalu disesuaikan saat digabung: G3 dan rollback diputuskan pengirim request, Product Owner, atau Admin; migrasi dinomori ulang `0045_aidlc_g3` | 929b489e | Tahap deploy di Kantor 3D masih dipetakan sementara (staging dan g3 ke "merge", live ke "done") |
+| B1, B3, B4, C1 sampai C4, D1, D2 | Belum dibangun | | |
+
+Belum dicoba dengan Claude sungguhan, khusus pesanan ini: (1) A4 mengenali batas biaya dari `subtype: "error_max_budget_usd"`
+pada jawaban CLI, yang baru diuji dengan jawaban tiruan; (2) A1 membuat `real-cli.ts` memakai Opus 5.5 secara bawaan, jadi
+satu run nyata lebih mahal daripada saat bawaannya Sonnet; (3) prompt System Analyst yang baru (A6).
+
 ## Belum pernah dicoba dengan Claude sungguhan
 
 Semua butir di atas sejauh ini hanya diuji dengan agent tiruan (`apps/engine/test/`, tanpa jaringan). Uji nyata memakan
@@ -53,5 +75,6 @@ kuota, jadi setiap batch butuh izin pemilik lebih dulu (PRD keputusan 13 butir 4
 
 - Tes mesin: `cd apps/engine && bun test` (agent tiruan saja, tanpa biaya).
 - Tes API modul aidlc: `cd apps/api && bun test src/modules/aidlc`.
-- Seluruh pemeriksaan: `bun run check`. Di Windows ada 4 tes web yang memang merah dan sudah diketahui; di Linux dan macOS
-  belum dicek.
+- Seluruh pemeriksaan: `bun run check`. Di Windows ada tes yang merah karena lingkungan, bukan karena modul aidlc (dicek
+  21 Des 2026): 5 tes web (path `c:` dan akhir baris CRLF) dan 91 tes API di luar modul aidlc (reports, approvals,
+  mappings, audit, tes arsitektur yang membaca path dengan garis miring terbalik). Di Linux dan macOS belum dicek.
