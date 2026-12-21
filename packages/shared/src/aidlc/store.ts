@@ -80,6 +80,7 @@ export function logEvents(rec: RunRecord<unknown, unknown>, policyVersion = rec.
       ...(e.card ? { card: e.card } : {}), ...(e.review ? { review: e.review } : {}), ...(e.setAside ? { setAside: e.setAside } : {}),
       ...(e.roster ? { roster: e.roster } : {}), ...(e.security ? { security: e.security } : {}),
       ...(e.findings ? { findings: e.findings } : {}), ...(e.evidence ? { evidence: e.evidence } : {}), ...(e.criteria ? { criteria: e.criteria } : {}),
+      ...(e.health ? { health: e.health } : {}), ...(e.readiness ? { readiness: e.readiness } : {}),
       ...(isAgentActor(e.actor) && rec.run.models[e.actor] ? { model: rec.run.models[e.actor], ...(rec.effort?.[e.actor] ? { effort: rec.effort[e.actor] } : {}) } : {}),
     }));
   }

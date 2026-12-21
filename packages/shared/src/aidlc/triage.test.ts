@@ -50,6 +50,12 @@ describe("triage layer 2: from the Builder's diff, deterministic", () => {
     expect(touchesHighRisk(".github/workflows/ci.yml", DEFAULT_HIGH_RISK_PATHS)).toBe(".github/");
     expect(touchesHighRisk("apps/web/package.json", DEFAULT_HIGH_RISK_PATHS)).toBe("package.json");
     expect(touchesHighRisk("src/author.ts", DEFAULT_HIGH_RISK_PATHS)).toBeNull();
+    // the project's AI-DLC settings, deploy commands included (kontrak G3 section 9), but never a run's own files
+    expect(touchesHighRisk(".aidlc/project.json", DEFAULT_HIGH_RISK_PATHS)).toBe(".aidlc/project.json");
+    expect(touchesHighRisk(".aidlc\\project.json", DEFAULT_HIGH_RISK_PATHS)).toBe(".aidlc/project.json");
+    expect(touchesHighRisk(".aidlc/runs/7/goal-baseline.md", DEFAULT_HIGH_RISK_PATHS)).toBeNull();
+    expect(touchesHighRisk("apps/x/.aidlc/project.json", DEFAULT_HIGH_RISK_PATHS)).toBeNull();
+    expect(touchesHighRisk("project.json", DEFAULT_HIGH_RISK_PATHS)).toBeNull();
   });
   it("a light diff that touches a high-risk path, or passes 3 files or 100 lines, gives a reason; a small one gives none", () => {
     expect(POLICY).toMatchObject({ lightMaxFiles: 3, lightMaxLines: 100 });

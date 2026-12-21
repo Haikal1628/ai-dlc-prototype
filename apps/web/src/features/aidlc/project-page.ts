@@ -4,10 +4,10 @@ import { projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
 
 /**
  * The project page's pure parts (PRD 12.4 Project): the board's columns and the tab and view the URL names. A board
- * column is the stages it shows; a stage is decided by the pipeline, never by dragging a card. Ended runs (merged,
- * rejected, killed) are on no column: the table shows them.
+ * column is the stages it shows; a stage is decided by the pipeline, never by dragging a card. Ended runs (merged, live,
+ * rolled back, rejected, killed) are on no column: the table shows them. Release holds the deploy after the merge (G3).
  */
-export type BoardColumn = { id: "triage" | "planner" | "g1" | "build" | "qa" | "g2" | "parked"; stages: readonly Stage[] };
+export type BoardColumn = { id: "triage" | "planner" | "g1" | "build" | "qa" | "g2" | "release" | "parked"; stages: readonly Stage[] };
 export const BOARD: readonly BoardColumn[] = [
   { id: "triage", stages: ["intake", "triage"] },
   { id: "planner", stages: ["planning", "needsInput"] },
@@ -15,6 +15,7 @@ export const BOARD: readonly BoardColumn[] = [
   { id: "build", stages: ["building", "ci"] },
   { id: "qa", stages: ["qa"] },
   { id: "g2", stages: ["verified"] },
+  { id: "release", stages: ["staging", "g3", "releasing"] },
   { id: "parked", stages: ["parked"] },
 ];
 

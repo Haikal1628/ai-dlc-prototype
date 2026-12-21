@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { git, head, ORCHESTRATOR } from "./git";
 import { sh } from "./proc";
-import type { ProjectConfig } from "./project";
+import { deployOnlyChange, PROJECT_FILE, type ProjectConfig } from "./project";
 
 /**
  * The deterministic gate between an agent and the run branch (PRD §8.2, local form). An agent edits files; it never
@@ -79,6 +79,15 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
         const was = await sh(["git", "show", `${i.base}:${file}`], dir);
         const now = path.join(dir, file);
         if (was.exit !== 0 || !existsSync(now) || !ticksOnly(was.out, readFileSync(now, "utf8"))) return await refuse(`The Builder may only tick boxes in tasks.md: ${file}.`);
+        continue;
+      }
+      if (i.role === "builder" && file === PROJECT_FILE) {
+        // Its deploy settings only, on a settings file main already has (kontrak G3 section 9).
+        const was = await sh(["git", "show", `${i.base}:${file}`], dir);
+        const now = path.join(dir, file);
+        if (was.exit !== 0 || !existsSync(now) || !deployOnlyChange(was.stdout ?? was.out, readFileSync(now, "utf8"))) {
+          return await refuse(`The Builder may only change the deploy settings in ${PROJECT_FILE}.`);
+        }
         continue;
       }
       if (!allowed(i.role, file, i)) return await refuse(`The ${ROLE[i.role]} changed a path it is not allowed to touch: ${file}.`);

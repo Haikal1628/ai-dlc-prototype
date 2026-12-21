@@ -1,4 +1,4 @@
-import { blockReason, blockText, waitingOn, type Act, type BlockCode, type Role, type RunState, type Viewer } from "./run";
+import { blockReason, blockText, isSoloRun, waitingOn, type Act, type BlockCode, type Role, type RunState, type Viewer } from "./run";
 
 export type { Act };
 
@@ -36,7 +36,7 @@ export function rolesAt(p: Project, person: string, at: number): ProjectRole[] {
   const lent = member ? p.delegations.filter((d) => d.to === person && d.start <= at && at < d.end && own(p, d.from).includes(d.role)).map((d) => d.role) : [];
   return [...new Set([...own(p, person), ...lent])];
 }
-const ROLE_FOR: Record<Exclude<Act, "parked">, Role> = { g1: "Owner", answer: "Owner", g2: "Approver", kill: "Admin", request: "Owner" };
+const ROLE_FOR: Record<Exclude<Act, "parked">, Role> = { g1: "Owner", answer: "Owner", g2: "Approver", kill: "Admin", request: "Owner", g3: "Owner", rollback: "Owner" };
 
 /**
  * The viewer a person acts as for one decision on one run, or why they cannot. The run's own rules (separation of duties,
@@ -52,6 +52,14 @@ export function viewerCode(p: Project, person: string, act: Act, r: RunState, at
   if (!roles.length) return { code: "notMember" };
   if (act === "request") {
     return roles.includes("Requester") || roles.includes("Owner") ? { person, role: "Owner" } : { code: "cannotRequest" };
+  }
+  // G3 and a rollback (kontrak G3 section 2): an Owner or an Admin, no escalation needed; in a solo-developer project
+  // its developer, who holds the final approval seat, too.
+  if (act === "g3" || act === "rollback") {
+    if (roles.includes("Owner")) return { person, role: "Owner" };
+    if (roles.includes("Admin")) return { person, role: "Admin" };
+    if (isSoloRun(r) && roles.includes("Approver")) return { person, role: "Approver" };
+    return { code: "needsRole", act, role: "Owner", escalated: false };
   }
   const role: Role = act === "parked" ? waitingOn(r) ?? "Owner" : ROLE_FOR[act];
   // Decision 31 revised (PRD 0.43): the Admin gives the final approval. The seat keeps its id, "Approver", in code and in

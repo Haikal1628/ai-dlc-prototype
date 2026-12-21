@@ -33,6 +33,51 @@ const g2 = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
   variant: "g2", role: "Tech Lead", request: "Dimas's request: fix the date format", change: { before: "2026-12-17", after: "17/12/2026" }, checks,
   cost: { usd: 0.07, capUsd: 1 }, bound: "a1b2c3d4e5f6", recommendation: { choice: "approve", because: "allChecks" }, onDecide: none, ...p,
 });
+const g3 = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
+  variant: "g3", role: "Product Owner", request: "Rina's request: fix the greeting", bound: "e".repeat(40),
+  ready: { settings: true, keys: { set: 1, total: 1 }, server: { ok: true, status: 200, ms: 3, url: "http://127.0.0.1:4801/health" } }, onDecide: none, ...p,
+});
+describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
+  it("Ready to release names the settings, the keys and the test server, with its address to open in a new tab", async () => {
+    const el = await mount(g3());
+    const ready = el.querySelector('[data-slot="g3-ready"]')!;
+    expect(ready.textContent).toContain("Read from the merged commit");
+    expect(ready.textContent).toContain("1 of 1 set");
+    expect(ready.textContent).toContain("Healthy, answered 200 in 3 ms");
+    const a = ready.querySelector("a")!;
+    expect([a.getAttribute("href"), a.getAttribute("target"), a.getAttribute("rel")]).toEqual(["http://127.0.0.1:4801/", "_blank", "noopener noreferrer"]);
+    expect(el.textContent).toContain("Can this version go to production?");
+  });
+  it("release and hold send at once; cancel asks for a reason first and is sent only with one", async () => {
+    const onDecide = vi.fn();
+    const el = await mount(g3({ onDecide }));
+    await act(async () => button(el, "Release to production").click());
+    await act(async () => button(el, "Hold for now").click());
+    expect(onDecide.mock.calls.map((c) => c[0].choice)).toEqual(["release", "hold"]);
+    await act(async () => button(el, "Cancel the release").click());
+    const send = () => button(el, "Send: Cancel the release");
+    expect(send()).toBeTruthy();
+    await act(async () => send().click());
+    expect(onDecide).toHaveBeenCalledTimes(2);
+    await type(el, "Not this week");
+    await act(async () => send().click());
+    expect(onDecide.mock.calls.at(-1)![0]).toMatchObject({ choice: "cancel", reason: "Not this week" });
+  });
+  it("a release blocked by the project (the kill switch) blocks Release alone: hold and cancel stay open", async () => {
+    const onDecide = vi.fn();
+    const el = await mount(g3({ onDecide, choiceBlocked: { release: "The kill switch is on." } }));
+    await act(async () => button(el, "Release to production").click());
+    expect(onDecide).not.toHaveBeenCalled();
+    expect(el.textContent).toContain("The kill switch is on.");
+    await act(async () => button(el, "Hold for now").click());
+    expect(onDecide.mock.calls.map((c) => c[0].choice)).toEqual(["hold"]);
+  });
+  it("a key not set and a server not checked are warnings, not checks", async () => {
+    const el = await mount(g3({ ready: { settings: true, keys: { set: 0, total: 1 }, server: null } }));
+    expect(el.querySelector('[data-slot="g3-ready"]')!.textContent).toContain("Not checked yet");
+    expect(el.querySelector('[data-slot="g3-ready"] a')).toBeNull();
+  });
+});
 const parked = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
   variant: "parked", role: "Tech Lead", request: "Export the monthly report as CSV", happened: "The agent tried 3 times, but the CSV column order is still wrong.",
   full: true, recommendation: { choice: "replan", because: "replanFresh" }, onDecide: none, ...p,

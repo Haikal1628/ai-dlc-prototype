@@ -7,7 +7,10 @@ import type { RunRecord } from "./store";
  * the log shows. Steps between stages (triage, building, CI, QA) are not named here: a log that ends there shows none.
  */
 const MARKERS: readonly [RegExp, Stage][] = [
-  [/^Merged$/, "merged"],
+  [/^(Merged|No deploy set up|Release cancelled)$/, "merged"],
+  [/^(Waiting for G3|G3 held)$/, "g3"],
+  [/^Live$/, "live"],
+  [/^Rolled back$/, "rolledBack"],
   [/^(G1 rejected|G2 rejected|Parked run closed)$/, "rejected"],
   [/^Kill switch$/, "killed"],
   [/^Run parked$/, "parked"],
@@ -32,6 +35,7 @@ const logEv = (e: RunEvent): LogEv => ({
   ...(e.person ? { person: e.person } : {}), ...(e.cost != null ? { cost: e.cost } : {}), ...(e.ms != null ? { ms: e.ms } : {}),
   ...(e.version ? { version: e.version } : {}), ...(e.directed ? { directed: true } : {}), ...(e.viaEscalation ? { viaEscalation: true } : {}),
   ...(e.card ? { card: e.card } : {}), ...(e.review ? { review: e.review } : {}), ...(e.setAside ? { setAside: e.setAside } : {}),
+  ...(e.health ? { health: e.health } : {}), ...(e.readiness ? { readiness: e.readiness } : {}),
 });
 
 /**

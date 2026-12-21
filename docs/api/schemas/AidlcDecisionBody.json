@@ -111,6 +111,52 @@
         "choice"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "gate": {
+          "type": "string",
+          "const": "g3"
+        },
+        "choice": {
+          "type": "string",
+          "enum": [
+            "release",
+            "hold",
+            "cancel"
+          ]
+        },
+        "reason": {
+          "default": "",
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "gate",
+        "choice"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "gate": {
+          "type": "string",
+          "const": "rollback"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "gate",
+        "reason"
+      ],
+      "additionalProperties": false
     }
   ]
 }

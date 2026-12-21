@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { waitingOn, type ConditionalAgent, type RunState, type Stage, type Viewer } from "@starterkit/shared/aidlc/run";
+import { isEnded, waitingOn, type ConditionalAgent, type RunState, type Stage, type Viewer } from "@starterkit/shared/aidlc/run";
 import type { Agents } from "./agents";
 import { Engine } from "./engine";
 
@@ -50,7 +50,6 @@ export interface FleetSummary {
   parked: number;
   merged: number;
 }
-const ENDED: Stage[] = ["merged", "rejected", "killed"];
 
 export class Fleet {
   private readonly engines = new Map<string, { dir: string; engine: Engine; tail: Promise<unknown> }>();
@@ -123,7 +122,8 @@ export class Fleet {
       const out: RunState[] = [];
       for (const id of await this.runsOf(p)) {
         const r = await this.entry(p).engine.peek(id);
-        out.push(ENDED.includes(r.stage) ? r : await this.advance(p, id));
+        // Ended means nothing left to apply: a cancelled release still stops its test server (isEnded, kontrak G3).
+        out.push(isEnded(r) ? r : await this.advance(p, id));
       }
       return out;
     }));

@@ -18,6 +18,7 @@ const SAMPLE: Record<(typeof BLOCK_CODES)[number], BlockCode> = {
   decidedG1: { code: "decidedG1" }, directedCode: { code: "directedCode" },
   reasonRequired: { code: "reasonRequired" }, baselineChanged: { code: "baselineChanged", version: "v2" }, commitChanged: { code: "commitChanged", sha: "abcdef1" },
   notMember: { code: "notMember" }, cannotRequest: { code: "cannotRequest" }, needsRole: { code: "needsRole", act: "g2", role: "Approver", escalated: true },
+  notLatestRelease: { code: "notLatestRelease", run: 12 }, killSwitchOn: { code: "killSwitchOn" }, productionBusy: { code: "productionBusy", run: 7 },
 };
 
 describe("block reasons", () => {
@@ -90,7 +91,7 @@ describe("the run page's words from a run detail answer", () => {
   const run = Object.fromEntries(lineCases())["parked ciLimit one left"]!;
   const detail = {
     run: run as unknown as Record<string, unknown>,
-    viewer: { roles: ["Approver"], blocked: { g1: { code: "notAt" as const, d: "g1" }, g2: { code: "notAt" as const, d: "g2" }, answer: null, parked: { code: "wrongRole" as const, d: "parked", need: "Admin", have: "Approver" } } },
+    viewer: { roles: ["Approver"], blocked: { g1: { code: "notAt" as const, d: "g1" }, g2: { code: "notAt" as const, d: "g2" }, g3: { code: "notAt" as const, d: "g3" }, rollback: { code: "notLatestRelease" as const, run: 12 }, answer: null, parked: { code: "wrongRole" as const, d: "parked", need: "Admin", have: "Approver" }, release: { code: "killSwitchOn" as const } } },
   };
   it("line, failure card and each gate's block, in Indonesian with the English kept", () => {
     const w = runWords(id, detail);
@@ -98,6 +99,9 @@ describe("the run page's words from a run detail answer", () => {
     expect(w.failure?.card.what).toBe("Tes project terus gagal di CI.");
     expect(w.failure?.original?.what).toBe("The project's tests kept failing in CI.");
     expect(w.blocked.answer).toBeNull();
+    expect(blockWords(en, { code: "needsRole", act: "g3", role: "Owner", escalated: false }).text).toBe("This needs a Product Owner or an Admin.");
+    expect(w.blocked.rollback).toEqual({ text: "Hanya rilis terbaru yang bisa di-rollback: run 12 sedang live.", original: "Only the latest release can be rolled back: run 12 is live now." });
+    expect(w.blocked.release?.text).toBe("Kill switch menyala: tidak ada yang dirilis sampai Admin proyek mematikannya.");
     expect(w.blocked.parked).toEqual({ text: "Run yang diparkir ini diputuskan oleh Admin. Anda melihat sebagai Admin.", original: "This parked run is decided by an Admin. You are viewing as Approver." });
   });
   it("a run that is not parked has no failure card", () => {

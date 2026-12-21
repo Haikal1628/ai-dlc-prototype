@@ -125,7 +125,7 @@ export const aidlcDecisions = pgTable(
     foreignKey({ columns: [t.spaceId, t.runId], foreignColumns: [aidlcRuns.spaceId, aidlcRuns.id] }).onDelete("cascade"),
     unique().on(t.runId, t.seq),
     index("aidlc_decisions_person").on(t.spaceId, t.personId, t.decidedAt),
-    check("aidlc_decisions_gate", sql`${t.gate} in ('g1', 'g2', 'answer', 'parked', 'kill', 'path', 'review')`),
+    check("aidlc_decisions_gate", sql`${t.gate} in ('g1', 'g2', 'g3', 'rollback', 'answer', 'parked', 'kill', 'path', 'review')`),
   ],
 );
 

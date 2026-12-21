@@ -1,0 +1,2 @@
+ALTER TABLE "aidlc_decisions" DROP CONSTRAINT "aidlc_decisions_gate";--> statement-breakpoint
+ALTER TABLE "aidlc_decisions" ADD CONSTRAINT "aidlc_decisions_gate" CHECK ("aidlc_decisions"."gate" in ('g1', 'g2', 'g3', 'rollback', 'answer', 'parked', 'kill', 'path', 'review'));

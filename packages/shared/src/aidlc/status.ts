@@ -3,7 +3,7 @@
  * given the time now, it ends with when the last event happened. Pure: no I/O, no clock.
  */
 import { actorName as n, withArticle } from "./names";
-import { CONDITIONAL_AGENTS, turnOf, waitingOn, type ConditionalAgent, type ParkCause, type Role, type RunState } from "./run";
+import { CONDITIONAL_AGENTS, DEPLOY_STAGES, turnOf, waitingOn, type ConditionalAgent, type ParkCause, type Role, type RunState } from "./run";
 
 const ago = (ms: number) => {
   const m = Math.floor(ms / 60_000);
@@ -19,14 +19,16 @@ const ago = (ms: number) => {
  */
 /** `turn`: a conditional role at work in that stage (PRD §4.5); absent, the stage's core role. */
 export type LineCode =
-  | { stage: "intake" | "triage" | "ci" | "merged" | "killed" }
+  | { stage: "intake" | "triage" | "ci" | "merged" | "killed" | "g3" | "rolledBack" }
+  | { stage: "staging"; ready?: true }
+  | { stage: "releasing" | "live"; rollingBack?: true }
   | { stage: "qa"; turn?: ConditionalAgent }
   | { stage: "planning"; replanning?: true; turn?: ConditionalAgent }
   | { stage: "g1" | "needsInput"; escalated?: true }
   | { stage: "building"; reworks?: number; turn?: ConditionalAgent }
   | { stage: "verified"; escalated?: true }
   | { stage: "parked"; cause?: ParkCause; by: Role }
-  | { stage: "rejected"; closed?: true };
+  | { stage: "rejected"; closed?: true; afterMerge?: true; afterRelease?: true };
 export function lineCode(r: RunState): LineCode {
   const esc = r.escalated ? { escalated: true as const } : {};
   const who = turnOf(r), turn = who && (CONDITIONAL_AGENTS as readonly string[]).includes(who) ? { turn: who as ConditionalAgent } : {};
@@ -37,7 +39,13 @@ export function lineCode(r: RunState): LineCode {
     case "building": return r.reworks ? { stage: "building", reworks: r.reworks, ...turn } : { stage: "building", ...turn };
     case "verified": return { stage: "verified", ...esc };
     case "parked": return { stage: "parked", ...(r.parkCause ? { cause: r.parkCause } : {}), by: waitingOn(r) ?? "Approver" };
-    case "rejected": return r.closed ? { stage: "rejected", closed: true } : { stage: "rejected" };
+    case "rejected":
+      // Closed at a deploy step: the change is in main, so "without a merge" would not be true.
+      if (r.closed && (r.from === "releasing" || r.from === "live")) return { stage: "rejected", closed: true, afterRelease: true };
+      if (r.closed && r.from && DEPLOY_STAGES.includes(r.from)) return { stage: "rejected", closed: true, afterMerge: true };
+      return r.closed ? { stage: "rejected", closed: true } : { stage: "rejected" };
+    case "staging": return r.applying?.kind === "staging" && r.applying.ready ? { stage: "staging", ready: true } : { stage: "staging" };
+    case "releasing": case "live": return r.applying?.kind === "rollback" ? { stage: r.stage, rollingBack: true } : { stage: r.stage };
     default: return { stage: r.stage };
   }
 }
@@ -66,12 +74,19 @@ function line(r: RunState): string {
     // The final approval is the Admin's already (decision 31 revised), so an escalation adds no one to name.
     case "verified": return `Waiting on ${withArticle(n("Approver"))} to decide whether the work goes into the app.`;
     case "merged": return "Merged after G2.";
+    case "staging": return c.ready ? "The Orchestrator is starting the test server and checking its health." : "The Orchestrator is checking the deploy settings and keys before the test server starts.";
+    case "g3": return `Waiting on ${withArticle(n("Owner"))} or ${withArticle(n("Admin"))} to decide G3: release, hold or cancel.`;
+    case "releasing": return c.rollingBack ? "Production was not healthy: the Orchestrator is putting the previous version back." : "The Orchestrator is releasing to production and checking its health.";
+    case "live": return c.rollingBack ? "The Orchestrator is rolling production back to the previous version." : "Live in production.";
+    case "rolledBack": return "Rolled back: production runs the previous version.";
     case "parked": {
       const card = [...r.log].reverse().find((e) => e.card)?.card;
       const who = c.by === "Admin" ? `the ${n(c.by)}` : withArticle(n(c.by));
       return `Parked: ${card?.what ?? "a limit or condition stopped the run."} Waiting on ${who}.`;
     }
-    case "rejected": return c.closed ? "Closed without a merge." : "Rejected at a gate.";
+    case "rejected":
+      if (!c.closed) return "Rejected at a gate.";
+      return c.afterRelease ? "Closed with the rollback unfinished: check production." : c.afterMerge ? "Closed after the merge, without a release." : "Closed without a merge.";
     case "killed": return "Stopped by the kill switch.";
   }
 }

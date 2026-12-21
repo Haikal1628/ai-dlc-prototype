@@ -165,6 +165,7 @@ describe("engine CLI: what a person reads", () => {
     const r = buildReady(triaged(intakeDone(newRun({ id: 7, title: "x", text: "y", requester: "Rina", at: T }), T), T), T, M);
     expect(nextCommand({ ...r, stage: "g1" })).toBe("g1 7 approve|change|reject --as <Name>:Owner (the Product Owner)");
     expect(nextCommand({ ...r, stage: "verified" })).toBe("g2 7 approve|rework|reject --as <Name>:Approver (the Admin)");
+    expect(nextCommand({ ...r, stage: "g3" })).toBe("g3 7 release|hold|cancel --as <Name>:Owner (the Product Owner)");
     expect(describeRun({ ...r, stage: "verified" })).toContain("Decide with: g2 7 approve|rework|reject --as <Name>:Approver (the Admin)");
     // While agents or CI work, nobody needs to type anything.
     expect(nextCommand(r)).toBeNull();

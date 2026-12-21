@@ -12,7 +12,7 @@ import { statusLine } from "@starterkit/shared/aidlc/status";
 import { existsSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import path from "node:path";
-import { CONDITIONAL_AGENTS, ROLES, limits, status, steps, waitingOn, type ConditionalAgent, type Policy, type Role, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
+import { CONDITIONAL_AGENTS, ROLES, isEnded, limits, status, steps, waitingOn, type ConditionalAgent, type Policy, type Role, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
 import { Engine } from "./engine";
 import { createAppFixture, createFixture } from "./fixture";
 import { Fleet } from "./fleet";
@@ -36,11 +36,14 @@ Commands:
   show <id>                                status, steps and limits
   g1 <id> approve|change|reject            decide G1 (an Owner)
   g2 <id> approve|rework|reject            decide G2 (an Approver who did not request the run)
+  g3 <id> release|hold|cancel              decide G3 (an Owner or an Admin): release the version on the test server,
+                                           keep the test server, or cancel the release (the change stays in main)
+  rollback <id> --reason <why>             put the version before back in production (an Owner or an Admin; latest live run)
   answer <id> <option>                     answer a blocking question (an Owner)
   parked <id> resume|replan|close          act on a parked run
   kill                                     stop every active run (an Admin)
   fleet advance|summary|kill               every project of a fleet: --fleet <home> --projects a=dir,b=dir [--cap n]
-  fleet submit|show|g1|g2|answer|parked <project> ...   one run of one fleet project
+  fleet submit|show|g1|g2|g3|rollback|answer|parked <project> ...   one run of one fleet project
 --as takes Name:Role, Role one of ${ROLE_HELP}; the job name works too (Dimas:"Tech Lead").
 --roles all|${CONDITIONAL_AGENTS.join(",")} lets new runs call the conditional agents (PRD 4.5); none by default.
 --live prints every step of the run on screen as it happens.
@@ -81,6 +84,7 @@ export function nextCommand(r: RunState): string | null {
   const as = (role: Role) => `--as <Name>:${role} (the ${actorName(role)})`;
   if (r.stage === "g1") return `g1 ${r.id} approve|change|reject ${as("Owner")}`;
   if (r.stage === "verified") return `g2 ${r.id} approve|rework|reject ${as("Approver")}`;
+  if (r.stage === "g3") return `g3 ${r.id} release|hold|cancel ${as("Owner")}`;
   if (r.stage === "needsInput") return `answer ${r.id} <option> ${as("Owner")}`;
   const who = r.stage === "parked" ? waitingOn(r) : null;
   return who ? `parked ${r.id} resume|replan|close ${as(who)}` : null;
@@ -219,6 +223,8 @@ async function act(engine: Engine, cmd: string | undefined, a1: string | undefin
     case "show": return engine.load(id(a1));
     case "g1": return engine.decideG1(id(a1), viewer(opt.as), oneOf(a2, ["approve", "change", "reject"] as const), reason);
     case "g2": return engine.decideG2(id(a1), viewer(opt.as), oneOf(a2, ["approve", "rework", "reject"] as const), reason);
+    case "g3": return engine.decideG3(id(a1), viewer(opt.as), oneOf(a2, ["release", "hold", "cancel"] as const), reason);
+    case "rollback": return engine.decideRollback(id(a1), viewer(opt.as), reason);
     case "answer": if (!a2) throw new Usage("answer needs the option text."); return engine.answer(id(a1), viewer(opt.as), a2);
     case "parked": return engine.decideParked(id(a1), viewer(opt.as), oneOf(a2, ["resume", "replan", "close"] as const), reason);
     default: throw new Usage(`Unknown command: ${cmd ?? "(none)"}.`);
@@ -264,7 +270,7 @@ async function showChange(project: string, id: number) {
 /**
  * `pipeline`: one person drives a whole run from this terminal. Agents run in order with every step printed (`--live`);
  * at G1 and G2 the engine stops and asks; only after the answer do the next agents start. Questions and parked runs are
- * asked here too. Ends when the run is merged, rejected or killed.
+ * asked here too, and G3 when the project has a deploy set up. Ends when the run has ended, is live, or is held at G3.
  */
 async function pipeline(engine: Engine, project: string, a1: string | undefined, opt: Record<string, string>, ask: Ask): Promise<number> {
   const person = opt.as?.split(":")[0]?.trim();
@@ -293,6 +299,18 @@ async function pipeline(engine: Engine, project: string, a1: string | undefined,
         rule("G2: persetujuan hasil kerja");
         const c = await choose(ask, "G2, gabungkan hasil ini ke main:");
         r = await engine.decideG2(r.id, as("Approver"), ({ setuju: "approve", ubah: "rework", tolak: "reject" } as const)[c.pick], c.reason);
+      } else if (r.stage === "g3") {
+        rule("G3: rilis ke produksi");
+        const url = r.log.findLast((e) => e.health?.target === "staging" && e.health.ok)?.health?.url;
+        if (url) console.log(`Server uji: ${new URL(url).origin} (cek dulu di browser).`);
+        const d = pickG3(await ask("G3, rilis versi di server uji ke produksi? Rilis / Tahan / Batal: "));
+        if (!d) { console.log("Jawab rilis, tahan atau batal."); continue; }
+        const reason = (await ask("Alasan? ")).trim() || (d === "release" ? "Dicek di server uji" : "Diputuskan dari terminal");
+        r = await engine.decideG3(r.id, as("Owner"), d, reason);
+        if (d === "hold") {
+          console.log(`Run ${r.id} menunggu di G3; server uji tetap jalan. Lanjutkan dengan: ${nextCommand(r)}`);
+          return 0;
+        }
       } else if (r.stage === "needsInput" && r.question) {
         const opts = r.question.options;
         console.log(`Pertanyaan agent: ${r.question.text}`);
@@ -314,12 +332,19 @@ async function pipeline(engine: Engine, project: string, a1: string | undefined,
       console.log(`Ditolak engine: ${(e as Error).message}`);
       return 1;
     }
-    if (r.stage === "merged" || r.stage === "rejected" || r.stage === "killed") {
+    if (isEnded(r) || r.stage === "live") {
       rule(`Run ${r.id}: selesai`);
       console.log(describeRun(r));
       return 0;
     }
   }
+}
+function pickG3(x: string): "release" | "hold" | "cancel" | null {
+  const a = x.trim().toLowerCase();
+  if (/^(r|rilis|release)\b/.test(a)) return "release";
+  if (/^(t|tahan|hold)\b/.test(a)) return "hold";
+  if (/^(b|batal|cancel)\b/.test(a)) return "cancel";
+  return null;
 }
 function pickParked(x: string): "resume" | "replan" | "close" | null {
   const a = x.trim().toLowerCase();
@@ -363,7 +388,7 @@ async function runFleet(pos: string[], opt: Record<string, string>, makeAgents: 
       return 0;
     }
     case "kill": await fleet.killAll(viewer(opt.as), opt.reason ?? ""); console.log("Kill switch on in every project."); return 0;
-    case "submit": case "show": case "g1": case "g2": case "answer": case "parked": {
+    case "submit": case "show": case "g1": case "g2": case "g3": case "rollback": case "answer": case "parked": {
       if (!name) throw new Usage("Name the project first.");
       const r = cmd === "submit" ? await fleet.with(name, (e) => act(e, cmd, undefined, undefined, opt)) : await fleet.with(name, (e) => act(e, cmd, a1, a2, opt));
       console.log(describeRun(r));

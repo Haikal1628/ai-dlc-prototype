@@ -1,11 +1,11 @@
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { capsOf } from "@starterkit/shared/aidlc/caps";
-import { runCost, systemStop, type SystemStop } from "@starterkit/shared/aidlc/run";
-import { recordWith } from "@starterkit/shared/aidlc/store";
+import { ENDED_STAGES, isDeployEffect, isEnded, runCost, systemStop, type RunState, type SystemStop } from "@starterkit/shared/aidlc/run";
+import { recordWith, type RunRecord } from "@starterkit/shared/aidlc/store";
 import type { Agents, QaOut } from "@starterkit/engine/src/agents";
 import type { CiRun } from "@starterkit/engine/src/ci";
 import { Engine } from "@starterkit/engine/src/engine";
@@ -45,7 +45,6 @@ const claudeFor = async (dir: string): Promise<Agents> =>
 export type Advanced = { stepped: boolean; more: boolean; why?: string };
 /** A job that finds its run locked tries again after this long. */
 const BUSY_RETRY_MS = 10_000;
-const ENDED = ["merged", "rejected", "killed"];
 const LIVE_OFF = "This project is set to live, and this worker runs simulations only.";
 /** A live run's agents while the switch is off: an effect step never calls one, and any call fails loudly. */
 function noAgents(): ReturnType<typeof stubAgents> {
@@ -60,6 +59,12 @@ function noAgents(): ReturnType<typeof stubAgents> {
  * the one it reads). Removed when the run ends.
  */
 export const engineHome = (projectId: string, number: number) => path.join(tmpdir(), "aidlc-worker", projectId, String(number));
+/**
+ * The project's deploy state (kontrak G3, PRD 8.6 step 3): the PIDs and checkouts of its test and production servers and
+ * its `secrets.json`, one folder per project beside the repositories, kept when a run ends, since a release outlives its
+ * run. Local only for now (owner, 18 Dec 2026); without a repositories root it is a temporary folder.
+ */
+export const deployHome = (projectId: string) => path.join(reposRoot() ?? path.join(tmpdir(), "aidlc-worker"), ".aidlc-deploy", projectId);
 
 export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance, JobHandler> => ({
   [QUEUES.aidlcAdvance]: async (job) => { await advanceRun(on, job.data); },
@@ -90,7 +95,10 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const { run, project } = found;
   // Nothing waits on a recorded or ended run: a silent skip.
   if (run.source === "recorded") return skip("A recorded run is read-only.");
-  if (ENDED.includes(run.stage)) return skip("The run has ended.");
+  // Ended means nothing left to apply: a run killed at G3 still stops its test server (kontrak G3). Nothing else is applied
+  // to an ended run.
+  const held = (run.record as RunRecord).run as RunState;
+  if ((ENDED_STAGES as readonly string[]).includes(run.stage) && !isDeployEffect(held.applying)) return skip("The run has ended.");
   const store = new PgRunStore<CiRun, QaOut>({ spaceId, projectId: project.id, on });
   // A run that could still move never sits silently (design ruling on WB 5, principle 11): it parks for the project Admin.
   const stop = async (cause: SystemStop, why: string): Promise<Advanced> => {
@@ -102,12 +110,15 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     }
     return skip(why);
   };
-  if (project.killedAt) return stop("killSwitch", project.killReason || "The project's kill switch is on.");
+  const applying = held.applying;
+  // A deploy step under way is finished whatever the kill switch says (kontrak G3 section 3): a release or a rollback cut
+  // off half done would leave production unknown. Only a readiness check not yet run waits.
+  const underWay = isDeployEffect(applying) && !(applying.kind === "staging" && !applying.ready);
+  if (project.killedAt && !underWay) return stop("killSwitch", project.killReason || "The project's kill switch is on.");
   const isLive = project.live || run.source === "live", liveOn = deps.live ?? aidlcLive();
   // Only an agent step needs the live switch (design ruling A after real runs 1 and 2): the effect of a person's decision
-  // (an approved merge, a rebase, a lock) is git work the engine applies before any agent, so it runs with the switch off
-  // on agents that refuse to be called. A new run's start is not a decision: it still parks.
-  const applying = (run.record as { run?: { applying?: { kind: string } | null } }).run?.applying;
+  // (an approved merge, a rebase, a lock, a deploy step) is work the engine applies before any agent, so it runs with the
+  // switch off on agents that refuse to be called. A new run's start is not a decision: it still parks.
   const effectOnly = Boolean(applying && applying.kind !== "start");
   if (isLive && !liveOn && !effectOnly) return stop("liveOff", LIVE_OFF);
   // Resolved again before every step: the folder may have moved or become a link since the project was saved.
@@ -125,7 +136,7 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   // The project's triage settings from the app (PRD 12.4): its policy, and its high-risk paths over the repository's file.
   const settings = engineSettings(project);
   const engine = new Engine({
-    dir: repo.path, home, agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? stubAgents)(), runCapUsd,
+    dir: repo.path, home, deployHome: deployHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? stubAgents)(), runCapUsd,
     store, policy: settings.policy, gateSlaMs: project.slaHours * 3_600_000, now,
     ...(settings.highRiskPaths ? { highRiskPaths: settings.highRiskPaths } : {}),
   });
@@ -135,6 +146,13 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   if (out.run.log.length > before && out.run.log.at(-1)?.title === "Over the cost cap") {
     await withSpace(at, (tx) => notifyCostOverCap(tx, spaceId, { runId, number: run.number, title: run.title, costUsd: Math.round(runCost(out.run) * 100) / 100, capUsd }), on);
   }
-  if (ENDED.includes(out.run.stage)) rmSync(home, { recursive: true, force: true });
+  if (isEnded(out.run)) rmSync(home, { recursive: true, force: true });
+  // One test server per project (kontrak G3 section 7): a run that let it go wakes the runs queued for it, also one that
+  // parked while starting it. A queued run that is still queued holds nothing new, so it wakes no one.
+  const holds = (x: RunState) => x.stage === "staging" || x.stage === "g3" || x.applying?.kind === "stopStaging" || x.applying?.kind === "release";
+  if (holds({ ...held, stage: run.stage as RunState["stage"] }) && !holds(out.run)) {
+    const queued = await withSpace(at, (tx) => tx.select({ id: r.id }).from(r).where(and(eq(r.projectId, project.id), eq(r.stage, "staging"), ne(r.id, runId))), on);
+    for (const q of queued) await enqueue(QUEUES.aidlcAdvance, { spaceId, runId: q.id }, { key: q.id });
+  }
   return { stepped: true, more: out.more };
 }

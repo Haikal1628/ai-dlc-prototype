@@ -37,6 +37,11 @@ describe("engine boundaries (AGENTS.md §1)", () => {
     expect(violations(bad, "src").map((v) => v.split(":")[0])).toEqual(bad.map((b) => b.f));
     const tests = [{ f: "test/x.test.ts", src: `Bun.spawn(["claude", "-p", "hi"]);` }, { f: "test/y.test.ts", src: `await fetch("https://example.com");` }, { f: "test/z.test.ts", src: `import { claudeCli } from "../src/claude";` }];
     expect(violations(tests, "test").map((v) => v.split(":")[0])).toEqual(tests.map((t) => t.f));
+    // Only a server on 127.0.0.1 that the test started itself: any other host, localhost included, is the network.
+    const far = ["http://localhost:4801/health", "http://127.0.0.2:4801/", "http://127.0.0.1.example.com/", "https://127.0.0.1:4801/", "http://127.0.0.1:@evil.host/"]
+      .map((u, i) => ({ f: `test/n${i}.test.ts`, src: `await fetch("${u}");` }));
+    expect(violations(far, "test").map((v) => v.split(":")[0])).toEqual(far.map((t) => t.f));
+    expect(violations([{ f: "test/local.test.ts", src: "await fetch(`http://127.0.0.1:${port}/health`);" }], "test")).toEqual([]);
     const ok = [{ f: "src/ok.ts", src: `import { triage } from "@starterkit/shared/aidlc/run";\nimport path from "node:path";\nimport { $ } from "bun";\nimport { a } from "./a";` }];
     expect(violations(ok, "src")).toEqual([]);
   });

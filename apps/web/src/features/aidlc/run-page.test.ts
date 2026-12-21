@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newRun, type RunState } from "@starterkit/shared/aidlc/run";
-import { decisionBody, deskActor, gateOf, overCap, pendingKey, personName, workActor } from "./run-page";
+import { decisionBody, deskActor, g3Ready, gateOf, overCap, pendingKey, personName, productionHealth, rollbackBody, workActor } from "./run-page";
 
 const base = newRun({ id: 5, title: "Fix the date format", text: "Steps to reproduce: 1.", requester: "Owner", at: 0 });
 const at = (r: Partial<RunState>): RunState => ({ ...base, ...r }) as RunState;
@@ -67,5 +67,29 @@ describe("run page: activity", () => {
     expect(personName("01a28217-1014-76f4-b0ab-8b22c8d982d9")).toBeUndefined();
     expect(personName("Rina Saputri")).toBe("Rina Saputri");
     expect(personName(undefined)).toBeUndefined();
+  });
+});
+
+describe("run page: G3 and the release (PRD 8.6 step 3)", () => {
+  const readiness = { config: true, secrets: [{ name: "DEPLOY_TOKEN", set: true }, { name: "SMTP_KEY", set: false }] };
+  const staging = { target: "staging" as const, url: "http://127.0.0.1:4801/health", status: 200, ms: 3, ok: true, checks: 2 };
+  const ev = (x: Partial<RunState["log"][number]>) => ({ actor: "Orchestrator" as const, title: "x", text: "", at: 1, ...x });
+  it("G3 waits at g3, not while its release is being applied", () => {
+    expect(gateOf(at({ stage: "g3" }))).toBe("g3");
+    expect(gateOf(at({ stage: "g3", applying: { kind: "stopStaging", by: "u" } }))).toBeNull();
+    expect(decisionBody(at({ stage: "g3" }), "g3", "cancel", "Not this week")).toEqual({ gate: "g3", choice: "cancel", reason: "Not this week" });
+    expect(rollbackBody("  Broke the greeting ")).toEqual({ gate: "rollback", reason: "Broke the greeting" });
+  });
+  it("Ready to release: the latest readiness check and the test server's health after it; none before the check", () => {
+    expect(g3Ready(base)).toBeNull();
+    const old = { ...staging, ok: false, status: 500 };
+    const r = at({ log: [ev({ health: old }), ev({ readiness }), ev({ health: staging }), ev({ health: { ...staging, target: "production", url: "http://127.0.0.1:4802/health" } })] });
+    expect(g3Ready(r)).toEqual({ settings: true, keys: { set: 1, total: 2 }, server: { ok: true, status: 200, ms: 3, url: "http://127.0.0.1:4801/health" } });
+    expect(g3Ready(at({ log: [ev({ health: staging }), ev({ readiness })] }))?.server).toBeNull();
+  });
+  it("production's address and time come from its latest healthy check", () => {
+    const prod = { ...staging, target: "production" as const, url: "http://127.0.0.1:4802/health" };
+    expect(productionHealth(at({ log: [ev({ health: prod, at: 5 }), ev({ health: { ...prod, ok: false, status: 503 }, at: 9 })] }))).toEqual({ url: prod.url, at: 5 });
+    expect(productionHealth(base)).toBeNull();
   });
 });

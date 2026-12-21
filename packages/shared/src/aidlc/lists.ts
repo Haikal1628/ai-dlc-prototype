@@ -9,8 +9,8 @@ export const REQUEST_STATUSES = ["running", "waiting", "parked", "done"] as cons
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 /** The stages of each status but done, which is every other stage (merged, rejected, killed, a recorded run's own). */
 export const STATUS_STAGES: Record<Exclude<RequestStatus, "done">, readonly Stage[]> = {
-  running: ["intake", "triage", "planning", "building", "ci", "qa"],
-  waiting: ["g1", "needsInput", "verified"],
+  running: ["intake", "triage", "planning", "building", "ci", "qa", "staging", "releasing"],
+  waiting: ["g1", "needsInput", "verified", "g3"],
   parked: ["parked"],
 };
 /** A request's status on the Requests page; a recorded run (an imported log, read-only) is done whatever its log shows. */
@@ -31,7 +31,8 @@ export function listRun(r: RunState): RunState {
 
 export const DECISION_TABS = ["waitingForMe", "decidedByMe", "waitingForOthers"] as const;
 export type DecisionTab = (typeof DECISION_TABS)[number];
-export const DECISION_KINDS: readonly Decision[] = ["g1", "g2", "answer", "parked"];
+/** The decisions a run waits on. A rollback is not one: it is taken on a live run, never waited for. */
+export const DECISION_KINDS: readonly Decision[] = ["g1", "g2", "g3", "answer", "parked"];
 
 /** A project as the Decisions page reads it: Home's, with the hours a decision may wait (the project's SLA). */
 export type ListProject = HomeProject & { slaHours: number };

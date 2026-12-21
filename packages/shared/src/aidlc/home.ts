@@ -26,10 +26,11 @@ export interface HomeSummary {
   projects: { id: string; spaceId: string; name: string; roles: ProjectRole[]; running: number; waiting: number; killed: boolean; live: boolean; kill: { at: string; byName: string | null } | null; idle: boolean; overDayCap: boolean; lastFinished: { number: number; title: string; stage: Stage; at: number } | null }[];
 }
 
-const WORKING: readonly Stage[] = ["intake", "triage", "planning", "building", "ci", "qa"];
-const WAITING: readonly Stage[] = ["g1", "needsInput", "verified"];
-const ENDED: readonly Stage[] = ["merged", "rejected", "killed"];
-export const GATE: Partial<Record<Stage, Decision>> = { g1: "g1", needsInput: "answer", verified: "g2", parked: "parked" };
+const WORKING: readonly Stage[] = ["intake", "triage", "planning", "building", "ci", "qa", "staging", "releasing"];
+// G3 counts as waiting, with its card on Home (PRD 8.6 step 3).
+const WAITING: readonly Stage[] = ["g1", "needsInput", "verified", "g3"];
+const ENDED: readonly Stage[] = ["merged", "live", "rolledBack", "rejected", "killed"];
+export const GATE: Partial<Record<Stage, Decision>> = { g1: "g1", needsInput: "answer", verified: "g2", g3: "g3", parked: "parked" };
 const WEEK = 7 * 24 * 3_600_000;
 export const HOME_CARDS_MAX = 50;
 export const BUDGET_HIDDEN = "Budget is shown to the project's Owner and Admin.";

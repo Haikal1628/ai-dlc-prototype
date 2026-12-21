@@ -4,15 +4,15 @@ import type { Recommendation } from "@starterkit/shared/aidlc/recommend";
 import { BlockedButton, Disclosure, Field, InfoTip, Progress, RadioGroup } from "@starterkit/ui/ds";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { CheckIcon, InsightIcon, WarningIcon } from "@starterkit/ui/ui/icons";
+import { CheckIcon, InsightIcon, ExternalLinkIcon, WarningIcon } from "@starterkit/ui/ui/icons";
 import { Textarea } from "@starterkit/ui/ui/textarea";
 import { useT } from "../i18n/lang";
 import { overCap, usdText as usd } from "../run-page";
 import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
 import { MetaItem } from "./meta";
 
-export type DecisionVariant = "g1" | "g2" | "question" | "parked";
-type Choice = "approve" | "change" | "reject" | "rework" | "resume" | "replan" | "close";
+export type DecisionVariant = "g1" | "g2" | "g3" | "question" | "parked";
+type Choice = "approve" | "change" | "reject" | "rework" | "resume" | "replan" | "close" | "release" | "hold" | "cancel";
 /**
  * The choices the decision contract allows per gate (`AidlcDecisionBody`), each with its words (they say the outcome, so
  * they differ per gate); replan only on the full path. A parked run's ways on carry their effect too.
@@ -20,11 +20,22 @@ type Choice = "approve" | "change" | "reject" | "rework" | "resume" | "replan" |
 const CHOICES = {
   g1: [["approve", "choice.g1.approve"], ["change", "choice.g1.change"], ["reject", "choice.g1.reject"]],
   g2: [["approve", "choice.g2.approve"], ["rework", "choice.g2.rework"], ["reject", "choice.g2.reject"]],
+  g3: [["release", "choice.g3.release"], ["hold", "choice.g3.hold"], ["cancel", "choice.g3.cancel"]],
   parked: [["replan", "choice.parked.replan"], ["resume", "choice.parked.resume"], ["close", "choice.parked.close"]],
 } as const satisfies Record<Exclude<DecisionVariant, "question">, readonly (readonly [Choice, string])[]>;
 const WAYS = { resume: "way.resume", replan: "way.replan", close: "way.close" } as const;
 /** A choice that asks for a note before it is sent (Alvien, 2026-12-17: a note only when the person disagrees). */
-const NEEDS_NOTE: readonly Choice[] = ["change", "rework", "reject"];
+const NEEDS_NOTE: readonly Choice[] = ["change", "rework", "reject", "cancel"];
+/** A choice that is sent only with its note (the contract refuses it without one). */
+const NOTE_REQUIRED: readonly Choice[] = ["reject", "cancel"];
+const GATES: readonly DecisionVariant[] = ["g1", "g2", "g3"];
+
+/**
+ * G3's "Ready to release" block (kontrak G3 section 8), from the readiness check and the test server's health check the
+ * run logged: whether the deploy settings were read, how many deploy keys are set, and the test server's answer with the
+ * address to open it.
+ */
+export type DecisionReady = { settings: boolean; keys: { set: number; total: number }; server: { ok: boolean; status: number | null; ms: number; url: string } | null };
 
 /** A G2 check as the card counts it ("N of N checks passed"). */
 export type DecisionCheck = { label: string; ok: boolean };
@@ -49,11 +60,13 @@ export type DecisionCardProps = {
   details?: ReactNode;
   /** G2: the run's cost against the run cap. */
   cost?: { usd: number; capUsd: number };
+  /** G3: the "Ready to release" block. */
+  ready?: DecisionReady;
   /** Parked: what happened, in one sentence. */
   happened?: string;
   /** `recommend()`'s answer (decision 24); null or absent: no box at all. */
   recommendation?: Recommendation | null;
-  /** The Goal Baseline version (G1) or the commit (G2) the decision is bound to. */
+  /** The Goal Baseline version (G1) or the commit (G2, G3) the decision is bound to. */
   bound?: string;
   /** A question's options, each one press. */
   options?: readonly string[];
@@ -63,6 +76,8 @@ export type DecisionCardProps = {
   full?: boolean;
   /** Why this viewer may not decide (every choice is then a BlockedButton with it); null when they may. */
   blocked?: string | null;
+  /** Why one choice alone is refused while the others stay open (G3's Release under the kill switch). */
+  choiceBlocked?: Partial<Record<string, string | null>>;
   /** A solo-developer project's run (PRD 0.51, `isSoloRun`): the card says the requester may decide their own run. */
   solo?: boolean;
   /** The choice being sent: it shows pending, and no press sends anything meanwhile. */
@@ -80,6 +95,45 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
       <dt className="text-body-sm text-fg-3">{label}</dt>
       <dd className="m-0 min-w-0 text-body text-fg">{children}</dd>
     </div>
+  );
+}
+
+/** A line of the "Ready to release" block: a check or a warning, the label, its state. */
+function ReadyRow({ label, ok, children }: { label: string; ok: boolean; children: ReactNode }) {
+  return (
+    <Row label={label}>
+      <span className="inline-flex items-start gap-2">
+        <Icon icon={ok ? CheckIcon : WarningIcon} size={16} className={cn("mt-0.5 shrink-0", ok ? "text-healthy-ink" : "text-degraded-ink")} />
+        <span>{children}</span>
+      </span>
+    </Row>
+  );
+}
+
+function ReadyBlock({ ready }: { ready: DecisionReady }) {
+  const t = useT();
+  const s = ready.server, origin = s ? new URL(s.url).origin + "/" : null;
+  return (
+    <section data-slot="g3-ready" aria-label={t("g3.ready")} className="grid gap-3 rounded-lg bg-tray p-4">
+      <p className="m-0 text-body font-medium text-fg">{t("g3.ready")}</p>
+      <dl className="m-0 grid gap-3">
+        <ReadyRow label={t("g3.settings")} ok={ready.settings}>{t(ready.settings ? "g3.settingsOk" : "g3.settingsBad")}</ReadyRow>
+        <ReadyRow label={t("g3.keys")} ok={ready.keys.set === ready.keys.total}>
+          {ready.keys.total === 0 ? t("g3.keysNone") : <span className="tabular">{t("g3.keysOf", { set: ready.keys.set, total: ready.keys.total })}</span>}
+        </ReadyRow>
+        <ReadyRow label={t("g3.server")} ok={s?.ok ?? false}>
+          <span className="grid gap-1">
+            <span className="tabular">{!s ? t("g3.notChecked") : s.ok ? t("g3.healthy", { status: s.status ?? "", ms: s.ms }) : t("g3.unhealthy")}</span>
+            {origin && (
+              <a href={origin} target="_blank" rel="noopener noreferrer" title={t("g3.opens", { url: origin })}
+                className="inline-flex w-fit items-center gap-1.5 rounded-xs font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">
+                {t("g3.open")}<span className="font-mono text-body-sm text-fg-3 no-underline">{origin.replace(/\/$/, "")}</span><Icon icon={ExternalLinkIcon} size={14} />
+              </a>
+            )}
+          </span>
+        </ReadyRow>
+      </dl>
+    </section>
   );
 }
 
@@ -114,7 +168,7 @@ function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommen
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { variant, role, request, summary, plan, change, checks, notes, details, cost, happened, pendingMerge = false, recommendation = null, bound, options, full = false, blocked = null, pending = null, error = null, solo = false, onDecide } = p;
+  const { variant, role, request, summary, plan, change, checks, notes, details, cost, ready, happened, pendingMerge = false, recommendation = null, bound, options, full = false, blocked = null, choiceBlocked = {}, pending = null, error = null, solo = false, onDecide } = p;
   const t = useT();
   const id = useId();
   const [text, setText] = useState("");
@@ -125,13 +179,13 @@ export function DecisionCard(p: DecisionCardProps) {
   const note = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (picked) note.current?.focus(); }, [picked]);
   const busy = pending != null;
-  const send = (choice: string, reason = text.trim()) => { if (!busy && !blocked) onDecide({ choice, reason, followed: choice === recommended }); };
+  const send = (choice: string, reason = text.trim()) => { if (!busy && !blocked && !choiceBlocked[choice]) onDecide({ choice, reason, followed: choice === recommended }); };
   // A pending merge goes on by adding the approved work; it is no new try for an agent.
   const choices = variant === "question" ? [] : CHOICES[variant].filter(([c]) => c !== "replan" || full)
     .map(([c, l]) => (pendingMerge && c === "resume" ? [c, "choice.parked.addToApp"] as const : [c, l] as const));
   const wayText = (c: Choice) => t(pendingMerge && c === "resume" ? "way.addToApp" : WAYS[c as keyof typeof WAYS]);
   const label = (c: Choice | null) => { const hit = choices.find(([x]) => x === c); return hit ? t(hit[1]) : null; };
-  const reasonFor = (c: Choice | "answer") => blocked ?? (c === "reject" && !text.trim() ? t("decision.needReason") : c === "answer" && !text.trim() ? t("decision.needAnswer") : null);
+  const reasonFor = (c: Choice | "answer") => blocked ?? ((c === "reject" || c === "cancel") && !text.trim() ? t("decision.needReason") : c === "answer" && !text.trim() ? t("decision.needAnswer") : null);
 
   const passed = checks?.filter((c) => c.ok).length ?? 0;
   const reasons = recommendation?.choice == null ? []
@@ -213,6 +267,8 @@ export function DecisionCard(p: DecisionCardProps) {
         </dl>
       )}
 
+      {variant === "g3" && ready && <ReadyBlock ready={ready} />}
+
       {variant === "parked" && (
         <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
           {(pendingMerge || happened) && <Row label={t("parked.happened")}>{pendingMerge ? t("parked.mergePending") : happened}</Row>}
@@ -252,34 +308,36 @@ export function DecisionCard(p: DecisionCardProps) {
             title={t("parked.closeTitle")} description={t("parked.closeBody")} impact={[t("parked.closeImpact")]} actionLabel={t("choice.parked.close")}
             onConfirm={async () => { setClosing(false); send("close", ""); }} />
         )}
-        {(variant === "g1" || variant === "g2") && choices.map(([c, l]) => (
-          <BlockedButton key={c} variant={c === "reject" ? "caution" : c === recommended ? "default" : "secondary"} aria-pressed={NEEDS_NOTE.includes(c) ? picked === c : undefined}
-            reason={blocked} pending={busy ? pending === c : undefined}
+        {GATES.includes(variant) && choices.map(([c, l]) => (
+          <BlockedButton key={c} variant={NOTE_REQUIRED.includes(c) ? "caution" : c === recommended ? "default" : "secondary"} aria-pressed={NEEDS_NOTE.includes(c) ? picked === c : undefined}
+            reason={blocked ?? choiceBlocked[c] ?? null} pending={busy ? pending === c : undefined}
             onClick={() => (NEEDS_NOTE.includes(c) ? setPicked(picked === c ? null : c) : send(c, ""))}>{t(l)}</BlockedButton>
         ))}
       </div>
 
-      {picked && (variant === "g1" || variant === "g2") && (
+      {variant === "g3" && <p className="m-0 text-caption text-fg-3">{t("g3.holdNote")}</p>}
+
+      {picked && GATES.includes(variant) && (
         <div className="grid gap-3">
-          <Field id={`${id}-text`} label={t("decision.reason")} note={t(picked === "reject" ? "decision.noteNeeded" : "decision.note")}>
-            <Textarea ref={note} id={`${id}-text`} value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder={t(`placeholder.${variant}`)} />
+          <Field id={`${id}-text`} label={t("decision.reason")} note={t(NOTE_REQUIRED.includes(picked) ? "decision.noteNeeded" : "decision.note")}>
+            <Textarea ref={note} id={`${id}-text`} value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder={t(`placeholder.${variant as "g1"}`)} />
           </Field>
           <div>
-            <BlockedButton variant={picked === "reject" ? "caution" : "secondary"} reason={reasonFor(picked)} pending={busy ? pending === picked : undefined} onClick={() => send(picked)}>
+            <BlockedButton variant={NOTE_REQUIRED.includes(picked) ? "caution" : "secondary"} reason={reasonFor(picked)} pending={busy ? pending === picked : undefined} onClick={() => send(picked)}>
               {t("decision.send", { choice: label(picked) ?? "" })}
             </BlockedButton>
           </div>
         </div>
       )}
 
-      {bound && (variant === "g1" || variant === "g2") && (
+      {bound && GATES.includes(variant) && (
         <Disclosure summary={<span className="text-body-sm text-fg-2">{t("decision.details")}</span>}>
-          <p className="px-3 pb-2 font-mono text-caption text-fg-3">{t(`decision.bound.${variant}`, { v: bound.slice(0, 12) })}</p>
+          <p className="px-3 pb-2 font-mono text-caption text-fg-3">{t(`decision.bound.${variant as "g1"}`, { v: bound.slice(0, 12) })}</p>
         </Disclosure>
       )}
       {/* Less text (PRD 0.57): how a decision is recorded is one press away; the parked card's line went (its choice
           shows as picked). */}
-      {(variant === "g1" || variant === "g2") && (
+      {GATES.includes(variant) && (
         <p className="m-0 flex items-center justify-end gap-1 border-t border-line pt-2 text-caption text-fg-3">{t("decision.recordedTitle")}<InfoTip label={t("decision.recordedTitle")}>{t("decision.footer")}</InfoTip></p>
       )}
     </section>

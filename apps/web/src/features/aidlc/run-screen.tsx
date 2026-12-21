@@ -27,14 +27,15 @@ import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
 import { cn } from "@starterkit/ui/lib/cn";
 import { g2View } from "./g2-model";
-import { decisionBody, deskActor, gateOf, overCap, pendingKey, personName, usdText, workActor } from "./run-page";
+import { decisionBody, deskActor, g3Ready, gateOf, overCap, pendingKey, personName, releaseSha, usdText, workActor } from "./run-page";
+import { InProduction } from "./components/in-production";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { useNow } from "./store";
 import { useAidlcActivity } from "./use-activity";
 import { useAidlcActions, useAidlcLive, useAidlcProject, useAidlcRun, useAidlcRunPlace } from "./use-aidlc";
 
 const HOME = "/aidlc";
-const VARIANT: Record<Gate, DecisionVariant> = { g1: "g1", g2: "g2", answer: "question", parked: "parked" };
+const VARIANT: Record<Gate, DecisionVariant> = { g1: "g1", g2: "g2", g3: "g3", answer: "question", parked: "parked" };
 /** The final approval card's files, at most this many named; the rest are counted. */
 const FILES_SHOWN = 5;
 /** The five G2 checks of PRD §12.13 in the card's order, each with its label. */
@@ -195,7 +196,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         <div id="decision" className="scroll-mt-24">
           <DecisionCard variant={VARIANT[gate]} role={waits ? t.actor(waits) : undefined} request={run.text}
             summary={gate === "answer" ? run.question?.text : undefined} options={gate === "answer" ? run.question?.options : undefined}
-            bound={gate === "g1" ? run.baselineVersion ?? undefined : gate === "g2" ? run.reviewSha ?? undefined : undefined}
+            bound={gate === "g1" ? run.baselineVersion ?? undefined : gate === "g2" ? run.reviewSha ?? undefined : gate === "g3" ? releaseSha(run) : undefined}
+            ready={gate === "g3" ? g3Ready(run) ?? undefined : undefined}
             cost={gate === "g2" && capUsd ? { usd: spent, capUsd } : undefined}
             change={gate === "g2" ? {
               // From the logged facts: the files with their line counts; a run without them says so, never a made-up count.
@@ -226,9 +228,19 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             happened={gate === "parked" ? words.failure?.card.what : undefined} full={!light} solo={solo}
             pendingMerge={gate === "parked" && run.applying?.kind === "merge"}
             recommendation={gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: g2?.checks ?? null }) : null}
-            blocked={blocked?.text ?? null} pending={actions.busy === "decide" ? sending : null} error={actions.problem?.text ?? null}
+            blocked={blocked?.text ?? null} choiceBlocked={gate === "g3" ? { release: words.blocked.release?.text ?? null } : undefined}
+            pending={actions.busy === "decide" ? sending : null} error={actions.problem?.text ?? null}
             onDecide={({ choice, reason }) => void decide(choice, reason)} />
         </div>
+      )}
+      {(run.stage === "live" || run.applying?.kind === "rollback") && (
+        <InProduction run={run} blocked={words.blocked.rollback?.text ?? null} busy={actions.busy === "decide"} problem={actions.problem?.text ?? null}
+          replacedBy={d.viewer.blocked.rollback?.code === "notLatestRelease" ? d.viewer.blocked.rollback.run ?? null : null}
+          onRollback={async (reason) => {
+            // A refused rollback keeps the dialog open with its reason typed (AGENTS §7).
+            if (!(await actions.decide(id, { gate: "rollback", reason }))) throw new Error(t("rollback.notSent"));
+            toast(t("rollback.asked"));
+          }} />
       )}
       <Panel title={t("run.flow")} legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>
         <RunFlow title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}

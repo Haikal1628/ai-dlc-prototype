@@ -9,7 +9,7 @@ import { aidlcDecisions } from "./schema";
  */
 export async function recordDecision(tx: InTx, d: {
   spaceId: string; runId: string; events: readonly RunEvent[]; fallbackSeq: number;
-  gate: "g1" | "g2" | "answer" | "parked" | "kill"; choice: string; personId: string; role: string; boundTo: string | null; reason: string;
+  gate: "g1" | "g2" | "g3" | "rollback" | "answer" | "parked" | "kill"; choice: string; personId: string; role: string; boundTo: string | null; reason: string;
   /** recommend()'s choice on the run before the decision; null or absent when it gave none. */
   recommended?: string | null;
 }): Promise<void> {

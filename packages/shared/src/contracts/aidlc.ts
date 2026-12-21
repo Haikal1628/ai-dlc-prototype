@@ -91,7 +91,7 @@ export type AidlcRunRowDto = z.infer<typeof AidlcRunRowDto>;
 export const AidlcBlockDto = z.object({
   code: z.enum(BLOCK_CODES), d: z.string().optional(), person: z.string().optional(), at: z.number().optional(), need: z.string().optional(),
   have: z.string().optional(), version: z.string().optional(), sha: z.string().optional(), act: z.string().optional(), role: z.string().optional(),
-  escalated: z.boolean().optional(),
+  escalated: z.boolean().optional(), run: z.int().optional(),
 });
 export type AidlcBlockDto = z.infer<typeof AidlcBlockDto>;
 /** A run with its state (the shared `RunState`, `aidlc/run.ts`). */
@@ -106,7 +106,12 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
    */
   viewer: z.object({
     roles: z.array(z.string()),
-    blocked: z.object({ g1: AidlcBlockDto.nullable(), g2: AidlcBlockDto.nullable(), answer: AidlcBlockDto.nullable(), parked: AidlcBlockDto.nullable() }),
+    blocked: z.object({
+      g1: AidlcBlockDto.nullable(), g2: AidlcBlockDto.nullable(), g3: AidlcBlockDto.nullable(), rollback: AidlcBlockDto.nullable(),
+      answer: AidlcBlockDto.nullable(), parked: AidlcBlockDto.nullable(),
+      /** The Release choice at G3 alone: G3's own block, else the kill switch or another run changing production. */
+      release: AidlcBlockDto.nullable(),
+    }),
   }),
   /** Who decides now, by the same rule as the Requests row's `waitingFor` (the run header's avatars); null when nobody's decision is due. */
   waitingFor: z.object({ you: z.boolean(), names: z.array(z.string()) }).nullable(),
@@ -139,6 +144,11 @@ export const AidlcDecisionBody = z.discriminatedUnion("gate", [
   z.strictObject({ gate: z.literal("g2"), choice: z.enum(["approve", "rework", "reject"]), reason, sha: z.string().regex(/^[0-9a-f]{7,64}$/) }).refine(needsReason, REASON),
   z.strictObject({ gate: z.literal("answer"), answer: z.string().trim().min(1).max(2000) }),
   z.strictObject({ gate: z.literal("parked"), choice: z.enum(["resume", "replan", "close"]), reason }),
+  // G3 (kontrak G3 section 2): the version on the test server, the one the run merged; cancelling needs a reason.
+  z.strictObject({ gate: z.literal("g3"), choice: z.enum(["release", "hold", "cancel"]), reason })
+    .refine((b) => b.choice !== "cancel" || b.reason.length > 0, { message: "A reason is required to cancel the release.", path: ["reason"] }),
+  // A rollback once live: always with a reason.
+  z.strictObject({ gate: z.literal("rollback"), reason: z.string().trim().min(1, "A reason is required to roll back.").max(2000) }),
 ]);
 export type AidlcDecisionBody = z.infer<typeof AidlcDecisionBody>;
 
@@ -158,7 +168,7 @@ export type AidlcHomeQuery = z.infer<typeof AidlcHomeQuery>;
 
 const card = z.object({
   runId: z.uuid(), projectId: z.uuid(), projectName: z.string(), spaceId: z.uuid(), number: z.int(), title: z.string(),
-  gate: z.enum(["g1", "g2", "answer", "parked"]), role: z.string(), waitingMs: z.number(), risk: z.string().nullable(), blocker: z.boolean(),
+  gate: z.enum(["g1", "g2", "g3", "answer", "parked"]), role: z.string(), waitingMs: z.number(), risk: z.string().nullable(), blocker: z.boolean(),
   pool: z.array(z.string()),
 });
 /** The shared homeSummary (`aidlc/home.ts`): decisions the caller may take now (at most 50, with the total), tiles, projects. */
@@ -253,7 +263,7 @@ export const AidlcDecisionRowDto = z.object({
 export type AidlcDecisionRowDto = z.infer<typeof AidlcDecisionRowDto>;
 export const AidlcDecisionPage = z.object({
   ...paged(AidlcDecisionRowDto),
-  counts: z.object({ waitingForMe: z.int(), decidedByMe: z.int(), waitingForOthers: z.int(), g1: z.int(), g2: z.int(), answer: z.int(), parked: z.int() }),
+  counts: z.object({ waitingForMe: z.int(), decidedByMe: z.int(), waitingForOthers: z.int(), g1: z.int(), g2: z.int(), g3: z.int(), answer: z.int(), parked: z.int() }),
 });
 export type AidlcDecisionPage = z.infer<typeof AidlcDecisionPage>;
 

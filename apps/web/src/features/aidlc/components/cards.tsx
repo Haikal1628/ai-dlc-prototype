@@ -40,12 +40,13 @@ export function ProjectCard({ href, name, source, waiting, working, killed, over
 }
 
 /** A decision waiting for this viewer: the run, its gate, the project, how long it has waited; opens the decision. */
-export function NeedsActionCard({ href, title, project, gate, waitedMs }: { href: string; number: number; title: string; project: string; gate: "g1" | "g2" | "question" | "parked"; waitedMs: number }) {
+export function NeedsActionCard({ href, title, project, gate, waitedMs }: { href: string; number: number; title: string; project: string; gate: "g1" | "g2" | "g3" | "question" | "parked"; waitedMs: number }) {
   const t = useT();
   return (
     <InteractiveCard asChild>
       <Link href={href} className="grid gap-1 p-4">
-        <span className="truncate text-body text-fg">{title}</span>
+        {/* The card's items sit at the start (InteractiveCard), so the title takes the full width to cut long ones. */}
+        <span title={title} className="w-full min-w-0 truncate text-body text-fg">{title}</span>
         {/* Less text (PRD 0.57): a dot and the gate word, a folder and the project, a clock and the wait. */}
         <MetaRow>
           <span className="inline-flex items-center gap-1.5 text-body-sm font-medium text-fg"><span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />{t(`needs.gate.${gate}`)}</span>

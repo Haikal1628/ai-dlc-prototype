@@ -26,11 +26,15 @@ export const causeWords = (t: T, cause: ParkCause): string => t(`plain.cause.${c
 
 export function plainLineWords(t: T, line: PlainLine, who: WaitingFor, decidedBy: string | null): string {
   switch (line.kind) {
-    case "sorting": case "building": case "checks": case "review": case "closed": return t(`plain.${line.kind}`);
+    case "sorting": case "building": case "checks": case "review": return t(`plain.${line.kind}`);
+    case "closed": return t(line.after === "release" ? "plain.closedAfterRelease" : line.after === "merge" ? "plain.closedAfterMerge" : "plain.closed");
     case "planning": return t(line.rewriting ? "plain.replanning" : "plain.planning");
     case "fixing": return t("plain.fixing", { n: line.attempt, of: line.of });
     case "wait": return t(`plain.wait.${line.act}`, { who: people(t, who) });
     case "added": return t("plain.added", { date: formatDate(line.at) });
+    case "testServer": case "rolledBack": return t(`plain.${line.kind}`);
+    case "releasing": return t(line.rollingBack ? "plain.rollingBack" : "plain.releasing");
+    case "live": return t(line.rollingBack ? "plain.liveBack" : "plain.live");
     case "rejected": {
       const where = line.at ? t(`plain.rejected.${line.at}`) : t("plain.rejected");
       return decidedBy && line.at ? t("plain.by", { what: where, name: decidedBy }) : `${where}.`;

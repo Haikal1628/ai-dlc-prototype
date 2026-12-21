@@ -3,6 +3,7 @@ import path from "node:path";
 import type { Actor } from "@starterkit/shared/aidlc/run";
 import { maskText } from "@starterkit/shared/log-redact";
 import { git } from "./git";
+import { isRunFile } from "./project";
 
 /**
  * The real change behind a Builder's edit event (PRD 0.59, See the work): the file's unified diff against the run's base,
@@ -51,7 +52,7 @@ export async function patchesOf(
       out.push(existsSync(at) ? { file, doc: cut(readFileSync(at, "utf8"), DOC_CAP, DOC_CUT) } : { file });
       continue;
     }
-    if (shown >= PATCH_FILES || file.startsWith(".aidlc/") || under(file, cfg.lockedPaths) || secretLooking(file)) { out.push({ file }); continue; }
+    if (shown >= PATCH_FILES || isRunFile(file) || under(file, cfg.lockedPaths) || secretLooking(file)) { out.push({ file }); continue; }
     const diff = (await git(dir, "diff", "--no-color", "--no-ext-diff", base, "--", file)).stdout ?? "";
     if (!diff.trim() || /^Binary files |^GIT binary patch/m.test(diff)) { out.push({ file }); continue; }
     shown++;

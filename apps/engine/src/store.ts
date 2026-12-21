@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { eventsSince, readEvents, type RunEvent } from "@starterkit/shared/aidlc/events";
 import type { QaOut } from "./agents";
 import type { CiRun } from "./ci";
+import { replaceFile } from "./proc";
 import { checkSequence, StaleWrite, type RunRecord, type RunStore } from "@starterkit/shared/aidlc/store";
 
 /** The engine's record: its last CI run and QA answer are the engine's own types. */
@@ -19,7 +20,7 @@ export class FileRunStore implements RunStore<CiRun, QaOut> {
   private put(file: string, text: string) {
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(`${file}.tmp`, text);
-    renameSync(`${file}.tmp`, file);
+    replaceFile(`${file}.tmp`, file);
   }
   private lines(id: number) {
     const file = this.f(id, "events.jsonl");

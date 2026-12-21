@@ -159,7 +159,7 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   }
   if (role === "builder") {
     parts.push(block("You may change", paths.builderPaths.join(", ")));
-    parts.push(block("Never change", [...paths.lockedPaths, ".aidlc/ (read the plan and tasks there; the one exception is ticking a finished task's box in tasks.md)"].join(", ")));
+    parts.push(block("Never change", [...paths.lockedPaths, ".aidlc/ (read the plan and tasks there; the exceptions are ticking a finished task's box in tasks.md and, when the task asks for it, the deploy key of .aidlc/project.json, nothing else in that file)"].join(", ")));
   }
   if (role === "security" || role === "qa") {
     const title = "The change on this branch (git diff from the run's start, code only)";

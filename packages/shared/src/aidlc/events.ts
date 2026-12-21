@@ -3,6 +3,7 @@
  * (PRD §5.3). Written by the agent engine, read by the web (log, live coding view §12.11, network view §12.10).
  * A reader refuses a line of another schema version instead of half-reading it. Pure: no I/O.
  */
+import { validHealth, validReadiness, type Health, type Readiness } from "./deploy";
 import { validCriteria, validEvidence, type Evidence, type QaCriterion } from "./evidence";
 import { validFindings, type Finding } from "./findings";
 import { validTasks, type Task } from "./tasks";
@@ -17,7 +18,8 @@ import { ACTORS, AGENTS, CAUSED_BY, CONDITIONAL_AGENTS, ROSTER_REASONS, SEVERITI
  * v4 (PRD 0.59, See the work): a Builder's edit may carry `patch`, the file's unified diff against the run's base, and an
  * Orchestrator step `tasks`, the plan's checklist from tasks.md, and (PRD 0.61) a document role's edit of its own run
  * document `doc`, its full text, and (PRD 0.62) the Security Engineer's `findings` in words; all redacted and capped by the engine. v1 to v3 lines are still read; one of them
- * carrying any of these is not.
+ * carrying any of these is not. Still v4, optional (kontrak G3 section 5): a deploy command's `deploy` step, a health check's
+ * `health` and the readiness check's `readiness`; an older line carrying one is not read either.
  */
 export const EVENT_SCHEMA_VERSION = 4;
 /** `queue`: the run waited for a free run slot (a cap on concurrent runs across projects). */
@@ -69,6 +71,12 @@ export interface RunEvent {
   /** A command run by the Builder or CI, and its exit code. */
   command?: string;
   exit?: number;
+  /** v4, optional (kontrak G3 section 5): the deploy step a `command` event ran; secret values masked by the engine. */
+  deploy?: DeployStep;
+  /** v4, optional: a health check of the test server or production. */
+  health?: Health;
+  /** v4, optional: the readiness check before the test server starts (names only, never values). */
+  readiness?: Readiness;
   /** The Goal Baseline version or commit a decision was bound to. */
   version?: string;
   /** A person's decision that directed the code (out of the G2 pool after it). */
@@ -89,6 +97,8 @@ export interface RunEvent {
   security?: SecurityCount;
 }
 export interface Handoff { from: Agent; to: Agent; artifacts: { path: string; version: string }[] }
+export type DeployStep = "staging" | "production" | "rollback" | "stop";
+export const DEPLOY_STEPS: readonly DeployStep[] = ["staging", "production", "rollback", "stop"];
 export type EventInput = Omit<RunEvent, "v" | "source" | "basis">;
 
 export const sourceOf = (a: Actor): Source => (isPersonActor(a) ? "human" : isAgentActor(a) ? "agent" : "system");
@@ -118,6 +128,8 @@ export function toEvents(r: RunState): RunEvent[] {
     if (e.findings) out.findings = e.findings;
     if (e.evidence) out.evidence = e.evidence;
     if (e.criteria) out.criteria = e.criteria;
+    if (e.health) out.health = e.health;
+    if (e.readiness) out.readiness = e.readiness;
     return makeEvent(out);
   });
 }
@@ -143,7 +155,8 @@ export function parseEvent(x: unknown): RunEvent | null {
   if (typeof e.title !== "string" || typeof e.text !== "string" || typeof e.policyVersion !== "string") return null;
   const actor = e.actor as Actor, kind = e.kind as EventKind;
   // What v3 added never appears on an older line: a v2 line naming a new agent or carrying a list is not a v2 line.
-  if (e.v !== EVENT_SCHEMA_VERSION && (e.patch !== undefined || e.tasks !== undefined || e.doc !== undefined || e.findings !== undefined || e.evidence !== undefined || e.criteria !== undefined)) return null;
+  if (e.v !== EVENT_SCHEMA_VERSION && (e.patch !== undefined || e.tasks !== undefined || e.doc !== undefined || e.findings !== undefined || e.evidence !== undefined || e.criteria !== undefined
+    || e.deploy !== undefined || e.health !== undefined || e.readiness !== undefined)) return null;
   if ((e.v === 1 || e.v === 2) && ((CONDITIONAL_AGENTS as readonly unknown[]).includes(actor) || e.roster !== undefined || e.handoff !== undefined || e.security !== undefined)) return null;
   if (e.v !== 1 && (e.source !== sourceOf(actor) || e.basis !== basisOf(actor, kind))) return null;
   const out: EventInput = { run: e.run, seq: e.seq, at: e.at, actor, kind, title: e.title, text: e.text, policyVersion: e.policyVersion };
@@ -167,6 +180,21 @@ export function parseEvent(x: unknown): RunEvent | null {
     const evidence = validEvidence(e.evidence);
     if (!evidence) return null;
     out.evidence = evidence;
+  }
+  if (e.deploy !== undefined) {
+    // Only on the command a deploy step ran.
+    if (kind !== "command" || !(DEPLOY_STEPS as readonly unknown[]).includes(e.deploy)) return null;
+    out.deploy = e.deploy as DeployStep;
+  }
+  if (e.health !== undefined) {
+    const health = validHealth(e.health);
+    if (!health) return null;
+    out.health = health;
+  }
+  if (e.readiness !== undefined) {
+    const readiness = validReadiness(e.readiness);
+    if (!readiness) return null;
+    out.readiness = readiness;
   }
   if (e.doc !== undefined) {
     if (typeof e.doc !== "string") return null;

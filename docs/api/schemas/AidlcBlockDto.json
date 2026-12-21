@@ -19,7 +19,10 @@
         "commitChanged",
         "notMember",
         "cannotRequest",
-        "needsRole"
+        "needsRole",
+        "notLatestRelease",
+        "killSwitchOn",
+        "productionBusy"
       ]
     },
     "d": {
@@ -51,6 +54,11 @@
     },
     "escalated": {
       "type": "boolean"
+    },
+    "run": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
     }
   },
   "required": [

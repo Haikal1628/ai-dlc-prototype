@@ -5,13 +5,13 @@ import { getT } from "./i18n";
 
 /** The network view (PRD §12.10, decision 22): desks in four columns from the stepper's steps, edges between columns. */
 const KEYS: StepKey[] = ["request", "triage", "planning", "g1", "building", "ci", "qa", "verified", "g2", "merge"];
-const ACTOR = { request: "Owner", triage: "Orchestrator", planning: "Planner", g1: "Owner", building: "Builder", ci: "CI", qa: "QA", verified: "Orchestrator", g2: "Approver", merge: "Orchestrator" } as const;
+const ACTOR: Partial<Record<StepKey, Step["actor"]>> = { request: "Owner", triage: "Orchestrator", planning: "Planner", g1: "Owner", building: "Builder", ci: "CI", qa: "QA", verified: "Orchestrator", g2: "Approver", merge: "Orchestrator" };
 /** Steps with `at` current (or stopped), earlier done, later to do; `light` skips planning and G1. */
 const flow = (at: StepKey, o: { stopped?: boolean; light?: boolean } = {}): Step[] => KEYS.map((key, i) => {
   const n = KEYS.indexOf(at);
   let state: StepState = i < n ? "done" : i === n ? (o.stopped ? "stopped" : "current") : "todo";
   if (o.light && (key === "planning" || key === "g1")) state = "skipped";
-  return { key, label: key, actor: ACTOR[key], state };
+  return { key, label: key, actor: ACTOR[key]!, state };
 });
 const L = (ci = 0, rework = 0, replan = 0): { ci: Limit; rework: Limit; replan: Limit } => ({ ci: { used: ci, max: 2 }, rework: { used: rework, max: 2 }, replan: { used: replan, max: 1 } });
 const states = (n: Network) => n.columns.map((c) => c.map((d) => `${d.id}:${d.state}`));
@@ -51,7 +51,7 @@ describe("networkOf: today's flow as desks", () => {
   });
 
   it("merged: every desk done", () => {
-    const merged = KEYS.map((key) => ({ key, label: key, actor: ACTOR[key], state: "done" as const }));
+    const merged = KEYS.map((key) => ({ key, label: key, actor: ACTOR[key]!, state: "done" as const }));
     expect(networkOf(merged, L()).columns.flat().every((d) => d.state === "done")).toBe(true);
   });
 });

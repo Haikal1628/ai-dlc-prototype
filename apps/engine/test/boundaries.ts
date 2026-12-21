@@ -19,7 +19,8 @@ export function violations(files: { f: string; src: string }[], scope: "src" | "
     if (scope !== "test" && /\bBun\.serve\s*\(|\.listen\s*\(|\bcreateServer\s*\(/.test(src)) out.push(`${f}: opens an HTTP listener`);
     if (scope === "test" && /["']claude["']/.test(src)) out.push(`${f}: starts the Claude CLI`);
     if (scope === "test" && /\bclaudeCli\b/.test(src)) out.push(`${f}: uses the real Claude CLI runner`);
-    if (scope === "test" && /\bfetch\s*\(\s*["'`]https?:/.test(src)) out.push(`${f}: reaches the network`);
+    // A server a test starts on this computer (the deploy tests' sample app) is not the network: http://127.0.0.1: only.
+    if (scope === "test" && /\bfetch\s*\(\s*["'`](?!http:\/\/127\.0\.0\.1:(?:\$\{|\d))https?:/.test(src)) out.push(`${f}: reaches the network`);
   }
   return out;
 }

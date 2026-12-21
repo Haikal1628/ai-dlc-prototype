@@ -1,4 +1,4 @@
-import { limits, type ParkCause, type RunState, type Stage } from "./run";
+import { DEPLOY_STAGES, limits, type ParkCause, type RunState, type Stage } from "./run";
 
 /**
  * PRD 12.4 "Bahasa awam di seluruh halaman" and 12.5: the six plain steps and the status sentence a first-time reader
@@ -17,7 +17,8 @@ export function plainSteps(r: RunState): { key: PlainStepKey; state: PlainStepSt
   const ended = r.stage === "rejected" || r.stage === "killed";
   const stopped = r.stage === "parked" || ended;
   const here = r.stage === "needsInput" ? r.resume : stopped ? r.from : r.stage;
-  const at = r.stage === "merged" ? PLAIN_STEPS.length : (here && STEP_OF[here]) ?? 0;
+  // The code is in the app from the merge on: the deploy stages come after the six plain steps.
+  const at = r.stage === "merged" || DEPLOY_STAGES.includes(r.stage) ? PLAIN_STEPS.length : (here && STEP_OF[here]) ?? 0;
   const lightPath = r.triage?.path === "light";
   return PLAIN_STEPS.map((key, i) => {
     if (lightPath && (key === "plan" || key === "planApproval")) return { key, state: "skipped" };
@@ -52,17 +53,26 @@ export function plainSize(r: RunState): { size: "small" | "larger" | null; care:
 export type PlainLine =
   | { kind: "sorting" }
   | { kind: "planning"; rewriting: boolean }
-  | { kind: "wait"; act: "planApproval" | "answer" | "finalApproval" }
+  | { kind: "wait"; act: "planApproval" | "answer" | "finalApproval" | "releaseApproval" }
+  | { kind: "testServer" }
+  | { kind: "releasing"; rollingBack: boolean }
+  | { kind: "live"; rollingBack: boolean }
+  | { kind: "rolledBack" }
   | { kind: "building" }
   | { kind: "fixing"; attempt: number; of: number }
   | { kind: "checks" }
   | { kind: "review" }
   | { kind: "added"; at: number }
   | { kind: "rejected"; at: "planApproval" | "finalApproval" | null }
-  | { kind: "closed" }
+  | { kind: "closed"; after?: "merge" | "release" }
   | { kind: "stopped" }
   | { kind: "paused"; cause: ParkCause | null };
 
+/** Closed: before the merge nothing reached the app; after it, the change is in main; after a release, production may differ. */
+function closedLine(r: RunState): PlainLine {
+  if (r.from === "releasing" || r.from === "live") return { kind: "closed", after: "release" };
+  return r.from && DEPLOY_STAGES.includes(r.from) ? { kind: "closed", after: "merge" } : { kind: "closed" };
+}
 export function plainLine(r: RunState): PlainLine {
   switch (r.stage) {
     case "intake": case "triage": return { kind: "sorting" };
@@ -74,7 +84,11 @@ export function plainLine(r: RunState): PlainLine {
     case "ci": return { kind: "checks" };
     case "qa": return { kind: "review" };
     case "merged": return { kind: "added", at: r.log.at(-1)?.at ?? r.at };
-    case "rejected": return r.closed ? { kind: "closed" } : { kind: "rejected", at: r.from === "g1" ? "planApproval" : r.from === "verified" ? "finalApproval" : null };
+    case "staging": return { kind: "testServer" };
+    case "g3": return { kind: "wait", act: "releaseApproval" };
+    case "releasing": case "live": return { kind: r.stage, rollingBack: r.applying?.kind === "rollback" };
+    case "rolledBack": return { kind: "rolledBack" };
+    case "rejected": return r.closed ? closedLine(r) : { kind: "rejected", at: r.from === "g1" ? "planApproval" : r.from === "verified" ? "finalApproval" : null };
     case "killed": return { kind: "stopped" };
     case "parked": return { kind: "paused", cause: r.parkCause };
   }

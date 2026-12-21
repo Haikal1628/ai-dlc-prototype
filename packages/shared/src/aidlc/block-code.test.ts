@@ -31,11 +31,15 @@ describe("block codes", () => {
     for (const [got, want] of cases) expect(got).toEqual(want);
   });
   it("every code is reachable (BLOCK_CODES lists exactly the codes the rules give)", () => {
-    expect(new Set(cases.map(([, w]) => w.code))).toEqual(new Set(BLOCK_CODES));
+    // notLatestRelease is the API's (apps/api aidlc service.ts): only it sees which of the project's releases is live.
+    // killSwitchOn and productionBusy too: the project's kill switch and its other runs.
+    expect(new Set([...cases.map(([, w]) => w.code), "notLatestRelease", "killSwitchOn", "productionBusy"])).toEqual(new Set(BLOCK_CODES));
   });
   it("blockText is the English sentence; a viewer code names the person it was asked for", () => {
     expect(blockText({ code: "alreadyDecided", person: "Ana", at: T })).toBe("Already decided by Ana, at 08:00 UTC.");
     expect(blockText({ code: "notMember" }, "Zed")).toBe("Zed is not a member of this project.");
+    expect(blockText({ code: "notLatestRelease", run: 4 })).toBe("Only the latest release can be rolled back: run 4 is live now.");
+    expect(blockText({ code: "productionBusy", run: 6 })).toBe("Production is being changed by run 6: release once it has finished.");
     expect(blockCode(v("Ana", "Approver"), g.atG1, "g1")).toEqual({ code: "wrongRole", d: "g1", need: "Owner", have: "Approver" });
     expect(blockCode(v("Ana", "Owner"), g.atG1, "g1")).toBeNull();
   });

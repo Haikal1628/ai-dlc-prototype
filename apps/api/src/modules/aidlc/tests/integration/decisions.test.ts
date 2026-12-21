@@ -233,7 +233,8 @@ describe("the run's viewer: what the caller may decide, advisory (design ruling 
     expect(Object.keys(owen).sort()).toEqual(["blocked", "roles"]);
     expect(owen.roles).toEqual(["Owner"]);
     // the route's order: the PRD role before the run's state, so an Owner hears "needs an Approver" at G2
-    expect(owen.blocked).toEqual({ g1: null, g2: { code: "needsRole", act: "g2", role: "Approver", escalated: false }, answer: { code: "notAt", d: "answer" }, parked: { code: "notAt", d: "parked" } });
+    expect(owen.blocked).toEqual({ g1: null, g2: { code: "needsRole", act: "g2", role: "Approver", escalated: false },
+      g3: { code: "notAt", d: "g3" }, rollback: { code: "notAt", d: "rollback" }, answer: { code: "notAt", d: "answer" }, parked: { code: "notAt", d: "parked" }, release: { code: "notAt", d: "g3" } });
     expect((await viewer("dimas", id)).blocked.g1).toEqual({ code: "needsRole", act: "g1", role: "Owner", escalated: false });
     // a space member with no AI-DLC role never reads the run; a Superadmin reads it as a non-member
     expect((await call("GET", `${f.base}/runs/${id}`, { token: f.token.mira })).status).toBe(403);
@@ -253,7 +254,7 @@ describe("the run's viewer: what the caller may decide, advisory (design ruling 
 
   it("a recorded run blocks every gate as read-only; an applying run as applying", async () => {
     const rec = await place(3, verified, { source: "recorded" });
-    expect(Object.values((await viewer("dimas", rec)).blocked)).toEqual(Array(4).fill({ code: "recorded" }));
+    expect(Object.values((await viewer("dimas", rec)).blocked)).toEqual(Array(7).fill({ code: "recorded" }));
     const applying = await place(4, (r) => ({ ...verified(r), applying: { kind: "merge" as const, sha: SHA, by: f.ids.dimas } }));
     expect((await viewer("eko", applying)).blocked.g2).toEqual({ code: "applying" });
   });

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { runCi } from "../src/ci";
 import { apply, gate, ticksOnly } from "../src/gate";
@@ -60,10 +60,47 @@ describe("deterministic gate", () => {
   });
   test("a Builder change outside its paths (engine files) is refused", async () => {
     const { dir, cfg, base } = await setup("gate-path");
-    write(dir, ".aidlc/project.json", "{}");
+    write(dir, ".aidlc/notes.json", "{}");
     const g = await gate(dir, { role: "builder", runId: 1, cfg, base, killFile: noKill });
     expect(g.ok).toBe(false);
     if (!g.ok) expect(g.reason).toMatch(/not allowed/i);
+  });
+  // Kontrak G3 section 9: deploy is set up by an ordinary request, so the Builder writes the settings' deploy key; the CI
+  // commands, paths and limits stay the person's.
+  describe("the Builder changes the deploy settings in .aidlc/project.json, nothing else there", () => {
+    const FILE = ".aidlc/project.json";
+    const settings = (dir: string) => JSON.parse(readFileSync(path.join(dir, FILE), "utf8")) as Record<string, unknown>;
+    const DEPLOY = { staging: { command: ["bun", "serve.ts"], health: "http://127.0.0.1:4801/health" }, production: { command: ["bun", "serve.ts"], health: "http://127.0.0.1:4802/health" } };
+    test("adding the deploy key passes, and the change counts its lines", async () => {
+      const { dir, cfg, base } = await setup("gate-deploy");
+      write(dir, FILE, JSON.stringify({ ...settings(dir), deploy: DEPLOY }, null, 2));
+      const g = await gate(dir, { role: "builder", runId: 1, cfg, base, killFile: noKill });
+      expect(g).toMatchObject({ ok: true, files: [FILE] });
+      expect(g.ok && g.lines).toBeGreaterThan(0);
+    });
+    for (const [what, change] of [
+      ["a CI command", (o: Record<string, unknown>) => ({ ...o, ci: [["true"]] })],
+      ["the Builder's own paths", (o: Record<string, unknown>) => ({ ...o, builderPaths: ["./"] })],
+      ["the locked paths", (o: Record<string, unknown>) => ({ ...o, lockedPaths: [] })],
+      ["a key it adds besides deploy", (o: Record<string, unknown>) => ({ ...o, soloDeveloper: true })],
+    ] as const) {
+      test(`changing ${what} with the deploy key is refused`, async () => {
+        const { dir, cfg, base } = await setup("gate-deploy-other");
+        write(dir, FILE, JSON.stringify({ ...change(settings(dir)), deploy: DEPLOY }, null, 2));
+        const g = await gate(dir, { role: "builder", runId: 1, cfg, base, killFile: noKill });
+        expect(g.ok).toBe(false);
+        if (!g.ok) expect(g.reason).toMatch(/only change the deploy settings/);
+        expect((await git(dir, "status", "--porcelain")).out.trim()).toBe("");
+      });
+    }
+    test("a settings file that no longer parses, or is removed, is refused", async () => {
+      for (const text of ["{ not json", null]) {
+        const { dir, cfg, base } = await setup("gate-deploy-bad");
+        if (text === null) rmSync(path.join(dir, FILE)); else write(dir, FILE, text);
+        const g = await gate(dir, { role: "builder", runId: 1, cfg, base, killFile: noKill });
+        expect(g.ok).toBe(false);
+      }
+    });
   });
   // Design decision (a), 2026-12-18: the Builder may tick its own run's tasks.md checkboxes, nothing else.
   describe("the Builder ticks its own run's tasks.md, nothing else", () => {

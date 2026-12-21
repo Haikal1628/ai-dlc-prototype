@@ -1,4 +1,4 @@
-# G3 shared contract (approved by Alvien, 18 Dec 2026; PRD 0.73 §8.6 step 1)
+# G3 shared contract (approved by Alvien, 18 Dec 2026; PRD 0.73 §8.6 step 1; sections 8 and 9 added in PRD 0.74; built as code, section 10)
 
 Everything here lives in `packages/shared/src/aidlc` and is the only thing the engine (Haikal) and the web (code) both depend on.
 Additive: old runs and old event lines stay valid, event schema stays v4 (new fields optional, like `criteria`).
@@ -9,33 +9,62 @@ Add after `merged`: `staging`, `g3`, `releasing`, `live`, `rolledBack`.
 - A project without `deploy` ends at `merged` as today, with the note "This project has no deploy set up".
 - With `deploy`: `merged` -> `staging` -> `g3` -> `releasing` -> `live`, or -> `rolledBack`.
 - Ended stages: `merged` (no deploy, or release cancelled), `live`, `rolledBack`, `rejected`, `killed`. `live` still accepts a rollback.
-- Steps for the web (`STEP_AT`): Test server = `staging`, Release approval = `g3`, Live = `releasing`/`live`/`rolledBack`.
+  A stage alone is not enough: `isEnded(r)` is an ended stage with no step pending (a live run being rolled back, a killed
+  run whose test server is still to stop, have not ended). The engine and the API worker use it from step 2 on.
+- Steps for the web (`steps()`): Test server = `staging`, G3 = `g3`, Live = `releasing`/`live`/`rolledBack`; shown only
+  for a run that went into the deploy (`inDeploy`).
+- Status: `live` reads done "Live"; `rolledBack` reads stopped ("Rolled back"), since the release did not stay.
 
 ## 2. Decisions (`run.ts`)
 - `Decision` gains `g3` and `rollback`.
 - `decideG3(r, viewer, "release" | "hold" | "cancel", reason, at)`, only at stage `g3`:
   - release: stage `releasing`, effect `release` for the worker.
-  - hold: stays at `g3`, staging keeps running, an event "Release held" with the reason.
-  - cancel: effect `stopStaging`, then ends at `merged` with "Release cancelled. The code stays in main; staging is stopped."
-- `decideRollback(r, viewer, reason, at)`, only at `live`: effect `rollback`.
-- Who: Owner (Product Owner) or Admin for both; a solo-developer project lets its developer decide (as G2). `waitingOn` at `g3` = Owner.
+  - hold: stays at `g3`, staging keeps running, an event "G3 held" with the reason.
+  - cancel (a reason is required): effect `stopStaging`, then ends at `merged` with "Release cancelled": "The code stays in
+    main; the test server is stopped."
+- `decideRollback(r, viewer, reason, at)`, only at `live`, a reason required: effect `rollback`.
+- Only the project's latest live run may be rolled back: rolling back an older one would silently take a newer release
+  out of production. The shared rules cannot see other runs, so the API refuses it (step 3) and the engine never runs it
+  (step 2).
+- Who: Owner (Product Owner) or Admin for both, the Admin without any escalation; a solo-developer run lets its developer
+  (the final approval seat) decide. `waitingOn` at `g3` = Owner.
+- Nothing is decided while a step is pending (`applying`), as for G1 and G2.
 - No G3 timeout: the run waits, it never releases on its own.
 
 ## 3. Effects (`Effect.kind`, run by the worker through the engine, like `merge`)
-- `staging`: run `deploy.staging.command` on 127.0.0.1, keep its PID, poll `deploy.staging.health` until healthy or timeout.
-- `release`: stop staging, run `deploy.production.command` with the named secrets, poll `deploy.production.health`.
+- `staging { ready, sha }`: `ready` false = the readiness check is due first (section 8); true = run
+  `deploy.staging.command` on 127.0.0.1 for commit `sha`, keep its PID, poll `deploy.staging.health` until healthy or timeout.
+- `release { by, sha }`: stop staging, run `deploy.production.command` for the same `sha` with the named secrets, poll
+  `deploy.production.health`. `sha` is the merge commit (on the "Merged" event as `version`, `deploySha`): the version
+  tested at G3 is the version released, never `main` as it is by then.
 - `rollback`: `deploy.rollback.command` if set, else run the production command on the previous `main` commit; then health.
 - `stopStaging`: stop the staging PID (own PID only, never by name).
-- Results: staging healthy -> `g3`; staging unhealthy -> park `stagingUnhealthy`; production healthy -> `live`;
-  production unhealthy -> automatic `rollback`; rollback done -> `rolledBack`; rollback fails -> park `rollbackFailed`.
+- Results (shared functions the engine calls): `deployReadiness`, `stagingChecked` (healthy -> `g3`, else park
+  `stagingUnhealthy`), `productionChecked` (healthy -> `live`, else automatic `rollback`), `effectApplied(rollback, sha)`
+  (-> `rolledBack`; an empty sha reads "Rolled back to the previous version."), `rollbackFailed` (park `rollbackFailed`),
+  `deployCommandFailed` (a command that exits non-zero before any health check: staging parks, a release rolls back, a
+  rollback parks, a stop ends the run anyway with "Test server did not stop"). A health or readiness report that does
+  not hold together counts as unhealthy / not ready.
+- No "commit changed" check at G3 (unlike G2): the release always runs the tested `sha`, whatever main is by then. The
+  version a rollback would put back is production's version before the release; the engine records it on the release's
+  `command` event as `version` (step 2), and the G3 card reads it there (step 3).
+- A run waiting for the project's one test server (section 7) shows the readiness check as its step until its turn
+  (step 2 may add a queue line).
+- A deploy step under way is never cut off: a system stop waits until it is done (only a readiness check not yet run
+  stops), and the kill switch refuses while a release or a rollback runs. Killing or closing a run at the test server or
+  G3 leaves `stopStaging` for the worker, so no test server is left running.
 
 ## 4. Park causes
-`ParkCause` gains `stagingUnhealthy` and `rollbackFailed`; both wait on Admin (system stops), with failure cards in words.
+`ParkCause` gains `deployNotReady`, `stagingUnhealthy` and `rollbackFailed` (`DeployStop`); all wait on Admin, caused by
+the system, with failure cards in words. Resume runs the deploy step again (the readiness check first, or the rollback);
+the agents' limits stay, and there is no replan (the change is in main). Close ends the run without a release.
 
 ## 5. Events (`events.ts`)
 - Each deploy step is a `command` event (existing `command`, `exit`, last output line) plus optional
   `deploy: "staging" | "production" | "rollback" | "stop"`. Secret values masked by the engine before writing.
 - New optional `health: { target: "staging" | "production"; url: string; status: number | null; ms: number; ok: boolean; checks: number }`.
+- `health` and `readiness` ride through `logEvents`, the one writer the engine and the API share; a v3 or older line
+  carrying any of the new fields is refused when read.
 - G3 and rollback decisions are `decision` events by a person ("G3 released", "G3 held", "G3 cancelled", "Roll back asked").
 - Rollback result: Orchestrator event "Rolled back" with `version` = the commit put back, text "Rolled back to <short sha>".
 
@@ -55,7 +84,77 @@ Add after `merged`: `staging`, `g3`, `releasing`, `live`, `rolledBack`.
 ## 7. One staging per project
 A second run reaching `staging` while another waits at `g3` queues (existing `queue` event) until that one is released or cancelled.
 
+## 8. Deploy readiness before G3 (approved by Alvien, 18 Dec 2026)
+A run reaches `g3` only when its deploy can actually run, so a missing key shows before the release, not after it.
+- At stage `staging`, before the test server starts (effect `staging` with `ready: false`), the engine checks (code, no AI):
+  1. `deploy` parses with `deployOf` (section 6);
+  2. every name in `deploy.production.secrets` has a value in the engine's secret store (names checked, values never read out).
+- Any check fails: the run parks with `deployNotReady` (a `DeployStop`, waits on Admin like `repoMissing`; not a
+  `SystemStop`, whose resume would skip the check), reason in words with the missing names, e.g. "The deploy key
+  DEPLOY_TOKEN is not set". Staging is not started, production is not touched. Resume runs the checks again.
+- All pass: `staging` and its health check as in section 3. `g3` is reached only after staging is healthy.
+- New optional event field `readiness: { config: boolean; secrets: { name: string; set: boolean }[]; problem?: string }` on an Orchestrator
+  event "Deploy readiness checked". Names only, never values.
+- The G3 card shows a "Ready to release" block from that event and the staging `health` event: Deploy settings ✓,
+  Deploy keys n/n ✓, Test server healthy ✓.
+
+## 9. Setting up deploy for a project (approved by Alvien, 18 Dec 2026)
+Setup is done once per project, as an ordinary request (for example "Set up deploy for this project"), not by a new agent
+type and not inside every run.
+- The Software Engineer (Builder, DevOps skill) writes `.aidlc/project.json` `deploy`, the app's health route, and the
+  staging, production and rollback scripts; QA checks the scripts run and the health route answers; a person reviews it
+  at G2 and it reaches `main`, where G3 reads it. A DevOps Engineer extra agent (decision 13) may take this work later.
+- `.aidlc/project.json` joins `DEFAULT_HIGH_RISK_PATHS` (an exact path from the repository root): a change to deploy
+  settings always takes the full path and the Security Engineer when that role is on. Narrower than all of `.aidlc/`,
+  because every run writes its own files under `.aidlc/runs/`. Step 2: the engine's diff filters drop `.aidlc/` before
+  this check today, so they must keep `.aidlc/project.json`.
+- People, never agents: the server or hosting account, and putting deploy key values in the engine's secret store
+  (agents never hold secrets, PRD §4).
+- The web's "This project has no deploy set up" note offers "Set up deploy", a New request with that title filled in.
+
+## 10. Built (step 1, 18 Dec 2026)
+`deploy.ts` (settings, readiness, health), `stages.ts`, `run.ts` (stages, decisions, effects, transitions above),
+`status.ts`, `plain.ts`, `home.ts` (G3 waits; its Home card comes with the web's G3 card), `members.ts`, `events.ts`,
+`event-titles.ts`; tests in `deploy.test.ts` and `g3.test.ts`. The web words every new code in English and Indonesian and
+adds a Release column to the project board.
+
+Step 2 (engine, 18 Dec 2026): `apps/engine/src/deploy.ts` and the deploy steps in `engine.ts`. Each target runs from its own
+git worktree under the deploy home. A server is recorded by PID and start time the moment it starts, and stopped by that
+PID only while the start time still matches. Before starting, the engine refuses an address something already answers
+at. The test server is claimed atomically (`takeSlot`). Production keeps the releases before it (`history`), so each
+rollback goes back one version. An error inside a deploy step becomes the step's own failure (park), never a stuck run.
+CLI `g3` and `rollback`.
+
+Step 3 (API and web, 18 Dec 2026):
+- The decision route takes `g3` (release, hold, cancel; cancel needs a reason) and `rollback` (reason required, only the
+  latest release: 409 with the live run's number otherwise, `notLatestRelease` in `viewer.blocked`).
+- Migration `0041_aidlc_g3.sql`.
+- The worker gives each project a deploy home `<repos root>/.aidlc-deploy/<projectId>`. Its `deploy/secrets.json` is
+  filled in by a person.
+- The worker finishes a deploy step under way whatever the kill switch says, and wakes a queued run when the test server
+  frees.
+- Web: the G3 Decision card with "Ready to release" (settings, keys n/n, test server health and its address to open),
+  the In production panel with Roll back (a confirm dialog with a required reason), G3 on Home and Decisions, words in
+  English and Indonesian.
+
+Review of step 3 (18 Dec 2026), fixed:
+- The project refuses a release (Hold and Cancel still go) while its kill switch is on, or while another run's release
+  or the live release's rollback is changing production (`killSwitchOn`, `productionBusy`, `viewer.blocked.release`). The
+  decision route takes the project row's lock first for a release or a rollback, so two never change production at once.
+- A test server step tried again stops the server its last try started.
+- A release stops the live version, then writes the production slot as its own before anything else, so a failure after
+  that point puts the version before back instead of reporting a rollback while nothing runs. A release tried again stops
+  its last try's server before it writes the slot. A rollback command runs in its release's checkout, made again when
+  missing.
+- Resuming a run parked with its rollback unfinished takes the same lock, and while such a run is parked no other release
+  starts.
+- A production that is not on this computer is not refused for answering already.
+- G3 rows have no due time.
+
+Step 4: the sample project `.superpowers/scratch/contoh-tasks-app` (test server 127.0.0.1:4801, production :4802), run
+through G2, G3, release and rollback in the browser.
+
 ## Who builds
 - Shared contract (this file, as code + tests): Haikal, reviewed by design, before anything else.
-- Engine effects and CLI hints: Haikal. API worker, Decisions, G3 card, Test server/Release/Live steps, Roll back button: code.
+- Engine effects, the readiness check (section 8) and CLI hints: Haikal. `.aidlc/` in `DEFAULT_HIGH_RISK_PATHS`: with the shared contract. API worker, Decisions, G3 card, Test server/Release/Live steps, Roll back button, the G3 card's "Ready to release" block and "Set up deploy": code.
 - Sample project staging server: design.

@@ -5,7 +5,8 @@ import { projectProblem, viewerFor, type Act, type Project } from "@starterkit/s
 import { ARTIFACTS, makeEvent, runDir, type EventInput, type EventKind, type RunEvent } from "@starterkit/shared/aidlc/events";
 import { actorName } from "@starterkit/shared/aidlc/names";
 import {
-  POLICY, answerQuestion, askQuestion, costOverCap, effectApplied, effectRefused, humanReview, decisionProblem, withBaseline, withEvidence, withModels, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
+  POLICY, answerQuestion, askQuestion, costOverCap, effectApplied, effectRefused, isDeployEffect, isEnded, decideG3, decideRollback, deployReadiness, stagingChecked,
+  productionChecked, deployCommandFailed, rollbackFailed, type DeployEffect, humanReview, decisionProblem, withBaseline, withEvidence, withModels, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
   kill, lockedTestsNamed, mergeConflicted, newRun, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
   designReady, hasScreenTask, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
@@ -19,12 +20,14 @@ import { apply, gate, type GateRole } from "./gate";
 import { patchesOf } from "./patch";
 import { git, head, ORCHESTRATOR } from "./git";
 import { scrubbedEnv, sh } from "./proc";
-import { readProject, type ProjectConfig } from "./project";
+import { isRunFile, readProject, type ProjectConfig } from "./project";
 import type { RunLog } from "@starterkit/shared/aidlc/metrics";
 import { logEvents, type RunStore } from "@starterkit/shared/aidlc/store";
 import { sameTasks, taskList } from "@starterkit/shared/aidlc/tasks";
 import type { CiRun } from "./ci";
 import { FileRunStore, type EngineRecord } from "./store";
+import { readinessOf, type Readiness } from "@starterkit/shared/aidlc/deploy";
+import { deployDir, dropWorktree, homeSecrets, isLoopback, launch, readDeploy, readSlot, stopOwn, takeSlot, worktree, writeSlot, type DeployRun, type Release, type Secrets, type Slot } from "./deploy";
 
 /**
  * The Orchestrator as code (PRD §4.2, §8): it routes a run through the shared state machine, calls one agent per step,
@@ -83,6 +86,15 @@ export interface EngineOptions {
   runCapUsd?: (r: RunState) => Promise<number>;
   /** The browser check after green CI, for a project whose `.aidlc/project.json` names a `browser.entry`; the real tool by default. */
   browserCheck?: BrowserCheck;
+  /**
+   * Where the project's deploy state lives (its servers' PIDs and checkouts, `secrets.json`): one folder per project, kept
+   * after a run ends, since a release outlives its run. `home` by default; the API worker passes a project folder.
+   */
+  deployHome?: string;
+  /** The deploy keys (kontrak G3 section 8): `<deployHome>/deploy/secrets.json` by default, filled in by a person. */
+  secrets?: Secrets;
+  /** How long the deploy waits between two health checks, in ms; 1,000 by default. */
+  deployPollMs?: number;
 }
 /** A run being worked on: its record, the events not saved yet, and the seq it was read at; `relock`: lock new tests after the save. */
 interface State extends EngineRecord { pending: RunEvent[]; readSeq: number; fresh: boolean }
@@ -94,7 +106,6 @@ const GATE_ROLE: Record<Agent, GateRole> = {
 const TRAILER = /^Aidlc-Run: (\d+)\s*$[\s\S]*?^Aidlc-Cost: ([\d.]+)\s*$/m;
 /** [TBD] in the PRD (§6 gate timeouts): 24 hours, the engine's own default until the owner sets one. */
 export const DEFAULT_GATE_SLA_MS = 24 * 3_600_000;
-const ENDED: RunState["stage"][] = ["merged", "rejected", "killed"];
 const branch = (id: number) => `aidlc/run-${id}`;
 /** The Goal Baseline's version: its full sha256, what G1 binds and the lock compares (design ruling on WB 4, condition 1). */
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
@@ -106,11 +117,16 @@ function securityMarkdown(f: SecurityFinding[]): string {
   return `# Security review\n\n${rows.length ? rows.join("\n") : "No finding."}\n\nMedium and up go back to the Software Engineer; Low findings are notes for G2.\n\n<!-- findings: ${JSON.stringify(f)} -->\n`;
 }
 
+/** A version live with no process the engine started (a deploy script put it there and exited): it answers until replaced. */
+const scriptLive = (sl: Slot | null): boolean => !!sl?.sha && sl.pid == null;
+
 export class Engine {
-  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd">;
+  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "deployHome">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd">;
+  private readonly deployHome: string;
   private readonly store: RunStore<CiRun, QaOut>;
   constructor(o: EngineOptions) {
-    this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, killFile: path.join(o.home, "KILL"), browserCheck: realBrowserCheck, ...o };
+    this.o = { policy: POLICY, now: Date.now, gateSlaMs: DEFAULT_GATE_SLA_MS, killFile: path.join(o.home, "KILL"), browserCheck: realBrowserCheck, secrets: homeSecrets(o.deployHome ?? o.home), deployPollMs: 1_000, ...o };
+    this.deployHome = o.deployHome ?? o.home;
     mkdirSync(o.home, { recursive: true });
     this.store = o.store ?? new FileRunStore(path.join(o.home, "runs"));
     const can = rolesOf(o.agents), missing = (o.roles ?? []).filter((r) => !can.includes(r));
@@ -250,9 +266,12 @@ export class Engine {
   async step(id: number): Promise<{ run: RunState; more: boolean }> {
     const s = await this.state(id);
     const r = s.run, now = this.o.now(), sla = this.o.gateSlaMs;
-    if (ENDED.includes(r.stage) || this.killed) return { run: r, more: false };
+    // A deploy step under way is never cut off by the kill switch (kontrak G3 section 3): only a readiness check not yet
+    // run waits. An ended run still stops its test server, and a live run still rolls back.
+    const underWay = isDeployEffect(r.applying) && !(r.applying.kind === "staging" && !r.applying.ready);
+    if (isEnded(r) || (this.killed && !underWay)) return { run: r, more: false };
     if (s.relock) { await this.relock(s); return { run: s.run, more: true }; }
-    if (r.applying) { await this.applyEffect(s); return { run: s.run, more: true }; }
+    if (r.applying) { const moved = await this.applyEffect(s); return { run: s.run, more: moved !== false }; }
     // A gate past its SLA is escalated to the project Admin, then parked after a second SLA (PRD §4.4).
     const due = r.at + sla * (r.escalated ? 2 : 1);
     if ((r.stage === "g1" || r.stage === "needsInput" || r.stage === "verified") && now >= due) {
@@ -292,7 +311,7 @@ export class Engine {
     if (ci.pass && s.run.roles?.includes("Security")) {
       // The Security Engineer's trigger (PRD §4.5.1): the run's diff touches a high-risk path, read after green CI.
       const list = this.o.highRiskPaths ?? cfg.highRiskPaths;
-      const changed = (await git(this.o.dir, "diff", "--name-only", `${s.base}..HEAD`)).out.trim().split(/\r?\n/).filter((f) => f && !f.startsWith(".aidlc/"));
+      const changed = (await git(this.o.dir, "diff", "--name-only", `${s.base}..HEAD`)).out.trim().split(/\r?\n/).filter((f) => f && !isRunFile(f));
       s.run = rosterUpdate(s.run, "Security", changed.some((f) => touchesHighRisk(f, list)), done);
     }
     s.run = ciResult(s.run, ci.pass, done, ci.ms, this.o.policy);
@@ -490,16 +509,16 @@ export class Engine {
     writeFileSync(this.file(s.run.id, ARTIFACTS.events), text);
     s.exported = { seq: s.seq, sha256: createHash("sha256").update(text).digest("hex") };
   }
-  /** Lines added and removed per file of the run's change (code only, no .aidlc/); a binary file counts 0. */
+  /** Lines added and removed per file of the run's change (code only: no run files under .aidlc/, the settings file counts); a binary file counts 0. */
   private async numstat(base: string) {
     const rows = (await git(this.o.dir, "diff", "--numstat", "--no-renames", `${base}..HEAD`)).out.trim().split(/\r?\n/).filter(Boolean);
     return rows.map((row) => { const [a, d, f] = row.split("\t") as [string, string, string]; return { path: f, added: Number(a) || 0, removed: Number(d) || 0 }; })
-      .filter((f) => !f.path.startsWith(".aidlc/"));
+      .filter((f) => !isRunFile(f.path));
   }
   /** What the Orchestrator measured for the evidence bundle and the G2 card, all from git, CI and the run. */
   private async evidenceFacts(s: State, cfg: ProjectConfig): Promise<EvidenceFacts> {
     const d = this.o.dir, names = async (...a: string[]) => (await git(d, "diff", "--name-only", ...a)).out.trim().split(/\r?\n/).filter(Boolean);
-    const changed = (await names(`${s.base}..HEAD`)).filter((f) => !f.startsWith(".aidlc/"));
+    const changed = (await names(`${s.base}..HEAD`)).filter((f) => !isRunFile(f));
     const gb = this.file(s.run.id, ARTIFACTS.goalBaseline);
     const acceptance = (await git(d, "ls-files", ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter(Boolean);
     return {
@@ -540,9 +559,11 @@ export class Engine {
    * mismatch is never applied: the run parks, "Changed after the decision". Every effect checks git before acting, so a
    * job retried after a crash never creates a branch twice or merges twice: it finds the effect done and only records it.
    */
-  private async applyEffect(s: State) {
+  /** Applies the pending effect; false when it cannot go on now (waiting for the project's test server). */
+  private async applyEffect(s: State): Promise<boolean | void> {
     const a = s.run.applying, id = s.run.id, now = this.o.now();
     if (!a) return;
+    if (isDeployEffect(a)) return this.deployEffect(s, a);
     if (a.kind === "start") {
       const exists = (await sh(["git", "rev-parse", "--verify", "--quiet", `refs/heads/${branch(id)}`], this.o.dir)).exit === 0;
       if (exists) await this.checkout(branch(id));
@@ -599,10 +620,15 @@ export class Engine {
     if ((await sh(["git", "merge-base", "--is-ancestor", tip, "main"], this.o.dir)).exit === 0) {
       // Merged before its event was saved (a crash): record it, never merge again. Defence in depth: git also refuses a
       // second merge ("Already up to date"), so the green crash test does not prove this check on its own.
-      s.run = effectApplied(s.run, { kind: "merge", sha: (await git(this.o.dir, "rev-parse", "main")).out.trim() }, now);
+      // The version is this run's own merge commit (the one whose second parent is the run's tip), never main's head, which
+      // may be a later run's merge by now.
+      const merges = (await git(this.o.dir, "log", "--merges", "--ancestry-path", "--format=%H %P", `${tip}..main`)).out.trim().split(/\r?\n/);
+      const own = merges.map((l) => l.split(" ")).filter((p) => p[2] === tip).at(-1)?.[0];
+      const main = own ?? (await git(this.o.dir, "rev-parse", "main")).out.trim();
+      s.run = effectApplied(s.run, { kind: "merge", sha: main }, now, { deploy: (await readDeploy(this.o.dir, main)) !== null });
       return this.save(s, "merge recorded");
     }
-    const moved = a.sha ? (await git(this.o.dir, "diff", "--name-only", a.sha, tip)).out.trim().split(/\r?\n/).filter((f) => f && !f.startsWith(".aidlc/")) : [];
+    const moved = a.sha ? (await git(this.o.dir, "diff", "--name-only", a.sha, tip)).out.trim().split(/\r?\n/).filter((f) => f && !isRunFile(f)) : [];
     if (moved.length) {
       s.run = effectRefused(s.run, `Commits after the approved one (${a.sha!.slice(0, 7)}..${tip.slice(0, 7)}) changed ${moved.join(", ")}.`, now);
       return this.save(s, "G2 approval not applied");
@@ -620,8 +646,247 @@ export class Engine {
     await git(this.o.dir, ...ORCHESTRATOR, "merge", "-q", "--no-ff", "-m", `Merge run ${id}: ${s.run.title}`, branch(id));
     const merged = await head(this.o.dir);
     await git(this.o.dir, "checkout", "-q", branch(id));
-    s.run = effectApplied(s.run, { kind: "merge", sha: merged }, now);
+    // With deploy settings on main the run goes on to the test server (kontrak G3 section 1); without, it ends merged.
+    s.run = effectApplied(s.run, { kind: "merge", sha: merged }, now, { deploy: (await readDeploy(this.o.dir, merged)) !== null });
     return this.save(s, "merged");
+  }
+
+  // ------------------------------------------------------------ deploy, G3 and rollback (kontrak G3, PRD 8.6 step 2)
+
+  private secretValues(names: readonly string[]): Record<string, string> {
+    return Object.fromEntries(names.flatMap((n) => { const v = this.o.secrets(n); return v ? [[n, v]] : []; }));
+  }
+  /** One deploy command on the run's log: an Orchestrator `command` event, its deploy step, its last lines (keys masked). */
+  private logRun(s: State, r: DeployRun, version?: string | null) {
+    this.push(s, "Orchestrator", "command", `Ran ${r.command}`, r.tail.slice(-2000) || (r.exit == null ? "Running as the server." : "No output."),
+      { command: r.command, ms: r.ms, deploy: r.step, ...(r.exit != null ? { exit: r.exit } : {}), ...(version ? { version } : {}) });
+  }
+  private launchOpts(target: "staging" | "production", id: number, step: string) {
+    return { logFile: path.join(deployDir(this.deployHome), `${step}-run-${id}.log`), homeDir: path.join(deployDir(this.deployHome), `home-${target}`), pollMs: this.o.deployPollMs };
+  }
+  /** Whether a run still needs the test server it holds: at G3 or starting it, stopping it, or parked from there. */
+  private needsTestServer(r: RunState): boolean {
+    if (isEnded(r)) return false;
+    if (r.stage === "g3" || r.stage === "staging" || r.applying?.kind === "stopStaging") return true;
+    return r.stage === "parked" && (r.from === "g3" || r.from === "staging");
+  }
+  /**
+   * Takes the project's one test server for this run (kontrak G3 section 7): null when it is this run's now, else the run
+   * that holds it. A slot left by a run that no longer needs it has its server stopped and is freed first.
+   */
+  private async claimStaging(id: number, sha: string): Promise<number | null> {
+    for (let i = 0; i < 3; i++) {
+      if (takeSlot(this.deployHome, "staging", { run: id, sha, pid: null, startedAt: null, dir: null, at: this.o.now() })) return null;
+      const slot = readSlot(this.deployHome, "staging");
+      if (slot?.run === id) return null;
+      const other = slot ? await this.store.load(slot.run) : null;
+      if (slot && other && this.needsTestServer(other.run)) return slot.run;
+      // A server no run needs any more that will not stop would hold the queue for good: the step fails and says so.
+      if (slot && !(await stopOwn(slot))) throw new Error(`The test server of run ${slot.run} (process ${slot.pid}) did not stop, and that run no longer needs it. Stop it by hand, then resume.`);
+      await dropWorktree(this.o.dir, slot?.dir ?? null);
+      writeSlot(this.deployHome, "staging", null);
+    }
+    throw new Error("The test server's slot could not be taken.");
+  }
+  /** Stops this run's test server and frees the slot; the problem in words when its process did not stop. */
+  private async stopStagingOf(id: number): Promise<string | null> {
+    const slot = readSlot(this.deployHome, "staging");
+    if (!slot || slot.run !== id) return null;
+    if (!(await stopOwn(slot))) return `The test server (process ${slot.pid}) did not stop.`;
+    await dropWorktree(this.o.dir, slot.dir);
+    writeSlot(this.deployHome, "staging", null);
+    return null;
+  }
+  /**
+   * A deploy step. Whatever goes wrong inside it (git, the file system) becomes the step's own failure, never an error
+   * that would leave the run where no one can move it: a readiness check not ready, a command failed, a rollback failed.
+   */
+  private async deployEffect(s: State, a: DeployEffect): Promise<boolean> {
+    try {
+      return await this.deployStep(s, a);
+    } catch (e) {
+      const why = `The deploy step stopped: ${(e as Error).message}`.slice(0, 280);
+      // A test server this step started is stopped by its PID (the slot has it from the moment it started).
+      if (a.kind === "staging") await this.stopStagingOf(s.run.id).catch(() => null);
+      if (a.kind === "staging" && !a.ready) {
+        s.run = deployReadiness(s.run, { config: false, secrets: [], problem: why }, this.o.now());
+      } else if (a.kind === "rollback") s.run = rollbackFailed(s.run, why, this.o.now());
+      else s.run = deployCommandFailed(s.run, why, this.o.now());
+      await this.save(s, "deploy step failed");
+      return true;
+    }
+  }
+  private async deployStep(s: State, a: DeployEffect): Promise<boolean> {
+    const id = s.run.id, now = () => this.o.now();
+    if (a.kind === "staging" && !a.ready) {
+      const holder = a.sha ? await this.claimStaging(id, a.sha) : null;
+      if (holder != null) {
+        // Waits its turn, said once; the step stops until the other run is released or cancelled.
+        const said = (await this.store.events(id)).events.filter((e) => e.kind !== "apply").at(-1)?.title === "Queued";
+        if (!said) {
+          this.sync(s);
+          this.push(s, "Orchestrator", "queue", "Queued", `Waiting for the project's test server: run ${holder} is using it until it is released or cancelled.`);
+          await this.save(s, "queued for the test server");
+        }
+        return false;
+      }
+      const read = a.sha ? await readDeploy(this.o.dir, a.sha) : null;
+      const readiness: Readiness = read ? readinessOf(read, (n) => this.o.secrets(n) !== undefined)
+        : { config: false, secrets: [], problem: "The deploy settings are no longer in .aidlc/project.json on the merged commit" };
+      s.run = deployReadiness(s.run, readiness, now());
+      // Not ready: the run parks and lets the test server go, so a queued run is not held up by a missing key.
+      if (!s.run.applying) await this.stopStagingOf(id);
+      await this.save(s, "deploy readiness checked");
+      return true;
+    }
+    if (a.kind === "staging") {
+      const read = a.sha ? await readDeploy(this.o.dir, a.sha) : null;
+      if (!read?.ok || !a.sha) { s.run = deployCommandFailed(s.run, "The deploy settings could not be read.", now()); await this.save(s, "test server not started"); return true; }
+      // The slot was taken at the readiness check; taken again here in case it was freed meanwhile.
+      if ((await this.claimStaging(id, a.sha)) != null) { s.run = deployCommandFailed(s.run, "Another run holds the project's test server.", now()); await this.save(s, "test server not started"); return true; }
+      // A step tried again (a crash during the health check, a resume) first stops the server its last try started.
+      const last = readSlot(this.deployHome, "staging");
+      if (last?.run === id && last.pid != null && !(await stopOwn(last))) {
+        s.run = deployCommandFailed(s.run, `The test server from the last try (process ${last.pid}) did not stop.`, now());
+        await this.save(s, "test server not started");
+        return true;
+      }
+      const d = read.deploy, dir = await worktree(this.o.dir, this.deployHome, "staging", a.sha), sha = a.sha;
+      const base: Slot = { run: id, sha, pid: null, startedAt: null, dir, at: now() };
+      writeSlot(this.deployHome, "staging", base);
+      const out = await launch({ cwd: dir, command: d.staging.command, url: d.staging.health, target: "staging", step: "staging", timeoutSec: d.healthTimeoutSec,
+        extraEnv: { AIDLC_DEPLOY_SHA: sha }, secrets: [], checkFree: true, ...this.launchOpts("staging", id, "staging"),
+        onStart: (pid, startedAt) => writeSlot(this.deployHome, "staging", { ...base, pid, startedAt }) });
+      this.sync(s);
+      this.logRun(s, out.run);
+      s.run = out.failed ? deployCommandFailed(s.run, out.failed, now()) : stagingChecked(s.run, out.health, now());
+      if (s.run.stage === "g3") writeSlot(this.deployHome, "staging", { ...base, pid: out.pid, startedAt: out.startedAt });
+      else await this.stopStagingOf(id);
+      await this.save(s, s.run.stage === "g3" ? "test server healthy" : "test server not healthy");
+      return true;
+    }
+    if (a.kind === "stopStaging") {
+      const slot = readSlot(this.deployHome, "staging"), t0 = performance.now();
+      const problem = await this.stopStagingOf(id);
+      // Each deploy step is a command event (kontrak G3 section 5), the stop included.
+      if (slot?.run === id && slot.pid != null) {
+        this.sync(s);
+        this.logRun(s, { step: "stop", command: `stop process ${slot.pid}`, exit: problem ? 1 : 0, ms: Math.max(1, Math.round(performance.now() - t0)), tail: problem ?? "Stopped." });
+      }
+      s.run = problem ? deployCommandFailed(s.run, problem, now()) : effectApplied(s.run, { kind: "stopStaging", sha: "" }, now());
+      await this.save(s, "test server stopped");
+      return true;
+    }
+    if (a.kind === "release") return this.release(s, a.sha);
+    return this.rollback(s, a.by == null);
+  }
+  /**
+   * Puts the tested commit in production (kontrak G3 section 3). The version live now stops first; if it does not, nothing
+   * in production changed and the release fails. The production slot is this run's from then on, with the releases before
+   * it (`history`, newest last), so a rollback knows what to put back, also after several rollbacks. A release tried again
+   * (its save was lost) keeps the history it had, never itself as the version before.
+   */
+  private async release(s: State, sha: string | null): Promise<boolean> {
+    const id = s.run.id, now = () => this.o.now();
+    const read = sha ? await readDeploy(this.o.dir, sha) : null;
+    if (!read?.ok || !sha) { s.run = deployCommandFailed(s.run, "The deploy settings could not be read.", now()); await this.save(s, "release failed"); return true; }
+    const d = read.deploy, before = readSlot(this.deployHome, "production"), again = before?.run === id;
+    // A deploy key removed since the readiness check fails the release before anything stops (production untouched).
+    const missing = d.production.secrets.filter((n) => this.o.secrets(n) === undefined);
+    if (missing.length) {
+      s.run = deployCommandFailed(s.run, `The deploy key ${missing.join(", ")} is not set any more. Production is not touched.`, now());
+      await this.save(s, "release failed");
+      return true;
+    }
+    // A version with no commit (production stopped by an earlier rollback) is nothing to go back to.
+    const history: Release[] = again ? before!.history ?? [] : before?.sha ? [...(before.history ?? []), { run: before.run, sha: before.sha }] : before?.history ?? [];
+    const kept = await this.stopStagingOf(id);
+    if (kept) { s.run = deployCommandFailed(s.run, `${kept} Production is not touched.`, now()); await this.save(s, "release failed"); return true; }
+    if (before && !again && !(await stopOwn(before))) {
+      s.run = deployCommandFailed(s.run, `The version live now (process ${before.pid}) did not stop, so nothing in production changed.`, now());
+      await this.save(s, "release failed");
+      return true;
+    }
+    // A release tried again stops its last try's server first; until it has, the slot keeps that PID.
+    if (again && !(await stopOwn(before!))) {
+      s.run = deployCommandFailed(s.run, `The server of the last try (process ${before!.pid}) did not stop.`, now());
+      await this.save(s, "release failed");
+      return true;
+    }
+    // From here production is this run's: whatever fails next, the automatic rollback puts the version before back.
+    writeSlot(this.deployHome, "production", { run: id, sha, pid: null, startedAt: null, dir: again ? before!.dir : null, at: now(), history });
+    if (before && !again) await dropWorktree(this.o.dir, before.dir);
+    const dir = await worktree(this.o.dir, this.deployHome, "production", sha);
+    const base: Slot = { run: id, sha, pid: null, startedAt: null, dir, at: now(), history };
+    writeSlot(this.deployHome, "production", base);
+    const keys = this.secretValues(d.production.secrets);
+    const out = await launch({ cwd: dir, command: d.production.command, url: d.production.health, target: "production", step: "production", timeoutSec: d.healthTimeoutSec,
+      // A production on this computer is checked free first, like the test server; one elsewhere (a deploy script to a
+      // host) answers all along, and its health after the command is the check. So does a local version a deploy script
+      // put live: no process of the engine's runs it, so the script itself replaces it.
+      extraEnv: { ...keys, AIDLC_DEPLOY_SHA: sha }, secrets: Object.values(keys), checkFree: isLoopback(d.production.health) && !scriptLive(before), ...this.launchOpts("production", id, "production"),
+      onStart: (pid, startedAt) => writeSlot(this.deployHome, "production", { ...base, pid, startedAt }) });
+    writeSlot(this.deployHome, "production", { ...base, pid: out.pid, startedAt: out.startedAt });
+    this.sync(s);
+    this.logRun(s, out.run, history.at(-1)?.sha ?? null);
+    s.run = out.failed ? deployCommandFailed(s.run, out.failed, now()) : productionChecked(s.run, out.health, now());
+    await this.save(s, s.run.stage === "live" ? "live" : "production not healthy");
+    return true;
+  }
+  /**
+   * Puts the version before this run's back (kontrak G3 section 3): this release's rollback command when it has one, else
+   * the previous commit started again with its own production settings (the ones that released it, so a broken command
+   * in this release cannot break its rollback too); with neither an earlier version nor a rollback command, this run's
+   * version is stopped, as production was before its first release. `auto`: after a failed release; when that release
+   * never reached production (the slot is not this run's), there is nothing to undo and production stays as it was.
+   */
+  private async rollback(s: State, auto: boolean): Promise<boolean> {
+    const id = s.run.id, now = () => this.o.now(), slot = readSlot(this.deployHome, "production");
+    const fail = async (why: string) => { s.run = rollbackFailed(s.run, why, now()); await this.save(s, "rollback failed"); return true; };
+    if (!slot || slot.run !== id) {
+      if (auto) {
+        s.run = effectApplied(s.run, { kind: "rollback", sha: slot?.sha ?? "" }, now());
+        await this.save(s, "nothing to roll back");
+        return true;
+      }
+      return fail(slot ? `Only the latest release can be rolled back: run ${slot.run} is live now.` : "The engine has no record of a release in production.");
+    }
+    const history = slot.history ?? [], target = history.at(-1) ?? null;
+    const read = await readDeploy(this.o.dir, slot.sha);
+    const own = read?.ok ? read.deploy : null;
+    if (!(await stopOwn(slot))) return fail(`This release's server (process ${slot.pid}) did not stop.`);
+    writeSlot(this.deployHome, "production", { ...slot, pid: null, startedAt: null });
+    if (!own?.rollback && !target) {
+      await dropWorktree(this.o.dir, slot.dir);
+      writeSlot(this.deployHome, "production", null);
+      s.run = effectApplied(s.run, { kind: "rollback", sha: "" }, now());
+      await this.save(s, "rolled back");
+      return true;
+    }
+    let was = own;
+    if (!own?.rollback) {
+      const prev = await readDeploy(this.o.dir, target!.sha);
+      if (!prev?.ok) return fail("The deploy settings of the previous version could not be read.");
+      was = prev.deploy;
+    }
+    const keys = this.secretValues(was!.production.secrets);
+    // A rollback command runs in this release's checkout, made again when the release failed before it had one; never in
+    // the engine's own folder.
+    const dir = own?.rollback ? slot.dir ?? await worktree(this.o.dir, this.deployHome, "production", slot.sha) : await worktree(this.o.dir, this.deployHome, "production", target!.sha);
+    const out = await launch({ cwd: dir, command: own?.rollback ? own.rollback.command : was!.production.command, url: was!.production.health, target: "production",
+      step: "rollback", timeoutSec: was!.healthTimeoutSec, extraEnv: { ...keys, AIDLC_DEPLOY_SHA: target?.sha ?? "" }, secrets: Object.values(keys), checkFree: isLoopback(was!.production.health) && !scriptLive(slot),
+      ...this.launchOpts("production", id, "rollback"),
+      onStart: (pid, startedAt) => writeSlot(this.deployHome, "production", { ...slot, pid, startedAt }) });
+    this.sync(s);
+    this.logRun(s, out.run, target?.sha ?? null);
+    if (out.failed || !out.health.ok) return fail(out.failed ?? `Production did not answer as healthy after the rollback (${out.health.status ?? "no answer"}).`);
+    if (dir !== slot.dir) await dropWorktree(this.o.dir, slot.dir);
+    // Production is the version before now, with the history before it; a rollback command with no earlier version leaves
+    // whatever it started, kept by its PID.
+    writeSlot(this.deployHome, "production", { run: target?.run ?? 0, sha: target?.sha ?? "", pid: out.pid, startedAt: out.startedAt, dir, at: now(), history: history.slice(0, -1) });
+    s.run = effectApplied(s.run, { kind: "rollback", sha: target?.sha ?? "" }, now());
+    await this.save(s, "rolled back");
+    return true;
   }
 
   /** `git push <remote> main` after a merge, logged either way; the run stays merged when the push fails. */
@@ -644,7 +909,7 @@ export class Engine {
     if (typeof w === "string") throw new Error(w);
     return w;
   }
-  private async decide(id: number, d: "g1" | "g2" | "answer" | "parked", v0: Viewer, choice: string, reason: string, version: string | undefined,
+  private async decide(id: number, d: "g1" | "g2" | "answer" | "parked" | "g3" | "rollback", v0: Viewer, choice: string, reason: string, version: string | undefined,
     f: (r: RunState, v: Viewer) => RunState | null, message: string): Promise<State> {
     const s = await this.state(id);
     const v = this.as(v0, d, s.run);
@@ -656,7 +921,7 @@ export class Engine {
     return s;
   }
   /** G1 and G2 are checked against git when decided: what is on the run branch must still be what the decision is bound to. */
-  private async checkGit(s: State, d: "g1" | "g2" | "answer" | "parked") {
+  private async checkGit(s: State, d: "g1" | "g2" | "answer" | "parked" | "g3" | "rollback") {
     const r = s.run;
     if (d === "g1" && r.stage === "g1" && r.baselineVersion) {
       const gb = this.file(r.id, ARTIFACTS.goalBaseline);
@@ -664,7 +929,7 @@ export class Engine {
       if (now !== r.baselineVersion) throw new Error(`The Goal Baseline in git changed since it was bound (${r.baselineVersion}, now ${now}). G1 is refused; the Planner's baseline must be read again.`);
     }
     if (d === "g2" && r.stage === "verified" && r.reviewSha) {
-      const moved = (await git(this.o.dir, "diff", "--name-only", r.reviewSha, "HEAD")).out.trim().split(/\r?\n/).filter((f) => f && !f.startsWith(".aidlc/"));
+      const moved = (await git(this.o.dir, "diff", "--name-only", r.reviewSha, "HEAD")).out.trim().split(/\r?\n/).filter((f) => f && !isRunFile(f));
       if (moved.length) throw new Error(`The code changed after QA judged it (${moved.join(", ")}). G2 is refused; the change must go through CI and QA again.`);
     }
   }
@@ -678,7 +943,27 @@ export class Engine {
   async decideG2(id: number, v: Viewer, d: "approve" | "rework" | "reject", reason: string, sha?: string): Promise<RunState> {
     const s = await this.decide(id, "g2", v, d, reason, sha, (r, w) => decideG2(r, w, d, reason, this.o.now(), this.o.policy, sha), `G2 ${d}`);
     if (s.run.applying) await this.applyEffect(s);
-    if (s.run.stage === "merged" && this.o.pushTo) return this.pushMain(id, this.o.pushTo);
+    // Merged just now, whether the run ends there or goes on to the test server.
+    if (this.o.pushTo && s.run.log.slice(-2).some((e) => e.title === "Merged")) return this.pushMain(id, this.o.pushTo);
+    return s.run;
+  }
+  /**
+   * G3 (kontrak G3 section 2): release puts the tested version in production and checks its health; hold keeps the test
+   * server; cancel stops it and ends the run merged. An Owner or an Admin, or the developer of a solo-developer project.
+   */
+  async decideG3(id: number, v: Viewer, d: "release" | "hold" | "cancel", reason: string): Promise<RunState> {
+    const s = await this.decide(id, "g3", v, d, reason, undefined, (r, w) => decideG3(r, w, d, reason, this.o.now(), this.o.policy), `G3 ${d}`);
+    if (s.run.applying) await this.applyEffect(s);
+    return s.run;
+  }
+  /** A rollback once live: only the project's latest live run, so a newer release is never taken out unseen. */
+  async decideRollback(id: number, v: Viewer, reason: string): Promise<RunState> {
+    const live = readSlot(this.deployHome, "production");
+    if ((await this.peek(id)).stage === "live" && live?.run !== id) {
+      throw new Error(live ? `Only the latest release can be rolled back: run ${live.run} is live now.` : "The engine has no record of a release in production.");
+    }
+    const s = await this.decide(id, "rollback", v, "rollback", reason, undefined, (r, w) => decideRollback(r, w, reason, this.o.now(), this.o.policy), "rollback asked");
+    if (s.run.applying) await this.applyEffect(s);
     return s.run;
   }
   async answer(id: number, v: Viewer, answer: string): Promise<RunState> {

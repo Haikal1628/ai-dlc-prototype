@@ -33,7 +33,7 @@ describe("categories (design-system §5.8): one slot per categorical value, neve
   });
   it("AI-DLC decision kinds (Decisions page, mockup menu-lima): a hue each, never a status colour; every kind is in the map", () => {
     expect(Object.keys(CATEGORIES.decisionKind).sort()).toEqual([...DECISION_KINDS].sort());
-    expect(DECISION_KINDS.map((k) => categoryChip("decisionKind", k))).toEqual(["indigo", "violet", "brown", "pink"]);
+    expect(DECISION_KINDS.map((k) => categoryChip("decisionKind", k))).toEqual(["indigo", "violet", "teal", "brown", "pink"]);
   });
   it("within a set every value but the neutral one has a slot of its own", () => {
     for (const [domain, map] of Object.entries(CATEGORIES)) {

@@ -4,8 +4,9 @@ import path from "node:path";
 import { sh } from "./proc";
 
 /**
- * A target project's settings, read by the engine from `.aidlc/project.json` on the base branch (an agent may never
- * change it: `.aidlc/` is outside every agent's paths). `ci`: the commands CI runs, in order.
+ * A target project's settings, read by the engine from `.aidlc/project.json` on the base branch. An agent never changes
+ * them, but for the Builder's `deploy` key (`deployOnlyChange`, checked by the gate; reviewed at G2 as a high-risk path,
+ * and in effect only once merged). `ci`: the commands CI runs, in order.
  * `builderPaths`: where the Builder may write. `lockedPaths`: acceptance tests, written by the Planner before G1 and
  * never changed by an agent after. `maxDiffLines`: the largest change the gate lets through.
  */
@@ -23,6 +24,23 @@ function browserOf(x: unknown): { entry: string } | undefined {
   const e = entry.trim().replace(/\\/g, "/");
   if (path.isAbsolute(e) || e.split("/").includes("..")) throw new Error(".aidlc/project.json: browser.entry must be a file inside the project");
   return { entry: e };
+}
+
+/** The project's settings file. The one file under `.aidlc/` that is the project's own: a change to it is shown, reviewed and high risk. */
+export const PROJECT_FILE = ".aidlc/project.json";
+/** The engine's own run files (`.aidlc/runs/…`), left out of a run's code change; `.aidlc/project.json` is not one of them. */
+export const isRunFile = (file: string): boolean => file.startsWith(".aidlc/") && file !== PROJECT_FILE;
+/**
+ * The Builder may change the settings' `deploy` key only (kontrak G3 section 9, deploy set up by an ordinary request):
+ * true when both texts are JSON objects and equal but for `deploy`. CI commands, paths and limits stay the person's.
+ */
+export function deployOnlyChange(before: string, after: string): boolean {
+  let a: unknown, b: unknown;
+  try { a = JSON.parse(before); b = JSON.parse(after); } catch { return false; }
+  const obj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
+  if (!obj(a) || !obj(b)) return false;
+  const { deploy: _a, ...restA } = a, { deploy: _b, ...restB } = b;
+  return Bun.deepEquals(restA, restB, true);
 }
 
 const strs = (x: unknown): string[] => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string") : []);

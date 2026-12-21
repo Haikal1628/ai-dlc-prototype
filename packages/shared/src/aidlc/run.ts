@@ -9,6 +9,7 @@ import { ACTOR_NAMES } from "./names";
  * rework 2, replan 1); past them the run is parked and a person decides. Nothing ever approves itself (fail closed).
  */
 
+import { healthText, readinessOk, readinessText, validHealth, validReadiness, type Health, type Readiness } from "./deploy";
 import type { Evidence, QaCriterion } from "./evidence";
 import { findingList, type Finding } from "./findings";
 import { STAGES, type Stage } from "./stages";
@@ -29,17 +30,37 @@ export type Risk = "High" | "Medium" | "Low";
 export type Verdict = "PASS" | "FAIL" | "INCONCLUSIVE" | "BLOCKED";
 export const VERDICTS: readonly Verdict[] = ["PASS", "FAIL", "INCONCLUSIVE", "BLOCKED"];
 /** `gate`: the deterministic gate refused an agent's change (paths, locked tests, diff size, an agent commit). */
-export type ParkCause = "ciLimit" | "qaLimit" | "reworkRequestLimit" | "inconclusive" | "blocked" | "g1Timeout" | "gate" | "questionTimeout" | "g2Timeout" | "budget" | "changed" | "mergeConflict" | SystemStop;
+export type ParkCause = "ciLimit" | "qaLimit" | "reworkRequestLimit" | "inconclusive" | "blocked" | "g1Timeout" | "gate" | "questionTimeout" | "g2Timeout" | "budget" | "changed" | "mergeConflict" | SystemStop | DeployStop;
 /** Why the worker cannot move a run on (design ruling on WB 5, no silent skips): parked for the project Admin. */
 export type SystemStop = "repoMissing" | "liveOff" | "killSwitch";
-export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkRequestLimit", "inconclusive", "blocked", "g1Timeout", "gate", "questionTimeout", "g2Timeout", "budget", "changed", "mergeConflict", "repoMissing", "liveOff", "killSwitch"];
+/**
+ * A deploy step that cannot go on (kontrak G3 sections 4 and 8): the deploy is not ready (a setting or a deploy key
+ * missing), the test server failed its health check, or a rollback did not finish. Like a system stop it waits on the
+ * project Admin and is the system's; resume runs the deploy step again (`decideParked`).
+ */
+export type DeployStop = "deployNotReady" | "stagingUnhealthy" | "rollbackFailed";
+export const DEPLOY_STOPS: readonly ParkCause[] = ["deployNotReady", "stagingUnhealthy", "rollbackFailed"];
+export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkRequestLimit", "inconclusive", "blocked", "g1Timeout", "gate", "questionTimeout", "g2Timeout", "budget", "changed", "mergeConflict", "repoMissing", "liveOff", "killSwitch", "deployNotReady", "stagingUnhealthy", "rollbackFailed"];
 /**
  * A decision's git effect the worker still has to apply (design ruling on WB 4, Option A): create the run branch for a run
  * made outside the engine, lock the acceptance tests after G1 (on the approved Goal Baseline sha256), merge after G2 (on the
  * approved commit), and restart the run branch from the latest main after a merge conflict (PRD 0.17 section 7: the
  * run's own files kept, the change built again). Until it is applied the run says so, and no other decision is taken.
  */
-export type Effect = { kind: "start" } | { kind: "rebase" } | { kind: "lock"; version: string | null; by: string } | { kind: "merge"; sha: string | null; by: string };
+export type Effect = { kind: "start" } | { kind: "rebase" } | { kind: "lock"; version: string | null; by: string } | { kind: "merge"; sha: string | null; by: string } | DeployEffect;
+/**
+ * The deploy steps the worker runs through the engine (kontrak G3 section 3). `staging`: `ready` false, the readiness
+ * check comes first (`deployReadiness`); true, the test server starts and its health is checked (`stagingChecked`).
+ * `release`: production and its health check (`productionChecked`). `rollback`: the previous version put back, asked by
+ * a person or, `by` null, by the Orchestrator after an unhealthy release. `stopStaging`: the run's own test server stopped
+ * (a cancelled release, or a kill while it ran).
+ */
+/**
+ * The deploy's steps, each the Orchestrator's own work. `sha` is the merge commit the test server runs and the release puts
+ * in production: never main as it is later, so a run merged meanwhile is never released untested (kontrak G3 section 3).
+ */
+export type DeployEffect = { kind: "staging"; ready: boolean; sha: string | null } | { kind: "release"; by: string; sha: string | null } | { kind: "rollback"; by: string | null } | { kind: "stopStaging"; by: string };
+export const isDeployEffect = (e: Effect | null | undefined): e is DeployEffect => !!e && (e.kind === "staging" || e.kind === "release" || e.kind === "rollback" || e.kind === "stopStaging");
 /** What a BLOCKED verdict waits on. Spec, scope and a locked-test change are business calls (Owner); access and technical ones are the Approver's. */
 export type BlockedBy = "spec" | "scope" | "lockedTest" | "access" | "technical";
 export const BLOCKED_BY: readonly BlockedBy[] = ["spec", "scope", "lockedTest", "access", "technical"];
@@ -70,7 +91,7 @@ export const isSoloRun = (r: { policyVersion: string }): boolean => /\+solo(\+|$
 export const POLICY: Policy = { version: "sim-policy-2", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, lightMaxFiles: 3, lightMaxLines: 100 };
 
 /** `version`: what a person decided on (Goal Baseline version or commit, NFR-04). `directed`: a person's direction that shapes the code (out of the G2 pool). */
-export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount; findings?: Finding[]; evidence?: Evidence; criteria?: QaCriterion[] }
+export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount; findings?: Finding[]; evidence?: Evidence; criteria?: QaCriterion[]; health?: Health; readiness?: Readiness }
 /**
  * Why an agent is or is not on a run (PRD §4.5.3 point 2), as a code the web words: `fullPath`, `lightPath`, `everyRun`,
  * `uiTasks` and `noUiTasks` (tasks.md read after the System Analyst), `awaitsTasks` (not read yet), `highRiskPath` and
@@ -213,16 +234,19 @@ export function triage(title: string, text: string): Triage {
 
 /**
  * Layer 2 (PRD §5.2): after the Builder, from its diff. High-risk paths are a per-project list; this is the default:
- * auth, payments, migrations, .github/, dependency manifests and lockfiles. An entry ending in "/" is a folder anywhere in
- * the path; any other entry is a folder name or a file name (with or without its extension).
+ * auth, payments, migrations, .github/, dependency manifests and lockfiles, and the project's AI-DLC settings (their deploy
+ * commands run on the server: kontrak G3 section 9). An entry ending in "/" is a folder anywhere in the path; an entry with
+ * a "/" inside is that exact path from the repository root; any other entry is a folder name or a file name (with or without
+ * its extension).
  */
 export const DEFAULT_HIGH_RISK_PATHS: readonly string[] = [
   "auth", "payments", "migrations", ".github/", "package.json", "bun.lock", "bun.lockb", "package-lock.json", "yarn.lock", "pnpm-lock.yaml",
+  ".aidlc/project.json",
 ];
 export function touchesHighRisk(file: string, list: readonly string[]): string | null {
   const f = file.replace(/\\/g, "/"), parts = f.split("/"), name = parts.at(-1) ?? "";
   for (const e of list) {
-    if (e.endsWith("/") ? f.startsWith(e) || f.includes(`/${e}`) : parts.slice(0, -1).includes(e) || name === e || name.replace(/\.[^.]+$/, "") === e) return e;
+    if (e.endsWith("/") ? f.startsWith(e) || f.includes(`/${e}`) : e.includes("/") ? f === e : parts.slice(0, -1).includes(e) || name === e || name.replace(/\.[^.]+$/, "") === e) return e;
   }
   return null;
 }
@@ -323,8 +347,9 @@ const withTurn = <R extends RunState>(r: R, turn: Agent | null): R => (turn ? { 
 export function waitingOn(r: RunState): Role | null {
   if (r.stage === "g1" || r.stage === "needsInput") return "Owner";
   if (r.stage === "verified") return "Approver";
+  if (r.stage === "g3") return "Owner";
   if (r.stage === "parked") {
-    if (r.parkCause === "budget" || (r.parkCause && SYSTEM_STOPS.includes(r.parkCause))) return "Admin";
+    if (r.parkCause === "budget" || (r.parkCause && (SYSTEM_STOPS.includes(r.parkCause) || DEPLOY_STOPS.includes(r.parkCause)))) return "Admin";
     if (r.parkCause === "changed") return r.from === "verified" ? "Approver" : "Owner";
     if (r.parkCause === "mergeConflict") return "Approver";
     const business = r.parkCause === "g1Timeout" || r.parkCause === "questionTimeout" || (r.parkCause === "blocked" && r.blockedBy != null && OWNER_BLOCKS.includes(r.blockedBy));
@@ -332,15 +357,19 @@ export function waitingOn(r: RunState): Role | null {
   }
   return null;
 }
-export type Decision = "g1" | "g2" | "answer" | "parked";
-const GATE_STAGE: Record<Decision, Stage> = { g1: "g1", g2: "verified", answer: "needsInput", parked: "parked" };
+/** `g3`: release, hold or cancel at the test server (kontrak G3 section 2). `rollback`: put the previous version back, once live. */
+export type Decision = "g1" | "g2" | "answer" | "parked" | "g3" | "rollback";
+export const DECISIONS: readonly Decision[] = ["g1", "g2", "answer", "parked", "g3", "rollback"];
+const GATE_STAGE: Record<Decision, Stage> = { g1: "g1", g2: "verified", answer: "needsInput", parked: "parked", g3: "g3", rollback: "live" };
 const NOT_AT: Record<Decision, string> = {
   g1: "This run is not waiting for G1.",
   g2: "This run is not waiting for G2.",
   answer: "This run has no open question.",
   parked: "This run is not parked.",
+  g3: "This run is not waiting for G3.",
+  rollback: "This run is not live, so there is nothing to roll back.",
 };
-const DECIDED: Record<Decision, RegExp> = { g1: /^G1 /, g2: /^G2 /, answer: /^Question answered$/, parked: /^(Run resumed|Manual replan|Parked run closed)$/ };
+const DECIDED: Record<Decision, RegExp> = { g1: /^G1 /, g2: /^G2 /, answer: /^Question answered$/, parked: /^(Run resumed|Manual replan|Parked run closed)$/, g3: /^G3 (released|cancelled)$/, rollback: /^Roll back asked$/ };
 /** A decision taken while an earlier one's git effect is pending: refused, whatever the decision (design ruling on WB 4b). */
 export const APPLYING_PROBLEM = "A decision on this run is being applied. Wait for it to finish.";
 const hhmm = (at: number) => `${new Date(at).toISOString().slice(11, 16)} UTC`;
@@ -359,16 +388,23 @@ export type BlockCode =
   | { code: "recorded" }
   | { code: "wrongRole"; d: Decision; need: Role; have: Role }
   | { code: "requestedRun" } | { code: "decidedG1" } | { code: "directedCode" }
-  | { code: "reasonRequired" }
+  | { code: "reasonRequired"; act?: "cancel" | "rollback" }
   | { code: "baselineChanged"; version: string }
   | { code: "commitChanged"; sha: string }
   | { code: "notMember" } | { code: "cannotRequest" }
-  | { code: "needsRole"; act: Act; role: Role; escalated: boolean };
+  | { code: "needsRole"; act: Act; role: Role; escalated: boolean }
+  // A rollback on a run whose release is no longer the one in production (kontrak G3 section 3): the API reads the
+  // project's releases, which this module cannot see, and names the run that is live now.
+  | { code: "notLatestRelease"; run: number }
+  // A release refused by the project (kontrak G3 section 3), both read by the API: the kill switch is on, or another
+  // run's release or rollback is still changing production.
+  | { code: "killSwitchOn" } | { code: "productionBusy"; run: number };
 export const BLOCK_CODES = [
   "notAt", "alreadyDecided", "applying", "recorded", "wrongRole", "requestedRun", "decidedG1", "directedCode", "reasonRequired",
-  "baselineChanged", "commitChanged", "notMember", "cannotRequest", "needsRole",
+  "baselineChanged", "commitChanged", "notMember", "cannotRequest", "needsRole", "notLatestRelease",
+  "killSwitchOn", "productionBusy",
 ] as const satisfies readonly BlockCode["code"][];
-const ACT_NAME: Record<Act, string> = { g1: "G1", g2: "G2", answer: "this question", parked: "this parked run", kill: "the kill switch", request: "a request" };
+const ACT_NAME: Record<Act, string> = { g1: "G1", g2: "G2", answer: "this question", parked: "this parked run", kill: "the kill switch", request: "a request", g3: "G3", rollback: "a rollback" };
 /** The English sentence of a block code; `person` names the subject of a viewer code. */
 export function blockText(b: BlockCode, person = "This person"): string {
   switch (b.code) {
@@ -380,16 +416,22 @@ export function blockText(b: BlockCode, person = "This person"): string {
       return b.d === "g1" ? `G1 is decided by an Owner. You are viewing as ${b.have}.`
         : b.d === "answer" ? `Questions are answered by an Owner. You are viewing as ${b.have}.`
           : b.d === "g2" ? `G2 is decided by an Approver. You are viewing as ${b.have}.`
-            : `This parked run is decided by an ${b.need}. You are viewing as ${b.have}.`;
+            : b.d === "g3" ? `G3 is decided by an Owner or an Admin. You are viewing as ${b.have}.`
+              : b.d === "rollback" ? `A rollback is asked by an Owner or an Admin. You are viewing as ${b.have}.`
+                : `This parked run is decided by an ${b.need}. You are viewing as ${b.have}.`;
     case "requestedRun": return "You requested this run, so G2 must be decided by another Approver (separation of duties).";
     case "decidedG1": return "You decided G1 on this run, so G2 must be decided by someone else (separation of duties).";
     case "directedCode": return "You directed the code on this run, so G2 must be decided by someone else (separation of duties).";
-    case "reasonRequired": return "A reason is required to reject.";
+    case "reasonRequired": return b.act === "cancel" ? "A reason is required to cancel the release." : b.act === "rollback" ? "A reason is required to roll back." : "A reason is required to reject.";
     case "baselineChanged": return `The Goal Baseline changed (now ${b.version}). Read the new version, then decide.`;
     case "commitChanged": return `The commit changed (now ${b.sha}). Read the new evidence, then decide.`;
     case "notMember": return `${person} is not a member of this project.`;
     case "cannotRequest": return `${person} cannot send a request: it needs a Requester or an Owner.`;
-    case "needsRole": return `${person} cannot decide ${ACT_NAME[b.act]}: it needs an ${b.role}${b.escalated ? " or, once escalated, the project Admin" : ""}.`;
+    // G3 and a rollback are an Owner's or the project Admin's from the start (kontrak G3 section 2).
+    case "needsRole": return `${person} cannot decide ${ACT_NAME[b.act]}: it needs an ${b.role}${b.act === "g3" || b.act === "rollback" ? " or the project Admin" : b.escalated ? " or, once escalated, the project Admin" : ""}.`;
+    case "notLatestRelease": return `Only the latest release can be rolled back: run ${b.run} is live now.`;
+    case "killSwitchOn": return "The kill switch is on: nothing is released until the project Admin turns it off.";
+    case "productionBusy": return `Production is being changed by run ${b.run}: release once it has finished.`;
   }
 }
 const text = (b: BlockCode | null) => (b ? blockText(b) : null);
@@ -413,6 +455,13 @@ export function blockCode(v: Viewer, r: RunState, d: Decision, p: Policy = POLIC
     if (v.role !== "Approver" && !admin) return { code: "wrongRole", d, need: "Approver", have: v.role };
     return separationCode(v, r, p);
   }
+  if (d === "g3" || d === "rollback") {
+    // A deploy step under way (a cancel stopping the test server, a rollback): nothing else is decided until it ends.
+    if (r.applying) return { code: "applying" };
+    // An Owner or an Admin, no escalation needed; in a solo-developer project its developer too (kontrak G3 section 2).
+    if (v.role === "Owner" || v.role === "Admin" || (v.role === "Approver" && (p.soloDeveloper || isSoloRun(r)))) return null;
+    return { code: "wrongRole", d, need: "Owner", have: v.role };
+  }
   return null;
 }
 /**
@@ -431,6 +480,7 @@ export function decisionCode(v: Viewer, r: RunState, d: Decision, choice: string
   const b = blockCode(v, r, d, p);
   if (b) return b;
   if (choice === "reject" && !why(reason)) return { code: "reasonRequired" };
+  if ((choice === "cancel" || choice === "rollback") && !why(reason)) return { code: "reasonRequired", act: choice };
   if (d === "g1" && version != null && r.baselineVersion != null && version !== r.baselineVersion) return { code: "baselineChanged", version: r.baselineVersion };
   if (d === "g2" && version != null && r.reviewSha != null && version !== r.reviewSha) return { code: "commitChanged", sha: r.reviewSha.slice(0, 7) };
   return null;
@@ -484,8 +534,18 @@ const TURN_LABEL: Partial<Record<Agent, string>> = {
   TestAutomation: "QA Automation Engineer is writing the automated tests",
   Security: "Security Engineer is reviewing the change",
 };
-const APPLYING: Record<Effect["kind"], string> = { start: "creating the run branch", rebase: "restarting the run branch from main", lock: "locking the acceptance tests", merge: "merging" };
+const APPLYING: Record<Exclude<Effect["kind"], DeployEffect["kind"]>, string> = { start: "creating the run branch", rebase: "restarting the run branch from main", lock: "locking the acceptance tests", merge: "merging" };
+/** A deploy step is the Orchestrator's own work, not a decision being applied: it says what it does. */
+function deployLabel(e: DeployEffect): string {
+  switch (e.kind) {
+    case "staging": return e.ready ? "Starting the test server" : "Checking the deploy before the test server starts";
+    case "release": return "Releasing to production";
+    case "rollback": return "Rolling production back";
+    case "stopStaging": return "Stopping the test server";
+  }
+}
 export function status(r: RunState): { kind: StatusKind; label: string } {
+  if (isDeployEffect(r.applying)) return { kind: "working", label: deployLabel(r.applying) };
   if (r.applying) return { kind: "working", label: `Applying the decision: ${APPLYING[r.applying.kind]}` };
   const turn = r.turn && turnOf(r) === r.turn ? TURN_LABEL[r.turn] : undefined;
   if (turn) return { kind: "working", label: turn };
@@ -500,12 +560,18 @@ export function status(r: RunState): { kind: StatusKind; label: string } {
     case "verified": return { kind: "waiting", label: r.escalated ? "Waiting for an Admin (G2), escalated" : "Waiting for an Admin (G2)" };
     case "parked": return { kind: "parked", label: "Parked" };
     case "merged": return { kind: "done", label: "Merged" };
+    case "staging": return { kind: "working", label: "Starting the test server" };
+    case "g3": return { kind: "waiting", label: "Waiting for a Product Owner or an Admin (G3)" };
+    case "releasing": return { kind: "working", label: "Releasing to production" };
+    case "live": return { kind: "done", label: "Live" };
+    // Production is back on the previous version: the release did not stay, so the run reads as stopped, not done.
+    case "rolledBack": return { kind: "rejected", label: "Rolled back" };
     case "rejected": return { kind: "rejected", label: r.closed ? "Closed" : "Rejected" };
     case "killed": return { kind: "rejected", label: "Stopped by kill switch" };
   }
 }
 
-export type StepKey = "request" | "triage" | "planning" | "g1" | "building" | "ci" | "qa" | "verified" | "g2" | "merge";
+export type StepKey = "request" | "triage" | "planning" | "g1" | "building" | "ci" | "qa" | "verified" | "g2" | "merge" | "staging" | "g3" | "live";
 export type StepState = "done" | "current" | "todo" | "skipped" | "stopped";
 export interface Step { key: StepKey; label: string; actor: Actor; state: StepState; count?: string }
 const STEP_DEFS: readonly [StepKey, string, Actor][] = [
@@ -513,16 +579,27 @@ const STEP_DEFS: readonly [StepKey, string, Actor][] = [
   ["building", ACTOR_NAMES.Builder.en, "Builder"], ["ci", "CI", "CI"], ["qa", ACTOR_NAMES.QA.en, "QA"], ["verified", "Verified PR", "Orchestrator"],
   ["g2", "G2", "Approver"], ["merge", "Merge", "Orchestrator"],
 ];
-const STEP_AT: Partial<Record<Stage, number>> = { intake: 1, triage: 1, planning: 2, g1: 3, building: 4, ci: 5, qa: 6, verified: 8, merged: 10 };
+/** Test server, G3 and Live (kontrak G3 section 1), shown only for a run that went into the deploy. */
+const DEPLOY_STEP_DEFS: readonly [StepKey, string, Actor][] = [["staging", "Test server", "Orchestrator"], ["g3", "G3", "Owner"], ["live", "Live", "Orchestrator"]];
+const STEP_AT: Partial<Record<Stage, number>> = { intake: 1, triage: 1, planning: 2, g1: 3, building: 4, ci: 5, qa: 6, verified: 8, merged: 10, staging: 10, g3: 11, releasing: 12, live: 13, rolledBack: 12 };
+export const DEPLOY_STAGES: readonly Stage[] = ["staging", "g3", "releasing", "live", "rolledBack"];
+/** The run went into the deploy: it is in a deploy stage, stopped in one, or its log has the readiness check (a cancelled release). */
+export const inDeploy = (r: RunState): boolean =>
+  DEPLOY_STAGES.includes(r.stage) || (r.from != null && DEPLOY_STAGES.includes(r.from)) || r.log.some((e) => e.title === "Deploy readiness checked");
 /** The stepper of §12.5: every step with its state and limit counter; the light path shows Planner and G1 as skipped. */
 export function steps(r: RunState, p: Policy = POLICY): Step[] {
-  const stopped = r.stage === "parked" || r.stage === "rejected" || r.stage === "killed";
-  const here = r.stage === "needsInput" ? r.resume : stopped ? r.from : r.stage;
-  const at = (here && STEP_AT[here]) ?? 0;
+  const deploy = inDeploy(r);
+  // Rolled back: production stopped at Live. A cancelled release (merged after the readiness check): stopped at G3.
+  const cancelled = deploy && r.stage === "merged";
+  const stopped = r.stage === "parked" || r.stage === "rejected" || r.stage === "killed" || r.stage === "rolledBack" || cancelled;
+  const here = r.stage === "needsInput" ? r.resume : r.stage === "rolledBack" ? "rolledBack" : cancelled ? "g3" : stopped ? r.from : r.stage;
+  // Stopped while live (a rollback that did not finish): at the Live step, not past it.
+  const at = stopped && here === "live" ? 12 : (here && STEP_AT[here]) ?? 0;
   const light = r.triage?.path === "light";
   const l = limits(r, p);
-  return STEP_DEFS.map(([key, label, actor], i) => {
+  return [...STEP_DEFS, ...(deploy ? DEPLOY_STEP_DEFS : [])].map(([key, label, actor], i) => {
     let state: StepState = i < at ? "done" : i === at ? (stopped ? "stopped" : "current") : "todo";
+    if (cancelled && key === "live") state = "skipped";
     if (light && (key === "planning" || key === "g1")) state = "skipped";
     const count = key === "ci" ? `CI ${l.ci.used}/${l.ci.max}` : key === "building" ? `Rework ${l.rework.used}/${l.rework.max}`
       : key === "planning" && !light ? `Replan ${l.replan.used}/${l.replan.max}` : undefined;
@@ -571,11 +648,14 @@ const WHAT: Record<ParkCause, string> = {
   repoMissing: "Repository not found.",
   liveOff: "Live mode is not available on this server. An Admin can turn on live mode.",
   killSwitch: "The project's kill switch is on.",
+  deployNotReady: "The deploy is not ready: a deploy setting or a deploy key is missing.",
+  stagingUnhealthy: "The test server did not pass its health check.",
+  rollbackFailed: "The rollback did not finish.",
 };
 const TIMEOUTS: readonly ParkCause[] = ["g1Timeout", "questionTimeout", "g2Timeout"];
 function causedBy(r: RunState): CausedBy {
   if (r.parkCause && TIMEOUTS.includes(r.parkCause)) return "person";
-  if (r.parkCause === "budget" || r.parkCause === "changed" || r.parkCause === "mergeConflict" || SYSTEM_STOPS.includes(r.parkCause!)) return "system";
+  if (r.parkCause === "budget" || r.parkCause === "changed" || r.parkCause === "mergeConflict" || SYSTEM_STOPS.includes(r.parkCause!) || DEPLOY_STOPS.includes(r.parkCause!)) return "system";
   if (r.parkCause === "blocked") return r.blockedBy === "access" ? "external" : r.blockedBy === "technical" ? "agent" : "person";
   return "agent";
 }
@@ -584,7 +664,7 @@ export type AttemptsCode =
   | { kind: "ci"; used: number; max: number; total: number }
   | { kind: "qa"; reworks: number; rework: number; replans: number; replan: number }
   | { kind: "reworkRequest"; reworks: number; rework: number }
-  | { kind: "gate" | "budget" | "changed" | "mergeConflict" | "systemStop" | "timeout" }
+  | { kind: "gate" | "budget" | "changed" | "mergeConflict" | "systemStop" | "timeout" | "deploy" }
   | { kind: "default"; reworks: number; rework: number; ci: number; ciMax: number };
 /**
  * The failure card as a code (design ruling on W1): the web words it in the viewer's language; `failureCard` gives the
@@ -598,6 +678,7 @@ function attemptsCode(r: RunState, p: Policy): AttemptsCode {
     case "reworkRequestLimit": return { kind: "reworkRequest", reworks: r.reworks, rework: p.rework };
     case "gate": case "budget": case "changed": case "mergeConflict": return { kind: r.parkCause };
     case "repoMissing": case "liveOff": case "killSwitch": return { kind: "systemStop" };
+    case "deployNotReady": case "stagingUnhealthy": case "rollbackFailed": return { kind: "deploy" };
     case "g1Timeout": case "questionTimeout": case "g2Timeout": return { kind: "timeout" };
     default: return { kind: "default", reworks: r.reworks, rework: p.rework, ci: r.ci, ciMax: p.ci };
   }
@@ -618,20 +699,31 @@ function attemptsText(a: AttemptsCode): string {
     case "mergeConflict": return "A clash is never resolved on its own; main stays as it was until a person decides.";
     case "systemStop": return "No agent works on this run until the project Admin resumes it.";
     case "timeout": return "Escalated to the project Admin after one SLA, parked after the second.";
+    case "deploy": return "A deploy step is never retried on its own; the project Admin runs it again once the cause is fixed.";
     case "default": return `Reworks ${a.reworks} of ${a.rework} (${left(a.reworks, a.rework)}); CI ${a.ci} of ${a.ciMax}.`;
   }
 }
+/** What a stop means for the app: before the merge nothing changed; at a deploy step the change is in main already. */
+export type ImpactCode = "notMerged" | "notReleased" | "rollbackUnfinished";
+export function impactCode(cause: ParkCause): ImpactCode {
+  return cause === "rollbackFailed" ? "rollbackUnfinished" : DEPLOY_STOPS.includes(cause) ? "notReleased" : "notMerged";
+}
+const IMPACT_TEXT: Record<ImpactCode, string> = {
+  notMerged: "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+  notReleased: "The change is in main. Production is not touched, and nothing is released until a person decides.",
+  rollbackUnfinished: "Production may still run the new version. Check it now; nothing else happens until a person decides.",
+};
 export function failureCard(r: RunState, why: string, p: Policy = POLICY): FailureCard | null {
   const c = failureCode(r, p);
   if (!c) return null;
   const gate = c.cause === "gate" ? [...r.log].reverse().find((e) => e.title === "Gate failed")?.text : undefined;
   const who = c.by === "Owner" ? "An Owner" : c.by === "Admin" ? "The project Admin" : "An Approver";
-  const options = c.full ? "resume with the limits reset, replan, or close the run" : "resume with the limits reset, or close the run";
+  const options = DEPLOY_STOPS.includes(c.cause) ? "run the deploy step again, or close the run" : c.full ? "resume with the limits reset, replan, or close the run" : "resume with the limits reset, or close the run";
   return {
     what: WHAT[c.cause],
     cause: gate ? `${why} ${gate}` : TIMEOUTS.includes(c.cause) ? `Decision not made in time. ${why}` : why,
     causedBy: c.causedBy,
-    impact: "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+    impact: IMPACT_TEXT[impactCode(c.cause)],
     attempts: attemptsText(c.attempts),
     next: `${who} decides${c.escalated ? " (or, once escalated, the project Admin)" : ""}: ${options}.`,
   };
@@ -872,7 +964,11 @@ const STOP_TITLE: Record<SystemStop, string> = { repoMissing: "Repository not fo
  */
 export function systemStop<R extends RunState>(r: R, cause: SystemStop, reason: string, at: number): R {
   if (r.stage === "parked" || ENDED.includes(r.stage)) return r;
-  return park(add(r, ev("Orchestrator", STOP_TITLE[cause], reason, at)), cause, at, reason);
+  // A deploy step under way is never cut off half done (a release, a rollback, a stop, a test server starting); one
+  // only waiting for its readiness check stops before anything starts, and its resume checks again (decideParked).
+  const waiting = r.applying?.kind === "staging" && !r.applying.ready;
+  if (isDeployEffect(r.applying) && !waiting) return r;
+  return park(add(waiting ? { ...r, applying: null } : r, ev("Orchestrator", STOP_TITLE[cause], reason, at)), cause, at, reason);
 }
 export function gateFailed<R extends RunState>(r: R, reason: string, at: number, m?: Meter, by?: Agent): R {
   if (!WORKING.includes(r.stage)) return r;
@@ -958,12 +1054,28 @@ export function decideG2<R extends RunState>(r: R, v: Viewer, d: "approve" | "re
   return enter({ ...r, from: r.stage }, "rejected", at, { ...decided(v, r, "g2", "G2 rejected", `Every agent stops.${said(reason)}`, at), ...on });
 }
 
-const ENDED: readonly Stage[] = ["merged", "rejected", "killed"];
-/** The kill switch (FR-UI-13): an Admin stops a run that has not ended. A killed run never resumes. */
+const ENDED: readonly Stage[] = ["merged", "live", "rolledBack", "rejected", "killed"];
+export const ENDED_STAGES = ENDED;
+/** Nothing more happens on its own: an ended stage with no step pending (a live run being rolled back has not ended). */
+export const isEnded = (r: RunState): boolean => ENDED.includes(r.stage) && !r.applying;
+/**
+ * The kill switch (FR-UI-13): an Admin stops a run that has not ended. A killed run never resumes. A run at the test
+ * server has its test server stopped (`stopStaging`); a release under way is never cut off half done, so it is refused.
+ */
 export function kill<R extends RunState>(r: R, v: Viewer, reason: string, at: number): R | null {
-  if (v.role !== "Admin" || ENDED.includes(r.stage)) return null;
-  return enter({ ...r, from: r.stage }, "killed", at, human(v, "Kill switch", `Every agent of this run stops.${said(reason)}`, at));
+  if (v.role !== "Admin" || ENDED.includes(r.stage) || r.stage === "releasing" || r.applying?.kind === "release" || r.applying?.kind === "rollback") return null;
+  const server = atTestServer(r);
+  // A killed run applies nothing: a decision's pending git effect is dropped, so `isEnded` holds once the test server is
+  // stopped (the engine and the worker read it; before, a killed run could keep a pending merge).
+  return enter({ ...r, applying: null, ...stopServer(r, v), from: r.stage }, "killed", at, human(v, "Kill switch", `Every agent of this run stops.${server ? " The test server is stopped next." : ""}${said(reason)}`, at));
 }
+/** The run may have its test server running: at the test server or G3, or parked from there. */
+const atTestServer = (r: RunState): boolean => {
+  const where = r.stage === "parked" ? r.from : r.stage;
+  return where === "staging" || where === "g3";
+};
+/** Ending a run that may have a test server running leaves `stopStaging` for the worker, so no test server is left behind. */
+const stopServer = (r: RunState, v: Viewer): Partial<RunState> => (atTestServer(r) ? { applying: { kind: "stopStaging", by: v.person } } : {});
 
 /**
  * A human review (PRD §11.1): an Approver labels the change after QA judged it. It is the human label False PASS QA and the
@@ -980,14 +1092,33 @@ export function humanReview<R extends RunState>(r: R, v: Viewer, o: { label: Rev
 // ---------------------------------------------------------------- decisions' git effects (Option A)
 
 const short = (sha: string) => sha.slice(0, 7);
-/** The worker applied the pending effect: its own Orchestrator event with the commit; a merge ends the run as merged. */
-export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"]; sha: string }, at: number): R {
-  if (r.applying?.kind !== e.kind) return r;
+/**
+ * The worker applied the pending effect: its own Orchestrator event with the commit. A merge ends the run as merged, or,
+ * `deploy` true (the project has deploy settings on main), goes on to the test server with the readiness check first;
+ * `deploy` false says the project has none. A rollback ends the run rolled back to `sha`; a stopped test server after a
+ * cancel ends it merged. The readiness, test server and release steps report through their own functions below.
+ */
+export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"]; sha: string }, at: number, o: { deploy?: boolean } = {}): R {
+  if (r.applying?.kind !== e.kind || e.kind === "staging" || e.kind === "release") return r;
   const done = { ...r, applying: null };
   if (e.kind === "start") return add(done, ev("Orchestrator", "Run branch created", `aidlc/run-${r.id} from main at ${short(e.sha)}.`, at));
   if (e.kind === "rebase") return add(done, ev("Orchestrator", "Run branch restarted from main", `aidlc/run-${r.id} from main at ${short(e.sha)}; the run's own files kept.`, at));
   if (e.kind === "lock") return add(done, ev("Orchestrator", "Acceptance tests locked", `Locked at ${short(e.sha)}.`, at));
-  return enter(done, "merged", at, ev("Orchestrator", "Merged", `Merged into main as ${short(e.sha)}.`, at));
+  if (e.kind === "rollback") {
+    // A project's own rollback command may not name the commit it put back: then the words say so, and no version is kept.
+    const back = e.sha ? ev("Orchestrator", "Rolled back", `Rolled back to ${short(e.sha)}.`, at, { version: e.sha }) : ev("Orchestrator", "Rolled back", "Rolled back to the previous version.", at);
+    return enter({ ...done, parkCause: null, from: null }, "rolledBack", at, back);
+  }
+  if (e.kind === "stopStaging") {
+    if (r.stage === "g3") return enter(done, "merged", at, ev("Orchestrator", "Release cancelled", "The code stays in main; the test server is stopped.", at));
+    return add(done, ev("Orchestrator", "Test server stopped", "The test server of this run is stopped.", at));
+  }
+  const merged = ev("Orchestrator", "Merged", `Merged into main as ${short(e.sha)}.`, at);
+  if (o.deploy === true) {
+    return enter({ ...done, applying: { kind: "staging", ready: false, sha: e.sha || null } }, "staging", at, { ...merged, ...(e.sha ? { version: e.sha } : {}) });
+  }
+  if (o.deploy === false) return enter(done, "merged", at, merged, ev("Orchestrator", "No deploy set up", "This project has no deploy set up. The run ends at the merge.", at));
+  return enter(done, "merged", at, merged);
 }
 /**
  * Git no longer matches what was approved: the decision stays in the log, marked not applied, and the run parks for the
@@ -996,7 +1127,7 @@ export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"
  */
 export function effectRefused<R extends RunState>(r: R, what: string, at: number, o: { baselineVersion?: string } = {}): R {
   const a = r.applying;
-  if (!a || a.kind === "start" || a.kind === "rebase") return r;
+  if (!a || (a.kind !== "lock" && a.kind !== "merge")) return r;
   const gate = a.kind === "lock" ? "G1" : "G2";
   const base: R = { ...r, applying: null, ...(o.baselineVersion ? { baselineVersion: o.baselineVersion } : {}) };
   const noted = add(base, ev("Orchestrator", `${gate} approval not applied`, `${a.by} approved ${gate}; git no longer matches it. ${what}`, at));
@@ -1017,12 +1148,21 @@ export function mergeConflicted<R extends RunState>(r: R, files: readonly string
 }
 
 /** Where `resume` sends a parked run back to, by what parked it. */
-const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "building", reworkRequestLimit: "building", inconclusive: "qa", blocked: "building", g1Timeout: "g1", gate: "building", questionTimeout: "needsInput", g2Timeout: "verified", budget: "building", changed: "g1", mergeConflict: "building", repoMissing: "building", liveOff: "building", killSwitch: "building" };
+const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "building", reworkRequestLimit: "building", inconclusive: "qa", blocked: "building", g1Timeout: "g1", gate: "building", questionTimeout: "needsInput", g2Timeout: "verified", budget: "building", changed: "g1", mergeConflict: "building", repoMissing: "building", liveOff: "building", killSwitch: "building", deployNotReady: "staging", stagingUnhealthy: "staging", rollbackFailed: "live" };
 /** A person acts on a parked run (FR-UI-09): resume with fresh limits, replan (full path), or close. Totals and the log keep every attempt. */
 export function decideParked<R extends RunState>(r: R, v: Viewer, d: "resume" | "replan" | "close", reason: string, at: number): R | null {
   if (!r.parkCause || blockReason(v, r, "parked")) return null;
+  if (DEPLOY_STOPS.includes(r.parkCause)) return deployParked(r, v, d, reason, at);
+  if (d !== "close" && r.from && DEPLOY_STAGES.includes(r.from)) {
+    if (d === "replan") return null;
+    const again: Partial<RunState> = r.from === "staging" ? { applying: { kind: "staging", ready: false, sha: deploySha(r) } } : {};
+    return enter({ ...r, ...again, parkCause: null, from: null, escalated: false }, r.from, at, human(v, "Run resumed", `The run goes on where it stopped.${said(reason)}`, at));
+  }
   // A closed run applies nothing: a pending effect (an approved merge that could not run) is dropped with it.
-  if (d === "close") return enter({ ...r, closed: true, applying: null }, "rejected", at, human(v, "Parked run closed", `Closed without a merge.${said(reason)}`, at));
+  if (d === "close") {
+    const text = r.from && DEPLOY_STAGES.includes(r.from) ? "Closed without a release. The change stays in main." : "Closed without a merge.";
+    return enter({ ...r, closed: true, applying: null, ...stopServer(r, v) }, "rejected", at, human(v, "Parked run closed", `${text}${said(reason)}`, at));
+  }
   const fresh: R = { ...r, ci: 0, reworks: 0, replans: 0, escalated: false, parkCause: null, blockedBy: null, from: null, verdict: null };
   // After a merge conflict both ways go on from the latest main (PRD 0.17 section 7): the worker restarts the branch first.
   const rebase: Partial<RunState> = r.parkCause === "mergeConflict" ? { applying: { kind: "rebase" }, reviewSha: null } : {};
@@ -1037,4 +1177,111 @@ export function decideParked<R extends RunState>(r: R, v: Viewer, d: "resume" | 
   // Planner, Business Analyst or Solution Architect parks with RESUME "building", which would skip G1).
   const back: Stage = r.from === "planning" && by === "building" ? "planning" : by;
   return enter({ ...fresh, ...rebase, ...(r.turn && back !== r.from ? { turn: null } : {}) }, back, at, human(v, "Run resumed", `Limits reset by a person.${said(reason)}`, at));
+}
+/**
+ * A stopped deploy step (kontrak G3 sections 4 and 8): resume runs it again, the readiness check first for the test
+ * server, the rollback again for a rollback; the change is in main, so there is no replan and the agents' limits stay.
+ * Close ends the run without a release (the code stays in main).
+ */
+function deployParked<R extends RunState>(r: R, v: Viewer, d: "resume" | "replan" | "close", reason: string, at: number): R | null {
+  if (d === "replan") return null;
+  const rollback = r.parkCause === "rollbackFailed";
+  if (d === "close") {
+    return enter({ ...r, closed: true, applying: null, ...stopServer(r, v) }, "rejected", at, human(v, "Parked run closed",
+      rollback ? `Closed with the rollback unfinished: check production.${said(reason)}` : `Closed without a release. The change stays in main.${said(reason)}`, at));
+  }
+  const again: Effect = rollback ? { kind: "rollback", by: v.person } : { kind: "staging", ready: false, sha: deploySha(r) };
+  const back: Stage = rollback ? (r.from === "releasing" ? "releasing" : "live") : "staging";
+  return enter({ ...r, parkCause: null, from: null, escalated: false, applying: again }, back, at,
+    human(v, "Run resumed", `${rollback ? "The rollback runs again." : "The deploy check and the test server run again."}${said(reason)}`, at));
+}
+
+// ---------------------------------------------------------------- deploy, G3 and rollback (kontrak G3)
+
+/** The merge commit this run deploys: the version on its last "Merged" event (written only for a run that deploys). */
+export const deploySha = (r: RunState): string | null => [...r.log].reverse().find((e) => e.title === "Merged")?.version ?? null;
+/** A health report that does not hold together (ok without a 2xx, a test server off 127.0.0.1): never taken as healthy. */
+const UNREADABLE = "The health check result could not be read, so it counts as not healthy.";
+const WAITING_G3 = (at: number) => ev("Orchestrator", "Waiting for G3", "A Product Owner or an Admin opens the test server, then releases, holds or cancels. Nothing is released by itself.", at);
+/**
+ * The readiness check (section 8), before the test server starts: the settings parse and every deploy key named is set.
+ * Ready: the test server starts next. Not ready: the run parks for the Admin, the test server is not started and
+ * production is not touched.
+ */
+export function deployReadiness<R extends RunState>(r: R, reported: Readiness, at: number): R {
+  if (!only(r, "staging") || r.applying?.kind !== "staging" || r.applying.ready) return r;
+  // A report that does not hold together is never taken as ready (fail closed).
+  const readiness = validReadiness(reported) ?? { config: false, secrets: [], problem: "The readiness check could not be read" };
+  const text = readinessText(readiness);
+  const checked = add(r, ev("Orchestrator", "Deploy readiness checked", text, at, { readiness }));
+  if (readinessOk(readiness)) return { ...checked, applying: { ...r.applying, ready: true } };
+  return park({ ...checked, applying: null }, "deployNotReady", at, `${text} The test server was not started.`);
+}
+/** The test server's health check: healthy waits for G3; not healthy parks for the Admin (the engine stops what it started). */
+export function stagingChecked<R extends RunState>(r: R, reported: Health, at: number): R {
+  if (!only(r, "staging") || r.applying?.kind !== "staging" || !r.applying.ready || reported.target !== "staging") return r;
+  // A check that does not hold together (ok without a 2xx, an address off 127.0.0.1) counts as not healthy.
+  const health = validHealth(reported), sha = r.applying.sha;
+  if (!health) return park(add({ ...r, applying: null }, ev("Orchestrator", "Test server not healthy", UNREADABLE, at)), "stagingUnhealthy", at, `${UNREADABLE} Production is not touched.`);
+  const e = ev("Orchestrator", health.ok ? "Test server healthy" : "Test server not healthy", healthText(health), at, { health, ...(sha ? { version: sha } : {}) });
+  if (health.ok) return enter({ ...r, applying: null }, "g3", at, e, WAITING_G3(at));
+  return park(add({ ...r, applying: null }, e), "stagingUnhealthy", at, `${healthText(health)} Production is not touched.`);
+}
+/**
+ * G3 (section 2): release (production next), hold (the run waits, the test server keeps running) or cancel (a reason is
+ * required; the test server is stopped and the run ends merged). Never timed out, never released by itself.
+ */
+export function decideG3<R extends RunState>(r: R, v: Viewer, d: "release" | "hold" | "cancel", reason: string, at: number, p: Policy = POLICY): R | null {
+  if (decisionProblem(v, r, "g3", d, reason, undefined, p)) return null;
+  if (d === "release") {
+    return enter({ ...r, applying: { kind: "release", by: v.person, sha: deploySha(r) } }, "releasing", at,
+      human(v, "G3 released", `Test server checked. Production is updated next, then its health is checked.${said(reason)}`, at));
+  }
+  if (d === "hold") return add(r, human(v, "G3 held", `The release waits; the test server keeps running.${said(reason)}`, at));
+  return add({ ...r, applying: { kind: "stopStaging", by: v.person } }, human(v, "G3 cancelled", `Nothing is released. The test server is stopped next; the code stays in main.${said(reason)}`, at));
+}
+/** Production's health check after the release: healthy is live; not healthy puts the previous version back at once. */
+export function productionChecked<R extends RunState>(r: R, reported: Health, at: number): R {
+  if (!only(r, "releasing") || r.applying?.kind !== "release" || reported.target !== "production") return r;
+  const health = validHealth(reported), sha = r.applying.sha;
+  const e = health ? ev("Orchestrator", health.ok ? "Production healthy" : "Production not healthy", healthText(health), at, { health }) : ev("Orchestrator", "Production not healthy", UNREADABLE, at);
+  if (health?.ok) {
+    return enter({ ...r, applying: null }, "live", at, e, ev("Orchestrator", "Live", `The release is live${sha ? ` at ${short(sha)}` : ""}. A Product Owner or an Admin may still roll it back.`, at, sha ? { version: sha } : {}));
+  }
+  return add({ ...r, applying: { kind: "rollback", by: null } }, e, ev("Orchestrator", "Rolling back", "Production is not healthy after the release; the previous version is put back next.", at));
+}
+/** A person asks for a rollback once live (a reason is required): the previous version is put back next. */
+export function decideRollback<R extends RunState>(r: R, v: Viewer, reason: string, at: number, p: Policy = POLICY): R | null {
+  if (decisionProblem(v, r, "rollback", "rollback", reason, undefined, p)) return null;
+  return add({ ...r, applying: { kind: "rollback", by: v.person } }, human(v, "Roll back asked", `The previous version is put back next.${said(reason)}`, at));
+}
+/**
+ * A deploy command failed before any health check (it exited non-zero, or timed out): the test server did not start (the
+ * run parks for the Admin, production untouched), the release failed (the previous version goes back at once), the
+ * rollback did not finish (`rollbackFailed`), or the test server did not stop (the run ends anyway, the log says so).
+ */
+export function deployCommandFailed<R extends RunState>(r: R, why: string, at: number): R {
+  const a = r.applying, reason = why.trim().slice(0, 300);
+  if (a?.kind === "staging" && a.ready && r.stage === "staging") {
+    const text = reason || "The test server's start command failed.";
+    return park(add({ ...r, applying: null }, ev("Orchestrator", "Test server did not start", text, at)), "stagingUnhealthy", at, `${text} Production is not touched.`);
+  }
+  if (a?.kind === "release" && r.stage === "releasing") {
+    return add({ ...r, applying: { kind: "rollback", by: null } }, ev("Orchestrator", "Release failed", reason || "The release command failed.", at),
+      ev("Orchestrator", "Rolling back", "The release did not finish; the previous version is put back next.", at));
+  }
+  if (a?.kind === "rollback") return rollbackFailed(r, reason, at);
+  if (a?.kind === "stopStaging") {
+    // Never stuck on a stop: the run goes on to its end, and the log says the server may still be running.
+    const e = ev("Orchestrator", "Test server did not stop", `${reason || "The test server's stop command failed."} It may still be running: stop it by hand.`, at);
+    if (r.stage === "g3") return enter({ ...r, applying: null }, "merged", at, e, ev("Orchestrator", "Release cancelled", "The code stays in main. The test server may still be running.", at));
+    return add({ ...r, applying: null }, e);
+  }
+  return r;
+}
+/** The rollback did not finish: the run parks for the Admin; production may still run the new version. */
+export function rollbackFailed<R extends RunState>(r: R, why: string, at: number): R {
+  if (r.applying?.kind !== "rollback") return r;
+  const reason = why.trim() || "The rollback command failed.";
+  return park(add({ ...r, applying: null }, ev("Orchestrator", "Rollback failed", reason, at)), "rollbackFailed", at, `${reason} Production may still run the new version.`);
 }
