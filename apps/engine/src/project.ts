@@ -63,9 +63,9 @@ export async function readProject(dir: string): Promise<ProjectConfig> {
 }
 
 /**
- * The engine's policy for a project: POLICY, plus `soloDeveloper` when `.aidlc/project.json` on `main` sets it to true
- * (one developer requests, decides G1 and approves at G2; owner's ruling, 2026-12-17). Read from `main`, never from the
- * working copy, so a run branch cannot switch it on. The version says so, and every run records it.
+ * The engine's policy for a project: POLICY. `soloDeveloper` in `.aidlc/project.json` is still read as an accepted no-op
+ * (PRD 0.78, kontrak-agent-0.79 section 1: the requester decides their own request in every project), so an old settings
+ * file still loads; it changes neither the rules nor the policy version a run records.
  */
 export async function projectPolicy(dir: string): Promise<Policy> {
   if (!existsSync(dir)) return POLICY;
@@ -73,7 +73,8 @@ export async function projectPolicy(dir: string): Promise<Policy> {
   if (r.exit !== 0) return POLICY;
   try {
     const raw = JSON.parse(r.out) as Record<string, unknown>;
-    return raw.soloDeveloper === true ? { ...POLICY, version: `${POLICY.version}+solo`, soloDeveloper: true } : POLICY;
+    void raw.soloDeveloper; // accepted, ignored
+    return POLICY;
   } catch {
     return POLICY;
   }

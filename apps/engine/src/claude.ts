@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
 import { SEVERITIES, type Agent, type Question, type Severity } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, Finding, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
 import { scrubbedEnv, sh, type Ran } from "./proc";
@@ -48,7 +49,7 @@ const ACTOR: Record<Role, Agent> = {
  */
 export const LIMITS: Record<Role, { turns: number; minutes: number }> = {
   planner: { turns: 30, minutes: 10 },
-  builder: { turns: 40, minutes: 15 },
+  builder: { turns: 40, minutes: 20 }, // PRD 0.98 section 7 (pesanan A3): from 15 minutes
   qa: { turns: 20, minutes: 10 },
   analyst: { turns: 10, minutes: 5 },
   architect: { turns: 20, minutes: 8 },
@@ -99,6 +100,9 @@ export function parseSecurity(x: unknown): SecurityFinding[] | null {
   }
   return out;
 }
+
+/** The terminal's model (PRD 0.89, pesanan A1): the shared AGENT_MODEL, as the web worker; `--model` names another. */
+export const cliModel = (opt: { model?: string }): string => opt.model || AGENT_MODEL;
 
 export interface ClaudeOptions {
   runner: Runner;

@@ -3,7 +3,8 @@ import { newRun } from "@starterkit/shared/aidlc/run";
 import type { AgentInput } from "../src/agents";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { claudeAgents, cliPath, effortFor, type Runner } from "../src/claude";
+import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
+import { claudeAgents, cliModel, cliPath, effortFor, LIMITS, type Runner } from "../src/claude";
 import { SCRATCH, track } from "./helpers";
 import { SYSTEM, taskPrompt } from "../src/prompts";
 import { parseQa } from "../src/qa-schema";
@@ -321,5 +322,19 @@ describe("departures from the plan (fake runner, no CLI call)", () => {
     expect(designDiffers("# Design\n\n## Theme\n")).toBeNull();
     expect(designDiffers("## Differs from the plan\n\n## Next\n")).toBeNull();
     expect(designDiffers("# Design\r\n\r\n## Differs from the plan\r\n\r\nLast part.\r\n")).toBe("Last part.");
+  });
+});
+
+describe("the terminal's defaults (pesanan A1, A3)", () => {
+  test("the model is the shared AGENT_MODEL (Opus 5.5) unless --model names another", () => {
+    expect(AGENT_MODEL).toBe("claude-opus-5-5");
+    expect(cliModel({})).toBe(AGENT_MODEL);
+    expect(cliModel({ model: "" })).toBe(AGENT_MODEL);
+    expect(cliModel({ model: "sonnet" })).toBe("sonnet");
+  });
+  test("the Software Engineer gets 40 turns and 20 minutes a call (PRD 0.98 section 7); the others keep theirs", () => {
+    expect(LIMITS.builder).toEqual({ turns: 40, minutes: 20 });
+    expect(LIMITS.planner).toEqual({ turns: 30, minutes: 10 });
+    expect(LIMITS.qa).toEqual({ turns: 20, minutes: 10 });
   });
 });

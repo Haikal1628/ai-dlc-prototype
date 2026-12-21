@@ -3,7 +3,8 @@
  *
  *   bun apps/engine/src/cli.ts <command> [args] --project <dir> [--home <dir>] [--as Name:Role] [--reason text]
  *
- * Every person's command says who acts (`--as Rina:Owner`); the engine enforces roles and separation of duties.
+ * Every person's command says who acts (`--as Rina:Owner`); the engine enforces who may decide (PRD 0.78: the requester,
+ * a Product Owner or an Admin; no separation of duties).
  * Exit 0 = done, 1 = refused (the reason is printed), 2 = wrong usage.
  */
 import { computeMetrics, HUMAN_WAIT_LABEL, type Metrics } from "@starterkit/shared/aidlc/metrics";
@@ -34,11 +35,11 @@ Commands:
   submit --title <t> --text <x>            open a run (an Owner)
   advance <id>                             run agent and system steps until a person is needed
   show <id>                                status, steps and limits
-  g1 <id> approve|change|reject            decide G1 (an Owner)
-  g2 <id> approve|rework|reject            decide G2 (an Approver who did not request the run)
-  g3 <id> release|hold|cancel              decide G3 (an Owner or an Admin): release the version on the test server,
+  g1 <id> approve|change|reject            decide G1 (the requester, a Product Owner or an Admin)
+  g2 <id> approve|rework|reject            decide G2 (the requester, a Product Owner or an Admin)
+  g3 <id> release|hold|cancel              decide G3 (the requester, a Product Owner or an Admin): release the version on the test server,
                                            keep the test server, or cancel the release (the change stays in main)
-  rollback <id> --reason <why>             put the version before back in production (an Owner or an Admin; latest live run)
+  rollback <id> --reason <why>             put the version before back in production (the requester, a Product Owner or an Admin; latest live run)
   answer <id> <option>                     answer a blocking question (an Owner)
   parked <id> resume|replan|close          act on a parked run
   kill                                     stop every active run (an Admin)

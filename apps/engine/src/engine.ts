@@ -58,7 +58,7 @@ export interface EngineOptions {
   ids?: () => Promise<number>;
   /**
    * Members and their roles (PRD §4.3). With it, a person's role comes from the project, not from what the caller claims,
-   * and the project must have one Owner and two Approvers. Without it (tests, demos) the caller's viewer is trusted.
+   * and the project must pass `projectProblem` (members.ts). Without it (tests, demos) the caller's viewer is trusted.
    */
   project?: Project;
   /**
@@ -949,7 +949,7 @@ export class Engine {
   }
   /**
    * G3 (kontrak G3 section 2): release puts the tested version in production and checks its health; hold keeps the test
-   * server; cancel stops it and ends the run merged. An Owner or an Admin, or the developer of a solo-developer project.
+   * server; cancel stops it and ends the run merged. The requester, a Product Owner or an Admin (PRD 0.78, 1.09).
    */
   async decideG3(id: number, v: Viewer, d: "release" | "hold" | "cancel", reason: string): Promise<RunState> {
     const s = await this.decide(id, "g3", v, d, reason, undefined, (r, w) => decideG3(r, w, d, reason, this.o.now(), this.o.policy), `G3 ${d}`);
