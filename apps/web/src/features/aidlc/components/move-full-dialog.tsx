@@ -6,6 +6,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Icon } from "@starterkit/ui/ui/icon";
 import { SpinnerIcon } from "@starterkit/ui/ui/icons";
 import { Textarea } from "@starterkit/ui/ui/textarea";
+import { returnToMore } from "@/components/shell/page-header";
 import { toast } from "@starterkit/ui/ui/toast";
 import { useT } from "../i18n/lang";
 import { useAidlcActions } from "../use-aidlc";
@@ -17,7 +18,7 @@ const REASON_MAX = 2000;
  * said before the press: the System Analyst writes a Goal Baseline, then G1; the work so far stays in the log, and nobody
  * moves a request back down. Loaded on first use; the route checks the rule again and its refusal stays in the dialog.
  */
-export default function MoveFullDialog({ space, id, onClose, returnFocus }: { space: string; id: string; onClose: () => void; returnFocus: () => void }) {
+export default function MoveFullDialog({ space, id, onClose }: { space: string; id: string; onClose: () => void }) {
   const t = useT();
   const actions = useAidlcActions(space);
   const [reason, setReason] = useState("");
@@ -29,7 +30,7 @@ export default function MoveFullDialog({ space, id, onClose, returnFocus }: { sp
   };
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
-      <DialogContent closeLabel={t("dialog.close")} className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)]" onCloseAutoFocus={(e) => { e.preventDefault(); returnFocus(); }}>
+      <DialogContent closeLabel={t("dialog.close")} className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)]" onCloseAutoFocus={returnToMore}>
         <form noValidate className="flex min-h-0 flex-col" onSubmit={(e: FormEvent) => { e.preventDefault(); if (!busy) void submit(); }}>
           <DialogHeader className="shrink-0">
             <DialogTitle>{t("path.title")}</DialogTitle>
