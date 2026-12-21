@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AdminSpendRequestQuery",
+  "type": "object",
+  "properties": {
+    "page": {
+      "default": 1,
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "pageSize": {
+      "default": 15,
+      "enum": [
+        15,
+        25,
+        50,
+        100
+      ],
+      "type": "number"
+    },
+    "q": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "sort": {
+      "type": "string",
+      "enum": [
+        "number",
+        "-number",
+        "updatedAt",
+        "-updatedAt"
+      ]
+    },
+    "projectId": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+    },
+    "range": {
+      "default": "30d",
+      "type": "string",
+      "enum": [
+        "7d",
+        "30d",
+        "90d"
+      ]
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "live",
+        "practice"
+      ]
+    },
+    "outcome": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": ""
+        },
+        {
+          "type": "string",
+          "enum": [
+            "added",
+            "running",
+            "waiting",
+            "paused",
+            "rejected",
+            "stopped"
+          ]
+        },
+        {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "added",
+              "running",
+              "waiting",
+              "paused",
+              "rejected",
+              "stopped"
+            ]
+          }
+        }
+      ]
+    },
+    "format": {
+      "default": "json",
+      "type": "string",
+      "enum": [
+        "json",
+        "csv"
+      ]
+    }
+  }
+}

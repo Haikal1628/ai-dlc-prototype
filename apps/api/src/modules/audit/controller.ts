@@ -2,20 +2,10 @@
 // page, or with `format=csv` the whole filtered list (newest first, CSV_MAX_ROWS at most) instead of a page.
 import { Elysia } from "elysia";
 import { ActivityQuery, AuthLogQuery } from "@starterkit/shared/contracts/audit";
-import { csvFileName } from "@starterkit/ui/lib/csv";
+import { csvResponse } from "../../kernel/csv-response";
 import { guard } from "../auth";
 import { idParam } from "../../kernel/parse";
 import { activityCsv, activityFacets, activityDetail, activityPage, authLogCsv, authLogFacets, authLogPage } from "./service";
-
-/** A CSV attachment `<prefix>-<date in the app time zone>.csv`, never cached. */
-const csvResponse = (prefix: string, text: string): Response =>
-  new Response(text, {
-    headers: {
-      "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${csvFileName(prefix, Date.now())}"`,
-      "Cache-Control": "no-store",
-    },
-  });
 
 /** The routes of /v1/audit. */
 export const auditController = () =>

@@ -1,0 +1,121 @@
+// Q10, PRD "Area admin": Insights / Spending. The app's Admins read what the AI cost, by when it was spent, against the
+// day limit (each project's day cap added up; a status only), and a server list of each request's cost.
+import { beforeEach, describe, expect, it } from "bun:test";
+import { jakartaDayStart } from "@starterkit/shared/aidlc/caps";
+import type { AdminSpendingDto, AdminSpendRequestPage } from "@starterkit/shared/contracts/aidlc-admin";
+import { call, platformAdmin } from "../../../../../test/helpers/app";
+import { db } from "../../../../kernel/db";
+import { aidlcProjects, aidlcRuns } from "../../schema";
+import { aidlcFixture } from "./fixture";
+
+const URL = "/v1/aidlc/admin/spending";
+const LIST = "/v1/aidlc/admin/spending/requests";
+const DAY = 86_400_000;
+let f: Awaited<ReturnType<typeof aidlcFixture>>;
+let admin: string;
+let shop: string, tasks: string;
+const today = () => jakartaDayStart(Date.now());
+
+/** One run whose log spends `costs` ([ms, usd]); `updatedAt` is its last cost. */
+async function run(i: { projectId: string; spaceId?: string; number: number; title?: string; stage?: string; source?: "live" | "simulation" | "recorded"; costs: [number, number][]; reworks?: number; replans?: number }) {
+  const log = i.costs.map(([at, cost]) => ({ actor: "Builder", title: "Code and self-tests pushed", text: "", at, cost }));
+  const last = Math.max(...i.costs.map(([at]) => at));
+  await db.insert(aidlcRuns).values({
+    id: Bun.randomUUIDv7(), spaceId: i.spaceId ?? f.spaceId, projectId: i.projectId, number: i.number, title: i.title ?? `Request ${i.number}`, requester: f.ids.rina,
+    stage: i.stage ?? "merged", source: i.source ?? "simulation", seq: log.length,
+    record: { run: { log, costLowerBound: false, totals: { ci: 0, reworks: i.reworks ?? 0, replans: i.replans ?? 0 } } },
+    createdAt: new Date(last), updatedAt: new Date(last),
+  });
+}
+
+beforeEach(async () => {
+  f = await aidlcFixture();
+  await db.delete(aidlcProjects);
+  admin = await platformAdmin();
+  shop = Bun.randomUUIDv7(); tasks = Bun.randomUUIDv7();
+  await db.insert(aidlcProjects).values([
+    { id: shop, spaceId: f.spaceId, name: "Shop admin", repoPath: "shop", dayCapCents: 500, runCapCents: 50 },
+    { id: tasks, spaceId: f.otherSpaceId, name: "Tasks app", repoPath: "tasks" },
+  ]);
+});
+
+describe("who reads Insights / Spending", () => {
+  it("signed out is 401; a Product Owner, a Member, a Member with no permissions and a non-AI-DLC user 403, on both routes and the CSV", async () => {
+    for (const url of [URL, LIST, `${LIST}?format=csv`]) {
+      expect((await call("GET", url, {})).status).toBe(401);
+      for (const who of ["owen", "rina", "obi", "mira"] as const) expect((await call("GET", url, { token: f.token[who] })).status, `${url} ${who}`).toBe(403);
+    }
+  });
+  it("403 before any read; an Admin naming an unknown project is 404; a bad query 400 before the session", async () => {
+    for (const url of [URL, LIST]) {
+      const q = `${url}?projectId=${Bun.randomUUIDv7()}`;
+      expect((await call("GET", q, { token: f.token.owen })).status).toBe(403);
+      expect((await call("GET", q, { token: f.token.ana })).status).toBe(404);
+      expect((await call("GET", `${url}?range=1y`, {})).status).toBe(400);
+    }
+    expect((await call("GET", `${LIST}?outcome=lost`, {})).status).toBe(400);
+  });
+});
+
+describe("the summary", () => {
+  it("adds up today, the range and the range before by when the money was spent, against every project's day cap", async () => {
+    const t = today();
+    await run({ projectId: shop, number: 1, costs: [[t + 1, 2], [t - 3 * DAY, 1.5], [t - 40 * DAY, 4]] });
+    await run({ projectId: tasks, spaceId: f.otherSpaceId, number: 2, stage: "rejected", costs: [[t - DAY, 12]] });
+    await run({ projectId: shop, number: 3, source: "live", costs: [[t + 1, 99]] });
+    const d = (await (await call("GET", `${URL}?kind=practice`, { token: admin })).json()) as AdminSpendingDto;
+    expect(d.kind).toBe("practice");
+    expect(d.kinds).toEqual({ live: 1, practice: 2 });
+    expect(d.limitUsd).toBe(15);
+    expect([d.todayUsd, d.periodUsd, d.previousUsd, d.wastedUsd]).toEqual([2, 15.5, 4, 12]);
+    expect(d.days).toHaveLength(30);
+    expect(d.days.filter((x) => x.over).map((x) => x.usd)).toEqual([]);
+    expect(d.days.at(-1)!.usd).toBe(2);
+    expect(d.days.at(-2)!.usd).toBe(12);
+  });
+  it("defaults to live when the range holds a live run; one project reads its own cap", async () => {
+    const t = today();
+    await run({ projectId: shop, number: 1, source: "live", costs: [[t + 1, 6]] });
+    await run({ projectId: shop, number: 2, costs: [[t + 1, 1]] });
+    const d = (await (await call("GET", `${URL}?projectId=${shop}`, { token: admin })).json()) as AdminSpendingDto;
+    expect(d.kind).toBe("live");
+    expect([d.limitUsd, d.todayUsd]).toEqual([5, 6]);
+    expect(d.days.at(-1)).toMatchObject({ usd: 6, over: true });
+  });
+});
+
+describe("Cost per request", () => {
+  it("lists the requests that moved in the range with what happened, the whole cost against the cap, and the tries", async () => {
+    const t = today();
+    await run({ projectId: shop, number: 4, title: "Export invoices", costs: [[t - 50 * DAY, 0.1], [t + 1, 0.3]], reworks: 1, replans: 1 });
+    await run({ projectId: shop, number: 5, stage: "parked", costs: [[t - 2 * DAY, 0.2]] });
+    await run({ projectId: shop, number: 6, stage: "killed", costs: [[t - 60 * DAY, 9]] });
+    const page = (await (await call("GET", LIST, { token: admin })).json()) as AdminSpendRequestPage;
+    expect(page.total).toBe(2);
+    expect(page.items.map((x) => [x.number, x.outcome, x.costUsd, x.capUsd, x.tries])).toEqual([[4, "added", 0.4, 0.5, 3], [5, "paused", 0.2, 0.5, 1]]);
+    const paused = (await (await call("GET", `${LIST}?outcome=paused`, { token: admin })).json()) as AdminSpendRequestPage;
+    expect(paused.items.map((x) => x.number)).toEqual([5]);
+    const found = (await (await call("GET", `${LIST}?q=%234`, { token: admin })).json()) as AdminSpendRequestPage;
+    expect(found.items.map((x) => x.number)).toEqual([4]);
+  });
+  it("each outcome filter picks exactly the rows whose outcome it names", async () => {
+    const t = today();
+    const stages = ["merged", "building", "g1", "parked", "rejected", "killed"];
+    for (const [k, stage] of stages.entries()) await run({ projectId: shop, number: k + 1, stage, costs: [[t + 1, 0.1]] });
+    await run({ projectId: shop, number: 7, stage: "building", source: "recorded", costs: [[t + 1, 0.1]] });
+    const all = (await (await call("GET", `${LIST}?pageSize=25`, { token: admin })).json()) as AdminSpendRequestPage;
+    for (const o of ["added", "running", "waiting", "paused", "rejected", "stopped"]) {
+      const page = (await (await call("GET", `${LIST}?pageSize=25&outcome=${o}`, { token: admin })).json()) as AdminSpendRequestPage;
+      expect(page.items.map((x) => x.number).sort(), o).toEqual(all.items.filter((x) => x.outcome === o).map((x) => x.number).sort());
+    }
+  });
+  it("the CSV is the filtered list as a file, its cells neutralized", async () => {
+    await run({ projectId: shop, number: 8, title: "=HYPERLINK(1)", costs: [[today() + 1, 0.25]] });
+    const r = await call("GET", `${LIST}?format=csv`, { token: admin });
+    expect(r.headers.get("content-type")).toContain("text/csv");
+    expect(r.headers.get("content-disposition")).toContain("cost-per-request-");
+    const text = await r.text();
+    expect(text).toContain("Request,Title,Project,What happened");
+    expect(text).toContain("#8,'=HYPERLINK(1),Shop admin,Added to the app,0.25,no,0.50,1,");
+  });
+});
