@@ -4,5 +4,5 @@ export { aidlcArtifacts, aidlcDecisions, aidlcProjects, aidlcQuestions, aidlcRun
 export { PgRunStore } from "./store";
 export { recordDecision } from "./decisions";
 export { AIDLC_STREAM_PATH, closeAidlcStreams } from "./stream";
-export { aidlcHandlers } from "./worker";
+export { aidlcHandlers, stuckSweep } from "./worker";
 export { aidlcNotifications } from "./notifications";

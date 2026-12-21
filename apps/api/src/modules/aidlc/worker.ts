@@ -1,7 +1,7 @@
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, eq, inArray, ne, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import { capsOf } from "@starterkit/shared/aidlc/caps";
 import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
@@ -14,11 +14,12 @@ import { claudeAgents, claudeCli, cliVersion } from "@starterkit/engine/src/clau
 import { readProject } from "@starterkit/engine/src/project";
 import { stubAgents } from "@starterkit/engine/src/stub";
 import { aidlcLive } from "../../kernel/config";
+import { log } from "../../kernel/log";
 import type { db } from "../../kernel/db";
-import { enqueue, type JobHandler, QUEUES } from "../../kernel/jobs";
+import { boss, enqueue, type JobHandler, QUEUES } from "../../kernel/jobs";
 import { trySessionLock } from "../../kernel/locks";
 import { withSpace } from "../spaces";
-import { notifyCostOverCap, notifyGateOverdue } from "./notifications";
+import { notifyCostOverCap, notifyGateOverdue, notifyStepFailed } from "./notifications";
 import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { spaces } from "../spaces";
@@ -66,7 +67,7 @@ function noAgents(): ReturnType<typeof stubAgents> {
 export const engineHome = (projectId: string, number: number) => path.join(tmpdir(), "aidlc-worker", projectId, String(number));
 
 export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite | typeof QUEUES.aidlcSla, JobHandler> => ({
-  [QUEUES.aidlcAdvance]: async (job) => { await advanceRun(on, job.data); },
+  [QUEUES.aidlcAdvance]: async (job) => { await advanceRun(on, job.data, {}, job.final ?? false, job.id); },
   [QUEUES.aidlcSla]: async () => { await slaSweep(on); },
   ...partsHandlers(on),
 });
@@ -95,9 +96,16 @@ export async function slaSweep(on: typeof db, now: () => number = Date.now): Pro
  * per working copy), its turn (Q1: one run works per project, the others wait in order) and the global limits (2 agent
  * steps, 1 CI), one step; then the next job. A job that finds a lock taken tries again shortly.
  */
-export async function advanceRun(on: typeof db, data: unknown, deps: Deps = {}): Promise<Advanced> {
+export async function advanceRun(on: typeof db, data: unknown, deps: Deps = {}, final = false, jobId?: string): Promise<Advanced> {
   const { spaceId, runId } = Job.parse(data);
-  const out = await trySessionLock(on.$client, "aidlcRun", runId, () => inTurn(on, spaceId, runId, deps));
+  let out: Awaited<ReturnType<typeof trySessionLock<Turn>>>;
+  try {
+    out = await trySessionLock(on.$client, "aidlcRun", runId, () => inTurn(on, spaceId, runId, deps));
+  } catch (e) {
+    // Q65: on the last attempt the run must not keep its project's turn; pg-boss still records the job as failed.
+    if (final) await letGo(on, spaceId, runId, jobId ?? String((deps.now ?? Date.now)()), e);
+    throw e;
+  }
   const later = () => enqueue(QUEUES.aidlcAdvance, { spaceId, runId }, { key: runId, startAfter: new Date(Date.now() + BUSY_RETRY_MS) });
   if (!out.held) {
     await later();
@@ -107,6 +115,46 @@ export async function advanceRun(on: typeof db, data: unknown, deps: Deps = {}):
   if (retry) await later();
   else if (done.more) await enqueue(QUEUES.aidlcAdvance, { spaceId, runId }, { key: runId });
   return done;
+}
+
+/**
+ * Q65: a run whose step failed for good. Its project's turn is freed and the next run in line woken, so one broken run
+ * never blocks the others, and the app's Admins are told once per failed job (`key`). The cause goes to the server log
+ * only. Parking the run itself ("The system could not apply this step") waits for the stepFailed cause in run.ts.
+ */
+async function letGo(on: typeof db, spaceId: string, runId: string, key: string, cause?: unknown) {
+  const at = { spaceIds: [spaceId], userId: null };
+  log.warn({ runId, error: cause instanceof Error ? cause.name : "unknown", message: cause instanceof Error ? cause.message : undefined }, "aidlc: a step failed for good");
+  await withSpace(at, async (tx) => {
+    const [run] = await tx.select({ projectId: r.projectId, number: r.number, title: r.title }).from(r).where(eq(r.id, runId));
+    if (!run) return;
+    const [x] = await tx.select({ slot: p.slotRunId }).from(p).where(eq(p.id, run.projectId)).for("update");
+    if (x?.slot === runId) await tx.update(p).set({ slotRunId: null }).where(eq(p.id, run.projectId));
+    const next = nextInQueue((await slotRuns(tx, run.projectId)).filter((y) => y.id !== runId));
+    if (next) await enqueue(QUEUES.aidlcAdvance, { spaceId, runId: next }, { key: next, tx });
+    await notifyStepFailed(tx, spaceId, key, { runId, number: run.number, title: run.title.slice(0, 200) });
+  }, on);
+}
+
+/**
+ * Q65, on worker start: every run still under way whose last job already failed for good (before this fix, or while no
+ * worker ran this code) is let go once (`letGo`, keyed by that job). Returns the runs found.
+ */
+export async function stuckSweep(on: typeof db): Promise<string[]> {
+  const ids = (await on.select({ id: spaces.id }).from(spaces)).map((x) => x.id);
+  if (!ids.length) return [];
+  const runs = await withSpace({ spaceIds: ids, userId: null }, (tx) => tx.select({ id: r.id, spaceId: r.spaceId }).from(r)
+    .where(and(ne(r.source, "recorded"), notInArray(r.stage, [...ENDED, "parked"]))), on);
+  const q = await boss();
+  const found: string[] = [];
+  for (const x of runs) {
+    const jobs = await q.findJobs(QUEUES.aidlcAdvance, { key: x.id });
+    const last = jobs.at(-1);
+    if (!last || last.state !== "failed" || jobs.some((j) => ["created", "retry", "active"].includes(j.state))) continue;
+    await letGo(on, x.spaceId, x.id, last.id);
+    found.push(x.id);
+  }
+  return found;
 }
 
 const WAITS = "Another run of this project is working; this one waits its turn.";

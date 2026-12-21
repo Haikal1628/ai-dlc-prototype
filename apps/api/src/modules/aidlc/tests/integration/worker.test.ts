@@ -2,7 +2,7 @@
 // off). Before a step: the run's lock (one active job per run, past pg-boss too), a recorded or ended run, the project's
 // kill switch, live, and the repository resolved again; every agent call under the spend caps. A worker that dies during
 // a step leaves the "step started" mark, and the next job logs "Step interrupted".
-import { afterAll, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
 import { and, asc, eq, inArray } from "drizzle-orm";
@@ -16,10 +16,11 @@ import { call } from "../../../../../test/helpers/app";
 import { client, db } from "../../../../kernel/db";
 import { boss, enqueue, QUEUES } from "../../../../kernel/jobs";
 import { trySessionLock } from "../../../../kernel/locks";
-import { notificationEvents } from "../../../notifications";
+import { notificationEvents, registerNotifications } from "../../../notifications";
+import { aidlcNotifications } from "../../notifications";
 import { aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
-import { advanceRun, engineHome, slaSweep } from "../../worker";
+import { advanceRun, engineHome, slaSweep, stuckSweep } from "../../worker";
 import { aidlcFixture } from "./fixture";
 
 setDefaultTimeout(120_000);
@@ -28,6 +29,8 @@ const DIR = "aidlc-worker-tests";
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 let f: Awaited<ReturnType<typeof aidlcFixture>>;
 let projectId: string, n = 0;
+// The worker process registers them at start (src/worker.ts); a test that runs alone does the same.
+beforeAll(() => registerNotifications(aidlcNotifications));
 afterAll(() => rmSync(path.join(SCRATCH, DIR), { recursive: true, force: true }));
 beforeEach(async () => {
   f = await aidlcFixture();
@@ -252,6 +255,48 @@ describe("aidlc.advance", () => {
       expect((await advanceRun(db, job(b), { agents: () => stubAgents() })).stepped).toBe(true);
       expect(await slot()).toBe(b);
       expect((await titles(b)).at(-1)).not.toBe("Queued");
+    });
+    // Q65: a run whose job fails for good never keeps the project's turn. Until the park cause "stepFailed" is in run.ts
+    // (waiting for Haikal's push) the run stays where it stopped; the slot, the next run and the Admin are handled now.
+    const failing = () => { throw new Error("git checkout -q aidlc/run-1 failed: pathspec did not match"); };
+    const stepFailedSent = async (id: string) => db.select().from(notificationEvents).where(and(eq(notificationEvents.type, "aidlc.step_failed"), eq(notificationEvents.subjectId, id)));
+    it("Q65: a failing step that pg-boss will retry keeps the turn and tells nobody; its last attempt frees the turn, wakes the next run and tells the Admin", async () => {
+      const a = await submit(1), b = await submit(2);
+      await advanceRun(db, job(a), { agents: () => stubAgents() });
+      await advanceRun(db, job(b), { agents: () => stubAgents() });
+      expect(await slot()).toBe(a);
+      expect(await advanceRun(db, job(a), { agents: failing }, false).catch((e: Error) => e.message)).toMatch(/pathspec/);
+      expect(await slot()).toBe(a);
+      expect(await stepFailedSent(a)).toHaveLength(0);
+      expect(await advanceRun(db, job(a), { agents: failing }, true).catch((e: Error) => e.message)).toMatch(/pathspec/);
+      expect(await slot()).toBeNull();
+      expect(await queued(b)).toHaveLength(1);
+      const sent = await stepFailedSent(a);
+      expect(sent).toHaveLength(1);
+      // The cause stays in the server log: the notice carries the run's number and title only, never git's text.
+      const def = aidlcNotifications.find((d) => d.type === "aidlc.step_failed")!;
+      expect(() => def.schema.parse({ runId: a, number: 1, title: "x", cause: "pathspec" })).toThrow();
+      expect(def.render({ id: a, spaceId: f.spaceId, payload: { runId: a, number: 1, title: "Fix typo" } }).body).not.toMatch(/git|pathspec/);
+      // The next run takes the turn.
+      expect((await advanceRun(db, job(b), { agents: () => stubAgents() })).stepped).toBe(true);
+      expect(await slot()).toBe(b);
+    });
+    it("Q65: the sweep on worker start finds a run whose last job already failed for good, frees its turn, wakes the next and tells the Admin once", async () => {
+      const a = await submit(1), b = await submit(2);
+      await advanceRun(db, job(a), { agents: () => stubAgents() });
+      await advanceRun(db, job(b), { agents: () => stubAgents() });
+      const q = await boss();
+      for (const j of await q.findJobs(QUEUES.aidlcAdvance, { key: a, queued: true })) await q.cancel(QUEUES.aidlcAdvance, j.id);
+      const dead = await q.send(QUEUES.aidlcAdvance, job(a), { singletonKey: a, retryLimit: 0 });
+      await q.fail(QUEUES.aidlcAdvance, dead!, { message: "git failed" });
+      expect(await stuckSweep(db)).toEqual([a]);
+      expect(await slot()).toBeNull();
+      expect(await queued(b)).toHaveLength(1);
+      expect(await stepFailedSent(a)).toHaveLength(1);
+      // Once: a second start finds the same failed job and tells nobody again; a run with a later live job is not stuck.
+      expect(await stuckSweep(db)).toEqual([a]);
+      expect(await stepFailedSent(a)).toHaveLength(1);
+      expect(await stuckSweep(db)).not.toContain(b);
     });
     it("the global limits: with both agent slots and the CI slot taken elsewhere, a run's agent step waits and tries again", async () => {
       const a = await submit(1);

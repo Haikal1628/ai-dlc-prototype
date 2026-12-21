@@ -64,6 +64,23 @@ aidlcNotifications.push({
 export const notifyGateOverdue = (tx: InTx, spaceId: string, at: number, p: z.infer<typeof overdue>) =>
   notify(tx, null, { type: "aidlc.gate_overdue", eventKey: `${p.runId}:${p.kind}:${at}`, subjectId: p.runId, spaceId, payload: p });
 
+/**
+ * Q65: a run's step failed on its last attempt (the system, not an agent or a person). Its project's turn is freed so the
+ * other runs go on; the app's Admins are told once per failed job, in plain words. The cause stays in the server log.
+ */
+const failed = z.strictObject({ runId: z.uuid(), number: z.int(), title: z.string().max(200) });
+aidlcNotifications.push({
+  type: "aidlc.step_failed", version: 1, module: "aidlc", category: "activity", email: false, schema: failed,
+  audience: (...a) => aidlcNotifications[1]!.audience(...a),
+  visible: (...a) => aidlcNotifications[1]!.visible(...a),
+  render: (event) => {
+    const p = failed.parse(event.payload);
+    return { title: "A step could not be applied", body: `#${p.number} ${p.title}: the system could not apply its last step. The project's other runs go on; this one waits for you.`, href: `/aidlc/requests/${p.runId}` };
+  },
+});
+export const notifyStepFailed = (tx: InTx, spaceId: string, key: string, p: z.infer<typeof failed>) =>
+  notify(tx, null, { type: "aidlc.step_failed", eventKey: `${p.runId}:${key}`, subjectId: p.runId, spaceId, payload: p });
+
 /** Once per run: the event key is the run, so a second send is the same notification. */
 export const notifyCostOverCap = (tx: InTx, spaceId: string, p: z.infer<typeof payload>) =>
   notify(tx, null, { type: "aidlc.run_cost_over_cap", eventKey: p.runId, subjectId: p.runId, spaceId, payload: p });

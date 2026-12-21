@@ -4,7 +4,7 @@ import { loadWorkerConfig } from "./kernel/config";
 import { closeJobs, type JobHandler, QUEUES, type QueueName, scheduleEvery, startWorker, workerAlive } from "./kernel/jobs";
 import { log } from "./kernel/log";
 import { registerModuleDefinitions } from "./modules";
-import { aidlcHandlers } from "./modules/aidlc";
+import { aidlcHandlers, stuckSweep } from "./modules/aidlc";
 import { approvalRecipientHandlers, enqueueApprovalRecipients } from "./modules/approvals";
 import { prepareReportWorker } from "./modules/reports";
 import { mappingHandlers } from "./modules/mappings";
@@ -24,6 +24,9 @@ const HANDLERS: Partial<Record<QueueName, JobHandler>> = { ...mappingHandlers(wo
 const stopWorker = await startWorker(HANDLERS);
 // The AI-DLC gate clock (Q2): every 5 minutes, runs waiting on a person past their time escalate, then park.
 await scheduleEvery(QUEUES.aidlcSla, "aidlc-sla", "*/5 * * * *", {});
+// Q65: runs whose last job already failed for good let go of their project's turn, once, before new work comes in.
+const stuck = await stuckSweep(workerDb).catch((e: unknown) => { log.error({ error: e instanceof Error ? e.name : "unknown" }, "aidlc: stuck run sweep failed"); return []; });
+if (stuck.length) log.warn({ runs: stuck.length }, "aidlc: runs whose last step failed for good were let go");
 // Include requests that were already waiting when the worker was deployed.
 await workerDb.transaction(tx => enqueueApprovalRecipients(tx, {}));
 // 200 while the queue loops are alive (fetched within 60 s or holding a job), else 503; anything else 404.
