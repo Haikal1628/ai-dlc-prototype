@@ -1,0 +1,316 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AdminResultsDto",
+  "type": "object",
+  "properties": {
+    "range": {
+      "type": "string",
+      "enum": [
+        "7d",
+        "30d",
+        "90d"
+      ]
+    },
+    "from": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "live",
+        "practice"
+      ]
+    },
+    "kinds": {
+      "type": "object",
+      "properties": {
+        "live": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "practice": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "live",
+        "practice"
+      ],
+      "additionalProperties": false
+    },
+    "capped": {
+      "type": "boolean"
+    },
+    "cap": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "projects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "total": {
+      "type": "object",
+      "properties": {
+        "runs": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "settled": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "delivered": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "cost": {
+          "type": "number"
+        },
+        "costLowerBound": {
+          "type": "boolean"
+        },
+        "cvd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "pass3": {
+          "type": "object",
+          "properties": {
+            "tasks": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "passed": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "tasks",
+            "passed"
+          ],
+          "additionalProperties": false
+        },
+        "falsePass": {
+          "type": "object",
+          "properties": {
+            "missed": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "labelled": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "missed",
+            "labelled"
+          ],
+          "additionalProperties": false
+        },
+        "waitMinutes": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "runs",
+        "settled",
+        "delivered",
+        "cost",
+        "costLowerBound",
+        "cvd",
+        "pass3",
+        "falsePass",
+        "waitMinutes"
+      ],
+      "additionalProperties": false
+    },
+    "byProject": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "runs": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "settled": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "delivered": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "cost": {
+            "type": "number"
+          },
+          "costLowerBound": {
+            "type": "boolean"
+          },
+          "cvd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "pass3": {
+            "type": "object",
+            "properties": {
+              "tasks": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "passed": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "tasks",
+              "passed"
+            ],
+            "additionalProperties": false
+          },
+          "falsePass": {
+            "type": "object",
+            "properties": {
+              "missed": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "labelled": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "missed",
+              "labelled"
+            ],
+            "additionalProperties": false
+          },
+          "waitMinutes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "waitLongest": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "step": {
+                    "type": "string",
+                    "enum": [
+                      "request",
+                      "plan",
+                      "question",
+                      "planApproval",
+                      "build",
+                      "fixTests",
+                      "fixReview",
+                      "checks",
+                      "finalApproval",
+                      "paused",
+                      "adding"
+                    ]
+                  },
+                  "share": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "step",
+                  "share"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "runs",
+          "settled",
+          "delivered",
+          "cost",
+          "costLowerBound",
+          "cvd",
+          "pass3",
+          "falsePass",
+          "waitMinutes",
+          "projectId",
+          "name",
+          "waitLongest"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "range",
+    "from",
+    "kind",
+    "kinds",
+    "capped",
+    "cap",
+    "projects",
+    "total",
+    "byProject"
+  ],
+  "additionalProperties": false
+}
