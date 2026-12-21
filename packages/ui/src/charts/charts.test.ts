@@ -135,3 +135,15 @@ describe("bar texture (design-system §6.3: every bar is striped)", () => {
     expect(src).not.toMatch(/x\.striped && <path d=\{d\} fill=\{`url/);
   });
 });
+
+describe("BarChart thresholds (Insights / Spending's daily limit)", () => {
+  it("draws each threshold as TimeSeriesChart does, scales the axis to it and lists it in the data table", () => {
+    const bar = readFileSync(path.join(import.meta.dirname, "bar-chart.tsx"), "utf8");
+    const line = readFileSync(path.join(import.meta.dirname, "time-series-chart.tsx"), "utf8");
+    const drawn = /\{thresholds\.map\(\(t\) => \(\s*<ReferenceLine[^]*?\/>\s*\)\)\}/;
+    expect(bar.match(drawn)?.[0]).toBeTruthy();
+    expect(bar.match(drawn)?.[0]).toBe(line.match(drawn)?.[0]);
+    expect(bar).toContain("...thresholds.map((t) => t.value)");
+    expect(bar).toContain("notes: thresholdRows(thresholds, format)");
+  });
+});
