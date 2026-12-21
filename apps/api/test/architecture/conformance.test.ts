@@ -406,7 +406,7 @@ function graphGaps(files: File[]): string[] {
   });
 }
 
-const real: File[] = [...new Bun.Glob("**/*.ts").scanSync(SRC)].filter((f) => !f.endsWith(".test.ts")).map((f) => ({ file: f, src: readFileSync(path.join(SRC, f), "utf8") }));
+const real: File[] = [...new Bun.Glob("**/*.ts").scanSync(SRC)].filter((f) => !f.endsWith(".test.ts")).map((f) => ({ file: f.replace(/\\/g, "/"), src: readFileSync(path.join(SRC, f), "utf8") }));
 
 describe("call graph coverage (src/)", () => {
   it("src/ imports only by name, so the call graph sees every call", () => {
