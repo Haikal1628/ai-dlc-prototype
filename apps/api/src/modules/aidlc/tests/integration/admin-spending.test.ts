@@ -102,6 +102,9 @@ describe("the summary", () => {
     expect([(await read()).costLowerBound, (await read()).todayLowerBound]).toEqual([true, false]);
     await run({ projectId: shop, number: 3, lost: t + 2, costs: [[t + 1, 1]] });
     expect((await read()).todayLowerBound).toBe(true);
+    expect((await read()).wastedLowerBound).toBe(false);
+    await run({ projectId: shop, number: 4, stage: "rejected", lost: t - 2 * DAY, costs: [[t - 2 * DAY, 1]] });
+    expect((await read()).wastedLowerBound).toBe(true);
     const page = (await (await call("GET", `${LIST}?kind=practice&q=%233`, { token: admin })).json()) as AdminSpendRequestPage;
     expect(page.items.map((x) => [x.number, x.costLowerBound])).toEqual([[3, true]]);
   });

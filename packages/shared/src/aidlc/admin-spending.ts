@@ -36,7 +36,9 @@ export const costBetween = (r: Pick<RunState, "log">, from: number, to: number):
 
 /**
  * Whether a step's cost was lost between two moments: the engine logs "Step interrupted, cost unknown" when it was
- * (`run.ts`, the title `metrics.ts` reads), so a sum over that time is a lower bound.
+ * (`run.ts`, the title `metrics.ts` reads), so a sum over that time is a lower bound. The entry's time is when the engine
+ * found the step lost (its next load), not when the step began: a step lost just before midnight may mark the next day.
+ * The title is written out, not read from `event-titles.ts`, so the contract never pulls in the event words.
  */
 export const lostBetween = (r: Pick<RunState, "log">, from: number, to: number): boolean =>
   r.log.some((e) => e.title === "Step interrupted, cost unknown" && e.at >= from && e.at < to);

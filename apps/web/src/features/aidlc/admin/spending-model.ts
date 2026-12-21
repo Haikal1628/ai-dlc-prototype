@@ -43,7 +43,7 @@ export function spendCards(t: T, d: AdminSpendingDto, oneProject: boolean): Spen
       caption: t(d.cvd === null ? "admin.q.cvd.none" : d.cvdLowerBound ? "admin.q.cvd.lowerBound" : "admin.q.cvd.caption"),
     },
     {
-      key: "wasted", label: t("admin.spend.wasted"), value: usd(t, d.wastedUsd, lb),
+      key: "wasted", label: t("admin.spend.wasted"), value: usd(t, d.wastedUsd, d.wastedLowerBound),
       caption: d.periodUsd > 0 ? t("admin.spend.wastedShare", { p: formatPercent(d.wastedUsd / d.periodUsd) }) : t("admin.spend.wastedNone"),
     },
   ];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { costBetween, spendOutcome, spendPerDay, triesOf } from "./admin-spending";
+import { costBetween, lostBetween, spendOutcome, spendPerDay, triesOf } from "./admin-spending";
 import { jakartaDayStart } from "./caps";
 
 const DAY = 86_400_000;
@@ -32,6 +32,12 @@ describe("costs by time", () => {
   it("costBetween takes the start and leaves the end out", () => {
     const r = run([{ at: today - 1, cost: 1 }, { at: today, cost: 0.5 }, { at: today + DAY, cost: 2 }, { at: today + 5 }]);
     expect(costBetween(r, today, today + DAY)).toBe(0.5);
+  });
+  it("lostBetween finds a lost step's entry from the start, never at the end, and no other title", () => {
+    const lost = (at: number) => ({ log: [{ actor: "Orchestrator" as const, title: "Step interrupted, cost unknown", text: "", at }] });
+    expect(lostBetween(lost(today), today, today + DAY)).toBe(true);
+    expect(lostBetween(lost(today + DAY), today, today + DAY)).toBe(false);
+    expect(lostBetween(run([{ at: today + 1 }]), today, today + DAY)).toBe(false);
   });
   it("spendPerDay has one entry per Jakarta day, oldest first, and marks a day past the limit", () => {
     const r = run([{ at: today - DAY + 10, cost: 3 }, { at: today + 10, cost: 7 }, { at: today + 20, cost: 4 }]);

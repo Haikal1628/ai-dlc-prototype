@@ -6,7 +6,7 @@ import { overLine, spendCards } from "./spending-model";
 const t = getT("en");
 const base: AdminSpendingDto = {
   range: "30d", from: "2026-11-22T00:00:00.000Z", kind: "practice", kinds: { live: 0, practice: 4 }, capped: false, cap: 2000, projects: [],
-  limitUsd: 20, todayUsd: 3.4, periodUsd: 62.8, previousUsd: 66.9, cvd: 0.61, cvdLowerBound: false, todayLowerBound: false, wastedUsd: 9.3, costLowerBound: false, days: [],
+  limitUsd: 20, todayUsd: 3.4, periodUsd: 62.8, previousUsd: 66.9, cvd: 0.61, cvdLowerBound: false, todayLowerBound: false, wastedLowerBound: false, wastedUsd: 9.3, costLowerBound: false, days: [],
 };
 
 describe("Insights / Spending cards (Q10)", () => {
@@ -23,11 +23,15 @@ describe("Insights / Spending cards (Q10)", () => {
     expect(cards[3]?.caption).toBe("15% of the total: rejected or stopped requests");
   });
   it("one project reads its own limit; past it nothing is left, the bar full; a lost step's cost makes the sums lower bounds", () => {
-    const cards = spendCards(t, { ...base, limitUsd: 10, todayUsd: 12, costLowerBound: true, cvdLowerBound: true, todayLowerBound: true }, true);
+    const cards = spendCards(t, { ...base, limitUsd: 10, todayUsd: 12, costLowerBound: true, cvdLowerBound: true, todayLowerBound: true, wastedLowerBound: true }, true);
     expect(cards[0]).toMatchObject({ value: "at least $12.00", caption: "This project's daily limit. $0.00 left", progress: 1 });
     expect(cards[2]?.caption).toBe("At least this: a step's cost was lost");
     // The cost per change reads its own runs: a lost cost elsewhere in the range leaves it exact.
     expect(spendCards(t, { ...base, costLowerBound: true }, false)[2]?.caption).toBe("Counts failed tries too");
+  });
+  it("each sum reads at least only for a step lost in its own time", () => {
+    const cards = spendCards(t, { ...base, costLowerBound: true }, false);
+    expect(cards.map((c) => c.value)).toEqual(["$3.40", "at least $62.80", "$0.61", "$9.30"]);
   });
   it("nothing to measure says so in words", () => {
     const cards = spendCards(t, { ...base, cvd: null, periodUsd: 0, previousUsd: 0, wastedUsd: 0 }, false);

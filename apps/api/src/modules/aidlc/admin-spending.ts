@@ -43,7 +43,7 @@ export async function adminSpending(ctx: Ctx, q: AdminSpendingQuery, now = Date.
     if (q.projectId) throw notFound("AI-DLC project");
     return {
       range: q.range, from: new Date(from).toISOString(), kind: q.kind ?? "practice", kinds: { live: 0, practice: 0 }, capped: false, cap: RESULTS_RUN_CAP,
-      projects: [], limitUsd: 0, todayUsd: 0, periodUsd: 0, previousUsd: 0, cvd: null, cvdLowerBound: false, wastedUsd: 0, costLowerBound: false, todayLowerBound: false,
+      projects: [], limitUsd: 0, todayUsd: 0, periodUsd: 0, previousUsd: 0, cvd: null, cvdLowerBound: false, wastedUsd: 0, costLowerBound: false, todayLowerBound: false, wastedLowerBound: false,
       days: spendPerDay([], from, now, 0).map((d) => ({ day: appDate(d.day), usd: 0, over: false })),
     };
   }
@@ -71,6 +71,7 @@ export async function adminSpending(ctx: Ctx, q: AdminSpendingQuery, now = Date.
       cvd: total.cvd, cvdLowerBound: total.costLowerBound, wastedUsd: spent(from, now + 1, (o) => WASTED_OUTCOMES.includes(o)),
       costLowerBound: runs.some((x) => lostBetween(x.run, from, now + 1)),
       todayLowerBound: runs.some((x) => lostBetween(x.run, jakartaDayStart(now), now + 1)),
+      wastedLowerBound: runs.some((x) => WASTED_OUTCOMES.includes(x.outcome) && lostBetween(x.run, from, now + 1)),
       days: spendPerDay(runs.map((x) => x.run), from, now, limitUsd).map((d) => ({ day: appDate(d.day), usd: d.usd, over: d.over })),
     };
   });
