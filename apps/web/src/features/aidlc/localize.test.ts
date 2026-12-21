@@ -100,7 +100,7 @@ describe("the run page's words from a run detail answer", () => {
   const run = Object.fromEntries(lineCases())["parked ciLimit one left"]!;
   const detail = {
     run: run as unknown as Record<string, unknown>,
-    viewer: { roles: ["Approver"], blocked: { g1: { code: "notAt" as const, d: "g1" }, g2: { code: "notAt" as const, d: "g2" }, answer: null, parked: { code: "wrongRole" as const, d: "parked", need: "Admin", have: "Approver" } } },
+    viewer: { roles: ["Approver"], blocked: { g1: { code: "notAt" as const, d: "g1" }, g2: { code: "notAt" as const, d: "g2" }, answer: null, parked: { code: "wrongRole" as const, d: "parked", need: "Admin", have: "Approver" } }, moveFull: false },
   };
   it("line, failure card and each gate's block, in Indonesian with the English kept", () => {
     const w = runWords(id, detail);

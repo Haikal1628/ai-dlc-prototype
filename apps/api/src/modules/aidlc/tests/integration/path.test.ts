@@ -75,6 +75,15 @@ describe("move a light run to the full path", () => {
     expect((await move("owen", Bun.randomUUIDv7(), { to: "full", reason: "" })).status).toBe(404);
   });
 
+  it("the run detail says whether the caller may move it (viewer.moveFull): the Owner and the requester yes, an Approver no; never a full run", async () => {
+    const light = await place(1, LIGHT), full = await place(2, FULL);
+    const may = async (who: keyof typeof f.token, id: string) => (await json(await call("GET", `${f.base}/runs/${id}`, { token: f.token[who] }))).viewer.moveFull;
+    expect(await may("owen", light)).toBe(true);
+    expect(await may("rina", light)).toBe(true);
+    expect(await may("dimas", light)).toBe(false);
+    expect(await may("owen", full)).toBe(false);
+  });
+
   it("without a session it is 401", async () => {
     const id = await place(1, LIGHT);
     expect((await call("POST", `${f.base}/runs/${id}/path`, { body: { to: "full", reason: "" } })).status).toBe(401);

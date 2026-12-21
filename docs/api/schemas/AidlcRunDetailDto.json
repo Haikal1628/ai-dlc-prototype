@@ -474,11 +474,15 @@
             "parked"
           ],
           "additionalProperties": false
+        },
+        "moveFull": {
+          "type": "boolean"
         }
       },
       "required": [
         "roles",
-        "blocked"
+        "blocked",
+        "moveFull"
       ],
       "additionalProperties": false
     },

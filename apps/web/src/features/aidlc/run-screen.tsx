@@ -94,6 +94,7 @@ export function AidlcRunScreen({ id }: { id: string }) {
 
 // See the work loads on demand: no route's first load carries the view (PRD 0.59, budget headroom about 1 KB).
 const WorkDialog = dynamic(() => import("./components/work-dialog"), { ssr: false });
+const MoveFullDialog = dynamic(() => import("./components/move-full-dialog"), { ssr: false });
 // Q18: the Files tab's body loads when the tab opens, outside the page's first load.
 const FilesTab = dynamic(() => import("./components/files-tab"), { ssr: false });
 
@@ -124,6 +125,9 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   // Focus goes back to what opened See the work when it closes (the sheet mounts after the URL changes, so Radix alone
   // finds focus already on the page body).
   const workFrom = useRef<HTMLElement | null>(null);
+  // Q20: the ⋯ menu's "Move to the full path", offered only to someone the API says may (viewer.moveFull).
+  const [moving, setMoving] = useState(false);
+  const movingFrom = useRef<HTMLElement | null>(null);
 
   if (isNotFound(q.error)) return <AidlcRunScreenGone />;
   if (q.error && !q.data) return <Failed title={t("home.title")} text={t("run.loadFailed")} onRetry={() => void q.refetch()} />;
@@ -217,7 +221,10 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         more={[{ label: t("run.copyLink"), menuOnly: true, onSelect: () => {
           navigator.clipboard.writeText(`${location.origin}/aidlc/requests/${encodeURIComponent(id)}`)
             .then(() => toast.success(t("run.linkCopied")), () => toast.error(t("run.linkFailed")));
-        } }]}
+        } }, ...(d.viewer.moveFull ? [{ label: t("path.menu"), menuOnly: true, onSelect: () => {
+          movingFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          setMoving(true);
+        } }] : [])]}
         description={(
           // Less text (PRD 0.57): the project, the state in a short word, the age; the full sentence and who it waits on
           // stay as each item's tooltip and screen reader text. The path moved into Flow, the run number is gone.
@@ -326,6 +333,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           {activity.truncated && <p className="m-0 text-caption text-fg-3">{t("run.activityCut")}</p>}
         </Panel>
       </section>}
+      {moving && <MoveFullDialog space={space} id={id} onClose={() => setMoving(false)} returnFocus={() => movingFrom.current?.focus()} />}
       {work && <WorkDialog space={space} id={id} run={run} actor={work} practice={d.source === "simulation"} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}
         waitingFor={d.waitingFor?.names ?? []} requester={d.requesterName ?? personName(d.requester) ?? null} onFollow={followWork} onWatch={(x) => router.push(`/aidlc/requests/${encodeURIComponent(x.runId)}?work=${x.actor}`, { scroll: false })} returnFocus={() => workFrom.current?.isConnected ? workFrom.current : null} />}
     </div>

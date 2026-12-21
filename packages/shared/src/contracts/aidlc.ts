@@ -114,6 +114,8 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
   viewer: z.object({
     roles: z.array(z.string()),
     blocked: z.object({ g1: AidlcBlockDto.nullable(), g2: AidlcBlockDto.nullable(), answer: AidlcBlockDto.nullable(), parked: AidlcBlockDto.nullable() }),
+    /** Q20: the caller may move this light run to the full path now (`POST …/runs/{id}/path` checks again). */
+    moveFull: z.boolean(),
   }),
   /** Who decides now, by the same rule as the Requests row's `waitingFor` (the run header's avatars); null when nobody's decision is due. */
   waitingFor: z.object({ you: z.boolean(), names: z.array(z.string()) }).nullable(),

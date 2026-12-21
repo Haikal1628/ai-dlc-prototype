@@ -281,7 +281,10 @@ function viewerOf(team: Team, names: Map<string, string>, me: string, x: Run, no
     const c = "code" in v ? v : blockCode(v, run, d);
     return c?.code === "alreadyDecided" ? { ...c, person: names.get(c.person) ?? c.person } : c;
   };
-  return { roles: rolesAt(team, me, now), blocked: Object.fromEntries(GATES.map((d) => [d, block(d)])) as Record<(typeof GATES)[number], BlockCode | null> };
+  // Q20: whether the caller may move this light run to the full path now, by the rule the path route checks again.
+  const seat = viewerCode(team, me, "g1", run, now);
+  const moveFull = x.source !== "recorded" && !run.applying && !("code" in seat) && pathChangeProblem(seat, run, "full") === null;
+  return { roles: rolesAt(team, me, now), blocked: Object.fromEntries(GATES.map((d) => [d, block(d)])) as Record<(typeof GATES)[number], BlockCode | null>, moveFull };
 }
 const PEOPLE_MAX = 50;
 /** A run for the caller: `detail` plus `viewer`, read in the same transaction. */
