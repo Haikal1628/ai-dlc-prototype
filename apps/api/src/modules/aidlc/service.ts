@@ -1,11 +1,11 @@
 import path from "node:path";
 import { and, count, desc, eq, gte, inArray, isNotNull, max, ne, notInArray, or, sql } from "drizzle-orm";
 import { AIDLC_SEARCH_MAX } from "@starterkit/shared/aidlc/search";
-import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcPathBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { projectGap, projectProblem, rolesAt, viewerCode, viewerFor, type Act, type Project as Team } from "@starterkit/shared/aidlc/members";
 import {
   blockCode, blockText, type BlockCode,
-  APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideParked, decisionProblem, newRun, runCost, type Policy, type RunState, type Viewer,
+  APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideParked, decisionProblem, newRun, pathChangeProblem, upgradeToFull, runCost, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
 import { AIDLC_SPACE_ROLES, projectFrom, projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
 import { homeSummary, type HomeRun } from "@starterkit/shared/aidlc/home";
@@ -390,6 +390,38 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     });
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: locked.id }, { key: locked.id, tx });
     await recordActivity(tx, actor, { action: "aidlc.decide", target: runTarget(locked), after: { gate: b.gate, choice, role: v.role, boundTo: bound ?? null, reason } });
+    const [after] = await tx.select().from(r).where(eq(r.id, locked.id));
+    return detailFor(tx, ctx, after!);
+  });
+}
+
+/**
+ * Q20 (PRD §5.2): an Owner moves a light run up to the full path (Planner, then G1); nobody moves one down. The same
+ * order as a decision: the run row's lock, the PRD seat as at G1 (the requester, a Product Owner or an Admin), the run's
+ * rule (`pathChangeProblem`), the record and its events, the activity entry and aidlc.advance for the worker.
+ */
+export function moveToFull(ctx: Ctx, id: string, b: AidlcPathBody) {
+  return inSpace(ctx, async (tx) => {
+    const actor = await member(tx, ctx);
+    const [locked] = await tx.select().from(r).where(and(eq(r.spaceId, ctx.space!.id), eq(r.id, id))).for("update");
+    if (!locked) throw notFound("run");
+    const x = await projectRow(tx, ctx.space!.id);
+    const rec = locked.record as RunRecord;
+    if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
+    if (rec.run.applying) throw new ApiError("invalid_state", APPLYING_PROBLEM);
+    const { project, words } = await people(tx, ctx.space!.id);
+    const now = Date.now();
+    superadminWithoutRole(actor, project, "decide");
+    const v = viewerFor(project, actor.user.id, "g1", rec.run, now);
+    if (typeof v === "string") throw new ApiError("forbidden", words(v));
+    const problem = pathChangeProblem(v, rec.run, b.to);
+    if (problem) throw new ApiError(/^Only an Owner/.test(problem) ? "forbidden" : "invalid_state", words(problem));
+    const run = upgradeToFull(rec.run, v, b.reason, now);
+    if (!run) throw new ApiError("invalid_state", "The run's rules refuse this move now. Reload the run and try again.");
+    const out = recordWith(rec, run);
+    await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
+    await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: locked.id }, { key: locked.id, tx });
+    await recordActivity(tx, actor, { action: "aidlc.path_full", target: runTarget(locked), after: { to: b.to, role: v.role, reason: b.reason } });
     const [after] = await tx.select().from(r).where(eq(r.id, locked.id));
     return detailFor(tx, ctx, after!);
   });

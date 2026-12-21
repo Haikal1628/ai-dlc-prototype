@@ -279,6 +279,7 @@ only: the stored snapshots, JSON DTO, CSV column order, filters and formula-safe
 | `aidlc.parts_write` | AI-DLC parts sent to the repository again | aidlc_project | – | retry |
 | `aidlc.request` | AI-DLC request sent | aidlc_run | – | number, title |
 | `aidlc.decide` | AI-DLC run decided | aidlc_run | – | gate, choice, role, version or commit, reason |
+| `aidlc.path_full` | AI-DLC run moved to the full path | aidlc_run | – | to, role, reason |
 | `aidlc.import` | AI-DLC recorded run imported | aidlc_run | – | number, title, original run, stage and log sha256 |
 | `aidlc.away_set` | AI-DLC member marked away | aidlc_away | – | period and lent roles |
 | `aidlc.away_end` | AI-DLC away period ended early | aidlc_away | period | period ended now |
@@ -478,6 +479,7 @@ endpoint adds to the guard's 401/403 and the 400 for an invalid body or query.
 | POST | `/api/spaces/{spaceId}/aidlc/runs/import` | `aidlc.manage` in the space | [ImportAidlcRunBody](schemas/ImportAidlcRunBody.json) | [AidlcRunDetailDto](schemas/AidlcRunDetailDto.json), 201 | `forbidden`, `not_found`, `bad_request`, `space_archived` |
 | GET | `/api/spaces/{spaceId}/aidlc/runs/{id}` | `aidlc.view` in the space | none | [AidlcRunDetailDto](schemas/AidlcRunDetailDto.json) | `forbidden`, `not_found` |
 | POST | `/api/spaces/{spaceId}/aidlc/runs/{id}/decisions` | `aidlc.view` in the space; the requester, or a Product Owner or Admin of the project (PRD 0.78) | [AidlcDecisionBody](schemas/AidlcDecisionBody.json) | [AidlcRunDetailDto](schemas/AidlcRunDetailDto.json) | `forbidden`, `not_found`, `bad_request`, `invalid_state`, `space_archived` |
+| POST | `/api/spaces/{spaceId}/aidlc/runs/{id}/path` | `aidlc.view` in the space; the requester, or a Product Owner or Admin of the project, while the light run is built, checked or waiting for G2 (Q20) | [AidlcPathBody](schemas/AidlcPathBody.json) | [AidlcRunDetailDto](schemas/AidlcRunDetailDto.json) | `forbidden`, `not_found`, `bad_request`, `invalid_state`, `space_archived` |
 | GET | `/api/spaces/{spaceId}/aidlc/runs/{id}/events` | `aidlc.view` in the space | [AidlcEventListQuery](schemas/AidlcEventListQuery.json) | [AidlcEventPage](schemas/AidlcEventPage.json) | `forbidden`, `not_found` |
 | GET | `/api/spaces/{spaceId}/mappings/sources` | `mapping.view` in the space | [MappingSourceListQuery](schemas/MappingSourceListQuery.json) | [MappingSourcePage](schemas/MappingSourcePage.json) | `forbidden`, `not_found` |
 | GET | `/api/spaces/{spaceId}/mappings` | `mapping.view` in the space | [MappingListQuery](schemas/MappingListQuery.json) | [MappingPage](schemas/MappingPage.json) | `forbidden`, `not_found` |

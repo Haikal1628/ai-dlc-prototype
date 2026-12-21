@@ -154,6 +154,10 @@ export const AidlcDecisionBody = z.discriminatedUnion("gate", [
 ]);
 export type AidlcDecisionBody = z.infer<typeof AidlcDecisionBody>;
 
+/** Q20 (PRD §5.2): an Owner moves a light run up to the full path; nobody moves one down, so `to` is only "full". */
+export const AidlcPathBody = z.strictObject({ to: z.literal("full"), reason });
+export type AidlcPathBody = z.infer<typeof AidlcPathBody>;
+
 /**
  * Import a recorded run: the events of an engine `events.jsonl`, one object per line, parsed by the client; the server
  * checks every line (schema v1 or v2, one run, seq from 1 without a gap). The run's title is the importer's: a log has none.

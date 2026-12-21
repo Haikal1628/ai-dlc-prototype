@@ -74,6 +74,7 @@ export const ACTION_LABEL = {
   "aidlc.parts_write": "AI-DLC parts sent to the repository again",
   "aidlc.request": "AI-DLC request sent",
   "aidlc.decide": "AI-DLC run decided",
+  "aidlc.path_full": "AI-DLC run moved to the full path",
   "aidlc.import": "AI-DLC recorded run imported",
   "aidlc.away_set": "AI-DLC member marked away",
   "aidlc.away_end": "AI-DLC away period ended early",
