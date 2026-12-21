@@ -78,7 +78,7 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
         // A tasks.md the Planner never committed is not the Builder's to create (git show fails: refused).
         const was = await sh(["git", "show", `${i.base}:${file}`], dir);
         const now = path.join(dir, file);
-        if (was.exit !== 0 || !existsSync(now) || !ticksOnly(was.out, readFileSync(now, "utf8"))) return await refuse(`The Builder may only tick boxes in tasks.md: ${file}.`);
+        if (was.exit !== 0 || !existsSync(now) || !ticksOnly(was.out, readFileSync(now, "utf8"))) return await refuse(`The Software Engineer may only tick boxes in tasks.md: ${file}.`);
         continue;
       }
       if (i.role === "builder" && file === PROJECT_FILE) {
@@ -86,7 +86,7 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
         const was = await sh(["git", "show", `${i.base}:${file}`], dir);
         const now = path.join(dir, file);
         if (was.exit !== 0 || !existsSync(now) || !deployOnlyChange(was.stdout ?? was.out, readFileSync(now, "utf8"))) {
-          return await refuse(`The Builder may only change the deploy settings in ${PROJECT_FILE}.`);
+          return await refuse(`The Software Engineer may only change the deploy settings in ${PROJECT_FILE}.`);
         }
         continue;
       }

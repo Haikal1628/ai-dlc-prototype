@@ -369,7 +369,7 @@ export class Engine {
     s.open = { agent: actor, attempt };
     this.sync(s);
     this.handoff(s, actor);
-    this.push(s, "Orchestrator", "step", "Step started", `${actor}, attempt ${attempt}.`);
+    this.push(s, "Orchestrator", "step", "Step started", `${actorName(actor)}, attempt ${attempt}.`);
     await this.save(s, `${actor} started`);
     const input: AgentInput = { run: r, dir: this.o.dir, runDir: runDir(r.id), attempt, findings: s.findings, ci: s.lastCi };
     // QA looks at the page itself: the screenshots of the last browser check, when the project has one.
@@ -393,7 +393,7 @@ export class Engine {
       done = this.o.now();
       const g = await gate(this.o.dir, { role: "qa", runId: r.id, cfg, base, killFile: this.killFile });
       void g; // undo whatever the agent left
-      s.run = gateFailed(r, `The ${actor} failed to run: ${(e as Error).message}`, done);
+      s.run = gateFailed(r, `The ${actorName(actor)} failed to run: ${(e as Error).message}`, done);
       return;
     }
     if (out.effort) (s.effort ??= {})[actor] = out.effort;

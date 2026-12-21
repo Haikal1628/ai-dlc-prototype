@@ -295,9 +295,9 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked questionTimeout": {
-    "line": "Parked: Nobody answered the Builder's question in time. Waiting on a Product Owner. Last event 3 h ago.",
+    "line": "Parked: Nobody answered the Software Engineer's question in time. Waiting on a Product Owner. Last event 3 h ago.",
     "card": {
-      "what": "Nobody answered the Builder's question in time.",
+      "what": "Nobody answered the Software Engineer's question in time.",
       "cause": "Decision not made in time. The reason the engine gave.",
       "causedBy": "person",
       "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
@@ -306,9 +306,9 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked questionTimeout escalated full": {
-    "line": "Parked: Nobody answered the Builder's question in time. Waiting on a Product Owner. Last event 3 h ago.",
+    "line": "Parked: Nobody answered the Software Engineer's question in time. Waiting on a Product Owner. Last event 3 h ago.",
     "card": {
-      "what": "Nobody answered the Builder's question in time.",
+      "what": "Nobody answered the Software Engineer's question in time.",
       "cause": "Decision not made in time. The reason the engine gave.",
       "causedBy": "person",
       "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",

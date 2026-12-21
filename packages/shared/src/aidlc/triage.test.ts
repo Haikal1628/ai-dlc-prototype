@@ -118,7 +118,7 @@ describe("design rulings on the E5.6 findings", () => {
     const r0 = buildReady(triaged(intakeDone(newRun({ id: 1, title: "Fix typo in a label", text: "The label says Recieve.", requester: "Rina", at: T }), T), T), T, { cost: 0.1, ms: 5 });
     const before = r0.triage!.rule;
     const r = rerouteToFull(r0, "The diff touches the high-risk path auth (api/auth/session.ts).", T, { cost: 0.2, ms: 5 });
-    expect(r.triage?.rule).toBe("Rerouted after the Builder: The diff touches the high-risk path auth (api/auth/session.ts).");
+    expect(r.triage?.rule).toBe("Rerouted after the Software Engineer: The diff touches the high-risk path auth (api/auth/session.ts).");
     expect(r.log.find((e) => e.title === "Rerouted to the full path")?.text).toContain(`Triage was: ${before}`);
   });
 });

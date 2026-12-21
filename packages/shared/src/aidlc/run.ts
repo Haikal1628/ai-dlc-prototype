@@ -634,7 +634,7 @@ const WHAT: Record<ParkCause, string> = {
   inconclusive: "QA could not be confirmed: not enough evidence to decide. A person decides.",
   blocked: "QA cannot go on without a person.",
   g1Timeout: "Nobody decided G1 in time.",
-  questionTimeout: "Nobody answered the Builder's question in time.",
+  questionTimeout: "Nobody answered the Software Engineer's question in time.",
   g2Timeout: "Nobody decided G2 in time.",
   gate: "The gate refused an agent's change.",
   budget: "Budget limit reached.",
@@ -738,7 +738,7 @@ export function triaged<R extends RunState>(r: R, at: number): R {
   const roles = { ...r, triage: t };
   const ba = t.path === "full" && enabled(roles, "BusinessAnalyst");
   const nr = enter(roles, t.path === "full" ? "planning" : "building", at, ev("Orchestrator", `Triage: ${t.path} path, risk ${t.risk}`,
-    `${t.rule} ${t.path === "full" ? (ba ? "Next: Business Analyst, then Planner and G1." : "Next: Planner, then G1.") : "Planner and G1 are skipped. Next: Builder."}`, at));
+    `${t.rule} ${t.path === "full" ? "Next: System Analyst, then G1." : "System Analyst and G1 are skipped. Next: Software Engineer."}`, at));
   return withTurn(rostered(nr, baseRoster(nr, t.path), at, "Agents for this run"), ba ? "BusinessAnalyst" : null);
 }
 /** An agent needs a person: the run waits (needs input) and goes back to the same step once an Owner answers (§5.4). */
@@ -801,7 +801,7 @@ export function ciResult<R extends RunState>(r: R, pass: boolean, at: number, ms
   const n = r.ci + 1;
   const nr = add({ ...r, ci: n, totals: { ...r.totals, ci: r.totals.ci + 1 } }, ev("CI", `CI failed (${n}/${p.ci})`, "Lint, build or tests failed on the pull request.", at, { ms }));
   if (n >= p.ci) return park(nr, "ciLimit", at, `CI failed ${n} times, the CI limit of ${p.ci} is used up.`, nr.escalated, p);
-  return enter(nr, "building", at, ev("Orchestrator", "Retry at high effort", `CI round ${n} of ${p.ci} used. The Builder retries.`, at));
+  return enter(nr, "building", at, ev("Orchestrator", "Retry at high effort", `CI round ${n} of ${p.ci} used. The Software Engineer retries.`, at));
 }
 /** The engine's own sentence on a "QA verdict" event when the QA Engineer left no note: a restatement, not QA's words. */
 export const QA_VERDICT_TEXT = {
@@ -829,7 +829,7 @@ export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Me
     return park(add({ ...nr, blockedBy: by }, qa(QA_VERDICT_TEXT.BLOCKED(by))), "blocked", at, "QA is blocked. Escalated.", true, p);
   }
   const failed = add(nr, qa(QA_VERDICT_TEXT.FAIL));
-  return sentBack(failed, at, p, "The Builder fixes the code from QA's findings.", `QA failed after ${p.rework} reworks${r.triage?.path === "full" ? ` and ${p.replan} replan` : ""}.`);
+  return sentBack(failed, at, p, "The Software Engineer fixes the code from QA's findings.", `QA failed after ${p.rework} reworks${r.triage?.path === "full" ? ` and ${p.replan} replan` : ""}.`);
 }
 /** Work sent back to the Software Engineer (a QA FAIL, or Security findings Medium and up): rework, then replan (full path), then park. */
 function sentBack<R extends RunState>(failed: R, at: number, p: Policy, rework: string, parked: string): R {
@@ -843,7 +843,7 @@ function sentBack<R extends RunState>(failed: R, at: number, p: Policy, rework: 
     // A replan rewrites plan and tasks only. A change to the Goal Baseline or a locked acceptance test is never a
     // replan: it needs the Owner at G1, and a locked test changes only through a parked run (design review 2026-12-16).
     return enter({ ...failed, replans: n, replanning: true, totals: { ...failed.totals, replans: failed.totals.replans + 1 } }, "planning", at,
-      ev("Orchestrator", `Replan ${n}/${p.replan}`, "Reworks used up. The Planner rewrites the plan and tasks.", at));
+      ev("Orchestrator", `Replan ${n}/${p.replan}`, "Reworks used up. The System Analyst rewrites the plan and tasks.", at));
   }
   return park(failed, "qaLimit", at, parked, failed.escalated, p);
 }
@@ -861,7 +861,7 @@ export function securityResult<R extends RunState>(r: R, counts: Record<Severity
     `Findings: ${found}. ${returned ? "Medium and up go back to the Software Engineer and count as a rework." : c.Low ? "Low findings are notes for G2." : "Nothing to fix."} Cost ${usd(m.cost)}.`,
     at, { ...m, security: { counts: c, returned }, ...(list ? { findings: findingList(list) } : {}) });
   if (!returned) return add({ ...r, turn: "QA" }, e);
-  return sentBack(add(r, e), at, p, "The Builder fixes the code from the Security Engineer's findings.",
+  return sentBack(add(r, e), at, p, "The Software Engineer fixes the code from the Security Engineer's findings.",
     `The Security Engineer's findings were still open after ${p.rework} reworks${r.triage?.path === "full" ? ` and ${p.replan} replan` : ""}.`);
 }
 /** A gate waited past its SLA: G1 parks, G2 is escalated and stays open. Never an approval. */
@@ -894,9 +894,9 @@ const MOVABLE: readonly Stage[] = ["building", "ci", "qa", "verified"];
  */
 export function rerouteToFull<R extends RunState>(r: R, reason: string, at: number, m?: Meter, highRisk = /high-risk/.test(reason), setAside?: SetAside): R {
   const risk: Risk = highRisk ? "High" : r.triage?.risk === "High" ? "High" : "Medium";
-  const t: Triage = { path: "full", risk, rule: `Rerouted after the Builder: ${reason}` };
+  const t: Triage = { path: "full", risk, rule: `Rerouted after the Software Engineer: ${reason}` };
   return toFull(enter(add({ ...r, triage: t }, ...(m ? [{ ...ev("Builder", "Change set aside", `The light-path change is set aside; the work restarts on the full path.${setAside ? ` Changed: ${setAsideText(setAside)}.` : ""}`, at, { cost: m.cost, ms: m.ms }), ...(setAside ? { setAside } : {}) }] : [])),
-    "planning", at, ev("Orchestrator", "Rerouted to the full path", `${reason} Next: the Planner writes a Goal Baseline, then G1. Counters are kept.${r.triage ? ` Triage was: ${r.triage.rule}` : ""}`, at)), at);
+    "planning", at, ev("Orchestrator", "Rerouted to the full path", `${reason} Next: the System Analyst writes a Goal Baseline, then G1. Counters are kept.${r.triage ? ` Triage was: ${r.triage.rule}` : ""}`, at)), at);
 }
 /** On the full path now: the list is written again and the Business Analyst (when enabled) goes first. */
 const toFull = <R extends RunState>(r: R, at: number): R => {
@@ -915,7 +915,7 @@ export function pathChangeProblem(v: Viewer, r: RunState, to: Path): string | nu
 export function upgradeToFull<R extends RunState>(r: R, v: Viewer, reason: string, at: number): R | null {
   if (pathChangeProblem(v, r, "full")) return null;
   const t: Triage = { path: "full", risk: r.triage?.risk === "High" ? "High" : "Medium", rule: `${r.triage?.rule ?? ""} Moved to the full path by ${v.person}.`.trim() };
-  return toFull(enter({ ...r, triage: t }, "planning", at, human(v, "Moved to the full path", `The Planner writes a Goal Baseline, then G1.${said(reason)}`, at)), at);
+  return toFull(enter({ ...r, triage: t }, "planning", at, human(v, "Moved to the full path", `The System Analyst writes a Goal Baseline, then G1.${said(reason)}`, at)), at);
 }
 
 /**
@@ -924,7 +924,7 @@ export function upgradeToFull<R extends RunState>(r: R, v: Viewer, reason: strin
  */
 export function stepInterrupted<R extends RunState>(r: R, at: number, agent: Agent, attempt: number): R {
   return add({ ...r, costLowerBound: true }, ev("Orchestrator", "Step interrupted, cost unknown",
-    `${agent}, attempt ${attempt}, started but its result was never recorded. Nothing of it reached git. Its cost is unknown, so the run's cost is shown as a lower bound. The step runs again.`, at));
+    `${ACTOR_NAMES[agent].en}, attempt ${attempt}, started but its result was never recorded. Nothing of it reached git. Its cost is unknown, so the run's cost is shown as a lower bound. The step runs again.`, at));
 }
 
 /**
@@ -1022,7 +1022,7 @@ export function decideG1<R extends RunState>(r: R, v: Viewer, d: "approve" | "ch
     return withTurn(enter({ ...r, applying: lock }, "building", at, { ...decided(v, r, "g1", "G1 approved", `Goal Baseline agreed; the acceptance tests are locked next.${said(reason)}`, at), ...at1 }),
       firstOn(r, ["Designer", "TestAutomation"]));
   }
-  if (d === "change") return enter(r, "planning", at, { ...decided(v, r, "g1", "G1: changes requested", `The Planner revises the Goal Baseline; G1 is asked again.${said(reason)}`, at), ...at1 });
+  if (d === "change") return enter(r, "planning", at, { ...decided(v, r, "g1", "G1: changes requested", `The System Analyst revises the Goal Baseline; G1 is asked again.${said(reason)}`, at), ...at1 });
   return enter({ ...r, from: r.stage }, "rejected", at, { ...decided(v, r, "g1", "G1 rejected", `Every agent stops.${said(reason)}`, at), ...at1 });
 }
 /**
@@ -1042,7 +1042,7 @@ export function decideG2<R extends RunState>(r: R, v: Viewer, d: "approve" | "re
     if (r.reworks >= p.rework) return park(add(r, asked), "reworkRequestLimit", at, `The Approver's rework request hit the rework limit of ${p.rework}.`, r.escalated, p);
     const n = r.reworks + 1;
     return enter({ ...r, reworks: n, verdict: null, totals: { ...r.totals, reworks: r.totals.reworks + 1 } }, "building", at,
-      { ...decided(v, r, "g2", `G2: rework requested (${n}/${p.rework})`, `The Builder fixes the code.${said(reason)}`, at), ...on, directed: true });
+      { ...decided(v, r, "g2", `G2: rework requested (${n}/${p.rework})`, `The Software Engineer fixes the code.${said(reason)}`, at), ...on, directed: true });
   }
   return enter({ ...r, from: r.stage }, "rejected", at, { ...decided(v, r, "g2", "G2 rejected", `Every agent stops.${said(reason)}`, at), ...on });
 }
@@ -1162,7 +1162,7 @@ export function decideParked<R extends RunState>(r: R, v: Viewer, d: "resume" | 
   if (d === "replan") {
     if (r.triage?.path !== "full") return null;
     return enter({ ...fresh, ...rebase, ...(r.turn ? { turn: null } : {}), replanning: true, replans: 1, totals: { ...r.totals, replans: r.totals.replans + 1 } }, "planning", at,
-      human(v, "Manual replan", `Limits reset by a person. The Planner rewrites the plan.${said(reason)}`, at));
+      human(v, "Manual replan", `Limits reset by a person. The System Analyst rewrites the plan.${said(reason)}`, at));
   }
   // A change after G2 goes through CI and QA again; a Goal Baseline changed after G1 is decided again at G1.
   const by = r.parkCause === "budget" || SYSTEM_STOPS.includes(r.parkCause) ? (r.from ?? RESUME[r.parkCause]) : r.parkCause === "changed" ? (r.from === "verified" ? "ci" : "g1") : RESUME[r.parkCause];
