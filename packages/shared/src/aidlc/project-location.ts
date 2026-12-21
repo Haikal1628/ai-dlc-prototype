@@ -17,7 +17,6 @@ const NO_FOLDER = "Type the folder's full path, such as D:/work/shop, or a GitHu
 export function whereCode(input: string): CodeAt | { problem: string } {
   const s = input.trim();
   if (!s) return { problem: NO_FOLDER };
-  // eslint-disable-next-line no-control-regex -- control characters are what this refuses
   if (/[\u0000-\u001f\u007f]/.test(s)) return { problem: "The address has characters that can't be part of a path." };
   if (s.startsWith("-")) return { problem: NO_FOLDER };
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(s) || /^[a-z][a-z0-9+.-]*::/i.test(s) || /^[^/\\:]+@[^/\\:]+:/.test(s)) {
