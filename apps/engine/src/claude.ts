@@ -260,7 +260,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     const args = [
       "-p", taskPrompt(role, i, paths, !!diffFile, shots),
       "--append-system-prompt", SYSTEM[role],
-      ...(o.onActivity ? ["--output-format", "stream-json", "--verbose"] : ["--output-format", "json"]), "--json-schema", JSON.stringify(schema),
+      ...(o.onActivity || i.onActivity ? ["--output-format", "stream-json", "--verbose"] : ["--output-format", "json"]), "--json-schema", JSON.stringify(schema),
       "--model", o.model, "--effort", effort,
       ...(o.noLimits ? [] : ["--max-turns", String(l.turns), "--max-budget-usd", String(l.usd)]),
       "--tools", TOOLS[role], "--allowedTools", TOOLS[role],
@@ -269,7 +269,8 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     ];
     let r: Ran;
     try {
-      const watch = o.onActivity;
+      // The terminal's own listener (--live) and the engine's for this call (the web's "See the work"): either or both.
+      const watch = o.onActivity || i.onActivity ? (actor: Agent, line: string) => { o.onActivity?.(actor, line); i.onActivity?.(line); } : undefined;
       const see = watch ? agentWatcher(i.dir) : null;
       r = await o.runner(args, i.dir, o.noLimits ? 0 : l.minutes * 60_000, watch && see ? (line) => { for (const a of see(line)) watch(ACTOR[role], a); } : undefined);
     } finally {

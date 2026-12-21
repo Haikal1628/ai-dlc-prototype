@@ -17,7 +17,7 @@ export const PATCH_CUT = "cut at 4,000 characters, the full change is in the bra
 
 const SECRET_NAME = [/^\.env/i, /\.(pem|key|p12|pfx)$/i, /^id_rsa/i, /credentials/i, /secret/i];
 const under = (file: string, dirs: readonly string[]) => dirs.some((d) => file === d || file.startsWith(d.endsWith("/") ? d : `${d}/`));
-const secretLooking = (file: string) => { const name = file.split("/").pop() ?? file; return SECRET_NAME.some((re) => re.test(name)); };
+export const secretLooking = (file: string) => { const name = file.split("/").pop() ?? file; return SECRET_NAME.some((re) => re.test(name)); };
 
 function cut(raw: string, cap: number, line: string): string {
   const text = maskText(raw);

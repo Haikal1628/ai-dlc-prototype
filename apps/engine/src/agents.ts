@@ -25,6 +25,11 @@ export interface AgentInput {
   screens?: string[];
   /** For QA: where the Software Engineer says its change does not do what the plan or design.md says, and why. */
   departures?: string[];
+  /**
+   * Each thing the agent does while this call runs, as a screen block (pesanan A5). Set by the engine when it has a
+   * listener: what is passed here is censored before it leaves the engine. An adapter that cannot show its work ignores it.
+   */
+  onActivity?: (line: string) => void;
 }
 export interface Finding { criterion: string; met: boolean; evidence: string }
 export interface PlannerOut { meter: Meter; effort?: string; question?: Question; defaults?: string[] }

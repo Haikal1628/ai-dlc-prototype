@@ -11,6 +11,7 @@ import {
   designReady, hasScreenTask, reviewReady, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, BuilderOut, PlannerOut, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
+import { redactActivity } from "./activity";
 import { ROLE_FN, rolesOf, StepCostLimit } from "./agents";
 import { lastShots, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
 import { runCi } from "./ci";
@@ -100,6 +101,12 @@ export interface EngineOptions {
    * shares one between its engines). Not given: the checks run at once.
    */
   ciSlot?: <T>(f: () => Promise<T>) => Promise<T>;
+  /**
+   * What an agent does while its step runs, block by block, for a live view outside the agent's process (PRD 12.11, pesanan
+   * A5). Every block is censored first (`redactActivity`: secrets, tokens, personal data). It is not a run event: nothing
+   * is logged and `seq` does not move. A listener that throws is ignored, so a closed stream never fails a step.
+   */
+  onActivity?: (runId: number, actor: Agent, line: string) => void;
 }
 /** A run being worked on: its record, the events not saved yet, and the seq it was read at. */
 interface State extends EngineRecord { pending: RunEvent[]; readSeq: number; fresh: boolean }
@@ -129,7 +136,7 @@ function securityMarkdown(f: SecurityFinding[]): string {
 const scriptLive = (sl: Slot | null): boolean => !!sl?.sha && sl.pid == null;
 
 export class Engine {
-  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "deployHome" | "ciSlot">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "ciSlot">;
+  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "deployHome" | "ciSlot" | "onActivity">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "ciSlot" | "onActivity">;
   private readonly deployHome: string;
   private readonly store: RunStore<CiRun, QaOut>;
   constructor(o: EngineOptions) {
@@ -375,6 +382,8 @@ export class Engine {
       const d = (await git(this.o.dir, "diff", "--no-color", `${s.base}..HEAD`, "--", ".", ":(exclude).aidlc")).out;
       input.diff = d.length > DIFF_MAX ? `${d.slice(0, DIFF_MAX)}\n[cut at ${DIFF_MAX} characters; read the remaining files yourself]` : d;
     }
+    const tell = this.o.onActivity;
+    if (tell) input.onActivity = (line) => { try { tell(r.id, actor, redactActivity(line)); } catch { /* a listener never fails a step */ } };
     const t0 = performance.now();
     let out: AgentOut;
     let done: number;
