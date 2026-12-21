@@ -33,6 +33,12 @@ export const spentSince = (runs: readonly RunState[], since: number) =>
 
 const cents = (n: number) => Math.round(n * 100) / 100;
 
+/**
+ * The day limit over several projects: the sum of their day caps (Home's budget tile, Insights / Spending). One place, so
+ * a single organisation-wide limit would be a change here only (PRD 971 vs 1714, open with Alvien on 21 Dec 2026).
+ */
+export const dayLimitUsd = (caps: readonly Caps[]): number => cents(caps.reduce((n, c) => n + c.dayUsd, 0));
+
 /** A project's spend today (Asia/Jakarta) against its day cap: a status, never a stop. At the cap is not over it. */
 export function dayStatus(caps: Caps, projectRuns: readonly RunState[], now: number): { spentUsd: number; capUsd: number; over: boolean } {
   const spent = cents(spentSince(projectRuns, jakartaDayStart(now)));

@@ -5,10 +5,8 @@
  * out. Pure.
  */
 import type { RunEvent } from "./events";
+import { WAIT_STEPS, type WaitStep } from "./admin-results";
 import { parseTitle, type EventTitleKey } from "./event-titles";
-
-export const WAIT_STEPS = ["request", "plan", "question", "planApproval", "build", "fixTests", "fixReview", "checks", "finalApproval", "paused", "adding"] as const;
-export type WaitStep = (typeof WAIT_STEPS)[number];
 
 /** The step a title puts the run in; "end" stops the count; "back" returns to the step before a question or a pause. */
 const STEP_OF: Partial<Record<EventTitleKey, WaitStep | "end" | "back">> = {

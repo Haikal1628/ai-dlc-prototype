@@ -1,0 +1,52 @@
+import { jakartaDayStart } from "./caps";
+import { requestStatus } from "./lists";
+import type { RunState } from "./run";
+
+/**
+ * Insights / Spending (Q10, PRD "Area admin"): what runs cost and when, from each run's log (the costs `spentSince` and
+ * Home's budget read), zod-free so the web reads the same words. Live and practice runs are never mixed in one number.
+ */
+
+/** What happened to a request, in the plain words of the "Cost per request" table. */
+export const SPEND_OUTCOMES = ["added", "running", "waiting", "paused", "rejected", "stopped"] as const;
+export type SpendOutcome = (typeof SPEND_OUTCOMES)[number];
+/** Outcomes whose money went on work that didn't make it (the card "Spent on work that didn't make it"). */
+export const WASTED_OUTCOMES: readonly SpendOutcome[] = ["rejected", "stopped"];
+/** The stages of each outcome but those `requestStatus` reads (running, waiting, paused). */
+export const OUTCOME_STAGES = { added: ["merged"], rejected: ["rejected"], stopped: ["killed"] } as const;
+
+/**
+ * A request's outcome from its stage and source. A recorded run (an imported log, read-only) is finished whatever its log
+ * shows: added when it reached the merge, otherwise stopped.
+ */
+export function spendOutcome(stage: string, source: string): SpendOutcome {
+  if (stage === "merged") return "added";
+  if (stage === "rejected") return "rejected";
+  if (source === "recorded" || stage === "killed") return "stopped";
+  const s = requestStatus(stage, source);
+  return s === "parked" ? "paused" : s === "done" ? "stopped" : s;
+}
+
+/** How many times the change was built: the first try, then each rework and each replan, across every resume (TR-06). */
+export const triesOf = (r: Pick<RunState, "totals">): number => 1 + r.totals.reworks + r.totals.replans;
+
+const DAY = 86_400_000;
+const cents = (n: number) => Math.round(n * 100) / 100;
+
+/** A run's cost between two moments, from its log entries' costs (`from` included, `to` excluded). */
+export const costBetween = (r: Pick<RunState, "log">, from: number, to: number): number =>
+  r.log.reduce((n, e) => n + (e.at >= from && e.at < to ? e.cost ?? 0 : 0), 0);
+
+/**
+ * Spend per Asia/Jakarta day, from the day that holds `from` to the day that holds `now`, oldest first. `day` is the day's
+ * start (epoch ms); a day past `limitUsd` is `over` (at the limit is not over, as `dayStatus`).
+ */
+export function spendPerDay(runs: readonly Pick<RunState, "log">[], from: number, now: number, limitUsd: number) {
+  const first = jakartaDayStart(from), last = jakartaDayStart(now);
+  const days: { day: number; usd: number; over: boolean }[] = [];
+  for (let d = first; d <= last; d += DAY) {
+    const usd = cents(runs.reduce((n, r) => n + costBetween(r, d, d + DAY), 0));
+    days.push({ day: d, usd, over: usd > limitUsd });
+  }
+  return days;
+}

@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { costBetween, spendOutcome, spendPerDay, triesOf } from "./admin-spending";
+import { jakartaDayStart } from "./caps";
+
+const DAY = 86_400_000;
+const run = (log: { at: number; cost?: number }[]) => ({ log: log.map((e) => ({ actor: "Builder" as const, title: "x", text: "", ...e })) });
+
+describe("spendOutcome", () => {
+  it("names each stage in the table's words", () => {
+    expect(spendOutcome("merged", "simulation")).toBe("added");
+    expect(spendOutcome("rejected", "live")).toBe("rejected");
+    expect(spendOutcome("killed", "live")).toBe("stopped");
+    expect(spendOutcome("building", "live")).toBe("running");
+    expect(spendOutcome("g1", "live")).toBe("waiting");
+    expect(spendOutcome("parked", "live")).toBe("paused");
+  });
+  it("a recorded run is finished: added once merged, stopped otherwise", () => {
+    expect(spendOutcome("merged", "recorded")).toBe("added");
+    expect(spendOutcome("building", "recorded")).toBe("stopped");
+  });
+});
+
+describe("triesOf", () => {
+  it("counts the first try, every rework and every replan", () => {
+    expect(triesOf({ totals: { ci: 4, reworks: 0, replans: 0 } })).toBe(1);
+    expect(triesOf({ totals: { ci: 0, reworks: 2, replans: 1 } })).toBe(4);
+  });
+});
+
+describe("costs by time", () => {
+  const today = jakartaDayStart(Date.UTC(2026, 11, 21, 5));
+  it("costBetween takes the start and leaves the end out", () => {
+    const r = run([{ at: today - 1, cost: 1 }, { at: today, cost: 0.5 }, { at: today + DAY, cost: 2 }, { at: today + 5 }]);
+    expect(costBetween(r, today, today + DAY)).toBe(0.5);
+  });
+  it("spendPerDay has one entry per Jakarta day, oldest first, and marks a day past the limit", () => {
+    const r = run([{ at: today - DAY + 10, cost: 3 }, { at: today + 10, cost: 7 }, { at: today + 20, cost: 4 }]);
+    const days = spendPerDay([r, run([{ at: today - 2 * DAY + 1, cost: 10 }])], today - 2 * DAY + 5, today + 30, 10);
+    expect(days.map((d) => d.day)).toEqual([today - 2 * DAY, today - DAY, today]);
+    expect(days.map((d) => [d.usd, d.over])).toEqual([[10, false], [3, false], [11, true]]);
+  });
+});

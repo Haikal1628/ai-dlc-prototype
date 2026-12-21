@@ -1,6 +1,8 @@
 import { z } from "zod";
-import { RESULTS_KINDS, RESULTS_RANGES } from "../aidlc/admin-results";
-import { WAIT_STEPS } from "../aidlc/admin-waits";
+import { RESULTS_KINDS, RESULTS_RANGES, WAIT_STEPS } from "../aidlc/admin-results";
+import { SPEND_OUTCOMES } from "../aidlc/admin-spending";
+import { ListQuery, sortParam } from "./common";
+import { filterSelection } from "./filter-selection";
 
 /**
  * The AI-DLC admin pages (Q9 on, PRD "Area admin"): read by the app's Admins only (global role Admin or Superadmin,
@@ -39,3 +41,52 @@ export const AdminResultsDto = z.object({
   })),
 });
 export type AdminResultsDto = z.infer<typeof AdminResultsDto>;
+
+/** Insights / Spending: the same choices as Results (project, range, kind). */
+export const AdminSpendingQuery = AdminResultsQuery;
+export type AdminSpendingQuery = AdminResultsQuery;
+
+/**
+ * Insights / Spending (Q10): USD from each run's log by the time it was spent, of one kind only, the day limit the sum of
+ * the shown projects' day caps (`dayLimitUsd`). Days are Asia/Jakarta. The latest RESULTS_RUN_CAP runs that moved since the
+ * period before at most; `capped` says when more did.
+ */
+export const AdminSpendingDto = z.object({
+  range: z.enum(RESULTS_RANGES), from: z.string(), kind: z.enum(RESULTS_KINDS),
+  kinds: z.object({ live: z.int(), practice: z.int() }),
+  capped: z.boolean(), cap: z.int(),
+  projects: z.array(z.object({ id: z.uuid(), name: z.string() })),
+  /** The day limit, a status only: nothing stops at it (PRD 0.64). */
+  limitUsd: z.number(),
+  todayUsd: z.number(),
+  /** The range, and the range of the same length before it. */
+  periodUsd: z.number(), previousUsd: z.number(),
+  /** The cost of each finished change, as on Results (runs sent in the range, failed tries included). */
+  cvd: z.number().nullable(),
+  /** Spent in the range on requests rejected or stopped. */
+  wastedUsd: z.number(),
+  /** A step's cost was lost on some run: the sums are lower bounds. */
+  costLowerBound: z.boolean(),
+  /** One entry per day of the range, oldest first; `day` is the day's date (YYYY-MM-DD, Asia/Jakarta). */
+  days: z.array(z.object({ day: z.string(), usd: z.number(), over: z.boolean() })),
+});
+export type AdminSpendingDto = z.infer<typeof AdminSpendingDto>;
+
+/** "Cost per request": requests that moved in the range, of one kind; `outcome` filters what happened. */
+export const AdminSpendRequestQuery = ListQuery.extend({
+  sort: sortParam(["number", "updatedAt"]), projectId: z.uuid().optional(), range: z.enum(RESULTS_RANGES).default("30d"),
+  kind: z.enum(RESULTS_KINDS).optional(), outcome: filterSelection(z.enum(SPEND_OUTCOMES)).optional(),
+  format: z.enum(["json", "csv"]).default("json"),
+});
+export type AdminSpendRequestQuery = z.infer<typeof AdminSpendRequestQuery>;
+export const AdminSpendRequestDto = z.object({
+  id: z.uuid(), number: z.int(), title: z.string(), projectId: z.uuid(), projectName: z.string(), outcome: z.enum(SPEND_OUTCOMES),
+  /** The run's whole cost (every try), against its project's per-request cap: a warning, never a stop. */
+  costUsd: z.number(), costLowerBound: z.boolean(), capUsd: z.number(),
+  tries: z.int(), updatedAt: z.string(),
+});
+export type AdminSpendRequestDto = z.infer<typeof AdminSpendRequestDto>;
+export const AdminSpendRequestPage = z.object({
+  items: z.array(AdminSpendRequestDto), total: z.int(), page: z.int(), pageSize: z.int(), totalCapped: z.boolean().optional(),
+});
+export type AdminSpendRequestPage = z.infer<typeof AdminSpendRequestPage>;
