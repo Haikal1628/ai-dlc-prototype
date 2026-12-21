@@ -23,6 +23,7 @@ import { goKeys } from "@/lib/shared/shortcuts";
 import { markNavigation } from "./arrival-focus";
 import { NavGlyph } from "./nav-icon";
 import { AccountMenu } from "./account-menu";
+import { LangSwitch } from "./lang-switch";
 import { RailTooltip, SidebarRailMenu } from "./sidebar-rail-menu";
 
 /**
@@ -178,6 +179,8 @@ export function Sidebar({ mark, wordmark, space, navBadges, role, floating, top,
         </ScrollArea>
       </nav>
       <div className="grid gap-2 border-t border-line pt-3">
+        {/* The AI-DLC language, above the account row (PRD 1.11 §12.1); hidden in the rail, where the account menu has it. */}
+        <div className={cn("hidden", !collapsed && "xl:block")}><LangSwitch collapsed={collapsed} /></div>
         <AccountMenu compact={collapsed} roleLabel={role} />
       </div>
     </aside>

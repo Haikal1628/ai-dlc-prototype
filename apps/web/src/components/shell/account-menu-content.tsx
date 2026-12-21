@@ -3,6 +3,8 @@
 import { useEffect, useRef } from "react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { LANG_LABEL, langPlace, useLangSwitch } from "./lang-switch";
 import { markNavigation } from "./arrival-focus";
 import {
   DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem,
@@ -18,7 +20,7 @@ import { usePrefs } from "@/lib/client/prefs-context";
 import { openShortcuts } from "./command-palette";
 
 /** Account controls load on the first open; the shell keeps its original trigger on first paint. */
-export function AccountMenuItems() {
+export function AccountMenuItems({ collapsed = false }: { collapsed?: boolean }) {
   const { user } = useAuth();
   const first = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
@@ -29,6 +31,9 @@ export function AccountMenuItems() {
   const { theme, setTheme } = useTheme();
   const { prefs, update } = usePrefs();
   const { palette, change } = usePalette();
+  // The AI-DLC language when the sidebar is collapsed and its footer row is hidden (design, 21 Dec).
+  const langHere = langPlace(usePathname(), collapsed) === "menu";
+  const language = useLangSwitch();
   async function logout() {
     await api("/api/auth/logout", { method: "POST" }).catch(() => null);
     // Full reload drops cached private data.
@@ -52,6 +57,15 @@ export function AccountMenuItems() {
           <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
+        {langHere && (
+          <>
+            <DropdownMenuLabel className="text-caption font-normal text-fg-3">Language</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={language.lang} onValueChange={(v) => language.pick(v === "id" ? "id" : "en")}>
+              <DropdownMenuRadioItem value="en" aria-label={LANG_LABEL.en}>English</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="id" aria-label={LANG_LABEL.id}>Bahasa Indonesia</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </>
+        )}
         <DropdownMenuLabel className="text-caption font-normal text-fg-3">Color palette</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={palette} onValueChange={change}>
           {PALETTES.map((p) => <DropdownMenuRadioItem key={p.value} value={p.value}>{p.label}</DropdownMenuRadioItem>)}
