@@ -14,7 +14,9 @@ import { type AuthUser, resolveSession } from "./sessions";
  * route with `or` is space management and never reads data through withSpace (conformance.test.ts). In an archived
  * space every other route answers a change (not GET/HEAD) 409 `space_archived`; reads and management still work.
  */
-export type SpaceGuard = { space: SpacePermission | typeof ANY_MEMBER } &
+type SpaceNeed = SpacePermission | typeof ANY_MEMBER;
+/** `space` may list several needs: any one lets the caller in (Q17: member management or aidlc.members). */
+export type SpaceGuard = { space: SpaceNeed | readonly [SpaceNeed, SpaceNeed, ...SpaceNeed[]] } &
   ({ or?: PermissionName; requireApp?: never } | { requireApp: PermissionName; or?: never });
 
 /**
@@ -76,7 +78,8 @@ async function authenticateInSpace(token: string | undefined, g: SpaceGuard, spa
   const access = isSuperadmin(auth.user.roles)
     ? (await spaceExists(db, id) ? await fullSpaceAccess(db) : { roles: [], can: new Set<string>() })
     : await withGrants(auth.user, id, await spaceAccessOf(db, auth.user.id, id));
-  const scoped = g.space === ANY_MEMBER ? access.roles.length > 0 : access.can.has(g.space);
+  const meets = (need: SpaceNeed) => (need === ANY_MEMBER ? access.roles.length > 0 : access.can.has(need));
+  const scoped = typeof g.space === "string" ? meets(g.space) : g.space.some(meets);
   const allowed = g.requireApp
     ? scoped && auth.perms.has(g.requireApp)
     : scoped || (g.or && auth.perms.has(g.or));

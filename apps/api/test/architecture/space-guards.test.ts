@@ -18,12 +18,16 @@ export function spaceGuardViolations(files: readonly File[], keys: readonly stri
       if (ts.isPropertyAssignment(node) && node.name.getText(source) === "guard" && ts.isObjectLiteralExpression(node.initializer)) {
         const field = node.initializer.properties.find((p) => p.name?.getText(source) === "space");
         const value = field && ts.isPropertyAssignment(field) ? field.initializer : undefined;
-        const expression = value?.getText(source) ?? "(missing)";
-        const key = /^SPACE_ACTION\.(\w+)$/.exec(expression)?.[1];
-        if (key && keys.includes(key)) used.add(key);
-        else if (expression !== "ANY_MEMBER" && !(value && ts.isStringLiteral(value) && isSpacePermission(value.text))) {
-          out.push(`${file}: invalid space guard capability ${expression}`);
-        }
+        // One need, or (Q17) an array literal of two or more, any of which lets the caller in; no spread.
+        const needs = value && ts.isArrayLiteralExpression(value) && value.elements.length >= 2 && !value.elements.some(ts.isSpreadElement)
+          ? [...value.elements] : [value];
+        const valid = (need: ts.Node | undefined) => {
+          const expression = need?.getText(source) ?? "(missing)";
+          const key = /^SPACE_ACTION\.(\w+)$/.exec(expression)?.[1];
+          if (key && keys.includes(key)) { used.add(key); return true; }
+          return expression === "ANY_MEMBER" || (!!need && ts.isStringLiteral(need) && isSpacePermission(need.text));
+        };
+        if (!needs.every(valid)) out.push(`${file}: invalid space guard capability ${value?.getText(source) ?? "(missing)"}`);
       }
       ts.forEachChild(node, visit);
     };
@@ -55,6 +59,10 @@ describe("space guards read the shared capability names (screen and API can't dr
       `modules/x/controller.ts: invalid space guard capability ["maker"]`,
     ]);
     expect(spaceGuardViolations(f(`.post("/a", h, { guard: { space: SPACE_ACTION.nope } })`), [])).toHaveLength(1);
+    // Any of several needs (Q17): each one valid, two or more, written out.
+    expect(spaceGuardViolations(f(`.put("/a", h, { guard: { space: [SPACE_ACTION.edit, "aidlc.members"] } }).get("/b", h, { guard: { space: [ANY_MEMBER, "aidlc.members"] } })`), ["edit"])).toEqual([]);
+    expect(spaceGuardViolations(f(`.put("/a", h, { guard: { space: [SPACE_ACTION.edit, "maker"] } })`), ["edit"])).toHaveLength(1);
+    expect(spaceGuardViolations(f(`.put("/a", h, { guard: { space: ["aidlc.members"] } })`), [])).toHaveLength(1);
     expect(spaceGuardViolations(f(`.post("/a", h, { guard: { space: [...MAKERS, "checker"] } })`), [])).toHaveLength(1);
     expect(spaceGuardViolations(f(`.post("/a", h, { guard: { space: SPACE_ACTION.edit } })`), ["edit", "idle"])).toEqual(["SPACE_ACTION.idle guards no route"]);
   });

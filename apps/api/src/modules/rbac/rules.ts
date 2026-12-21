@@ -1,6 +1,6 @@
 import type { ErrorCode } from "@starterkit/shared/contracts/common";
 import { APP_ADMIN_ROLE } from "@starterkit/shared/aidlc/app-admin";
-import { PERMISSIONS, withViews } from "@starterkit/shared/permissions";
+import { GRANT_ONLY, PERMISSIONS, withViews } from "@starterkit/shared/permissions";
 
 /** A role may not be changed when locked (Superadmin), nor deleted while `holders` users still have it. */
 export function checkRoleChange(role: { name: string; locked: boolean }, change: "edit" | "delete", holders: number): ErrorCode | null {
@@ -17,6 +17,8 @@ export function checkAdminName(current: string | null, next: string): ErrorCode 
   if (current !== null && isAdminName(current)) return next === current ? null : "invalid_state";
   return isAdminName(next) ? "invalid_state" : null;
 }
+
+export const grantOnly = (perms: readonly string[]): boolean => perms.some((p) => GRANT_ONLY.includes(p));
 
 /** No privilege escalation: an actor may grant, remove or hand out only permissions they hold themselves. */
 export function checkPermissionGrant(actorPerms: ReadonlySet<string>, changed: readonly string[]): ErrorCode | null {

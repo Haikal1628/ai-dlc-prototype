@@ -278,7 +278,7 @@ async function memberChange(tx: InTx, ctx: Ctx, spaceId: string, userId: string)
 export async function setMember(ctx: Ctx, spaceId: string, userId: string, b: SetSpaceMemberBody): Promise<SpaceMemberDto> {
   return db.transaction(async (tx) => {
     const { space, user, roles: before } = await memberChange(tx, ctx, spaceId, userId);
-    await assertMemberDelegation(tx, ctx, spaceId, before, b.roles);
+    await assertMemberDelegation(tx, ctx, spaceId, before, b.roles, userId);
     const names = await roleNames(tx, [...before, ...b.roles]);
     const fields = roleFields(b.roles, names);
     const { roles } = fields;
@@ -286,9 +286,9 @@ export async function setMember(ctx: Ctx, spaceId: string, userId: string, b: Se
     if (roles.join() === before.join()) return member;
     await assertMemberManagersRemain(tx, spaceId, userId, user.active, before, roles);
     const of = and(eq(spaceMembers.spaceId, spaceId), eq(spaceMembers.userId, userId));
+    await membershipChanged(tx, spaceId, userId, before, roles);
     await tx.delete(spaceMembers).where(of);
     await tx.insert(spaceMembers).values(roles.map((role) => ({ spaceId, userId, role })));
-    await membershipChanged(tx, spaceId, userId, before, roles);
     const who = { id: userId, name: user.name };
     await enqueueApprovalRecipients(tx, { spaceId, userIds: [userId] });
     await recordActivity(tx, ctx, { action: "space.member_set", target: { type: "space", id: spaceId, label: space.name }, before: { user: who, ...roleFields(before, names) }, after: { user: who, ...fields } });
@@ -300,11 +300,11 @@ export async function setMember(ctx: Ctx, spaceId: string, userId: string, b: Se
 export async function removeMember(ctx: Ctx, spaceId: string, userId: string): Promise<void> {
   await db.transaction(async (tx) => {
     const { space, user, roles } = await memberChange(tx, ctx, spaceId, userId);
-    await assertMemberDelegation(tx, ctx, spaceId, roles, []);
+    await assertMemberDelegation(tx, ctx, spaceId, roles, [], userId);
     if (!roles.length) throw notFound("member");
     await assertMemberManagersRemain(tx, spaceId, userId, user.active, roles, []);
-    await tx.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, spaceId), eq(spaceMembers.userId, userId)));
     await membershipChanged(tx, spaceId, userId, roles, []);
+    await tx.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, spaceId), eq(spaceMembers.userId, userId)));
     await enqueueApprovalRecipients(tx, { spaceId, userIds: [userId] });
     await recordActivity(tx, ctx, { action: "space.member_remove", target: { type: "space", id: spaceId, label: space.name }, before: { user: { id: userId, name: user.name }, ...roleFields(roles, await roleNames(tx, roles)) } });
   });

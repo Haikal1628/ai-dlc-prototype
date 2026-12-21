@@ -191,6 +191,13 @@ describe("POST /v1/roles", () => {
 });
 
 describe("PATCH /v1/roles/{id}", () => {
+  it("no role carries aidlc.members: it comes only with the app's Admin (400 on create and edit)", async () => {
+    expect((await create({ name: "Helpers", permissions: ["aidlc.members"] })).status).toBe(400);
+    expect((await create({ name: "Helpers" })).status).toBe(201);
+    expect((await patch("Helpers", { add: ["aidlc.members"] })).status).toBe(400);
+    expect(await permsOf(await idOf("Helpers"))).toEqual([]);
+  });
+
   it("the Admin role can't be renamed, and no role is created or renamed to Admin (409 invalid_state); nothing changes", async () => {
     for (const r of [await patch("Admin", { name: "Ops" }), await patch("Admin", { name: "ADMIN" }), await create({ name: "admin" })]) {
       expect([r.status, await code(r)]).toEqual([409, "invalid_state"]);

@@ -26,17 +26,17 @@ export const spacesController = () =>
     .get("/v1/spaces/:spaceId", ({ ctx }) => spaceDetail(ctx), { guard: { space: ANY_MEMBER, or: "space.view" } })
     .patch("/v1/spaces/:spaceId", async (c) => updateSpace(c.ctx, c.ctx.space!.id, await body(c, UpdateSpaceBody)), { guard: { space: SPACE_ACTION.manageMembers, or: "space.manage" } })
     /** Who is in the space: management data, readable by `space.view` (which lists the space anyway); no RLS data. */
-    .get("/v1/spaces/:spaceId/roles", ({ ctx, query }) => spaceRoleOptions(query, ctx), { query: RoleOptionQuery, guard: { space: ANY_MEMBER, or: "space.view" } })
-    .get("/v1/spaces/:spaceId/members", ({ ctx, query }) => memberPage(ctx.space!.id, query), { query: SpaceMemberListQuery, guard: { space: ANY_MEMBER, or: "space.view" } })
+    .get("/v1/spaces/:spaceId/roles", ({ ctx, query }) => spaceRoleOptions(query, ctx), { query: RoleOptionQuery, guard: { space: [ANY_MEMBER, "aidlc.members"], or: "space.view" } })
+    .get("/v1/spaces/:spaceId/members", ({ ctx, query }) => memberPage(ctx.space!.id, query), { query: SpaceMemberListQuery, guard: { space: [ANY_MEMBER, "aidlc.members"], or: "space.view" } })
     /** The app's users, each marked when already a member: who the Members screen can add. */
-    .get("/v1/spaces/:spaceId/candidates", ({ ctx, query }) => candidatePage(ctx.space!.id, query), { query: SpaceCandidateListQuery, guard: { space: SPACE_ACTION.manageMembers, or: "space.manage" } })
+    .get("/v1/spaces/:spaceId/candidates", ({ ctx, query }) => candidatePage(ctx.space!.id, query), { query: SpaceCandidateListQuery, guard: { space: [SPACE_ACTION.manageMembers, "aidlc.members"], or: "space.manage" } })
     .put("/v1/spaces/:spaceId/members/:userId", async (c) => {
       const b = await body(c, SetSpaceMemberBody);
       return setMember(c.ctx, c.ctx.space!.id, idParam(c.params.userId, "user"), b);
-    }, { guard: { space: SPACE_ACTION.manageMembers, or: "space.manage" } })
+    }, { guard: { space: [SPACE_ACTION.manageMembers, "aidlc.members"], or: "space.manage" } })
     .delete("/v1/spaces/:spaceId/members/:userId", async ({ ctx, params }) => {
       await removeMember(ctx, ctx.space!.id, idParam(params.userId, "user"));
       return { ok: true };
-    }, { guard: { space: SPACE_ACTION.manageMembers, or: "space.manage" } })
+    }, { guard: { space: [SPACE_ACTION.manageMembers, "aidlc.members"], or: "space.manage" } })
     /** The spaces a user is a member of, with their roles in each (the user detail's Spaces panel). */
     .get("/v1/users/:id/spaces", ({ params, query }) => userSpacePage(idParam(params.id, "user"), query), { query: UserSpaceListQuery, guard: "space.view" });

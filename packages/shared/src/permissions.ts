@@ -1,4 +1,4 @@
-export type Action = "view" | "create" | "edit" | "delete" | "manage" | "publish" | "test" | "debug" | "generate" | "download" | "download_full" | "deliver" | "destination_manage" | "kill" | "parts";
+export type Action = "view" | "create" | "edit" | "delete" | "manage" | "publish" | "test" | "debug" | "generate" | "download" | "download_full" | "deliver" | "destination_manage" | "kill" | "parts" | "members";
 
 export const MODULES: { key: "user" | "role" | "permission" | "audit" | "project" | "space" | "workflow" | "integration" | "member" | "report" | "mapping" | "aidlc"; scope: "app" | "space"; actions: Action[] }[] = [
   { key: "user", scope: "app", actions: ["view", "create", "edit", "delete"] },
@@ -16,7 +16,8 @@ export const MODULES: { key: "user" | "role" | "permission" | "audit" | "project
   { key: "report", scope: "space", actions: ["view", "edit", "generate", "download", "download_full", "deliver", "destination_manage"] },
   { key: "mapping", scope: "space", actions: ["view", "edit", "publish", "test"] },
   /** `aidlc.view` reads the space's AI-DLC project and runs; `aidlc.manage` changes its settings (DEC-066); `aidlc.kill` stops and turns on its AI (PRD 0.84) and `aidlc.parts` changes its parts (PRD 0.85), both the project's Product Owner and Admin. Decisions follow the PRD roles, not these. */
-  { key: "aidlc", scope: "space", actions: ["view", "manage", "kill", "parts"] },
+  /** `aidlc.members` (Q17): adds and removes the project's Product Owners and Members only; the app's Admin gets it in every space that holds an AI-DLC project, no role carries it. */
+  { key: "aidlc", scope: "space", actions: ["view", "manage", "kill", "parts", "members"] },
 ];
 
 export type PermissionName =
@@ -30,10 +31,13 @@ export type PermissionName =
   | "integration.view" | "integration.manage" | "integration.debug"
   | "mapping.view" | "mapping.edit" | "mapping.publish" | "mapping.test"
   | "member.manage"
-  | "aidlc.view" | "aidlc.manage" | "aidlc.kill" | "aidlc.parts"
+  | "aidlc.view" | "aidlc.manage" | "aidlc.kill" | "aidlc.parts" | "aidlc.members"
   | "report.view" | "report.edit" | "report.generate" | "report.download" | "report.download_full" | "report.deliver" | "report.destination_manage";
 
 export type SpacePermission = string;
+
+/** Permissions no role carries: they come with the app's Admin only (Q17, `aidlc.members`, the AI-DLC grant). */
+export const GRANT_ONLY: readonly string[] = ["aidlc.members"];
 
 /** A permission name: `<module>.<action>`, an action of lowercase letters, digits or underscores (the module is checked against MODULES separately). */
 export const PERMISSION_KEY = /^[a-z]+\.[a-z][a-z0-9_]{0,31}$/;
