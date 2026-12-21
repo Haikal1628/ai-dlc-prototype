@@ -2,11 +2,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AidlcPartsDto, MatchPartDto, PlacePartDto, SavePartsBody, SuggestPartsDto } from "@starterkit/shared/contracts/aidlc";
-import type { AidlcAwayBody, AidlcAwayDto, AidlcDecisionBody, AidlcEventDto, AidlcProjectDto, AidlcProjectPlaceDto, AidlcRequestRowDto, AidlcRunDetailDto, AidlcRunPlaceDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcAwayBody, AidlcAwayDto, AidlcDecisionBody, AidlcDecisionPage, AidlcEventDto, AidlcProjectDto, AidlcProjectPlaceDto, AidlcRequestRowDto, AidlcRunDetailDto, AidlcRunPlaceDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
 import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import type { Page } from "@starterkit/shared/contracts/common";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
-import { AIDLC_KEY, aidlcPartMatch, aidlcParts, aidlcAway, aidlcBoardColumn, aidlcEvents, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWorkingNow, spaceMemberFaces } from "@/lib/shared/queries";
+import { AIDLC_KEY, aidlcPartMatch, aidlcParts, aidlcAway, aidlcBoardColumn, aidlcEvents, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWaitingForMe, aidlcWorkingNow, spaceMemberFaces } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
 import { connectAidlcRuns } from "./live-runs";
 import { errorWords, homeWords, runWords, type Words } from "./localize";
@@ -115,6 +115,12 @@ export function useAidlcRunPlace(id: string) {
 }
 
 /** One run, with its L1 line, failure card and each gate's block in the viewer's language. A 404 is final. */
+/** Q21: the decisions waiting for the viewer, soonest due first (prefetched with the run page). */
+export function useAidlcWaitingForMe() {
+  const { key, url } = aidlcWaitingForMe();
+  return useQuery({ queryKey: key, queryFn: () => api<AidlcDecisionPage>(url) });
+}
+
 export function useAidlcRun(space: string, id: string) {
   const t = useT();
   const { key, url } = aidlcRun(space, id);

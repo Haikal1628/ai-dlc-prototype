@@ -21,7 +21,7 @@ import {
   mappingsList, mappingExecutions, adminBindings, reportSends, reportDestinations, reportTemplates, reportFiles, reportConfigurations, reportDatasets, reportFile, reportTemplate, reportVersion,
   NOTIFICATION_SUMMARY, NOTIFICATION_PREFERENCES,
   APPROVAL_TRIGGERS, approvalRequest, APPROVALS, WORKFLOW_OPTIONS, WORKFLOWS, workflowDetail,
-  AIDLC_DECISIONS, AIDLC_PROJECT_REQUESTS, AIDLC_REQUESTS, aidlcBoardColumn, aidlcEvents, aidlcHome, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, spaceMemberFaces,
+  AIDLC_DECISIONS, AIDLC_PROJECT_REQUESTS, AIDLC_REQUESTS, aidlcBoardColumn, aidlcEvents, aidlcHome, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWaitingForMe, spaceMemberFaces,
   ACTIVITY, AUTH_LOG, activityEntry, CONNECTOR_CALLS, CONNECTOR_OPTIONS, connectorDetail, CONNECTORS, dashboardRead, ME_KEY, MY_DEVICES, MY_SESSIONS, PERMISSIONS_TABLE, projectDetail, PROJECTS, roleKey, roleOptions, roleUrl, ROLES,
   SPACE_MEMBERS, spaceDetail, spaceOptions, SUPERADMINS, type TableDef, userDetail as userDetailQuery, userDevices as userDevicesQuery, USERS,
   userSessions as userSessionsTable, userSpaces as userSpacesQuery,
@@ -149,7 +149,9 @@ export async function Prefetch({ reads, children }: { reads: readonly Read[]; ch
 export async function aidlcRunReads(id: string): Promise<Read[]> {
   const place = reads.aidlcRunPlace(id);
   const space = await placeOf(place);
-  return space ? [place, reads.aidlcRun(space, id), reads.aidlcProject(space), reads.aidlcEvents(space, id)] : [place];
+  // Q21: the viewer's waiting decisions, for the Decision card's "Next decision".
+  const waiting: Read = { key: aidlcWaitingForMe().key, path: aidlcWaitingForMe().url };
+  return space ? [place, reads.aidlcRun(space, id), reads.aidlcProject(space), reads.aidlcEvents(space, id), waiting] : [place];
 }
 
 async function placeOf(place: Read): Promise<string | null> {

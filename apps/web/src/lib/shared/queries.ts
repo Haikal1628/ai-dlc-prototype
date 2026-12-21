@@ -315,6 +315,11 @@ export const aidlcWorkingNow = () => ({
   url: `/api/aidlc/requests?${new URLSearchParams([["page", "1"], ["pageSize", "25"], ["sort", "-updatedAt"], ["tab", "all"], ["status", "running"]])}`,
 });
 /** Where a run lives (its space), for the run page whose address carries only the run's id (PRD 12.4). */
+/** Q21: the decisions waiting for the viewer, soonest due first (the first page), for the run page's "Next decision". */
+export const aidlcWaitingForMe = () => ({
+  key: [...AIDLC_KEY, "waitingForMe"] as const,
+  url: `/api/aidlc/decisions?${new URLSearchParams({ tab: "waitingForMe", sort: "due", page: "1", pageSize: "15" })}`,
+});
 export const aidlcRunPlace = (id: string) => ({ key: [...AIDLC_KEY, "place", id] as const, url: `/api/aidlc/runs/${encodeURIComponent(id)}` });
 export const aidlcRun = (space: string, id: string) => ({ key: [...AIDLC_KEY, "run", space, id] as const, url: `${aidlcRoot(space)}/runs/${encodeURIComponent(id)}` });
 /** A run's events in log order, 100 a page (the API's largest page). */

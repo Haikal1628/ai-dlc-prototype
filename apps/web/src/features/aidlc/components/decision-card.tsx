@@ -1,11 +1,12 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { dialogWords } from "../dialog-words";
 import type { Recommendation } from "@starterkit/shared/aidlc/recommend";
 import { BlockedButton, Disclosure, Field, InfoTip, Progress, RadioGroup } from "@starterkit/ui/ds";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { CheckIcon, InsightIcon, WarningIcon } from "@starterkit/ui/ui/icons";
+import { ArrowRightIcon, CheckIcon, InsightIcon, WarningIcon } from "@starterkit/ui/ui/icons";
 import { Textarea } from "@starterkit/ui/ui/textarea";
 import { useT } from "../i18n/lang";
 import { overCap, usdText as usd } from "../run-page";
@@ -70,6 +71,8 @@ export type DecisionCardProps = {
   pending?: string | null;
   /** The last send's failure, kept in the card. */
   error?: string | null;
+  /** Q21: the next decision waiting for the viewer (another run), for someone deciding one after another; none: no link. */
+  next?: { href: string; title: string } | null;
   onDecide: (d: { choice: string; reason: string; followed: boolean }) => void;
 };
 
@@ -115,7 +118,7 @@ function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommen
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { room, variant, role, request, summary, plan, change, checks, notes, details, cost, happened, pendingMerge = false, recommendation = null, bound, options, full = false, blocked = null, pending = null, error = null, onDecide } = p;
+  const { room, variant, role, request, summary, plan, change, checks, notes, details, cost, happened, pendingMerge = false, recommendation = null, bound, options, full = false, blocked = null, pending = null, error = null, next = null, onDecide } = p;
   const t = useT();
   const id = useId();
   const [text, setText] = useState("");
@@ -143,7 +146,15 @@ export function DecisionCard(p: DecisionCardProps) {
   return (
     <section data-slot="decision-card" data-variant={variant} aria-labelledby={`${id}-title`} className="grid content-start gap-4 rounded-lg border border-line bg-card p-5 shadow-xs">
       <header className="grid gap-1">
-        <p className="m-0 text-caption text-fg-3">{variant === "question" ? t("decision.eyebrowQuestion") : t("decision.eyebrow", { role: role ?? "" })}</p>
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="m-0 text-caption text-fg-3">{variant === "question" ? t("decision.eyebrowQuestion") : t("decision.eyebrow", { role: role ?? "" })}</p>
+          {next && (
+            <Link href={next.href} aria-label={t("decision.nextLabel", { title: next.title })}
+              className="inline-flex shrink-0 items-center gap-1 rounded-xs text-body-sm font-medium text-fg hover:underline focus-visible:outline-2 focus-visible:outline-solid">
+              {t("decision.next")}<Icon icon={ArrowRightIcon} className="size-4" />
+            </Link>
+          )}
+        </div>
         <h3 id={`${id}-title`} className="text-title-sm text-fg">{variant === "question" ? summary : t(`decision.ask.${variant}`)}</h3>
         <p className="m-0 text-body-sm text-fg-3">{request}</p>
       </header>

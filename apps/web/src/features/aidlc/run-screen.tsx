@@ -38,11 +38,11 @@ import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
 import { cn } from "@starterkit/ui/lib/cn";
 import { g2View } from "./g2-model";
-import { decisionBody, deskActor, gateOf, overCap, pendingKey, personName, runMode, usdText, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
+import { decisionBody, deskActor, nextDecision, gateOf, overCap, pendingKey, personName, runMode, usdText, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { useNow } from "./store";
 import { useAidlcActivity, useRunEvents } from "./use-activity";
-import { useAidlcActions, useAidlcLive, useAidlcProject, useAidlcRun, useAidlcRunPlace } from "./use-aidlc";
+import { useAidlcActions, useAidlcLive, useAidlcProject, useAidlcRun, useAidlcRunPlace, useAidlcWaitingForMe } from "./use-aidlc";
 
 const HOME = "/aidlc";
 const VARIANT: Record<Gate, DecisionVariant> = { g1: "g1", g2: "g2", answer: "question", parked: "parked" };
@@ -109,6 +109,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const retryAt = useAidlcLive(space);
   const project = useAidlcProject(space);
   const actions = useAidlcActions(space);
+  // Q21: the next decision waiting for the viewer, on the card and in the toast after deciding.
+  const next = nextDecision(useAidlcWaitingForMe().data?.items, id);
   const [sending, setSending] = useState<string | null>(null);
   const filter = useMemo(() => activityFilter(new URLSearchParams(search.toString())), [search]);
   const tab = runTab(search);
@@ -153,7 +155,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
     setSending(pendingKey(run, gate, choice, reason));
     const ok = await actions.decide(id, body);
     setSending(null);
-    if (ok) toast(t("run.decided"));
+    if (ok) toast(t("run.decided"), next ? { action: { label: t("decision.next"), onClick: () => router.push(next.href) } } : undefined);
   };
   const seeWork = (desk: string) => { const actor = deskActor(desk); if (actor) openWork(actor); };
   const openWork = (actor: Actor) => {
@@ -246,7 +248,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {!gate && <RoomLine rooms={roomLeft(limits(run))} />}
       {gate && (
         <div id="decision" className="scroll-mt-24">
-          <DecisionCard variant={VARIANT[gate]} role={waits ? t.actor(waits) : undefined} request={run.text}
+          <DecisionCard variant={VARIANT[gate]} next={next} role={waits ? t.actor(waits) : undefined} request={run.text}
             summary={gate === "answer" ? run.question?.text : undefined} options={gate === "answer" ? run.question?.options : undefined}
             bound={gate === "g1" ? run.baselineVersion ?? undefined : gate === "g2" ? run.reviewSha ?? undefined : undefined}
             cost={gate === "g2" && capUsd ? { usd: spent, capUsd } : undefined}

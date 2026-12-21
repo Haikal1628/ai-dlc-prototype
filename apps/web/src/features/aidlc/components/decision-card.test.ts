@@ -268,3 +268,20 @@ describe("no Solo developer mark (PRD 0.78: every requester decides their own re
     expect(el.textContent).not.toMatch(/Solo developer/);
   });
 });
+
+describe("Q21: Next decision on the card", () => {
+  it("a link to the next decision waiting for the viewer, in the header, named with its request; none without one", async () => {
+    const el = await mount(g2({ next: { href: "/aidlc/requests/b#decision", title: "Export CSV" } }));
+    const a = [...el.querySelectorAll("a")].find((x) => x.textContent?.includes("Next decision"))!;
+    expect(a.getAttribute("href")).toBe("/aidlc/requests/b#decision");
+    expect(a.getAttribute("aria-label")).toBe("Next decision: Export CSV");
+    expect(a.closest("header")).not.toBeNull();
+    await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = "";
+    const none2 = await mount(g2());
+    expect([...none2.querySelectorAll("a")].some((x) => x.textContent?.includes("Next decision"))).toBe(false);
+  });
+  it("in the viewer's language", async () => {
+    const el = await mount(g2({ next: { href: "/aidlc/requests/b#decision", title: "Export CSV" } }), "id");
+    expect([...el.querySelectorAll("a")].find((x) => x.getAttribute("href") === "/aidlc/requests/b#decision")?.textContent).toContain("Keputusan berikutnya");
+  });
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newRun, type RunState } from "@starterkit/shared/aidlc/run";
-import { runMode, decisionBody, deskActor, gateOf, overCap, pendingKey, personName, workActor, runTab } from "./run-page";
+import { nextDecision, runMode, decisionBody, deskActor, gateOf, overCap, pendingKey, personName, workActor, runTab } from "./run-page";
 
 const base = newRun({ id: 5, title: "Fix the date format", text: "Steps to reproduce: 1.", requester: "Owner", at: 0 });
 const at = (r: Partial<RunState>): RunState => ({ ...base, ...r }) as RunState;
@@ -86,5 +86,21 @@ describe("runTab (Q18): Flow, Activity, Files in the URL", () => {
   it("a link from before the tabs that filters Activity by an agent (?actor=) opens Activity", () => {
     expect(runTab(new URLSearchParams("actor=Builder"))).toBe("activity");
     expect(runTab(new URLSearchParams("actor=Builder&tab=files"))).toBe("files");
+  });
+});
+
+describe("Q21: the next decision waiting for the viewer (PRD 12.4, G2: an Approver deciding one after another)", () => {
+  const row = (runId: string, title: string) => ({ runId, title });
+  it("the first one waiting that is not this run, as the list's order (soonest due first) gives it", () => {
+    expect(nextDecision([row("a", "Fix the date"), row("b", "Export CSV")], "a")).toEqual({ href: "/aidlc/requests/b#decision", title: "Export CSV" });
+    expect(nextDecision([row("b", "Export CSV"), row("a", "Fix the date")], "a")).toEqual({ href: "/aidlc/requests/b#decision", title: "Export CSV" });
+  });
+  it("none when nothing else waits, or the list is not read", () => {
+    expect(nextDecision([row("a", "Fix the date")], "a")).toBeNull();
+    expect(nextDecision([], "a")).toBeNull();
+    expect(nextDecision(undefined, "a")).toBeNull();
+  });
+  it("the id is encoded in the address", () => {
+    expect(nextDecision([row("x/y", "Odd")], "a")?.href).toBe("/aidlc/requests/x%2Fy#decision");
   });
 });

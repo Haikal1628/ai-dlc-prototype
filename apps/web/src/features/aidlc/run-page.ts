@@ -53,3 +53,12 @@ export function runTab(q: URLSearchParams): RunTab {
   const v = q.get("tab");
   return (RUN_TABS as readonly string[]).includes(v ?? "") ? (v as RunTab) : q.has("actor") ? "activity" : "flow";
 }
+
+/**
+ * Q21 (PRD 12.4, G2: "Next decision" for someone deciding one after another): the first decision still waiting for the
+ * viewer that is not this run, in the list's own order (soonest due first); null when nothing else waits.
+ */
+export function nextDecision(rows: readonly { runId: string; title: string }[] | undefined, current: string): { href: string; title: string } | null {
+  const next = rows?.find((r) => r.runId !== current);
+  return next ? { href: `/aidlc/requests/${encodeURIComponent(next.runId)}#decision`, title: next.title } : null;
+}

@@ -103,6 +103,8 @@ export const en = {
   "decision.details": "Technical details",
   "decision.eyebrow": "Your decision as {role}",
   "decision.eyebrowQuestion": "A question from the agent",
+  "decision.next": "Next decision",
+  "decision.nextLabel": "Next decision: {title}",
   "decision.ask.g1": "Is this plan right?",
   "decision.ask.g2": "Can this work go into the app?",
   "decision.ask.parked": "The work stopped. How should it go on?",

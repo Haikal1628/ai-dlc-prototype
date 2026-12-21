@@ -101,6 +101,8 @@ export const id: Record<keyof typeof en, string> = {
   "decision.details": "Detail teknis",
   "decision.eyebrow": "Keputusan Anda sebagai {role}",
   "decision.eyebrowQuestion": "Pertanyaan dari agent",
+  "decision.next": "Keputusan berikutnya",
+  "decision.nextLabel": "Keputusan berikutnya: {title}",
   "decision.ask.g1": "Apakah rencana ini sudah benar?",
   "decision.ask.g2": "Apakah hasil kerjanya boleh masuk ke aplikasi?",
   "decision.ask.parked": "Pekerjaan berhenti. Mau dilanjutkan bagaimana?",
