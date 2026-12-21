@@ -95,6 +95,11 @@ export interface EngineOptions {
   secrets?: Secrets;
   /** How long the deploy waits between two health checks, in ms; 1,000 by default. */
   deployPollMs?: number;
+  /**
+   * Runs the automatic checks through a slot the caller owns (keputusan 14: one CI at a time across projects; the fleet
+   * shares one between its engines). Not given: the checks run at once.
+   */
+  ciSlot?: <T>(f: () => Promise<T>) => Promise<T>;
 }
 /** A run being worked on: its record, the events not saved yet, and the seq it was read at; `relock`: lock new tests after the save. */
 interface State extends EngineRecord { pending: RunEvent[]; readSeq: number; fresh: boolean }
@@ -121,7 +126,7 @@ function securityMarkdown(f: SecurityFinding[]): string {
 const scriptLive = (sl: Slot | null): boolean => !!sl?.sha && sl.pid == null;
 
 export class Engine {
-  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "deployHome">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd">;
+  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "deployHome" | "ciSlot">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "ciSlot">;
   private readonly deployHome: string;
   private readonly store: RunStore<CiRun, QaOut>;
   constructor(o: EngineOptions) {
@@ -295,7 +300,7 @@ export class Engine {
 
   private async ci(s: State) {
     const cfg = await readProject(this.o.dir);
-    const ci = await runCi(this.o.dir, cfg);
+    const ci = await (this.o.ciSlot ?? ((f: () => Promise<CiRun>) => f()))(() => runCi(this.o.dir, cfg));
     // The page as a person sees it, only once the tests are green: a red round already goes back to the Software Engineer.
     if (ci.pass && cfg.browser) {
       const b = await this.o.browserCheck(this.o.dir, cfg.browser.entry, screensDir(this.o.home, s.run.id));

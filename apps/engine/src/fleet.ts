@@ -10,8 +10,24 @@ import { Engine } from "./engine";
  * over the cap waits queued, with a `queue` event). Shared between projects: the run counter (safe across processes),
  * the kill switch and this folder. Each run still has one Builder and one writer (PRD principle 2).
  * Level 2 (several runs in one project) is not here.
+ *
+ * The numbers are keputusan 14's, the same the web worker runs under (apps/api aidlc `rules.ts`: AGENT_SLOTS, QUEUE_MAX;
+ * pesanan A7): in a project one run works and at most QUEUE_MAX wait their turn, across projects at most DEFAULT_RUN_CAP
+ * runs work at once, and the automatic checks run one at a time. Per part instead of per project comes with Parts (B3).
  */
-export const DEFAULT_RUN_CAP = 3; // [TBD]: concurrent active runs across projects; logged in the engine notebook.
+export const DEFAULT_RUN_CAP = 2;
+/** The runs that may wait their turn in one project; one more is refused. */
+export const QUEUE_MAX = 5;
+
+/** Runs the jobs given to it one after another, in the order they came; a job that throws frees the slot. */
+export function oneAtATime(): <T>(f: () => Promise<T>) => Promise<T> {
+  let tail: Promise<unknown> = Promise.resolve();
+  return (f) => {
+    const run = tail.then(f);
+    tail = run.catch(() => undefined);
+    return run;
+  };
+}
 
 /** The next run number from `<home>/counter.json`, under a lock directory (mkdir is atomic), so separate processes never share one. */
 export async function nextRunId(home: string): Promise<number> {
@@ -52,7 +68,9 @@ export interface FleetSummary {
 }
 
 export class Fleet {
-  private readonly engines = new Map<string, { dir: string; engine: Engine; tail: Promise<unknown> }>();
+  private readonly engines = new Map<string, { dir: string; engine: Engine; tail: Promise<unknown>; turns: number }>();
+  /** The automatic checks of every project share one slot. */
+  private readonly ciSlot = oneAtATime();
   private readonly cap: number;
   private busy = 0;
   private readonly waiters: (() => void)[] = [];
@@ -67,10 +85,10 @@ export class Fleet {
   add(name: string, dir: string): void {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(name) || this.engines.has(name)) throw new Error(`Project name ${name} is taken or not a lower-case slug.`);
     const engine = new Engine({
-      dir, home: path.join(this.o.home, "projects", name), agents: this.o.agents(dir), killFile: this.killFile, ids: () => nextRunId(this.o.home),
+      dir, home: path.join(this.o.home, "projects", name), agents: this.o.agents(dir), killFile: this.killFile, ids: () => nextRunId(this.o.home), ciSlot: this.ciSlot,
       ...(this.o.now ? { now: this.o.now } : {}), ...(this.o.gateSlaMs != null ? { gateSlaMs: this.o.gateSlaMs } : {}), ...(this.o.roles ? { roles: this.o.roles } : {}),
     });
-    this.engines.set(name, { dir, engine, tail: Promise.resolve() });
+    this.engines.set(name, { dir, engine, tail: Promise.resolve(), turns: 0 });
   }
   private entry(name: string) {
     const e = this.engines.get(name);
@@ -101,8 +119,17 @@ export class Fleet {
   submit(project: string, v: Viewer, title: string, text: string): Promise<RunState> {
     return this.with(project, (e) => e.submit(v, title, text));
   }
-  /** Advances one run: waits for its project, then for a run slot (queued meanwhile), then works until a person is needed. */
+  /**
+   * Advances one run: waits for its project, then for a run slot (queued meanwhile), then works until a person is needed.
+   * In a project one run works and QUEUE_MAX wait; a call past that is refused, and may be made again once there is room.
+   */
   advance(project: string, id: number): Promise<RunState> {
+    const p = this.entry(project);
+    if (p.turns > QUEUE_MAX) return Promise.reject(new Error(`The queue of project ${project} is full: ${QUEUE_MAX} runs already wait their turn. Try run ${id} again once one has finished.`));
+    p.turns++;
+    return this.turn(project, id).finally(() => { p.turns--; });
+  }
+  private turn(project: string, id: number): Promise<RunState> {
     return this.with(project, async (e) => {
       const key = `${project}:${id}`;
       if (this.busy >= this.cap) {
