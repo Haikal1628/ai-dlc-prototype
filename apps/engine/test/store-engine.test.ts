@@ -134,7 +134,7 @@ describe("engine: the store is the source of truth (E5.2b)", () => {
     expect(r.log.some((e) => e.title === "Step retried")).toBe(false);
     expect(readFileSync(path.join(dir, `.aidlc/runs/${id}/evidence.md`), "utf8")).toContain("at least $0.25");
     const started = (await next.since(id, {})).events.filter((e) => e.title === "Step started");
-    expect(started.map((e) => e.text)).toEqual(expect.arrayContaining(["Software Engineer, attempt 1.", "Software Engineer, attempt 2."]));
+    expect(started.map((e) => e.text)).toEqual(expect.arrayContaining(["Builder, attempt 1.", "Builder, attempt 2."]));
   });
 
   test("G1 and G2 are checked against git at decision time", async () => {

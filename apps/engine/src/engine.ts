@@ -369,7 +369,8 @@ export class Engine {
     s.open = { agent: actor, attempt };
     this.sync(s);
     this.handoff(s, actor);
-    this.push(s, "Orchestrator", "step", "Step started", `${actorName(actor)}, attempt ${attempt}.`);
+    // The agent's id, not its display name: the web reads this line to tell which step began (detail-model.ts).
+    this.push(s, "Orchestrator", "step", "Step started", `${actor}, attempt ${attempt}.`);
     await this.save(s, `${actor} started`);
     const input: AgentInput = { run: r, dir: this.o.dir, runDir: runDir(r.id), attempt, findings: s.findings, ci: s.lastCi };
     // QA looks at the page itself: the screenshots of the last browser check, when the project has one.
