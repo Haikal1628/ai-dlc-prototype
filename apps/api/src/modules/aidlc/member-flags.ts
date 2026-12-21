@@ -1,7 +1,7 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import type { InTx } from "../../kernel/db";
 import type { AidlcMemberPermissionsBody, AidlcMemberPermissionsDto, AidlcMemberPermissionsListQuery } from "@starterkit/shared/contracts/aidlc";
-import { notFound } from "../../kernel/errors";
+import { ApiError, notFound } from "../../kernel/errors";
 import { one, pageQuery, sortSql } from "../../kernel/pagination";
 import { recordActivity } from "../audit";
 import type { Ctx } from "../auth";
@@ -62,10 +62,18 @@ export function setMemberPermissions(ctx: Ctx, userId: string, b: AidlcMemberPer
 }
 
 /**
- * A membership change in the space (the spaces module's set and remove, in their transaction): when the user is no longer
- * a Member, their two permissions go, so a Member who comes back starts with both on (PRD 1.18).
+ * A membership change in the space (the spaces module's set and remove, in their transaction, under its spaceAdmins
+ * lock, so two changes are read one after the other). The project keeps an active Product Owner: the last one is
+ * neither demoted nor removed (409). When the user is no longer a Member, their two permissions go, so a Member who
+ * comes back starts with both on (PRD 1.18).
  */
-export async function membershipChanged(tx: InTx, spaceId: string, userId: string, after: readonly string[]): Promise<void> {
+export async function membershipChanged(tx: InTx, spaceId: string, userId: string, before: readonly string[], after: readonly string[]): Promise<void> {
+  if (before.includes("aidlc_owner") && !after.includes("aidlc_owner")) {
+    const others = (await tx.select(one).from(spaceMembers).innerJoin(users, eq(users.id, spaceMembers.userId))
+      .where(and(eq(spaceMembers.spaceId, spaceId), eq(spaceMembers.role, "aidlc_owner"), ne(spaceMembers.userId, userId), eq(users.isActive, true))).limit(1)).length;
+    const active = await tx.$count(users, and(eq(users.id, userId), eq(users.isActive, true)));
+    if (active && !others) throw new ApiError("invalid_state", "This is the project's last Product Owner. Make another member Product Owner first.");
+  }
   if (after.includes("aidlc_member")) return;
   await withSpace({ spaceIds: [spaceId], userId: null }, (t) => t.delete(fl).where(and(eq(fl.spaceId, spaceId), eq(fl.userId, userId))), tx);
 }

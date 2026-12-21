@@ -45,6 +45,29 @@ describe("the Product Owner manages the project's members (PRD 4.3, Q17) within 
     expect(await entries()).toBe(before + 3);
   });
 
+  it("the last active Product Owner can't be demoted or removed (409 invalid_state); with a second one either may go", async () => {
+    const f = await aidlcFixture();
+    const sa = f.superadmin;
+    // Mira manages the space's members too, so the space-admin rule (last_space_admin) is not what refuses below.
+    expect((await put(sa, f.spaceId, f.ids.mira, ["space_admin"])).status).toBe(200);
+    let r = await put(sa, f.spaceId, f.ids.owen, ["aidlc_member"]);
+    expect([r.status, (await json(r)).error.code]).toEqual([409, "invalid_state"]);
+    r = await call("DELETE", `/v1/spaces/${f.spaceId}/members/${f.ids.owen}`, { token: sa });
+    expect(r.status).toBe(409);
+    expect(await rolesOf(f.spaceId, f.ids.owen)).toEqual(["aidlc_owner"]);
+    expect((await put(f.token.owen, f.spaceId, f.ids.rina, ["aidlc_owner"])).status).toBe(200);
+    expect((await put(sa, f.spaceId, f.ids.owen, ["aidlc_member"])).status).toBe(200);
+  });
+
+  it("the last two Product Owners demoted at once by someone else: exactly one change wins, so the project keeps one", async () => {
+    const f = await aidlcFixture();
+    expect((await put(f.superadmin, f.spaceId, f.ids.mira, ["space_admin"])).status).toBe(200);
+    expect((await put(f.token.owen, f.spaceId, f.ids.rina, ["aidlc_owner"])).status).toBe(200);
+    const done = await Promise.all([put(f.superadmin, f.spaceId, f.ids.rina, ["aidlc_member"]), put(f.superadmin, f.spaceId, f.ids.owen, ["aidlc_member"])]);
+    expect(done.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(await db.$count(spaceMembers, and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.role, "aidlc_owner")))).toBe(1);
+  });
+
   it("refuses every other role, and a change that would drop one the Product Owner does not hold, with nothing changed", async () => {
     const f = await aidlcFixture();
     const before = await entries();
