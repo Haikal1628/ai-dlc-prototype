@@ -884,7 +884,7 @@ export class Engine {
     if (!own?.rollback && !target) {
       await dropWorktree(this.o.dir, slot.dir);
       writeSlot(this.deployHome, "production", null);
-      s.run = effectApplied(s.run, { kind: "rollback", sha: "" }, now());
+      s.run = effectApplied(s.run, { kind: "rollback", sha: "" }, now(), { nothingBefore: true });
       await this.save(s, "rolled back");
       return true;
     }

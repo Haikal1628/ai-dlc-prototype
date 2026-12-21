@@ -240,3 +240,28 @@ describe("flowRows: the deploy steps", () => {
     expect(flowRows(at("merged", log), log, names, T0 + 30 * 60_000)).toHaveLength(9);
   });
 });
+
+describe("activityEntries: the deploy's own words are for people (kontrak G3)", () => {
+  it("the test server's health, Live, a rollback and a cancelled release show without opening the system steps", () => {
+    seq = 0;
+    const log = [
+      e(0, "Owner", "Request sent", { person: OWEN }),
+      e(21, "Orchestrator", "Merged"),
+      e(22, "Orchestrator", "Deploy readiness checked"),
+      e(23, "Orchestrator", "Ran bun deploy/serve.ts", { kind: "command" } as Partial<RunEvent>),
+      e(23, "Orchestrator", "Test server healthy"),
+      e(23, "Orchestrator", "Waiting for G3"),
+      e(40, "Owner", "G3 released", { person: OWEN }),
+      e(41, "Orchestrator", "Production healthy"),
+      e(41, "Orchestrator", "Live"),
+      e(50, "Owner", "Roll back asked", { person: OWEN }),
+      e(51, "Orchestrator", "Rolled back"),
+    ];
+    const { rows } = activityEntries(log, names);
+    expect(rows.filter((r) => !r.system).map((r) => r.title)).toEqual(["Request sent", "Merged", "Test server healthy", "G3 released", "Live", "Roll back asked", "Rolled back"]);
+    for (const t of ["Test server not healthy", "Production not healthy", "Release cancelled", "Rollback failed", "Release failed", "Test server did not start"]) {
+      seq = 0;
+      expect(activityEntries([e(1, "Orchestrator", t)], names).rows[0]!.system, t).toBe(false);
+    }
+  });
+});

@@ -1148,7 +1148,8 @@ const short = (sha: string) => sha.slice(0, 7);
  * `deploy` false says the project has none. A rollback ends the run rolled back to `sha`; a stopped test server after a
  * cancel ends it merged. The readiness, test server and release steps report through their own functions below.
  */
-export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"]; sha: string }, at: number, o: { deploy?: boolean } = {}): R {
+/** `nothingBefore`: a rollback of a first release, with no earlier version to put back (production is stopped). */
+export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"]; sha: string }, at: number, o: { deploy?: boolean; nothingBefore?: boolean } = {}): R {
   if (r.applying?.kind !== e.kind || e.kind === "staging" || e.kind === "release") return r;
   const done = { ...r, applying: null };
   if (e.kind === "start") return add(done, ev("Orchestrator", "Run branch created", `aidlc/run-${r.id} from main at ${short(e.sha)}.`, at));
@@ -1156,7 +1157,8 @@ export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"
   if (e.kind === "lock") return add(done, ev("Orchestrator", "Acceptance tests locked", `Locked at ${short(e.sha)}.`, at));
   if (e.kind === "rollback") {
     // A project's own rollback command may not name the commit it put back: then the words say so, and no version is kept.
-    const back = e.sha ? ev("Orchestrator", "Rolled back", `Rolled back to ${short(e.sha)}.`, at, { version: e.sha }) : ev("Orchestrator", "Rolled back", "Rolled back to the previous version.", at);
+    const back = e.sha ? ev("Orchestrator", "Rolled back", `Rolled back to ${short(e.sha)}.`, at, { version: e.sha })
+      : ev("Orchestrator", "Rolled back", o.nothingBefore ? "Rolled back: there was no version before this one, so production is stopped." : "Rolled back to the previous version.", at);
     return enter({ ...done, parkCause: null, from: null }, "rolledBack", at, back);
   }
   if (e.kind === "stopStaging") {

@@ -232,7 +232,8 @@ export interface ActivityEntry {
   system: boolean;
 }
 /** What means something to a person (design, 18 Dec 2026): besides a person's or an agent's own event, these system words. */
-const FOR_PEOPLE = /^(Triage:|CI green|CI failed|QA verdict|Run parked|Merged$|Over the cost cap)/;
+/** The deploy's own outcomes too (kontrak G3): whether the test server is healthy, the release live, taken back or failed. */
+const FOR_PEOPLE = /^(Triage:|CI green|CI failed|QA verdict|Run parked|Merged$|Over the cost cap|Test server (healthy|not healthy|did not start)$|Production not healthy$|Live$|Rolled back$|Release cancelled$|Rollback failed$|Release failed$)/;
 const isSystemStep = (e: RunEvent) => SYSTEM.has(e.actor) && !FOR_PEOPLE.test(e.title);
 function docsOf(title: string): DocKey[] {
   const d: DocKey[] = [];

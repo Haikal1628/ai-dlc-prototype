@@ -86,7 +86,8 @@ function line(r: RunState): string {
     case "g3": return `Waiting on ${withArticle(n("Owner"))} or ${withArticle(n("Admin"))} to decide G3: release, hold or cancel.`;
     case "releasing": return c.rollingBack ? "Production was not healthy: the Orchestrator is putting the previous version back." : "The Orchestrator is releasing to production and checking its health.";
     case "live": return c.rollingBack ? "The Orchestrator is rolling production back to the previous version." : "Live in production.";
-    case "rolledBack": return "Rolled back: production runs the previous version.";
+    // True for a first release too: with no version before it, production is stopped, not put back.
+    case "rolledBack": return "Rolled back: this release was taken out of production.";
     case "parked": {
       const card = [...r.log].reverse().find((e) => e.card)?.card;
       const who = c.by === "Admin" ? `the ${n(c.by)}` : withArticle(n(c.by));

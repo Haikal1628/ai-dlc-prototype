@@ -398,6 +398,11 @@ describe("review of the deploy rules (findings 1 to 8)", () => {
     const back = effectApplied(decideRollback(live(), ANA, "Errors.", T)!, { kind: "rollback", sha: "" }, T + 1);
     expect(last(back)).toMatchObject({ title: "Rolled back", text: "Rolled back to the previous version." });
     expect(last(back).version).toBeUndefined();
+    // A first release has no version before it: production is stopped, and the words say so.
+    const first = effectApplied(decideRollback(live(), ANA, "Errors.", T)!, { kind: "rollback", sha: "" }, T + 1, { nothingBefore: true });
+    expect(last(first)).toMatchObject({ title: "Rolled back", text: "Rolled back: there was no version before this one, so production is stopped." });
+    expect(first.stage).toBe("rolledBack");
+    expect(statusLine(first)).toBe("Rolled back: this release was taken out of production.");
   });
   it("a run rolled back after a failed rollback was resumed keeps no stale stop", () => {
     const parked = rollbackFailed(decideRollback(live(), ANA, "Errors.", T)!, "x", T + 1);

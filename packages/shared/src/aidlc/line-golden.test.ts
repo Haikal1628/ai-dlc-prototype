@@ -520,7 +520,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "rolledBack": {
-    "line": "Rolled back: production runs the previous version. Last event 3 h ago.",
+    "line": "Rolled back: this release was taken out of production. Last event 3 h ago.",
     "card": null
   },
   "parked deployNotReady": {
