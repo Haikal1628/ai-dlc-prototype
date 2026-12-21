@@ -23,6 +23,8 @@ export interface OfficeScene {
   ci: "off" | "run" | "pass" | "fail";
   /** The release lamp beside the wall dashboard (v2 mockup): the change is live. */
   live: boolean;
+  /** The kinds of work on the Software Engineer's desk while it works (pesanan C3), in words; null: none shown. */
+  builderLabel?: string | null;
 }
 
 export const OFFICE_WHO: readonly OfficeWho[] = ["owner", "ba", "planner", "architect", "designer", "testauto", "builder", "security", "qa", "approver"];
@@ -37,7 +39,7 @@ const GATHERED: readonly OfficeStage[] = ["gather", "planning", "g1", "verified"
  * `applying`: a decision's git effect the worker has yet to apply (the run's `applying`). The decision is taken, so no chair
  * is lit for it: a G1 being locked has no Owner's turn left, and a G2 being merged is the release stage (§12.12.4 no 11).
  */
-export function officeOf(steps: readonly Step[], network: Network, o: { applying?: "start" | "rebase" | "lock" | "merge" | null } = {}): OfficeScene {
+export function officeOf(steps: readonly Step[], network: Network, o: { applying?: "start" | "rebase" | "lock" | "merge" | null; builderLabel?: string | null } = {}): OfficeScene {
   const desks = new Map(network.columns.flat().map((d) => [d.id, d] as const));
   const desk = (id: string): Desk | undefined => desks.get(id);
   const at = steps.find((s) => s.state === "current" || s.state === "stopped");
@@ -67,7 +69,7 @@ export function officeOf(steps: readonly Step[], network: Network, o: { applying
 
   const ciStep = steps.find((s) => s.key === "ci")?.state;
   const ci: OfficeScene["ci"] = stage === "ci" ? "run" : desk("ci")?.sentBack ? "fail" : ciStep === "done" ? "pass" : "off";
-  return { stage, light, who, chair, table: chair ? "turn" : gathered ? "lit" : "dim", ci, live: stage === "done" };
+  return { stage, light, who, chair, table: chair ? "turn" : gathered ? "lit" : "dim", ci, live: stage === "done", builderLabel: o.builderLabel ?? null };
 }
 
 /** The office with no run (PRD 0.93): the agents rest at their desks, the Owner and the Approver are out. */

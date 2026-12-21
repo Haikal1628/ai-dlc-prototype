@@ -18,8 +18,9 @@ import { deployOnlyChange, PROJECT_FILE, type ProjectConfig } from "./project";
 export type GateRole = "planner" | "replanner" | "builder" | "qa" | "architect" | "designer";
 /** `area`: the run's own area as it was resolved at run start (contract 0.79 section 3.3); absent: the whole app. */
 export interface GateInput { role: GateRole; runId: number; cfg: ProjectConfig; base: string; killFile: string; area?: Area }
-const OWN_FILE: Partial<Record<GateRole, string>> = { architect: "architecture-review.md", designer: "design.md" };
-const RESERVED = ["change.diff", "requirements.md", "architecture-review.md", "design.md", "security-review.md", "qa-verdict.json", "evidence.md", "events.jsonl", "request.md"];
+/** The UI/UX Designer also writes its rough sketch (pesanan C4 a). */
+const OWN_FILE: Partial<Record<GateRole, readonly string[]>> = { architect: ["architecture-review.md"], designer: ["design.md", "sketch.svg"] };
+const RESERVED = ["change.diff", "requirements.md", "architecture-review.md", "design.md", "sketch.svg", "security-review.md", "qa-verdict.json", "evidence.md", "events.jsonl", "request.md"];
 /**
  * `shared`: the changed files under the project's shared folders, for a run with an area (allowed, and a full-path change).
  * `outsideArea`: the refusal is the Software Engineer writing outside the run's area, which goes back as a rework.
@@ -51,8 +52,7 @@ function allowed(role: GateRole, file: string, i: GateInput): boolean {
   // A replan rewrites plan and tasks only; the Goal Baseline, spec and locked tests change only through G1 (design review 2026-12-16).
   if (role === "replanner") return file === `${own[0]}plan.md` || file === `${own[0]}tasks.md`;
   if (role === "builder") return under(file, i.cfg.builderPaths) && !under(file, i.cfg.lockedPaths) && !file.startsWith(".aidlc/");
-  const own1 = OWN_FILE[role];
-  return !!own1 && file === `${own[0]}${own1}`;
+  return (OWN_FILE[role] ?? []).some((f) => file === `${own[0]}${f}`);
 }
 const ROLE: Record<GateRole, string> = {
   planner: "System Analyst", replanner: "System Analyst (replan)", builder: "Software Engineer", qa: "QA Engineer", architect: "Solution Architect",

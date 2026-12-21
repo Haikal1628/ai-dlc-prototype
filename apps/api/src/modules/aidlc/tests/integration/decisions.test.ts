@@ -3,7 +3,7 @@
 // row's lock, saves the record and its events, and queues aidlc.advance for the worker (Option A).
 import { beforeEach, describe, expect, it } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { APPLYING_PROBLEM, buildReady, ciResult, decideG1, effectApplied, intakeDone, planReady, qaResult, triaged, withBaseline, withReviewSha, type RunState, withEvidence } from "@starterkit/shared/aidlc/run";
+import { APPLYING_PROBLEM, askQuestion, buildReady, ciResult, decideG1, effectApplied, intakeDone, planReady, qaResult, triaged, withBaseline, withReviewSha, type RunState, withEvidence } from "@starterkit/shared/aidlc/run";
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { call } from "../../../../../test/helpers/app";
 import { boss, QUEUES } from "../../../../kernel/jobs";
@@ -244,6 +244,15 @@ describe("followed_recommendation: the server works it out, the browser cannot c
     expect((await decide("owen", a, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
     expect((await decide("owen", b, { gate: "g2", choice: "rework", reason: "The header row is missing.", sha: SHA })).status).toBe(200);
     expect([await followed(a), await followed(b)]).toEqual([true, false]);
+  });
+  it("an answer follows the AI when it is the option the question suggested; no suggestion: null (pesanan C2)", async () => {
+    const asked = (hint: object) => (r: RunState) => askQuestion(triaged(intakeDone(r, T), T), "Planner", { text: "Which date format?", options: ["DD/MM/YYYY", "YYYY-MM-DD"], blocking: true, changesScope: false, ...hint }, T);
+    const why = { suggested: 1, suggestedWhy: "The report sorts dates this way." };
+    const a = await place(1, asked(why)), b = await place(2, asked(why)), c = await place(3, asked({}));
+    expect((await decide("owen", a, { gate: "answer", answer: "YYYY-MM-DD" })).status).toBe(200);
+    expect((await decide("owen", b, { gate: "answer", answer: "DD/MM/YYYY" })).status).toBe(200);
+    expect((await decide("owen", c, { gate: "answer", answer: "YYYY-MM-DD" })).status).toBe(200);
+    expect([await followed(a), await followed(b), await followed(c)]).toEqual([true, false, null]);
   });
   it("a body that claims it is 400 and writes nothing", async () => {
     const id = await place(1, parkedCi);

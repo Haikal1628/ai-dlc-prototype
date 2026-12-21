@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { createServer } from "node:net";
+import { connect } from "node:net";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { deployOf, healthPassed, previewOf, type DeployRead, type Health, type HealthTarget, type PreviewRead } from "@starterkit/shared/aidlc/deploy";
@@ -52,14 +52,26 @@ export async function readPreview(repo: string, sha: string): Promise<PreviewRea
   return previewOf(raw && typeof raw === "object" ? (raw as Record<string, unknown>).deploy : undefined);
 }
 /** A port of 127.0.0.1 the system has free now (taken again before the server binds, the launch's own check says so). */
-export function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const s = createServer();
-    s.on("error", reject);
-    s.listen(0, "127.0.0.1", () => {
-      const a = s.address();
-      s.close(() => (a && typeof a === "object" ? resolve(a.port) : reject(new Error("No free port on 127.0.0.1."))));
-    });
+/**
+ * A port on 127.0.0.1 that nothing answers on, for a run's test server: a random one in 20000-39999, probed by connecting.
+ * The engine opens no listener of its own (AGENTS.md section 1), so it never binds one to find out. A refused connection is
+ * free; anything else (an answer, another error, no reply in 4 s; Windows takes about 2 s to refuse) counts as taken.
+ * Another program may still take it before the server starts: `startPreview` says so.
+ */
+export async function freePort(tries = 12): Promise<number> {
+  for (let i = 0; i < tries; i++) {
+    const port = 20000 + Math.floor(Math.random() * 20000);
+    if (!(await portAnswers(port))) return port;
+  }
+  throw new Error("No free port on 127.0.0.1.");
+}
+function portAnswers(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const c = connect({ host: "127.0.0.1", port });
+    const done = (taken: boolean) => { c.destroy(); resolve(taken); };
+    c.setTimeout(4000, () => done(true));
+    c.once("connect", () => done(true));
+    c.once("error", (e: NodeJS.ErrnoException) => done(e.code !== "ECONNREFUSED"));
   });
 }
 /**

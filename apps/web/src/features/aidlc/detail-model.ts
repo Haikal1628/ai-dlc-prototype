@@ -1,4 +1,5 @@
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
+import { shortPlan, type PlanField } from "@starterkit/shared/aidlc/plan-summary";
 import { steps, type Actor, type RunState, type StepKey, type StepState } from "@starterkit/shared/aidlc/run";
 import { personName } from "./run-page";
 
@@ -273,4 +274,15 @@ export function activityEntries(log: readonly RunEvent[], names: Names): { demo:
 export function clashesOf(log: readonly RunEvent[]): NonNullable<RunEvent["clash"]> {
   const last = log.findLast((x) => x.clash || x.actor === "Planner");
   return last?.clash ?? [];
+}
+
+/**
+ * The kinds of work on the Software Engineer's desk (pesanan C3). The sign shows while it builds, before its build event
+ * exists, so the plan's short form comes first (known before it starts, and new after a replan); else its last build
+ * event's, from the files it changed; else none (review C3).
+ */
+export function builderFields(run: RunState): PlanField[] {
+  const planned = shortPlan(run.planSummary, run.baselineVersion)?.fields;
+  if (planned?.length) return planned;
+  return run.log.findLast((e) => e.actor === "Builder" && e.fields?.length)?.fields ?? [];
 }

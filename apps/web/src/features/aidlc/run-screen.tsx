@@ -20,7 +20,7 @@ import { activityFilter } from "./activity";
 import { ActivityFeed } from "./components/activity-feed";
 import { FlowStepper } from "./components/flow-stepper";
 import { RunKpis } from "./components/run-kpis";
-import { activityEntries, clashesOf, flowRows, kpis, runEnded, type DocKey } from "./detail-model";
+import { activityEntries, builderFields, clashesOf, flowRows, kpis, runEnded, type DocKey } from "./detail-model";
 import { DecisionCard, type DecisionVariant } from "./components/decision-card";
 import { networkLegend } from "./components/network-legend";
 import { RunFlow } from "./components/run-flow";
@@ -306,7 +306,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {tab === "flow" && <Panel title={t("run.flow")} legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>
         <RunFlow title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
           steps={steps(run)} limits={limits(run)} rail={rail} details={recent} cost={{ spentUsd: spent, capUsd }} parked={run.stage === "parked" ? 1 : 0}
-          decides={run.stage === "parked" ? decides : undefined} applying={run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null} mine={mine} heading={false} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
+          decides={run.stage === "parked" ? decides : undefined} applying={run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null} mine={mine} heading={false}
+          builderLabel={builderFields(run).map((f) => t(`plan.field.${f}`)).join(" · ") || null} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
           stepper={events ? <FlowStepper rows={flowRows(run, log, names, clockNow)} now={now} onSeeWork={openWork} /> : undefined} />
       </Panel>}
       {tab === "activity" && <section id="activity" className="scroll-mt-24">

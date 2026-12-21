@@ -337,7 +337,7 @@ export function DecisionCard(p: DecisionCardProps) {
       {variant === "question" && suggested && options?.includes(suggested.option) && (
         <p data-slot="suggested" className="m-0 flex items-start gap-2 rounded-lg bg-tray px-4 py-3 text-body-sm text-fg-2">
           <Icon icon={InsightIcon} size={16} className="mt-0.5 shrink-0 text-fg-3" />
-          <span><span className="font-medium text-fg">{t("q.suggests", { option: suggested.option })}</span> {suggested.why}</span>
+          <span><span className="font-medium text-fg">{t("q.suggests", { option: suggested.option.replace(/[.]+$/, "") })}</span> {suggested.why}</span>
         </p>
       )}
       {variant === "question" && options && options.length > 0 && (

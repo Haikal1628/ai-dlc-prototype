@@ -20,7 +20,7 @@ type Office = Omit<ComponentProps<typeof OfficeView>, "scene" | "status">;
 /** `run`: a run's steps and network, as on the run page; `scene`: a ready one (the resting office, PRD 0.93). */
 export default function OfficeLayer({ screen, from, ...office }: Office & {
   screen: OfficeScreenState;
-  from: { steps: readonly Step[]; net: Network; applying?: "start" | "rebase" | "lock" | "merge" | null } | { scene: OfficeScene };
+  from: { steps: readonly Step[]; net: Network; applying?: "start" | "rebase" | "lock" | "merge" | null; builderLabel?: string | null } | { scene: OfficeScene };
 }) {
   const t = useT();
   const label = t("office.title");
@@ -55,7 +55,7 @@ export default function OfficeLayer({ screen, from, ...office }: Office & {
   }, [host, mode, close]);
   return host ? createPortal(
     "scene" in from ? <OfficeView scene={from.scene} {...office} />
-      : <OfficeView scene={officeOf(from.steps, from.net, { applying: from.applying })} status={officeStatus(t, from.net)} {...office} />,
+      : <OfficeView scene={officeOf(from.steps, from.net, { applying: from.applying, builderLabel: from.builderLabel })} status={officeStatus(t, from.net)} {...office} />,
     host,
   ) : null;
 }

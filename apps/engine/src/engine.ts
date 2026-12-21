@@ -1,4 +1,4 @@
-import { planSummaryOf, type PlanSummary } from "@starterkit/shared/aidlc/plan-summary";
+import { fieldsOf, planSummaryOf, shortPlan, type PlanSummary } from "@starterkit/shared/aidlc/plan-summary";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -523,7 +523,9 @@ export class Engine {
         const file = `${runDir(r.id)}${DEPARTURES}`;
         writeFileSync(path.join(this.wd(s.run.id), file), departuresMarkdown((out as BuilderOut).departures ?? []));
         s.handed = { agent: actor, files: [...g.files, file] };
-        s.run = buildReady(noted, done, meter);
+        // The kinds of work it changed (pesanan C3): from its files' paths, else the plan's own fields.
+        const changed = fieldsOf(g.files);
+        s.run = buildReady(noted, done, meter, changed.length ? changed : shortPlan(r.planSummary, r.baselineVersion)?.fields ?? []);
       }
     } else {
       const qa = out as QaOut;

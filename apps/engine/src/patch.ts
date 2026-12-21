@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { Actor } from "@starterkit/shared/aidlc/run";
+import { safeSketch } from "@starterkit/shared/aidlc/sketch";
 import { maskText } from "@starterkit/shared/log-redact";
 import { git } from "./git";
 import { isRunFile } from "./project";
@@ -35,7 +36,7 @@ const capped = (diff: string) => cut(diff, PATCH_CAP, PATCH_CUT);
 export const DOC_CAP = 8000;
 export const DOC_CUT = "cut at 8,000 characters, the full document is in the branch";
 const OWN_DOCS: Partial<Record<Actor, readonly string[]>> = {
-  Planner: ["goal-baseline.md", "spec.md", "plan.md"], BusinessAnalyst: ["requirements.md"], Architect: ["architecture-review.md"], Designer: ["design.md"],
+  Planner: ["goal-baseline.md", "spec.md", "plan.md"], BusinessAnalyst: ["requirements.md"], Architect: ["architecture-review.md"], Designer: ["design.md", "sketch.svg"],
 };
 const ownDoc = (file: string, own?: { runId: number; actor: Actor }) =>
   !!own && (OWN_DOCS[own.actor] ?? []).some((name) => file === `.aidlc/runs/${own.runId}/${name}`) && !secretLooking(file);
@@ -49,7 +50,10 @@ export async function patchesOf(
   for (const file of files) {
     if (ownDoc(file, own)) {
       const at = path.join(dir, file);
-      out.push(existsSync(at) ? { file, doc: cut(readFileSync(at, "utf8"), DOC_CAP, DOC_CUT) } : { file });
+      // The sketch is a picture: whole and checked, or not shown (a cut one would not draw); never cut like a document.
+      const sketch = file.endsWith("/sketch.svg");
+      const doc = !existsSync(at) ? undefined : sketch ? safeSketch(maskText(readFileSync(at, "utf8"))) ?? undefined : cut(readFileSync(at, "utf8"), DOC_CAP, DOC_CUT);
+      out.push(doc === undefined ? { file } : { file, doc });
       continue;
     }
     if (shown >= PATCH_FILES || isRunFile(file) || under(file, cfg.lockedPaths) || secretLooking(file)) { out.push({ file }); continue; }

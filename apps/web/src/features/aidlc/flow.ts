@@ -246,6 +246,7 @@ function parseEv(x: unknown): LogEv | null {
   if (e.person) out.person = person(e.person);
   if (typeof e.cost === "number") out.cost = e.cost;
   if (typeof e.ms === "number") out.ms = e.ms;
+  if (typeof e.model === "string") out.model = str(e.model, 100);
   return out;
 }
 function parseRun(x: unknown): Run | null {

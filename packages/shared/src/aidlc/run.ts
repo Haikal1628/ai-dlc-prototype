@@ -10,7 +10,7 @@ import { ACTOR_NAMES } from "./names";
  */
 
 import { healthText, readinessOk, readinessText, validHealth, validReadiness, type Health, type Readiness } from "./deploy";
-import type { BoundPlanSummary, PlanSummary } from "./plan-summary";
+import type { BoundPlanSummary, PlanField, PlanSummary } from "./plan-summary";
 import type { Evidence, QaCriterion } from "./evidence";
 import { findingList, type Finding } from "./findings";
 import { STAGES, type Stage } from "./stages";
@@ -86,7 +86,7 @@ export interface Policy { version: string; ci: number; rework: number; replan: n
 export const POLICY: Policy = { version: "sim-policy-2", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, lightMaxFiles: 3, lightMaxLines: 100 };
 
 /** `version`: what a person decided on (Goal Baseline version or commit, NFR-04). `directed`: a person's direction that shapes the code (out of the G2 pool). */
-export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount; findings?: Finding[]; evidence?: Evidence; criteria?: QaCriterion[]; health?: Health; readiness?: Readiness; area?: Area; clash?: Clash[]; preview?: RunPreview }
+export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount; findings?: Finding[]; evidence?: Evidence; criteria?: QaCriterion[]; health?: Health; readiness?: Readiness; area?: Area; clash?: Clash[]; preview?: RunPreview; fields?: PlanField[]; model?: string }
 /** Another active run of the project and the files it shares with this run's plan (kontrak-agent-0.79 section 4). */
 export interface Clash { run: number; files: string[] }
 /**
@@ -129,7 +129,9 @@ export interface Question { text: string; options: string[]; blocking: boolean; 
 export function withSuggestion(q: Question): Question {
   const { suggested, suggestedWhy, changesScope: _scope, ...rest } = q;
   const why = typeof suggestedWhy === "string" ? suggestedWhy.trim() : "";
-  const ok = q.changesScope !== true && Number.isInteger(suggested) && suggested! >= 0 && suggested! < q.options.length && why.length > 0 && why.length <= 300 && !/[\r\n]/.test(why);
+  // One plain line (no control, line-separator or text-direction character), and only among options that differ.
+  const ok = q.changesScope !== true && Number.isInteger(suggested) && suggested! >= 0 && suggested! < q.options.length && why.length > 0 && why.length <= 300
+    && !/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(why) && new Set(q.options).size === q.options.length;
   return { ...rest, options: [...q.options], ...(ok ? { suggested, suggestedWhy: why } : {}) };
 }
 export interface Viewer { person: string; role: Role }
@@ -674,12 +676,23 @@ const HOLDS: readonly Stage[] = ["needsInput", "parked"];
 /** The re-check after a sync (CI, QA, the Verified PR): leaving it any other way (rework, replan, park, end) drops the sync. */
 const RECHECK: readonly Stage[] = ["ci", "qa", "verified"];
 const enter = <R extends RunState>(r: R, stage: Stage, at: number, ...log: LogEv[]): R => ({
-  ...r, stage, at, log: [...r.log, ...log], ...(GATES.includes(stage) && r.stage !== stage ? { escalated: false } : {}),
+  ...r, stage, at, log: [...r.log, ...priced(r, log)], ...(GATES.includes(stage) && r.stage !== stage ? { escalated: false } : {}),
   // A G2 approval stands only for code checked with the latest main and not changed since (PRD section 7).
   ...(r.synced && !RECHECK.includes(stage) ? { synced: null } : {}),
   ...(r.turn && stage !== r.stage && !HOLDS.includes(stage) && !HOLDS.includes(r.stage) ? { turn: null } : {}),
 });
-const add = <R extends RunState>(r: R, ...log: LogEv[]): R => ({ ...r, log: [...r.log, ...log] });
+const add = <R extends RunState>(r: R, ...log: LogEv[]): R => ({ ...r, log: [...r.log, ...priced(r, log)] });
+/**
+ * An agent's event that carries a cost names the model that spent it (pesanan C4 b, PRD 12.11): the run's model for that
+ * agent, when one is recorded. Every event goes through here, so no step can leave it out.
+ */
+function priced(r: RunState, log: readonly LogEv[]): LogEv[] {
+  return log.map((e) => {
+    if (e.cost === undefined || e.model !== undefined || !(AGENTS as readonly string[]).includes(e.actor)) return e;
+    const m = r.models[e.actor as Agent];
+    return m && m !== NOT_RECORDED.Planner ? { ...e, model: m } : e;
+  });
+}
 function park<R extends RunState>(r: R, cause: ParkCause, at: number, why: string, escalated = r.escalated, p: Policy = POLICY): R {
   const parked = { ...r, parkCause: cause, from: r.stage, escalated };
   return enter(parked, "parked", at, ev("Orchestrator", "Run parked", `${why} A person decides what happens next.`, at, { card: failureCard({ ...parked, stage: "parked" }, why, p) ?? undefined }));
@@ -813,8 +826,11 @@ export function triaged<R extends RunState>(r: R, at: number): R {
 /** An agent needs a person: the run waits (needs input) and goes back to the same step once an Owner answers (§5.4). */
 export function askQuestion<R extends RunState>(r: R, by: Agent, q: Question, at: number, m?: Meter): R {
   if (!only(r, "planning") && !only(r, "building")) return r;
-  return enter({ ...r, question: withSuggestion(q), resume: r.stage }, "needsInput", at,
-    ev(by, "Blocking question for the Owner", `"${q.text}" The run waits until an Owner answers.`, at, m ? { cost: m.cost, ms: m.ms } : {}));
+  const asked = withSuggestion(q);
+  // The suggestion goes into the log too (review C2), so the events, not only the record, say what the AI suggested.
+  const hint = asked.suggested !== undefined ? ` AI suggests "${asked.options[asked.suggested]}": ${asked.suggestedWhy}` : "";
+  return enter({ ...r, question: asked, resume: r.stage }, "needsInput", at,
+    ev(by, "Blocking question for the Owner", `"${q.text}" The run waits until an Owner answers.${hint}`, at, m ? { cost: m.cost, ms: m.ms } : {}));
 }
 /** The Planner finished: the Goal Baseline waits for G1, or after a replan the Builder starts again. */
 export function planReady<R extends RunState>(r: R, at: number, m: Meter, defaults: string[] = []): R {
@@ -857,11 +873,12 @@ export function testsReady<R extends RunState>(r: R, at: number, m: Meter): R {
     `Edge and failure cases the acceptance test leaves out, if any, in the test folder only; locked before the Software Engineer starts. Cost ${usd(m.cost)}.`, at, { ...m }));
 }
 /** The Builder pushed its change: CI runs next. A retry runs at high effort (cascade, §7). */
-export function buildReady<R extends RunState>(r: R, at: number, m: Meter): R {
+/** The Software Engineer finished; `fields`: the kinds of work it changed (pesanan C3), on its event for the 3D desk. */
+export function buildReady<R extends RunState>(r: R, at: number, m: Meter, fields: readonly PlanField[] = []): R {
   if (!only(r, "building")) return r;
   const high = r.ci > 0 || r.reworks > 0 || r.replans > 0;
   return enter(r, "ci", at, ev("Builder", high ? "Fix pushed (effort high)" : "Code and self-tests pushed (effort medium)",
-    `One branch, one pull request. Locked tests untouched. Cost ${usd(m.cost)}.`, at, { ...m }));
+    `One branch, one pull request. Locked tests untouched. Cost ${usd(m.cost)}.`, at, { ...m, ...(fields.length ? { fields: [...fields] } : {}) }));
 }
 /** CI finished. A failure retries until the CI limit, then parks. */
 export function ciResult<R extends RunState>(r: R, pass: boolean, at: number, ms: number, p: Policy = POLICY): R {

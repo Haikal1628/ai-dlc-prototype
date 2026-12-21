@@ -11,13 +11,19 @@ describe("withSuggestion", () => {
   });
   it("drops it on a question that changes the scope or a locked test, and when it names no option or gives no reason", () => {
     for (const bad of [{ suggested: 0, suggestedWhy: WHY, changesScope: true }, { suggested: 2, suggestedWhy: WHY }, { suggested: -1, suggestedWhy: WHY },
-      { suggested: 0.5, suggestedWhy: WHY }, { suggested: 0 }, { suggested: 0, suggestedWhy: "  " }, { suggested: 0, suggestedWhy: "two\nlines" }, { suggestedWhy: WHY }]) {
+      { suggested: 0.5, suggestedWhy: WHY }, { suggested: 0 }, { suggested: 0, suggestedWhy: "  " }, { suggested: 0, suggestedWhy: "two\nlines" }, { suggestedWhy: WHY },
+      { suggested: 0, suggestedWhy: "abc\u202edef" }, { suggested: 0, suggestedWhy: "one\u2028line" }]) {
       expect(withSuggestion({ ...Q, ...bad } as Question)).toEqual(Q);
     }
+    const twins = { ...Q, options: ["Same", "Same"] };
+    expect(withSuggestion({ ...twins, suggested: 0, suggestedWhy: WHY })).toEqual(twins);
   });
   it("is applied where the question is stored: the run waits with it, the scope flag is not kept", () => {
     const r = triaged(intakeDone(newRun({ id: 1, title: "Export", text: "CSV.", requester: "Rina", at: 1 }), 1), 1);
     expect(askQuestion(r, "Planner", { ...Q, suggested: 0, suggestedWhy: WHY, changesScope: false }, 2).question).toEqual({ ...Q, suggested: 0, suggestedWhy: WHY });
     expect(askQuestion(r, "Planner", { ...Q, suggested: 0, suggestedWhy: WHY, changesScope: true }, 2).question).toEqual(Q);
+    // The log says it too (review C2): the events, not only the record.
+    expect(askQuestion(r, "Planner", { ...Q, suggested: 1, suggestedWhy: WHY, changesScope: false }, 2).log.at(-1)!.text).toContain(`AI suggests "YYYY-MM-DD": ${WHY}`);
+    expect(askQuestion(r, "Planner", { ...Q, suggested: 1, suggestedWhy: WHY, changesScope: true }, 2).log.at(-1)!.text).not.toContain("AI suggests");
   });
 });

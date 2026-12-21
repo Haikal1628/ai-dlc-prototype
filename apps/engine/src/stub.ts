@@ -100,7 +100,10 @@ export function stubAgents(s: StubScript = {}): Agents {
       return { meter: ZERO, effort: EFFORT };
     },
     async designer(i) {
-      write(i.dir, { [`${i.runDir}design.md`]: "# Design\n\nThe farewell line under the greeting, with the existing text style. States: name given, name empty.\n" });
+      write(i.dir, {
+        [`${i.runDir}design.md`]: "# Design\n\nThe farewell line under the greeting, with the existing text style. States: name given, name empty.\n",
+        [`${i.runDir}sketch.svg`]: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120"><rect x="8" y="8" width="304" height="104" fill="none" stroke="#000"/><text x="20" y="40">Hello, Rina</text><text x="20" y="70">Goodbye, Rina</text></svg>\n',
+      });
       return { meter: ZERO, effort: EFFORT };
     },
     async security(i) {

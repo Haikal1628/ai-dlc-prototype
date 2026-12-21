@@ -3,6 +3,7 @@
  * (PRD §5.3). Written by the agent engine, read by the web (log, live coding view §12.11, network view §12.10).
  * A reader refuses a line of another schema version instead of half-reading it. Pure: no I/O.
  */
+import { PLAN_FIELDS, type PlanField } from "./plan-summary";
 import { validHealth, validReadiness, type Health, type Readiness } from "./deploy";
 import { validCriteria, validEvidence, type Evidence, type QaCriterion } from "./evidence";
 import { validFindings, type Finding } from "./findings";
@@ -104,6 +105,8 @@ export interface RunEvent {
   clash?: Clash[];
   /** v4, optional (contract 0.79 section 5): the run's test server, on "Test server ready" and "Test server is not healthy". */
   preview?: RunPreview;
+  /** v4, optional (pesanan C3): the kinds of work the Software Engineer changed, on its build event. */
+  fields?: PlanField[];
   /** v3: the run's agent list, each agent assigned or not with its reason code (written at triage, rewritten on a trigger). */
   roster?: RosterEntry[];
   /** v3: one agent finished and the next starts, with the artifacts handed over and their sha256. */
@@ -132,6 +135,7 @@ export function toEvents(r: RunState): RunEvent[] {
     if (e.person) out.person = e.person;
     if (e.cost != null) out.cost = e.cost;
     if (e.ms != null) out.ms = e.ms;
+    if (e.model) out.model = e.model;
     if (e.version) out.version = e.version;
     if (e.directed) out.directed = true;
     if (e.viaEscalation) out.viaEscalation = true;
@@ -148,6 +152,7 @@ export function toEvents(r: RunState): RunEvent[] {
     if (e.readiness) out.readiness = e.readiness;
     if (e.clash) out.clash = e.clash.map((c) => ({ run: c.run, files: [...c.files] }));
     if (e.preview) out.preview = { url: e.preview.url, healthy: e.preview.healthy };
+    if (e.fields?.length) out.fields = [...e.fields];
     return makeEvent(out);
   });
 }
@@ -174,7 +179,7 @@ export function parseEvent(x: unknown): RunEvent | null {
   const actor = e.actor as Actor, kind = e.kind as EventKind;
   // What v3 added never appears on an older line: a v2 line naming a new agent or carrying a list is not a v2 line.
   if (e.v !== EVENT_SCHEMA_VERSION && (e.patch !== undefined || e.tasks !== undefined || e.doc !== undefined || e.findings !== undefined || e.evidence !== undefined || e.criteria !== undefined
-    || e.deploy !== undefined || e.health !== undefined || e.readiness !== undefined || e.clash !== undefined || e.preview !== undefined)) return null;
+    || e.deploy !== undefined || e.health !== undefined || e.readiness !== undefined || e.clash !== undefined || e.preview !== undefined || e.fields !== undefined)) return null;
   if ((e.v === 1 || e.v === 2) && ((CONDITIONAL_AGENTS as readonly unknown[]).includes(actor) || e.roster !== undefined || e.handoff !== undefined || e.security !== undefined)) return null;
   if (e.v !== 1 && (e.source !== sourceOf(actor) || e.basis !== basisOf(actor, kind))) return null;
   const out: EventInput = { run: e.run, seq: e.seq, at: e.at, actor, kind, title: e.title, text: e.text, policyVersion: e.policyVersion };
@@ -239,6 +244,11 @@ export function parseEvent(x: unknown): RunEvent | null {
     const list = Array.isArray(e.clash) ? e.clash : null;
     if (!list || !list.every((c) => c && Number.isSafeInteger(c.run) && Array.isArray(c.files) && c.files.every((f: unknown) => typeof f === "string"))) return null;
     out.clash = list.map((c) => ({ run: c.run as number, files: [...(c.files as string[])] }));
+  }
+  if (e.fields !== undefined) {
+    const f = e.fields;
+    if (!Array.isArray(f) || f.length === 0 || new Set(f).size !== f.length || !f.every((x) => (PLAN_FIELDS as readonly unknown[]).includes(x))) return null;
+    out.fields = [...(f as PlanField[])];
   }
   if (e.preview !== undefined) {
     const p = e.preview as { url?: unknown; healthy?: unknown } | null;
@@ -307,6 +317,8 @@ export const ARTIFACTS = {
   requirements: "requirements.md",
   architectureReview: "architecture-review.md",
   design: "design.md",
+  /** The UI/UX Designer's rough wireframe (pesanan C4 a); checked by `safeSketch`. */
+  sketch: "sketch.svg",
   securityReview: "security-review.md",
   evidence: "evidence.md",
   events: "events.jsonl",

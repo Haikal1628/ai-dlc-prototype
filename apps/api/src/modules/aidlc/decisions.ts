@@ -12,6 +12,8 @@ export async function recordDecision(tx: InTx, d: {
   gate: "g1" | "g2" | "g3" | "rollback" | "answer" | "parked" | "kill"; choice: string; personId: string; role: string; boundTo: string | null; reason: string;
   /** recommend()'s choice on the run before the decision; null or absent when it gave none. */
   recommended?: string | null;
+  /** Set where the comparison is not choice against `recommended`: an answer against the AI's suggested option (C2). */
+  followed?: boolean | null;
 }): Promise<void> {
   // The last one: when the decider is also the requester (PRD 0.78), a log replayed whole (the demo seed) holds their
   // request too, which comes first.
@@ -19,6 +21,6 @@ export async function recordDecision(tx: InTx, d: {
   await tx.insert(aidlcDecisions).values({
     id: Bun.randomUUIDv7(), spaceId: d.spaceId, runId: d.runId, seq: decided?.seq ?? d.fallbackSeq, gate: d.gate, choice: d.choice, personId: d.personId,
     role: d.role, boundTo: d.boundTo, reason: d.reason, viaEscalation: decided?.viaEscalation === true,
-    followedRecommendation: d.recommended ? d.choice === d.recommended : null,
+    followedRecommendation: d.followed !== undefined ? d.followed : d.recommended ? d.choice === d.recommended : null,
   });
 }

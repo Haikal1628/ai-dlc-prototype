@@ -50,6 +50,18 @@ describe("deterministic gate", () => {
     expect(await head(dir)).not.toBe(base);
     expect((await git(dir, "log", "-1", "--format=%an %s")).out.trim()).toBe("aidlc-orchestrator aidlc run 1: Builder attempt 1");
   });
+  test("the UI/UX Designer writes design.md and its sketch.svg, nothing else; the System Analyst never its sketch (pesanan C4 a)", async () => {
+    const own = await setup("gate-designer");
+    write(own.dir, ".aidlc/runs/1/design.md", "# Design\n");
+    write(own.dir, ".aidlc/runs/1/sketch.svg", "<svg></svg>\n");
+    expect(await gate(own.dir, { role: "designer", runId: 1, cfg: own.cfg, base: own.base, killFile: noKill })).toMatchObject({ ok: true });
+    const other = await setup("gate-designer-plan");
+    write(other.dir, ".aidlc/runs/1/plan.md", "# Plan\n");
+    expect((await gate(other.dir, { role: "designer", runId: 1, cfg: other.cfg, base: other.base, killFile: noKill })).ok).toBe(false);
+    const planner = await setup("gate-planner-sketch");
+    write(planner.dir, ".aidlc/runs/1/sketch.svg", "<svg></svg>\n");
+    expect((await gate(planner.dir, { role: "planner", runId: 1, cfg: planner.cfg, base: planner.base, killFile: noKill })).ok).toBe(false);
+  });
   test("a Builder change to a locked acceptance test is refused and undone", async () => {
     const { dir, cfg, base } = await setup("gate-locked");
     write(dir, "test/acceptance/greet.accept.test.ts", "// weakened\n");

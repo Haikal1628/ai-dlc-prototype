@@ -52,6 +52,7 @@ export function NetworkSections({ parkedWhat }: { parkedWhat: string }) {
     <>
       <Panel title="Network view: run detail, CI retry (toggle Stepper | Network)">
         <RunFlow title="Add a date filter to the shipping report" runRef="RUN-142" project="Contoh Logistik" light={false} initial="network"
+          builderLabel={`${t("plan.field.frontend")} · ${t("plan.field.backend")}`}
           now={`${t("line.ci")} ${t("net.count.ci", { used: 1, max: 2 })}.`} steps={flow("building")} limits={L(1, 0, 0)} rail={RAIL} cost={{ spentUsd: 0.31, capUsd: 1 }} parked={0}
           details={{
             ci: { last: "CI round 1 failed on the date validation test." },

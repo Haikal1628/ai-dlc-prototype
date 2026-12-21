@@ -246,7 +246,9 @@ function asQuestion(x: unknown): Question | undefined {
   if (typeof q.text !== "string" || options.length < 2) return undefined;
   // A suggestion is kept only as asked (pesanan C2); `askQuestion` checks it again and drops it on a scope question.
   const changesScope = q.changesScope !== false;
-  const hint = !changesScope && typeof q.suggested === "number" && typeof q.suggestedWhy === "string" ? { suggested: q.suggested, suggestedWhy: q.suggestedWhy } : {};
+  // The index names an option as the agent sent them: only when none was dropped, so it cannot move to another one.
+  const whole = Array.isArray(q.options) && options.length === q.options.length;
+  const hint = !changesScope && whole && typeof q.suggested === "number" && typeof q.suggestedWhy === "string" ? { suggested: q.suggested, suggestedWhy: q.suggestedWhy } : {};
   return { text: q.text, options, blocking: q.blocking !== false, changesScope, ...hint };
 }
 

@@ -1,4 +1,5 @@
 "use client";
+import { QueryProvider } from "@/components/query-provider";
 import type { ReactNode } from "react";
 import type { FailureCard as Card, FailureCode, Step } from "@starterkit/shared/aidlc/run";
 import { LimitCounter, Panel } from "@starterkit/ui/ds";
@@ -15,6 +16,9 @@ import { ActivityRow, NeedsActionCard, ProjectCard } from "./components/cards";
 import { KillSwitchBanner, NarrowBanner } from "./components/banners";
 import { HomeTiles } from "./components/home-tiles";
 import { NetworkSections } from "./network-preview";
+import { WorkBody } from "./components/work-view";
+import type { RunEvent } from "@starterkit/shared/aidlc/events";
+import { SKETCH_SVG } from "./sketch-sample";
 import { newRun, type Risk, type RunState } from "@starterkit/shared/aidlc/run";
 import { recommend, type G2Checks } from "@starterkit/shared/aidlc/recommend";
 import { blockWords, errorWords, failureWords } from "./localize";
@@ -75,6 +79,18 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function Recorded({ what }: { what: string }) {
   return <p data-slot="preview-note" className="text-caption text-fg-3">Recorded text stays as written: {what}.</p>;
 }
+
+/** The UI/UX Designer's See the work with its sketch (pesanan C4 a): the screen spec and the rough wireframe. */
+const SKETCH_AT = Date.UTC(2026, 11, 18, 8, 0, 0);
+const sketchEvent = (seq: number, e: Partial<RunEvent>): RunEvent =>
+  ({ v: 4, run: 142, seq, at: SKETCH_AT + seq * 60_000, actor: "Designer", kind: "step", source: "agent", basis: "narrative", title: "", text: "", policyVersion: "p", ...e }) as RunEvent;
+const SKETCH_EVENTS: RunEvent[] = [
+  sketchEvent(1, { title: "Step started" }),
+  sketchEvent(2, { title: "Screen spec ready", cost: 0.06, ms: 80_000 }),
+  sketchEvent(3, { kind: "edit", basis: "evidence", file: ".aidlc/runs/142/design.md", doc: "# Design\n\n## Date filter\n\nTwo date fields and Apply filter above the table, with the existing field and button.\n" }),
+  sketchEvent(4, { kind: "edit", basis: "evidence", file: ".aidlc/runs/142/sketch.svg", doc: SKETCH_SVG }),
+];
+const SKETCH_STEPS = [{ key: "request", state: "done" }, { key: "plan", state: "done" }, { key: "planApproval", state: "done" }, { key: "build", state: "current" }, { key: "finalApproval", state: "todo" }, { key: "added", state: "todo" }] as const;
 
 function Parts() {
   const t = useT();
@@ -157,6 +173,13 @@ function Parts() {
         </ul>
       </Section>
       <NetworkSections parkedWhat={failure.what} />
+      <Section title="See the work: UI/UX Designer with its sketch (pesanan C4 a)">
+        <div data-slot="sketch-preview">
+          <WorkBody actor="Designer" events={SKETCH_EVENTS} steps={SKETCH_STEPS} limits={{ ci: { used: 0, max: 2 }, rework: { used: 0, max: 2 } }}
+            practice={false} live={false} now={SKETCH_AT + 10 * 60_000} summary={false} onSummary={none}
+            reading={{ title: "Add a date filter to the shipping report", requester: "Rina", question: null, waitingFor: [] }} />
+        </div>
+      </Section>
       <Section title="Generic parts (design system)">
         <div className="flex flex-wrap items-center gap-6"><LimitCounter label={t("limit.ci")} used={1} max={3} text={t("count.ci", { used: 1, max: 3 })} /><LimitCounter label={t("limit.rework")} used={2} max={2} text={t("count.rework", { used: 2, max: 2 })} /></div>
       </Section>
@@ -166,11 +189,14 @@ function Parts() {
 
 export function PartsPreview({ lang, messages }: { lang: Lang; messages: Messages }) {
   return (
+    // The 3D office reads the home data: the preview gives it the app's query client so "View in 3D" opens here too.
+    <QueryProvider>
     <LangProvider value={lang} messages={messages}>
       <main className="mx-auto grid gap-6 p-6">
         <h1 className="text-title text-fg">AI-DLC parts</h1>
         <Parts />
       </main>
     </LangProvider>
+    </QueryProvider>
   );
 }

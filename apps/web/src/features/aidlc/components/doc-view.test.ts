@@ -78,3 +78,29 @@ describe("Reading without a requester name (an account that is gone)", () => {
     expect(en).toContain("The request");
   });
 });
+
+describe("the UI/UX Designer's sketch (pesanan C4 a, PRD 12.11)", () => {
+  const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="none" stroke="#000"/></svg>';
+  const of = (sketch: string) => {
+    seq = 0;
+    return [
+      ev({ actor: "Designer", kind: "step", title: "Screen spec ready" }),
+      ev({ actor: "Designer", kind: "edit", file: ".aidlc/runs/4/design.md", doc: "# Design\n\nThe export button." }),
+      ev({ actor: "Designer", kind: "edit", file: ".aidlc/runs/4/sketch.svg", doc: sketch }),
+    ];
+  };
+  it("is a document named Sketch, shown as a picture with the note that the final look follows the design system", () => {
+    const { en, id } = both(body(of(SVG), { actor: "Designer", live: false }));
+    expect(en).toMatch(/Screen spec[\s\S]*Sketch/);
+    expect(en).toMatch(/data-slot="sketch"[\s\S]*?<img src="data:image\/svg\+xml;charset=utf-8,%3Csvg[^"]*" alt="Rough sketch of the screens this request changes"/);
+    expect(en).toContain("Rough sketch by the AI. The final look follows the app&#x27;s design system.");
+    // Only as a picture: the sketch's own markup is never in the page.
+    expect(en).not.toContain("<rect");
+    expect(id).toContain("Sketsa kasar dari AI.");
+  });
+  it("one that fails its check here as well is never drawn", () => {
+    const en = html(body(of(SVG.replace("</svg>", "<script>x()</script></svg>")), { actor: "Designer", live: false }));
+    expect(en).not.toContain('data-slot="sketch"');
+    expect(en).not.toContain("script");
+  });
+});

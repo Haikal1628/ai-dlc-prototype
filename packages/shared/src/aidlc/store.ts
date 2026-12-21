@@ -80,8 +80,9 @@ export function logEvents(rec: RunRecord<unknown, unknown>, policyVersion = rec.
       ...(e.card ? { card: e.card } : {}), ...(e.review ? { review: e.review } : {}), ...(e.setAside ? { setAside: e.setAside } : {}), ...(e.area ? { area: e.area } : {}),
       ...(e.roster ? { roster: e.roster } : {}), ...(e.security ? { security: e.security } : {}),
       ...(e.findings ? { findings: e.findings } : {}), ...(e.evidence ? { evidence: e.evidence } : {}), ...(e.criteria ? { criteria: e.criteria } : {}),
-      ...(e.health ? { health: e.health } : {}), ...(e.readiness ? { readiness: e.readiness } : {}), ...(e.clash ? { clash: e.clash } : {}), ...(e.preview ? { preview: e.preview } : {}),
-      ...(isAgentActor(e.actor) && rec.run.models[e.actor] ? { model: rec.run.models[e.actor], ...(rec.effort?.[e.actor] ? { effort: rec.effort[e.actor] } : {}) } : {}),
+      ...(e.health ? { health: e.health } : {}), ...(e.readiness ? { readiness: e.readiness } : {}), ...(e.clash ? { clash: e.clash } : {}), ...(e.preview ? { preview: e.preview } : {}), ...(e.fields?.length ? { fields: e.fields } : {}),
+      // The model the event was spent on (stamped when it was logged, pesanan C4 b), else the run's model for the agent.
+      ...(isAgentActor(e.actor) && (e.model ?? rec.run.models[e.actor]) ? { model: e.model ?? rec.run.models[e.actor], ...(rec.effort?.[e.actor] ? { effort: rec.effort[e.actor] } : {}) } : {}),
     }));
   }
   return { events, seq, logged: rec.run.log.length };

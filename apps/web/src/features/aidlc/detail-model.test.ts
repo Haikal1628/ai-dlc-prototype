@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { newRun, type RunState } from "@starterkit/shared/aidlc/run";
-import { activityEntries, clashesOf, flowRows, kpis, runEnded } from "./detail-model";
+import { activityEntries, builderFields, clashesOf, flowRows, kpis, runEnded } from "./detail-model";
 
 // Request detail v2 (PRD 0.76, mockup detail-run-v2): one row per lay step, a KPI strip, an Activity line per event.
 const H = 3_600_000;
@@ -276,5 +276,19 @@ describe("clashesOf: the early clash warning the G1 card shows", () => {
   });
   it("no warning: none", () => {
     expect(clashesOf([e(1, "Planner", "Plan ready")])).toEqual([]);
+  });
+});
+
+describe("builderFields (pesanan C3: the kinds of work on the Software Engineer's desk)", () => {
+  const V = "a".repeat(64);
+  const base = { ...newRun({ id: 1, title: "Export", text: "CSV.", requester: "Rina", at: 1 }), baselineVersion: V } as RunState;
+  it("the plan's short form bound to this plan first (the sign shows before the build event exists), else its last build event, else none", () => {
+    const plan = { build: "x", criteria: ["AC-1"], notIncluded: [], fields: ["database" as const], version: V };
+    expect(builderFields(base)).toEqual([]);
+    expect(builderFields({ ...base, planSummary: plan })).toEqual(["database"]);
+    expect(builderFields({ ...base, planSummary: { ...plan, version: "b".repeat(64) } })).toEqual([]);
+    const built = { ...base, planSummary: plan, log: [...base.log, { actor: "Builder" as const, title: "Code and self-tests pushed (effort medium)", text: "", at: 2, fields: ["frontend" as const, "backend" as const] }] };
+    expect(builderFields(built)).toEqual(["database"]);
+    expect(builderFields({ ...built, planSummary: undefined })).toEqual(["frontend", "backend"]);
   });
 });

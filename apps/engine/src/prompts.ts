@@ -80,7 +80,10 @@ success), and which existing component builds each part. Prefer components that 
 For each part also say how it reads on a phone (about 390 px wide) and on a desktop, in light and dark themes when the
 project has both, how it works by keyboard alone (order and visible focus), and which colour and type tokens it uses: never
 a new colour or size the project's styles do not already have, unless the request asks for one: then
-name it in design.md as a new token, with its light and dark value.`,
+name it in design.md as a new token, with its light and dark value.
+Also write sketch.svg in the run folder: a rough black and white wireframe of the screens the tasks change, as one plain SVG
+(rect, line, path, circle, text and g only; black strokes on white; at most 24,000 characters). No script, style, link,
+image, href, url() or event attribute: a sketch with any of them is not shown.`,
   security: `You are the Security Engineer of this team.
 ${COMMON}
 Role: Security. Review the change on this branch (compare with main) against the Goal Baseline, for security only: login and

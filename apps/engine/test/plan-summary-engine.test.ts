@@ -50,4 +50,12 @@ describe("the plan in short form at the plan approval", () => {
     expect(again.stage).toBe("g1");
     expect(again.planSummary ?? null).toBeNull();
   });
+  test("the Software Engineer's build event names the kinds of work it changed (pesanan C3)", async () => {
+    const engine = await project("fields-build");
+    await engine().advance(1);
+    const r = await engine().decideG1(1, OWNER, "approve", "Fine.", (await engine().load(1)).baselineVersion!);
+    const done = await engine().advance(r.id);
+    const built = done.log.find((e) => e.title.startsWith("Code and self-tests pushed"));
+    expect(built?.fields).toEqual(["backend"]);
+  });
 });
