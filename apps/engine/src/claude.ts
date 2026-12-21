@@ -109,7 +109,7 @@ export interface ClaudeOptions {
   model: string;
   /** `claude --version`, recorded with the model on every run (TR-12). */
   version: string;
-  paths?: { builderPaths: string[]; lockedPaths: string[] };
+  paths?: { builderPaths: string[]; lockedPaths: string[]; sharedPaths?: string[] };
   /** No turn or time limit on a call either: no `--max-turns`, no kill timer. Not used by the terminal since PRD 0.49. */
   noLimits?: boolean;
   /** Raised turn and time limits for every call (`raisedLimits`): each role keeps the higher of its own and these. */

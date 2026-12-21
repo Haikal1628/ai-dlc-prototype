@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { git, head, ORCHESTRATOR } from "./git";
 import { sh } from "./proc";
+import type { Area } from "@starterkit/shared/aidlc/run";
 import { deployOnlyChange, PROJECT_FILE, type ProjectConfig } from "./project";
 
 /**
@@ -15,10 +16,15 @@ import { deployOnlyChange, PROJECT_FILE, type ProjectConfig } from "./project";
  * Locked tests come from the System Analyst alone, before G1 (PRD 1.06: no second set written after it).
  */
 export type GateRole = "planner" | "replanner" | "builder" | "qa" | "architect" | "designer";
-export interface GateInput { role: GateRole; runId: number; cfg: ProjectConfig; base: string; killFile: string }
+/** `area`: the run's own area as it was resolved at run start (contract 0.79 section 3.3); absent: the whole app. */
+export interface GateInput { role: GateRole; runId: number; cfg: ProjectConfig; base: string; killFile: string; area?: Area }
 const OWN_FILE: Partial<Record<GateRole, string>> = { architect: "architecture-review.md", designer: "design.md" };
 const RESERVED = ["change.diff", "requirements.md", "architecture-review.md", "design.md", "security-review.md", "qa-verdict.json", "evidence.md", "events.jsonl", "request.md"];
-export type GateResult = { ok: true; files: string[]; lines: number } | { ok: false; reason: string };
+/**
+ * `shared`: the changed files under the project's shared folders, for a run with an area (allowed, and a full-path change).
+ * `outsideArea`: the refusal is the Software Engineer writing outside the run's area, which goes back as a rework.
+ */
+export type GateResult = { ok: true; files: string[]; lines: number; shared: string[] } | { ok: false; reason: string; outsideArea?: true };
 
 /**
  * Design decision (a), 2026-12-18: the Builder may tick its own run's tasks.md checkboxes, nothing else. `after` passes
@@ -59,7 +65,8 @@ async function undo(dir: string, base: string) {
 }
 
 export async function gate(dir: string, i: GateInput): Promise<GateResult> {
-  const refuse = async (reason: string): Promise<GateResult> => { await undo(dir, i.base); return { ok: false, reason }; };
+  const refuse = async (reason: string, outsideArea = false): Promise<GateResult> => { await undo(dir, i.base); return { ok: false, reason, ...(outsideArea ? { outsideArea: true as const } : {}) }; };
+  const shared: string[] = [];
   try {
     if (existsSync(i.killFile)) return await refuse("The kill switch is active: no change is applied.");
     if ((await head(dir)) !== i.base) return await refuse("The agent made a commit itself; only the Orchestrator commits.");
@@ -89,9 +96,17 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
         continue;
       }
       if (!allowed(i.role, file, i)) return await refuse(`The ${ROLE[i.role]} changed a path it is not allowed to touch: ${file}.`);
+      // A run for one area (section 3.3): its own folders, or the shared ones; never another area's, nor code no area holds.
+      if (i.role === "builder" && i.area && !under(file, i.area.paths)) {
+        if (under(file, i.cfg.sharedPaths)) { shared.push(file); continue; }
+        const other = i.cfg.areas.find((a) => a.id !== i.area!.id && under(file, a.paths));
+        return await refuse(other
+          ? `The change touches the area ${other.name}, which this request is not for: ${file}.`
+          : `The change is outside the area ${i.area.name}, which this request is for: ${file}.`, true);
+      }
     }
     if (lines > i.cfg.maxDiffLines) return await refuse(`The change has ${lines} lines, over the limit of ${i.cfg.maxDiffLines}.`);
-    return { ok: true, files, lines };
+    return { ok: true, files, lines, shared };
   } catch (e) {
     return refuse(`The gate could not check the change: ${(e as Error).message}`);
   }

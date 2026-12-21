@@ -7,7 +7,7 @@ import { actorName } from "@starterkit/shared/aidlc/names";
 import {
   POLICY, answerQuestion, askQuestion, costOverCap, effectApplied, effectRefused, isDeployEffect, isEnded, decideG3, decideRollback, deployReadiness, stagingChecked,
   productionChecked, deployCommandFailed, rollbackFailed, type DeployEffect, humanReview, decisionProblem, withBaseline, withEvidence, withModels, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
-  kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
+  kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, areaMissing, areaRefused, areaResolved, sharedTouched, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
   designReady, hasScreenTask, reviewReady, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, BuilderOut, PlannerOut, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
@@ -187,6 +187,7 @@ export class Engine {
     const rec = await this.record(id);
     const s: State = { ...rec, pending: [], readSeq: rec.seq, fresh: false };
     if (rec.run.applying?.kind === "start") return s; // its branch may not exist yet: applyEffect makes it
+    if (!rec.base && isEnded(rec.run)) return s; // refused before its branch was made (an area the settings do not hold)
     await this.checkout(branch(id));
     await this.recover(s);
     return s;
@@ -246,7 +247,8 @@ export class Engine {
 
   // ------------------------------------------------------------ opening and moving a run
 
-  async submit(v: Viewer, title: string, text: string): Promise<RunState> {
+  /** `o.area`: the area the request names (contract 0.79 section 3.2), an id in the project's settings; absent or "app": the whole app. */
+  async submit(v: Viewer, title: string, text: string, o: { area?: string } = {}): Promise<RunState> {
     if (existsSync(this.killFile)) throw new Error("The kill switch is active: no new run starts.");
     if (this.o.project) {
       const problem = projectProblem(this.o.project);
@@ -254,9 +256,11 @@ export class Engine {
     }
     v = this.as(v, "request", null);
     if (v.role !== "Owner") throw new Error(`Only an Owner opens a run. You act as ${v.role}.`);
+    const asked = newRun({ id: 0, title, text, requester: v.person, at: 0, ...(o.area ? { area: o.area } : {}) }).areaId;
+    if (asked && !(await readProject(this.o.dir)).areas.some((a) => a.id === asked)) throw new Error(`The area ${asked} is not in this project's settings.`);
     const id = this.o.ids ? await this.o.ids() : Math.max(0, ...(await this.store.ids())) + 1;
     // The run starts with its branch to create, the same effect a run made through the API waits for (Option A).
-    const run = { ...newRun({ id, title, text, requester: v.person, at: this.o.now(), models: this.o.agents.models, policy: this.o.policy, roles: this.o.roles }), applying: { kind: "start" as const } };
+    const run = { ...newRun({ id, title, text, requester: v.person, at: this.o.now(), models: this.o.agents.models, policy: this.o.policy, roles: this.o.roles, ...(asked ? { area: asked } : {}) }), applying: { kind: "start" as const } };
     const s: State = {
       run, base: "", lockedAt: "", head: "", seq: 0, logged: 0, attempts: {}, open: null, findings: [], lastCi: null, lastQa: null, effort: {},
       exported: null, pending: [], readSeq: 0, fresh: true,
@@ -409,9 +413,11 @@ export class Engine {
       s.run = askQuestion(r, actor, out.question, done, meter);
       return;
     }
-    const g = await gate(this.o.dir, { role, runId: r.id, cfg, base, killFile: this.killFile });
+    const g = await gate(this.o.dir, { role, runId: r.id, cfg, base, killFile: this.killFile, ...(r.area ? { area: r.area } : {}) });
     this.sync(s);
     this.push(s, "Orchestrator", "gate", g.ok ? "Gate passed" : "Gate refused", g.ok ? `${g.files.length} files, ${g.lines} lines.` : g.reason);
+    // Outside the run's area (section 3.3): back to the Software Engineer with the reason, counted as a rework.
+    if (!g.ok && g.outsideArea) { s.findings = [g.reason]; s.run = areaRefused(r, g.reason, done, meter, this.o.policy); return; }
     if (!g.ok) { s.run = gateFailed(r, g.reason, done, meter, actor); return; }
     // PRD 0.59: each edit carries its redacted, capped diff where it may be shown (src/patch.ts), for See the work.
     for (const p of await patchesOf(this.o.dir, base, g.files, cfg, { runId: r.id, actor })) this.push(s, actor, "edit", `Edited ${p.file}`, "", p);
@@ -439,7 +445,9 @@ export class Engine {
       s.run = securityResult(r, counts, done, meter, this.o.policy, sec);
     } else if (actor === "Builder") {
       // Triage layer 2 (PRD §5.2): a light change that touches a high-risk path or is too big moves up to the full path.
-      const why = rerouteReason(r, g.files, g.lines, this.o.highRiskPaths ?? cfg.highRiskPaths, this.o.policy);
+      // Shared code written by a run for one area (section 3.3): said once, and a light run moves to the full path.
+      const noted = sharedTouched(r, g.shared, done);
+      const why = rerouteReason(noted, g.files, g.lines, this.o.highRiskPaths ?? cfg.highRiskPaths, this.o.policy, g.shared);
       if (why) {
         // Keep what was tried (files, lines, patch hash) for the Planner, not the diff itself (design ruling on E5.2c).
         await git(this.o.dir, "add", "-A");
@@ -448,13 +456,13 @@ export class Engine {
         const patch = (await git(this.o.dir, "diff", "--cached", "--binary", "--no-renames", base)).out;
         await git(this.o.dir, "reset", "-q", "--hard", base);
         await git(this.o.dir, "clean", "-q", "-fd");
-        s.run = rerouteToFull(r, why, done, meter, undefined, { files, sha256: createHash("sha256").update(patch).digest("hex") });
+        s.run = rerouteToFull(noted, why, done, meter, undefined, { files, sha256: createHash("sha256").update(patch).digest("hex") });
       } else {
         // The Builder's account of where it left the plan or design.md: written by the engine, read by QA and at G2.
         const file = `${runDir(r.id)}${DEPARTURES}`;
         writeFileSync(path.join(this.o.dir, file), departuresMarkdown((out as BuilderOut).departures ?? []));
         s.handed = { agent: actor, files: [...g.files, file] };
-        s.run = buildReady(r, done, meter);
+        s.run = buildReady(noted, done, meter);
       }
     } else {
       const qa = out as QaOut;
@@ -571,6 +579,17 @@ export class Engine {
     if (!a) return;
     if (isDeployEffect(a)) return this.deployEffect(s, a);
     if (a.kind === "start") {
+      // The run's area, as main holds it now (section 3.2): kept on the run to its end. One the settings no longer hold
+      // refuses the run before its branch exists.
+      if (s.run.areaId && !s.run.area) {
+        const area = (await readProject(this.o.dir)).areas.find((x) => x.id === s.run.areaId);
+        if (!area) {
+          await this.checkout("main");
+          s.run = areaMissing(s.run, now);
+          return this.save(s, "area not found");
+        }
+        s.run = areaResolved(s.run, area);
+      }
       const exists = (await sh(["git", "rev-parse", "--verify", "--quiet", `refs/heads/${branch(id)}`], this.o.dir)).exit === 0;
       if (exists) await this.checkout(branch(id));
       else {

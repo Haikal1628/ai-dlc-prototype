@@ -85,7 +85,7 @@ export interface Policy { version: string; ci: number; rework: number; replan: n
 export const POLICY: Policy = { version: "sim-policy-2", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, lightMaxFiles: 3, lightMaxLines: 100 };
 
 /** `version`: what a person decided on (Goal Baseline version or commit, NFR-04). `directed`: a person's direction that shapes the code (out of the G2 pool). */
-export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount; findings?: Finding[]; evidence?: Evidence; criteria?: QaCriterion[]; health?: Health; readiness?: Readiness }
+export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount; findings?: Finding[]; evidence?: Evidence; criteria?: QaCriterion[]; health?: Health; readiness?: Readiness; area?: Area }
 /**
  * Why an agent is or is not on a run (PRD §4.5.3 point 2), as a code the web words: `fullPath`, `lightPath`, `everyRun`,
  * `uiTasks` and `noUiTasks` (tasks.md read after the System Analyst), `awaitsTasks` (not read yet), `highRiskPath` and
@@ -111,6 +111,11 @@ export const REVIEW_LABELS: readonly ReviewLabel[] = ["confirmed", "acGap", "qaM
 export const REVIEW_TEXT: Record<ReviewLabel, string> = { confirmed: "Confirmed: no defect found", acGap: "Defect: acceptance criteria gap", qaMissed: "Defect: QA missed", retracted: "Retracted: the earlier review of this verdict is withdrawn" };
 export interface Review { label: ReviewLabel; blind: boolean; verdictSeq: number }
 export interface Triage { path: Path; risk: Risk; rule: string }
+/**
+ * One part of an app (engine contract 0.79 section 3.5; a "part" in the web, PRD 0.85): a name and the folders a run for it
+ * may write. A project with no areas has one, the whole app.
+ */
+export interface Area { id: string; name: string; paths: string[] }
 export interface Question { text: string; options: string[]; blocking: boolean; answer?: string }
 export interface Viewer { person: string; role: Role }
 /** Cost (USD) and duration (ms) of one agent step, as measured or simulated. */
@@ -163,6 +168,10 @@ export interface RunState {
   roster?: RosterEntry[] | null;
   /** The agent whose turn it is inside a working stage; absent or not of this stage: the stage's core agent (`turnOf`). */
   turn?: Agent | null;
+  /** The area the request names (contract 0.79 section 3.2), by its id. Absent: the whole app. */
+  areaId?: string;
+  /** That area as `main` held it when the run started (`areaResolved`): the run keeps these folders to its end. */
+  area?: Area;
   log: LogEv[];
 }
 
@@ -170,9 +179,12 @@ export interface RunState {
 export type Models = Record<CoreAgent, string> & Partial<Record<ConditionalAgent, string>>;
 export const NOT_RECORDED: Models = { Planner: "not recorded", Builder: "not recorded", QA: "not recorded" };
 
+/** The area id of a request for the whole app (contract 0.79 section 3.2; the web's `WHOLE_APP`). */
+export const WHOLE_APP_AREA = "app";
 /** A new run at intake, opened by its requester (an Owner). `roles`: the conditional roles it may call (none by default). */
-export function newRun(i: { id: number; title: string; text: string; requester: string; at: number; models?: Models; policy?: Policy; roles?: readonly ConditionalAgent[] }): RunState {
+export function newRun(i: { id: number; title: string; text: string; requester: string; at: number; models?: Models; policy?: Policy; roles?: readonly ConditionalAgent[]; area?: string }): RunState {
   return {
+    ...(i.area && i.area !== WHOLE_APP_AREA ? { areaId: i.area } : {}),
     ...(i.roles?.length ? { roles: CONDITIONAL_AGENTS.filter((a) => i.roles!.includes(a)) } : {}),
     id: i.id, title: i.title.trim(), text: i.text.trim(), requester: i.requester, created: i.at, stage: "intake", at: i.at, triage: null,
     ci: 0, reworks: 0, replans: 0, replanning: false, totals: { ci: 0, reworks: 0, replans: 0 }, verdict: null, parkCause: null, blockedBy: null,
@@ -245,12 +257,14 @@ export function touchesHighRisk(file: string, list: readonly string[]): string |
   return null;
 }
 /** Why a light run must move to the full path after the Builder, or null when it stays light. */
-export function rerouteReason(r: RunState, files: readonly string[], lines: number, highRiskPaths: readonly string[], p: Policy = POLICY): string | null {
+/** `shared`: the changed files under the project's shared folders (contract 0.79 section 3.3): shared code is a full-path change. */
+export function rerouteReason(r: RunState, files: readonly string[], lines: number, highRiskPaths: readonly string[], p: Policy = POLICY, shared: readonly string[] = []): string | null {
   if (r.triage?.path !== "light") return null;
   for (const f of files) {
     const hit = touchesHighRisk(f, highRiskPaths);
     if (hit) return `The diff touches the high-risk path ${hit} (${f}).`;
   }
+  if (shared.length) return `The diff touches shared code (${shared[0]}).`;
   if (files.length > p.lightMaxFiles) return `The diff changes ${files.length} files, past the light-path limit of ${p.lightMaxFiles}.`;
   if (lines > p.lightMaxLines) return `The diff changes ${lines} lines, past the light-path limit of ${p.lightMaxLines}.`;
   return null;
@@ -734,7 +748,7 @@ const only = <R extends RunState>(r: R, s: Stage): boolean => r.stage === s;
 /** The Orchestrator took the request snapshot. */
 export function intakeDone<R extends RunState>(r: R, at: number): R {
   if (!only(r, "intake")) return r;
-  return enter(r, "triage", at, ev("Orchestrator", "Request snapshot taken", "Title and description saved as request.md. Triage by the written rubric starts.", at));
+  return enter(r, "triage", at, ev("Orchestrator", "Request snapshot taken", "Title and description saved as request.md. Triage by the written rubric starts.", at, r.area ? { area: r.area } : {}));
 }
 /** Triage by the rubric: the full path goes to the Planner, the light path to the Builder. */
 export function triaged<R extends RunState>(r: R, at: number): R {
@@ -975,6 +989,34 @@ export function gateFailed<R extends RunState>(r: R, reason: string, at: number,
   const spent = m ? [ev(by ?? turnOf(r) ?? AGENT_AT[r.stage] ?? "Builder", "Change refused", "The agent's change was undone by the gate.", at, { cost: m.cost, ms: m.ms })] : [];
   return park(add(r, ...spent, ev("Orchestrator", "Gate failed", reason, at)), "gate", at, "The gate refused the change.");
 }
+// ---------------------------------------------------------------- areas (engine contract 0.79 section 3)
+
+/** The run's area as `main` held it at run start. Only the area the request named, and only once. */
+export function areaResolved<R extends RunState>(r: R, area: Area): R {
+  if (r.area || r.areaId !== area.id) return r;
+  return { ...r, area: { id: area.id, name: area.name, paths: [...area.paths] } };
+}
+/** The request names an area the project's settings no longer hold: the run is refused before it starts (section 3.2). */
+export function areaMissing<R extends RunState>(r: R, at: number): R {
+  if (!r.areaId || r.area || ENDED.includes(r.stage)) return r;
+  return enter({ ...r, closed: true, applying: null }, "rejected", at, ev("Orchestrator", "Area not found", `The area ${r.areaId} is not in this project's settings.`, at));
+}
+/** The Software Engineer's change also writes shared code (section 3.3): allowed, and said once with the files. */
+export function sharedTouched<R extends RunState>(r: R, files: readonly string[], at: number): R {
+  if (!files.length) return r;
+  return add(r, ev("Orchestrator", "Touches shared code", `This change also writes shared code: ${files.join(", ")}.`, at));
+}
+/**
+ * The gate refused a change that wrote into another area (section 3.3): the work goes back to the Software Engineer and
+ * counts as a rework, then a replan on the full path, then the run parks, as after a QA FAIL.
+ */
+export function areaRefused<R extends RunState>(r: R, reason: string, at: number, m: Meter, p: Policy = POLICY): R {
+  if (!only(r, "building")) return r;
+  const noted = add(r, ev("Builder", "Change refused", "The agent's change was undone by the gate.", at, { cost: m.cost, ms: m.ms }), ev("Orchestrator", "Change outside the area", reason, at));
+  return sentBack(noted, at, p, "The Software Engineer keeps the change inside the area this request is for.",
+    `The change was still outside the request's area after ${p.rework} reworks${r.triage?.path === "full" ? ` and ${p.replan} replan` : ""}.`);
+}
+
 /**
  * An agent's step reached its own dollar limit (PRD 0.98 section 7, keputusan 20; pesanan A4): the run parks, with what the
  * step cost on its event. A guard per step, not the run's cost cap: that one only warns and the run goes on (PRD 0.64,

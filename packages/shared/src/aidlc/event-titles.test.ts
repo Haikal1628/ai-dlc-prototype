@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_TITLES, parseTitle, type EventTitleKey } from "./event-titles";
 import {
-  answerQuestion, askQuestion, buildReady, ciResult, costOverCap, decideG1, decideG2, decideParked, effectApplied, effectRefused, gateFailed, gateTimeout, stepCostStopped,
+  answerQuestion, askQuestion, buildReady, ciResult, costOverCap, decideG1, decideG2, decideParked, effectApplied, effectRefused, gateFailed, gateTimeout, stepCostStopped, areaMissing, areaRefused, sharedTouched,
   humanReview, intakeDone, kill, lockedTestsNamed, newRun, planReady, POLICY, qaResult, rerouteToFull, stepInterrupted, stepRetried, systemStop, triaged,
   upgradeToFull, withBaseline, withReviewSha, type RunState, type Viewer,
   CONDITIONAL_AGENTS, designReady, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
@@ -72,6 +72,9 @@ function flows(): RunState[] {
   for (const c of ["repoMissing", "liveOff", "killSwitch"] as const) w(systemStop(building(), c, "The worker cannot go on.", T));
   w(gateFailed(building(), "A locked test changed.", T, M, "Builder"));
   w(stepCostStopped(building(), T, M, "Builder", 3));
+  w(areaRefused(building(), "The change touches the area Product catalog, which this request is not for: src/catalog/list.ts.", T, M));
+  w(sharedTouched(building(), ["src/lib/money.ts"], T));
+  w(areaMissing({ ...newRun({ id: 9, title: "Fix typo in a label", text: "The label says Recieve.", requester: "Rina", at: T, area: "gone" }), applying: { kind: "start" } }, T));
   w(stepRetried(building(), T, 0.2, 1));
   w(stepInterrupted(building(), T, "Builder", 1));
   // light path: rerouted by the Orchestrator, moved up by an Owner

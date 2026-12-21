@@ -7,7 +7,7 @@ import { validHealth, validReadiness, type Health, type Readiness } from "./depl
 import { validCriteria, validEvidence, type Evidence, type QaCriterion } from "./evidence";
 import { validFindings, type Finding } from "./findings";
 import { validTasks, type Task } from "./tasks";
-import { ACTORS, AGENTS, CAUSED_BY, CONDITIONAL_AGENTS, ROSTER_REASONS, SEVERITIES, isAgentActor, isPersonActor, type Actor, type Agent, REVIEW_LABELS, type FailureCard, type Review, type RosterEntry, type RunState, type SecurityCount, type SetAside } from "./run";
+import { ACTORS, AGENTS, CAUSED_BY, CONDITIONAL_AGENTS, ROSTER_REASONS, SEVERITIES, isAgentActor, isPersonActor, type Actor, type Agent, type Area, REVIEW_LABELS, type FailureCard, type Review, type RosterEntry, type RunState, type SecurityCount, type SetAside } from "./run";
 
 /**
  * v2 (E5.2, PRD §12.0): every event says its source and its basis, and a park carries its failure card. v1 lines are still
@@ -89,6 +89,8 @@ export interface RunEvent {
   review?: Review;
   /** What a reroute set aside: files, line counts and the patch sha256. */
   setAside?: SetAside;
+  /** Optional (contract 0.79 section 3.5): the run's area, on the request snapshot. Absent: the whole app. */
+  area?: Area;
   /** v3: the run's agent list, each agent assigned or not with its reason code (written at triage, rewritten on a trigger). */
   roster?: RosterEntry[];
   /** v3: one agent finished and the next starts, with the artifacts handed over and their sha256. */
@@ -123,6 +125,7 @@ export function toEvents(r: RunState): RunEvent[] {
     if (e.card) out.card = e.card;
     if (e.review) out.review = e.review;
     if (e.setAside) out.setAside = e.setAside;
+    if (e.area) out.area = e.area;
     if (e.roster) out.roster = e.roster;
     if (e.security) out.security = e.security;
     if (e.findings) out.findings = e.findings;
@@ -216,6 +219,11 @@ export function parseEvent(x: unknown): RunEvent | null {
     const files = s && Array.isArray(s.files) ? s.files : null;
     if (!s || !files || typeof s.sha256 !== "string" || !files.every((f) => f && typeof f.path === "string" && isNum(f.lines))) return null;
     out.setAside = { files: files.map((f) => ({ path: f.path as string, lines: f.lines as number })), sha256: s.sha256 };
+  }
+  if (e.area !== undefined) {
+    const a = e.area as { id?: unknown; name?: unknown; paths?: unknown } | null;
+    if (!a || typeof a.id !== "string" || typeof a.name !== "string" || !Array.isArray(a.paths) || !a.paths.every((x) => typeof x === "string")) return null;
+    out.area = { id: a.id, name: a.name, paths: [...(a.paths as string[])] };
   }
   if (e.roster !== undefined) {
     const list = Array.isArray(e.roster) ? e.roster : null;

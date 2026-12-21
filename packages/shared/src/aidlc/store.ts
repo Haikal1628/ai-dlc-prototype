@@ -77,7 +77,7 @@ export function logEvents(rec: RunRecord<unknown, unknown>, policyVersion = rec.
       run: rec.run.id, seq: ++seq, at: e.at, actor: e.actor, kind: e.person ? "decision" : "step", title: e.title, text: e.text, policyVersion,
       ...(e.person ? { person: e.person } : {}), ...(e.cost != null ? { cost: e.cost } : {}), ...(e.ms != null ? { ms: e.ms } : {}),
       ...(e.version ? { version: e.version } : {}), ...(e.directed ? { directed: true } : {}), ...(e.viaEscalation ? { viaEscalation: true } : {}),
-      ...(e.card ? { card: e.card } : {}), ...(e.review ? { review: e.review } : {}), ...(e.setAside ? { setAside: e.setAside } : {}),
+      ...(e.card ? { card: e.card } : {}), ...(e.review ? { review: e.review } : {}), ...(e.setAside ? { setAside: e.setAside } : {}), ...(e.area ? { area: e.area } : {}),
       ...(e.roster ? { roster: e.roster } : {}), ...(e.security ? { security: e.security } : {}),
       ...(e.findings ? { findings: e.findings } : {}), ...(e.evidence ? { evidence: e.evidence } : {}), ...(e.criteria ? { criteria: e.criteria } : {}),
       ...(e.health ? { health: e.health } : {}), ...(e.readiness ? { readiness: e.readiness } : {}),
@@ -96,7 +96,7 @@ export function recordWith<Ci, Qa>(rec: RunRecord<Ci, Qa>, run: RunState): { rec
  * A new request as a record nothing has touched in git yet: its run branch is the first effect to apply (Option A), so the
  * engine adopts it through the store like one it opened itself. What the API writes for "submit a request".
  */
-export function requestRecord(i: { id: number; title: string; text: string; requester: string; at: number; policy?: Policy }): { record: RunRecord<never, never>; events: RunEvent[] } {
+export function requestRecord(i: { id: number; title: string; text: string; requester: string; at: number; policy?: Policy; area?: string }): { record: RunRecord<never, never>; events: RunEvent[] } {
   const run: RunState = { ...newRun(i), applying: { kind: "start" } };
   const blank: RunRecord<never, never> = {
     run, base: "", lockedAt: "", head: "", seq: 0, logged: 0, attempts: { Planner: 0, Builder: 0, QA: 0 }, open: null, findings: [], lastCi: null, lastQa: null,

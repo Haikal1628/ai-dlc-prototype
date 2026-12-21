@@ -116,8 +116,8 @@ export class Fleet {
     if (next) next(); else this.busy--;
   }
 
-  submit(project: string, v: Viewer, title: string, text: string): Promise<RunState> {
-    return this.with(project, (e) => e.submit(v, title, text));
+  submit(project: string, v: Viewer, title: string, text: string, o: { area?: string } = {}): Promise<RunState> {
+    return this.with(project, (e) => e.submit(v, title, text, o));
   }
   /**
    * Advances one run: waits for its project, then for a run slot (queued meanwhile), then works until a person is needed.

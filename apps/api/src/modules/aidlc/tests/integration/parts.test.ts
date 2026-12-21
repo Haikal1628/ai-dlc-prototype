@@ -113,12 +113,15 @@ describe("parts", () => {
     expect(place.takenFrom).toEqual({ id: "staff-dashboard", name: "Staff dashboard" });
   });
 
-  it("a sent request stores the part read from it", async () => {
+  it("a sent request stores the part read from it, and names it to the engine in the run's record (contract 0.79 §3.2)", async () => {
     await create();
     await save("owen", [SHOP, STAFF]);
     const sent = await call("POST", `${f.base}/runs`, { token: f.token.rina, body: { title: "Cart total is wrong", text: "The cart shows the old total." } });
     expect(sent.status).toBe(201);
-    const [run] = await db.select({ area: aidlcRuns.area }).from(aidlcRuns).where(eq(aidlcRuns.spaceId, f.spaceId));
+    const [run] = await db.select({ area: aidlcRuns.area, record: aidlcRuns.record }).from(aidlcRuns).where(eq(aidlcRuns.spaceId, f.spaceId));
     expect(run!.area).toBe("shop-pages-and-cart");
+    // The id only: the engine resolves its folders against the repository's settings when the run starts.
+    const state = (run!.record as { run: { areaId?: string; area?: unknown } }).run;
+    expect([state.areaId, state.area]).toEqual(["shop-pages-and-cart", undefined]);
   });
 });

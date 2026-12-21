@@ -32,7 +32,9 @@ Commands:
   pipeline [<id>] --as <Name> [--title <t> --text <x>]
                                            the whole run on screen: opens it (or takes run <id>), runs every agent in
                                            order and asks Setuju / Ubah / Tolak in this terminal at G1 and G2
-  submit --title <t> --text <x>            open a run (an Owner)
+  submit --title <t> --text <x> [--area <id>]
+                                           open a run (an Owner); --area names one part of the app from the project's
+                                           settings, and the Software Engineer then writes only there and in shared code
   advance <id>                             run agent and system steps until a person is needed
   show <id>                                status, steps and limits
   g1 <id> approve|change|reject            decide G1 (the requester, a Product Owner or an Admin)
@@ -219,7 +221,7 @@ async function act(engine: Engine, cmd: string | undefined, a1: string | undefin
   switch (cmd) {
     case "submit":
       if (!opt.title || !opt.text) throw new Usage("submit needs --title and --text.");
-      return engine.submit(viewer(opt.as), opt.title, opt.text);
+      return engine.submit(viewer(opt.as), opt.title, opt.text, opt.area ? { area: opt.area } : {});
     case "advance": return engine.advance(id(a1));
     case "show": return engine.load(id(a1));
     case "g1": return engine.decideG1(id(a1), viewer(opt.as), oneOf(a2, ["approve", "change", "reject"] as const), reason);

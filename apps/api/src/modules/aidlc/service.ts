@@ -366,11 +366,12 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody) {
     if (queueFull(slotHolder(x.slotRunId, waiting), waiting)) throw new ApiError("invalid_state", QUEUE_FULL);
     const [last] = await tx.select({ n: max(r.number) }).from(r).where(eq(r.projectId, x.id));
     const number = (last?.n ?? 0) + 1;
-    const out = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x) });
+    // The part of the app read from the request (PRD 0.85): shown on the run, and named to the engine, which resolves it
+    // against the repository's settings when the run starts and keeps the Software Engineer inside it (contract 0.79 §3.2).
+    const area = await requestArea(tx, x.id, `${b.title}\n${b.text}`);
+    const out = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x), ...(area ? { area } : {}) });
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx, source: x.live ? "live" : "simulation" }).create(out.record, out.events);
     const [made] = await tx.select().from(r).where(and(eq(r.projectId, x.id), eq(r.number, number)));
-    // The part of the app read from the request (PRD 0.85): shown on the run until G3, when the engine takes it (contract 0.79 §3.2).
-    const area = await requestArea(tx, x.id, `${b.title}\n${b.text}`);
     if (area) await tx.update(r).set({ area }).where(eq(r.id, made!.id));
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: made!.id }, { key: made!.id, tx });
     await recordActivity(tx, actor, { action: "aidlc.request", target: runTarget(made!), after: { number, title: made!.title } });

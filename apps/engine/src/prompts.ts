@@ -113,7 +113,7 @@ export const SCREENS_DIR = "screens";
  * `diffInFile`: the diff waits in the run folder's DIFF_FILE (the real CLI) instead of in the prompt (stubs, tests).
  * `shots`: the browser check's screenshots as QA can open them (paths in its working copy), when there are any.
  */
-export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPaths: string[]; lockedPaths: string[] }, diffInFile = false, shots: string[] = []): string {
+export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPaths: string[]; lockedPaths: string[]; sharedPaths?: string[] }, diffInFile = false, shots: string[] = []): string {
   const r = i.run;
   const parts = [
     block("Request", `${r.title}\n\n${r.text}`),
@@ -126,6 +126,17 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   const ds = kind ? directions(r, kind) : [];
   if (ds.length) {
     parts.push(block("What people decided on this run, oldest first: work from all of it", ds.map((d) => `- ${d.title}. ${d.reason ? `Reason: ${d.reason}` : "No reason given."}`).join("\n")));
+  }
+  // The run's area (contract 0.79 section 3.4), for the two roles that decide where code goes.
+  if (r.area && (role === "planner" || role === "builder")) {
+    const shared = paths.sharedPaths?.length ? paths.sharedPaths.join(", ") : "none";
+    parts.push(block("This request is for the area", [
+      `${r.area.name}: ${r.area.paths.join(", ")}`,
+      `Shared folders, written only when the change needs them: ${shared}`,
+      role === "planner"
+        ? "In plan.md, list every file outside the area the change needs. When the request truly needs another area, say so in plain words in the plan: the requester then asks for the whole app or splits the request."
+        : "Write code only in the area's folders and, when needed, the shared folders. A file anywhere else is refused and the work comes back to you: never widen the area yourself.",
+    ].join("\n")));
   }
   if (role === "planner") {
     parts.push(block("The Software Engineer may change only", paths.builderPaths.length
