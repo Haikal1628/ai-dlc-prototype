@@ -69,7 +69,13 @@ export const JOB_TZ = "Asia/Jakarta";
 const STOP_GRACE_MS = 25_000;
 
 /** A job's handler; `signal` aborts when pg-boss gave the job up (expired, or the worker stops past its grace). */
-export type JobHandler = (job: { id: string; data: unknown; signal?: AbortSignal }) => Promise<void>;
+/**
+ * `final`: this is the job's last attempt (its retries are used up), so a throw now fails it for good; a handler whose
+ * failure would leave work stuck acts on it (the aidlc worker parks the run, Q65).
+ */
+export type JobHandler = (job: { id: string; data: unknown; signal?: AbortSignal; final?: boolean }) => Promise<void>;
+/** Whether a fetched job (with metadata) is on its last attempt. */
+const lastTry = (job: { retryCount: number; retryLimit: number }) => job.retryCount >= job.retryLimit;
 
 let pool: SQL | undefined;
 /**
@@ -187,11 +193,11 @@ export async function startWorker(handlers: Partial<Record<QueueName, JobHandler
       // PostgreSQL coalesces identical NOTIFYs in a transaction. Each busy slot checks once more for work
       // after its job, then sleeps on an empty fetch. One job per callback keeps pg-boss's expiry and ack per job.
       for (let slot = 0; slot < options.localConcurrency; slot++) {
-        const registered: Promise<string> = b.work(queue, { pollingIntervalSeconds: pollingSeconds, perJobResults: true }, async ([job]): Promise<JobResult[]> => {
+        const registered: Promise<string> = b.work(queue, { pollingIntervalSeconds: pollingSeconds, perJobResults: true, includeMetadata: true }, async ([job]): Promise<JobResult[]> => {
           if (!job) return [];
           try {
             job.signal.throwIfAborted();
-            await handle(job);
+            await handle({ ...job, final: lastTry(job) });
             return [{ id: job.id, status: "completed" }];
           } catch (error) {
             return [{ id: job.id, status: "failed", output: errorDetail(error) }];
@@ -202,7 +208,7 @@ export async function startWorker(handlers: Partial<Record<QueueName, JobHandler
         await registered;
       }
     } else {
-      await b.work(queue, options, async ([job]) => { if (job) await handle(job); });
+      await b.work(queue, { ...options, includeMetadata: true }, async ([job]) => { if (job) await handle({ ...job, final: lastTry(job) }); });
     }
   }
   running.add(b);

@@ -127,6 +127,23 @@ describe("job kernel", () => {
     }
   });
 
+  it("a handler knows its last attempt: final is false on each try that pg-boss would retry, true on the last (Q65)", async () => {
+    for (const [queue, extra] of [[QUEUES.notificationFanout, { retryLimit: 2 }], [Q, { retryLimit: 2 }]] as const) {
+      await ensureQueues({ ...QUEUE_OPTIONS, [queue]: { ...QUEUE_OPTIONS[queue], ...extra, retryDelay: 0, retryBackoff: false } });
+      const finals: boolean[] = [];
+      let stop: (() => Promise<void>) | undefined;
+      try {
+        const id = await enqueue(queue, {}, { key: `final-${queue}` });
+        stop = await startWorker({ [queue]: async (job: { final?: boolean }) => { finals.push(job.final ?? false); throw new Error("always fails"); } }, { ...FAST, concurrency: { [queue]: 1 } });
+        await until(async () => (await stateOf(queue, id!))?.state === "failed", 8000);
+        expect(finals).toEqual([false, false, true]);
+      } finally {
+        await stop?.();
+        await ensureQueues();
+      }
+    }
+  });
+
   it("two enqueues with the same key while the first is queued: the second returns null (merged)", async () => {
     const first = await enqueue(Q, { n: 1 }, { key: "cfg-a" });
     expect(first).toBeString();
