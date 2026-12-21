@@ -273,12 +273,14 @@ export function assigned(r: RunState, a: Agent): boolean {
 function baseRoster(r: RunState, path: Path): RosterEntry[] {
   const full = path === "full";
   const byPath = (a: ConditionalAgent): RosterEntry => ({ agent: a, assigned: enabled(r, a) && full, reason: !enabled(r, a) ? "off" : full ? "fullPath" : "lightPath" });
+  // Six agents since PRD 1.06 (4.5.3 point 2): the two retired roles are listed only on a run that was given one, an old one.
+  const retired = (a: ConditionalAgent): RosterEntry[] => (enabled(r, a) ? [byPath(a)] : []);
   return [
-    byPath("BusinessAnalyst"),
+    ...retired("BusinessAnalyst"),
     { agent: "Planner", assigned: full, reason: full ? "fullPath" : "lightPath" },
     byPath("Architect"),
     { agent: "Designer", assigned: false, reason: !enabled(r, "Designer") ? "off" : full ? "awaitsTasks" : "lightPath" },
-    byPath("TestAutomation"),
+    ...retired("TestAutomation"),
     { agent: "Builder", assigned: true, reason: "everyRun" },
     r.roster?.find((x) => x.agent === "Security") ?? { agent: "Security", assigned: false, reason: enabled(r, "Security") ? "awaitsDiff" : "off" },
     { agent: "QA", assigned: true, reason: "everyRun" },

@@ -11,6 +11,18 @@ import { POLICY, buildReady, ciResult, decideG1, effectApplied, intakeDone, newR
 const T = 1_800_000_000_000, M = { cost: 0.1, ms: 1000 };
 const ID = /\b(Planner|Builder)\b/;
 
+describe("the agent list of a run holds the six agents (PRD 4.5.3 point 2, 1.06)", () => {
+  const FEATURE = { title: "Export monthly report to CSV", text: "Admins download the monthly report as CSV." };
+  it("a new run lists six: no Business Analyst and no QA Automation Engineer entry", () => {
+    const r = triaged(intakeDone(newRun({ id: 1, ...FEATURE, requester: "Rina", at: T, roles: ["Architect", "Designer", "Security"] }), T), T);
+    expect(r.roster!.map((e) => e.agent)).toEqual(["Planner", "Architect", "Designer", "Builder", "Security", "QA"]);
+  });
+  it("an old run that was given one of the two keeps its entry, so its log still reads", () => {
+    const r = triaged(intakeDone(newRun({ id: 2, ...FEATURE, requester: "Rina", at: T, roles: ["BusinessAnalyst", "TestAutomation", "Security"] }), T), T);
+    expect(r.roster!.map((e) => e.agent)).toEqual(["BusinessAnalyst", "Planner", "Architect", "Designer", "TestAutomation", "Builder", "Security", "QA"]);
+  });
+});
+
 describe("event texts name agents by their display names (pesanan A8)", () => {
   it("no sentence in run.ts names the Planner or the Builder", () => {
     const src = readFileSync(new URL("./run.ts", import.meta.url), "utf8");

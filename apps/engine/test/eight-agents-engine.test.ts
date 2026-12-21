@@ -113,8 +113,8 @@ describe("engine: the six agents (PRD 4.5, 1.06)", () => {
     expect(evs.every((x) => x.v === EVENT_SCHEMA_VERSION && EVENT_SCHEMA_VERSION === 4)).toBe(true);
     const lists = evs.filter((x) => x.roster);
     expect(lists[0]!.roster!.map((x) => `${x.agent}:${x.assigned}:${x.reason}`)).toEqual([
-      "BusinessAnalyst:false:off", "Planner:true:fullPath", "Architect:true:fullPath", "Designer:false:awaitsTasks",
-      "TestAutomation:false:off", "Builder:true:everyRun", "Security:false:awaitsDiff", "QA:true:everyRun",
+      "Planner:true:fullPath", "Architect:true:fullPath", "Designer:false:awaitsTasks",
+      "Builder:true:everyRun", "Security:false:awaitsDiff", "QA:true:everyRun",
     ]);
     const last = lists.at(-1)!.roster!;
     expect(last.find((x) => x.agent === "Designer")).toEqual({ agent: "Designer", assigned: true, reason: "uiTasks" });
