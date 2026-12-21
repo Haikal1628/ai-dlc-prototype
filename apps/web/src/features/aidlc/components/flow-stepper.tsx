@@ -6,7 +6,7 @@ import { Avatar, StatusChip } from "@starterkit/ui/ds";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Icon, type IconData } from "@starterkit/ui/ui/icon";
 import {
-  BranchIcon, CodeIcon, FileIcon, FlagIcon, PersonIcon, ShieldIcon, SystemIcon, TerminalIcon, TriageIcon,
+  BranchIcon, CodeIcon, ComponentsIcon, FileIcon, FlagIcon, InternetIcon, PersonIcon, ShieldIcon, SystemIcon, TerminalIcon, TriageIcon,
 } from "@starterkit/ui/ui/icons";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@starterkit/ui/ui/tooltip";
 import { statusTone, type StatusMeaning } from "@/lib/shared/categories";
@@ -19,7 +19,7 @@ import { stepTime } from "./run-kpis";
 
 export const FLOW_ICON: Record<FlowKey, IconData> = {
   request: FlagIcon, triage: TriageIcon, plan: FileIcon, planApproval: PersonIcon, build: CodeIcon, checks: TerminalIcon,
-  qa: ShieldIcon, finalApproval: PersonIcon, added: BranchIcon,
+  qa: ShieldIcon, finalApproval: PersonIcon, added: BranchIcon, testServer: ComponentsIcon, releaseApproval: PersonIcon, live: InternetIcon,
 };
 /** An outcome's tone onto the shared status meanings (green worked, amber needs a look, red failed). */
 const MEANING: Record<Exclude<Tone, "neutral">, StatusMeaning> = { ok: "done", warn: "sent_back", bad: "failed" };
@@ -35,6 +35,7 @@ function outcomeText(t: T, o: Outcome): string {
     case "checks": return t(o.passed ? "out.passed" : "out.failed");
     case "verdict": return (["PASS", "FAIL", "INCONCLUSIVE", "BLOCKED"] as const).includes(o.verdict as "PASS") ? t(`out.verdict.${o.verdict as "PASS"}`) : o.verdict;
     case "added": return t("out.added");
+    case "live": case "rolledBack": return t(`out.${o.code}`);
   }
 }
 export function OutcomeMark({ o }: { o: Outcome }) {

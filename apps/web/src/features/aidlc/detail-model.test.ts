@@ -181,3 +181,62 @@ describe("runEnded", () => {
     expect(runEnded("build" as never)).toBe(false);
   });
 });
+
+// The deploy steps (kontrak G3, PRD 8.6 step 3): a run that went into the deploy shows Test server, Release approval and
+// Live after "Added to the app"; a run of a project without deploy keeps the nine rows.
+describe("flowRows: the deploy steps", () => {
+  const deployLog = (): RunEvent[] => {
+    seq = 0;
+    return [
+      e(0, "Owner", "Request sent", { person: OWEN }),
+      e(1, "Orchestrator", "Triage: light path, risk Low"),
+      e(5, "Builder", "Code and self-tests pushed (effort medium)", { cost: 0.2 }),
+      e(6, "CI", "CI green"),
+      e(8, "QA", "QA verdict: PASS", { cost: 0.1 }),
+      e(8, "Orchestrator", "Verified PR: waiting for G2"),
+      e(20, "Approver", "G2 approved", { person: OWEN }),
+      e(21, "Orchestrator", "Merged"),
+      e(22, "Orchestrator", "Deploy readiness checked"),
+      e(23, "Orchestrator", "Test server healthy", { health: { target: "staging", url: "http://127.0.0.1:4801/health", status: 200, ms: 12, ok: true, checks: 2 } } as Partial<RunEvent>),
+      e(23, "Orchestrator", "Waiting for G3"),
+    ];
+  };
+  const at = (stage: string, log: RunEvent[], more: Partial<RunState> = {}) => ({
+    ...newRun({ id: 1, title: "Farewell", text: "x", requester: OWEN, at: T0 }), stage, at: log.at(-1)!.at,
+    triage: { path: "light", risk: "Low", reasons: [], rule: "r" }, log: log.map((x) => ({ actor: x.actor, title: x.title, text: x.text, at: x.at })), ...more,
+  }) as unknown as RunState;
+
+  it("waiting for the release: twelve rows, Test server done and healthy, Release approval is the current one", () => {
+    const log = deployLog();
+    const rows = flowRows(at("g3", log), log, names, T0 + 30 * 60_000);
+    expect(rows.map((r) => r.key)).toEqual(["request", "triage", "plan", "planApproval", "build", "checks", "qa", "finalApproval", "added", "testServer", "releaseApproval", "live"]);
+    const [added, server, release, live] = rows.slice(8);
+    expect(added).toMatchObject({ state: "done", outcome: { code: "added" }, ms: 60_000 });
+    expect(server).toMatchObject({ state: "done", outcome: { code: "checks", passed: true, tone: "ok" }, who: { kind: "system" }, ms: 2 * 60_000 });
+    expect(release).toMatchObject({ state: "current", outcome: null, who: { kind: "person", name: null, role: "Owner" }, ms: 7 * 60_000 });
+    expect(live).toMatchObject({ state: "todo", outcome: null });
+    expect(kpis(at("g3", log), log, T0 + 30 * 60_000)).toMatchObject({ done: 8, total: 10, ended: false });
+  });
+
+  it("live: the release approved by its person, Live done with its own outcome, and the run reads as ended", () => {
+    const log = [...deployLog(), e(40, "Owner", "G3 released", { person: OWEN }), e(41, "Orchestrator", "Production healthy"), e(41, "Orchestrator", "Live")];
+    const rows = flowRows(at("live", log), log, names, T0 + 90 * 60_000);
+    expect(rows[10]).toMatchObject({ key: "releaseApproval", state: "done", outcome: { code: "decision", result: "approved", tone: "ok" }, who: { kind: "person", name: "Owen Halim" } });
+    expect(rows[11]).toMatchObject({ key: "live", state: "done", outcome: { code: "live", tone: "ok" }, who: { kind: "system" } });
+    expect(runEnded("live")).toBe(true);
+    expect(runEnded("rolledBack")).toBe(true);
+    expect(runEnded("g3")).toBe(false);
+  });
+
+  it("a cancelled release: Release approval says rejected and Live is skipped", () => {
+    const log = [...deployLog(), e(40, "Owner", "G3 cancelled", { person: OWEN }), e(41, "Orchestrator", "Test server stopped"), e(41, "Orchestrator", "Release cancelled")];
+    const rows = flowRows(at("merged", log), log, names, T0 + 90 * 60_000);
+    expect(rows[10]).toMatchObject({ key: "releaseApproval", outcome: { code: "decision", result: "rejected" } });
+    expect(rows[11]).toMatchObject({ key: "live", state: "skipped" });
+  });
+
+  it("a project without deploy keeps its nine rows", () => {
+    const log = deployLog().slice(0, 8);
+    expect(flowRows(at("merged", log), log, names, T0 + 30 * 60_000)).toHaveLength(9);
+  });
+});

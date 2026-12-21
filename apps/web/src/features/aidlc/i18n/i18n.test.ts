@@ -57,7 +57,7 @@ describe("AI-DLC message catalogs", () => {
       "reqs.statusFilter", "reqs.col.request", "plain.step.request", "flow.request", "flow.qa", "out.triage", "out.file", "act.doc.request",
       "act.doc.baseline", "act.doc.spec", "act.file", "hstep.request.name", "hstep.testServer.name", "hstep.live.name", "hstep.who.ai",
       // G3 and Live (kontrak G3): a gate name and a word the catalog keeps, as G2 and Live above.
-      "step.g3", "step.live", "title.live", "stage.live", "decision.bound.g3",
+      "step.g3", "step.live", "title.live", "stage.live", "decision.bound.g3", "flow.live", "out.live",
     ]);
     const same = (Object.keys(en) as (keyof typeof en)[]).filter((k) => en[k] === id[k]);
     expect(same.filter((k) => !SAME.has(k))).toEqual([]);
