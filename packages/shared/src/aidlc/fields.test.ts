@@ -14,7 +14,12 @@ describe("fieldsOf", () => {
   });
   it("the cases a review found: browser code is screens, API routes are server logic, setup files are setup (review C3)", () => {
     expect(fieldsOf(["index.html", "script.js"])).toEqual(["frontend"]);
-    expect(fieldsOf(["src/main.ts", "src/hooks/useCart.ts", "src/store/cart.ts"])).toEqual(["frontend"]);
+    expect(fieldsOf(["src/hooks/useCart.ts", "src/store/cart.ts"])).toEqual(["frontend"]);
+    // Screen file types before folder names (second review): pages under routes/ and modules/ are screens.
+    expect(fieldsOf(["src/routes/+page.svelte", "app/routes/_index.tsx", "src/modules/cart/CartView.tsx", "src/components/api/Fetcher.tsx"])).toEqual(["frontend"]);
+    // A server's entry file and a site's own config are not screens or setup.
+    expect(fieldsOf(["src/main.ts", "app.js", "src/site.config.ts"])).toEqual(["backend"]);
+    expect(fieldsOf(["src/features/ops/Panel.tsx"])).toEqual(["frontend"]);
     expect(fieldsOf(["pages/api/users.ts"])).toEqual(["backend"]);
     expect(fieldsOf(["src/features/signup/schema.ts"])).toEqual(["backend"]);
     expect(fieldsOf(["apps/api/src/modules/users/schema.ts", "src/db.ts"])).toEqual(["database"]);

@@ -36,14 +36,13 @@ export function shortPlan(p: BoundPlanSummary | null | undefined, baselineVersio
 const NO_FIELD = [/^\.aidlc\//, /(^|\/)(tests?|__tests__|e2e|cypress|playwright)\//i, /\.(test|spec|cy)\.[a-z]+$/i, /(^|\/)test-utils?\.[a-z]+$/i, /\.(md|mdx|txt)$/i];
 const DATA = [/(^|\/)(migrations?|drizzle|prisma|db|database|seeds?)\//i, /\.(sql|prisma)$/i, /(^|\/)db\.(ts|js|mjs|py)$/i, /(^|\/)(api|server|backend|modules)\/(.*\/)?schema\.(ts|js)$/i];
 const SETUP = [
-  /^\.(github|gitlab|circleci|buildkite)\//i, /(^|\/)(deploy|infra|ops|k8s|helm|docker|terraform)\//i, /\.(tf|sh)$/i,
-  /(^|\/)(Dockerfile(\.[\w-]+)?|[\w.-]+\.dockerfile|(docker-)?compose[\w.-]*\.ya?ml|Procfile|Makefile|Jenkinsfile|\.gitlab-ci\.yml|[\w-]+\.config\.(ts|js|mjs|cjs))$/i,
+  /^\.(github|gitlab|circleci|buildkite)\//i, /(^|\/)(deploy|infra|k8s|helm|docker|terraform)\//i, /^ops\//i, /\.(tf|sh)$/i,
+  /(^|\/)(Dockerfile(\.[\w-]+)?|[\w.-]+\.dockerfile|(docker-)?compose[\w.-]*\.ya?ml|Procfile|Makefile|Jenkinsfile|\.gitlab-ci\.yml|(vite|webpack|rollup|next|nuxt|astro|svelte|tsup|esbuild|turbo)\.config\.(ts|js|mjs|cjs))$/i,
 ];
 const SERVER = [/(^|\/)(pages|app)\/api\//i, /(^|\/)(server|api|backend|routes|controllers|services|modules|handlers|middleware)\//i, /(^|\/)server\.(ts|js|mjs)$/i];
-const SCREEN = [
-  /\.(tsx|jsx|vue|svelte|astro|css|scss|sass|less|html?)$/i, /(^|\/)(components|pages|public|styles|views|hooks|stores?|client|assets|static|frontend|ui)\//i,
-  /^(script|app|main)\.(js|mjs)$/i, /^src\/main\.(ts|js)$/i,
-];
+/** Screen file types win before the folder rules (review C3: SvelteKit and Remix pages sit under routes/). */
+const SCREEN_TYPE = /\.(tsx|jsx|vue|svelte|astro|css|scss|sass|less|html?)$/i;
+const SCREEN = [/(^|\/)(components|pages|public|styles|views|hooks|stores?|client|assets|static|frontend|ui)\//i, /^script\.(js|mjs)$/i];
 const CODE = /\.(ts|js|mjs|cjs|py|go|rb|java|kt|rs|php|cs)$/i;
 const any = (rs: readonly RegExp[], p: string) => rs.some((r) => r.test(p));
 
@@ -61,6 +60,7 @@ export function fieldsOf(files: readonly string[]): PlanField[] {
     if (any(NO_FIELD, p)) continue;
     if (any(DATA, p)) found.add("database");
     else if (any(SETUP, p)) found.add("devops");
+    else if (SCREEN_TYPE.test(p) && !/(^|\/)(pages|app)\/api\//i.test(p)) found.add("frontend");
     else if (any(SERVER, p)) found.add("backend");
     else if (any(SCREEN, p)) found.add("frontend");
     else if (CODE.test(p)) found.add("backend");

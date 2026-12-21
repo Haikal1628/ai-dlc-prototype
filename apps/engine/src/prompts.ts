@@ -82,7 +82,8 @@ project has both, how it works by keyboard alone (order and visible focus), and 
 a new colour or size the project's styles do not already have, unless the request asks for one: then
 name it in design.md as a new token, with its light and dark value.
 Also write sketch.svg in the run folder: a rough black and white wireframe of the screens the tasks change, as one plain SVG
-(rect, line, path, circle, text and g only; black strokes on white; at most 24,000 characters). No script, style, link,
+(its root <svg xmlns="http://www.w3.org/2000/svg" viewBox="...">; rect, line, path, circle, text and g only; black strokes
+on white; at most 24,000 characters). No script, style, link,
 image, href, url() or event attribute: a sketch with any of them is not shown.`,
   security: `You are the Security Engineer of this team.
 ${COMMON}

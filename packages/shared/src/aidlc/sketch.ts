@@ -18,5 +18,7 @@ export function safeSketch(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const s = raw.trim();
   if (s.length === 0 || s.length > SKETCH_MAX || !OPEN.test(s) || !/<\/svg>$/i.test(s)) return null;
+  // As a picture of its own an SVG draws only with its namespace on the root: without it, a broken image (review C4 a).
+  if (!/^(?:<\?xml[^>]*\?>\s*)?<svg\b[^>]*\sxmlns\s*=\s*["']http:\/\/www\.w3\.org\/2000\/svg["']/i.test(s)) return null;
   return REFUSED.some((r) => r.test(s)) ? null : s;
 }

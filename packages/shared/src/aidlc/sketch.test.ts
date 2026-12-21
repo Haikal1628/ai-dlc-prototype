@@ -16,7 +16,7 @@ describe("safeSketch (pesanan C4 a)", () => {
       OK.replace("</svg>", '<image href="https://x.test/a.png"/></svg>'), OK.replace("</svg>", '<a href="https://x.test">x</a></svg>'),
       OK.replace("</svg>", "<foreignObject><div>x</div></foreignObject></svg>"), OK.replace("</svg>", "<style>@import 'x.css'</style></svg>"),
       OK.replace('fill="none"', 'fill="url(#g)"'), OK.replace("</svg>", '<use xlink:href="#a"/></svg>'), `<!DOCTYPE svg [<!ENTITY x "y">]>${OK}`,
-      "<html><body>x</body></html>", "# Design", "", `${OK}<svg></svg>x`, OK.replace("Export report", "x".repeat(SKETCH_MAX)), 42, null,
+      OK.replace(' xmlns="http://www.w3.org/2000/svg"', ""), "<html><body>x</body></html>", "# Design", "", `${OK}<svg></svg>x`, OK.replace("Export report", "x".repeat(SKETCH_MAX)), 42, null,
     ]) expect(safeSketch(bad)).toBeNull();
   });
 });
