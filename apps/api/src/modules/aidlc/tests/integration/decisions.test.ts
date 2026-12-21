@@ -257,7 +257,7 @@ describe("the run's viewer: what the caller may decide, advisory (design ruling 
   it("each gate's block as a code, for the caller only: their own roles, nobody else's", async () => {
     const id = await place(1, atG1);
     const owen = await viewer("owen", id);
-    expect(Object.keys(owen).sort()).toEqual(["blocked", "roles"]);
+    expect(Object.keys(owen).sort()).toEqual(["blocked", "moveFull", "roles"]);
     expect(owen.roles).toEqual(["Owner"]);
     // PRD 0.78: a Product Owner may decide G2 too, so at G1 the only G2 block is that the run is not there yet
     expect(owen.blocked).toEqual({ g1: null, g2: { code: "notAt", d: "g2" }, answer: { code: "notAt", d: "answer" }, parked: { code: "notAt", d: "parked" } });

@@ -33,6 +33,7 @@ import { delegationsOf } from "./delegations";
 import { aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { PgRunStore } from "./store";
 import { requestArea } from "./parts";
+import { appAdminCaps, appAdminIds, projectSpaces } from "./app-admin";
 
 /** This repository's root: a target repository must lie outside it (`repoPathProblem`). */
 export const APP_ROOT = path.resolve(import.meta.dir, "../../../../..");
@@ -74,7 +75,8 @@ const target = (x: Project) => ({ type: "aidlc_project", id: x.id, label: x.name
 export async function manager(tx: InTx, ctx: Ctx, perm: "aidlc.manage" | "aidlc.kill" | "aidlc.parts" = "aidlc.manage"): Promise<Ctx> {
   const actor = await currentMutationActor(tx, ctx, null, "request");
   const access = actor.user.roles.includes(SUPERADMIN_ROLE) ? await fullSpaceAccess(tx) : await spaceAccessOf(tx, actor.user.id, ctx.space!.id);
-  if (!access.can.has(perm)) throw new ApiError("forbidden");
+  // Q17: the app's Admin holds the AI-DLC capabilities in every AI-DLC space, read again here like the space roles.
+  if (!access.can.has(perm) && !(await appAdminCaps(actor.user, ctx.space!.id)).has(perm)) throw new ApiError("forbidden");
   if (await isSpaceArchived(tx, ctx.space!.id)) throw new ApiError("space_archived");
   return actor;
 }
@@ -233,8 +235,13 @@ export async function people(tx: InTx, spaceId: string) {
     .innerJoin(users, eq(users.id, spaceMembers.userId)).where(and(eq(spaceMembers.spaceId, spaceId), eq(users.isActive, true)));
   const roles = new Map<string, string[]>(), names = new Map<string, string>();
   for (const m of rows) { roles.set(m.userId, [...(roles.get(m.userId) ?? []), m.role]); names.set(m.userId, m.name); }
+  // Q17: the app's Admins decide in every project (PRD 4.3), with no project row; the rules read them as "Admin".
+  const admins = await appAdminIds(tx);
+  if (admins.some((id) => !names.has(id))) for (const u of await tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, admins))) names.set(u.id, u.name);
   // The roles lent in away periods (PRD 4.4) decide like the lender's; rolesAt bounds them by period and membership.
-  const project = { ...projectFrom([...roles].map(([userId, keys]) => ({ userId, roles: keys }))), delegations: await delegationsOf(tx, spaceId) };
+  const base = projectFrom([...roles].map(([userId, keys]) => ({ userId, roles: keys })));
+  const withAdmins = [...base.members.filter((m) => !admins.includes(m.person)), ...admins.map((id) => ({ person: id, roles: [...new Set([...(base.members.find((m) => m.person === id)?.roles ?? []), "Admin" as const])] }))];
+  const project = { ...base, members: withAdmins, delegations: await delegationsOf(tx, spaceId) };
   /** The message with every member's id replaced by their name. */
   const words = (msg: string) => [...names].reduce((m, [id, name]) => m.replaceAll(id, name), msg);
   return { project, words, names };
@@ -466,7 +473,9 @@ async function aidlcSpaces(user: Ctx["user"]): Promise<string[]> {
   const mine = await memberships(db, user);
   if (isSuperadmin(user.roles)) return [...mine.keys()];
   const access = await spaceAccessById(db, user.id, [...mine.keys()]);
-  return [...access].filter(([, a]) => a.can.has("aidlc.view")).map(([id]) => id);
+  const viewed = [...access].filter(([, a]) => a.can.has("aidlc.view")).map(([id]) => id);
+  // Q17: the app's Admin reads every AI-DLC space, row or not.
+  return [...new Set([...viewed, ...(await projectSpaces(user))])];
 }
 
 /**

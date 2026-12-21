@@ -1,8 +1,8 @@
 import { Elysia } from "elysia";
-import { aidlcController, aidlcNotifications } from "./aidlc";
+import { aidlcController, aidlcNotifications, appAdminGrant } from "./aidlc";
 import { approvalsController, registerTriggers, workflowNotifications } from "./approvals";
 import { auditController } from "./audit";
-import { authController } from "./auth";
+import { authController, registerSpaceGrant } from "./auth";
 import { dashboardController } from "./dashboard";
 import { healthController, type Pingable } from "./health";
 import { integrationsController, registerMappingCallVisibility } from "./integrations";
@@ -34,6 +34,7 @@ export function registerModuleDefinitions() {
     if ("reportDatasets" in controller) registerReportDatasets(controller.reportDatasets);
   }
   registerTriggers(projectTriggers());
+  registerSpaceGrant(appAdminGrant);
   registerNotifications([...workflowNotifications(), ...reportNotifications,...mappingNotifications, ...aidlcNotifications]);
 }
 

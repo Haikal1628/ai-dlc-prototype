@@ -6,3 +6,4 @@ export { recordDecision } from "./decisions";
 export { AIDLC_STREAM_PATH, closeAidlcStreams } from "./stream";
 export { aidlcHandlers, stuckSweep } from "./worker";
 export { aidlcNotifications } from "./notifications";
+export { appAdminGrant } from "./app-admin";

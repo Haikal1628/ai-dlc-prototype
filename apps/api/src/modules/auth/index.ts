@@ -3,7 +3,7 @@
 export { authController } from "./controller";
 export { authChallenges, loginBackoff, rateLimits, sessions, trustedDevices, userTokens } from "./schema";
 export { revokeTrustedDevice, revokeTrustedDevices, TRUST_CAP_DAYS, TRUST_IDLE_DAYS, TRUST_MAX_PER_USER, trustedDevicePage } from "./devices";
-export { type Ctx, authenticate, bearer, guard, type SpaceGuard } from "./guard";
+export { type Ctx, authenticate, bearer, guard, registerSpaceGrant, type SpaceGrant, type SpaceGuard } from "./guard";
 export { LDAP_PASSWORD } from "./ldap";
 export { hitIp, oauthStartLimits, RateLimiter, retryText } from "./limits";
 export { hashPassword, verifyPassword } from "./password";
