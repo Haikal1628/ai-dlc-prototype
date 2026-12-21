@@ -393,7 +393,9 @@ describe("job kernel", () => {
       await until(async () => (await fetch(`http://127.0.0.1:${port}/healthz`).catch(() => null))?.status === 200, 15_000);
       expect((await fetch(`http://127.0.0.1:${port}/other`)).status).toBe(404);
       child.kill("SIGTERM");
-      expect(await child.exited).toBe(0);
+      // Windows has no SIGTERM a process can catch: Bun ends the child outright (143), so its graceful stop can't run
+      // there. The worker runs on Linux (compose); the clean exit is checked where the signal exists.
+      expect(await child.exited).toBe(process.platform === "win32" ? 143 : 0);
     } finally {
       child.kill("SIGKILL");
     }
