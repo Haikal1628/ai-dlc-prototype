@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { isDeployEffect, limits, steps, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
+import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
 import { AvatarStack, EmptyState, Panel, RouteTabs } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
@@ -247,6 +248,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           <DecisionCard variant={VARIANT[gate]} role={waits ? t.actor(waits) : undefined} request={run.text}
             summary={gate === "answer" ? run.question?.text : undefined} options={gate === "answer" ? run.question?.options : undefined}
             clashes={gate === "g1" ? clashesOf(log) : undefined}
+            plan={gate === "g1" ? shortPlan(run.planSummary, run.baselineVersion) ?? undefined : undefined}
             bound={gate === "g1" ? run.baselineVersion ?? undefined : gate === "g2" ? run.reviewSha ?? undefined : gate === "g3" ? releaseSha(run) : undefined}
             ready={gate === "g3" ? g3Ready(run) ?? undefined : undefined}
             preview={gate === "g2" ? run.preview ?? undefined : undefined}

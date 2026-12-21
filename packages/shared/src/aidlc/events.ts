@@ -298,6 +298,7 @@ export function eventsSince(evs: readonly RunEvent[], after: { at?: number; seq?
 export const ARTIFACTS = {
   request: "request.md",
   goalBaseline: "goal-baseline.md",
+  planSummary: "plan-summary.json",
   spec: "spec.md",
   plan: "plan.md",
   tasks: "tasks.md",

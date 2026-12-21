@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { dialogWords } from "../dialog-words";
+import type { PlanField } from "@starterkit/shared/aidlc/plan-summary";
 import type { Recommendation } from "@starterkit/shared/aidlc/recommend";
 import { BlockedButton, Disclosure, Field, InfoTip, Progress, RadioGroup } from "@starterkit/ui/ds";
 import { cn } from "@starterkit/ui/lib/cn";
@@ -50,7 +51,8 @@ export type DecisionCardProps = {
   /** A question's own words (its title). */
   summary?: ReactNode;
   /** G1: the plan itself, from the structured Goal Baseline. */
-  plan?: { build: string; criteria: readonly string[]; notIncluded: readonly string[] };
+  /** The plan in short form (pesanan C1); absent at G1: the card says the plan is not available in short form. */
+  plan?: { build: string; criteria: readonly string[]; notIncluded: readonly string[]; fields?: readonly PlanField[] };
   /** G1: other active runs that plan or changed a file this plan names (the early clash warning); nothing is blocked. */
   clashes?: readonly { run: number; files: readonly string[] }[];
   /** G2: what changed, before and after when the evidence has them, else a sentence. */
@@ -245,7 +247,11 @@ export function DecisionCard(p: DecisionCardProps) {
             </ol>
           </Row>
           <Row label={t("plan.out")}>{plan.notIncluded.length ? plan.notIncluded.join(", ") : t("plan.outNone")}</Row>
+          {plan.fields && plan.fields.length > 0 && <Row label={t("plan.fields")}>{plan.fields.map((f) => t(`plan.field.${f}`)).join(", ")}</Row>}
         </dl>
+      )}
+      {variant === "g1" && !plan && (
+        <p data-slot="plan-none" className="m-0 rounded-lg bg-tray px-4 py-3 text-body-sm text-fg-3">{t("plan.none")}</p>
       )}
 
       {variant === "g1" && clashes.length > 0 && (

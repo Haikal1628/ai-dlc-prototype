@@ -1,3 +1,4 @@
+import { planSummaryOf, type PlanSummary } from "@starterkit/shared/aidlc/plan-summary";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -8,7 +9,7 @@ import {
   POLICY, answerQuestion, askQuestion, costOverCap, effectApplied, effectRefused, isDeployEffect, isEnded, decideG3, decideRollback, deployReadiness, stagingChecked,
   productionChecked, deployCommandFailed, rollbackFailed, type DeployEffect, humanReview, decisionProblem, withBaseline, withEvidence, withModels, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
   kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, areaMissing, areaRefused, areaResolved, sharedTouched, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
-  clashWarning, DEPLOY_STAGES, PREVIEW_TITLES, previewChecked, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
+  clashWarning, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, previewChecked, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, BuilderOut, PlannerOut, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
 import { redactActivity } from "./activity";
@@ -548,7 +549,11 @@ export class Engine {
     }
     // G1 is bound to the Goal Baseline it is asked on, whichever agent finished last before it (PRD §4.5.2).
     const gb = this.file(r.id, ARTIFACTS.goalBaseline);
-    if (s.run.stage === "g1" && r.stage !== "g1" && existsSync(gb)) s.run = withBaseline(s.run, sha256(readFileSync(gb)));
+    if (s.run.stage === "g1" && r.stage !== "g1" && existsSync(gb)) {
+      s.run = withBaseline(s.run, sha256(readFileSync(gb)));
+      // The plan in short form, bound to the same version (pesanan C1); one that fails its schema is none, never a failed run.
+      s.run = withPlanSummary(s.run, this.planSummary(r.id));
+    }
     // The early clash warning (kontrak-agent-0.79 section 4): files this plan names that another active run plans or changed.
     if (s.run.stage === "g1" && r.stage !== "g1") s.run = clashWarning(s.run, await this.clashes(s.run.id), this.o.now());
   }
@@ -600,6 +605,13 @@ export class Engine {
   /** Stops the run's test server by its own PID, drops its folder and its record; one that will not stop stays recorded. */
   private async stopPreview(s: State) {
     s.run = previewStopped(s.run, await stopRunPreview(this.o.dir, this.deployHome, s.run.id), this.o.now());
+  }
+
+  /** The System Analyst's plan-summary.json when it passes its schema (pesanan C1), else null. */
+  private planSummary(id: number): PlanSummary | null {
+    const f = this.file(id, ARTIFACTS.planSummary);
+    if (!existsSync(f)) return null;
+    try { return planSummaryOf(JSON.parse(readFileSync(f, "utf8"))); } catch { return null; }
   }
 
   /** A run's plan as git holds it on its branch (PLAN_DOCS), for the files it names. */

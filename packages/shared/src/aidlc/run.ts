@@ -10,6 +10,7 @@ import { ACTOR_NAMES } from "./names";
  */
 
 import { healthText, readinessOk, readinessText, validHealth, validReadiness, type Health, type Readiness } from "./deploy";
+import type { BoundPlanSummary, PlanSummary } from "./plan-summary";
 import type { Evidence, QaCriterion } from "./evidence";
 import { findingList, type Finding } from "./findings";
 import { STAGES, type Stage } from "./stages";
@@ -185,6 +186,8 @@ export interface RunState {
    * whether it answered its health check. Null or absent: none (no `deploy.preview`, not at G2, or stopped).
    */
   preview?: RunPreview | null;
+  /** The plan in short form for the plan approval card (pesanan C1), bound to the plan version it was read with. */
+  planSummary?: BoundPlanSummary | null;
   log: LogEv[];
 }
 /** A run's test server as the G2 card shows it: its health address (on 127.0.0.1) and whether it answered. */
@@ -529,6 +532,10 @@ export const decisionProblem = (v: Viewer, r: RunState, d: Decision, choice: str
   text(decisionCode(v, r, d, choice, reason, version, p));
 /** Binds G1 to the Goal Baseline version the Orchestrator measured. */
 export function withBaseline<R extends RunState>(r: R, version: string): R { return { ...r, baselineVersion: version }; }
+/** The plan's short form read beside the bound plan (pesanan C1); null when there is none that passes its schema. */
+export function withPlanSummary<R extends RunState>(r: R, p: PlanSummary | null): R {
+  return { ...r, planSummary: p && r.baselineVersion ? { ...p, version: r.baselineVersion } : null };
+}
 /** Binds G2 to a commit: the one G2 approval (owner's ruling, 2026-12-17) is given on it and merges it. */
 /**
  * The G2 facts (PRD §12.13 item 2) on the run's last "Verified PR" entry, before it is logged: the engine measures them at

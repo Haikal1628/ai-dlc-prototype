@@ -59,6 +59,20 @@ describe("the final approval card's Try it (kontrak-agent-0.79 section 5, pesana
   });
 });
 
+describe("the G1 card's plan in short form (PRD 12.13 item 1, pesanan C1)", () => {
+  it("shows what is built, the criteria, what is left out and the kinds of work", async () => {
+    const el = await mount(g1({ plan: { build: "An Export CSV button.", criteria: ["A CSV downloads"], notIncluded: [], fields: ["frontend", "backend"] } }));
+    expect(el.textContent).toContain("An Export CSV button.");
+    expect(el.textContent).toContain("Work onScreens, Server logic");
+    expect(el.querySelector('[data-slot="plan-none"]')).toBeNull();
+  });
+  it("without one, says the plan is not available in short form; the choices stay open", async () => {
+    const el = await mount(g1({ plan: undefined }), "id");
+    expect(el.querySelector('[data-slot="plan-none"]')!.textContent).toBe("Rencana singkat tidak tersedia. Rencana lengkapnya ada di Lihat pekerjaannya.");
+    expect(el.querySelectorAll("button").length).toBeGreaterThan(0);
+  });
+});
+
 describe("the G1 card's early clash warning (kontrak-agent-0.79 section 4, pesanan B3)", () => {
   it("names each other run and the files it shares, says nothing is blocked, and keeps every choice open", async () => {
     const el = await mount(g1({ clashes: [{ run: 3, files: ["src/report.ts"] }, { run: 5, files: ["src/a.ts", "src/b.ts"] }] }));

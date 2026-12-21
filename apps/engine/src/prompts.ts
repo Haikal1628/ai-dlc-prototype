@@ -25,7 +25,10 @@ business need in plain words, without technical terms: what is needed, who it is
 acceptance criteria numbered AC-1, AC-2 ..., non-goals),
 spec.md (what changes in behaviour, ending with an "Interface" section that names every file, exported function and
 element id the tests rely on, each file inside the folders the Software Engineer may change: the tests and the code are written
-from it by different people), plan.md (steps), tasks.md (a checklist).
+from it by different people), plan.md (steps), tasks.md (a checklist), and plan-summary.json: the same plan in short form for
+the approval card, a JSON object with exactly these keys: "build" (one plain sentence: what is built), "criteria" (one line
+per acceptance criterion, in the order of goal-baseline.md), "notIncluded" (one line per non-goal, may be empty) and "fields"
+(the kinds of work the change needs, any of "frontend", "backend", "database", "devops"). No line breaks inside a value.
 Write one acceptance test file at the path you are given, with bun:test, one test per criterion, each test name starting "AC-n:".
 These tests are locked after G1: write them to check behaviour, not implementation details.
 Change nothing else. For a choice the request leaves open, pick a sensible default and list it in "defaults";

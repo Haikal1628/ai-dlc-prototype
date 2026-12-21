@@ -64,6 +64,7 @@ const plan = {
   build: "An Export CSV button on the Reports page, one row per task.",
   criteria: ["A CSV file downloads with one row per task", "It has the due date and owner columns", "Deleted tasks are left out"],
   notIncluded: ["Export to Excel or PDF"],
+  fields: ["frontend", "backend"] as const,
 };
 const none = () => {};
 
@@ -112,7 +113,7 @@ function Parts() {
       </Section>
       <Section title="Six-line failure card"><FailureCard card={failure} /></Section>
       <div className="grid gap-6 xl:grid-cols-2">
-        <Recorded what="the request, the plan, the change and what happened (the decision 24 layout; the G1 plan waits on a structured Goal Baseline from the engine)" />
+        <Recorded what="the request, the plan, the change and what happened (the decision 24 layout; the G1 plan is the short form the System Analyst writes beside the Goal Baseline)" />
         <div />
         {/* Help v2 on a decision card (press ?): Show me points at this card's buttons. */}
         <HelpPanel role="Admin" page="decision" />
