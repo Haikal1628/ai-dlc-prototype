@@ -3,8 +3,8 @@ import type { CiRun } from "./ci";
 
 /**
  * One function per agent role (PRD §4.2, §4.5). Each works in the target project's working copy (`dir`): the Planner writes
- * its artifacts and acceptance tests, the Builder edits code, QA only reads; the five conditional roles each write their
- * own file (the Security Engineer only answers). None of them commits: the Orchestrator gates and applies the change. An
+ * its artifacts and acceptance tests, the Builder edits code, QA only reads; of the three conditional roles (six agents since
+ * PRD 1.06) the Solution Architect and the UI/UX Designer each write their own file, the Security Engineer only answers. None of them commits: the Orchestrator gates and applies the change. An
  * agent that cannot go on without a person returns a blocking question instead.
  */
 export interface AgentInput {
@@ -36,7 +36,7 @@ export interface PlannerOut { meter: Meter; effort?: string; question?: Question
 /** `departures`: each place the change does not do what the plan or design.md says, and why; empty when it follows both. */
 export interface BuilderOut { meter: Meter; effort?: string; question?: Question; departures?: string[] }
 export interface QaOut { meter: Meter; effort?: string; verdict: Verdict; blockedBy?: BlockedBy; findings: Finding[]; note?: string }
-/** One step of a role that writes a file: the Business Analyst, Solution Architect, UI/UX Designer, QA Automation Engineer. */
+/** One step of a role that writes a file: the Solution Architect or the UI/UX Designer. */
 export interface WorkOut { meter: Meter; effort?: string; question?: Question }
 export interface SecurityFinding { level: Severity; title: string; file?: string; advice: string }
 export interface SecurityOut { meter: Meter; effort?: string; findings: SecurityFinding[] }

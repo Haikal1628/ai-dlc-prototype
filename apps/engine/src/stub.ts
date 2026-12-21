@@ -22,6 +22,8 @@ export interface StubScript {
   plannerMentions?: string[];
   /** What each call reports as spent, in USD; 0 by default (spend caps are tested with it). */
   cost?: number;
+  /** Files the Planner's plan says it changes, one task each in tasks.md (the early clash warning reads them). */
+  plannedFiles?: string[];
   /** The Planner's tasks.md holds a screen task (the UI/UX Designer's trigger). */
   ui?: boolean;
   /** The Security Engineer's finding levels per attempt; none by default. */
@@ -71,7 +73,7 @@ export function stubAgents(s: StubScript = {}): Agents {
         [`${i.runDir}goal-baseline.md`]: `# Goal Baseline\n\n**Outcome:** ${i.run.title}.\n\n**Acceptance criteria:** AC-1 farewell names the person.\n\n**Non-goals:** other languages.\n`,
         [`${i.runDir}spec.md`]: `# Spec delta\n\n- Add \`farewell(name)\`.\n`,
         [`${i.runDir}plan.md`]: "# Plan\n\n1. Add the function.\n2. Add its test.\n",
-        [`${i.runDir}tasks.md`]: `# Tasks\n\n- [ ] T1 farewell(name)\n${s.ui ? "- [ ] T2 show the farewell on the page\n" : ""}`,
+        [`${i.runDir}tasks.md`]: `# Tasks\n\n- [ ] T1 farewell(name)\n${s.ui ? "- [ ] T2 show the farewell on the page\n" : ""}${(s.plannedFiles ?? []).map((f, n) => `- [ ] T${n + 3} change \`${f}\`\n`).join("")}`,
         [`test/acceptance/run-${i.run.id}.accept.test.ts`]: `import { expect, test } from "bun:test";\nimport { farewell } from "../../src/farewell";\n\ntest("AC-1: the farewell names the person", () => {\n  expect(farewell("Budi")).toContain("Budi");\n});\n`,
       });
       if (s.plannerForges) write(i.dir, { [`${i.runDir}security-review.md`]: "# Security review\n\nNo finding.\n" });

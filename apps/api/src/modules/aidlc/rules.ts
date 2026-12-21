@@ -1,5 +1,6 @@
 import path from "node:path";
 import { DEFAULT_HIGH_RISK_PATHS, POLICY, type Policy } from "@starterkit/shared/aidlc/run";
+import { WHOLE_APP } from "@starterkit/shared/aidlc/parts";
 import type { Stage } from "@starterkit/shared/aidlc/stages";
 
 /**
@@ -36,50 +37,87 @@ export function engineSettings(x: Settings): { policy: Policy; highRiskPaths: re
 }
 
 /**
- * One run per project at a time (PRD keputusan 14, tier 1; Alvien 19 Dec 2026, Q1): in a project one run works, the
- * others wait their turn in arrival order, at most `QUEUE_MAX`; a run waiting at a gate or parked holds nothing. Across
- * projects, at most `AGENT_SLOTS` agent steps at once and CI one at a time. The worker keeps the turn in
- * `aidlc_projects.slot_run_id`; these rules only read it.
+ * One run per part at a time (PRD 1.08, keputusan 14 changed; pesanan B3): each part of the app is a lane, where one run
+ * works and the others wait their turn in arrival order, at most `QUEUE_MAX`; runs of different parts work at once, each in
+ * its own working folder. A run for the whole app (no part, a part the project no longer has, or one that touched shared
+ * code) is the lane `WHOLE_APP`: it works alone, once every part is empty, and no part run starts while it works. A project
+ * with no parts is one lane, as before (Q1). A run waiting at a gate or parked holds nothing. Across projects, at most
+ * `AGENT_SLOTS` agent steps at once and CI one at a time. The worker keeps each lane's turn (`aidlc_parts.slot_run_id`, the
+ * whole app's in `aidlc_projects.slot_run_id`); these rules only read them.
  */
 export const QUEUE_MAX = 5;
 export const AGENT_SLOTS = 2;
+/** The lane of a run for the whole app: the area id that names the whole app (`parts.ts`), never a part of it. */
+export { WHOLE_APP };
 const WORKING: readonly Stage[] = ["intake", "triage", "planning", "building", "ci", "qa"];
 const AGENT_STAGES: readonly Stage[] = ["planning", "building", "qa"];
-export interface SlotRun { id: string; number: number; stage: Stage; queuedAt: number | null }
+export interface SlotRun { id: string; number: number; stage: Stage; queuedAt: number | null; lane: string }
+/** Each lane's turn as the worker keeps it: the lane (a part key or WHOLE_APP) to the run id that took it. */
+export type Slots = Readonly<Record<string, string | null | undefined>>;
 export const working = (x: { stage: Stage }) => WORKING.includes(x.stage);
+/** The run's lane: its part while the project still has it and the run touched no shared code, else the whole app. */
+export function laneOf(run: { area?: { id: string } | null; areaId?: string; log: readonly { title: string }[] }, parts: readonly string[]): string {
+  const id = run.area?.id ?? run.areaId;
+  if (!id || !parts.includes(id) || run.log.some((e) => e.title === "Touches shared code")) return WHOLE_APP;
+  return id;
+}
 
 /** When the run's last event is "Queued", its time; else null (the Home's dots read the same event). */
 export function queuedAtOf(run: { log: readonly { title: string; at: number }[] }): number | null {
   const last = run.log.at(-1);
   return last?.title === "Queued" ? last.at : null;
 }
-/** The run whose turn it is: the slot's run, only while it works and is not queued. */
+/**
+ * The run whose turn it is: the slot's run, while it works. A run given the turn may still read as queued until its step
+ * saves (a CI step saves only at its end), so its "Queued" line does not free the turn: the worker frees a run's turns
+ * itself when that run has to wait.
+ */
 export function slotHolder(slotRunId: string | null, runs: readonly SlotRun[]): string | null {
   const x = runs.find((r) => r.id === slotRunId);
-  return x && working(x) && x.queuedAt === null ? x.id : null;
+  return x && working(x) ? x.id : null;
 }
 const order = (x: SlotRun) => [x.queuedAt ?? Number.POSITIVE_INFINITY, x.number] as const;
 const before = (a: SlotRun, b: SlotRun) => { const [p, q] = [order(a), order(b)]; return p[0] < q[0] || (p[0] === q[0] && p[1] < q[1]); };
-/** The first run waiting for its turn, or null. */
-export function nextInQueue(runs: readonly SlotRun[]): string | null {
-  const q = runs.filter((r) => working(r) && r.queuedAt !== null).sort((a, b) => (before(a, b) ? -1 : 1));
-  return q[0]?.id ?? null;
-}
-/**
- * May this run step now? Outside a working stage, always (a gate's clock, a decision's git effect: the project lock keeps
- * those apart from the holder's steps). Working: only the holder, or, with no holder, the first in arrival order (a run
- * that never queued comes after every queued one).
- */
-export function mayWork(me: SlotRun, holder: string | null, runs: readonly SlotRun[]): boolean {
-  if (!working(me) || holder === me.id) return true;
-  if (holder) return false;
-  return !runs.some((o) => o.id !== me.id && working(o) && o.queuedAt !== null && before(o, me));
-}
 /** True when a new request would be the project's 6th waiting run (the holder and runs at a gate don't count). */
 export function queueFull(holder: string | null, runs: readonly SlotRun[]): boolean {
   const n = runs.filter((r) => working(r) && r.id !== holder).length;
   // With no holder, the first of them takes the turn when the worker reaches it: it does not wait.
   return (holder ? n : Math.max(0, n - 1)) >= QUEUE_MAX;
+}
+/** The lanes whose turn is held now: a slot's run counts only while it works and is not queued. */
+export function holdersOf(slots: Slots, runs: readonly SlotRun[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [lane, id] of Object.entries(slots)) if (id && slotHolder(id, runs)) out.set(lane, id);
+  return out;
+}
+/**
+ * May this run step now (per lane)? Outside a working stage, always (a gate's clock, a decision's effect: each run works in
+ * its own folder, and merges wait for each other). A part's run: when it holds the part's turn (or the whole app's), or the
+ * part and the whole app are free and no run of its part or of the whole app came before it. A whole-app run: when no other
+ * run holds any turn, and it holds one already or none came before it, in any lane. A run whose lane changed while it held a
+ * turn (it touched shared code, its part was removed) keeps going while nobody else works; else it waits like a new one.
+ */
+export function mayWorkIn(me: SlotRun, slots: Slots, runs: readonly SlotRun[]): boolean {
+  if (!working(me)) return true;
+  const holders = holdersOf(slots, runs);
+  const holds = [...holders.values()].includes(me.id);
+  const earlier = (inLane: (o: SlotRun) => boolean) => runs.some((o) => o.id !== me.id && working(o) && o.queuedAt !== null && inLane(o) && before(o, me));
+  if (me.lane === WHOLE_APP) {
+    if ([...holders.values()].some((id) => id !== me.id)) return false;
+    return holds || !earlier(() => true);
+  }
+  if (holders.get(me.lane) === me.id || holders.get(WHOLE_APP) === me.id) return true;
+  if (holders.has(me.lane) || holders.has(WHOLE_APP)) return false;
+  return !earlier((o) => o.lane === me.lane || o.lane === WHOLE_APP);
+}
+/** The waiting runs to wake once a turn may be free: those that may work now (at most the first in line of each lane). */
+export function wakeable(slots: Slots, runs: readonly SlotRun[]): string[] {
+  return runs.filter((r) => working(r) && r.queuedAt !== null && mayWorkIn(r, slots, runs)).map((r) => r.id);
+}
+/** True when a new request in this lane would be its 6th waiting run (the lane's holder and runs at a gate don't count). */
+export function queueFullIn(lane: string, slots: Slots, runs: readonly SlotRun[]): boolean {
+  const holder = holdersOf(slots, runs).get(lane) ?? null;
+  return queueFull(holder, runs.filter((r) => r.lane === lane));
 }
 /** Which global limit a step takes: an agent slot, the CI slot, or none (a deterministic step or a decision's effect). */
 export function stepNeeds(run: { stage: Stage; applying?: { kind: string } | null }): "agent" | "ci" | null {

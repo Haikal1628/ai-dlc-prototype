@@ -134,7 +134,8 @@ export function saveParts(ctx: Ctx, b: SavePartsBody): Promise<AidlcPartsDto> {
   return inSpace(ctx, async (tx) => {
     const actor = await manager(tx, ctx, "aidlc.parts");
     const x = await projectRow(tx, ctx.space!.id, true);
-    const ids = new Set<string>();
+    // "app" names the whole app's turn (`WHOLE_APP`): a new part named App becomes app-2.
+    const ids = new Set<string>([WHOLE_APP]);
     const parts: Part[] = b.parts.map((y) => {
       let id = y.id ?? partId(y.name);
       if (!y.id) for (let n = 2; ids.has(id); n++) id = `${partId(y.name)}-${n}`;
@@ -144,11 +145,13 @@ export function saveParts(ctx: Ctx, b: SavePartsBody): Promise<AidlcPartsDto> {
     const repo = await settingsOf(x.repoPath);
     const problem = partsProblem(parts, { builderPaths: builderOf(repo?.s), sharedPaths: repo?.s.sharedPaths ?? [] });
     if (problem) throw new ApiError("bad_request", problem);
-    const before = (await rowsOf(tx, x.id)).map(shape);
+    const rows = await rowsOf(tx, x.id), before = rows.map(shape);
     if (JSON.stringify(before) === JSON.stringify(parts)) return partsDto(tx, x);
+    // A part kept by its key keeps the run whose turn it is (pesanan B3): a rename or a new part never frees it mid-step.
+    const turn = new Map(rows.map((y) => [y.key, y.slotRunId]));
     await tx.delete(pt).where(eq(pt.projectId, x.id));
     if (parts.length) {
-      await tx.insert(pt).values(parts.map((y, i) => ({ id: Bun.randomUUIDv7(), spaceId: x.spaceId, projectId: x.id, key: y.id, name: y.name, sentence: y.sentence, paths: y.paths, position: i })));
+      await tx.insert(pt).values(parts.map((y, i) => ({ id: Bun.randomUUIDv7(), spaceId: x.spaceId, projectId: x.id, key: y.id, name: y.name, sentence: y.sentence, paths: y.paths, position: i, slotRunId: turn.get(y.id) ?? null })));
     }
     const [y] = await tx.update(p).set({ partsSuggests: 0, partsWrite: "pending", partsWriteError: null }).where(eq(p.id, x.id)).returning();
     await enqueue(QUEUES.aidlcPartsWrite, { spaceId: x.spaceId, projectId: x.id }, { key: x.id, tx });

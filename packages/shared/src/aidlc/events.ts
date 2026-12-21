@@ -7,7 +7,7 @@ import { validHealth, validReadiness, type Health, type Readiness } from "./depl
 import { validCriteria, validEvidence, type Evidence, type QaCriterion } from "./evidence";
 import { validFindings, type Finding } from "./findings";
 import { validTasks, type Task } from "./tasks";
-import { ACTORS, AGENTS, CAUSED_BY, CONDITIONAL_AGENTS, ROSTER_REASONS, SEVERITIES, isAgentActor, isPersonActor, type Actor, type Agent, type Area, REVIEW_LABELS, type FailureCard, type Review, type RosterEntry, type RunState, type SecurityCount, type SetAside } from "./run";
+import { ACTORS, AGENTS, CAUSED_BY, CONDITIONAL_AGENTS, ROSTER_REASONS, SEVERITIES, isAgentActor, isPersonActor, type Actor, type Agent, type Area, type Clash, REVIEW_LABELS, type FailureCard, type Review, type RosterEntry, type RunState, type SecurityCount, type SetAside } from "./run";
 
 /**
  * v2 (E5.2, PRD §12.0): every event says its source and its basis, and a park carries its failure card. v1 lines are still
@@ -91,6 +91,8 @@ export interface RunEvent {
   setAside?: SetAside;
   /** Optional (contract 0.79 section 3.5): the run's area, on the request snapshot. Absent: the whole app. */
   area?: Area;
+  /** v4, optional (contract 0.79 section 4): other active runs and the files they share with this plan, at G1. */
+  clash?: Clash[];
   /** v3: the run's agent list, each agent assigned or not with its reason code (written at triage, rewritten on a trigger). */
   roster?: RosterEntry[];
   /** v3: one agent finished and the next starts, with the artifacts handed over and their sha256. */
@@ -133,6 +135,7 @@ export function toEvents(r: RunState): RunEvent[] {
     if (e.criteria) out.criteria = e.criteria;
     if (e.health) out.health = e.health;
     if (e.readiness) out.readiness = e.readiness;
+    if (e.clash) out.clash = e.clash.map((c) => ({ run: c.run, files: [...c.files] }));
     return makeEvent(out);
   });
 }
@@ -159,7 +162,7 @@ export function parseEvent(x: unknown): RunEvent | null {
   const actor = e.actor as Actor, kind = e.kind as EventKind;
   // What v3 added never appears on an older line: a v2 line naming a new agent or carrying a list is not a v2 line.
   if (e.v !== EVENT_SCHEMA_VERSION && (e.patch !== undefined || e.tasks !== undefined || e.doc !== undefined || e.findings !== undefined || e.evidence !== undefined || e.criteria !== undefined
-    || e.deploy !== undefined || e.health !== undefined || e.readiness !== undefined)) return null;
+    || e.deploy !== undefined || e.health !== undefined || e.readiness !== undefined || e.clash !== undefined)) return null;
   if ((e.v === 1 || e.v === 2) && ((CONDITIONAL_AGENTS as readonly unknown[]).includes(actor) || e.roster !== undefined || e.handoff !== undefined || e.security !== undefined)) return null;
   if (e.v !== 1 && (e.source !== sourceOf(actor) || e.basis !== basisOf(actor, kind))) return null;
   const out: EventInput = { run: e.run, seq: e.seq, at: e.at, actor, kind, title: e.title, text: e.text, policyVersion: e.policyVersion };
@@ -219,6 +222,11 @@ export function parseEvent(x: unknown): RunEvent | null {
     const files = s && Array.isArray(s.files) ? s.files : null;
     if (!s || !files || typeof s.sha256 !== "string" || !files.every((f) => f && typeof f.path === "string" && isNum(f.lines))) return null;
     out.setAside = { files: files.map((f) => ({ path: f.path as string, lines: f.lines as number })), sha256: s.sha256 };
+  }
+  if (e.clash !== undefined) {
+    const list = Array.isArray(e.clash) ? e.clash : null;
+    if (!list || !list.every((c) => c && Number.isSafeInteger(c.run) && Array.isArray(c.files) && c.files.every((f: unknown) => typeof f === "string"))) return null;
+    out.clash = list.map((c) => ({ run: c.run as number, files: [...(c.files as string[])] }));
   }
   if (e.area !== undefined) {
     const a = e.area as { id?: unknown; name?: unknown; paths?: unknown } | null;

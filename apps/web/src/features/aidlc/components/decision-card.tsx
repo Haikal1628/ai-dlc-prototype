@@ -51,6 +51,8 @@ export type DecisionCardProps = {
   summary?: ReactNode;
   /** G1: the plan itself, from the structured Goal Baseline. */
   plan?: { build: string; criteria: readonly string[]; notIncluded: readonly string[] };
+  /** G1: other active runs that plan or changed a file this plan names (the early clash warning); nothing is blocked. */
+  clashes?: readonly { run: number; files: readonly string[] }[];
   /** G2: what changed, before and after when the evidence has them, else a sentence. */
   change?: { before?: string; after?: string; text?: ReactNode };
   /** G2: the checks, counted in one line. */
@@ -61,6 +63,8 @@ export type DecisionCardProps = {
   details?: ReactNode;
   /** Room left (PRD 0.95, Q18): the small line of what is left of the retry limits, under the header. */
   room?: ReactNode;
+  /** G2: the run's own test server (kontrak-agent-0.79 section 5): its health address and whether it answered. */
+  preview?: { url: string; healthy: boolean };
   /** G2: the run's cost against the run cap. */
   cost?: { usd: number; capUsd: number };
   /** G3: the "Ready to release" block. */
@@ -138,6 +142,33 @@ function ReadyBlock({ ready }: { ready: DecisionReady }) {
   );
 }
 
+/**
+ * Try it: the change's own test server, opened in a new tab at its origin. One that failed its health check was stopped
+ * by the engine, so it says so and offers no address (the requester decides from the checks).
+ */
+function TryIt({ preview }: { preview: { url: string; healthy: boolean } }) {
+  const t = useT();
+  const origin = new URL(preview.url).origin + "/";
+  return (
+    <div data-slot="g2-try">
+      <Row label={t("g2.try")}>
+        <span className="grid gap-1">
+          <span className="inline-flex items-start gap-2">
+            <Icon icon={preview.healthy ? CheckIcon : WarningIcon} size={16} className={cn("mt-0.5 shrink-0", preview.healthy ? "text-healthy-ink" : "text-degraded-ink")} />
+            <span>{t(preview.healthy ? "g2.tryHealthy" : "g2.tryUnhealthy")}</span>
+          </span>
+          {preview.healthy && (
+            <a href={origin} target="_blank" rel="noopener noreferrer" title={t("g2.tryOpens", { url: origin })}
+              className="inline-flex w-fit items-center gap-1.5 rounded-xs font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">
+              {t("g2.tryOpen")}<span className="font-mono text-body-sm text-fg-3 no-underline">{origin.replace(/\/$/, "")}</span><Icon icon={ExternalLinkIcon} size={14} />
+            </a>
+          )}
+        </span>
+      </Row>
+    </div>
+  );
+}
+
 function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommendation; choiceLabel: string | null; reasons: readonly string[]; still: string | null }) {
   const t = useT();
   const has = rec.choice != null;
@@ -169,7 +200,7 @@ function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommen
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { room, variant, role, request, summary, plan, change, checks, notes, details, cost, ready, happened, pendingMerge = false, recommendation = null, bound, options, full = false, blocked = null, choiceBlocked = {}, pending = null, error = null, onDecide } = p;
+  const { room, variant, role, request, summary, plan, clashes = [], change, preview, checks, notes, details, cost, ready, happened, pendingMerge = false, recommendation = null, bound, options, full = false, blocked = null, choiceBlocked = {}, pending = null, error = null, onDecide } = p;
   const t = useT();
   const id = useId();
   const [text, setText] = useState("");
@@ -217,7 +248,21 @@ export function DecisionCard(p: DecisionCardProps) {
         </dl>
       )}
 
-      {variant === "g2" && (change || checks || cost) && (
+      {variant === "g1" && clashes.length > 0 && (
+        <section data-slot="clash" aria-label={t("plan.clash")} className="grid gap-2 rounded-lg border border-line bg-tray p-3.5">
+          <p className="m-0 flex items-center gap-2 text-body font-medium text-fg">
+            <Icon icon={WarningIcon} size={16} className="shrink-0 text-degraded-ink" />{t("plan.clash")}
+          </p>
+          <ul className="m-0 grid list-none gap-1 p-0 text-body-sm text-fg-2">
+            {clashes.map((c) => (
+              <li key={c.run} className="min-w-0">{t("plan.clashLine", { run: c.run })} <span className="break-all font-mono text-fg">{c.files.join(", ")}</span></li>
+            ))}
+          </ul>
+          <p className="m-0 text-body-sm text-fg-3">{t("plan.clashNote")}</p>
+        </section>
+      )}
+
+      {variant === "g2" && (change || checks || cost || preview) && (
         <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
           {change && (
             <Row label={t("g2.changed")}>
@@ -247,6 +292,7 @@ export function DecisionCard(p: DecisionCardProps) {
               </ul>
             </Row>
           )}
+          {preview && <TryIt preview={preview} />}
           {cost && (
             <Row label={t("g2.cost")}>
               <span className="grid gap-1">

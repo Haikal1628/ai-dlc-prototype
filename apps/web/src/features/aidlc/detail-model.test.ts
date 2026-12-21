@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { newRun, type RunState } from "@starterkit/shared/aidlc/run";
-import { activityEntries, flowRows, kpis, runEnded } from "./detail-model";
+import { activityEntries, clashesOf, flowRows, kpis, runEnded } from "./detail-model";
 
 // Request detail v2 (PRD 0.76, mockup detail-run-v2): one row per lay step, a KPI strip, an Activity line per event.
 const H = 3_600_000;
@@ -263,5 +263,18 @@ describe("activityEntries: the deploy's own words are for people (kontrak G3)", 
       seq = 0;
       expect(activityEntries([e(1, "Orchestrator", t)], names).rows[0]!.system, t).toBe(false);
     }
+  });
+});
+
+describe("clashesOf: the early clash warning the G1 card shows", () => {
+  const clash = [{ run: 3, files: ["src/report.ts"] }];
+  it("the warning logged after the plan now on G1", () => {
+    expect(clashesOf([e(1, "Planner", "Plan ready"), e(2, "Orchestrator", "Same files as another run", { clash })])).toEqual(clash);
+  });
+  it("an older plan's warning is not shown for a new plan that has none", () => {
+    expect(clashesOf([e(1, "Planner", "Plan ready"), e(2, "Orchestrator", "Same files as another run", { clash }), e(3, "Owner", "G1 change"), e(4, "Planner", "Plan ready")])).toEqual([]);
+  });
+  it("no warning: none", () => {
+    expect(clashesOf([e(1, "Planner", "Plan ready")])).toEqual([]);
   });
 });

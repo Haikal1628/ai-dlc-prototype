@@ -19,7 +19,7 @@ import { activityFilter } from "./activity";
 import { ActivityFeed } from "./components/activity-feed";
 import { FlowStepper } from "./components/flow-stepper";
 import { RunKpis } from "./components/run-kpis";
-import { activityEntries, flowRows, kpis, runEnded, type DocKey } from "./detail-model";
+import { activityEntries, clashesOf, flowRows, kpis, runEnded, type DocKey } from "./detail-model";
 import { DecisionCard, type DecisionVariant } from "./components/decision-card";
 import { networkLegend } from "./components/network-legend";
 import { RunFlow } from "./components/run-flow";
@@ -246,6 +246,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         <div id="decision" className="scroll-mt-24">
           <DecisionCard variant={VARIANT[gate]} role={waits ? t.actor(waits) : undefined} request={run.text}
             summary={gate === "answer" ? run.question?.text : undefined} options={gate === "answer" ? run.question?.options : undefined}
+            clashes={gate === "g1" ? clashesOf(log) : undefined}
             bound={gate === "g1" ? run.baselineVersion ?? undefined : gate === "g2" ? run.reviewSha ?? undefined : gate === "g3" ? releaseSha(run) : undefined}
             ready={gate === "g3" ? g3Ready(run) ?? undefined : undefined}
             cost={gate === "g2" && capUsd ? { usd: spent, capUsd } : undefined}

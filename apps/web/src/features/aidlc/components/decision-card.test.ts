@@ -37,6 +37,48 @@ const g3 = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
   variant: "g3", role: "Product Owner", request: "Rina's request: fix the greeting", bound: "e".repeat(40),
   ready: { settings: true, keys: { set: 1, total: 1 }, server: { ok: true, status: 200, ms: 3, url: "http://127.0.0.1:4801/health" } }, onDecide: none, ...p,
 });
+describe("the final approval card's Try it (kontrak-agent-0.79 section 5, pesanan B4)", () => {
+  it("a healthy test server: the address to open in a new tab, on this computer only", async () => {
+    const el = await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: true } }));
+    const box = el.querySelector('[data-slot="g2-try"]')!;
+    expect(box.textContent).toContain("Try it");
+    expect(box.textContent).toContain("Its own test server answers.");
+    const link = box.querySelector("a")!;
+    expect([link.getAttribute("href"), link.getAttribute("target"), link.getAttribute("rel")]).toEqual(["http://127.0.0.1:41234/", "_blank", "noopener noreferrer"]);
+    expect(link.textContent).toContain("127.0.0.1:41234");
+  });
+  it("an unhealthy one was stopped: it says so, offers no address, and the choices stay open", async () => {
+    const el = await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: false } }), "id");
+    const box = el.querySelector('[data-slot="g2-try"]')!;
+    expect(box.textContent).toContain("tidak lolos cek kesehatan dan sudah dihentikan");
+    expect(box.querySelector("a")).toBeNull();
+    expect(button(el, "Setujui dan masukkan ke aplikasi")).toBeTruthy();
+  });
+  it("no test server: no Try it", async () => {
+    expect((await mount(g2())).querySelector('[data-slot="g2-try"]')).toBeNull();
+  });
+});
+
+describe("the G1 card's early clash warning (kontrak-agent-0.79 section 4, pesanan B3)", () => {
+  it("names each other run and the files it shares, says nothing is blocked, and keeps every choice open", async () => {
+    const el = await mount(g1({ clashes: [{ run: 3, files: ["src/report.ts"] }, { run: 5, files: ["src/a.ts", "src/b.ts"] }] }));
+    const box = el.querySelector('[data-slot="clash"]')!;
+    expect(box.textContent).toContain("#3 also changes");
+    expect(box.textContent).toContain("src/report.ts");
+    expect(box.textContent).toContain("src/a.ts, src/b.ts");
+    expect(box.textContent).toContain("Nothing is blocked");
+    expect(button(el, "Approve the plan")).toBeTruthy();
+  });
+  it("in Indonesian too, and without a plan in short form", async () => {
+    const el = await mount(g1({ plan: undefined, clashes: [{ run: 3, files: ["src/report.ts"] }] }), "id");
+    expect(el.querySelector('[data-slot="clash"]')!.textContent).toContain("#3 juga mengubah");
+  });
+  it("no clash: no box", async () => {
+    expect((await mount(g1())).querySelector('[data-slot="clash"]')).toBeNull();
+    expect((await mount(g1({ clashes: [] }))).querySelector('[data-slot="clash"]')).toBeNull();
+  });
+});
+
 describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
   it("Ready to release names the settings, the keys and the test server, with its address to open in a new tab", async () => {
     const el = await mount(g3());

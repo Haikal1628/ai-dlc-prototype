@@ -28,7 +28,7 @@ import { fullSpaceAccess, isSpaceArchived, memberships, spaceAccessById, spaceAc
 import { users } from "../users";
 import { aidlcConfig } from "../../kernel/config";
 import { resolveRepo } from "./repos";
-import { engineSettings, queuedAtOf, queueFull, SETTINGS_DEFAULTS, slotHolder, type SlotRun } from "./rules";
+import { engineSettings, laneOf, queuedAtOf, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, WHOLE_APP } from "./rules";
 import { recordDecision } from "./decisions";
 import { delegationsOf } from "./delegations";
 import { aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
@@ -337,11 +337,34 @@ async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
 
 /** The project's runs as the turn rules read them (Q1): recorded runs never work, so they never take a turn. */
 export async function slotRuns(tx: InTx, projectId: string): Promise<SlotRun[]> {
+  const parts = await partKeys(tx, projectId);
   const rows = await tx.select({ id: r.id, number: r.number, stage: r.stage, record: r.record }).from(r)
     .where(and(eq(r.projectId, projectId), ne(r.source, "recorded"), notInArray(r.stage, ["merged", "rejected", "killed"])));
-  return rows.map((x) => ({ id: x.id, number: x.number, stage: x.stage as SlotRun["stage"], queuedAt: queuedAtOf((x.record as RunRecord).run) }));
+  return rows.map((x) => {
+    const run = (x.record as RunRecord).run;
+    return { id: x.id, number: x.number, stage: x.stage as SlotRun["stage"], queuedAt: queuedAtOf(run), lane: laneOf(run, parts) };
+  });
+}
+/** Each lane's turn (PRD 1.08): the whole app's on the project row, each part's on its own row. */
+export async function slotsOf(tx: InTx, projectId: string): Promise<Record<string, string | null>> {
+  const [x] = await tx.select({ slot: p.slotRunId }).from(p).where(eq(p.id, projectId));
+  const parts = await tx.select({ key: aidlcParts.key, slot: aidlcParts.slotRunId }).from(aidlcParts).where(eq(aidlcParts.projectId, projectId));
+  // A part saved before WHOLE_APP was refused as a key is read as the whole app: it never hides the whole app's turn.
+  return { ...Object.fromEntries(parts.filter((y) => y.key !== WHOLE_APP).map((y) => [y.key, y.slot])), [WHOLE_APP]: x?.slot ?? null };
+}
+/**
+ * Gives a lane's turn to a run, or frees it (null). Under the project row's lock, the one saving the parts takes: a part's
+ * turn is never written to a row that a save is replacing (`saveParts` carries each part's turn to its new row).
+ */
+export async function setSlot(tx: InTx, projectId: string, lane: string, runId: string | null): Promise<boolean> {
+  await tx.select({ id: p.id }).from(p).where(eq(p.id, projectId)).for("update");
+  // False when the part is gone (removed since the turn was decided): the caller decides again.
+  if (lane === WHOLE_APP) return (await tx.update(p).set({ slotRunId: runId }).where(eq(p.id, projectId)).returning({ id: p.id })).length > 0;
+  return (await tx.update(aidlcParts).set({ slotRunId: runId }).where(and(eq(aidlcParts.projectId, projectId), eq(aidlcParts.key, lane))).returning({ id: aidlcParts.id })).length > 0;
 }
 export const QUEUE_FULL = "This project already has 5 requests waiting for their turn. Send this one once one of them starts.";
+export const QUEUE_FULL_PART = "This part of the app already has 5 requests waiting for their turn. Send this one once one of them starts.";
+const partKeys = async (tx: InTx, projectId: string) => (await tx.select({ key: aidlcParts.key }).from(aidlcParts).where(eq(aidlcParts.projectId, projectId))).map((x) => x.key);
 
 /**
  * Submit a request (FR-UI-01): the signed-in user is the requester and must hold Requester or Owner in this project; the
@@ -361,14 +384,15 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody) {
     if (typeof v === "string") throw new ApiError("forbidden", words(v));
     const problem = projectProblem(project);
     if (problem) throw new ApiError("invalid_state", problem);
-    // One run works per project, at most 5 wait (Q1); read under the project row's lock, so two sends can't both pass.
-    const waiting = await slotRuns(tx, x.id);
-    if (queueFull(slotHolder(x.slotRunId, waiting), waiting)) throw new ApiError("invalid_state", QUEUE_FULL);
-    const [last] = await tx.select({ n: max(r.number) }).from(r).where(eq(r.projectId, x.id));
-    const number = (last?.n ?? 0) + 1;
     // The part of the app read from the request (PRD 0.85): shown on the run, and named to the engine, which resolves it
     // against the repository's settings when the run starts and keeps the Software Engineer inside it (contract 0.79 §3.2).
     const area = await requestArea(tx, x.id, `${b.title}\n${b.text}`);
+    // One run works per part, at most 5 wait in each (PRD 1.08); read under the project row's lock, so two sends can't both pass.
+    const waiting = await slotRuns(tx, x.id);
+    const lane = laneOf({ log: [], ...(area ? { areaId: area } : {}) }, await partKeys(tx, x.id));
+    if (queueFullIn(lane, await slotsOf(tx, x.id), waiting)) throw new ApiError("invalid_state", lane === WHOLE_APP ? QUEUE_FULL : QUEUE_FULL_PART);
+    const [last] = await tx.select({ n: max(r.number) }).from(r).where(eq(r.projectId, x.id));
+    const number = (last?.n ?? 0) + 1;
     const out = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x), ...(area ? { area } : {}) });
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx, source: x.live ? "live" : "simulation" }).create(out.record, out.events);
     const [made] = await tx.select().from(r).where(and(eq(r.projectId, x.id), eq(r.number, number)));

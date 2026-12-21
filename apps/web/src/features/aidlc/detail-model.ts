@@ -265,3 +265,12 @@ export function activityEntries(log: readonly RunEvent[], names: Names): { demo:
   }
   return { demo: log.some(isDemo), rows };
 }
+
+/**
+ * The early clash warning for the G1 card (kontrak-agent-0.79 section 4): the one logged right after the plan now asked,
+ * so a new plan after a change is never shown an older plan's warning.
+ */
+export function clashesOf(log: readonly RunEvent[]): NonNullable<RunEvent["clash"]> {
+  const last = log.findLast((x) => x.clash || x.actor === "Planner");
+  return last?.clash ?? [];
+}

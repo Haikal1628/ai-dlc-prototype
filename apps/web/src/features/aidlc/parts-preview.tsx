@@ -116,15 +116,16 @@ function Parts() {
         <div />
         {/* Help v2 on a decision card (press ?): Show me points at this card's buttons. */}
         <HelpPanel role="Admin" page="decision" />
-        <DecisionCard variant="g1" role={a("Owner")} request="Your request: export the monthly report as CSV" plan={plan} bound={"b".repeat(64)} onDecide={none} />
+        <DecisionCard variant="g1" role={a("Owner")} request="Your request: export the monthly report as CSV" plan={plan} bound={"b".repeat(64)}
+          clashes={[{ run: 3, files: ["src/reports/export.ts"] }, { run: 5, files: ["src/reports/csv.ts", "src/lib/format-date.ts"] }]} onDecide={none} />
         <DecisionCard variant="g2" role={a("Approver")} request="Dimas's request: fix the date format on the task list" change={{ before: "2026-12-17", after: "17/12/2026" }}
-          checks={checks} details={<EvidenceBundle items={evidence} />} cost={{ usd: 0.07, capUsd: 1 }} bound={sha}
+          checks={checks} details={<EvidenceBundle items={evidence} />} cost={{ usd: 0.07, capUsd: 1 }} bound={sha} preview={{ url: "http://127.0.0.1:41234/health", healthy: true }}
           recommendation={recommend({ gate: "g2", run: runAt({ stage: "verified", verdict: "PASS" }), checks: allChecks })} onDecide={none} />
         <DecisionCard variant="parked" role={a("Approver")} request="Export the monthly report as CSV" happened="The agent tried 3 times, but the CSV column order is still wrong." full
           recommendation={recommend({ gate: "parked", run: runAt({ stage: "parked", parkCause: "qaLimit", reworks: 2 }) })} onDecide={none} />
         <DecisionCard variant="question" request="Export the monthly report as CSV" summary="Which date format should the due date use?" options={["DD/MM/YYYY", "YYYY-MM-DD"]} onDecide={none} />
         <DecisionCard variant="g2" role={a("Approver")} request="Rina's request: add a login reminder email" change={{ text: "3 files changed: the sign-in email and its test." }}
-          checks={[...checks.slice(0, 6), { label: t("evidence.cost"), ok: false }]} details={<EvidenceBundle items={evidence} />} cost={{ usd: 0.92, capUsd: 1 }} bound={sha}
+          checks={[...checks.slice(0, 6), { label: t("evidence.cost"), ok: false }]} details={<EvidenceBundle items={evidence} />} cost={{ usd: 0.92, capUsd: 1 }} bound={sha} preview={{ url: "http://127.0.0.1:41235/health", healthy: false }}
           recommendation={recommend({ gate: "g2", run: runAt({ stage: "verified", verdict: "PASS", risk: "High" }), checks: allChecks })} onDecide={none} />
         <DecisionCard variant="g2" role={a("Approver")} request="Dimas's request: fix the sort order of done tasks" change={{ text: "1 file changed." }} bound={sha}
           recommendation={recommend({ gate: "g2", run: runAt({ stage: "verified", verdict: "PASS" }), checks: null })} onDecide={none} />

@@ -6,6 +6,7 @@ import {
   upgradeToFull, withBaseline, withReviewSha, type RunState, type Viewer,
   CONDITIONAL_AGENTS, designReady, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
   decideG3, decideRollback, deployCommandFailed, deployReadiness, productionChecked, rollbackFailed, stagingChecked,
+  clashWarning, mergeAfterSync, syncedWithMain,
 } from "./run";
 import { requestRecord } from "./store";
 import { oldBudgetPark } from "./block-fixtures.test-util";
@@ -110,6 +111,11 @@ function flows(): RunState[] {
   w(deployCommandFailed(ready, "The start command exited 1.", T));
   w(deployCommandFailed(releasing, "The release command exited 1.", T));
   w(deployCommandFailed(w(decideG3(g3, OWNER, "cancel", "Not now.", T)), "The stop command exited 1.", T));
+  // sync before merge (PRD section 7): main moved after G2, re-checked, then merged on the same approval or asked again
+  const recheck = (overlap: string[]) => withReviewSha(qaResult(ciResult(w(syncedWithMain(merging, "f".repeat(40), overlap, T)), true, T, 500), "PASS", T, M), "9".repeat(40));
+  w(mergeAfterSync(recheck([]), T));
+  w(mergeAfterSync(recheck(["src/report.ts"]), T));
+  w(clashWarning(atG1(), [{ run: 3, files: ["src/report.ts"] }], T));
   return out;
 }
 

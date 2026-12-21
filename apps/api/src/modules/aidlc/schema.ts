@@ -85,6 +85,8 @@ export const aidlcParts = pgTable(
     sentence: text("sentence").notNull(),
     paths: text("paths").array().notNull(),
     position: integer("position").notNull(),
+    /** The run whose turn it is in this part (PRD 1.08: one run per part at a time); the whole app's is the project's own. */
+    slotRunId: uuid("slot_run_id"),
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (t) => [

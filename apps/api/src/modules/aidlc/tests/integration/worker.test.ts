@@ -3,7 +3,7 @@
 // kill switch, live, and the repository resolved again; every agent call under the spend caps. A worker that dies during
 // a step leaves the "step started" mark, and the next job logs "Step interrupted".
 import { afterAll, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { roles, userRoles } from "../../../rbac";
@@ -11,13 +11,14 @@ import { users } from "../../../users";
 import { requestRecord } from "@starterkit/shared/aidlc/store";
 import { Engine } from "@starterkit/engine/src/engine";
 import { createFixture } from "@starterkit/engine/src/fixture";
+import { git } from "@starterkit/engine/src/git";
 import { stubAgents } from "@starterkit/engine/src/stub";
 import { call } from "../../../../../test/helpers/app";
 import { client, db } from "../../../../kernel/db";
 import { boss, enqueue, QUEUES } from "../../../../kernel/jobs";
 import { trySessionLock } from "../../../../kernel/locks";
 import { notificationEvents } from "../../../notifications";
-import { aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
+import { aidlcParts, aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
 import { advanceRun, engineHome, slaSweep } from "../../worker";
 import { aidlcFixture } from "./fixture";
@@ -27,19 +28,20 @@ const SCRATCH = path.resolve(import.meta.dir, "../../../../../../..", ".superpow
 const DIR = "aidlc-worker-tests";
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 let f: Awaited<ReturnType<typeof aidlcFixture>>;
-let projectId: string, n = 0;
+let projectId: string, repoDir: string, n = 0;
 afterAll(() => rmSync(path.join(SCRATCH, DIR), { recursive: true, force: true }));
 beforeEach(async () => {
   f = await aidlcFixture();
   const repo = `${DIR}/w-${process.pid}-${n++}`;
   rmSync(path.join(SCRATCH, repo), { recursive: true, force: true });
-  await createFixture(path.join(SCRATCH, repo));
+  repoDir = path.join(SCRATCH, repo);
+  await createFixture(repoDir);
   projectId = Bun.randomUUIDv7();
   await db.insert(aidlcProjects).values({ id: projectId, spaceId: f.spaceId, name: "Tasks app", repoPath: repo });
 });
 
-async function submit(number = 1, source: "simulation" | "live" | "recorded" = "simulation") {
-  const out = requestRecord({ id: number, ...LIGHT, requester: f.ids.rina, at: Date.now() });
+async function submit(number = 1, source: "simulation" | "live" | "recorded" = "simulation", area?: string) {
+  const out = requestRecord({ id: number, ...LIGHT, requester: f.ids.rina, at: Date.now(), ...(area ? { area } : {}) });
   await new PgRunStore({ spaceId: f.spaceId, projectId, source }).create(out.record, out.events);
   const [row] = await db.select({ id: aidlcRuns.id }).from(aidlcRuns).where(and(eq(aidlcRuns.projectId, projectId), eq(aidlcRuns.number, number)));
   return row!.id;
@@ -277,6 +279,84 @@ describe("aidlc.advance", () => {
       const r = await call("POST", `${base}/runs`, { token: f.token.rina, body: NEED });
       expect(r.status).toBe(409);
       expect(((await r.json()) as { error: { message: string } }).error.message).toBe("This project already has 5 requests waiting for their turn. Send this one once one of them starts.");
+    });
+  });
+
+
+  describe("one run per part at a time (PRD 1.08, pesanan B3)", () => {
+    /** Two parts on the repository's main and in the app, as the Parts tab writes them. */
+    async function withParts() {
+      const file = path.join(repoDir, ".aidlc/project.json");
+      const areas = [{ id: "billing", name: "Billing", paths: ["src/billing/"] }, { id: "reports", name: "Reports", paths: ["src/reports/"] }];
+      writeFileSync(file, `${JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), areas }, null, 2)}\n`);
+      await git(repoDir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "parts");
+      await db.insert(aidlcParts).values(areas.map((a, i) => ({ id: Bun.randomUUIDv7(), spaceId: f.spaceId, projectId, key: a.id, name: a.name, sentence: `${a.name} of the app.`, paths: a.paths, position: i })));
+    }
+    const partSlot = async (key: string) => (await db.select({ s: aidlcParts.slotRunId }).from(aidlcParts).where(and(eq(aidlcParts.projectId, projectId), eq(aidlcParts.key, key))))[0]!.s;
+    const step = (id: string) => advanceRun(db, job(id), { agents: () => stubAgents() });
+    it("runs of two parts work at once; a second run of one part waits its turn, in words about the part", async () => {
+      await withParts();
+      const a = await submit(1, "simulation", "billing"), b = await submit(2, "simulation", "reports"), c = await submit(3, "simulation", "billing");
+      expect((await step(a)).stepped).toBe(true);
+      expect((await step(b)).stepped).toBe(true);
+      expect([await partSlot("billing"), await partSlot("reports")]).toEqual([a, b]);
+      expect(await step(c)).toEqual({ stepped: false, more: false, why: "Another run of this part of the app is working; this one waits its turn." });
+      const queuedLine = (await db.select({ e: aidlcRunEvents.event }).from(aidlcRunEvents).where(eq(aidlcRunEvents.runId, c))).map((x) => x.e as { title: string; text: string }).find((e) => e.title === "Queued");
+      expect(queuedLine?.text).toBe("Waiting for its turn: #1 is working on this part of the app. Runs of one part go one at a time, in the order they came.");
+      // Each run works in its own folder: the second part's run moves on while the first's holds its turn.
+      expect((await step(b)).stepped).toBe(true);
+    });
+    it("a part's run that touched shared code waits for the other parts, and the run behind it in its part goes on (review B3)", async () => {
+      await withParts();
+      const a = await submit(1, "simulation", "billing"), b = await submit(2, "simulation", "reports");
+      expect((await step(a)).stepped).toBe(true);
+      expect((await step(b)).stepped).toBe(true);
+      const c = await submit(3, "simulation", "billing");
+      expect((await step(c)).stepped).toBe(false);
+      // The Software Engineer's step said a's change reaches shared code: a is now a change to the whole app.
+      const [row] = await db.select({ record: aidlcRuns.record }).from(aidlcRuns).where(eq(aidlcRuns.id, a));
+      const rec = row!.record as { run: { log: { actor: string; title: string; text: string; at: number }[] } };
+      rec.run.log.push({ actor: "Orchestrator", title: "Touches shared code", text: "src/lib/x.ts", at: Date.now() });
+      await db.update(aidlcRuns).set({ record: rec }).where(eq(aidlcRuns.id, a));
+      const before = (await queued(c)).length;
+      expect(await step(a)).toEqual({ stepped: false, more: false, why: "Another run of this project is working; this one waits its turn." });
+      const line = (await db.select({ e: aidlcRunEvents.event }).from(aidlcRunEvents).where(eq(aidlcRunEvents.runId, a))).map((x) => x.e as { title: string; text: string }).findLast((e) => e.title === "Queued");
+      expect(line?.text).toBe("Waiting for its turn: #2 is working on a part of the app. A change to the whole app goes alone, once every part is free, in the order requests came.");
+      // a let billing go, and c, queued behind it there, was woken and takes it.
+      expect(await partSlot("billing")).toBeNull();
+      expect((await queued(c)).length).toBe(before + 1);
+      expect((await step(c)).stepped).toBe(true);
+      expect(await partSlot("billing")).toBe(c);
+    });
+    it("a run given its turn holds it while its first step runs, though its last line still reads Queued (review B3)", async () => {
+      await withParts();
+      const a = await submit(1, "simulation", "billing"), w = await submit(2);
+      expect((await step(a)).stepped).toBe(true);
+      expect((await step(w)).stepped).toBe(false);
+      await drain(a);
+      // w was woken and took the whole app's turn; its step (a long CI, say) has not saved yet, so it still reads Queued.
+      await db.update(aidlcProjects).set({ slotRunId: w }).where(eq(aidlcProjects.id, projectId));
+      const p = await submit(3, "simulation", "reports");
+      expect(await step(p)).toEqual({ stepped: false, more: false, why: "Another run of this part of the app is working; this one waits its turn." });
+      // p's wait freed nothing: w keeps the whole app, and p is told what it waits for.
+      expect((await db.select({ s: aidlcProjects.slotRunId }).from(aidlcProjects).where(eq(aidlcProjects.id, projectId)))[0]!.s).toBe(w);
+      const line = (await db.select({ e: aidlcRunEvents.event }).from(aidlcRunEvents).where(eq(aidlcRunEvents.runId, p))).map((x) => x.e as { title: string; text: string }).findLast((e) => e.title === "Queued");
+      expect(line?.text).toBe("Waiting for its turn: #2 is changing the whole app. Runs of one part go one at a time, in the order they came.");
+      expect(await partSlot("reports")).toBeNull();
+    });
+    it("a change to the whole app waits until every part is free, and goes before part runs that came after it", async () => {
+      await withParts();
+      const a = await submit(1, "simulation", "billing"), w = await submit(2), later = await submit(3, "simulation", "reports");
+      expect((await step(a)).stepped).toBe(true);
+      expect(await step(w)).toEqual({ stepped: false, more: false, why: "Another run of this project is working; this one waits its turn." });
+      expect((await step(later)).stepped).toBe(false);
+      await drain(a);
+      expect(["intake", "triage", "planning", "building", "ci", "qa"]).not.toContain((await runRow(a)).stage);
+      // The part's run left its turn: the whole-app run is woken first and works alone.
+      expect(await queued(w)).toHaveLength(1);
+      expect((await step(w)).stepped).toBe(true);
+      expect((await db.select({ s: aidlcProjects.slotRunId }).from(aidlcProjects).where(eq(aidlcProjects.id, projectId)))[0]!.s).toBe(w);
+      expect((await step(later)).stepped).toBe(false);
     });
   });
 

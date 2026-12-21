@@ -67,6 +67,11 @@ export const EVENT_TITLES = {
   branchCreated: "Run branch created",
   testsLocked: "Acceptance tests locked",
   merged: "Merged",
+  // sync before merge (PRD section 7, kontrak-agent-0.79 section 2)
+  syncedWithMain: "Synced with main",
+  mergeAfterSync: "Merging after the sync",
+  finalAskedAgain: "Final approval asked again",
+  clash: "Same files as another run",
   notApplied: "{applied} approval not applied",
   // the conditional agents (PRD §4.5)
   rosterSet: "Agents for this run",

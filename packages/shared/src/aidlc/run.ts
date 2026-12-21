@@ -85,7 +85,9 @@ export interface Policy { version: string; ci: number; rework: number; replan: n
 export const POLICY: Policy = { version: "sim-policy-2", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, lightMaxFiles: 3, lightMaxLines: 100 };
 
 /** `version`: what a person decided on (Goal Baseline version or commit, NFR-04). `directed`: a person's direction that shapes the code (out of the G2 pool). */
-export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount; findings?: Finding[]; evidence?: Evidence; criteria?: QaCriterion[]; health?: Health; readiness?: Readiness; area?: Area }
+export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount; findings?: Finding[]; evidence?: Evidence; criteria?: QaCriterion[]; health?: Health; readiness?: Readiness; area?: Area; clash?: Clash[] }
+/** Another active run of the project and the files it shares with this run's plan (kontrak-agent-0.79 section 4). */
+export interface Clash { run: number; files: string[] }
 /**
  * Why an agent is or is not on a run (PRD §4.5.3 point 2), as a code the web words: `fullPath`, `lightPath`, `everyRun`,
  * `uiTasks` and `noUiTasks` (tasks.md read after the System Analyst), `awaitsTasks` (not read yet), `highRiskPath` and
@@ -172,6 +174,12 @@ export interface RunState {
   areaId?: string;
   /** That area as `main` held it when the run started (`areaResolved`): the run keeps these folders to its end. */
   area?: Area;
+  /**
+   * Sync before merge (PRD section 7, pesanan B1): main moved after G2 was approved, so the branch was brought onto main at
+   * `sha` and the checks run again. `by`: who approved G2. `overlap`: the run's files that main changed meanwhile; none means
+   * the approval stands once the checks pass again. Absent or null: no sync under way.
+   */
+  synced?: { sha: string; by: string; overlap: string[] } | null;
   log: LogEv[];
 }
 
@@ -245,10 +253,9 @@ export function triage(title: string, text: string): Triage {
  * a "/" inside is that exact path from the repository root; any other entry is a folder name or a file name (with or without
  * its extension).
  */
-export const DEFAULT_HIGH_RISK_PATHS: readonly string[] = [
-  "auth", "payments", "migrations", ".github/", "package.json", "bun.lock", "bun.lockb", "package-lock.json", "yarn.lock", "pnpm-lock.yaml",
-  ".aidlc/project.json",
-];
+/** Dependency lockfiles by file name: high-risk by default, and never counted towards the light path's size limit (PRD 5.2). */
+export const LOCKFILES: readonly string[] = ["bun.lock", "bun.lockb", "package-lock.json", "yarn.lock", "pnpm-lock.yaml"];
+export const DEFAULT_HIGH_RISK_PATHS: readonly string[] = ["auth", "payments", "migrations", ".github/", "package.json", ...LOCKFILES, ".aidlc/project.json"];
 export function touchesHighRisk(file: string, list: readonly string[]): string | null {
   const f = file.replace(/\\/g, "/"), parts = f.split("/"), name = parts.at(-1) ?? "";
   for (const e of list) {
@@ -256,21 +263,34 @@ export function touchesHighRisk(file: string, list: readonly string[]): string |
   }
   return null;
 }
-/** Why a light run must move to the full path after the Builder, or null when it stays light. */
-/** `shared`: the changed files under the project's shared folders (contract 0.79 section 3.3): shared code is a full-path change. */
-export function rerouteReason(r: RunState, files: readonly string[], lines: number, highRiskPaths: readonly string[], p: Policy = POLICY, shared: readonly string[] = []): string | null {
+/**
+ * PRD 5.2 layer 2 (Alvien, 19 Dec 2026): a change of more than 400 lines is never the light path. Counted on the whole diff,
+ * generated files included, and no project setting raises it (a project's own `lightMaxLines` only works below it).
+ */
+export const LIGHT_MAX_LINES_EVER = 400;
+/**
+ * Why a light run must move to the full path after the Builder, or null when it stays light.
+ * `files` and `lines`: the whole diff. `shared`: the changed files under the project's shared folders (contract 0.79
+ * section 3.3): shared code is a full-path change. `generated`: the files of the diff the project marks as generated, and
+ * their lines; they do not count towards the light path's file and line limits (PRD 5.2), but a high-risk path among them
+ * still moves the run, and they count towards the 400-line ceiling.
+ */
+export function rerouteReason(r: RunState, files: readonly string[], lines: number, highRiskPaths: readonly string[], p: Policy = POLICY, shared: readonly string[] = [], generated: { files: readonly string[]; lines: number } = { files: [], lines: 0 }): string | null {
   if (r.triage?.path !== "light") return null;
   for (const f of files) {
     const hit = touchesHighRisk(f, highRiskPaths);
     if (hit) return `The diff touches the high-risk path ${hit} (${f}).`;
   }
   if (shared.length) return `The diff touches shared code (${shared[0]}).`;
-  if (files.length > p.lightMaxFiles) return `The diff changes ${files.length} files, past the light-path limit of ${p.lightMaxFiles}.`;
-  if (lines > p.lightMaxLines) return `The diff changes ${lines} lines, past the light-path limit of ${p.lightMaxLines}.`;
+  if (lines > LIGHT_MAX_LINES_EVER) return `The diff changes ${lines} lines: a change is never the light path past ${LIGHT_MAX_LINES_EVER}.`;
+  const gen = new Set(generated.files);
+  const written = files.filter((f) => !gen.has(f)).length, writtenLines = Math.max(0, lines - generated.lines);
+  if (written > p.lightMaxFiles) return `The diff changes ${written} files, past the light-path limit of ${p.lightMaxFiles}.`;
+  if (writtenLines > p.lightMaxLines) return `The diff changes ${writtenLines} lines, past the light-path limit of ${p.lightMaxLines}.`;
   return null;
 }
 
-// ---------------------------------------------------------------- the eight agents (PRD §4.5)
+// ---------------------------------------------------------------- the six agents (PRD §4.5, 1.06)
 
 const enabled = (r: RunState, a: ConditionalAgent) => !!r.roles?.includes(a);
 /** Whether `a` is on this run. Without a list (a run of the three core roles) the core roles by path, never a conditional one. */
@@ -625,8 +645,12 @@ const GATES: readonly Stage[] = ["g1", "needsInput", "verified"];
 /** Entering a stage; a gate starts unescalated, and G2 starts with no approvals. */
 /** Waits that keep the agent whose turn it was: the run goes back to the same agent after an answer or a resume. */
 const HOLDS: readonly Stage[] = ["needsInput", "parked"];
+/** The re-check after a sync (CI, QA, the Verified PR): leaving it any other way (rework, replan, park, end) drops the sync. */
+const RECHECK: readonly Stage[] = ["ci", "qa", "verified"];
 const enter = <R extends RunState>(r: R, stage: Stage, at: number, ...log: LogEv[]): R => ({
   ...r, stage, at, log: [...r.log, ...log], ...(GATES.includes(stage) && r.stage !== stage ? { escalated: false } : {}),
+  // A G2 approval stands only for code checked with the latest main and not changed since (PRD section 7).
+  ...(r.synced && !RECHECK.includes(stage) ? { synced: null } : {}),
   ...(r.turn && stage !== r.stage && !HOLDS.includes(stage) && !HOLDS.includes(r.stage) ? { turn: null } : {}),
 });
 const add = <R extends RunState>(r: R, ...log: LogEv[]): R => ({ ...r, log: [...r.log, ...log] });
@@ -1002,6 +1026,41 @@ export function areaMissing<R extends RunState>(r: R, at: number): R {
   return enter({ ...r, closed: true, applying: null }, "rejected", at, ev("Orchestrator", "Area not found", `The area ${r.areaId} is not in this project's settings.`, at));
 }
 /** The Software Engineer's change also writes shared code (section 3.3): allowed, and said once with the files. */
+/** At most this many runs and files per run in a clash warning; the rest are counted in its text. */
+export const CLASH_MAX_RUNS = 10;
+export const CLASH_MAX_FILES = 20;
+const PATH_TOKEN = /(?<![\w/.:@-])(?:\.\/)?([A-Za-z0-9_-][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9_.-]+)+)/g;
+/**
+ * The repository files a plan names (its Goal Baseline and tasks.md; kontrak-agent-0.79 section 3.4 asks it to list them):
+ * paths with a folder and a file extension, once each, in the order named. The run's own folder (.aidlc/) and folders are
+ * left out, and so is anything that is part of an address.
+ */
+export function plannedFiles(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(PATH_TOKEN)) {
+    const f = m[1]!.replace(/\.+$/, "");
+    if (f.startsWith(".aidlc/") || !/\/[^/]*[A-Za-z0-9_-]\.[A-Za-z0-9]+$/.test(f) || out.includes(f)) continue;
+    out.push(f);
+  }
+  return out;
+}
+/**
+ * The early clash warning (kontrak-agent-0.79 section 4, pesanan B3): when the plan reaches G1, each other active run of
+ * the project that plans or already changed a file this plan names. One event; nothing is blocked: the requester decides,
+ * and the merge (section 2) still catches a real conflict.
+ */
+export function clashWarning<R extends RunState>(r: R, clashes: readonly Clash[], at: number): R {
+  const found = clashes.filter((c) => c.files.length);
+  if (!found.length) return r;
+  const kept = found.slice(0, CLASH_MAX_RUNS).map((c) => ({ run: c.run, files: c.files.slice(0, CLASH_MAX_FILES) }));
+  const line = (c: Clash) => {
+    const more = c.files.length - CLASH_MAX_FILES;
+    return `Run #${c.run} also changes ${c.files.slice(0, CLASH_MAX_FILES).join(", ")}${more > 0 ? ` and ${more} more` : ""}.`;
+  };
+  const extra = found.length - CLASH_MAX_RUNS;
+  const text = `${found.slice(0, CLASH_MAX_RUNS).map(line).join(" ")}${extra > 0 ? ` ${extra} more runs share files too.` : ""} Nothing is blocked: you decide, and the merge still checks for a real conflict.`;
+  return add(r, ev("Orchestrator", "Same files as another run", text, at, { clash: kept }));
+}
 export function sharedTouched<R extends RunState>(r: R, files: readonly string[], at: number): R {
   if (!files.length) return r;
   return add(r, ev("Orchestrator", "Touches shared code", `This change also writes shared code: ${files.join(", ")}.`, at));
@@ -1092,7 +1151,7 @@ export function decideG2<R extends RunState>(r: R, v: Viewer, d: "approve" | "re
   if (d === "approve") {
     if (r.verdict !== "PASS") return null;
     const merge: Effect = { kind: "merge", sha: r.reviewSha, by: v.person };
-    return add({ ...r, applying: merge }, { ...decided(v, r, "g2", "G2 approved", `Evidence bundle read. The merge is applied next.${said(reason)}`, at), ...on });
+    return add({ ...r, applying: merge, ...(r.synced ? { synced: null } : {}) }, { ...decided(v, r, "g2", "G2 approved", `Evidence bundle read. The merge is applied next.${said(reason)}`, at), ...on });
   }
   if (d === "rework") {
     const asked = { ...decided(v, r, "g2", "G2: rework requested", `The Approver asked for another rework.${said(reason)}`, at), ...on, directed: true };
@@ -1151,7 +1210,7 @@ const short = (sha: string) => sha.slice(0, 7);
 /** `nothingBefore`: a rollback of a first release, with no earlier version to put back (production is stopped). */
 export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"]; sha: string }, at: number, o: { deploy?: boolean; nothingBefore?: boolean } = {}): R {
   if (r.applying?.kind !== e.kind || e.kind === "staging" || e.kind === "release") return r;
-  const done = { ...r, applying: null };
+  const done = { ...r, applying: null, ...(e.kind === "merge" && r.synced ? { synced: null } : {}) };
   if (e.kind === "start") return add(done, ev("Orchestrator", "Run branch created", `aidlc/run-${r.id} from main at ${short(e.sha)}.`, at));
   if (e.kind === "rebase") return add(done, ev("Orchestrator", "Run branch restarted from main", `aidlc/run-${r.id} from main at ${short(e.sha)}; the run's own files kept.`, at));
   if (e.kind === "lock") return add(done, ev("Orchestrator", "Acceptance tests locked", `Locked at ${short(e.sha)}.`, at));
@@ -1195,8 +1254,34 @@ export function mergeConflicted<R extends RunState>(r: R, files: readonly string
   const a = r.applying;
   if (a?.kind !== "merge") return r;
   const where = files.length ? files.join(", ") : "files another run changed";
-  const noted = add({ ...r, applying: null }, ev("Orchestrator", "G2 approval not applied", `${a.by} approved G2; the change clashes with main in ${where}. Nothing was merged.`, at));
+  const noted = add({ ...r, applying: null, ...(r.synced ? { synced: null } : {}) }, ev("Orchestrator", "G2 approval not applied", `${a.by} approved G2; the change clashes with main in ${where}. Nothing was merged.`, at));
   return park(noted, "mergeConflict", at, `${a.by} approved G2, but the change clashes with another run already merged into main, in ${where}.`);
+}
+
+/**
+ * Sync before merge (PRD section 7, kontrak-agent-0.79 section 2): main moved after the run was checked, and the branch
+ * now holds main at `sha` without a clash. The pending merge waits: the automatic checks and QA run again on the combined
+ * code (the commit G2 approved is no longer the one to merge). `overlap`: the run's files main changed meanwhile.
+ */
+export function syncedWithMain<R extends RunState>(r: R, sha: string, overlap: readonly string[], at: number): R {
+  const a = r.applying;
+  if (a?.kind !== "merge") return r;
+  const both = overlap.length ? ` Main also changed ${overlap.join(", ")}, so the final approval is asked again once they pass.` : "";
+  return enter({ ...r, applying: null, verdict: null, reviewSha: null, synced: { sha, by: a.by, overlap: [...overlap] } }, "ci", at,
+    ev("Orchestrator", "Synced with main", `This run's branch now holds main at ${short(sha)}: another change reached main after this one was checked. The automatic checks and QA run again on the combined code.${both}`, at, { version: sha }));
+}
+/**
+ * After a sync, once QA passed again on the commit now bound for review (`reviewSha`): with no overlap the G2 approval
+ * already given stands and the merge is applied; with an overlap the run waits for a new final approval. Anything else as is.
+ */
+export function mergeAfterSync<R extends RunState>(r: R, at: number): R {
+  const s = r.synced;
+  if (!s || r.stage !== "verified" || r.verdict !== "PASS") return r;
+  if (s.overlap.length) {
+    return add(r, ev("Orchestrator", "Final approval asked again", `QA passed again on the combined code, but main also changed ${s.overlap.join(", ")}. ${s.by}'s earlier approval was for the change before that, so the final approval is asked again.`, at));
+  }
+  return add({ ...r, applying: { kind: "merge", sha: r.reviewSha, by: s.by } },
+    ev("Orchestrator", "Merging after the sync", `The automatic checks and QA passed again on the combined code, and main changed none of this run's files meanwhile: ${s.by}'s final approval stands. The merge is applied next.`, at, r.reviewSha ? { version: r.reviewSha } : {}));
 }
 
 /** Where `resume` sends a parked run back to, by what parked it. */
