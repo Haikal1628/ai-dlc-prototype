@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { SPEND_OUTCOMES, type SpendOutcome } from "@starterkit/shared/aidlc/admin-spending";
 import type { AdminSpendRequestDto } from "@starterkit/shared/contracts/aidlc-admin";
-import { BarChart, BreakdownCard } from "@starterkit/ui/charts";
+import { BarChart, BreakdownCard, ChartLegend, legendItems } from "@starterkit/ui/charts";
 import { BlockedButton, type Column, ColumnsMenu, DataTable, EmptyState, FilterChecks, FilterLayout, FilterSurface, Panel, StatTile, StatTiles, Toolbar, Truncate } from "@starterkit/ui/ds";
 import { CSV_MAX_ROWS } from "@starterkit/shared/audit";
 import { formatDate, formatNumber } from "@starterkit/ui/lib/format";
@@ -58,7 +58,7 @@ export function spendColumns(t: T): Column<AdminSpendRequestDto>[] {
         <span className="flex items-center gap-3 whitespace-nowrap">
           <span className="w-16 tabular-nums text-body-sm text-fg">{r.costLowerBound ? t("admin.spend.atLeast", { usd: usdText(r.costUsd) }) : usdText(r.costUsd)}</span>
           <span aria-hidden="true" className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-tray">
-            <span className={`striped block h-full rounded-full ${over || share >= 1 ? "bg-degraded-mark" : "bg-fg"}`} style={{ width: `${Math.round(share * 100)}%` }} />
+            <span className={`striped block h-full rounded-full ${over ? "bg-degraded-mark" : "bg-fg"}`} style={{ width: `${Math.round(share * 100)}%` }} />
           </span>
           <span className="sr-only">{t("admin.spend.ofCap", { usd: usdText(r.capUsd) })}</span>
         </span>
@@ -121,6 +121,10 @@ export function AdminSpendingScreen() {
   const outcomes = SPEND_OUTCOMES.map((o) => ({ value: o, label: t(`admin.spend.outcome.${o}`) }));
   const filtered = !!(list.state.q || list.state.outcome);
   const limit = usdText(d.limitUsd);
+  const perDay = [
+    { label: t("admin.spend.within"), values: d.days.map((x) => (x.over ? null : x.usd)), tone: "neutral" as const },
+    { label: t("admin.spend.past"), values: d.days.map((x) => (x.over ? x.usd : null)), tone: "degraded" as const },
+  ];
   return (
     <InsightsFrame tab="spending" url={url} data={d} practice={d.kind === "practice" && spent} busy={busy} stale={q.error && !gone ? <StaleNotice q={q} /> : null}>
       {!d.projects.length ? (
@@ -141,17 +145,15 @@ export function AdminSpendingScreen() {
             })}
           </StatTiles>
           <div className="grid gap-4 xl:grid-cols-12">
-            <Panel className="xl:col-span-7" icon={ColumnChartIcon} title={t("admin.spend.perDay")} description={t("admin.spend.perDayNote", { usd: limit })}>
-              <div className="grid gap-3">
-                <BarChart label={t("admin.spend.perDay")} format={usdText} hideLegend stacked
-                  categories={d.days.map((x) => formatDate(Date.parse(x.day)))}
-                  series={[
-                    { label: t("admin.spend.within"), values: d.days.map((x) => (x.over ? null : x.usd)), tone: "neutral" },
-                    { label: t("admin.spend.past"), values: d.days.map((x) => (x.over ? x.usd : null)), slot: 3 },
-                  ]}
-                  thresholds={[{ value: d.limitUsd, label: t("admin.spend.limitLine", { usd: limit }), tone: "degraded" }]} />
-                <p className="m-0 text-body-sm text-fg-2">{overLine(t, d, (day) => formatDate(Date.parse(day)))}</p>
-              </div>
+            <Panel className="xl:col-span-7" icon={ColumnChartIcon} title={t("admin.spend.perDay")} description={t("admin.spend.perDayNote", { usd: limit })}
+              actions={spent ? <ChartLegend items={legendItems(perDay)} /> : undefined}>
+              {spent ? (
+                <div className="grid gap-3">
+                  <BarChart label={t("admin.spend.perDay")} format={usdText} hideLegend stacked categories={d.days.map((x) => formatDate(Date.parse(x.day)))}
+                    series={perDay} thresholds={[{ value: d.limitUsd, label: t("admin.spend.limitLine", { usd: limit }), tone: "degraded" }]} />
+                  <p className="m-0 text-body-sm text-fg-2">{overLine(t, d, (day) => formatDate(Date.parse(day)))}</p>
+                </div>
+              ) : <EmptyState icon={ColumnChartIcon} title={t("admin.spend.noSpend")} description={t("admin.spend.noSpendText")} />}
             </Panel>
             <BreakdownCard className="xl:col-span-5" title={t("admin.spend.where")} parts={[]} otherLabel={t("admin.spend.other")} state="empty" format={usdText}
               icon={InfoIcon} empty={{ title: t("admin.spend.whereEmpty"), description: t("admin.spend.whereEmptyText") }} />

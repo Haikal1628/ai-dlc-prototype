@@ -1713,6 +1713,8 @@ export const id: Record<keyof typeof en, string> = {
   "admin.spend.atLeast": "paling sedikit {usd}",
   "admin.spend.perDay": "Pengeluaran per hari",
   "admin.spend.perDayNote": "Garis putus-putus: batas harian {usd}",
+  "admin.spend.noSpend": "Belum ada pengeluaran di rentang ini",
+  "admin.spend.noSpendText": "Pengeluaran muncul di sini setelah AI mengerjakan request. Coba rentang waktu yang lebih panjang.",
   "admin.spend.within": "Di bawah batas",
   "admin.spend.past": "Lewat batas",
   "admin.spend.limitLine": "Batas {usd}",

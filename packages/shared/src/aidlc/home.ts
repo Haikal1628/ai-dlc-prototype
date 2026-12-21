@@ -1,6 +1,6 @@
 import { blockReason, runCost, waitingOn, type Decision, type RunState, type Stage } from "./run";
 import { maySendRequest, rolesAt, viewerFor, type Project, type ProjectRole } from "./members";
-import { dayLimitUsd, dayStatus, jakartaDayStart, spentSince, type Caps } from "./caps";
+import { cents, dayLimitUsd, dayStatus, jakartaDayStart, spentSince, type Caps } from "./caps";
 import { hourly, runsBlock, typicalWait, type HomeRange, type Hourly, type RunsBlock } from "./home-runs";
 
 /**
@@ -86,7 +86,6 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
   const owned = i.projects.filter((p) => rolesAt(p.project, i.viewer, i.now).some((r) => r === "Owner" || r === "Admin"));
   const ownedIds = new Set(owned.map((p) => p.id));
   const today = spentSince(live.filter((x) => ownedIds.has(x.projectId)).map((x) => x.run), jakartaDayStart(i.now));
-  const cents = (n: number) => Math.round(n * 100) / 100;
   // Over a day's cap is a status, never a stop (Alvien's ruling, 2026-12-17), shown only where the spend is.
   const over = new Set(owned.filter((p) => dayStatus(p.caps, live.filter((x) => x.projectId === p.id).map((x) => x.run), i.now).over).map((p) => p.id));
   const budget: BudgetTile = owned.length

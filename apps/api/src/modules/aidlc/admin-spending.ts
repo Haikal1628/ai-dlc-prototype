@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { KIND_SOURCES, RESULTS_RANGE_DAYS, RESULTS_RUN_CAP, type ResultsKind } from "@starterkit/shared/aidlc/admin-results";
 import { costBetween, spendOutcome, spendPerDay, triesOf, WASTED_OUTCOMES, type SpendOutcome } from "@starterkit/shared/aidlc/admin-spending";
-import { capsOf, dayLimitUsd, jakartaDayStart } from "@starterkit/shared/aidlc/caps";
+import { capsOf, cents, dayLimitUsd, jakartaDayStart } from "@starterkit/shared/aidlc/caps";
 import { STATUS_STAGES } from "@starterkit/shared/aidlc/lists";
 import { computeMetrics } from "@starterkit/shared/aidlc/metrics";
 import { runCost } from "@starterkit/shared/aidlc/run";
@@ -9,6 +9,7 @@ import type { RunRecord } from "@starterkit/shared/aidlc/store";
 import { CSV_MAX_ROWS } from "@starterkit/shared/audit";
 import type { AdminSpendingDto, AdminSpendingQuery, AdminSpendRequestDto, AdminSpendRequestPage, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
 import { CSV_BOM, toCsv } from "@starterkit/ui/lib/csv";
+import { appDate } from "@starterkit/ui/lib/format";
 import type { InTx } from "../../kernel/db";
 import { notFound } from "../../kernel/errors";
 import { likeEscape, one, pageQuery, sortSql } from "../../kernel/pagination";
@@ -19,9 +20,6 @@ import { pickKind, sentLogs } from "./admin-results";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 
 const DAY = 86_400_000;
-const cents = (n: number) => Math.round(n * 100) / 100;
-/** A Jakarta day's start as its date, YYYY-MM-DD (UTC+7 all year). */
-const jakartaDate = (dayStart: number) => new Date(dayStart + 7 * 3_600_000).toISOString().slice(0, 10);
 /** The range as whole Asia/Jakarta days ending today: 30 days = today and the 29 before. */
 const rangeStart = (range: AdminSpendingQuery["range"], now: number) => jakartaDayStart(now) - (RESULTS_RANGE_DAYS[range] - 1) * DAY;
 
@@ -45,8 +43,8 @@ export async function adminSpending(ctx: Ctx, q: AdminSpendingQuery, now = Date.
     if (q.projectId) throw notFound("AI-DLC project");
     return {
       range: q.range, from: new Date(from).toISOString(), kind: q.kind ?? "practice", kinds: { live: 0, practice: 0 }, capped: false, cap: RESULTS_RUN_CAP,
-      projects: [], limitUsd: 0, todayUsd: 0, periodUsd: 0, previousUsd: 0, cvd: null, wastedUsd: 0, costLowerBound: false,
-      days: spendPerDay([], from, now, 0).map((d) => ({ day: jakartaDate(d.day), usd: 0, over: false })),
+      projects: [], limitUsd: 0, todayUsd: 0, periodUsd: 0, previousUsd: 0, cvd: null, cvdLowerBound: false, wastedUsd: 0, costLowerBound: false,
+      days: spendPerDay([], from, now, 0).map((d) => ({ day: appDate(d.day), usd: 0, over: false })),
     };
   }
   return withSpace({ spaceIds, userId: ctx.user.id }, async (tx) => {
@@ -60,15 +58,20 @@ export async function adminSpending(ctx: Ctx, q: AdminSpendingQuery, now = Date.
     const runs = rows.slice(0, RESULTS_RUN_CAP).map((x) => ({ run: (x.record as RunRecord).run, outcome: spendOutcome(x.stage, x.source) }));
     const spent = (a: number, b: number, keep: (o: SpendOutcome) => boolean = () => true) =>
       cents(runs.reduce((n, x) => n + (keep(x.outcome) ? costBetween(x.run, a, b) : 0), 0));
-    // The same scope as Results, so the two pages show one number for the same choices.
+    // The cost of each finished change of the kind shown, over the runs sent in the range, as Results reads it (the
+    // same number when the URL names the kind; without one, each page picks its kind from its own rows).
     const { logs } = await sentLogs(tx, and(gte(r.createdAt, new Date(now - RESULTS_RANGE_DAYS[q.range] * DAY)), inProject), kind);
+    const total = computeMetrics(logs).total;
     return {
       range: q.range, from: new Date(from).toISOString(), kind, kinds, capped: rows.length > RESULTS_RUN_CAP, cap: RESULTS_RUN_CAP,
       projects: projects.map((x) => ({ id: x.id, name: x.name })), limitUsd,
-      todayUsd: spent(jakartaDayStart(now), now + 1), periodUsd: spent(from, now + 1), previousUsd: spent(before, from),
-      cvd: computeMetrics(logs).total.cvd, wastedUsd: spent(from, now + 1, (o) => WASTED_OUTCOMES.includes(o)),
-      costLowerBound: runs.some((x) => x.run.costLowerBound),
-      days: spendPerDay(runs.map((x) => x.run), from, now, limitUsd).map((d) => ({ day: jakartaDate(d.day), usd: d.usd, over: d.over })),
+      todayUsd: spent(jakartaDayStart(now), now + 1), periodUsd: spent(from, now + 1),
+      // The days before, up to the same hour, so a part of today is never set against a whole day.
+      previousUsd: spent(before, now + 1 - RESULTS_RANGE_DAYS[q.range] * DAY),
+      cvd: total.cvd, cvdLowerBound: total.costLowerBound, wastedUsd: spent(from, now + 1, (o) => WASTED_OUTCOMES.includes(o)),
+      // Only a run that spent in the range makes its sums lower bounds.
+      costLowerBound: runs.some((x) => x.run.costLowerBound && costBetween(x.run, from, now + 1) > 0),
+      days: spendPerDay(runs.map((x) => x.run), from, now, limitUsd).map((d) => ({ day: appDate(d.day), usd: d.usd, over: d.over })),
     };
   });
 }

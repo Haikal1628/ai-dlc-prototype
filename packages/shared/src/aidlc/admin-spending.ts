@@ -1,4 +1,4 @@
-import { jakartaDayStart } from "./caps";
+import { cents, jakartaDayStart } from "./caps";
 import { requestStatus } from "./lists";
 import type { RunState } from "./run";
 
@@ -12,8 +12,6 @@ export const SPEND_OUTCOMES = ["added", "running", "waiting", "paused", "rejecte
 export type SpendOutcome = (typeof SPEND_OUTCOMES)[number];
 /** Outcomes whose money went on work that didn't make it (the card "Spent on work that didn't make it"). */
 export const WASTED_OUTCOMES: readonly SpendOutcome[] = ["rejected", "stopped"];
-/** The stages of each outcome but those `requestStatus` reads (running, waiting, paused). */
-export const OUTCOME_STAGES = { added: ["merged"], rejected: ["rejected"], stopped: ["killed"] } as const;
 
 /**
  * A request's outcome from its stage and source. A recorded run (an imported log, read-only) is finished whatever its log
@@ -31,7 +29,6 @@ export function spendOutcome(stage: string, source: string): SpendOutcome {
 export const triesOf = (r: Pick<RunState, "totals">): number => 1 + r.totals.reworks + r.totals.replans;
 
 const DAY = 86_400_000;
-const cents = (n: number) => Math.round(n * 100) / 100;
 
 /** A run's cost between two moments, from its log entries' costs (`from` included, `to` excluded). */
 export const costBetween = (r: Pick<RunState, "log">, from: number, to: number): number =>

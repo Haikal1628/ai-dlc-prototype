@@ -1,3 +1,4 @@
+import { RESULTS_RANGE_DAYS } from "@starterkit/shared/aidlc/admin-results";
 import type { AdminSpendingDto } from "@starterkit/shared/contracts/aidlc-admin";
 import type { Delta } from "@starterkit/ui/ds";
 import { formatPercent } from "@starterkit/ui/lib/format";
@@ -22,7 +23,7 @@ export function spendCards(t: T, d: AdminSpendingDto, oneProject: boolean): Spen
   const lb = d.costLowerBound;
   const left = Math.max(0, d.limitUsd - d.todayUsd);
   const change = d.periodUsd - d.previousUsd;
-  const days = { "7d": 7, "30d": 30, "90d": 90 }[d.range];
+  const days = RESULTS_RANGE_DAYS[d.range];
   return [
     {
       key: "today", label: t("admin.spend.today"), value: usd(t, d.todayUsd, lb), unit: t("admin.spend.ofLimit", { usd: usdText(d.limitUsd) }),
@@ -39,7 +40,7 @@ export function spendCards(t: T, d: AdminSpendingDto, oneProject: boolean): Spen
     // The same metric as Results' second question, with its code in the tooltip and its words when a step's cost was lost.
     {
       key: "cvd", label: t("admin.spend.cvd"), value: d.cvd === null ? t("admin.dash") : usdText(d.cvd), code: t("admin.q.cvd.code"),
-      caption: t(d.cvd === null ? "admin.q.cvd.none" : lb ? "admin.q.cvd.lowerBound" : "admin.q.cvd.caption"),
+      caption: t(d.cvd === null ? "admin.q.cvd.none" : d.cvdLowerBound ? "admin.q.cvd.lowerBound" : "admin.q.cvd.caption"),
     },
     {
       key: "wasted", label: t("admin.spend.wasted"), value: usd(t, d.wastedUsd, lb),

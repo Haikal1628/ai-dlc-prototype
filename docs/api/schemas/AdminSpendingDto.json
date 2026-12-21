@@ -88,6 +88,9 @@
         "null"
       ]
     },
+    "cvdLowerBound": {
+      "type": "boolean"
+    },
     "wastedUsd": {
       "type": "number"
     },
@@ -131,6 +134,7 @@
     "periodUsd",
     "previousUsd",
     "cvd",
+    "cvdLowerBound",
     "wastedUsd",
     "costLowerBound",
     "days"

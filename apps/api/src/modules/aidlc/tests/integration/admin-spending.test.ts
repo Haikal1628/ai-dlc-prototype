@@ -17,13 +17,13 @@ let shop: string, tasks: string;
 const today = () => jakartaDayStart(Date.now());
 
 /** One run whose log spends `costs` ([ms, usd]); `updatedAt` is its last cost. */
-async function run(i: { projectId: string; spaceId?: string; number: number; title?: string; stage?: string; source?: "live" | "simulation" | "recorded"; costs: [number, number][]; reworks?: number; replans?: number }) {
+async function run(i: { projectId: string; spaceId?: string; number: number; title?: string; stage?: string; source?: "live" | "simulation" | "recorded"; costs: [number, number][]; reworks?: number; replans?: number; lowerBound?: boolean }) {
   const log = i.costs.map(([at, cost]) => ({ actor: "Builder", title: "Code and self-tests pushed", text: "", at, cost }));
   const last = Math.max(...i.costs.map(([at]) => at));
   await db.insert(aidlcRuns).values({
     id: Bun.randomUUIDv7(), spaceId: i.spaceId ?? f.spaceId, projectId: i.projectId, number: i.number, title: i.title ?? `Request ${i.number}`, requester: f.ids.rina,
     stage: i.stage ?? "merged", source: i.source ?? "simulation", seq: log.length,
-    record: { run: { log, costLowerBound: false, totals: { ci: 0, reworks: i.reworks ?? 0, replans: i.replans ?? 0 } } },
+    record: { run: { log, costLowerBound: i.lowerBound ?? false, totals: { ci: 0, reworks: i.reworks ?? 0, replans: i.replans ?? 0 } } },
     createdAt: new Date(last), updatedAt: new Date(last),
   });
 }
@@ -82,6 +82,25 @@ describe("the summary", () => {
     expect([d.limitUsd, d.todayUsd]).toEqual([5, 6]);
     expect(d.days.at(-1)).toMatchObject({ usd: 6, over: true });
   });
+  it("sets the range against the days before up to the same hour, so part of today never meets a whole day", async () => {
+    const back = Date.now() - 30 * DAY;
+    await run({ projectId: shop, number: 1, costs: [[back - 1000, 1]] });
+    await run({ projectId: shop, number: 2, costs: [[back + 1000, 7]] });
+    await run({ projectId: shop, number: 3, costs: [[Date.now() - 1000, 0.5]] });
+    const d = (await (await call("GET", `${URL}?kind=practice`, { token: admin })).json()) as AdminSpendingDto;
+    expect(d.previousUsd).toBe(1);
+  });
+  it("a lost step's cost makes the sums lower bounds only when that run spent in the range", async () => {
+    const t = today();
+    await run({ projectId: shop, number: 1, lowerBound: true, costs: [[t - 40 * DAY, 1]] });
+    await run({ projectId: shop, number: 2, costs: [[t + 1, 1]] });
+    const read = async () => (await (await call("GET", `${URL}?kind=practice`, { token: admin })).json()) as AdminSpendingDto;
+    expect((await read()).costLowerBound).toBe(false);
+    await run({ projectId: shop, number: 3, lowerBound: true, costs: [[t + 2, 1]] });
+    expect((await read()).costLowerBound).toBe(true);
+    const page = (await (await call("GET", `${LIST}?kind=practice&q=%233`, { token: admin })).json()) as AdminSpendRequestPage;
+    expect(page.items.map((x) => [x.number, x.costLowerBound])).toEqual([[3, true]]);
+  });
 });
 
 describe("Cost per request", () => {
@@ -117,5 +136,18 @@ describe("Cost per request", () => {
     const text = await r.text();
     expect(text).toContain("Request,Title,Project,What happened");
     expect(text).toContain("#8,'=HYPERLINK(1),Shop admin,Added to the app,0.25,no,0.50,1,");
+  });
+  it("the CSV keeps every choice of the list: project, range, kind, outcome and search", async () => {
+    const t = today();
+    await run({ projectId: shop, number: 1, title: "Fix totals", stage: "parked", costs: [[t + 1, 0.1]] });
+    await run({ projectId: shop, number: 2, title: "Fix labels", stage: "merged", costs: [[t + 1, 0.1]] });
+    await run({ projectId: shop, number: 3, title: "Fix totals again", stage: "parked", costs: [[t - 20 * DAY, 0.1]] });
+    await run({ projectId: tasks, spaceId: f.otherSpaceId, number: 4, title: "Fix totals", stage: "parked", costs: [[t + 1, 0.1]] });
+    await run({ projectId: shop, number: 5, title: "Fix totals", stage: "parked", source: "live", costs: [[t + 1, 0.1]] });
+    const q = `projectId=${shop}&range=7d&kind=practice&outcome=paused&q=totals`;
+    const page = (await (await call("GET", `${LIST}?${q}`, { token: admin })).json()) as AdminSpendRequestPage;
+    expect(page.items.map((x) => x.number)).toEqual([1]);
+    const lines = (await (await call("GET", `${LIST}?${q}&format=csv`, { token: admin })).text()).trim().split(/\r?\n/);
+    expect(lines.slice(1).map((l) => l.split(",")[0])).toEqual(["#1"]);
   });
 });

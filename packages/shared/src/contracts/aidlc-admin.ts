@@ -63,6 +63,8 @@ export const AdminSpendingDto = z.object({
   periodUsd: z.number(), previousUsd: z.number(),
   /** The cost of each finished change, as on Results (runs sent in the range, failed tries included). */
   cvd: z.number().nullable(),
+  /** The cost of each finished change counts a step whose cost was lost (as Results reads it). */
+  cvdLowerBound: z.boolean(),
   /** Spent in the range on requests rejected or stopped. */
   wastedUsd: z.number(),
   /** A step's cost was lost on some run: the sums are lower bounds. */

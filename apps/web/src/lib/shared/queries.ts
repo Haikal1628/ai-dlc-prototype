@@ -321,10 +321,10 @@ export const aidlcWaitingForMe = () => ({
   key: [...AIDLC_KEY, "waitingForMe"] as const,
   url: `/api/aidlc/decisions?${new URLSearchParams({ tab: "waitingForMe", sort: "due", page: "1", pageSize: "15" })}`,
 });
-/** Insights / Results (Q9): the API read for one page state (`insightsState`). */
 /** The Insights tabs' API parameters from their URL state. */
 const insightsParams = (st: InsightsState): Record<string, string> =>
   ({ ...(st.projectId ? { projectId: st.projectId } : {}), range: st.range, ...(st.kind ? { kind: st.kind } : {}) });
+/** Insights / Results (Q9): the API read for one page state (`insightsState`). */
 export const aidlcAdminResults = (st: InsightsState) => ({
   key: [...AIDLC_KEY, "admin", "results", st.projectId ?? "", st.range, st.kind ?? ""] as const, url: `/api/aidlc/admin/results?${new URLSearchParams(insightsParams(st))}`,
 });

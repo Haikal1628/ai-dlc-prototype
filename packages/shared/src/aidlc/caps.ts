@@ -31,7 +31,8 @@ export const spentSince = (runs: readonly RunState[], since: number) =>
   runs.reduce((n, r) => n + r.log.reduce((m, e) => m + (e.at >= since ? e.cost ?? 0 : 0), 0), 0);
 
 
-const cents = (n: number) => Math.round(n * 100) / 100;
+/** Dollars rounded to the cent. */
+export const cents = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * The day limit over several projects: the sum of their day caps (Home's budget tile, Insights / Spending). One place, so
