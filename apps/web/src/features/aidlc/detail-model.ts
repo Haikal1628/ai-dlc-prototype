@@ -1,5 +1,5 @@
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { isEnded, steps, type Actor, type RunState, type StepKey, type StepState } from "@starterkit/shared/aidlc/run";
+import { steps, type Actor, type RunState, type StepKey, type StepState } from "@starterkit/shared/aidlc/run";
 import { personName } from "./run-page";
 
 /**
