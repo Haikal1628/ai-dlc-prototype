@@ -9,6 +9,7 @@ import { ApprovalListQuery } from "@starterkit/shared/contracts/approvals";
 import { ActivityQuery, AuthLogQuery } from "@starterkit/shared/contracts/audit";
 import { MappingListQuery, MappingExecutionListQuery } from "@starterkit/shared/contracts/mappings";
 import { AidlcDecisionListQuery, AidlcRequestListQuery } from "@starterkit/shared/contracts/aidlc";
+import { AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
 import { ConnectorBindingListQuery, CallListQuery, ConnectorListQuery } from "@starterkit/shared/contracts/integrations";
 import { ReportSendListQuery, ReportDestinationListQuery, ReportFileListQuery, ReportTemplateListQuery } from "@starterkit/shared/contracts/reports";
 import { SessionListQuery } from "@starterkit/shared/contracts/me";
@@ -21,12 +22,12 @@ import {
   mappingsList, mappingExecutions, adminBindings, reportSends, reportDestinations, reportTemplates, reportFiles, reportConfigurations, reportDatasets, reportFile, reportTemplate, reportVersion,
   NOTIFICATION_SUMMARY, NOTIFICATION_PREFERENCES,
   APPROVAL_TRIGGERS, approvalRequest, APPROVALS, WORKFLOW_OPTIONS, WORKFLOWS, workflowDetail,
-  aidlcAdminResults, AIDLC_DECISIONS, AIDLC_PROJECT_REQUESTS, AIDLC_REQUESTS, aidlcBoardColumn, aidlcEvents, aidlcHome, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWaitingForMe, spaceMemberFaces,
+  aidlcAdminResults, aidlcAdminSpending, ADMIN_SPEND_REQUESTS, AIDLC_DECISIONS, AIDLC_PROJECT_REQUESTS, AIDLC_REQUESTS, aidlcBoardColumn, aidlcEvents, aidlcHome, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWaitingForMe, spaceMemberFaces,
   ACTIVITY, AUTH_LOG, activityEntry, CONNECTOR_CALLS, CONNECTOR_OPTIONS, connectorDetail, CONNECTORS, dashboardRead, ME_KEY, MY_DEVICES, MY_SESSIONS, PERMISSIONS_TABLE, projectDetail, PROJECTS, roleKey, roleOptions, roleUrl, ROLES,
   SPACE_MEMBERS, spaceDetail, spaceOptions, SUPERADMINS, type TableDef, userDetail as userDetailQuery, userDevices as userDevicesQuery, USERS,
   userSessions as userSessionsTable, userSpaces as userSpacesQuery,
 } from "@/lib/shared/queries";
-import { adminResultsState } from "@/lib/shared/admin-results-state";
+import { insightsState } from "@/lib/shared/admin-insights-state";
 import { facetsRequest, readTable, tableRequest } from "@/lib/shared/table-state";
 import { backendJson, v1Path } from "./backend";
 import { getSession } from "./session";
@@ -68,7 +69,9 @@ export const reads = {
   reportDestinations: (space:string, sp:URLSearchParams) => table(reportDestinations(space),sp,ReportDestinationListQuery),
   reportTemplates: (space: string, sp: URLSearchParams) => table(reportTemplates(space), sp, ReportTemplateListQuery),
   reportFiles: (space: string, sp: URLSearchParams) => table(reportFiles(space), sp, ReportFileListQuery),
-  aidlcAdminResults: (sp: URLSearchParams): Read => ({ key: aidlcAdminResults(adminResultsState(sp)).key, path: aidlcAdminResults(adminResultsState(sp)).url }),
+  aidlcAdminResults: (sp: URLSearchParams): Read => ({ key: aidlcAdminResults(insightsState(sp)).key, path: aidlcAdminResults(insightsState(sp)).url }),
+  aidlcAdminSpending: (sp: URLSearchParams): Read => ({ key: aidlcAdminSpending(insightsState(sp)).key, path: aidlcAdminSpending(insightsState(sp)).url }),
+  aidlcAdminSpendRequests: (sp: URLSearchParams) => table(ADMIN_SPEND_REQUESTS(insightsState(sp)), sp, AdminSpendRequestQuery),
   aidlcHome: (projectId?: string, part?: string | null): Read => ({ key: aidlcHome(projectId, "today", part).key, path: aidlcHome(projectId, "today", part).url }),
   aidlcRequests: (sp: URLSearchParams, projectId: string | null) => table(AIDLC_REQUESTS(projectId), sp, AidlcRequestListQuery),
   aidlcDecisions: (sp: URLSearchParams, projectId: string | null) => table(AIDLC_DECISIONS(projectId), sp, AidlcDecisionListQuery),

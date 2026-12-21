@@ -7,11 +7,14 @@ const SERIES_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "va
 export const OTHER_COLOR = "var(--fg-3)";
 /** A failure-count series (failures next to successes) wears the Down mark instead of a palette slot. */
 export const DOWN_COLOR = "var(--down-mark)";
+/** A value past a warning line (`tone: "degraded"`). */
+export const DEGRADED_COLOR = "var(--degraded-mark)";
 /**
- * `down`: a failure count beside successes. `neutral`: a count that is neither (what still waits beside matched and
+ * `down`: a failure count beside successes. `degraded`: a value past a warning line (spend past its limit).
+ * `neutral`: a count that is neither (what still waits beside matched and
  * failed): the neutral mark, so the palette slots stay with the outcomes.
  */
-export type SeriesTone = "down" | "neutral";
+export type SeriesTone = "down" | "degraded" | "neutral";
 export const GRID = "var(--grid)";
 export const BASELINE = "var(--line-strong)";
 export const CARD = "var(--card)";
@@ -32,7 +35,7 @@ export const colorAt = (i: number) => SERIES_COLORS[((i % SERIES_COLORS.length) 
 export const seriesColor = (label: string, slot: number) => (label === FOLD_LABEL ? OTHER_COLOR : colorAt(slot));
 /** A series' colour: its tone's mark, else its slot (else its position `i`). */
 export const toneColor = (x: { label: string; slot?: number; tone?: SeriesTone }, i: number) =>
-  (x.tone === "down" ? DOWN_COLOR : x.tone === "neutral" ? OTHER_COLOR : seriesColor(x.label, x.slot ?? i));
+  (x.tone === "down" ? DOWN_COLOR : x.tone === "degraded" ? DEGRADED_COLOR : x.tone === "neutral" ? OTHER_COLOR : seriesColor(x.label, x.slot ?? i));
 /** Secondary / partial series: same hue at 35 % on the card (spec §6.3), stripes drawn on top. */
 export const softColor = (color: string) => `color-mix(in srgb, ${color} 35%, var(--card))`;
 

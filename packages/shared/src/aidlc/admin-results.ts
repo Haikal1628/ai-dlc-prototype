@@ -11,3 +11,9 @@ export type ResultsKind = (typeof RESULTS_KINDS)[number];
 export const KIND_SOURCES: Record<ResultsKind, readonly string[]> = { live: ["live"], practice: ["simulation", "recorded"] };
 /** At most this many runs, the latest first, are read for one answer; past it the answer says it is capped. */
 export const RESULTS_RUN_CAP = 2000;
+/**
+ * The steps "Where requests wait longest" names (`admin-waits.ts` splits a run's time by them). Here, beside the other
+ * values, so the contract reads them without the event words (the signed-in layout never loads those).
+ */
+export const WAIT_STEPS = ["request", "plan", "question", "planApproval", "build", "fixTests", "fixReview", "checks", "finalApproval", "paused", "adding"] as const;
+export type WaitStep = (typeof WAIT_STEPS)[number];

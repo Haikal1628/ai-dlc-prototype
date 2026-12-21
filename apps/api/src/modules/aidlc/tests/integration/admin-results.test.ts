@@ -50,15 +50,15 @@ beforeEach(async () => {
 });
 
 describe("who reads Insights / Results", () => {
-  it("signed out is 401; a project's Admin, Owner or a plain member is 403", async () => {
+  it("signed out is 401; a Product Owner, a Member, a Member with no permissions and a non-AI-DLC user are 403", async () => {
     expect((await call("GET", URL, {})).status).toBe(401);
-    for (const who of ["ana", "owen", "rina", "mira"] as const) expect((await call("GET", URL, { token: f.token[who] })).status, who).toBe(403);
+    for (const who of ["owen", "rina", "obi", "mira"] as const) expect((await call("GET", URL, { token: f.token[who] })).status, who).toBe(403);
   });
 
   it("the 403 comes before any read: a non-Admin naming an unknown project is 403, an Admin 404", async () => {
     const q = `${URL}?projectId=${Bun.randomUUIDv7()}`;
-    expect((await call("GET", q, { token: f.token.ana })).status).toBe(403);
-    expect((await call("GET", q, { token: admin })).status).toBe(404);
+    expect((await call("GET", q, { token: f.token.owen })).status).toBe(403);
+    expect((await call("GET", q, { token: f.token.ana })).status).toBe(404);
   });
 
   it("an out-of-range query is 400 before the session is read", async () => {
@@ -67,7 +67,7 @@ describe("who reads Insights / Results", () => {
   });
 
   it("the global Admin and the Superadmin read it, across both spaces; an Admin whose role is removed is 403 on the next request", async () => {
-    for (const token of [admin, f.superadmin]) {
+    for (const token of [admin, f.token.ana, f.superadmin]) {
       const r = await call("GET", URL, { token });
       expect(r.status).toBe(200);
       expect((await json(r)).projects.map((p) => p.name)).toEqual(["Shop admin", "Tasks app"]);

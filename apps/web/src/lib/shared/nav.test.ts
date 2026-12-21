@@ -163,6 +163,15 @@ describe("pagePerm", () => {
     expect(pagePerm("/aidlc/admin/metrics")).toBe(APP_ADMIN_PAGE);
     expect(crumbs("/aidlc/admin/metrics", new Set(PERMISSIONS), true, false)).toEqual([]);
   });
+  it("Spending (Q10, /aidlc/admin/costs) is a tab of Insights: its permission, its crumb, its active item", () => {
+    const insights = NAV.find((n) => n.href === "/aidlc/admin/metrics")!;
+    expect(pagePerm("/aidlc/admin/costs")).toBe(APP_ADMIN_PAGE);
+    const admin = new Set<NavPerm>([...PERMISSIONS, APP_ADMIN_PAGE]);
+    expect(crumbs("/aidlc/admin/costs?range=7d", admin, true, false).map((c) => c.label)).toEqual(["Insights"]);
+    expect(crumbs("/aidlc/admin/costs", new Set(PERMISSIONS), true, false)).toEqual([]);
+    expect(isSubPage("/aidlc/admin/costs")).toBe(false);
+    expect(NAV.filter((n) => onItem("/aidlc/admin/costs", n))).toEqual([insights]);
+  });
   it("is the nav page's permission, with the finer rules for creating and editing users", () => {
     expect(pagePerm("/")).toBeNull();
     expect(pagePerm("/me/security")).toBeNull();

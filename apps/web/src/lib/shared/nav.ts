@@ -32,6 +32,8 @@ export type NavItem = {
   /** Opens a panel instead of a page once the panel is there (Help v2); the href stays the fallback page. Never current. */
   opens?: "help";
   space?: SpacePage; actions?: readonly NavAction[]; showcase?: true; starter?: true;
+  /** Other pages that belong to this item (a tab of it with its own address): active, crumb and permission as its own. */
+  also?: readonly string[];
 };
 /** A palette action: a verb + object label and the page it opens (architecture.test.ts: a real page guarded by pagePerm). */
 export type NavAction = { href: string; label: string };
@@ -57,7 +59,7 @@ export const NAV: readonly NavItem[] = [
   { href: "/reports", label: "Reports", icon: "reports", shortcut: "", group: "space", perm: null, space: "reports", starter: true },
   { href: "/mappings", label: "API mappings", icon: "mappings", shortcut: "", group: "space", perm: null, space: "mappings", starter: true },
   // The AI-DLC admin pages (Q9, PRD "Area admin", decision 33 mockup): Insights for now; each menu appears with its page.
-  { href: "/aidlc/admin/metrics", label: "Insights", keywords: ["Results", "Metrics"], icon: "insights", shortcut: "G I", group: "access", perm: APP_ADMIN_PAGE },
+  { href: "/aidlc/admin/metrics", label: "Insights", keywords: ["Results", "Metrics", "Spending", "Costs"], icon: "insights", shortcut: "G I", group: "access", perm: APP_ADMIN_PAGE, also: ["/aidlc/admin/costs"] },
   { href: "/users", label: "Users", icon: "users", shortcut: "G U", group: "access", perm: "user.view", actions: [{ href: "/users/new", label: "Create user" }] },
   { href: "/roles", label: "Roles", icon: "roles", shortcut: "G R", group: "access", perm: "role.view" },
   { href: "/permissions", label: "Permissions", icon: "permissions", shortcut: "G P", group: "access", perm: "permission.view", starter: true },
@@ -170,9 +172,10 @@ export function spaceEntry(page: SpacePage, spaces: readonly { id: string }[], r
 }
 
 /** Whether the path is on nav item `n`'s page: its href or below; a space page only its own entry and /spaces/<id>/<space>[/…]. */
-export function onItem(pathname: string, n: Pick<NavItem, "href" | "space">): boolean {
-  // A deeper item's pages are its own (/aidlc/projects is Projects, not Home).
-  if (!n.space) return isActive(pathname, n.href) && !NAV.some((o) => o.href.startsWith(`${n.href}/`) && isActive(pathname, o.href));
+export function onItem(pathname: string, n: Pick<NavItem, "href" | "space" | "also">): boolean {
+  // A deeper item's pages are its own (/aidlc/projects is Projects, not Home); so are another item's `also` pages.
+  const own = (o: Pick<NavItem, "href" | "also">) => [o.href, ...(o.also ?? [])].some((h) => isActive(pathname, h));
+  if (!n.space) return own(n) && !NAV.some((o) => o !== n && [o.href, ...(o.also ?? [])].some((h) => h.startsWith(`${n.href}/`) && isActive(pathname, h)));
   const p = clean(pathname);
   return p === n.href || new RegExp(`^/spaces/[^/]+/${n.space}(/|$)`).test(p);
 }
@@ -231,7 +234,7 @@ export function crumbs(pathname: string, perms: ReadonlySet<NavPerm>, showcase: 
 export const isSubPage = (pathname: string) => {
   const p = clean(pathname);
   const top = navItemOf(p);
-  return !!top && top.href !== p && !/^\/spaces\/[^/]+\/[^/]+$/.test(p);
+  return !!top && top.href !== p && !top.also?.includes(p) && !/^\/spaces\/[^/]+\/[^/]+$/.test(p);
 };
 
 /**
