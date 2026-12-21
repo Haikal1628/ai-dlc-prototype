@@ -31,13 +31,21 @@ export function stepTimes(events: readonly RunEvent[]): Partial<Record<WaitStep,
   const out: Partial<Record<WaitStep, number>> = {};
   const evs = events.filter((e) => !e.review).sort((a, b) => a.seq - b.seq);
   let step: WaitStep | null = null;
-  let before: WaitStep | null = null;
+  // A question or a pause interrupts a step, and its answer or resume returns to what it interrupted; they nest (a run
+  // parked while a question is open resumes to the question). Each entry is [the interruption, the step before it]; a
+  // second pause while paused is the same interruption.
+  const open: [WaitStep, WaitStep | null][] = [];
   for (let i = 0; i < evs.length; i++) {
     const key = parseTitle(evs[i]!.title)?.key;
     const to = key ? STEP_OF[key] : undefined;
     if (to === "end") break;
-    if (to === "back") { step = before ?? step; before = null; }
-    else if (to === "question" || to === "paused") { if (step !== "question" && step !== "paused") before = step; step = to; }
+    if (to === "back") {
+      // A resume ends the pause, an answer the question, wherever it sits; the run goes back to the newest one still open.
+      const ends = key === "runResumed" ? "paused" : "question";
+      const at = open.findLastIndex(([kind]) => kind === ends);
+      if (at < 0) step = open.length ? open.at(-1)![0] : null;
+      else { const [, prior] = open.splice(at, 1)[0]!; step = at === open.length ? prior : open.at(-1)![0]; if (at < open.length) open[at]![1] = prior; }
+    } else if (to === "question" || to === "paused") { if (step !== to) open.push([to, step]); step = to; }
     else if (to) step = to;
     const next = evs[i + 1];
     if (step && next && next.at > evs[i]!.at) out[step] = (out[step] ?? 0) + (next.at - evs[i]!.at);

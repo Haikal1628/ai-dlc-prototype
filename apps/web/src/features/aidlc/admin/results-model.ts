@@ -1,0 +1,47 @@
+import type { AdminResultsDto } from "@starterkit/shared/contracts/aidlc-admin";
+import { formatNumber, formatPercent } from "@starterkit/ui/lib/format";
+import type { T } from "../i18n";
+import { usdText } from "../run-page";
+
+type M = AdminResultsDto["total"];
+export const RESULT_CARDS = ["vdr", "cvd", "pass3", "falsePass", "wait"] as const;
+export type ResultCard = (typeof RESULT_CARDS)[number];
+/** One question card: the number (null: not measured yet), the line under it and the metric's code for the tooltip. */
+export type CardView = { key: ResultCard; question: string; value: string | null; caption: string; code: string };
+
+const of = (t: T, x: number, y: number) => t("admin.of", { x: formatNumber(x), y: formatNumber(y) });
+const minutes = (t: T, n: number) => t("admin.minutes", { n: formatNumber(Math.round(n)) });
+
+/**
+ * Insights / Results (Q9, PRD "Area admin"): the five decision metrics as five questions, counts written "X of Y", never
+ * a percentage; a metric with nothing to measure says so in words instead of a zero.
+ */
+export function resultCards(t: T, m: M): CardView[] {
+  const card = (key: ResultCard, value: string | null, caption: string): CardView =>
+    ({ key, question: t(`admin.q.${key}`), value, caption: value === null ? t(`admin.q.${key}.none`) : caption, code: t(`admin.q.${key}.code`) });
+  return [
+    card("vdr", m.settled > 0 ? of(t, m.delivered, m.settled) : null, t("admin.q.vdr.caption")),
+    card("cvd", m.cvd !== null ? usdText(m.cvd) : null, t(m.costLowerBound ? "admin.q.cvd.lowerBound" : "admin.q.cvd.caption")),
+    card("pass3", m.pass3.tasks > 0 ? of(t, m.pass3.passed, m.pass3.tasks) : null, t("admin.q.pass3.caption")),
+    card("falsePass", m.falsePass.labelled > 0 ? of(t, m.falsePass.missed, m.falsePass.labelled) : null, t("admin.q.falsePass.caption")),
+    card("wait", m.waitMinutes !== null ? minutes(t, m.waitMinutes) : null, t("admin.q.wait.caption")),
+  ];
+}
+
+export type ProjectRow = {
+  id: string; name: string; requests: string; made: string; cost: string; wait: string;
+  longest: { label: string; share: number; shareText: string } | null;
+};
+
+/** The "By project" table: one row per project with requests in the range; an empty measure reads "None yet". */
+export function projectRows(t: T, rows: AdminResultsDto["byProject"]): ProjectRow[] {
+  const dash = t("admin.dash");
+  return rows.map((r) => ({
+    id: r.projectId, name: r.name,
+    requests: r.runs === 1 ? t("admin.requestOne") : t("admin.requests", { n: formatNumber(r.runs) }),
+    made: r.settled > 0 ? of(t, r.delivered, r.settled) : dash,
+    cost: r.cvd !== null ? usdText(r.cvd) : dash,
+    wait: r.waitMinutes !== null ? minutes(t, r.waitMinutes) : dash,
+    longest: r.waitLongest ? { label: t(`admin.step.${r.waitLongest.step}`), share: r.waitLongest.share, shareText: t("admin.share", { p: formatPercent(r.waitLongest.share) }) } : null,
+  }));
+}

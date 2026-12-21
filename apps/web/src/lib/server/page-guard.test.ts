@@ -18,6 +18,7 @@ vi.mock("next/navigation", () => ({
 import type { PermissionName } from "@starterkit/shared/permissions";
 import { fakeApi, pathOf, sealCookie, TEST_CSRF, TEST_TOKEN } from "@/test/session";
 import { guardedTitle, openSpace, requirePagePermission, spaceIdOf } from "./page-guard";
+import { APP_ADMIN_PAGE } from "@/lib/shared/nav";
 
 const user = { id: "0199f0a0-0000-7000-8000-000000000001", name: "Viewer User", username: "viewer", email: "viewer@example.com" };
 /** The API's /v1/auth/context: `perms` for TEST_TOKEN, 401 for any other bearer. */
@@ -134,6 +135,25 @@ describe("openSpace and spaceIdOf", () => {
     }
     fakeApi(() => Response.json({ error: { code: "internal", message: "x" } }, { status: 500 }));
     await expect(openSpace(`${id.slice(0, -1)}9`)).rejects.toThrow("answered 500");
+  });
+});
+
+describe("the AI-DLC admin pages (Q9): the app's Admins only, by role", () => {
+  it("Admin and Superadmin open them; anyone else, whatever their permissions, gets Page not found and a title that names nothing", async () => {
+    for (const roles of [["Viewer"], ["Maker", "Approver"]]) {
+      contextApi(["user.view", "audit.view", "role.view"], { ...user, roles });
+      await sealCookie(jar);
+      path.value = "/aidlc/admin/metrics";
+      await expect(requirePagePermission(APP_ADMIN_PAGE)).rejects.toThrow("not-found");
+      expect(await guardedTitle("Insights")).toEqual({ title: "Page not found" });
+    }
+    for (const roles of [["Admin"], ["Superadmin"]]) {
+      contextApi([], { ...user, roles });
+      await sealCookie(jar);
+      path.value = "/aidlc/admin/metrics";
+      await expect(requirePagePermission(APP_ADMIN_PAGE)).resolves.toMatchObject({ user: { roles } });
+      expect(await guardedTitle("Insights")).toEqual({ title: "Insights" });
+    }
   });
 });
 

@@ -56,7 +56,9 @@ export async function adminResults(ctx: Ctx, q: AdminResultsQuery, now = Date.no
       const rows = await tx.select({ runId: ev.runId, event: ev.event }).from(ev).where(inArray(ev.runId, ids)).orderBy(asc(ev.runId), asc(ev.seq));
       for (const row of rows) {
         const e = parseEvent(row.event);
-        if (e) events.set(row.runId, [...(events.get(row.runId) ?? []), e]);
+        if (!e) continue;
+        const list = events.get(row.runId);
+        if (list) list.push(e); else events.set(row.runId, [e]);
       }
     }
     // pass^3 compares runs of one task: the engine names a task by the request's title (engine.ts `logs`).

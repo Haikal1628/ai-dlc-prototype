@@ -92,6 +92,10 @@ describe("affectUI look (design-system.md §3.7)", () => {
 });
 
 describe("StatTile (KPI, decision 33)", () => {
+  it("a question label (wrapLabel) wraps in full; any other stops at two lines with its text in the title", () => {
+    expect(html(h(StatTile, { label: "How many requests made it into the app?", value: "2 of 5", wrapLabel: true }))).not.toContain("line-clamp-2");
+    expect(html(h(StatTile, { label: "Decisions taken", value: "48" }))).toContain('class="min-w-0 break-words line-clamp-2" title="Decisions taken"');
+  });
   it("one white card (radius 20, no border, card shadow): icon beside the label, the number under it; the tiles sit on the canvas, no tray", () => {
     const tiles = html(h(StatTiles, { children: h(StatTile, { label: "Decisions taken", value: "48", icon: UsersIcon }) }));
     const tray = /^<div data-slot="kpi-tray" class="([^"]*)"/.exec(tiles)![1]!.split(" ");

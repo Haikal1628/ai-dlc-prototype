@@ -10,6 +10,7 @@ import { ACTION_OPTIONS, ACTIVITY_SORTS, AUDIT_RANGES, AUTH_LOG_SORTS, presetRan
 import { APPROVAL_SORTS, CALL_SORTS, CONNECTOR_SORTS, PERMISSION_SORTS, WORKFLOW_SORTS, PROJECT_SORTS, ROLE_SORTS, SESSION_SORTS, SPACE_MEMBER_SORTS, USER_SORTS } from "@starterkit/shared/paging";
 import { MODULES } from "@starterkit/shared/permissions";
 import { STAGES } from "@starterkit/shared/aidlc/stages";
+import type { AdminResultsState } from "./admin-results-state";
 import { timeRange } from "./time-controls";
 import { type FilterParser, isoDate, multiChoice, oneOf, type TableSpec, type TableState, text } from "./table-state";
 
@@ -320,6 +321,11 @@ export const aidlcWaitingForMe = () => ({
   key: [...AIDLC_KEY, "waitingForMe"] as const,
   url: `/api/aidlc/decisions?${new URLSearchParams({ tab: "waitingForMe", sort: "due", page: "1", pageSize: "15" })}`,
 });
+/** Insights / Results (Q9): the API read for one page state (`adminResultsState`). */
+export const aidlcAdminResults = (st: AdminResultsState) => {
+  const q = new URLSearchParams([...(st.projectId ? [["projectId", st.projectId]] : []), ["range", st.range], ...(st.kind ? [["kind", st.kind]] : [])]);
+  return { key: [...AIDLC_KEY, "admin", "results", st.projectId ?? "", st.range, st.kind ?? ""] as const, url: `/api/aidlc/admin/results?${q}` };
+};
 export const aidlcRunPlace = (id: string) => ({ key: [...AIDLC_KEY, "place", id] as const, url: `/api/aidlc/runs/${encodeURIComponent(id)}` });
 export const aidlcRun = (space: string, id: string) => ({ key: [...AIDLC_KEY, "run", space, id] as const, url: `${aidlcRoot(space)}/runs/${encodeURIComponent(id)}` });
 /** A run's events in log order, 100 a page (the API's largest page). */

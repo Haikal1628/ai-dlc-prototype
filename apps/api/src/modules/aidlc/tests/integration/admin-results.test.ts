@@ -113,6 +113,23 @@ describe("the numbers", () => {
     expect(one.projects).toHaveLength(2);
   });
 
+  it("at most the latest 2,000 runs: capped says so and the oldest is left out; an explicit kind and project hold", async () => {
+    // The oldest run is the only one that made it into the app: it counts only when the cap does not cut it.
+    await run({ spaceId: f.otherSpaceId, projectId: tasks, number: 1, title: "Oldest", source: "simulation", daysAgo: 3, steps: merged(0.5) });
+    const newer = Date.now() - 2 * 86_400_000;
+    await db.insert(aidlcRuns).values(Array.from({ length: 2000 }, (_, k) => ({
+      id: Bun.randomUUIDv7(), spaceId: f.otherSpaceId, projectId: tasks, number: k + 2, title: `Request ${k + 2}`, requester: f.ids.rina,
+      stage: "intake" as const, source: "simulation" as const, seq: 0, record: { run: { id: k + 2 } }, createdAt: new Date(newer + k * 1000),
+    })));
+    const r = await json(await call("GET", `${URL}?kind=practice&projectId=${tasks}`, { token: admin }));
+    expect(r).toMatchObject({ kind: "practice", capped: true, cap: 2000, kinds: { live: 0, practice: 2001 }, total: { runs: 2000, delivered: 0 } });
+    await db.delete(aidlcRuns).where(and(eq(aidlcRuns.projectId, tasks), eq(aidlcRuns.number, 2001)));
+    const after = await json(await call("GET", `${URL}?kind=practice&projectId=${tasks}`, { token: admin }));
+    expect(after).toMatchObject({ capped: false, total: { runs: 2000, delivered: 1 } });
+    const live = await json(await call("GET", `${URL}?kind=live&projectId=${tasks}`, { token: admin }));
+    expect(live).toMatchObject({ kind: "live", capped: false, total: { runs: 0 }, byProject: [] });
+  });
+
   it("no project at all: empty numbers, no error", async () => {
     await db.delete(aidlcProjects);
     const r = await json(await call("GET", URL, { token: admin }));
