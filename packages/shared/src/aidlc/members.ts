@@ -6,8 +6,14 @@ export type { Act };
  * Project members and their roles (PRD §4.3). One person may hold several roles in a project; a delegation lends one
  * of the lender's own roles for a period (never passed on).
  */
-export type ProjectRole = "Requester" | "Owner" | "Approver" | "Admin" | "Observer";
-export interface Member { person: string; roles: ProjectRole[] }
+/**
+ * Q17, the three final roles (PRD 4.3, decision 31 revised): "Owner" is the Product Owner, "Member" the member, and
+ * "Admin" the app's Admin, which the API adds for every holder of the global Admin role. The old project roles
+ * (Requester, Approver, Observer) are read as before, so logged runs and the engine's own tests keep their meaning.
+ */
+export type ProjectRole = "Requester" | "Owner" | "Approver" | "Admin" | "Observer" | "Member";
+/** `noRequests`: the "can't send requests" tick on a Member (PRD 4.3: a tick, not a role). */
+export interface Member { person: string; roles: ProjectRole[]; noRequests?: boolean }
 export interface Delegation { from: string; to: string; role: ProjectRole; start: number; end: number }
 export interface Project { members: Member[]; delegations: Delegation[] }
 
@@ -51,7 +57,9 @@ export function viewerCode(p: Project, person: string, act: Act, r: RunState, at
   if (!roles.length) return { code: "notMember" };
   if (act === "request") {
     // PRD §4.3: "Admin bisa semua", sending a request included.
-    return roles.includes("Requester") || roles.includes("Owner") || roles.includes("Admin") ? { person, role: "Owner" } : { code: "cannotRequest" };
+    const ticked = p.members.find((m) => m.person === person)?.noRequests === true;
+    const may = roles.includes("Owner") || roles.includes("Admin") || (!ticked && (roles.includes("Requester") || roles.includes("Member")));
+    return may ? { person, role: "Owner" } : { code: "cannotRequest" };
   }
   const role: Role = act === "parked" ? waitingOn(r) ?? "Owner" : ROLE_FOR[act];
   if (act === "g1" || act === "g2") {
