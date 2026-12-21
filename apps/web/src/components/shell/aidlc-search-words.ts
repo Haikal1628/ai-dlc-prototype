@@ -8,7 +8,7 @@ import { actorName } from "@starterkit/shared/aidlc/names";
 export interface SearchWords {
   placeholder: string; none: string; heading: string; failed: string; retry: string; busy: string;
   requests: string; projects: string; people: string; pages: string; help: string; shortcuts: string; personIn: string; more: string;
-  roles: { Requester: string; Owner: string; Approver: string; Admin: string; Observer: string };
+  roles: { Requester: string; Owner: string; Approver: string; Admin: string; Observer: string; Member: string };
 }
 export const SEARCH_WORDS_EN: SearchWords = {
   placeholder: "Search requests, projects, people, pages",
@@ -19,6 +19,6 @@ export const SEARCH_WORDS_EN: SearchWords = {
   busy: "Searching requests, projects and people",
   requests: "Requests", projects: "Projects", people: "People", pages: "Pages", help: "Help", shortcuts: "Keyboard shortcuts",
   personIn: "{role} in {project}", more: ", +{n} more",
-  roles: { Requester: "Requester", Owner: actorName("Owner"), Approver: actorName("Approver"), Admin: actorName("Admin"), Observer: "Observer" },
+  roles: { Requester: "Requester", Owner: actorName("Owner"), Approver: actorName("Approver"), Admin: actorName("Admin"), Observer: "Observer", Member: "Member" },
 };
 export const fillWords = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (m, k: string) => (k in v ? String(v[k]) : m));

@@ -27,7 +27,8 @@
               "Owner",
               "Approver",
               "Admin",
-              "Observer"
+              "Observer",
+              "Member"
             ]
           },
           "to": {

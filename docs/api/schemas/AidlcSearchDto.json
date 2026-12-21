@@ -81,7 +81,8 @@
               "Owner",
               "Approver",
               "Admin",
-              "Observer"
+              "Observer",
+              "Member"
             ]
           },
           "projectId": {

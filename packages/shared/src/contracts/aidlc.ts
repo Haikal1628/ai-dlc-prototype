@@ -318,7 +318,7 @@ export type AidlcEventDto = z.infer<typeof AidlcEventDto>;
 
 // ---------------------------------------------------------------- away and delegation (PRD 4.4)
 
-const projectRole = z.enum(["Requester", "Owner", "Approver", "Admin", "Observer"]);
+const projectRole = z.enum(["Requester", "Owner", "Approver", "Admin", "Observer", "Member"]);
 /** Mark oneself away for a period, optionally lending some of one's own roles to other members for that period. */
 export const AidlcAwayBody = z.strictObject({
   start: z.iso.datetime({ offset: true }),

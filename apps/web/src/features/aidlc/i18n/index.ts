@@ -34,7 +34,7 @@ export function searchWordsIn(m: Messages): SearchWords {
     placeholder: m["search.placeholder"], none: m["search.none"], heading: m["search.heading"], failed: m["search.failed"], retry: m["search.retry"],
     busy: m["search.busy"], requests: m["search.requests"], projects: m["search.projects"], people: m["search.people"], pages: m["search.pages"], help: m["search.help"], shortcuts: m["search.shortcuts"],
     personIn: m["search.personIn"], more: m["search.more"],
-    roles: { Requester: m["projectRole.Requester"], Owner: m["projectRole.Owner"], Approver: m["projectRole.Approver"], Admin: m["projectRole.Admin"], Observer: m["projectRole.Observer"] },
+    roles: { Requester: m["projectRole.Requester"], Owner: m["projectRole.Owner"], Approver: m["projectRole.Approver"], Admin: m["projectRole.Admin"], Observer: m["projectRole.Observer"], Member: m["projectRole.Member"] },
   };
 }
 
