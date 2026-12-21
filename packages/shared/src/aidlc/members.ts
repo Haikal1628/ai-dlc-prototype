@@ -12,12 +12,17 @@ export type { Act };
  * (Requester, Approver, Observer) are read as before, so logged runs and the engine's own tests keep their meaning.
  */
 export type ProjectRole = "Requester" | "Owner" | "Approver" | "Admin" | "Observer" | "Member";
-/** `noRequests`: the "can't send requests" tick on a Member (PRD 4.3: a tick, not a role). */
-export interface Member { person: string; roles: ProjectRole[]; noRequests?: boolean }
+/**
+ * A Member's two permissions (PRD 1.18), set by a Product Owner or the app Admin; absent means on (the default for a new
+ * Member). `canRequest`: sends requests. `canApproveOwn`: decides G1, G2 and G3 of their own requests; without it the
+ * project's Product Owner or the app Admin decides them. Neither ever lets them decide someone else's request.
+ */
+export interface Member { person: string; roles: ProjectRole[]; canRequest?: boolean; canApproveOwn?: boolean }
 export interface Delegation { from: string; to: string; role: ProjectRole; start: number; end: number }
 export interface Project { members: Member[]; delegations: Delegation[] }
 
 const own = (p: Project, person: string): ProjectRole[] => p.members.find((m) => m.person === person)?.roles ?? [];
+const memberOf = (p: Project, person: string) => p.members.find((m) => m.person === person);
 const count = (p: Project, role: ProjectRole) => p.members.filter((m) => m.roles.includes(role)).length;
 
 /**
@@ -57,8 +62,7 @@ export function viewerCode(p: Project, person: string, act: Act, r: RunState, at
   if (!roles.length) return { code: "notMember" };
   if (act === "request") {
     // PRD §4.3: "Admin bisa semua", sending a request included.
-    const ticked = p.members.find((m) => m.person === person)?.noRequests === true;
-    const may = roles.includes("Owner") || roles.includes("Admin") || (!ticked && (roles.includes("Requester") || roles.includes("Member")));
+    const may = roles.includes("Owner") || roles.includes("Admin") || (memberOf(p, person)?.canRequest !== false && (roles.includes("Requester") || roles.includes("Member")));
     return may ? { person, role: "Owner" } : { code: "cannotRequest" };
   }
   const role: Role = act === "parked" ? waitingOn(r) ?? "Owner" : ROLE_FOR[act];
@@ -66,7 +70,7 @@ export function viewerCode(p: Project, person: string, act: Act, r: RunState, at
     // PRD 0.78 (design, 18 Dec 2026): the requester decides their own request; a Product Owner (Owner) or an Admin
     // decides anyone's; a Member (Requester, Approver, Observer) never someone else's. The seat stays Owner for G1 and
     // Approver for G2, so the log reads as before.
-    if (person === r.requester || roles.includes("Owner")) return { person, role };
+    if (roles.includes("Owner") || (person === r.requester && memberOf(p, person)?.canApproveOwn !== false)) return { person, role };
     // An Admin may decide any request (PRD 4.3, "Admin bisa semua"); on an escalated G1 the log still says it went
     // through escalation (PRD 4.4, the Eskalasi row), so they act as the Admin there, as before.
     if (roles.includes("Admin")) return { person, role: act === "g1" && r.escalated ? "Admin" : role };
