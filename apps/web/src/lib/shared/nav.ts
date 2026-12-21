@@ -1,7 +1,15 @@
 import type { PermissionName } from "@starterkit/shared/permissions";
+
+/**
+ * The AI-DLC admin pages (Q9 on, PRD "Area admin") open for the app's Admins: the global role Admin or Superadmin
+ * (`isAppAdmin`), a role, not a permission. The nav reads it as this one extra name in the viewer's set (AuthProvider adds
+ * it, the page guard checks the roles for it), so every list below keeps one way of asking "may they open it".
+ */
+export const APP_ADMIN_PAGE = "appAdmin" as const;
+export type NavPerm = PermissionName | typeof APP_ADMIN_PAGE;
 import { canonicalSelection } from "@starterkit/shared/filter-selection";
 
-export type NavIcon = "home" | "decisions" | "requests" | "help" | "dashboard" | "users" | "roles" | "permissions" | "activity" | "signin" | "ds" | "profile" | "projects" | "members" | "integrations" | "approvals" | "workflows" | "reports" | "mappings";
+export type NavIcon = "insights" | "home" | "decisions" | "requests" | "help" | "dashboard" | "users" | "roles" | "permissions" | "activity" | "signin" | "ds" | "profile" | "projects" | "members" | "integrations" | "approvals" | "workflows" | "reports" | "mappings";
 export type NavGroup = "aidlc" | "main" | "space" | "access" | "configuration" | "audit" | "personal";
 /**
  * `shortcut` is "" for an item without one; `perm` null = every signed-in user. `children`, listed under the item in
@@ -20,7 +28,7 @@ export type NavGroup = "aidlc" | "main" | "space" | "access" | "configuration" |
  * AI-DLC members are picked from the users they create.
  */
 export type NavItem = {
-  href: string; label: string; keywords?: readonly string[]; icon: NavIcon; shortcut: string; group: NavGroup; perm: PermissionName | null; children?: readonly NavChild[];
+  href: string; label: string; keywords?: readonly string[]; icon: NavIcon; shortcut: string; group: NavGroup; perm: NavPerm | null; children?: readonly NavChild[];
   /** Opens a panel instead of a page once the panel is there (Help v2); the href stays the fallback page. Never current. */
   opens?: "help";
   space?: SpacePage; actions?: readonly NavAction[]; showcase?: true; starter?: true;
@@ -48,6 +56,8 @@ export const NAV: readonly NavItem[] = [
   { href: "/spaces", label: "Members", icon: "members", shortcut: "G E", group: "space", perm: null, space: "members", starter: true },
   { href: "/reports", label: "Reports", icon: "reports", shortcut: "", group: "space", perm: null, space: "reports", starter: true },
   { href: "/mappings", label: "API mappings", icon: "mappings", shortcut: "", group: "space", perm: null, space: "mappings", starter: true },
+  // The AI-DLC admin pages (Q9, PRD "Area admin", decision 33 mockup): Insights for now; each menu appears with its page.
+  { href: "/aidlc/admin/metrics", label: "Insights", keywords: ["Results", "Metrics"], icon: "insights", shortcut: "G I", group: "access", perm: APP_ADMIN_PAGE },
   { href: "/users", label: "Users", icon: "users", shortcut: "G U", group: "access", perm: "user.view", actions: [{ href: "/users/new", label: "Create user" }] },
   { href: "/roles", label: "Roles", icon: "roles", shortcut: "G R", group: "access", perm: "role.view" },
   { href: "/permissions", label: "Permissions", icon: "permissions", shortcut: "G P", group: "access", perm: "permission.view", starter: true },
@@ -78,13 +88,14 @@ const GROUPS: Record<NavGroup, string> = { aidlc: "AI-DLC", main: "Main", space:
  * deployment hides the starter modules) drops them, and Users, Roles and Activity log, all that is left of Access and
  * Audit, share one "Admin" heading.
  */
-export function navFor(perms: ReadonlySet<PermissionName>, noSpace: boolean, showcase: boolean, reports = false, mappings = false, starter = true): NavSection[] {
+export function navFor(perms: ReadonlySet<NavPerm>, noSpace: boolean, showcase: boolean, reports = false, mappings = false, starter = true): NavSection[] {
   const dropSpace = noSpace && !perms.has("space.manage");
   const groupOf = (n: NavItem): NavGroup => (!starter && n.group === "audit" ? "access" : n.group);
   return (Object.keys(GROUPS) as NavGroup[])
     .map((id) => ({
       id, label: !starter && id === "access" ? "Admin" : GROUPS[id],
-      items: NAV.filter((n) => groupOf(n) === id && (n.space !== "reports" || reports) && (n.space !== "mappings" || mappings) && !(dropSpace && n.space) && !(n.showcase && !showcase) && !(n.starter && !starter) && (n.perm === null || perms.has(n.perm))),
+      items: NAV.filter((n) => groupOf(n) === id && (n.space !== "reports" || reports) && (n.space !== "mappings" || mappings) && !(dropSpace && n.space) && !(n.showcase && !showcase) && !(n.starter && !starter) && (n.perm === null || perms.has(n.perm)))
+        .map((n) => (starter ? n : adminNamed(n))),
     }))
     .filter((s) => s.items.length > 0);
 }
@@ -96,9 +107,19 @@ export function navFor(perms: ReadonlySet<PermissionName>, noSpace: boolean, sho
  */
 export function sidebarSections(sections: NavSection[], starter: boolean): NavSection[] {
   if (starter) return sections;
-  // Sidebar v4 (PRD 0.83): the AI-DLC items are the WORK group.
-  return sections.filter((s) => s.id !== "personal").map((s) => (s.id === "aidlc" ? { ...s, label: "Work" } : s));
+  // Sidebar v4 (PRD 0.83): the AI-DLC items are the WORK group. The Admin group (Q9, PRD "Area admin") holds four menus
+  // only, Insights, Audit, People and access, Settings, each once a real page is behind it: Roles is a tab of People
+  // and access (Q13), so it leaves the sidebar here and the page search still finds it.
+  return sections.filter((s) => s.id !== "personal").map((s) => (s.id === "aidlc" ? { ...s, label: "Work" } : s.id === "access" ? {
+    ...s, items: s.items.filter((n) => ADMIN_MENUS.includes(n.href)).sort((a, b) => ADMIN_MENUS.indexOf(a.href) - ADMIN_MENUS.indexOf(b.href)),
+  } : s)).filter((s) => s.items.length > 0);
 }
+
+/** The Admin group's menus in the mockup's order (area-admin); until Q11 and Q13 Audit opens the activity log and People and access the users list. */
+const ADMIN_MENUS: readonly string[] = ["/aidlc/admin/metrics", "/audit/activity", "/users"];
+/** The names those pages go by while the starter modules are hidden: in the sidebar, the page search and the breadcrumb. */
+const ADMIN_LABEL: Readonly<Record<string, string>> = { "/audit/activity": "Audit", "/users": "People and access" };
+const adminNamed = (n: NavItem): NavItem => (ADMIN_LABEL[n.href] ? { ...n, label: ADMIN_LABEL[n.href]! } : n);
 
 /**
  * The AI-DLC pages speak the viewer's AI-DLC language (decision 18): on /aidlc, the WORK group's heading and items, and
@@ -119,7 +140,7 @@ export function wordedCrumbs(list: Crumb[], words: Readonly<Record<string, strin
 }
 
 /** The palette actions of the items the viewer sees (navFor), each only when its own page's permission is held. */
-export function actionsFor(perms: ReadonlySet<PermissionName>, noSpace: boolean, showcase: boolean, starter = true): NavAction[] {
+export function actionsFor(perms: ReadonlySet<NavPerm>, noSpace: boolean, showcase: boolean, starter = true): NavAction[] {
   return navFor(perms, noSpace, showcase, false, false, starter).flatMap((s) => s.items).flatMap((n) => n.actions ?? []).filter((a) => {
     const need = pagePerm(a.href);
     return need === null || perms.has(need);
@@ -196,10 +217,10 @@ const navItemOf = (p: string) => [...NAV].sort((a, b) => b.href.length - a.href.
  * the deployment hides it, `showcase` false), so a page the role can't open ("Page not found") doesn't name itself in
  * the breadcrumb. A sub-page adds its own crumbs (PageHeader's trail).
  */
-export function crumbs(pathname: string, perms: ReadonlySet<PermissionName>, showcase: boolean, starter = true): Crumb[] {
+export function crumbs(pathname: string, perms: ReadonlySet<NavPerm>, showcase: boolean, starter = true): Crumb[] {
   if (clean(pathname) === "/spaces") return []; // the no-space screen: "Members" would name a page the caller can't open
   const top = navItemOf(clean(pathname));
-  return top && !(top.showcase && !showcase) && !(top.starter && !starter) && (top.perm === null || perms.has(top.perm)) ? [{ label: top.label, href: top.href, icon: top.icon }] : [];
+  return top && !(top.showcase && !showcase) && !(top.starter && !starter) && (top.perm === null || perms.has(top.perm)) ? [{ label: (starter ? top : adminNamed(top)).label, href: top.href, icon: top.icon }] : [];
 }
 
 /**
@@ -218,7 +239,7 @@ export const isSubPage = (pathname: string) => {
  * user.create, /users/<id>/edit user.edit). The (main) layout answers a real 404 with it before streaming starts;
  * each page.tsx guards with the same (architecture.test.ts compares them), which covers client navigations.
  */
-export function pagePerm(pathname: string): PermissionName | null {
+export function pagePerm(pathname: string): NavPerm | null {
   const p = clean(pathname);
   if (/^\/spaces\/[^/]+\/reports\/destinations$/.test(p)) return "integration.manage";
   if (/^\/spaces\/[^/]+\/mappings\/bindings$/.test(p)) return "integration.manage";

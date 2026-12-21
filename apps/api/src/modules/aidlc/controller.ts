@@ -1,6 +1,8 @@
 import { Elysia } from "elysia";
 import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { AdminResultsQuery } from "@starterkit/shared/contracts/aidlc-admin";
 import { body, idParam } from "../../kernel/parse";
+import { adminResults } from "./admin-results";
 import { guard } from "../auth";
 import { aidlcStream } from "./stream";
 import { awayPage, endAway, setAway } from "./away";
@@ -18,6 +20,8 @@ export const aidlcController = () =>
     // Home spans the caller's spaces: any live session; homeOf reads only the spaces where they hold aidlc.view.
     .get("/v1/aidlc/home", (c) => homeOf(c.ctx, c.query), { query: AidlcHomeQuery, guard: null })
     .get("/v1/aidlc/search", (c) => searchOf(c.ctx, c.query), { query: AidlcSearchQuery, guard: null })
+    // The admin pages (Q9 on): the app's Admins only, checked in admin-results.ts before any read.
+    .get("/v1/aidlc/admin/results", (c) => adminResults(c.ctx, c.query), { query: AdminResultsQuery, guard: null })
     // The Requests and Decisions pages (PRD 12.4) span the caller's spaces the same way.
     .get("/v1/aidlc/requests", (c) => requestPage(c.ctx, c.query), { query: AidlcRequestListQuery, guard: null })
     .get("/v1/aidlc/decisions", (c) => decisionPage(c.ctx, c.query), { query: AidlcDecisionListQuery, guard: null })

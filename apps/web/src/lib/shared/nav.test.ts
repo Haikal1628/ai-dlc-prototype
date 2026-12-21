@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { actionsFor, activeChild, crumbs, sidebarSections, wordedCrumbs, wordedSections, isActive, isShowcasePath, isStarterPath, isSubPage, listedChildren, NAV, navFor, onItem, pagePerm, spaceEntry, type NavItem } from "./nav";
 import { DEFAULT_PREFS, viewHref } from "./prefs";
 import { PERMISSIONS } from "@starterkit/shared/permissions";
+import { APP_ADMIN_PAGE, type NavPerm } from "./nav";
+
+/** Every permission, and the app's Admin role (`appAdmin`, AuthProvider adds it for Admin and Superadmin). */
+const EVERYTHING = new Set<NavPerm>([...PERMISSIONS, APP_ADMIN_PAGE]);
 
 const labels = (perms: Parameters<typeof navFor>[0], showcase = true) => navFor(perms, false, showcase).flatMap((s) => s.items.map((i) => i.label));
 
@@ -21,7 +25,7 @@ describe("navFor", () => {
     const all = NAV.map((n) => n.label);
     expect(all.filter((l) => BRIEF.includes(l))).toEqual(BRIEF);
     expect([...all.slice(0, 6), ...all.slice(-2)]).toEqual(["Home", "Decisions", "Requests", "Projects", "Help", "Dashboard", "Design system", "Profile"]);
-    expect(navFor(new Set(PERMISSIONS), false, true, true, true).flatMap(s => s.items.map(n => n.label))).toEqual(all);
+    expect(navFor(EVERYTHING, false, true, true, true).flatMap(s => s.items.map(n => n.label))).toEqual(all);
     expect(labels(new Set(PERMISSIONS))).not.toContain("Reports");
   });
 
@@ -50,29 +54,37 @@ describe("navFor", () => {
 
 describe("the starter modules (STARTER_MODULES): this product hides them", () => {
   const off = (perms: Parameters<typeof navFor>[0]) => navFor(perms, false, true, true, true, false).map((s) => [s.label, s.items.map((i) => i.label)]);
-  it("off, every permission: AI-DLC's five menus; Users, Roles and Activity log under Admin; Profile", () => {
-    expect(off(new Set(PERMISSIONS))).toEqual([["AI-DLC", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Users", "Roles", "Activity log"]], ["Personal", ["Profile"]]]);
+  it("off, every permission: AI-DLC's five menus; People and access, Roles and Audit under Admin (Q9 names); Profile", () => {
+    expect(off(new Set(PERMISSIONS))).toEqual([["AI-DLC", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["People and access", "Roles", "Audit"]], ["Personal", ["Profile"]]]);
   });
   it("off, no permissions: the sidebar is never empty (AI-DLC and Profile); no Admin heading without its permissions", () => {
     expect(off(new Set())).toEqual([["AI-DLC", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Personal", ["Profile"]]]);
-    expect(off(new Set(["audit.view"]))).toContainEqual(["Admin", ["Activity log"]]);
+    expect(off(new Set(["audit.view"]))).toContainEqual(["Admin", ["Audit"]]);
   });
   it("off, the sidebar follows PRD 12.4 (mockup bar-atas): the AI-DLC items without a heading, Admin, no Profile (it is in the name card's menu)", () => {
     const side = (perms: Parameters<typeof navFor>[0]) => sidebarSections(navFor(perms, false, true, true, true, false), false).map((s) => [s.label, s.items.map((i) => i.label)]);
-    expect(side(new Set(PERMISSIONS))).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Users", "Roles", "Activity log"]]]);
+    // The Admin group (Q9, PRD "Area admin"): Insights for the app's Admins, then Audit and People and access by their
+    // permissions, each menu once a real page is behind it (Settings with Q12); Roles is a tab of People and access (Q13).
+    expect(side(EVERYTHING)).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Insights", "Audit", "People and access"]]]);
+    expect(side(new Set(PERMISSIONS))).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Audit", "People and access"]]]);
+    expect(side(new Set(["role.view"]))).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]]]);
+    expect(side(new Set([APP_ADMIN_PAGE]))).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Insights"]]]);
     expect(side(new Set())).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]]]);
     // On, the starter kit's own sidebar stays as it is.
     const all = navFor(new Set(PERMISSIONS), false, true, true, true, true);
     expect(sidebarSections(all, true)).toEqual(all);
   });
   it("on: every starter module is back, in its own groups", () => {
-    const on = navFor(new Set(PERMISSIONS), false, true, true, true, true).flatMap((s) => s.items.map((i) => i.label));
+    const on = navFor(EVERYTHING, false, true, true, true, true).flatMap((s) => s.items.map((i) => i.label));
     expect(on).toEqual(NAV.map((n) => n.label));
   });
   it("off: no page search action, breadcrumb or shortcut into a hidden module", () => {
     expect(actionsFor(new Set(PERMISSIONS), false, true, false).map((a) => a.href)).toEqual(["/users/new"]);
     expect(crumbs("/approvals", new Set(PERMISSIONS), true, false)).toEqual([]);
-    expect(crumbs("/users", new Set(PERMISSIONS), true, false).map((c) => c.label)).toEqual(["Users"]);
+    // The page search and the breadcrumb call the pages by the sidebar's names.
+    expect(crumbs("/users", new Set(PERMISSIONS), true, false).map((c) => c.label)).toEqual(["People and access"]);
+    expect(crumbs("/audit/activity", new Set(PERMISSIONS), true, false).map((c) => c.label)).toEqual(["Audit"]);
+    expect(crumbs("/users", new Set(PERMISSIONS), true, true).map((c) => c.label)).toEqual(["Users"]);
     expect(navFor(new Set(PERMISSIONS), false, true, true, true, false).flatMap((s) => s.items).filter((n) => n.starter)).toEqual([]);
   });
   it("the hidden modules are design's list, the catalog included; Users, Roles, Activity log, Profile and AI-DLC are not among them", () => {
@@ -147,6 +159,10 @@ describe("isActive / crumbs", () => {
 });
 
 describe("pagePerm", () => {
+  it("the AI-DLC admin pages need the app's Admin role (Q9): /aidlc/admin/metrics", () => {
+    expect(pagePerm("/aidlc/admin/metrics")).toBe(APP_ADMIN_PAGE);
+    expect(crumbs("/aidlc/admin/metrics", new Set(PERMISSIONS), true, false)).toEqual([]);
+  });
   it("is the nav page's permission, with the finer rules for creating and editing users", () => {
     expect(pagePerm("/")).toBeNull();
     expect(pagePerm("/me/security")).toBeNull();
@@ -243,7 +259,7 @@ describe("groups (W2-2)", () => {
     // @ts-expect-error "settings" is not a NavGroup: an item in an unknown group fails typecheck instead of vanishing from the sidebar.
     const unknown: NavItem = { href: "/settings", label: "Settings", icon: "ds", shortcut: "", group: "settings", perm: null };
     expect(unknown.group).toBe("settings");
-    expect(navFor(new Set(PERMISSIONS), false, true, true, true).flatMap((s) => s.items)).toEqual([...NAV]);
+    expect(navFor(EVERYTHING, false, true, true, true).flatMap((s) => s.items)).toEqual([...NAV]);
   });
 });
 

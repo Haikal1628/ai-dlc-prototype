@@ -6,7 +6,8 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import type { SpaceRowDto } from "@starterkit/shared/contracts/spaces";
 import type { UserDto } from "@starterkit/shared/contracts/users";
-import { isShowcasePath, isStarterPath, pagePerm } from "@/lib/shared/nav";
+import { APP_ADMIN_PAGE, isShowcasePath, isStarterPath, pagePerm, type NavPerm } from "@/lib/shared/nav";
+import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { spaceDetail } from "@/lib/shared/queries";
 import type { PermissionName } from "@starterkit/shared/permissions";
 import { backendJson, v1Path } from "./backend";
@@ -25,7 +26,7 @@ export const OWN_PASSWORD_PAGE = "/me/security";
  * `password_change_required`).
  */
 export async function requirePagePermission(
-  perm: PermissionName | null,
+  perm: NavPerm | null,
 ): Promise<{ user: UserDto; perms: PermissionName[]; grantablePermissions: string[]; csrf: string }> {
   const ctx = await authContext();
   if (!ctx) redirect(signInHref((await headers()).get("x-pathname")));
@@ -35,9 +36,16 @@ export async function requirePagePermission(
   // proxy.ts names the path of every page request; without it (no page request) there is no page to send elsewhere.
   if (asked !== null && !config().STARTER_MODULES && path === "/") redirect(AIDLC_HOME);
   if (starterHidden(path)) notFound();
-  if (perm && !ctx.perms.includes(perm)) notFound();
+  if (perm && !mayOpen(ctx, perm)) notFound();
   return { ...ctx, csrf: (await getSession()).csrf! };
 }
+
+/**
+ * Whether the viewer may open a page that needs `perm`: a permission they hold, or for the AI-DLC admin pages
+ * (`APP_ADMIN_PAGE`) the app's Admin role, read from this request's context (a removed role applies on the next load).
+ */
+export const mayOpen = (ctx: { user: { roles: readonly string[] }; perms: readonly string[] }, perm: NavPerm) =>
+  perm === APP_ADMIN_PAGE ? isAppAdmin(ctx.user.roles) : ctx.perms.includes(perm);
 
 /**
  * Metadata of a guarded page: its own title only for a viewer who may open it (pagePerm of the requested path, and not
@@ -49,7 +57,7 @@ export async function guardedTitle(title: string): Promise<Metadata> {
   if (catalogHidden(path) || starterHidden(path)) return { title: "Page not found" };
   const need = pagePerm(path);
   const ctx = need ? await authContext() : null;
-  return { title: !need || ctx?.perms.includes(need) ? title : "Page not found" };
+  return { title: !need || (ctx && mayOpen(ctx, need)) ? title : "Page not found" };
 }
 
 /**

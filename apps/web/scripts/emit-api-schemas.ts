@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { ACTION_LABEL } from "@starterkit/shared/audit";
 import * as aidlc from "@starterkit/shared/contracts/aidlc";
+import * as aidlcAdmin from "@starterkit/shared/contracts/aidlc-admin";
 import * as approvals from "@starterkit/shared/contracts/approvals";
 import * as audit from "@starterkit/shared/contracts/audit";
 import * as auth from "@starterkit/shared/contracts/auth";
@@ -83,7 +84,7 @@ const COMPOSED = {
 
 /** File name → file text, for every zod schema the contract modules export plus the composed ones. */
 export function apiSchemas(): Record<string, string> {
-  const named = [aidlc, approvals, audit, auth, common, dashboard, integrations, mappings, notifications, me, projects, rbac, reports, spaces, users, workflows, COMPOSED].flatMap((m) => Object.entries(m));
+  const named = [aidlc, aidlcAdmin, approvals, audit, auth, common, dashboard, integrations, mappings, notifications, me, projects, rbac, reports, spaces, users, workflows, COMPOSED].flatMap((m) => Object.entries(m));
   const out: Record<string, string> = {};
   for (const [name, schema] of named) {
     if (!(schema instanceof z.ZodType)) continue;
