@@ -8,7 +8,7 @@ import {
   POLICY, answerQuestion, askQuestion, costOverCap, effectApplied, effectRefused, isDeployEffect, isEnded, decideG3, decideRollback, deployReadiness, stagingChecked,
   productionChecked, deployCommandFailed, rollbackFailed, type DeployEffect, humanReview, decisionProblem, withBaseline, withEvidence, withModels, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
   kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, areaMissing, areaRefused, areaResolved, sharedTouched, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
-  clashWarning, DEPLOY_STAGES, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
+  clashWarning, DEPLOY_STAGES, PREVIEW_TITLES, previewChecked, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, BuilderOut, PlannerOut, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
 import { redactActivity } from "./activity";
@@ -29,7 +29,7 @@ import { sameTasks, taskList } from "@starterkit/shared/aidlc/tasks";
 import type { CiRun } from "./ci";
 import { FileRunStore, type EngineRecord } from "./store";
 import { readinessOf, type Readiness } from "@starterkit/shared/aidlc/deploy";
-import { deployDir, dropWorktree, homeSecrets, isLoopback, launch, readDeploy, readSlot, stopOwn, takeSlot, worktree, writeSlot, type DeployRun, type Release, type Secrets, type Slot } from "./deploy";
+import { deployDir, dropWorktree, freePort, homeSecrets, isLoopback, launch, previewDir, previewTree, readDeploy, readPreview, readPreviewSlot, readSlot, stopOwn, stopRunPreview, takeSlot, worktree, writePreviewSlot, writeSlot, type DeployRun, type Release, type Secrets, type Slot } from "./deploy";
 
 /**
  * The Orchestrator as code (PRD §4.2, §8): it routes a run through the shared state machine, calls one agent per step,
@@ -269,6 +269,11 @@ export class Engine {
    * saves the record and its events to the store in one write.
    */
   private async save(s: State, message: string) {
+    // The run's test server lives while it waits at G2 (kontrak-agent-0.79 section 5): it stops however the run leaves.
+    if (s.run.stage !== "verified") {
+      const left = readPreviewSlot(this.deployHome, s.run.id);
+      if (s.run.preview || (left && !left.stuck)) await this.stopPreview(s);
+    }
     const cost = s.run.log.slice(s.logged).reduce((n, e) => n + (e.cost ?? 0), 0);
     this.sync(s);
     // A run refused before its branch was made (an area main no longer holds) has nothing in git: only the store is written.
@@ -335,6 +340,13 @@ export class Engine {
     const underWay = isDeployEffect(r.applying) && !(r.applying.kind === "staging" && !r.applying.ready);
     if (isEnded(r) || (this.killed && !underWay)) return { run: r, more: false };
     if (r.applying) { const moved = await this.applyEffect(s); return { run: s.run, more: moved !== false }; }
+    // Resumed at G2 (a G2 timeout parked it and stopped its test server): a new test server for the requester (section 5),
+    // once: any outcome logs one of PREVIEW_TITLES. A project without one changes nothing and goes on to the gate's clock.
+    const resumed = r.log.findLastIndex((e) => e.title === "Run resumed");
+    if (r.stage === "verified" && !r.preview && resumed >= 0 && resumed > r.log.findLastIndex((e) => PREVIEW_TITLES.includes(e.title))) {
+      await this.startPreview(s);
+      if (s.run !== r) { await this.save(s, s.run.log.at(-1)?.title ?? "test server"); return { run: s.run, more: false }; }
+    }
     // A gate past its SLA is escalated to the project Admin, then parked after a second SLA (PRD §4.4).
     const due = r.at + sla * (r.escalated ? 2 : 1);
     if ((r.stage === "g1" || r.stage === "needsInput" || r.stage === "verified") && now >= due) {
@@ -530,6 +542,8 @@ export class Engine {
         writeFileSync(this.file(s.run.id, ARTIFACTS.evidence), evidenceMarkdown(s.run, { ...facts, eventLog: s.exported }));
         // Re-checked after a sync: merged on the approval already given, or the final approval asked again (PRD section 7).
         s.run = mergeAfterSync(s.run, this.o.now());
+        // Waiting at G2 (not merging after a sync): its own test server, for the requester to try (section 5).
+        if (s.run.stage === "verified" && !s.run.applying) await this.startPreview(s);
       }
     }
     // G1 is bound to the Goal Baseline it is asked on, whichever agent finished last before it (PRD §4.5.2).
@@ -537,6 +551,55 @@ export class Engine {
     if (s.run.stage === "g1" && r.stage !== "g1" && existsSync(gb)) s.run = withBaseline(s.run, sha256(readFileSync(gb)));
     // The early clash warning (kontrak-agent-0.79 section 4): files this plan names that another active run plans or changed.
     if (s.run.stage === "g1" && r.stage !== "g1") s.run = clashWarning(s.run, await this.clashes(s.run.id), this.o.now());
+  }
+
+  /**
+   * The run's own test server (kontrak-agent-0.79 section 5, pesanan B4): from the commit QA judged, in its own folder of
+   * the engine home, on a free port of 127.0.0.1 (`PORT`, `HOST`), with `AIDLC_RUN_ID` for its throwaway data. Only a
+   * server the engine started and can stop counts: a command that ends at once leaves nothing to stop, so it is no test
+   * server. Never parks: the G2 card shows the answer.
+   */
+  private async startPreview(s: State) {
+    const sha = s.run.reviewSha;
+    if (!sha) return;
+    const read = await readPreview(this.o.dir, sha);
+    if (!read) return;
+    if (!read.ok) { s.run = previewChecked(s.run, null, false, read.problem, this.o.now()); return; }
+    await this.stopPreview(s);
+    const id = s.run.id, home = previewDir(this.deployHome), dir = path.join(home, `run-${id}`);
+    const left = readPreviewSlot(this.deployHome, id);
+    if (left) {
+      s.run = previewChecked(s.run, null, false, `An earlier test server of this run (process ${left.pid}) did not stop, so no new one starts. Stop it by hand.`, this.o.now());
+      return;
+    }
+    // Never a lost QA step: anything that fails while starting it (a folder, a port, git) is said in the log instead.
+    let out: Awaited<ReturnType<typeof launch>>, url: string, base: { pid: null; startedAt: null; dir: string; url: string };
+    try {
+      url = `http://127.0.0.1:${await freePort()}${read.preview.health}`;
+      base = { pid: null, startedAt: null, dir, url };
+      await previewTree(this.o.dir, dir, sha);
+      writePreviewSlot(this.deployHome, id, base);
+      const b = base;
+      out = await launch({ cwd: dir, command: read.preview.command, url, target: "staging", step: "staging", timeoutSec: read.healthTimeoutSec,
+        extraEnv: { AIDLC_RUN_ID: String(id) }, secrets: [], checkFree: true, logFile: path.join(home, `run-${id}.log`), homeDir: path.join(home, "home"),
+        pollMs: this.o.deployPollMs!, onStart: (pid, startedAt) => writePreviewSlot(this.deployHome, id, { ...b, pid, startedAt }) });
+    } catch (e) {
+      const stopped = await stopRunPreview(this.o.dir, this.deployHome, id).catch(() => false);
+      const msg = (e instanceof Error ? e.message : String(e)).replace(/\.$/, "");
+      s.run = previewChecked(s.run, null, false, `The test server could not start: ${msg}.${stopped ? "" : " Its process did not stop: stop it by hand."}`, this.o.now());
+      return;
+    }
+    // launch stops a server that failed its check; one still running here passed, or would not stop (its PID stays kept).
+    const running = out.pid != null, healthy = running && !out.failed && out.health.ok;
+    if (running) writePreviewSlot(this.deployHome, id, { ...base, pid: out.pid, startedAt: out.startedAt });
+    else await stopRunPreview(this.o.dir, this.deployHome, id);
+    const taken = !running && out.failed?.startsWith("Something already answers") === true;
+    const why = healthy ? null : taken ? "Another program took its port just as it started." : out.failed ?? (out.health.ok ? "Its command ended: a test server must keep running, so the engine can stop it after the decision." : null);
+    s.run = previewChecked(s.run, url, healthy, why, this.o.now());
+  }
+  /** Stops the run's test server by its own PID, drops its folder and its record; one that will not stop stays recorded. */
+  private async stopPreview(s: State) {
+    s.run = previewStopped(s.run, await stopRunPreview(this.o.dir, this.deployHome, s.run.id), this.o.now());
   }
 
   /** A run's plan as git holds it on its branch (PLAN_DOCS), for the files it names. */

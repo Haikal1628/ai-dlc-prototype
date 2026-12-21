@@ -7,7 +7,16 @@ import { validHealth, validReadiness, type Health, type Readiness } from "./depl
 import { validCriteria, validEvidence, type Evidence, type QaCriterion } from "./evidence";
 import { validFindings, type Finding } from "./findings";
 import { validTasks, type Task } from "./tasks";
-import { ACTORS, AGENTS, CAUSED_BY, CONDITIONAL_AGENTS, ROSTER_REASONS, SEVERITIES, isAgentActor, isPersonActor, type Actor, type Agent, type Area, type Clash, REVIEW_LABELS, type FailureCard, type Review, type RosterEntry, type RunState, type SecurityCount, type SetAside } from "./run";
+import { ACTORS, AGENTS, CAUSED_BY, CONDITIONAL_AGENTS, ROSTER_REASONS, SEVERITIES, isAgentActor, isPersonActor, type Actor, type Agent, type Area, type Clash, REVIEW_LABELS, type FailureCard, type Review, type RosterEntry, type RunPreview, type RunState, type SecurityCount, type SetAside } from "./run";
+
+/** A test server's address as an event may carry it: http on 127.0.0.1, a port, a path; nothing else (no user, query). */
+function previewUrl(x: string): boolean {
+  if (x.length > 300) return false;
+  try {
+    const u = new URL(x);
+    return u.protocol === "http:" && u.hostname === "127.0.0.1" && u.port !== "" && !u.username && !u.password && !u.search && !u.hash;
+  } catch { return false; }
+}
 
 /**
  * v2 (E5.2, PRD §12.0): every event says its source and its basis, and a park carries its failure card. v1 lines are still
@@ -93,6 +102,8 @@ export interface RunEvent {
   area?: Area;
   /** v4, optional (contract 0.79 section 4): other active runs and the files they share with this plan, at G1. */
   clash?: Clash[];
+  /** v4, optional (contract 0.79 section 5): the run's test server, on "Test server ready" and "Test server is not healthy". */
+  preview?: RunPreview;
   /** v3: the run's agent list, each agent assigned or not with its reason code (written at triage, rewritten on a trigger). */
   roster?: RosterEntry[];
   /** v3: one agent finished and the next starts, with the artifacts handed over and their sha256. */
@@ -136,6 +147,7 @@ export function toEvents(r: RunState): RunEvent[] {
     if (e.health) out.health = e.health;
     if (e.readiness) out.readiness = e.readiness;
     if (e.clash) out.clash = e.clash.map((c) => ({ run: c.run, files: [...c.files] }));
+    if (e.preview) out.preview = { url: e.preview.url, healthy: e.preview.healthy };
     return makeEvent(out);
   });
 }
@@ -162,7 +174,7 @@ export function parseEvent(x: unknown): RunEvent | null {
   const actor = e.actor as Actor, kind = e.kind as EventKind;
   // What v3 added never appears on an older line: a v2 line naming a new agent or carrying a list is not a v2 line.
   if (e.v !== EVENT_SCHEMA_VERSION && (e.patch !== undefined || e.tasks !== undefined || e.doc !== undefined || e.findings !== undefined || e.evidence !== undefined || e.criteria !== undefined
-    || e.deploy !== undefined || e.health !== undefined || e.readiness !== undefined || e.clash !== undefined)) return null;
+    || e.deploy !== undefined || e.health !== undefined || e.readiness !== undefined || e.clash !== undefined || e.preview !== undefined)) return null;
   if ((e.v === 1 || e.v === 2) && ((CONDITIONAL_AGENTS as readonly unknown[]).includes(actor) || e.roster !== undefined || e.handoff !== undefined || e.security !== undefined)) return null;
   if (e.v !== 1 && (e.source !== sourceOf(actor) || e.basis !== basisOf(actor, kind))) return null;
   const out: EventInput = { run: e.run, seq: e.seq, at: e.at, actor, kind, title: e.title, text: e.text, policyVersion: e.policyVersion };
@@ -227,6 +239,11 @@ export function parseEvent(x: unknown): RunEvent | null {
     const list = Array.isArray(e.clash) ? e.clash : null;
     if (!list || !list.every((c) => c && Number.isSafeInteger(c.run) && Array.isArray(c.files) && c.files.every((f: unknown) => typeof f === "string"))) return null;
     out.clash = list.map((c) => ({ run: c.run as number, files: [...(c.files as string[])] }));
+  }
+  if (e.preview !== undefined) {
+    const p = e.preview as { url?: unknown; healthy?: unknown } | null;
+    if (!p || typeof p.url !== "string" || typeof p.healthy !== "boolean" || !previewUrl(p.url)) return null;
+    out.preview = { url: p.url, healthy: p.healthy };
   }
   if (e.area !== undefined) {
     const a = e.area as { id?: unknown; name?: unknown; paths?: unknown } | null;

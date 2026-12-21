@@ -5,10 +5,11 @@ import { and, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { capsOf } from "@starterkit/shared/aidlc/caps";
 import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
-import { ENDED_STAGES, isDeployEffect, isEnded, runCost, systemStop, type RunState, type SystemStop } from "@starterkit/shared/aidlc/run";
+import { ENDED_STAGES, isDeployEffect, isEnded, previewStopped, runCost, systemStop, type RunState, type SystemStop } from "@starterkit/shared/aidlc/run";
 import { recordWith, type RunRecord } from "@starterkit/shared/aidlc/store";
 import type { Agents, QaOut } from "@starterkit/engine/src/agents";
 import type { CiRun } from "@starterkit/engine/src/ci";
+import { readPreviewSlot, stopRunPreview } from "@starterkit/engine/src/deploy";
 import { Engine } from "@starterkit/engine/src/engine";
 import { claudeAgents, claudeCli, cliVersion } from "@starterkit/engine/src/claude";
 import { readProject } from "@starterkit/engine/src/project";
@@ -225,8 +226,25 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   // Ended means nothing left to apply: a run killed at G3 still stops its test server (kontrak G3). Nothing else is applied
   // to an ended run.
   const held = (run.record as RunRecord).run as RunState;
-  if ((ENDED_STAGES as readonly string[]).includes(run.stage) && !isDeployEffect(held.applying)) return skip("The run has ended.");
   const store = new PgRunStore<CiRun, QaOut>({ spaceId, projectId: project.id, on });
+  // The run's own test server lives while it waits at G2 (kontrak-agent-0.79 section 5). A decision stored by the route
+  // (reject, close) and the kill switch's park never reach the engine's save, so the worker stops it here, by its PID.
+  const endPreview = async (now0: RunState) => {
+    const home = deployHome(project.id), left = readPreviewSlot(home, run.number);
+    if (now0.stage === "verified" || (!now0.preview && (!left || left.stuck))) return;
+    const rec = await store.load(run.number);
+    if (!rec || rec.run.stage === "verified") return;
+    const repo = resolveRepo(project.repoPath, reposRoot(), APP_ROOT);
+    const next = previewStopped(rec.run, await stopRunPreview("problem" in repo ? null : repo.path, home, run.number), now());
+    if (next !== rec.run) {
+      const out = recordWith(rec, next);
+      await store.save(out.record, out.events, rec.seq);
+    }
+  };
+  if ((ENDED_STAGES as readonly string[]).includes(run.stage) && !isDeployEffect(held.applying)) {
+    await endPreview(held);
+    return skip("The run has ended.");
+  }
   // A run that could still move never sits silently (design ruling on WB 5, principle 11): it parks for the project Admin.
   const stop = async (cause: SystemStop, why: string): Promise<Advanced> => {
     const rec = await store.load(run.number);
@@ -235,6 +253,7 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
       const out = recordWith(rec, parked!);
       await store.save(out.record, out.events, rec.seq);
     }
+    if (parked) await endPreview(parked);
     return skip(why);
   };
   const applying = held.applying;

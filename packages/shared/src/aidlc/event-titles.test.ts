@@ -6,7 +6,7 @@ import {
   upgradeToFull, withBaseline, withReviewSha, type RunState, type Viewer,
   CONDITIONAL_AGENTS, designReady, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
   decideG3, decideRollback, deployCommandFailed, deployReadiness, productionChecked, rollbackFailed, stagingChecked,
-  clashWarning, mergeAfterSync, syncedWithMain,
+  clashWarning, mergeAfterSync, previewChecked, previewStopped, syncedWithMain,
 } from "./run";
 import { requestRecord } from "./store";
 import { oldBudgetPark } from "./block-fixtures.test-util";
@@ -116,6 +116,11 @@ function flows(): RunState[] {
   w(mergeAfterSync(recheck([]), T));
   w(mergeAfterSync(recheck(["src/report.ts"]), T));
   w(clashWarning(atG1(), [{ run: 3, files: ["src/report.ts"] }], T));
+  // the run's own test server at G2 (kontrak-agent-0.79 section 5): ready, not healthy, would not stop
+  const up = previewChecked(verified(), "http://127.0.0.1:41234/health", true, null, T);
+  w(up);
+  w(previewChecked(verified(), "http://127.0.0.1:41234/health", false, null, T));
+  w(previewStopped(up, false, T));
   return out;
 }
 

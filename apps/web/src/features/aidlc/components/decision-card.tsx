@@ -143,8 +143,8 @@ function ReadyBlock({ ready }: { ready: DecisionReady }) {
 }
 
 /**
- * Try it: the change's own test server, opened in a new tab at its origin. One that failed its health check was stopped
- * by the engine, so it says so and offers no address (the requester decides from the checks).
+ * Try it: the change's own test server, opened in a new tab at its origin. One that failed its health check is not kept
+ * running for the requester, so it says so and offers no address (the requester decides from the checks).
  */
 function TryIt({ preview }: { preview: { url: string; healthy: boolean } }) {
   const t = useT();

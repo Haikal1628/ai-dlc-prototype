@@ -249,6 +249,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             clashes={gate === "g1" ? clashesOf(log) : undefined}
             bound={gate === "g1" ? run.baselineVersion ?? undefined : gate === "g2" ? run.reviewSha ?? undefined : gate === "g3" ? releaseSha(run) : undefined}
             ready={gate === "g3" ? g3Ready(run) ?? undefined : undefined}
+            preview={gate === "g2" ? run.preview ?? undefined : undefined}
             cost={gate === "g2" && capUsd ? { usd: spent, capUsd } : undefined}
             change={gate === "g2" ? {
               // From the logged facts: the files with their line counts; a run without them says so, never a made-up count.

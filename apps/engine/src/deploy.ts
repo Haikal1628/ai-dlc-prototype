@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
+import { createServer } from "node:net";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { deployOf, healthPassed, type DeployRead, type Health, type HealthTarget } from "@starterkit/shared/aidlc/deploy";
+import { deployOf, healthPassed, previewOf, type DeployRead, type Health, type HealthTarget, type PreviewRead } from "@starterkit/shared/aidlc/deploy";
 import type { DeployStep } from "@starterkit/shared/aidlc/events";
 import { replaceFile, sh, scrubbedEnv } from "./proc";
 
@@ -42,6 +43,68 @@ export async function readDeploy(repo: string, sha: string): Promise<DeployRead 
  * The default secret store: `<home>/deploy/secrets.json`, `{ "NAME": "value" }`, filled in by a person outside the target
  * repository (agents never hold secrets, PRD §4). Read on every call, so a key added while a run waits counts on resume.
  */
+/** A commit's `deploy.preview` (kontrak-agent-0.79 section 5): null when the commit or the setting is not there. */
+export async function readPreview(repo: string, sha: string): Promise<PreviewRead | null> {
+  const r = await sh(["git", "show", `${sha}:.aidlc/project.json`], repo);
+  if (r.exit !== 0) return null;
+  let raw: unknown;
+  try { raw = JSON.parse(r.stdout ?? r.out); } catch { return { ok: false, problem: ".aidlc/project.json is not valid JSON" }; }
+  return previewOf(raw && typeof raw === "object" ? (raw as Record<string, unknown>).deploy : undefined);
+}
+/** A port of 127.0.0.1 the system has free now (taken again before the server binds, the launch's own check says so). */
+export function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const s = createServer();
+    s.on("error", reject);
+    s.listen(0, "127.0.0.1", () => {
+      const a = s.address();
+      s.close(() => (a && typeof a === "object" ? resolve(a.port) : reject(new Error("No free port on 127.0.0.1."))));
+    });
+  });
+}
+/**
+ * A run's test server as the engine keeps it: its own process (PID and start time), its folder and its address. `stuck`:
+ * its process would not stop; it is not tried again on every save, only before a new one starts.
+ */
+export interface PreviewSlot { pid: number | null; startedAt: number | null; dir: string; url: string; stuck?: boolean }
+export const previewDir = (home: string) => path.join(home, "preview");
+const previewFile = (home: string, id: number) => path.join(previewDir(home), `run-${id}.json`);
+export function readPreviewSlot(home: string, id: number): PreviewSlot | null {
+  const f = previewFile(home, id);
+  if (!existsSync(f)) return null;
+  try { return JSON.parse(readFileSync(f, "utf8")) as PreviewSlot; } catch { return null; }
+}
+/** Writes or (null) removes a run's test server record. */
+export function writePreviewSlot(home: string, id: number, s: PreviewSlot | null): void {
+  const f = previewFile(home, id);
+  if (!s) { rmSync(f, { force: true }); return; }
+  mkdirSync(previewDir(home), { recursive: true });
+  writeFileSync(f, JSON.stringify(s, null, 2));
+}
+/**
+ * Stops a run's test server by its own PID and removes its folder, log and record (kontrak-agent-0.79 section 5). True
+ * when nothing of it runs any more; false when its process would not stop: the record stays, marked `stuck`. `repo`:
+ * the project, whose worktree list names the folder; null when it cannot be found (the folder alone is removed).
+ */
+export async function stopRunPreview(repo: string | null, home: string, id: number): Promise<boolean> {
+  const slot = readPreviewSlot(home, id);
+  if (!slot) return true;
+  if (slot.pid != null && !(await stopOwn(slot))) { writePreviewSlot(home, id, { ...slot, stuck: true }); return false; }
+  if (repo) await dropWorktree(repo, slot.dir);
+  else { try { rmSync(slot.dir, { recursive: true, force: true }); } catch { /* a folder Windows still holds: left, the record goes */ } }
+  // Best effort: a log Windows still holds stays; the record goes, so nothing names a process any more.
+  try { rmSync(path.join(previewDir(home), `run-${id}.log`), { force: true }); } catch { /* left for the next start */ }
+  writePreviewSlot(home, id, null);
+  return true;
+}
+/** A clean checkout of `sha` for a run's test server, as its own detached worktree in the engine home. */
+export async function previewTree(repo: string, dir: string, sha: string): Promise<void> {
+  rmSync(dir, { recursive: true, force: true });
+  await sh(["git", "worktree", "prune"], repo);
+  const r = await sh(["git", "worktree", "add", "--detach", "--force", dir, sha], repo);
+  if (r.exit !== 0) throw new Error(`git worktree add for ${sha.slice(0, 7)} failed (${r.exit}): ${r.out.trim().slice(-300)}`);
+}
+
 export function homeSecrets(home: string): Secrets {
   return (name) => {
     const f = path.join(deployDir(home), "secrets.json");

@@ -85,7 +85,7 @@ export interface Policy { version: string; ci: number; rework: number; replan: n
 export const POLICY: Policy = { version: "sim-policy-2", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, lightMaxFiles: 3, lightMaxLines: 100 };
 
 /** `version`: what a person decided on (Goal Baseline version or commit, NFR-04). `directed`: a person's direction that shapes the code (out of the G2 pool). */
-export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount; findings?: Finding[]; evidence?: Evidence; criteria?: QaCriterion[]; health?: Health; readiness?: Readiness; area?: Area; clash?: Clash[] }
+export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount; findings?: Finding[]; evidence?: Evidence; criteria?: QaCriterion[]; health?: Health; readiness?: Readiness; area?: Area; clash?: Clash[]; preview?: RunPreview }
 /** Another active run of the project and the files it shares with this run's plan (kontrak-agent-0.79 section 4). */
 export interface Clash { run: number; files: string[] }
 /**
@@ -180,8 +180,15 @@ export interface RunState {
    * the approval stands once the checks pass again. Absent or null: no sync under way.
    */
   synced?: { sha: string; by: string; overlap: string[] } | null;
+  /**
+   * The run's own test server while it waits at G2 (kontrak-agent-0.79 section 5, pesanan B4): where to open it and
+   * whether it answered its health check. Null or absent: none (no `deploy.preview`, not at G2, or stopped).
+   */
+  preview?: RunPreview | null;
   log: LogEv[];
 }
+/** A run's test server as the G2 card shows it: its health address (on 127.0.0.1) and whether it answered. */
+export interface RunPreview { url: string; healthy: boolean }
 
 /** Model per role: always the core three, a conditional role's only when an engine has it. */
 export type Models = Record<CoreAgent, string> & Partial<Record<ConditionalAgent, string>>;
@@ -1026,6 +1033,28 @@ export function areaMissing<R extends RunState>(r: R, at: number): R {
   return enter({ ...r, closed: true, applying: null }, "rejected", at, ev("Orchestrator", "Area not found", `The area ${r.areaId} is not in this project's settings.`, at));
 }
 /** The Software Engineer's change also writes shared code (section 3.3): allowed, and said once with the files. */
+/**
+ * The run's test server answered or not (kontrak-agent-0.79 section 5): "Test server ready at <address>" or "Test server is
+ * not healthy". Never a park: the G2 card shows it, and the requester decides with it or without it.
+ */
+export function previewChecked<R extends RunState>(r: R, url: string | null, healthy: boolean, why: string | null, at: number): R {
+  // No address: the settings could not be read, so no server started; the log says why and the card shows nothing.
+  if (url === null) return add(r, ev("Orchestrator", "Test server is not healthy", `${why ?? "Its settings could not be read."} No test server started; the final approval does not wait for it.`, at));
+  const preview = { url, healthy }, origin = new URL(url).origin;
+  const e = healthy
+    ? ev("Orchestrator", "Test server ready", `Test server ready at ${origin}. Try this change there before the final approval; it stops once the decision is made.`, at, { preview })
+    : ev("Orchestrator", "Test server is not healthy", `${why ?? "Its health check did not pass."} The final approval does not wait for it: the requester decides.`, at, { preview });
+  return add({ ...r, preview }, e);
+}
+/** The run left G2 and its test server was stopped; `stopped` false: its process would not stop, and the log says so. */
+/** The titles of a run's own test server events, to tell whether one was tried since the run last came back to G2. */
+export const PREVIEW_TITLES: readonly string[] = ["Test server ready", "Test server is not healthy", "Test server of this run did not stop"];
+export function previewStopped<R extends RunState>(r: R, stopped: boolean, at: number): R {
+  if (!r.preview) return r;
+  const out = { ...r, preview: null };
+  return stopped ? out : add(out, ev("Orchestrator", "Test server of this run did not stop", "Its process did not stop. It runs on this computer only: stop it by hand.", at));
+}
+
 /** At most this many runs and files per run in a clash warning; the rest are counted in its text. */
 export const CLASH_MAX_RUNS = 10;
 export const CLASH_MAX_FILES = 20;
@@ -1313,7 +1342,10 @@ export function decideParked<R extends RunState>(r: R, v: Viewer, d: "resume" | 
   // A run stopped while it was planned goes back to planning: code is never written before G1 (a gate refusal of the
   // Planner, Business Analyst or Solution Architect parks with RESUME "building", which would skip G1).
   const back: Stage = r.from === "planning" && by === "building" ? "planning" : by;
-  return enter({ ...fresh, ...rebase, ...(r.turn && back !== r.from ? { turn: null } : {}) }, back, at, human(v, "Run resumed", `Limits reset by a person.${said(reason)}`, at));
+  // Back at G2 (a G2 timeout, a system stop while it waited there): QA's verdict on the same commit still stands, or the
+  // final approval could never be given.
+  const kept: Partial<RunState> = back === "verified" ? { verdict: r.verdict } : {};
+  return enter({ ...fresh, ...kept, ...rebase, ...(r.turn && back !== r.from ? { turn: null } : {}) }, back, at, human(v, "Run resumed", `Limits reset by a person.${said(reason)}`, at));
 }
 /**
  * A stopped deploy step (kontrak G3 sections 4 and 8): resume runs it again, the readiness check first for the test

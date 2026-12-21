@@ -15,6 +15,13 @@ export interface Deploy {
   rollback?: DeployCommand;
   healthTimeoutSec: number;
 }
+/**
+ * A test server per run before G2 (kontrak-agent-0.79 section 5): its command and the health path the engine checks on
+ * the port it gives (`PORT`), on 127.0.0.1. Optional; on its own it sets up no deploy after the merge (G3).
+ */
+export interface Preview { command: string[]; health: string }
+export type PreviewRead = { ok: true; preview: Preview; healthTimeoutSec: number } | { ok: false; problem: string };
+const MAX_PATH = 200;
 /** `null` from `deployOf`: the project has no `deploy` key, so a run ends at the merge ("This project has no deploy set up"). */
 export type DeployRead = { ok: true; deploy: Deploy } | { ok: false; problem: string };
 
@@ -126,7 +133,9 @@ export function deployOf(x: unknown): DeployRead | null {
   try {
     if (!isObject(x)) fail("", "must be an object with staging and production");
     const o = x as Record<string, unknown>;
-    only(o, "", ["staging", "production", "rollback", "healthTimeoutSec"]);
+    only(o, "", ["staging", "production", "rollback", "healthTimeoutSec", "preview"]);
+    // A test server per run alone (section 5) sets up no deploy after the merge.
+    if (o.staging === undefined && o.production === undefined && o.rollback === undefined && o.preview !== undefined) return null;
     const staging = targetOf(o.staging, "staging"), production = targetOf(o.production, "production");
     let rollback: DeployCommand | undefined;
     if (o.rollback !== undefined) {
@@ -140,6 +149,30 @@ export function deployOf(x: unknown): DeployRead | null {
     const t = o.healthTimeoutSec === undefined ? DEPLOY_DEFAULT_TIMEOUT_SEC : o.healthTimeoutSec;
     if (typeof t !== "number" || !Number.isInteger(t) || t < 1 || t > DEPLOY_MAX_TIMEOUT_SEC) fail("healthTimeoutSec", `must be a whole number of seconds from 1 to ${DEPLOY_MAX_TIMEOUT_SEC}`);
     return { ok: true, deploy: { staging: { command: staging.command, health: staging.health }, production, ...(rollback ? { rollback } : {}), healthTimeoutSec: t as number } };
+  } catch (e) {
+    if (e instanceof Problem) return { ok: false, problem: e.message };
+    throw e;
+  }
+}
+
+/**
+ * The `deploy.preview` value: null when the project has none (no test server per run, nothing changes), else the
+ * settings or the first problem in words. The health is a path: the address is the engine's (127.0.0.1, its own port).
+ */
+export function previewOf(x: unknown): PreviewRead | null {
+  if (!isObject(x) || x.preview === undefined) return null;
+  try {
+    const p = x.preview;
+    if (!isObject(p)) return fail("preview", "must be an object with a command and a health path");
+    only(p, "preview", ["command", "health"]);
+    const command = commandOf(p.command, "preview.command");
+    const h = p.health;
+    if (typeof h !== "string" || !h.startsWith("/") || h.startsWith("//") || h.length > MAX_PATH || /[\s?#\\]/.test(h)) {
+      fail("preview.health", `must be a path such as /health (at most ${MAX_PATH} characters, no query): the engine gives the address`);
+    }
+    const t = x.healthTimeoutSec === undefined ? DEPLOY_DEFAULT_TIMEOUT_SEC : x.healthTimeoutSec;
+    if (typeof t !== "number" || !Number.isInteger(t) || t < 1 || t > DEPLOY_MAX_TIMEOUT_SEC) fail("healthTimeoutSec", `must be a whole number of seconds from 1 to ${DEPLOY_MAX_TIMEOUT_SEC}`);
+    return { ok: true, preview: { command, health: h as string }, healthTimeoutSec: t as number };
   } catch (e) {
     if (e instanceof Problem) return { ok: false, problem: e.message };
     throw e;

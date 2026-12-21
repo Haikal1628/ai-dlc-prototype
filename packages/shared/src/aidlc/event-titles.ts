@@ -72,6 +72,9 @@ export const EVENT_TITLES = {
   mergeAfterSync: "Merging after the sync",
   finalAskedAgain: "Final approval asked again",
   clash: "Same files as another run",
+  previewReady: "Test server ready",
+  previewUnhealthy: "Test server is not healthy",
+  previewNotStopped: "Test server of this run did not stop",
   notApplied: "{applied} approval not applied",
   // the conditional agents (PRD §4.5)
   rosterSet: "Agents for this run",

@@ -86,6 +86,10 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
     expect(p2).toMatchObject({ stage: "parked", parkCause: "g2Timeout" });
     expect(waitingOn(p2)).toBe("Approver");
     expect(decideParked(p2, APPROVER, "resume", "", T)).toMatchObject({ stage: "verified", escalated: false });
+    // QA's verdict on the same commit still stands, so the final approval can be given (review B4).
+    const back = decideParked(p2, APPROVER, "resume", "", T)!;
+    expect(back.verdict).toBe("PASS");
+    expect(decideG2(back, APPROVER, "approve", "", T)?.applying).toMatchObject({ kind: "merge" });
   });
   it("human decisions enforce roles; since PRD 0.78 the requester decides G2 of their own run", () => {
     const g1 = planReady(triaged(intakeDone(fresh(), T), T), T, M);

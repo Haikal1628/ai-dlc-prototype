@@ -3,12 +3,14 @@
 // kill switch, live, and the repository resolved again; every agent call under the spend caps. A worker that dies during
 // a step leaves the "step started" mark, and the next job logs "Step interrupted".
 import { afterAll, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { roles, userRoles } from "../../../rbac";
 import { users } from "../../../users";
-import { requestRecord } from "@starterkit/shared/aidlc/store";
+import { decideG2, type RunState } from "@starterkit/shared/aidlc/run";
+import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
+import { readPreviewSlot, writePreviewSlot } from "@starterkit/engine/src/deploy";
 import { Engine } from "@starterkit/engine/src/engine";
 import { createFixture } from "@starterkit/engine/src/fixture";
 import { git } from "@starterkit/engine/src/git";
@@ -20,7 +22,7 @@ import { trySessionLock } from "../../../../kernel/locks";
 import { notificationEvents } from "../../../notifications";
 import { aidlcParts, aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
-import { advanceRun, engineHome, slaSweep } from "../../worker";
+import { advanceRun, deployHome, engineHome, slaSweep } from "../../worker";
 import { aidlcFixture } from "./fixture";
 
 setDefaultTimeout(120_000);
@@ -388,5 +390,56 @@ describe("aidlc.advance", () => {
     expect(await sent()).toHaveLength(2);
     // Parked: no clock any more.
     expect(await slaSweep(db, () => at + 99 * H)).not.toContain(id);
+  });
+});
+
+/**
+ * The run's own test server at G2 (kontrak-agent-0.79 section 5, review B4): a decision the route stores (reject) and the
+ * kill switch's park never reach the engine's save, so the worker stops it by its PID. The "server" is a process this test
+ * starts and keeps by its handle; it is stopped by that handle whatever the test finds.
+ */
+describe("the run's test server when the run leaves G2 outside the engine (review B4)", () => {
+  async function atG2WithServer() {
+    const id = await submit();
+    await drain(id);
+    const store = new PgRunStore({ spaceId: f.spaceId, projectId });
+    const rec = (await store.load(1))!;
+    expect(rec.run.stage).toBe("verified");
+    const proc = Bun.spawn([process.execPath, "-e", "setInterval(() => {}, 1000)"], { stdout: "ignore", stderr: "ignore" });
+    const startedAt = Date.now(), home = deployHome(projectId), dir = path.join(home, "preview", "run-1");
+    const url = "http://127.0.0.1:41999/health";
+    mkdirSync(dir, { recursive: true });
+    writePreviewSlot(home, 1, { pid: proc.pid, startedAt, dir, url });
+    const out = recordWith(rec, { ...rec.run, preview: { url, healthy: true } } as RunState);
+    await store.save(out.record, out.events, rec.seq);
+    return { id, proc, home, store };
+  }
+  const gone = async (proc: { exited: Promise<number> }) => Promise.race([proc.exited.then(() => true), Bun.sleep(10_000).then(() => false)]);
+
+  it("rejected through the route: the worker stops its server, drops its record and clears the run's field", async () => {
+    const { id, proc, home, store } = await atG2WithServer();
+    try {
+      const rec = (await store.load(1))!;
+      const rejected = decideG2(rec.run, { person: f.ids.dimas, role: "Approver" }, "reject", "Not what we need.", Date.now(), undefined, rec.run.reviewSha!)!;
+      const out = recordWith(rec, rejected);
+      await store.save(out.record, out.events, rec.seq);
+      expect((await runRow(id)).stage).toBe("rejected");
+      expect(await advanceRun(db, job(id), { agents: () => stubAgents() })).toMatchObject({ stepped: false, why: "The run has ended." });
+      expect(await gone(proc)).toBe(true);
+      expect(readPreviewSlot(home, 1)).toBeNull();
+      expect((await store.load(1))!.run.preview ?? null).toBeNull();
+    } finally { proc.kill(); }
+  });
+
+  it("parked by the kill switch: its server stops too", async () => {
+    const { id, proc, home, store } = await atG2WithServer();
+    try {
+      await db.update(aidlcProjects).set({ killedAt: new Date(), killedBy: f.ids.ana, killReason: "Stop everything" }).where(eq(aidlcProjects.id, projectId));
+      await advanceRun(db, job(id), { agents: () => stubAgents() });
+      const after = (await store.load(1))!.run;
+      expect([after.stage, after.parkCause, after.preview ?? null]).toEqual(["parked", "killSwitch", null]);
+      expect(await gone(proc)).toBe(true);
+      expect(readPreviewSlot(home, 1)).toBeNull();
+    } finally { proc.kill(); }
   });
 });

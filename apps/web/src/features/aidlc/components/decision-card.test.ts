@@ -47,10 +47,10 @@ describe("the final approval card's Try it (kontrak-agent-0.79 section 5, pesana
     expect([link.getAttribute("href"), link.getAttribute("target"), link.getAttribute("rel")]).toEqual(["http://127.0.0.1:41234/", "_blank", "noopener noreferrer"]);
     expect(link.textContent).toContain("127.0.0.1:41234");
   });
-  it("an unhealthy one was stopped: it says so, offers no address, and the choices stay open", async () => {
+  it("an unhealthy one has nothing to open: it says so, offers no address, and the choices stay open", async () => {
     const el = await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: false } }), "id");
     const box = el.querySelector('[data-slot="g2-try"]')!;
-    expect(box.textContent).toContain("tidak lolos cek kesehatan dan sudah dihentikan");
+    expect(box.textContent).toContain("tidak lolos cek kesehatan, jadi tidak ada yang bisa dibuka");
     expect(box.querySelector("a")).toBeNull();
     expect(button(el, "Setujui dan masukkan ke aplikasi")).toBeTruthy();
   });
