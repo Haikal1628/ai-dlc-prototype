@@ -1,35 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo } from "react";
-import { RESULTS_RANGES, type ResultsKind, type ResultsRange } from "@starterkit/shared/aidlc/admin-results";
-import { EmptyState, Panel, Progress, Segmented, StatTile, StatTiles } from "@starterkit/ui/ds";
-import { formatNumber } from "@starterkit/ui/lib/format";
+import { EmptyState, Panel, StatTile, StatTiles } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
-import { Button } from "@starterkit/ui/ui/button";
 import { Icon, type IconData } from "@starterkit/ui/ui/icon";
 import { ArrowRightIcon, ColumnChartIcon, RefreshIcon, SuccessIcon, TimeIcon, WarningIcon } from "@starterkit/ui/ui/icons";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@starterkit/ui/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@starterkit/ui/ui/tooltip";
 import { LoadingShape, type Section } from "@/components/route-skeleton";
-import { PageHeader } from "@/components/shell/page-header";
-import { ApiError } from "@/lib/client/api";
-import { adminResultsState } from "@/lib/shared/admin-results-state";
 import { useT } from "../i18n/lang";
 import { StaleNotice } from "../components/stale-notice";
+import { InsightsFailed, InsightsFrame, useGoneProject, useInsightsUrl } from "./insights-frame";
 import { projectRows, resultCards, type ResultCard } from "./results-model";
-import { useAdminResults } from "./use-admin-results";
+import { useAdminResults } from "./use-admin-insights";
 
 /** /aidlc/admin/metrics: the header, the filters, five question cards and the By project table. */
 export const ADMIN_RESULTS_SHAPE: readonly Section[] = [{ kind: "header", h: 70 }, { kind: "bar", h: 36 }, { kind: "kpi", h: 140, count: 5 }, { kind: "panels", panels: [[12, 220]] }];
-
-/** This page's address with one filter set, or removed with null. */
-function withParam(path: string, sp: { toString(): string }, k: string, v: string | null): string {
-  const next = new URLSearchParams(sp.toString());
-  if (v === null) next.delete(k); else next.set(k, v);
-  return `${path}${next.size ? `?${next}` : ""}`;
-}
 
 const ICON: Record<ResultCard, IconData> = { vdr: SuccessIcon, cvd: ColumnChartIcon, pass3: RefreshIcon, falsePass: WarningIcon, wait: TimeIcon };
 
@@ -40,65 +26,18 @@ const ICON: Record<ResultCard, IconData> = { vdr: SuccessIcon, cvd: ColumnChartI
  */
 export function AdminResultsScreen() {
   const t = useT();
-  const sp = useSearchParams();
-  const router = useRouter();
-  const path = usePathname();
-  const st = useMemo(() => adminResultsState(new URLSearchParams(sp.toString())), [sp]);
-  const q = useAdminResults(st);
+  const url = useInsightsUrl();
+  const q = useAdminResults(url.st);
+  const gone = useGoneProject(url, q.error);
   const skeleton = useDelayedFlag(!q.data && !q.error);
   const busy = useDelayedFlag(q.isFetching && q.isPlaceholderData);
-  const set = (k: "project" | "range" | "kind", v: string | null) => router.replace(withParam(path, sp, k, v), { scroll: false });
-  // A project in the URL that no longer exists (deleted, or a stale link): show every project instead of an error.
-  const gone = !!st.projectId && q.error instanceof ApiError && q.error.code === "not_found";
-  useEffect(() => {
-    if (gone) router.replace(withParam(path, sp, "project", null), { scroll: false });
-  }, [gone, sp, router, path]);
-  const header = <PageHeader title={t("admin.insights.title")} />;
-  if (q.error && !q.data && !gone) {
-    return (
-      <div className="grid gap-section">
-        {header}
-        <Panel>
-          <div className="grid justify-items-start gap-3">
-            <p role="alert" className="m-0 text-body text-fg">{t("admin.loadFailed")}</p>
-            <Button variant="secondary" onClick={() => void q.refetch()}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>
-          </div>
-        </Panel>
-      </div>
-    );
-  }
+  if (q.error && !q.data && !gone) return <InsightsFailed onRetry={() => void q.refetch()} />;
   const d = q.data;
   if (!d || skeleton) return <LoadingShape sections={ADMIN_RESULTS_SHAPE} shown={skeleton} />;
-  const practice = d.kind === "practice" && d.total.runs > 0;
   const cards = resultCards(t, d.total);
   const rows = projectRows(t, d.byProject);
   return (
-    <div className="grid gap-section" aria-busy={busy || undefined}>
-      {header}
-      {q.error && !gone && <StaleNotice q={q} />}
-      <div className="grid gap-4">
-        <p className="m-0 text-body text-fg-2">
-          {t("admin.insights.lead")}
-          {practice && <> <span data-slot="practice-data" className="text-degraded-ink">{t("admin.practice")}</span></>}
-        </p>
-        <nav aria-label={t("admin.tabs")} className="flex gap-6 border-b border-line">
-          <Link href="/aidlc/admin/metrics" aria-current="page" className="-mb-px border-b-2 border-fg pb-2 text-body font-medium text-fg">{t("admin.tab.results")}</Link>
-        </nav>
-        <div className="flex flex-wrap items-center gap-3">
-          <Segmented<ResultsKind> label={t("admin.kind.label")} value={d.kind} onChange={(v) => set("kind", v)}
-            options={[{ value: "live", label: t("admin.kind.live"), count: d.kinds.live }, { value: "practice", label: t("admin.kind.practice"), count: d.kinds.practice }]} />
-          {d.projects.length > 1 && (
-            <Segmented<string> label={t("admin.project.label")} value={st.projectId ?? ""} onChange={(v) => set("project", v || null)}
-              options={[{ value: "", label: t("admin.project.all") }, ...d.projects.map((p) => ({ value: p.id, label: p.name }))]} />
-          )}
-          <span className="ml-auto">
-            <Segmented<ResultsRange> label={t("admin.range.label")} value={d.range} onChange={(v) => set("range", v === "30d" ? null : v)}
-              options={RESULTS_RANGES.map((r) => ({ value: r, label: t(`admin.range.${r}`) }))} />
-          </span>
-        </div>
-        {busy && <div className="relative h-0"><Progress label={t("admin.loading")} hideLabel size="sm" className="absolute inset-x-0 top-0" /></div>}
-        {d.capped && <p role="status" className="m-0 text-body-sm text-fg-2">{t("admin.capped", { n: formatNumber(d.cap) })}</p>}
-      </div>
+    <InsightsFrame tab="results" url={url} data={d} practice={d.kind === "practice" && d.total.runs > 0} busy={busy} stale={q.error && !gone ? <StaleNotice q={q} /> : null}>
       {!d.projects.length ? (
         <Panel><EmptyState icon={ColumnChartIcon} title={t("admin.noProjects.title")} description={t("admin.noProjects.text")} /></Panel>
       ) : !d.total.runs ? (
@@ -159,6 +98,6 @@ export function AdminResultsScreen() {
           </Panel>
         </>
       )}
-    </div>
+    </InsightsFrame>
   );
 }

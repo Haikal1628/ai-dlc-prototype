@@ -10,7 +10,7 @@ import { ACTION_OPTIONS, ACTIVITY_SORTS, AUDIT_RANGES, AUTH_LOG_SORTS, presetRan
 import { APPROVAL_SORTS, CALL_SORTS, CONNECTOR_SORTS, PERMISSION_SORTS, WORKFLOW_SORTS, PROJECT_SORTS, ROLE_SORTS, SESSION_SORTS, SPACE_MEMBER_SORTS, USER_SORTS } from "@starterkit/shared/paging";
 import { MODULES } from "@starterkit/shared/permissions";
 import { STAGES } from "@starterkit/shared/aidlc/stages";
-import type { AdminResultsState } from "./admin-results-state";
+import type { InsightsState } from "./admin-insights-state";
 import { timeRange } from "./time-controls";
 import { type FilterParser, isoDate, multiChoice, oneOf, type TableSpec, type TableState, text } from "./table-state";
 
@@ -321,11 +321,22 @@ export const aidlcWaitingForMe = () => ({
   key: [...AIDLC_KEY, "waitingForMe"] as const,
   url: `/api/aidlc/decisions?${new URLSearchParams({ tab: "waitingForMe", sort: "due", page: "1", pageSize: "15" })}`,
 });
-/** Insights / Results (Q9): the API read for one page state (`adminResultsState`). */
-export const aidlcAdminResults = (st: AdminResultsState) => {
-  const q = new URLSearchParams([...(st.projectId ? [["projectId", st.projectId]] : []), ["range", st.range], ...(st.kind ? [["kind", st.kind]] : [])]);
-  return { key: [...AIDLC_KEY, "admin", "results", st.projectId ?? "", st.range, st.kind ?? ""] as const, url: `/api/aidlc/admin/results?${q}` };
-};
+/** Insights / Results (Q9): the API read for one page state (`insightsState`). */
+/** The Insights tabs' API parameters from their URL state. */
+const insightsParams = (st: InsightsState): Record<string, string> =>
+  ({ ...(st.projectId ? { projectId: st.projectId } : {}), range: st.range, ...(st.kind ? { kind: st.kind } : {}) });
+export const aidlcAdminResults = (st: InsightsState) => ({
+  key: [...AIDLC_KEY, "admin", "results", st.projectId ?? "", st.range, st.kind ?? ""] as const, url: `/api/aidlc/admin/results?${new URLSearchParams(insightsParams(st))}`,
+});
+export const aidlcAdminSpending = (st: InsightsState) => ({
+  key: [...AIDLC_KEY, "admin", "spending", st.projectId ?? "", st.range, st.kind ?? ""] as const, url: `/api/aidlc/admin/spending?${new URLSearchParams(insightsParams(st))}`,
+});
+/** Insights / Spending's "Cost per request" (Q10): search and what happened in the table's URL state, the tab's choices around it. */
+export type AdminSpendFilters = { q: string; outcome: string };
+export const ADMIN_SPEND_SPEC = { sorts: ["number", "updatedAt"], defaultSort: "-updatedAt", search: ["q"], filters: { q: text(200), outcome: multiChoice() } } as const;
+export const ADMIN_SPEND_REQUESTS = (st: InsightsState): TableDef<AdminSpendFilters> => ({
+  key: AIDLC_KEY[0], path: "/api/aidlc/admin/spending/requests", spec: ADMIN_SPEND_SPEC, params: (f) => ({ ...f, ...insightsParams(st) }),
+});
 export const aidlcRunPlace = (id: string) => ({ key: [...AIDLC_KEY, "place", id] as const, url: `/api/aidlc/runs/${encodeURIComponent(id)}` });
 export const aidlcRun = (space: string, id: string) => ({ key: [...AIDLC_KEY, "run", space, id] as const, url: `${aidlcRoot(space)}/runs/${encodeURIComponent(id)}` });
 /** A run's events in log order, 100 a page (the API's largest page). */
