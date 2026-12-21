@@ -7,11 +7,11 @@ import { actorName } from "@starterkit/shared/aidlc/names";
 import {
   POLICY, answerQuestion, askQuestion, costOverCap, effectApplied, effectRefused, isDeployEffect, isEnded, decideG3, decideRollback, deployReadiness, stagingChecked,
   productionChecked, deployCommandFailed, rollbackFailed, type DeployEffect, humanReview, decisionProblem, withBaseline, withEvidence, withModels, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
-  kill, lockedTestsNamed, mergeConflicted, newRun, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
+  kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
   designReady, hasScreenTask, reviewReady, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, BuilderOut, PlannerOut, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
-import { ROLE_FN, rolesOf } from "./agents";
+import { ROLE_FN, rolesOf, StepCostLimit } from "./agents";
 import { lastShots, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
 import { runCi } from "./ci";
 import { evidenceOf, qaCriteriaOf } from "@starterkit/shared/aidlc/evidence";
@@ -387,6 +387,8 @@ export class Engine {
       done = this.o.now();
       const g = await gate(this.o.dir, { role: "qa", runId: r.id, cfg, base, killFile: this.killFile });
       void g; // undo whatever the agent left
+      // Its own dollar limit reached (pesanan A4): parked with that cause and the step's cost, not as a failed run.
+      if (e instanceof StepCostLimit) { s.run = stepCostStopped(r, done, e.meter, actor, e.limitUsd); return; }
       s.run = gateFailed(r, `The ${actorName(actor)} failed to run: ${(e as Error).message}`, done);
       return;
     }

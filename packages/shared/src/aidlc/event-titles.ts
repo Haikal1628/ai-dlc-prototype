@@ -49,6 +49,7 @@ export const EVENT_TITLES = {
   killSwitchOn: "Kill switch is on",
   changeRefused: "Change refused",
   gateFailed: "Gate failed",
+  stepCostStopped: "Step stopped at its cost limit",
   stepRetried: "Step retried",
   stepInterrupted: "Step interrupted, cost unknown",
   changeSetAside: "Change set aside",

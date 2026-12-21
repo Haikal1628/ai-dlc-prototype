@@ -283,6 +283,28 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "next": "An Approver decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
   },
+  "parked stepCostLimit": {
+    "line": "Parked: This step reached its cost limit. Waiting on an Admin. Last event 3 h ago.",
+    "card": {
+      "what": "This step reached its cost limit.",
+      "cause": "The reason the engine gave.",
+      "causedBy": "agent",
+      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "attempts": "A step that reaches its cost limit stops at once; there is no automatic retry.",
+      "next": "An Approver decides: resume with the limits reset, or close the run."
+    }
+  },
+  "parked stepCostLimit escalated full": {
+    "line": "Parked: This step reached its cost limit. Waiting on an Admin. Last event 3 h ago.",
+    "card": {
+      "what": "This step reached its cost limit.",
+      "cause": "The reason the engine gave.",
+      "causedBy": "agent",
+      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "attempts": "A step that reaches its cost limit stops at once; there is no automatic retry.",
+      "next": "An Approver decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
+    }
+  },
   "parked gate with gate text": {
     "line": "Parked: The gate refused an agent's change. Waiting on an Admin. Last event 3 h ago.",
     "card": {

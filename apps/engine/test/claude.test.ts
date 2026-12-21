@@ -53,10 +53,10 @@ describe("Claude Code adapter: the reviewers' diff (fake runner, no CLI call)", 
 });
 
 describe("Claude Code adapter (fake runner, no CLI call)", () => {
-  test("PRD 0.64: no call carries a dollar limit (--max-budget-usd); the turn limit stays", async () => {
+  test("PRD 0.98 (pesanan A4): every call carries its own dollar limit (--max-budget-usd), beside the turn limit", async () => {
     const { calls, runner } = fake(() => ({ json: { result: "", total_cost_usd: 0, duration_ms: 1, structured_output: { verdict: "PASS", findings: [] } } }));
     await claudeAgents({ runner, model: "sonnet", version: "x" }).qa(input());
-    expect(calls[0]!.args).not.toContain("--max-budget-usd");
+    expect(opt(calls[0]!.args, "--max-budget-usd")).toBe(String(LIMITS.qa.usd));
     expect(Number(opt(calls[0]!.args, "--max-turns"))).toBeGreaterThan(0);
   });
 
@@ -85,7 +85,7 @@ describe("Claude Code adapter (fake runner, no CLI call)", () => {
       expect(opt(args, "--permission-prompts")).toBe("none");
       expect(opt(args, "--model")).toBe("sonnet");
       expect(Number(opt(args, "--max-turns"))).toBeGreaterThan(0);
-      expect(args).not.toContain("--max-budget-usd");
+      expect(Number(opt(args, "--max-budget-usd"))).toBeGreaterThan(0);
       expect(() => JSON.parse(opt(args, "--json-schema")!)).not.toThrow();
       expect(args.join(" ")).not.toMatch(/dangerously|bypassPermissions|--bare|\bauto\b|Bash|PowerShell|WebFetch|WebSearch/);
     }
@@ -333,8 +333,8 @@ describe("the terminal's defaults (pesanan A1, A3)", () => {
     expect(cliModel({ model: "sonnet" })).toBe("sonnet");
   });
   test("the Software Engineer gets 40 turns and 20 minutes a call (PRD 0.98 section 7); the others keep theirs", () => {
-    expect(LIMITS.builder).toEqual({ turns: 40, minutes: 20 });
-    expect(LIMITS.planner).toEqual({ turns: 30, minutes: 10 });
-    expect(LIMITS.qa).toEqual({ turns: 20, minutes: 10 });
+    expect(LIMITS.builder).toMatchObject({ turns: 40, minutes: 20 });
+    expect(LIMITS.planner).toMatchObject({ turns: 30, minutes: 10 });
+    expect(LIMITS.qa).toMatchObject({ turns: 20, minutes: 10 });
   });
 });

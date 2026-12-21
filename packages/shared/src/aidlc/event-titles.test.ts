@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_TITLES, parseTitle, type EventTitleKey } from "./event-titles";
 import {
-  answerQuestion, askQuestion, buildReady, ciResult, costOverCap, decideG1, decideG2, decideParked, effectApplied, effectRefused, gateFailed, gateTimeout,
+  answerQuestion, askQuestion, buildReady, ciResult, costOverCap, decideG1, decideG2, decideParked, effectApplied, effectRefused, gateFailed, gateTimeout, stepCostStopped,
   humanReview, intakeDone, kill, lockedTestsNamed, newRun, planReady, POLICY, qaResult, rerouteToFull, stepInterrupted, stepRetried, systemStop, triaged,
   upgradeToFull, withBaseline, withReviewSha, type RunState, type Viewer,
   CONDITIONAL_AGENTS, designReady, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
@@ -71,6 +71,7 @@ function flows(): RunState[] {
   w(costOverCap(buildReady(building(), T, { cost: 1.5, ms: 1 }), 1, T));
   for (const c of ["repoMissing", "liveOff", "killSwitch"] as const) w(systemStop(building(), c, "The worker cannot go on.", T));
   w(gateFailed(building(), "A locked test changed.", T, M, "Builder"));
+  w(stepCostStopped(building(), T, M, "Builder", 3));
   w(stepRetried(building(), T, 0.2, 1));
   w(stepInterrupted(building(), T, "Builder", 1));
   // light path: rerouted by the Orchestrator, moved up by an Owner

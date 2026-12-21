@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node
 import path from "node:path";
 import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
 import { SEVERITIES, type Agent, type Question, type Severity } from "@starterkit/shared/aidlc/run";
-import type { AgentInput, Agents, Finding, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
+import { StepCostLimit, type AgentInput, type Agents, type Finding, type QaOut, type SecurityFinding, type SecurityOut, type WorkOut } from "./agents";
 import { scrubbedEnv, sh, type Ran } from "./proc";
 import { DIFF_FILE, SCREENS_DIR, SYSTEM, taskPrompt, type PromptRole } from "./prompts";
 import { parseQa, QA_SCHEMA } from "./qa-schema";
@@ -16,7 +16,9 @@ import { parseQa, QA_SCHEMA } from "./qa-schema";
  * - `--permission-mode dontAsk` + `--permission-prompts none`: anything that would ask is denied; nobody answers.
  * - `--tools`: file tools only. No agent runs a command: CI runs the tests, in its own environment.
  * - `--json-schema`: the answer arrives in `structured_output`; absent when the run ends without one (docs).
- * - `--max-turns` and a wall-clock timeout. No `--max-budget-usd` (PRD 0.64): the run's cost cap only warns.
+ * - `--max-turns`, a wall-clock timeout and `--max-budget-usd` per call (PRD 0.98 section 7, pesanan A4): a call that reaches
+ *   its dollar limit ends there and the run parks (`stepCostLimit`). That guards one step. The run's own cost cap is another
+ *   thing and only warns: past it the run goes on (PRD 0.64).
  * Never `--bare` (it ignores a subscription sign-in), `--dangerously-skip-permissions` or the auto mode.
  */
 export type Runner = (args: string[], cwd: string, timeoutMs: number, onLine?: (line: string) => void) => Promise<Ran>;
@@ -44,16 +46,16 @@ const ACTOR: Record<Role, Agent> = {
   planner: "Planner", builder: "Builder", qa: "QA", architect: "Architect", designer: "Designer", security: "Security",
 };
 /**
- * Per agent run. [TBD] in the PRD (§7); conservative starting values, recorded in the engine notebook. No call carries a
- * dollar limit (PRD 0.64, decision 20 revised): the run's cost cap only warns, and turns and minutes bound each call.
+ * Per agent call (PRD 0.98 section 7): turns, minutes and dollars. `usd` is the step's own guard (pesanan A4): $3 for the
+ * Software Engineer, $1 for the System Analyst and the QA Engineer, $0.50 for the others.
  */
-export const LIMITS: Record<Role, { turns: number; minutes: number }> = {
-  planner: { turns: 30, minutes: 10 },
-  builder: { turns: 40, minutes: 20 }, // PRD 0.98 section 7 (pesanan A3): from 15 minutes
-  qa: { turns: 20, minutes: 10 },
-  architect: { turns: 20, minutes: 8 },
-  designer: { turns: 20, minutes: 8 },
-  security: { turns: 20, minutes: 8 },
+export const LIMITS: Record<Role, { turns: number; minutes: number; usd: number }> = {
+  planner: { turns: 30, minutes: 10, usd: 1 },
+  builder: { turns: 40, minutes: 20, usd: 3 }, // PRD 0.98 section 7 (pesanan A3): from 15 minutes
+  qa: { turns: 20, minutes: 10, usd: 1 },
+  architect: { turns: 20, minutes: 8, usd: 0.5 },
+  designer: { turns: 20, minutes: 8, usd: 0.5 },
+  security: { turns: 20, minutes: 8, usd: 0.5 },
 };
 const TOOLS: Record<Role, string> = {
   planner: "Read,Glob,Grep,Write,Edit", builder: "Read,Glob,Grep,Write,Edit", qa: "Read,Glob,Grep",
@@ -260,7 +262,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
       "--append-system-prompt", SYSTEM[role],
       ...(o.onActivity ? ["--output-format", "stream-json", "--verbose"] : ["--output-format", "json"]), "--json-schema", JSON.stringify(schema),
       "--model", o.model, "--effort", effort,
-      ...(o.noLimits ? [] : ["--max-turns", String(l.turns)]),
+      ...(o.noLimits ? [] : ["--max-turns", String(l.turns), "--max-budget-usd", String(l.usd)]),
       "--tools", TOOLS[role], "--allowedTools", TOOLS[role],
       "--permission-mode", "dontAsk", "--permission-prompts", "none",
       "--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence",
@@ -275,6 +277,8 @@ export function claudeAgents(o: ClaudeOptions): Agents {
       if (shotDir) rmSync(shotDir, { recursive: true, force: true });
     }
     const j = parseOut(r);
+    // The CLI ended the call at its dollar limit: not an answer to judge, the step stops with what it cost.
+    if (!o.noLimits && j?.subtype === "error_max_budget_usd") throw new StepCostLimit({ cost: num(j.total_cost_usd), ms: num(j.duration_ms) || r.ms }, l.usd);
     const message = typeof j?.result === "string" && j.result ? j.result : r.out.trim().slice(-500) || `exit ${r.exit}`;
     return { ok: r.exit === 0 && !!j && j.is_error !== true, cost: num(j?.total_cost_usd), ms: num(j?.duration_ms) || r.ms, structured: j?.structured_output, message, effort };
   }

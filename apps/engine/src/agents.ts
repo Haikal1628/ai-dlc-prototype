@@ -47,6 +47,17 @@ export interface Agents {
   security?(i: AgentInput): Promise<SecurityOut>;
 }
 /**
+ * An agent call that reached its own dollar limit (PRD 0.98 section 7, pesanan A4): the adapter throws it with what the
+ * call cost, and the engine parks the run with the cause `stepCostLimit` and that cost on the step's event.
+ */
+export class StepCostLimit extends Error {
+  constructor(readonly meter: { cost: number; ms: number }, readonly limitUsd: number) {
+    super(`This step reached its cost limit of $${limitUsd.toFixed(2)}.`);
+    this.name = "StepCostLimit";
+  }
+}
+
+/**
  * The method of each conditional role on `Agents`. Six agents since PRD 1.06 (pesanan A6): the Business Analyst's work is
  * the System Analyst's and the QA Automation Engineer is gone, so no engine can play them and no new run may name them.
  * Their ids stay in the shared contract, so an old run's log still reads.
