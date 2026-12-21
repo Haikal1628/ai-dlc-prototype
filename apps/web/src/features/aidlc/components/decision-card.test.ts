@@ -285,3 +285,31 @@ describe("Q21: Next decision on the card", () => {
     expect([...el.querySelectorAll("a")].find((x) => x.getAttribute("href") === "/aidlc/requests/b#decision")?.textContent).toContain("Keputusan berikutnya");
   });
 });
+
+describe("Q22: one consequence line under each decision button (PRD 12.4 G2 card, mockup run-rapi)", () => {
+  const lineOf = (el: HTMLElement, name: string) => {
+    const b = button(el, name);
+    const id = b.getAttribute("aria-describedby")?.split(" ").find((x) => el.querySelector(`[id="${x}"]`)?.hasAttribute("data-consequence"));
+    return id ? el.querySelector(`[id="${id}"]`)!.textContent : null;
+  };
+  it("G2: approve, send back with the send-backs left, reject; each line is the button's description", async () => {
+    const el = await mount(g2({ sendBacks: { used: 0, max: 2 } }));
+    expect(lineOf(el, "Approve and add to the app")).toBe("The change goes into the app.");
+    expect(lineOf(el, "Send back to fix")).toBe("The AI fixes what you name. 2 of 2 send-backs left.");
+    expect(lineOf(el, "Reject the work")).toBe("The request ends. Nothing goes into the app.");
+  });
+  it("G2 with no send-back left says what sending back does then", async () => {
+    const el = await mount(g2({ sendBacks: { used: 2, max: 2 } }));
+    expect(lineOf(el, "Send back to fix")).toBe("No send-backs left. Sending it back stops the work for a person to decide.");
+  });
+  it("G1: approve, ask for changes, reject", async () => {
+    const el = await mount(g1());
+    expect(lineOf(el, "Approve the plan")).toBe("The AI builds to this plan.");
+    expect(lineOf(el, "Ask for changes")).toBe("The plan is rewritten with your note, then you check it again.");
+    expect(lineOf(el, "Reject the request")).toBe("The request ends. Nothing is built.");
+  });
+  it("in the viewer's language", async () => {
+    const el = await mount(g2({ sendBacks: { used: 1, max: 2 } }), "id");
+    expect([...el.querySelectorAll("[data-consequence]")].map((x) => x.textContent)).toContain("AI memperbaiki yang Anda sebut. Sisa kirim balik 1 dari 2.");
+  });
+});

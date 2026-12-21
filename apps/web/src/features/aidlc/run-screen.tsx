@@ -248,7 +248,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {!gate && <RoomLine rooms={roomLeft(limits(run))} />}
       {gate && (
         <div id="decision" className="scroll-mt-24">
-          <DecisionCard variant={VARIANT[gate]} next={next} role={waits ? t.actor(waits) : undefined} request={run.text}
+          <DecisionCard variant={VARIANT[gate]} next={next} sendBacks={gate === "g2" ? limits(run).rework : undefined} role={waits ? t.actor(waits) : undefined} request={run.text}
             summary={gate === "answer" ? run.question?.text : undefined} options={gate === "answer" ? run.question?.options : undefined}
             bound={gate === "g1" ? run.baselineVersion ?? undefined : gate === "g2" ? run.reviewSha ?? undefined : undefined}
             cost={gate === "g2" && capUsd ? { usd: spent, capUsd } : undefined}

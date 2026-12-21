@@ -71,6 +71,8 @@ export type DecisionCardProps = {
   pending?: string | null;
   /** The last send's failure, kept in the card. */
   error?: string | null;
+  /** Q22: G2's send-backs so far and the limit (the rework counter), said under "Send back". */
+  sendBacks?: { used: number; max: number };
   /** Q21: the next decision waiting for the viewer (another run), for someone deciding one after another; none: no link. */
   next?: { href: string; title: string } | null;
   onDecide: (d: { choice: string; reason: string; followed: boolean }) => void;
@@ -118,7 +120,7 @@ function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommen
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { room, variant, role, request, summary, plan, change, checks, notes, details, cost, happened, pendingMerge = false, recommendation = null, bound, options, full = false, blocked = null, pending = null, error = null, next = null, onDecide } = p;
+  const { room, variant, role, request, summary, plan, change, checks, notes, details, cost, happened, pendingMerge = false, recommendation = null, bound, options, full = false, blocked = null, pending = null, error = null, next = null, sendBacks, onDecide } = p;
   const t = useT();
   const id = useId();
   const [text, setText] = useState("");
@@ -137,6 +139,13 @@ export function DecisionCard(p: DecisionCardProps) {
   const label = (c: Choice | null) => { const hit = choices.find(([x]) => x === c); return hit ? t(hit[1]) : null; };
   const reasonFor = (c: Choice | "answer") => blocked ?? (c === "reject" && !text.trim() ? t("decision.needReason") : c === "answer" && !text.trim() ? t("decision.needAnswer") : null);
 
+  // Q22: what each choice leads to, in one line; send back says the send-backs left (the rework counter, PRD 12.4).
+  const consequence = (c: Choice): string => {
+    if (c !== "rework") return t(`then.${variant}.${c}` as "then.g1.approve");
+    if (!sendBacks) return t("then.g2.rework");
+    const left = Math.max(0, sendBacks.max - sendBacks.used);
+    return left > 0 ? `${t("then.g2.rework")} ${t("then.sendBacksLeft", { left, max: sendBacks.max })}` : t("then.g2.reworkNone");
+  };
   const passed = checks?.filter((c) => c.ok).length ?? 0;
   const reasons = recommendation?.choice == null ? []
     : variant === "g2" ? (checks ?? []).filter((c) => c.ok).slice(0, 3).map((c) => t("rec.passed", { check: c.label }))
@@ -260,13 +269,22 @@ export function DecisionCard(p: DecisionCardProps) {
             title={t("parked.closeTitle")} description={t("parked.closeBody")} impact={[t("parked.closeImpact")]} actionLabel={t("choice.parked.close")}
             onConfirm={async () => { setClosing(false); send("close", ""); }} />
         )}
-        {(variant === "g1" || variant === "g2") && choices.map(([c, l]) => (
-          <BlockedButton key={c} variant={c === "reject" ? "caution" : c === recommended ? "default" : "secondary"} aria-pressed={NEEDS_NOTE.includes(c) ? picked === c : undefined}
-            data-help={c === "approve" ? "decide-approve" : c === "reject" ? "decide-reject" : c === "change" || c === "rework" ? "decide-changes" : undefined}
-            reason={blocked} pending={busy ? pending === c : undefined}
-            onClick={() => (NEEDS_NOTE.includes(c) ? setPicked(picked === c ? null : c) : send(c, ""))}>{t(l)}</BlockedButton>
-        ))}
       </div>
+      {/* Q22 (PRD 12.4, mockup run-rapi): equal columns, each button with one line under it saying what it leads to. */}
+      {(variant === "g1" || variant === "g2") && (
+        <div className="grid auto-cols-fr grid-flow-col gap-3">
+          {choices.map(([c, l]) => (
+            <div key={c} className="grid content-start justify-items-stretch gap-1.5">
+              <BlockedButton variant={c === "reject" ? "caution" : c === recommended ? "default" : "secondary"} aria-pressed={NEEDS_NOTE.includes(c) ? picked === c : undefined}
+                data-help={c === "approve" ? "decide-approve" : c === "reject" ? "decide-reject" : c === "change" || c === "rework" ? "decide-changes" : undefined}
+                aria-describedby={`${id}-then-${c}`} className="w-full" wrapClassName="w-full"
+                reason={blocked} pending={busy ? pending === c : undefined}
+                onClick={() => (NEEDS_NOTE.includes(c) ? setPicked(picked === c ? null : c) : send(c, ""))}>{t(l)}</BlockedButton>
+              <p id={`${id}-then-${c}`} data-consequence="" className="m-0 text-center text-caption text-fg-3">{consequence(c)}</p>
+            </div>
+          ))}
+        </div>
+      )}
 
       {picked && (variant === "g1" || variant === "g2") && (
         <div className="grid gap-3">
