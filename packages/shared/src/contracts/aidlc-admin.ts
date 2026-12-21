@@ -67,8 +67,10 @@ export const AdminSpendingDto = z.object({
   cvdLowerBound: z.boolean(),
   /** Spent in the range on requests rejected or stopped. */
   wastedUsd: z.number(),
-  /** A step's cost was lost on some run: the sums are lower bounds. */
+  /** A step's cost was lost in the range: the range's sums are lower bounds. */
   costLowerBound: z.boolean(),
+  /** A step's cost was lost today: today's sum is a lower bound. */
+  todayLowerBound: z.boolean(),
   /** One entry per day of the range, oldest first; `day` is the day's date (YYYY-MM-DD, Asia/Jakarta). */
   days: z.array(z.object({ day: z.string(), usd: z.number(), over: z.boolean() })),
 });

@@ -35,6 +35,13 @@ export const costBetween = (r: Pick<RunState, "log">, from: number, to: number):
   r.log.reduce((n, e) => n + (e.at >= from && e.at < to ? e.cost ?? 0 : 0), 0);
 
 /**
+ * Whether a step's cost was lost between two moments: the engine logs "Step interrupted, cost unknown" when it was
+ * (`run.ts`, the title `metrics.ts` reads), so a sum over that time is a lower bound.
+ */
+export const lostBetween = (r: Pick<RunState, "log">, from: number, to: number): boolean =>
+  r.log.some((e) => e.title === "Step interrupted, cost unknown" && e.at >= from && e.at < to);
+
+/**
  * Spend per Asia/Jakarta day, from the day that holds `from` to the day that holds `now`, oldest first. `day` is the day's
  * start (epoch ms); a day past `limitUsd` is `over` (at the limit is not over, as `dayStatus`).
  */

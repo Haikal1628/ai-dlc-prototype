@@ -1716,7 +1716,7 @@ export const en = {
   "admin.spend.perDay": "Spending per day",
   "admin.spend.perDayNote": "Dashed line: the {usd} daily limit",
   "admin.spend.noSpend": "Nothing was spent in this range",
-  "admin.spend.noSpendText": "Spending appears here once the AI works on a request. Try a longer time range.",
+  "admin.spend.noSpendText": "Spending appears here once the AI works on a request.",
   "admin.spend.within": "Within the limit",
   "admin.spend.past": "Past the limit",
   "admin.spend.limitLine": "{usd} limit",

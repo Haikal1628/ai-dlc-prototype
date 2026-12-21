@@ -23,7 +23,8 @@ type Props = {
    * Every bar carries the 45° stripe texture (spec §6.3). `striped` = secondary / partial series: the same hue's soft
    * tint (35 %), still striped.
    * `tone: "down"` = a failure count: Down mark colour instead of a palette slot; `tone: "neutral"` = a count that is
-   * neither success nor failure (still waiting): the neutral mark.
+   * neither success nor failure (still waiting): the neutral mark; `tone: "degraded"` = a value past a warning line
+   * (spend past its limit): the Degraded mark.
    */
   label: string; categories: string[]; series: { label: string; values: (number | null)[]; slot?: number; striped?: boolean; tone?: SeriesTone }[];
   stacked?: boolean; format: (v: number) => string; height?: number;

@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { KIND_SOURCES, RESULTS_RANGE_DAYS, RESULTS_RUN_CAP, type ResultsKind } from "@starterkit/shared/aidlc/admin-results";
-import { costBetween, spendOutcome, spendPerDay, triesOf, WASTED_OUTCOMES, type SpendOutcome } from "@starterkit/shared/aidlc/admin-spending";
+import { costBetween, lostBetween, spendOutcome, spendPerDay, triesOf, WASTED_OUTCOMES, type SpendOutcome } from "@starterkit/shared/aidlc/admin-spending";
 import { capsOf, cents, dayLimitUsd, jakartaDayStart } from "@starterkit/shared/aidlc/caps";
 import { STATUS_STAGES } from "@starterkit/shared/aidlc/lists";
 import { computeMetrics } from "@starterkit/shared/aidlc/metrics";
@@ -43,7 +43,7 @@ export async function adminSpending(ctx: Ctx, q: AdminSpendingQuery, now = Date.
     if (q.projectId) throw notFound("AI-DLC project");
     return {
       range: q.range, from: new Date(from).toISOString(), kind: q.kind ?? "practice", kinds: { live: 0, practice: 0 }, capped: false, cap: RESULTS_RUN_CAP,
-      projects: [], limitUsd: 0, todayUsd: 0, periodUsd: 0, previousUsd: 0, cvd: null, cvdLowerBound: false, wastedUsd: 0, costLowerBound: false,
+      projects: [], limitUsd: 0, todayUsd: 0, periodUsd: 0, previousUsd: 0, cvd: null, cvdLowerBound: false, wastedUsd: 0, costLowerBound: false, todayLowerBound: false,
       days: spendPerDay([], from, now, 0).map((d) => ({ day: appDate(d.day), usd: 0, over: false })),
     };
   }
@@ -69,8 +69,8 @@ export async function adminSpending(ctx: Ctx, q: AdminSpendingQuery, now = Date.
       // The days before, up to the same hour, so a part of today is never set against a whole day.
       previousUsd: spent(before, now + 1 - RESULTS_RANGE_DAYS[q.range] * DAY),
       cvd: total.cvd, cvdLowerBound: total.costLowerBound, wastedUsd: spent(from, now + 1, (o) => WASTED_OUTCOMES.includes(o)),
-      // Only a run that spent in the range makes its sums lower bounds.
-      costLowerBound: runs.some((x) => x.run.costLowerBound && costBetween(x.run, from, now + 1) > 0),
+      costLowerBound: runs.some((x) => lostBetween(x.run, from, now + 1)),
+      todayLowerBound: runs.some((x) => lostBetween(x.run, jakartaDayStart(now), now + 1)),
       days: spendPerDay(runs.map((x) => x.run), from, now, limitUsd).map((d) => ({ day: appDate(d.day), usd: d.usd, over: d.over })),
     };
   });

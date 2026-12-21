@@ -97,6 +97,9 @@
     "costLowerBound": {
       "type": "boolean"
     },
+    "todayLowerBound": {
+      "type": "boolean"
+    },
     "days": {
       "type": "array",
       "items": {
@@ -137,6 +140,7 @@
     "cvdLowerBound",
     "wastedUsd",
     "costLowerBound",
+    "todayLowerBound",
     "days"
   ],
   "additionalProperties": false

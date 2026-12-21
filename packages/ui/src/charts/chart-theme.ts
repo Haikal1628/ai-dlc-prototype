@@ -7,9 +7,11 @@ const SERIES_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "va
 export const OTHER_COLOR = "var(--fg-3)";
 /** A failure-count series (failures next to successes) wears the Down mark instead of a palette slot. */
 export const DOWN_COLOR = "var(--down-mark)";
+/** A value past a warning line (`tone: "degraded"`). */
 export const DEGRADED_COLOR = "var(--degraded-mark)";
 /**
- * `down`: a failure count beside successes. `degraded`: a value past a warning line (spend past its limit). `neutral`: a count that is neither (what still waits beside matched and
+ * `down`: a failure count beside successes. `degraded`: a value past a warning line (spend past its limit).
+ * `neutral`: a count that is neither (what still waits beside matched and
  * failed): the neutral mark, so the palette slots stay with the outcomes.
  */
 export type SeriesTone = "down" | "degraded" | "neutral";

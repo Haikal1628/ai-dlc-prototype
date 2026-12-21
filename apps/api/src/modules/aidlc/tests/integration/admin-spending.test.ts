@@ -17,13 +17,16 @@ let shop: string, tasks: string;
 const today = () => jakartaDayStart(Date.now());
 
 /** One run whose log spends `costs` ([ms, usd]); `updatedAt` is its last cost. */
-async function run(i: { projectId: string; spaceId?: string; number: number; title?: string; stage?: string; source?: "live" | "simulation" | "recorded"; costs: [number, number][]; reworks?: number; replans?: number; lowerBound?: boolean }) {
-  const log = i.costs.map(([at, cost]) => ({ actor: "Builder", title: "Code and self-tests pushed", text: "", at, cost }));
-  const last = Math.max(...i.costs.map(([at]) => at));
+async function run(i: { projectId: string; spaceId?: string; number: number; title?: string; stage?: string; source?: "live" | "simulation" | "recorded"; costs: [number, number][]; reworks?: number; replans?: number; lost?: number }) {
+  const log = [
+    ...i.costs.map(([at, cost]) => ({ actor: "Builder", title: "Code and self-tests pushed", text: "", at, cost })),
+    ...(i.lost === undefined ? [] : [{ actor: "Orchestrator", title: "Step interrupted, cost unknown", text: "", at: i.lost }]),
+  ];
+  const last = Math.max(...log.map((e) => e.at));
   await db.insert(aidlcRuns).values({
     id: Bun.randomUUIDv7(), spaceId: i.spaceId ?? f.spaceId, projectId: i.projectId, number: i.number, title: i.title ?? `Request ${i.number}`, requester: f.ids.rina,
     stage: i.stage ?? "merged", source: i.source ?? "simulation", seq: log.length,
-    record: { run: { log, costLowerBound: i.lowerBound ?? false, totals: { ci: 0, reworks: i.reworks ?? 0, replans: i.replans ?? 0 } } },
+    record: { run: { log, costLowerBound: i.lost !== undefined, totals: { ci: 0, reworks: i.reworks ?? 0, replans: i.replans ?? 0 } } },
     createdAt: new Date(last), updatedAt: new Date(last),
   });
 }
@@ -84,20 +87,21 @@ describe("the summary", () => {
   });
   it("sets the range against the days before up to the same hour, so part of today never meets a whole day", async () => {
     const back = Date.now() - 30 * DAY;
-    await run({ projectId: shop, number: 1, costs: [[back - 1000, 1]] });
-    await run({ projectId: shop, number: 2, costs: [[back + 1000, 7]] });
+    await run({ projectId: shop, number: 1, costs: [[back - 600_000, 1]] });
+    await run({ projectId: shop, number: 2, costs: [[back + 600_000, 7]] });
     await run({ projectId: shop, number: 3, costs: [[Date.now() - 1000, 0.5]] });
     const d = (await (await call("GET", `${URL}?kind=practice`, { token: admin })).json()) as AdminSpendingDto;
     expect(d.previousUsd).toBe(1);
   });
-  it("a lost step's cost makes the sums lower bounds only when that run spent in the range", async () => {
+  it("a step's cost lost in the range makes the range's sums lower bounds; lost today, today's too", async () => {
     const t = today();
-    await run({ projectId: shop, number: 1, lowerBound: true, costs: [[t - 40 * DAY, 1]] });
-    await run({ projectId: shop, number: 2, costs: [[t + 1, 1]] });
+    await run({ projectId: shop, number: 1, lost: t - 40 * DAY, costs: [[t + 1, 1]] });
     const read = async () => (await (await call("GET", `${URL}?kind=practice`, { token: admin })).json()) as AdminSpendingDto;
-    expect((await read()).costLowerBound).toBe(false);
-    await run({ projectId: shop, number: 3, lowerBound: true, costs: [[t + 2, 1]] });
-    expect((await read()).costLowerBound).toBe(true);
+    expect([(await read()).costLowerBound, (await read()).todayLowerBound]).toEqual([false, false]);
+    await run({ projectId: shop, number: 2, lost: t - 3 * DAY, costs: [[t - 4 * DAY, 1]] });
+    expect([(await read()).costLowerBound, (await read()).todayLowerBound]).toEqual([true, false]);
+    await run({ projectId: shop, number: 3, lost: t + 2, costs: [[t + 1, 1]] });
+    expect((await read()).todayLowerBound).toBe(true);
     const page = (await (await call("GET", `${LIST}?kind=practice&q=%233`, { token: admin })).json()) as AdminSpendRequestPage;
     expect(page.items.map((x) => [x.number, x.costLowerBound])).toEqual([[3, true]]);
   });

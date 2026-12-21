@@ -26,7 +26,7 @@ export function spendCards(t: T, d: AdminSpendingDto, oneProject: boolean): Spen
   const days = RESULTS_RANGE_DAYS[d.range];
   return [
     {
-      key: "today", label: t("admin.spend.today"), value: usd(t, d.todayUsd, lb), unit: t("admin.spend.ofLimit", { usd: usdText(d.limitUsd) }),
+      key: "today", label: t("admin.spend.today"), value: usd(t, d.todayUsd, d.todayLowerBound), unit: t("admin.spend.ofLimit", { usd: usdText(d.limitUsd) }),
       caption: t(oneProject ? "admin.spend.todayOne" : "admin.spend.todayAll", { usd: usdText(left) }),
       progress: d.limitUsd > 0 ? Math.min(1, d.todayUsd / d.limitUsd) : 0,
     },
