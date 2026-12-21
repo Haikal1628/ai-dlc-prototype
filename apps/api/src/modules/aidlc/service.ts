@@ -33,7 +33,7 @@ import { delegationsOf } from "./delegations";
 import { aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { PgRunStore } from "./store";
 import { requestArea } from "./parts";
-import { appAdminCaps, appAdminIds, projectSpaces } from "./app-admin";
+import { appAdminCaps, appAdminIds, memberFlags, projectSpaces, withAppAdmins } from "./app-admin";
 
 /** This repository's root: a target repository must lie outside it (`repoPathProblem`). */
 export const APP_ROOT = path.resolve(import.meta.dir, "../../../../..");
@@ -239,9 +239,9 @@ export async function people(tx: InTx, spaceId: string) {
   const admins = await appAdminIds(tx);
   if (admins.some((id) => !names.has(id))) for (const u of await tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, admins))) names.set(u.id, u.name);
   // The roles lent in away periods (PRD 4.4) decide like the lender's; rolesAt bounds them by period and membership.
-  const base = projectFrom([...roles].map(([userId, keys]) => ({ userId, roles: keys })));
-  const withAdmins = [...base.members.filter((m) => !admins.includes(m.person)), ...admins.map((id) => ({ person: id, roles: [...new Set([...(base.members.find((m) => m.person === id)?.roles ?? []), "Admin" as const])] }))];
-  const project = { ...base, members: withAdmins, delegations: await delegationsOf(tx, spaceId) };
+  const flags = await memberFlags(tx, [spaceId]);
+  const base = withAppAdmins(projectFrom([...roles].map(([userId, keys]) => ({ userId, roles: keys, ...flags.get(`${spaceId}:${userId}`) }))), admins);
+  const project = { ...base, delegations: await delegationsOf(tx, spaceId) };
   /** The message with every member's id replaced by their name. */
   const words = (msg: string) => [...names].reduce((m, [id, name]) => m.replaceAll(id, name), msg);
   return { project, words, names };
@@ -324,7 +324,7 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody) {
   return inSpace(ctx, async (tx) => {
     const actor = await member(tx, ctx);
     const x = await projectRow(tx, ctx.space!.id, true);
-    if (x.killedAt) throw new ApiError("invalid_state", "The kill switch is on: no run starts in this project until the project Admin turns it off.");
+    if (x.killedAt) throw new ApiError("invalid_state", "The kill switch is on: no run starts in this project until a Product Owner or the Admin turns it off.");
     if (await orgKilled(tx)) throw new ApiError("invalid_state", ORG_KILLED);
     const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
@@ -438,7 +438,7 @@ export function moveToFull(ctx: Ctx, id: string, b: AidlcPathBody) {
 }
 
 /**
- * Import a recorded run (plan WB): the project Admin sends an engine log's events; `importLog` checks every line and
+ * Import a recorded run (plan WB): a Product Owner or the Admin sends an engine log's events; `importLog` checks every line and
  * derives the record from them. Stored read-only (source recorded), never queued for the worker; the log's sha256 kept
  * as an artifact, so the import can be matched to its file. A log whose stage is unknown is listed as stage "recorded".
  */
@@ -590,7 +590,7 @@ async function homeOnly(ctx: Ctx, q: AidlcHomeQuery) {
     ]);
     const partsOf = (id: string) => partRows.filter((x) => x.projectId === id)
       .map((x) => ({ id: x.key, name: x.name, active: partRuns.find((y) => y.projectId === id && y.area === x.key)?.n ?? 0 }));
-    const names = new Map([...killerRows.map((u) => [u.id, u.name] as const), ...members.map((m) => [m.userId, m.name] as const)]);
+    const names = new Map([...killerRows.map((u) => [u.id, u.name] as const), ...teamNames(members)]);
     const home: ListProject[] = listProjects(projects, members);
     const seen = new Set(open.map((x) => x.id));
     const runs: HomeRun[] = [...open, ...last.filter((x) => !seen.has(x.id))].map((x) => ({
@@ -607,16 +607,30 @@ async function homeOnly(ctx: Ctx, q: AidlcHomeQuery) {
 }
 
 type TeamRow = { spaceId: string; userId: string; role: string; name: string };
-/** The active members of the projects' spaces with their space roles and names (Home, Decisions). */
-const teamRows = (tx: InTx, projects: readonly Project[]): Promise<TeamRow[]> =>
-  tx.select({ spaceId: spaceMembers.spaceId, userId: spaceMembers.userId, role: spaceMembers.role, name: users.name }).from(spaceMembers)
-    .innerJoin(users, eq(users.id, spaceMembers.userId)).where(and(inArray(spaceMembers.spaceId, projects.map((x) => x.spaceId)), eq(users.isActive, true)));
+type TeamList = TeamRow[] & { flags: Awaited<ReturnType<typeof memberFlags>>; admins: { id: string; name: string }[] };
+/**
+ * The active members of the projects' spaces with their space roles and names (Home, Decisions), a Member's two
+ * permissions, and the app's Admins (Q17), who decide in every project without a row. The array is the members only.
+ */
+async function teamRows(tx: InTx, projects: readonly Project[]): Promise<TeamList> {
+  const spaceIds = projects.map((x) => x.spaceId);
+  const [rows, flags, adminIds] = await Promise.all([
+    tx.select({ spaceId: spaceMembers.spaceId, userId: spaceMembers.userId, role: spaceMembers.role, name: users.name }).from(spaceMembers)
+      .innerJoin(users, eq(users.id, spaceMembers.userId)).where(and(inArray(spaceMembers.spaceId, spaceIds), eq(users.isActive, true))),
+    memberFlags(tx, spaceIds),
+    appAdminIds(tx),
+  ]);
+  const admins = adminIds.length ? await tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, adminIds)) : [];
+  return Object.assign(rows, { flags, admins });
+}
+/** Every name the team rows know, the app's Admins included. */
+const teamNames = (t: TeamList) => [...t.admins.map((a) => [a.id, a.name] as const), ...t.map((m) => [m.userId, m.name] as const)];
 /** Each project with its team as the shared rules read it (PRD roles from the space roles), its caps, mode, kill and SLA. */
-function listProjects(projects: readonly Project[], members: readonly TeamRow[]): ListProject[] {
+function listProjects(projects: readonly Project[], members: TeamList): ListProject[] {
   return projects.map((x) => {
     const keys = new Map<string, string[]>();
     for (const m of members.filter((m) => m.spaceId === x.spaceId)) keys.set(m.userId, [...(keys.get(m.userId) ?? []), m.role]);
-    const project = projectFrom([...keys].map(([userId, roles]) => ({ userId, roles })));
+    const project = withAppAdmins(projectFrom([...keys].map(([userId, roles]) => ({ userId, roles, ...members.flags.get(`${x.spaceId}:${userId}`) }))), members.admins.map((a) => a.id));
     return { id: x.id, spaceId: x.spaceId, name: x.name, project, killed: Boolean(x.killedAt), caps: capsOf(x), live: x.live,
       kill: x.killedAt ? { at: iso(x.killedAt), by: x.killedBy, reason: x.killReason ?? "" } : null, slaHours: x.slaHours };
   });
@@ -705,7 +719,7 @@ async function whoDecides(tx: InTx, viewer: string, items: readonly { run: typeo
     teamRows(tx, projects),
     tx.select({ runId: d.runId, personId: d.personId }).from(d).where(inArray(d.runId, items.map((x) => x.run.id))).orderBy(desc(d.decidedAt), desc(d.seq)),
   ]);
-  const names = new Map(members.map((m) => [m.userId, m.name] as const));
+  const names = new Map(teamNames(members));
   const waits = decisionWaits({
     viewer, projects: listProjects(projects, members), names, now: Date.now(),
     runs: items.map(({ run: x }) => ({ id: x.id, projectId: x.projectId, source: x.source as RunSource, updatedAt: x.updatedAt.getTime(), run: (x.record as RunRecord).run })),
@@ -748,7 +762,7 @@ export async function decisionPage(ctx: Ctx, q: AidlcDecisionListQuery): Promise
       teamRows(tx, projects),
       tx.select({ gate: d.gate, n: count() }).from(d).innerJoin(r, eq(r.id, d.runId)).where(decided).groupBy(d.gate),
     ]);
-    const names = new Map(members.map((m) => [m.userId, m.name] as const));
+    const names = new Map(teamNames(members));
     const waits = decisionWaits({
       viewer: ctx.user.id, projects: listProjects(projects, members), names, now,
       runs: open.map((x) => ({ id: x.id, projectId: x.projectId, source: x.source as RunSource, updatedAt: x.updatedAt.getTime(), run: (x.record as RunRecord).run })),

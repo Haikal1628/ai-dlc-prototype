@@ -43,20 +43,30 @@ describe("listRun", () => {
 });
 
 describe("decisionWaits (Decisions: Waiting for me, Waiting for others)", () => {
+  it("Q17: the pool names the request's own people; the app's Admins, who may decide in every project, only when no one else may", () => {
+    const admins: Project = { members: [...team.members, { person: "zed", roles: ["Admin"] }], delegations: [] };
+    const names2 = new Map([...names, ["zed", "Zed"]]);
+    const one = decisionWaits({ viewer: "rina", projects: [p("a", { project: admins })], runs: [row("a", verified(2, T - H))], names: names2, now: T });
+    expect(one.mine[0]!.pool).toEqual(["Owen"]);
+    const alone: Project = { members: [{ person: "rina", roles: ["Member"] }, { person: "ana", roles: ["Admin"] }, { person: "zed", roles: ["Admin"] }], delegations: [] };
+    const two = decisionWaits({ viewer: "rina", projects: [p("a", { project: alone })], runs: [row("a", verified(2, T - H))], names: names2, now: T });
+    expect(two.mine[0]!.pool).toEqual(["Ana", "Zed"]);
+  });
+
   const runs = [row("a", atG1(1, T - 5 * H)), row("a", verified(2, T - 3 * H)), row("a", verified(3, T - 9 * H)), row("a", parked(4, T - H))];
 
   it("waiting for me: the same decisions as Home's, blocker first then the nearest deadline; who else may take it, by name", () => {
     // PRD 0.78: rina requested every run, so she decides them; owen (Product Owner) and ana (Admin) may too.
     const w = decisionWaits({ viewer: "rina", projects: [p("a")], runs, names, now: T });
     expect(w.mine.map((x) => [x.number, x.kind, x.blocker])).toEqual([[3, "g2", false], [1, "g1", false], [2, "g2", false]]);
-    expect(w.mine[0]).toMatchObject({ projectName: "Project a", role: "Approver", pool: ["Owen", "Ana"], waitingMs: 9 * H, dueAt: T - 9 * H + 24 * H });
+    expect(w.mine[0]).toMatchObject({ projectName: "Project a", role: "Approver", pool: ["Owen"], waitingMs: 9 * H, dueAt: T - 9 * H + 24 * H });
     expect(decisionWaits({ viewer: "dimas", projects: [p("a")], runs, names, now: T }).mine.map((x) => [x.number, x.kind, x.blocker])).toEqual([[4, "parked", true]]);
   });
 
   it("waiting for others: what the viewer can see but may not take now, with who may take it", () => {
     const w = decisionWaits({ viewer: "dimas", projects: [p("a")], runs, names, now: T });
     // dimas, a Member, takes no one else's request: each is someone else's, with the requester first in its pool.
-    const all = ["Rina", "Owen", "Ana"];
+    const all = ["Rina", "Owen"]; // Ana is the app Admin: named only when no one else may (Q17)
     expect(w.others.map((x) => [x.number, x.kind, x.role, x.pool])).toEqual([[3, "g2", "Approver", all], [1, "g1", "Owner", all], [2, "g2", "Approver", all]]);
     const rina = decisionWaits({ viewer: "rina", projects: [p("a")], runs, names, now: T });
     expect(rina.others.map((x) => x.number)).toEqual([4]);
@@ -64,7 +74,7 @@ describe("decisionWaits (Decisions: Waiting for me, Waiting for others)", () => 
 
   it("the deadline is when the wait began plus the project's SLA hours; recorded runs are never a decision", () => {
     const w = decisionWaits({ viewer: "owen", projects: [p("a", { slaHours: 8 } as Partial<HomeProject>)], runs: [...runs, row("a", atG1(9, T), { source: "recorded" })], names, now: T });
-    expect(w.mine.map((x) => [x.number, x.dueAt])).toEqual([[3, T - 9 * H + 8 * H], [1, T - 5 * H + 8 * H], [2, T - 3 * H + 8 * H]]);
+    expect(w.mine.map((x) => [x.number, x.dueAt])).toEqual([[4, T - H + 8 * H], [3, T - 9 * H + 8 * H], [1, T - 5 * H + 8 * H], [2, T - 3 * H + 8 * H]]);
   });
 
   it("a row carries the run without its log, for the sentence of what it is about", () => {

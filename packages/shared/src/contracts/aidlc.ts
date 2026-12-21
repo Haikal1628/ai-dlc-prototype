@@ -213,7 +213,8 @@ export const AidlcHomeDto = z.object({
     budget: z.union([z.object({ shown: z.literal(true), limitUsd: z.number(), spentTodayUsd: z.number(), over: z.boolean(), note: z.string() }), z.object({ shown: z.literal(false), reason: z.string() })]),
   }),
   projects: z.array(z.object({
-    id: z.uuid(), spaceId: z.uuid(), name: z.string(), roles: z.array(z.string()), running: z.int(), waiting: z.int(), killed: z.boolean(),
+    // Q17: whether the viewer may send a request here now (the server's rule, a Member's "Can send requests" included).
+    id: z.uuid(), spaceId: z.uuid(), name: z.string(), roles: z.array(z.string()), canRequest: z.boolean(), running: z.int(), waiting: z.int(), killed: z.boolean(),
     /** The top bar (PRD 12.4): real agents or practice data, who turned the kill switch on, when and why (null while off; the reason feeds the thin stop line, PRD 0.84). */
     live: z.boolean(), kill: z.object({ at: z.string(), byName: z.string().nullable(), reason: z.string() }).nullable(),
     idle: z.boolean(), overDayCap: z.boolean(),
@@ -323,12 +324,25 @@ const projectRole = z.enum(["Requester", "Owner", "Approver", "Admin", "Observer
 export const AidlcAwayBody = z.strictObject({
   start: z.iso.datetime({ offset: true }),
   end: z.iso.datetime({ offset: true }),
-  delegations: z.array(z.strictObject({ role: projectRole, to: z.uuid() })).max(5).default([]),
+  // Q17: a project has two roles to lend; the old five are only read on old records.
+  delegations: z.array(z.strictObject({ role: z.enum(["Owner", "Member"]), to: z.uuid() })).max(5).default([]),
 });
 export type AidlcAwayBody = z.infer<typeof AidlcAwayBody>;
 /** The away periods not over yet (current and coming), for the Members tab. */
 export const AidlcAwayListQuery = ListQuery.extend({ sort: sortParam(["start"]) });
 export type AidlcAwayListQuery = z.infer<typeof AidlcAwayListQuery>;
+
+/**
+ * Q17 (PRD 1.18): a Member's two permissions, set by the project's Product Owner or the app's Admin. A body names one or
+ * both; the answer has both. No row means both on.
+ */
+export const AidlcMemberPermissionsBody = z.strictObject({ canRequest: z.boolean().optional(), canApproveOwn: z.boolean().optional() })
+  .refine((b) => b.canRequest !== undefined || b.canApproveOwn !== undefined, { message: "Name canRequest, canApproveOwn or both." });
+export type AidlcMemberPermissionsBody = z.infer<typeof AidlcMemberPermissionsBody>;
+export const AidlcMemberPermissionsDto = z.object({ userId: z.uuid(), name: z.string(), canRequest: z.boolean(), canApproveOwn: z.boolean() });
+export type AidlcMemberPermissionsDto = z.infer<typeof AidlcMemberPermissionsDto>;
+export const AidlcMemberPermissionsListQuery = ListQuery.extend({ sort: sortParam(["name"]) });
+export type AidlcMemberPermissionsListQuery = z.infer<typeof AidlcMemberPermissionsListQuery>;
 export const AidlcAwayDto = z.object({
   id: z.uuid(), userId: z.uuid(), name: z.string(), start: z.string(), end: z.string(), endedEarlyAt: z.string().nullable(),
   delegations: z.array(z.object({ role: projectRole, to: z.uuid(), toName: z.string() })),

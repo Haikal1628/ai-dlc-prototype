@@ -33,10 +33,12 @@ export type Step = "plan" | "planCheck" | "build" | "checks" | "finalCheck";
 /** The steps a request takes: the full path writes and checks a plan first (G1); both end at the final check (G2). */
 export const steps = (path: Triage["path"]): Step[] => (path === "full" ? ["plan", "planCheck", "build", "checks", "finalCheck"] : ["build", "checks", "finalCheck"]);
 
-/** Product Owners check the plan (full path only), Tech Leads (Approvers) the finished work; the requester decides neither. */
+/** Who may decide a request besides its requester (Q17): the project's other Product Owners, at both checks. */
 export function deciders(members: readonly { userId: string; name: string; roles: readonly string[] }[], viewer: string, path: Triage["path"]) {
   const holding = (role: string) => members.filter((m) => m.userId !== viewer && projectRolesOf(m.roles).includes(role as never)).map((m) => m.name);
-  return { plan: path === "full" ? holding("Owner") : [], final: holding("Approver") };
+  // Q17: the requester decides their own request; the project's Product Owners may decide it too (and must, when the
+  // requester can't approve their own). The app's Admins may as well, but are not named.
+  return { plan: path === "full" ? holding("Owner") : [], final: holding("Owner") };
 }
 
 /** The project the page shows, else the top bar's pick, else the viewer's only one; null leaves the field to fill. */
@@ -45,5 +47,4 @@ export function defaultProject(allowed: readonly string[], page: string | null, 
   return allowed.length === 1 ? allowed[0]! : null;
 }
 
-/** Who may send a request to a project (the API's rule, 0009e51, PRD 4.3): its Requester, Product Owner or Admin. */
-export const canRequest = (roles: readonly string[]) => roles.includes("Requester") || roles.includes("Owner") || roles.includes("Admin");
+

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { projectProblem, viewerCode, type Project } from "./members";
-import { buildReady, ciResult, intakeDone, newRun, planReady, qaResult, triaged } from "./run";
+import { buildReady, ciResult, decideG1, effectApplied, intakeDone, newRun, planReady, qaResult, triaged, waitingOn, withBaseline } from "./run";
 
 /**
  * Q17, the three final roles (PRD 4.3, decision 31 revised, approval rule 1.09): Admin (the app's, given to the rules by
@@ -50,6 +50,16 @@ describe("Q17: Admin, Product Owner, Member", () => {
       expect(viewerCode(team, p, "g1", atG1("Rina"), T)).not.toHaveProperty("code");
       expect(viewerCode(team, p, "g2", atG2("Rina"), T)).not.toHaveProperty("code");
     }
+  });
+  it("a run parked for the old Approver seat (the CI limit) is decided by the Product Owner and the app Admin, not a Member", () => {
+    let r = decideG1(withBaseline(atG1("Rina"), "a".repeat(64)), { person: "Owen", role: "Owner" }, "approve", "", T)!;
+    r = effectApplied(r, { kind: "lock", sha: "d".repeat(40) }, T);
+    r = ciResult(buildReady(r, T, { cost: 0, ms: 1 }), false, T, 1);
+    r = ciResult(buildReady(r, T, { cost: 0, ms: 1 }), false, T, 1);
+    expect([r.stage, waitingOn(r)]).toEqual(["parked", "Approver"]);
+    expect(viewerCode(team, "Owen", "parked", r, T)).not.toHaveProperty("code");
+    expect(viewerCode(team, "Ana", "parked", r, T)).not.toHaveProperty("code");
+    expect(viewerCode(team, "Dimas", "parked", r, T)).toMatchObject({ code: "needsRole" });
   });
   it("someone with no role in the project decides nothing (FR-UI-03: a Superadmin without a project role included)", () => {
     expect(viewerCode(team, "Root", "g1", atG1("Rina"), T)).toEqual({ code: "notMember" });

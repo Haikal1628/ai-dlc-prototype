@@ -234,7 +234,7 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   if (run.source === "recorded") return skip("A recorded run is read-only.");
   if (ENDED.includes(run.stage)) return skip("The run has ended.");
   const store = new PgRunStore<CiRun, QaOut>({ spaceId, projectId: project.id, on });
-  // A run that could still move never sits silently (design ruling on WB 5, principle 11): it parks for the project Admin.
+  // A run that could still move never sits silently (design ruling on WB 5, principle 11): it parks for the Product Owner and the Admin.
   const stop = async (cause: SystemStop, why: string): Promise<Advanced> => {
     const rec = await store.load(run.number);
     const parked = rec && systemStop(rec.run, cause, why, now());

@@ -1,4 +1,4 @@
-import { decider, GATE, type HomeProject, type HomeRun } from "./home";
+import { decider, GATE, poolOf, type HomeProject, type HomeRun } from "./home";
 import { waitingOn, type Decision, type RunState, type Stage } from "./run";
 
 /**
@@ -60,7 +60,7 @@ export function decisionWaits(i: { viewer: string; projects: readonly ListProjec
     const on = waitingOn(x.run);
     if (gate === "parked" && !on) continue;
     const v = decider(p.project, i.viewer, x.run, gate, i.now);
-    const pool = p.project.members.filter((m) => m.person !== i.viewer && decider(p.project, m.person, x.run, gate, i.now)).map((m) => i.names.get(m.person) ?? m.person);
+    const pool = poolOf(p.project, i.viewer, x.run, gate, i.now, i.names);
     const w: DecisionWait = {
       runId: x.id, projectId: p.id, projectName: p.name, spaceId: p.spaceId, number: x.run.id, title: x.run.title, kind: gate,
       role: v ? v.role : (on ?? ""), blocker: gate === "parked" || gate === "answer", pool,

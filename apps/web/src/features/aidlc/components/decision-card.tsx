@@ -33,7 +33,7 @@ export type DecisionCheck = { label: string; ok: boolean };
 
 export type DecisionCardProps = {
   variant: DecisionVariant;
-  /** The viewer's job name for the eyebrow ("Your decision · as Tech Lead"). */
+  /** The viewer's job name for the eyebrow ("Your decision · as Product Owner"). */
   role?: string;
   /** The request, in the meta line under the title. */
   request: ReactNode;

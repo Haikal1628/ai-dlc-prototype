@@ -79,9 +79,10 @@ describe("GET /v1/aidlc/requests", () => {
     const rows = await json(await get("/v1/aidlc/requests?tab=all", f.token.dimas));
     const row = (n: number) => rows.items.find((x: { number: number }) => x.number === n);
     const detail = async (n: number, token: string) => json(await call("GET", `${f.base}/runs/${row(n).id}`, { token }));
-    // PRD 0.78: run 1 is Rina's, so Rina, Owen (Product Owner) and Ana (Admin) decide it; Dimas does not.
-    expect((await detail(1, f.token.owen)).waitingFor).toEqual({ you: true, names: ["Rina", "Ana"] });
-    expect((await detail(1, f.token.dimas)).waitingFor).toEqual({ you: false, names: ["Rina", "Owen", "Ana"] });
+    // PRD 0.78: run 1 is Rina's, so Rina, Owen (Product Owner) and Ana (the app Admin) decide it; Dimas does not. Ana is
+    // named only when no one else may (Q17).
+    expect((await detail(1, f.token.owen)).waitingFor).toEqual({ you: true, names: ["Rina"] });
+    expect((await detail(1, f.token.dimas)).waitingFor).toEqual({ you: false, names: ["Rina", "Owen"] });
     expect((await detail(2, f.token.owen)).waitingFor).toBeNull();
   });
 
@@ -108,11 +109,11 @@ describe("GET /v1/aidlc/requests", () => {
   it("who decides now, for the plain status sentence: the caller when it is theirs, and the others by name; the last decider by name", async () => {
     const mine = await json(await get("/v1/aidlc/requests?tab=all", f.token.rina));
     const byN = (s: { items: { number: number; waitingFor: unknown; decidedBy: unknown }[] }, n: number) => s.items.find((x) => x.number === n)!;
-    expect(byN(mine, 1).waitingFor).toEqual({ you: true, names: ["Owen", "Ana"] });
+    expect(byN(mine, 1).waitingFor).toEqual({ you: true, names: ["Owen"] });
     expect(byN(mine, 2).waitingFor).toBeNull();
     expect(byN(mine, 1).decidedBy).toBeNull();
     const theirs = await json(await get("/v1/aidlc/requests?tab=all", f.token.dimas));
-    expect(byN(theirs, 1).waitingFor).toEqual({ you: false, names: ["Rina", "Owen", "Ana"] });
+    expect(byN(theirs, 1).waitingFor).toEqual({ you: false, names: ["Rina", "Owen"] });
     const [run] = await db.select().from(aidlcRuns).where(eq(aidlcRuns.projectId, a)).orderBy(aidlcRuns.number).limit(1);
     await db.insert(aidlcDecisions).values([
       { id: Bun.randomUUIDv7(), spaceId: f.spaceId, runId: run!.id, seq: 1, gate: "g1", choice: "approve", personId: f.ids.owen, role: "Owner", decidedAt: new Date(T - 2 * H) },
@@ -136,14 +137,14 @@ describe("GET /v1/aidlc/decisions", () => {
     const s = await json(await get("/v1/aidlc/decisions", f.token.owen));
     expect(s.items).toHaveLength(1);
     const [run] = await db.select().from(aidlcRuns).where(eq(aidlcRuns.projectId, a));
-    expect(s.items[0]).toMatchObject({ number: 1, projectName: "Tasks app", kind: "g2", role: "Approver", pool: ["Rina", "Ana"], blocker: false, choice: null });
+    expect(s.items[0]).toMatchObject({ number: 1, projectName: "Tasks app", kind: "g2", role: "Approver", pool: ["Rina"], blocker: false, choice: null });
     expect(Date.parse(s.items[0].dueAt)).toBe((run!.record as { run: RunState }).run.at + 8 * H);
     expect(s.counts).toMatchObject({ waitingForMe: 1, waitingForOthers: 0, decidedByMe: 0, g2: 1, g1: 0 });
   });
 
   it("Waiting for others: what the caller sees but may not take, with who may; a kind filter keeps the counts", async () => {
     const s = await json(await get("/v1/aidlc/decisions?tab=waitingForOthers", f.token.dimas));
-    expect(s.items.map((x: { number: number; role: string; pool: string[] }) => [x.number, x.role, x.pool])).toEqual([[1, "Approver", ["Rina", "Owen", "Ana"]]]);
+    expect(s.items.map((x: { number: number; role: string; pool: string[] }) => [x.number, x.role, x.pool])).toEqual([[1, "Approver", ["Rina", "Owen"]]]);
     const none = await json(await get("/v1/aidlc/decisions?kind=g1", f.token.owen));
     expect(none.items).toEqual([]);
     expect(none.counts).toMatchObject({ waitingForMe: 1, g2: 1 });

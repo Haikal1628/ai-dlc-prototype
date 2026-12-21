@@ -57,7 +57,7 @@ describe("GET /v1/aidlc/home", () => {
     // requester and the Admin as the others who may.
     expect((await json(await home(f.token.dimas))).needsAction.total).toBe(0);
     const s = await json(await home(f.token.dimas));
-    expect((await json(await home(f.token.owen))).needsAction.items[0]).toMatchObject({ projectName: "Tasks app", gate: "g2", number: 1, pool: ["Rina", "Ana"] });
+    expect((await json(await home(f.token.owen))).needsAction.items[0]).toMatchObject({ projectName: "Tasks app", gate: "g2", number: 1, pool: ["Rina"] });
     expect(s.projects.map((p: { name: string }) => p.name)).toEqual(["Tasks app"]);
     expect(s.tiles).toMatchObject({ projects: { active: 1, total: 1 }, waitingOnPeople: 1, cost: { usd: 1, lowerBound: false } });
     expect(s.tiles.budget).toEqual({ shown: false, reason: "Budget is shown to the project's Owner and Admin." });
@@ -66,14 +66,15 @@ describe("GET /v1/aidlc/home", () => {
 
   it("each project names its members (the first five by name, display names only) and whether it is below the minimum team", async () => {
     const s = await json(await home(f.token.dimas));
-    expect(s.projects[0].members).toEqual({ names: ["Ana", "Dimas", "Eko", "Mira", "Obi"], total: 8 });
+    // Q17: Ana is the app's Admin, not a member of the project's space.
+    expect(s.projects[0].members).toEqual({ names: ["Dimas", "Eko", "Mira", "Obi", "Owen"], total: 7 });
     expect(s.projects[0].notLive).toBeNull();
     expect(JSON.stringify(s.projects[0].members)).not.toContain(f.ids.ana);
-    // Down to one Approver is fine since PRD 0.78; no Product Owner is the gap the project page names.
-    await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.role, "aidlc_approver"), inArray(spaceMembers.userId, [f.ids.eko, f.ids.reza])));
+    // Fewer Members is fine since PRD 0.78; no Product Owner is the gap the project page names.
+    await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.role, "aidlc_member"), inArray(spaceMembers.userId, [f.ids.eko, f.ids.reza])));
     expect((await json(await home(f.token.dimas))).projects[0].notLive).toBeNull();
     await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.role, "aidlc_owner")));
-    expect((await json(await home(f.token.dimas))).projects[0].notLive).toEqual({ code: "owner", owners: 0, approvers: 1 });
+    expect((await json(await home(f.token.dimas))).projects[0].notLive).toEqual({ code: "owner", owners: 0, approvers: 0 });
   });
 
   it("Home v4 (PRD 0.83): the Runs card reads the window the query names, from rows ended up to 60 days ago; a bad range is 400", async () => {

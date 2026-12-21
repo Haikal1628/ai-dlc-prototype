@@ -1,14 +1,17 @@
-// A space with fictional members in every AI-DLC role (Reza holds two: Requester and Approver), a member with no AI-DLC
-// role, and a second space (IDOR checks). `superadmin` is the demo Superadmin, a member of neither.
+// A space with fictional people in every AI-DLC role (Q17): Owen the Product Owner; Rina, Dimas, Eko and Reza Members;
+// Obi a Member with both permissions off (he only watches); Ana the app's Admin (the global role Admin, no space row);
+// Mira a member with no AI-DLC role; and a second space (IDOR checks). `superadmin` is the demo Superadmin, a member of neither.
 import { eq } from "drizzle-orm";
 import { resetData, signIn } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
-import { spaceMembers, spaces } from "../../../spaces";
+import { roles as roleTable, userRoles } from "../../../rbac";
+import { spaceMembers, spaces, withSpace } from "../../../spaces";
+import { aidlcMemberFlags } from "../../schema";
 import { users } from "../../../users";
 
 export const PEOPLE = {
-  rina: ["aidlc_requester"], owen: ["aidlc_owner"], dimas: ["aidlc_approver"], eko: ["aidlc_approver"], ana: ["aidlc_admin"], obi: ["aidlc_observer"], mira: ["maker"],
-  reza: ["aidlc_requester", "aidlc_approver"],
+  rina: ["aidlc_member"], owen: ["aidlc_owner"], dimas: ["aidlc_member"], eko: ["aidlc_member"], ana: [], obi: ["aidlc_member"], mira: ["maker"],
+  reza: ["aidlc_member"],
 } as const;
 export type Person = keyof typeof PEOPLE;
 
@@ -21,8 +24,11 @@ export async function aidlcFixture() {
   for (const [person, roles] of Object.entries(PEOPLE) as [Person, readonly string[]][]) {
     const id = (ids[person] = Bun.randomUUIDv7());
     await db.insert(users).values({ id, name: person[0]!.toUpperCase() + person.slice(1), username: person, email: `${person}@example.test`, passwordHash: admin!.hash });
-    await db.insert(spaceMembers).values(roles.map((role) => ({ spaceId, userId: id, role })));
+    if (roles.length) await db.insert(spaceMembers).values(roles.map((role) => ({ spaceId, userId: id, role })));
   }
+  const [appAdmin] = await db.select({ id: roleTable.id }).from(roleTable).where(eq(roleTable.name, "Admin"));
+  await db.insert(userRoles).values({ userId: ids.ana, roleId: appAdmin!.id });
+  await withSpace({ spaceIds: [spaceId], userId: null }, (tx) => tx.insert(aidlcMemberFlags).values({ spaceId, userId: ids.obi, canRequest: false, canApproveOwn: false }));
   const token = {} as Record<Person, string>;
   for (const p of Object.keys(PEOPLE) as Person[]) token[p] = await signIn(p);
   return { spaceId, otherSpaceId, ids, token, superadmin: await signIn("superadmin"), base: `/v1/spaces/${spaceId}/aidlc` };

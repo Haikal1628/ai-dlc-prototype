@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { triage } from "@starterkit/shared/aidlc/run";
-import { canRequest, deciders, defaultProject, readAs, steps, titleFrom } from "./new-request-model";
+import { deciders, defaultProject, readAs, steps, titleFrom } from "./new-request-model";
 
 describe("New request (PRD 12.4, decision 0.25)", () => {
   it("title: the text's first sentence, without its full stop, at most 120 characters cut at a word (design ruling)", () => {
@@ -28,16 +28,14 @@ describe("New request (PRD 12.4, decision 0.25)", () => {
     expect(steps("light")).toEqual(["build", "checks", "finalCheck"]);
   });
 
-  it("who decides: Product Owners check the plan (full path only), Tech Leads the finished work; never the requester", () => {
+  it("who decides besides the requester (Q17): the project's other Product Owners, for the plan (full path only) and the finished work", () => {
     const members = [
-      { userId: "me", name: "Rina", roles: ["aidlc_owner", "aidlc_requester"] },
+      { userId: "me", name: "Rina", roles: ["aidlc_owner"] },
       { userId: "o2", name: "Owen", roles: ["aidlc_owner"] },
-      { userId: "a1", name: "Dimas", roles: ["aidlc_approver"] },
-      { userId: "a2", name: "Sari", roles: ["aidlc_approver"] },
-      { userId: "x", name: "Ana", roles: ["aidlc_admin"] },
+      { userId: "m1", name: "Dimas", roles: ["aidlc_member"] },
     ];
-    expect(deciders(members, "me", "full")).toEqual({ plan: ["Owen"], final: ["Dimas", "Sari"] });
-    expect(deciders(members, "me", "light")).toEqual({ plan: [], final: ["Dimas", "Sari"] });
+    expect(deciders(members, "me", "full")).toEqual({ plan: ["Owen"], final: ["Owen"] });
+    expect(deciders(members, "me", "light")).toEqual({ plan: [], final: ["Owen"] });
   });
 
   it("project: the one the page shows, else the top bar's, else the only one; empty on All projects with more (design ruling)", () => {
@@ -49,10 +47,4 @@ describe("New request (PRD 12.4, decision 0.25)", () => {
     expect(defaultProject(mine, "elsewhere", null)).toBeNull();
   });
 
-  it("a Requester, a Product Owner or an Admin of a project sends requests to it (the API's rule since 0009e51, PRD 4.3)", () => {
-    expect(canRequest(["Requester"])).toBe(true);
-    expect(canRequest(["Owner", "Approver"])).toBe(true);
-    expect(canRequest(["Admin"])).toBe(true);
-    expect(canRequest(["Approver", "Observer"])).toBe(false);
-  });
 });

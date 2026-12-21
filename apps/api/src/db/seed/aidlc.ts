@@ -9,7 +9,8 @@ import {
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { db } from "../../kernel/db";
 import { log } from "../../kernel/log";
-import { aidlcArtifacts, aidlcProjects, aidlcRuns, PgRunStore, recordDecision } from "../../modules/aidlc";
+import { aidlcArtifacts, aidlcMemberFlags, aidlcProjects, aidlcRuns, PgRunStore, recordDecision } from "../../modules/aidlc";
+import { roles, userRoles } from "../../modules/rbac";
 import { hashPassword } from "../../modules/auth";
 import { spaceMembers, spaces, withSpace } from "../../modules/spaces";
 import { users } from "../../modules/users";
@@ -37,9 +38,12 @@ const PEOPLE = {
 } as const;
 type Person = keyof typeof PEOPLE;
 const ROLES: Record<keyof typeof SPACES, Partial<Record<Person, string[]>>> = {
-  tasks: { rina: ["aidlc_requester"], owen: ["aidlc_owner"], dimas: ["aidlc_approver"], eko: ["aidlc_approver"], ana: ["aidlc_admin"], obi: ["aidlc_observer"] },
-  invoices: { rina: ["aidlc_requester"], sari: ["aidlc_owner"], dimas: ["aidlc_approver"], ana: ["aidlc_admin"] },
+  tasks: { rina: ["aidlc_member"], owen: ["aidlc_owner"], dimas: ["aidlc_member"], eko: ["aidlc_member"], obi: ["aidlc_member"] },
+  invoices: { rina: ["aidlc_member"], sari: ["aidlc_owner"], dimas: ["aidlc_member"] },
 };
+/** Q17: Obi only watches the tasks app (both Member permissions off); Ana is the app's Admin (the global role Admin). */
+const VIEW_ONLY: Partial<Record<keyof typeof SPACES, Person[]>> = { tasks: ["obi"] };
+const APP_ADMIN: Person = "ana";
 export const AIDLC_DEMO = { spaces: Object.values(SPACES).map((s) => s.code), people: Object.values(PEOPLE).map((p) => p.username) };
 
 const H = 3_600_000;
@@ -74,7 +78,12 @@ export async function seedAidlcDemo(env: Record<string, string | undefined> = pr
         await tx.insert(spaceMembers).values(roles.map((role) => ({ spaceId: space[k], userId: id[who], role })));
       }
     }
+    const [admin] = await tx.select({ id: roles.id }).from(roles).where(eq(roles.name, "Admin"));
+    if (admin) await tx.insert(userRoles).values({ userId: id[APP_ADMIN], roleId: admin.id });
   });
+  for (const [k, who] of Object.entries(VIEW_ONLY) as [keyof typeof SPACES, Person[]][]) {
+    await withSpace({ spaceIds: [space[k]], userId: null }, (tx) => tx.insert(aidlcMemberFlags).values(who.map((p) => ({ spaceId: space[k], userId: id[p], canRequest: false, canApproveOwn: false }))));
+  }
   // Project rows and runs are space data: written through withSpace (PgRunStore) and the module's tables.
   for (const k of Object.keys(SPACES) as (keyof typeof SPACES)[]) {
     await withSpace({ spaceIds: [space[k]], userId: null }, (tx) => tx.insert(aidlcProjects).values({

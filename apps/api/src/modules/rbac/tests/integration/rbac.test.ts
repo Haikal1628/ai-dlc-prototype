@@ -67,7 +67,7 @@ const roles = async (qs = "pageSize=100") => (await rolePage(qs)).items;
 const permPage = async (qs = "") => (await (await get(`/v1/permissions?${qs}`, sa)).json()) as Page<PermissionDto>;
 const perms = async (qs = "pageSize=100") => (await permPage(qs)).items;
 const addPerms = (body: unknown, token = sa) => call("POST", "/v1/permissions", { token, body });
-const AIDLC_NAMES = ["AI-DLC observer", "AI-DLC product owner", "AI-DLC project admin", "AI-DLC requester", "AI-DLC tech lead"];
+const AIDLC_NAMES = ["AI-DLC member", "AI-DLC product owner"]; // Q17 (0045): a project's two roles
 const SPACE_NAMES = ["Space admin", "Space checker", "Space maker", "Space viewer"];
 const roleOptions = async (token: string) => ((await (await get("/v1/users/roles", token)).json()) as Page<{ name: string }>).items.map((r) => r.name);
 
@@ -100,7 +100,7 @@ describe("GET /v1/roles and /v1/roles/{id}", () => {
 
   it("lists roles as a page, name A–Z by default, with user counts that match the users", async () => {
     const page = await rolePage();
-    expect(page).toMatchObject({ total: 14, page: 1, pageSize: 15 });
+    expect(page).toMatchObject({ total: 11, page: 1, pageSize: 15 });
     expect(page.items.map((r) => r.name)).toEqual(["Admin", ...AIDLC_NAMES, "Approver", "Maker", ...SPACE_NAMES, "Superadmin", "Viewer"]);
     for (const r of page.items) {
       const n = await db.$count(userRoles, eq(userRoles.roleId, r.id));
@@ -113,8 +113,8 @@ describe("GET /v1/roles and /v1/roles/{id}", () => {
     expect((await roles("sort=-permissions")).map((r) => r.name).slice(0, 2)).toEqual(["Superadmin", "Admin"]);
     const byUsers = await roles("sort=users");
     expect(byUsers.map((r) => r.userCount)).toEqual([...byUsers.map((r) => r.userCount)].sort((a, b) => a - b));
-    expect((await roles("q=ADM")).map((r) => r.name)).toEqual(["Admin", "AI-DLC project admin", "Space admin", "Superadmin"]);
-    expect(await rolePage("page=2")).toMatchObject({ items: [], total: 14, page: 2 });
+    expect((await roles("q=ADM")).map((r) => r.name)).toEqual(["Admin", "Space admin", "Superadmin"]);
+    expect(await rolePage("page=2")).toMatchObject({ items: [], total: 11, page: 2 });
   });
 
   it("q with % and _ matches literally", async () => {
@@ -150,7 +150,7 @@ describe("GET /v1/roles and /v1/roles/{id}", () => {
 describe("POST /v1/roles", () => {
   it("Admin gets 403 and nothing is created", async () => {
     expect((await create({ name: "Auditor" }, await signIn("admin"))).status).toBe(403);
-    expect(await roleNames()).toHaveLength(14);
+    expect(await roleNames()).toHaveLength(11);
   });
 
   it("creates an empty role, 201, one activity entry", async () => {
@@ -169,7 +169,7 @@ describe("POST /v1/roles", () => {
     expect((await create({ name: "A" })).status).toBe(400);
     expect((await create({ name: "Ok", permissions: ["user.fly"] })).status).toBe(400);
     expect((await call("POST", "/v1/roles", { token: sa, body: null })).status).toBe(400);
-    expect(await roleNames()).toHaveLength(14);
+    expect(await roleNames()).toHaveLength(11);
   });
 
   it("a taken name with permissions answers 409 from the unique index and writes nothing (no role, permissions or activity)", async () => {
@@ -177,7 +177,7 @@ describe("POST /v1/roles", () => {
     const r = await create({ name: "VIEWER", permissions: ["user.view"] });
     expect(r.status).toBe(409);
     expect(await code(r)).toBe("duplicate");
-    expect(await roleNames()).toHaveLength(14);
+    expect(await roleNames()).toHaveLength(11);
     expect(await db.$count(rolePermissions)).toBe(grants);
     expect(await acts("role.create")).toEqual([]);
   });
@@ -318,7 +318,7 @@ describe("PATCH applies add/remove to the current set", () => {
     expect(await code(await create({ name: "Superadmin" }))).toBe("duplicate");
     expect(await code(await create({ name: "superadmin" }))).toBe("duplicate");
     expect(await code(await patch("Viewer", { name: "SUPERADMIN" }))).toBe("duplicate");
-    expect(await roleNames()).toHaveLength(14);
+    expect(await roleNames()).toHaveLength(11);
   });
 });
 

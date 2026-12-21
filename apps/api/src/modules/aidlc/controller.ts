@@ -1,9 +1,10 @@
 import { Elysia } from "elysia";
-import { AidlcAwayBody, AidlcAwayListQuery, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { body, idParam } from "../../kernel/parse";
 import { guard } from "../auth";
 import { aidlcStream } from "./stream";
 import { awayPage, endAway, setAway } from "./away";
+import { memberPermissionsPage, setMemberPermissions } from "./member-flags";
 import { matchRequest, partsOf, placePart, retryPartsWrite, saveParts, suggestParts } from "./parts";
 import { searchOf, orgKillOf, setOrgKill, createProject, decideRun, moveToFull, decisionPage, requestPage, eventPage, homeOf, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, submitRun, updateProject } from "./service";
 
@@ -45,6 +46,16 @@ export const aidlcController = () =>
       { guard: { space: "aidlc.view" } },
     )
     .post("/v1/spaces/:spaceId/aidlc/away/:id/end", (c) => endAway(c.ctx, idParam(c.params.id, "away period")), { guard: { space: "aidlc.view" } })
+    // Q17 (PRD 1.18): a Member's two permissions; every member reads them, the Product Owner and the app's Admin set them.
+    .get("/v1/spaces/:spaceId/aidlc/member-permissions", (c) => memberPermissionsPage(c.ctx, c.query), { query: AidlcMemberPermissionsListQuery, guard: { space: "aidlc.view" } })
+    .patch(
+      "/v1/spaces/:spaceId/aidlc/member-permissions/:userId",
+      async (c) => {
+        const b = await body(c, AidlcMemberPermissionsBody);
+        return setMemberPermissions(c.ctx, idParam(c.params.userId, "Member"), b);
+      },
+      { guard: { space: "aidlc.manage" } },
+    )
     .post(
       "/v1/spaces/:spaceId/aidlc/project",
       async (c) => {

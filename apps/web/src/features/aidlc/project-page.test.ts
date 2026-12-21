@@ -26,7 +26,7 @@ describe("the project page (PRD 12.4 Project)", () => {
 describe("Mark me away (PRD 4.4)", () => {
   const start = "2026-12-18T09:00", end = "2026-12-20T17:00";
   it("sends the period as instants and only the roles lent to someone", () => {
-    const b = awayBody(start, end, { Owner: "u-1", Approver: "" });
+    const b = awayBody(start, end, { Owner: "u-1" });
     expect(b).toEqual({ start: new Date(start).toISOString(), end: new Date(end).toISOString(), delegations: [{ role: "Owner", to: "u-1" }] });
   });
   it("an end not after the start, or a missing one, is a problem before anything is sent", () => {
@@ -34,8 +34,9 @@ describe("Mark me away (PRD 4.4)", () => {
     expect(awayBody(start, start, {})).toEqual({ problem: "period" });
     expect(awayBody("", end, {})).toEqual({ problem: "period" });
   });
-  it("lends only the viewer's own AI-DLC roles, in PRD order", () => {
-    expect(lendable(["aidlc_approver", "space_maker", "aidlc_owner"])).toEqual(["Owner", "Approver"]);
+  it("lends Owner only, and only from a Product Owner (Q17)", () => {
+    expect(lendable(["aidlc_member", "space_maker", "aidlc_owner"])).toEqual(["Owner"]);
+    expect(lendable(["aidlc_member"])).toEqual([]);
     expect(lendable(["space_admin"])).toEqual([]);
   });
 });

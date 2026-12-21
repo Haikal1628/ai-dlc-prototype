@@ -63,13 +63,12 @@ describe("tips the first time", () => {
 });
 
 describe("empty Needs action, per role", () => {
-  it("says the next step for each role the person holds, in PRD order; no role reads as an observer", () => {
+  it("says the next step for each role the person holds, in PRD order (Q17: Owner, Member, Admin); no role reads as following", () => {
     expect(emptyNeedsAction(en, ["Owner"])).toEqual([expect.stringMatching(/plan to approve/)]);
-    expect(emptyNeedsAction(en, ["Approver"])).toEqual([expect.stringMatching(/automatic checks pass/)]);
-    expect(emptyNeedsAction(en, ["Requester"])).toEqual([expect.stringMatching(/New request/)]);
+    expect(emptyNeedsAction(en, ["Member"])).toEqual([expect.stringMatching(/Send a request/)]);
     expect(emptyNeedsAction(en, ["Admin"])).toEqual([expect.stringMatching(/nobody took in time/)]);
-    expect(emptyNeedsAction(en, ["Approver", "Requester"])).toEqual([emptyNeedsAction(en, ["Requester"])[0], emptyNeedsAction(en, ["Approver"])[0]]);
-    expect(emptyNeedsAction(en, [])).toEqual(emptyNeedsAction(en, ["Observer"]));
+    expect(emptyNeedsAction(en, ["Member", "Owner"])).toEqual([emptyNeedsAction(en, ["Owner"])[0], emptyNeedsAction(en, ["Member"])[0]]);
+    expect(emptyNeedsAction(en, [])).toEqual([expect.stringMatching(/without deciding/)]);
   });
 });
 

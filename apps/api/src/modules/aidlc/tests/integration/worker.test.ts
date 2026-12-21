@@ -184,7 +184,11 @@ describe("aidlc.advance", () => {
     expect(record.run.log.filter((e) => e.title === "Over the cost cap").map((e) => e.text)).toEqual(["This run cost $1.00, over its $0.60 cap. It goes on; the cap only warns."]);
     const sent = await db.select().from(notificationEvents).where(and(eq(notificationEvents.type, "aidlc.run_cost_over_cap"), eq(notificationEvents.subjectId, id)));
     expect(sent).toHaveLength(1);
-    expect([...sent[0]!.recipientIds].sort()).toEqual([f.ids.ana, f.ids.owen].sort());
+    // Q17: the project's Product Owner and every app Admin (the global role Admin; Ana is one).
+    const appAdmins = (await db.select({ id: users.id }).from(users).innerJoin(userRoles, eq(userRoles.userId, users.id)).innerJoin(roles, eq(roles.id, userRoles.roleId))
+      .where(and(eq(roles.name, "Admin"), eq(users.isActive, true)))).map((x) => x.id);
+    expect(appAdmins).toContain(f.ids.ana);
+    expect([...sent[0]!.recipientIds].sort()).toEqual([...new Set([f.ids.owen, ...appAdmins])].sort());
     expect(sent[0]!.spaceId).toBe(f.spaceId);
   });
 
@@ -337,12 +341,12 @@ describe("aidlc.advance", () => {
     expect(await titles(id)).toContain("G2 escalated");
     const sent = async () => db.select().from(notificationEvents).where(and(eq(notificationEvents.type, "aidlc.gate_overdue"), eq(notificationEvents.subjectId, id)));
     expect(await sent()).toHaveLength(1);
-    // The app's Admins (PRD 4.2: an app role, not a project one): every active Admin and Superadmin, not the space's aidlc_admin.
+    // The app's Admins (PRD 4.2: an app role, not a project one): every active Admin and Superadmin, Ana included (Q17).
     const admins = (await db.select({ id: users.id }).from(users).innerJoin(userRoles, eq(userRoles.userId, users.id)).innerJoin(roles, eq(roles.id, userRoles.roleId))
       .where(and(inArray(roles.name, ["Admin", "Superadmin"]), eq(users.isActive, true)))).map((x) => x.id);
     expect(admins.length).toBeGreaterThan(0);
     expect([...(await sent())[0]!.recipientIds].sort()).toEqual([...new Set(admins)].sort());
-    expect((await sent())[0]!.recipientIds).not.toContain(f.ids.ana);
+    expect((await sent())[0]!.recipientIds).toContain(f.ids.ana);
     // Escalated: the next due time is the second SLA.
     expect(await slaSweep(db, () => at + 47 * H)).not.toContain(id);
     expect(await slaSweep(db, () => at + 48 * H + 1)).toContain(id);

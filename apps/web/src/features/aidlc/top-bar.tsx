@@ -14,7 +14,7 @@ import { usePrefs } from "@/lib/client/prefs-context";
 import { ageWords, durText } from "./components/dur-text";
 import { MetaItem, MetaRow } from "./components/meta";
 import { useT } from "./i18n/lang";
-import { canRequest, defaultProject } from "./new-request-model";
+import { defaultProject } from "./new-request-model";
 import { cardRole, decisionHref, newRequestBlock, picked } from "./top-bar-model";
 import { useAidlcHomeData } from "./use-aidlc-home";
 import { withFrom } from "@/lib/shared/back-list";
@@ -42,7 +42,7 @@ export function NewRequest() {
   const path = usePathname();
   const { q, projects, selected } = useBar();
   const [open, setOpen] = useState(false);
-  const allowed = projects.filter((p) => canRequest(p.roles));
+  const allowed = projects.filter((p) => p.canRequest);
   const page = path.match(/^\/aidlc\/projects\/([0-9a-f-]{36})/i)?.[1] ?? null;
   const block = newRequestBlock(!!q.data, allowed.length);
   const reason = block.reason && t(block.reason);

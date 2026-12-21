@@ -1,5 +1,5 @@
 import { blockReason, runCost, waitingOn, type Decision, type RunState, type Stage } from "./run";
-import { rolesAt, viewerFor, type Project, type ProjectRole } from "./members";
+import { maySendRequest, rolesAt, viewerFor, type Project, type ProjectRole } from "./members";
 import { dayStatus, jakartaDayStart, spentSince, type Caps } from "./caps";
 import { hourly, runsBlock, typicalWait, type HomeRange, type Hourly, type RunsBlock } from "./home-runs";
 
@@ -30,7 +30,7 @@ export interface HomeSummary {
     cost: { usd: number; lowerBound: boolean };
     budget: BudgetTile;
   };
-  projects: { id: string; spaceId: string; name: string; roles: ProjectRole[]; running: number; waiting: number; killed: boolean; live: boolean; kill: { at: string; byName: string | null; reason: string } | null; idle: boolean; overDayCap: boolean; lastFinished: { number: number; title: string; stage: Stage; at: number } | null; hourly: Hourly[]; lastActivityAt: number | null }[];
+  projects: { id: string; spaceId: string; name: string; roles: ProjectRole[]; canRequest: boolean; running: number; waiting: number; killed: boolean; live: boolean; kill: { at: string; byName: string | null; reason: string } | null; idle: boolean; overDayCap: boolean; lastFinished: { number: number; title: string; stage: Stage; at: number } | null; hourly: Hourly[]; lastActivityAt: number | null }[];
 }
 
 const WORKING: readonly Stage[] = ["intake", "triage", "planning", "building", "ci", "qa"];
@@ -44,6 +44,16 @@ export const BUDGET_OWNED = "Daily caps of the projects you own or run.";
 export const BUDGET_OVER = "Today's spend is over the daily cap in a project you own or run. Runs keep going.";
 
 /** The viewer as they may take this run's decision now, or null (role, the requester, a pending effect). Shared with the Decisions page (`lists.ts`). */
+/**
+ * Who else may take a decision, by name. Q17: the app's Admins (role "Admin" alone) may decide in every project; they are
+ * named only when no one else may, so the pool names the request's own people.
+ */
+export function poolOf(p: Project, viewer: string, run: RunState, gate: Decision, now: number, names: ReadonlyMap<string, string>): string[] {
+  const may = p.members.filter((m) => m.person !== viewer && decider(p, m.person, run, gate, now));
+  const own = may.filter((m) => m.roles.some((r) => r !== "Admin"));
+  return (own.length ? own : may).map((m) => names.get(m.person) ?? m.person);
+}
+
 export function decider(p: Project, person: string, r: RunState, gate: Decision, now: number) {
   if (r.applying) return null;
   const v = viewerFor(p, person, gate, r, now);
@@ -59,7 +69,7 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
     if (!gate) continue;
     const v = decider(p.project, i.viewer, x.run, gate, i.now);
     if (!v) continue;
-    const pool = p.project.members.filter((m) => m.person !== i.viewer && decider(p.project, m.person, x.run, gate, i.now)).map((m) => i.names.get(m.person) ?? m.person);
+    const pool = poolOf(p.project, i.viewer, x.run, gate, i.now, i.names);
     cards.push({
       runId: x.id, projectId: p.id, projectName: p.name, spaceId: p.spaceId, number: x.run.id, title: x.run.title, gate, role: v.role,
       waitingMs: Math.max(0, i.now - x.run.at), risk: x.run.triage?.risk ?? null, blocker: gate === "parked" || gate === "answer", pool, yours: x.run.requester === i.viewer, at: x.run.at,
@@ -89,7 +99,7 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
     const running = mine.filter((x) => WORKING.includes(x.run.stage)).length;
     const waiting = mine.filter((x) => WAITING.includes(x.run.stage) || (x.run.stage === "parked" && waitingOn(x.run))).length;
     return {
-      id: p.id, spaceId: p.spaceId, name: p.name, roles: rolesAt(p.project, i.viewer, i.now), running, waiting, killed: p.killed, live: p.live ?? false,
+      id: p.id, spaceId: p.spaceId, name: p.name, roles: rolesAt(p.project, i.viewer, i.now), canRequest: maySendRequest(p.project, i.viewer, i.now), running, waiting, killed: p.killed, live: p.live ?? false,
       kill: p.killed && p.kill ? { at: p.kill.at, byName: p.kill.by ? (i.names.get(p.kill.by) ?? null) : null, reason: p.kill.reason ?? "" } : null, idle: running + waiting === 0, overDayCap: over.has(p.id),
       lastFinished: finished ? { number: finished.run.id, title: finished.run.title, stage: finished.run.stage, at: finished.run.at } : null,
       hourly: hourly(mine.map((x) => x.run), i.now), lastActivityAt: mine.length ? Math.max(...mine.map((x) => x.updatedAt)) : null,

@@ -56,19 +56,27 @@ export function viewerFor(p: Project, person: string, act: Act, r: RunState, at:
   const c = viewerCode(p, person, act, r, at);
   return "code" in c ? blockText(c, person) : c;
 }
+/**
+ * Whether a person may send a request to the project now (PRD 4.3, 1.18): a Product Owner or an Admin always; a Member
+ * (or an old Requester) unless their "Can send requests" permission is off. The screens read the same answer.
+ */
+export function maySendRequest(p: Project, person: string, at: number): boolean {
+  const roles = rolesAt(p, person, at);
+  return roles.includes("Owner") || roles.includes("Admin") || (memberOf(p, person)?.canRequest !== false && (roles.includes("Requester") || roles.includes("Member")));
+}
+
 /** viewerFor as a code: the viewer, or why this person cannot act (notMember, cannotRequest, needsRole). */
 export function viewerCode(p: Project, person: string, act: Act, r: RunState, at: number): Viewer | BlockCode {
   const roles = rolesAt(p, person, at);
   if (!roles.length) return { code: "notMember" };
   if (act === "request") {
     // PRD §4.3: "Admin bisa semua", sending a request included.
-    const may = roles.includes("Owner") || roles.includes("Admin") || (memberOf(p, person)?.canRequest !== false && (roles.includes("Requester") || roles.includes("Member")));
-    return may ? { person, role: "Owner" } : { code: "cannotRequest" };
+    return maySendRequest(p, person, at) ? { person, role: "Owner" } : { code: "cannotRequest" };
   }
   const role: Role = act === "parked" ? waitingOn(r) ?? "Owner" : ROLE_FOR[act];
   if (act === "g1" || act === "g2") {
     // PRD 0.78 (design, 18 Dec 2026): the requester decides their own request; a Product Owner (Owner) or an Admin
-    // decides anyone's; a Member (Requester, Approver, Observer) never someone else's. The seat stays Owner for G1 and
+    // decides anyone's; a Member (or a logged Requester, Approver, Observer) never someone else's. The seat stays Owner for G1 and
     // Approver for G2, so the log reads as before.
     if (roles.includes("Owner") || (person === r.requester && memberOf(p, person)?.canApproveOwn !== false)) return { person, role };
     // An Admin may decide any request (PRD 4.3, "Admin bisa semua"); on an escalated G1 the log still says it went
@@ -78,7 +86,8 @@ export function viewerCode(p: Project, person: string, act: Act, r: RunState, at
   }
   // Decision 31 revised (PRD 0.43): the Admin gives the final approval. The seat keeps its id, "Approver", in code and in
   // the append-only log; an Admin holds it as well as a former Tech Lead, so no logged run changes meaning.
-  if (roles.includes(role) || (role === "Approver" && roles.includes("Admin"))) return { person, role };
+  // Q17: with the Tech Lead gone, the Approver seat (a run parked for it) is the Product Owner's and the Admin's.
+  if (roles.includes(role) || (role === "Approver" && (roles.includes("Admin") || roles.includes("Owner")))) return { person, role };
   if (act !== "kill" && roles.includes("Admin") && r.escalated) {
     const asAdmin: Viewer = { person, role: "Admin" };
     if (act === "parked" || !blockReason(asAdmin, r, act)) return asAdmin;

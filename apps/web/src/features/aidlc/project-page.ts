@@ -1,4 +1,3 @@
-import type { ProjectRole } from "@starterkit/shared/aidlc/members";
 import type { Stage } from "@starterkit/shared/aidlc/run";
 import { projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
 
@@ -28,18 +27,22 @@ export function projectTab(v: string | null, settings = true): ProjectTab {
 }
 export const projectView = (v: string | null): "table" | "board" => (v === "board" ? "board" : "table");
 
-/** The AI-DLC roles a viewer may lend while away: their own, from their role keys in the space (PRD order). */
-export const lendable = (keys: readonly string[]): ProjectRole[] => projectRolesOf(keys);
+/**
+ * The role a viewer may lend while away (Q17): Owner, from a Product Owner only. Lending Member does nothing, since
+ * whoever may take it already sends and decides their own requests.
+ */
+export type LendRole = "Owner";
+export const lendable = (keys: readonly string[]): LendRole[] => (projectRolesOf(keys).includes("Owner") ? ["Owner"] : []);
 
 /**
  * The Mark me away body from the form: `datetime-local` values (the viewer's own time) as instants, and only the roles
  * lent to someone. An end not after the start is refused here; the API checks overlap, membership and roles again.
  */
-export function awayBody(start: string, end: string, lends: Partial<Record<ProjectRole, string>>):
-  { start: string; end: string; delegations: { role: ProjectRole; to: string }[] } | { problem: "period" } {
+export function awayBody(start: string, end: string, lends: Partial<Record<LendRole, string>>):
+  { start: string; end: string; delegations: { role: LendRole; to: string }[] } | { problem: "period" } {
   const s = Date.parse(start), e = Date.parse(end);
   if (!start || !end || Number.isNaN(s) || Number.isNaN(e) || e <= s) return { problem: "period" };
-  const delegations = (Object.entries(lends) as [ProjectRole, string | undefined][]).filter(([, to]) => !!to).map(([role, to]) => ({ role, to: to! }));
+  const delegations = (Object.entries(lends) as [LendRole, string | undefined][]).filter(([, to]) => !!to).map(([role, to]) => ({ role, to: to! }));
   return { start: new Date(s).toISOString(), end: new Date(e).toISOString(), delegations };
 }
 

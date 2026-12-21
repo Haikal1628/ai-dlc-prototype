@@ -23,11 +23,7 @@
           "role": {
             "type": "string",
             "enum": [
-              "Requester",
               "Owner",
-              "Approver",
-              "Admin",
-              "Observer",
               "Member"
             ]
           },

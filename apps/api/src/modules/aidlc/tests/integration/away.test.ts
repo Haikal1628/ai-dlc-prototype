@@ -69,11 +69,18 @@ describe("away and delegation (PRD 4.4)", () => {
     expect((await decide("owen", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
   });
 
-  it("PRD 0.78: a lent Approver role decides no one else's request; the requester decides their own without one", async () => {
+  it("Q17: a Member marks an away period; they still decide their own requests; another Member decides none of theirs", async () => {
     const g2 = await place(1, verified, { requester: f.ids.rina });
-    expect((await away("dimas", { ...period(-1), delegations: [{ role: "Approver", to: f.ids.obi }] })).status).toBe(201);
-    expect((await decide("obi", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(403);
+    expect((await away("rina", { ...period(-1), delegations: [] })).status).toBe(201);
+    expect((await decide("dimas", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(403);
     expect((await decide("rina", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
+  });
+
+  it("Q17: the Product Owner lends Owner to a Member, who decides anyone's request while it runs", async () => {
+    const g2 = await place(1, verified, { requester: f.ids.rina });
+    expect((await decide("dimas", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(403);
+    expect((await away("owen", { ...period(-1), delegations: [{ role: "Owner", to: f.ids.dimas }] })).status).toBe(201);
+    expect((await decide("dimas", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
   });
 
   it("refuses a bad period, an overlap, a role not one's own, a role the delegate holds, a non-member delegate and a lent-on role, writing nothing", async () => {
@@ -81,9 +88,9 @@ describe("away and delegation (PRD 4.4)", () => {
       ["dimas", { ...period(2, 1) }, /after/],
       ["dimas", { ...period(-48, -1) }, /after/],
       ["dimas", { ...period(), delegations: [{ role: "Owner", to: f.ids.obi }] }, /hold/],
-      ["dimas", { ...period(), delegations: [{ role: "Approver", to: f.ids.eko }] }, /already/],
-      ["dimas", { ...period(), delegations: [{ role: "Approver", to: f.ids.mira }] }, /member/],
-      ["dimas", { ...period(), delegations: [{ role: "Approver", to: f.ids.dimas }] }, /yourself/],
+      ["dimas", { ...period(), delegations: [{ role: "Member", to: f.ids.eko }] }, /already/],
+      ["dimas", { ...period(), delegations: [{ role: "Member", to: f.ids.mira }] }, /member/],
+      ["dimas", { ...period(), delegations: [{ role: "Member", to: f.ids.dimas }] }, /yourself/],
     ] as const;
     for (const [who, body, why] of bad) {
       const r = await away(who, body);
@@ -91,9 +98,11 @@ describe("away and delegation (PRD 4.4)", () => {
       expect((await json(r)).error.message).toMatch(why);
     }
     expect((await away("mira", period())).status).toBe(403);
-    expect((await away("dimas", { ...period(-1, 48), delegations: [{ role: "Approver", to: f.ids.obi }] })).status).toBe(201);
-    expect((await away("dimas", { ...period(24, 72) })).status).toBe(400);
-    expect((await away("obi", { ...period(), delegations: [{ role: "Approver", to: f.ids.owen }] })).status).toBe(400);
+    // An old role name is no longer lent (Q17: two roles).
+    expect((await away("dimas", { ...period(), delegations: [{ role: "Approver", to: f.ids.obi }] })).status).toBe(400);
+    expect((await away("owen", { ...period(-1, 48), delegations: [{ role: "Owner", to: f.ids.obi }] })).status).toBe(201);
+    expect((await away("owen", { ...period(24, 72) })).status).toBe(400);
+    expect((await away("obi", { ...period(), delegations: [{ role: "Owner", to: f.ids.owen }] })).status).toBe(400);
     expect(await db.$count(aidlcAway)).toBe(1);
     expect(await db.$count(aidlcDelegations)).toBe(1);
     expect(await actions("aidlc.away_set")).toBe(1);
@@ -107,21 +116,21 @@ describe("away and delegation (PRD 4.4)", () => {
 
   it("only the member ends their own away period early; the lent role ends with it; recorded; an ended one is 409", async () => {
     const g2 = await place(1, verified);
-    const made = await json(await away("dimas", { ...period(-1), delegations: [{ role: "Approver", to: f.ids.obi }] }));
+    const made = await json(await away("owen", { ...period(-1), delegations: [{ role: "Owner", to: f.ids.dimas }] }));
     const end = (who: keyof typeof f.token, id = made.id) => call("POST", `${f.base}/away/${id}/end`, { token: f.token[who] });
-    expect((await end("obi")).status).toBe(403);
-    expect((await end("dimas", Bun.randomUUIDv7())).status).toBe(404);
-    expect((await end("dimas", "nope")).status).toBe(404);
-    const r = await end("dimas");
+    expect((await end("dimas")).status).toBe(403);
+    expect((await end("owen", Bun.randomUUIDv7())).status).toBe(404);
+    expect((await end("owen", "nope")).status).toBe(404);
+    const r = await end("owen");
     expect(r.status).toBe(200);
     expect((await json(r)).endedEarlyAt).not.toBeNull();
-    expect((await end("dimas")).status).toBe(409);
+    expect((await end("owen")).status).toBe(409);
     expect(await actions("aidlc.away_end")).toBe(1);
-    expect((await decide("obi", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(403);
+    expect((await decide("dimas", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(403);
   });
 
   it("lists the away periods not over yet to every member of the project, paged, in this space only", async () => {
-    await away("dimas", { ...period(-1), delegations: [{ role: "Approver", to: f.ids.obi }] });
+    await away("dimas", { ...period(-1), delegations: [] });
     await away("eko", period(24, 48));
     const page = await json(await call("GET", `${f.base}/away?sort=start`, { token: f.token.obi }));
     expect(page.total).toBe(2);

@@ -25,7 +25,7 @@ describe("seedAidlcDemo", () => {
     expect(people).toHaveLength(AIDLC_DEMO.people.length);
     for (const u of people) expect(u.email.endsWith("@example.com")).toBe(true);
     const roles = new Set((await db.select({ role: spaceMembers.role }).from(spaceMembers).where(inArray(spaceMembers.spaceId, made.map((s) => s.id)))).map((r) => r.role));
-    expect([...roles].sort()).toEqual(["aidlc_admin", "aidlc_approver", "aidlc_observer", "aidlc_owner", "aidlc_requester"]);
+    expect([...roles].sort()).toEqual(["aidlc_member", "aidlc_owner"]);
     const problems: Record<string, string | null> = {};
     for (const s of made) {
       const members = await db.select({ userId: spaceMembers.userId, role: spaceMembers.role }).from(spaceMembers).where(eq(spaceMembers.spaceId, s.id));

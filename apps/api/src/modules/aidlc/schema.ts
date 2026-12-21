@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { boolean, check, foreignKey, index, integer, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { jsonb } from "../../kernel/columns";
 import { spaces } from "../spaces/schema";
+import { users } from "../users/schema";
 
 /**
  * The `aidlc` module's tables (DEC-066). Every row belongs to a space: `space_id`, forced row level security and `withSpace`
@@ -23,7 +24,7 @@ export const aidlcProjects = pgTable(
     name: text("name").notNull(),
     /** The target working copy on the worker's machine, outside this repository. */
     repoPath: text("repo_path").notNull(),
-    /** Escalate to the project Admin after one SLA, park after the second (decision 16). */
+    /** Escalate to the app's Admin after one SLA, park after the second (decision 16). */
     slaHours: integer("sla_hours").notNull().default(24),
     /** Live runs call Claude Code; off by default, turned on only with the owner's OK per environment. */
     live: boolean("live").notNull().default(false),
@@ -238,6 +239,22 @@ export const aidlcOrg = pgTable(
   (t) => [check("aidlc_org_one_row", sql`${t.id}`)],
 );
 
+/**
+ * Q17 (PRD 1.18): a Member's two permissions in a space, set by the project's Product Owner or the app's Admin. No row
+ * means both on, the default for a new Member. Read beside the member's aidlc_member row; a row for someone who is not a
+ * Member changes nothing.
+ */
+export const aidlcMemberFlags = pgTable(
+  "aidlc_member_flags",
+  {
+    spaceId: space(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    canRequest: boolean("can_request").notNull().default(true),
+    canApproveOwn: boolean("can_approve_own").notNull().default(true),
+  },
+  (t) => [primaryKey({ name: "aidlc_member_flags_pkey", columns: [t.spaceId, t.userId] })],
+);
+
 export const aidlcAway = pgTable(
   "aidlc_away",
   {
@@ -272,6 +289,7 @@ export const aidlcDelegations = pgTable(
   (t) => [
     foreignKey({ columns: [t.spaceId, t.awayId], foreignColumns: [aidlcAway.spaceId, aidlcAway.id] }).onDelete("cascade"),
     unique().on(t.awayId, t.role),
-    check("aidlc_delegations_role", sql`${t.role} in ('Requester', 'Owner', 'Approver', 'Admin', 'Observer')`),
+    // Q17: a project's two roles; the old five were mapped in drizzle/0045_aidlc_three_roles.sql.
+    check("aidlc_delegations_role", sql`${t.role} in ('Owner', 'Member')`),
   ],
 );

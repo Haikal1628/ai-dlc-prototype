@@ -53,7 +53,7 @@ describe("GET /v1/aidlc/search (Q8)", () => {
     const owen = (await json(await find("owen"))).people;
     expect(owen).toEqual([{ id: f.ids.owen, name: "Owen", role: "Owner", projectId: a, projectName: "Tasks app", more: 0 }]);
     // Rina is in Tasks app (runs) and Billing app (none): Tasks app comes first, as the most recently active.
-    expect((await json(await find("rina"))).people).toEqual([{ id: f.ids.rina, name: "Rina", role: "Requester", projectId: a, projectName: "Tasks app", more: 1 }]);
+    expect((await json(await find("rina"))).people).toEqual([{ id: f.ids.rina, name: "Rina", role: "Member", projectId: a, projectName: "Tasks app", more: 1 }]);
     // A run in Billing app, later than any in Tasks app, moves it to first.
     await place(thirdSpace, c, 1, "Send the monthly invoice");
     await db.update(aidlcRuns).set({ updatedAt: new Date(T + 60_000) }).where(eq(aidlcRuns.projectId, c));

@@ -473,6 +473,9 @@
               "type": "string"
             }
           },
+          "canRequest": {
+            "type": "boolean"
+          },
           "running": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -692,6 +695,7 @@
           "spaceId",
           "name",
           "roles",
+          "canRequest",
           "running",
           "waiting",
           "killed",

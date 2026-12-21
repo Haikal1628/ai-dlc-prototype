@@ -1,5 +1,5 @@
 // Q4, PRD decision 30 and 4.2: the organisation's kill switch. The app's Admins (global role Admin or Superadmin, not the
-// project's aidlc_admin) stop AI in every project at once, with a reason everyone sees; while it is on no run starts and
+// project's Product Owner) stop AI in every project at once, with a reason everyone sees; while it is on no run starts and
 // no agent step runs anywhere. Anyone signed in reads it (the stop line shows to everyone).
 import { beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import path from "node:path";
@@ -40,8 +40,8 @@ describe("the organisation's kill switch (Q4)", () => {
     expect((await json(await call("GET", URL, { token: admin }))).canChange).toBe(true);
   });
 
-  it("only the app's Admins change it: a project's Admin or Owner is 403 and nothing changes", async () => {
-    for (const who of ["ana", "owen", "rina"] as const) expect((await stop(f.token[who])).status, who).toBe(403);
+  it("only the app's Admins change it: a project's Product Owner or Member is 403 and nothing changes", async () => {
+    for (const who of ["owen", "rina"] as const) expect((await stop(f.token[who])).status, who).toBe(403);
     expect(await db.select().from(aidlcOrg)).toHaveLength(0);
   });
 

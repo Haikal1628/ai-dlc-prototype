@@ -29,10 +29,11 @@ describe("homeSummary", () => {
     expect(dimas.needsAction.items.map((c) => [c.number, c.gate, c.blocker])).toEqual([[4, "parked", true]]);
     const rina = homeSummary({ viewer: "rina", projects: [p("a")], runs, names, now: T });
     expect(rina.needsAction.items.map((c) => [c.number, c.gate])).toEqual([[3, "g2"], [1, "g1"], [2, "g2"]]);
-    expect(rina.needsAction.items[0]).toMatchObject({ projectName: "Project a", role: "Approver", waitingMs: 9 * H, pool: ["Owen", "Ana"] });
+    expect(rina.needsAction.items[0]).toMatchObject({ projectName: "Project a", role: "Approver", waitingMs: 9 * H, pool: ["Owen"] }); // Ana, the app Admin, is named only when no one else may (Q17)
     const owen = homeSummary({ viewer: "owen", projects: [p("a")], runs, names, now: T });
-    expect(owen.needsAction.items.map((c) => [c.number, c.gate])).toEqual([[3, "g2"], [1, "g1"], [2, "g2"]]);
-    expect(owen.needsAction.items[0]).toMatchObject({ pool: ["Rina", "Ana"] });
+    // Q17: the Product Owner also holds the Approver seat a parked run waits on (a blocker, first).
+    expect(owen.needsAction.items.map((c) => [c.number, c.gate])).toEqual([[4, "parked"], [3, "g2"], [1, "g1"], [2, "g2"]]);
+    expect(owen.needsAction.items[1]).toMatchObject({ pool: ["Rina"] });
   });
 
   it("tiles: active projects N of M, running by stage, waiting on people, parked, merged in 7 days, cost for everyone", () => {

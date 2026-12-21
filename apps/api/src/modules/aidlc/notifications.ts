@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isSuperadmin } from "@starterkit/shared/permissions";
 import { APP_ADMIN_ROLES, isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { roles, userRoles } from "../rbac";
+import { APP_ADMIN_ROLE, appAdminIds } from "./app-admin";
 import { AIDLC_SPACE_ROLES } from "@starterkit/shared/aidlc/space-roles";
 import { db, type InTx } from "../../kernel/db";
 import { one } from "../../kernel/pagination";
@@ -15,17 +16,20 @@ import { users } from "../users";
  * through the inbox (category activity, no email). The title is built from the cap, never a fixed amount.
  */
 const payload = z.strictObject({ runId: z.uuid(), number: z.int(), title: z.string().max(200), costUsd: z.number(), capUsd: z.number() });
-const TELLS = ["aidlc_owner", "aidlc_admin"];
+const TELLS = ["aidlc_owner"];
 const AIDLC_ROLES = Object.keys(AIDLC_SPACE_ROLES);
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
 export const aidlcNotifications: NotificationDefinition[] = [{
   type: "aidlc.run_cost_over_cap", version: 1, module: "aidlc", category: "activity", email: false, schema: payload,
-  audience: async (tx, _ctx, event) => (await tx.select({ id: spaceMembers.userId }).from(spaceMembers)
-    .innerJoin(users, eq(users.id, spaceMembers.userId))
-    .where(and(eq(spaceMembers.spaceId, event.spaceId!), inArray(spaceMembers.role, TELLS), eq(users.isActive, true)))).map((x) => x.id),
-  // Seen by whoever may read the space's AI-DLC work (every aidlc role carries aidlc.view).
-  visible: (who, _subject, spaceId) => isSuperadmin(who.user.roles) ? sql`true` : exists(db.select(one).from(spaceMembers)
+  // The project's Product Owners and the app's Admins (Q17: a global role, no project row).
+  audience: async (tx, _ctx, event) => [...new Set([
+    ...(await tx.select({ id: spaceMembers.userId }).from(spaceMembers).innerJoin(users, eq(users.id, spaceMembers.userId))
+      .where(and(eq(spaceMembers.spaceId, event.spaceId!), inArray(spaceMembers.role, TELLS), eq(users.isActive, true)))).map((x) => x.id),
+    ...(await appAdminIds(tx)),
+  ])],
+  // Seen by whoever may read the space's AI-DLC work (every aidlc role carries aidlc.view), and the app's Admins.
+  visible: (who, _subject, spaceId) => isSuperadmin(who.user.roles) || who.user.roles.includes(APP_ADMIN_ROLE) ? sql`true` : exists(db.select(one).from(spaceMembers)
     .where(and(eq(spaceMembers.spaceId, spaceId), eq(spaceMembers.userId, who.user.id), inArray(spaceMembers.role, AIDLC_ROLES)))),
   render: (event) => {
     const p = payload.parse(event.payload);

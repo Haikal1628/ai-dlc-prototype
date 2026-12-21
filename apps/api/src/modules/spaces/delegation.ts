@@ -25,18 +25,18 @@ function delegationBlock(global: boolean, local: { roles: string[]; can: Set<str
 }
 
 /**
- * PRD 4.3: an AI-DLC project's Admin adds and removes the project's members and sets their roles. A member manager who
- * holds `aidlc_admin` in this space may grant and remove the five `aidlc_*` roles, though they hold only their own, as long
+ * PRD 4.3 (Q17): an AI-DLC project's Product Owner adds and removes the project's members and sets their roles. A member
+ * manager who holds `aidlc_owner` in this space may grant and remove the two `aidlc_*` roles, as long
  * as each carries no permission outside their authority. Every other role (space admin, maker, checker, viewer, custom)
  * still goes through `delegationBlock`: a role the actor does not hold can be neither granted nor removed, so a PUT that
  * would drop such a role from the target is refused whole.
  */
 const AIDLC_KEYS: readonly string[] = Object.keys(AIDLC_SPACE_ROLES);
-function aidlcAdminMay(local: { roles: string[]; can: Set<string> }, key: string, can: string[]) {
-  return local.can.has(manage) && local.roles.includes("aidlc_admin") && AIDLC_KEYS.includes(key) && can.every((p) => local.can.has(p));
+function productOwnerMay(local: { roles: string[]; can: Set<string> }, key: string, can: string[]) {
+  return local.can.has(manage) && local.roles.includes("aidlc_owner") && AIDLC_KEYS.includes(key) && can.every((p) => local.can.has(p));
 }
 function grantBlock(global: boolean, local: { roles: string[]; can: Set<string> }, grants: ReadonlySet<string>, key: string, can: string[]) {
-  return !global && aidlcAdminMay(local, key, can) ? null : delegationBlock(global, local, grants, key, can);
+  return !global && productOwnerMay(local, key, can) ? null : delegationBlock(global, local, grants, key, can);
 }
 
 export async function spaceRoleOptions(q: RoleOptionQuery, ctx?: Ctx) {

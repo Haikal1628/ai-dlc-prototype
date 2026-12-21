@@ -287,7 +287,11 @@ const AUTH_ROUTE_FILES = ["modules/auth/controller.ts", "modules/oauth/controlle
  * global permission gives no access to a space's data, so a route with `or` reads no space data). None today: the
  * members and detail routes name `or` and read only spaces and space_members, which have no RLS.
  */
-const OR_WITH_SPACE: Record<string, string> = {};
+const OR_WITH_SPACE: Record<string, string> = {
+  // Q17: leaving the Member role deletes that user's two AI-DLC permissions in this space; nothing is read or answered.
+  "PUT /v1/spaces/:spaceId/members/:userId": "drops a former Member's own aidlc_member_flags row; reads and answers no space data",
+  "DELETE /v1/spaces/:spaceId/members/:userId": "drops a removed member's own aidlc_member_flags row; reads and answers no space data",
+};
 const REAL_ALLOW: Allow = { nonList: NON_LIST_GETS, gates: IN_HANDLER_GATES, authFiles: AUTH_ROUTE_FILES, noActivity: NO_ACTIVITY, orWithSpace: OR_WITH_SPACE };
 
 /** A path inside one space: its :spaceId segment is what the { space } guard checks. */

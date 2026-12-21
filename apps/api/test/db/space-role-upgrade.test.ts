@@ -114,7 +114,7 @@ it("preserves renamed and deleted presets and edited grants on a repeat system s
   const system = drizzle({ client: db });
   await seedSystem(system, {});
   const after = await seedSnapshot(db);
-  expect(after[0].map((row: { name: string }) => row.name).sort()).toEqual(["AI-DLC observer", "AI-DLC product owner", "AI-DLC project admin", "AI-DLC requester", "AI-DLC tech lead", "Renamed Admin", "Renamed space admin", "Space checker", "Space maker", "Space viewer", "Superadmin"]);
+  expect(after[0].map((row: { name: string }) => row.name).sort()).toEqual(["AI-DLC member", "AI-DLC product owner", "Renamed Admin", "Renamed space admin", "Space checker", "Space maker", "Space viewer", "Superadmin"]);
   expect(after[1].some((row: { role_id: string }) => row.role_id === renamed)).toBe(false);
   expect(await db`select p.permission from role_permissions p join roles r on p.role_id = r.id where r.key = 'space_admin'`).toEqual([]);
   expect(await migrate(db)).toEqual([]);

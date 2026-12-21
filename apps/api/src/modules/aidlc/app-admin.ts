@@ -1,11 +1,12 @@
 import { and, eq, inArray } from "drizzle-orm";
+import type { Project as Team } from "@starterkit/shared/aidlc/members";
 import type { SpacePermission } from "@starterkit/shared/permissions";
 import { db, type InTx } from "../../kernel/db";
 import type { SpaceGrant } from "../auth";
 import { roles, userRoles } from "../rbac";
 import { spaces, withSpace } from "../spaces";
 import { users } from "../users";
-import { aidlcProjects as p } from "./schema";
+import { aidlcMemberFlags, aidlcProjects as p } from "./schema";
 
 /**
  * Q17 (PRD 4.3, 1.18; design's ruling 21 Dec 2026): the app's Admin is an app role, not a project row. A holder of the
@@ -41,4 +42,22 @@ export async function projectSpaces(user: { roles: readonly string[] }): Promise
 export async function appAdminIds(tx: InTx): Promise<string[]> {
   return [...new Set((await tx.select({ id: users.id }).from(users).innerJoin(userRoles, eq(userRoles.userId, users.id)).innerJoin(roles, eq(roles.id, userRoles.roleId))
     .where(and(inArray(roles.name, [APP_ADMIN_ROLE]), eq(users.isActive, true)))).map((x) => x.id))];
+}
+
+/** The team as the rules read it, with every app Admin as "Admin" beside any project role they hold. */
+export function withAppAdmins(team: Team, admins: readonly string[]): Team {
+  if (!admins.length) return team;
+  const others = team.members.filter((m) => !admins.includes(m.person));
+  const added = admins.map((id) => {
+    const had = team.members.find((m) => m.person === id);
+    return { ...had, person: id, roles: [...new Set([...(had?.roles ?? []), "Admin" as const])] };
+  });
+  return { ...team, members: [...others, ...added] };
+}
+
+/** A Member's two permissions per space and user (Q17); no row means both on. */
+export async function memberFlags(tx: InTx, spaceIds: readonly string[]): Promise<Map<string, { canRequest: boolean; canApproveOwn: boolean }>> {
+  if (!spaceIds.length) return new Map();
+  const rows = await tx.select().from(aidlcMemberFlags).where(inArray(aidlcMemberFlags.spaceId, [...spaceIds]));
+  return new Map(rows.map((x) => [`${x.spaceId}:${x.userId}`, { canRequest: x.canRequest, canApproveOwn: x.canApproveOwn }]));
 }

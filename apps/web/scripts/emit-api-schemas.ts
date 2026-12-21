@@ -76,6 +76,7 @@ const COMPOSED = {
   AidlcRunPage: pageOf(aidlc.AidlcRunRowDto),
   AidlcEventPage: pageOf(aidlc.AidlcEventDto),
   AidlcAwayPage: pageOf(aidlc.AidlcAwayDto),
+  AidlcMemberPermissionsPage: pageOf(aidlc.AidlcMemberPermissionsDto),
   OkDto: z.object({ ok: z.literal(true) }),
   TemporaryPasswordDto: z.object({ temporaryPassword: z.string() }),
 };
@@ -148,6 +149,7 @@ export const ACTION_SHAPES: Record<string, [target: string, before: string, afte
   "aidlc.path_full": ["aidlc_run", "–", "to, role, reason"],
   "aidlc.away_set": ["aidlc_away", "–", "period and lent roles"],
   "aidlc.away_end": ["aidlc_away", "period", "period ended now"],
+  "aidlc.member_permissions": ["aidlc_member", "canRequest, canApproveOwn", "canRequest, canApproveOwn"],
   "aidlc.import": ["aidlc_run", "–", "number, title, original run, stage and log sha256"],
   "mapping.create": ["mapping", "–", "initial version metadata"],
   "mapping.archive": ["mapping", "archive flag", "archive flag"],

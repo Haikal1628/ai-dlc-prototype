@@ -283,6 +283,7 @@ only: the stored snapshots, JSON DTO, CSV column order, filters and formula-safe
 | `aidlc.import` | AI-DLC recorded run imported | aidlc_run | – | number, title, original run, stage and log sha256 |
 | `aidlc.away_set` | AI-DLC member marked away | aidlc_away | – | period and lent roles |
 | `aidlc.away_end` | AI-DLC away period ended early | aidlc_away | period | period ended now |
+| `aidlc.member_permissions` | AI-DLC Member permissions changed | aidlc_member | canRequest, canApproveOwn | canRequest, canApproveOwn |
 | `mapping.create` | Mapping created | mapping | – | initial version metadata |
 | `mapping.archive` | Mapping archive status changed | mapping | archive flag | archive flag |
 | `mapping.draft` | Mapping draft opened | mapping | – | version metadata |
@@ -462,6 +463,8 @@ endpoint adds to the guard's 401/403 and the 400 for an invalid body or query.
 | GET | `/api/spaces/{spaceId}/aidlc/away` | `aidlc.view` in the space | [AidlcAwayListQuery](schemas/AidlcAwayListQuery.json) | [AidlcAwayPage](schemas/AidlcAwayPage.json): away periods not over yet | `forbidden`, `not_found`, `bad_request` |
 | POST | `/api/spaces/{spaceId}/aidlc/away` | `aidlc.view` in the space; the caller marks only themselves, as a project member (PRD 4.4) | [AidlcAwayBody](schemas/AidlcAwayBody.json) | [AidlcAwayDto](schemas/AidlcAwayDto.json), 201 | `forbidden`, `not_found`, `bad_request` (period, overlap, a role not their own, a delegate who is not a member or already holds the role), `space_archived` |
 | POST | `/api/spaces/{spaceId}/aidlc/away/{id}/end` | `aidlc.view` in the space; only the member who is away | none | [AidlcAwayDto](schemas/AidlcAwayDto.json) | `forbidden`, `not_found`, `invalid_state` (already over), `space_archived` |
+| GET | `/api/spaces/{spaceId}/aidlc/member-permissions` | `aidlc.view` in the space | [AidlcMemberPermissionsListQuery](schemas/AidlcMemberPermissionsListQuery.json) | [AidlcMemberPermissionsPage](schemas/AidlcMemberPermissionsPage.json): the space's Members with "Can send requests" and "Can approve own requests" (Q17, PRD 1.18; no row = both on) | `forbidden`, `not_found`, `bad_request` |
+| PATCH | `/api/spaces/{spaceId}/aidlc/member-permissions/{userId}` | `aidlc.manage` in the space: the project's Product Owner or the app's Admin (read again in the transaction) | [AidlcMemberPermissionsBody](schemas/AidlcMemberPermissionsBody.json) | [AidlcMemberPermissionsDto](schemas/AidlcMemberPermissionsDto.json); activity `aidlc.member_permissions` when something changed | `forbidden`, `not_found` (not a Member of this space), `bad_request`, `space_archived` |
 | POST | `/api/spaces/{spaceId}/aidlc/project` | `aidlc.manage` in the space | [CreateAidlcProjectBody](schemas/CreateAidlcProjectBody.json) | [AidlcProjectDto](schemas/AidlcProjectDto.json), 201 | `forbidden`, `not_found`, `bad_request`, `duplicate`, `space_archived` |
 | PATCH | `/api/spaces/{spaceId}/aidlc/project` | `aidlc.manage` in the space | [UpdateAidlcProjectBody](schemas/UpdateAidlcProjectBody.json) | [AidlcProjectDto](schemas/AidlcProjectDto.json) | `forbidden`, `not_found`, `bad_request`, `space_archived` |
 | GET | `/api/aidlc/kill` | any signed-in user (the stop line shows to everyone) | none | [AidlcOrgKillDto](schemas/AidlcOrgKillDto.json) | `unauthenticated` |
