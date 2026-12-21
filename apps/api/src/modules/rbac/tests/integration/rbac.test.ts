@@ -165,7 +165,7 @@ describe("POST /v1/roles", () => {
   });
 
   it("a taken name (case-insensitive) is 409 duplicate; a bad name or unknown permission is 400", async () => {
-    expect(await code(await create({ name: "admin" }))).toBe("duplicate");
+    expect(await code(await create({ name: "viewer" }))).toBe("duplicate");
     expect((await create({ name: "A" })).status).toBe(400);
     expect((await create({ name: "Ok", permissions: ["user.fly"] })).status).toBe(400);
     expect((await call("POST", "/v1/roles", { token: sa, body: null })).status).toBe(400);
@@ -191,6 +191,16 @@ describe("POST /v1/roles", () => {
 });
 
 describe("PATCH /v1/roles/{id}", () => {
+  it("the Admin role can't be renamed, and no role is created or renamed to Admin (409 invalid_state); nothing changes", async () => {
+    for (const r of [await patch("Admin", { name: "Ops" }), await patch("Admin", { name: "ADMIN" }), await create({ name: "admin" })]) {
+      expect([r.status, await code(r)]).toEqual([409, "invalid_state"]);
+    }
+    expect((await create({ name: "Auditor" })).status).toBe(201);
+    const r = await patch("Auditor", { name: "Admin" });
+    expect([r.status, await code(r)]).toEqual([409, "invalid_state"]);
+    expect(await roleNames()).toEqual(expect.arrayContaining(["Admin", "Auditor"]));
+  });
+
   it("Superadmin is 409 superadmin_locked, even for the Superadmin user", async () => {
     const r = await patch("Superadmin", { name: "Root" });
     expect(r.status).toBe(409);
@@ -210,7 +220,7 @@ describe("PATCH /v1/roles/{id}", () => {
     expect((await patch("Viewer", { name: "" })).status).toBe(400);
     expect((await call("PATCH", `/v1/roles/${Bun.randomUUIDv7()}`, { token: sa, body: { name: "X1" } })).status).toBe(404);
     expect((await call("PATCH", "/v1/roles/1", { token: sa, body: { name: "X1" } })).status).toBe(404);
-    expect(await code(await patch("Viewer", { name: "ADMIN" }))).toBe("duplicate");
+    expect(await code(await patch("Viewer", { name: "SUPERADMIN" }))).toBe("duplicate");
   });
 
   it("no escalation: adding or removing a permission the actor lacks is 403; held ones go through", async () => {

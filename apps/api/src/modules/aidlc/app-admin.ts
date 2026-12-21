@@ -1,3 +1,4 @@
+import { APP_ADMIN_ROLE } from "@starterkit/shared/aidlc/app-admin";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Project as Team } from "@starterkit/shared/aidlc/members";
 import type { SpacePermission } from "@starterkit/shared/permissions";
@@ -12,8 +13,9 @@ import { aidlcMemberFlags, aidlcProjects as p } from "./schema";
  * Q17 (PRD 4.3, 1.18; design's ruling 21 Dec 2026): the app's Admin is an app role, not a project row. A holder of the
  * global role Admin (only that role: a Superadmin opens every space already and decides only with a project role,
  * FR-UI-03) gets the AI-DLC capabilities, and only those, in every space that holds an AI-DLC project.
+ * The role is found by its name, which rbac keeps on it (checkAdminName).
  */
-export const APP_ADMIN_ROLE = "Admin";
+export { APP_ADMIN_ROLE };
 export const APP_ADMIN_CAPS: readonly SpacePermission[] = ["aidlc.view", "aidlc.manage", "aidlc.kill", "aidlc.parts"];
 const NONE: ReadonlySet<SpacePermission> = new Set();
 const isAdmin = (user: { roles: readonly string[] }) => user.roles.includes(APP_ADMIN_ROLE);

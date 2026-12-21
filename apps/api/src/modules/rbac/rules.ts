@@ -1,10 +1,21 @@
 import type { ErrorCode } from "@starterkit/shared/contracts/common";
+import { APP_ADMIN_ROLE } from "@starterkit/shared/aidlc/app-admin";
 import { PERMISSIONS, withViews } from "@starterkit/shared/permissions";
 
 /** A role may not be changed when locked (Superadmin), nor deleted while `holders` users still have it. */
 export function checkRoleChange(role: { name: string; locked: boolean }, change: "edit" | "delete", holders: number): ErrorCode | null {
   if (role.locked) return "superadmin_locked";
   return change === "delete" && holders > 0 ? "role_in_use" : null;
+}
+
+/**
+ * The app's Admin is the global role named Admin (it carries AI-DLC in every project, Q17): that role keeps its name,
+ * letter case included, and no other role takes it, so a rename can't move the access. `current` null: a new role.
+ */
+export const isAdminName = (n: string): boolean => n.toLowerCase() === APP_ADMIN_ROLE.toLowerCase();
+export function checkAdminName(current: string | null, next: string): ErrorCode | null {
+  if (current !== null && isAdminName(current)) return next === current ? null : "invalid_state";
+  return isAdminName(next) ? "invalid_state" : null;
 }
 
 /** No privilege escalation: an actor may grant, remove or hand out only permissions they hold themselves. */

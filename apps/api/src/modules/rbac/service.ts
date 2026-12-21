@@ -16,7 +16,7 @@ import { recordActivity } from "../audit";
 import { assertRoleUnreferenced, enqueueApprovalRecipients } from "../approvals";
 import { mutationPermissions, type Ctx } from "../auth";
 import { assertManagersRemain, spaceMembers } from "../spaces";
-import { checkPermissionGrant, checkRoleChange, inCatalogOrder, permissionDelta } from "./rules";
+import { checkAdminName, checkPermissionGrant, isAdminName, checkRoleChange, inCatalogOrder, permissionDelta } from "./rules";
 import { permissions, rolePermissions, roles, userRoles } from "./schema";
 
 const DUPLICATE = () => new ApiError("duplicate", "Another role already has this name. Use a different one.");
@@ -134,6 +134,7 @@ export async function createRole(ctx: Ctx, b: CreateRoleBody): Promise<RoleDto> 
     if (checkPermissionGrant(await mutationPermissions(tx, ctx, "role.create"), perms)) {
       throw new ApiError("forbidden", "Your role doesn't hold every permission you picked. Leave those out, or ask an administrator who has them.");
     }
+    if (checkAdminName(null, b.name)) throw new ApiError("invalid_state", "The name Admin belongs to the app's Admin role, which keeps it: it gives AI-DLC access in every project. Pick another name.");
     const id = Bun.randomUUIDv7();
     try {
       await tx.insert(roles).values({ id, key: id, name: b.name });
@@ -163,6 +164,11 @@ async function roleEdit(tx: InTx, ctx: Ctx, id: string, b: UpdateRoleBody) {
   const current = (await tx.select({ p: rolePermissions.permission }).from(rolePermissions).where(eq(rolePermissions.roleId, id))).map((x) => x.p);
   // Read after the lock: a PATCH of the actor's own role that committed first is seen here.
   const { name = r.name, add = [], remove = [] } = b;
+  if (checkAdminName(r.name, name)) {
+    throw new ApiError("invalid_state", isAdminName(r.name)
+      ? "The Admin role keeps its name: it gives AI-DLC access in every project. Its permissions can still change."
+      : "The name Admin belongs to the app's Admin role, which keeps it: it gives AI-DLC access in every project. Pick another name.");
+  }
   await inCatalog(tx, add);
   const { toAdd, toRemove } = permissionDelta(current, add, remove);
   if (checkPermissionGrant(grants, [...add, ...remove, ...toAdd, ...toRemove])) {
