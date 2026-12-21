@@ -9,7 +9,7 @@ import { spaces, withSpace } from "../../../spaces";
 import { aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
 
 const A = Bun.randomUUIDv7(), B = Bun.randomUUIDv7(), U = Bun.randomUUIDv7();
-const TABLES = ["aidlc_projects", "aidlc_runs", "aidlc_run_events", "aidlc_decisions", "aidlc_questions", "aidlc_artifacts", "aidlc_away", "aidlc_delegations"];
+const TABLES = ["aidlc_projects", "aidlc_runs", "aidlc_run_events", "aidlc_decisions", "aidlc_questions", "aidlc_artifacts", "aidlc_away", "aidlc_delegations", "aidlc_parts"];
 const runOf: Record<string, string> = {};
 
 beforeAll(async () => {

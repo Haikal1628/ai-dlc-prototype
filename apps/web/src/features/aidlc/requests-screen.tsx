@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { plainLine, plainSteps } from "@starterkit/shared/aidlc/plain";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import type { AidlcRequestPage, AidlcRequestRowDto } from "@starterkit/shared/contracts/aidlc";
-import { type Column, ColumnsMenu, DataTable, FilterChecks, FilterLayout, FilterSurface, Notice, Panel, RelativeTime, Segmented, Toolbar, Truncate } from "@starterkit/ui/ds";
+import { type Column, ColumnsMenu, DataTable, FilterChecks, FilterLayout, FilterSurface, Panel, RelativeTime, Segmented, Toolbar, Truncate } from "@starterkit/ui/ds";
 import { LogIcon } from "@starterkit/ui/ui/icons";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@starterkit/ui/ui/tooltip";
 import { SavedViewsMenu } from "@/components/saved-views-menu";
@@ -19,7 +19,8 @@ import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
 import { plainLineWords } from "./plain-words";
 import { useNow } from "./store";
-import { useBar } from "./top-bar";
+import { NewRequest, useBar } from "./top-bar";
+import { StaleNotice } from "./components/stale-notice";
 
 type Tab = "mine" | "all";
 const TABS: readonly Tab[] = ["mine", "all"];
@@ -80,10 +81,10 @@ export function AidlcRequestsScreen() {
   ] as const;
   return (
     <div className="grid gap-section">
-      <PageHeader title={t("reqs.title")}/>
+      <PageHeader title={t("reqs.title")} actions={<NewRequest />} />
       <Segmented label={t("reqs.tabs")} value={tab} onChange={(v) => q.set({ tab: v })} options={TABS.map((v) => ({ value: v, label: t(`reqs.tab.${v}`), count: counts?.[v] }))} />
       <FilterSurface>
-        {q.staleError && <Notice tone="warn" live>{t("data.stale")}</Notice>}
+        {q.staleError && <StaleNotice q={q.query} />}
         <FilterLayout<typeof DEFAULTS> search={{ key: "q", label: t("reqs.search"), placeholder: t("reqs.searchPlaceholder") }} busy={q.paging.busy}
           values={{ q: q.state.q, status: q.state.status }} defaults={DEFAULTS} fields={fields} onApply={(v, o) => q.set(v, o)}
           filters={(draft, patch) => (

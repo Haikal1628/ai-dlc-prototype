@@ -74,10 +74,12 @@ describe("G3 through the decision route", () => {
     expect((await db.select().from(activity).where(eq(activity.action, "aidlc.decide"))).at(-1)?.after).toMatchObject({ gate: "g3", choice: "release", boundTo: merged });
   });
 
-  it("an Approver, a Requester or a member without an AI-DLC role cannot decide G3; cancelling needs a reason", async () => {
+  it("another Member or a member without an AI-DLC role cannot decide G3; the requester may (PRD 0.78, 1.09); cancelling needs a reason", async () => {
     const id = await place(1, atG3("e".repeat(40)));
-    for (const who of ["dimas", "rina"] as const) expect((await decide(who, id, { gate: "g3", choice: "release", reason: "" })).status).toBe(403);
+    expect((await decide("dimas", id, { gate: "g3", choice: "release", reason: "" })).status).toBe(403);
     expect((await decide("mira", id, { gate: "g3", choice: "release", reason: "" })).status).toBe(403);
+    // Rina sent the request: she is past the role check, so her cancel is refused for its missing reason, not for who she is.
+    expect((await decide("rina", id, { gate: "g3", choice: "cancel", reason: "" })).status).toBe(400);
     expect((await decide("owen", id, { gate: "g3", choice: "cancel", reason: "" })).status).toBe(400);
     expect((await decide("owen", id, { gate: "g3", choice: "ship", reason: "" })).status).toBe(400);
     expect((await stored(id)).stage).toBe("g3");

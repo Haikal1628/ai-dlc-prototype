@@ -1,5 +1,5 @@
 // The AI-DLC demo (WB 6, design ruling): fictional people and a fictional company in two spaces, one project in each
-// (the second breaks the "1 Owner, 2 Approvers" rule, so its warning shows), simulated runs in every state with their
+// (each with a Product Owner, the one team rule since PRD 0.78), simulated runs in every state with their
 // costs marked illustrative, and one recorded E3 run from its event log. Refused in production, once only.
 import { beforeEach, describe, expect, it } from "bun:test";
 import { count, eq, inArray } from "drizzle-orm";
@@ -17,7 +17,7 @@ beforeEach(resetData);
 type Rec = { run: { stage: string; parkCause?: string | null; log: { title: string; text: string }[] } };
 
 describe("seedAidlcDemo", () => {
-  it("two spaces of a fictional company, every AI-DLC role held, one project breaking the team rule", async () => {
+  it("two spaces of a fictional company, every AI-DLC role held; both projects meet the team rule (PRD 0.78: one Product Owner)", async () => {
     await seedAidlcDemo({});
     const made = await db.select().from(spaces).where(inArray(spaces.code, AIDLC_DEMO.spaces));
     expect(made.map((s) => s.name).sort()).toEqual(["Contoh Logistik: invoice portal", "Contoh Logistik: tasks app"]);
@@ -34,7 +34,7 @@ describe("seedAidlcDemo", () => {
       problems[s.code] = projectProblem(projectFrom([...byUser].map(([userId, r]) => ({ userId, roles: r }))));
     }
     expect(problems["aidlc-demo-tasks"]).toBeNull();
-    expect(problems["aidlc-demo-invoices"]).not.toBeNull();
+    expect(problems["aidlc-demo-invoices"]).toBeNull();
   });
 
   it("simulated runs in every state, costs marked illustrative; one recorded E3 run; a second seed adds nothing", async () => {
@@ -94,11 +94,13 @@ describe("seedAidlcDemo", () => {
     expect(rows.map((x) => x.choice).sort()).toEqual(["approve", "kill", "reject"]);
   });
 
-  it("the demo works through the API: the Owner's Home has the G1 card, the Approver's the G2 card", async () => {
+  it("the demo works through the API (PRD 0.78): the requester's and the Owner's Home have the cards; a Member's has none of others'", async () => {
     await seedAidlcDemo({});
     const home = async (who: string) => ((await (await call("GET", "/v1/aidlc/home", { token: await signIn(who) })).json()) as { needsAction: { items: { gate: string }[] } }).needsAction.items.map((c) => c.gate);
     expect(await home("owen.halim")).toContain("g1");
-    expect(await home("dimas.prakoso")).toContain("g2");
+    expect(await home("owen.halim")).toContain("g2");
+    expect(await home("rina.saputri")).toEqual(expect.arrayContaining(["g1", "g2"]));
+    expect(await home("dimas.prakoso")).not.toContain("g2");
   });
 
   it("is refused in production", async () => {

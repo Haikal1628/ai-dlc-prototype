@@ -109,3 +109,22 @@ describe("PageHeader title aside (curated bar, PRD 0.55)", () => {
     expect(renderToStaticMarkup(h(TooltipProvider, null, h(PageHeader, { title: "Users" })))).not.toContain('data-slot="mode"');
   });
 });
+
+describe("PageHeader back", () => {
+  it("a detail page's way back: a quiet text link with an arrow, named for its list, under the bar (Alvien, 18 Dec 2026)", () => {
+    route.path = "/aidlc/requests/abc";
+    const out = renderToStaticMarkup(h(TooltipProvider, null, h(PageHeader, { title: "Fix the sort", back: { label: "Back to Decisions", href: "/aidlc/decisions?tab=all" } })));
+    // Not in the title row (that row is lifted into the top bar from xl): right after it, so it is the content's first line.
+    expect(/data-slot="page-title-row"[^>]*>(.*?)<\/h1>/.exec(out)?.[1]).not.toContain("page-back");
+    const a = /<a [^>]*data-slot="page-back"[^>]*>(.*?)<\/a>/.exec(out);
+    expect(a?.[0]).toContain('href="/aidlc/decisions?tab=all"');
+    expect(a?.[0]).toContain("max-xl:order-first");
+    expect(a?.[1]).toMatch(/<svg[^>]*aria-hidden="true"/);
+    expect(a?.[1]).toMatch(/Back to Decisions$/);
+    expect(out.indexOf("page-title-row")).toBeLessThan(out.indexOf("page-back"));
+  });
+  it("no back, no link", () => {
+    route.path = "/aidlc/requests";
+    expect(renderToStaticMarkup(h(TooltipProvider, null, h(PageHeader, { title: "Requests" })))).not.toContain("page-back");
+  });
+});

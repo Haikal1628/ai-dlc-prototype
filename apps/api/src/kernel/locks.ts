@@ -24,7 +24,11 @@ export const LOCKS = {
 export type LockName = keyof typeof LOCKS;
 
 /** Two-key advisory locks: a kind (int) and a hashed key. Two keys that hash alike wait on each other, never run together wrongly. */
-const LOCK_KINDS = { connectorToken: 4, aidlcRun: 5 } as const;
+const LOCK_KINDS = {
+  connectorToken: 4, aidlcRun: 5,
+  /** AI-DLC (Q1): one step at a time per project (its working copy and its turn), two agent steps and one CI across all. */
+  aidlcProject: 6, aidlcAgent: 7, aidlcCi: 8,
+} as const;
 
 /**
  * Runs `fn` while this process holds the session lock (`kind`, `key`) on a connection of its own; `{ held: false }`

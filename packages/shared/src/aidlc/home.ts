@@ -1,29 +1,36 @@
 import { blockReason, runCost, waitingOn, type Decision, type RunState, type Stage } from "./run";
 import { rolesAt, viewerFor, type Project, type ProjectRole } from "./members";
 import { dayStatus, jakartaDayStart, spentSince, type Caps } from "./caps";
+import { hourly, runsBlock, typicalWait, type HomeRange, type Hourly, type RunsBlock } from "./home-runs";
 
 /**
  * Home (FR-UI-24) from the projects and runs the viewer may read: the decisions they may take now, the summary tiles and
  * one row per project. Pure: the API loads the rows (the viewer's spaces only) and the names; numbers match the run pages.
  */
 /** `live`: real agents, not practice data; `kill`: when and by whom (a user id, null for the system) the kill switch went on. */
-export interface HomeProject { id: string; spaceId: string; name: string; project: Project; killed: boolean; caps: Caps; live?: boolean; kill?: { at: string; by: string | null } | null }
+export interface HomeProject { id: string; spaceId: string; name: string; project: Project; killed: boolean; caps: Caps; live?: boolean; kill?: { at: string; by: string | null; reason?: string } | null }
 export interface HomeRun { id: string; projectId: string; source: "simulation" | "live" | "recorded"; updatedAt: number; run: RunState }
 export interface HomeCard {
   runId: string; projectId: string; projectName: string; spaceId: string; number: number; title: string;
   gate: Decision; role: string; waitingMs: number; risk: string | null; blocker: boolean; pool: string[];
+  /** Home v4: the viewer sent this request ("Plan approval · your request"). */
+  yours: boolean;
 }
 export type BudgetTile = { shown: true; limitUsd: number; spentTodayUsd: number; over: boolean; note: string } | { shown: false; reason: string };
 export interface HomeSummary {
-  needsAction: { items: HomeCard[]; total: number };
+  needsAction: { items: HomeCard[]; total: number; typicalWaitMs: number | null };
+  /** Home v4 (PRD 0.83): the Runs card. */
+  runs: RunsBlock;
   tiles: {
     projects: { active: number; total: number };
     runningByStage: Partial<Record<Stage, number>>;
     waitingOnPeople: number; parked: number; mergedThisWeek: number;
+    /** Sidebar v4: runs not ended yet (the Requests count). */
+    openRequests: number;
     cost: { usd: number; lowerBound: boolean };
     budget: BudgetTile;
   };
-  projects: { id: string; spaceId: string; name: string; roles: ProjectRole[]; running: number; waiting: number; killed: boolean; live: boolean; kill: { at: string; byName: string | null } | null; idle: boolean; overDayCap: boolean; lastFinished: { number: number; title: string; stage: Stage; at: number } | null }[];
+  projects: { id: string; spaceId: string; name: string; roles: ProjectRole[]; running: number; waiting: number; killed: boolean; live: boolean; kill: { at: string; byName: string | null; reason: string } | null; idle: boolean; overDayCap: boolean; lastFinished: { number: number; title: string; stage: Stage; at: number } | null; hourly: Hourly[]; lastActivityAt: number | null }[];
 }
 
 const WORKING: readonly Stage[] = ["intake", "triage", "planning", "building", "ci", "qa", "staging", "releasing"];
@@ -37,14 +44,14 @@ export const BUDGET_HIDDEN = "Budget is shown to the project's Owner and Admin."
 export const BUDGET_OWNED = "Daily caps of the projects you own or run.";
 export const BUDGET_OVER = "Today's spend is over the daily cap in a project you own or run. Runs keep going.";
 
-/** The viewer as they may take this run's decision now, or null (role, separation of duties, a pending effect). Shared with the Decisions page (`lists.ts`). */
+/** The viewer as they may take this run's decision now, or null (role, the requester, a pending effect). Shared with the Decisions page (`lists.ts`). */
 export function decider(p: Project, person: string, r: RunState, gate: Decision, now: number) {
   if (r.applying) return null;
   const v = viewerFor(p, person, gate, r, now);
   return typeof v === "string" || blockReason(v, r, gate) ? null : v;
 }
 
-export function homeSummary(i: { viewer: string; projects: readonly HomeProject[]; runs: readonly HomeRun[]; names: ReadonlyMap<string, string>; now: number }): HomeSummary {
+export function homeSummary(i: { viewer: string; projects: readonly HomeProject[]; runs: readonly HomeRun[]; names: ReadonlyMap<string, string>; now: number; range?: HomeRange }): HomeSummary {
   const byId = new Map(i.projects.map((p) => [p.id, p]));
   const live = i.runs.filter((x) => x.source !== "recorded" && byId.has(x.projectId));
   const cards: (HomeCard & { at: number })[] = [];
@@ -56,13 +63,15 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
     const pool = p.project.members.filter((m) => m.person !== i.viewer && decider(p.project, m.person, x.run, gate, i.now)).map((m) => i.names.get(m.person) ?? m.person);
     cards.push({
       runId: x.id, projectId: p.id, projectName: p.name, spaceId: p.spaceId, number: x.run.id, title: x.run.title, gate, role: v.role,
-      waitingMs: Math.max(0, i.now - x.run.at), risk: x.run.triage?.risk ?? null, blocker: gate === "parked" || gate === "answer", pool, at: x.run.at,
+      waitingMs: Math.max(0, i.now - x.run.at), risk: x.run.triage?.risk ?? null, blocker: gate === "parked" || gate === "answer", pool, yours: x.run.requester === i.viewer, at: x.run.at,
     });
   }
   cards.sort((a, b) => Number(b.blocker) - Number(a.blocker) || a.at - b.at || a.number - b.number);
 
   const runningByStage: Partial<Record<Stage, number>> = {};
-  for (const x of live) if (WORKING.includes(x.run.stage)) runningByStage[x.run.stage] = (runningByStage[x.run.stage] ?? 0) + 1;
+  // A decision being applied is the worker's to do, not a person's: it counts as running under the stage it is at.
+  const busy = (r: RunState) => WORKING.includes(r.stage) || (!!r.applying && r.applying.kind !== "start" && r.stage !== "parked");
+  for (const x of live) if (busy(x.run)) runningByStage[x.run.stage] = (runningByStage[x.run.stage] ?? 0) + 1;
   const recent = live.filter((x) => i.now - x.updatedAt <= WEEK);
   // Budget: today's spend (Asia/Jakarta) against the day caps of the projects this person owns or runs.
   const owned = i.projects.filter((p) => rolesAt(p.project, i.viewer, i.now).some((r) => r === "Owner" || r === "Admin"));
@@ -82,18 +91,24 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
     const waiting = mine.filter((x) => WAITING.includes(x.run.stage) || (x.run.stage === "parked" && waitingOn(x.run))).length;
     return {
       id: p.id, spaceId: p.spaceId, name: p.name, roles: rolesAt(p.project, i.viewer, i.now), running, waiting, killed: p.killed, live: p.live ?? false,
-      kill: p.killed && p.kill ? { at: p.kill.at, byName: p.kill.by ? (i.names.get(p.kill.by) ?? null) : null } : null, idle: running + waiting === 0, overDayCap: over.has(p.id),
+      kill: p.killed && p.kill ? { at: p.kill.at, byName: p.kill.by ? (i.names.get(p.kill.by) ?? null) : null, reason: p.kill.reason ?? "" } : null, idle: running + waiting === 0, overDayCap: over.has(p.id),
       lastFinished: finished ? { number: finished.run.id, title: finished.run.title, stage: finished.run.stage, at: finished.run.at } : null,
+      hourly: hourly(mine.map((x) => x.run), i.now), lastActivityAt: mine.length ? Math.max(...mine.map((x) => x.updatedAt)) : null,
     };
   }).sort((a, b) => Number(a.idle) - Number(b.idle) || a.name.localeCompare(b.name));
 
   return {
-    needsAction: { items: cards.slice(0, HOME_CARDS_MAX).map(({ at: _at, ...c }) => c), total: cards.length },
+    needsAction: { items: cards.slice(0, HOME_CARDS_MAX).map(({ at: _at, ...c }) => c), total: cards.length, typicalWaitMs: typicalWait(live.map((x) => x.run), i.now) },
+    runs: runsBlock({
+      rows: live.map((x) => ({ ...x, spaceId: byId.get(x.projectId)!.spaceId })), range: i.range ?? "today", now: i.now,
+      budget: budget.shown ? { spentUsd: budget.spentTodayUsd, capUsd: budget.limitUsd } : null,
+    }),
     tiles: {
       projects: { active: projects.filter((p) => !p.killed && p.running + p.waiting > 0).length, total: i.projects.length },
       runningByStage,
-      waitingOnPeople: live.filter((x) => WAITING.includes(x.run.stage)).length,
+      waitingOnPeople: live.filter((x) => WAITING.includes(x.run.stage) && !busy(x.run)).length,
       parked: live.filter((x) => x.run.stage === "parked").length,
+      openRequests: live.filter((x) => !ENDED.includes(x.run.stage)).length,
       mergedThisWeek: recent.filter((x) => x.run.stage === "merged").length,
       cost: { usd: Math.round(recent.reduce((n, x) => n + runCost(x.run), 0) * 100) / 100, lowerBound: recent.some((x) => x.run.costLowerBound) },
       budget,

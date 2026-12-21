@@ -153,7 +153,7 @@ The first five rows are the help panel's glossary (PRD 12). "Kept in English" ma
 | Kill switch | Kill switch | tombol darurat, sakelar mati | yes |
 | Request | Request | | yes |
 | Product Owner | Product Owner | | yes |
-| Tech Lead | Tech Lead | | yes |
+| Admin | Admin | | yes |
 
 ## 6. Words to avoid
 

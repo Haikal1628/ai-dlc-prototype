@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PlacePartBody",
+  "type": "object",
+  "properties": {
+    "sentence": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 200
+    }
+  },
+  "required": [
+    "sentence"
+  ],
+  "additionalProperties": false
+}

@@ -32,19 +32,18 @@ describe("decisions: approvals, separation of duties, versions", () => {
     expect(decideG2(verified(), DIMAS, "approve", "ok", T)!.applying).toMatchObject({ kind: "merge", by: "Dimas" });
   });
 
-  it("the requester, the G1 approver and anyone who directed the code are out of the G2 pool", () => {
+  it("PRD 0.78: the requester, the G1 approver and anyone who directed the code may decide G2", () => {
     const r = verified(FULL, v("Ana", "Owner"));
-    expect(blockReason(v("Rina", "Approver"), r, "g2")).toMatch(/requested this run/);
-    expect(blockReason(v("Ana", "Approver"), r, "g2")).toMatch(/decided G1/);
+    expect(blockReason(v("Rina", "Approver"), r, "g2")).toBeNull();
+    expect(blockReason(v("Ana", "Approver"), r, "g2")).toBeNull();
     const q = { text: "Which column order?", options: ["A", "B"], blocking: true };
     let d = askQuestion(decideG1(atG1(), ANA_O, "approve", "", T)!, "Builder", q, T);
     d = answerQuestion(d, v("Budi", "Owner"), "A", T)!;
     d = qaResult(ciResult(buildReady(d, T, M), true, T, 500), "PASS", T, M);
-    expect(blockReason(v("Budi", "Approver"), d, "g2")).toMatch(/directed the code/);
+    expect(blockReason(v("Budi", "Approver"), d, "g2")).toBeNull();
     const rework = decideG2(verified(), EKO, "rework", "Rename the column", T)!;
     const again = qaResult(ciResult(buildReady(rework, T, M), true, T, 500), "PASS", T, M);
-    expect(blockReason(EKO, again, "g2")).toMatch(/directed the code/);
-    expect(blockReason(DIMAS, again, "g2")).toBeNull();
+    expect(blockReason(EKO, again, "g2")).toBeNull();
   });
 
   it("the first decision wins: a second one is told who decided and when", () => {
@@ -72,13 +71,13 @@ describe("decisions: approvals, separation of duties, versions", () => {
     expect(decideG2(moved, EKO, "approve", "ok", T, undefined, "def5678")!.applying).toMatchObject({ kind: "merge", sha: "def5678" });
   });
 
-  it("an escalated gate adds the project Admin to the pool, still under separation of duties", () => {
+  it("PRD 0.78: an Admin decides G1 and G2 with or without escalation, their own request included", () => {
     const g1 = atG1();
-    expect(blockReason(SARI_ADMIN, g1, "g1")).toMatch(/Owner/);
+    expect(blockReason(SARI_ADMIN, g1, "g1")).toBeNull();
     expect(blockReason(SARI_ADMIN, gateTimeout(g1, T), "g1")).toBeNull();
     const r = gateTimeout(verified(), T);
     expect(blockReason(SARI_ADMIN, r, "g2")).toBeNull();
-    expect(blockReason(v("Rina", "Admin"), r, "g2")).toMatch(/requested this run/);
+    expect(blockReason(v("Rina", "Admin"), r, "g2")).toBeNull();
   });
 
   it("an Admin decision through escalation says so in the log and names the original pool", () => {

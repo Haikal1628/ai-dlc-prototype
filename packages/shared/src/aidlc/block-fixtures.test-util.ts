@@ -1,4 +1,4 @@
-import { answerQuestion, askQuestion, buildReady, ciResult, decideG1, decideG2, failureCard, intakeDone, newRun, planReady, qaResult, triaged, type RunState, type Viewer } from "./run";
+import { answerQuestion, askQuestion, buildReady, ciResult, decideG1, decideG2, effectApplied, failureCard, intakeDone, newRun, planReady, qaResult, triaged, type RunState, type Viewer } from "./run";
 
 /** Runs at every point a block rule looks at (block-golden and block-code tests). */
 const T = 1_800_000_000_000;
@@ -8,7 +8,8 @@ const FULL = { title: "Export monthly report to CSV", text: "Admins download the
 export const golden = () => {
   const fresh = newRun({ id: 1, ...FULL, requester: "Rina", at: T });
   const atG1 = planReady(triaged(intakeDone(fresh, T), T), T, M);
-  const building = decideG1(atG1, v("Ana", "Owner"), "approve", "", T)!;
+  // The worker locks the acceptance tests before the build goes on (worker.ts applies a pending effect first).
+  const building = effectApplied(decideG1(atG1, v("Ana", "Owner"), "approve", "", T)!, { kind: "lock", sha: "a".repeat(40) }, T);
   const asked = askQuestion(building, "Builder", { text: "Which format?", options: ["A", "B"], blocking: true }, T);
   const answered = answerQuestion(asked, v("Owen", "Owner"), "A", T)!;
   const verified = qaResult(ciResult(buildReady(answered, T, M), true, T, 500), "PASS", T, M);

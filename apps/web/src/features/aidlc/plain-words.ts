@@ -1,6 +1,6 @@
 import type { PlainCare, PlainLine, PlainStepKey, PlainStepState } from "@starterkit/shared/aidlc/plain";
 import type { ParkCause } from "@starterkit/shared/aidlc/run";
-import { formatDate, formatMinor } from "@starterkit/ui/lib/format";
+import { formatMinor } from "@starterkit/ui/lib/format";
 import type { T } from "./i18n";
 
 /**
@@ -31,7 +31,8 @@ export function plainLineWords(t: T, line: PlainLine, who: WaitingFor, decidedBy
     case "planning": return t(line.rewriting ? "plain.replanning" : "plain.planning");
     case "fixing": return t("plain.fixing", { n: line.attempt, of: line.of });
     case "wait": return t(`plain.wait.${line.act}`, { who: people(t, who) });
-    case "added": return t("plain.added", { date: formatDate(line.at) });
+    case "added": return t("plain.added", { date: t.date(line.at) });
+    case "applying": return t(`plain.applying.${line.effect}`);
     case "testServer": case "rolledBack": return t(`plain.${line.kind}`);
     case "releasing": return t(line.rollingBack ? "plain.rollingBack" : "plain.releasing");
     case "live": return t(line.rollingBack ? "plain.liveBack" : "plain.live");
@@ -91,22 +92,22 @@ export function agentsWords(t: T, running: number, waiting: number): string {
   return parts.length ? parts.join(" · ") : t("plain.agents.idle");
 }
 
-/** A project below the minimum team (1 Product Owner, 2 Tech Leads), named by who is missing (PRD 0.37 label). */
-export function gapWords(t: T, gap: { code: "owner" | "approvers"; owners: number; approvers: number }): string {
-  if (gap.code === "owner") return t("plain.gap.owner");
-  return t(gap.approvers >= 1 ? "plain.gap.secondApprover" : "plain.gap.approvers");
+/**
+ * A project below the minimum team, named by who is missing (PRD 0.37 label). Since PRD 0.78 the only rule is one Product
+ * Owner; `gap` keeps the contract's shape, whose "approvers" code the API no longer gives.
+ */
+export function gapWords(t: T, _gap: { code: "owner" | "approvers"; owners: number; approvers: number }): string {
+  return t("plain.gap.owner");
 }
 
 /** A project's last finished request: its title and how it ended, with the date; or that none has finished. */
 export function lastFinishedWords(t: T, last: { number?: number; title: string; stage: string; at: number } | null): string {
   if (!last) return t("plain.last.none");
   const how = last.stage === "merged" ? "added" : last.stage === "rejected" ? "rejected" : "stopped";
-  return t(`plain.last.${how}`, { title: last.title, date: formatDate(last.at) });
+  return t(`plain.last.${how}`, { title: last.title, date: t.date(last.at) });
 }
 
 /** The warning over a project below the minimum team (PRD 12.4 Members): the rule, what it has, the fix, and that work goes on. */
-export function notLiveWords(t: T, gap: { code: "owner" | "approvers"; owners: number; approvers: number }): string {
-  const has = gap.code === "owner" ? t("plain.notLive.noOwner") : gap.approvers === 0 ? t("plain.notLive.noApprover") : t("plain.notLive.oneApprover");
-  const fix = gap.code === "owner" ? t("plain.notLive.addOwner") : gap.approvers === 0 ? t("plain.notLive.addTwo") : t("plain.notLive.addSecond");
-  return [t("plain.notLive.rule"), has, fix, t("plain.notLive.carriesOn")].join(" ");
+export function notLiveWords(t: T, _gap: { code: "owner" | "approvers"; owners: number; approvers: number }): string {
+  return [t("plain.notLive.rule"), t("plain.notLive.noOwner"), t("plain.notLive.addOwner"), t("plain.notLive.carriesOn")].join(" ");
 }

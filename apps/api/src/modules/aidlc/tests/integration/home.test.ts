@@ -8,7 +8,7 @@ import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import { spaceMembers } from "../../../spaces";
 import { users } from "../../../users";
-import { aidlcProjects, aidlcRuns } from "../../schema";
+import { aidlcOrg, aidlcParts, aidlcProjects, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
 import { aidlcFixture } from "./fixture";
 
@@ -39,10 +39,25 @@ beforeEach(async () => {
 const home = (token: string, q = "") => call("GET", `/v1/aidlc/home${q}`, { token });
 
 describe("GET /v1/aidlc/home", () => {
+  it("Q4: the organisation's kill switch rides on Home: every project reads stopped with the Admin's name and reason, and who may change it", async () => {
+    await db.delete(aidlcOrg);
+    const off = await json(await home(f.token.rina));
+    expect(off.orgKill).toEqual({ on: false, at: null, byName: null, reason: null, canChange: false });
+    expect(off.projects.every((x: { kill: unknown }) => x.kill === null)).toBe(true);
+    expect((await call("POST", "/v1/aidlc/kill", { token: f.superadmin, body: { on: true, reason: "Bill is too high." } })).status).toBe(200);
+    const on = await json(await home(f.token.rina));
+    expect(on.orgKill).toMatchObject({ on: true, reason: "Bill is too high.", canChange: false });
+    expect(on.projects.length).toBeGreaterThan(0);
+    for (const x of on.projects) expect(x).toMatchObject({ killed: true, kill: { at: on.orgKill.at, byName: on.orgKill.byName, reason: "Bill is too high." } });
+    expect((await json(await home(f.superadmin))).orgKill.canChange).toBe(true);
+  });
+
   it("the decisions this person may take, tiles and projects, from the spaces where they hold aidlc.view only", async () => {
+    // PRD 0.78: Dimas (an Approver, a Member now) takes no one else's request; Owen, the Product Owner, takes it, with the
+    // requester and the Admin as the others who may.
+    expect((await json(await home(f.token.dimas))).needsAction.total).toBe(0);
     const s = await json(await home(f.token.dimas));
-    expect(s.needsAction.total).toBe(1);
-    expect(s.needsAction.items[0]).toMatchObject({ projectName: "Tasks app", gate: "g2", number: 1, pool: ["Eko", "Ana", "Reza"] });
+    expect((await json(await home(f.token.owen))).needsAction.items[0]).toMatchObject({ projectName: "Tasks app", gate: "g2", number: 1, pool: ["Rina", "Ana"] });
     expect(s.projects.map((p: { name: string }) => p.name)).toEqual(["Tasks app"]);
     expect(s.tiles).toMatchObject({ projects: { active: 1, total: 1 }, waitingOnPeople: 1, cost: { usd: 1, lowerBound: false } });
     expect(s.tiles.budget).toEqual({ shown: false, reason: "Budget is shown to the project's Owner and Admin." });
@@ -54,9 +69,25 @@ describe("GET /v1/aidlc/home", () => {
     expect(s.projects[0].members).toEqual({ names: ["Ana", "Dimas", "Eko", "Mira", "Obi"], total: 8 });
     expect(s.projects[0].notLive).toBeNull();
     expect(JSON.stringify(s.projects[0].members)).not.toContain(f.ids.ana);
-    // Down to one Approver: the same gap the project page names.
+    // Down to one Approver is fine since PRD 0.78; no Product Owner is the gap the project page names.
     await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.role, "aidlc_approver"), inArray(spaceMembers.userId, [f.ids.eko, f.ids.reza])));
-    expect((await json(await home(f.token.dimas))).projects[0].notLive).toEqual({ code: "approvers", owners: 1, approvers: 1 });
+    expect((await json(await home(f.token.dimas))).projects[0].notLive).toBeNull();
+    await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.role, "aidlc_owner")));
+    expect((await json(await home(f.token.dimas))).projects[0].notLive).toEqual({ code: "owner", owners: 0, approvers: 1 });
+  });
+
+  it("Home v4 (PRD 0.83): the Runs card reads the window the query names, from rows ended up to 60 days ago; a bad range is 400", async () => {
+    // Two more runs in Tasks app, ended 20 days ago: the 30-day window counts them, which needs rows older than a week.
+    await place(f.spaceId, a, 2, verified);
+    await place(f.spaceId, a, 3, verified);
+    await db.update(aidlcRuns).set({ stage: "rejected", updatedAt: new Date(T - 20 * 24 * 3_600_000) }).where(and(eq(aidlcRuns.projectId, a), inArray(aidlcRuns.number, [2, 3])));
+    const s = await json(await home(f.token.owen, "?range=30d"));
+    expect(s.runs).toMatchObject({ range: "30d", started: 3 });
+    expect(s.runs.dots.map((d: { number: number }) => d.number)).toEqual([1, 2, 3]);
+    expect(s.projects[0].hourly).toHaveLength(24);
+    expect(s.needsAction.items[0].yours).toBe(false);
+    expect((await json(await home(f.token.owen))).runs.range).toBe("today");
+    expect((await home(f.token.owen, "?range=week")).status).toBe(400);
   });
 
   it("over a day's cap is a status for the Owner, never for an Approver (Alvien's ruling, 2026-12-17)", async () => {
@@ -92,6 +123,23 @@ describe("GET /v1/aidlc/home", () => {
     expect((await json(await home(f.superadmin, `?projectId=${a}`))).projects.map((p: { name: string }) => p.name)).toEqual(["Tasks app"]);
     expect((await json(await home(f.token.dimas, `?projectId=${b}`))).projects).toEqual([]);
     expect((await home(f.token.dimas, "?projectId=nope")).status).toBe(400);
+  });
+
+  it("parts (PRD 0.85): each project lists its parts with their open runs; part= narrows the project's runs to one part", async () => {
+    await place(f.spaceId, a, 2, verified);
+    await db.update(aidlcRuns).set({ area: "shop" }).where(and(eq(aidlcRuns.projectId, a), eq(aidlcRuns.number, 2)));
+    await db.insert(aidlcParts).values([
+      { id: Bun.randomUUIDv7(), spaceId: f.spaceId, projectId: a, key: "shop", name: "Shop pages and cart", sentence: "What customers see.", paths: ["src/shop/"], position: 0 },
+      { id: Bun.randomUUIDv7(), spaceId: f.spaceId, projectId: a, key: "staff", name: "Staff dashboard", sentence: "The back office.", paths: ["src/admin/"], position: 1 },
+    ]);
+    const all = await json(await home(f.token.dimas));
+    expect(all.projects.find((p: { id: string }) => p.id === a).parts).toEqual([{ id: "shop", name: "Shop pages and cart", active: 1 }, { id: "staff", name: "Staff dashboard", active: 0 }]);
+    expect(all.tiles.openRequests).toBe(2);
+    const shop = await json(await home(f.token.dimas, `?projectId=${a}&part=shop`));
+    expect(shop.tiles.openRequests).toBe(1);
+    // A part without the project, or a malformed one, is 400 before anything is read.
+    expect((await home(f.token.dimas, "?part=shop")).status).toBe(400);
+    expect((await home(f.token.dimas, `?projectId=${a}&part=Shop!`)).status).toBe(400);
   });
 });
 

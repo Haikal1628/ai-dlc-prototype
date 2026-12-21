@@ -29,7 +29,7 @@ function HeaderCell({ column, field, index, selected, select, readOnly, headings
       <button type="button" ref={setActivatorNodeRef} {...attributes} {...listeners} onKeyDown={onKeyDown} onClick={select}
         aria-label={`Column ${index + 1}: ${name}`} aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Delete Backspace" aria-pressed={selected}
         className={cn("grid w-full min-w-24 cursor-grab touch-none gap-0.5 rounded-t-sm px-2.5 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-edit-ink active:cursor-grabbing",
-          selected && "bg-edit-soft ring-2 ring-edit-ink ring-inset", placement === "replace" && "bg-edit-soft")}>{label}</button>}
+          selected && "bg-edit-soft inset-ring-2 inset-ring-edit-ink", placement === "replace" && "bg-edit-soft")}>{label}</button>}
   </th>;
 }
 

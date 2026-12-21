@@ -26,8 +26,9 @@ Add after `merged`: `staging`, `g3`, `releasing`, `live`, `rolledBack`.
 - Only the project's latest live run may be rolled back: rolling back an older one would silently take a newer release
   out of production. The shared rules cannot see other runs, so the API refuses it (step 3) and the engine never runs it
   (step 2).
-- Who: Owner (Product Owner) or Admin for both, the Admin without any escalation; a solo-developer run lets its developer
-  (the final approval seat) decide. `waitingOn` at `g3` = Owner.
+- Who (as PRD 0.78 and 1.09 read it, kontrak-agent-0.79 section 1): the requester for their own request, or the project's
+  Product Owner (Owner) or an Admin for any request, the Admin without any escalation. There is no solo-developer special
+  case anymore. `waitingOn` at `g3` = Owner.
 - Nothing is decided while a step is pending (`applying`), as for G1 and G2.
 - No G3 timeout: the run waits, it never releases on its own.
 

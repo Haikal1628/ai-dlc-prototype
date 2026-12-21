@@ -3,7 +3,7 @@
  * given the time now, it ends with when the last event happened. Pure: no I/O, no clock.
  */
 import { actorName as n, withArticle } from "./names";
-import { CONDITIONAL_AGENTS, DEPLOY_STAGES, turnOf, waitingOn, type ConditionalAgent, type ParkCause, type Role, type RunState } from "./run";
+import { APPLYING, CONDITIONAL_AGENTS, DEPLOY_STAGES, isDeployEffect, turnOf, waitingOn, type ConditionalAgent, type DeployEffect, type Effect, type ParkCause, type Role, type RunState } from "./run";
 
 const ago = (ms: number) => {
   const m = Math.floor(ms / 60_000);
@@ -17,8 +17,13 @@ const ago = (ms: number) => {
  * The L1 line as a code (design ruling on W1): the stage and what its words need, for the web to word in the viewer's
  * language. `statusLine` gives the English sentence the API and the engine keep.
  */
-/** `turn`: a conditional role at work in that stage (PRD §4.5); absent, the stage's core role. */
+/**
+ * `turn`: a conditional role at work in that stage (PRD §4.5); absent, the stage's core role. `applying`: a decision is
+ * taken and the worker has yet to apply its effect (run.applying: the test lock, the merge, a restart from main), whatever
+ * the stage it left the run at; a parked run keeps its own line. A new run's branch ("start") is no decision.
+ */
 export type LineCode =
+  | { stage: "applying"; effect: Exclude<Effect["kind"], "start" | DeployEffect["kind"]> }
   | { stage: "intake" | "triage" | "ci" | "merged" | "killed" | "g3" | "rolledBack" }
   | { stage: "staging"; ready?: true }
   | { stage: "releasing" | "live"; rollingBack?: true }
@@ -32,6 +37,8 @@ export type LineCode =
 export function lineCode(r: RunState): LineCode {
   const esc = r.escalated ? { escalated: true as const } : {};
   const who = turnOf(r), turn = who && (CONDITIONAL_AGENTS as readonly string[]).includes(who) ? { turn: who as ConditionalAgent } : {};
+  // A deploy step is the Orchestrator's own work, not a decision being applied: its stage says it (below).
+  if (r.applying && !isDeployEffect(r.applying) && r.applying.kind !== "start" && r.stage !== "parked") return { stage: "applying", effect: r.applying.kind };
   switch (r.stage) {
     case "planning": return r.replanning ? { stage: "planning", replanning: true, ...turn } : { stage: "planning", ...turn };
     case "qa": return { stage: "qa", ...turn };
@@ -63,6 +70,7 @@ function line(r: RunState): string {
   if ("turn" in c && c.turn) return `The ${n(c.turn)} ${TURN_LINE[c.turn]}`;
   const esc = "escalated" in c && c.escalated ? ` Escalated: the ${n("Admin")} may decide too.` : "";
   switch (c.stage) {
+    case "applying": return `Applying the decision: ${APPLYING[c.effect]}.`;
     case "intake": return "The Orchestrator is reading the request.";
     case "triage": return "The Orchestrator is choosing the path with the triage rubric.";
     case "planning": return c.replanning ? `The ${n("Planner")} is rewriting the plan.` : `The ${n("Planner")} is writing the Goal Baseline and the acceptance tests.`;

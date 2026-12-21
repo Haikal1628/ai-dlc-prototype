@@ -1,11 +1,21 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
+import { Button } from "@starterkit/ui/ui/button";
 import type { Limit, Step } from "@starterkit/shared/aidlc/run";
-import { Segmented } from "@starterkit/ui/ds";
-import { networkOf } from "../network";
+import { ChunkBoundary, Segmented } from "@starterkit/ui/ds";
+import { networkOf, type Network } from "../network";
+import type { RailRole } from "../role-rail";
 import { useT } from "../i18n/lang";
-import { NetworkView, type DeskDetail } from "./network-view";
+import type { DeskDetail } from "./network-view";
+import { LazyShape } from "./lazy-shape";
 import { RunStepper } from "./run-stepper";
+import { useOfficeScreen } from "./office-screen";
+
+/** The 3D office (PRD §12.12): its code, its model and three.js download only once "View in 3D" is pressed (AGENTS.md §9). */
+const OfficeLayer = dynamic(() => import("./office-layer"), { ssr: false });
+// The stepper is the default view; the network drawing arrives when chosen (bundle budget, lazy-parts.test.ts).
+const NetworkView = dynamic(() => import("./network-view").then((m) => m.NetworkView), { ssr: false, loading: () => <LazyShape h={320} /> });
 
 type View = "stepper" | "network";
 
@@ -14,12 +24,15 @@ type View = "stepper" | "network";
  * badge above the title, design-system §5.8), the "Now" sentence, and a Stepper | Network toggle; Stepper is the
  * default (FR-UI-23). The network's desks come from the same steps and limits as the stepper.
  */
-export function RunFlow({ title, runRef, project, light, now, steps, limits, cost, parked, details, network, decides, mine = false, heading = true, onSeeWork, onOpenDecision, initial = "stepper" }: {
+export function RunFlow({ title, runRef, project, light, now, steps, limits, rail, cost, parked, details, network, decides, mine = false, heading = true, onSeeWork, onOpenDecision, initial = "stepper", stepper, applying = null }: {
   title: string; runRef: string; project: string; light: boolean; now: ReactNode; steps: readonly Step[];
-  limits: { ci: Limit; rework: Limit; replan: Limit }; cost: { spentUsd: number; capUsd: number }; parked: number;
+  limits: { ci: Limit; rework: Limit; replan: Limit };
+  /** The run's role rail: the network draws the eight agents from it (v2); without it the conditional roles are not assigned. */
+  rail?: readonly RailRole[];
+  cost: { spentUsd: number; capUsd: number }; parked: number;
   details?: Readonly<Record<string, DeskDetail>>;
   /** A network drawn by hand instead of from the steps: the decision 13 example only. */
-  network?: Parameters<typeof NetworkView>[0]["network"];
+  network?: Network;
   /** The person a parked run waits on (the park's `by`). */
   decides?: "Owner" | "Approver";
   /** The viewer may take the decision the run waits on: only then does a waiting desk say "your turn". */
@@ -27,10 +40,21 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, cos
   /** The title and meta line; off where the page header above already says them (the run page). */
   heading?: boolean;
   onSeeWork: (deskId: string) => void; onOpenDecision?: (deskId: string) => void; initial?: View;
+  /** A decision's effect the worker has yet to apply (the run's `applying`): the 3D office shows it decided. */
+  applying?: "start" | "rebase" | "lock" | "merge" | null;
+  /** Request detail v2 (PRD 0.76): the page's own Stepper in place of the checklist. */
+  stepper?: ReactNode;
 }) {
   const t = useT();
   const [view, setView] = useState<View>(initial);
+  // Never remembered: the page always opens in 2D (§12.12). "View in 3D" goes straight to full screen (PRD 0.90); leaving
+  // it returns to the view it left, with the focus on the button.
+  const openBtn = useRef<HTMLButtonElement>(null);
+  const screen = useOfficeScreen(openBtn);
+  // From inside the office, the 2D views it points to are under it: close it first.
+  const leave = <A extends unknown[]>(f?: (...a: A) => void) => f && ((...a: A) => { screen.close(); f(...a); });
   const nowText = typeof now === "string" ? now : "";
+  const net = network ?? networkOf(steps, limits, { ...(decides ? { decides } : {}), mine, ...(rail ? { rail } : {}) });
   return (
     <div className="grid gap-4">
       <div className={heading ? "flex flex-wrap items-start justify-between gap-4" : "flex flex-wrap items-center justify-between gap-4"}>
@@ -44,14 +68,20 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, cos
             <span>{t(light ? "path.light" : "path.full")}</span>
           </p>
         </div>}
-        <Segmented label={t("net.view.label")} value={view} onChange={setView}
-          options={[{ value: "stepper", label: t("net.view.stepper") }, { value: "network", label: t("net.view.network") }]} />
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented label={t("net.view.label")} value={view} onChange={setView}
+            options={[{ value: "stepper", label: t("net.view.stepper") }, { value: "network", label: t("net.view.network") }]} />
+          {!network && <Button ref={openBtn} type="button" variant="secondary" data-slot="office-open" onClick={screen.open}>{t("office.open")}</Button>}
+        </div>
       </div>
       {heading && <p className="m-0 border-l-2 border-progress-ink pl-3 text-body text-fg"><span className="font-medium">{t("net.now")}</span> · {now}</p>}
+      {screen.host && <OfficeLayer screen={screen} from={{ steps, net, applying }} narration={nowText} said={details}
+        onClose={screen.close} run={`${runRef} ${title}`} title={title} project={project} cost={cost}
+        onSeeWork={leave(onSeeWork)} onOpenDecision={leave(onOpenDecision)} />}
       {view === "stepper"
-        ? <RunStepper steps={steps} limits={limits} />
-        : <NetworkView legend={heading} network={network ?? networkOf(steps, limits, { ...(decides ? { decides } : {}), mine })} now={nowText} cost={cost} parked={parked} details={details}
-            onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} />}
+        ? stepper ?? <RunStepper steps={steps} limits={limits} />
+        : <ChunkBoundary><NetworkView legend={heading} network={net} now={nowText} cost={cost} parked={parked} details={details}
+            onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} /></ChunkBoundary>}
     </div>
   );
 }

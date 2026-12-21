@@ -45,5 +45,5 @@ export function defaultProject(allowed: readonly string[], page: string | null, 
   return allowed.length === 1 ? allowed[0]! : null;
 }
 
-/** Who may send a request to a project (the API's rule): its Requester or Product Owner. */
-export const canRequest = (roles: readonly string[]) => roles.includes("Requester") || roles.includes("Owner");
+/** Who may send a request to a project (the API's rule, 0009e51, PRD 4.3): its Requester, Product Owner or Admin. */
+export const canRequest = (roles: readonly string[]) => roles.includes("Requester") || roles.includes("Owner") || roles.includes("Admin");

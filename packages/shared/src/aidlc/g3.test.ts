@@ -18,7 +18,6 @@ const v = (person: string, role: Viewer["role"]): Viewer => ({ person, role });
 const ANA = v("Ana", "Owner"), DIMAS = v("Dimas", "Approver"), SARI = v("Sari", "Admin");
 const FULL = { title: "Export monthly report to CSV", text: "Admins download the monthly report as CSV." };
 const SHA = "c".repeat(40), MAIN = "d".repeat(40), PREV = "e".repeat(40);
-const SOLO: Policy = { ...POLICY, version: `${POLICY.version}+solo`, soloDeveloper: true };
 
 function verified(p: Policy = POLICY): RunState {
   const atG1 = withBaseline(planReady(triaged(intakeDone(newRun({ id: 7, ...FULL, requester: "Rina", at: T, policy: p }), T), T), T, M), "a".repeat(64));
@@ -136,7 +135,7 @@ describe("the test server's health check", () => {
 });
 
 describe("G3: who decides (kontrak G3 section 2)", () => {
-  it("an Owner or an Admin, the Admin without any escalation; never an Approver", () => {
+  it("a Product Owner or an Admin, the Admin without any escalation; never another Member", () => {
     const r = atG3();
     expect(blockCode(ANA, r, "g3")).toBeNull();
     expect(blockCode(SARI, r, "g3")).toBeNull();
@@ -144,19 +143,20 @@ describe("G3: who decides (kontrak G3 section 2)", () => {
     expect(blockText(blockCode(DIMAS, r, "g3")!)).toBe("G3 is decided by an Owner or an Admin. You are viewing as Approver.");
     expect(decideG3(r, DIMAS, "release", "", T)).toBeNull();
   });
-  it("a solo-developer run: its developer, at the final approval seat, decides G3 and a rollback too", () => {
-    const r = atG3(SOLO);
-    expect(blockCode(DIMAS, r, "g3")).toBeNull(); // read from the run itself: every caller agrees
-    expect(decideG3(r, DIMAS, "release", "", T)).toMatchObject({ stage: "releasing" });
+  it("the requester decides G3 of their own request, whatever their role (PRD 0.78 and 1.09)", () => {
+    const r = atG3(), rina = v("Rina", "Approver"); // a Member, at the seat Dimas is refused at above
+    expect(blockCode(rina, r, "g3")).toBeNull();
+    expect(decideG3(r, rina, "release", "", T)).toMatchObject({ stage: "releasing" });
   });
-  it("as members: Owner, Admin, the solo developer; a Requester or an Approver of another project never", () => {
+  it("as members: the requester, a Product Owner, an Admin; another Member never", () => {
     const p: Project = { members: [{ person: "Ana", roles: ["Owner"] }, { person: "Sari", roles: ["Admin"] }, { person: "Dimas", roles: ["Approver"] }, { person: "Rina", roles: ["Requester"] }], delegations: [] };
     const r = atG3();
     expect(viewerFor(p, "Ana", "g3", r, T)).toEqual({ person: "Ana", role: "Owner" });
     expect(viewerFor(p, "Sari", "g3", r, T)).toEqual({ person: "Sari", role: "Admin" });
-    expect(viewerFor(p, "Dimas", "g3", r, T)).toBe("Dimas cannot decide G3: it needs an Owner or the project Admin.");
-    expect(viewerFor(p, "Rina", "rollback", r, T)).toBe("Rina cannot decide a rollback: it needs an Owner or the project Admin.");
-    expect(viewerFor(p, "Dimas", "g3", atG3(SOLO), T)).toEqual({ person: "Dimas", role: "Approver" });
+    expect(viewerFor(p, "Dimas", "g3", r, T)).toBe("Dimas cannot decide G3: it is decided by the requester, a Product Owner or an Admin.");
+    expect(viewerFor(p, "Dimas", "rollback", r, T)).toBe("Dimas cannot decide a rollback: it is decided by the requester, a Product Owner or an Admin.");
+    // Rina sent the request: she decides its release and its rollback, at the Owner seat as at G1.
+    expect(viewerFor(p, "Rina", "g3", r, T)).toEqual({ person: "Rina", role: "Owner" });
     expect(viewerFor(p, "Eko", "g3", r, T)).toBe("Eko is not a member of this project.");
   });
   it("not at G3: refused, and once decided it says by whom", () => {

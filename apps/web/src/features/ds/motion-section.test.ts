@@ -57,6 +57,12 @@ describe("MotionSection patterns and rules", () => {
     const ms = (name: string) => /^(\d+)ms$/.exec(new RegExp(`--${name}:\\s*([^;]+);`).exec(css)?.[1]?.trim() ?? "")?.[1];
     expect(PATTERNS.find((p) => p.id === "text-reveal")?.duration).toBe(`${ms("reveal-dur")} ms per piece · ${ms("reveal-step")} ms steps (CSS tokens --reveal-dur, --reveal-step)`);
   });
+  it("the typed bubble row prints --type-step in tokens.css and starts one pop after the bubble (PRD 12.12, 0.58)", () => {
+    const css = readFileSync(path.resolve(import.meta.dirname, "../../../../../packages/ui/src/styles/tokens.css"), "utf8").replace(/\r\n/g, "\n");
+    const step = /^(\d+)ms$/.exec(/--type-step:\s*([^;]+);/.exec(css)?.[1]?.trim() ?? "")?.[1];
+    expect(step).toBe("70");
+    expect(RULES_ONLY.find((p) => p.id === "typed-bubble")?.duration).toBe(`starts after ${fmtMs(DUR.pop)} · ${step} ms per word (CSS token --type-step) · caret blinks 3 times over ${fmtMs(DUR.tween)} each`);
+  });
   it("rules table has the four columns and one row per pattern plus the rules-only rows", () => {
     for (const c of ["Pattern", "Layer", "Duration", "Reduced motion"]) expect(html).toMatch(new RegExp(`<th scope="col"[^>]*>${c}</th>`));
     expect(html.match(/data-pattern="/g)).toHaveLength(RULES.length);

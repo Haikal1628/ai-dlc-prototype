@@ -38,9 +38,27 @@ export const aidlcProjects = pgTable(
     killedAt: time("killed_at"),
     killedBy: uuid("killed_by"),
     killReason: text("kill_reason"),
+    /**
+     * Whose turn it is (Q1, PRD keputusan 14): the one run of this project that works now; the others wait in order. Kept
+     * by the worker only, read through `slotHolder` (a run that left its working stages holds nothing). No foreign key: a
+     * stale id is simply nobody's turn.
+     */
+    slotRunId: uuid("slot_run_id"),
+    /**
+     * Parts (PRD 0.85): how many times the PO asked "Suggest again" in the current split (at most 5), and the write of
+     * the saved parts into the target repository's `.aidlc/project.json` on main by the worker: idle (nothing to write),
+     * pending, failed (with the reason in plain words) or written (with the commit).
+     */
+    partsSuggests: integer("parts_suggests").notNull().default(0),
+    partsWrite: text("parts_write").notNull().default("idle"),
+    partsWriteError: text("parts_write_error"),
+    partsWriteAt: time("parts_write_at"),
+    partsCommit: text("parts_commit"),
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (t) => [
+    check("aidlc_projects_parts_write", sql`${t.partsWrite} in ('idle', 'pending', 'failed', 'written')`),
+    check("aidlc_projects_parts_suggests", sql`${t.partsSuggests} between 0 and 5`),
     unique().on(t.spaceId),
     unique().on(t.spaceId, t.id),
     check("aidlc_projects_sla_hours", sql`${t.slaHours} between 1 and 720`),
@@ -48,6 +66,32 @@ export const aidlcProjects = pgTable(
     check("aidlc_projects_day_cap", sql`${t.dayCapCents} between 10 and 50000`),
     check("aidlc_projects_light_max_files", sql`${t.lightMaxFiles} >= 1`),
     check("aidlc_projects_light_max_lines", sql`${t.lightMaxLines} >= 1`),
+  ],
+);
+
+/**
+ * A part of the project's app (PRD 0.85; the engine's `area`, contract 0.79 §3): its id in project.json, the name and
+ * sentence people read, and the folders it covers. The web's copy; the worker writes it into the repository.
+ */
+export const aidlcParts = pgTable(
+  "aidlc_parts",
+  {
+    id: uuid("id").primaryKey(),
+    spaceId: space(),
+    projectId: uuid("project_id").notNull(),
+    /** The area id in `.aidlc/project.json`: lower-case letters, digits and dashes. */
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    sentence: text("sentence").notNull(),
+    paths: text("paths").array().notNull(),
+    position: integer("position").notNull(),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique().on(t.spaceId, t.id),
+    unique("aidlc_parts_key").on(t.projectId, t.key),
+    foreignKey({ name: "aidlc_parts_project_fkey", columns: [t.spaceId, t.projectId], foreignColumns: [aidlcProjects.spaceId, aidlcProjects.id] }).onDelete("cascade"),
+    check("aidlc_parts_key_shape", sql`${t.key} ~ '^[a-z0-9-]+$'`),
   ],
 );
 
@@ -63,6 +107,11 @@ export const aidlcRuns = pgTable(
     title: text("title").notNull(),
     /** The person who sent the request, as the engine names them (a user id in the API). */
     requester: text("requester").notNull(),
+    /**
+     * The part of the app the web read from the request (PRD 0.85), an area id, or null for the whole app. For display
+     * only until G3: the engine does not read areas yet (contract 0.79 §3.2), so the run still works on the whole app.
+     */
+    area: text("area"),
     stage: text("stage").notNull(),
     /** Where the run comes from, always shown: simulated (stub agents), live (Claude Code) or recorded (an imported log, read-only). */
     source: text("source").notNull().default("simulation"),
@@ -174,6 +223,21 @@ export const aidlcArtifacts = pgTable(
  * early moves `ends_at` to that moment and sets `ended_early_at`. Two periods of one person never overlap (checked under
  * the person's membership row locks, `away.ts`).
  */
+/**
+ * The organisation's AI-DLC settings: one row (id true), global (no space). Today only its kill switch (Q4, decision 30):
+ * set, no run starts and no agent step runs in any project. No row = off.
+ */
+export const aidlcOrg = pgTable(
+  "aidlc_org",
+  {
+    id: boolean("id").primaryKey().default(true),
+    killedAt: time("killed_at"),
+    killedBy: uuid("killed_by"),
+    killReason: text("kill_reason"),
+  },
+  (t) => [check("aidlc_org_one_row", sql`${t.id}`)],
+);
+
 export const aidlcAway = pgTable(
   "aidlc_away",
   {

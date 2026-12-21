@@ -1,40 +1,24 @@
 "use client";
 import { Panel } from "@starterkit/ui/ds";
 import { PageHeader } from "@/components/shell/page-header";
-import { helpGlossary, VERDICTS, verdictHelp } from "./help";
+import { HelpBody } from "./components/help-body";
+import { helpRole } from "./help-v2";
 import { useT } from "./i18n/lang";
+import { useBar } from "./top-bar";
 
 /**
- * Help (PRD 12.4 Bantuan, "Cara kerja AI-DLC"): the glossary and what each QA verdict means and leads to, from the W3 help
- * catalog. A page for now, reached from the sidebar; the PRD's side panel on every page comes with the global elements.
+ * /aidlc/help (Help v2, design 18 Dec 2026): the panel's fallback page, for a link opened before the app's script, in
+ * a new tab or from elsewhere. The same three tabs and search, full width; no Show me, since the controls it points at
+ * live on other pages. The sidebar's Help item opens the panel instead once the panel is there.
  */
 export function AidlcHelpScreen() {
   const t = useT();
+  const { projects, selected } = useBar();
   return (
     <div className="grid gap-section">
-      <PageHeader title={t("help.title")}/>
-      <Panel title={t("help.glossary")}>
-        <dl className="m-0 grid gap-4">
-          {helpGlossary(t).map((g) => (
-            <div key={g.key} className="grid gap-1">
-              <dt className="text-body font-medium text-fg">{g.term}</dt>
-              <dd className="m-0 text-body-sm text-fg-2">{g.definition}</dd>
-            </div>
-          ))}
-        </dl>
-      </Panel>
-      <Panel title={t("help.verdicts")}>
-        <dl className="m-0 grid gap-4">
-          {VERDICTS.map((v) => {
-            const h = verdictHelp(t, v);
-            return (
-              <div key={v} className="grid gap-1">
-                <dt className="font-mono text-body font-medium text-fg">{v}</dt>
-                <dd className="m-0 text-body-sm text-fg-2">{h.means} {h.next}</dd>
-              </div>
-            );
-          })}
-        </dl>
+      <PageHeader title={t("help.title")} />
+      <Panel className="max-w-3xl">
+        <HelpBody page={null} role={helpRole(projects, selected)} />
       </Panel>
     </div>
   );

@@ -3,7 +3,7 @@
 // row's lock, saves the record and its events, and queues aidlc.advance for the worker (Option A).
 import { beforeEach, describe, expect, it } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { APPLYING_PROBLEM, buildReady, ciResult, decideG1, effectApplied, intakeDone, planReady, qaResult, triaged, withBaseline, withReviewSha, type RunState } from "@starterkit/shared/aidlc/run";
+import { APPLYING_PROBLEM, buildReady, ciResult, decideG1, effectApplied, intakeDone, planReady, qaResult, triaged, withBaseline, withReviewSha, type RunState, withEvidence } from "@starterkit/shared/aidlc/run";
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { call } from "../../../../../test/helpers/app";
 import { boss, QUEUES } from "../../../../kernel/jobs";
@@ -71,11 +71,11 @@ describe("submit a request", () => {
     expect(await db.select().from(aidlcRuns)).toHaveLength(0);
   });
 
-  it("only a Requester or an Owner sends one; a member with no AI-DLC role is stopped by the guard; a short need is 400", async () => {
+  it("only a Requester, an Owner or an Admin sends one; a member with no AI-DLC role is stopped by the guard; a short need is 400", async () => {
     expect((await call("POST", `${f.base}/runs`, { body: NEED })).status).toBe(401);
     expect((await call("POST", `${f.base}/runs`, { token: f.token.mira, body: NEED })).status).toBe(403);
     const dimas = await call("POST", `${f.base}/runs`, { token: f.token.dimas, body: NEED });
-    expect([dimas.status, (await json(dimas)).error.message]).toEqual([403, "Dimas cannot send a request: it needs a Requester or an Owner."]);
+    expect([dimas.status, (await json(dimas)).error.message]).toEqual([403, "Dimas cannot send a request: it needs a Requester, an Owner or an Admin."]);
     expect((await call("POST", `${f.base}/runs`, { token: f.token.rina, body: { title: "x", text: "short" } })).status).toBe(400);
     expect(await db.select().from(aidlcRuns)).toHaveLength(0);
   });
@@ -120,23 +120,41 @@ describe("decide on a run", () => {
   it("a role the person does not hold is 403 in words: an Approver at G1, an Observer at G2", async () => {
     const g1 = await place(1, atG1), g2 = await place(2, verified);
     const a = await decide("dimas", g1, { gate: "g1", choice: "approve", reason: "", version: BASELINE });
-    expect([a.status, (await json(a)).error.message]).toEqual([403, "Dimas cannot decide G1: it needs an Owner."]);
+    expect([a.status, (await json(a)).error.message]).toEqual([403, "Dimas cannot decide G1: it is decided by the requester, a Product Owner or an Admin."]);
     expect((await decide("obi", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(403);
   });
 
-  it("the requester is refused at G2 (409 self_approval), even holding the Approver role", async () => {
-    // Reza holds Requester and Approver through real membership and sends the request through the route.
-    const sent = await json(await call("POST", `${f.base}/runs`, { token: f.token.reza, body: FULL }));
-    expect(sent.requester).toBe(f.ids.reza);
+  // PRD 0.78: no waiting on each other. The requester decides G1 and G2 of their own request whatever their role; the
+  // project's Product Owners and Admins decide anyone's; a Member never decides someone else's.
+  it("a Member approves G1 and G2 of their own request, through the route", async () => {
+    const sent = await json(await call("POST", `${f.base}/runs`, { token: f.token.rina, body: FULL }));
+    expect(sent.requester).toBe(f.ids.rina);
     const store = new PgRunStore({ spaceId: f.spaceId, projectId });
     const rec = (await store.load(sent.number))!;
-    const out = recordWith(rec, verified(effectApplied(rec.run, { kind: "start", sha: "b".repeat(40) }, T)));
+    const out = recordWith(rec, atG1(effectApplied(rec.run, { kind: "start", sha: "b".repeat(40) }, T)));
     await store.save(out.record, out.events, rec.seq);
-    const r = await decide("reza", sent.id, { gate: "g2", choice: "approve", reason: "", sha: SHA });
-    const body = await json(r);
-    expect([r.status, body.error.code, body.error.message]).toEqual([409, "self_approval", "You requested this run, so G2 must be decided by another Approver (separation of duties)."]);
+    expect((await decide("rina", sent.id, { gate: "g1", choice: "approve", reason: "", version: BASELINE })).status).toBe(200);
+    const g2 = await place(2, verified, { requester: f.ids.rina });
+    expect((await decide("rina", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
+  });
+
+  it("a Member never decides someone else's request: 403 in words, a former Tech Lead included, nothing saved", async () => {
+    const g1 = await place(1, atG1), g2 = await place(2, verified);
+    for (const who of ["dimas", "reza", "obi"] as const) {
+      const r = await decide(who, g2, { gate: "g2", choice: "approve", reason: "", sha: SHA });
+      expect([r.status, (await json(r)).error.code]).toEqual([403, "forbidden"]);
+    }
+    const a = await decide("dimas", g1, { gate: "g1", choice: "approve", reason: "", version: BASELINE });
+    expect([a.status, (await json(a)).error.message]).toEqual([403, "Dimas cannot decide G1: it is decided by the requester, a Product Owner or an Admin."]);
     expect(await db.select().from(aidlcDecisions)).toHaveLength(0);
-    expect((await decide("eko", sent.id, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
+  });
+
+  it("a Product Owner and an Admin decide anyone's request; self_approval is never answered", async () => {
+    const one = await place(1, verified), two = await place(2, verified, { requester: f.ids.owen });
+    expect((await decide("owen", one, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
+    expect((await decide("owen", two, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
+    const three = await place(3, atG1);
+    expect((await decide("ana", three, { gate: "g1", choice: "approve", reason: "", version: BASELINE })).status).toBe(200);
   });
 
   it("a Superadmin without an AI-DLC role decides nothing and sends no request (fail-closed until the owner rules)", async () => {
@@ -148,11 +166,11 @@ describe("decide on a run", () => {
     expect(await db.select().from(aidlcDecisions)).toHaveLength(0);
   });
 
-  it("two Approvers at once: exactly one decision wins, the other is told the decision is being applied", async () => {
+  it("two deciders at once (the Product Owner and the Admin): exactly one decision wins, the other is told it is being applied", async () => {
     const id = await place(1, verified);
     const [a, b] = await Promise.all([
-      decide("dimas", id, { gate: "g2", choice: "approve", reason: "", sha: SHA }),
-      decide("eko", id, { gate: "g2", choice: "approve", reason: "", sha: SHA }),
+      decide("owen", id, { gate: "g2", choice: "approve", reason: "", sha: SHA }),
+      decide("ana", id, { gate: "g2", choice: "approve", reason: "", sha: SHA }),
     ]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     const lost = a.status === 409 ? a : b;
@@ -181,9 +199,9 @@ describe("decide on a run", () => {
 
   it("a stale commit at G2 is refused; a rejection needs a reason (400)", async () => {
     const id = await place(1, verified);
-    const r = await decide("eko", id, { gate: "g2", choice: "approve", reason: "", sha: "e".repeat(40) });
+    const r = await decide("owen", id, { gate: "g2", choice: "approve", reason: "", sha: "e".repeat(40) });
     expect([r.status, (await json(r)).error.message]).toEqual([409, "The commit changed (now ccccccc). Read the new evidence, then decide."]);
-    expect((await decide("eko", id, { gate: "g2", choice: "reject", reason: " ", sha: SHA })).status).toBe(400);
+    expect((await decide("owen", id, { gate: "g2", choice: "reject", reason: " ", sha: SHA })).status).toBe(400);
   });
 
   it("IDOR: a run of another space is 404 through this space, and an unknown or non-UUID id is 404", async () => {
@@ -215,8 +233,17 @@ describe("followed_recommendation: the server works it out, the browser cannot c
   it("no recommendation was shown: G1 (stage 1 has none) and G2 without its checks store null", async () => {
     const g1 = await place(1, atG1), g2 = await place(2, verified);
     expect((await decide("owen", g1, { gate: "g1", choice: "approve", reason: "", version: BASELINE })).status).toBe(200);
-    expect((await decide("eko", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
+    expect((await decide("owen", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
     expect([await followed(g1), await followed(g2)]).toEqual([null, null]);
+  });
+  it("Q7: G2 with its checks, as the card shows them: approve follows the recommendation when every check passed, rework does not", async () => {
+    const ok = { ci: { green: true, round: 1 }, qa: { verdict: "PASS" as const, criteria: [{ criterion: "CSV downloads", met: true, evidence: "test" }] }, lockedUnchanged: true,
+      configUnchanged: true, safety: { killSwitchOff: true, security: "passed" as const }, files: [{ path: "src/report.ts", added: 4, removed: 1 }], risk: "Low" as const };
+    const withChecks = (r: RunState) => withEvidence(verified(r), ok);
+    const a = await place(1, withChecks), b = await place(2, withChecks);
+    expect((await decide("owen", a, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
+    expect((await decide("owen", b, { gate: "g2", choice: "rework", reason: "The header row is missing.", sha: SHA })).status).toBe(200);
+    expect([await followed(a), await followed(b)]).toEqual([true, false]);
   });
   it("a body that claims it is 400 and writes nothing", async () => {
     const id = await place(1, parkedCi);
@@ -232,8 +259,8 @@ describe("the run's viewer: what the caller may decide, advisory (design ruling 
     const owen = await viewer("owen", id);
     expect(Object.keys(owen).sort()).toEqual(["blocked", "roles"]);
     expect(owen.roles).toEqual(["Owner"]);
-    // the route's order: the PRD role before the run's state, so an Owner hears "needs an Approver" at G2
-    expect(owen.blocked).toEqual({ g1: null, g2: { code: "needsRole", act: "g2", role: "Approver", escalated: false },
+    // PRD 0.78: a Product Owner may decide G2 too, so at G1 the only G2 block is that the run is not there yet
+    expect(owen.blocked).toEqual({ g1: null, g2: { code: "notAt", d: "g2" },
       g3: { code: "notAt", d: "g3" }, rollback: { code: "notAt", d: "rollback" }, answer: { code: "notAt", d: "answer" }, parked: { code: "notAt", d: "parked" }, release: { code: "notAt", d: "g3" } });
     expect((await viewer("dimas", id)).blocked.g1).toEqual({ code: "needsRole", act: "g1", role: "Owner", escalated: false });
     // a space member with no AI-DLC role never reads the run; a Superadmin reads it as a non-member
@@ -243,10 +270,10 @@ describe("the run's viewer: what the caller may decide, advisory (design ruling 
     expect(JSON.stringify(owen)).not.toContain(f.ids.owen);
   });
 
-  it("separation of duties and an earlier decision, named by display name, never an id", async () => {
+  it("PRD 0.78: the requester may decide, another Member may not; an earlier decision named by display name, never an id", async () => {
     const id = await place(2, verified, { requester: f.ids.reza });
-    expect((await viewer("reza", id)).blocked.g2).toEqual({ code: "requestedRun" });
-    expect((await viewer("dimas", id)).blocked.g2).toBeNull();
+    expect((await viewer("reza", id)).blocked.g2).toBeNull();
+    expect((await viewer("dimas", id)).blocked.g2).toEqual({ code: "needsRole", act: "g2", role: "Approver", escalated: false });
     const g1 = (await viewer("owen", id)).blocked.g1;
     expect(g1).toMatchObject({ code: "alreadyDecided", person: "Owen" });
     expect(typeof g1.at).toBe("number");

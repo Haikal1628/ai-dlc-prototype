@@ -1,7 +1,7 @@
 // The worker process: same image as the API, `bun src/worker.ts`. Runs the job handlers and the cron on pg-boss
 // (kernel/jobs.ts); its only port is the probe (GET /healthz on API_HOST:WORKER_HEALTH_PORT).
 import { loadWorkerConfig } from "./kernel/config";
-import { closeJobs, type JobHandler, type QueueName, startWorker, workerAlive } from "./kernel/jobs";
+import { closeJobs, type JobHandler, QUEUES, type QueueName, scheduleEvery, startWorker, workerAlive } from "./kernel/jobs";
 import { log } from "./kernel/log";
 import { registerModuleDefinitions } from "./modules";
 import { aidlcHandlers } from "./modules/aidlc";
@@ -15,13 +15,15 @@ const { API_HOST, WORKER_HEALTH_PORT } = loadWorkerConfig(process.env);
 
 /**
  * The job handlers, on the worker's pool (kernel/worker-db.ts `workerDb`): a module exports `<module>Handlers(workerDb)`
- * and it is spread in here; schedules (`scheduleEvery`) go right after startWorker. None yet.
+ * and it is spread in here; schedules (`scheduleEvery`) go right after startWorker.
  */
 registerModuleDefinitions();
 const reports = await prepareReportWorker(workerDb);
 const HANDLERS: Partial<Record<QueueName, JobHandler>> = { ...mappingHandlers(workerDb), ...reports.handlers, ...notificationHandlers(workerDb), ...approvalRecipientHandlers(workerDb), ...aidlcHandlers(workerDb) };
 
 const stopWorker = await startWorker(HANDLERS);
+// The AI-DLC gate clock (Q2): every 5 minutes, runs waiting on a person past their time escalate, then park.
+await scheduleEvery(QUEUES.aidlcSla, "aidlc-sla", "*/5 * * * *", {});
 // Include requests that were already waiting when the worker was deployed.
 await workerDb.transaction(tx => enqueueApprovalRecipients(tx, {}));
 // 200 while the queue loops are alive (fetched within 60 s or holding a job), else 503; anything else 404.

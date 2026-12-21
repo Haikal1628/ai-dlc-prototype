@@ -1,6 +1,8 @@
 import { and, eq, exists, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { isSuperadmin } from "@starterkit/shared/permissions";
+import { APP_ADMIN_ROLES, isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
+import { roles, userRoles } from "../rbac";
 import { AIDLC_SPACE_ROLES } from "@starterkit/shared/aidlc/space-roles";
 import { db, type InTx } from "../../kernel/db";
 import { one } from "../../kernel/pagination";
@@ -34,6 +36,33 @@ export const aidlcNotifications: NotificationDefinition[] = [{
     };
   },
 }];
+
+/**
+ * Q2 (PRD §4.4, keputusan 31: escalation goes to the Admin): a run waited on a person past its time. Escalated, the Admin
+ * may decide too; past the second time, it parked for them. Told to the app's Admins (PRD 4.2: "Peran aplikasi, bukan
+ * peran project"): every active holder of the global role Admin or Superadmin, once per escalation and once per park
+ * (the key carries the moment).
+ */
+const APP_ADMINS = APP_ADMIN_ROLES;
+const overdue = z.strictObject({ runId: z.uuid(), number: z.int(), title: z.string().max(200), gate: z.enum(["g1", "needsInput", "verified"]), kind: z.enum(["escalated", "parked"]) });
+const GATE_WORDS = { g1: "Plan approval", needsInput: "An agent's question", verified: "Final approval" } as const;
+aidlcNotifications.push({
+  type: "aidlc.gate_overdue", version: 1, module: "aidlc", category: "activity", email: false, schema: overdue,
+  audience: async (tx) => [...new Set((await tx.select({ id: users.id }).from(users)
+    .innerJoin(userRoles, eq(userRoles.userId, users.id)).innerJoin(roles, eq(roles.id, userRoles.roleId))
+    .where(and(inArray(roles.name, [...APP_ADMINS]), eq(users.isActive, true)))).map((x) => x.id))],
+  // An app Admin may not be a member of the space: the role itself lets them read it.
+  visible: (who, ...rest) => isAppAdmin(who.user.roles) ? sql`true` : aidlcNotifications[0]!.visible(who, ...rest),
+  render: (event) => {
+    const p = overdue.parse(event.payload);
+    const what = GATE_WORDS[p.gate];
+    return p.kind === "escalated"
+      ? { title: `${what} is overdue`, body: `#${p.number} ${p.title} waited past its time. You may decide it now too.`, href: `/aidlc/requests/${p.runId}` }
+      : { title: `${what} waited too long`, body: `#${p.number} ${p.title} is parked for you. Nothing goes on by itself.`, href: `/aidlc/requests/${p.runId}` };
+  },
+});
+export const notifyGateOverdue = (tx: InTx, spaceId: string, at: number, p: z.infer<typeof overdue>) =>
+  notify(tx, null, { type: "aidlc.gate_overdue", eventKey: `${p.runId}:${p.kind}:${at}`, subjectId: p.runId, spaceId, payload: p });
 
 /** Once per run: the event key is the run, so a second send is the same notification. */
 export const notifyCostOverCap = (tx: InTx, spaceId: string, p: z.infer<typeof payload>) =>

@@ -17,13 +17,27 @@ describe("network view", () => {
     const { en, id } = view(networkOf(steps("ci"), L));
     expect(en).toContain('aria-label="CI (system), working, CI round 1 of 2"');
     expect(en).toContain('aria-label="Software Engineer, done"');
-    expect((en.match(/<button[^>]*data-desk=/g) ?? []).length).toBe(7);
+    // v2: twelve desks, the five conditional roles drawn as not assigned when the run has no role list.
+    expect((en.match(/<button[^>]*data-desk=/g) ?? []).length).toBe(12);
+    expect(en).toContain('aria-label="Security Engineer, not assigned, no cost"');
     expect(en).toMatch(/data-desk="ci"[^>]*aria-pressed="true"/);
     expect(en).toContain("The fix goes to CI. CI round 1 of 2.");
     expect(en).toContain("$0.18 of the $1.00 run cap");
     expect(en).toContain(">See the work<");
     expect(id).toContain(">Intip pekerjaan<");
     expect(id).toContain("CI (sistem), bekerja, Putaran CI 1 dari 2");
+  });
+
+  it("v2 card and panel: a plain kind label in the corner, the short status line, Tries with what happens at the limit, recent activity, a close button and the See the work caption", () => {
+    const n = networkOf(steps("building"), L, { rail: [{ agent: "Builder", state: "now", task: 3, of: 4 }, { agent: "QA", state: "next" }] });
+    const recent = [{ text: "Sent the first change to the checks", at: Date.now() - 6 * 60_000 }];
+    const { en, id } = both(h(NetworkView, { network: n, now: "", cost: { spentUsd: 0.31, capUsd: 1 }, parked: 0, details: { builder: { recent } }, onSeeWork: none }));
+    for (const w of [">Person<", ">AI<", ">System<", ">Result<", "Working · task 3 of 4", ">Got from</dt>", ">Hands to</dt>", ">Tries</dt>", ">Cost so far</dt>",
+      "CI round 1 of 2 used. At 2, the work stops and a person decides.", ">Recent activity<", "Sent the first change to the checks", 'aria-label="Close the desk&#x27;s details"',
+      "Its steps, files and terminal, as they happen"]) expect(en).toContain(w);
+    // The kind label is plain text: no chip, pill or badge (no-badges rule).
+    expect(en).not.toMatch(/rounded-full[^"]*"[^>]*>(Person|AI|System|Result)</);
+    for (const w of [">Orang<", ">Sistem<", ">Hasil<", "Bekerja · tugas 3 dari 4", ">Percobaan</dt>", ">Aktivitas terbaru<"]) expect(id).toContain(w);
   });
 
   it("the legend says every mark in words, that the system runs the handoffs, and how many runs are parked", () => {
@@ -92,7 +106,7 @@ describe("run flow", () => {
     expect(en).not.toContain("RUN-142");
   });
   it("on the run page the marks' legend is behind the Flow panel's legend button, not under the drawing (PRD 0.57)", async () => {
-    const { networkLegend } = await import("./network-view");
+    const { networkLegend } = await import("./network-legend");
     const { getT } = await import("../i18n");
     const items = networkLegend(getT("en"), { mine: false, parked: 2 });
     expect(items.map((i) => i.label)).toEqual(["Done", "Working", "Waiting on a person", "Parked 2", "Not started", "Not assigned"]);

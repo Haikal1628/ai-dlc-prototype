@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AIDLC_SEARCH_MAX, AIDLC_SEARCH_MAX_Q, AIDLC_SEARCH_MIN_Q } from "../aidlc/search";
 import { BLOCK_CODES, STAGES } from "../aidlc/run";
 import { DEFAULT_SLA_HOURS, PATHS_MAX, PATH_MAX_LENGTH, SLA_RANGE } from "../aidlc/settings";
 import { DECISION_KINDS, DECISION_TABS, REQUEST_STATUSES } from "../aidlc/lists";
@@ -29,7 +30,7 @@ export const AidlcProjectDto = z.object({
   /** Spend caps in USD (DEC-066): the project's own, or the default (`aidlc/caps.ts`). */
   caps: z.object({ runUsd: z.number(), dayUsd: z.number() }),
   killed: z.object({ at: z.string(), by: z.uuid().nullable(), reason: z.string() }).nullable(),
-  /** Why the project may not run (PRD 4.3: at least one Owner and two Approvers), with the counts; null: it may. */
+  /** Why the project may not run (PRD 0.78: at least one Product Owner), with the counts; null: it may. */
   notLive: z.object({ code: z.enum(["owner", "approvers"]), owners: z.int(), approvers: z.int() }).nullable(),
   /** The project's own triage settings (null: the default below) and the org policy's values. */
   settings: z.object({ highRiskPaths: z.array(z.string()).nullable(), lightMaxFiles: z.int().nullable(), lightMaxLines: z.int().nullable() }),
@@ -56,6 +57,12 @@ export type UpdateAidlcProjectBody = z.infer<typeof UpdateAidlcProjectBody>;
 /** Turn the project's kill switch on (no agent step runs, no run starts) or off; a reason both ways. */
 export const KillSwitchBody = z.strictObject({ on: z.boolean(), reason: z.string().trim().min(1).max(500) });
 export type KillSwitchBody = z.infer<typeof KillSwitchBody>;
+/**
+ * The organisation's kill switch (Q4, decision 30): on, who turned it on, when and why (all null while off), and whether
+ * the reader may change it (the app's Admins, PRD 4.2).
+ */
+export const AidlcOrgKillDto = z.object({ on: z.boolean(), at: z.string().nullable(), byName: z.string().nullable(), reason: z.string().nullable(), canChange: z.boolean() });
+export type AidlcOrgKillDto = z.infer<typeof AidlcOrgKillDto>;
 
 /** `stage`: one stage, or up to eight separated by commas (the board's "Build and CI" column is `building,ci`). */
 export const AidlcRunListQuery = ListQuery.extend({ sort: sortParam(["number", "updatedAt"]), stage: z.string().regex(/^[a-zA-Z0-9]+(,[a-zA-Z0-9]+){0,7}$/).max(160).optional() });
@@ -117,6 +124,11 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
   waitingFor: z.object({ you: z.boolean(), names: z.array(z.string()) }).nullable(),
   /** The requester's display name, by the same rule as the Requests row; null when the account is gone (See the work: Reading). */
   requesterName: z.string().nullable().optional(),
+  /**
+   * Detail run v2: the display name of each person the run's log names (a decision's `person`), at most 50; an account that
+   * is gone is left out, so the page shows the role instead. Names only: the event already carries the role.
+   */
+  people: z.record(z.uuid(), z.string()).optional(),
 });
 export type AidlcRunDetailDto = z.infer<typeof AidlcRunDetailDto>;
 /** The caller's side of a run (`AidlcRunDetailDto.viewer`). */
@@ -163,34 +175,61 @@ export const ImportAidlcRunBody = z.strictObject({
 export type ImportAidlcRunBody = z.infer<typeof ImportAidlcRunBody>;
 
 /** Home (FR-UI-24) across the caller's spaces; `projectId` narrows every part to one project. */
-export const AidlcHomeQuery = z.object({ projectId: z.uuid().optional() });
+/** Home v4 (PRD 0.83): `range` is the Runs card's window (today since midnight Jakarta, the last 7 or 30 days). */
+/** `part` (PRD 0.85) narrows one project's runs to one of its parts, so it needs `projectId`. */
+export const AidlcHomeQuery = z.object({
+  projectId: z.uuid().optional(), range: z.enum(["today", "7d", "30d"]).default("today"), part: z.string().regex(/^[a-z0-9-]+$/).max(60).optional(),
+}).refine((q) => !q.part || q.projectId, { message: "A part needs its project.", path: ["part"] });
 export type AidlcHomeQuery = z.infer<typeof AidlcHomeQuery>;
 
 const card = z.object({
   runId: z.uuid(), projectId: z.uuid(), projectName: z.string(), spaceId: z.uuid(), number: z.int(), title: z.string(),
   gate: z.enum(["g1", "g2", "g3", "answer", "parked"]), role: z.string(), waitingMs: z.number(), risk: z.string().nullable(), blocker: z.boolean(),
   pool: z.array(z.string()),
+  /** Home v4: the viewer sent this request. */
+  yours: z.boolean(),
 });
+const dotState = z.enum(["merged", "running", "paused", "rejected", "queued"]);
+const hourBucket = z.object({ merged: z.int(), running: z.int(), paused: z.int(), rejected: z.int(), queued: z.int() });
 /** The shared homeSummary (`aidlc/home.ts`): decisions the caller may take now (at most 50, with the total), tiles, projects. */
 export const AidlcHomeDto = z.object({
-  needsAction: z.object({ items: z.array(card), total: z.int() }),
+  /** The organisation's kill switch (Q4); while on, every project below also reads stopped. */
+  orgKill: AidlcOrgKillDto,
+  needsAction: z.object({ items: z.array(card), total: z.int(), typicalWaitMs: z.number().nullable() }),
+  /**
+   * Home v4 (PRD 0.83), from the logged events (`aidlc/home-runs.ts`): runs started in the window and in the one compared
+   * with, how many ended and merged, the median request-to-merge time (last 30 days), today's spend and cap (null when the
+   * budget is hidden), queued runs, the newest 200 dots and the newest run on its last QA or CI try.
+   */
+  runs: z.object({
+    range: z.enum(["today", "7d", "30d"]), from: z.number(), started: z.int(), previous: z.int(), ended: z.int(), merged: z.int(),
+    typicalMs: z.number().nullable(), spentUsd: z.number().nullable(), capUsd: z.number().nullable(), queued: z.int(),
+    dots: z.array(z.object({ runId: z.uuid(), spaceId: z.uuid(), number: z.int(), projectId: z.uuid(), at: z.number(), state: dotState })),
+    attention: z.object({ runId: z.uuid(), spaceId: z.uuid(), number: z.int(), kind: z.enum(["qaLastTry", "ciLastTry"]), left: z.int() }).nullable(),
+  }),
   tiles: z.object({
     projects: z.object({ active: z.int(), total: z.int() }),
     runningByStage: z.record(z.string(), z.int()),
     waitingOnPeople: z.int(), parked: z.int(), mergedThisWeek: z.int(),
+    /** Sidebar v4: runs not ended yet (the Requests count). */
+    openRequests: z.int(),
     cost: z.object({ usd: z.number(), lowerBound: z.boolean() }),
     budget: z.union([z.object({ shown: z.literal(true), limitUsd: z.number(), spentTodayUsd: z.number(), over: z.boolean(), note: z.string() }), z.object({ shown: z.literal(false), reason: z.string() })]),
   }),
   projects: z.array(z.object({
     id: z.uuid(), spaceId: z.uuid(), name: z.string(), roles: z.array(z.string()), running: z.int(), waiting: z.int(), killed: z.boolean(),
-    /** The top bar (PRD 12.4): real agents or practice data, and who turned the kill switch on and when (null while off). */
-    live: z.boolean(), kill: z.object({ at: z.string(), byName: z.string().nullable() }).nullable(),
+    /** The top bar (PRD 12.4): real agents or practice data, who turned the kill switch on, when and why (null while off; the reason feeds the thin stop line, PRD 0.84). */
+    live: z.boolean(), kill: z.object({ at: z.string(), byName: z.string().nullable(), reason: z.string() }).nullable(),
     idle: z.boolean(), overDayCap: z.boolean(),
     lastFinished: z.object({ number: z.int(), title: z.string(), stage: z.string(), at: z.number() }).nullable(),
     /** The Projects list (PRD 0.37): the members' display names (the first five by name) and how many there are. */
     members: z.object({ names: z.array(z.string()), total: z.int() }),
-    /** Below the minimum team (1 Owner, 2 Approvers): the same answer as the project's own `notLive`; null when it may run. */
+    /** Below the minimum team (PRD 0.78: at least one Product Owner): the same answer as the project's own `notLive`; null when it may run. */
     notLive: z.object({ code: z.enum(["owner", "approvers"]), owners: z.int(), approvers: z.int() }).nullable(),
+    /** Home v4: runs of the last 24 hours by start hour (the last bucket is the current hour), and the newest update ("Quiet since"). */
+    hourly: z.array(hourBucket), lastActivityAt: z.number().nullable(),
+    /** Parts (PRD 0.85) in their order, with the runs not ended in each: the sidebar's project tree and Home's part filter. */
+    parts: z.array(z.object({ id: z.string(), name: z.string(), active: z.int() })),
   })),
 });
 export type AidlcHomeDto = z.infer<typeof AidlcHomeDto>;
@@ -299,3 +338,58 @@ export const AidlcAwayDto = z.object({
   delegations: z.array(z.object({ role: projectRole, to: z.uuid(), toName: z.string() })),
 });
 export type AidlcAwayDto = z.infer<typeof AidlcAwayDto>;
+
+/**
+ * Parts (PRD 0.85; the engine's areas, contract 0.79 §3): the project's parts with their runs this week, how many
+ * "Suggest again" are left, and the worker's write of them into the repository's `.aidlc/project.json` on main.
+ */
+const partPath = z.string().trim().min(2).max(200).regex(/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*\/$/);
+export const AidlcPartShape = z.object({ id: z.string(), name: z.string(), sentence: z.string(), paths: z.array(z.string()) });
+export type AidlcPartShape = z.infer<typeof AidlcPartShape>;
+export const AidlcPartsDto = z.object({
+  parts: z.array(AidlcPartShape.extend({ runsThisWeek: z.int(), usual: z.array(z.string()) })),
+  sharedPaths: z.array(z.string()),
+  suggestsLeft: z.int(),
+  write: z.object({ state: z.enum(["idle", "pending", "failed", "written"]), error: z.string().nullable(), at: z.string().nullable(), commit: z.string().nullable() }),
+});
+export type AidlcPartsDto = z.infer<typeof AidlcPartsDto>;
+/** Step 1 of the split, or "Not quite" with what the project should have (`again`, at most 5 per split). */
+export const SuggestPartsBody = z.strictObject({ description: z.string().trim().min(10).max(2000), again: z.boolean().default(false) });
+export type SuggestPartsBody = z.infer<typeof SuggestPartsBody>;
+export const SuggestPartsDto = z.object({ parts: z.array(AidlcPartShape), suggestsLeft: z.int() });
+export type SuggestPartsDto = z.infer<typeof SuggestPartsDto>;
+/** "Looks right", Add, Rename and Remove all save the whole list; a part without an id gets one from its name. */
+export const SavePartsBody = z.strictObject({
+  parts: z.array(z.strictObject({
+    id: z.string().regex(/^[a-z0-9-]+$/).max(60).optional(),
+    name: z.string().trim().min(1).max(60), sentence: z.string().trim().min(1).max(200), paths: z.array(partPath).min(1).max(10),
+  })).max(12),
+});
+export type SavePartsBody = z.infer<typeof SavePartsBody>;
+/** Add a part: one sentence; the answer places it in the code and names the part it is taken out of. */
+export const PlacePartBody = z.strictObject({ sentence: z.string().trim().min(3).max(200) });
+export type PlacePartBody = z.infer<typeof PlacePartBody>;
+export const PlacePartDto = z.object({ part: AidlcPartShape, takenFrom: z.object({ id: z.string(), name: z.string() }).nullable() });
+export type PlacePartDto = z.infer<typeof PlacePartDto>;
+/** New request's check step: the part read from the request text, or the whole app (`id: "app"`, no name). */
+export const MatchPartBody = z.strictObject({ text: z.string().trim().min(1).max(4000) });
+export type MatchPartBody = z.infer<typeof MatchPartBody>;
+/** `parts`: how many parts the project has; with none, the check step shows no part line. */
+export const MatchPartDto = z.object({ id: z.string(), name: z.string().nullable(), word: z.string().nullable(), parts: z.int() });
+export type MatchPartDto = z.infer<typeof MatchPartDto>;
+
+/**
+ * Q8 (decision 28): the AI-DLC bar's search across the caller's spaces where they hold aidlc.view; at most
+ * AIDLC_SEARCH_MAX of each kind. A run matches by title words or its number ("12", "#12"); a project by name; a person
+ * (a member with an AI-DLC role) by name, shown with their first role in the most recently active of their projects the
+ * caller sees (ties by name) and how many more.
+ */
+export { AIDLC_SEARCH_MAX };
+export const AidlcSearchQuery = z.object({ q: z.string().trim().min(AIDLC_SEARCH_MIN_Q).max(AIDLC_SEARCH_MAX_Q) });
+export type AidlcSearchQuery = z.infer<typeof AidlcSearchQuery>;
+export const AidlcSearchDto = z.object({
+  runs: z.array(z.object({ id: z.uuid(), number: z.int(), title: z.string(), projectId: z.uuid(), projectName: z.string() })),
+  projects: z.array(z.object({ id: z.uuid(), name: z.string() })),
+  people: z.array(z.object({ id: z.uuid(), name: z.string(), role: projectRole, projectId: z.uuid(), projectName: z.string(), more: z.int() })),
+});
+export type AidlcSearchDto = z.infer<typeof AidlcSearchDto>;

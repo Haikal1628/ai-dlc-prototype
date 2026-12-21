@@ -1,6 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
+import { dialogWords } from "./dialog-words";
 import { cloneElement, type FormEvent, useRef, useState } from "react";
 import type { AidlcProjectDto } from "@starterkit/shared/contracts/aidlc";
 import { DEFAULT_CAPS } from "@starterkit/shared/aidlc/caps";
@@ -97,7 +98,7 @@ export function ProjectSettings({ space, project }: { space: string; project: Ai
         primary={<Button type="submit" pending={busy}>{busy && <Icon icon={SpinnerIcon} className="motion-safe:animate-spin" />}{t("settings.save")}</Button>}
         cancel={<Button type="button" variant="ghost" disabled={busy} onClick={() => { f.reset(initial); setError(null); }}>{t("settings.discard")}</Button>} />
       {guard.leaving && (
-        <LazyConfirmActionDialog open onOpenChange={(o) => { if (!o) guard.stay(); }} auditFields={false} reasons={[]} destructive title={t("settings.leaveTitle")}
+        <LazyConfirmActionDialog {...dialogWords(t)} open onOpenChange={(o) => { if (!o) guard.stay(); }} auditFields={false} reasons={[]} destructive title={t("settings.leaveTitle")}
           onCloseAutoFocus={(e) => { e.preventDefault(); guard.restoreFocus(); }}
           description={t("settings.leaveBody", { name: project.name })}
           impact={[t("settings.leaveImpact")]} actionLabel={t("settings.leaveAction")} onConfirm={async () => guard.leave()} />

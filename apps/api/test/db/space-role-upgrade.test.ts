@@ -127,7 +127,10 @@ it("keeps every custom permission when an existing catalog is at capacity", asyn
   await db`insert into permissions (name, position) select 'audit.custom_' || n, n from generate_series(1, 500) n`;
   const before = await db`select * from permissions order by position`;
   expect(await migrate(db)).toContain(UPGRADE);
-  expect(await db`select * from permissions order by position`).toEqual([...before, { name: "member.manage", position: 501 }]);
+  // Later migrations add their own names after it (aidlc.kill 0041, aidlc.parts 0042); every custom one stays as it was.
+  expect(await db`select * from permissions order by position`).toEqual([
+    ...before, { name: "member.manage", position: 501 }, { name: "aidlc.kill", position: 502 }, { name: "aidlc.parts", position: 503 },
+  ]);
 });
 
 it("fails the migration with a repairable diagnostic and keeps an unknown legacy membership", async () => {

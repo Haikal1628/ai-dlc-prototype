@@ -1,11 +1,15 @@
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull } from "drizzle-orm";
 import { eventsSince, parseEvent, type RunEvent } from "@starterkit/shared/aidlc/events";
+import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
 import { checkSequence, StaleWrite, type RunRecord, type RunStore } from "@starterkit/shared/aidlc/store";
 import type { RunSource } from "@starterkit/shared/contracts/aidlc";
 import { db, type InTx, type Tx } from "../../kernel/db";
 import { withSpace } from "../spaces";
 import { runChanged } from "./stream";
-import { aidlcRunEvents, aidlcRuns } from "./schema";
+import { aidlcArtifacts, aidlcQuestions, aidlcRunEvents, aidlcRuns } from "./schema";
+
+const SHA256 = /^[0-9a-f]{64}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * The Postgres RunStore (DEC-066, design ruling E5.2b option A): one AI-DLC project's runs, read and written through
@@ -22,6 +26,32 @@ export class PgRunStore<Ci = unknown, Qa = unknown> implements RunStore<Ci, Qa> 
   }
   private row(tx: InTx, id: number) {
     return tx.select().from(aidlcRuns).where(and(eq(aidlcRuns.projectId, this.at.projectId), eq(aidlcRuns.number, id)));
+  }
+  /**
+   * Q6 (decision 15): what the new events and the record add as rows of their own, in the run's transaction. Each
+   * handed-over file with its sha256 (path and hash only, once per run, path and hash); an agent's question when it
+   * opens (one row), and its answer, who and when once a person answers it.
+   */
+  private async mirror(tx: InTx, runId: string, before: RunRecord<Ci, Qa>["run"] | null, rec: RunRecord<Ci, Qa>, events: RunEvent[]) {
+    const files = events.flatMap((e) => e.handoff?.artifacts ?? []).filter((a) => SHA256.test(a.version));
+    if (files.length) {
+      await tx.insert(aidlcArtifacts).values(files.map((a) => ({ id: Bun.randomUUIDv7(), spaceId: this.at.spaceId, runId, kind: "handoff", path: a.path, sha256: a.version })))
+        .onConflictDoNothing();
+    }
+    const q = rec.run.question, was = before?.question ?? null;
+    if (q && q.answer === undefined && (!was || was.text !== q.text || was.answer !== undefined)) {
+      const asked = [...events].reverse().find((e) => e.title === EVENT_TITLES.blockingQuestion);
+      await tx.insert(aidlcQuestions).values({ id: Bun.randomUUIDv7(), spaceId: this.at.spaceId, runId, askedBy: asked?.actor ?? "Builder", text: q.text, options: [...q.options],
+        ...(asked ? { askedAt: new Date(asked.at) } : {}) });
+    } else if (q?.answer !== undefined && was && was.answer === undefined) {
+      const by = [...events].reverse().find((e) => e.title === EVENT_TITLES.questionAnswered);
+      const [open] = await tx.select({ id: aidlcQuestions.id }).from(aidlcQuestions)
+        .where(and(eq(aidlcQuestions.runId, runId), isNull(aidlcQuestions.answer))).orderBy(desc(aidlcQuestions.askedAt)).limit(1);
+      if (open) {
+        await tx.update(aidlcQuestions).set({ answer: q.answer, answeredBy: by?.person && UUID.test(by.person) ? by.person : null, answeredAt: by ? new Date(by.at) : new Date() })
+          .where(eq(aidlcQuestions.id, open.id));
+      }
+    }
   }
   private eventRows(runId: string, events: RunEvent[]) {
     return events.map((e) => ({ spaceId: this.at.spaceId, runId, seq: e.seq, at: new Date(e.at), event: e }));
@@ -47,6 +77,7 @@ export class PgRunStore<Ci = unknown, Qa = unknown> implements RunStore<Ci, Qa> 
       }).onConflictDoNothing({ target: [aidlcRuns.projectId, aidlcRuns.number] }).returning({ id: aidlcRuns.id });
       if (!made.length) throw new Error(`Run ${rec.run.id} already exists.`);
       if (events.length) await tx.insert(aidlcRunEvents).values(this.eventRows(id, events));
+      await this.mirror(tx, id, null, rec, events);
       await runChanged(tx, this.at.spaceId, id, rec.seq);
     });
   }
@@ -59,6 +90,7 @@ export class PgRunStore<Ci = unknown, Qa = unknown> implements RunStore<Ci, Qa> 
       checkSequence(rec, events, expectedSeq + 1);
       if (events.length) await tx.insert(aidlcRunEvents).values(this.eventRows(row.id, events));
       await tx.update(aidlcRuns).set({ title: rec.run.title, stage: rec.run.stage, seq: rec.seq, record: rec, updatedAt: new Date() }).where(eq(aidlcRuns.id, row.id));
+      await this.mirror(tx, row.id, (row.record as RunRecord<Ci, Qa>).run, rec, events);
       await runChanged(tx, this.at.spaceId, row.id, rec.seq); // after commit only: the run stream's invalidation
     });
   }

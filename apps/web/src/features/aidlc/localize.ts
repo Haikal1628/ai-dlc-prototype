@@ -41,8 +41,10 @@ export function blockWords(t: T, b: BlockCode): Words {
       case "notLatestRelease": return t("block.notLatestRelease", { run: b.run });
       case "killSwitchOn": return t("block.killSwitchOn");
       case "productionBusy": return t("block.productionBusy", { run: b.run });
-      case "cannotRequest": return t("block.cannotRequest", { role: a("Owner") });
+      case "cannotRequest": return t("block.cannotRequest", { owner: a("Owner"), admin: a("Admin") });
       case "needsRole":
+        // PRD 0.78: G1 and G2 belong to the requester, a Product Owner or an Admin, whatever seat the code names.
+        if (b.act === "g1" || b.act === "g2") return t("block.needsRequester");
         // The final approval is the Admin's already (decision 31 revised): escalating it names no one else.
         if (b.act === "g3" || b.act === "rollback") return t("block.needsRoleOrAdmin", { role: a(b.role), admin: a("Admin") });
         return b.escalated && b.role !== "Approver" ? t("block.needsRoleEscalated", { role: a(b.role), admin: role("Admin") }) : t("block.needsRole", { role: a(b.role) });
@@ -59,6 +61,7 @@ export function lineWords(t: T, r: RunState): Words {
   const esc = "escalated" in c && c.escalated ? ` ${t("line.escalated", { actor: a("Admin") })}` : "";
   const text = ((): string => {
     switch (c.stage) {
+      case "applying": return t(`line.applying.${c.effect}`);
       case "intake": case "triage": case "ci": case "merged": case "killed": return t(`line.${c.stage}`);
       case "planning": return t(c.replanning ? "line.replanning" : "line.planning", { actor: a("Planner") });
       case "g1": case "needsInput": return t(`line.${c.stage}`, { actor: a("Owner") }) + esc;
@@ -170,4 +173,23 @@ export function titleWords(t: T, title: string): Words {
   if (risk) vars.risk = t(`titleRisk.${risk as "High" | "Medium" | "Low"}`);
   if (gate) vars.gate = t(gate === "The question" ? "titleGate.question" : `titleGate.${gate as "G1" | "G2"}`);
   return { text: (t as unknown as (k: string, v: Record<string, string>) => string)(`title.${p.key}`, vars), original: title };
+}
+
+/**
+ * The engine's stored sentences (packages/shared/src/aidlc/run.ts, the engine contract) still name agents by their
+ * internal names; the screen shows display names only (PRD 1.09). Read time, so old runs read right too: only the known
+ * sentence shapes change, never a request's own words, and never a person's reason (quoted after ` Reason: "`).
+ */
+export function storedText(t: T, text: string): string {
+  if (!text) return text;
+  const cut = text.indexOf(' Reason: "');
+  const head = cut < 0 ? text : text.slice(0, cut), tail = cut < 0 ? "" : text.slice(cut);
+  const P = t.actor("Planner"), B = t.actor("Builder");
+  const out = head
+    .replace(/\bNext: (?:Business Analyst, then )?Planner(?: and G1|, then G1)\./g, `Next: ${P}, then G1.`)
+    .replace(/\bPlanner and G1 are skipped\. Next: Builder\./g, `${P} and G1 are skipped. Next: ${B}.`)
+    .replace(/\b(The|the) (Builder|Planner) (retries|fixes|starts|rewrites|revises|writes)\b/g, (_, a: string, r: string, v: string) => `${a} ${r === "Builder" ? B : P} ${v}`)
+    .replace(/\bthe Builder's question\b/g, `the ${B}'s question`)
+    .replace(/\bRerouted after the Builder:/g, `Rerouted after the ${B}:`);
+  return out + tail;
 }

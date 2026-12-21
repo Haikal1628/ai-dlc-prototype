@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AidlcSearchQuery",
+  "type": "object",
+  "properties": {
+    "q": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 80
+    }
+  },
+  "required": [
+    "q"
+  ]
+}

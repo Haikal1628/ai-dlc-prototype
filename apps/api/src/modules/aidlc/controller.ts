@@ -1,10 +1,11 @@
 import { Elysia } from "elysia";
-import { AidlcAwayBody, AidlcAwayListQuery, AidlcDecisionBody, AidlcDecisionListQuery, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { AidlcAwayBody, AidlcAwayListQuery, AidlcDecisionBody, AidlcDecisionListQuery, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { body, idParam } from "../../kernel/parse";
 import { guard } from "../auth";
 import { aidlcStream } from "./stream";
 import { awayPage, endAway, setAway } from "./away";
-import { createProject, decideRun, decisionPage, requestPage, eventPage, homeOf, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, submitRun, updateProject } from "./service";
+import { matchRequest, partsOf, placePart, retryPartsWrite, saveParts, suggestParts } from "./parts";
+import { searchOf, orgKillOf, setOrgKill, createProject, decideRun, decisionPage, requestPage, eventPage, homeOf, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, submitRun, updateProject } from "./service";
 
 /**
  * DEC-066: a space's AI-DLC project, its runs and events. Sending a request and deciding on a run need only `aidlc.view`
@@ -15,6 +16,7 @@ export const aidlcController = () =>
     .use(guard)
     // Home spans the caller's spaces: any live session; homeOf reads only the spaces where they hold aidlc.view.
     .get("/v1/aidlc/home", (c) => homeOf(c.ctx, c.query), { query: AidlcHomeQuery, guard: null })
+    .get("/v1/aidlc/search", (c) => searchOf(c.ctx, c.query), { query: AidlcSearchQuery, guard: null })
     // The Requests and Decisions pages (PRD 12.4) span the caller's spaces the same way.
     .get("/v1/aidlc/requests", (c) => requestPage(c.ctx, c.query), { query: AidlcRequestListQuery, guard: null })
     .get("/v1/aidlc/decisions", (c) => decisionPage(c.ctx, c.query), { query: AidlcDecisionListQuery, guard: null })
@@ -23,6 +25,13 @@ export const aidlcController = () =>
     // Where a project lives, for the project page's address (PRD 12.4), read the same way.
     .get("/v1/aidlc/projects/:id", (c) => projectPlace(c.ctx, idParam(c.params.id, "AI-DLC project")), { guard: null })
     .get("/v1/spaces/:spaceId/aidlc/project", (c) => projectOf(c.ctx), { guard: { space: "aidlc.view" } })
+    // Parts (PRD 0.85): every member reads them and asks a request's part; the PO and the Admin (aidlc.parts) change them.
+    .get("/v1/spaces/:spaceId/aidlc/parts", (c) => partsOf(c.ctx), { guard: { space: "aidlc.view" } })
+    .put("/v1/spaces/:spaceId/aidlc/parts", async (c) => saveParts(c.ctx, await body(c, SavePartsBody)), { guard: { space: "aidlc.parts" } })
+    .post("/v1/spaces/:spaceId/aidlc/parts/suggest", async (c) => suggestParts(c.ctx, await body(c, SuggestPartsBody)), { guard: { space: "aidlc.parts" } })
+    .post("/v1/spaces/:spaceId/aidlc/parts/place", async (c) => placePart(c.ctx, await body(c, PlacePartBody)), { guard: { space: "aidlc.parts" } })
+    .post("/v1/spaces/:spaceId/aidlc/parts/write", (c) => retryPartsWrite(c.ctx), { guard: { space: "aidlc.parts" } })
+    .post("/v1/spaces/:spaceId/aidlc/parts/match", async (c) => matchRequest(c.ctx, await body(c, MatchPartBody)), { guard: { space: "aidlc.view" } })
     // PRD 4.4: a member marks only themselves away (awayProblem, read after their membership rows' lock).
     .get("/v1/spaces/:spaceId/aidlc/away", (c) => awayPage(c.ctx, c.query), { query: AidlcAwayListQuery, guard: { space: "aidlc.view" } })
     .post(
@@ -54,13 +63,24 @@ export const aidlcController = () =>
       },
       { guard: { space: "aidlc.manage" } },
     )
+    // The organisation's kill switch (Q4): read by anyone signed in; changed by the app's Admins (a PRD role, checked in
+    // the transaction, like the module's decisions).
+    .get("/v1/aidlc/kill", (c) => orgKillOf(c.ctx), { guard: null })
+    .post(
+      "/v1/aidlc/kill",
+      async (c) => {
+        const b = await body(c, KillSwitchBody);
+        return setOrgKill(c.ctx, b);
+      },
+      { guard: null },
+    )
     .post(
       "/v1/spaces/:spaceId/aidlc/project/kill",
       async (c) => {
         const b = await body(c, KillSwitchBody);
         return setKillSwitch(c.ctx, b);
       },
-      { guard: { space: "aidlc.manage" } },
+      { guard: { space: "aidlc.kill" } },
     )
     .get("/v1/spaces/:spaceId/aidlc/stream", ({ ctx, request }) => aidlcStream(ctx, request), { guard: { space: "aidlc.view" } })
     .get("/v1/spaces/:spaceId/aidlc/runs", (c) => runPage(c.ctx, c.query), { query: AidlcRunListQuery, guard: { space: "aidlc.view" } })

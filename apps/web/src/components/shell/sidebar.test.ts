@@ -28,11 +28,15 @@ describe("sidebar (decision 33)", () => {
     expect(s).toContain("group/nav");
     expect(s).toContain("data-current=");
   });
-  it("the decisions count is grey text that turns action-fg on the current item, not a filled pill", () => {
+  it("Sidebar v4 (PRD 0.83): the decisions count is the logo's accent dot and a plain number, not a filled pill, with its words for screen readers", () => {
     const bar = src("../../features/aidlc/top-bar.tsx");
-    const badge = bar.slice(bar.indexOf("export function DecisionBadge"), bar.indexOf("export function KillBanner"));
+    const badge = bar.slice(bar.indexOf("export function DecisionBadge"), bar.indexOf("export function ProjectsBadge"));
     expect(badge).not.toContain("CountBadge");
-    expect(badge).toContain("group-data-current/nav:text-action-fg");
-    expect(badge).toContain('t("bar.navWaiting"');
+    expect(badge).toContain("bg-brand-accent");
+    expect(badge).toContain('className="sr-only">{t("bar.bellLabel"');
+  });
+  it("Sidebar v4: the floating frame draws the current item as a card with a thin line and the headings in spaced capitals", () => {
+    expect(s).toContain('floating ? "bg-card text-fg shadow-xs ring-1 ring-line"');
+    expect(s).toContain('floating && "font-medium tracking-wide uppercase"');
   });
 });

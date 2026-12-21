@@ -1,7 +1,8 @@
 "use client";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { AvatarStack, EmptyState, Notice, Panel, RouteTabs, StatusChip } from "@starterkit/ui/ds";
+import { AvatarStack, ChunkBoundary, EmptyState, Notice, Panel, RouteTabs, StatusChip } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -10,15 +11,20 @@ import { LoadingShape } from "@/components/route-skeleton";
 import { PageHeader } from "@/components/shell/page-header";
 import { isNotFound } from "@/lib/client/api";
 import { statusTone } from "@/lib/shared/categories";
-import { KillSwitchBanner } from "./components/banners";
 import { DataSourceLabel } from "./components/status";
 import { useT } from "./i18n/lang";
+import { NewRequest } from "./top-bar";
+import { useBack } from "./use-back";
 import { AgentCounts } from "./components/agent-counts";
 import { projectTab, projectView, type ProjectTab } from "./project-page";
-import { ProjectMembers } from "./project-members";
-import { ProjectSettings } from "./project-settings-tab";
 import { ProjectRuns } from "./project-runs";
 import { AIDLC_PROJECT_SHAPE } from "./shapes";
+import { LazyShape } from "./components/lazy-shape";
+
+// Runs is the default tab and loads with the page; the others arrive when opened (bundle budget, lazy-parts.test.ts).
+const ProjectMembers = dynamic(() => import("./project-members").then((m) => m.ProjectMembers), { ssr: false, loading: () => <LazyShape h={420} /> });
+const ProjectParts = dynamic(() => import("./project-parts").then((m) => m.ProjectParts), { ssr: false, loading: () => <LazyShape h={420} /> });
+const ProjectSettings = dynamic(() => import("./project-settings-tab").then((m) => m.ProjectSettings), { ssr: false, loading: () => <LazyShape h={420} /> });
 import { useAidlcHome, useAidlcMemberFaces, useAidlcProject, useAidlcProjectPlace } from "./use-aidlc";
 
 const PROJECTS = "/aidlc/projects";
@@ -65,6 +71,7 @@ export function AidlcProjectScreen({ id, can, roles }: { id: string; can: readon
 
 function ProjectDetail({ id, space, can, roles }: { id: string; space: string; can: readonly string[]; roles: readonly string[] }) {
   const t = useT();
+  const back = useBack();
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
@@ -86,12 +93,11 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
   const tabHref = (to: ProjectTab) => (to === "runs" ? pathname : `${pathname}?tab=${to}`);
   const setView = (v: "table" | "board") => router.replace(v === "board" ? `${pathname}?view=board` : pathname, { scroll: false });
   const people = faces.data?.items ?? [];
-  const killer = p.killed ? people.find((m) => m.userId === p.killed!.by)?.name ?? t("projectPage.anAdmin") : "";
-  const tabs: ProjectTab[] = manage ? ["runs", "members", "settings"] : ["runs", "members"];
+  const tabs: ProjectTab[] = manage ? ["runs", "members", "parts", "settings"] : ["runs", "members", "parts"];
 
   return (
     <div className="grid gap-section">
-      <PageHeader title={p.name}
+      <PageHeader title={p.name} back={back}
         status={<span className="flex flex-wrap items-center gap-2">
           <DataSourceLabel source={p.live ? "live" : "simulation"} />
           {p.killed && <StatusChip health={statusTone("off")} label={t("kill.title")} />}
@@ -101,17 +107,18 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
           {now && <AgentCounts running={now.running} waiting={now.waiting} />}
           <span title={t("projectPage.policyHelp")}>{t("projectPage.policy", { version: p.defaults.policyVersion })}</span>
         </span>}
-        actions={people.length ? (
-          <span className="flex items-center gap-2">
-            <AvatarStack names={people.map((m) => m.name)} seeds={people.map((m) => m.userId)} size={28} max={4} />
-            <span className="text-body-sm text-fg-2">{t("projectPage.members", { n: faces.data!.total })}</span>
-          </span>
-        ) : undefined} />
-      {p.killed && <KillSwitchBanner by={killer} reason={p.killed.reason} />}
+        actions={<>
+          {people.length > 0 && (
+            <span className="flex items-center gap-2">
+              <AvatarStack names={people.map((m) => m.name)} seeds={people.map((m) => m.userId)} size={28} max={4} />
+              <span className="text-body-sm text-fg-2">{t("projectPage.members", { n: faces.data!.total })}</span>
+            </span>
+          )}
+          {/* Sidebar v4 (design, 18 Dec): New request on the project page too, with this project picked. */}
+          <NewRequest />
+        </>} />
       {p.notLive && (
-        <Notice tone="warn">{p.notLive.code === "owner"
-          ? t("projectPage.notLive.owner", { owners: p.notLive.owners })
-          : t("projectPage.notLive.approvers", { approvers: p.notLive.approvers })}</Notice>
+        <Notice tone="warn">{t("projectPage.notLive.owner", { owners: p.notLive.owners })}</Notice>
       )}
       {tabs.length > 1 && (
         <RouteTabs aria-label={t("projectPage.tabs")}>
@@ -119,8 +126,11 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
         </RouteTabs>
       )}
       {tab === "runs" && <ProjectRuns projectId={id} view={view} onView={setView} />}
-      {tab === "members" && <ProjectMembers space={space} name={p.name} can={can} myRoles={roles} notLive={now?.notLive ?? null} />}
-      {tab === "settings" && <ProjectSettings space={space} project={p} />}
+      {tab !== "runs" && <ChunkBoundary>
+        {tab === "members" && <ProjectMembers space={space} name={p.name} can={can} myRoles={roles} notLive={now?.notLive ?? null} />}
+        {tab === "parts" && <ProjectParts space={space} name={p.name} edit={can.includes("aidlc.parts")} onAgreed={() => router.push(`${pathname}?tab=members`)} />}
+        {tab === "settings" && <ProjectSettings space={space} project={p} />}
+      </ChunkBoundary>}
     </div>
   );
 }

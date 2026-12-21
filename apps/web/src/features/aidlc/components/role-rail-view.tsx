@@ -62,7 +62,7 @@ export function RoleRail({ rail, still }: { rail: readonly RailRole[]; still: bo
               <span aria-hidden="true" data-slot="role-circle"
                 className={cn("relative z-10 grid place-items-center rounded-full",
                   r.state === "skipped" ? "size-8 border-2 border-dashed border-line bg-sheet text-fg-3"
-                    : filled ? cn(r.state === "now" ? "size-14" : "size-12", roleFill(r.agent), "text-role-on") : "size-12 bg-card text-fg-3 ring-2 ring-line ring-inset")}>
+                    : filled ? cn(r.state === "now" ? "size-14" : "size-12", roleFill(r.agent), "text-role-on") : "size-12 bg-card text-fg-3 inset-ring-2 inset-ring-line")}>
                 <RoleGlyph agent={r.agent} size={r.state === "skipped" ? 14 : r.state === "now" ? 26 : 22} move={at ? "loop" : r.state === "done" && !still ? "once" : null} />
                 {r.state === "now" && (
                   <svg data-slot="role-ring" viewBox="0 0 80 80" className="absolute -inset-2 size-18 -rotate-90 fill-none stroke-3">

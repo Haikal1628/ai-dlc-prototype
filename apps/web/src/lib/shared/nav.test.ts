@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionsFor, activeChild, crumbs, sidebarSections, isActive, isShowcasePath, isStarterPath, isSubPage, listedChildren, NAV, navFor, onItem, pagePerm, spaceEntry, type NavItem } from "./nav";
+import { actionsFor, activeChild, crumbs, sidebarSections, wordedCrumbs, wordedSections, isActive, isShowcasePath, isStarterPath, isSubPage, listedChildren, NAV, navFor, onItem, pagePerm, spaceEntry, type NavItem } from "./nav";
 import { DEFAULT_PREFS, viewHref } from "./prefs";
 import { PERMISSIONS } from "@starterkit/shared/permissions";
 
@@ -59,8 +59,8 @@ describe("the starter modules (STARTER_MODULES): this product hides them", () =>
   });
   it("off, the sidebar follows PRD 12.4 (mockup bar-atas): the AI-DLC items without a heading, Admin, no Profile (it is in the name card's menu)", () => {
     const side = (perms: Parameters<typeof navFor>[0]) => sidebarSections(navFor(perms, false, true, true, true, false), false).map((s) => [s.label, s.items.map((i) => i.label)]);
-    expect(side(new Set(PERMISSIONS))).toEqual([["", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Users", "Roles", "Activity log"]]]);
-    expect(side(new Set())).toEqual([["", ["Home", "Decisions", "Requests", "Projects", "Help"]]]);
+    expect(side(new Set(PERMISSIONS))).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Users", "Roles", "Activity log"]]]);
+    expect(side(new Set())).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]]]);
     // On, the starter kit's own sidebar stays as it is.
     const all = navFor(new Set(PERMISSIONS), false, true, true, true, true);
     expect(sidebarSections(all, true)).toEqual(all);
@@ -316,5 +316,23 @@ describe("listedChildren: the children under an item in the sidebar and the draw
     ] };
     expect(listedChildren(item, false).map((c) => c.label)).toEqual(["Open things", "My things"]);
     expect(listedChildren({ ...item, children: [{ href: "/things/sub", label: "Sub" }, { href: "/things?x=1", label: "X" }] }, false)).toEqual([]);
+  });
+});
+
+describe("the AI-DLC language on /aidlc pages (design, after id mapping)", () => {
+  const ALL = new Set(PERMISSIONS);
+  const ID = { Work: "Kerja", Home: "Beranda", Decisions: "Keputusan", Requests: "Request", Projects: "Project", Help: "Bantuan" };
+  const work = (path: string, words: Record<string, string> | null) =>
+    wordedSections(sidebarSections(navFor(ALL, false, false, false, false, false), false), words, path).find((s) => s.id === "aidlc")!;
+  it("on an /aidlc page the WORK group and its items read in the viewer's AI-DLC language", () => {
+    const s = work("/aidlc/projects/x", ID);
+    expect([s.label, ...s.items.map((n) => n.label)]).toEqual(["Kerja", "Beranda", "Keputusan", "Request", "Project", "Bantuan"]);
+    expect(wordedCrumbs(crumbs("/aidlc/decisions", ALL, false, false), ID, "/aidlc/decisions").map((c) => c.label)).toEqual(["Keputusan"]);
+  });
+  it("elsewhere, or with no words (English), nothing changes; only nav labels are worded, never a page's own name", () => {
+    expect(work("/users", ID).label).toBe("Work");
+    expect(work("/aidlc", null).items[0]!.label).toBe("Home");
+    expect(wordedCrumbs([{ label: "Home", href: "/somewhere-else" }], ID, "/aidlc")).toEqual([{ label: "Home", href: "/somewhere-else" }]);
+    expect(wordedSections([], ID, "/aidlc")).toEqual([]);
   });
 });

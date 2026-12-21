@@ -61,6 +61,7 @@ export const RULES_ONLY: readonly Pattern[] = [
   { id: "card-reorder", name: "card reorder", layer: "Motion", duration: "SPRING_FLIP", reduced: "Jumps", use: "Card grids re-sorted or filtered, up to 60 cards; never table rows" },
   { id: "loading", name: "loading state", layer: "CSS", duration: `shows after ${fmtMs(LOADING.delay)}, stays at least ${fmtMs(LOADING.minVisible)}`, reduced: "Same timing", use: "Skeletons, busy dims and route loading shapes (useDelayedFlag): a fast load shows none, a slow one never blinks" },
   { id: "skeleton-shimmer", name: "skeleton shimmer", layer: "CSS", duration: `${fmtMs(DUR.flash)} loop`, reduced: "No sweep", use: "Placeholders while data loads; hands over with the reveal" },
+  { id: "typed-bubble", name: "typed speech bubble", layer: "CSS", duration: `starts after ${fmtMs(DUR.pop)} · 70 ms per word (CSS token --type-step) · caret blinks 3 times over ${fmtMs(DUR.tween)} each`, reduced: "The whole line at once, no caret", use: "The 3D office's one bubble: a line of the run's log, typed once; the box keeps its size from the start" },
   { id: "chart", name: "chart grow and line draw", layer: "CSS", duration: `${fmtMs(DUR.slow)} grow, ${fmtMs(CHART_STAGGER.step)} per bar up to ${fmtMs(CHART_STAGGER.max)} · ${fmtMs(DUR.draw)} draw`, reduced: REDUCED_FADE, use: "Plays once per chart; data-settled turns it off after, so a refresh re-renders without replaying" },
 ];
 export const RULES: readonly Pattern[] = [...PATTERNS, ...RULES_ONLY];

@@ -77,16 +77,10 @@ export const isAgentActor = (a: Actor): a is Agent => (AGENTS as readonly string
 
 /**
  * `lightMaxFiles` and `lightMaxLines`: the light path's size limit, checked on the Builder's diff (PRD §5.2 layer 2) [TBD, calibrate with E5.6].
- * `soloDeveloper`: a project with one developer, who requests, decides G1 and approves at G2 (owner's ruling, 2026-12-17).
- * G2's separation of duties is waived and the waiver is written into the G2 decision's log entry. Off by default.
+ * `soloDeveloper`: an accepted no-op since PRD 0.78 removed separation of duties for every project; still parsed so an
+ * old `.aidlc/project.json` loads.
  */
 export interface Policy { version: string; ci: number; rework: number; replan: number; gateTimeoutMs: number; lightMaxFiles: number; lightMaxLines: number; soloDeveloper?: boolean }
-/**
- * A run of a solo-developer project (PRD 0.51): its policy version, fixed when the run starts and carried by every event
- * line, says `+solo` (`apps/engine/src/project.ts`). The web marks such a run "Solo developer" in words, so an approval of
- * one's own run never reads like another person's.
- */
-export const isSoloRun = (r: { policyVersion: string }): boolean => /\+solo(\+|$)/.test(r.policyVersion);
 /** Run limits (PRD §7). gateTimeoutMs is the gate SLA; the real SLA is [TBD] (§6), so callers decide when it applies. */
 export const POLICY: Policy = { version: "sim-policy-2", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, lightMaxFiles: 3, lightMaxLines: 100 };
 
@@ -426,9 +420,12 @@ export function blockText(b: BlockCode, person = "This person"): string {
     case "baselineChanged": return `The Goal Baseline changed (now ${b.version}). Read the new version, then decide.`;
     case "commitChanged": return `The commit changed (now ${b.sha}). Read the new evidence, then decide.`;
     case "notMember": return `${person} is not a member of this project.`;
-    case "cannotRequest": return `${person} cannot send a request: it needs a Requester or an Owner.`;
-    // G3 and a rollback are an Owner's or the project Admin's from the start (kontrak G3 section 2).
-    case "needsRole": return `${person} cannot decide ${ACT_NAME[b.act]}: it needs an ${b.role}${b.act === "g3" || b.act === "rollback" ? " or the project Admin" : b.escalated ? " or, once escalated, the project Admin" : ""}.`;
+    case "cannotRequest": return `${person} cannot send a request: it needs a Requester, an Owner or an Admin.`;
+    // PRD 0.78 and 1.09: G1, G2, G3 and a rollback belong to the requester, a Product Owner or an Admin, whatever seat
+    // the log names (kontrak G3 section 2, as kontrak-agent-0.79 section 1 reads it).
+    case "needsRole": return b.act === "g1" || b.act === "g2" || b.act === "g3" || b.act === "rollback"
+      ? `${person} cannot decide ${ACT_NAME[b.act]}: it is decided by the requester, a Product Owner or an Admin.`
+      : `${person} cannot decide ${ACT_NAME[b.act]}: it needs an ${b.role}${b.escalated ? " or, once escalated, the project Admin" : ""}.`;
     case "notLatestRelease": return `Only the latest release can be rolled back: run ${b.run} is live now.`;
     case "killSwitchOn": return "The kill switch is on: nothing is released until the project Admin turns it off.";
     case "productionBusy": return `Production is being changed by run ${b.run}: release once it has finished.`;
@@ -437,7 +434,7 @@ export function blockText(b: BlockCode, person = "This person"): string {
 const text = (b: BlockCode | null) => (b ? blockText(b) : null);
 
 /** Why this viewer may not take this decision now, as a code, or null when they may (FR-UI-02, FR-UI-03, §4.3, §4.4). */
-export function blockCode(v: Viewer, r: RunState, d: Decision, p: Policy = POLICY): BlockCode | null {
+export function blockCode(v: Viewer, r: RunState, d: Decision, _p: Policy = POLICY): BlockCode | null {
   if (r.stage !== GATE_STAGE[d]) {
     const last = [...r.log].reverse().find((e) => e.person && DECIDED[d].test(e.title));
     return last ? { code: "alreadyDecided", person: last.person!, at: last.at } : { code: "notAt", d };
@@ -445,34 +442,31 @@ export function blockCode(v: Viewer, r: RunState, d: Decision, p: Policy = POLIC
   // An approved merge not applied yet: G2 is decided; it is not decided again while the worker merges.
   if (d === "g2" && r.applying?.kind === "merge") return { code: "applying" };
   const admin = v.role === "Admin" && r.escalated;
-  if (d === "g1" && v.role !== "Owner" && !admin) return { code: "wrongRole", d, need: "Owner", have: v.role };
+  // PRD 0.78: the requester decides G1 and G2 of their own request whatever their role; the seat Owner (G1) or
+  // Approver (G2), a Product Owner and an Admin decide anyone's. Who holds a seat is members.ts viewerCode's rule.
+  const own = v.person === r.requester;
+  if (d === "g1" && v.role !== "Owner" && v.role !== "Admin" && !own) return { code: "wrongRole", d, need: "Owner", have: v.role };
   if (d === "answer" && v.role !== "Owner" && !admin) return { code: "wrongRole", d, need: "Owner", have: v.role };
   if (d === "parked") {
     const by = waitingOn(r)!;
     return v.role === by ? null : { code: "wrongRole", d, need: by, have: v.role };
   }
-  if (d === "g2") {
-    if (v.role !== "Approver" && !admin) return { code: "wrongRole", d, need: "Approver", have: v.role };
-    return separationCode(v, r, p);
-  }
+  if (d === "g2" && !own && v.role !== "Approver" && v.role !== "Owner" && v.role !== "Admin") return { code: "wrongRole", d, need: "Approver", have: v.role };
   if (d === "g3" || d === "rollback") {
     // A deploy step under way (a cancel stopping the test server, a rollback): nothing else is decided until it ends.
     if (r.applying) return { code: "applying" };
-    // An Owner or an Admin, no escalation needed; in a solo-developer project its developer too (kontrak G3 section 2).
-    if (v.role === "Owner" || v.role === "Admin" || (v.role === "Approver" && (p.soloDeveloper || isSoloRun(r)))) return null;
+    // The requester, a Product Owner or an Admin, no escalation needed (kontrak G3 section 2, read by PRD 0.78 and 1.09).
+    if (own || v.role === "Owner" || v.role === "Admin") return null;
     return { code: "wrongRole", d, need: "Owner", have: v.role };
   }
   return null;
 }
 /**
- * Why this person may not give a G2 approval on this run whatever their role (separation of duties, PRD §4.3), or null.
- * A solo-developer project (`Policy.soloDeveloper`) waives it: the one developer decides G2 on their own run.
+ * Separation of duties is gone (PRD 0.78, kontrak-agent-0.79.md §1): always null, with no switch to turn it back on.
+ * Kept so older callers still build; `requestedRun`, `decidedG1` and `directedCode` are no longer produced, and stay in
+ * BlockCode only so an old answer still reads.
  */
-export function separationCode(v: Viewer, r: RunState, p: Policy = POLICY): BlockCode | null {
-  if (p.soloDeveloper) return null;
-  if (v.person === r.requester) return { code: "requestedRun" };
-  if (r.log.some((e) => e.person === v.person && e.title === "G1 approved")) return { code: "decidedG1" };
-  if (r.log.some((e) => e.person === v.person && e.directed)) return { code: "directedCode" };
+export function separationCode(_v: Viewer, _r: RunState, _p: Policy = POLICY): BlockCode | null {
   return null;
 }
 /** blockCode plus the rules of the choice itself: a rejection needs a reason, a decision must be on the current version. */
@@ -534,7 +528,8 @@ const TURN_LABEL: Partial<Record<Agent, string>> = {
   TestAutomation: "QA Automation Engineer is writing the automated tests",
   Security: "Security Engineer is reviewing the change",
 };
-const APPLYING: Record<Exclude<Effect["kind"], DeployEffect["kind"]>, string> = { start: "creating the run branch", rebase: "restarting the run branch from main", lock: "locking the acceptance tests", merge: "merging" };
+/** What applying a decision's effect does, in words (the status label and the L1 line, `status.ts`). */
+export const APPLYING: Record<Exclude<Effect["kind"], DeployEffect["kind"]>, string> = { start: "creating the run branch", rebase: "restarting the run branch from main", lock: "locking the acceptance tests", merge: "merging" };
 /** A deploy step is the Orchestrator's own work, not a decision being applied: it says what it does. */
 function deployLabel(e: DeployEffect): string {
   switch (e.kind) {
@@ -826,7 +821,7 @@ export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Me
   const qa = (text: string) => ev("QA", `QA verdict: ${v}`, `${note ?? text} Cost ${usd(m.cost)}.`, at, { ...m, ...(criteria ? { criteria } : {}) });
   if (v === "PASS") {
     return enter(nr, "verified", at, qa(QA_VERDICT_TEXT.PASS),
-      ev("Orchestrator", "Verified PR: waiting for G2", `Evidence bundle attached. ${p.soloDeveloper ? "The developer who requested this run may decide (solo developer)." : "An Approver who did not request this run decides."}`, at));
+      ev("Orchestrator", "Verified PR: waiting for G2", "Evidence bundle attached. The requester, a Product Owner or an Admin decides.", at));
   }
   if (v === "INCONCLUSIVE") return park(add(nr, qa(QA_VERDICT_TEXT.INCONCLUSIVE)), "inconclusive", at, "QA could not decide.", nr.escalated, p);
   if (v === "BLOCKED") {
@@ -1040,9 +1035,7 @@ export function decideG2<R extends RunState>(r: R, v: Viewer, d: "approve" | "re
   if (d === "approve") {
     if (r.verdict !== "PASS") return null;
     const merge: Effect = { kind: "merge", sha: r.reviewSha, by: v.person };
-    // Written down whenever the waiver is what let this person approve, so the log shows no second person checked.
-    const solo = p.soloDeveloper && separationCode(v, r) ? " Solo developer: separation of duties waived by the project's policy." : "";
-    return add({ ...r, applying: merge }, { ...decided(v, r, "g2", "G2 approved", `Evidence bundle read. The merge is applied next.${solo}${said(reason)}`, at), ...on });
+    return add({ ...r, applying: merge }, { ...decided(v, r, "g2", "G2 approved", `Evidence bundle read. The merge is applied next.${said(reason)}`, at), ...on });
   }
   if (d === "rework") {
     const asked = { ...decided(v, r, "g2", "G2: rework requested", `The Approver asked for another rework.${said(reason)}`, at), ...on, directed: true };

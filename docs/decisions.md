@@ -536,3 +536,38 @@ Yang perlu diputuskan pemilik dan Architect:
 2. Pilihan worker, (a) atau (b).
 3. Pengecualian desktop dan lebar minimumnya.
 4. Mekanisme dua bahasa tanpa library.
+
+## DEC-067: Dua halaman detail AI-DLC boleh melewati budget 300 KiB, sampai 310 KiB
+
+19 Desember 2026. Diusulkan sesi code, diteruskan sesi design. **Status: disetujui pemilik (Alvien, 19 Desember 2026: "setuju").** Melengkapi DEC-040: budget tetap pagar, bukan target.
+
+Yang diukur (JS first load, gzip, `bun run budget` pada build commit 73fbd97):
+
+- `/aidlc/projects/[id]`: 302,9 KiB (sebelum 19 Desember 322,0).
+- `/aidlc/requests/[id]`: 309,5 KiB (sebelumnya 315,9).
+
+Yang sudah dimuat saat dibutuhkan: tab Members, Parts, dan Settings di halaman project, papan Requests, tampilan jaring, Kantor 3D, dan dialog pekerjaan di halaman run.
+
+Yang tersisa di first load, dan alasannya:
+
+- **Halaman project:** tab Requests adalah tab bawaan. Tabel server-nya (FilterLayout, saved views, pemilih kolom, kolom dengan kalimat awam dan stepper) harus tampil terisi di paint pertama dengan data yang di-prefetch (`AGENTS.md` bagian 8). Kalau dibuat lazy, setiap kunjungan menampilkan bentuk loading lebih dulu.
+- **Halaman run:** kartu keputusan (setujui, parkir, jawab) beserta rekomendasi dan kalimat awamnya adalah tujuan halaman saat run menunggu seseorang, dan harus tetap berfungsi di zoom 400% (`AGENTS.md` bagian 7). Kalau dibuat lazy, bentuk loading muncul tepat di tempat keputusan diambil.
+
+Keputusan:
+
+- `apps/web/scripts/bundle-budget.mjs` punya daftar `BUDGET_EXCEPTIONS`: hanya dua route di atas, masing-masing dengan batas 310 KiB dan alasannya. Route lain tetap memakai budget (300 KiB).
+- Route yang terdaftar tetap gagal kalau melewati 310 KiB. Uji: `apps/web/src/test/bundle-budget.test.ts` "bundle-budget exceptions (DEC-067)".
+- Menambah route ke daftar atau menaikkan batasnya butuh keputusan baru.
+
+Biaya kalau keliru: sekitar 3 dan 10 KiB JS gzip tambahan di dua halaman yang hanya untuk desktop (DEC-066: 1280 px ke atas).
+
+**Perubahan, 19 Desember 2026 (diputuskan sesi design, pilihan (a) dari usulan sesi code): batas `/aidlc/requests/[id]` naik dari 310 ke 311 KiB.** Batas halaman project tetap 310 KiB.
+
+**Perubahan kedua, 19 Desember 2026 (diputuskan sesi design, Q18): batas `/aidlc/requests/[id]` naik dari 311 ke 312 KiB.** Sebelum Q18 halaman ini 310,9 KiB (sisa 77 byte); sesudahnya 311,6 KiB (574 byte di atas 311), tambahan sekitar 650 byte gzip, semuanya dibutuhkan saat tampilan pertama: tiga tab Flow, Activity, Files di alamat (`RouteTabs`, `runTab`, `tabHref`), baris Room left (`RoomLine`, `roomLeft`), dan pemuat `next/dynamic` tab Files (isi tab Files sendiri di luar first load). Memuat Room left belakangan ditolak karena melanggar aturan tanpa kedip. Mulai sekarang, apa pun yang baru di halaman ini dan tidak dibutuhkan saat tampilan pertama dimuat lewat `next/dynamic`; permintaan menaikkan batas berikutnya wajib disertai pemeriksaan apa yang sudah ada di first load dan bisa dipindah keluar.
+
+- Sebelum Q4 (kill switch organisasi) route ini sudah 159 byte di atas 310 KiB. Diukur dari build tanpa perubahan sidebar Q4; type check build itu gagal, tetapi bundle-nya sudah terkompilasi.
+- Q4 menambah 74 byte (baris kill switch di sidebar membaca switch organisasi).
+- Percobaan memindahkan dialog kill switch ke chunk yang dimuat saat dibutuhkan: route lain turun 1,3 KiB, tetapi route ini naik 440 byte (stub pemuat, dan halaman ini tetap memakai bagian yang sama). Dibatalkan.
+- Q5 (mode di samping judul, Copy link, keadaan "Showing what we had at" dan "Live updates paused") menambah 439 byte: 310,7 KiB, sisa 352 byte di bawah 311.
+- Tidak ada bagian lain yang bisa dimuat belakangan tanpa berkedip: kartu keputusan dan Aktivitas terisi di paint pertama dari prefetch. Aturan no-flicker (`AGENTS.md` bagian 8) tidak diubah.
+- Uji: `apps/web/src/test/bundle-budget.test.ts` "bundle-budget exceptions (DEC-067)". Menaikkan lagi tetap butuh keputusan baru.

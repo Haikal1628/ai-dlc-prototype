@@ -4,6 +4,7 @@
 // (page_client-reference-manifest entryJSFiles: root layout, (main) layout, not-found, error, page).
 // Size = gzip of each unique chunk. Lazy chunks (next/dynamic, import()) are not counted: they load on demand.
 // Usage: [NEXT_DIST_DIR=.next-e2e] node scripts/bundle-budget.mjs [--budget 300] [--json]
+// A route named in BUDGET_EXCEPTIONS has its own ceiling instead (DEC-067).
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
@@ -17,6 +18,20 @@ export function budgetFrom(args, env) {
   const kb = Number(raw);
   if (raw === undefined || raw === "" || !Number.isFinite(kb) || kb <= 0) throw new Error(`bundle-budget: the budget must be a positive number of KiB, got "${raw ?? ""}"`);
   return kb;
+}
+
+/**
+ * Routes allowed past the budget, each to its own ceiling in KiB, with why (DEC-067, Alvien 19 Dec 2026). Any growth past
+ * the ceiling still fails; every other route keeps the budget. DEC-040: the budget is a guard, not a target.
+ */
+export const BUDGET_EXCEPTIONS = {
+  "/aidlc/projects/[id]": { kb: 310, why: "DEC-067: the default Requests tab's server table (filters, saved views, columns with their plain sentences and stepper) renders filled on first paint (AGENTS §8)." },
+  "/aidlc/requests/[id]": { kb: 312, why: "DEC-067 (312 since its second 19 Dec amendment, Q18 tabs): the decision card is the page's purpose while a run waits on someone and must be there on first paint (AGENTS §7, 400% zoom)." },
+};
+
+/** The most first-load JS a route may carry, in KiB: its listed ceiling, else the budget. */
+export function ceilingOf(route, budgetKb) {
+  return Object.hasOwn(BUDGET_EXCEPTIONS, route) ? BUDGET_EXCEPTIONS[route].kb : budgetKb;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();
@@ -57,18 +72,26 @@ for (const file of walk(path.join(NEXT, "server", "app"))) {
     const files = new Set(rootMain);
     for (const list of Object.values(m.entryJSFiles ?? {})) for (const f of list) files.add(f);
     const bytes = [...files].reduce((a, f) => a + size(f), 0);
-    rows.push({ route, bytes, kb: bytes / 1024, headroomBytes: budgetKb * 1024 - bytes, chunks: files.size });
+    const ceilingKb = ceilingOf(route, budgetKb);
+    rows.push({ route, bytes, kb: bytes / 1024, ceilingKb, headroomBytes: ceilingKb * 1024 - bytes, chunks: files.size });
   }
 }
 rows.sort((a, b) => a.route.localeCompare(b.route));
-const over = rows.filter((r) => r.bytes > budgetKb * 1024);
+const over = rows.filter((r) => r.bytes > r.ceilingKb * 1024);
 
 // JSON field names budgetKb/kb stay compatible; both values are in KiB, as the text label states.
 if (asJson) console.log(JSON.stringify({ budgetKb, rows }, null, 1));
 else {
   console.log(`First-load JS (gzip) per reported route, excluding deferred chunks — budget ${budgetKb} KiB`);
-  for (const r of rows) console.log(`${r.bytes > budgetKb * 1024 ? "OVER" : "ok  "}  ${r.route.padEnd(24)} ${r.kb.toFixed(1).padStart(7)} KiB  (${r.chunks} chunks; ${r.headroomBytes} bytes headroom)`);
+  for (const r of rows) {
+    const own = r.ceilingKb !== budgetKb ? `; ceiling ${r.ceilingKb} KiB, DEC-067` : "";
+    console.log(`${r.bytes > r.ceilingKb * 1024 ? "OVER" : "ok  "}  ${r.route.padEnd(24)} ${r.kb.toFixed(1).padStart(7)} KiB  (${r.chunks} chunks; ${r.headroomBytes} bytes headroom${own})`);
+  }
 }
 if (rows.length === 0) { console.error("No client reference manifests found — run `next build` first."); process.exit(2); }
-if (over.length) { console.error(`${over.length} route(s) over the ${budgetKb} KiB budget.`); process.exit(1); }
+if (over.length) {
+  const listed = over.filter((r) => r.ceilingKb !== budgetKb).map((r) => ` ${r.route} is over its own ceiling of ${r.ceilingKb} KiB (DEC-067).`).join("");
+  console.error(`${over.length} route(s) over the ${budgetKb} KiB budget.${listed}`);
+  process.exit(1);
+}
 }

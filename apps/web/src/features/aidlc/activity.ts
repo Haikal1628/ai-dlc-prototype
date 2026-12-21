@@ -3,7 +3,7 @@ import type { AidlcEventDto } from "@starterkit/shared/contracts/aidlc";
 import type { Basis, EventKind, RunEvent, Source } from "@starterkit/shared/aidlc/events";
 import { ACTORS, type Actor } from "@starterkit/shared/aidlc/run";
 import type { T } from "./i18n";
-import { titleWords, type Words } from "./localize";
+import { titleWords, type Words, storedText } from "./localize";
 
 /**
  * The Activity tab's data (W2.1, FR-UI-21, FR-UI-33, PRD §12.11): the event log with its filter by actor and by source,
@@ -52,7 +52,7 @@ export function activityView(t: T, events: readonly AidlcEventDto[], f: Activity
   return {
     rows: log.filter((e) => (!f.actor || e.actor === f.actor) && (!f.source || e.source === f.source)).reverse().map((e) => ({
       seq: e.seq, at: e.at, actor: e.actor, ...(e.person ? { person: e.person } : {}), source: e.source, basis: e.basis, kind: e.kind,
-      title: titleWords(t, e.title), text: e.tasks ? "" : e.text, isNew: e.seq > seenSeq,
+      title: titleWords(t, e.title), text: e.tasks ? "" : storedText(t, e.text), isNew: e.seq > seenSeq,
       ...(e.tasks ? { tasks: { done: e.tasks.filter((x) => x.done).length, total: e.tasks.length } } : {}),
     })),
     actors: [...byActor].map(([actor, n]) => ({ actor, count: n })),

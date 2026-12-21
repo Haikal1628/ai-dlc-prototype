@@ -1,10 +1,11 @@
 "use client";
 
+import { cn } from "@starterkit/ui/lib/cn";
 import { BlockedButton, verbVariant } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@starterkit/ui/ui/dropdown-menu";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { MoreIcon, SpinnerIcon } from "@starterkit/ui/ui/icons";
+import { ArrowLeftIcon, MoreIcon, SpinnerIcon } from "@starterkit/ui/ui/icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useState } from "react";
@@ -91,12 +92,16 @@ function MoreMenu({ actions, onConfirm }: { actions: HeaderAction[]; onConfirm: 
  * `actions` stay visible at every width; `more`
  * (secondary actions) follow them as buttons from 768 px and fold into a "More actions" menu below, both in the server
  * HTML and switched by CSS. `menuOnly` keeps an optional action in that menu at every width. A destructive `more`
- * action is always in the menu and opens its confirmation.
+ * action is always in the menu and opens its confirmation. `back` (a detail page): "← Back to <list>", a quiet text link
+ * that is the content's first line, to the list the page came from; it sits beside the breadcrumb, never in its place.
  */
-export function PageHeader({ title, crumb, status, actions, more, description, trail = [] }: {
+export function PageHeader({ title, crumb, status, actions, more, description, trail = [], back, large }: {
   title: string;
+  /** A dashboard's landing title (AI-DLC Home, PRD 0.83): the `display` scale, regular weight. */
+  large?: boolean;
   /** The breadcrumb's last crumb when it differs from the title (a version page: "Version 2" under "{name} · version 2"). */
   crumb?: string; status?: ReactNode; actions?: ReactNode; more?: HeaderAction[]; description?: ReactNode; trail?: TrailCrumb[];
+  back?: { label: string; href: string };
 }) {
   const path = usePathname();
   usePublishTrail(path, [...trail, { label: crumb ?? title }]);
@@ -109,12 +114,20 @@ export function PageHeader({ title, crumb, status, actions, more, description, t
     <header data-slot="page-header" className={scope && description ? "flex flex-wrap items-start gap-x-3 gap-y-3 max-md:gap-y-1" : "flex flex-wrap items-start gap-x-3 gap-y-3"}>
       {/* Phone, with scope and description: the actions share the title row (under the title when it is too long to
           share it) and the scope paragraph takes the full row underneath. From 768 px it wraps beside the actions. */}
-      <div className={scope ? "grid min-w-0 max-w-full flex-1 gap-1" + (description ? " max-md:contents" : "") : "grid min-w-0 gap-1"}>
+      {/* Without scope, from 768 px the title block takes the row's free width (basis 0), so a long title wraps beside the
+          actions instead of pushing them onto a row of their own (run page, Q5); a short one looks as before. */}
+      <div className={scope ? "grid min-w-0 max-w-full flex-1 gap-1" + (description ? " max-md:contents" : "") : "grid min-w-0 gap-1" + (actions || extra ? " md:flex-1 md:basis-0" : "")}>
         <div data-slot="page-title-row" className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 tabIndex={-1} title={title} className="min-w-0 font-heading text-title-1 wrap-anywhere text-fg">{title}</h1>
+          <h1 tabIndex={-1} title={title} className={cn("min-w-0 font-heading wrap-anywhere text-fg", large ? "text-display" : "text-title-1")}>{title}</h1>
           {status ?? aside}
           {!description && scopeLabel}
         </div>
+        {/* After the title row in the DOM: from xl that row is lifted into the top bar, so this is the content's first
+            line, top left; below xl it is put first by order. The arrow nudges left on hover (none with reduced motion). */}
+        {back && <Link href={back.href} data-slot="page-back"
+          className="group -ml-1.5 inline-flex w-fit items-center gap-1.5 rounded-md py-1 pr-2.5 pl-1.5 text-body-sm font-medium text-fg-2 outline-none transition-colors duration-(--dur-fast) hover:bg-tray hover:text-fg focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary max-xl:order-first">
+          <Icon icon={ArrowLeftIcon} aria-hidden="true" className="size-4 transition-transform duration-(--dur-fast) ease-(--ease-out) group-hover:-translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0" />{back.label}
+        </Link>}
         {description && (scope ? <p className="min-w-0 max-w-[72ch] text-body-sm wrap-anywhere text-fg-3 max-md:order-last max-md:basis-full">
           <span data-slot="page-scope">{scope}</span> <span>· {description}</span>
         </p> : <div className="max-w-[72ch] text-body-sm wrap-anywhere text-fg-3">{description}</div>)}

@@ -8,11 +8,13 @@ import { SearchIcon, SidebarCollapseIcon, SidebarExpandIcon } from "@starterkit/
 import { Button } from "@starterkit/ui/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@starterkit/ui/ui/tooltip";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
+import { isSidebarShortcut } from "./sidebar-shortcut";
 import { useAuth } from "@/lib/client/auth-context";
 import { usePrefs } from "@/lib/client/prefs-context";
 import { useTrail } from "@/lib/client/crumb-trail";
-import { crumbs, isSubPage } from "@/lib/shared/nav";
+import { crumbs, wordedCrumbs, isSubPage } from "@/lib/shared/nav";
+import { useNavWords } from "./nav-words";
 import { refreshScope } from "@/lib/shared/time-controls";
 import { openPalette } from "./command-palette";
 import { MobileNav } from "./mobile-nav";
@@ -30,12 +32,23 @@ export function ListToolbarProvider({ children }: { children: ReactNode }) {
  * Phone list controls live in the list toolbar; dashboard and sessions retain their header controls. */
 export function TopBar({ mark, wordmark, space, notifications, bar }: { mark: ReactNode; wordmark: ReactNode; space?: ReactNode; notifications?: ReactNode; bar?: ReactNode }) {
   const path = usePathname();
+  const words = useNavWords();
   const { perms, showcase, starter } = useAuth();
   const { prefs, update } = usePrefs();
   const collapsed = prefs.sidebar === "collapsed";
   const sidebarLabel = collapsed ? "Show sidebar" : "Hide sidebar";
+  // Ctrl+B (Cmd+B) toggles it too, never while typing in a field (sidebar-shortcut.ts).
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (!isSidebarShortcut(e)) return;
+      e.preventDefault();
+      update({ sidebar: collapsed ? "expanded" : "collapsed" });
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, [collapsed, update]);
   const navHref = useNavHref();
-  const list = crumbs(path, perms, showcase, starter);
+  const list = wordedCrumbs(crumbs(path, perms, showcase, starter), words, path);
   const sub = isSubPage(path);
   const trail = useTrail(path);
   // A sub-page opened from a view of its own nav page (an approval request from the queue's filters and page) sends
@@ -51,12 +64,12 @@ export function TopBar({ mark, wordmark, space, notifications, bar }: { mark: Re
         <TooltipTrigger asChild>
           {/* Curated bar (PRD 0.55): a quiet 16 px grey icon in a 28 px spot, no edge; a tray fill on hover or focus only. */}
           <Button type="button" variant="ghost" size="icon-sm" className="absolute top-1/2 left-0 z-10 hidden -translate-x-1/2 -translate-y-1/2 text-fg-3 focus-visible:bg-tray xl:inline-flex" data-slot="sidebar-toggle"
-            aria-label={sidebarLabel} aria-expanded={!collapsed} aria-controls="app-sidebar"
+            aria-label={sidebarLabel} aria-keyshortcuts="Control+B Meta+B" aria-expanded={!collapsed} aria-controls="app-sidebar"
             onClick={() => update({ sidebar: collapsed ? "expanded" : "collapsed" })}>
             <Icon icon={collapsed ? SidebarExpandIcon : SidebarCollapseIcon} className="size-4" />
           </Button>
         </TooltipTrigger>
-        <TooltipContent side="bottom">{sidebarLabel}</TooltipContent>
+        <TooltipContent side="bottom">{sidebarLabel} (Ctrl+B)</TooltipContent>
       </Tooltip>
       {/* The product's own bar (AppShell `bar`) takes the place of the breadcrumb, time controls, search and bell. */}
       {bar ?? <>

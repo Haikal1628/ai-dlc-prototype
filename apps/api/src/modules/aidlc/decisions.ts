@@ -13,7 +13,9 @@ export async function recordDecision(tx: InTx, d: {
   /** recommend()'s choice on the run before the decision; null or absent when it gave none. */
   recommended?: string | null;
 }): Promise<void> {
-  const decided = d.events.find((e) => e.kind === "decision" && e.person === d.personId);
+  // The last one: when the decider is also the requester (PRD 0.78), a log replayed whole (the demo seed) holds their
+  // request too, which comes first.
+  const decided = d.events.findLast((e) => e.kind === "decision" && e.person === d.personId);
   await tx.insert(aidlcDecisions).values({
     id: Bun.randomUUIDv7(), spaceId: d.spaceId, runId: d.runId, seq: decided?.seq ?? d.fallbackSeq, gate: d.gate, choice: d.choice, personId: d.personId,
     role: d.role, boundTo: d.boundTo, reason: d.reason, viaEscalation: decided?.viaEscalation === true,

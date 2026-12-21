@@ -49,9 +49,10 @@ describe("New request (PRD 12.4, decision 0.25)", () => {
     expect(defaultProject(mine, "elsewhere", null)).toBeNull();
   });
 
-  it("only a Requester or Product Owner of a project sends requests to it (the API's rule)", () => {
+  it("a Requester, a Product Owner or an Admin of a project sends requests to it (the API's rule since 0009e51, PRD 4.3)", () => {
     expect(canRequest(["Requester"])).toBe(true);
     expect(canRequest(["Owner", "Approver"])).toBe(true);
-    expect(canRequest(["Approver", "Admin", "Observer"])).toBe(false);
+    expect(canRequest(["Admin"])).toBe(true);
+    expect(canRequest(["Approver", "Observer"])).toBe(false);
   });
 });

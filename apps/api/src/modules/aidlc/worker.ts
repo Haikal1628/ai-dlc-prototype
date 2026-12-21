@@ -1,9 +1,10 @@
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { capsOf } from "@starterkit/shared/aidlc/caps";
+import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
 import { ENDED_STAGES, isDeployEffect, isEnded, runCost, systemStop, type RunState, type SystemStop } from "@starterkit/shared/aidlc/run";
 import { recordWith, type RunRecord } from "@starterkit/shared/aidlc/store";
 import type { Agents, QaOut } from "@starterkit/engine/src/agents";
@@ -17,12 +18,15 @@ import type { db } from "../../kernel/db";
 import { enqueue, type JobHandler, QUEUES } from "../../kernel/jobs";
 import { trySessionLock } from "../../kernel/locks";
 import { withSpace } from "../spaces";
-import { notifyCostOverCap } from "./notifications";
+import { notifyCostOverCap, notifyGateOverdue } from "./notifications";
 import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
+import { spaces } from "../spaces";
+import { mayWork, nextInQueue, slaDue, slotHolder, type SlotRun, stepNeeds, working } from "./rules";
 import { engineSettings } from "./rules";
-import { APP_ROOT, reposRoot } from "./service";
+import { APP_ROOT, orgKilled, reposRoot, slotRuns } from "./service";
 import { PgRunStore } from "./store";
+import { partsHandlers } from "./parts";
 
 /**
  * The aidlc.advance worker (DEC-066 option (a), WB 5): the only file in src/ that imports @starterkit/engine. One job runs
@@ -39,9 +43,9 @@ type Deps = {
   /** The agents of a live run, made for its repository; tests pass the stub runner, never a real call. */
   liveAgents?: (dir: string) => Promise<Agents>;
 };
-/** A live run's agents: Claude Code headless on the owner's own sign-in, as real-cli.ts (decision 9). */
+/** A live run's agents: Claude Code headless on the owner's own sign-in, as real-cli.ts (decision 9), on the one shared model. */
 const claudeFor = async (dir: string): Promise<Agents> =>
-  claudeAgents({ runner: claudeCli, model: "sonnet", version: await cliVersion(dir), paths: await readProject(dir) });
+  claudeAgents({ runner: claudeCli, model: AGENT_MODEL, version: await cliVersion(dir), paths: await readProject(dir) });
 export type Advanced = { stepped: boolean; more: boolean; why?: string };
 /** A job that finds its run locked tries again after this long. */
 const BUSY_RETRY_MS = 10_000;
@@ -66,20 +70,110 @@ export const engineHome = (projectId: string, number: number) => path.join(tmpdi
  */
 export const deployHome = (projectId: string) => path.join(reposRoot() ?? path.join(tmpdir(), "aidlc-worker"), ".aidlc-deploy", projectId);
 
-export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance, JobHandler> => ({
+export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite | typeof QUEUES.aidlcSla, JobHandler> => ({
   [QUEUES.aidlcAdvance]: async (job) => { await advanceRun(on, job.data); },
+  [QUEUES.aidlcSla]: async () => { await slaSweep(on); },
+  ...partsHandlers(on),
 });
 
-/** One job: under the run's session lock (one active job per run, past pg-boss too), one step; then the next job. */
+/**
+ * The gate clock (Q2): every run waiting on a person past its due time (`slaDue`) gets a step, in which the engine
+ * escalates it, then parks it (`gateTimeout`); the step tells the Admin. Runs in every space; returns the runs woken.
+ */
+export async function slaSweep(on: typeof db, now: () => number = Date.now): Promise<string[]> {
+  const ids = (await on.select({ id: spaces.id }).from(spaces)).map((x) => x.id);
+  if (!ids.length) return [];
+  const due = await withSpace({ spaceIds: ids, userId: null }, async (tx) => {
+    const rows = await tx.select({ id: r.id, spaceId: r.spaceId, record: r.record, sla: p.slaHours }).from(r).innerJoin(p, eq(p.id, r.projectId))
+      .where(and(inArray(r.stage, ["g1", "needsInput", "verified"]), ne(r.source, "recorded")));
+    return rows.filter((x) => {
+      const t = slaDue((x.record as { run: Parameters<typeof slaDue>[0] }).run, x.sla);
+      return t !== null && now() >= t;
+    });
+  }, on);
+  for (const x of due) await enqueue(QUEUES.aidlcAdvance, { spaceId: x.spaceId, runId: x.id }, { key: x.id });
+  return due.map((x) => x.id);
+}
+
+/**
+ * One job: under the run's session lock (one active job per run, past pg-boss too), then its project's (one step at a time
+ * per working copy), its turn (Q1: one run works per project, the others wait in order) and the global limits (2 agent
+ * steps, 1 CI), one step; then the next job. A job that finds a lock taken tries again shortly.
+ */
 export async function advanceRun(on: typeof db, data: unknown, deps: Deps = {}): Promise<Advanced> {
   const { spaceId, runId } = Job.parse(data);
-  const out = await trySessionLock(on.$client, "aidlcRun", runId, () => stepOnce(on, spaceId, runId, deps));
+  const out = await trySessionLock(on.$client, "aidlcRun", runId, () => inTurn(on, spaceId, runId, deps));
+  const later = () => enqueue(QUEUES.aidlcAdvance, { spaceId, runId }, { key: runId, startAfter: new Date(Date.now() + BUSY_RETRY_MS) });
   if (!out.held) {
-    await enqueue(QUEUES.aidlcAdvance, { spaceId, runId }, { key: runId, startAfter: new Date(Date.now() + BUSY_RETRY_MS) });
+    await later();
     return { stepped: false, more: false, why: "Another job is working on this run." };
   }
-  if (out.value.more) await enqueue(QUEUES.aidlcAdvance, { spaceId, runId }, { key: runId });
-  return out.value;
+  const { retry, ...done } = out.value;
+  if (retry) await later();
+  else if (done.more) await enqueue(QUEUES.aidlcAdvance, { spaceId, runId }, { key: runId });
+  return done;
+}
+
+const WAITS = "Another run of this project is working; this one waits its turn.";
+const SLOT_BUSY = { agent: "Two agent steps are already running; this one tries again shortly.", ci: "Another project's checks are running; this one tries again shortly." };
+type Turn = Advanced & { retry?: boolean };
+
+async function inTurn(on: typeof db, spaceId: string, runId: string, deps: Deps): Promise<Turn> {
+  const at = { spaceIds: [spaceId], userId: null };
+  const [row] = await withSpace(at, (tx) => tx.select({ projectId: r.projectId }).from(r).where(eq(r.id, runId)), on);
+  if (!row) return stepOnce(on, spaceId, runId, deps);
+  const projectId = row.projectId;
+  const out = await trySessionLock(on.$client, "aidlcProject", projectId, async (): Promise<Turn> => {
+    const read = () => withSpace(at, async (tx) => {
+      const [x] = await tx.select({ slot: p.slotRunId }).from(p).where(eq(p.id, projectId));
+      const [me] = await tx.select({ number: r.number, record: r.record, source: r.source }).from(r).where(eq(r.id, runId));
+      return { slot: x?.slot ?? null, runs: await slotRuns(tx, projectId), me };
+    }, on);
+    const setSlot = (id: string | null) => withSpace(at, (tx) => tx.update(p).set({ slotRunId: id }).where(eq(p.id, projectId)), on);
+    const before = await read();
+    const me = before.runs.find((x) => x.id === runId);
+    // Ended or recorded: not in the list; stepOnce skips it.
+    if (!me) return stepOnce(on, spaceId, runId, deps);
+    const holder = slotHolder(before.slot, before.runs);
+    if (!mayWork(me, holder, before.runs)) {
+      if (me.queuedAt === null) await logQueued(on, spaceId, projectId, before.me!.number, before.runs.find((x) => x.id === holder)?.number ?? null, deps);
+      return { stepped: false, more: false, why: WAITS };
+    }
+    const run = (before.me!.record as { run: { stage: SlotRun["stage"]; applying?: { kind: string } | null } }).run;
+    const need = stepNeeds(run);
+    const step = async (): Promise<Turn> => {
+      if (working(me) && holder !== me.id) await setSlot(me.id);
+      const done = await stepOnce(on, spaceId, runId, deps);
+      // After the step: a turn nobody holds goes to the first in line, who is woken.
+      const after = await read();
+      if (!slotHolder(after.slot, after.runs)) {
+        if (after.slot) await setSlot(null);
+        const next = nextInQueue(after.runs);
+        if (next && next !== runId) await enqueue(QUEUES.aidlcAdvance, { spaceId, runId: next }, { key: next });
+      }
+      return done;
+    };
+    if (!need) return step();
+    const slots = need === "agent" ? ["0", "1"] : ["ci"];
+    for (const key of slots) {
+      const held = await trySessionLock(on.$client, need === "agent" ? "aidlcAgent" : "aidlcCi", key, step);
+      if (held.held) return held.value;
+    }
+    return { stepped: false, more: false, why: SLOT_BUSY[need], retry: true };
+  });
+  return out.held ? out.value : { stepped: false, more: false, why: "Another run of this project is stepping; this one tries again shortly.", retry: true };
+}
+
+/** The run waits its turn: one "Queued" line in its log (the Home's dots read it), written once, no git touched. */
+async function logQueued(on: typeof db, spaceId: string, projectId: string, number: number, holder: number | null, deps: Deps) {
+  const store = new PgRunStore<CiRun, QaOut>({ spaceId, projectId, on });
+  const rec = await store.load(number);
+  if (!rec) return;
+  const text = holder !== null
+    ? `Waiting for its turn: #${holder} is working in this project. Runs here go one at a time, in the order they came.`
+    : "Waiting for its turn behind earlier requests of this project. Runs here go one at a time, in the order they came.";
+  const out = recordWith(rec, { ...rec.run, log: [...rec.run.log, { actor: "Orchestrator", title: "Queued", text, at: (deps.now ?? Date.now)() }] });
+  await store.save(out.record, out.events, rec.seq);
 }
 
 async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Deps): Promise<Advanced> {
@@ -115,6 +209,9 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   // off half done would leave production unknown. Only a readiness check not yet run waits.
   const underWay = isDeployEffect(applying) && !(applying.kind === "staging" && !applying.ready);
   if (project.killedAt && !underWay) return stop("killSwitch", project.killReason || "The project's kill switch is on.");
+  // The organisation's kill switch (Q4) stops every project the same way, with the Admin's reason.
+  const all = underWay ? null : await on.transaction((tx) => orgKilled(tx));
+  if (all) return stop("killSwitch", all.reason || "AI is stopped in every project.");
   const isLive = project.live || run.source === "live", liveOn = deps.live ?? aidlcLive();
   // Only an agent step needs the live switch (design ruling A after real runs 1 and 2): the effect of a person's decision
   // (an approved merge, a rebase, a lock, a deploy step) is work the engine applies before any agent, so it runs with the
@@ -145,6 +242,14 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const before = (run.record as { run?: { log?: unknown[] } }).run?.log?.length ?? 0;
   if (out.run.log.length > before && out.run.log.at(-1)?.title === "Over the cost cap") {
     await withSpace(at, (tx) => notifyCostOverCap(tx, spaceId, { runId, number: run.number, title: run.title, costUsd: Math.round(runCost(out.run) * 100) / 100, capUsd }), on);
+  }
+  // The gate clock (Q2): an escalation or a park for time tells the Admin, once each.
+  const gate = run.stage as "g1" | "needsInput" | "verified";
+  const timedOut = ["g1Timeout", "questionTimeout", "g2Timeout"];
+  const fresh = out.run.log.slice(before);
+  const kind = fresh.some((e) => / escalated$/.test(e.title)) ? "escalated" : out.run.stage === "parked" && run.stage !== "parked" && timedOut.includes(out.run.parkCause ?? "") ? "parked" : null;
+  if (kind && ["g1", "needsInput", "verified"].includes(gate)) {
+    await withSpace(at, (tx) => notifyGateOverdue(tx, spaceId, now(), { runId, number: run.number, title: run.title, gate, kind }), on);
   }
   if (isEnded(out.run)) rmSync(home, { recursive: true, force: true });
   // One test server per project (kontrak G3 section 7): a run that let it go wakes the runs queued for it, also one that

@@ -21,6 +21,8 @@ export type NavGroup = "aidlc" | "main" | "space" | "access" | "configuration" |
  */
 export type NavItem = {
   href: string; label: string; keywords?: readonly string[]; icon: NavIcon; shortcut: string; group: NavGroup; perm: PermissionName | null; children?: readonly NavChild[];
+  /** Opens a panel instead of a page once the panel is there (Help v2); the href stays the fallback page. Never current. */
+  opens?: "help";
   space?: SpacePage; actions?: readonly NavAction[]; showcase?: true; starter?: true;
 };
 /** A palette action: a verb + object label and the page it opens (architecture.test.ts: a real page guarded by pagePerm). */
@@ -37,7 +39,7 @@ export const NAV: readonly NavItem[] = [
   { href: "/aidlc/decisions", label: "Decisions", icon: "decisions", shortcut: "G C", group: "aidlc", perm: null },
   { href: "/aidlc/requests", label: "Requests", icon: "requests", shortcut: "G Q", group: "aidlc", perm: null },
   { href: "/aidlc/projects", label: "Projects", icon: "projects", shortcut: "G J", group: "aidlc", perm: null },
-  { href: "/aidlc/help", label: "Help", icon: "help", shortcut: "G L", group: "aidlc", perm: null },
+  { href: "/aidlc/help", label: "Help", icon: "help", shortcut: "G L", group: "aidlc", perm: null, opens: "help" },
   { href: "/", label: "Dashboard", icon: "dashboard", shortcut: "G D", group: "main", perm: null, starter: true },
   { href: "/projects", label: "Projects", icon: "projects", shortcut: "", group: "main", perm: "project.view", starter: true, actions: [{ href: "/projects/new", label: "Create project" }] },
   { href: "/approvals", label: "Approvals", icon: "approvals", shortcut: "G V", group: "main", perm: null, starter: true, children: [
@@ -89,12 +91,31 @@ export function navFor(perms: ReadonlySet<PermissionName>, noSpace: boolean, sho
 
 /**
  * The sidebar's sections. While the deployment hides the starter modules (this product, PRD 12.4, mockup bar-atas) the
- * AI-DLC items stand without a heading and Profile leaves the sidebar: it is in the name card's menu, and the page search
+ * AI-DLC items are the "Work" group (Sidebar v4, PRD 0.83) and Profile leaves the sidebar: it is in the name card's menu, and the page search
  * still finds it. Otherwise the sections as they are.
  */
 export function sidebarSections(sections: NavSection[], starter: boolean): NavSection[] {
   if (starter) return sections;
-  return sections.filter((s) => s.id !== "personal").map((s) => (s.id === "aidlc" ? { ...s, label: "" } : s));
+  // Sidebar v4 (PRD 0.83): the AI-DLC items are the WORK group.
+  return sections.filter((s) => s.id !== "personal").map((s) => (s.id === "aidlc" ? { ...s, label: "Work" } : s));
+}
+
+/**
+ * The AI-DLC pages speak the viewer's AI-DLC language (decision 18): on /aidlc, the WORK group's heading and items, and
+ * the breadcrumb's nav crumbs, take `words` (English label → the viewer's word, from the AI-DLC catalog; null in
+ * English). Elsewhere the app stays English. Only nav labels change, never a page's own name.
+ */
+const AIDLC_HREFS = new Set(NAV.filter((n) => n.group === "aidlc").map((n) => n.href));
+const onAidlc = (path: string) => isActive(path, "/aidlc");
+export function wordedSections(sections: NavSection[], words: Readonly<Record<string, string>> | null, path: string): NavSection[] {
+  if (!words || !onAidlc(path)) return sections;
+  return sections.map((s) => s.id !== "aidlc" ? s : {
+    ...s, label: words[s.label] ?? s.label, items: s.items.map((n) => ({ ...n, label: words[n.label] ?? n.label })),
+  });
+}
+export function wordedCrumbs(list: Crumb[], words: Readonly<Record<string, string>> | null, path: string): Crumb[] {
+  if (!words || !onAidlc(path)) return list;
+  return list.map((c) => (c.href && AIDLC_HREFS.has(c.href) && words[c.label] ? { ...c, label: words[c.label]! } : c));
 }
 
 /** The palette actions of the items the viewer sees (navFor), each only when its own page's permission is held. */

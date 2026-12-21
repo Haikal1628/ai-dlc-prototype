@@ -252,11 +252,19 @@ export function memberSampleRead(space:string,q="",page=1) {
 // module's. A decision or a request invalidates AIDLC_KEY: every AI-DLC read refreshes, Home's tiles included.
 export const AIDLC_KEY = ["aidlc"] as const;
 const aidlcRoot = (space: string) => `/api/spaces/${encodeURIComponent(space)}/aidlc` as const;
-export const aidlcHome = (projectId?: string) => ({
-  key: [...AIDLC_KEY, "home", projectId ?? ""] as const,
-  url: `/api/aidlc/home${projectId ? `?${new URLSearchParams({ projectId })}` : ""}`,
-});
+/** Home v4 (PRD 0.83): `range` is the Runs card's window; today (the default) keeps the key the sidebar and the prefetch share. */
+/** `part` (PRD 0.85) narrows one project to one part; without the project it is dropped (the API refuses it alone). */
+export const aidlcHome = (projectId?: string, range: "today" | "7d" | "30d" = "today", part?: string | null) => {
+  const p = projectId && part ? part : null;
+  const q = new URLSearchParams({ ...(projectId ? { projectId } : {}), ...(range !== "today" ? { range } : {}), ...(p ? { part: p } : {}) }).toString();
+  return { key: [...AIDLC_KEY, "home", projectId ?? "", ...(range !== "today" ? [range] : []), ...(p ? [`part:${p}`] : [])] as const, url: `/api/aidlc/home${q ? `?${q}` : ""}` };
+};
+/** Q8: the AI-DLC bar's search, runs, projects and people (the palette; text already trimmed and cut). */
+export const aidlcSearch = (q: string) => ({ key: [...AIDLC_KEY, "search", q] as const, url: `/api/aidlc/search?q=${encodeURIComponent(q)}` });
 export const aidlcProject = (space: string) => ({ key: [...AIDLC_KEY, "project", space] as const, url: `${aidlcRoot(space)}/project` });
+/** A project's parts (PRD 0.85), and the part read from a request's words for New request's check step (a POST, read only). */
+export const aidlcParts = (space: string) => ({ key: [...AIDLC_KEY, "parts", space] as const, url: `${aidlcRoot(space)}/parts` });
+export const aidlcPartMatch = (space: string, text: string) => ({ key: [...AIDLC_KEY, "parts", space, "match", text] as const, url: `${aidlcRoot(space)}/parts/match` });
 export const AIDLC_RUN_SORTS = ["number", "updatedAt"] as const;
 export const AIDLC_RUNS = (space: string): TableDef<{ stage: string; q: string }> => ({
   key: AIDLC_KEY[0], path: `${aidlcRoot(space)}/runs`,
@@ -266,7 +274,7 @@ export const AIDLC_RUNS = (space: string): TableDef<{ stage: string; q: string }
 });
 /** The Requests page (PRD 12.4): tab Mine or All and the statuses in the URL; the top bar's project rides as a parameter. */
 export type AidlcRequestFilters = { tab: string; status: string; q: string };
-const AIDLC_REQUEST_SPEC = { sorts: AIDLC_RUN_SORTS, defaultSort: "-updatedAt", search: ["q"], filters: { tab: oneOf(["mine", "all"], "mine"), status: multiChoice(), q: text(200) } } as const;
+export const AIDLC_REQUEST_SPEC = { sorts: AIDLC_RUN_SORTS, defaultSort: "-updatedAt", search: ["q"], filters: { tab: oneOf(["mine", "all"], "mine"), status: multiChoice(), q: text(200) } } as const;
 export const AIDLC_REQUESTS = (projectId: string | null): TableDef<AidlcRequestFilters> => ({
   key: AIDLC_KEY[0], path: "/api/aidlc/requests", spec: AIDLC_REQUEST_SPEC, ...(projectId ? { params: (f: AidlcRequestFilters) => ({ ...f, projectId }) } : {}),
 });

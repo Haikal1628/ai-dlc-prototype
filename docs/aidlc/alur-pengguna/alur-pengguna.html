@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><title>Alur pemakaian New Order, PRD 1.10</title>
+<style>
+:root{--bg:#f4f4f6;--card:#fff;--tray:#f1f2f5;--line:#e3e4ea;--fg:#151518;--fg2:#4a5263;--fg3:#6b7280;--ok:#1f9d61;--run:#2f6fde;--warn:#b26a00;--down:#d13f45;--accent:#5b4cf0}
+*{box-sizing:border-box;margin:0}
+body{font-family:"Plus Jakarta Sans",Inter,"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--fg);padding:28px 32px 36px;width:1760px}
+h1{font-size:24px;font-weight:700;letter-spacing:-.01em}
+.sub{color:var(--fg2);font-size:14px;margin-top:6px;max-width:1200px;line-height:1.5}
+.key{display:flex;gap:22px;margin:16px 0 18px;font-size:13px;color:var(--fg2);flex-wrap:wrap}
+.key span{display:flex;align-items:center;gap:7px}
+.d{width:8px;height:8px;border-radius:50%;flex:none;background:currentColor;display:inline-block}
+.board{display:grid;grid-template-columns:170px repeat(8,1fr);background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.colh{padding:14px 12px 12px;border-bottom:1px solid var(--line);border-left:1px solid var(--line)}
+.colh b{display:flex;align-items:center;gap:8px;font-size:13.5px}
+.colh b i{font-style:normal;width:22px;height:22px;border-radius:50%;background:var(--fg);color:#fff;font-size:11.5px;display:grid;place-items:center;flex:none}
+.colh small{display:block;color:var(--fg3);font-size:12px;margin-top:4px;line-height:1.35}
+.corner{border-bottom:1px solid var(--line)}
+.lane{padding:16px 14px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;justify-content:center;gap:4px;background:#fafafb}
+.lane b{font-size:15px;display:flex;align-items:center;gap:8px}.lane span{font-size:12px;color:var(--fg3);line-height:1.4}
+.cell{border-left:1px solid var(--line);border-bottom:1px solid var(--line);padding:12px 10px;display:flex;flex-direction:column;gap:8px;min-height:118px}
+.last{border-bottom:0!important}
+.box{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:10px 11px;font-size:13px;line-height:1.42}
+.box h4{font-size:13px;font-weight:700;margin-bottom:3px;display:flex;align-items:center;gap:7px}
+.box p{color:var(--fg2);font-size:12.5px}
+.box.me{border-color:var(--accent);box-shadow:0 0 0 3px rgba(91,76,240,.10)}
+.box.ag{background:var(--tray);border-color:transparent}
+.box.sys{background:transparent;border-style:dashed}
+.box q{display:block;margin-top:5px;font-size:12px;color:var(--fg);quotes:none;background:var(--tray);border-radius:8px;padding:5px 7px}
+.box.ag q{background:var(--card)}
+.c-me{color:var(--accent)}.c-ag{color:var(--run)}.c-sys{color:var(--fg3)}.c-ok{color:var(--ok)}.c-w{color:var(--warn)}.c-dn{color:var(--down)}
+.row2{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;margin-top:16px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px 20px}
+.panel h3{font-size:15px;margin-bottom:4px}
+.panel>p{font-size:13px;color:var(--fg2);line-height:1.5}
+.lanes{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+.ln{background:var(--tray);border-radius:14px;padding:11px 12px;display:flex;flex-direction:column;gap:7px}
+.ln>b{font-size:13px}
+.job{background:var(--card);border-radius:10px;padding:7px 9px;font-size:12.5px;display:flex;gap:7px;line-height:1.35}
+.job .d{margin-top:5px}
+.job span{display:block;color:var(--fg3);font-size:11.5px}
+.job.q{background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
+.ln.w{background:transparent;outline:1.5px dashed var(--line);outline-offset:-1.5px}
+.stuck{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.st{background:var(--tray);border-radius:12px;padding:10px 11px;font-size:12.5px;line-height:1.42;color:var(--fg2)}
+.st b{color:var(--fg);display:flex;align-items:center;gap:7px;font-size:13px;margin-bottom:2px}
+.rule{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px 20px;display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.rule div{font-size:13px;color:var(--fg2);line-height:1.5}
+.rule b{display:block;color:var(--fg);font-size:13.5px;margin-bottom:3px}
+.foot{margin-top:14px;font-size:12px;color:var(--fg3)}
+</style></head><body>
+<h1>Alur pemakaian New Order (PRD 1.10)</h1>
+<div class="sub">Dari request sampai rilis. Orang yang mengirim request memutuskan sendiri tiga titik keputusannya; Product Owner dan Admin hanya cadangan. Enam agent AI bekerja bergiliran di dalam satu request, dan request di part yang berbeda berjalan bersamaan.</div>
+<div class="key">
+  <span><i class="d c-me"></i>Orang memutuskan</span>
+  <span><i class="d c-ag"></i>Agent AI bekerja</span>
+  <span><i class="d c-sys"></i>Sistem otomatis</span>
+  <span><i class="d c-w"></i>Menunggu</span>
+</div>
+
+<div class="board">
+  <div class="corner"></div>
+  <div class="colh"><b><i>1</i>Kirim request</b><small>Tulis dengan kata sendiri</small></div>
+  <div class="colh"><b><i>2</i>Giliran</b><small>Satu request per part</small></div>
+  <div class="colh"><b><i>3</i>Rencana</b><small>Hanya jalur penuh</small></div>
+  <div class="colh"><b><i>4</i>Setujui rencana</b><small>G1</small></div>
+  <div class="colh"><b><i>5</i>Bangun</b><small>Satu penulis kode</small></div>
+  <div class="colh"><b><i>6</i>Periksa</b><small>Selalu jalan</small></div>
+  <div class="colh"><b><i>7</i>Coba, lalu setujui</b><small>G2, lalu masuk ke aplikasi</small></div>
+  <div class="colh"><b><i>8</i>Rilis</b><small>G3, staging ke production</small></div>
+
+  <!-- lane: sender -->
+  <div class="lane"><b><i class="d c-me"></i>Pengirim</b><span>Siapa pun di project: Member, Product Owner, atau Admin</span></div>
+  <div class="cell"><div class="box me"><h4>New request</h4><p>Satu kotak teks, tanpa pilihan. Cek sebelum kirim menunjukkan part yang dibaca AI.</p><q>Part of the app: Orders and payments · Change part</q><p style="margin-top:5px">Tebakan salah: klik Change part, pilih dari daftar.</p></div></div>
+  <div class="cell"><div class="box"><h4>Tidak perlu apa-apa</h4><p>Statusnya langsung tertulis.</p><q>Starts now</q><q>Waits for #12 in Orders and payments</q></div></div>
+  <div class="cell"></div>
+  <div class="cell"><div class="box me"><h4>Approve the plan</h4><p>Baca kebutuhan dan tes yang dikunci, lalu setujui, minta ubah, atau tolak.</p><q>Bila rencana melebar ke part yang sedang dipakai, cukup diberi tahu: "Approve. It starts after #13 is done."</q></div></div>
+  <div class="cell"></div>
+  <div class="cell"></div>
+  <div class="cell"><div class="box me"><h4>Try it, then approve</h4><p>Buka alamat coba dan pakai hasilnya sendiri. Approve, minta perbaikan, atau tolak.</p><q>Try it: run-15.toko-online.preview</q><p style="margin-top:5px">Bukti tes, QA, dan perubahan kode bisa dibuka bila perlu.</p></div></div>
+  <div class="cell"><div class="box me"><h4>Release</h4><p>Coba di alamat staging, lalu rilis ke production, tahan, atau batalkan.</p></div></div>
+
+  <!-- lane: fallback -->
+  <div class="lane"><b><i class="d c-me" style="opacity:.55"></i>Cadangan</b><span>Product Owner project dan Admin. Memutuskan bila pengirim tidak ada</span></div>
+  <div class="cell"></div>
+  <div class="cell"></div>
+  <div class="cell"></div>
+  <div class="cell"><div class="box"><h4>Boleh ikut memutuskan</h4><p>Keputusan tercatat atas namanya.</p></div></div>
+  <div class="cell"></div>
+  <div class="cell"></div>
+  <div class="cell"><div class="box"><h4>Boleh ikut memutuskan</h4><p>Lewat 24 jam: Admin diberi tahu. Lewat 48 jam: run diparkir.</p></div></div>
+  <div class="cell"><div class="box"><h4>Boleh ikut memutuskan</h4></div></div>
+
+  <!-- lane: agents -->
+  <div class="lane"><b><i class="d c-ag"></i>Agent AI</b><span>Enam agent, bergiliran satu per satu dalam satu request</span></div>
+  <div class="cell"></div>
+  <div class="cell"></div>
+  <div class="cell"><div class="box ag"><h4>System Analyst</h4><p>Kebutuhan berbahasa awam, rencana, dan tes yang dikunci.</p></div><div class="box ag"><h4>Solution Architect</h4><p>Saran arsitektur, bila perubahannya besar.</p></div></div>
+  <div class="cell"></div>
+  <div class="cell"><div class="box ag"><h4>UI/UX Designer</h4><p>Rancangan layar, bila ada tampilan.</p></div><div class="box ag"><h4>Software Engineer</h4><p>Menulis kode sampai tes terkunci lulus. Tidak boleh mengubah tes.</p></div></div>
+  <div class="cell"><div class="box ag"><h4>Security Engineer</h4><p>Bila menyentuh bagian sensitif.</p></div><div class="box ag"><h4>QA Engineer</h4><p>Menilai hasil terhadap kebutuhan: PASS atau kembali ke Software Engineer.</p></div></div>
+  <div class="cell"></div>
+  <div class="cell"></div>
+
+  <!-- lane: system -->
+  <div class="lane last"><b><i class="d c-sys"></i>Sistem</b><span>Orchestrator, CI, antrean</span></div>
+  <div class="cell last"><div class="box sys"><h4>Triage</h4><p>Jalur ringan (perubahan kecil, langsung ke langkah 5) atau jalur penuh.</p></div></div>
+  <div class="cell last"><div class="box sys"><h4>Antrean per part</h4><p>Part kosong: mulai. Part dipakai: antre, mulai sendiri. Seluruh aplikasi: dapat giliran berikutnya, request baru di semua part antre di belakangnya.</p></div></div>
+  <div class="cell last"></div>
+  <div class="cell last"></div>
+  <div class="cell last"></div>
+  <div class="cell last"><div class="box sys"><h4>CI</h4><p>Tes otomatis. Merah: kembali ke Software Engineer, paling banyak 2 kali.</p></div></div>
+  <div class="cell last"><div class="box sys"><h4>Alamat coba per run</h4><p>Dibuat sesudah pemeriksaan lulus, khusus request ini.</p></div><div class="box sys"><h4>Masuk ke aplikasi</h4><p>Disamakan dengan versi terbaru dan diuji ulang, lalu digabung satu per satu.</p></div></div>
+  <div class="cell last"><div class="box sys"><h4>Deploy</h4><p>Staging dicek sehat dulu. Tidak pernah rilis otomatis.</p></div></div>
+</div>
+
+<div class="row2">
+  <div class="panel">
+    <h3>Jalan bersamaan</h3>
+    <p>Semua project berjalan bersamaan. Di dalam satu project, setiap part berjalan bersamaan; yang antre hanya request di part yang sama. Contoh Toko Online:</p>
+    <div class="lanes">
+      <div class="ln"><b>Shop pages and cart</b><div class="job"><i class="d c-ag"></i><div>#13 Bigger product photos<span>Being built</span></div></div></div>
+      <div class="ln"><b>Orders and payments</b><div class="job"><i class="d c-ag"></i><div>#12 Pay with QRIS<span>Being checked</span></div></div><div class="job q"><i class="d c-sys"></i><div>#15 Discount code<span>Next, starts on its own</span></div></div></div>
+      <div class="ln"><b>Staff dashboard</b><div class="job"><i class="d c-w"></i><div>#14 Daily sales chart<span>Waiting for the plan approval</span></div></div></div>
+      <div class="ln w"><b>Whole app</b><div class="job q"><i class="d c-sys"></i><div>#16 New button colour<span>Next in line. New requests in every part wait behind it</span></div></div></div>
+    </div>
+  </div>
+  <div class="panel">
+    <h3>Kalau macet</h3>
+    <p>Tidak ada yang rusak diam-diam. Run berhenti dan menunggu keputusan orang yang berwenang.</p>
+    <div class="stuck">
+      <div class="st"><b><i class="d c-w"></i>Pertanyaan dari agent</b>Dijawab pengirim (cadangan PO atau Admin). Lewat batas waktu: diparkir.</div>
+      <div class="st"><b><i class="d c-w"></i>Percobaan habis</b>CI gagal 2 kali atau QA ragu: diparkir dengan penyebab dan saran langkah.</div>
+      <div class="st"><b><i class="d c-w"></i>Bentrok saat digabung</b>Aplikasi tidak disentuh. Pilihan: rencana baru dari versi terbaru, coba lagi, atau tutup.</div>
+      <div class="st"><b><i class="d c-dn"></i>Kill switch</b>Product Owner untuk satu project, Admin untuk semua project. Run berhenti di tempat.</div>
+    </div>
+  </div>
+</div>
+
+<div class="rule">
+  <div><b>Satu aturan persetujuan</b>Pengirim memutuskan rencana, hasil akhir, dan rilis request-nya sendiri. Setiap titik punya hal nyata untuk dinilai: rencana, aplikasi yang bisa dicoba, rilis.</div>
+  <div><b>Penjaganya</b>Tes dikunci System Analyst sebelum dibangun, lalu CI dan QA Engineer selalu memeriksa sebelum persetujuan akhir, ditambah Security Engineer bila menyentuh bagian sensitif.</div>
+  <div><b>Batas di laptop PoC</b>Paling banyak 2 agent bekerja di detik yang sama di seluruh aplikasi, CI satu per satu, antrean 5 per part.</div>
+</div>
+<div class="foot">Sumber: PRD-AI-DLC.md 1.10 (aturan persetujuan, bagian 4.5.2, keputusan 14 dan 31). Paralel per part aktif sesudah folder kerja per run (pesanan Haikal B3); sampai itu satu run per project. Alamat coba di G2 butuh server test per run (pesanan Haikal B4).</div>
+</body></html>

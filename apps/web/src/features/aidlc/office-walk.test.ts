@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+import { DOOR, GLASS, TABLE, deskSeat, tableSeat } from "./office-layout";
+import { OFFICE_WHO, type OfficeScene, type OfficeWho } from "./office-model";
+import { along, bubbleOf, pathLength, route, spotOf, type Pt, type Spot } from "./office-walk";
+
+/** Walking between places (PRD §12.12.3, 12.12.4): a pure route over the floor, never through a desk, the table or glass. */
+const AGENTS = OFFICE_WHO.filter((w) => w !== "owner" && w !== "approver") as Exclude<OfficeWho, "owner" | "approver">[];
+const SPOTS: Spot[] = [
+  ...AGENTS.map((who) => ({ kind: "desk", who }) as const),
+  ...OFFICE_WHO.map((who) => ({ kind: "table", who }) as const),
+  { kind: "console" }, { kind: "door" },
+];
+const near = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.z - b.z) < 1e-6;
+/** The closest a segment comes to a point. */
+function segDist(a: Pt, b: Pt, p: Pt): number {
+  const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz;
+  const u = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l2)) : 0;
+  return Math.hypot(a.x + u * dx - p.x, a.z + u * dz - p.z);
+}
+/** Whether a segment crosses the glass room's walls: the front from the gap's edge to the right wall, and the left side. */
+function crossesGlass(a: Pt, b: Pt): boolean {
+  const front = (z: number) => (a.z - z) * (b.z - z) < 0;
+  if (front(GLASS.z1)) { const u = (GLASS.z1 - a.z) / (b.z - a.z), x = a.x + u * (b.x - a.x); if (x > GLASS.x0 + 0.9 && x < GLASS.x1) return true; }
+  if ((a.x - GLASS.x0) * (b.x - GLASS.x0) < 0) { const u = (GLASS.x0 - a.x) / (b.x - a.x), z = a.z + u * (b.z - a.z); if (z > GLASS.z0 && z < GLASS.z1) return true; }
+  return false;
+}
+const seatOf = (s: Spot): Pt | null => s.kind === "table" ? tableSeat(s.who) : null;
+
+describe("office routes (PRD §12.12.4)", () => {
+  it("start where the walker is and end where they go, for every pair of places", () => {
+    for (const a of SPOTS) for (const b of SPOTS) {
+      const p = route(a, b);
+      expect(near(p[0]!, spotOf(a))).toBe(true);
+      expect(near(p.at(-1)!, spotOf(b))).toBe(true);
+    }
+  });
+
+  it("go around the round table: only the legs to or from a chair come near it", () => {
+    for (const a of SPOTS) for (const b of SPOTS) {
+      const p = route(a, b), sa = seatOf(a), sb = seatOf(b);
+      for (let i = 1; i < p.length; i++) {
+        const touchesSeat = (sa && (near(p[i - 1]!, sa) || near(p[i]!, sa))) || (sb && (near(p[i - 1]!, sb) || near(p[i]!, sb)));
+        if (touchesSeat) continue;
+        expect(segDist(p[i - 1]!, p[i]!, TABLE), `${JSON.stringify(a)} -> ${JSON.stringify(b)} leg ${i}`).toBeGreaterThanOrEqual(2.0);
+      }
+    }
+  });
+
+  it("never walk through the QA glass room's walls: in and out by its gap", () => {
+    for (const a of SPOTS) for (const b of SPOTS) {
+      const p = route(a, b);
+      for (let i = 1; i < p.length; i++) expect(crossesGlass(p[i - 1]!, p[i]!), `${JSON.stringify(a)} -> ${JSON.stringify(b)}`).toBe(false);
+    }
+  });
+
+  it("the door is outside the left wall: a person comes in through its gap and leaves the same way", () => {
+    const door = spotOf({ kind: "door" });
+    expect(door.x).toBeLessThan(-8);
+    expect(door.z).toBeGreaterThan(DOOR.z0);
+    expect(door.z).toBeLessThan(DOOR.z1);
+    const p = route({ kind: "door" }, { kind: "table", who: "owner" });
+    // The first leg goes straight in through the doorway, not along the wall.
+    expect(p[1]!.z).toBeCloseTo(door.z);
+    expect(p[1]!.x).toBeGreaterThan(-8);
+  });
+
+  it("from a desk a walker first steps back from it, and reaches a desk from the front", () => {
+    const p = route({ kind: "desk", who: "builder" }, { kind: "desk", who: "planner" });
+    const from = deskSeat("builder"), to = deskSeat("planner");
+    expect(p[1]!.x).toBeCloseTo(from.x);
+    expect(p[1]!.z).toBeGreaterThan(from.z);
+    expect(p.at(-2)!.x).toBeCloseTo(to.x);
+  });
+
+  it("the same place is no walk", () => {
+    expect(route({ kind: "desk", who: "qa" }, { kind: "desk", who: "qa" })).toHaveLength(1);
+  });
+});
+
+describe("walking along a route", () => {
+  const p: Pt[] = [{ x: 0, z: 0 }, { x: 3, z: 0 }, { x: 3, z: 4 }];
+  it("measures the route and places the walker by distance, facing where they go", () => {
+    expect(pathLength(p)).toBe(7);
+    expect(along(p, 0)).toMatchObject({ x: 0, z: 0, done: false });
+    expect(along(p, 1.5)).toMatchObject({ x: 1.5, z: 0 });
+    const turn = along(p, 5);
+    expect(turn.x).toBeCloseTo(3);
+    expect(turn.z).toBeCloseTo(2);
+    // Facing +z: a body faces −z at heading 0 (the desks' ry), so moving +z is π.
+    expect(Math.abs(turn.heading)).toBeCloseTo(Math.PI);
+    expect(along(p, 1).heading).toBeCloseTo(-Math.PI / 2);
+    expect(along(p, 99)).toMatchObject({ x: 3, z: 4, done: true });
+  });
+});
+
+describe("the speech bubble (PRD §12.12.3, 12.12.7)", () => {
+  const base = (o: Partial<Record<OfficeWho, OfficeScene["who"][OfficeWho]>> = {}): OfficeScene => ({
+    stage: "g1", light: false, chair: "owner", table: "turn", ci: "off", live: false,
+    who: Object.fromEntries(OFFICE_WHO.map((w) => [w, o[w] ?? { place: "out", doing: "idle" }])) as OfficeScene["who"],
+  });
+  it("one bubble: the newest line of the log said by someone at the round table or the checks' console", () => {
+    const scene = base({ owner: { place: "table", doing: "wait" }, planner: { place: "table", doing: "wait" }, builder: { place: "desk", doing: "work" } });
+    const b = bubbleOf(scene, {
+      planner: { recent: [{ text: "Goal baseline ready: 4 goals", at: 200 }] },
+      builder: { recent: [{ text: "Wrote the date filter", at: 300 }] },
+      owner: { recent: [{ text: "Asked for a date filter", at: 100 }] },
+    });
+    expect(b).toEqual({ who: "planner", text: "Goal baseline ready: 4 goals", key: "planner:200:Goal baseline ready: 4 goals" });
+  });
+  it("nobody at the table or the console, or nothing in the log: no bubble (never made-up talk)", () => {
+    expect(bubbleOf(base({ builder: { place: "desk", doing: "work" } }), { builder: { recent: [{ text: "x", at: 1 }] } })).toBeNull();
+    expect(bubbleOf(base({ planner: { place: "table", doing: "wait" } }), {})).toBeNull();
+    expect(bubbleOf(base({ planner: { place: "table", doing: "wait" } }), { planner: { recent: [] } })).toBeNull();
+  });
+  it("the Software Engineer at the console speaks the checks' line", () => {
+    const b = bubbleOf(base({ builder: { place: "console", doing: "work" } }), { builder: { recent: [{ text: "All checks passed.", at: 5 }] } });
+    expect(b?.who).toBe("builder");
+  });
+});

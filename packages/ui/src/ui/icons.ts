@@ -5,6 +5,8 @@
  * every icon tree-shakeable, so a route only ships the icons it renders. Add a meaning here before using a new
  * icon, and reuse an existing meaning rather than picking a second glyph for it.
  */
+import type { IconData } from "./icon";
+
 export {
   // Navigation / sections
   DashboardSquare01Icon as OverviewIcon,
@@ -109,6 +111,12 @@ export {
   ArrowUp02Icon as ArrowUpIcon, // Delta up, sort ascending
   ArrowDown02Icon as ArrowDownIcon, // Delta down, sort descending
   ArrowRight02Icon as ArrowRightIcon, // "Go to page" links
+  Flag02Icon as FlagIcon, // Request detail v2: the Request step
+  CheckListIcon as TriageIcon, // Request detail v2: the Triage step
+  ComputerTerminal01Icon as TerminalIcon, // Request detail v2: the Checks step
+  Shield02Icon as ShieldIcon, // Request detail v2: the QA step; Activity's "Verified by the system"
+  Comment01Icon as CommentIcon, // Request detail v2: Activity's "Agent explanation"
+  ArrowLeft02Icon as ArrowLeftIcon, // Back to the list a detail page came from
   ArrowDown01Icon as ChevronDownIcon,
   ArrowLeft01Icon as ChevronLeftIcon,
   ArrowRight01Icon as ChevronRightIcon,
@@ -129,4 +137,54 @@ export {
   SourceCodeIcon as RoleEngineerIcon, // Software Engineer: </>
   SecurityCheckIcon as RoleSecurityIcon, // Security Engineer: a shield
   CheckListIcon as RoleQaIcon, // QA Engineer: a checklist
+  PowerIcon as StopAiIcon, // the AI-DLC kill switch row in the sidebar (PRD 0.84): stop AI, AI stopped
+  CubeIcon as OfficeIcon, // the AI-DLC sidebar row into the 3D office (PRD 0.93): View in 3D
 } from "@hugeicons/core-free-icons";
+
+/*
+ * The AI-DLC menu icons (PRD 0.77, mockup `.superpowers/scratch/review/sidebar-ikon/sidebar-v2.html`): drawn here, not
+ * Hugeicons. Two-tone: a thin fill (`nav-f`) under 2.5-wide rounded lines (2 px at the menu's 20 px), rounded like logo
+ * v2. Their part classes carry the hover motion in `base.css` ("Sidebar menu icons"); colour stays `currentColor`.
+ */
+const LINE = { stroke: "currentColor", strokeWidth: 2.5, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+const TINT = { fill: "currentColor", className: "nav-f" } as const;
+
+/** Home: four tiles that spread apart. */
+export const NavHomeIcon: IconData = [
+  ["rect", { ...TINT, x: 3, y: 3, width: 8, height: 8, rx: 2.5, className: "nav-f nav-t1", key: "f1" }],
+  ["rect", { ...LINE, x: 3, y: 3, width: 8, height: 8, rx: 2.5, className: "nav-t1", key: "s1" }],
+  ["rect", { ...LINE, x: 13, y: 3, width: 8, height: 8, rx: 4, className: "nav-t2", key: "s2" }],
+  ["rect", { ...LINE, x: 3, y: 13, width: 8, height: 8, rx: 4, className: "nav-t3", key: "s3" }],
+  ["rect", { ...TINT, x: 13, y: 13, width: 8, height: 8, rx: 2.5, className: "nav-f nav-t4", key: "f4" }],
+  ["rect", { ...LINE, x: 13, y: 13, width: 8, height: 8, rx: 2.5, className: "nav-t4", key: "s4" }],
+];
+/** Decisions: a ring whose tick draws itself; the logo's decision dot (`nav-dot`) shows while something waits. */
+export const NavDecisionsIcon: IconData = [
+  ["circle", { ...TINT, cx: 12, cy: 12, r: 9, className: "nav-f nav-ring", key: "f" }],
+  ["circle", { ...LINE, cx: 12, cy: 12, r: 9, className: "nav-ring", key: "s" }],
+  ["path", { ...LINE, d: "M8 12.5l2.8 2.8L16.2 9.8", pathLength: 1, className: "nav-tick", key: "t" }],
+  ["circle", { cx: 19.5, cy: 4.5, r: 3, className: "nav-dot", key: "d" }],
+];
+/** Requests: a clipboard whose lines are written in. */
+export const NavRequestsIcon: IconData = [
+  ["rect", { ...TINT, x: 4.5, y: 4, width: 15, height: 17, rx: 3.5, key: "f" }],
+  ["path", { ...LINE, d: "M8.5 4H8a3.5 3.5 0 0 0-3.5 3.5v10A3.5 3.5 0 0 0 8 21h8a3.5 3.5 0 0 0 3.5-3.5v-10A3.5 3.5 0 0 0 16 4h-.5", key: "b" }],
+  ["rect", { ...LINE, x: 8.5, y: 2.5, width: 7, height: 3.5, rx: 1.5, key: "c" }],
+  ["path", { ...LINE, d: "M8.5 11.5h7", className: "nav-l1", key: "l1" }],
+  ["path", { ...LINE, d: "M8.5 15.5h4.5", className: "nav-l2", key: "l2" }],
+];
+const FOLDER = "M3 8a2.5 2.5 0 0 1 2.5-2.5h3.6l2 2h7.4A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z";
+/** Projects: a folder whose lid opens. */
+export const NavProjectsIcon: IconData = [
+  ["path", { ...TINT, d: FOLDER, key: "f" }],
+  ["path", { ...LINE, d: FOLDER, key: "s" }],
+  ["path", { ...LINE, d: "M3 11h18", className: "nav-lid", key: "l" }],
+];
+const BUBBLE = "M4 6.5A3.5 3.5 0 0 1 7.5 3h9A3.5 3.5 0 0 1 20 6.5v7a3.5 3.5 0 0 1-3.5 3.5H11l-4.5 4v-4A3 3 0 0 1 4 14z";
+/** Help: a question bubble that nods. */
+export const NavHelpIcon: IconData = [
+  ["path", { ...TINT, d: BUBBLE, className: "nav-f nav-bub", key: "f" }],
+  ["path", { ...LINE, d: BUBBLE, className: "nav-bub", key: "s" }],
+  ["path", { ...LINE, d: "M10 8.3a2 2 0 1 1 2.6 1.9c-.4.2-.6.5-.6.9v.4", className: "nav-bub", key: "q" }],
+  ["circle", { fill: "currentColor", cx: 12, cy: 14, r: 1.1, className: "nav-bub", key: "o" }],
+];

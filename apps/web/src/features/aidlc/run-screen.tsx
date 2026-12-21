@@ -3,9 +3,10 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
-import { isSoloRun, limits, steps, waitingOn, type RunState } from "@starterkit/shared/aidlc/run";
+import type { RunEvent } from "@starterkit/shared/aidlc/events";
+import { isDeployEffect, limits, steps, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
-import { AvatarStack, EmptyState, Notice, Panel } from "@starterkit/ui/ds";
+import { AvatarStack, EmptyState, Panel, RouteTabs } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -15,23 +16,33 @@ import { LoadingShape } from "@/components/route-skeleton";
 import { PageHeader } from "@/components/shell/page-header";
 import { isNotFound } from "@/lib/client/api";
 import { activityFilter } from "./activity";
-import { ActivityRow } from "./components/cards";
+import { ActivityFeed } from "./components/activity-feed";
+import { FlowStepper } from "./components/flow-stepper";
+import { RunKpis } from "./components/run-kpis";
+import { activityEntries, flowRows, kpis, runEnded, type DocKey } from "./detail-model";
 import { DecisionCard, type DecisionVariant } from "./components/decision-card";
-import { networkLegend } from "./components/network-view";
+import { networkLegend } from "./components/network-legend";
 import { RunFlow } from "./components/run-flow";
+import { StaleNotice } from "./components/stale-notice";
+import { RoomLine } from "./components/room-line";
+import { roomLeft } from "./room-left";
 import { MetaItem, MetaRow } from "./components/meta";
 import { agoText } from "./components/status-line";
 import { useT } from "./i18n/lang";
-import type { Gate } from "./localize";
+import { useBack } from "./use-back";
+import { titleWords, type Gate } from "./localize";
+import { recentByDesk } from "./network";
+import { roleRail } from "./role-rail";
+import { workTasks } from "./work-model";
 import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
 import { cn } from "@starterkit/ui/lib/cn";
 import { g2View } from "./g2-model";
-import { decisionBody, deskActor, g3Ready, gateOf, overCap, pendingKey, personName, releaseSha, usdText, workActor } from "./run-page";
+import { decisionBody, deskActor, g3Ready, gateOf, overCap, pendingKey, personName, releaseSha, runMode, usdText, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
 import { InProduction } from "./components/in-production";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { useNow } from "./store";
-import { useAidlcActivity } from "./use-activity";
+import { useAidlcActivity, useRunEvents } from "./use-activity";
 import { useAidlcActions, useAidlcLive, useAidlcProject, useAidlcRun, useAidlcRunPlace } from "./use-aidlc";
 
 const HOME = "/aidlc";
@@ -84,20 +95,32 @@ export function AidlcRunScreen({ id }: { id: string }) {
 
 // See the work loads on demand: no route's first load carries the view (PRD 0.59, budget headroom about 1 KB).
 const WorkDialog = dynamic(() => import("./components/work-dialog"), { ssr: false });
+// Q18: the Files tab's body loads when the tab opens, outside the page's first load.
+const FilesTab = dynamic(() => import("./components/files-tab"), { ssr: false });
 
 function RunDetail({ space, id }: { space: string; id: string }) {
   const t = useT();
+  const back = useBack();
   const now = useNow();
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
   const q = useAidlcRun(space, id);
-  useAidlcLive(space);
+  const retryAt = useAidlcLive(space);
   const project = useAidlcProject(space);
   const actions = useAidlcActions(space);
   const [sending, setSending] = useState<string | null>(null);
   const filter = useMemo(() => activityFilter(new URLSearchParams(search.toString())), [search]);
+  const tab = runTab(search);
+  // Flow is the plain address; the other tabs keep the rest of the query (Activity's agent filter).
+  const tabHref = (x: RunTab) => {
+    const next = new URLSearchParams(search.toString());
+    if (x === "flow") next.delete("tab"); else next.set("tab", x);
+    const qs = next.toString();
+    return qs ? `${pathname}?${qs}` : pathname;
+  };
   const activity = useAidlcActivity(space, id, filter);
+  const events = useRunEvents(space, id).items;
   const skeleton = useDelayedFlag(!q.data && !q.error);
   // Focus goes back to what opened See the work when it closes (the sheet mounts after the URL changes, so Radix alone
   // finds focus already on the page body).
@@ -120,7 +143,6 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const light = run.triage?.path === "light";
   // PRD §12.13 item 2: the final approval card from the facts logged on Verified PR; none logged keeps "not available".
   const g2 = gate === "g2" ? g2View(run) : null;
-  const solo = isSoloRun(run);
 
   const decide = async (choice: string, reason: string) => {
     if (!gate) return;
@@ -131,9 +153,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
     setSending(null);
     if (ok) toast(t("run.decided"));
   };
-  const seeWork = (desk: string) => {
-    const actor = deskActor(desk);
-    if (!actor) return;
+  const seeWork = (desk: string) => { const actor = deskActor(desk); if (actor) openWork(actor); };
+  const openWork = (actor: Actor) => {
     workFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const next = new URLSearchParams(search.toString());
     // See the work (PRD 12.11): the Software Engineer's desk opens its coding view; the other desks keep their Activity
@@ -144,6 +165,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       return;
     }
     next.set("actor", actor);
+    next.set("tab", "activity");
     router.replace(`${pathname}?${next.toString()}#activity`, { scroll: false });
     document.getElementById("activity")?.scrollIntoView({ block: "start" });
   };
@@ -171,27 +193,55 @@ function RunDetail({ space, id }: { space: string; id: string }) {
     <button type="button" onClick={() => seeWork("builder")} className="rounded-xs font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">{t("net.panel.seeWork")}</button>
   );
   const openDecision = () => document.getElementById("decision")?.scrollIntoView({ block: "start" });
+  // Request detail v2 (PRD 0.76): the KPI strip, the Stepper's nine lay steps and the Activity lines, from the log.
+  const log = (events ?? []).map((x) => x.event as unknown as RunEvent);
+  // The network's eight desks (PRD 12.10.1 v2): the same rail as See the work, and each desk's latest events in the viewer's words.
+  const tasks = workTasks(log);
+  const rail = roleRail(run, tasks ? { done: tasks.done, total: tasks.items.length } : null);
+  const recent = Object.fromEntries(Object.entries(recentByDesk(log, (e) => titleWords(t, e.title).text)).map(([k, v]) => [k, { recent: v }]));
+  const names = (p: string) => d.people?.[p] ?? (p === d.requester ? d.requesterName ?? undefined : undefined);
+  const clockNow = now || run.at;
+  const mode = runMode(d.source);
+  const age = Math.max(0, clockNow - run.at);
+  const ended = runEnded(run.stage);
+  const feed = activityEntries(log, names);
+  const feedRows = filter.actor ? feed.rows.filter((r) => r.actor === filter.actor) : feed.rows;
+  // A document named by an event opens in the System Analyst's document view (See the work, PRD 0.61).
+  const openDoc = (_doc: DocKey) => openWork("Planner");
 
   return (
     <div className="grid gap-section">
-      <PageHeader title={run.title} crumb={`#${d.number}`}
+      <PageHeader title={run.title} crumb={`#${d.number}`} back={back}
+        // Q5: the mode once, beside the title (PRD 12.4), and Copy link in the ⋯ menu (the number stays in the address).
+        status={<span data-slot="run-mode" title={t(`bar.modeHelp.${mode}`)} className="inline-flex items-center gap-1.5 text-body-sm text-fg-2">
+          <span aria-hidden="true" className={cn("size-1.5 rounded-full", mode === "live" ? "bg-healthy-mark" : "bg-fg-3")} />{t(`bar.mode.${mode}`)}</span>}
+        more={[{ label: t("run.copyLink"), menuOnly: true, onSelect: () => {
+          navigator.clipboard.writeText(`${location.origin}/aidlc/requests/${encodeURIComponent(id)}`)
+            .then(() => toast.success(t("run.linkCopied")), () => toast.error(t("run.linkFailed")));
+        } }]}
         description={(
           // Less text (PRD 0.57): the project, the state in a short word, the age; the full sentence and who it waits on
           // stay as each item's tooltip and screen reader text. The path moved into Flow, the run number is gone.
           <MetaRow>
             {project.data?.name && <MetaItem icon={FolderIcon} label={t("meta.project", { name: project.data.name })}>{project.data.name}</MetaItem>}
+            {/* Design, 18 Dec 2026: an ended run's state carries its time ("Merged 5 h ago"), one item instead of the word
+                and a bare age that read like a duration beside the KPI's "Took". */}
             <MetaItem icon={gate ? PersonIcon : AgentIcon} className="font-medium text-fg"
-              label={decides ? `${words.line.text} ${t("run.waitingOn", { who: t.actor(decides) })}` : words.line.text}>{stateWord(t, run)}</MetaItem>
+              label={decides ? `${words.line.text} ${t("run.waitingOn", { who: t.actor(decides) })}` : words.line.text}>
+              {ended ? t("meta.endedAgo", { state: stateWord(t, run), ago: agoText(t, age) }) : stateWord(t, run)}
+            </MetaItem>
             {/* Who may decide now, by the Requests row's rule (design: the header's avatar instead of "Waiting on"). */}
             {d.waitingFor && d.waitingFor.names.length > 0 && <AvatarStack names={d.waitingFor.names} seeds={d.waitingFor.names} size={24} max={3} />}
-            <MetaItem icon={TimeIcon} label={t("statusLine.last", { ago: agoText(t, Math.max(0, (now || run.at) - run.at)) })}>{ageWords(t, Math.max(0, (now || run.at) - run.at))}</MetaItem>
+            {!ended && <MetaItem icon={TimeIcon} label={t("statusLine.last", { ago: agoText(t, age) })}>{ageWords(t, age)}</MetaItem>}
             {/* PRD 0.64: past its cost cap the run goes on; the header says so in words with a warning icon, never a badge. */}
             {overCap(spent, capUsd) && <MetaItem icon={WarningIcon} className="text-degraded-ink" iconClassName="text-degraded-ink"
               label={t("cost.overCapText", { spent: usdText(spent), cap: usdText(capUsd) })}>{t("cost.overCap", { cap: usdText(capUsd) })}</MetaItem>}
-            {solo && <span data-slot="solo-mark" className="inline-flex items-center gap-1.5 text-body-sm text-fg-2"><span aria-hidden="true" className="size-1.5 rounded-full bg-fg-4" />{t("run.solo")}</span>}
           </MetaRow>
         )} />
-      {q.error && <Notice tone="warn" live>{t("data.stale")}</Notice>}
+      {events && <RunKpis k={kpis(run, log, clockNow)} capUsd={capUsd} />}
+      {/* Q5: kept data after a failed refresh says from when, with Refresh now (PRD 12.4, catalog of states). */}
+      {q.error && <StaleNotice q={q} />}
+      {!gate && <RoomLine rooms={roomLeft(limits(run))} />}
       {gate && (
         <div id="decision" className="scroll-mt-24">
           <DecisionCard variant={VARIANT[gate]} role={waits ? t.actor(waits) : undefined} request={run.text}
@@ -225,11 +275,12 @@ function RunDetail({ space, id }: { space: string; id: string }) {
                 ))}
               </ul>
             ) : undefined}
-            happened={gate === "parked" ? words.failure?.card.what : undefined} full={!light} solo={solo}
+            happened={gate === "parked" ? words.failure?.card.what : undefined} full={!light}
             pendingMerge={gate === "parked" && run.applying?.kind === "merge"}
             recommendation={gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: g2?.checks ?? null }) : null}
             blocked={blocked?.text ?? null} choiceBlocked={gate === "g3" ? { release: words.blocked.release?.text ?? null } : undefined}
             pending={actions.busy === "decide" ? sending : null} error={actions.problem?.text ?? null}
+            room={<RoomLine rooms={roomLeft(limits(run))} />}
             onDecide={({ choice, reason }) => void decide(choice, reason)} />
         </div>
       )}
@@ -242,17 +293,34 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             toast(t("rollback.asked"));
           }} />
       )}
-      <Panel title={t("run.flow")} legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>
+      <RouteTabs aria-label={t("run.tabs")}>
+        {RUN_TABS.map((x) => <Link key={x} href={tabHref(x)} scroll={false} aria-current={x === tab ? "page" : undefined}>{t(`run.${x}`)}</Link>)}
+      </RouteTabs>
+      {tab === "files" && <FilesTab space={space} id={id} run={run} name={names} />}
+      {tab === "flow" && <Panel title={t("run.flow")} legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>
         <RunFlow title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
-          steps={steps(run)} limits={limits(run)} cost={{ spentUsd: spent, capUsd }} parked={run.stage === "parked" ? 1 : 0}
-          decides={run.stage === "parked" ? decides : undefined} mine={mine} heading={false} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined} />
-      </Panel>
-      <section id="activity" className="scroll-mt-24">
-        <Panel title={t("run.activity")}>
+          steps={steps(run)} limits={limits(run)} rail={rail} details={recent} cost={{ spentUsd: spent, capUsd }} parked={run.stage === "parked" ? 1 : 0}
+          decides={run.stage === "parked" ? decides : undefined} applying={run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null} mine={mine} heading={false} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
+          stepper={events ? <FlowStepper rows={flowRows(run, log, names, clockNow)} now={now} onSeeWork={openWork} /> : undefined} />
+      </Panel>}
+      {tab === "activity" && <section id="activity" className="scroll-mt-24">
+        <Panel title={t("run.activity")} actions={(
+          <span className="flex items-center gap-3 text-caption text-fg-3">
+            {feed.demo && <span title={t("act.demoTip")} className="rounded-sm bg-tray px-2 py-0.5 text-fg-2">{t("act.demo")}</span>}
+            {t("act.newest")}
+          </span>
+        )}>
+          {/* Q5: the stream broke; what is shown stays, and it says when it tries again. */}
+          {retryAt && (
+            <p data-slot="live-paused" role="status" className="m-0 flex items-center gap-2 text-body-sm text-fg-2">
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-fg-3" />
+              {t("run.livePaused", { s: Math.max(1, Math.ceil((retryAt - (now || retryAt)) / 1000)) })}
+            </p>
+          )}
           {filter.actor && (
             <p className="m-0 flex flex-wrap items-center gap-2 text-body-sm text-fg-2">
               {t("run.filtered", { actor: t.actor(filter.actor) })}
-              <Link href={pathname} className="font-medium text-fg underline underline-offset-4">{t("run.showAll")}</Link>
+              <Link href={`${pathname}?tab=activity`} className="font-medium text-fg underline underline-offset-4">{t("run.showAll")}</Link>
             </p>
           )}
           {activity.error && !activity.view
@@ -266,16 +334,10 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               ? <p aria-busy="true" className="m-0 text-body-sm text-fg-3">{t("run.activity")}</p>
               : activity.view.rows.length === 0
                 ? <p className="m-0 text-body-sm text-fg-2">{t("run.activityEmpty")}</p>
-                : (
-                  <ul className="m-0 list-none p-0">
-                    {[...activity.view.rows].reverse().map((r) => (
-                      <ActivityRow key={r.seq} actor={r.actor} person={personName(r.person)} title={r.title.original ?? r.title.text} text={r.text} tasks={r.tasks} at={r.at} now={now || r.at} isNew={r.isNew} />
-                    ))}
-                  </ul>
-                )}
+                : <ActivityFeed rows={feedRows} now={now} onOpenDoc={openDoc} onOpenFile={() => openWork("Builder")} />}
           {activity.truncated && <p className="m-0 text-caption text-fg-3">{t("run.activityCut")}</p>}
         </Panel>
-      </section>
+      </section>}
       {work && <WorkDialog space={space} id={id} run={run} actor={work} practice={d.source === "simulation"} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}
         waitingFor={d.waitingFor?.names ?? []} requester={d.requesterName ?? personName(d.requester) ?? null} onFollow={followWork} onWatch={(x) => router.push(`/aidlc/requests/${encodeURIComponent(x.runId)}?work=${x.actor}`, { scroll: false })} returnFocus={() => workFrom.current?.isConnected ? workFrom.current : null} />}
     </div>

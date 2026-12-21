@@ -19,8 +19,8 @@ import { SEED_PASSWORD } from "./demo";
  * The AI-DLC demo (WB 6): a fictional company ("Contoh Logistik", contoh = example) in two spaces with one AI-DLC project
  * each, fictional people with example.com addresses holding every AI-DLC role, simulated runs in every state and one
  * recorded run imported from the E3 light run's event log (`aidlc-e3-light.events.jsonl`; its people are the fictional
- * Rina and Dimas, its costs the real E3 spend). The invoice project has one Approver, so its "1 Owner, 2 Approvers"
- * warning shows. Simulated costs are illustrative: each such run says so in its log. No job is queued, so nothing runs
+ * Rina and Dimas, its costs the real E3 spend). Each project has a Product Owner, the one team rule since PRD 0.78, and
+ * every decision is taken by someone PRD 0.78 allows: the requester, a Product Owner or an Admin. Simulated costs are illustrative: each such run says so in its log. No job is queued, so nothing runs
  * until someone decides; the projects' folders don't exist, so the worker would park a run as "Repository not found".
  * Refused in production; once only (skipped when a demo space exists).
  */
@@ -38,7 +38,6 @@ const PEOPLE = {
 type Person = keyof typeof PEOPLE;
 const ROLES: Record<keyof typeof SPACES, Partial<Record<Person, string[]>>> = {
   tasks: { rina: ["aidlc_requester"], owen: ["aidlc_owner"], dimas: ["aidlc_approver"], eko: ["aidlc_approver"], ana: ["aidlc_admin"], obi: ["aidlc_observer"] },
-  // One Approver only: this project breaks the "1 Owner, 2 Approvers" rule on purpose.
   invoices: { rina: ["aidlc_requester"], sari: ["aidlc_owner"], dimas: ["aidlc_approver"], ana: ["aidlc_admin"] },
 };
 export const AIDLC_DEMO = { spaces: Object.values(SPACES).map((s) => s.code), people: Object.values(PEOPLE).map((p) => p.username) };
@@ -84,17 +83,18 @@ export async function seedAidlcDemo(env: Record<string, string | undefined> = pr
   }
 
   const now = Date.now();
-  const rina = id.rina, ana = { person: id.ana, role: "Admin" as const }, dimas = { person: id.dimas, role: "Approver" as const }, eko = { person: id.eko, role: "Approver" as const };
+  // PRD 0.78: Rina decides her own requests; Owen, the Product Owner, may decide anyone's (G2 in the Approver seat).
+  const rina = id.rina, ana = { person: id.ana, role: "Admin" as const }, byRina = { person: id.rina, role: "Approver" as const }, byOwen = { person: id.owen, role: "Approver" as const };
   const base = (n: number, t: { title: string; text: string }, at: number) => newRun({ id: n, ...t, requester: rina, at });
   const verified = (r: RunState, at: number) => withReviewSha(qaResult(ciResult(buildReady(triaged(intakeDone(r, at), at), at + H / 4, M(0.42)), true, at + H / 3, 60_000), "PASS", at + H / 2, M(0.18)), "5e3d1c0a9b8f7e6d5c4b3a291807f6e5d4c3b2a1");
   const tasks: RunState[] = [];
   /** The people's decisions in these runs, written as decision rows like the decision route writes them. */
   type Seeded = { gate: "g2" | "kill"; choice: string; personId: string; role: string; boundTo: string | null; reason: string };
   const decided = new Map<number, Seeded>();
-  // Merged (light): G2 approved by Dimas, the merge applied.
+  // Merged (light): G2 approved by Rina, who asked for it, the merge applied.
   { const v = verified(base(1, LIGHT("Fix typo in the greeting label"), now - 50 * H), now - 50 * H);
-    tasks.push(effectApplied(decideG2(v, dimas, "approve", "Diff and evidence read.", now - 48 * H, undefined, v.reviewSha!)!, { kind: "merge", sha: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678" }, now - 48 * H));
-    decided.set(1, { gate: "g2", choice: "approve", personId: dimas.person, role: "Approver", boundTo: v.reviewSha!, reason: "Diff and evidence read." }); }
+    tasks.push(effectApplied(decideG2(v, byRina, "approve", "Diff and evidence read.", now - 48 * H, undefined, v.reviewSha!)!, { kind: "merge", sha: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678" }, now - 48 * H));
+    decided.set(1, { gate: "g2", choice: "approve", personId: byRina.person, role: "Approver", boundTo: v.reviewSha!, reason: "Diff and evidence read." }); }
   // Waiting for G1 (full): the Goal Baseline is ready for the Owner.
   tasks.push(withBaseline(planReady(triaged(intakeDone(base(2, FULL("Export monthly report to CSV"), now - 5 * H), now - 5 * H), now - 5 * H), now - 4 * H, M(0.65)), "b".repeat(64)));
   // A blocking question for the Owner from the Planner.
@@ -107,11 +107,11 @@ export async function seedAidlcDemo(env: Record<string, string | undefined> = pr
   // Parked by the system (the repository moved), for the Admin. The run cost cap no longer parks a run (PRD 0.64).
   tasks.push(systemStop({ ...buildReady(triaged(intakeDone(base(6, LIGHT("Fix the sort order of done tasks"), now - 26 * H), now - 26 * H), now - 26 * H), now - 25 * H, M(0.96)), stage: "building" as const },
     "repoMissing", "No folder named tasks-app in the repositories root.", now - 25 * H));
-  // Rejected at G2 by Eko.
+  // Rejected at G2 by Owen, the Product Owner.
   { const v = verified(base(7, LIGHT("Fix the archive button label"), now - 30 * H), now - 30 * H);
     const why = "The label still says Archive in the menu; the change misses half the cases.";
-    tasks.push(decideG2(v, eko, "reject", why, now - 29 * H, undefined, v.reviewSha!)!);
-    decided.set(7, { gate: "g2", choice: "reject", personId: eko.person, role: "Approver", boundTo: v.reviewSha!, reason: why }); }
+    tasks.push(decideG2(v, byOwen, "reject", why, now - 29 * H, undefined, v.reviewSha!)!);
+    decided.set(7, { gate: "g2", choice: "reject", personId: byOwen.person, role: "Approver", boundTo: v.reviewSha!, reason: why }); }
   // Stopped by the project Admin's kill switch.
   tasks.push(kill(triaged(intakeDone(base(8, FULL("Delete tasks in bulk"), now - 10 * H), now - 10 * H), now - 10 * H), ana, "Bulk deletes need a recovery plan first.", now - 9 * H)!);
   decided.set(8, { gate: "kill", choice: "kill", personId: ana.person, role: "Admin", boundTo: null, reason: "Bulk deletes need a recovery plan first." });

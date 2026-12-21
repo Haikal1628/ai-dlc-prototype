@@ -1,0 +1,88 @@
+// Q4, PRD decision 30 and 4.2: the organisation's kill switch. The app's Admins (global role Admin or Superadmin, not the
+// project's aidlc_admin) stop AI in every project at once, with a reason everyone sees; while it is on no run starts and
+// no agent step runs anywhere. Anyone signed in reads it (the stop line shows to everyone).
+import { beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
+import path from "node:path";
+import { and, eq } from "drizzle-orm";
+import { createFixture } from "@starterkit/engine/src/fixture";
+import { stubAgents } from "@starterkit/engine/src/stub";
+import { call, platformAdmin } from "../../../../../test/helpers/app";
+import { db } from "../../../../kernel/db";
+import { activity } from "../../../audit";
+import { aidlcOrg, aidlcProjects, aidlcRuns } from "../../schema";
+import { advanceRun } from "../../worker";
+import { aidlcFixture } from "./fixture";
+
+setDefaultTimeout(120_000);
+const SCRATCH = path.resolve(import.meta.dir, "../../../../../../..", ".superpowers", "scratch");
+const URL = "/v1/aidlc/kill";
+const NEED = { title: "Add a due date to tasks", text: "People want to see when a task is due." };
+let f: Awaited<ReturnType<typeof aidlcFixture>>;
+let admin: string;
+let n = 0;
+beforeEach(async () => {
+  f = await aidlcFixture();
+  await db.delete(aidlcOrg);
+  admin = await platformAdmin();
+  const repo = `aidlc-worker-tests/org-${process.pid}-${n++}`;
+  await createFixture(path.join(SCRATCH, repo));
+  await db.insert(aidlcProjects).values({ id: Bun.randomUUIDv7(), spaceId: f.spaceId, name: "Tasks app", repoPath: repo });
+});
+const json = async (r: Response) => (await r.json()) as Record<string, unknown>;
+const stop = (token: string, on = true, reason = "Wrong database in the test settings.") => call("POST", URL, { token, body: { on, reason } });
+
+describe("the organisation's kill switch (Q4)", () => {
+  it("anyone signed in reads it; nobody signed out does", async () => {
+    expect((await call("GET", URL, {})).status).toBe(401);
+    const r = await call("GET", URL, { token: f.token.obi });
+    expect(r.status).toBe(200);
+    expect(await json(r)).toEqual({ on: false, at: null, byName: null, reason: null, canChange: false });
+    expect((await json(await call("GET", URL, { token: admin }))).canChange).toBe(true);
+  });
+
+  it("only the app's Admins change it: a project's Admin or Owner is 403 and nothing changes", async () => {
+    for (const who of ["ana", "owen", "rina"] as const) expect((await stop(f.token[who])).status, who).toBe(403);
+    expect(await db.select().from(aidlcOrg)).toHaveLength(0);
+  });
+
+  it("a body without a reason is 400", async () => {
+    expect((await call("POST", URL, { token: admin, body: { on: true } })).status).toBe(400);
+    expect((await call("POST", URL, { token: admin, body: { on: true, reason: " " } })).status).toBe(400);
+  });
+
+  it("on: who, when and why; an activity entry; a second press changes nothing", async () => {
+    const r = await stop(admin);
+    expect(r.status).toBe(200);
+    const body = await json(r);
+    expect(body).toMatchObject({ on: true, byName: "Platform Admin", reason: "Wrong database in the test settings.", canChange: true });
+    expect(typeof body.at).toBe("string");
+    expect((await json(await call("GET", URL, { token: f.token.obi }))).on).toBe(true);
+    expect((await stop(admin)).status).toBe(200);
+    const logged = await db.select().from(activity).where(eq(activity.action, "aidlc.kill_org"));
+    expect(logged).toHaveLength(1);
+    expect(logged[0]!.after).toEqual({ reason: "Wrong database in the test settings." });
+  });
+
+  it("while on, no run starts in any project, and a run already sent parks at its next step with the reason", async () => {
+    const sent = await call("POST", `${f.base}/runs`, { token: f.token.rina, body: NEED });
+    expect(sent.status).toBe(201);
+    const id = (await json(sent)).id as string;
+    expect((await stop(f.superadmin)).status).toBe(200);
+    const refused = await call("POST", `${f.base}/runs`, { token: f.token.rina, body: NEED });
+    expect(refused.status).toBe(409);
+    expect(((await json(refused)).error as { message: string }).message).toBe("AI is stopped in every project: no run starts until an Admin turns it on again.");
+    await advanceRun(db, { spaceId: f.spaceId, runId: id }, { agents: () => stubAgents() });
+    const [row] = await db.select().from(aidlcRuns).where(and(eq(aidlcRuns.id, id)));
+    expect(row!.stage).toBe("parked");
+    expect((row!.record as { run: { parkCause: string } }).run.parkCause).toBe("killSwitch");
+    expect(JSON.stringify(row!.record)).toContain("Wrong database in the test settings.");
+  });
+
+  it("off: runs may start again; the lift has its own activity entry", async () => {
+    await stop(admin);
+    const r = await stop(admin, false, "Settings fixed.");
+    expect(await json(r)).toEqual({ on: false, at: null, byName: null, reason: null, canChange: true });
+    expect(await db.select().from(activity).where(eq(activity.action, "aidlc.kill_org_lift"))).toHaveLength(1);
+    expect((await call("POST", `${f.base}/runs`, { token: f.token.rina, body: NEED })).status).toBe(201);
+  });
+});

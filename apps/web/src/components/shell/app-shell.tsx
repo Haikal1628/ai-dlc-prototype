@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { NewOrderMark, NewOrderWordmark } from "@/components/brand";
 import { ArrivalFocus } from "./arrival-focus";
 import { CommandPalette } from "./command-palette";
+import { FloatingCrumbs } from "./floating-crumbs";
 import { Sidebar } from "./sidebar";
 import { TitleAsideProvider } from "./title-aside";
 import { ListToolbarProvider, TopBar } from "./top-bar";
@@ -21,9 +22,32 @@ import { ListToolbarProvider, TopBar } from "./top-bar";
  * `navBadges` puts a count beside a sidebar item (by its href); `role` names the viewer's role on the name card;
  * `titleAside` sits beside every page title that names no status of its own (the mode, PRD 0.55).
  */
-export type ShellSlots = { bar?: ReactNode; banner?: ReactNode; navBadges?: Partial<Record<string, ReactNode>>; role?: ReactNode; titleAside?: ReactNode };
+/**
+ * Sidebar v4 (PRD 0.83): `sideTop` and `sideExtra` make the frame float: no top bar, the sidebar and the content are two
+ * cards on the grey ground, the sidebar's top and its extra groups from the product.
+ */
+export type ShellSlots = { bar?: ReactNode; banner?: ReactNode; navBadges?: Partial<Record<string, ReactNode>>; role?: ReactNode; titleAside?: ReactNode; sideTop?: ReactNode; sideExtra?: ReactNode };
 
-export function AppShell({ children, space, drawerSpace, notifications, bar, banner, navBadges, role, titleAside }: { children: ReactNode; space?: ReactNode; drawerSpace?: ReactNode; notifications?: ReactNode } & ShellSlots) {
+export function AppShell({ children, space, drawerSpace, notifications, bar, banner, navBadges, role, titleAside, sideTop, sideExtra }: { children: ReactNode; space?: ReactNode; drawerSpace?: ReactNode; notifications?: ReactNode } & ShellSlots) {
+  if (sideTop) return (
+    <div data-frame="floating" className="app-shell flex min-h-svh gap-3 bg-bg px-safe">
+      <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:shadow-overlay">Skip to content</a>
+      <div className="sticky top-0 h-svh shrink-0 py-3 pl-3 max-md:hidden">
+        <Sidebar floating top={sideTop} extra={sideExtra} navBadges={navBadges} role={role} mark={<NewOrderMark className="size-7" />} wordmark={<NewOrderWordmark className="w-28" />} />
+      </div>
+      <div className="flex min-h-svh min-w-0 flex-1 flex-col py-3 pr-3">
+        <div className="animate-shell-sheet flex min-w-0 flex-1 flex-col rounded-xl bg-inset shadow-xs print:rounded-none print:bg-sheet">
+          {banner}
+          <FloatingCrumbs />
+          <main id="content" className="flex min-w-0 flex-1 flex-col px-section pt-3 pb-zone print:p-0">
+            <ListToolbarProvider><TitleAsideProvider value={titleAside}><div className="grid w-full min-w-0 gap-section">{children}</div></TitleAsideProvider></ListToolbarProvider>
+          </main>
+        </div>
+      </div>
+      <CommandPalette />
+      <ArrivalFocus />
+    </div>
+  );
   return (
     <div className="app-shell flex min-h-svh bg-sheet px-safe">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:shadow-overlay">Skip to content</a>

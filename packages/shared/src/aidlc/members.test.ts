@@ -17,14 +17,14 @@ const project = (over: Partial<Project> = {}): Project => ({
 const atG1 = () => planReady(triaged(intakeDone(newRun({ id: 1, title: "Export monthly report to CSV", text: "Admins download it as CSV.", requester: "Rina", at: T }), T), T), T, { cost: 0, ms: 1 });
 
 describe("project members (PRD 4.3)", () => {
-  it("a project is active only with at least one Owner and two Approvers", () => {
+  it("a project is active with at least one Owner (PRD 0.78: no second Approver needed)", () => {
     expect(projectProblem(project())).toBeNull();
-    expect(projectProblem(project({ members: [{ person: "Rina", roles: ["Owner"] }, { person: "Dimas", roles: ["Approver"] }] }))).toMatch(/two Approvers/);
+    expect(projectProblem(project({ members: [{ person: "Rina", roles: ["Owner"] }] }))).toBeNull();
     expect(projectProblem(project({ members: [{ person: "Dimas", roles: ["Approver"] }, { person: "Eko", roles: ["Approver"] }] }))).toMatch(/one Owner/);
   });
   it("projectGap says the same rule as a code with the counts", () => {
     expect(projectGap(project())).toBeNull();
-    expect(projectGap(project({ members: [{ person: "Rina", roles: ["Owner"] }, { person: "Dimas", roles: ["Approver"] }] }))).toEqual({ code: "approvers", owners: 1, approvers: 1 });
+    expect(projectGap(project({ members: [{ person: "Rina", roles: ["Owner"] }, { person: "Dimas", roles: ["Approver"] }] }))).toBeNull();
     expect(projectGap(project({ members: [{ person: "Dimas", roles: ["Approver"] }] }))).toEqual({ code: "owner", owners: 0, approvers: 1 });
   });
 
@@ -90,14 +90,18 @@ describe("project members (PRD 4.3)", () => {
     const g1 = atG1();
     expect(viewerFor(project(), "Rina", "g1", g1, T)).toEqual({ person: "Rina", role: "Owner" });
     expect(viewerFor(project(), "Lia", "g1", g1, T)).toMatch(/Lia cannot decide G1/);
-    expect(viewerFor(project(), "Sari", "g1", g1, T)).toMatch(/Sari cannot decide G1/);
+    // PRD 0.78: an Admin decides G1 at any time; on an escalated gate the log says it went through escalation.
+    expect(viewerFor(project(), "Sari", "g1", g1, T)).toEqual({ person: "Sari", role: "Owner" });
     expect(viewerFor(project(), "Sari", "g1", gateTimeout(g1, T), T)).toEqual({ person: "Sari", role: "Admin" });
+    expect(viewerFor(project(), "Dimas", "g1", g1, T)).toMatch(/Dimas cannot decide G1/);
     expect(viewerFor(project(), "Nobody", "g1", g1, T)).toMatch(/not a member/);
     const decided = decideG1(g1, { person: "Rina", role: "Owner" }, "approve", "", T)!;
-    expect(viewerFor(project(), "Dimas", "g2", decided, T)).toEqual({ person: "Dimas", role: "Approver" });
+    // PRD 0.78: Rina requested it, so she decides G2; Dimas (a former Tech Lead, a Member now) does not.
+    expect(viewerFor(project(), "Rina", "g2", decided, T)).toEqual({ person: "Rina", role: "Approver" });
+    expect(viewerFor(project(), "Dimas", "g2", decided, T)).toMatch(/Dimas cannot decide G2/);
     expect(viewerFor(project(), "Sari", "kill", decided, T)).toEqual({ person: "Sari", role: "Admin" });
     expect(viewerFor(project(), "Rina", "request", decided, T)).toEqual({ person: "Rina", role: "Owner" });
-    expect(viewerFor(project(), "Dimas", "request", decided, T)).toMatch(/Requester or an Owner/);
+    expect(viewerFor(project(), "Dimas", "request", decided, T)).toMatch(/a Requester, an Owner or an Admin/);
   });
 });
 
@@ -110,11 +114,16 @@ describe("decision 31 revised (PRD 0.43): the Admin gives the final approval", (
     expect(blockReason({ person: "Sari", role: "Approver" }, r, "g2")).toBeNull();
     expect(decideG2(r, { person: "Sari", role: "Approver" }, "approve", "", T)?.log.at(-1)?.person).toBe("Sari");
   });
-  it("the Admin who asked still never approves their own request", () => {
+  it("PRD §4.3 (Admin bisa semua): an Admin may send a request, as a Requester does; an Observer still may not", () => {
+    const r = atG2();
+    expect(viewerFor(project(), "Sari", "request", r, T)).toEqual({ person: "Sari", role: "Owner" });
+    expect(viewerFor(project(), "Dimas", "request", r, T)).toMatch(/a Requester, an Owner or an Admin/);
+  });
+  it("PRD 0.78: the Admin who asked approves their own request", () => {
     const p = project({ members: [...project().members, { person: "Ana", roles: ["Requester", "Admin"] }] });
     const r = { ...atG2(), requester: "Ana" };
     expect(viewerFor(p, "Ana", "g2", r, T)).toEqual({ person: "Ana", role: "Approver" });
-    expect(blockReason({ person: "Ana", role: "Approver" }, r, "g2")).toMatch(/You requested this run/);
+    expect(blockReason({ person: "Ana", role: "Approver" }, r, "g2")).toBeNull();
   });
   it("closing a parked run drops a pending effect, so an ended run holds no merge to apply", () => {
     const r = { ...atG2(), stage: "parked" as const, parkCause: "liveOff" as const, from: "verified" as const, applying: { kind: "merge" as const, sha: "a".repeat(40), by: "Sari" } };
@@ -123,7 +132,9 @@ describe("decision 31 revised (PRD 0.43): the Admin gives the final approval", (
     expect(closed?.applying ?? null).toBeNull();
     expect(decideParked(r, { person: "Sari", role: "Admin" }, "resume", "", T)?.applying?.kind).toBe("merge");
   });
-  it("the plan stays the Product Owner's: an Admin does not decide G1 unless escalated", () => {
-    expect(typeof viewerFor(project(), "Sari", "g1", atG1(), T)).toBe("string");
+  it("PRD 0.78 (Admin bisa semua): an Admin decides G1 without an escalation, and the log does not claim one", () => {
+    const v = viewerFor(project(), "Sari", "g1", atG1(), T);
+    expect(v).toEqual({ person: "Sari", role: "Owner" });
+    expect(decideG1(atG1(), v as { person: string; role: "Owner" }, "approve", "", T)?.log.at(-1)?.viaEscalation).toBeUndefined();
   });
 });

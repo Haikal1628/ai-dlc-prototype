@@ -62,10 +62,13 @@ function DialogContent({
   children,
   showCloseButton = true,
   phone = "sheet",
+  closeLabel = "Close",
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
   phone?: "sheet" | "top"
+  /** The close button's name; a screen in another language passes its own word. */
+  closeLabel?: string
 }) {
   return (
     <DialogPortal data-slot="dialog-portal">
@@ -89,7 +92,7 @@ function DialogContent({
             className="absolute top-6 right-6 inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-fg-3 transition-colors hover:bg-tray hover:text-fg [&_svg]:size-4"
           >
             <Icon icon={CloseIcon} />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{closeLabel}</span>
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Content>

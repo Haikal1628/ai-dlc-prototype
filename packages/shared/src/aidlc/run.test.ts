@@ -87,12 +87,12 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
     expect(waitingOn(p2)).toBe("Approver");
     expect(decideParked(p2, APPROVER, "resume", "", T)).toMatchObject({ stage: "verified", escalated: false });
   });
-  it("human decisions enforce roles and separation of duties", () => {
+  it("human decisions enforce roles; since PRD 0.78 the requester decides G2 of their own run", () => {
     const g1 = planReady(triaged(intakeDone(fresh(), T), T), T, M);
     expect(decideG1(g1, APPROVER, "approve", "", T)).toBeNull();
     const v = qaResult(ciResult(atCi(), true, T, 500), "PASS", T, M);
-    expect(blockReason({ person: "Rina", role: "Approver" }, v, "g2")).toMatch(/requested this run/i);
-    expect(decideG2(v, { person: "Rina", role: "Approver" }, "approve", "", T)).toBeNull();
+    expect(blockReason({ person: "Rina", role: "Approver" }, v, "g2")).toBeNull();
+    expect(decideG2(v, { person: "Rina", role: "Approver" }, "approve", "", T)?.applying).toMatchObject({ kind: "merge", by: "Rina" });
     expect(decideG2(v, APPROVER, "approve", "ok", T)?.applying).toMatchObject({ kind: "merge" });
   });
   it("resume resets limits and keeps totals", () => {
@@ -144,13 +144,3 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
   });
 });
 
-describe("isSoloRun (PRD 0.51: the visible Solo developer mark)", () => {
-  it("reads the policy version a solo-developer project's runs start with, never a look-alike", async () => {
-    const { isSoloRun } = await import("./run");
-    expect(isSoloRun({ policyVersion: "sim-policy-2+solo" })).toBe(true);
-    expect(isSoloRun({ policyVersion: "sim-policy-2+solo+run-cap-1.00" })).toBe(true);
-    expect(isSoloRun({ policyVersion: "sim-policy-2" })).toBe(false);
-    expect(isSoloRun({ policyVersion: "sim-policy-2+run-cap-1.00" })).toBe(false);
-    expect(isSoloRun({ policyVersion: "sim-policy-2+solos" })).toBe(false);
-  });
-});

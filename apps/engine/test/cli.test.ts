@@ -12,7 +12,7 @@ setDefaultTimeout(120_000);
 const CLI = path.resolve(import.meta.dir, "../src/cli.ts");
 
 describe("engine CLI (stub agents)", () => {
-  test("a person drives a light run from the command line, with separation of duties at G2", async () => {
+  test("a person drives a light run from the command line; the requester decides G2 of their own run (PRD 0.78)", async () => {
     const project = track(path.join(SCRATCH, `cli-${process.pid}`));
     rmSync(project, { recursive: true, force: true });
     rmSync(`${project}.aidlc-home`, { recursive: true, force: true });
@@ -25,17 +25,14 @@ describe("engine CLI (stub agents)", () => {
     const adv = await cli("advance", "1");
     expect(adv.out).toMatch(/Waiting for an Admin \(G2\)/);
     expect(adv.out).toMatch(/Now: Waiting on an Admin to decide whether the work goes into the app\./);
-    const self = await cli("g2", "1", "approve", "--as", "Rina:Approver");
-    expect(self.exit).toBe(1);
-    expect(self.out).toMatch(/requested this run/i);
-    const ok = await cli("g2", "1", "approve", "--as", "Dimas:Approver", "--reason", "Evidence read");
+    const ok = await cli("g2", "1", "approve", "--as", "Rina:Approver", "--reason", "Evidence read");
     expect(ok.exit).toBe(0);
     expect(ok.out).toMatch(/Merged/);
     const show = await cli("show", "1");
     expect(show.out).toMatch(/Merge\s+done/);
   });
 
-  test("a solo-developer project (soloDeveloper on main): the requester approves G2, and the log says so", async () => {
+  test("soloDeveloper on main is an accepted no-op (PRD 0.78): the project loads, the requester approves G2, no waiver is logged", async () => {
     const project = path.join(SCRATCH, `cli-solo-${process.pid}`);
     rmSync(project, { recursive: true, force: true });
     rmSync(`${project}.aidlc-home`, { recursive: true, force: true });
@@ -54,9 +51,8 @@ describe("engine CLI (stub agents)", () => {
     expect(ok.out).toMatch(/Merged/);
     expect((await sh(["git", "log", "-1", "--format=%s", "main"], project)).out).toMatch(/Merge run 1/);
     const events = readFileSync(path.join(`${project}.aidlc-home`, "runs/1/events.jsonl"), "utf8");
-    expect(events).toContain("Solo developer: separation of duties waived by the project's policy.");
-    expect(events).toContain("sim-policy-2+solo");
-    expect(events).toContain("The developer who requested this run may decide (solo developer).");
+    expect(events).not.toMatch(/solo developer|separation of duties|waived/i);
+    expect(events).toContain("The requester, a Product Owner or an Admin decides.");
   });
 
   test("pipeline: one terminal, every agent in order, Setuju / Ubah / Tolak asked at G1 and G2, then merged", async () => {
@@ -99,7 +95,7 @@ describe("engine CLI (stub agents)", () => {
     expect(["", "nanti", "sip"].map(pickOf)).toEqual([null, null, null]);
   });
 
-  test("soloDeveloper only on a run branch, not on main, changes nothing: the requester is still refused", async () => {
+  test("soloDeveloper only on a run branch, not on main, changes nothing: the requester decides their own G2 either way (PRD 0.78)", async () => {
     const project = path.join(SCRATCH, `cli-solo-branch-${process.pid}`);
     rmSync(project, { recursive: true, force: true });
     rmSync(`${project}.aidlc-home`, { recursive: true, force: true });
@@ -112,8 +108,9 @@ describe("engine CLI (stub agents)", () => {
     const file = path.join(project, ".aidlc/project.json");
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), soloDeveloper: true }, null, 2) + "\n");
     const self = await cli("g2", "1", "approve", "--as", "Dimas:Approver", "--reason", "Evidence read");
-    expect(self.exit).toBe(1);
-    expect(self.out).toMatch(/requested this run/i);
+    expect(self.exit).toBe(0);
+    expect(self.out).toMatch(/Merged/);
+    expect(readFileSync(path.join(`${project}.aidlc-home`, "runs/1/events.jsonl"), "utf8")).not.toContain("+solo");
   });
 
   test("fleet: runs of two projects from one command, with a cross-project summary and decisions per project", async () => {

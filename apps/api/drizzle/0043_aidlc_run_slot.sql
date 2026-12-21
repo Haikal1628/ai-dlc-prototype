@@ -1,0 +1,1 @@
+ALTER TABLE "aidlc_projects" ADD COLUMN "slot_run_id" uuid;

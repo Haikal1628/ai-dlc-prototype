@@ -7,7 +7,7 @@ import { getT } from "./i18n";
 import type { AidlcHomeDto } from "@starterkit/shared/contracts/aidlc";
 import { BUDGET_HIDDEN, BUDGET_OVER, BUDGET_OWNED } from "@starterkit/shared/aidlc/home";
 import { EVENT_TITLES, parseTitle, type EventTitleKey } from "@starterkit/shared/aidlc/event-titles";
-import { blockWords, errorWords, failureWords, homeWords, lineWords, runWords, titleWords } from "./localize";
+import { blockWords, errorWords, failureWords, homeWords, lineWords, runWords, titleWords, storedText } from "./localize";
 
 /** Content-language ruling (a): words built from codes in the viewer's language; the English source kept as the original. */
 const en = getT("en"), id = getT("id");
@@ -32,7 +32,17 @@ describe("block reasons", () => {
   it("Indonesian keeps the English sentence as the original; English shows no original", () => {
     const b = SAMPLE.wrongRole;
     expect(blockWords(id, b)).toEqual({ text: "G1 diputuskan oleh Product Owner. Anda melihat sebagai Admin.", original: blockText(b) });
+    // PRD §4.3: an Admin may send a request too, and the block says so (design review, 18 Des 2026).
+    expect(blockWords(getT("en"), { code: "cannotRequest" }).text).toBe("You cannot send a request: it needs a Requester, a Product Owner or an Admin.");
+    expect(blockWords(id, { code: "cannotRequest" }).text).toBe("Anda tidak bisa mengirim permintaan: perlu Requester, Product Owner atau Admin.");
     expect(blockWords(en, b)).toEqual({ text: "G1 is decided by a Product Owner. You are viewing as Admin." });
+  });
+  it("PRD 0.78: a Member refused at G1 or G2 is told who decides, not a role they may hold", () => {
+    for (const act of ["g1", "g2"] as const) {
+      const b: BlockCode = { code: "needsRole", act, role: act === "g1" ? "Owner" : "Approver", escalated: false };
+      expect(blockWords(en, b).text).toBe("Only the person who sent it, a Product Owner or an Admin decides this.");
+      expect(blockWords(id, b).text).toBe("Hanya pengirimnya, Product Owner, atau Admin yang memutuskan ini.");
+    }
   });
   it("a time is in WIB, a person is the name the API gave", () => {
     expect(blockWords(id, SAMPLE.alreadyDecided).text).toBe("Sudah diputuskan oleh Dimas, pukul 09:05.");
@@ -146,5 +156,26 @@ describe("event titles", () => {
   it("an unknown title (an older log's) is shown as recorded, with no translation, no original and no error", () => {
     expect(titleWords(id, "Request forwarded to the planner")).toEqual({ text: "Request forwarded to the planner" });
     expect(titleWords(id, "")).toEqual({ text: "" });
+  });
+});
+
+describe("stored run texts read with display names (PRD 1.09: no Planner or Builder on screen)", () => {
+  const en = getT("en"), id = getT("id");
+  it("the engine's sentences name the agents by their display names, in either language", () => {
+    expect(storedText(en, "CI round 2 of 3 used. The Builder retries.")).toBe(`CI round 2 of 3 used. The ${en.actor("Builder")} retries.`);
+    expect(storedText(en, "Reworks used up. The Planner rewrites the plan and tasks.")).toBe(`Reworks used up. The ${en.actor("Planner")} rewrites the plan and tasks.`);
+    expect(storedText(en, "Nobody answered the Builder's question in time.")).toBe(`Nobody answered the ${en.actor("Builder")}'s question in time.`);
+    expect(storedText(id, "The Builder fixes the code.")).toBe(`The ${id.actor("Builder")} fixes the code.`);
+    expect(storedText(en, "Next: the Planner writes a Goal Baseline, then G1.")).not.toMatch(/Planner/);
+  });
+  it("the Business Analyst folded into the Planner (PRD 1.07): an old triage line names one agent once", () => {
+    expect(storedText(en, "Small change. Next: Business Analyst, then Planner and G1.")).toBe(`Small change. Next: ${en.actor("Planner")}, then G1.`);
+    expect(storedText(en, "Planner and G1 are skipped. Next: Builder.")).toBe(`${en.actor("Planner")} and G1 are skipped. Next: ${en.actor("Builder")}.`);
+  });
+  it("a person's quoted reason is never changed, and other text passes through", () => {
+    const said = 'The Builder fixes the code. Reason: "The Builder page is wrong".';
+    expect(storedText(en, said)).toBe(`The ${en.actor("Builder")} fixes the code. Reason: "The Builder page is wrong".`);
+    expect(storedText(en, "Fix the Builder settings page")).toBe("Fix the Builder settings page");
+    expect(storedText(en, "")).toBe("");
   });
 });

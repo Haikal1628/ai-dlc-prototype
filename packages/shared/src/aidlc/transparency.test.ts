@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_SCHEMA_VERSION, eventsSince, makeEvent, parseEvent, readEvents, toEvents } from "./events";
 import {
-  POLICY, buildReady, ciResult, decideG1, runCost, stepRetried, gateFailed, gateTimeout, intakeDone, kill, newRun, planReady, qaResult, triaged, type RunState, type Viewer,
+  POLICY, buildReady, ciResult, decideG1, effectApplied, runCost, stepRetried, gateFailed, gateTimeout, intakeDone, kill, newRun, planReady, qaResult, triaged, type RunState, type Viewer,
 } from "./run";
 import { statusLine } from "./status";
 
@@ -13,7 +13,8 @@ const FULL = { title: "Export monthly report to CSV", text: "Admins download the
 const LIGHT = { title: "Fix typo in a label", text: "The label says Recieve." };
 const start = (t = FULL) => triaged(intakeDone(newRun({ id: 3, ...t, requester: "Rina", at: T }), T), T);
 const atG1 = () => planReady(start(), T, M);
-const building = () => decideG1(atG1(), ANA, "approve", "", T)!;
+// The worker locks the acceptance tests before the build goes on (worker.ts applies a pending effect first).
+const building = () => effectApplied(decideG1(atG1(), ANA, "approve", "", T)!, { kind: "lock", sha: "a".repeat(40) }, T);
 const atCi = () => buildReady(building(), T, M);
 const parkedOf = (r: RunState) => r.log.filter((e) => e.title === "Run parked");
 

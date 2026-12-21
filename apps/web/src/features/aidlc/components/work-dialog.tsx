@@ -64,7 +64,7 @@ export default function WorkDialog({ space, id, run, actor, practice, summary, o
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       {/* Summary only is short and looks short: the sheet keeps its top and takes its content's height (design). First
           focus goes to the heading (who is working), not a control; closing returns it to the trigger (Radix). */}
-      <DialogContent onCloseAutoFocus={(e) => { const back = returnFocus?.(); if (back) { e.preventDefault(); back.focus(); } }}
+      <DialogContent closeLabel={t("dialog.close")} onCloseAutoFocus={(e) => { const back = returnFocus?.(); if (back) { e.preventDefault(); back.focus(); } }}
         onOpenAutoFocus={(e) => { e.preventDefault(); const el = e.currentTarget as HTMLElement; (el.querySelector<HTMLElement>("[data-slot=work-heading]") ?? el).focus(); }}
         className={cn("w-auto max-w-none translate-x-0 translate-y-0 bg-sheet p-6 md:max-h-none md:grid-rows-[minmax(0,1fr)]", summary ? "top-4 right-4 bottom-auto left-4 h-auto" : "inset-4 h-auto")}>
         <DialogTitle className="sr-only">{t("net.panel.seeWork")}: {t.actor(actor)}</DialogTitle>

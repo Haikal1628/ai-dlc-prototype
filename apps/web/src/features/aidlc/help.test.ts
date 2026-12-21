@@ -20,7 +20,9 @@ describe("glossary", () => {
     const g = Object.fromEntries(helpGlossary(en).map((x) => [x.term, x.definition]));
     expect(g.G1).toMatch(/Product Owner/);
     expect(g.G1).toMatch(/Goal Baseline/);
-    expect(g.G2).toMatch(/An Admin who did not request/);
+    // PRD 0.78: the requester decides their own G2; no "did not request" rule is left.
+    expect(g.G2).toMatch(/The person who sent the request, a Product Owner or an Admin/);
+    expect(g.G2).not.toMatch(/did not request/);
     expect(g.G2).toMatch(/never merges on its own/);
     expect(g["Verified PR"]).toMatch(/CI is green and QA says PASS/);
     expect(g.Parked).toMatch(/no agent works/i);
@@ -62,10 +64,10 @@ describe("tips the first time", () => {
 
 describe("empty Needs action, per role", () => {
   it("says the next step for each role the person holds, in PRD order; no role reads as an observer", () => {
-    expect(emptyNeedsAction(en, ["Owner"])).toEqual([expect.stringMatching(/G1/)]);
-    expect(emptyNeedsAction(en, ["Approver"])).toEqual([expect.stringMatching(/G2/)]);
+    expect(emptyNeedsAction(en, ["Owner"])).toEqual([expect.stringMatching(/plan to approve/)]);
+    expect(emptyNeedsAction(en, ["Approver"])).toEqual([expect.stringMatching(/automatic checks pass/)]);
     expect(emptyNeedsAction(en, ["Requester"])).toEqual([expect.stringMatching(/New request/)]);
-    expect(emptyNeedsAction(en, ["Admin"])).toEqual([expect.stringMatching(/escalat/i)]);
+    expect(emptyNeedsAction(en, ["Admin"])).toEqual([expect.stringMatching(/nobody took in time/)]);
     expect(emptyNeedsAction(en, ["Approver", "Requester"])).toEqual([emptyNeedsAction(en, ["Requester"])[0], emptyNeedsAction(en, ["Approver"])[0]]);
     expect(emptyNeedsAction(en, [])).toEqual(emptyNeedsAction(en, ["Observer"]));
   });

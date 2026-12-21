@@ -1,4 +1,4 @@
-import { DEPLOY_STAGES, limits, type ParkCause, type RunState, type Stage } from "./run";
+import { DEPLOY_STAGES, isDeployEffect, limits, type DeployEffect, type Effect, type ParkCause, type RunState, type Stage } from "./run";
 
 /**
  * PRD 12.4 "Bahasa awam di seluruh halaman" and 12.5: the six plain steps and the status sentence a first-time reader
@@ -66,7 +66,9 @@ export type PlainLine =
   | { kind: "rejected"; at: "planApproval" | "finalApproval" | null }
   | { kind: "closed"; after?: "merge" | "release" }
   | { kind: "stopped" }
-  | { kind: "paused"; cause: ParkCause | null };
+  | { kind: "paused"; cause: ParkCause | null }
+  /** A decision taken, its effect (the merge, the test lock) not applied yet by the worker. */
+  | { kind: "applying"; effect: Exclude<Effect["kind"], "start" | DeployEffect["kind"]> };
 
 /** Closed: before the merge nothing reached the app; after it, the change is in main; after a release, production may differ. */
 function closedLine(r: RunState): PlainLine {
@@ -74,6 +76,7 @@ function closedLine(r: RunState): PlainLine {
   return r.from && DEPLOY_STAGES.includes(r.from) ? { kind: "closed", after: "merge" } : { kind: "closed" };
 }
 export function plainLine(r: RunState): PlainLine {
+  if (r.applying && !isDeployEffect(r.applying) && r.applying.kind !== "start" && r.stage !== "parked") return { kind: "applying", effect: r.applying.kind };
   switch (r.stage) {
     case "intake": case "triage": return { kind: "sorting" };
     case "planning": return { kind: "planning", rewriting: r.replanning };

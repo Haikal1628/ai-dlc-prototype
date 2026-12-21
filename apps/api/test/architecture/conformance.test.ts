@@ -248,8 +248,11 @@ const NON_LIST_GETS: Record<string, string> = {
   "GET /v1/dashboard": "summary numbers; its recent list is fixed at 5",
   "GET /v1/me": "the signed-in user",
   "GET /v1/spaces/:spaceId/aidlc/project": "the space's one AI-DLC project (DEC-066)",
+  "GET /v1/spaces/:spaceId/aidlc/parts": "the project's parts (PRD 0.85), at most 12, with the repository write's state; not a paged list",
   "GET /v1/spaces/:spaceId/aidlc/stream": "the space's run invalidation stream (SSE, {id, seq} only), not a paged list",
   "GET /v1/aidlc/home": "the AI-DLC Home summary across the caller's spaces, capped (FR-UI-24)",
+  "GET /v1/aidlc/kill": "the organisation's kill switch, one row (Q4, decision 30)",
+  "GET /v1/aidlc/search": "the AI-DLC bar's search, at most 5 runs, projects and people (Q8, decision 28)",
   "GET /v1/approval-triggers": "the triggers the modules registered in code (a handful per module), each with its binding",
 };
 const ONE_RECORD = /\/:\w+$/;
@@ -273,6 +276,9 @@ const NO_ACTIVITY: Record<string, string> = {
   "POST /v1/me/reauth": "proves the user again on this session (stamps reauth_at); an auth step, and the sign-in log has no event for it",
   "POST /v1/me/views": "saves the caller's own named list view: a viewer preference like the prefs cookie, seen by no one else",
   "DELETE /v1/me/views/:id": "deletes the caller's own saved list view: a viewer preference, seen by no one else",
+  "POST /v1/spaces/:spaceId/aidlc/parts/suggest": "a suggestion of parts (PRD 0.85): nothing is saved but the split's Suggest again count; saving them is PUT, recorded",
+  "POST /v1/spaces/:spaceId/aidlc/parts/place": "places a part described in a sentence (PRD 0.85) without saving it; saving is PUT, recorded",
+  "POST /v1/spaces/:spaceId/aidlc/parts/match": "reads which part a request's words belong to (PRD 0.85) without changing any record",
 };
 /** The sign-in controllers, by file: they answer before a session exists. A route elsewhere, even under /v1/auth, follows every rule. */
 const AUTH_ROUTE_FILES = ["modules/auth/controller.ts", "modules/oauth/controller.ts"];

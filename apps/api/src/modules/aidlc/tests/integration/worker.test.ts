@@ -5,7 +5,9 @@
 import { afterAll, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { roles, userRoles } from "../../../rbac";
+import { users } from "../../../users";
 import { requestRecord } from "@starterkit/shared/aidlc/store";
 import { Engine } from "@starterkit/engine/src/engine";
 import { createFixture } from "@starterkit/engine/src/fixture";
@@ -17,7 +19,7 @@ import { trySessionLock } from "../../../../kernel/locks";
 import { notificationEvents } from "../../../notifications";
 import { aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
-import { advanceRun, engineHome } from "../../worker";
+import { advanceRun, engineHome, slaSweep } from "../../worker";
 import { aidlcFixture } from "./fixture";
 
 setDefaultTimeout(120_000);
@@ -131,7 +133,7 @@ describe("aidlc.advance", () => {
     const id = await submit(1, "live");
     for (let i = 0; i < 40; i++) if (!(await advanceRun(db, job(id), { live: true, liveAgents: async () => stubAgents() })).more) break;
     const sha = ((await runRow(id)).record as { run: { reviewSha: string } }).run.reviewSha;
-    expect((await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.dimas, body: { gate: "g2", choice: "approve", reason: "", sha } })).status).toBe(200);
+    expect((await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.owen, body: { gate: "g2", choice: "approve", reason: "", sha } })).status).toBe(200);
     const refuse = () => { throw new Error("no agent may be made for an effect"); };
     for (let i = 0; i < 10; i++) if (!(await advanceRun(db, job(id), { live: false, liveAgents: refuse, agents: refuse })).more) break;
     const row = await runRow(id);
@@ -143,7 +145,7 @@ describe("aidlc.advance", () => {
     const id = await submit();
     await drain(id);
     const sha = ((await runRow(id)).record as { run: { reviewSha: string } }).run.reviewSha;
-    expect((await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.dimas, body: { gate: "g2", choice: "approve", reason: "", sha } })).status).toBe(200);
+    expect((await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.owen, body: { gate: "g2", choice: "approve", reason: "", sha } })).status).toBe(200);
     await db.update(aidlcProjects).set({ killedAt: new Date(), killReason: "Paused." }).where(eq(aidlcProjects.id, projectId));
     await advanceRun(db, job(id), { agents: () => stubAgents() });
     expect((await runRow(id)).stage).toBe("parked");
@@ -160,7 +162,7 @@ describe("aidlc.advance", () => {
     const home = engineHome(projectId, 1);
     expect(existsSync(home)).toBe(true);
     const sha = ((await runRow(id)).record as { run: { reviewSha: string } }).run.reviewSha;
-    const decided = await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.dimas, body: { gate: "g2", choice: "approve", reason: "", sha } });
+    const decided = await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.owen, body: { gate: "g2", choice: "approve", reason: "", sha } });
     expect(decided.status).toBe(200);
     await drain(id);
     expect((await runRow(id)).stage).toBe("merged");
@@ -229,5 +231,82 @@ describe("aidlc.advance", () => {
     const row = await runRow(id);
     expect(row.stage).toBe("verified");
     expect((row.record as { run: { costLowerBound?: boolean } }).run.costLowerBound).toBe(true);
+  });
+
+  describe("one run per project at a time (Q1, PRD keputusan 14)", () => {
+    const slot = async () => (await db.select({ s: aidlcProjects.slotRunId }).from(aidlcProjects).where(eq(aidlcProjects.id, projectId)))[0]!.s;
+    it("a second run waits its turn (Queued, once), and starts when the first reaches a person's gate", async () => {
+      const a = await submit(1), b = await submit(2);
+      expect((await advanceRun(db, job(a), { agents: () => stubAgents() })).stepped).toBe(true);
+      expect(await slot()).toBe(a);
+      const waited = await advanceRun(db, job(b), { agents: () => stubAgents() });
+      expect(waited).toEqual({ stepped: false, more: false, why: "Another run of this project is working; this one waits its turn." });
+      expect((await titles(b)).at(-1)).toBe("Queued");
+      // Asked again while it waits: no second "Queued" line.
+      await advanceRun(db, job(b), { agents: () => stubAgents() });
+      expect((await titles(b)).filter((t) => t === "Queued")).toHaveLength(1);
+      await drain(a);
+      expect((await runRow(a)).stage).toBe("verified");
+      // The first left the slot at G2: the next in line was woken, and it works now.
+      expect(await queued(b)).toHaveLength(1);
+      expect((await advanceRun(db, job(b), { agents: () => stubAgents() })).stepped).toBe(true);
+      expect(await slot()).toBe(b);
+      expect((await titles(b)).at(-1)).not.toBe("Queued");
+    });
+    it("the global limits: with both agent slots and the CI slot taken elsewhere, a run's agent step waits and tries again", async () => {
+      const a = await submit(1);
+      await advanceRun(db, job(a), { agents: () => stubAgents() }); // start
+      // Up to the first agent step (the light path skips planning).
+      const agentNext = async () => { const x = await runRow(a); return ["planning", "building"].includes(x.stage) && !(x.record as { run: { applying?: unknown } }).run.applying; };
+      for (let i = 0; i < 10 && !(await agentNext()); i++) await advanceRun(db, job(a), { agents: () => stubAgents() });
+      expect(await agentNext()).toBe(true);
+      const seq = (await runRow(a)).seq;
+      let inner: unknown;
+      await trySessionLock(client, "aidlcAgent", "0", () => trySessionLock(client, "aidlcAgent", "1", async () => {
+        inner = await advanceRun(db, job(a), { agents: () => stubAgents() });
+      }));
+      expect(inner).toEqual({ stepped: false, more: false, why: "Two agent steps are already running; this one tries again shortly." });
+      expect((await runRow(a)).seq).toBe(seq);
+      expect(await queued(a)).toHaveLength(1);
+    });
+    it("a project's queue holds 5 waiting requests: the 6th is refused in plain words", async () => {
+      const base = `/v1/spaces/${f.spaceId}/aidlc`;
+      const NEED = { title: "Add a due date to tasks", text: "People want to see when a task is due." };
+      for (let i = 0; i < 6; i++) expect((await call("POST", `${base}/runs`, { token: f.token.rina, body: NEED })).status).toBe(201);
+      // 6 runs, none started: one will take the turn, 5 wait. The 7th would be the 6th waiting.
+      const r = await call("POST", `${base}/runs`, { token: f.token.rina, body: NEED });
+      expect(r.status).toBe(409);
+      expect(((await r.json()) as { error: { message: string } }).error.message).toBe("This project already has 5 requests waiting for their turn. Send this one once one of them starts.");
+    });
+  });
+
+  it("the gate clock (Q2): the sweep wakes a run at G2 past its time; it escalates, the Admin is told, and it parks after the next SLA", async () => {
+    const id = await submit();
+    await drain(id);
+    const at = ((await runRow(id)).record as { run: { at: number } }).run.at, H = 3_600_000;
+    // Not yet due: the sweep wakes nothing.
+    expect(await slaSweep(db, () => at + 23 * H)).not.toContain(id);
+    expect(await slaSweep(db, () => at + 24 * H + 1)).toContain(id);
+    expect(await queued(id)).toHaveLength(1);
+    await advanceRun(db, job(id), { agents: () => stubAgents(), now: () => at + 24 * H + 1 });
+    expect(await titles(id)).toContain("G2 escalated");
+    const sent = async () => db.select().from(notificationEvents).where(and(eq(notificationEvents.type, "aidlc.gate_overdue"), eq(notificationEvents.subjectId, id)));
+    expect(await sent()).toHaveLength(1);
+    // The app's Admins (PRD 4.2: an app role, not a project one): every active Admin and Superadmin, not the space's aidlc_admin.
+    const admins = (await db.select({ id: users.id }).from(users).innerJoin(userRoles, eq(userRoles.userId, users.id)).innerJoin(roles, eq(roles.id, userRoles.roleId))
+      .where(and(inArray(roles.name, ["Admin", "Superadmin"]), eq(users.isActive, true)))).map((x) => x.id);
+    expect(admins.length).toBeGreaterThan(0);
+    expect([...(await sent())[0]!.recipientIds].sort()).toEqual([...new Set(admins)].sort());
+    expect((await sent())[0]!.recipientIds).not.toContain(f.ids.ana);
+    // Escalated: the next due time is the second SLA.
+    expect(await slaSweep(db, () => at + 47 * H)).not.toContain(id);
+    expect(await slaSweep(db, () => at + 48 * H + 1)).toContain(id);
+    await advanceRun(db, job(id), { agents: () => stubAgents(), now: () => at + 48 * H + 1 });
+    const row = await runRow(id);
+    expect(row.stage).toBe("parked");
+    expect((row.record as { run: { parkCause: string } }).run.parkCause).toBe("g2Timeout");
+    expect(await sent()).toHaveLength(2);
+    // Parked: no clock any more.
+    expect(await slaSweep(db, () => at + 99 * H)).not.toContain(id);
   });
 });

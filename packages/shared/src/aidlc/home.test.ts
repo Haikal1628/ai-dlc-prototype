@@ -22,13 +22,17 @@ const row = (projectId: string, run: RunState, o: Partial<HomeRun> = {}): HomeRu
 describe("homeSummary", () => {
   it("needs action: only what this person may decide now, blockers first then the longest wait; the others in the pool by name", () => {
     const runs = [row("a", atG1(1, T - 5 * H)), row("a", verified(2, T - 3 * H)), row("a", verified(3, T - 9 * H)), row("a", parked(4, T - H))];
+    // PRD 0.78: the requester (rina) decides her own G1 and G2; the Product Owner (owen) and the Admin (ana) decide anyone's;
+    // an Approver (dimas, a Member now) decides no one else's request. An inconclusive QA verdict still parks the run for an
+    // Approver: a blocker, so it comes first.
     const dimas = homeSummary({ viewer: "dimas", projects: [p("a")], runs, names, now: T });
-    // An inconclusive QA verdict parks the run for an Approver: a blocker, so it comes first.
-    expect(dimas.needsAction.items.map((c) => [c.number, c.gate, c.blocker])).toEqual([[4, "parked", true], [3, "g2", false], [2, "g2", false]]);
-    expect(dimas.needsAction.items[1]).toMatchObject({ projectName: "Project a", role: "Approver", waitingMs: 9 * H, pool: ["Eko", "Ana"] });
+    expect(dimas.needsAction.items.map((c) => [c.number, c.gate, c.blocker])).toEqual([[4, "parked", true]]);
+    const rina = homeSummary({ viewer: "rina", projects: [p("a")], runs, names, now: T });
+    expect(rina.needsAction.items.map((c) => [c.number, c.gate])).toEqual([[3, "g2"], [1, "g1"], [2, "g2"]]);
+    expect(rina.needsAction.items[0]).toMatchObject({ projectName: "Project a", role: "Approver", waitingMs: 9 * H, pool: ["Owen", "Ana"] });
     const owen = homeSummary({ viewer: "owen", projects: [p("a")], runs, names, now: T });
-    expect(owen.needsAction.items.map((c) => [c.number, c.gate])).toEqual([[1, "g1"]]);
-    expect(homeSummary({ viewer: "rina", projects: [p("a")], runs, names, now: T }).needsAction.total).toBe(0);
+    expect(owen.needsAction.items.map((c) => [c.number, c.gate])).toEqual([[3, "g2"], [1, "g1"], [2, "g2"]]);
+    expect(owen.needsAction.items[0]).toMatchObject({ pool: ["Rina", "Ana"] });
   });
 
   it("tiles: active projects N of M, running by stage, waiting on people, parked, merged in 7 days, cost for everyone", () => {
@@ -68,18 +72,19 @@ describe("homeSummary", () => {
     expect(s.projects.map((x) => x.id)).toEqual(["b", "a"]);
     expect(s.projects[0]).toMatchObject({ roles: ["Approver"], running: 0, waiting: 1, idle: false });
     expect(s.projects[1]).toMatchObject({ idle: true, lastFinished: { number: 7, stage: "merged", at: T - H } });
-    expect(s.needsAction.total).toBe(1);
+    // PRD 0.78: the waiting G2 is rina's request, so dimas (a Member) may not take it.
+    expect(s.needsAction.total).toBe(0);
   });
 });
 
 describe("homeSummary: the top bar's mode and kill switch banner (PRD 12.4 Bar atas)", () => {
   it("each project says whether it is live and, when stopped, who turned the kill switch on and when (the name from the lookup)", () => {
     const at = "2026-12-17T07:02:00.000Z";
-    const s = homeSummary({ viewer: "owen", projects: [p("a", { live: true }), p("b", { killed: true, kill: { at, by: "ana" } }), p("c", { killed: true, kill: { at, by: null } })], runs: [], names, now: T });
+    const s = homeSummary({ viewer: "owen", projects: [p("a", { live: true }), p("b", { killed: true, kill: { at, by: "ana", reason: "Wrong database." } }), p("c", { killed: true, kill: { at, by: null } })], runs: [], names, now: T });
     const by = new Map(s.projects.map((x) => [x.id, x]));
     expect(by.get("a")).toMatchObject({ live: true, kill: null });
-    expect(by.get("b")).toMatchObject({ live: false, kill: { at, byName: "Ana" } });
+    expect(by.get("b")).toMatchObject({ live: false, kill: { at, byName: "Ana", reason: "Wrong database." } });
     // A switch turned on by the system (no person) names nobody.
-    expect(by.get("c")!.kill).toEqual({ at, byName: null });
+    expect(by.get("c")!.kill).toEqual({ at, byName: null, reason: "" });
   });
 });

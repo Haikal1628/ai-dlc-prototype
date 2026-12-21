@@ -22,9 +22,11 @@ describe("aidlc space roles", () => {
     expect(p).toEqual({ delegations: [], members: [{ person: "u1", roles: ["Owner"] }, { person: "u2", roles: ["Approver"] }, { person: "u3", roles: ["Requester", "Approver"] }] });
     expect(projectProblem(p)).toBeNull();
   });
-  it("aidlc is a space module: aidlc.view and aidlc.manage; every aidlc role views, only the Admin manages the project and its members (PRD 4.3)", () => {
-    expect(PERMISSIONS).toEqual(expect.arrayContaining(["aidlc.view", "aidlc.manage"]));
+  it("aidlc is a space module: aidlc.view, aidlc.manage and aidlc.kill; every aidlc role views, only the Admin manages the project and its members (PRD 4.3), the Product Owner and Admin stop its AI (PRD 0.84)", () => {
+    expect(PERMISSIONS).toEqual(expect.arrayContaining(["aidlc.view", "aidlc.manage", "aidlc.kill"]));
+    expect(isSpacePermission("aidlc.kill")).toBe(true);
+    expect(isSpacePermission("aidlc.parts")).toBe(true);
     expect(isSpacePermission("aidlc.view")).toBe(true);
-    expect(AIDLC_ROLE_PERMS).toEqual({ aidlc_requester: ["aidlc.view"], aidlc_owner: ["aidlc.view"], aidlc_approver: ["aidlc.view"], aidlc_admin: ["aidlc.view", "aidlc.manage", "member.manage"], aidlc_observer: ["aidlc.view"] });
+    expect(AIDLC_ROLE_PERMS).toEqual({ aidlc_requester: ["aidlc.view"], aidlc_owner: ["aidlc.view", "aidlc.kill", "aidlc.parts"], aidlc_approver: ["aidlc.view"], aidlc_admin: ["aidlc.view", "aidlc.manage", "aidlc.kill", "aidlc.parts", "member.manage"], aidlc_observer: ["aidlc.view"] });
   });
 });

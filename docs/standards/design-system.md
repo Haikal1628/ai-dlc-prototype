@@ -1121,6 +1121,26 @@ set up, in named groups, with the progress as a count and a bar. Written for the
   (`architecture.test.ts` "a defaultHidden column is reachable"), and its page needs a `VIEW_PAGES` entry
   (`lib/shared/prefs.ts`): without one `useTableQuery` keeps no choice and the menu changes nothing.
 
+### 5.20 Slide to confirm (`ds/slide-to-confirm.tsx`; shown on /ds/components "Slide to confirm")
+
+For an action that should take a deliberate gesture rather than one press: today the AI-DLC kill switch (PRD 0.91,
+Alvien 19 Dec 2026). Press the round knob and slide it to the right end of the track.
+
+- **Look:** a sunken track and a raised knob; depth comes from shadow tokens only (`--shadow-slide-track`, `-fill`,
+  `-knob`, `-knob-held`, `-knob-off`, `-knob-done`, `--drop-shadow-slide-icon`, each with a dark value). Fills stay flat
+  (`--tray`, `--down-mark`, ink `--on-crit`): no gradient. The knob shrinks a little while held.
+- **States:** locked (grey knob, the reason it is locked in the track, e.g. "Write a reason first"), ready, sliding (the
+  track fills red, "Keep sliding"), done (a tick on the knob, the pending words while the action runs).
+- **Rules (`slide-to-confirm-model.ts`, tested):** a click alone does nothing; let go before the end and the knob springs
+  back (`--ease-spring`, `--dur-enter`); reaching the end fires once; if the action fails, the knob returns to the start
+  and the caller keeps its failure on screen. Pointer capture keeps a drag that leaves the track; touch works the same.
+  Only `transform` and `opacity` animate.
+- **Keyboard and assistive tech:** `role="slider"`, 0 to 100, with an accessible name that says what it does ("Slide to
+  stop AI in Toko Online") and `aria-valuetext`. Holding → moves it (letting go springs back), End completes, Home resets
+  (WCAG 2.5.7, a way without dragging). Reduced motion: no spring, the knob jumps back.
+- **In a dialog:** `ConfirmActionDialog slide={…}` replaces the action button with the slider, through the same checks,
+  pending state and failure; Enter in a field does not submit; `slideNote` puts the keyboard hint beside Cancel.
+
 ## 6. Charts
 
 Built with Recharts 3.8 via `@starterkit/ui/charts`; every chart sits in a Panel card, height from `CHART_HEIGHT`
@@ -1255,6 +1275,7 @@ Library: **`motion` 14.0.0** (Framer Motion's current package name), imported fr
 | `--reveal-dur` | 700 ms | text reveal, per piece (R10) |
 | `--reveal-step` | 40 ms per word or letter, not capped | text reveal (R10) |
 | `--reveal-ease` | `cubic-bezier(0.2, 0.7, 0.2, 1)` | text reveal (R10) |
+| `--type-step` | 70 ms per word, starting `--dur-pop` after the bubble | typed speech bubble of the 3D office (PRD 12.12, 0.58; `typed-text`) |
 | spring `indicator` | `{ type: "spring", stiffness: 520, damping: 40, mass: 0.8 }` | segment thumb, tab underline, nav pill |
 | spring `flip` | `{ type: "spring", stiffness: 420, damping: 42, mass: 0.9 }` (`SPRING_FLIP`) | card reorder glide |
 | `--shift-enter` | 6 px | translateY distance for enters |

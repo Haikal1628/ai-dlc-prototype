@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newRun, type RunState } from "@starterkit/shared/aidlc/run";
-import { decisionBody, deskActor, g3Ready, gateOf, overCap, pendingKey, personName, productionHealth, rollbackBody, workActor } from "./run-page";
+import { runMode, decisionBody, deskActor, g3Ready, gateOf, overCap, pendingKey, personName, productionHealth, rollbackBody, workActor, runTab } from "./run-page";
 
 const base = newRun({ id: 5, title: "Fix the date format", text: "Steps to reproduce: 1.", requester: "Owner", at: 0 });
 const at = (r: Partial<RunState>): RunState => ({ ...base, ...r }) as RunState;
@@ -91,5 +91,24 @@ describe("run page: G3 and the release (PRD 8.6 step 3)", () => {
     const prod = { ...staging, target: "production" as const, url: "http://127.0.0.1:4802/health" };
     expect(productionHealth(at({ log: [ev({ health: prod, at: 5 }), ev({ health: { ...prod, ok: false, status: 503 }, at: 9 })] }))).toEqual({ url: prod.url, at: 5 });
     expect(productionHealth(base)).toBeNull();
+  });
+});
+
+describe("Q5: the run's mode beside its title (PRD 12.4, less text)", () => {
+  it("practice data reads Practice, a recorded run Recorded, a real run Live", () => {
+    expect(runMode("simulation")).toBe("practice");
+    expect(runMode("recorded")).toBe("recorded");
+    expect(runMode("live")).toBe("live");
+  });
+});
+
+describe("runTab (Q18): Flow, Activity, Files in the URL", () => {
+  it("reads ?tab=, Flow by default and for anything unknown", () => {
+    const at = (q: string) => runTab(new URLSearchParams(q));
+    expect([at(""), at("tab=activity"), at("tab=files"), at("tab=flow"), at("tab=nope")]).toEqual(["flow", "activity", "files", "flow", "flow"]);
+  });
+  it("a link from before the tabs that filters Activity by an agent (?actor=) opens Activity", () => {
+    expect(runTab(new URLSearchParams("actor=Builder"))).toBe("activity");
+    expect(runTab(new URLSearchParams("actor=Builder&tab=files"))).toBe("files");
   });
 });

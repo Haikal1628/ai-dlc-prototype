@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { dialogWords } from "../dialog-words";
 import type { Recommendation } from "@starterkit/shared/aidlc/recommend";
 import { BlockedButton, Disclosure, Field, InfoTip, Progress, RadioGroup } from "@starterkit/ui/ds";
 import { cn } from "@starterkit/ui/lib/cn";
@@ -58,6 +59,8 @@ export type DecisionCardProps = {
   notes?: readonly string[];
   /** G2: the full evidence, folded under "See the details". */
   details?: ReactNode;
+  /** Room left (PRD 0.95, Q18): the small line of what is left of the retry limits, under the header. */
+  room?: ReactNode;
   /** G2: the run's cost against the run cap. */
   cost?: { usd: number; capUsd: number };
   /** G3: the "Ready to release" block. */
@@ -78,8 +81,6 @@ export type DecisionCardProps = {
   blocked?: string | null;
   /** Why one choice alone is refused while the others stay open (G3's Release under the kill switch). */
   choiceBlocked?: Partial<Record<string, string | null>>;
-  /** A solo-developer project's run (PRD 0.51, `isSoloRun`): the card says the requester may decide their own run. */
-  solo?: boolean;
   /** The choice being sent: it shows pending, and no press sends anything meanwhile. */
   pending?: string | null;
   /** The last send's failure, kept in the card. */
@@ -168,7 +169,7 @@ function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommen
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { variant, role, request, summary, plan, change, checks, notes, details, cost, ready, happened, pendingMerge = false, recommendation = null, bound, options, full = false, blocked = null, choiceBlocked = {}, pending = null, error = null, solo = false, onDecide } = p;
+  const { room, variant, role, request, summary, plan, change, checks, notes, details, cost, ready, happened, pendingMerge = false, recommendation = null, bound, options, full = false, blocked = null, choiceBlocked = {}, pending = null, error = null, onDecide } = p;
   const t = useT();
   const id = useId();
   const [text, setText] = useState("");
@@ -199,12 +200,8 @@ export function DecisionCard(p: DecisionCardProps) {
         <p className="m-0 text-caption text-fg-3">{variant === "question" ? t("decision.eyebrowQuestion") : t("decision.eyebrow", { role: role ?? "" })}</p>
         <h3 id={`${id}-title`} className="text-title-sm text-fg">{variant === "question" ? summary : t(`decision.ask.${variant}`)}</h3>
         <p className="m-0 text-body-sm text-fg-3">{request}</p>
-        {solo && (
-          <p data-slot="solo-mark" className="m-0 flex items-center gap-1.5 text-caption text-fg-2">
-            <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-fg-4" />{t("decision.solo")}
-          </p>
-        )}
       </header>
+      {room}
 
       {variant === "g1" && plan && (
         <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
@@ -304,12 +301,13 @@ export function DecisionCard(p: DecisionCardProps) {
         )}
         {/* Closing ends the run for good (AGENTS §7: a destructive action confirms with its impact). */}
         {closing && (
-          <LazyConfirmActionDialog open onOpenChange={(o) => { if (!o) setClosing(false); }} auditFields={false} reasons={[]} destructive
+          <LazyConfirmActionDialog {...dialogWords(t)} open onOpenChange={(o) => { if (!o) setClosing(false); }} auditFields={false} reasons={[]} destructive
             title={t("parked.closeTitle")} description={t("parked.closeBody")} impact={[t("parked.closeImpact")]} actionLabel={t("choice.parked.close")}
             onConfirm={async () => { setClosing(false); send("close", ""); }} />
         )}
         {GATES.includes(variant) && choices.map(([c, l]) => (
           <BlockedButton key={c} variant={NOTE_REQUIRED.includes(c) ? "caution" : c === recommended ? "default" : "secondary"} aria-pressed={NEEDS_NOTE.includes(c) ? picked === c : undefined}
+            data-help={c === "approve" ? "decide-approve" : c === "reject" ? "decide-reject" : c === "change" || c === "rework" ? "decide-changes" : undefined}
             reason={blocked ?? choiceBlocked[c] ?? null} pending={busy ? pending === c : undefined}
             onClick={() => (NEEDS_NOTE.includes(c) ? setPicked(picked === c ? null : c) : send(c, ""))}>{t(l)}</BlockedButton>
         ))}
