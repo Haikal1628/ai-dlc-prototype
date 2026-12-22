@@ -90,9 +90,39 @@ export function decisionOf(title: string): DecisionResult | null {
   if (/changes requested|rework requested/.test(title)) return "changes";
   return null;
 }
+/** The checks' last result, from the run's own log: its events may be only partly here. */
+export function checksResult(run: Pick<RunState, "log">): boolean | null {
+  const e = run.log.findLast((x) => x.title === "CI green" || x.title.startsWith("CI failed"));
+  return e ? e.title === "CI green" : null;
+}
+/** QA's last verdict, from the run's own log. */
+export const qaVerdict = (run: Pick<RunState, "log">): string | null =>
+  run.log.reduce<string | null>((v, e) => /^QA verdict: (\w+)/.exec(e.title)?.[1] ?? v, null);
+/** A changed file; the lines are null when nothing says how many. */
+export interface ChangedFile { path: string; added: number | null; removed: number | null }
+/**
+ * The files the Software Engineer changed, for the Stepper and the Files tab alike: the evidence's list with its lines;
+ * without one, or once the code changed after it, the files its logged edits name (none from a change set aside).
+ */
+export function changedFiles(log: readonly RunEvent[]): ChangedFile[] {
+  const own = log.slice(log.findLastIndex((e) => /^(Rerouted|Moved) to the full path$/.test(e.title)) + 1);
+  const isEdit = (e: RunEvent) => e.actor === "Builder" && e.kind === "edit" && !!e.file && !/^\.aidlc\//.test(e.file);
+  const at = own.findLastIndex((e) => e.evidence), listed = own[at]?.evidence?.files ?? [];
+  if (listed.length && !own.slice(at + 1).some(isEdit)) return listed.map((f) => ({ path: f.path, added: f.added, removed: f.removed }));
+  return [...new Set(own.filter(isEdit).map((e) => e.file!))].map((path) => ({ path, added: null, removed: null }));
+}
 const DECISION_TONE: Record<DecisionResult, Tone> = { approved: "ok", changes: "warn", rejected: "bad" };
 
-function outcomeOf(key: FlowKey, evs: readonly RunEvent[], run: RunState): Outcome | null {
+function outcomeOf(key: FlowKey, evs: readonly RunEvent[], run: RunState, log: readonly RunEvent[]): Outcome | null {
+  // The checks' and QA's results stand in the run itself, also when the events that say them are not here.
+  if (key === "checks") {
+    const passed = checksResult(run);
+    return passed == null ? null : { code: "checks", passed, tone: passed ? "ok" : "bad" };
+  }
+  if (key === "qa") {
+    const verdict = qaVerdict(run);
+    return verdict ? { code: "verdict", verdict, tone: verdict === "PASS" ? "ok" : verdict === "FAIL" ? "bad" : "warn" } : null;
+  }
   if (evs.length === 0) return null;
   const last = <T>(f: (e: RunEvent) => T | null | undefined): T | null => { for (let i = evs.length - 1; i >= 0; i--) { const v = f(evs[i]!); if (v != null) return v; } return null; };
   switch (key) {
@@ -112,16 +142,8 @@ function outcomeOf(key: FlowKey, evs: readonly RunEvent[], run: RunState): Outco
       return result ? { code: "decision", result, tone: DECISION_TONE[result] } : null;
     }
     case "build": {
-      const n = new Set(evs.filter((e) => e.kind === "edit" && e.file).map((e) => e.file)).size;
+      const n = changedFiles(log).length;
       return n > 0 ? { code: "files", n, tone: "neutral" } : null;
-    }
-    case "checks": {
-      const passed = last((e) => (e.title === "CI green" ? true : e.title.startsWith("CI failed") ? false : null));
-      return passed == null ? null : { code: "checks", passed, tone: passed ? "ok" : "bad" };
-    }
-    case "qa": {
-      const verdict = last((e) => /^QA verdict: (\w+)/.exec(e.title)?.[1]);
-      return verdict ? { code: "verdict", verdict, tone: verdict === "PASS" ? "ok" : verdict === "FAIL" ? "bad" : "warn" } : null;
     }
     case "added": return evs.some((e) => e.title === "Merged") ? { code: "added", tone: "ok" } : null;
     case "testServer": {
@@ -188,7 +210,7 @@ export function flowRows(at: RunState, log: readonly RunEvent[], names: Names, n
     if (evs.length === 0) {
       return state === "current"
         ? { key, state, outcome: null, who: roleOnly(STEP_ACTOR[key]), ms: startAt == null ? null : Math.max(0, now - startAt), startAt, cost: 0, sentence: null, file: null }
-        : { key, state, outcome: null, who: null, ms: null, startAt: null, cost: 0, sentence: null, file: null };
+        : { key, state, outcome: outcomeOf(key, evs, run, log), who: null, ms: null, startAt: null, cost: 0, sentence: null, file: null };
     }
     const ms = Math.max(0, (state === "current" ? now : evs.at(-1)!.at) - startAt!);
     // The step's own agent while only the system has spoken for it ("Step started").
@@ -196,7 +218,7 @@ export function flowRows(at: RunState, log: readonly RunEvent[], names: Names, n
     const p = state === "current" && p0 && SYSTEM.has(p0.actor) && !SYSTEM.has(STEP_ACTOR[key]) ? null : p0;
     const file = [...evs].reverse().find((e) => e.kind === "edit" && e.file)?.file ?? null;
     return {
-      key, state, outcome: state === "current" ? null : outcomeOf(key, evs, run), who: p ? whoOf(p, names) : roleOnly(STEP_ACTOR[key]),
+      key, state, outcome: state === "current" ? null : outcomeOf(key, evs, run, log), who: p ? whoOf(p, names) : roleOnly(STEP_ACTOR[key]),
       ms, startAt, cost: evs.reduce((s, e) => s + (e.cost ?? 0), 0), sentence: p?.text || null, file,
     };
   });
@@ -208,7 +230,7 @@ export const runEnded = (stage: RunState["stage"]) => ENDED.has(stage);
 export type ChecksKpi = { code: "none" | "locked" | "passed" | "failed" };
 /**
  * `ended`: the run is over (merged, rejected, stopped, or only a record of one): `ms` is then how long it took, request to
- * its last event. `spent`: the run's own cost, whatever part of its events is here.
+ * its last event. `spent` and `checks`: the run's own, whatever part of its events is here.
  */
 export interface Kpis { done: number; total: number; ms: number; spent: number; checks: ChecksKpi; ended: boolean }
 
@@ -218,11 +240,9 @@ export function kpis(at: RunState, log: readonly RunEvent[], now: number, record
   const sorted = [...log].sort((a, b) => a.seq - b.seq);
   const first = sorted[0]?.at ?? now, lastAt = Math.max(sorted.at(-1)?.at ?? 0, run.log.at(-1)?.at ?? 0) || now;
   let checks: ChecksKpi["code"] = "none";
-  for (const e of sorted) {
-    if (e.title === "CI green") checks = "passed";
-    else if (e.title.startsWith("CI failed")) checks = "failed";
-    else if (checks === "none" && (e.title === "G1 approved" || e.title === "Acceptance tests locked")) checks = "locked";
-  }
+  const passed = checksResult(run);
+  if (passed !== null) checks = passed ? "passed" : "failed";
+  else if (run.log.some((e) => e.title === "G1 approved" || e.title === "Acceptance tests locked")) checks = "locked";
   return {
     done: states.filter((s) => s === "done").length, total: states.filter((s) => s !== "skipped").length,
     ms: Math.max(0, (ENDED.has(run.stage) ? lastAt : now) - first), spent: run.log.reduce((s, e) => s + (e.cost ?? 0), 0), checks: { code: checks }, ended: ENDED.has(run.stage),

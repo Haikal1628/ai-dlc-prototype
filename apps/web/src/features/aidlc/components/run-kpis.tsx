@@ -60,7 +60,7 @@ export function RunKpis({ k, capUsd }: { k: Kpis; capUsd: number }) {
         <NumberTween value={k.spent} format={usdText} countUp />
         {capUsd > 0 && <span className="ml-1.5 text-body text-fg-3">{t("kpi.of", { cap: usdText(capUsd) })}</span>}
       </Kpi>
-      <Kpi label={t("kpi.checks")}>{t(`kpi.checks.${k.checks.code}`)}</Kpi>
+      <Kpi label={t("kpi.checks")}>{t(k.ended && k.checks.code === "none" ? "kpi.checks.never" : `kpi.checks.${k.checks.code}`)}</Kpi>
     </div>
   );
 }

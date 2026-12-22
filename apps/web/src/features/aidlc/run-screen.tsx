@@ -339,7 +339,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       <RouteTabs aria-label={t("run.tabs")}>
         {RUN_TABS.map((x) => <Link key={x} href={tabHref(x)} scroll={false} aria-current={x === tab ? "page" : undefined}>{t(`run.${x}`)}</Link>)}
       </RouteTabs>
-      {tab === "files" && <FilesTab space={space} id={id} run={run} light={light} name={names} />}
+      {tab === "files" && <FilesTab space={space} id={id} run={run} ended={recorded || ended} light={light} name={names} />}
       {tab === "flow" && <Panel title={t("run.flow")} legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>
         <RunFlow title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
           steps={steps(stood(run, recorded))} limits={limits(run)} network={network} details={recent} people={people} log={log} logState={logState} wholeFrom={eventsQ.wholeFrom} onRetryLog={eventsQ.refetch} cost={{ spentUsd: spent, capUsd }}
