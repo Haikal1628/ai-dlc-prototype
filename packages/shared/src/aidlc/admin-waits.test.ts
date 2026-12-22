@@ -63,7 +63,10 @@ describe("Release approval (G3, kontrak G3)", () => {
       ev(20, "Waiting for G3"), ev(80, "G3 released"), ev(90, "Production healthy"), ev(91, "Live"),
     ])).toEqual({ finalApproval: 10 * MIN, adding: MIN, releaseApproval: 60 * MIN });
     seq = 0;
-    expect(stepTimes([ev(0, "Waiting for G3"), ev(30, "G3 held"), ev(200, "G3 cancelled"), ev(201, "Test server stopped")])).toEqual({ releaseApproval: 30 * MIN });
+    // A hold keeps the request waiting for the release: it counts until the release or the cancel.
+    expect(stepTimes([ev(0, "Waiting for G3"), ev(30, "G3 held"), ev(200, "G3 cancelled"), ev(201, "Test server stopped")])).toEqual({ releaseApproval: 200 * MIN });
+    seq = 0;
+    expect(stepTimes([ev(20, "Waiting for G3"), ev(45, "G3 held"), ev(300, "G3 released"), ev(310, "Live")])).toEqual({ releaseApproval: 280 * MIN });
     seq = 0;
     expect(stepTimes([ev(0, "Waiting for G3"), ev(30, "Run parked"), ev(50, "Run resumed"), ev(60, "G3 released")])).toEqual({ releaseApproval: 40 * MIN, paused: 20 * MIN });
   });
@@ -92,7 +95,7 @@ describe("Release approval (G3, kontrak G3)", () => {
     expect(stepTimes(log(live)).releaseApproval).toBe(60 * MIN);
     const held = decideG3(g3, who("Owen", "Owner"), "hold", "Wait for the demo.", at(45))!;
     const cancelled = effectApplied(decideG3(held, who("Owen", "Owner"), "cancel", "Not this week.", at(400))!, { kind: "stopStaging", sha: "" }, at(401));
-    expect(stepTimes(log(cancelled)).releaseApproval).toBe(25 * MIN);
+    expect(stepTimes(log(cancelled)).releaseApproval).toBe(380 * MIN);
   });
 });
 

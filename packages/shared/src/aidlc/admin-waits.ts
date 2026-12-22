@@ -3,7 +3,7 @@
  * was in between two events: each gap belongs to the step the earlier event put the run in. Only time between recorded
  * events counts (an open run's wait since its last event is not guessed), and a review labelled after the fact is left
  * out. Pure. Merging ends the run's own work; a run that deploys then waits for the release decision (G3, kontrak G3)
- * from "Waiting for G3" until it is released, held or cancelled.
+ * from "Waiting for G3" until it is released or cancelled: a hold keeps it waiting (design, 22 Dec 2026).
  */
 import type { RunEvent } from "./events";
 import { WAIT_STEPS, type WaitStep } from "./admin-results";
@@ -25,7 +25,7 @@ const STEP_OF: Partial<Record<EventTitleKey, WaitStep | "end" | "none" | "back">
   waitingG2: "finalApproval",
   runParked: "paused", budgetReached: "paused", killSwitchOn: "paused", runResumed: "back",
   g2Approved: "adding",
-  merged: "none", waitingG3: "releaseApproval", g3Released: "none", g3Held: "none", g3Cancelled: "none",
+  merged: "none", waitingG3: "releaseApproval", g3Released: "none", g3Held: "releaseApproval", g3Cancelled: "none",
   g1Rejected: "end", g2Rejected: "end", parkedClosed: "end", killed: "end",
 };
 
