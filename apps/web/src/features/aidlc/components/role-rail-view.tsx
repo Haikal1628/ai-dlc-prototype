@@ -32,10 +32,10 @@ export function RoleGlyph({ agent, move, size, raised = true }: { agent: Agent; 
 
 /** The roles whose finished part has its own word (PRD 0.66 examples); the others say Done. */
 const DONE_WORD = new Set<Agent>(["Planner", "Designer", "TestAutomation"]);
-const REACHED = new Set<RailRole["state"]>(["done", "now", "stopped"]);
+const REACHED = new Set<RailRole["state"]>(["done", "now", "asking", "stopped"]);
 
 /**
- * See the work's role rail (PRD 0.66, replaces the stage pills in 0.69): every role of PRD §4.5.1 as a circle on one
+ * See the work's role rail (PRD 0.66, replaces the stage pills in 0.69): every role on the run's rail (`roleRail`) as a circle on one
  * line, its name and a short state under it. At work: its glyph moves, a progress ring ("Task n of m") and a dot that
  * travels the line into it. Done: a green check. Not on the run: a small dashed circle. `still` (a gate waits): no motion.
  */
@@ -50,10 +50,10 @@ export function RoleRail({ rail, still }: { rail: readonly RailRole[]; still: bo
         const words = r.state === "done" ? t(DONE_WORD.has(r.agent) ? (`work.role.done.${r.agent}` as "work.role.done") : "work.role.done")
           : r.state === "now" ? (r.task != null && r.of != null ? t("work.role.task", { n: r.task, m: r.of }) : t("work.role.now"))
             : t(`work.role.${r.state}`);
-        const filled = r.state === "done" || r.state === "now" || r.state === "stopped";
+        const filled = REACHED.has(r.state);
         const pct = r.task != null && r.of ? Math.round(((r.task - 1) / r.of) * 100) : 0;
         return (
-          <li key={r.agent} data-slot="role-node" data-agent={r.agent} data-state={r.state} aria-current={r.state === "now" || r.state === "stopped" ? "step" : undefined}
+          <li key={r.agent} data-slot="role-node" data-agent={r.agent} data-state={r.state} aria-current={r.state === "now" || r.state === "asking" || r.state === "stopped" ? "step" : undefined}
             className="group grid min-w-0 justify-items-center gap-2 text-center">
             <div className="relative flex h-16 w-full items-center justify-center">
               {i > 0 && <span aria-hidden="true" data-slot="role-line" data-to={r.agent} className={cn("absolute top-1/2 right-1/2 left-0 h-0.5 -translate-y-1/2", i <= last ? "bg-brand-accent" : "bg-line")} />}
@@ -78,7 +78,7 @@ export function RoleRail({ rail, still }: { rail: readonly RailRole[]; still: bo
                 )}
               </span>
             </div>
-            <span className={cn("text-caption text-balance", r.state === "now" || r.state === "stopped" ? "font-medium text-fg" : "text-fg-2")}>{t.actor(r.agent)}</span>
+            <span className={cn("text-caption text-balance", REACHED.has(r.state) && r.state !== "done" ? "font-medium text-fg" : "text-fg-2")}>{t.actor(r.agent)}</span>
             <span className="-mt-1.5 text-caption text-fg-3">{words}</span>
           </li>
         );

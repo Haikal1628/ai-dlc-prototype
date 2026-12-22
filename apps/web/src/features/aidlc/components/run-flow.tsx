@@ -5,10 +5,9 @@ import { Button } from "@starterkit/ui/ui/button";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { Limit, Step } from "@starterkit/shared/aidlc/run";
 import { ChunkBoundary, Segmented } from "@starterkit/ui/ds";
-import { networkOf, sentBackBy } from "../network";
-import type { RailRole } from "../role-rail";
+import { networkOf, type Network } from "../network";
 import { useT } from "../i18n/lang";
-import type { DeskDetail, NetworkPeople } from "./network-view";
+import type { DeskDetail, LogState, NetworkPeople } from "./network-view";
 import { LazyShape } from "./lazy-shape";
 import { RunStepper } from "./run-stepper";
 import { useOfficeScreen } from "./office-screen";
@@ -25,21 +24,17 @@ type View = "stepper" | "network";
  * badge above the title, design-system §5.8), the "Now" sentence, and a Stepper | Network toggle; Stepper is the
  * default (FR-UI-23). The network's desks come from the same steps and limits as the stepper.
  */
-export function RunFlow({ title, runRef, project, light, now, steps, limits, rail, cost, details, people, log, decides, mine = false, heading = true, onSeeWork, onOpenDecision, initial = "stepper", stepper, applying = null, builderLabel = null }: {
+export function RunFlow({ title, runRef, project, light, now, steps, limits, network, cost, details, people, log, logState, onRetryLog, heading = true, onSeeWork, onOpenDecision, initial = "stepper", stepper, applying = null, builderLabel = null }: {
   title: string; runRef: string; project: string; light: boolean; now: ReactNode; steps: readonly Step[];
   limits: { ci: Limit; rework: Limit; replan: Limit };
-  /** The run's role rail: the network draws its six agents from it; without it the conditional roles are not assigned. */
-  rail?: readonly RailRole[];
+  /** The run's network (`networkOfRun`); without it, what the steps and limits alone say. */
+  network?: Network;
   cost: { spentUsd: number; capUsd: number };
   details?: Readonly<Record<string, DeskDetail>>;
   /** The requester's and the approving Admin's names, where the page knows them. */
   people?: NetworkPeople;
-  /** The run's log: which check sent the work back, and what each network line carried. */
-  log?: readonly RunEvent[];
-  /** The person a parked run waits on (the park's `by`). */
-  decides?: "Owner" | "Approver";
-  /** The viewer may take the decision the run waits on: only then does a waiting desk say "your turn". */
-  mine?: boolean;
+  /** The run's events: what each network line carried. `logState`: whether they are all here, with how to try again. */
+  log?: readonly RunEvent[]; logState?: LogState; onRetryLog?: () => void;
   /** The title and meta line; off where the page header above already says them (the run page). */
   heading?: boolean;
   onSeeWork: (deskId: string) => void; onOpenDecision?: (deskId: string) => void; initial?: View;
@@ -59,7 +54,7 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, rai
   // From inside the office, the 2D views it points to are under it: close it first.
   const leave = <A extends unknown[]>(f?: (...a: A) => void) => f && ((...a: A) => { screen.close(); f(...a); });
   const nowText = typeof now === "string" ? now : "";
-  const net = networkOf(steps, limits, { ...(decides ? { decides } : {}), mine, ...(rail ? { rail } : {}), ...(log ? { sentBackBy: sentBackBy(log) } : {}) });
+  const net = network ?? networkOf(steps, limits);
   return (
     <div className="grid gap-4">
       <div className={heading ? "flex flex-wrap items-start justify-between gap-4" : "flex flex-wrap items-center justify-between gap-4"}>
@@ -85,7 +80,7 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, rai
         onSeeWork={leave(onSeeWork)} onOpenDecision={leave(onOpenDecision)} />}
       {view === "stepper"
         ? stepper ?? <RunStepper steps={steps} limits={limits} />
-        : <ChunkBoundary><NetworkView network={net} now={nowText} cost={cost} details={details} people={people} log={log}
+        : <ChunkBoundary><NetworkView network={net} now={nowText} cost={cost} details={details} people={people} log={log} logState={logState} onRetryLog={onRetryLog}
             onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} /></ChunkBoundary>}
     </div>
   );

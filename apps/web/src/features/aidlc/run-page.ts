@@ -97,6 +97,8 @@ export function pendingKey(r: RunState, gate: Gate, choice: string, reason: stri
 const DESK_ACTOR: Record<string, Actor> = {
   owner: "Owner", planner: "Planner", architect: "Architect", designer: "Designer", builder: "Builder",
   ci: "CI", security: "Security", qa: "QA", approver: "Approver",
+  // An old run's retired role at work on the desk that took its job over: its own work, never the desk's.
+  BusinessAnalyst: "BusinessAnalyst", TestAutomation: "TestAutomation",
 };
 export const deskActor = (desk: string): Actor | null => DESK_ACTOR[desk] ?? null;
 

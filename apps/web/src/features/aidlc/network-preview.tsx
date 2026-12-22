@@ -59,7 +59,7 @@ export function NetworkSections({ parkedWhat }: { parkedWhat: string }) {
       <Panel title="Network view: run detail, CI retry (toggle Stepper | Network)" legend={networkLegend(t, { mine: false, parked: 0 })}>
         <RunFlow title="Add a date filter to the shipping report" runRef="RUN-142" project="Contoh Logistik" light={false} initial="network" heading={false} people={{ owner: "Rina Saputri" }} log={LOG}
           builderLabel={`${t("plan.field.frontend")} · ${t("plan.field.backend")}`}
-          now={`${t("line.ci")} ${t("net.count.ci", { used: 1, max: 2 })}.`} steps={flow("building")} limits={L(1, 0, 0)} rail={RAIL} cost={{ spentUsd: 0.31, capUsd: 1 }}
+          now={`${t("line.ci")} ${t("net.count.ci", { used: 1, max: 2 })}.`} steps={flow("building")} limits={L(1, 0, 0)} network={networkOf(flow("building"), L(1, 0, 0), { rail: RAIL, sentBackBy: "ci" })} cost={{ spentUsd: 0.31, capUsd: 1 }}
           details={{
             ci: { last: "CI round 1 failed on the date validation test." },
             builder: { doing: "Fixing the date check the automatic checks sent back.", recent: [
@@ -75,7 +75,7 @@ export function NetworkSections({ parkedWhat }: { parkedWhat: string }) {
       <Case title="Network: parked at QA, limits used, seen by the Admin who decides" network={networkOf(flow("qa", { stopped: true }), L(2, 2, 1), { decides: "Approver", mine: true })} parked={1} initial="qa"
         now={t("line.parked", { what: parkedWhat, who: t("line.waitA", { actor: a("Approver") }) })} />
       <Case title="Network: all six agents, sent back by the QA Engineer" initial="ci>qa" now={t("line.building", { actor: a("Builder") })}
-        network={networkOf(flow("building"), L(0, 1, 0), { sentBackBy: "qa", rail: RAIL.map((x) => (x.state === "skipped" ? { ...x, state: "done" } : x)) })} />
+        network={networkOf(flow("building"), L(0, 1, 0), { sentBackBy: "qa", ran: new Set(["security"]), rail: RAIL.map((x) => (x.state === "skipped" ? { ...x, state: "done" } : x)) })} />
     </>
   );
 }

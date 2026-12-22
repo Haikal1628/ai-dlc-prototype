@@ -34,7 +34,8 @@ import { useT } from "./i18n/lang";
 import { useBack } from "./use-back";
 import { titleWords, type Gate } from "./localize";
 import { recentByDesk } from "./network";
-import { roleRail } from "./role-rail";
+import { networkOfRun } from "./network";
+import { placed } from "./run-place";
 import { workTasks } from "./work-model";
 import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
@@ -128,7 +129,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
     return qs ? `${pathname}?${qs}` : pathname;
   };
   const activity = useAidlcActivity(space, id, filter);
-  const events = useRunEvents(space, id).items;
+  const eventsQ = useRunEvents(space, id), events = eventsQ.items;
+  const logState = events ? (eventsQ.cut ? "cut" as const : "ready" as const) : eventsQ.error ? "failed" as const : "loading" as const;
   const skeleton = useDelayedFlag(!q.data && !q.error);
   // Focus goes back to what opened See the work when it closes (the sheet mounts after the URL changes, so Radix alone
   // finds focus already on the page body).
@@ -212,9 +214,9 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const openDecision = () => document.getElementById("decision")?.scrollIntoView({ block: "start" });
   // Request detail v2 (PRD 0.76): the KPI strip, the Stepper's nine lay steps and the Activity lines, from the log.
   const log = (events ?? []).map((x) => x.event as unknown as RunEvent);
-  // The network's six agents (PRD 12.10.1): the same rail as See the work, and each desk's latest events in the viewer's words.
+  // The network's six agents (PRD 12.10.1): read from the run itself, and each desk's latest events in the viewer's words.
   const tasks = workTasks(log);
-  const rail = roleRail(run, tasks ? { done: tasks.done, total: tasks.items.length } : null);
+  const network = networkOfRun(run, { tasks: tasks ? { done: tasks.done, total: tasks.items.length } : null, mine, recorded: d.source === "recorded" });
   const recent = Object.fromEntries(Object.entries(recentByDesk(log, (e) => titleWords(t, e.title).text)).map(([k, v]) => [k, { recent: v }]));
   const names = (p: string) => d.people?.[p] ?? (p === d.requester ? d.requesterName ?? undefined : undefined);
   // The two people the network draws, from the log: who sent the request, and who gave the final approval once it is given.
@@ -338,8 +340,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {tab === "files" && <FilesTab space={space} id={id} run={run} name={names} />}
       {tab === "flow" && <Panel title={t("run.flow")} legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>
         <RunFlow title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
-          steps={steps(run)} limits={limits(run)} rail={rail} details={recent} people={people} log={log} cost={{ spentUsd: spent, capUsd }}
-          decides={run.stage === "parked" ? decides : undefined} applying={run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null} mine={mine} heading={false}
+          steps={steps(placed(run))} limits={limits(run)} network={network} details={recent} people={people} log={log} logState={logState} onRetryLog={eventsQ.refetch} cost={{ spentUsd: spent, capUsd }}
+          applying={run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null} heading={false}
           builderLabel={builderFields(run).map((f) => t(`plan.field.${f}`)).join(" · ") || null} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
           stepper={events ? <FlowStepper rows={flowRows(run, log, names, clockNow)} now={now} onSeeWork={openWork} /> : undefined} />
       </Panel>}

@@ -100,10 +100,10 @@ describe("edgesOf: lines between neighbouring columns", () => {
     expect(edge(networkOf(flow("g2"), L()), "qa", "approver")).toBe("active");
   });
 
-  it("a skipped desk is passed through: done once the work is beyond it, the handoff out of it active", () => {
+  it("a skipped desk gets and gives nothing: the light path goes from the Product Owner straight to the Software Engineer", () => {
     const n = networkOf(flow("building", { light: true }), L());
-    expect(edge(n, "owner", "planner")).toBe("done");
-    expect(edge(n, "planner", "builder")).toBe("active");
+    expect(names(edgesOf(n))).toEqual(["owner>builder", "builder>ci", "ci>qa", "qa>approver"]);
+    expect(edge(n, "owner", "builder")).toBe("active");
     expect(edgesOf(networkOf(flow("triage", { light: true }), L())).every((e) => e.state === "todo")).toBe(true);
   });
 
@@ -123,6 +123,9 @@ describe("edgesOf: lines between neighbouring columns", () => {
   it("sent back by QA or Security: the line from the gate to that check runs back too (ruling 5, 23 Dec 2026)", () => {
     expect(names(edgesOf(networkOf(flow("building"), L(1, 1))).filter((e) => e.back))).toEqual(["builder>ci", "ci>qa"]);
     const sec = networkOf(flow("building"), L(0, 1), { rail: ALL, sentBackBy: "security" });
+    // The gate let that change through: it passed, and says who sent the work back past it.
+    expect(at(sec, "ci")).toMatchObject({ state: "done", sentBack: { used: 1, max: 2, by: "security" } });
+    expect(deskName(getT("en"), at(sec, "ci"))).toBe("Automatic checks, passed, then sent back to fix by the Security Engineer, Rework round 1 of 2");
     expect(names(edgesOf(sec).filter((e) => e.back))).toEqual(["builder>ci", "ci>security"]);
     expect(at(sec, "qa").sentBack).toBeUndefined();
     // The log knows better than the counters: CI failed on the rework, or nothing sent it back.
@@ -284,6 +287,6 @@ describe("recentByDesk: the panel's recent activity (v2)", () => {
     const log = [e(1, "Owner", "a"), e(2, "Builder", "b1"), e(3, "Orchestrator", "o"), e(4, "Builder", "b2"), e(5, "CI", "c"), e(6, "Builder", "b3"), e(7, "Builder", "b4"), e(8, "TestAutomation", "t")];
     const r = recentByDesk(log, (x) => x.title.toUpperCase());
     expect(r.builder).toEqual([{ text: "B4", at: 7000 }, { text: "B3", at: 6000 }, { text: "B2", at: 4000 }]);
-    expect(Object.keys(r).sort()).toEqual(["builder", "ci", "owner"]);
+    expect(Object.keys(r).sort()).toEqual(["TestAutomation", "builder", "ci", "owner"]);
   });
 });

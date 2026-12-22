@@ -1,17 +1,17 @@
 "use client";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { DUR, usePrefersReducedMotion } from "@starterkit/ui/motion";
+import { DUR, useDelayedFlag, usePrefersReducedMotion } from "@starterkit/ui/motion";
 import { formatMinor } from "@starterkit/ui/lib/format";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon, type IconData } from "@starterkit/ui/ui/icon";
-import { ActiveUserIcon, AllowlistIcon, ArrowRightIcon, CheckIcon, CloseIcon, SecureIcon } from "@starterkit/ui/ui/icons";
+import { ActiveUserIcon, AllowlistIcon, ArrowRightIcon, CheckIcon, CloseIcon, RefreshIcon, SecureIcon } from "@starterkit/ui/ui/icons";
 import {
-  deskCountText, deskName, deskRole, deskStatus, edgeId, edgesOf, handedOn, lineName, lineStateText, lineTitle,
+  deskCountText, deskName, deskRole, deskStatus, edgeId, edgesOf, handedOn, ROLE_OF, lineName, lineNote, lineStateText, lineTitle,
   type Desk, type DeskRole, type DeskState, type Edge, type Network,
 } from "../network";
-import { SIZE, discOf, linePath, placesOf, type Place, type Size } from "../network-shape";
+import { SIZE, discOf, pathOf, placesOf, type Place, type Size } from "../network-shape";
 import { useT } from "../i18n/lang";
 import { useNow } from "../store";
 import { roleFill } from "./role-avatar";
@@ -22,21 +22,21 @@ import { agoText } from "./status-line";
 const ICON: Record<DeskRole, IconData> = { ...ROLE_ICON, Owner: ActiveUserIcon, CI: AllowlistIcon, Approver: SecureIcon };
 /** The state's mark beside its words: filled for done, working and stopped, a ring for the rest. */
 const MARK: Record<DeskState, string> = {
-  done: "bg-healthy-mark", working: "bg-progress-mark", stopped: "bg-down-mark", waiting: "border border-degraded-ink",
+  done: "bg-healthy-mark", working: "bg-progress-mark", asking: "border border-progress-mark", stopped: "bg-down-mark", waiting: "border border-degraded-ink",
   todo: "border border-fg-4", skipped: "border border-dashed border-fg-4", unassigned: "border border-dashed border-fg-4",
 };
 const INK: Record<DeskState, string> = {
-  done: "text-fg-3", working: "text-fg-3", waiting: "text-degraded-ink", stopped: "text-down-ink", todo: "text-fg-3", skipped: "text-fg-3", unassigned: "text-fg-3",
+  done: "text-fg-3", working: "text-fg-3", asking: "text-fg-3", waiting: "text-degraded-ink", stopped: "text-down-ink", todo: "text-fg-3", skipped: "text-fg-3", unassigned: "text-fg-3",
 };
 const RING: Partial<Record<DeskState, string>> = {
-  done: "border-healthy-mark", todo: "border-line-strong", waiting: "border-degraded-mark", stopped: "border-down-mark",
+  done: "border-healthy-mark", todo: "border-line-strong", asking: "border-progress-mark", waiting: "border-degraded-mark", stopped: "border-down-mark",
 };
 const GATE: Record<DeskState, string> = {
   done: "border-healthy-mark bg-healthy-soft text-healthy-ink", working: "border-progress-mark bg-progress-soft text-progress-ink",
-  stopped: "border-down-mark bg-down-soft text-down-ink", waiting: "", skipped: "", unassigned: "", todo: "border-line-strong bg-card text-fg-3",
+  stopped: "border-down-mark bg-down-soft text-down-ink", waiting: "", asking: "", skipped: "", unassigned: "", todo: "border-line-strong bg-card text-fg-3",
 };
 const SENT_BACK = "border-degraded-mark bg-degraded-soft text-degraded-ink";
-const NOW: readonly DeskState[] = ["working", "waiting", "stopped"];
+const NOW: readonly DeskState[] = ["working", "asking", "waiting", "stopped"];
 const inkOf = (d: Desk) => (d.sentBack ? "text-degraded-ink" : INK[d.state]);
 /** Off this run: drawn as an empty dashed circle. */
 const quiet = (d: Desk) => d.state === "unassigned" || d.state === "skipped";
@@ -47,14 +47,16 @@ function Mark({ desk, className }: { desk: Desk; className?: string }) {
 }
 
 /** An agent (its role's colour and glyph, the glyph alone raised), a person (grey), or the checks' gate (a diamond). */
-function Disc({ desk }: { desk: Desk }) {
+function Disc({ desk, still }: { desk: Desk; still: boolean }) {
   if (desk.kind === "gate") {
+    // Its own checks failed: amber. Sent back by a later check, it passed and keeps its green check.
+    const failed = !!desk.sentBack && !desk.sentBack.by;
     return (
       <span className="relative grid size-full place-items-center">
-        {desk.sentBack && <span className="absolute -inset-1.5 rotate-45 rounded-lg bg-degraded-mark/20 motion-safe:animate-pulse" />}
-        <span className={cn("absolute inset-0 rotate-45 rounded-md border-2", desk.sentBack ? SENT_BACK : GATE[desk.state])} />
-        <span className={cn("relative grid place-items-center", desk.sentBack ? "text-degraded-ink" : GATE[desk.state].split(" ").at(-1))}>
-          {desk.sentBack || desk.state === "stopped" ? <span className="text-body font-bold">!</span>
+        {failed && <span className="absolute -inset-1.5 rotate-45 rounded-lg bg-degraded-mark/20 motion-safe:animate-pulse" />}
+        <span className={cn("absolute inset-0 rotate-45 rounded-md border-2", failed ? SENT_BACK : GATE[desk.state])} />
+        <span className={cn("relative grid place-items-center", failed ? "text-degraded-ink" : GATE[desk.state].split(" ").at(-1))}>
+          {failed || desk.state === "stopped" ? <span className="text-body font-bold">!</span>
             : <Icon icon={desk.state === "done" ? CheckIcon : ICON.CI} size={16} strokeWidth={2} />}
         </span>
       </span>
@@ -68,7 +70,7 @@ function Disc({ desk }: { desk: Desk }) {
         <span className="absolute -inset-2 rounded-full border-3 border-progress-soft" />
         <span data-slot="net-spin" className="absolute -inset-2 rounded-full border-3 border-transparent border-t-progress-mark border-r-progress-mark motion-safe:animate-spin" />
       </>}
-      {!work && ring && <span className={cn("absolute -inset-1.5 rounded-full border-2", ring, desk.state === "waiting" && "motion-safe:animate-pulse")} />}
+      {!work && ring && <span className={cn("absolute -inset-1.5 rounded-full border-2", ring, desk.state === "waiting" && !still && "motion-safe:animate-pulse")} />}
       <span className={cn("grid size-full place-items-center rounded-full transition-transform duration-(--dur-fast) group-hover:scale-105",
         quiet(desk) ? "border-2 border-dashed border-line-strong bg-tray text-fg-4" : discFill(desk))}>
         <Icon icon={ICON[desk.role]} size={work ? 28 : desk.kind === "person" ? 20 : 24} strokeWidth={2.3}
@@ -82,8 +84,8 @@ function Disc({ desk }: { desk: Desk }) {
  * One party, its circle centred on its place with its words under it. The button is as wide as its column but takes the
  * pointer only on the circle and the words, so the lines beside the circle stay clickable.
  */
-function DeskButton({ desk, person, place, width, selected, onSelect }: {
-  desk: Desk; person: string | null; place: Place; width: number; selected: boolean; onSelect: (id: string) => void;
+function DeskButton({ desk, person, place, width, selected, still, onSelect }: {
+  still: boolean; desk: Desk; person: string | null; place: Place; width: number; selected: boolean; onSelect: (id: string) => void;
 }) {
   const t = useT();
   const r = discOf(desk);
@@ -94,7 +96,7 @@ function DeskButton({ desk, person, place, width, selected, onSelect }: {
     <button type="button" data-desk={desk.id} data-state={desk.state} aria-label={deskName(t, desk, person)} aria-pressed={selected} onClick={() => onSelect(desk.id)}
       style={{ left: place.x - width / 2, top: place.y - r, width }}
       className="group pointer-events-none absolute z-10 grid justify-items-center gap-2.5 rounded-lg px-0.5 text-center outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-primary">
-      <span aria-hidden="true" className="pointer-events-auto block cursor-pointer" style={{ width: r * 2, height: r * 2 }}><Disc desk={desk} /></span>
+      <span aria-hidden="true" className="pointer-events-auto block cursor-pointer" style={{ width: r * 2, height: r * 2 }}><Disc desk={desk} still={still} /></span>
       {/* A line may pass behind the words of someone off the run (linePath): their words keep the card behind them. */}
       <span aria-hidden="true" className={cn("pointer-events-auto grid min-w-0 cursor-pointer justify-items-center gap-0.5", quiet(desk) && "bg-card")}>
         <span className={cn("text-body-sm font-semibold text-balance [overflow-wrap:anywhere]", selected ? "text-progress-ink" : quiet(desk) ? "text-fg-3" : "text-fg")}>{person ?? deskRole(t, desk)}</span>
@@ -181,17 +183,19 @@ const FILES_SHOWN = 8;
 const fileName = (path: string) => path.replace(/^\.aidlc\/runs\/\d+\//, "");
 
 /** What a line carried (PRD §12.10.2 "Klik garis", Q34): the artifact, its version and when, read from the run's log. */
-function LinePanel({ edge, log, onClose }: { edge: Edge; log: readonly RunEvent[]; onClose: () => void }) {
+function LinePanel({ edge, log, ended, cut, wait, onClose }: { edge: Edge; log: readonly RunEvent[]; ended: boolean; cut: boolean; wait: ReactNode; onClose: () => void }) {
   const t = useT();
   const clock = useNow();
-  const h = handedOn(edge, log);
+  const h = handedOn(edge, log), note = h && lineNote(edge, h);
+  // "Yet" only while this run can still hand something over here; a line behind the work says what its log lacks.
+  const none = ended && edge.state === "todo" && !edge.again ? "net.line.never" : ended || edge.state === "done" || edge.again || edge.back ? "net.line.notRecorded" : "net.line.none";
   const status = lineStateText(t, edge);
   const thing = h && h.what !== "files" ? t(`net.line.${h.what}`) : null;
   return (
     <SidePanel onClose={onClose} close={t("net.line.close")} title={lineTitle(t, edge)}
       status={<span className={edge.back ? "text-degraded-ink" : edge.state === "active" ? "text-progress-ink" : "text-fg-3"}>{status.charAt(0).toUpperCase() + status.slice(1)}</span>}>
-      {!h ? <p className="m-0 text-body text-fg-2">{t("net.line.none")}</p> : <>
-        {edge.state === "todo" && <p className="m-0 text-body-sm text-fg-2">{t("net.line.earlier")}</p>}
+      {wait ?? (!h ? <p className="m-0 text-body text-fg-2">{t(cut ? "net.line.cut" : none)}</p> : <>
+        {note && <p className="m-0 text-body-sm text-fg-2">{note === "elsewhere" ? t("net.line.elsewhere", { to: t.actor(h.to!), next: deskRole(t, { role: ROLE_OF[edge.to]! }) }) : t(`net.line.${note}`)}</p>}
         <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-md bg-tray p-3 text-body-sm">
           {h.from && <div className="contents"><dt className="text-fg-3">{t("net.panel.from")}</dt><dd className="m-0 text-fg">{t.actor(h.from)}</dd></div>}
           {h.to && <div className="contents"><dt className="text-fg-3">{t("net.panel.to")}</dt><dd className="m-0 text-fg">{t.actor(h.to)}</dd></div>}
@@ -212,16 +216,16 @@ function LinePanel({ edge, log, onClose }: { edge: Edge; log: readonly RunEvent[
             </ul>
           ) : h.what === "files" && <p className="m-0 text-body-sm text-fg-2">{t("net.line.noFiles")}</p>}
         </div>
-      </>}
+      </>)}
     </SidePanel>
   );
 }
 
-/** A desk waits on a decision when it is the person whose turn it is, or the desk a parked run stopped at. */
-const DECIDING: readonly DeskState[] = ["waiting", "stopped"];
+/** A desk waits on a decision when it is the person whose turn it is, or where the run waits: a parked run's last desk, or an open question's. */
+const DECIDING: readonly DeskState[] = ["waiting", "asking", "stopped"];
 
-function DeskPanel({ desk, person, network, edges, now, cost, details, onSeeWork, onOpenDecision, onClose }: {
-  desk: Desk; person: string | null; network: Network; edges: readonly Edge[]; now: string; cost: { spentUsd: number; capUsd: number };
+function DeskPanel({ desk, person, network, edges, now, cost, details, wait, onSeeWork, onOpenDecision, onClose }: {
+  wait: ReactNode; desk: Desk; person: string | null; network: Network; edges: readonly Edge[]; now: string; cost: { spentUsd: number; capUsd: number };
   details: Readonly<Record<string, DeskDetail>>; onSeeWork: (id: string) => void; onOpenDecision?: (id: string) => void; onClose: () => void;
 }) {
   const t = useT();
@@ -232,23 +236,25 @@ function DeskPanel({ desk, person, network, edges, now, cost, details, onSeeWork
   const usd = (n: number) => "$" + formatMinor(BigInt(Math.round(n * 100)), 2);
   const count = deskCountText(t, desk);
   // Sent back by a check: the tries that matter are that check's rounds (CI's own, or the rework Security and QA ask).
-  const by = desk.id === "builder" || desk.sentBack ? all.find((d) => d.sentBack) : undefined;
-  const tries = by ? t(`net.count.${by.id === "ci" ? "ci" : "rework"}`, by.sentBack!) : count;
+  const by = desk.id === "builder" || desk.sentBack ? all.find((d) => d.id === network.back) : undefined;
+  const tries = by ? deskCountText(t, by) : count;
   const decide = onOpenDecision != null && DECIDING.includes(desk.state);
-  const doing = details[desk.id]?.doing ?? (NOW.includes(desk.state) ? now : t(`net.doing.${desk.state as "done"}`));
+  const own = details[desk.as ?? desk.id];
+  const doing = own?.doing ?? (NOW.includes(desk.state) ? now : desk.sentBack?.by ? t("net.doing.passedBack", { who: name(desk.sentBack.by) })
+    : desk.again || desk.sentBack ? t("net.doing.ranBefore") : desk.state === "todo" && network.ended ? t("net.doing.notReached") : t(`net.doing.${desk.state as "done"}`));
   // Nothing goes on from a stopped desk: the panel says who decides instead of where the work would go.
   const deciders = all.filter((d) => d.kind === "person" && d.state === "waiting").map((d) => deskRole(t, d));
   const rows: [string, string][] = [
     [t("net.panel.from"), from.join(", ") || t("net.panel.nobody")],
     desk.state === "waiting" && desk.kind === "person"
       ? [t("net.panel.waiting"), t("net.panel.decides", { who: deskRole(t, desk) })]
-      : desk.state === "stopped" && deciders.length
+      : (desk.state === "stopped" || desk.state === "asking") && deciders.length
       ? [t("net.panel.waiting"), t("net.panel.decides", { who: deciders.join(", ") })]
       : [t("net.panel.to"), to.join(", ") || t("net.panel.nobody")],
     ...(tries ? [[t("net.panel.tries"), t("net.panel.triesOf", { count: tries, max: by?.sentBack?.max ?? desk.count!.max })] as [string, string]] : []),
     [t("net.panel.cost"), t("net.panel.costOf", { spent: usd(cost.spentUsd), cap: usd(cost.capUsd) })],
   ];
-  const recent = (details[desk.id]?.recent ?? []).slice(0, 3);
+  const recent = (own?.recent ?? []).slice(0, 3);
   const clock = useNow();
   const work = desk.state !== "unassigned" && desk.state !== "skipped";
   return (
@@ -256,6 +262,7 @@ function DeskPanel({ desk, person, network, edges, now, cost, details, onSeeWork
       lead={<span aria-hidden="true" className={cn("grid size-8 shrink-0 place-items-center rounded-full", discFill(desk))}><Icon icon={ICON[desk.role]} size={16} strokeWidth={2} /></span>}
       status={<span className={cn("flex items-center gap-1.5", inkOf(desk))}><Mark desk={desk} />{deskStatus(t, desk)}</span>}>
       <p className="text-body text-fg">{doing}</p>
+      {desk.as && <p className="m-0 text-body-sm text-fg-2">{t("net.doing.as", { old: t.actor(desk.as), now: deskRole(t, desk) })}</p>}
       {desk.state !== "unassigned" && (
         <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-md bg-tray p-3 text-body-sm">
           {rows.map(([k, v]) => <div key={k} className="contents"><dt className="text-fg-3">{k}</dt><dd className="m-0 text-fg">{v}</dd></div>)}
@@ -273,20 +280,37 @@ function DeskPanel({ desk, person, network, edges, now, cost, details, onSeeWork
                 </li>
               ))}
             </ul>
-          ) : <p className="m-0 text-body-sm text-fg-2">{details[desk.id]?.last ?? t("net.panel.none")}</p>}
+          ) : own?.last ? <p className="m-0 text-body-sm text-fg-2">{own.last}</p> : wait ?? <p className="m-0 text-body-sm text-fg-2">{t("net.panel.none")}</p>}
         </div>
       )}
       <div className="mt-auto grid gap-2">
         {decide && <Button onClick={() => onOpenDecision(desk.id)}>{t("net.panel.openDecision")}</Button>}
         {work && (
           <div className="grid gap-1">
-            <Button variant={decide ? "secondary" : "default"} onClick={() => onSeeWork(desk.id)}>{t("net.panel.seeWork")}<Icon icon={ArrowRightIcon} /></Button>
+            <Button variant={decide ? "secondary" : "default"} onClick={() => onSeeWork(desk.as ?? desk.id)}>{t("net.panel.seeWork")}<Icon icon={ArrowRightIcon} /></Button>
             <p className="m-0 text-center text-caption text-fg-3">{t("net.panel.seeWorkHint")}</p>
           </div>
         )}
       </div>
     </SidePanel>
   );
+}
+
+/** Whether the run's events are here: `cut`, a very long run's middle is not read; else still loading, or not loaded. */
+export type LogState = "ready" | "cut" | "loading" | "failed";
+/** What stands in for facts from the log while it is not here: that it loads, or that it did not, with the way to try again. */
+function LogWait({ state, onRetry }: { state: LogState; onRetry?: () => void }) {
+  const t = useT();
+  const shown = useDelayedFlag(state === "loading");
+  if (state === "failed") {
+    return (
+      <div className="grid justify-items-start gap-2">
+        <p role="alert" className="m-0 text-body-sm text-fg">{t("net.log.failed")}</p>
+        {onRetry && <Button variant="secondary" onClick={onRetry}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>}
+      </div>
+    );
+  }
+  return shown ? <p aria-busy="true" className="m-0 text-body-sm text-fg-2">{t("net.log.loading")}</p> : null;
 }
 
 /** The names of the people on the run, where the page knows them; without one the job name stands alone. */
@@ -299,18 +323,19 @@ export interface NetworkPeople { owner?: string | null; approver?: string | null
  * adding one. The marks' legend is behind the surrounding Panel's legend button (`networkLegend`, PRD 0.57), and the
  * "Now" sentence is the page header's: neither is drawn here (rulings of 23 Dec 2026).
  */
-export function NetworkView({ network, now, cost, details = {}, people = {}, log = [], initial, onSeeWork, onOpenDecision }: {
+export function NetworkView({ network, now, cost, details = {}, people = {}, log = [], logState = "ready", onRetryLog, initial, onSeeWork, onOpenDecision }: {
   network: Network; now: string; cost: { spentUsd: number; capUsd: number };
   details?: Readonly<Record<string, DeskDetail>>; people?: NetworkPeople;
   /** The run's log: what each line carried is read from it. */
-  log?: readonly RunEvent[];
+  log?: readonly RunEvent[]; logState?: LogState; onRetryLog?: () => void;
   initial?: string; onSeeWork: (id: string) => void;
   /** Opens the decision card (the gate, or the parked run's page); without it the panel offers no decision button. */
   onOpenDecision?: (id: string) => void;
 }) {
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
-  const size = useSize(box), still = usePrefersReducedMotion();
+  const size = useSize(box), reduced = usePrefersReducedMotion(), still = reduced || !!network.still;
+  const wait = logState === "loading" || logState === "failed" ? <LogWait state={logState} onRetry={onRetryLog} /> : null;
   const edges = edgesOf(network), places = placesOf(network, size);
   const all = network.columns.flat(), step = size.w / Math.max(1, network.columns.length);
   // A desk's id or a line's (`edgeId`): one choice, one panel.
@@ -327,16 +352,16 @@ export function NetworkView({ network, now, cost, details = {}, people = {}, log
     <section aria-label={t("net.label")} className="flex min-w-0 items-stretch gap-4">
       <div className="flex min-w-0 flex-1 rounded-lg border border-line bg-card p-4">
         <div ref={box} className="relative min-h-110 min-w-0 flex-1">
-          {all.map((d) => <DeskButton key={d.id} desk={d} person={personOf(d)} place={places.get(d.id)!} width={step} selected={d.id === selected} onSelect={setSelected} />)}
+          {all.map((d) => <DeskButton key={d.id} desk={d} person={personOf(d)} place={places.get(d.id)!} width={step} selected={d.id === selected} still={still} onSelect={setSelected} />)}
           <svg role="group" aria-label={t("net.lines")} className="pointer-events-none absolute inset-0 size-full overflow-visible">
-            {edges.map((e) => <Line key={edgeId(e)} edge={e} d={linePath(places.get(e.from)!, places.get(e.to)!, step)} selected={edgeId(e) === selected} still={still} onSelect={setSelected} />)}
+            {edges.map((e) => <Line key={edgeId(e)} edge={e} d={pathOf(network, places, e, step)} selected={edgeId(e) === selected} still={still} onSelect={setSelected} />)}
           </svg>
         </div>
       </div>
       {(desk ?? line) && (
         <div className="w-72 shrink-0">
-          {desk ? <DeskPanel desk={desk} person={personOf(desk)} network={network} edges={edges} now={now} cost={cost} details={details} onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} onClose={close} />
-            : line && <LinePanel edge={line} log={log} onClose={close} />}
+          {desk ? <DeskPanel desk={desk} person={personOf(desk)} network={network} edges={edges} now={now} cost={cost} details={details} wait={wait} onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} onClose={close} />
+            : line && <LinePanel edge={line} log={log} ended={!!network.ended} cut={logState === "cut"} wait={wait} onClose={close} />}
         </div>
       )}
     </section>

@@ -1,4 +1,4 @@
-import type { Desk, Network } from "./network";
+import type { Desk, Edge, Network } from "./network";
 
 /**
  * Where the network drawing puts its circles and lines (PRD §12.10.1, decision 22): even columns across the box, every
@@ -34,4 +34,16 @@ export function linePath(a: Place, b: Place, step: number): string {
   const x1 = s.x + (dx / d) * s.r, y1 = s.y + (dy / d) * s.r, x2 = b.x - (dx / d) * b.r, y2 = b.y - (dy / d) * b.r, m = n1((x1 + x2) / 2);
   const curve = `C ${m} ${n1(y1)} ${m} ${n1(y2)} ${n1(x2)} ${n1(y2)}`;
   return over ? `M ${n1(a.x + a.r)} ${n1(a.y)} L ${n1(s.x)} ${n1(s.y)} ${curve}` : `M ${n1(x1)} ${n1(y1)} ${curve}`;
+}
+
+/**
+ * A line's path in the drawing. One that passes a circle at its own height (the light path, Product Owner straight to
+ * Software Engineer past an empty UI/UX Designer) rises just over it, so no line seems to go through someone off the run.
+ */
+export function pathOf(n: Network, places: ReadonlyMap<string, Place>, e: Pick<Edge, "from" | "to">, step: number): string {
+  const a = places.get(e.from)!, b = places.get(e.to)!;
+  const met = n.columns.flat().map((d) => places.get(d.id)!).find((p) => p.x > a.x + step / 2 && p.x < b.x - step / 2 && Math.abs(p.y - a.y) < p.r && Math.abs(p.y - b.y) < p.r);
+  if (!met) return linePath(a, b, step);
+  const top = n1(met.y - met.r - 8), l = n1(met.x - step * 0.6), half = n1(step * 0.3), r = n1(b.x - b.r), m = n1((met.x + r) / 2);
+  return `M ${n1(a.x + a.r)} ${n1(a.y)} L ${l} ${n1(a.y)} C ${n1(l + half)} ${n1(a.y)} ${n1(met.x - half)} ${top} ${n1(met.x)} ${top} C ${m} ${top} ${m} ${n1(b.y)} ${r} ${n1(b.y)}`;
 }

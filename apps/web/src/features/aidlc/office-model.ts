@@ -50,7 +50,7 @@ export function officeOf(steps: readonly Step[], network: Network, o: { applying
   const gathered = GATHERED.includes(stage);
   const waiting = (id: string) => desk(id)?.state === "waiting";
   const chair: OfficeScene["chair"] = decided ? null : stage === "g1" ? "owner" : stage === "g2" ? "approver"
-    : stage === "parked" ? (waiting("approver") ? "approver" : "owner") : null;
+    : stage === "parked" ? (waiting("approver") ? "approver" : "owner") : waiting("owner") ? "owner" : waiting("approver") ? "approver" : null;
 
   const who = {} as OfficeScene["who"];
   for (const id of OFFICE_WHO) {
@@ -64,11 +64,11 @@ export function officeOf(steps: readonly Step[], network: Network, o: { applying
     const working = d?.state === "working";
     if (id === "builder" && stage === "ci") { who[id] = { place: "console", doing: "work" }; continue; }
     if (gathered && onRun) { who[id] = { place: "table", doing: working ? "work" : "wait" }; continue; }
-    who[id] = { place: "desk", doing: working ? "work" : "idle" };
+    who[id] = { place: "desk", doing: working ? "work" : d?.state === "asking" ? "wait" : "idle" };
   }
 
   const ciStep = steps.find((s) => s.key === "ci")?.state;
-  const ci: OfficeScene["ci"] = stage === "ci" ? "run" : desk("ci")?.sentBack ? "fail" : ciStep === "done" ? "pass" : "off";
+  const ci: OfficeScene["ci"] = stage === "ci" ? "run" : desk("ci")?.sentBack && !desk("ci")!.sentBack!.by ? "fail" : ciStep === "done" ? "pass" : "off";
   return { stage, light, who, chair, table: chair ? "turn" : gathered ? "lit" : "dim", ci, live: stage === "done", builderLabel: o.builderLabel ?? null };
 }
 

@@ -4,8 +4,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { Limit, Step, StepKey } from "@starterkit/shared/aidlc/run";
-import { networkOf } from "../network";
+import { intakeDone, newRun, planReady, systemStop, triaged, type RunState } from "@starterkit/shared/aidlc/run";
+import { networkOf, networkOfRun } from "../network";
 import { NetworkView } from "./network-view";
+import type { ComponentProps } from "react";
 import { inApp } from "./render.test-util";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -19,10 +21,10 @@ const LOG = [{ seq: 4, at: Date.now() - 6 * 60_000, actor: "Orchestrator", kind:
 
 let root: Root | null = null;
 afterEach(async () => { await act(async () => root?.unmount()); root = null; document.body.innerHTML = ""; });
-async function mount() {
+async function mount(o: Partial<ComponentProps<typeof NetworkView>> = {}) {
   const host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
-  await act(async () => root!.render(inApp(h(NetworkView, { network: networkOf(steps, L), now: "", cost: { spentUsd: 0, capUsd: 1 }, log: LOG, onSeeWork: () => {} }))));
+  await act(async () => root!.render(inApp(h(NetworkView, { network: networkOf(steps, L), now: "", cost: { spentUsd: 0, capUsd: 1 }, log: LOG, onSeeWork: () => {}, ...o }))));
 }
 const line = (id: string) => [...document.querySelectorAll<SVGGElement>("[data-edge]")].find((x) => x.getAttribute("data-edge") === id)!;
 const panel = () => document.querySelector("[data-slot=net-panel]")?.textContent ?? "";
@@ -57,6 +59,9 @@ describe("network lines", () => {
       await act(async () => line(id).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
       expect(line(id).getAttribute("aria-pressed")).toBe("true");
     }
+    // The work is past this line: nothing more will come, so no "yet".
+    expect(panel()).toContain("This run's log did not record the file handed over here.");
+    await act(async () => line("qa>approver").dispatchEvent(new MouseEvent("click", { bubbles: true })));
     expect(panel()).toContain("The log has no handoff on this line yet.");
   });
 
@@ -66,5 +71,76 @@ describe("network lines", () => {
     await act(async () => { document.querySelector<HTMLButtonElement>("[aria-label=\"Close the handoff's details\"]")!.click(); await new Promise((r) => setTimeout(r, 50)); });
     expect(panel()).toBe("");
     expect(document.activeElement).toBe(line("ci>qa"));
+  });
+});
+
+const click = (id: string) => act(async () => { line(id).dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+const M = { cost: 0, ms: 1 };
+const run = (roles?: Parameters<typeof newRun>[0]["roles"]): RunState => triaged(intakeDone(newRun({ id: 5, title: "Add a filter", text: "New", requester: "rina", at: 0, roles }), 1), 2);
+
+describe("what a line says when the log is not here, or lacks it", () => {
+  it("not loaded: no fact about the line, but that it failed, with the way to try again", async () => {
+    let tries = 0;
+    await mount({ log: [], logState: "failed", onRetryLog: () => { tries++; } });
+    await click("planner>builder");
+    expect(panel()).toContain("Couldn't load this run's events");
+    expect(panel()).not.toMatch(/did not record|no handoff/);
+    await act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Try again")!.click());
+    expect(tries).toBe(1);
+  });
+  it("loading: it says so, and neither the line nor the desk says there is nothing", async () => {
+    await mount({ log: [], logState: "loading" });
+    expect(panel()).not.toContain("Nothing yet.");
+    await click("planner>builder");
+    await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
+    expect(document.querySelector("[aria-busy=true]")?.textContent).toBe("Loading this run's events.");
+    expect(panel()).not.toMatch(/did not record|no handoff/);
+  });
+  it("a run longer than the page reads says that", async () => {
+    await mount({ log: [], logState: "cut" });
+    await click("planner>builder");
+    expect(panel()).toContain("more events than this page reads");
+  });
+  it("an ended run never says yet", async () => {
+    await mount({ log: [], network: networkOf(steps, L, { ended: true }) });
+    await click("qa>approver");
+    expect(panel()).toContain("This run ended before anything was handed over here.");
+    await click("planner>builder");
+    expect(panel()).toContain("did not record");
+    expect(panel()).not.toMatch(/\byet\b/);
+  });
+});
+
+describe("motion", () => {
+  const moves = () => document.querySelectorAll("animate, animateMotion").length;
+  const real = window.matchMedia;
+  afterEach(() => { window.matchMedia = real; });
+  it("a handoff under way moves; reduced motion draws the same line still", async () => {
+    await mount();
+    expect(moves()).toBeGreaterThan(0);
+    await act(async () => root!.unmount());
+    window.matchMedia = ((q: string) => ({ matches: q.includes("reduce"), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })) as unknown as typeof window.matchMedia;
+    await mount();
+    expect(moves()).toBe(0);
+    expect(line("ci>qa").getAttribute("data-state")).toBe("active");
+    // What CSS animates it stops itself, by the reduced-motion variant.
+    for (const x of document.querySelectorAll("[class*=animate-]")) expect(x.getAttribute("class")).not.toMatch(/(^|\s)animate-/);
+  });
+  it("a parked run moves nothing, the person it waits on included", async () => {
+    await mount({ network: networkOfRun(systemStop(planReady(run(), 3, M), "killSwitch", "On.", 4), { mine: true }) });
+    expect(document.querySelector('[data-desk="approver"]')!.getAttribute("data-state")).toBe("waiting");
+    expect(moves()).toBe(0);
+    expect(document.querySelectorAll("[data-desk] [class*=animate-]")).toHaveLength(0);
+  });
+});
+
+describe("an old run's retired role", () => {
+  it("the panel names it, and See the work opens its own work", async () => {
+    const seen: string[] = [];
+    await mount({ network: networkOfRun(run(["BusinessAnalyst"])), onSeeWork: (id) => seen.push(id) });
+    expect(panel()).toContain("Business Analyst: working");
+    expect(panel()).toContain("a role that no longer exists. The System Analyst does that job today.");
+    await act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent?.startsWith("See the work"))!.click());
+    expect(seen).toEqual(["BusinessAnalyst"]);
   });
 });
