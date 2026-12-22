@@ -42,6 +42,16 @@ const DAY = 86_400_000;
 export const costBetween = (r: Pick<RunState, "log">, from: number, to: number): number =>
   r.log.reduce((n, e) => n + (e.at >= from && e.at < to ? e.cost ?? 0 : 0), 0);
 
+/** Spend per actor between two moments (`from` included, `to` excluded), most first; an actor with no cost is left out. */
+export function costByActor(runs: readonly Pick<RunState, "log">[], from: number, to: number): { actor: string; usd: number }[] {
+  const by = new Map<string, number>();
+  for (const r of runs) for (const e of r.log) if (e.cost && e.at >= from && e.at < to) by.set(e.actor, (by.get(e.actor) ?? 0) + e.cost);
+  return [...by].map(([actor, usd]) => ({ actor, usd: cents(usd) })).filter((x) => x.usd > 0).sort((a, b) => b.usd - a.usd || a.actor.localeCompare(b.actor));
+}
+
+/** The actor a whole run spent most on ("Most spent on"); null when nothing was spent. */
+export const mostSpentOn = (r: Pick<RunState, "log">): string | null => costByActor([r], -Infinity, Infinity)[0]?.actor ?? null;
+
 /**
  * Whether a step's cost was lost between two moments: the engine logs "Step interrupted, cost unknown" when it was
  * (`run.ts`, the title `metrics.ts` reads), so a sum over that time is a lower bound. The entry's time is when the engine

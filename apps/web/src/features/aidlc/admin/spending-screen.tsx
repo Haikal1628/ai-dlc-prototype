@@ -24,7 +24,7 @@ import { useT } from "../i18n/lang";
 import { usdText } from "../run-page";
 import { ExportCsv } from "./export-csv";
 import { InsightsFailed, InsightsFrame, useGoneProject, useInsightsUrl } from "./insights-frame";
-import { type SpendCard, spendCards } from "./spending-model";
+import { agentName, agentParts, type SpendCard, spendCards } from "./spending-model";
 import { useAdminSpending } from "./use-admin-insights";
 
 /** /aidlc/admin/costs: the header, the filters, four cards, the two charts and the Cost per request table. */
@@ -55,8 +55,9 @@ export function spendColumns(t: T): Column<AdminSpendRequestDto>[] {
       <span className="whitespace-nowrap tabular-nums text-body-sm text-fg">{r.costLowerBound ? t("admin.spend.atLeast", { usd: usdText(r.costUsd) }) : usdText(r.costUsd)}</span>
     ) },
     { key: "tries", header: t("admin.spend.col.tries"), mobile: "meta", cell: (r) => <span className="whitespace-nowrap tabular-nums text-body-sm text-fg">{r.tries === 1 ? t("admin.spend.tryOne") : t("admin.spend.tries", { n: String(r.tries) })}</span> },
-    // Engine gap H6: the cost of each step is not reported yet, so the costliest step can't be named.
-    { key: "most", header: t("admin.spend.col.most"), mobile: "hidden", cell: () => <span className="whitespace-nowrap text-body-sm text-fg-3">{t("admin.dash")}</span> },
+    { key: "most", header: t("admin.spend.col.most"), mobile: "hidden", cell: (r) => (
+      <span className={`whitespace-nowrap text-body-sm ${r.most ? "text-fg" : "text-fg-3"}`}>{r.most ? agentName(t, r.most) : t("admin.spend.mostNone")}</span>
+    ) },
     { key: "updatedAt", header: t("admin.spend.col.updated"), sortable: true, defaultHidden: true, mobile: "hidden", cell: (r) => <span className="whitespace-nowrap text-body-sm text-fg-2">{formatDate(Date.parse(r.updatedAt))}</span> },
     { key: "view", header: t("admin.view"), headerCell: <span className="sr-only">{t("admin.view")}</span>, mobile: "hidden", hideable: false, align: "right", cell: (r) => (
       <Link href={runHref(r.id)} aria-label={t("admin.open", { name: `#${r.number} ${r.title}` })} className="inline-flex items-center gap-1 text-body-sm font-medium text-fg hover:underline">
@@ -113,8 +114,9 @@ export function AdminSpendingScreen() {
                 <BarChart label={t("admin.spend.perDay")} format={usdText} hideLegend categories={d.days.map((x) => formatDate(Date.parse(x.day)))} series={perDay} />
               ) : <EmptyState icon={ColumnChartIcon} title={t("admin.spend.noSpend")} description={t("admin.spend.noSpendText")} />}
             </Panel>
-            <BreakdownCard className="xl:col-span-5" title={t("admin.spend.where")} parts={[]} otherLabel={t("admin.spend.other")} state="empty" format={usdText}
-              icon={InfoIcon} empty={{ title: t("admin.spend.whereEmpty"), description: t("admin.spend.whereEmptyText") }} />
+            <BreakdownCard className="xl:col-span-5" title={t("admin.spend.where")} parts={agentParts(t, d)} otherLabel={t("admin.spend.other")} format={usdText}
+              icon={InfoIcon} empty={{ title: t("admin.spend.whereEmpty"), description: t("admin.spend.whereEmptyText") }}
+              footnote={d.costLowerBound ? t("admin.q.cvd.lowerBound") : undefined} />
           </div>
           <FilterSurface>
             {list.staleError && <StaleNotice q={list.query} />}
