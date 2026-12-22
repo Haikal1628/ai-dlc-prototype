@@ -101,7 +101,7 @@ describe("PageHeader title aside (curated bar, PRD 0.55)", () => {
   it("shows the shell's aside beside the title when the page names no status; a page's own status wins", async () => {
     const { TitleAsideProvider } = await import("./title-aside");
     const render = (status?: string) => renderToStaticMarkup(h(TooltipProvider, null,
-      h(TitleAsideProvider, { value: h("span", { "data-slot": "mode" }, "Practice"), children: h(PageHeader, { title: "Home", status }) })));
+      h(TitleAsideProvider, { value: h("span", { "data-slot": "mode" }, "Recorded"), children: h(PageHeader, { title: "Home", status }) })));
     const row = (out: string) => out.match(/data-slot="page-title-row"[\s\S]*?<\/div>/)?.[0] ?? "";
     expect(row(render())).toContain('data-slot="mode"');
     expect(row(render("Live"))).toContain("Live");

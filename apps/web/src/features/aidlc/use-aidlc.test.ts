@@ -23,7 +23,7 @@ const hooks = await import("./use-aidlc");
 const S = "0190a0b0-0000-7000-8000-000000000001", R = "0190a0b0-0000-7000-8000-000000000002", P = "0190a0b0-0000-7000-8000-000000000003";
 const parked = Object.fromEntries(lineCases())["parked ciLimit one left"]!;
 const DETAIL: AidlcRunDetailDto = {
-  id: R, number: 7, title: "Export monthly report to CSV", requester: "Rina", stage: "parked", source: "simulation", seq: 12,
+  id: R, number: 7, title: "Export monthly report to CSV", requester: "Rina", stage: "parked", source: "live", seq: 12,
   createdAt: "2026-12-17T01:00:00.000Z", updatedAt: "2026-12-17T02:00:00.000Z", recorded: null,
   path: "full", risk: "Medium", status: "parked", waitingOn: "Approver", limits: { ci: { used: 1, max: 2 }, rework: { used: 0, max: 2 }, replan: { used: 0, max: 1 } }, run: parked as unknown as Record<string, unknown>,
   viewer: { roles: ["Approver"], blocked: { g1: { code: "notAt", d: "g1" }, g2: { code: "notAt", d: "g2" }, g3: { code: "notAt", d: "g3" }, rollback: { code: "notAt", d: "rollback" }, answer: { code: "notAt", d: "answer" }, parked: null, release: null }, moveFull: false },
