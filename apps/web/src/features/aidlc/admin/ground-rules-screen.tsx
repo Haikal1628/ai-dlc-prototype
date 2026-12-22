@@ -170,7 +170,7 @@ function RulesForm({ d: latest, reload }: { d: AdminPolicyDto; reload: () => Pro
           <Button type="button" variant="ghost" disabled={busy || !pending} onClick={() => { f.reset(rulesOf(d)); setAreas(d.extraAreas.map((a) => ({ name: a.name, paths: [...a.paths] }))); setError(null); }}>
             {t("admin.rules.discard")}
           </Button>
-          <Button type="submit" pending={busy} disabled={!pending}>{t("admin.rules.save")}</Button>
+          <Button type="submit" pending={busy} aria-disabled={!pending || undefined} className={pending ? undefined : "opacity-40"}>{t("admin.rules.save")}</Button>
         </div>
       </Panel>
       {guard.leaving && (
