@@ -97,7 +97,8 @@ export function createProject(ctx: Ctx, b: CreateAidlcProjectBody) {
   if ("problem" in repo) throw new ApiError("bad_request", repo.problem);
   return inSpace(ctx, async (tx) => {
     const actor = await manager(tx, ctx);
-    const made = await tx.insert(p).values({ id: Bun.randomUUIDv7(), spaceId: ctx.space!.id, ...b }).returning().catch((e: unknown) => {
+    // Decision 34 (Alvien, 22 Dec 2026): every project made here runs live (Claude Code); only the demo seed makes simulated ones.
+    const made = await tx.insert(p).values({ id: Bun.randomUUIDv7(), spaceId: ctx.space!.id, ...b, live: true }).returning().catch((e: unknown) => {
       if (isUniqueViolation(e)) throw new ApiError("duplicate", "This space already has an AI-DLC project.");
       throw e;
     });

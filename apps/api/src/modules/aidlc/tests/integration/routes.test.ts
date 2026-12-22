@@ -46,7 +46,8 @@ describe("project", () => {
     expect([missing.status, (await json(missing)).error.message]).toEqual([400, "No folder named no-such-repo in the repositories root."]);
     const made = await create();
     expect(made.status).toBe(201);
-    expect(await made.json()).toMatchObject({ name: "Tasks app", repoPath: REPO, live: false, killed: null });
+    // Decision 34 (Alvien, 22 Dec 2026): every project runs live; Practice is gone from the web.
+    expect(await made.json()).toMatchObject({ name: "Tasks app", repoPath: REPO, live: true, killed: null });
     expect((await create()).status).toBe(409);
     expect(await actions("aidlc.project_create")).toBe(1);
     expect(await (await call("GET", `${f.base}/project`, { token: f.token.obi })).json()).toMatchObject({ name: "Tasks app" });
