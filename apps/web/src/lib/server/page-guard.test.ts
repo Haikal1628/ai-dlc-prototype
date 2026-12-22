@@ -87,18 +87,38 @@ describe("the starter modules while the deployment hides them (STARTER_MODULES u
   it("a starter module's page and every page below it is Page not found, whatever the permissions; its title names nothing", async () => {
     contextApi(ALL);
     await sealCookie(jar);
-    for (const p of ["/approvals", "/approvals?mine=1", "/projects/new", "/spaces", "/spaces/0199f0a0-0000-7000-8000-000000000009/members", "/workflows/rules", "/integrations/calls", "/permissions", "/audit/auth", "/ds/forms"]) {
+    for (const p of ["/approvals", "/approvals?mine=1", "/projects/new", "/spaces", "/spaces/0199f0a0-0000-7000-8000-000000000009/members", "/workflows/rules", "/integrations/calls", "/permissions", "/ds/forms"]) {
       path.value = p;
       await expect(requirePagePermission(null), p).rejects.toThrow("not-found");
       expect(await guardedTitle("Somewhere"), p).toEqual({ title: "Page not found" });
     }
   });
-  it("Users, Roles, Activity log, the account pages and AI-DLC stay", async () => {
+  it("Users, Roles, Activity log, the sign-in log, the account pages and AI-DLC stay", async () => {
     contextApi(ALL);
     await sealCookie(jar);
-    for (const p of ["/users", "/users/new", "/roles", "/audit/activity", "/me", "/me/security", "/aidlc", "/aidlc/projects", "/aidlc/help", "/aidlc/requests/0199f0a0-0000-7000-8000-000000000009"]) {
+    for (const p of ["/users", "/users/new", "/roles", "/audit/activity", "/audit/auth", "/me", "/me/security", "/aidlc", "/aidlc/projects", "/aidlc/help", "/aidlc/requests/0199f0a0-0000-7000-8000-000000000009"]) {
       path.value = p;
       await expect(requirePagePermission(null), p).resolves.toMatchObject({ csrf: TEST_CSRF });
+    }
+  });
+});
+
+describe("the sign-in log (Q38): the Sign-ins segment of App activity, in either deployment", () => {
+  const at = async (starter: boolean) => {
+    vi.resetModules();
+    process.env.STARTER_MODULES = starter ? "true" : "";
+    try { return await import("./page-guard"); } finally { delete process.env.STARTER_MODULES; }
+  };
+  it("opens with audit.view and is Page not found without it, whether the starter modules show or not", async () => {
+    for (const starter of [false, true]) {
+      const guard = await at(starter);
+      path.value = "/audit/auth";
+      contextApi(["audit.view"]);
+      await sealCookie(jar);
+      await expect(guard.requirePagePermission("audit.view"), `starter ${starter}`).resolves.toMatchObject({ csrf: TEST_CSRF });
+      contextApi(["user.view"]);
+      await expect(guard.requirePagePermission("audit.view"), `starter ${starter}`).rejects.toThrow("not-found");
+      expect(await guard.guardedTitle("Sign-in log"), `starter ${starter}`).toEqual({ title: "Page not found" });
     }
   });
 });
