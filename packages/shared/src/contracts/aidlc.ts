@@ -53,7 +53,7 @@ export const UpdateAidlcProjectBody = z.strictObject({
 });
 export type UpdateAidlcProjectBody = z.infer<typeof UpdateAidlcProjectBody>;
 
-/** Turn the project's kill switch on (no agent step runs, no run starts) or off; a reason both ways. */
+/** Turn the project's kill switch on (no agent step runs; new requests wait and start once it is off) or off; a reason both ways. */
 export const KillSwitchBody = z.strictObject({ on: z.boolean(), reason: z.string().trim().min(1).max(500) });
 export type KillSwitchBody = z.infer<typeof KillSwitchBody>;
 /**
@@ -134,6 +134,12 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
   production: z.object({ run: z.int(), sha: z.string().nullable() }).nullable().optional(),
 });
 export type AidlcRunDetailDto = z.infer<typeof AidlcRunDetailDto>;
+/**
+ * The answer to a new request: the run, and whether it waits because AI is stopped, in this project ("project") or in
+ * every project ("org", said first when both are). It starts on its own, in the order requests came, once both are off.
+ */
+export const SubmitAidlcRunAnswer = AidlcRunDetailDto.extend({ aiStopped: z.enum(["project", "org"]).nullable() });
+export type SubmitAidlcRunAnswer = z.infer<typeof SubmitAidlcRunAnswer>;
 /** The caller's side of a run (`AidlcRunDetailDto.viewer`). */
 export type AidlcRunViewerDto = AidlcRunDetailDto["viewer"];
 

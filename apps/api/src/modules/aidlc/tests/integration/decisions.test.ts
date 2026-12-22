@@ -88,10 +88,10 @@ describe("submit a request", () => {
     expect(list.items.map((x: { source: string }) => x.source)).toEqual(["simulation", "live"]);
   });
 
-  it("no run starts while the kill switch is on (409)", async () => {
+  it("while the kill switch is on a request is taken and waits (aiStopped project; stopped-queue.test.ts)", async () => {
     await db.update(aidlcProjects).set({ killedAt: new Date(), killReason: "Paused" }).where(eq(aidlcProjects.id, projectId));
     const r = await call("POST", `${f.base}/runs`, { token: f.token.rina, body: NEED });
-    expect([r.status, (await json(r)).error.message]).toEqual([409, "The kill switch is on: no run starts in this project until a Product Owner or the Admin turns it off."]);
+    expect([r.status, (await json(r)).aiStopped]).toEqual([201, "project"]);
   });
 });
 

@@ -99,6 +99,8 @@ describe("aidlc.advance", () => {
     ["killSwitch", "Kill switch is on", "The project's kill switch is on.", "Agents edited the wrong files."],
   ] as const)("%s: the run parks with the system cause, for the project Admin", async (cause, title, what, why) => {
     const id = await submit();
+    // The kill switch parks a run already started; one not started yet waits instead (stopped-queue.test.ts).
+    if (cause === "killSwitch") await advanceRun(db, job(id), { agents: () => stubAgents() });
     const set = cause === "repoMissing" ? { repoPath: `${DIR}/gone` } : cause === "liveOff" ? { live: true } : { killedAt: new Date(), killReason: "Agents edited the wrong files." };
     await db.update(aidlcProjects).set(set).where(eq(aidlcProjects.id, projectId));
     const before = await runRow(id);

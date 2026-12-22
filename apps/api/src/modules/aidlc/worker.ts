@@ -25,7 +25,7 @@ import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { spaces } from "../spaces";
 import { holdersOf, mayWorkIn, slaDue, type SlotRun, stepNeeds, wakeable, WHOLE_APP, working } from "./rules";
 import { conditionalAgents, engineSettings } from "./rules";
-import { APP_ROOT, orgKilled, reposRoot, setSlot, slotRuns, slotsOf } from "./service";
+import { APP_ROOT, orgKilled, reposRoot, setSlot, slotRuns, slotsOf, wakeWaiting } from "./service";
 import { PgRunStore } from "./store";
 import { partsHandlers } from "./parts";
 
@@ -80,9 +80,10 @@ export const deployHome = (projectId: string) => path.join(reposRoot() ?? path.j
 /** Where a project's runs work, one git worktree per run (kontrak-agent-0.79 section 4), kept between jobs beside the deploy folder. */
 export const workHome = (projectId: string) => path.join(deployHome(projectId), "work");
 
-export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite | typeof QUEUES.aidlcSla, JobHandler> => ({
+export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite | typeof QUEUES.aidlcSla | typeof QUEUES.aidlcStart, JobHandler> => ({
   [QUEUES.aidlcAdvance]: async (job) => { await advanceRun(on, job.data, {}, job.final ?? false, job.id); },
   [QUEUES.aidlcSla]: async () => { await slaSweep(on); },
+  [QUEUES.aidlcStart]: async () => { await startSweep(on); },
   ...partsHandlers(on),
 });
 
@@ -174,6 +175,7 @@ export async function stuckSweep(on: typeof db): Promise<string[]> {
 }
 
 const WAITS = "Another run of this project is working; this one waits its turn.";
+const WAITS_FOR_AI = "AI is stopped; this run starts once it is turned on again.";
 const WAITS_PART = "Another run of this part of the app is working; this one waits its turn.";
 const SLOT_BUSY = { agent: "Two agent steps are already running; this one tries again shortly.", ci: "Another project's checks are running; this one tries again shortly." };
 type Turn = Advanced & { retry?: boolean };
@@ -316,10 +318,12 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   // A deploy step under way is finished whatever the kill switch says (kontrak G3 section 3): a release or a rollback cut
   // off half done would leave production unknown. Only a readiness check not yet run waits.
   const underWay = isDeployEffect(applying) && !(applying.kind === "staging" && !applying.ready);
-  if (project.killedAt && !underWay) return stop("killSwitch", project.killReason || "The project's kill switch is on.");
+  // A run not started yet is not parked: it waits, and starts once both switches are off (`wakeWaiting`).
+  const notStarted = applying?.kind === "start";
+  if (project.killedAt && !underWay) return notStarted ? skip(WAITS_FOR_AI) : stop("killSwitch", project.killReason || "The project's kill switch is on.");
   // The organisation's kill switch (Q4) stops every project the same way, with the Admin's reason.
   const all = underWay ? null : await on.transaction((tx) => orgKilled(tx));
-  if (all) return stop("killSwitch", all.reason || "AI is stopped in every project.");
+  if (all) return notStarted ? skip(WAITS_FOR_AI) : stop("killSwitch", all.reason || "AI is stopped in every project.");
   const isLive = project.live || run.source === "live", liveOn = deps.live ?? aidlcLive();
   // Only an agent step needs the live switch (design ruling A after real runs 1 and 2): the effect of a person's decision
   // (an approved merge, a rebase, a lock, a deploy step) is work the engine applies before any agent, so it runs with the
@@ -364,3 +368,6 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   }
   return { stepped: true, more: out.more };
 }
+
+/** The minute's sweep (`aidlc.start`): the runs sent while AI was stopped start once both switches are off (`wakeWaiting`). */
+export const startSweep = (on: typeof db): Promise<string[]> => wakeWaiting(on);
