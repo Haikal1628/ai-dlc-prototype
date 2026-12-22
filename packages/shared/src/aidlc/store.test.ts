@@ -51,6 +51,12 @@ describe("logEvents: a record's new log entries as its next events (the engine a
 });
 
 describe("requestRecord and recordWith: how anything outside the engine writes a run (the API), so the engine adopts it", () => {
+  it("carries the project's conditional agents, so a run sent from the web calls them (the terminal's --roles)", async () => {
+    const { requestRecord } = await import("./store");
+    expect(requestRecord({ id: 4, title: "Add a guest book", text: "A page where visitors leave a note.", requester: "u-1", at: T, roles: ["Security", "Designer"] }).record.run.roles)
+      .toEqual(["Designer", "Security"]);
+    expect(requestRecord({ id: 5, title: "Add a guest book", text: "A page where visitors leave a note.", requester: "u-1", at: T }).record.run.roles).toBeUndefined();
+  });
   it("a new request: its branch still to create, its first events numbered from 1, counters matching", async () => {
     const { requestRecord } = await import("./store");
     const out = requestRecord({ id: 3, title: " Fix the label ", text: "The label reads wrong for every user.", requester: "u-1", at: T });

@@ -1,5 +1,5 @@
 import path from "node:path";
-import { DEFAULT_HIGH_RISK_PATHS, POLICY, type Policy } from "@starterkit/shared/aidlc/run";
+import { type ConditionalAgent, DEFAULT_HIGH_RISK_PATHS, POLICY, type Policy } from "@starterkit/shared/aidlc/run";
 import { WHOLE_APP } from "@starterkit/shared/aidlc/parts";
 import type { Stage } from "@starterkit/shared/aidlc/stages";
 
@@ -34,6 +34,54 @@ export function engineSettings(x: Settings): { policy: Policy; highRiskPaths: re
     policy: { ...POLICY, version: POLICY_VERSION, gateTimeoutMs: x.slaHours * 3_600_000, lightMaxFiles: x.lightMaxFiles ?? POLICY.lightMaxFiles, lightMaxLines: x.lightMaxLines ?? POLICY.lightMaxLines },
     highRiskPaths: x.highRiskPaths ?? undefined,
   };
+}
+
+/**
+ * A live run's agents and limits (owner, 22 Dec 2026, two layers). The engine's own per-role limits (LIMITS in the
+ * engine's claude.ts) are the usual cost and time: a step past them goes on and is reported. The safety that cuts a call
+ * off is the project's step_* columns, else SAFETY (5x the costliest role's dollars, 3x its turns and minutes; one value
+ * for every role, since the engine takes one); it only ever raises the engine's own. The hard run limit is the project's,
+ * else RUN_LIMIT_USD.
+ */
+export const SAFETY = { turns: 120, minutes: 60, usd: 15 } as const;
+export const RUN_LIMIT_USD = 20;
+interface AgentColumns { agentRoles: string[] | null; stepTurns: number | null; stepMinutes: number | null; stepUsdCents: number | null; runLimitCents: number | null }
+export type StepLimits = { turns: number; minutes: number; usd: number };
+export function agentSettings(x: AgentColumns): { roles: ConditionalAgent[]; safety: StepLimits; runLimitUsd: number } {
+  return {
+    // The database's check keeps the list to Architect, Designer and Security.
+    roles: (x.agentRoles ?? []) as ConditionalAgent[],
+    safety: { turns: x.stepTurns ?? SAFETY.turns, minutes: x.stepMinutes ?? SAFETY.minutes, usd: x.stepUsdCents == null ? SAFETY.usd : x.stepUsdCents / 100 },
+    runLimitUsd: x.runLimitCents == null ? RUN_LIMIT_USD : x.runLimitCents / 100,
+  };
+}
+
+const usd = (n: number) => `$${n.toFixed(2)}`;
+/**
+ * The hard run limit, before an agent step: why the run stops, or null when it may go on. It goes on only while what is
+ * left covers the next agent's usual cost, so the step's own dollar limit (which the engine never sets lower than that)
+ * fits in what is left.
+ */
+export function budgetStop(spentUsd: number, nextUsualUsd: number, limitUsd: number): string | null {
+  const left = limitUsd - spentUsd;
+  if (left + 1e-9 >= nextUsualUsd) return null;
+  return `This run has spent ${usd(spentUsd)} of its ${usd(limitUsd)} limit; the ${usd(Math.max(0, left))} left does not cover its next agent step (usually up to ${usd(nextUsualUsd)}). An Admin raises the limit or ends the run.`;
+}
+/** The limits of this step's agent calls: the safety, its dollars no more than what the run has left (whole cents, down). */
+export const stepLimits = (safety: StepLimits, spentUsd: number, limitUsd: number): StepLimits =>
+  ({ ...safety, usd: Math.min(safety.usd, Math.floor((limitUsd - spentUsd) * 100) / 100) });
+
+/** A step that went past its role's usual cost or time (the engine's LIMITS): it went on, and is reported once per kind. */
+export interface OverUsual { actor: string; kind: "cost" | "time"; value: number; usual: number }
+export function overUsual(entries: readonly { actor: string; cost?: number; ms?: number }[], usualOf: (actor: string) => { usd: number; minutes: number } | null): OverUsual[] {
+  const out: OverUsual[] = [];
+  for (const e of entries) {
+    const u = usualOf(e.actor);
+    if (!u) continue;
+    if ((e.cost ?? 0) > u.usd + 1e-9) out.push({ actor: e.actor, kind: "cost", value: e.cost!, usual: u.usd });
+    if ((e.ms ?? 0) > u.minutes * 60_000) out.push({ actor: e.actor, kind: "time", value: e.ms!, usual: u.minutes * 60_000 });
+  }
+  return out;
 }
 
 /**

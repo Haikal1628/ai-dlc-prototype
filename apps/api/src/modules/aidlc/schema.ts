@@ -35,6 +35,20 @@ export const aidlcProjects = pgTable(
     highRiskPaths: text("high_risk_paths").array(),
     lightMaxFiles: integer("light_max_files"),
     lightMaxLines: integer("light_max_lines"),
+    /**
+     * The agents and limits of a live run (owner, 22 Dec 2026; the terminal's `--roles`, `--max-turns`, `--max-minutes`,
+     * `--max-step-usd`): the conditional agents a new run may call (null: none), and raised turn, minute and dollar
+     * limits of every agent call (null: the engine's own; they only raise it, `raisedLimits`).
+     */
+    agentRoles: text("agent_roles").array(),
+    stepTurns: integer("step_turns"),
+    stepMinutes: integer("step_minutes"),
+    stepUsdCents: integer("step_usd_cents"),
+    /**
+     * A run's hard cost limit in cents (null: none): the worker parks the run ("budget") before an agent step that could
+     * take it past this, the step's own dollar limit counted in full. `runCapCents` stays the warning (PRD 0.64).
+     */
+    runLimitCents: integer("run_limit_cents"),
     /** The kill switch: set, no agent step runs in this project. */
     killedAt: time("killed_at"),
     killedBy: uuid("killed_by"),
@@ -60,6 +74,8 @@ export const aidlcProjects = pgTable(
   (t) => [
     check("aidlc_projects_parts_write", sql`${t.partsWrite} in ('idle', 'pending', 'failed', 'written')`),
     check("aidlc_projects_parts_suggests", sql`${t.partsSuggests} between 0 and 5`),
+    check("aidlc_projects_agent_roles", sql`${t.agentRoles} <@ array['Architect', 'Designer', 'Security']::text[]`),
+    check("aidlc_projects_step_limits", sql`coalesce(${t.stepTurns}, 1) > 0 and coalesce(${t.stepMinutes}, 1) > 0 and coalesce(${t.stepUsdCents}, 1) > 0 and coalesce(${t.runLimitCents}, 1) > 0`),
     unique().on(t.spaceId),
     unique().on(t.spaceId, t.id),
     check("aidlc_projects_sla_hours", sql`${t.slaHours} between 1 and 720`),

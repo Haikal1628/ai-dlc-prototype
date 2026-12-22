@@ -88,3 +88,26 @@ export const notifyStepFailed = (tx: InTx, spaceId: string, key: string, p: z.in
 /** Once per run: the event key is the run, so a second send is the same notification. */
 export const notifyCostOverCap = (tx: InTx, spaceId: string, p: z.infer<typeof payload>) =>
   notify(tx, null, { type: "aidlc.run_cost_over_cap", eventKey: p.runId, subjectId: p.runId, spaceId, payload: p });
+
+/**
+ * A step went past its role's usual cost or time (owner, 22 Dec 2026: the per-role limits warn, they never cut a step
+ * short): it went on. Told to the project's Product Owners and the app's Admins, once per step and kind.
+ */
+const over = z.strictObject({ runId: z.uuid(), number: z.int(), title: z.string().max(200), agent: z.string().max(60), kind: z.enum(["cost", "time"]), value: z.number(), usual: z.number() });
+const minutes = (ms: number) => `${Math.round(ms / 60_000)} minutes`;
+aidlcNotifications.push({
+  type: "aidlc.step_over_usual", version: 1, module: "aidlc", category: "activity", email: false, schema: over,
+  audience: (...a) => aidlcNotifications[0]!.audience(...a),
+  visible: (...a) => aidlcNotifications[1]!.visible(...a),
+  render: (event) => {
+    const p = over.parse(event.payload);
+    const [was, usual] = p.kind === "cost" ? [usd(p.value), usd(p.usual)] : [minutes(p.value), minutes(p.usual)];
+    return {
+      title: p.kind === "cost" ? "A step went over its usual cost" : "A step went over its usual time",
+      body: `#${p.number} ${p.title}: the ${p.agent}'s step took ${was}, over its usual ${usual}. It went on.`,
+      href: `/aidlc/requests/${p.runId}`,
+    };
+  },
+});
+export const notifyStepOverUsual = (tx: InTx, spaceId: string, key: string, p: z.infer<typeof over>) =>
+  notify(tx, null, { type: "aidlc.step_over_usual", eventKey: `${p.runId}:${key}:${p.kind}`, subjectId: p.runId, spaceId, payload: p });

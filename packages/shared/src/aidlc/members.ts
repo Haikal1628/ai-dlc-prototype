@@ -76,7 +76,8 @@ export function viewerCode(p: Project, person: string, act: Act, r: RunState, at
   // G3 and a rollback (kontrak G3 section 2, read by PRD 0.78 and 1.09): the requester for their own request, a
   // Product Owner or an Admin for anyone's, no escalation needed. The requester takes the Owner seat, as at G1.
   if (act === "g3" || act === "rollback") {
-    if (person === r.requester || roles.includes("Owner")) return { person, role: "Owner" };
+    // PRD 1.18: without "Can approve own requests" a Member's release and rollback go to the PO or the Admin, as G1 and G2.
+    if (roles.includes("Owner") || (person === r.requester && memberOf(p, person)?.canApproveOwn !== false)) return { person, role: "Owner" };
     if (roles.includes("Admin")) return { person, role: "Admin" };
     return { code: "needsRole", act, role: "Owner", escalated: false };
   }

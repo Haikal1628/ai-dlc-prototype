@@ -8,7 +8,7 @@ import path from "node:path";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { roles, userRoles } from "../../../rbac";
 import { users } from "../../../users";
-import { decideG2, type RunState } from "@starterkit/shared/aidlc/run";
+import { decideG2, runCost, type RunState } from "@starterkit/shared/aidlc/run";
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { readPreviewSlot, writePreviewSlot } from "@starterkit/engine/src/deploy";
 import { Engine } from "@starterkit/engine/src/engine";
@@ -124,6 +124,49 @@ describe("aidlc.advance", () => {
     for (let i = 0; i < 40; i++) if (!(await advanceRun(db, job(id), { live: true, liveAgents: live })).more) break;
     expect((await runRow(id)).stage).toBe("verified");
     expect(made).toBeGreaterThan(0);
+  });
+
+  // The project's agents and limits (owner, 22 Dec 2026): what the terminal takes as --roles, --max-turns, --max-minutes
+  // and --max-step-usd, read by the worker from the project row.
+  it("a live run's agents are made with the project's raised limits", async () => {
+    await db.update(aidlcProjects).set({ live: true, stepTurns: 60, stepMinutes: 30, stepUsdCents: 300 }).where(eq(aidlcProjects.id, projectId));
+    const id = await submit(1, "live");
+    const seen: unknown[] = [];
+    const live = async (_dir: string, limits: unknown) => { seen.push(limits); return stubAgents({ cost: 0.01 }); };
+    for (let i = 0; i < 40; i++) if (!(await advanceRun(db, job(id), { live: true, liveAgents: live })).more) break;
+    expect(seen.length).toBeGreaterThan(0);
+    for (const l of seen) expect(l).toEqual({ turns: 60, minutes: 30, usd: 3 });
+  });
+
+  it("the hard run limit parks the run before an agent step that could pass it, for the Admin; the cap still only warns", async () => {
+    // A $4 limit: the first agent steps start ($0 + the Software Engineer's $3 fits), then a step that could pass it does not.
+    await db.update(aidlcProjects).set({ live: true, runLimitCents: 400 }).where(eq(aidlcProjects.id, projectId));
+    const id = await submit(1, "live");
+    for (let i = 0; i < 40; i++) if (!(await advanceRun(db, job(id), { live: true, liveAgents: async () => stubAgents({ cost: 1.5 }) })).more) break;
+    const row = await runRow(id);
+    const run = (row.record as { run: RunState }).run;
+    expect([row.stage, run.parkCause]).toEqual(["parked", "budget"]);
+    expect(await titles(id)).toContain("Cost limit reached");
+    expect(runCost(run)).toBeLessThanOrEqual(4);
+  });
+
+  it("the project's conditional agents reach a run sent from the web: the Security Engineer is called on a high-risk change", async () => {
+    // The Security Engineer is called when the change touches a high-risk path (PRD 4.5.1): here the stub's src/farewell.ts.
+    await db.update(aidlcProjects).set({ agentRoles: ["Security"], highRiskPaths: ["src/farewell.ts"] }).where(eq(aidlcProjects.id, projectId));
+    const sent = await call("POST", `${f.base}/runs`, { token: f.token.rina, body: LIGHT });
+    expect(sent.status).toBe(201);
+    const id = ((await sent.json()) as { id: string }).id;
+    expect(((await runRow(id)).record as { run: RunState }).run.roles).toEqual(["Security"]);
+    await drain(id);
+    // A full-path run waits at G1: its requester approves the plan, then build, CI and the Security Engineer run.
+    const at = (await runRow(id)).record as { run: RunState };
+    if (at.run.stage === "g1") {
+      const g1 = await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.rina, body: { gate: "g1", choice: "approve", reason: "", version: at.run.baselineVersion } });
+      expect(g1.status).toBe(200);
+      await drain(id);
+    }
+    const actors = (await db.select({ e: aidlcRunEvents.event }).from(aidlcRunEvents).where(eq(aidlcRunEvents.runId, id))).map((x) => (x.e as { actor: string }).actor);
+    expect(actors).toContain("Security");
   });
 
   it("live with the switch off: parks with liveOff, and the live agents are never made", async () => {
