@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AIDLC_SEARCH_MAX, AIDLC_SEARCH_MAX_Q, AIDLC_SEARCH_MIN_Q } from "../aidlc/search";
 import { BLOCK_CODES, STAGES } from "../aidlc/run";
-import { DEFAULT_SLA_HOURS, PATHS_MAX, PATH_MAX_LENGTH, SLA_RANGE } from "../aidlc/settings";
+import { DEFAULT_SLA_HOURS, PATHS_MAX, PATH_MAX_LENGTH, PROJECT_AGENTS, SLA_RANGE } from "../aidlc/settings";
 import { DECISION_KINDS, DECISION_TABS, REQUEST_STATUSES } from "../aidlc/lists";
 import { ListQuery, sortParam } from "./common";
 import { filterSelection } from "./filter-selection";
@@ -33,6 +33,8 @@ export const AidlcProjectDto = z.object({
   /** The project's own triage settings (null: the default below) and the org policy's values. */
   settings: z.object({ highRiskPaths: z.array(z.string()).nullable(), lightMaxFiles: z.int().nullable(), lightMaxLines: z.int().nullable() }),
   defaults: z.object({ policyVersion: z.string(), highRiskPaths: z.array(z.string()), lightMaxFiles: z.int(), lightMaxLines: z.int() }),
+  /** The agents the project's new runs call (`PROJECT_AGENTS`, in that order); none turned on: []. */
+  agentRoles: z.array(z.enum(PROJECT_AGENTS)),
   createdAt: z.string(),
 });
 export type AidlcProjectDto = z.infer<typeof AidlcProjectDto>;
@@ -46,6 +48,8 @@ export const UpdateAidlcProjectBody = z.strictObject({
   highRiskPaths: paths.nullable().optional(),
   lightMaxFiles: z.int().min(1).nullable().optional(),
   lightMaxLines: z.int().min(1).nullable().optional(),
+  /** The agents to turn on (the rest off), each once; stored in `PROJECT_AGENTS` order. */
+  agentRoles: z.array(z.enum(PROJECT_AGENTS)).refine((a) => new Set(a).size === a.length, "Each agent once.").optional(),
 });
 export type UpdateAidlcProjectBody = z.infer<typeof UpdateAidlcProjectBody>;
 

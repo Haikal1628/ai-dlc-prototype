@@ -27,7 +27,7 @@ import { fullSpaceAccess, isSpaceArchived, memberships, spaceAccessById, spaceAc
 import { users } from "../users";
 import { aidlcConfig } from "../../kernel/config";
 import { resolveRepo } from "./repos";
-import { conditionalAgents, engineSettings, laneOf, queuedAtOf, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, WHOLE_APP } from "./rules";
+import { conditionalAgents, engineSettings, laneOf, projectAgents, queuedAtOf, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, WHOLE_APP } from "./rules";
 import { recordDecision } from "./decisions";
 import { delegationsOf } from "./delegations";
 import { aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
@@ -54,6 +54,7 @@ async function dto(tx: InTx, x: Project): Promise<AidlcProjectDto> {
     killed: x.killedAt ? { at: iso(x.killedAt), by: x.killedBy, reason: x.killReason ?? "" } : null,
     notLive: projectGap((await people(tx, x.spaceId)).project),
     settings: { highRiskPaths: x.highRiskPaths, lightMaxFiles: x.lightMaxFiles, lightMaxLines: x.lightMaxLines }, defaults: SETTINGS_DEFAULTS,
+    agentRoles: projectAgents(conditionalAgents(x)),
     createdAt: iso(x.createdAt),
   };
 }
@@ -113,7 +114,9 @@ export function updateProject(ctx: Ctx, b: UpdateAidlcProjectBody) {
     const x = await projectRow(tx, ctx.space!.id, true);
     const now: Required<UpdateAidlcProjectBody> = {
       name: x.name, slaHours: x.slaHours, highRiskPaths: x.highRiskPaths, lightMaxFiles: x.lightMaxFiles, lightMaxLines: x.lightMaxLines,
+      agentRoles: projectAgents(conditionalAgents(x)),
     };
+    if (b.agentRoles) b = { ...b, agentRoles: projectAgents(b.agentRoles) };
     const keys = (Object.keys(b) as (keyof UpdateAidlcProjectBody)[]).filter((k) => b[k] !== undefined && JSON.stringify(b[k]) !== JSON.stringify(now[k]));
     if (!keys.length) return dto(tx, x);
     const before = Object.fromEntries(keys.map((k) => [k, now[k]])), after = Object.fromEntries(keys.map((k) => [k, b[k]]));

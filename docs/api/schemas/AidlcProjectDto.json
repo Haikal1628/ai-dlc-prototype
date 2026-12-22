@@ -172,6 +172,17 @@
       ],
       "additionalProperties": false
     },
+    "agentRoles": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "Architect",
+          "Designer",
+          "Security"
+        ]
+      }
+    },
     "createdAt": {
       "type": "string"
     }
@@ -186,6 +197,7 @@
     "notLive",
     "settings",
     "defaults",
+    "agentRoles",
     "createdAt"
   ],
   "additionalProperties": false

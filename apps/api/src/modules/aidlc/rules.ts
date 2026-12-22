@@ -2,6 +2,7 @@ import path from "node:path";
 import { type ConditionalAgent, DEFAULT_HIGH_RISK_PATHS, POLICY, type Policy } from "@starterkit/shared/aidlc/run";
 import { WHOLE_APP } from "@starterkit/shared/aidlc/parts";
 import type { Stage } from "@starterkit/shared/aidlc/stages";
+import { PROJECT_AGENTS, type ProjectAgent } from "@starterkit/shared/aidlc/settings";
 
 /**
  * Why a target repository path is refused, or null (DEC-066, AGENTS §1): the target lives outside this repository, so a
@@ -39,6 +40,8 @@ export function engineSettings(x: Settings): { policy: Policy; highRiskPaths: re
 /** The conditional agents a project's new runs may call (owner, 22 Dec 2026; the terminal's `--roles`). The database's
  * check keeps the list to Architect, Designer and Security. */
 export const conditionalAgents = (x: { agentRoles: string[] | null }): ConditionalAgent[] => (x.agentRoles ?? []) as ConditionalAgent[];
+/** A list of the project's agents in `PROJECT_AGENTS` order, so the same choice is stored and answered one way. */
+export const projectAgents = (a: readonly string[]): ProjectAgent[] => PROJECT_AGENTS.filter((x) => a.includes(x));
 
 /**
  * One run per part at a time (PRD 1.08, keputusan 14 changed; pesanan B3): each part of the app is a lane, where one run

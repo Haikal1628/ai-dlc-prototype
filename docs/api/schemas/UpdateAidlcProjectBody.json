@@ -52,6 +52,17 @@
           "type": "null"
         }
       ]
+    },
+    "agentRoles": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "Architect",
+          "Designer",
+          "Security"
+        ]
+      }
     }
   },
   "additionalProperties": false

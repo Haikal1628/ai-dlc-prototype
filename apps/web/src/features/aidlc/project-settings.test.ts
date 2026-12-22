@@ -6,7 +6,7 @@ import { settingsBody, settingsSchema, settingsValues } from "./project-settings
 
 const project = (over: Partial<AidlcProjectDto> = {}): AidlcProjectDto => ({
   id: "01a28217-1011-7507-86f1-57993128176c", name: "Tasks app", repoPath: "tasks-app", slaHours: 24, live: false,
-  killed: null, notLive: null,
+  killed: null, notLive: null, agentRoles: [],
   settings: { highRiskPaths: null, lightMaxFiles: null, lightMaxLines: null },
   defaults: { policyVersion: "1.0", highRiskPaths: ["src/payments/**"], lightMaxFiles: 3, lightMaxLines: 80 },
   createdAt: "2026-12-01T00:00:00Z", ...over,

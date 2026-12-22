@@ -86,6 +86,23 @@ describe("project", () => {
     }
   });
 
+  it("the project's agents (PRD 1.27, owner 22 Dec 2026): Architect, Designer and Security are off until the project Admin turns one on; recorded; kept in one order", async () => {
+    expect((await json(await create())).agentRoles).toEqual([]);
+    expect((await call("PATCH", `${f.base}/project`, { token: f.token.obi, body: { agentRoles: ["Security"] } })).status).toBe(403);
+    const on = await json(await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { agentRoles: ["Security", "Architect"] } }));
+    expect(on.agentRoles).toEqual(["Architect", "Security"]);
+    expect((await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { agentRoles: ["Architect", "Security"] } })).status).toBe(200);
+    const entries = await db.select().from(activity).where(eq(activity.action, "aidlc.project_update"));
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ before: { agentRoles: [] }, after: { agentRoles: ["Architect", "Security"] } });
+    const [row] = await db.select({ roles: aidlcProjects.agentRoles }).from(aidlcProjects);
+    expect(row!.roles).toEqual(["Architect", "Security"]);
+    expect((await json(await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { agentRoles: [] } }))).agentRoles).toEqual([]);
+    for (const bad of [{ agentRoles: ["Builder"] }, { agentRoles: ["BusinessAnalyst"] }, { agentRoles: ["Designer", "Designer"] }, { agentRoles: null }]) {
+      expect((await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: bad })).status, JSON.stringify(bad)).toBe(400);
+    }
+  });
+
   it("says why the project may not run, with the counts: at least one Owner (PRD 0.78: one Approver is enough)", async () => {
     await create();
     expect((await json(await call("GET", `${f.base}/project`, { token: f.token.obi }))).notLive).toBeNull();
