@@ -1759,7 +1759,7 @@ Urutan pengerjaan interface (dikerjakan agent Core, rencana rinci di `docs/super
 
 ## 18. Laporan pekerjaan mesin agent dan penggabungan (Haikal, 21 dan 22 Desember 2026)
 
-Dicatat Haikal (dengan bantuan Claude Code). Semua pekerjaan di bawah ada di cabang `feat/g3-contract`, yang dimulai dari `feat/aidlc-poc-scope` di `b149d01` (PRD 1.12) dan belum digabung ke sana. Status per butir pesanan tetap di [`handoff-mesin-agent.md`](handoff-mesin-agent.md); bagian ini merangkum apa yang dikerjakan, keputusan yang diambil saat mengerjakannya, dan apa yang belum.
+Dicatat Haikal (dengan bantuan Claude Code). Semua pekerjaan di bawah dikerjakan di cabang lokal `feat/g3-contract`, dimulai dari `b149d01` (PRD 1.12), lalu dimasukkan ke `feat/aidlc-poc-scope` pada 22 Desember 2026. Status per butir pesanan tetap di [`handoff-mesin-agent.md`](handoff-mesin-agent.md); bagian ini merangkum apa yang dikerjakan, keputusan yang diambil saat mengerjakannya, dan apa yang belum.
 
 ### 18.1 Penggabungan G3 dengan `feat/aidlc-poc-scope`
 
