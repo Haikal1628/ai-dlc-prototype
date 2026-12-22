@@ -49,8 +49,8 @@ export function stopLines(projects: readonly BarProject[], selected: string | nu
   return lines;
 }
 
-/** Highest first: who manages, who owns, who approves, who asks, who watches (PRD 4.3). */
-const RANK = ["Admin", "Owner", "Approver", "Requester", "Observer"] as const;
+/** Highest first: who manages, who owns, who approves, who works along (Member), who asks, who watches (PRD 4.3). */
+const RANK = ["Admin", "Owner", "Approver", "Member", "Requester", "Observer"] as const;
 
 /** The viewer's highest AI-DLC role across their projects; null when they hold none. */
 export function cardRole(projects: readonly BarProject[]): (typeof RANK)[number] | null {

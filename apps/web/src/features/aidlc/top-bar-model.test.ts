@@ -18,6 +18,9 @@ describe("the AI-DLC top bar (PRD 12.4 Bar atas)", () => {
     expect(cardRole([p(A, { roles: ["Approver"] }), p(B, { roles: ["Requester", "Owner"] })])).toBe("Owner");
     expect(cardRole([p(A, { roles: ["Observer"] }), p(B, { roles: ["Admin"] })])).toBe("Admin");
     expect(cardRole([p(A)])).toBeNull();
+    // A Member (PRD 4.3, Q17) is named, never "No role"; Product Owner in another project stands above it.
+    expect(cardRole([p(A, { roles: ["Member"] })])).toBe("Member");
+    expect(cardRole([p(A, { roles: ["Member"] }), p(B, { roles: ["Owner"] })])).toBe("Owner");
   });
 });
 
