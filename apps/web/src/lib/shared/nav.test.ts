@@ -65,10 +65,10 @@ describe("the starter modules (STARTER_MODULES): this product hides them", () =>
     const side = (perms: Parameters<typeof navFor>[0]) => sidebarSections(navFor(perms, false, true, true, true, false), false).map((s) => [s.label, s.items.map((i) => i.label)]);
     // The Admin group (Q9, PRD "Area admin"): Insights for the app's Admins, then Audit and People and access by their
     // permissions, each menu once a real page is behind it (Settings with Q12); Roles is a tab of People and access (Q13).
-    expect(side(EVERYTHING)).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Insights", "Audit", "People and access"]]]);
+    expect(side(EVERYTHING)).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Insights", "Audit", "People and access", "Settings"]]]);
     expect(side(new Set(PERMISSIONS))).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Audit", "People and access"]]]);
     expect(side(new Set(["role.view"]))).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]]]);
-    expect(side(new Set([APP_ADMIN_PAGE]))).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Insights", "Audit"]]]);
+    expect(side(new Set([APP_ADMIN_PAGE]))).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Insights", "Audit", "Settings"]]]);
     // Audit (Q11) is Run decisions for an app Admin; someone who reads only the activity log keeps it as their Audit, never both.
     const audit = (perms: Parameters<typeof navFor>[0]) => sidebarSections(navFor(perms, false, true, true, true, false), false).flatMap((s) => s.items).filter((i) => i.label === "Audit").map((i) => i.href);
     expect(audit(EVERYTHING)).toEqual(["/aidlc/admin/audit"]);

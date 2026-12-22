@@ -2,10 +2,10 @@
 
 import { useQuery } from "@tanstack/react-query";
 import type { DecisionWeeks } from "@starterkit/shared/aidlc/admin-decisions";
-import type { AdminDecisionDetailDto, AdminDecisionsDto, AdminResultsDto, AdminSpendingDto } from "@starterkit/shared/contracts/aidlc-admin";
+import type { AdminAgentsDto, AdminDecisionDetailDto, AdminDecisionsDto, AdminPolicyDto, AdminResultsDto, AdminSpendingDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
 import type { InsightsState } from "@/lib/shared/admin-insights-state";
-import { aidlcAdminDecision, aidlcAdminDecisions, aidlcAdminResults, aidlcAdminSpending } from "@/lib/shared/queries";
+import { aidlcAdminAgents, aidlcAdminDecision, aidlcAdminDecisions, aidlcAdminPolicy, aidlcAdminResults, aidlcAdminSpending } from "@/lib/shared/queries";
 
 /**
  * The Insights tabs (Q9 Results, Q10 Spending): a new choice keeps the last answer on screen under the busy line
@@ -21,3 +21,6 @@ export const useAdminDecision = (id: string) => {
   const { key, url } = aidlcAdminDecision(id);
   return useQuery({ queryKey: key, queryFn: () => api<AdminDecisionDetailDto>(url), retry: retryUnlessNotFound });
 };
+/** Settings (Q12, Q35, Q36): the organisation's ground rules now, and its AI helpers. */
+export const useAdminPolicy = () => useQuery(read<AdminPolicyDto>(aidlcAdminPolicy()));
+export const useAdminAgents = () => useQuery(read<AdminAgentsDto>(aidlcAdminAgents()));

@@ -60,6 +60,8 @@ describe("AI-DLC message catalogs", () => {
       "step.g3", "step.live", "title.live", "stage.live", "decision.bound.g3", "flow.live", "out.live",
       // Audit (Q11): a page name the catalog keeps, the Request column, and the quote marks around a reason.
       "admin.audit.title", "admin.audit.col.request", "admin.audit.quoted",
+      // Settings (Q36): the AI coding tool's product name and version.
+      "admin.tools.codingValue",
     ]);
     const same = (Object.keys(en) as (keyof typeof en)[]).filter((k) => en[k] === id[k]);
     expect(same.filter((k) => !SAME.has(k))).toEqual([]);

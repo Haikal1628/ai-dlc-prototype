@@ -358,6 +358,13 @@ export const ADMIN_DECISIONS: TableDef<AdminDecisionFilters> = {
   key: AIDLC_KEY[0], path: "/api/aidlc/admin/decisions", transient: ["decision", "weeks"],
   spec: { sorts: ["decidedAt"], defaultSort: "-decidedAt", search: ["q"], filters: { q: text(200), kind: multiChoice(), outcome: multiChoice(), personId: multiChoice() } },
 };
+/** Settings (Q12): the organisation's ground rules and its AI helpers. */
+export const aidlcAdminPolicy = () => ({ key: [...AIDLC_KEY, "admin", "policy"] as const, url: "/api/aidlc/admin/policy" });
+export const aidlcAdminAgents = () => ({ key: [...AIDLC_KEY, "admin", "agents"] as const, url: "/api/aidlc/admin/agents" });
+/** Settings / Kill switch history (Q12): every turn of the organisation's switch, newest first, searched in `q`. */
+export const ADMIN_KILL_HISTORY: TableDef<{ q: string }> = {
+  key: AIDLC_KEY[0], path: "/api/aidlc/admin/kill-history", spec: { sorts: ["at"], defaultSort: "-at", search: ["q"], filters: { q: text(200) } },
+};
 /** One decision, for the side panel. */
 export const aidlcAdminDecision = (id: string) => ({ key: [...AIDLC_KEY, "admin", "decision", id] as const, url: `/api/aidlc/admin/decisions/${encodeURIComponent(id)}` });
 export const aidlcRunPlace = (id: string) => ({ key: [...AIDLC_KEY, "place", id] as const, url: `/api/aidlc/runs/${encodeURIComponent(id)}` });

@@ -38,13 +38,10 @@ const ROW = "flex h-9 items-center justify-center gap-3 rounded-lg px-2.5 text-b
  */
 export function KillRow() {
   const t = useT();
-  const id = useId();
   const { q, projects, selected } = useBar();
   const kill = useAidlcKill();
   const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const field = useRef<HTMLInputElement>(null);
   const row = killRow(projects, selected, q.data?.orgKill);
   if (!row) return null;
   const spaces = (ids: readonly string[]) => ids.map((x) => projects.find((p) => p.id === x)!.spaceId);
@@ -88,29 +85,46 @@ export function KillRow() {
         <span className="hidden min-w-0 flex-1 truncate text-left xl:inline">{label}</span>
       </button>
       {open && (
-        <SlideWordsContext.Provider value={{
-          label: row.scope === "all" ? t(row.every ? "side.kill.slideAll" : "side.kill.slideMine") : t("side.kill.slideOne", { name }),
-          locked: !reason.trim(), ready: t("side.kill.slide"), sliding: t("side.kill.sliding"), lockedText: t("side.kill.reasonFirst"), pendingText: t("side.kill.stopping"),
-        }}>
-        <LazyConfirmActionDialog {...dialogWords(t)} open onOpenChange={(o) => { setOpen(o); if (!o) setReason(""); }} auditFields={false} reasons={[]} destructive
+        <StopAiDialog onClose={() => setOpen(false)} running={row.running} onStop={(why) => run(live, true, why)}
+          slideLabel={row.scope === "all" ? t(row.every ? "side.kill.slideAll" : "side.kill.slideMine") : t("side.kill.slideOne", { name })}
           title={row.scope === "all" ? t(row.every ? "side.kill.titleAll" : "side.kill.titleMine") : t("side.kill.titleOne", { name })}
-          description={t(row.scope === "all" ? "side.kill.descAll" : "side.kill.desc")}
-          impact={[row.running === 0 ? t("side.kill.impactNone") : row.running === 1 ? t("side.kill.impactOne") : t("side.kill.impact", { n: row.running })]}
-          actionLabel={t("side.kill.stop")} slide={KillSlide} slideNote={t("side.kill.keys")}
-          impactTone="down" cancelPill titleIcon={<Icon icon={StopAiIcon} className="size-5 shrink-0 text-down-mark" />}
-          extra={(
-            <Field id={`${id}-reason`} label={t("side.kill.reason")} required>
-              <Input ref={field} id={`${id}-reason`} value={reason} maxLength={500} autoComplete="off" onChange={(e) => setReason(e.target.value)} />
-            </Field>
-          )}
-          onConfirm={async () => {
-            if (!reason.trim()) { field.current?.focus(); throw new Error(t("side.kill.reasonNeeded")); }
-            await run(live, true, reason.trim());
-            setReason("");
-          }} />
-        </SlideWordsContext.Provider>
+          description={t(row.scope === "all" ? "side.kill.descAll" : "side.kill.desc")} />
       )}
     </>
+  );
+}
+
+/**
+ * The kill switch's confirmation (PRD 0.84, 0.91): the impact, a one-line reason everyone sees, and the slider as the only
+ * way to stop. The sidebar's row and the Settings kill switch card (Q12) open the same one.
+ */
+export function StopAiDialog({ title, description, slideLabel, running, onStop, onClose }: {
+  title: string; description: string; slideLabel: string; running: number; onStop: (reason: string) => Promise<void>; onClose: () => void;
+}) {
+  const t = useT();
+  const id = useId();
+  const [reason, setReason] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  return (
+    <SlideWordsContext.Provider value={{
+      label: slideLabel, locked: !reason.trim(), ready: t("side.kill.slide"), sliding: t("side.kill.sliding"), lockedText: t("side.kill.reasonFirst"), pendingText: t("side.kill.stopping"),
+    }}>
+      <LazyConfirmActionDialog {...dialogWords(t)} open onOpenChange={(o) => { if (!o) onClose(); }} auditFields={false} reasons={[]} destructive
+        title={title} description={description}
+        impact={[running === 0 ? t("side.kill.impactNone") : running === 1 ? t("side.kill.impactOne") : t("side.kill.impact", { n: running })]}
+        actionLabel={t("side.kill.stop")} slide={KillSlide} slideNote={t("side.kill.keys")}
+        impactTone="down" cancelPill titleIcon={<Icon icon={StopAiIcon} className="size-5 shrink-0 text-down-mark" />}
+        extra={(
+          <Field id={`${id}-reason`} label={t("side.kill.reason")} required>
+            <Input ref={field} id={`${id}-reason`} value={reason} maxLength={500} autoComplete="off" onChange={(e) => setReason(e.target.value)} />
+          </Field>
+        )}
+        onConfirm={async () => {
+          if (!reason.trim()) { field.current?.focus(); throw new Error(t("side.kill.reasonNeeded")); }
+          await onStop(reason.trim());
+          setReason("");
+        }} />
+    </SlideWordsContext.Provider>
   );
 }
 

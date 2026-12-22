@@ -1,0 +1,97 @@
+"use client";
+
+import Link from "next/link";
+import { type ReactNode, useState } from "react";
+import { Panel } from "@starterkit/ui/ds";
+import { cn } from "@starterkit/ui/lib/cn";
+import { formatTime } from "@starterkit/ui/lib/format";
+import { Button } from "@starterkit/ui/ui/button";
+import { Icon } from "@starterkit/ui/ui/icon";
+import { RefreshIcon, StopAiIcon } from "@starterkit/ui/ui/icons";
+import { toast } from "@starterkit/ui/ui/toast";
+import { PageHeader } from "@/components/shell/page-header";
+import { useT } from "../i18n/lang";
+import { StopAiDialog } from "../kill-row";
+import { useBar } from "../top-bar";
+import { useAidlcKill } from "../use-aidlc-kill";
+
+export type SettingsTab = "rules" | "agents" | "history";
+const TABS: readonly { tab: SettingsTab; href: string }[] = [
+  { tab: "rules", href: "/aidlc/admin/policy" }, { tab: "agents", href: "/aidlc/admin/agents" }, { tab: "history", href: "/aidlc/admin/kill-history" },
+];
+
+/**
+ * Settings' frame (Q12, PRD "Area admin", mockups ground-rules-results and settings-ai-helpers): the page header, the
+ * organisation's kill switch card on top of every tab, and the tabs. Practice data is gone with PRD 1.25 (decision 34);
+ * the kill switch's history is the third tab (PRD 0.84: the card stays "as the place for its history").
+ */
+export function SettingsFrame({ tab, children }: { tab: SettingsTab; children: ReactNode }) {
+  const t = useT();
+  return (
+    <div className="grid gap-section">
+      <PageHeader title={t("admin.settings.title")} />
+      <KillCard />
+      <nav aria-label={t("admin.settings.tabs")} className="flex gap-6 border-b border-line">
+        {TABS.map((x) => (
+          <Link key={x.tab} href={x.href} aria-current={x.tab === tab ? "page" : undefined}
+            className={x.tab === tab ? "-mb-px border-b-2 border-fg pb-2 text-body font-medium text-fg" : "-mb-px border-b-2 border-transparent pb-2 text-body text-fg-2 hover:text-fg"}>
+            {t(`admin.settings.tab.${x.tab}`)}
+          </Link>
+        ))}
+      </nav>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The organisation's kill switch (Q4, PRD 0.84 and 0.91): what it does now, and the one action. Stopping slides in the
+ * same dialog as the sidebar's row; turning AI back on runs at once (not destructive, AGENTS §7). Its state is the one the
+ * sidebar reads (Home's summary), so both always agree.
+ */
+function KillCard() {
+  const t = useT();
+  const { q, projects } = useBar();
+  const kill = useAidlcKill();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const org = q.data?.orgKill;
+  if (!org) return null;
+  const running = projects.reduce((n, p) => n + (p.running ?? 0), 0);
+  async function turn(on: boolean, reason: string) {
+    const r = await kill(null, { on, reason });
+    if (r.failed) throw new Error(t(on ? "side.kill.failed" : "admin.kill.onFailed", { n: projects.length, total: projects.length }));
+    toast.success(t(on ? "side.kill.done" : "side.kill.on"));
+  }
+  return (
+    <Panel>
+      <div data-slot="kill-card" className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <span aria-hidden="true" className={cn("size-2.5 shrink-0 rounded-full", org.on ? "bg-down-mark" : "bg-healthy-mark")} />
+        <div className="grid min-w-0 flex-1 gap-0.5">
+          <p role="status" className="m-0 text-body font-medium text-fg">{t(org.on ? "admin.kill.on" : "admin.kill.off")}</p>
+          <p className="m-0 text-body-sm text-fg-2">
+            {org.on && org.at
+              ? t(org.byName ? "side.kill.line" : "side.kill.lineSystem", { name: org.byName ?? "", time: formatTime(Date.parse(org.at)), reason: org.reason ?? "" })
+              : t("admin.kill.offText")}
+          </p>
+        </div>
+        {org.canChange && (org.on
+          ? (
+            <Button variant="secondary" pending={busy} onClick={async () => {
+              setBusy(true);
+              try { await turn(false, t("admin.kill.onReason")); }
+              catch (e) { toast.error(e instanceof Error ? e.message : t("admin.kill.onFailed")); }
+              finally { setBusy(false); }
+            }}>
+              <Icon icon={RefreshIcon} />{t("admin.kill.turnOn")}
+            </Button>
+          )
+          : <Button variant="destructive" onClick={() => setOpen(true)}><Icon icon={StopAiIcon} />{t("admin.kill.stop")}</Button>)}
+      </div>
+      {open && (
+        <StopAiDialog onClose={() => setOpen(false)} running={running} onStop={(why) => turn(true, why)}
+          title={t("side.kill.titleAll")} description={t("side.kill.descAll")} slideLabel={t("side.kill.slideAll")} />
+      )}
+    </Panel>
+  );
+}

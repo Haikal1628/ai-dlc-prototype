@@ -9,7 +9,7 @@ export const APP_ADMIN_PAGE = "appAdmin" as const;
 export type NavPerm = PermissionName | typeof APP_ADMIN_PAGE;
 import { canonicalSelection } from "@starterkit/shared/filter-selection";
 
-export type NavIcon = "insights" | "home" | "decisions" | "requests" | "help" | "dashboard" | "users" | "roles" | "permissions" | "activity" | "signin" | "ds" | "profile" | "projects" | "members" | "integrations" | "approvals" | "workflows" | "reports" | "mappings";
+export type NavIcon = "insights" | "home" | "decisions" | "requests" | "help" | "dashboard" | "users" | "roles" | "permissions" | "activity" | "signin" | "ds" | "profile" | "projects" | "members" | "integrations" | "approvals" | "workflows" | "reports" | "mappings" | "settings";
 export type NavGroup = "aidlc" | "main" | "space" | "access" | "configuration" | "audit" | "personal";
 /**
  * `shortcut` is "" for an item without one; `perm` null = every signed-in user. `children`, listed under the item in
@@ -68,6 +68,8 @@ export const NAV: readonly NavItem[] = [
   // Audit (Q11): Run decisions, for the app's Admins. Its App activity tab is the activity log, which keeps its own page
   // and permission (audit.view).
   { href: "/aidlc/admin/audit", label: "Audit", keywords: ["Run decisions", "Who decided"], icon: "activity", shortcut: "G T", group: "access", perm: APP_ADMIN_PAGE, litOn: ["/audit/activity"] },
+  // Settings (Q12): the kill switch card over Ground rules, AI helpers and the kill switch's history, for the app's Admins.
+  { href: "/aidlc/admin/policy", label: "Settings", keywords: ["Ground rules", "AI helpers", "Kill switch history"], icon: "settings", shortcut: "G N", group: "access", perm: APP_ADMIN_PAGE, also: ["/aidlc/admin/agents", "/aidlc/admin/kill-history"] },
   { href: "/users", label: "Users", icon: "users", shortcut: "G U", group: "access", perm: "user.view", actions: [{ href: "/users/new", label: "Create user" }] },
   { href: "/roles", label: "Roles", icon: "roles", shortcut: "G R", group: "access", perm: "role.view" },
   { href: "/permissions", label: "Permissions", icon: "permissions", shortcut: "G P", group: "access", perm: "permission.view", starter: true },
@@ -130,7 +132,7 @@ export function sidebarSections(sections: NavSection[], starter: boolean): NavSe
  * the app Admins' Run decisions page (Q11); someone who may read the activity log but is no app Admin keeps that log as
  * their Audit, so the menu never shows twice.
  */
-const ADMIN_MENUS: readonly string[] = ["/aidlc/admin/metrics", "/aidlc/admin/audit", "/audit/activity", "/users"];
+const ADMIN_MENUS: readonly string[] = ["/aidlc/admin/metrics", "/aidlc/admin/audit", "/audit/activity", "/users", "/aidlc/admin/policy"];
 const adminMenus = (items: NavItem[]): NavItem[] => {
   const shown = items.filter((n) => ADMIN_MENUS.includes(n.href));
   const audit = shown.some((n) => n.href === "/aidlc/admin/audit");

@@ -38,7 +38,8 @@ export const AREA_LIMITS = { areas: 20, name: 60, paths: 10, path: 200 } as cons
  * The six agents of PRD 1.06 (section 4.5.1) as the AI helpers tab shows them, in the mockup's order. The engine's
  * BusinessAnalyst and TestAutomation stay in `AGENTS` so old runs still read; they are not shown.
  */
-export const TEAM: readonly Agent[] = ["Planner", "Builder", "QA", "Architect", "Designer", "Security"];
+export const TEAM = ["Planner", "Builder", "QA", "Architect", "Designer", "Security"] as const satisfies readonly Agent[];
+export type TeamAgent = (typeof TEAM)[number];
 /** The conditional agents an Admin may turn off ("Trying out", decision 26): the database's agent_roles check. */
 export const TRIAL_AGENTS = ["Architect", "Designer", "Security"] as const satisfies readonly ConditionalAgent[];
 export type TrialAgent = (typeof TRIAL_AGENTS)[number];
