@@ -1,4 +1,4 @@
-import { AGENTS, assigned, turnOf, type Agent, type RunState, type Stage } from "@starterkit/shared/aidlc/run";
+import { AGENTS, assigned, turnOf, workStage, type Agent, type RunState, type Stage } from "@starterkit/shared/aidlc/run";
 
 /**
  * See the work's role rail (PRD 0.66, design's states): every agent of PRD §4.5.1 in order, Business Analyst to QA
@@ -14,7 +14,8 @@ const BETWEEN: Partial<Record<Stage, number>> = { intake: 0, triage: 0, g1: 3, c
 
 export function roleRail(r: RunState, tasks: { done: number; total: number } | null): RailRole[] {
   const halted = r.stage === "parked" || r.stage === "rejected" || r.stage === "killed";
-  const stage: Stage = r.stage === "needsInput" ? (r.resume ?? "planning") : halted ? (r.from ?? "intake") : r.stage;
+  // Where the work stands, as the stepper reads it; a question with no stage recorded counts as the plan's.
+  const stage: Stage = workStage(r) ?? (r.stage === "needsInput" || r.from === "needsInput" ? "planning" : "intake");
   const cur = WORKING.includes(stage) ? turnOf({ ...r, stage }) : null;
   const pos = cur ? AGENTS.indexOf(cur) : BETWEEN[stage] ?? 0;
   // Waiting for an answer, the role that asked is next in line; a halted run stops at it; otherwise it works.

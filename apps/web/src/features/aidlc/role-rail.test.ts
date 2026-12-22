@@ -33,4 +33,9 @@ describe("roleRail", () => {
     expect(roleRail(base({ stage: "building" }), { done: 2, total: 5 }).find((x) => x.state === "now")).toMatchObject({ agent: "Builder", task: 3, of: 5 });
     expect(states(base({ stage: "needsInput", resume: "building" }))).toEqual(expect.arrayContaining(["Planner:done", "Builder:next"]));
   });
+  it("a run parked or killed while a question was open stops at the role that asked, as the stepper says", () => {
+    for (const stage of ["parked", "killed"] as const) {
+      expect(states(base({ stage, from: "needsInput", resume: "building", turn: "Builder" }))).toContain("Builder:stopped");
+    }
+  });
 });

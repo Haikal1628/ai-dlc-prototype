@@ -645,13 +645,21 @@ export const DEPLOY_STAGES: readonly Stage[] = ["staging", "g3", "releasing", "l
 /** The run went into the deploy: it is in a deploy stage, stopped in one, or its log has the readiness check (a cancelled release). */
 export const inDeploy = (r: RunState): boolean =>
   DEPLOY_STAGES.includes(r.stage) || (r.from != null && DEPLOY_STAGES.includes(r.from)) || r.log.some((e) => e.title === "Deploy readiness checked");
+/**
+ * The stage a run's work stands at, for the stepper and the plain steps alike: a parked, rejected or killed run where it
+ * stopped (`from`), and a run waiting on a question, or stopped while one was open, at the stage that asked it (`resume`).
+ */
+export function workStage(r: RunState): Stage | null {
+  const at = r.stage === "parked" || r.stage === "rejected" || r.stage === "killed" ? r.from : r.stage;
+  return at === "needsInput" ? r.resume : at;
+}
 /** The stepper of §12.5: every step with its state and limit counter; the light path shows Planner and G1 as skipped. */
 export function steps(r: RunState, p: Policy = POLICY): Step[] {
   const deploy = inDeploy(r);
   // Rolled back: production stopped at Live. A cancelled release (merged after the readiness check): stopped at G3.
   const cancelled = deploy && r.stage === "merged";
   const stopped = r.stage === "parked" || r.stage === "rejected" || r.stage === "killed" || r.stage === "rolledBack" || cancelled;
-  const here = r.stage === "needsInput" ? r.resume : r.stage === "rolledBack" ? "rolledBack" : cancelled ? "g3" : stopped ? r.from : r.stage;
+  const here = r.stage === "rolledBack" ? "rolledBack" : cancelled ? "g3" : workStage(r);
   // Stopped while live (a rollback that did not finish): at the Live step, not past it.
   const at = stopped && here === "live" ? 12 : (here && STEP_AT[here]) ?? 0;
   const light = r.triage?.path === "light";
@@ -1242,7 +1250,8 @@ export function kill<R extends RunState>(r: R, v: Viewer, reason: string, at: nu
   const server = atTestServer(r);
   // A killed run applies nothing: a decision's pending git effect is dropped, so `isEnded` holds once the test server is
   // stopped (the engine and the worker read it; before, a killed run could keep a pending merge).
-  return enter({ ...r, applying: null, ...stopServer(r, v), from: r.stage }, "killed", at, human(v, "Kill switch", `Every agent of this run stops.${server ? " The test server is stopped next." : ""}${said(reason)}`, at));
+  // Killed while parked: it stays at the stage it was parked at, so the stepper shows where the work stopped.
+  return enter({ ...r, applying: null, ...stopServer(r, v), from: r.stage === "parked" ? r.from : r.stage }, "killed", at, human(v, "Kill switch", `Every agent of this run stops.${server ? " The test server is stopped next." : ""}${said(reason)}`, at));
 }
 /** The run may have its test server running: at the test server or G3, or parked from there. */
 const atTestServer = (r: RunState): boolean => {
