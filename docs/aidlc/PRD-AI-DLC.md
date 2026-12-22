@@ -935,7 +935,7 @@ Keputusan pemilik (Alvien, 17 Des 2026, mockup `.superpowers/scratch/review/requ
     | Kartu | Judul | Tombol |
     | --- | --- | --- |
     | G1 | Check the plan before work starts / Periksa rencana sebelum pekerjaan dimulai | Approve the plan / Setujui rencana · Ask for changes / Minta perubahan · Reject the request / Tolak permintaan |
-    | G2 | Check the finished work before it goes into the app / Periksa hasil kerja sebelum masuk ke aplikasi | Approve and add to the app / Setujui dan masukkan ke aplikasi · Send back to fix / Kembalikan untuk diperbaiki (rework) · Reject the work / Tolak hasil kerja |
+    | G2 | Check the finished work before it goes into the app / Periksa hasil kerja sebelum masuk ke aplikasi | Approve / Setujui · Ask for a fix / Minta perbaikan (rework) · Reject the work / Tolak hasil kerja (kata dua tombol pertama mengikuti mockup `paralel-per-part/paralel.html`; Alvien, 22 Des 2026: "ikut mockup aja") |
     | Pertanyaan agent | The agent needs your answer to go on / Agent butuh jawaban Anda untuk lanjut | sesuai opsi jawaban |
     | Run diparkir | The work stopped: choose what happens next / Pekerjaan berhenti: pilih langkah berikutnya | Try again / Coba lagi (resume) · Make a new plan / Buat rencana baru (replan) · Close the run / Tutup run |
 
