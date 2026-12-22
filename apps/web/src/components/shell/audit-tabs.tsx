@@ -6,14 +6,19 @@ import { APP_ADMIN_PAGE } from "@/lib/shared/nav";
 
 const RUN_DECISIONS = "/aidlc/admin/audit", APP_ACTIVITY = "/audit/activity";
 
+/** Whether the viewer sees the Audit tabs: they may open both pages. */
+export function useAuditTabs(): boolean {
+  const { perms } = useAuth();
+  return perms.has(APP_ADMIN_PAGE) && perms.has("audit.view");
+}
+
 /**
  * The Audit tabs (Q11): Run decisions (the app Admin's page) and App activity (the activity log), on both pages. Only a
  * viewer who may open both sees them; anyone else keeps the one page without tabs. The words come from the page, so the
  * AI-DLC page can pass its translations.
  */
 export function AuditTabs({ current, words }: { current: "decisions" | "activity"; words: { label: string; decisions: string; activity: string } }) {
-  const { perms } = useAuth();
-  if (!perms.has(APP_ADMIN_PAGE) || !perms.has("audit.view")) return null;
+  if (!useAuditTabs()) return null;
   const tab = (href: string, on: boolean, text: string) => (
     <Link href={href} aria-current={on ? "page" : undefined}
       className={`-mb-px border-b-2 pb-2 text-body ${on ? "border-fg font-medium text-fg" : "border-transparent text-fg-2 hover:text-fg"}`}>{text}</Link>
