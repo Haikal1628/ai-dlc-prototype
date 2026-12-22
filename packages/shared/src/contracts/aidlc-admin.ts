@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AUDIT_GATES, DECISION_OUTCOMES, DECISION_SERIES, DECISION_WEEKS, SUGGESTIONS } from "../aidlc/admin-decisions";
 import { RESULTS_RANGES, WAIT_STEPS } from "../aidlc/admin-results";
-import { SPEND_OUTCOMES } from "../aidlc/admin-spending";
+import { SPEND_OUTCOMES } from "../aidlc/spend-outcomes";
 import { AREA_LIMITS, ORG_RULE_RANGE, TRIAL_AGENTS } from "../aidlc/org-policy";
 import { ListQuery, sortParam } from "./common";
 import { filterSelection } from "./filter-selection";

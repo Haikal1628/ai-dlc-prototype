@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { AUDIT_GATES, type AuditGate, DECISION_DAYS, DECISION_OUTCOMES, type DecisionOutcome, DECISION_WEEKS, type DecisionWeeks, seriesOf } from "@starterkit/shared/aidlc/admin-decisions";
@@ -26,9 +27,11 @@ import { StaleNotice } from "../components/stale-notice";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
 import { type AuditCard, auditCards, busiestWeek, gateName, OUTCOME_INK, SERIES_DOT, weekSeries, whoLine } from "./audit-model";
-import { DecisionPanel } from "./decision-panel";
 import { ExportCsv } from "./export-csv";
 import { useAdminDecisions } from "./use-admin-insights";
+
+// The panel and its dialog (focus scope) load when a row opens it, outside the page's first load (DEC-040, as KillDialog).
+const DecisionPanel = dynamic(() => import("./decision-panel").then((m) => m.DecisionPanel), { ssr: false });
 
 /** /aidlc/admin/audit: the header, the tabs, four cards, the chart and Who decided most, then All decisions. */
 const ADMIN_AUDIT_SHAPE: readonly Section[] = [

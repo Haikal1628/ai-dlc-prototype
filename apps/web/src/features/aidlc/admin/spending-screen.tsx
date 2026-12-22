@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
-import { SPEND_OUTCOMES, type SpendOutcome } from "@starterkit/shared/aidlc/admin-spending";
+import { SPEND_OUTCOMES, type SpendOutcome } from "@starterkit/shared/aidlc/spend-outcomes";
 import type { AdminSpendRequestDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { BarChart, BreakdownCard } from "@starterkit/ui/charts";
 import { type Column, ColumnsMenu, DataTable, EmptyState, FilterChecks, FilterLayout, FilterSurface, Panel, StatTile, StatTiles, Toolbar, Truncate } from "@starterkit/ui/ds";
@@ -21,7 +21,7 @@ import { panelCount } from "../components/count";
 import { StaleNotice } from "../components/stale-notice";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
-import { usdText } from "../run-page";
+import { usdText } from "../usd";
 import { ExportCsv } from "./export-csv";
 import { InsightsFailed, InsightsFrame, useGoneProject, useInsightsUrl } from "./insights-frame";
 import { agentName, agentParts, type SpendCard, spendCards } from "./spending-model";

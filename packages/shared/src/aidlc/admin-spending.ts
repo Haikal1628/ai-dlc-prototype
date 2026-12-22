@@ -2,15 +2,15 @@ import { cents, jakartaDayStart } from "./caps";
 import { requestStatus } from "./lists";
 import { DEPLOY_STAGES, type RunState } from "./run";
 import type { Stage } from "./stages";
+import type { SpendOutcome } from "./spend-outcomes";
+export { SPEND_OUTCOMES, type SpendOutcome } from "./spend-outcomes";
 
 /**
  * Insights / Spending (Q10, PRD "Area admin"): what runs cost and when, from each run's log (the costs `spentSince` and
  * Home's budget read), zod-free so the web reads the same words. Live and practice runs are never mixed in one number.
  */
 
-/** What happened to a request, in the plain words of the "Cost per request" table. */
-export const SPEND_OUTCOMES = ["added", "running", "waiting", "paused", "rejected", "stopped"] as const;
-export type SpendOutcome = (typeof SPEND_OUTCOMES)[number];
+
 /**
  * The stages a run rests at once its change was merged: `merged` (a project without deploy settings), `live`, and
  * `rolledBack` (the release was taken out of production, the merge stands). Results counts all three as merged.
