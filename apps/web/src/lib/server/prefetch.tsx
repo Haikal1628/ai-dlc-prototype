@@ -9,7 +9,7 @@ import { ApprovalListQuery } from "@starterkit/shared/contracts/approvals";
 import { ActivityQuery, AuthLogQuery } from "@starterkit/shared/contracts/audit";
 import { MappingListQuery, MappingExecutionListQuery } from "@starterkit/shared/contracts/mappings";
 import { AidlcDecisionListQuery, AidlcRequestListQuery } from "@starterkit/shared/contracts/aidlc";
-import { AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
+import { AdminDecisionQuery, AdminKillHistoryQuery, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
 import { ConnectorBindingListQuery, CallListQuery, ConnectorListQuery } from "@starterkit/shared/contracts/integrations";
 import { ReportSendListQuery, ReportDestinationListQuery, ReportFileListQuery, ReportTemplateListQuery } from "@starterkit/shared/contracts/reports";
 import { SessionListQuery } from "@starterkit/shared/contracts/me";
@@ -22,7 +22,7 @@ import {
   mappingsList, mappingExecutions, adminBindings, reportSends, reportDestinations, reportTemplates, reportFiles, reportConfigurations, reportDatasets, reportFile, reportTemplate, reportVersion,
   NOTIFICATION_SUMMARY, NOTIFICATION_PREFERENCES,
   APPROVAL_TRIGGERS, approvalRequest, APPROVALS, WORKFLOW_OPTIONS, WORKFLOWS, workflowDetail,
-  aidlcAdminResults, aidlcAdminSpending, ADMIN_SPEND_REQUESTS, AIDLC_DECISIONS, AIDLC_PROJECT_REQUESTS, AIDLC_REQUESTS, aidlcBoardColumn, aidlcEvents, aidlcHome, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWaitingForMe, spaceMemberFaces,
+  aidlcAdminAgents, aidlcAdminDecision, aidlcAdminDecisions, aidlcAdminPolicy, ADMIN_KILL_HISTORY, aidlcAdminResults, aidlcAdminSpending, ADMIN_DECISIONS, ADMIN_SPEND_REQUESTS, decisionWeeks, AIDLC_DECISIONS, AIDLC_PROJECT_REQUESTS, AIDLC_REQUESTS, aidlcBoardColumn, aidlcEvents, aidlcHome, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWaitingForMe, spaceMemberFaces,
   ACTIVITY, AUTH_LOG, activityEntry, CONNECTOR_CALLS, CONNECTOR_OPTIONS, connectorDetail, CONNECTORS, dashboardRead, ME_KEY, MY_DEVICES, MY_SESSIONS, PERMISSIONS_TABLE, projectDetail, PROJECTS, roleKey, roleOptions, roleUrl, ROLES,
   SPACE_MEMBERS, spaceDetail, spaceOptions, SUPERADMINS, type TableDef, userDetail as userDetailQuery, userDevices as userDevicesQuery, USERS,
   userSessions as userSessionsTable, userSpaces as userSpacesQuery,
@@ -72,6 +72,12 @@ export const reads = {
   aidlcAdminResults: (sp: URLSearchParams): Read => ({ key: aidlcAdminResults(insightsState(sp)).key, path: aidlcAdminResults(insightsState(sp)).url }),
   aidlcAdminSpending: (sp: URLSearchParams): Read => ({ key: aidlcAdminSpending(insightsState(sp)).key, path: aidlcAdminSpending(insightsState(sp)).url }),
   aidlcAdminSpendRequests: (sp: URLSearchParams) => table(ADMIN_SPEND_REQUESTS(insightsState(sp)), sp, AdminSpendRequestQuery),
+  aidlcAdminDecisions: (sp: URLSearchParams): Read => ({ key: aidlcAdminDecisions(decisionWeeks(sp.get("weeks"))).key, path: aidlcAdminDecisions(decisionWeeks(sp.get("weeks"))).url }),
+  aidlcAdminDecisionList: (sp: URLSearchParams) => table(ADMIN_DECISIONS, sp, AdminDecisionQuery),
+  aidlcAdminDecision: (id: string): Read => ({ key: aidlcAdminDecision(id).key, path: aidlcAdminDecision(id).url }),
+  aidlcAdminPolicy: (): Read => ({ key: aidlcAdminPolicy().key, path: aidlcAdminPolicy().url }),
+  aidlcAdminAgents: (): Read => ({ key: aidlcAdminAgents().key, path: aidlcAdminAgents().url }),
+  aidlcAdminKillHistory: (sp: URLSearchParams) => table(ADMIN_KILL_HISTORY, sp, AdminKillHistoryQuery),
   aidlcHome: (projectId?: string, part?: string | null): Read => ({ key: aidlcHome(projectId, "today", part).key, path: aidlcHome(projectId, "today", part).url }),
   aidlcRequests: (sp: URLSearchParams, projectId: string | null) => table(AIDLC_REQUESTS(projectId), sp, AidlcRequestListQuery),
   aidlcDecisions: (sp: URLSearchParams, projectId: string | null) => table(AIDLC_DECISIONS(projectId), sp, AidlcDecisionListQuery),

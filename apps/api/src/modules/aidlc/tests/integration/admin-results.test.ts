@@ -63,7 +63,6 @@ describe("who reads Insights / Results", () => {
 
   it("an out-of-range query is 400 before the session is read", async () => {
     expect((await call("GET", `${URL}?range=1y`, {})).status).toBe(400);
-    expect((await call("GET", `${URL}?kind=mixed`, { token: admin })).status).toBe(400);
   });
 
   it("the global Admin and the Superadmin read it, across both spaces; an Admin whose role is removed is 403 on the next request", async () => {
@@ -80,7 +79,7 @@ describe("who reads Insights / Results", () => {
 });
 
 describe("the numbers", () => {
-  it("live by default once the range holds a live run; practice counts simulated and recorded runs; never mixed", async () => {
+  it("counts live and recorded runs together, never a simulation (decision 34)", async () => {
     await run({ spaceId: f.spaceId, projectId: shop, number: 1, title: "Add due dates", source: "live", daysAgo: 1, steps: merged(0.5) });
     await run({ spaceId: f.spaceId, projectId: shop, number: 2, title: "Sort by name", source: "live", daysAgo: 2, steps: rejected });
     await run({ spaceId: f.otherSpaceId, projectId: tasks, number: 1, title: "Dark mode", source: "simulation", daysAgo: 3, steps: merged(0.2) });
@@ -88,51 +87,49 @@ describe("the numbers", () => {
     await run({ spaceId: f.spaceId, projectId: shop, number: 3, title: "Too old", source: "live", daysAgo: 45, steps: merged(9) });
 
     const live = await json(await call("GET", URL, { token: admin }));
-    expect(live).toMatchObject({ range: "30d", kind: "live", kinds: { live: 2, practice: 2 }, capped: false, cap: 2000 });
-    expect(live.total).toMatchObject({ runs: 2, settled: 2, delivered: 1, cost: 0.5, cvd: 0.5, waitMinutes: 30 });
-    expect(live.byProject).toHaveLength(1);
-    expect(live.byProject[0]).toMatchObject({ name: "Shop admin", runs: 2, delivered: 1, waitLongest: { step: "planApproval", share: 60 / 96 } });
-
-    const practice = await json(await call("GET", `${URL}?kind=practice`, { token: admin }));
-    expect(practice.total).toMatchObject({ runs: 2, delivered: 2 });
-    expect(practice.total.cvd).toBeCloseTo(0.3, 6);
-    expect(practice.byProject.map((p) => p.name)).toEqual(["Tasks app"]);
+    expect(live).toMatchObject({ range: "30d", capped: false, cap: 2000 });
+    expect(live).not.toHaveProperty("kind");
+    expect(live.total).toMatchObject({ runs: 3, settled: 3, delivered: 2, cost: 0.9 });
+    expect(live.total.cvd).toBeCloseTo(0.45, 6);
+    expect(live.byProject.map((p) => [p.name, p.runs, p.delivered])).toEqual([["Shop admin", 2, 1], ["Tasks app", 1, 1]]);
+    expect(live.byProject[0]).toMatchObject({ waitLongest: { step: "planApproval", share: 60 / 96 } });
 
     const wide = await json(await call("GET", `${URL}?range=90d`, { token: admin }));
-    expect(wide.total.runs).toBe(3);
+    expect(wide.total.runs).toBe(4);
   });
 
-  it("with no live run the default is practice; one project narrows the counts and the table", async () => {
-    await run({ spaceId: f.otherSpaceId, projectId: tasks, number: 1, title: "Dark mode", source: "simulation", daysAgo: 1, steps: merged(0.2) });
+  it("a simulation never counts, a recorded run does; one project narrows the counts and the table", async () => {
+    await run({ spaceId: f.otherSpaceId, projectId: tasks, number: 1, title: "Dark mode", source: "recorded", daysAgo: 1, steps: merged(0.2) });
     await run({ spaceId: f.spaceId, projectId: shop, number: 1, title: "Due dates", source: "simulation", daysAgo: 1, steps: rejected });
     const all = await json(await call("GET", URL, { token: admin }));
-    expect(all).toMatchObject({ kind: "practice", kinds: { live: 0, practice: 2 } });
-    const one = await json(await call("GET", `${URL}?projectId=${tasks}`, { token: admin }));
-    expect(one).toMatchObject({ kinds: { live: 0, practice: 1 }, total: { runs: 1, delivered: 1 } });
-    expect(one.byProject.map((p) => p.name)).toEqual(["Tasks app"]);
+    expect(all.total).toMatchObject({ runs: 1, delivered: 1 });
+    const one = await json(await call("GET", `${URL}?projectId=${shop}`, { token: admin }));
+    expect(one).toMatchObject({ total: { runs: 0 }, byProject: [] });
+    const other = await json(await call("GET", `${URL}?projectId=${tasks}`, { token: admin }));
+    expect(other).toMatchObject({ total: { runs: 1, delivered: 1 } });
+    expect(other.byProject.map((p) => p.name)).toEqual(["Tasks app"]);
     expect(one.projects).toHaveLength(2);
   });
 
-  it("at most the latest 2,000 runs: capped says so and the oldest is left out; an explicit kind and project hold", async () => {
+  it("at most the latest 2,000 runs: capped says so and the oldest is left out; the project holds; a simulation is never counted", async () => {
     // The oldest run is the only one that made it into the app: it counts only when the cap does not cut it.
-    await run({ spaceId: f.otherSpaceId, projectId: tasks, number: 1, title: "Oldest", source: "simulation", daysAgo: 3, steps: merged(0.5) });
+    await run({ spaceId: f.otherSpaceId, projectId: tasks, number: 1, title: "Oldest", source: "live", daysAgo: 3, steps: merged(0.5) });
     const newer = Date.now() - 2 * 86_400_000;
     await db.insert(aidlcRuns).values(Array.from({ length: 2000 }, (_, k) => ({
       id: Bun.randomUUIDv7(), spaceId: f.otherSpaceId, projectId: tasks, number: k + 2, title: `Request ${k + 2}`, requester: f.ids.rina,
-      stage: "intake" as const, source: "simulation" as const, seq: 0, record: { run: { id: k + 2 } }, createdAt: new Date(newer + k * 1000),
+      stage: "intake" as const, source: "recorded" as const, seq: 0, record: { run: { id: k + 2 } }, createdAt: new Date(newer + k * 1000),
     })));
-    const r = await json(await call("GET", `${URL}?kind=practice&projectId=${tasks}`, { token: admin }));
-    expect(r).toMatchObject({ kind: "practice", capped: true, cap: 2000, kinds: { live: 0, practice: 2001 }, total: { runs: 2000, delivered: 0 } });
+    await run({ spaceId: f.otherSpaceId, projectId: tasks, number: 9000, title: "Simulated", source: "simulation", daysAgo: 1, steps: merged(0.5) });
+    const r = await json(await call("GET", `${URL}?projectId=${tasks}`, { token: admin }));
+    expect(r).toMatchObject({ capped: true, cap: 2000, total: { runs: 2000, delivered: 0 } });
     await db.delete(aidlcRuns).where(and(eq(aidlcRuns.projectId, tasks), eq(aidlcRuns.number, 2001)));
-    const after = await json(await call("GET", `${URL}?kind=practice&projectId=${tasks}`, { token: admin }));
+    const after = await json(await call("GET", `${URL}?projectId=${tasks}`, { token: admin }));
     expect(after).toMatchObject({ capped: false, total: { runs: 2000, delivered: 1 } });
-    const live = await json(await call("GET", `${URL}?kind=live&projectId=${tasks}`, { token: admin }));
-    expect(live).toMatchObject({ kind: "live", capped: false, total: { runs: 0 }, byProject: [] });
   });
 
   it("no project at all: empty numbers, no error", async () => {
     await db.delete(aidlcProjects);
     const r = await json(await call("GET", URL, { token: admin }));
-    expect(r).toMatchObject({ kind: "practice", projects: [], byProject: [], total: { runs: 0, cvd: null, waitMinutes: null } });
+    expect(r).toMatchObject({ projects: [], byProject: [], total: { runs: 0, cvd: null, waitMinutes: null } });
   });
 });

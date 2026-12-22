@@ -13,12 +13,12 @@ type Agent = keyof typeof DESKS;
 export type ScreenKind = "code" | "term" | "doc" | "check" | "sec" | "sketch";
 /** What each desk's screens show while its agent works (§12.12.2); the QA and Security desks have one screen. */
 export const DESK_SCREENS: Record<Agent, readonly ScreenKind[]> = {
-  ba: ["doc", "doc"], planner: ["doc", "check"], architect: ["doc", "sketch"], designer: ["sketch", "doc"],
-  testauto: ["code", "term"], builder: ["code", "term"], qa: ["check"], security: ["sec"],
+  planner: ["doc", "check"], architect: ["doc", "sketch"], designer: ["sketch", "doc"],
+  builder: ["code", "term"], qa: ["check"], security: ["sec"],
 };
 /** The mockup's divider colours, one per role (the 2D --role-* tokens are the same hues). */
 const DIVIDER: Record<Agent, number> = {
-  ba: 0xf2b53c, planner: 0x8a7cf2, architect: 0x2fa3a3, designer: 0xe86fa8, testauto: 0xef8a3c, builder: 0x3fae74, qa: 0x4a86e0, security: 0xd2483a,
+  planner: 0x8a7cf2, architect: 0x2fa3a3, designer: 0xe86fa8, builder: 0x3fae74, qa: 0x4a86e0, security: 0xd2483a,
 };
 export const TOP = 0.955;
 
@@ -229,7 +229,7 @@ export function buildRoom(k: Kit): Room {
     put(g, rb(0.56, 0.02, 0.18, 0.01), M(0x2a2b30), 0, 0.97, 0.12);
     put(g, rb(0.08, 0.02, 0.12, 0.02), M(0x2a2b30), 0.42, 0.97, 0.14);
     mug(g, 0.75, TOP, 0.2, 0xe8573f);
-    if (who === "ba" || who === "designer") plant(g, -0.75, TOP, -0.1, 0.45); else stack(g, -0.7, TOP, 0.15, 2);
+    if (who === "designer") plant(g, -0.75, TOP, -0.1, 0.45); else stack(g, -0.7, TOP, 0.15, 2);
     const glow = new THREE.PointLight(DIVIDER[who], 0, 2.2, 2);
     glow.position.set(0, 1.4, 0.3); g.add(glow);
     chair(g, 0, 0.7, 0);

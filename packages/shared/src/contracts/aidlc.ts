@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AIDLC_SEARCH_MAX, AIDLC_SEARCH_MAX_Q, AIDLC_SEARCH_MIN_Q } from "../aidlc/search";
 import { BLOCK_CODES, STAGES } from "../aidlc/run";
-import { DEFAULT_SLA_HOURS, PATHS_MAX, PATH_MAX_LENGTH, PROJECT_AGENTS, SLA_RANGE } from "../aidlc/settings";
+import { PATHS_MAX, PATH_MAX_LENGTH, PROJECT_AGENTS, SLA_RANGE } from "../aidlc/settings";
 import { DECISION_KINDS, DECISION_TABS, REQUEST_STATUSES } from "../aidlc/lists";
 import { ListQuery, sortParam } from "./common";
 import { filterSelection } from "./filter-selection";
@@ -39,7 +39,8 @@ export const AidlcProjectDto = z.object({
 });
 export type AidlcProjectDto = z.infer<typeof AidlcProjectDto>;
 
-export const CreateAidlcProjectBody = z.strictObject({ name, repoPath, slaHours: slaHours.default(DEFAULT_SLA_HOURS) });
+/** No `slaHours`: the organisation's ground rules give it (Q12), else DEFAULT_SLA_HOURS. */
+export const CreateAidlcProjectBody = z.strictObject({ name, repoPath, slaHours: slaHours.optional() });
 export type CreateAidlcProjectBody = z.infer<typeof CreateAidlcProjectBody>;
 const paths = z.array(z.string().trim().min(1).max(PATH_MAX_LENGTH)).max(PATHS_MAX).refine((a) => new Set(a).size === a.length, "Each path once.");
 export const UpdateAidlcProjectBody = z.strictObject({
@@ -88,6 +89,8 @@ export const AidlcRunRowDto = z.object({
   status: z.enum(["working", "waiting", "parked", "done", "rejected"]),
   /** The loop limits used against the project's policy. */
   limits: z.object({ ci: limit, rework: limit, replan: limit }),
+  /** The loop numbers of the run's own version of the ground rules (`ruledBy`), so a screen recommends as the server does. */
+  rules: z.object({ ci: z.int(), rework: z.int(), replan: z.int() }),
   /** The PRD role the run waits on (Owner, Approver, Admin), or null. */
   waitingOn: z.string().nullable(),
 });

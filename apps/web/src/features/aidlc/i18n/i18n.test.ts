@@ -49,8 +49,8 @@ describe("AI-DLC message catalogs", () => {
     const SAME = new Set([
       "source.live", "actorKind.agent", "meta.endedAgo", "step.request", "step.triage", "step.g1", "step.ci", "step.verified", "step.g2", "step.merge",
       "count.rework", "count.replan", "decision.bound.g2", "title.rework", "title.replan", "title.killed", "titleGate.G1", "titleGate.G2",
-      "projects.col.project", "admin.insights.title", "admin.project.label", "admin.col.project", "admin.requestOne", "admin.spend.col.request", "help.term.g1", "help.term.g2", "help.term.verifiedPr", "help.term.verdict", "net.view.stepper", "net.role.Verified",
-      "net.role.Frontend", "net.role.Backend", "net.role.Database", "net.role.DevOps", "net.kind.agent", "work.live", "work.terminal", "work.rail.here",
+      "projects.col.project", "admin.insights.title", "admin.project.label", "admin.col.project", "admin.requestOne", "admin.spend.col.request", "help.term.g1", "help.term.g2", "help.term.verifiedPr", "help.term.verdict", "net.view.stepper", "net.state.as",
+      "work.live", "work.terminal", "work.rail.here",
       "work.ci.kind.lint", "work.ci.kind.build", "work.qa.goal", "work.qa.verdict", "stage.triage", "stage.ci", "stage.qa", "stage.merged",
       "projectPage.repo", "runs.col.number", "runs.col.status", "runs.limits", "projectRole.Owner", "projectRole.Approver", "projectRole.Admin",
       "members.col.status", "office.dash.step.5", "home4.col.project", "side.countOne", "side.nowLabel", "bar.mode.live", "dec.col.request",
@@ -58,6 +58,10 @@ describe("AI-DLC message catalogs", () => {
       "act.doc.baseline", "act.doc.spec", "act.file", "hstep.request.name", "hstep.testServer.name", "hstep.live.name", "hstep.who.ai",
       // G3 and Live (kontrak G3): a gate name and a word the catalog keeps, as G2 and Live above.
       "step.g3", "step.live", "title.live", "stage.live", "decision.bound.g3", "flow.live", "out.live",
+      // Audit (Q11): a page name the catalog keeps, the Request column, and the quote marks around a reason.
+      "admin.audit.title", "admin.audit.col.request", "admin.audit.quoted",
+      // Settings (Q36): the AI coding tool's product name and version.
+      "admin.tools.codingValue",
     ]);
     const same = (Object.keys(en) as (keyof typeof en)[]).filter((k) => en[k] === id[k]);
     expect(same.filter((k) => !SAME.has(k))).toEqual([]);

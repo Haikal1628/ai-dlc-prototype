@@ -51,15 +51,17 @@ export function RunKpis({ k }: { k: Kpis }) {
   const t = useT();
   return (
     <div data-slot="run-kpis" className="stagger-children grid grid-cols-4 gap-3">
-      <Kpi label={t("kpi.steps")} lead={<Ring done={k.done} total={k.total} />}>
+      <Kpi label={t("kpi.steps")} lead={k.done !== null && <Ring done={k.done} total={k.total} />}>
+        {k.done === null ? t("files.none.ended") : <>
         <span className="sr-only">{t("kpi.stepsOf", { done: k.done, total: k.total })}</span>
         <span aria-hidden="true"><NumberTween value={k.done} format={whole} countUp /> <span className="text-body text-fg-3">{t("kpi.of", { total: k.total })}</span></span>
+        </>}
       </Kpi>
       <Kpi label={t(k.ended ? "kpi.took" : "kpi.time")}>{hoursMinutes(t, k.ms)}</Kpi>
       <Kpi label={t("kpi.spent")}>
         <NumberTween value={k.spent} format={usdText} countUp />
       </Kpi>
-      <Kpi label={t("kpi.checks")}>{t(`kpi.checks.${k.checks.code}`)}</Kpi>
+      <Kpi label={t("kpi.checks")}>{t(k.ended && k.checks.code === "none" ? "kpi.checks.never" : `kpi.checks.${k.checks.code}`)}</Kpi>
     </div>
   );
 }

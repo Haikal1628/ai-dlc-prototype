@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AdminAgentsDto",
+  "type": "object",
+  "properties": {
+    "version": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "agentsOff": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "Architect",
+          "Designer",
+          "Security"
+        ]
+      }
+    },
+    "model": {
+      "type": "string"
+    },
+    "codingTool": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "version": {
+              "type": "string"
+            },
+            "seenAt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "version",
+            "seenAt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "version",
+    "agentsOff",
+    "model",
+    "codingTool"
+  ],
+  "additionalProperties": false
+}

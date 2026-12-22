@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { POLICY } from "@starterkit/shared/aidlc/run";
 import type { Stage } from "@starterkit/shared/aidlc/stages";
-import { AGENT_SLOTS, conditionalAgents, engineSettings, laneOf, slaDue, mayWorkIn, QUEUE_MAX, queueFull, queueFullIn, queuedAtOf, repoPathProblem, slotHolder, type SlotRun, stepNeeds, wakeable, WHOLE_APP } from "../../rules";
+import { AGENT_SLOTS, conditionalAgents, laneOf, slaDue, mayWorkIn, QUEUE_MAX, queueFull, queueFullIn, queuedAtOf, repoPathProblem, slotHolder, type SlotRun, stepNeeds, wakeable, WHOLE_APP } from "../../rules";
 
 describe("repoPathProblem", () => {
   const root = "/home/dev/ai-dlc-prototype";
@@ -18,20 +17,6 @@ describe("repoPathProblem", () => {
   it("allows a sibling folder whose name only starts the same", () => {
     expect(repoPathProblem("/home/dev/ai-dlc-prototype-target", root)).toBeNull();
     expect(repoPathProblem("/srv/aidlc/tasks", root)).toBeNull();
-  });
-});
-
-describe("engineSettings: the project's triage settings as the engine reads them", () => {
-  const base = { slaHours: 24, highRiskPaths: null, lightMaxFiles: null, lightMaxLines: null };
-  it("the org policy and the repository's own high-risk list when the project sets nothing", () => {
-    const s = engineSettings(base);
-    expect(s.policy).toMatchObject({ version: "aidlc-policy-2", gateTimeoutMs: 24 * 3_600_000, lightMaxFiles: POLICY.lightMaxFiles, lightMaxLines: POLICY.lightMaxLines });
-    expect(s.highRiskPaths).toBeUndefined();
-  });
-  it("the project's own limits and list win", () => {
-    const s = engineSettings({ ...base, highRiskPaths: ["billing/"], lightMaxFiles: 5, lightMaxLines: 200 });
-    expect(s.policy).toMatchObject({ lightMaxFiles: 5, lightMaxLines: 200 });
-    expect(s.highRiskPaths).toEqual(["billing/"]);
   });
 });
 

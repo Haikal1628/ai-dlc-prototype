@@ -27,8 +27,8 @@ const isAgent = (w: OfficeWho): w is Agent => w !== "owner" && w !== "approver";
 const DOT: Record<OfficeDoing, string> = { work: "bg-progress-mark", wait: "bg-degraded-mark", idle: "bg-unknown-mark" };
 /** The speaker's dot in the bubble: an agent's role colour, a person neutral (as the still picture's figures). */
 const ROLE_DOT: Record<OfficeWho, string> = {
-  owner: "bg-fg-3", approver: "bg-fg-3", ba: "bg-role-ba", planner: "bg-role-sa", architect: "bg-role-arch", designer: "bg-role-ux",
-  testauto: "bg-role-ta", builder: "bg-role-se", security: "bg-role-sec", qa: "bg-role-qa",
+  owner: "bg-fg-3", approver: "bg-fg-3", planner: "bg-role-sa", architect: "bg-role-arch", designer: "bg-role-ux",
+  builder: "bg-role-se", security: "bg-role-sec", qa: "bg-role-qa",
 };
 
 function webgl(): boolean {

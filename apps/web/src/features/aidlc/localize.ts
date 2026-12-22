@@ -1,6 +1,7 @@
 import { formatTime } from "@starterkit/ui/lib/format";
 import type { AidlcRunDetailDto, AidlcRunViewerDto } from "@starterkit/shared/contracts/aidlc";
-import { blockText, failureCode, impactCode, POLICY, type AttemptsCode, type BlockCode, type FailureCard, type FailureCode, type Role, type RunState } from "@starterkit/shared/aidlc/run";
+import { blockText, failureCode, impactCode, type AttemptsCode, type BlockCode, type FailureCard, type FailureCode, type Role, type RunState } from "@starterkit/shared/aidlc/run";
+import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
 import { withArticle } from "@starterkit/shared/aidlc/names";
 import { lineCode, statusLine } from "@starterkit/shared/aidlc/status";
 import { parseTitle } from "@starterkit/shared/aidlc/event-titles";
@@ -139,10 +140,10 @@ const ACTS = [...GATES, "rollback", "release"] as const;
 export type RunAct = (typeof ACTS)[number];
 /** Everything the run page words from the run detail: the L1 line, the failure card of a park, why each act is blocked. */
 export interface RunWords { line: Words; failure: { card: FailureCard; original?: FailureCard } | null; blocked: Record<RunAct, Words | null> }
-export function runWords(t: T, d: { run: AidlcRunDetailDto["run"]; viewer: AidlcRunViewerDto }): RunWords {
+export function runWords(t: T, d: { run: AidlcRunDetailDto["run"]; rules: AidlcRunDetailDto["rules"]; viewer: AidlcRunViewerDto }): RunWords {
   const run = d.run as unknown as RunState;
   const recorded = [...run.log].reverse().find((e) => e.card)?.card;
-  const code = run.stage === "parked" ? failureCode(run, POLICY) : null;
+  const code = run.stage === "parked" ? failureCode(run, ruledBy(d.rules)) : null;
   return {
     line: lineWords(t, run),
     failure: recorded && code ? failureWords(t, code, recorded) : recorded ? { card: recorded } : null,

@@ -275,6 +275,8 @@ only: the stored snapshots, JSON DTO, CSV column order, filters and formula-safe
 | `aidlc.kill_lift` | AI-DLC kill switch turned off | aidlc_project | – | reason |
 | `aidlc.kill_org` | AI stopped in every project | aidlc_org | – | reason |
 | `aidlc.kill_org_lift` | AI turned on in every project | aidlc_org | – | reason |
+| `aidlc.policy_save` | AI-DLC ground rules changed | aidlc_policy | the rules and extra areas | the rules and extra areas |
+| `aidlc.agent_switch` | AI-DLC trial agent turned on or off | aidlc_policy | – | agent, on |
 | `aidlc.parts_save` | AI-DLC parts changed | aidlc_project | parts | parts |
 | `aidlc.parts_write` | AI-DLC parts sent to the repository again | aidlc_project | – | retry |
 | `aidlc.request` | AI-DLC request sent | aidlc_run | – | number, title |
@@ -472,6 +474,14 @@ endpoint adds to the guard's 401/403 and the 400 for an invalid body or query.
 | GET | `/api/aidlc/admin/results` | app Admin (Admin or Superadmin, `isAppAdmin`; checked in the service before any read, Q9) | [AdminResultsQuery](schemas/AdminResultsQuery.json) | [AdminResultsDto](schemas/AdminResultsDto.json) | `forbidden`, `not_found` (an unknown project), `bad_request` |
 | GET | `/api/aidlc/admin/spending` | app Admin (checked in the service before any read, Q10) | [AdminSpendingQuery](schemas/AdminSpendingQuery.json) | [AdminSpendingDto](schemas/AdminSpendingDto.json) | `forbidden`, `not_found` (an unknown project), `bad_request` |
 | GET | `/api/aidlc/admin/spending/requests` | app Admin (checked in the service before any read, Q10); `format=csv` answers the filtered list as a CSV file, at most 10,000 rows | [AdminSpendRequestQuery](schemas/AdminSpendRequestQuery.json) | [AdminSpendRequestPage](schemas/AdminSpendRequestPage.json) | `forbidden`, `not_found` (an unknown project), `bad_request` |
+| GET | `/api/aidlc/admin/decisions/summary` | app Admin (checked in the service before any read, Q11) | [AdminDecisionsQuery](schemas/AdminDecisionsQuery.json) | [AdminDecisionsDto](schemas/AdminDecisionsDto.json) | `forbidden`, `bad_request` |
+| GET | `/api/aidlc/admin/decisions` | app Admin (checked in the service before any read, Q11); `format=csv` answers the filtered list as a CSV file, at most 10,000 rows | [AdminDecisionQuery](schemas/AdminDecisionQuery.json) | [AdminDecisionPage](schemas/AdminDecisionPage.json) | `forbidden`, `not_found` (an unknown project), `bad_request` |
+| GET | `/api/aidlc/admin/decisions/{id}` | app Admin (checked in the service before any read, Q11) | | [AdminDecisionDetailDto](schemas/AdminDecisionDetailDto.json) | `forbidden`, `not_found` |
+| GET | `/api/aidlc/admin/policy` | app Admin (checked in the service before any read, Q12) | | [AdminPolicyDto](schemas/AdminPolicyDto.json) | `forbidden` |
+| POST | `/api/aidlc/admin/policy` | app Admin (checked in the service, and again inside the transaction, Q35); saves a new version on `baseVersion`, never an overwrite | [AdminPolicyBody](schemas/AdminPolicyBody.json) | [AdminPolicyDto](schemas/AdminPolicyDto.json) | `forbidden`, `bad_request`, `invalid_state` (another Admin saved meanwhile) |
+| GET | `/api/aidlc/admin/agents` | app Admin (checked in the service before any read, Q36) | | [AdminAgentsDto](schemas/AdminAgentsDto.json) | `forbidden` |
+| POST | `/api/aidlc/admin/agents` | app Admin (checked in the service, and again inside the transaction, Q36); turns one trial agent on or off in every project, for new requests | [AdminAgentBody](schemas/AdminAgentBody.json) | [AdminAgentsDto](schemas/AdminAgentsDto.json) | `forbidden`, `bad_request`, `invalid_state` (another Admin saved meanwhile) |
+| GET | `/api/aidlc/admin/kill-history` | app Admin (checked in the service before any read, Q12); every turn of the organisation's kill switch, from the activity log | [AdminKillHistoryQuery](schemas/AdminKillHistoryQuery.json) | [AdminKillHistoryPage](schemas/AdminKillHistoryPage.json) | `forbidden`, `bad_request` |
 | POST | `/api/spaces/{spaceId}/aidlc/project/kill` | `aidlc.kill` in the space (the project's Product Owner and Admin, PRD 0.84) | [KillSwitchBody](schemas/KillSwitchBody.json) | [AidlcProjectDto](schemas/AidlcProjectDto.json) | `forbidden`, `not_found`, `bad_request`, `space_archived` |
 | GET | `/api/spaces/{spaceId}/aidlc/parts` | `aidlc.view` in the space | none | [AidlcPartsDto](schemas/AidlcPartsDto.json) | `forbidden`, `not_found` |
 | PUT | `/api/spaces/{spaceId}/aidlc/parts` | `aidlc.parts` in the space (the project's Product Owner and Admin, PRD 0.85) | [SavePartsBody](schemas/SavePartsBody.json) | [AidlcPartsDto](schemas/AidlcPartsDto.json) | `forbidden`, `not_found`, `bad_request`, `space_archived` |

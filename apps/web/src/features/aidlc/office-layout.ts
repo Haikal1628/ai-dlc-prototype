@@ -16,9 +16,9 @@ export const CONSOLE = { x: -0.4, z: -3.25 } as const;
 type Agent = Exclude<OfficeWho, "owner" | "approver">;
 /** Each agent's desk: its centre and which way the sitter faces (ry, radians; 0 faces the back wall). */
 export const DESKS: Record<Agent, { x: number; z: number; ry: number }> = {
-  ba: { x: -6.6, z: -3.9, ry: 0 }, planner: { x: -4.5, z: -3.9, ry: 0 }, architect: { x: -2.4, z: -3.9, ry: 0 },
+  planner: { x: -4.5, z: -3.9, ry: 0 }, architect: { x: -2.4, z: -3.9, ry: 0 },
   builder: { x: 1.6, z: -3.9, ry: 0 }, qa: { x: 4.4, z: -3.9, ry: 0 }, security: { x: 6.6, z: -3.9, ry: 0 },
-  designer: { x: -6.6, z: -0.6, ry: Math.PI / 2 }, testauto: { x: -6.6, z: 1.6, ry: Math.PI / 2 },
+  designer: { x: -6.6, z: -0.6, ry: Math.PI / 2 },
 };
 /** Where an agent sits at its desk: in front of it, on the side it faces from. */
 export function deskSeat(who: Agent): { x: number; z: number } {
@@ -27,8 +27,8 @@ export function deskSeat(who: Agent): { x: number; z: number } {
 }
 /** Each one's chair around the round table (angle in radians, 0 = +x): the Owner and the Approver side by side at the front left. */
 export const TABLE_ANGLE: Record<OfficeWho, number> = {
-  owner: 2.55, approver: 2.0, ba: 3.25, planner: 3.85, architect: 4.45, builder: 5.05, qa: 5.65,
-  security: 0.0, designer: 0.65, testauto: 1.3,
+  owner: 2.55, approver: 2.0, planner: 3.85, architect: 4.45, builder: 5.05, qa: 5.65,
+  security: 0.0, designer: 0.65,
 };
 export function tableSeat(who: OfficeWho): { x: number; z: number } {
   const a = TABLE_ANGLE[who];
@@ -36,6 +36,6 @@ export function tableSeat(who: OfficeWho): { x: number; z: number } {
 }
 /** The role behind each one, for its name (deskRole) and its colour (--role-*). */
 export const OFFICE_ROLE: Record<OfficeWho, DeskRole> = {
-  owner: "Owner", approver: "Approver", ba: "BusinessAnalyst", planner: "Planner", architect: "Architect",
-  designer: "Designer", testauto: "TestAutomation", builder: "Builder", security: "Security", qa: "QA",
+  owner: "Owner", approver: "Approver", planner: "Planner", architect: "Architect",
+  designer: "Designer", builder: "Builder", security: "Security", qa: "QA",
 };

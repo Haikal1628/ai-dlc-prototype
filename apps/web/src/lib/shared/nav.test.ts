@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionsFor, activeChild, crumbs, sidebarSections, wordedCrumbs, wordedSections, isActive, isShowcasePath, isStarterPath, isSubPage, listedChildren, NAV, navFor, onItem, pagePerm, spaceEntry, type NavItem } from "./nav";
+import { actionsFor, activeChild, crumbs, sidebarSections, wordedCrumbs, wordedScope, wordedSections, isActive, isShowcasePath, isStarterPath, isSubPage, listedChildren, NAV, navFor, onItem, pagePerm, sidebarCurrent, spaceEntry, type NavItem } from "./nav";
 import { DEFAULT_PREFS, viewHref } from "./prefs";
 import { PERMISSIONS } from "@starterkit/shared/permissions";
 import { APP_ADMIN_PAGE, type NavPerm } from "./nav";
@@ -65,10 +65,23 @@ describe("the starter modules (STARTER_MODULES): this product hides them", () =>
     const side = (perms: Parameters<typeof navFor>[0]) => sidebarSections(navFor(perms, false, true, true, true, false), false).map((s) => [s.label, s.items.map((i) => i.label)]);
     // The Admin group (Q9, PRD "Area admin"): Insights for the app's Admins, then Audit and People and access by their
     // permissions, each menu once a real page is behind it (Settings with Q12); Roles is a tab of People and access (Q13).
-    expect(side(EVERYTHING)).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Insights", "Audit", "People and access"]]]);
+    expect(side(EVERYTHING)).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Insights", "Audit", "People and access", "Settings"]]]);
     expect(side(new Set(PERMISSIONS))).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Audit", "People and access"]]]);
     expect(side(new Set(["role.view"]))).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]]]);
-    expect(side(new Set([APP_ADMIN_PAGE]))).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Insights"]]]);
+    expect(side(new Set([APP_ADMIN_PAGE]))).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Insights", "Audit", "Settings"]]]);
+    // Audit (Q11) is Run decisions for an app Admin; someone who reads only the activity log keeps it as their Audit, never both.
+    const audit = (perms: Parameters<typeof navFor>[0]) => sidebarSections(navFor(perms, false, true, true, true, false), false).flatMap((s) => s.items).filter((i) => i.label === "Audit").map((i) => i.href);
+    expect(audit(EVERYTHING)).toEqual(["/aidlc/admin/audit"]);
+    expect(audit(new Set(["audit.view"]))).toEqual(["/audit/activity"]);
+    // The page search lists one Audit too: for an app Admin the activity log keeps its own name.
+    const named = (perms: Parameters<typeof navFor>[0]) => navFor(perms, false, true, true, true, false).flatMap((s) => s.items).filter((i) => i.label === "Audit").map((i) => i.href);
+    expect(named(EVERYTHING)).toEqual(["/aidlc/admin/audit"]);
+    expect(named(new Set(["audit.view"]))).toEqual(["/audit/activity"]);
+    // Its App activity tab keeps Audit current in the sidebar, while the activity log keeps its own crumb and permission.
+    const auditItem = NAV.find((n) => n.href === "/aidlc/admin/audit")!;
+    expect(sidebarCurrent("/audit/activity", auditItem)).toBe(true);
+    expect(sidebarCurrent("/audit/auth", auditItem)).toBe(false);
+    expect(pagePerm("/audit/activity")).toBe("audit.view");
     expect(side(new Set())).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]]]);
     // On, the starter kit's own sidebar stays as it is.
     const all = navFor(new Set(PERMISSIONS), false, true, true, true, true);
@@ -359,5 +372,12 @@ describe("the AI-DLC language on /aidlc pages (design, after id mapping)", () =>
     expect(work("/aidlc", null).items[0]!.label).toBe("Home");
     expect(wordedCrumbs([{ label: "Home", href: "/somewhere-else" }], ID, "/aidlc")).toEqual([{ label: "Home", href: "/somewhere-else" }]);
     expect(wordedSections([], ID, "/aidlc")).toEqual([]);
+  });
+  it("a page header's scope reads in the AI-DLC language on /aidlc pages only; elsewhere it stays English", () => {
+    const words = { ...ID, "Organization-wide": "Seluruh organisasi" };
+    expect(wordedScope("Organization-wide", words, "/aidlc/admin/policy")).toBe("Seluruh organisasi");
+    expect(wordedScope("Organization-wide", words, "/users")).toBe("Organization-wide");
+    expect(wordedScope("Organization-wide", null, "/aidlc/admin/policy")).toBe("Organization-wide");
+    expect(wordedScope(null, words, "/aidlc")).toBeNull();
   });
 });

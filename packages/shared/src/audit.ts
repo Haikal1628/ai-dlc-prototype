@@ -70,6 +70,8 @@ export const ACTION_LABEL = {
   "aidlc.kill_lift": "AI-DLC kill switch turned off",
   "aidlc.kill_org": "AI stopped in every project",
   "aidlc.kill_org_lift": "AI turned on in every project",
+  "aidlc.policy_save": "AI-DLC ground rules changed",
+  "aidlc.agent_switch": "AI-DLC trial agent turned on or off",
   "aidlc.parts_save": "AI-DLC parts changed",
   "aidlc.parts_write": "AI-DLC parts sent to the repository again",
   "aidlc.request": "AI-DLC request sent",

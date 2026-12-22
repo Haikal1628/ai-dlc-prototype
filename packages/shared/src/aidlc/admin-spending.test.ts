@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { costBetween, lostBetween, spendOutcome, spendPerDay, triesOf } from "./admin-spending";
+import { ADDED_STAGES, costBetween, lostBetween, spendOutcome, spendPerDay, triesOf } from "./admin-spending";
 import { jakartaDayStart } from "./caps";
 
 const DAY = 86_400_000;
@@ -18,6 +18,21 @@ describe("spendOutcome", () => {
     expect(spendOutcome("merged", "recorded")).toBe("added");
     expect(spendOutcome("building", "recorded")).toBe("stopped");
   });
+  it("a request past the merge was added: live, and rolled back after it (Results counts both as merged)", () => {
+    for (const s of ["live", "rolledBack"]) expect(spendOutcome(s, "live")).toBe("added");
+    expect(spendOutcome("staging", "live")).toBe("running");
+    expect(spendOutcome("g3", "live")).toBe("waiting");
+    expect(spendOutcome("releasing", "live")).toBe("running");
+  });
+  it("a run closed at a deploy step was added: its change stays in main (Results counts it as merged)", () => {
+    for (const from of ["staging", "g3", "releasing", "live"]) expect(spendOutcome("rejected", "live", from)).toBe("added");
+    expect(spendOutcome("rejected", "live", "building")).toBe("rejected");
+    expect(spendOutcome("rejected", "live", null)).toBe("rejected");
+  });
+});
+
+describe("ADDED_STAGES", () => {
+  it("are the stages a run rests at after its merge", () => expect([...ADDED_STAGES]).toEqual(["merged", "live", "rolledBack"]));
 });
 
 describe("triesOf", () => {
@@ -39,10 +54,9 @@ describe("costs by time", () => {
     expect(lostBetween(lost(today + DAY), today, today + DAY)).toBe(false);
     expect(lostBetween(run([{ at: today + 1 }]), today, today + DAY)).toBe(false);
   });
-  it("spendPerDay has one entry per Jakarta day, oldest first, and marks a day past the limit", () => {
+  it("spendPerDay has one entry per Jakarta day, oldest first, with no limit to mark (PRD 1.27)", () => {
     const r = run([{ at: today - DAY + 10, cost: 3 }, { at: today + 10, cost: 7 }, { at: today + 20, cost: 4 }]);
-    const days = spendPerDay([r, run([{ at: today - 2 * DAY + 1, cost: 10 }])], today - 2 * DAY + 5, today + 30, 10);
-    expect(days.map((d) => d.day)).toEqual([today - 2 * DAY, today - DAY, today]);
-    expect(days.map((d) => [d.usd, d.over])).toEqual([[10, false], [3, false], [11, true]]);
+    const days = spendPerDay([r, run([{ at: today - 2 * DAY + 1, cost: 10 }])], today - 2 * DAY + 5, today + 30);
+    expect(days).toEqual([{ day: today - 2 * DAY, usd: 10 }, { day: today - DAY, usd: 3 }, { day: today, usd: 11 }]);
   });
 });

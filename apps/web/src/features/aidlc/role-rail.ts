@@ -1,33 +1,37 @@
-import { AGENTS, assigned, turnOf, workStage, type Agent, type RunState, type Stage } from "@starterkit/shared/aidlc/run";
+import { AGENTS, assigned, turnOf, type Agent, type RunState, type Stage } from "@starterkit/shared/aidlc/run";
+import { placed, SIX } from "./run-place";
 
 /**
- * See the work's role rail (PRD 0.66, design's states): every agent of PRD §4.5.1 in order, Business Analyst to QA
- * Engineer. Not on the run: skipped. Before the one at work: done. The one at work: now (or stopped where a parked run
- * left it). The first assigned role after it: next; the rest: later. Pure: read from the run and its latest task list.
+ * See the work's role rail (PRD 0.66, design's states): the six agents of PRD §4.5.1 in order, System Analyst to QA
+ * Engineer; a role retired in PRD 1.06 only on an old run that had it. Not on the run: skipped. Before the one at work:
+ * done. The one at work: now (stopped where a halted run left it, asking while its question waits for an answer). The first
+ * assigned role after it: next; the rest: later. Pure: read from the run and its latest task list.
  */
-export type RailState = "done" | "now" | "stopped" | "next" | "later" | "skipped";
+export type RailState = "done" | "now" | "asking" | "stopped" | "next" | "later" | "skipped";
 export type RailRole = { agent: Agent; state: RailState; task?: number; of?: number };
 
 const WORKING: readonly Stage[] = ["planning", "building", "qa"];
-/** Between working stages nobody works: the roles before this index are done. */
-const BETWEEN: Partial<Record<Stage, number>> = { intake: 0, triage: 0, g1: 3, ci: 6, verified: 8, merged: 8 };
+/** Between working stages nobody works: the roles before this index are done; from the merge on, all of them. */
+const ALL = AGENTS.length;
+const BETWEEN: Partial<Record<Stage, number>> = {
+  intake: 0, triage: 0, g1: 3, ci: 6, verified: ALL, merged: ALL, staging: ALL, g3: ALL, releasing: ALL, live: ALL, rolledBack: ALL,
+};
 
-export function roleRail(r: RunState, tasks: { done: number; total: number } | null): RailRole[] {
-  const halted = r.stage === "parked" || r.stage === "rejected" || r.stage === "killed";
-  // Where the work stands, as the stepper reads it; a question with no stage recorded counts as the plan's.
-  const stage: Stage = workStage(r) ?? (r.stage === "needsInput" || r.from === "needsInput" ? "planning" : "intake");
+export function roleRail(run: RunState, tasks: { done: number; total: number } | null): RailRole[] {
+  const r = placed(run);
+  const halted = r.stage === "parked" || r.stage === "rejected" || r.stage === "killed", asking = r.stage === "needsInput";
+  const stage: Stage = asking ? (r.resume ?? "planning") : halted ? (r.from ?? "intake") : r.stage;
   const cur = WORKING.includes(stage) ? turnOf({ ...r, stage }) : null;
   const pos = cur ? AGENTS.indexOf(cur) : BETWEEN[stage] ?? 0;
-  // Waiting for an answer, the role that asked is next in line; a halted run stops at it; otherwise it works.
-  const curState: RailState = r.stage === "needsInput" ? "next" : halted ? "stopped" : "now";
-  let nextGiven = curState === "next";
-  return AGENTS.map((agent, i): RailRole => {
-    if (!assigned(r, agent)) return { agent, state: "skipped" };
-    if (i < pos) return { agent, state: "done" };
+  let nextGiven = false;
+  return AGENTS.flatMap((agent, i): RailRole[] => {
+    if (!assigned(r, agent)) return SIX.includes(agent) ? [{ agent, state: "skipped" }] : [];
+    if (i < pos) return [{ agent, state: "done" }];
     if (i === pos && cur === agent) {
-      return curState === "now" && tasks && tasks.total > 0 ? { agent, state: "now", task: Math.min(tasks.done + 1, tasks.total), of: tasks.total } : { agent, state: curState };
+      if (asking || halted) return [{ agent, state: asking ? "asking" : "stopped" }];
+      return [tasks && tasks.total > 0 ? { agent, state: "now", task: Math.min(tasks.done + 1, tasks.total), of: tasks.total } : { agent, state: "now" }];
     }
-    if (!nextGiven) { nextGiven = true; return { agent, state: "next" }; }
-    return { agent, state: "later" };
+    if (!nextGiven) { nextGiven = true; return [{ agent, state: "next" }]; }
+    return [{ agent, state: "later" }];
   });
 }

@@ -86,7 +86,7 @@ describe("flowRows", () => {
       e(30, "Approver", "G2 approved", { person: OWEN }), e(31, "Orchestrator", "Merged"),
     ];
     const run = { ...newRun({ id: 1, title: "x", text: "x", requester: OWEN, at: T0 }), stage: "merged", triage: { path: "light", risk: "Low", reasons: [], rule: "r" } } as unknown as RunState;
-    const rows = flowRows(run, log, names, T0 + 99 * 60_000);
+    const rows = flowRows({ ...run, log }, log, names, T0 + 99 * 60_000);
     expect(rows.map((r) => r.state)).toEqual(["done", "done", "skipped", "skipped", "done", "done", "done", "done", "done"]);
     expect(rows[4]!.outcome).toEqual({ code: "files", n: 1, tone: "neutral" });
     expect(rows[5]!.outcome).toEqual({ code: "checks", passed: true, tone: "ok" });
@@ -110,14 +110,16 @@ describe("flowRows", () => {
 describe("kpis", () => {
   it("steps done of the steps on this path, time so far, spent against the cap, checks", () => {
     const { run, log } = running();
-    expect(kpis(run, log, T0 + 70 * 60_000)).toEqual({ done: 4, total: 9, ms: 70 * 60_000, spent: 0.65, checks: { code: "locked" }, ended: false });
+    // Spent is the run's own cost: its events may be only partly here.
+    expect(kpis({ ...run, log: [{ actor: "Planner", title: "x", text: "", at: T0, cost: 0.65 }] }, log.slice(0, 3), T0 + 70 * 60_000).spent).toBe(0.65);
+    expect(kpis({ ...run, log }, log, T0 + 70 * 60_000)).toEqual({ done: 4, total: 9, ms: 70 * 60_000, spent: 0.65, checks: { code: "locked" }, ended: false });
   });
   it("a finished run's time stops at its last event; skipped steps leave the total", () => {
     seq = 0;
     const log = [e(0, "Owner", "Request sent", { person: OWEN }), e(4, "CI", "CI green"), e(31, "Orchestrator", "Merged")];
     const run = { ...newRun({ id: 1, title: "x", text: "x", requester: OWEN, at: T0 }), stage: "merged", triage: { path: "light", risk: "Low", reasons: [], rule: "r" } } as unknown as RunState;
     // Design, 18 Dec 2026: an ended run says "Took", request to merge, never the time since.
-    expect(kpis(run, log, T0 + 5 * H)).toMatchObject({ done: 7, total: 7, ms: 31 * 60_000, checks: { code: "passed" }, ended: true });
+    expect(kpis({ ...run, log }, log, T0 + 5 * H)).toMatchObject({ done: 7, total: 7, ms: 31 * 60_000, checks: { code: "passed" }, ended: true });
   });
 });
 

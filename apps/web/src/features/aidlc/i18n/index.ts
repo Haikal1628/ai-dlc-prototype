@@ -42,5 +42,5 @@ export function searchWordsIn(m: Messages): SearchWords {
 export function navWordsOf(lang: Lang): Record<string, string> | null {
   if (lang === "en") return null;
   const m = CATALOG[lang];
-  return { Work: m["nav.work"], Home: m["nav.home"], Decisions: m["nav.decisions"], Requests: m["nav.requests"], Projects: m["nav.projects"], Help: m["nav.help"] };
+  return { Work: m["nav.work"], Home: m["nav.home"], Decisions: m["nav.decisions"], Requests: m["nav.requests"], Projects: m["nav.projects"], Help: m["nav.help"], "Organization-wide": m["nav.orgWide"] };
 }

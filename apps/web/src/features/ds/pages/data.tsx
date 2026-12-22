@@ -45,7 +45,7 @@ export function DsData() {
         <StatTiles>
           <StatTile icon={UsersIcon} label="Active users" value="19" unit="/ 24" progress={19 / 24}
             delta={{ text: "+3 vs 24 hours ago", direction: "up", good: null }} />
-          <StatTile icon={SessionsIcon} label="Requests" value={formatNumber(req)} caption="Last 24 hours · vs previous 24 hours" tween={{ value: req, format: formatNumber }}
+          <StatTile icon={SessionsIcon} label="Requests" value={formatNumber(req)} lead="Last 24 hours" tween={{ value: req, format: formatNumber }}
             delta={{ text: "+18% vs previous 24 hours", direction: "up", good: null }} trend={<Sparkline values={SPARK} height={28} />} />
           <StatTile icon={GaugeIcon} label="Data transferred" value="4.6" caption="Last 24 hours · vs previous 24 hours" unit="MB" tween={{ value: 4.6 + bump * 0.2, format: (v) => v.toFixed(1), total: 10 }}
             delta={{ text: "+9% vs previous 24 hours", direction: "up", good: "down" }} trend={<Sparkline values={SPARK.map((v) => v * 3.6)} height={28} />} />

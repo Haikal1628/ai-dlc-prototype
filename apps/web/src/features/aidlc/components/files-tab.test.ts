@@ -5,12 +5,13 @@ import { html } from "./render.test-util";
 import FilesTab from "./files-tab";
 
 let events: RunEvent[] = [];
-vi.mock("next/navigation", () => ({ usePathname: () => "/aidlc/requests/r", useRouter: () => ({ replace: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/aidlc/requests/r", useRouter: () => ({ replace: vi.fn() }), useSearchParams: () => new URLSearchParams(pick) }));
 vi.mock("../use-activity", () => ({
-  useRunEvents: () => ({ first: { error: null, refetch: vi.fn() }, rest: [], loaded: true, total: events.length, items: events.map((e) => ({ seq: e.seq, at: "", event: e })) }),
+  useRunEvents: () => ({ error: null, refetch: vi.fn(), cut: false, missing: gap, items: events.map((e) => ({ seq: e.seq, at: "", event: e })) }),
 }));
 const ev = (seq: number, p: Partial<RunEvent> & Pick<RunEvent, "actor" | "kind" | "title">) => makeEvent({ run: 1, seq, at: seq * 1000, text: "", policyVersion: "p", ...p });
-const tab = (path: "light" | "full") => html(h(FilesTab, { space: "s", id: "r", run: { text: "Show the due date.", requester: "u1", triage: { path } }, name: (p: string) => (p === "u1" ? "Rina" : undefined) }));
+let pick = "", gap: "failed" | null = null;
+const tab = (path: "light" | "full", ended = false) => html(h(FilesTab, { space: "s", id: "r", run: { text: "Show the due date.", requester: "u1", log: events }, ended, light: path === "light", name: (p: string) => (p === "u1" ? "Rina" : undefined) }));
 
 describe("Files tab (Q18)", () => {
   it("a light run: the plan says it was skipped, and the tab opens what changed", () => {
@@ -21,6 +22,32 @@ describe("Files tab (Q18)", () => {
     expect(out).toContain("Skipped on the light path");
     expect(out).toContain('id="files-open" class="m-0 text-title-3 text-fg">What changed');
     expect(out).toContain("What Rina asked for");
+  });
+  it("nothing logged is never a count: not recorded once the run is over, not yet while it works, not loaded when a page is missing", () => {
+    // As request #9: a recorded run with its edits, no tests, no evidence, a review without its document.
+    events = [ev(1, { actor: "Builder", kind: "edit", title: "Edited src/a.ts", file: "src/a.ts" }), ev(2, { actor: "Builder", kind: "edit", title: "Edited src/b.ts", file: "src/b.ts" }),
+      ev(3, { actor: "CI", kind: "step", title: "CI green" }), ev(4, { actor: "QA", kind: "step", title: "QA verdict: PASS" }), ev(5, { actor: "Orchestrator", kind: "step", title: "Merged" })];
+    const left = (out: string) => out.slice(out.indexOf("<nav"), out.indexOf("</nav>")), right = (out: string) => out.slice(out.indexOf("</nav>"));
+    for (const [ended, words, not] of [[true, "Not recorded", /Not yet|\byet\b/], [false, "Not yet", /Not recorded/]] as const) {
+      expect(left(tab("full", ended))).toContain(words);
+      expect(left(tab("full", ended))).not.toMatch(not);
+      expect(left(tab("full", ended))).toContain("2 files");
+      expect(left(tab("full", ended))).not.toMatch(/\b0 (tests|files|checks|rounds)|CI, 0/);
+    }
+    for (const x of ["goal", "spec", "plan", "tests", "checks", "review", "pack"]) {
+      pick = `file=${x}`;
+      expect([x, right(tab("full", true))]).toEqual([x, expect.not.stringMatching(/\byet\b|appears? here once/)]);
+    }
+    pick = "file=review";
+    for (const ended of [true, false]) expect(right(tab("full", ended))).toContain("The result is known, but the review&#x27;s document was not recorded.");
+    pick = "file=changed";
+    expect(right(tab("full", true))).toContain("src/a.ts");
+    expect(right(tab("full", true))).toContain("How many lines changed was not recorded.");
+    expect(right(tab("full", true))).not.toContain("+0");
+    gap = "failed"; pick = "file=pack";
+    expect(left(tab("full", true))).toContain("Not loaded");
+    expect(right(tab("full", true))).toContain("Some of this run&#x27;s events aren&#x27;t shown, and it may be among them.");
+    gap = null; pick = "";
   });
   it("a full run with its plan opens Goal and done-when, read as words with Download; a mark is a word with a dot", () => {
     events = [ev(1, { actor: "Planner", kind: "edit", title: "Edit", file: ".aidlc/runs/1/goal-baseline.md", doc: "# Goal\n\nUsers see the due date." })];
