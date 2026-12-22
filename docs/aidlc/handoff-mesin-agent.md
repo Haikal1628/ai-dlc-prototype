@@ -17,14 +17,14 @@ apa yang belum, dan apa yang belum pernah dicoba dengan Claude sungguhan.
 | --- | --- | --- |
 | Rekomendasi AI tahap 1 (`recommend()`) | Keputusan 24 | Dibangun: `packages/shared/src/aidlc/recommend.ts` (3dd4f89), kartu di web (524b8fa) |
 | Kolom `followed_recommendation`, dihitung server | 12.13 butir 5 | Dibangun: migrasi dan API (25dcb65) |
-| Hasil pemeriksaan bukti disimpan di run | 12.13 butir 2 | Sedang dikerjakan (migrasi, worker, DTO) |
+| Hasil pemeriksaan bukti disimpan di run | 12.13 butir 2 | Dibangun: `EvidenceFacts` (`packages/shared/src/aidlc/evidence.ts`), ditulis mesin dan dibaca kartu persetujuan akhir |
 | Run diparkir karena bentrok saat merge (`mergeConflict`) | Bagian 7 | Dibangun dengan agent tiruan: bentrok dicek tanpa menyentuh `main`, run diparkir dengan kartu, coba lagi dan rencana baru memulai cabang dari `main` terbaru (522973b). Saat ini bentrok dicek pada langkah merge; setelah sinkron dibangun, pengecekan pindah ke langkah sinkron |
 | Path berisiko tinggi per project diatur di aplikasi | 12.4 tab Pengaturan | Dibangun: opsi `highRiskPaths` pada `Engine` menggantikan daftar di `.aidlc/project.json` bila diisi (665e6d1, tes di `triage-engine.test.ts`); kolom project (migrasi 0038) dan worker meneruskan daftar serta batas jalur ringan dari Pengaturan |
-| Sinkron ke `main` terbaru sebelum merge, CI dan QA diulang | Bagian 7 | Belum dibangun |
-| Goal Baseline terstruktur | 12.13 butir 1 | Belum dibangun |
-| Jawaban yang disarankan pada pertanyaan agent | 12.13 butir 3 | Belum dibangun |
+| Sinkron ke `main` terbaru sebelum merge, CI dan QA diulang | Bagian 7 | Dibangun dengan agent tiruan (11a23451), lihat B1 di bawah |
+| Goal Baseline terstruktur | 12.13 butir 1 | Dibangun dengan agent tiruan (d1b49d6b, 51996dd1), lihat C1 di bawah |
+| Jawaban yang disarankan pada pertanyaan agent | 12.13 butir 3 | Dibangun dengan agent tiruan (51996dd1), lihat C2 di bawah |
 | Agent pemeriksa G1 (tahap 2) | 12.13 butir 4 | Belum dibangun |
-| Agent tambahan per project, dipanggil per bidang | Keputusan 13 | Belum dibangun, termasuk halaman `/aidlc/admin/agents` |
+| Agent tambahan per project, dipanggil per bidang | Keputusan 13 | Dibatalkan PRD 1.01 (H10 di pesanan-haikal.md): Software Engineer mengerjakan semua bidang |
 | Lima peran bersyarat: Business Analyst, Solution Architect, UI/UX Designer, QA Automation Engineer, Security Engineer, masing-masing dengan pemicunya; temuan Security Engineer Medium ke atas mengembalikan ke Software Engineer sebelum QA (dihitung rework), Low jadi catatan G2 | Keputusan 26, bagian 4.2 dan 4.5 (cara kerja, urutan, kontrak log kejadian v3) | Dibangun di mesin dengan agent tiruan (branch `feat/engine-eight-agents`): urutan bagian 4.5.2, kontrak log kejadian v3 (`roster`, `handoff`, `security`, lima id agent baru), gate per peran (QA Automation Engineer hanya menambah file tes, tesnya dikunci sebelum Software Engineer), temuan Security Medium ke atas dihitung rework, Low jadi catatan di evidence bundle, biaya dan model per agent di evidence. Peran bersyarat **mati secara bawaan**: dinyalakan per engine (`roles`, CLI `--roles all`), karena masih [EKSPERIMEN]. Worker API belum menyalakannya. Tes: `apps/engine/test/eight-agents-engine.test.ts`, `packages/shared/src/aidlc/agents.test.ts`. Belum dicoba dengan Claude sungguhan |
 | Request berupa cerita bebas dengan lampiran dokumen; jenis request dibaca dari teks | 12.4 Request baru | Belum dibangun. Isi lampiran adalah masukan tak tepercaya: agent membacanya sebagai data, bukan perintah, sama seperti teks request. Pertanyaan yang muncul karena teks kurang jelas lewat kartu pertanyaan agent |
 
@@ -33,7 +33,7 @@ Kolom status diperbarui setiap ada commit yang mengubahnya.
 ## Status pesanan 19 Desember 2026 ([pesanan-haikal.md](pesanan-haikal.md))
 
 Dikerjakan Haikal (dengan Claude Code) pada 21 Desember 2026 di cabang `feat/g3-contract`, sesudah menggabungkan
-`feat/aidlc-poc-scope` (PRD 1.12). Semua diuji dengan agent tiruan saja. Belum di-push.
+`feat/aidlc-poc-scope` (PRD 1.12), lalu dilanjutkan 22 Desember 2026. Semua diuji dengan agent tiruan saja.
 
 | Butir | Status | Commit | Yang perlu disambung sesi web |
 | --- | --- | --- | --- |
@@ -47,8 +47,14 @@ Dikerjakan Haikal (dengan Claude Code) pada 21 Desember 2026 di cabang `feat/g3-
 | A8 teks kejadian memakai nama tampilan | Selesai: kalimat di `run.ts` dan pesan gate memakai System Analyst / Software Engineer. Teks "Step started" sengaja tetap memakai id agent, karena `detail-model.ts` membacanya | 07d6a1e7, 1fd3ed3e | Penerjemah teks lama di `localize.ts` tetap dipakai untuk log lama |
 | B2 G3, deploy, rollback | Dibangun sebelum pesanan ini (d6ab3507), lalu disesuaikan saat digabung: G3 dan rollback diputuskan pengirim request, Product Owner, atau Admin; migrasi dinomori ulang `0045_aidlc_g3` | 929b489e | Tahap deploy di Kantor 3D masih dipetakan sementara (staging dan g3 ke "merge", live ke "done"). Flow di Detail run sudah memuat Test server, Release approval, dan Live untuk run yang masuk deploy (fc8a3d6e); dilihat di browser 21 Des 2026, terang dan gelap, 1440 px. 22 Des 2026, tampilan G3 bagian 8.6: kartu G3 memuat yang didapat pengguna, persetujuan akhir, dan versi yang dipasang lagi bila gagal (`production` di detail run); versi sebelumnya dan perintah rilis sesudah live; panel Rolled back dengan Send a fix request. **Belum:** "Where it goes" di kartu G3 dan grafik kesehatan production 15 menit (perlu perubahan kontrak dan pengecekan berkala) |
 | B3 bagian 1: Area (kontrak 0.79 butir 3) | Selesai: `areas` dan `sharedPaths` dibaca dari `main` dengan lima penolakan kontrak; area run ditetapkan saat run mulai dan disimpan di run serta kejadian "Request snapshot taken"; gate mengembalikan perubahan di luar area ke Software Engineer sebagai rework ("Change outside the area"); kode bersama diizinkan, dicatat "Touches shared code", dan memindah run jalur ringan ke jalur penuh; prompt System Analyst dan Software Engineer memuat area; CLI `submit --area <id>`; API mengirim id bagian ke mesin | 21ed6f5d | Kartu G1 dan G2 menampilkan file bersama dari kejadian "Touches shared code"; kata untuk tiga judul baru sudah masuk katalog (tinjau kalimatnya). File yang tidak masuk area mana pun dan bukan kode bersama (misalnya folder `test/` di luar area) juga ditolak: area perlu memuat folder tesnya |
-| B3 bagian 2 dan 3: folder kerja per run (git worktree), batas per part, peringatan bentrok di G1 (kontrak butir 4) | Belum dibangun | | |
-| B1, B4, C1 sampai C4, D1, D2 | Belum dibangun | | |
+| B1 sinkron sebelum merge | Selesai: cabang run dibawa ke `main` terbaru, automatic checks dan QA diulang, merge memegang kunci; tanpa file yang sama merge memakai persetujuan yang ada, selain itu kembali ke G2 | 11a23451 | Kata untuk kejadian baru sudah masuk katalog |
+| B3 bagian 2 dan 3 | Selesai: folder kerja per run (git worktree), satu run per part dengan antrean 5, run lintas part jalan sendirian, peringatan bentrok di kartu G1; migrasi `0046_aidlc_part_slot` | 11a23451 | Tidak ada |
+| B4 server test per run | Selesai: menyala sesudah QA lulus di `127.0.0.1`, alamatnya di kotak "Try it" kartu persetujuan akhir | e66cdf23 | Tidak ada |
+| C1 rencana singkat, C2 jawaban yang disarankan | Selesai: `plan-summary.json` tervalidasi, dan `suggested` dengan `suggestedWhy` (tidak pernah untuk perubahan cakupan atau tes terkunci) | d1b49d6b, 51996dd1 | Tinjau kalimat di kartu |
+| C3 label bidang, C4 a sketsa UI/UX, C4 b model per kejadian berbiaya | Selesai: sketsa disimpan sebagai `sketch.svg` tanpa skrip dan muatan luar, bukan HTML | 48ef130a, 0facb54b | Tidak ada |
+| C4 c QA per kriteria | Sebagian: saat verdict masuk, tampilan membuka hasil tiap kriteria satu per satu. Mesin masih menulis semua kriteria sekaligus di akhir | 14569be8 | Hasil per kriteria selama QA bekerja perlu rancangan (simpan di tengah langkah) |
+| SEC-08 (dari D2) | Selesai untuk isi request: komentar HTML diganti tanda "(hidden comment removed)" di prompt, `request.md`, dan evidence bundle; request di aplikasi tetap seperti dikirim | fad86d50 | Tidak ada |
+| D1, D2 selain SEC-08 | Belum dibangun, menunggu izin Alvien | | |
 
 Belum dicoba dengan Claude sungguhan, khusus pesanan ini: (1) A4 mengenali batas biaya dari `subtype: "error_max_budget_usd"`
 pada jawaban CLI, yang baru diuji dengan jawaban tiruan; (2) A1 membuat `real-cli.ts` memakai Opus 5.5 secara bawaan, jadi
@@ -65,7 +71,7 @@ kuota, jadi setiap batch butuh izin pemilik lebih dulu (PRD keputusan 13 butir 4
   ditambah Frontend Developer, dan sedikit lebih murah. Itulah dasar keputusan 13. Skripnya ada di folder lokal yang
   tidak masuk repo; angkanya tercatat di PRD.
 - **Bug bentrok saat merge:** dalam 4 dari 4 pasangan permintaan di satu project, run kedua bentrok saat merge dan mesin
-  melempar error, bukan memarkir run. Perbaikannya sedang dikerjakan (tabel di atas).
+  melempar error, bukan memarkir run. Sudah diperbaiki: run diparkir dengan kartu (522973b), dan bentrok kini dicek di langkah sinkron (11a23451).
 
 ## Keputusan yang masih terbuka dan memengaruhi mesin
 

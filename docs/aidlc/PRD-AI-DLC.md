@@ -1759,7 +1759,7 @@ Urutan pengerjaan interface (dikerjakan agent Core, rencana rinci di `docs/super
 
 ## 18. Laporan pekerjaan mesin agent dan penggabungan (Haikal, 21 Desember 2026)
 
-Dicatat Haikal (dengan bantuan Claude Code). Semua pekerjaan di bawah ada di cabang lokal `feat/g3-contract` dan **belum di-push**: cabang `feat/aidlc-poc-scope` di GitHub masih di `b149d01` (PRD 1.12). Status per butir pesanan tetap di [`handoff-mesin-agent.md`](handoff-mesin-agent.md); bagian ini merangkum apa yang dikerjakan, keputusan yang diambil saat mengerjakannya, dan apa yang belum.
+Dicatat Haikal (dengan bantuan Claude Code). Semua pekerjaan di bawah ada di cabang `feat/g3-contract`, yang dimulai dari `feat/aidlc-poc-scope` di `b149d01` (PRD 1.12) dan belum digabung ke sana. Status per butir pesanan tetap di [`handoff-mesin-agent.md`](handoff-mesin-agent.md); bagian ini merangkum apa yang dikerjakan, keputusan yang diambil saat mengerjakannya, dan apa yang belum.
 
 ### 18.1 Penggabungan G3 dengan `feat/aidlc-poc-scope`
 
@@ -1790,7 +1790,7 @@ Dua hal yang diputuskan saat membangun B3 karena kontraknya tidak tegas, untuk d
 1. File yang tidak masuk area mana pun dan bukan kode bersama ikut ditolak (kontrak butir 3.3 hanya mengizinkan area sendiri dan `sharedPaths`). Akibatnya sebuah area perlu memuat folder tesnya sendiri.
 2. "Counts as rework" dibaca sebagai dikembalikan ke Software Engineer dengan hitungan rework, seperti temuan Security Engineer, bukan run langsung diparkir.
 
-**Belum dibangun:** B3 bagian 2 dan 3 (folder kerja per run dengan git worktree, batas per part, peringatan bentrok di G1), B1, B4, C1 sampai C4, D1, D2.
+**Sesudah laporan ini ditulis** B1, B3 bagian 2 dan 3, B4, C1 sampai C3, serta C4 a dan b juga dibangun (bagian 18.6). **Belum dibangun:** hasil QA per kriteria selama QA bekerja (C4 c), D1, dan D2 selain SEC-08.
 
 ### 18.3 Yang diselaraskan dengan PRD ini
 
@@ -1824,3 +1824,11 @@ Temuan dari uji itu yang sudah diperbaiki (`8c4f82f`): kalimat sesudah rollback 
 - **Dua project contoh menunjuk repo yang tidak ada**, jadi request baru di sana tidak bisa dikerjakan worker di mesin pengembang.
 - **Teks "Who decides" di New request langkah 2** menulis "one of nobody yet (Admin)" untuk seorang Admin project: belum mengikuti aturan persetujuan 1.09.
 - **Worker belum meneruskan `onActivity`** ke stream run (bagian sambung A5 untuk sesi web).
+
+### 18.6 Lanjutan sampai 22 Desember 2026
+
+- **Pesanan:** sinkron sebelum merge, folder kerja dan giliran per part, peringatan bentrok di G1 (`11a2345`); server test per run (`e66cdf2`); rencana singkat di kartu persetujuan rencana dan jawaban yang disarankan (`d1b49d6`, `51996dd`); label bidang, sketsa UI/UX, dan model di setiap kejadian berbiaya (`48ef130`). Status per butir ada di handoff.
+- **Tampilan G3 (bagian 8.6):** kartu G3 memuat yang didapat pengguna, persetujuan akhir, dan versi yang dipasang lagi bila rilis gagal; kartu In production memuat versi sebelumnya dan perintah rilis; run yang di-rollback punya panel dengan penyebab dan tombol "Send a fix request". Semua teks G3 menyebut pengirim request (1.09).
+- **Untuk ditinjau Alvien:** detail run (`AidlcRunDetailDto`) mendapat field opsional `production`, yaitu run dan commit yang sedang live, hanya diisi saat run di G3.
+- **SEC-08:** komentar HTML tersembunyi di isi request tidak lagi sampai ke agent atau ke folder run; diganti tanda yang terlihat.
+- **Belum, perlu keputusan:** "Where it goes" di kartu G3 (alamat production belum ada di kejadian sebelum rilis, jadi kontraknya berubah), grafik kesehatan production 15 menit (perlu pengecekan berkala), tahap deploy di Kantor 3D, dan letak Roll back (sekarang tombol, bagian 8.6 menyebut menu ⋯).
