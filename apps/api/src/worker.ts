@@ -1,10 +1,10 @@
 // The worker process: same image as the API, `bun src/worker.ts`. Runs the job handlers and the cron on pg-boss
 // (kernel/jobs.ts); its only port is the probe (GET /healthz on API_HOST:WORKER_HEALTH_PORT).
-import { loadWorkerConfig } from "./kernel/config";
+import { loadWorkerConfig, mailConfig } from "./kernel/config";
 import { closeJobs, type JobHandler, QUEUES, type QueueName, scheduleEvery, startWorker, workerAlive } from "./kernel/jobs";
 import { log } from "./kernel/log";
 import { registerModuleDefinitions } from "./modules";
-import { aidlcHandlers, stuckSweep } from "./modules/aidlc";
+import { aidlcHandlers, DIGEST_CRON, digestHandlers, stuckSweep } from "./modules/aidlc";
 import { approvalRecipientHandlers, enqueueApprovalRecipients } from "./modules/approvals";
 import { prepareReportWorker } from "./modules/reports";
 import { mappingHandlers } from "./modules/mappings";
@@ -19,11 +19,21 @@ const { API_HOST, WORKER_HEALTH_PORT } = loadWorkerConfig(process.env);
  */
 registerModuleDefinitions();
 const reports = await prepareReportWorker(workerDb);
-const HANDLERS: Partial<Record<QueueName, JobHandler>> = { ...mappingHandlers(workerDb), ...reports.handlers, ...notificationHandlers(workerDb), ...approvalRecipientHandlers(workerDb), ...aidlcHandlers(workerDb) };
+const HANDLERS: Partial<Record<QueueName, JobHandler>> = { ...mappingHandlers(workerDb), ...reports.handlers, ...notificationHandlers(workerDb), ...approvalRecipientHandlers(workerDb), ...aidlcHandlers(workerDb), ...digestHandlers(workerDb) };
+
+// Notification emails need the mail settings and the app's address. Without them the rest of the worker still runs, and the
+// emails wait in their queue.
+try { mailConfig(); }
+catch (e) {
+  delete HANDLERS[QUEUES.notificationEmail];
+  log.error({ reason: (e as Error).message.replace("Invalid API configuration: ", "") }, "notification emails are off: check the mail settings");
+}
 
 const stopWorker = await startWorker(HANDLERS);
 // The AI-DLC gate clock (Q2): every 5 minutes, runs waiting on a person past their time escalate, then park.
 await scheduleEvery(QUEUES.aidlcSla, "aidlc-sla", "*/5 * * * *", {});
+// The AI-DLC daily summary: 08:00 Asia/Jakarta.
+await scheduleEvery(QUEUES.aidlcDigest, "aidlc-digest", DIGEST_CRON, {});
 // Q65: runs whose last job already failed for good let go of their project's turn, once, before new work comes in.
 const stuck = await stuckSweep(workerDb).catch((e: unknown) => { log.error({ error: e instanceof Error ? e.name : "unknown" }, "aidlc: stuck run sweep failed"); return []; });
 if (stuck.length) log.warn({ runs: stuck.length }, "aidlc: runs whose last step failed for good were let go");

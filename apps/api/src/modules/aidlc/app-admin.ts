@@ -2,7 +2,7 @@ import { APP_ADMIN_ROLE } from "@starterkit/shared/aidlc/app-admin";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Project as Team } from "@starterkit/shared/aidlc/members";
 import type { SpacePermission } from "@starterkit/shared/permissions";
-import { db, type InTx } from "../../kernel/db";
+import { db, type InTx, type Tx } from "../../kernel/db";
 import type { SpaceGrant } from "../auth";
 import { roles, userRoles } from "../rbac";
 import { spaces, withSpace } from "../spaces";
@@ -43,11 +43,13 @@ export async function holdsAidlcMembers(tx: InTx, userId: string, spaceId: strin
 }
 
 /** Every space that holds an AI-DLC project, for an app Admin's lists (Home, Decisions, Requests, Projects, Search). */
-export async function projectSpaces(user: { roles: readonly string[] }): Promise<string[]> {
-  if (!isAdmin(user)) return [];
-  const all = (await db.select({ id: spaces.id }).from(spaces)).map((x) => x.id);
+export async function projectSpaces(user: { roles: readonly string[] }, on: Tx = db): Promise<string[]> {
+  return isAdmin(user) ? allProjectSpaces(on) : [];
+}
+export async function allProjectSpaces(on: Tx): Promise<string[]> {
+  const all = (await on.select({ id: spaces.id }).from(spaces)).map((x) => x.id);
   if (!all.length) return [];
-  return withSpace({ spaceIds: all, userId: null }, async (tx) => [...new Set((await tx.select({ s: p.spaceId }).from(p)).map((x) => x.s))]);
+  return withSpace({ spaceIds: all, userId: null }, async (tx) => [...new Set((await tx.select({ s: p.spaceId }).from(p)).map((x) => x.s))], on);
 }
 
 /** The active holders of the global role Admin: the rules read them as "Admin" in every project. */

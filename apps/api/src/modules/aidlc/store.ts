@@ -5,6 +5,7 @@ import { checkSequence, StaleWrite, type RunRecord, type RunStore } from "@start
 import type { RunSource } from "@starterkit/shared/contracts/aidlc";
 import { db, type InTx, type Tx } from "../../kernel/db";
 import { withSpace } from "../spaces";
+import { runMoved } from "./run-notices";
 import { runChanged } from "./stream";
 import { aidlcArtifacts, aidlcQuestions, aidlcRunEvents, aidlcRuns } from "./schema";
 
@@ -91,6 +92,7 @@ export class PgRunStore<Ci = unknown, Qa = unknown> implements RunStore<Ci, Qa> 
       if (events.length) await tx.insert(aidlcRunEvents).values(this.eventRows(row.id, events));
       await tx.update(aidlcRuns).set({ title: rec.run.title, stage: rec.run.stage, seq: rec.seq, record: rec, updatedAt: new Date() }).where(eq(aidlcRuns.id, row.id));
       await this.mirror(tx, row.id, (row.record as RunRecord<Ci, Qa>).run, rec, events);
+      await runMoved(tx, this.at.spaceId, row.id, (row.record as RunRecord<Ci, Qa>).run, rec.run, events); // F-A12: who must act now
       await runChanged(tx, this.at.spaceId, row.id, rec.seq); // after commit only: the run stream's invalidation
     });
   }

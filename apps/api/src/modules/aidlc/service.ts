@@ -32,6 +32,7 @@ import { conditionalAgents, engineSettings, laneOf, queuedAtOf, queueFullIn, SET
 import { recordDecision } from "./decisions";
 import { delegationsOf } from "./delegations";
 import { aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
+import { allStopped, projectStopped } from "./run-notices";
 import { PgRunStore } from "./store";
 import { requestArea } from "./parts";
 import { appAdminCaps, appAdminIds, memberFlags, projectSpaces, withAppAdmins } from "./app-admin";
@@ -138,6 +139,7 @@ export function setKillSwitch(ctx: Ctx, b: KillSwitchBody) {
     const set = b.on ? { killedAt: new Date(), killedBy: actor.user.id, killReason: b.reason } : { killedAt: null, killedBy: null, killReason: null };
     const [y] = await tx.update(p).set(set).where(eq(p.id, x.id)).returning();
     await recordActivity(tx, actor, { action: b.on ? "aidlc.kill" : "aidlc.kill_lift", target: target(x), after: { reason: b.reason } });
+    if (b.on) await projectStopped(tx, actor, y!);
     return dto(tx, y!);
   });
 }
@@ -172,6 +174,7 @@ export function setOrgKill(ctx: Ctx, b: KillSwitchBody) {
     if (Boolean(o!.killedAt) !== b.on) {
       await tx.update(org).set(b.on ? { killedAt: new Date(), killedBy: actor.user.id, killReason: b.reason } : { killedAt: null, killedBy: null, killReason: null });
       await recordActivity(tx, actor, { action: b.on ? "aidlc.kill_org" : "aidlc.kill_org_lift", target: { type: "aidlc_org", id: "org", label: "Every project" }, after: { reason: b.reason } });
+      if (b.on) await allStopped(tx, actor);
     }
     return orgKillDto(tx, actor.user.roles);
   });

@@ -1,7 +1,7 @@
 // A space with fictional people in every AI-DLC role (Q17): Owen the Product Owner; Rina, Dimas, Eko and Reza Members;
 // Obi a Member with both permissions off (he only watches); Ana the app's Admin (the global role Admin, no space row);
 // Mira a member with no AI-DLC role; and a second space (IDOR checks). `superadmin` is the demo Superadmin, a member of neither.
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { resetData, signIn } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import { roles as roleTable, userRoles } from "../../../rbac";
@@ -14,6 +14,12 @@ export const PEOPLE = {
   reza: ["aidlc_member"],
 } as const;
 export type Person = keyof typeof PEOPLE;
+
+/** Leaves Ana the only app Admin: the demo seed gives others that role too, and an audience is then the fixture's people. */
+export async function onlyAnaIsAdmin(ana: string): Promise<void> {
+  const [admin] = await db.select({ id: roleTable.id }).from(roleTable).where(eq(roleTable.name, "Admin"));
+  await db.delete(userRoles).where(and(eq(userRoles.roleId, admin!.id), ne(userRoles.userId, ana)));
+}
 
 export async function aidlcFixture() {
   await resetData();
