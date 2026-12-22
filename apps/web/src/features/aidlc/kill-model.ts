@@ -1,5 +1,8 @@
 import type { T } from "./i18n/core";
 import type { KillMiss } from "./use-aidlc-kill";
+import { inState, reasons } from "./kill-failure";
+
+export { onFailure } from "./kill-failure";
 
 /**
  * What the Stop AI dialog stops (Q61, mockup stop-pilih), pure: the projects the viewer may stop, which are ticked, and
@@ -64,11 +67,6 @@ export function killWords(t: T, targets: readonly KillTarget[], c: KillChoice, o
   };
 }
 
-/** The server's reasons, each once; "Try again." for a failure without one. */
-const reasons = (t: T, missed: readonly KillMiss[]) => [...new Set(missed.map((m) => m.reason ?? t("side.kill.tryAgain")))].join(" ");
-
-const inState = (missed: readonly KillMiss[], state: KillMiss["state"]) => missed.filter((m) => m.state === state);
-
 /** After calls that failed for some projects, by name: which stopped, which did not and why, and which nobody could confirm. */
 export function stopFailure(t: T, chosen: readonly KillTarget[], missed: readonly KillMiss[]): string {
   const names = (of: readonly KillMiss[]) => chosen.filter((p) => of.some((m) => m.space === p.spaceId)).map((p) => p.name).join(", ");
@@ -85,15 +83,4 @@ export function stopFailure(t: T, chosen: readonly KillTarget[], missed: readonl
 export function stopAllFailure(t: T, missed: readonly KillMiss[]): string {
   if (inState(missed, "unknown").length) return `${t("side.kill.unsureAll")} ${t("side.kill.checkConnection")}`;
   return `${t(inState(missed, "refused").length ? "side.kill.refusedAll" : "side.kill.failedAll")} ${reasons(t, missed)}`;
-}
-/** After turning AI on failed: in one project (`name`), under the organisation's switch (`org`), or in some of several. */
-export function onFailure(t: T, missed: readonly KillMiss[], of: { name: string } | { org: true } | { total: number }): string {
-  const not = inState(missed, "unchanged"), refused = inState(missed, "refused"), unknown = inState(missed, "unknown");
-  const say = (one: "side.kill.onNotIn" | "side.kill.onRefusedIn", all: "side.kill.onNotAll" | "side.kill.onRefusedAll", some: "side.kill.onNotSome" | "side.kill.onRefusedSome", n: number) =>
-    ("name" in of ? t(one, { name: of.name }) : "org" in of ? t(all) : t(some, { n, total: of.total }));
-  return [
-    ...(not.length ? [say("side.kill.onNotIn", "side.kill.onNotAll", "side.kill.onNotSome", not.length), reasons(t, not)] : []),
-    ...(refused.length ? [say("side.kill.onRefusedIn", "side.kill.onRefusedAll", "side.kill.onRefusedSome", refused.length), reasons(t, refused)] : []),
-    ...(unknown.length ? ["name" in of ? t("side.kill.onUnsureIn", { name: of.name }) : t("side.kill.onUnsure"), t("side.kill.checkConnection")] : []),
-  ].join(" ");
 }

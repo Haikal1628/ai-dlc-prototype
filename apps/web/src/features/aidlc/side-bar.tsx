@@ -11,7 +11,7 @@ import { ChevronsUpDownIcon, FolderIcon, OfficeIcon, SearchIcon } from "@starter
 import { NewOrderMark } from "@/components/brand";
 import { openPalette } from "@/components/shell/command-palette";
 import { HelpPanel } from "./components/help-panel";
-import { helpRole } from "./help-v2";
+import { helpRole } from "./help-open";
 import { useT } from "./i18n/lang";
 import { NOW_HREF, held, nowCounts } from "./top-bar-model";
 import { KillRow } from "./kill-row";

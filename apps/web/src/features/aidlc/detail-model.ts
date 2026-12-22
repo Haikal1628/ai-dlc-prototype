@@ -39,10 +39,10 @@ export interface FlowRow {
 }
 export type Names = (personId: string) => string | undefined;
 
-const SYSTEM = new Set<Actor>(["Orchestrator", "CI"]);
+export const SYSTEM = new Set<Actor>(["Orchestrator", "CI"]);
 const PEOPLE = new Set<Actor>(["Owner", "Approver", "Admin"]);
 const DEMO = "Demo data";
-const isDemo = (e: RunEvent) => e.title === DEMO;
+export const isDemo = (e: RunEvent) => e.title === DEMO;
 
 /** The step an event belongs to, or null: it then belongs to the step of the event before it. */
 function ownStep(e: RunEvent): FlowKey | null {
@@ -67,7 +67,7 @@ function ownStep(e: RunEvent): FlowKey | null {
 }
 
 /** Each non-demo event with its step, oldest first. */
-function placed(log: readonly RunEvent[]): { e: RunEvent; step: FlowKey }[] {
+export function placed(log: readonly RunEvent[]): { e: RunEvent; step: FlowKey }[] {
   let at: FlowKey = "request";
   return [...log].sort((a, b) => a.seq - b.seq).filter((e) => !isDemo(e)).map((e) => {
     at = ownStep(e) ?? at;
@@ -76,7 +76,7 @@ function placed(log: readonly RunEvent[]): { e: RunEvent; step: FlowKey }[] {
 }
 
 const nameOf = (names: Names, p?: string): string | null => (p ? names(p) ?? personName(p) ?? null : null);
-const whoOf = (e: RunEvent, names: Names): Who =>
+export const whoOf = (e: RunEvent, names: Names): Who =>
   PEOPLE.has(e.actor) ? { kind: "person", name: nameOf(names, e.person), role: e.actor }
     : SYSTEM.has(e.actor) ? { kind: "system" } : { kind: "agent", actor: e.actor };
 
@@ -248,50 +248,6 @@ export function kpis(at: RunState, log: readonly RunEvent[], now: number, record
     done: placeKnown(at, recorded) ? states.filter((s) => s === "done").length : null, total: states.filter((s) => s !== "skipped").length,
     ms: Math.max(0, (ENDED.has(run.stage) ? lastAt : now) - first), spent: run.log.reduce((s, e) => s + (e.cost ?? 0), 0), checks: { code: checks }, ended: ENDED.has(run.stage),
   };
-}
-
-export type DocKey = "request" | "baseline" | "spec" | "tests";
-export interface ActivityEntry {
-  seq: number; at: number; actor: Actor; title: string; text: string; who: Who; basis: RunEvent["basis"]; kind: RunEvent["kind"];
-  step: FlowKey; cost: number; decision: DecisionResult | null; docs: DocKey[]; file: string | null;
-  /** An edit line: every file of the agent's edits in a row (one line, opening to the list); else empty. */
-  files: string[];
-  /** Plumbing (branch, apply, gate, a step starting, a hand-over, a command line): folded under "Show system steps". */
-  system: boolean;
-}
-/** What means something to a person (design, 18 Dec 2026): besides a person's or an agent's own event, these system words. */
-/** The deploy's own outcomes too (kontrak G3): whether the test server is healthy, the release live, taken back or failed. */
-const FOR_PEOPLE = /^(Triage:|CI green|CI failed|QA verdict|Run parked|Merged$|Over the cost cap|Test server (healthy|not healthy|did not start)$|Production not healthy$|Live$|Rolled back$|Release cancelled$|Rollback failed$|Release failed$)/;
-const isSystemStep = (e: RunEvent) => SYSTEM.has(e.actor) && !FOR_PEOPLE.test(e.title);
-function docsOf(title: string): DocKey[] {
-  const d: DocKey[] = [];
-  if (/^Request snapshot/.test(title)) d.push("request");
-  if (/Goal Baseline/.test(title)) d.push("baseline");
-  if (/\bspec\b/i.test(title)) d.push("spec");
-  if (/acceptance tests/i.test(title) && !/locked/.test(title)) d.push("tests");
-  return d;
-}
-
-/**
- * One line per event, oldest first; the demo marker becomes a flag for the card's header, not a row. One agent's edits
- * in a row become one line with their files; plumbing is marked `system` (kept, shown on request).
- */
-export function activityEntries(log: readonly RunEvent[], names: Names): { demo: boolean; rows: ActivityEntry[] } {
-  const rows: ActivityEntry[] = [];
-  for (const { e, step } of placed(log)) {
-    const last = rows.at(-1);
-    if (e.kind === "edit" && e.file && last?.kind === "edit" && last.actor === e.actor && last.step === step) {
-      if (!last.files.includes(e.file)) last.files.push(e.file);
-      last.at = e.at;
-      continue;
-    }
-    rows.push({
-      seq: e.seq, at: e.at, actor: e.actor, title: e.title, text: e.text, who: whoOf(e, names), basis: e.basis, kind: e.kind, step,
-      cost: e.cost ?? 0, decision: decisionOf(e.title), docs: docsOf(e.title), file: e.file ?? null,
-      files: e.kind === "edit" && e.file ? [e.file] : [], system: isSystemStep(e),
-    });
-  }
-  return { demo: log.some(isDemo), rows };
 }
 
 /**

@@ -1,4 +1,7 @@
 import type { T } from "./i18n";
+import type { HelpRole } from "./help-open";
+
+export { helpRole, opensHelp, type HelpRole } from "./help-open";
 
 /**
  * Help v2 (PRD 12 "Help v2", mockup `.superpowers/scratch/review/help-v2.html`): the side panel's content. Questions for
@@ -8,8 +11,6 @@ import type { T } from "./i18n";
  * (kontrak-agent-0.79.md §1).
  */
 export type HelpPage = "home" | "decisions" | "decision" | "requests" | "request" | "projects";
-/** The viewer's role in the open project as Help names it (PRD 0.43: Admin, Product Owner, Member). */
-export type HelpRole = "Admin" | "Owner" | "Member";
 
 /**
  * The AI-DLC page a path is, for "On this page"; null where Help has no page questions. A request's page showing its
@@ -89,15 +90,4 @@ export function helpSearch(t: T, page: HelpPage | null, role: HelpRole, q: strin
     steps: helpSteps(t, role).filter((x) => has(x.name, x.text)),
     words: helpWords(t).filter((x) => has(x.word, x.tech, x.meaning)),
   };
-}
-
-/** The ? key opens Help on any page (PRD Help v2), never while typing in a field or with a modifier held. */
-export function opensHelp(e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; tag: string; editable: boolean }): boolean {
-  return e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.editable && !["INPUT", "TEXTAREA", "SELECT"].includes(e.tag);
-}
-
-/** The viewer's role as Help names it: in the picked project, else their highest anywhere; no Admin or Owner role is a Member. */
-export function helpRole(projects: readonly { id: string; roles: readonly string[] }[], picked: string | null): HelpRole {
-  const roles = new Set((picked ? projects.filter((p) => p.id === picked) : projects).flatMap((p) => p.roles));
-  return roles.has("Admin") ? "Admin" : roles.has("Owner") ? "Owner" : "Member";
 }

@@ -1,6 +1,7 @@
 "use client";
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
+import type { Limit, Step } from "@starterkit/shared/aidlc/run";
 import { DUR, useDelayedFlag, usePrefersReducedMotion } from "@starterkit/ui/motion";
 import { formatMinor } from "@starterkit/ui/lib/format";
 import { cn } from "@starterkit/ui/lib/cn";
@@ -13,6 +14,7 @@ import {
 } from "../network";
 import { SIZE, discOf, pathOf, placesOf, type Place, type Size } from "../network-shape";
 import { useT } from "../i18n/lang";
+import { networkFrom, recentFrom, type RunNetwork } from "../run-network";
 import { useNow } from "../store";
 import { roleFill } from "./role-avatar";
 import { ROLE_ICON } from "./role-rail-view";
@@ -375,4 +377,12 @@ export function NetworkView({ network, now, cost, details = {}, people = {}, log
       )}
     </section>
   );
+}
+
+/** The run page's network view: the run read into its network here, not in the page's first load (`run-network.ts`). */
+export function RunNetworkView({ network, steps, limits, details, ...rest }: Omit<ComponentProps<typeof NetworkView>, "network"> & {
+  network?: Network | RunNetwork; steps: readonly Step[]; limits: { ci: Limit; rework: Limit; replan: Limit };
+}) {
+  const t = useT();
+  return <NetworkView {...rest} network={networkFrom(network, steps, limits)} details={details ?? recentFrom(t, network)} />;
 }

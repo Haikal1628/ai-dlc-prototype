@@ -1,6 +1,7 @@
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
-import type { ActivityEntry, FlowRow } from "../detail-model";
+import type { ActivityEntry } from "../activity-entries";
+import type { FlowRow } from "../detail-model";
 import { ActivityFeed } from "./activity-feed";
 import { FlowStepper } from "./flow-stepper";
 import { RunKpis } from "./run-kpis";
