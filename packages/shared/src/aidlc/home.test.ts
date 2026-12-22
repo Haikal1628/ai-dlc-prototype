@@ -45,6 +45,13 @@ describe("homeSummary", () => {
     expect(s.tiles.cost).toEqual({ usd: 3, lowerBound: false });
   });
 
+  it("a run waiting for its turn counts once, as queued: not as running, not as waiting on a person", () => {
+    const waiting = { ...base(9), log: [...base(9).log, { actor: "Orchestrator" as const, title: "Queued", text: "Waiting.", at: T }] };
+    const s = homeSummary({ viewer: "owen", projects: [p("a")], runs: [row("a", waiting), row("a", base(1))], names, now: T });
+    expect(s.tiles).toMatchObject({ runningByStage: { intake: 1 }, waitingOnPeople: 0, openRequests: 2 });
+    expect(s.runs.queued).toBe(1);
+  });
+
   it("spent today: what the projects the viewer owns or runs spent today, no cap (PRD 1.27); none for others", () => {
     // T is 15:00 in Jakarta: today began 15 hours ago. Run 1's steps were yesterday; run 2's ($1 in two steps) are today.
     const runs = [row("a", atG1(1, T - 30 * H)), row("a", verified(2, T)), row("b", verified(3, T))];

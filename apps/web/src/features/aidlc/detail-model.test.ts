@@ -36,6 +36,11 @@ function running(): { run: RunState; log: RunEvent[] } {
 }
 
 describe("flowRows", () => {
+  it("a run waiting for its turn: the current step names no one and has no ticking time", () => {
+    const { run, log } = running();
+    const queued = { ...run, log: [{ actor: "Orchestrator", title: "Queued", text: "Waiting.", at: T0 }] } as unknown as RunState;
+    expect(flowRows(queued, log, names, T0 + 70 * 60_000)[4]).toMatchObject({ key: "build", state: "current", queued: true, who: null, ms: null, startAt: null });
+  });
   it("nine lay steps; Verified PR folds into Final approval", () => {
     const { run, log } = running();
     expect(flowRows(run, log, names, T0 + 70 * 60_000).map((r) => r.key)).toEqual(["request", "triage", "plan", "planApproval", "build", "checks", "qa", "finalApproval", "added"]);

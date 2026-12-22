@@ -1,4 +1,5 @@
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
+import { dotState } from "@starterkit/shared/aidlc/home-runs";
 import { shortPlan, type PlanField } from "@starterkit/shared/aidlc/plan-summary";
 import { steps, type Actor, type RunState, type StepKey, type StepState } from "@starterkit/shared/aidlc/run";
 import { personName } from "./run-page";
@@ -36,6 +37,8 @@ export interface FlowRow {
   ms: number | null; startAt: number | null; cost: number; sentence: string | null;
   /** The current step's last edited file (static, never typed out). */
   file: string | null;
+  /** The current step waits for its turn: nobody works on it, so it names no one and its time does not tick. */
+  queued?: true;
 }
 export type Names = (personId: string) => string | undefined;
 
@@ -206,6 +209,8 @@ export function flowRows(at: RunState, log: readonly RunEvent[], names: Names, n
   return keys.map((key, i) => {
     const evs = byKey.get(key)!;
     const state = states[key]!;
+    if (state === "current" && dotState(run) === "queued")
+      return { key, state, outcome: null, who: null, ms: null, startAt: null, cost: evs.reduce((s, e) => s + (e.cost ?? 0), 0), sentence: null, file: null, queued: true };
     const startAt = endBefore(i) ?? evs[0]?.at ?? null;
     if (evs.length === 0) {
       return state === "current"

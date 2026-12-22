@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { isDeployEffect, limits, parkedWays, steps, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
+import { dotState } from "@starterkit/shared/aidlc/home-runs";
 import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
 import { AvatarStack, ChunkBoundary, EmptyState, Panel, RouteTabs } from "@starterkit/ui/ds";
@@ -224,6 +225,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const mode = runMode(d.source);
   const age = Math.max(0, clockNow - run.at);
   const ended = runEnded(run.stage);
+  // Waiting for its turn: its Queued line says behind what (the log stays in English), nobody is at work on it.
+  const queued = dotState(run) === "queued" ? run.log.at(-1)?.text : undefined;
 
   return (
     <div className="grid gap-section">
@@ -243,7 +246,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             {/* Design, 18 Dec 2026: an ended run's state carries its time ("Merged 5 h ago"), one item instead of the word
                 and a bare age that read like a duration beside the KPI's "Took". */}
             <MetaItem icon={gate ? PersonIcon : AgentIcon} className="font-medium text-fg"
-              label={decides ? `${words.line.text} ${t("run.waitingOn", { who: t.actor(decides) })}` : words.line.text}>
+              label={decides ? `${words.line.text} ${t("run.waitingOn", { who: t.actor(decides) })}` : queued ?? words.line.text}>
               {ended ? t("meta.endedAgo", { state: stateWord(t, run), ago: agoText(t, age) }) : stateWord(t, run)}
             </MetaItem>
             {/* Who may decide now, by the Requests row's rule (design: the header's avatar instead of "Waiting on"). */}

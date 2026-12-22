@@ -36,4 +36,9 @@ describe("the run header's state word while a decision is applied (run #5: appro
   it("a parked run keeps its own word: a parked decision still waits there", () => {
     expect(stateWord(getT("en"), { ...merging, stage: "parked" } as RunState)).toBe(stateWord(getT("en"), { ...verified, stage: "parked" } as RunState));
   });
+  it("a run waiting for its turn is Queued, never Starting", () => {
+    const waiting = { ...verified, stage: "intake", applying: { kind: "start" }, log: [{ actor: "Orchestrator", title: "Queued", text: "Waiting.", at: 1 }] } as unknown as RunState;
+    expect(stateWord(getT("en"), waiting)).toBe("Queued");
+    expect(stateWord(getT("id"), waiting)).toBe("Masuk antrean");
+  });
 });
