@@ -371,6 +371,33 @@ describe("aidlc.advance", () => {
       expect(await stepFailedSent(a)).toHaveLength(1);
       expect(await stuckSweep(db)).not.toContain(b);
     });
+    // A notice that cannot be sent never keeps the turn: the turn is freed first, in its own transaction.
+    const brokenNotice = () => { throw new Error("notification store unavailable"); };
+    it("Q65: when the step_failed notice fails, the last attempt still frees the turn, wakes the next and throws the step's own error", async () => {
+      const a = await submit(1), b = await submit(2);
+      await advanceRun(db, job(a), { agents: () => stubAgents() });
+      await advanceRun(db, job(b), { agents: () => stubAgents() });
+      expect(await slot()).toBe(a);
+      expect(await advanceRun(db, job(a), { agents: failing, notifyFailed: brokenNotice }, true).catch((e: Error) => e.message)).toMatch(/pathspec/);
+      expect(await slot()).toBeNull();
+      expect(await queued(b)).toHaveLength(1);
+      expect(await stepFailedSent(a)).toHaveLength(0);
+    });
+    it("Q65: a notice that fails never stops the sweep: the stuck run is let go and the next woken", async () => {
+      const a = await submit(1), b = await submit(2);
+      await advanceRun(db, job(a), { agents: () => stubAgents() });
+      await advanceRun(db, job(b), { agents: () => stubAgents() });
+      const q = await boss();
+      for (const id of [a, b]) {
+        for (const j of await q.findJobs(QUEUES.aidlcAdvance, { key: id, queued: true })) await q.cancel(QUEUES.aidlcAdvance, j.id);
+        const dead = await q.send(QUEUES.aidlcAdvance, job(id), { singletonKey: id, retryLimit: 0 });
+        await q.fail(QUEUES.aidlcAdvance, dead!, { message: "git failed" });
+      }
+      // a's turn is freed and b woken (so b, with a live job again, is no longer stuck); the failed notice never stops the sweep.
+      expect(await stuckSweep(db, { notifyFailed: brokenNotice })).toEqual([a]);
+      expect(await slot()).toBeNull();
+      expect(await queued(b)).toHaveLength(1);
+    });
     it("the global limits: with both agent slots and the CI slot taken elsewhere, a run's agent step waits and tries again", async () => {
       const a = await submit(1);
       await advanceRun(db, job(a), { agents: () => stubAgents() }); // start
