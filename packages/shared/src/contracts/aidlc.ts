@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AIDLC_SEARCH_MAX, AIDLC_SEARCH_MAX_Q, AIDLC_SEARCH_MIN_Q } from "../aidlc/search";
 import { BLOCK_CODES, STAGES } from "../aidlc/run";
-import { DEFAULT_SLA_HOURS, PATHS_MAX, PATH_MAX_LENGTH, SLA_RANGE } from "../aidlc/settings";
+import { PATHS_MAX, PATH_MAX_LENGTH, SLA_RANGE } from "../aidlc/settings";
 import { DECISION_KINDS, DECISION_TABS, REQUEST_STATUSES } from "../aidlc/lists";
 import { ListQuery, sortParam } from "./common";
 import { filterSelection } from "./filter-selection";
@@ -39,7 +39,8 @@ export const AidlcProjectDto = z.object({
 });
 export type AidlcProjectDto = z.infer<typeof AidlcProjectDto>;
 
-export const CreateAidlcProjectBody = z.strictObject({ name, repoPath, slaHours: slaHours.default(DEFAULT_SLA_HOURS) });
+/** No `slaHours`: the organisation's ground rules give it (Q12), else DEFAULT_SLA_HOURS. */
+export const CreateAidlcProjectBody = z.strictObject({ name, repoPath, slaHours: slaHours.optional() });
 export type CreateAidlcProjectBody = z.infer<typeof CreateAidlcProjectBody>;
 /** A cap in USD, whole cents, or null for the default (`aidlc/caps.ts`); the ranges match CAP_RANGE_CENTS. */
 const cap = (max: number) => z.number().min(0.1).max(max).refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, "Give the cap in whole cents.").nullable();
