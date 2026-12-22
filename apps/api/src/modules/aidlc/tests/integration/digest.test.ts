@@ -1,5 +1,6 @@
 // F-A12, owner's decision of 23 Dec 2026: what did not block anyone comes in one summary a day at 08:00 Asia/Jakarta, per
-// person, from the runs' own events; nothing new, no summary; two workers send one.
+// person, from the runs' own events; nothing new, no summary; two workers send one. What was reported once is not again, and
+// what was not is never lost.
 import { beforeEach, expect, it, setDefaultTimeout } from "bun:test";
 import { and, asc, eq } from "drizzle-orm";
 import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/aidlc/store";
@@ -9,11 +10,13 @@ import { db } from "../../../../kernel/db";
 import { decryptSecret } from "../../../../kernel/crypto";
 import { boss, JOB_TZ } from "../../../../kernel/jobs";
 import { activity } from "../../../audit";
-import { fanoutNotification, notificationEvents as events, notificationItems, registerNotifications } from "../../../notifications";
-import { spaceMembers } from "../../../spaces";
+import { clearMail, sentMail } from "../../../../kernel/mailer";
+import { eventSubject, fanoutNotification, notificationDeliveries, sendEmail, notificationEvents as events, notificationItems, registerNotifications } from "../../../notifications";
+import { spaceMembers, spaces } from "../../../spaces";
 import { DIGEST_CRON, digestEnd, sendDigests } from "../../digest";
+import { Digest } from "../../notice-types";
 import { aidlcNotifications } from "../../notifications";
-import { aidlcProjects, aidlcRuns } from "../../schema";
+import { aidlcOrg, aidlcProjects, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
 import { aidlcFixture, onlyAnaIsAdmin, type Person } from "./fixture";
 
@@ -26,6 +29,8 @@ let f: Awaited<ReturnType<typeof aidlcFixture>>, tasks: string, other: string;
 beforeEach(async () => {
   f = await aidlcFixture();
   await onlyAnaIsAdmin(f.ids.ana);
+  await db.delete(aidlcOrg);
+  clearMail();
   tasks = Bun.randomUUIDv7(); other = Bun.randomUUIDv7();
   await db.insert(aidlcProjects).values([{ id: tasks, spaceId: f.spaceId, name: "Tasks app", repoPath: "digest/a" }, { id: other, spaceId: f.otherSpaceId, name: "Other app", repoPath: "digest/b" }]);
   await db.insert(spaceMembers).values({ spaceId: f.otherSpaceId, userId: f.ids.mira, role: "aidlc_owner" });
@@ -45,7 +50,7 @@ const text = (e: typeof events.$inferSelect) => def.render({ id: e.subjectId, sp
 const people = async () => (await digests()).map((e) => (Object.keys(f.ids) as Person[]).find((p) => f.ids[p] === e.subjectId)).sort();
 const of = async (p: Person) => (await digests()).filter((e) => e.subjectId === f.ids[p]).map(text);
 
-it("runs at 08:00 in Jakarta, and its window ends there however late it runs", async () => {
+it("runs at 08:00 in Jakarta, and belongs to that morning however late it runs", async () => {
   const [next] = (await boss()).previewSchedule(DIGEST_CRON, { tz: JOB_TZ, count: 1 }) as unknown as (Date | string)[];
   expect(new Date(next!).toISOString()).toMatch(/T01:00:00/);
   expect(new Date(digestEnd(Date.parse("2026-12-23T01:00:00Z"))).toISOString()).toBe("2026-12-23T01:00:00.000Z");
@@ -68,10 +73,10 @@ it("the sender, the Product Owner and the Admin get one summary; nobody in anoth
   expect(mine.items.map((x) => x.body)).toEqual(["Tasks app: 1 request added to the app, 1 step failed and was tried again."]);
 });
 
-it("nothing new, nothing sent: waits, steps going well, a recorded run and news after 08:00 are not in it", async () => {
+it("nothing new, nothing sent: waits, steps going well, a recorded run and news older than a week are not in it", async () => {
   await run({ stage: "g1", log: [{ title: "Waiting for G1", at: END - H }, { title: "CI green", at: END - H }] });
   await run({ number: 2, source: "recorded", log: [{ title: "Merged", at: END - H }] });
-  await run({ number: 3, log: [{ title: "Merged", at: END + 1 }] });
+  await run({ number: 3, log: [{ title: "Merged", at: END - 8 * DAY }] });
   expect(await sendDigests(db, END)).toBe(0);
   expect(await digests()).toHaveLength(0);
 });
@@ -105,3 +110,122 @@ it("someone who left the project before it was delivered gets nothing", async ()
   for (const e of await digests()) await fanoutNotification(db, { eventId: e.id, spaceId: null });
   expect((await db.select().from(notificationItems)).map((x) => x.recipientId).sort()).toEqual([f.ids.ana, f.ids.owen].sort());
 });
+
+/** More events on a stored run, as a step that ends later saves them, whatever moment they carry. */
+async function append(number: number, log: { title: string; at: number }[], projectId = tasks) {
+  const store = new PgRunStore({ spaceId: projectId === tasks ? f.spaceId : f.otherSpaceId, projectId });
+  const rec = (await store.load(number)) as RunRecord;
+  const out = recordWith(rec, { ...rec.run, log: [...rec.run.log, ...log.map((l) => ({ actor: "Orchestrator" as const, title: l.title, text: "", at: l.at }))] });
+  await store.save(out.record, out.events, rec.seq);
+}
+const deliver = async () => { for (const e of await digests()) await fanoutNotification(db, { eventId: e.id, spaceId: null }); };
+const inbox = async (p: Person) => ((await (await call("GET", "/v1/notifications", { token: f.token[p] })).json()) as { items: { id: string; title: string; body: string; href: string | null }[] }).items;
+const mail = async () => { for (const d of await db.select().from(notificationDeliveries)) await sendEmail(db, { deliveryId: d.id, spaceId: d.spaceId }); return sentMail(); };
+const kill = (on: boolean) => call("POST", "/v1/aidlc/kill", { token: f.token.ana, body: { on, reason: "Stop." } });
+const join = (person: Person) => db.insert(spaceMembers).values({ spaceId: f.otherSpaceId, userId: f.ids[person], role: "aidlc_owner" });
+
+it("an event saved after the summary but stamped before it is in the next one, once", async () => {
+  await run({ stage: "verified", log: [{ title: "CI failed (1/2)", at: END - 3 * H }] });
+  await run({ number: 2, stage: "verified", log: [{ title: "Triage: full path, risk Low", at: END - 3 * H }] });
+  expect(await sendDigests(db, END)).toBe(3);
+  await append(1, [{ title: "Merged", at: END - 2 * H }]);
+  await append(2, [{ title: "Merged", at: END - 2 * H }]);
+  expect(await sendDigests(db, END + DAY)).toBe(3);
+  expect(await sendDigests(db, END + 2 * DAY)).toBe(0);
+  expect((await of("rina")).map((x) => x.body)).toEqual(["Tasks app: 1 step failed and was tried again.", "Tasks app: 2 requests added to the app."]);
+});
+
+it("someone who left one of two projects keeps the other's news: delivered, mailed, and in what was stored", async () => {
+  await join("owen");
+  await run({ log: [{ title: "Merged", at: END - H }] });
+  await run({ project: other, log: [{ title: "Live", at: END - H }] });
+  await sendDigests(db, END);
+  await deliver();
+  expect((await inbox("owen"))[0]!.body).toBe("Other app: 1 request released. Tasks app: 1 request added to the app.");
+  await db.delete(spaceMembers).where(and(eq(spaceMembers.userId, f.ids.owen), eq(spaceMembers.spaceId, f.otherSpaceId)));
+  const [x] = await inbox("owen");
+  expect(x!.body).toBe("Tasks app: 1 request added to the app.");
+  expect(((await (await call("GET", `/v1/notifications/${x!.id}`, { token: f.token.owen })).json()) as { body: string }).body).toBe(x!.body);
+  const owens = (await mail()).filter((m) => m.to === "owen@example.test");
+  expect(owens).toHaveLength(1);
+  expect(owens[0]!.text).not.toContain("Other app");
+  expect(owens[0]!.text).toContain("Tasks app");
+});
+it("someone who left a project before it was delivered still gets the other's", async () => {
+  await join("owen");
+  await run({ log: [{ title: "Merged", at: END - H }] });
+  await run({ project: other, log: [{ title: "Live", at: END - H }] });
+  await sendDigests(db, END);
+  await db.delete(spaceMembers).where(and(eq(spaceMembers.userId, f.ids.owen), eq(spaceMembers.spaceId, f.otherSpaceId)));
+  await deliver();
+  expect((await inbox("owen")).map((x) => x.body)).toEqual(["Tasks app: 1 request added to the app."]);
+});
+it("with every project gone a stored one names nothing and links nowhere", async () => {
+  await run({ log: [{ title: "Merged", at: END - H }] });
+  await sendDigests(db, END);
+  await deliver();
+  await db.delete(spaceMembers).where(eq(spaceMembers.userId, f.ids.rina));
+  await db.insert(spaceMembers).values({ spaceId: f.otherSpaceId, userId: f.ids.rina, role: "aidlc_member" });
+  expect(await inbox("rina")).toMatchObject([{ body: "Nothing in it is open to you any more.", href: null }]);
+});
+
+it("the organisation's lift is told in every project, not to who lifted it", async () => {
+  await kill(true);
+  await kill(false);
+  expect(await sendDigests(db)).toBe(7);
+  expect(await people()).toEqual(["dimas", "eko", "mira", "obi", "owen", "reza", "rina"]);
+  expect(await of("mira")).toMatchObject([{ body: "Other app: AI turned on again.", href: "/aidlc/requests" }]);
+});
+it("AI turned on again is said only while it is on, by both switches, when it is made and when it goes out", async () => {
+  const stop = (on: boolean) => call("POST", `${f.base}/project/kill`, { token: f.token.owen, body: { on, reason: "Stop." } });
+  await stop(true); await stop(false); await kill(true);
+  expect(await sendDigests(db)).toBe(0);
+  await kill(false);
+  expect(await sendDigests(db)).toBeGreaterThan(0);
+  await stop(true);
+  await deliver();
+  // Only the other project's Product Owner: there it is on.
+  expect((await db.select().from(notificationItems)).map((x) => x.recipientId)).toEqual([f.ids.mira]);
+});
+
+it("a project that can't be read, or a person whose summary fails, keeps nobody else from theirs", async () => {
+  await run({ log: [{ title: "Merged", at: END - H }] });
+  const bad = await run({ project: other, log: [{ title: "Merged", at: END - H }] });
+  const [row] = await db.select().from(aidlcRuns).where(eq(aidlcRuns.id, bad));
+  await db.update(aidlcRuns).set({ record: {} }).where(eq(aidlcRuns.id, bad));
+  const was = def.audience;
+  def.audience = async (...a) => { const ids = await was(...a); if (ids.includes(f.ids.rina)) throw new Error("broken"); return ids; };
+  try { expect(await sendDigests(db, END).catch((e: Error) => e.message)).toContain("2 summaries were sent"); } finally { def.audience = was; }
+  expect(await people()).toEqual(["ana", "owen"]);
+  // The job runs again: only who has none yet, and what failed is not lost.
+  await db.update(aidlcRuns).set({ record: row!.record }).where(eq(aidlcRuns.id, bad));
+  expect(await sendDigests(db, END)).toBe(2);
+  expect(await people()).toEqual(["ana", "mira", "owen", "rina"]);
+  expect(await sendDigests(db, END + DAY)).toBe(1);
+  expect((await of("ana")).map((x) => x.body)).toEqual(["Tasks app: 1 request added to the app.", "Other app: 1 request added to the app."]);
+});
+
+it("more than five projects: five are named and the others counted; one that doesn't fit is in the next, none lost", async () => {
+  const ids = Array.from({ length: 90 }, (_, i) => ({ id: Bun.randomUUIDv7(), spaceId: Bun.randomUUIDv7(), name: `App ${String(i).padStart(3, "0")}` }));
+  await db.insert(spaces).values(ids.map((x, i) => ({ id: x.spaceId, name: x.name, code: `DG${i}` })));
+  await db.insert(aidlcProjects).values(ids.map((x) => ({ ...x, repoPath: `digest/${x.name}` })));
+  await Promise.all(ids.map(async (x, i) => {
+    const out = requestRecord({ id: 1, title: "Add", text: "Show.", requester: f.ids.rina, at: END - 2 * DAY });
+    const rec = out.record as RunRecord;
+    const next = recordWith(rec, { ...rec.run, applying: null, stage: "merged", log: [...rec.run.log, { actor: "Orchestrator", title: "Merged", text: "", at: END - DAY + i }] });
+    await new PgRunStore({ spaceId: x.spaceId, projectId: x.id }).create(next.record, [...out.events, ...next.events]);
+  }));
+  const counts: number[] = [];
+  for (let day = 0; day < 3; day++) await sendDigests(db, END + day * DAY);
+  for (const { body } of await of("ana")) {
+    expect(body.match(/1 request added/g)).toHaveLength(5);
+    counts.push(5 + Number(/And news in (\d+) more projects/.exec(body)![1]));
+  }
+  expect(counts.length).toBeGreaterThan(1);
+  // The five it names are gone, the others are not: what is left is still said.
+  const e = (await digests()).find((x) => x.subjectId === f.ids.ana)!, p = Digest.parse(eventSubject(def, e).payload);
+  const narrow = await db.transaction((tx) => def.personal!(tx, { user: { id: f.ids.ana, roles: ["Admin"] }, perms: new Set() } as never));
+  const left = narrow({ ...p, projects: p.projects.map((x) => ({ ...x, spaceId: Bun.randomUUIDv7() })) });
+  expect(def.render({ id: f.ids.ana, spaceId: null, payload: left }).body).toBe(`News in ${p.rest.length} ${p.rest.length === 1 ? "project" : "projects"}.`);
+  expect(counts.reduce((a, b) => a + b, 0)).toBe(90);
+}, 150_000);

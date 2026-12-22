@@ -4,7 +4,7 @@ import { loadWorkerConfig, mailConfig } from "./kernel/config";
 import { closeJobs, type JobHandler, QUEUES, type QueueName, scheduleEvery, startWorker, workerAlive } from "./kernel/jobs";
 import { log } from "./kernel/log";
 import { registerModuleDefinitions } from "./modules";
-import { aidlcHandlers, DIGEST_CRON, digestHandlers, stuckSweep } from "./modules/aidlc";
+import { aidlcHandlers, DIGEST_CRON, digestHandlers, startNoticeSweep, stuckSweep } from "./modules/aidlc";
 import { approvalRecipientHandlers, enqueueApprovalRecipients } from "./modules/approvals";
 import { prepareReportWorker } from "./modules/reports";
 import { mappingHandlers } from "./modules/mappings";
@@ -18,22 +18,27 @@ const { API_HOST, WORKER_HEALTH_PORT } = loadWorkerConfig(process.env);
  * and it is spread in here; schedules (`scheduleEvery`) go right after startWorker.
  */
 registerModuleDefinitions();
-const reports = await prepareReportWorker(workerDb);
-const HANDLERS: Partial<Record<QueueName, JobHandler>> = { ...mappingHandlers(workerDb), ...reports.handlers, ...notificationHandlers(workerDb), ...approvalRecipientHandlers(workerDb), ...aidlcHandlers(workerDb), ...digestHandlers(workerDb) };
-
-// Notification emails need the mail settings and the app's address. Without them the rest of the worker still runs, and the
-// emails wait in their queue.
-try { mailConfig(); }
-catch (e) {
-  delete HANDLERS[QUEUES.notificationEmail];
+// Notification emails need the mail settings and the app's address. Without them the rest of the worker still runs. The
+// message names the settings at fault, never a value.
+let mail = true;
+try {
+  if (mailConfig().MAIL_TRANSPORT !== "smtp") log.warn("notification emails go to this log only: MAIL_TRANSPORT is not smtp");
+} catch (e) {
+  mail = false;
   log.error({ reason: (e as Error).message.replace("Invalid API configuration: ", "") }, "notification emails are off: check the mail settings");
 }
+const reports = await prepareReportWorker(workerDb);
+const HANDLERS: Partial<Record<QueueName, JobHandler>> = { ...mappingHandlers(workerDb), ...reports.handlers, ...notificationHandlers(workerDb, mail), ...approvalRecipientHandlers(workerDb), ...aidlcHandlers(workerDb), ...digestHandlers(workerDb) };
 
 const stopWorker = await startWorker(HANDLERS);
 // The AI-DLC gate clock (Q2): every 5 minutes, runs waiting on a person past their time escalate, then park.
 await scheduleEvery(QUEUES.aidlcSla, "aidlc-sla", "*/5 * * * *", {});
 // The AI-DLC daily summary: 08:00 Asia/Jakarta.
 await scheduleEvery(QUEUES.aidlcDigest, "aidlc-digest", DIGEST_CRON, {});
+// Notifications and emails that lost their job.
+await scheduleEvery(QUEUES.notificationReconcile, "notification-reconcile", "*/5 * * * *", {});
+// Who must act on an AI-DLC run now, and Stop AI, read from what is stored (F-A12).
+const stopNotices = startNoticeSweep(workerDb);
 // Q65: runs whose last job already failed for good let go of their project's turn, once, before new work comes in.
 const stuck = await stuckSweep(workerDb).catch((e: unknown) => { log.error({ error: e instanceof Error ? e.name : "unknown" }, "aidlc: stuck run sweep failed"); return []; });
 if (stuck.length) log.warn({ runs: stuck.length }, "aidlc: runs whose last step failed for good were let go");
@@ -56,6 +61,7 @@ async function shutdown(signal: string) {
   if (stopping) return;
   stopping = true;
   log.info({ signal }, "shutting down");
+  await stopNotices();
   await stopWorker();
   await server.stop(true);
   await closeJobs();

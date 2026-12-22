@@ -1,4 +1,4 @@
-import { APP_ADMIN_ROLE } from "@starterkit/shared/aidlc/app-admin";
+import { APP_ADMIN_ROLE, APP_ADMIN_ROLES } from "@starterkit/shared/aidlc/app-admin";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Project as Team } from "@starterkit/shared/aidlc/members";
 import type { SpacePermission } from "@starterkit/shared/permissions";
@@ -52,6 +52,11 @@ export async function allProjectSpaces(on: Tx): Promise<string[]> {
   return withSpace({ spaceIds: all, userId: null }, async (tx) => [...new Set((await tx.select({ s: p.spaceId }).from(p)).map((x) => x.s))], on);
 }
 
+/** Whom a gate past its time is told to (Q2): every active holder of the app's Admin roles, a Superadmin included. */
+export async function overdueIds(tx: InTx): Promise<string[]> {
+  return [...new Set((await tx.select({ id: users.id }).from(users).innerJoin(userRoles, eq(userRoles.userId, users.id)).innerJoin(roles, eq(roles.id, userRoles.roleId))
+    .where(and(inArray(roles.name, [...APP_ADMIN_ROLES]), eq(users.isActive, true)))).map((x) => x.id))];
+}
 /** The active holders of the global role Admin: the rules read them as "Admin" in every project. */
 export async function appAdminIds(tx: InTx): Promise<string[]> {
   return [...new Set((await tx.select({ id: users.id }).from(users).innerJoin(userRoles, eq(userRoles.userId, users.id)).innerJoin(roles, eq(roles.id, userRoles.roleId))

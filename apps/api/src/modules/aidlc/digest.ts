@@ -1,37 +1,39 @@
-import { and, desc, eq, gt, inArray, lte, ne, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, ne, or, sql } from "drizzle-orm";
 import { jakartaDayStart } from "@starterkit/shared/aidlc/caps";
 import { EVENT_TITLES, parseTitle, type EventTitleKey } from "@starterkit/shared/aidlc/event-titles";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { rolesAt, viewerCode } from "@starterkit/shared/aidlc/members";
 import type { RunRecord } from "@starterkit/shared/aidlc/store";
-import type { db } from "../../kernel/db";
-import { ApiError } from "../../kernel/errors";
-import { type JobHandler, QUEUES } from "../../kernel/jobs";
+import type { db, InTx } from "../../kernel/db";
+import { ApiError, errorDetail } from "../../kernel/errors";
+import { boss, type JobHandler, QUEUES } from "../../kernel/jobs";
 import { log } from "../../kernel/log";
 import { activity } from "../audit";
-import { notificationEvents, notify } from "../notifications";
+import { eventSubject, notificationDefinition, notificationEvents, notify } from "../notifications";
 import { isSpaceArchived, withSpace } from "../spaces";
 import { allProjectSpaces } from "./app-admin";
-import { DIGEST_PROJECTS_MAX, type DigestLine } from "./notice-types";
+import { type Digest, DIGEST_PROJECTS_MAX, type DigestLine, stoppedIn } from "./notice-types";
 import { aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { people } from "./service";
 
 /**
  * The daily summary (PRD 12.4, owner's decision of 23 Dec 2026): what did not need anyone at once, one notification per
  * person per day at 08:00 Asia/Jakarta, nothing when there is nothing new. Read from the runs' own events and the
- * activity log, never kept twice.
+ * activity log. What is new is what no earlier summary of that person reported (its payload's `seen`: the last event of
+ * each run), not what falls between two times: an event saved long after the moment it carries is in the next one.
  */
 export const DIGEST_CRON = "0 8 * * *";
-const HOUR = 3_600_000, DAY = 24 * HOUR;
-/** How far back a summary reaches when none went out since (a weekend with the worker off). */
+const HOUR = 3_600_000, DAY = 24 * HOUR, TYPE = "aidlc.daily_digest";
+/** How old news may be: a weekend with the worker off is caught up, a new member doesn't get a project's history. */
 const REACH = 7 * DAY;
-/** The latest 08:00 Asia/Jakarta at or before `now`: where a summary's window ends, also when the job runs late. */
+/** One summary's runs per project and its size at most (`notify` takes 8 KB); what doesn't fit is in the next one. */
+const RUNS_MAX = 150, BYTES_MAX = 7_500;
+/** The latest 08:00 Asia/Jakarta at or before `now`: the morning a summary belongs to, also when the job runs late. */
 export const digestEnd = (now: number) => jakartaDayStart(now - 8 * HOUR) + 8 * HOUR;
 /** That morning's date in Jakarta (08:00 there is 01:00 UTC the same day). */
 const dayOf = (end: number) => new Date(end).toISOString().slice(0, 10);
-const endOf = (day: string) => Date.parse(`${day}T01:00:00Z`);
 
-/** What each event says of its run. A run counts once, by the last of its outcomes in the window. */
+/** What each event says of its run. A run counts once, by the last of its outcomes not reported yet. */
 const OUTCOME: Partial<Record<EventTitleKey, "added" | "released" | "rolledBack" | "closed">> = {
   merged: "added", live: "released", rolledBack: "rolledBack", g1Rejected: "closed", g2Rejected: "closed", parkedClosed: "closed",
 };
@@ -40,71 +42,127 @@ const RETRIED: readonly EventTitleKey[] = ["stepRetried", "stepInterrupted", "ci
 const TITLES = [...(Object.keys(OUTCOME) as EventTitleKey[]), ...RETRIED].filter((k) => k !== "ciFailed").map((k) => EVENT_TITLES[k] as string);
 const title = sql<string>`${ev.event}->>'title'`;
 
-type News = { line: DigestLine; runs: string[] };
-/** One project's news per person: its runs they sent or may decide on, and Stop AI lifted by someone else. */
-async function projectNews(on: typeof db, spaceId: string, end: number, since: (person: string) => number): Promise<Map<string, News>> {
+/** What a person's earlier summaries reported in one space: the last Stop AI lift, and per run number the last event. */
+type Seen = { lift: number; runs: Map<number, number> };
+type News = { line: DigestLine; runs: string[]; since: number; seen: [string, number, string] };
+type Failed = (what: string, e: unknown) => void;
+
+/** These runs' news events. Asked for the runs saved lately only, so they are read by the primary key, not the whole table. */
+export const newsOf = (tx: InTx, runIds: string[], from: Date) => tx.select({ runId: ev.runId, event: ev.event }).from(ev)
+  .where(and(inArray(ev.runId, runIds), gt(ev.at, from), or(inArray(title, TITLES), sql`${title} like 'CI failed (%'`))).orderBy(ev.runId, ev.seq);
+
+/** One project's news per person: the runs they sent or may decide on, and Stop AI lifted by someone else. */
+async function projectNews(on: typeof db, spaceId: string, now: number, seenBy: (person: string) => Seen | undefined, failed: Failed): Promise<Map<string, News>> {
   return withSpace({ spaceIds: [spaceId], userId: null }, async (tx) => {
-    const out = new Map<string, News>();
+    const out = new Map<string, News>(), from = new Date(now - REACH);
     const [own] = await tx.select({ id: p.id, name: p.name }).from(p).where(eq(p.spaceId, spaceId));
     if (!own || (await isSpaceArchived(tx, spaceId))) return out;
     const { project } = await people(tx, spaceId);
-    const window = [gt(ev.at, new Date(end - REACH)), lte(ev.at, new Date(end))];
-    const events = (await tx.select({ runId: ev.runId, event: ev.event }).from(ev).innerJoin(r, eq(r.id, ev.runId))
-      .where(and(eq(ev.spaceId, spaceId), ne(r.source, "recorded"), ...window, or(inArray(title, TITLES), sql`${title} like 'CI failed (%'`))).orderBy(ev.runId, ev.seq))
-      .map((x) => ({ runId: x.runId, event: x.event as RunEvent, key: parseTitle((x.event as RunEvent).title)?.key }));
-    const ids = [...new Set(events.map((e) => e.runId))];
-    const runs = ids.length ? await tx.select({ id: r.id, record: r.record }).from(r).where(inArray(r.id, ids)) : [];
-    const lifts = await tx.select({ at: activity.at, actorId: activity.actorId }).from(activity).where(and(gt(activity.at, new Date(end - REACH)), lte(activity.at, new Date(end)),
+    const byRun = new Map<string, { event: RunEvent; key: EventTitleKey | undefined }[]>();
+    const moved = await tx.select({ id: r.id }).from(r).where(and(eq(r.spaceId, spaceId), ne(r.source, "recorded"), gt(r.updatedAt, from)));
+    for (const x of moved.length ? await newsOf(tx, moved.map((y) => y.id), from) : []) {
+      const event = x.event as RunEvent;
+      byRun.set(x.runId, [...(byRun.get(x.runId) ?? []), { event, key: parseTitle(event.title)?.key }]);
+    }
+    const runs = byRun.size ? await tx.select({ id: r.id, record: r.record }).from(r).where(inArray(r.id, [...byRun.keys()])) : [];
+    // "AI turned on again" is said only while it is on, by the project's switch and the organisation's.
+    const lifts = (await stoppedIn(tx, [spaceId])).size ? [] : await tx.select({ at: activity.at, actorId: activity.actorId }).from(activity).where(and(gt(activity.at, from),
       or(and(eq(activity.action, "aidlc.kill_lift"), eq(activity.targetId, own.id)), eq(activity.action, "aidlc.kill_org_lift"))));
-    const now = Date.now();
     for (const { person } of project.members) {
-      if (!rolesAt(project, person, now).length) continue;
-      const from = since(person);
-      const line: DigestLine = { spaceId, project: own.name.slice(0, 200), added: 0, released: 0, rolledBack: 0, closed: 0, retried: 0, aiOn: lifts.some((l) => l.at.getTime() > from && l.actorId !== person) };
-      const told: string[] = [];
-      for (const x of runs) {
-        const run = (x.record as RunRecord).run;
-        // The request's sender, and whoever may decide on it (`viewerCode`: the Product Owner, the app's Admin).
-        if (run.requester !== person && "code" in viewerCode(project, person, "g1", run, now)) continue;
-        const mine = events.filter((e) => e.runId === x.id && e.event.at > from);
-        const last = mine.findLast((e) => e.key && OUTCOME[e.key]);
-        const outcome = last && last.event.person !== person ? OUTCOME[last.key!]! : null;
-        const retried = mine.filter((e) => e.key && RETRIED.includes(e.key)).length;
-        if (outcome) line[outcome]++;
-        line.retried += retried;
-        if (outcome || retried) told.push(x.id);
-      }
-      if (told.length || line.aiOn) out.set(person, { line, runs: told });
+      try {
+        if (!rolesAt(project, person, now).length) continue;
+        const seen = seenBy(person), lift = Math.max(0, ...lifts.filter((l) => l.actorId !== person && l.at.getTime() > (seen?.lift ?? 0)).map((l) => l.at.getTime()));
+        const line: DigestLine = { spaceId, project: own.name.slice(0, 100), added: 0, released: 0, rolledBack: 0, closed: 0, retried: 0, aiOn: lift > 0 };
+        const told: string[] = [], marks: string[] = [];
+        let since = lift || Infinity;
+        for (const x of runs) {
+          if (told.length >= RUNS_MAX) break;
+          const run = (x.record as RunRecord).run;
+          // The request's sender, and whoever may decide on it (`viewerCode`: the Product Owner, the app's Admin).
+          if (run.requester !== person && "code" in viewerCode(project, person, "g1", run, now)) continue;
+          const fresh = byRun.get(x.id)!.filter((e) => e.event.seq > (seen?.runs.get(run.id) ?? 0));
+          const last = fresh.findLast((e) => e.key && OUTCOME[e.key]);
+          const outcome = last && last.event.person !== person ? OUTCOME[last.key!]! : null;
+          const retried = fresh.filter((e) => e.key && RETRIED.includes(e.key)).length;
+          if (!outcome && !retried) continue;
+          if (outcome) line[outcome]++;
+          line.retried += retried;
+          told.push(x.id);
+          marks.push(`${run.id}:${fresh.at(-1)!.event.seq}`);
+          since = Math.min(since, fresh[0]!.event.at);
+        }
+        if (told.length || lift) out.set(person, { line, runs: told, since, seen: [spaceId, lift, marks.join(",")] });
+      } catch (e) { failed(`${spaceId}:${person}`, e); }
     }
     return out;
   }, on);
 }
 
-/** Sends the summaries that are due; returns how many this call sent. Any number of workers may run it, any number of times. */
-export async function sendDigests(on: typeof db, now: number = Date.now()): Promise<number> {
-  const end = digestEnd(now), day = dayOf(end);
-  // Each person's last summary: the next one starts where it ended, so a missed morning is not lost.
-  const last = new Map((await withSpace({ spaceIds: [], userId: null }, (tx) => tx.selectDistinctOn([notificationEvents.subjectId], { person: notificationEvents.subjectId, key: notificationEvents.eventKey })
-    .from(notificationEvents).where(and(eq(notificationEvents.type, "aidlc.daily_digest"), gt(notificationEvents.createdAt, new Date(end - REACH)))).orderBy(notificationEvents.subjectId, desc(notificationEvents.eventKey)), on))
-    .map((x) => [x.person, endOf(x.key.slice(-10))] as const));
-  const since = (person: string) => Math.max(end - REACH, last.get(person) ?? 0);
-  const news = new Map<string, News[]>();
-  for (const spaceId of await allProjectSpaces(on)) {
-    for (const [person, x] of await projectNews(on, spaceId, end, since)) news.set(person, [...(news.get(person) ?? []), x]);
-  }
-  let sent = 0;
-  for (const [personId, all] of news) {
-    const projects = all.map((x) => x.line).sort((a, b) => a.project.localeCompare(b.project) || a.spaceId.localeCompare(b.spaceId));
-    const runs = all.flatMap((x) => x.runs);
-    const payload = { personId, projects: projects.slice(0, DIGEST_PROJECTS_MAX), more: Math.max(0, projects.length - DIGEST_PROJECTS_MAX), runId: runs.length === 1 && !projects.some((x) => x.aiOn) ? runs[0]! : null };
-    try {
-      const { created } = await withSpace({ spaceIds: [], userId: null }, (tx) => notify(tx, null, { type: "aidlc.daily_digest", eventKey: `${personId}:${day}`, subjectId: personId, payload }), on);
-      if (created) sent++;
-    } catch (e) {
-      // Another worker sent this person's summary first, from a slightly different reading: theirs stands.
-      if (!(e instanceof ApiError && e.code === "duplicate")) throw e;
+/** What each person's summaries reported so far, from those still within reach. */
+async function reported(on: typeof db, now: number): Promise<Map<string, Map<string, Seen>>> {
+  const def = notificationDefinition(TYPE)!;
+  const rows = await withSpace({ spaceIds: [], userId: null }, (tx) => tx.select().from(notificationEvents)
+    .where(and(eq(notificationEvents.type, TYPE), gt(notificationEvents.createdAt, new Date(now - REACH - DAY)))), on);
+  const all = new Map<string, Map<string, Seen>>();
+  for (const e of rows) {
+    const mine = all.get(e.subjectId) ?? new Map<string, Seen>();
+    all.set(e.subjectId, mine);
+    for (const [spaceId, lift, marks] of (eventSubject(def, e).payload as Digest).seen) {
+      const x = mine.get(spaceId) ?? { lift: 0, runs: new Map<number, number>() };
+      mine.set(spaceId, x);
+      x.lift = Math.max(x.lift, lift);
+      for (const m of marks ? marks.split(",") : []) {
+        const [run, seq] = m.split(":").map(Number) as [number, number];
+        x.runs.set(run, Math.max(x.runs.get(run) ?? 0, seq));
+      }
     }
   }
+  return all;
+}
+
+/** The summary of these projects, the ones waiting longest first until it is full; the others are in the next one. */
+function summaryOf(personId: string, news: News[]): Digest {
+  const build = (all: News[]): Digest => {
+    const named = [...all].sort((a, b) => a.line.project.localeCompare(b.line.project) || a.line.spaceId.localeCompare(b.line.spaceId)), runs = all.flatMap((x) => x.runs);
+    return {
+      personId, projects: named.slice(0, DIGEST_PROJECTS_MAX).map((x) => x.line), rest: named.slice(DIGEST_PROJECTS_MAX).map((x) => x.line.spaceId),
+      runId: runs.length === 1 && !all.some((x) => x.line.aiOn) ? runs[0]! : null, seen: all.map((x) => x.seen),
+    };
+  };
+  const taken: News[] = [];
+  for (const x of [...news].sort((a, b) => a.since - b.since)) {
+    if (taken.length && Buffer.byteLength(JSON.stringify(build([...taken, x]))) > BYTES_MAX) break;
+    taken.push(x);
+  }
+  return build(taken);
+}
+
+/**
+ * Sends the summaries that are due; returns how many this call sent. Any number of workers may run it, any number of
+ * times. A project or a person that fails doesn't keep the others from theirs: it is logged, and thrown at the end so the
+ * job is tried again; what was not reported stays new.
+ */
+export async function sendDigests(on: typeof db, now: number = Date.now()): Promise<number> {
+  await boss();
+  const day = dayOf(digestEnd(now)), news = new Map<string, News[]>();
+  let sent = 0, failures = 0;
+  const failed: Failed = (what, e) => { failures++; log.error({ what, err: errorDetail(e) }, "aidlc: part of the daily summary failed"); };
+  const before = await reported(on, now);
+  for (const spaceId of await allProjectSpaces(on)) {
+    try {
+      for (const [person, x] of await projectNews(on, spaceId, now, (id) => before.get(id)?.get(spaceId), failed)) news.set(person, [...(news.get(person) ?? []), x]);
+    } catch (e) { failed(spaceId, e); }
+  }
+  for (const [personId, all] of news) {
+    try {
+      const { created } = await withSpace({ spaceIds: [], userId: null }, (tx) => notify(tx, null, { type: TYPE, eventKey: `${personId}:${day}`, subjectId: personId, payload: summaryOf(personId, all) }), on);
+      if (created) sent++;
+    } catch (e) {
+      // This person has today's already (another worker, a retry): what is new since is in tomorrow's.
+      if (!(e instanceof ApiError && e.code === "duplicate")) failed(personId, e);
+    }
+  }
+  if (failures) throw new Error(`${failures} parts of the daily summary failed; ${sent} summaries were sent.`);
   return sent;
 }
 

@@ -340,7 +340,6 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     ...(settings.highRiskPaths ? { highRiskPaths: settings.highRiskPaths } : {}),
   });
   const out = await engine.step(run.number);
-  // The people who must act now, the gate clock's Admins (Q2) included, are told in the save itself (`runMoved`).
   if (isEnded(out.run)) rmSync(home, { recursive: true, force: true });
   // One test server per project (kontrak G3 section 7): a run that let it go wakes the runs queued for it, also one that
   // parked while starting it. A queued run that is still queued holds nothing new, so it wakes no one.
