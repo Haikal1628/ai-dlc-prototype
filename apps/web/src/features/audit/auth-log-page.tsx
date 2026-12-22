@@ -50,7 +50,8 @@ const COLUMNS: Column<AuthLogDto>[] = [
  */
 const APP_COLUMNS: Column<AuthLogDto>[] = [
   ...COLUMNS.filter((c) => c.key !== "ip" && c.key !== "device" && c.key !== "location"),
-  { key: "where", header: "Device and address", cell: (r) => (
+  // The phone card keeps the address line it had, now with the device before it.
+  { key: "where", header: "Device and address", mobile: "meta", cell: (r) => (
     <span className="block max-w-64"><Truncate title={`${r.device} · ${r.ip}`}>{r.device} · <span className="font-mono">{r.ip}</span></Truncate></span>
   ) },
   { key: "location", header: "Location", mobile: "hidden", defaultHidden: true, cell: (r) => r.location ?? "–" },

@@ -65,7 +65,8 @@ export function readableActivityChanges(action: string, before: unknown, after: 
     const snapshot = row.key === "snapshot" && (!object(before) || !object(after));
     const bv = snapshot ? before : b[row.key], av = snapshot ? after : a[row.key];
     if (!object(bv) && !object(av) && !Array.isArray(bv) && !Array.isArray(av)) { const typeChanged = row.kind === "change" && row.before === row.after && auditJson(bv) !== auditJson(av);
-      target.push(typeChanged && row.kind === "change" ? { ...row, label: title, before: `${row.before} (${typeof bv === "string" ? "text" : typeof bv})`, after: `${row.after} (${typeof av === "string" ? "text" : typeof av})` } : { ...row, label: title }); continue; }
+      const fresh = row.kind === "change" && bv === undefined && (snapshot ? before == null : !Object.hasOwn(b, row.key)) ? { fresh: true as const } : {};
+      target.push(typeChanged && row.kind === "change" ? { ...row, label: title, before: `${row.before} (${typeof bv === "string" ? "text" : typeof bv})`, after: `${row.after} (${typeof av === "string" ? "text" : typeof av})` } : { ...row, label: title, ...fresh }); continue; }
     const old = (snapshot ? before != null : Object.hasOwn(b, row.key)) ? leaves(bv, row.key, title, av) : { values: new Map<string, Leaf>(), truncated: false };
     const next = (snapshot ? after != null : Object.hasOwn(a, row.key)) ? leaves(av, row.key, title, bv) : { values: new Map<string, Leaf>(), truncated: false };
     truncated ||= old.truncated || next.truncated;
@@ -74,7 +75,7 @@ export function readableActivityChanges(action: string, before: unknown, after: 
       if (row.kind === "change" && prev?.identity === curr?.identity) continue;
       const label = (curr ?? prev)!.label;
       target.push(row.kind === "value" ? { key, label, kind: "value", value: (curr ?? prev)!.text }
-        : { key, label, kind: "change", before: prev ? `${prev.text}${curr && prev.text === curr.text && prev.identity !== curr.identity ? ` (${prev.type})` : ""}` : NOT_RECORDED, after: curr ? `${curr.text}${prev && prev.text === curr.text && prev.identity !== curr.identity ? ` (${curr.type})` : ""}` : NOT_RECORDED });
+        : { key, label, kind: "change", before: prev ? `${prev.text}${curr && prev.text === curr.text && prev.identity !== curr.identity ? ` (${prev.type})` : ""}` : NOT_RECORDED, ...(prev ? {} : { fresh: true as const }), after: curr ? `${curr.text}${prev && prev.text === curr.text && prev.identity !== curr.identity ? ` (${curr.type})` : ""}` : NOT_RECORDED });
     }
   }
   return { heading: base.heading, rows, technicalRows, truncated, ...(!rows.length && !technicalRows.length ? { message: base.message ?? "No visible field changes were recorded." } : {}) };
@@ -86,7 +87,7 @@ export function activityHighlights(action: string, before: unknown, after: unkno
   const primary = [...result.rows].sort((a, b) => Number(b.key.includes("#count")) - Number(a.key.includes("#count")));
   if (!primary.length) return result.message ?? (result.technicalRows.length ? "Record details updated" : "No field changes recorded");
   // A field the earlier snapshot didn't hold reads as its value alone: "Not recorded →" only where a value went away.
-  const parts = primary.slice(0, 2).map(row => row.kind !== "change" ? `${row.label}: ${row.value}` : row.before === NOT_RECORDED ? `${row.label}: ${row.after}` : `${row.label}: ${row.before} → ${row.after}`);
+  const parts = primary.slice(0, 2).map(row => row.kind !== "change" ? `${row.label}: ${row.value}` : row.fresh ? `${row.label}: ${row.after}` : `${row.label}: ${row.before} → ${row.after}`);
   const preview = parts.join(" · ").replace(/\n/g, ", ");
   return `${preview.length > 180 ? `${preview.slice(0, 177)}…` : preview}${primary.length > 2 ? ` · +${primary.length - 2} more` : ""}`;
 }

@@ -1,7 +1,7 @@
 import { formatDateTimeLong } from "@starterkit/ui/lib/format";
 import { ACTION_LABEL, MASK, SECRET_KEY } from "./audit";
 
-export type ActivityChangeRow = { key: string; label: string } & ({ kind: "change"; before: string; after: string } | { kind: "value"; value: string });
+export type ActivityChangeRow = { key: string; label: string } & ({ kind: "change"; before: string; after: string; /** The earlier snapshot didn't hold the field. */ fresh?: true } | { kind: "value"; value: string });
 export type ActivityChanges = { heading: string; rows: ActivityChangeRow[]; message?: string };
 const LABELS: Record<string, string> = {
   name: "Name", username: "Username", email: "Email", isActive: "Status", isLdap: "Directory sign-in",

@@ -14,6 +14,12 @@ describe("generic readable audit snapshots", () => {
     const line = activityHighlights("aidlc.policy", { of: null }, { of: 1, note: "No open work left." });
     expect(line).not.toContain("Not recorded →");
     expect(line).toContain("Note: No open work left.");
+    // A value that was there as null was set on purpose: it keeps its arrow.
+    expect(line).toContain("Of: Not set → 1");
+    // The words "Not recorded" as a real earlier value are a value, not a missing one.
+    expect(activityHighlights("x.y", { note: "Not recorded" }, { note: "Real" })).toContain("Note: Not recorded → Real");
+    // Nested fields too: a level added reads its name alone.
+    expect(activityHighlights("workflow.save", { spec: { levels: [{ name: "A" }] } }, { spec: { levels: [{ name: "A" }, { name: "Finance" }] } })).toContain("Level 2 · Name: Finance");
     // A value that was there and is gone keeps its arrow.
     expect(activityHighlights("x.y", { note: "Old" }, {})).toContain("Note: Old → Not recorded");
   });

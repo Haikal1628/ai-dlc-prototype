@@ -31,7 +31,7 @@ describe("App activity (Q38)", () => {
     const reader = html(["audit.view"], false);
     expect(reader).toContain("<h1>Audit</h1>");
     expect(reader).not.toContain("Run decisions");
-    expect(reader).toContain("Changes");
+    expect(reader).toMatch(/role="radiogroup"[^>]*aria-label="App activity"/);
   });
   it("with the starter modules shown: each log keeps its name and menu, no segment; the tabs still for an app Admin", () => {
     const admin = html([APP_ADMIN_PAGE, "audit.view"], true);

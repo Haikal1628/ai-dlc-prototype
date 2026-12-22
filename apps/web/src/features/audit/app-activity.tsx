@@ -36,7 +36,7 @@ export function AppActivityNav({ current, tabs, segment }: { current: Segment; t
     <div className="grid gap-4">
       {tabs && <AuditTabs current="activity" words={{ label: "Audit pages", decisions: "Run decisions", activity: "App activity" }} />}
       {/* The same segmented control as Results and Spending; each log keeps its own URL (and its filters there). */}
-      {segment && <Segmented label="App activity" value={current} options={SEGMENTS} onChange={(v) => router.push(HREF[v])} />}
+      {segment && <Segmented label="App activity" value={current} options={SEGMENTS} onChange={(v) => { if (v !== current) router.push(HREF[v]); }} />}
     </div>
   );
 }

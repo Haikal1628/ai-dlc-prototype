@@ -120,7 +120,7 @@ export function AuditTable<T extends { id: string; at: string }, F extends Audit
   );
   return (
     <div className="grid gap-section">
-      <PageHeader title={title} description={description} actions={app && <div className="flex items-center gap-2"><div className="flex"><TimeControls /></div>{exportButton}</div>} />
+      <PageHeader title={title} description={description} actions={app && <div className="flex min-w-0 flex-wrap items-center gap-2">{/* Phones get the range in the list's toolbar (ListToolbarProvider), so here only from 768 px. */}<div className="flex max-md:hidden"><TimeControls /></div>{exportButton}</div>} />
       {tabs}
       <FilterSurface>
       {entryNotice}
@@ -139,7 +139,7 @@ export function AuditTable<T extends { id: string; at: string }, F extends Audit
           {!app && exportButton}
         </>}>{null}</Toolbar>}
         flush icon={icon} title={app?.heading ?? "All entries"} legend={legend} count={t.count}
-        description={app ? undefined : `${timeLabel ?? (custom ? rangeText(custom) : RANGE_LABEL[f.range])} · times in ${APP_TIME_ZONE_LABEL}`}
+        description={app ? `Times in ${APP_TIME_ZONE_LABEL}` : `${timeLabel ?? (custom ? rangeText(custom) : RANGE_LABEL[f.range])} · times in ${APP_TIME_ZONE_LABEL}`}
         footnote={`Export CSV saves every matching entry, newest first, up to ${formatNumber(CSV_MAX_ROWS)} rows.`}>
         {exactFilters ? <div className="[&_[data-slot=filter-chip]]:h-auto [&_[data-slot=filter-chip]]:min-h-6 [&_[data-slot=filter-chip]>span]:overflow-visible [&_[data-slot=filter-chip]>span]:whitespace-pre-wrap [&_[data-slot=filter-chip]>span]:wrap-anywhere">{summary}</div> : summary}
         <div onClick={openRow} className="[&_tbody_tr[data-key]]:cursor-pointer"><DataTable label={label} rowHeight="identity" columns={columns} hidden={t.hidden} rows={t.rows} rowKey={(r) => r.id} loading={t.loading}
