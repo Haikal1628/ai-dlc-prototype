@@ -24,6 +24,11 @@ describe("spendOutcome", () => {
     expect(spendOutcome("g3", "live")).toBe("waiting");
     expect(spendOutcome("releasing", "live")).toBe("running");
   });
+  it("a run closed at a deploy step was added: its change stays in main (Results counts it as merged)", () => {
+    for (const from of ["staging", "g3", "releasing", "live"]) expect(spendOutcome("rejected", "live", from)).toBe("added");
+    expect(spendOutcome("rejected", "live", "building")).toBe("rejected");
+    expect(spendOutcome("rejected", "live", null)).toBe("rejected");
+  });
 });
 
 describe("ADDED_STAGES", () => {

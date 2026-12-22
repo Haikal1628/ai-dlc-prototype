@@ -17,7 +17,7 @@ let shop: string, tasks: string;
 const today = () => jakartaDayStart(Date.now());
 
 /** One run whose log spends `costs` ([ms, usd]); `updatedAt` is its last cost. */
-async function run(i: { projectId: string; spaceId?: string; number: number; title?: string; stage?: string; source?: "live" | "simulation" | "recorded"; costs: [number, number][]; reworks?: number; replans?: number; lost?: number }) {
+async function run(i: { projectId: string; spaceId?: string; number: number; title?: string; stage?: string; source?: "live" | "simulation" | "recorded"; costs: [number, number][]; reworks?: number; replans?: number; lost?: number; from?: string }) {
   const log = [
     ...i.costs.map(([at, cost]) => ({ actor: "Builder", title: "Code and self-tests pushed", text: "", at, cost })),
     ...(i.lost === undefined ? [] : [{ actor: "Orchestrator", title: "Step interrupted, cost unknown", text: "", at: i.lost }]),
@@ -26,7 +26,7 @@ async function run(i: { projectId: string; spaceId?: string; number: number; tit
   await db.insert(aidlcRuns).values({
     id: Bun.randomUUIDv7(), spaceId: i.spaceId ?? f.spaceId, projectId: i.projectId, number: i.number, title: i.title ?? `Request ${i.number}`, requester: f.ids.rina,
     stage: i.stage ?? "merged", source: i.source ?? "simulation", seq: log.length,
-    record: { run: { log, costLowerBound: i.lost !== undefined, totals: { ci: 0, reworks: i.reworks ?? 0, replans: i.replans ?? 0 } } },
+    record: { run: { log, from: i.from ?? null, costLowerBound: i.lost !== undefined, totals: { ci: 0, reworks: i.reworks ?? 0, replans: i.replans ?? 0 } } },
     createdAt: new Date(last), updatedAt: new Date(last),
   });
 }
@@ -129,9 +129,13 @@ describe("Cost per request", () => {
     const stages = ["merged", "building", "g1", "parked", "rejected", "killed", "staging", "g3", "releasing", "live", "rolledBack"];
     for (const [k, stage] of stages.entries()) await run({ projectId: shop, number: k + 1, stage, costs: [[t + 1, 0.1]] });
     await run({ projectId: shop, number: 99, stage: "building", source: "recorded", costs: [[t + 1, 0.1]] });
+    // Parked at the test server and at G3, then closed: rejected, but the change stays in main.
+    await run({ projectId: shop, number: 12, stage: "rejected", from: "staging", costs: [[t + 1, 0.1]] });
+    await run({ projectId: shop, number: 13, stage: "rejected", from: "g3", costs: [[t + 1, 0.1]] });
     const all = (await (await call("GET", `${LIST}?pageSize=25`, { token: admin })).json()) as AdminSpendRequestPage;
-    // Past the merge is added, whether the release went live or was rolled back (Results counts both as merged).
-    expect(all.items.filter((x) => x.outcome === "added").map((x) => x.number).sort((a, b) => a - b)).toEqual([1, 10, 11]);
+    // Past the merge is added: live, rolled back, or closed at a deploy step (Results counts all of them as merged).
+    expect(all.items.filter((x) => x.outcome === "added").map((x) => x.number).sort((a, b) => a - b)).toEqual([1, 10, 11, 12, 13]);
+    expect(all.items.filter((x) => x.outcome === "rejected").map((x) => x.number)).toEqual([5]);
     for (const o of ["added", "running", "waiting", "paused", "rejected", "stopped"]) {
       const page = (await (await call("GET", `${LIST}?pageSize=25&outcome=${o}`, { token: admin })).json()) as AdminSpendRequestPage;
       expect(page.items.map((x) => x.number).sort(), o).toEqual(all.items.filter((x) => x.outcome === o).map((x) => x.number).sort());

@@ -1,10 +1,10 @@
-import { and, asc, desc, eq, gte, inArray, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, ne, not, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { KIND_SOURCES, RESULTS_RANGE_DAYS, RESULTS_RUN_CAP, type ResultsKind } from "@starterkit/shared/aidlc/admin-results";
 import { ADDED_STAGES, costBetween, lostBetween, spendOutcome, spendPerDay, triesOf, WASTED_OUTCOMES, type SpendOutcome } from "@starterkit/shared/aidlc/admin-spending";
 import { capsOf, cents, dayLimitUsd, jakartaDayStart } from "@starterkit/shared/aidlc/caps";
 import { STATUS_STAGES } from "@starterkit/shared/aidlc/lists";
 import { computeMetrics } from "@starterkit/shared/aidlc/metrics";
-import { runCost } from "@starterkit/shared/aidlc/run";
+import { DEPLOY_STAGES, runCost } from "@starterkit/shared/aidlc/run";
 import type { RunRecord } from "@starterkit/shared/aidlc/store";
 import { CSV_MAX_ROWS } from "@starterkit/shared/audit";
 import type { AdminSpendingDto, AdminSpendingQuery, AdminSpendRequestDto, AdminSpendRequestPage, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
@@ -55,7 +55,7 @@ export async function adminSpending(ctx: Ctx, q: AdminSpendingQuery, now = Date.
     const rows = await tx.select({ stage: r.stage, source: r.source, record: r.record }).from(r)
       .where(and(gte(r.updatedAt, new Date(before)), inProject, inArray(r.source, [...KIND_SOURCES[kind]])))
       .orderBy(desc(r.updatedAt), desc(r.id)).limit(RESULTS_RUN_CAP + 1);
-    const runs = rows.slice(0, RESULTS_RUN_CAP).map((x) => ({ run: (x.record as RunRecord).run, outcome: spendOutcome(x.stage, x.source) }));
+    const runs = rows.slice(0, RESULTS_RUN_CAP).map((x) => ({ run: (x.record as RunRecord).run, outcome: spendOutcome(x.stage, x.source, (x.record as RunRecord).run.from) }));
     const spent = (a: number, b: number, keep: (o: SpendOutcome) => boolean = () => true) =>
       cents(runs.reduce((n, x) => n + (keep(x.outcome) ? costBetween(x.run, a, b) : 0), 0));
     // The cost of each finished change of the kind shown, over the runs sent in the range, as Results reads it (the
@@ -78,11 +78,13 @@ export async function adminSpending(ctx: Ctx, q: AdminSpendingQuery, now = Date.
 }
 
 const ALL_STATUS_STAGES = Object.values(STATUS_STAGES).flat();
+/** A run closed at a deploy step: `rejected`, parked from a stage past the merge (the run's `from`, '' when it has none). */
+const closedAfterMerge = and(eq(r.stage, "rejected"), inArray(sql`coalesce(${r.record}->'run'->>'from', '')`, [...DEPLOY_STAGES]));
 /** The rows of one outcome, as `spendOutcome` reads it (a recorded run is finished: added once past the merge, else stopped). */
 function outcomeWhere(o: SpendOutcome): SQL | undefined {
   switch (o) {
-    case "added": return inArray(r.stage, [...ADDED_STAGES]);
-    case "rejected": return eq(r.stage, "rejected");
+    case "added": return or(inArray(r.stage, [...ADDED_STAGES]), closedAfterMerge);
+    case "rejected": return and(eq(r.stage, "rejected"), not(closedAfterMerge!));
     case "stopped": return and(notInArray(r.stage, [...ADDED_STAGES, "rejected"]), or(eq(r.source, "recorded"), notInArray(r.stage, ALL_STATUS_STAGES)));
     case "paused": return and(ne(r.source, "recorded"), inArray(r.stage, [...STATUS_STAGES.parked]));
     default: return and(ne(r.source, "recorded"), inArray(r.stage, [...STATUS_STAGES[o]]));
@@ -109,7 +111,7 @@ const rowOf = (x: { run: typeof r.$inferSelect; project: typeof p.$inferSelect }
   const run = (x.run.record as RunRecord).run;
   return {
     id: x.run.id, number: x.run.number, title: x.run.title, projectId: x.project.id, projectName: x.project.name,
-    outcome: spendOutcome(x.run.stage, x.run.source), costUsd: cents(runCost(run)), costLowerBound: run.costLowerBound,
+    outcome: spendOutcome(x.run.stage, x.run.source, run.from), costUsd: cents(runCost(run)), costLowerBound: run.costLowerBound,
     capUsd: capsOf(x.project).runUsd, tries: triesOf(run), updatedAt: x.run.updatedAt.toISOString(),
   };
 };

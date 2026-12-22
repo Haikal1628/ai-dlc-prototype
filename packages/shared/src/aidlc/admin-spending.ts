@@ -1,6 +1,6 @@
 import { cents, jakartaDayStart } from "./caps";
 import { requestStatus } from "./lists";
-import type { RunState } from "./run";
+import { DEPLOY_STAGES, type RunState } from "./run";
 import type { Stage } from "./stages";
 
 /**
@@ -20,12 +20,14 @@ export const ADDED_STAGES: readonly Stage[] = ["merged", "live", "rolledBack"];
 export const WASTED_OUTCOMES: readonly SpendOutcome[] = ["rejected", "stopped"];
 
 /**
- * A request's outcome from its stage and source. A recorded run (an imported log, read-only) is finished whatever its log
- * shows: added when it rests past the merge, otherwise stopped.
+ * A request's outcome from its stage, its source and the stage it was parked from (`from`, the run's own). A run closed
+ * at a deploy step (parked at the test server, G3, the release or once live, then closed) ends `rejected`, but its change
+ * stays in main, so it was added, as Results counts it. A recorded run (an imported log, read-only) is finished whatever
+ * its log shows: added when it rests past the merge, otherwise stopped.
  */
-export function spendOutcome(stage: string, source: string): SpendOutcome {
+export function spendOutcome(stage: string, source: string, from?: string | null): SpendOutcome {
   if ((ADDED_STAGES as readonly string[]).includes(stage)) return "added";
-  if (stage === "rejected") return "rejected";
+  if (stage === "rejected") return from && (DEPLOY_STAGES as readonly string[]).includes(from) ? "added" : "rejected";
   if (source === "recorded" || stage === "killed") return "stopped";
   const s = requestStatus(stage, source);
   return s === "parked" ? "paused" : s === "done" ? "stopped" : s;
