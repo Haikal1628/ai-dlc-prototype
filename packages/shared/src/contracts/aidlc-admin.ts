@@ -2,6 +2,7 @@ import { z } from "zod";
 import { AUDIT_GATES, DECISION_OUTCOMES, DECISION_SERIES, DECISION_WEEKS, SUGGESTIONS } from "../aidlc/admin-decisions";
 import { RESULTS_RANGES, WAIT_STEPS } from "../aidlc/admin-results";
 import { SPEND_OUTCOMES } from "../aidlc/admin-spending";
+import { AREA_LIMITS, ORG_RULE_RANGE, TRIAL_AGENTS } from "../aidlc/org-policy";
 import { ListQuery, sortParam } from "./common";
 import { filterSelection } from "./filter-selection";
 
@@ -174,3 +175,41 @@ export const AdminKillHistoryPage = z.object({
   items: z.array(AdminKillHistoryDto), total: z.int(), page: z.int(), pageSize: z.int(), totalCapped: z.boolean().optional(),
 });
 export type AdminKillHistoryPage = z.infer<typeof AdminKillHistoryPage>;
+
+/**
+ * Settings / Ground rules (Q12, Q35): the organisation's rules now. `version` null = never saved, the built-in rules; a
+ * save names the version it was made on (`baseVersion`), so two Admins never overwrite each other unseen.
+ */
+const rule = (k: keyof typeof ORG_RULE_RANGE) => z.int().min(ORG_RULE_RANGE[k][0]).max(ORG_RULE_RANGE[k][1]);
+const AdminRules = z.object({
+  ci: rule("ci"), rework: rule("rework"), replan: rule("replan"), lightMaxFiles: rule("lightMaxFiles"), lightMaxLines: rule("lightMaxLines"), slaHours: rule("slaHours"),
+});
+const ExtraArea = z.strictObject({
+  name: z.string().trim().min(1).max(AREA_LIMITS.name),
+  paths: z.array(z.string().trim().min(1).max(AREA_LIMITS.path)).min(1).max(AREA_LIMITS.paths).refine((a) => new Set(a).size === a.length, "Each folder once."),
+});
+export const AdminPolicyDto = AdminRules.extend({
+  version: z.int().nullable(), savedAt: z.string().nullable(), savedByName: z.string().nullable(),
+  /** The Admin's own careful areas, on top of the six built-in ones (`BUILT_IN_AREAS`), which are never removed. */
+  extraAreas: z.array(z.object({ name: z.string(), paths: z.array(z.string()) })),
+});
+export type AdminPolicyDto = z.infer<typeof AdminPolicyDto>;
+export const AdminPolicyBody = AdminRules.extend({
+  baseVersion: z.int().min(1).nullable(),
+  extraAreas: z.array(ExtraArea).max(AREA_LIMITS.areas).refine((a) => new Set(a.map((x) => x.name.toLowerCase())).size === a.length, "Each area name once."),
+}).strict();
+export type AdminPolicyBody = z.infer<typeof AdminPolicyBody>;
+
+/** Settings / AI helpers (Q36, Q37): which trial agents are on, the model every agent thinks with, and the AI coding tool. */
+export const AdminAgentsDto = z.object({
+  version: z.int().nullable(),
+  /** The trial agents an Admin turned off in every project. */
+  agentsOff: z.array(z.enum(TRIAL_AGENTS)),
+  /** The one model every agent runs on (`AGENT_MODEL`). */
+  model: z.string(),
+  /** `claude --version` as the newest live or recorded run noted it, and when that run last moved; null before any. */
+  codingTool: z.object({ version: z.string(), seenAt: z.string() }).nullable(),
+});
+export type AdminAgentsDto = z.infer<typeof AdminAgentsDto>;
+export const AdminAgentBody = z.strictObject({ baseVersion: z.int().min(1).nullable(), agent: z.enum(TRIAL_AGENTS), on: z.boolean() });
+export type AdminAgentBody = z.infer<typeof AdminAgentBody>;
