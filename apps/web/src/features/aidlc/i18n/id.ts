@@ -1365,6 +1365,8 @@ export const id: Record<keyof typeof en, string> = {
   "req.back": "Kembali",
   "req.send": "Kirim request",
   "req.sent": "Request #{n} terkirim ke {name}.",
+  "req.sentStopped.project": "Request #{n} terkirim ke {name}. AI sedang dihentikan di project ini, jadi request menunggu dan mulai setelah AI dinyalakan lagi.",
+  "req.sentStopped.org": "Request #{n} terkirim ke {name}. AI sedang dihentikan di semua project, jadi request menunggu dan mulai setelah AI dinyalakan lagi.",
   "req.discardTitle": "Buang request ini?",
   "req.discardBody": "Anda sudah menulis request yang belum dikirim.",
   "req.discardImpact": "Teks yang Anda tulis dihapus.",

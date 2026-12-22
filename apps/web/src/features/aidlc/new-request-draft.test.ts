@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inApp } from "./components/render.test-util";
 import { draftFor, draftStore, dropDraft, readDrafts, writeDraft, type RequestDraft } from "./new-request-draft";
 import { NewRequestDialog } from "./new-request-dialog";
+import { toast } from "@starterkit/ui/ui/toast";
 
 const who = vi.hoisted(() => ({ id: "u1" }));
 const sent = vi.hoisted(() => ({ api: vi.fn() }));
@@ -160,6 +161,20 @@ describe("the New request dialog keeps its draft (PRD 0.92)", () => {
     await press("Send request");
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(localStorage.length).toBe(0);
+  });
+  it("sent while the AI is stopped: the message says it waits, and where the AI is stopped", async () => {
+    const said = vi.spyOn(toast, "success").mockImplementation(() => undefined);
+    const send = async (aiStopped: "project" | "org" | null) => {
+      await open();
+      await set(area(), TEXT);
+      await press("Continue");
+      sent.api.mockResolvedValueOnce({ id: "r1", number: 7, aiStopped });
+      await press("Send request");
+      return said.mock.lastCall![0];
+    };
+    expect(await send(null)).toBe("Request #7 sent to Tasks app.");
+    expect(await send("project")).toBe("Request #7 sent to Tasks app. The AI is stopped in this project, so the request waits and starts once the AI is turned on.");
+    expect(await send("org")).toBe("Request #7 sent to Tasks app. The AI is stopped in every project, so the request waits and starts once the AI is turned on.");
   });
   it("typing during the send changes nothing: the sent draft never comes back", async () => {
     const onClose = await open();

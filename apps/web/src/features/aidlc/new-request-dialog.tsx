@@ -5,7 +5,7 @@ import { dialogWords } from "./dialog-words";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useRef, useState } from "react";
 import { triage } from "@starterkit/shared/aidlc/run";
-import type { AidlcRunDetailDto } from "@starterkit/shared/contracts/aidlc";
+import type { SubmitAidlcRunAnswer } from "@starterkit/shared/contracts/aidlc";
 import { Field, InfoTip } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@starterkit/ui/ui/dialog";
@@ -145,12 +145,12 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
     if (busy || !chosen || titleError) return;
     setBusy(true); setError(null);
     try {
-      const run = await api<AidlcRunDetailDto>(`/api/spaces/${encodeURIComponent(chosen.spaceId)}/aidlc/runs`, {
+      const run = await api<SubmitAidlcRunAnswer>(`/api/spaces/${encodeURIComponent(chosen.spaceId)}/aidlc/runs`, {
         method: "POST", body: JSON.stringify({ title: shownTitle.trim(), text: trimmed }),
       });
       dropAll();
       await qc.invalidateQueries({ queryKey: AIDLC_KEY });
-      toast.success(t("req.sent", { n: run.number, name: chosen.name }));
+      toast.success(t(run.aiStopped ? `req.sentStopped.${run.aiStopped}` : "req.sent", { n: run.number, name: chosen.name }));
       onClose();
       router.push(`/aidlc/requests/${encodeURIComponent(run.id)}`);
     } catch (e) {

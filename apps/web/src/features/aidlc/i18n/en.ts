@@ -1367,6 +1367,8 @@ export const en = {
   "req.back": "Back",
   "req.send": "Send request",
   "req.sent": "Request #{n} sent to {name}.",
+  "req.sentStopped.project": "Request #{n} sent to {name}. The AI is stopped in this project, so the request waits and starts once the AI is turned on.",
+  "req.sentStopped.org": "Request #{n} sent to {name}. The AI is stopped in every project, so the request waits and starts once the AI is turned on.",
   "req.discardTitle": "Discard this request?",
   "req.discardBody": "You have written a request that is not sent yet.",
   "req.discardImpact": "The text you wrote is deleted.",
