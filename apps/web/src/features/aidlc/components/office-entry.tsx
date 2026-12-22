@@ -4,6 +4,7 @@ import { builderFields } from "../detail-model";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { isDeployEffect, steps, type RunState } from "@starterkit/shared/aidlc/run";
+import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { ChevronRightIcon } from "@starterkit/ui/ui/icons";
@@ -77,7 +78,7 @@ function FocusedOffice({ screen, at, next, notice }: { screen: OfficeScreenState
     {notice && <div className="basis-full">{notice}</div>}
   </>;
   return (
-    <OfficeLayer screen={screen} from={{ steps: s, net: networkOfRun(run, { recorded }), applying: run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null,
+    <OfficeLayer screen={screen} from={{ steps: s, net: networkOfRun(run, { recorded, policy: ruledBy(d.rules) }), applying: run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null,
       builderLabel: builderFields(run).map((f) => t(`plan.field.${f}`)).join(" · ") || null }}
       narration={q.words.line.text} run={name} title={run.title} project={project.data?.name ?? ""}
       cost={{ spentUsd: run.log.reduce((n, e) => n + (e.cost ?? 0), 0), capUsd: project.data?.caps.runUsd ?? 0 }}

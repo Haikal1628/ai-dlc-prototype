@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@starterkit/ui/lib/cn";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { plainSteps } from "@starterkit/shared/aidlc/plain";
-import { limits, type Agent, type RunState } from "@starterkit/shared/aidlc/run";
+import { limits, type Agent, type Policy, type RunState } from "@starterkit/shared/aidlc/run";
 import { ErrorState } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Skeleton } from "@starterkit/ui/ui/skeleton";
@@ -25,9 +25,9 @@ import { workTasks } from "../work-model";
  * See the work as a full-screen sheet (PRD 12.11), loaded on demand (next/dynamic, ssr: false) so no route's first load
  * carries it. View only: it reads the run's event pages with the same keys as Activity (aidlc.view, the route's guard).
  */
-export default function WorkDialog({ space, id, run, recorded = false, actor, summary, onSummary, onClose, returnFocus, waitingFor, requester, onFollow, onWatch }: {
+export default function WorkDialog({ space, id, run, policy, recorded = false, actor, summary, onSummary, onClose, returnFocus, waitingFor, requester, onFollow, onWatch }: {
   /** An agent, or CI for its full terminal (PRD 12.11). */
-  space: string; id: string; run: RunState; /** Only its log was kept: it stands where that ends. */ recorded?: boolean; actor: Agent | "CI"; summary: boolean; onSummary: (on: boolean) => void; onClose: () => void;
+  space: string; id: string; run: RunState; /** The run's own rules (`ruledBy`): its limits read against them. */ policy: Policy; /** Only its log was kept: it stands where that ends. */ recorded?: boolean; actor: Agent | "CI"; summary: boolean; onSummary: (on: boolean) => void; onClose: () => void;
   /** Who decides now (the run header's names), for the handoff card when the work goes to a person. */
   waitingFor: readonly string[];
   /** The requester's display name (the document view's "Reading"); null when the account is gone. */
@@ -82,7 +82,7 @@ export default function WorkDialog({ space, id, run, recorded = false, actor, su
               <div className="grid grid-cols-[16rem_minmax(0,1fr)] gap-4"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>
             </div>
           ))
-            : <div className={cn("grid min-h-0 transition-opacity duration-(--dur-fast)", ho && "opacity-55")}><WorkBody actor={actor} events={events} steps={plainSteps(stood(run, recorded))} rail={rail} gate={gate} limits={limits(run)} live={live} now={now} summary={summary} onSummary={onSummary}
+            : <div className={cn("grid min-h-0 transition-opacity duration-(--dur-fast)", ho && "opacity-55")}><WorkBody actor={actor} events={events} steps={plainSteps(stood(run, recorded))} rail={rail} gate={gate} limits={limits(run, policy)} live={live} now={now} summary={summary} onSummary={onSummary}
               reading={{ title: run.title, requester, question: run.question, waitingFor }} /></div>}
         {ho && (
           // The card sits over the work it ends, which dims behind it (mockup see-the-work).

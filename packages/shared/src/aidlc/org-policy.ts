@@ -1,4 +1,4 @@
-import { type ConditionalAgent, LIGHT_MAX_LINES_EVER, LOCKFILES, type Agent } from "./run";
+import { type ConditionalAgent, LIGHT_MAX_LINES_EVER, LOCKFILES, POLICY, type Agent, type Policy } from "./run";
 
 /**
  * Settings / Ground rules and AI helpers (Q12, Q35, Q36, PRD "Area admin"): the organisation's rules, what each may be
@@ -43,3 +43,11 @@ export type TeamAgent = (typeof TEAM)[number];
 /** The conditional agents an Admin may turn off ("Trying out", decision 26): the database's agent_roles check. */
 export const TRIAL_AGENTS = ["Architect", "Designer", "Security"] as const satisfies readonly ConditionalAgent[];
 export type TrialAgent = (typeof TRIAL_AGENTS)[number];
+
+/** The loop numbers a run works under, from its own version of the rules (`AidlcRunRowDto.rules`). */
+export interface RunRules { ci: number; rework: number; replan: number }
+/**
+ * The rules a screen reads a run against: its own loop numbers over `POLICY`. `limits`, `recommend` and `failureCode` read
+ * only these three, so the screen says what the server decides (Q12: an Admin may change them).
+ */
+export const ruledBy = (rules: RunRules): Policy => ({ ...POLICY, ci: rules.ci, rework: rules.rework, replan: rules.replan });

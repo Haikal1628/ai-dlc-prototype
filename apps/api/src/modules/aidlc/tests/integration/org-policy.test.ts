@@ -5,9 +5,11 @@
 import { afterAll, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { asc, eq } from "drizzle-orm";
-import { BUILT_IN_PATHS } from "@starterkit/shared/aidlc/org-policy";
-import { POLICY, type RunState } from "@starterkit/shared/aidlc/run";
+import { and, asc, eq } from "drizzle-orm";
+import { BUILT_IN_PATHS, ruledBy } from "@starterkit/shared/aidlc/org-policy";
+import { failureCode, limits, POLICY, type RunState } from "@starterkit/shared/aidlc/run";
+import { recommend } from "@starterkit/shared/aidlc/recommend";
+import type { AidlcRunDetailDto } from "@starterkit/shared/contracts/aidlc";
 import type { AdminAgentsDto, AdminPolicyDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { createFixture } from "@starterkit/engine/src/fixture";
 import { git } from "@starterkit/engine/src/git";
@@ -15,7 +17,7 @@ import { stubAgents } from "@starterkit/engine/src/stub";
 import { call, platformAdmin } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import { activity } from "../../../audit";
-import { aidlcPolicy, aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
+import { aidlcDecisions, aidlcPolicy, aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
 import { orgPoliciesOf } from "../../org-policy";
 import { advanceRun } from "../../worker";
 import { aidlcFixture } from "./fixture";
@@ -126,6 +128,42 @@ describe("Settings / Ground rules (Q12, Q35)", () => {
     }
     expect((await runOf(before)).stage).not.toBe("parked");
     expect((await runOf(after)).stage).toBe("parked");
+  });
+
+  it("the run screen recommends what the server records: a parked full-path request under no replan gets no Make a new plan", async () => {
+    // A one-line light limit sends the stub's change down the full path; no rework parks it at once; no replan is left.
+    expect((await save({ baseVersion: null, rework: 0, replan: 0, lightMaxLines: 1 })).status).toBe(200);
+    const id = await send();
+    await drain(id);
+    let at = await runOf(id);
+    if (at.stage === "g1") {
+      expect((await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.rina, body: { gate: "g1", choice: "approve", reason: "", version: at.baselineVersion } })).status).toBe(200);
+      await drain(id);
+      at = await runOf(id);
+    }
+    expect(at.triage?.path).toBe("full");
+    expect((await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.owen, body: { gate: "g2", choice: "rework", reason: "The label is still wrong.", sha: at.reviewSha } })).status).toBe(200);
+    const d = await json<AidlcRunDetailDto>(await call("GET", `${f.base}/runs/${id}`, { token: f.token.owen }));
+    expect(d.stage).toBe("parked");
+    expect(d.rules).toEqual({ ci: POLICY.ci, rework: 0, replan: 0 });
+    const run = d.run as unknown as RunState, policy = ruledBy(d.rules);
+    // What the screen computes from the detail: the same limits the server sent, and no new plan left to suggest.
+    expect(limits(run, policy)).toEqual(d.limits);
+    const shown = recommend({ gate: "parked", run, policy })?.choice ?? null;
+    expect(shown).toBeNull();
+    expect(recommend({ gate: "parked", run })?.choice).toBe("replan");
+    expect(failureCode(run, policy)?.attempts).toMatchObject({ rework: 0 });
+    expect((await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.owen, body: { gate: "parked", choice: "close", reason: "Not worth another try." } })).status).toBe(200);
+    // The server worked out the same: no recommendation shown, so "followed" is not known (under the built-in rules it
+    // would have recommended a new plan, and closing would read as going against it).
+    const [made] = await db.select({ followed: aidlcDecisions.followedRecommendation }).from(aidlcDecisions).where(and(eq(aidlcDecisions.runId, id), eq(aidlcDecisions.gate, "parked")));
+    expect(made!.followed).toBeNull();
+  });
+
+  it("an old request without a version of the rules reads the built-in numbers on its screen", async () => {
+    const id = await send();
+    const d = await json<AidlcRunDetailDto>(await call("GET", `${f.base}/runs/${id}`, { token: f.token.owen }));
+    expect(d.rules).toEqual({ ci: POLICY.ci, rework: POLICY.rework, replan: POLICY.replan });
   });
 
   it("an extra careful area adds to the repository's list and calls the Security Engineer; the built-in ones stay", async () => {

@@ -67,7 +67,7 @@ const row = (policy: Policy) => (x: Run) => {
   const run = (x.record as RunRecord).run;
   return {
     id: x.id, number: x.number, title: x.title, requester: x.requester, stage: x.stage, source: x.source as RunSource, seq: x.seq, createdAt: iso(x.createdAt), updatedAt: iso(x.updatedAt),
-    path: run.triage?.path ?? null, risk: run.triage?.risk ?? null, status: status(run).kind, limits: limits(run, policy), waitingOn: waitingOn(run),
+    path: run.triage?.path ?? null, risk: run.triage?.risk ?? null, status: status(run).kind, limits: limits(run, policy), rules: { ci: policy.ci, rework: policy.rework, replan: policy.replan }, waitingOn: waitingOn(run),
   };
 };
 const target = (x: Project) => ({ type: "aidlc_project", id: x.id, label: x.name });

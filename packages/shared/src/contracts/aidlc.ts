@@ -90,6 +90,8 @@ export const AidlcRunRowDto = z.object({
   status: z.enum(["working", "waiting", "parked", "done", "rejected"]),
   /** The loop limits used against the project's policy. */
   limits: z.object({ ci: limit, rework: limit, replan: limit }),
+  /** The loop numbers of the run's own version of the ground rules (`ruledBy`), so a screen recommends as the server does. */
+  rules: z.object({ ci: z.int(), rework: z.int(), replan: z.int() }),
   /** The PRD role the run waits on (Owner, Approver, Admin), or null. */
   waitingOn: z.string().nullable(),
 });
