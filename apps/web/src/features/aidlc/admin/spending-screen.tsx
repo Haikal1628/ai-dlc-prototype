@@ -1,17 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { SPEND_OUTCOMES, type SpendOutcome } from "@starterkit/shared/aidlc/admin-spending";
 import type { AdminSpendRequestDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { BarChart, BreakdownCard, ChartLegend, legendItems } from "@starterkit/ui/charts";
-import { BlockedButton, type Column, ColumnsMenu, DataTable, EmptyState, FilterChecks, FilterLayout, FilterSurface, Panel, StatTile, StatTiles, Toolbar, Truncate } from "@starterkit/ui/ds";
+import { type Column, ColumnsMenu, DataTable, EmptyState, FilterChecks, FilterLayout, FilterSurface, Panel, StatTile, StatTiles, Toolbar, Truncate } from "@starterkit/ui/ds";
 import { CSV_MAX_ROWS } from "@starterkit/shared/audit";
 import { formatDate, formatNumber } from "@starterkit/ui/lib/format";
 import { useDelayedFlag } from "@starterkit/ui/motion";
-import { toast } from "@starterkit/ui/ui/toast";
 import { Icon, type IconData } from "@starterkit/ui/ui/icon";
-import { ArrowRightIcon, InfoIcon, ColumnChartIcon, ExportIcon, LogIcon, TimeIcon, WarningIcon } from "@starterkit/ui/ui/icons";
+import { ArrowRightIcon, InfoIcon, ColumnChartIcon, LogIcon, TimeIcon, WarningIcon } from "@starterkit/ui/ui/icons";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@starterkit/ui/ui/tooltip";
 import { LoadingShape, type Section } from "@/components/route-skeleton";
 import { SavedViewsMenu } from "@/components/saved-views-menu";
@@ -23,6 +22,7 @@ import { StaleNotice } from "../components/stale-notice";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
 import { overCap, usdText } from "../run-page";
+import { ExportCsv } from "./export-csv";
 import { InsightsFailed, InsightsFrame, useGoneProject, useInsightsUrl } from "./insights-frame";
 import { type SpendCard, spendCards, overLine } from "./spending-model";
 import { useAdminSpending } from "./use-admin-insights";
@@ -74,29 +74,6 @@ export function spendColumns(t: T): Column<AdminSpendRequestDto>[] {
       </Link>
     ) },
   ];
-}
-
-/** Export CSV (the audit pages' pattern): the table's filters as a file, pending on its button, the result as a toast. */
-function ExportCsv({ path, filterQuery, total }: { path: string; filterQuery: string; total: number }) {
-  const t = useT();
-  const [busy, setBusy] = useState(false);
-  const blocked = total === 0 ? t("admin.spend.exportNone") : null;
-  async function run() {
-    setBusy(true);
-    try {
-      const name = await (await import("@/lib/client/download")).download(`${path}?${filterQuery}&format=csv`, "cost-per-request.csv");
-      toast(t("admin.spend.exported", { name }), { description: t("admin.spend.exportNote", { n: formatNumber(CSV_MAX_ROWS) }) });
-    } catch (e) {
-      toast.error(t("admin.spend.exportFailed"), { description: errorText(e) });
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <BlockedButton variant="secondary" reason={blocked} aria-disabled={busy || undefined} onClick={() => { if (!busy && !blocked) void run(); }}>
-      <Icon icon={ExportIcon} />{busy ? t("admin.spend.exporting") : t("admin.spend.export")}
-    </BlockedButton>
-  );
 }
 
 /**
@@ -170,7 +147,8 @@ export function AdminSpendingScreen() {
               filters={(draft, patch) => <FilterChecks label={t("admin.spend.col.outcome")} value={draft.outcome} options={outcomes} onChange={(outcome) => patch({ outcome })} />}>
               {({ summary }) => (
                 <Panel flush icon={LogIcon} title={t("admin.spend.perRequest")} count={panelCount(list.total, list.totalCapped)}
-                  toolbar={<Toolbar end={<><SavedViewsMenu /><ColumnsMenu columns={columns} hidden={list.hidden} onChange={list.setHidden} /><ExportCsv path={def.path} filterQuery={list.filterQuery} total={list.total ?? 0} /></>}>{null}</Toolbar>}
+                  toolbar={<Toolbar end={<><SavedViewsMenu /><ColumnsMenu columns={columns} hidden={list.hidden} onChange={list.setHidden} /><ExportCsv path={def.path} filterQuery={list.filterQuery} total={list.total ?? 0} file="cost-per-request.csv"
+                    words={{ none: t("admin.spend.exportNone"), failed: t("admin.spend.exportFailed"), note: (n) => t("admin.spend.exportNote", { n }) }} /></>}>{null}</Toolbar>}
                   footnote={t("admin.spend.exportNote", { n: formatNumber(CSV_MAX_ROWS) })}>
                   {summary}
                   <DataTable label={t("admin.spend.perRequest")} columns={columns} hidden={list.hidden} rows={list.rows} rowKey={(r) => r.id} loading={list.loading}

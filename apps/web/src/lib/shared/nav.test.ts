@@ -68,7 +68,15 @@ describe("the starter modules (STARTER_MODULES): this product hides them", () =>
     expect(side(EVERYTHING)).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Insights", "Audit", "People and access"]]]);
     expect(side(new Set(PERMISSIONS))).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Audit", "People and access"]]]);
     expect(side(new Set(["role.view"]))).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]]]);
-    expect(side(new Set([APP_ADMIN_PAGE]))).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Insights"]]]);
+    expect(side(new Set([APP_ADMIN_PAGE]))).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]], ["Admin", ["Insights", "Audit"]]]);
+    // Audit (Q11) is Run decisions for an app Admin; someone who reads only the activity log keeps it as their Audit, never both.
+    const audit = (perms: Parameters<typeof navFor>[0]) => sidebarSections(navFor(perms, false, true, true, true, false), false).flatMap((s) => s.items).filter((i) => i.label === "Audit").map((i) => i.href);
+    expect(audit(EVERYTHING)).toEqual(["/aidlc/admin/audit"]);
+    expect(audit(new Set(["audit.view"]))).toEqual(["/audit/activity"]);
+    // The page search lists one Audit too: for an app Admin the activity log keeps its own name.
+    const named = (perms: Parameters<typeof navFor>[0]) => navFor(perms, false, true, true, true, false).flatMap((s) => s.items).filter((i) => i.label === "Audit").map((i) => i.href);
+    expect(named(EVERYTHING)).toEqual(["/aidlc/admin/audit"]);
+    expect(named(new Set(["audit.view"]))).toEqual(["/audit/activity"]);
     expect(side(new Set())).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]]]);
     // On, the starter kit's own sidebar stays as it is.
     const all = navFor(new Set(PERMISSIONS), false, true, true, true, true);
