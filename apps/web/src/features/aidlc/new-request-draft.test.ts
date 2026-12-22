@@ -161,6 +161,56 @@ describe("the New request dialog keeps its draft (PRD 0.92)", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(localStorage.length).toBe(0);
   });
+  it("typing during the send changes nothing: the sent draft never comes back", async () => {
+    const onClose = await open();
+    await set(area(), TEXT);
+    await press("Continue");
+    const title = () => document.querySelector<HTMLInputElement>('input[maxlength="120"]')!;
+    let done = () => {};
+    sent.api.mockImplementationOnce(() => new Promise((ok) => { done = () => ok({ id: "r1", number: 1 }); }));
+    await press("Send request");
+    expect(title().readOnly).toBe(true);
+    await set(title(), "Typed while it was sent");
+    await press("Edit");
+    expect(document.querySelector("textarea")).toBeNull();
+    expect(readDrafts(localStorage, me, Date.now())[0]!.title).toBeNull();
+    await act(async () => done());
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(localStorage.length).toBe(0);
+  });
+  /** A full disk: reading and deleting still work, writing throws. */
+  function full() {
+    const s = localStorage;
+    return vi.spyOn(window, "localStorage", "get").mockReturnValue({
+      get length() { return s.length; }, key: (i: number) => s.key(i), getItem: (k: string) => s.getItem(k), removeItem: (k: string) => s.removeItem(k),
+      setItem: () => { throw new Error("quota"); }, clear: () => s.clear(),
+    });
+  }
+  it("writes fail: another project's own draft replaces the text only after asking", async () => {
+    await open();
+    writeDraft(localStorage, me, d({ project: "p2", text: "Invoice portal's own words", at: Date.now() }));
+    full();
+    await set(area(), TEXT);
+    await set(document.querySelector("select")!, "p2");
+    expect(document.body.textContent).toContain("Replace your text?");
+    await press("Keep editing");
+    expect([area().value, document.querySelector("select")!.value]).toEqual([TEXT, "p1"]);
+    await set(document.querySelector("select")!, "p2");
+    await press("Replace text");
+    expect([area().value, document.querySelector("select")!.value]).toEqual(["Invoice portal's own words", "p2"]);
+  });
+  it("the write fails while the text moves: sending still deletes the first project's draft", async () => {
+    await open();
+    await set(area(), TEXT);
+    const quota = full();
+    await set(document.querySelector("select")!, "p2");
+    expect(readDrafts(localStorage, me, Date.now()).map((x) => x.project)).toEqual(["p1"]);
+    await press("Continue");
+    sent.api.mockResolvedValueOnce({ id: "r1", number: 1 });
+    await press("Send request");
+    quota.mockRestore();
+    expect(localStorage.length).toBe(0);
+  });
   it("a browser that keeps nothing: Esc asks first, as the footer says", async () => {
     vi.spyOn(window, "localStorage", "get").mockImplementation(() => { throw new Error("blocked"); });
     const onClose = await open();

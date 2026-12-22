@@ -1,4 +1,5 @@
 import type { T } from "./i18n/core";
+import type { KillMiss } from "./use-aidlc-kill";
 
 /**
  * What the Stop AI dialog stops (Q61, mockup stop-pilih), pure: the projects the viewer may stop, which are ticked, and
@@ -63,8 +64,26 @@ export function killWords(t: T, targets: readonly KillTarget[], c: KillChoice, o
   };
 }
 
-/** After a call that failed for some projects: which stopped and which did not, by name. */
-export function killFailure(t: T, done: readonly string[], failed: readonly string[]): string {
-  const list = (names: readonly string[]) => names.join(", ");
-  return [...(done.length ? [t("side.kill.didStop", { names: list(done) })] : []), t("side.kill.didNot", { names: list(failed) })].join(" ");
+/** The server's reasons, each once; "Try again." for a failure without one. */
+const reasons = (t: T, missed: readonly KillMiss[]) => [...new Set(missed.map((m) => m.reason ?? t("side.kill.tryAgain")))].join(" ");
+
+/** After calls that failed for some projects, by name: which stopped, which did not and why, and which nobody could confirm. */
+export function stopFailure(t: T, chosen: readonly KillTarget[], missed: readonly KillMiss[]): string {
+  const names = (of: readonly KillMiss[]) => chosen.filter((p) => of.some((m) => m.space === p.spaceId)).map((p) => p.name).join(", ");
+  const done = chosen.filter((p) => !missed.some((m) => m.space === p.spaceId)).map((p) => p.name).join(", ");
+  const not = missed.filter((m) => m.sure), unsure = missed.filter((m) => !m.sure);
+  return [
+    ...(done ? [t("side.kill.didStop", { names: done })] : []),
+    ...(not.length ? [t("side.kill.didNot", { names: names(not) }), reasons(t, not)] : []),
+    ...(unsure.length ? [t("side.kill.unsure", { names: names(unsure) }), t("side.kill.checkConnection")] : []),
+  ].join(" ");
+}
+/** After the organisation's one call failed to stop AI. */
+export const stopAllFailure = (t: T, missed: readonly KillMiss[]) =>
+  (missed.every((m) => m.sure) ? [t("side.kill.failedAll"), reasons(t, missed)] : [t("side.kill.unsureAll"), t("side.kill.checkConnection")]).join(" ");
+/** After turning AI on failed: in one project (`name`), under the organisation's switch (`org`), or in some of several. */
+export function onFailure(t: T, missed: readonly KillMiss[], of: { name: string } | { org: true } | { total: number }): string {
+  if (!missed.every((m) => m.sure)) return ["name" in of ? t("side.kill.onUnsureIn", { name: of.name }) : t("side.kill.onUnsure"), t("side.kill.checkConnection")].join(" ");
+  const what = "name" in of ? t("side.kill.onNotIn", { name: of.name }) : "org" in of ? t("side.kill.onNotAll") : t("side.kill.onNotSome", { n: missed.length, total: of.total });
+  return `${what} ${reasons(t, missed)}`;
 }

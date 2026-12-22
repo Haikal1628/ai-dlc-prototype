@@ -12,23 +12,18 @@ export const picked = (projects: readonly BarProject[], remembered: string | nul
   remembered && projects.some((p) => p.id === remembered) ? remembered : null;
 
 /**
- * The kill switch row under NOW (PRD 0.84, Q61): whoever may stop AI somewhere sees "Stop AI", and the dialog chooses
- * where. An app Admin (who may change the organisation's switch, Q4) may stop every project, a Product Owner or Admin
- * their own; anyone else sees no row. `held`: every one of them is stopped, or the project in the picker is, so the row
- * reads "AI stopped". `turnOn` is what its Turn on lifts: the organisation's switch while that is on (an app Admin with
- * All projects only), else the picked project or all of them; null shows no Turn on.
+ * The kill switch row under NOW (PRD 0.84, Q61), whatever the picker shows: whoever may stop AI somewhere sees "Stop AI",
+ * and the dialog chooses where. An app Admin (who may change the organisation's switch, Q4) may stop every project, a
+ * Product Owner their own; anyone else sees no row. `held`, the row reads "AI stopped": for an app Admin while the
+ * organisation's switch is on, for others once every project they may stop is stopped. Its Turn on lifts what that names:
+ * the organisation's switch, or their projects' own stops, which it can't while the organisation's is on (`canTurnOn`).
  */
 export interface OrgKill { on: boolean; canChange: boolean }
-export function killRow<P extends BarProject>(projects: readonly P[], selected: string | null, orgKill?: OrgKill | null) {
+export function killRow<P extends BarProject>(projects: readonly P[], orgKill?: OrgKill | null) {
   const org = !!orgKill?.canChange;
   const targets = org ? projects : projects.filter((p) => p.roles.includes("Admin") || p.roles.includes("Owner"));
   if (!targets.length) return null;
-  // While the organisation's switch is on, Home reads every project stopped.
-  const picked = targets.find((p) => p.id === selected && p.kill);
-  return {
-    targets, org, held: !!picked || targets.every((p) => p.kill),
-    turnOn: orgKill?.on ? (org && !selected ? { org: true, projects: targets } : null) : { org: false, projects: picked ? [picked] : targets },
-  };
+  return { targets, org, held: org ? !!orgKill?.on : targets.every((p) => p.kill), canTurnOn: org || !orgKill?.on };
 }
 
 /** NOW's Running reads Held (grey) while every project in the picker's scope is stopped (PRD 0.84), for everyone. */

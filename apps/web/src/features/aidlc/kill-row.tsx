@@ -8,6 +8,7 @@ import { StopAiIcon } from "@starterkit/ui/ui/icons";
 import { toast } from "@starterkit/ui/ui/toast";
 import { formatTime } from "@starterkit/ui/lib/format";
 import { useT } from "./i18n/lang";
+import { onFailure } from "./kill-model";
 import { killRow, stopLines } from "./top-bar-model";
 import { useBar } from "./top-bar";
 import { useAidlcKill } from "./use-aidlc-kill";
@@ -19,9 +20,9 @@ const ROW = "flex h-9 items-center justify-center gap-3 rounded-lg px-2.5 text-b
 
 /**
  * The kill switch row under NOW (PRD 0.84, Q61): "Stop AI" in --down-ink, a --down-soft wash on hover; it opens the
- * dialog that chooses what to stop. While everything the viewer may stop is stopped, or the picked project is, the row
- * reads "AI stopped" with Turn on, which runs at once (turning AI back on is not destructive, AGENTS §7). Members see
- * nothing. The dialog sits outside both forms of the row, so one that failed for some projects stays open to say so.
+ * dialog that chooses what to stop, whatever the picker shows. While the organisation's switch is on (an app Admin), or
+ * everything the viewer may stop is stopped (others), the row reads "AI stopped" with Turn on, which runs at once
+ * (turning AI back on is not destructive, AGENTS §7). Members see nothing. The dialog sits outside both forms of the row, so one that failed for some projects stays open to say so.
  */
 export function KillRow() {
   const t = useT();
@@ -29,20 +30,19 @@ export function KillRow() {
   const kill = useAidlcKill();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const row = killRow(projects, selected, q.data?.orgKill);
+  const row = killRow(projects, q.data?.orgKill);
   if (!row) return null;
 
-  async function turnOn({ org, projects: off }: NonNullable<NonNullable<typeof row>["turnOn"]>) {
+  const { org, targets } = row;
+  async function turnOn() {
     setBusy(true);
     try {
-      const { failed } = await kill(org ? null : off.map((p) => p.spaceId), { on: false, reason: t("side.kill.onReason") });
-      // The organisation's one call failing means no project changed.
-      if (failed.length) toast.error(t("side.kill.failed", { n: org ? off.length : failed.length, total: off.length }));
+      const missed = await kill(org ? null : targets.map((p) => p.spaceId), { on: false, reason: t("side.kill.onReason") });
+      if (missed.length) toast.error(onFailure(t, missed, org ? { org } : targets.length === 1 ? { name: targets[0]!.name } : { total: targets.length }));
       else toast.success(t("side.kill.on"));
     } finally { setBusy(false); }
   }
 
-  const lift = row.turnOn;
   return (
     <>
       {row.held ? (
@@ -50,9 +50,9 @@ export function KillRow() {
           <Icon icon={StopAiIcon} className="size-4 shrink-0" />
           <span className="hidden min-w-0 flex-1 truncate xl:inline">{t("side.kill.stopped")}</span>
           {/* While the organisation's switch is on, only an app Admin can turn AI on (Q4): no Turn on for anyone else. */}
-          {lift && <button type="button" aria-busy={busy || undefined} disabled={busy}
+          {row.canTurnOn && <button type="button" aria-busy={busy || undefined} disabled={busy}
             className="hidden rounded-sm px-1 text-body-sm font-medium text-fg underline-offset-2 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary disabled:opacity-40 xl:inline"
-            onClick={() => void turnOn(lift)}>
+            onClick={() => void turnOn()}>
             {t("side.kill.turnOn")}
           </button>}
         </div>
@@ -64,8 +64,8 @@ export function KillRow() {
         </button>
       )}
       {open && (
-        <KillDialog org={row.org} selected={selected} onClose={() => setOpen(false)}
-          targets={row.targets.map((p) => ({ id: p.id, spaceId: p.spaceId, name: p.name, running: p.running, stopped: !!p.kill, parts: p.parts.map((x) => x.name) }))} />
+        <KillDialog org={org} orgOn={!!q.data?.orgKill.on} selected={selected} onClose={() => setOpen(false)}
+          targets={targets.map((p) => ({ id: p.id, spaceId: p.spaceId, name: p.name, running: p.running, stopped: !!p.kill, parts: p.parts.map((x) => x.name) }))} />
       )}
     </>
   );
