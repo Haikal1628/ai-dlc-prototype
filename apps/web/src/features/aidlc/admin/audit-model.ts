@@ -22,7 +22,7 @@ export function auditCards(t: T, d: AdminDecisionsDto): AuditCardView[] {
   return [
     {
       key: "taken", label: t("admin.audit.taken"), value: formatNumber(d.taken), caption: t("admin.audit.lastDays", { n }),
-      delta: { text: t("admin.audit.change", { n: `${change > 0 ? "+" : change < 0 ? "-" : ""}${formatNumber(Math.abs(change))}`, days: n }), direction: change > 0 ? "up" : change < 0 ? "down" : "flat" },
+      delta: { text: t("admin.audit.change", { n: `${change > 0 ? "+" : change < 0 ? "-" : ""}${formatNumber(Math.abs(change))}`, days: n }), direction: change > 0 ? "up" : change < 0 ? "down" : "flat", good: null },
     },
     {
       key: "noComment", label: t("admin.audit.noComment"), value: d.noComment.approvals ? of(t, d.noComment.without, d.noComment.approvals) : t("admin.dash"),

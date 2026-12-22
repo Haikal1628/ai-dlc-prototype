@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import type { AdminDecisionDetailDto, AdminDecisionsDto } from "@starterkit/shared/contracts/aidlc-admin";
+import { getT } from "../i18n";
+import { auditCards, busiestWeek, gateName, roleName, seriesName, waitedText, weekSeries, whoLine } from "./audit-model";
+import { frontRows } from "./decision-panel";
+
+const t = getT("en");
+const zero = { planApproval: 0, finalApproval: 0, question: 0, paused: 0, release: 0 };
+const base: AdminDecisionsDto = {
+  weeks: "5w", from: "2026-11-22T17:00:00.000Z", taken: 48, previous: 39, noComment: { without: 6, approvals: 31 }, against: { against: 5, withSuggestion: 38 }, escalated: 2,
+  perWeek: [
+    { start: "2026-11-18", total: 3, counts: { ...zero, planApproval: 2, question: 1 } },
+    { start: "2026-11-25", total: 20, counts: { ...zero, finalApproval: 12, release: 8 } },
+  ],
+  topDeciders: [], projects: [], people: [],
+};
+
+describe("Audit / Run decisions (Q11)", () => {
+  it("four cards: the count against the days before (neutral), the two diagnostics as X of Y, and the Admin decisions", () => {
+    const cards = auditCards(t, base);
+    expect(cards.map((c) => [c.label, c.value, c.caption])).toEqual([
+      ["Decisions taken", "48", "Last 30 days"],
+      ["Approved without a comment", "6 of 31", "A sign of quick clicking, not a rule broken"],
+      ["Went against the AI's suggestion", "5 of 38", "Decisions that had a suggestion"],
+      ["Taken by an Admin after the deadline", "2", "A deadline passed, an Admin decided"],
+    ]);
+    expect(cards[0]?.delta).toEqual({ text: "+9 on the 30 before", direction: "up", good: null });
+  });
+  it("nothing to count is said in words, never a zero of zero", () => {
+    const cards = auditCards(t, { ...base, taken: 0, previous: 0, noComment: { without: 0, approvals: 0 }, against: { against: 0, withSuggestion: 0 } });
+    expect(cards.map((c) => c.value)).toEqual(["0", "None yet", "None yet", "2"]);
+    expect(cards[1]?.caption).toBe("No plan or final approval in these days yet");
+    expect(cards[2]?.caption).toBe("No decision had a suggestion yet");
+    expect(cards[0]?.delta?.direction).toBe("flat");
+  });
+  it("the chart's series take the app's own names, Release holding G3 and rollbacks; the busiest week is named", () => {
+    expect(weekSeries(t, base).map((s) => [s.label, s.values])).toEqual([
+      ["Plan approval", [2, 0]], ["Final approval", [0, 12]], ["Question from the AI", [1, 0]], ["Paused", [0, 0]], ["Release and roll back", [0, 8]],
+    ]);
+    expect(seriesName(t, "release")).toBe("Release and roll back");
+    expect(busiestWeek(base)).toEqual({ start: "2026-11-25", total: 20 });
+    expect(busiestWeek({ ...base, perWeek: [{ start: "2026-11-18", total: 0, counts: zero }] })).toBeNull();
+  });
+  it("a decision's kind, its person's role, and an Admin after the deadline", () => {
+    expect(["g1", "g2", "g3", "rollback", "answer", "parked", "kill"].map((g) => gateName(t, g as never))).toEqual([
+      "Plan approval", "Final approval", "Release approval", "Roll back", "Question from the AI", "Paused", "Stop AI",
+    ]);
+    expect([roleName(t, "Owner"), roleName(t, "Approver"), roleName(t, "Tech Lead")]).toEqual(["Product Owner", "Admin", "Tech Lead"]);
+    expect(whoLine(t, { role: "Admin", viaEscalation: true, slaHours: 24 })).toBe("Admin, on behalf after 24 h");
+    expect(whoLine(t, { role: "Owner", viaEscalation: false, slaHours: 24 })).toBe("Product Owner");
+  });
+  it("the wait against the deadline, in hours or under one in minutes", () => {
+    expect(waitedText(t, 19 * 3_600_000 + 10 * 60_000, 24)).toBe("19 h of 24 h");
+    expect(waitedText(t, 20_000, 24)).toBe("1 min of 24 h");
+  });
+  it("the panel's rows: checks, review, cost alone (PRD 1.27), the suggestion, the version and the wait; a missing one says so", () => {
+    const d = {
+      checks: { ci: { green: true, round: 2 }, qa: { met: 4, total: 4 } }, costUsd: 0.42, costLowerBound: false, capUsd: 1, suggestion: "followed",
+      boundTo: "a3f9c12", waitedMs: 3 * 3_600_000, slaHours: 24,
+    } as AdminDecisionDetailDto;
+    expect(frontRows(t, d).map((r) => [r.label, r.value])).toEqual([
+      ["Automatic checks", "Passed, round 2"], ["Independent review", "4 of 4 goals met"], ["Cost by then", "$0.42"],
+      ["AI suggestion", "Followed"], ["Version decided on", "a3f9c12"], ["Waited for a decision", "3 h of 24 h"],
+    ]);
+    const bare = frontRows(t, { ...d, checks: null, boundTo: null, waitedMs: null, costLowerBound: true, suggestion: "none" });
+    expect(bare.map((r) => r.value)).toEqual(["None logged", "None logged", "at least $0.42", "No suggestion", "None logged", "Nothing waited"]);
+  });
+});

@@ -11,7 +11,6 @@ import { APPROVAL_SORTS, CALL_SORTS, CONNECTOR_SORTS, PERMISSION_SORTS, WORKFLOW
 import { MODULES } from "@starterkit/shared/permissions";
 import { STAGES } from "@starterkit/shared/aidlc/stages";
 import { DECISION_WEEKS, type DecisionWeeks } from "@starterkit/shared/aidlc/admin-decisions";
-import { RESULTS_RANGES } from "@starterkit/shared/aidlc/admin-results";
 import type { InsightsState } from "./admin-insights-state";
 import { timeRange } from "./time-controls";
 import { type FilterParser, isoDate, multiChoice, oneOf, type TableSpec, type TableState, text } from "./table-state";
@@ -351,18 +350,13 @@ export const ADMIN_SPEND_REQUESTS = (st: InsightsState): TableDef<AdminSpendFilt
 export const aidlcAdminDecisions = (weeks: DecisionWeeks) => ({
   key: [...AIDLC_KEY, "admin", "decisions", weeks] as const, url: `/api/aidlc/admin/decisions/summary?${new URLSearchParams({ weeks })}`,
 });
-/** The page's weeks: "5w" unless the URL names another. */
-export const decisionWeeks = (sp: Pick<URLSearchParams, "get">): DecisionWeeks => {
-  const w = sp.get("weeks");
-  return (DECISION_WEEKS as readonly string[]).includes(w ?? "") ? (w as DecisionWeeks) : "5w";
-};
+/** The page's weeks from the URL's `weeks`: "5w" unless it names another. */
+export const decisionWeeks = (w: string | null): DecisionWeeks => ((DECISION_WEEKS as readonly string[]).includes(w ?? "") ? (w as DecisionWeeks) : "5w");
 /** "All decisions" (Q11): search and the filters in the table's URL state; the API names them the same. */
-export type AdminDecisionFilters = { q: string; kind: string; outcome: string; personId: string; projectId: string; range: string };
+export type AdminDecisionFilters = { q: string; kind: string; outcome: string; personId: string };
 export const ADMIN_DECISIONS: TableDef<AdminDecisionFilters> = {
-  key: AIDLC_KEY[0], path: "/api/aidlc/admin/decisions",
-  spec: { sorts: ["decidedAt"], defaultSort: "-decidedAt", search: ["q"], filters: {
-    q: text(200), kind: multiChoice(), outcome: multiChoice(), personId: multiChoice(), projectId: text(36), range: oneOf(["", ...RESULTS_RANGES], ""),
-  } },
+  key: AIDLC_KEY[0], path: "/api/aidlc/admin/decisions", transient: ["decision", "weeks"],
+  spec: { sorts: ["decidedAt"], defaultSort: "-decidedAt", search: ["q"], filters: { q: text(200), kind: multiChoice(), outcome: multiChoice(), personId: multiChoice() } },
 };
 /** One decision, for the side panel. */
 export const aidlcAdminDecision = (id: string) => ({ key: [...AIDLC_KEY, "admin", "decision", id] as const, url: `/api/aidlc/admin/decisions/${encodeURIComponent(id)}` });
