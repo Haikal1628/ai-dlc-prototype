@@ -39,7 +39,11 @@ const stopProject = async (on = true) => expect((await call("POST", `${f.base}/p
 const stopOrg = async (on = true) => expect((await call("POST", "/v1/aidlc/kill", { token: admin, body: { on, reason: "Wrong database in the test settings." } })).status).toBe(200);
 const step = (id: string) => advanceRun(db, { spaceId: f.spaceId, runId: id }, { agents: () => stubAgents() });
 const row = async (id: string) => (await db.select().from(aidlcRuns).where(eq(aidlcRuns.id, id)))[0]!;
-type Held = { run: { stage: string; parkCause?: string; applying?: { kind: string } | null; log: { title: string }[] } };
+type Held = { run: { stage: string; parkCause?: string; applying?: { kind: string } | null; log: { title: string; text?: string }[] } };
+const STOPPED = "Waiting for its turn: the AI is stopped. It starts once the AI is turned on.";
+/** The run's last line: what Home, the sidebar, Requests and the run page read its Queued state from. */
+const last = async (id: string) => (await held(id)).run.log.at(-1);
+const homeQueued = async () => ((await json(await call("GET", "/v1/aidlc/home", { token: f.token.rina }))).runs as { queued: number }).queued;
 const held = async (id: string) => (await row(id)).record as Held;
 const queued = async (id: string) => (await (await boss()).findJobs(QUEUES.aidlcAdvance, { key: id, queued: true })).length;
 /** Started: its branch made, the start no longer pending. */
@@ -47,11 +51,12 @@ const started = async (id: string) => {
   const { run } = await held(id);
   return run.applying?.kind !== "start" && run.log.some((e) => e.title === "Run branch created");
 };
-/** Still waiting to start: not parked, its start not applied, nothing in its log but the request. */
+/** Still waiting to start: not parked, its start not applied, Queued because AI is stopped (written when it was sent). */
 async function waiting(id: string) {
   const { run } = await held(id);
   expect([run.stage, run.parkCause ?? null, run.applying?.kind]).toEqual(["intake", null, "start"]);
   expect(run.log.map((e) => e.title)).not.toContain("Run parked");
+  expect(run.log.at(-1)).toMatchObject({ title: "Queued", text: STOPPED });
 }
 
 describe("a request while AI is stopped", () => {
@@ -59,6 +64,8 @@ describe("a request while AI is stopped", () => {
     await stopProject();
     const made = await sent();
     expect(made.aiStopped).toBe("project");
+    await waiting(made.id as string);
+    expect(await homeQueued()).toBe(1);
     expect((await step(made.id as string)).stepped).toBe(false);
     await waiting(made.id as string);
   });
@@ -71,8 +78,35 @@ describe("a request while AI is stopped", () => {
     await waiting(made.id as string);
   });
 
-  it("nothing stopped: aiStopped is null", async () => {
-    expect((await sent()).aiStopped).toBeNull();
+  it("nothing stopped: aiStopped is null and no Queued line", async () => {
+    const made = await sent();
+    expect(made.aiStopped).toBeNull();
+    expect((await last(made.id as string))?.title).toBe("Request sent");
+  });
+
+  it("AI stopped after a request queued the usual way: it stays Queued", async () => {
+    const a = (await sent()).id as string;
+    await step(a);
+    const b = (await sent()).id as string;
+    await step(b);
+    expect(await last(b)).toMatchObject({ title: "Queued", text: expect.stringContaining("is ahead of it") });
+    await stopProject();
+    await step(a);
+    expect((await row(a)).stage).toBe("parked");
+    await step(b);
+    expect((await last(b))?.title).toBe("Queued");
+    expect(await homeQueued()).toBe(1);
+  });
+
+  it("AI turned on again: Queued until its step runs, then running", async () => {
+    await stopProject();
+    const { id } = await sent();
+    await stopProject(false);
+    expect((await last(id as string))?.title).toBe("Queued");
+    await step(id as string);
+    expect(await started(id as string)).toBe(true);
+    expect((await last(id as string))?.title).not.toBe("Queued");
+    expect(await homeQueued()).toBe(0);
   });
 
   it("both stopped, then one turned on: it still waits, and the sweep starts nothing", async () => {
@@ -107,7 +141,8 @@ describe("a request while AI is stopped", () => {
     for (const id of ids.slice(1)) {
       const { run } = await held(id);
       expect([run.stage, run.parkCause ?? null, run.applying?.kind]).toEqual(["intake", null, "start"]);
-      expect(run.log.map((e) => e.title)).toContain("Queued");
+      // Once AI is on its Queued line names the run ahead, not the stop any more.
+      expect(run.log.at(-1)).toMatchObject({ title: "Queued", text: expect.stringMatching(/^Waiting for its turn: #\d+ is ahead of it\./) });
     }
   });
 

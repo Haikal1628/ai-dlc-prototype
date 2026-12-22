@@ -30,7 +30,7 @@ import { users } from "../users";
 import { aidlcConfig } from "../../kernel/config";
 import { resolveRepo } from "./repos";
 import { agentsFor, areasFor, latestOrgPolicy, type OrgPolicy, orgPoliciesOf, orgVersionName, policyFor } from "./org-policy";
-import { conditionalAgents, laneOf, projectAgents, queuedAtOf, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, WHOLE_APP } from "./rules";
+import { AI_STOPPED_QUEUED, conditionalAgents, laneOf, projectAgents, queuedAtOf, queuedForAi, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, WHOLE_APP } from "./rules";
 import { recordDecision } from "./decisions";
 import { delegationsOf } from "./delegations";
 import { aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
@@ -179,7 +179,8 @@ export async function wakeWaiting(on: typeof db = db): Promise<string[]> {
   const woken: string[] = [];
   for (const x of rows) {
     const run = (x.record as RunRecord).run;
-    if (run.applying?.kind !== "start" || queuedAtOf(run) !== null) continue;
+    // A run Queued behind another the usual way is woken by the turn rules; one Queued because AI was stopped is woken here.
+    if (run.applying?.kind !== "start" || (queuedAtOf(run) !== null && !queuedForAi(run))) continue;
     if ((await q.findJobs(QUEUES.aidlcAdvance, { key: x.id })).at(-1)?.state === "failed") continue;
     await enqueue(QUEUES.aidlcAdvance, { spaceId: x.spaceId, runId: x.id }, { key: x.id });
     woken.push(x.id);
@@ -451,7 +452,12 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcR
     const number = (last?.n ?? 0) + 1;
     // A new request works under the newest ground rules (Q12) to its end.
     const org = await latestOrgPolicy(tx);
-    const out = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x, org), roles: agentsFor(conditionalAgents(x), org), ...(area ? { area } : {}) });
+    const asked = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x, org), roles: agentsFor(conditionalAgents(x), org), ...(area ? { area } : {}) });
+    // Sent while AI is stopped: Queued from the start, in the same transaction, so every page shows it waiting (design).
+    const out = aiStopped ? (() => {
+      const q = recordWith(asked.record, { ...asked.record.run, log: [...asked.record.run.log, { actor: "Orchestrator", title: "Queued", text: AI_STOPPED_QUEUED, at: now }] });
+      return { record: q.record, events: [...asked.events, ...q.events] };
+    })() : asked;
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx, source: x.live ? "live" : "simulation" }).create(out.record, out.events);
     const [made] = await tx.select().from(r).where(and(eq(r.projectId, x.id), eq(r.number, number)));
     if (area) await tx.update(r).set({ area }).where(eq(r.id, made!.id));

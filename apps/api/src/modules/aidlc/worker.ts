@@ -23,7 +23,7 @@ import { notifyGateOverdue, notifyStepFailed } from "./notifications";
 import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { spaces } from "../spaces";
-import { holdersOf, mayWorkIn, slaDue, type SlotRun, stepNeeds, wakeable, WHOLE_APP, working } from "./rules";
+import { holdersOf, mayWorkIn, queuedForAi, slaDue, type SlotRun, stepNeeds, wakeable, WHOLE_APP, working } from "./rules";
 import { areasFor, orgPoliciesOf, policyFor } from "./org-policy";
 import { conditionalAgents } from "./rules";
 import { APP_ROOT, orgKilled, reposRoot, setSlot, slotRuns, slotsOf, wakeWaiting } from "./service";
@@ -221,7 +221,9 @@ async function inTurn(on: typeof db, spaceId: string, runId: string, deps: Deps)
       // woken, before its "Queued" line: a retry after a failure in between does all of it again.
       for (const [lane, id] of Object.entries(before.slots)) if (id === me.id) await withSpace(at, (tx) => setSlot(tx, projectId, lane, null), on);
       await freeAndWake();
-      if (me.queuedAt === null) {
+      // A run Queued only because AI was stopped gets the usual line once AI is on and another run is ahead.
+      const stopped = await withSpace(at, async (tx) => Boolean((await tx.select({ k: p.killedAt }).from(p).where(eq(p.id, projectId)))[0]?.k) || Boolean(await orgKilled(tx)), on);
+      if (me.queuedAt === null || (!stopped && queuedForAi((before.me!.record as RunRecord).run))) {
         // The run it waits for is another one, in its own lane or the whole app's; a whole-app run waits for any part.
         const h = new Map([...holdersOf(before.slots, before.runs)].filter(([, id]) => id !== me.id));
         const lane = h.has(me.lane) ? me.lane : h.has(WHOLE_APP) ? WHOLE_APP : me.lane === WHOLE_APP ? [...h.keys()][0] : undefined;
