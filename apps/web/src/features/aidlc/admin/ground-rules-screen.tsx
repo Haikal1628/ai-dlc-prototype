@@ -131,7 +131,7 @@ export function RulesForm({ d: latest, reload }: { d: AdminPolicyDto; reload: ()
         </Notice>
       )}
       <fieldset disabled={busy} className="contents">
-        <div className="grid items-start gap-4 xl:grid-cols-2">
+        <div className="grid gap-4 xl:grid-cols-2">
           <Panel icon={WarningIcon} title={t("admin.rules.stop")}>
             <p className="m-0 border-b border-line pb-3.5 text-body-sm text-fg-3">{t("admin.rules.stopText")}</p>
             <div className="grid divide-y divide-line">
