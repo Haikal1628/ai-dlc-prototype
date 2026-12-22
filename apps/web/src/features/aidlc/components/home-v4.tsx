@@ -146,12 +146,10 @@ export function RunsCard({ h, now }: { h: Home; now: number }) {
   );
 }
 
-/** Projects (PRD 0.83): Live and Practice tabs; per project its bars of the last 24 hours and what it is doing now. */
+/** Projects (PRD 0.83): one list of every project (decision 34: all live); per project its bars of the last 24 hours and what it is doing now. */
 export function ProjectsCard({ h }: { h: Home }) {
   const t = useT();
-  const live = h.projects.filter((p) => p.live), practice = h.projects.filter((p) => !p.live);
-  const [tab, setTab] = useState<"live" | "practice">(live.length || !practice.length ? "live" : "practice");
-  const rows = tab === "live" ? live : practice;
+  const rows = h.projects;
   const mine = (id: string) => h.needsAction.items.filter((c) => c.projectId === id).length;
   const clock = useNow();
   // The hour a bar stands for, once the clock runs (the last bar is the current hour).
@@ -159,15 +157,7 @@ export function ProjectsCard({ h }: { h: Home }) {
   return (
     <Panel title={t("home4.projects")} count={<Count value={h.projects.length} />}
       actions={<Link href="/aidlc/projects" className="inline-flex items-center gap-1 text-body-sm font-medium text-fg hover:underline">{t("home4.allProjects")}<Icon icon={ArrowRightIcon} className="size-4" /></Link>}>
-      <div role="tablist" aria-label={t("home4.projects")} className="mb-2 flex gap-5 border-b border-line">
-        {(["live", "practice"] as const).map((k) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-            className={cn("-mb-px border-b-2 pb-2 text-body-sm transition-colors duration-(--dur-fast)", tab === k ? "border-fg font-medium text-fg" : "border-transparent text-fg-3 hover:text-fg")}>
-            {t(`home4.tab.${k}`)} <span className="text-fg-3 tabular">{(k === "live" ? live : practice).length}</span>
-          </button>
-        ))}
-      </div>
-      {!rows.length ? <p className="m-0 py-4 text-body-sm text-fg-3">{t("home4.tabEmpty")}</p> : (
+      {!rows.length ? <p className="m-0 py-4 text-body-sm text-fg-3">{t("home4.projectsEmpty")}</p> : (
         <table className="w-full border-collapse text-left">
           <thead><tr className="text-caption font-medium tracking-wide text-fg-3 uppercase">
             <th scope="col" className="py-2 font-medium">{t("home4.col.project")}</th>
@@ -183,7 +173,7 @@ export function ProjectsCard({ h }: { h: Home }) {
                     <Link href={`/aidlc/projects/${encodeURIComponent(p.id)}`} className="group flex items-center gap-3">
                       <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-md bg-tray text-fg-2 transition-transform duration-(--dur-fast) group-hover:scale-105"><Icon icon={FolderIcon} className="size-4" /></span>
                       <span className="grid min-w-0"><span className="truncate text-body-sm font-medium text-fg group-hover:underline">{p.name}</span>
-                        <span className="truncate text-caption text-fg-3">{p.live ? t("home4.wholeApp") : t("home4.wholeAppPractice")}</span></span>
+                        <span className="truncate text-caption text-fg-3">{t("home4.wholeApp")}</span></span>
                     </Link>
                   </td>
                   <td className="py-3 pr-4">
