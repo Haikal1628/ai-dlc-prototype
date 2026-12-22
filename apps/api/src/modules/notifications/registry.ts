@@ -17,9 +17,21 @@ export type NotificationDefinition = {
   visible: (who: NotificationPrincipal, subjectId: SQLWrapper, spaceId: SQLWrapper, eventId: SQLWrapper) => SQL;
   /** Spaces where this type reaches the person without a membership there (an app-wide role); none by default. */
   spaces?: (tx: Tx, user: { id: string; roles: readonly string[] }) => Promise<string[]>;
+  /**
+   * For a type whose payload names more than one thing (a summary): what of it this person may be shown now, null when
+   * nothing is left. Asked when it is delivered, mailed and read, so a stored item never shows what they lost since.
+   */
+  personal?: (tx: Tx, who: NotificationPrincipal) => Promise<(payload: unknown) => unknown>;
   eligible?: (tx: InTx, who: NotificationPrincipal, event: NotificationSubject) => Promise<boolean>;
   render: (event: NotificationSubject) => { title: string; body: string; href: string | null };
 };
+/** People write titles and names: a line break or control character in one must not make a line of its own (an email's link). */
+const oneLine = (s: string) => s.replace(/[\s\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]+/gu, " ").trim();
+/** What a notification says, the only way its text is made: one line for the title, one for the body. */
+export function renderNotice(def: NotificationDefinition, event: NotificationSubject) {
+  const { title, body, href } = def.render(event);
+  return { title: oneLine(title), body: oneLine(body), href };
+}
 const definitions = new Map<string, NotificationDefinition>();
 const key = (type: string, version: number) => `${type}@${version}`;
 /** Explicit composition in the API, seed and worker. Re-registering the same definition is idempotent. */
@@ -32,6 +44,8 @@ export function registerNotifications(defs: readonly NotificationDefinition[]): 
   }
 }
 export const notificationDefinition = (type: string, version = 1) => definitions.get(key(type, version));
+/** The types that must be narrowed to the reader (`personal`). */
+export const personalTypes = () => [...definitions.values()].filter((d) => d.personal);
 /** Every space some type reaches this person in beyond their memberships, for the inbox's scope. */
 export async function reachedSpaces(tx: Tx, user: { id: string; roles: readonly string[] }): Promise<string[]> {
   const asked = new Set([...definitions.values()].flatMap((d) => (d.spaces ? [d.spaces] : [])));

@@ -1,14 +1,13 @@
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { decryptSecret } from "../../kernel/crypto";
 import type { Tx } from "../../kernel/db";
 import { type JobHandler, QUEUES } from "../../kernel/jobs";
 import { withSpace } from "../spaces";
 import { recipientNow } from "./access";
-import { queueEmail, sendEmail } from "./email";
-import { notificationAad } from "./publish";
+import { queueEmail, reconcile, sendEmail } from "./email";
+import { eventSubject } from "./publish";
 import { inboxChanged } from "./realtime";
-import { notificationDefinition } from "./registry";
+import { notificationDefinition, renderNotice } from "./registry";
 import { notificationEvents as events, notificationInboxState as states, notificationItems as items } from "./schema";
 
 const Job = z.object({ eventId: z.uuid(), spaceId: z.uuid().nullable() });
@@ -28,13 +27,12 @@ export async function fanoutNotification(on: Tx, input: unknown): Promise<void> 
       await tx.update(events).set({ status: "complete" }).where(eq(events.id, event.id));
       return false;
     }
-    const payload = def.schema.parse(JSON.parse(decryptSecret(event.payloadEnc, notificationAad(event.id))));
-    const subject = { id: event.subjectId, spaceId: event.spaceId, payload };
-    const rendered = def.render(subject);
+    const subject = eventSubject(def, event);
     const audience = event.recipientIds.slice(event.processed, event.processed + 100);
     for (const id of [...audience].sort()) {
-      const user = await recipientNow(tx, def, event.id, subject, id);
-      if (!user) continue;
+      const to = await recipientNow(tx, def, event.id, subject, id);
+      if (!to) continue;
+      const { user } = to, rendered = renderNotice(def, to.subject);
       await tx.insert(states).values({ userId: user.id }).onConflictDoNothing();
       const [state] = await tx.update(states).set({ lastSeq: sql`${states.lastSeq} + 1` }).where(eq(states.userId, user.id)).returning();
       const added = await tx.insert(items).values({ id: Bun.randomUUIDv7(), eventId: event.id, recipientId: user.id, spaceId: event.spaceId,
@@ -49,7 +47,9 @@ export async function fanoutNotification(on: Tx, input: unknown): Promise<void> 
     return pending;
   }, on);
 }
-export const notificationHandlers = (on: Tx): Partial<Record<typeof QUEUES.notificationFanout | typeof QUEUES.notificationEmail, JobHandler>> => ({
+/** `mail` false (the worker has no mail settings): emails wait in their queue, and past a day are closed as not sent. */
+export const notificationHandlers = (on: Tx, mail = true): Partial<Record<typeof QUEUES.notificationFanout | typeof QUEUES.notificationEmail | typeof QUEUES.notificationReconcile, JobHandler>> => ({
   [QUEUES.notificationFanout]: async job => { await fanoutNotification(on, job.data); },
-  [QUEUES.notificationEmail]: async job => { await sendEmail(on, job.data); },
+  ...(mail && { [QUEUES.notificationEmail]: async (job: { data: unknown }) => { await sendEmail(on, job.data); } }),
+  [QUEUES.notificationReconcile]: async () => { await reconcile(on, mail); },
 });

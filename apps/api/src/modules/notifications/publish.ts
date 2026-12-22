@@ -2,17 +2,38 @@ import { and, eq, gt, notExists, sql } from "drizzle-orm";
 import { z } from "zod";
 import { NOTIFICATION_RETENTION_DAYS } from "@starterkit/shared/notifications";
 import { safeInternalPath } from "@starterkit/ui/lib/safe-path";
-import { encryptSecret } from "../../kernel/crypto";
+import { decryptSecret, encryptSecret } from "../../kernel/crypto";
 import type { InTx } from "../../kernel/db";
 import { ApiError } from "../../kernel/errors";
 import { enqueue, QUEUES } from "../../kernel/jobs";
 import { specHash } from "../../kernel/versions";
 import type { Ctx } from "../auth";
-import { notificationDefinition } from "./registry";
+import { type NotificationDefinition, notificationDefinition, type NotificationSubject, renderNotice } from "./registry";
 import { one } from "../../kernel/pagination";
 import { notificationEvents, notificationItems } from "./schema";
 
 export const notificationAad = (id: string) => `notification:${id}:payload`;
+type EventRow = typeof notificationEvents.$inferSelect;
+/** A stored event as its definition reads it. */
+export const eventSubject = (def: NotificationDefinition, e: Pick<EventRow, "id" | "subjectId" | "spaceId" | "payloadEnc">): NotificationSubject =>
+  ({ id: e.subjectId, spaceId: e.spaceId, payload: def.schema.parse(JSON.parse(decryptSecret(e.payloadEnc, notificationAad(e.id)))) });
+
+/**
+ * Tells whoever its definition names now and did not name before: someone who may act on it since. The first recipients
+ * keep the item they have. Returns how many were added.
+ */
+export async function tellNewcomers(tx: InTx, type: string, eventKey: string): Promise<number> {
+  const def = notificationDefinition(type);
+  const [e] = await tx.select().from(notificationEvents).where(and(eq(notificationEvents.type, type), eq(notificationEvents.eventKey, eventKey))).for("update");
+  if (!def || !e || e.expiresAt <= new Date()) return 0;
+  const more = [...new Set(await def.audience(tx, null, eventSubject(def, e)))].filter((id) => !e.recipientIds.includes(id)).sort();
+  if (!more.length) return 0;
+  // Appended, so the fanout's checkpoint (`processed`) still points at the first one not reached.
+  await tx.update(notificationEvents).set({ recipientIds: [...e.recipientIds, ...more], status: "pending" }).where(eq(notificationEvents.id, e.id));
+  await enqueue(QUEUES.notificationFanout, { eventId: e.id, spaceId: e.spaceId }, { key: e.id, tx });
+  return more.length;
+}
+
 /** A durable intent; no external I/O. The business change and the job use this same transaction. */
 export async function notify(tx: InTx, ctx: Ctx | null, input: { type: string; schemaVersion?: number; eventKey: string; subjectId: string; spaceId?: string | null; payload: unknown }) {
   const version = input.schemaVersion ?? 1, def = notificationDefinition(input.type, version);
@@ -26,7 +47,7 @@ export async function notify(tx: InTx, ctx: Ctx | null, input: { type: string; s
     if (!scope[0]?.allowed) throw new ApiError("forbidden");
   }
   const subject = { id: subjectId, spaceId, payload };
-  const rendered = def.render(subject);
+  const rendered = renderNotice(def, subject);
   if (!rendered.title || rendered.title.length > 200 || rendered.body.length > 2000 || (rendered.href && safeInternalPath(rendered.href) !== rendered.href)) throw new Error("Invalid notification template");
   const fingerprint = specHash({ subjectId, spaceId, version, payload });
   // The unique key serializes concurrent publishers. On retry use the original frozen audience.

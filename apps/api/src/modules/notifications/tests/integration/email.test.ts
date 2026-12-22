@@ -7,10 +7,11 @@ import { resetData } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import type { Mail } from "../../../../kernel/mailer";
 import { users } from "../../../users";
-import { sendEmail } from "../../email";
+import { boss, QUEUES } from "../../../../kernel/jobs";
+import { reconcile, sendEmail } from "../../email";
 import { notify } from "../../publish";
 import { registerNotifications } from "../../registry";
-import { notificationAttempts, notificationDeliveries as deliveries, notificationPreferences } from "../../schema";
+import { notificationAttempts, notificationDeliveries as deliveries, notificationEvents as events, notificationPreferences } from "../../schema";
 import { fanoutNotification } from "../../worker";
 
 let userId: string, job: { deliveryId: string; spaceId: null };
@@ -29,6 +30,8 @@ beforeEach(async () => {
   expect(rest).toHaveLength(0);
   job = { deliveryId: d!.id, spaceId: null };
 });
+/** Its jobs in the queue, oldest first. */
+const jobs = async () => (await boss()).findJobs(QUEUES.notificationEmail, { key: job.deliveryId });
 const row = async () => (await db.select().from(deliveries))[0]!;
 
 it("two workers and a retry send one email", async () => {
@@ -61,11 +64,15 @@ it("a worker that died while sending: not sent again", async () => {
 });
 
 it("email off or an account no longer active: none; quiet hours: it waits for their end", async () => {
+  await db.update(deliveries).set({ createdAt: new Date("2026-12-23T15:59:00Z") });
   await db.insert(notificationPreferences).values({ userId, quietStart: "21:00", quietEnd: "07:00" });
   const night = new Date("2026-12-23T16:00:00Z"); // 23:00 in Jakarta
   await sendEmail(db, job, () => night, ok);
   expect(mails).toHaveLength(0);
   expect(await row()).toMatchObject({ status: "pending", nextAttemptAt: new Date("2026-12-24T00:00:00Z") });
+  const waiting = await jobs();
+  expect(waiting).toHaveLength(2);
+  expect(waiting.map((x) => new Date(x.startAfter).toISOString())).toContain("2026-12-24T00:00:00.000Z");
   await db.update(notificationPreferences).set({ email: false });
   await sendEmail(db, job, () => new Date("2026-12-24T00:00:00Z"), ok);
   expect(await row()).toMatchObject({ status: "suppressed", code: "preference" });
@@ -75,4 +82,35 @@ it("email off or an account no longer active: none; quiet hours: it waits for th
   await sendEmail(db, job, () => new Date("2026-12-24T00:00:00Z"), ok);
   expect(await row()).toMatchObject({ status: "suppressed", code: "not_eligible" });
   expect(mails).toHaveLength(0);
+});
+
+it("the item queues its email, once", async () => {
+  expect((await jobs()).map((x) => [x.data, x.state])).toEqual([[job, "created"]]);
+});
+
+it("an email whose job was lost is queued again; one older than a day is closed as not sent, by the sweep or the job", async () => {
+  await (await boss()).deleteAllJobs(QUEUES.notificationEmail);
+  await reconcile(db);
+  expect(await jobs()).toHaveLength(0); // due a moment ago: its job may still be coming
+  await db.update(deliveries).set({ nextAttemptAt: new Date(Date.now() - 6 * 60_000) });
+  await reconcile(db, false);
+  expect(await jobs()).toHaveLength(0); // no mail settings: nothing to queue it for
+  await reconcile(db);
+  await reconcile(db);
+  expect(await jobs()).toHaveLength(1);
+  const old = new Date(Date.now() - 25 * 3_600_000);
+  await db.update(deliveries).set({ createdAt: old });
+  await sendEmail(db, job, undefined, ok);
+  expect(await row()).toMatchObject({ status: "expired", code: "too_old" });
+  await db.update(deliveries).set({ status: "pending", code: null });
+  await reconcile(db, false);
+  expect(await row()).toMatchObject({ status: "expired", code: "too_old" });
+  expect(mails).toHaveLength(0);
+});
+
+it("a notification whose fanout job was lost is queued again", async () => {
+  await (await boss()).deleteAllJobs(QUEUES.notificationFanout);
+  await db.update(events).set({ status: "pending", createdAt: new Date(Date.now() - 6 * 60_000) });
+  await reconcile(db);
+  expect(await (await boss()).findJobs(QUEUES.notificationFanout, { key: (await row()).eventId })).toHaveLength(1);
 });
