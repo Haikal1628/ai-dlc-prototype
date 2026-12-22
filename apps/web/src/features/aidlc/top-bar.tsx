@@ -60,7 +60,7 @@ export function NewRequest({ fix }: { fix?: { label: string; project: string | n
         </BlockedButton>
         {block.line && <span data-slot="blocked-line" aria-hidden="true" className="pointer-events-none absolute top-full right-0 mt-0.5 text-caption whitespace-nowrap text-fg-3 max-xl:hidden">{t(block.line)}</span>}
       </span>
-      {open && <NewRequestDialog projects={allowed.map((p) => ({ id: p.id, spaceId: p.spaceId, name: p.name }))}
+      {open && <NewRequestDialog projects={allowed.map((p) => ({ id: p.id, spaceId: p.spaceId, name: p.name, decidesOwn: p.decidesOwn }))}
         initial={defaultProject(allowed.map((p) => p.id), fix ? fix.project : page, selected)} initialText={fix?.text()} onClose={() => setOpen(false)} />}
     </>
   );

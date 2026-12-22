@@ -36,18 +36,15 @@ export const steps = (path: Triage["path"]): Step[] => (path === "full" ? ["plan
 /**
  * Who decides a request (PRD 1.09, 4.3): the requester decides their own plan (full path only) and finished work, and the
  * project's other Product Owners or an Admin are the backup (`you`, `owners`). A Member whose "Can approve own requests"
- * is off (PRD 1.18) does not: a Product Owner (or an Admin) decides. A Product Owner and the app's Admin always decide
- * their own. `members`: the names the page has (the first page of the project's members); `perms`: the Members' two
- * permissions found (no row: on).
+ * is off (PRD 1.18) does not: a Product Owner (or an Admin) decides. `decidesOwn`: the server's answer for the viewer
+ * (a Product Owner and the app's Admin always). `members`: the names the page has (the first page of the project's members).
  */
 export function whoDecides(i: {
-  members: readonly { userId: string; name: string; roles: readonly string[] }[]; perms: readonly { userId: string; canApproveOwn: boolean }[];
-  viewer: string; appAdmin: boolean; path: Triage["path"];
+  members: readonly { userId: string; name: string; roles: readonly string[] }[]; decidesOwn: boolean;
+  viewer: string; path: Triage["path"];
 }): { you: boolean; plan: boolean; owners: string[] } {
   const isOwner = (m: { roles: readonly string[] }) => projectRolesOf(m.roles).includes("Owner");
-  const owner = i.members.some((m) => m.userId === i.viewer && isOwner(m));
-  const you = i.appAdmin || owner || i.perms.find((p) => p.userId === i.viewer)?.canApproveOwn !== false;
-  return { you, plan: i.path === "full", owners: i.members.filter((m) => m.userId !== i.viewer && isOwner(m)).map((m) => m.name) };
+  return { you: i.decidesOwn, plan: i.path === "full", owners: i.members.filter((m) => m.userId !== i.viewer && isOwner(m)).map((m) => m.name) };
 }
 
 /** The project the page shows, else the top bar's pick, else the viewer's only one; null leaves the field to fill. */

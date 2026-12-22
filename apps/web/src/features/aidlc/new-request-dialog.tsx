@@ -4,7 +4,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { dialogWords } from "./dialog-words";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useRef, useState } from "react";
-import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { triage } from "@starterkit/shared/aidlc/run";
 import type { AidlcRunDetailDto } from "@starterkit/shared/contracts/aidlc";
 import { Field, InfoTip } from "@starterkit/ui/ds";
@@ -22,13 +21,13 @@ import { useAuth } from "@/lib/client/auth-context";
 import { AIDLC_KEY } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
 import { readAs, steps, TITLE_MAX, titleFrom, whoDecides } from "./new-request-model";
-import { useAidlcMemberFaces, useAidlcMemberPermissions, useAidlcPartMatch } from "./use-aidlc";
+import { useAidlcMemberFaces, useAidlcPartMatch } from "./use-aidlc";
 
 /** The API's limits on a request's text (SubmitAidlcRunBody). */
 const TEXT_MIN = 20, TEXT_MAX = 2000;
 const ROW = "grid grid-cols-[8rem_minmax(0,1fr)_auto] items-baseline gap-3 border-b border-line px-4 py-2.5 last:border-b-0";
 
-type Option = { id: string; spaceId: string; name: string };
+type Option = { id: string; spaceId: string; name: string; decidesOwn: boolean };
 
 /**
  * New request (PRD 12.4 "Request baru (modal)", decision 0.25, mockup request-baru-modal): two steps in the shared
@@ -65,9 +64,8 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
   const faces = useAidlcMemberFaces(chosen?.spaceId ?? "");
   // The part of the app read from the words (PRD 0.85); a project without parts shows no part line.
   const part = useAidlcPartMatch(chosen?.spaceId ?? "", `${shownTitle.trim()}\n${trimmed}`, step === 2).data;
-  // The viewer's "Can approve own requests" (PRD 1.18) from the project's Members found (the first 100, as the Members tab).
-  const perms = useAidlcMemberPermissions(chosen?.spaceId ?? "");
-  const who = whoDecides({ members: faces.data?.items ?? [], perms: perms.data?.items ?? [], viewer: user.id, appAdmin: isAppAdmin(user.roles), path: read.path });
+  // Whether the viewer decides their own request: the server's answer ("Can approve own requests" included, PRD 1.18).
+  const who = whoDecides({ members: faces.data?.items ?? [], decidesOwn: chosen?.decidesOwn ?? true, viewer: user.id, path: read.path });
   const whoLines = [
     t(`req.who${who.you ? "You" : "Po"}.${who.plan ? "full" : "light"}`),
     who.you
@@ -178,8 +176,8 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
                   <section aria-labelledby={`${id}-who`} className="grid gap-2 rounded-lg bg-tray p-4">
                     <h4 id={`${id}-who`} className="text-title-3 text-fg">{t("req.whoDecides")}</h4>
                     <p className="text-body-sm text-fg-2">
-                      {faces.isPending || perms.isPending ? t("req.whoLoading")
-                        : faces.isError || perms.isError ? t("req.whoFailed")
+                      {faces.isPending ? t("req.whoLoading")
+                        : faces.isError ? t("req.whoFailed")
                         // No "·" chain (PRD 0.57): who decides, then the backup, each on its own line.
                         : whoLines.map((line) => <span key={line} className="block">{line}</span>)}
                     </p>

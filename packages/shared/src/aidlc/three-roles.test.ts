@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { projectProblem, viewerCode, type Project } from "./members";
+import { decidesOwn, projectProblem, viewerCode, type Project } from "./members";
 import { buildReady, ciResult, decideG1, effectApplied, intakeDone, newRun, planReady, qaResult, triaged, waitingOn, withBaseline } from "./run";
 
 /**
@@ -40,6 +40,11 @@ describe("Q17: Admin, Product Owner, Member", () => {
     expect(viewerCode(team, "Owen", "g1", atG1("Eko"), T)).not.toHaveProperty("code");
     expect(viewerCode(team, "Ana", "g2", atG2("Eko"), T)).not.toHaveProperty("code");
     expect(viewerCode(team, "Eko", "request", run("Eko"), T)).not.toHaveProperty("code");
+  });
+  it("decidesOwn, New request's Who decides (PRD 1.18): a Member unless canApproveOwn is off; the PO and the Admin always; no role, no", () => {
+    expect(["Owen", "Rina", "Obi", "Ana"].map((p) => decidesOwn(team, p, T))).toEqual([true, true, true, true]);
+    expect(decidesOwn(team, "Eko", T)).toBe(false);
+    expect(decidesOwn(team, "Nobody", T)).toBe(false);
   });
   it("without canApproveOwn the release (G3) and a rollback of their own request are the PO's and the app Admin's too (PRD 1.18)", () => {
     for (const act of ["g3", "rollback"] as const) {

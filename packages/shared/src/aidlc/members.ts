@@ -65,6 +65,15 @@ export function maySendRequest(p: Project, person: string, at: number): boolean 
   return roles.includes("Owner") || roles.includes("Admin") || (memberOf(p, person)?.canRequest !== false && (roles.includes("Requester") || roles.includes("Member")));
 }
 
+/**
+ * Whether a person decides their own requests (PRD 4.3, 1.18): a Product Owner or an Admin always; a Member unless their
+ * "Can approve own requests" permission is off. New request's "Who decides" reads the same answer.
+ */
+export function decidesOwn(p: Project, person: string, at: number): boolean {
+  const roles = rolesAt(p, person, at);
+  return roles.includes("Owner") || roles.includes("Admin") || (roles.length > 0 && memberOf(p, person)?.canApproveOwn !== false);
+}
+
 /** viewerFor as a code: the viewer, or why this person cannot act (notMember, cannotRequest, needsRole). */
 export function viewerCode(p: Project, person: string, act: Act, r: RunState, at: number): Viewer | BlockCode {
   const roles = rolesAt(p, person, at);
