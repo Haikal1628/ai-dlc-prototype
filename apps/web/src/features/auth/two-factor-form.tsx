@@ -42,7 +42,7 @@ export function TwoFactorForm({ next, offerTrust = false }: { next: string; offe
     } catch (e) {
       setExpired(e instanceof ApiError && (e.status === 401 || e.status === 403));
       if (e instanceof ApiError && e.code === "invalid_code") setCode("");
-      setError(authErrorText(t, e));
+      setError(authErrorText(t, e, offerTrust ? "code" : "device"));
       setBusy(false);
     }
   }

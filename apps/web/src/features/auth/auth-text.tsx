@@ -23,17 +23,18 @@ export function useAuthT(): AuthT {
 
 /**
  * A failed step in the page's language. The API writes its messages in English, so English shows them as they are;
- * Indonesian says the same from the error's code (`invalid_code` is a used link on the reset page), and an error without
- * its own words here keeps the server's message rather than hide it.
+ * Indonesian says the same from the error's code and the step it happened in: `invalid_code` is a used link on the reset
+ * page, and `unauthenticated` after a trusted-device sign-in may also mean the device lost its trust. An error without its
+ * own words here keeps the server's message rather than hide it.
  */
-export function authErrorText(t: AuthT, e: unknown, invalidCode: "error.code" | "error.link" = "error.code"): string {
+export function authErrorText(t: AuthT, e: unknown, flow: "password" | "device" | "code" | "reset" = "password"): string {
   if (t.lang === "en") return errorText(e);
   if (!(e instanceof ApiError)) return t("error.unreachable");
   switch (e.code) {
     case "invalid_credentials": return t("error.credentials");
     case "account_inactive": return t("error.inactive");
-    case "invalid_code": return t(invalidCode);
-    case "unauthenticated": return t("error.expired");
+    case "invalid_code": return t(flow === "reset" ? "error.link" : "error.code");
+    case "unauthenticated": return t(flow === "device" ? "error.device" : "error.expired");
     case "rate_limited": {
       const wait = /(\d+) (second|minute)/.exec(e.message);
       return wait ? t(wait[2] === "minute" ? "error.limitedMinutes" : "error.limitedSeconds", { n: wait[1]! }) : t("error.limited");

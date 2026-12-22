@@ -38,7 +38,7 @@ export function ResetForm({ token }: { token: string | null }) {
       await api("/api/auth/reset", { method: "POST", body: JSON.stringify({ token, password }) });
       setDone(true);
     } catch (err) {
-      setError(authErrorText(t, err, "error.link"));
+      setError(authErrorText(t, err, "reset"));
     } finally {
       setBusy(false);
     }
