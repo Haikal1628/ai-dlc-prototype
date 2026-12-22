@@ -1,8 +1,9 @@
 import { Elysia } from "elysia";
 import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
-import { AdminResultsQuery, AdminSpendingQuery, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
+import { AdminDecisionQuery, AdminDecisionsQuery, AdminResultsQuery, AdminSpendingQuery, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
 import { csvResponse } from "../../kernel/csv-response";
 import { body, idParam } from "../../kernel/parse";
+import { adminDecision, adminDecisionList, adminDecisionListCsv, adminDecisions } from "./admin-decisions";
 import { adminResults } from "./admin-results";
 import { adminSpending, adminSpendRequests, adminSpendRequestsCsv } from "./admin-spending";
 import { guard } from "../auth";
@@ -26,6 +27,9 @@ export const aidlcController = () =>
     .get("/v1/aidlc/admin/results", (c) => adminResults(c.ctx, c.query), { query: AdminResultsQuery, guard: null })
     .get("/v1/aidlc/admin/spending", (c) => adminSpending(c.ctx, c.query), { query: AdminSpendingQuery, guard: null })
     .get("/v1/aidlc/admin/spending/requests", async (c) => (c.query.format === "csv" ? csvResponse("cost-per-request", await adminSpendRequestsCsv(c.ctx, c.query)) : adminSpendRequests(c.ctx, c.query)), { query: AdminSpendRequestQuery, guard: null })
+    .get("/v1/aidlc/admin/decisions/summary", (c) => adminDecisions(c.ctx, c.query), { query: AdminDecisionsQuery, guard: null })
+    .get("/v1/aidlc/admin/decisions", async (c) => (c.query.format === "csv" ? csvResponse("run-decisions", await adminDecisionListCsv(c.ctx, c.query)) : adminDecisionList(c.ctx, c.query)), { query: AdminDecisionQuery, guard: null })
+    .get("/v1/aidlc/admin/decisions/:id", (c) => adminDecision(c.ctx, c.params.id), { guard: null })
     // The Requests and Decisions pages (PRD 12.4) span the caller's spaces the same way.
     .get("/v1/aidlc/requests", (c) => requestPage(c.ctx, c.query), { query: AidlcRequestListQuery, guard: null })
     .get("/v1/aidlc/decisions", (c) => decisionPage(c.ctx, c.query), { query: AidlcDecisionListQuery, guard: null })

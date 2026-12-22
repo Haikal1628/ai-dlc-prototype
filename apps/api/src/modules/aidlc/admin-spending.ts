@@ -21,10 +21,10 @@ import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 
 const DAY = 86_400_000;
 /** The range as whole Asia/Jakarta days ending today: 30 days = today and the 29 before. */
-const rangeStart = (range: AdminSpendingQuery["range"], now: number) => jakartaDayStart(now) - (RESULTS_RANGE_DAYS[range] - 1) * DAY;
+export const rangeStart = (range: AdminSpendingQuery["range"], now: number) => jakartaDayStart(now) - (RESULTS_RANGE_DAYS[range] - 1) * DAY;
 
 /** Every AI-DLC project (the RLS scope of the Admin's spaces), the one asked for checked: 404 when it isn't one. */
-async function projectsOf(tx: InTx, projectId: string | undefined) {
+export async function projectsOf(tx: InTx, projectId: string | undefined) {
   const projects = await tx.select().from(p).orderBy(asc(p.name), asc(p.id));
   if (projectId && !projects.some((x) => x.id === projectId)) throw notFound("AI-DLC project");
   return projects;

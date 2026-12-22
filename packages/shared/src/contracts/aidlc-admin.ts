@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AUDIT_GATES, DECISION_OUTCOMES, DECISION_SERIES, DECISION_WEEKS, SUGGESTIONS } from "../aidlc/admin-decisions";
 import { RESULTS_KINDS, RESULTS_RANGES, WAIT_STEPS } from "../aidlc/admin-results";
 import { SPEND_OUTCOMES } from "../aidlc/admin-spending";
 import { ListQuery, sortParam } from "./common";
@@ -96,3 +97,69 @@ export const AdminSpendRequestPage = z.object({
   items: z.array(AdminSpendRequestDto), total: z.int(), page: z.int(), pageSize: z.int(), totalCapped: z.boolean().optional(),
 });
 export type AdminSpendRequestPage = z.infer<typeof AdminSpendRequestPage>;
+
+/** Audit / Run decisions (Q11): the cards read the last DECISION_DAYS days, the chart the last `weeks` weeks. */
+export const AdminDecisionsQuery = z.object({ weeks: z.enum(DECISION_WEEKS).default("5w") });
+export type AdminDecisionsQuery = z.infer<typeof AdminDecisionsQuery>;
+const Named = z.object({ id: z.uuid(), name: z.string() });
+export const AdminDecisionsDto = z.object({
+  weeks: z.enum(DECISION_WEEKS), from: z.string(),
+  /** Decisions in the period, and in the period of the same length before it. */
+  taken: z.int(), previous: z.int(),
+  /** Plan and Final approvals given with no comment, of all of them (the rubber-stamp signal, PRD section 6). */
+  noComment: z.object({ without: z.int(), approvals: z.int() }),
+  /** Decisions that went against the AI's suggestion, of those that had one. */
+  against: z.object({ against: z.int(), withSuggestion: z.int() }),
+  /** Decided by an Admin in place of the pool after the deadline passed. */
+  escalated: z.int(),
+  /** One entry per week, oldest first; `start` is its first day (YYYY-MM-DD, Asia/Jakarta). */
+  perWeek: z.array(z.object({ start: z.string(), total: z.int(), counts: z.record(z.enum(DECISION_SERIES), z.int()) })),
+  /** Who decided most in the period, at most five; `role` the one they decided as most. */
+  topDeciders: z.array(z.object({ personId: z.uuid(), name: z.string(), role: z.string(), count: z.int() })),
+  /** For the list's filters: every AI-DLC project, and everyone who decided anything. */
+  projects: z.array(Named), people: z.array(Named),
+});
+export type AdminDecisionsDto = z.infer<typeof AdminDecisionsDto>;
+
+/** "All decisions": newest first; `q` matches the title, "#number" or the person's name. */
+export const AdminDecisionQuery = ListQuery.extend({
+  sort: sortParam(["decidedAt"]), projectId: z.uuid().optional(), range: z.enum(RESULTS_RANGES).optional(),
+  kind: filterSelection(z.enum(AUDIT_GATES)).optional(), outcome: filterSelection(z.enum(DECISION_OUTCOMES)).optional(),
+  personId: filterSelection(z.uuid()).optional(), format: z.enum(["json", "csv"]).default("json"),
+});
+export type AdminDecisionQuery = z.infer<typeof AdminDecisionQuery>;
+export const AdminDecisionDto = z.object({
+  id: z.uuid(), decidedAt: z.string(),
+  runId: z.uuid(), spaceId: z.uuid(), projectId: z.uuid(), projectName: z.string(), number: z.int(), title: z.string(),
+  /** A decision on a practice run (simulated or recorded), not on live work. */
+  practice: z.boolean(),
+  gate: z.enum(AUDIT_GATES), outcome: z.enum(DECISION_OUTCOMES).nullable(),
+  personId: z.uuid(), personName: z.string(), role: z.string(),
+  /** An Admin decided in place of the pool once the deadline passed; `slaHours` is that deadline. */
+  viaEscalation: z.boolean(), slaHours: z.int(),
+  /** The person's own words; empty when they gave none. */
+  reason: z.string(), suggestion: z.enum(SUGGESTIONS),
+});
+export type AdminDecisionDto = z.infer<typeof AdminDecisionDto>;
+export const AdminDecisionPage = z.object({
+  items: z.array(AdminDecisionDto), total: z.int(), page: z.int(), pageSize: z.int(), totalCapped: z.boolean().optional(),
+});
+export type AdminDecisionPage = z.infer<typeof AdminDecisionPage>;
+
+/** One decision for the side panel: what was in front of the person, and the run's events around it. */
+export const AdminDecisionDetailDto = AdminDecisionDto.extend({
+  /** The Goal Baseline version (G1) or the commit (G2, G3, a rollback) it was bound to. */
+  boundTo: z.string().nullable(),
+  /** The last checks logged before the decision: CI and the independent review's goals; null when none were. */
+  checks: z.object({
+    ci: z.object({ green: z.boolean(), round: z.int() }).nullable(),
+    qa: z.object({ met: z.int(), total: z.int() }).nullable(),
+  }).nullable(),
+  /** What the run had cost by then, against its project's per-request cap; a lower bound when a step's cost was lost. */
+  costUsd: z.number(), costLowerBound: z.boolean(), capUsd: z.number(),
+  /** From the event that opened the decision to the decision; null when nothing waited (a rollback, the kill switch). */
+  waitedMs: z.int().nullable(),
+  /** The run's events just before and after the decision, oldest first; `person` marks a person's decision. */
+  around: z.array(z.object({ seq: z.int(), at: z.string(), title: z.string(), person: z.boolean(), current: z.boolean() })),
+});
+export type AdminDecisionDetailDto = z.infer<typeof AdminDecisionDetailDto>;

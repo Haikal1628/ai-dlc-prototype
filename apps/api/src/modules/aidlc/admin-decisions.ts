@@ -1,0 +1,224 @@
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, lt, or, sql, type SQL } from "drizzle-orm";
+import {
+  choicesOf, DECISION_DAYS, DECISION_SERIES, decisionOutcome, seriesOf, suggestionOf, weekStarts, WEEKS_OF,
+  type AuditGate, type DecisionOutcome, type DecisionSeries,
+} from "@starterkit/shared/aidlc/admin-decisions";
+import { costBetween, lostBetween } from "@starterkit/shared/aidlc/admin-spending";
+import { capsOf, cents, jakartaDayStart } from "@starterkit/shared/aidlc/caps";
+import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
+import { parseEvent } from "@starterkit/shared/aidlc/events";
+import type { RunRecord } from "@starterkit/shared/aidlc/store";
+import { CSV_MAX_ROWS } from "@starterkit/shared/audit";
+import type {
+  AdminDecisionDetailDto, AdminDecisionDto, AdminDecisionPage, AdminDecisionQuery, AdminDecisionsDto, AdminDecisionsQuery,
+} from "@starterkit/shared/contracts/aidlc-admin";
+import { CSV_BOM, toCsv } from "@starterkit/ui/lib/csv";
+import { appDate } from "@starterkit/ui/lib/format";
+import type { InTx } from "../../kernel/db";
+import { notFound } from "../../kernel/errors";
+import { idParam } from "../../kernel/parse";
+import { likeEscape, one, pageQuery, sortSql } from "../../kernel/pagination";
+import type { Ctx } from "../auth";
+import { withSpace } from "../spaces";
+import { users } from "../users";
+import { aidlcSpaceIds, requireAppAdmin } from "./admin-access";
+import { projectsOf, rangeStart } from "./admin-spending";
+import { aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
+
+const DAY = 86_400_000, WEEK = 7 * DAY;
+/** Who decided most: how many names the card lists, and the people the person filter offers. */
+const TOP_DECIDERS = 5, PEOPLE_MAX = 200;
+
+const zeroSeries = () => Object.fromEntries(DECISION_SERIES.map((s) => [s, 0])) as Record<DecisionSeries, number>;
+
+/**
+ * Audit / Run decisions (Q11): the four cards over the last DECISION_DAYS days (and the days before, for the change), the
+ * decisions per week by kind, and who decided most, from `aidlc_decisions` in every space that holds an AI-DLC project.
+ * Counted in the database, so no decision row is read whole.
+ */
+export async function adminDecisions(ctx: Ctx, q: AdminDecisionsQuery, now = Date.now()): Promise<AdminDecisionsDto> {
+  requireAppAdmin(ctx);
+  const from = jakartaDayStart(now) - (DECISION_DAYS - 1) * DAY, before = from - DECISION_DAYS * DAY;
+  const starts = weekStarts(now, WEEKS_OF[q.weeks]);
+  const perWeek = (counts: Map<number, Record<DecisionSeries, number>>, totals: Map<number, number>) =>
+    starts.map((s, i) => ({ start: appDate(s), total: totals.get(i) ?? 0, counts: counts.get(i) ?? zeroSeries() }));
+  const empty: AdminDecisionsDto = {
+    weeks: q.weeks, from: new Date(from).toISOString(), taken: 0, previous: 0, noComment: { without: 0, approvals: 0 },
+    against: { against: 0, withSuggestion: 0 }, escalated: 0, perWeek: perWeek(new Map(), new Map()), topDeciders: [], projects: [], people: [],
+  };
+  const spaceIds = await aidlcSpaceIds();
+  if (!spaceIds.length) return empty;
+  return withSpace({ spaceIds, userId: ctx.user.id }, async (tx) => {
+    const inPeriod = gte(d.decidedAt, new Date(from));
+    const n = (where: SQL | undefined) => tx.select({ n: count() }).from(d).where(where).then(([x]) => x?.n ?? 0);
+    const approvals = and(inPeriod, inArray(d.gate, ["g1", "g2"]), eq(d.choice, "approve"));
+    // The week a decision falls in, counted from the first week's start (an index into `starts`).
+    const week = sql<number>`floor((extract(epoch from ${d.decidedAt}) * 1000 - ${starts[0]!}) / ${WEEK})::int`;
+    const [taken, previous, without, approved, against, withSuggestion, escalated, byWeek, top, projects, people] = await Promise.all([
+      n(inPeriod), n(and(gte(d.decidedAt, new Date(before)), lt(d.decidedAt, new Date(from)))),
+      n(and(approvals, eq(d.reason, ""))), n(approvals),
+      n(and(inPeriod, eq(d.followedRecommendation, false))), n(and(inPeriod, isNotNull(d.followedRecommendation))),
+      n(and(inPeriod, eq(d.viaEscalation, true))),
+      tx.select({ week, gate: d.gate, n: count() }).from(d).where(gte(d.decidedAt, new Date(starts[0]!)))
+        // By position: the week's expression binds its values again in GROUP BY, which PostgreSQL reads as another one.
+        .groupBy(sql`1`, d.gate),
+      tx.select({ personId: d.personId, name: users.name, n: count() }).from(d).innerJoin(users, eq(users.id, d.personId)).where(inPeriod)
+        .groupBy(d.personId, users.name).orderBy(desc(count()), asc(users.name)).limit(TOP_DECIDERS),
+      tx.select({ id: p.id, name: p.name }).from(p).orderBy(asc(p.name), asc(p.id)),
+      tx.selectDistinct({ id: users.id, name: users.name }).from(d).innerJoin(users, eq(users.id, d.personId)).orderBy(asc(users.name), asc(users.id)).limit(PEOPLE_MAX),
+    ]);
+    // The role each of them decided as most in the period (a person may hold more than one).
+    const roles = top.length
+      ? await tx.select({ personId: d.personId, role: d.role, n: count() }).from(d).where(and(inPeriod, inArray(d.personId, top.map((x) => x.personId))))
+        .groupBy(d.personId, d.role).orderBy(desc(count()), asc(d.role))
+      : [];
+    const counts = new Map<number, Record<DecisionSeries, number>>(), totals = new Map<number, number>();
+    for (const x of byWeek) {
+      if (x.week < 0 || x.week >= starts.length) continue;
+      totals.set(x.week, (totals.get(x.week) ?? 0) + x.n);
+      const s = seriesOf(x.gate as AuditGate);
+      if (!s) continue;
+      const c = counts.get(x.week) ?? zeroSeries();
+      c[s] += x.n;
+      counts.set(x.week, c);
+    }
+    return {
+      ...empty, taken, previous, noComment: { without, approvals: approved }, against: { against, withSuggestion }, escalated,
+      perWeek: perWeek(counts, totals), projects, people,
+      topDeciders: top.map((x) => ({ personId: x.personId, name: x.name, role: roles.find((y) => y.personId === x.personId)?.role ?? "", count: x.n })),
+    };
+  });
+}
+
+/** The title, "#number" or the person's name. */
+function search(q: string | undefined): SQL | undefined {
+  const t = q?.trim();
+  if (!t) return undefined;
+  const n = /^#?(\d{1,9})$/.exec(t), like = "%" + likeEscape(t) + "%";
+  return or(sql`${r.title} ilike ${like}`, sql`${users.name} ilike ${like}`, n ? eq(r.number, Number(n[1])) : undefined);
+}
+
+function listWhere(q: AdminDecisionQuery, now: number): SQL | undefined {
+  const outcomes = q.outcome?.length ? (q.outcome as DecisionOutcome[]).flatMap(choicesOf) : null;
+  return and(
+    q.projectId ? eq(r.projectId, q.projectId) : undefined,
+    q.range ? gte(d.decidedAt, new Date(rangeStart(q.range, now))) : undefined,
+    q.kind?.length ? inArray(d.gate, q.kind) : undefined,
+    outcomes ? inArray(d.choice, outcomes) : undefined,
+    q.personId?.length ? inArray(d.personId, q.personId) : undefined,
+    search(q.q),
+  );
+}
+
+/** A list row's fields; the side panel reads the run's record too. */
+const listFields = {
+  decision: d, runId: r.id, number: r.number, title: r.title, source: r.source,
+  projectId: p.id, projectName: p.name, slaHours: p.slaHours, personName: users.name,
+};
+const detailFields = { ...listFields, record: r.record };
+type Row = { decision: typeof d.$inferSelect; runId: string; number: number; title: string; source: string; projectId: string; projectName: string; slaHours: number; personName: string };
+// The same joins for both: a list page never reads the runs' records (their whole logs).
+const listRows = (tx: InTx) =>
+  tx.select(listFields).from(d).innerJoin(r, eq(r.id, d.runId)).innerJoin(p, eq(p.id, r.projectId)).innerJoin(users, eq(users.id, d.personId));
+const detailRows = (tx: InTx) =>
+  tx.select(detailFields).from(d).innerJoin(r, eq(r.id, d.runId)).innerJoin(p, eq(p.id, r.projectId)).innerJoin(users, eq(users.id, d.personId));
+
+const rowOf = (x: Row): AdminDecisionDto => ({
+  id: x.decision.id, decidedAt: x.decision.decidedAt.toISOString(), runId: x.runId, spaceId: x.decision.spaceId, projectId: x.projectId,
+  projectName: x.projectName, number: x.number, title: x.title, practice: x.source !== "live",
+  gate: x.decision.gate as AuditGate, outcome: decisionOutcome(x.decision.choice),
+  personId: x.decision.personId, personName: x.personName, role: x.decision.role, viaEscalation: x.decision.viaEscalation, slaHours: x.slaHours,
+  reason: x.decision.reason, suggestion: suggestionOf(x.decision.followedRecommendation),
+});
+
+/** "All decisions" (Q11): a server list, newest first, with the filters of the page. */
+export async function adminDecisionList(ctx: Ctx, q: AdminDecisionQuery, now = Date.now()): Promise<AdminDecisionPage> {
+  requireAppAdmin(ctx);
+  const spaceIds = await aidlcSpaceIds();
+  if (!spaceIds.length) {
+    if (q.projectId) throw notFound("AI-DLC project");
+    return { items: [], total: 0, page: q.page, pageSize: q.pageSize };
+  }
+  return withSpace({ spaceIds, userId: ctx.user.id }, async (tx) => {
+    await projectsOf(tx, q.projectId);
+    const where = listWhere(q, now);
+    return pageQuery({
+      rows: listRows(tx).where(where).$dynamic(),
+      count: tx.select(one).from(d).innerJoin(r, eq(r.id, d.runId)).innerJoin(users, eq(users.id, d.personId)).where(where).$dynamic(),
+      orderBy: sortSql(q.sort, { decidedAt: d.decidedAt }, "-decidedAt", d.id),
+      query: q, map: rowOf, on: tx,
+    });
+  });
+}
+
+/** The CSV's words (the screen's English words). */
+const GATE_TEXT: Record<AuditGate, string> = {
+  g1: "Plan approval", g2: "Final approval", g3: "Release approval", rollback: "Roll back", answer: "Question from the AI", parked: "Paused", kill: "Stop AI",
+};
+const OUTCOME_TEXT: Record<DecisionOutcome, string> = {
+  approved: "Approved", sentBack: "Sent back", rejected: "Rejected", answered: "Answered", tryAgain: "Chose: try again", newPlan: "Chose: new plan",
+  closed: "Closed", released: "Released", held: "Held", cancelled: "Cancelled", rolledBack: "Rolled back", stopped: "Stopped",
+};
+const SUGGESTION_TEXT = { followed: "Followed", wentAgainst: "Went against", none: "No suggestion" } as const;
+
+/** CSV text (with BOM) of "All decisions" as filtered: newest first, at most CSV_MAX_ROWS rows. */
+export async function adminDecisionListCsv(ctx: Ctx, q: AdminDecisionQuery, now = Date.now()): Promise<string> {
+  requireAppAdmin(ctx);
+  const head = ["When (UTC)", "Request", "Title", "Project", "Practice", "Decision", "Outcome", "Who", "Role", "By an Admin after the deadline", "Reason", "AI suggestion"];
+  const spaceIds = await aidlcSpaceIds();
+  if (!spaceIds.length) {
+    if (q.projectId) throw notFound("AI-DLC project");
+    return CSV_BOM + toCsv([head]);
+  }
+  return withSpace({ spaceIds, userId: ctx.user.id }, async (tx) => {
+    await projectsOf(tx, q.projectId);
+    const rows = await listRows(tx).where(listWhere(q, now)).orderBy(desc(d.decidedAt), desc(d.id)).limit(CSV_MAX_ROWS);
+    return CSV_BOM + toCsv([head, ...rows.map(rowOf).map((x) => [
+      x.decidedAt, `#${x.number}`, x.title, x.projectName, x.practice ? "yes" : "no", GATE_TEXT[x.gate], x.outcome ? OUTCOME_TEXT[x.outcome] : "",
+      x.personName, x.role, x.viaEscalation ? "yes" : "no", x.reason, SUGGESTION_TEXT[x.suggestion],
+    ])]);
+  });
+}
+
+/** The event that opens each decision: the wait is measured from it. A rollback and the kill switch wait on nothing. */
+const OPENED_BY: Partial<Record<AuditGate, string>> = {
+  g1: EVENT_TITLES.waitingG1, g2: EVENT_TITLES.waitingG2, g3: EVENT_TITLES.waitingG3, answer: EVENT_TITLES.blockingQuestion, parked: EVENT_TITLES.runParked,
+};
+/** How many events the panel shows before and after the decision's own. */
+const AROUND_BEFORE = 4, AROUND_AFTER = 2;
+/** How far back the opening event is looked for. */
+const OPENER_LOOKBACK = 200;
+
+/** One decision for the side panel (Q11): what was in front of the person, the wait, and the run's events around it. */
+export async function adminDecision(ctx: Ctx, rawId: string | undefined): Promise<AdminDecisionDetailDto> {
+  requireAppAdmin(ctx);
+  const id = idParam(rawId, "Decision");
+  const spaceIds = await aidlcSpaceIds();
+  if (!spaceIds.length) throw notFound("Decision");
+  return withSpace({ spaceIds, userId: ctx.user.id }, async (tx) => {
+    const [x] = await detailRows(tx).where(eq(d.id, id)).limit(1);
+    if (!x) throw notFound("Decision");
+    const [project] = await tx.select().from(p).where(eq(p.id, x.projectId));
+    const run = (x.record as RunRecord).run, at = x.decision.decidedAt.getTime(), seq = x.decision.seq;
+    const opener = OPENED_BY[x.decision.gate as AuditGate];
+    const [events, opened] = await Promise.all([
+      tx.select({ event: ev.event }).from(ev).where(and(eq(ev.runId, x.runId), gte(ev.seq, seq - AROUND_BEFORE), lt(ev.seq, seq + AROUND_AFTER + 1))).orderBy(asc(ev.seq)),
+      opener
+        ? tx.select({ at: ev.at }).from(ev).where(and(eq(ev.runId, x.runId), lt(ev.seq, seq), gte(ev.seq, seq - OPENER_LOOKBACK), eq(sql`${ev.event}->>'title'`, opener)))
+          .orderBy(desc(ev.seq)).limit(1)
+        : Promise.resolve([]),
+    ]);
+    const evidence = run.log.findLast((e) => e.at <= at && e.evidence)?.evidence;
+    const criteria = evidence?.qa?.criteria;
+    return {
+      ...rowOf(x), boundTo: x.decision.boundTo,
+      checks: evidence ? { ci: evidence.ci, qa: criteria ? { met: criteria.filter((c) => c.met).length, total: criteria.length } : null } : null,
+      costUsd: cents(costBetween(run, 0, at + 1)), costLowerBound: lostBetween(run, 0, at + 1), capUsd: capsOf(project!).runUsd,
+      waitedMs: opened[0] ? Math.max(0, at - opened[0].at.getTime()) : null,
+      around: events.flatMap(({ event }) => {
+        const e = parseEvent(event);
+        return e ? [{ seq: e.seq, at: new Date(e.at).toISOString(), title: e.title, person: e.kind === "decision", current: e.seq === seq }] : [];
+      }),
+    };
+  });
+}

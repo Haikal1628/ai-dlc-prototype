@@ -1,0 +1,267 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AdminDecisionDetailDto",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+    },
+    "decidedAt": {
+      "type": "string"
+    },
+    "runId": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+    },
+    "spaceId": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+    },
+    "projectId": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+    },
+    "projectName": {
+      "type": "string"
+    },
+    "number": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "title": {
+      "type": "string"
+    },
+    "practice": {
+      "type": "boolean"
+    },
+    "gate": {
+      "type": "string",
+      "enum": [
+        "g1",
+        "g2",
+        "g3",
+        "rollback",
+        "answer",
+        "parked",
+        "kill"
+      ]
+    },
+    "outcome": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "approved",
+            "sentBack",
+            "rejected",
+            "answered",
+            "tryAgain",
+            "newPlan",
+            "closed",
+            "released",
+            "held",
+            "cancelled",
+            "rolledBack",
+            "stopped"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "personId": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+    },
+    "personName": {
+      "type": "string"
+    },
+    "role": {
+      "type": "string"
+    },
+    "viaEscalation": {
+      "type": "boolean"
+    },
+    "slaHours": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "reason": {
+      "type": "string"
+    },
+    "suggestion": {
+      "type": "string",
+      "enum": [
+        "followed",
+        "wentAgainst",
+        "none"
+      ]
+    },
+    "boundTo": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "checks": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ci": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "green": {
+                      "type": "boolean"
+                    },
+                    "round": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "green",
+                    "round"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "qa": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "met": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "met",
+                    "total"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "ci",
+            "qa"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "costUsd": {
+      "type": "number"
+    },
+    "costLowerBound": {
+      "type": "boolean"
+    },
+    "capUsd": {
+      "type": "number"
+    },
+    "waitedMs": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "around": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "at": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "person": {
+            "type": "boolean"
+          },
+          "current": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "seq",
+          "at",
+          "title",
+          "person",
+          "current"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "id",
+    "decidedAt",
+    "runId",
+    "spaceId",
+    "projectId",
+    "projectName",
+    "number",
+    "title",
+    "practice",
+    "gate",
+    "outcome",
+    "personId",
+    "personName",
+    "role",
+    "viaEscalation",
+    "slaHours",
+    "reason",
+    "suggestion",
+    "boundTo",
+    "checks",
+    "costUsd",
+    "costLowerBound",
+    "capUsd",
+    "waitedMs",
+    "around"
+  ],
+  "additionalProperties": false
+}
