@@ -1,5 +1,5 @@
 import { blockReason, runCost, waitingOn, type Decision, type RunState, type Stage } from "./run";
-import { maySendRequest, rolesAt, viewerFor, type Project, type ProjectRole } from "./members";
+import { decidesOwn, maySendRequest, rolesAt, viewerFor, type Project, type ProjectRole } from "./members";
 import { cents, dayLimitUsd, dayStatus, jakartaDayStart, spentSince, type Caps } from "./caps";
 import { hourly, runsBlock, typicalWait, type HomeRange, type Hourly, type RunsBlock } from "./home-runs";
 
@@ -30,7 +30,7 @@ export interface HomeSummary {
     cost: { usd: number; lowerBound: boolean };
     budget: BudgetTile;
   };
-  projects: { id: string; spaceId: string; name: string; roles: ProjectRole[]; canRequest: boolean; running: number; waiting: number; killed: boolean; live: boolean; kill: { at: string; byName: string | null; reason: string } | null; idle: boolean; overDayCap: boolean; lastFinished: { number: number; title: string; stage: Stage; at: number } | null; hourly: Hourly[]; lastActivityAt: number | null }[];
+  projects: { id: string; spaceId: string; name: string; roles: ProjectRole[]; canRequest: boolean; decidesOwn: boolean; running: number; waiting: number; killed: boolean; live: boolean; kill: { at: string; byName: string | null; reason: string } | null; idle: boolean; overDayCap: boolean; lastFinished: { number: number; title: string; stage: Stage; at: number } | null; hourly: Hourly[]; lastActivityAt: number | null }[];
 }
 
 const WORKING: readonly Stage[] = ["intake", "triage", "planning", "building", "ci", "qa", "staging", "releasing"];
@@ -99,7 +99,7 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
     const running = mine.filter((x) => WORKING.includes(x.run.stage)).length;
     const waiting = mine.filter((x) => WAITING.includes(x.run.stage) || (x.run.stage === "parked" && waitingOn(x.run))).length;
     return {
-      id: p.id, spaceId: p.spaceId, name: p.name, roles: rolesAt(p.project, i.viewer, i.now), canRequest: maySendRequest(p.project, i.viewer, i.now), running, waiting, killed: p.killed, live: p.live ?? false,
+      id: p.id, spaceId: p.spaceId, name: p.name, roles: rolesAt(p.project, i.viewer, i.now), canRequest: maySendRequest(p.project, i.viewer, i.now), decidesOwn: decidesOwn(p.project, i.viewer, i.now), running, waiting, killed: p.killed, live: p.live ?? false,
       kill: p.killed && p.kill ? { at: p.kill.at, byName: p.kill.by ? (i.names.get(p.kill.by) ?? null) : null, reason: p.kill.reason ?? "" } : null, idle: running + waiting === 0, overDayCap: over.has(p.id),
       lastFinished: finished ? { number: finished.run.id, title: finished.run.title, stage: finished.run.stage, at: finished.run.at } : null,
       hourly: hourly(mine.map((x) => x.run), i.now), lastActivityAt: mine.length ? Math.max(...mine.map((x) => x.updatedAt)) : null,

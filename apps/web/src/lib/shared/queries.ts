@@ -300,6 +300,14 @@ export const AIDLC_DECISIONS = (projectId: string | null): TableDef<AidlcDecisio
 export const aidlcProjectPlace = (id: string) => ({ key: [...AIDLC_KEY, "projectPlace", id] as const, url: `/api/aidlc/projects/${encodeURIComponent(id)}` });
 /** The AI-DLC project's Members tab: the space's members table, keeping the page's tab in the URL. */
 export const AIDLC_MEMBERS = (space: string): TableDef<{ q: string }> => ({ ...SPACE_MEMBERS(space), transient: ["tab"] });
+/**
+ * A project's Members with their two permissions (PRD 1.18), one page of 100 by name, `q` as the Members tab's search.
+ * Honest limit: a project with more than 100 Members shows the permissions of the first 100 found.
+ */
+export const aidlcMemberPermissions = (space: string, q = "") => ({
+  key: [...AIDLC_KEY, "memberPermissions", space, q] as const,
+  url: `${aidlcRoot(space)}/member-permissions?${new URLSearchParams({ pageSize: "100", sort: "name", ...(q ? { q } : {}) })}`,
+});
 /** The project's away periods not over yet (PRD 4.4), soonest first, 15 a page. */
 export const aidlcAway = (space: string, page = 1) => ({
   key: [...AIDLC_KEY, "away", space, page] as const,
@@ -323,13 +331,13 @@ export const aidlcWaitingForMe = () => ({
 });
 /** The Insights tabs' API parameters from their URL state. */
 const insightsParams = (st: InsightsState): Record<string, string> =>
-  ({ ...(st.projectId ? { projectId: st.projectId } : {}), range: st.range, ...(st.kind ? { kind: st.kind } : {}) });
+  ({ ...(st.projectId ? { projectId: st.projectId } : {}), range: st.range, kind: st.kind });
 /** Insights / Results (Q9): the API read for one page state (`insightsState`). */
 export const aidlcAdminResults = (st: InsightsState) => ({
-  key: [...AIDLC_KEY, "admin", "results", st.projectId ?? "", st.range, st.kind ?? ""] as const, url: `/api/aidlc/admin/results?${new URLSearchParams(insightsParams(st))}`,
+  key: [...AIDLC_KEY, "admin", "results", st.projectId ?? "", st.range, st.kind] as const, url: `/api/aidlc/admin/results?${new URLSearchParams(insightsParams(st))}`,
 });
 export const aidlcAdminSpending = (st: InsightsState) => ({
-  key: [...AIDLC_KEY, "admin", "spending", st.projectId ?? "", st.range, st.kind ?? ""] as const, url: `/api/aidlc/admin/spending?${new URLSearchParams(insightsParams(st))}`,
+  key: [...AIDLC_KEY, "admin", "spending", st.projectId ?? "", st.range, st.kind] as const, url: `/api/aidlc/admin/spending?${new URLSearchParams(insightsParams(st))}`,
 });
 /** Insights / Spending's "Cost per request" (Q10): search and what happened in the table's URL state, the tab's choices around it. */
 export type AdminSpendFilters = { q: string; outcome: string };

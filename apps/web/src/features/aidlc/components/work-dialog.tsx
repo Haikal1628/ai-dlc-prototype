@@ -23,9 +23,9 @@ import { workTasks } from "../work-model";
  * See the work as a full-screen sheet (PRD 12.11), loaded on demand (next/dynamic, ssr: false) so no route's first load
  * carries it. View only: it reads the run's event pages with the same keys as Activity (aidlc.view, the route's guard).
  */
-export default function WorkDialog({ space, id, run, actor, practice, summary, onSummary, onClose, returnFocus, waitingFor, requester, onFollow, onWatch }: {
+export default function WorkDialog({ space, id, run, actor, summary, onSummary, onClose, returnFocus, waitingFor, requester, onFollow, onWatch }: {
   /** An agent, or CI for its full terminal (PRD 12.11). */
-  space: string; id: string; run: RunState; actor: Agent | "CI"; practice: boolean; summary: boolean; onSummary: (on: boolean) => void; onClose: () => void;
+  space: string; id: string; run: RunState; actor: Agent | "CI"; summary: boolean; onSummary: (on: boolean) => void; onClose: () => void;
   /** Who decides now (the run header's names), for the handoff card when the work goes to a person. */
   waitingFor: readonly string[];
   /** The requester's display name (the document view's "Reading"); null when the account is gone. */
@@ -80,7 +80,7 @@ export default function WorkDialog({ space, id, run, actor, practice, summary, o
               <div className="grid grid-cols-[16rem_minmax(0,1fr)] gap-4"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>
             </div>
           ))
-            : <div className={cn("grid min-h-0 transition-opacity duration-(--dur-fast)", ho && "opacity-55")}><WorkBody actor={actor} events={events} steps={plainSteps(run)} rail={rail} gate={gate} limits={limits(run)} practice={practice} live={live} now={now} summary={summary} onSummary={onSummary}
+            : <div className={cn("grid min-h-0 transition-opacity duration-(--dur-fast)", ho && "opacity-55")}><WorkBody actor={actor} events={events} steps={plainSteps(run)} rail={rail} gate={gate} limits={limits(run)} live={live} now={now} summary={summary} onSummary={onSummary}
               reading={{ title: run.title, requester, question: run.question, waitingFor }} /></div>}
         {ho && (
           // The card sits over the work it ends, which dims behind it (mockup see-the-work).

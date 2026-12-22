@@ -33,12 +33,18 @@ export type Step = "plan" | "planCheck" | "build" | "checks" | "finalCheck";
 /** The steps a request takes: the full path writes and checks a plan first (G1); both end at the final check (G2). */
 export const steps = (path: Triage["path"]): Step[] => (path === "full" ? ["plan", "planCheck", "build", "checks", "finalCheck"] : ["build", "checks", "finalCheck"]);
 
-/** Who may decide a request besides its requester (Q17): the project's other Product Owners, at both checks. */
-export function deciders(members: readonly { userId: string; name: string; roles: readonly string[] }[], viewer: string, path: Triage["path"]) {
-  const holding = (role: string) => members.filter((m) => m.userId !== viewer && projectRolesOf(m.roles).includes(role as never)).map((m) => m.name);
-  // Q17: the requester decides their own request; the project's Product Owners may decide it too (and must, when the
-  // requester can't approve their own). The app's Admins may as well, but are not named.
-  return { plan: path === "full" ? holding("Owner") : [], final: holding("Owner") };
+/**
+ * Who decides a request (PRD 1.09, 4.3): the requester decides their own plan (full path only) and finished work, and the
+ * project's other Product Owners or an Admin are the backup (`you`, `owners`). A Member whose "Can approve own requests"
+ * is off (PRD 1.18) does not: a Product Owner (or an Admin) decides. `decidesOwn`: the server's answer for the viewer
+ * (a Product Owner and the app's Admin always). `members`: the names the page has (the first page of the project's members).
+ */
+export function whoDecides(i: {
+  members: readonly { userId: string; name: string; roles: readonly string[] }[]; decidesOwn: boolean;
+  viewer: string; path: Triage["path"];
+}): { you: boolean; plan: boolean; owners: string[] } {
+  const isOwner = (m: { roles: readonly string[] }) => projectRolesOf(m.roles).includes("Owner");
+  return { you: i.decidesOwn, plan: i.path === "full", owners: i.members.filter((m) => m.userId !== i.viewer && isOwner(m)).map((m) => m.name) };
 }
 
 /** The project the page shows, else the top bar's pick, else the viewer's only one; null leaves the field to fill. */

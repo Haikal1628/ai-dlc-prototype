@@ -38,8 +38,8 @@ export function RiskBadge({ risk }: { risk: Risk }) {
   return <CategoryChip slot={RISK_SLOT[risk]} label={t(`risk.${risk}`)} />;
 }
 
-export type RunSource = "simulation" | "live" | "recorded";
-/** Simulation, Live or Recorded run: a dot and always visible text (TR rules), what it means as the title and for screen readers. */
+export type RunSource = "live" | "recorded";
+/** Live or Recorded run (decision 34: no Practice mode): a dot and always visible text (TR rules), what it means as the title and for screen readers. */
 export function DataSourceLabel({ source, className }: { source: RunSource; className?: string }) {
   const t = useT();
   return (

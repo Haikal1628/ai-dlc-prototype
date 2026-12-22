@@ -21,6 +21,15 @@ export function decisionBody(r: RunState, gate: Gate, choice: string, reason: st
   return { gate, choice: choice as "resume", reason };
 }
 
+/**
+ * PRD 4.3 (1.18): a Member without "Can approve own requests" sees their own G1, G2 and G3 card read-only, decided by a
+ * Product Owner or the Admin. The API says so as `needsRole` for the requester: the requester is blocked with that code
+ * for no other reason, so other needsRole cases (someone else's request) keep their own words.
+ */
+export function ownDecisionOff(gate: Gate | null, blocked: { code: string } | null | undefined, requester: string, me: string): boolean {
+  return (gate === "g1" || gate === "g2" || gate === "g3") && blocked?.code === "needsRole" && requester === me;
+}
+
 /** A rollback of a live run, with the person's reason (the contract refuses it without one). */
 export const rollbackBody = (reason: string): AidlcDecisionBody => ({ gate: "rollback", reason: reason.trim() });
 
@@ -99,8 +108,8 @@ export const workActor = (x: string | null): WorkActor | null => (WORK_ACTORS as
 
 /** An event's person as the API stores it can be a user id; the events carry no names yet, so an id is never shown. */
 /** Dollars as the page shows them: "$1.40". */
-/** The run's mode beside its title (PRD 12.4): practice data, a recorded run replayed, or real agents. */
-export const runMode = (source: string): "practice" | "recorded" | "live" => source === "recorded" ? "recorded" : source === "live" ? "live" : "practice";
+/** The run's mode beside its title (PRD 12.4): a recorded run replayed, or real agents (decision 34: no Practice mode). */
+export const runMode = (source: string): "recorded" | "live" => source === "recorded" ? "recorded" : "live";
 export const usdText = (n: number) => "$" + formatMinor(BigInt(Math.round(n * 100)), 2);
 /** PRD 0.64: a run past its cost cap goes on; the page only warns. At the cap is not over it; no cap, no warning. */
 export const overCap = (spentUsd: number, capUsd: number): boolean => capUsd > 0 && Math.round(spentUsd * 100) > Math.round(capUsd * 100);

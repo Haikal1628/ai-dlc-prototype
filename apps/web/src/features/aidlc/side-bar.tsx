@@ -13,7 +13,7 @@ import { openPalette } from "@/components/shell/command-palette";
 import { HelpPanel } from "./components/help-panel";
 import { helpRole } from "./help-v2";
 import { useT } from "./i18n/lang";
-import { NOW_HREF, barMode, held, nowCounts } from "./top-bar-model";
+import { NOW_HREF, held, nowCounts } from "./top-bar-model";
 import { KillRow } from "./kill-row";
 import { useBar } from "./top-bar";
 import { useAidlcHomeData } from "./use-aidlc-home";
@@ -35,7 +35,6 @@ export function AidlcSideTop() {
   const wide = useWide();
   const { projects, selected, pick } = useBar();
   const current = projects.find((p) => p.id === selected);
-  const mode = barMode(projects, selected);
   const count = projects.length === 1 ? t("side.countOne") : t("side.count", { n: projects.length });
   return (
     <div className="grid gap-2 xl:gap-3">
@@ -46,7 +45,7 @@ export function AidlcSideTop() {
             <span aria-hidden="true" className="contents"><NewOrderMark className="size-9 shrink-0" /></span>
             <span className={cn("hidden min-w-0 flex-1 leading-tight", wide("xl:grid"))}>
               <span className="truncate text-body font-semibold text-fg">{current?.name ?? t("bar.allProjects")}</span>
-              <span className="truncate text-caption text-fg-3">{current ? t(`bar.mode.${mode}`) : `${count} · ${t(`bar.mode.${mode}`)}`}</span>
+              <span className="truncate text-caption text-fg-3">{current ? t("bar.mode.live") : `${count} · ${t("bar.mode.live")}`}</span>
             </span>
             <Icon icon={ChevronsUpDownIcon} className={cn("hidden size-4 shrink-0 text-fg-3", wide("xl:block"))} />
           </button>

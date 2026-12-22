@@ -1,5 +1,5 @@
 /**
- * The AI-DLC top bar (PRD 12.4 "Bar atas"), pure: which project the picker shows, the mode beside the bell, the kill
+ * The AI-DLC top bar (PRD 12.4 "Bar atas"), pure: which project the picker shows, the kill
  * switch banners and the role on the sidebar's name card, all from Home's project rows (one source with the badge).
  */
 export interface BarProject { id: string; name: string; roles: readonly string[]; live: boolean; kill: { at: string; byName: string | null; reason?: string } | null; running?: number }
@@ -10,12 +10,6 @@ export const decisionHref = (runId: string) => `/aidlc/requests/${encodeURICompo
 /** The remembered project while the viewer still has it; null is All projects (a project they lost falls back to it). */
 export const picked = (projects: readonly BarProject[], remembered: string | null): string | null =>
   remembered && projects.some((p) => p.id === remembered) ? remembered : null;
-
-/** One project reads its own mode; All projects reads Live if any project is live, else Practice (design ruling). */
-export function barMode(projects: readonly BarProject[], selected: string | null): "live" | "practice" {
-  const scope = selected ? projects.filter((p) => p.id === selected) : projects;
-  return scope.some((p) => p.live) ? "live" : "practice";
-}
 
 /**
  * The kill switch row under NOW (PRD 0.84). With All projects an app Admin (who may change the organisation's switch,
@@ -79,9 +73,23 @@ export function cardRole(projects: readonly BarProject[]): (typeof RANK)[number]
  * where the viewer may request, the line stays visible and the full reason (who to ask) is the button's description and
  * tooltip. While the projects load the button waits without a line, since that lasts a moment.
  */
-export function newRequestBlock(loaded: boolean, allowed: number): { reason: "bar.newLoading" | "bar.newNoRole" | null; line: "bar.newNoRoleLine" | null } {
+export function newRequestBlock(loaded: boolean, allowed: number, refused = false): {
+  reason: "bar.newLoading" | "bar.newNoRole" | "bar.newNotAllowed" | null; line: "bar.newNoRoleLine" | "bar.newNotAllowedLine" | null;
+} {
   if (!loaded) return { reason: "bar.newLoading", line: null };
+  // PRD 4.3 (1.18): a Member whose "Can send requests" is off reads why, and who to ask.
+  if (refused) return { reason: "bar.newNotAllowed", line: "bar.newNotAllowedLine" };
   return allowed ? { reason: null, line: null } : { reason: "bar.newNoRole", line: "bar.newNoRoleLine" };
+}
+
+/**
+ * Whether the viewer's "Can send requests" refuses New request here (PRD 1.18, the server's `canRequest`): the project the
+ * page shows (or a fix's project) when it is one of theirs, else every one of their projects refuses.
+ */
+export function requestRefused(projects: readonly { id: string; canRequest: boolean }[], here: string | null): boolean {
+  const one = here ? projects.find((p) => p.id === here) : undefined;
+  if (one) return !one.canRequest;
+  return !here && projects.length > 0 && projects.every((p) => !p.canRequest);
 }
 
 /**

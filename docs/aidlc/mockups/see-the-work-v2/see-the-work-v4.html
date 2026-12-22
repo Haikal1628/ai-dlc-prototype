@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>See the work v2</title>
+<style>
+:root{--bg:#eef1f8;--sheet:#f7f8fc;--card:#ffffff;--ink:#1b2030;--fg2:#4a5263;--fg3:#7a8193;--line:#e3e6ef;--pri:#5b4cf0;--pri-soft:#ecebff;--ok:#16a36a;--warn:#c27c0e;
+ /* terminal: soft palette after Rose Pine Dawn */
+ /* neon (Synthwave 84 style), code panels dark in both themes */--t-bg:#15131f;--t-surf:#1b1828;--t-ink:#e8e6f3;--t-mut:#8f8aa8;--t-iris:#ff7edb;--t-foam:#72f1b8;--t-pine:#36f9f6;--t-love:#fe4450;--t-gold:#fede5d;--t-peach:#ff8b39;--t-hl:#2a2640;--t-sep:#2c2940;
+ --add:color-mix(in srgb,#72f1b8 11%,#15131f);--add-ink:#e8e6f3;--del:color-mix(in srgb,#fe4450 13%,#15131f);--del-ink:#ff8a93;
+ --ease:cubic-bezier(.2,.8,.2,1)}
+.dark{--bg:#0d0e13;--sheet:#14151c;--card:#1b1c25;--ink:#eceef3;--fg2:#b6bccb;--fg3:#8a91a2;--line:#272934;--pri:#8b80ff;--pri-soft:#26234a;--ok:#4cc995;--warn:#e7aa4a;
+ /* neon */--t-bg:#15131f;--t-surf:#1b1828;--t-ink:#e8e6f3;--t-mut:#8f8aa8;--t-iris:#ff7edb;--t-foam:#72f1b8;--t-pine:#36f9f6;--t-love:#fe4450;--t-gold:#fede5d;--t-peach:#ff8b39;--t-hl:#2a2640;--t-sep:#2c2940;
+ --add:color-mix(in srgb,#72f1b8 11%,#15131f);--add-ink:#e8e6f3;--del:color-mix(in srgb,#fe4450 13%,#15131f);--del-ink:#ff8a93}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font:14px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;color:var(--ink);width:1440px;height:900px;overflow:hidden}
+.sheet{position:absolute;inset:16px;background:var(--sheet);border-radius:32px;padding:22px 28px 0;overflow:hidden}
+h1,.p{font-family:Poppins,system-ui,sans-serif}
+/* header */
+.top{display:flex;align-items:center;gap:14px}
+.av{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:#fff;font:600 14px Poppins,system-ui;flex:none;position:relative}
+.top .who{font-size:13px;color:var(--fg3);display:flex;align-items:center;gap:8px}
+.live{display:inline-flex;align-items:center;gap:6px;color:var(--ok)}.live i{width:7px;height:7px;border-radius:50%;background:currentColor;animation:pulse 1.6s ease-in-out infinite}
+.top h1{margin:0;font-size:19px;font-weight:600}
+.top .sp{flex:1}
+.ghost{border:0;background:transparent;color:var(--fg2);font:inherit;padding:8px 14px;border-radius:999px;cursor:pointer}.ghost:hover{background:var(--card)}
+.x{width:36px;height:36px;border-radius:50%;border:0;background:var(--card);color:var(--fg2);font-size:16px}
+/* role orbit rail */
+.rail{position:relative;margin:18px 0 6px;height:104px}
+.rail .track{position:absolute;left:52px;right:52px;top:31px;height:2px;background:var(--line);border-radius:2px}
+.rail .fill{position:absolute;left:52px;top:31px;height:2px;background:var(--pri);border-radius:2px;width:0;animation:draw 1.1s var(--ease) .1s forwards}
+.nodes{position:relative;display:flex;justify-content:space-between;padding:0 26px}
+.node{width:112px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;font-size:12px;color:var(--fg3);opacity:0;transform:translateY(6px);animation:in .4s var(--ease) forwards}
+.node .c{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;color:#fff;font:600 13px Poppins,system-ui;position:relative;transition:transform .2s var(--ease)}
+.node:hover .c{transform:scale(1.06)}
+.node.skip .c{width:34px;height:34px;margin:9px 0;background:transparent!important;border:2px dashed var(--line);color:var(--fg3)}
+.node.next .c{background:var(--card)!important;color:var(--fg3);box-shadow:inset 0 0 0 2px var(--line)}
+.node.done .c::after{content:"";position:absolute;right:-2px;bottom:-2px;width:18px;height:18px;border-radius:50%;background:var(--card) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'><path d='M5 9.5l2.5 2.5L13 6.5' fill='none' stroke='%2316a36a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/></svg>") center/18px no-repeat}
+.node.now{color:var(--ink);font-weight:600}
+.node.now .c{width:64px;height:64px;margin-top:-6px}
+.node.now svg.ring{position:absolute;inset:-8px;width:80px;height:80px;transform:rotate(-90deg)}.ring circle{fill:none;stroke-width:3;stroke-linecap:round}.ring .bg{stroke:var(--line)}.ring .pr{stroke:var(--pri);stroke-dasharray:0 240;animation:arc 1.2s var(--ease) .4s forwards}
+.spark{position:absolute;top:27px;width:10px;height:10px;border-radius:50%;background:var(--pri);box-shadow:0 0 0 4px var(--pri-soft);left:52px;animation:spark 2.4s var(--ease) 1.2s infinite}
+.node.now .c::before{content:"";position:absolute;inset:-9px;border-radius:50%;border:2px solid currentColor;color:var(--pri);opacity:.0;animation:ring 2.2s ease-out infinite}
+.node small{display:block;font-weight:400;color:var(--fg3)}
+/* body */
+.body{display:grid;grid-template-columns:260px 1fr;gap:28px;margin-top:6px;height:570px}
+.steps{padding:6px 4px 0 6px}
+.lab{font-size:12px;color:var(--fg3);margin:0 0 12px;letter-spacing:.01em}
+.tl{list-style:none;margin:0;padding:0;position:relative}
+.tl::before{content:"";position:absolute;left:11px;top:12px;bottom:14px;width:2px;background:var(--line);border-radius:2px}
+.tl li{position:relative;padding:0 0 18px 34px;color:var(--fg2);opacity:0;animation:in .35s var(--ease) forwards}
+.tl li::before{content:"";position:absolute;left:4px;top:3px;width:16px;height:16px;border-radius:50%;background:var(--card);box-shadow:inset 0 0 0 2px var(--line)}
+.tl li.d::before{background:var(--ok);box-shadow:none}
+.tl li.d::after{content:"";position:absolute;left:9px;top:7px;width:6px;height:4px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg)}
+.tl li.n{color:var(--ink);font-weight:600}
+.tl li.n::before{background:var(--pri);box-shadow:0 0 0 5px var(--pri-soft)}
+.files{margin-top:18px;display:flex;flex-direction:column;gap:4px}
+.f{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:14px;color:var(--fg2);font:13px ui-monospace,Consolas,monospace}
+.f.on{background:var(--card);color:var(--ink)}
+.f i{width:8px;height:8px;border-radius:50%;flex:none}
+.f span{margin-left:auto;font:12px "Plus Jakarta Sans",system-ui;color:var(--fg3)}
+.f .lock{width:14px;height:14px;margin-left:auto}
+/* editor */
+.work{display:grid;grid-template-rows:1fr 272px;gap:16px;min-height:0}
+.ed{background:var(--t-bg);color:var(--t-ink);border-radius:28px;padding:18px 0 14px;overflow:hidden;position:relative}
+.ed .hd{display:flex;align-items:center;gap:10px;padding:0 24px 12px;font:13px ui-monospace,Consolas,monospace;color:var(--ink)}
+.ed .hd em{font:12px "Plus Jakarta Sans",system-ui;font-style:normal;color:var(--fg3);margin-left:auto}
+.code{font:13.5px/24px ui-monospace,"JetBrains Mono",Consolas,monospace}
+.code div{display:flex;padding:0 24px;opacity:0;animation:row .3s var(--ease) forwards}
+.code b{width:38px;color:var(--fg3);font-weight:400;flex:none}
+.code .a{background:var(--add);color:var(--add-ink);border-radius:10px;margin:1px 14px;padding:0 10px}
+.code .r{background:var(--del);color:var(--del-ink);border-radius:10px;margin:1px 14px;padding:0 10px;text-decoration:line-through;text-decoration-thickness:1px;text-decoration-color:color-mix(in srgb,var(--del-ink) 40%,transparent)}
+.code .k{color:var(--t-iris)}.code .s{color:var(--t-foam)}.code .fn{color:var(--t-pine)}.code .cm{color:var(--t-mut);font-style:italic}.code b{color:var(--t-mut)!important}.code .a b,.code .r b{color:inherit!important}
+.ed .hd{color:var(--t-ink)!important}.ed .hd em{color:var(--t-mut)!important}.code .a::before{content:"+";position:absolute;margin-left:-22px;color:var(--t-foam)}.code .r::before{content:"\2212";position:absolute;margin-left:-22px;color:var(--t-love)}.code .a,.code .r{position:relative}
+.caret{display:inline-block;width:2px;height:16px;background:var(--pri);vertical-align:-3px;margin-left:2px;animation:blink 1s steps(1) infinite}
+/* terminal: Warp-like rounded blocks, soft palette */
+.term{background:var(--t-bg);border-radius:28px;padding:10px 14px;overflow:hidden;font:13px/22px ui-monospace,"JetBrains Mono",Consolas,monospace;color:var(--t-ink);display:flex;flex-direction:column;gap:8px}
+.term .th{display:flex;align-items:center;gap:8px;font:12px "Plus Jakarta Sans",system-ui;color:var(--t-mut);padding:2px 8px 4px}
+.term .th .sp{flex:1}
+.blk{background:var(--t-surf);border-radius:18px;padding:7px 16px 7px 40px;position:relative;opacity:0;animation:in .35s var(--ease) forwards}
+.blk::before{content:"";position:absolute;left:16px;top:13px;width:10px;height:10px;border-radius:50%;background:var(--t-foam)}
+.blk.run::before{background:var(--t-gold);animation:pulse 1.2s ease-in-out infinite}
+.blk .cmd{color:var(--t-ink)}.blk .cmd u{text-decoration:none;color:var(--t-iris)}
+.blk .meta{float:right;color:var(--t-mut);font-size:12px}
+.blk .o{color:var(--t-mut)}.blk .p{font-family:inherit;color:var(--t-foam)}.blk .w{color:var(--t-peach)}.blk .e{color:var(--t-love)}
+.blk .cur{display:inline-block;width:8px;height:15px;background:var(--t-iris);vertical-align:-2px;animation:blink 1s steps(1) infinite;border-radius:2px}
+/* dock */
+.dock{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:18px;background:var(--card);border-radius:999px;padding:8px 10px 8px 20px;font-size:13px;color:var(--fg2);box-shadow:0 10px 30px rgba(20,24,40,.12)}
+.dark .dock{box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.dock .rp{border:0;border-radius:999px;background:var(--pri-soft);color:var(--pri);font:600 13px "Plus Jakarta Sans",system-ui;padding:7px 14px}
+.dock svg{width:16px;height:16px;vertical-align:-3px;margin-right:6px}
+
+/* one VS Code-like surface: editor over terminal, a hairline between */
+.work{gap:0!important;background:var(--t-bg);border-radius:20px;overflow:hidden;box-shadow:0 0 0 1px var(--t-sep)}
+.ed{border-radius:0!important}
+.term{border-radius:0!important;border-top:1px solid var(--t-sep);padding:0 0 6px!important;gap:0!important}
+.term .th{padding:8px 22px!important;border-bottom:1px solid var(--t-sep);text-transform:uppercase;letter-spacing:.06em;font-size:11px!important}
+.term .th svg{display:none}
+.blk{background:transparent!important;border-radius:0!important;padding:6px 22px 6px 42px!important;border-bottom:1px solid color-mix(in srgb,var(--t-sep) 55%,transparent)}
+.blk::before{left:22px!important;top:12px!important;width:8px!important;height:8px!important;box-shadow:0 0 8px currentColor;color:var(--t-foam)}
+.blk.run::before{color:var(--t-gold)}
+.code .k,.code .fn,.code .s,.blk .p,.blk .cmd u{text-shadow:0 0 6px currentColor}
+.ed .hd{border-bottom:1px solid var(--t-sep);margin-bottom:6px;padding-bottom:10px!important}
+.code .a,.code .r{border-radius:0!important;margin:0!important;padding:0 24px!important}
+.code .a::before,.code .r::before{margin-left:-16px!important}
+@keyframes in{to{opacity:1;transform:none}}@keyframes row{to{opacity:1}}@keyframes draw{to{width:var(--w)}}
+@keyframes ring{0%{opacity:.55;transform:scale(.9)}100%{opacity:0;transform:scale(1.25)}}
+@keyframes arc{to{stroke-dasharray:139 240}}@keyframes spark{0%{left:calc((100% - 104px)*.57 + 52px);opacity:0}15%{opacity:1}85%{opacity:1}100%{left:calc((100% - 104px)*.71 + 52px);opacity:0}}
+.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+.node.now .ic{width:30px;height:30px}.node.skip .ic{width:16px;height:16px}.av .ic{width:22px;height:22px}
+.x{transform-box:fill-box;transform-origin:center}
+.node.done .x{animation-iteration-count:1!important;animation-delay:.9s}
+.node.now .x,.node.done:hover .x,.av.live-ic .x{animation-iteration-count:infinite!important;animation-delay:0s}
+.node.next .x,.node.skip .x{animation:none!important}
+.mag{animation:mag 2.4s ease-in-out}@keyframes mag{25%{transform:translate(1.5px,-1.5px)}50%{transform:translate(0,-2.5px)}75%{transform:translate(-1.5px,-1px)}}
+.ln{stroke-dasharray:6;animation:ln 2.4s ease-in-out}@keyframes ln{0%{stroke-dashoffset:6}60%,100%{stroke-dashoffset:0}}
+.up{animation:up 2s ease-in-out}@keyframes up{50%{transform:translateY(-3px)}}
+.pen{transform-origin:15% 85%;animation:pen 1.6s ease-in-out}@keyframes pen{25%{transform:rotate(-12deg)}75%{transform:rotate(9deg)}}
+.b1,.b2{animation:bub 1.8s ease-in}.b2{animation-delay:.7s}@keyframes bub{0%{transform:translateY(2px);opacity:0}30%{opacity:1}100%{transform:translateY(-7px);opacity:0}}
+.cl{animation:cl 1.4s ease-in-out}.cr{animation:cr 1.4s ease-in-out}@keyframes cl{50%{transform:translateX(-2px)}}@keyframes cr{50%{transform:translateX(2px)}}
+.cs{animation:tilt 1.4s ease-in-out}@keyframes tilt{50%{transform:rotate(14deg);opacity:.5}}
+.scan{animation:scan 2s ease-in-out}@keyframes scan{0%,100%{transform:translateY(-4px)}50%{transform:translateY(4px)}}
+.ck{stroke-dasharray:6;animation:ck 2.2s ease-in-out}@keyframes ck{0%{stroke-dashoffset:6}50%,100%{stroke-dashoffset:0}}
+@keyframes pulse{50%{opacity:.35}}@keyframes blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.spark{display:none}.ring .pr{stroke-dasharray:139 240}*{animation:none!important}.node,.tl li,.code div,.blk{opacity:1;transform:none}.rail .fill{width:var(--w)}}
+
+/* v4: compact top, wider headless terminal (Alvien, 21 Dec) */
+.sheet{padding:14px 20px 16px;display:flex;flex-direction:column}
+.top{gap:12px;height:52px;flex:none}
+.av{width:32px;height:32px}.av .ic{width:16px!important;height:16px!important}
+.top .who{font-size:12px}.top h1{font-size:16px}
+.rail{margin:0 0 0 20px;height:52px;width:380px;flex:none}
+.rail .track,.rail .fill,.spark{top:25px;left:20px;right:20px}
+.rail .fill{--w:calc((100% - 40px) * .8)!important}
+.spark{display:none}
+.nodes{padding:0;height:52px;align-items:center}
+.node{width:auto;gap:0;font-size:0}
+.node small{display:none}
+.node .c{width:28px!important;height:28px!important;margin:0!important}
+.node .c .ic{width:14px!important;height:14px!important}
+.node.skip .c{width:22px!important;height:22px!important;margin:3px!important}
+.node.now .c{width:34px!important;height:34px!important}
+.node.now svg.ring{inset:-5px;width:44px;height:44px}
+.node.done .c::after{width:12px;height:12px;right:-3px;bottom:-3px}
+.node.now .c::before{inset:-6px}
+.node.now{font-size:12px;flex-direction:row;gap:8px;white-space:nowrap}
+.node.now>*:not(.c){position:absolute;top:40px;left:50%;transform:translateX(-50%);font-size:11px}
+.node.now small{display:none}
+.dock.mini{position:static;transform:none;box-shadow:none;background:transparent;padding:0;gap:14px;font-size:12px;margin-right:8px}
+.dock.mini .rp{padding:5px 12px;font-size:12px}
+.ghost{padding:6px 12px;font-size:13px}.x{width:32px;height:32px}
+.body{flex:1;height:auto!important;min-height:0;margin-top:12px;grid-template-columns:220px 1fr;gap:20px}
+.work{grid-template-rows:minmax(0,.9fr) minmax(0,1.1fr)!important}
+.term{overflow:auto}
+.node.now>*:not(.c){display:none!important}.body{grid-template-columns:250px 1fr!important}.files .f{white-space:nowrap}.node.now{font-size:0!important;gap:0!important}
+/* agent name on hover or focus (Alvien, 21 Dec) */
+.node{position:relative;cursor:default;outline:none}
+.node::after{content:attr(data-name);position:absolute;top:44px;left:50%;transform:translate(-50%,-4px);white-space:nowrap;background:var(--ink);color:var(--sheet);font:500 12px/1 "Plus Jakarta Sans",system-ui;padding:7px 10px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;z-index:5}
+.node::after{box-shadow:0 6px 18px rgba(20,24,40,.18)}
+.node:hover::after,.node:focus-visible::after,.node.sel::after{opacity:1;transform:translate(-50%,0)}
+.node:focus-visible .c{box-shadow:0 0 0 2px var(--sheet),0 0 0 4px var(--pri)}
+.node.sel .c{transform:scale(1.08)}
+
+.top{position:relative;z-index:10}
+.node::after{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 8px 20px rgba(20,24,40,.22)}
+/* long titles: one line, ellipsis, full text on hover (Alvien, 21 Dec) */
+.top>div:nth-child(2){min-width:0;flex:0 1 360px}
+.top h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.dock.mini,.dock.mini>*,.ghost{white-space:nowrap;flex:none}
+.top>div:nth-child(2){flex:1 1 auto}.top .sp{flex:0 0 8px}
+@media (max-width:1360px){.rail{width:290px!important;margin-left:12px!important}.dock.mini{gap:10px}.top>div:nth-child(2){min-width:240px}}</style></head>
+<body>
+<div class="sheet">
+ <div class="top">
+  <div class="av live-ic" style="background:#3fae74"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path class="x cl" d="M8 7l-5 5 5 5"/><path class="x cr" d="M16 7l5 5-5 5"/><path class="x cs" d="M13.5 6l-3 12"/></svg></div>
+  <div><div class="who">Software Engineer <span class="live"><i></i>Live</span></div><h1 title="Adding the Export CSV button">Adding the Export CSV button</h1></div>
+  <div class="rail" aria-label="Who works on this request, in order">
+  <div class="track"></div><div class="fill" style="--w:calc((100% - 104px) * .71)"></div>
+  <span class="spark"></span><div class="nodes">
+   <div class="node done" style="animation-delay:.04s"><div class="c" style="background:#8a7cf2"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path class="x ln" d="M10 11h5M10 15h5M10 19h3"/></svg></div>System Analyst<small>Plan written</small></div>
+   <div class="node skip" style="animation-delay:.08s"><div class="c"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 5-9 5-9-5z"/><path class="x up" d="M3 14l9 5 9-5"/></svg></div>Solution Architect<small>Not needed</small></div>
+   <div class="node done" style="animation-delay:.12s"><div class="c" style="background:#e86fa8"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><g class="x pen"><path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/></g></svg></div>UI/UX Designer<small>Screen ready</small></div>
+   <div class="node now" style="animation-delay:.20s"><div class="c" style="background:#3fae74"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path class="x cl" d="M8 7l-5 5 5 5"/><path class="x cr" d="M16 7l5 5-5 5"/><path class="x cs" d="M13.5 6l-3 12"/></svg><svg class="ring" viewBox="0 0 80 80"><circle class="bg" cx="40" cy="40" r="37"/><circle class="pr" cx="40" cy="40" r="37"/></svg></div>Software Engineer<small>Task 3 of 5</small></div>
+   <div class="node next" style="animation-delay:.24s"><div class="c"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path class="x scan" d="M8 12h8"/></svg></div>Security<small>Next</small></div>
+   <div class="node next" style="animation-delay:.28s"><div class="c"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7h10M10 12h10M10 17h10"/><path class="x ck" d="M3 7l1.5 1.5L7 6M3 12l1.5 1.5L7 11M3 17l1.5 1.5L7 16"/></svg></div>QA Engineer<small>After that</small></div>
+  </div>
+ </div>
+
+ <div class="sp"></div><div class="dock mini"><span><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 5v3l2 1.5"/></svg>Started 09:49</span><span>4 min</span><span>$0.31 of $1.00</span><span>Fix attempts 0 of 2</span></div><button class="ghost">Summary only</button><button class="x" aria-label="Close">&#x2715;</button>
+ </div>
+
+ <div class="body">
+  <div class="steps">
+   <p class="lab">Steps</p>
+   <ol class="tl">
+    <li class="d" style="animation-delay:.3s">Read the invoice list screen</li>
+    <li class="d" style="animation-delay:.34s">Turn invoices into CSV rows</li>
+    <li class="n" style="animation-delay:.38s">Add the Export CSV button</li>
+    <li style="animation-delay:.42s">Name the file with the date range</li>
+    <li style="animation-delay:.46s">Make the locked tests pass</li>
+   </ol>
+   <p class="lab" style="margin-top:8px">Files touched</p>
+   <div class="files">
+    <div class="f on"><i style="background:#3fae74"></i>export-button.tsx<span>New</span></div>
+    <div class="f"><i style="background:#3fae74"></i>invoices/export.ts<span>Changed</span></div>
+    <div class="f"><i style="background:#ef8a3c"></i>export.test.ts<svg class="lock" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="7" width="10" height="7" rx="2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg><span style="margin-left:6px">Locked test</span></div>
+   </div>
+  </div>
+
+  <div class="work">
+   <div class="ed">
+    <div class="hd"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4L2 8l4 4M10 4l4 4-4 4"/></svg>export-button.tsx<em>Animation of a real edit</em></div>
+    <div class="code">
+     <div style="animation-delay:.45s"><b>1</b><span><span class="k">import</span> { Button } <span class="k">from</span> <span class="s">"@/ui/button"</span>;</span></div>
+     <div style="animation-delay:.5s"><b>2</b><span><span class="k">import</span> { exportCsv } <span class="k">from</span> <span class="s">"./export"</span>;</span></div>
+     <div style="animation-delay:.55s"><b>3</b><span></span></div>
+     <div style="animation-delay:.6s"><b>4</b><span class="cm">// the button on the invoice list</span></div>
+     <div style="animation-delay:.65s"><b>5</b><span><span class="k">export function</span> <span class="fn">ExportButton</span>({ month }) {</span></div>
+     <div class="r" style="animation-delay:.7s"><b>6</b><span>  return &lt;Button&gt;Export&lt;/Button&gt;;</span></div>
+     <div class="a" style="animation-delay:.8s"><b>6</b><span>  <span class="k">const</span> [busy, setBusy] = useState(<span class="k">false</span>);</span></div>
+     <div class="a" style="animation-delay:.9s"><b>7</b><span>  <span class="k">return</span> &lt;Button pending={busy} onClick={() =&gt; run(month)}&gt;</span></div>
+     <div class="a" style="animation-delay:1.0s"><b>8</b><span>    Export CSV<span class="caret"></span></span></div>
+     <div style="animation-delay:1.05s"><b>9</b><span>  &lt;/Button&gt;;</span></div>
+     <div style="animation-delay:1.1s"><b>10</b><span>}</span></div>
+    </div>
+   </div>
+   <div class="term" aria-label="Terminal">
+    <div class="th"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4l4 4-4 4M9 12h4"/></svg>Terminal<span class="sp"></span>Commands the agent ran</div>
+    <div class="blk" style="animation-delay:.6s"><span class="meta">0.8 s</span><span class="cmd"><u>❯</u> bun run lint</span><br><span class="p">✓</span> <span class="o">no problems in 3 files</span></div>
+    <div class="blk" style="animation-delay:.8s"><span class="meta">2.1 s</span><span class="cmd"><u>❯</u> bun test export</span><br><span class="p">✓</span> exports this month's invoices <span class="o">4 ms</span><br><span class="p">✓</span> header row is Number, Customer, Total <span class="o">2 ms</span><br><span class="w">○</span> <span class="o">file name has the date range, not started</span></div>
+    <div class="blk run" style="animation-delay:1.0s"><span class="meta">running</span><span class="cmd"><u>❯</u> bun run build</span><br><span class="o">compiling 214 modules</span> <span class="cur"></span></div>
+   </div>
+  </div>
+ </div>
+ 
+</div>
+<script>if(location.hash==="#dark")document.documentElement.classList.add("dark")</script>
+<script>
+document.querySelectorAll('.node').forEach(n=>{
+ const sm=n.querySelector('small');const st=sm?sm.textContent.trim():'';
+ const nm=[...n.childNodes].filter(x=>x.nodeType===3).map(x=>x.textContent.trim()).join(' ').trim();
+ n.dataset.name=st?nm+' \u00b7 '+st:nm;n.tabIndex=0;n.setAttribute('role','button');n.setAttribute('aria-label',n.dataset.name);
+ n.addEventListener('click',()=>{const on=n.classList.contains('sel');document.querySelectorAll('.node.sel').forEach(x=>x.classList.remove('sel'));if(!on)n.classList.add('sel')});
+});
+</script></body></html>

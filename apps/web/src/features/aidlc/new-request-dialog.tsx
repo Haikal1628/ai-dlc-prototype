@@ -20,14 +20,14 @@ import { api, errorText } from "@/lib/client/api";
 import { useAuth } from "@/lib/client/auth-context";
 import { AIDLC_KEY } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
-import { deciders, readAs, steps, TITLE_MAX, titleFrom } from "./new-request-model";
+import { readAs, steps, TITLE_MAX, titleFrom, whoDecides } from "./new-request-model";
 import { useAidlcMemberFaces, useAidlcPartMatch } from "./use-aidlc";
 
 /** The API's limits on a request's text (SubmitAidlcRunBody). */
 const TEXT_MIN = 20, TEXT_MAX = 2000;
 const ROW = "grid grid-cols-[8rem_minmax(0,1fr)_auto] items-baseline gap-3 border-b border-line px-4 py-2.5 last:border-b-0";
 
-type Option = { id: string; spaceId: string; name: string };
+type Option = { id: string; spaceId: string; name: string; decidesOwn: boolean };
 
 /**
  * New request (PRD 12.4 "Request baru (modal)", decision 0.25, mockup request-baru-modal): two steps in the shared
@@ -64,7 +64,14 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
   const faces = useAidlcMemberFaces(chosen?.spaceId ?? "");
   // The part of the app read from the words (PRD 0.85); a project without parts shows no part line.
   const part = useAidlcPartMatch(chosen?.spaceId ?? "", `${shownTitle.trim()}\n${trimmed}`, step === 2).data;
-  const who = deciders(faces.data?.items ?? [], user.id, read.path);
+  // Whether the viewer decides their own request: the server's answer ("Can approve own requests" included, PRD 1.18).
+  const who = whoDecides({ members: faces.data?.items ?? [], decidesOwn: chosen?.decidesOwn ?? true, viewer: user.id, path: read.path });
+  const whoLines = [
+    t(`req.who${who.you ? "You" : "Po"}.${who.plan ? "full" : "light"}`),
+    who.you
+      ? (who.owners.length ? t("req.whoBackup", { names: who.owners.join(", ") }) : t("req.whoBackupAdmin"))
+      : (who.owners.length ? t("req.whoOwners", { names: who.owners.join(", ") }) : t("req.whoOwnersNone")),
+  ];
   const textError = tried && trimmed.length < TEXT_MIN ? t("req.textShort", { min: TEXT_MIN }) : null;
   const projectError = tried && !chosen ? t("req.pickProject") : null;
   const titleError = step === 2 && !shownTitle.trim() ? t("req.titleEmpty") : null;
@@ -171,11 +178,8 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
                     <p className="text-body-sm text-fg-2">
                       {faces.isPending ? t("req.whoLoading")
                         : faces.isError ? t("req.whoFailed")
-                        // No "·" chain (PRD 0.57): each decision on its own line.
-                        : [
-                          ...(read.path === "full" ? [t("req.whoPlan", { names: who.plan.join(", ") || t("req.nobody") })] : []),
-                          t("req.whoFinal", { names: who.final.join(", ") || t("req.nobody") }),
-                        ].map((line) => <span key={line} className="block">{line}</span>)}
+                        // No "·" chain (PRD 0.57): who decides, then the backup, each on its own line.
+                        : whoLines.map((line) => <span key={line} className="block">{line}</span>)}
                     </p>
                     <ol aria-label={t("req.steps")} className="flex flex-wrap items-center gap-1.5">
                       {stepWords.map((w, i) => (

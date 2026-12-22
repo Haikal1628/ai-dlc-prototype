@@ -16,8 +16,8 @@ const rail: RailRole[] = [
   { agent: "BusinessAnalyst", state: "skipped" }, { agent: "Planner", state: "done" }, { agent: "Architect", state: "skipped" }, { agent: "Designer", state: "done" },
   { agent: "TestAutomation", state: "done" }, { agent: "Builder", state: "now", task: 3, of: 5 }, { agent: "Security", state: "next" }, { agent: "QA", state: "later" },
 ];
-const body = (events: RunEvent[], o: { practice?: boolean; live?: boolean; summary?: boolean; rail?: RailRole[]; gate?: "g1" | "g2" } = {}) =>
-  h(WorkBody, { actor: "Builder", events, steps, limits, practice: o.practice ?? false, live: o.live ?? false, now: T + 60_000, summary: o.summary ?? false, onSummary: () => {}, rail: o.rail ?? rail, gate: o.gate ?? null });
+const body = (events: RunEvent[], o: { live?: boolean; summary?: boolean; rail?: RailRole[]; gate?: "g1" | "g2" } = {}) =>
+  h(WorkBody, { actor: "Builder", events, steps, limits, live: o.live ?? false, now: T + 60_000, summary: o.summary ?? false, onSummary: () => {}, rail: o.rail ?? rail, gate: o.gate ?? null });
 
 describe("Summary only and the dock (PRD 12.11, curation: no slider, no speed control)", () => {
   const tasks = [{ title: "Read the list", done: true }, { title: "Add the button", done: false }, { title: "Write tests", done: false }];
@@ -77,7 +77,7 @@ describe("See the work: the Software Engineer view", () => {
     expect(listed.en).toMatch(/data-task="todo"[^>]*>[\s\S]*?Write tests/);
     expect(listed.en).not.toContain("task list shows here once");
     // A skipped step says so in words, not only to screen readers; the rail follows the step list's length.
-    const skipped = html(h(WorkBody, { actor: "Builder", events, steps: steps.map((s) => (s.key === "plan" ? { ...s, state: "skipped" as const } : s)), limits, practice: false, live: false, now: T, summary: false, onSummary: () => {} }));
+    const skipped = html(h(WorkBody, { actor: "Builder", events, steps: steps.map((s) => (s.key === "plan" ? { ...s, state: "skipped" as const } : s)), limits, live: false, now: T, summary: false, onSummary: () => {} }));
     // Light path (design, first real run): no plan is ever written, so Steps says so instead of waiting for one.
     expect(skipped).toContain("Light path: there is no written plan. The Software Engineer works from the request.");
     expect(skipped).not.toContain("once the System Analyst writes it");
@@ -207,26 +207,21 @@ describe("See the work: the Software Engineer view", () => {
     expect(none).toContain("The plan&#x27;s task list shows here");
   });
 
-  it("a practice run shows the labelled sample in place of real code", () => {
+  it("never shows a made-up sample in place of real code (decision 34: no Practice)", () => {
     seq = 0;
-    const p = html(body([ev({ actor: "Builder", kind: "edit", file: "src/date.js" })], { practice: true }));
-    expect(p).toContain("Sample change: practice runs have no real code.");
-    expect(p).toMatch(/data-slot="work-tab"[^>]*>[\s\S]*?format-date\.js[\s\S]*?Practice/);
-    expect(p).toContain("padStart");
-    // A practice run with no edit at all: the sample shows in the editor, and Files touched lists it with the same
-    // "Practice" label, so the two agree (design review of afea9b3).
-    const empty = html(body([], { practice: true }));
-    expect(empty).toContain("Sample change: practice runs have no real code.");
-    expect(empty).toContain("padStart");
-    expect(empty).not.toContain("No file changed yet.");
-    expect(empty).toMatch(/<aside[\s\S]*?format-date\.js<\/span><span class="[^"]*">Practice<\/span>/);
-    expect(p).toMatch(/<aside[\s\S]*?format-date\.js[\s\S]*?src\/date\.js/);
-    expect(p).not.toContain("Animation of a real edit"); // a sample is no real edit
+    const p = html(body([ev({ actor: "Builder", kind: "edit", file: "src/date.js" })]));
+    expect(p).not.toContain("format-date.js");
+    expect(p).not.toContain("Practice");
+    expect(p).toMatch(/<aside[\s\S]*?src\/date\.js/);
+    const empty = html(body([]));
+    expect(empty).toContain("No file changed yet.");
+    expect(empty).toContain("The change shows here once the agent edits a file.");
+    expect(empty).not.toContain("format-date.js");
   });
 
   it("a locked test is marked on the QA Automation view", () => {
     seq = 0;
-    const q = html(h(WorkBody, { actor: "TestAutomation", events: [ev({ actor: "TestAutomation", kind: "edit", file: "tests/acceptance/x.test.js", patch: "@@ -0,0 +1 @@\n+t" })], steps, limits, practice: false, live: false, now: T, summary: false, onSummary: () => {} }));
+    const q = html(h(WorkBody, { actor: "TestAutomation", events: [ev({ actor: "TestAutomation", kind: "edit", file: "tests/acceptance/x.test.js", patch: "@@ -0,0 +1 @@\n+t" })], steps, limits, live: false, now: T, summary: false, onSummary: () => {} }));
     expect(q).toContain("Locked test");
   });
 });

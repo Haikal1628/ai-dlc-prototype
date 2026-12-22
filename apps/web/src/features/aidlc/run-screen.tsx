@@ -16,6 +16,7 @@ import { toast } from "@starterkit/ui/ui/toast";
 import { LoadingShape } from "@/components/route-skeleton";
 import { PageHeader } from "@/components/shell/page-header";
 import { isNotFound } from "@/lib/client/api";
+import { useAuth } from "@/lib/client/auth-context";
 import { activityFilter } from "./activity";
 import { ActivityFeed } from "./components/activity-feed";
 import { FlowStepper } from "./components/flow-stepper";
@@ -39,7 +40,7 @@ import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
 import { cn } from "@starterkit/ui/lib/cn";
 import { g2View } from "./g2-model";
-import { decisionBody, deskActor, finalApproval, g3Ready, gateOf, nextDecision, overCap, pendingKey, personName, releasedWith, releaseSha, rolledBack, runMode, usdText, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
+import { decisionBody, deskActor, finalApproval, g3Ready, gateOf, nextDecision, overCap, ownDecisionOff, pendingKey, personName, releasedWith, releaseSha, rolledBack, runMode, usdText, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
 import { InProduction } from "./components/in-production";
 import { causeWords, RolledBack } from "./components/rolled-back";
 import { NewRequest } from "./top-bar";
@@ -104,6 +105,7 @@ const FilesTab = dynamic(() => import("./components/files-tab"), { ssr: false })
 
 function RunDetail({ space, id }: { space: string; id: string }) {
   const t = useT();
+  const { user } = useAuth();
   const back = useBack();
   const now = useNow();
   const router = useRouter();
@@ -142,6 +144,10 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const run = d.run as unknown as RunState;
   const gate = gateOf(run);
   const blocked = gate ? words.blocked[gate] : null;
+  // PRD 4.3 (1.18): the requester without "Can approve own requests" reads their own G1, G2 or G3 card; a PO decides.
+  const readOnly = ownDecisionOff(gate, gate ? d.viewer.blocked[gate] : null, run.requester, user.id);
+  // The same person's rollback names who decides it in the same words, not "the person who sent it".
+  const rollbackBlocked = d.viewer.blocked.rollback?.code === "needsRole" && run.requester === user.id ? t("decision.poDecides") : words.blocked.rollback?.text ?? null;
   // "Your turn" only for a viewer who may take the decision the run waits on (the same rule as the gate's block).
   const mine = gate != null && blocked == null;
   const waits = waitingOn(run);
@@ -299,14 +305,14 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             happened={gate === "parked" ? words.failure?.card.what : undefined} full={!light}
             pendingMerge={gate === "parked" && run.applying?.kind === "merge"}
             recommendation={gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: g2?.checks ?? null }) : null}
-            blocked={blocked?.text ?? null} choiceBlocked={gate === "g3" ? { release: words.blocked.release?.text ?? null } : undefined}
+            readOnly={readOnly} blocked={blocked?.text ?? null} choiceBlocked={gate === "g3" ? { release: words.blocked.release?.text ?? null } : undefined}
             pending={actions.busy === "decide" ? sending : null} error={actions.problem?.text ?? null}
             room={<RoomLine rooms={roomLeft(limits(run))} />}
             onDecide={({ choice, reason }) => void decide(choice, reason)} />
         </div>
       )}
       {(run.stage === "live" || run.applying?.kind === "rollback") && (
-        <InProduction run={run} blocked={words.blocked.rollback?.text ?? null} busy={actions.busy === "decide"} problem={actions.problem?.text ?? null}
+        <InProduction run={run} blocked={rollbackBlocked} busy={actions.busy === "decide"} problem={actions.problem?.text ?? null}
           replacedBy={d.viewer.blocked.rollback?.code === "notLatestRelease" ? d.viewer.blocked.rollback.run ?? null : null}
           released={releasedWith(log)}
           onRollback={async (reason) => {
@@ -370,7 +376,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         </Panel>
       </section>}
       {moving && <MoveFullDialog space={space} id={id} onClose={() => setMoving(false)} />}
-      {work && <WorkDialog space={space} id={id} run={run} actor={work} practice={d.source === "simulation"} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}
+      {work && <WorkDialog space={space} id={id} run={run} actor={work} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}
         waitingFor={d.waitingFor?.names ?? []} requester={d.requesterName ?? personName(d.requester) ?? null} onFollow={followWork} onWatch={(x) => router.push(`/aidlc/requests/${encodeURIComponent(x.runId)}?work=${x.actor}`, { scroll: false })} returnFocus={() => workFrom.current?.isConnected ? workFrom.current : null} />}
     </div>
   );

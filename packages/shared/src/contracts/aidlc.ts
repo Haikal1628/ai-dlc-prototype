@@ -225,8 +225,9 @@ export const AidlcHomeDto = z.object({
     budget: z.union([z.object({ shown: z.literal(true), limitUsd: z.number(), spentTodayUsd: z.number(), over: z.boolean(), note: z.string() }), z.object({ shown: z.literal(false), reason: z.string() })]),
   }),
   projects: z.array(z.object({
-    // Q17: whether the viewer may send a request here now (the server's rule, a Member's "Can send requests" included).
-    id: z.uuid(), spaceId: z.uuid(), name: z.string(), roles: z.array(z.string()), canRequest: z.boolean(), running: z.int(), waiting: z.int(), killed: z.boolean(),
+    // Q17: whether the viewer may send a request here now (the server's rule, a Member's "Can send requests" included),
+    // and whether they decide their own requests ("Can approve own requests", PRD 1.18).
+    id: z.uuid(), spaceId: z.uuid(), name: z.string(), roles: z.array(z.string()), canRequest: z.boolean(), decidesOwn: z.boolean(), running: z.int(), waiting: z.int(), killed: z.boolean(),
     /** The top bar (PRD 12.4): real agents or practice data, who turned the kill switch on, when and why (null while off; the reason feeds the thin stop line, PRD 0.84). */
     live: z.boolean(), kill: z.object({ at: z.string(), byName: z.string().nullable(), reason: z.string() }).nullable(),
     idle: z.boolean(), overDayCap: z.boolean(),

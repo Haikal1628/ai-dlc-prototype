@@ -21,7 +21,7 @@ import { DocColumns, type WorkReading } from "./doc-view";
 import { isDocRole } from "../doc-model";
 import { titleWords } from "../localize";
 import { outputTone } from "../code-tokens";
-import { PRACTICE_NAME, PRACTICE_PATCH, patchLines, plainHeadline, workCommands, workFiles, workStatus, workSummary, workTasks, type WorkFile, type WorkSummary, type WorkTasks } from "../work-model";
+import { patchLines, plainHeadline, workCommands, workFiles, workStatus, workSummary, workTasks, type WorkFile, type WorkSummary, type WorkTasks } from "../work-model";
 
 /** The Summary only sentence, in the viewer's language; the step title in plain words. */
 function sentence(t: T, role: string, s: WorkSummary | null): string {
@@ -35,12 +35,11 @@ import { MetaItem, MetaRow } from "./meta";
 import { agoText } from "./status-line";
 
 const OUTPUT_TONE = { pass: "text-code-mint glow", fail: "text-code-red glow", plain: "text-code-mute" } as const;
-const PRACTICE_FILE: WorkFile = { file: PRACTICE_NAME, patch: PRACTICE_PATCH, change: null, locked: false, at: 0, practice: true };
 const usd = (n: number) => "$" + formatMinor(BigInt(Math.round(n * 100)), 2);
 
 type Props = {
   actor: Actor; events: readonly RunEvent[]; steps: readonly { key: PlainStepKey; state: PlainStepState }[];
-  limits: { rework: Limit; ci?: Limit }; practice: boolean; live: boolean; now: number;
+  limits: { rework: Limit; ci?: Limit }; live: boolean; now: number;
   /** Summary only (in the URL): the header, the rail and one sentence; `onSummary` turns it on or off. */
   summary: boolean; onSummary: (on: boolean) => void;
   /** The role rail (PRD 0.66, 0.69: it replaces the stage pills here); `gate`: G1 or G2 waits, so the header says so and nothing moves. */
@@ -55,7 +54,7 @@ type Props = {
  * system ran, and the status bar. Every part reads the run's events; each says when it fills while it is empty.
  * Patches are text in React nodes only, never HTML (AGENTS §3).
  */
-export function WorkBody({ actor, events, steps, limits, practice, live, now, summary, onSummary, reading, rail = [], gate = null }: Props) {
+export function WorkBody({ actor, events, steps, limits, live, now, summary, onSummary, reading, rail = [], gate = null }: Props) {
   const t = useT();
   const files = useMemo(() => workFiles(events, actor), [events, actor]);
   const commands = useMemo(() => workCommands(events).slice(-6), [events]);
@@ -65,13 +64,8 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
   // Replay re-runs the open file's line reveal (a new key remounts the lines); no slider, no speed (PRD 12.11 curation).
   const [replay, setReplay] = useState(0);
   const said = useMemo(() => workSummary(events, actor, live), [events, actor, live]);
-  // A practice run with no edit at all still shows the labelled sample in the editor; no file is listed for it.
-  // A practice run has no real code: the labelled sample is its own tab, never put on a real file's name.
-  const sample = practice && !files.some((f) => f.patch);
-  const tabs = sample ? [PRACTICE_FILE] : files.filter((f) => f.patch);
-  // Files touched agrees with the editor: the labelled sample is listed first, with the same "Practice" label.
-  const listed = sample ? [PRACTICE_FILE, ...files] : files;
-  const open = (pick === PRACTICE_NAME && sample ? PRACTICE_FILE : files.find((f) => f.file === pick)) ?? (sample ? PRACTICE_FILE : files.at(-1) ?? null);
+  const tabs = files.filter((f) => f.patch);
+  const open = files.find((f) => f.file === pick) ?? files.at(-1) ?? null;
   const name = t.actor(actor);
   const docView = isDocRole(actor);
   return (
@@ -87,7 +81,7 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
               ? <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-healthy-mark" />{t("work.live")}</span>
               : status && now > 0 && <span>{t("work.last", { ago: agoText(t, Math.max(0, now - status.lastAt)) })}</span>}
           </p>
-          <p className="truncate text-title-3 text-fg">{gate ? t(`work.gate.${gate}`) : actor === "CI" && practice && !status ? t("work.ci.practiceHead") : status?.headline ? plainHeadline(titleWords(t, status.headline).text) : t("work.noHeadline")}</p>
+          <p className="truncate text-title-3 text-fg">{gate ? t(`work.gate.${gate}`) : status?.headline ? plainHeadline(titleWords(t, status.headline).text) : t("work.noHeadline")}</p>
         </div>
         {/* The close button of the sheet sits in the corner; Summary only sits left of it. */}
         <button type="button" aria-pressed={summary} onClick={() => onSummary(!summary)}
@@ -98,8 +92,8 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
       {rail.length > 0 && <RoleRail rail={rail} still={gate != null} />}
       {summary ? (
         <p data-slot="work-summary" className="rounded-lg bg-card p-6 text-title-3 text-fg shadow-xs">{sentence(t, name, said)}</p>
-      ) : actor === "QA" ? <QaColumns events={events} practice={practice} />
-      : actor === "CI" ? <CiTerminal events={events} practice={practice} max={limits.ci?.max ?? null} />
+      ) : actor === "QA" ? <QaColumns events={events} />
+      : actor === "CI" ? <CiTerminal events={events} max={limits.ci?.max ?? null} />
       : actor === "Security" ? <SecurityColumns events={events} live={live} />
       : docView ? <DocColumns actor={actor} events={events} live={live} reading={reading ?? { title: "", requester: null, question: null, waitingFor: [] }} /> : <>
       <div className="grid min-h-0 grid-cols-[16rem_minmax(0,1fr)] gap-4">
@@ -111,9 +105,9 @@ export function WorkBody({ actor, events, steps, limits, practice, live, now, su
           </section>
           <section className="grid gap-2">
             <h3 className="flex justify-between text-caption text-fg-3"><span>{t("work.files")}</span>{files.length > 0 && <span className="tabular">{files.length}</span>}</h3>
-            {listed.length === 0
+            {files.length === 0
               ? <p className="text-body-sm text-fg-3">{t("work.files.empty")}</p>
-              : <ul className="grid gap-1">{listed.map((f) => <FileRow key={f.file} f={f} on={f.file === open?.file} onPick={() => setPick(f.file)} />)}</ul>}
+              : <ul className="grid gap-1">{files.map((f) => <FileRow key={f.file} f={f} on={f.file === open?.file} onPick={() => setPick(f.file)} />)}</ul>}
           </section>
         </aside>
         {/* One dark panel in both themes, like VS Code (PRD 0.68): the editor gets the main space, the terminal under a
@@ -152,9 +146,8 @@ function FileRow({ f, on, onPick }: { f: WorkFile; on: boolean; onPick: () => vo
         className={cn("flex w-full items-center gap-2 rounded-full px-3 py-1.5 text-left text-body-sm hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", on ? "bg-tray text-fg" : "text-fg-2")}>
         <Icon icon={f.locked ? LockIcon : FileIcon} size={16} className="size-4 shrink-0 text-fg-3" />
         <span className="min-w-0 flex-1 truncate font-mono">{f.file}</span>
-        {f.practice ? <span className="text-caption text-fg-3">{t("source.simulation")}</span>
-          : f.locked ? <span className="text-caption text-fg-3">{t("work.locked")}</span>
-            : f.change && <span className="text-caption text-fg-3">{t(`work.change.${f.change}`)}</span>}
+        {f.locked ? <span className="text-caption text-fg-3">{t("work.locked")}</span>
+          : f.change && <span className="text-caption text-fg-3">{t(`work.change.${f.change}`)}</span>}
       </button>
     </li>
   );
@@ -198,13 +191,12 @@ function Editor({ file, tabs, onPick, replay }: { file: WorkFile | null; tabs: r
             {tabs.map((f) => (
               <button key={f.file} type="button" data-slot="work-tab" aria-pressed={f.file === file?.file} onClick={() => onPick(f.file)}
                 className={cn("inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-0.5 font-mono focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", f.file === file?.file ? "bg-code-surface text-code-ink" : "text-code-mute hover:text-code-ink")}>
-                {f.file.split("/").pop()}{f.practice && <span className="font-sans text-caption text-code-mute">{t("source.simulation")}</span>}
+                {f.file.split("/").pop()}
               </button>
             ))}
           </span>
         )}
-        {file?.practice && <span className="ml-auto shrink-0 text-caption text-code-mute">{t("work.editor.practice")}</span>}
-        {file?.patch && !file.practice && <span className="ml-auto shrink-0 text-caption text-code-mute">{t("work.editor.anim")}</span>}
+        {file?.patch && <span className="ml-auto shrink-0 text-caption text-code-mute">{t("work.editor.anim")}</span>}
       </div>
       {!file ? <p className="p-4 text-body-sm text-code-mute">{t("work.editor.empty")}</p>
         : !file.patch ? <div className="grid content-start gap-1 p-4 text-body-sm"><p className="text-code-ink">{t("work.editor.none")}</p><p className="font-mono text-code-ink">{file.file}</p><p className="text-code-mute">{t("work.editor.noneWhy")}</p></div>

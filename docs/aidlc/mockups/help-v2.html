@@ -1,0 +1,161 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Help</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Poppins:wght@500;600&display=block">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Plus Jakarta Sans",system-ui,sans-serif;font-size:13px;background:#cfd3dc}
+.cap{background:#0d0e12;color:#fff;font-weight:600;padding:10px 20px}
+.f{width:1440px;display:flex;position:relative;color:var(--fg);background:var(--side);
+--side:#fff;--bg:#eef1f8;--card:#fff;--tray:#f5f6fb;--line:#eceef4;--fg:#1b2030;--fg2:#4a5263;--fg3:#7a8193;--acc:#1b2030;--accs:#eef0f4;--ok:#16a36a;--warn:#c27c0e;--bad:#e0445a;--blue:#2d8fd5;--bink:#16181d;--bacc:#5b4cf0;--sh:0 1px 2px rgba(20,24,40,.04),0 6px 24px rgba(20,24,40,.05)}
+.dark{--side:#14151b;--bg:#0d0e13;--card:#191a22;--tray:#20212a;--line:#272934;--fg:#eceef3;--fg2:#b6bccb;--fg3:#8a91a2;--acc:#eceef3;--accs:#2a2c36;--ok:#4cc995;--warn:#e7aa4a;--bad:#f07a8b;--blue:#6cb6ec;--bink:#f4f5f7;--bacc:#8b80ff;--sh:none}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes grow{from{transform:scaleY(0)}}
+@keyframes pop{0%{opacity:0;transform:scale(.3)}70%{transform:scale(1.25)}100%{opacity:1;transform:none}}
+@keyframes flash{0%,30%{background:var(--accs)}100%{background:transparent}}
+@keyframes slidein{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
+@keyframes ring{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--acc) 45%,transparent)}100%{box-shadow:0 0 0 9px transparent}}
+/* sidebar */
+.side{width:248px;flex:none;padding:22px 16px;display:flex;flex-direction:column}
+.logo{display:flex;align-items:center;gap:10px;font-family:Poppins;font-weight:600;font-size:18px;padding:0 10px 26px;letter-spacing:-.02em}
+.bdot{transform-origin:31.36px 11.25px;animation:pop .5s .2s both}.logo i{width:12px;height:12px;border-radius:6px;background:var(--acc);box-shadow:0 0 0 5px var(--accs)}
+.ni{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:14px;color:var(--fg2);font-weight:500;margin-bottom:4px;transition:background .15s,color .15s}
+.ni:hover{background:var(--tray);color:var(--fg)}
+.ni svg{width:20px;height:20px;flex:none}
+.ni .r{margin-left:auto;color:var(--fg3);font-size:12px;font-weight:500}
+.ni.on{background:var(--acc);color:#fff;box-shadow:0 6px 16px color-mix(in srgb,var(--acc) 35%,transparent)}.ni.on .r{color:#fff}
+.dark .ni.on{color:#14151b}
+.gh{font-size:11.5px;color:var(--fg3);padding:18px 14px 8px}
+.me{margin-top:auto;display:flex;align-items:center;gap:10px;padding:12px 10px;border-top:1px solid var(--line)}
+.me small{display:block;font-size:11px;color:var(--fg3)}
+.av{width:32px;height:32px;border-radius:16px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;flex:none}
+/* main */
+.main{flex:1;display:flex;flex-direction:column}
+.top{height:72px;display:flex;align-items:center;padding:0 28px;gap:14px}
+.top h1{font-family:Poppins;font-weight:600;font-size:21px;letter-spacing:-.02em}
+.circ{width:40px;height:40px;border-radius:20px;background:var(--tray);display:inline-flex;align-items:center;justify-content:center;color:var(--fg2)}.circ svg{width:19px}
+.srch{margin-left:auto;width:300px;background:var(--tray);border-radius:20px;padding:11px 16px;color:var(--fg3)}
+.btn{border-radius:12px;padding:10px 16px;background:var(--fg);color:var(--side);font-weight:600;font-size:12.5px;white-space:nowrap}
+.btn2{border-radius:12px;padding:8px 14px;background:var(--tray);color:var(--fg);font-weight:500;font-size:12.5px;white-space:nowrap;display:inline-flex;gap:6px;align-items:center}
+.content{flex:1;background:var(--bg);border-radius:28px 0 0 0;padding:26px 28px 30px}
+.lead{color:var(--fg3);margin-bottom:16px;display:flex;justify-content:space-between;align-items:center}
+.tabs{display:flex;gap:22px;border-bottom:1px solid var(--line);margin-bottom:20px}.tabs div{padding:0 2px 12px;color:var(--fg3);font-weight:500}.tabs .on{color:var(--fg);box-shadow:inset 0 -2px 0 var(--acc)}
+.card{background:var(--card);border-radius:20px;box-shadow:var(--sh);animation:rise .4s both}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:16px}
+.kpi{padding:18px 20px}.kpi:nth-child(2){animation-delay:.05s}.kpi:nth-child(3){animation-delay:.1s}.kpi:nth-child(4){animation-delay:.15s}
+.kh{display:flex;align-items:center;gap:10px}.ki{width:34px;height:34px;border-radius:11px;background:var(--accs);color:var(--acc);display:inline-flex;align-items:center;justify-content:center;flex:none}.ki svg{width:19px}
+.kpi .q{color:var(--fg2);font-weight:500}.kpi b{display:block;font-size:26px;font-weight:600;letter-spacing:-.02em;margin:14px 0 4px;font-variant-numeric:tabular-nums}.kpi small{color:var(--fg3);font-size:11.5px}
+.up{color:var(--ok);font-weight:600}
+.row2{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;margin-bottom:16px}
+.ch{padding:18px 20px}.chh{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.chh b{font-size:15px;font-weight:600}
+.bars{display:flex;align-items:flex-end;gap:10px;height:170px;padding-top:34px;border-bottom:1px solid var(--line)}
+.bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;height:100%;position:relative}
+.bar i{display:block;border-radius:8px;transform-origin:bottom;animation:grow .7s both}
+.bar.hi i:first-child{outline:none}
+.tip{position:absolute;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--side);font-size:11px;padding:6px 9px;border-radius:9px;white-space:nowrap;top:-6px}
+.xl{display:flex;gap:10px;margin-top:6px}.xl span{flex:1;text-align:center;font-size:11px;color:var(--fg3)}
+.leg{display:flex;gap:16px;justify-content:center;margin-top:12px;font-size:11.5px;color:var(--fg2)}.leg span:before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px;background:var(--c);vertical-align:-1px}
+.who{display:flex;flex-direction:column;gap:12px}
+.wr{display:flex;align-items:center;gap:10px}.wr .nm{width:120px}.wr .nm small{display:block;color:var(--fg3);font-size:11px}
+.track{flex:1;height:8px;border-radius:4px;background:var(--tray);overflow:hidden}.track i{display:block;height:100%;border-radius:4px;background:var(--acc);transform-origin:left;animation:growx .8s both}
+@keyframes growx{from{transform:scaleX(0)}}
+.wr .v{width:56px;text-align:right;color:var(--fg2);font-variant-numeric:tabular-nums}
+.tbl{padding:18px 0 6px}
+.th{display:flex;justify-content:space-between;align-items:center;padding:0 20px 14px;gap:10px}.th b{font-size:15px;font-weight:600}
+.tin{flex:1;max-width:320px;margin-left:auto;background:var(--tray);border-radius:12px;padding:9px 14px;color:var(--fg3)}
+table{width:100%;border-collapse:collapse}
+th{background:var(--tray);font-weight:500;color:var(--fg3);font-size:11.5px;text-align:left;padding:10px 16px}
+td{padding:13px 16px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.45}
+tr:last-child td{border-bottom:none}
+tbody tr{transition:background .15s}tbody tr:hover{background:var(--tray)}
+tr.new{animation:flash 2.6s .5s both}tr.sel{background:var(--accs)}
+.sub{font-size:11.5px;color:var(--fg3)}.mono{font-family:Consolas,monospace;font-size:11.5px;color:var(--fg3)}
+.kind:before{content:"";display:inline-block;width:7px;height:7px;border-radius:4px;background:var(--c);margin-right:7px;vertical-align:1px}
+.o{font-weight:600}.o.ok{color:var(--ok)}.o.bad{color:var(--bad)}.o.warn{color:var(--warn)}.o.blue{color:var(--blue)}
+.pers{display:flex;gap:9px;align-items:flex-start}
+.nc{color:var(--fg3);font-style:italic}
+.view{color:var(--acc);font-weight:600;font-size:12px}
+.live{color:var(--acc);font-weight:500}.live:before{content:"";display:inline-block;width:7px;height:7px;border-radius:4px;background:var(--acc);margin-right:6px;animation:ring 1.6s infinite;vertical-align:1px}
+.foot{display:flex;justify-content:space-between;padding:12px 20px;color:var(--fg3);font-size:12px}
+.pg{display:flex;gap:4px}.pg span{width:28px;height:28px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center}.pg .on{background:var(--accs);color:var(--acc);font-weight:600}
+/* drawer */
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.4)}
+.drawer{position:absolute;right:16px;top:16px;bottom:16px;width:460px;background:var(--card);border-radius:24px;padding:26px 28px;animation:slidein .26s both;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.drawer h2{font-family:Poppins;font-weight:600;font-size:18px;letter-spacing:-.01em;margin:6px 0 2px;line-height:1.35}
+.sec{margin-top:18px}.sec h3{font-size:12px;color:var(--fg3);font-weight:500;margin-bottom:8px}
+.quote{background:var(--tray);border-radius:6px 18px 18px 18px;padding:12px 16px;line-height:1.55}
+.kv{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);color:var(--fg2)}.kv span:last-child{color:var(--fg);font-weight:500}
+.tl{position:relative;padding-left:18px}.tl:before{content:"";position:absolute;left:5px;top:6px;bottom:6px;width:2px;border-radius:1px;background:var(--line)}
+.ev{position:relative;padding:6px 0;color:var(--fg2);animation:rise .3s both}.ev:before{content:"";position:absolute;left:-17px;top:11px;width:10px;height:10px;border-radius:50%;background:var(--card);border:2px solid var(--fg3)}
+.ev.p:before{background:var(--acc);border-color:var(--acc)}.ev .w{font-size:11px;color:var(--fg3);margin-right:8px}
+.ev:nth-child(2){animation-delay:.12s}.ev:nth-child(3){animation-delay:.24s}.ev:nth-child(4){animation-delay:.36s}.ev:nth-child(5){animation-delay:.48s}.ev:nth-child(6){animation-delay:.6s}
+.ann{background:#fff;padding:14px 20px;font-size:12.5px;line-height:1.75;width:1440px}.ann b{color:#dc2626}
+.num{display:inline-block;width:18px;height:18px;border-radius:9px;background:#dc2626;color:#fff;font-size:11px;text-align:center;line-height:18px;margin-right:6px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.pg2{display:grid;grid-template-columns:1fr;gap:16px;max-width:720px}
+.dc{padding:24px 26px}.ey{font-size:12px;color:var(--fg3)}
+.dc h2{font-family:Poppins;font-weight:600;font-size:21px;letter-spacing:-.02em;margin:8px 0 6px}
+.dc .lede{color:var(--fg2)}.dl{text-decoration:underline dashed;text-underline-offset:3px;text-decoration-color:var(--fg3)}
+.skel{height:12px;border-radius:6px;background:var(--tray);margin-top:12px}
+.acts{display:flex;gap:10px;margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
+.go{border-radius:12px;padding:11px 18px;background:var(--fg);color:var(--side);font-weight:600;font-size:13px}
+.cau{color:var(--bad);font-weight:600;font-size:12.5px;padding:10px 6px}
+.spot{position:relative;z-index:2;box-shadow:0 0 0 4px var(--side),0 0 0 7px var(--bacc);animation:ring 1.6s infinite}
+.coach{position:absolute;z-index:3;background:var(--fg);color:var(--side);border-radius:14px;padding:12px 14px;width:270px;font-size:12.5px;line-height:1.5;box-shadow:0 12px 30px rgba(0,0,0,.25);animation:rise .3s both}
+.coach b{display:block;margin-bottom:3px}.coach .row{display:flex;justify-content:space-between;margin-top:8px;opacity:.75;font-size:11.5px}
+.hp{position:absolute;right:16px;top:16px;bottom:16px;width:440px;background:var(--card);border-radius:24px;box-shadow:0 20px 60px rgba(0,0,0,.18);animation:slidein .26s both;display:flex;flex-direction:column;overflow:hidden}
+.dark .hp{box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.hh{padding:22px 24px 0;display:flex;align-items:center}.hh h3{font-family:Poppins;font-weight:600;font-size:18px}
+.hh .x{margin-left:auto;width:34px;height:34px;border-radius:12px;background:var(--tray);display:inline-flex;align-items:center;justify-content:center;color:var(--fg2)}.hh .x svg{width:16px}
+.hs{margin:16px 24px 0;background:var(--tray);border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;color:var(--fg3)}.hs svg{width:17px;flex:none}
+.hs kbd{margin-left:auto;font-family:inherit;font-size:11px;border-radius:6px;padding:1px 6px;background:var(--card);color:var(--fg3)}
+.ht{display:flex;gap:20px;margin:16px 24px 0;border-bottom:1px solid var(--line)}.ht div{padding-bottom:10px;color:var(--fg3);font-weight:500}.ht .on{color:var(--fg);box-shadow:inset 0 -2px 0 var(--acc)}
+.hb{padding:16px 24px;overflow:hidden;flex:1}
+.lbl{font-size:11.5px;color:var(--fg3);margin:4px 0 10px}
+.op{border-radius:16px;background:var(--tray);padding:14px 16px;margin-bottom:8px}
+.op b{font-weight:600;font-size:13px;display:flex;align-items:center;gap:8px}.op b svg{width:16px;margin-left:auto;color:var(--fg3)}
+.op p{color:var(--fg2);font-size:12.5px;line-height:1.55;margin-top:6px}
+.sm{display:inline-flex;align-items:center;gap:6px;margin-top:10px;font-weight:600;font-size:12px;color:var(--fg)}.sm svg{width:15px}
+.qa{padding:12px 2px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;font-size:13px}.qa svg{width:16px;color:var(--fg3);margin-left:auto;flex:none}
+.qa:last-child{border-bottom:none}
+.jr{position:relative;margin-top:6px}
+.jr:before{content:"";position:absolute;left:13px;top:14px;bottom:14px;width:2px;background:var(--line)}
+.js{display:flex;gap:14px;padding:9px 0;position:relative;animation:rise .35s both}
+.js .n{width:28px;height:28px;border-radius:14px;background:var(--tray);display:inline-flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:600;color:var(--fg2);flex:none;z-index:1;border:3px solid var(--card)}
+.js.mine .n{background:var(--acc);color:var(--side)}
+.js b{font-weight:600;font-size:13px}.js p{color:var(--fg2);font-size:12.5px;line-height:1.5;margin-top:1px}
+.who2{font-size:11.5px;color:var(--fg3);margin-top:3px}.who2:before{content:"";display:inline-block;width:6px;height:6px;border-radius:3px;background:var(--c,var(--fg3));margin-right:6px;vertical-align:1px}
+.js.mine .who2{color:var(--fg);font-weight:600}
+.hf{padding:12px 24px;border-top:1px solid var(--line);font-size:11.5px;color:var(--fg3);display:flex;justify-content:space-between}
+.word{padding:12px 0;border-bottom:1px solid var(--line)}.word b{font-weight:600}.word .tech{font-family:Consolas,monospace;font-size:11px;color:var(--fg3);margin-left:8px}.word p{color:var(--fg2);font-size:12.5px;margin-top:3px;line-height:1.5}
+.note{width:1440px;background:#fff;padding:14px 20px;font-size:12.5px;line-height:1.6;color:#333}.note b{color:#c0392b}
+.main{position:relative}
+</style></head><body><div id=r></div><script>
+const P={q:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7M12 17h.01"/>',srch:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',chev:'<path d="m9 6 6 6-6 6"/>',down:'<path d="m6 9 6 6 6-6"/>',eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',home:'<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',dec:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',req:'<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/>',proj:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7M12 17h.01"/>',ins:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',aud:'<path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/>',ppl:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.4 3.3-5.5 6.5-5.5s5.9 2.1 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.7.7 2.8 2.6 3 5.2"/>',set:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',chat:'<path d="M4 5h16v11H9l-5 4z"/>',warn:'<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',swap:'<path d="M7 7h11l-3-3M17 17H6l3 3"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4 12H2M22 12h-2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/>'};
+const ic=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${P[k]}</svg>`;
+const ni=(k,l,on,r)=>`<div class="ni ${on?'on':''}">${ic(k)}${l}${r?`<span class="r">${r}</span>`:''}</div>`;
+document.getElementById('r').innerHTML=`<div class="cap">Help · light · opened on a decision: questions about this page first, and Show me points at the real button</div><div class="f "><div class="side"><div class="logo"><svg viewBox="0 0 48 48" width="30" height="30"><path fill="none" stroke="var(--bink)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" d="M38.72,19.24 L38.72,32.5 L24,41 L9.28,32.5 L9.28,15.5 L19.88,9.38"/><circle class="bdot" cx="31.36" cy="11.25" r="4.5" fill="var(--bacc)"/></svg>New Order</div>
+${ni('home','Home')}${ni('dec','Decisions',0,'1 waiting')}${ni('req','Requests')}${ni('proj','Projects')}<div class="gh">Admin</div>${ni('ins','Insights')}${ni('aud','Audit')}${ni('ppl','People and access')}${ni('set','Settings')}<div style="height:10px"></div>${ni('help','Help',1)}
+<div class="me"><span class="av" style="background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)">AK</span><div>Ana Kusuma<small>Admin</small></div></div></div><div class="main"><div class="top"><h1>Decisions</h1><div class="srch">Search pages and tasks</div><span class="circ">${ic('bell')}</span><span class="circ">${ic('sun')}</span><span class="btn">+ New request</span></div>
+<div class="content" style="min-height:900px"><div class="pg2"><div class="card dc"><div class="ey">Final approval · #104 Export invoices to CSV · Billing portal</div><h2>Should this change be added to the app?</h2><div class="lede">You are giving <span class="dl">final approval</span>. The AI's work passed <span class="dl">12 of 12 checks</span>.</div>
+<div class="skel" style="width:80%"></div><div class="skel" style="width:60%"></div><div class="skel" style="width:70%"></div>
+<div class="acts" style="position:relative"><span class="go spot">Approve and add to the app</span><span class="btn2">Send back to fix</span><span class="cau">Reject the work</span>
+<div class="coach" style="left:0;top:58px"><b>This adds it to the app</b>The change is merged and goes to the test server. Nothing reaches users until someone approves the release.<div class="row"><span>1 of 3 · Approve</span><span>Next →</span></div></div></div></div></div></div><div class="hp"><div class="hh"><h3>Help</h3><span class="x">${ic('x')}</span></div>
+<div class="hs">${ic('srch')}What do you need help with?<kbd>?</kbd></div>
+<div class="ht"><div class="on">Questions</div><div>How it works</div><div>Words</div></div>
+<div class="hb"><div class="lbl">On this page: a final approval</div>
+<div class="op"><b>What am I deciding here?${ic('down')}</b><p>Whether the finished work goes into the app. The AI built it and the checks passed; you are the person who says yes or no. If you approve, it goes to the test server first.</p><span class="sm">${ic('eye')}Show me the three choices</span></div>
+<div class="op"><b>What if I'm not sure?${ic('chev')}</b></div>
+<div class="op"><b>What happens after I approve?${ic('chev')}</b></div>
+<div class="lbl" style="margin-top:18px">Often asked</div>
+<div class="qa">How do I ask for a change?${ic('chev')}</div>
+<div class="qa">Why is my request paused?${ic('chev')}</div>
+<div class="qa">How do I undo a release?${ic('chev')}</div>
+<div class="qa">What does the AI cost, and who stops it?${ic('chev')}</div>
+<div class="qa">Who can decide what?${ic('chev')}</div>
+</div><div class="hf"><span>Press ? on any page to open Help</span><span>Still stuck? Ask your Admin</span></div></div></div></div><div class="note"><b>1</b> Help knows the page you're on and starts with its questions ("On this page"), then the questions people ask most. <b>2</b> Show me highlights the real control on the page with a short coach note, step by step, and Esc closes it. <b>3</b> One search for questions, steps and words; press ? anywhere. <b>Additions beyond the PRD:</b> the Questions tab, "On this page", Show me, the ? shortcut and "Still stuck? Ask your Admin". The steps are now eight and the roles Admin, Product Owner, Member. No badges: who does a step is dot plus text.</div><div class="cap">Help · dark · How it works: eight steps, your step in bold</div><div class="f dark"><div class="side"><div class="logo"><svg viewBox="0 0 48 48" width="30" height="30"><path fill="none" stroke="var(--bink)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" d="M38.72,19.24 L38.72,32.5 L24,41 L9.28,32.5 L9.28,15.5 L19.88,9.38"/><circle class="bdot" cx="31.36" cy="11.25" r="4.5" fill="var(--bacc)"/></svg>New Order</div>
+${ni('home','Home')}${ni('dec','Decisions',0,'1 waiting')}${ni('req','Requests')}${ni('proj','Projects')}<div class="gh">Admin</div>${ni('ins','Insights')}${ni('aud','Audit')}${ni('ppl','People and access')}${ni('set','Settings')}<div style="height:10px"></div>${ni('help','Help',1)}
+<div class="me"><span class="av" style="background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)">AK</span><div>Ana Kusuma<small>Admin</small></div></div></div><div class="main"><div class="top"><h1>Decisions</h1><div class="srch">Search pages and tasks</div><span class="circ">${ic('bell')}</span><span class="circ">${ic('sun')}</span><span class="btn">+ New request</span></div>
+<div class="content" style="min-height:900px"><div class="pg2"><div class="card dc"><div class="ey">Final approval · #104 Export invoices to CSV · Billing portal</div><h2>Should this change be added to the app?</h2><div class="lede">You are giving <span class="dl">final approval</span>.</div><div class="skel" style="width:80%"></div><div class="skel" style="width:60%"></div></div></div></div><div class="hp"><div class="hh"><h3>Help</h3><span class="x">${ic('x')}</span></div>
+<div class="hs">${ic('srch')}What do you need help with?<kbd>?</kbd></div>
+<div class="ht"><div>Questions</div><div class="on">How it works</div><div>Words</div></div>
+<div class="hb"><div class="lbl">Every request goes through these steps. The AI does the work; people decide at the three approvals.</div><div class="jr"><div class="js " style="animation-delay:0.000s"><span class="n">1</span><div><b>Request</b><p>Someone describes what they need, in their own words.</p><div class="who2" style="--c:var(--blue)">Anyone in the project</div></div></div><div class="js " style="animation-delay:0.035s"><span class="n">2</span><div><b>Plan</b><p>The AI writes what will be built and how we will know it works. Small changes skip this.</p><div class="who2" style="--c:var(--fg3)">AI</div></div></div><div class="js mine" style="animation-delay:0.070s"><span class="n">3</span><div><b>Plan approval</b><p>The Product Owner checks the plan before any work starts.</p><div class="who2" style="--c:var(--ok)">Product Owner, or you as Admin</div></div></div><div class="js " style="animation-delay:0.105s"><span class="n">4</span><div><b>Build and check</b><p>The AI builds it. Automatic checks and an independent AI review test it.</p><div class="who2" style="--c:var(--fg3)">AI</div></div></div><div class="js mine" style="animation-delay:0.140s"><span class="n">5</span><div><b>Final approval</b><p>An Admin checks the finished work. Nothing goes in without this.</p><div class="who2" style="--c:var(--acc)">You, as Admin</div></div></div><div class="js " style="animation-delay:0.175s"><span class="n">6</span><div><b>Test server</b><p>It runs on a test server so people can try it.</p><div class="who2" style="--c:var(--fg3)">Automatic</div></div></div><div class="js mine" style="animation-delay:0.210s"><span class="n">7</span><div><b>Release approval</b><p>Someone tries it and decides to put it live.</p><div class="who2" style="--c:var(--ok)">Product Owner, or you as Admin</div></div></div><div class="js " style="animation-delay:0.245s"><span class="n">8</span><div><b>Live</b><p>Everyone gets it. If it breaks, it goes back to the old version on its own.</p><div class="who2" style="--c:var(--fg3)">Automatic</div></div></div></div></div><div class="hf"><span>Your steps are in bold</span><span>Press ? on any page</span></div></div></div></div><div class="note"><b>Words tab</b> (not drawn): plain word first, technical name in grey after it, with search. E.g. "Plan approval · G1", "Final approval · G2", "Release approval · G3", "Paused · parked", "Independent review · QA verdict". Search covers questions, steps and words together.</div>`;</script></body></html>

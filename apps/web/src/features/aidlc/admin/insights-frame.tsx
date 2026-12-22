@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useMemo } from "react";
-import { RESULTS_RANGES, type ResultsKind, type ResultsRange } from "@starterkit/shared/aidlc/admin-results";
+import { RESULTS_RANGES, type ResultsRange } from "@starterkit/shared/aidlc/admin-results";
 import { Panel, Progress, Segmented } from "@starterkit/ui/ds";
 import { formatNumber } from "@starterkit/ui/lib/format";
 import { Button } from "@starterkit/ui/ui/button";
@@ -16,8 +16,8 @@ import { useT } from "../i18n/lang";
 
 export type InsightsTab = "results" | "spending";
 const TABS: readonly { tab: InsightsTab; href: string }[] = [{ tab: "results", href: "/aidlc/admin/metrics" }, { tab: "spending", href: "/aidlc/admin/costs" }];
-/** The tab choices that stay when the other tab opens: the same project, range and kind. */
-const SHARED = ["project", "range", "kind"] as const;
+/** The tab choices that stay when the other tab opens: the same project and range. */
+const SHARED = ["project", "range"] as const;
 
 /** This page's address with one filter set, or removed with null; a new choice starts its list on page 1. */
 function withParam(path: string, sp: { toString(): string }, k: string, v: string | null): string {
@@ -27,13 +27,13 @@ function withParam(path: string, sp: { toString(): string }, k: string, v: strin
   return `${path}${next.size ? `?${next}` : ""}`;
 }
 
-/** The Insights tabs' URL state (project, range, kind), its setter, and a tab's address that keeps the same choices. */
+/** The Insights tabs' URL state (project, range), its setter, and a tab's address that keeps the same choices. */
 export function useInsightsUrl() {
   const sp = useSearchParams();
   const router = useRouter();
   const path = usePathname();
   const st = useMemo(() => insightsState(new URLSearchParams(sp.toString())), [sp]);
-  const set = (k: "project" | "range" | "kind", v: string | null) => router.replace(withParam(path, sp, k, v), { scroll: false });
+  const set = (k: "project" | "range", v: string | null) => router.replace(withParam(path, sp, k, v), { scroll: false });
   const tabHref = (href: string) => {
     const keep = new URLSearchParams(SHARED.flatMap((k) => sp.getAll(k).map((v) => [k, v] as [string, string])));
     return `${href}${keep.size ? `?${keep}` : ""}`;
@@ -73,13 +73,12 @@ export function InsightsFailed({ onRetry }: { onRetry: () => void }) {
 }
 
 /**
- * Insights' frame (Q9, Q10, PRD "Area admin"): the page header, the tab's lead line (with the orange practice note), the
- * Results and Spending tabs, and the choices both read: the kind (live and practice never mixed), the project and the
- * range. The busy line shows while new choices load; `capped` says the answer read the latest runs only.
+ * Insights' frame (Q9, Q10, PRD "Area admin"): the page header, the tab's lead line, the Results and Spending tabs, and
+ * the choices both read: the project and the range (live runs only, decision 34). The busy line shows while new choices load; `capped` says the answer read the latest runs only.
  */
-export function InsightsFrame({ tab, url, data, practice, busy, stale, actions, children }: {
-  tab: InsightsTab; url: ReturnType<typeof useInsightsUrl>; practice: boolean; busy: boolean; stale?: ReactNode; actions?: ReactNode; children: ReactNode;
-  data: { kind: ResultsKind; kinds: { live: number; practice: number }; projects: readonly { id: string; name: string }[]; range: ResultsRange; capped: boolean; cap: number };
+export function InsightsFrame({ tab, url, data, busy, stale, actions, children }: {
+  tab: InsightsTab; url: ReturnType<typeof useInsightsUrl>; busy: boolean; stale?: ReactNode; actions?: ReactNode; children: ReactNode;
+  data: { projects: readonly { id: string; name: string }[]; range: ResultsRange; capped: boolean; cap: number };
 }) {
   const t = useT();
   const d = data;
@@ -88,10 +87,7 @@ export function InsightsFrame({ tab, url, data, practice, busy, stale, actions, 
       <PageHeader title={t("admin.insights.title")} actions={actions} />
       {stale}
       <div className="grid gap-4">
-        <p className="m-0 text-body text-fg-2">
-          {t(`admin.${tab}.lead`)}
-          {practice && <> <span data-slot="practice-data" className="text-degraded-ink">{t("admin.practice")}</span></>}
-        </p>
+        <p className="m-0 text-body text-fg-2">{t(`admin.${tab}.lead`)}</p>
         <nav aria-label={t("admin.tabs")} className="flex gap-6 border-b border-line">
           {TABS.map((x) => (
             <Link key={x.tab} href={url.tabHref(x.href)} aria-current={x.tab === tab ? "page" : undefined}
@@ -101,8 +97,6 @@ export function InsightsFrame({ tab, url, data, practice, busy, stale, actions, 
           ))}
         </nav>
         <div className="flex flex-wrap items-center gap-3">
-          <Segmented<ResultsKind> label={t("admin.kind.label")} value={d.kind} onChange={(v) => url.set("kind", v)}
-            options={[{ value: "live", label: t("admin.kind.live"), count: d.kinds.live }, { value: "practice", label: t("admin.kind.practice"), count: d.kinds.practice }]} />
           {d.projects.length > 1 && (
             <Segmented<string> label={t("admin.project.label")} value={url.st.projectId ?? ""} onChange={(v) => url.set("project", v || null)}
               options={[{ value: "", label: t("admin.project.all") }, ...d.projects.map((p) => ({ value: p.id, label: p.name }))]} />

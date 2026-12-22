@@ -15,7 +15,7 @@ import { ageWords, durText } from "./components/dur-text";
 import { MetaItem, MetaRow } from "./components/meta";
 import { useT } from "./i18n/lang";
 import { defaultProject } from "./new-request-model";
-import { cardRole, decisionHref, newRequestBlock, picked } from "./top-bar-model";
+import { cardRole, decisionHref, newRequestBlock, picked, requestRefused } from "./top-bar-model";
 import { useAidlcHomeData } from "./use-aidlc-home";
 import { withFrom } from "@/lib/shared/back-list";
 
@@ -35,7 +35,8 @@ export function useBar() {
 
 /**
  * "+ New request" (PRD 12.4, item 5): the bar's one solid button. It opens the modal on the project the page shows, else
- * the picked one, else the viewer's only one. Only a project's Requester, Product Owner or Admin sends requests to it.
+ * the picked one, else the viewer's only one. A project's Product Owner or Admin sends requests to it, and a Member whose
+ * "Can send requests" is on (PRD 4.3, 1.18; the server's `canRequest`).
  * `fix`: a fix request from a rolled back run (PRD 8.6): its own label and the words to start from,
  * for that run's project only, never another one the viewer happens to have.
  */
@@ -46,7 +47,8 @@ export function NewRequest({ fix }: { fix?: { label: string; project: string | n
   const [open, setOpen] = useState(false);
   const allowed = projects.filter((p) => p.canRequest && (!fix || p.id === fix.project));
   const page = path.match(/^\/aidlc\/projects\/([0-9a-f-]{36})/i)?.[1] ?? null;
-  const block = newRequestBlock(!!q.data && (!fix || fix.project != null), allowed.length);
+  // PRD 4.3 (1.18): a Member without "Can send requests" in the page's project (or the fix's) gets the PRD's reason.
+  const block = newRequestBlock(!!q.data && (!fix || fix.project != null), allowed.length, requestRefused(projects, fix ? fix.project : page));
   const reason = block.reason && t(block.reason);
   return (
     <>
@@ -58,7 +60,7 @@ export function NewRequest({ fix }: { fix?: { label: string; project: string | n
         </BlockedButton>
         {block.line && <span data-slot="blocked-line" aria-hidden="true" className="pointer-events-none absolute top-full right-0 mt-0.5 text-caption whitespace-nowrap text-fg-3 max-xl:hidden">{t(block.line)}</span>}
       </span>
-      {open && <NewRequestDialog projects={allowed.map((p) => ({ id: p.id, spaceId: p.spaceId, name: p.name }))}
+      {open && <NewRequestDialog projects={allowed.map((p) => ({ id: p.id, spaceId: p.spaceId, name: p.name, decidesOwn: p.decidesOwn }))}
         initial={defaultProject(allowed.map((p) => p.id), fix ? fix.project : page, selected)} initialText={fix?.text()} onClose={() => setOpen(false)} />}
     </>
   );

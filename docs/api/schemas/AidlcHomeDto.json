@@ -477,6 +477,9 @@
           "canRequest": {
             "type": "boolean"
           },
+          "decidesOwn": {
+            "type": "boolean"
+          },
           "running": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -697,6 +700,7 @@
           "name",
           "roles",
           "canRequest",
+          "decidesOwn",
           "running",
           "waiting",
           "killed",

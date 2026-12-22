@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AidlcRequestListQuery } from "@starterkit/shared/contracts/aidlc";
 import { AIDLC_REQUEST_SPEC } from "@/lib/shared/queries";
 import { readTable, tableRequest } from "@/lib/shared/table-state";
-import { NOW_HREF, barMode, cardRole, held, killRow, nowCounts, picked, stopLines, type BarProject } from "./top-bar-model";
+import { NOW_HREF, cardRole, held, killRow, nowCounts, picked, stopLines, type BarProject } from "./top-bar-model";
 
 const A = "01a28217-1011-7507-86f1-57993128176c", B = "01a28217-1011-7507-86f1-57993128176d";
 const p = (id: string, o: Partial<BarProject> = {}): BarProject => ({ id, name: id === A ? "Tasks app" : "Invoice portal", roles: [], live: false, kill: null, running: 0, ...o });
@@ -12,14 +12,6 @@ describe("the AI-DLC top bar (PRD 12.4 Bar atas)", () => {
     expect(picked([p(A), p(B)], B)).toBe(B);
     expect(picked([p(A)], B)).toBeNull();
     expect(picked([p(A)], null)).toBeNull();
-  });
-
-  it("mode: one project reads its own; All projects reads Live if any project is live, else Practice (design ruling)", () => {
-    expect(barMode([p(A), p(B, { live: true })], A)).toBe("practice");
-    expect(barMode([p(A), p(B, { live: true })], B)).toBe("live");
-    expect(barMode([p(A), p(B, { live: true })], null)).toBe("live");
-    expect(barMode([p(A), p(B)], null)).toBe("practice");
-    expect(barMode([], null)).toBe("practice");
   });
 
   it("name card: the viewer's highest AI-DLC role across their projects, else none (the account's own roles show then)", () => {
@@ -35,6 +27,22 @@ describe("New request blocked (decision 33 step 3c): the reason as a visible gre
     expect(newRequestBlock(false, 0)).toEqual({ reason: "bar.newLoading", line: null });
     expect(newRequestBlock(true, 0)).toEqual({ reason: "bar.newNoRole", line: "bar.newNoRoleLine" });
     expect(newRequestBlock(true, 2)).toEqual({ reason: null, line: null });
+  });
+  it("a Member whose Can send requests is off (PRD 4.3, 1.18): the PRD's reason, where the page's project or every project refuses", async () => {
+    const { newRequestBlock } = await import("./top-bar-model");
+    expect(newRequestBlock(true, 0, true)).toEqual({ reason: "bar.newNotAllowed", line: "bar.newNotAllowedLine" });
+    expect(newRequestBlock(true, 2, true)).toEqual({ reason: "bar.newNotAllowed", line: "bar.newNotAllowedLine" });
+    expect(newRequestBlock(false, 0, true)).toEqual({ reason: "bar.newLoading", line: null });
+  });
+  it("refused: the project the page shows (or the fix's) when the viewer has it, else every project of theirs refuses", async () => {
+    const { requestRefused } = await import("./top-bar-model");
+    const rows = [{ id: "a", canRequest: false }, { id: "b", canRequest: true }];
+    expect(requestRefused(rows, "a")).toBe(true);
+    expect(requestRefused(rows, "b")).toBe(false);
+    expect(requestRefused(rows, null)).toBe(false);
+    expect(requestRefused(rows, "gone")).toBe(false);
+    expect(requestRefused([{ id: "a", canRequest: false }], null)).toBe(true);
+    expect(requestRefused([], null)).toBe(false);
   });
 });
 

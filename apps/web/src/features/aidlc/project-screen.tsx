@@ -99,7 +99,7 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
     <div className="grid gap-section">
       <PageHeader title={p.name} back={back}
         status={<span className="flex flex-wrap items-center gap-2">
-          <DataSourceLabel source={p.live ? "live" : "simulation"} />
+          <DataSourceLabel source="live" />
           {p.killed && <StatusChip health={statusTone("off")} label={t("kill.title")} />}
         </span>}
         description={<span className="flex flex-wrap items-center gap-x-3 gap-y-1">

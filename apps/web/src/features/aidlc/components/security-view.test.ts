@@ -12,7 +12,7 @@ const ev = (e: Partial<RunEvent> & Pick<RunEvent, "actor" | "kind">): RunEvent =
 const limits = { ci: { used: 0, max: 2 }, rework: { used: 0, max: 2 }, replan: { used: 0, max: 1 } };
 const steps = [{ key: "request", state: "done" }, { key: "plan", state: "done" }, { key: "planApproval", state: "done" }, { key: "build", state: "current" }, { key: "finalApproval", state: "todo" }, { key: "added", state: "todo" }] as const;
 const body = (events: RunEvent[], live = true) =>
-  h(WorkBody, { actor: "Security", events, steps, limits, practice: false, live, now: T + 60_000, summary: false, onSummary: () => {} });
+  h(WorkBody, { actor: "Security", events, steps, limits, live, now: T + 60_000, summary: false, onSummary: () => {} });
 const PATCH = "@@ -12,2 +12,3 @@\n export async function exportMonth(month) {\n+  const invoices = await db.invoices.forMonth(month);\n   return toCsv(invoices);";
 
 const base = () => {

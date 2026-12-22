@@ -6,16 +6,8 @@ import type { Verdict } from "@starterkit/shared/aidlc/run";
 import { cn } from "@starterkit/ui/lib/cn";
 import { DUR, usePrefersReducedMotion } from "@starterkit/ui/motion";
 import { useT } from "../i18n/lang";
-import { qaReview, type QaReview } from "../work-model";
+import { qaReview } from "../work-model";
 
-/** A practice run is never judged: a labelled sample of the view, three goals met. */
-const PRACTICE_REVIEW: QaReview = {
-  verdict: "PASS", note: "", criteria: [
-    { criterion: "Dates show as day/month/year", met: true, evidence: "formatDate(new Date(2026, 11, 18)) is \"18/12/2026\"." },
-    { criterion: "Single-digit days keep a leading zero", met: true, evidence: "formatDate(new Date(2026, 0, 5)) is \"05/01/2026\"." },
-    { criterion: "The list shows the new format", met: true, evidence: "The task list renders \"18/12/2026\" for a task due today." },
-  ],
-};
 const BAND: Record<Verdict, string> = {
   PASS: "bg-healthy-soft text-healthy-ink", FAIL: "bg-down-soft text-down-ink",
   INCONCLUSIVE: "bg-degraded-soft text-degraded-ink", BLOCKED: "bg-degraded-soft text-degraded-ink",
@@ -28,17 +20,15 @@ const BAND: Record<Verdict, string> = {
  *
  * A verdict that arrives while the view is open (pesanan C4 c, PRD 12.11 and 12.12 step 8) turns its goals met or not met
  * one by one, then shows the verdict: the moment QA's result lands, told goal by goal. A verdict already there when the
- * view opened, the practice sample and reduced motion show whole at once: the view never replays a check as if it ran now.
+ * view opened and reduced motion show whole at once: the view never replays a check as if it ran now.
  */
-export function QaColumns({ events, practice }: { events: readonly RunEvent[]; practice: boolean }) {
+export function QaColumns({ events }: { events: readonly RunEvent[] }) {
   const t = useT();
-  const real = useMemo(() => qaReview(events), [events]);
-  const sample = practice && !real;
-  const review = sample ? PRACTICE_REVIEW : real;
+  const review = useMemo(() => qaReview(events), [events]);
   const goals = review?.criteria ?? [];
   const reduced = usePrefersReducedMotion();
   // How many goals show their state: all, unless this verdict came in while the view was open (adjusted during render).
-  const key = real ? JSON.stringify(real) : null;
+  const key = review ? JSON.stringify(review) : null;
   const [arrived, setArrived] = useState(key);
   const [shown, setShown] = useState(Number.POSITIVE_INFINITY);
   if (key !== arrived) { setArrived(key); setShown(key && !reduced ? 0 : Number.POSITIVE_INFINITY); }
@@ -58,7 +48,7 @@ export function QaColumns({ events, practice }: { events: readonly RunEvent[]; p
     <div className="grid min-h-0 grid-cols-[16rem_minmax(0,1fr)] gap-4">
       <aside data-slot="qa-goals" className="grid content-start gap-3 rounded-xl bg-card p-4 shadow-xs ring-1 ring-line">
         <h3 className="flex justify-between gap-2 text-caption text-fg-3">
-          <span>{t("work.qa.goals")}{sample && <span className="ml-2">{t("source.simulation")}</span>}</span>
+          <span>{t("work.qa.goals")}</span>
           {goals.length > 0 && <span className="tabular" aria-live="polite">{t("work.qa.met", { n: met, m: goals.length })}</span>}
         </h3>
         {goals.length === 0
