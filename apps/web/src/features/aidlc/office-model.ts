@@ -6,8 +6,8 @@ import type { Desk, Network } from "./network";
  * network (the same desks the 2D network draws), so the office shows only what the log says (§12.12.8). The scene and the
  * still version both draw this; neither decides anything of its own.
  */
-/** `rest`: no run is active (the sidebar's View in 3D, PRD 0.93): everyone at their desk, idle. */
-export type OfficeStage = "arrival" | "gather" | "planning" | "g1" | "build" | "ci" | "qa" | "verified" | "g2" | "merge" | "done" | "parked" | "rest";
+/** `ended`: the run stopped for good before its release. `rest`: no run is active (the sidebar's View in 3D, PRD 0.93): everyone at their desk, idle. */
+export type OfficeStage = "arrival" | "gather" | "planning" | "g1" | "build" | "ci" | "qa" | "verified" | "g2" | "merge" | "done" | "parked" | "ended" | "rest";
 export type OfficeWho = "owner" | "planner" | "architect" | "designer" | "builder" | "security" | "qa" | "approver";
 /** `console`: the Software Engineer at the rack's console while the checks run; `out`: a person not in the room. */
 export type OfficePlace = "desk" | "table" | "console" | "out";
@@ -19,7 +19,7 @@ export interface OfficeScene {
   chair: "owner" | "approver" | null;
   /** dim: no one gathered; lit: gathered at a run's start or end; turn: a person decides (yellow). */
   table: "dim" | "lit" | "turn";
-  /** The rack's lamp: checks running, passed, or the run sent back by them. */
+  /** The rack's lamp, as the network's gate: checks running, passed (also when a later check sent the work back), or the run sent back by them. */
   ci: "off" | "run" | "pass" | "fail";
   /** The release lamp beside the wall dashboard (v2 mockup): the change is live. */
   live: boolean;
@@ -29,9 +29,9 @@ export interface OfficeScene {
 
 export const OFFICE_WHO: readonly OfficeWho[] = ["owner", "planner", "architect", "designer", "builder", "security", "qa", "approver"];
 const STAGE: Record<StepKey, OfficeStage> = { request: "arrival", triage: "gather", planning: "planning", g1: "g1", building: "build", ci: "ci", qa: "qa", verified: "verified", g2: "g2", merge: "merge",
-  // The office has no room for the deploy steps yet (kontrak G3): the test server and the release approval read as the
-  // release stage, a live run as done.
-  staging: "merge", g3: "merge", live: "done" };
+  // The office has no room for the deploy steps yet (kontrak G3): the test server, the release approval and the
+  // release itself read as the release stage. Once live, every step is done and so is the office.
+  staging: "merge", g3: "merge", live: "merge" };
 /** The stages when everyone on the run sits at the round table (§12.12.3): a run comes in, or a person is needed. */
 const GATHERED: readonly OfficeStage[] = ["gather", "planning", "g1", "verified", "g2", "parked"];
 
@@ -45,11 +45,11 @@ export function officeOf(steps: readonly Step[], network: Network, o: { applying
   const at = steps.find((s) => s.state === "current" || s.state === "stopped");
   const decided = o.applying === "lock" || o.applying === "merge";
   const stage: OfficeStage = o.applying === "merge" && at?.state !== "stopped" ? "merge"
-    : !at ? (steps.every((s) => s.state === "done" || s.state === "skipped") ? "done" : "arrival") : at.state === "stopped" ? "parked" : STAGE[at.key];
+    : !at ? (steps.every((s) => s.state === "done" || s.state === "skipped") ? "done" : "arrival") : at.state === "stopped" ? (network.ended ? "ended" : "parked") : STAGE[at.key];
   const light = steps.find((s) => s.key === "planning")?.state === "skipped";
   const gathered = GATHERED.includes(stage);
   const waiting = (id: string) => desk(id)?.state === "waiting";
-  const chair: OfficeScene["chair"] = decided ? null : stage === "g1" ? "owner" : stage === "g2" ? "approver"
+  const chair: OfficeScene["chair"] = decided || network.ended ? null : stage === "g1" ? "owner" : stage === "g2" ? "approver"
     : stage === "parked" ? (waiting("approver") ? "approver" : "owner") : waiting("owner") ? "owner" : waiting("approver") ? "approver" : null;
 
   const who = {} as OfficeScene["who"];
@@ -67,8 +67,8 @@ export function officeOf(steps: readonly Step[], network: Network, o: { applying
     who[id] = { place: "desk", doing: working ? "work" : d?.state === "asking" ? "wait" : "idle" };
   }
 
-  const ciStep = steps.find((s) => s.key === "ci")?.state;
-  const ci: OfficeScene["ci"] = stage === "ci" ? "run" : desk("ci")?.sentBack && !desk("ci")!.sentBack!.by ? "fail" : ciStep === "done" ? "pass" : "off";
+  const gate = desk("ci");
+  const ci: OfficeScene["ci"] = stage === "ci" ? "run" : gate?.sentBack && !gate.sentBack.by ? "fail" : gate?.state === "done" ? "pass" : "off";
   return { stage, light, who, chair, table: chair ? "turn" : gathered ? "lit" : "dim", ci, live: stage === "done", builderLabel: o.builderLabel ?? null };
 }
 

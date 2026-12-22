@@ -65,10 +65,11 @@ function Disc({ desk, still }: { desk: Desk; still: boolean }) {
   const work = desk.kind === "agent" && desk.state === "working", ring = RING[desk.state];
   return (
     <span className="relative grid size-full place-items-center">
+      {/* What glows around the circle takes no pointer: a line is pressed right up to where it ends. */}
       {work && <>
-        <span className="absolute -inset-4.5 rounded-full bg-progress-mark/10 motion-safe:animate-pulse" />
-        <span className="absolute -inset-2 rounded-full border-3 border-progress-soft" />
-        <span data-slot="net-spin" className="absolute -inset-2 rounded-full border-3 border-transparent border-t-progress-mark border-r-progress-mark motion-safe:animate-spin" />
+        <span className="pointer-events-none absolute -inset-4.5 rounded-full bg-progress-mark/10 motion-safe:animate-pulse" />
+        <span className="pointer-events-none absolute -inset-2 rounded-full border-3 border-progress-soft" />
+        <span data-slot="net-spin" className="pointer-events-none absolute -inset-2 rounded-full border-3 border-transparent border-t-progress-mark border-r-progress-mark motion-safe:animate-spin" />
       </>}
       {!work && ring && <span className={cn("absolute -inset-1.5 rounded-full border-2", ring, desk.state === "waiting" && !still && "motion-safe:animate-pulse")} />}
       <span className={cn("grid size-full place-items-center rounded-full transition-transform duration-(--dur-fast) group-hover:scale-105",
@@ -97,8 +98,7 @@ function DeskButton({ desk, person, place, width, selected, still, onSelect }: {
       style={{ left: place.x - width / 2, top: place.y - r, width }}
       className="group pointer-events-none absolute z-10 grid justify-items-center gap-2.5 rounded-lg px-0.5 text-center outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-4 focus-visible:outline-primary">
       <span aria-hidden="true" className="pointer-events-auto block cursor-pointer" style={{ width: r * 2, height: r * 2 }}><Disc desk={desk} still={still} /></span>
-      {/* A line may pass behind the words of someone off the run (linePath): their words keep the card behind them. */}
-      <span aria-hidden="true" className={cn("pointer-events-auto grid min-w-0 cursor-pointer justify-items-center gap-0.5", quiet(desk) && "bg-card")}>
+      <span aria-hidden="true" className="pointer-events-auto grid min-w-0 cursor-pointer justify-items-center gap-0.5">
         <span className={cn("text-body-sm font-semibold text-balance [overflow-wrap:anywhere]", selected ? "text-progress-ink" : quiet(desk) ? "text-fg-3" : "text-fg")}>{person ?? deskRole(t, desk)}</span>
         {person && <span className="text-caption text-fg-3">{deskRole(t, desk)}</span>}
         {status}

@@ -3,7 +3,7 @@ import { toEvents, type RunEvent } from "@starterkit/shared/aidlc/events";
 import { runEnded } from "./detail-model";
 import type { T } from "./i18n";
 import { roleRail, type RailRole, type RailState } from "./role-rail";
-import { placed, recordedAt, TOOK_OVER } from "./run-place";
+import { stood, TOOK_OVER } from "./run-place";
 
 /**
  * The network view's model (PRD §12.10.1, decision 22, v3): Product Owner; System Analyst, Solution Architect; UI/UX
@@ -44,6 +44,8 @@ export interface Network {
   still?: true;
   /** Ended: nothing more will be handed over. */
   ended?: true;
+  /** The plan at work is a new one after the checks, which the System Analyst gave straight to the Software Engineer. */
+  replanned?: true;
 }
 export type EdgeState = "done" | "active" | "todo";
 export interface Edge {
@@ -106,6 +108,8 @@ export interface NetworkOptions {
   /** The desks that ran before, from the log (`ranBefore`); omitted, the counters say so for the build and its checks. */
   ran?: ReadonlySet<string>;
   ended?: boolean;
+  /** The latest plan is a new one after the checks (`replanned`, from the log). */
+  replanned?: boolean;
 }
 export function networkOf(steps: readonly Step[], limits: Limits, o: NetworkOptions = {}): Network {
   const byKey = new Map(steps.map((s) => [s.key, s]));
@@ -148,7 +152,7 @@ export function networkOf(steps: readonly Step[], limits: Limits, o: NetworkOpti
     }
   }
   const still = steps.some((s) => s.state === "stopped");
-  return { columns, ...(back ? { back } : {}), ...(still || o.ended ? { still: true } : {}), ...(o.ended ? { ended: true } : {}) };
+  return { columns, ...(back ? { back } : {}), ...(still || o.ended ? { still: true } : {}), ...(o.ended ? { ended: true } : {}), ...(o.replanned ? { replanned: true } : {}) };
 }
 
 /**
@@ -157,7 +161,8 @@ export function networkOf(steps: readonly Step[], limits: Limits, o: NetworkOpti
  * (or waited on) is active; one the work is beyond is done, and so is the one into a stopped or asking desk: nothing moves
  * while a run is parked; anything else is not yet. Sent back, the line between the Software Engineer and the gate, and the
  * one from the gate to the check that sent it back, run back instead, and nothing else moves; nor does anything when a
- * person asked for the fix, which no line carries.
+ * person asked for the fix, which no line carries. A new plan after the checks passes the Solution Architect and the UI/UX
+ * Designer by: their lines were used in an earlier round, and only one straight from the System Analyst carries it.
  */
 export function edgesOf(n: Network): Edge[] {
   const assigned = n.columns.map((c) => c.filter((d) => d.state !== "unassigned" && d.state !== "skipped")).filter((c) => c.length > 0);
@@ -166,6 +171,7 @@ export function edgesOf(n: Network): Edge[] {
   const edge = (a: Desk, b: Desk): Edge => {
     const e = { from: a.id, to: b.id };
     if (n.back && n.back !== "person" && ((a.id === "builder" && b.id === "ci") || (a.id === "ci" && b.id === n.back))) return { ...e, state: "active", back: true };
+    if (n.replanned && b.state !== "todo" && (b.id === "designer" || (b.id === "builder" && a.id !== "planner"))) return { ...e, state: "done", again: true };
     if (MOVING.includes(b.state) && given(a) && !n.still && !n.back) return { ...e, state: "active" };
     if (b.state === "done" || (NOW.includes(b.state) && given(a) && !b.ahead)) return { ...e, state: "done" };
     return { ...e, state: "todo", ...(b.again || (b.sentBack && !b.sentBack.by) ? { again: true as const } : n.ended ? { over: true as const } : {}) };
@@ -187,11 +193,11 @@ export const ranBefore = (log: readonly RunEvent[]): ReadonlySet<string> => new 
  * came back or ran before. `recorded`: only a log to read, nothing moves on it.
  */
 export function networkOfRun(run: RunState, o: { tasks?: { done: number; total: number } | null; mine?: boolean; recorded?: boolean } = {}): Network {
-  const r = placed(o.recorded ? recordedAt(run) : run), log = toEvents(r);
+  const r = stood(run, o.recorded), log = toEvents(r);
   // A decision being applied is taken, unless the run parked meanwhile. The Admin's seat is the final approval's desk.
   const waits = r.applying && r.stage !== "parked" ? null : waitingOn(r);
   return networkOf(steps(r), limits(r), {
-    decides: waits === "Admin" ? "Approver" : waits, mine: o.mine, rail: roleRail(r, o.tasks ?? null), sentBackBy: sentBackBy(log), ran: ranBefore(log), ended: runEnded(r.stage),
+    decides: waits === "Admin" ? "Approver" : waits, mine: o.mine, rail: roleRail(r, o.tasks ?? null), sentBackBy: sentBackBy(log), ran: ranBefore(log), ended: runEnded(r.stage), replanned: replanned(log),
   });
 }
 
@@ -210,6 +216,10 @@ export function sentBackBy(log: readonly RunEvent[]): Check | "person" | null {
   }
   return null;
 }
+
+/** Whether the plan at work is the System Analyst's new one after the checks (run.ts "Replan ready"), which skips a review. */
+export const replanned = (log: readonly RunEvent[]): boolean =>
+  log.findLast((e) => /^(Replan |Manual replan$|G1: changes requested|(Rerouted|Moved) to the full path|Goal Baseline, spec)/.test(e.title))?.title === "Replan ready";
 
 /** What a line carried (PRD §12.10.2 "Klik garis"): the artifacts, their versions (sha256) and when, as the log has them. */
 export interface Handed {
@@ -258,15 +268,15 @@ export function handedOn(e: Edge, log: readonly RunEvent[]): Handed | null {
   if (e.from === "qa") return plain("evidence", last((x) => x.title === "Verified PR: waiting for G2"), "QA");
   const own = last((x) => x.handoff?.from === role(e.from));
   // A new plan after the checks goes straight from the System Analyst to the Software Engineer.
-  const replan = e.to === "builder" ? last((x) => x.handoff?.from === "Planner" && x.handoff.to === "Builder") : null;
+  const replan = e.to === "builder" && !e.again ? last((x) => x.handoff?.from === "Planner" && x.handoff.to === "Builder") : null;
   return replan && replan.seq > (own?.seq ?? 0) ? files((h) => h.from === "Planner" && h.to === "Builder") : files((h) => h.from === role(e.from));
 }
 /**
- * What is true of something the log has on a line this round has not reached: the request went out when the run began, the
+ * What is true of something the log has on a line this round has not reached, or has passed by: the request went out when the run began, the
  * files went to someone else first, or, only when the log shows they were given to this very desk before, an earlier round.
  */
 export function lineNote(e: Edge, h: Handed): "sent" | "elsewhere" | "earlier" | null {
-  if (e.state !== "todo") return null;
+  if (e.state !== "todo" && !e.again) return null;
   return h.what === "request" ? "sent" : h.to && h.to !== ROLE_OF[e.to] ? "elsewhere" : "earlier";
 }
 

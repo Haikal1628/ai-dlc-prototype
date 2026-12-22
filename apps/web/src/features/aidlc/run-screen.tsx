@@ -35,7 +35,7 @@ import { useBack } from "./use-back";
 import { titleWords, type Gate } from "./localize";
 import { recentByDesk } from "./network";
 import { networkOfRun } from "./network";
-import { placed } from "./run-place";
+import { stood } from "./run-place";
 import { workTasks } from "./work-model";
 import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
@@ -215,8 +215,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   // Request detail v2 (PRD 0.76): the KPI strip, the Stepper's nine lay steps and the Activity lines, from the log.
   const log = (events ?? []).map((x) => x.event as unknown as RunEvent);
   // The network's six agents (PRD 12.10.1): read from the run itself, and each desk's latest events in the viewer's words.
-  const tasks = workTasks(log);
-  const network = networkOfRun(run, { tasks: tasks ? { done: tasks.done, total: tasks.items.length } : null, mine, recorded: d.source === "recorded" });
+  const tasks = workTasks(log), recorded = d.source === "recorded";
+  const network = networkOfRun(run, { tasks: tasks ? { done: tasks.done, total: tasks.items.length } : null, mine, recorded });
   const recent = Object.fromEntries(Object.entries(recentByDesk(log, (e) => titleWords(t, e.title).text)).map(([k, v]) => [k, { recent: v }]));
   const names = (p: string) => d.people?.[p] ?? (p === d.requester ? d.requesterName ?? undefined : undefined);
   // The two people the network draws, from the log: who sent the request, and who gave the final approval once it is given.
@@ -261,7 +261,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               label={t("cost.overCapText", { spent: usdText(spent), cap: usdText(capUsd) })}>{t("cost.overCap", { cap: usdText(capUsd) })}</MetaItem>}
           </MetaRow>
         )} />
-      {events && <RunKpis k={kpis(run, log, clockNow)} capUsd={capUsd} />}
+      {events && <RunKpis k={kpis(run, log, clockNow, recorded)} capUsd={capUsd} />}
       {/* Q5: kept data after a failed refresh says from when, with Refresh now (PRD 12.4, catalog of states). */}
       {q.error && <StaleNotice q={q} />}
       {!gate && <RoomLine rooms={roomLeft(limits(run))} />}
@@ -340,10 +340,10 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {tab === "files" && <FilesTab space={space} id={id} run={run} name={names} />}
       {tab === "flow" && <Panel title={t("run.flow")} legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>
         <RunFlow title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
-          steps={steps(placed(run))} limits={limits(run)} network={network} details={recent} people={people} log={log} logState={logState} onRetryLog={eventsQ.refetch} cost={{ spentUsd: spent, capUsd }}
+          steps={steps(stood(run, recorded))} limits={limits(run)} network={network} details={recent} people={people} log={log} logState={logState} onRetryLog={eventsQ.refetch} cost={{ spentUsd: spent, capUsd }}
           applying={run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null} heading={false}
           builderLabel={builderFields(run).map((f) => t(`plan.field.${f}`)).join(" · ") || null} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
-          stepper={events ? <FlowStepper rows={flowRows(run, log, names, clockNow)} now={now} onSeeWork={openWork} /> : undefined} />
+          stepper={events ? <FlowStepper rows={flowRows(run, log, names, clockNow, recorded)} now={now} onSeeWork={openWork} /> : undefined} />
       </Panel>}
       {tab === "activity" && <section id="activity" className="scroll-mt-24">
         <Panel title={t("run.activity")} actions={(

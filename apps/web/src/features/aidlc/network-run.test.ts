@@ -9,7 +9,8 @@ import { deskName, deskStateText, deskStatus, edgeId, edgesOf, handedOn, lineNam
 import { linePath, pathOf, placesOf, SIZE } from "./network-shape";
 import { roleRail } from "./role-rail";
 import { officeOf } from "./office-model";
-import { placed } from "./run-place";
+import { placed, stood } from "./run-place";
+import { flowRows, kpis } from "./detail-model";
 import { steps } from "@starterkit/shared/aidlc/run";
 import { getT } from "./i18n";
 
@@ -225,7 +226,26 @@ describe("8. planning and replanning", () => {
   it("a new plan goes straight to the Software Engineer: that is what the line into it shows", () => {
     const r = planReady(qaFail(atQa(green(atCi(qaFail(atQa(green(atCi(qaFail())))))))), 12, M);
     const log = handoffs(r, [[/^Screen design ready/, "Designer", "Builder", "design.md"], [/^Replan ready/, "Planner", "Builder", "tasks.md"]]);
-    expect(handedOn(line(networkOfRun(r), "designer>builder"), log)).toMatchObject({ from: "Planner", files: [{ path: "tasks.md" }] });
+    // Neither the Solution Architect nor the UI/UX Designer handed anything over in this round: their lines say so.
+    const n = networkOfRun(r);
+    expect(moving(n)).toEqual([]);
+    for (const id of ["planner>designer", "architect>designer", "designer>builder"]) expect(lineName(t, line(n, id))).toMatch(/, handed over in an earlier round$/);
+    const plan = line(n, "planner>designer"), made = line(n, "designer>builder");
+    expect(handedOn(plan, log)).toMatchObject({ from: "Planner", to: "Builder", files: [{ path: "tasks.md" }] });
+    expect(lineNote(plan, handedOn(plan, log)!)).toBe("elsewhere");
+    expect(handedOn(made, log)).toMatchObject({ from: "Designer", files: [{ path: "design.md" }] });
+    expect(lineNote(made, handedOn(made, log)!)).toBe("earlier");
+  });
+  it("without a UI/UX Designer the new plan's own line moves, the Solution Architect's does not", () => {
+    const start = () => locked(decideG1(reviewReady(planReady(rosterUpdate(full(), "Designer", false, 3), 3, M), 4, M), PO, "approve", "", 5)!);
+    expect(moving(networkOfRun(start()))).toEqual(["planner>builder", "architect>builder"]);
+    let spent = start();
+    for (let i = 0; i < 3; i++) spent = qaFail(atQa(green(atCi(spent))));
+    const n = networkOfRun(planReady(spent, 12, M));
+    expect(moving(n)).toEqual(["planner>builder"]);
+    expect(lineName(t, line(n, "architect>builder"))).toBe("Solution Architect to Software Engineer, handed over in an earlier round");
+    // A plan asked again from the start goes through the Solution Architect again.
+    expect(moving(networkOfRun(decideG1(atG1(), PO, "change", "Shorter", 5)!))).toEqual(["owner>planner"]);
   });
 });
 
@@ -239,9 +259,82 @@ describe("9. the light path", () => {
   });
   it("its line rises over the empty circle it would otherwise cross; a line that meets none is drawn as before", () => {
     const n = networkOfRun(light()), p = placesOf(n, SIZE), step = SIZE.w / 7, over = pathOf(n, p, { from: "owner", to: "builder" }, step);
-    const designer = p.get("designer")!;
-    expect(over).toContain(` ${designer.x} ${designer.y - designer.r - 8} C `);
+    // Above the System Analyst's circle, so neither its words nor the empty circles are on its way.
+    const planner = p.get("planner")!, designer = p.get("designer")!, top = planner.y - planner.r - 8;
+    expect(over).toContain(` ${top} L ${designer.x} ${top} C `);
     expect(pathOf(n, p, { from: "builder", to: "ci" }, step)).toBe(linePath(p.get("builder")!, p.get("ci")!, step));
+  });
+});
+
+describe("the stepper, the numbers above it and the network stand at the same step", () => {
+  const Q = { text: "Which date?", options: ["Sent", "Paid"], blocking: true };
+  const stop = (r: RunState) => systemStop(r, "killSwitch", "On.", 20), end = (r: RunState) => kill(r, BOSS, "", 21)!;
+  const recorded = (r: RunState): RunState => ({ ...newRun({ id: 9, title: "x", text: "", requester: "rina", at: 0 }), log: r.log });
+  const at = (run: RunState, rec = false) => {
+    const rows = flowRows(run, toEvents(run), () => undefined, 99, rec), k = kpis(run, toEvents(run), 99, rec);
+    expect(rows.filter((r) => r.state === "done")).toHaveLength(k.done);
+    return [rows.find((r) => r.state === "stopped" || r.state === "current")?.key, k.done, k.ended];
+  };
+  it("parked on a question, killed during one, killed while parked, and a recorded run stored at intake", () => {
+    expect(at(gateTimeout(gateTimeout(askQuestion(building(), "Builder", Q, 8), 9), 10))).toEqual(["build", 4, false]);
+    expect(at(end(askQuestion(building(), "Builder", Q, 8)))).toEqual(["build", 4, true]);
+    expect(at(end(stop(atQa())))).toEqual(["qa", 6, true]);
+    expect(at(recorded(atQa()), true)).toEqual(["qa", 6, true]);
+    expect(at(recorded(light()), true)).toEqual(["build", 2, true]);
+  });
+  it("a recorded run took as long as its log says, and does not go on counting", () => {
+    expect(kpis(recorded(atQa()), toEvents(atQa()), 9_999, true).ms).toBe(10);
+  });
+});
+
+describe("resumed by a person, then stopped again: where the log proves it went on", () => {
+  const stop = (r: RunState) => systemStop(r, "killSwitch", "On.", 40), end = (r: RunState) => kill(r, BOSS, "", 41)!;
+  const resume = (r: RunState) => decideParked(r, r.parkCause === "killSwitch" ? BOSS : ADMIN, "resume", "", 30)!;
+  const G1 = (r: RunState) => gateTimeout(gateTimeout(r, 20), 21);
+  it("every way back: the network of the run killed while parked again is the one of the run before it", () => {
+    let limit = qaFail(); for (let i = 0; i < 2; i++) limit = qaFail(atQa(green(atCi(limit))));
+    limit = qaFail(atQa(green(atCi(planReady(limit, 12, M)))));
+    const ci = ciResult(atCi(ciResult(atCi(), false, 9, 1)), false, 10, 1);
+    const cases: [RunState, string][] = [[limit, "building"], [ci, "building"], [qaResult(atQa(), "BLOCKED", 11, M, undefined, "technical"), "building"],
+      [qaResult(atQa(), "INCONCLUSIVE", 11, M), "qa"], [G1(verified()), "verified"], [stop(building()), "building"], [stop(full()), "planning"], [stop(atQa()), "qa"]];
+    for (const [parked, stage] of cases) {
+      expect([parked.stage, parked.parkCause]).toEqual(["parked", parked.parkCause]);
+      const on = resume(parked);
+      expect([parked.parkCause, on.stage]).toEqual([parked.parkCause, stage]);
+      expect([parked.parkCause, stood(end(stop(on))).from]).toEqual([parked.parkCause, stage]);
+      expect([parked.parkCause, states(networkOfRun(end(on)))]).toEqual([parked.parkCause, states(networkOfRun(end(stop(on))))]);
+    }
+    const g1 = decideParked(G1(atG1()), PO, "resume", "", 30)!;
+    expect(stood(end(stop(g1))).from).toBe("g1");
+  });
+  it("a resume whose park is not in the log keeps the last step the log does prove", () => {
+    const on = resume(ciResult(atCi(ciResult(atCi(), false, 9, 1)), false, 10, 1));
+    const bare = { ...on, log: on.log.map(({ card: _card, ...e }) => e) };
+    expect(stood(end(stop(bare))).from).toBe("ci");
+  });
+});
+
+describe("the office says what the network says", () => {
+  const office = (r: RunState) => officeOf(steps(placed(r)), networkOfRun(r));
+  it("2. an ended run waits on no one: killed, rejected, closed, rolled back, a recorded one that never finished", () => {
+    const back = effectApplied(decideRollback(live(), PO, "Wrong total", 18)!, { kind: "rollback", sha: "d".repeat(40) }, 19);
+    const closed = decideParked(systemStop(building(), "killSwitch", "On.", 20), BOSS, "close", "", 21)!;
+    for (const r of [kill(building(), BOSS, "", 20)!, kill(atG1(), BOSS, "", 20)!, decideG1(atG1(), PO, "reject", "No", 5)!, decideG2(verified(), ADMIN, "reject", "No", 12)!, closed, back]) {
+      const s = office(r);
+      expect([r.stage, s.stage, s.chair, s.table, s.live]).toEqual([r.stage, "ended", null, "dim", false]);
+      expect(Object.values(s.who).filter((w) => w.doing !== "idle" || w.place === "table")).toEqual([]);
+    }
+    const rec = stood(verified(), true);
+    expect(officeOf(steps(rec), networkOfRun(verified(), { recorded: true }))).toMatchObject({ stage: "ended", chair: null });
+    expect(office(systemStop(building(), "killSwitch", "On.", 20)).chair).toBe("approver");
+  });
+  it("6. the rack's lamp is the gate's: passed while a later check's finding is fixed, failed only when the checks failed", () => {
+    const sec = securityResult(green(), { ...SEV, High: 1 }, 10, M);
+    expect([office(qaFail()).ci, office(sec).ci, office(ciResult(atCi(), false, 9, 1)).ci, office(atCi()).ci, office(building()).ci, office(atQa()).ci]).toEqual(["pass", "pass", "fail", "run", "off", "pass"]);
+  });
+  it("8. releasing is not live yet; live is", () => {
+    expect(office(releasing())).toMatchObject({ stage: "merge", live: false });
+    expect(office(live())).toMatchObject({ stage: "done", live: true });
   });
 });
 

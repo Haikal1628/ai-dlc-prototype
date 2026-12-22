@@ -36,14 +36,20 @@ export function linePath(a: Place, b: Place, step: number): string {
   return over ? `M ${n1(a.x + a.r)} ${n1(a.y)} L ${n1(s.x)} ${n1(s.y)} ${curve}` : `M ${n1(x1)} ${n1(y1)} ${curve}`;
 }
 
+/** Room kept for the words under a circle: a name and a state of two lines each, and the gap above them. */
+const WORDS = 84;
 /**
- * A line's path in the drawing. One that passes a circle at its own height (the light path, Product Owner straight to
- * Software Engineer past an empty UI/UX Designer) rises just over it, so no line seems to go through someone off the run.
+ * A line's path in the drawing. One that would run through someone it passes, their circle or the words under it (the
+ * light path, Product Owner straight to Software Engineer), rises over all of them first: no line seems to go through
+ * someone off the run, and the whole line can be read and pressed.
  */
 export function pathOf(n: Network, places: ReadonlyMap<string, Place>, e: Pick<Edge, "from" | "to">, step: number): string {
   const a = places.get(e.from)!, b = places.get(e.to)!;
-  const met = n.columns.flat().map((d) => places.get(d.id)!).find((p) => p.x > a.x + step / 2 && p.x < b.x - step / 2 && Math.abs(p.y - a.y) < p.r && Math.abs(p.y - b.y) < p.r);
-  if (!met) return linePath(a, b, step);
-  const top = n1(met.y - met.r - 8), l = n1(met.x - step * 0.6), half = n1(step * 0.3), r = n1(b.x - b.r), m = n1((met.x + r) / 2);
-  return `M ${n1(a.x + a.r)} ${n1(a.y)} L ${l} ${n1(a.y)} C ${n1(l + half)} ${n1(a.y)} ${n1(met.x - half)} ${top} ${n1(met.x)} ${top} C ${m} ${top} ${m} ${n1(b.y)} ${r} ${n1(b.y)}`;
+  const passed = n.columns.map((c) => c.map((d) => places.get(d.id)!)).filter((c) => c.length > 0 && c[0]!.x > a.x + step / 2 && c[0]!.x < b.x - step / 2);
+  const met = passed.flat().filter((p) => a.y > p.y - p.r && a.y < p.y + p.r + WORDS);
+  if (!met.length) return linePath(a, b, step);
+  // Up between the first two columns, level over everyone met, then down into the circle it goes to.
+  const top = n1(Math.min(...met.map((p) => p.y - p.r)) - 8), s = n1(a.x + a.r), l = n1(passed[0]![0]!.x - step / 4), x = n1(passed.at(-1)![0]!.x), r = n1(b.x - b.r);
+  const up = n1((s + l) / 2), down = n1((x + r) / 2);
+  return `M ${s} ${n1(a.y)} C ${up} ${n1(a.y)} ${up} ${top} ${l} ${top} L ${x} ${top} C ${down} ${top} ${down} ${n1(b.y)} ${r} ${n1(b.y)}`;
 }
