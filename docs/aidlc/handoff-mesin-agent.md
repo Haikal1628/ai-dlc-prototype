@@ -57,13 +57,14 @@ Dikerjakan Haikal (dengan Claude Code) pada 21 Desember 2026 di cabang `feat/g3-
 | D1, D2 selain SEC-08 | Belum dibangun, menunggu izin Alvien | | |
 
 Belum dicoba dengan Claude sungguhan, khusus pesanan ini: (1) A4 mengenali batas biaya dari `subtype: "error_max_budget_usd"`
-pada jawaban CLI, yang baru diuji dengan jawaban tiruan; (2) A1 membuat `real-cli.ts` memakai Opus 5.5 secara bawaan, jadi
-satu run nyata lebih mahal daripada saat bawaannya Sonnet; (3) prompt System Analyst yang baru (A6).
+pada jawaban CLI, yang baru diuji dengan jawaban tiruan. Opus 5.5 sebagai bawaan (A1) dan prompt System Analyst yang baru (A6)
+sudah dipakai di dua run nyata pada 22 Des 2026 (PRD bagian 18.7).
 
-## Belum pernah dicoba dengan Claude sungguhan
+## Yang sudah dan belum dicoba dengan Claude sungguhan
 
-Semua butir di atas sejauh ini hanya diuji dengan agent tiruan (`apps/engine/test/`, tanpa jaringan). Uji nyata memakan
-kuota, jadi setiap batch butuh izin pemilik lebih dulu (PRD keputusan 13 butir 4).
+Alur G1 sampai G3 lewat terminal sudah dijalankan dua kali dengan Claude pada 22 Des 2026, keduanya sampai Live (PRD bagian
+18.7). Butir lain di atas, run lewat layar web, rollback, dan aturan anti-slop (PRD bagian 4.5.5) baru diuji dengan agent tiruan
+(`apps/engine/test/`, tanpa jaringan). Uji nyata memakan kuota, jadi setiap batch butuh izin pemilik lebih dulu (PRD keputusan 13 butir 4).
 
 ## Temuan dari uji yang perlu diketahui
 
