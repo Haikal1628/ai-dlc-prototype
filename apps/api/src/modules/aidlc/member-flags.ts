@@ -1,8 +1,8 @@
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, ilike, ne, sql } from "drizzle-orm";
 import type { InTx } from "../../kernel/db";
 import type { AidlcMemberPermissionsBody, AidlcMemberPermissionsDto, AidlcMemberPermissionsListQuery } from "@starterkit/shared/contracts/aidlc";
 import { ApiError, notFound } from "../../kernel/errors";
-import { one, pageQuery, sortSql } from "../../kernel/pagination";
+import { likeEscape, one, pageQuery, sortSql } from "../../kernel/pagination";
 import { recordActivity } from "../audit";
 import type { Ctx } from "../auth";
 import { spaceMembers, withSpace } from "../spaces";
@@ -24,7 +24,8 @@ const members = (spaceId: string) => and(eq(spaceMembers.spaceId, spaceId), eq(s
 /** The space's Members with their two permissions, for the Members tab (every project member reads them). */
 export function memberPermissionsPage(ctx: Ctx, q: AidlcMemberPermissionsListQuery) {
   return inSpace(ctx, async (tx) => {
-    const where = members(ctx.space!.id);
+    const like = q.q?.trim() ? `%${likeEscape(q.q.trim())}%` : null;
+    const where = and(members(ctx.space!.id), like ? ilike(users.name, like) : undefined);
     return pageQuery({
       rows: tx.select(cols).from(spaceMembers).innerJoin(users, eq(users.id, spaceMembers.userId))
         .leftJoin(fl, and(eq(fl.spaceId, spaceMembers.spaceId), eq(fl.userId, spaceMembers.userId))).where(where).$dynamic(),

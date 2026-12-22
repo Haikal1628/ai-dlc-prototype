@@ -70,6 +70,13 @@ describe("a Member's two permissions (Q17)", () => {
     expect((await call("GET", `${f.base}/member-permissions`, { token: f.token.mira })).status).toBe(403);
   });
 
+  it("q searches the name, case ignored, with % and _ matched literally", async () => {
+    const names = async (q: string) => (await json(await call("GET", `${f.base}/member-permissions?q=${encodeURIComponent(q)}`, { token: f.token.dimas }))).items.map((x: { name: string }) => x.name);
+    expect(await names("ri")).toEqual(["Rina"]);
+    expect(await names("E")).toEqual(["Eko", "Reza"]);
+    expect(await names("%")).toEqual([]);
+  });
+
   it("the rules read them: without canApproveOwn the Product Owner decides the Member's G1; without canRequest no request is sent", async () => {
     await set("owen", f.ids.rina, { canApproveOwn: false });
     const id = await atG1(f.ids.rina);

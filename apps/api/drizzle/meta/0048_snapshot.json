@@ -1,5 +1,5 @@
 {
-  "id": "81195bdf-68b3-42ad-9c93-42b2cab4bf31",
+  "id": "16fe038e-5802-486d-b1d9-b80e17faab6f",
   "prevId": "fca1ad9c-d59b-4d8c-8f80-2ff7707e864a",
   "version": "7",
   "dialect": "postgresql",
@@ -787,30 +787,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "step_turns": {
-          "name": "step_turns",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "step_minutes": {
-          "name": "step_minutes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "step_usd_cents": {
-          "name": "step_usd_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "run_limit_cents": {
-          "name": "run_limit_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "killed_at": {
           "name": "killed_at",
           "type": "timestamp with time zone",
@@ -922,10 +898,6 @@
         "aidlc_projects_agent_roles": {
           "name": "aidlc_projects_agent_roles",
           "value": "\"aidlc_projects\".\"agent_roles\" <@ array['Architect', 'Designer', 'Security']::text[]"
-        },
-        "aidlc_projects_step_limits": {
-          "name": "aidlc_projects_step_limits",
-          "value": "coalesce(\"aidlc_projects\".\"step_turns\", 1) > 0 and coalesce(\"aidlc_projects\".\"step_minutes\", 1) > 0 and coalesce(\"aidlc_projects\".\"step_usd_cents\", 1) > 0 and coalesce(\"aidlc_projects\".\"run_limit_cents\", 1) > 0"
         },
         "aidlc_projects_sla_hours": {
           "name": "aidlc_projects_sla_hours",

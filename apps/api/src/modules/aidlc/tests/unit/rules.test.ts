@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { POLICY } from "@starterkit/shared/aidlc/run";
 import type { Stage } from "@starterkit/shared/aidlc/stages";
-import { AGENT_SLOTS, agentSettings, budgetStop, engineSettings, overUsual, stepLimits, laneOf, slaDue, mayWorkIn, QUEUE_MAX, queueFull, queueFullIn, queuedAtOf, repoPathProblem, slotHolder, type SlotRun, stepNeeds, wakeable, WHOLE_APP } from "../../rules";
+import { AGENT_SLOTS, conditionalAgents, engineSettings, laneOf, slaDue, mayWorkIn, QUEUE_MAX, queueFull, queueFullIn, queuedAtOf, repoPathProblem, slotHolder, type SlotRun, stepNeeds, wakeable, WHOLE_APP } from "../../rules";
 
 describe("repoPathProblem", () => {
   const root = "/home/dev/ai-dlc-prototype";
@@ -35,38 +35,10 @@ describe("engineSettings: the project's triage settings as the engine reads them
   });
 });
 
-describe("agentSettings: a live run's agents and limits from the project (owner, 22 Dec 2026, two layers)", () => {
-  const none = { agentRoles: null, stepTurns: null, stepMinutes: null, stepUsdCents: null, runLimitCents: null };
-  it("nothing set: no conditional agent, the safety $15 / 60 minutes / 120 turns, a $20 hard run limit", () => {
-    expect(agentSettings(none)).toEqual({ roles: [], safety: { turns: 120, minutes: 60, usd: 15 }, runLimitUsd: 20 });
-  });
-  it("the project's agents, its own safety and its own hard limit", () => {
-    expect(agentSettings({ agentRoles: ["Security", "Designer"], stepTurns: 60, stepMinutes: 30, stepUsdCents: 450, runLimitCents: 1000 }))
-      .toEqual({ roles: ["Security", "Designer"], safety: { turns: 60, minutes: 30, usd: 4.5 }, runLimitUsd: 10 });
-  });
-});
-
-describe("budgetStop and stepLimits: the hard run limit", () => {
-  it("goes on while what is left covers the next agent's usual cost; stops when it does not", () => {
-    expect(budgetStop(7, 3, 10)).toBeNull();
-    expect(budgetStop(7.01, 3, 10)).toMatch(/^This run has spent \$7\.01 of its \$10\.00 limit; the \$2\.99 left does not cover its next agent step \(usually up to \$3\.00\)\./);
-    expect(budgetStop(9.2, 0.5, 10)).toBeNull();
-    expect(budgetStop(10.4, 0.5, 10)).toMatch(/the \$0\.00 left/);
-  });
-  it("a step's dollars are the safety, cut to what the run has left", () => {
-    expect(stepLimits({ turns: 120, minutes: 60, usd: 15 }, 0, 20)).toEqual({ turns: 120, minutes: 60, usd: 15 });
-    expect(stepLimits({ turns: 120, minutes: 60, usd: 15 }, 6.505, 10)).toEqual({ turns: 120, minutes: 60, usd: 3.49 });
-  });
-});
-
-describe("overUsual: a step past its role's usual cost or time", () => {
-  const usual = (a: string) => (a === "Builder" ? { usd: 3, minutes: 20 } : a === "QA" ? { usd: 1, minutes: 10 } : null);
-  it("names each step over its cost or its time; other actors and steps within the usual are left out", () => {
-    expect(overUsual([
-      { actor: "Builder", cost: 4.2, ms: 1_000 }, { actor: "QA", cost: 0.5, ms: 11 * 60_000 }, { actor: "Orchestrator", cost: 9 }, { actor: "Builder", cost: 3, ms: 20 * 60_000 },
-    ], usual)).toEqual([
-      { actor: "Builder", kind: "cost", value: 4.2, usual: 3 }, { actor: "QA", kind: "time", value: 11 * 60_000, usual: 10 * 60_000 },
-    ]);
+describe("conditionalAgents: the agents a project's runs may call (owner, 22 Dec 2026)", () => {
+  it("none unless the project names them", () => {
+    expect(conditionalAgents({ agentRoles: null })).toEqual([]);
+    expect(conditionalAgents({ agentRoles: ["Security", "Designer"] })).toEqual(["Security", "Designer"]);
   });
 });
 

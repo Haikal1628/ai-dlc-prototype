@@ -28,7 +28,7 @@ import { fullSpaceAccess, isSpaceArchived, memberships, spaceAccessById, spaceAc
 import { users } from "../users";
 import { aidlcConfig } from "../../kernel/config";
 import { resolveRepo } from "./repos";
-import { agentSettings, engineSettings, laneOf, queuedAtOf, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, WHOLE_APP } from "./rules";
+import { conditionalAgents, engineSettings, laneOf, queuedAtOf, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, WHOLE_APP } from "./rules";
 import { recordDecision } from "./decisions";
 import { delegationsOf } from "./delegations";
 import { aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
@@ -407,7 +407,7 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody) {
     if (queueFullIn(lane, await slotsOf(tx, x.id), waiting)) throw new ApiError("invalid_state", lane === WHOLE_APP ? QUEUE_FULL : QUEUE_FULL_PART);
     const [last] = await tx.select({ n: max(r.number) }).from(r).where(eq(r.projectId, x.id));
     const number = (last?.n ?? 0) + 1;
-    const out = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x), roles: agentSettings(x).roles, ...(area ? { area } : {}) });
+    const out = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x), roles: conditionalAgents(x), ...(area ? { area } : {}) });
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx, source: x.live ? "live" : "simulation" }).create(out.record, out.events);
     const [made] = await tx.select().from(r).where(and(eq(r.projectId, x.id), eq(r.number, number)));
     if (area) await tx.update(r).set({ area }).where(eq(r.id, made!.id));

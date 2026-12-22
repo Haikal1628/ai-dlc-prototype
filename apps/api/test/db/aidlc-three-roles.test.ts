@@ -14,15 +14,22 @@ const BEFORE = (await readdir(DIR)).filter((file) => file.endsWith(".sql") && fi
 const OLD = ["aidlc_requester", "aidlc_owner", "aidlc_approver", "aidlc_admin", "aidlc_observer"];
 let isolated: Awaited<ReturnType<typeof migrationSchema>>;
 
-beforeEach(async () => {
-  isolated = await migrationSchema();
+/** Migrates `db` with these files of drizzle/ only, so the files after the upgrade never run in this test. */
+async function migrateWith(db: SQL, files: readonly string[]) {
   const dir = await mkdtemp(join(tmpdir(), "aidlc-three-roles-"));
   try {
-    await Promise.all(BEFORE.map((file) => copyFile(join(DIR, file), join(dir, file))));
-    await migrate(isolated.db, dir);
+    await Promise.all(files.map((file) => copyFile(join(DIR, file), join(dir, file))));
+    return await migrate(db, dir);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+}
+/** The upgrade alone, on the schema as it stood before it. */
+const upgrade = (db: SQL) => migrateWith(db, [...BEFORE, UPGRADE]);
+
+beforeEach(async () => {
+  isolated = await migrationSchema();
+  await migrateWith(isolated.db, BEFORE);
 });
 afterEach(async () => isolated.close());
 
@@ -69,7 +76,7 @@ async function membership(db: SQL, space: string, u: Record<string, string>) {
 it("maps the five roles onto Product Owner and Member, with the observer's two permissions off and the lent roles moved", async () => {
   const { db } = isolated;
   const { s1, s2, u, awayRina } = await oldWorld(db);
-  expect(await migrate(db)).toEqual([UPGRADE]);
+  expect(await upgrade(db)).toEqual([UPGRADE]);
 
   expect(await membership(db, s1, u)).toEqual(["obi:aidlc_member", "olga:aidlc_member", "olga:aidlc_owner", "owen:aidlc_owner", "pak:aidlc_owner", "rina:aidlc_member"]);
   // Space two had no owner: one of its two app Admins keeps a Product Owner row, not both.
@@ -104,7 +111,7 @@ it("stops without changing anything when another role already has the new role's
   const { s1, u } = await oldWorld(db);
   await db`insert into roles (id, key, name) select k, k::text, 'AI-DLC member' from (select ${id()}::uuid as k) x`;
   const before = await membership(db, s1, u);
-  const failed = await migrate(db).catch((e: Error) => e);
+  const failed = await upgrade(db).catch((e: Error) => e);
   expect(failed).toBeInstanceOf(Error);
   expect(await membership(db, s1, u)).toEqual(before);
 });
@@ -116,5 +123,5 @@ it("stops when an approval workflow names an old role, so no group loses its app
   const chain = { name: "Review", levels: [{ name: "Check", groups: [{ roles: ["space:aidlc_approver"], users: [], need: { kind: "any" } }] }] };
   await db`insert into workflows (id, name) values (${wf}, 'Review')`;
   await db`insert into workflow_versions (id, workflow_id, version, status, spec) values (${id()}, ${wf}, 1, 'published', ${JSON.stringify(chain)}::jsonb)`;
-  expect(String(await migrate(db).catch((e: Error) => e))).toContain("names an old AI-DLC role");
+  expect(String(await upgrade(db).catch((e: Error) => e))).toContain("names an old AI-DLC role");
 });

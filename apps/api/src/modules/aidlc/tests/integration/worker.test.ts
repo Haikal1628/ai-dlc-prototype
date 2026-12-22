@@ -126,28 +126,30 @@ describe("aidlc.advance", () => {
     expect(made).toBeGreaterThan(0);
   });
 
-  // The project's agents and limits (owner, 22 Dec 2026): what the terminal takes as --roles, --max-turns, --max-minutes
-  // and --max-step-usd, read by the worker from the project row.
-  it("a live run's agents are made with the project's raised limits", async () => {
-    await db.update(aidlcProjects).set({ live: true, stepTurns: 60, stepMinutes: 30, stepUsdCents: 300 }).where(eq(aidlcProjects.id, projectId));
+  // PRD 1.27 (Alvien, 22 Dec 2026): no cost, time or turn limit; what each step cost stays in the log.
+  it("a live run's agents get limits no run reaches: the engine's own per-role limits never cut a step", async () => {
+    await db.update(aidlcProjects).set({ live: true }).where(eq(aidlcProjects.id, projectId));
     const id = await submit(1, "live");
-    const seen: unknown[] = [];
-    const live = async (_dir: string, limits: unknown) => { seen.push(limits); return stubAgents({ cost: 0.01 }); };
+    const seen: { turns: number; minutes: number; usd: number }[] = [];
+    const live = async (_dir: string, limits: { turns: number; minutes: number; usd: number }) => { seen.push(limits); return stubAgents({ cost: 0.01 }); };
     for (let i = 0; i < 40; i++) if (!(await advanceRun(db, job(id), { live: true, liveAgents: live })).more) break;
     expect(seen.length).toBeGreaterThan(0);
-    for (const l of seen) expect(l).toEqual({ turns: 60, minutes: 30, usd: 3 });
+    for (const l of seen) {
+      expect(l.usd).toBeGreaterThanOrEqual(10_000);
+      expect(l.turns).toBeGreaterThanOrEqual(10_000);
+      expect(l.minutes).toBeGreaterThanOrEqual(24 * 60);
+    }
   });
 
-  it("the hard run limit parks the run before an agent step that could pass it, for the Admin; the cap still only warns", async () => {
-    // A $4 limit: the first agent steps start ($0 + the Software Engineer's $3 fits), then a step that could pass it does not.
-    await db.update(aidlcProjects).set({ live: true, runLimitCents: 400 }).where(eq(aidlcProjects.id, projectId));
+  it("a costly run is never stopped or warned for its cost, and its cost stays in the log", async () => {
+    // Past the old $1 run cap and $10 day cap: it reaches G2 like any run, with no "Over the cost cap" and no park.
+    await db.update(aidlcProjects).set({ live: true, runCapCents: 100, dayCapCents: 1000 }).where(eq(aidlcProjects.id, projectId));
     const id = await submit(1, "live");
-    for (let i = 0; i < 40; i++) if (!(await advanceRun(db, job(id), { live: true, liveAgents: async () => stubAgents({ cost: 1.5 }) })).more) break;
+    for (let i = 0; i < 40; i++) if (!(await advanceRun(db, job(id), { live: true, liveAgents: async () => stubAgents({ cost: 6 }) })).more) break;
     const row = await runRow(id);
-    const run = (row.record as { run: RunState }).run;
-    expect([row.stage, run.parkCause]).toEqual(["parked", "budget"]);
-    expect(await titles(id)).toContain("Cost limit reached");
-    expect(runCost(run)).toBeLessThanOrEqual(4);
+    expect(row.stage).toBe("verified");
+    expect(await titles(id)).not.toContain("Over the cost cap");
+    expect(runCost((row.record as { run: RunState }).run)).toBeGreaterThan(10);
   });
 
   it("the project's conditional agents reach a run sent from the web: the Security Engineer is called on a high-risk change", async () => {
@@ -217,26 +219,6 @@ describe("aidlc.advance", () => {
     await drain(id);
     expect((await runRow(id)).stage).toBe("merged");
     expect(existsSync(home)).toBe(false);
-  });
-
-  it("PRD 0.64: the run's cap only warns: past it the run reaches G2, and the Owner and Admin are told once", async () => {
-    await db.update(aidlcProjects).set({ runCapCents: 60 }).where(eq(aidlcProjects.id, projectId));
-    const id = await submit();
-    await drain(id, () => stubAgents({ cost: 0.5 }));
-    const row = await runRow(id);
-    expect(row.stage).toBe("verified");
-    const record = row.record as { run: { parkCause?: string; log: { title: string; text: string; cost?: number }[] } };
-    expect(record.run.parkCause ?? null).toBeNull();
-    expect(record.run.log.reduce((s, e) => s + (e.cost ?? 0), 0)).toBeCloseTo(1, 6);
-    expect(record.run.log.filter((e) => e.title === "Over the cost cap").map((e) => e.text)).toEqual(["This run cost $1.00, over its $0.60 cap. It goes on; the cap only warns."]);
-    const sent = await db.select().from(notificationEvents).where(and(eq(notificationEvents.type, "aidlc.run_cost_over_cap"), eq(notificationEvents.subjectId, id)));
-    expect(sent).toHaveLength(1);
-    // Q17: the project's Product Owner and every app Admin (the global role Admin; Ana is one).
-    const appAdmins = (await db.select({ id: users.id }).from(users).innerJoin(userRoles, eq(userRoles.userId, users.id)).innerJoin(roles, eq(roles.id, userRoles.roleId))
-      .where(and(eq(roles.name, "Admin"), eq(users.isActive, true)))).map((x) => x.id);
-    expect(appAdmins).toContain(f.ids.ana);
-    expect([...sent[0]!.recipientIds].sort()).toEqual([...new Set([f.ids.owen, ...appAdmins])].sort());
-    expect(sent[0]!.spaceId).toBe(f.spaceId);
   });
 
   it("the day's cap never stops a run (Alvien's ruling, 2026-12-17): a project past its $0.10 day cap still reaches G2", async () => {

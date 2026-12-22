@@ -3,16 +3,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { and, eq, inArray, ne, notInArray } from "drizzle-orm";
 import { z } from "zod";
-import { capsOf } from "@starterkit/shared/aidlc/caps";
 import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
-import { ENDED_STAGES, isDeployEffect, isEnded, previewStopped, runCost, systemStop, type Actor, type RunState, type SystemStop } from "@starterkit/shared/aidlc/run";
+import { ENDED_STAGES, isDeployEffect, isEnded, previewStopped, systemStop, type RunState, type SystemStop } from "@starterkit/shared/aidlc/run";
 import { recordWith, type RunRecord } from "@starterkit/shared/aidlc/store";
-import { actorName } from "@starterkit/shared/aidlc/names";
 import type { Agents, QaOut } from "@starterkit/engine/src/agents";
 import type { CiRun } from "@starterkit/engine/src/ci";
 import { readPreviewSlot, stopRunPreview } from "@starterkit/engine/src/deploy";
 import { Engine } from "@starterkit/engine/src/engine";
-import { claudeAgents, claudeCli, cliVersion, LIMITS } from "@starterkit/engine/src/claude";
+import { claudeAgents, claudeCli, cliVersion } from "@starterkit/engine/src/claude";
 import { readProject } from "@starterkit/engine/src/project";
 import { stubAgents } from "@starterkit/engine/src/stub";
 import { aidlcLive } from "../../kernel/config";
@@ -21,12 +19,12 @@ import type { db } from "../../kernel/db";
 import { boss, enqueue, type JobHandler, QUEUES } from "../../kernel/jobs";
 import { trySessionLock } from "../../kernel/locks";
 import { withSpace } from "../spaces";
-import { notifyCostOverCap, notifyGateOverdue, notifyStepFailed, notifyStepOverUsual } from "./notifications";
+import { notifyGateOverdue, notifyStepFailed } from "./notifications";
 import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { spaces } from "../spaces";
 import { holdersOf, mayWorkIn, slaDue, type SlotRun, stepNeeds, wakeable, WHOLE_APP, working } from "./rules";
-import { agentSettings, budgetStop, engineSettings, overUsual, stepLimits, type StepLimits } from "./rules";
+import { conditionalAgents, engineSettings } from "./rules";
 import { APP_ROOT, orgKilled, reposRoot, setSlot, slotRuns, slotsOf } from "./service";
 import { PgRunStore } from "./store";
 import { partsHandlers } from "./parts";
@@ -35,30 +33,26 @@ import { partsHandlers } from "./parts";
  * The aidlc.advance worker (DEC-066 option (a), WB 5): the only file in src/ that imports @starterkit/engine. One job runs
  * one engine step (`Engine.step`) through PgRunStore and queues the next while more follows. A simulation runs on stub
  * agents; a live run on Claude Code only with the AIDLC_LIVE switch on (never in production), else it parks with liveOff.
- * The worker never pushes: the engine gets no `pushTo`, so an approved G2 merges in the project's repository only. The run's cost cap only warns (PRD 0.64): past it the run goes on, and its Owner and Admin
- * are told once.
+ * The worker never pushes: the engine gets no `pushTo`, so an approved G2 merges in the project's repository only. No
+ * cost, time or turn limit stops a run (PRD 1.27); what each step cost stays in the run's log.
  */
 const Job = z.object({ spaceId: z.uuid(), runId: z.uuid() });
 type Deps = {
   agents?: () => Agents; now?: () => number;
   /** The AIDLC_LIVE switch (kernel/config.ts `aidlcLive`); tests pass it. */
   live?: boolean;
-  /** The agents of a live run, made for its repository with the project's raised limits; tests pass the stub runner, never a real call. */
-  liveAgents?: (dir: string, limits: StepLimits) => Promise<Agents>;
+  /** The agents of a live run, made for its repository with the limits it passes; tests pass the stub runner, never a real call. */
+  liveAgents?: (dir: string, limits: typeof NO_LIMITS) => Promise<Agents>;
 };
 /**
- * A live run's agents: Claude Code headless on the owner's own sign-in, as real-cli.ts (decision 9), on the one shared
- * model, made again for every step with that step's safety (the terminal's `--max-turns` and the like; it only raises
- * each role's own limits, claude.ts LIMITS, which stay the usual cost and time).
+ * PRD 1.27 (Alvien, 22 Dec 2026): no cost, time or turn limit. The engine still sends each role's own limits to Claude
+ * Code (`--max-turns`, `--max-budget-usd`, a timer; claude.ts LIMITS) and takes `limits` only to raise them, so the worker
+ * raises them past anything a run reaches, until the engine stops sending them (engine-gaps.md).
  */
-const claudeFor = async (dir: string, limits: StepLimits): Promise<Agents> =>
+const NO_LIMITS = { turns: 100_000, minutes: 7 * 24 * 60, usd: 100_000 } as const;
+/** A live run's agents: Claude Code headless on the owner's own sign-in, as real-cli.ts (decision 9), on the one shared model. */
+const claudeFor = async (dir: string, limits: typeof NO_LIMITS): Promise<Agents> =>
   claudeAgents({ runner: claudeCli, model: AGENT_MODEL, version: await cliVersion(dir), paths: await readProject(dir), limits });
-/** Each agent's usual cost and time (the engine's LIMITS, by its log actor); null for an actor that is not an agent. */
-const ROLE_OF: Record<string, keyof typeof LIMITS> = { Planner: "planner", Builder: "builder", QA: "qa", Architect: "architect", Designer: "designer", Security: "security" };
-const usualOf = (actor: string) => (ROLE_OF[actor] ? LIMITS[ROLE_OF[actor]] : null);
-/** The agents a step at this stage may call (PRD 4.5): its usual cost is the highest of theirs; elsewhere, of every agent. */
-const AT_STAGE: Partial<Record<RunState["stage"], string[]>> = { planning: ["Planner", "Architect"], building: ["Builder", "Designer"], ci: ["Security"], qa: ["QA"] };
-const nextUsualUsd = (stage: RunState["stage"]) => Math.max(...(AT_STAGE[stage] ?? Object.keys(ROLE_OF)).map((x) => usualOf(x)!.usd));
 export type Advanced = { stepped: boolean; more: boolean; why?: string };
 /** A job that finds its run locked tries again after this long. */
 const BUSY_RETRY_MS = 10_000;
@@ -331,57 +325,23 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   // switch off on agents that refuse to be called. A new run's start is not a decision: it still parks.
   const effectOnly = Boolean(applying && applying.kind !== "start");
   if (isLive && !liveOn && !effectOnly) return stop("liveOff", LIVE_OFF);
-  // The project's hard run limit (owner, 22 Dec 2026), before an agent step: what is left must cover the next agent's
-  // usual cost, and the step's own dollars are cut to what is left. The cap below only warns.
-  const agents = agentSettings(project), spent = runCost(held);
-  const overLimit = isLive && !effectOnly ? budgetStop(spent, nextUsualUsd(held.stage), agents.runLimitUsd) : null;
-  if (overLimit) return stop("budget", overLimit);
   // Resolved again before every step: the folder may have moved or become a link since the project was saved.
   const repo = resolveRepo(project.repoPath, reposRoot(), APP_ROOT);
   if ("problem" in repo) return stop("repoMissing", repo.problem);
 
-  // The run's cap, read fresh after each agent step: a warning only (PRD 0.64). The day's cap is a status on Home, never a
-  // stop (Alvien's ruling, 2026-12-17).
-  let capUsd = 0;
-  const runCapUsd = async () => (capUsd = await withSpace(at, async (tx) => {
-    const [x] = await tx.select({ runCapCents: p.runCapCents, dayCapCents: p.dayCapCents }).from(p).where(eq(p.id, project.id));
-    return capsOf(x!).runUsd;
-  }, on));
   const home = engineHome(project.id, run.number);
   // The project's triage settings from the app (PRD 12.4): its policy, and its high-risk paths over the repository's file.
   const settings = engineSettings(project);
   const engine = new Engine({
     // Each run in its own working folder (PRD 1.08, pesanan B3): runs of different parts step at the same time.
-    dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path, stepLimits(agents.safety, spent, agents.runLimitUsd)) : noAgents()) : (deps.agents ?? stubAgents)(), runCapUsd,
+    dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path, NO_LIMITS) : noAgents()) : (deps.agents ?? stubAgents)(),
     // The conditional agents the project calls (the terminal's `--roles`); none unless it sets them.
-    roles: agents.roles,
+    roles: conditionalAgents(project),
     store, policy: settings.policy, gateSlaMs: project.slaHours * 3_600_000, now,
     ...(settings.highRiskPaths ? { highRiskPaths: settings.highRiskPaths } : {}),
   });
   const out = await engine.step(run.number);
-  // The step that logged "Over the cost cap" (the engine adds it last, once per run) tells the Owner and Admin.
   const before = (run.record as { run?: { log?: unknown[] } }).run?.log?.length ?? 0;
-  if (out.run.log.length > before && out.run.log.at(-1)?.title === "Over the cost cap") {
-    await withSpace(at, (tx) => notifyCostOverCap(tx, spaceId, { runId, number: run.number, title: run.title, costUsd: Math.round(runCost(out.run) * 100) / 100, capUsd }), on);
-  }
-  // A step past its agent's usual cost or time went on (owner, 22 Dec 2026): logged, and the PO and Admin told, once each.
-  const over = overUsual(out.run.log.slice(before), usualOf);
-  if (over.length) {
-    const rec = await store.load(run.number);
-    if (rec) {
-      const said = (o: (typeof over)[number]) => {
-        const name = actorName(o.actor as Actor);
-        return o.kind === "cost"
-          ? { title: "Step went over its usual cost", text: `The ${name}'s step cost $${o.value.toFixed(2)}, over its usual $${o.usual.toFixed(2)}. It went on.` }
-          : { title: "Step went over its usual time", text: `The ${name}'s step took ${Math.round(o.value / 60_000)} minutes, over its usual ${Math.round(o.usual / 60_000)}. It went on.` };
-      };
-      const saved = recordWith(rec, { ...rec.run, log: [...rec.run.log, ...over.map((o) => ({ actor: "Orchestrator" as const, ...said(o), at: now() }))] });
-      await store.save(saved.record, saved.events, rec.seq);
-    }
-    await withSpace(at, async (tx) => {
-      for (const o of over) await notifyStepOverUsual(tx, spaceId, String(before), { runId, number: run.number, title: run.title.slice(0, 200), agent: actorName(o.actor as Actor), kind: o.kind, value: o.value, usual: o.usual });
-    }, on);
-  }
   // The gate clock (Q2): an escalation or a park for time tells the Admin, once each.
   const gate = run.stage as "g1" | "needsInput" | "verified";
   const timedOut = ["g1Timeout", "questionTimeout", "g2Timeout"];
