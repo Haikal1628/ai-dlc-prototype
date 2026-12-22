@@ -1,0 +1,66 @@
+import { desc, inArray } from "drizzle-orm";
+import { AI_SETTINGS_FILE } from "@starterkit/shared/aidlc/org-policy";
+import { type ConditionalAgent, POLICY, type Policy } from "@starterkit/shared/aidlc/run";
+import type { InTx } from "../../kernel/db";
+import { POLICY_VERSION } from "./rules";
+import { aidlcPolicy } from "./schema";
+
+/**
+ * The organisation's ground rules over the built-in `POLICY` (Q12, Q35): saved as versions that never change, so a run
+ * keeps the version it was created under (its `policyVersion`, "org-<n>") to its end, and a change applies to new
+ * requests only. A run from before any version ("aidlc-policy-2") reads the built-in rules it started with.
+ */
+export type OrgPolicy = typeof aidlcPolicy.$inferSelect;
+const PREFIX = "org-";
+export const orgVersionName = (v: number) => `${PREFIX}${v}`;
+const versionOf = (name: string | undefined): number | null => {
+  const m = name?.startsWith(PREFIX) ? /^\d{1,9}$/.exec(name.slice(PREFIX.length)) : null;
+  return m ? Number(m[0]) : null;
+};
+
+/** The newest version, or null when an Admin never saved one. */
+export async function latestOrgPolicy(tx: InTx): Promise<OrgPolicy | null> {
+  const [x] = await tx.select().from(aidlcPolicy).orderBy(desc(aidlcPolicy.version)).limit(1);
+  return x ?? null;
+}
+
+/** The versions the given runs were created under, read in one query; a run's lookup answers null for none. */
+export async function orgPoliciesOf(tx: InTx, policyVersions: readonly (string | undefined)[]): Promise<(policyVersion: string | undefined) => OrgPolicy | null> {
+  const wanted = [...new Set(policyVersions.map(versionOf).filter((v): v is number => v !== null))];
+  const rows = wanted.length ? await tx.select().from(aidlcPolicy).where(inArray(aidlcPolicy.version, wanted)) : [];
+  const by = new Map(rows.map((x) => [x.version, x]));
+  return (name) => by.get(versionOf(name) ?? -1) ?? null;
+}
+
+interface ProjectRules { slaHours: number; lightMaxFiles: number | null; lightMaxLines: number | null }
+/**
+ * The rules a run works under: the version's numbers over `POLICY`, the project's own light-path size over both (PRD
+ * 12.4: the project's settings win), and the project's gate deadline.
+ */
+export function policyFor(x: ProjectRules, org: OrgPolicy | null): Policy {
+  return {
+    ...POLICY,
+    version: org ? orgVersionName(org.version) : POLICY_VERSION,
+    ci: org?.ci ?? POLICY.ci, rework: org?.rework ?? POLICY.rework, replan: org?.replan ?? POLICY.replan,
+    gateTimeoutMs: x.slaHours * 3_600_000,
+    lightMaxFiles: x.lightMaxFiles ?? org?.lightMaxFiles ?? POLICY.lightMaxFiles,
+    lightMaxLines: x.lightMaxLines ?? org?.lightMaxLines ?? POLICY.lightMaxLines,
+  };
+}
+
+/** The conditional agents a new run may call: the project's, less those an Admin turned off everywhere. */
+export const agentsFor = (roles: readonly ConditionalAgent[], org: OrgPolicy | null): ConditionalAgent[] =>
+  roles.filter((a) => !org?.agentsOff.includes(a));
+
+/**
+ * The careful areas a run checks: the project's own list when it has one (it wins, PRD 12.4); otherwise the repository's
+ * list (`readProject`: its `.aidlc/project.json`, else the built-in one) with the Admin's extra areas added, never taken
+ * away, so an area a repository guards stays guarded; the AI's own settings file stays in the list built here. Undefined:
+ * nothing to add, so the engine reads the repository's list itself, as before.
+ */
+export function areasFor(own: readonly string[] | null, org: OrgPolicy | null, repository: readonly string[]): readonly string[] | undefined {
+  if (own) return own;
+  const extra = org?.extraAreas.flatMap((a) => a.paths) ?? [];
+  if (!extra.length) return undefined;
+  return [...new Set([...repository, ...extra, AI_SETTINGS_FILE])];
+}
