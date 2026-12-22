@@ -1,11 +1,14 @@
+import type { AuthKey } from "./words";
+
 /**
  * The sign-in story panel's model (PRD 12.4 "Halaman masuk"): one sample run loops through Plan, Build, Check and
  * You decide over a faint grid of rounded tiles (logo v2, PRD 0.71), a settled cell stays for each approved run, and the pointer lights the cells near
  * it. Pure: the component (story-panel.tsx) only paints what this returns. Decoration, never data.
  */
 
-export const STORY_STAGES = ["Plan", "Build", "Check", "You decide"] as const;
-export const STORY_STATUS = ["Planning the change", "Writing the code", "Running the checks", "Waiting for your decision", "Approved, added to the app"] as const;
+/** The words of each stage and status line, by their key in words.ts. */
+export const STORY_STAGES = ["story.stage.plan", "story.stage.build", "story.stage.check", "story.stage.decide"] as const satisfies readonly AuthKey[];
+export const STORY_STATUS = ["story.status.plan", "story.status.build", "story.status.check", "story.status.ask", "story.status.done"] as const satisfies readonly AuthKey[];
 
 /** At most this many settled cells stay; the oldest fades first. */
 export const SETTLED_MAX = 10;
