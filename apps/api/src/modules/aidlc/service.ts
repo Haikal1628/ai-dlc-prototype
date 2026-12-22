@@ -29,7 +29,7 @@ import { fullSpaceAccess, isSpaceArchived, memberships, spaceAccessById, spaceAc
 import { users } from "../users";
 import { aidlcConfig } from "../../kernel/config";
 import { resolveRepo } from "./repos";
-import { agentsFor, latestOrgPolicy, type OrgPolicy, orgPoliciesOf, orgVersionName, policyFor } from "./org-policy";
+import { agentsFor, areasFor, latestOrgPolicy, type OrgPolicy, orgPoliciesOf, orgVersionName, policyFor } from "./org-policy";
 import { conditionalAgents, laneOf, queuedAtOf, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, WHOLE_APP } from "./rules";
 import { recordDecision } from "./decisions";
 import { delegationsOf } from "./delegations";
@@ -58,7 +58,7 @@ async function dto(tx: InTx, x: Project): Promise<AidlcProjectDto> {
     id: x.id, name: x.name, repoPath: x.repoPath, slaHours: x.slaHours, live: x.live, caps: capsOf(x),
     killed: x.killedAt ? { at: iso(x.killedAt), by: x.killedBy, reason: x.killReason ?? "" } : null,
     notLive: projectGap((await people(tx, x.spaceId)).project),
-    settings: { highRiskPaths: x.highRiskPaths, lightMaxFiles: x.lightMaxFiles, lightMaxLines: x.lightMaxLines }, defaults: { ...SETTINGS_DEFAULTS, ...(org ? { policyVersion: orgVersionName(org.version), lightMaxFiles: org.lightMaxFiles, lightMaxLines: org.lightMaxLines } : {}) },
+    settings: { highRiskPaths: x.highRiskPaths, lightMaxFiles: x.lightMaxFiles, lightMaxLines: x.lightMaxLines }, defaults: { ...SETTINGS_DEFAULTS, highRiskPaths: [...areasFor(null, org, [])], ...(org ? { policyVersion: orgVersionName(org.version), lightMaxFiles: org.lightMaxFiles, lightMaxLines: org.lightMaxLines } : {}) },
     createdAt: iso(x.createdAt),
   };
 }

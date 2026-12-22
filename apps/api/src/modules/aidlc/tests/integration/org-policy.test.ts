@@ -6,6 +6,7 @@ import { afterAll, beforeEach, describe, expect, it, setDefaultTimeout } from "b
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { asc, eq } from "drizzle-orm";
+import { BUILT_IN_PATHS } from "@starterkit/shared/aidlc/org-policy";
 import { POLICY, type RunState } from "@starterkit/shared/aidlc/run";
 import type { AdminAgentsDto, AdminPolicyDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { createFixture } from "@starterkit/engine/src/fixture";
@@ -15,6 +16,7 @@ import { call, platformAdmin } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import { activity } from "../../../audit";
 import { aidlcPolicy, aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
+import { orgPoliciesOf } from "../../org-policy";
 import { advanceRun } from "../../worker";
 import { aidlcFixture } from "./fixture";
 
@@ -28,7 +30,6 @@ let admin: string, projectId: string, repoDir: string, n = 0;
 afterAll(() => rmSync(path.join(SCRATCH, DIR), { recursive: true, force: true }));
 beforeEach(async () => {
   f = await aidlcFixture();
-  await db.delete(aidlcPolicy);
   admin = await platformAdmin();
   const repo = `${DIR}/p-${process.pid}-${n++}`;
   rmSync(path.join(SCRATCH, repo), { recursive: true, force: true });
@@ -75,6 +76,15 @@ describe("Settings / Ground rules (Q12, Q35)", () => {
     // A saved version never changes (a run keeps it): the database refuses an update.
     const err = await db.update(aidlcPolicy).set({ ci: 3 }).catch((e: unknown) => e);
     expect(String((err as { cause?: Error }).cause?.message ?? err)).toMatch(/append-only/);
+    // Nor goes: a run names its version to its end.
+    const gone = await db.delete(aidlcPolicy).catch((e: unknown) => e);
+    expect(String((gone as { cause?: Error }).cause?.message ?? gone)).toMatch(/append-only/);
+    expect(await db.select({ v: aidlcPolicy.version }).from(aidlcPolicy)).toEqual([{ v: 1 }]);
+    // A version a run names that is not there fails closed instead of reading other rules.
+    const of = await db.transaction((tx) => orgPoliciesOf(tx, ["org-1", "org-9", "aidlc-policy-2"]));
+    expect(of("org-1")?.ci).toBe(1);
+    expect(of("aidlc-policy-2")).toBeNull();
+    expect(() => of("org-9")).toThrow(/missing/);
   });
 
   it("a save made on an older version is 409 and changes nothing; values out of range and repeated areas are 400", async () => {
@@ -152,14 +162,17 @@ describe("Settings / Ground rules (Q12, Q35)", () => {
   });
 
   it("the organisation's deadline is a new project's default; a project made with its own keeps it, an old one is unchanged", async () => {
-    expect((await save({ baseVersion: null, slaHours: 8 })).status).toBe(200);
+    expect((await save({ baseVersion: null, slaHours: 8, extraAreas: [{ name: "Billing", paths: ["billing/"] }] })).status).toBe(200);
     expect((await db.select({ h: aidlcProjects.slaHours }).from(aidlcProjects).where(eq(aidlcProjects.id, projectId)))[0]!.h).toBe(24);
     const repo = `${DIR}/new-${process.pid}-${n++}`;
     mkdirSync(path.join(SCRATCH, repo), { recursive: true });
     const base = `/v1/spaces/${f.otherSpaceId}/aidlc/project`;
     const made = await call("POST", base, { token: f.superadmin, body: { name: "Reports", repoPath: repo } });
     expect(made.status).toBe(201);
-    expect(await json<{ slaHours: number; defaults: { policyVersion: string } }>(made)).toMatchObject({ slaHours: 8, defaults: { policyVersion: "org-1" } });
+    const body = await json<{ slaHours: number; defaults: { policyVersion: string; highRiskPaths: string[] } }>(made);
+    expect(body).toMatchObject({ slaHours: 8, defaults: { policyVersion: "org-1" } });
+    // The default careful areas a project's Settings shows: the six built-in ones and the Admin's.
+    expect(body.defaults.highRiskPaths).toEqual([...BUILT_IN_PATHS, "billing/"]);
   });
 });
 
