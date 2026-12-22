@@ -8,7 +8,8 @@ import { KillDialog } from "./kill-dialog";
 import { ApiError } from "@/lib/client/api";
 import { allState, chosenOf, firstChoice, killWords, toggleAll, toggleOne, type KillChoice, type KillTarget } from "./kill-model";
 
-const calls = vi.hoisted(() => ({ api: vi.fn() }));
+const calls = vi.hoisted(() => ({ api: vi.fn(), ok: vi.fn(), bad: vi.fn() }));
+vi.mock("@starterkit/ui/ui/toast", () => ({ toast: { success: calls.ok, error: calls.bad } }));
 vi.mock("@/lib/client/api", async (own) => ({ ...(await own<object>()), api: calls.api }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -53,16 +54,17 @@ describe("what Stop AI stops (Q61, mockup stop-pilih)", () => {
 
 let root: Root | undefined;
 /** What Home answers after a failure: the spaces whose AI is stopped, the organisation's switch, or no answer at all. */
-let home: { stopped: string[]; org?: boolean } | null;
+let home: { stopped: string[]; org?: boolean; gone?: string[] } | null;
 let post: (path: string) => unknown;
 beforeEach(() => {
   home = { stopped: [] };
   post = () => ({});
+  calls.ok.mockReset(); calls.bad.mockReset();
   calls.api.mockReset().mockImplementation(async (path: string, init?: { method?: string }) => {
     if (init?.method === "POST") return post(path);
     if (!home) throw new TypeError("Failed to fetch");
     const state = home;
-    return { orgKill: { on: !!state.org }, projects: three.map((x) => ({ spaceId: x.spaceId, kill: state.stopped.includes(x.spaceId) ? { at: "", byName: null, reason: "" } : null })) };
+    return { orgKill: { on: !!state.org }, projects: three.filter((x) => !state.gone?.includes(x.spaceId)).map((x) => ({ spaceId: x.spaceId, kill: state.stopped.includes(x.spaceId) ? { at: "", byName: null, reason: "" } : null })) };
   });
 });
 afterEach(async () => { await act(async () => root?.unmount()); document.body.innerHTML = ""; });
@@ -183,6 +185,64 @@ describe("the Stop AI dialog", () => {
     await act(async () => lift()!.click());
     expect(alert()).toBe("AI is still stopped in Klinik Melati. Your role doesn't allow this.");
     expect(onClose).not.toHaveBeenCalled();
+  });
+  const later = () => { let end = (_e?: unknown) => {}; post = () => new Promise((ok, no) => { end = (e) => (e ? no(e) : ok({})); }); return (e?: unknown) => act(async () => { end(e); await new Promise((r) => setTimeout(r, 40)); }); };
+  it("Turn on AI leaves the focus where the person moved it; from the gone button it goes to the project's box", async () => {
+    await open(stopped);
+    const reason = document.querySelector<HTMLInputElement>('input[maxlength="500"]')!;
+    let end = later();
+    lift()!.focus();
+    await act(async () => lift()!.click());
+    reason.focus();
+    await end();
+    expect(document.activeElement).toBe(reason);
+    end = later();
+    lift()!.focus();
+    await act(async () => lift()!.click());
+    await end();
+    expect(document.activeElement).toBe(box("Klinik Melati"));
+  });
+  it("a refused Turn on is a miss when the project left the person's Home; a lost one there is not confirmed", async () => {
+    await open(stopped);
+    home = { stopped: [], gone: ["s-c"] };
+    post = () => { throw new ApiError(403, "forbidden", "Your role doesn't allow this."); };
+    await act(async () => lift()!.click());
+    expect(alert()).toBe("Turning on AI was refused in Klinik Melati. Your role doesn't allow this.");
+    post = () => { throw new TypeError("Failed to fetch"); };
+    await act(async () => lift()!.click());
+    expect(alert()).toBe("Could not confirm whether AI is on in Klinik Melati. Check your connection, then try again.");
+    expect(calls.ok).not.toHaveBeenCalled();
+  });
+  it("Turn on AI announces its result; a failure after the dialog closed is a toast", async () => {
+    await open(stopped);
+    await act(async () => lift()!.click());
+    expect(calls.ok.mock.calls).toEqual([["AI turned on in Klinik Melati."]]);
+    const end = later();
+    home = { stopped: ["s-c"] };
+    await act(async () => lift()!.click());
+    await act(async () => root!.unmount());
+    await end(new ApiError(403, "forbidden", "Your role doesn't allow this."));
+    expect(calls.bad.mock.calls).toEqual([["AI is still stopped in Klinik Melati. Your role doesn't allow this."]]);
+  });
+  it("two projects turn on at the same time, each with its own pending state and failure", async () => {
+    await open(three.map((x) => ({ ...x, stopped: x.id !== "a" })));
+    const lifts = () => [...document.querySelectorAll("button")].filter((b) => b.textContent === "Turn on AI");
+    const ends: (() => void)[] = [];
+    post = () => new Promise((_, no) => { ends.push(() => no(new ApiError(409, "space_archived", "Archived."))); });
+    home = { stopped: ["s-b", "s-c"] };
+    for (const b of lifts()) await act(async () => b.click());
+    expect(sent().map(([path]) => path)).toEqual(["/api/spaces/s-b/aidlc/project/kill", "/api/spaces/s-c/aidlc/project/kill"]);
+    expect(lifts().map((b) => b.getAttribute("aria-busy"))).toEqual(["true", "true"]);
+    await act(async () => ends[0]!());
+    expect(lifts().map((b) => b.getAttribute("aria-busy"))).toEqual([null, "true"]);
+    await act(async () => ends[1]!());
+    expect([...document.querySelectorAll('[role="alert"]')].map((x) => x.textContent)).toEqual(["AI is still stopped in Invoice portal. Archived.", "AI is still stopped in Klinik Melati. Archived."]);
+  });
+  it("a refused stop stays refused when the organisation's switch came on meanwhile", async () => {
+    post = (path) => { if (path.includes("s-b")) throw new ApiError(403, "forbidden", "Your role doesn't allow this."); return {}; };
+    home = { stopped: ["s-a", "s-b", "s-c"], org: true };
+    expect(await stopTwo()).not.toHaveBeenCalled();
+    expect(alert()).toBe("AI stopped in: Tasks app. The stop was refused for: Invoice portal. Your role doesn't allow this.");
   });
   it("no Turn on AI beside a running project, nor while the organisation's switch is what stops them", async () => {
     await open(three);

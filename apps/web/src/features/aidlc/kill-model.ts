@@ -67,23 +67,33 @@ export function killWords(t: T, targets: readonly KillTarget[], c: KillChoice, o
 /** The server's reasons, each once; "Try again." for a failure without one. */
 const reasons = (t: T, missed: readonly KillMiss[]) => [...new Set(missed.map((m) => m.reason ?? t("side.kill.tryAgain")))].join(" ");
 
+const inState = (missed: readonly KillMiss[], state: KillMiss["state"]) => missed.filter((m) => m.state === state);
+
 /** After calls that failed for some projects, by name: which stopped, which did not and why, and which nobody could confirm. */
 export function stopFailure(t: T, chosen: readonly KillTarget[], missed: readonly KillMiss[]): string {
   const names = (of: readonly KillMiss[]) => chosen.filter((p) => of.some((m) => m.space === p.spaceId)).map((p) => p.name).join(", ");
   const done = chosen.filter((p) => !missed.some((m) => m.space === p.spaceId)).map((p) => p.name).join(", ");
-  const not = missed.filter((m) => m.sure), unsure = missed.filter((m) => !m.sure);
+  const not = inState(missed, "unchanged"), refused = inState(missed, "refused"), unknown = inState(missed, "unknown");
   return [
     ...(done ? [t("side.kill.didStop", { names: done })] : []),
     ...(not.length ? [t("side.kill.didNot", { names: names(not) }), reasons(t, not)] : []),
-    ...(unsure.length ? [t("side.kill.unsure", { names: names(unsure) }), t("side.kill.checkConnection")] : []),
+    ...(refused.length ? [t("side.kill.refused", { names: names(refused) }), reasons(t, refused)] : []),
+    ...(unknown.length ? [t("side.kill.unsure", { names: names(unknown) }), t("side.kill.checkConnection")] : []),
   ].join(" ");
 }
 /** After the organisation's one call failed to stop AI. */
-export const stopAllFailure = (t: T, missed: readonly KillMiss[]) =>
-  (missed.every((m) => m.sure) ? [t("side.kill.failedAll"), reasons(t, missed)] : [t("side.kill.unsureAll"), t("side.kill.checkConnection")]).join(" ");
+export function stopAllFailure(t: T, missed: readonly KillMiss[]): string {
+  if (inState(missed, "unknown").length) return `${t("side.kill.unsureAll")} ${t("side.kill.checkConnection")}`;
+  return `${t(inState(missed, "refused").length ? "side.kill.refusedAll" : "side.kill.failedAll")} ${reasons(t, missed)}`;
+}
 /** After turning AI on failed: in one project (`name`), under the organisation's switch (`org`), or in some of several. */
 export function onFailure(t: T, missed: readonly KillMiss[], of: { name: string } | { org: true } | { total: number }): string {
-  if (!missed.every((m) => m.sure)) return ["name" in of ? t("side.kill.onUnsureIn", { name: of.name }) : t("side.kill.onUnsure"), t("side.kill.checkConnection")].join(" ");
-  const what = "name" in of ? t("side.kill.onNotIn", { name: of.name }) : "org" in of ? t("side.kill.onNotAll") : t("side.kill.onNotSome", { n: missed.length, total: of.total });
-  return `${what} ${reasons(t, missed)}`;
+  const not = inState(missed, "unchanged"), refused = inState(missed, "refused"), unknown = inState(missed, "unknown");
+  const say = (one: "side.kill.onNotIn" | "side.kill.onRefusedIn", all: "side.kill.onNotAll" | "side.kill.onRefusedAll", some: "side.kill.onNotSome" | "side.kill.onRefusedSome", n: number) =>
+    ("name" in of ? t(one, { name: of.name }) : "org" in of ? t(all) : t(some, { n, total: of.total }));
+  return [
+    ...(not.length ? [say("side.kill.onNotIn", "side.kill.onNotAll", "side.kill.onNotSome", not.length), reasons(t, not)] : []),
+    ...(refused.length ? [say("side.kill.onRefusedIn", "side.kill.onRefusedAll", "side.kill.onRefusedSome", refused.length), reasons(t, refused)] : []),
+    ...(unknown.length ? ["name" in of ? t("side.kill.onUnsureIn", { name: of.name }) : t("side.kill.onUnsure"), t("side.kill.checkConnection")] : []),
+  ].join(" ");
 }

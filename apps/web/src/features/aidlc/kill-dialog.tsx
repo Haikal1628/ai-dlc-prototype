@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useId, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Field } from "@starterkit/ui/ds";
 import { Checkbox } from "@starterkit/ui/ds/checkbox";
@@ -46,10 +46,13 @@ export function KillDialog({ targets: live, org, orgOn, selected, onClose }: { t
   const [find, setFind] = useState("");
   // The list as it was when the slide ended: the fresh list arrives before the dialog closes and would empty its title.
   const [sending, setSending] = useState<readonly KillTarget[] | null>(null);
-  /** The project being turned back on, and why the last one was not. */
-  const [lifting, setLifting] = useState<string | null>(null);
-  const [liftError, setLiftError] = useState<string | null>(null);
+  /** The projects being turned back on, each on its own, and why one was not (by project id). */
+  const [lifting, setLifting] = useState<ReadonlySet<string>>(new Set());
+  const [liftErrors, setLiftErrors] = useState<ReadonlyMap<string, string>>(new Map());
+  /** Whether this dialog can still say a failure: not once it closed, nor while a stop that closes it runs. */
+  const here = useRef(false);
   const field = useRef<HTMLInputElement>(null);
+  useEffect(() => { here.current = !sending; return () => { here.current = false; }; }, [sending]);
   const targets = sending ?? live;
   const chosen = chosenOf(targets, choice);
   const w = killWords(t, targets, choice, org);
@@ -62,7 +65,7 @@ export function KillDialog({ targets: live, org, orgOn, selected, onClose }: { t
   async function stop() {
     if (!w.any) throw new Error(t("side.kill.pickFirst"));
     if (!reason.trim()) { field.current?.focus(); throw new Error(t("side.kill.reasonNeeded")); }
-    setSending(targets); setLiftError(null);
+    setSending(targets); setLiftErrors(new Map());
     try {
       const missed = await kill(choice.all ? null : chosen.map((p) => p.spaceId), { on: true, reason: reason.trim() });
       if (missed.length) {
@@ -77,14 +80,23 @@ export function KillDialog({ targets: live, org, orgOn, selected, onClose }: { t
     }
   }
 
-  async function turnOn(p: KillTarget) {
-    if (sending || lifting) return;
-    setLifting(p.id); setLiftError(null);
+  async function turnOn(p: KillTarget, button: HTMLElement) {
+    const without = (m: ReadonlyMap<string, string>) => new Map([...m].filter(([k]) => k !== p.id));
+    setLifting((s) => new Set(s).add(p.id)); setLiftErrors(without);
     const missed = await kill([p.spaceId], { on: false, reason: t("side.kill.onReason") });
-    setLifting(null);
-    if (missed.length) { setLiftError(onFailure(t, missed, { name: p.name })); return; }
-    // The button goes with the stop: the project's own box takes the focus.
-    requestAnimationFrame(() => document.getElementById(`${id}-${p.id}`)?.focus());
+    setLifting((s) => new Set([...s].filter((x) => x !== p.id)));
+    if (missed.length) {
+      const why = onFailure(t, missed, { name: p.name });
+      if (here.current) setLiftErrors((m) => without(m).set(p.id, why)); else toast.error(why);
+      return;
+    }
+    toast.success(t("side.kill.onIn", { name: p.name }));
+    // The button goes with the stop: the project's own box takes the focus it leaves (on the body, or on the dialog, where
+    // Radix puts it). Someone who moved on keeps theirs.
+    requestAnimationFrame(() => {
+      const at = document.activeElement;
+      if (!at || at === document.body || at === button || at.getAttribute("role") === "dialog") document.getElementById(`${id}-${p.id}`)?.focus();
+    });
   }
 
   return (
@@ -122,8 +134,8 @@ export function KillDialog({ targets: live, org, orgOn, selected, onClose }: { t
                         <span className="truncate text-caption text-fg-3">{p.stopped ? t("side.kill.already") : p.parts.length ? p.parts.join(", ") : t("home4.wholeApp")}</span>
                       </label>
                       {p.stopped && !orgOn && (
-                        <Button type="button" variant="link" size="sm" className="shrink-0" aria-label={t("side.kill.turnOnIn", { name: p.name })} pending={lifting === p.id} onClick={() => void turnOn(p)}>
-                          {lifting === p.id && <Icon icon={SpinnerIcon} className="motion-safe:animate-spin" />}{t("side.kill.turnOnAi")}
+                        <Button type="button" variant="link" size="sm" className="shrink-0" aria-label={t("side.kill.turnOnIn", { name: p.name })} pending={lifting.has(p.id)} onClick={(e) => void turnOn(p, e.currentTarget)}>
+                          {lifting.has(p.id) && <Icon icon={SpinnerIcon} className="motion-safe:animate-spin" />}{t("side.kill.turnOnAi")}
                         </Button>
                       )}
                       <span className="flex shrink-0 items-center gap-1.5 text-caption text-fg-3 tabular-nums">
@@ -135,7 +147,7 @@ export function KillDialog({ targets: live, org, orgOn, selected, onClose }: { t
                 {!shown.length && <li className={cn(ROW, "border-t border-line text-body-sm text-fg-3")}>{t("side.kill.findNone")}</li>}
               </ul>
             </div>
-            {liftError && <p role="alert" className="m-0 rounded-md bg-down-soft px-3 py-2 text-body-sm text-down-ink">{liftError}</p>}
+            {[...liftErrors].map(([k, why]) => <p key={k} role="alert" className="m-0 rounded-md bg-down-soft px-3 py-2 text-body-sm text-down-ink">{why}</p>)}
           </div>
         )}
         extra={(
