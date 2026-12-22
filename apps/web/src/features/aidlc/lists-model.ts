@@ -1,4 +1,4 @@
-import type { RunState } from "@starterkit/shared/aidlc/run";
+import { isDeployEffect, type RunState } from "@starterkit/shared/aidlc/run";
 import { ageWords, durText } from "./components/dur-text";
 import type { T } from "./i18n";
 import { causeWords } from "./plain-words";
@@ -46,7 +46,8 @@ const GATE_OF_STAGE: Partial<Record<RunState["stage"], "g1" | "g2" | "g3" | "par
 export function stateWord(t: T, run: RunState): string {
   if (run.stage === "needsInput") return t("short.answer");
   // A decision taken, its git effect still to run (run.applying): the gate is decided, so say what is pending (run #5).
-  if (run.applying && run.stage !== "parked") return t(`short.applying.${run.applying.kind}`);
+  // A deploy step (test server, release, rollback) has its own stage word.
+  if (run.applying && run.stage !== "parked" && !isDeployEffect(run.applying)) return t(`short.applying.${run.applying.kind}`);
   const gate = GATE_OF_STAGE[run.stage];
   return gate ? t(`needs.gate.${gate}`) : t(`stage.${run.stage}`);
 }

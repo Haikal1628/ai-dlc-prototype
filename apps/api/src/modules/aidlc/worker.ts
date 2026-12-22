@@ -136,10 +136,12 @@ async function letGo(on: typeof db, spaceId: string, runId: string, key: string,
   await withSpace(at, async (tx) => {
     const [run] = await tx.select({ projectId: r.projectId, number: r.number, title: r.title }).from(r).where(eq(r.id, runId));
     if (!run) return;
-    const [x] = await tx.select({ slot: p.slotRunId }).from(p).where(eq(p.id, run.projectId)).for("update");
-    if (x?.slot === runId) await tx.update(p).set({ slotRunId: null }).where(eq(p.id, run.projectId));
-    const next = nextInQueue((await slotRuns(tx, run.projectId)).filter((y) => y.id !== runId));
-    if (next) await enqueue(QUEUES.aidlcAdvance, { spaceId, runId: next }, { key: next, tx });
+    // Every turn it holds (the whole app's or its part's, PRD 1.08) is freed under the project row's lock (`setSlot`).
+    const slots = await slotsOf(tx, run.projectId);
+    for (const [lane, id] of Object.entries(slots)) if (id === runId) await setSlot(tx, run.projectId, lane, null);
+    const runs = (await slotRuns(tx, run.projectId)).filter((y) => y.id !== runId);
+    const free = Object.fromEntries(Object.entries(slots).map(([lane, id]) => [lane, id === runId ? null : id]));
+    for (const next of wakeable(free, runs)) await enqueue(QUEUES.aidlcAdvance, { spaceId, runId: next }, { key: next, tx });
     await notifyStepFailed(tx, spaceId, key, { runId, number: run.number, title: run.title.slice(0, 200) });
   }, on);
 }
@@ -152,7 +154,7 @@ export async function stuckSweep(on: typeof db): Promise<string[]> {
   const ids = (await on.select({ id: spaces.id }).from(spaces)).map((x) => x.id);
   if (!ids.length) return [];
   const runs = await withSpace({ spaceIds: ids, userId: null }, (tx) => tx.select({ id: r.id, spaceId: r.spaceId }).from(r)
-    .where(and(ne(r.source, "recorded"), notInArray(r.stage, [...ENDED, "parked"]))), on);
+    .where(and(ne(r.source, "recorded"), notInArray(r.stage, [...ENDED_STAGES, "parked"]))), on);
   const q = await boss();
   const found: string[] = [];
   for (const x of runs) {
