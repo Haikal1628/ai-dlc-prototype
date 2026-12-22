@@ -41,6 +41,14 @@ describe("Q17: Admin, Product Owner, Member", () => {
     expect(viewerCode(team, "Ana", "g2", atG2("Eko"), T)).not.toHaveProperty("code");
     expect(viewerCode(team, "Eko", "request", run("Eko"), T)).not.toHaveProperty("code");
   });
+  it("without canApproveOwn the release (G3) and a rollback of their own request are the PO's and the app Admin's too (PRD 1.18)", () => {
+    for (const act of ["g3", "rollback"] as const) {
+      expect(viewerCode(team, "Eko", act, atG2("Eko"), T)).toMatchObject({ code: "needsRole" });
+      expect(viewerCode(team, "Rina", act, atG2("Rina"), T)).toEqual({ person: "Rina", role: "Owner" });
+      expect(viewerCode(team, "Owen", act, atG2("Eko"), T)).not.toHaveProperty("code");
+      expect(viewerCode(team, "Ana", act, atG2("Eko"), T)).not.toHaveProperty("code");
+    }
+  });
   it("neither permission lets a Member decide someone else's request", () => {
     expect(viewerCode(team, "Obi", "g1", atG1("Rina"), T)).toMatchObject({ code: "needsRole" });
     expect(viewerCode(team, "Eko", "g2", atG2("Rina"), T)).toMatchObject({ code: "needsRole" });
