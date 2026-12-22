@@ -873,6 +873,8 @@ export const en = {
   "run.eventsMissing": "Some of this run's events couldn't be loaded. What is here is shown without them.",
   "run.eventsNewer": "Loading the newest events.",
   "run.eventsSteps": "Without them, a step's time, files and cost may be too low.",
+  "run.placeUnknown": "Where this run ended was not recorded",
+  "run.placeUnknown.why": "Its log does not name the step it stopped at, so no step is marked. Activity shows everything the log has.",
   "run.activityCut": "This run has more than 1,000 events. Showing the first 100 and the latest ones.",
   "run.activityFailed": "Couldn't load the activity.",
   "run.filtered": "Showing the work of {actor}.",

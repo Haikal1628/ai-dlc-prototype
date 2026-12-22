@@ -871,6 +871,8 @@ export const id: Record<keyof typeof en, string> = {
   "run.eventsMissing": "Sebagian kejadian run ini gagal dimuat. Yang ada tetap ditampilkan tanpa bagian itu.",
   "run.eventsNewer": "Memuat kejadian terbaru.",
   "run.eventsSteps": "Tanpa bagian itu, waktu, file, dan biaya sebuah langkah bisa terlalu kecil.",
+  "run.placeUnknown": "Titik akhir run ini tidak tercatat",
+  "run.placeUnknown.why": "Log-nya tidak menyebut langkah terakhirnya, jadi tidak ada langkah yang ditandai. Tab Aktivitas menampilkan semua isi log.",
   "run.activityCut": "Run ini punya lebih dari 1.000 kejadian. Menampilkan 100 yang pertama dan yang terbaru.",
   "run.activityFailed": "Aktivitas tidak dapat dimuat.",
   "run.filtered": "Menampilkan pekerjaan {actor}.",

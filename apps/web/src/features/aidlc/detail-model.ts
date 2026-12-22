@@ -2,7 +2,7 @@ import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { shortPlan, type PlanField } from "@starterkit/shared/aidlc/plan-summary";
 import { steps, type Actor, type RunState, type StepKey, type StepState } from "@starterkit/shared/aidlc/run";
 import { personName } from "./run-page";
-import { stood } from "./run-place";
+import { placeKnown, stood } from "./run-place";
 
 /**
  * Request detail v2 (PRD 0.76, mockup detail-run-v2): the run's log read as nine lay steps, a KPI strip and one Activity
@@ -230,9 +230,10 @@ export const runEnded = (stage: RunState["stage"]) => ENDED.has(stage);
 export type ChecksKpi = { code: "none" | "locked" | "passed" | "failed" };
 /**
  * `ended`: the run is over (merged, rejected, stopped, or only a record of one): `ms` is then how long it took, request to
- * its last event. `spent` and `checks`: the run's own, whatever part of its events is here.
+ * its last event. `spent` and `checks`: the run's own, whatever part of its events is here. `done`: null when a recorded
+ * run's log does not say where it ended.
  */
-export interface Kpis { done: number; total: number; ms: number; spent: number; checks: ChecksKpi; ended: boolean }
+export interface Kpis { done: number | null; total: number; ms: number; spent: number; checks: ChecksKpi; ended: boolean }
 
 export function kpis(at: RunState, log: readonly RunEvent[], now: number, recorded = false): Kpis {
   const run = stood(at, recorded);
@@ -244,7 +245,7 @@ export function kpis(at: RunState, log: readonly RunEvent[], now: number, record
   if (passed !== null) checks = passed ? "passed" : "failed";
   else if (run.log.some((e) => e.title === "G1 approved" || e.title === "Acceptance tests locked")) checks = "locked";
   return {
-    done: states.filter((s) => s === "done").length, total: states.filter((s) => s !== "skipped").length,
+    done: placeKnown(at, recorded) ? states.filter((s) => s === "done").length : null, total: states.filter((s) => s !== "skipped").length,
     ms: Math.max(0, (ENDED.has(run.stage) ? lastAt : now) - first), spent: run.log.reduce((s, e) => s + (e.cost ?? 0), 0), checks: { code: checks }, ended: ENDED.has(run.stage),
   };
 }

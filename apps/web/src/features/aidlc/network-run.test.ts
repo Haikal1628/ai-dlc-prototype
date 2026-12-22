@@ -272,7 +272,7 @@ describe("the stepper, the numbers above it and the network stand at the same st
   const recorded = (r: RunState): RunState => ({ ...newRun({ id: 9, title: "x", text: "", requester: "rina", at: 0 }), log: r.log });
   const at = (run: RunState, rec = false) => {
     const rows = flowRows(run, toEvents(run), () => undefined, 99, rec), k = kpis(run, toEvents(run), 99, rec);
-    expect(rows.filter((r) => r.state === "done")).toHaveLength(k.done);
+    expect(rows.filter((r) => r.state === "done")).toHaveLength(k.done!);
     return [rows.find((r) => r.state === "stopped" || r.state === "current")?.key, k.done, k.ended];
   };
   it("parked on a question, killed during one, killed while parked, and a recorded run stored at intake", () => {

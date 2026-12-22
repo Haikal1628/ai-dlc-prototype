@@ -35,7 +35,7 @@ import { useBack } from "./use-back";
 import { titleWords, type Gate } from "./localize";
 import { recentByDesk } from "./network";
 import { networkOfRun } from "./network";
-import { placed, stood } from "./run-place";
+import { placed, placeKnown, stood, withRoster } from "./run-place";
 import { EventsNote } from "./components/events-note";
 import { workTasks } from "./work-model";
 import { stateWord } from "./lists-model";
@@ -144,7 +144,9 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const d = q.data, words = q.words;
   if (!d || !words || skeleton) return <LoadingShape sections={AIDLC_RUN_SHAPE} shown={skeleton} />;
 
-  const run = d.run as unknown as RunState;
+  // Request detail v2 (PRD 0.76): the KPI strip, the Stepper's nine lay steps and the Activity lines, from the log.
+  const log = (events ?? []).map((x) => x.event as unknown as RunEvent), recorded = d.source === "recorded";
+  const run = withRoster(d.run as unknown as RunState, log);
   const gate = gateOf(run);
   const blocked = gate ? words.blocked[gate] : null;
   // PRD 4.3 (1.18): the requester without "Can approve own requests" reads their own G1, G2 or G3 card; a PO decides.
@@ -213,11 +215,9 @@ function RunDetail({ space, id }: { space: string; id: string }) {
     <button type="button" onClick={() => seeWork("builder")} className="rounded-xs font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">{t("net.panel.seeWork")}</button>
   );
   const openDecision = () => document.getElementById("decision")?.scrollIntoView({ block: "start" });
-  // Request detail v2 (PRD 0.76): the KPI strip, the Stepper's nine lay steps and the Activity lines, from the log.
-  const log = (events ?? []).map((x) => x.event as unknown as RunEvent);
   // The network's six agents (PRD 12.10.1): read from the run itself, and each desk's latest events in the viewer's words.
   // Without its newest events the latest task list may be an old one: no count is better than a wrong one.
-  const tasks = eventsQ.missing === "failed" ? null : workTasks(log), recorded = d.source === "recorded";
+  const tasks = eventsQ.missing === "failed" ? null : workTasks(log);
   const network = networkOfRun(run, { tasks: tasks ? { done: tasks.done, total: tasks.items.length } : null, mine, recorded });
   const recent = Object.fromEntries(Object.entries(recentByDesk(log, (e) => titleWords(t, e.title).text)).map(([k, v]) => [k, { recent: v }]));
   const names = (p: string) => d.people?.[p] ?? (p === d.requester ? d.requesterName ?? undefined : undefined);
@@ -341,14 +341,15 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       </RouteTabs>
       {tab === "files" && <FilesTab space={space} id={id} run={run} ended={recorded || ended} light={light} name={names} />}
       {tab === "flow" && <Panel title={t("run.flow")} legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>
-        <RunFlow title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
+        {/* A recorded run whose log does not say where it ended: no drawing may claim a step. */}
+        {!placeKnown(run, recorded) ? <EmptyState icon={NotFoundIcon} title={t("run.placeUnknown")} description={t("run.placeUnknown.why")} /> : <RunFlow title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
           steps={steps(stood(run, recorded))} limits={limits(run)} network={network} details={recent} people={people} log={log} logState={logState} wholeFrom={eventsQ.wholeFrom} onRetryLog={eventsQ.refetch} cost={{ spentUsd: spent, capUsd }}
           applying={run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null} heading={false}
           builderLabel={builderFields(run).map((f) => t(`plan.field.${f}`)).join(" · ") || null} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
           stepper={events ? <div className="grid gap-3">
             <EventsNote steps cut={eventsQ.cut} missing={eventsQ.missing} onRetry={eventsQ.refetch} />
             <FlowStepper rows={flowRows(run, log, names, clockNow, recorded)} now={now} onSeeWork={openWork} />
-          </div> : undefined} />
+          </div> : undefined} />}
       </Panel>}
       {tab === "activity" && <section id="activity" className="scroll-mt-24">
         <Panel title={t("run.activity")} actions={(
