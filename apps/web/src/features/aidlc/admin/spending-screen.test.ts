@@ -7,7 +7,7 @@ import { spendColumns } from "./spending-screen";
 const t = getT("en");
 const row: AdminSpendRequestDto = {
   id: "r1", number: 6, title: "Fix the sort order", projectId: "p1", projectName: "Tasks app", outcome: "paused",
-  costUsd: 0.96, costLowerBound: false, tries: 1, updatedAt: "2026-12-21T03:00:00.000Z",
+  costUsd: 0.96, costLowerBound: false, tries: 1, updatedAt: "2026-12-21T03:00:00.000Z", most: "Builder",
 };
 const cell = (key: string, r: AdminSpendRequestDto = row) => html(spendColumns(t).find((c) => c.key === key)!.cell(r));
 
@@ -21,9 +21,10 @@ describe("Cost per request columns (Q10)", () => {
     expect(cell("cost", { ...row, costUsd: 1.2 })).not.toMatch(/limit|degraded/);
     expect(cell("cost", { ...row, costLowerBound: true })).toContain("at least $0.96");
   });
-  it("counts tries in words; most spent on waits for the engine", () => {
+  it("counts tries in words; most spent on names the agent, or says nothing was spent", () => {
     expect(cell("tries")).toContain("1 try");
     expect(cell("tries", { ...row, tries: 3 })).toContain("3 tries");
-    expect(cell("most")).toContain("None yet");
+    expect(cell("most")).toContain("Software Engineer");
+    expect(cell("most", { ...row, most: null })).toContain("Nothing spent");
   });
 });

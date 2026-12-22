@@ -2,7 +2,7 @@ import type { WaitStep } from "@starterkit/shared/aidlc/admin-results";
 import type { AdminResultsDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { formatNumber, formatPercent } from "@starterkit/ui/lib/format";
 import type { T } from "../i18n";
-import { usdText } from "../run-page";
+import { usdText } from "../usd";
 
 type M = AdminResultsDto["total"];
 export const RESULT_CARDS = ["vdr", "cvd", "pass3", "falsePass", "wait"] as const;

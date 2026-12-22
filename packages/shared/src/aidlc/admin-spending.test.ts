@@ -1,9 +1,45 @@
 import { describe, expect, it } from "vitest";
-import { ADDED_STAGES, costBetween, lostBetween, spendOutcome, spendPerDay, triesOf } from "./admin-spending";
+import { ADDED_STAGES, costBetween, costByActor, lostBetween, mostSpentOn, spendOutcome, spendPerDay, triesOf } from "./admin-spending";
 import { jakartaDayStart } from "./caps";
 
 const DAY = 86_400_000;
 const run = (log: { at: number; cost?: number }[]) => ({ log: log.map((e) => ({ actor: "Builder" as const, title: "x", text: "", ...e })) });
+
+describe("cost per agent (design, 23 Dec 2026: each log entry names its actor and its cost)", () => {
+  const at = 1_000;
+  const a = { log: [
+    { actor: "Planner" as const, title: "x", text: "", at, cost: 0.2 },
+    { actor: "Builder" as const, title: "x", text: "", at: at + 1, cost: 0.3 },
+    { actor: "QA" as const, title: "x", text: "", at: at + 2, cost: 0.1 },
+    { actor: "Builder" as const, title: "x", text: "", at: at + 50, cost: 1 },
+    { actor: "Orchestrator" as const, title: "x", text: "", at: at + 3 },
+  ] };
+  const b = { log: [{ actor: "QA" as const, title: "x", text: "", at: at + 4, cost: 0.15 }] };
+  it("sums each actor between two moments, most first; an actor with no cost is left out", () => {
+    expect(costByActor([a, b], at, at + 10)).toEqual([{ actor: "Builder", usd: 0.3 }, { actor: "QA", usd: 0.25 }, { actor: "Planner", usd: 0.2 }]);
+    expect(costByActor([a], at + 10, at + 20)).toEqual([]);
+  });
+  it("the parts add up to the total in cents (0.035 + 0.028 is 0.06, never 0.04 + 0.03 = 0.07)", () => {
+    const r = { log: [
+      { actor: "QA" as const, title: "x", text: "", at, cost: 0.035 },
+      { actor: "Builder" as const, title: "x", text: "", at: at + 1, cost: 0.028 },
+    ] };
+    const parts = costByActor([r], at, at + 10);
+    expect(parts.reduce((n, x) => n + x.usd, 0)).toBeCloseTo(0.06, 10);
+    // QA spent more (0.035), so it leads even though both read 0.03.
+    expect(parts).toEqual([{ actor: "QA", usd: 0.03 }, { actor: "Builder", usd: 0.03 }]);
+    // Whole cents stay whole: 0.29 is 29 cents, not 28 plus a cent handed elsewhere.
+    expect(costByActor([{ log: [{ actor: "QA" as const, title: "x", text: "", at, cost: 0.29 }, { actor: "Builder" as const, title: "x", text: "", at, cost: 0.57 }] }], at, at + 10))
+      .toEqual([{ actor: "Builder", usd: 0.57 }, { actor: "QA", usd: 0.29 }]);
+    // Most spent on reads the unrounded sums: QA spent 0.035, more than Builder's 0.028.
+    expect(mostSpentOn(r)).toBe("QA");
+  });
+  it("names the actor a whole run spent most on; null when nothing was spent", () => {
+    expect(mostSpentOn(a)).toBe("Builder");
+    expect(mostSpentOn(b)).toBe("QA");
+    expect(mostSpentOn({ log: [] })).toBeNull();
+  });
+});
 
 describe("spendOutcome", () => {
   it("names each stage in the table's words", () => {

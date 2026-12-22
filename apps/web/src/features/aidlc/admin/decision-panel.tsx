@@ -15,7 +15,7 @@ import { toast } from "@starterkit/ui/ui/toast";
 import { ApiError, errorText } from "@/lib/client/api";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
-import { usdText } from "../run-page";
+import { usdText } from "../usd";
 import { decisionSentence, waitedText, whoLine } from "./audit-model";
 import { useAdminDecision } from "./use-admin-insights";
 

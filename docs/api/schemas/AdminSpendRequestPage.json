@@ -53,6 +53,12 @@
           },
           "updatedAt": {
             "type": "string"
+          },
+          "most": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -65,7 +71,8 @@
           "costUsd",
           "costLowerBound",
           "tries",
-          "updatedAt"
+          "updatedAt",
+          "most"
         ],
         "additionalProperties": false
       }

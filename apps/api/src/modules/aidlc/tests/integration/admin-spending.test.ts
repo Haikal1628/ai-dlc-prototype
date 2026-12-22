@@ -17,9 +17,9 @@ let shop: string, tasks: string;
 const today = () => jakartaDayStart(Date.now());
 
 /** One run whose log spends `costs` ([ms, usd]); `updatedAt` is its last cost. */
-async function run(i: { projectId: string; spaceId?: string; number: number; title?: string; stage?: string; source?: "live" | "simulation" | "recorded"; costs: [number, number][]; reworks?: number; replans?: number; lost?: number; from?: string }) {
+async function run(i: { projectId: string; spaceId?: string; number: number; title?: string; stage?: string; source?: "live" | "simulation" | "recorded"; costs: ([number, number] | [number, number, string])[]; reworks?: number; replans?: number; lost?: number; from?: string }) {
   const log = [
-    ...i.costs.map(([at, cost]) => ({ actor: "Builder", title: "Code and self-tests pushed", text: "", at, cost })),
+    ...i.costs.map(([at, cost, actor]) => ({ actor: actor ?? "Builder", title: "Code and self-tests pushed", text: "", at, cost })),
     ...(i.lost === undefined ? [] : [{ actor: "Orchestrator", title: "Step interrupted, cost unknown", text: "", at: i.lost }]),
   ];
   const last = Math.max(...log.map((e) => e.at));
@@ -113,6 +113,23 @@ describe("the summary", () => {
   });
 });
 
+describe("cost per agent (design, 23 Dec 2026)", () => {
+  it("adds up what each agent spent in the range, most first, and names what each request spent most on", async () => {
+    const t = today();
+    await run({ projectId: shop, number: 1, costs: [[t + 1, 0.2, "Planner"], [t + 2, 0.5, "Builder"], [t + 3, 0.1, "QA"], [t - 40 * DAY, 3, "QA"]] });
+    await run({ projectId: shop, number: 2, source: "recorded", costs: [[t + 1, 0.03, "Builder"], [t + 2, 0.04, "QA"]] });
+    await run({ projectId: shop, number: 3, source: "simulation", costs: [[t + 1, 99, "Planner"]] });
+    const d = (await (await call("GET", URL, { token: admin })).json()) as AdminSpendingDto;
+    expect(d.byAgent).toEqual([{ actor: "Builder", usd: 0.53 }, { actor: "Planner", usd: 0.2 }, { actor: "QA", usd: 0.14 }]);
+    const page = (await (await call("GET", LIST, { token: admin })).json()) as AdminSpendRequestPage;
+    // A request's whole run, as its cost: #1 spent most on QA, 40 days ago.
+    expect(page.items.map((x) => [x.number, x.most])).toEqual([[1, "QA"], [2, "QA"]]);
+    const csv = await (await call("GET", `${LIST}?format=csv`, { token: admin })).text();
+    expect(csv).toContain("Most spent on");
+    expect(csv).toContain(",QA Engineer,");
+  });
+});
+
 describe("Cost per request", () => {
   it("lists the requests that moved in the range with what happened, the whole cost (no cap, PRD 1.27) and the tries", async () => {
     const t = today();
@@ -151,8 +168,8 @@ describe("Cost per request", () => {
     expect(r.headers.get("content-type")).toContain("text/csv");
     expect(r.headers.get("content-disposition")).toContain("cost-per-request-");
     const text = await r.text();
-    expect(text.replace(/^\uFEFF/, "").split(/\r?\n/)[0]).toBe("Request,Title,Project,What happened,Cost (USD),Cost is a lower bound,Tries,Last moved (UTC)");
-    expect(text).toContain("#8,'=HYPERLINK(1),Shop admin,Added to the app,0.25,no,1,");
+    expect(text.replace(/^\uFEFF/, "").split(/\r?\n/)[0]).toBe("Request,Title,Project,What happened,Cost (USD),Cost is a lower bound,Tries,Most spent on,Last moved (UTC)");
+    expect(text).toContain("#8,'=HYPERLINK(1),Shop admin,Added to the app,0.25,no,1,Software Engineer,");
   });
   it("the CSV keeps every choice of the list: project, range, outcome and search; a simulation is never in it", async () => {
     const t = today();

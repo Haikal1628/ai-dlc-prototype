@@ -91,6 +91,25 @@
         ],
         "additionalProperties": false
       }
+    },
+    "byAgent": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "usd": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "actor",
+          "usd"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "required": [
@@ -108,7 +127,8 @@
     "costLowerBound",
     "todayLowerBound",
     "wastedLowerBound",
-    "days"
+    "days",
+    "byAgent"
   ],
   "additionalProperties": false
 }

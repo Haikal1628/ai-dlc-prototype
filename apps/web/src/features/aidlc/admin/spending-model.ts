@@ -1,9 +1,17 @@
 import { RESULTS_RANGE_DAYS } from "@starterkit/shared/aidlc/admin-results";
+import { ACTOR_NAMES } from "@starterkit/shared/aidlc/names";
+import type { Actor } from "@starterkit/shared/aidlc/run";
 import type { AdminSpendingDto } from "@starterkit/shared/contracts/aidlc-admin";
 import type { Delta } from "@starterkit/ui/ds";
 import { formatPercent } from "@starterkit/ui/lib/format";
 import type { T } from "../i18n";
-import { usdText } from "../run-page";
+import { usdText } from "../usd";
+
+/** An agent (a log entry's actor) as the app names it; one the app doesn't know, as recorded. */
+export const agentName = (t: T, actor: string): string => (Object.hasOwn(ACTOR_NAMES, actor) ? t.actor(actor as Actor) : actor);
+
+/** "Where the money goes": one part per agent, as the API ranks them. */
+export const agentParts = (t: T, d: AdminSpendingDto) => d.byAgent.map((x) => ({ id: x.actor, label: agentName(t, x.actor), value: x.usd }));
 
 export const SPEND_CARDS = ["today", "period", "cvd", "wasted"] as const;
 export type SpendCard = (typeof SPEND_CARDS)[number];

@@ -7,7 +7,7 @@ import { AUTH_EVENTS, AUTH_METHODS, EVENT_LABEL, METHOD_LABEL } from "@starterki
 import type { AuthLogDto } from "@starterkit/shared/contracts/audit";
 import { AUTH_LOG, type AuthLogFilters } from "@/lib/shared/queries";
 import { AuditTable, timeCell } from "./audit-table";
-import { AppActivityNav, useAppActivity } from "./app-activity";
+import { APP_WORDS, AppActivityNav, useAppActivity } from "./app-activity";
 import { withCounts } from "@/lib/shared/table-state";
 import { statusTone, type StatusMeaning } from "@/lib/shared/categories";
 
@@ -44,13 +44,27 @@ const COLUMNS: Column<AuthLogDto>[] = [
   { key: "location", header: "Location", mobile: "hidden", cell: (r) => r.location ?? "–" },
 ];
 
+/**
+ * App activity's columns (mockup app-activity): device and address in one column, so the sign-in name keeps its room;
+ * the location is a column to turn on.
+ */
+const APP_COLUMNS: Column<AuthLogDto>[] = [
+  ...COLUMNS.filter((c) => c.key !== "ip" && c.key !== "device" && c.key !== "location"),
+  // The phone card keeps the address line it had, now with the device before it.
+  { key: "where", header: "Device and address", mobile: "meta", cell: (r) => (
+    <span className="block max-w-64"><Truncate title={`${r.device} · ${r.ip}`}>{r.device} · <span className="font-mono">{r.ip}</span></Truncate></span>
+  ) },
+  { key: "location", header: "Location", mobile: "hidden", defaultHidden: true, cell: (r) => r.location ?? "–" },
+];
+
 /** Sign-in log: sign-ins, failed attempts, one-time codes and sign-outs, with method, IP, device and location. */
 export function AuthLogPage() {
   const page = useAppActivity({ title: "Sign-in log", description: "Sign-ins, failed attempts, one-time codes and sign-outs, with the method, IP address and device." });
   return (
     <AuditTable<AuthLogDto, AuthLogFilters> title={page.title} label="Sign-in log" noun="sign-in entries" icon={SessionsIcon} table={AUTH_LOG}
       description={page.description} tabs={<AppActivityNav current="sign-ins" tabs={page.tabs} segment={page.segment} />}
-      columns={COLUMNS} rowLabel={(r) => `${EVENT_LABEL[r.event]}, ${r.login}`} legend={LEGEND}
+      app={page.segment ? APP_WORDS["sign-ins"] : undefined}
+      columns={page.segment ? APP_COLUMNS : COLUMNS} rowLabel={(r) => `${EVENT_LABEL[r.event]}, ${r.login}`} legend={LEGEND}
       emptyHint="Entries appear here each time someone signs in, enters a one-time code or signs out."
       filterFields={[
         { key: "event", label: "Event", multiple: true, format: value => EVENTS.find(e => e.value === value)?.label ?? value },

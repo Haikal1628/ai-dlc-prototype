@@ -2,7 +2,6 @@ import type { AidlcDecisionBody } from "@starterkit/shared/contracts/aidlc";
 import { deploySha, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { DecisionReady } from "./components/decision-card";
-import { formatMinor } from "@starterkit/ui/lib/format";
 import type { Gate } from "./localize";
 
 /** The decision a run waits on, by its stage; none while a decision's git effect is being applied. */
@@ -109,10 +108,9 @@ export type WorkActor = (typeof WORK_ACTORS)[number];
 export const workActor = (x: string | null): WorkActor | null => (WORK_ACTORS as readonly string[]).includes(x ?? "") ? (x as WorkActor) : null;
 
 /** An event's person as the API stores it can be a user id; the events carry no names yet, so an id is never shown. */
-/** Dollars as the page shows them: "$1.40". */
 /** The run's mode beside its title (PRD 12.4): a recorded run replayed, or real agents (decision 34: no Practice mode). */
 export const runMode = (source: string): "recorded" | "live" => source === "recorded" ? "recorded" : "live";
-export const usdText = (n: number) => "$" + formatMinor(BigInt(Math.round(n * 100)), 2);
+export { usdText } from "./usd";
 export const personName = (p?: string): string | undefined => (p && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(p) ? p : undefined);
 
 /** The run page's tabs (PRD 0.95, Q18), in the URL; a link from before them that filters Activity (?actor=) opens it. */

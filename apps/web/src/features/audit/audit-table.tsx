@@ -10,6 +10,7 @@ import { ExportIcon } from "@starterkit/ui/ui/icons";
 import { toast } from "@starterkit/ui/ui/toast";
 import { SavedViewsMenu } from "@/components/saved-views-menu";
 import { PageHeader } from "@/components/shell/page-header";
+import { TimeControls } from "@/components/shell/time-controls";
 import { errorText } from "@/lib/client/api";
 import { useTableQuery } from "@/lib/client/use-table-query";
 import { CSV_MAX_ROWS, RANGE_LABEL } from "@starterkit/shared/audit";
@@ -48,8 +49,13 @@ export type AuditDetail = { title: string; summary?: string; changes?: { action:
  * `table` is a lib/shared/queries constant (ACTIVITY, AUTH_LOG): its filters include the shared audit filters.
  */
 export function AuditTable<T extends { id: string; at: string }, F extends AuditFilters>({
-  title, label, description, tabs, noun, icon, table, columns, rowLabel, filters, filterFields, legend, emptyHint, detail, onEntry, entryNotice, pendingEntry, exactFilters,
+  title, label, description, tabs, noun, icon, table, columns, rowLabel, filters, filterFields, legend, emptyHint, detail, onEntry, entryNotice, pendingEntry, exactFilters, app,
 }: {
+  /**
+   * App activity's words (starter modules hidden, mockup app-activity): the table's heading and search, and the range
+   * picker with Export CSV in the page header, since the product's frame has no top bar to hold the range.
+   */
+  app?: { heading: string; search: string; hint: string };
   title: string; description: string;
   /** The log's own name, for its table (the page title may be the Audit page's). */
   label: string;
@@ -106,15 +112,21 @@ export function AuditTable<T extends { id: string; at: string }, F extends Audit
   const shown = open && detail?.(open);
   const custom = customRange(f);
   const timeLabel = f.start && f.end ? timeRange(new URLSearchParams(f), 7).label : null;
+  const exportButton = (
+    <BlockedButton variant="secondary" reason={exportBlocked}
+      aria-disabled={exporting || undefined} onClick={() => { if (!exporting) void exportCsv(); }}>
+      <Icon icon={ExportIcon} />{exporting ? "Exporting…" : "Export CSV"}
+    </BlockedButton>
+  );
   return (
     <div className="grid gap-section">
-      <PageHeader title={title} description={description} />
+      <PageHeader title={title} description={description} actions={app && <div className="flex min-w-0 flex-wrap items-center gap-2">{/* Phones get the range in the list's toolbar (ListToolbarProvider), so here only from 768 px. */}<div className="flex max-md:hidden"><TimeControls /></div>{exportButton}</div>} />
       {tabs}
       <FilterSurface>
       {entryNotice}
       {t.staleError && <Notice tone="warn" live>Couldn&apos;t refresh the {noun}; showing the ones loaded before. {errorText(t.staleError)}</Notice>}
       {t.viewNotRemembered && <Notice>This filter selection works at this URL, but is too long to remember in navigation. Save a named view to reopen it.</Notice>}
-      <FilterLayout<Record<string, string>> search={{ key: "user", label: "Search by user", placeholder: "User name or email", maxLength: 64 }} busy={t.paging.busy} values={values} defaults={defaults} fields={[{ key: "user", label: "User" }, ...filterFields, ...exactFilters?.fields ?? []]}
+      <FilterLayout<Record<string, string>> search={{ key: "user", label: app?.search ?? "Search by user", placeholder: app?.hint ?? "User name or email", maxLength: 64 }} busy={t.paging.busy} values={values} defaults={defaults} fields={[{ key: "user", label: "User" }, ...filterFields, ...exactFilters?.fields ?? []]}
         onApply={(next, options) => {
           const patch = Object.fromEntries(matchKeys.filter(([key]) => next[key] !== values[key]).map(([key]) => [key, next[key]]));
           if (exactFilters) Object.assign(patch, exactFilters.clearPatch(next, values));
@@ -124,13 +136,10 @@ export function AuditTable<T extends { id: string; at: string }, F extends Audit
           {filters({ ...f, ...draft }, next => patch(Object.fromEntries(Object.entries(next).map(([k, v]) => [k, String(v ?? "")]))), t.facets)}
         </>}>
       {({ summary, flush }) => <Panel toolbar={<Toolbar end={<><SavedViewsMenu /><ColumnsMenu columns={columns} hidden={t.hidden} onChange={t.setHidden} />
-          <BlockedButton variant="secondary" reason={exportBlocked}
-            aria-disabled={exporting || undefined} onClick={() => { if (!exporting) void exportCsv(); }}>
-            <Icon icon={ExportIcon} />{exporting ? "Exporting…" : "Export CSV"}
-          </BlockedButton>
+          {!app && exportButton}
         </>}>{null}</Toolbar>}
-        flush icon={icon} title="All entries" legend={legend} count={t.count}
-        description={`${timeLabel ?? (custom ? rangeText(custom) : RANGE_LABEL[f.range])} · times in ${APP_TIME_ZONE_LABEL}`}
+        flush icon={icon} title={app?.heading ?? "All entries"} legend={legend} count={t.count}
+        description={app ? `Times in ${APP_TIME_ZONE_LABEL}` : `${timeLabel ?? (custom ? rangeText(custom) : RANGE_LABEL[f.range])} · times in ${APP_TIME_ZONE_LABEL}`}
         footnote={`Export CSV saves every matching entry, newest first, up to ${formatNumber(CSV_MAX_ROWS)} rows.`}>
         {exactFilters ? <div className="[&_[data-slot=filter-chip]]:h-auto [&_[data-slot=filter-chip]]:min-h-6 [&_[data-slot=filter-chip]>span]:overflow-visible [&_[data-slot=filter-chip]>span]:whitespace-pre-wrap [&_[data-slot=filter-chip]>span]:wrap-anywhere">{summary}</div> : summary}
         <div onClick={openRow} className="[&_tbody_tr[data-key]]:cursor-pointer"><DataTable label={label} rowHeight="identity" columns={columns} hidden={t.hidden} rows={t.rows} rowKey={(r) => r.id} loading={t.loading}
@@ -139,7 +148,7 @@ export function AuditTable<T extends { id: string; at: string }, F extends Audit
           empty={narrowed.length > 0
             ? { icon, title: `No ${noun} match`, description: "Change the search or filters, or clear them. A longer time range may also help." }
             : { icon, title: `No ${noun} in this time range`, description: `${emptyHint} Pick a longer time range to see older ones.` }}
-          rowActions={(r) => <Button size="sm" variant="ghost" data-entry-open aria-label={`View entry: ${rowLabel(r)}`} aria-busy={pendingEntry?.toLowerCase() === r.id.toLowerCase() || undefined} onClick={event => { if (pendingEntry?.toLowerCase() === r.id.toLowerCase()) return; flush(); if (onEntry) onEntry(r, event.currentTarget); else { entryTrigger.current = event.currentTarget; setOpen(r); } }}>{pendingEntry?.toLowerCase() === r.id.toLowerCase() ? "Opening…" : "View entry"}</Button>} /></div>
+          rowActions={(r) => <Button size="sm" variant="ghost" data-entry-open aria-label={`${app ? "View" : "View entry"}: ${rowLabel(r)}`} aria-busy={pendingEntry?.toLowerCase() === r.id.toLowerCase() || undefined} onClick={event => { if (pendingEntry?.toLowerCase() === r.id.toLowerCase()) return; flush(); if (onEntry) onEntry(r, event.currentTarget); else { entryTrigger.current = event.currentTarget; setOpen(r); } }}>{pendingEntry?.toLowerCase() === r.id.toLowerCase() ? "Opening…" : app ? "View" : "View entry"}</Button>} /></div>
       </Panel>}
       </FilterLayout>
       </FilterSurface>

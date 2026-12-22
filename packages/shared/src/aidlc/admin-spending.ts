@@ -2,15 +2,15 @@ import { cents, jakartaDayStart } from "./caps";
 import { requestStatus } from "./lists";
 import { DEPLOY_STAGES, type RunState } from "./run";
 import type { Stage } from "./stages";
+import type { SpendOutcome } from "./spend-outcomes";
+export { SPEND_OUTCOMES, type SpendOutcome } from "./spend-outcomes";
 
 /**
  * Insights / Spending (Q10, PRD "Area admin"): what runs cost and when, from each run's log (the costs `spentSince` and
  * Home's budget read), zod-free so the web reads the same words. Live and practice runs are never mixed in one number.
  */
 
-/** What happened to a request, in the plain words of the "Cost per request" table. */
-export const SPEND_OUTCOMES = ["added", "running", "waiting", "paused", "rejected", "stopped"] as const;
-export type SpendOutcome = (typeof SPEND_OUTCOMES)[number];
+
 /**
  * The stages a run rests at once its change was merged: `merged` (a project without deploy settings), `live`, and
  * `rolledBack` (the release was taken out of production, the merge stands). Results counts all three as merged.
@@ -41,6 +41,33 @@ const DAY = 86_400_000;
 /** A run's cost between two moments, from its log entries' costs (`from` included, `to` excluded). */
 export const costBetween = (r: Pick<RunState, "log">, from: number, to: number): number =>
   r.log.reduce((n, e) => n + (e.at >= from && e.at < to ? e.cost ?? 0 : 0), 0);
+
+/** Spend per actor between two moments (`from` included, `to` excluded), most first; an actor with no cost is left out. */
+function rawByActor(runs: readonly Pick<RunState, "log">[], from: number, to: number): Map<string, number> {
+  const by = new Map<string, number>();
+  for (const r of runs) for (const e of r.log) if (e.cost && e.at >= from && e.at < to) by.set(e.actor, (by.get(e.actor) ?? 0) + e.cost);
+  return by;
+}
+
+export function costByActor(runs: readonly Pick<RunState, "log">[], from: number, to: number): { actor: string; usd: number }[] {
+  // 0.29 * 100 is 28.999…: whole cents carry a hair of tolerance, or a clean 29 would floor to 28.
+  const whole = (c: number) => Math.floor(c + 1e-9);
+  const raw = [...rawByActor(runs, from, to)].map(([actor, usd]) => ({ actor, c: usd * 100 }));
+  // Largest remainder: whole cents first, the cents the total still owes go to the biggest remainders, so the parts add
+  // up to the total as the cards show it (cents of the sum), never a cent more or less.
+  const owed = Math.round(raw.reduce((n, x) => n + x.c, 0)) - raw.reduce((n, x) => n + whole(x.c), 0);
+  const extra = new Set([...raw].sort((a, b) => (b.c - whole(b.c)) - (a.c - whole(a.c)) || a.actor.localeCompare(b.actor)).slice(0, Math.max(0, owed)).map((x) => x.actor));
+  // Ranked by what was really spent, so a tie in cents still puts the bigger spender first.
+  return [...raw].sort((a, b) => b.c - a.c || a.actor.localeCompare(b.actor))
+    .map((x) => ({ actor: x.actor, usd: (whole(x.c) + (extra.has(x.actor) ? 1 : 0)) / 100 })).filter((x) => x.usd > 0);
+}
+
+/** The actor a whole run spent most on ("Most spent on"), by the unrounded sums; null when nothing was spent. */
+export function mostSpentOn(r: Pick<RunState, "log">): string | null {
+  let best: [string, number] | null = null;
+  for (const [actor, usd] of rawByActor([r], -Infinity, Infinity)) if (usd > 0 && (!best || usd > best[1] || (usd === best[1] && actor < best[0]))) best = [actor, usd];
+  return best?.[0] ?? null;
+}
 
 /**
  * Whether a step's cost was lost between two moments: the engine logs "Step interrupted, cost unknown" when it was

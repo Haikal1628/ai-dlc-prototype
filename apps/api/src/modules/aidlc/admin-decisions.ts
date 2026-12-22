@@ -200,7 +200,7 @@ const SUGGESTION_TEXT = { followed: "Followed", wentAgainst: "Went against", non
 /** CSV text (with BOM) of "All decisions" as filtered: newest first, at most CSV_MAX_ROWS rows. */
 export async function adminDecisionListCsv(ctx: Ctx, q: AdminDecisionQuery, now = Date.now()): Promise<string> {
   requireAppAdmin(ctx);
-  const head = ["When (UTC)", "Request", "Title", "Project", "Decision", "Outcome", "Who", "Role", "By an Admin after the deadline", "Reason", "AI suggestion"];
+  const head = ["When (UTC)", "Request", "Title", "Project", "Decision", "Outcome", "Who", "Role now", "By an Admin after the deadline", "Reason", "AI suggestion"];
   const spaceIds = await aidlcSpaceIds();
   if (!spaceIds.length) {
     if (q.projectId) throw notFound("AI-DLC project");

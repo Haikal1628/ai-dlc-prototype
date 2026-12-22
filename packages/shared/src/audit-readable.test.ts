@@ -10,6 +10,19 @@ describe("generic readable audit snapshots", () => {
     expect(view.rows).toContainEqual(expect.objectContaining({ label: "Level 2 · Name", before: "Not recorded", after: "Finance" }));
     expect(activityHighlights("workflow.save", before, after)).toContain("Approval levels: 1 → 2");
   });
+  it("the table's line names a value with nothing before it alone, never as Not recorded → (design, 23 Dec 2026)", () => {
+    const line = activityHighlights("aidlc.policy", { of: null }, { of: 1, note: "No open work left." });
+    expect(line).not.toContain("Not recorded →");
+    expect(line).toContain("Note: No open work left.");
+    // A value that was there as null was set on purpose: it keeps its arrow.
+    expect(line).toContain("Of: Not set → 1");
+    // The words "Not recorded" as a real earlier value are a value, not a missing one.
+    expect(activityHighlights("x.y", { note: "Not recorded" }, { note: "Real" })).toContain("Note: Not recorded → Real");
+    // Nested fields too: a level added reads its name alone.
+    expect(activityHighlights("workflow.save", { spec: { levels: [{ name: "A" }] } }, { spec: { levels: [{ name: "A" }, { name: "Finance" }] } })).toContain("Level 2 · Name: Finance");
+    // A value that was there and is gone keeps its arrow.
+    expect(activityHighlights("x.y", { note: "Old" }, {})).toContain("Note: Old → Not recorded");
+  });
   it("new modules and unknown nested fields work without a registration", () => {
     const view = readableActivityChanges("inventory.adjust", { settings: { reorderPoint: 4, suppliers: ["A"] } }, { settings: { reorderPoint: 8, suppliers: ["A", "B"] } });
     expect(view.rows).toContainEqual(expect.objectContaining({ label: "Settings · Reorder point", before: "4", after: "8" }));

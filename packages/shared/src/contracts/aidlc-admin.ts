@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AUDIT_GATES, DECISION_OUTCOMES, DECISION_SERIES, DECISION_WEEKS, SUGGESTIONS } from "../aidlc/admin-decisions";
 import { RESULTS_RANGES, WAIT_STEPS } from "../aidlc/admin-results";
-import { SPEND_OUTCOMES } from "../aidlc/admin-spending";
+import { SPEND_OUTCOMES } from "../aidlc/spend-outcomes";
 import { AREA_LIMITS, ORG_RULE_RANGE, TRIAL_AGENTS } from "../aidlc/org-policy";
 import { ListQuery, sortParam } from "./common";
 import { filterSelection } from "./filter-selection";
@@ -72,6 +72,8 @@ export const AdminSpendingDto = z.object({
   wastedLowerBound: z.boolean(),
   /** One entry per day of the range, oldest first; `day` is the day's date (YYYY-MM-DD, Asia/Jakarta). */
   days: z.array(z.object({ day: z.string(), usd: z.number() })),
+  /** What each agent (the log entry's actor) spent in the range, most first; agents that spent nothing are left out. */
+  byAgent: z.array(z.object({ actor: z.string(), usd: z.number() })),
 });
 export type AdminSpendingDto = z.infer<typeof AdminSpendingDto>;
 
@@ -87,6 +89,8 @@ export const AdminSpendRequestDto = z.object({
   /** The run's whole cost (every try). */
   costUsd: z.number(), costLowerBound: z.boolean(),
   tries: z.int(), updatedAt: z.string(),
+  /** The actor the whole run spent most on; null when it spent nothing. */
+  most: z.string().nullable(),
 });
 export type AdminSpendRequestDto = z.infer<typeof AdminSpendRequestDto>;
 export const AdminSpendRequestPage = z.object({

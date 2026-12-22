@@ -1,9 +1,10 @@
 import { and, asc, desc, eq, gte, inArray, ne, not, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { COUNTED_SOURCES, RESULTS_RANGE_DAYS, RESULTS_RUN_CAP } from "@starterkit/shared/aidlc/admin-results";
-import { ADDED_STAGES, costBetween, lostBetween, spendOutcome, spendPerDay, triesOf, WASTED_OUTCOMES, type SpendOutcome } from "@starterkit/shared/aidlc/admin-spending";
+import { ADDED_STAGES, costBetween, costByActor, lostBetween, mostSpentOn, spendOutcome, spendPerDay, triesOf, WASTED_OUTCOMES, type SpendOutcome } from "@starterkit/shared/aidlc/admin-spending";
 import { cents, jakartaDayStart } from "@starterkit/shared/aidlc/caps";
 import { STATUS_STAGES } from "@starterkit/shared/aidlc/lists";
 import { computeMetrics } from "@starterkit/shared/aidlc/metrics";
+import { ACTOR_NAMES } from "@starterkit/shared/aidlc/names";
 import { DEPLOY_STAGES, runCost } from "@starterkit/shared/aidlc/run";
 import type { RunRecord } from "@starterkit/shared/aidlc/store";
 import { CSV_MAX_ROWS } from "@starterkit/shared/audit";
@@ -45,7 +46,7 @@ export async function adminSpending(ctx: Ctx, q: AdminSpendingQuery, now = Date.
     return {
       range: q.range, from: new Date(from).toISOString(), capped: false, cap: RESULTS_RUN_CAP,
       projects: [], todayUsd: 0, periodUsd: 0, previousUsd: 0, cvd: null, cvdLowerBound: false, wastedUsd: 0, costLowerBound: false, todayLowerBound: false, wastedLowerBound: false,
-      days: spendPerDay([], from, now).map((d) => ({ day: appDate(d.day), usd: 0 })),
+      days: spendPerDay([], from, now).map((d) => ({ day: appDate(d.day), usd: 0 })), byAgent: [],
     };
   }
   return withSpace({ spaceIds, userId: ctx.user.id }, async (tx) => {
@@ -71,6 +72,7 @@ export async function adminSpending(ctx: Ctx, q: AdminSpendingQuery, now = Date.
       todayLowerBound: runs.some((x) => lostBetween(x.run, jakartaDayStart(now), now + 1)),
       wastedLowerBound: runs.some((x) => WASTED_OUTCOMES.includes(x.outcome) && lostBetween(x.run, from, now + 1)),
       days: spendPerDay(runs.map((x) => x.run), from, now).map((d) => ({ day: appDate(d.day), usd: d.usd })),
+      byAgent: costByActor(runs.map((x) => x.run), from, now + 1),
     };
   });
 }
@@ -109,7 +111,7 @@ const rowOf = (x: { run: typeof r.$inferSelect; project: typeof p.$inferSelect }
   return {
     id: x.run.id, number: x.run.number, title: x.run.title, projectId: x.project.id, projectName: x.project.name,
     outcome: spendOutcome(x.run.stage, x.run.source, run.from), costUsd: cents(runCost(run)), costLowerBound: run.costLowerBound,
-    tries: triesOf(run), updatedAt: x.run.updatedAt.toISOString(),
+    tries: triesOf(run), updatedAt: x.run.updatedAt.toISOString(), most: mostSpentOn(run),
   };
 };
 
@@ -142,7 +144,7 @@ const OUTCOME_TEXT: Record<SpendOutcome, string> = {
 /** CSV text (with BOM) of "Cost per request" as filtered: last moved first, at most CSV_MAX_ROWS rows. */
 export async function adminSpendRequestsCsv(ctx: Ctx, q: AdminSpendRequestQuery, now = Date.now()): Promise<string> {
   requireAppAdmin(ctx);
-  const head = ["Request", "Title", "Project", "What happened", "Cost (USD)", "Cost is a lower bound", "Tries", "Last moved (UTC)"];
+  const head = ["Request", "Title", "Project", "What happened", "Cost (USD)", "Cost is a lower bound", "Tries", "Most spent on", "Last moved (UTC)"];
   const spaceIds = await aidlcSpaceIds();
   if (!spaceIds.length) {
     if (q.projectId) throw notFound("AI-DLC project");
@@ -155,7 +157,7 @@ export async function adminSpendRequestsCsv(ctx: Ctx, q: AdminSpendRequestQuery,
       .orderBy(desc(r.updatedAt), desc(r.id)).limit(CSV_MAX_ROWS);
     return CSV_BOM + toCsv([head, ...rows.map(rowOf).map((x) => [
       `#${x.number}`, x.title, x.projectName, OUTCOME_TEXT[x.outcome], x.costUsd.toFixed(2), x.costLowerBound ? "yes" : "no",
-      String(x.tries), x.updatedAt,
+      String(x.tries), x.most ? (ACTOR_NAMES as Partial<Record<string, { en: string }>>)[x.most]?.en ?? x.most : "", x.updatedAt,
     ])]);
   });
 }
