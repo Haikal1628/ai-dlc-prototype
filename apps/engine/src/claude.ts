@@ -4,6 +4,7 @@ import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
 import { SEVERITIES, type Agent, type Question, type Severity } from "@starterkit/shared/aidlc/run";
 import { StepCostLimit, type AgentInput, type Agents, type Finding, type QaOut, type SecurityFinding, type SecurityOut, type WorkOut } from "./agents";
 import { scrubbedEnv, sh, type Ran } from "./proc";
+import { placeSlopRules, removeSlopRules } from "./antislop";
 import { DIFF_FILE, SCREENS_DIR, SYSTEM, taskPrompt, type PromptRole } from "./prompts";
 import { parseQa, QA_SCHEMA } from "./qa-schema";
 
@@ -266,8 +267,9 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     const shotDir = i.screens?.length ? path.join(i.dir, i.runDir, SCREENS_DIR) : null;
     const shots = shotDir ? i.screens!.map((f) => `${i.runDir}${SCREENS_DIR}/${path.basename(f)}`) : [];
     if (shotDir) { mkdirSync(shotDir, { recursive: true }); for (const f of i.screens!) copyFileSync(f, path.join(shotDir, path.basename(f))); }
+    const rules = placeSlopRules(role, i.dir, i.runDir);
     const args = [
-      "-p", taskPrompt(role, i, paths, !!diffFile, shots),
+      "-p", taskPrompt(role, i, paths, !!diffFile, shots, rules),
       "--append-system-prompt", SYSTEM[role],
       ...(o.onActivity || i.onActivity ? ["--output-format", "stream-json", "--verbose"] : ["--output-format", "json"]), "--json-schema", JSON.stringify(schema),
       "--model", o.model, "--effort", effort,
@@ -285,6 +287,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     } finally {
       if (diffFile) rmSync(diffFile, { force: true });
       if (shotDir) rmSync(shotDir, { recursive: true, force: true });
+      if (rules.length) removeSlopRules(i.dir, i.runDir);
     }
     const j = parseOut(r);
     // The CLI ended the call at its dollar limit: not an answer to judge, the step stops with what it cost.
