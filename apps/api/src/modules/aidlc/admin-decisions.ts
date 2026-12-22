@@ -4,7 +4,7 @@ import {
   type AuditGate, type DecisionOutcome, type DecisionSeries,
 } from "@starterkit/shared/aidlc/admin-decisions";
 import { costBetween, lostBetween } from "@starterkit/shared/aidlc/admin-spending";
-import { capsOf, cents, jakartaDayStart } from "@starterkit/shared/aidlc/caps";
+import { cents, jakartaDayStart } from "@starterkit/shared/aidlc/caps";
 import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
 import { parseEvent } from "@starterkit/shared/aidlc/events";
 import type { RunRecord } from "@starterkit/shared/aidlc/store";
@@ -112,11 +112,11 @@ function listWhere(q: AdminDecisionQuery, now: number): SQL | undefined {
 
 /** A list row's fields; the side panel reads the run's record too. */
 const listFields = {
-  decision: d, runId: r.id, number: r.number, title: r.title, source: r.source,
+  decision: d, runId: r.id, number: r.number, title: r.title,
   projectId: p.id, projectName: p.name, slaHours: p.slaHours, personName: users.name,
 };
 const detailFields = { ...listFields, record: r.record };
-type Row = { decision: typeof d.$inferSelect; runId: string; number: number; title: string; source: string; projectId: string; projectName: string; slaHours: number; personName: string };
+type Row = { decision: typeof d.$inferSelect; runId: string; number: number; title: string; projectId: string; projectName: string; slaHours: number; personName: string };
 // The same joins for both: a list page never reads the runs' records (their whole logs).
 const listRows = (tx: InTx) =>
   tx.select(listFields).from(d).innerJoin(r, eq(r.id, d.runId)).innerJoin(p, eq(p.id, r.projectId)).innerJoin(users, eq(users.id, d.personId));
@@ -125,7 +125,7 @@ const detailRows = (tx: InTx) =>
 
 const rowOf = (x: Row): AdminDecisionDto => ({
   id: x.decision.id, decidedAt: x.decision.decidedAt.toISOString(), runId: x.runId, spaceId: x.decision.spaceId, projectId: x.projectId,
-  projectName: x.projectName, number: x.number, title: x.title, practice: x.source !== "live",
+  projectName: x.projectName, number: x.number, title: x.title,
   gate: x.decision.gate as AuditGate, outcome: decisionOutcome(x.decision.choice),
   personId: x.decision.personId, personName: x.personName, role: x.decision.role, viaEscalation: x.decision.viaEscalation, slaHours: x.slaHours,
   reason: x.decision.reason, suggestion: suggestionOf(x.decision.followedRecommendation),
@@ -164,7 +164,7 @@ const SUGGESTION_TEXT = { followed: "Followed", wentAgainst: "Went against", non
 /** CSV text (with BOM) of "All decisions" as filtered: newest first, at most CSV_MAX_ROWS rows. */
 export async function adminDecisionListCsv(ctx: Ctx, q: AdminDecisionQuery, now = Date.now()): Promise<string> {
   requireAppAdmin(ctx);
-  const head = ["When (UTC)", "Request", "Title", "Project", "Practice", "Decision", "Outcome", "Who", "Role", "By an Admin after the deadline", "Reason", "AI suggestion"];
+  const head = ["When (UTC)", "Request", "Title", "Project", "Decision", "Outcome", "Who", "Role", "By an Admin after the deadline", "Reason", "AI suggestion"];
   const spaceIds = await aidlcSpaceIds();
   if (!spaceIds.length) {
     if (q.projectId) throw notFound("AI-DLC project");
@@ -174,7 +174,7 @@ export async function adminDecisionListCsv(ctx: Ctx, q: AdminDecisionQuery, now 
     await projectsOf(tx, q.projectId);
     const rows = await listRows(tx).where(listWhere(q, now)).orderBy(desc(d.decidedAt), desc(d.id)).limit(CSV_MAX_ROWS);
     return CSV_BOM + toCsv([head, ...rows.map(rowOf).map((x) => [
-      x.decidedAt, `#${x.number}`, x.title, x.projectName, x.practice ? "yes" : "no", GATE_TEXT[x.gate], x.outcome ? OUTCOME_TEXT[x.outcome] : "",
+      x.decidedAt, `#${x.number}`, x.title, x.projectName, GATE_TEXT[x.gate], x.outcome ? OUTCOME_TEXT[x.outcome] : "",
       x.personName, x.role, x.viaEscalation ? "yes" : "no", x.reason, SUGGESTION_TEXT[x.suggestion],
     ])]);
   });
@@ -198,7 +198,6 @@ export async function adminDecision(ctx: Ctx, rawId: string | undefined): Promis
   return withSpace({ spaceIds, userId: ctx.user.id }, async (tx) => {
     const [x] = await detailRows(tx).where(eq(d.id, id)).limit(1);
     if (!x) throw notFound("Decision");
-    const [project] = await tx.select().from(p).where(eq(p.id, x.projectId));
     const run = (x.record as RunRecord).run, at = x.decision.decidedAt.getTime(), seq = x.decision.seq;
     const opener = OPENED_BY[x.decision.gate as AuditGate];
     const [events, opened] = await Promise.all([
@@ -213,7 +212,7 @@ export async function adminDecision(ctx: Ctx, rawId: string | undefined): Promis
     return {
       ...rowOf(x), boundTo: x.decision.boundTo,
       checks: evidence ? { ci: evidence.ci, qa: criteria ? { met: criteria.filter((c) => c.met).length, total: criteria.length } : null } : null,
-      costUsd: cents(costBetween(run, 0, at + 1)), costLowerBound: lostBetween(run, 0, at + 1), capUsd: capsOf(project!).runUsd,
+      costUsd: cents(costBetween(run, 0, at + 1)), costLowerBound: lostBetween(run, 0, at + 1),
       waitedMs: opened[0] ? Math.max(0, at - opened[0].at.getTime()) : null,
       around: events.flatMap(({ event }) => {
         const e = parseEvent(event);

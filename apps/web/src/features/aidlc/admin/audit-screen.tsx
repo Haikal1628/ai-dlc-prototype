@@ -55,7 +55,7 @@ function decisionColumns(t: T, open: (r: AdminDecisionDto) => void, live: (r: Ad
     { key: "request", header: t("admin.audit.col.request"), mobile: "title", hideable: false, className: "min-w-48", cell: (r) => (
       <span className="grid gap-0.5">
         <Truncate title={r.title}><span className="text-body text-fg"><span className="font-mono text-body-sm text-fg-3">#{r.number}</span> {r.title}</span></Truncate>
-        <span className="text-caption text-fg-3">{r.projectName}{r.practice && <> · <span className="text-degraded-ink">{t("admin.audit.practice")}</span></>}</span>
+        <span className="text-caption text-fg-3">{r.projectName}</span>
       </span>
     ) },
     { key: "gate", header: t("admin.audit.col.decision"), mobile: "meta", cell: (r) => {

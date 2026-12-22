@@ -54,10 +54,9 @@ describe("costs by time", () => {
     expect(lostBetween(lost(today + DAY), today, today + DAY)).toBe(false);
     expect(lostBetween(run([{ at: today + 1 }]), today, today + DAY)).toBe(false);
   });
-  it("spendPerDay has one entry per Jakarta day, oldest first, and marks a day past the limit", () => {
+  it("spendPerDay has one entry per Jakarta day, oldest first, with no limit to mark (PRD 1.27)", () => {
     const r = run([{ at: today - DAY + 10, cost: 3 }, { at: today + 10, cost: 7 }, { at: today + 20, cost: 4 }]);
-    const days = spendPerDay([r, run([{ at: today - 2 * DAY + 1, cost: 10 }])], today - 2 * DAY + 5, today + 30, 10);
-    expect(days.map((d) => d.day)).toEqual([today - 2 * DAY, today - DAY, today]);
-    expect(days.map((d) => [d.usd, d.over])).toEqual([[10, false], [3, false], [11, true]]);
+    const days = spendPerDay([r, run([{ at: today - 2 * DAY + 1, cost: 10 }])], today - 2 * DAY + 5, today + 30);
+    expect(days).toEqual([{ day: today - 2 * DAY, usd: 10 }, { day: today - DAY, usd: 3 }, { day: today, usd: 11 }]);
   });
 });

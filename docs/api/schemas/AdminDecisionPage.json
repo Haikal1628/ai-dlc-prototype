@@ -42,9 +42,6 @@
           "title": {
             "type": "string"
           },
-          "practice": {
-            "type": "boolean"
-          },
           "gate": {
             "type": "string",
             "enum": [
@@ -121,7 +118,6 @@
           "projectName",
           "number",
           "title",
-          "practice",
           "gate",
           "outcome",
           "personId",

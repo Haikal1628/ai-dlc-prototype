@@ -59,7 +59,7 @@ describe("Audit / Run decisions (Q11)", () => {
   });
   it("the panel's rows: checks, review, cost alone (PRD 1.27), the suggestion, the version and the wait; a missing one says so", () => {
     const d = {
-      checks: { ci: { green: true, round: 2 }, qa: { met: 4, total: 4 } }, costUsd: 0.42, costLowerBound: false, capUsd: 1, suggestion: "followed",
+      checks: { ci: { green: true, round: 2 }, qa: { met: 4, total: 4 } }, costUsd: 0.42, costLowerBound: false, suggestion: "followed",
       boundTo: "a3f9c12", waitedMs: 3 * 3_600_000, slaHours: 24,
     } as AdminDecisionDetailDto;
     expect(frontRows(t, d).map((r) => [r.label, r.value])).toEqual([
@@ -79,7 +79,7 @@ describe("Audit / Run decisions (Q11)", () => {
       say("kill", "stopped"), say("g2", null),
     ]).toEqual([
       "Dimas Prakoso approved the plan for #104", "Dimas Prakoso approved #104 to be added to the app", "Dimas Prakoso sent #104 back for changes",
-      "Dimas Prakoso rejected #104", "Dimas Prakoso answered the AI's question on #104", "Dimas Prakoso had the AI try #104 again",
+      "Dimas Prakoso rejected #104", "Dimas Prakoso answered the AI's question on #104", "Dimas Prakoso had the AI try again on #104",
       "Dimas Prakoso asked for a new plan for #104", "Dimas Prakoso closed #104", "Dimas Prakoso chose to release #104 to production",
       "Dimas Prakoso held the release of #104", "Dimas Prakoso cancelled the release of #104", "Dimas Prakoso asked for #104 to be rolled back",
       "Dimas Prakoso stopped the AI on #104", "Dimas Prakoso decided on #104",

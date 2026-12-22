@@ -37,9 +37,6 @@
     "title": {
       "type": "string"
     },
-    "practice": {
-      "type": "boolean"
-    },
     "gate": {
       "type": "string",
       "enum": [
@@ -187,9 +184,6 @@
     "costLowerBound": {
       "type": "boolean"
     },
-    "capUsd": {
-      "type": "number"
-    },
     "waitedMs": {
       "anyOf": [
         {
@@ -245,7 +239,6 @@
     "projectName",
     "number",
     "title",
-    "practice",
     "gate",
     "outcome",
     "personId",
@@ -259,7 +252,6 @@
     "checks",
     "costUsd",
     "costLowerBound",
-    "capUsd",
     "waitedMs",
     "around"
   ],

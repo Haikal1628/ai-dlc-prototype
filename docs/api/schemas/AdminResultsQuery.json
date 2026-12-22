@@ -16,13 +16,6 @@
         "30d",
         "90d"
       ]
-    },
-    "kind": {
-      "type": "string",
-      "enum": [
-        "live",
-        "practice"
-      ]
     }
   }
 }

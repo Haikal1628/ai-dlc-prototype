@@ -53,14 +53,11 @@ export const lostBetween = (r: Pick<RunState, "log">, from: number, to: number):
 
 /**
  * Spend per Asia/Jakarta day, from the day that holds `from` to the day that holds `now`, oldest first. `day` is the day's
- * start (epoch ms); a day past `limitUsd` is `over` (at the limit is not over, as `dayStatus`).
+ * start (epoch ms). No day limit (PRD 1.27): the spend alone.
  */
-export function spendPerDay(runs: readonly Pick<RunState, "log">[], from: number, now: number, limitUsd: number) {
+export function spendPerDay(runs: readonly Pick<RunState, "log">[], from: number, now: number) {
   const first = jakartaDayStart(from), last = jakartaDayStart(now);
-  const days: { day: number; usd: number; over: boolean }[] = [];
-  for (let d = first; d <= last; d += DAY) {
-    const usd = cents(runs.reduce((n, r) => n + costBetween(r, d, d + DAY), 0));
-    days.push({ day: d, usd, over: usd > limitUsd });
-  }
+  const days: { day: number; usd: number }[] = [];
+  for (let d = first; d <= last; d += DAY) days.push({ day: d, usd: cents(runs.reduce((n, r) => n + costBetween(r, d, d + DAY), 0)) });
   return days;
 }

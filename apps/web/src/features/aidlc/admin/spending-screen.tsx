@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { SPEND_OUTCOMES, type SpendOutcome } from "@starterkit/shared/aidlc/admin-spending";
 import type { AdminSpendRequestDto } from "@starterkit/shared/contracts/aidlc-admin";
-import { BarChart, BreakdownCard, ChartLegend, legendItems } from "@starterkit/ui/charts";
+import { BarChart, BreakdownCard } from "@starterkit/ui/charts";
 import { type Column, ColumnsMenu, DataTable, EmptyState, FilterChecks, FilterLayout, FilterSurface, Panel, StatTile, StatTiles, Toolbar, Truncate } from "@starterkit/ui/ds";
 import { CSV_MAX_ROWS } from "@starterkit/shared/audit";
 import { formatDate, formatNumber } from "@starterkit/ui/lib/format";
@@ -21,10 +21,10 @@ import { panelCount } from "../components/count";
 import { StaleNotice } from "../components/stale-notice";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
-import { overCap, usdText } from "../run-page";
+import { usdText } from "../run-page";
 import { ExportCsv } from "./export-csv";
 import { InsightsFailed, InsightsFrame, useGoneProject, useInsightsUrl } from "./insights-frame";
-import { type SpendCard, spendCards, overLine } from "./spending-model";
+import { type SpendCard, spendCards } from "./spending-model";
 import { useAdminSpending } from "./use-admin-insights";
 
 /** /aidlc/admin/costs: the header, the filters, four cards, the two charts and the Cost per request table. */
@@ -40,7 +40,7 @@ const OUTCOME_INK: Record<SpendOutcome, string> = {
 const DEFAULTS = { q: "", outcome: "" };
 const runHref = (id: string) => `/aidlc/requests/${encodeURIComponent(id)}`;
 
-/** "Cost per request" (PRD 1.20): the request, what happened, its cost against its limit, the tries, the costliest step. */
+/** "Cost per request" (PRD 1.20, 1.27): the request, what happened, its cost, the tries, the costliest step. */
 export function spendColumns(t: T): Column<AdminSpendRequestDto>[] {
   return [
     { key: "number", header: "#", sortable: true, defaultHidden: true, mobile: "meta", cell: (r) => <span className="font-mono text-body-sm text-fg-2">#{r.number}</span> },
@@ -51,19 +51,9 @@ export function spendColumns(t: T): Column<AdminSpendRequestDto>[] {
       </span>
     ) },
     { key: "outcome", header: t("admin.spend.col.outcome"), mobile: "meta", cell: (r) => <span className={`whitespace-nowrap text-body-sm font-medium ${OUTCOME_INK[r.outcome]}`}>{t(`admin.spend.outcome.${r.outcome}`)}</span> },
-    { key: "cost", header: t("admin.spend.col.cost"), mobile: "meta", cell: (r) => {
-      const over = overCap(r.costUsd, r.capUsd);
-      const share = r.capUsd > 0 ? Math.min(1, r.costUsd / r.capUsd) : 0;
-      return (
-        <span className="flex items-center gap-3 whitespace-nowrap">
-          <span className="w-16 tabular-nums text-body-sm text-fg">{r.costLowerBound ? t("admin.spend.atLeast", { usd: usdText(r.costUsd) }) : usdText(r.costUsd)}</span>
-          <span aria-hidden="true" className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-tray">
-            <span className={`striped block h-full rounded-full ${over ? "bg-degraded-mark" : "bg-fg"}`} style={{ width: `${Math.round(share * 100)}%` }} />
-          </span>
-          <span className="sr-only">{t("admin.spend.ofCap", { usd: usdText(r.capUsd) })}</span>
-        </span>
-      );
-    } },
+    { key: "cost", header: t("admin.spend.col.cost"), mobile: "meta", cell: (r) => (
+      <span className="whitespace-nowrap tabular-nums text-body-sm text-fg">{r.costLowerBound ? t("admin.spend.atLeast", { usd: usdText(r.costUsd) }) : usdText(r.costUsd)}</span>
+    ) },
     { key: "tries", header: t("admin.spend.col.tries"), mobile: "meta", cell: (r) => <span className="whitespace-nowrap tabular-nums text-body-sm text-fg">{r.tries === 1 ? t("admin.spend.tryOne") : t("admin.spend.tries", { n: String(r.tries) })}</span> },
     // Engine gap H6: the cost of each step is not reported yet, so the costliest step can't be named.
     { key: "most", header: t("admin.spend.col.most"), mobile: "hidden", cell: () => <span className="whitespace-nowrap text-body-sm text-fg-3">{t("admin.dash")}</span> },
@@ -77,8 +67,8 @@ export function spendColumns(t: T): Column<AdminSpendRequestDto>[] {
 }
 
 /**
- * Insights / Spending (Q10, PRD 1.20, mockup insights-spending): what the AI costs, where the money goes and how close it
- * is to the day limit, a status only. The same choices as Results (project, range), in the URL.
+ * Insights / Spending (Q10, PRD 1.20, mockup insights-spending): what the AI costs and where the money goes, with no limit
+ * to set it against (PRD 1.27). The same choices as Results (project, range), in the URL.
  */
 export function AdminSpendingScreen() {
   const t = useT();
@@ -93,15 +83,11 @@ export function AdminSpendingScreen() {
   const d = q.data;
   if (!d || skeleton) return <LoadingShape sections={ADMIN_SPENDING_SHAPE} shown={skeleton} />;
   const spent = d.days.some((x) => x.usd > 0);
-  const cards = spendCards(t, d, !!url.st.projectId || d.projects.length === 1);
+  const cards = spendCards(t, d);
   const columns = spendColumns(t);
   const outcomes = SPEND_OUTCOMES.map((o) => ({ value: o, label: t(`admin.spend.outcome.${o}`) }));
   const filtered = !!(list.state.q || list.state.outcome);
-  const limit = usdText(d.limitUsd);
-  const perDay = [
-    { label: t("admin.spend.within"), values: d.days.map((x) => (x.over ? null : x.usd)), tone: "neutral" as const },
-    { label: t("admin.spend.past"), values: d.days.map((x) => (x.over ? x.usd : null)), tone: "degraded" as const },
-  ];
+  const perDay = [{ label: t("admin.spend.perDay"), values: d.days.map((x) => x.usd), tone: "neutral" as const }];
   return (
     <InsightsFrame tab="spending" url={url} data={d} busy={busy} stale={q.error && !gone ? <StaleNotice q={q} /> : null}>
       {!d.projects.length ? (
@@ -110,7 +96,7 @@ export function AdminSpendingScreen() {
         <>
           <StatTiles className="lg:grid-cols-4 lg:grid-flow-row">
             {cards.map((c) => {
-              const tile = <StatTile wrapLabel icon={ICON[c.key]} label={c.label} value={c.value} unit={c.unit} caption={c.caption} delta={c.delta} progress={c.progress} />;
+              const tile = <StatTile wrapLabel icon={ICON[c.key]} label={c.label} value={c.value} caption={c.caption} delta={c.delta} />;
               return c.code ? (
                 <Tooltip key={c.key}>
                   <TooltipTrigger asChild>
@@ -122,14 +108,9 @@ export function AdminSpendingScreen() {
             })}
           </StatTiles>
           <div className="grid gap-4 xl:grid-cols-12">
-            <Panel className="xl:col-span-7" icon={ColumnChartIcon} title={t("admin.spend.perDay")} description={t("admin.spend.perDayNote", { usd: limit })}
-              actions={spent ? <ChartLegend items={legendItems(perDay)} /> : undefined}>
+            <Panel className="xl:col-span-7" icon={ColumnChartIcon} title={t("admin.spend.perDay")}>
               {spent ? (
-                <div className="grid gap-3">
-                  <BarChart label={t("admin.spend.perDay")} format={usdText} hideLegend stacked categories={d.days.map((x) => formatDate(Date.parse(x.day)))}
-                    series={perDay} thresholds={[{ value: d.limitUsd, label: t("admin.spend.limitLine", { usd: limit }), tone: "degraded" }]} />
-                  <p className="m-0 text-body-sm text-fg-2">{overLine(t, d, (day) => formatDate(Date.parse(day)))}</p>
-                </div>
+                <BarChart label={t("admin.spend.perDay")} format={usdText} hideLegend categories={d.days.map((x) => formatDate(Date.parse(x.day)))} series={perDay} />
               ) : <EmptyState icon={ColumnChartIcon} title={t("admin.spend.noSpend")} description={t("admin.spend.noSpendText")} />}
             </Panel>
             <BreakdownCard className="xl:col-span-5" title={t("admin.spend.where")} parts={[]} otherLabel={t("admin.spend.other")} state="empty" format={usdText}

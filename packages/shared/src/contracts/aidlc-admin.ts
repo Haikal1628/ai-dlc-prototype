@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AUDIT_GATES, DECISION_OUTCOMES, DECISION_SERIES, DECISION_WEEKS, SUGGESTIONS } from "../aidlc/admin-decisions";
-import { RESULTS_KINDS, RESULTS_RANGES, WAIT_STEPS } from "../aidlc/admin-results";
+import { RESULTS_RANGES, WAIT_STEPS } from "../aidlc/admin-results";
 import { SPEND_OUTCOMES } from "../aidlc/admin-spending";
 import { ListQuery, sortParam } from "./common";
 import { filterSelection } from "./filter-selection";
@@ -10,9 +10,9 @@ import { filterSelection } from "./filter-selection";
  * `isAppAdmin`), across every space that holds an AI-DLC project.
  */
 
-/** Insights / Results. `kind` left out: live when the range holds a live run, else practice. */
+/** Insights / Results: live and recorded runs (`COUNTED_SOURCES`), of one project or all. */
 export const AdminResultsQuery = z.object({
-  projectId: z.uuid().optional(), range: z.enum(RESULTS_RANGES).default("30d"), kind: z.enum(RESULTS_KINDS).optional(),
+  projectId: z.uuid().optional(), range: z.enum(RESULTS_RANGES).default("30d"),
 });
 export type AdminResultsQuery = z.infer<typeof AdminResultsQuery>;
 
@@ -29,9 +29,7 @@ const AdminMetricsDto = z.object({
 });
 
 export const AdminResultsDto = z.object({
-  range: z.enum(RESULTS_RANGES), from: z.string(), kind: z.enum(RESULTS_KINDS),
-  /** Runs in the range per kind, all projects (or the one picked), before the cap. */
-  kinds: z.object({ live: z.int(), practice: z.int() }),
+  range: z.enum(RESULTS_RANGES), from: z.string(),
   capped: z.boolean(), cap: z.int(),
   /** Every AI-DLC project the Admin sees, for the project segment. */
   projects: z.array(z.object({ id: z.uuid(), name: z.string() })),
@@ -43,22 +41,19 @@ export const AdminResultsDto = z.object({
 });
 export type AdminResultsDto = z.infer<typeof AdminResultsDto>;
 
-/** Insights / Spending: the same choices as Results (project, range, kind). */
+/** Insights / Spending: the same choices as Results (project, range). */
 export const AdminSpendingQuery = AdminResultsQuery;
 export type AdminSpendingQuery = AdminResultsQuery;
 
 /**
- * Insights / Spending (Q10): USD from each run's log by the time it was spent, of one kind only, the day limit the sum of
- * the shown projects' day caps (`dayLimitUsd`). Days are Asia/Jakarta. The latest RESULTS_RUN_CAP runs that moved since the
- * period before at most; `capped` says when more did.
+ * Insights / Spending (Q10): USD from each live or recorded run's log by the time it was spent, with no limit to set it
+ * against (PRD 1.27). Days are Asia/Jakarta. The latest RESULTS_RUN_CAP runs that moved since the period before at most;
+ * `capped` says when more did.
  */
 export const AdminSpendingDto = z.object({
-  range: z.enum(RESULTS_RANGES), from: z.string(), kind: z.enum(RESULTS_KINDS),
-  kinds: z.object({ live: z.int(), practice: z.int() }),
+  range: z.enum(RESULTS_RANGES), from: z.string(),
   capped: z.boolean(), cap: z.int(),
   projects: z.array(z.object({ id: z.uuid(), name: z.string() })),
-  /** The day limit, a status only: nothing stops at it (PRD 0.64). */
-  limitUsd: z.number(),
   todayUsd: z.number(),
   /** The range, and the range of the same length before it. */
   periodUsd: z.number(), previousUsd: z.number(),
@@ -75,21 +70,21 @@ export const AdminSpendingDto = z.object({
   /** A step's cost was lost in the range on a request rejected or stopped: the wasted sum is a lower bound. */
   wastedLowerBound: z.boolean(),
   /** One entry per day of the range, oldest first; `day` is the day's date (YYYY-MM-DD, Asia/Jakarta). */
-  days: z.array(z.object({ day: z.string(), usd: z.number(), over: z.boolean() })),
+  days: z.array(z.object({ day: z.string(), usd: z.number() })),
 });
 export type AdminSpendingDto = z.infer<typeof AdminSpendingDto>;
 
-/** "Cost per request": requests that moved in the range, of one kind; `outcome` filters what happened. */
+/** "Cost per request": live and recorded requests that moved in the range; `outcome` filters what happened. */
 export const AdminSpendRequestQuery = ListQuery.extend({
   sort: sortParam(["number", "updatedAt"]), projectId: z.uuid().optional(), range: z.enum(RESULTS_RANGES).default("30d"),
-  kind: z.enum(RESULTS_KINDS).optional(), outcome: filterSelection(z.enum(SPEND_OUTCOMES)).optional(),
+  outcome: filterSelection(z.enum(SPEND_OUTCOMES)).optional(),
   format: z.enum(["json", "csv"]).default("json"),
 });
 export type AdminSpendRequestQuery = z.infer<typeof AdminSpendRequestQuery>;
 export const AdminSpendRequestDto = z.object({
   id: z.uuid(), number: z.int(), title: z.string(), projectId: z.uuid(), projectName: z.string(), outcome: z.enum(SPEND_OUTCOMES),
-  /** The run's whole cost (every try), against its project's per-request cap: a warning, never a stop. */
-  costUsd: z.number(), costLowerBound: z.boolean(), capUsd: z.number(),
+  /** The run's whole cost (every try). */
+  costUsd: z.number(), costLowerBound: z.boolean(),
   tries: z.int(), updatedAt: z.string(),
 });
 export type AdminSpendRequestDto = z.infer<typeof AdminSpendRequestDto>;
@@ -131,8 +126,6 @@ export type AdminDecisionQuery = z.infer<typeof AdminDecisionQuery>;
 export const AdminDecisionDto = z.object({
   id: z.uuid(), decidedAt: z.string(),
   runId: z.uuid(), spaceId: z.uuid(), projectId: z.uuid(), projectName: z.string(), number: z.int(), title: z.string(),
-  /** A decision on a practice run (simulated or recorded), not on live work. */
-  practice: z.boolean(),
   gate: z.enum(AUDIT_GATES), outcome: z.enum(DECISION_OUTCOMES).nullable(),
   personId: z.uuid(), personName: z.string(), role: z.string(),
   /** An Admin decided in place of the pool once the deadline passed; `slaHours` is that deadline. */
@@ -155,8 +148,8 @@ export const AdminDecisionDetailDto = AdminDecisionDto.extend({
     ci: z.object({ green: z.boolean(), round: z.int() }).nullable(),
     qa: z.object({ met: z.int(), total: z.int() }).nullable(),
   }).nullable(),
-  /** What the run had cost by then, against its project's per-request cap; a lower bound when a step's cost was lost. */
-  costUsd: z.number(), costLowerBound: z.boolean(), capUsd: z.number(),
+  /** What the run had cost by then (no cap to set it against, PRD 1.27); a lower bound when a step's cost was lost. */
+  costUsd: z.number(), costLowerBound: z.boolean(),
   /** From the event that opened the decision to the decision; null when nothing waited (a rollback, the kill switch). */
   waitedMs: z.int().nullable(),
   /** The run's events just before and after the decision, oldest first; `person` marks a person's decision. */

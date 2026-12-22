@@ -144,7 +144,7 @@ describe("the summary", () => {
 });
 
 describe("All decisions", () => {
-  it("lists newest first with the request, the outcome, who, the reason and the AI suggestion; practice is marked", async () => {
+  it("lists newest first with the request, the outcome, who, the reason and the AI suggestion, whatever the run's source", async () => {
     const t = today();
     await run({ projectId: shop, number: 4, title: "Export invoices", decisions: [
       { seq: 1, gate: "g2", choice: "approve", person: f.ids.owen, at: t + HOUR, reason: "Both open fine.", followed: true },
@@ -152,11 +152,12 @@ describe("All decisions", () => {
     ] });
     await run({ projectId: shop, number: 5, source: "live", decisions: [{ seq: 1, gate: "g1", choice: "change", person: f.ids.rina, role: "Member", at: t + 3 * HOUR, followed: false }] });
     const page = await json<AdminDecisionPage>(LIST);
-    expect(page.items.map((x) => [x.number, x.gate, x.outcome, x.role, x.viaEscalation, x.suggestion, x.practice])).toEqual([
-      [5, "g1", "sentBack", "Member", false, "wentAgainst", false],
-      [4, "parked", "tryAgain", "Admin", true, "none", true],
-      [4, "g2", "approved", "Owner", false, "followed", true],
+    expect(page.items.map((x) => [x.number, x.gate, x.outcome, x.role, x.viaEscalation, x.suggestion])).toEqual([
+      [5, "g1", "sentBack", "Member", false, "wentAgainst"],
+      [4, "parked", "tryAgain", "Admin", true, "none"],
+      [4, "g2", "approved", "Owner", false, "followed"],
     ]);
+    expect(page.items[0]).not.toHaveProperty("practice");
     expect(page.items[2]!.reason).toBe("Both open fine.");
     expect(page.items[2]!.projectName).toBe("Shop admin");
     expect(page.items[1]!.slaHours).toBe(24);
@@ -189,9 +190,9 @@ describe("All decisions", () => {
     expect(r.headers.get("content-type")).toContain("text/csv");
     expect(r.headers.get("content-disposition")).toContain("run-decisions-");
     const lines = (await r.text()).trim().split(/\r?\n/);
-    expect(lines[0]).toContain("When (UTC),Request,Title,Project,Practice,Decision,Outcome,Who,Role");
+    expect(lines[0]).toContain("When (UTC),Request,Title,Project,Decision,Outcome,Who,Role");
     expect(lines).toHaveLength(2);
-    expect(lines[1]).toContain(",#8,'=HYPERLINK(1),Shop admin,yes,Final approval,Approved,");
+    expect(lines[1]).toContain(",#8,'=HYPERLINK(1),Shop admin,Final approval,Approved,");
     expect(lines[1]).toContain(",'+1 looks good,Followed");
   });
 });
@@ -215,7 +216,8 @@ describe("one decision", () => {
     expect(x.outcome).toBe("approved");
     expect(x.boundTo).toBe("a3f9c12");
     expect(x.checks).toEqual({ ci: { green: true, round: 2 }, qa: { met: 1, total: 2 } });
-    expect([x.costUsd, x.capUsd, x.costLowerBound]).toEqual([0.3, 0.5, false]);
+    expect([x.costUsd, x.costLowerBound]).toEqual([0.3, false]);
+    expect(x).not.toHaveProperty("capUsd");
     expect(x.waitedMs).toBe(3 * HOUR);
     expect(x.around.map((e) => [e.seq, e.person, e.current])).toEqual([[1, false, false], [2, false, false], [3, false, false], [4, true, true], [5, false, false], [6, false, false]]);
   });
