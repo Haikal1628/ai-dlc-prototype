@@ -1,7 +1,7 @@
 import path from "node:path";
-import { and, count, desc, eq, gte, inArray, isNotNull, max, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, max, ne, notInArray, or, sql } from "drizzle-orm";
 import { AIDLC_SEARCH_MAX } from "@starterkit/shared/aidlc/search";
-import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcPathBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcPathBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunAnswer, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { projectGap, projectProblem, rolesAt, viewerCode, viewerFor, type Act, type Project as Team } from "@starterkit/shared/aidlc/members";
 import {
   ENDED_STAGES,
@@ -20,11 +20,12 @@ import { recommend } from "@starterkit/shared/aidlc/recommend";
 import { isSuperadmin, SUPERADMIN_ROLE } from "@starterkit/shared/permissions";
 import { db, type InTx } from "../../kernel/db";
 import { ApiError, isUniqueViolation, notFound } from "../../kernel/errors";
-import { enqueue, QUEUES } from "../../kernel/jobs";
+import { boss, enqueue, QUEUES } from "../../kernel/jobs";
+import { log } from "../../kernel/log";
 import { likeEscape, one, pageQuery, pageRegistry, sortSql } from "../../kernel/pagination";
 import { recordActivity } from "../audit";
 import { currentMutationActor, type Ctx } from "../auth";
-import { fullSpaceAccess, isSpaceArchived, memberships, spaceAccessById, spaceAccessOf, spaceMembers, withSpace } from "../spaces";
+import { fullSpaceAccess, isSpaceArchived, memberships, spaceAccessById, spaceAccessOf, spaceMembers, spaces as spaceTable, withSpace } from "../spaces";
 import { users } from "../users";
 import { aidlcConfig } from "../../kernel/config";
 import { resolveRepo } from "./repos";
@@ -132,9 +133,12 @@ export function updateProject(ctx: Ctx, b: UpdateAidlcProjectBody) {
   });
 }
 
-/** The kill switch (PRD §4.3): on, no agent step runs and no run starts in this project until the Admin turns it off. */
-export function setKillSwitch(ctx: Ctx, b: KillSwitchBody) {
-  return inSpace(ctx, async (tx) => {
+/**
+ * The kill switch (PRD §4.3): on, no agent step runs in this project until it is turned off; a run under way parks, a new
+ * request waits and starts on its own once both switches are off (`wakeWaiting`, right away and again every minute).
+ */
+export async function setKillSwitch(ctx: Ctx, b: KillSwitchBody) {
+  const out = await inSpace(ctx, async (tx) => {
     const actor = await manager(tx, ctx, "aidlc.kill");
     const x = await projectRow(tx, ctx.space!.id, true);
     if (Boolean(x.killedAt) === b.on) return dto(tx, x);
@@ -143,6 +147,8 @@ export function setKillSwitch(ctx: Ctx, b: KillSwitchBody) {
     await recordActivity(tx, actor, { action: b.on ? "aidlc.kill" : "aidlc.kill_lift", target: target(x), after: { reason: b.reason } });
     return dto(tx, y!);
   });
+  if (!b.on) await wakeSoon();
+  return out;
 }
 
 /** The organisation's kill switch as a reader sees it (Q4); `canChange` for the app's Admins (PRD 4.2). */
@@ -157,7 +163,33 @@ export async function orgKilled(tx: InTx): Promise<{ reason: string } | null> {
   const [o] = await tx.select({ at: org.killedAt, reason: org.killReason }).from(org);
   return o?.at ? { reason: o.reason ?? "" } : null;
 }
-export const ORG_KILLED = "AI is stopped in every project: no run starts until an Admin turns it on again.";
+/**
+ * The runs sent while AI was stopped (Q4, PRD §4.3): each waits, not parked, until its project's switch and the
+ * organisation's are both off; then it is woken, in the order requests came, and the turn rules (PRD 1.08) decide which
+ * works. A run whose last step failed for good is left to `stuckSweep`. The worker runs this every minute and a switch
+ * turned off runs it at once, so a crash in between loses none; waking twice sends one job (one queued per run).
+ */
+export async function wakeWaiting(on: typeof db = db): Promise<string[]> {
+  if (await on.transaction((tx) => orgKilled(tx))) return [];
+  const ids = (await on.select({ id: spaceTable.id }).from(spaceTable)).map((x) => x.id);
+  if (!ids.length) return [];
+  const rows = await withSpace({ spaceIds: ids, userId: null }, (tx) => tx.select({ id: r.id, spaceId: r.spaceId, record: r.record }).from(r).innerJoin(p, eq(p.id, r.projectId))
+    .where(and(eq(r.stage, "intake"), ne(r.source, "recorded"), isNull(p.killedAt))).orderBy(r.createdAt, r.number), on);
+  const q = await boss();
+  const woken: string[] = [];
+  for (const x of rows) {
+    const run = (x.record as RunRecord).run;
+    if (run.applying?.kind !== "start" || queuedAtOf(run) !== null) continue;
+    if ((await q.findJobs(QUEUES.aidlcAdvance, { key: x.id })).at(-1)?.state === "failed") continue;
+    await enqueue(QUEUES.aidlcAdvance, { spaceId: x.spaceId, runId: x.id }, { key: x.id });
+    woken.push(x.id);
+  }
+  return woken;
+}
+/** A switch turned off wakes the waiting runs now; a failure here never fails the switch (the minute's sweep catches up). */
+async function wakeSoon() {
+  await wakeWaiting().catch((e: unknown) => { log.warn({ error: e instanceof Error ? e.name : "unknown" }, "aidlc: waking the runs that waited for AI failed"); return []; });
+}
 export function orgKillOf(ctx: Ctx) {
   return db.transaction((tx) => orgKillDto(tx, ctx.user.roles));
 }
@@ -166,8 +198,8 @@ export function orgKillOf(ctx: Ctx) {
  * PRD role, read inside the transaction like the module's other PRD roles), 403 for anyone else. Pressing it into the
  * state it is in changes nothing and logs nothing.
  */
-export function setOrgKill(ctx: Ctx, b: KillSwitchBody) {
-  return db.transaction(async (tx) => {
+export async function setOrgKill(ctx: Ctx, b: KillSwitchBody) {
+  const out = await db.transaction(async (tx) => {
     const actor = await currentMutationActor(tx, ctx, null, "request");
     if (!isAppAdmin(actor.user.roles)) throw new ApiError("forbidden", "Only an Admin can stop or turn on AI in every project.");
     await tx.insert(org).values({ id: true }).onConflictDoNothing();
@@ -178,6 +210,8 @@ export function setOrgKill(ctx: Ctx, b: KillSwitchBody) {
     }
     return orgKillDto(tx, actor.user.roles);
   });
+  if (!b.on) await wakeSoon();
+  return out;
 }
 
 export function runPage(ctx: Ctx, q: AidlcRunListQuery) {
@@ -393,12 +427,12 @@ const partKeys = async (tx: InTx, projectId: string) => (await tx.select({ key: 
  * run is numbered under the project row's lock, written with its branch still to create (`requestRecord`), and the worker
  * is queued in the same transaction.
  */
-export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody) {
+export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcRunAnswer> {
   return inSpace(ctx, async (tx) => {
     const actor = await member(tx, ctx);
     const x = await projectRow(tx, ctx.space!.id, true);
-    if (x.killedAt) throw new ApiError("invalid_state", "The kill switch is on: no run starts in this project until a Product Owner or the Admin turns it off.");
-    if (await orgKilled(tx)) throw new ApiError("invalid_state", ORG_KILLED);
+    // AI stopped (Q4, PRD §4.3): the request is still taken; it waits and starts once both switches are off.
+    const aiStopped = (await orgKilled(tx)) ? "org" as const : x.killedAt ? "project" as const : null;
     const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
     superadminWithoutRole(actor, project, "send a request");
@@ -423,7 +457,7 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody) {
     if (area) await tx.update(r).set({ area }).where(eq(r.id, made!.id));
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: made!.id }, { key: made!.id, tx });
     await recordActivity(tx, actor, { action: "aidlc.request", target: runTarget(made!), after: { number, title: made!.title } });
-    return detailFor(tx, ctx, made!);
+    return { ...(await detailFor(tx, ctx, made!)), aiStopped };
   });
 }
 

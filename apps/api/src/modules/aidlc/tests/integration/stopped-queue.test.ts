@@ -1,0 +1,136 @@
+// While AI is stopped (the project's kill switch or the organisation's, Q4), a request is still taken: it waits in the
+// queue without parking and starts on its own once both switches are off, in the order requests came, under the queue's
+// usual rules (one works per part, at most 5 wait). A periodic sweep (`startSweep`) starts them, so a worker that dies
+// right after the switch goes off loses nothing. A run already under way parks as before (org-kill.test.ts).
+import { beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
+import path from "node:path";
+import { eq } from "drizzle-orm";
+import { createFixture } from "@starterkit/engine/src/fixture";
+import { stubAgents } from "@starterkit/engine/src/stub";
+import { call, platformAdmin } from "../../../../../test/helpers/app";
+import { boss, QUEUES } from "../../../../kernel/jobs";
+import { db } from "../../../../kernel/db";
+import { aidlcOrg, aidlcProjects, aidlcRuns } from "../../schema";
+import { advanceRun, startSweep } from "../../worker";
+import { aidlcFixture } from "./fixture";
+
+setDefaultTimeout(180_000);
+const SCRATCH = path.resolve(import.meta.dir, "../../../../../../..", ".superpowers", "scratch");
+const NEED = { title: "Add a due date to tasks", text: "People want to see when a task is due." };
+let f: Awaited<ReturnType<typeof aidlcFixture>>;
+let admin: string;
+let n = 0;
+beforeEach(async () => {
+  f = await aidlcFixture();
+  await db.delete(aidlcOrg);
+  admin = await platformAdmin();
+  const repo = `aidlc-worker-tests/queue-${process.pid}-${n++}`;
+  await createFixture(path.join(SCRATCH, repo));
+  await db.insert(aidlcProjects).values({ id: Bun.randomUUIDv7(), spaceId: f.spaceId, name: "Tasks app", repoPath: repo });
+});
+const json = async (r: Response) => (await r.json()) as Record<string, unknown>;
+const send = () => call("POST", `${f.base}/runs`, { token: f.token.rina, body: NEED });
+const sent = async () => {
+  const r = await send();
+  expect(r.status).toBe(201);
+  return json(r);
+};
+const stopProject = async (on = true) => expect((await call("POST", `${f.base}/project/kill`, { token: f.token.ana, body: { on, reason: "Wrong test settings." } })).status).toBe(200);
+const stopOrg = async (on = true) => expect((await call("POST", "/v1/aidlc/kill", { token: admin, body: { on, reason: "Wrong database in the test settings." } })).status).toBe(200);
+const step = (id: string) => advanceRun(db, { spaceId: f.spaceId, runId: id }, { agents: () => stubAgents() });
+const row = async (id: string) => (await db.select().from(aidlcRuns).where(eq(aidlcRuns.id, id)))[0]!;
+type Held = { run: { stage: string; parkCause?: string; applying?: { kind: string } | null; log: { title: string }[] } };
+const held = async (id: string) => (await row(id)).record as Held;
+const queued = async (id: string) => (await (await boss()).findJobs(QUEUES.aidlcAdvance, { key: id, queued: true })).length;
+/** Started: its branch made, the start no longer pending. */
+const started = async (id: string) => {
+  const { run } = await held(id);
+  return run.applying?.kind !== "start" && run.log.some((e) => e.title === "Run branch created");
+};
+/** Still waiting to start: not parked, its start not applied, nothing in its log but the request. */
+async function waiting(id: string) {
+  const { run } = await held(id);
+  expect([run.stage, run.parkCause ?? null, run.applying?.kind]).toEqual(["intake", null, "start"]);
+  expect(run.log.map((e) => e.title)).not.toContain("Run parked");
+}
+
+describe("a request while AI is stopped", () => {
+  it("the project stopped: taken (201, aiStopped project); its step leaves it waiting, not parked", async () => {
+    await stopProject();
+    const made = await sent();
+    expect(made.aiStopped).toBe("project");
+    expect((await step(made.id as string)).stepped).toBe(false);
+    await waiting(made.id as string);
+  });
+
+  it("every project stopped: taken (201, aiStopped org); its step leaves it waiting, not parked", async () => {
+    await stopOrg();
+    const made = await sent();
+    expect(made.aiStopped).toBe("org");
+    expect((await step(made.id as string)).stepped).toBe(false);
+    await waiting(made.id as string);
+  });
+
+  it("nothing stopped: aiStopped is null", async () => {
+    expect((await sent()).aiStopped).toBeNull();
+  });
+
+  it("both stopped, then one turned on: it still waits, and the sweep starts nothing", async () => {
+    await stopProject();
+    await stopOrg();
+    const { id } = await sent();
+    await stopProject(false);
+    expect(await startSweep(db)).toEqual([]);
+    await step(id as string);
+    await waiting(id as string);
+  });
+
+  it("both on again: the sweep starts it and it moves on", async () => {
+    await stopOrg();
+    const { id } = await sent();
+    await stopOrg(false);
+    expect(await startSweep(db)).toEqual([id as string]);
+    await step(id as string);
+    expect(await started(id as string)).toBe(true);
+  });
+
+  it("several waiting: the usual limit (one works, 5 wait), started in the order they came, one at a time", async () => {
+    await stopOrg();
+    const ids: string[] = [];
+    for (let i = 0; i < 6; i++) ids.push((await sent()).id as string);
+    const full = await send();
+    expect(full.status).toBe(409);
+    await stopOrg(false);
+    expect(await startSweep(db)).toEqual(ids);
+    for (const id of ids) await step(id);
+    expect(await started(ids[0]!)).toBe(true);
+    for (const id of ids.slice(1)) {
+      const { run } = await held(id);
+      expect([run.stage, run.parkCause ?? null, run.applying?.kind]).toEqual(["intake", null, "start"]);
+      expect(run.log.map((e) => e.title)).toContain("Queued");
+    }
+  });
+
+  it("the worker dies right after Turn on: the next sweep still starts each waiting run, once", async () => {
+    await stopOrg();
+    const ids = [(await sent()).id as string, (await sent()).id as string];
+    await stopOrg(false);
+    // The jobs the switch's wake sent are lost with the worker.
+    const q = await boss();
+    for (const id of ids) for (const j of await q.findJobs(QUEUES.aidlcAdvance, { key: id, queued: true })) await q.deleteJob(QUEUES.aidlcAdvance, j.id);
+    for (const id of ids) expect(await queued(id)).toBe(0);
+    expect(await startSweep(db)).toEqual(ids);
+    expect(await startSweep(db)).toEqual(ids);
+    for (const id of ids) expect(await queued(id)).toBe(1);
+  });
+
+  it("a run already under way still parks for a person's Resume", async () => {
+    const { id } = await sent();
+    await step(id as string);
+    await stopProject();
+    await step(id as string);
+    const { run } = await held(id as string);
+    expect([run.stage, run.parkCause]).toEqual(["parked", "killSwitch"]);
+    expect(await startSweep(db)).toEqual([]);
+  });
+});

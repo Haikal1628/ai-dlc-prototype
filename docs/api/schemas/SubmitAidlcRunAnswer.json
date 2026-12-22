@@ -1,0 +1,851 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SubmitAidlcRunAnswer",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+    },
+    "number": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "title": {
+      "type": "string"
+    },
+    "requester": {
+      "type": "string"
+    },
+    "stage": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "simulation",
+        "live",
+        "recorded"
+      ]
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "createdAt": {
+      "type": "string"
+    },
+    "updatedAt": {
+      "type": "string"
+    },
+    "path": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "light",
+            "full"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "risk": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "working",
+        "waiting",
+        "parked",
+        "done",
+        "rejected"
+      ]
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "ci": {
+          "type": "object",
+          "properties": {
+            "used": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "max": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "used",
+            "max"
+          ],
+          "additionalProperties": false
+        },
+        "rework": {
+          "type": "object",
+          "properties": {
+            "used": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "max": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "used",
+            "max"
+          ],
+          "additionalProperties": false
+        },
+        "replan": {
+          "type": "object",
+          "properties": {
+            "used": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "max": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "used",
+            "max"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "ci",
+        "rework",
+        "replan"
+      ],
+      "additionalProperties": false
+    },
+    "waitingOn": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "recorded": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "fromRun": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "sha256": {
+              "type": "string"
+            },
+            "stage": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "fromRun",
+            "sha256",
+            "stage",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "run": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
+    },
+    "viewer": {
+      "type": "object",
+      "properties": {
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "blocked": {
+          "type": "object",
+          "properties": {
+            "g1": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "notAt",
+                        "alreadyDecided",
+                        "applying",
+                        "recorded",
+                        "wrongRole",
+                        "requestedRun",
+                        "decidedG1",
+                        "directedCode",
+                        "reasonRequired",
+                        "baselineChanged",
+                        "commitChanged",
+                        "notMember",
+                        "cannotRequest",
+                        "needsRole",
+                        "notLatestRelease",
+                        "killSwitchOn",
+                        "productionBusy"
+                      ]
+                    },
+                    "d": {
+                      "type": "string"
+                    },
+                    "person": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "number"
+                    },
+                    "need": {
+                      "type": "string"
+                    },
+                    "have": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "sha": {
+                      "type": "string"
+                    },
+                    "act": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "escalated": {
+                      "type": "boolean"
+                    },
+                    "run": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "g2": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "notAt",
+                        "alreadyDecided",
+                        "applying",
+                        "recorded",
+                        "wrongRole",
+                        "requestedRun",
+                        "decidedG1",
+                        "directedCode",
+                        "reasonRequired",
+                        "baselineChanged",
+                        "commitChanged",
+                        "notMember",
+                        "cannotRequest",
+                        "needsRole",
+                        "notLatestRelease",
+                        "killSwitchOn",
+                        "productionBusy"
+                      ]
+                    },
+                    "d": {
+                      "type": "string"
+                    },
+                    "person": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "number"
+                    },
+                    "need": {
+                      "type": "string"
+                    },
+                    "have": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "sha": {
+                      "type": "string"
+                    },
+                    "act": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "escalated": {
+                      "type": "boolean"
+                    },
+                    "run": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "g3": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "notAt",
+                        "alreadyDecided",
+                        "applying",
+                        "recorded",
+                        "wrongRole",
+                        "requestedRun",
+                        "decidedG1",
+                        "directedCode",
+                        "reasonRequired",
+                        "baselineChanged",
+                        "commitChanged",
+                        "notMember",
+                        "cannotRequest",
+                        "needsRole",
+                        "notLatestRelease",
+                        "killSwitchOn",
+                        "productionBusy"
+                      ]
+                    },
+                    "d": {
+                      "type": "string"
+                    },
+                    "person": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "number"
+                    },
+                    "need": {
+                      "type": "string"
+                    },
+                    "have": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "sha": {
+                      "type": "string"
+                    },
+                    "act": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "escalated": {
+                      "type": "boolean"
+                    },
+                    "run": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "rollback": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "notAt",
+                        "alreadyDecided",
+                        "applying",
+                        "recorded",
+                        "wrongRole",
+                        "requestedRun",
+                        "decidedG1",
+                        "directedCode",
+                        "reasonRequired",
+                        "baselineChanged",
+                        "commitChanged",
+                        "notMember",
+                        "cannotRequest",
+                        "needsRole",
+                        "notLatestRelease",
+                        "killSwitchOn",
+                        "productionBusy"
+                      ]
+                    },
+                    "d": {
+                      "type": "string"
+                    },
+                    "person": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "number"
+                    },
+                    "need": {
+                      "type": "string"
+                    },
+                    "have": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "sha": {
+                      "type": "string"
+                    },
+                    "act": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "escalated": {
+                      "type": "boolean"
+                    },
+                    "run": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "answer": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "notAt",
+                        "alreadyDecided",
+                        "applying",
+                        "recorded",
+                        "wrongRole",
+                        "requestedRun",
+                        "decidedG1",
+                        "directedCode",
+                        "reasonRequired",
+                        "baselineChanged",
+                        "commitChanged",
+                        "notMember",
+                        "cannotRequest",
+                        "needsRole",
+                        "notLatestRelease",
+                        "killSwitchOn",
+                        "productionBusy"
+                      ]
+                    },
+                    "d": {
+                      "type": "string"
+                    },
+                    "person": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "number"
+                    },
+                    "need": {
+                      "type": "string"
+                    },
+                    "have": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "sha": {
+                      "type": "string"
+                    },
+                    "act": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "escalated": {
+                      "type": "boolean"
+                    },
+                    "run": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "parked": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "notAt",
+                        "alreadyDecided",
+                        "applying",
+                        "recorded",
+                        "wrongRole",
+                        "requestedRun",
+                        "decidedG1",
+                        "directedCode",
+                        "reasonRequired",
+                        "baselineChanged",
+                        "commitChanged",
+                        "notMember",
+                        "cannotRequest",
+                        "needsRole",
+                        "notLatestRelease",
+                        "killSwitchOn",
+                        "productionBusy"
+                      ]
+                    },
+                    "d": {
+                      "type": "string"
+                    },
+                    "person": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "number"
+                    },
+                    "need": {
+                      "type": "string"
+                    },
+                    "have": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "sha": {
+                      "type": "string"
+                    },
+                    "act": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "escalated": {
+                      "type": "boolean"
+                    },
+                    "run": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "release": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "notAt",
+                        "alreadyDecided",
+                        "applying",
+                        "recorded",
+                        "wrongRole",
+                        "requestedRun",
+                        "decidedG1",
+                        "directedCode",
+                        "reasonRequired",
+                        "baselineChanged",
+                        "commitChanged",
+                        "notMember",
+                        "cannotRequest",
+                        "needsRole",
+                        "notLatestRelease",
+                        "killSwitchOn",
+                        "productionBusy"
+                      ]
+                    },
+                    "d": {
+                      "type": "string"
+                    },
+                    "person": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "number"
+                    },
+                    "need": {
+                      "type": "string"
+                    },
+                    "have": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "sha": {
+                      "type": "string"
+                    },
+                    "act": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "escalated": {
+                      "type": "boolean"
+                    },
+                    "run": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "g1",
+            "g2",
+            "g3",
+            "rollback",
+            "answer",
+            "parked",
+            "release"
+          ],
+          "additionalProperties": false
+        },
+        "moveFull": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "roles",
+        "blocked",
+        "moveFull"
+      ],
+      "additionalProperties": false
+    },
+    "waitingFor": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "you": {
+              "type": "boolean"
+            },
+            "names": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "you",
+            "names"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "requesterName": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "people": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "production": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "sha": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "run",
+            "sha"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "aiStopped": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "project",
+            "org"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "number",
+    "title",
+    "requester",
+    "stage",
+    "source",
+    "seq",
+    "createdAt",
+    "updatedAt",
+    "path",
+    "risk",
+    "status",
+    "limits",
+    "waitingOn",
+    "recorded",
+    "run",
+    "viewer",
+    "waitingFor",
+    "aiStopped"
+  ],
+  "additionalProperties": false
+}

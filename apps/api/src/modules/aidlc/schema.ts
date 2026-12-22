@@ -231,7 +231,7 @@ export const aidlcArtifacts = pgTable(
  */
 /**
  * The organisation's AI-DLC settings: one row (id true), global (no space). Today only its kill switch (Q4, decision 30):
- * set, no run starts and no agent step runs in any project. No row = off.
+ * set, no agent step runs in any project (a new request waits until it is off). No row = off.
  */
 export const aidlcOrg = pgTable(
   "aidlc_org",

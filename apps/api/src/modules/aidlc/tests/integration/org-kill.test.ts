@@ -1,6 +1,6 @@
 // Q4, PRD decision 30 and 4.2: the organisation's kill switch. The app's Admins (global role Admin or Superadmin, not the
-// project's Product Owner) stop AI in every project at once, with a reason everyone sees; while it is on no run starts and
-// no agent step runs anywhere. Anyone signed in reads it (the stop line shows to everyone).
+// project's Product Owner) stop AI in every project at once, with a reason everyone sees; while it is on no agent step runs
+// anywhere, and a new request waits until it is off (stopped-queue.test.ts). Anyone signed in reads it (the stop line shows to everyone).
 import { beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
@@ -63,14 +63,14 @@ describe("the organisation's kill switch (Q4)", () => {
     expect(logged[0]!.after).toEqual({ reason: "Wrong database in the test settings." });
   });
 
-  it("while on, no run starts in any project, and a run already sent parks at its next step with the reason", async () => {
+  it("while on, a new request waits (aiStopped org), and a run already started parks at its next step with the reason", async () => {
     const sent = await call("POST", `${f.base}/runs`, { token: f.token.rina, body: NEED });
     expect(sent.status).toBe(201);
     const id = (await json(sent)).id as string;
+    await advanceRun(db, { spaceId: f.spaceId, runId: id }, { agents: () => stubAgents() });
     expect((await stop(f.superadmin)).status).toBe(200);
-    const refused = await call("POST", `${f.base}/runs`, { token: f.token.rina, body: NEED });
-    expect(refused.status).toBe(409);
-    expect(((await json(refused)).error as { message: string }).message).toBe("AI is stopped in every project: no run starts until an Admin turns it on again.");
+    const waits = await call("POST", `${f.base}/runs`, { token: f.token.rina, body: NEED });
+    expect([waits.status, (await json(waits)).aiStopped]).toEqual([201, "org"]);
     await advanceRun(db, { spaceId: f.spaceId, runId: id }, { agents: () => stubAgents() });
     const [row] = await db.select().from(aidlcRuns).where(and(eq(aidlcRuns.id, id)));
     expect(row!.stage).toBe("parked");
