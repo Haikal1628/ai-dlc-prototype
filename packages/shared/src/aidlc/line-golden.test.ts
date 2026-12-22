@@ -459,26 +459,26 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "next": "The project Admin decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
   },
-  "parked notLive": {
+  "parked projectNotLive": {
     "line": "Parked: This project is not live, so no agent works on it. Send the request again in a live project. Waiting on the Admin. Last event 3 h ago.",
     "card": {
       "what": "This project is not live, so no agent works on it. Send the request again in a live project.",
       "cause": "The reason the engine gave.",
       "causedBy": "system",
       "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
-      "attempts": "No agent works on this run until the project Admin resumes it.",
-      "next": "The project Admin decides: resume with the limits reset, or close the run."
+      "attempts": "No agent works on this run. It can only be closed.",
+      "next": "The project Admin decides: close the run."
     }
   },
-  "parked notLive escalated full": {
+  "parked projectNotLive escalated full": {
     "line": "Parked: This project is not live, so no agent works on it. Send the request again in a live project. Waiting on the Admin. Last event 3 h ago.",
     "card": {
       "what": "This project is not live, so no agent works on it. Send the request again in a live project.",
       "cause": "The reason the engine gave.",
       "causedBy": "system",
       "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
-      "attempts": "No agent works on this run until the project Admin resumes it.",
-      "next": "The project Admin decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
+      "attempts": "No agent works on this run. It can only be closed.",
+      "next": "The project Admin decides (or, once escalated, the project Admin): close the run."
     }
   },
   "parked killSwitch": {

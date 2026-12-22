@@ -54,7 +54,7 @@ const PARTS: [string, ReactNode][] = [
   ["decision g2", h(DecisionCard, { variant: "g2", role: "Tech Lead", request: "Perbaiki tanggal.", change: { before: "a", after: "b" }, checks: [{ label: "Tes", ok: true }], cost: { usd: 0.07 }, recommendation: { choice: "approve", because: "allChecks" }, bound: "a1b2c3d", onDecide: none })],
   ["decision g2 no recommendation", h(DecisionCard, { variant: "g2", role: "Tech Lead", request: "Perbaiki tanggal.", recommendation: { choice: null, because: "checksMissing" }, bound: "a1b2c3d", onDecide: none })],
   ["decision question", h(DecisionCard, { variant: "question", request: "Ekspor.", summary: "Format tanggal?", options: ["A", "B"], onDecide: none })],
-  ["decision parked", h(DecisionCard, { variant: "parked", role: "Tech Lead", request: "Ekspor.", happened: "Batas habis.", full: true, recommendation: { choice: "replan", because: "replanFresh" }, onDecide: none })],
+  ["decision parked", h(DecisionCard, { variant: "parked", role: "Tech Lead", request: "Ekspor.", happened: "Batas habis.", ways: ["replan", "resume", "close"], recommendation: { choice: "replan", because: "replanFresh" }, onDecide: none })],
   ["decision blocked", h(DecisionCard, { variant: "g2", role: "Tech Lead", request: "Perbaiki tanggal.", bound: "a1b2c3d", blocked: "Anda pengirim request ini.", onDecide: none })],
   ["decision pending", h(DecisionCard, { variant: "g1", role: "Product Owner", request: "Ekspor.", bound: "b".repeat(64), pending: "approve", error: "Gagal.", onDecide: none })],
   ["evidence", h(EvidenceBundle, { items: (["baseline", "ci", "tests", "diff", "qa", "safety", "cost", "comment"] as const).map((key, i) => ({ key, ok: i !== 5, text: "isi" })) })],

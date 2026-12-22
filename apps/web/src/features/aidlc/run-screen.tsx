@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { isDeployEffect, limits, steps, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
+import { isDeployEffect, limits, parkedWays, steps, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
 import { AvatarStack, EmptyState, Panel, RouteTabs } from "@starterkit/ui/ds";
@@ -298,7 +298,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
                 ))}
               </ul>
             ) : undefined}
-            happened={gate === "parked" ? words.failure?.card.what : undefined} full={!light}
+            happened={gate === "parked" ? words.failure?.card.what : undefined} ways={gate === "parked" ? parkedWays(run) : undefined}
             pendingMerge={gate === "parked" && run.applying?.kind === "merge"}
             recommendation={gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: g2?.checks ?? null }) : null}
             readOnly={readOnly} blocked={blocked?.text ?? null} choiceBlocked={gate === "g3" ? { release: words.blocked.release?.text ?? null } : undefined}

@@ -33,7 +33,7 @@ import { partsHandlers } from "./parts";
  * The aidlc.advance worker (DEC-066 option (a), WB 5): the only file in src/ that imports @starterkit/engine. One job runs
  * one engine step (`Engine.step`) through PgRunStore and queues the next while more follows. A live run runs on Claude
  * Code only with the AIDLC_LIVE switch on (never in production), else it parks with liveOff; a project that is not live
- * runs on stub agents only when the caller hands them over (a test), else it parks with notLive.
+ * runs on stub agents only when the caller hands them over (a test), else it parks with projectNotLive.
  * The worker never pushes: the engine gets no `pushTo`, so an approved G2 merges in the project's repository only. No
  * cost, time or turn limit stops a run (PRD 1.27); what each step cost stays in the run's log.
  */
@@ -328,7 +328,7 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   if (isLive && !liveOn && !effectOnly) return stop("liveOff", LIVE_OFF);
   // Every project runs live (Alvien, 22 Dec 2026): the stub agents run only when the caller hands them over (a test), never
   // by default, so a project that is not live parks instead of being simulated.
-  if (!isLive && !deps.agents && !effectOnly) return stop("notLive", NOT_LIVE);
+  if (!isLive && !deps.agents && !effectOnly) return stop("projectNotLive", NOT_LIVE);
   // Resolved again before every step: the folder may have moved or become a link since the project was saved.
   const repo = resolveRepo(project.repoPath, reposRoot(), APP_ROOT);
   if ("problem" in repo) return stop("repoMissing", repo.problem);

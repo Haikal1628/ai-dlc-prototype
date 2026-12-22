@@ -118,18 +118,28 @@ describe("aidlc.advance", () => {
 
   // Every project runs live (Alvien, 22 Dec 2026): the stub runs only when the caller hands it over (a test), never by
   // default, so a project that is not live parks instead of being simulated. `{}` is what the production worker passes.
-  it.each([["the production worker's deps", {}], ["the live switch off", { live: false }]] as const)("notLive with %s: the run parks, takes no step and adds only the park's events", async (_, deps) => {
+  it.each([["the production worker's deps", {}], ["the live switch off", { live: false }]] as const)("projectNotLive with %s: the run parks, takes no step and adds only the park's events", async (_, deps) => {
     const id = await submit();
     const before = await runRow(id);
     expect(await advanceRun(db, job(id), deps)).toEqual({ stepped: false, more: false, why: "This project is not live, and this worker runs live projects only." });
     const after = await runRow(id);
     expect(after.stage).toBe("parked");
-    expect((after.record as { run: { parkCause: string; from: string } }).run).toMatchObject({ parkCause: "notLive", from: before.stage });
+    expect((after.record as { run: { parkCause: string; from: string } }).run).toMatchObject({ parkCause: "projectNotLive", from: before.stage });
     expect((await titles(id)).slice(before.seq)).toEqual(["Project not live", "Run parked"]);
     expect(after.seq).toBe(before.seq + 2);
   });
 
-  it("notLive: an approved merge on a project that is not live still merges with no stub handed over, on agents that refuse", async () => {
+  it("projectNotLive: the decision route refuses a resume, which would only park again, and accepts a close", async () => {
+    const id = await submit();
+    await advanceRun(db, job(id), {});
+    const decide = (choice: string) => call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.ana, body: { gate: "parked", choice, reason: "" } });
+    expect((await decide("resume")).status).toBe(409);
+    expect((await runRow(id)).stage).toBe("parked");
+    expect((await decide("close")).status).toBe(200);
+    expect((await runRow(id)).stage).toBe("rejected");
+  });
+
+  it("projectNotLive: an approved merge on a project that is not live still merges with no stub handed over, on agents that refuse", async () => {
     const id = await submit();
     await drain(id);
     const sha = ((await runRow(id)).record as { run: { reviewSha: string } }).run.reviewSha;

@@ -33,7 +33,7 @@ export const VERDICTS: readonly Verdict[] = ["PASS", "FAIL", "INCONCLUSIVE", "BL
 /** `gate`: the deterministic gate refused an agent's change (paths, locked tests, diff size, an agent commit). */
 export type ParkCause = "ciLimit" | "qaLimit" | "reworkRequestLimit" | "inconclusive" | "blocked" | "g1Timeout" | "gate" | "questionTimeout" | "g2Timeout" | "budget" | "changed" | "mergeConflict" | "stepCostLimit" | SystemStop | DeployStop;
 /** Why the worker cannot move a run on (design ruling on WB 5, no silent skips): parked for the project Admin. */
-export type SystemStop = "repoMissing" | "liveOff" | "killSwitch" | "notLive";
+export type SystemStop = "repoMissing" | "liveOff" | "killSwitch" | "projectNotLive";
 /**
  * A deploy step that cannot go on (kontrak G3 sections 4 and 8): the deploy is not ready (a setting or a deploy key
  * missing), the test server failed its health check, or a rollback did not finish. Like a system stop it waits on the
@@ -41,7 +41,7 @@ export type SystemStop = "repoMissing" | "liveOff" | "killSwitch" | "notLive";
  */
 export type DeployStop = "deployNotReady" | "stagingUnhealthy" | "rollbackFailed";
 export const DEPLOY_STOPS: readonly ParkCause[] = ["deployNotReady", "stagingUnhealthy", "rollbackFailed"];
-export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkRequestLimit", "inconclusive", "blocked", "g1Timeout", "gate", "questionTimeout", "g2Timeout", "budget", "changed", "mergeConflict", "stepCostLimit", "repoMissing", "liveOff", "killSwitch", "notLive", "deployNotReady", "stagingUnhealthy", "rollbackFailed"];
+export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkRequestLimit", "inconclusive", "blocked", "g1Timeout", "gate", "questionTimeout", "g2Timeout", "budget", "changed", "mergeConflict", "stepCostLimit", "repoMissing", "liveOff", "killSwitch", "projectNotLive", "deployNotReady", "stagingUnhealthy", "rollbackFailed"];
 /**
  * A decision's git effect the worker still has to apply (design ruling on WB 4, Option A): create the run branch for a run
  * made outside the engine, lock the acceptance tests after G1 (on the approved Goal Baseline sha256), merge after G2 (on the
@@ -731,7 +731,7 @@ const WHAT: Record<ParkCause, string> = {
   repoMissing: "Repository not found.",
   liveOff: "Live mode is not available on this server. An Admin can turn on live mode.",
   killSwitch: "The project's kill switch is on.",
-  notLive: "This project is not live, so no agent works on it. Send the request again in a live project.",
+  projectNotLive: "This project is not live, so no agent works on it. Send the request again in a live project.",
   deployNotReady: "The deploy is not ready: a deploy setting or a deploy key is missing.",
   stagingUnhealthy: "The test server did not pass its health check.",
   rollbackFailed: "The rollback did not finish.",
@@ -748,13 +748,15 @@ export type AttemptsCode =
   | { kind: "ci"; used: number; max: number; total: number }
   | { kind: "qa"; reworks: number; rework: number; replans: number; replan: number }
   | { kind: "reworkRequest"; reworks: number; rework: number }
-  | { kind: "gate" | "budget" | "changed" | "mergeConflict" | "stepCost" | "systemStop" | "timeout" | "deploy" }
+  | { kind: "gate" | "budget" | "changed" | "mergeConflict" | "stepCost" | "systemStop" | "closeOnly" | "timeout" | "deploy" }
   | { kind: "default"; reworks: number; rework: number; ci: number; ciMax: number };
 /**
  * The failure card as a code (design ruling on W1): the web words it in the viewer's language; `failureCard` gives the
  * English the run log records. The cause sentence is not here: it is what the engine wrote, kept as recorded.
  */
-export interface FailureCode { cause: ParkCause; causedBy: CausedBy; attempts: AttemptsCode; by: Role; escalated: boolean; full: boolean }
+/** The ways on the card's next step names, read from `parkedWays` so it offers what the decision accepts. */
+export type NextOptions = "close" | "deploy" | "full" | "light";
+export interface FailureCode { cause: ParkCause; causedBy: CausedBy; attempts: AttemptsCode; by: Role; escalated: boolean; full: boolean; options: NextOptions }
 function attemptsCode(r: RunState, p: Policy): AttemptsCode {
   switch (r.parkCause) {
     case "ciLimit": return { kind: "ci", used: r.ci, max: p.ci, total: r.totals.ci };
@@ -762,15 +764,21 @@ function attemptsCode(r: RunState, p: Policy): AttemptsCode {
     case "reworkRequestLimit": return { kind: "reworkRequest", reworks: r.reworks, rework: p.rework };
     case "gate": case "budget": case "changed": case "mergeConflict": return { kind: r.parkCause };
     case "stepCostLimit": return { kind: "stepCost" };
-    case "repoMissing": case "liveOff": case "killSwitch": case "notLive": return { kind: "systemStop" };
+    case "repoMissing": case "liveOff": case "killSwitch": return { kind: "systemStop" };
+    case "projectNotLive": return { kind: "closeOnly" };
     case "deployNotReady": case "stagingUnhealthy": case "rollbackFailed": return { kind: "deploy" };
     case "g1Timeout": case "questionTimeout": case "g2Timeout": return { kind: "timeout" };
     default: return { kind: "default", reworks: r.reworks, rework: p.rework, ci: r.ci, ciMax: p.ci };
   }
 }
+function nextOptions(r: RunState): NextOptions {
+  const ways = parkedWays(r);
+  if (!ways.includes("resume")) return "close";
+  return r.parkCause && DEPLOY_STOPS.includes(r.parkCause) ? "deploy" : ways.includes("replan") ? "full" : "light";
+}
 export function failureCode(r: RunState, p: Policy = POLICY): FailureCode | null {
   if (!r.parkCause) return null;
-  return { cause: r.parkCause, causedBy: causedBy(r), attempts: attemptsCode(r, p), by: waitingOn(r) ?? "Approver", escalated: r.escalated, full: r.triage?.path === "full" };
+  return { cause: r.parkCause, causedBy: causedBy(r), attempts: attemptsCode(r, p), by: waitingOn(r) ?? "Approver", escalated: r.escalated, full: r.triage?.path === "full", options: nextOptions(r) };
 }
 function attemptsText(a: AttemptsCode): string {
   const left = (used: number, max: number) => (used >= max ? "none left" : `${max - used} left`);
@@ -784,6 +792,7 @@ function attemptsText(a: AttemptsCode): string {
     case "mergeConflict": return "A clash is never resolved on its own; main stays as it was until a person decides.";
     case "stepCost": return "A step that reaches its cost limit stops at once; there is no automatic retry.";
     case "systemStop": return "No agent works on this run until the project Admin resumes it.";
+    case "closeOnly": return "No agent works on this run. It can only be closed.";
     case "timeout": return "Escalated to the project Admin after one SLA, parked after the second.";
     case "deploy": return "A deploy step is never retried on its own; the project Admin runs it again once the cause is fixed.";
     case "default": return `Reworks ${a.reworks} of ${a.rework} (${left(a.reworks, a.rework)}); CI ${a.ci} of ${a.ciMax}.`;
@@ -799,12 +808,16 @@ const IMPACT_TEXT: Record<ImpactCode, string> = {
   notReleased: "The change is in main. Production is not touched, and nothing is released until a person decides.",
   rollbackUnfinished: "Production may still run the new version. Check it now; nothing else happens until a person decides.",
 };
+const NEXT_OPTIONS: Record<NextOptions, string> = {
+  close: "close the run", deploy: "run the deploy step again, or close the run",
+  full: "resume with the limits reset, replan, or close the run", light: "resume with the limits reset, or close the run",
+};
 export function failureCard(r: RunState, why: string, p: Policy = POLICY): FailureCard | null {
   const c = failureCode(r, p);
   if (!c) return null;
   const gate = c.cause === "gate" ? [...r.log].reverse().find((e) => e.title === "Gate failed")?.text : undefined;
   const who = c.by === "Owner" ? "An Owner" : c.by === "Admin" ? "The project Admin" : "An Approver";
-  const options = DEPLOY_STOPS.includes(c.cause) ? "run the deploy step again, or close the run" : c.full ? "resume with the limits reset, replan, or close the run" : "resume with the limits reset, or close the run";
+  const options = NEXT_OPTIONS[c.options];
   return {
     what: WHAT[c.cause],
     cause: gate ? `${why} ${gate}` : TIMEOUTS.includes(c.cause) ? `Decision not made in time. ${why}` : why,
@@ -1046,8 +1059,8 @@ export function costOverCap<R extends RunState>(r: R, capUsd: number, at: number
   if (cost <= capUsd || r.log.some((e) => e.title === "Over the cost cap")) return r;
   return add(r, ev("Orchestrator", "Over the cost cap", `This run cost $${cost.toFixed(2)}, over its $${capUsd.toFixed(2)} cap. It goes on; the cap only warns.`, at));
 }
-export const SYSTEM_STOPS: readonly ParkCause[] = ["repoMissing", "liveOff", "killSwitch", "notLive"];
-const STOP_TITLE: Record<SystemStop, string> = { repoMissing: "Repository not found", liveOff: "Live mode not available", killSwitch: "Kill switch is on", notLive: "Project not live" };
+export const SYSTEM_STOPS: readonly ParkCause[] = ["repoMissing", "liveOff", "killSwitch", "projectNotLive"];
+const STOP_TITLE: Record<SystemStop, string> = { repoMissing: "Repository not found", liveOff: "Live mode not available", killSwitch: "Kill switch is on", projectNotLive: "Project not live" };
 /**
  * The worker cannot move this run on (design ruling on WB 5, principle 11): the run parks with the system cause, for the
  * project Admin, from wherever it was (a gate included); resume goes back there. A parked or ended run is left as it is.
@@ -1360,10 +1373,20 @@ export function mergeAfterSync<R extends RunState>(r: R, at: number): R {
 }
 
 /** Where `resume` sends a parked run back to, by what parked it. */
-const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "building", reworkRequestLimit: "building", inconclusive: "qa", blocked: "building", g1Timeout: "g1", gate: "building", questionTimeout: "needsInput", g2Timeout: "verified", budget: "building", changed: "g1", mergeConflict: "building", stepCostLimit: "building", repoMissing: "building", liveOff: "building", notLive: "building", killSwitch: "building", deployNotReady: "staging", stagingUnhealthy: "staging", rollbackFailed: "live" };
+const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "building", reworkRequestLimit: "building", inconclusive: "qa", blocked: "building", g1Timeout: "g1", gate: "building", questionTimeout: "needsInput", g2Timeout: "verified", budget: "building", changed: "g1", mergeConflict: "building", stepCostLimit: "building", repoMissing: "building", liveOff: "building", projectNotLive: "building", killSwitch: "building", deployNotReady: "staging", stagingUnhealthy: "staging", rollbackFailed: "live" };
 /** A person acts on a parked run (FR-UI-09): resume with fresh limits, replan (full path), or close. Totals and the log keep every attempt. */
-export function decideParked<R extends RunState>(r: R, v: Viewer, d: "resume" | "replan" | "close", reason: string, at: number): R | null {
-  if (!r.parkCause || blockReason(v, r, "parked")) return null;
+export type ParkedWay = "replan" | "resume" | "close";
+/**
+ * The ways on from a parked run, the card's and the decision's alike: replan only on the full path and never for a deploy
+ * step (its change is already in main); a project that is not live only closes, since a resume would park again.
+ */
+export function parkedWays(r: RunState): readonly ParkedWay[] {
+  if (r.parkCause === "projectNotLive") return ["close"];
+  const deploy = (r.parkCause && DEPLOY_STOPS.includes(r.parkCause)) || (r.from != null && DEPLOY_STAGES.includes(r.from));
+  return !deploy && r.triage?.path === "full" ? ["replan", "resume", "close"] : ["resume", "close"];
+}
+export function decideParked<R extends RunState>(r: R, v: Viewer, d: ParkedWay, reason: string, at: number): R | null {
+  if (!r.parkCause || blockReason(v, r, "parked") || !parkedWays(r).includes(d)) return null;
   if (DEPLOY_STOPS.includes(r.parkCause)) return deployParked(r, v, d, reason, at);
   if (d !== "close" && r.from && DEPLOY_STAGES.includes(r.from)) {
     if (d === "replan") return null;

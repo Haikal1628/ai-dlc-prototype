@@ -51,7 +51,7 @@ const card: Card = {
   attempts: "Reworks 2 of 2, replans 1 of 1; none left.", next: "An Approver decides: resume with the limits reset, replan, or close the run.",
 };
 const code: FailureCode = {
-  cause: "qaLimit", causedBy: "agent", attempts: { kind: "qa", reworks: 2, rework: 2, replans: 1, replan: 1 }, by: "Approver", escalated: false, full: true,
+  cause: "qaLimit", causedBy: "agent", attempts: { kind: "qa", reworks: 2, rework: 2, replans: 1, replan: 1 }, by: "Approver", escalated: false, full: true, options: "full",
 };
 const moved = Object.assign(new Error("The run changed while you were deciding. Read it again, then decide."), { code: "invalid_state" });
 const evidence: EvidenceItem[] = [
@@ -171,7 +171,7 @@ function Parts() {
         <DecisionCard variant="g2" role={a("Approver")} request="Dimas's request: fix the date format on the task list" change={{ before: "2026-12-17", after: "17/12/2026" }}
           checks={checks} details={<EvidenceBundle items={evidence} />} cost={{ usd: 0.07 }} bound={sha} preview={{ url: "http://127.0.0.1:41234/health", healthy: true }}
           recommendation={recommend({ gate: "g2", run: runAt({ stage: "verified", verdict: "PASS" }), checks: allChecks })} onDecide={none} />
-        <DecisionCard variant="parked" role={a("Approver")} request="Export the monthly report as CSV" happened="The agent tried 3 times, but the CSV column order is still wrong." full
+        <DecisionCard variant="parked" role={a("Approver")} request="Export the monthly report as CSV" happened="The agent tried 3 times, but the CSV column order is still wrong." ways={["replan", "resume", "close"]}
           recommendation={recommend({ gate: "parked", run: runAt({ stage: "parked", parkCause: "qaLimit", reworks: 2 }) })} onDecide={none} />
         <DecisionCard variant="question" request="Export the monthly report as CSV" summary="Which date format should the due date use?" options={["DD/MM/YYYY", "YYYY-MM-DD"]}
           suggested={{ option: "YYYY-MM-DD", why: "The report already sorts dates this way, so the file stays in order." }} onDecide={none} />

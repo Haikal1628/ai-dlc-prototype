@@ -154,7 +154,7 @@ describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
 });
 const parked = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
   variant: "parked", role: "Tech Lead", request: "Export the monthly report as CSV", happened: "The agent tried 3 times, but the CSV column order is still wrong.",
-  full: true, recommendation: { choice: "replan", because: "replanFresh" }, onDecide: none, ...p,
+  ways: ["replan", "resume", "close"], recommendation: { choice: "replan", because: "replanFresh" }, onDecide: none, ...p,
 });
 
 describe("Decision card: one question, what is judged, the AI recommendation, then the buttons (decision 24)", () => {
@@ -222,7 +222,11 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(en).toMatch(/<fieldset[^>]*class="[^"]*\[&amp;&gt;legend\]:sr-only/);
     for (const s of ["Make a new plan", "Try again", "Close the run"]) expect(en).toContain(s);
     expect(id).toContain("Tidak ada yang masuk ke aplikasi. Pekerjaan sejauh ini disimpan.");
-    expect(both(card(parked({ full: false, recommendation: { choice: "resume", because: "resumeRetry" } }))).en).not.toContain("Make a new plan");
+    expect(both(card(parked({ ways: ["resume", "close"], recommendation: { choice: "resume", because: "resumeRetry" } }))).en).not.toContain("Make a new plan");
+    // A project that is not live only closes (parkedWays): the card offers no way the server would refuse.
+    const closeOnly = both(card(parked({ ways: ["close"], recommendation: { choice: null, because: "personCall" } }))).en;
+    expect(closeOnly).toContain("Close the run");
+    for (const s of ["Make a new plan", "Try again"]) expect(closeOnly).not.toContain(s);
   });
 
   it("less text (PRD 0.57): the footer sentences sit behind an ⓘ How this is recorded; a parked card has none", () => {

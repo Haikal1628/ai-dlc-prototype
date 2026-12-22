@@ -1,6 +1,6 @@
 import { formatTime } from "@starterkit/ui/lib/format";
 import type { AidlcRunDetailDto, AidlcRunViewerDto } from "@starterkit/shared/contracts/aidlc";
-import { blockText, DEPLOY_STOPS, failureCode, impactCode, POLICY, type AttemptsCode, type BlockCode, type FailureCard, type FailureCode, type Role, type RunState } from "@starterkit/shared/aidlc/run";
+import { blockText, failureCode, impactCode, POLICY, type AttemptsCode, type BlockCode, type FailureCard, type FailureCode, type Role, type RunState } from "@starterkit/shared/aidlc/run";
 import { withArticle } from "@starterkit/shared/aidlc/names";
 import { lineCode, statusLine } from "@starterkit/shared/aidlc/status";
 import { parseTitle } from "@starterkit/shared/aidlc/event-titles";
@@ -94,6 +94,7 @@ function attemptsWords(t: T, a: AttemptsCode): string {
     case "reworkRequest": return t("attempts.reworkRequest", { reworks: a.reworks, rework: a.rework });
     case "gate": case "budget": case "changed": case "mergeConflict": case "stepCost": return t(`attempts.${a.kind}`);
     case "systemStop": case "timeout": case "deploy": return t(`attempts.${a.kind}`, { actor: t.actor("Admin") });
+    case "closeOnly": return t("attempts.closeOnly");
     case "default": return t("attempts.default", { reworks: a.reworks, rework: a.rework, left: left(a.reworks, a.rework), ci: a.ci, ciMax: a.ciMax });
   }
 }
@@ -105,7 +106,7 @@ function attemptsWords(t: T, a: AttemptsCode): string {
 export function failureWords(t: T, c: FailureCode, recorded: FailureCard): { card: FailureCard; original?: FailureCard } {
   if (t.lang === "en") return { card: recorded };
   const who = t(c.by === "Admin" ? "next.whoThe" : "next.who", { actor: t.actor(c.by) });
-  const options = t(DEPLOY_STOPS.includes(c.cause) ? "next.optionsDeploy" : c.full ? "next.optionsFull" : "next.optionsLight");
+  const options = t(({ close: "next.optionsClose", deploy: "next.optionsDeploy", full: "next.optionsFull", light: "next.optionsLight" } as const)[c.options]);
   const impact = { notMerged: "failure.impactText", notReleased: "failure.impactNotReleased", rollbackUnfinished: "failure.impactRollbackUnfinished" } as const;
   return {
     card: {
