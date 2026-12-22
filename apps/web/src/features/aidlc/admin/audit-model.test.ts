@@ -19,12 +19,12 @@ describe("Audit / Run decisions (Q11)", () => {
   it("four cards: the count against the days before (neutral), the two diagnostics as X of Y, and the Admin decisions", () => {
     const cards = auditCards(t, base);
     expect(cards.map((c) => [c.label, c.value, c.caption])).toEqual([
-      ["Decisions in the last 30 days", "48", undefined],
+      ["Decisions taken", "48", undefined],
       ["Approved without a comment", "6 of 31", "A sign of quick clicking, not a rule broken"],
       ["Went against the AI's suggestion", "5 of 38", "Decisions that had a suggestion"],
       ["Taken by an Admin after the deadline", "2", "A deadline passed, an Admin decided"],
     ]);
-    expect(cards[0]?.delta).toEqual({ text: "+9 on the 30 days before", direction: "up", good: null });
+    expect(cards[0]?.delta).toEqual({ text: "+9 on the 30 before", direction: "up", good: null });
   });
   it("nothing to count is said in words, never a zero of zero", () => {
     const cards = auditCards(t, { ...base, taken: 0, previous: 0, noComment: { without: 0, approvals: 0 }, against: { against: 0, withSuggestion: 0 } });

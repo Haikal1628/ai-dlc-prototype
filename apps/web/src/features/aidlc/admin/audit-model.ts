@@ -21,7 +21,7 @@ export function auditCards(t: T, d: AdminDecisionsDto): AuditCardView[] {
   const n = String(DECISION_DAYS);
   return [
     {
-      key: "taken", label: t("admin.audit.taken", { n }), value: formatNumber(d.taken),
+      key: "taken", label: t("admin.audit.taken"), value: formatNumber(d.taken),
       delta: { text: t("admin.audit.change", { n: `${change > 0 ? "+" : change < 0 ? "-" : ""}${formatNumber(Math.abs(change))}`, days: n }), direction: change > 0 ? "up" : change < 0 ? "down" : "flat", good: null },
     },
     {
