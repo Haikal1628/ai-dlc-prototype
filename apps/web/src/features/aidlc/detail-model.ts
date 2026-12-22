@@ -2,6 +2,7 @@ import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { shortPlan, type PlanField } from "@starterkit/shared/aidlc/plan-summary";
 import { steps, type Actor, type RunState, type StepKey, type StepState } from "@starterkit/shared/aidlc/run";
 import { personName } from "./run-page";
+import { stood } from "./run-place";
 
 /**
  * Request detail v2 (PRD 0.76, mockup detail-run-v2): the run's log read as nine lay steps, a KPI strip and one Activity
@@ -167,7 +168,8 @@ const roleOnly = (actor: Actor): Who => PEOPLE.has(actor) ? { kind: "person", na
  * The nine rows, twelve for a run that went into the deploy. A step's time runs from the end of the step before (its last event) to its own last event, since an
  * agent logs only its result; the current step's runs to now. The first step starts at its own first event.
  */
-export function flowRows(run: RunState, log: readonly RunEvent[], names: Names, now: number): FlowRow[] {
+export function flowRows(at: RunState, log: readonly RunEvent[], names: Names, now: number, recorded = false): FlowRow[] {
+  const run = stood(at, recorded);
   const states = statesOf(run);
   const keys = states.testServer ? [...FLOW_KEYS, ...DEPLOY_FLOW_KEYS] : FLOW_KEYS;
   // Without the deploy rows nothing can sit on one: an event that names a deploy step stays with "Added to the app".
@@ -204,13 +206,17 @@ const ENDED = new Set<RunState["stage"]>(["merged", "rejected", "killed", "live"
 /** The run is over: merged (a project without deploy, or a cancelled release), live, rolled back, rejected or stopped. */
 export const runEnded = (stage: RunState["stage"]) => ENDED.has(stage);
 export type ChecksKpi = { code: "none" | "locked" | "passed" | "failed" };
-/** `ended`: the run is over (merged, rejected, stopped): `ms` is then how long it took, request to its last event. */
+/**
+ * `ended`: the run is over (merged, rejected, stopped, or only a record of one): `ms` is then how long it took, request to
+ * its last event. `spent`: the run's own cost, whatever part of its events is here.
+ */
 export interface Kpis { done: number; total: number; ms: number; spent: number; checks: ChecksKpi; ended: boolean }
 
-export function kpis(run: RunState, log: readonly RunEvent[], now: number): Kpis {
+export function kpis(at: RunState, log: readonly RunEvent[], now: number, recorded = false): Kpis {
+  const run = stood(at, recorded);
   const states = Object.values(statesOf(run));
   const sorted = [...log].sort((a, b) => a.seq - b.seq);
-  const first = sorted[0]?.at ?? now, lastAt = sorted.at(-1)?.at ?? now;
+  const first = sorted[0]?.at ?? now, lastAt = Math.max(sorted.at(-1)?.at ?? 0, run.log.at(-1)?.at ?? 0) || now;
   let checks: ChecksKpi["code"] = "none";
   for (const e of sorted) {
     if (e.title === "CI green") checks = "passed";
@@ -219,7 +225,7 @@ export function kpis(run: RunState, log: readonly RunEvent[], now: number): Kpis
   }
   return {
     done: states.filter((s) => s === "done").length, total: states.filter((s) => s !== "skipped").length,
-    ms: Math.max(0, (ENDED.has(run.stage) ? lastAt : now) - first), spent: sorted.reduce((s, e) => s + (e.cost ?? 0), 0), checks: { code: checks }, ended: ENDED.has(run.stage),
+    ms: Math.max(0, (ENDED.has(run.stage) ? lastAt : now) - first), spent: run.log.reduce((s, e) => s + (e.cost ?? 0), 0), checks: { code: checks }, ended: ENDED.has(run.stage),
   };
 }
 

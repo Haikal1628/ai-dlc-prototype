@@ -7,10 +7,10 @@ import FilesTab from "./files-tab";
 let events: RunEvent[] = [];
 vi.mock("next/navigation", () => ({ usePathname: () => "/aidlc/requests/r", useRouter: () => ({ replace: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 vi.mock("../use-activity", () => ({
-  useRunEvents: () => ({ first: { error: null, refetch: vi.fn() }, rest: [], loaded: true, total: events.length, items: events.map((e) => ({ seq: e.seq, at: "", event: e })) }),
+  useRunEvents: () => ({ error: null, refetch: vi.fn(), cut: false, missing: null, items: events.map((e) => ({ seq: e.seq, at: "", event: e })) }),
 }));
 const ev = (seq: number, p: Partial<RunEvent> & Pick<RunEvent, "actor" | "kind" | "title">) => makeEvent({ run: 1, seq, at: seq * 1000, text: "", policyVersion: "p", ...p });
-const tab = (path: "light" | "full") => html(h(FilesTab, { space: "s", id: "r", run: { text: "Show the due date.", requester: "u1", triage: { path } }, name: (p: string) => (p === "u1" ? "Rina" : undefined) }));
+const tab = (path: "light" | "full") => html(h(FilesTab, { space: "s", id: "r", run: { text: "Show the due date.", requester: "u1" }, light: path === "light", name: (p: string) => (p === "u1" ? "Rina" : undefined) }));
 
 describe("Files tab (Q18)", () => {
   it("a light run: the plan says it was skipped, and the tab opens what changed", () => {

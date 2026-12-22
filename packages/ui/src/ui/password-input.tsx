@@ -11,9 +11,9 @@ import { Input } from "./input";
  * A password field with a "Show password" toggle (masked by default) and a Caps Lock note while it is on. The field
  * is masked again when its form submits, so the browser offers to save the password, and when it is marked invalid
  * (a rejected password stays masked while it is retyped). Paste and password managers
- * work as on a plain password input (WCAG 3.3.8).
+ * work as on a plain password input (WCAG 3.3.8). `showLabel` and `capsNote`: its own words, for a screen in another language.
  */
-export function PasswordInput({ className, ref: outer, onKeyDown, onKeyUp, onBlur, ...props }: Omit<ComponentProps<"input">, "type">) {
+export function PasswordInput({ className, ref: outer, onKeyDown, onKeyUp, onBlur, showLabel = "Show password", capsNote = "Caps Lock is on.", ...props }: Omit<ComponentProps<"input">, "type"> & { showLabel?: string; capsNote?: string }) {
   const [shown, setShown] = useState(false);
   const [caps, setCaps] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
@@ -36,12 +36,12 @@ export function PasswordInput({ className, ref: outer, onKeyDown, onKeyUp, onBlu
         <Input {...props} ref={(el: HTMLInputElement | null) => { ref.current = el; if (typeof outer === "function") outer(el); else if (outer) outer.current = el; }} type={shown ? "text" : "password"} className={cn("pr-9", className)} aria-describedby={describedBy}
           onKeyDown={(e) => { readCaps(e); onKeyDown?.(e); }} onKeyUp={(e) => { readCaps(e); onKeyUp?.(e); }}
           onBlur={(e) => { setCaps(false); onBlur?.(e); }} />
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="Show password" aria-pressed={shown} disabled={props.disabled}
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={showLabel} aria-pressed={shown} disabled={props.disabled}
           className="absolute top-1/2 right-0.5 -translate-y-1/2" onClick={() => setShown((s) => !s)}>
           <Icon icon={shown ? HideIcon : ShowIcon} />
         </Button>
       </div>
-      {caps && <span id={capsId} className="text-caption text-degraded-ink">Caps Lock is on.</span>}
+      {caps && <span id={capsId} className="text-caption text-degraded-ink">{capsNote}</span>}
     </div>
   );
 }

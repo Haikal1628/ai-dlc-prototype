@@ -137,6 +137,10 @@
   --shadow-slide-knob-off: inset 0 1px 0 rgb(255 255 255 / 0.6), inset 0 -2px 0 rgb(20 20 30 / 0.08), 0 2px 3px rgb(20 20 30 / 0.15);
   --shadow-slide-knob-done: inset 0 -2px 0 rgb(20 20 30 / 0.08), 0 3px 6px rgb(90 0 10 / 0.35);
   --drop-shadow-slide-icon: 0 1px 0 rgb(90 0 10 / 0.35);
+  /* The raised role icon (PRD 12.10.1): a hard short drop, then a soft one; only the icon, never its circle. The same in
+     both themes, as the role fills are. */
+  --drop-shadow-role-icon: 0 1.5px 0 rgb(0 0 0 / 0.3);
+  --drop-shadow-role-icon-soft: 0 2px 3px rgb(0 0 0 / 0.18);
   --card-highlight: none;
   /* rhythm (spec §2.2) */
   /* page rhythm on the golden ratio (Fibonacci): dense 8 · list and grid 13 · section 21 · zone 34 (design-system §2) */

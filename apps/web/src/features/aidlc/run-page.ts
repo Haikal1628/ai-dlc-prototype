@@ -95,8 +95,10 @@ export function pendingKey(r: RunState, gate: Gate, choice: string, reason: stri
 
 /** "See the work" on a desk opens the Activity of whoever works there (the live coding view comes later, PRD 12.11). */
 const DESK_ACTOR: Record<string, Actor> = {
-  owner: "Owner", ba: "BusinessAnalyst", planner: "Planner", architect: "Architect", designer: "Designer", testauto: "TestAutomation", builder: "Builder",
-  ci: "CI", security: "Security", qa: "QA", verified: "Orchestrator", approver: "Approver",
+  owner: "Owner", planner: "Planner", architect: "Architect", designer: "Designer", builder: "Builder",
+  ci: "CI", security: "Security", qa: "QA", approver: "Approver",
+  // An old run's retired role at work on the desk that took its job over: its own work, never the desk's.
+  BusinessAnalyst: "BusinessAnalyst", TestAutomation: "TestAutomation",
 };
 export const deskActor = (desk: string): Actor | null => DESK_ACTOR[desk] ?? null;
 

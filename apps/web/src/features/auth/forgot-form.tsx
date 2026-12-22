@@ -7,11 +7,13 @@ import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { SpinnerIcon } from "@starterkit/ui/ui/icons";
 import { Input } from "@starterkit/ui/ui/input";
-import { api, errorText } from "@/lib/client/api";
+import { api } from "@/lib/client/api";
 import { AuthCard, FormError } from "./auth-card";
+import { authErrorText, useAuthT } from "./auth-text";
 
 /** Request a reset link. The answer is the same for every email, so the page never says whether an account exists. */
 export function ForgotForm() {
+  const t = useAuthT();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +27,7 @@ export function ForgotForm() {
       await api("/api/auth/forgot", { method: "POST", body: JSON.stringify({ email }) });
       setSent(true);
     } catch (err) {
-      setError(errorText(err));
+      setError(authErrorText(t, err));
     } finally {
       setBusy(false);
     }
@@ -33,26 +35,26 @@ export function ForgotForm() {
 
   const errId = "forgot-error";
   return (
-    <AuthCard title="Reset your password" description="Enter the email of your account. A link to set a new password goes to that address.">
+    <AuthCard title={t("forgot.title")} description={t("forgot.intro")}>
       {sent ? (
-        <Notice live>
-          If an account uses {email}, a reset link is on its way. The link works for 30 minutes.
+        <Notice live toneLabel={t("notice.info")}>
+          {t("forgot.sent", { email })}
         </Notice>
       ) : (
         <form onSubmit={submit} className="grid gap-4">
           <div className="grid gap-1.5">
-            <label htmlFor="email" className="text-label text-fg">Email</label>
+            <label htmlFor="email" className="text-label text-fg">{t("forgot.email")}</label>
             <Input id="email" type="email" className="h-10" autoComplete="email" autoFocus required value={email}
               onChange={(e) => setEmail(e.target.value)} aria-describedby={error ? errId : undefined} />
-            <span className="text-caption text-fg-3">Users who sign in with LDAP change their password in the directory.</span>
+            <span className="text-caption text-fg-3">{t("forgot.ldap")}</span>
           </div>
           {error && <FormError id={errId} message={error} />}
           <Button type="submit" size="lg" className="h-10 w-full" disabled={busy}>
-            {busy && <Icon icon={SpinnerIcon} className="motion-safe:animate-spin" />}Send reset link
+            {busy && <Icon icon={SpinnerIcon} className="motion-safe:animate-spin" />}{t("forgot.send")}
           </Button>
         </form>
       )}
-      <Link href="/login" className="text-label text-primary-ink underline underline-offset-4 hover:decoration-2">Back to sign in</Link>
+      <Link href="/login" className="text-label text-primary-ink underline underline-offset-4 hover:decoration-2">{t("forgot.back")}</Link>
     </AuthCard>
   );
 }

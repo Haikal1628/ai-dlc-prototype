@@ -53,7 +53,7 @@ describe("the final approval card's Try it (kontrak-agent-0.79 section 5, pesana
     const box = el.querySelector('[data-slot="g2-try"]')!;
     expect(box.textContent).toContain("tidak lolos cek kesehatan, jadi tidak ada yang bisa dibuka");
     expect(box.querySelector("a")).toBeNull();
-    expect(button(el, "Setujui dan masukkan ke aplikasi")).toBeTruthy();
+    expect(button(el, "Setujui")).toBeTruthy();
   });
   it("no test server: no Try it", async () => {
     expect((await mount(g2())).querySelector('[data-slot="g2-try"]')).toBeNull();
@@ -240,12 +240,12 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
 
   it("the recommendation box: the choice, why, what to still check, and its source; never on G1 or a question", () => {
     const { en, id } = both(card(g2()));
-    expect(en).toContain("AI recommendation: Approve and add to the app");
+    expect(en).toContain("AI recommendation: Approve");
     expect(en).toContain("Still read what changed above");
     // Less text (PRD 0.57): where it comes from is behind an ⓘ, one press away, not a line on every card.
     expect(en).not.toContain("From the checks above, not from the agent that did the work.");
     expect(en).toContain('aria-label="About Where this comes from"');
-    expect(id).toContain("Rekomendasi AI: Setujui dan masukkan ke aplikasi");
+    expect(id).toContain("Rekomendasi AI: Setujui");
     expect(both(card(g1())).en).not.toContain('data-slot="recommendation"');
     expect(both(card({ variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["A", "B"], onDecide: none })).en).not.toContain('data-slot="recommendation"');
   });
@@ -261,8 +261,8 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
 
   it("the recommended choice is the solid primary; Reject says its intent (caution)", async () => {
     const el = await mount(g2());
-    expect(button(el, "Approve and add to the app").dataset.variant).toBe("default");
-    expect(button(el, "Send back to fix").dataset.variant).toBe("secondary");
+    expect(button(el, "Approve").dataset.variant).toBe("default");
+    expect(button(el, "Ask for a fix").dataset.variant).toBe("secondary");
     expect(button(el, "Reject the work").dataset.variant).toBe("caution");
   });
 
@@ -270,7 +270,7 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     const onDecide = vi.fn();
     const el = await mount(g2({ onDecide }));
     expect(el.querySelector("textarea")).toBeNull();
-    await act(async () => button(el, "Approve and add to the app").click());
+    await act(async () => button(el, "Approve").click());
     expect(onDecide).toHaveBeenCalledWith({ choice: "approve", reason: "", followed: true });
   });
 
@@ -337,9 +337,9 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
   it("a viewer who may not decide sees every choice blocked with the reason, and nothing is sent", async () => {
     const onDecide = vi.fn();
     const el = await mount(g2({ blocked: "You sent this request. G2 must be decided by another Approver.", onDecide }));
-    for (const b of ["Approve and add to the app", "Send back to fix", "Reject the work"]) expect(button(el, b).getAttribute("aria-disabled")).toBe("true");
+    for (const b of ["Approve", "Ask for a fix", "Reject the work"]) expect(button(el, b).getAttribute("aria-disabled")).toBe("true");
     expect(el.querySelector('[data-slot="decision-blocked"]')?.textContent).toBe("You sent this request. G2 must be decided by another Approver.");
-    await act(async () => button(el, "Approve and add to the app").click());
+    await act(async () => button(el, "Approve").click());
     expect(onDecide).not.toHaveBeenCalled();
   });
 
@@ -350,7 +350,7 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
       // The eyebrow does not say "Your decision" over a card that is not theirs to decide.
       expect(el.textContent).toContain("Waiting for a decision");
       expect(el.textContent).not.toContain("Your decision as");
-      for (const b of ["Approve the plan", "Approve and add to the app", "Put it live", "Reject the work"]) expect(button(el, b)).toBeUndefined();
+      for (const b of ["Approve the plan", "Approve", "Put it live", "Reject the work"]) expect(button(el, b)).toBeUndefined();
       expect(el.querySelector('[data-slot="decision-blocked"]')).toBeNull();
       expect(el.querySelector("textarea")).toBeNull();
       await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = "";
@@ -442,13 +442,13 @@ describe("Q22: one consequence line under each decision button (PRD 12.4 G2 card
   };
   it("G2: approve, send back with the send-backs left, reject; each line is the button's description", async () => {
     const el = await mount(g2({ sendBacks: { used: 0, max: 2 } }));
-    expect(lineOf(el, "Approve and add to the app")).toBe("The change goes into the app.");
-    expect(lineOf(el, "Send back to fix")).toBe("The AI fixes what you name. 2 of 2 send-backs left.");
+    expect(lineOf(el, "Approve")).toBe("The change goes into the app.");
+    expect(lineOf(el, "Ask for a fix")).toBe("The AI fixes what you name. 2 of 2 send-backs left.");
     expect(lineOf(el, "Reject the work")).toBe("The request ends. Nothing goes into the app.");
   });
   it("G2 with no send-back left says what sending back does then", async () => {
     const el = await mount(g2({ sendBacks: { used: 2, max: 2 } }));
-    expect(lineOf(el, "Send back to fix")).toBe("No send-backs left. Sending it back stops the work for a person to decide.");
+    expect(lineOf(el, "Ask for a fix")).toBe("No send-backs left. Sending it back stops the work for a person to decide.");
   });
   it("G1: approve, ask for changes, reject", async () => {
     const el = await mount(g1());

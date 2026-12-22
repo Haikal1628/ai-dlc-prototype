@@ -16,6 +16,7 @@ import { filesOf, type Doc, type FileKey, type Files } from "../files-model";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
 import { useRunEvents } from "../use-activity";
+import { EventsNote } from "./events-note";
 
 type Tone = "ok" | "bad" | "plain";
 const KEYS: readonly FileKey[] = ["request", "goal", "spec", "plan", "tests", "checks", "changed", "review", "pack"];
@@ -76,9 +77,10 @@ function download(name: string, text: string) {
  * The run page's Files tab (PRD 0.95, Q18; mockup file-dan-bukti in v2 style), loaded on demand. Left: the run's documents
  * and proof in three groups (the request, the plan, the proof), plain name over the file name, a mark as a word with a
  * dot. Right: the open item read on the page, with Download for a document. The open item is in the URL (?file=).
+ * `light`: a light run has no plan (PRD 4.5), so its plan items say so instead of "not here yet".
  */
-export default function FilesTab({ space, id, run, name }: {
-  space: string; id: string; run: { text: string; requester: string; triage: { path: string } | null }; name: (person: string) => string | undefined;
+export default function FilesTab({ space, id, run, light, name }: {
+  space: string; id: string; run: { text: string; requester: string }; light: boolean; name: (person: string) => string | undefined;
 }) {
   const t = useT();
   const q = useRunEvents(space, id);
@@ -87,12 +89,9 @@ export default function FilesTab({ space, id, run, name }: {
   const pathname = usePathname();
   const events = useMemo(() => (q.items ?? []).map((x) => x.event as unknown as RunEvent).sort((a, b) => a.seq - b.seq), [q.items]);
   const f = useMemo(() => filesOf(run, events), [run, events]);
-  const error = q.first.error ?? q.rest.find((x) => x.error)?.error;
-  const loading = useDelayedFlag(!q.loaded && !error);
+  const loading = useDelayedFlag(!q.items && !q.error);
   const [diff, setDiff] = useState(false);
   const pick = search.get("file");
-  // A light run has no plan (PRD 4.5): its plan items say so instead of "not here yet".
-  const light = run.triage?.path === "light";
   // Without ?file=, the first item with something to read: the plan's goal, else what changed, else the request.
   const open: FileKey = (KEYS as readonly string[]).includes(pick ?? "") ? (pick as FileKey)
     : f.items.goal.text !== null ? "goal" : f.items.changed.changes.length ? "changed" : "request";
@@ -104,11 +103,11 @@ export default function FilesTab({ space, id, run, name }: {
   };
   const who = (p: string) => name(p) ?? t("files.someone");
 
-  if (error && !q.loaded) {
-    return <ErrorState title={t("files.loadFailed")} cause={t("work.errorWhy")} onRetry={() => { void q.first.refetch(); for (const r of q.rest) void r.refetch(); }} />;
+  if (q.error && !q.items) {
+    return <ErrorState title={t("files.loadFailed")} cause={t("work.errorWhy")} onRetry={q.refetch} />;
   }
   // The tab's own shape while the events load: the list beside the open item.
-  if (!q.loaded) return loading ? <div aria-busy="true" className="grid grid-cols-[20rem_minmax(0,1fr)] gap-4"><Skeleton className="h-96" /><Skeleton className="h-96" /></div> : null;
+  if (!q.items) return loading ? <div aria-busy="true" className="grid grid-cols-[20rem_minmax(0,1fr)] gap-4"><Skeleton className="h-96" /><Skeleton className="h-96" /></div> : null;
 
   const title = (k: FileKey) => k === "request" ? t("files.request", { name: who(run.requester) }) : t(`files.${k}`);
   const docBody = (d: Doc, k: "goal" | "spec" | "plan") => d.text === null
@@ -185,6 +184,7 @@ export default function FilesTab({ space, id, run, name }: {
   const now = right[open];
   return (
     <div data-slot="files-tab" className="grid grid-cols-[20rem_minmax(0,1fr)] items-start gap-4">
+      <div className="col-span-2 empty:hidden"><EventsNote cut={q.cut} missing={q.missing} onRetry={q.refetch} /></div>
       <nav aria-label={t("run.files")} className="grid gap-4 rounded-xl bg-card p-3 shadow-xs">
         {f.groups.map((g) => (
           <section key={g.key} className="grid gap-1">

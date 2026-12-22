@@ -7,8 +7,9 @@ import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { SpinnerIcon } from "@starterkit/ui/ui/icons";
 import { Input } from "@starterkit/ui/ui/input";
-import { ApiError, api, errorText } from "@/lib/client/api";
+import { ApiError, api } from "@/lib/client/api";
 import { AuthCard, FormError } from "./auth-card";
+import { authErrorText, useAuthT } from "./auth-text";
 import { EnteringScreen, useEnter } from "./entering";
 
 type Mode = "totp" | "recovery";
@@ -18,6 +19,7 @@ type Mode = "totp" | "recovery";
  * password was the first factor, so "Trust this device" (on by default) lets this browser skip it next time.
  */
 export function TwoFactorForm({ next, offerTrust = false }: { next: string; offerTrust?: boolean }) {
+  const t = useAuthT();
   const router = useRouter();
   const { entering, enter } = useEnter();
   const [trust, setTrust] = useState(true);
@@ -40,7 +42,7 @@ export function TwoFactorForm({ next, offerTrust = false }: { next: string; offe
     } catch (e) {
       setExpired(e instanceof ApiError && (e.status === 401 || e.status === 403));
       if (e instanceof ApiError && e.code === "invalid_code") setCode("");
-      setError(errorText(e));
+      setError(authErrorText(t, e, offerTrust ? "code" : "device"));
       setBusy(false);
     }
   }
@@ -60,12 +62,12 @@ export function TwoFactorForm({ next, offerTrust = false }: { next: string; offe
   const helpId = "two-factor-help";
   const totp = mode === "totp";
   return (
-    <AuthCard title="Two-factor authentication"
-      description={totp ? "Enter the 6-digit code from your authenticator app." : "Enter one of the recovery codes you saved when you turned on two-factor authentication."}>
+    <AuthCard title={t("code.title")}
+      description={t(totp ? "code.intro" : "code.introRecovery")}>
       <EnteringScreen on={entering} />
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); void verify(code); }} className="grid gap-4">
         <div className="grid gap-1.5">
-          <label htmlFor="code" className="text-label text-fg">{totp ? "One-time code" : "Recovery code"}</label>
+          <label htmlFor="code" className="text-label text-fg">{t(totp ? "code.label" : "code.labelRecovery")}</label>
           <Input key={mode} ref={inputRef} id="code" className="h-10 font-mono tracking-widest tabular" autoFocus required
             inputMode={totp ? "numeric" : "text"} autoComplete={totp ? "one-time-code" : "off"} maxLength={totp ? 6 : 9}
             placeholder={totp ? undefined : "xxxx-xxxx"} value={code} readOnly={busy}
@@ -76,30 +78,30 @@ export function TwoFactorForm({ next, offerTrust = false }: { next: string; offe
               if (totp && v.length === 6) void verify(v);
             }} />
           <span id={helpId} className="text-caption text-fg-3">
-            {totp ? "The code changes every 30 seconds." : "Each recovery code works once."}
+            {t(totp ? "code.help" : "code.helpRecovery")}
           </span>
         </div>
         {offerTrust && (
           <div className="grid gap-0.5">
             <div className="flex items-center gap-2">
-              <Checkbox id="trust-device" checked={trust} onToggle={() => setTrust(!trust)} label="Trust this device" />
-              <label htmlFor="trust-device" className="cursor-pointer text-body-sm text-fg">Trust this device</label>
+              <Checkbox id="trust-device" checked={trust} onToggle={() => setTrust(!trust)} label={t("code.trust")} />
+              <label htmlFor="trust-device" className="cursor-pointer text-body-sm text-fg">{t("code.trust")}</label>
             </div>
-            <span className="pl-7 text-caption text-fg-3">Next time on this browser, sign in with your one-time code only. Ends after 30 days without use.</span>
+            <span className="pl-7 text-caption text-fg-3">{t("code.trustHelp")}</span>
           </div>
         )}
         {error && <FormError id={errId} message={error} />}
         {expired ? (
-          <Button type="button" size="lg" className="h-10 w-full" onClick={() => void startOver()}>Sign in again</Button>
+          <Button type="button" size="lg" className="h-10 w-full" onClick={() => void startOver()}>{t("code.again")}</Button>
         ) : (
           <Button type="submit" size="lg" className="h-10 w-full" disabled={busy || (totp ? code.length !== 6 : code.trim().length < 6)}>
-            {busy && <Icon icon={SpinnerIcon} className="motion-safe:animate-spin" />}Verify and sign in
+            {busy && <Icon icon={SpinnerIcon} className="motion-safe:animate-spin" />}{t("code.verify")}
           </Button>
         )}
       </form>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <Button type="button" variant="link" className="px-0" onClick={switchMode}>{totp ? "Use a recovery code" : "Use your authenticator app"}</Button>
-        <Button type="button" variant="link" className="px-0 text-fg-2" onClick={() => void startOver()}>Use a different account</Button>
+        <Button type="button" variant="link" className="px-0" onClick={switchMode}>{t(totp ? "code.useRecovery" : "code.useApp")}</Button>
+        <Button type="button" variant="link" className="px-0 text-fg-2" onClick={() => void startOver()}>{t("code.otherAccount")}</Button>
       </div>
     </AuthCard>
   );

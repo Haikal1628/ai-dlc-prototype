@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { Panel } from "@starterkit/ui/ds";
@@ -13,7 +14,8 @@ import { RefreshIcon, StopAiIcon } from "@starterkit/ui/ui/icons";
 import { toast } from "@starterkit/ui/ui/toast";
 import { PageHeader } from "@/components/shell/page-header";
 import { useT } from "../i18n/lang";
-import { StopAiDialog } from "../kill-row";
+import { onFailure } from "../kill-model";
+import { killRow } from "../top-bar-model";
 import { useBar } from "../top-bar";
 import { useAidlcKill } from "../use-aidlc-kill";
 
@@ -51,6 +53,9 @@ export function SettingsFrame({ tab, children }: { tab: SettingsTab; children: R
  * same dialog as the sidebar's row; turning AI back on runs at once (not destructive, AGENTS §7). Its state is the one the
  * sidebar reads (Home's summary), so both always agree.
  */
+/** The sidebar's Stop AI dialog, loaded on the first press. */
+const KillDialog = dynamic(() => import("../kill-dialog").then((m) => m.KillDialog), { ssr: false });
+
 function KillCard() {
   const t = useT();
   const { q, projects } = useBar();
@@ -70,11 +75,15 @@ function KillCard() {
     );
     return <Panel><div aria-busy={skeleton || undefined} className="grid gap-2">{skeleton && <><Skeleton className="h-5 w-72" /><Skeleton className="h-4 w-96" /></>}</div></Panel>;
   }
-  const running = projects.reduce((n, p) => n + (p.running ?? 0), 0);
-  async function turn(on: boolean, reason: string) {
-    const r = await kill(null, { on, reason });
-    if (r.failed) throw new Error(t(on ? "admin.kill.stopFailed" : "admin.kill.onFailed"));
-    toast.success(t(on ? "side.kill.done" : "side.kill.on"));
+  // The sidebar's own rule (killRow): an app Admin stops and turns on the organisation's switch, a refusal is never success.
+  const row = killRow(projects, org);
+  async function turnOn() {
+    setBusy(true);
+    try {
+      const missed = await kill(null, { on: false, reason: t("side.kill.onReason") });
+      if (missed.length) toast.error(onFailure(t, missed, { org: true }));
+      else toast.success(t("side.kill.on"));
+    } finally { setBusy(false); }
   }
   return (
     <Panel>
@@ -88,22 +97,17 @@ function KillCard() {
               : t("admin.kill.offText")}
           </p>
         </div>
-        {org.canChange && (org.on
+        {org.canChange && row && (org.on
           ? (
-            <Button variant="secondary" pending={busy} onClick={async () => {
-              setBusy(true);
-              try { await turn(false, t("admin.kill.onReason")); }
-              catch (e) { toast.error(e instanceof Error ? e.message : t("admin.kill.onFailed")); }
-              finally { setBusy(false); }
-            }}>
+            <Button variant="secondary" pending={busy} onClick={() => void turnOn()}>
               <Icon icon={RefreshIcon} />{t("admin.kill.turnOn")}
             </Button>
           )
           : <Button variant="destructive" onClick={() => setOpen(true)}><Icon icon={StopAiIcon} />{t("admin.kill.stop")}</Button>)}
       </div>
-      {open && (
-        <StopAiDialog onClose={() => setOpen(false)} running={running} onStop={(why) => turn(true, why)}
-          title={t("side.kill.titleAll")} description={t("side.kill.descAll")} slideLabel={t("side.kill.slideAll")} />
+      {open && row && (
+        <KillDialog org={row.org} orgOn={org.on} selected={null} all onClose={() => setOpen(false)}
+          targets={row.targets.map((p) => ({ id: p.id, spaceId: p.spaceId, name: p.name, running: p.running, stopped: !!p.kill, parts: p.parts.map((x) => x.name) }))} />
       )}
     </Panel>
   );

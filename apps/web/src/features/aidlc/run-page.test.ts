@@ -61,7 +61,7 @@ describe("run page: activity", () => {
     expect(workActor("Owner")).toBeNull();
     expect(workActor("<script>")).toBeNull();
     expect(workActor(null)).toBeNull();
-    expect(deskActor("verified")).toBe("Orchestrator");
+    for (const gone of ["ba", "testauto", "verified"]) expect(deskActor(gone)).toBeNull(); // the network view v3 has no such desk
     expect(deskActor("nowhere")).toBeNull();
   });
   it("a stored user id is never shown as a person's name", () => {
