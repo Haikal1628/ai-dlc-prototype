@@ -31,6 +31,7 @@ import type { CiRun } from "./ci";
 import { FileRunStore, type EngineRecord } from "./store";
 import { readinessOf, type Readiness } from "@starterkit/shared/aidlc/deploy";
 import { deployDir, dropWorktree, freePort, homeSecrets, isLoopback, launch, previewDir, previewTree, readDeploy, readPreview, readPreviewSlot, readSlot, stopOwn, stopRunPreview, takeSlot, worktree, writePreviewSlot, writeSlot, type DeployRun, type Release, type Secrets, type Slot } from "./deploy";
+import { visibleText } from "./request-text";
 
 /**
  * The Orchestrator as code (PRD §4.2, §8): it routes a run through the shared state machine, calls one agent per step,
@@ -780,7 +781,7 @@ export class Engine {
       const request = this.file(id, ARTIFACTS.request);
       if (!existsSync(request)) {
         mkdirSync(path.dirname(request), { recursive: true });
-        writeFileSync(request, `# ${s.run.title}\n\n${s.run.text}\n\nRequested by ${s.run.requester}.\n`);
+        writeFileSync(request, `# ${visibleText(s.run.title)}\n\n${visibleText(s.run.text)}\n\nRequested by ${s.run.requester}.\n`);
       }
       s.run = effectApplied(s.run, { kind: "start", sha: base }, now);
       return this.save(s, "request");
