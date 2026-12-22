@@ -1,6 +1,6 @@
 # Rancangan alur Figma (belum dibangun)
 
-Status: rancangan, 23 Desember 2026, menunggu persetujuan Alvien. Dikerjakan tim web, termasuk sisi mesin agent (Alvien, 23 Des 2026: "kita aja yang kerjain"), sesudah web utama selesai.
+Status: disetujui Alvien, 23 Desember 2026 ("ikut saran"). Dikerjakan tim web, termasuk sisi mesin agent (Alvien, 23 Des 2026: "kita aja yang kerjain"), sesudah web utama selesai.
 Perilaku yang dilihat pengguna tetap mengikuti PRD bagian Figma (1.27, baris 889 sampai 915). Dokumen ini mengatur cara membangunnya.
 
 ## Hasil uji akses (23 Des 2026)
@@ -52,6 +52,6 @@ App lama didahulukan karena tidak mengubah urutan langkah run. Langkah 6 menguba
 - Menulis ke Figma lewat MCP masih beta, dan Figma menyatakan nanti berbayar menurut pemakaian.
 - Semua file Figma terlihat sebagai buatan satu akun tim.
 
-## Yang perlu diputuskan Alvien
+## Diputuskan
 
-1. Akun Figma mana yang dipakai tetap. Uji memakai akun Figma tim yang sudah login di laptop ini. Saran: tetap akun itu selama PoC.
+Akun Figma tim yang sudah login di laptop ini dipakai selama PoC (Alvien, 23 Des 2026).
