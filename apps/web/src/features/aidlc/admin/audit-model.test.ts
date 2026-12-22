@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AdminDecisionDetailDto, AdminDecisionsDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { getT } from "../i18n";
-import { auditCards, busiestWeek, decisionSentence, gateName, roleName, seriesName, waitedText, weekSeries, whoLine } from "./audit-model";
+import { auditCards, busiestWeek, decisionSentence, gateName, roleName, SERIES_DOT, seriesName, waitedText, weekSeries, whoLine } from "./audit-model";
 import { frontRows } from "./decision-panel";
 
 const t = getT("en");
@@ -36,6 +36,8 @@ describe("Audit / Run decisions (Q11)", () => {
     expect(cards[0]?.delta?.direction).toBe("flat");
   });
   it("the chart's series take the app's own names, Release holding G3 and rollbacks; the busiest week is named", () => {
+    // One kind, one colour: the chart's slot (0-based, --chart-N+1) is the table's dot (design: Final approval was orange and teal).
+    expect(weekSeries(t, base).map((s) => `bg-chart-${s.slot + 1}`)).toEqual(Object.values(SERIES_DOT));
     expect(weekSeries(t, base).map((s) => [s.label, s.values])).toEqual([
       ["Plan approval", [2, 0]], ["Final approval", [0, 12]], ["Question from the AI", [1, 0]], ["Paused", [0, 0]], ["Release and roll back", [0, 8]],
     ]);

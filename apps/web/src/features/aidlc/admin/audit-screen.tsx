@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { AUDIT_GATES, type AuditGate, DECISION_DAYS, DECISION_OUTCOMES, type DecisionOutcome, type DecisionSeries, DECISION_WEEKS, type DecisionWeeks, seriesOf } from "@starterkit/shared/aidlc/admin-decisions";
+import { AUDIT_GATES, type AuditGate, DECISION_DAYS, DECISION_OUTCOMES, type DecisionOutcome, DECISION_WEEKS, type DecisionWeeks, seriesOf } from "@starterkit/shared/aidlc/admin-decisions";
 import { CSV_MAX_ROWS } from "@starterkit/shared/audit";
 import type { AdminDecisionDto, AdminDecisionsDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { BarChart, ChartLegend, legendItems } from "@starterkit/ui/charts";
@@ -25,7 +25,7 @@ import { useNow } from "../store";
 import { StaleNotice } from "../components/stale-notice";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
-import { type AuditCard, auditCards, busiestWeek, gateName, OUTCOME_INK, weekSeries, whoLine } from "./audit-model";
+import { type AuditCard, auditCards, busiestWeek, gateName, OUTCOME_INK, SERIES_DOT, weekSeries, whoLine } from "./audit-model";
 import { DecisionPanel } from "./decision-panel";
 import { ExportCsv } from "./export-csv";
 import { useAdminDecisions } from "./use-admin-insights";
@@ -38,7 +38,6 @@ const ADMIN_AUDIT_SHAPE: readonly Section[] = [
 const ICON: Record<AuditCard, IconData> = { taken: SuccessIcon, noComment: CommentIcon, against: SuggestedIcon, escalated: TimeIcon };
 const DEFAULTS = { q: "", kind: "", outcome: "", personId: "" };
 /** A kind's dot in its chart series' colour (the legend's order), so the table reads with the chart. */
-const SERIES_DOT: Record<DecisionSeries, string> = { planApproval: "bg-chart-1", finalApproval: "bg-chart-2", question: "bg-chart-3", paused: "bg-chart-4", release: "bg-chart-5" };
 const runHref = (id: string) => `/aidlc/requests/${encodeURIComponent(id)}`;
 /** The open decision lives in the URL (`?decision=<id>`), so a link opens the same panel. */
 const DECISION_PARAM = "decision";

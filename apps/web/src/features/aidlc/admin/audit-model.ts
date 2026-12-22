@@ -37,8 +37,11 @@ export function auditCards(t: T, d: AdminDecisionsDto): AuditCardView[] {
 }
 
 /** "Decisions per week": one series per kind, in the legend's order; a week's label is its first day. */
+/** A kind's dot in the table: the colour of its series in the chart (slot i is --chart-(i+1)). */
+export const SERIES_DOT: Readonly<Record<DecisionSeries, string>> = { planApproval: "bg-chart-1", finalApproval: "bg-chart-2", question: "bg-chart-3", paused: "bg-chart-4", release: "bg-chart-5" };
+
 export function weekSeries(t: T, d: AdminDecisionsDto): { label: string; values: number[]; slot: number }[] {
-  return DECISION_SERIES.map((s, i) => ({ label: seriesName(t, s), values: d.perWeek.map((w) => w.counts[s]), slot: i + 1 }));
+  return DECISION_SERIES.map((s, i) => ({ label: seriesName(t, s), values: d.perWeek.map((w) => w.counts[s]), slot: i }));
 }
 
 /** The week with the most decisions in the chart's series (a kill switch stop has none), for the note under it; null when none. */
