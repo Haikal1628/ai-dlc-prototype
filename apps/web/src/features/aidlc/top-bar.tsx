@@ -36,28 +36,30 @@ export function useBar() {
 /**
  * "+ New request" (PRD 12.4, item 5): the bar's one solid button. It opens the modal on the project the page shows, else
  * the picked one, else the viewer's only one. Only a project's Requester, Product Owner or Admin sends requests to it.
+ * `fix`: a fix request from a rolled back run (PRD 8.6): its own label and the words to start from,
+ * for that run's project only, never another one the viewer happens to have.
  */
-export function NewRequest() {
+export function NewRequest({ fix }: { fix?: { label: string; project: string | null; text: () => string } } = {}) {
   const t = useT();
   const path = usePathname();
   const { q, projects, selected } = useBar();
   const [open, setOpen] = useState(false);
-  const allowed = projects.filter((p) => canRequest(p.roles));
+  const allowed = projects.filter((p) => canRequest(p.roles) && (!fix || p.id === fix.project));
   const page = path.match(/^\/aidlc\/projects\/([0-9a-f-]{36})/i)?.[1] ?? null;
-  const block = newRequestBlock(!!q.data, allowed.length);
+  const block = newRequestBlock(!!q.data && (!fix || fix.project != null), allowed.length);
   const reason = block.reason && t(block.reason);
   return (
     <>
       {/* The full reason is the button's description; the short grey line under it only shows it, so screen readers skip
           it. Placed under the button inside the bar's height, it takes no width from the bar (decision 33 step 3c). */}
       <span className="relative inline-flex shrink-0">
-        <BlockedButton reason={reason} caption={false} variant="create-solid" size="sm" className="shrink-0" onClick={() => setOpen(true)} data-help="new-request">
-          <Icon icon={AddIcon} className="size-4" />{t("bar.new")}
+        <BlockedButton reason={reason} caption={false} variant="create-solid" size="sm" className="shrink-0" onClick={() => setOpen(true)} data-help={fix ? undefined : "new-request"}>
+          <Icon icon={AddIcon} className="size-4" />{fix?.label ?? t("bar.new")}
         </BlockedButton>
         {block.line && <span data-slot="blocked-line" aria-hidden="true" className="pointer-events-none absolute top-full right-0 mt-0.5 text-caption whitespace-nowrap text-fg-3 max-xl:hidden">{t(block.line)}</span>}
       </span>
       {open && <NewRequestDialog projects={allowed.map((p) => ({ id: p.id, spaceId: p.spaceId, name: p.name }))}
-        initial={defaultProject(allowed.map((p) => p.id), page, selected)} onClose={() => setOpen(false)} />}
+        initial={defaultProject(allowed.map((p) => p.id), fix ? fix.project : page, selected)} initialText={fix?.text()} onClose={() => setOpen(false)} />}
     </>
   );
 }

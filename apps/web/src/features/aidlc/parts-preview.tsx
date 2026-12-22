@@ -12,6 +12,8 @@ import { StatusLine } from "./components/status-line";
 import { FailureCard } from "./components/failure-card";
 import { RunStepper } from "./components/run-stepper";
 import { DecisionCard } from "./components/decision-card";
+import { InProduction } from "./components/in-production";
+import { RolledBack } from "./components/rolled-back";
 import { HelpPanel } from "./components/help-panel";
 import { EvidenceBundle, type EvidenceItem } from "./components/evidence";
 import { ActivityRow, NeedsActionCard, ProjectCard } from "./components/cards";
@@ -114,6 +116,15 @@ function QaLanding() {
   );
 }
 
+/** A released run as its page reads it (PRD 8.6): merged, then healthy in production. */
+const RELEASED = {
+  ...newRun({ id: 12, title: "Show the right name in the greeting", text: "The greeting shows the wrong name.", requester: "Rina", at: NOW - 3 * H }), stage: "live",
+  log: [
+    { actor: "Orchestrator", title: "Merged", text: "", at: NOW - H, version: "e518d39129f8835d768dcff4627a6f3c5f04eb79" },
+    { actor: "Orchestrator", title: "Production healthy", text: "", at: NOW - 5 * M, health: { target: "production", url: "http://127.0.0.1:4802/health", status: 200, ms: 3, ok: true, checks: 1 } },
+  ],
+} as RunState;
+
 function Parts() {
   const t = useT();
   const failure = failureWords(t, code, card).card;
@@ -193,6 +204,17 @@ function Parts() {
           <ActivityRow actor="CI" title="CI green" text="" at={NOW - 50 * M} now={NOW} />
           <ActivityRow actor="CI" title="CI failed (1/2)" text="" at={NOW - 2 * H} now={NOW} originalOpen />
         </ul>
+      </Section>
+      <Section title="Release approval, live and rolled back (PRD 8.6)">
+        <div data-slot="g3-preview" className="grid gap-4">
+          <DecisionCard variant="g3" role={t.actor("Owner")} request="The greeting shows the wrong name." bound={"e518d39129f8835d768dcff4627a6f3c5f04eb79"}
+            ready={{ settings: true, keys: { set: 1, total: 1 }, server: { ok: true, status: 200, ms: 3, checks: 2, url: "http://127.0.0.1:4801/health" } }}
+            release={{ title: RELEASED.title, users: "The greeting shows the signed-in person's own name.", approval: { name: "Rina", ago: "1 h ago", reason: "Tried it, the name is right." }, before: { run: 9, sha: "0123456789abcdef" } }}
+            onDecide={() => {}} />
+          <InProduction run={RELEASED} blocked={null} busy={false} problem={null} released={{ command: "bun run deploy", before: "0123456789abcdef" }} onRollback={async () => {}} />
+          <RolledBack why={t("back.byPerson", { name: "Rina", reason: "The greeting is empty for new people." })} sha="0123456789abcdef" stopped={false}
+            fix={<Button type="button" variant="secondary">{t("back.fix")}</Button>} />
+        </div>
       </Section>
       <NetworkSections parkedWhat={failure.what} />
       <Section title="See the work: QA goals turning one by one as the verdict lands (pesanan C4 c)">

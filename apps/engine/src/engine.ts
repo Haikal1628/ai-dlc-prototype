@@ -1090,7 +1090,7 @@ export class Engine {
     const fail = async (why: string) => { s.run = rollbackFailed(s.run, why, now()); await this.save(s, "rollback failed"); return true; };
     if (!slot || slot.run !== id) {
       if (auto) {
-        s.run = effectApplied(s.run, { kind: "rollback", sha: slot?.sha ?? "" }, now());
+        s.run = effectApplied(s.run, { kind: "rollback", sha: slot?.sha ?? "" }, now(), { nothingBefore: !slot?.sha });
         await this.save(s, "nothing to roll back");
         return true;
       }

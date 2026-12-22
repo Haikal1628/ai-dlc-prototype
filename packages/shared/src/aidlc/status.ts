@@ -83,7 +83,7 @@ function line(r: RunState): string {
     case "verified": return `Waiting on ${withArticle(n("Approver"))} to decide whether the work goes into the app.`;
     case "merged": return "Merged after G2.";
     case "staging": return c.ready ? "The Orchestrator is starting the test server and checking its health." : "The Orchestrator is checking the deploy settings and keys before the test server starts.";
-    case "g3": return `Waiting on ${withArticle(n("Owner"))} or ${withArticle(n("Admin"))} to decide G3: release, hold or cancel.`;
+    case "g3": return `Waiting on the requester, ${withArticle(n("Owner"))} or ${withArticle(n("Admin"))} to decide G3: release, hold or cancel.`;
     case "releasing": return c.rollingBack ? "Production was not healthy: the Orchestrator is putting the previous version back." : "The Orchestrator is releasing to production and checking its health.";
     case "live": return c.rollingBack ? "The Orchestrator is rolling production back to the previous version." : "Live in production.";
     // True for a first release too: with no version before it, production is stopped, not put back.

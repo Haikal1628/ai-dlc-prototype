@@ -35,7 +35,8 @@ const g2 = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
 });
 const g3 = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
   variant: "g3", role: "Product Owner", request: "Rina's request: fix the greeting", bound: "e".repeat(40),
-  ready: { settings: true, keys: { set: 1, total: 1 }, server: { ok: true, status: 200, ms: 3, url: "http://127.0.0.1:4801/health" } }, onDecide: none, ...p,
+  ready: { settings: true, keys: { set: 1, total: 1 }, server: { ok: true, status: 200, ms: 3, checks: 2, url: "http://127.0.0.1:4801/health" } },
+  release: { title: "Fix the greeting", users: "The greeting says the right name.", approval: { name: "Rina", ago: "2 h ago", reason: "Tried it." }, before: { run: 3, sha: "a1b2c3d4e5f6a7b8" } }, onDecide: none, ...p,
 });
 describe("the final approval card's Try it (kontrak-agent-0.79 section 5, pesanan B4)", () => {
   it("a healthy test server: the address to open in a new tab, on this computer only", async () => {
@@ -99,19 +100,36 @@ describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
     const ready = el.querySelector('[data-slot="g3-ready"]')!;
     expect(ready.textContent).toContain("Read from the merged commit");
     expect(ready.textContent).toContain("1 of 1 set");
-    expect(ready.textContent).toContain("Healthy, answered 200 in 3 ms");
+    expect(ready.textContent).toContain("Healthy, answered 200 in 3 ms (checks: 2)");
     const a = ready.querySelector("a")!;
     expect([a.getAttribute("href"), a.getAttribute("target"), a.getAttribute("rel")]).toEqual(["http://127.0.0.1:4801/", "_blank", "noopener noreferrer"]);
-    expect(el.textContent).toContain("Can this version go to production?");
+    expect(el.textContent).toContain('Put "Fix the greeting" live for everyone?');
+    expect(el.textContent).toContain("Nothing changes for users until you put it live.");
+  });
+  it("says what users get, who gave the final approval and why, and the version that goes back if it fails", async () => {
+    const facts = (await mount(g3())).querySelector('[data-slot="g3-facts"]')!;
+    for (const s of ["The greeting says the right name.", "Rina, 2 h ago", "Tried it.", "The version from run #3 goes back on its own.", "a1b2c3d4e5f6"]) expect(facts.textContent).toContain(s);
+  });
+  it("a first release has no version to put back, and says so", async () => {
+    const el = await mount(g3({ release: { title: "x", users: "y", approval: null, before: null } }));
+    expect(el.querySelector('[data-slot="g3-facts"]')!.textContent).toContain("This is the first release");
+  });
+  it("Put it live is the only primary button; cancelling says what it does before it is sent", async () => {
+    const el = await mount(g3());
+    const cls = (n: string) => button(el, n).className;
+    expect(cls("Put it live")).not.toBe(cls("Keep on the test server"));
+    expect(cls("Put it live")).not.toBe(cls("Cancel release"));
+    await act(async () => button(el, "Cancel release").click());
+    expect(el.querySelector('[data-slot="g3-cancel-effect"]')!.textContent).toBe("Cancel stops the test server. The code stays merged.");
   });
   it("release and hold send at once; cancel asks for a reason first and is sent only with one", async () => {
     const onDecide = vi.fn();
     const el = await mount(g3({ onDecide }));
-    await act(async () => button(el, "Release to production").click());
-    await act(async () => button(el, "Hold for now").click());
+    await act(async () => button(el, "Put it live").click());
+    await act(async () => button(el, "Keep on the test server").click());
     expect(onDecide.mock.calls.map((c) => c[0].choice)).toEqual(["release", "hold"]);
-    await act(async () => button(el, "Cancel the release").click());
-    const send = () => button(el, "Send: Cancel the release");
+    await act(async () => button(el, "Cancel release").click());
+    const send = () => button(el, "Send: Cancel release");
     expect(send()).toBeTruthy();
     await act(async () => send().click());
     expect(onDecide).toHaveBeenCalledTimes(2);
@@ -122,10 +140,10 @@ describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
   it("a release blocked by the project (the kill switch) blocks Release alone: hold and cancel stay open", async () => {
     const onDecide = vi.fn();
     const el = await mount(g3({ onDecide, choiceBlocked: { release: "The kill switch is on." } }));
-    await act(async () => button(el, "Release to production").click());
+    await act(async () => button(el, "Put it live").click());
     expect(onDecide).not.toHaveBeenCalled();
     expect(el.textContent).toContain("The kill switch is on.");
-    await act(async () => button(el, "Hold for now").click());
+    await act(async () => button(el, "Keep on the test server").click());
     expect(onDecide.mock.calls.map((c) => c[0].choice)).toEqual(["hold"]);
   });
   it("a key not set and a server not checked are warnings, not checks", async () => {

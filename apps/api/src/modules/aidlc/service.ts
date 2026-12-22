@@ -325,12 +325,16 @@ async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
   // The persons the log names, for the Stepper's and Activity's faces (Detail run v2): at most PEOPLE_MAX, gone accounts left out.
   const named = [...new Set((x.record as RunRecord).run.log.map((e) => e.person).filter((p): p is string => !!p && UUID.test(p)))].slice(0, PEOPLE_MAX);
   const [{ project, names }, { waitingFor }, asked, live] = await Promise.all([
-    people(tx, ctx.space!.id), whoDecides(tx, ctx.user.id, [{ run: x, project: own }]), namesOf(tx, [x.requester, ...named]), x.stage === "live" ? liveRelease(tx, own.id) : null,
+    people(tx, ctx.space!.id), whoDecides(tx, ctx.user.id, [{ run: x, project: own }]), namesOf(tx, [x.requester, ...named]), x.stage === "live" || x.stage === "g3" ? liveRelease(tx, own.id) : null,
   ]);
   const release = x.stage === "g3" ? await releaseBlock(tx, own, x.id) : null;
+  // The version a failed release puts back, for the G3 card ("If it fails after release", PRD 8.6).
+  const [before] = x.stage === "g3" && live != null
+    ? await tx.select({ record: r.record }).from(r).where(and(eq(r.projectId, own.id), eq(r.number, live))) : [];
   return {
     ...detail(x, policyOf(own)), viewer: viewerOf(project, names, ctx.user.id, x, Date.now(), live, policyOf(own), release), waitingFor: waitingFor.get(x.id) ?? null,
     requesterName: asked.get(x.requester) ?? null,
+    ...(x.stage === "g3" ? { production: before ? { run: live!, sha: deploySha((before.record as RunRecord).run) } : null } : {}),
     people: Object.fromEntries(named.flatMap((p) => (asked.has(p) ? [[p, asked.get(p)!]] : []))),
   };
 }

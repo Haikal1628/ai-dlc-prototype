@@ -129,6 +129,8 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
    * is gone is left out, so the page shows the role instead. Names only: the event already carries the role.
    */
   people: z.record(z.uuid(), z.string()).optional(),
+  /** At G3 only: the release in production now, the version a failed release puts back (PRD 8.6); null: no release yet. */
+  production: z.object({ run: z.int(), sha: z.string().nullable() }).nullable().optional(),
 });
 export type AidlcRunDetailDto = z.infer<typeof AidlcRunDetailDto>;
 /** The caller's side of a run (`AidlcRunDetailDto.viewer`). */

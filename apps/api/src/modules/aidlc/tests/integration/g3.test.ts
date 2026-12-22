@@ -154,6 +154,16 @@ describe("a release the project refuses (review of step 3)", () => {
 });
 
 describe("a rollback through the decision route", () => {
+  it("a run at G3 names the release in production now, the version a failed release puts back; none yet is null", async () => {
+    const page = async (id: string) => json(await call("GET", `${f.base}/runs/${id}`, { token: f.token.owen }));
+    const b = await place(2, atG3("f".repeat(40)));
+    expect((await page(b)).production).toBeNull();
+    const a = await place(1, live("e".repeat(40)));
+    await released(a, "e".repeat(40));
+    expect((await page(b)).production).toEqual({ run: 1, sha: "e".repeat(40) });
+    expect("production" in (await page(a))).toBe(false);
+  });
+
   it("an Owner rolls back the release in production, with a reason; the worker is queued", async () => {
     const merged = "e".repeat(40), id = await place(1, live(merged));
     await released(id, merged);

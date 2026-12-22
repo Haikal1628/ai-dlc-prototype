@@ -37,7 +37,14 @@ const GATES: readonly DecisionVariant[] = ["g1", "g2", "g3"];
  * run logged: whether the deploy settings were read, how many deploy keys are set, and the test server's answer with the
  * address to open it.
  */
-export type DecisionReady = { settings: boolean; keys: { set: number; total: number }; server: { ok: boolean; status: number | null; ms: number; url: string } | null };
+export type DecisionReady = { settings: boolean; keys: { set: number; total: number }; server: { ok: boolean; status: number | null; ms: number; checks: number; url: string } | null };
+/**
+ * What the G3 card tells besides "Ready to release" (PRD 8.6 "Tampilan G3"): what users will get, who gave the final
+ * approval, and the version put back if the release fails (null: the project's first release; absent: not known).
+ */
+export type DecisionRelease = {
+  title: string; users: string; approval: { name: string | null; ago: string; reason: string | null } | null; before?: { run: number; sha: string | null } | null;
+};
 
 /** A G2 check as the card counts it ("N of N checks passed"). */
 export type DecisionCheck = { label: string; ok: boolean };
@@ -71,6 +78,8 @@ export type DecisionCardProps = {
   cost?: { usd: number; capUsd: number };
   /** G3: the "Ready to release" block. */
   ready?: DecisionReady;
+  /** G3: what is released, who approved it and what a failed release puts back. */
+  release?: DecisionRelease;
   /** Parked: what happened, in one sentence. */
   happened?: string;
   /** `recommend()`'s answer (decision 24); null or absent: no box at all. */
@@ -132,10 +141,10 @@ function ReadyBlock({ ready }: { ready: DecisionReady }) {
         </ReadyRow>
         <ReadyRow label={t("g3.server")} ok={s?.ok ?? false}>
           <span className="grid gap-1">
-            <span className="tabular">{!s ? t("g3.notChecked") : s.ok ? t("g3.healthy", { status: s.status ?? "", ms: s.ms }) : t("g3.unhealthy")}</span>
+            <span className="tabular">{!s ? t("g3.notChecked") : s.ok ? t("g3.healthy", { status: s.status ?? "", ms: s.ms, checks: s.checks }) : t("g3.unhealthy")}</span>
             {origin && (
               <a href={origin} target="_blank" rel="noopener noreferrer" title={t("g3.opens", { url: origin })}
-                className="inline-flex w-fit items-center gap-1.5 rounded-xs font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">
+                className="inline-flex w-fit max-w-full flex-wrap items-center gap-1.5 rounded-xs font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">
                 {t("g3.open")}<span className="font-mono text-body-sm text-fg-3 no-underline">{origin.replace(/\/$/, "")}</span><Icon icon={ExternalLinkIcon} size={14} />
               </a>
             )}
@@ -143,6 +152,32 @@ function ReadyBlock({ ready }: { ready: DecisionReady }) {
         </ReadyRow>
       </dl>
     </section>
+  );
+}
+
+/** What users will get, who gave the final approval, and what goes back if the release fails (PRD 8.6). */
+function ReleaseFacts({ release }: { release: DecisionRelease }) {
+  const t = useT();
+  const { approval, before } = release;
+  return (
+    <dl data-slot="g3-facts" className="m-0 grid gap-3 rounded-lg bg-tray p-4">
+      <Row label={t("g3.users")}>{release.users}</Row>
+      {approval && (
+        <Row label={t("g3.approval")}>
+          <span className="grid gap-1">
+            <span>{approval.name ? t("g3.approvedBy", { name: approval.name, ago: approval.ago }) : t("g3.approved", { ago: approval.ago })}</span>
+            {approval.reason && <span className="text-body-sm text-fg-2">{approval.reason}</span>}
+          </span>
+        </Row>
+      )}
+      {before !== undefined && (
+        <Row label={t("g3.ifFails")}>
+          {before === null ? t("g3.ifFailsFirst") : (
+            <>{t("g3.ifFailsBack", { run: before.run })}{before.sha && <> <span className="font-mono text-body-sm text-fg-3">{before.sha.slice(0, 12)}</span></>}</>
+          )}
+        </Row>
+      )}
+    </dl>
   );
 }
 
@@ -198,13 +233,13 @@ function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommen
  * The Decision card (PRD §12.4 "Susunan kartu yang disederhanakan", decision 24): a plain eyebrow with the viewer's job,
  * one question as the title, the request under it; then what is judged in a tray (G1 the plan, G2 what changed with the
  * checks counted and the cost, parked what happened and the ways on as options); then the AI recommendation, where stage
- * 1 has one; then the buttons. The recommended choice is the one solid primary (with none, no choice is); a parked run's
+ * 1 has one; then the buttons. The recommended choice is the one solid primary (with none, no choice is; at G3 it is Put it live, PRD 8.6); a parked run's
  * recommended way is picked already. A note is asked only after a choice that disagrees (change, send back, reject) and
  * is needed to reject. The gate's name and its version or commit fold under "Technical details". Presentational: it
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { room, variant, role, request, summary, plan, clashes = [], change, preview, checks, notes, details, cost, ready, happened, pendingMerge = false, recommendation = null, bound, options, suggested, full = false, blocked = null, choiceBlocked = {}, pending = null, error = null, onDecide } = p;
+  const { room, variant, role, request, summary, plan, clashes = [], change, preview, checks, notes, details, cost, ready, release, happened, pendingMerge = false, recommendation = null, bound, options, suggested, full = false, blocked = null, choiceBlocked = {}, pending = null, error = null, onDecide } = p;
   const t = useT();
   const id = useId();
   const [text, setText] = useState("");
@@ -233,8 +268,8 @@ export function DecisionCard(p: DecisionCardProps) {
     <section data-slot="decision-card" data-variant={variant} aria-labelledby={`${id}-title`} className="grid content-start gap-4 rounded-lg border border-line bg-card p-5 shadow-xs">
       <header className="grid gap-1">
         <p className="m-0 text-caption text-fg-3">{variant === "question" ? t("decision.eyebrowQuestion") : t("decision.eyebrow", { role: role ?? "" })}</p>
-        <h3 id={`${id}-title`} className="text-title-sm text-fg">{variant === "question" ? summary : t(`decision.ask.${variant}`)}</h3>
-        <p className="m-0 text-body-sm text-fg-3">{request}</p>
+        <h3 id={`${id}-title`} className="text-title-sm text-fg">{variant === "question" ? summary : variant === "g3" ? (release ? t("decision.ask.g3", { title: release.title }) : t("decision.ask.g3Plain")) : t(`decision.ask.${variant}`)}</h3>
+        <p className="m-0 text-body-sm text-fg-3">{variant === "g3" ? t("g3.nothingYet") : request}</p>
       </header>
       {room}
 
@@ -319,6 +354,7 @@ export function DecisionCard(p: DecisionCardProps) {
       )}
 
       {variant === "g3" && ready && <ReadyBlock ready={ready} />}
+      {variant === "g3" && release && <ReleaseFacts release={release} />}
 
       {variant === "parked" && (
         <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
@@ -371,7 +407,7 @@ export function DecisionCard(p: DecisionCardProps) {
             onConfirm={async () => { setClosing(false); send("close", ""); }} />
         )}
         {GATES.includes(variant) && choices.map(([c, l]) => (
-          <BlockedButton key={c} variant={NOTE_REQUIRED.includes(c) ? "caution" : c === recommended ? "default" : "secondary"} aria-pressed={NEEDS_NOTE.includes(c) ? picked === c : undefined}
+          <BlockedButton key={c} variant={NOTE_REQUIRED.includes(c) ? "caution" : c === recommended || c === "release" ? "default" : "secondary"} aria-pressed={NEEDS_NOTE.includes(c) ? picked === c : undefined}
             data-help={c === "approve" ? "decide-approve" : c === "reject" ? "decide-reject" : c === "change" || c === "rework" ? "decide-changes" : undefined}
             reason={blocked ?? choiceBlocked[c] ?? null} pending={busy ? pending === c : undefined}
             onClick={() => (NEEDS_NOTE.includes(c) ? setPicked(picked === c ? null : c) : send(c, ""))}>{t(l)}</BlockedButton>
@@ -382,6 +418,7 @@ export function DecisionCard(p: DecisionCardProps) {
 
       {picked && GATES.includes(variant) && (
         <div className="grid gap-3">
+          {picked === "cancel" && <p data-slot="g3-cancel-effect" className="m-0 text-body-sm text-degraded-ink">{t("g3.cancelEffect")}</p>}
           <Field id={`${id}-text`} label={t("decision.reason")} note={t(NOTE_REQUIRED.includes(picked) ? "decision.noteNeeded" : "decision.note")}>
             <Textarea ref={note} id={`${id}-text`} value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder={t(`placeholder.${variant as "g1"}`)} />
           </Field>

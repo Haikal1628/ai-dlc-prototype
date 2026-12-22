@@ -289,7 +289,10 @@ describe("engine deploy: test server, G3, release and rollback on this computer 
     expect(out.log.find((x) => x.title === "Release failed")?.text).toContain("DEPLOY_TOKEN");
     expect(await answer(production)).toBeNull();
     expect(readSlot(home, "production")).toBeNull();
-    expect(out.stage).not.toBe("live");
+    // A first release: the words never name a previous version there was none of.
+    const after = await engine.advance(r.id);
+    expect(after.stage).toBe("rolledBack");
+    expect(after.log.findLast((x) => x.title === "Rolled back")?.text).toContain("no version before this one");
   });
 });
 

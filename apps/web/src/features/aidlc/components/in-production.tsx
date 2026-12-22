@@ -17,10 +17,12 @@ import { agoText } from "./status-line";
  * goes back, then its health is checked). Only the latest release may roll back: the API says which run is live instead.
  * While the rollback runs, the panel says so and nothing can be pressed.
  */
-export function InProduction({ run, blocked, busy, problem, replacedBy = null, onRollback }: {
+export function InProduction({ run, blocked, busy, problem, replacedBy = null, released = null, onRollback }: {
   run: RunState; blocked: string | null; busy: boolean; problem: string | null;
   /** A newer release is in production now: this run's version is no longer live, and nothing here acts on production. */
   replacedBy?: number | null;
+  /** The release command and the version it replaced (PRD 8.6), once the events are read. */
+  released?: { command: string; before: string | null } | null;
   onRollback: (reason: string) => Promise<unknown>;
 }) {
   const t = useT();
@@ -46,6 +48,12 @@ export function InProduction({ run, blocked, busy, problem, replacedBy = null, o
             </a>
           )}
         </div>
+        {released && (
+          <dl data-slot="released-with" className="m-0 grid gap-1 text-body-sm">
+            {released.before && <div className="flex flex-wrap gap-x-2"><dt className="text-fg-3">{t("rollback.previous")}</dt><dd className="m-0 font-mono text-fg-2">{released.before.slice(0, 12)}</dd></div>}
+            <div className="flex flex-wrap gap-x-2"><dt className="text-fg-3">{t("rollback.command")}</dt><dd className="m-0 font-mono break-all text-fg-2">{released.command}</dd></div>
+          </dl>
+        )}
         {problem && <p role="alert" className="m-0 text-body-sm text-down-ink">{problem}</p>}
         {!rolling && replacedBy == null && (
           <BlockedButton variant="caution" reason={blocked} pending={busy ? true : undefined} onClick={() => setOpen(true)}>

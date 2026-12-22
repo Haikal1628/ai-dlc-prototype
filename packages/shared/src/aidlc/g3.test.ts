@@ -120,8 +120,8 @@ describe("the test server's health check", () => {
     expect(r.log.slice(-2).map((e) => e.title)).toEqual(["Test server healthy", "Waiting for G3"]);
     expect(r.log.at(-2)).toMatchObject({ health: health("staging", true), text: "The test server answered 200 at http://127.0.0.1:4801/health after 2 checks (last 8 ms)." });
     expect(waitingOn(r)).toBe("Owner");
-    expect(status(r)).toEqual({ kind: "waiting", label: "Waiting for a Product Owner or an Admin (G3)" });
-    expect(statusLine(r)).toBe("Waiting on a Product Owner or an Admin to decide G3: release, hold or cancel.");
+    expect(status(r)).toEqual({ kind: "waiting", label: "Waiting for the requester, a Product Owner or an Admin (G3)" });
+    expect(statusLine(r)).toBe("Waiting on the requester, a Product Owner or an Admin to decide G3: release, hold or cancel.");
     expect(plainLine(r)).toEqual({ kind: "wait", act: "releaseApproval" });
   });
   it("not healthy: parked for the Admin, production not touched; resume runs the check and the test server again", () => {
@@ -140,7 +140,7 @@ describe("G3: who decides (kontrak G3 section 2)", () => {
     expect(blockCode(ANA, r, "g3")).toBeNull();
     expect(blockCode(SARI, r, "g3")).toBeNull();
     expect(blockCode(DIMAS, r, "g3")).toEqual({ code: "wrongRole", d: "g3", need: "Owner", have: "Approver" });
-    expect(blockText(blockCode(DIMAS, r, "g3")!)).toBe("G3 is decided by an Owner or an Admin. You are viewing as Approver.");
+    expect(blockText(blockCode(DIMAS, r, "g3")!)).toBe("G3 is decided by the requester, an Owner or an Admin. You are viewing as Approver.");
     expect(decideG3(r, DIMAS, "release", "", T)).toBeNull();
   });
   it("the requester decides G3 of their own request, whatever their role (PRD 0.78 and 1.09)", () => {
@@ -337,7 +337,7 @@ describe("review of the deploy rules (findings 1 to 8)", () => {
     expect(ready().applying).toEqual({ kind: "staging", ready: true, sha: MAIN });
     expect(atG3().log.at(-2)).toMatchObject({ title: "Test server healthy", version: MAIN });
     expect(releasing().applying).toEqual({ kind: "release", by: "Ana", sha: MAIN });
-    expect(last(live())).toMatchObject({ title: "Live", version: MAIN, text: `The release is live at ${MAIN.slice(0, 7)}. A Product Owner or an Admin may still roll it back.` });
+    expect(last(live())).toMatchObject({ title: "Live", version: MAIN, text: `The release is live at ${MAIN.slice(0, 7)}. The requester, a Product Owner or an Admin may still roll it back.` });
     expect(deploySha(atG3())).toBe(MAIN);
   });
   it("a system stop never cuts a deploy step under way: release, automatic rollback, starting test server, stopping it", () => {

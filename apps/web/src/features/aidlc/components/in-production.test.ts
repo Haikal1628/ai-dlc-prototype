@@ -44,6 +44,11 @@ describe("In production (kontrak G3 section 3)", () => {
     expect(button("Roll back")).toBeTruthy();
   });
 
+  it("names the version it replaced and how it was released", async () => {
+    const el = await mount({ released: { command: "bun run deploy", before: "0123456789abcdef" } });
+    expect(el.querySelector('[data-slot="released-with"]')!.textContent).toBe("Version before0123456789abReleased withbun run deploy");
+  });
+
   it("a release a newer one replaced says so, offers no rollback and no link to production", async () => {
     const el = await mount({ replacedBy: 4 });
     expect(el.textContent).toContain("Replaced in production by run 4.");

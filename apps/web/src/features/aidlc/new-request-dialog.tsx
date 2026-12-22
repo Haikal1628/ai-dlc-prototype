@@ -36,7 +36,11 @@ type Option = { id: string; spaceId: string; name: string };
  * decided it (read-only, design ruling until Alvien rules), the path, its steps and who decides. Closing with text asks
  * first. Attachments come once their limits are set (PRD [TBD]); no control for them until then.
  */
-export function NewRequestDialog({ projects, initial, onClose }: { projects: readonly Option[]; initial: string | null; onClose: () => void }) {
+export function NewRequestDialog({ projects, initial, initialText = "", onClose }: {
+  projects: readonly Option[]; initial: string | null;
+  /** Words to start from (a fix request, PRD 8.6); the person edits and sends them. */
+  initialText?: string; onClose: () => void;
+}) {
   const t = useT();
   const id = useId();
   const router = useRouter();
@@ -44,7 +48,7 @@ export function NewRequestDialog({ projects, initial, onClose }: { projects: rea
   const { user } = useAuth();
   const [step, setStep] = useState<1 | 2>(1);
   const [project, setProject] = useState(initial ?? "");
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialText);
   const [title, setTitle] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -65,7 +69,7 @@ export function NewRequestDialog({ projects, initial, onClose }: { projects: rea
   const projectError = tried && !chosen ? t("req.pickProject") : null;
   const titleError = step === 2 && !shownTitle.trim() ? t("req.titleEmpty") : null;
 
-  const close = () => { if (busy) return; if (trimmed) setAsking(true); else onClose(); };
+  const close = () => { if (busy) return; if (trimmed && trimmed !== initialText.trim()) setAsking(true); else onClose(); };
   const next = () => {
     setTried(true);
     if (!chosen) { projectRef.current?.focus(); return; }

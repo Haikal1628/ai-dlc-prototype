@@ -39,8 +39,10 @@ import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
 import { cn } from "@starterkit/ui/lib/cn";
 import { g2View } from "./g2-model";
-import { decisionBody, deskActor, g3Ready, gateOf, overCap, pendingKey, personName, releaseSha, runMode, usdText, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
+import { decisionBody, deskActor, finalApproval, g3Ready, gateOf, overCap, pendingKey, personName, releasedWith, releaseSha, rolledBack, runMode, usdText, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
 import { InProduction } from "./components/in-production";
+import { causeWords, RolledBack } from "./components/rolled-back";
+import { NewRequest } from "./top-bar";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { useNow } from "./store";
 import { useAidlcActivity, useRunEvents } from "./use-activity";
@@ -145,6 +147,9 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   // PRD §12.13 item 2: the final approval card from the facts logged on Verified PR; none logged keeps "not available".
   const g2 = gate === "g2" ? g2View(run) : null;
 
+  const undone = rolledBack(run);
+  const approval = gate === "g3" ? finalApproval(run) : null;
+
   const decide = async (choice: string, reason: string) => {
     if (!gate) return;
     const body = decisionBody(run, gate, choice, reason);
@@ -201,6 +206,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const rail = roleRail(run, tasks ? { done: tasks.done, total: tasks.items.length } : null);
   const recent = Object.fromEntries(Object.entries(recentByDesk(log, (e) => titleWords(t, e.title).text)).map(([k, v]) => [k, { recent: v }]));
   const names = (p: string) => d.people?.[p] ?? (p === d.requester ? d.requesterName ?? undefined : undefined);
+  const undoneWhy = undone ? causeWords(t, undone.cause, undone.cause.code === "person" && undone.cause.person ? personName(names(undone.cause.person) ?? undone.cause.person) ?? null : null) : "";
   const clockNow = now || run.at;
   const mode = runMode(d.source);
   const age = Math.max(0, clockNow - run.at);
@@ -253,6 +259,10 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             plan={gate === "g1" ? shortPlan(run.planSummary, run.baselineVersion) ?? undefined : undefined}
             bound={gate === "g1" ? run.baselineVersion ?? undefined : gate === "g2" ? run.reviewSha ?? undefined : gate === "g3" ? releaseSha(run) : undefined}
             ready={gate === "g3" ? g3Ready(run) ?? undefined : undefined}
+            release={gate === "g3" ? {
+              title: run.title, users: shortPlan(run.planSummary, run.baselineVersion)?.build ?? run.text, before: d.production,
+              approval: approval && { name: (approval.person && personName(names(approval.person) ?? approval.person)) ?? null, ago: agoText(t, Math.max(0, clockNow - approval.at)), reason: approval.reason },
+            } : undefined}
             preview={gate === "g2" ? run.preview ?? undefined : undefined}
             cost={gate === "g2" && capUsd ? { usd: spent, capUsd } : undefined}
             change={gate === "g2" ? {
@@ -293,12 +303,21 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {(run.stage === "live" || run.applying?.kind === "rollback") && (
         <InProduction run={run} blocked={words.blocked.rollback?.text ?? null} busy={actions.busy === "decide"} problem={actions.problem?.text ?? null}
           replacedBy={d.viewer.blocked.rollback?.code === "notLatestRelease" ? d.viewer.blocked.rollback.run ?? null : null}
+          released={releasedWith(log)}
           onRollback={async (reason) => {
             // A refused rollback keeps the dialog open with its reason typed (AGENTS §7).
             if (!(await actions.decide(id, { gate: "rollback", reason }))) throw new Error(t("rollback.notSent"));
             toast(t("rollback.asked"));
           }} />
       )}
+      {undone && (
+        <RolledBack why={undoneWhy} sha={undone.sha} stopped={undone.stopped} fix={(
+          <NewRequest fix={{ label: t("back.fix"), project: project.data?.id ?? null, text: () => t("back.fixText", {
+            title: run.title, n: d.number, why: undoneWhy, url: `${location.origin}/aidlc/requests/${encodeURIComponent(id)}`,
+          }) }} />
+        )} />
+      )}
+      {run.stage === "merged" && run.log.some((e) => e.title === "No deploy set up") && <p data-slot="no-deploy" className="m-0 text-body-sm text-fg-2">{t("run.noDeploy")}</p>}
       <RouteTabs aria-label={t("run.tabs")}>
         {RUN_TABS.map((x) => <Link key={x} href={tabHref(x)} scroll={false} aria-current={x === tab ? "page" : undefined}>{t(`run.${x}`)}</Link>)}
       </RouteTabs>

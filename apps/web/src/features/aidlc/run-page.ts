@@ -1,5 +1,6 @@
 import type { AidlcDecisionBody } from "@starterkit/shared/contracts/aidlc";
 import { deploySha, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
+import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { DecisionReady } from "./components/decision-card";
 import { formatMinor } from "@starterkit/ui/lib/format";
 import type { Gate } from "./localize";
@@ -35,13 +36,44 @@ export function g3Ready(r: RunState): DecisionReady | null {
   return {
     settings: readiness.config,
     keys: { set: readiness.secrets.filter((s) => s.set).length, total: readiness.secrets.length },
-    server: health ? { ok: health.ok, status: health.status, ms: health.ms, url: health.url } : null,
+    server: health ? { ok: health.ok, status: health.status, ms: health.ms, checks: health.checks, url: health.url } : null,
   };
+}
+/** The run's log keeps the first 160 characters of a reason (run.ts `why`). */
+const LOGGED_REASON = 160;
+/** The reason a person gave, as the decision's logged text quotes it (`Reason: "…".`), "…" where the log cut it; null when none was given. For display only. */
+export function saidReason(text: string): string | null {
+  const said = /Reason: "([\s\S]*)"\.(?: Decided through escalation[\s\S]*)?$/.exec(text)?.[1] ?? null;
+  return said && said.length >= LOGGED_REASON ? `${said}…` : said;
+}
+/** Who gave the final approval, when and why, for the G3 card (PRD 8.6): the latest one; null when the log has none. */
+export function finalApproval(r: RunState): { person: string | undefined; at: number; reason: string | null } | null {
+  const e = r.log.findLast((x) => x.title === "G2 approved");
+  return e ? { person: e.person, at: e.at, reason: saidReason(e.text) } : null;
 }
 /** Production's latest health check, for the In production panel of a live run; null when none was logged. */
 export function productionHealth(r: RunState): { url: string; at: number } | null {
   const e = r.log.findLast((x) => x.health?.target === "production" && x.health.ok);
   return e ? { url: e.health!.url, at: e.at } : null;
+}
+/** How this run's version went live (PRD 8.6): the release command and the version it replaced, from the events; null when not logged. */
+export function releasedWith(events: readonly RunEvent[]): { command: string; before: string | null } | null {
+  const e = events.findLast((x) => x.kind === "command" && x.deploy === "production" && x.command);
+  return e ? { command: e.command!, before: e.version ?? null } : null;
+}
+export type RollbackCause = { code: "person"; person: string | undefined; reason: string } | { code: "unhealthy"; checks: number } | { code: "failed" };
+/**
+ * A rolled back run (PRD 8.6 "Sesudah rollback"): why, and the version put back (`sha` null: the rollback command
+ * did not name it; `stopped`: a first release, so nothing runs). Null for any other run.
+ */
+export function rolledBack(r: RunState): { cause: RollbackCause; sha: string | null; stopped: boolean } | null {
+  if (r.stage !== "rolledBack") return null;
+  const end = r.log.findLast((e) => e.title === "Rolled back");
+  // The latest of the three starts a rollback has: a person's ask, an unhealthy production, a release that failed.
+  const from = r.log.findLast((e) => e.title === "Roll back asked" || e.title === "Production not healthy" || e.title === "Release failed");
+  const cause: RollbackCause = from?.title === "Roll back asked" ? { code: "person", person: from.person, reason: saidReason(from.text) ?? "" }
+    : from?.title === "Production not healthy" && from.health ? { code: "unhealthy", checks: from.health.checks } : { code: "failed" };
+  return { cause, sha: end?.version ?? null, stopped: !!end && !end.version && end.text.includes("no version before") };
 }
 /** The commit a G3 decision or a rollback is about: the merged one. */
 export const releaseSha = (r: RunState): string | undefined => deploySha(r) ?? undefined;

@@ -107,6 +107,9 @@ describe("the Projects list's words (PRD 0.37)", () => {
     expect(lastFinishedWords(en, { number: 7, title: "Late fee email", stage: "merged", at: AT })).toBe(`Late fee email, added ${at}`);
     expect(lastFinishedWords(en, { number: 7, title: "Late fee email", stage: "rejected", at: AT })).toBe(`Late fee email, rejected ${at}`);
     expect(lastFinishedWords(en, { number: 7, title: "Late fee email", stage: "killed", at: AT })).toBe(`Late fee email, stopped ${at}`);
+    // A released request ended well: never "stopped" (PRD 8.6).
+    expect(lastFinishedWords(en, { number: 7, title: "Late fee email", stage: "live", at: AT })).toBe(`Late fee email, released ${at}`);
+    expect(lastFinishedWords(en, { number: 7, title: "Late fee email", stage: "rolledBack", at: AT })).toBe(`Late fee email, rolled back ${at}`);
     expect(lastFinishedWords(en, null)).toBe("Nothing finished yet");
   });
 });

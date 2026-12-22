@@ -103,7 +103,7 @@ export function gapWords(t: T, _gap: { code: "owner" | "approvers"; owners: numb
 /** A project's last finished request: its title and how it ended, with the date; or that none has finished. */
 export function lastFinishedWords(t: T, last: { number?: number; title: string; stage: string; at: number } | null): string {
   if (!last) return t("plain.last.none");
-  const how = last.stage === "merged" ? "added" : last.stage === "rejected" ? "rejected" : "stopped";
+  const how = ({ merged: "added", live: "released", rolledBack: "rolledBack", rejected: "rejected" } as const)[last.stage] ?? "stopped";
   return t(`plain.last.${how}`, { title: last.title, date: t.date(last.at) });
 }
 

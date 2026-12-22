@@ -508,7 +508,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "g3": {
-    "line": "Waiting on a Product Owner or an Admin to decide G3: release, hold or cancel. Last event 3 h ago.",
+    "line": "Waiting on the requester, a Product Owner or an Admin to decide G3: release, hold or cancel. Last event 3 h ago.",
     "card": null
   },
   "releasing": {

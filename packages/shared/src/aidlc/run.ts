@@ -470,8 +470,8 @@ export function blockText(b: BlockCode, person = "This person"): string {
       return b.d === "g1" ? `G1 is decided by an Owner. You are viewing as ${b.have}.`
         : b.d === "answer" ? `Questions are answered by an Owner. You are viewing as ${b.have}.`
           : b.d === "g2" ? `G2 is decided by an Approver. You are viewing as ${b.have}.`
-            : b.d === "g3" ? `G3 is decided by an Owner or an Admin. You are viewing as ${b.have}.`
-              : b.d === "rollback" ? `A rollback is asked by an Owner or an Admin. You are viewing as ${b.have}.`
+            : b.d === "g3" ? `G3 is decided by the requester, an Owner or an Admin. You are viewing as ${b.have}.`
+              : b.d === "rollback" ? `A rollback is asked by the requester, an Owner or an Admin. You are viewing as ${b.have}.`
                 : `This parked run is decided by an ${b.need}. You are viewing as ${b.have}.`;
     case "requestedRun": return "You requested this run, so G2 must be decided by another Approver (separation of duties).";
     case "decidedG1": return "You decided G1 on this run, so G2 must be decided by someone else (separation of duties).";
@@ -620,7 +620,7 @@ export function status(r: RunState): { kind: StatusKind; label: string } {
     case "parked": return { kind: "parked", label: "Parked" };
     case "merged": return { kind: "done", label: "Merged" };
     case "staging": return { kind: "working", label: "Starting the test server" };
-    case "g3": return { kind: "waiting", label: "Waiting for a Product Owner or an Admin (G3)" };
+    case "g3": return { kind: "waiting", label: "Waiting for the requester, a Product Owner or an Admin (G3)" };
     case "releasing": return { kind: "working", label: "Releasing to production" };
     case "live": return { kind: "done", label: "Live" };
     // Production is back on the previous version: the release did not stay, so the run reads as stopped, not done.
@@ -1407,7 +1407,7 @@ function deployParked<R extends RunState>(r: R, v: Viewer, d: "resume" | "replan
 export const deploySha = (r: RunState): string | null => [...r.log].reverse().find((e) => e.title === "Merged")?.version ?? null;
 /** A health report that does not hold together (ok without a 2xx, a test server off 127.0.0.1): never taken as healthy. */
 const UNREADABLE = "The health check result could not be read, so it counts as not healthy.";
-const WAITING_G3 = (at: number) => ev("Orchestrator", "Waiting for G3", "A Product Owner or an Admin opens the test server, then releases, holds or cancels. Nothing is released by itself.", at);
+const WAITING_G3 = (at: number) => ev("Orchestrator", "Waiting for G3", "The requester, a Product Owner or an Admin opens the test server, then releases, holds or cancels. Nothing is released by itself.", at);
 /**
  * The readiness check (section 8), before the test server starts: the settings parse and every deploy key named is set.
  * Ready: the test server starts next. Not ready: the run parks for the Admin, the test server is not started and
@@ -1451,7 +1451,7 @@ export function productionChecked<R extends RunState>(r: R, reported: Health, at
   const health = validHealth(reported), sha = r.applying.sha;
   const e = health ? ev("Orchestrator", health.ok ? "Production healthy" : "Production not healthy", healthText(health), at, { health }) : ev("Orchestrator", "Production not healthy", UNREADABLE, at);
   if (health?.ok) {
-    return enter({ ...r, applying: null }, "live", at, e, ev("Orchestrator", "Live", `The release is live${sha ? ` at ${short(sha)}` : ""}. A Product Owner or an Admin may still roll it back.`, at, sha ? { version: sha } : {}));
+    return enter({ ...r, applying: null }, "live", at, e, ev("Orchestrator", "Live", `The release is live${sha ? ` at ${short(sha)}` : ""}. The requester, a Product Owner or an Admin may still roll it back.`, at, sha ? { version: sha } : {}));
   }
   return add({ ...r, applying: { kind: "rollback", by: null } }, e, ev("Orchestrator", "Rolling back", "Production is not healthy after the release; the previous version is put back next.", at));
 }
