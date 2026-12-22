@@ -66,12 +66,11 @@ describe("GET /v1/aidlc/requests", () => {
     expect(bad.status).toBe(400);
   });
 
-  it("each row's cost against the project's cap per request, summed from the whole log (the row's run keeps only its last entry)", async () => {
-    await db.update(aidlcProjects).set({ runCapCents: 150 }).where(eq(aidlcProjects.id, a));
+  it("each row's cost, summed from the whole log (the row's run keeps only its last entry), with no cap beside it (PRD 1.27)", async () => {
     const s = await json(await get("/v1/aidlc/requests?tab=all&sort=number", f.token.dimas));
     const byN = (n: number) => s.items.find((x: { number: number }) => x.number === n);
-    expect(byN(1).cost).toEqual({ usd: 1, lowerBound: false, capUsd: 1.5 });
-    expect(byN(2).cost).toEqual({ usd: 0, lowerBound: false, capUsd: 1.5 });
+    expect(byN(1).cost).toEqual({ usd: 1, lowerBound: false });
+    expect(byN(2).cost).toEqual({ usd: 0, lowerBound: false });
     expect(byN(1).run.log.length).toBeLessThanOrEqual(2);
   });
 

@@ -40,4 +40,9 @@ describe("roleRail", () => {
     for (const stage of ["staging", "g3", "releasing", "live", "rolledBack"] as const)
       expect(states(base({ stage })).filter((s) => !s.endsWith("skipped")).every((s) => s.endsWith(":done")), stage).toBe(true);
   });
+  it("a run parked or killed while a question was open stops at the role that asked, as the stepper says", () => {
+    for (const stage of ["parked", "killed"] as const) {
+      expect(states(base({ stage, from: "needsInput", resume: "building", turn: "Builder" }))).toContain("Builder:stopped");
+    }
+  });
 });

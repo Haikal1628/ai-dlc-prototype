@@ -29,21 +29,19 @@ describe("project card", () => {
     expect(idle.match(/data-slot="meta-item"/g)).toHaveLength(2);
   });
 
-  it("over today's daily cap is a status on the card, in words; the run keeps going (Alvien's ruling, 2026-12-17)", () => {
-    const over = both(h(ProjectCard, { href: "/x", name: "y", source: "live", waiting: 0, working: 1, killed: false, overDayCap: true }));
-    expect(over.en).toContain("Over today&#x27;s daily cap");
-    expect(over.en).toMatch(/<span aria-hidden="true"[^>]*>Over cap<\/span>/);
-    expect(over.id).toContain("Melewati batas harian hari ini");
-    expect(html(h(ProjectCard, { href: "/x", name: "y", source: "live", waiting: 0, working: 1, killed: false }))).not.toContain("daily cap");
+  it("has no over-cap mark: there is no daily cap (PRD 1.27)", () => {
+    const { en, id } = both(h(ProjectCard, { href: "/x", name: "y", source: "live", waiting: 0, working: 1, killed: false }));
+    expect(en).not.toMatch(/\bcap\b/i);
+    expect(id).not.toMatch(/\bbatas\b/i);
   });
 });
 
 describe("home tiles", () => {
-  it("spent today says when it is over a daily cap, and that runs keep going", () => {
-    const over = both(h(HomeTiles, { waitingForYou: 0, working: 1, spentTodayUsd: 12.5, overDayCap: true }));
-    expect(over.en).toContain("Over a daily cap. Runs keep going.");
-    expect(over.id).toContain("Melewati batas harian. Run tetap berjalan.");
-    expect(html(h(HomeTiles, { waitingForYou: 0, working: 1, spentTodayUsd: 1 }))).not.toContain("daily cap");
+  it("spent today shows the amount alone, with no daily cap beside it (PRD 1.27)", () => {
+    const { en, id } = both(h(HomeTiles, { waitingForYou: 0, working: 1, spentTodayUsd: 12.5 }));
+    expect(en).toContain("$12.50");
+    expect(en).not.toMatch(/\bcap\b/i);
+    expect(id).not.toMatch(/\bbatas\b/i);
   });
 });
 

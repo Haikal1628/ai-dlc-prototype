@@ -4,7 +4,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { dialogWords } from "./dialog-words";
 import { cloneElement, type FormEvent, useRef, useState } from "react";
 import type { AidlcProjectDto } from "@starterkit/shared/contracts/aidlc";
-import { DEFAULT_CAPS } from "@starterkit/shared/aidlc/caps";
 import { DEFAULT_SLA_HOURS } from "@starterkit/shared/aidlc/settings";
 import { ErrorSummary, FormFooter, InfoTip, Panel, useForm } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
@@ -20,10 +19,8 @@ import { useT } from "./i18n/lang";
 import { settingsBody, settingsSchema, settingsValues, type SettingsValues } from "./project-settings";
 import { AIDLC_KEY } from "./use-aidlc";
 
-const usd = (n: number) => `$${n.toFixed(2)}`;
-
 /**
- * The project Settings tab (PRD 12.4, `aidlc.manage` only): the decision time, the spend limits and the triage limits.
+ * The project Settings tab (PRD 12.4, `aidlc.manage` only): the decision time and the triage limits; no spend limit (PRD 1.27).
  * A field left empty uses the organisation value, its placeholder; saving sends only what changed (PATCH, one activity
  * entry on the server). Unsaved edits ask before a link leaves the page.
  */
@@ -38,7 +35,7 @@ export function ProjectSettings({ space, project }: { space: string; project: Ai
   const dirty = Object.keys(settingsBody(f.values, project)).length > 0;
   const guard = useLeaveGuard(dirty && !busy);
   const d = project.defaults;
-  const labels = { sla: t("settings.sla"), runCap: t("settings.runCap"), dayCap: t("settings.dayCap"), paths: t("settings.paths"), maxFiles: t("settings.maxFiles"), maxLines: t("settings.maxLines") };
+  const labels = { sla: t("settings.sla"), paths: t("settings.paths"), maxFiles: t("settings.maxFiles"), maxLines: t("settings.maxLines") };
 
   const save = (e: FormEvent<HTMLFormElement>) => f.submit(async (v) => {
     if (saving.current) return;
@@ -60,27 +57,17 @@ export function ProjectSettings({ space, project }: { space: string; project: Ai
     }
   })(e);
 
-  const rule = (key: keyof SettingsValues, sentence: string, org: string, input: React.ReactElement<Record<string, unknown>>, unit?: { before?: string; after?: string }) =>
+  const rule = (key: keyof SettingsValues, sentence: string, org: string, input: React.ReactElement<Record<string, unknown>>, unit?: { after: string }) =>
     <Rule id={f.id(key)} sentence={sentence} org={org} error={f.error(key)} unit={unit}>{input}</Rule>;
   return (
     <form noValidate onSubmit={save} aria-label={t("settings.title")} className="grid gap-4">
       <p className="m-0 text-body-sm text-fg-2">{t("settings.description")} {t("settings.policy", { version: d.policyVersion })}</p>
       {f.submitted && <ErrorSummary errors={f.shown} idPrefix="aidlc-settings" labels={labels} />}
       <fieldset disabled={busy} className="contents">
-        <div className="grid gap-4 xl:grid-cols-2">
-          <Panel title={t("settings.decisions")} description={t("settings.decisionsText")}>
-            {rule("sla", t("settings.rule.sla"), t("settings.orgHours", { hours: DEFAULT_SLA_HOURS }),
-              <Input {...f.text("sla")} inputMode="numeric" autoComplete="off" placeholder={String(DEFAULT_SLA_HOURS)} className="w-24 text-right" />, { after: t("settings.unit.hours") })}
-          </Panel>
-          <Panel title={t("settings.spend")} description={t("settings.spendText")}>
-            <div className="grid gap-5">
-              {rule("runCap", t("settings.rule.runCap"), t("settings.orgValue", { value: usd(DEFAULT_CAPS.runUsd) }),
-                <Input {...f.text("runCap")} inputMode="decimal" autoComplete="off" placeholder={DEFAULT_CAPS.runUsd.toFixed(2)} className="w-24 text-right" />, { before: "$" })}
-              {rule("dayCap", t("settings.rule.dayCap"), t("settings.orgValue", { value: usd(DEFAULT_CAPS.dayUsd) }),
-                <Input {...f.text("dayCap")} inputMode="decimal" autoComplete="off" placeholder={DEFAULT_CAPS.dayUsd.toFixed(2)} className="w-24 text-right" />, { before: "$" })}
-            </div>
-          </Panel>
-        </div>
+        <Panel title={t("settings.decisions")} description={t("settings.decisionsText")}>
+          {rule("sla", t("settings.rule.sla"), t("settings.orgHours", { hours: DEFAULT_SLA_HOURS }),
+            <Input {...f.text("sla")} inputMode="numeric" autoComplete="off" placeholder={String(DEFAULT_SLA_HOURS)} className="w-24 text-right" />, { after: t("settings.unit.hours") })}
+        </Panel>
         <Panel title={t("settings.triage")} description={t("settings.triageText")}>
           <div className="grid gap-5">
             {rule("maxFiles", t("settings.rule.maxFiles"), t("settings.orgValue", { value: d.lightMaxFiles }),
@@ -118,7 +105,7 @@ function strong(text: string) {
  * describe it. `wide` puts the control under the sentence (the list of paths).
  */
 function Rule({ id, sentence, org, error, unit, wide, children }: {
-  id: string; sentence: string; org: string; error?: string | null; unit?: { before?: string; after?: string }; wide?: boolean;
+  id: string; sentence: string; org: string; error?: string | null; unit?: { after: string }; wide?: boolean;
   children: React.ReactElement<Record<string, unknown>>;
 }) {
   const t = useT();
@@ -134,7 +121,7 @@ function Rule({ id, sentence, org, error, unit, wide, children }: {
         <span id={orgId} className="sr-only">{org}</span>
       </div>
       <div className="grid gap-1">
-        <span className="flex items-center gap-2 text-body-sm text-fg-2">{unit?.before}{control}{unit?.after}</span>
+        <span className="flex items-center gap-2 text-body-sm text-fg-2">{control}{unit?.after}</span>
         {error && <p id={errorId} className="m-0 text-body-sm text-down-ink">{error}</p>}
       </div>
     </div>

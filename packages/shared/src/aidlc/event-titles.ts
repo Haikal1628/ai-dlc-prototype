@@ -46,6 +46,7 @@ export const EVENT_TITLES = {
   costOverCap: "Over the cost cap",
   repoMissing: "Repository not found",
   liveOff: "Live mode not available",
+  projectNotLive: "Project not live",
   killSwitchOn: "Kill switch is on",
   changeRefused: "Change refused",
   gateFailed: "Gate failed",

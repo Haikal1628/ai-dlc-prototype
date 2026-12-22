@@ -3,7 +3,7 @@ import { EVENT_TITLES, parseTitle, type EventTitleKey } from "./event-titles";
 import {
   answerQuestion, askQuestion, buildReady, ciResult, costOverCap, decideG1, decideG2, decideParked, effectApplied, effectRefused, gateFailed, gateTimeout, stepCostStopped, areaMissing, areaRefused, sharedTouched,
   humanReview, intakeDone, kill, lockedTestsNamed, newRun, planReady, POLICY, qaResult, rerouteToFull, stepInterrupted, stepRetried, systemStop, triaged,
-  upgradeToFull, withBaseline, withReviewSha, type RunState, type Viewer,
+  upgradeToFull, withBaseline, withReviewSha, SYSTEM_STOPS, type RunState, type SystemStop, type Viewer,
   CONDITIONAL_AGENTS, designReady, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
   decideG3, decideRollback, deployCommandFailed, deployReadiness, productionChecked, rollbackFailed, stagingChecked,
   clashWarning, mergeAfterSync, previewChecked, previewStopped, syncedWithMain,
@@ -70,7 +70,7 @@ function flows(): RunState[] {
   // stops: budget, every system stop, a gate refusal; retried and interrupted steps
   w(oldBudgetPark(building(), "Run cap reached.", T));
   w(costOverCap(buildReady(building(), T, { cost: 1.5, ms: 1 }), 1, T));
-  for (const c of ["repoMissing", "liveOff", "killSwitch"] as const) w(systemStop(building(), c, "The worker cannot go on.", T));
+  for (const c of SYSTEM_STOPS) w(systemStop(building(), c as SystemStop, "The worker cannot go on.", T));
   w(gateFailed(building(), "A locked test changed.", T, M, "Builder"));
   w(stepCostStopped(building(), T, M, "Builder", 3));
   w(areaRefused(building(), "The change touches the area Product catalog, which this request is not for: src/catalog/list.ts.", T, M));

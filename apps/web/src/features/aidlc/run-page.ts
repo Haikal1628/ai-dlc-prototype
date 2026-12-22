@@ -113,8 +113,6 @@ export const workActor = (x: string | null): WorkActor | null => (WORK_ACTORS as
 /** The run's mode beside its title (PRD 12.4): a recorded run replayed, or real agents (decision 34: no Practice mode). */
 export const runMode = (source: string): "recorded" | "live" => source === "recorded" ? "recorded" : "live";
 export const usdText = (n: number) => "$" + formatMinor(BigInt(Math.round(n * 100)), 2);
-/** PRD 0.64: a run past its cost cap goes on; the page only warns. At the cap is not over it; no cap, no warning. */
-export const overCap = (spentUsd: number, capUsd: number): boolean => capUsd > 0 && Math.round(spentUsd * 100) > Math.round(capUsd * 100);
 export const personName = (p?: string): string | undefined => (p && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(p) ? p : undefined);
 
 /** The run page's tabs (PRD 0.95, Q18), in the URL; a link from before them that filters Activity (?actor=) opens it. */

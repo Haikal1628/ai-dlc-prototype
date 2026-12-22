@@ -3,10 +3,10 @@ import { DEFAULT_SLA_HOURS, PATHS_MAX, PATH_MAX_LENGTH, SLA_RANGE } from "./sett
 import { CreateAidlcProjectBody, UpdateAidlcProjectBody } from "../contracts/aidlc";
 
 describe("AI-DLC project settings limits (PRD 12.4 Settings)", () => {
-  it("the SLA default and range, which the contract applies", () => {
+  it("the SLA default and range; a new project's body leaves the deadline to the organisation's ground rules (Q12)", () => {
     expect(DEFAULT_SLA_HOURS).toBe(24);
     expect(SLA_RANGE).toEqual({ min: 1, max: 720 });
-    expect(CreateAidlcProjectBody.parse({ name: "A", repoPath: "a" }).slaHours).toBe(DEFAULT_SLA_HOURS);
+    expect(CreateAidlcProjectBody.parse({ name: "A", repoPath: "a" }).slaHours).toBeUndefined();
     expect(UpdateAidlcProjectBody.safeParse({ slaHours: SLA_RANGE.max + 1 }).success).toBe(false);
     expect(UpdateAidlcProjectBody.safeParse({ slaHours: SLA_RANGE.min }).success).toBe(true);
   });

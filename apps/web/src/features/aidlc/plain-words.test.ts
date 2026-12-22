@@ -80,10 +80,11 @@ describe("the project Requests tab's words (PRD 0.37)", () => {
     expect(waitingNames(en, null)).toBe("");
     expect(waitingNames(id, { you: true, names: [] })).toBe("Anda");
   });
-  it("room used: check rounds and cost against the cap; an unknown step's cost says at least", () => {
-    expect(roomWords(en, { used: 1, max: 2 }, { usd: 0.62, lowerBound: false, capUsd: 1 })).toBe("CI 1/2, $0.62 of $1.00");
-    expect(roomWords(en, { used: 0, max: 2 }, { usd: 0, lowerBound: false, capUsd: 1 })).toBe("Nothing used yet");
-    expect(roomWords(en, { used: 2, max: 2 }, { usd: 1, lowerBound: true, capUsd: 1 })).toBe("CI 2/2, at least $1.00 of $1.00");
+  it("room used: check rounds and what the run spent, no cap (PRD 1.27); an unknown step's cost says at least", () => {
+    expect(roomWords(en, { used: 1, max: 2 }, { usd: 0.62, lowerBound: false })).toBe("CI 1/2, $0.62");
+    expect(roomWords(en, { used: 0, max: 2 }, { usd: 0, lowerBound: false })).toBe("Nothing used yet");
+    expect(roomWords(en, { used: 2, max: 2 }, { usd: 1, lowerBound: true })).toBe("CI 2/2, at least $1.00");
+    expect(roomWords(id, { used: 1, max: 2 }, { usd: 0.62, lowerBound: false })).toBe("CI 1/2, biaya $0.62");
   });
 });
 

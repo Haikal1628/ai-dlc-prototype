@@ -43,24 +43,23 @@ function Ring({ done, total }: { done: number; total: number }) {
 }
 
 /**
- * Request detail v2's KPI strip (PRD 0.76): steps done, time so far, spent of the cap, checks. The tiles rise one after
+ * Request detail v2's KPI strip (PRD 0.76): steps done, time so far, spent (no cap, PRD 1.27), checks. The tiles rise one after
  * the other on first data, the numbers count up once (NumberTween countUp: a refetch moves from the old value, never
  * replays the entry). Reduced motion: no rise, no count.
  */
-export function RunKpis({ k, capUsd }: { k: Kpis; capUsd: number }) {
+export function RunKpis({ k }: { k: Kpis }) {
   const t = useT();
   return (
     <div data-slot="run-kpis" className="stagger-children grid grid-cols-4 gap-3">
       <Kpi label={t("kpi.steps")} lead={k.done !== null && <Ring done={k.done} total={k.total} />}>
         {k.done === null ? t("files.none.ended") : <>
         <span className="sr-only">{t("kpi.stepsOf", { done: k.done, total: k.total })}</span>
-        <span aria-hidden="true"><NumberTween value={k.done} format={whole} countUp /> <span className="text-body text-fg-3">{t("kpi.of", { cap: k.total })}</span></span>
+        <span aria-hidden="true"><NumberTween value={k.done} format={whole} countUp /> <span className="text-body text-fg-3">{t("kpi.of", { total: k.total })}</span></span>
         </>}
       </Kpi>
       <Kpi label={t(k.ended ? "kpi.took" : "kpi.time")}>{hoursMinutes(t, k.ms)}</Kpi>
       <Kpi label={t("kpi.spent")}>
         <NumberTween value={k.spent} format={usdText} countUp />
-        {capUsd > 0 && <span className="ml-1.5 text-body text-fg-3">{t("kpi.of", { cap: usdText(capUsd) })}</span>}
       </Kpi>
       <Kpi label={t("kpi.checks")}>{t(k.ended && k.checks.code === "none" ? "kpi.checks.never" : `kpi.checks.${k.checks.code}`)}</Kpi>
     </div>

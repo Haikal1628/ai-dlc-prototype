@@ -192,12 +192,6 @@
             "null"
           ]
         },
-        "capUsd": {
-          "type": [
-            "number",
-            "null"
-          ]
-        },
         "queued": {
           "type": "integer",
           "minimum": -9007199254740991,
@@ -310,7 +304,6 @@
         "merged",
         "typicalMs",
         "spentUsd",
-        "capUsd",
         "queued",
         "dots",
         "attention"
@@ -386,56 +379,6 @@
             "lowerBound"
           ],
           "additionalProperties": false
-        },
-        "budget": {
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {
-                "shown": {
-                  "type": "boolean",
-                  "const": true
-                },
-                "limitUsd": {
-                  "type": "number"
-                },
-                "spentTodayUsd": {
-                  "type": "number"
-                },
-                "over": {
-                  "type": "boolean"
-                },
-                "note": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "shown",
-                "limitUsd",
-                "spentTodayUsd",
-                "over",
-                "note"
-              ],
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "properties": {
-                "shown": {
-                  "type": "boolean",
-                  "const": false
-                },
-                "reason": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "shown",
-                "reason"
-              ],
-              "additionalProperties": false
-            }
-          ]
         }
       },
       "required": [
@@ -445,8 +388,7 @@
         "parked",
         "mergedThisWeek",
         "openRequests",
-        "cost",
-        "budget"
+        "cost"
       ],
       "additionalProperties": false
     },
@@ -527,9 +469,6 @@
             ]
           },
           "idle": {
-            "type": "boolean"
-          },
-          "overDayCap": {
             "type": "boolean"
           },
           "lastFinished": {
@@ -707,7 +646,6 @@
           "live",
           "kill",
           "idle",
-          "overDayCap",
           "lastFinished",
           "members",
           "notLive",

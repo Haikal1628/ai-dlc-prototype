@@ -42,7 +42,7 @@ describe("a run whose decision is being applied", () => {
     const team = { members: [] } as never;
     const s = homeSummary({
       viewer: "x", names: new Map(), now: applying.at,
-      projects: [{ id: "p", spaceId: "s", name: "P", project: team, killed: false, caps: { runUsd: 1, dayUsd: 10 } }],
+      projects: [{ id: "p", spaceId: "s", name: "P", project: team, killed: false }],
       runs: [{ id: "r1", projectId: "p", source: "simulation", updatedAt: applying.at, run: applying }, { id: "r2", projectId: "p", source: "simulation", updatedAt: verified.at, run: { ...verified, id: 2 } }],
     });
     expect(s.tiles.waitingOnPeople).toBe(1);

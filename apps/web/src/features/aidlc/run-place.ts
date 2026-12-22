@@ -7,7 +7,7 @@ import { AGENTS, assigned, type Actor, type Agent, type RunState, type Stage } f
  * shared `steps`; the lists of requests still read the run as it is. The one place of this correction: once the shared
  * `steps` finds these places itself, it can go. Everything here comes from the run or its log, nothing is assumed:
  * - parked, rejected or killed while a question was open: the stage that asked it (`resume`), not "needs input";
- * - killed while parked, which overwrites the stage it was parked at: the last stage the log entered, a person's resume
+ * - killed while parked before the engine kept the stage it was parked at: the last stage the log entered, a person's resume
  *   included when the log says what it had parked for;
  * - rejected or killed, which drops whose turn it was: the first agent of that stage without its result in the log;
  * - a recorded run, which keeps only its log: the path, the agent list and the step it ends at as the log wrote them; a log

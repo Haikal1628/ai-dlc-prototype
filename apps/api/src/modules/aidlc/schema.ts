@@ -28,7 +28,7 @@ export const aidlcProjects = pgTable(
     slaHours: integer("sla_hours").notNull().default(24),
     /** Live runs call Claude Code; off by default, turned on only with the owner's OK per environment. */
     live: boolean("live").notNull().default(false),
-    /** Spend caps in cents (DEC-066), checked before every agent call; null = the default (`aidlc/caps.ts`). */
+    /** Old spend caps in cents (DEC-066): nothing sets or enforces them since PRD 1.27; Insights / Spending still reads them. */
     runCapCents: integer("run_cap_cents"),
     dayCapCents: integer("day_cap_cents"),
     /** Triage settings of the project (PRD 12.4 Settings); null = the org policy (`POLICY`, `DEFAULT_HIGH_RISK_PATHS`). */

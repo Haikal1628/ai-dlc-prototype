@@ -1,7 +1,8 @@
 import path from "node:path";
-import { type ConditionalAgent, DEFAULT_HIGH_RISK_PATHS, POLICY, type Policy } from "@starterkit/shared/aidlc/run";
+import { type ConditionalAgent, DEFAULT_HIGH_RISK_PATHS, POLICY } from "@starterkit/shared/aidlc/run";
 import { WHOLE_APP } from "@starterkit/shared/aidlc/parts";
 import type { Stage } from "@starterkit/shared/aidlc/stages";
+import { PROJECT_AGENTS, type ProjectAgent } from "@starterkit/shared/aidlc/settings";
 
 /**
  * Why a target repository path is refused, or null (DEC-066, AGENTS §1): the target lives outside this repository, so a
@@ -22,23 +23,13 @@ export function repoPathProblem(repoPath: string, appRoot: string): string | nul
 
 /** The policy version the app runs projects under (their gate SLA and triage settings over the org `POLICY`). */
 export const POLICY_VERSION = "aidlc-policy-2";
-interface Settings { slaHours: number; highRiskPaths: string[] | null; lightMaxFiles: number | null; lightMaxLines: number | null }
 /** The org defaults the Settings tab shows next to the project's own values. */
 export const SETTINGS_DEFAULTS = { policyVersion: POLICY_VERSION, highRiskPaths: [...DEFAULT_HIGH_RISK_PATHS], lightMaxFiles: POLICY.lightMaxFiles, lightMaxLines: POLICY.lightMaxLines };
-/**
- * What the engine runs a project with (PRD 12.4 Settings): the org policy with the project's gate SLA and light-path size
- * limits, and its high-risk paths when set (undefined: the repository's `.aidlc/project.json`, or the default list).
- */
-export function engineSettings(x: Settings): { policy: Policy; highRiskPaths: readonly string[] | undefined } {
-  return {
-    policy: { ...POLICY, version: POLICY_VERSION, gateTimeoutMs: x.slaHours * 3_600_000, lightMaxFiles: x.lightMaxFiles ?? POLICY.lightMaxFiles, lightMaxLines: x.lightMaxLines ?? POLICY.lightMaxLines },
-    highRiskPaths: x.highRiskPaths ?? undefined,
-  };
-}
-
 /** The conditional agents a project's new runs may call (owner, 22 Dec 2026; the terminal's `--roles`). The database's
  * check keeps the list to Architect, Designer and Security. */
 export const conditionalAgents = (x: { agentRoles: string[] | null }): ConditionalAgent[] => (x.agentRoles ?? []) as ConditionalAgent[];
+/** A list of the project's agents in `PROJECT_AGENTS` order, so the same choice is stored and answered one way. */
+export const projectAgents = (a: readonly string[]): ProjectAgent[] => PROJECT_AGENTS.filter((x) => a.includes(x));
 
 /**
  * One run per part at a time (PRD 1.08, keputusan 14 changed; pesanan B3): each part of the app is a lane, where one run

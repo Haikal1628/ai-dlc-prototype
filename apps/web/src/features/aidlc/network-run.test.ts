@@ -289,6 +289,8 @@ describe("the stepper, the numbers above it and the network stand at the same st
 
 describe("resumed by a person, then stopped again: where the log proves it went on", () => {
   const stop = (r: RunState) => systemStop(r, "killSwitch", "On.", 40), end = (r: RunState) => kill(r, BOSS, "", 41)!;
+  // Before the engine kept it (e11e44e5), a run killed while parked stood at "parked": only its log says where it stopped.
+  const old = (r: RunState): RunState => ({ ...end(r), from: "parked" });
   const resume = (r: RunState) => decideParked(r, r.parkCause === "killSwitch" ? BOSS : ADMIN, "resume", "", 30)!;
   const G1 = (r: RunState) => gateTimeout(gateTimeout(r, 20), 21);
   it("every way back: the network of the run killed while parked again is the one of the run before it", () => {
@@ -301,16 +303,17 @@ describe("resumed by a person, then stopped again: where the log proves it went 
       expect([parked.stage, parked.parkCause]).toEqual(["parked", parked.parkCause]);
       const on = resume(parked);
       expect([parked.parkCause, on.stage]).toEqual([parked.parkCause, stage]);
-      expect([parked.parkCause, stood(end(stop(on))).from]).toEqual([parked.parkCause, stage]);
-      expect([parked.parkCause, states(networkOfRun(end(on)))]).toEqual([parked.parkCause, states(networkOfRun(end(stop(on))))]);
+      for (const killed of [end, old]) expect([parked.parkCause, stood(killed(stop(on))).from]).toEqual([parked.parkCause, stage]);
+      expect([parked.parkCause, states(networkOfRun(end(on)))]).toEqual([parked.parkCause, states(networkOfRun(old(stop(on))))]);
     }
     const g1 = decideParked(G1(atG1()), PO, "resume", "", 30)!;
-    expect(stood(end(stop(g1))).from).toBe("g1");
+    for (const killed of [end, old]) expect(stood(killed(stop(g1))).from).toBe("g1");
   });
-  it("a resume whose park is not in the log keeps the last step the log does prove", () => {
+  it("an old run whose park is not in the log keeps the last step the log does prove; a new one stands where the engine says", () => {
     const on = resume(ciResult(atCi(ciResult(atCi(), false, 9, 1)), false, 10, 1));
     const bare = { ...on, log: on.log.map(({ card: _card, ...e }) => e) };
-    expect(stood(end(stop(bare))).from).toBe("ci");
+    expect(stood(old(stop(bare))).from).toBe("ci");
+    expect(stood(end(stop(bare))).from).toBe("building");
   });
 });
 

@@ -81,7 +81,7 @@ function FocusedOffice({ screen, at, next, notice }: { screen: OfficeScreenState
     <OfficeLayer screen={screen} from={{ steps: s, net: networkOfRun(run, { recorded, policy: ruledBy(d.rules) }), applying: run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null,
       builderLabel: builderFields(run).map((f) => t(`plan.field.${f}`)).join(" · ") || null }}
       narration={q.words.line.text} run={name} title={run.title} project={project.data?.name ?? ""}
-      cost={{ spentUsd: run.log.reduce((n, e) => n + (e.cost ?? 0), 0), capUsd: project.data?.caps.runUsd ?? 0 }}
+      cost={{ spentUsd: run.log.reduce((n, e) => n + (e.cost ?? 0), 0) }}
       onClose={screen.close} onOpenDecision={open} extra={extra} />
   );
 }

@@ -1,6 +1,6 @@
 // WB 5 (design ruling): the aidlc.advance worker runs one engine step per job through PgRunStore, on stub agents (live is
 // off). Before a step: the run's lock (one active job per run, past pg-boss too), a recorded or ended run, the project's
-// kill switch, live, and the repository resolved again; every agent call under the spend caps. A worker that dies during
+// kill switch, live, and the repository resolved again; no cost, time or turn limit (PRD 1.27). A worker that dies during
 // a step leaves the "step started" mark, and the next job logs "Step interrupted".
 import { afterAll, beforeAll, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -114,6 +114,40 @@ describe("aidlc.advance", () => {
     expect(after.seq).toBe(before.seq + added.length);
     expect(await advanceRun(db, job(id), { agents: () => stubAgents() })).toMatchObject({ stepped: false, more: false });
     expect((await runRow(id)).seq).toBe(after.seq);
+  });
+
+  // Every project runs live (Alvien, 22 Dec 2026): the stub runs only when the caller hands it over (a test), never by
+  // default, so a project that is not live parks instead of being simulated. `{}` is what the production worker passes.
+  it.each([["the production worker's deps", {}], ["the live switch off", { live: false }]] as const)("projectNotLive with %s: the run parks, takes no step and adds only the park's events", async (_, deps) => {
+    const id = await submit();
+    const before = await runRow(id);
+    expect(await advanceRun(db, job(id), deps)).toEqual({ stepped: false, more: false, why: "This project is not live, and this worker runs live projects only." });
+    const after = await runRow(id);
+    expect(after.stage).toBe("parked");
+    expect((after.record as { run: { parkCause: string; from: string } }).run).toMatchObject({ parkCause: "projectNotLive", from: before.stage });
+    expect((await titles(id)).slice(before.seq)).toEqual(["Project not live", "Run parked"]);
+    expect(after.seq).toBe(before.seq + 2);
+  });
+
+  it("projectNotLive: the decision route refuses a resume, which would only park again, and accepts a close", async () => {
+    const id = await submit();
+    await advanceRun(db, job(id), {});
+    const decide = (choice: string) => call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.ana, body: { gate: "parked", choice, reason: "" } });
+    expect((await decide("resume")).status).toBe(409);
+    expect((await runRow(id)).stage).toBe("parked");
+    expect((await decide("close")).status).toBe(200);
+    expect((await runRow(id)).stage).toBe("rejected");
+  });
+
+  it("projectNotLive: an approved merge on a project that is not live still merges with no stub handed over, on agents that refuse", async () => {
+    const id = await submit();
+    await drain(id);
+    const sha = ((await runRow(id)).record as { run: { reviewSha: string } }).run.reviewSha;
+    expect((await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.owen, body: { gate: "g2", choice: "approve", reason: "", sha } })).status).toBe(200);
+    for (let i = 0; i < 10; i++) if (!(await advanceRun(db, job(id), {})).more) break;
+    const row = await runRow(id);
+    expect(row.stage).toBe("merged");
+    expect(JSON.stringify(row.record)).not.toContain("Project not live");
   });
 
   // Live mode (design ruling on the first real run): real agents only with the AIDLC_LIVE switch on and a live run; the

@@ -13,7 +13,7 @@ const team: Project = {
   delegations: [],
 };
 const names = new Map([["rina", "Rina"], ["owen", "Owen"], ["dimas", "Dimas"], ["eko", "Eko"], ["ana", "Ana"]]);
-const p = (id: string, o: Partial<HomeProject> = {}): ListProject => ({ id, spaceId: `s-${id}`, name: `Project ${id}`, project: team, killed: false, caps: { runUsd: 1, dayUsd: 10 }, slaHours: 24, ...o });
+const p = (id: string, o: Partial<HomeProject> = {}): ListProject => ({ id, spaceId: `s-${id}`, name: `Project ${id}`, project: team, killed: false, slaHours: 24, ...o });
 const base = (n: number, t = LIGHT, at = T) => newRun({ id: n, ...t, requester: "rina", at });
 const atG1 = (n: number, at: number) => withBaseline(planReady(triaged(intakeDone(base(n, FULL, at), at), at), at, M), "a".repeat(64));
 const verified = (n: number, at: number) => withReviewSha(qaResult(ciResult(buildReady(triaged(intakeDone(base(n, LIGHT, at), at), at), at, M), true, at, 1), "PASS", at, M), "c".repeat(40));

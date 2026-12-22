@@ -52,17 +52,17 @@ describe("FlowStepper", () => {
 });
 
 describe("RunKpis", () => {
-  it("steps done of the total, time so far, spent of the cap, checks", () => {
-    const { en, id } = both(h(RunKpis, { k: { done: 4, total: 9, ms: (33 * 60 + 5) * 60_000, spent: 0.65, checks: { code: "locked" }, ended: false }, capUsd: 1 }));
+  it("steps done of the total, time so far, spent (no cap, PRD 1.27), checks", () => {
+    const { en, id } = both(h(RunKpis, { k: { done: 4, total: 9, ms: (33 * 60 + 5) * 60_000, spent: 0.65, checks: { code: "locked" }, ended: false } }));
     expect(en).toContain("4 of 9");
     expect(en).toContain("33 h 05 m");
     expect(en).toContain("$0.65");
-    expect(en).toContain("of $1.00");
+    expect(en).not.toContain("of $");
     expect(en).toContain("Tests locked");
     expect(id).toContain("Tes dikunci");
   });
   it("an ended run says how long it took", () => {
-    const en = html(h(RunKpis, { k: { done: 7, total: 7, ms: 21 * 60_000, spent: 0.04, checks: { code: "passed" }, ended: true }, capUsd: 1 }));
+    const en = html(h(RunKpis, { k: { done: 7, total: 7, ms: 21 * 60_000, spent: 0.04, checks: { code: "passed" }, ended: true } }));
     expect(en).toContain("Took");
     expect(en).not.toContain("Time so far");
   });
