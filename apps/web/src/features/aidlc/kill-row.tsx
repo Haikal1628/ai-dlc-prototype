@@ -1,114 +1,71 @@
 "use client";
 
-import { createContext, useContext, useId, useRef, useState } from "react";
+import { useState } from "react";
 import dynamic from "next/dynamic";
-import { dialogWords } from "./dialog-words";
 import { cn } from "@starterkit/ui/lib/cn";
-import { Field } from "@starterkit/ui/ds";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { StopAiIcon } from "@starterkit/ui/ui/icons";
-import { Input } from "@starterkit/ui/ui/input";
 import { toast } from "@starterkit/ui/ui/toast";
 import { formatTime } from "@starterkit/ui/lib/format";
-import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
 import { useT } from "./i18n/lang";
 import { killRow, stopLines } from "./top-bar-model";
 import { useBar } from "./top-bar";
 import { useAidlcKill } from "./use-aidlc-kill";
 
-/** The slider loads with the dialog, never with the shell (bundle budget, DEC-067). */
-const LazySlide = dynamic(() => import("@starterkit/ui/ds/slide-to-confirm").then((m) => m.SlideToConfirm), { ssr: false });
-type SlideWords = { label: string; locked: boolean; ready: string; sliding: string; lockedText: string; pendingText: string };
-const SlideWordsContext = createContext<SlideWords | null>(null);
-/**
- * The kill dialog's only way to stop (PRD 0.91): press the knob and slide it to the end. A component at module level, so
- * the dialog keeps one slider across renders; its words and lock come from the row through context.
- */
-function KillSlide({ confirm }: { confirm: () => Promise<void>; busy: boolean }) {
-  const w = useContext(SlideWordsContext)!;
-  return <LazySlide {...w} onConfirm={confirm} />;
-}
+/** The dialog, its project list and the slider load on the first press, never with the shell (bundle budget, DEC-067). */
+const KillDialog = dynamic(() => import("./kill-dialog").then((m) => m.KillDialog), { ssr: false });
 
 const ROW = "flex h-9 items-center justify-center gap-3 rounded-lg px-2.5 text-body transition-colors duration-(--dur-fast) xl:justify-start xl:px-3.5";
 
 /**
- * The kill switch row under NOW (PRD 0.84): "Stop AI" in --down-ink, a --down-soft wash on hover; it opens a short
- * confirmation with the impact and a one-line reason everyone sees. While every target is stopped the row reads
- * "AI stopped" with Turn on, which runs at once (turning AI back on is not destructive, AGENTS §7). Members see nothing.
+ * The kill switch row under NOW (PRD 0.84, Q61): "Stop AI" in --down-ink, a --down-soft wash on hover; it opens the
+ * dialog that chooses what to stop. While everything the viewer may stop is stopped, or the picked project is, the row
+ * reads "AI stopped" with Turn on, which runs at once (turning AI back on is not destructive, AGENTS §7). Members see
+ * nothing. The dialog sits outside both forms of the row, so one that failed for some projects stays open to say so.
  */
 export function KillRow() {
   const t = useT();
-  const id = useId();
   const { q, projects, selected } = useBar();
   const kill = useAidlcKill();
   const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const field = useRef<HTMLInputElement>(null);
   const row = killRow(projects, selected, q.data?.orgKill);
   if (!row) return null;
-  const spaces = (ids: readonly string[]) => ids.map((x) => projects.find((p) => p.id === x)!.spaceId);
-  const name = row.name ?? "";
 
-  async function run(ids: readonly string[], on: boolean, why: string) {
-    // An app Admin's row turns the organisation's switch, one call (Q4); otherwise one call per project.
-    const r = await kill(row!.org ? null : spaces(ids), { on, reason: why });
-    // The organisation's one call failing means no project changed.
-    if (r.failed) throw new Error(t("side.kill.failed", { n: row!.org ? ids.length : r.failed, total: ids.length }));
-    toast.success(t(on ? "side.kill.done" : "side.kill.on"));
+  async function turnOn({ org, projects: off }: NonNullable<NonNullable<typeof row>["turnOn"]>) {
+    setBusy(true);
+    try {
+      const { failed } = await kill(org ? null : off.map((p) => p.spaceId), { on: false, reason: t("side.kill.onReason") });
+      // The organisation's one call failing means no project changed.
+      if (failed.length) toast.error(t("side.kill.failed", { n: org ? off.length : failed.length, total: off.length }));
+      else toast.success(t("side.kill.on"));
+    } finally { setBusy(false); }
   }
 
-  if (row.held) {
-    return (
-      <div data-slot="kill-row" className={cn(ROW, "text-down-ink")}>
-        <Icon icon={StopAiIcon} className="size-4 shrink-0" />
-        <span className="hidden min-w-0 flex-1 truncate xl:inline">{t("side.kill.stopped")}</span>
-        {/* While the organisation's switch is on, only an app Admin can turn AI on (Q4): no Turn on for anyone else. */}
-        {row.canTurnOn && <button type="button" aria-busy={busy || undefined} disabled={busy}
-          className="hidden rounded-sm px-1 text-body-sm font-medium text-fg underline-offset-2 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary disabled:opacity-40 xl:inline"
-          onClick={async () => {
-            setBusy(true);
-            try { await run(row.stopped, false, t("side.kill.onReason")); }
-            catch (e) { toast.error(e instanceof Error ? e.message : t("side.kill.failed", { n: row.stopped.length, total: row.stopped.length })); }
-            finally { setBusy(false); }
-          }}>
-          {t("side.kill.turnOn")}
-        </button>}
-      </div>
-    );
-  }
-
-  const label = row.scope === "all" ? t("side.kill.stop") : t("side.kill.stopIn", { name });
-  const live = row.targets.filter((x) => !row.stopped.includes(x));
+  const lift = row.turnOn;
   return (
     <>
-      <button type="button" data-slot="kill-row" aria-label={label} title={label} onClick={() => setOpen(true)}
-        className={cn(ROW, "w-full text-down-ink outline-none hover:bg-down-soft focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary")}>
-        <Icon icon={StopAiIcon} className="size-4 shrink-0" />
-        <span className="hidden min-w-0 flex-1 truncate text-left xl:inline">{label}</span>
-      </button>
+      {row.held ? (
+        <div data-slot="kill-row" className={cn(ROW, "text-down-ink")}>
+          <Icon icon={StopAiIcon} className="size-4 shrink-0" />
+          <span className="hidden min-w-0 flex-1 truncate xl:inline">{t("side.kill.stopped")}</span>
+          {/* While the organisation's switch is on, only an app Admin can turn AI on (Q4): no Turn on for anyone else. */}
+          {lift && <button type="button" aria-busy={busy || undefined} disabled={busy}
+            className="hidden rounded-sm px-1 text-body-sm font-medium text-fg underline-offset-2 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary disabled:opacity-40 xl:inline"
+            onClick={() => void turnOn(lift)}>
+            {t("side.kill.turnOn")}
+          </button>}
+        </div>
+      ) : (
+        <button type="button" data-slot="kill-row" aria-label={t("side.kill.stop")} title={t("side.kill.stop")} onClick={() => setOpen(true)}
+          className={cn(ROW, "w-full text-down-ink outline-none hover:bg-down-soft focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary")}>
+          <Icon icon={StopAiIcon} className="size-4 shrink-0" />
+          <span className="hidden min-w-0 flex-1 truncate text-left xl:inline">{t("side.kill.stop")}</span>
+        </button>
+      )}
       {open && (
-        <SlideWordsContext.Provider value={{
-          label: row.scope === "all" ? t(row.every ? "side.kill.slideAll" : "side.kill.slideMine") : t("side.kill.slideOne", { name }),
-          locked: !reason.trim(), ready: t("side.kill.slide"), sliding: t("side.kill.sliding"), lockedText: t("side.kill.reasonFirst"), pendingText: t("side.kill.stopping"),
-        }}>
-        <LazyConfirmActionDialog {...dialogWords(t)} open onOpenChange={(o) => { setOpen(o); if (!o) setReason(""); }} auditFields={false} reasons={[]} destructive
-          title={row.scope === "all" ? t(row.every ? "side.kill.titleAll" : "side.kill.titleMine") : t("side.kill.titleOne", { name })}
-          description={t(row.scope === "all" ? "side.kill.descAll" : "side.kill.desc")}
-          impact={[row.running === 0 ? t("side.kill.impactNone") : row.running === 1 ? t("side.kill.impactOne") : t("side.kill.impact", { n: row.running })]}
-          actionLabel={t("side.kill.stop")} slide={KillSlide} slideNote={t("side.kill.keys")}
-          impactTone="down" cancelPill titleIcon={<Icon icon={StopAiIcon} className="size-5 shrink-0 text-down-mark" />}
-          extra={(
-            <Field id={`${id}-reason`} label={t("side.kill.reason")} required>
-              <Input ref={field} id={`${id}-reason`} value={reason} maxLength={500} autoComplete="off" onChange={(e) => setReason(e.target.value)} />
-            </Field>
-          )}
-          onConfirm={async () => {
-            if (!reason.trim()) { field.current?.focus(); throw new Error(t("side.kill.reasonNeeded")); }
-            await run(live, true, reason.trim());
-            setReason("");
-          }} />
-        </SlideWordsContext.Provider>
+        <KillDialog org={row.org} selected={selected} onClose={() => setOpen(false)}
+          targets={row.targets.map((p) => ({ id: p.id, spaceId: p.spaceId, name: p.name, running: p.running, stopped: !!p.kill, parts: p.parts.map((x) => x.name) }))} />
       )}
     </>
   );

@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { afterSignIn, signInHref } from "@starterkit/ui/lib/safe-path";
 import { TwoFactorForm } from "@/features/auth/two-factor-form";
+import { authWordsOf } from "@/features/auth/words";
 import { getSession, pendingChallenge } from "@/lib/server/session";
+import { viewerLang } from "@/lib/server/viewer-lang";
 
-export const metadata: Metadata = { title: "Two-factor authentication" };
+export const generateMetadata = async (): Promise<Metadata> => ({ title: authWordsOf(await viewerLang())["code.title"] });
 
 /**
  * Only reachable with a pending sign-in (password accepted, second factor due, under 10 minutes old); otherwise back

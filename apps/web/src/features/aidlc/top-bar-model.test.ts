@@ -56,40 +56,34 @@ describe("Sidebar v4 NOW (PRD 0.83)", () => {
 
 describe("the kill switch row in the sidebar (PRD 0.84)", () => {
   const k = (by: string, reason: string, at = "2026-12-18T12:52:00.000Z") => ({ at, byName: by, reason });
-  it("an Admin with All projects stops every project they administer; the impact counts their running runs", () => {
-    const r = killRow([p(A, { roles: ["Admin"], running: 2 }), p(B, { roles: ["Admin"], running: 1 }), p("c", { roles: ["Owner"], running: 4 })], null);
-    expect(r).toEqual({ scope: "all", name: null, targets: [A, B], stopped: [], running: 3, held: false, every: false, org: false, canTurnOn: true });
-    expect(killRow([p(A, { roles: ["Admin"] }), p(B, { roles: ["Admin", "Owner"] })], null)!.every).toBe(true);
-  });
-  it("a Product Owner sees it only when the picker names a project they own; a Member, Approver or Observer never", () => {
-    expect(killRow([p(A, { roles: ["Owner"] })], null)).toBeNull();
-    expect(killRow([p(A, { roles: ["Owner"], running: 1 })], A)).toEqual({ scope: "project", name: "Tasks app", targets: [A], stopped: [], running: 1, held: false, every: false, org: false, canTurnOn: true });
+  const ids = (r: ReturnType<typeof killRow>) => r && { targets: r.targets.map((x) => x.id), org: r.org, held: r.held, turnOn: r.turnOn && { org: r.turnOn.org, projects: r.turnOn.projects.map((x) => x.id) } };
+  const s = { at: "2026-12-18T12:52:00.000Z", byName: "Ana", reason: "x" };
+  it("Q61: the projects a person may stop, whatever the picker says; a Member, Approver or Observer sees no row", () => {
+    const rows = [p(A, { roles: ["Admin"] }), p(B, { roles: ["Requester"] }), p("c", { roles: ["Owner"] })];
+    for (const picker of [null, A, B]) expect(ids(killRow(rows, picker))).toEqual({ targets: [A, "c"], org: false, held: false, turnOn: { org: false, projects: [A, "c"] } });
     for (const role of ["Requester", "Approver", "Observer"]) expect(killRow([p(A, { roles: [role] })], A)).toBeNull();
   });
-  it("once every target is stopped the row turns into AI stopped (held); a partial stop still offers Stop AI", () => {
-    const one = killRow([p(A, { roles: ["Admin"], kill: k("Ana", "x") }), p(B, { roles: ["Admin"] })], null)!;
-    expect([one.held, one.stopped]).toEqual([false, [A]]);
-    const all = killRow([p(A, { roles: ["Admin"], kill: k("Ana", "x") }), p(B, { roles: ["Admin"], kill: k("Ana", "x") })], null)!;
-    expect([all.held, all.stopped]).toEqual([true, [A, B]]);
+  it("AI stopped (held): once every one is stopped, or the picked one is, whose Turn on lifts that one; else Stop AI stays", () => {
+    const rows = [p(A, { roles: ["Owner"], kill: k("Ana", "x") }), p(B, { roles: ["Owner"] })];
+    expect(killRow(rows, null)!.held).toBe(false);
+    expect(killRow(rows, B)!.held).toBe(false);
+    expect(ids(killRow(rows, A))).toMatchObject({ held: true, turnOn: { org: false, projects: [A] } });
+    expect(ids(killRow(rows.map((x) => ({ ...x, kill: s })), null))).toMatchObject({ held: true, turnOn: { org: false, projects: [A, B] } });
   });
-  it("Q4: an app Admin with All projects uses the organisation's switch, over every project, even ones they hold no role in", () => {
-    const off = { on: false, at: null, byName: null, reason: null, canChange: true };
-    expect(killRow([p(A, { running: 2 }), p(B, { roles: ["Owner"], running: 1 })], null, off))
-      .toEqual({ scope: "all", name: null, targets: [A, B], stopped: [], running: 3, held: false, every: true, org: true, canTurnOn: true });
-    const s = { at: "2026-12-18T12:52:00.000Z", byName: "Ana", reason: "x" };
-    const on = { ...off, on: true, at: s.at, byName: "Ana", reason: "x" };
-    expect(killRow([p(A, { kill: s }), p(B, { kill: s })], null, on)).toMatchObject({ org: true, held: true, stopped: [A, B], canTurnOn: true });
-    // With one project picked, the project's own switch, as before.
-    expect(killRow([p(A, { roles: ["Owner"] })], A, off)).toMatchObject({ scope: "project", org: false });
+  it("Q4: an app Admin may stop every project, even ones they hold no role in, and lifts the organisation's switch with All projects", () => {
+    const off = { on: false, canChange: true }, on = { on: true, canChange: true };
+    expect(ids(killRow([p(A), p(B, { roles: ["Owner"] })], null, off))).toMatchObject({ targets: [A, B], org: true, held: false });
+    const stopped = [p(A, { kill: s }), p(B, { kill: s })];
+    expect(ids(killRow(stopped, null, on))).toMatchObject({ held: true, turnOn: { org: true, projects: [A, B] } });
+    // Stopped one by one, the organisation's switch is off: each project's own is lifted.
+    expect(ids(killRow(stopped, null, off))).toMatchObject({ held: true, turnOn: { org: false, projects: [A, B] } });
+    expect(killRow(stopped, A, on)!.turnOn).toBeNull();
   });
   it("Q4: while the organisation's switch is on, someone who can't change it sees AI stopped and no Turn on", () => {
-    const s = { at: "2026-12-18T12:52:00.000Z", byName: "Ana", reason: "x" };
-    const on = { on: true, at: s.at, byName: "Ana", reason: "x", canChange: false };
-    expect(killRow([p(A, { roles: ["Owner"], kill: s })], A, on)).toMatchObject({ held: true, canTurnOn: false, org: false });
-    expect(killRow([p(A, { roles: ["Admin"], kill: s })], null, on)).toMatchObject({ held: true, canTurnOn: false });
+    const on = { on: true, canChange: false };
+    for (const picker of [A, null]) expect(killRow([p(A, { roles: ["Owner"], kill: s })], picker, on)).toMatchObject({ held: true, turnOn: null, org: false });
   });
   it("NOW reads Held, for everyone, while every project in the picker's scope is stopped", () => {
-    const s = { at: "2026-12-18T12:52:00.000Z", byName: "Ana", reason: "x" };
     expect(held([p(A, { kill: s }), p(B)], null)).toBe(false);
     expect(held([p(A, { kill: s }), p(B, { kill: s })], null)).toBe(true);
     expect(held([p(A, { kill: s }), p(B)], A)).toBe(true);

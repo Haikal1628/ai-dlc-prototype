@@ -2,7 +2,7 @@
  * The AI-DLC top bar (PRD 12.4 "Bar atas"), pure: which project the picker shows, the kill
  * switch banners and the role on the sidebar's name card, all from Home's project rows (one source with the badge).
  */
-export interface BarProject { id: string; name: string; roles: readonly string[]; live: boolean; kill: { at: string; byName: string | null; reason?: string } | null; running?: number }
+export interface BarProject { id: string; name: string; roles: readonly string[]; live: boolean; kill: { at: string; byName: string | null; reason?: string } | null; running?: number; parts?: readonly { name: string }[] }
 
 /** The Decision card of a run (the bell's rows and Home's cards). */
 export const decisionHref = (runId: string) => `/aidlc/requests/${encodeURIComponent(runId)}#decision`;
@@ -12,27 +12,22 @@ export const picked = (projects: readonly BarProject[], remembered: string | nul
   remembered && projects.some((p) => p.id === remembered) ? remembered : null;
 
 /**
- * The kill switch row under NOW (PRD 0.84). With All projects an app Admin (who may change the organisation's switch,
- * Q4) turns that switch over every project, and a project Admin stops every project they administer; with one project
- * picked, its Admin or Product Owner stops that one. Anyone else sees no row. `held`: every target is stopped, so the
- * row reads "AI stopped" with Turn on, which only an app Admin gets while the organisation's switch is on.
+ * The kill switch row under NOW (PRD 0.84, Q61): whoever may stop AI somewhere sees "Stop AI", and the dialog chooses
+ * where. An app Admin (who may change the organisation's switch, Q4) may stop every project, a Product Owner or Admin
+ * their own; anyone else sees no row. `held`: every one of them is stopped, or the project in the picker is, so the row
+ * reads "AI stopped". `turnOn` is what its Turn on lifts: the organisation's switch while that is on (an app Admin with
+ * All projects only), else the picked project or all of them; null shows no Turn on.
  */
 export interface OrgKill { on: boolean; canChange: boolean }
-export function killRow(projects: readonly BarProject[], selected: string | null, orgKill?: OrgKill | null) {
-  const org = !selected && !!orgKill?.canChange;
-  const one = selected ? projects.find((p) => p.id === selected) : undefined;
-  const targets = org ? projects : selected
-    ? (one && (one.roles.includes("Admin") || one.roles.includes("Owner")) ? [one] : [])
-    : projects.filter((p) => p.roles.includes("Admin"));
+export function killRow<P extends BarProject>(projects: readonly P[], selected: string | null, orgKill?: OrgKill | null) {
+  const org = !!orgKill?.canChange;
+  const targets = org ? projects : projects.filter((p) => p.roles.includes("Admin") || p.roles.includes("Owner"));
   if (!targets.length) return null;
   // While the organisation's switch is on, Home reads every project stopped.
-  const stopped = targets.filter((p) => p.kill).map((p) => p.id);
+  const picked = targets.find((p) => p.id === selected && p.kill);
   return {
-    scope: selected ? ("project" as const) : ("all" as const), name: one?.name ?? null, targets: targets.map((p) => p.id), stopped,
-    running: targets.reduce((n, p) => n + (p.running ?? 0), 0), held: org ? orgKill!.on : stopped.length === targets.length,
-    // With All projects: true when the Admin holds Admin in every project they see ("every project", else "you manage").
-    every: !selected && targets.length === projects.length,
-    org, canTurnOn: org || !orgKill?.on,
+    targets, org, held: !!picked || targets.every((p) => p.kill),
+    turnOn: orgKill?.on ? (org && !selected ? { org: true, projects: targets } : null) : { org: false, projects: picked ? [picked] : targets },
   };
 }
 

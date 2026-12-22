@@ -15,11 +15,13 @@ import { Input } from "@starterkit/ui/ui/input";
 import { Select } from "@starterkit/ui/ui/select";
 import { Textarea } from "@starterkit/ui/ui/textarea";
 import { toast } from "@starterkit/ui/ui/toast";
+import { formatTime } from "@starterkit/ui/lib/format";
 import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
 import { api, errorText } from "@/lib/client/api";
 import { useAuth } from "@/lib/client/auth-context";
 import { AIDLC_KEY } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
+import { draftFor, draftStore, dropDraft, readDrafts, writeDraft } from "./new-request-draft";
 import { readAs, steps, TITLE_MAX, titleFrom, whoDecides } from "./new-request-model";
 import { useAidlcMemberFaces, useAidlcPartMatch } from "./use-aidlc";
 
@@ -33,8 +35,9 @@ type Option = { id: string; spaceId: string; name: string; decidesOwn: boolean }
  * New request (PRD 12.4 "Request baru (modal)", decision 0.25, mockup request-baru-modal): two steps in the shared
  * dialog. 1, Tell it: the project and the request in the person's own words; the kind is never asked. 2, Check before you
  * send: the project, the request and its proposed title (editable), the kind read from the rubric with the rule that
- * decided it (read-only, design ruling until Alvien rules), the path, its steps and who decides. Closing with text asks
- * first. Attachments come once their limits are set (PRD [TBD]); no control for them until then.
+ * decided it (read-only, design ruling until Alvien rules), the path, its steps and who decides. What is written is kept
+ * as a draft in this browser on every change (PRD 0.92, new-request-draft.ts): X, Esc or a press outside only closes;
+ * Cancel asks first, and only discarding, clearing or sending deletes it. Attachments come once their limits are set (PRD [TBD]); no control for them until then.
  */
 export function NewRequestDialog({ projects, initial, initialText = "", onClose }: {
   projects: readonly Option[]; initial: string | null;
@@ -47,9 +50,21 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
   const qc = useQueryClient();
   const { user } = useAuth();
   const [step, setStep] = useState<1 | 2>(1);
-  const [project, setProject] = useState(initial ?? "");
-  const [text, setText] = useState(initialText);
-  const [title, setTitle] = useState<string | null>(null);
+  const owner = { user: user.id, start: initialText };
+  // The draft this dialog opens with, read once.
+  const [first] = useState(() => {
+    const now = Date.now();
+    return { now, draft: draftFor(readDrafts(draftStore(), owner, now), projects.map((p) => p.id), initial) };
+  });
+  const [project, setProject] = useState(first.draft?.project || (initial ?? ""));
+  const [text, setText] = useState(first.draft?.text ?? initialText);
+  const [title, setTitle] = useState<string | null>(first.draft?.title ?? null);
+  /** When the draft on screen was last changed; null when nothing was restored. */
+  const [restored, setRestored] = useState<number | null>(first.draft?.at ?? null);
+  /** False once the browser refused to keep the draft: closing then asks first. */
+  const [kept, setKept] = useState(true);
+  /** The project the kept draft is filed under. */
+  const slot = useRef(first.draft?.project ?? initial ?? "");
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +91,32 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
   const projectError = tried && !chosen ? t("req.pickProject") : null;
   const titleError = step === 2 && !shownTitle.trim() ? t("req.titleEmpty") : null;
 
-  const close = () => { if (busy) return; if (trimmed && trimmed !== initialText.trim()) setAsking(true); else onClose(); };
+  const written = (x: { text: string; title: string | null }) => !!x.text.trim() && (x.text.trim() !== initialText.trim() || x.title !== null);
+  /** Shows a change and keeps it in the browser; a dialog without words of its own keeps no draft. */
+  function change(next: { project?: string; text?: string; title?: string | null }) {
+    const d = { project, text, title, ...next }, store = draftStore();
+    setProject(d.project); setText(d.text); setTitle(d.title);
+    const has = written(d);
+    const ok = has && writeDraft(store, owner, { ...d, opened: initial ?? "", at: Date.now() });
+    if (!has || (ok && slot.current !== d.project)) dropDraft(store, owner, slot.current);
+    slot.current = d.project;
+    if (!has) setRestored(null);
+    setKept(ok || !has);
+  }
+  /** Another project shows its own draft when it has one (this one stays kept under its project); else the text moves along. */
+  function pickProject(id: string) {
+    const own = readDrafts(draftStore(), owner, Date.now()).find((d) => d.project === id);
+    if (!own) { change({ project: id }); return; }
+    setProject(id); setText(own.text); setTitle(own.title); setRestored(own.at); setKept(true);
+    slot.current = id;
+  }
+  function clear() {
+    change({ text: initialText, title: null });
+    setRestored(null);
+    textRef.current?.focus();
+  }
+  const cancel = () => { if (busy) return; if (written({ text, title })) setAsking(true); else onClose(); };
+  const close = () => { if (kept) { if (!busy) onClose(); } else cancel(); };
   const next = () => {
     setTried(true);
     if (!chosen) { projectRef.current?.focus(); return; }
@@ -94,6 +134,7 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
       const run = await api<AidlcRunDetailDto>(`/api/spaces/${encodeURIComponent(chosen.spaceId)}/aidlc/runs`, {
         method: "POST", body: JSON.stringify({ title: shownTitle.trim(), text: trimmed }),
       });
+      dropDraft(draftStore(), owner, slot.current);
       await qc.invalidateQueries({ queryKey: AIDLC_KEY });
       toast.success(t("req.sent", { n: run.number, name: chosen.name }));
       onClose();
@@ -117,8 +158,14 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
             <DialogBody className="grid gap-4">
               {step === 1 ? (
                 <>
+                  {restored !== null && (
+                    <p data-slot="draft-restored" role="status" className="m-0 flex flex-wrap items-center gap-x-2 text-body-sm text-fg-2">
+                      {t("req.draftRestored", { time: t.date(restored) === t.date(first.now) ? formatTime(restored) : t.dateTime(restored) })}
+                      <Button type="button" variant="link" size="sm" className="px-0" onClick={clear}>{t("req.draftClear")}</Button>
+                    </p>
+                  )}
                   <Field id={`${id}-project`} label={t("req.project")} required error={projectError}>
-                    <Select ref={projectRef} id={`${id}-project`} value={project} onChange={(e) => setProject(e.target.value)} className="w-64">
+                    <Select ref={projectRef} id={`${id}-project`} value={project} onChange={(e) => pickProject(e.target.value)} className="w-64">
                       <option value="" disabled>{t("req.pickProjectOption")}</option>
                       {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </Select>
@@ -129,7 +176,7 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
                     <InfoTip label={t("req.ask")}>{t("req.askHelp")}</InfoTip>
                   </div>
                   <Field id={`${id}-text`} label={t("req.textLabel")} required error={textError} note={t("req.textNote", { min: TEXT_MIN })}>
-                    <Textarea ref={textRef} id={`${id}-text`} rows={7} limit={TEXT_MAX} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("req.placeholder")} />
+                    <Textarea ref={textRef} id={`${id}-text`} rows={7} limit={TEXT_MAX} value={text} onChange={(e) => change({ text: e.target.value })} placeholder={t("req.placeholder")} />
                   </Field>
                 </>
               ) : (
@@ -150,7 +197,7 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
                     <div className={ROW}>
                       <dt className="text-body-sm text-fg-3"><label htmlFor={`${id}-title`}>{t("req.titleLabel")}</label></dt>
                       <dd className="col-span-2 grid gap-1">
-                        <Input id={`${id}-title`} value={shownTitle} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} aria-invalid={!!titleError || undefined}
+                        <Input id={`${id}-title`} value={shownTitle} maxLength={TITLE_MAX} onChange={(e) => change({ title: e.target.value })} aria-invalid={!!titleError || undefined}
                           aria-describedby={`${id}-title-note`} />
                         <span id={`${id}-title-note`} className={titleError ? "text-body-sm text-down-ink" : "text-caption text-fg-3"}>{titleError ?? t("req.titleNote")}</span>
                       </dd>
@@ -196,19 +243,22 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
             </DialogBody>
             <DialogFooter className="shrink-0 sm:justify-between">
               {step === 1
-                ? <span className="self-center text-caption text-fg-3">{t("req.escNote")}</span>
+                ? <span className="self-center text-caption text-fg-3">{t(kept ? "req.escNote" : "req.escNoteAsk")}</span>
                 : <Button type="button" variant="ghost" disabled={busy} onClick={() => back()}><Icon icon={ChevronLeftIcon} className="size-4" />{t("req.back")}</Button>}
-              {step === 1
-                ? <Button type="submit">{t("req.continue")}</Button>
-                : <Button type="submit" variant="create-solid" pending={busy}>{t("req.send")}</Button>}
+              <div className="flex items-center justify-end gap-2">
+                <Button type="button" variant="ghost" disabled={busy} onClick={cancel}>{t("dialog.cancel")}</Button>
+                {step === 1
+                  ? <Button type="submit">{t("req.continue")}</Button>
+                  : <Button type="submit" variant="create-solid" pending={busy}>{t("req.send")}</Button>}
+              </div>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
       {asking && (
-        <LazyConfirmActionDialog {...dialogWords(t)} open onOpenChange={(o) => { if (!o) setAsking(false); }} auditFields={false} reasons={[]} destructive
+        <LazyConfirmActionDialog {...dialogWords(t)} cancelLabel={t("req.keepEditing")} open onOpenChange={(o) => { if (!o) setAsking(false); }} auditFields={false} reasons={[]} destructive
           title={t("req.discardTitle")} description={t("req.discardBody")} impact={[t("req.discardImpact")]} actionLabel={t("req.discardAction")}
-          onConfirm={async () => onClose()} />
+          onConfirm={async () => { dropDraft(draftStore(), owner, slot.current); onClose(); }} />
       )}
     </>
   );
