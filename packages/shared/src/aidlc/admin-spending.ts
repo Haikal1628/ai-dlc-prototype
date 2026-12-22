@@ -1,6 +1,7 @@
 import { cents, jakartaDayStart } from "./caps";
 import { requestStatus } from "./lists";
 import type { RunState } from "./run";
+import type { Stage } from "./stages";
 
 /**
  * Insights / Spending (Q10, PRD "Area admin"): what runs cost and when, from each run's log (the costs `spentSince` and
@@ -10,15 +11,20 @@ import type { RunState } from "./run";
 /** What happened to a request, in the plain words of the "Cost per request" table. */
 export const SPEND_OUTCOMES = ["added", "running", "waiting", "paused", "rejected", "stopped"] as const;
 export type SpendOutcome = (typeof SPEND_OUTCOMES)[number];
+/**
+ * The stages a run rests at once its change was merged: `merged` (a project without deploy settings), `live`, and
+ * `rolledBack` (the release was taken out of production, the merge stands). Results counts all three as merged.
+ */
+export const ADDED_STAGES: readonly Stage[] = ["merged", "live", "rolledBack"];
 /** Outcomes whose money went on work that didn't make it (the card "Spent on work that didn't make it"). */
 export const WASTED_OUTCOMES: readonly SpendOutcome[] = ["rejected", "stopped"];
 
 /**
  * A request's outcome from its stage and source. A recorded run (an imported log, read-only) is finished whatever its log
- * shows: added when it reached the merge, otherwise stopped.
+ * shows: added when it rests past the merge, otherwise stopped.
  */
 export function spendOutcome(stage: string, source: string): SpendOutcome {
-  if (stage === "merged") return "added";
+  if ((ADDED_STAGES as readonly string[]).includes(stage)) return "added";
   if (stage === "rejected") return "rejected";
   if (source === "recorded" || stage === "killed") return "stopped";
   const s = requestStatus(stage, source);

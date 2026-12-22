@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { KIND_SOURCES, RESULTS_RANGE_DAYS, RESULTS_RUN_CAP, type ResultsKind } from "@starterkit/shared/aidlc/admin-results";
-import { costBetween, lostBetween, spendOutcome, spendPerDay, triesOf, WASTED_OUTCOMES, type SpendOutcome } from "@starterkit/shared/aidlc/admin-spending";
+import { ADDED_STAGES, costBetween, lostBetween, spendOutcome, spendPerDay, triesOf, WASTED_OUTCOMES, type SpendOutcome } from "@starterkit/shared/aidlc/admin-spending";
 import { capsOf, cents, dayLimitUsd, jakartaDayStart } from "@starterkit/shared/aidlc/caps";
 import { STATUS_STAGES } from "@starterkit/shared/aidlc/lists";
 import { computeMetrics } from "@starterkit/shared/aidlc/metrics";
@@ -78,12 +78,12 @@ export async function adminSpending(ctx: Ctx, q: AdminSpendingQuery, now = Date.
 }
 
 const ALL_STATUS_STAGES = Object.values(STATUS_STAGES).flat();
-/** The rows of one outcome, as `spendOutcome` reads it (a recorded run is finished: added once merged, else stopped). */
+/** The rows of one outcome, as `spendOutcome` reads it (a recorded run is finished: added once past the merge, else stopped). */
 function outcomeWhere(o: SpendOutcome): SQL | undefined {
   switch (o) {
-    case "added": return eq(r.stage, "merged");
+    case "added": return inArray(r.stage, [...ADDED_STAGES]);
     case "rejected": return eq(r.stage, "rejected");
-    case "stopped": return and(notInArray(r.stage, ["merged", "rejected"]), or(eq(r.source, "recorded"), notInArray(r.stage, ALL_STATUS_STAGES)));
+    case "stopped": return and(notInArray(r.stage, [...ADDED_STAGES, "rejected"]), or(eq(r.source, "recorded"), notInArray(r.stage, ALL_STATUS_STAGES)));
     case "paused": return and(ne(r.source, "recorded"), inArray(r.stage, [...STATUS_STAGES.parked]));
     default: return and(ne(r.source, "recorded"), inArray(r.stage, [...STATUS_STAGES[o]]));
   }

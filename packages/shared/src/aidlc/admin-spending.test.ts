@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { costBetween, lostBetween, spendOutcome, spendPerDay, triesOf } from "./admin-spending";
+import { ADDED_STAGES, costBetween, lostBetween, spendOutcome, spendPerDay, triesOf } from "./admin-spending";
 import { jakartaDayStart } from "./caps";
 
 const DAY = 86_400_000;
@@ -18,6 +18,16 @@ describe("spendOutcome", () => {
     expect(spendOutcome("merged", "recorded")).toBe("added");
     expect(spendOutcome("building", "recorded")).toBe("stopped");
   });
+  it("a request past the merge was added: live, and rolled back after it (Results counts both as merged)", () => {
+    for (const s of ["live", "rolledBack"]) expect(spendOutcome(s, "live")).toBe("added");
+    expect(spendOutcome("staging", "live")).toBe("running");
+    expect(spendOutcome("g3", "live")).toBe("waiting");
+    expect(spendOutcome("releasing", "live")).toBe("running");
+  });
+});
+
+describe("ADDED_STAGES", () => {
+  it("are the stages a run rests at after its merge", () => expect([...ADDED_STAGES]).toEqual(["merged", "live", "rolledBack"]));
 });
 
 describe("triesOf", () => {

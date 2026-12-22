@@ -126,10 +126,12 @@ describe("Cost per request", () => {
   });
   it("each outcome filter picks exactly the rows whose outcome it names", async () => {
     const t = today();
-    const stages = ["merged", "building", "g1", "parked", "rejected", "killed"];
+    const stages = ["merged", "building", "g1", "parked", "rejected", "killed", "staging", "g3", "releasing", "live", "rolledBack"];
     for (const [k, stage] of stages.entries()) await run({ projectId: shop, number: k + 1, stage, costs: [[t + 1, 0.1]] });
-    await run({ projectId: shop, number: 7, stage: "building", source: "recorded", costs: [[t + 1, 0.1]] });
+    await run({ projectId: shop, number: 99, stage: "building", source: "recorded", costs: [[t + 1, 0.1]] });
     const all = (await (await call("GET", `${LIST}?pageSize=25`, { token: admin })).json()) as AdminSpendRequestPage;
+    // Past the merge is added, whether the release went live or was rolled back (Results counts both as merged).
+    expect(all.items.filter((x) => x.outcome === "added").map((x) => x.number).sort((a, b) => a - b)).toEqual([1, 10, 11]);
     for (const o of ["added", "running", "waiting", "paused", "rejected", "stopped"]) {
       const page = (await (await call("GET", `${LIST}?pageSize=25&outcome=${o}`, { token: admin })).json()) as AdminSpendRequestPage;
       expect(page.items.map((x) => x.number).sort(), o).toEqual(all.items.filter((x) => x.outcome === o).map((x) => x.number).sort());
