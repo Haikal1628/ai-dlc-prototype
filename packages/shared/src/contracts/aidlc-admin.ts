@@ -156,3 +156,21 @@ export const AdminDecisionDetailDto = AdminDecisionDto.extend({
   around: z.array(z.object({ seq: z.int(), at: z.string(), title: z.string(), person: z.boolean(), current: z.boolean() })),
 });
 export type AdminDecisionDetailDto = z.infer<typeof AdminDecisionDetailDto>;
+
+/** Settings / Kill switch (Q12, PRD "Area admin"): every time the organisation's switch was turned on or off, newest first. */
+export const AdminKillHistoryQuery = ListQuery.extend({ sort: sortParam(["at"]) });
+export type AdminKillHistoryQuery = z.infer<typeof AdminKillHistoryQuery>;
+export const AdminKillHistoryDto = z.object({
+  id: z.uuid(), at: z.string(),
+  /** true: AI was stopped in every project; false: it was turned back on. */
+  on: z.boolean(),
+  /** The Admin who pressed it, as the activity log keeps the name. */
+  byName: z.string(),
+  /** The words they gave; empty when none were kept. */
+  reason: z.string(),
+});
+export type AdminKillHistoryDto = z.infer<typeof AdminKillHistoryDto>;
+export const AdminKillHistoryPage = z.object({
+  items: z.array(AdminKillHistoryDto), total: z.int(), page: z.int(), pageSize: z.int(), totalCapped: z.boolean().optional(),
+});
+export type AdminKillHistoryPage = z.infer<typeof AdminKillHistoryPage>;
