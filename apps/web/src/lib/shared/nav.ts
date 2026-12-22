@@ -34,6 +34,11 @@ export type NavItem = {
   space?: SpacePage; actions?: readonly NavAction[]; showcase?: true; starter?: true;
   /** Other pages that belong to this item (a tab of it with its own address): active, crumb and permission as its own. */
   also?: readonly string[];
+  /**
+   * Pages where only the sidebar shows this item as current: another item owns them (crumb, permission), but a viewer who
+   * sees this item and not that one reaches them from here (Audit's App activity tab, Q11).
+   */
+  litOn?: readonly string[];
 };
 /** A palette action: a verb + object label and the page it opens (architecture.test.ts: a real page guarded by pagePerm). */
 export type NavAction = { href: string; label: string };
@@ -62,7 +67,7 @@ export const NAV: readonly NavItem[] = [
   { href: "/aidlc/admin/metrics", label: "Insights", keywords: ["Results", "Metrics", "Spending", "Costs"], icon: "insights", shortcut: "G I", group: "access", perm: APP_ADMIN_PAGE, also: ["/aidlc/admin/costs"] },
   // Audit (Q11): Run decisions, for the app's Admins. Its App activity tab is the activity log, which keeps its own page
   // and permission (audit.view).
-  { href: "/aidlc/admin/audit", label: "Audit", keywords: ["Run decisions", "Who decided"], icon: "activity", shortcut: "G T", group: "access", perm: APP_ADMIN_PAGE },
+  { href: "/aidlc/admin/audit", label: "Audit", keywords: ["Run decisions", "Who decided"], icon: "activity", shortcut: "G T", group: "access", perm: APP_ADMIN_PAGE, litOn: ["/audit/activity"] },
   { href: "/users", label: "Users", icon: "users", shortcut: "G U", group: "access", perm: "user.view", actions: [{ href: "/users/new", label: "Create user" }] },
   { href: "/roles", label: "Roles", icon: "roles", shortcut: "G R", group: "access", perm: "role.view" },
   { href: "/permissions", label: "Permissions", icon: "permissions", shortcut: "G P", group: "access", perm: "permission.view", starter: true },
@@ -227,6 +232,9 @@ export function activeChild(item: NavItem, pathname: string, sp: URLSearchParams
 
 const clean = (pathname: string) => (pathname.split(/[?#]/)[0] ?? "/").replace(/\/+$/, "") || "/";
 /** The nav page a path belongs to (longest href wins, so /audit/auth is not /audit). */
+/** Current in the sidebar: its own pages, or a page it is lit on. */
+export const sidebarCurrent = (pathname: string, n: NavItem): boolean => onItem(pathname, n) || !!n.litOn?.some((h) => isActive(pathname, h));
+
 const navItemOf = (p: string) => [...NAV].sort((a, b) => b.href.length - a.href.length).find((n) => onItem(p, n));
 
 /**

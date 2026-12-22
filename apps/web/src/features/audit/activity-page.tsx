@@ -9,6 +9,7 @@ import { validActivityExactFilters } from "@starterkit/shared/audit-investigatio
 import type { ActivityDto } from "@starterkit/shared/contracts/audit";
 import { ACTIONS, ACTIVITY, type ActivityFilters, type TableDef } from "@/lib/shared/queries";
 import { writeTableFromSearch } from "@/lib/shared/raw-table-state";
+import { AuditTabs } from "@/components/shell/audit-tabs";
 import { AuditTable, timeCell } from "./audit-table";
 import { useActivityEntry } from "./use-activity-entry";
 import { ActivityEntryLoader } from "./activity-entry-loader";
@@ -37,6 +38,7 @@ export function ActivityPage() {
   return (<ActivityEntryLoader entry={entry}>{(entryNotice, pendingEntry) =>
     <AuditTable<ActivityDto, ActivityFilters> title="Activity log" noun="activity entries" icon={LogIcon} table={ACTIVITY_TABLE}
       description="Who changed what across the application, with the recorded details."
+      tabs={<AuditTabs current="activity" words={{ label: "Audit pages", decisions: "Run decisions", activity: "App activity" }} />}
       columns={COLUMNS} rowLabel={(r) => `${actionLabel(r.action)}, ${r.target.label}`}
       emptyHint="Entries appear here when someone makes a recorded change in the application."
       filterFields={[{ key: "action", label: "Action", multiple: true, format: actionLabel }]}

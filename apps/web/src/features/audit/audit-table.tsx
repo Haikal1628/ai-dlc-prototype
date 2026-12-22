@@ -38,9 +38,11 @@ export type AuditDetail = { title: string; summary?: string; changes?: { action:
  * `table` is a lib/shared/queries constant (ACTIVITY, AUTH_LOG): its filters include the shared audit filters.
  */
 export function AuditTable<T extends { id: string; at: string }, F extends AuditFilters>({
-  title, description, noun, icon, table, columns, rowLabel, filters, filterFields, legend, emptyHint, detail, onEntry, entryNotice, pendingEntry, exactFilters,
+  title, description, tabs, noun, icon, table, columns, rowLabel, filters, filterFields, legend, emptyHint, detail, onEntry, entryNotice, pendingEntry, exactFilters,
 }: {
   title: string; description: string;
+  /** Tabs under the header, to the page's sibling pages (Audit: Run decisions | App activity). */
+  tabs?: ReactNode;
   /** Plural, lower case: "activity entries". */
   noun: string;
   icon: IconData;
@@ -95,6 +97,7 @@ export function AuditTable<T extends { id: string; at: string }, F extends Audit
   return (
     <div className="grid gap-section">
       <PageHeader title={title} description={description} />
+      {tabs}
       <FilterSurface>
       {entryNotice}
       {t.staleError && <Notice tone="warn" live>Couldn&apos;t refresh the {noun}; showing the ones loaded before. {errorText(t.staleError)}</Notice>}

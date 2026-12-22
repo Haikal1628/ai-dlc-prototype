@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { AUDIT_GATES, type AuditGate, DECISION_DAYS, DECISION_OUTCOMES, type DecisionOutcome, type DecisionSeries, DECISION_WEEKS, type DecisionWeeks, seriesOf } from "@starterkit/shared/aidlc/admin-decisions";
@@ -15,9 +14,9 @@ import { Icon, type IconData } from "@starterkit/ui/ui/icon";
 import { ArrowRightIcon, ColumnChartIcon, CommentIcon, LogIcon, RankedListIcon, RefreshIcon, SuccessIcon, SuggestedIcon, TimeIcon } from "@starterkit/ui/ui/icons";
 import { LoadingShape, type Section } from "@/components/route-skeleton";
 import { SavedViewsMenu } from "@/components/saved-views-menu";
+import { AuditTabs } from "@/components/shell/audit-tabs";
 import { PageHeader } from "@/components/shell/page-header";
 import { errorText } from "@/lib/client/api";
-import { useAuth } from "@/lib/client/auth-context";
 import { useTableQuery } from "@/lib/client/use-table-query";
 import { ADMIN_DECISIONS, type AdminDecisionFilters, decisionWeeks } from "@/lib/shared/queries";
 import { panelCount } from "../components/count";
@@ -43,21 +42,6 @@ const SERIES_DOT: Record<DecisionSeries, string> = { planApproval: "bg-chart-1",
 const runHref = (id: string) => `/aidlc/requests/${encodeURIComponent(id)}`;
 /** The open decision lives in the URL (`?decision=<id>`), so a link opens the same panel. */
 const DECISION_PARAM = "decision";
-
-/** The Audit tabs: Run decisions here, App activity the activity log. */
-function AuditTabs() {
-  const t = useT();
-  // The activity log has a permission of its own; without it there is no second tab.
-  const { can } = useAuth();
-  if (!can("audit.view")) return null;
-  const tab = "-mb-px border-b-2 pb-2 text-body";
-  return (
-    <nav aria-label={t("admin.audit.tabs")} className="flex gap-6 border-b border-line">
-      <Link href="/aidlc/admin/audit" aria-current="page" className={`${tab} border-fg font-medium text-fg`}>{t("admin.audit.tab.decisions")}</Link>
-      <Link href="/audit/activity" className={`${tab} border-transparent text-fg-2 hover:text-fg`}>{t("admin.audit.tab.activity")}</Link>
-    </nav>
-  );
-}
 
 /** "All decisions" (Q11): when, the request, the kind, what it did, who, their words and whether it followed the AI. */
 function decisionColumns(t: T, open: (r: AdminDecisionDto) => void, live: (r: AdminDecisionDto) => string | null): Column<AdminDecisionDto>[] {
@@ -217,7 +201,7 @@ export function AdminAuditScreen() {
       {q.error && <StaleNotice q={q} />}
       <div className="grid gap-4">
         <p className="m-0 text-body text-fg-2">{t("admin.audit.lead")}</p>
-        <AuditTabs />
+        <AuditTabs current="decisions" words={{ label: t("admin.audit.tabs"), decisions: t("admin.audit.tab.decisions"), activity: t("admin.audit.tab.activity") }} />
       </div>
       <StatTiles className="lg:grid-cols-4 lg:grid-flow-row">
         {auditCards(t, d).map((c) => (

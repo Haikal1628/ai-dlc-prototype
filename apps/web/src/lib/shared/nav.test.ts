@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionsFor, activeChild, crumbs, sidebarSections, wordedCrumbs, wordedSections, isActive, isShowcasePath, isStarterPath, isSubPage, listedChildren, NAV, navFor, onItem, pagePerm, spaceEntry, type NavItem } from "./nav";
+import { actionsFor, activeChild, crumbs, sidebarSections, wordedCrumbs, wordedSections, isActive, isShowcasePath, isStarterPath, isSubPage, listedChildren, NAV, navFor, onItem, pagePerm, sidebarCurrent, spaceEntry, type NavItem } from "./nav";
 import { DEFAULT_PREFS, viewHref } from "./prefs";
 import { PERMISSIONS } from "@starterkit/shared/permissions";
 import { APP_ADMIN_PAGE, type NavPerm } from "./nav";
@@ -77,6 +77,11 @@ describe("the starter modules (STARTER_MODULES): this product hides them", () =>
     const named = (perms: Parameters<typeof navFor>[0]) => navFor(perms, false, true, true, true, false).flatMap((s) => s.items).filter((i) => i.label === "Audit").map((i) => i.href);
     expect(named(EVERYTHING)).toEqual(["/aidlc/admin/audit"]);
     expect(named(new Set(["audit.view"]))).toEqual(["/audit/activity"]);
+    // Its App activity tab keeps Audit current in the sidebar, while the activity log keeps its own crumb and permission.
+    const auditItem = NAV.find((n) => n.href === "/aidlc/admin/audit")!;
+    expect(sidebarCurrent("/audit/activity", auditItem)).toBe(true);
+    expect(sidebarCurrent("/audit/auth", auditItem)).toBe(false);
+    expect(pagePerm("/audit/activity")).toBe("audit.view");
     expect(side(new Set())).toEqual([["Work", ["Home", "Decisions", "Requests", "Projects", "Help"]]]);
     // On, the starter kit's own sidebar stays as it is.
     const all = navFor(new Set(PERMISSIONS), false, true, true, true, true);
