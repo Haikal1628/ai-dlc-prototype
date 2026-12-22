@@ -27,8 +27,8 @@ const isAgent = (w: OfficeWho): w is Agent => w !== "owner" && w !== "approver";
 const DOT: Record<OfficeDoing, string> = { work: "bg-progress-mark", wait: "bg-degraded-mark", idle: "bg-unknown-mark" };
 /** The speaker's dot in the bubble: an agent's role colour, a person neutral (as the still picture's figures). */
 const ROLE_DOT: Record<OfficeWho, string> = {
-  owner: "bg-fg-3", approver: "bg-fg-3", ba: "bg-role-ba", planner: "bg-role-sa", architect: "bg-role-arch", designer: "bg-role-ux",
-  testauto: "bg-role-ta", builder: "bg-role-se", security: "bg-role-sec", qa: "bg-role-qa",
+  owner: "bg-fg-3", approver: "bg-fg-3", planner: "bg-role-sa", architect: "bg-role-arch", designer: "bg-role-ux",
+  builder: "bg-role-se", security: "bg-role-sec", qa: "bg-role-qa",
 };
 
 function webgl(): boolean {
@@ -48,7 +48,7 @@ function webgl(): boolean {
  * click on the Owner walking in follows them to the table, with Skip. Esc or "Back to top view" returns. Pointing at
  * someone or a desk, or focusing them in the roster, shows the hover card: role, status, run (`officeCard`).
  */
-export default function OfficeView({ scene, narration, said = {}, status = {}, run = "", title = "", project = "", cost = { spentUsd: 0, capUsd: 0 }, onSeeWork, onOpenDecision, onClose, extra }: {
+export default function OfficeView({ scene, narration, said = {}, status = {}, run = "", title = "", project = "", cost = { spentUsd: 0 }, onSeeWork, onOpenDecision, onClose, extra }: {
   scene: OfficeScene; narration: string; said?: Said;
   /** Before the desk buttons: the sidebar's entry shows the run on screen and "Next run" there (PRD 0.93). */
   extra?: ReactNode;
@@ -56,8 +56,8 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, r
   status?: Partial<Record<OfficeWho, string>>;
   /** The run in a few words ("#3 Add a due date"). */
   run?: string;
-  /** The request's title, its project and its cost against the run's cap, for the wall screen (§12.12.7a). */
-  title?: string; project?: string; cost?: { spentUsd: number; capUsd: number };
+  /** The request's title, its project and what it has cost (no cap, PRD 1.27), for the wall screen (§12.12.7a). */
+  title?: string; project?: string; cost?: { spentUsd: number };
   onSeeWork?: (who: OfficeWho) => void; onOpenDecision?: (who: OfficeWho) => void; onClose: () => void;
 }) {
   const t = useT();

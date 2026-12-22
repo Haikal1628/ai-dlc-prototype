@@ -5,7 +5,7 @@ import { type RefObject, useEffect, useRef } from "react";
 import { Bar, BarChart as RBarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, useActiveTooltipDataPoints, useIsTooltipActive, XAxis, YAxis } from "recharts";
 import { ColumnChartIcon } from "../ui/icons";
 import { barDelay } from "../motion/tokens";
-import { barPath, barRadius, barWidth, maxIndex, thresholdRows } from "../lib/chart-layout";
+import { barPath, barRadius, barWidth, maxIndex } from "../lib/chart-layout";
 import { niceTicks, tickLabel, yTickWidth } from "../lib/chart-scale";
 import { ellipsize, foldBarSeries, stackTopKey } from "../lib/series";
 import { EmptyState } from "../ds/states";
@@ -23,15 +23,12 @@ type Props = {
    * Every bar carries the 45° stripe texture (spec §6.3). `striped` = secondary / partial series: the same hue's soft
    * tint (35 %), still striped.
    * `tone: "down"` = a failure count: Down mark colour instead of a palette slot; `tone: "neutral"` = a count that is
-   * neither success nor failure (still waiting): the neutral mark; `tone: "degraded"` = a value past a warning line
-   * (spend past its limit): the Degraded mark.
+   * neither success nor failure (still waiting): the neutral mark.
    */
   label: string; categories: string[]; series: { label: string; values: (number | null)[]; slot?: number; striped?: boolean; tone?: SeriesTone }[];
   stacked?: boolean; format: (v: number) => string; height?: number;
   /** The page shows ChartLegend in the Panel header instead (spec §6.1). */
   hideLegend?: boolean;
-  /** Horizontal thresholds in Degraded/Down marks with a right-aligned caption ("$10 limit"), as TimeSeriesChart's. */
-  thresholds?: { value: number; label: string; tone: "degraded" | "down" }[];
 };
 type ShapeProps = { x?: number; y?: number; width?: number; height?: number; index?: number; payload?: Row; stackedBarStart?: number; background?: { y?: number | null; height?: number | null } };
 
@@ -59,7 +56,7 @@ function ActiveBand({ host }: { host: RefObject<HTMLDivElement | null> }) {
  * only the top segment and keep a 2 px gap between segments; grouped bars 2 px apart. Hovered band stays, the rest
  * drop to 40 %. Direct label on the max bar only. Mount: grow from the baseline, 12 ms stagger (cap 200 ms).
  */
-export function BarChart({ label, categories, series, stacked, format, height = CHART_HEIGHT.standard, hideLegend, thresholds = [] }: Props) {
+export function BarChart({ label, categories, series, stacked, format, height = CHART_HEIGHT.standard, hideLegend }: Props) {
   const id = useChartId();
   const host = useRef<HTMLDivElement>(null);
   const plot = useSettled(host);
@@ -74,7 +71,7 @@ export function BarChart({ label, categories, series, stacked, format, height = 
   const totals = rows.map((r) => s.reduce((a, x) => (stacked ? a + (val(r, x.key) ?? 0) : Math.max(a, val(r, x.key) ?? 0)), 0));
   if (categories.length === 0) return <EmptyState icon={ColumnChartIcon} title="No data in this time range" description="Data appears here when there's activity. Try a longer time range." />;
   const keys = s.map((x) => x.key);
-  const ticks = niceTicks(Math.max(0, ...totals, ...thresholds.map((t) => t.value)));
+  const ticks = niceTicks(Math.max(0, ...totals));
   const top = ticks[ticks.length - 1]!;
   const yWidth = yTickWidth(ticks.map(tickLabel), TICK_GAP);
   // Direct label: the tallest bar (stack total, or the largest single bar when grouped).
@@ -112,7 +109,7 @@ export function BarChart({ label, categories, series, stacked, format, height = 
     <ChartFrame
       label={label}
       legend={hideLegend ? undefined : s.map((x) => ({ label: x.label, color: x.fill, striped: x.striped }))}
-      table={{ columns: ["Category", ...s.map((x) => x.label)], rows: rows.map((r, i) => [categories[i]!, ...s.map((x) => { const v = val(r, x.key); return v == null ? "–" : format(v); })]), notes: thresholdRows(thresholds, format) }}
+      table={{ columns: ["Category", ...s.map((x) => x.label)], rows: rows.map((r, i) => [categories[i]!, ...s.map((x) => { const v = val(r, x.key); return v == null ? "–" : format(v); })]) }}
     >
       <ChartDefs id={id} />
       <div ref={plot} style={{ height }} className="chart-bars min-w-0">
@@ -122,10 +119,6 @@ export function BarChart({ label, categories, series, stacked, format, height = 
             <XAxis dataKey="c" height={X_AXIS_HEIGHT} tick={AXIS_TICK} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={16} tickFormatter={(v: string) => ellipsize(String(v), 16)} />
             <YAxis ticks={ticks} domain={[0, top]} tickFormatter={tickLabel} tick={AXIS_TICK} tickLine={false} axisLine={false} tickSize={0} tickMargin={TICK_GAP} width={yWidth} />
             <ReferenceLine y={0} stroke={BASELINE} strokeWidth={1} />
-            {thresholds.map((t) => (
-              <ReferenceLine key={`${t.label}-${t.value}`} y={t.value} stroke={`var(--${t.tone}-mark)`} strokeWidth={1.5} strokeDasharray={DASH}
-                label={{ value: t.label, position: "insideTopRight", fill: `var(--${t.tone}-ink)`, fontSize: 11 }} />
-            ))}
             <ActiveBand host={host} />
             <Tooltip
               cursor={false}

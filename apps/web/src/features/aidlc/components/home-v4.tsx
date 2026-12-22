@@ -128,7 +128,7 @@ export function RunsCard({ h, now }: { h: Home; now: number }) {
             <div className="flex items-center justify-between gap-3 py-2.5"><dt className="text-body-sm text-fg-2">{t("home4.typical")}</dt><dd className="m-0 text-body-sm font-semibold text-fg tabular">{r.typicalMs === null ? t("home4.typicalNone") : durText(t, r.typicalMs)}</dd></div>
             {r.spentUsd !== null && (
               <div className="flex items-center justify-between gap-3 py-2.5"><dt className="text-body-sm text-fg-2">{t("home4.spent")}</dt>
-                <dd className="m-0 text-body-sm font-semibold text-fg tabular">{usdText(r.spentUsd)} {r.capUsd !== null && <span className="font-normal text-fg-3">{t("home4.spentOf", { cap: usdText(r.capUsd) })}</span>}</dd></div>
+                <dd className="m-0 text-body-sm font-semibold text-fg tabular">{usdText(r.spentUsd)}</dd></div>
             )}
           </dl>
         </div>

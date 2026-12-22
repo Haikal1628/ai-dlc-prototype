@@ -28,7 +28,7 @@ export const aidlcProjects = pgTable(
     slaHours: integer("sla_hours").notNull().default(24),
     /** Live runs call Claude Code; off by default, turned on only with the owner's OK per environment. */
     live: boolean("live").notNull().default(false),
-    /** Spend caps in cents (DEC-066), checked before every agent call; null = the default (`aidlc/caps.ts`). */
+    /** Old spend caps in cents (DEC-066): nothing sets or enforces them since PRD 1.27; Insights / Spending still reads them. */
     runCapCents: integer("run_cap_cents"),
     dayCapCents: integer("day_cap_cents"),
     /** Triage settings of the project (PRD 12.4 Settings); null = the org policy (`POLICY`, `DEFAULT_HIGH_RISK_PATHS`). */
@@ -231,7 +231,7 @@ export const aidlcArtifacts = pgTable(
  */
 /**
  * The organisation's AI-DLC settings: one row (id true), global (no space). Today only its kill switch (Q4, decision 30):
- * set, no run starts and no agent step runs in any project. No row = off.
+ * set, no agent step runs in any project (a new request waits until it is off). No row = off.
  */
 export const aidlcOrg = pgTable(
   "aidlc_org",
@@ -296,5 +296,40 @@ export const aidlcDelegations = pgTable(
     unique().on(t.awayId, t.role),
     // Q17: a project's two roles; the old five were mapped in drizzle/0045_aidlc_three_roles.sql.
     check("aidlc_delegations_role", sql`${t.role} in ('Owner', 'Member')`),
+  ],
+);
+
+/**
+ * The organisation's ground rules (Q12, Q35, PRD "Area admin"): one row per saved version, append-only, newest = the
+ * highest `version`. A new run is created under the newest and keeps it to its end (`policyVersion` "org-<version>"),
+ * so a change applies to new requests only (mockup ground-rules-results). No row = the built-in `POLICY`. A project's own
+ * settings win over these (PRD 12.4); `extraAreas` adds careful areas to the repository's list, never replaces it, and
+ * `agentsOff` turns a conditional agent off in every project (the project's `agent_roles` decides the rest).
+ */
+export const aidlcPolicy = pgTable(
+  "aidlc_policy",
+  {
+    version: integer("version").primaryKey(),
+    ci: integer("ci").notNull(),
+    rework: integer("rework").notNull(),
+    replan: integer("replan").notNull(),
+    lightMaxFiles: integer("light_max_files").notNull(),
+    lightMaxLines: integer("light_max_lines").notNull(),
+    /** The gate deadline a new project starts with (each project keeps its own `sla_hours`). */
+    slaHours: integer("sla_hours").notNull(),
+    extraAreas: jsonb("extra_areas").$type<{ name: string; paths: string[] }[]>().notNull().default(sql`'[]'::jsonb`),
+    agentsOff: text("agents_off").array().notNull().default(sql`'{}'::text[]`),
+    createdAt: time("created_at").notNull().defaultNow(),
+    createdBy: uuid("created_by"),
+  },
+  (t) => [
+    check("aidlc_policy_version", sql`${t.version} >= 1`),
+    check("aidlc_policy_ci", sql`${t.ci} between 0 and 5`),
+    check("aidlc_policy_rework", sql`${t.rework} between 0 and 5`),
+    check("aidlc_policy_replan", sql`${t.replan} between 0 and 3`),
+    check("aidlc_policy_light_files", sql`${t.lightMaxFiles} between 1 and 50`),
+    check("aidlc_policy_light_lines", sql`${t.lightMaxLines} between 1 and 400`),
+    check("aidlc_policy_sla", sql`${t.slaHours} between 1 and 720`),
+    check("aidlc_policy_agents_off", sql`${t.agentsOff} <@ array['Architect', 'Designer', 'Security']::text[]`),
   ],
 );

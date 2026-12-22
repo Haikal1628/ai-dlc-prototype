@@ -25,16 +25,16 @@ const parked = Object.fromEntries(lineCases())["parked ciLimit one left"]!;
 const DETAIL: AidlcRunDetailDto = {
   id: R, number: 7, title: "Export monthly report to CSV", requester: "Rina", stage: "parked", source: "live", seq: 12,
   createdAt: "2026-12-17T01:00:00.000Z", updatedAt: "2026-12-17T02:00:00.000Z", recorded: null,
-  path: "full", risk: "Medium", status: "parked", waitingOn: "Approver", limits: { ci: { used: 1, max: 2 }, rework: { used: 0, max: 2 }, replan: { used: 0, max: 1 } }, run: parked as unknown as Record<string, unknown>,
+  path: "full", risk: "Medium", status: "parked", waitingOn: "Approver", limits: { ci: { used: 1, max: 2 }, rework: { used: 0, max: 2 }, replan: { used: 0, max: 1 } }, rules: { ci: 2, rework: 2, replan: 1 }, run: parked as unknown as Record<string, unknown>,
   viewer: { roles: ["Approver"], blocked: { g1: { code: "notAt", d: "g1" }, g2: { code: "notAt", d: "g2" }, g3: { code: "notAt", d: "g3" }, rollback: { code: "notAt", d: "rollback" }, answer: { code: "notAt", d: "answer" }, parked: null, release: null }, moveFull: false },
   waitingFor: null,
 };
 const HOME: AidlcHomeDto = {
   orgKill: { on: false, at: null, byName: null, reason: null, canChange: false },
   needsAction: { items: [{ runId: R, projectId: P, projectName: "Tasks app", spaceId: S, number: 7, title: DETAIL.title, gate: "parked", role: "Approver", waitingMs: 60_000, risk: null, blocker: false, pool: ["Dimas"], yours: false }], total: 1, typicalWaitMs: null },
-  runs: { range: "today", from: 0, started: 0, previous: 0, ended: 0, merged: 0, typicalMs: null, spentUsd: null, capUsd: null, queued: 0, dots: [], attention: null },
-  tiles: { projects: { active: 1, total: 1 }, runningByStage: {}, waitingOnPeople: 1, parked: 1, mergedThisWeek: 0, openRequests: 1, cost: { usd: 0.4, lowerBound: false }, budget: { shown: false, reason: "Budget is shown to the project's Owner and Admin." } },
-  projects: [{ id: P, spaceId: S, name: "Tasks app", roles: ["Approver"], canRequest: true, decidesOwn: true, running: 0, waiting: 1, killed: false, live: false, kill: null, idle: false, overDayCap: false, lastFinished: null, members: { names: ["Dimas"], total: 1 }, notLive: null, hourly: [], lastActivityAt: null, parts: [] }],
+  runs: { range: "today", from: 0, started: 0, previous: 0, ended: 0, merged: 0, typicalMs: null, spentUsd: null, queued: 0, dots: [], attention: null },
+  tiles: { projects: { active: 1, total: 1 }, runningByStage: {}, waitingOnPeople: 1, parked: 1, mergedThisWeek: 0, openRequests: 1, cost: { usd: 0.4, lowerBound: false } },
+  projects: [{ id: P, spaceId: S, name: "Tasks app", roles: ["Approver"], canRequest: true, decidesOwn: true, running: 0, waiting: 1, killed: false, live: false, kill: null, idle: false, lastFinished: null, members: { names: ["Dimas"], total: 1 }, notLive: null, hourly: [], lastActivityAt: null, parts: [] }],
 };
 const PROJECT = { id: P, name: "Tasks app" } as unknown as AidlcProjectDto;
 const EVENTS = { items: [{ seq: 1, at: "2026-12-17T01:00:00.000Z", event: { title: "Request snapshot taken" } }] as AidlcEventDto[], total: 1, page: 1, pageSize: 100 };
@@ -63,12 +63,11 @@ describe("reads", () => {
     expect(qc.getQueryData(aidlcRun(S, R).key)).toEqual(DETAIL);
   });
   it("the run comes with its words in the viewer's language, the English kept as the original", async () => {
-    await mount("id", () => ({ run: hooks.useAidlcRun(S, R), home: hooks.useAidlcHome() }));
+    await mount("id", () => ({ run: hooks.useAidlcRun(S, R) }));
     const run = out.run as ReturnType<typeof hooks.useAidlcRun>;
     expect(run.words?.line.text).toBe("Diparkir: Tes project terus gagal di CI. Menunggu Admin.");
     expect(run.words?.blocked.g1).toEqual({ text: "Run ini tidak sedang menunggu G1.", original: "This run is not waiting for G1." });
     expect(run.words?.blocked.parked).toBeNull();
-    expect((out.home as ReturnType<typeof hooks.useAidlcHome>).words?.budget.text).toBe("Anggaran ditampilkan untuk Owner dan Admin project.");
   });
 });
 

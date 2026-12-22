@@ -1,19 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { effectApplied, newRun, type RunState } from "@starterkit/shared/aidlc/run";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { nextDecision, ownDecisionOff, runMode, decisionBody, deskActor, finalApproval, saidReason, g3Ready, gateOf, overCap, pendingKey, personName, productionHealth, releasedWith, rolledBack, rollbackBody, workActor, runTab } from "./run-page";
+import { nextDecision, ownDecisionOff, runMode, decisionBody, deskActor, finalApproval, saidReason, g3Ready, gateOf, pendingKey, personName, productionHealth, releasedWith, rolledBack, rollbackBody, workActor, runTab } from "./run-page";
 
 const base = newRun({ id: 5, title: "Fix the date format", text: "Steps to reproduce: 1.", requester: "Owner", at: 0 });
 const at = (r: Partial<RunState>): RunState => ({ ...base, ...r }) as RunState;
 
-describe("run page: the run's cost against its cap (PRD 0.64, a warning only)", () => {
-  it("over only past the cap, and never without one", () => {
-    expect(overCap(1.4, 1)).toBe(true);
-    expect(overCap(1, 1)).toBe(false);
-    expect(overCap(0.2, 1)).toBe(false);
-    expect(overCap(3, 0)).toBe(false);
-  });
-});
 
 describe("run page: which decision the run waits on", () => {
   it("G1 at g1, G2 when verified, a question when input is needed, the parked choice when parked, else none", () => {
@@ -61,7 +53,7 @@ describe("run page: activity", () => {
     expect(workActor("Owner")).toBeNull();
     expect(workActor("<script>")).toBeNull();
     expect(workActor(null)).toBeNull();
-    expect(deskActor("verified")).toBe("Orchestrator");
+    for (const gone of ["ba", "testauto", "verified"]) expect(deskActor(gone)).toBeNull(); // the network view v3 has no such desk
     expect(deskActor("nowhere")).toBeNull();
   });
   it("a stored user id is never shown as a person's name", () => {

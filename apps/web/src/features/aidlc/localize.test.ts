@@ -4,10 +4,8 @@ import { BLOCK_CODES, blockText, failureCard, failureCode, POLICY, type BlockCod
 import { lineCode, statusLine } from "@starterkit/shared/aidlc/status";
 import { lineCases } from "@starterkit/shared/aidlc/line-fixtures.test-util";
 import { getT } from "./i18n";
-import type { AidlcHomeDto } from "@starterkit/shared/contracts/aidlc";
-import { BUDGET_HIDDEN, BUDGET_OVER, BUDGET_OWNED } from "@starterkit/shared/aidlc/home";
 import { EVENT_TITLES, parseTitle, type EventTitleKey } from "@starterkit/shared/aidlc/event-titles";
-import { blockWords, errorWords, failureWords, homeWords, lineWords, runWords, titleWords, storedText } from "./localize";
+import { blockWords, errorWords, failureWords, lineWords, runWords, titleWords, storedText } from "./localize";
 
 /** Content-language ruling (a): words built from codes in the viewer's language; the English source kept as the original. */
 const en = getT("en"), id = getT("id");
@@ -101,6 +99,7 @@ describe("the run page's words from a run detail answer", () => {
   const run = Object.fromEntries(lineCases())["parked ciLimit one left"]!;
   const detail = {
     run: run as unknown as Record<string, unknown>,
+    rules: { ci: POLICY.ci, rework: POLICY.rework, replan: POLICY.replan },
     viewer: { roles: ["Approver"], blocked: { g1: { code: "notAt" as const, d: "g1" }, g2: { code: "notAt" as const, d: "g2" }, g3: { code: "notAt" as const, d: "g3" }, rollback: { code: "notLatestRelease" as const, run: 12 }, answer: null, parked: { code: "wrongRole" as const, d: "parked", need: "Admin", have: "Approver" }, release: { code: "killSwitchOn" as const } }, moveFull: false },
   };
   it("line, failure card and each gate's block, in Indonesian with the English kept", () => {
@@ -114,21 +113,14 @@ describe("the run page's words from a run detail answer", () => {
     expect(w.blocked.release?.text).toBe("Kill switch menyala: tidak ada yang dirilis sampai Admin proyek mematikannya.");
     expect(w.blocked.parked).toEqual({ text: "Run yang diparkir ini diputuskan oleh Admin. Anda melihat sebagai Admin.", original: "This parked run is decided by an Admin. You are viewing as Approver." });
   });
+  it("a translated failure card counts the tries against the run's own rules, not the built-in ones (Q12)", () => {
+    // English shows the card the engine wrote under those rules; another language words it again from the code.
+    const max = (rules: { ci: number; rework: number; replan: number }) => runWords(id, { ...detail, rules }).failure?.card.attempts;
+    expect(max({ ...detail.rules, ci: 4 })).not.toBe(max(detail.rules));
+    expect(max({ ...detail.rules, ci: 4 })).toContain("4");
+  });
   it("a run that is not parked has no failure card", () => {
     expect(runWords(id, { ...detail, run: Object.fromEntries(lineCases())["ci"] as unknown as Record<string, unknown> }).failure).toBeNull();
-  });
-});
-
-describe("Home's budget sentence", () => {
-  const tiles = (budget: AidlcHomeDto["tiles"]["budget"]) => ({ tiles: { budget } as AidlcHomeDto["tiles"] });
-  it("each of the shared sentences in the viewer's language, with the English as the original", () => {
-    expect(homeWords(id, tiles({ shown: false, reason: BUDGET_HIDDEN })).budget).toEqual({ text: "Anggaran ditampilkan untuk Owner dan Admin project.", original: BUDGET_HIDDEN });
-    expect(homeWords(id, tiles({ shown: true, limitUsd: 10, spentTodayUsd: 1, over: false, note: BUDGET_OWNED })).budget.text).toBe("Batas harian project yang Anda miliki atau jalankan.");
-    expect(homeWords(id, tiles({ shown: true, limitUsd: 10, spentTodayUsd: 12, over: true, note: BUDGET_OVER })).budget).toEqual({ text: "Biaya hari ini melewati batas harian di project yang Anda miliki atau jalankan. Run tetap berjalan.", original: BUDGET_OVER });
-    expect(homeWords(en, tiles({ shown: false, reason: BUDGET_HIDDEN })).budget).toEqual({ text: "Budget is shown to the project's Owner and Admin." });
-  });
-  it("a sentence it does not know is shown as it came", () => {
-    expect(homeWords(id, tiles({ shown: false, reason: "Something new." })).budget).toEqual({ text: "Something new." });
   });
 });
 

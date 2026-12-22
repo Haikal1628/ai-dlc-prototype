@@ -53,12 +53,13 @@ export function StatTiles({ children, className }: { children: ReactNode; classN
  * KPI tile (spec §5.5): card, padding 16, min-height 104. Label row (16 px fg-3 icon + body-sm fg-2) with the
  * delta pill right; value `stat` 28/500 with the unit / denominator in body fg-3; then the comparison caption and
  * an optional 6 px striped progress bar or a 28 px sparkline (`trend`). `caption` replaces the comparison line
- * under the value (with or without a delta, e.g. "Last 7 days · vs previous 7 days" or "1,204 tokens today"). `tween` animates value changes
+ * under the value (with or without a delta, e.g. "Last 7 days · vs previous 7 days" or "1,204 tokens today"). `lead` comes before the
+ * change on that line ("Last 30 days · +9 on the 30 before"), the period the number covers. `tween` animates value changes
  * (NumberTween; `value` stays the fallback text and is ignored while `tween` is set). `onSelect` makes the tile a
  * toggle button (`aria-pressed` = `selected`, primary edge while selected): a tile that filters the list below it.
  */
-export function StatTile({ label, value, unit, delta, caption: captionProp, trend, icon, progress, tween, onSelect, selected, wrapLabel }: {
-  label: string; value: string; unit?: string; delta?: Delta; caption?: string; trend?: ReactNode; icon?: IconData;
+export function StatTile({ label, value, unit, delta, caption: captionProp, lead, trend, icon, progress, tween, onSelect, selected, wrapLabel }: {
+  label: string; value: string; unit?: string; delta?: Delta; caption?: string; lead?: string; trend?: ReactNode; icon?: IconData;
   /** 0–1: 6 px striped bar under the value (e.g. 19 of 24 connected). */
   progress?: number | null;
   tween?: { value: number; format: (v: number) => string; total?: number; countUp?: boolean };
@@ -87,8 +88,9 @@ export function StatTile({ label, value, unit, delta, caption: captionProp, tren
           <span className="striped block h-full rounded-full bg-primary" style={{ width: `${clampRatio(progress) * 100}%` }} />
         </span>
       )}
-      {(pill || caption) && (
+      {(lead || pill || caption) && (
         <span className="text-caption text-fg-3">
+          {lead && (pill || caption ? `${lead} · ` : lead)}
           {pill && <span className={cn("inline-flex items-center gap-0.5 font-medium", CHANGE[tone])}>{arrow && <Icon icon={arrow} className="size-3" />}{pill}</span>}
           {pill && caption ? ` ${caption}` : caption}
         </span>

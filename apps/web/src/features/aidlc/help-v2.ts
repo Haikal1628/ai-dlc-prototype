@@ -70,9 +70,9 @@ export function helpSteps(t: T, role: HelpRole): { key: HelpStep; name: string; 
   });
 }
 
-const WORDS = ["planApproval", "finalApproval", "releaseApproval", "paused", "review", "verifiedPr", "costCap"] as const;
+const WORDS = ["planApproval", "finalApproval", "releaseApproval", "paused", "review", "verifiedPr"] as const;
 const TECH: Record<(typeof WORDS)[number], string> = {
-  planApproval: "G1", finalApproval: "G2", releaseApproval: "G3", paused: "parked", review: "QA verdict", verifiedPr: "Verified PR", costCap: "cost cap",
+  planApproval: "G1", finalApproval: "G2", releaseApproval: "G3", paused: "parked", review: "QA verdict", verifiedPr: "Verified PR",
 };
 /** Plain word first, the technical name after it in grey. */
 export function helpWords(t: T): { key: string; word: string; tech: string; meaning: string }[] {

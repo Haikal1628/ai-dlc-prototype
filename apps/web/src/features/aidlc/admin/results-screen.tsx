@@ -21,7 +21,8 @@ const ICON: Record<ResultCard, IconData> = { vdr: SuccessIcon, cvd: ColumnChartI
 
 /**
  * Insights / Results (Q9, PRD "Area admin", decision 33 mockup ground-rules-results): is the AI helping, as five questions
- * for one project or all of them, over live requests only (decision 34: no Practice). Filters live in the URL.
+ * for one project or all of them, over live and recorded requests (never a simulation, decision 34). Filters live in the
+ * URL.
  */
 export function AdminResultsScreen() {
   const t = useT();

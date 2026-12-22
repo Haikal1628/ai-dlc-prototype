@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { type ReactNode, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { BlockedButton, type Column, ColumnsMenu, DataTable, FilterLayout, FilterSurface, type FilterField, type LegendItem, Notice, Panel, RelativeTime, Toolbar } from "@starterkit/ui/ds";
 import { APP_TIME_ZONE_LABEL, appDayStart, formatDateTimeLong, formatDate, formatNumber } from "@starterkit/ui/lib/format";
 import { Button } from "@starterkit/ui/ui/button";
@@ -30,6 +30,16 @@ export const timeCell = (at: string) => (
 const day = (d: string) => formatDate(appDayStart(d));
 const rangeText = (r: { from: string; to: string }) => (r.from === r.to ? day(r.from) : `${day(r.from)} – ${day(r.to)}`);
 
+/**
+ * A press anywhere on a row opens its entry, like its View entry button (the keyboard's way in); not on a control, and
+ * not when the press ended a text selection.
+ */
+export function openRow(e: MouseEvent<HTMLElement>) {
+  const at = e.target as HTMLElement;
+  if (at.closest("a,button,input,select,textarea,summary,label,[role=button],[role=checkbox],[role=switch],[role=menuitem]") || window.getSelection()?.toString()) return;
+  at.closest("tbody tr[data-key]")?.querySelector<HTMLButtonElement>("[data-entry-open]")?.click();
+}
+
 export type AuditDetail = { title: string; summary?: string; changes?: { action: string; before: unknown; after: unknown }; rows: [string, ReactNode][]; extra?: ReactNode };
 
 /**
@@ -38,9 +48,13 @@ export type AuditDetail = { title: string; summary?: string; changes?: { action:
  * `table` is a lib/shared/queries constant (ACTIVITY, AUTH_LOG): its filters include the shared audit filters.
  */
 export function AuditTable<T extends { id: string; at: string }, F extends AuditFilters>({
-  title, description, noun, icon, table, columns, rowLabel, filters, filterFields, legend, emptyHint, detail, onEntry, entryNotice, pendingEntry, exactFilters,
+  title, label, description, tabs, noun, icon, table, columns, rowLabel, filters, filterFields, legend, emptyHint, detail, onEntry, entryNotice, pendingEntry, exactFilters,
 }: {
   title: string; description: string;
+  /** The log's own name, for its table (the page title may be the Audit page's). */
+  label: string;
+  /** Tabs under the header, to the page's sibling pages (Audit: Run decisions | App activity). */
+  tabs?: ReactNode;
   /** Plural, lower case: "activity entries". */
   noun: string;
   icon: IconData;
@@ -95,6 +109,7 @@ export function AuditTable<T extends { id: string; at: string }, F extends Audit
   return (
     <div className="grid gap-section">
       <PageHeader title={title} description={description} />
+      {tabs}
       <FilterSurface>
       {entryNotice}
       {t.staleError && <Notice tone="warn" live>Couldn&apos;t refresh the {noun}; showing the ones loaded before. {errorText(t.staleError)}</Notice>}
@@ -118,13 +133,13 @@ export function AuditTable<T extends { id: string; at: string }, F extends Audit
         description={`${timeLabel ?? (custom ? rangeText(custom) : RANGE_LABEL[f.range])} · times in ${APP_TIME_ZONE_LABEL}`}
         footnote={`Export CSV saves every matching entry, newest first, up to ${formatNumber(CSV_MAX_ROWS)} rows.`}>
         {exactFilters ? <div className="[&_[data-slot=filter-chip]]:h-auto [&_[data-slot=filter-chip]]:min-h-6 [&_[data-slot=filter-chip]>span]:overflow-visible [&_[data-slot=filter-chip]>span]:whitespace-pre-wrap [&_[data-slot=filter-chip]>span]:wrap-anywhere">{summary}</div> : summary}
-        <DataTable label={title} rowHeight="identity" columns={columns} hidden={t.hidden} rows={t.rows} rowKey={(r) => r.id} loading={t.loading}
+        <div onClick={openRow} className="[&_tbody_tr[data-key]]:cursor-pointer"><DataTable label={label} rowHeight="identity" columns={columns} hidden={t.hidden} rows={t.rows} rowKey={(r) => r.id} loading={t.loading}
           sort={t.sort} onSortChange={t.onSortChange} paging={t.paging}
           error={t.loadError ? { title: `Couldn't load ${noun}`, cause: errorText(t.loadError), onRetry: () => void t.query.refetch() } : null}
           empty={narrowed.length > 0
             ? { icon, title: `No ${noun} match`, description: "Change the search or filters, or clear them. A longer time range may also help." }
             : { icon, title: `No ${noun} in this time range`, description: `${emptyHint} Pick a longer time range to see older ones.` }}
-          rowActions={(r) => <Button size="sm" variant="ghost" aria-label={`View entry: ${rowLabel(r)}`} aria-busy={pendingEntry?.toLowerCase() === r.id.toLowerCase() || undefined} onClick={event => { if (pendingEntry?.toLowerCase() === r.id.toLowerCase()) return; flush(); if (onEntry) onEntry(r, event.currentTarget); else { entryTrigger.current = event.currentTarget; setOpen(r); } }}>{pendingEntry?.toLowerCase() === r.id.toLowerCase() ? "Opening…" : "View entry"}</Button>} />
+          rowActions={(r) => <Button size="sm" variant="ghost" data-entry-open aria-label={`View entry: ${rowLabel(r)}`} aria-busy={pendingEntry?.toLowerCase() === r.id.toLowerCase() || undefined} onClick={event => { if (pendingEntry?.toLowerCase() === r.id.toLowerCase()) return; flush(); if (onEntry) onEntry(r, event.currentTarget); else { entryTrigger.current = event.currentTarget; setOpen(r); } }}>{pendingEntry?.toLowerCase() === r.id.toLowerCase() ? "Opening…" : "View entry"}</Button>} /></div>
       </Panel>}
       </FilterLayout>
       </FilterSurface>

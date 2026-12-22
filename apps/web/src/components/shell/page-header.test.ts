@@ -7,6 +7,7 @@ import { TooltipProvider } from "@starterkit/ui/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { PageHeader } from "./page-header";
 import { SpaceScopeProvider } from "@/lib/client/page-scope";
+import { NavWordsProvider } from "./nav-words";
 
 const route = vi.hoisted(() => ({ path: "/" }));
 vi.mock("next/navigation", () => ({ usePathname: () => route.path }));
@@ -33,6 +34,12 @@ describe("PageHeader more actions", () => {
 });
 
 describe("PageHeader destination scope", () => {
+  it("on an AI-DLC page the scope reads in the viewer's AI-DLC language; elsewhere it stays English", () => {
+    const words = { "Organization-wide": "Seluruh organisasi" };
+    const at = (p: string) => { route.path = p; return renderToStaticMarkup(h(NavWordsProvider, { words, children: h(PageHeader, { title: "Settings" }) })); };
+    expect(at("/aidlc/admin/policy")).toContain(">Seluruh organisasi</span>");
+    expect(at("/users")).toContain(">Organization-wide</span>");
+  });
   it("adds scope through the shared header, preserving the description and title's accessible text", () => {
     route.path = "/users/new";
     const out = renderToStaticMarkup(h(PageHeader, { title: "New user", description: "Create an account." }));

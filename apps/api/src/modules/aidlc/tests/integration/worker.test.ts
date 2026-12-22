@@ -1,6 +1,6 @@
 // WB 5 (design ruling): the aidlc.advance worker runs one engine step per job through PgRunStore, on stub agents (live is
 // off). Before a step: the run's lock (one active job per run, past pg-boss too), a recorded or ended run, the project's
-// kill switch, live, and the repository resolved again; every agent call under the spend caps. A worker that dies during
+// kill switch, live, and the repository resolved again; no cost, time or turn limit (PRD 1.27). A worker that dies during
 // a step leaves the "step started" mark, and the next job logs "Step interrupted".
 import { afterAll, beforeAll, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -100,6 +100,8 @@ describe("aidlc.advance", () => {
     ["killSwitch", "Kill switch is on", "The project's kill switch is on.", "Agents edited the wrong files."],
   ] as const)("%s: the run parks with the system cause, for the project Admin", async (cause, title, what, why) => {
     const id = await submit();
+    // The kill switch parks a run already started; one not started yet waits instead (stopped-queue.test.ts).
+    if (cause === "killSwitch") await advanceRun(db, job(id), { agents: () => stubAgents() });
     const set = cause === "repoMissing" ? { repoPath: `${DIR}/gone` } : cause === "liveOff" ? { live: true } : { killedAt: new Date(), killReason: "Agents edited the wrong files." };
     await db.update(aidlcProjects).set(set).where(eq(aidlcProjects.id, projectId));
     const before = await runRow(id);
@@ -115,6 +117,40 @@ describe("aidlc.advance", () => {
     expect(after.seq).toBe(before.seq + added.length);
     expect(await advanceRun(db, job(id), { agents: () => stubAgents() })).toMatchObject({ stepped: false, more: false });
     expect((await runRow(id)).seq).toBe(after.seq);
+  });
+
+  // Every project runs live (Alvien, 22 Dec 2026): the stub runs only when the caller hands it over (a test), never by
+  // default, so a project that is not live parks instead of being simulated. `{}` is what the production worker passes.
+  it.each([["the production worker's deps", {}], ["the live switch off", { live: false }]] as const)("projectNotLive with %s: the run parks, takes no step and adds only the park's events", async (_, deps) => {
+    const id = await submit();
+    const before = await runRow(id);
+    expect(await advanceRun(db, job(id), deps)).toEqual({ stepped: false, more: false, why: "This project is not live, and this worker runs live projects only." });
+    const after = await runRow(id);
+    expect(after.stage).toBe("parked");
+    expect((after.record as { run: { parkCause: string; from: string } }).run).toMatchObject({ parkCause: "projectNotLive", from: before.stage });
+    expect((await titles(id)).slice(before.seq)).toEqual(["Project not live", "Run parked"]);
+    expect(after.seq).toBe(before.seq + 2);
+  });
+
+  it("projectNotLive: the decision route refuses a resume, which would only park again, and accepts a close", async () => {
+    const id = await submit();
+    await advanceRun(db, job(id), {});
+    const decide = (choice: string) => call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.ana, body: { gate: "parked", choice, reason: "" } });
+    expect((await decide("resume")).status).toBe(409);
+    expect((await runRow(id)).stage).toBe("parked");
+    expect((await decide("close")).status).toBe(200);
+    expect((await runRow(id)).stage).toBe("rejected");
+  });
+
+  it("projectNotLive: an approved merge on a project that is not live still merges with no stub handed over, on agents that refuse", async () => {
+    const id = await submit();
+    await drain(id);
+    const sha = ((await runRow(id)).record as { run: { reviewSha: string } }).run.reviewSha;
+    expect((await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.owen, body: { gate: "g2", choice: "approve", reason: "", sha } })).status).toBe(200);
+    for (let i = 0; i < 10; i++) if (!(await advanceRun(db, job(id), {})).more) break;
+    const row = await runRow(id);
+    expect(row.stage).toBe("merged");
+    expect(JSON.stringify(row.record)).not.toContain("Project not live");
   });
 
   // Live mode (design ruling on the first real run): real agents only with the AIDLC_LIVE switch on and a live run; the
@@ -335,6 +371,33 @@ describe("aidlc.advance", () => {
       expect(await stuckSweep(db)).toEqual([a]);
       expect(await stepFailedSent(a)).toHaveLength(1);
       expect(await stuckSweep(db)).not.toContain(b);
+    });
+    // A notice that cannot be sent never keeps the turn: the turn is freed first, in its own transaction.
+    const brokenNotice = () => { throw new Error("notification store unavailable"); };
+    it("Q65: when the step_failed notice fails, the last attempt still frees the turn, wakes the next and throws the step's own error", async () => {
+      const a = await submit(1), b = await submit(2);
+      await advanceRun(db, job(a), { agents: () => stubAgents() });
+      await advanceRun(db, job(b), { agents: () => stubAgents() });
+      expect(await slot()).toBe(a);
+      expect(await advanceRun(db, job(a), { agents: failing, notifyFailed: brokenNotice }, true).catch((e: Error) => e.message)).toMatch(/pathspec/);
+      expect(await slot()).toBeNull();
+      expect(await queued(b)).toHaveLength(1);
+      expect(await stepFailedSent(a)).toHaveLength(0);
+    });
+    it("Q65: a notice that fails never stops the sweep: the stuck run is let go and the next woken", async () => {
+      const a = await submit(1), b = await submit(2);
+      await advanceRun(db, job(a), { agents: () => stubAgents() });
+      await advanceRun(db, job(b), { agents: () => stubAgents() });
+      const q = await boss();
+      for (const id of [a, b]) {
+        for (const j of await q.findJobs(QUEUES.aidlcAdvance, { key: id, queued: true })) await q.cancel(QUEUES.aidlcAdvance, j.id);
+        const dead = await q.send(QUEUES.aidlcAdvance, job(id), { singletonKey: id, retryLimit: 0 });
+        await q.fail(QUEUES.aidlcAdvance, dead!, { message: "git failed" });
+      }
+      // a's turn is freed and b woken (so b, with a live job again, is no longer stuck); the failed notice never stops the sweep.
+      expect(await stuckSweep(db, { notifyFailed: brokenNotice })).toEqual([a]);
+      expect(await slot()).toBeNull();
+      expect(await queued(b)).toHaveLength(1);
     });
     it("the global limits: with both agent slots and the CI slot taken elsewhere, a run's agent step waits and tries again", async () => {
       const a = await submit(1);

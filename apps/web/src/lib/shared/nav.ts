@@ -9,7 +9,7 @@ export const APP_ADMIN_PAGE = "appAdmin" as const;
 export type NavPerm = PermissionName | typeof APP_ADMIN_PAGE;
 import { canonicalSelection } from "@starterkit/shared/filter-selection";
 
-export type NavIcon = "insights" | "home" | "decisions" | "requests" | "help" | "dashboard" | "users" | "roles" | "permissions" | "activity" | "signin" | "ds" | "profile" | "projects" | "members" | "integrations" | "approvals" | "workflows" | "reports" | "mappings";
+export type NavIcon = "insights" | "home" | "decisions" | "requests" | "help" | "dashboard" | "users" | "roles" | "permissions" | "activity" | "signin" | "ds" | "profile" | "projects" | "members" | "integrations" | "approvals" | "workflows" | "reports" | "mappings" | "settings";
 export type NavGroup = "aidlc" | "main" | "space" | "access" | "configuration" | "audit" | "personal";
 /**
  * `shortcut` is "" for an item without one; `perm` null = every signed-in user. `children`, listed under the item in
@@ -34,6 +34,11 @@ export type NavItem = {
   space?: SpacePage; actions?: readonly NavAction[]; showcase?: true; starter?: true;
   /** Other pages that belong to this item (a tab of it with its own address): active, crumb and permission as its own. */
   also?: readonly string[];
+  /**
+   * Pages where only the sidebar shows this item as current: another item owns them (crumb, permission), but a viewer who
+   * sees this item and not that one reaches them from here (Audit's App activity tab, Q11).
+   */
+  litOn?: readonly string[];
 };
 /** A palette action: a verb + object label and the page it opens (architecture.test.ts: a real page guarded by pagePerm). */
 export type NavAction = { href: string; label: string };
@@ -60,6 +65,11 @@ export const NAV: readonly NavItem[] = [
   { href: "/mappings", label: "API mappings", icon: "mappings", shortcut: "", group: "space", perm: null, space: "mappings", starter: true },
   // The AI-DLC admin pages (Q9, PRD "Area admin", decision 33 mockup): Insights for now; each menu appears with its page.
   { href: "/aidlc/admin/metrics", label: "Insights", keywords: ["Results", "Metrics", "Spending", "Costs"], icon: "insights", shortcut: "G I", group: "access", perm: APP_ADMIN_PAGE, also: ["/aidlc/admin/costs"] },
+  // Audit (Q11): Run decisions, for the app's Admins. Its App activity tab is the activity log, which keeps its own page
+  // and permission (audit.view).
+  { href: "/aidlc/admin/audit", label: "Audit", keywords: ["Run decisions", "Who decided"], icon: "activity", shortcut: "G T", group: "access", perm: APP_ADMIN_PAGE, litOn: ["/audit/activity"] },
+  // Settings (Q12): the kill switch card over Ground rules, AI helpers and the kill switch's history, for the app's Admins.
+  { href: "/aidlc/admin/policy", label: "Settings", keywords: ["Ground rules", "AI helpers", "Kill switch history"], icon: "settings", shortcut: "G N", group: "access", perm: APP_ADMIN_PAGE, also: ["/aidlc/admin/agents", "/aidlc/admin/kill-history"] },
   { href: "/users", label: "Users", icon: "users", shortcut: "G U", group: "access", perm: "user.view", actions: [{ href: "/users/new", label: "Create user" }] },
   { href: "/roles", label: "Roles", icon: "roles", shortcut: "G R", group: "access", perm: "role.view" },
   { href: "/permissions", label: "Permissions", icon: "permissions", shortcut: "G P", group: "access", perm: "permission.view", starter: true },
@@ -71,7 +81,7 @@ export const NAV: readonly NavItem[] = [
     { href: "/integrations", label: "Connectors" }, { href: "/integrations/calls", label: "Call log" },
   ] },
   { href: "/audit/activity", label: "Activity log", icon: "activity", shortcut: "G A", group: "audit", perm: "audit.view" },
-  { href: "/audit/auth", label: "Sign-in log", icon: "signin", shortcut: "G S", group: "audit", perm: "audit.view", starter: true },
+  { href: "/audit/auth", label: "Sign-in log", icon: "signin", shortcut: "G S", group: "audit", perm: "audit.view" },
   { href: "/ds", label: "Design system", icon: "ds", shortcut: "", group: "personal", perm: null, showcase: true, starter: true, children: [
     { href: "/ds", label: "Overview" }, { href: "/ds/foundations", label: "Foundations" }, { href: "/ds/components", label: "Components" },
     { href: "/ds/forms", label: "Forms" }, { href: "/ds/feedback", label: "Feedback" }, { href: "/ds/data", label: "Data display" },
@@ -97,7 +107,7 @@ export function navFor(perms: ReadonlySet<NavPerm>, noSpace: boolean, showcase: 
     .map((id) => ({
       id, label: !starter && id === "access" ? "Admin" : GROUPS[id],
       items: NAV.filter((n) => groupOf(n) === id && (n.space !== "reports" || reports) && (n.space !== "mappings" || mappings) && !(dropSpace && n.space) && !(n.showcase && !showcase) && !(n.starter && !starter) && (n.perm === null || perms.has(n.perm)))
-        .map((n) => (starter ? n : adminNamed(n))),
+        .map((n) => (starter ? n : adminNamed(n, perms))),
     }))
     .filter((s) => s.items.length > 0);
 }
@@ -113,15 +123,32 @@ export function sidebarSections(sections: NavSection[], starter: boolean): NavSe
   // only, Insights, Audit, People and access, Settings, each once a real page is behind it: Roles is a tab of People
   // and access (Q13), so it leaves the sidebar here and the page search still finds it.
   return sections.filter((s) => s.id !== "personal").map((s) => (s.id === "aidlc" ? { ...s, label: "Work" } : s.id === "access" ? {
-    ...s, items: s.items.filter((n) => ADMIN_MENUS.includes(n.href)).sort((a, b) => ADMIN_MENUS.indexOf(a.href) - ADMIN_MENUS.indexOf(b.href)),
+    ...s, items: adminMenus(s.items),
   } : s)).filter((s) => s.items.length > 0);
 }
 
-/** The Admin group's menus in the mockup's order (area-admin); until Q11 and Q13 Audit opens the activity log and People and access the users list. */
-const ADMIN_MENUS: readonly string[] = ["/aidlc/admin/metrics", "/audit/activity", "/users"];
+/**
+ * The Admin group's menus in the mockup's order (area-admin); until Q13 People and access opens the users list. Audit is
+ * the app Admins' Run decisions page (Q11); someone who may read the activity log but is no app Admin keeps that log as
+ * their Audit, so the menu never shows twice.
+ */
+const ADMIN_MENUS: readonly string[] = ["/aidlc/admin/metrics", "/aidlc/admin/audit", "/audit/activity", "/users", "/aidlc/admin/policy"];
+const adminMenus = (items: NavItem[]): NavItem[] => {
+  const shown = items.filter((n) => ADMIN_MENUS.includes(n.href));
+  const audit = shown.some((n) => n.href === "/aidlc/admin/audit");
+  return shown.filter((n) => !(audit && n.href === "/audit/activity")).sort((a, b) => ADMIN_MENUS.indexOf(a.href) - ADMIN_MENUS.indexOf(b.href));
+};
 /** The names those pages go by while the starter modules are hidden: in the sidebar, the page search and the breadcrumb. */
 const ADMIN_LABEL: Readonly<Record<string, string>> = { "/audit/activity": "Audit", "/users": "People and access" };
-const adminNamed = (n: NavItem): NavItem => (ADMIN_LABEL[n.href] ? { ...n, label: ADMIN_LABEL[n.href]! } : n);
+/** The menus App activity's Sign-ins segment (/audit/auth, Q38) keeps current: it has no menu of its own here. */
+const SIGN_INS_LIT = new Set(["/aidlc/admin/audit", "/audit/activity"]);
+/** The two logs App activity shows as one Audit page (Q38). */
+const APP_ACTIVITY = new Set(["/audit/activity", "/audit/auth"]);
+/** An app Admin has Run decisions as Audit (Q11), so the activity log keeps its own name for them: one "Audit" in the page search. */
+const adminNamed = (n: NavItem, perms: ReadonlySet<NavPerm>): NavItem => {
+  const lit = SIGN_INS_LIT.has(n.href) ? { ...n, litOn: [...n.litOn ?? [], "/audit/auth"] } : n;
+  return ADMIN_LABEL[n.href] && !(n.href === "/audit/activity" && perms.has(APP_ADMIN_PAGE)) ? { ...lit, label: ADMIN_LABEL[n.href]! } : lit;
+};
 
 /**
  * The AI-DLC pages speak the viewer's AI-DLC language (decision 18): on /aidlc, the WORK group's heading and items, and
@@ -135,6 +162,10 @@ export function wordedSections(sections: NavSection[], words: Readonly<Record<st
   return sections.map((s) => s.id !== "aidlc" ? s : {
     ...s, label: words[s.label] ?? s.label, items: s.items.map((n) => ({ ...n, label: words[n.label] ?? n.label })),
   });
+}
+/** A page header's scope ("Organization-wide") in the viewer's AI-DLC language, on /aidlc pages only. */
+export function wordedScope(scope: string | null, words: Readonly<Record<string, string>> | null, path: string): string | null {
+  return scope && words && onAidlc(path) ? words[scope] ?? scope : scope;
 }
 export function wordedCrumbs(list: Crumb[], words: Readonly<Record<string, string>> | null, path: string): Crumb[] {
   if (!words || !onAidlc(path)) return list;
@@ -213,6 +244,9 @@ export function activeChild(item: NavItem, pathname: string, sp: URLSearchParams
 
 const clean = (pathname: string) => (pathname.split(/[?#]/)[0] ?? "/").replace(/\/+$/, "") || "/";
 /** The nav page a path belongs to (longest href wins, so /audit/auth is not /audit). */
+/** Current in the sidebar: its own pages, or a page it is lit on. */
+export const sidebarCurrent = (pathname: string, n: NavItem): boolean => onItem(pathname, n) || !!n.litOn?.some((h) => isActive(pathname, h));
+
 const navItemOf = (p: string) => [...NAV].sort((a, b) => b.href.length - a.href.length).find((n) => onItem(p, n));
 
 /**
@@ -223,7 +257,10 @@ const navItemOf = (p: string) => [...NAV].sort((a, b) => b.href.length - a.href.
 export function crumbs(pathname: string, perms: ReadonlySet<NavPerm>, showcase: boolean, starter = true): Crumb[] {
   if (clean(pathname) === "/spaces") return []; // the no-space screen: "Members" would name a page the caller can't open
   const top = navItemOf(clean(pathname));
-  return top && !(top.showcase && !showcase) && !(top.starter && !starter) && (top.perm === null || perms.has(top.perm)) ? [{ label: (starter ? top : adminNamed(top)).label, href: top.href, icon: top.icon }] : [];
+  if (!top || (top.showcase && !showcase) || (top.starter && !starter) || (top.perm !== null && !perms.has(top.perm))) return [];
+  // App activity (Q38): with the starter modules hidden both logs are one page, Audit, whoever opens it.
+  const label = starter ? top.label : APP_ACTIVITY.has(top.href) ? "Audit" : adminNamed(top, perms).label;
+  return [{ label, href: top.href, icon: top.icon }];
 }
 
 /**

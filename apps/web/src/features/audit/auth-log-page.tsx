@@ -7,6 +7,7 @@ import { AUTH_EVENTS, AUTH_METHODS, EVENT_LABEL, METHOD_LABEL } from "@starterki
 import type { AuthLogDto } from "@starterkit/shared/contracts/audit";
 import { AUTH_LOG, type AuthLogFilters } from "@/lib/shared/queries";
 import { AuditTable, timeCell } from "./audit-table";
+import { AppActivityNav, useAppActivity } from "./app-activity";
 import { withCounts } from "@/lib/shared/table-state";
 import { statusTone, type StatusMeaning } from "@/lib/shared/categories";
 
@@ -29,24 +30,26 @@ const LEGEND = [
 ];
 const EventChip = ({ event }: { event: Event }) => <StatusChip health={statusTone(MEANING[event])} label={EVENT_LABEL[event]} />;
 
-/** Phone card: the sign-in name is the title, then event, time, method and IP; device and location are in the entry. */
+/** Phone card: the sign-in name is the title, then what happened, time, how and the address; device and location are in the entry. */
 const COLUMNS: Column<AuthLogDto>[] = [
-  { key: "at", header: "Time", sortable: true, cell: (r) => timeCell(r.at) },
-  { key: "login", header: "User", sortable: true, className: "min-w-48", mobile: "title", cell: (r) => (
-    <span className="grid max-w-64 min-w-0"><Truncate title={r.login}>{r.login}</Truncate>{!r.userId && <span className="text-caption text-fg-3">No matching user</span>}</span>
+  { key: "at", header: "When", sortable: true, cell: (r) => timeCell(r.at) },
+  // A sign-in name is a machine value (an email, a username or a NIP): mono (AGENTS §7).
+  { key: "login", header: "Sign-in name", sortable: true, className: "min-w-48", mobile: "title", cell: (r) => (
+    <span className="grid max-w-64 min-w-0"><span className="min-w-0 font-mono"><Truncate title={r.login}>{r.login}</Truncate></span>{!r.userId && <span className="text-caption text-fg-3">No matching user</span>}</span>
   ) },
-  { key: "event", header: "Event", sortable: true, cell: (r) => <EventChip event={r.event} /> },
-  { key: "method", header: "Method", cell: (r) => METHOD_LABEL[r.method] },
-  { key: "ip", header: "IP", cell: (r) => <span className="font-mono">{r.ip}</span> },
+  { key: "event", header: "What happened", sortable: true, cell: (r) => <EventChip event={r.event} /> },
+  { key: "method", header: "How", cell: (r) => METHOD_LABEL[r.method] },
+  { key: "ip", header: "Address", cell: (r) => <span className="font-mono">{r.ip}</span> },
   { key: "device", header: "Device", mobile: "hidden", cell: (r) => <span className="block max-w-48"><Truncate title={r.device}>{r.device}</Truncate></span> },
   { key: "location", header: "Location", mobile: "hidden", cell: (r) => r.location ?? "–" },
 ];
 
 /** Sign-in log: sign-ins, failed attempts, one-time codes and sign-outs, with method, IP, device and location. */
 export function AuthLogPage() {
+  const page = useAppActivity({ title: "Sign-in log", description: "Sign-ins, failed attempts, one-time codes and sign-outs, with the method, IP address and device." });
   return (
-    <AuditTable<AuthLogDto, AuthLogFilters> title="Sign-in log" noun="sign-in entries" icon={SessionsIcon} table={AUTH_LOG}
-      description="Sign-ins, failed attempts, one-time codes and sign-outs, with the method, IP address and device."
+    <AuditTable<AuthLogDto, AuthLogFilters> title={page.title} label="Sign-in log" noun="sign-in entries" icon={SessionsIcon} table={AUTH_LOG}
+      description={page.description} tabs={<AppActivityNav current="sign-ins" tabs={page.tabs} segment={page.segment} />}
       columns={COLUMNS} rowLabel={(r) => `${EVENT_LABEL[r.event]}, ${r.login}`} legend={LEGEND}
       emptyHint="Entries appear here each time someone signs in, enters a one-time code or signs out."
       filterFields={[

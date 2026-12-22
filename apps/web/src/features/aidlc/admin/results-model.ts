@@ -1,3 +1,4 @@
+import type { WaitStep } from "@starterkit/shared/aidlc/admin-results";
 import type { AdminResultsDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { formatNumber, formatPercent } from "@starterkit/ui/lib/format";
 import type { T } from "../i18n";
@@ -9,8 +10,12 @@ export type ResultCard = (typeof RESULT_CARDS)[number];
 /** One question card: the number (null: not measured yet), the line under it and the metric's code for the tooltip. */
 export type CardView = { key: ResultCard; question: string; value: string | null; caption: string; code: string };
 
+/** A step of "Where requests wait longest"; the release decision by its name everywhere else in the app (Home, the Decision card). */
+export const stepName = (t: T, s: WaitStep): string => (s === "releaseApproval" ? t("home4.kind.g3") : t(`admin.step.${s}`));
+
 const of = (t: T, x: number, y: number) => t("admin.of", { x: formatNumber(x), y: formatNumber(y) });
-const minutes = (t: T, n: number) => t("admin.minutes", { n: formatNumber(Math.round(n)) });
+/** Whole minutes; a wait under one reads "under 1 min", never 0. */
+const minutes = (t: T, n: number) => (n < 1 ? t("admin.underMinute") : t("admin.minutes", { n: formatNumber(Math.round(n)) }));
 
 /**
  * Insights / Results (Q9, PRD "Area admin"): the five decision metrics as five questions, counts written "X of Y", never
@@ -42,6 +47,6 @@ export function projectRows(t: T, rows: AdminResultsDto["byProject"]): ProjectRo
     made: r.settled > 0 ? of(t, r.delivered, r.settled) : dash,
     cost: r.cvd !== null ? usdText(r.cvd) : dash,
     wait: r.waitMinutes !== null ? minutes(t, r.waitMinutes) : dash,
-    longest: r.waitLongest ? { label: t(`admin.step.${r.waitLongest.step}`), share: r.waitLongest.share, shareText: t("admin.share", { p: formatPercent(r.waitLongest.share) }) } : null,
+    longest: r.waitLongest ? { label: stepName(t, r.waitLongest.step), share: r.waitLongest.share, shareText: t("admin.share", { p: formatPercent(r.waitLongest.share) }) } : null,
   }));
 }

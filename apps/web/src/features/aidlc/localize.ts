@@ -1,7 +1,7 @@
 import { formatTime } from "@starterkit/ui/lib/format";
-import type { AidlcHomeDto, AidlcRunDetailDto, AidlcRunViewerDto } from "@starterkit/shared/contracts/aidlc";
-import { BUDGET_HIDDEN, BUDGET_OVER, BUDGET_OWNED } from "@starterkit/shared/aidlc/home";
-import { blockText, DEPLOY_STOPS, failureCode, impactCode, POLICY, type AttemptsCode, type BlockCode, type FailureCard, type FailureCode, type Role, type RunState } from "@starterkit/shared/aidlc/run";
+import type { AidlcRunDetailDto, AidlcRunViewerDto } from "@starterkit/shared/contracts/aidlc";
+import { blockText, failureCode, impactCode, type AttemptsCode, type BlockCode, type FailureCard, type FailureCode, type Role, type RunState } from "@starterkit/shared/aidlc/run";
+import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
 import { withArticle } from "@starterkit/shared/aidlc/names";
 import { lineCode, statusLine } from "@starterkit/shared/aidlc/status";
 import { parseTitle } from "@starterkit/shared/aidlc/event-titles";
@@ -95,6 +95,7 @@ function attemptsWords(t: T, a: AttemptsCode): string {
     case "reworkRequest": return t("attempts.reworkRequest", { reworks: a.reworks, rework: a.rework });
     case "gate": case "budget": case "changed": case "mergeConflict": case "stepCost": return t(`attempts.${a.kind}`);
     case "systemStop": case "timeout": case "deploy": return t(`attempts.${a.kind}`, { actor: t.actor("Admin") });
+    case "closeOnly": return t("attempts.closeOnly");
     case "default": return t("attempts.default", { reworks: a.reworks, rework: a.rework, left: left(a.reworks, a.rework), ci: a.ci, ciMax: a.ciMax });
   }
 }
@@ -106,7 +107,7 @@ function attemptsWords(t: T, a: AttemptsCode): string {
 export function failureWords(t: T, c: FailureCode, recorded: FailureCard): { card: FailureCard; original?: FailureCard } {
   if (t.lang === "en") return { card: recorded };
   const who = t(c.by === "Admin" ? "next.whoThe" : "next.who", { actor: t.actor(c.by) });
-  const options = t(DEPLOY_STOPS.includes(c.cause) ? "next.optionsDeploy" : c.full ? "next.optionsFull" : "next.optionsLight");
+  const options = t(({ close: "next.optionsClose", deploy: "next.optionsDeploy", full: "next.optionsFull", light: "next.optionsLight" } as const)[c.options]);
   const impact = { notMerged: "failure.impactText", notReleased: "failure.impactNotReleased", rollbackUnfinished: "failure.impactRollbackUnfinished" } as const;
   return {
     card: {
@@ -139,23 +140,15 @@ const ACTS = [...GATES, "rollback", "release"] as const;
 export type RunAct = (typeof ACTS)[number];
 /** Everything the run page words from the run detail: the L1 line, the failure card of a park, why each act is blocked. */
 export interface RunWords { line: Words; failure: { card: FailureCard; original?: FailureCard } | null; blocked: Record<RunAct, Words | null> }
-export function runWords(t: T, d: { run: AidlcRunDetailDto["run"]; viewer: AidlcRunViewerDto }): RunWords {
+export function runWords(t: T, d: { run: AidlcRunDetailDto["run"]; rules: AidlcRunDetailDto["rules"]; viewer: AidlcRunViewerDto }): RunWords {
   const run = d.run as unknown as RunState;
   const recorded = [...run.log].reverse().find((e) => e.card)?.card;
-  const code = run.stage === "parked" ? failureCode(run, POLICY) : null;
+  const code = run.stage === "parked" ? failureCode(run, ruledBy(d.rules)) : null;
   return {
     line: lineWords(t, run),
     failure: recorded && code ? failureWords(t, code, recorded) : recorded ? { card: recorded } : null,
     blocked: Object.fromEntries(ACTS.map((g) => [g, d.viewer.blocked[g] ? blockWords(t, d.viewer.blocked[g] as BlockCode) : null])) as Record<RunAct, Words | null>,
   };
-}
-
-/** Home's fixed sentences (the budget tile), from the shared constants; any other text is shown as it came. */
-export function homeWords(t: T, h: Pick<AidlcHomeDto, "tiles">): { budget: Words } {
-  const b = h.tiles.budget;
-  const english = b.shown ? b.note : b.reason;
-  const key = english === BUDGET_HIDDEN ? "home.budgetHidden" : english === BUDGET_OWNED ? "home.budgetOwned" : english === BUDGET_OVER ? "home.budgetOver" : null;
-  return { budget: key ? withOriginal(t, t(key), english) : { text: english } };
 }
 
 /**

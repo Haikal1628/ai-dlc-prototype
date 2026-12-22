@@ -1165,8 +1165,7 @@ Horizontal gridlines only, `--grid`, 1 px, `strokeDasharray="4 4"`; 4–5 ticks 
 - Secondary/partial series: the same hue's soft tint (35 %), striped too (reference "Attended / Partial").
 - Series tones (`tone`, `chart-theme.ts` `toneColor`): `down` = a failure count beside successes (Down mark), such as
   failed sign-ins beside successful ones; `neutral` = a count that is neither, such as what still waits beside done
-  (`--fg-3`, with `striped` its soft tint); `degraded` = a value past a warning line (Degraded mark), such as spend
-  past its daily limit. An outcome that is not a failure takes a palette slot.
+  (`--fg-3`, with `striped` its soft tint). An outcome that is not a failure takes a palette slot.
 - Highlight on hover: other bars drop to 40 % opacity (150 ms).
 - Direct labels only on the max or the selected bar, `label` fg above the cap.
 - Horizontal bars (top-N): 20 px rows, 8 px bars radius full on a `--inset` track, label left (`body-sm` fg), value
@@ -1409,6 +1408,11 @@ Rulings recorded here:
   glow pulse (`--dur-flash`); the moon swings in and its three stars pop. On hover (pointer devices) the rays turn and
   the stars twinkle. `--ease-spring` (`EASE.spring`) is for one-shot entrances only. Reduced motion: no movement, a
   fade on a press. Shown on `/ds/foundations`.
+- **R13, the AI-DLC network's lines.** In the network view (`features/aidlc/components/network-view.tsx`; PRD 12.10.1,
+  decision 22) the one line the work is on flows (`stroke-dashoffset`) and carries a dot, both in `DUR.flash` loops, and
+  runs backwards in amber when the work was sent back. It is the fourth stroke animation beside R12. Reduced motion: the
+  line stands still and has no dot; its colour and its words say the same. The role icons there and in See the work are
+  raised by `drop-shadow-role-icon` (`--drop-shadow-role-icon`, `--drop-shadow-role-icon-soft`): the icon only, never its circle.
 ### 7.9 Component micro-interactions
 
 The behavior lives in `packages/ui/src/styles/base.css` and the shared components, so app screens and the design system pages use

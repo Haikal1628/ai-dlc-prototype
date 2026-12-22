@@ -40,6 +40,8 @@ await scheduleEvery(QUEUES.aidlcDigest, "aidlc-digest", DIGEST_CRON, {});
 await scheduleEvery(QUEUES.notificationReconcile, "notification-reconcile", "*/5 * * * *", {});
 // Who must act on an AI-DLC run now, and Stop AI, read from what is stored (F-A12).
 const stopNotices = startNoticeSweep(workerDb);
+// Requests sent while AI was stopped start once both kill switches are off: checked every minute, so a crash loses none.
+await scheduleEvery(QUEUES.aidlcStart, "aidlc-start", "* * * * *", {});
 // Q65: runs whose last job already failed for good let go of their project's turn, once, before new work comes in.
 const stuck = await stuckSweep(workerDb).catch((e: unknown) => { log.error({ error: e instanceof Error ? e.name : "unknown" }, "aidlc: stuck run sweep failed"); return []; });
 if (stuck.length) log.warn({ runs: stuck.length }, "aidlc: runs whose last step failed for good were let go");

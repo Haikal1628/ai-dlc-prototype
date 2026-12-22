@@ -113,7 +113,7 @@ export async function seedAidlcDemo(env: Record<string, string | undefined> = pr
   tasks.push({ ...buildReady(triaged(intakeDone(base(4, LIGHT("Fix the task count in the header"), now - H), now - H), now - H), now - H / 2, M(0.37)), stage: "building" as const });
   // Verified: waiting for G2.
   tasks.push(verified(base(5, LIGHT("Fix the date format on the task list"), now - 7 * H), now - 7 * H));
-  // Parked by the system (the repository moved), for the Admin. The run cost cap no longer parks a run (PRD 0.64).
+  // Parked by the system (the repository moved), for the Admin. No cost cap parks a run (PRD 1.27: no cost limits).
   tasks.push(systemStop({ ...buildReady(triaged(intakeDone(base(6, LIGHT("Fix the sort order of done tasks"), now - 26 * H), now - 26 * H), now - 26 * H), now - 25 * H, M(0.96)), stage: "building" as const },
     "repoMissing", "No folder named tasks-app in the repositories root.", now - 25 * H));
   // Rejected at G2 by Owen, the Product Owner.

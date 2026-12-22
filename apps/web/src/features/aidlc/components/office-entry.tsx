@@ -3,11 +3,13 @@
 import { builderFields } from "../detail-model";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { isDeployEffect, limits, steps, type RunState } from "@starterkit/shared/aidlc/run";
+import { isDeployEffect, steps, type RunState } from "@starterkit/shared/aidlc/run";
+import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { ChevronRightIcon } from "@starterkit/ui/ui/icons";
-import { networkOf } from "../network";
+import { networkOfRun } from "../network";
+import { stood } from "../run-place";
 import { PICK_START, officeFocus, pickAuto, pickNext, pickOf, pickTop, urgentOf, type FocusRun } from "../office-focus";
 import { restScene } from "../office-model";
 import { useT } from "../i18n/lang";
@@ -67,7 +69,7 @@ function FocusedOffice({ screen, at, next, notice }: { screen: OfficeScreenState
     return <OfficeLayer screen={screen} from={{ scene: restScene() }} narration={t("office.loading")} onClose={screen.close} extra={next} />;
   }
   const run = d.run as unknown as RunState;
-  const s = steps(run);
+  const recorded = d.source === "recorded", s = steps(stood(run, recorded));
   const name = `#${d.number} ${run.title}`;
   const open = () => { screen.close(); router.push(`/aidlc/requests/${encodeURIComponent(at.runId)}`); };
   const extra = <>
@@ -76,10 +78,10 @@ function FocusedOffice({ screen, at, next, notice }: { screen: OfficeScreenState
     {notice && <div className="basis-full">{notice}</div>}
   </>;
   return (
-    <OfficeLayer screen={screen} from={{ steps: s, net: networkOf(s, limits(run)), applying: run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null,
+    <OfficeLayer screen={screen} from={{ steps: s, net: networkOfRun(run, { recorded, policy: ruledBy(d.rules) }), applying: run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null,
       builderLabel: builderFields(run).map((f) => t(`plan.field.${f}`)).join(" · ") || null }}
       narration={q.words.line.text} run={name} title={run.title} project={project.data?.name ?? ""}
-      cost={{ spentUsd: run.log.reduce((n, e) => n + (e.cost ?? 0), 0), capUsd: project.data?.caps.runUsd ?? 0 }}
+      cost={{ spentUsd: run.log.reduce((n, e) => n + (e.cost ?? 0), 0) }}
       onClose={screen.close} onOpenDecision={open} extra={extra} />
   );
 }

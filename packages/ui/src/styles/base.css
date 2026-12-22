@@ -136,6 +136,7 @@
   --shadow-slide-knob-off: var(--shadow-slide-knob-off);
   --shadow-slide-knob-done: var(--shadow-slide-knob-done);
   --drop-shadow-slide-icon: var(--drop-shadow-slide-icon);
+  --drop-shadow-role-icon: var(--drop-shadow-role-icon), var(--drop-shadow-role-icon-soft);
 
   /* rhythm (spec §2.2): gap-section, p-tray, gap-gutter (--gap-grid), … */
   --spacing-bar: 4.5rem; /* decision 33: the top bar's 72 px row (xl), where the AI-DLC shell lifts the page title */

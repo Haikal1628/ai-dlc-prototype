@@ -18,6 +18,12 @@ describe("Insights / Results cards (Q9)", () => {
     expect(cards.map((c) => c.value)).toEqual([null, null, null, null, null]);
     expect(cards[0]?.caption).toBe("No request finished in this range");
   });
+  it("a wait under a minute reads under 1 min, never 0 min (design, 24 s on the recorded run)", () => {
+    expect(resultCards(t, { ...empty, runs: 1, waitMinutes: 0.4 })[4]?.value).toBe("under 1 min");
+    expect(resultCards(t, { ...empty, runs: 1, waitMinutes: 0 })[4]?.value).toBe("under 1 min");
+    expect(resultCards(t, { ...empty, runs: 1, waitMinutes: 1.2 })[4]?.value).toBe("1 min");
+    expect(resultCards(getT("id"), { ...empty, runs: 1, waitMinutes: 0.4 })[4]?.value).toBe("kurang dari 1 mnt");
+  });
   it("a lost step cost says the cost is a floor", () => {
     expect(resultCards(t, { ...empty, runs: 1, settled: 1, delivered: 1, cvd: 2, costLowerBound: true })[1]?.caption).toBe("At least this: a step's cost was lost");
   });
@@ -30,6 +36,7 @@ describe("By project rows", () => {
       { ...empty, runs: 4, settled: 2, delivered: 2, cvd: 1.5, waitMinutes: 10, projectId: "p2", name: "Beta", waitLongest: null },
     ]);
     expect(rows[0]).toMatchObject({ requests: "1 request", made: "None yet", cost: "None yet", wait: "None yet", longest: { label: "Waiting for final approval", share: 0.625 } });
+    expect(projectRows(t, [{ ...empty, runs: 1, projectId: "p3", name: "Gamma", waitLongest: { step: "releaseApproval", share: 0.5 } }])[0]?.longest?.label).toBe("Release approval");
     expect(rows[1]).toMatchObject({ requests: "4 requests", made: "2 of 2", cost: "$1.50", wait: "10 min", longest: null });
   });
 });
