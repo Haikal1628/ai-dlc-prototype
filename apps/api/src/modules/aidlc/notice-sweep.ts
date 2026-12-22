@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, like, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, ne, or, sql } from "drizzle-orm";
 import { GATE } from "@starterkit/shared/aidlc/home";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import type { RunRecord } from "@starterkit/shared/aidlc/store";
@@ -7,11 +7,11 @@ import { ApiError, errorDetail } from "../../kernel/errors";
 import { boss } from "../../kernel/jobs";
 import { log } from "../../kernel/log";
 import { activity } from "../audit";
-import { eventSubject, firstTime, foldNotices, notificationDefinition, notificationEvents as events, notify } from "../notifications";
+import { eventSubject, firstTime, notificationDefinition, notificationEvents as events, notificationItems as items, notify } from "../notifications";
 import { spaces, withSpace } from "../spaces";
 import { users } from "../users";
 import { allProjectSpaces } from "./app-admin";
-import { causedBy, decidersIn, NOTICES_FROM, OVERDUE, RunsWaiting, waitingRuns } from "./notice-types";
+import { causedBy, decidersOrNone, NOTICES_FROM, OVERDUE, RunsWaiting, waitingRuns } from "./notice-types";
 import { notifyGateOverdue } from "./notifications";
 import { aidlcOrg, aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { teamsOf } from "./teams";
@@ -26,6 +26,8 @@ import { teamsOf } from "./teams";
 const SWEEP_MS = 15_000;
 /** Someone who may decide only since the wait began (a role given, a permission turned on) is looked for once a minute. */
 const NEWCOMERS_EVERY = 4;
+/** What failed and was logged already. */
+const failedOnce = new Set<string>();
 type Todo = { what: string; run: (tx: InTx) => Promise<unknown> };
 type Look = { newcomers: boolean; stopped: () => boolean };
 
@@ -39,53 +41,94 @@ const run = sql`${r.record}->'run'`;
 /** How many runs a grouped notice names; `late` says which are past their time. */
 const count = (runs: { id: string; late: boolean }[]) => ({ runs: runs.length, late: runs.filter((x) => x.late).length, runId: runs.length === 1 ? runs[0]!.id : null });
 
-type Counted = { id: string; source: string; late: boolean };
+type Counted = { id: string; number: number; source: string; late: boolean };
+const numbers = (list: string) => new Set(list.split(",").filter(Boolean).map(Number));
+/** A grouped notice as stored. `covers` and `own` null: it can't be read any more; it told, but not which runs. */
+type Group = { id: string; projectId: string; personId: string; pending: boolean; lift: string | null; covers: Set<number> | null; own: Set<number> | null };
+/** The first id made at `ms`, for a range of ids (UUIDv7). */
+const idFrom = (ms: number) => { const h = (Number.isFinite(ms) ? Math.max(0, Math.trunc(ms)) : 0).toString(16).padStart(12, "0"); return `${h.slice(0, 8)}-${h.slice(8)}-7000-8000-000000000000`; };
+/** An hour more than any two machines' clocks are apart. */
+const MARGIN_MS = 3_600_000;
+/** These projects' grouped notices since `since`, oldest first. One that can't be read stops nothing: logged by its id only. */
+async function groupsOf(tx: InTx, projectIds: string[], since: number): Promise<Group[]> {
+  if (!projectIds.length) return [];
+  const rows = await tx.select().from(events).where(and(eq(events.type, "aidlc.runs_waiting"), inArray(events.subjectId, projectIds), gte(events.id, idFrom(since - MARGIN_MS)))).orderBy(events.id);
+  return rows.map((e) => {
+    const base = { id: e.id, projectId: e.subjectId, personId: e.recipientIds[0] ?? "", pending: e.status === "pending" };
+    try {
+      const x = RunsWaiting.parse(eventSubject(notificationDefinition(e.type)!, e).payload);
+      return { ...base, personId: x.personId, lift: x.lift, covers: numbers(x.covers), own: numbers(x.own) };
+    } catch {
+      if (!failedOnce.has(e.id)) log.error({ event: e.id }, "aidlc: a stored notice could not be read; it counts as told");
+      failedOnce.add(e.id);
+      return { ...base, lift: null, covers: null, own: null };
+    }
+  });
+}
+/** Whether this notice is of `lift`; one that can't be read, if it is newer. */
+const ofLift = (g: Group, lift: string) => (g.covers ? g.lift === lift : g.id > lift);
+
 /** One project's waits that were told already, for `newcomersIn`. */
 type Settled = {
   project: { id: string; spaceId: string }; settled: { id: string; key: string; at: number; late?: unknown }[];
-  /** The runs of a Stop AI lift, and who was told of them. */
-  liftKey: string | null; liftTold: Set<string>; together: Set<string>;
+  /** The last Stop AI lift, and its runs once someone was told of them. */
+  lift: string | null; together: Set<string>;
   group: (t: InTx, eventKey: string, personId: string, why: "lift" | "new", runs: Counted[]) => Promise<unknown>;
 };
+/** A person whose grouped notices were dropped this often in a row, each time they were delivered, is not tried again. */
+const DROPPED_MAX = 5;
 /**
- * Who may decide only since (a role given, a permission turned on, a role lent): one notice for all of a project's runs that
- * wait for them, those past their time too. Everything is read at once, without the runs' logs; only a project with such a
- * person costs a transaction.
+ * Who may decide and was not told: they may only since (a role given, a permission turned on, a role lent), or could not
+ * see it when it was delivered. One notice for all of a project's runs that wait for them, those past their time too. Told
+ * is who has the item in their inbox, or is named by a notice still being delivered; not who was meant to get it.
+ * Everything is read at once, without the runs' logs; only a project with such a person costs a transaction.
  */
 async function newcomersIn(tx: InTx, all: Settled[]): Promise<[string, Todo][]> {
   const out: [string, Todo][] = [];
-  const some = all.filter((x) => x.settled.length || x.liftTold.size), settled = new Map(some.flatMap((x) => x.settled.map((y) => [y.id, y] as const)));
-  const ids = [...settled.keys(), ...some.flatMap((x) => (x.liftTold.size ? [...x.together] : []))];
+  const some = all.filter((x) => x.settled.length || x.together.size), settled = new Map(some.flatMap((x) => x.settled.map((y) => [y.id, y] as const)));
+  const ids = [...settled.keys(), ...some.flatMap((x) => [...x.together])];
   if (!ids.length) return out;
   const teams = await teamsOf(tx, some.map((x) => x.project.spaceId));
-  const rows = await tx.select({ id: r.id, spaceId: r.spaceId, source: r.source, run: sql<RunState | null>`(${run}) - 'log'::text`, by: sql<unknown[]>`jsonb_path_query_array(${run}, '$.log[*] ? (@.at == $.at).person')` }).from(r).where(inArray(r.id, ids));
-  const runs = Map.groupBy(rows, (x) => x.spaceId), knows = new Set<string>();
-  const before = settled.size ? await tx.select({ runId: events.subjectId, type: events.type, key: events.eventKey, to: events.recipientIds }).from(events)
+  const rows = await tx.select({ id: r.id, number: r.number, spaceId: r.spaceId, source: r.source, run: sql<RunState | null>`(${run}) - 'log'::text`, by: sql<unknown[]>`jsonb_path_query_array(${run}, '$.log[*] ? (@.at == $.at).person')` }).from(r).where(inArray(r.id, ids));
+  const runs = Map.groupBy(rows, (x) => x.spaceId);
+  // The notices first, then who has them: one that is complete here has all its items there.
+  const groups = await groupsOf(tx, some.map((x) => x.project.id), Math.min(...rows.map((x) => x.run?.at ?? Infinity)));
+  const single = settled.size ? await tx.select({ id: events.id, runId: events.subjectId, type: events.type, key: events.eventKey, to: events.recipientIds, status: events.status }).from(events)
     .where(or(and(eq(events.type, "aidlc.decision_waiting"), inArray(events.eventKey, [...settled.values()].map((x) => x.key))), and(eq(events.type, "aidlc.gate_overdue"), inArray(events.subjectId, [...settled.keys()])))) : [];
-  // A gate_overdue of an earlier wait of the same run told nobody of this one.
-  for (const e of before) if (e.type === "aidlc.decision_waiting" || Number(e.key.slice(e.key.lastIndexOf(":") + 1)) >= settled.get(e.runId)!.at) for (const id of e.to) knows.add(`${e.runId}:${id}`);
+  const has = new Set<string>(), noticeIds = [...groups, ...single].map((x) => x.id);
+  if (noticeIds.length) for (const x of await tx.select({ e: items.eventId, to: items.recipientId }).from(items).where(inArray(items.eventId, noticeIds))) has.add(`${x.e}:${x.to}`);
+  const knows = new Set<string>(), madeFor = new Map<string, string>();
+  for (const e of single) {
+    if (e.type === "aidlc.decision_waiting") madeFor.set(e.runId, e.id);
+    // A gate_overdue of an earlier wait of the same run told nobody of this one.
+    else if (Number(e.key.slice(e.key.lastIndexOf(":") + 1)) < settled.get(e.runId)!.at) continue;
+    for (const id of e.to) if (e.status === "pending" || has.has(`${e.id}:${id}`)) knows.add(`${e.runId}:${id}`);
+  }
+  const byProject = Map.groupBy(groups, (g) => g.projectId);
 
-  for (const { project, liftKey, liftTold, group } of some) {
-    const theirs = new Map<string, (Counted & { key: string | null })[]>(), team = teams.get(project.spaceId)!;
+  for (const { project, lift, together, group } of some) {
+    const theirs = new Map<string, (Counted & { key: string })[]>(), team = teams.get(project.spaceId)!, mine = byProject.get(project.id) ?? [];
+    const got = (g: Group) => g.pending || has.has(`${g.id}:${g.personId}`);
     for (const x of runs.get(project.spaceId) ?? []) {
       const s = settled.get(x.id);
-      if (!x.run || (s && s.at !== x.run.at)) continue; // unreadable, or moved on meanwhile
-      let may: string[] = [];
-      try { may = decidersIn(team, { ...x.run, log: [] }); }
-      catch (e) { log.error({ run: x.id, err: errorDetail(e) }, "aidlc: who may decide on a run could not be read"); }
-      for (const id of may) {
-        if (s ? x.by.includes(id) || knows.has(`${x.id}:${id}`) : liftTold.has(id)) continue;
-        theirs.set(id, [...(theirs.get(id) ?? []), { id: x.id, source: x.source, late: Boolean(s?.late), key: s?.key ?? null }]);
+      if (!x.run || (s && s.at !== x.run.at) || (!s && !(lift && together.has(x.id)))) continue; // unreadable, or moved on meanwhile
+      for (const id of decidersOrNone(team, x.id, { ...x.run, log: [] })) {
+        if (s && (x.by.includes(id) || knows.has(`${x.id}:${id}`))) continue;
+        if (mine.some((g) => g.personId === id && got(g) && (s ? g.id > madeFor.get(x.id)! && (g.own?.has(x.number) ?? true) : ofLift(g, lift!) && (g.covers?.has(x.number) ?? true)))) continue;
+        theirs.set(id, [...(theirs.get(id) ?? []), { id: x.id, number: x.number, source: x.source, late: Boolean(s?.late), key: s?.key ?? `${lift}:${x.number}` }]);
       }
     }
-    for (const [personId, wait] of theirs) out.push([project.spaceId, { what: `${project.id}:new:${personId}`, run: async (t) => {
-      const folded = await foldNotices(t, "aidlc.decision_waiting", wait.flatMap((x) => (x.key ? [x.key] : [])), personId), left = wait.filter((x) => !x.key || folded.includes(x.key));
-      if (!left.length) return;
-      const eventKey = left.some((x) => !x.key) ? `${liftKey}${personId}` : `${project.id}:new:${personId}:${folded[0]}`;
-      try { await group(t, eventKey, personId, "new", left); }
-      // Another worker told them in the same moment.
-      catch (e) { if (folded.length || !(e instanceof ApiError && e.code === "duplicate")) throw e; }
-    } }]);
+    for (const [personId, wait] of theirs) {
+      const past = mine.filter((g) => g.personId === personId);
+      if (past.length - 1 - past.findLastIndex(got) >= DROPPED_MAX) continue;
+      // Two workers that read the same make the same key; after one that was dropped, the next has a key of its own.
+      const eventKey = `${project.id}:new:${personId}:${past.at(-1)?.id ?? wait.map((x) => x.key).sort()[0]}`;
+      out.push([project.spaceId, { what: `${project.id}:new:${personId}`, run: async (t) => {
+        try { await group(t, eventKey, personId, "new", wait); }
+        // Another worker told them in the same moment.
+        catch (e) { if (!(e instanceof ApiError && e.code === "duplicate")) throw e; }
+      } }]);
+    }
   }
   return out;
 }
@@ -138,23 +181,23 @@ async function missing(tx: InTx, spaceIds: string[], from: Date, orgStopped: boo
     const stopped = Boolean(project.killedAt) || orgStopped, byStop = mine.filter((x) => x.cause === "killSwitch" && x.gate === "parked");
     const [lift] = byStop.length && !stopped ? await tx.select({ id: activity.id }).from(activity)
       .where(or(and(eq(activity.action, "aidlc.kill_lift"), eq(activity.targetId, project.id)), eq(activity.action, "aidlc.kill_org_lift"))).orderBy(desc(activity.id)).limit(1) : [];
-    const liftKey = lift ? `${project.id}:${lift.id}:` : null, liftTold = new Set<string>(), covered = new Set<number>();
-    for (const e of liftKey ? await tx.select().from(events).where(and(eq(events.type, "aidlc.runs_waiting"), like(events.eventKey, `${liftKey}%`))) : []) {
-      liftTold.add(e.eventKey.slice(liftKey!.length));
-      for (const n of RunsWaiting.parse(eventSubject(notificationDefinition(e.type)!, e).payload).covers.split(",")) if (n) covered.add(Number(n));
-    }
-    // Once a lift was told, what it covered is what its notices say: a run whose step ended in the stop only later is told
-    // by itself. Never by its time against the lift's, which another machine's clock stamped.
-    const together = new Set(byStop.filter((x) => stopped || (lift && (!liftTold.size || covered.has(x.number)))).map((x) => x.id));
+    const liftKey = lift ? `${project.id}:${lift.id}:` : null;
+    const toldOf = lift ? (await groupsOf(tx, [project.id], Math.min(madeAt(lift.id), ...byStop.map((x) => x.at)))).filter((g) => ofLift(g, lift.id)) : [];
+    // Once a lift was told, what it covered is what its notices say (all of it, when one can't be read): a run whose step
+    // ended in the stop only later is told by itself. Never by its time against the lift's, which another machine's clock
+    // stamped.
+    const together = new Set(byStop.filter((x) => stopped || (lift && (!toldOf.length || toldOf.some((g) => g.covers?.has(x.number) ?? true)))).map((x) => x.id));
     const group = (t: InTx, eventKey: string, personId: string, why: "lift" | "new", runs: Counted[], quiet = false) => {
-      const covers = mine.filter((x) => together.has(x.id) && runs.some((y) => y.id === x.id)).map((x) => x.number).sort((a, b) => a - b).join(",");
+      const list = (all: Counted[]) => all.map((x) => x.number).sort((a, b) => a - b).join(","), covered = runs.filter((x) => together.has(x.id));
       const real = quiet ? [] : runs.filter((x) => x.source === "live");
-      return notify(t, null, { type: "aidlc.runs_waiting", eventKey, subjectId: project.id, spaceId, payload: { projectId: project.id, project: name, personId, why, covers, ...count(runs), mail: real.length ? count(real) : null } });
+      return notify(t, null, { type: "aidlc.runs_waiting", eventKey, subjectId: project.id, spaceId, payload: { projectId: project.id, project: name, personId, why,
+        lift: covered.length ? lift!.id : null, covers: list(covered), own: list(runs.filter((x) => !together.has(x.id))), ...count(runs), mail: real.length ? count(real) : null } });
     };
-    // Everyone's at once, so later "someone was told of this lift" means: whoever wasn't came after it.
-    if (liftKey && together.size && !liftTold.size) todo.push({ what: liftKey, run: async (t) => {
+    // Everyone's at once, so once one of them exists, whoever has none is for `newcomersIn`.
+    if (liftKey && together.size && !toldOf.length) todo.push({ what: liftKey, run: async (t) => {
       const theirs = new Map<string, Counted[]>();
-      for (const x of (await waitingRuns(t, spaceId, true)).filter((y) => together.has(y.id))) for (const id of x.deciders) theirs.set(id, [...(theirs.get(id) ?? []), { ...x, late: false }]);
+      const at = new Map(byStop.map((x) => [x.id, x.number]));
+      for (const x of (await waitingRuns(t, spaceId, true)).filter((y) => together.has(y.id))) for (const id of x.deciders) theirs.set(id, [...(theirs.get(id) ?? []), { ...x, number: at.get(x.id)!, late: false }]);
       for (const [personId, runs] of theirs) await group(t, `${liftKey}${personId}`, personId, "lift", runs, madeAt(lift!.id) <= from.getTime());
     } });
 
@@ -172,12 +215,11 @@ async function missing(tx: InTx, spaceIds: string[], from: Date, orgStopped: boo
       } });
     }
 
-    seen.push({ project, liftKey, liftTold, together, group, settled: own.filter((x) => decisions.has(x.key) && !overdue.includes(x)) });
+    seen.push({ project, lift: lift?.id ?? null, together: toldOf.length ? together : new Set(), group, settled: own.filter((x) => decisions.has(x.key) && !overdue.includes(x)) });
   }
   return { todos, seen };
 }
 
-const failedOnce = new Set<string>();
 /**
  * One look at every project. Each notice is a transaction of its own: one that fails is logged and left for a later look.
  * `stopped` is asked before each, so a worker that shuts down waits for one notice at most; the rest is made by the next.

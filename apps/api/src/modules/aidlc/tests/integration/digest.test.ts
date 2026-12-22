@@ -255,3 +255,16 @@ it("a worker that stops halfway sends no half summary; the job's retry sends the
   expect(await people()).toEqual(["ana", "mira", "owen", "rina"]);
   expect((await of("owen"))[0]!.body).toBe("Other app: 1 request released. Tasks app: 1 request added to the app.");
 });
+
+it("L2: a stored summary that can't be read stops nobody's, and what was reported by then is not said again", async () => {
+  await run({ log: [{ title: "Merged", at: END - H }] });
+  expect(await sendDigests(db, END)).toBe(3);
+  const [bad] = (await digests()).filter((e) => e.subjectId === f.ids.rina);
+  await db.update(events).set({ payloadEnc: "v2:not-a-value", createdAt: new Date(END) }).where(eq(events.id, bad!.id));
+  await append(1, [{ title: "Live", at: END + H }]);
+  expect(await sendDigests(db, END + DAY)).toBe(3);
+  const next = (await digests()).filter((e) => e.id !== bad!.id && e.subjectId === f.ids.rina).map(text);
+  expect(next.map((x) => x.body)).toEqual(["Tasks app: 1 request released."]);
+  await db.delete(events).where(eq(events.subjectId, f.ids.owen));
+  expect(await sendDigests(db, END + 2 * DAY)).toBe(1);
+});

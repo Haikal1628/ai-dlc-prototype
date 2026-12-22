@@ -46,6 +46,7 @@ const title = sql<string>`${ev.event}->>'title'`;
 /** What a person's earlier summaries reported in one space: the last Stop AI lift, and per run number the last event. */
 type Seen = { lift: number; runs: Map<number, number> };
 type News = { line: DigestLine; runs: string[]; since: number; seen: [string, number, string] };
+type Reported = { spaces: Map<string, Seen>; until: number };
 type Failed = (what: string, e: unknown) => void;
 
 /** These runs' news events. Asked for the runs saved lately only, so they are read by the primary key, not the whole table. */
@@ -53,7 +54,7 @@ export const newsOf = (tx: InTx, runIds: string[], from: Date) => tx.select({ ru
   .where(and(inArray(ev.runId, runIds), gt(ev.at, from), or(inArray(title, TITLES), sql`${title} like 'CI failed (%'`))).orderBy(ev.runId, ev.seq);
 
 /** One project's news per person: the runs they sent or may decide on, and Stop AI lifted by someone else. */
-async function projectNews(on: typeof db, spaceId: string, now: number, from: Date, seenBy: (person: string) => Seen | undefined, failed: Failed): Promise<Map<string, News>> {
+async function projectNews(on: typeof db, spaceId: string, now: number, from: Date, reportedTo: (person: string) => Reported | undefined, failed: Failed): Promise<Map<string, News>> {
   return withSpace({ spaceIds: [spaceId], userId: null }, async (tx) => {
     const out = new Map<string, News>();
     const [own] = await tx.select({ id: p.id, name: p.name }).from(p).where(eq(p.spaceId, spaceId));
@@ -72,7 +73,8 @@ async function projectNews(on: typeof db, spaceId: string, now: number, from: Da
     for (const { person } of project.members) {
       try {
         if (!rolesAt(project, person, now).length) continue;
-        const seen = seenBy(person), lift = Math.max(0, ...lifts.filter((l) => l.actorId !== person && l.at.getTime() > (seen?.lift ?? 0)).map((l) => l.at.getTime()));
+        const had = reportedTo(person), until = had?.until ?? 0, seen = had?.spaces.get(spaceId);
+        const lift = Math.max(0, ...lifts.filter((l) => l.actorId !== person && l.at.getTime() > Math.max(until, seen?.lift ?? 0)).map((l) => l.at.getTime()));
         const line: DigestLine = { spaceId, project: own.name.slice(0, 100), added: 0, released: 0, rolledBack: 0, closed: 0, retried: 0, aiOn: lift > 0 };
         const told: string[] = [], marks: string[] = [];
         let since = lift || Infinity;
@@ -81,7 +83,7 @@ async function projectNews(on: typeof db, spaceId: string, now: number, from: Da
           const run = (x.record as RunRecord).run;
           // The request's sender, and whoever may decide on it (`viewerCode`: the Product Owner, the app's Admin).
           if (run.requester !== person && "code" in viewerCode(project, person, "g1", run, now)) continue;
-          const fresh = byRun.get(x.id)!.filter((e) => e.event.seq > (seen?.runs.get(run.id) ?? 0));
+          const fresh = byRun.get(x.id)!.filter((e) => e.event.seq > (seen?.runs.get(run.id) ?? 0) && e.event.at > until);
           const last = fresh.findLast((e) => e.key && OUTCOME[e.key]);
           const outcome = last && last.event.person !== person ? OUTCOME[last.key!]! : null;
           const retried = fresh.filter((e) => e.key && RETRIED.includes(e.key)).length;
@@ -99,16 +101,22 @@ async function projectNews(on: typeof db, spaceId: string, now: number, from: Da
   }, on);
 }
 
-/** What each person's summaries reported so far, from those still within reach. */
-async function reported(on: typeof db, now: number): Promise<Map<string, Map<string, Seen>>> {
+/**
+ * What each person's summaries reported so far, from those still within reach. One that can't be read any more counts as
+ * having told everything up to the moment it was made (`until`): that person's news goes on from there, nobody else's stops.
+ */
+async function reported(on: typeof db, now: number): Promise<Map<string, Reported>> {
   const def = notificationDefinition(TYPE)!;
   const rows = await withSpace({ spaceIds: [], userId: null }, (tx) => tx.select().from(notificationEvents)
     .where(and(eq(notificationEvents.type, TYPE), gt(notificationEvents.createdAt, new Date(now - REACH - DAY)))), on);
-  const all = new Map<string, Map<string, Seen>>();
+  const all = new Map<string, Reported>();
   for (const e of rows) {
-    const mine = all.get(e.subjectId) ?? new Map<string, Seen>();
-    all.set(e.subjectId, mine);
-    for (const [spaceId, lift, marks] of (eventSubject(def, e).payload as Digest).seen) {
+    const theirs = all.get(e.subjectId) ?? { spaces: new Map<string, Seen>(), until: 0 }, mine = theirs.spaces;
+    all.set(e.subjectId, theirs);
+    let seen: Digest["seen"] = [];
+    try { seen = (eventSubject(def, e).payload as Digest).seen; }
+    catch { theirs.until = Math.max(theirs.until, e.createdAt.getTime()); log.error({ event: e.id }, "aidlc: a stored daily summary could not be read"); }
+    for (const [spaceId, lift, marks] of seen) {
       const x = mine.get(spaceId) ?? { lift: 0, runs: new Map<number, number>() };
       mine.set(spaceId, x);
       x.lift = Math.max(x.lift, lift);
@@ -154,7 +162,7 @@ export async function sendDigests(on: typeof db, now: number = Date.now(), stopp
   for (const spaceId of await allProjectSpaces(on)) {
     goOn();
     try {
-      for (const [person, x] of await projectNews(on, spaceId, now, from, (id) => before.get(id)?.get(spaceId), failed)) news.set(person, [...(news.get(person) ?? []), x]);
+      for (const [person, x] of await projectNews(on, spaceId, now, from, (id) => before.get(id), failed)) news.set(person, [...(news.get(person) ?? []), x]);
     } catch (e) { failed(spaceId, e); }
   }
   for (const [personId, all] of news) {

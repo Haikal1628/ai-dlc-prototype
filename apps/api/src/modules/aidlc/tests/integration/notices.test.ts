@@ -12,7 +12,9 @@ import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/ai
 import { call } from "../../../../../test/helpers/app";
 import { holdTx } from "../../../../../test/helpers/db";
 import { db } from "../../../../kernel/db";
+import { encryptSecret } from "../../../../kernel/crypto";
 import { boss } from "../../../../kernel/jobs";
+import { log } from "../../../../kernel/log";
 import { clearMail, sentMail } from "../../../../kernel/mailer";
 import { fanoutNotification, firstTime, notificationDeliveries, notificationEvents as events, notificationItems, registerNotifications, sendEmail } from "../../../notifications";
 import { roles, userRoles } from "../../../rbac";
@@ -453,14 +455,16 @@ describe("someone who may decide only since the wait began", () => {
     expect(who((await waits(next.id))[0]!.recipientIds)).toEqual(["ana", "owen", "reza"]);
     expect(await stored("aidlc.runs_waiting")).toHaveLength(1);
   });
-  it("one run is named by its link, and a notice still being delivered is left for a later look", async () => {
+  it("one run is named by its link; that the first notice is still being delivered makes no second one", async () => {
     const run = await request("obi");
     await move(run.number, { stage: "g1" });
     await sweepNotices(db);
     await admin("reza");
-    expect(await sent("aidlc.runs_waiting")).toHaveLength(0);
+    expect(await sent("aidlc.runs_waiting")).toHaveLength(1);
     await fanAll();
-    const [e] = await sent("aidlc.runs_waiting");
+    await sweepNotices(db);
+    const [e, ...more] = await sent("aidlc.runs_waiting");
+    expect(more).toEqual([]);
     await fan(e!);
     expect((await inbox("reza"))[0]).toMatchObject({ title: "A request waits for your decision", body: "You may decide on it now, in Tasks app.", href: `/aidlc/requests/${run.id}` });
   });
@@ -650,4 +654,116 @@ it("many projects' teams read at once are the team each one reads by itself", as
     for (const id of ids) expect(sorted(all.get(id)!)).toEqual(sorted((await people(tx, id)).project));
     expect(all.get(f.spaceId)!.delegations).toHaveLength(1);
   });
+});
+
+describe("told means delivered", () => {
+  const roleOf = async (name: string) => (await db.select({ id: roles.id }).from(roles).where(eq(roles.name, name)))[0]!.id;
+  const give = async (p: Person, name = "Admin") => { await db.insert(userRoles).values({ userId: f.ids[p], roleId: await roleOf(name) }); };
+  const take = async (p: Person) => { await db.delete(userRoles).where(eq(userRoles.userId, f.ids[p])); };
+  const deliver = async () => { for (const e of await db.select().from(events).where(eq(events.status, "pending"))) await fan(e); };
+  const titles = async (p: Person) => (await inbox(p)).map((x) => x.title);
+
+  it("M2: a Superadmin dropped when a gate's notice was delivered is told once he may decide; never twice while one is under way", async () => {
+    await give("reza", "Superadmin");
+    const run = await request("obi");
+    await move(run.number, { stage: "g1", at: T0, escalated: true });
+    await sweepNotices(db);
+    expect((await stored("aidlc.gate_overdue", run.id))[0]!.recipientIds).toContain(f.ids.reza);
+    await deliver();
+    expect(await titles("reza")).toEqual([]);
+    await db.update(spaceMembers).set({ role: "aidlc_owner" }).where(eq(spaceMembers.userId, f.ids.reza));
+    await sweepNotices(db);
+    await sweepNotices(db);
+    expect(await stored("aidlc.runs_waiting")).toHaveLength(1);
+    await deliver();
+    await sweepNotices(db);
+    await deliver();
+    expect(await titles("reza")).toEqual(["A request waits for your decision"]);
+  });
+  it("M2: listed in a notice still being delivered is told by that one", async () => {
+    const run = await request("obi");
+    await move(run.number, { stage: "g1" });
+    await sweepNotices(db);
+    await sweepNotices(db);
+    expect(await stored("aidlc.runs_waiting")).toHaveLength(0);
+  });
+  it("M3: added, removed before the grouped notice was delivered, added again: told then, once", async () => {
+    await stop(f.token.owen);
+    const parked = await request("obi");
+    await move(parked.number, { stage: "parked", parkCause: "killSwitch", from: "planning" });
+    await stop(f.token.owen, false);
+    const run = await request("obi");
+    await move(run.number, { stage: "g1" });
+    await sweepNotices(db);
+    await deliver();
+    await give("reza");
+    await sweepNotices(db);
+    await take("reza");
+    await deliver();
+    expect(await titles("reza")).toEqual([]);
+    await give("reza");
+    for (let i = 0; i < 3; i++) { await Promise.all([sweepNotices(db), sweepNotices(db)]); await deliver(); }
+    expect(await titles("reza")).toEqual(["2 requests wait for your decision"]);
+  });
+  it("M3: the same for whoever was dropped from the notice of a lift", async () => {
+    await give("reza");
+    await stop(f.token.owen);
+    const run = await request("obi");
+    await move(run.number, { stage: "parked", parkCause: "killSwitch", from: "planning" });
+    await stop(f.token.owen, false);
+    await sweepNotices(db);
+    await take("reza");
+    await deliver();
+    await give("reza");
+    for (let i = 0; i < 2; i++) { await sweepNotices(db); await deliver(); }
+    expect(await titles("reza")).toEqual(["A request waits for your decision"]);
+    expect(await titles("ana")).toHaveLength(1);
+  });
+  it("a notice that is dropped every time is not made for ever", async () => {
+    const run = await request("obi");
+    await move(run.number, { stage: "g1" });
+    await sweepNotices(db);
+    await deliver();
+    await give("reza");
+    const def = aidlcNotifications.find((d) => d.type === "aidlc.runs_waiting")!, was = def.eligible;
+    def.eligible = async () => false;
+    try { for (let i = 0; i < 8; i++) { await sweepNotices(db); await deliver(); } } finally { def.eligible = was; }
+    expect((await stored("aidlc.runs_waiting")).length).toBeLessThan(6);
+  });
+});
+
+it("M1: a stored lift notice that can't be read stops no other notice, is logged without its content, and counts as told", async () => {
+  await stop(f.token.owen);
+  const parked = await request("obi");
+  await move(parked.number, { stage: "parked", parkCause: "killSwitch", from: "planning" });
+  await stop(f.token.owen, false);
+  const [old] = await sent("aidlc.runs_waiting");
+  await fan(old!);
+  const spy = spyOn(log, "error"), lines: string[] = [];
+  spy.mockImplementation(((...a: unknown[]) => { lines.push(JSON.stringify(a)); }) as never);
+  try { for (const payloadEnc of ["v2:not-a-value", encryptSecret(JSON.stringify({ projectId, project: "Secret name", personId: f.ids.ana, runs: 1, runId: parked.id }), `notification:${old!.id}:payload`)]) {
+    await db.update(events).set({ payloadEnc }).where(eq(events.id, old!.id));
+    const run = await request();
+    await move(run.number, { stage: "g1" });
+    expect(await waits(run.id)).toHaveLength(1);
+    expect(await stored("aidlc.runs_waiting")).toHaveLength(1);
+    expect(await waits(parked.id)).toHaveLength(0);
+  } } finally { spy.mockRestore(); }
+  // Once, not at every look.
+  expect(lines.filter((l) => l.includes(old!.id))).toHaveLength(1);
+  expect(lines.join()).not.toContain("Secret name");
+});
+
+it("M4: one broken run record keeps nobody from the notice of the others", async () => {
+  const good = await request("obi"), bad = await request("obi"), worse = await request("obi");
+  for (const x of [good, bad, worse]) await move(x.number, { stage: "g1" });
+  await sweepNotices(db);
+  for (const e of await db.select().from(events).where(eq(events.status, "pending"))) await fan(e);
+  await db.update(aidlcRuns).set({ record: {} }).where(eq(aidlcRuns.id, bad.id));
+  await db.update(aidlcRuns).set({ record: { run: { at: T0, stage: "g1" } } }).where(eq(aidlcRuns.id, worse.id));
+  const [role] = await db.select({ id: roles.id }).from(roles).where(eq(roles.name, "Admin"));
+  await db.insert(userRoles).values({ userId: f.ids.reza, roleId: role!.id });
+  const [e] = await sent("aidlc.runs_waiting");
+  await fan(e!);
+  expect((await inbox("reza")).map((x) => x.href)).toContain(`/aidlc/requests/${good.id}`);
 });

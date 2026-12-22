@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, notExists, sql } from "drizzle-orm";
+import { and, eq, gt, notExists, sql } from "drizzle-orm";
 import { z } from "zod";
 import { NOTIFICATION_RETENTION_DAYS } from "@starterkit/shared/notifications";
 import { safeInternalPath } from "@starterkit/ui/lib/safe-path";
@@ -18,20 +18,6 @@ type EventRow = typeof notificationEvents.$inferSelect;
 /** A stored event as its definition reads it. */
 export const eventSubject = (def: NotificationDefinition, e: Pick<EventRow, "id" | "subjectId" | "spaceId" | "payloadEnc">): NotificationSubject =>
   ({ id: e.subjectId, spaceId: e.spaceId, payload: def.schema.parse(JSON.parse(decryptSecret(e.payloadEnc, notificationAad(e.id)))) });
-
-/**
- * Marks these events as told to a person whom another notice tells of them all, so no later look tells them again.
- * Returns the keys marked here: not one that named them already, nor one still being delivered (left for a later look).
- */
-export async function foldNotices(tx: InTx, type: string, keys: string[], recipientId: string): Promise<string[]> {
-  if (!keys.length) return [];
-  const rows = await tx.select({ id: notificationEvents.id, key: notificationEvents.eventKey, status: notificationEvents.status, to: notificationEvents.recipientIds }).from(notificationEvents)
-    .where(and(eq(notificationEvents.type, type), inArray(notificationEvents.eventKey, keys))).orderBy(notificationEvents.id).for("update");
-  const fold = rows.filter((e) => e.status === "complete" && !e.to.includes(recipientId));
-  if (fold.length) await tx.update(notificationEvents).set({ recipientIds: sql`array_append(${notificationEvents.recipientIds}, ${recipientId}::uuid)`, processed: sql`${notificationEvents.processed} + 1` })
-    .where(inArray(notificationEvents.id, fold.map((e) => e.id)));
-  return fold.map((e) => e.key);
-}
 
 const FIRST = "notifications.first_time";
 /**

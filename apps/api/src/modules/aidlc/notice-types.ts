@@ -7,6 +7,8 @@ import type { RunState } from "@starterkit/shared/aidlc/run";
 import { AIDLC_SPACE_ROLES } from "@starterkit/shared/aidlc/space-roles";
 import type { RunRecord } from "@starterkit/shared/aidlc/store";
 import { db, type InTx, type Tx } from "../../kernel/db";
+import { errorDetail } from "../../kernel/errors";
+import { log } from "../../kernel/log";
 import { one } from "../../kernel/pagination";
 import { isUuid } from "../../kernel/parse";
 import type { NotificationDefinition } from "../notifications";
@@ -49,16 +51,19 @@ export function decidersIn(project: Awaited<ReturnType<typeof people>>["project"
   const r = wait.gate === "parked" ? { ...run, applying: null } : run;
   return project.members.map((m) => m.person).filter((id) => decider(project, id, r, wait.gate, now));
 }
+/** The same, and nobody for a run whose record can't be read: it is logged, and holds up no other. */
+export function decidersOrNone(project: Parameters<typeof decidersIn>[0], id: string, run: RunState | null | undefined): string[] {
+  try { return decidersIn(project, run!); }
+  catch (e) { log.error({ run: id, err: errorDetail(e) }, "aidlc: who may decide on a run could not be read"); return []; }
+}
 /** The runs waiting on a person in this space, or only those Stop AI parked, with who may decide each. */
 export async function waitingRuns(tx: InTx, spaceId: string, byStop: boolean) {
   const rows = await tx.select({ id: aidlcRuns.id, source: aidlcRuns.source, record: aidlcRuns.record }).from(aidlcRuns).where(and(eq(aidlcRuns.spaceId, spaceId), inArray(aidlcRuns.stage, byStop ? ["parked"] : Object.keys(GATE)), ne(aidlcRuns.source, "recorded"),
     byStop ? sql`${aidlcRuns.record}->'run'->>'parkCause' = 'killSwitch'` : undefined));
   if (!rows.length || (await isSpaceArchived(tx, spaceId))) return [];
   const { project } = await people(tx, spaceId);
-  return rows.map(({ id, source, record }) => {
-    const { run } = record as RunRecord;
-    return { id, source, run, at: run.at, deciders: decidersIn(project, run) };
-  });
+  // One record that can't be read has no deciders; the others keep theirs.
+  return rows.map(({ id, source, record }) => ({ id, source, deciders: decidersOrNone(project, id, (record as Partial<RunRecord>).run) }));
 }
 export async function runOf(tx: InTx, id: string): Promise<RunState | null> {
   const [x] = await tx.select({ record: aidlcRuns.record }).from(aidlcRuns).where(eq(aidlcRuns.id, id));
@@ -79,9 +84,10 @@ const many = { runs: z.int().min(1), late: z.int().min(0), runId: id.nullable() 
 /**
  * One notice per person and project, with how many runs wait for them: `lift`, Stop AI parked them and is lifted; `new`,
  * they may decide only since (a role given). `late`: past their time. `mail`: the same without simulated runs, null for none.
- * `covers`: the numbers of the runs Stop AI had parked that it told of, so the next look knows without comparing clocks.
+ * Which runs it told of, by number, so the next look knows without comparing clocks: `covers`, those `lift` (the activity
+ * entry) let go on, and `own`, those waiting by themselves.
  */
-export const RunsWaiting = z.strictObject({ projectId: id, project: name, personId: id, why: z.enum(["lift", "new"]), covers: z.string(), ...many, mail: z.strictObject(many).nullable() });
+export const RunsWaiting = z.strictObject({ projectId: id, project: name, personId: id, why: z.enum(["lift", "new"]), lift: id.nullable(), covers: z.string(), own: z.string(), ...many, mail: z.strictObject(many).nullable() });
 export const Stopped = z.strictObject({ projectId: id, project: name, by: id.nullable(), byName: name, at: z.number(), quiet });
 export const AllStopped = z.strictObject({ by: id.nullable(), byName: name, at: z.number(), quiet });
 /** The parks for time (Q2) and the gate that waited too long. */
