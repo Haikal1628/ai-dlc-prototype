@@ -2,13 +2,13 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { isDeployEffect, limits, parkedWays, steps, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
-import { AvatarStack, EmptyState, Panel, RouteTabs } from "@starterkit/ui/ds";
+import { AvatarStack, ChunkBoundary, EmptyState, Panel, RouteTabs } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -18,14 +18,13 @@ import { LoadingShape } from "@/components/route-skeleton";
 import { PageHeader } from "@/components/shell/page-header";
 import { isNotFound } from "@/lib/client/api";
 import { useAuth } from "@/lib/client/auth-context";
-import { activityFilter } from "./activity";
-import { ActivityFeed } from "./components/activity-feed";
 import { FlowStepper } from "./components/flow-stepper";
 import { RunKpis } from "./components/run-kpis";
-import { activityEntries, builderFields, clashesOf, flowRows, kpis, runEnded, type DocKey } from "./detail-model";
+import { builderFields, clashesOf, flowRows, kpis, runEnded } from "./detail-model";
 import { DecisionCard, type DecisionVariant } from "./components/decision-card";
 import { networkLegend } from "./components/network-legend";
 import { RunFlow } from "./components/run-flow";
+import { LazyShape } from "./components/lazy-shape";
 import { StaleNotice } from "./components/stale-notice";
 import { RoomLine } from "./components/room-line";
 import { roomLeft } from "./room-left";
@@ -33,12 +32,9 @@ import { MetaItem, MetaRow } from "./components/meta";
 import { agoText } from "./components/status-line";
 import { useT } from "./i18n/lang";
 import { useBack } from "./use-back";
-import { titleWords, type Gate } from "./localize";
-import { recentByDesk } from "./network";
-import { networkOfRun } from "./network";
+import type { Gate } from "./localize";
 import { placed, placeKnown, stood, withRoster } from "./run-place";
 import { EventsNote } from "./components/events-note";
-import { workTasks } from "./work-model";
 import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
 import { cn } from "@starterkit/ui/lib/cn";
@@ -49,7 +45,7 @@ import { causeWords, RolledBack } from "./components/rolled-back";
 import { NewRequest } from "./top-bar";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { useNow } from "./store";
-import { useAidlcActivity, useRunEvents } from "./use-activity";
+import { useRunEvents } from "./use-run-events";
 import { useAidlcActions, useAidlcLive, useAidlcProject, useAidlcRun, useAidlcRunPlace, useAidlcWaitingForMe } from "./use-aidlc";
 
 const HOME = "/aidlc";
@@ -105,6 +101,8 @@ const WorkDialog = dynamic(() => import("./components/work-dialog"), { ssr: fals
 const MoveFullDialog = dynamic(() => import("./components/move-full-dialog"), { ssr: false });
 // Q18: the Files tab's body loads when the tab opens, outside the page's first load.
 const FilesTab = dynamic(() => import("./components/files-tab"), { ssr: false });
+// So does the Activity tab's, with its wording of every event (bundle budget, lazy-parts.test.ts).
+const ActivityTab = dynamic(() => import("./components/activity-tab"), { ssr: false, loading: () => <LazyShape h={320} /> });
 
 function RunDetail({ space, id }: { space: string; id: string }) {
   const t = useT();
@@ -121,7 +119,6 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   // Q21: the next decision waiting for the viewer, on the card and in the toast after deciding.
   const next = nextDecision(useAidlcWaitingForMe().data?.items, id);
   const [sending, setSending] = useState<string | null>(null);
-  const filter = useMemo(() => activityFilter(new URLSearchParams(search.toString())), [search]);
   const tab = runTab(search);
   // Flow is the plain address; the other tabs keep the rest of the query (Activity's agent filter).
   const tabHref = (x: RunTab) => {
@@ -130,7 +127,6 @@ function RunDetail({ space, id }: { space: string; id: string }) {
     const qs = next.toString();
     return qs ? `${pathname}?${qs}` : pathname;
   };
-  const activity = useAidlcActivity(space, id, filter);
   const eventsQ = useRunEvents(space, id), events = eventsQ.items;
   const logState = events ? (eventsQ.missing ? "partial" as const : eventsQ.cut ? "cut" as const : "ready" as const) : eventsQ.error ? "failed" as const : "loading" as const;
   const skeleton = useDelayedFlag(!q.data && !q.error);
@@ -217,11 +213,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
     <button type="button" onClick={() => seeWork("builder")} className="rounded-xs font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">{t("net.panel.seeWork")}</button>
   );
   const openDecision = () => document.getElementById("decision")?.scrollIntoView({ block: "start" });
-  // The network's six agents (PRD 12.10.1): read from the run itself, and each desk's latest events in the viewer's words.
-  // Without its newest events the latest task list may be an old one: no count is better than a wrong one.
-  const tasks = eventsQ.missing === "failed" ? null : workTasks(log);
-  const network = networkOfRun(run, { tasks: tasks ? { done: tasks.done, total: tasks.items.length } : null, mine, recorded, policy });
-  const recent = Object.fromEntries(Object.entries(recentByDesk(log, (e) => titleWords(t, e.title).text)).map(([k, v]) => [k, { recent: v }]));
+  // The network's six agents (PRD 12.10.1): read from the run itself, once drawn (run-network.ts).
+  const network = { run, log, mine, recorded, policy, newest: eventsQ.missing !== "failed" };
   const names = (p: string) => d.people?.[p] ?? (p === d.requester ? d.requesterName ?? undefined : undefined);
   // The two people the network draws, from the log: who sent the request, and who gave the final approval once it is given.
   const g2By = finalApproval(run)?.person;
@@ -231,10 +224,6 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const mode = runMode(d.source);
   const age = Math.max(0, clockNow - run.at);
   const ended = runEnded(run.stage);
-  const feed = activityEntries(log, names);
-  const feedRows = filter.actor ? feed.rows.filter((r) => r.actor === filter.actor) : feed.rows;
-  // A document named by an event opens in the System Analyst's document view (See the work, PRD 0.61).
-  const openDoc = (_doc: DocKey) => openWork("Planner");
 
   return (
     <div className="grid gap-section">
@@ -342,7 +331,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {tab === "flow" && <Panel title={t("run.flow")} legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>
         {/* A recorded run whose log does not say where it ended: no drawing may claim a step. */}
         {!placeKnown(run, recorded) ? <EmptyState icon={NotFoundIcon} title={t("run.placeUnknown")} description={t("run.placeUnknown.why")} /> : <RunFlow title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
-          steps={steps(stood(run, recorded))} limits={limits(run, policy)} network={network} details={recent} people={people} log={log} logState={logState} wholeFrom={eventsQ.wholeFrom} onRetryLog={eventsQ.refetch} cost={{ spentUsd: spent }}
+          steps={steps(stood(run, recorded))} limits={limits(run, policy)} network={network} people={people} log={log} logState={logState} wholeFrom={eventsQ.wholeFrom} onRetryLog={eventsQ.refetch} cost={{ spentUsd: spent }}
           applying={run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null} heading={false}
           builderLabel={builderFields(run).map((f) => t(`plan.field.${f}`)).join(" · ") || null} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
           stepper={events ? <div className="grid gap-3">
@@ -351,39 +340,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           </div> : undefined} />}
       </Panel>}
       {tab === "activity" && <section id="activity" className="scroll-mt-24">
-        <Panel title={t("run.activity")} actions={(
-          <span className="flex items-center gap-3 text-caption text-fg-3">
-            {feed.demo && <span title={t("act.demoTip")} className="rounded-sm bg-tray px-2 py-0.5 text-fg-2">{t("act.demo")}</span>}
-            {t("act.newest")}
-          </span>
-        )}>
-          {/* Q5: the stream broke; what is shown stays, and it says when it tries again. */}
-          {retryAt && (
-            <p data-slot="live-paused" role="status" className="m-0 flex items-center gap-2 text-body-sm text-fg-2">
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-fg-3" />
-              {t("run.livePaused", { s: Math.max(1, Math.ceil((retryAt - (now || retryAt)) / 1000)) })}
-            </p>
-          )}
-          {filter.actor && (
-            <p className="m-0 flex flex-wrap items-center gap-2 text-body-sm text-fg-2">
-              {t("run.filtered", { actor: t.actor(filter.actor) })}
-              <Link href={`${pathname}?tab=activity`} className="font-medium text-fg underline underline-offset-4">{t("run.showAll")}</Link>
-            </p>
-          )}
-          {activity.error && !activity.view
-            ? (
-              <div className="grid justify-items-start gap-3">
-                <p role="alert" className="m-0 text-body text-fg">{t("run.activityFailed")}</p>
-                <Button variant="secondary" onClick={activity.refetch}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>
-              </div>
-            )
-            : !activity.view
-              ? <p aria-busy="true" className="m-0 text-body-sm text-fg-3">{t("run.activity")}</p>
-              : activity.view.rows.length === 0
-                ? <p className="m-0 text-body-sm text-fg-2">{t("run.activityEmpty")}</p>
-                : <ActivityFeed rows={feedRows} now={now} onOpenDoc={openDoc} onOpenFile={() => openWork("Builder")} />}
-          <EventsNote cut={activity.truncated} missing={activity.missing} onRetry={activity.refetch} />
-        </Panel>
+        <ChunkBoundary><ActivityTab space={space} id={id} log={log} names={names} retryAt={retryAt} onOpenWork={openWork} /></ChunkBoundary>
       </section>}
       {moving && <MoveFullDialog space={space} id={id} onClose={() => setMoving(false)} />}
       {work && <WorkDialog space={space} id={id} run={run} policy={policy} recorded={recorded} actor={work} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}
