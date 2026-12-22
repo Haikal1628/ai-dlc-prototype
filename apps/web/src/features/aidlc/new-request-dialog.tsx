@@ -21,7 +21,7 @@ import { api, errorText } from "@/lib/client/api";
 import { useAuth } from "@/lib/client/auth-context";
 import { AIDLC_KEY } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
-import { draftFor, draftStore, dropDraft, readDrafts, writeDraft } from "./new-request-draft";
+import { draftFor, draftStore, dropDraft, readDrafts, writeDraft, type RequestDraft } from "./new-request-draft";
 import { readAs, steps, TITLE_MAX, titleFrom, whoDecides } from "./new-request-model";
 import { useAidlcMemberFaces, useAidlcPartMatch } from "./use-aidlc";
 
@@ -63,12 +63,13 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
   const [restored, setRestored] = useState<number | null>(first.draft?.at ?? null);
   /** False once the browser refused to keep the draft: closing then asks first. */
   const [kept, setKept] = useState(true);
-  /** The project the kept draft is filed under. */
-  const slot = useRef(first.draft?.project ?? initial ?? "");
+  /** The projects this text may be filed under: one, or also the earlier one while a move could not be written. */
+  const slots = useRef<ReadonlySet<string>>(new Set([first.draft?.project ?? initial ?? ""]));
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [asking, setAsking] = useState(false);
+  /** The question on screen: discard this request, or replace its unsaved text with the picked project's own draft. */
+  const [asking, setAsking] = useState<"discard" | RequestDraft | null>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const projectRef = useRef<HTMLSelectElement>(null);
 
@@ -94,28 +95,41 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
   const written = (x: { text: string; title: string | null }) => !!x.text.trim() && (x.text.trim() !== initialText.trim() || x.title !== null);
   /** Shows a change and keeps it in the browser; a dialog without words of its own keeps no draft. */
   function change(next: { project?: string; text?: string; title?: string | null }) {
+    if (busy) return; // being sent: a change now would bring the sent draft back
     const d = { project, text, title, ...next }, store = draftStore();
     setProject(d.project); setText(d.text); setTitle(d.title);
     const has = written(d);
     const ok = has && writeDraft(store, owner, { ...d, opened: initial ?? "", at: Date.now() });
-    if (!has || (ok && slot.current !== d.project)) dropDraft(store, owner, slot.current);
-    slot.current = d.project;
+    if (ok || !has) {
+      for (const s of slots.current) if (!has || s !== d.project) dropDraft(store, owner, s);
+      slots.current = new Set([d.project]);
+    } else slots.current = new Set([...slots.current, d.project]);
     if (!has) setRestored(null);
     setKept(ok || !has);
   }
-  /** Another project shows its own draft when it has one (this one stays kept under its project); else the text moves along. */
+  function dropAll() {
+    for (const s of slots.current) dropDraft(draftStore(), owner, s);
+  }
+  /**
+   * Another project shows its own draft when it has one (this one stays kept under its project, or is asked about when
+   * the browser could not keep it); else the text moves along.
+   */
   function pickProject(id: string) {
-    const own = readDrafts(draftStore(), owner, Date.now()).find((d) => d.project === id);
-    if (!own) { change({ project: id }); return; }
-    setProject(id); setText(own.text); setTitle(own.title); setRestored(own.at); setKept(true);
-    slot.current = id;
+    const own = slots.current.has(id) ? undefined : readDrafts(draftStore(), owner, Date.now()).find((d) => d.project === id);
+    if (!own) change({ project: id });
+    else if (!kept) setAsking(own);
+    else show(own);
+  }
+  function show(own: RequestDraft) {
+    setProject(own.project); setText(own.text); setTitle(own.title); setRestored(own.at); setKept(true);
+    slots.current = new Set([own.project]);
   }
   function clear() {
     change({ text: initialText, title: null });
     setRestored(null);
     textRef.current?.focus();
   }
-  const cancel = () => { if (busy) return; if (written({ text, title })) setAsking(true); else onClose(); };
+  const cancel = () => { if (busy) return; if (written({ text, title })) setAsking("discard"); else onClose(); };
   const close = () => { if (kept) { if (!busy) onClose(); } else cancel(); };
   const next = () => {
     setTried(true);
@@ -134,7 +148,7 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
       const run = await api<AidlcRunDetailDto>(`/api/spaces/${encodeURIComponent(chosen.spaceId)}/aidlc/runs`, {
         method: "POST", body: JSON.stringify({ title: shownTitle.trim(), text: trimmed }),
       });
-      dropDraft(draftStore(), owner, slot.current);
+      dropAll();
       await qc.invalidateQueries({ queryKey: AIDLC_KEY });
       toast.success(t("req.sent", { n: run.number, name: chosen.name }));
       onClose();
@@ -188,16 +202,16 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
                   <dl className="rounded-lg border border-line">
                     <div className={ROW}>
                       <dt className="text-body-sm text-fg-3">{t("req.project")}</dt><dd className="truncate text-body-sm text-fg">{chosen?.name}</dd>
-                      <Button type="button" variant="link" size="sm" onClick={() => back("project")}>{t("req.change")}</Button>
+                      <Button type="button" variant="link" size="sm" disabled={busy} onClick={() => back("project")}>{t("req.change")}</Button>
                     </div>
                     <div className={ROW}>
                       <dt className="text-body-sm text-fg-3">{t("req.yourRequest")}</dt><dd className="line-clamp-2 text-body-sm text-fg">{trimmed}</dd>
-                      <Button type="button" variant="link" size="sm" onClick={() => back("text")}>{t("req.edit")}</Button>
+                      <Button type="button" variant="link" size="sm" disabled={busy} onClick={() => back("text")}>{t("req.edit")}</Button>
                     </div>
                     <div className={ROW}>
                       <dt className="text-body-sm text-fg-3"><label htmlFor={`${id}-title`}>{t("req.titleLabel")}</label></dt>
                       <dd className="col-span-2 grid gap-1">
-                        <Input id={`${id}-title`} value={shownTitle} maxLength={TITLE_MAX} onChange={(e) => change({ title: e.target.value })} aria-invalid={!!titleError || undefined}
+                        <Input id={`${id}-title`} value={shownTitle} maxLength={TITLE_MAX} readOnly={busy} onChange={(e) => change({ title: e.target.value })} aria-invalid={!!titleError || undefined}
                           aria-describedby={`${id}-title-note`} />
                         <span id={`${id}-title-note`} className={titleError ? "text-body-sm text-down-ink" : "text-caption text-fg-3"}>{titleError ?? t("req.titleNote")}</span>
                       </dd>
@@ -255,10 +269,15 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
           </form>
         </DialogContent>
       </Dialog>
-      {asking && (
-        <LazyConfirmActionDialog {...dialogWords(t)} cancelLabel={t("req.keepEditing")} open onOpenChange={(o) => { if (!o) setAsking(false); }} auditFields={false} reasons={[]} destructive
+      {asking === "discard" && (
+        <LazyConfirmActionDialog {...dialogWords(t)} cancelLabel={t("req.keepEditing")} open onOpenChange={(o) => { if (!o) setAsking(null); }} auditFields={false} reasons={[]} destructive
           title={t("req.discardTitle")} description={t("req.discardBody")} impact={[t("req.discardImpact")]} actionLabel={t("req.discardAction")}
-          onConfirm={async () => { dropDraft(draftStore(), owner, slot.current); onClose(); }} />
+          onConfirm={async () => { dropAll(); onClose(); }} />
+      )}
+      {asking && asking !== "discard" && (
+        <LazyConfirmActionDialog {...dialogWords(t)} cancelLabel={t("req.keepEditing")} open onOpenChange={(o) => { if (!o) setAsking(null); }} auditFields={false} reasons={[]} destructive
+          title={t("req.replaceTitle")} description={t("req.replaceBody", { name: projects.find((p) => p.id === asking.project)?.name ?? "" })} impact={[t("req.discardImpact")]} actionLabel={t("req.replaceAction")}
+          onConfirm={async () => show(asking)} />
       )}
     </>
   );

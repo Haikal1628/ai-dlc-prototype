@@ -13,8 +13,9 @@ type Action = { id: string; label: string; destructive?: boolean; disabled?: boo
 
 /** Admin action menu. `unavailableReason` (obs-agent down, or still checking) disables every item and says why at the
  *  top; an item's `hint` explains why that item alone is disabled.
+ *  `lang`: the language of a menu whose page is not in the document's (it renders outside the page's own element).
  *  A disabled item dims only its label: the hint keeps full contrast (fg-3, 5.35:1). */
-export function ActionMenu({ label, actions, unavailableReason }: { label: string; actions: Action[]; unavailableReason?: string }) {
+export function ActionMenu({ label, actions, unavailableReason, lang }: { lang?: string; label: string; actions: Action[]; unavailableReason?: string }) {
   const pending = useContext(TableActionsPending);
   const reason = pending ? "Wait for the current results before acting on a row." : unavailableReason;
   return (
@@ -22,7 +23,7 @@ export function ActionMenu({ label, actions, unavailableReason }: { label: strin
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon-sm" aria-label={label} data-slot="action-menu-trigger"><Icon icon={MoreIcon} /></Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
+      <DropdownMenuContent lang={lang} align="end" className="w-64">
         {reason && <><DropdownMenuLabel className="text-label font-normal text-fg-3">{reason}</DropdownMenuLabel><DropdownMenuSeparator /></>}
         {actions.map((a) => (
           <DropdownMenuItem key={a.id} disabled={!!reason || a.disabled || !a.onSelect} onSelect={a.onSelect}

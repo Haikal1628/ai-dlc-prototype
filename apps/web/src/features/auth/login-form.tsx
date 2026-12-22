@@ -112,7 +112,7 @@ export function LoginForm({ next, providers, accounts: initialAccounts = [], err
                   <span className="truncate font-mono text-mono text-fg-3">{a.login}</span>
                 </span>
               </button>
-              <ActionMenu label={t("login.actionsFor", { name: a.name })} actions={[{ id: "forget", label: t("login.forget"), destructive: true, onSelect: () => setForgetting(a) }]} />
+              <ActionMenu lang={t.lang} label={t("login.actionsFor", { name: a.name })} actions={[{ id: "forget", label: t("login.forget"), destructive: true, onSelect: () => setForgetting(a) }]} />
             </li>
           ))}
         </ul>
@@ -121,7 +121,7 @@ export function LoginForm({ next, providers, accounts: initialAccounts = [], err
         <p className="flex items-center gap-1.5 border-t border-line pt-4 text-caption text-fg-3">
           <Icon icon={SecureIcon} className="size-3.5 shrink-0" />{t("logged")}
         </p>
-        {forgetting && <LazyConfirmActionDialog open onOpenChange={(o) => { if (!o) setForgetting(null); }} auditFields={false} reasons={[]}
+        {forgetting && <LazyConfirmActionDialog lang={t.lang} open onOpenChange={(o) => { if (!o) setForgetting(null); }} auditFields={false} reasons={[]}
           impactLabel={t("dialog.impact")} cancelLabel={t("dialog.cancel")} closeLabel={t("dialog.close")} title={t("login.forgetTitle")} description={`${forgetting.name} · ${forgetting.login}`}
           impact={[t("login.forgetImpact")]} actionLabel={t("login.forgetAction")} destructive
           onConfirm={async () => {

@@ -6,13 +6,14 @@ import { Field } from "@starterkit/ui/ds";
 import { Checkbox } from "@starterkit/ui/ds/checkbox";
 import { ConfirmActionDialog } from "@starterkit/ui/ds/confirm-action-dialog";
 import { SlideToConfirm } from "@starterkit/ui/ds/slide-to-confirm";
+import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { StopAiIcon } from "@starterkit/ui/ui/icons";
+import { SpinnerIcon, StopAiIcon } from "@starterkit/ui/ui/icons";
 import { Input } from "@starterkit/ui/ui/input";
 import { toast } from "@starterkit/ui/ui/toast";
 import { dialogWords } from "./dialog-words";
 import { useT } from "./i18n/lang";
-import { KILL_SEARCH_OVER, allState, chosenOf, firstChoice, killFailure, killWords, toggleAll, toggleOne, type KillChoice, type KillTarget } from "./kill-model";
+import { KILL_SEARCH_OVER, allState, chosenOf, firstChoice, killWords, onFailure, stopAllFailure, stopFailure, toggleAll, toggleOne, type KillChoice, type KillTarget } from "./kill-model";
 import { DOT_FILL } from "./dot-tone";
 import { useAidlcKill } from "./use-aidlc-kill";
 
@@ -33,9 +34,10 @@ const RED = "[&_[data-slot=checkbox-mark]]:border-down-mark [&_[data-slot=checkb
 /**
  * Stop AI (Q61, PRD 0.84 and 0.91): what to stop, the impact, the reason everyone sees and the slider. One call per
  * ticked project, or the organisation's switch for an app Admin's "All projects" (`org`). When some calls fail the
- * dialog stays open, says which projects stopped and which did not, and keeps those ticked for another try.
+ * dialog stays open, says which projects stopped, which did not and why, and keeps those ticked for another try. A project
+ * already stopped turns back on from its own row; not while the organisation's switch is what stops them (`orgOn`).
  */
-export function KillDialog({ targets: live, org, selected, onClose }: { targets: readonly KillTarget[]; org: boolean; selected: string | null; onClose: () => void }) {
+export function KillDialog({ targets: live, org, orgOn, selected, onClose }: { targets: readonly KillTarget[]; org: boolean; orgOn: boolean; selected: string | null; onClose: () => void }) {
   const t = useT();
   const id = useId();
   const kill = useAidlcKill();
@@ -44,13 +46,15 @@ export function KillDialog({ targets: live, org, selected, onClose }: { targets:
   const [find, setFind] = useState("");
   // The list as it was when the slide ended: the fresh list arrives before the dialog closes and would empty its title.
   const [sending, setSending] = useState<readonly KillTarget[] | null>(null);
+  /** The project being turned back on, and why the last one was not. */
+  const [lifting, setLifting] = useState<string | null>(null);
+  const [liftError, setLiftError] = useState<string | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const targets = sending ?? live;
   const chosen = chosenOf(targets, choice);
   const w = killWords(t, targets, choice, org);
   const all = allState(targets, choice, org);
   const running = targets.reduce((n, p) => n + (p.stopped ? 0 : p.running), 0);
-  const count = (p: KillTarget) => (p.stopped && p.running ? t("side.kill.nHeld", { n: p.running }) : p.running ? t("side.kill.nRunning", { n: p.running }) : t("side.kill.noneRunning"));
   const needle = find.trim().toLowerCase();
   const shown = needle ? targets.filter((p) => p.name.toLowerCase().includes(needle)) : targets;
   const pick = (c: KillChoice) => { if (!sending) setChoice(c); };
@@ -58,20 +62,29 @@ export function KillDialog({ targets: live, org, selected, onClose }: { targets:
   async function stop() {
     if (!w.any) throw new Error(t("side.kill.pickFirst"));
     if (!reason.trim()) { field.current?.focus(); throw new Error(t("side.kill.reasonNeeded")); }
-    setSending(targets);
+    setSending(targets); setLiftError(null);
     try {
-      const { failed } = await kill(choice.all ? null : chosen.map((p) => p.spaceId), { on: true, reason: reason.trim() });
-      if (failed.length) {
-        if (choice.all) throw new Error(t("side.kill.failedAll"));
-        const not = chosen.filter((p) => failed.includes(p.spaceId));
-        setChoice({ all: false, ids: not.map((p) => p.id) });
-        throw new Error(killFailure(t, chosen.filter((p) => !not.includes(p)).map((p) => p.name), not.map((p) => p.name)));
+      const missed = await kill(choice.all ? null : chosen.map((p) => p.spaceId), { on: true, reason: reason.trim() });
+      if (missed.length) {
+        if (choice.all) throw new Error(stopAllFailure(t, missed));
+        setChoice({ all: false, ids: chosen.filter((p) => missed.some((m) => m.space === p.spaceId)).map((p) => p.id) });
+        throw new Error(stopFailure(t, chosen, missed));
       }
       toast.success(t("side.kill.done"));
     } catch (e) {
       setSending(null);
       throw e;
     }
+  }
+
+  async function turnOn(p: KillTarget) {
+    if (sending || lifting) return;
+    setLifting(p.id); setLiftError(null);
+    const missed = await kill([p.spaceId], { on: false, reason: t("side.kill.onReason") });
+    setLifting(null);
+    if (missed.length) { setLiftError(onFailure(t, missed, { name: p.name })); return; }
+    // The button goes with the stop: the project's own box takes the focus.
+    requestAnimationFrame(() => document.getElementById(`${id}-${p.id}`)?.focus());
   }
 
   return (
@@ -95,7 +108,7 @@ export function KillDialog({ targets: live, org, selected, onClose }: { targets:
               <div data-slot="kill-all" className={cn(ROW, "bg-tray font-semibold")}>
                 <Checkbox id={`${id}-all`} checked={all} label={t(org ? "side.kill.allProjects" : "side.kill.allMine")} onToggle={() => pick(toggleAll(targets, choice, org))} className={all ? RED : undefined} />
                 <label htmlFor={`${id}-all`} className="min-w-0 flex-1 cursor-pointer truncate py-2 text-body-sm text-fg">{t(org ? "side.kill.allProjects" : "side.kill.allMine")}</label>
-                <span className="shrink-0 text-caption font-normal text-fg-3 tabular-nums">{running ? t("side.kill.nRunning", { n: running }) : t("side.kill.noneRunning")}</span>
+                <span className="shrink-0 text-caption font-normal text-fg-3 tabular-nums">{t("side.kill.nRunning", { n: running })}</span>
               </div>
               <ul className={cn("m-0 list-none p-0", targets.length > KILL_SEARCH_OVER && "scroll-quiet max-h-66 overflow-y-auto")}>
                 {shown.map((p) => {
@@ -108,8 +121,13 @@ export function KillDialog({ targets: live, org, selected, onClose }: { targets:
                         <span className="truncate text-body-sm">{p.name}</span>
                         <span className="truncate text-caption text-fg-3">{p.stopped ? t("side.kill.already") : p.parts.length ? p.parts.join(", ") : t("home4.wholeApp")}</span>
                       </label>
+                      {p.stopped && !orgOn && (
+                        <Button type="button" variant="link" size="sm" className="shrink-0" aria-label={t("side.kill.turnOnIn", { name: p.name })} pending={lifting === p.id} onClick={() => void turnOn(p)}>
+                          {lifting === p.id && <Icon icon={SpinnerIcon} className="motion-safe:animate-spin" />}{t("side.kill.turnOnAi")}
+                        </Button>
+                      )}
                       <span className="flex shrink-0 items-center gap-1.5 text-caption text-fg-3 tabular-nums">
-                        {!p.stopped && p.running > 0 && <span aria-hidden="true" className={cn("size-1.75 rounded-full", DOT_FILL.running)} />}{count(p)}
+                        {!p.stopped && p.running > 0 && <span aria-hidden="true" className={cn("size-1.75 rounded-full", DOT_FILL.running)} />}{t("side.kill.nRunning", { n: p.stopped ? 0 : p.running })}
                       </span>
                     </li>
                   );
@@ -117,6 +135,7 @@ export function KillDialog({ targets: live, org, selected, onClose }: { targets:
                 {!shown.length && <li className={cn(ROW, "border-t border-line text-body-sm text-fg-3")}>{t("side.kill.findNone")}</li>}
               </ul>
             </div>
+            {liftError && <p role="alert" className="m-0 rounded-md bg-down-soft px-3 py-2 text-body-sm text-down-ink">{liftError}</p>}
           </div>
         )}
         extra={(

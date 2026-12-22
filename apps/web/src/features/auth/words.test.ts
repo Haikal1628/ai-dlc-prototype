@@ -29,7 +29,7 @@ describe("the sign-in pages' words in two languages (PRD 12.1)", () => {
 });
 
 describe("sign-in errors in the page's language", () => {
-  const say = (lang: "en" | "id") => (e: unknown, link?: "error.link") => authErrorText(makeAuthT(lang, authWordsOf(lang)), e, link);
+  const say = (lang: "en" | "id") => (e: unknown, flow?: "code" | "device" | "reset") => authErrorText(makeAuthT(lang, authWordsOf(lang)), e, flow);
   it("English shows the server's own message", () => {
     expect(say("en")(new ApiError(401, "invalid_credentials", "From the server."))).toBe("From the server.");
     expect(say("en")(new TypeError("Failed to fetch"))).toBe(en["error.unreachable"]);
@@ -38,8 +38,10 @@ describe("sign-in errors in the page's language", () => {
     const f = say("id"), of = (code: string, message = "x") => new ApiError(400, code, message);
     expect(f(of("invalid_credentials"))).toBe(id["error.credentials"]);
     expect(f(of("account_inactive"))).toBe(id["error.inactive"]);
-    expect([f(of("invalid_code")), f(of("invalid_code"), "error.link")]).toEqual([id["error.code"], id["error.link"]]);
-    expect(f(of("unauthenticated"))).toBe(id["error.expired"]);
+    expect([f(of("invalid_code")), f(of("invalid_code"), "reset")]).toEqual([id["error.code"], id["error.link"]]);
+    expect([f(of("unauthenticated")), f(of("unauthenticated"), "code")]).toEqual([id["error.expired"], id["error.expired"]]);
+    // After a trusted-device sign-in the same code also means the device is no longer trusted.
+    expect(f(of("unauthenticated"), "device")).toBe("Proses masuk ini sudah berakhir atau perangkat ini tidak lagi dipercaya. Masuk dengan kata sandi Anda.");
     expect(f(of("rate_limited", "Too many attempts. Try again in 1 minute."))).toBe("Terlalu banyak percobaan. Coba lagi dalam 1 menit.");
     expect(f(of("rate_limited", "Too many attempts. Try again in 42 seconds."))).toBe("Terlalu banyak percobaan. Coba lagi dalam 42 detik.");
     expect(f(of("rate_limited"))).toBe(id["error.limited"]);

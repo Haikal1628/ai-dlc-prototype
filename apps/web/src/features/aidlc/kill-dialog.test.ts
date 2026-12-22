@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inApp } from "./components/render.test-util";
 import { getT } from "./i18n";
 import { KillDialog } from "./kill-dialog";
-import { allState, chosenOf, firstChoice, killFailure, killWords, toggleAll, toggleOne, type KillChoice, type KillTarget } from "./kill-model";
+import { ApiError } from "@/lib/client/api";
+import { allState, chosenOf, firstChoice, killWords, toggleAll, toggleOne, type KillChoice, type KillTarget } from "./kill-model";
 
 const calls = vi.hoisted(() => ({ api: vi.fn() }));
 vi.mock("@/lib/client/api", async (own) => ({ ...(await own<object>()), api: calls.api }));
@@ -48,20 +49,28 @@ describe("what Stop AI stops (Q61, mockup stop-pilih)", () => {
     expect(toggleAll(stopped, c(), false)).toEqual(c("a", "b"));
     expect(chosenOf(stopped, ALL).map((x) => x.id)).toEqual(["a", "b"]);
   });
-  it("a partial failure names both sides", () => {
-    expect(killFailure(t, ["Tasks app"], ["Invoice portal"])).toBe("AI stopped in: Tasks app. AI did not stop in: Invoice portal. Try again.");
-    expect(killFailure(t, [], ["Invoice portal"])).toBe("AI did not stop in: Invoice portal. Try again.");
-  });
 });
 
 let root: Root | undefined;
-beforeEach(() => { calls.api.mockReset().mockResolvedValue({}); });
+/** What Home answers after a failure: the spaces whose AI is stopped, the organisation's switch, or no answer at all. */
+let home: { stopped: string[]; org?: boolean } | null;
+let post: (path: string) => unknown;
+beforeEach(() => {
+  home = { stopped: [] };
+  post = () => ({});
+  calls.api.mockReset().mockImplementation(async (path: string, init?: { method?: string }) => {
+    if (init?.method === "POST") return post(path);
+    if (!home) throw new TypeError("Failed to fetch");
+    const state = home;
+    return { orgKill: { on: !!state.org }, projects: three.map((x) => ({ spaceId: x.spaceId, kill: state.stopped.includes(x.spaceId) ? { at: "", byName: null, reason: "" } : null })) };
+  });
+});
 afterEach(async () => { await act(async () => root?.unmount()); document.body.innerHTML = ""; });
-async function open(targets: readonly KillTarget[], o: { org?: boolean; selected?: string | null } = {}) {
+async function open(targets: readonly KillTarget[], o: { org?: boolean; orgOn?: boolean; selected?: string | null } = {}) {
   const onClose = vi.fn(), el = document.createElement("div");
   document.body.append(el);
   root = createRoot(el);
-  await act(async () => root!.render(inApp(h(KillDialog, { targets, org: true, selected: null, onClose, ...o }))));
+  await act(async () => root!.render(inApp(h(KillDialog, { targets, org: true, orgOn: false, selected: null, onClose, ...o }))));
   return onClose;
 }
 const box = (name: string) => document.querySelector<HTMLButtonElement>(`[role="checkbox"][aria-label="${name}"]`)!;
@@ -73,7 +82,7 @@ const why = (value: string) => act(async () => {
 });
 const slider = () => document.querySelector('[role="slider"]')!;
 const slide = () => act(async () => { slider().dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })); });
-const sent = () => calls.api.mock.calls.map(([path, init]) => [path, JSON.parse((init as { body: string }).body)]);
+const sent = () => calls.api.mock.calls.filter(([, init]) => (init as { method?: string } | undefined)?.method === "POST").map(([path, init]) => [path, JSON.parse((init as { body: string }).body)]);
 
 describe("the Stop AI dialog", () => {
   it("locked until a project is ticked and a reason written; then one call per ticked project", async () => {
@@ -106,7 +115,8 @@ describe("the Stop AI dialog", () => {
     expect(sent()).toHaveLength(3);
   });
   it("some fail: the dialog stays, says which stopped and which did not, and keeps only those ticked", async () => {
-    calls.api.mockImplementation(async (path: string) => { if (path.includes("s-b")) throw new Error("down"); return {}; });
+    post = (path) => { if (path.includes("s-b")) throw new TypeError("Failed to fetch"); return {}; };
+    home = { stopped: ["s-a"] };
     const onClose = await open(three);
     await press("Tasks app");
     await press("Invoice portal");
@@ -115,6 +125,75 @@ describe("the Stop AI dialog", () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(document.querySelector('[role="alert"]')!.textContent).toBe("AI stopped in: Tasks app. AI did not stop in: Invoice portal. Try again.");
     expect([box("Tasks app"), box("Invoice portal")].map((x) => x.getAttribute("aria-checked"))).toEqual(["false", "true"]);
+  });
+  const alert = () => document.querySelector('[role="alert"]')?.textContent;
+  async function stopTwo() {
+    const onClose = await open(three);
+    await press("Tasks app");
+    await press("Invoice portal");
+    await why("Outage");
+    await slide();
+    return onClose;
+  }
+  it("a refused project shows the server's reason, never Try again", async () => {
+    post = (path) => { if (path.includes("s-b")) throw new ApiError(409, "space_archived", "This space is archived, so its data can't change."); return {}; };
+    home = { stopped: ["s-a"] };
+    await stopTwo();
+    expect(alert()).toBe("AI stopped in: Tasks app. AI did not stop in: Invoice portal. This space is archived, so its data can't change.");
+  });
+  it("a lost answer: what Home then reads as stopped counts as stopped", async () => {
+    post = () => { throw new TypeError("Failed to fetch"); };
+    home = { stopped: ["s-a", "s-b"] };
+    expect(await stopTwo()).toHaveBeenCalledTimes(1);
+  });
+  it("a lost answer and no fresh state: it says so instead of claiming nothing stopped", async () => {
+    post = (path) => { if (path.includes("s-b")) throw new TypeError("Failed to fetch"); return {}; };
+    home = null;
+    expect(await stopTwo()).not.toHaveBeenCalled();
+    expect(alert()).toBe("AI stopped in: Tasks app. Could not confirm whether AI stopped in: Invoice portal. Check your connection, then try again.");
+  });
+  it("the organisation's switch after a failure: closed when it is on after all, said plainly when off or unknown", async () => {
+    post = () => { throw new ApiError(500, "internal", "The server hit an unexpected error."); };
+    const run = async (h1: typeof home) => {
+      await act(async () => root?.unmount());
+      document.body.innerHTML = "";
+      home = h1;
+      const onClose = await open(three);
+      await press("All projects");
+      await why("Outage");
+      await slide();
+      return [onClose.mock.calls.length, alert()];
+    };
+    expect(await run({ stopped: [], org: true })).toEqual([1, undefined]);
+    expect(await run({ stopped: [] })).toEqual([0, "AI was not stopped: the switch for all projects is still off. The server hit an unexpected error."]);
+    expect(await run(null)).toEqual([0, "Could not confirm whether AI stopped. Check your connection, then try again."]);
+  });
+  const lift = () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Turn on AI");
+  it("a stopped project's row turns its AI back on in one press; a failure shows in the dialog", async () => {
+    const onClose = await open(stopped);
+    let done = () => {};
+    post = () => new Promise((ok) => { done = () => ok({}); });
+    await act(async () => lift()!.click());
+    expect(lift()!.getAttribute("aria-busy")).toBe("true");
+    await act(async () => done());
+    expect(sent()).toEqual([["/api/spaces/s-c/aidlc/project/kill", { on: false, reason: "Turned on from the sidebar." }]]);
+    expect(alert()).toBeUndefined();
+    post = () => { throw new ApiError(403, "forbidden", "Your role doesn't allow this."); };
+    home = { stopped: ["s-c"] };
+    await act(async () => lift()!.click());
+    expect(alert()).toBe("AI is still stopped in Klinik Melati. Your role doesn't allow this.");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+  it("no Turn on AI beside a running project, nor while the organisation's switch is what stops them", async () => {
+    await open(three);
+    expect(lift()).toBeUndefined();
+    await act(async () => root!.unmount());
+    await open(stopped, { orgOn: true });
+    expect(lift()).toBeUndefined();
+  });
+  it("a stopped or idle project's count reads 0 running", async () => {
+    await open([{ ...TASKS, stopped: true }, KLINIK]);
+    expect([...document.querySelectorAll('[data-slot="kill-project"]')].map((x) => x.textContent!.includes("0 running"))).toEqual([true, true]);
   });
   it("a stopped project says so and can't be ticked; its words show parts or the whole app", async () => {
     await open(stopped, { selected: "a" });
