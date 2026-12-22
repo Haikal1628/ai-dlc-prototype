@@ -10,7 +10,7 @@ import { Icon } from "@starterkit/ui/ui/icon";
 import { ArrowRightIcon, CheckIcon, ExternalLinkIcon, InsightIcon, WarningIcon } from "@starterkit/ui/ui/icons";
 import { Textarea } from "@starterkit/ui/ui/textarea";
 import { useT } from "../i18n/lang";
-import { overCap, usdText as usd } from "../run-page";
+import { usdText as usd } from "../run-page";
 import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
 import { MetaItem } from "./meta";
 
@@ -75,8 +75,8 @@ export type DecisionCardProps = {
   room?: ReactNode;
   /** G2: the run's own test server (kontrak-agent-0.79 section 5): its health address and whether it answered. */
   preview?: { url: string; healthy: boolean };
-  /** G2: the run's cost against the run cap. */
-  cost?: { usd: number; capUsd: number };
+  /** G2: what the run has cost (no cap, PRD 1.27). */
+  cost?: { usd: number };
   /** G3: the "Ready to release" block. */
   ready?: DecisionReady;
   /** G3: what is released, who approved it and what a failed release puts back. */
@@ -363,18 +363,7 @@ export function DecisionCard(p: DecisionCardProps) {
           )}
           {preview && <TryIt preview={preview} />}
           {cost && (
-            <Row label={t("g2.cost")}>
-              <span className="grid gap-1">
-                {t("g2.costOf", { spent: usd(cost.usd), cap: usd(cost.capUsd) })}
-                {/* PRD 0.64: past the cap the run went on; the card says so in words with a warning icon, never a badge. */}
-                {overCap(cost.usd, cost.capUsd) && (
-                  <span data-slot="over-cap" className="inline-flex items-start gap-1.5 text-body-sm text-degraded-ink">
-                    <Icon icon={WarningIcon} size={14} className="mt-0.5 shrink-0" />
-                    <span>{t("cost.overCapShort")}</span>
-                  </span>
-                )}
-              </span>
-            </Row>
+            <Row label={t("g2.cost")}>{usd(cost.usd)}</Row>
           )}
         </dl>
       )}

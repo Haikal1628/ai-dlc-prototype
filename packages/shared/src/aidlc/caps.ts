@@ -1,18 +1,15 @@
 import type { RunState } from "./run";
 
 /**
- * Spend caps (DEC-066, design ruling on WB 5): per run and per day per project. A project without its own cap uses the
- * default. Neither stops a run: past the run's cap the engine logs "Over the cost cap" once and the Owner and Admin are told
- * (PRD 0.64, decision 20 revised); the day's cap is a status on Home for the project's Owner and Admin (Alvien's ruling of
- * 2026-12-17: "jangan berhenti otomatis biar jadi status aja").
+ * Spend, and the old spend caps (DEC-066). PRD 1.27 (Alvien, 22 Dec 2026): there is no cost cap any more, per run or per
+ * day; what runs spend stays recorded and shown. The project settings no longer carry a cap and Home shows none.
  *
- * Defaults set by Alvien's ruling of 2026-12-17 ("the reasonable ones"), from the real runs of E3 and E5.6 (Sonnet, the
- * --max-budget-usd estimate): $0.06 to $0.30 a run, about $0.17 on average; a run that uses every limit (2 CI rounds, 2
- * reworks, 1 replan) is estimated at about $0.60. $1 a run warns of a runaway run with room above that; $10 a day is about
- * 50 average runs. The project Admin may set other caps within CAP_RANGE_CENTS.
+ * What is left of the caps is read only by Insights / Spending (`admin-spending.ts`, its "limit" line) and the engine's
+ * terminal mode (`apps/engine/src/cli.ts`); both are owned elsewhere, so their values stay here until those change:
+ * $1 a run and $10 a day by default (Alvien's ruling of 2026-12-17), or a project's own value set before PRD 1.27.
  */
 export const DEFAULT_CAPS = { runUsd: 1, dayUsd: 10 } as const;
-/** What a project Admin may set, in cents (the database checks the same ranges). */
+/** The old per-project range, in cents: the database still checks it on the kept columns. */
 export const CAP_RANGE_CENTS = { run: { min: 10, max: 5_000 }, day: { min: 10, max: 50_000 } } as const;
 
 export interface Caps { runUsd: number; dayUsd: number }
@@ -30,18 +27,8 @@ export const jakartaDayStart = (now: number) => Math.floor((now + JAKARTA) / DAY
 export const spentSince = (runs: readonly RunState[], since: number) =>
   runs.reduce((n, r) => n + r.log.reduce((m, e) => m + (e.at >= since ? e.cost ?? 0 : 0), 0), 0);
 
-
 /** Dollars rounded to the cent. */
 export const cents = (n: number) => Math.round(n * 100) / 100;
 
-/**
- * The day limit over several projects: the sum of their day caps (Home's budget tile, Insights / Spending). One place, so
- * a single organisation-wide limit would be a change here only (PRD 971 vs 1714, open with Alvien on 21 Dec 2026).
- */
+/** The day limit over several projects, the sum of their day caps (Insights / Spending). */
 export const dayLimitUsd = (caps: readonly Caps[]): number => cents(caps.reduce((n, c) => n + c.dayUsd, 0));
-
-/** A project's spend today (Asia/Jakarta) against its day cap: a status, never a stop. At the cap is not over it. */
-export function dayStatus(caps: Caps, projectRuns: readonly RunState[], now: number): { spentUsd: number; capUsd: number; over: boolean } {
-  const spent = cents(spentSince(projectRuns, jakartaDayStart(now)));
-  return { spentUsd: spent, capUsd: caps.dayUsd, over: spent > caps.dayUsd };
-}

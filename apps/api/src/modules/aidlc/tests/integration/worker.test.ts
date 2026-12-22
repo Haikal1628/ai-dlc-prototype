@@ -1,6 +1,6 @@
 // WB 5 (design ruling): the aidlc.advance worker runs one engine step per job through PgRunStore, on stub agents (live is
 // off). Before a step: the run's lock (one active job per run, past pg-boss too), a recorded or ended run, the project's
-// kill switch, live, and the repository resolved again; every agent call under the spend caps. A worker that dies during
+// kill switch, live, and the repository resolved again; no cost, time or turn limit (PRD 1.27). A worker that dies during
 // a step leaves the "step started" mark, and the next job logs "Step interrupted".
 import { afterAll, beforeAll, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

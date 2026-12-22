@@ -169,26 +169,24 @@ function Parts() {
         <DecisionCard variant="g1" role={a("Owner")} request="Your request: export the monthly report as CSV" plan={plan} bound={"b".repeat(64)}
           clashes={[{ run: 3, files: ["src/reports/export.ts"] }, { run: 5, files: ["src/reports/csv.ts", "src/lib/format-date.ts"] }]} onDecide={none} />
         <DecisionCard variant="g2" role={a("Approver")} request="Dimas's request: fix the date format on the task list" change={{ before: "2026-12-17", after: "17/12/2026" }}
-          checks={checks} details={<EvidenceBundle items={evidence} />} cost={{ usd: 0.07, capUsd: 1 }} bound={sha} preview={{ url: "http://127.0.0.1:41234/health", healthy: true }}
+          checks={checks} details={<EvidenceBundle items={evidence} />} cost={{ usd: 0.07 }} bound={sha} preview={{ url: "http://127.0.0.1:41234/health", healthy: true }}
           recommendation={recommend({ gate: "g2", run: runAt({ stage: "verified", verdict: "PASS" }), checks: allChecks })} onDecide={none} />
         <DecisionCard variant="parked" role={a("Approver")} request="Export the monthly report as CSV" happened="The agent tried 3 times, but the CSV column order is still wrong." full
           recommendation={recommend({ gate: "parked", run: runAt({ stage: "parked", parkCause: "qaLimit", reworks: 2 }) })} onDecide={none} />
         <DecisionCard variant="question" request="Export the monthly report as CSV" summary="Which date format should the due date use?" options={["DD/MM/YYYY", "YYYY-MM-DD"]}
           suggested={{ option: "YYYY-MM-DD", why: "The report already sorts dates this way, so the file stays in order." }} onDecide={none} />
         <DecisionCard variant="g2" role={a("Approver")} request="Rina's request: add a login reminder email" change={{ text: "3 files changed: the sign-in email and its test." }}
-          checks={[...checks.slice(0, 6), { label: t("evidence.cost"), ok: false }]} details={<EvidenceBundle items={evidence} />} cost={{ usd: 0.92, capUsd: 1 }} bound={sha} preview={{ url: "http://127.0.0.1:41235/health", healthy: false }}
+          checks={[...checks.slice(0, 6), { label: t("evidence.cost"), ok: true }]} details={<EvidenceBundle items={evidence} />} cost={{ usd: 0.92 }} bound={sha} preview={{ url: "http://127.0.0.1:41235/health", healthy: false }}
           recommendation={recommend({ gate: "g2", run: runAt({ stage: "verified", verdict: "PASS", risk: "High" }), checks: allChecks })} onDecide={none} />
         <DecisionCard variant="g2" role={a("Approver")} request="Dimas's request: fix the sort order of done tasks" change={{ text: "1 file changed." }} bound={sha}
           recommendation={recommend({ gate: "g2", run: runAt({ stage: "verified", verdict: "PASS" }), checks: null })} onDecide={none} />
-        <DecisionCard variant="parked" role={a("Approver")} request="Sync invoices from the billing service" happened="The run reached its cost cap before CI finished." full
-          recommendation={recommend({ gate: "parked", run: runAt({ stage: "parked", parkCause: "budget" }) })} onDecide={none} />
         <DecisionCard variant="g2" role={a("Approver")} request="Fix the sort order of done tasks" bound={sha} blocked={blockWords(t, { code: "needsRole", act: "g2", role: "Approver", escalated: false }).text} onDecide={none} />
         <DecisionCard variant="g1" role={a("Owner")} request="Export the monthly report as CSV" plan={plan} bound={"b".repeat(64)} pending="approve" error={errorWords(t, moved).text} onDecide={none} />
       </div>
       <Section title="Home cards">
-        <HomeTiles waitingForYou={2} working={3} spentTodayUsd={12.4} overDayCap />
+        <HomeTiles waitingForYou={2} working={3} spentTodayUsd={12.4} />
         <div className="grid gap-3 xl:grid-cols-3">
-          <ProjectCard href="#" name="Tasks app" source="live" waiting={2} working={1} killed={false} overDayCap />
+          <ProjectCard href="#" name="Tasks app" source="live" waiting={2} working={1} killed={false} />
           <ProjectCard href="#" name="Invoice portal" source="live" waiting={0} working={1} killed />
           <ProjectCard href="#" name="Recorded E3 run" source="recorded" waiting={0} working={0} killed={false} />
         </div>

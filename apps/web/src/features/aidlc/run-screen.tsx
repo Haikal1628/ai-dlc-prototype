@@ -11,7 +11,7 @@ import { AvatarStack, EmptyState, Panel, RouteTabs } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { AgentIcon, FolderIcon, NotFoundIcon, PersonIcon, RefreshIcon, TimeIcon, WarningIcon } from "@starterkit/ui/ui/icons";
+import { AgentIcon, FolderIcon, NotFoundIcon, PersonIcon, RefreshIcon, TimeIcon } from "@starterkit/ui/ui/icons";
 import { toast } from "@starterkit/ui/ui/toast";
 import { LoadingShape } from "@/components/route-skeleton";
 import { PageHeader } from "@/components/shell/page-header";
@@ -40,7 +40,7 @@ import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
 import { cn } from "@starterkit/ui/lib/cn";
 import { g2View } from "./g2-model";
-import { decisionBody, deskActor, finalApproval, g3Ready, gateOf, nextDecision, overCap, ownDecisionOff, pendingKey, personName, releasedWith, releaseSha, rolledBack, runMode, usdText, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
+import { decisionBody, deskActor, finalApproval, g3Ready, gateOf, nextDecision, ownDecisionOff, pendingKey, personName, releasedWith, releaseSha, rolledBack, runMode, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
 import { InProduction } from "./components/in-production";
 import { causeWords, RolledBack } from "./components/rolled-back";
 import { NewRequest } from "./top-bar";
@@ -153,7 +153,6 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const waits = waitingOn(run);
   const decides = waits === "Owner" || waits === "Approver" ? waits : undefined;
   const spent = run.log.reduce((n, e) => n + (e.cost ?? 0), 0);
-  const capUsd = project.data?.caps.runUsd ?? 0;
   const light = run.triage?.path === "light";
   // PRD §12.13 item 2: the final approval card from the facts logged on Verified PR; none logged keeps "not available".
   const g2 = gate === "g2" ? g2View(run) : null;
@@ -251,12 +250,9 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             {/* Who may decide now, by the Requests row's rule (design: the header's avatar instead of "Waiting on"). */}
             {d.waitingFor && d.waitingFor.names.length > 0 && <AvatarStack names={d.waitingFor.names} seeds={d.waitingFor.names} size={24} max={3} />}
             {!ended && <MetaItem icon={TimeIcon} label={t("statusLine.last", { ago: agoText(t, age) })}>{ageWords(t, age)}</MetaItem>}
-            {/* PRD 0.64: past its cost cap the run goes on; the header says so in words with a warning icon, never a badge. */}
-            {overCap(spent, capUsd) && <MetaItem icon={WarningIcon} className="text-degraded-ink" iconClassName="text-degraded-ink"
-              label={t("cost.overCapText", { spent: usdText(spent), cap: usdText(capUsd) })}>{t("cost.overCap", { cap: usdText(capUsd) })}</MetaItem>}
           </MetaRow>
         )} />
-      {events && <RunKpis k={kpis(run, log, clockNow)} capUsd={capUsd} />}
+      {events && <RunKpis k={kpis(run, log, clockNow)} />}
       {/* Q5: kept data after a failed refresh says from when, with Refresh now (PRD 12.4, catalog of states). */}
       {q.error && <StaleNotice q={q} />}
       {!gate && <RoomLine rooms={roomLeft(limits(run))} />}
@@ -275,7 +271,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               approval: approval && { name: (approval.person && personName(names(approval.person) ?? approval.person)) ?? null, ago: agoText(t, Math.max(0, clockNow - approval.at)), reason: approval.reason },
             } : undefined}
             preview={gate === "g2" ? run.preview ?? undefined : undefined}
-            cost={gate === "g2" && capUsd ? { usd: spent, capUsd } : undefined}
+            cost={gate === "g2" ? { usd: spent } : undefined}
             change={gate === "g2" ? {
               // From the logged facts: the files with their line counts; a run without them says so, never a made-up count.
               text: g2?.files ? (
@@ -335,7 +331,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {tab === "files" && <FilesTab space={space} id={id} run={run} name={names} />}
       {tab === "flow" && <Panel title={t("run.flow")} legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>
         <RunFlow title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
-          steps={steps(run)} limits={limits(run)} rail={rail} details={recent} cost={{ spentUsd: spent, capUsd }} parked={run.stage === "parked" ? 1 : 0}
+          steps={steps(run)} limits={limits(run)} rail={rail} details={recent} cost={{ spentUsd: spent }} parked={run.stage === "parked" ? 1 : 0}
           decides={run.stage === "parked" ? decides : undefined} applying={run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null} mine={mine} heading={false}
           builderLabel={builderFields(run).map((f) => t(`plan.field.${f}`)).join(" · ") || null} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
           stepper={events ? <FlowStepper rows={flowRows(run, log, names, clockNow)} now={now} onSeeWork={openWork} /> : undefined} />

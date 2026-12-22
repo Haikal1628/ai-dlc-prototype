@@ -11,7 +11,6 @@ import {
 import { AIDLC_SPACE_ROLES, projectFrom, projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
 import { homeSummary, type HomeRun } from "@starterkit/shared/aidlc/home";
 import { DECISION_KINDS, STATUS_STAGES, decisionWaits, listRun, requestStatus, type DecisionWait, type ListProject, type RequestStatus } from "@starterkit/shared/aidlc/lists";
-import { capsOf } from "@starterkit/shared/aidlc/caps";
 import { g2Checks } from "@starterkit/shared/aidlc/evidence";
 import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { importLog } from "@starterkit/shared/aidlc/recorded";
@@ -51,7 +50,7 @@ export const iso = (d: Date) => d.toISOString();
 /** The project as answered, with why it may not run now, read from the space's members in the same transaction. */
 async function dto(tx: InTx, x: Project): Promise<AidlcProjectDto> {
   return {
-    id: x.id, name: x.name, repoPath: x.repoPath, slaHours: x.slaHours, live: x.live, caps: capsOf(x),
+    id: x.id, name: x.name, repoPath: x.repoPath, slaHours: x.slaHours, live: x.live,
     killed: x.killedAt ? { at: iso(x.killedAt), by: x.killedBy, reason: x.killReason ?? "" } : null,
     notLive: projectGap((await people(tx, x.spaceId)).project),
     settings: { highRiskPaths: x.highRiskPaths, lightMaxFiles: x.lightMaxFiles, lightMaxLines: x.lightMaxLines }, defaults: SETTINGS_DEFAULTS,
@@ -112,19 +111,13 @@ export function updateProject(ctx: Ctx, b: UpdateAidlcProjectBody) {
   return inSpace(ctx, async (tx) => {
     const actor = await manager(tx, ctx);
     const x = await projectRow(tx, ctx.space!.id, true);
-    // Caps are set in USD and stored in cents (null: the [TBD] default); the activity entry shows USD.
-    const usd = (c: number | null) => (c == null ? null : c / 100), cents = (u: number | null) => (u == null ? null : Math.round(u * 100));
     const now: Required<UpdateAidlcProjectBody> = {
-      name: x.name, slaHours: x.slaHours, runCapUsd: usd(x.runCapCents), dayCapUsd: usd(x.dayCapCents),
-      highRiskPaths: x.highRiskPaths, lightMaxFiles: x.lightMaxFiles, lightMaxLines: x.lightMaxLines,
+      name: x.name, slaHours: x.slaHours, highRiskPaths: x.highRiskPaths, lightMaxFiles: x.lightMaxFiles, lightMaxLines: x.lightMaxLines,
     };
     const keys = (Object.keys(b) as (keyof UpdateAidlcProjectBody)[]).filter((k) => b[k] !== undefined && JSON.stringify(b[k]) !== JSON.stringify(now[k]));
     if (!keys.length) return dto(tx, x);
     const before = Object.fromEntries(keys.map((k) => [k, now[k]])), after = Object.fromEntries(keys.map((k) => [k, b[k]]));
-    const { runCapUsd, dayCapUsd, ...plain } = after as UpdateAidlcProjectBody;
-    const [y] = await tx.update(p).set({
-      ...plain, ...(runCapUsd !== undefined ? { runCapCents: cents(runCapUsd) } : {}), ...(dayCapUsd !== undefined ? { dayCapCents: cents(dayCapUsd) } : {}),
-    }).where(eq(p.id, x.id)).returning();
+    const [y] = await tx.update(p).set(after as UpdateAidlcProjectBody).where(eq(p.id, x.id)).returning();
     await recordActivity(tx, actor, { action: "aidlc.project_update", target: target(x), before, after });
     return dto(tx, y!);
   });
@@ -717,13 +710,13 @@ async function teamRows(tx: InTx, projects: readonly Project[]): Promise<TeamLis
 }
 /** Every name the team rows know, the app's Admins included. */
 const teamNames = (t: TeamList) => [...t.admins.map((a) => [a.id, a.name] as const), ...t.map((m) => [m.userId, m.name] as const)];
-/** Each project with its team as the shared rules read it (PRD roles from the space roles), its caps, mode, kill and SLA. */
+/** Each project with its team as the shared rules read it (PRD roles from the space roles), its mode, kill and SLA. */
 function listProjects(projects: readonly Project[], members: TeamList): ListProject[] {
   return projects.map((x) => {
     const keys = new Map<string, string[]>();
     for (const m of members.filter((m) => m.spaceId === x.spaceId)) keys.set(m.userId, [...(keys.get(m.userId) ?? []), m.role]);
     const project = withAppAdmins(projectFrom([...keys].map(([userId, roles]) => ({ userId, roles, ...members.flags.get(`${x.spaceId}:${userId}`) }))), members.admins.map((a) => a.id));
-    return { id: x.id, spaceId: x.spaceId, name: x.name, project, killed: Boolean(x.killedAt), caps: capsOf(x), live: x.live,
+    return { id: x.id, spaceId: x.spaceId, name: x.name, project, killed: Boolean(x.killedAt), live: x.live,
       kill: x.killedAt ? { at: iso(x.killedAt), by: x.killedBy, reason: x.killReason ?? "" } : null, slaHours: x.slaHours };
   });
 }
@@ -786,7 +779,7 @@ export async function requestPage(ctx: Ctx, q: AidlcRequestListQuery): Promise<A
       items: page.items.map(({ run: x, project: own }) => ({
         ...row(policyOf(own))(x), spaceId: x.spaceId, projectId: x.projectId, projectName: own.name, requesterName: names.get(x.requester) ?? null,
         waitingFor: waitingFor.get(x.id) ?? null, decidedBy: decidedBy.get(x.id) ?? null,
-        cost: costOf((x.record as RunRecord).run, own),
+        cost: costOf((x.record as RunRecord).run),
         run: listRun((x.record as RunRecord).run) as unknown as Record<string, unknown>,
       })),
       counts,
@@ -794,9 +787,8 @@ export async function requestPage(ctx: Ctx, q: AidlcRequestListQuery): Promise<A
   });
 }
 
-/** A run's cost against its project's cap per request, from the whole log (`runCost`), rounded to the cent. */
-const costOf = (run: RunState, project: Project) =>
-  ({ usd: Math.round(runCost(run) * 100) / 100, lowerBound: run.costLowerBound, capUsd: capsOf(project).runUsd });
+/** A run's cost from the whole log (`runCost`), rounded to the cent; no cap (PRD 1.27). */
+const costOf = (run: RunState) => ({ usd: Math.round(runCost(run) * 100) / 100, lowerBound: run.costLowerBound });
 
 /**
  * For one page of request rows: who decides each now (the caller, and the others by name, through the same rule as the

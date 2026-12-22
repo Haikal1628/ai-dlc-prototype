@@ -156,7 +156,7 @@ export interface DeskDetail {
 const DECIDING: readonly DeskState[] = ["waiting", "stopped"];
 
 function Panel({ desk, network, edges, now, cost, details, onSeeWork, onOpenDecision, onClose }: {
-  desk: Desk; network: Network; edges: readonly Edge[]; now: string; cost: { spentUsd: number; capUsd: number };
+  desk: Desk; network: Network; edges: readonly Edge[]; now: string; cost: { spentUsd: number };
   details: Readonly<Record<string, DeskDetail>>; onSeeWork: (id: string) => void; onOpenDecision?: (id: string) => void; onClose: () => void;
 }) {
   const t = useT();
@@ -181,7 +181,7 @@ function Panel({ desk, network, edges, now, cost, details, onSeeWork, onOpenDeci
       ? [t("net.panel.waiting"), t("net.panel.decides", { who: deciders.join(", ") })]
       : [t("net.panel.to"), to.join(", ") || t("net.panel.nobody")],
     ...(tries ? [[t("net.panel.tries"), t("net.panel.triesOf", { count: tries, max: back?.round?.max ?? desk.count!.max })] as [string, string]] : []),
-    [t("net.panel.cost"), t("net.panel.costOf", { spent: usd(cost.spentUsd), cap: usd(cost.capUsd) })],
+    [t("net.panel.cost"), usd(cost.spentUsd)],
   ];
   const recent = (details[desk.id]?.recent ?? []).slice(0, 3);
   const clock = useNow();
@@ -259,7 +259,7 @@ function Legend({ parked, mine }: { parked: number; mine: boolean }) {
  * panel on the right, the legend under it. Edges are aria-hidden: each desk is a button whose name says its state.
  */
 export function NetworkView({ network, now, cost, parked, details = {}, initial, legend = true, onSeeWork, onOpenDecision }: {
-  network: Network; now: string; cost: { spentUsd: number; capUsd: number }; parked: number;
+  network: Network; now: string; cost: { spentUsd: number }; parked: number;
   /** false: the legend is behind the surrounding Panel's legend button (`networkLegend`, PRD 0.57), not under the drawing. */
   legend?: boolean;
   details?: Readonly<Record<string, DeskDetail>>; initial?: string; onSeeWork: (id: string) => void;

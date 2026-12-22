@@ -19,7 +19,7 @@ import { APP_ROOT, inSpace, iso, manager, member, projectRow, reposRoot } from "
  * `aidlc.parts_write`, whose worker commits the list into the target repository's `.aidlc/project.json` on main.
  *
  * The model behind "Suggest parts", "Add a part" and a request's part is the `PartsModel` port. Only the stub exists:
- * word rules, no call, no cost. The real one (Claude Opus 5.5, effort medium, counted to the project's daily cap) is
+ * word rules, no call, no cost. The real one (Claude Opus 5.5, effort medium, its cost recorded like any agent call) is
  * added once Alvien approves the key and the spend (PRD 0.88).
  */
 export interface PartsModel {

@@ -41,7 +41,7 @@ const FIELDS: Network = (() => {
 })();
 
 function Case({ title, network, now, parked = 0, initial }: { title: string; network: Network; now: string; parked?: number; initial?: string }) {
-  return <Panel title={title}><NetworkView network={network} now={now} cost={{ spentUsd: 0.18, capUsd: 1 }} parked={parked} initial={initial} onSeeWork={none} onOpenDecision={none} /></Panel>;
+  return <Panel title={title}><NetworkView network={network} now={now} cost={{ spentUsd: 0.18 }} parked={parked} initial={initial} onSeeWork={none} onOpenDecision={none} /></Panel>;
 }
 
 /** `parkedWhat`: what stopped the parked run, already in the viewer's words (`failureWords`). */
@@ -53,7 +53,7 @@ export function NetworkSections({ parkedWhat }: { parkedWhat: string }) {
       <Panel title="Network view: run detail, CI retry (toggle Stepper | Network)">
         <RunFlow title="Add a date filter to the shipping report" runRef="RUN-142" project="Contoh Logistik" light={false} initial="network"
           builderLabel={`${t("plan.field.frontend")} · ${t("plan.field.backend")}`}
-          now={`${t("line.ci")} ${t("net.count.ci", { used: 1, max: 2 })}.`} steps={flow("building")} limits={L(1, 0, 0)} rail={RAIL} cost={{ spentUsd: 0.31, capUsd: 1 }} parked={0}
+          now={`${t("line.ci")} ${t("net.count.ci", { used: 1, max: 2 })}.`} steps={flow("building")} limits={L(1, 0, 0)} rail={RAIL} cost={{ spentUsd: 0.31 }} parked={0}
           details={{
             ci: { last: "CI round 1 failed on the date validation test." },
             builder: { doing: "Fixing the date check that made 1 automatic check fail. Task 3 of 4.", recent: [

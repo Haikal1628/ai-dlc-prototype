@@ -58,7 +58,7 @@ describe("OfficeView: the words outside the canvas", () => {
 
 describe("RunFlow: View in 3D", () => {
   it("a button beside the Stepper | Network toggle; the office is not there until it is pressed", () => {
-    const { en, id } = both(h(RunFlow, { title: "Export", runRef: "#7", project: "Tasks app", light: false, now: "Building.", steps: flow("building"), limits: L, cost: { spentUsd: 0, capUsd: 1 }, parked: 0, onSeeWork: none }));
+    const { en, id } = both(h(RunFlow, { title: "Export", runRef: "#7", project: "Tasks app", light: false, now: "Building.", steps: flow("building"), limits: L, cost: { spentUsd: 0 }, parked: 0, onSeeWork: none }));
     expect(en).toMatch(/<button[^>]*data-slot="office-open"[^>]*>View in 3D<\/button>/);
     expect(id).toContain(">Lihat 3D</button>");
     expect(en).not.toContain('data-slot="office"');

@@ -4,10 +4,8 @@ import { BLOCK_CODES, blockText, failureCard, failureCode, POLICY, type BlockCod
 import { lineCode, statusLine } from "@starterkit/shared/aidlc/status";
 import { lineCases } from "@starterkit/shared/aidlc/line-fixtures.test-util";
 import { getT } from "./i18n";
-import type { AidlcHomeDto } from "@starterkit/shared/contracts/aidlc";
-import { BUDGET_HIDDEN, BUDGET_OVER, BUDGET_OWNED } from "@starterkit/shared/aidlc/home";
 import { EVENT_TITLES, parseTitle, type EventTitleKey } from "@starterkit/shared/aidlc/event-titles";
-import { blockWords, errorWords, failureWords, homeWords, lineWords, runWords, titleWords, storedText } from "./localize";
+import { blockWords, errorWords, failureWords, lineWords, runWords, titleWords, storedText } from "./localize";
 
 /** Content-language ruling (a): words built from codes in the viewer's language; the English source kept as the original. */
 const en = getT("en"), id = getT("id");
@@ -116,19 +114,6 @@ describe("the run page's words from a run detail answer", () => {
   });
   it("a run that is not parked has no failure card", () => {
     expect(runWords(id, { ...detail, run: Object.fromEntries(lineCases())["ci"] as unknown as Record<string, unknown> }).failure).toBeNull();
-  });
-});
-
-describe("Home's budget sentence", () => {
-  const tiles = (budget: AidlcHomeDto["tiles"]["budget"]) => ({ tiles: { budget } as AidlcHomeDto["tiles"] });
-  it("each of the shared sentences in the viewer's language, with the English as the original", () => {
-    expect(homeWords(id, tiles({ shown: false, reason: BUDGET_HIDDEN })).budget).toEqual({ text: "Anggaran ditampilkan untuk Owner dan Admin project.", original: BUDGET_HIDDEN });
-    expect(homeWords(id, tiles({ shown: true, limitUsd: 10, spentTodayUsd: 1, over: false, note: BUDGET_OWNED })).budget.text).toBe("Batas harian project yang Anda miliki atau jalankan.");
-    expect(homeWords(id, tiles({ shown: true, limitUsd: 10, spentTodayUsd: 12, over: true, note: BUDGET_OVER })).budget).toEqual({ text: "Biaya hari ini melewati batas harian di project yang Anda miliki atau jalankan. Run tetap berjalan.", original: BUDGET_OVER });
-    expect(homeWords(en, tiles({ shown: false, reason: BUDGET_HIDDEN })).budget).toEqual({ text: "Budget is shown to the project's Owner and Admin." });
-  });
-  it("a sentence it does not know is shown as it came", () => {
-    expect(homeWords(id, tiles({ shown: false, reason: "Something new." })).budget).toEqual({ text: "Something new." });
   });
 });
 

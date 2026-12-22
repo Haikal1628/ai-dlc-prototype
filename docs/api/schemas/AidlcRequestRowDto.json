@@ -207,15 +207,11 @@
         },
         "lowerBound": {
           "type": "boolean"
-        },
-        "capUsd": {
-          "type": "number"
         }
       },
       "required": [
         "usd",
-        "lowerBound",
-        "capUsd"
+        "lowerBound"
       ],
       "additionalProperties": false
     },

@@ -22,22 +22,6 @@
     "live": {
       "type": "boolean"
     },
-    "caps": {
-      "type": "object",
-      "properties": {
-        "runUsd": {
-          "type": "number"
-        },
-        "dayUsd": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "runUsd",
-        "dayUsd"
-      ],
-      "additionalProperties": false
-    },
     "killed": {
       "anyOf": [
         {
@@ -198,7 +182,6 @@
     "repoPath",
     "slaHours",
     "live",
-    "caps",
     "killed",
     "notLive",
     "settings",

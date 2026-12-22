@@ -1,6 +1,5 @@
 import { formatTime } from "@starterkit/ui/lib/format";
-import type { AidlcHomeDto, AidlcRunDetailDto, AidlcRunViewerDto } from "@starterkit/shared/contracts/aidlc";
-import { BUDGET_HIDDEN, BUDGET_OVER, BUDGET_OWNED } from "@starterkit/shared/aidlc/home";
+import type { AidlcRunDetailDto, AidlcRunViewerDto } from "@starterkit/shared/contracts/aidlc";
 import { blockText, DEPLOY_STOPS, failureCode, impactCode, POLICY, type AttemptsCode, type BlockCode, type FailureCard, type FailureCode, type Role, type RunState } from "@starterkit/shared/aidlc/run";
 import { withArticle } from "@starterkit/shared/aidlc/names";
 import { lineCode, statusLine } from "@starterkit/shared/aidlc/status";
@@ -148,14 +147,6 @@ export function runWords(t: T, d: { run: AidlcRunDetailDto["run"]; viewer: Aidlc
     failure: recorded && code ? failureWords(t, code, recorded) : recorded ? { card: recorded } : null,
     blocked: Object.fromEntries(ACTS.map((g) => [g, d.viewer.blocked[g] ? blockWords(t, d.viewer.blocked[g] as BlockCode) : null])) as Record<RunAct, Words | null>,
   };
-}
-
-/** Home's fixed sentences (the budget tile), from the shared constants; any other text is shown as it came. */
-export function homeWords(t: T, h: Pick<AidlcHomeDto, "tiles">): { budget: Words } {
-  const b = h.tiles.budget;
-  const english = b.shown ? b.note : b.reason;
-  const key = english === BUDGET_HIDDEN ? "home.budgetHidden" : english === BUDGET_OWNED ? "home.budgetOwned" : english === BUDGET_OVER ? "home.budgetOver" : null;
-  return { budget: key ? withOriginal(t, t(key), english) : { text: english } };
 }
 
 /**

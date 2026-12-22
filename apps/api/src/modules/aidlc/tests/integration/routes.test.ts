@@ -94,25 +94,16 @@ describe("project", () => {
     await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.userId, f.ids.owen)));
     expect((await json(await call("GET", `${f.base}/project`, { token: f.token.obi }))).notLive).toEqual({ code: "owner", owners: 0, approvers: 0 });
   });
-  it("spend caps: the default ($1 a run, $10 a day) until the project Admin sets them; whole cents in range; null goes back to the default; recorded in USD", async () => {
-    const made = await create();
-    expect(await made.json()).toEqual(expect.objectContaining({ caps: { runUsd: 1, dayUsd: 10 } }));
-    for (const body of [{ runCapUsd: 0.05 }, { runCapUsd: 50.01 }, { dayCapUsd: 500.5 }, { runCapUsd: 1.234 }, { dayCapUsd: "5" }]) {
+  it("no spend cap (PRD 1.27): the project carries none, and a PATCH that names one is 400 and changes nothing", async () => {
+    const made = await json(await create());
+    expect(made).not.toHaveProperty("caps");
+    for (const body of [{ runCapUsd: 1.5 }, { dayCapUsd: 8 }, { runCapUsd: null }]) {
       expect((await call("PATCH", `${f.base}/project`, { token: f.token.ana, body })).status, JSON.stringify(body)).toBe(400);
     }
-    // Q17: the Product Owner manages the project; a Member does not.
-    expect((await call("PATCH", `${f.base}/project`, { token: f.token.dimas, body: { runCapUsd: 1 } })).status).toBe(403);
-    const r = await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { runCapUsd: 1.5, dayCapUsd: 8 } });
-    expect(await r.json()).toEqual(expect.objectContaining({ caps: { runUsd: 1.5, dayUsd: 8 } }));
     const [row] = await db.select({ run: aidlcProjects.runCapCents, day: aidlcProjects.dayCapCents }).from(aidlcProjects);
-    expect(row).toEqual({ run: 150, day: 800 });
-    const back = await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { dayCapUsd: null } });
-    expect(await back.json()).toEqual(expect.objectContaining({ caps: { runUsd: 1.5, dayUsd: 10 } }));
-    const entries = await db.select({ before: activity.before, after: activity.after }).from(activity).where(eq(activity.action, "aidlc.project_update")).orderBy(activity.at);
-    expect(entries).toEqual([
-      { before: { runCapUsd: null, dayCapUsd: null }, after: { runCapUsd: 1.5, dayCapUsd: 8 } },
-      { before: { dayCapUsd: 8 }, after: { dayCapUsd: null } },
-    ]);
+    expect(row).toEqual({ run: null, day: null });
+    expect(await db.select().from(activity).where(eq(activity.action, "aidlc.project_update"))).toEqual([]);
+    expect(await json(await call("GET", `${f.base}/project`, { token: f.token.ana }))).not.toHaveProperty("caps");
   });
 
   it("the kill switch (PRD 0.84): aidlc.kill, so only the Product Owner and the Admin; anyone else 403 before the project is read", async () => {

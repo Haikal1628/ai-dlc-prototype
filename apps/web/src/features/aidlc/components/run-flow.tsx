@@ -29,7 +29,7 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, rai
   limits: { ci: Limit; rework: Limit; replan: Limit };
   /** The run's role rail: the network draws the eight agents from it (v2); without it the conditional roles are not assigned. */
   rail?: readonly RailRole[];
-  cost: { spentUsd: number; capUsd: number }; parked: number;
+  cost: { spentUsd: number }; parked: number;
   details?: Readonly<Record<string, DeskDetail>>;
   /** A network drawn by hand instead of from the steps: the decision 13 example only. */
   network?: Network;

@@ -48,7 +48,7 @@ function webgl(): boolean {
  * click on the Owner walking in follows them to the table, with Skip. Esc or "Back to top view" returns. Pointing at
  * someone or a desk, or focusing them in the roster, shows the hover card: role, status, run (`officeCard`).
  */
-export default function OfficeView({ scene, narration, said = {}, status = {}, run = "", title = "", project = "", cost = { spentUsd: 0, capUsd: 0 }, onSeeWork, onOpenDecision, onClose, extra }: {
+export default function OfficeView({ scene, narration, said = {}, status = {}, run = "", title = "", project = "", cost = { spentUsd: 0 }, onSeeWork, onOpenDecision, onClose, extra }: {
   scene: OfficeScene; narration: string; said?: Said;
   /** Before the desk buttons: the sidebar's entry shows the run on screen and "Next run" there (PRD 0.93). */
   extra?: ReactNode;
@@ -56,8 +56,8 @@ export default function OfficeView({ scene, narration, said = {}, status = {}, r
   status?: Partial<Record<OfficeWho, string>>;
   /** The run in a few words ("#3 Add a due date"). */
   run?: string;
-  /** The request's title, its project and its cost against the run's cap, for the wall screen (§12.12.7a). */
-  title?: string; project?: string; cost?: { spentUsd: number; capUsd: number };
+  /** The request's title, its project and what it has cost (no cap, PRD 1.27), for the wall screen (§12.12.7a). */
+  title?: string; project?: string; cost?: { spentUsd: number };
   onSeeWork?: (who: OfficeWho) => void; onOpenDecision?: (who: OfficeWho) => void; onClose: () => void;
 }) {
   const t = useT();
