@@ -2037,6 +2037,8 @@ export const en = {
   "admin.audit.noWeeks": "No decision in these weeks",
   "admin.audit.noWeeksText": "Decisions appear here once someone approves, answers or releases the AI's work.",
   "admin.audit.who": "Who decided most",
+  "admin.audit.roleNow.title": "Role now",
+  "admin.audit.roleNow": "The role under each name is what the person is now: a Product Owner of the project, the request's sender, or an Admin. The log does not keep the role they held when they decided.",
   "admin.audit.whoEmpty": "Nobody decided in the last {n} days",
   "admin.audit.whoEmptyText": "People appear here with their first decision.",
   "admin.audit.all": "All decisions",

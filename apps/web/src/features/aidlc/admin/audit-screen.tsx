@@ -6,7 +6,7 @@ import { AUDIT_GATES, type AuditGate, DECISION_DAYS, DECISION_OUTCOMES, type Dec
 import { CSV_MAX_ROWS } from "@starterkit/shared/audit";
 import type { AdminDecisionDto, AdminDecisionsDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { BarChart, ChartLegend, legendItems } from "@starterkit/ui/charts";
-import { Avatar, type Column, ColumnsMenu, DataTable, EmptyState, FilterChecks, FilterLayout, FilterSurface, Panel, Segmented, StatTile, StatTiles, Toolbar, Truncate } from "@starterkit/ui/ds";
+import { Avatar, type Column, ColumnsMenu, DataTable, EmptyState, FilterChecks, FilterLayout, FilterSurface, InfoTip, Panel, Segmented, StatTile, StatTiles, Toolbar, Truncate } from "@starterkit/ui/ds";
 import { formatNumber } from "@starterkit/ui/lib/format";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
@@ -63,7 +63,7 @@ function decisionColumns(t: T, open: (r: AdminDecisionDto) => void, live: (r: Ad
     { key: "outcome", header: t("admin.audit.col.outcome"), mobile: "meta", cell: (r) => (r.outcome
       ? <span className={`whitespace-nowrap text-body-sm font-medium ${OUTCOME_INK[r.outcome]}`}>{t(`admin.audit.outcome.${r.outcome}`)}</span>
       : <span className="text-body-sm text-fg-3">{t("admin.dash")}</span>) },
-    { key: "who", header: t("admin.audit.col.who"), mobile: "meta", cell: (r) => (
+    { key: "who", header: t("admin.audit.col.who"), headerCell: <span className="inline-flex items-center gap-1">{t("admin.audit.col.who")}<RoleNow /></span>, mobile: "meta", cell: (r) => (
       <span className="flex items-center gap-2">
         <Avatar name={r.personName} seed={r.personId} size={28} />
         <span className="grid min-w-0">
@@ -102,7 +102,7 @@ function TopDeciders({ d }: { d: AdminDecisionsDto }) {
   const t = useT();
   const max = Math.max(1, ...d.topDeciders.map((x) => x.count));
   return (
-    <Panel className="xl:col-span-5" icon={RankedListIcon} title={t("admin.audit.who")} actions={<span className="text-body-sm text-fg-3">{t("admin.audit.lastDays", { n: String(DECISION_DAYS) })}</span>}>
+    <Panel className="xl:col-span-5" icon={RankedListIcon} title={t("admin.audit.who")} actions={<span className="inline-flex items-center gap-1 text-body-sm text-fg-3">{t("admin.audit.lastDays", { n: String(DECISION_DAYS) })}<RoleNow /></span>}>
       {d.topDeciders.length ? (
         <ol className="m-0 grid list-none gap-3 p-0">
           {d.topDeciders.map((x) => (
@@ -122,6 +122,12 @@ function TopDeciders({ d }: { d: AdminDecisionsDto }) {
       ) : <EmptyState icon={RankedListIcon} title={t("admin.audit.whoEmpty", { n: String(DECISION_DAYS) })} description={t("admin.audit.whoEmptyText")} />}
     </Panel>
   );
+}
+
+/** The role beside each name is the person's role now: the log keeps the seat, not what they were (design). */
+function RoleNow() {
+  const t = useT();
+  return <InfoTip label={t("admin.audit.roleNow.title")}>{t("admin.audit.roleNow")}</InfoTip>;
 }
 
 /** "Decisions per week", stacked by kind, the busiest week named under it; Last 5 or 12 weeks in the URL. */

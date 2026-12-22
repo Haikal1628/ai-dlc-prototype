@@ -2035,6 +2035,8 @@ export const id: Record<keyof typeof en, string> = {
   "admin.audit.noWeeks": "Belum ada keputusan di minggu-minggu ini",
   "admin.audit.noWeeksText": "Keputusan muncul di sini begitu ada yang menyetujui, menjawab, atau merilis kerja AI.",
   "admin.audit.who": "Paling banyak memutuskan",
+  "admin.audit.roleNow.title": "Peran sekarang",
+  "admin.audit.roleNow": "Peran di bawah tiap nama adalah peran orang itu sekarang: Product Owner project ini, pengirim request, atau Admin. Catatan tidak menyimpan peran yang ia pegang saat memutuskan.",
   "admin.audit.whoEmpty": "Belum ada yang memutuskan dalam {n} hari terakhir",
   "admin.audit.whoEmptyText": "Orang muncul di sini dengan keputusan pertamanya.",
   "admin.audit.all": "Semua keputusan",

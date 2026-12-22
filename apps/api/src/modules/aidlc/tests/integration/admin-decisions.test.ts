@@ -216,7 +216,7 @@ describe("All decisions", () => {
     expect(r.headers.get("content-type")).toContain("text/csv");
     expect(r.headers.get("content-disposition")).toContain("run-decisions-");
     const lines = (await r.text()).trim().split(/\r?\n/);
-    expect(lines[0]).toContain("When (UTC),Request,Title,Project,Decision,Outcome,Who,Role");
+    expect(lines[0]).toContain("When (UTC),Request,Title,Project,Decision,Outcome,Who,Role now,");
     expect(lines).toHaveLength(2);
     expect(lines[1]).toContain(",#8,'=HYPERLINK(1),Shop admin,Final approval,Approved,");
     expect(lines[1]).toContain(",'+1 looks good,Followed");
