@@ -2,7 +2,6 @@ import type { en } from "./en";
 
 /** The AI-DLC message catalog, Indonesian: a translation of `en.ts`, same keys and placeholders (DEC-066). */
 export const id: Record<keyof typeof en, string> = {
-  "source.simulation": "Latihan",
   "source.live": "Live",
   "source.recorded": "Run rekaman",
   "limit.ciRounds": "Putaran CI run ini: {used} dari {max}",
@@ -21,7 +20,6 @@ export const id: Record<keyof typeof en, string> = {
   "risk.High": "Risiko tinggi",
   "risk.Medium": "Risiko sedang",
   "risk.Low": "Risiko rendah",
-  "sourceHelp.simulation": "Run simulasi: agent hanya tiruan dan biayanya hanya ilustrasi.",
   "sourceHelp.live": "Run live: agent sungguhan di repository project, biaya sungguhan.",
   "sourceHelp.recorded": "Run rekaman: diimpor dari log engine, hanya bisa dibaca.",
   "mark.system": "Diverifikasi sistem",
@@ -712,7 +710,6 @@ export const id: Record<keyof typeof en, string> = {
   "work.editor.none": "Perubahan ini tidak punya tampilan baris.",
   "work.editor.noneWhy": "Biner, terkunci, tampak rahasia, atau di luar 20 file pertama satu langkah: buka branch untuk perubahan lengkapnya.",
   "work.editor.empty": "Perubahan tampil di sini begitu agent menyunting file.",
-  "work.editor.practice": "Contoh perubahan: run latihan tidak punya kode nyata.",
   "work.terminal": "Terminal",
   "work.terminal.hint": "Perintah yang dijalankan sistem pada perubahan ini",
   "work.terminal.empty": "Perintah tampil di sini begitu pemeriksaan otomatis berjalan pada perubahan ini.",
@@ -756,8 +753,6 @@ export const id: Record<keyof typeof en, string> = {
   "work.ci.kind.browser": "Cek browser",
   "work.ci.kind.other": "Cek",
   "work.ci.hint": "Cek seperti yang dijalankan CI",
-  "work.ci.practiceHead": "Cek latihan",
-  "work.ci.practice": "Contoh cek: run latihan tidak menjalankan cek.",
   "work.ci.empty": "Cek tampil di sini setelah dijalankan.",
   "work.ci.noCommands": "Perintah putaran ini tidak tercatat.",
   "work.qa.goals": "Tujuan dari rencana",
@@ -1238,10 +1233,8 @@ export const id: Record<keyof typeof en, string> = {
   "side.projectRuns": "{name}: {n} aktif",
   "bar.picker": "Project: {name}. Ganti project",
   "bar.search": "Cari",
-  "bar.mode.practice": "Latihan",
   "bar.mode.live": "Live",
   "bar.mode.recorded": "Rekaman",
-  "bar.modeHelp.practice": "Mode latihan: data contoh dan agent pengganti. Tidak ada yang masuk ke aplikasi sungguhan, dan biayanya hanya ilustrasi.",
   "bar.modeHelp.live": "Live: agent sungguhan mengerjakan kode project, dan biayanya nyata.",
   "bar.modeHelp.recorded": "Rekaman: run sungguhan yang diputar ulang seperti kejadiannya. Tidak ada yang berubah, dan biayanya sesuai yang terpakai waktu itu.",
   "bar.bell": "Keputusan yang menunggu Anda",

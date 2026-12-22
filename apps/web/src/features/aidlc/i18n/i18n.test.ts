@@ -27,7 +27,7 @@ describe("AI-DLC message catalogs", () => {
   it("translate fills placeholders in the chosen language", () => {
     expect(translate("en", "limit.ciRounds", { used: 2, max: 3 })).toBe("CI rounds this run: 2 of 3");
     expect(translate("id", "limit.ciRounds", { used: 2, max: 3 })).toBe("Putaran CI run ini: 2 dari 3");
-    expect(translate("en", "source.simulation")).toBe("Practice");
+    expect(translate("en", "source.recorded")).toBe("Recorded run");
     // A missing placeholder value or an unknown key fails typecheck (checked by tsc, not at runtime).
     // @ts-expect-error: limit.ciRounds needs { used, max }
     void (() => translate("en", "limit.ciRounds"));

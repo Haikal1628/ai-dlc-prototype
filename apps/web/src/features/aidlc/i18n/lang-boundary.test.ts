@@ -22,7 +22,7 @@ describe("client i18n ships one language", () => {
     }
   });
   it("LangProvider translates with the dictionary the server passed", () => {
-    function Probe() { return h("span", null, useT()("source.simulation")); }
-    expect(renderToStaticMarkup(h(LangProvider, { value: "id", messages: id, children: h(Probe) }))).toBe(`<span>${id["source.simulation"]}</span>`);
+    function Probe() { return h("span", null, useT()("source.recorded")); }
+    expect(renderToStaticMarkup(h(LangProvider, { value: "id", messages: id, children: h(Probe) }))).toBe(`<span>${id["source.recorded"]}</span>`);
   });
 });

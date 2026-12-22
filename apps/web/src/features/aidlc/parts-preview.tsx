@@ -111,7 +111,7 @@ function QaLanding() {
         <Button type="button" variant="secondary" data-slot="qa-land" onClick={() => setLanded(true)} disabled={landed}>Land the verdict</Button>
         <Button type="button" variant="secondary" onClick={() => setLanded(false)} disabled={!landed}>Start over</Button>
       </div>
-      <QaColumns events={landed ? QA_JUDGED : QA_STARTED} practice={false} />
+      <QaColumns events={landed ? QA_JUDGED : QA_STARTED} />
     </div>
   );
 }
@@ -223,7 +223,7 @@ function Parts() {
       <Section title="See the work: UI/UX Designer with its sketch (pesanan C4 a)">
         <div data-slot="sketch-preview">
           <WorkBody actor="Designer" events={SKETCH_EVENTS} steps={SKETCH_STEPS} limits={{ ci: { used: 0, max: 2 }, rework: { used: 0, max: 2 } }}
-            practice={false} live={false} now={SKETCH_AT + 10 * 60_000} summary={false} onSummary={none}
+            live={false} now={SKETCH_AT + 10 * 60_000} summary={false} onSummary={none}
             reading={{ title: "Add a date filter to the shipping report", requester: "Rina", question: null, waitingFor: [] }} />
         </div>
       </Section>

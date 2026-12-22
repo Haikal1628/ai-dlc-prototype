@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { PRACTICE_PATCH, checkKind, ciRounds, patchLines, qaReview, plainHeadline, workCommands, workFiles, workStatus, workSummary, workTasks } from "./work-model";
+import { checkKind, ciRounds, patchLines, qaReview, plainHeadline, workCommands, workFiles, workStatus, workSummary, workTasks } from "./work-model";
 
 // See the work (PRD 12.11, 0.59): what the Software Engineer and QA Automation views read from the run's real events.
 const T = Date.UTC(2026, 11, 18, 8, 0, 0);
@@ -57,10 +57,9 @@ describe("workFiles: the files one agent touched, in the order first touched, th
     ]);
     expect(workFiles(events, "TestAutomation")[0]).toMatchObject({ file: "tests/acceptance/date.test.js", locked: true });
   });
-  it("never puts the practice sample on a real file name: a file without a patch stays without one", () => {
+  it("never makes a patch up: a file without a patch stays without one", () => {
     seq = 0;
     expect(workFiles([ev({ actor: "Builder", kind: "edit", file: "src/date.js" })], "Builder")[0]!.patch).toBeUndefined();
-    expect(PRACTICE_PATCH).toContain("@@");
   });
 });
 

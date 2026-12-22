@@ -376,7 +376,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         </Panel>
       </section>}
       {moving && <MoveFullDialog space={space} id={id} onClose={() => setMoving(false)} />}
-      {work && <WorkDialog space={space} id={id} run={run} actor={work} practice={d.source === "simulation"} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}
+      {work && <WorkDialog space={space} id={id} run={run} actor={work} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}
         waitingFor={d.waitingFor?.names ?? []} requester={d.requesterName ?? personName(d.requester) ?? null} onFollow={followWork} onWatch={(x) => router.push(`/aidlc/requests/${encodeURIComponent(x.runId)}?work=${x.actor}`, { scroll: false })} returnFocus={() => workFrom.current?.isConnected ? workFrom.current : null} />}
     </div>
   );

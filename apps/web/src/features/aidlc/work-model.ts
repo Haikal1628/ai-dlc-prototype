@@ -4,8 +4,7 @@ import { isQaVerdictText, VERDICTS, type Actor, type Verdict } from "@starterkit
 
 /**
  * See the work (PRD 12.11, 0.59), the Software Engineer and QA Automation views: everything here is read from the run's
- * real events. The patch is the engine's redacted, capped diff on an edit event (schema v4); a practice run has none, so
- * its first file shows a fixed sample, always labelled "Practice". Nothing is made up for a real run.
+ * real events. The patch is the engine's redacted, capped diff on an edit event (schema v4). Nothing is made up.
  */
 export type PatchLine =
   | { kind: "hunk"; text: string; at: number }
@@ -36,19 +35,7 @@ export function patchLines(patch: string): PatchLine[] {
   return out;
 }
 
-/** The sample a practice run shows in place of a real change (labelled "Practice" wherever it appears). */
-/** The sample's tab name: shown only beside the word "Practice", never under Files touched. */
-export const PRACTICE_NAME = "format-date.js";
-export const PRACTICE_PATCH = [
-  "@@ -1,4 +1,5 @@",
-  " export function formatDate(d) {",
-  "-  return d.toISOString();",
-  "+  const pad = (n) => String(n).padStart(2, \"0\");",
-  "+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;",
-  " }",
-].join("\n");
-
-export type WorkFile = { file: string; patch: string | undefined; change: "added" | "changed" | null; locked: boolean; at: number; practice?: true };
+export type WorkFile = { file: string; patch: string | undefined; change: "added" | "changed" | null; locked: boolean; at: number };
 
 /**
  * The files one agent touched, in the order it first touched them, each with its latest change. A file the QA

@@ -4,7 +4,6 @@
  * are `{name}`. Actor names are not here: they come from the shared ACTOR_NAMES (decision 19).
  */
 export const en = {
-  "source.simulation": "Practice",
   "source.live": "Live",
   "source.recorded": "Recorded run",
   "limit.ciRounds": "CI rounds this run: {used} of {max}",
@@ -23,7 +22,6 @@ export const en = {
   "risk.High": "High risk",
   "risk.Medium": "Medium risk",
   "risk.Low": "Low risk",
-  "sourceHelp.simulation": "Simulated run: the agents are stand-ins and the costs are illustrative.",
   "sourceHelp.live": "Live run: real agents on the project's repository, real costs.",
   "sourceHelp.recorded": "Recorded run: imported from an engine log, read-only.",
   "mark.system": "Verified by system",
@@ -714,7 +712,6 @@ export const en = {
   "work.editor.none": "This change has no line view.",
   "work.editor.noneWhy": "Binary, locked, secret-looking or past the first 20 files of one step: open the branch for the full change.",
   "work.editor.empty": "The change shows here once the agent edits a file.",
-  "work.editor.practice": "Sample change: practice runs have no real code.",
   "work.terminal": "Terminal",
   "work.terminal.hint": "Commands the system ran on this change",
   "work.terminal.empty": "Commands show here once the automatic checks run on this change.",
@@ -758,8 +755,6 @@ export const en = {
   "work.ci.kind.browser": "Browser check",
   "work.ci.kind.other": "Check",
   "work.ci.hint": "Checks as CI ran them",
-  "work.ci.practiceHead": "Practice checks",
-  "work.ci.practice": "Sample checks: practice runs run none.",
   "work.ci.empty": "Checks show here once they run.",
   "work.ci.noCommands": "This round's commands were not recorded.",
   "work.qa.goals": "Goals from the plan",
@@ -1240,10 +1235,8 @@ export const en = {
   "side.projectRuns": "{name}: {n} active",
   "bar.picker": "Project: {name}. Change project",
   "bar.search": "Search",
-  "bar.mode.practice": "Practice",
   "bar.mode.live": "Live",
   "bar.mode.recorded": "Recorded",
-  "bar.modeHelp.practice": "Practice mode: made-up data and stand-in agents. Nothing reaches a real app, and costs are illustrative.",
   "bar.modeHelp.live": "Live: real agents work on the project's code, and costs are real.",
   "bar.modeHelp.recorded": "Recorded: a real run played back as it happened. Nothing changes, and costs are what it spent then.",
   "bar.bell": "Decisions waiting for you",
