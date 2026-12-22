@@ -15,6 +15,9 @@ export const rulesOf = (d: AdminPolicyDto): RuleValues => Object.fromEntries(ORG
 const same = (a: ExtraArea, b: ExtraArea) => a.name === b.name && a.paths.join("\n") === b.paths.join("\n");
 
 /** One per rule whose number changed, one per area added and one per area removed: the footer's "N changes not saved yet". */
+/** `latest` when it is a later version than the one the form edits; the screen's data may lag behind a save. */
+export const newerThan = (latest: AdminPolicyDto, d: AdminPolicyDto): AdminPolicyDto | null => ((latest.version ?? 0) > (d.version ?? 0) ? latest : null);
+
 export function changeCount(v: RuleValues, areas: readonly ExtraArea[], d: AdminPolicyDto): number {
   const rules = ORG_RULES.filter((k) => v[k].trim() !== String(d[k])).length;
   const added = areas.filter((a) => !d.extraAreas.some((b) => same(a, b))).length;

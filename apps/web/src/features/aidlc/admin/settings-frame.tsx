@@ -48,14 +48,14 @@ export function SettingsFrame({ tab, children }: { tab: SettingsTab; children: R
   );
 }
 
-/**
- * The organisation's kill switch (Q4, PRD 0.84 and 0.91): what it does now, and the one action. Stopping slides in the
- * same dialog as the sidebar's row; turning AI back on runs at once (not destructive, AGENTS §7). Its state is the one the
- * sidebar reads (Home's summary), so both always agree.
- */
 /** The sidebar's Stop AI dialog, loaded on the first press. */
 const KillDialog = dynamic(() => import("../kill-dialog").then((m) => m.KillDialog), { ssr: false });
 
+/**
+ * The organisation's kill switch (Q4, PRD 0.84 and 0.91): what it does now, and the one action. Stopping opens the
+ * sidebar's Stop AI dialog with every project ticked; turning AI back on runs at once (not destructive, AGENTS §7) and
+ * always announces its result. Its state is the one the sidebar reads (Home's summary), so both always agree.
+ */
 function KillCard() {
   const t = useT();
   const { q, projects } = useBar();
@@ -97,13 +97,14 @@ function KillCard() {
               : t("admin.kill.offText")}
           </p>
         </div>
-        {org.canChange && row && (org.on
+        {/* Turning on needs no project list, so an organisation without projects can still turn AI back on. */}
+        {org.canChange && (org.on
           ? (
             <Button variant="secondary" pending={busy} onClick={() => void turnOn()}>
               <Icon icon={RefreshIcon} />{t("admin.kill.turnOn")}
             </Button>
           )
-          : <Button variant="destructive" onClick={() => setOpen(true)}><Icon icon={StopAiIcon} />{t("admin.kill.stop")}</Button>)}
+          : row && <Button variant="destructive" onClick={() => setOpen(true)}><Icon icon={StopAiIcon} />{t("admin.kill.stop")}</Button>)}
       </div>
       {open && row && (
         <KillDialog org={row.org} orgOn={org.on} selected={null} all onClose={() => setOpen(false)}

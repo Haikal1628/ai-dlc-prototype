@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AdminPolicyDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { validateAll } from "@starterkit/ui/lib/validate";
 import { getT } from "../i18n";
-import { changeCount, newArea, policyBody, rulesOf, rulesSchema } from "./ground-rules-model";
+import { changeCount, newArea, newerThan, policyBody, rulesOf, rulesSchema } from "./ground-rules-model";
 
 const t = getT("en");
 const d: AdminPolicyDto = {
@@ -19,6 +19,14 @@ describe("Ground rules form (Q12, Q35)", () => {
     expect(changeCount(v, [], d)).toBe(1);
     expect(changeCount({ ...v, rework: "0" }, [...d.extraAreas, { name: "Billing", paths: ["billing/"] }], d)).toBe(2);
     expect(changeCount(v, [{ name: "Reports", paths: ["reports/", "exports/"] }], d)).toBe(2);
+  });
+
+  it("only a version past the one the form edits counts as newer: the screen's data still at the older one after a save is not", () => {
+    expect(newerThan({ ...d, version: 5 }, d)).toEqual({ ...d, version: 5 });
+    expect(newerThan(d, { ...d, version: 5 })).toBeNull();
+    expect(newerThan(d, d)).toBeNull();
+    expect(newerThan({ ...d, version: 1 }, { ...d, version: null })).toEqual({ ...d, version: 1 });
+    expect(newerThan({ ...d, version: null }, { ...d, version: null })).toBeNull();
   });
 
   it("a save sends every number, the areas and the version it was made on", () => {

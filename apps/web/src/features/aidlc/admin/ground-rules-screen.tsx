@@ -16,11 +16,11 @@ import { LoadingShape, type Section } from "@/components/route-skeleton";
 import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
 import { api, ApiError, errorText } from "@/lib/client/api";
 import { useLeaveGuard } from "@/lib/client/use-leave-guard";
-import { AIDLC_KEY } from "@/lib/shared/queries";
+import { AIDLC_KEY, aidlcAdminPolicy } from "@/lib/shared/queries";
 import { StaleNotice } from "../components/stale-notice";
 import { dialogWords } from "../dialog-words";
 import { useT } from "../i18n/lang";
-import { changeCount, newArea, policyBody, type RuleValues, rulesOf, rulesSchema } from "./ground-rules-model";
+import { changeCount, newArea, newerThan, policyBody, type RuleValues, rulesOf, rulesSchema } from "./ground-rules-model";
 import { SettingsFrame } from "./settings-frame";
 import { useAdminPolicy } from "./use-admin-insights";
 
@@ -74,7 +74,7 @@ function RulesForm({ d: latest, reload }: { d: AdminPolicyDto; reload: () => Pro
   const saving = useRef(false);
   const pending = changeCount(f.values, areas, d);
   const guard = useLeaveGuard(pending > 0 && !busy);
-  const newer = latest.version !== d.version ? latest : null;
+  const newer = newerThan(latest, d);
   function adopt(next: AdminPolicyDto) {
     setD(next); f.reset(rulesOf(next)); setAreas(next.extraAreas.map((a) => ({ name: a.name, paths: [...a.paths] }))); setError(null);
   }
@@ -92,6 +92,7 @@ function RulesForm({ d: latest, reload }: { d: AdminPolicyDto; reload: () => Pro
     try {
       const saved = await api<AdminPolicyDto>("/api/aidlc/admin/policy", { method: "POST", body: JSON.stringify(policyBody(v, areas, d)) });
       adopt(saved);
+      qc.setQueryData(aidlcAdminPolicy().key, saved);
       toast.success(t("admin.rules.saved"));
       void qc.invalidateQueries({ queryKey: AIDLC_KEY });
     } catch (err) {
@@ -157,7 +158,7 @@ function RulesForm({ d: latest, reload }: { d: AdminPolicyDto; reload: () => Pro
       </fieldset>
       <Panel>
         <div className="flex flex-wrap items-center gap-3">
-          <p role="status" className="m-0 min-w-0 flex-1 text-body-sm text-fg-2">
+          <p id="ground-rules-pending" role="status" className="m-0 min-w-0 flex-1 text-body-sm text-fg-2">
             {pending === 0 ? t("admin.rules.pendingNone") : pending === 1 ? t("admin.rules.pendingOne") : t("admin.rules.pending", { n: pending })}
           </p>
           {error && (
@@ -170,7 +171,7 @@ function RulesForm({ d: latest, reload }: { d: AdminPolicyDto; reload: () => Pro
           <Button type="button" variant="ghost" disabled={busy || !pending} onClick={() => { f.reset(rulesOf(d)); setAreas(d.extraAreas.map((a) => ({ name: a.name, paths: [...a.paths] }))); setError(null); }}>
             {t("admin.rules.discard")}
           </Button>
-          <Button type="submit" pending={busy} aria-disabled={!pending || undefined} className={pending ? undefined : "opacity-40"}>{t("admin.rules.save")}</Button>
+          <Button type="submit" pending={busy} aria-disabled={!pending || undefined} aria-describedby={pending ? undefined : "ground-rules-pending"} className={pending ? undefined : "opacity-40"}>{t("admin.rules.save")}</Button>
         </div>
       </Panel>
       {guard.leaving && (
