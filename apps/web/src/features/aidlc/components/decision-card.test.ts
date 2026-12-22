@@ -343,6 +343,21 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(onDecide).not.toHaveBeenCalled();
   });
 
+  it("a Member's own request they may not approve (PRD 1.18): read-only, one sentence instead of the choices", async () => {
+    for (const p of [g1({ readOnly: true }), g2({ readOnly: true }), g3({ readOnly: true })]) {
+      const el = await mount(p);
+      expect(el.querySelector('[data-slot="decision-readonly"]')?.textContent).toBe("A Product Owner decides this request.");
+      for (const b of ["Approve the plan", "Approve and add to the app", "Put it live", "Reject the work"]) expect(button(el, b)).toBeUndefined();
+      expect(el.querySelector('[data-slot="decision-blocked"]')).toBeNull();
+      expect(el.querySelector("textarea")).toBeNull();
+      await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = "";
+    }
+  });
+  it("read-only in Indonesian too", async () => {
+    const el = await mount(g1({ readOnly: true }), "id");
+    expect(el.querySelector('[data-slot="decision-readonly"]')?.textContent).toBe("Product Owner yang memutuskan request ini.");
+  });
+
   it("while a choice is sent it shows pending and a second press sends nothing; a failure stays in the card", async () => {
     const onDecide = vi.fn();
     const el = await mount(g1({ pending: "approve", error: "The run moved on. Reload and decide again.", onDecide }));

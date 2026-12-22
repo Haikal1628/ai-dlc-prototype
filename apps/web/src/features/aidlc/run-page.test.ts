@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { effectApplied, newRun, type RunState } from "@starterkit/shared/aidlc/run";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { nextDecision, runMode, decisionBody, deskActor, finalApproval, saidReason, g3Ready, gateOf, overCap, pendingKey, personName, productionHealth, releasedWith, rolledBack, rollbackBody, workActor, runTab } from "./run-page";
+import { nextDecision, ownDecisionOff, runMode, decisionBody, deskActor, finalApproval, saidReason, g3Ready, gateOf, overCap, pendingKey, personName, productionHealth, releasedWith, rolledBack, rollbackBody, workActor, runTab } from "./run-page";
 
 const base = newRun({ id: 5, title: "Fix the date format", text: "Steps to reproduce: 1.", requester: "Owner", at: 0 });
 const at = (r: Partial<RunState>): RunState => ({ ...base, ...r }) as RunState;
@@ -156,5 +156,20 @@ describe("Q21: the next decision waiting for the viewer (PRD 12.4, G2: an Approv
   });
   it("the id is encoded in the address", () => {
     expect(nextDecision([row("x/y", "Odd")], "a")?.href).toBe("/aidlc/requests/x%2Fy#decision");
+  });
+});
+
+describe("run page: a Member's own request they may not approve (PRD 4.3, 1.18)", () => {
+  const needs = { code: "needsRole" as const };
+  it("read-only at G1, G2 and G3 for the requester the API blocks with needsRole", () => {
+    for (const g of ["g1", "g2", "g3"] as const) expect(ownDecisionOff(g, needs, "u1", "u1")).toBe(true);
+  });
+  it("not for someone else's request, another block, no block, or another gate", () => {
+    expect(ownDecisionOff("g1", needs, "u2", "u1")).toBe(false);
+    expect(ownDecisionOff("g1", { code: "alreadyDecided" }, "u1", "u1")).toBe(false);
+    expect(ownDecisionOff("g2", null, "u1", "u1")).toBe(false);
+    expect(ownDecisionOff("answer", needs, "u1", "u1")).toBe(false);
+    expect(ownDecisionOff("parked", needs, "u1", "u1")).toBe(false);
+    expect(ownDecisionOff(null, needs, "u1", "u1")).toBe(false);
   });
 });

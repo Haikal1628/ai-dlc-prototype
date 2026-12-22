@@ -79,9 +79,23 @@ export function cardRole(projects: readonly BarProject[]): (typeof RANK)[number]
  * where the viewer may request, the line stays visible and the full reason (who to ask) is the button's description and
  * tooltip. While the projects load the button waits without a line, since that lasts a moment.
  */
-export function newRequestBlock(loaded: boolean, allowed: number): { reason: "bar.newLoading" | "bar.newNoRole" | null; line: "bar.newNoRoleLine" | null } {
+export function newRequestBlock(loaded: boolean, allowed: number, refused = false): {
+  reason: "bar.newLoading" | "bar.newNoRole" | "bar.newNotAllowed" | null; line: "bar.newNoRoleLine" | "bar.newNotAllowedLine" | null;
+} {
   if (!loaded) return { reason: "bar.newLoading", line: null };
+  // PRD 4.3 (1.18): a Member whose "Can send requests" is off reads why, and who to ask.
+  if (refused) return { reason: "bar.newNotAllowed", line: "bar.newNotAllowedLine" };
   return allowed ? { reason: null, line: null } : { reason: "bar.newNoRole", line: "bar.newNoRoleLine" };
+}
+
+/**
+ * Whether the viewer's "Can send requests" refuses New request here (PRD 1.18, the server's `canRequest`): the project the
+ * page shows (or a fix's project) when it is one of theirs, else every one of their projects refuses.
+ */
+export function requestRefused(projects: readonly { id: string; canRequest: boolean }[], here: string | null): boolean {
+  const one = here ? projects.find((p) => p.id === here) : undefined;
+  if (one) return !one.canRequest;
+  return !here && projects.length > 0 && projects.every((p) => !p.canRequest);
 }
 
 /**

@@ -97,6 +97,11 @@ export type DecisionCardProps = {
   full?: boolean;
   /** Why this viewer may not decide (every choice is then a BlockedButton with it); null when they may. */
   blocked?: string | null;
+  /**
+   * PRD 4.3 (1.18): the viewer sent this request and may not approve their own (Can approve own requests is off). The card
+   * shows what is decided, read-only, with "A Product Owner decides this request." instead of its choices. G1, G2, G3 only.
+   */
+  readOnly?: boolean;
   /** Why one choice alone is refused while the others stay open (G3's Release under the kill switch). */
   choiceBlocked?: Partial<Record<string, string | null>>;
   /** The choice being sent: it shows pending, and no press sends anything meanwhile. */
@@ -244,7 +249,7 @@ function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommen
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { room, variant, role, request, summary, plan, clashes = [], change, preview, checks, notes, details, cost, ready, release, happened, pendingMerge = false, recommendation = null, bound, options, suggested, full = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, onDecide } = p;
+  const { room, variant, role, request, summary, plan, clashes = [], change, preview, checks, notes, details, cost, ready, release, happened, pendingMerge = false, recommendation = null, bound, options, suggested, full = false, readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, onDecide } = p;
   const t = useT();
   const id = useId();
   const [text, setText] = useState("");
@@ -255,6 +260,7 @@ export function DecisionCard(p: DecisionCardProps) {
   const note = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (picked) note.current?.focus(); }, [picked]);
   const busy = pending != null;
+  const readOnly = readOnlyProp && GATES.includes(variant);
   const send = (choice: string, reason = text.trim()) => { if (!busy && !blocked && !choiceBlocked[choice]) onDecide({ choice, reason, followed: choice === recommended }); };
   // A pending merge goes on by adding the approved work; it is no new try for an agent.
   const choices = variant === "question" ? [] : CHOICES[variant].filter(([c]) => c !== "replan" || full)
@@ -412,7 +418,8 @@ export function DecisionCard(p: DecisionCardProps) {
         </Field>
       )}
 
-      {blocked && <p data-slot="decision-blocked" className="m-0 text-body-sm text-fg-2">{blocked}</p>}
+      {readOnly && <p data-slot="decision-readonly" className="m-0 text-body-sm text-fg-2">{t("decision.poDecides")}</p>}
+      {!readOnly && blocked && <p data-slot="decision-blocked" className="m-0 text-body-sm text-fg-2">{blocked}</p>}
       {error && <p role="alert" className="m-0 text-body-sm text-down-ink">{error}</p>}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -426,7 +433,7 @@ export function DecisionCard(p: DecisionCardProps) {
             title={t("parked.closeTitle")} description={t("parked.closeBody")} impact={[t("parked.closeImpact")]} actionLabel={t("choice.parked.close")}
             onConfirm={async () => { setClosing(false); send("close", ""); }} />
         )}
-        {variant === "g3" && choices.map(([c, l]) => (
+        {variant === "g3" && !readOnly && choices.map(([c, l]) => (
           <BlockedButton key={c} variant={NOTE_REQUIRED.includes(c) ? "caution" : c === recommended || c === "release" ? "default" : "secondary"} aria-pressed={NEEDS_NOTE.includes(c) ? picked === c : undefined}
             data-help={c === "approve" ? "decide-approve" : c === "reject" ? "decide-reject" : c === "change" || c === "rework" ? "decide-changes" : undefined}
             reason={blocked ?? choiceBlocked[c] ?? null} pending={busy ? pending === c : undefined}
@@ -434,7 +441,7 @@ export function DecisionCard(p: DecisionCardProps) {
         ))}
       </div>
       {/* Q22 (PRD 12.4, mockup run-rapi): equal columns, each button with one line under it saying what it leads to. */}
-      {(variant === "g1" || variant === "g2") && (
+      {(variant === "g1" || variant === "g2") && !readOnly && (
         <div className="grid auto-cols-fr grid-flow-col gap-3">
           {choices.map(([c, l]) => (
             <div key={c} className="grid content-start justify-items-stretch gap-1.5">
@@ -449,9 +456,9 @@ export function DecisionCard(p: DecisionCardProps) {
         </div>
       )}
 
-      {variant === "g3" && <p className="m-0 text-caption text-fg-3">{t("g3.holdNote")}</p>}
+      {variant === "g3" && !readOnly && <p className="m-0 text-caption text-fg-3">{t("g3.holdNote")}</p>}
 
-      {picked && GATES.includes(variant) && (
+      {picked && !readOnly && GATES.includes(variant) && (
         <div className="grid gap-3">
           {picked === "cancel" && <p data-slot="g3-cancel-effect" className="m-0 text-body-sm text-degraded-ink">{t("g3.cancelEffect")}</p>}
           <Field id={`${id}-text`} label={t("decision.reason")} note={t(NOTE_REQUIRED.includes(picked) ? "decision.noteNeeded" : "decision.note")}>
