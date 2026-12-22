@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { AUDIT_GATES, type AuditGate, DECISION_OUTCOMES, type DecisionOutcome, DECISION_WEEKS, type DecisionWeeks } from "@starterkit/shared/aidlc/admin-decisions";
+import { AUDIT_GATES, type AuditGate, DECISION_DAYS, DECISION_OUTCOMES, type DecisionOutcome, DECISION_WEEKS, type DecisionWeeks } from "@starterkit/shared/aidlc/admin-decisions";
 import { CSV_MAX_ROWS } from "@starterkit/shared/audit";
 import type { AdminDecisionDto, AdminDecisionsDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { BarChart, ChartLegend, legendItems } from "@starterkit/ui/charts";
@@ -54,7 +54,7 @@ function AuditTabs() {
 export function decisionColumns(t: T, open: (r: AdminDecisionDto) => void): Column<AdminDecisionDto>[] {
   return [
     { key: "decidedAt", header: t("admin.audit.col.when"), sortable: true, mobile: "meta", cell: (r) => <span className="whitespace-nowrap text-body-sm text-fg">{t.dateTime(Date.parse(r.decidedAt))}</span> },
-    { key: "request", header: t("admin.audit.col.request"), mobile: "title", hideable: false, className: "min-w-52", cell: (r) => (
+    { key: "request", header: t("admin.audit.col.request"), mobile: "title", hideable: false, className: "min-w-48", cell: (r) => (
       <span className="grid gap-0.5">
         <Truncate title={r.title}><span className="text-body text-fg"><span className="font-mono text-body-sm text-fg-3">#{r.number}</span> {r.title}</span></Truncate>
         <span className="text-caption text-fg-3">{r.projectName}{r.practice && <> · <span className="text-degraded-ink">{t("admin.audit.practice")}</span></>}</span>
@@ -68,12 +68,12 @@ export function decisionColumns(t: T, open: (r: AdminDecisionDto) => void): Colu
       <span className="flex items-center gap-2">
         <Avatar name={r.personName} seed={r.personId} size={28} />
         <span className="grid min-w-0">
-          <span className="text-body-sm text-fg"><Truncate title={r.personName}>{r.personName}</Truncate></span>
+          <span className="whitespace-nowrap text-body-sm text-fg">{r.personName}</span>
           <span className="text-caption text-fg-3">{whoLine(t, r)}</span>
         </span>
       </span>
     ) },
-    { key: "reason", header: t("admin.audit.col.reason"), mobile: "hidden", className: "min-w-56", cell: (r) => <ReasonText t={t} r={r} /> },
+    { key: "reason", header: t("admin.audit.col.reason"), mobile: "hidden", className: "min-w-48", cell: (r) => <ReasonText t={t} r={r} /> },
     { key: "suggestion", header: t("admin.audit.col.suggestion"), mobile: "hidden", cell: (r) => (
       <span className={`whitespace-nowrap text-body-sm ${r.suggestion === "none" ? "text-fg-3" : "text-fg"}`}>{t(`admin.audit.suggestion.${r.suggestion}`)}</span>
     ) },
@@ -103,7 +103,7 @@ function TopDeciders({ d }: { d: AdminDecisionsDto }) {
   const t = useT();
   const max = Math.max(1, ...d.topDeciders.map((x) => x.count));
   return (
-    <Panel className="xl:col-span-5" icon={RankedListIcon} title={t("admin.audit.who")} actions={<span className="text-body-sm text-fg-3">{t("admin.audit.lastDays", { n: "30" })}</span>}>
+    <Panel className="xl:col-span-5" icon={RankedListIcon} title={t("admin.audit.who")} actions={<span className="text-body-sm text-fg-3">{t("admin.audit.lastDays", { n: String(DECISION_DAYS) })}</span>}>
       {d.topDeciders.length ? (
         <ol className="m-0 grid list-none gap-3 p-0">
           {d.topDeciders.map((x) => (

@@ -1946,7 +1946,7 @@ export const id: Record<keyof typeof en, string> = {
   "admin.audit.tabs": "Halaman audit",
   "admin.audit.tab.decisions": "Keputusan run",
   "admin.audit.tab.activity": "Aktivitas aplikasi",
-  "admin.audit.taken": "Keputusan diambil",
+  "admin.audit.taken": "Keputusan dalam {n} hari terakhir",
   "admin.audit.lastDays": "{n} hari terakhir",
   "admin.audit.change": "{n} dibanding {days} hari sebelumnya",
   "admin.audit.noComment": "Disetujui tanpa komentar",

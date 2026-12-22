@@ -9,7 +9,7 @@ const zero = { planApproval: 0, finalApproval: 0, question: 0, paused: 0, releas
 const base: AdminDecisionsDto = {
   weeks: "5w", from: "2026-11-22T17:00:00.000Z", taken: 48, previous: 39, noComment: { without: 6, approvals: 31 }, against: { against: 5, withSuggestion: 38 }, escalated: 2,
   perWeek: [
-    { start: "2026-11-18", total: 3, counts: { ...zero, planApproval: 2, question: 1 } },
+    { start: "2026-11-18", total: 4, counts: { ...zero, planApproval: 2, question: 1 } },
     { start: "2026-11-25", total: 20, counts: { ...zero, finalApproval: 12, release: 8 } },
   ],
   topDeciders: [], projects: [], people: [],
@@ -19,12 +19,12 @@ describe("Audit / Run decisions (Q11)", () => {
   it("four cards: the count against the days before (neutral), the two diagnostics as X of Y, and the Admin decisions", () => {
     const cards = auditCards(t, base);
     expect(cards.map((c) => [c.label, c.value, c.caption])).toEqual([
-      ["Decisions taken", "48", "Last 30 days"],
+      ["Decisions in the last 30 days", "48", undefined],
       ["Approved without a comment", "6 of 31", "A sign of quick clicking, not a rule broken"],
       ["Went against the AI's suggestion", "5 of 38", "Decisions that had a suggestion"],
       ["Taken by an Admin after the deadline", "2", "A deadline passed, an Admin decided"],
     ]);
-    expect(cards[0]?.delta).toEqual({ text: "+9 on the 30 before", direction: "up", good: null });
+    expect(cards[0]?.delta).toEqual({ text: "+9 on the 30 days before", direction: "up", good: null });
   });
   it("nothing to count is said in words, never a zero of zero", () => {
     const cards = auditCards(t, { ...base, taken: 0, previous: 0, noComment: { without: 0, approvals: 0 }, against: { against: 0, withSuggestion: 0 } });
@@ -39,6 +39,8 @@ describe("Audit / Run decisions (Q11)", () => {
     ]);
     expect(seriesName(t, "release")).toBe("Release and roll back");
     expect(busiestWeek(base)).toEqual({ start: "2026-11-25", total: 20 });
+    // A kill switch stop counts in the total but has no bar: the note reads the bars.
+    expect(busiestWeek({ ...base, perWeek: [{ start: "2026-11-18", total: 4, counts: { ...zero, planApproval: 3 } }] })).toEqual({ start: "2026-11-18", total: 3 });
     expect(busiestWeek({ ...base, perWeek: [{ start: "2026-11-18", total: 0, counts: zero }] })).toBeNull();
   });
   it("a decision's kind, its person's role, and an Admin after the deadline", () => {
@@ -62,6 +64,7 @@ describe("Audit / Run decisions (Q11)", () => {
       ["Automatic checks", "Passed, round 2"], ["Independent review", "4 of 4 goals met"], ["Cost by then", "$0.42"],
       ["AI suggestion", "Followed"], ["Version decided on", "a3f9c12"], ["Waited for a decision", "3 h of 24 h"],
     ]);
+    expect(frontRows(t, { ...d, boundTo: "5e3d1c0a9b8f7e6d5c4b3a291807f6e5d4c3b2a1" })[4]?.value).toBe("5e3d1c0");
     const bare = frontRows(t, { ...d, checks: null, boundTo: null, waitedMs: null, costLowerBound: true, suggestion: "none" });
     expect(bare.map((r) => r.value)).toEqual(["None logged", "None logged", "at least $0.42", "No suggestion", "None logged", "Nothing waited"]);
   });

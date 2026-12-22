@@ -29,7 +29,8 @@ export function frontRows(t: T, d: AdminDecisionDetailDto): { key: string; label
     // PRD 1.27: no cost limit any more, so the cost stands alone.
     { key: "cost", label: t("admin.audit.panel.cost"), value: d.costLowerBound ? t("admin.spend.atLeast", { usd: usdText(d.costUsd) }) : usdText(d.costUsd) },
     { key: "suggestion", label: t("admin.audit.col.suggestion"), value: t(`admin.audit.suggestion.${d.suggestion}`) },
-    { key: "version", label: t("admin.audit.panel.version"), value: d.boundTo ?? none, mono: !!d.boundTo },
+    // A commit reads by its first 7 characters, as git shows it; a Goal Baseline version as it is.
+    { key: "version", label: t("admin.audit.panel.version"), value: d.boundTo ? (/^[0-9a-f]{40}$/.test(d.boundTo) ? d.boundTo.slice(0, 7) : d.boundTo) : none, mono: !!d.boundTo },
     { key: "waited", label: t("admin.audit.panel.waited"), value: d.waitedMs === null ? t("admin.audit.panel.noWait") : waitedText(t, d.waitedMs, d.slaHours) },
   ];
 }

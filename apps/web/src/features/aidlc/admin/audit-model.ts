@@ -7,7 +7,7 @@ import type { T } from "../i18n";
 
 export const AUDIT_CARDS = ["taken", "noComment", "against", "escalated"] as const;
 export type AuditCard = (typeof AUDIT_CARDS)[number];
-export type AuditCardView = { key: AuditCard; label: string; value: string; caption: string; delta?: Delta };
+export type AuditCardView = { key: AuditCard; label: string; value: string; caption?: string; delta?: Delta };
 
 const of = (t: T, x: number, y: number) => t("admin.of", { x: formatNumber(x), y: formatNumber(y) });
 
@@ -21,7 +21,7 @@ export function auditCards(t: T, d: AdminDecisionsDto): AuditCardView[] {
   const n = String(DECISION_DAYS);
   return [
     {
-      key: "taken", label: t("admin.audit.taken"), value: formatNumber(d.taken), caption: t("admin.audit.lastDays", { n }),
+      key: "taken", label: t("admin.audit.taken", { n }), value: formatNumber(d.taken),
       delta: { text: t("admin.audit.change", { n: `${change > 0 ? "+" : change < 0 ? "-" : ""}${formatNumber(Math.abs(change))}`, days: n }), direction: change > 0 ? "up" : change < 0 ? "down" : "flat", good: null },
     },
     {
@@ -41,10 +41,14 @@ export function weekSeries(t: T, d: AdminDecisionsDto): { label: string; values:
   return DECISION_SERIES.map((s, i) => ({ label: seriesName(t, s), values: d.perWeek.map((w) => w.counts[s]), slot: i + 1 }));
 }
 
-/** The week with the most decisions, for the chart's note; null when none were taken. */
+/** The week with the most decisions in the chart's series (a kill switch stop has none), for the note under it; null when none. */
 export function busiestWeek(d: AdminDecisionsDto): { start: string; total: number } | null {
-  const top = d.perWeek.reduce<{ start: string; total: number } | null>((best, w) => (w.total > (best?.total ?? 0) ? w : best), null);
-  return top ? { start: top.start, total: top.total } : null;
+  let top: { start: string; total: number } | null = null;
+  for (const w of d.perWeek) {
+    const total = DECISION_SERIES.reduce((sum, s) => sum + w.counts[s], 0);
+    if (total > (top?.total ?? 0)) top = { start: w.start, total };
+  }
+  return top;
 }
 
 const ROLES: readonly ProjectRole[] = ["Requester", "Owner", "Approver", "Admin", "Observer", "Member"];
