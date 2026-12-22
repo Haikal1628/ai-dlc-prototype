@@ -48,11 +48,13 @@ Dibuat 22 Des 2026 atas permintaan Alvien. Status tiap halaman ada di `docs/aidl
 
 Diisi dari audit status dan klaim terbaru; diperbarui design setiap kali ada yang selesai digabung.
 
-_(diisi setelah audit status 22 Des selesai)_
+Lihat `docs/aidlc/web-status.md` bagian 3c. Ringkasnya: semua `apps/api/**`, `apps/engine/**`, `packages/shared/**`, migrasi, dan seed (sesi code); `apps/web/src/features/aidlc/admin/**`, `lib/shared/{nav,queries,prefs}.ts`, `lib/server/prefetch.tsx`, `docs/api/**` (sesi code2); layar Q17, New request, kartu keputusan, Home, See the work, dan `i18n/{en,id}.ts` (sesi design, sampai penggabungan F1 selesai).
 
 ## 5. Boleh dikerjakan tim UI sekarang
 
-_(diisi setelah audit status 22 Des selesai: daftar tugas rapikan UI dengan mockup, file, dan kriteria selesai)_
+Daftar U1 sampai U18 di `docs/aidlc/web-status.md` bagian 7, masing-masing dengan mockup, file, dan kriteria selesai. Syarat mulai: penggabungan tiga branch (F1) dan pembuangan batas biaya (F-A3) sudah selesai, supaya tidak merapikan kode lama atau bagian yang akan hilang.
+
+Bisa diambil lebih dulu karena tidak bersinggungan dengan kerja sesi AI: U1 dan U2 (sidebar), U17 (tick bilangan bulat di grafik, design system), U18 (tombol proporsional) pada halaman yang sudah Selesai. U3, U4, U6, U13 sampai U16 menunggu sesi design melepas file-nya.
 
 ## 6. Aturan tampilan yang wajib
 
