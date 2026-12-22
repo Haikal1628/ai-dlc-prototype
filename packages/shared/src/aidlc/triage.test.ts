@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseEvent, toEvents } from "./events";
 import {
-  DEFAULT_HIGH_RISK_PATHS, POLICY, buildReady, intakeDone, newRun, pathChangeProblem, rerouteReason, rerouteToFull, touchesHighRisk, triage, triaged,
+  DEFAULT_HIGH_RISK_PATHS, LIGHT_MAX_LINES_EVER, POLICY, buildReady, intakeDone, newRun, pathChangeProblem, rerouteReason, rerouteToFull, touchesHighRisk, triage, triaged,
   upgradeToFull, type RunState, type Viewer,
 } from "./run";
 
@@ -50,6 +50,12 @@ describe("triage layer 2: from the Builder's diff, deterministic", () => {
     expect(touchesHighRisk(".github/workflows/ci.yml", DEFAULT_HIGH_RISK_PATHS)).toBe(".github/");
     expect(touchesHighRisk("apps/web/package.json", DEFAULT_HIGH_RISK_PATHS)).toBe("package.json");
     expect(touchesHighRisk("src/author.ts", DEFAULT_HIGH_RISK_PATHS)).toBeNull();
+    // the project's AI-DLC settings, deploy commands included (kontrak G3 section 9), but never a run's own files
+    expect(touchesHighRisk(".aidlc/project.json", DEFAULT_HIGH_RISK_PATHS)).toBe(".aidlc/project.json");
+    expect(touchesHighRisk(".aidlc\\project.json", DEFAULT_HIGH_RISK_PATHS)).toBe(".aidlc/project.json");
+    expect(touchesHighRisk(".aidlc/runs/7/goal-baseline.md", DEFAULT_HIGH_RISK_PATHS)).toBeNull();
+    expect(touchesHighRisk("apps/x/.aidlc/project.json", DEFAULT_HIGH_RISK_PATHS)).toBeNull();
+    expect(touchesHighRisk("project.json", DEFAULT_HIGH_RISK_PATHS)).toBeNull();
   });
   it("a light diff that touches a high-risk path, or passes 3 files or 100 lines, gives a reason; a small one gives none", () => {
     expect(POLICY).toMatchObject({ lightMaxFiles: 3, lightMaxLines: 100 });
@@ -57,6 +63,22 @@ describe("triage layer 2: from the Builder's diff, deterministic", () => {
     expect(rerouteReason(light(), ["a.ts", "b.ts", "c.ts", "d.ts"], 8, DEFAULT_HIGH_RISK_PATHS)).toMatch(/4 files.*limit of 3/);
     expect(rerouteReason(light(), ["a.ts"], 101, DEFAULT_HIGH_RISK_PATHS)).toMatch(/101 lines.*limit of 100/);
     expect(rerouteReason(light(), ["a.ts", "b.ts"], 20, DEFAULT_HIGH_RISK_PATHS)).toBeNull();
+  });
+  it("generated files do not count towards 3 files or 100 lines, but a high-risk path among them still moves the run (PRD 5.2)", () => {
+    const gen = { files: ["dist/app.js", "dist/app.css"], lines: 300 };
+    // 2 written files and 20 written lines, beside 2 generated files of 300 lines: still light
+    expect(rerouteReason(light(), ["a.ts", "b.ts", ...gen.files], 320, DEFAULT_HIGH_RISK_PATHS, POLICY, [], gen)).toBeNull();
+    // the written part alone is what passes the limits
+    expect(rerouteReason(light(), ["a.ts", "b.ts", "c.ts", "d.ts", ...gen.files], 320, DEFAULT_HIGH_RISK_PATHS, POLICY, [], gen)).toMatch(/4 files.*limit of 3/);
+    expect(rerouteReason(light(), ["a.ts", "dist/app.js"], 351, DEFAULT_HIGH_RISK_PATHS, POLICY, [], { files: ["dist/app.js"], lines: 250 })).toMatch(/101 lines.*limit of 100/);
+    expect(rerouteReason(light(), ["a.ts", "migrations/0001.sql"], 30, DEFAULT_HIGH_RISK_PATHS, POLICY, [], { files: ["migrations/0001.sql"], lines: 20 })).toMatch(/high-risk path migrations/);
+  });
+  it("over 400 changed lines is never the light path, whatever the project's own limit and generated files included (PRD 5.2)", () => {
+    expect(LIGHT_MAX_LINES_EVER).toBe(400);
+    const loose = { ...POLICY, lightMaxFiles: 50, lightMaxLines: 1000 };
+    expect(rerouteReason(light(), ["a.ts"], 400, DEFAULT_HIGH_RISK_PATHS, loose)).toBeNull();
+    expect(rerouteReason(light(), ["a.ts"], 401, DEFAULT_HIGH_RISK_PATHS, loose)).toMatch(/401 lines.*never the light path past 400/);
+    expect(rerouteReason(light(), ["a.ts", "dist/app.js"], 410, DEFAULT_HIGH_RISK_PATHS, POLICY, [], { files: ["dist/app.js"], lines: 400 })).toMatch(/410 lines.*never the light path past 400/);
   });
   it("rerouting moves to the Planner and G1, keeps the counters and both attempts' cost, and logs the reason", () => {
     const r0 = { ...light(), ci: 1, totals: { ci: 1, reworks: 0, replans: 0 } };
@@ -112,7 +134,7 @@ describe("design rulings on the E5.6 findings", () => {
     const r0 = buildReady(triaged(intakeDone(newRun({ id: 1, title: "Fix typo in a label", text: "The label says Recieve.", requester: "Rina", at: T }), T), T), T, { cost: 0.1, ms: 5 });
     const before = r0.triage!.rule;
     const r = rerouteToFull(r0, "The diff touches the high-risk path auth (api/auth/session.ts).", T, { cost: 0.2, ms: 5 });
-    expect(r.triage?.rule).toBe("Rerouted after the Builder: The diff touches the high-risk path auth (api/auth/session.ts).");
+    expect(r.triage?.rule).toBe("Rerouted after the Software Engineer: The diff touches the high-risk path auth (api/auth/session.ts).");
     expect(r.log.find((e) => e.title === "Rerouted to the full path")?.text).toContain(`Triage was: ${before}`);
   });
 });

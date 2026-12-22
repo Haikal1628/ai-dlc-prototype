@@ -6,13 +6,13 @@ import type { RailRole } from "./role-rail";
 
 /** The network view v2 (PRD §12.10.1, 17 Dec 2026): five columns, the eight agents (decision 26), edges between columns. */
 const KEYS: StepKey[] = ["request", "triage", "planning", "g1", "building", "ci", "qa", "verified", "g2", "merge"];
-const ACTOR = { request: "Owner", triage: "Orchestrator", planning: "Planner", g1: "Owner", building: "Builder", ci: "CI", qa: "QA", verified: "Orchestrator", g2: "Approver", merge: "Orchestrator" } as const;
+const ACTOR: Partial<Record<StepKey, Step["actor"]>> = { request: "Owner", triage: "Orchestrator", planning: "Planner", g1: "Owner", building: "Builder", ci: "CI", qa: "QA", verified: "Orchestrator", g2: "Approver", merge: "Orchestrator" };
 /** Steps with `at` current (or stopped), earlier done, later to do; `light` skips planning and G1. */
 const flow = (at: StepKey, o: { stopped?: boolean; light?: boolean } = {}): Step[] => KEYS.map((key, i) => {
   const n = KEYS.indexOf(at);
   let state: StepState = i < n ? "done" : i === n ? (o.stopped ? "stopped" : "current") : "todo";
   if (o.light && (key === "planning" || key === "g1")) state = "skipped";
-  return { key, label: key, actor: ACTOR[key], state };
+  return { key, label: key, actor: ACTOR[key]!, state };
 });
 const L = (ci = 0, rework = 0, replan = 0): { ci: Limit; rework: Limit; replan: Limit } => ({ ci: { used: ci, max: 2 }, rework: { used: rework, max: 2 }, replan: { used: replan, max: 1 } });
 const edge = (n: Network, from: string, to: string) => edgesOf(n).find((e) => e.from === from && e.to === to)?.state;
@@ -76,7 +76,7 @@ describe("networkOf: five columns, the eight agents", () => {
   });
 
   it("merged: every assigned desk done", () => {
-    const merged = KEYS.map((key) => ({ key, label: key, actor: ACTOR[key], state: "done" as const }));
+    const merged = KEYS.map((key) => ({ key, label: key, actor: ACTOR[key]!, state: "done" as const }));
     expect(networkOf(merged, L()).columns.flat().filter((d) => d.state !== "unassigned").every((d) => d.state === "done")).toBe(true);
   });
 });

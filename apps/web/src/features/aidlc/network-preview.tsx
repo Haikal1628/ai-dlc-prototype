@@ -13,12 +13,12 @@ import { RunFlow } from "./components/run-flow";
  * Engineer today, so no live run shows them). Fictional data; the Now sentences are the L1 line's words.
  */
 const KEYS: StepKey[] = ["request", "triage", "planning", "g1", "building", "ci", "qa", "verified", "g2", "merge"];
-const ACTOR = { request: "Owner", triage: "Orchestrator", planning: "Planner", g1: "Owner", building: "Builder", ci: "CI", qa: "QA", verified: "Orchestrator", g2: "Approver", merge: "Orchestrator" } as const;
+const ACTOR: Partial<Record<StepKey, Step["actor"]>> = { request: "Owner", triage: "Orchestrator", planning: "Planner", g1: "Owner", building: "Builder", ci: "CI", qa: "QA", verified: "Orchestrator", g2: "Approver", merge: "Orchestrator" };
 const flow = (at: StepKey, o: { stopped?: boolean; light?: boolean } = {}): Step[] => KEYS.map((key, i) => {
   const n = KEYS.indexOf(at);
   let state: StepState = i < n ? "done" : i === n ? (o.stopped ? "stopped" : "current") : "todo";
   if (o.light && (key === "planning" || key === "g1")) state = "skipped";
-  return { key, label: key, actor: ACTOR[key], state };
+  return { key, label: key, actor: ACTOR[key]!, state };
 });
 const L = (ci: number, rework: number, replan: number, light = false): { ci: Limit; rework: Limit; replan: Limit } =>
   ({ ci: { used: ci, max: 2 }, rework: { used: rework, max: 2 }, replan: { used: replan, max: light ? 0 : 1 } });
@@ -52,6 +52,7 @@ export function NetworkSections({ parkedWhat }: { parkedWhat: string }) {
     <>
       <Panel title="Network view: run detail, CI retry (toggle Stepper | Network)">
         <RunFlow title="Add a date filter to the shipping report" runRef="RUN-142" project="Contoh Logistik" light={false} initial="network"
+          builderLabel={`${t("plan.field.frontend")} · ${t("plan.field.backend")}`}
           now={`${t("line.ci")} ${t("net.count.ci", { used: 1, max: 2 })}.`} steps={flow("building")} limits={L(1, 0, 0)} rail={RAIL} cost={{ spentUsd: 0.31, capUsd: 1 }} parked={0}
           details={{
             ci: { last: "CI round 1 failed on the date validation test." },

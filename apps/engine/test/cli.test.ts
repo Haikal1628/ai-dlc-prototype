@@ -52,6 +52,7 @@ describe("engine CLI (stub agents)", () => {
     expect((await sh(["git", "log", "-1", "--format=%s", "main"], project)).out).toMatch(/Merge run 1/);
     const events = readFileSync(path.join(`${project}.aidlc-home`, "runs/1/events.jsonl"), "utf8");
     expect(events).not.toMatch(/solo developer|separation of duties|waived/i);
+    expect(events).not.toContain("+solo"); // a no-op leaves no mark on the policy version either (pesanan A2)
     expect(events).toContain("The requester, a Product Owner or an Admin decides.");
   });
 
@@ -141,6 +142,13 @@ describe("engine CLI (stub agents)", () => {
     expect((await sh(["bun", CLI, "fly", "--project", project], path.dirname(CLI))).exit).toBe(2);
     expect((await sh(["bun", CLI, "submit", "--as", "Rina", "--project", project], path.dirname(CLI))).out).toMatch(/Name:Role/);
   });
+
+  test("the help says who decides as PRD 0.78 does: the requester, a Product Owner or an Admin, no separation of duties (pesanan A2)", async () => {
+    const project = track(path.join(SCRATCH, `cli-help-${process.pid}`));
+    const help = (await sh(["bun", CLI, "fly", "--project", project], path.dirname(CLI))).out;
+    expect(help).not.toMatch(/did not request|separation of duties|another Approver/i);
+    for (const cmd of ["g1", "g2", "g3"]) expect(help).toMatch(new RegExp(`${cmd} <id> [^\\n]*\\n?[^\\n]*requester`));
+  });
 });
 
 describe("engine CLI: what a person reads", () => {
@@ -162,6 +170,7 @@ describe("engine CLI: what a person reads", () => {
     const r = buildReady(triaged(intakeDone(newRun({ id: 7, title: "x", text: "y", requester: "Rina", at: T }), T), T), T, M);
     expect(nextCommand({ ...r, stage: "g1" })).toBe("g1 7 approve|change|reject --as <Name>:Owner (the Product Owner)");
     expect(nextCommand({ ...r, stage: "verified" })).toBe("g2 7 approve|rework|reject --as <Name>:Approver (the Admin)");
+    expect(nextCommand({ ...r, stage: "g3" })).toBe("g3 7 release|hold|cancel --as <Name>:Owner (the Product Owner)");
     expect(describeRun({ ...r, stage: "verified" })).toContain("Decide with: g2 7 approve|rework|reject --as <Name>:Approver (the Admin)");
     // While agents or CI work, nobody needs to type anything.
     expect(nextCommand(r)).toBeNull();

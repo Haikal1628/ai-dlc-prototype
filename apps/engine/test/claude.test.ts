@@ -3,7 +3,8 @@ import { newRun } from "@starterkit/shared/aidlc/run";
 import type { AgentInput } from "../src/agents";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { claudeAgents, cliPath, effortFor, type Runner } from "../src/claude";
+import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
+import { claudeAgents, cliModel, cliPath, effortFor, LIMITS, type Runner } from "../src/claude";
 import { SCRATCH, track } from "./helpers";
 import { SYSTEM, taskPrompt } from "../src/prompts";
 import { parseQa } from "../src/qa-schema";
@@ -52,10 +53,10 @@ describe("Claude Code adapter: the reviewers' diff (fake runner, no CLI call)", 
 });
 
 describe("Claude Code adapter (fake runner, no CLI call)", () => {
-  test("PRD 0.64: no call carries a dollar limit (--max-budget-usd); the turn limit stays", async () => {
+  test("PRD 0.98 (pesanan A4): every call carries its own dollar limit (--max-budget-usd), beside the turn limit", async () => {
     const { calls, runner } = fake(() => ({ json: { result: "", total_cost_usd: 0, duration_ms: 1, structured_output: { verdict: "PASS", findings: [] } } }));
     await claudeAgents({ runner, model: "sonnet", version: "x" }).qa(input());
-    expect(calls[0]!.args).not.toContain("--max-budget-usd");
+    expect(opt(calls[0]!.args, "--max-budget-usd")).toBe(String(LIMITS.qa.usd));
     expect(Number(opt(calls[0]!.args, "--max-turns"))).toBeGreaterThan(0);
   });
 
@@ -84,7 +85,7 @@ describe("Claude Code adapter (fake runner, no CLI call)", () => {
       expect(opt(args, "--permission-prompts")).toBe("none");
       expect(opt(args, "--model")).toBe("sonnet");
       expect(Number(opt(args, "--max-turns"))).toBeGreaterThan(0);
-      expect(args).not.toContain("--max-budget-usd");
+      expect(Number(opt(args, "--max-budget-usd"))).toBeGreaterThan(0);
       expect(() => JSON.parse(opt(args, "--json-schema")!)).not.toThrow();
       expect(args.join(" ")).not.toMatch(/dangerously|bypassPermissions|--bare|\bauto\b|Bash|PowerShell|WebFetch|WebSearch/);
     }
@@ -118,7 +119,17 @@ describe("Claude Code adapter (fake runner, no CLI call)", () => {
   test("a Planner question comes back as a blocking question for the Owner", async () => {
     const q = { text: "Which languages?", options: ["English", "English and Indonesian"], blocking: true };
     const { runner } = fake(() => ({ json: { total_cost_usd: 0.05, duration_ms: 10, structured_output: { summary: "", question: q } } }));
-    expect((await claudeAgents({ runner, model: "sonnet", version: "x" }).planner(input())).question).toEqual(q);
+    // Without "changesScope" the adapter takes the safe side: a question that may change the scope, with no suggestion.
+    expect((await claudeAgents({ runner, model: "sonnet", version: "x" }).planner(input())).question).toEqual({ ...q, changesScope: true });
+  });
+
+  test("a suggested answer comes back only on a question that does not change the scope (pesanan C2)", async () => {
+    const ask = (extra: object) => fake(() => ({ json: { total_cost_usd: 0.05, duration_ms: 10, structured_output: { summary: "", question: {
+      text: "Which date format?", options: ["DD/MM/YYYY", "YYYY-MM-DD"], blocking: true, suggested: 1, suggestedWhy: "The report sorts dates this way.", ...extra } } } })).runner;
+    expect((await claudeAgents({ runner: ask({ changesScope: false }), model: "sonnet", version: "x" }).planner(input())).question)
+      .toMatchObject({ changesScope: false, suggested: 1, suggestedWhy: "The report sorts dates this way." });
+    const scope = (await claudeAgents({ runner: ask({ changesScope: true }), model: "sonnet", version: "x" }).planner(input())).question!;
+    expect([scope.suggested, scope.suggestedWhy]).toEqual([undefined, undefined]);
   });
 
   test("a Planner or Builder run that fails throws (the engine parks the run), never passes silently", async () => {
@@ -321,5 +332,19 @@ describe("departures from the plan (fake runner, no CLI call)", () => {
     expect(designDiffers("# Design\n\n## Theme\n")).toBeNull();
     expect(designDiffers("## Differs from the plan\n\n## Next\n")).toBeNull();
     expect(designDiffers("# Design\r\n\r\n## Differs from the plan\r\n\r\nLast part.\r\n")).toBe("Last part.");
+  });
+});
+
+describe("the terminal's defaults (pesanan A1, A3)", () => {
+  test("the model is the shared AGENT_MODEL (Opus 5.5) unless --model names another", () => {
+    expect(AGENT_MODEL).toBe("claude-opus-5-5");
+    expect(cliModel({})).toBe(AGENT_MODEL);
+    expect(cliModel({ model: "" })).toBe(AGENT_MODEL);
+    expect(cliModel({ model: "sonnet" })).toBe("sonnet");
+  });
+  test("the Software Engineer gets 40 turns and 20 minutes a call (PRD 0.98 section 7); the others keep theirs", () => {
+    expect(LIMITS.builder).toMatchObject({ turns: 40, minutes: 20 });
+    expect(LIMITS.planner).toMatchObject({ turns: 30, minutes: 10 });
+    expect(LIMITS.qa).toMatchObject({ turns: 20, minutes: 10 });
   });
 });

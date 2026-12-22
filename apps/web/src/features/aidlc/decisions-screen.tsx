@@ -27,7 +27,7 @@ import { StaleNotice } from "./components/stale-notice";
 
 type Tab = "waitingForMe" | "decidedByMe" | "waitingForOthers";
 const TABS: readonly Tab[] = ["waitingForMe", "decidedByMe", "waitingForOthers"];
-const KINDS: readonly DecisionKind[] = ["g1", "g2", "answer", "parked"];
+const KINDS: readonly DecisionKind[] = ["g1", "g2", "g3", "answer", "parked"];
 const DEFAULTS = { q: "", kind: "" };
 
 /** The Decisions table's columns (mockup menu-lima): kind, request and project, what it is about, deadline or decision, who, Open. */
@@ -46,7 +46,7 @@ function decisionColumns(t: T, tab: Tab): Column<AidlcDecisionRowDto>[] {
     { key: "about", header: t(decided ? "reqs.col.where" : "dec.col.about"), defaultHidden: !decided, mobile: "meta", className: "min-w-64", cell: (r) => (
       // A decided one says where the run is now; a waiting question or pause what it is about. A plan or final approval
       // says nothing the kind doesn't (Less text, PRD 0.57).
-      <span className="text-body-sm text-fg-2">{decided ? plainLineWords(t, plainLine(r.run as unknown as RunState), null, null) : r.kind === "g1" || r.kind === "g2" ? "" : aboutWords(t, r.kind, r.run as unknown as RunState)}</span>
+      <span className="text-body-sm text-fg-2">{decided ? plainLineWords(t, plainLine(r.run as unknown as RunState), null, null) : r.kind === "g1" || r.kind === "g2" || r.kind === "g3" ? "" : aboutWords(t, r.kind, r.run as unknown as RunState)}</span>
     ) },
     decided
       ? { key: "decided", header: t("dec.col.decided"), mobile: "meta", cell: (r) => (
@@ -100,7 +100,7 @@ export function AidlcDecisionsScreen() {
         <FilterLayout<typeof DEFAULTS> search={{ key: "q", label: t("dec.search"), placeholder: t("dec.searchPlaceholder") }} busy={q.paging.busy}
           values={{ q: q.state.q, kind: q.state.kind }} defaults={DEFAULTS} fields={fields} onApply={(v, o) => q.set(v, o)}
           filters={(draft, patch) => (
-            <FilterChecks label={t("dec.kindFilter")} value={draft.kind} options={withCounts(kindOptions, counts ? { g1: counts.g1, g2: counts.g2, answer: counts.answer, parked: counts.parked } : undefined)} onChange={(kind) => patch({ kind })} />
+            <FilterChecks label={t("dec.kindFilter")} value={draft.kind} options={withCounts(kindOptions, counts ? { g1: counts.g1, g2: counts.g2, g3: counts.g3, answer: counts.answer, parked: counts.parked } : undefined)} onChange={(kind) => patch({ kind })} />
           )}>
           {({ summary }) => (
             <Panel flush icon={SuccessIcon} title={t(`dec.tab.${tab}`)} count={panelCount(q.total, q.totalCapped)}

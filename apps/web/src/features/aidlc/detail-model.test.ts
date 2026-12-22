@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { newRun, type RunState } from "@starterkit/shared/aidlc/run";
-import { activityEntries, flowRows, kpis, runEnded } from "./detail-model";
+import { activityEntries, builderFields, clashesOf, flowRows, kpis, runEnded } from "./detail-model";
 
 // Request detail v2 (PRD 0.76, mockup detail-run-v2): one row per lay step, a KPI strip, an Activity line per event.
 const H = 3_600_000;
@@ -179,5 +179,116 @@ describe("runEnded", () => {
   it("merged, rejected and stopped runs are over; the others go on", () => {
     expect(["merged", "rejected", "killed"].every((s) => runEnded(s as never))).toBe(true);
     expect(runEnded("build" as never)).toBe(false);
+  });
+});
+
+// The deploy steps (kontrak G3, PRD 8.6 step 3): a run that went into the deploy shows Test server, Release approval and
+// Live after "Added to the app"; a run of a project without deploy keeps the nine rows.
+describe("flowRows: the deploy steps", () => {
+  const deployLog = (): RunEvent[] => {
+    seq = 0;
+    return [
+      e(0, "Owner", "Request sent", { person: OWEN }),
+      e(1, "Orchestrator", "Triage: light path, risk Low"),
+      e(5, "Builder", "Code and self-tests pushed (effort medium)", { cost: 0.2 }),
+      e(6, "CI", "CI green"),
+      e(8, "QA", "QA verdict: PASS", { cost: 0.1 }),
+      e(8, "Orchestrator", "Verified PR: waiting for G2"),
+      e(20, "Approver", "G2 approved", { person: OWEN }),
+      e(21, "Orchestrator", "Merged"),
+      e(22, "Orchestrator", "Deploy readiness checked"),
+      e(23, "Orchestrator", "Test server healthy", { health: { target: "staging", url: "http://127.0.0.1:4801/health", status: 200, ms: 12, ok: true, checks: 2 } } as Partial<RunEvent>),
+      e(23, "Orchestrator", "Waiting for G3"),
+    ];
+  };
+  const at = (stage: string, log: RunEvent[], more: Partial<RunState> = {}) => ({
+    ...newRun({ id: 1, title: "Farewell", text: "x", requester: OWEN, at: T0 }), stage, at: log.at(-1)!.at,
+    triage: { path: "light", risk: "Low", reasons: [], rule: "r" }, log: log.map((x) => ({ actor: x.actor, title: x.title, text: x.text, at: x.at })), ...more,
+  }) as unknown as RunState;
+
+  it("waiting for the release: twelve rows, Test server done and healthy, Release approval is the current one", () => {
+    const log = deployLog();
+    const rows = flowRows(at("g3", log), log, names, T0 + 30 * 60_000);
+    expect(rows.map((r) => r.key)).toEqual(["request", "triage", "plan", "planApproval", "build", "checks", "qa", "finalApproval", "added", "testServer", "releaseApproval", "live"]);
+    const [added, server, release, live] = rows.slice(8);
+    expect(added).toMatchObject({ state: "done", outcome: { code: "added" }, ms: 60_000 });
+    expect(server).toMatchObject({ state: "done", outcome: { code: "checks", passed: true, tone: "ok" }, who: { kind: "system" }, ms: 2 * 60_000 });
+    expect(release).toMatchObject({ state: "current", outcome: null, who: { kind: "person", name: null, role: "Owner" }, ms: 7 * 60_000 });
+    expect(live).toMatchObject({ state: "todo", outcome: null });
+    expect(kpis(at("g3", log), log, T0 + 30 * 60_000)).toMatchObject({ done: 8, total: 10, ended: false });
+  });
+
+  it("live: the release approved by its person, Live done with its own outcome, and the run reads as ended", () => {
+    const log = [...deployLog(), e(40, "Owner", "G3 released", { person: OWEN }), e(41, "Orchestrator", "Production healthy"), e(41, "Orchestrator", "Live")];
+    const rows = flowRows(at("live", log), log, names, T0 + 90 * 60_000);
+    expect(rows[10]).toMatchObject({ key: "releaseApproval", state: "done", outcome: { code: "decision", result: "approved", tone: "ok" }, who: { kind: "person", name: "Owen Halim" } });
+    expect(rows[11]).toMatchObject({ key: "live", state: "done", outcome: { code: "live", tone: "ok" }, who: { kind: "system" } });
+    expect(runEnded("live")).toBe(true);
+    expect(runEnded("rolledBack")).toBe(true);
+    expect(runEnded("g3")).toBe(false);
+  });
+
+  it("a cancelled release: Release approval says rejected and Live is skipped", () => {
+    const log = [...deployLog(), e(40, "Owner", "G3 cancelled", { person: OWEN }), e(41, "Orchestrator", "Test server stopped"), e(41, "Orchestrator", "Release cancelled")];
+    const rows = flowRows(at("merged", log), log, names, T0 + 90 * 60_000);
+    expect(rows[10]).toMatchObject({ key: "releaseApproval", outcome: { code: "decision", result: "rejected" } });
+    expect(rows[11]).toMatchObject({ key: "live", state: "skipped" });
+  });
+
+  it("a project without deploy keeps its nine rows", () => {
+    const log = deployLog().slice(0, 8);
+    expect(flowRows(at("merged", log), log, names, T0 + 30 * 60_000)).toHaveLength(9);
+  });
+});
+
+describe("activityEntries: the deploy's own words are for people (kontrak G3)", () => {
+  it("the test server's health, Live, a rollback and a cancelled release show without opening the system steps", () => {
+    seq = 0;
+    const log = [
+      e(0, "Owner", "Request sent", { person: OWEN }),
+      e(21, "Orchestrator", "Merged"),
+      e(22, "Orchestrator", "Deploy readiness checked"),
+      e(23, "Orchestrator", "Ran bun deploy/serve.ts", { kind: "command" } as Partial<RunEvent>),
+      e(23, "Orchestrator", "Test server healthy"),
+      e(23, "Orchestrator", "Waiting for G3"),
+      e(40, "Owner", "G3 released", { person: OWEN }),
+      e(41, "Orchestrator", "Production healthy"),
+      e(41, "Orchestrator", "Live"),
+      e(50, "Owner", "Roll back asked", { person: OWEN }),
+      e(51, "Orchestrator", "Rolled back"),
+    ];
+    const { rows } = activityEntries(log, names);
+    expect(rows.filter((r) => !r.system).map((r) => r.title)).toEqual(["Request sent", "Merged", "Test server healthy", "G3 released", "Live", "Roll back asked", "Rolled back"]);
+    for (const t of ["Test server not healthy", "Production not healthy", "Release cancelled", "Rollback failed", "Release failed", "Test server did not start"]) {
+      seq = 0;
+      expect(activityEntries([e(1, "Orchestrator", t)], names).rows[0]!.system, t).toBe(false);
+    }
+  });
+});
+
+describe("clashesOf: the early clash warning the G1 card shows", () => {
+  const clash = [{ run: 3, files: ["src/report.ts"] }];
+  it("the warning logged after the plan now on G1", () => {
+    expect(clashesOf([e(1, "Planner", "Plan ready"), e(2, "Orchestrator", "Same files as another run", { clash })])).toEqual(clash);
+  });
+  it("an older plan's warning is not shown for a new plan that has none", () => {
+    expect(clashesOf([e(1, "Planner", "Plan ready"), e(2, "Orchestrator", "Same files as another run", { clash }), e(3, "Owner", "G1 change"), e(4, "Planner", "Plan ready")])).toEqual([]);
+  });
+  it("no warning: none", () => {
+    expect(clashesOf([e(1, "Planner", "Plan ready")])).toEqual([]);
+  });
+});
+
+describe("builderFields (pesanan C3: the kinds of work on the Software Engineer's desk)", () => {
+  const V = "a".repeat(64);
+  const base = { ...newRun({ id: 1, title: "Export", text: "CSV.", requester: "Rina", at: 1 }), baselineVersion: V } as RunState;
+  it("the plan's short form bound to this plan first (the sign shows before the build event exists), else its last build event, else none", () => {
+    const plan = { build: "x", criteria: ["AC-1"], notIncluded: [], fields: ["database" as const], version: V };
+    expect(builderFields(base)).toEqual([]);
+    expect(builderFields({ ...base, planSummary: plan })).toEqual(["database"]);
+    expect(builderFields({ ...base, planSummary: { ...plan, version: "b".repeat(64) } })).toEqual([]);
+    const built = { ...base, planSummary: plan, log: [...base.log, { actor: "Builder" as const, title: "Code and self-tests pushed (effort medium)", text: "", at: 2, fields: ["frontend" as const, "backend" as const] }] };
+    expect(builderFields(built)).toEqual(["database"]);
+    expect(builderFields({ ...built, planSummary: undefined })).toEqual(["frontend", "backend"]);
   });
 });

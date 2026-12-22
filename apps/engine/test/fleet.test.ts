@@ -3,7 +3,8 @@ import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
 import type { Viewer } from "@starterkit/shared/aidlc/run";
 import type { Agents } from "../src/agents";
-import { Fleet } from "../src/fleet";
+import { Engine } from "../src/engine";
+import { DEFAULT_RUN_CAP, Fleet, QUEUE_MAX, oneAtATime } from "../src/fleet";
 import { git } from "../src/git";
 import { sh } from "../src/proc";
 import { stubAgents } from "../src/stub";
@@ -72,6 +73,66 @@ describe("fleet: parallel runs across projects (level 1)", () => {
     }));
     const queuedRuns = queued.filter(Boolean);
     expect(queuedRuns.length).toBeGreaterThanOrEqual(1);
+  });
+
+  test("keputusan 14 (pesanan A7): 2 agent steps at once across projects, a queue of 5 per project", () => {
+    expect([DEFAULT_RUN_CAP, QUEUE_MAX]).toEqual([2, 5]);
+  });
+
+  test("a second run of the same project waits until the first has finished its turn", async () => {
+    const s = slow(300);
+    const fleet = await fleetOf("turn", ["a"], 2, s.agents);
+    const one = (await fleet.submit("a", RINA, LIGHT.title, LIGHT.text)).id, two = (await fleet.submit("a", RINA, LIGHT.title, LIGHT.text)).id;
+    const ended: number[] = [];
+    let activeMax = 0;
+    const watch = setInterval(() => { activeMax = Math.max(activeMax, fleet.active().length); }, 10);
+    const first = fleet.advance("a", one).then((r) => { ended.push(one); return r; });
+    const second = fleet.advance("a", two).then((r) => { ended.push(two); return r; });
+    // while the first works, the second has not started: no agent of it runs, and it is not among the active runs
+    for (let i = 0; i < 200 && fleet.active().length === 0; i++) await Bun.sleep(10);
+    expect(fleet.active()).toEqual([`a:${one}`]);
+    expect((await Promise.all([first, second])).map((r) => r.stage)).toEqual(["verified", "verified"]);
+    clearInterval(watch);
+    expect(ended).toEqual([one, two]);
+    expect([s.seen.max, activeMax]).toEqual([1, 1]);
+  });
+
+  test("the sixth run waiting in one project's queue is refused; the five before it still get their turn", async () => {
+    const s = slow(150);
+    const fleet = await fleetOf("queue", ["a", "b"], 2, s.agents);
+    const ids: number[] = [];
+    for (let i = 0; i < QUEUE_MAX + 2; i++) ids.push((await fleet.submit("a", RINA, LIGHT.title, LIGHT.text)).id);
+    const other = (await fleet.submit("b", RINA, LIGHT.title, LIGHT.text)).id;
+    // one works, five wait, the seventh call finds the queue full; another project's queue is its own
+    const calls = ids.map((id) => fleet.advance("a", id).then((r) => r.stage, (e: Error) => e.message));
+    const b = fleet.advance("b", other);
+    const out = await Promise.all(calls);
+    expect(out.slice(0, QUEUE_MAX + 1)).toEqual(Array(QUEUE_MAX + 1).fill("verified"));
+    expect(out[QUEUE_MAX + 1]).toMatch(/queue of project a is full: 5 runs already wait/i);
+    expect((await b).stage).toBe("verified");
+    // once the queue has room again, the refused run gets its turn
+    expect((await fleet.advance("a", ids[QUEUE_MAX + 1]!)).stage).toBe("verified");
+  });
+
+  test("automatic checks run one at a time across projects", async () => {
+    const slot = oneAtATime();
+    let now = 0, max = 0;
+    const job = () => slot(async () => { now++; max = Math.max(max, now); await Bun.sleep(30); now--; return 1; });
+    expect(await Promise.all([job(), job(), job()])).toEqual([1, 1, 1]);
+    expect(max).toBe(1);
+    // a job that throws frees the slot
+    await expect(slot(async () => { throw new Error("boom"); })).rejects.toThrow("boom");
+    expect(await job()).toBe(1);
+  });
+
+  test("an engine runs its automatic checks through the slot it is given", async () => {
+    const dir = await freshProject("ci-slot"), home = track(`${dir}.aidlc-home`);
+    rmSync(home, { recursive: true, force: true });
+    let through = 0;
+    const engine = new Engine({ dir, home, agents: stubAgents(), ciSlot: async (f) => { through++; return f(); } });
+    const run = await engine.submit(RINA, LIGHT.title, LIGHT.text);
+    expect((await engine.advance(run.id)).stage).toBe("verified");
+    expect(through).toBe(1);
   });
 
   test("the kill switch stops active and queued runs in every project, and no new run starts", async () => {

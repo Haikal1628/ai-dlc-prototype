@@ -58,7 +58,7 @@ export function nowOf(p: { running: number; waiting: number; killed: boolean; la
   return p.lastActivityAt === null ? { key: "home4.now.none", n: 0, tone: "quiet" } : { key: "home4.now.quiet", n: 0, tone: "quiet", at: p.lastActivityAt };
 }
 
-type Gate = "g1" | "g2" | "answer" | "parked";
+type Gate = "g1" | "g2" | "g3" | "answer" | "parked";
 /**
  * A decision card's words: its kind, its tie to the viewer ("your request", else the role they decide it as: Admin
  * before Product Owner) and the button that opens it. A question has no tie. Plans and results always open first.

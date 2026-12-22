@@ -23,7 +23,7 @@ describe("an interrupted step: cost unknown, never shown as exact", () => {
     expect(runCostText(r0)).toBe("$0.40");
     const r = stepInterrupted(r0, T, "Builder", 2);
     expect(r.log.at(-1)).toMatchObject({ actor: "Orchestrator", title: "Step interrupted, cost unknown" });
-    expect(r.log.at(-1)?.text).toMatch(/Builder, attempt 2/);
+    expect(r.log.at(-1)?.text).toMatch(/Software Engineer, attempt 2/);
     expect(r.costLowerBound).toBe(true);
     expect(runCost(r)).toBeCloseTo(0.4);
     expect(runCostText(r)).toBe("at least $0.40");

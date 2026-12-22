@@ -97,4 +97,14 @@ describe("terminal turn and time limits (PRD 0.49)", () => {
     }
     expect(raisedLimits({})).toEqual({});
   });
+
+  test("--max-step-usd raises a call's dollar limit, never lowers it, and cannot switch it off", async () => {
+    const usd = (a: string[]) => Number(a[a.indexOf("--max-budget-usd") + 1]);
+    calls.length = 0;
+    await qa();
+    await qa({ limits: raisedLimits({ "max-step-usd": "20" }) });
+    await qa({ limits: raisedLimits({ "max-step-usd": "1" }) });
+    expect(calls.map((c) => usd(c.args))).toEqual([LIMITS.qa.usd, 20, LIMITS.qa.usd]);
+    for (const bad of ["0", "-3", "abc", "Infinity", "1.5"]) expect(() => raisedLimits({ "max-step-usd": bad }), bad).toThrow(/--max-step-usd/);
+  });
 });

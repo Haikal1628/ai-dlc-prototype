@@ -352,10 +352,32 @@ export function buildRoom(k: Kit): Room {
   }
 
   const LAMP = { off: 0x3a3d46, run: 0xffb040, pass: 0x5fe08a, fail: 0xff5a4a } as const;
+  // The kinds of work above the Software Engineer's screens while it works (pesanan C3, PRD 12.12): a small sign.
+  const signCanvas = document.createElement("canvas");
+  signCanvas.width = 1024; signCanvas.height = 96;
+  const signTex = new THREE.CanvasTexture(signCanvas), signMat = new THREE.SpriteMaterial({ map: signTex, transparent: true, depthWrite: false });
+  const sign = new THREE.Sprite(signMat), bd = DESKS.builder;
+  signTex.colorSpace = THREE.SRGBColorSpace;
+  sign.scale.set(3.2, 0.3, 1); sign.position.set(bd.x, 2.35, bd.z); sign.visible = false; s.add(sign);
+  let signText = "";
+  const drawSign = (text: string) => {
+    if (text === signText) return;
+    signText = text;
+    const x = signCanvas.getContext("2d")!;
+    x.clearRect(0, 0, 1024, 96);
+    // The pill fits the words: the font steps down for a long label (all four kinds, or Indonesian) before it would squeeze.
+    let px = 40;
+    for (; px > 26; px -= 2) { x.font = `500 ${px}px system-ui, sans-serif`; if (x.measureText(text).width <= 960) break; }
+    const w = Math.min(1016, x.measureText(text).width + 56);
+    x.fillStyle = "rgba(20,22,28,0.82)"; x.beginPath(); x.roundRect(512 - w / 2, 8, w, 80, 40); x.fill();
+    x.fillStyle = "#ffffff"; x.textAlign = "center"; x.textBaseline = "middle";
+    x.fillText(text, 512, 50, 960);
+    signTex.needsUpdate = true;
+  };
   let ci: OfficeScene["ci"] = "off", ciSince = 0, now = 0;
   return {
     tableChair, door, deskGroup,
-    materials: [...desks.values()].flatMap((d) => [...d.work, ...d.idle]).concat(filmMat),
+    materials: [...[...desks.values()].flatMap((d) => [...d.work, ...d.idle]), filmMat, signMat],
     film(who, on) {
       if (on === filming.has(who) || working.has(who)) return;
       const d = desks.get(who)!;
@@ -387,6 +409,9 @@ export function buildRoom(k: Kit): Room {
       rim.color.set(scene.table === "dim" ? 0x3a3d46 : 0xffb040);
       rim.emissive.set(scene.table === "dim" ? 0x000000 : 0xffb040);
       rim.emissiveIntensity = scene.table === "turn" ? 1.6 : scene.table === "lit" ? 0.6 : 0;
+      const label = working.has("builder") && scene.builderLabel ? scene.builderLabel : null;
+      if (label) drawSign(label);
+      sign.visible = !!label;
       if (scene.ci !== ci) { ci = scene.ci; ciSince = now; }
       ciLamp.color.set(LAMP[ci]); ciLamp.emissive.set(LAMP[ci]);
       drawRack(ci, 0);

@@ -79,6 +79,7 @@
                 "enum": [
                   "g1",
                   "g2",
+                  "g3",
                   "answer",
                   "parked"
                 ]

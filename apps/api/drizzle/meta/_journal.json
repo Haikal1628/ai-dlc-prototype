@@ -320,6 +320,20 @@
     {
       "idx": 45,
       "version": "7",
+      "when": 1797817932609,
+      "tag": "0045_aidlc_g3",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797848415636,
+      "tag": "0046_aidlc_part_slot",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
       "when": 1797846108482,
       "tag": "0045_aidlc_three_roles",
       "breakpoints": true

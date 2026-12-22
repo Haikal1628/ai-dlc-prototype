@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_TITLES, parseTitle, type EventTitleKey } from "./event-titles";
 import {
-  answerQuestion, askQuestion, buildReady, ciResult, costOverCap, decideG1, decideG2, decideParked, effectApplied, effectRefused, gateFailed, gateTimeout,
+  answerQuestion, askQuestion, buildReady, ciResult, costOverCap, decideG1, decideG2, decideParked, effectApplied, effectRefused, gateFailed, gateTimeout, stepCostStopped, areaMissing, areaRefused, sharedTouched,
   humanReview, intakeDone, kill, lockedTestsNamed, newRun, planReady, POLICY, qaResult, rerouteToFull, stepInterrupted, stepRetried, systemStop, triaged,
   upgradeToFull, withBaseline, withReviewSha, type RunState, type Viewer,
   CONDITIONAL_AGENTS, designReady, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
+  decideG3, decideRollback, deployCommandFailed, deployReadiness, productionChecked, rollbackFailed, stagingChecked,
+  clashWarning, mergeAfterSync, previewChecked, previewStopped, syncedWithMain,
 } from "./run";
 import { requestRecord } from "./store";
 import { oldBudgetPark } from "./block-fixtures.test-util";
@@ -70,6 +72,10 @@ function flows(): RunState[] {
   w(costOverCap(buildReady(building(), T, { cost: 1.5, ms: 1 }), 1, T));
   for (const c of ["repoMissing", "liveOff", "killSwitch"] as const) w(systemStop(building(), c, "The worker cannot go on.", T));
   w(gateFailed(building(), "A locked test changed.", T, M, "Builder"));
+  w(stepCostStopped(building(), T, M, "Builder", 3));
+  w(areaRefused(building(), "The change touches the area Product catalog, which this request is not for: src/catalog/list.ts.", T, M));
+  w(sharedTouched(building(), ["src/lib/money.ts"], T));
+  w(areaMissing({ ...newRun({ id: 9, title: "Fix typo in a label", text: "The label says Recieve.", requester: "Rina", at: T, area: "gone" }), applying: { kind: "start" } }, T));
   w(stepRetried(building(), T, 0.2, 1));
   w(stepInterrupted(building(), T, "Builder", 1));
   // light path: rerouted by the Orchestrator, moved up by an Owner
@@ -85,6 +91,36 @@ function flows(): RunState[] {
   e = ciResult(rosterUpdate(buildReady(e, T, M), "Security", true, T), true, T, 500);
   w(securityResult(e, { Low: 0, Medium: 1, High: 0, Critical: 0 }, T, M));
   w(securityResult(e, { Low: 1, Medium: 0, High: 0, Critical: 0 }, T, M));
+  // deploy, G3 and rollback (kontrak G3): no deploy set up; not ready; test server unhealthy; hold, cancel, release;
+  // production unhealthy (automatic rollback) and the rollback failing; live, a rollback asked and done; a kill at G3
+  const merging = decideG2(verified(), DIMAS, "approve", "ok", T)!;
+  w(effectApplied(merging, { kind: "merge", sha: "d".repeat(40) }, T, { deploy: false }));
+  const staging = effectApplied(merging, { kind: "merge", sha: "d".repeat(40) }, T, { deploy: true });
+  w(deployReadiness(staging, { config: true, secrets: [{ name: "DEPLOY_TOKEN", set: false }] }, T));
+  const ready = w(deployReadiness(staging, { config: true, secrets: [] }, T));
+  const h = (target: "staging" | "production", ok: boolean) => ({ target, url: target === "staging" ? "http://127.0.0.1:4801/health" : "http://127.0.0.1:4802/health", status: ok ? 200 : 503, ms: 5, ok, checks: 1 });
+  w(stagingChecked(ready, h("staging", false), T));
+  const g3 = w(stagingChecked(ready, h("staging", true), T));
+  w(decideG3(g3, OWNER, "hold", "Wait for the demo.", T));
+  w(effectApplied(w(decideG3(g3, OWNER, "cancel", "Not this week.", T)), { kind: "stopStaging", sha: "" }, T));
+  w(effectApplied(w(kill(g3, ADMIN, "Stop.", T)), { kind: "stopStaging", sha: "" }, T));
+  const releasing = w(decideG3(g3, OWNER, "release", "Looks right.", T));
+  w(rollbackFailed(w(productionChecked(releasing, h("production", false), T)), "The rollback command failed (1).", T));
+  const live = w(productionChecked(releasing, h("production", true), T));
+  w(effectApplied(w(decideRollback(live, OWNER, "Users report errors.", T)), { kind: "rollback", sha: "e".repeat(40) }, T));
+  w(deployCommandFailed(ready, "The start command exited 1.", T));
+  w(deployCommandFailed(releasing, "The release command exited 1.", T));
+  w(deployCommandFailed(w(decideG3(g3, OWNER, "cancel", "Not now.", T)), "The stop command exited 1.", T));
+  // sync before merge (PRD section 7): main moved after G2, re-checked, then merged on the same approval or asked again
+  const recheck = (overlap: string[]) => withReviewSha(qaResult(ciResult(w(syncedWithMain(merging, "f".repeat(40), overlap, T)), true, T, 500), "PASS", T, M), "9".repeat(40));
+  w(mergeAfterSync(recheck([]), T));
+  w(mergeAfterSync(recheck(["src/report.ts"]), T));
+  w(clashWarning(atG1(), [{ run: 3, files: ["src/report.ts"] }], T));
+  // the run's own test server at G2 (kontrak-agent-0.79 section 5): ready, not healthy, would not stop
+  const up = previewChecked(verified(), "http://127.0.0.1:41234/health", true, null, T);
+  w(up);
+  w(previewChecked(verified(), "http://127.0.0.1:41234/health", false, null, T));
+  w(previewStopped(up, false, T));
   return out;
 }
 

@@ -128,7 +128,7 @@ describe("engine: the store is the source of truth (E5.2b)", () => {
     const next = new Engine({ dir, home, agents: a });
     const r = await next.advance(id);
     expect(r.stage).toBe("verified");
-    expect(r.log.find((e) => e.title === "Step interrupted, cost unknown")?.text).toMatch(/Builder, attempt 1/);
+    expect(r.log.find((e) => e.title === "Step interrupted, cost unknown")?.text).toMatch(/Software Engineer, attempt 1/);
     expect(r.costLowerBound).toBe(true);
     expect(runCostText(r)).toBe("at least $0.25");
     expect(r.log.some((e) => e.title === "Step retried")).toBe(false);

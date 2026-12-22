@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { limits, steps, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
+import { isDeployEffect, limits, steps, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
+import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
 import { AvatarStack, EmptyState, Panel, RouteTabs } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
@@ -19,7 +20,7 @@ import { activityFilter } from "./activity";
 import { ActivityFeed } from "./components/activity-feed";
 import { FlowStepper } from "./components/flow-stepper";
 import { RunKpis } from "./components/run-kpis";
-import { activityEntries, flowRows, kpis, runEnded, type DocKey } from "./detail-model";
+import { activityEntries, builderFields, clashesOf, flowRows, kpis, runEnded, type DocKey } from "./detail-model";
 import { DecisionCard, type DecisionVariant } from "./components/decision-card";
 import { networkLegend } from "./components/network-legend";
 import { RunFlow } from "./components/run-flow";
@@ -38,14 +39,17 @@ import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
 import { cn } from "@starterkit/ui/lib/cn";
 import { g2View } from "./g2-model";
-import { decisionBody, deskActor, nextDecision, gateOf, overCap, pendingKey, personName, runMode, usdText, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
+import { decisionBody, deskActor, finalApproval, g3Ready, gateOf, nextDecision, overCap, pendingKey, personName, releasedWith, releaseSha, rolledBack, runMode, usdText, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
+import { InProduction } from "./components/in-production";
+import { causeWords, RolledBack } from "./components/rolled-back";
+import { NewRequest } from "./top-bar";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { useNow } from "./store";
 import { useAidlcActivity, useRunEvents } from "./use-activity";
 import { useAidlcActions, useAidlcLive, useAidlcProject, useAidlcRun, useAidlcRunPlace, useAidlcWaitingForMe } from "./use-aidlc";
 
 const HOME = "/aidlc";
-const VARIANT: Record<Gate, DecisionVariant> = { g1: "g1", g2: "g2", answer: "question", parked: "parked" };
+const VARIANT: Record<Gate, DecisionVariant> = { g1: "g1", g2: "g2", g3: "g3", answer: "question", parked: "parked" };
 /** The final approval card's files, at most this many named; the rest are counted. */
 const FILES_SHOWN = 5;
 /** The five G2 checks of PRD §12.13 in the card's order, each with its label. */
@@ -148,6 +152,9 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   // PRD §12.13 item 2: the final approval card from the facts logged on Verified PR; none logged keeps "not available".
   const g2 = gate === "g2" ? g2View(run) : null;
 
+  const undone = rolledBack(run);
+  const approval = gate === "g3" ? finalApproval(run) : null;
+
   const decide = async (choice: string, reason: string) => {
     if (!gate) return;
     const body = decisionBody(run, gate, choice, reason);
@@ -204,6 +211,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const rail = roleRail(run, tasks ? { done: tasks.done, total: tasks.items.length } : null);
   const recent = Object.fromEntries(Object.entries(recentByDesk(log, (e) => titleWords(t, e.title).text)).map(([k, v]) => [k, { recent: v }]));
   const names = (p: string) => d.people?.[p] ?? (p === d.requester ? d.requesterName ?? undefined : undefined);
+  const undoneWhy = undone ? causeWords(t, undone.cause, undone.cause.code === "person" && undone.cause.person ? personName(names(undone.cause.person) ?? undone.cause.person) ?? null : null) : "";
   const clockNow = now || run.at;
   const mode = runMode(d.source);
   const age = Math.max(0, clockNow - run.at);
@@ -250,7 +258,17 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         <div id="decision" className="scroll-mt-24">
           <DecisionCard variant={VARIANT[gate]} next={next} sendBacks={gate === "g2" ? limits(run).rework : undefined} role={waits ? t.actor(waits) : undefined} request={run.text}
             summary={gate === "answer" ? run.question?.text : undefined} options={gate === "answer" ? run.question?.options : undefined}
-            bound={gate === "g1" ? run.baselineVersion ?? undefined : gate === "g2" ? run.reviewSha ?? undefined : undefined}
+            suggested={gate === "answer" && run.question?.suggested != null && run.question.options[run.question.suggested] && run.question.suggestedWhy
+              ? { option: run.question.options[run.question.suggested]!, why: run.question.suggestedWhy } : undefined}
+            clashes={gate === "g1" ? clashesOf(log) : undefined}
+            plan={gate === "g1" ? shortPlan(run.planSummary, run.baselineVersion) ?? undefined : undefined}
+            bound={gate === "g1" ? run.baselineVersion ?? undefined : gate === "g2" ? run.reviewSha ?? undefined : gate === "g3" ? releaseSha(run) : undefined}
+            ready={gate === "g3" ? g3Ready(run) ?? undefined : undefined}
+            release={gate === "g3" ? {
+              title: run.title, users: shortPlan(run.planSummary, run.baselineVersion)?.build ?? run.text, before: d.production,
+              approval: approval && { name: (approval.person && personName(names(approval.person) ?? approval.person)) ?? null, ago: agoText(t, Math.max(0, clockNow - approval.at)), reason: approval.reason },
+            } : undefined}
+            preview={gate === "g2" ? run.preview ?? undefined : undefined}
             cost={gate === "g2" && capUsd ? { usd: spent, capUsd } : undefined}
             change={gate === "g2" ? {
               // From the logged facts: the files with their line counts; a run without them says so, never a made-up count.
@@ -281,11 +299,30 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             happened={gate === "parked" ? words.failure?.card.what : undefined} full={!light}
             pendingMerge={gate === "parked" && run.applying?.kind === "merge"}
             recommendation={gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: g2?.checks ?? null }) : null}
-            blocked={blocked?.text ?? null} pending={actions.busy === "decide" ? sending : null} error={actions.problem?.text ?? null}
+            blocked={blocked?.text ?? null} choiceBlocked={gate === "g3" ? { release: words.blocked.release?.text ?? null } : undefined}
+            pending={actions.busy === "decide" ? sending : null} error={actions.problem?.text ?? null}
             room={<RoomLine rooms={roomLeft(limits(run))} />}
             onDecide={({ choice, reason }) => void decide(choice, reason)} />
         </div>
       )}
+      {(run.stage === "live" || run.applying?.kind === "rollback") && (
+        <InProduction run={run} blocked={words.blocked.rollback?.text ?? null} busy={actions.busy === "decide"} problem={actions.problem?.text ?? null}
+          replacedBy={d.viewer.blocked.rollback?.code === "notLatestRelease" ? d.viewer.blocked.rollback.run ?? null : null}
+          released={releasedWith(log)}
+          onRollback={async (reason) => {
+            // A refused rollback keeps the dialog open with its reason typed (AGENTS §7).
+            if (!(await actions.decide(id, { gate: "rollback", reason }))) throw new Error(t("rollback.notSent"));
+            toast(t("rollback.asked"));
+          }} />
+      )}
+      {undone && (
+        <RolledBack why={undoneWhy} sha={undone.sha} stopped={undone.stopped} fix={(
+          <NewRequest fix={{ label: t("back.fix"), project: project.data?.id ?? null, text: () => t("back.fixText", {
+            title: run.title, n: d.number, why: undoneWhy, url: `${location.origin}/aidlc/requests/${encodeURIComponent(id)}`,
+          }) }} />
+        )} />
+      )}
+      {run.stage === "merged" && run.log.some((e) => e.title === "No deploy set up") && <p data-slot="no-deploy" className="m-0 text-body-sm text-fg-2">{t("run.noDeploy")}</p>}
       <RouteTabs aria-label={t("run.tabs")}>
         {RUN_TABS.map((x) => <Link key={x} href={tabHref(x)} scroll={false} aria-current={x === tab ? "page" : undefined}>{t(`run.${x}`)}</Link>)}
       </RouteTabs>
@@ -293,7 +330,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {tab === "flow" && <Panel title={t("run.flow")} legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>
         <RunFlow title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
           steps={steps(run)} limits={limits(run)} rail={rail} details={recent} cost={{ spentUsd: spent, capUsd }} parked={run.stage === "parked" ? 1 : 0}
-          decides={run.stage === "parked" ? decides : undefined} applying={run.applying?.kind ?? null} mine={mine} heading={false} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
+          decides={run.stage === "parked" ? decides : undefined} applying={run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null} mine={mine} heading={false}
+          builderLabel={builderFields(run).map((f) => t(`plan.field.${f}`)).join(" · ") || null} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
           stepper={events ? <FlowStepper rows={flowRows(run, log, names, clockNow)} now={now} onSeeWork={openWork} /> : undefined} />
       </Panel>}
       {tab === "activity" && <section id="activity" className="scroll-mt-24">

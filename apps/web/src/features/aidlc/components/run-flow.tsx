@@ -24,7 +24,7 @@ type View = "stepper" | "network";
  * badge above the title, design-system §5.8), the "Now" sentence, and a Stepper | Network toggle; Stepper is the
  * default (FR-UI-23). The network's desks come from the same steps and limits as the stepper.
  */
-export function RunFlow({ title, runRef, project, light, now, steps, limits, rail, cost, parked, details, network, decides, mine = false, heading = true, onSeeWork, onOpenDecision, initial = "stepper", stepper, applying = null }: {
+export function RunFlow({ title, runRef, project, light, now, steps, limits, rail, cost, parked, details, network, decides, mine = false, heading = true, onSeeWork, onOpenDecision, initial = "stepper", stepper, applying = null, builderLabel = null }: {
   title: string; runRef: string; project: string; light: boolean; now: ReactNode; steps: readonly Step[];
   limits: { ci: Limit; rework: Limit; replan: Limit };
   /** The run's role rail: the network draws the eight agents from it (v2); without it the conditional roles are not assigned. */
@@ -42,6 +42,8 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, rai
   onSeeWork: (deskId: string) => void; onOpenDecision?: (deskId: string) => void; initial?: View;
   /** A decision's effect the worker has yet to apply (the run's `applying`): the 3D office shows it decided. */
   applying?: "start" | "rebase" | "lock" | "merge" | null;
+  /** The kinds of work on the Software Engineer's desk in the 3D office (pesanan C3), in words. */
+  builderLabel?: string | null;
   /** Request detail v2 (PRD 0.76): the page's own Stepper in place of the checklist. */
   stepper?: ReactNode;
 }) {
@@ -75,7 +77,7 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, rai
         </div>
       </div>
       {heading && <p className="m-0 border-l-2 border-progress-ink pl-3 text-body text-fg"><span className="font-medium">{t("net.now")}</span> · {now}</p>}
-      {screen.host && <OfficeLayer screen={screen} from={{ steps, net, applying }} narration={nowText} said={details}
+      {screen.host && <OfficeLayer screen={screen} from={{ steps, net, applying, builderLabel }} narration={nowText} said={details}
         onClose={screen.close} run={`${runRef} ${title}`} title={title} project={project} cost={cost}
         onSeeWork={leave(onSeeWork)} onOpenDecision={leave(onOpenDecision)} />}
       {view === "stepper"

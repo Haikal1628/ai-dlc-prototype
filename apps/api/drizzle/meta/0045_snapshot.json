@@ -1,5 +1,5 @@
 {
-  "id": "3c65586b-26f7-4ac5-886d-0fb95c1e1845",
+  "id": "f3be5ea8-a121-4dc1-86d0-ea1fc01fcc72",
   "prevId": "01276d0b-ddcc-4f74-8939-8d52f2ff3d19",
   "version": "7",
   "dialect": "postgresql",
@@ -376,7 +376,7 @@
       "checkConstraints": {
         "aidlc_decisions_gate": {
           "name": "aidlc_decisions_gate",
-          "value": "\"aidlc_decisions\".\"gate\" in ('g1', 'g2', 'answer', 'parked', 'kill', 'path', 'review')"
+          "value": "\"aidlc_decisions\".\"gate\" in ('g1', 'g2', 'g3', 'rollback', 'answer', 'parked', 'kill', 'path', 'review')"
         }
       },
       "isRLSEnabled": false
@@ -462,83 +462,9 @@
       "checkConstraints": {
         "aidlc_delegations_role": {
           "name": "aidlc_delegations_role",
-          "value": "\"aidlc_delegations\".\"role\" in ('Owner', 'Member')"
+          "value": "\"aidlc_delegations\".\"role\" in ('Requester', 'Owner', 'Approver', 'Admin', 'Observer')"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.aidlc_member_flags": {
-      "name": "aidlc_member_flags",
-      "schema": "",
-      "columns": {
-        "space_id": {
-          "name": "space_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "can_request": {
-          "name": "can_request",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "can_approve_own": {
-          "name": "can_approve_own",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "aidlc_member_flags_space_id_spaces_id_fk": {
-          "name": "aidlc_member_flags_space_id_spaces_id_fk",
-          "tableFrom": "aidlc_member_flags",
-          "tableTo": "spaces",
-          "columnsFrom": [
-            "space_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "aidlc_member_flags_user_id_users_id_fk": {
-          "name": "aidlc_member_flags_user_id_users_id_fk",
-          "tableFrom": "aidlc_member_flags",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "aidlc_member_flags_pkey": {
-          "name": "aidlc_member_flags_pkey",
-          "columns": [
-            "space_id",
-            "user_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.aidlc_org": {

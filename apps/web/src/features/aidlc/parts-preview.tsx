@@ -1,5 +1,8 @@
 "use client";
-import type { ReactNode } from "react";
+import { QueryProvider } from "@/components/query-provider";
+import { useState, type ReactNode } from "react";
+import { Button } from "@starterkit/ui/ui/button";
+import { QaColumns } from "./components/qa-view";
 import type { FailureCard as Card, FailureCode, Step } from "@starterkit/shared/aidlc/run";
 import { LimitCounter, Panel } from "@starterkit/ui/ds";
 import { LangProvider, useT } from "./i18n/lang";
@@ -9,12 +12,17 @@ import { StatusLine } from "./components/status-line";
 import { FailureCard } from "./components/failure-card";
 import { RunStepper } from "./components/run-stepper";
 import { DecisionCard } from "./components/decision-card";
+import { InProduction } from "./components/in-production";
+import { RolledBack } from "./components/rolled-back";
 import { HelpPanel } from "./components/help-panel";
 import { EvidenceBundle, type EvidenceItem } from "./components/evidence";
 import { ActivityRow, NeedsActionCard, ProjectCard } from "./components/cards";
 import { KillSwitchBanner, NarrowBanner } from "./components/banners";
 import { HomeTiles } from "./components/home-tiles";
 import { NetworkSections } from "./network-preview";
+import { WorkBody } from "./components/work-view";
+import type { RunEvent } from "@starterkit/shared/aidlc/events";
+import { SKETCH_SVG } from "./sketch-sample";
 import { newRun, type Risk, type RunState } from "@starterkit/shared/aidlc/run";
 import { recommend, type G2Checks } from "@starterkit/shared/aidlc/recommend";
 import { blockWords, errorWords, failureWords } from "./localize";
@@ -64,6 +72,7 @@ const plan = {
   build: "An Export CSV button on the Reports page, one row per task.",
   criteria: ["A CSV file downloads with one row per task", "It has the due date and owner columns", "Deleted tasks are left out"],
   notIncluded: ["Export to Excel or PDF"],
+  fields: ["frontend", "backend"] as const,
 };
 const none = () => {};
 
@@ -74,6 +83,47 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function Recorded({ what }: { what: string }) {
   return <p data-slot="preview-note" className="text-caption text-fg-3">Recorded text stays as written: {what}.</p>;
 }
+
+/** The UI/UX Designer's See the work with its sketch (pesanan C4 a): the screen spec and the rough wireframe. */
+const SKETCH_AT = Date.UTC(2026, 11, 18, 8, 0, 0);
+const sketchEvent = (seq: number, e: Partial<RunEvent>): RunEvent =>
+  ({ v: 4, run: 142, seq, at: SKETCH_AT + seq * 60_000, actor: "Designer", kind: "step", source: "agent", basis: "narrative", title: "", text: "", policyVersion: "p", ...e }) as RunEvent;
+const SKETCH_EVENTS: RunEvent[] = [
+  sketchEvent(1, { title: "Step started" }),
+  sketchEvent(2, { title: "Screen spec ready", cost: 0.06, ms: 80_000 }),
+  sketchEvent(3, { kind: "edit", basis: "evidence", file: ".aidlc/runs/142/design.md", doc: "# Design\n\n## Date filter\n\nTwo date fields and Apply filter above the table, with the existing field and button.\n" }),
+  sketchEvent(4, { kind: "edit", basis: "evidence", file: ".aidlc/runs/142/sketch.svg", doc: SKETCH_SVG }),
+];
+const SKETCH_STEPS = [{ key: "request", state: "done" }, { key: "plan", state: "done" }, { key: "planApproval", state: "done" }, { key: "build", state: "current" }, { key: "finalApproval", state: "todo" }, { key: "added", state: "todo" }] as const;
+
+/** QA's goals as its verdict lands (pesanan C4 c): the button drops the verdict in while the view is open, as a run would. */
+const QA_STARTED: RunEvent[] = [sketchEvent(1, { actor: "QA", title: "Step started" })];
+const QA_JUDGED: RunEvent[] = [...QA_STARTED, sketchEvent(2, { actor: "QA", title: "QA verdict: FAIL", text: "Cost $0.03.", criteria: [
+  { criterion: "The report filters by the From and To dates", met: true, evidence: "filterByDate(rows, 1 Dec, 18 Dec) keeps 14 of 20 rows." },
+  { criterion: "Apply filter keeps the dates in the address", met: true, evidence: "After Apply the URL holds ?from=2026-12-01&to=2026-12-18." },
+  { criterion: "An empty range says no shipments match", met: false, evidence: "From after To shows an empty table with no message." },
+] })];
+function QaLanding() {
+  const [landed, setLanded] = useState(false);
+  return (
+    <div className="grid gap-3">
+      <div className="flex gap-2">
+        <Button type="button" variant="secondary" data-slot="qa-land" onClick={() => setLanded(true)} disabled={landed}>Land the verdict</Button>
+        <Button type="button" variant="secondary" onClick={() => setLanded(false)} disabled={!landed}>Start over</Button>
+      </div>
+      <QaColumns events={landed ? QA_JUDGED : QA_STARTED} practice={false} />
+    </div>
+  );
+}
+
+/** A released run as its page reads it (PRD 8.6): merged, then healthy in production. */
+const RELEASED = {
+  ...newRun({ id: 12, title: "Show the right name in the greeting", text: "The greeting shows the wrong name.", requester: "Rina", at: NOW - 3 * H }), stage: "live",
+  log: [
+    { actor: "Orchestrator", title: "Merged", text: "", at: NOW - H, version: "e518d39129f8835d768dcff4627a6f3c5f04eb79" },
+    { actor: "Orchestrator", title: "Production healthy", text: "", at: NOW - 5 * M, health: { target: "production", url: "http://127.0.0.1:4802/health", status: 200, ms: 3, ok: true, checks: 1 } },
+  ],
+} as RunState;
 
 function Parts() {
   const t = useT();
@@ -112,19 +162,21 @@ function Parts() {
       </Section>
       <Section title="Six-line failure card"><FailureCard card={failure} /></Section>
       <div className="grid gap-6 xl:grid-cols-2">
-        <Recorded what="the request, the plan, the change and what happened (the decision 24 layout; the G1 plan waits on a structured Goal Baseline from the engine)" />
+        <Recorded what="the request, the plan, the change and what happened (the decision 24 layout; the G1 plan is the short form the System Analyst writes beside the Goal Baseline)" />
         <div />
         {/* Help v2 on a decision card (press ?): Show me points at this card's buttons. */}
         <HelpPanel role="Admin" page="decision" />
-        <DecisionCard variant="g1" role={a("Owner")} request="Your request: export the monthly report as CSV" plan={plan} bound={"b".repeat(64)} onDecide={none} />
+        <DecisionCard variant="g1" role={a("Owner")} request="Your request: export the monthly report as CSV" plan={plan} bound={"b".repeat(64)}
+          clashes={[{ run: 3, files: ["src/reports/export.ts"] }, { run: 5, files: ["src/reports/csv.ts", "src/lib/format-date.ts"] }]} onDecide={none} />
         <DecisionCard variant="g2" role={a("Approver")} request="Dimas's request: fix the date format on the task list" change={{ before: "2026-12-17", after: "17/12/2026" }}
-          checks={checks} details={<EvidenceBundle items={evidence} />} cost={{ usd: 0.07, capUsd: 1 }} bound={sha}
+          checks={checks} details={<EvidenceBundle items={evidence} />} cost={{ usd: 0.07, capUsd: 1 }} bound={sha} preview={{ url: "http://127.0.0.1:41234/health", healthy: true }}
           recommendation={recommend({ gate: "g2", run: runAt({ stage: "verified", verdict: "PASS" }), checks: allChecks })} onDecide={none} />
         <DecisionCard variant="parked" role={a("Approver")} request="Export the monthly report as CSV" happened="The agent tried 3 times, but the CSV column order is still wrong." full
           recommendation={recommend({ gate: "parked", run: runAt({ stage: "parked", parkCause: "qaLimit", reworks: 2 }) })} onDecide={none} />
-        <DecisionCard variant="question" request="Export the monthly report as CSV" summary="Which date format should the due date use?" options={["DD/MM/YYYY", "YYYY-MM-DD"]} onDecide={none} />
+        <DecisionCard variant="question" request="Export the monthly report as CSV" summary="Which date format should the due date use?" options={["DD/MM/YYYY", "YYYY-MM-DD"]}
+          suggested={{ option: "YYYY-MM-DD", why: "The report already sorts dates this way, so the file stays in order." }} onDecide={none} />
         <DecisionCard variant="g2" role={a("Approver")} request="Rina's request: add a login reminder email" change={{ text: "3 files changed: the sign-in email and its test." }}
-          checks={[...checks.slice(0, 6), { label: t("evidence.cost"), ok: false }]} details={<EvidenceBundle items={evidence} />} cost={{ usd: 0.92, capUsd: 1 }} bound={sha}
+          checks={[...checks.slice(0, 6), { label: t("evidence.cost"), ok: false }]} details={<EvidenceBundle items={evidence} />} cost={{ usd: 0.92, capUsd: 1 }} bound={sha} preview={{ url: "http://127.0.0.1:41235/health", healthy: false }}
           recommendation={recommend({ gate: "g2", run: runAt({ stage: "verified", verdict: "PASS", risk: "High" }), checks: allChecks })} onDecide={none} />
         <DecisionCard variant="g2" role={a("Approver")} request="Dimas's request: fix the sort order of done tasks" change={{ text: "1 file changed." }} bound={sha}
           recommendation={recommend({ gate: "g2", run: runAt({ stage: "verified", verdict: "PASS" }), checks: null })} onDecide={none} />
@@ -153,7 +205,28 @@ function Parts() {
           <ActivityRow actor="CI" title="CI failed (1/2)" text="" at={NOW - 2 * H} now={NOW} originalOpen />
         </ul>
       </Section>
+      <Section title="Release approval, live and rolled back (PRD 8.6)">
+        <div data-slot="g3-preview" className="grid gap-4">
+          <DecisionCard variant="g3" role={t.actor("Owner")} request="The greeting shows the wrong name." bound={"e518d39129f8835d768dcff4627a6f3c5f04eb79"}
+            ready={{ settings: true, keys: { set: 1, total: 1 }, server: { ok: true, status: 200, ms: 3, checks: 2, url: "http://127.0.0.1:4801/health" } }}
+            release={{ title: RELEASED.title, users: "The greeting shows the signed-in person's own name.", approval: { name: "Rina", ago: "1 h ago", reason: "Tried it, the name is right." }, before: { run: 9, sha: "0123456789abcdef" } }}
+            onDecide={() => {}} />
+          <InProduction run={RELEASED} blocked={null} busy={false} problem={null} released={{ command: "bun run deploy", before: "0123456789abcdef" }} onRollback={async () => {}} />
+          <RolledBack why={t("back.byPerson", { name: "Rina", reason: "The greeting is empty for new people." })} sha="0123456789abcdef" stopped={false}
+            fix={<Button type="button" variant="secondary">{t("back.fix")}</Button>} />
+        </div>
+      </Section>
       <NetworkSections parkedWhat={failure.what} />
+      <Section title="See the work: QA goals turning one by one as the verdict lands (pesanan C4 c)">
+        <QaLanding />
+      </Section>
+      <Section title="See the work: UI/UX Designer with its sketch (pesanan C4 a)">
+        <div data-slot="sketch-preview">
+          <WorkBody actor="Designer" events={SKETCH_EVENTS} steps={SKETCH_STEPS} limits={{ ci: { used: 0, max: 2 }, rework: { used: 0, max: 2 } }}
+            practice={false} live={false} now={SKETCH_AT + 10 * 60_000} summary={false} onSummary={none}
+            reading={{ title: "Add a date filter to the shipping report", requester: "Rina", question: null, waitingFor: [] }} />
+        </div>
+      </Section>
       <Section title="Generic parts (design system)">
         <div className="flex flex-wrap items-center gap-6"><LimitCounter label={t("limit.ci")} used={1} max={3} text={t("count.ci", { used: 1, max: 3 })} /><LimitCounter label={t("limit.rework")} used={2} max={2} text={t("count.rework", { used: 2, max: 2 })} /></div>
       </Section>
@@ -163,11 +236,14 @@ function Parts() {
 
 export function PartsPreview({ lang, messages }: { lang: Lang; messages: Messages }) {
   return (
+    // The 3D office reads the home data: the preview gives it the app's query client so "View in 3D" opens here too.
+    <QueryProvider>
     <LangProvider value={lang} messages={messages}>
       <main className="mx-auto grid gap-6 p-6">
         <h1 className="text-title text-fg">AI-DLC parts</h1>
         <Parts />
       </main>
     </LangProvider>
+    </QueryProvider>
   );
 }

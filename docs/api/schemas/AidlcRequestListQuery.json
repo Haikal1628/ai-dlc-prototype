@@ -94,6 +94,11 @@
             "qa",
             "verified",
             "merged",
+            "staging",
+            "g3",
+            "releasing",
+            "live",
+            "rolledBack",
             "parked",
             "rejected",
             "killed"
@@ -115,6 +120,11 @@
               "qa",
               "verified",
               "merged",
+              "staging",
+              "g3",
+              "releasing",
+              "live",
+              "rolledBack",
               "parked",
               "rejected",
               "killed"

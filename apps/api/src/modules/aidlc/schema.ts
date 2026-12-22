@@ -86,6 +86,8 @@ export const aidlcParts = pgTable(
     sentence: text("sentence").notNull(),
     paths: text("paths").array().notNull(),
     position: integer("position").notNull(),
+    /** The run whose turn it is in this part (PRD 1.08: one run per part at a time); the whole app's is the project's own. */
+    slotRunId: uuid("slot_run_id"),
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (t) => [
@@ -175,7 +177,7 @@ export const aidlcDecisions = pgTable(
     foreignKey({ columns: [t.spaceId, t.runId], foreignColumns: [aidlcRuns.spaceId, aidlcRuns.id] }).onDelete("cascade"),
     unique().on(t.runId, t.seq),
     index("aidlc_decisions_person").on(t.spaceId, t.personId, t.decidedAt),
-    check("aidlc_decisions_gate", sql`${t.gate} in ('g1', 'g2', 'answer', 'parked', 'kill', 'path', 'review')`),
+    check("aidlc_decisions_gate", sql`${t.gate} in ('g1', 'g2', 'g3', 'rollback', 'answer', 'parked', 'kill', 'path', 'review')`),
   ],
 );
 

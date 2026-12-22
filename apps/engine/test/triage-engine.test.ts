@@ -47,6 +47,42 @@ describe("engine: triage layer 2 after the Builder", () => {
     expect(r.log.find((e) => e.title === "Rerouted to the full path")?.text).toMatch(/4 files, past the light-path limit of 3/);
   });
 
+  test("files main's .gitattributes marks linguist-generated do not count towards the light path's limit (PRD 5.2)", async () => {
+    const builds = [{ "src/a.ts": "export const a = 1;\n", "src/gen/b.js": "export const b = 2;\n" }];
+    const { dir, engine } = await setup("reroute-generated", { builds });
+    writeFileSync(path.join(dir, ".gitattributes"), "src/gen/** linguist-generated\n");
+    await git(dir, "add", "-A");
+    await git(dir, ...ORCHESTRATOR, "commit", "-q", "-m", "project: generated files");
+    const id = (await engine.submit(RINA, LIGHT.title, LIGHT.text)).id;
+    const r = await engine.advance(id);
+    expect(r.log.some((e) => e.title === "Rerouted to the full path")).toBe(false);
+    expect(r.triage).toMatchObject({ path: "light" });
+  });
+
+  test("a generated file's lines do not count either: 150 generated lines beside a small change stay light", async () => {
+    const builds = [{ "src/a.ts": "export const a = 1;\n", "src/gen/b.js": "x\n".repeat(150) }];
+    const { dir, engine } = await setup("reroute-generated-lines", { builds });
+    writeFileSync(path.join(dir, ".gitattributes"), "src/gen/** linguist-generated\n");
+    await git(dir, "add", "-A");
+    await git(dir, ...ORCHESTRATOR, "commit", "-q", "-m", "project: generated files");
+    const id = (await engine.submit(RINA, LIGHT.title, LIGHT.text)).id;
+    expect((await engine.advance(id)).log.some((e) => e.title === "Rerouted to the full path")).toBe(false);
+  });
+
+  test("a lockfile does not count towards the size limit, also when the project's high-risk list leaves lockfiles out", async () => {
+    const builds = [{ "src/a.ts": "export const a = 1;\n", "src/bun.lock": "x\n".repeat(150) }];
+    const { engine } = await setup("reroute-lockfile", { builds }, undefined, ["billing"]);
+    const id = (await engine.submit(RINA, LIGHT.title, LIGHT.text)).id;
+    expect((await engine.advance(id)).log.some((e) => e.title === "Rerouted to the full path")).toBe(false);
+  });
+
+  test("a .gitattributes the Software Engineer writes itself marks nothing generated: only main's counts", async () => {
+    const builds = [{ "src/.gitattributes": "** linguist-generated\n", "src/a.ts": "export const a = 1;\n" }];
+    const { engine } = await setup("reroute-own-attributes", { builds });
+    const id = (await engine.submit(RINA, LIGHT.title, LIGHT.text)).id;
+    expect((await engine.advance(id)).log.find((e) => e.title === "Rerouted to the full path")?.text).toMatch(/files, past the light-path limit of 3/);
+  });
+
   test("the project's own high-risk paths replace the default list", async () => {
     const { engine } = await setup("reroute-project", {}, ["farewell"]);
     const id = (await engine.submit(RINA, LIGHT.title, LIGHT.text)).id;

@@ -1,8 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { Actor } from "@starterkit/shared/aidlc/run";
+import { safeSketch } from "@starterkit/shared/aidlc/sketch";
 import { maskText } from "@starterkit/shared/log-redact";
 import { git } from "./git";
+import { isRunFile } from "./project";
 
 /**
  * The real change behind a Builder's edit event (PRD 0.59, See the work): the file's unified diff against the run's base,
@@ -16,7 +18,7 @@ export const PATCH_CUT = "cut at 4,000 characters, the full change is in the bra
 
 const SECRET_NAME = [/^\.env/i, /\.(pem|key|p12|pfx)$/i, /^id_rsa/i, /credentials/i, /secret/i];
 const under = (file: string, dirs: readonly string[]) => dirs.some((d) => file === d || file.startsWith(d.endsWith("/") ? d : `${d}/`));
-const secretLooking = (file: string) => { const name = file.split("/").pop() ?? file; return SECRET_NAME.some((re) => re.test(name)); };
+export const secretLooking = (file: string) => { const name = file.split("/").pop() ?? file; return SECRET_NAME.some((re) => re.test(name)); };
 
 function cut(raw: string, cap: number, line: string): string {
   const text = maskText(raw);
@@ -34,7 +36,7 @@ const capped = (diff: string) => cut(diff, PATCH_CAP, PATCH_CUT);
 export const DOC_CAP = 8000;
 export const DOC_CUT = "cut at 8,000 characters, the full document is in the branch";
 const OWN_DOCS: Partial<Record<Actor, readonly string[]>> = {
-  Planner: ["goal-baseline.md", "spec.md", "plan.md"], BusinessAnalyst: ["requirements.md"], Architect: ["architecture-review.md"], Designer: ["design.md"],
+  Planner: ["goal-baseline.md", "spec.md", "plan.md"], BusinessAnalyst: ["requirements.md"], Architect: ["architecture-review.md"], Designer: ["design.md", "sketch.svg"],
 };
 const ownDoc = (file: string, own?: { runId: number; actor: Actor }) =>
   !!own && (OWN_DOCS[own.actor] ?? []).some((name) => file === `.aidlc/runs/${own.runId}/${name}`) && !secretLooking(file);
@@ -48,10 +50,13 @@ export async function patchesOf(
   for (const file of files) {
     if (ownDoc(file, own)) {
       const at = path.join(dir, file);
-      out.push(existsSync(at) ? { file, doc: cut(readFileSync(at, "utf8"), DOC_CAP, DOC_CUT) } : { file });
+      // The sketch is a picture: whole and checked, or not shown (a cut one would not draw); never cut like a document.
+      const sketch = file.endsWith("/sketch.svg");
+      const doc = !existsSync(at) ? undefined : sketch ? safeSketch(maskText(readFileSync(at, "utf8"))) ?? undefined : cut(readFileSync(at, "utf8"), DOC_CAP, DOC_CUT);
+      out.push(doc === undefined ? { file } : { file, doc });
       continue;
     }
-    if (shown >= PATCH_FILES || file.startsWith(".aidlc/") || under(file, cfg.lockedPaths) || secretLooking(file)) { out.push({ file }); continue; }
+    if (shown >= PATCH_FILES || isRunFile(file) || under(file, cfg.lockedPaths) || secretLooking(file)) { out.push({ file }); continue; }
     const diff = (await git(dir, "diff", "--no-color", "--no-ext-diff", base, "--", file)).stdout ?? "";
     if (!diff.trim() || /^Binary files |^GIT binary patch/m.test(diff)) { out.push({ file }); continue; }
     shown++;

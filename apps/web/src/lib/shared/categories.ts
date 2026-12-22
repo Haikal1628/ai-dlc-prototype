@@ -51,7 +51,8 @@ export const CATEGORIES = {
   role: { Superadmin: 4, Admin: 1, Viewer: "neutral" },
   spaceRole: { space_admin: "violet", maker: "teal", checker: "pink", viewer: "neutral" } satisfies Record<SpaceRole, CategorySlot>,
   environment: { dev: "neutral", prod: "violet" } satisfies Record<Environment, CategorySlot>,
-  decisionKind: { g1: "indigo", g2: "violet", answer: "brown", parked: "pink" } satisfies Record<DecisionKind, CategorySlot>,
+  // The Decisions list's kinds (DECISION_KINDS); a rollback is never waited for, so it has none.
+  decisionKind: { g1: "indigo", g2: "violet", g3: "teal", answer: "brown", parked: "pink" } satisfies Record<Exclude<DecisionKind, "rollback">, CategorySlot>,
   // See the work's role avatar (mockup intip-pekerjaan B): one hue per AI-DLC agent, slate for the rest
   aidlcActor: { Planner: "indigo", Designer: "pink", Builder: "teal", TestAutomation: "violet", Security: "brown" },
 } as const satisfies Record<string, Record<string, CategorySlot>>;

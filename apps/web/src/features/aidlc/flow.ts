@@ -166,6 +166,13 @@ function effectOf(v: unknown): Effect | null {
   if (e.kind === "rebase") return { kind: "rebase" };
   if (e.kind === "lock" && by) return { kind: "lock", version: typeof e.version === "string" ? str(e.version, 80) : null, by };
   if (e.kind === "merge" && by) return { kind: "merge", sha: typeof e.sha === "string" ? str(e.sha, 80) : null, by };
+  // The deploy's steps (kontrak G3): kept as stored, so a run at the test server or releasing still reads as working.
+  const sha = typeof e.sha === "string" ? str(e.sha, 80) : null;
+  const ready = (v as { ready?: unknown }).ready === true;
+  if (e.kind === "staging") return { kind: "staging", ready, sha };
+  if (e.kind === "release" && by) return { kind: "release", by, sha };
+  if (e.kind === "rollback") return { kind: "rollback", by: by || null };
+  if (e.kind === "stopStaging" && by) return { kind: "stopStaging", by };
   return null;
 }
 
@@ -239,6 +246,7 @@ function parseEv(x: unknown): LogEv | null {
   if (e.person) out.person = person(e.person);
   if (typeof e.cost === "number") out.cost = e.cost;
   if (typeof e.ms === "number") out.ms = e.ms;
+  if (typeof e.model === "string") out.model = str(e.model, 100);
   return out;
 }
 function parseRun(x: unknown): Run | null {

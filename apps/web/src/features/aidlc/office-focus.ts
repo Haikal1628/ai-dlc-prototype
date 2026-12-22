@@ -5,13 +5,13 @@
  * nothing comes last. "Next run" walks this list.
  */
 interface Named { number?: number; title?: string }
-export interface FocusCard extends Named { runId: string; spaceId: string; projectId: string; gate: "g1" | "g2" | "answer" | "parked"; waitingMs: number; blocker: boolean }
+export interface FocusCard extends Named { runId: string; spaceId: string; projectId: string; gate: "g1" | "g2" | "g3" | "answer" | "parked"; waitingMs: number; blocker: boolean }
 export interface FocusRow extends Named { id: string; spaceId: string; projectId: string; updatedAt: string; risk: string | null }
 /** `name`: "#12 Add a due date", for the office's notices. */
 export interface FocusRun { runId: string; spaceId: string; name: string }
 const nameOf = (x: Named) => (x.number != null ? `#${x.number} ${x.title ?? ""}`.trim() : x.title ?? "");
 
-const GATE = { parked: 0, g2: 1, g1: 2, answer: 3 } as const;
+const GATE = { parked: 0, g3: 1, g2: 1, g1: 2, answer: 3 } as const;
 
 export function officeFocus(i: { cards: readonly FocusCard[]; running: readonly FocusRow[]; project: string | null }): FocusRun[] {
   const scope = <X extends { projectId: string }>(x: X) => !i.project || x.projectId === i.project;

@@ -46,7 +46,7 @@ export function rolesAt(p: Project, person: string, at: number): ProjectRole[] {
   const lent = member ? p.delegations.filter((d) => d.to === person && d.start <= at && at < d.end && own(p, d.from).includes(d.role)).map((d) => d.role) : [];
   return [...new Set([...own(p, person), ...lent])];
 }
-const ROLE_FOR: Record<Exclude<Act, "parked">, Role> = { g1: "Owner", answer: "Owner", g2: "Approver", kill: "Admin", request: "Owner" };
+const ROLE_FOR: Record<Exclude<Act, "parked">, Role> = { g1: "Owner", answer: "Owner", g2: "Approver", kill: "Admin", request: "Owner", g3: "Owner", rollback: "Owner" };
 
 /**
  * The viewer a person acts as for one decision on one run, or why they cannot. The run's own rules (escalation, already
@@ -72,6 +72,13 @@ export function viewerCode(p: Project, person: string, act: Act, r: RunState, at
   if (act === "request") {
     // PRD §4.3: "Admin bisa semua", sending a request included.
     return maySendRequest(p, person, at) ? { person, role: "Owner" } : { code: "cannotRequest" };
+  }
+  // G3 and a rollback (kontrak G3 section 2, read by PRD 0.78 and 1.09): the requester for their own request, a
+  // Product Owner or an Admin for anyone's, no escalation needed. The requester takes the Owner seat, as at G1.
+  if (act === "g3" || act === "rollback") {
+    if (person === r.requester || roles.includes("Owner")) return { person, role: "Owner" };
+    if (roles.includes("Admin")) return { person, role: "Admin" };
+    return { code: "needsRole", act, role: "Owner", escalated: false };
   }
   const role: Role = act === "parked" ? waitingOn(r) ?? "Owner" : ROLE_FOR[act];
   if (act === "g1" || act === "g2") {

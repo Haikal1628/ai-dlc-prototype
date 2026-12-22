@@ -44,6 +44,18 @@ describe("the doc on an analyst role's edit event (PRD 0.61)", () => {
     expect(out.every((x) => x.doc === undefined)).toBe(true);
     expect(out.find((x) => x.file === "src/date.js")!.patch).toContain("+export const a = 1;");
   });
+  it("the Designer's sketch.svg is whole when it passes its check, else not shown; never cut (pesanan C4 a)", async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="none" stroke="#000"/></svg>';
+    const ok = await changed({ ".aidlc/runs/4/sketch.svg": `${svg}\n`, ".aidlc/runs/4/design.md": "# Design\n" });
+    const shown = await patchesOf(ok.dir, ok.base, ok.list, cfg, { runId: 4, actor: "Designer" });
+    expect(shown.find((x) => x.file.endsWith("sketch.svg"))!.doc).toBe(svg);
+    expect(shown.find((x) => x.file.endsWith("design.md"))!.doc).toBe("# Design\n");
+    const bad = await changed({ ".aidlc/runs/4/sketch.svg": svg.replace("</svg>", "<script>x()</script></svg>") });
+    const [hidden] = await patchesOf(bad.dir, bad.base, bad.list, cfg, { runId: 4, actor: "Designer" });
+    expect([hidden!.doc, hidden!.patch]).toEqual([undefined, undefined]);
+    const other = await patchesOf(ok.dir, ok.base, ok.list, cfg, { runId: 4, actor: "Planner" });
+    expect(other.find((x) => x.file.endsWith("sketch.svg"))!.doc).toBeUndefined();
+  });
 });
 
 describe("the patch on a Builder's edit event (PRD 0.59)", () => {

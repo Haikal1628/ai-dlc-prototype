@@ -3,10 +3,21 @@
  * (PRD §5.3). Written by the agent engine, read by the web (log, live coding view §12.11, network view §12.10).
  * A reader refuses a line of another schema version instead of half-reading it. Pure: no I/O.
  */
+import { PLAN_FIELDS, type PlanField } from "./plan-summary";
+import { validHealth, validReadiness, type Health, type Readiness } from "./deploy";
 import { validCriteria, validEvidence, type Evidence, type QaCriterion } from "./evidence";
 import { validFindings, type Finding } from "./findings";
 import { validTasks, type Task } from "./tasks";
-import { ACTORS, AGENTS, CAUSED_BY, CONDITIONAL_AGENTS, ROSTER_REASONS, SEVERITIES, isAgentActor, isPersonActor, type Actor, type Agent, REVIEW_LABELS, type FailureCard, type Review, type RosterEntry, type RunState, type SecurityCount, type SetAside } from "./run";
+import { ACTORS, AGENTS, CAUSED_BY, CONDITIONAL_AGENTS, ROSTER_REASONS, SEVERITIES, isAgentActor, isPersonActor, type Actor, type Agent, type Area, type Clash, REVIEW_LABELS, type FailureCard, type Review, type RosterEntry, type RunPreview, type RunState, type SecurityCount, type SetAside } from "./run";
+
+/** A test server's address as an event may carry it: http on 127.0.0.1, a port, a path; nothing else (no user, query). */
+function previewUrl(x: string): boolean {
+  if (x.length > 300) return false;
+  try {
+    const u = new URL(x);
+    return u.protocol === "http:" && u.hostname === "127.0.0.1" && u.port !== "" && !u.username && !u.password && !u.search && !u.hash;
+  } catch { return false; }
+}
 
 /**
  * v2 (E5.2, PRD §12.0): every event says its source and its basis, and a park carries its failure card. v1 lines are still
@@ -17,7 +28,8 @@ import { ACTORS, AGENTS, CAUSED_BY, CONDITIONAL_AGENTS, ROSTER_REASONS, SEVERITI
  * v4 (PRD 0.59, See the work): a Builder's edit may carry `patch`, the file's unified diff against the run's base, and an
  * Orchestrator step `tasks`, the plan's checklist from tasks.md, and (PRD 0.61) a document role's edit of its own run
  * document `doc`, its full text, and (PRD 0.62) the Security Engineer's `findings` in words; all redacted and capped by the engine. v1 to v3 lines are still read; one of them
- * carrying any of these is not.
+ * carrying any of these is not. Still v4, optional (kontrak G3 section 5): a deploy command's `deploy` step, a health check's
+ * `health` and the readiness check's `readiness`; an older line carrying one is not read either.
  */
 export const EVENT_SCHEMA_VERSION = 4;
 /** `queue`: the run waited for a free run slot (a cap on concurrent runs across projects). */
@@ -69,6 +81,12 @@ export interface RunEvent {
   /** A command run by the Builder or CI, and its exit code. */
   command?: string;
   exit?: number;
+  /** v4, optional (kontrak G3 section 5): the deploy step a `command` event ran; secret values masked by the engine. */
+  deploy?: DeployStep;
+  /** v4, optional: a health check of the test server or production. */
+  health?: Health;
+  /** v4, optional: the readiness check before the test server starts (names only, never values). */
+  readiness?: Readiness;
   /** The Goal Baseline version or commit a decision was bound to. */
   version?: string;
   /** A person's decision that directed the code (out of the G2 pool after it). */
@@ -81,6 +99,14 @@ export interface RunEvent {
   review?: Review;
   /** What a reroute set aside: files, line counts and the patch sha256. */
   setAside?: SetAside;
+  /** Optional (contract 0.79 section 3.5): the run's area, on the request snapshot. Absent: the whole app. */
+  area?: Area;
+  /** v4, optional (contract 0.79 section 4): other active runs and the files they share with this plan, at G1. */
+  clash?: Clash[];
+  /** v4, optional (contract 0.79 section 5): the run's test server, on "Test server ready" and "Test server is not healthy". */
+  preview?: RunPreview;
+  /** v4, optional (pesanan C3): the kinds of work the Software Engineer changed, on its build event. */
+  fields?: PlanField[];
   /** v3: the run's agent list, each agent assigned or not with its reason code (written at triage, rewritten on a trigger). */
   roster?: RosterEntry[];
   /** v3: one agent finished and the next starts, with the artifacts handed over and their sha256. */
@@ -89,6 +115,8 @@ export interface RunEvent {
   security?: SecurityCount;
 }
 export interface Handoff { from: Agent; to: Agent; artifacts: { path: string; version: string }[] }
+export type DeployStep = "staging" | "production" | "rollback" | "stop";
+export const DEPLOY_STEPS: readonly DeployStep[] = ["staging", "production", "rollback", "stop"];
 export type EventInput = Omit<RunEvent, "v" | "source" | "basis">;
 
 export const sourceOf = (a: Actor): Source => (isPersonActor(a) ? "human" : isAgentActor(a) ? "agent" : "system");
@@ -107,17 +135,24 @@ export function toEvents(r: RunState): RunEvent[] {
     if (e.person) out.person = e.person;
     if (e.cost != null) out.cost = e.cost;
     if (e.ms != null) out.ms = e.ms;
+    if (e.model) out.model = e.model;
     if (e.version) out.version = e.version;
     if (e.directed) out.directed = true;
     if (e.viaEscalation) out.viaEscalation = true;
     if (e.card) out.card = e.card;
     if (e.review) out.review = e.review;
     if (e.setAside) out.setAside = e.setAside;
+    if (e.area) out.area = e.area;
     if (e.roster) out.roster = e.roster;
     if (e.security) out.security = e.security;
     if (e.findings) out.findings = e.findings;
     if (e.evidence) out.evidence = e.evidence;
     if (e.criteria) out.criteria = e.criteria;
+    if (e.health) out.health = e.health;
+    if (e.readiness) out.readiness = e.readiness;
+    if (e.clash) out.clash = e.clash.map((c) => ({ run: c.run, files: [...c.files] }));
+    if (e.preview) out.preview = { url: e.preview.url, healthy: e.preview.healthy };
+    if (e.fields?.length) out.fields = [...e.fields];
     return makeEvent(out);
   });
 }
@@ -143,7 +178,8 @@ export function parseEvent(x: unknown): RunEvent | null {
   if (typeof e.title !== "string" || typeof e.text !== "string" || typeof e.policyVersion !== "string") return null;
   const actor = e.actor as Actor, kind = e.kind as EventKind;
   // What v3 added never appears on an older line: a v2 line naming a new agent or carrying a list is not a v2 line.
-  if (e.v !== EVENT_SCHEMA_VERSION && (e.patch !== undefined || e.tasks !== undefined || e.doc !== undefined || e.findings !== undefined || e.evidence !== undefined || e.criteria !== undefined)) return null;
+  if (e.v !== EVENT_SCHEMA_VERSION && (e.patch !== undefined || e.tasks !== undefined || e.doc !== undefined || e.findings !== undefined || e.evidence !== undefined || e.criteria !== undefined
+    || e.deploy !== undefined || e.health !== undefined || e.readiness !== undefined || e.clash !== undefined || e.preview !== undefined || e.fields !== undefined)) return null;
   if ((e.v === 1 || e.v === 2) && ((CONDITIONAL_AGENTS as readonly unknown[]).includes(actor) || e.roster !== undefined || e.handoff !== undefined || e.security !== undefined)) return null;
   if (e.v !== 1 && (e.source !== sourceOf(actor) || e.basis !== basisOf(actor, kind))) return null;
   const out: EventInput = { run: e.run, seq: e.seq, at: e.at, actor, kind, title: e.title, text: e.text, policyVersion: e.policyVersion };
@@ -168,6 +204,21 @@ export function parseEvent(x: unknown): RunEvent | null {
     if (!evidence) return null;
     out.evidence = evidence;
   }
+  if (e.deploy !== undefined) {
+    // Only on the command a deploy step ran.
+    if (kind !== "command" || !(DEPLOY_STEPS as readonly unknown[]).includes(e.deploy)) return null;
+    out.deploy = e.deploy as DeployStep;
+  }
+  if (e.health !== undefined) {
+    const health = validHealth(e.health);
+    if (!health) return null;
+    out.health = health;
+  }
+  if (e.readiness !== undefined) {
+    const readiness = validReadiness(e.readiness);
+    if (!readiness) return null;
+    out.readiness = readiness;
+  }
   if (e.doc !== undefined) {
     if (typeof e.doc !== "string") return null;
     out.doc = e.doc;
@@ -188,6 +239,26 @@ export function parseEvent(x: unknown): RunEvent | null {
     const files = s && Array.isArray(s.files) ? s.files : null;
     if (!s || !files || typeof s.sha256 !== "string" || !files.every((f) => f && typeof f.path === "string" && isNum(f.lines))) return null;
     out.setAside = { files: files.map((f) => ({ path: f.path as string, lines: f.lines as number })), sha256: s.sha256 };
+  }
+  if (e.clash !== undefined) {
+    const list = Array.isArray(e.clash) ? e.clash : null;
+    if (!list || !list.every((c) => c && Number.isSafeInteger(c.run) && Array.isArray(c.files) && c.files.every((f: unknown) => typeof f === "string"))) return null;
+    out.clash = list.map((c) => ({ run: c.run as number, files: [...(c.files as string[])] }));
+  }
+  if (e.fields !== undefined) {
+    const f = e.fields;
+    if (!Array.isArray(f) || f.length === 0 || new Set(f).size !== f.length || !f.every((x) => (PLAN_FIELDS as readonly unknown[]).includes(x))) return null;
+    out.fields = [...(f as PlanField[])];
+  }
+  if (e.preview !== undefined) {
+    const p = e.preview as { url?: unknown; healthy?: unknown } | null;
+    if (!p || typeof p.url !== "string" || typeof p.healthy !== "boolean" || !previewUrl(p.url)) return null;
+    out.preview = { url: p.url, healthy: p.healthy };
+  }
+  if (e.area !== undefined) {
+    const a = e.area as { id?: unknown; name?: unknown; paths?: unknown } | null;
+    if (!a || typeof a.id !== "string" || typeof a.name !== "string" || !Array.isArray(a.paths) || !a.paths.every((x) => typeof x === "string")) return null;
+    out.area = { id: a.id, name: a.name, paths: [...(a.paths as string[])] };
   }
   if (e.roster !== undefined) {
     const list = Array.isArray(e.roster) ? e.roster : null;
@@ -237,6 +308,7 @@ export function eventsSince(evs: readonly RunEvent[], after: { at?: number; seq?
 export const ARTIFACTS = {
   request: "request.md",
   goalBaseline: "goal-baseline.md",
+  planSummary: "plan-summary.json",
   spec: "spec.md",
   plan: "plan.md",
   tasks: "tasks.md",
@@ -245,6 +317,8 @@ export const ARTIFACTS = {
   requirements: "requirements.md",
   architectureReview: "architecture-review.md",
   design: "design.md",
+  /** The UI/UX Designer's rough wireframe (pesanan C4 a); checked by `safeSketch`. */
+  sketch: "sketch.svg",
   securityReview: "security-review.md",
   evidence: "evidence.md",
   events: "events.jsonl",

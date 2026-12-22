@@ -69,7 +69,8 @@ describe("Option A: the worker applies decisions made in the store", () => {
     expect((await store.load(1))!.run).toMatchObject({ stage: "verified", applying: { kind: "merge", by: "Dimas" } });
     expect((await engine.advance(1)).stage).toBe("merged");
     expect(await mergesOf(dir, 1)).toBe(1);
-    expect((await titles(store, 1)).slice(-2)).toEqual(["G2 approved", "Merged"]);
+    // The sample project has no deploy settings: the run ends at the merge and says so (kontrak G3 section 1).
+    expect((await titles(store, 1)).slice(-3)).toEqual(["G2 approved", "Merged", "No deploy set up"]);
   });
 
   test("a crash after the merge, before its event: the retry records the merge and does not merge again", async () => {

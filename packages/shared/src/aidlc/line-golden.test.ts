@@ -283,6 +283,28 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "next": "An Approver decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
   },
+  "parked stepCostLimit": {
+    "line": "Parked: This step reached its cost limit. Waiting on an Admin. Last event 3 h ago.",
+    "card": {
+      "what": "This step reached its cost limit.",
+      "cause": "The reason the engine gave.",
+      "causedBy": "agent",
+      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "attempts": "A step that reaches its cost limit stops at once; there is no automatic retry.",
+      "next": "An Approver decides: resume with the limits reset, or close the run."
+    }
+  },
+  "parked stepCostLimit escalated full": {
+    "line": "Parked: This step reached its cost limit. Waiting on an Admin. Last event 3 h ago.",
+    "card": {
+      "what": "This step reached its cost limit.",
+      "cause": "The reason the engine gave.",
+      "causedBy": "agent",
+      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "attempts": "A step that reaches its cost limit stops at once; there is no automatic retry.",
+      "next": "An Approver decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
+    }
+  },
   "parked gate with gate text": {
     "line": "Parked: The gate refused an agent's change. Waiting on an Admin. Last event 3 h ago.",
     "card": {
@@ -295,9 +317,9 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked questionTimeout": {
-    "line": "Parked: Nobody answered the Builder's question in time. Waiting on a Product Owner. Last event 3 h ago.",
+    "line": "Parked: Nobody answered the Software Engineer's question in time. Waiting on a Product Owner. Last event 3 h ago.",
     "card": {
-      "what": "Nobody answered the Builder's question in time.",
+      "what": "Nobody answered the Software Engineer's question in time.",
       "cause": "Decision not made in time. The reason the engine gave.",
       "causedBy": "person",
       "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
@@ -306,9 +328,9 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked questionTimeout escalated full": {
-    "line": "Parked: Nobody answered the Builder's question in time. Waiting on a Product Owner. Last event 3 h ago.",
+    "line": "Parked: Nobody answered the Software Engineer's question in time. Waiting on a Product Owner. Last event 3 h ago.",
     "card": {
-      "what": "Nobody answered the Builder's question in time.",
+      "what": "Nobody answered the Software Engineer's question in time.",
       "cause": "Decision not made in time. The reason the engine gave.",
       "causedBy": "person",
       "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
@@ -479,6 +501,92 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
       "attempts": "A clash is never resolved on its own; main stays as it was until a person decides.",
       "next": "An Approver decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
+    }
+  },
+  "staging": {
+    "line": "The Orchestrator is checking the deploy settings and keys before the test server starts. Last event 3 h ago.",
+    "card": null
+  },
+  "g3": {
+    "line": "Waiting on the requester, a Product Owner or an Admin to decide G3: release, hold or cancel. Last event 3 h ago.",
+    "card": null
+  },
+  "releasing": {
+    "line": "The Orchestrator is releasing to production and checking its health. Last event 3 h ago.",
+    "card": null
+  },
+  "live": {
+    "line": "Live in production. Last event 3 h ago.",
+    "card": null
+  },
+  "rolledBack": {
+    "line": "Rolled back: this release was taken out of production. Last event 3 h ago.",
+    "card": null
+  },
+  "parked deployNotReady": {
+    "line": "Parked: The deploy is not ready: a deploy setting or a deploy key is missing. Waiting on the Admin. Last event 3 h ago.",
+    "card": {
+      "what": "The deploy is not ready: a deploy setting or a deploy key is missing.",
+      "cause": "The reason the engine gave.",
+      "causedBy": "system",
+      "impact": "The change is in main. Production is not touched, and nothing is released until a person decides.",
+      "attempts": "A deploy step is never retried on its own; the project Admin runs it again once the cause is fixed.",
+      "next": "The project Admin decides: run the deploy step again, or close the run."
+    }
+  },
+  "parked deployNotReady escalated full": {
+    "line": "Parked: The deploy is not ready: a deploy setting or a deploy key is missing. Waiting on the Admin. Last event 3 h ago.",
+    "card": {
+      "what": "The deploy is not ready: a deploy setting or a deploy key is missing.",
+      "cause": "The reason the engine gave.",
+      "causedBy": "system",
+      "impact": "The change is in main. Production is not touched, and nothing is released until a person decides.",
+      "attempts": "A deploy step is never retried on its own; the project Admin runs it again once the cause is fixed.",
+      "next": "The project Admin decides (or, once escalated, the project Admin): run the deploy step again, or close the run."
+    }
+  },
+  "parked stagingUnhealthy": {
+    "line": "Parked: The test server did not pass its health check. Waiting on the Admin. Last event 3 h ago.",
+    "card": {
+      "what": "The test server did not pass its health check.",
+      "cause": "The reason the engine gave.",
+      "causedBy": "system",
+      "impact": "The change is in main. Production is not touched, and nothing is released until a person decides.",
+      "attempts": "A deploy step is never retried on its own; the project Admin runs it again once the cause is fixed.",
+      "next": "The project Admin decides: run the deploy step again, or close the run."
+    }
+  },
+  "parked stagingUnhealthy escalated full": {
+    "line": "Parked: The test server did not pass its health check. Waiting on the Admin. Last event 3 h ago.",
+    "card": {
+      "what": "The test server did not pass its health check.",
+      "cause": "The reason the engine gave.",
+      "causedBy": "system",
+      "impact": "The change is in main. Production is not touched, and nothing is released until a person decides.",
+      "attempts": "A deploy step is never retried on its own; the project Admin runs it again once the cause is fixed.",
+      "next": "The project Admin decides (or, once escalated, the project Admin): run the deploy step again, or close the run."
+    }
+  },
+  "parked rollbackFailed": {
+    "line": "Parked: The rollback did not finish. Waiting on the Admin. Last event 3 h ago.",
+    "card": {
+      "what": "The rollback did not finish.",
+      "cause": "The reason the engine gave.",
+      "causedBy": "system",
+      "impact": "Production may still run the new version. Check it now; nothing else happens until a person decides.",
+      "attempts": "A deploy step is never retried on its own; the project Admin runs it again once the cause is fixed.",
+      "next": "The project Admin decides: run the deploy step again, or close the run."
+    }
+  },
+  "parked rollbackFailed escalated full": {
+    "line": "Parked: The rollback did not finish. Waiting on the Admin. Last event 3 h ago.",
+    "card": {
+      "what": "The rollback did not finish.",
+      "cause": "The reason the engine gave.",
+      "causedBy": "system",
+      "impact": "Production may still run the new version. Check it now; nothing else happens until a person decides.",
+      "attempts": "A deploy step is never retried on its own; the project Admin runs it again once the cause is fixed.",
+      "next": "The project Admin decides (or, once escalated, the project Admin): run the deploy step again, or close the run."
     }
   }
 };

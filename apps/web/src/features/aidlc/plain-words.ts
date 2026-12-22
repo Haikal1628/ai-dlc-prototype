@@ -26,12 +26,16 @@ export const causeWords = (t: T, cause: ParkCause): string => t(`plain.cause.${c
 
 export function plainLineWords(t: T, line: PlainLine, who: WaitingFor, decidedBy: string | null): string {
   switch (line.kind) {
-    case "sorting": case "building": case "checks": case "review": case "closed": return t(`plain.${line.kind}`);
+    case "sorting": case "building": case "checks": case "review": return t(`plain.${line.kind}`);
+    case "closed": return t(line.after === "release" ? "plain.closedAfterRelease" : line.after === "merge" ? "plain.closedAfterMerge" : "plain.closed");
     case "planning": return t(line.rewriting ? "plain.replanning" : "plain.planning");
     case "fixing": return t("plain.fixing", { n: line.attempt, of: line.of });
     case "wait": return t(`plain.wait.${line.act}`, { who: people(t, who) });
     case "added": return t("plain.added", { date: t.date(line.at) });
     case "applying": return t(`plain.applying.${line.effect}`);
+    case "testServer": case "rolledBack": return t(`plain.${line.kind}`);
+    case "releasing": return t(line.rollingBack ? "plain.rollingBack" : "plain.releasing");
+    case "live": return t(line.rollingBack ? "plain.liveBack" : "plain.live");
     case "rejected": {
       const where = line.at ? t(`plain.rejected.${line.at}`) : t("plain.rejected");
       return decidedBy && line.at ? t("plain.by", { what: where, name: decidedBy }) : `${where}.`;
@@ -99,7 +103,7 @@ export function gapWords(t: T, _gap: { code: "owner" | "approvers"; owners: numb
 /** A project's last finished request: its title and how it ended, with the date; or that none has finished. */
 export function lastFinishedWords(t: T, last: { number?: number; title: string; stage: string; at: number } | null): string {
   if (!last) return t("plain.last.none");
-  const how = last.stage === "merged" ? "added" : last.stage === "rejected" ? "rejected" : "stopped";
+  const how = ({ merged: "added", live: "released", rolledBack: "rolledBack", rejected: "rejected" } as const)[last.stage] ?? "stopped";
   return t(`plain.last.${how}`, { title: last.title, date: t.date(last.at) });
 }
 

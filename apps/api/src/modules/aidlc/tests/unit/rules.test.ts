@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { POLICY } from "@starterkit/shared/aidlc/run";
 import type { Stage } from "@starterkit/shared/aidlc/stages";
-import { AGENT_SLOTS, engineSettings, slaDue, mayWork, nextInQueue, QUEUE_MAX, queueFull, queuedAtOf, repoPathProblem, slotHolder, type SlotRun, stepNeeds } from "../../rules";
+import { AGENT_SLOTS, engineSettings, laneOf, slaDue, mayWorkIn, QUEUE_MAX, queueFull, queueFullIn, queuedAtOf, repoPathProblem, slotHolder, type SlotRun, stepNeeds, wakeable, WHOLE_APP } from "../../rules";
 
 describe("repoPathProblem", () => {
   const root = "/home/dev/ai-dlc-prototype";
@@ -36,37 +36,38 @@ describe("engineSettings: the project's triage settings as the engine reads them
 });
 
 describe("one run per project at a time (PRD keputusan 14, Q1)", () => {
-  const run = (id: string, number: number, stage: Stage, queuedAt: number | null = null): SlotRun => ({ id, number, stage, queuedAt });
+  const run = (id: string, number: number, stage: Stage, queuedAt: number | null = null): SlotRun => ({ id, number, stage, queuedAt, lane: WHOLE_APP });
   it("the holder is the slot's run only while it works and is not queued", () => {
     const runs = [run("a", 1, "building"), run("b", 2, "g1"), run("c", 3, "intake", 50)];
     expect(slotHolder("a", runs)).toBe("a");
     expect(slotHolder("b", runs)).toBeNull(); // waiting at a gate holds nothing
-    expect(slotHolder("c", runs)).toBeNull(); // queued
+    // Woken and given the turn, its "Queued" line stays until its step saves: it holds the turn meanwhile (review B3).
+    expect(slotHolder("c", runs)).toBe("c");
     expect(slotHolder("gone", runs)).toBeNull();
     expect(slotHolder(null, runs)).toBeNull();
   });
   it("a run outside a working stage always steps: a gate's clock, a decision's effect", () => {
-    expect(mayWork(run("b", 2, "verified"), "a", [run("a", 1, "building")])).toBe(true);
-    expect(mayWork(run("b", 2, "g1"), "a", [run("a", 1, "building")])).toBe(true);
+    expect(mayWorkIn(run("b", 2, "verified"), { [WHOLE_APP]: "a" }, [run("a", 1, "building")])).toBe(true);
+    expect(mayWorkIn(run("b", 2, "g1"), { [WHOLE_APP]: "a" }, [run("a", 1, "building")])).toBe(true);
   });
   it("while another run holds the slot, a working run waits; the holder goes on", () => {
     const runs = [run("a", 1, "building"), run("b", 2, "intake")];
-    expect(mayWork(runs[1]!, "a", runs)).toBe(false);
-    expect(mayWork(runs[0]!, "a", runs)).toBe(true);
+    expect(mayWorkIn(runs[1]!, { [WHOLE_APP]: "a" }, runs)).toBe(false);
+    expect(mayWorkIn(runs[0]!, { [WHOLE_APP]: "a" }, runs)).toBe(true);
   });
   it("a free slot goes in arrival order: the first queued, then runs that never queued", () => {
     const runs = [run("a", 1, "building", 300), run("b", 2, "intake", 100), run("c", 3, "intake")];
-    expect(mayWork(runs[0]!, null, runs)).toBe(false);
-    expect(mayWork(runs[1]!, null, runs)).toBe(true);
-    expect(mayWork(runs[2]!, null, runs)).toBe(false);
-    expect(nextInQueue(runs)).toBe("b");
-    expect(nextInQueue([run("c", 3, "intake")])).toBeNull();
+    expect(mayWorkIn(runs[0]!, { [WHOLE_APP]: null }, runs)).toBe(false);
+    expect(mayWorkIn(runs[1]!, { [WHOLE_APP]: null }, runs)).toBe(true);
+    expect(mayWorkIn(runs[2]!, { [WHOLE_APP]: null }, runs)).toBe(false);
+    expect((wakeable({}, runs)[0] ?? null)).toBe("b");
+    expect((wakeable({}, [run("c", 3, "intake")])[0] ?? null)).toBeNull();
     // Two runs queued at the same moment: the lower number first.
-    expect(nextInQueue([run("y", 9, "intake", 5), run("x", 8, "intake", 5)])).toBe("x");
+    expect((wakeable({}, [run("y", 9, "intake", 5), run("x", 8, "intake", 5)])[0] ?? null)).toBe("x");
   });
   it("two fresh runs and no one queued: the one stepping first takes the slot", () => {
     const runs = [run("a", 1, "intake"), run("b", 2, "intake")];
-    expect(mayWork(runs[1]!, null, runs)).toBe(true);
+    expect(mayWorkIn(runs[1]!, { [WHOLE_APP]: null }, runs)).toBe(true);
   });
   it("a project's queue holds 5: the 6th request is refused; the holder and runs at a gate don't count", () => {
     const waiting = (k: number) => Array.from({ length: k }, (_, i) => run(`q${i}`, i + 2, "intake", i));
@@ -91,6 +92,72 @@ describe("one run per project at a time (PRD keputusan 14, Q1)", () => {
     expect(queuedAtOf({ log: [{ title: "Run branch created", at: 1 }, { title: "Queued", at: 7 }] })).toBe(7);
     expect(queuedAtOf({ log: [{ title: "Queued", at: 7 }, { title: "Triage", at: 9 }] })).toBeNull();
     expect(queuedAtOf({ log: [] })).toBeNull();
+  });
+});
+
+describe("one run per part at a time (PRD 1.08, keputusan 14 changed; pesanan B3)", () => {
+  const run = (id: string, number: number, lane: string, stage: Stage = "building", queuedAt: number | null = null): SlotRun => ({ id, number, stage, queuedAt, lane });
+  it("a run's lane: its part, or the whole app with no part, a part the project no longer has, or shared code touched", () => {
+    const parts = ["billing", "reports"];
+    expect(laneOf({ area: { id: "billing" }, log: [] }, parts)).toBe("billing");
+    expect(laneOf({ log: [] }, parts)).toBe(WHOLE_APP);
+    expect(laneOf({ area: { id: "gone" }, log: [] }, parts)).toBe(WHOLE_APP);
+    expect(laneOf({ area: { id: "billing" }, log: [{ title: "Touches shared code" }] }, parts)).toBe(WHOLE_APP);
+  });
+  it("runs of two parts work at once; a second run of one part waits", () => {
+    const runs = [run("a", 1, "billing"), run("b", 2, "reports"), run("c", 3, "billing", "intake")];
+    const slots = { billing: "a" };
+    expect(mayWorkIn(runs[1]!, slots, runs)).toBe(true);
+    expect(mayWorkIn(runs[2]!, slots, runs)).toBe(false);
+    expect(mayWorkIn(runs[0]!, slots, runs)).toBe(true);
+  });
+  it("a whole-app run waits until every part is empty, and while it works no part run starts", () => {
+    const runs = [run("a", 1, "billing"), run("w", 2, WHOLE_APP, "intake")];
+    expect(mayWorkIn(runs[1]!, { billing: "a" }, runs)).toBe(false);
+    expect(mayWorkIn(runs[1]!, {}, [runs[1]!])).toBe(true);
+    const later = [run("w", 2, WHOLE_APP), run("b", 3, "reports", "intake")];
+    expect(mayWorkIn(later[1]!, { [WHOLE_APP]: "w" }, later)).toBe(false);
+  });
+  it("a whole-app run queued first is not overtaken by part runs that came after it", () => {
+    const runs = [run("a", 1, "billing"), run("w", 2, WHOLE_APP, "intake", 100), run("b", 3, "reports", "intake", 200)];
+    expect(mayWorkIn(runs[2]!, { billing: "a" }, runs)).toBe(false);
+  });
+  it("a run that touched shared code in its part waits for the other parts to empty", () => {
+    const runs = [run("a", 1, WHOLE_APP), run("b", 2, "reports")];
+    expect(mayWorkIn(runs[0]!, { billing: "a", reports: "b" }, runs)).toBe(false);
+    expect(mayWorkIn(runs[0]!, { billing: "a" }, [runs[0]!])).toBe(true);
+  });
+  it("a part's holder that touched shared code goes on while nobody else works, even with a run queued behind it (review B3)", () => {
+    const runs = [run("a", 1, WHOLE_APP), run("c", 2, "checkout", "intake", 100)];
+    expect(mayWorkIn(runs[0]!, { checkout: "a" }, runs)).toBe(true);
+    // The run behind it is not woken while it works.
+    expect(wakeable({ checkout: "a" }, runs)).toEqual([]);
+  });
+  it("when it must wait for another part, the one queued behind it in its old part is woken once it queued", () => {
+    const queued = [run("a", 1, WHOLE_APP, "building", 300), run("c", 2, "checkout", "intake", 100), run("b", 3, "reports")];
+    // a is queued now (its "Queued" line), so it no longer holds checkout: c takes it, b goes on, a waits for both.
+    expect(wakeable({ reports: "b" }, queued)).toEqual(["c"]);
+    expect(mayWorkIn(queued[0]!, { reports: "b", checkout: "c" }, queued)).toBe(false);
+  });
+  it("a run whose part was removed while it held the whole app's turn, or whose lane became a part, keeps going", () => {
+    const runs = [run("a", 1, "billing"), run("c", 2, "billing", "intake", 100)];
+    expect(mayWorkIn(runs[0]!, { [WHOLE_APP]: "a" }, runs)).toBe(true);
+  });
+  it("the holder of a part keeps its turn after a gate: a run that came back from G1 waits behind it", () => {
+    const runs = [run("a", 1, "billing"), run("b", 2, "billing")];
+    expect(mayWorkIn(runs[0]!, { billing: "b" }, runs)).toBe(false);
+  });
+  it("who to wake once a turn is free: in each lane the first in line that may work now", () => {
+    const runs = [run("b", 2, "billing", "intake", 100), run("c", 3, "billing", "intake", 50), run("r", 4, "reports", "intake", 70), run("w", 5, WHOLE_APP, "intake", 900)];
+    expect(wakeable({}, runs).sort()).toEqual(["c", "r"]);
+    expect(wakeable({ reports: "r" }, [...runs.slice(0, 2), run("r", 4, "reports")])).toEqual(["c"]);
+  });
+  it("each part holds 5 waiting requests; the whole app holds 5 of its own", () => {
+    const waiting = (k: number, lane: string) => Array.from({ length: k }, (_, i) => run(`${lane}${i}`, i + 2, lane, "intake", i));
+    expect(queueFullIn("billing", { billing: "a" }, [run("a", 1, "billing"), ...waiting(5, "reports"), ...waiting(4, "billing")])).toBe(false);
+    expect(queueFullIn("billing", { billing: "a" }, [run("a", 1, "billing"), ...waiting(5, "billing")])).toBe(true);
+    expect(queueFullIn(WHOLE_APP, {}, waiting(5, WHOLE_APP))).toBe(false);
+    expect(queueFullIn(WHOLE_APP, {}, waiting(6, WHOLE_APP))).toBe(true);
   });
 });
 

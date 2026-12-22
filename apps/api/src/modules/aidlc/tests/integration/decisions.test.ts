@@ -3,7 +3,7 @@
 // row's lock, saves the record and its events, and queues aidlc.advance for the worker (Option A).
 import { beforeEach, describe, expect, it } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { APPLYING_PROBLEM, buildReady, ciResult, decideG1, effectApplied, intakeDone, planReady, qaResult, triaged, withBaseline, withReviewSha, type RunState, withEvidence } from "@starterkit/shared/aidlc/run";
+import { APPLYING_PROBLEM, askQuestion, buildReady, ciResult, decideG1, effectApplied, intakeDone, planReady, qaResult, triaged, withBaseline, withReviewSha, type RunState, withEvidence } from "@starterkit/shared/aidlc/run";
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { call } from "../../../../../test/helpers/app";
 import { boss, QUEUES } from "../../../../kernel/jobs";
@@ -245,6 +245,15 @@ describe("followed_recommendation: the server works it out, the browser cannot c
     expect((await decide("owen", b, { gate: "g2", choice: "rework", reason: "The header row is missing.", sha: SHA })).status).toBe(200);
     expect([await followed(a), await followed(b)]).toEqual([true, false]);
   });
+  it("an answer follows the AI when it is the option the question suggested; no suggestion: null (pesanan C2)", async () => {
+    const asked = (hint: object) => (r: RunState) => askQuestion(triaged(intakeDone(r, T), T), "Planner", { text: "Which date format?", options: ["DD/MM/YYYY", "YYYY-MM-DD"], blocking: true, changesScope: false, ...hint }, T);
+    const why = { suggested: 1, suggestedWhy: "The report sorts dates this way." };
+    const a = await place(1, asked(why)), b = await place(2, asked(why)), c = await place(3, asked({}));
+    expect((await decide("owen", a, { gate: "answer", answer: "YYYY-MM-DD" })).status).toBe(200);
+    expect((await decide("owen", b, { gate: "answer", answer: "DD/MM/YYYY" })).status).toBe(200);
+    expect((await decide("owen", c, { gate: "answer", answer: "YYYY-MM-DD" })).status).toBe(200);
+    expect([await followed(a), await followed(b), await followed(c)]).toEqual([true, false, null]);
+  });
   it("a body that claims it is 400 and writes nothing", async () => {
     const id = await place(1, parkedCi);
     expect((await decide("eko", id, { gate: "parked", choice: "resume", reason: "", followedRecommendation: true })).status).toBe(400);
@@ -260,7 +269,8 @@ describe("the run's viewer: what the caller may decide, advisory (design ruling 
     expect(Object.keys(owen).sort()).toEqual(["blocked", "moveFull", "roles"]);
     expect(owen.roles).toEqual(["Owner"]);
     // PRD 0.78: a Product Owner may decide G2 too, so at G1 the only G2 block is that the run is not there yet
-    expect(owen.blocked).toEqual({ g1: null, g2: { code: "notAt", d: "g2" }, answer: { code: "notAt", d: "answer" }, parked: { code: "notAt", d: "parked" } });
+    expect(owen.blocked).toEqual({ g1: null, g2: { code: "notAt", d: "g2" },
+      g3: { code: "notAt", d: "g3" }, rollback: { code: "notAt", d: "rollback" }, answer: { code: "notAt", d: "answer" }, parked: { code: "notAt", d: "parked" }, release: { code: "notAt", d: "g3" } });
     expect((await viewer("dimas", id)).blocked.g1).toEqual({ code: "needsRole", act: "g1", role: "Owner", escalated: false });
     // a space member with no AI-DLC role never reads the run; a Superadmin reads it as a non-member
     expect((await call("GET", `${f.base}/runs/${id}`, { token: f.token.mira })).status).toBe(403);
@@ -280,7 +290,7 @@ describe("the run's viewer: what the caller may decide, advisory (design ruling 
 
   it("a recorded run blocks every gate as read-only; an applying run as applying", async () => {
     const rec = await place(3, verified, { source: "recorded" });
-    expect(Object.values((await viewer("dimas", rec)).blocked)).toEqual(Array(4).fill({ code: "recorded" }));
+    expect(Object.values((await viewer("dimas", rec)).blocked)).toEqual(Array(7).fill({ code: "recorded" }));
     const applying = await place(4, (r) => ({ ...verified(r), applying: { kind: "merge" as const, sha: SHA, by: f.ids.dimas } }));
     expect((await viewer("eko", applying)).blocked.g2).toEqual({ code: "applying" });
   });

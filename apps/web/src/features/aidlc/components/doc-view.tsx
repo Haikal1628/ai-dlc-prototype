@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
+import { safeSketch } from "@starterkit/shared/aidlc/sketch";
 import type { Actor, Question } from "@starterkit/shared/aidlc/run";
 import { AvatarStack } from "@starterkit/ui/ds";
 import { cn } from "@starterkit/ui/lib/cn";
@@ -16,7 +17,7 @@ import { plainHeadline } from "../work-model";
 /** What the document view's right column reads: the request, who asked it, and the question to them, if any. */
 export type WorkReading = { title: string; requester: string | null; question: Question | null; waitingFor: readonly string[] };
 
-const DOC_NAMES = ["goal-baseline", "spec", "plan", "requirements", "architecture-review", "design"] as const;
+const DOC_NAMES = ["goal-baseline", "spec", "plan", "requirements", "architecture-review", "design", "sketch"] as const;
 const docName = (t: T, d: WorkDoc) => (DOC_NAMES as readonly string[]).includes(d.name) ? t(`work.doc.${d.name}` as "work.doc.plan") : d.name;
 
 /**
@@ -31,7 +32,9 @@ export function DocColumns({ actor, events, live, reading }: { actor: Actor; eve
   const steps = useMemo(() => workSteps(events, actor), [events, actor]);
   const [pick, setPick] = useState<string | null>(null);
   const open = docs.find((d) => d.file === pick) ?? docs.reduce<WorkDoc | null>((a, d) => (!a || d.at > a.at ? d : a), null);
-  const sections = useMemo(() => (open ? docSections(open.text, open.prev) : []), [open]);
+  // The UI/UX Designer's sketch is a picture, not a document (pesanan C4 a): checked again here, shown as an <img>.
+  const sketch = open?.file.endsWith(".svg") ? safeSketch(open.text) : null;
+  const sections = useMemo(() => (open && !open.file.endsWith(".svg") ? docSections(open.text, open.prev) : []), [open]);
   const role = t.actor(actor);
   return (
     <div className="grid min-h-0 grid-cols-[15rem_minmax(0,1fr)_18rem] gap-4">
@@ -67,6 +70,14 @@ export function DocColumns({ actor, events, live, reading }: { actor: Actor; eve
       <article className="scroll-quiet grid min-h-0 content-start gap-3 overflow-y-auto rounded-lg bg-card p-6 shadow-xs">
         {open ? <>
           <h3 className="text-label text-fg-2">{docName(t, open)}</h3>
+          {open.file.endsWith(".svg") && (sketch ? (
+            <figure data-slot="sketch" className="grid gap-2">
+              {/* Black on white as drawn; inverted in the dark theme so it reads on the dark card. */}
+              {/* eslint-disable-next-line @next/next/no-img-element -- a data: picture, no optimisation to gain (AGENTS.md section 9). */}
+              <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(sketch)}`} alt={t("work.sketch.alt")} className="w-full rounded-md border border-line dark:invert" />
+              <figcaption className="text-caption text-fg-3">{t("work.sketch.note")}</figcaption>
+            </figure>
+          ) : <p className="text-body-sm text-fg-3">{t("work.doc.unwritten")}</p>)}
           {sections.map((s) => (
             <section key={s.key} data-slot="doc-section" data-active={s.active ? "true" : undefined}
               className={cn("grid gap-1.5 rounded-md", s.active && "-mx-3 bg-primary-soft px-3 py-2")}>

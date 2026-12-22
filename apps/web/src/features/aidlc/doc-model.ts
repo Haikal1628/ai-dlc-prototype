@@ -86,7 +86,7 @@ export function workDocs(events: readonly RunEvent[], actor: Actor): WorkDoc[] {
   for (const e of events) {
     if (e.actor !== actor || e.kind !== "edit" || !e.file || e.doc === undefined) continue;
     const was = docs.get(e.file);
-    const name = (e.file.split("/").pop() ?? e.file).replace(/\.md$/i, "");
+    const name = (e.file.split("/").pop() ?? e.file).replace(/\.(md|svg)$/i, "");
     docs.set(e.file, { file: e.file, name, text: e.doc, prev: was?.text, at: e.at });
   }
   return [...docs.values()];

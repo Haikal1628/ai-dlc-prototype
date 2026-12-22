@@ -3,7 +3,8 @@
  *
  *   bun apps/engine/src/cli.ts <command> [args] --project <dir> [--home <dir>] [--as Name:Role] [--reason text]
  *
- * Every person's command says who acts (`--as Rina:Owner`); the engine enforces roles and separation of duties.
+ * Every person's command says who acts (`--as Rina:Owner`); the engine enforces who may decide (PRD 0.78: the requester,
+ * a Product Owner or an Admin; no separation of duties).
  * Exit 0 = done, 1 = refused (the reason is printed), 2 = wrong usage.
  */
 import { computeMetrics, HUMAN_WAIT_LABEL, type Metrics } from "@starterkit/shared/aidlc/metrics";
@@ -12,14 +13,14 @@ import { statusLine } from "@starterkit/shared/aidlc/status";
 import { existsSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import path from "node:path";
-import { CONDITIONAL_AGENTS, ROLES, limits, status, steps, waitingOn, type ConditionalAgent, type Policy, type Role, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
+import { ROLES, isEnded, limits, status, steps, waitingOn, type ConditionalAgent, type Policy, type Role, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
 import { Engine } from "./engine";
 import { createAppFixture, createFixture } from "./fixture";
 import { Fleet } from "./fleet";
 import { LiveRunStore } from "./store";
 import { projectPolicy } from "./project";
 import { sh } from "./proc";
-import type { Agents } from "./agents";
+import { ENGINE_ROLES, type Agents } from "./agents";
 import { CAP_RANGE_CENTS, DEFAULT_CAPS } from "@starterkit/shared/aidlc/caps";
 import { stubAgents } from "./stub";
 
@@ -31,22 +32,27 @@ Commands:
   pipeline [<id>] --as <Name> [--title <t> --text <x>]
                                            the whole run on screen: opens it (or takes run <id>), runs every agent in
                                            order and asks Setuju / Ubah / Tolak in this terminal at G1 and G2
-  submit --title <t> --text <x>            open a run (an Owner)
+  submit --title <t> --text <x> [--area <id>]
+                                           open a run (an Owner); --area names one part of the app from the project's
+                                           settings, and the Software Engineer then writes only there and in shared code
   advance <id>                             run agent and system steps until a person is needed
   show <id>                                status, steps and limits
-  g1 <id> approve|change|reject            decide G1 (an Owner)
-  g2 <id> approve|rework|reject            decide G2 (an Approver who did not request the run)
+  g1 <id> approve|change|reject            decide G1 (the requester, a Product Owner or an Admin)
+  g2 <id> approve|rework|reject            decide G2 (the requester, a Product Owner or an Admin)
+  g3 <id> release|hold|cancel              decide G3 (the requester, a Product Owner or an Admin): release the version on the test server,
+                                           keep the test server, or cancel the release (the change stays in main)
+  rollback <id> --reason <why>             put the version before back in production (the requester, a Product Owner or an Admin; latest live run)
   answer <id> <option>                     answer a blocking question (an Owner)
   parked <id> resume|replan|close          act on a parked run
   kill                                     stop every active run (an Admin)
   fleet advance|summary|kill               every project of a fleet: --fleet <home> --projects a=dir,b=dir [--cap n]
-  fleet submit|show|g1|g2|answer|parked <project> ...   one run of one fleet project
+  fleet submit|show|g1|g2|g3|rollback|answer|parked <project> ...   one run of one fleet project
 --as takes Name:Role, Role one of ${ROLE_HELP}; the job name works too (Dimas:"Tech Lead").
---roles all|${CONDITIONAL_AGENTS.join(",")} lets new runs call the conditional agents (PRD 4.5); none by default.
+--roles all|${ENGINE_ROLES.join(",")} lets new runs call the conditional agents (PRD 4.5; six agents since 1.06); none by default.
 --live prints every step of the run on screen as it happens.
 --push <remote> pushes main to that git remote right after a G2 merge (real-cli.ts: origin).
 --max-run-usd <n> raises the run's cost cap from $${DEFAULT_CAPS.runUsd} (up to $${CAP_RANGE_CENTS.run.max / 100}); past it the run goes on with a warning.
---max-turns <n>, --max-minutes <n> raise every agent call's turn and time limit (real-cli.ts); never lower or remove them.`;
+--max-turns <n>, --max-minutes <n>, --max-step-usd <n> raise every agent call's turn, time and dollar limit (real-cli.ts); never lower or remove them.`;
 
 class Usage extends Error {}
 function parse(argv: string[]) {
@@ -81,6 +87,7 @@ export function nextCommand(r: RunState): string | null {
   const as = (role: Role) => `--as <Name>:${role} (the ${actorName(role)})`;
   if (r.stage === "g1") return `g1 ${r.id} approve|change|reject ${as("Owner")}`;
   if (r.stage === "verified") return `g2 ${r.id} approve|rework|reject ${as("Approver")}`;
+  if (r.stage === "g3") return `g3 ${r.id} release|hold|cancel ${as("Owner")}`;
   if (r.stage === "needsInput") return `answer ${r.id} <option> ${as("Owner")}`;
   const who = r.stage === "parked" ? waitingOn(r) : null;
   return who ? `parked ${r.id} resume|replan|close ${as(who)}` : null;
@@ -88,10 +95,10 @@ export function nextCommand(r: RunState): string | null {
 /** `--roles`: "all", or a comma list of conditional roles; nothing when not given. */
 export function rolesOpt(x: string | undefined): ConditionalAgent[] {
   if (!x) return [];
-  if (x === "all") return [...CONDITIONAL_AGENTS];
+  if (x === "all") return [...ENGINE_ROLES];
   const list = x.split(",").map((r) => r.trim()).filter(Boolean);
-  const bad = list.filter((r) => !(CONDITIONAL_AGENTS as readonly string[]).includes(r));
-  if (bad.length) throw new Usage(`--roles takes all, or some of: ${CONDITIONAL_AGENTS.join(", ")}. Not a role: ${bad.join(", ")}.`);
+  const bad = list.filter((r) => !(ENGINE_ROLES as readonly string[]).includes(r));
+  if (bad.length) throw new Usage(`--roles takes all, or some of: ${ENGINE_ROLES.join(", ")}. Not a role: ${bad.join(", ")}.`);
   return list as ConditionalAgent[];
 }
 const id = (x: string | undefined) => { if (!x || !/^\d+$/.test(x)) throw new Usage("Give the run number."); return Number(x); };
@@ -214,11 +221,13 @@ async function act(engine: Engine, cmd: string | undefined, a1: string | undefin
   switch (cmd) {
     case "submit":
       if (!opt.title || !opt.text) throw new Usage("submit needs --title and --text.");
-      return engine.submit(viewer(opt.as), opt.title, opt.text);
+      return engine.submit(viewer(opt.as), opt.title, opt.text, opt.area ? { area: opt.area } : {});
     case "advance": return engine.advance(id(a1));
     case "show": return engine.load(id(a1));
     case "g1": return engine.decideG1(id(a1), viewer(opt.as), oneOf(a2, ["approve", "change", "reject"] as const), reason);
     case "g2": return engine.decideG2(id(a1), viewer(opt.as), oneOf(a2, ["approve", "rework", "reject"] as const), reason);
+    case "g3": return engine.decideG3(id(a1), viewer(opt.as), oneOf(a2, ["release", "hold", "cancel"] as const), reason);
+    case "rollback": return engine.decideRollback(id(a1), viewer(opt.as), reason);
     case "answer": if (!a2) throw new Usage("answer needs the option text."); return engine.answer(id(a1), viewer(opt.as), a2);
     case "parked": return engine.decideParked(id(a1), viewer(opt.as), oneOf(a2, ["resume", "replan", "close"] as const), reason);
     default: throw new Usage(`Unknown command: ${cmd ?? "(none)"}.`);
@@ -264,7 +273,7 @@ async function showChange(project: string, id: number) {
 /**
  * `pipeline`: one person drives a whole run from this terminal. Agents run in order with every step printed (`--live`);
  * at G1 and G2 the engine stops and asks; only after the answer do the next agents start. Questions and parked runs are
- * asked here too. Ends when the run is merged, rejected or killed.
+ * asked here too, and G3 when the project has a deploy set up. Ends when the run has ended, is live, or is held at G3.
  */
 async function pipeline(engine: Engine, project: string, a1: string | undefined, opt: Record<string, string>, ask: Ask): Promise<number> {
   const person = opt.as?.split(":")[0]?.trim();
@@ -293,6 +302,18 @@ async function pipeline(engine: Engine, project: string, a1: string | undefined,
         rule("G2: persetujuan hasil kerja");
         const c = await choose(ask, "G2, gabungkan hasil ini ke main:");
         r = await engine.decideG2(r.id, as("Approver"), ({ setuju: "approve", ubah: "rework", tolak: "reject" } as const)[c.pick], c.reason);
+      } else if (r.stage === "g3") {
+        rule("G3: rilis ke produksi");
+        const url = r.log.findLast((e) => e.health?.target === "staging" && e.health.ok)?.health?.url;
+        if (url) console.log(`Server uji: ${new URL(url).origin} (cek dulu di browser).`);
+        const d = pickG3(await ask("G3, rilis versi di server uji ke produksi? Rilis / Tahan / Batal: "));
+        if (!d) { console.log("Jawab rilis, tahan atau batal."); continue; }
+        const reason = (await ask("Alasan? ")).trim() || (d === "release" ? "Dicek di server uji" : "Diputuskan dari terminal");
+        r = await engine.decideG3(r.id, as("Owner"), d, reason);
+        if (d === "hold") {
+          console.log(`Run ${r.id} menunggu di G3; server uji tetap jalan. Lanjutkan dengan: ${nextCommand(r)}`);
+          return 0;
+        }
       } else if (r.stage === "needsInput" && r.question) {
         const opts = r.question.options;
         console.log(`Pertanyaan agent: ${r.question.text}`);
@@ -314,12 +335,19 @@ async function pipeline(engine: Engine, project: string, a1: string | undefined,
       console.log(`Ditolak engine: ${(e as Error).message}`);
       return 1;
     }
-    if (r.stage === "merged" || r.stage === "rejected" || r.stage === "killed") {
+    if (isEnded(r) || r.stage === "live") {
       rule(`Run ${r.id}: selesai`);
       console.log(describeRun(r));
       return 0;
     }
   }
+}
+function pickG3(x: string): "release" | "hold" | "cancel" | null {
+  const a = x.trim().toLowerCase();
+  if (/^(r|rilis|release)\b/.test(a)) return "release";
+  if (/^(t|tahan|hold)\b/.test(a)) return "hold";
+  if (/^(b|batal|cancel)\b/.test(a)) return "cancel";
+  return null;
 }
 function pickParked(x: string): "resume" | "replan" | "close" | null {
   const a = x.trim().toLowerCase();
@@ -363,7 +391,7 @@ async function runFleet(pos: string[], opt: Record<string, string>, makeAgents: 
       return 0;
     }
     case "kill": await fleet.killAll(viewer(opt.as), opt.reason ?? ""); console.log("Kill switch on in every project."); return 0;
-    case "submit": case "show": case "g1": case "g2": case "answer": case "parked": {
+    case "submit": case "show": case "g1": case "g2": case "g3": case "rollback": case "answer": case "parked": {
       if (!name) throw new Usage("Name the project first.");
       const r = cmd === "submit" ? await fleet.with(name, (e) => act(e, cmd, undefined, undefined, opt)) : await fleet.with(name, (e) => act(e, cmd, a1, a2, opt));
       console.log(describeRun(r));

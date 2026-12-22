@@ -1,8 +1,10 @@
 import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
 import { SEVERITIES, type Agent, type Question, type Severity } from "@starterkit/shared/aidlc/run";
-import type { AgentInput, Agents, Finding, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
+import { StepCostLimit, type AgentInput, type Agents, type Finding, type QaOut, type SecurityFinding, type SecurityOut, type WorkOut } from "./agents";
 import { scrubbedEnv, sh, type Ran } from "./proc";
+import { placeSlopRules, removeSlopRules } from "./antislop";
 import { DIFF_FILE, SCREENS_DIR, SYSTEM, taskPrompt, type PromptRole } from "./prompts";
 import { parseQa, QA_SCHEMA } from "./qa-schema";
 
@@ -15,7 +17,9 @@ import { parseQa, QA_SCHEMA } from "./qa-schema";
  * - `--permission-mode dontAsk` + `--permission-prompts none`: anything that would ask is denied; nobody answers.
  * - `--tools`: file tools only. No agent runs a command: CI runs the tests, in its own environment.
  * - `--json-schema`: the answer arrives in `structured_output`; absent when the run ends without one (docs).
- * - `--max-turns` and a wall-clock timeout. No `--max-budget-usd` (PRD 0.64): the run's cost cap only warns.
+ * - `--max-turns`, a wall-clock timeout and `--max-budget-usd` per call (PRD 0.98 section 7, pesanan A4): a call that reaches
+ *   its dollar limit ends there and the run parks (`stepCostLimit`). That guards one step. The run's own cost cap is another
+ *   thing and only warns: past it the run goes on (PRD 0.64).
  * Never `--bare` (it ignores a subscription sign-in), `--dangerously-skip-permissions` or the auto mode.
  */
 export type Runner = (args: string[], cwd: string, timeoutMs: number, onLine?: (line: string) => void) => Promise<Ran>;
@@ -40,26 +44,23 @@ export async function cliVersion(cwd: string): Promise<string> {
 
 type Role = PromptRole;
 const ACTOR: Record<Role, Agent> = {
-  planner: "Planner", builder: "Builder", qa: "QA", analyst: "BusinessAnalyst", architect: "Architect", designer: "Designer", testAutomation: "TestAutomation", security: "Security",
+  planner: "Planner", builder: "Builder", qa: "QA", architect: "Architect", designer: "Designer", security: "Security",
 };
 /**
- * Per agent run. [TBD] in the PRD (§7); conservative starting values, recorded in the engine notebook. No call carries a
- * dollar limit (PRD 0.64, decision 20 revised): the run's cost cap only warns, and turns and minutes bound each call.
+ * Per agent call (PRD 0.98 section 7): turns, minutes and dollars. `usd` is the step's own guard (pesanan A4): $3 for the
+ * Software Engineer, $1 for the System Analyst and the QA Engineer, $0.50 for the others.
  */
-export const LIMITS: Record<Role, { turns: number; minutes: number }> = {
-  planner: { turns: 30, minutes: 10 },
-  builder: { turns: 40, minutes: 15 },
-  qa: { turns: 20, minutes: 10 },
-  analyst: { turns: 10, minutes: 5 },
-  architect: { turns: 20, minutes: 8 },
-  designer: { turns: 20, minutes: 8 },
-  testAutomation: { turns: 30, minutes: 10 },
-  security: { turns: 20, minutes: 8 },
+export const LIMITS: Record<Role, { turns: number; minutes: number; usd: number }> = {
+  planner: { turns: 30, minutes: 10, usd: 1 },
+  builder: { turns: 40, minutes: 20, usd: 3 }, // PRD 0.98 section 7 (pesanan A3): from 15 minutes
+  qa: { turns: 20, minutes: 10, usd: 1 },
+  architect: { turns: 20, minutes: 8, usd: 0.5 },
+  designer: { turns: 20, minutes: 8, usd: 0.5 },
+  security: { turns: 20, minutes: 8, usd: 0.5 },
 };
-/** The Business Analyst has no repository access (PRD §4.5.1): it writes its one file and reads nothing of the code. */
 const TOOLS: Record<Role, string> = {
-  planner: "Read,Glob,Grep,Write,Edit", builder: "Read,Glob,Grep,Write,Edit", qa: "Read,Glob,Grep", analyst: "Write",
-  architect: "Read,Glob,Grep,Write", designer: "Read,Glob,Grep,Write", testAutomation: "Read,Glob,Grep,Write", security: "Read,Glob,Grep",
+  planner: "Read,Glob,Grep,Write,Edit", builder: "Read,Glob,Grep,Write,Edit", qa: "Read,Glob,Grep",
+  architect: "Read,Glob,Grep,Write", designer: "Read,Glob,Grep,Write", security: "Read,Glob,Grep",
 };
 
 /** Effort cascade (PRD §7 "Retry (cascade)"): the first attempt at medium, every retry of the role at high. */
@@ -68,8 +69,11 @@ export function effortFor(_actor: Agent, attempt: number): "medium" | "high" {
 }
 
 const QUESTION = {
-  type: "object", additionalProperties: false, required: ["text", "options", "blocking"],
-  properties: { text: { type: "string" }, options: { type: "array", items: { type: "string" }, minItems: 2, maxItems: 4 }, blocking: { type: "boolean" } },
+  type: "object", additionalProperties: false, required: ["text", "options", "blocking", "changesScope"],
+  properties: {
+    text: { type: "string" }, options: { type: "array", items: { type: "string" }, minItems: 2, maxItems: 4 }, blocking: { type: "boolean" },
+    changesScope: { type: "boolean" }, suggested: { type: "integer", minimum: 0, maximum: 3 }, suggestedWhy: { type: "string" },
+  },
 };
 const WORK_SCHEMA = {
   type: "object", additionalProperties: false, required: ["summary"],
@@ -100,17 +104,20 @@ export function parseSecurity(x: unknown): SecurityFinding[] | null {
   return out;
 }
 
+/** The terminal's model (PRD 0.89, pesanan A1): the shared AGENT_MODEL, as the web worker; `--model` names another. */
+export const cliModel = (opt: { model?: string }): string => opt.model || AGENT_MODEL;
+
 export interface ClaudeOptions {
   runner: Runner;
   /** One model for every role first (PRD §10 point 3); an alias such as "sonnet" or a full name. */
   model: string;
   /** `claude --version`, recorded with the model on every run (TR-12). */
   version: string;
-  paths?: { builderPaths: string[]; lockedPaths: string[] };
+  paths?: { builderPaths: string[]; lockedPaths: string[]; sharedPaths?: string[] };
   /** No turn or time limit on a call either: no `--max-turns`, no kill timer. Not used by the terminal since PRD 0.49. */
   noLimits?: boolean;
-  /** Raised turn and time limits for every call (`raisedLimits`): each role keeps the higher of its own and these. */
-  limits?: { turns?: number; minutes?: number };
+  /** Raised turn, time and dollar limits for every call (`raisedLimits`): each role keeps the higher of its own and these. */
+  limits?: { turns?: number; minutes?: number; usd?: number };
   /**
    * Each thing an agent does, as it does it (`--live`: the owner watches the agents work, 18 Dec 2026). When set, the call
    * streams (`--output-format stream-json --verbose`) and every tool use, result or message becomes one block through
@@ -123,10 +130,11 @@ export interface ClaudeOptions {
 /**
  * The terminal's `--max-turns` / `--max-minutes` (PRD 0.49, decision 20 row): an explicit, whole, positive number that can
  * only raise a role's limit in LIMITS, never lower it or switch it off. Anything else is refused.
+ * `--max-step-usd` does the same for a call's dollar limit (owner, 21 Dec 2026: a large request parked on the Designer's $0.50).
  */
-export function raisedLimits(opt: Record<string, string | undefined>): { turns?: number; minutes?: number } {
-  const out: { turns?: number; minutes?: number } = {};
-  for (const [flag, key] of [["max-turns", "turns"], ["max-minutes", "minutes"]] as const) {
+export function raisedLimits(opt: Record<string, string | undefined>): { turns?: number; minutes?: number; usd?: number } {
+  const out: { turns?: number; minutes?: number; usd?: number } = {};
+  for (const [flag, key] of [["max-turns", "turns"], ["max-minutes", "minutes"], ["max-step-usd", "usd"]] as const) {
     const v = opt[flag];
     if (v === undefined) continue;
     const n = Number(v);
@@ -238,14 +246,19 @@ function asQuestion(x: unknown): Question | undefined {
   const q = x as Record<string, unknown>;
   const options = Array.isArray(q.options) ? q.options.filter((o): o is string => typeof o === "string") : [];
   if (typeof q.text !== "string" || options.length < 2) return undefined;
-  return { text: q.text, options, blocking: q.blocking !== false };
+  // A suggestion is kept only as asked (pesanan C2); `askQuestion` checks it again and drops it on a scope question.
+  const changesScope = q.changesScope !== false;
+  // The index names an option as the agent sent them: only when none was dropped, so it cannot move to another one.
+  const whole = Array.isArray(q.options) && options.length === q.options.length;
+  const hint = !changesScope && whole && typeof q.suggested === "number" && typeof q.suggestedWhy === "string" ? { suggested: q.suggested, suggestedWhy: q.suggestedWhy } : {};
+  return { text: q.text, options, blocking: q.blocking !== false, changesScope, ...hint };
 }
 
 export function claudeAgents(o: ClaudeOptions): Agents {
   const paths = o.paths ?? { builderPaths: ["src/", "test/"], lockedPaths: ["test/acceptance/"] };
   async function call(role: Role, i: AgentInput, schema: object): Promise<Called> {
     const own = LIMITS[role], effort = effortFor(ACTOR[role], i.attempt);
-    const l = { ...own, turns: Math.max(own.turns, o.limits?.turns ?? 0), minutes: Math.max(own.minutes, o.limits?.minutes ?? 0) };
+    const l = { ...own, turns: Math.max(own.turns, o.limits?.turns ?? 0), minutes: Math.max(own.minutes, o.limits?.minutes ?? 0), usd: Math.max(own.usd, o.limits?.usd ?? 0) };
     // The diff goes in a file the agent reads, never in the command line: Windows refuses one over 32,767 characters,
     // and a diff alone can pass that. Removed after the call, before the gate looks at what the agent changed.
     const diffFile = i.diff !== undefined ? path.join(i.dir, i.runDir, DIFF_FILE) : null;
@@ -254,30 +267,35 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     const shotDir = i.screens?.length ? path.join(i.dir, i.runDir, SCREENS_DIR) : null;
     const shots = shotDir ? i.screens!.map((f) => `${i.runDir}${SCREENS_DIR}/${path.basename(f)}`) : [];
     if (shotDir) { mkdirSync(shotDir, { recursive: true }); for (const f of i.screens!) copyFileSync(f, path.join(shotDir, path.basename(f))); }
+    const rules = placeSlopRules(role, i.dir, i.runDir);
     const args = [
-      "-p", taskPrompt(role, i, paths, !!diffFile, shots),
+      "-p", taskPrompt(role, i, paths, !!diffFile, shots, rules),
       "--append-system-prompt", SYSTEM[role],
-      ...(o.onActivity ? ["--output-format", "stream-json", "--verbose"] : ["--output-format", "json"]), "--json-schema", JSON.stringify(schema),
+      ...(o.onActivity || i.onActivity ? ["--output-format", "stream-json", "--verbose"] : ["--output-format", "json"]), "--json-schema", JSON.stringify(schema),
       "--model", o.model, "--effort", effort,
-      ...(o.noLimits ? [] : ["--max-turns", String(l.turns)]),
+      ...(o.noLimits ? [] : ["--max-turns", String(l.turns), "--max-budget-usd", String(l.usd)]),
       "--tools", TOOLS[role], "--allowedTools", TOOLS[role],
       "--permission-mode", "dontAsk", "--permission-prompts", "none",
       "--restricted", "--safe-mode", "--strict-mcp-config", "--no-session-persistence",
     ];
     let r: Ran;
     try {
-      const watch = o.onActivity;
+      // The terminal's own listener (--live) and the engine's for this call (the web's "See the work"): either or both.
+      const watch = o.onActivity || i.onActivity ? (actor: Agent, line: string) => { o.onActivity?.(actor, line); i.onActivity?.(line); } : undefined;
       const see = watch ? agentWatcher(i.dir) : null;
       r = await o.runner(args, i.dir, o.noLimits ? 0 : l.minutes * 60_000, watch && see ? (line) => { for (const a of see(line)) watch(ACTOR[role], a); } : undefined);
     } finally {
       if (diffFile) rmSync(diffFile, { force: true });
       if (shotDir) rmSync(shotDir, { recursive: true, force: true });
+      if (rules.length) removeSlopRules(i.dir, i.runDir);
     }
     const j = parseOut(r);
+    // The CLI ended the call at its dollar limit: not an answer to judge, the step stops with what it cost.
+    if (!o.noLimits && j?.subtype === "error_max_budget_usd") throw new StepCostLimit({ cost: num(j.total_cost_usd), ms: num(j.duration_ms) || r.ms }, l.usd);
     const message = typeof j?.result === "string" && j.result ? j.result : r.out.trim().slice(-500) || `exit ${r.exit}`;
     return { ok: r.exit === 0 && !!j && j.is_error !== true, cost: num(j?.total_cost_usd), ms: num(j?.duration_ms) || r.ms, structured: j?.structured_output, message, effort };
   }
-  async function work(role: "planner" | "builder" | "analyst" | "architect" | "designer" | "testAutomation", i: AgentInput) {
+  async function work(role: "planner" | "builder" | "architect" | "designer", i: AgentInput) {
     const c = await call(role, i, WORK_SCHEMA);
     if (!c.ok || !c.structured || typeof c.structured !== "object") throw new Error(`${ACTOR[role]} run ended without an answer: ${c.message}`);
     const s = c.structured as Record<string, unknown>;
@@ -287,21 +305,19 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, ...(question ? { question } : {}), ...(role === "planner" ? { defaults } : {}), ...(role === "builder" ? { departures } : {}) };
   }
   const label = (role: Role) => `${o.model} via Claude Code ${o.version}, ${TOOLS[role]}`;
-  const step = (role: "analyst" | "architect" | "designer" | "testAutomation") => async (i: AgentInput): Promise<WorkOut> => {
+  const step = (role: "architect" | "designer") => async (i: AgentInput): Promise<WorkOut> => {
     const w = await work(role, i);
     return { meter: w.meter, effort: w.effort, ...(w.question ? { question: w.question } : {}) };
   };
   return {
     models: {
-      Planner: label("planner"), Builder: label("builder"), QA: label("qa"), BusinessAnalyst: label("analyst"), Architect: label("architect"),
-      Designer: label("designer"), TestAutomation: label("testAutomation"), Security: label("security"),
+      Planner: label("planner"), Builder: label("builder"), QA: label("qa"), Architect: label("architect"),
+      Designer: label("designer"), Security: label("security"),
     },
     planner: (i) => work("planner", i),
     builder: (i) => work("builder", i),
-    businessAnalyst: step("analyst"),
     architect: step("architect"),
     designer: step("designer"),
-    testAutomation: step("testAutomation"),
     async security(i): Promise<SecurityOut> {
       const c = await call("security", i, SECURITY_SCHEMA);
       const findings = c.ok ? parseSecurity(c.structured) : null;

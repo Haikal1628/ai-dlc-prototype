@@ -1,3 +1,4 @@
+import { renameSync } from "node:fs";
 /** Child processes for the engine: a scrubbed environment (no tokens, no keys, PRD §9) and a hard time limit. */
 
 /** Only what a compiler, git and a test runner need to start. Every token, key and cloud credential stays out. */
@@ -37,4 +38,18 @@ async function readLines(stream: ReadableStream<Uint8Array>, onLine: (line: stri
   all += tail;
   if (rest + tail) emit(rest + tail);
   return all;
+}
+
+/**
+ * `rename` that rides out Windows holding the target for a moment (an indexer or antivirus reading it: EPERM, EBUSY,
+ * EACCES), up to about 2 s; any other error, or one that lasts, is thrown.
+ */
+export function replaceFile(tmp: string, file: string): void {
+  for (let i = 0; ; i++) {
+    try { renameSync(tmp, file); return; } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (i >= 20 || (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES")) throw e;
+      Bun.sleepSync(100);
+    }
+  }
 }

@@ -1,4 +1,5 @@
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
+import { shortPlan, type PlanField } from "@starterkit/shared/aidlc/plan-summary";
 import { steps, type Actor, type RunState, type StepKey, type StepState } from "@starterkit/shared/aidlc/run";
 import { personName } from "./run-page";
 
@@ -7,8 +8,10 @@ import { personName } from "./run-page";
  * line per event. Pure: the screen only draws what this returns. Every value comes from the log or the run; a step with
  * no event of its own says nothing (no made-up outcome, person, time or cost).
  */
-export type FlowKey = "request" | "triage" | "plan" | "planApproval" | "build" | "checks" | "qa" | "finalApproval" | "added";
+export type FlowKey = "request" | "triage" | "plan" | "planApproval" | "build" | "checks" | "qa" | "finalApproval" | "added" | "testServer" | "releaseApproval" | "live";
 export const FLOW_KEYS: readonly FlowKey[] = ["request", "triage", "plan", "planApproval", "build", "checks", "qa", "finalApproval", "added"];
+/** After "Added to the app", only for a run that went into the deploy (kontrak G3 section 1; PRD 8.6 step 3). */
+export const DEPLOY_FLOW_KEYS: readonly FlowKey[] = ["testServer", "releaseApproval", "live"];
 
 export type Tone = "neutral" | "ok" | "warn" | "bad";
 export type DecisionResult = "approved" | "changes" | "rejected";
@@ -20,7 +23,8 @@ export type Outcome =
   | { code: "files"; n: number; tone: Tone }
   | { code: "checks"; passed: boolean; tone: Tone }
   | { code: "verdict"; verdict: string; tone: Tone }
-  | { code: "added"; tone: Tone };
+  | { code: "added"; tone: Tone }
+  | { code: "live" | "rolledBack"; tone: Tone };
 export type Who =
   | { kind: "person"; name: string | null; role: Actor }
   | { kind: "agent"; actor: Actor }
@@ -47,6 +51,10 @@ function ownStep(e: RunEvent): FlowKey | null {
   if (t === "Waiting for G1" || t.startsWith("G1")) return "planApproval";
   if (t.startsWith("Verified PR") || t.startsWith("G2")) return "finalApproval";
   if (t === "Merged") return "added";
+  // The deploy (kontrak G3). A test server stopped after a cancelled release stays with the release approval that asked it.
+  if (t === "Deploy readiness checked" || t === "Test server healthy" || t === "Test server not healthy" || t === "Test server did not start") return "testServer";
+  if (t === "Waiting for G3" || t.startsWith("G3 ")) return "releaseApproval";
+  if (/^(Production (not )?healthy|Live|Rolling back|Roll back asked|Rolled back|Rollback failed|Release failed)$/.test(t)) return "live";
   if (t === "Step started") return e.text.startsWith("QA") ? "qa" : e.text.startsWith("Builder") ? "build" : null;
   switch (e.actor) {
     case "Planner": case "BusinessAnalyst": case "Architect": case "Designer": case "TestAutomation": return "plan";
@@ -72,6 +80,9 @@ const whoOf = (e: RunEvent, names: Names): Who =>
     : SYSTEM.has(e.actor) ? { kind: "system" } : { kind: "agent", actor: e.actor };
 
 export function decisionOf(title: string): DecisionResult | null {
+  // The release approval: released is an approval, cancelled a rejection; a hold decides nothing yet.
+  if (title === "G3 released") return "approved";
+  if (title === "G3 cancelled") return "rejected";
   if (!/^(G1|G2)\b/.test(title)) return null;
   if (/approved$/.test(title)) return "approved";
   if (/rejected$/.test(title)) return "rejected";
@@ -95,7 +106,7 @@ function outcomeOf(key: FlowKey, evs: readonly RunEvent[], run: RunState): Outco
       const usd = evs.reduce((s, e) => s + (e.cost ?? 0), 0);
       return usd > 0 ? { code: "cost", usd, tone: "neutral" } : null;
     }
-    case "planApproval": case "finalApproval": {
+    case "planApproval": case "finalApproval": case "releaseApproval": {
       const result = last((e) => decisionOf(e.title));
       return result ? { code: "decision", result, tone: DECISION_TONE[result] } : null;
     }
@@ -112,6 +123,14 @@ function outcomeOf(key: FlowKey, evs: readonly RunEvent[], run: RunState): Outco
       return verdict ? { code: "verdict", verdict, tone: verdict === "PASS" ? "ok" : verdict === "FAIL" ? "bad" : "warn" } : null;
     }
     case "added": return evs.some((e) => e.title === "Merged") ? { code: "added", tone: "ok" } : null;
+    case "testServer": {
+      const passed = last((e) => (e.title === "Test server healthy" ? true : e.title === "Test server not healthy" || e.title === "Test server did not start" ? false : null));
+      return passed == null ? null : { code: "checks", passed, tone: passed ? "ok" : "bad" };
+    }
+    case "live": {
+      const code = last((e) => (e.title === "Rolled back" ? "rolledBack" as const : e.title === "Live" ? "live" as const : null));
+      return code ? { code, tone: code === "live" ? "ok" : "bad" } : null;
+    }
   }
 }
 
@@ -123,40 +142,46 @@ function principal(evs: readonly RunEvent[], key: FlowKey): RunEvent | null {
     ?? from((e) => ownStep(e) === key && e.kind !== "command") ?? evs.at(-1) ?? null;
 }
 
-/** The shared stepper's ten steps onto the nine lay ones: Verified PR folds into Final approval. */
-function statesOf(run: RunState): Record<FlowKey, StepState> {
+/**
+ * The shared stepper's ten steps onto the nine lay ones: Verified PR folds into Final approval. The three deploy steps
+ * are there only when the shared stepper has them (a run that went into the deploy).
+ */
+function statesOf(run: RunState): Partial<Record<FlowKey, StepState>> {
   const s = Object.fromEntries(steps(run).map((x) => [x.key, x.state])) as Record<StepKey, StepState>;
   const verified = s.verified, g2 = s.g2;
   return {
     request: s.request, triage: s.triage, plan: s.planning, planApproval: s.g1, build: s.building, checks: s.ci, qa: s.qa,
     finalApproval: verified === "current" || verified === "stopped" ? verified : g2, added: s.merge,
+    ...(s.staging ? { testServer: s.staging, releaseApproval: s.g3, live: s.live } : {}),
   };
 }
 
 /** Who works a step when it has no event yet: the shared stepper's actor for it. */
 const STEP_ACTOR: Record<FlowKey, Actor> = {
   request: "Owner", triage: "Orchestrator", plan: "Planner", planApproval: "Owner", build: "Builder", checks: "CI", qa: "QA",
-  finalApproval: "Approver", added: "Orchestrator",
+  finalApproval: "Approver", added: "Orchestrator", testServer: "Orchestrator", releaseApproval: "Owner", live: "Orchestrator",
 };
 const roleOnly = (actor: Actor): Who => PEOPLE.has(actor) ? { kind: "person", name: null, role: actor } : SYSTEM.has(actor) ? { kind: "system" } : { kind: "agent", actor };
 
 /**
- * The nine rows. A step's time runs from the end of the step before (its last event) to its own last event, since an
+ * The nine rows, twelve for a run that went into the deploy. A step's time runs from the end of the step before (its last event) to its own last event, since an
  * agent logs only its result; the current step's runs to now. The first step starts at its own first event.
  */
 export function flowRows(run: RunState, log: readonly RunEvent[], names: Names, now: number): FlowRow[] {
   const states = statesOf(run);
-  const all = placed(log);
+  const keys = states.testServer ? [...FLOW_KEYS, ...DEPLOY_FLOW_KEYS] : FLOW_KEYS;
+  // Without the deploy rows nothing can sit on one: an event that names a deploy step stays with "Added to the app".
+  const all = placed(log).map((x) => (keys.includes(x.step) ? x : { ...x, step: "added" as FlowKey }));
   const evsOf = (k: FlowKey) => all.filter((x) => x.step === k).map((x) => x.e);
-  const byKey = new Map(FLOW_KEYS.map((k) => [k, evsOf(k)] as const));
+  const byKey = new Map(keys.map((k) => [k, evsOf(k)] as const));
   // The end of the last step before `i` that has an event: where step `i` starts.
   const endBefore = (i: number): number | null => {
-    for (let j = i - 1; j >= 0; j--) { const e = byKey.get(FLOW_KEYS[j]!)!; if (e.length) return e.at(-1)!.at; }
+    for (let j = i - 1; j >= 0; j--) { const e = byKey.get(keys[j]!)!; if (e.length) return e.at(-1)!.at; }
     return null;
   };
-  return FLOW_KEYS.map((key, i) => {
+  return keys.map((key, i) => {
     const evs = byKey.get(key)!;
-    const state = states[key];
+    const state = states[key]!;
     const startAt = endBefore(i) ?? evs[0]?.at ?? null;
     if (evs.length === 0) {
       return state === "current"
@@ -175,8 +200,8 @@ export function flowRows(run: RunState, log: readonly RunEvent[], names: Names, 
   });
 }
 
-const ENDED = new Set<RunState["stage"]>(["merged", "rejected", "killed"]);
-/** The run is over: merged, rejected or stopped. */
+const ENDED = new Set<RunState["stage"]>(["merged", "rejected", "killed", "live", "rolledBack"]);
+/** The run is over: merged (a project without deploy, or a cancelled release), live, rolled back, rejected or stopped. */
 export const runEnded = (stage: RunState["stage"]) => ENDED.has(stage);
 export type ChecksKpi = { code: "none" | "locked" | "passed" | "failed" };
 /** `ended`: the run is over (merged, rejected, stopped): `ms` is then how long it took, request to its last event. */
@@ -208,7 +233,8 @@ export interface ActivityEntry {
   system: boolean;
 }
 /** What means something to a person (design, 18 Dec 2026): besides a person's or an agent's own event, these system words. */
-const FOR_PEOPLE = /^(Triage:|CI green|CI failed|QA verdict|Run parked|Merged$|Over the cost cap)/;
+/** The deploy's own outcomes too (kontrak G3): whether the test server is healthy, the release live, taken back or failed. */
+const FOR_PEOPLE = /^(Triage:|CI green|CI failed|QA verdict|Run parked|Merged$|Over the cost cap|Test server (healthy|not healthy|did not start)$|Production not healthy$|Live$|Rolled back$|Release cancelled$|Rollback failed$|Release failed$)/;
 const isSystemStep = (e: RunEvent) => SYSTEM.has(e.actor) && !FOR_PEOPLE.test(e.title);
 function docsOf(title: string): DocKey[] {
   const d: DocKey[] = [];
@@ -239,4 +265,24 @@ export function activityEntries(log: readonly RunEvent[], names: Names): { demo:
     });
   }
   return { demo: log.some(isDemo), rows };
+}
+
+/**
+ * The early clash warning for the G1 card (kontrak-agent-0.79 section 4): the one logged right after the plan now asked,
+ * so a new plan after a change is never shown an older plan's warning.
+ */
+export function clashesOf(log: readonly RunEvent[]): NonNullable<RunEvent["clash"]> {
+  const last = log.findLast((x) => x.clash || x.actor === "Planner");
+  return last?.clash ?? [];
+}
+
+/**
+ * The kinds of work on the Software Engineer's desk (pesanan C3). The sign shows while it builds, before its build event
+ * exists, so the plan's short form comes first (known before it starts, and new after a replan); else its last build
+ * event's, from the files it changed; else none (review C3).
+ */
+export function builderFields(run: RunState): PlanField[] {
+  const planned = shortPlan(run.planSummary, run.baselineVersion)?.fields;
+  if (planned?.length) return planned;
+  return run.log.findLast((e) => e.actor === "Builder" && e.fields?.length)?.fields ?? [];
 }

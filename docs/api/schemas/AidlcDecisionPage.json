@@ -39,6 +39,7 @@
             "enum": [
               "g1",
               "g2",
+              "g3",
               "answer",
               "parked"
             ]
@@ -150,6 +151,11 @@
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
         },
+        "g3": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
         "answer": {
           "type": "integer",
           "minimum": -9007199254740991,
@@ -167,6 +173,7 @@
         "waitingForOthers",
         "g1",
         "g2",
+        "g3",
         "answer",
         "parked"
       ],

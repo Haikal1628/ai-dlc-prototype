@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Status | Draft untuk didiskusikan tim. Resmi setelah keputusan di [bagian 14](#14-keputusan-terbuka) diambil. |
-| Versi | 1.20, 21 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: nama peran dunia nyata (keputusan 19), SLA 24 jam lalu 24 jam, rubrik triage dua lapis, dua bahasa, PRD diselaraskan dengan keputusan 15, interface siap produksi dengan API dan database (keputusan 15), usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis; 0.13: mode jaring berbentuk kantor bermeja yang melebar ke samping, keputusan 22; 0.14: satu persetujuan G2 (keputusan 23), batas biaya $1 per run dan $10 per hari (keputusan 20); 0.15: mode jaring final tanpa Orchestrator tampil (keputusan 22), agent per bidang (keputusan 13), pengerjaan mesin agent oleh Haikal; batas harian sebagai status, keputusan 20; tanpa badge di atas judul; kartu keputusan berbahasa awam dan disederhanakan, rekomendasi AI keputusan 24; 0.16: keputusan 13 direvisi dari hasil uji menjadi satu Software Engineer dengan aturan per bidang, bentrok saat merge memarkir run, kontrak data kartu keputusan bagian 12.13; 0.17: satu Software Engineer dengan agent tambahan sesuai kebutuhan (keputusan 13), sinkron ke `main` terbaru sebelum merge (bagian 7), target lulus PoC dan Superadmin sebagai keputusan yang harus diambil sebelum serah terima, dokumen serah terima mesin agent; 0.18: Kantor 3D dibangun, paling akhir dalam urutan interface (keputusan 8); 0.19: aset 3D dibuat sendiri, gaya low-poly dengan kegiatan karakter tetap rinci; 0.20: putar ulang run dibangun, agent ditandai perannya saja tanpa penanda AI; 0.21: 3D hanya dibuka lewat tombol "Lihat 3D"; 0.22: bar atas satu baris; 0.23: Beranda dua kolom; 0.24: halaman masuk New Order; 0.25: Request baru sebagai modal dua langkah dengan lampiran dokumen; 0.26: tata letak live coding view dan istilah headless terminal; 0.27: delapan peran agent bernama jabatan industri, lima di antaranya bersyarat (keputusan 26); 0.28: Detail run berbahasa awam di seluruh halaman, gaya live coding view, tanpa gradasi warna di seluruh aplikasi (keputusan 27); 0.29: tindak lanjut temuan Security Engineer, tampilan live coding view Security Engineer dan QA Engineer; 0.30: susunan panel Bantuan; 0.31: lima menu dengan Decisions dan Requests, grup Admin empat menu (keputusan 11 direvisi); 0.32: area admin berbahasa awam, lencana Practice; 0.33: Kantor 3D di sudut lantai gedung dengan delapan agent, pola serah terima, bubble kutipan artefak, dan kegiatan santai; keputusan 28 sampai 30; 0.34: mode jaring dengan delapan peran, klik meja membuka panel kanan; 0.35: tiga peran orang per project, keputusan 31; 0.36: cara kerja delapan agent dan kontrak log kejadian, bagian 4.5; 0.37: halaman Projects dan Project, tab Requests; 0.38: tab File dan bukti di Detail run; 0.39: tampilan kosong, loading dan gangguan, huruf, tanpa liquid glass, keputusan 32; 0.40: Audit tab Run decisions, gaya minimalis modern untuk seluruh aplikasi, keputusan 33; 0.41: Insights tab Spending; 0.42: Settings tab AI helpers; 0.43: peran orang Admin, Product Owner, Member (keputusan 31 direvisi), People and access; 0.44: Ground rules dan Results gaya keputusan 33; 0.45: App activity, live coding view dengan Working now, serah terima, terminal besar, kurasi, UI/UX dan tab Sketch; 0.46: detail Kantor 3D, isi layar dari data run, hover dan kartu agent, dashboard dinding yang bisa diklik, konsol rak, jam, pilihan Quality; 0.47: isi kode di layar Software Engineer ditunda sampai agent Haikal selesai, dikerjakan tim web; 0.48: animasi tombol tema matahari dan bintang; 0.49: batas biaya mode terminal engine, solo developer hanya proyek pribadi; 0.50: PoC end to end, deploy, G3, dan rollback masuk cakupan; 0.51: solo developer boleh di proyek mana pun, tetap ditandai; 0.52: tampilan G3, live, dan rollback; 0.53: three.js disetujui untuk Kantor 3D; 0.54: animasi logo sidebar; 0.55: bar atas dikurasi; 0.56: Help v2; 0.57: lebih sedikit teks; 0.58: bubble chat 3D diketik; 0.59: isi kode nyata di See the work; 0.60: kurasi See the work diselaraskan, tanpa penggeser dan pengatur kecepatan; 0.61: isi dokumen agent analis di See the work; 0.62: teks temuan Security di See the work; 0.63: UI/UX Designer dan QA Automation Engineer bergiliran; 0.64: batas biaya per run hanya peringatan, run tidak dihentikan; 0.65: mockup 3D v2 dan dispenser yang bisa diklik; 0.66: See the work v2, jalur peran berikon bergerak dan terminal lembut; 0.67: halaman masuk tanpa Google dan Apple, akun dibuat Admin; 0.68: editor dan terminal satu panel gelap bergaya VS Code dengan teks neon; 0.69: jalur peran menggantikan stepper tahap di See the work; 0.70: angka menghitung naik dan kartu masuk berurutan saat data pertama tampil, bagian 12.8; 0.71: logo v2 kotak N monokrom, keputusan 33 butir 7; 0.72: rencana pembangunan G3 dengan kontrak bersama lebih dulu, bagian 8.6; 0.73: kontrak G3 disetujui, `docs/aidlc/kontrak-g3.md`; 0.74: project baru dari halaman Projects, kosong, folder, atau GitHub; 0.75: folder lokal disalin, pengaturan awal sebagai commit lokal; 0.76: Detail run v2, tombol kembali, Flow dan Activity ringkas dan bergerak; 0.77: ikon sidebar dua nada yang bergerak; 0.78: pemisahan tugas dihapus, pengirim memutuskan request-nya sendiri; 0.79: perubahan engine untuk Haikal, sinkron sebelum merge dan Area; 0.80: bagan alur pemakaian per peran; 0.81: paralel dalam satu project, server test per run, engine di GitHub organization; 0.82: self-hosted runner di mesin tim; 0.83: Home v4 dengan angka besar dan grafik titik run, sidebar kartu mengambang tanpa bar atas; 0.84: kill switch satu baris di sidebar; 0.85: Parts, pembagian aplikasi dari cerita PO; 0.86: desain Figma, design system dan layar, app baru desain dulu dan app lama solusi dulu; 0.87: token Figma per organisasi lewat integrations, pertanyaan Keep in Figma tetap; 0.88: model dan biaya Parts dan Figma, Opus 5.5 dari uji banding; 0.89: agent engine memakai Opus 5.5; 0.90: View in 3D langsung membuka Kantor 3D di layar penuh; 0.91: kill switch ditekan lalu digeser; 0.92: draf request baru disimpan sampai benar-benar dibuang; 0.93: jalan pintas Kantor 3D di sidebar; 0.94: tiga peran dibangun sekarang, batas lampiran, alur Figma ditunda; 0.95: tab Files dan baris Room left kembali di Detail run v2; 0.96: FR-UI-03, FR-UI-27, FR-UI-32 dan teknologi Kantor 3D diselaraskan dengan keputusan yang sudah ada; 0.97: jaring kecil di Beranda dihapus; 0.98: angka PoC yang [TBD] ditetapkan dari riset; 0.99: frontend dan backend digabung di satu agent; 1.00: sempat dinamai Software Engineer; 1.01: tidak ada agent tambahan, agent itu juga mengerjakan database dan DevOps, tepat 8 agent; 1.02: namanya tetap Software Engineer, singkatan SE (Alvien, 19 Des 2026: "namanya jangan full stack tetap software engineer aja"); 1.03: mode jaring v3 (8 lingkaran agent dengan ikon) dan Full view di Kantor 3D; 1.04: ikon agent tebal dan timbul, lingkaran tetap datar; 1.05: teks ringkas, istilah teknis diganti kata biasa, mode terang mengikuti referensi; 1.06: enam agent (Business Analyst digabung ke System Analyst, QA Automation Engineer dihapus), navigasi Kantor 3D bersih; 1.07: pojok hiburan di Kantor 3D dan aturan kegiatan agent yang menganggur, mode jaring enam lingkaran; 1.08: run paralel per part di dalam satu project; 1.09: alur persetujuan dan nama agent diselaraskan di seluruh PRD; 1.10: alur final, G2 "Try it, then approve", tanpa pilihan paralel untuk PO, request seluruh aplikasi mendapat giliran berikutnya, Change part; 1.11: tombol ganti bahasa EN/ID di kaki sidebar; 1.12: loader logo, transisi awan, intro drone ke Menara Bank Mega, kantor di lantai 14, lift, satpam, pantry, drag agent ke kegiatan; 1.13: susunan Detail run lama ditandai riwayat; 1.14: ikon sidebar seragam bergaris tipis; 1.15: Home dirapikan, Stop AI memilih project di dialog; 1.16: halaman run dirapikan, susunan seragam di semua menu; 1.17: bagian atas See the work dipadatkan; 1.18: dua izin Member diatur Product Owner; 1.19: angka Results jujur; 1.20: batas harian per project) |
+| Versi | 1.24, 22 Desember 2026 (0.2: struktur satu aplikasi dua area, peta halaman lengkap; 0.3: spesifikasi Kantor 3D dan live coding view; 0.4: prinsip transparansi; 0.5: mode jaring sebagai visual utama, Kantor 3D ditunda; 0.6: rencana uji rancangan tahap A; 0.7: arah visual, karakter, dan kamera Kantor 3D; 0.8: pandangan atas, periksa meja, agent menganggur; 0.8.1: aturan agent menganggur disederhanakan; 0.9: storyboard lengkap dengan kamera, sinematik lewat klik Owner; 0.9.1: keputusan akun agent; 0.10: tanpa label melayang, Owner duduk lebih dulu, POV monitor, QA menyerahkan laporan FAIL; Planner bergantian duduk dan berkeliling; 0.11: perangkat hanya desktop; 0.12: nama peran dunia nyata (keputusan 19), SLA 24 jam lalu 24 jam, rubrik triage dua lapis, dua bahasa, PRD diselaraskan dengan keputusan 15, interface siap produksi dengan API dan database (keputusan 15), usulan E4 GitHub Actions (bagian 8.4), run paralel antar project, temuan E3 pada pertanyaan dan tes terkunci, project multi-anggota, aturan keputusan multi-orang, area kerja tiga halaman, Beranda lengkap, empat tab, transparansi berlapis; 0.13: mode jaring berbentuk kantor bermeja yang melebar ke samping, keputusan 22; 0.14: satu persetujuan G2 (keputusan 23), batas biaya $1 per run dan $10 per hari (keputusan 20); 0.15: mode jaring final tanpa Orchestrator tampil (keputusan 22), agent per bidang (keputusan 13), pengerjaan mesin agent oleh Haikal; batas harian sebagai status, keputusan 20; tanpa badge di atas judul; kartu keputusan berbahasa awam dan disederhanakan, rekomendasi AI keputusan 24; 0.16: keputusan 13 direvisi dari hasil uji menjadi satu Software Engineer dengan aturan per bidang, bentrok saat merge memarkir run, kontrak data kartu keputusan bagian 12.13; 0.17: satu Software Engineer dengan agent tambahan sesuai kebutuhan (keputusan 13), sinkron ke `main` terbaru sebelum merge (bagian 7), target lulus PoC dan Superadmin sebagai keputusan yang harus diambil sebelum serah terima, dokumen serah terima mesin agent; 0.18: Kantor 3D dibangun, paling akhir dalam urutan interface (keputusan 8); 0.19: aset 3D dibuat sendiri, gaya low-poly dengan kegiatan karakter tetap rinci; 0.20: putar ulang run dibangun, agent ditandai perannya saja tanpa penanda AI; 0.21: 3D hanya dibuka lewat tombol "Lihat 3D"; 0.22: bar atas satu baris; 0.23: Beranda dua kolom; 0.24: halaman masuk New Order; 0.25: Request baru sebagai modal dua langkah dengan lampiran dokumen; 0.26: tata letak live coding view dan istilah headless terminal; 0.27: delapan peran agent bernama jabatan industri, lima di antaranya bersyarat (keputusan 26); 0.28: Detail run berbahasa awam di seluruh halaman, gaya live coding view, tanpa gradasi warna di seluruh aplikasi (keputusan 27); 0.29: tindak lanjut temuan Security Engineer, tampilan live coding view Security Engineer dan QA Engineer; 0.30: susunan panel Bantuan; 0.31: lima menu dengan Decisions dan Requests, grup Admin empat menu (keputusan 11 direvisi); 0.32: area admin berbahasa awam, lencana Practice; 0.33: Kantor 3D di sudut lantai gedung dengan delapan agent, pola serah terima, bubble kutipan artefak, dan kegiatan santai; keputusan 28 sampai 30; 0.34: mode jaring dengan delapan peran, klik meja membuka panel kanan; 0.35: tiga peran orang per project, keputusan 31; 0.36: cara kerja delapan agent dan kontrak log kejadian, bagian 4.5; 0.37: halaman Projects dan Project, tab Requests; 0.38: tab File dan bukti di Detail run; 0.39: tampilan kosong, loading dan gangguan, huruf, tanpa liquid glass, keputusan 32; 0.40: Audit tab Run decisions, gaya minimalis modern untuk seluruh aplikasi, keputusan 33; 0.41: Insights tab Spending; 0.42: Settings tab AI helpers; 0.43: peran orang Admin, Product Owner, Member (keputusan 31 direvisi), People and access; 0.44: Ground rules dan Results gaya keputusan 33; 0.45: App activity, live coding view dengan Working now, serah terima, terminal besar, kurasi, UI/UX dan tab Sketch; 0.46: detail Kantor 3D, isi layar dari data run, hover dan kartu agent, dashboard dinding yang bisa diklik, konsol rak, jam, pilihan Quality; 0.47: isi kode di layar Software Engineer ditunda sampai agent Haikal selesai, dikerjakan tim web; 0.48: animasi tombol tema matahari dan bintang; 0.49: batas biaya mode terminal engine, solo developer hanya proyek pribadi; 0.50: PoC end to end, deploy, G3, dan rollback masuk cakupan; 0.51: solo developer boleh di proyek mana pun, tetap ditandai; 0.52: tampilan G3, live, dan rollback; 0.53: three.js disetujui untuk Kantor 3D; 0.54: animasi logo sidebar; 0.55: bar atas dikurasi; 0.56: Help v2; 0.57: lebih sedikit teks; 0.58: bubble chat 3D diketik; 0.59: isi kode nyata di See the work; 0.60: kurasi See the work diselaraskan, tanpa penggeser dan pengatur kecepatan; 0.61: isi dokumen agent analis di See the work; 0.62: teks temuan Security di See the work; 0.63: UI/UX Designer dan QA Automation Engineer bergiliran; 0.64: batas biaya per run hanya peringatan, run tidak dihentikan; 0.65: mockup 3D v2 dan dispenser yang bisa diklik; 0.66: See the work v2, jalur peran berikon bergerak dan terminal lembut; 0.67: halaman masuk tanpa Google dan Apple, akun dibuat Admin; 0.68: editor dan terminal satu panel gelap bergaya VS Code dengan teks neon; 0.69: jalur peran menggantikan stepper tahap di See the work; 0.70: angka menghitung naik dan kartu masuk berurutan saat data pertama tampil, bagian 12.8; 0.71: logo v2 kotak N monokrom, keputusan 33 butir 7; 0.72: rencana pembangunan G3 dengan kontrak bersama lebih dulu, bagian 8.6; 0.73: kontrak G3 disetujui, `docs/aidlc/kontrak-g3.md`; 0.74: project baru dari halaman Projects, kosong, folder, atau GitHub; 0.75: folder lokal disalin, pengaturan awal sebagai commit lokal; 0.76: Detail run v2, tombol kembali, Flow dan Activity ringkas dan bergerak; 0.77: ikon sidebar dua nada yang bergerak; 0.78: pemisahan tugas dihapus, pengirim memutuskan request-nya sendiri; 0.79: perubahan engine untuk Haikal, sinkron sebelum merge dan Area; 0.80: bagan alur pemakaian per peran; 0.81: paralel dalam satu project, server test per run, engine di GitHub organization; 0.82: self-hosted runner di mesin tim; 0.83: Home v4 dengan angka besar dan grafik titik run, sidebar kartu mengambang tanpa bar atas; 0.84: kill switch satu baris di sidebar; 0.85: Parts, pembagian aplikasi dari cerita PO; 0.86: desain Figma, design system dan layar, app baru desain dulu dan app lama solusi dulu; 0.87: token Figma per organisasi lewat integrations, pertanyaan Keep in Figma tetap; 0.88: model dan biaya Parts dan Figma, Opus 5.5 dari uji banding; 0.89: agent engine memakai Opus 5.5; 0.90: View in 3D langsung membuka Kantor 3D di layar penuh; 0.91: kill switch ditekan lalu digeser; 0.92: draf request baru disimpan sampai benar-benar dibuang; 0.93: jalan pintas Kantor 3D di sidebar; 0.94: tiga peran dibangun sekarang, batas lampiran, alur Figma ditunda; 0.95: tab Files dan baris Room left kembali di Detail run v2; 0.96: FR-UI-03, FR-UI-27, FR-UI-32 dan teknologi Kantor 3D diselaraskan dengan keputusan yang sudah ada; 0.97: jaring kecil di Beranda dihapus; 0.98: angka PoC yang [TBD] ditetapkan dari riset; 0.99: frontend dan backend digabung di satu agent; 1.00: sempat dinamai Software Engineer; 1.01: tidak ada agent tambahan, agent itu juga mengerjakan database dan DevOps, tepat 8 agent; 1.02: namanya tetap Software Engineer, singkatan SE (Alvien, 19 Des 2026: "namanya jangan full stack tetap software engineer aja"); 1.03: mode jaring v3 (8 lingkaran agent dengan ikon) dan Full view di Kantor 3D; 1.04: ikon agent tebal dan timbul, lingkaran tetap datar; 1.05: teks ringkas, istilah teknis diganti kata biasa, mode terang mengikuti referensi; 1.06: enam agent (Business Analyst digabung ke System Analyst, QA Automation Engineer dihapus), navigasi Kantor 3D bersih; 1.07: pojok hiburan di Kantor 3D dan aturan kegiatan agent yang menganggur, mode jaring enam lingkaran; 1.08: run paralel per part di dalam satu project; 1.09: alur persetujuan dan nama agent diselaraskan di seluruh PRD; 1.10: alur final, G2 "Try it, then approve", tanpa pilihan paralel untuk PO, request seluruh aplikasi mendapat giliran berikutnya, Change part; 1.11: tombol ganti bahasa EN/ID di kaki sidebar; 1.12: loader logo, transisi awan, intro drone ke Menara Bank Mega, kantor di lantai 14, lift, satpam, pantry, drag agent ke kegiatan; 1.13: susunan Detail run lama ditandai riwayat; 1.14: ikon sidebar seragam bergaris tipis; 1.15: Home dirapikan, Stop AI memilih project di dialog; 1.16: halaman run dirapikan, susunan seragam di semua menu; 1.17: bagian atas See the work dipadatkan; 1.18: dua izin Member diatur Product Owner; 1.19: angka Results jujur; 1.20: batas harian per project; 1.21: cek kesiapan deploy sebelum G3 dan persiapan deploy lewat request biasa, kontrak G3 bagian 8 dan 9 (dicatat Haikal sebagai 0.74 di cabang G3, dinomori ulang saat digabung; 1.21 sampai 1.24 dicatat Haikal sebagai 1.13 sampai 1.16, dinomori ulang saat digabung 22 Desember); 1.22: laporan pekerjaan mesin agent dan penggabungan oleh Haikal, bagian 18; 1.23: laporan lanjutan Haikal, pesanan B1 sampai C4, tampilan G3, SEC-08, dan hasil tes, bagian 18.6; 1.24: aturan anti-slop untuk lima agent, arah desain disetujui di G1, dan temuan "Design check" dari QA, bagian 4.5.5, dan laporan dua run nyata G1 sampai G3 dengan Claude, bagian 18.7) |
 | Penyusun | Alvien (dengan bantuan Claude Code) |
 | Cakupan | PoC end to end sampai G3 dan production (sejak 0.50; semula sampai Verified PR): arsitektur, alur, keamanan, recovery, metrik, dan interface `/aidlc` |
 | Dasar | Board FigJam V4, riset "AI-DLC Fully Agentic" (Des 2026), `prototype-html/docs/DECISIONS.md`, `prototype-html/docs/ROADMAP-AI-DLC.md`, dokumen konsep final (revisi riset Des 2026) |
@@ -219,6 +219,26 @@ Web hanya membaca log kejadian (`packages/shared/src/aidlc/events.ts`). Agar web
 3. Setiap peran bersyarat diukur dibanding run tanpa peran itu: hasil yang lolos, biaya per hasil, ronde CI (keputusan 26). Peran yang tidak terbukti membantu tidak menjadi bawaan.
 4. Status dicatat di `docs/aidlc/handoff-mesin-agent.md`. Setelah selesai, tim interface menggabungkan ke web.
 
+#### 4.5.5 Aturan anti-slop
+
+Permintaan Haikal, 22 Des 2026 ("gue mau agent memakai ini ... semua agent yang memungkinkan"): agent memakai aturan dari [antislop](https://github.com/miqdadbadjuber/anti-slop) (lisensi MIT) supaya tampilan dan teks tidak generik.
+
+| Agent | Aturan yang dibaca | Yang dilakukan |
+| --- | --- | --- |
+| System Analyst | Inti | Menulis di `spec.md` siapa pemakai tiap layar, tugasnya, dan yang perlu dilihat lebih dulu. Untuk aplikasi atau halaman baru tanpa `DESIGN.md`, mengusulkan arah desain di bagian "Direction" dan menyebutnya sebagai pilihan bawaan, sehingga terlihat di G1 |
+| Solution Architect | Inti | Menyebut di `architecture-review.md` bila sebuah layar hanya template yang cocok untuk produk apa pun |
+| UI/UX Designer | Inti, UI, tampilan HP, aksesibilitas | Satu titik fokus per layar, satu ciri khas produk, dan alasan satu baris untuk tiap pilihan. Isi layar mengikuti rencana; susunannya ditentukan Designer |
+| Software Engineer | Inti, copywriting, tampilan HP, aksesibilitas, komentar kode | Membangun susunan dari `design.md`, dan menulis teks serta komentar sesuai aturan |
+| QA Engineer | Inti, UI | Satu temuan "Design check" untuk bagian yang dibangun perubahan itu, dengan nomor aturan, bukti, dan perbaikannya. Selera bukan temuan. Bila tidak terpenuhi, verdict FAIL dan dihitung sebagai rework (bagian 7). Bila temuan ini berbeda dengan `design.md`, Software Engineer mengikuti temuan dan mencatatnya |
+| Security Engineer | Tidak ada | Tidak menilai layar atau teks |
+
+- **Urutan:** request, `DESIGN.md` project, dan rencana yang disetujui di G1 berada di atas aturan ini. Yang diminta orang bukan slop, termasuk data contoh.
+- **Hanya untuk layar dan teks.** Pekerjaan backend, data, dan tes, termasuk komentar kodenya, tidak membacanya.
+- **Salinan yang dipin:** rilis 4.1.4 di `apps/engine/vendor/antislop/`, isinya dijaga checksum di tes. Agent tetap berjalan dengan `--safe-mode`; plugin di komputer orang tidak dibaca (SEC-05). File aturan ditaruh di folder run selama satu panggilan, lalu dihapus sebelum gate.
+- **Tidak dipakai:** `antislop-pixel` dan skrip kontras, karena butuh shell; folder `references/`; dan bagian yang bertanya ke orang di chat. Agent memutuskan sendiri lalu mencatatnya; hanya pertanyaan yang memblokir (bagian 5.4) yang sampai ke orang.
+- **Batas biaya per langkah belum diubah** (bagian 7). UI/UX Designer kini membaca jauh lebih banyak, jadi batas $0.50 dan 20 giliran mungkin tidak cukup. Ukur pada run nyata pertama.
+- **[EKSPERIMEN]** Baru diuji dengan agent tiruan. Pengaruhnya pada mutu desain, biaya, dan jumlah rework belum diukur dengan Claude sungguhan.
+
 ## 5. Alur kerja
 
 ### 5.1 Diagram
@@ -373,12 +393,14 @@ Cara yang dipilih: **staging lokal, production lewat perintah deploy milik proye
 
 - **Konfigurasi di proyek target**, `.aidlc/project.json` di `main` (dibaca dari `main`, seperti `soloDeveloper`, agar branch run tidak bisa mengubahnya): perintah staging, perintah production, alamat cek kesehatan masing-masing, dan perintah rollback bila proyek punya caranya sendiri. Proyek tanpa konfigurasi deploy berhenti di `merged` dengan keterangan "This project has no deploy set up", bukan gagal.
 - **Staging lokal:** sesudah merge, engine menjalankan perintah staging di mesin yang menjalankan engine, mendengarkan hanya di `127.0.0.1`, lalu memanggil alamat cek kesehatan. Gagal atau tidak menjawab dalam batas waktu: run diparkir "Staging is not healthy", production tidak disentuh.
-- **G3:** Product Owner atau Admin membuka alamat staging, membaca hasil cek, lalu memilih rilis, tahan, atau batalkan. Tidak pernah rilis otomatis. Di proyek dengan solo developer menyala (bagian 4.3), developer itu boleh memutuskan G3 sendiri.
+- **G3:** Product Owner atau Admin membuka alamat staging, membaca hasil cek, lalu memilih rilis, tahan, atau batalkan. Tidak pernah rilis otomatis. Yang memutuskan mengikuti aturan persetujuan 1.09 (bagian 4.3): pengirim request, atau Product Owner atau Admin project; pengecualian solo developer sudah dihapus di 0.78.
 - **Production:** perintah production dijalankan dengan kunci akses dari penyimpanan rahasia engine (tidak pernah dari repo, tidak pernah tampil di log; bagian 9). Sesudahnya cek kesehatan production.
 - **Rollback:** production tidak sehat sesudah rilis, atau orang menekan "Roll back" di Detail run: engine memasang commit sebelumnya (atau perintah rollback proyek), mencatat "Rolled back to <commit>", dan run berakhir `rolled-back`. Kode di `main` tidak dihapus; perbaikannya lewat request baru.
 - **Log run:** setiap langkah deploy adalah kejadian `command` (perintah, kode keluar, baris terakhir keluaran) dengan nilai rahasia disamarkan, ditambah kejadian keputusan G3.
 - **Biaya:** production memakai server dan kunci yang disediakan pemilik proyek. New Order tidak menyewa server.
 - **Belum dibangun:** canary bertahap dan staging di server sungguhan.
+- **Cek kesiapan deploy sebelum G3 (disetujui Alvien, 18 Des 2026; kontrak G3 bagian 8):** sesudah merge dan sebelum staging, engine mengecek (kode, tanpa AI) bahwa konfigurasi `deploy` valid dan setiap kunci yang disebut `deploy.production.secrets` sudah ada di penyimpanan rahasia engine (nama saja, nilainya tidak pernah dibaca keluar). Gagal: run diparkir `deployNotReady` untuk Admin dengan nama kunci yang kurang, staging tidak dinyalakan. Lolos: staging dan cek kesehatan; G3 baru muncul sesudah staging sehat, dan kartu G3 menampilkan blok "Ready to release" (pengaturan deploy, kunci deploy, test server sehat). Tujuannya: kunci yang kurang ketahuan sebelum orang menyetujui rilis, bukan sesudahnya.
+- **Persiapan deploy per proyek (disetujui Alvien, 18 Des 2026; kontrak G3 bagian 9):** dikerjakan sekali sebagai request biasa ("Set up deploy"), bukan jenis agent baru dan bukan di setiap run. Software Engineer menulis `.aidlc/project.json` bagian `deploy`, alamat cek kesehatan, dan skrip staging, production, dan rollback; QA memastikan skrip jalan dan cek kesehatan menjawab; orang memeriksanya di G2 sampai masuk `main`. `.aidlc/project.json` masuk daftar path high-risk bawaan (bukan seluruh `.aidlc/`, karena setiap run menulis berkasnya sendiri di `.aidlc/runs/`), jadi perubahan pengaturan deploy selalu lewat jalur penuh. Server atau akun hosting dan nilai kunci deploy tetap disiapkan orang, karena agent tidak pernah memegang secret. Agent tambahan DevOps Engineer (keputusan 13) boleh mengambil pekerjaan ini kelak.
 
 **Rencana pembangunan G3 (Alvien, 18 Des 2026):** agar engine (Haikal) dan web tetap searah, kontrak bersama ditetapkan lebih dulu, baru keduanya dibangun paralel.
 
@@ -386,6 +408,7 @@ Cara yang dipilih: **staging lokal, production lewat perintah deploy milik proye
    - **Kontrak disetujui Alvien (18 Des 2026): [`docs/aidlc/kontrak-g3.md`](kontrak-g3.md)**, sumber kebenaran untuk engine dan web.
    - **Ditambah di 0.81 (Alvien, 18 Des 2026):** butir 4 paralel dalam satu project (folder kerja per run, batas per project, peringatan bentrok di G1), butir 5 server test per run sebelum G2, butir 6 engine di GitHub organization.
    - **Perubahan engine sesudah 0.78 (Alvien, 18 Des 2026: "kirim dulu aja konsepnya yang berhubungan sama agent biar dikerjain sama haikal"): [`docs/aidlc/kontrak-agent-0.79.md`](kontrak-agent-0.79.md).** Tiga butir: aturan tanpa saling menunggu (0.78), sinkron sebelum merge (bagian 7, sebelum G3), dan Area (sesudah G3; bagian satu aplikasi berupa folder, agent hanya bekerja di area request-nya, kode bersama memindah run ke jalur penuh). Keputusan G3 dibaca: pengirim request, atau Product Owner atau Admin project.
+   - **Dibangun sebagai kode dan tes (18 Des 2026, kontrak bagian 10):** `deploy.ts`, tahap dan keputusan baru di `run.ts`, kata-kata web Inggris dan Indonesia, kolom Release di papan proyek. Engine menolak efek deploy sampai langkah 2 membangunnya. Deploy pertama hanya lokal: staging dan production sama-sama di `127.0.0.1`, port berbeda.
    - Tahap baru di `stages.ts`: `staging`, `g3`, `releasing`, `live`, `rolledBack` (nama mengikuti gaya kode; di bagian 12.9 ditulis `g3-waiting` dan `rolled-back`).
    - Keputusan `g3` di `run.ts` (rilis, tahan, batalkan), diputuskan pengirim request, atau Product Owner atau Admin (aturan persetujuan 1.09).
    - Kejadian log: `command` per langkah deploy (perintah, kode keluar, baris terakhir, rahasia disamarkan), `health` (alamat, status, waktu jawab), keputusan G3, "Rolled back to <commit>".
@@ -464,7 +487,7 @@ Kontrol wajib PoC:
 | SEC-02 | Tiga job terpisah (bagian 8.2) |
 | SEC-03 | API key diproksikan, atau minimal key khusus PoC dengan spend limit dan alert di Console |
 | SEC-04 | Cache dan artifact dipisah antara job agent dan job privileged |
-| SEC-05 | Konfigurasi agent hanya dari base branch. `.mcp.json`, `CLAUDE.md`, `.claude/` dari branch PR tidak dibaca. MCP dan skill dipin dari allowlist |
+| SEC-05 | Konfigurasi agent hanya dari base branch. `.mcp.json`, `CLAUDE.md`, `.claude/` dari branch PR tidak dibaca. MCP dan skill dipin dari allowlist. Aturan anti-slop (bagian 4.5.5) adalah salinan yang dipin di repo ini |
 | SEC-06 | CODEOWNERS melindungi `.github/`, manifest dependency, dan tes terkunci |
 | SEC-07 | Permission mode default atau `acceptEdits` dengan `--allowedTools` minimal. Auto mode tidak dipakai |
 | SEC-08 | Label `agent-ok` hanya oleh maintainer. Isi issue di-snapshot saat label dipasang, HTML comment disanitasi, hanya komentar dari aktor yang diizinkan dibaca |
@@ -1770,3 +1793,172 @@ Urutan pengerjaan interface (dikerjakan agent Core, rencana rinci di `docs/super
 - Detail insiden keamanan dan versi minimum sebagian dari sumber sekunder **[CEK]**.
 - Belum ada bukti kuantitatif bahwa Goal Baseline mengurangi rework, dan belum ada evaluasi empiris reviewer lintas vendor.
 - Tim menyatakan tidak ada kewajiban compliance (DECISIONS Q4). Bila repo pilot menyimpan data pribadi, konfirmasi ke tim legal atau keamanan.
+
+## 18. Laporan pekerjaan mesin agent dan penggabungan (Haikal, 21 dan 22 Desember 2026)
+
+Dicatat Haikal (dengan bantuan Claude Code). Semua pekerjaan di bawah dikerjakan di cabang lokal `feat/g3-contract`, dimulai dari `b149d01` (PRD 1.12), lalu dimasukkan ke `feat/aidlc-poc-scope` pada 22 Desember 2026. Status per butir pesanan tetap di [`handoff-mesin-agent.md`](handoff-mesin-agent.md); bagian ini merangkum apa yang dikerjakan, keputusan yang diambil saat mengerjakannya, dan apa yang belum.
+
+### 18.1 Penggabungan G3 dengan `feat/aidlc-poc-scope`
+
+- Pekerjaan G3 (deploy, G3, rollback di engine, API, dan web; bagian 8.6) digabung dengan 112 commit Alvien sampai PRD 1.12. Commit: `d6ab350` (G3), `929b489` (merge). 18 file bentrok diselesaikan satu per satu.
+- **Siapa memutuskan G3 dan rollback** mengikuti aturan 0.78 dan 1.09: pengirim request, atau Product Owner atau Admin project. Pengecualian solo developer dibuang dari kode, tes, dan `kontrak-g3.md`.
+- **Migrasi G3 dinomori ulang** dari `0041` menjadi `0045_aidlc_g3` (isi sama), karena `0041` sampai `0044` sudah dipakai kill switch, Parts, giliran run, dan kill switch organisasi.
+- **Kill switch organisasi** menunggu langkah deploy yang sedang berjalan sampai selesai, sama seperti kill switch project (kontrak G3 bagian 3): rilis atau rollback tidak diputus di tengah.
+- **Web:** kolom Release di papan project dipindah ke `project-board.tsx`; kartu "In production" dipasang di atas tab Flow, Activity, Files; Home v4 mendapat kata untuk kartu "Release approval".
+- **Flow di Detail run** mendapat tiga langkah untuk run yang masuk deploy: Test server, Release approval, Live (`fc8a3d6`). Run dari project tanpa deploy tetap sembilan langkah. Ini menutup butir "Detail run mendapat langkah Test server, Release approval, Live" di bagian 8.6 langkah 3.
+- **Belum:** tahap deploy di Kantor 3D masih dipetakan sementara (staging dan G3 ke tahap "merge", live ke "done"). Menunggu keputusan tampilan dari tim interface.
+
+### 18.2 Pesanan 19 Desember (`pesanan-haikal.md`)
+
+| Butir | Yang dibangun | Commit |
+| --- | --- | --- |
+| A1 | Model bawaan CLI mengikuti `AGENT_MODEL` (Opus 5.5); `--model` tetap menimpa | `ea7f7e3` |
+| A2 | Sisa aturan sebelum 0.78 dibuang dari teks bantuan dan komentar; `soloDeveloper` dibaca sebagai no-op dan tidak lagi menandai versi policy | `ea7f7e3` |
+| A3 | Batas waktu Software Engineer 15 menjadi 20 menit | `ea7f7e3` |
+| A4 | Batas pengaman biaya per langkah lewat `--max-budget-usd`: $3, $1, $0,50. Langkah yang menyentuhnya memarkir run dengan penyebab baru `stepCostLimit`, biaya langkah tercatat di kejadian "Step stopped at its cost limit". Batas $1 per run tetap hanya peringatan | `52d5f08` |
+| A5 | `EngineOptions.onActivity(runId, actor, line)`: aktivitas agent keluar dari engine sudah disensor (`apps/engine/src/activity.ts`: token, kunci, kata sandi di URL, email, nomor telepon, isi file yang namanya mirip rahasia). Bukan kejadian run dan tidak menaikkan `seq` | `d59ffe5` |
+| A6 | Enam agent: Business Analyst dan QA Automation Engineer tidak bisa lagi diberikan ke run baru; langkah dan kunci tes kedua dihapus; System Analyst membuka `goal-baseline.md` dengan kebutuhan bisnis berbahasa awam. Daftar agent run berisi enam agent (bagian 4.5.3 butir 2) | `7d976a3`, `c9ac75c` |
+| A7 | Antrean CLI mengikuti keputusan 14: 2 run bekerja bersamaan lintas project, antrean 5 per project (yang keenam ditolak), automatic checks satu per satu | `6df5003` |
+| A8 | Teks kejadian memakai nama tampilan (System Analyst, Software Engineer). Teks "Step started" sengaja tetap memakai id agent, karena `detail-model.ts` membacanya | `07d6a1e`, `1fd3ed3` |
+| B3 bagian 1 | Area (kontrak 0.79 butir 3): `areas` dan `sharedPaths` dibaca dari `main` dengan lima penolakan kontrak; area run ditetapkan saat run mulai dan disimpan di run serta kejadian "Request snapshot taken"; gate mengembalikan perubahan di luar area sebagai rework; kode bersama diizinkan, dicatat "Touches shared code", dan memindah run jalur ringan ke jalur penuh; prompt System Analyst dan Software Engineer memuat area; API mengirim id bagian request ke engine | `21ed6f5` |
+
+Dua hal yang diputuskan saat membangun B3 karena kontraknya tidak tegas, untuk ditinjau Alvien:
+
+1. File yang tidak masuk area mana pun dan bukan kode bersama ikut ditolak (kontrak butir 3.3 hanya mengizinkan area sendiri dan `sharedPaths`). Akibatnya sebuah area perlu memuat folder tesnya sendiri.
+2. "Counts as rework" dibaca sebagai dikembalikan ke Software Engineer dengan hitungan rework, seperti temuan Security Engineer, bukan run langsung diparkir.
+
+**Sesudah laporan ini ditulis** B1, B3 bagian 2 dan 3, B4, C1 sampai C3, serta C4 a dan b juga dibangun (bagian 18.6). **Belum dibangun:** hasil QA per kriteria selama QA bekerja (C4 c), D1, dan D2 selain SEC-08.
+
+### 18.3 Yang diselaraskan dengan PRD ini
+
+- Bagian 8.6: kalimat yang masih mengizinkan solo developer memutuskan G3 diganti dengan aturan persetujuan 1.09.
+- Bagian 4.5.3 butir 2: daftar agent run kini enam agent; run lama yang pernah diberi salah satu dari dua peran yang dihapus tetap terbaca.
+- Bagian 7: angka engine sudah sama dengan tabel (Software Engineer 40 giliran dan 20 menit, batas biaya per langkah).
+
+### 18.4 Pembuktian
+
+Semua dengan agent tiruan; tidak ada panggilan Claude sungguhan.
+
+| Yang dijalankan | Hasil (21 Des 2026) |
+| --- | --- |
+| Tes `packages/shared` | 550 lulus, 0 gagal |
+| Tes `apps/engine`, suite penuh | 235 lulus, 0 gagal (sesudah B3 bagian 1) |
+| Tes web fitur aidlc | 553 lulus, 0 gagal |
+| Tes API modul aidlc | 178 lulus, 0 gagal |
+| Typecheck dan lint | Bersih |
+| Suite API penuh, di Windows | 1143 lulus, 91 gagal, tidak satu pun di modul aidlc (reports 61, approvals 10, tes arsitektur 8, mappings 6, audit 3, lainnya 3). Kode modul-modul itu sama dengan `feat/aidlc-poc-scope`. Penyebab yang sudah jelas: tes arsitektur membaca path dengan garis miring terbalik, tes audit melewati batas waktu. Sisanya belum ditelusuri |
+
+**Uji end to end lewat aplikasi** (`bun run dev`: web, API, dan worker; project uji mode Practice dengan repo git sungguhan dan deploy lokal di `127.0.0.1`): request dikirim dari layar, worker menjalankan build, checks, dan QA, kartu Final approval disetujui, perubahan masuk `main` repo uji, test server menyala dan sehat, kartu G3 muncul, Release membuat production sehat dengan commit yang sama dan test server dimatikan, Roll back dengan alasan mengakhiri run sebagai rolled back. Dilihat di browser pada 1440 px, mode terang dan gelap.
+
+Temuan dari uji itu yang sudah diperbaiki (`8c4f82f`): kalimat sesudah rollback rilis pertama (dulu menyebut "versi sebelumnya" padahal belum ada, dan production dihentikan), dan tab Activity yang menyembunyikan hasil deploy di balik "Show system steps".
+
+### 18.5 Yang belum dicoba dan temuan terbuka
+
+- **Belum dicoba dengan Claude sungguhan:** cara A4 mengenali batas biaya (`subtype: "error_max_budget_usd"` pada jawaban CLI) belum dibuktikan dengan catatan run. ~~Prompt System Analyst yang baru (A6) dan satu run nyata dengan bawaan Opus 5.5~~ sudah dicoba, lihat bagian 18.7. Setiap batch butuh izin lebih dulu (bagian 4.5.4 butir 2).
+- **Belum dicoba lewat layar:** jalur penuh dengan persetujuan rencana, Hold dan Cancel di G3, Kantor 3D dengan run di tahap deploy.
+- **Web dev mendengarkan di semua alamat jaringan:** `next dev` membuka port 3000 di `0.0.0.0`, bukan hanya `127.0.0.1`. Bertentangan dengan `docs/working-agreement.md` bagian keamanan kerja. Belum diubah karena skripnya dipakai bersama.
+- **Tidak ada layar untuk membuat project** (bagian 12.4 "New project", sejak 0.74 baru spesifikasi). Project uji dibuat lewat skrip.
+- **Dua project contoh menunjuk repo yang tidak ada**, jadi request baru di sana tidak bisa dikerjakan worker di mesin pengembang.
+- **Teks "Who decides" di New request langkah 2** menulis "one of nobody yet (Admin)" untuk seorang Admin project: belum mengikuti aturan persetujuan 1.09.
+- **Worker belum meneruskan `onActivity`** ke stream run (bagian sambung A5 untuk sesi web).
+
+### 18.6 Laporan lanjutan (Haikal, 22 Desember 2026)
+
+Lanjutan bagian 18.1 sampai 18.5, di cabang `feat/g3-contract`. Acuannya PRD 1.12 (`b149d01`), versi terbaru di `feat/aidlc-poc-scope` saat dikerjakan.
+
+**Yang dikerjakan**
+
+| Bagian | Yang dibangun atau diperbaiki | Commit |
+| --- | --- | --- |
+| B1, B3 bagian 2 dan 3 | Sinkron ke `main` terbaru sebelum merge dengan automatic checks dan QA diulang; folder kerja per run (git worktree); satu run per part dengan antrean 5; peringatan bentrok di kartu G1 | `11a2345` |
+| B4 | Server test per run sesudah QA lulus, alamatnya di kotak "Try it" kartu persetujuan akhir | `e66cdf2` |
+| C1, C2 | Rencana singkat di kartu persetujuan rencana; jawaban yang disarankan pada pertanyaan agent | `d1b49d6`, `51996dd` |
+| C3, C4 a dan b | Label bidang kerja Software Engineer; sketsa layar UI/UX Designer (`sketch.svg`); model di setiap kejadian agent yang berbiaya | `48ef130`, `0facb54` |
+| C4 c (sebagian) | Saat verdict QA masuk, hasil tiap kriteria terbuka satu per satu. Mesin masih menulis semuanya sekaligus di akhir | `14569be` |
+| Batas biaya per langkah | `--max-step-usd` di CLI menaikkan batas biaya satu langkah agent; tidak bisa menurunkan atau mematikannya | `14569be` |
+| Kartu G3 (bagian 8.6) | Memuat yang didapat pengguna, siapa memberi persetujuan akhir beserta alasannya, dan versi yang dipasang lagi bila rilis gagal. "Put it live" satu-satunya tombol utama; Cancel menjelaskan akibatnya sebelum dikirim | `01b5a3c` |
+| Sesudah live | Kartu In production menampilkan versi sebelumnya dan perintah rilis | `01b5a3c` |
+| Sesudah rollback (bagian 8.6) | Panel "Rolled back": penyebab, versi yang dipasang lagi, keterangan bahwa perubahan masih di `main`, dan tombol "Send a fix request" yang membuka request baru yang sudah terisi. Orang tetap yang mengirimnya | `01b5a3c` |
+| Project tanpa deploy | Halaman run menjelaskan bahwa perubahan berhenti di kode aplikasi | `01b5a3c` |
+| Aturan persetujuan 1.09 | Teks G3 dan rollback, bantuan, serta prompt agent menyebut pengirim request sebagai pemutus, dengan Product Owner dan Admin sebagai cadangan | `01b5a3c`, `fad86d5` |
+| SEC-08, bagian komentar HTML | Komentar HTML tersembunyi di isi request diganti tanda yang terlihat di prompt agent, `request.md`, dan evidence bundle. Request di aplikasi tetap seperti dikirim | `fad86d5` |
+
+**Bug yang ditemukan dan diperbaiki**
+
+1. Daftar Projects menulis "stopped" untuk request yang berhasil dirilis. Sekarang "released" atau "rolled back".
+2. Rilis pertama yang gagal sebelum sampai ke production dicatat "kembali ke versi sebelumnya", padahal belum ada versi sebelumnya.
+3. Alasan yang lebih panjang dari 160 karakter terpotong tanpa tanda. Tampilannya sekarang diakhiri "…"; log run tetap menyimpan 160 karakter pertama.
+
+**Pembuktian (22 Desember 2026, dengan agent tiruan)**
+
+| Yang dijalankan | Hasil |
+| --- | --- |
+| Tes `apps/engine`, semua | 282 lulus, 0 gagal |
+| Tes `packages/shared` | 593 lulus, 0 gagal |
+| Tes API modul aidlc | 198 lulus, 0 gagal, sebelum `fad86d5`; sesudahnya tes worker diulang, 24 lulus |
+| Tes web, semua | 1246 lulus, 5 gagal di Windows (format path dan akhir baris) di `product-capture.test.ts` dan `ds/pages.test.ts`, berkas yang tidak diubah cabang ini. Belum dicek di Linux |
+| Typecheck dan lint | Bersih |
+| Browser | Halaman run asli yang sudah di-rollback dan dialog "Send a fix request", 1440 px, dialognya mode terang saja. Kartu G3 dan In production dilihat di `/aidlc/parts` dengan data contoh, terang dan gelap di 1440 px, dan 390 px |
+
+Suite API di luar modul aidlc tidak dijalankan ulang; hasil terakhirnya ada di bagian 18.4.
+
+**Untuk ditinjau Alvien**
+
+- Detail run (`AidlcRunDetailDto`) mendapat field opsional `production`: run dan commit yang sedang live, hanya diisi saat run di G3. Dipakai baris "If it fails after release".
+
+**Belum selesai**
+
+- **Perlu keputusan:** "Where it goes" di kartu G3 (alamat production belum ada di kejadian sebelum rilis, jadi kontraknya berubah); grafik kesehatan production 15 menit (perlu pengecekan berkala); tahap deploy di Kantor 3D; letak Roll back (sekarang tombol, bagian 8.6 menyebut menu ⋯).
+- **Perlu izin kuota:** ~~satu run nyata dari G1 sampai G3 dengan Claude~~ (sudah, lewat terminal, bagian 18.7), dan uji pembanding tiga peran bersyarat (keputusan 26). Sampai itu, worker web hanya menjalankan System Analyst, Software Engineer, dan QA Engineer, jadi perubahan di path high-risk lewat web belum diperiksa Security Engineer.
+- **Belum dibangun:** aktivitas agent langsung di web (sambungan A5), hasil QA per kriteria selama QA bekerja (C4 c), D1, dan D2 selain komentar HTML.
+- Temuan terbuka di bagian 18.5 masih berlaku.
+
+### 18.7 Laporan lanjutan: run nyata dan aturan anti-slop (Haikal, 22 Desember 2026)
+
+Lanjutan bagian 18.6. Mengoreksi pernyataan di 18.5 dan 18.6 bahwa run nyata dengan Claude belum pernah dijalankan.
+
+**Dua run nyata dari G1 sampai G3**
+
+Dijalankan lewat terminal (`real-cli.ts`) dengan Claude Opus 5.5. G1, G2, dan G3 diputuskan orang. Semua server hanya di `127.0.0.1`, dan project-nya hanya ada di komputer pengembang.
+
+| | Buku tamu dengan PIN admin | Dashboard admin toko (6 halaman, data contoh) |
+| --- | --- | --- |
+| Agent yang bekerja | Keenamnya | Lima; Security Engineer tidak dipanggil karena tidak ada path berisiko tinggi |
+| CI | Hijau pada putaran pertama | Gagal sekali (satu tes terkunci), lalu hijau |
+| QA Engineer | PASS | FAIL sekali karena tampilan grafik, PASS sesudah rework 1/2 |
+| Tes | 21 lulus | 58 lulus |
+| Biaya | $3,29 | $9,86 |
+| Biaya terbesar | Software Engineer $0,96 | Software Engineer $5,20 |
+| Hasil | Live | Live |
+
+Keduanya memakai batas biaya per langkah yang dinaikkan (`--max-step-usd`). Dengan batas bawaan bagian 7, admin toko akan melewati batas UI/UX Designer ($1,58 dari $0,50), System Analyst ($1,17 dari $1), dan Software Engineer ($3,71 dari $3 pada panggilan pertama). Buku tamu juga melewati batas UI/UX Designer ($0,61 dari $0,50).
+
+Tiga run lain pada 21 Desember (todolist dua kali, toko online) juga memakai Claude sungguhan. Log kejadiannya sudah tidak ada, jadi angkanya tidak dicantumkan.
+
+**Yang terlihat dari run itu**
+
+1. QA menangkap masalah yang lolos dari CI: teks grafik terlalu kecil, label menimpa batang, dan tombol yang patah dua baris. Software Engineer memperbaikinya dan menambah tes tata letak grafik.
+2. Fungsinya benar, tetapi desain admin toko generik: kartu seragam, tanpa ciri khas. Tidak ada agent yang bertugas menilai itu. Ini alasan aturan anti-slop di bawah.
+
+**Aturan anti-slop (bagian 4.5.5, commit `0527080`)**
+
+- Lima agent memakai aturan antislop 4.1.4 (MIT) dari salinan yang dipin di repo. Security Engineer tidak.
+- Arah desain diusulkan System Analyst dan terlihat di G1. QA Engineer mendapat temuan "Design check".
+- Perubahan ditinjau agent pemeriksa terpisah: 8 temuan, 7 diperbaiki. Yang tersisa adalah batas biaya UI/UX Designer, lihat di bawah.
+
+**Pembuktian**
+
+| Yang dijalankan | Hasil |
+| --- | --- |
+| Tes `apps/engine`, semua, dengan agent tiruan | 289 lulus, 0 gagal |
+| Tes worker API (`worker.test.ts`) | 24 lulus, 0 gagal |
+| Typecheck dan lint `apps/engine`; typecheck API | Bersih |
+
+Tes web, `packages/shared`, dan API lainnya tidak dijalankan ulang; kodenya tidak diubah.
+
+**Belum selesai**
+
+- **Aturan anti-slop belum dicoba dengan Claude sungguhan.** Pengaruhnya pada mutu desain, biaya, dan rework belum diukur.
+- **Perlu keputusan Alvien:** batas biaya per langkah di bagian 7, dengan angka di atas sebagai dasar; dan tinjauan atas aturan anti-slop.
+- **Belum dicoba:** rollback dengan agent sungguhan, dan run nyata lewat layar web.
+- **README belum menjelaskan** cara menjalankan agent sungguhan lewat terminal.

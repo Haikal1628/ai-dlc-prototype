@@ -27,7 +27,7 @@ export function RunBoard({ projectId, toggle }: { projectId: string; toggle: Rea
   return (
     <Panel icon={LogIcon} title={t("preq.title")} description={t("board.ended")} toolbar={<Toolbar end={toggle}>{null}</Toolbar>}>
       <div className="scroll-quiet overflow-x-auto">
-        <ol aria-label={t("runs.board")} className="grid min-w-252 grid-cols-7 gap-2">
+        <ol aria-label={t("runs.board")} className="grid min-w-288 grid-cols-8 gap-2">
           {BOARD.map((c) => <BoardLane key={c.id} projectId={projectId} column={c} />)}
         </ol>
       </div>

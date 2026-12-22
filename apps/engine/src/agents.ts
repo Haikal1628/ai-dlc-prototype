@@ -3,8 +3,8 @@ import type { CiRun } from "./ci";
 
 /**
  * One function per agent role (PRD §4.2, §4.5). Each works in the target project's working copy (`dir`): the Planner writes
- * its artifacts and acceptance tests, the Builder edits code, QA only reads; the five conditional roles each write their
- * own file (the Security Engineer only answers). None of them commits: the Orchestrator gates and applies the change. An
+ * its artifacts and acceptance tests, the Builder edits code, QA only reads; of the three conditional roles (six agents since
+ * PRD 1.06) the Solution Architect and the UI/UX Designer each write their own file, the Security Engineer only answers. None of them commits: the Orchestrator gates and applies the change. An
  * agent that cannot go on without a person returns a blocking question instead.
  */
 export interface AgentInput {
@@ -25,13 +25,18 @@ export interface AgentInput {
   screens?: string[];
   /** For QA: where the Software Engineer says its change does not do what the plan or design.md says, and why. */
   departures?: string[];
+  /**
+   * Each thing the agent does while this call runs, as a screen block (pesanan A5). Set by the engine when it has a
+   * listener: what is passed here is censored before it leaves the engine. An adapter that cannot show its work ignores it.
+   */
+  onActivity?: (line: string) => void;
 }
 export interface Finding { criterion: string; met: boolean; evidence: string }
 export interface PlannerOut { meter: Meter; effort?: string; question?: Question; defaults?: string[] }
 /** `departures`: each place the change does not do what the plan or design.md says, and why; empty when it follows both. */
 export interface BuilderOut { meter: Meter; effort?: string; question?: Question; departures?: string[] }
 export interface QaOut { meter: Meter; effort?: string; verdict: Verdict; blockedBy?: BlockedBy; findings: Finding[]; note?: string }
-/** One step of a role that writes a file: the Business Analyst, Solution Architect, UI/UX Designer, QA Automation Engineer. */
+/** One step of a role that writes a file: the Solution Architect or the UI/UX Designer. */
 export interface WorkOut { meter: Meter; effort?: string; question?: Question }
 export interface SecurityFinding { level: Severity; title: string; file?: string; advice: string }
 export interface SecurityOut { meter: Meter; effort?: string; findings: SecurityFinding[] }
@@ -42,13 +47,28 @@ export interface Agents {
   builder(i: AgentInput): Promise<BuilderOut>;
   qa(i: AgentInput): Promise<QaOut>;
   /** The conditional roles (PRD §4.5, decision 26); a role an engine lacks can never be enabled for its runs. */
-  businessAnalyst?(i: AgentInput): Promise<WorkOut>;
   architect?(i: AgentInput): Promise<WorkOut>;
   designer?(i: AgentInput): Promise<WorkOut>;
-  testAutomation?(i: AgentInput): Promise<WorkOut>;
   security?(i: AgentInput): Promise<SecurityOut>;
 }
-/** The method of each conditional role on `Agents`. */
-export const ROLE_FN = { BusinessAnalyst: "businessAnalyst", Architect: "architect", Designer: "designer", TestAutomation: "testAutomation", Security: "security" } as const satisfies Record<ConditionalAgent, keyof Agents>;
+/**
+ * An agent call that reached its own dollar limit (PRD 0.98 section 7, pesanan A4): the adapter throws it with what the
+ * call cost, and the engine parks the run with the cause `stepCostLimit` and that cost on the step's event.
+ */
+export class StepCostLimit extends Error {
+  constructor(readonly meter: { cost: number; ms: number }, readonly limitUsd: number) {
+    super(`This step reached its cost limit of $${limitUsd.toFixed(2)}.`);
+    this.name = "StepCostLimit";
+  }
+}
+
+/**
+ * The method of each conditional role on `Agents`. Six agents since PRD 1.06 (pesanan A6): the Business Analyst's work is
+ * the System Analyst's and the QA Automation Engineer is gone, so no engine can play them and no new run may name them.
+ * Their ids stay in the shared contract, so an old run's log still reads.
+ */
+export const ROLE_FN = { Architect: "architect", Designer: "designer", Security: "security" } as const satisfies Partial<Record<ConditionalAgent, keyof Agents>>;
+/** The conditional roles an engine can be given: `--roles all`. */
+export const ENGINE_ROLES = Object.keys(ROLE_FN) as (keyof typeof ROLE_FN)[];
 /** The conditional roles these agents can play. */
-export const rolesOf = (a: Agents): ConditionalAgent[] => (Object.keys(ROLE_FN) as ConditionalAgent[]).filter((r) => typeof a[ROLE_FN[r]] === "function");
+export const rolesOf = (a: Agents): ConditionalAgent[] => ENGINE_ROLES.filter((r) => typeof a[ROLE_FN[r]] === "function");

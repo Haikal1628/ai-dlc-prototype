@@ -3,12 +3,12 @@
 import path from "node:path";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { afterAll, beforeEach, describe, expect, it } from "bun:test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import { activity } from "../../../audit";
 import { writePartsJob } from "../../parts";
-import { aidlcProjects, aidlcRuns } from "../../schema";
+import { aidlcParts, aidlcProjects, aidlcRuns } from "../../schema";
 import { aidlcFixture } from "./fixture";
 
 let f: Awaited<ReturnType<typeof aidlcFixture>>;
@@ -85,6 +85,23 @@ describe("parts", () => {
     expect(entries).toEqual([{ after: { parts: ["Shop pages and cart (src/shop/)", "Staff dashboard (src/admin/)"] } }]);
   });
 
+  it("saving the parts keeps the run whose turn a part is (review B3); a part named App never takes the whole app's key", async () => {
+    await create();
+    await json(await save("owen", [SHOP, STAFF]));
+    const x = await projectRow();
+    const turn = Bun.randomUUIDv7();
+    await db.update(aidlcParts).set({ slotRunId: turn }).where(and(eq(aidlcParts.projectId, x.id), eq(aidlcParts.key, "shop-pages-and-cart")));
+    mkdirSync(path.join(DIR, "src/app"), { recursive: true });
+    writeFileSync(path.join(DIR, "src/app/x.ts"), "1");
+    g("add", "-A");
+    g("commit", "-q", "-m", "app");
+    // A rename of one part and a new one, while the shop's run holds its turn.
+    const out = await json(await save("owen", [{ ...SHOP, id: "shop-pages-and-cart", name: "Shop" }, { ...STAFF, id: "staff-dashboard" }, { name: "App", sentence: "The app shell.", paths: ["src/app/"] }]));
+    expect(out.parts.map((y: { id: string }) => y.id)).toEqual(["shop-pages-and-cart", "staff-dashboard", "app-2"]);
+    const rows = await db.select({ key: aidlcParts.key, slot: aidlcParts.slotRunId }).from(aidlcParts).where(eq(aidlcParts.projectId, x.id));
+    expect(Object.fromEntries(rows.map((y) => [y.key, y.slot]))).toEqual({ "shop-pages-and-cart": turn, "staff-dashboard": null, "app-2": null });
+  });
+
   it("the worker commits the parts on the target's main; a failed write says so and Try again queues it once more", async () => {
     await create();
     await save("ana", [SHOP, STAFF]);
@@ -113,12 +130,15 @@ describe("parts", () => {
     expect(place.takenFrom).toEqual({ id: "staff-dashboard", name: "Staff dashboard" });
   });
 
-  it("a sent request stores the part read from it", async () => {
+  it("a sent request stores the part read from it, and names it to the engine in the run's record (contract 0.79 §3.2)", async () => {
     await create();
     await save("owen", [SHOP, STAFF]);
     const sent = await call("POST", `${f.base}/runs`, { token: f.token.rina, body: { title: "Cart total is wrong", text: "The cart shows the old total." } });
     expect(sent.status).toBe(201);
-    const [run] = await db.select({ area: aidlcRuns.area }).from(aidlcRuns).where(eq(aidlcRuns.spaceId, f.spaceId));
+    const [run] = await db.select({ area: aidlcRuns.area, record: aidlcRuns.record }).from(aidlcRuns).where(eq(aidlcRuns.spaceId, f.spaceId));
     expect(run!.area).toBe("shop-pages-and-cart");
+    // The id only: the engine resolves its folders against the repository's settings when the run starts.
+    const state = (run!.record as { run: { areaId?: string; area?: unknown } }).run;
+    expect([state.areaId, state.area]).toEqual(["shop-pages-and-cart", undefined]);
   });
 });
