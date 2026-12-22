@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import type { Page } from "@starterkit/shared/contracts/common";
 import type { NotificationDto, NotificationPreferencesDto, NotificationSummaryDto } from "@starterkit/shared/contracts/notifications";
 import { useDelayedFlag } from "@starterkit/ui/motion";
-import { CountBadge, EmptyState, ErrorState, Notice, Switch } from "@starterkit/ui/ds";
+import { CountBadge, EmptyState, ErrorState, Notice } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { AlertsIcon, CheckIcon, ChevronRightIcon, FilterIcon } from "@starterkit/ui/ui/icons";
@@ -19,6 +19,7 @@ import { useAuth } from "@/lib/client/auth-context";
 import { notificationInbox, NOTIFICATIONS_KEY, NOTIFICATION_PREFERENCES, NOTIFICATION_SUMMARY } from "@/lib/shared/queries";
 
 import { NotificationList } from "./notification-list";
+import { NotificationSettings } from "./notification-settings";
 import { useLiveNotifications } from "./use-live-notifications";
 
 /** Global recipient-owned inbox. Opening the panel never marks unread items as read. */
@@ -103,11 +104,8 @@ export function NotificationBell() {
           <Icon icon={ChevronRightIcon} className={settingsOpen ? "ml-auto size-4 rotate-90" : "ml-auto size-4"} />
         </Button>
         <div id={settingsId} hidden={!settingsOpen}>
-          <div className="flex items-center justify-between gap-3 px-2 pt-3 pb-2">
-            <span className="text-body-sm text-fg-2">Animate unread bell</span>
-            <Switch aria-label="Animate unread bell" checked={preferences.data?.animateBell !== false} disabled={!preferences.data || (!!busy && busy !== "motion")} aria-busy={busy === "motion" || undefined} readOnly={busy === "motion"}
-              onChange={() => void act("motion", () => api("/api/notifications/preferences", { method: "PUT", body: JSON.stringify({ ...preferences.data, animateBell: !preferences.data?.animateBell }) }))} />
-          </div>
+          <NotificationSettings value={preferences.data} busy={busy}
+            onSave={(key, set) => void act(key, () => api("/api/notifications/preferences", { method: "PUT", body: JSON.stringify({ ...preferences.data, ...set }) }))} />
         </div>
       </div>
     </PopoverContent>
