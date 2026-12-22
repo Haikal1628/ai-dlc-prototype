@@ -23,7 +23,7 @@ import { notifyGateOverdue, notifyStepFailed } from "./notifications";
 import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { spaces } from "../spaces";
-import { holdersOf, mayWorkIn, slaDue, type SlotRun, stepNeeds, wakeable, WHOLE_APP, working } from "./rules";
+import { holdersOf, mayWorkIn, queuedForAi, slaDue, type SlotRun, stepNeeds, wakeable, WHOLE_APP, working } from "./rules";
 import { areasFor, orgPoliciesOf, policyFor } from "./org-policy";
 import { conditionalAgents } from "./rules";
 import { APP_ROOT, orgKilled, reposRoot, setSlot, slotRuns, slotsOf, wakeWaiting } from "./service";
@@ -221,7 +221,9 @@ async function inTurn(on: typeof db, spaceId: string, runId: string, deps: Deps)
       // woken, before its "Queued" line: a retry after a failure in between does all of it again.
       for (const [lane, id] of Object.entries(before.slots)) if (id === me.id) await withSpace(at, (tx) => setSlot(tx, projectId, lane, null), on);
       await freeAndWake();
-      if (me.queuedAt === null) {
+      // A run Queued only because AI was stopped gets the usual line once AI is on and another run is ahead.
+      const stopped = await withSpace(at, async (tx) => Boolean((await tx.select({ k: p.killedAt }).from(p).where(eq(p.id, projectId)))[0]?.k) || Boolean(await orgKilled(tx)), on);
+      if (me.queuedAt === null || (!stopped && queuedForAi((before.me!.record as RunRecord).run))) {
         // The run it waits for is another one, in its own lane or the whole app's; a whole-app run waits for any part.
         const h = new Map([...holdersOf(before.slots, before.runs)].filter(([, id]) => id !== me.id));
         const lane = h.has(me.lane) ? me.lane : h.has(WHOLE_APP) ? WHOLE_APP : me.lane === WHOLE_APP ? [...h.keys()][0] : undefined;
@@ -271,10 +273,8 @@ async function logQueued(on: typeof db, spaceId: string, projectId: string, numb
   if (!rec) return;
   const where = lane === WHOLE_APP ? "in this project" : "on this part of the app";
   const rule = lane === WHOLE_APP ? "A change to the whole app goes alone, once every part is free, in the order requests came." : "Runs of one part go one at a time, in the order they came.";
-  // What the holder does, in its own lane's words: a part run behind a whole-app change is told so.
-  const doing = !holder ? null : lane === WHOLE_APP ? (holder.whole ? "is working in this project" : "is working on a part of the app")
-    : holder.whole ? "is changing the whole app" : "is working on this part of the app";
-  const text = holder ? `Waiting for its turn: #${holder.number} ${doing}. ${rule}` : `Waiting for its turn behind earlier requests ${where}. ${rule}`;
+  // "Ahead of it", not "working": true while AI is stopped too, when the run ahead waits as well (design, 23 Dec 2026).
+  const text = holder ? `Waiting for its turn: #${holder.number} is ahead of it. ${rule}` : `Waiting for its turn behind earlier requests ${where}. ${rule}`;
   const out = recordWith(rec, { ...rec.run, log: [...rec.run.log, { actor: "Orchestrator", title: "Queued", text, at: (deps.now ?? Date.now)() }] });
   await store.save(out.record, out.events, rec.seq);
 }

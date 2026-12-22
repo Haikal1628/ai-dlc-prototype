@@ -63,6 +63,16 @@ export function queuedAtOf(run: { log: readonly { title: string; at: number }[] 
   return last?.title === "Queued" ? last.at : null;
 }
 /**
+ * The Queued line of a request sent while AI is stopped, written when it is sent (design, 23 Dec 2026): Home, the sidebar,
+ * Requests and the run page read it as queued until its first step runs; once AI is on and another run is ahead, the
+ * worker replaces it with the usual line.
+ */
+export const AI_STOPPED_QUEUED = "Waiting for its turn: the AI is stopped. It starts once the AI is turned on.";
+export const queuedForAi = (run: { log: readonly { title: string; text?: string }[] }) => {
+  const last = run.log.at(-1);
+  return last?.title === "Queued" && last.text === AI_STOPPED_QUEUED;
+};
+/**
  * The run whose turn it is: the slot's run, while it works. A run given the turn may still read as queued until its step
  * saves (a CI step saves only at its end), so its "Queued" line does not free the turn: the worker frees a run's turns
  * itself when that run has to wait.
