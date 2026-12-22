@@ -39,9 +39,6 @@ describe("legendItems (Panel-header legend, spec §6.1)", () => {
     ]);
     expect(seriesColor("Other", 0)).toBe("var(--fg-3)");
   });
-  it("a value past a warning line wears the Degraded mark, never a palette slot", () => {
-    expect(legendItems([{ label: "Within", tone: "neutral" }, { label: "Past", tone: "degraded" }]).map((x) => x.color)).toEqual(["var(--fg-3)", "var(--degraded-mark)"]);
-  });
   it("a neutral series (what still waits, beside matched and failed) wears the neutral mark, never a palette slot", () => {
     expect(legendItems([{ label: "Matched", slot: 0 }, { label: "Waiting", tone: "neutral", striped: true }, { label: "Failed", slot: 1 }]).map((x) => x.color))
       .toEqual(["var(--chart-1)", "var(--fg-3)", "var(--chart-2)"]);
@@ -139,14 +136,3 @@ describe("bar texture (design-system §6.3: every bar is striped)", () => {
   });
 });
 
-describe("BarChart thresholds", () => {
-  it("draws each threshold as TimeSeriesChart does, scales the axis to it and lists it in the data table", () => {
-    const bar = readFileSync(path.join(import.meta.dirname, "bar-chart.tsx"), "utf8");
-    const line = readFileSync(path.join(import.meta.dirname, "time-series-chart.tsx"), "utf8");
-    const drawn = /\{thresholds\.map\(\(t\) => \(\s*<ReferenceLine[^]*?\/>\s*\)\)\}/;
-    expect(bar.match(drawn)?.[0]).toBeTruthy();
-    expect(bar.match(drawn)?.[0]).toBe(line.match(drawn)?.[0]);
-    expect(bar).toContain("...thresholds.map((t) => t.value)");
-    expect(bar).toContain("notes: thresholdRows(thresholds, format)");
-  });
-});

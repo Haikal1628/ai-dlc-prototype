@@ -1165,8 +1165,7 @@ Horizontal gridlines only, `--grid`, 1 px, `strokeDasharray="4 4"`; 4–5 ticks 
 - Secondary/partial series: the same hue's soft tint (35 %), striped too (reference "Attended / Partial").
 - Series tones (`tone`, `chart-theme.ts` `toneColor`): `down` = a failure count beside successes (Down mark), such as
   failed sign-ins beside successful ones; `neutral` = a count that is neither, such as what still waits beside done
-  (`--fg-3`, with `striped` its soft tint); `degraded` = a value past a warning line (Degraded mark), such as spend
-  past its daily limit. An outcome that is not a failure takes a palette slot.
+  (`--fg-3`, with `striped` its soft tint). An outcome that is not a failure takes a palette slot.
 - Highlight on hover: other bars drop to 40 % opacity (150 ms).
 - Direct labels only on the max or the selected bar, `label` fg above the cap.
 - Horizontal bars (top-N): 20 px rows, 8 px bars radius full on a `--inset` track, label left (`body-sm` fg), value
