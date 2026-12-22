@@ -38,17 +38,21 @@ export function stepTimes(events: readonly RunEvent[]): Partial<Record<WaitStep,
   // parked while a question is open resumes to the question). Each entry is [the interruption, the step before it]; a
   // second pause while paused is the same interruption.
   const open: [WaitStep, WaitStep | null][] = [];
+  // After the merge only the release decision counts: a park between steps there (deploy not ready, a rollback that
+  // failed after Live) is not the request waiting to be delivered.
+  let merged = false;
   for (let i = 0; i < evs.length; i++) {
     const key = parseTitle(evs[i]!.title)?.key;
     const to = key ? STEP_OF[key] : undefined;
     if (to === "end") break;
+    if (key === "merged") merged = true;
     if (to === "back") {
       // A resume ends the pause, an answer the question, wherever it sits; the run goes back to the newest one still open.
       const ends = key === "runResumed" ? "paused" : "question";
       const at = open.findLastIndex(([kind]) => kind === ends);
       if (at < 0) step = open.length ? open.at(-1)![0] : null;
       else { const [, prior] = open.splice(at, 1)[0]!; step = at === open.length ? prior : open.at(-1)![0]; if (at < open.length) open[at]![1] = prior; }
-    } else if (to === "question" || to === "paused") { if (step !== to) open.push([to, step]); step = to; }
+    } else if (to === "question" || to === "paused") { if (step !== to) open.push([to, step]); step = merged && step === null ? null : to; }
     else if (to === "none") step = null;
     else if (to) step = to;
     const next = evs[i + 1];

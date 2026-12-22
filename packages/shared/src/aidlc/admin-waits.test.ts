@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeEvent, type RunEvent } from "./events";
 import { longestWait, stepTimes } from "./admin-waits";
-import { buildReady, ciResult, decideG2, decideG3, deployReadiness, effectApplied, intakeDone, newRun, qaResult, stagingChecked, triaged, withReviewSha, type RunState, type Viewer } from "./run";
+import { buildReady, ciResult, decideG2, decideG3, deployReadiness, effectApplied, intakeDone, newRun, productionChecked, qaResult, stagingChecked, triaged, withReviewSha, type RunState, type Viewer } from "./run";
 
 /** Insights / Results (Q9): the step a run spent its recorded time in, from its events only. */
 const MIN = 60_000;
@@ -68,6 +68,14 @@ describe("Release approval (G3, kontrak G3)", () => {
     expect(stepTimes([ev(0, "Waiting for G3"), ev(30, "Run parked"), ev(50, "Run resumed"), ev(60, "G3 released")])).toEqual({ releaseApproval: 40 * MIN, paused: 20 * MIN });
   });
 
+  it("after the merge a park outside the release decision counts nothing: deploy not ready, a rollback that failed after Live", () => {
+    seq = 0;
+    expect(stepTimes([
+      ev(0, "G2 approved"), ev(1, "Merged"), ev(2, "Run parked"), ev(290, "Run resumed"), ev(300, "Waiting for G3"), ev(330, "G3 released"),
+      ev(340, "Live"), ev(5000, "Roll back asked"), ev(5001, "Rollback failed"), ev(5001, "Run parked"), ev(8000, "Run resumed"),
+    ])).toEqual({ adding: MIN, releaseApproval: 30 * MIN });
+  });
+
   it("parity with the run rules: the titles a real deploy writes give the wait between the test server and the decision", () => {
     const MS = { cost: 0.1, ms: 1000 }, at = (m: number) => 1_800_000_000_000 + m * MIN;
     const who = (person: string, role: Viewer["role"]): Viewer => ({ person, role });
@@ -78,8 +86,13 @@ describe("Release approval (G3, kontrak G3)", () => {
     const g3 = stagingChecked(deployReadiness(merged, { config: true, secrets: [] }, at(12)), health, at(20));
     // As the store keeps them: one event per log entry, in order.
     const log = (r: RunState) => r.log.map((e, i) => makeEvent({ run: 1, seq: i + 1, at: e.at, actor: e.actor, kind: "step", title: e.title, text: e.text, policyVersion: "1" }));
-    expect(stepTimes(log(decideG3(g3, who("Owen", "Owner"), "release", "Looks right.", at(80))!)).releaseApproval).toBe(60 * MIN);
-    expect(stepTimes(log(decideG3(g3, who("Owen", "Owner"), "hold", "Wait for the demo.", at(45))!)).releaseApproval).toBe(25 * MIN);
+    // Events after the decision, so a decision title that stopped nothing would show as a longer wait.
+    const releasing = decideG3(g3, who("Owen", "Owner"), "release", "Looks right.", at(80))!;
+    const live = productionChecked(releasing, { ...health, target: "production", url: "http://127.0.0.1:4802/health" }, at(200));
+    expect(stepTimes(log(live)).releaseApproval).toBe(60 * MIN);
+    const held = decideG3(g3, who("Owen", "Owner"), "hold", "Wait for the demo.", at(45))!;
+    const cancelled = effectApplied(decideG3(held, who("Owen", "Owner"), "cancel", "Not this week.", at(400))!, { kind: "stopStaging", sha: "" }, at(401));
+    expect(stepTimes(log(cancelled)).releaseApproval).toBe(25 * MIN);
   });
 });
 
