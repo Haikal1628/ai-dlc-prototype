@@ -56,13 +56,13 @@ Singkatan path: `f/` = `apps/web/src/features/aidlc/`. "poc" = `feat/aidlc-poc-s
 | S2 | Ikon sidebar seragam (1.14): satu gaya dua nada 1,6 px, NOW pakai ikon lingkaran dengan titik di pojok | l.747 | `rv/sidebar-seragam/sidebar-seragam.html` kolom B | Belum | NOW masih titik saja (`f/side-bar.tsx:131-137`) | poc | Fase C |
 | S3 | WORK diam, hanya NOW dan PROJECTS bergulir dengan `scroll-quiet` | l.753 | `rv/home-rapi/home-rapi.html` | Belum | Tidak ada `scroll-quiet` di `components/shell/sidebar.tsx` | poc | Fase C |
 | S4 | Baris Stop AI, tekan lalu geser, alasan wajib, Turn on | l.761-763 | `rv/kill-switch/kill-switch.html`, `kill-slide.html` | Selesai | `f/kill-row.tsx`, 17a3f65d, 5af94bea, 2067a869; functional-proof "works" 21 Des | poc | |
-| S5 | Dialog Stop AI memilih project ("What to stop", centang, cari bila lebih dari 6) (Q61) | l.755 | `rv/stop-pilih/stop-pilih.html` | Belum | Judul masih mengikuti pemilih (`f/i18n/en.ts:1207-1212`), tidak ada "What to stop" | poc | Perilaku baru, bukan hanya tampilan |
+| S5 | Dialog Stop AI memilih project ("What to stop", centang, cari bila lebih dari 6) (Q61) | l.755 | `rv/stop-pilih/stop-pilih.html` | Selesai | `f/kill-dialog.tsx`, `f/kill-model.ts`; dicoba di browser 23 Des (berhenti, banner, Turn on) | feat/aidlc-core-web | project yang diarsipkan belum disembunyikan |
 | S6 | Baris tipis "AI stopped by ..." di atas setiap halaman (Q27) | l.761 | `rv/kill-switch/kill-switch.html` | Selesai | functional-proof "works" 21 Des (Home, Decisions, Requests, Projects, Help, 1440/1280, terang/gelap) | poc | |
 | S7 | Saklar organisasi untuk Admin aplikasi (All projects) | l.761, dec. 30 | sama | Sebagian | 116edf24 API, 346dd9fe web | poc | functional-proof: "not yet proven" |
 | S8 | Baris View in 3D | 0.93 | `rv/view-in-3d-draft.html` | Selesai | `f/side-bar.tsx:89-110`, 53562721 | poc | Belum dibuktikan |
 | S9 | Pencarian request, project, orang (Q8, dec. 28) dalam bahasa pengguna | l.782 | `rv/bar-atas.png` | Selesai | `components/shell/palette-dialog.tsx:40`, `GET /v1/aidlc/search` (`controller.ts:24`), aec24c5f | poc | Belum dibuktikan |
 | S10 | Banner "buka di desktop" di bawah 1280 | 12.1 | tidak ada mockup | Selesai | `app/(aidlc)/aidlc/layout.tsx` `NarrowBanner` | poc | |
-| S11 | Mode di samping judul: hanya Live atau Recorded (dec. 34) | l.789 | `rv/bar-curated.html` | Sebagian | design 9ea1bf5b sudah; poc masih punya Practice (14 file) | design | Menunggu merge |
+| S11 | Mode di samping judul: hanya Live atau Recorded (dec. 34) | l.789 | `rv/bar-curated.html` | Selesai | Practice hilang dari layar /aidlc | feat/aidlc-core-web |  |
 | S12 | Lonceng keputusan | l.784 | `rv/bar-atas.png` | Selesai | `f/top-bar.tsx` `DecisionBell`, `f/home-screen.tsx:72` | poc | |
 | S13 | Grup Admin di sidebar, empat menu | l.995-1002 | `rv/menu-lima.png`, `rv/area-admin.png` | Sebagian | `lib/shared/nav.ts:66-143` (admin): Insights, Audit, People and access (sementara membuka `/users`) | admin | Settings belum ada halaman, jadi menunya tidak tampil |
 
@@ -129,17 +129,17 @@ Singkatan path: `f/` = `apps/web/src/features/aidlc/`. "poc" = `feat/aidlc-poc-s
 | W1 | Live coding view (Working now, pohon file, editor, terminal, status bar) | 12.11, FR-UI-21 | `rv/see-the-work.html` | Selesai | `f/components/work-view.tsx`, `work-dialog.tsx`; contoh Practice dibuang di design 00480583 | design | Belum dibuktikan |
 | W2 | Bar atas ringkas 52 px, rail enam agent, tanpa Replay (Q66) | 1.17 di queue | `rv/see-the-work-v2/see-the-work-v4.html` | Belum | Replay masih ada (`work-view.tsx:64-131`) | poc | Fase C |
 | W3 | Aktivitas langsung dari agent (onActivity) | queue 22 Des | tidak ada mockup | Belum | Belum ada endpoint | poc | Butuh endpoint dan review keamanan |
-| N1 | Network view v3: enam lingkaran agent, PO dan Admin sebagai orang, gerbang belah ketupat (Q45, Q47) | 12.10, dec. 22 | `rv/jaring-enam/jaring6.html` | Sebagian | Masih v2 delapan peran (`f/network.ts:13-45`, BusinessAnalyst dan TestAutomation) | poc | Bangun ulang ke v3 |
-| N2 | Klik garis menampilkan artefak; garis bisa difokus keyboard (Q34) | FR-UI-23, 26 | sama | Belum | Garis `aria-hidden` (`f/components/network-view.tsx:120`) | poc | |
+| N1 | Network view v3: enam lingkaran agent, PO dan Admin sebagai orang, gerbang belah ketupat (Q45, Q47) | 12.10, dec. 22 | `rv/jaring-enam/jaring6.html` | Selesai | `f/network.ts`, `f/components/network-view.tsx`; review buta 3 putaran, dilihat di browser (selesai, menunggu Admin, parkir, pertanyaan) | feat/aidlc-core-web | warna lingkaran: menunggu jawaban Alvien |
+| N2 | Klik garis menampilkan artefak; garis bisa difokus keyboard (Q34) | FR-UI-23, 26 | sama | Selesai | `LinePanel` di `f/components/network-view.tsx`, garis berupa tombol | feat/aidlc-core-web |  |
 
 ### 2.7 New request (modal)
 
 | # | Item | PRD | Mockup | Status | Bukti | Branch | Yang kurang |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | NR1 | Dua langkah: cerita (min 20 karakter), periksa: judul 120, jenis terbaca, jalur, langkah | l.918-921 | `rv/request-baru-modal.png` | Selesai | `f/new-request-dialog.tsx:27,66-182` | poc | Belum dibuktikan |
-| NR2 | Who decides (dengan `decidesOwn` dari server) | l.921, 1.18 | tidak ada mockup | Selesai | design c397b234, `new-request-dialog.tsx:68-182` | design | Menunggu merge |
-| NR3 | Tombol terkunci untuk Member tanpa izin request | 1.18 | tidak ada mockup | Selesai | design 867dfd8e (item 3, `resume-22dec.md`) | design | Menunggu merge |
-| NR4 | Draf tidak hilang saat ditutup, "Draft from 10:42 restored", Clear draft, kedaluwarsa 7 hari | l.923 | tidak ada mockup | Belum | Menutup dengan isi langsung minta buang (`new-request-dialog.tsx:210`); tidak ada penyimpanan draf | poc | |
+| NR2 | Who decides (dengan `decidesOwn` dari server) | l.921, 1.18 | tidak ada mockup | Selesai | design c397b234 | feat/aidlc-core-web |  |
+| NR3 | Tombol terkunci untuk Member tanpa izin request | 1.18 | tidak ada mockup | Selesai | design 867dfd8e | feat/aidlc-core-web |  |
+| NR4 | Draf tidak hilang saat ditutup, "Draft from 10:42 restored", Clear draft, kedaluwarsa 7 hari | l.923 | tidak ada mockup | Selesai | `f/new-request-draft.ts`; tutup, muat ulang, dan kirim dicoba di browser 23 Des | feat/aidlc-core-web |  |
 | NR5 | Lampiran 5 berkas x 10 MB (Q19) | l.920, 923 | `rv/request-baru-modal.png` | Belum | Tidak ada field lampiran di dialog | poc | API upload dengan pengecualian batas body (sudah disetujui 21 Des), web |
 | NR6 | Baris part dan "Change part" berupa daftar satu klik | l.884 | `rv/paralel-per-part/paralel.html` | Sebagian | Baris part ada (`new-request-dialog.tsx:162-167`); "Change part" belum, masih teks "Wrong part?" | poc | |
 | NR7 | "Starts now" atau "Waits for #12 in <part>" di langkah periksa (Q53) | l.856 | `rv/paralel-per-part/paralel.html` | Belum | Tidak ada di `en.ts` | poc | |
@@ -278,30 +278,30 @@ dan review.
 | # | Item | Ukuran | Yang terlibat | Sesi | Catatan |
 | --- | --- | --- | --- | --- | --- |
 | F1 | Gabungkan `feat/aidlc-admin` dan `feat/aidlc-q17-screens` ke `feat/aidlc-poc-scope`, samakan aturan G3/rollback Member (0560ac7b lawan ba6bec6c), jalankan `bun run check` | M | semua | design | Syarat semua item lain dan serah terima |
-| F-A1 | Selesaikan layar Q17: kolom izin dan "Change permissions" (P7), perbaiki `new-request-fix.test.ts`, lint, review independen | S | web | design | Sudah ditulis, belum diperiksa |
+| F-A1 | Selesaikan layar Q17: kolom izin dan "Change permissions" (P7), perbaiki `new-request-fix.test.ts`, lint, review independen | S | web | design | Sudah ditulis, belum diperiksa; 23 Des: Selesai |
 | F-A2 | Run nyata pertama lewat web (TRIAL1), dipantau | S | engine, API, web | code | Butuh izin Alvien saat itu (tanpa batas biaya) |
-| F-A3 | Buang batas biaya dan waktu dari web dan API (1.27): teks dan logika batas, `run_cost_over_cap`, kartu Spending project, garis $10 Spending, "of $1 cap" | M | API, shared, web | code (API) + design (web) | Sebelum tim UI menyentuh Home, run page, Spending |
-| F-A4 | Field agent bersyarat (`agent_roles`) di tab Settings project; project baru otomatis live | S | API ada, web | design | 0048 sudah ada |
+| F-A3 | Buang batas biaya dan waktu dari web dan API (1.27): teks dan logika batas, `run_cost_over_cap`, kartu Spending project, garis $10 Spending, "of $1 cap" | M | API, shared, web | code (API) + design (web) | Sebelum tim UI menyentuh Home, run page, Spending; 23 Des: Selesai (cdf9c911, digabung f0c31e9b) |
+| F-A4 | Field agent bersyarat (`agent_roles`) di tab Settings project; project baru otomatis live | S | API ada, web | design | 0048 sudah ada; 23 Des: API selesai (f9edc14b), tiga sakelar di web dikerjakan code |
 | F-A5 | New project: modal Start empty / folder lokal / GitHub, cek repo, salin ke `D:/aidlc-projects/<nama>`, commit starter, pembuat jadi Product Owner (P2) | L | API, git, web, shared | code | Sesudah TRIAL1, menurut `resume-22dec.md` |
 | F-A6 | Parts dengan model nyata (Q44, P9) | M | API, engine port | code | Butuh izin biaya Alvien |
 | F-A7 | Lampiran New request 5 x 10 MB (Q19, NR5), dengan pengecualian batas body tercatat di AGENTS.md §3 dan tesnya | M | API, web | code | Disetujui 21 Des |
-| F-A8 | Draf New request disimpan di browser, Clear draft, kedaluwarsa 7 hari (NR4) | S | web | design | File milik design |
-| F-A9 | Stop AI memilih project di dialog (Q61, S5) | M | web, sedikit API | design | Queue menaruh di fase C, tetapi ini perilaku baru |
+| F-A8 | Draf New request disimpan di browser, Clear draft, kedaluwarsa 7 hari (NR4) | S | web | design | File milik design; 23 Des: Selesai |
+| F-A9 | Stop AI memilih project di dialog (Q61, S5) | M | web, sedikit API | design | Queue menaruh di fase C, tetapi ini perilaku baru; 23 Des: Selesai |
 | F-A10 | Run paralel per part di layar: lanes, kolom Part, "Starts now / Waits for #12", "Change part", G1 "also changes <part>" (Q53, P5, NR6, NR7, RN13) | M | API (data antrean), web | code (API) + design (web) | Engine sudah ada |
 | F-A11 | G2 "Try it, then approve" lengkap (Q55, RN4) dan sisa Wave 6 (H5 bukti terstruktur, H6 biaya per agent) | M | engine, API, web | code + Haikal | Sebagian menunggu engine |
-| F-A12 | Notifikasi (Q28, NT1): gate menunggu, parkir, kill, ringkasan berkala, tautan email, preferensi | M | API, web | code | |
-| F-A13 | Network view v3 enam lingkaran, klik dan fokus garis (Q45, Q47, Q34; N1, N2) | M | web, model `f/network.ts` | design | Gerak dan tampilan bisa dirapikan tim UI sesudahnya |
-| F-A14 | Home Bars dan By project (H3) | S | web, mungkin API | design | Atau diputuskan dihapus dari PRD |
+| F-A12 | Notifikasi (Q28, NT1): gate menunggu, parkir, kill, ringkasan berkala, tautan email, preferensi | M | API, web | code | 23 Des: Dikerjakan di feat/aidlc-notifications, perbaikan terakhir sesudah review buta |
+| F-A13 | Network view v3 enam lingkaran, klik dan fokus garis (Q45, Q47, Q34; N1, N2) | M | web, model `f/network.ts` | design | Gerak dan tampilan bisa dirapikan tim UI sesudahnya; 23 Des: Selesai |
+| F-A14 | Home Bars dan By project (H3) | S | web, mungkin API | design | Atau diputuskan dihapus dari PRD; 23 Des: Menunggu jawaban Alvien (belum ada mockup) |
 | F-A15 | Aktivitas langsung agent di See the work (W3) | M | engine, API (endpoint), web | code | Butuh review keamanan |
 | F-A16 | Things still to check dan jawaban saran (Q23, RN10, RN6) | S | engine, web | Haikal + code | |
-| F-A17 | Bahasa di halaman masuk (slice 2 L1) | S | web | design | |
+| F-A17 | Bahasa di halaman masuk (slice 2 L1) | S | web | design | 23 Des: Selesai; dilihat di 390 px |
 | F-A18 | Checklist bukti fungsi (`functional-proof.md`): setiap tombol, form, gate per halaman dibuktikan dengan worker menyala | M | semua | design | Aturan ORDER 21 Des; syarat sebelum fase C |
-| F-B1 | Results: langkah Release approval (A2) | S | API, web | code2 | Sedang dikerjakan |
-| F-B2 | Settings (Q12): kartu Kill switch dengan riwayat, Ground rules yang bisa diubah dengan entri audit (Q35), AI helpers enam agent dengan sakelar Trying out dan "The tools behind the AI" (Q36, Q37) | L | API, web | code2 | Isi mengikuti 1.27 |
+| F-B1 | Results: langkah Release approval (A2) | S | API, web | code2 | Sedang dikerjakan; 23 Des: Selesai |
+| F-B2 | Settings (Q12): kartu Kill switch dengan riwayat, Ground rules yang bisa diubah dengan entri audit (Q35), AI helpers enam agent dengan sakelar Trying out dan "The tools behind the AI" (Q36, Q37) | L | API, web | code2 | Isi mengikuti 1.27; 23 Des: Selesai; dilihat di browser 23 Des |
 | F-B3 | People and access (Q13): Users dengan Projects and role, Roles hanya baca, "Can create projects" (Q30) | M | API, web | code2 | Tunggu pertanyaan 7 |
-| F-B4 | Audit / App activity (Q38) | M | web (starter `/audit`) | code2 | |
+| F-B4 | Audit / App activity (Q38) | M | web (starter `/audit`) | code2 | 23 Des: Jalan; 7 perbedaan dari mockup sedang dirapikan code2 |
 | F-B5 | Results: status L1-L4 dan jaring gabungan (Q39, FR-UI-25) | M | API, web | code2 | Butuh keputusan sumber data |
-| F-B6 | Spending dan Results diselaraskan dengan 1.27 | S | API, web | code2 | Bersama F-A3 |
+| F-B6 | Spending dan Results diselaraskan dengan 1.27 | S | API, web | code2 | Bersama F-A3; 23 Des: Dikerjakan code2 (biaya per agent) |
 | F-D1 | Kantor 3D: Full view, navigasi bersih, enam meja dan pojok permainan, loader dan menara, seret agent (Q46, Q49, Q50, Q56-Q59, `3d-audit-19dec.md`) | L | web | code | Fase D, paling akhir; boleh sesudah serah terima UI 2D |
 
 ## 7. (B) Daftar rapiin UI untuk tim
