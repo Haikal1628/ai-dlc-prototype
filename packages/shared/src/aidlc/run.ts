@@ -33,7 +33,7 @@ export const VERDICTS: readonly Verdict[] = ["PASS", "FAIL", "INCONCLUSIVE", "BL
 /** `gate`: the deterministic gate refused an agent's change (paths, locked tests, diff size, an agent commit). */
 export type ParkCause = "ciLimit" | "qaLimit" | "reworkRequestLimit" | "inconclusive" | "blocked" | "g1Timeout" | "gate" | "questionTimeout" | "g2Timeout" | "budget" | "changed" | "mergeConflict" | "stepCostLimit" | SystemStop | DeployStop;
 /** Why the worker cannot move a run on (design ruling on WB 5, no silent skips): parked for the project Admin. */
-export type SystemStop = "repoMissing" | "liveOff" | "killSwitch";
+export type SystemStop = "repoMissing" | "liveOff" | "killSwitch" | "notLive";
 /**
  * A deploy step that cannot go on (kontrak G3 sections 4 and 8): the deploy is not ready (a setting or a deploy key
  * missing), the test server failed its health check, or a rollback did not finish. Like a system stop it waits on the
@@ -41,7 +41,7 @@ export type SystemStop = "repoMissing" | "liveOff" | "killSwitch";
  */
 export type DeployStop = "deployNotReady" | "stagingUnhealthy" | "rollbackFailed";
 export const DEPLOY_STOPS: readonly ParkCause[] = ["deployNotReady", "stagingUnhealthy", "rollbackFailed"];
-export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkRequestLimit", "inconclusive", "blocked", "g1Timeout", "gate", "questionTimeout", "g2Timeout", "budget", "changed", "mergeConflict", "stepCostLimit", "repoMissing", "liveOff", "killSwitch", "deployNotReady", "stagingUnhealthy", "rollbackFailed"];
+export const PARK_CAUSES: readonly ParkCause[] = ["ciLimit", "qaLimit", "reworkRequestLimit", "inconclusive", "blocked", "g1Timeout", "gate", "questionTimeout", "g2Timeout", "budget", "changed", "mergeConflict", "stepCostLimit", "repoMissing", "liveOff", "killSwitch", "notLive", "deployNotReady", "stagingUnhealthy", "rollbackFailed"];
 /**
  * A decision's git effect the worker still has to apply (design ruling on WB 4, Option A): create the run branch for a run
  * made outside the engine, lock the acceptance tests after G1 (on the approved Goal Baseline sha256), merge after G2 (on the
@@ -723,6 +723,7 @@ const WHAT: Record<ParkCause, string> = {
   repoMissing: "Repository not found.",
   liveOff: "Live mode is not available on this server. An Admin can turn on live mode.",
   killSwitch: "The project's kill switch is on.",
+  notLive: "This project is not live, so no agent works on it. Send the request again in a live project.",
   deployNotReady: "The deploy is not ready: a deploy setting or a deploy key is missing.",
   stagingUnhealthy: "The test server did not pass its health check.",
   rollbackFailed: "The rollback did not finish.",
@@ -753,7 +754,7 @@ function attemptsCode(r: RunState, p: Policy): AttemptsCode {
     case "reworkRequestLimit": return { kind: "reworkRequest", reworks: r.reworks, rework: p.rework };
     case "gate": case "budget": case "changed": case "mergeConflict": return { kind: r.parkCause };
     case "stepCostLimit": return { kind: "stepCost" };
-    case "repoMissing": case "liveOff": case "killSwitch": return { kind: "systemStop" };
+    case "repoMissing": case "liveOff": case "killSwitch": case "notLive": return { kind: "systemStop" };
     case "deployNotReady": case "stagingUnhealthy": case "rollbackFailed": return { kind: "deploy" };
     case "g1Timeout": case "questionTimeout": case "g2Timeout": return { kind: "timeout" };
     default: return { kind: "default", reworks: r.reworks, rework: p.rework, ci: r.ci, ciMax: p.ci };
@@ -1037,8 +1038,8 @@ export function costOverCap<R extends RunState>(r: R, capUsd: number, at: number
   if (cost <= capUsd || r.log.some((e) => e.title === "Over the cost cap")) return r;
   return add(r, ev("Orchestrator", "Over the cost cap", `This run cost $${cost.toFixed(2)}, over its $${capUsd.toFixed(2)} cap. It goes on; the cap only warns.`, at));
 }
-export const SYSTEM_STOPS: readonly ParkCause[] = ["repoMissing", "liveOff", "killSwitch"];
-const STOP_TITLE: Record<SystemStop, string> = { repoMissing: "Repository not found", liveOff: "Live mode not available", killSwitch: "Kill switch is on" };
+export const SYSTEM_STOPS: readonly ParkCause[] = ["repoMissing", "liveOff", "killSwitch", "notLive"];
+const STOP_TITLE: Record<SystemStop, string> = { repoMissing: "Repository not found", liveOff: "Live mode not available", killSwitch: "Kill switch is on", notLive: "Project not live" };
 /**
  * The worker cannot move this run on (design ruling on WB 5, principle 11): the run parks with the system cause, for the
  * project Admin, from wherever it was (a gate included); resume goes back there. A parked or ended run is left as it is.
@@ -1350,7 +1351,7 @@ export function mergeAfterSync<R extends RunState>(r: R, at: number): R {
 }
 
 /** Where `resume` sends a parked run back to, by what parked it. */
-const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "building", reworkRequestLimit: "building", inconclusive: "qa", blocked: "building", g1Timeout: "g1", gate: "building", questionTimeout: "needsInput", g2Timeout: "verified", budget: "building", changed: "g1", mergeConflict: "building", stepCostLimit: "building", repoMissing: "building", liveOff: "building", killSwitch: "building", deployNotReady: "staging", stagingUnhealthy: "staging", rollbackFailed: "live" };
+const RESUME: Record<ParkCause, Stage> = { ciLimit: "building", qaLimit: "building", reworkRequestLimit: "building", inconclusive: "qa", blocked: "building", g1Timeout: "g1", gate: "building", questionTimeout: "needsInput", g2Timeout: "verified", budget: "building", changed: "g1", mergeConflict: "building", stepCostLimit: "building", repoMissing: "building", liveOff: "building", notLive: "building", killSwitch: "building", deployNotReady: "staging", stagingUnhealthy: "staging", rollbackFailed: "live" };
 /** A person acts on a parked run (FR-UI-09): resume with fresh limits, replan (full path), or close. Totals and the log keep every attempt. */
 export function decideParked<R extends RunState>(r: R, v: Viewer, d: "resume" | "replan" | "close", reason: string, at: number): R | null {
   if (!r.parkCause || blockReason(v, r, "parked")) return null;

@@ -116,6 +116,30 @@ describe("aidlc.advance", () => {
     expect((await runRow(id)).seq).toBe(after.seq);
   });
 
+  // Every project runs live (Alvien, 22 Dec 2026): the stub runs only when the caller hands it over (a test), never by
+  // default, so a project that is not live parks instead of being simulated. `{}` is what the production worker passes.
+  it.each([["the production worker's deps", {}], ["the live switch off", { live: false }]] as const)("notLive with %s: the run parks, takes no step and adds only the park's events", async (_, deps) => {
+    const id = await submit();
+    const before = await runRow(id);
+    expect(await advanceRun(db, job(id), deps)).toEqual({ stepped: false, more: false, why: "This project is not live, and this worker runs live projects only." });
+    const after = await runRow(id);
+    expect(after.stage).toBe("parked");
+    expect((after.record as { run: { parkCause: string; from: string } }).run).toMatchObject({ parkCause: "notLive", from: before.stage });
+    expect((await titles(id)).slice(before.seq)).toEqual(["Project not live", "Run parked"]);
+    expect(after.seq).toBe(before.seq + 2);
+  });
+
+  it("notLive: an approved merge on a project that is not live still merges with no stub handed over, on agents that refuse", async () => {
+    const id = await submit();
+    await drain(id);
+    const sha = ((await runRow(id)).record as { run: { reviewSha: string } }).run.reviewSha;
+    expect((await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.owen, body: { gate: "g2", choice: "approve", reason: "", sha } })).status).toBe(200);
+    for (let i = 0; i < 10; i++) if (!(await advanceRun(db, job(id), {})).more) break;
+    const row = await runRow(id);
+    expect(row.stage).toBe("merged");
+    expect(JSON.stringify(row.record)).not.toContain("Project not live");
+  });
+
   // Live mode (design ruling on the first real run): real agents only with the AIDLC_LIVE switch on and a live run; the
   // switch off parks it as before. The test's "real" agents are the stub runner: no Claude call in the test suite.
   it("live with the AIDLC_LIVE switch on: the run works on the live agents and reaches G2; never the stub default", async () => {
