@@ -286,7 +286,7 @@ export function DecisionCard(p: DecisionCardProps) {
     <section data-slot="decision-card" data-variant={variant} aria-labelledby={`${id}-title`} className="grid content-start gap-4 rounded-lg border border-line bg-card p-5 shadow-xs">
       <header className="grid gap-1">
         <div className="flex items-baseline justify-between gap-3">
-          <p className="m-0 text-caption text-fg-3">{variant === "question" ? t("decision.eyebrowQuestion") : t("decision.eyebrow", { role: role ?? "" })}</p>
+          <p className="m-0 text-caption text-fg-3">{variant === "question" ? t("decision.eyebrowQuestion") : readOnly ? t("decision.eyebrowReadOnly") : t("decision.eyebrow", { role: role ?? "" })}</p>
           {next && (
             <Link href={next.href} aria-label={t("decision.nextLabel", { title: next.title })}
               className="inline-flex shrink-0 items-center gap-1 rounded-xs text-body-sm font-medium text-fg hover:underline focus-visible:outline-2 focus-visible:outline-solid">

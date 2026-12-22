@@ -128,6 +128,7 @@ export function ProjectMembers({ space, name, can, myRoles, notLive }: {
                 <SavedViewsMenu /><ColumnsMenu columns={columns} hidden={q.hidden} onChange={q.setHidden} />
               </>}>{null}</Toolbar>}>
               {summary}
+              {perms.error && perms.data && <StaleNotice q={perms} />}
               {perms.error && !perms.data && (
                 <div className="flex flex-wrap items-center gap-3 px-4 py-2">
                   <p role="alert" className="m-0 text-body-sm text-fg">{t("members.permsFailed")}</p>

@@ -347,6 +347,9 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     for (const p of [g1({ readOnly: true }), g2({ readOnly: true }), g3({ readOnly: true })]) {
       const el = await mount(p);
       expect(el.querySelector('[data-slot="decision-readonly"]')?.textContent).toBe("A Product Owner decides this request.");
+      // The eyebrow does not say "Your decision" over a card that is not theirs to decide.
+      expect(el.textContent).toContain("Waiting for a decision");
+      expect(el.textContent).not.toContain("Your decision as");
       for (const b of ["Approve the plan", "Approve and add to the app", "Put it live", "Reject the work"]) expect(button(el, b)).toBeUndefined();
       expect(el.querySelector('[data-slot="decision-blocked"]')).toBeNull();
       expect(el.querySelector("textarea")).toBeNull();
