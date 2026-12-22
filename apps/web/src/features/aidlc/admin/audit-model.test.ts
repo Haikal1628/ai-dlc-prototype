@@ -80,8 +80,8 @@ describe("Audit / Run decisions (Q11)", () => {
     ]).toEqual([
       "Dimas Prakoso approved the plan for #104", "Dimas Prakoso approved #104 to be added to the app", "Dimas Prakoso sent #104 back for changes",
       "Dimas Prakoso rejected #104", "Dimas Prakoso answered the AI's question on #104", "Dimas Prakoso had the AI try #104 again",
-      "Dimas Prakoso asked for a new plan for #104", "Dimas Prakoso closed #104", "Dimas Prakoso released #104 to production",
-      "Dimas Prakoso held the release of #104", "Dimas Prakoso cancelled the release of #104", "Dimas Prakoso rolled #104 back",
+      "Dimas Prakoso asked for a new plan for #104", "Dimas Prakoso closed #104", "Dimas Prakoso chose to release #104 to production",
+      "Dimas Prakoso held the release of #104", "Dimas Prakoso cancelled the release of #104", "Dimas Prakoso asked for #104 to be rolled back",
       "Dimas Prakoso stopped the AI on #104", "Dimas Prakoso decided on #104",
     ]);
     expect(decisionSentence(getT("id"), { gate: "g1", outcome: "approved", personName: "Dimas Prakoso", number: 104 })).toBe("Dimas Prakoso menyetujui rencana #104");

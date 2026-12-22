@@ -185,9 +185,9 @@ export function AdminAuditScreen() {
     router.replace(`${path}${next.size ? `?${next}` : ""}`, { scroll: false });
   };
   // A decision taken since the page opened reads "less than a minute ago" with a dot (mockup "Just now"); a reload clears it.
+  // Its own clock reading: the shared clock keeps its last value while nothing on screen uses it.
   const now = useNow();
-  const [opened, setOpened] = useState(0);
-  if (!opened && now) setOpened(now);
+  const [opened] = useState(() => Date.now());
   const columns = decisionColumns(t, (r) => setParam(DECISION_PARAM, r.id), (r) => (opened && Date.parse(r.decidedAt) > opened ? agoText(t, Math.max(0, now - Date.parse(r.decidedAt))) : null));
   const header = <PageHeader title={t("admin.audit.title")} actions={q.data && <ExportCsv path={ADMIN_DECISIONS.path} filterQuery={list.filterQuery} total={list.total ?? 0} file="run-decisions.csv"
     words={{ none: t("admin.audit.exportNone"), failed: t("admin.audit.exportFailed"), note: (n) => t("admin.audit.exportNote", { n }) }} />} />;
