@@ -1,5 +1,6 @@
 // Q12, Q35, Q36: the organisation's ground rules over the built-in POLICY, as pure rules.
 import { describe, expect, it } from "bun:test";
+import { BUILT_IN_PATHS } from "@starterkit/shared/aidlc/org-policy";
 import { POLICY } from "@starterkit/shared/aidlc/run";
 import { codingToolOf } from "../../admin-settings";
 import { agentsFor, areasFor, type OrgPolicy, policyFor } from "../../org-policy";
@@ -32,15 +33,18 @@ describe("agentsFor", () => {
 });
 
 describe("areasFor", () => {
-  const repo = ["auth", "billing/"];
-  it("the project's own list wins; with no extra area the engine reads the repository's list itself", () => {
+  const repo = ["docs/", "billing/"];
+  it("the project's own list wins (PRD l.849)", () => {
     expect(areasFor(["web/"], org({ extraAreas: [{ name: "Reports", paths: ["reports/"] }] }), repo)).toEqual(["web/"]);
-    expect(areasFor(null, null, repo)).toBeUndefined();
-    expect(areasFor(null, org(), repo)).toBeUndefined();
   });
-  it("extra areas are added to the repository's list, never replace it, and the AI's own settings file stays in", () => {
-    const out = areasFor(null, org({ extraAreas: [{ name: "Reports", paths: ["reports/", "auth"] }] }), repo);
-    expect(out).toEqual(["auth", "billing/", "reports/", ".aidlc/project.json"]);
+  it("the six built-in areas always count, saved or not, and a repository's list only adds to them", () => {
+    expect(areasFor(null, null, repo)).toEqual([...BUILT_IN_PATHS, "docs/", "billing/"]);
+    expect(areasFor(null, null, [])).toEqual([...BUILT_IN_PATHS]);
+    expect(areasFor(null, null, repo)).toContain("auth");
+    expect(areasFor(null, null, repo)).toContain(".aidlc/project.json");
+  });
+  it("the Admin's extra areas are added too, each path once", () => {
+    expect(areasFor(null, org({ extraAreas: [{ name: "Reports", paths: ["reports/", "auth"] }] }), repo)).toEqual([...BUILT_IN_PATHS, "reports/", "docs/", "billing/"]);
   });
 });
 

@@ -3,12 +3,13 @@
 // under way (mockup: "Changes apply to new requests"). The numbers reach the engine; extra careful areas add to the
 // repository's list; a trial agent turned off is called in no project.
 import { afterAll, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { asc, eq } from "drizzle-orm";
 import { POLICY, type RunState } from "@starterkit/shared/aidlc/run";
 import type { AdminAgentsDto, AdminPolicyDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { createFixture } from "@starterkit/engine/src/fixture";
+import { git } from "@starterkit/engine/src/git";
 import { stubAgents } from "@starterkit/engine/src/stub";
 import { call, platformAdmin } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
@@ -23,7 +24,7 @@ const DIR = "aidlc-org-policy-tests";
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 const POLICY_URL = "/v1/aidlc/admin/policy", AGENTS_URL = "/v1/aidlc/admin/agents";
 let f: Awaited<ReturnType<typeof aidlcFixture>>;
-let admin: string, projectId: string, n = 0;
+let admin: string, projectId: string, repoDir: string, n = 0;
 afterAll(() => rmSync(path.join(SCRATCH, DIR), { recursive: true, force: true }));
 beforeEach(async () => {
   f = await aidlcFixture();
@@ -31,7 +32,8 @@ beforeEach(async () => {
   admin = await platformAdmin();
   const repo = `${DIR}/p-${process.pid}-${n++}`;
   rmSync(path.join(SCRATCH, repo), { recursive: true, force: true });
-  await createFixture(path.join(SCRATCH, repo));
+  repoDir = path.join(SCRATCH, repo);
+  await createFixture(repoDir);
   projectId = Bun.randomUUIDv7();
   await db.insert(aidlcProjects).values({ id: projectId, spaceId: f.spaceId, name: "Tasks app", repoPath: repo });
 });
@@ -46,8 +48,8 @@ const send = async () => {
 };
 const runOf = async (id: string) => ((await db.select().from(aidlcRuns).where(eq(aidlcRuns.id, id)))[0]!.record as { run: RunState }).run;
 const eventsOf = async (id: string) => JSON.stringify((await db.select({ e: aidlcRunEvents.event }).from(aidlcRunEvents).where(eq(aidlcRunEvents.runId, id)).orderBy(asc(aidlcRunEvents.seq))).map((x) => x.e));
-async function drain(id: string) {
-  for (let i = 0; i < 40; i++) if (!(await advanceRun(db, { spaceId: f.spaceId, runId: id }, { agents: () => stubAgents() })).more) return;
+async function drain(id: string, agents = () => stubAgents()) {
+  for (let i = 0; i < 40; i++) if (!(await advanceRun(db, { spaceId: f.spaceId, runId: id }, { agents })).more) return;
   throw new Error("the run did not settle");
 }
 
@@ -127,6 +129,24 @@ describe("Settings / Ground rules (Q12, Q35)", () => {
       await drain(id);
     }
     expect(await eventsOf(id)).toContain("high-risk path src/farewell.ts");
+    const actors = (await db.select({ e: aidlcRunEvents.event }).from(aidlcRunEvents).where(eq(aidlcRunEvents.runId, id))).map((x) => (x.e as { actor: string }).actor);
+    expect(actors).toContain("Security");
+  });
+
+  it("a repository's own list never takes a built-in area away: a change under auth calls the Security Engineer though the list names only docs/", async () => {
+    const file = path.join(repoDir, ".aidlc/project.json");
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), highRiskPaths: ["docs/"] }, null, 2) + "\n");
+    await git(repoDir, "commit", "-qam", "Careful areas: docs only");
+    await db.update(aidlcProjects).set({ agentRoles: ["Security"] }).where(eq(aidlcProjects.id, projectId));
+    const id = await send();
+    const agents = () => stubAgents({ builds: [{ "src/auth/session.ts": "export const signedIn = (token: string): boolean => token.length > 0;\n" }] });
+    await drain(id, agents);
+    const at = await runOf(id);
+    if (at.stage === "g1") {
+      expect((await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.rina, body: { gate: "g1", choice: "approve", reason: "", version: at.baselineVersion } })).status).toBe(200);
+      await drain(id, agents);
+    }
+    expect(await eventsOf(id)).toContain("high-risk path auth");
     const actors = (await db.select({ e: aidlcRunEvents.event }).from(aidlcRunEvents).where(eq(aidlcRunEvents.runId, id))).map((x) => (x.e as { actor: string }).actor);
     expect(actors).toContain("Security");
   });

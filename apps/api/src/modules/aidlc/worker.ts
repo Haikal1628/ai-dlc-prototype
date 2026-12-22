@@ -331,17 +331,17 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
 
   const home = engineHome(project.id, run.number);
   // The rules the run was created under (Q12: the organisation's version, else the built-in ones) with the project's own
-  // settings (PRD 12.4), and its careful areas: the project's, else the repository's with the Admin's extra areas added.
+  // settings (PRD 12.4), and its careful areas: the project's, else the organisation's with the repository's added.
   const ruledBy = (run.record as { run?: { policyVersion?: string } }).run?.policyVersion;
   const org = (await on.transaction((tx) => orgPoliciesOf(tx, [ruledBy])))(ruledBy);
-  const areas = areasFor(project.highRiskPaths, org, org?.extraAreas.length && !project.highRiskPaths ? (await readProject(repo.path)).highRiskPaths : []);
+  const areas = areasFor(project.highRiskPaths, org, project.highRiskPaths ? [] : (await readProject(repo.path)).highRiskPaths);
   const engine = new Engine({
     // Each run in its own working folder (PRD 1.08, pesanan B3): runs of different parts step at the same time.
     dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? stubAgents)(),
     // The conditional agents the project calls (the terminal's `--roles`); none unless it sets them.
     roles: conditionalAgents(project),
     store, policy: policyFor(project, org), gateSlaMs: project.slaHours * 3_600_000, now,
-    ...(areas ? { highRiskPaths: areas } : {}),
+    highRiskPaths: areas,
   });
   const out = await engine.step(run.number);
   const before = (run.record as { run?: { log?: unknown[] } }).run?.log?.length ?? 0;

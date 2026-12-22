@@ -1,5 +1,5 @@
 import { desc, inArray } from "drizzle-orm";
-import { AI_SETTINGS_FILE } from "@starterkit/shared/aidlc/org-policy";
+import { BUILT_IN_PATHS } from "@starterkit/shared/aidlc/org-policy";
 import { type ConditionalAgent, POLICY, type Policy } from "@starterkit/shared/aidlc/run";
 import type { InTx } from "../../kernel/db";
 import { POLICY_VERSION } from "./rules";
@@ -53,14 +53,14 @@ export const agentsFor = (roles: readonly ConditionalAgent[], org: OrgPolicy | n
   roles.filter((a) => !org?.agentsOff.includes(a));
 
 /**
- * The careful areas a run checks: the project's own list when it has one (it wins, PRD 12.4); otherwise the repository's
- * list (`readProject`: its `.aidlc/project.json`, else the built-in one) with the Admin's extra areas added, never taken
- * away, so an area a repository guards stays guarded; the AI's own settings file stays in the list built here. Undefined:
- * nothing to add, so the engine reads the repository's list itself, as before.
+ * The careful areas a run checks: the project's own list when it has one (it wins, PRD l.849); otherwise the
+ * organisation's, the six built-in areas and the Admin's extra ones, which always count ("Areas that always get a plan
+ * and a security check", PRD l.1009-1011), with the repository's own list (`readProject`) added: a repository adds
+ * areas, never takes one away (design, 23 Dec 2026).
  */
-export function areasFor(own: readonly string[] | null, org: OrgPolicy | null, repository: readonly string[]): readonly string[] | undefined {
+export function areasFor(own: readonly string[] | null, org: OrgPolicy | null, repository: readonly string[]): readonly string[] {
+  // A project's own list replaces the rest (PRD l.849; option (a), design 23 Dec 2026, Alvien to decide). Option (b),
+  // the built-in areas everywhere: add BUILT_IN_PATHS to `own` here, the one place.
   if (own) return own;
-  const extra = org?.extraAreas.flatMap((a) => a.paths) ?? [];
-  if (!extra.length) return undefined;
-  return [...new Set([...repository, ...extra, AI_SETTINGS_FILE])];
+  return [...new Set([...BUILT_IN_PATHS, ...(org?.extraAreas.flatMap((a) => a.paths) ?? []), ...repository])];
 }
