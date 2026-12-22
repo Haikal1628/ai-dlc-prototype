@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionsFor, activeChild, crumbs, sidebarSections, wordedCrumbs, wordedSections, isActive, isShowcasePath, isStarterPath, isSubPage, listedChildren, NAV, navFor, onItem, pagePerm, sidebarCurrent, spaceEntry, type NavItem } from "./nav";
+import { actionsFor, activeChild, crumbs, sidebarSections, wordedCrumbs, wordedScope, wordedSections, isActive, isShowcasePath, isStarterPath, isSubPage, listedChildren, NAV, navFor, onItem, pagePerm, sidebarCurrent, spaceEntry, type NavItem } from "./nav";
 import { DEFAULT_PREFS, viewHref } from "./prefs";
 import { PERMISSIONS } from "@starterkit/shared/permissions";
 import { APP_ADMIN_PAGE, type NavPerm } from "./nav";
@@ -372,5 +372,12 @@ describe("the AI-DLC language on /aidlc pages (design, after id mapping)", () =>
     expect(work("/aidlc", null).items[0]!.label).toBe("Home");
     expect(wordedCrumbs([{ label: "Home", href: "/somewhere-else" }], ID, "/aidlc")).toEqual([{ label: "Home", href: "/somewhere-else" }]);
     expect(wordedSections([], ID, "/aidlc")).toEqual([]);
+  });
+  it("a page header's scope reads in the AI-DLC language on /aidlc pages only; elsewhere it stays English", () => {
+    const words = { ...ID, "Organization-wide": "Seluruh organisasi" };
+    expect(wordedScope("Organization-wide", words, "/aidlc/admin/policy")).toBe("Seluruh organisasi");
+    expect(wordedScope("Organization-wide", words, "/users")).toBe("Organization-wide");
+    expect(wordedScope("Organization-wide", null, "/aidlc/admin/policy")).toBe("Organization-wide");
+    expect(wordedScope(null, words, "/aidlc")).toBeNull();
   });
 });

@@ -157,6 +157,10 @@ export function wordedSections(sections: NavSection[], words: Readonly<Record<st
     ...s, label: words[s.label] ?? s.label, items: s.items.map((n) => ({ ...n, label: words[n.label] ?? n.label })),
   });
 }
+/** A page header's scope ("Organization-wide") in the viewer's AI-DLC language, on /aidlc pages only. */
+export function wordedScope(scope: string | null, words: Readonly<Record<string, string>> | null, path: string): string | null {
+  return scope && words && onAidlc(path) ? words[scope] ?? scope : scope;
+}
 export function wordedCrumbs(list: Crumb[], words: Readonly<Record<string, string>> | null, path: string): Crumb[] {
   if (!words || !onAidlc(path)) return list;
   return list.map((c) => (c.href && AIDLC_HREFS.has(c.href) && words[c.label] ? { ...c, label: words[c.label]! } : c));

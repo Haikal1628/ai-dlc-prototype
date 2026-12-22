@@ -520,6 +520,7 @@ export const id: Record<keyof typeof en, string> = {
   "nav.requests": "Request",
   "nav.projects": "Project",
   "nav.help": "Bantuan",
+  "nav.orgWide": "Seluruh organisasi",
   "office.open": "Lihat 3D",
   "office.close": "Kembali ke 2D",
   "office.title": "Kantor",
