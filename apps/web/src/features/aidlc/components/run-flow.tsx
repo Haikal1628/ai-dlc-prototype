@@ -24,7 +24,7 @@ type View = "stepper" | "network";
  * badge above the title, design-system §5.8), the "Now" sentence, and a Stepper | Network toggle; Stepper is the
  * default (FR-UI-23). The network's desks come from the same steps and limits as the stepper.
  */
-export function RunFlow({ title, runRef, project, light, now, steps, limits, network, cost, details, people, log, logState, onRetryLog, heading = true, onSeeWork, onOpenDecision, initial = "stepper", stepper, applying = null, builderLabel = null }: {
+export function RunFlow({ title, runRef, project, light, now, steps, limits, network, cost, details, people, log, logState, wholeFrom, onRetryLog, heading = true, onSeeWork, onOpenDecision, initial = "stepper", stepper, applying = null, builderLabel = null }: {
   title: string; runRef: string; project: string; light: boolean; now: ReactNode; steps: readonly Step[];
   limits: { ci: Limit; rework: Limit; replan: Limit };
   /** The run's network (`networkOfRun`); without it, what the steps and limits alone say. */
@@ -34,7 +34,7 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, net
   /** The requester's and the approving Admin's names, where the page knows them. */
   people?: NetworkPeople;
   /** The run's events: what each network line carried. `logState`: whether they are all here, with how to try again. */
-  log?: readonly RunEvent[]; logState?: LogState; onRetryLog?: () => void;
+  log?: readonly RunEvent[]; logState?: LogState; wholeFrom?: number; onRetryLog?: () => void;
   /** The title and meta line; off where the page header above already says them (the run page). */
   heading?: boolean;
   onSeeWork: (deskId: string) => void; onOpenDecision?: (deskId: string) => void; initial?: View;
@@ -80,7 +80,7 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, net
         onSeeWork={leave(onSeeWork)} onOpenDecision={leave(onOpenDecision)} />}
       {view === "stepper"
         ? stepper ?? <RunStepper steps={steps} limits={limits} />
-        : <ChunkBoundary><NetworkView network={net} now={nowText} cost={cost} details={details} people={people} log={log} logState={logState} onRetryLog={onRetryLog}
+        : <ChunkBoundary><NetworkView network={net} now={nowText} cost={cost} details={details} people={people} log={log} logState={logState} wholeFrom={wholeFrom} onRetryLog={onRetryLog}
             onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} /></ChunkBoundary>}
     </div>
   );

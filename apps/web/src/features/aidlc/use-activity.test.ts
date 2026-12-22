@@ -15,11 +15,14 @@ import { LangProvider } from "./i18n/lang";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const urls: string[] = [];
 let pages: Record<number, Page<AidlcEventDto>>;
+let qc: QueryClient, ev: ReturnType<typeof useRunEvents>;
+/** Pages asked for whose answer has not come. */
+const hold = new Set<number>();
 vi.mock("@/lib/client/api", () => ({
-  api: async (url: string) => { urls.push(url); const p = Number(new URL(url, "http://x").searchParams.get("page")); return pages[p]; },
+  api: async (url: string) => { urls.push(url); const p = Number(new URL(url, "http://x").searchParams.get("page")); if (hold.has(p)) return new Promise(() => {}); if (!pages[p]) throw new Error("500"); return pages[p]; },
   retryUnlessNotFound: () => false,
 }));
-const { useAidlcActivity, ACTIVITY_MAX_PAGES } = await import("./use-activity");
+const { useAidlcActivity, useRunEvents, ACTIVITY_MAX_PAGES } = await import("./use-activity");
 
 const S = "0190a0b0-0000-7000-8000-000000000001", R = "0190a0b0-0000-7000-8000-000000000002";
 const T = Date.UTC(2026, 11, 17, 2, 0);
@@ -31,16 +34,52 @@ const pageOf = (n: number, total: number): Page<AidlcEventDto> => ({
   items: Array.from({ length: Math.max(0, Math.min(100, total - (n - 1) * 100)) }, (_, i) => dto((n - 1) * 100 + i + 1)), total, page: n, pageSize: 100,
 });
 let root: Root, out: ReturnType<typeof useAidlcActivity>;
-beforeEach(() => { urls.length = 0; localStorage.clear(); });
+beforeEach(() => { urls.length = 0; hold.clear(); localStorage.clear(); });
 afterEach(() => act(() => root?.unmount()));
 async function mount(filter = { actor: "" as const, source: "" as const }) {
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById("root")!);
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  function Probe() { out = useAidlcActivity(S, R, filter); return null; }
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  function Probe() { out = useAidlcActivity(S, R, filter); ev = useRunEvents(S, R); return null; }
   await act(async () => root.render(h(QueryClientProvider, { client: qc }, h(LangProvider, { value: "en", messages: messagesOf("en"), children: h(Probe) }))));
-  for (let i = 0; i < 5; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  await settle();
 }
+const settle = async () => { for (let i = 0; i < 5; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
+
+describe("a page of the log that is not here", () => {
+  it("past a multiple of 100 the events already read stay while the new page loads, and it says so", async () => {
+    pages = { 1: pageOf(1, 200), 2: pageOf(2, 200) };
+    await mount();
+    expect([ev.items?.length, ev.missing, ev.wholeFrom]).toEqual([200, null, 0]);
+    pages = { 1: pageOf(1, 201), 2: pageOf(2, 201), 3: pageOf(3, 201) };
+    hold.add(3);
+    await act(async () => { await qc.refetchQueries({ queryKey: aidlcEvents(S, R, 1).key }); });
+    await settle();
+    expect([ev.items?.length, ev.missing, ev.wholeFrom]).toEqual([200, "loading", Infinity]);
+    expect(out.view?.rows).toHaveLength(200);
+  });
+  it("a first load waits for its pages instead of showing a part as the whole", async () => {
+    pages = { 1: pageOf(1, 150), 2: pageOf(2, 150) };
+    hold.add(2);
+    await mount();
+    expect([ev.items, out.isLoading]).toEqual([null, true]);
+  });
+  it("a page that fails leaves the others, and says from where the log is whole", async () => {
+    pages = { 1: pageOf(1, 350), 3: pageOf(3, 350), 4: pageOf(4, 350) };
+    await mount();
+    expect([ev.items?.length, ev.missing, ev.wholeFrom]).toEqual([250, "failed", 201]);
+    expect([out.view?.rows.length, out.isLoading, out.missing]).toEqual([250, false, "failed"]);
+    pages[2] = pageOf(2, 350);
+    await act(async () => { ev.refetch(); });
+    await settle();
+    expect([ev.items?.length, ev.missing, ev.wholeFrom]).toEqual([350, null, 0]);
+  });
+  it("without the first page there is nothing to show", async () => {
+    pages = {};
+    await mount();
+    expect([ev.items, !!ev.error, out.isLoading]).toEqual([null, true, false]);
+  });
+});
 
 describe("useAidlcActivity", () => {
   it("reads every page of the log, under the events key, and builds the view", async () => {
@@ -57,6 +96,7 @@ describe("useAidlcActivity", () => {
     expect(urls).toHaveLength(ACTIVITY_MAX_PAGES);
     expect(urls.sort()).toEqual([1, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((p) => aidlcEvents(S, R, p).url).sort());
     expect(out.view?.lastSeq).toBe(1200);
+    expect([ev.cut, ev.missing, ev.wholeFrom]).toEqual([true, null, 301]);
     expect(out.truncated).toBe(true);
   });
   it("first visit: everything is new; the visit is remembered, so the next one marks only what came after", async () => {

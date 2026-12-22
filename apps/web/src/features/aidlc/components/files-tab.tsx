@@ -16,6 +16,7 @@ import { filesOf, type Doc, type FileKey, type Files } from "../files-model";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
 import { useRunEvents } from "../use-activity";
+import { EventsNote } from "./events-note";
 
 type Tone = "ok" | "bad" | "plain";
 const KEYS: readonly FileKey[] = ["request", "goal", "spec", "plan", "tests", "checks", "changed", "review", "pack"];
@@ -87,8 +88,7 @@ export default function FilesTab({ space, id, run, name }: {
   const pathname = usePathname();
   const events = useMemo(() => (q.items ?? []).map((x) => x.event as unknown as RunEvent).sort((a, b) => a.seq - b.seq), [q.items]);
   const f = useMemo(() => filesOf(run, events), [run, events]);
-  const error = q.first.error ?? q.rest.find((x) => x.error)?.error;
-  const loading = useDelayedFlag(!q.loaded && !error);
+  const loading = useDelayedFlag(!q.items && !q.error);
   const [diff, setDiff] = useState(false);
   const pick = search.get("file");
   // A light run has no plan (PRD 4.5): its plan items say so instead of "not here yet".
@@ -104,11 +104,11 @@ export default function FilesTab({ space, id, run, name }: {
   };
   const who = (p: string) => name(p) ?? t("files.someone");
 
-  if (error && !q.loaded) {
-    return <ErrorState title={t("files.loadFailed")} cause={t("work.errorWhy")} onRetry={() => { void q.first.refetch(); for (const r of q.rest) void r.refetch(); }} />;
+  if (q.error && !q.items) {
+    return <ErrorState title={t("files.loadFailed")} cause={t("work.errorWhy")} onRetry={q.refetch} />;
   }
   // The tab's own shape while the events load: the list beside the open item.
-  if (!q.loaded) return loading ? <div aria-busy="true" className="grid grid-cols-[20rem_minmax(0,1fr)] gap-4"><Skeleton className="h-96" /><Skeleton className="h-96" /></div> : null;
+  if (!q.items) return loading ? <div aria-busy="true" className="grid grid-cols-[20rem_minmax(0,1fr)] gap-4"><Skeleton className="h-96" /><Skeleton className="h-96" /></div> : null;
 
   const title = (k: FileKey) => k === "request" ? t("files.request", { name: who(run.requester) }) : t(`files.${k}`);
   const docBody = (d: Doc, k: "goal" | "spec" | "plan") => d.text === null
@@ -185,6 +185,7 @@ export default function FilesTab({ space, id, run, name }: {
   const now = right[open];
   return (
     <div data-slot="files-tab" className="grid grid-cols-[20rem_minmax(0,1fr)] items-start gap-4">
+      <div className="col-span-2 empty:hidden"><EventsNote cut={q.cut} missing={q.missing} onRetry={q.refetch} /></div>
       <nav aria-label={t("run.files")} className="grid gap-4 rounded-xl bg-card p-3 shadow-xs">
         {f.groups.map((g) => (
           <section key={g.key} className="grid gap-1">

@@ -162,31 +162,31 @@ describe("handedOn: the artifact handed over on a line, from the log only (Q34)"
   const e = (from: string, to: string, o: Partial<Edge> = {}): Edge => ({ from, to, state: "done", ...o });
   it("an agent's files with their versions and time, the latest handoff", () => {
     const log = [hand(3, "Planner", "Designer", ["spec.md"], V), hand(9, "Planner", "Designer", ["spec.md", "plan.md"], W)];
-    expect(handedOn(e("planner", "designer"), log)).toEqual({ what: "files", at: 9000, from: "Planner", to: "Designer", files: [{ path: "spec.md", version: W }, { path: "plan.md", version: W }] });
+    expect(handedOn(e("planner", "designer"), log)).toEqual({ what: "files", at: 9000, seq: 9, from: "Planner", to: "Designer", files: [{ path: "spec.md", version: W }, { path: "plan.md", version: W }] });
     // The System Analyst hands to the Solution Architect in the same column: it is still what this desk handed on.
     expect(handedOn(e("planner", "designer"), [hand(3, "Planner", "Architect", ["plan.md"])])?.to).toBe("Architect");
     expect(handedOn(e("architect", "designer"), log)).toBeNull();
   });
   it("the request from the person who sent it", () => {
-    expect(handedOn(e("owner", "planner"), [ev(1, { actor: "Owner", title: "Request sent" })])).toEqual({ what: "request", at: 1000, files: [] });
+    expect(handedOn(e("owner", "planner"), [ev(1, { actor: "Owner", title: "Request sent" })])).toEqual({ what: "request", at: 1000, seq: 1, files: [] });
   });
   it("the change into the checks at its push, with the files once the log has them; an older round's files never pass as this one's", () => {
     const push = ev(5, { actor: "Builder", title: "Code and self-tests pushed (effort medium)" });
-    expect(handedOn(e("builder", "ci"), [push])).toEqual({ what: "code", at: 5000, from: "Builder", files: [] });
+    expect(handedOn(e("builder", "ci"), [push])).toEqual({ what: "code", at: 5000, seq: 5, from: "Builder", files: [] });
     const h = hand(7, "Builder", "QA", ["src/a.ts"]);
     expect(handedOn(e("builder", "ci"), [push, h])?.files).toEqual([{ path: "src/a.ts", version: V }]);
-    expect(handedOn(e("builder", "ci"), [push, h, ev(9, { actor: "Builder", title: "Fix pushed (effort high)" })])).toEqual({ what: "code", at: 9000, from: "Builder", files: [] });
+    expect(handedOn(e("builder", "ci"), [push, h, ev(9, { actor: "Builder", title: "Fix pushed (effort high)" })])).toEqual({ what: "code", at: 9000, seq: 9, from: "Builder", files: [] });
   });
   it("out of the gate, what the check got; out of QA, the evidence bundle; out of Security, its review", () => {
     const log = [hand(6, "Builder", "Security", ["src/a.ts"]), hand(7, "Security", "QA", ["security-review.md"]), ev(8, { title: "Verified PR: waiting for G2" })];
     expect(handedOn(e("ci", "security"), log)?.files[0]!.path).toBe("src/a.ts");
     expect(handedOn(e("ci", "qa"), log)).toMatchObject({ from: "Security", to: "QA" });
     expect(handedOn(e("security", "approver"), log)?.files[0]!.path).toBe("security-review.md");
-    expect(handedOn(e("qa", "approver"), log)).toEqual({ what: "evidence", at: 8000, from: "QA", files: [] });
+    expect(handedOn(e("qa", "approver"), log)).toEqual({ what: "evidence", at: 8000, seq: 8, from: "QA", files: [] });
   });
   it("on a line that runs back, what came back: the failed checks, or the check's findings", () => {
     const ciFail = ev(4, { actor: "CI", title: "CI failed (1/2)" });
-    expect(handedOn(e("builder", "ci", { back: true }), [ciFail])).toEqual({ what: "checks", at: 4000, files: [] });
+    expect(handedOn(e("builder", "ci", { back: true }), [ciFail])).toEqual({ what: "checks", at: 4000, seq: 4, files: [] });
     const log = [ev(5, { actor: "QA", title: "QA verdict: FAIL" }), hand(6, "QA", "Builder", ["qa-verdict.json"])];
     for (const x of [e("builder", "ci", { back: true }), e("ci", "qa", { back: true })]) expect(handedOn(x, log)).toMatchObject({ from: "QA", to: "Builder", files: [{ path: "qa-verdict.json" }] });
   });
@@ -286,7 +286,7 @@ describe("recentByDesk: the panel's recent activity (v2)", () => {
     const e = (seq: number, actor: string, title: string) => ({ seq, at: seq * 1000, actor, title }) as unknown as Parameters<typeof recentByDesk>[0][number];
     const log = [e(1, "Owner", "a"), e(2, "Builder", "b1"), e(3, "Orchestrator", "o"), e(4, "Builder", "b2"), e(5, "CI", "c"), e(6, "Builder", "b3"), e(7, "Builder", "b4"), e(8, "TestAutomation", "t")];
     const r = recentByDesk(log, (x) => x.title.toUpperCase());
-    expect(r.builder).toEqual([{ text: "B4", at: 7000 }, { text: "B3", at: 6000 }, { text: "B2", at: 4000 }]);
+    expect(r.builder).toEqual([{ text: "B4", at: 7000, seq: 7 }, { text: "B3", at: 6000, seq: 6 }, { text: "B2", at: 4000, seq: 4 }]);
     expect(Object.keys(r).sort()).toEqual(["TestAutomation", "builder", "ci", "owner"]);
   });
 });

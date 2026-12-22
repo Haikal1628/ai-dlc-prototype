@@ -155,7 +155,7 @@ function Line({ edge, d, selected, still, onSelect }: { edge: Edge; d: string; s
 export interface DeskDetail {
   doing?: string; last?: string;
   /** The desk's latest events, newest first, in the viewer's words (three at most are shown). */
-  recent?: readonly { text: string; at: number }[];
+  recent?: readonly { text: string; at: number; seq?: number }[];
 }
 
 function SidePanel({ title, sub, lead, status, close, onClose, children }: {
@@ -183,19 +183,25 @@ const FILES_SHOWN = 8;
 const fileName = (path: string) => path.replace(/^\.aidlc\/runs\/\d+\//, "");
 
 /** What a line carried (PRD §12.10.2 "Klik garis", Q34): the artifact, its version and when, read from the run's log. */
-function LinePanel({ edge, log, ended, cut, wait, onClose }: { edge: Edge; log: readonly RunEvent[]; ended: boolean; cut: boolean; wait: ReactNode; onClose: () => void }) {
+function LinePanel({ edge, log, ended, state, wholeFrom, wait, onRetry, onClose }: {
+  edge: Edge; log: readonly RunEvent[]; ended: boolean; state: LogState; wholeFrom: number; wait: ReactNode; onRetry?: () => void; onClose: () => void;
+}) {
   const t = useT();
   const clock = useNow();
   const h = handedOn(edge, log), note = h && lineNote(edge, h);
   // "Yet" only while this run can still hand something over here; a line behind the work says what its log lacks.
-  const none = ended && edge.state === "todo" && !edge.again ? "net.line.never" : ended || edge.state === "done" || edge.again || edge.back ? "net.line.notRecorded" : "net.line.none";
+  const none = state === "cut" ? "net.line.cut" : state === "partial" ? "net.line.partial" : ended && edge.state === "todo" && !edge.again ? "net.line.never" : ended || edge.state === "done" || edge.again || edge.back ? "net.line.notRecorded" : "net.line.none";
   const status = lineStateText(t, edge);
   const thing = h && h.what !== "files" ? t(`net.line.${h.what}`) : null;
   return (
     <SidePanel onClose={onClose} close={t("net.line.close")} title={lineTitle(t, edge)}
       status={<span className={edge.back ? "text-degraded-ink" : edge.state === "active" ? "text-progress-ink" : "text-fg-3"}>{status.charAt(0).toUpperCase() + status.slice(1)}</span>}>
-      {wait ?? (!h ? <p className="m-0 text-body text-fg-2">{t(cut ? "net.line.cut" : none)}</p> : <>
+      {wait ?? (!h ? <div className="grid justify-items-start gap-2">
+        <p className="m-0 text-body text-fg-2">{t(none)}</p>
+        {state === "partial" && onRetry && <Button variant="secondary" onClick={onRetry}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>}
+      </div> : <>
         {note && <p className="m-0 text-body-sm text-fg-2">{note === "elsewhere" ? t("net.line.elsewhere", { to: t.actor(h.to!), next: deskRole(t, { role: ROLE_OF[edge.to]! }) }) : t(`net.line.${note}`)}</p>}
+        {h.seq < wholeFrom && <p className="m-0 text-body-sm text-fg-2">{t("net.line.maybeNewer")}</p>}
         <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-md bg-tray p-3 text-body-sm">
           {h.from && <div className="contents"><dt className="text-fg-3">{t("net.panel.from")}</dt><dd className="m-0 text-fg">{t.actor(h.from)}</dd></div>}
           {h.to && <div className="contents"><dt className="text-fg-3">{t("net.panel.to")}</dt><dd className="m-0 text-fg">{t.actor(h.to)}</dd></div>}
@@ -224,8 +230,8 @@ function LinePanel({ edge, log, ended, cut, wait, onClose }: { edge: Edge; log: 
 /** A desk waits on a decision when it is the person whose turn it is, or where the run waits: a parked run's last desk, or an open question's. */
 const DECIDING: readonly DeskState[] = ["waiting", "asking", "stopped"];
 
-function DeskPanel({ desk, person, network, edges, now, cost, details, wait, onSeeWork, onOpenDecision, onClose }: {
-  wait: ReactNode; desk: Desk; person: string | null; network: Network; edges: readonly Edge[]; now: string; cost: { spentUsd: number; capUsd: number };
+function DeskPanel({ desk, person, network, edges, now, cost, details, wait, wholeFrom, onSeeWork, onOpenDecision, onClose }: {
+  wait: ReactNode; wholeFrom: number; desk: Desk; person: string | null; network: Network; edges: readonly Edge[]; now: string; cost: { spentUsd: number; capUsd: number };
   details: Readonly<Record<string, DeskDetail>>; onSeeWork: (id: string) => void; onOpenDecision?: (id: string) => void; onClose: () => void;
 }) {
   const t = useT();
@@ -280,7 +286,8 @@ function DeskPanel({ desk, person, network, edges, now, cost, details, wait, onS
                 </li>
               ))}
             </ul>
-          ) : own?.last ? <p className="m-0 text-body-sm text-fg-2">{own.last}</p> : wait ?? <p className="m-0 text-body-sm text-fg-2">{t("net.panel.none")}</p>}
+          ) : own?.last ? <p className="m-0 text-body-sm text-fg-2">{own.last}</p> : wait ?? <p className="m-0 text-body-sm text-fg-2">{t(wholeFrom > 0 ? "net.panel.nonePart" : "net.panel.none")}</p>}
+          {recent.length > 0 && (recent[0]!.seq ?? Infinity) < wholeFrom && <p className="m-0 text-caption text-fg-3">{t("net.panel.maybeNewer")}</p>}
         </div>
       )}
       <div className="mt-auto grid gap-2">
@@ -296,8 +303,8 @@ function DeskPanel({ desk, person, network, edges, now, cost, details, wait, onS
   );
 }
 
-/** Whether the run's events are here: `cut`, a very long run's middle is not read; else still loading, or not loaded. */
-export type LogState = "ready" | "cut" | "loading" | "failed";
+/** Whether the run's events are here: `cut`, a very long run's middle is not read; `partial`, a page is not loaded; else none is yet, or could be. */
+export type LogState = "ready" | "cut" | "partial" | "loading" | "failed";
 /** What stands in for facts from the log while it is not here: that it loads, or that it did not, with the way to try again. */
 function LogWait({ state, onRetry }: { state: LogState; onRetry?: () => void }) {
   const t = useT();
@@ -323,11 +330,13 @@ export interface NetworkPeople { owner?: string | null; approver?: string | null
  * adding one. The marks' legend is behind the surrounding Panel's legend button (`networkLegend`, PRD 0.57), and the
  * "Now" sentence is the page header's: neither is drawn here (rulings of 23 Dec 2026).
  */
-export function NetworkView({ network, now, cost, details = {}, people = {}, log = [], logState = "ready", onRetryLog, initial, onSeeWork, onOpenDecision }: {
+export function NetworkView({ network, now, cost, details = {}, people = {}, log = [], logState = "ready", wholeFrom = 0, onRetryLog, initial, onSeeWork, onOpenDecision }: {
   network: Network; now: string; cost: { spentUsd: number; capUsd: number };
   details?: Readonly<Record<string, DeskDetail>>; people?: NetworkPeople;
   /** The run's log: what each line carried is read from it. */
   log?: readonly RunEvent[]; logState?: LogState; onRetryLog?: () => void;
+  /** From this seq on every event is here (`useRunEvents`): what is older may not be the latest. */
+  wholeFrom?: number;
   initial?: string; onSeeWork: (id: string) => void;
   /** Opens the decision card (the gate, or the parked run's page); without it the panel offers no decision button. */
   onOpenDecision?: (id: string) => void;
@@ -360,8 +369,8 @@ export function NetworkView({ network, now, cost, details = {}, people = {}, log
       </div>
       {(desk ?? line) && (
         <div className="w-72 shrink-0">
-          {desk ? <DeskPanel desk={desk} person={personOf(desk)} network={network} edges={edges} now={now} cost={cost} details={details} wait={wait} onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} onClose={close} />
-            : line && <LinePanel edge={line} log={log} ended={!!network.ended} cut={logState === "cut"} wait={wait} onClose={close} />}
+          {desk ? <DeskPanel desk={desk} person={personOf(desk)} network={network} edges={edges} now={now} cost={cost} details={details} wait={wait} wholeFrom={wholeFrom} onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} onClose={close} />
+            : line && <LinePanel edge={line} log={log} ended={!!network.ended} state={logState} wholeFrom={wholeFrom} wait={wait} onRetry={onRetryLog} onClose={close} />}
         </div>
       )}
     </section>

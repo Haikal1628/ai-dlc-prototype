@@ -36,6 +36,7 @@ import { titleWords, type Gate } from "./localize";
 import { recentByDesk } from "./network";
 import { networkOfRun } from "./network";
 import { stood } from "./run-place";
+import { EventsNote } from "./components/events-note";
 import { workTasks } from "./work-model";
 import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
@@ -130,7 +131,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   };
   const activity = useAidlcActivity(space, id, filter);
   const eventsQ = useRunEvents(space, id), events = eventsQ.items;
-  const logState = events ? (eventsQ.cut ? "cut" as const : "ready" as const) : eventsQ.error ? "failed" as const : "loading" as const;
+  const logState = events ? (eventsQ.missing ? "partial" as const : eventsQ.cut ? "cut" as const : "ready" as const) : eventsQ.error ? "failed" as const : "loading" as const;
   const skeleton = useDelayedFlag(!q.data && !q.error);
   // Focus goes back to what opened See the work when it closes (the sheet mounts after the URL changes, so Radix alone
   // finds focus already on the page body).
@@ -215,7 +216,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   // Request detail v2 (PRD 0.76): the KPI strip, the Stepper's nine lay steps and the Activity lines, from the log.
   const log = (events ?? []).map((x) => x.event as unknown as RunEvent);
   // The network's six agents (PRD 12.10.1): read from the run itself, and each desk's latest events in the viewer's words.
-  const tasks = workTasks(log), recorded = d.source === "recorded";
+  // Without its newest events the latest task list may be an old one: no count is better than a wrong one.
+  const tasks = eventsQ.missing === "failed" ? null : workTasks(log), recorded = d.source === "recorded";
   const network = networkOfRun(run, { tasks: tasks ? { done: tasks.done, total: tasks.items.length } : null, mine, recorded });
   const recent = Object.fromEntries(Object.entries(recentByDesk(log, (e) => titleWords(t, e.title).text)).map(([k, v]) => [k, { recent: v }]));
   const names = (p: string) => d.people?.[p] ?? (p === d.requester ? d.requesterName ?? undefined : undefined);
@@ -340,10 +342,13 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {tab === "files" && <FilesTab space={space} id={id} run={run} name={names} />}
       {tab === "flow" && <Panel title={t("run.flow")} legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>
         <RunFlow title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
-          steps={steps(stood(run, recorded))} limits={limits(run)} network={network} details={recent} people={people} log={log} logState={logState} onRetryLog={eventsQ.refetch} cost={{ spentUsd: spent, capUsd }}
+          steps={steps(stood(run, recorded))} limits={limits(run)} network={network} details={recent} people={people} log={log} logState={logState} wholeFrom={eventsQ.wholeFrom} onRetryLog={eventsQ.refetch} cost={{ spentUsd: spent, capUsd }}
           applying={run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null} heading={false}
           builderLabel={builderFields(run).map((f) => t(`plan.field.${f}`)).join(" · ") || null} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
-          stepper={events ? <FlowStepper rows={flowRows(run, log, names, clockNow, recorded)} now={now} onSeeWork={openWork} /> : undefined} />
+          stepper={events ? <div className="grid gap-3">
+            <EventsNote steps cut={eventsQ.cut} missing={eventsQ.missing} onRetry={eventsQ.refetch} />
+            <FlowStepper rows={flowRows(run, log, names, clockNow, recorded)} now={now} onSeeWork={openWork} />
+          </div> : undefined} />
       </Panel>}
       {tab === "activity" && <section id="activity" className="scroll-mt-24">
         <Panel title={t("run.activity")} actions={(
@@ -377,11 +382,11 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               : activity.view.rows.length === 0
                 ? <p className="m-0 text-body-sm text-fg-2">{t("run.activityEmpty")}</p>
                 : <ActivityFeed rows={feedRows} now={now} onOpenDoc={openDoc} onOpenFile={() => openWork("Builder")} />}
-          {activity.truncated && <p className="m-0 text-caption text-fg-3">{t("run.activityCut")}</p>}
+          <EventsNote cut={activity.truncated} missing={activity.missing} onRetry={activity.refetch} />
         </Panel>
       </section>}
       {moving && <MoveFullDialog space={space} id={id} onClose={() => setMoving(false)} />}
-      {work && <WorkDialog space={space} id={id} run={run} actor={work} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}
+      {work && <WorkDialog space={space} id={id} run={run} recorded={recorded} actor={work} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}
         waitingFor={d.waitingFor?.names ?? []} requester={d.requesterName ?? personName(d.requester) ?? null} onFollow={followWork} onWatch={(x) => router.push(`/aidlc/requests/${encodeURIComponent(x.runId)}?work=${x.actor}`, { scroll: false })} returnFocus={() => workFrom.current?.isConnected ? workFrom.current : null} />}
     </div>
   );

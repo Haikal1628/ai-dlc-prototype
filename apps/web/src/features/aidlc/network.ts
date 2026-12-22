@@ -224,7 +224,7 @@ export const replanned = (log: readonly RunEvent[]): boolean =>
 /** What a line carried (PRD §12.10.2 "Klik garis"): the artifacts, their versions (sha256) and when, as the log has them. */
 export interface Handed {
   what: "files" | "request" | "code" | "checks" | "findings" | "evidence";
-  at: number; from?: Agent; to?: Agent; files: { path: string; version: string }[];
+  at: number; seq: number; from?: Agent; to?: Agent; files: { path: string; version: string }[];
 }
 /**
  * The latest thing handed over on a line, from the run's log only; null when the log records none. Between agents it is
@@ -236,9 +236,9 @@ export function handedOn(e: Edge, log: readonly RunEvent[]): Handed | null {
   const last = (is: (x: RunEvent) => boolean) => log.reduce<RunEvent | null>((a, x) => (is(x) && (!a || x.seq > a.seq) ? x : a), null);
   const files = (is: (h: NonNullable<RunEvent["handoff"]>, x: RunEvent) => boolean): Handed | null => {
     const x = last((y) => !!y.handoff && is(y.handoff, y));
-    return x ? { what: "files", at: x.at, from: x.handoff!.from, to: x.handoff!.to, files: x.handoff!.artifacts } : null;
+    return x ? { what: "files", at: x.at, seq: x.seq, from: x.handoff!.from, to: x.handoff!.to, files: x.handoff!.artifacts } : null;
   };
-  const plain = (what: Handed["what"], x: RunEvent | null, from?: Agent): Handed | null => (x ? { what, at: x.at, ...(from ? { from } : {}), files: [] } : null);
+  const plain = (what: Handed["what"], x: RunEvent | null, from?: Agent): Handed | null => (x ? { what, at: x.at, seq: x.seq, ...(from ? { from } : {}), files: [] } : null);
   const role = (id: string) => ROLE_OF[id] as Agent;
   if (e.back) {
     const by = sentBackBy(log);
@@ -298,12 +298,12 @@ export const deskCountText = (t: T, d: Desk) =>
     ? t(`net.count.${d.count.kind}`, { used: d.count.used, max: d.count.max }) : null;
 /** Each desk's latest events ("Recent activity"): newest first, three at most, by the actor who wrote them; a retired role under its own id. */
 const DESK_OF: Partial<Record<Actor, string>> = { ...Object.fromEntries(DESKS.map((d) => [d.role, d.id])), BusinessAnalyst: "BusinessAnalyst", TestAutomation: "TestAutomation" };
-export function recentByDesk(log: readonly RunEvent[], words: (e: RunEvent) => string): Record<string, { text: string; at: number }[]> {
-  const out: Record<string, { text: string; at: number }[]> = {};
+export function recentByDesk(log: readonly RunEvent[], words: (e: RunEvent) => string): Record<string, { text: string; at: number; seq: number }[]> {
+  const out: Record<string, { text: string; at: number; seq: number }[]> = {};
   for (const e of [...log].sort((a, b) => b.seq - a.seq)) {
     const id = DESK_OF[e.actor];
     if (!id || (out[id]?.length ?? 0) >= 3) continue;
-    (out[id] ??= []).push({ text: words(e), at: e.at });
+    (out[id] ??= []).push({ text: words(e), at: e.at, seq: e.seq });
   }
   return out;
 }

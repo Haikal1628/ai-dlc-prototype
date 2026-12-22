@@ -101,6 +101,28 @@ describe("what a line says when the log is not here, or lacks it", () => {
     await click("planner>builder");
     expect(panel()).toContain("more events than this page reads");
   });
+  it("a handoff from before the part that is missing is never shown as the latest without a note", async () => {
+    await mount({ logState: "cut", wholeFrom: 301, details: { builder: { recent: [{ text: "Fix pushed", at: Date.now(), seq: 4 }] } } });
+    await click("ci>qa");
+    expect(panel()).toContain("src/date-filter.ts");
+    expect(panel()).toContain("A newer one may be among the events not shown here.");
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-desk="builder"]')!.click());
+    expect(panel()).toContain("Newer activity may be among the events not shown here.");
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-desk="planner"]')!.click());
+    expect(panel()).toContain("Nothing in the events shown here.");
+    await act(async () => root!.unmount());
+    await mount({ logState: "cut", wholeFrom: 2 });
+    await click("ci>qa");
+    expect(panel()).not.toContain("A newer one may be");
+  });
+  it("some events not loaded: the line that finds none says so and offers to try again", async () => {
+    let tries = 0;
+    await mount({ log: [], logState: "partial", wholeFrom: Infinity, onRetryLog: () => { tries++; } });
+    await click("planner>builder");
+    expect(panel()).toContain("Some of this run's events aren't loaded. None of those loaded has a handoff on this line.");
+    await act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Try again")!.click());
+    expect(tries).toBe(1);
+  });
   it("an ended run never says yet", async () => {
     await mount({ log: [], network: networkOf(steps, L, { ended: true }) });
     await click("qa>approver");
