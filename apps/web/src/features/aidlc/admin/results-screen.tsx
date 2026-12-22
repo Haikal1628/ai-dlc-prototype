@@ -21,8 +21,7 @@ const ICON: Record<ResultCard, IconData> = { vdr: SuccessIcon, cvd: ColumnChartI
 
 /**
  * Insights / Results (Q9, PRD "Area admin", decision 33 mockup ground-rules-results): is the AI helping, as five questions
- * for one project or all of them. Live and practice requests are never mixed: one segment picks the kind (live by
- * default once a live request exists), and practice numbers say so in orange text. Filters live in the URL.
+ * for one project or all of them, over live requests only (decision 34: no Practice). Filters live in the URL.
  */
 export function AdminResultsScreen() {
   const t = useT();
@@ -37,7 +36,7 @@ export function AdminResultsScreen() {
   const cards = resultCards(t, d.total);
   const rows = projectRows(t, d.byProject);
   return (
-    <InsightsFrame tab="results" url={url} data={d} practice={d.kind === "practice" && d.total.runs > 0} busy={busy} stale={q.error && !gone ? <StaleNotice q={q} /> : null}>
+    <InsightsFrame tab="results" url={url} data={d} busy={busy} stale={q.error && !gone ? <StaleNotice q={q} /> : null}>
       {!d.projects.length ? (
         <Panel><EmptyState icon={ColumnChartIcon} title={t("admin.noProjects.title")} description={t("admin.noProjects.text")} /></Panel>
       ) : !d.total.runs ? (

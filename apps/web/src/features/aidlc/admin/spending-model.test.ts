@@ -5,7 +5,7 @@ import { overLine, spendCards } from "./spending-model";
 
 const t = getT("en");
 const base: AdminSpendingDto = {
-  range: "30d", from: "2026-11-22T00:00:00.000Z", kind: "practice", kinds: { live: 0, practice: 4 }, capped: false, cap: 2000, projects: [],
+  range: "30d", from: "2026-11-22T00:00:00.000Z", kind: "live", kinds: { live: 4, practice: 0 }, capped: false, cap: 2000, projects: [],
   limitUsd: 20, todayUsd: 3.4, periodUsd: 62.8, previousUsd: 66.9, cvd: 0.61, cvdLowerBound: false, todayLowerBound: false, wastedLowerBound: false, wastedUsd: 9.3, costLowerBound: false, days: [],
 };
 

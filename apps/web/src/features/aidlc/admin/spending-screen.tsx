@@ -101,7 +101,7 @@ function ExportCsv({ path, filterQuery, total }: { path: string; filterQuery: st
 
 /**
  * Insights / Spending (Q10, PRD 1.20, mockup insights-spending): what the AI costs, where the money goes and how close it
- * is to the day limit, a status only. The same choices as Results (kind, project, range), in the URL.
+ * is to the day limit, a status only. The same choices as Results (project, range), in the URL.
  */
 export function AdminSpendingScreen() {
   const t = useT();
@@ -126,7 +126,7 @@ export function AdminSpendingScreen() {
     { label: t("admin.spend.past"), values: d.days.map((x) => (x.over ? x.usd : null)), tone: "degraded" as const },
   ];
   return (
-    <InsightsFrame tab="spending" url={url} data={d} practice={d.kind === "practice" && spent} busy={busy} stale={q.error && !gone ? <StaleNotice q={q} /> : null}>
+    <InsightsFrame tab="spending" url={url} data={d} busy={busy} stale={q.error && !gone ? <StaleNotice q={q} /> : null}>
       {!d.projects.length ? (
         <Panel><EmptyState icon={ColumnChartIcon} title={t("admin.noProjects.title")} description={t("admin.noProjects.text")} /></Panel>
       ) : (
