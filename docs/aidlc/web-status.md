@@ -306,7 +306,7 @@ dan review.
 
 ## 7. (B) Daftar rapiin UI untuk tim
 
-Hanya pekerjaan tampilan. Semua mockup di `D:/Magang/ai-dlc/ai-dlc-prototype/.superpowers/scratch/review/`. Setiap
+Hanya pekerjaan tampilan. Mockup daftar ini ada di repo, `docs/aidlc/mockups/` (jalur di tabel relatif ke folder itu; buka file `.html` langsung di browser). Mockup lain yang disebut di bagian 2 hanya ada di laptop Alvien: minta bila perlu. Setiap
 item selesai bila: cocok dengan mockup berdampingan di 1440 dan 1280, terang dan gelap; `bun run check` lulus; tidak ada
 warna atau durasi literal; screenshot dihapus sesudah direview. Kriteria khusus per item di kolom terakhir.
 
