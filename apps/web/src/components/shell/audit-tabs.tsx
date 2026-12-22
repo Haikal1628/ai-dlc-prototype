@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/client/auth-context";
 import { APP_ADMIN_PAGE } from "@/lib/shared/nav";
 
@@ -18,9 +19,11 @@ export function useAuditTabs(): boolean {
  * AI-DLC page can pass its translations.
  */
 export function AuditTabs({ current, words }: { current: "decisions" | "activity"; words: { label: string; decisions: string; activity: string } }) {
+  const path = usePathname();
   if (!useAuditTabs()) return null;
+  // The tab of the open section; "page" only on its own URL (App activity is current on the sign-in log too).
   const tab = (href: string, on: boolean, text: string) => (
-    <Link href={href} aria-current={on ? "page" : undefined}
+    <Link href={href} aria-current={on ? (path === href ? "page" : "true") : undefined}
       className={`-mb-px border-b-2 pb-2 text-body ${on ? "border-fg font-medium text-fg" : "border-transparent text-fg-2 hover:text-fg"}`}>{text}</Link>
   );
   return (

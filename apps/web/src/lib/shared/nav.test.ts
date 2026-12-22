@@ -107,6 +107,9 @@ describe("the starter modules (STARTER_MODULES): this product hides them", () =>
     expect(crumbs("/users", new Set(PERMISSIONS), true, false).map((c) => c.label)).toEqual(["People and access"]);
     expect(crumbs("/audit/activity", new Set(PERMISSIONS), true, false).map((c) => c.label)).toEqual(["Audit"]);
     expect(crumbs("/users", new Set(PERMISSIONS), true, true).map((c) => c.label)).toEqual(["Users"]);
+    // App activity (Q38): both logs are the Audit page, for an app Admin too, as their heading says; shown, each its own.
+    for (const p of ["/audit/activity", "/audit/auth"]) expect(crumbs(p, EVERYTHING, true, false).map((c) => c.label)).toEqual(["Audit"]);
+    expect(crumbs("/audit/auth", EVERYTHING, true, true).map((c) => c.label)).toEqual(["Sign-in log"]);
     expect(navFor(new Set(PERMISSIONS), false, true, true, true, false).flatMap((s) => s.items).filter((n) => n.starter)).toEqual([]);
   });
   it("the hidden modules are design's list, the catalog included; Users, Roles, Activity log, Profile and AI-DLC are not among them", () => {

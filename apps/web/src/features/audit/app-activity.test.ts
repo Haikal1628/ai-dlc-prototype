@@ -6,6 +6,7 @@ import { AppActivityNav, useAppActivity } from "./app-activity";
 
 const auth = vi.hoisted(() => ({ value: { perms: new Set<string>(), starter: false } }));
 vi.mock("@/lib/client/auth-context", () => ({ useAuth: () => auth.value }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/audit/auth" }));
 
 const OWN = { title: "Sign-in log", description: "Sign-ins and sign-outs." };
 function Page() {
@@ -19,6 +20,9 @@ describe("App activity (Q38)", () => {
     const admin = html([APP_ADMIN_PAGE, "audit.view"], false);
     expect(admin).toContain("<h1>Audit</h1>");
     expect(admin).toContain(">Run decisions</a>");
+    // App activity is the current tab on the sign-in log, but not its page: "true", never a second "page".
+    expect(admin).toMatch(/<a (?=[^>]*href="\/audit\/activity")(?=[^>]*aria-current="true")[^>]*>App activity<\/a>/);
+    expect(admin.match(/aria-current="page"/g)).toHaveLength(1);
     expect(admin).toContain('<a href="/audit/activity">Changes</a>');
     expect(admin).toMatch(/<a (?=[^>]*href="\/audit\/auth")(?=[^>]*aria-current="page")[^>]*>Sign-ins<\/a>/);
     const reader = html(["audit.view"], false);

@@ -30,6 +30,16 @@ export const timeCell = (at: string) => (
 const day = (d: string) => formatDate(appDayStart(d));
 const rangeText = (r: { from: string; to: string }) => (r.from === r.to ? day(r.from) : `${day(r.from)} – ${day(r.to)}`);
 
+/**
+ * A press anywhere on a row opens its entry, like its View entry button (the keyboard's way in); not on a control, and
+ * not when the press ended a text selection.
+ */
+export function openRow(e: MouseEvent<HTMLElement>) {
+  const at = e.target as HTMLElement;
+  if (at.closest("a,button,input,select,textarea,summary,label,[role=button],[role=checkbox],[role=switch],[role=menuitem]") || window.getSelection()?.toString()) return;
+  at.closest("tbody tr[data-key]")?.querySelector<HTMLButtonElement>("[data-entry-open]")?.click();
+}
+
 export type AuditDetail = { title: string; summary?: string; changes?: { action: string; before: unknown; after: unknown }; rows: [string, ReactNode][]; extra?: ReactNode };
 
 /**
@@ -94,12 +104,6 @@ export function AuditTable<T extends { id: string; at: string }, F extends Audit
   }
 
   const shown = open && detail?.(open);
-  /** A press anywhere on a row opens its entry, like its View entry button (the keyboard's way in); not on a control or a text selection. */
-  const openRow = (e: MouseEvent<HTMLDivElement>) => {
-    const at = e.target as HTMLElement;
-    if (at.closest("a,button,input,label,[role=checkbox],[role=menuitem]") || window.getSelection()?.toString()) return;
-    at.closest("tbody tr[data-key]")?.querySelector<HTMLButtonElement>("[data-entry-open]")?.click();
-  };
   const custom = customRange(f);
   const timeLabel = f.start && f.end ? timeRange(new URLSearchParams(f), 7).label : null;
   return (
