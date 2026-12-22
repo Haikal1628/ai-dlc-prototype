@@ -52,7 +52,7 @@ Commands:
 --live prints every step of the run on screen as it happens.
 --push <remote> pushes main to that git remote right after a G2 merge (real-cli.ts: origin).
 --max-run-usd <n> raises the run's cost cap from $${DEFAULT_CAPS.runUsd} (up to $${CAP_RANGE_CENTS.run.max / 100}); past it the run goes on with a warning.
---max-turns <n>, --max-minutes <n> raise every agent call's turn and time limit (real-cli.ts); never lower or remove them.`;
+--max-turns <n>, --max-minutes <n>, --max-step-usd <n> raise every agent call's turn, time and dollar limit (real-cli.ts); never lower or remove them.`;
 
 class Usage extends Error {}
 function parse(argv: string[]) {

@@ -1,6 +1,8 @@
 "use client";
 import { QueryProvider } from "@/components/query-provider";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { Button } from "@starterkit/ui/ui/button";
+import { QaColumns } from "./components/qa-view";
 import type { FailureCard as Card, FailureCode, Step } from "@starterkit/shared/aidlc/run";
 import { LimitCounter, Panel } from "@starterkit/ui/ds";
 import { LangProvider, useT } from "./i18n/lang";
@@ -92,6 +94,26 @@ const SKETCH_EVENTS: RunEvent[] = [
 ];
 const SKETCH_STEPS = [{ key: "request", state: "done" }, { key: "plan", state: "done" }, { key: "planApproval", state: "done" }, { key: "build", state: "current" }, { key: "finalApproval", state: "todo" }, { key: "added", state: "todo" }] as const;
 
+/** QA's goals as its verdict lands (pesanan C4 c): the button drops the verdict in while the view is open, as a run would. */
+const QA_STARTED: RunEvent[] = [sketchEvent(1, { actor: "QA", title: "Step started" })];
+const QA_JUDGED: RunEvent[] = [...QA_STARTED, sketchEvent(2, { actor: "QA", title: "QA verdict: FAIL", text: "Cost $0.03.", criteria: [
+  { criterion: "The report filters by the From and To dates", met: true, evidence: "filterByDate(rows, 1 Dec, 18 Dec) keeps 14 of 20 rows." },
+  { criterion: "Apply filter keeps the dates in the address", met: true, evidence: "After Apply the URL holds ?from=2026-12-01&to=2026-12-18." },
+  { criterion: "An empty range says no shipments match", met: false, evidence: "From after To shows an empty table with no message." },
+] })];
+function QaLanding() {
+  const [landed, setLanded] = useState(false);
+  return (
+    <div className="grid gap-3">
+      <div className="flex gap-2">
+        <Button type="button" variant="secondary" data-slot="qa-land" onClick={() => setLanded(true)} disabled={landed}>Land the verdict</Button>
+        <Button type="button" variant="secondary" onClick={() => setLanded(false)} disabled={!landed}>Start over</Button>
+      </div>
+      <QaColumns events={landed ? QA_JUDGED : QA_STARTED} practice={false} />
+    </div>
+  );
+}
+
 function Parts() {
   const t = useT();
   const failure = failureWords(t, code, card).card;
@@ -173,6 +195,9 @@ function Parts() {
         </ul>
       </Section>
       <NetworkSections parkedWhat={failure.what} />
+      <Section title="See the work: QA goals turning one by one as the verdict lands (pesanan C4 c)">
+        <QaLanding />
+      </Section>
       <Section title="See the work: UI/UX Designer with its sketch (pesanan C4 a)">
         <div data-slot="sketch-preview">
           <WorkBody actor="Designer" events={SKETCH_EVENTS} steps={SKETCH_STEPS} limits={{ ci: { used: 0, max: 2 }, rework: { used: 0, max: 2 } }}

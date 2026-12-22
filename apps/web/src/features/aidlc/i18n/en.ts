@@ -754,6 +754,7 @@ export const en = {
   "work.qa.goal": "AC-{n}",
   "work.qa.goalMet": "Met",
   "work.qa.goalNotMet": "Not met",
+  "work.qa.goalChecking": "Checking",
   "work.qa.evidence": "Evidence for AC-{n}",
   "work.qa.verdict": "Verdict {verdict}: {means}",
   "work.qa.waiting": "Goals show here once the QA Engineer has judged the work.",

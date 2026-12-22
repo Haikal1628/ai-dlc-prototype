@@ -9,7 +9,7 @@
  *
  * Limits as in the web worker: each agent call's turn and time limit from LIMITS, and a $1 cost cap per run that only
  * warns (PRD 0.64, decision 20 revised): past it the log says "Over the cost cap" once and the run goes on. Only an
- * explicit option raises them: --max-run-usd <n> (up to $50, recorded in the run's log), --max-turns <n>, --max-minutes <n>.
+ * explicit option raises them: --max-run-usd <n> (up to $50, recorded in the run's log), --max-turns <n>, --max-minutes <n>, --max-step-usd <n> (a call's own dollar limit).
  *
  * G2 approved = merged and pushed: main goes to the project's `origin` right after the merge (owner, 17 Dec 2026).
  *

@@ -752,6 +752,7 @@ export const id: Record<keyof typeof en, string> = {
   "work.qa.goal": "AC-{n}",
   "work.qa.goalMet": "Terpenuhi",
   "work.qa.goalNotMet": "Belum terpenuhi",
+  "work.qa.goalChecking": "Sedang dicek",
   "work.qa.evidence": "Bukti untuk AC-{n}",
   "work.qa.verdict": "Verdict {verdict}: {means}",
   "work.qa.waiting": "Tujuan tampil di sini setelah QA Engineer menilai pekerjaan.",

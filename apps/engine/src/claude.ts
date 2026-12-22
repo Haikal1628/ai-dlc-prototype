@@ -115,8 +115,8 @@ export interface ClaudeOptions {
   paths?: { builderPaths: string[]; lockedPaths: string[]; sharedPaths?: string[] };
   /** No turn or time limit on a call either: no `--max-turns`, no kill timer. Not used by the terminal since PRD 0.49. */
   noLimits?: boolean;
-  /** Raised turn and time limits for every call (`raisedLimits`): each role keeps the higher of its own and these. */
-  limits?: { turns?: number; minutes?: number };
+  /** Raised turn, time and dollar limits for every call (`raisedLimits`): each role keeps the higher of its own and these. */
+  limits?: { turns?: number; minutes?: number; usd?: number };
   /**
    * Each thing an agent does, as it does it (`--live`: the owner watches the agents work, 18 Dec 2026). When set, the call
    * streams (`--output-format stream-json --verbose`) and every tool use, result or message becomes one block through
@@ -129,10 +129,11 @@ export interface ClaudeOptions {
 /**
  * The terminal's `--max-turns` / `--max-minutes` (PRD 0.49, decision 20 row): an explicit, whole, positive number that can
  * only raise a role's limit in LIMITS, never lower it or switch it off. Anything else is refused.
+ * `--max-step-usd` does the same for a call's dollar limit (owner, 21 Dec 2026: a large request parked on the Designer's $0.50).
  */
-export function raisedLimits(opt: Record<string, string | undefined>): { turns?: number; minutes?: number } {
-  const out: { turns?: number; minutes?: number } = {};
-  for (const [flag, key] of [["max-turns", "turns"], ["max-minutes", "minutes"]] as const) {
+export function raisedLimits(opt: Record<string, string | undefined>): { turns?: number; minutes?: number; usd?: number } {
+  const out: { turns?: number; minutes?: number; usd?: number } = {};
+  for (const [flag, key] of [["max-turns", "turns"], ["max-minutes", "minutes"], ["max-step-usd", "usd"]] as const) {
     const v = opt[flag];
     if (v === undefined) continue;
     const n = Number(v);
@@ -256,7 +257,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
   const paths = o.paths ?? { builderPaths: ["src/", "test/"], lockedPaths: ["test/acceptance/"] };
   async function call(role: Role, i: AgentInput, schema: object): Promise<Called> {
     const own = LIMITS[role], effort = effortFor(ACTOR[role], i.attempt);
-    const l = { ...own, turns: Math.max(own.turns, o.limits?.turns ?? 0), minutes: Math.max(own.minutes, o.limits?.minutes ?? 0) };
+    const l = { ...own, turns: Math.max(own.turns, o.limits?.turns ?? 0), minutes: Math.max(own.minutes, o.limits?.minutes ?? 0), usd: Math.max(own.usd, o.limits?.usd ?? 0) };
     // The diff goes in a file the agent reads, never in the command line: Windows refuses one over 32,767 characters,
     // and a diff alone can pass that. Removed after the call, before the gate looks at what the agent changed.
     const diffFile = i.diff !== undefined ? path.join(i.dir, i.runDir, DIFF_FILE) : null;
