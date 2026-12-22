@@ -445,7 +445,7 @@ describe("aidlc.advance", () => {
       expect([await partSlot("billing"), await partSlot("reports")]).toEqual([a, b]);
       expect(await step(c)).toEqual({ stepped: false, more: false, why: "Another run of this part of the app is working; this one waits its turn." });
       const queuedLine = (await db.select({ e: aidlcRunEvents.event }).from(aidlcRunEvents).where(eq(aidlcRunEvents.runId, c))).map((x) => x.e as { title: string; text: string }).find((e) => e.title === "Queued");
-      expect(queuedLine?.text).toBe("Waiting for its turn: #1 is working on this part of the app. Runs of one part go one at a time, in the order they came.");
+      expect(queuedLine?.text).toBe("Waiting for its turn: #1 is ahead of it. Runs of one part go one at a time, in the order they came.");
       // Each run works in its own folder: the second part's run moves on while the first's holds its turn.
       expect((await step(b)).stepped).toBe(true);
     });
@@ -464,7 +464,7 @@ describe("aidlc.advance", () => {
       const before = (await queued(c)).length;
       expect(await step(a)).toEqual({ stepped: false, more: false, why: "Another run of this project is working; this one waits its turn." });
       const line = (await db.select({ e: aidlcRunEvents.event }).from(aidlcRunEvents).where(eq(aidlcRunEvents.runId, a))).map((x) => x.e as { title: string; text: string }).findLast((e) => e.title === "Queued");
-      expect(line?.text).toBe("Waiting for its turn: #2 is working on a part of the app. A change to the whole app goes alone, once every part is free, in the order requests came.");
+      expect(line?.text).toBe("Waiting for its turn: #2 is ahead of it. A change to the whole app goes alone, once every part is free, in the order requests came.");
       // a let billing go, and c, queued behind it there, was woken and takes it.
       expect(await partSlot("billing")).toBeNull();
       expect((await queued(c)).length).toBe(before + 1);
@@ -484,7 +484,7 @@ describe("aidlc.advance", () => {
       // p's wait freed nothing: w keeps the whole app, and p is told what it waits for.
       expect((await db.select({ s: aidlcProjects.slotRunId }).from(aidlcProjects).where(eq(aidlcProjects.id, projectId)))[0]!.s).toBe(w);
       const line = (await db.select({ e: aidlcRunEvents.event }).from(aidlcRunEvents).where(eq(aidlcRunEvents.runId, p))).map((x) => x.e as { title: string; text: string }).findLast((e) => e.title === "Queued");
-      expect(line?.text).toBe("Waiting for its turn: #2 is changing the whole app. Runs of one part go one at a time, in the order they came.");
+      expect(line?.text).toBe("Waiting for its turn: #2 is ahead of it. Runs of one part go one at a time, in the order they came.");
       expect(await partSlot("reports")).toBeNull();
     });
     it("a change to the whole app waits until every part is free, and goes before part runs that came after it", async () => {

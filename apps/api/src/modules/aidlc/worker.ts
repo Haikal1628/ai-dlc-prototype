@@ -271,10 +271,8 @@ async function logQueued(on: typeof db, spaceId: string, projectId: string, numb
   if (!rec) return;
   const where = lane === WHOLE_APP ? "in this project" : "on this part of the app";
   const rule = lane === WHOLE_APP ? "A change to the whole app goes alone, once every part is free, in the order requests came." : "Runs of one part go one at a time, in the order they came.";
-  // What the holder does, in its own lane's words: a part run behind a whole-app change is told so.
-  const doing = !holder ? null : lane === WHOLE_APP ? (holder.whole ? "is working in this project" : "is working on a part of the app")
-    : holder.whole ? "is changing the whole app" : "is working on this part of the app";
-  const text = holder ? `Waiting for its turn: #${holder.number} ${doing}. ${rule}` : `Waiting for its turn behind earlier requests ${where}. ${rule}`;
+  // "Ahead of it", not "working": true while AI is stopped too, when the run ahead waits as well (design, 23 Dec 2026).
+  const text = holder ? `Waiting for its turn: #${holder.number} is ahead of it. ${rule}` : `Waiting for its turn behind earlier requests ${where}. ${rule}`;
   const out = recordWith(rec, { ...rec.run, log: [...rec.run.log, { actor: "Orchestrator", title: "Queued", text, at: (deps.now ?? Date.now)() }] });
   await store.save(out.record, out.events, rec.seq);
 }
