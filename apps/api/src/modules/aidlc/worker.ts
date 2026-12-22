@@ -41,18 +41,17 @@ type Deps = {
   agents?: () => Agents; now?: () => number;
   /** The AIDLC_LIVE switch (kernel/config.ts `aidlcLive`); tests pass it. */
   live?: boolean;
-  /** The agents of a live run, made for its repository with the limits it passes; tests pass the stub runner, never a real call. */
-  liveAgents?: (dir: string, limits: typeof NO_LIMITS) => Promise<Agents>;
+  /** The agents of a live run, made for its repository; tests pass the stub runner, never a real call. */
+  liveAgents?: (dir: string) => Promise<Agents>;
 };
 /**
- * PRD 1.27 (Alvien, 22 Dec 2026): no cost, time or turn limit. The engine still sends each role's own limits to Claude
- * Code (`--max-turns`, `--max-budget-usd`, a timer; claude.ts LIMITS) and takes `limits` only to raise them, so the worker
- * raises them past anything a run reaches, until the engine stops sending them (engine-gaps.md).
+ * The options of a live run's agents: Claude Code headless on the owner's own sign-in, as real-cli.ts (decision 9), on
+ * the one shared model, and with no limit (PRD 1.27, Alvien 22 Dec 2026): `noLimits` leaves out `--max-turns`,
+ * `--max-budget-usd` and the kill timer, so no cost, time or turn stops a step; what each step cost stays in the log.
  */
-const NO_LIMITS = { turns: 100_000, minutes: 7 * 24 * 60, usd: 100_000 } as const;
-/** A live run's agents: Claude Code headless on the owner's own sign-in, as real-cli.ts (decision 9), on the one shared model. */
-const claudeFor = async (dir: string, limits: typeof NO_LIMITS): Promise<Agents> =>
-  claudeAgents({ runner: claudeCli, model: AGENT_MODEL, version: await cliVersion(dir), paths: await readProject(dir), limits });
+export const liveAgentOptions = (version: string, paths: Awaited<ReturnType<typeof readProject>>) =>
+  ({ runner: claudeCli, model: AGENT_MODEL, version, paths, noLimits: true }) as const;
+const claudeFor = async (dir: string): Promise<Agents> => claudeAgents(liveAgentOptions(await cliVersion(dir), await readProject(dir)));
 export type Advanced = { stepped: boolean; more: boolean; why?: string };
 /** A job that finds its run locked tries again after this long. */
 const BUSY_RETRY_MS = 10_000;
@@ -334,7 +333,7 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const settings = engineSettings(project);
   const engine = new Engine({
     // Each run in its own working folder (PRD 1.08, pesanan B3): runs of different parts step at the same time.
-    dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path, NO_LIMITS) : noAgents()) : (deps.agents ?? stubAgents)(),
+    dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? stubAgents)(),
     // The conditional agents the project calls (the terminal's `--roles`); none unless it sets them.
     roles: conditionalAgents(project),
     store, policy: settings.policy, gateSlaMs: project.slaHours * 3_600_000, now,

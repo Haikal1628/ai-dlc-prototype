@@ -23,7 +23,9 @@ import { notificationEvents, registerNotifications } from "../../../notification
 import { aidlcNotifications } from "../../notifications";
 import { aidlcParts, aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
-import { advanceRun, deployHome, engineHome, slaSweep, stuckSweep } from "../../worker";
+import { advanceRun, deployHome, engineHome, liveAgentOptions, slaSweep, stuckSweep } from "../../worker";
+import { claudeAgents } from "@starterkit/engine/src/claude";
+import { readProject } from "@starterkit/engine/src/project";
 import { aidlcFixture } from "./fixture";
 
 setDefaultTimeout(120_000);
@@ -127,18 +129,20 @@ describe("aidlc.advance", () => {
   });
 
   // PRD 1.27 (Alvien, 22 Dec 2026): no cost, time or turn limit; what each step cost stays in the log.
-  it("a live run's agents get limits no run reaches: the engine's own per-role limits never cut a step", async () => {
-    await db.update(aidlcProjects).set({ live: true }).where(eq(aidlcProjects.id, projectId));
-    const id = await submit(1, "live");
-    const seen: { turns: number; minutes: number; usd: number }[] = [];
-    const live = async (_dir: string, limits: { turns: number; minutes: number; usd: number }) => { seen.push(limits); return stubAgents({ cost: 0.01 }); };
-    for (let i = 0; i < 40; i++) if (!(await advanceRun(db, job(id), { live: true, liveAgents: live })).more) break;
-    expect(seen.length).toBeGreaterThan(0);
-    for (const l of seen) {
-      expect(l.usd).toBeGreaterThanOrEqual(10_000);
-      expect(l.turns).toBeGreaterThanOrEqual(10_000);
-      expect(l.minutes).toBeGreaterThanOrEqual(24 * 60);
-    }
+  it("a live run's agents run with no limit: Claude Code gets no --max-turns, no --max-budget-usd and no kill timer", async () => {
+    const calls: { args: string[]; timeoutMs: number }[] = [];
+    const runner = async (args: string[], _cwd: string, timeoutMs: number) => {
+      calls.push({ args, timeoutMs });
+      return { exit: 0, out: JSON.stringify({ result: "", total_cost_usd: 0, duration_ms: 1, structured_output: { verdict: "PASS", findings: [] } }), ms: 1 };
+    };
+    const run = ((await runRow(await submit())).record as { run: RunState }).run;
+    const o = liveAgentOptions("2.1.352", await readProject(repoDir));
+    expect(o.noLimits).toBe(true);
+    await claudeAgents({ ...o, runner }).qa({ run, dir: repoDir, runDir: ".aidlc/runs/1/", attempt: 1, findings: [], ci: null });
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls[0]!.args).not.toContain("--max-turns");
+    expect(calls[0]!.args).not.toContain("--max-budget-usd");
+    expect(calls[0]!.timeoutMs).toBe(0);
   });
 
   it("a costly run is never stopped or warned for its cost, and its cost stays in the log", async () => {

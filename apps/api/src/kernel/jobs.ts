@@ -53,8 +53,9 @@ export const QUEUE_OPTIONS: Record<QueueName, QueueOptions> = {
   notification_fanout: { heartbeatSeconds: 30, expireInSeconds: 120, retryLimit: 5, retryDelay: 5, retryBackoff: true },
   notification_email: { heartbeatSeconds: 30, expireInSeconds: 120, retryLimit: 2, retryDelay: 30 },
   notification_reconcile: { heartbeatSeconds: 30, expireInSeconds: 600 },
-  // An agent step may run a model for many minutes; the engine's own per-run limits bound it first.
-  "aidlc.advance": { heartbeatSeconds: 30, expireInSeconds: 1800 },
+  // An agent step may run a model for hours and nothing limits it (PRD 1.27), so the expiry is pg-boss's longest, 24 h;
+  // a worker that died is caught by its heartbeat instead.
+  "aidlc.advance": { heartbeatSeconds: 30, expireInSeconds: 24 * 60 * 60 },
   "aidlc.parts_write": { heartbeatSeconds: 30, expireInSeconds: 300 },
   "aidlc.sla": { heartbeatSeconds: 30, expireInSeconds: 300 },
 };
