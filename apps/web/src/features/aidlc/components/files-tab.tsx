@@ -77,9 +77,10 @@ function download(name: string, text: string) {
  * The run page's Files tab (PRD 0.95, Q18; mockup file-dan-bukti in v2 style), loaded on demand. Left: the run's documents
  * and proof in three groups (the request, the plan, the proof), plain name over the file name, a mark as a word with a
  * dot. Right: the open item read on the page, with Download for a document. The open item is in the URL (?file=).
+ * `light`: a light run has no plan (PRD 4.5), so its plan items say so instead of "not here yet".
  */
-export default function FilesTab({ space, id, run, name }: {
-  space: string; id: string; run: { text: string; requester: string; triage: { path: string } | null }; name: (person: string) => string | undefined;
+export default function FilesTab({ space, id, run, light, name }: {
+  space: string; id: string; run: { text: string; requester: string }; light: boolean; name: (person: string) => string | undefined;
 }) {
   const t = useT();
   const q = useRunEvents(space, id);
@@ -91,8 +92,6 @@ export default function FilesTab({ space, id, run, name }: {
   const loading = useDelayedFlag(!q.items && !q.error);
   const [diff, setDiff] = useState(false);
   const pick = search.get("file");
-  // A light run has no plan (PRD 4.5): its plan items say so instead of "not here yet".
-  const light = run.triage?.path === "light";
   // Without ?file=, the first item with something to read: the plan's goal, else what changed, else the request.
   const open: FileKey = (KEYS as readonly string[]).includes(pick ?? "") ? (pick as FileKey)
     : f.items.goal.text !== null ? "goal" : f.items.changed.changes.length ? "changed" : "request";

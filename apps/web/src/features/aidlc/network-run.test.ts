@@ -356,6 +356,8 @@ describe("ended and recorded runs", () => {
     expect(states(networkOfRun(recorded(merged(false)), { recorded: true }))).toMatchObject({ architect: "done", designer: "done", security: "done" });
     const typo = networkOfRun(recorded(light(), "intake"), { recorded: true });
     expect(states(typo)).toMatchObject({ planner: "skipped", builder: "stopped" });
+    // The word above the flow and the Files tab read the path here (run-screen.tsx).
+    expect(placed(recorded(light(), "intake")).triage?.path).toBe("light");
     const g2 = networkOfRun(recorded(verified()), { recorded: true });
     expect([g2.columns.flat().some((d) => d.state === "waiting"), moving(g2), g2.ended]).toEqual([false, [], true]);
   });
