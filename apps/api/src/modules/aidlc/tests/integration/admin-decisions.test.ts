@@ -111,7 +111,7 @@ describe("the summary", () => {
     expect(d.noComment).toEqual({ without: 1, approvals: 2 });
     expect(d.against).toEqual({ against: 1, withSuggestion: 3 });
   });
-  it("stacks the weeks by kind, oldest first, the last one ending today; Release takes G3 and a rollback, the kill switch only the total", async () => {
+  it("stacks the weeks by kind, oldest first, the last one ending today; Release takes G3 and a rollback; a stopped request its own kind, so the kinds add up to the total", async () => {
     const t = today(), p = f.ids.owen;
     await run({ projectId: shop, number: 1, decisions: [
       { seq: 1, gate: "g1", choice: "approve", person: p, at: t + HOUR },
@@ -123,7 +123,7 @@ describe("the summary", () => {
     ] });
     const d = await json<AdminDecisionsDto>(SUMMARY);
     expect(d.perWeek).toHaveLength(5);
-    expect(d.perWeek.at(-1)).toEqual({ start: appDate(t - 6 * DAY), total: 4, counts: { planApproval: 1, finalApproval: 0, question: 0, paused: 0, release: 2 } });
+    expect(d.perWeek.at(-1)).toEqual({ start: appDate(t - 6 * DAY), total: 4, counts: { planApproval: 1, finalApproval: 0, question: 0, paused: 0, release: 2, stopped: 1 } });
     expect(d.perWeek.at(-2)!.counts.question).toBe(1);
     expect(d.perWeek.reduce((n, w) => n + w.total, 0)).toBe(5);
     expect((await json<AdminDecisionsDto>(`${SUMMARY}?weeks=12w`)).perWeek.reduce((n, w) => n + w.total, 0)).toBe(6);

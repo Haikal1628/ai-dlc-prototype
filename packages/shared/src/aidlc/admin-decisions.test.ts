@@ -20,9 +20,9 @@ describe("decisionOutcome", () => {
 });
 
 describe("seriesOf", () => {
-  it("stacks the four PRD kinds and Release (G3 and a rollback); the kill switch has no series", () => {
-    expect(AUDIT_GATES.map(seriesOf)).toEqual(["planApproval", "finalApproval", "release", "release", "question", "paused", null]);
-    expect(DECISION_SERIES).toEqual(["planApproval", "finalApproval", "question", "paused", "release"]);
+  it("stacks the four PRD kinds, Release (G3 and a rollback) and a stopped request, so the chart counts every decision", () => {
+    expect(AUDIT_GATES.map(seriesOf)).toEqual(["planApproval", "finalApproval", "release", "release", "question", "paused", "stopped"]);
+    expect(DECISION_SERIES).toEqual(["planApproval", "finalApproval", "question", "paused", "release", "stopped"]);
   });
 });
 

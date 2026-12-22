@@ -57,10 +57,9 @@ function decisionColumns(t: T, open: (r: AdminDecisionDto) => void, live: (r: Ad
         <span className="text-caption text-fg-3">{r.projectName}</span>
       </span>
     ) },
-    { key: "gate", header: t("admin.audit.col.decision"), mobile: "meta", cell: (r) => {
-      const s = seriesOf(r.gate);
-      return <span className="inline-flex items-baseline gap-1.5 text-body-sm text-fg">{s && <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${SERIES_DOT[s]}`} />}{gateName(t, r.gate)}</span>;
-    } },
+    { key: "gate", header: t("admin.audit.col.decision"), mobile: "meta", cell: (r) => (
+      <span className="inline-flex items-baseline gap-1.5 text-body-sm text-fg"><span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${SERIES_DOT[seriesOf(r.gate)]}`} />{gateName(t, r.gate)}</span>
+    ) },
     { key: "outcome", header: t("admin.audit.col.outcome"), mobile: "meta", cell: (r) => (r.outcome
       ? <span className={`whitespace-nowrap text-body-sm font-medium ${OUTCOME_INK[r.outcome]}`}>{t(`admin.audit.outcome.${r.outcome}`)}</span>
       : <span className="text-body-sm text-fg-3">{t("admin.dash")}</span>) },

@@ -76,10 +76,8 @@ export async function adminDecisions(ctx: Ctx, q: AdminDecisionsQuery, now = Dat
     for (const x of byWeek) {
       if (x.week < 0 || x.week >= starts.length) continue;
       totals.set(x.week, (totals.get(x.week) ?? 0) + x.n);
-      const s = seriesOf(x.gate as AuditGate);
-      if (!s) continue;
       const c = counts.get(x.week) ?? zeroSeries();
-      c[s] += x.n;
+      c[seriesOf(x.gate as AuditGate)] += x.n;
       counts.set(x.week, c);
     }
     return {
@@ -153,7 +151,7 @@ export async function adminDecisionList(ctx: Ctx, q: AdminDecisionQuery, now = D
 
 /** The CSV's words (the screen's English words). */
 const GATE_TEXT: Record<AuditGate, string> = {
-  g1: "Plan approval", g2: "Final approval", g3: "Release approval", rollback: "Roll back", answer: "Question from the AI", parked: "Paused", kill: "Stop AI",
+  g1: "Plan approval", g2: "Final approval", g3: "Release approval", rollback: "Roll back", answer: "Question from the AI", parked: "Paused", kill: "Stop this request",
 };
 const OUTCOME_TEXT: Record<DecisionOutcome, string> = {
   approved: "Approved", sentBack: "Sent back", rejected: "Rejected", answered: "Answered", tryAgain: "Chose: try again", newPlan: "Chose: new plan",

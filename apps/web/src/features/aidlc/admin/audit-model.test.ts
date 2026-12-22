@@ -5,7 +5,7 @@ import { auditCards, busiestWeek, decisionSentence, gateName, roleName, SERIES_D
 import { frontRows } from "./decision-panel";
 
 const t = getT("en");
-const zero = { planApproval: 0, finalApproval: 0, question: 0, paused: 0, release: 0 };
+const zero = { planApproval: 0, finalApproval: 0, question: 0, paused: 0, release: 0, stopped: 0 };
 const base: AdminDecisionsDto = {
   weeks: "5w", from: "2026-11-22T17:00:00.000Z", taken: 48, previous: 39, noComment: { without: 6, approvals: 31 }, against: { against: 5, withSuggestion: 38 }, escalated: 2,
   perWeek: [
@@ -39,17 +39,17 @@ describe("Audit / Run decisions (Q11)", () => {
     // One kind, one colour: the chart's slot (0-based, --chart-N+1) is the table's dot (design: Final approval was orange and teal).
     expect(weekSeries(t, base).map((s) => `bg-chart-${s.slot + 1}`)).toEqual(Object.values(SERIES_DOT));
     expect(weekSeries(t, base).map((s) => [s.label, s.values])).toEqual([
-      ["Plan approval", [2, 0]], ["Final approval", [0, 12]], ["Question from the AI", [1, 0]], ["Paused", [0, 0]], ["Release and roll back", [0, 8]],
+      ["Plan approval", [2, 0]], ["Final approval", [0, 12]], ["Question from the AI", [1, 0]], ["Paused", [0, 0]], ["Release and roll back", [0, 8]], ["Stopped", [0, 0]],
     ]);
     expect(seriesName(t, "release")).toBe("Release and roll back");
     expect(busiestWeek(base)).toEqual({ start: "2026-11-25", total: 20 });
-    // A kill switch stop counts in the total but has no bar: the note reads the bars.
-    expect(busiestWeek({ ...base, perWeek: [{ start: "2026-11-18", total: 4, counts: { ...zero, planApproval: 3 } }] })).toEqual({ start: "2026-11-18", total: 3 });
+    // A stopped request is a bar too, so the note, the bars and the card count the same decisions (design).
+    expect(busiestWeek({ ...base, perWeek: [{ start: "2026-11-18", total: 3, counts: { ...zero, planApproval: 2, stopped: 1 } }] })).toEqual({ start: "2026-11-18", total: 3 });
     expect(busiestWeek({ ...base, perWeek: [{ start: "2026-11-18", total: 0, counts: zero }] })).toBeNull();
   });
   it("a decision's kind, its person's role, and an Admin after the deadline", () => {
     expect(["g1", "g2", "g3", "rollback", "answer", "parked", "kill"].map((g) => gateName(t, g as never))).toEqual([
-      "Plan approval", "Final approval", "Release approval", "Roll back", "Question from the AI", "Paused", "Stop AI",
+      "Plan approval", "Final approval", "Release approval", "Roll back", "Question from the AI", "Paused", "Stop this request",
     ]);
     expect([roleName(t, "Owner"), roleName(t, "Approver"), roleName(t, "Tech Lead")]).toEqual(["Product Owner", "Admin", "Tech Lead"]);
     expect(whoLine(t, { role: "Admin", viaEscalation: true, slaHours: 24 })).toBe("Admin, on behalf after 24 h");
