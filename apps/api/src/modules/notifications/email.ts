@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, lt, or } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { mailConfig } from "../../kernel/config";
 import type { InTx, Tx } from "../../kernel/db";
@@ -96,19 +96,21 @@ export async function sendEmail(on: Tx, input: unknown, now: () => Date = () => 
  * their time are queued again (an event however old: someone may have been added to it since), and an email older than a day is closed as not sent instead of going out late. A job too
  * many does nothing: the event's checkpoint and the delivery's claim decide.
  */
-export async function reconcile(on: Tx, mail = true, now = new Date()): Promise<void> {
+export async function reconcile(on: Tx, mail = true, now = new Date(), max = SWEEP_MAX): Promise<void> {
   const ids = (await on.select({ id: spaces.id }).from(spaces)).map((x) => x.id);
   const ago = (ms: number) => new Date(now.getTime() - ms), waiting = inArray(deliveries.status, ["pending", "retry_wait"]);
   await withSpace({ spaceIds: ids, userId: null }, async (tx) => {
     await tx.update(deliveries).set({ status: "expired", code: "too_old" }).where(and(waiting, lt(deliveries.createdAt, ago(TOO_OLD_MS))));
+    // The ones tried longest ago first: one that fails every time goes to the back.
     const due = mail ? await tx.select({ id: deliveries.id, spaceId: deliveries.spaceId }).from(deliveries)
-      .where(or(and(waiting, lt(deliveries.nextAttemptAt, ago(LOST_MS))), and(eq(deliveries.status, "sending"), lt(deliveries.leaseUntil, now)))).limit(SWEEP_MAX) : [];
+      .where(or(and(waiting, lt(deliveries.nextAttemptAt, ago(LOST_MS))), and(eq(deliveries.status, "sending"), lt(deliveries.leaseUntil, now)))).orderBy(deliveries.nextAttemptAt).limit(max) : [];
     for (const d of due) {
-      await tx.update(deliveries).set({ nextAttemptAt: now }).where(and(eq(deliveries.id, d.id), waiting));
+      await tx.update(deliveries).set({ nextAttemptAt: now }).where(eq(deliveries.id, d.id));
       await enqueue(QUEUES.notificationEmail, { deliveryId: d.id, spaceId: d.spaceId } satisfies Job, { key: d.id, tx });
     }
+    // An event doesn't say when it was last tried: a random share each time, so ones that always fail don't keep the others out.
     const lost = await tx.select({ id: events.id, spaceId: events.spaceId }).from(events)
-      .where(and(eq(events.status, "pending"), lt(events.createdAt, ago(LOST_MS)), gt(events.expiresAt, now))).limit(SWEEP_MAX);
+      .where(and(eq(events.status, "pending"), lt(events.createdAt, ago(LOST_MS)), gt(events.expiresAt, now))).orderBy(sql`random()`).limit(max);
     for (const e of lost) await enqueue(QUEUES.notificationFanout, { eventId: e.id, spaceId: e.spaceId }, { key: e.id, tx });
   }, on);
 }

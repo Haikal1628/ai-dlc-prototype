@@ -127,3 +127,15 @@ it("a lost fanout is found however old its event is; past a day it reaches the i
   expect(await db.select().from(notificationItems)).toHaveLength(1);
   expect(await db.select().from(deliveries)).toHaveLength(0);
 });
+
+it("L4: emails and events that fail every time keep no other from being queued again", async () => {
+  const [e] = await db.select().from(events), [d] = await db.select().from(deliveries), long = new Date(Date.now() - 3_600_000);
+  await db.delete(deliveries);
+  const more = Array.from({ length: 5 }, () => Bun.randomUUIDv7());
+  await db.insert(events).values(more.map((id) => ({ ...e!, id, eventKey: id, status: "pending", createdAt: long })));
+  await db.insert(deliveries).values(more.map((eventId) => ({ ...d!, id: eventId, eventId, status: "pending", nextAttemptAt: long })));
+  const queued = async (queue: "notification_email" | "notification_fanout") => { const q = await boss(); return Promise.all(more.map(async (key) => (await q.findJobs(queue, { key })).length)); };
+  for (let i = 0; i < 40; i++) await reconcile(db, true, new Date(Date.now() + i * 600_000), 2);
+  expect((await queued("notification_email")).every(Boolean)).toBe(true);
+  expect((await queued("notification_fanout")).every(Boolean)).toBe(true);
+});

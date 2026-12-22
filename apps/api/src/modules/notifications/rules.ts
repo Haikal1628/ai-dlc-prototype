@@ -27,7 +27,16 @@ export function nextAllowedAt(p: { quietStart: string | null; quietEnd: string |
  * In an email theirs reads "evil[.]test/x": without its scheme, its dots broken. The only link is the app's own.
  */
 export function defuseLinks(text: string): string {
-  const bare = text.replace(/(?<![\p{L}\p{N}])(?:mailto|tel|sms|data|javascript):(?=\S)/giu, "").replace(/(?:[\p{L}\p{N}+.-]*:)?[/\\]{2,}/gu, "");
+  // Read as a mail client may: without characters nobody sees, and with every dot, colon and slash that stands for one.
+  const plain = text.replace(/\p{Cf}/gu, "").replace(/[\u3002\uff0e\uff61\u2024\ufe52]/g, ".").replaceAll("\uff1a", ":").replaceAll("\uff0f", "/");
+  let bare = plain, before: string;
+  // Again until nothing changes: what is taken out may join the two halves of another.
+  do {
+    before = bare;
+    bare = bare.replace(/(?:[\p{L}\p{N}+.-]*:)?[/\\]{2,}/gu, "").replace(/(?<![\p{L}\p{N}])(?:mailto|tel|sms|data|javascript):(?=\S)/giu, "");
+  } while (bare !== before);
   // Not the dot of a plain number ("1.5"), but an address made of four.
-  return bare.replace(/\d+(?:\.\d+){3}/g, (ip) => ip.replaceAll(".", "[.]")).replace(/(?<=\S)[.\u3002\uff0e\uff61](?=[\p{L}\p{M}]|\p{N}[\p{L}\p{N}-]*[\p{L}.\u3002\uff0e\uff61])/gu, "[.]");
+  bare = bare.replace(/\d+(?:\.\d+){3}/g, (ip) => ip.replaceAll(".", "[.]")).replace(/(?<=\S)\.(?=[\p{L}\p{M}]|\p{N}[\p{L}\p{N}-]*[\p{L}.])/gu, "[.]");
+  // Nothing in it could be a link: exactly as written, joined emoji included.
+  return bare === plain ? text : bare;
 }
