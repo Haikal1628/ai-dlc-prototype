@@ -63,7 +63,7 @@ export function LoadFailed({ onRetry }: { onRetry: () => void }) {
  * while nothing is edited; with edits it waits behind a notice, so a refetch never drops them. The form stays mounted, so
  * Save keeps its focus.
  */
-function RulesForm({ d: latest, reload }: { d: AdminPolicyDto; reload: () => Promise<AdminPolicyDto | undefined> }) {
+export function RulesForm({ d: latest, reload }: { d: AdminPolicyDto; reload: () => Promise<AdminPolicyDto | undefined> }) {
   const t = useT();
   const qc = useQueryClient();
   const [d, setD] = useState(latest);
