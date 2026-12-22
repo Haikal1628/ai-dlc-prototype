@@ -2,14 +2,18 @@
  * Insights / Results (Q9, PRD "Area admin"): "Where requests wait longest". A run's recorded time is split by the step it
  * was in between two events: each gap belongs to the step the earlier event put the run in. Only time between recorded
  * events counts (an open run's wait since its last event is not guessed), and a review labelled after the fact is left
- * out. Pure.
+ * out. Pure. Merging ends the run's own work; a run that deploys then waits for the release decision (G3, kontrak G3)
+ * from "Waiting for G3" until it is released, held or cancelled.
  */
 import type { RunEvent } from "./events";
 import { WAIT_STEPS, type WaitStep } from "./admin-results";
 import { parseTitle, type EventTitleKey } from "./event-titles";
 
-/** The step a title puts the run in; "end" stops the count; "back" returns to the step before a question or a pause. */
-const STEP_OF: Partial<Record<EventTitleKey, WaitStep | "end" | "back">> = {
+/**
+ * The step a title puts the run in; "end" stops the count; "none" counts nothing until a later step (the test server
+ * starting, production after a release); "back" returns to the step before a question or a pause.
+ */
+const STEP_OF: Partial<Record<EventTitleKey, WaitStep | "end" | "none" | "back">> = {
   requestSent: "request", requestSnapshot: "request", rosterSet: "request",
   triage: "plan", requirementsReady: "plan", reviewReady: "plan", rerouted: "plan", movedToFull: "plan", g1Change: "plan", replan: "plan", manualReplan: "plan",
   blockingQuestion: "question", questionAnswered: "back",
@@ -21,7 +25,8 @@ const STEP_OF: Partial<Record<EventTitleKey, WaitStep | "end" | "back">> = {
   waitingG2: "finalApproval",
   runParked: "paused", budgetReached: "paused", killSwitchOn: "paused", runResumed: "back",
   g2Approved: "adding",
-  merged: "end", g1Rejected: "end", g2Rejected: "end", parkedClosed: "end", killed: "end",
+  merged: "none", waitingG3: "releaseApproval", g3Released: "none", g3Held: "none", g3Cancelled: "none",
+  g1Rejected: "end", g2Rejected: "end", parkedClosed: "end", killed: "end",
 };
 
 /** "{gate} escalated" keeps the run waiting on the same gate, so it changes nothing; every other title not listed neither. */
@@ -44,6 +49,7 @@ export function stepTimes(events: readonly RunEvent[]): Partial<Record<WaitStep,
       if (at < 0) step = open.length ? open.at(-1)![0] : null;
       else { const [, prior] = open.splice(at, 1)[0]!; step = at === open.length ? prior : open.at(-1)![0]; if (at < open.length) open[at]![1] = prior; }
     } else if (to === "question" || to === "paused") { if (step !== to) open.push([to, step]); step = to; }
+    else if (to === "none") step = null;
     else if (to) step = to;
     const next = evs[i + 1];
     if (step && next && next.at > evs[i]!.at) out[step] = (out[step] ?? 0) + (next.at - evs[i]!.at);

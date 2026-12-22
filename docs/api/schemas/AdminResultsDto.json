@@ -264,7 +264,8 @@
                       "checks",
                       "finalApproval",
                       "paused",
-                      "adding"
+                      "adding",
+                      "releaseApproval"
                     ]
                   },
                   "share": {
