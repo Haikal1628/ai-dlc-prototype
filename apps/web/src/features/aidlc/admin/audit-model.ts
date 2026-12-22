@@ -2,12 +2,12 @@ import { type AuditGate, DECISION_DAYS, DECISION_SERIES, type DecisionOutcome, t
 import type { ProjectRole } from "@starterkit/shared/aidlc/members";
 import type { AdminDecisionDto, AdminDecisionsDto } from "@starterkit/shared/contracts/aidlc-admin";
 import type { Delta } from "@starterkit/ui/ds";
-import { formatNumber } from "@starterkit/ui/lib/format";
+import { formatNumber, formatSignedNumber } from "@starterkit/ui/lib/format";
 import type { T } from "../i18n";
 
 export const AUDIT_CARDS = ["taken", "noComment", "against", "escalated"] as const;
 export type AuditCard = (typeof AUDIT_CARDS)[number];
-export type AuditCardView = { key: AuditCard; label: string; value: string; caption?: string; delta?: Delta };
+export type AuditCardView = { key: AuditCard; label: string; value: string; lead?: string; caption?: string; delta?: Delta };
 
 const of = (t: T, x: number, y: number) => t("admin.of", { x: formatNumber(x), y: formatNumber(y) });
 
@@ -21,8 +21,8 @@ export function auditCards(t: T, d: AdminDecisionsDto): AuditCardView[] {
   const n = String(DECISION_DAYS);
   return [
     {
-      key: "taken", label: t("admin.audit.taken"), value: formatNumber(d.taken),
-      delta: { text: t("admin.audit.change", { n: `${change > 0 ? "+" : change < 0 ? "-" : ""}${formatNumber(Math.abs(change))}`, days: n }), direction: change > 0 ? "up" : change < 0 ? "down" : "flat", good: null },
+      key: "taken", label: t("admin.audit.taken"), value: formatNumber(d.taken), lead: t("admin.audit.lastDays", { n }),
+      delta: { text: t("admin.audit.change", { n: formatSignedNumber(change), days: n }), direction: change > 0 ? "up" : change < 0 ? "down" : "flat", good: null },
     },
     {
       key: "noComment", label: t("admin.audit.noComment"), value: d.noComment.approvals ? of(t, d.noComment.without, d.noComment.approvals) : t("admin.dash"),
@@ -65,6 +65,15 @@ export function gateName(t: T, g: AuditGate): string {
 /** A chart series' name: the gate's own, Release the G3 decisions and rollbacks together. */
 export function seriesName(t: T, s: DecisionSeries): string {
   return ({ planApproval: () => gateName(t, "g1"), finalApproval: () => gateName(t, "g2"), question: () => gateName(t, "answer"), paused: () => gateName(t, "parked"), release: () => t("admin.audit.series.release") })[s]();
+}
+
+/**
+ * The panel's sentence (mockup "Dimas approved #104 ..."): who did what to which request, one template per outcome, a plan
+ * approval apart from a final one. It says what the decision did, never what came after it (a merge may still fail).
+ */
+export function decisionSentence(t: T, d: Pick<AdminDecisionDto, "gate" | "outcome" | "personName" | "number">): string {
+  const key = d.outcome === null ? "decided" : d.outcome === "approved" && d.gate === "g1" ? "approvedPlan" : d.outcome;
+  return t(`admin.audit.sentence.${key}`, { who: d.personName, n: String(d.number) });
 }
 
 /** What happened, as coloured text with its words (never colour alone). */

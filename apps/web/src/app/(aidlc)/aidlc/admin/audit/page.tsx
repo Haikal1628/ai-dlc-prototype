@@ -10,5 +10,5 @@ export const generateMetadata = (): Promise<Metadata> => guardedTitle("Audit");
 export default async function Page({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await requirePagePermission(APP_ADMIN_PAGE);
   const sp = toSearch(await searchParams);
-  return <Prefetch reads={[reads.aidlcAdminDecisions(sp), reads.aidlcAdminDecisionList(sp)]}><AdminAuditScreen /></Prefetch>;
+  return <Prefetch reads={[reads.aidlcAdminDecisions(sp), reads.aidlcAdminDecisionList(sp), ...(sp.get("decision") ? [reads.aidlcAdminDecision(sp.get("decision")!)] : [])]}><AdminAuditScreen /></Prefetch>;
 }

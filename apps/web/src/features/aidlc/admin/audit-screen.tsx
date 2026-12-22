@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { AUDIT_GATES, type AuditGate, DECISION_DAYS, DECISION_OUTCOMES, type DecisionOutcome, DECISION_WEEKS, type DecisionWeeks } from "@starterkit/shared/aidlc/admin-decisions";
+import { useState } from "react";
+import { AUDIT_GATES, type AuditGate, DECISION_DAYS, DECISION_OUTCOMES, type DecisionOutcome, type DecisionSeries, DECISION_WEEKS, type DecisionWeeks, seriesOf } from "@starterkit/shared/aidlc/admin-decisions";
 import { CSV_MAX_ROWS } from "@starterkit/shared/audit";
 import type { AdminDecisionDto, AdminDecisionsDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { BarChart, ChartLegend, legendItems } from "@starterkit/ui/charts";
@@ -16,9 +17,12 @@ import { LoadingShape, type Section } from "@/components/route-skeleton";
 import { SavedViewsMenu } from "@/components/saved-views-menu";
 import { PageHeader } from "@/components/shell/page-header";
 import { errorText } from "@/lib/client/api";
+import { useAuth } from "@/lib/client/auth-context";
 import { useTableQuery } from "@/lib/client/use-table-query";
 import { ADMIN_DECISIONS, type AdminDecisionFilters, decisionWeeks } from "@/lib/shared/queries";
 import { panelCount } from "../components/count";
+import { agoText } from "../components/status-line";
+import { useNow } from "../store";
 import { StaleNotice } from "../components/stale-notice";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
@@ -28,19 +32,24 @@ import { ExportCsv } from "./export-csv";
 import { useAdminDecisions } from "./use-admin-insights";
 
 /** /aidlc/admin/audit: the header, the tabs, four cards, the chart and Who decided most, then All decisions. */
-export const ADMIN_AUDIT_SHAPE: readonly Section[] = [
+const ADMIN_AUDIT_SHAPE: readonly Section[] = [
   { kind: "header", h: 70 }, { kind: "bar", h: 36 }, { kind: "kpi", h: 120, count: 4 }, { kind: "panels", panels: [[6, 300], [6, 300]] }, { kind: "table", chrome: 56, rows: 6 },
 ];
 
 const ICON: Record<AuditCard, IconData> = { taken: SuccessIcon, noComment: CommentIcon, against: SuggestedIcon, escalated: TimeIcon };
 const DEFAULTS = { q: "", kind: "", outcome: "", personId: "" };
+/** A kind's dot in its chart series' colour (the legend's order), so the table reads with the chart. */
+const SERIES_DOT: Record<DecisionSeries, string> = { planApproval: "bg-chart-1", finalApproval: "bg-chart-2", question: "bg-chart-3", paused: "bg-chart-4", release: "bg-chart-5" };
 const runHref = (id: string) => `/aidlc/requests/${encodeURIComponent(id)}`;
 /** The open decision lives in the URL (`?decision=<id>`), so a link opens the same panel. */
-export const DECISION_PARAM = "decision";
+const DECISION_PARAM = "decision";
 
 /** The Audit tabs: Run decisions here, App activity the activity log. */
 function AuditTabs() {
   const t = useT();
+  // The activity log has a permission of its own; without it there is no second tab.
+  const { can } = useAuth();
+  if (!can("audit.view")) return null;
   const tab = "-mb-px border-b-2 pb-2 text-body";
   return (
     <nav aria-label={t("admin.audit.tabs")} className="flex gap-6 border-b border-line">
@@ -51,16 +60,24 @@ function AuditTabs() {
 }
 
 /** "All decisions" (Q11): when, the request, the kind, what it did, who, their words and whether it followed the AI. */
-export function decisionColumns(t: T, open: (r: AdminDecisionDto) => void): Column<AdminDecisionDto>[] {
+function decisionColumns(t: T, open: (r: AdminDecisionDto) => void, live: (r: AdminDecisionDto) => string | null): Column<AdminDecisionDto>[] {
   return [
-    { key: "decidedAt", header: t("admin.audit.col.when"), sortable: true, mobile: "meta", cell: (r) => <span className="whitespace-nowrap text-body-sm text-fg">{t.dateTime(Date.parse(r.decidedAt))}</span> },
+    { key: "decidedAt", header: t("admin.audit.col.when"), sortable: true, mobile: "meta", cell: (r) => {
+      const ago = live(r);
+      return ago
+        ? <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-body-sm font-medium text-primary"><span aria-hidden="true" className="size-1.5 rounded-full bg-primary motion-safe:animate-pulse" />{ago}</span>
+        : <span className="whitespace-nowrap text-body-sm text-fg">{t.dateTime(Date.parse(r.decidedAt))}</span>;
+    } },
     { key: "request", header: t("admin.audit.col.request"), mobile: "title", hideable: false, className: "min-w-48", cell: (r) => (
       <span className="grid gap-0.5">
         <Truncate title={r.title}><span className="text-body text-fg"><span className="font-mono text-body-sm text-fg-3">#{r.number}</span> {r.title}</span></Truncate>
         <span className="text-caption text-fg-3">{r.projectName}{r.practice && <> · <span className="text-degraded-ink">{t("admin.audit.practice")}</span></>}</span>
       </span>
     ) },
-    { key: "gate", header: t("admin.audit.col.decision"), mobile: "meta", cell: (r) => <span className="text-body-sm text-fg">{gateName(t, r.gate)}</span> },
+    { key: "gate", header: t("admin.audit.col.decision"), mobile: "meta", cell: (r) => {
+      const s = seriesOf(r.gate);
+      return <span className="inline-flex items-baseline gap-1.5 text-body-sm text-fg">{s && <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${SERIES_DOT[s]}`} />}{gateName(t, r.gate)}</span>;
+    } },
     { key: "outcome", header: t("admin.audit.col.outcome"), mobile: "meta", cell: (r) => (r.outcome
       ? <span className={`whitespace-nowrap text-body-sm font-medium ${OUTCOME_INK[r.outcome]}`}>{t(`admin.audit.outcome.${r.outcome}`)}</span>
       : <span className="text-body-sm text-fg-3">{t("admin.dash")}</span>) },
@@ -87,7 +104,7 @@ export function decisionColumns(t: T, open: (r: AdminDecisionDto) => void): Colu
 }
 
 /** The person's words in quotes; none, said so, and for an approval also that it went through quickly. */
-export function ReasonText({ t, r }: { t: T; r: Pick<AdminDecisionDto, "reason" | "gate" | "outcome"> }) {
+function ReasonText({ t, r }: { t: T; r: Pick<AdminDecisionDto, "reason" | "gate" | "outcome"> }) {
   if (r.reason) return <span className="text-body-sm text-fg">{t("admin.audit.quoted", { text: r.reason })}</span>;
   const approval = (r.gate === "g1" || r.gate === "g2") && r.outcome === "approved";
   return (
@@ -120,7 +137,7 @@ function TopDeciders({ d }: { d: AdminDecisionsDto }) {
             </li>
           ))}
         </ol>
-      ) : <EmptyState icon={RankedListIcon} title={t("admin.audit.whoEmpty")} description={t("admin.audit.whoEmptyText")} />}
+      ) : <EmptyState icon={RankedListIcon} title={t("admin.audit.whoEmpty", { n: String(DECISION_DAYS) })} description={t("admin.audit.whoEmptyText")} />}
     </Panel>
   );
 }
@@ -167,7 +184,11 @@ export function AdminAuditScreen() {
     if (v === null) next.delete(k); else next.set(k, v);
     router.replace(`${path}${next.size ? `?${next}` : ""}`, { scroll: false });
   };
-  const columns = decisionColumns(t, (r) => setParam(DECISION_PARAM, r.id));
+  // A decision taken since the page opened reads "less than a minute ago" with a dot (mockup "Just now"); a reload clears it.
+  const now = useNow();
+  const [opened, setOpened] = useState(0);
+  if (!opened && now) setOpened(now);
+  const columns = decisionColumns(t, (r) => setParam(DECISION_PARAM, r.id), (r) => (opened && Date.parse(r.decidedAt) > opened ? agoText(t, Math.max(0, now - Date.parse(r.decidedAt))) : null));
   const header = <PageHeader title={t("admin.audit.title")} actions={q.data && <ExportCsv path={ADMIN_DECISIONS.path} filterQuery={list.filterQuery} total={list.total ?? 0} file="run-decisions.csv"
     words={{ none: t("admin.audit.exportNone"), failed: t("admin.audit.exportFailed"), note: (n) => t("admin.audit.exportNote", { n }) }} />} />;
   if (q.error && !q.data) {
@@ -201,7 +222,7 @@ export function AdminAuditScreen() {
       <StatTiles className="lg:grid-cols-4 lg:grid-flow-row">
         {auditCards(t, d).map((c) => (
           <div key={c.key} data-slot={`audit-${c.key}`} className="grid">
-            <StatTile wrapLabel icon={ICON[c.key]} label={c.label} value={c.value} caption={c.caption} delta={c.delta} />
+            <StatTile wrapLabel icon={ICON[c.key]} label={c.label} value={c.value} lead={c.lead} caption={c.caption} delta={c.delta} />
           </div>
         ))}
       </StatTiles>

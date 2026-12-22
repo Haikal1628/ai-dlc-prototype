@@ -16,7 +16,7 @@ import { ApiError, errorText } from "@/lib/client/api";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
 import { usdText } from "../run-page";
-import { gateName, OUTCOME_INK, waitedText, whoLine } from "./audit-model";
+import { decisionSentence, waitedText, whoLine } from "./audit-model";
 import { useAdminDecision } from "./use-admin-insights";
 
 /** What was in front of the person, one row each; a check that was not logged says so. */
@@ -28,7 +28,7 @@ export function frontRows(t: T, d: AdminDecisionDetailDto): { key: string; label
     { key: "qa", label: t("admin.audit.panel.qa"), value: qa ? t("admin.audit.panel.qaMet", { x: formatNumber(qa.met), y: formatNumber(qa.total) }) : none },
     // PRD 1.27: no cost limit any more, so the cost stands alone.
     { key: "cost", label: t("admin.audit.panel.cost"), value: d.costLowerBound ? t("admin.spend.atLeast", { usd: usdText(d.costUsd) }) : usdText(d.costUsd) },
-    { key: "suggestion", label: t("admin.audit.col.suggestion"), value: t(`admin.audit.suggestion.${d.suggestion}`) },
+    { key: "suggestion", label: t("admin.audit.col.suggestion"), value: d.suggestion === "none" ? t("admin.audit.suggestion.none") : t(`admin.audit.panel.${d.suggestion}`) },
     // A commit reads by its first 7 characters, as git shows it; a Goal Baseline version as it is.
     { key: "version", label: t("admin.audit.panel.version"), value: d.boundTo ? (/^[0-9a-f]{40}$/.test(d.boundTo) ? d.boundTo.slice(0, 7) : d.boundTo) : none, mono: !!d.boundTo },
     { key: "waited", label: t("admin.audit.panel.waited"), value: d.waitedMs === null ? t("admin.audit.panel.noWait") : waitedText(t, d.waitedMs, d.slaHours) },
@@ -43,8 +43,7 @@ function Body({ d, runHref }: { d: AdminDecisionDetailDto; runHref: (id: string)
       <div className="grid gap-1 pr-10">
         <p className="m-0 text-caption text-fg-3">{t("admin.audit.panel.eyebrow", { when: t.dateTime(Date.parse(d.decidedAt)) })}</p>
         <DialogTitle data-slot="decision-heading" tabIndex={-1} className="text-title-2 text-fg outline-none">
-          {t("admin.audit.panel.title", { who: d.personName, decision: gateName(t, d.gate), n: String(d.number) })}{" "}
-          {d.outcome && <span className={OUTCOME_INK[d.outcome]}>{t(`admin.audit.outcome.${d.outcome}`)}</span>}
+          {decisionSentence(t, d)}
         </DialogTitle>
         <DialogDescription className="text-body-sm text-fg-2">{d.title} · {d.projectName} · {whoLine(t, d)}</DialogDescription>
       </div>

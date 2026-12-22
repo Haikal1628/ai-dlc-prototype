@@ -50,7 +50,7 @@ const VIEW_PATTERNS = VIEW_PAGES.map((p) => [p, new RegExp(`^${p.replace(/\[\w+\
 /** The VIEW_PAGES entry a path is (`/spaces/<id>/members` → `/spaces/[spaceId]/members`), or null. */
 export const viewPageOf = (path: string): ViewPage | null => VIEW_PATTERNS.find(([, re]) => re.test(path))?.[0] ?? null;
 
-const viewParams = (path: string, raw: string | URLSearchParams) => { const q = new URLSearchParams(raw); if (path === "/audit/activity") q.delete("entry"); return q; };
+const viewParams = (path: string, raw: string | URLSearchParams) => { const q = new URLSearchParams(raw); if (path === "/audit/activity") q.delete("entry"); if (path === "/aidlc/admin/audit") q.delete("decision"); return q; };
 
 /** A table's URL query as it is remembered: without the page and the search keys; "" = the defaults. */
 export function savedView(sp: URLSearchParams, search: readonly string[] = [], path?: string): string {

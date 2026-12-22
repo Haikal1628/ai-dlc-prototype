@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AdminDecisionDetailDto, AdminDecisionsDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { getT } from "../i18n";
-import { auditCards, busiestWeek, gateName, roleName, seriesName, waitedText, weekSeries, whoLine } from "./audit-model";
+import { auditCards, busiestWeek, decisionSentence, gateName, roleName, seriesName, waitedText, weekSeries, whoLine } from "./audit-model";
 import { frontRows } from "./decision-panel";
 
 const t = getT("en");
@@ -24,7 +24,9 @@ describe("Audit / Run decisions (Q11)", () => {
       ["Went against the AI's suggestion", "5 of 38", "Decisions that had a suggestion"],
       ["Taken by an Admin after the deadline", "2", "A deadline passed, an Admin decided"],
     ]);
+    expect(cards[0]?.lead).toBe("Last 30 days");
     expect(cards[0]?.delta).toEqual({ text: "+9 on the 30 before", direction: "up", good: null });
+    expect(auditCards(t, { ...base, previous: 50 })[0]?.delta).toEqual({ text: "\u22122 on the 30 before", direction: "down", good: null });
   });
   it("nothing to count is said in words, never a zero of zero", () => {
     const cards = auditCards(t, { ...base, taken: 0, previous: 0, noComment: { without: 0, approvals: 0 }, against: { against: 0, withSuggestion: 0 } });
@@ -62,10 +64,26 @@ describe("Audit / Run decisions (Q11)", () => {
     } as AdminDecisionDetailDto;
     expect(frontRows(t, d).map((r) => [r.label, r.value])).toEqual([
       ["Automatic checks", "Passed, round 2"], ["Independent review", "4 of 4 goals met"], ["Cost by then", "$0.42"],
-      ["AI suggestion", "Followed"], ["Version decided on", "a3f9c12"], ["Waited for a decision", "3 h of 24 h"],
+      ["AI suggestion", "Followed the AI's suggestion"], ["Version decided on", "a3f9c12"], ["Waited for a decision", "3 h of 24 h"],
     ]);
     expect(frontRows(t, { ...d, boundTo: "5e3d1c0a9b8f7e6d5c4b3a291807f6e5d4c3b2a1" })[4]?.value).toBe("5e3d1c0");
+    expect(frontRows(t, { ...d, suggestion: "wentAgainst" })[3]?.value).toBe("Didn't follow the AI's suggestion");
     const bare = frontRows(t, { ...d, checks: null, boundTo: null, waitedMs: null, costLowerBound: true, suggestion: "none" });
     expect(bare.map((r) => r.value)).toEqual(["None logged", "None logged", "at least $0.42", "No suggestion", "None logged", "Nothing waited"]);
+  });
+  it("the panel's sentence names who did what to which request, one per outcome, a plan approval apart", () => {
+    const say = (gate: Parameters<typeof decisionSentence>[1]["gate"], outcome: Parameters<typeof decisionSentence>[1]["outcome"]) => decisionSentence(t, { gate, outcome, personName: "Dimas Prakoso", number: 104 });
+    expect([
+      say("g1", "approved"), say("g2", "approved"), say("g2", "sentBack"), say("g1", "rejected"), say("answer", "answered"), say("parked", "tryAgain"),
+      say("parked", "newPlan"), say("parked", "closed"), say("g3", "released"), say("g3", "held"), say("g3", "cancelled"), say("rollback", "rolledBack"),
+      say("kill", "stopped"), say("g2", null),
+    ]).toEqual([
+      "Dimas Prakoso approved the plan for #104", "Dimas Prakoso approved #104 to be added to the app", "Dimas Prakoso sent #104 back for changes",
+      "Dimas Prakoso rejected #104", "Dimas Prakoso answered the AI's question on #104", "Dimas Prakoso had the AI try #104 again",
+      "Dimas Prakoso asked for a new plan for #104", "Dimas Prakoso closed #104", "Dimas Prakoso released #104 to production",
+      "Dimas Prakoso held the release of #104", "Dimas Prakoso cancelled the release of #104", "Dimas Prakoso rolled #104 back",
+      "Dimas Prakoso stopped the AI on #104", "Dimas Prakoso decided on #104",
+    ]);
+    expect(decisionSentence(getT("id"), { gate: "g1", outcome: "approved", personName: "Dimas Prakoso", number: 104 })).toBe("Dimas Prakoso menyetujui rencana #104");
   });
 });
