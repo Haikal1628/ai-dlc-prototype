@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@starterk
 import { useT } from "../i18n/lang";
 import { useNow } from "../store";
 import { useRunEvents } from "../use-activity";
-import { stood } from "../run-place";
+import { placeKnown, stood } from "../run-place";
 import { EventsNote } from "./events-note";
 import { useAidlcWorkingNow } from "../use-aidlc";
 import { handoff, workingNow, type Handoff, type WorkingItem } from "../working-now";
@@ -48,7 +48,7 @@ export default function WorkDialog({ space, id, run, policy, recorded = false, a
   const working = useAidlcWorkingNow();
   const items = useMemo(() => workingNow(working.data?.items ?? []), [working.data]);
   // The role rail (PRD 0.66, 0.69): every role's state from the run, the one at work with its task count.
-  const rail = useMemo(() => { const tk = workTasks(events); return roleRail(stood(run, recorded), tk ? { done: tk.done, total: tk.items.length } : null); }, [run, recorded, events]);
+  const rail = useMemo(() => { const tk = workTasks(events); return !placeKnown(run, recorded) ? [] : roleRail(stood(run, recorded), tk ? { done: tk.done, total: tk.items.length } : null); }, [run, recorded, events]);
   const gate = run.stage === "g1" ? "g1" : run.stage === "verified" ? "g2" : null;
   // The handoff (PRD 12.11): the watched agent's turn ended between two reads of this run.
   const [ho, setHo] = useState<Handoff | null>(null);
