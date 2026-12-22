@@ -27,8 +27,9 @@ try {
   mail = false;
   log.error({ reason: (e as Error).message.replace("Invalid API configuration: ", "") }, "notification emails are off: check the mail settings");
 }
+let stopping = false;
 const reports = await prepareReportWorker(workerDb);
-const HANDLERS: Partial<Record<QueueName, JobHandler>> = { ...mappingHandlers(workerDb), ...reports.handlers, ...notificationHandlers(workerDb, mail), ...approvalRecipientHandlers(workerDb), ...aidlcHandlers(workerDb), ...digestHandlers(workerDb) };
+const HANDLERS: Partial<Record<QueueName, JobHandler>> = { ...mappingHandlers(workerDb), ...reports.handlers, ...notificationHandlers(workerDb, mail), ...approvalRecipientHandlers(workerDb), ...aidlcHandlers(workerDb), ...digestHandlers(workerDb, () => stopping) };
 
 const stopWorker = await startWorker(HANDLERS);
 // The AI-DLC gate clock (Q2): every 5 minutes, runs waiting on a person past their time escalate, then park.
@@ -55,14 +56,13 @@ const server = Bun.serve({
 });
 log.info({ url: server.url.href, reportGeneration: reports.generationStatus }, "worker running");
 
-let stopping = false;
 /** Take no new job, let the running ones end (25 s at most), close both pools, exit 0. */
 async function shutdown(signal: string) {
   if (stopping) return;
   stopping = true;
   log.info({ signal }, "shutting down");
-  await stopNotices();
-  await stopWorker();
+  // Together: Docker gives a container 10 s, and both only finish the notice or the job they are at.
+  await Promise.all([stopNotices(), stopWorker()]);
   await server.stop(true);
   await closeJobs();
   await workerClient.close();

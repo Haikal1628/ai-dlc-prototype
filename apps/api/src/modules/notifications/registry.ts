@@ -12,7 +12,8 @@ export type NotificationPrincipal = { user: { id: string; roles: readonly string
 export type NotificationSubject = { id: string; spaceId: string | null; payload: unknown };
 export type NotificationDefinition = {
   type: string; version: number; module: string; category: NotificationCategory; schema: z.ZodType;
-  email: boolean;
+  /** Whether it goes out by email too; a function says it per event: the payload as the email words it, null for none. */
+  email: boolean | ((payload: unknown) => unknown);
   audience: (tx: InTx, ctx: Ctx | null, event: NotificationSubject) => Promise<string[]>;
   visible: (who: NotificationPrincipal, subjectId: SQLWrapper, spaceId: SQLWrapper, eventId: SQLWrapper) => SQL;
   /** Spaces where this type reaches the person without a membership there (an app-wide role); none by default. */
@@ -32,6 +33,8 @@ export function renderNotice(def: NotificationDefinition, event: NotificationSub
   const { title, body, href } = def.render(event);
   return { title: oneLine(title), body: oneLine(body), href };
 }
+/** What an email of this event says, or null: none goes out. */
+export const mailPayload = (def: NotificationDefinition, payload: unknown): unknown => (typeof def.email === "function" ? def.email(payload) : def.email ? payload : null);
 const definitions = new Map<string, NotificationDefinition>();
 const key = (type: string, version: number) => `${type}@${version}`;
 /** Explicit composition in the API, seed and worker. Re-registering the same definition is idempotent. */

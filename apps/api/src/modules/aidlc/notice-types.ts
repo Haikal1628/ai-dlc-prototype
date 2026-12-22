@@ -8,6 +8,7 @@ import { AIDLC_SPACE_ROLES } from "@starterkit/shared/aidlc/space-roles";
 import type { RunRecord } from "@starterkit/shared/aidlc/store";
 import { db, type InTx, type Tx } from "../../kernel/db";
 import { one } from "../../kernel/pagination";
+import { isUuid } from "../../kernel/parse";
 import type { NotificationDefinition } from "../notifications";
 import { isSpaceArchived, spaceMembers, spaces, withSpace } from "../spaces";
 import { users } from "../users";
@@ -21,12 +22,16 @@ import { orgKilled, people } from "./service";
  * summary (`digest.ts`). `notice-sweep.ts` sends the first two, after the change is stored: no run and no Stop AI waits for a notice. Registered through `notifications.ts`, the file to import:
  * this one reads the team through `service.ts`, whose imports reach back here.
  */
+/** The key of the moment this installation first looked for notices (`firstTime`): what was there before is no news. */
+export const NOTICES_FROM = "aidlc.notices";
 const byOf = (p: { by: string | null }) => (p.by ? [p.by] : []);
 const AIDLC_ROLES = Object.keys(AIDLC_SPACE_ROLES);
 /** An audience `notify` takes at most (publish.ts): past it the change itself must still go through, Stop AI above all. */
 const AUDIENCE_MAX = 5000;
 const but = (ids: readonly string[], by: readonly string[]) => [...new Set(ids)].filter((id) => !by.includes(id)).slice(0, AUDIENCE_MAX);
 
+/** Who caused the wait (a decision that parked the run): the people on the log entries of that very moment. */
+export const causedBy = (r: RunState) => [...new Set(r.log.flatMap((e) => (e.at === r.at && e.person && isUuid(e.person) ? [e.person] : [])))].sort();
 /** The decision a run waits on now, and since when; null while an earlier decision is still being applied. */
 export function waitOf(r: RunState) {
   const gate = GATE[r.stage];
@@ -44,13 +49,16 @@ export function decidersIn(project: Awaited<ReturnType<typeof people>>["project"
   const r = wait.gate === "parked" ? { ...run, applying: null } : run;
   return project.members.map((m) => m.person).filter((id) => decider(project, id, r, wait.gate, now));
 }
-/** The runs Stop AI parked in this space, still waiting, with who may decide each. */
-export async function parkedByStop(tx: InTx, spaceId: string) {
-  const rows = await tx.select({ id: aidlcRuns.id, record: aidlcRuns.record }).from(aidlcRuns).where(and(eq(aidlcRuns.spaceId, spaceId), eq(aidlcRuns.stage, "parked"), ne(aidlcRuns.source, "recorded"),
-    sql`${aidlcRuns.record}->'run'->>'parkCause' = 'killSwitch'`));
+/** The runs waiting on a person in this space, or only those Stop AI parked, with who may decide each. */
+export async function waitingRuns(tx: InTx, spaceId: string, byStop: boolean) {
+  const rows = await tx.select({ id: aidlcRuns.id, source: aidlcRuns.source, record: aidlcRuns.record }).from(aidlcRuns).where(and(eq(aidlcRuns.spaceId, spaceId), inArray(aidlcRuns.stage, byStop ? ["parked"] : Object.keys(GATE)), ne(aidlcRuns.source, "recorded"),
+    byStop ? sql`${aidlcRuns.record}->'run'->>'parkCause' = 'killSwitch'` : undefined));
   if (!rows.length || (await isSpaceArchived(tx, spaceId))) return [];
   const { project } = await people(tx, spaceId);
-  return rows.map((x) => ({ id: x.id, at: (x.record as RunRecord).run.at, deciders: decidersIn(project, (x.record as RunRecord).run) }));
+  return rows.map(({ id, source, record }) => {
+    const { run } = record as RunRecord;
+    return { id, source, run, at: run.at, deciders: decidersIn(project, run) };
+  });
 }
 export async function runOf(tx: InTx, id: string): Promise<RunState | null> {
   const [x] = await tx.select({ record: aidlcRuns.record }).from(aidlcRuns).where(eq(aidlcRuns.id, id));
@@ -58,15 +66,24 @@ export async function runOf(tx: InTx, id: string): Promise<RunState | null> {
 }
 
 const id = z.uuid(), name = z.string().max(200);
+/** In the inbox only: it was there before notifications were (`notice-sweep.ts`), or it is a simulated run's. */
+export const quiet = z.literal(true).optional();
+/** `email` of a type that carries `quiet`. */
+export const unlessQuiet = (payload: unknown) => ((payload as { quiet?: true }).quiet ? null : payload);
 export const Waiting = z.strictObject({
   runId: id, number: z.int(), title: name, project: name, gate: z.enum(["g1", "g2", "g3", "answer", "parked"]), at: z.number(),
   /** Who caused it: never told about their own action. */
-  by: z.array(id),
+  by: z.array(id), quiet,
 });
-/** Runs Stop AI parked, once it is lifted: one notice per person and project, with how many wait for them. */
-export const RunsWaiting = z.strictObject({ projectId: id, project: name, personId: id, runs: z.int().min(1), runId: id.nullable() });
-export const Stopped = z.strictObject({ projectId: id, project: name, by: id.nullable(), byName: name, at: z.number() });
-export const AllStopped = z.strictObject({ by: id.nullable(), byName: name, at: z.number() });
+const many = { runs: z.int().min(1), late: z.int().min(0), runId: id.nullable() };
+/**
+ * One notice per person and project, with how many runs wait for them: `lift`, Stop AI parked them and is lifted; `new`,
+ * they may decide only since (a role given). `late`: past their time. `mail`: the same without simulated runs, null for none.
+ * `covers`: the numbers of the runs Stop AI had parked that it told of, so the next look knows without comparing clocks.
+ */
+export const RunsWaiting = z.strictObject({ projectId: id, project: name, personId: id, why: z.enum(["lift", "new"]), covers: z.string(), ...many, mail: z.strictObject(many).nullable() });
+export const Stopped = z.strictObject({ projectId: id, project: name, by: id.nullable(), byName: name, at: z.number(), quiet });
+export const AllStopped = z.strictObject({ by: id.nullable(), byName: name, at: z.number(), quiet });
 /** The parks for time (Q2) and the gate that waited too long. */
 export const OVERDUE: Partial<Record<string, "g1" | "needsInput" | "verified">> = { g1Timeout: "g1", questionTimeout: "needsInput", g2Timeout: "verified" };
 const count = z.int().min(0);
@@ -123,7 +140,7 @@ export function noticeTypes(inSpace: NotificationDefinition["visible"]): Notific
   // A notice that belongs to no one space: whoever still has any AI-DLC role, and the app's Admins.
   const anywhere: NotificationDefinition["visible"] = (who) => isAppAdmin(who.user.roles) ? sql`true` : exists(db.select(one).from(spaceMembers)
     .where(and(eq(spaceMembers.userId, who.user.id), inArray(spaceMembers.role, AIDLC_ROLES))));
-  const base = { version: 1, module: "aidlc", email: true } as const;
+  const base = { version: 1, module: "aidlc", email: unlessQuiet } as const;
   return [{
     ...base, type: "aidlc.decision_waiting", category: "action_required", schema: Waiting, visible: inSpace,
     audience: async (tx, _ctx, event) => {
@@ -144,13 +161,23 @@ export function noticeTypes(inSpace: NotificationDefinition["visible"]): Notific
   }, {
     ...base, type: "aidlc.runs_waiting", category: "action_required", schema: RunsWaiting, visible: inSpace,
     audience: async (_tx, _ctx, event) => [RunsWaiting.parse(event.payload).personId],
-    eligible: async (tx, who, event) => !(await stoppedIn(tx, [event.spaceId!])).size && (await parkedByStop(tx, event.spaceId!)).some((x) => x.deciders.includes(who.user.id)),
+    email: (payload) => { const p = RunsWaiting.parse(payload); return p.mail && { ...p, ...p.mail }; },
+    eligible: async (tx, who, event) => {
+      const lift = RunsWaiting.parse(event.payload).why === "lift";
+      if (lift && (await stoppedIn(tx, [event.spaceId!])).size) return false;
+      return (await waitingRuns(tx, event.spaceId!, lift)).some((x) => x.deciders.includes(who.user.id));
+    },
     render: (event) => {
       const p = RunsWaiting.parse(event.payload), one = p.runs === 1;
+      const href = p.runId ? `/aidlc/requests/${p.runId}` : "/aidlc/decisions";
+      if (p.why === "new") {
+        const late = !p.late ? "" : one ? " It waited past its time." : ` ${p.late} of them waited past their time.`;
+        return { title: one ? "A request waits for your decision" : `${p.runs} requests wait for your decision`, body: `You may decide on ${one ? "it" : "them"} now, in ${p.project}.${late}`, href };
+      }
       return {
         title: one ? "A parked request waits for your decision" : `${p.runs} parked requests wait for your decision`,
         body: `AI is on again in ${p.project}. ${one ? "A request it had paused waits" : `${p.runs} requests it had paused wait`} for you.`,
-        href: p.runId ? `/aidlc/requests/${p.runId}` : "/aidlc/decisions",
+        href,
       };
     },
   }, {

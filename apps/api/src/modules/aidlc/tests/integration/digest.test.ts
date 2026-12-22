@@ -11,10 +11,10 @@ import { decryptSecret } from "../../../../kernel/crypto";
 import { boss, JOB_TZ } from "../../../../kernel/jobs";
 import { activity } from "../../../audit";
 import { clearMail, sentMail } from "../../../../kernel/mailer";
-import { eventSubject, fanoutNotification, notificationDeliveries, sendEmail, notificationEvents as events, notificationItems, registerNotifications } from "../../../notifications";
+import { eventSubject, fanoutNotification, firstTime, notificationDeliveries, sendEmail, notificationEvents as events, notificationItems, registerNotifications } from "../../../notifications";
 import { spaceMembers, spaces } from "../../../spaces";
 import { DIGEST_CRON, digestEnd, sendDigests } from "../../digest";
-import { Digest } from "../../notice-types";
+import { Digest, NOTICES_FROM } from "../../notice-types";
 import { aidlcNotifications } from "../../notifications";
 import { aidlcOrg, aidlcProjects, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
@@ -35,9 +35,9 @@ beforeEach(async () => {
   await db.insert(aidlcProjects).values([{ id: tasks, spaceId: f.spaceId, name: "Tasks app", repoPath: "digest/a" }, { id: other, spaceId: f.otherSpaceId, name: "Other app", repoPath: "digest/b" }]);
   await db.insert(spaceMembers).values({ spaceId: f.otherSpaceId, userId: f.ids.mira, role: "aidlc_owner" });
 });
-async function run(o: { by?: Person; number?: number; project?: string; source?: "simulation" | "recorded"; log: { title: string; at: number; person?: Person }[]; stage?: RunState["stage"] }) {
+async function run(o: { by?: Person; number?: number; project?: string; source?: "live" | "simulation" | "recorded"; log: { title: string; at: number; person?: Person }[]; stage?: RunState["stage"] }) {
   const projectId = o.project ?? tasks, number = o.number ?? 1;
-  const store = new PgRunStore({ spaceId: projectId === tasks ? f.spaceId : f.otherSpaceId, projectId, source: o.source ?? "simulation" });
+  const store = new PgRunStore({ spaceId: projectId === tasks ? f.spaceId : f.otherSpaceId, projectId, source: o.source ?? "live" });
   const out = requestRecord({ id: number, title: "Add a due date", text: "Show it.", requester: f.ids[o.by ?? "rina"], at: o.log[0]!.at - H });
   const rec = out.record as RunRecord;
   const next = recordWith(rec, { ...rec.run, applying: null, stage: o.stage ?? "merged", log: [...rec.run.log, ...o.log.map((l) => ({ actor: l.person ? "Owner" as const : "Orchestrator" as const, ...(l.person ? { person: f.ids[l.person] } : {}), title: l.title, text: "", at: l.at }))] });
@@ -213,7 +213,7 @@ it("more than five projects: five are named and the others counted; one that doe
     const out = requestRecord({ id: 1, title: "Add", text: "Show.", requester: f.ids.rina, at: END - 2 * DAY });
     const rec = out.record as RunRecord;
     const next = recordWith(rec, { ...rec.run, applying: null, stage: "merged", log: [...rec.run.log, { actor: "Orchestrator", title: "Merged", text: "", at: END - DAY + i }] });
-    await new PgRunStore({ spaceId: x.spaceId, projectId: x.id }).create(next.record, [...out.events, ...next.events]);
+    await new PgRunStore({ spaceId: x.spaceId, projectId: x.id, source: "live" }).create(next.record, [...out.events, ...next.events]);
   }));
   const counts: number[] = [];
   for (let day = 0; day < 3; day++) await sendDigests(db, END + day * DAY);
@@ -229,3 +229,29 @@ it("more than five projects: five are named and the others counted; one that doe
   expect(def.render({ id: f.ids.ana, spaceId: null, payload: left }).body).toBe(`News in ${p.rest.length} ${p.rest.length === 1 ? "project" : "projects"}.`);
   expect(counts.reduce((a, b) => a + b, 0)).toBe(90);
 }, 150_000);
+
+it("the first summary holds only what happened after the installation's first look, and never a simulated run", async () => {
+  await db.delete(events);
+  await firstTime(db, NOTICES_FROM, new Date(END - 2 * H));
+  await run({ log: [{ title: "Merged", at: END - 3 * H }] });
+  await run({ number: 2, source: "simulation", log: [{ title: "Merged", at: END - H }] });
+  expect(await sendDigests(db, END)).toBe(0);
+  await append(1, [{ title: "Live", at: END - H }]);
+  await sendDigests(db, END);
+  expect((await of("rina")).map((x) => x.body)).toEqual(["Tasks app: 1 request released."]);
+});
+
+it("a worker that stops halfway sends no half summary; the job's retry sends the rest", async () => {
+  await join("owen");
+  await run({ log: [{ title: "Merged", at: END - H }] });
+  await run({ project: other, log: [{ title: "Live", at: END - H }] });
+  let n = 0;
+  expect(await sendDigests(db, END, () => ++n > 1).catch((e: Error) => e.message)).toContain("stopping");
+  expect(await digests()).toHaveLength(0);
+  n = 0;
+  expect(await sendDigests(db, END, () => ++n > 3).catch((e: Error) => e.message)).toContain("stopping");
+  expect(await digests()).toHaveLength(1);
+  await sendDigests(db, END);
+  expect(await people()).toEqual(["ana", "mira", "owen", "rina"]);
+  expect((await of("owen"))[0]!.body).toBe("Other app: 1 request released. Tasks app: 1 request added to the app.");
+});

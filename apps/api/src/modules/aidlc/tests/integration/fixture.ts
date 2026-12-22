@@ -4,8 +4,10 @@
 import { and, eq, ne } from "drizzle-orm";
 import { resetData, signIn } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
+import { firstTime } from "../../../notifications";
 import { roles as roleTable, userRoles } from "../../../rbac";
 import { spaceMembers, spaces, withSpace } from "../../../spaces";
+import { NOTICES_FROM } from "../../notice-types";
 import { aidlcMemberFlags } from "../../schema";
 import { users } from "../../../users";
 
@@ -35,6 +37,8 @@ export async function aidlcFixture() {
   const [appAdmin] = await db.select({ id: roleTable.id }).from(roleTable).where(eq(roleTable.name, "Admin"));
   await db.insert(userRoles).values({ userId: ids.ana, roleId: appAdmin!.id });
   await withSpace({ spaceIds: [spaceId], userId: null }, (tx) => tx.insert(aidlcMemberFlags).values({ spaceId, userId: ids.obi, canRequest: false, canApproveOwn: false }));
+  // An installation that has looked for notices for long: what a test makes is news.
+  await firstTime(db, NOTICES_FROM, new Date(0));
   const token = {} as Record<Person, string>;
   for (const p of Object.keys(PEOPLE) as Person[]) token[p] = await signIn(p);
   return { spaceId, otherSpaceId, ids, token, superadmin: await signIn("superadmin"), base: `/v1/spaces/${spaceId}/aidlc` };

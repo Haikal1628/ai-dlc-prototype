@@ -7,8 +7,8 @@ import { type Mail, submitMail } from "../../kernel/mailer";
 import { spaces, withSpace } from "../spaces";
 import { recipientNow } from "./access";
 import { eventSubject } from "./publish";
-import { notificationDefinition, renderNotice } from "./registry";
-import { nextAllowedAt, retryAt, smtpFailure } from "./rules";
+import { mailPayload, notificationDefinition, renderNotice } from "./registry";
+import { defuseLinks, nextAllowedAt, retryAt, smtpFailure } from "./rules";
 import { notificationAttempts as attempts, notificationDeliveries as deliveries, notificationEvents as events } from "./schema";
 import { notificationPreference } from "./service";
 
@@ -18,7 +18,7 @@ type Job = z.infer<typeof Job>;
 const LEASE_MS = 90_000;
 
 /** An email that could not go out within this long says nothing useful any more: closed as not sent. */
-const TOO_OLD_MS = 24 * 3_600_000;
+export const TOO_OLD_MS = 24 * 3_600_000;
 /** Work due this long ago has lost its job: the sweep queues it again. */
 const LOST_MS = 5 * 60_000;
 const SWEEP_MAX = 500;
@@ -64,10 +64,12 @@ export async function sendEmail(on: Tx, input: unknown, now: () => Date = () => 
     }
     const to = await recipientNow(tx, def, event.id, eventSubject(def, event), d.recipientId);
     if (!to) { await end("suppressed", "not_eligible"); return null; }
-    const { title, body, href } = renderNotice(def, to.subject), fence = crypto.randomUUID(), number = d.attempts + 1;
+    const payload = mailPayload(def, to.subject.payload);
+    if (payload === null) { await end("suppressed", "no_email"); return null; }
+    const { title, body, href } = renderNotice(def, { ...to.subject, payload }), fence = crypto.randomUUID(), number = d.attempts + 1;
     await tx.update(deliveries).set({ status: "sending", attempts: number, fence, leaseUntil: new Date(now().getTime() + LEASE_MS) }).where(eq(deliveries.id, d.id));
-    const text = `${body}\n\n${href ? `Open it in the app: ${new URL(href, APP_URL).href}\n` : ""}`;
-    return { fence, number, mail: { to: to.user.email, subject: title, text } };
+    const text = `${defuseLinks(body)}\n\n${href ? `Open it in the app: ${new URL(href, APP_URL).href}\n` : ""}`;
+    return { fence, number, mail: { to: to.user.email, subject: defuseLinks(title), text } };
   }, on);
   if (!claimed) return;
   let outcome: "accepted" | "retry" | "unknown" | "failed" = "accepted", code: string | null = null;
@@ -91,7 +93,7 @@ export async function sendEmail(on: Tx, input: unknown, now: () => Date = () => 
 
 /**
  * What lost its job on the way (a crash, a queue that was down), every 5 minutes: events not fanned out and emails past
- * their time are queued again, and an email older than a day is closed as not sent instead of going out late. A job too
+ * their time are queued again (an event however old: someone may have been added to it since), and an email older than a day is closed as not sent instead of going out late. A job too
  * many does nothing: the event's checkpoint and the delivery's claim decide.
  */
 export async function reconcile(on: Tx, mail = true, now = new Date()): Promise<void> {
@@ -106,7 +108,7 @@ export async function reconcile(on: Tx, mail = true, now = new Date()): Promise<
       await enqueue(QUEUES.notificationEmail, { deliveryId: d.id, spaceId: d.spaceId } satisfies Job, { key: d.id, tx });
     }
     const lost = await tx.select({ id: events.id, spaceId: events.spaceId }).from(events)
-      .where(and(eq(events.status, "pending"), lt(events.createdAt, ago(LOST_MS)), gt(events.createdAt, ago(TOO_OLD_MS)))).limit(SWEEP_MAX);
+      .where(and(eq(events.status, "pending"), lt(events.createdAt, ago(LOST_MS)), gt(events.expiresAt, now))).limit(SWEEP_MAX);
     for (const e of lost) await enqueue(QUEUES.notificationFanout, { eventId: e.id, spaceId: e.spaceId }, { key: e.id, tx });
   }, on);
 }

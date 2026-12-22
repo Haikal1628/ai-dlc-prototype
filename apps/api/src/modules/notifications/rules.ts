@@ -21,3 +21,13 @@ export function nextAllowedAt(p: { quietStart: string | null; quietEnd: string |
   for (let at = Math.floor(now.getTime() / 60_000) * 60_000 + 60_000; at <= now.getTime() + 172_800_000; at += 60_000) if (!quiet(new Date(at))) return new Date(at);
   throw new Error("Quiet hours have no end within two days");
 }
+
+/**
+ * People write titles and names, and a mail client makes a link of anything that looks like an address, whoever wrote it.
+ * In an email theirs reads "evil[.]test/x": without its scheme, its dots broken. The only link is the app's own.
+ */
+export function defuseLinks(text: string): string {
+  const bare = text.replace(/(?<![\p{L}\p{N}])(?:mailto|tel|sms|data|javascript):(?=\S)/giu, "").replace(/(?:[\p{L}\p{N}+.-]*:)?[/\\]{2,}/gu, "");
+  // Not the dot of a plain number ("1.5"), but an address made of four.
+  return bare.replace(/\d+(?:\.\d+){3}/g, (ip) => ip.replaceAll(".", "[.]")).replace(/(?<=\S)[.\u3002\uff0e\uff61](?=[\p{L}\p{M}]|\p{N}[\p{L}\p{N}-]*[\p{L}.\u3002\uff0e\uff61])/gu, "[.]");
+}

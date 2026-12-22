@@ -1,13 +1,14 @@
-import { and, eq, gt, notExists, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, notExists, sql } from "drizzle-orm";
 import { z } from "zod";
 import { NOTIFICATION_RETENTION_DAYS } from "@starterkit/shared/notifications";
 import { safeInternalPath } from "@starterkit/ui/lib/safe-path";
 import { decryptSecret, encryptSecret } from "../../kernel/crypto";
-import type { InTx } from "../../kernel/db";
+import type { InTx, Tx } from "../../kernel/db";
 import { ApiError } from "../../kernel/errors";
 import { enqueue, QUEUES } from "../../kernel/jobs";
 import { specHash } from "../../kernel/versions";
 import type { Ctx } from "../auth";
+import { withSpace } from "../spaces";
 import { type NotificationDefinition, notificationDefinition, type NotificationSubject, renderNotice } from "./registry";
 import { one } from "../../kernel/pagination";
 import { notificationEvents, notificationItems } from "./schema";
@@ -19,19 +20,32 @@ export const eventSubject = (def: NotificationDefinition, e: Pick<EventRow, "id"
   ({ id: e.subjectId, spaceId: e.spaceId, payload: def.schema.parse(JSON.parse(decryptSecret(e.payloadEnc, notificationAad(e.id)))) });
 
 /**
- * Tells whoever its definition names now and did not name before: someone who may act on it since. The first recipients
- * keep the item they have. Returns how many were added.
+ * Marks these events as told to a person whom another notice tells of them all, so no later look tells them again.
+ * Returns the keys marked here: not one that named them already, nor one still being delivered (left for a later look).
  */
-export async function tellNewcomers(tx: InTx, type: string, eventKey: string): Promise<number> {
-  const def = notificationDefinition(type);
-  const [e] = await tx.select().from(notificationEvents).where(and(eq(notificationEvents.type, type), eq(notificationEvents.eventKey, eventKey))).for("update");
-  if (!def || !e || e.expiresAt <= new Date()) return 0;
-  const more = [...new Set(await def.audience(tx, null, eventSubject(def, e)))].filter((id) => !e.recipientIds.includes(id)).sort();
-  if (!more.length) return 0;
-  // Appended, so the fanout's checkpoint (`processed`) still points at the first one not reached.
-  await tx.update(notificationEvents).set({ recipientIds: [...e.recipientIds, ...more], status: "pending" }).where(eq(notificationEvents.id, e.id));
-  await enqueue(QUEUES.notificationFanout, { eventId: e.id, spaceId: e.spaceId }, { key: e.id, tx });
-  return more.length;
+export async function foldNotices(tx: InTx, type: string, keys: string[], recipientId: string): Promise<string[]> {
+  if (!keys.length) return [];
+  const rows = await tx.select({ id: notificationEvents.id, key: notificationEvents.eventKey, status: notificationEvents.status, to: notificationEvents.recipientIds }).from(notificationEvents)
+    .where(and(eq(notificationEvents.type, type), inArray(notificationEvents.eventKey, keys))).orderBy(notificationEvents.id).for("update");
+  const fold = rows.filter((e) => e.status === "complete" && !e.to.includes(recipientId));
+  if (fold.length) await tx.update(notificationEvents).set({ recipientIds: sql`array_append(${notificationEvents.recipientIds}, ${recipientId}::uuid)`, processed: sql`${notificationEvents.processed} + 1` })
+    .where(inArray(notificationEvents.id, fold.map((e) => e.id)));
+  return fold.map((e) => e.key);
+}
+
+const FIRST = "notifications.first_time";
+/**
+ * The moment `key` first happened in this installation: `at` for the first caller, that same moment for every later one,
+ * on any worker and after any crash. Kept as an event of a type nobody registers, so no one is ever shown it.
+ */
+export async function firstTime(on: Tx, key: string, at = new Date()): Promise<Date> {
+  return withSpace({ spaceIds: [], userId: null }, async (tx) => {
+    const id = Bun.randomUUIDv7();
+    await tx.insert(notificationEvents).values({ id, type: FIRST, schemaVersion: 1, eventKey: key, fingerprint: specHash({ key }), module: "notifications", subjectId: id,
+      payloadEnc: encryptSecret("{}", notificationAad(id)), recipientIds: [], status: "complete", createdAt: at, expiresAt: new Date("9999-01-01T00:00:00Z") }).onConflictDoNothing();
+    const [x] = await tx.select({ at: notificationEvents.createdAt }).from(notificationEvents).where(and(eq(notificationEvents.type, FIRST), eq(notificationEvents.eventKey, key)));
+    return x!.at;
+  }, on);
 }
 
 /** A durable intent; no external I/O. The business change and the job use this same transaction. */

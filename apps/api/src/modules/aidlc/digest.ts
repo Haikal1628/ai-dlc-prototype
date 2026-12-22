@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, ne, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { jakartaDayStart } from "@starterkit/shared/aidlc/caps";
 import { EVENT_TITLES, parseTitle, type EventTitleKey } from "@starterkit/shared/aidlc/event-titles";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
@@ -9,10 +9,10 @@ import { ApiError, errorDetail } from "../../kernel/errors";
 import { boss, type JobHandler, QUEUES } from "../../kernel/jobs";
 import { log } from "../../kernel/log";
 import { activity } from "../audit";
-import { eventSubject, notificationDefinition, notificationEvents, notify } from "../notifications";
+import { eventSubject, firstTime, notificationDefinition, notificationEvents, notify } from "../notifications";
 import { isSpaceArchived, withSpace } from "../spaces";
 import { allProjectSpaces } from "./app-admin";
-import { type Digest, DIGEST_PROJECTS_MAX, type DigestLine, stoppedIn } from "./notice-types";
+import { type Digest, DIGEST_PROJECTS_MAX, type DigestLine, NOTICES_FROM, stoppedIn } from "./notice-types";
 import { aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { people } from "./service";
 
@@ -20,7 +20,8 @@ import { people } from "./service";
  * The daily summary (PRD 12.4, owner's decision of 23 Dec 2026): what did not need anyone at once, one notification per
  * person per day at 08:00 Asia/Jakarta, nothing when there is nothing new. Read from the runs' own events and the
  * activity log. What is new is what no earlier summary of that person reported (its payload's `seen`: the last event of
- * each run), not what falls between two times: an event saved long after the moment it carries is in the next one.
+ * each run), not what falls between two times: an event saved long after the moment it carries is in the next one. Only
+ * live runs: a simulated one never sends email. Nothing from before notifications were first looked for (NOTICES_FROM).
  */
 export const DIGEST_CRON = "0 8 * * *";
 const HOUR = 3_600_000, DAY = 24 * HOUR, TYPE = "aidlc.daily_digest";
@@ -52,14 +53,14 @@ export const newsOf = (tx: InTx, runIds: string[], from: Date) => tx.select({ ru
   .where(and(inArray(ev.runId, runIds), gt(ev.at, from), or(inArray(title, TITLES), sql`${title} like 'CI failed (%'`))).orderBy(ev.runId, ev.seq);
 
 /** One project's news per person: the runs they sent or may decide on, and Stop AI lifted by someone else. */
-async function projectNews(on: typeof db, spaceId: string, now: number, seenBy: (person: string) => Seen | undefined, failed: Failed): Promise<Map<string, News>> {
+async function projectNews(on: typeof db, spaceId: string, now: number, from: Date, seenBy: (person: string) => Seen | undefined, failed: Failed): Promise<Map<string, News>> {
   return withSpace({ spaceIds: [spaceId], userId: null }, async (tx) => {
-    const out = new Map<string, News>(), from = new Date(now - REACH);
+    const out = new Map<string, News>();
     const [own] = await tx.select({ id: p.id, name: p.name }).from(p).where(eq(p.spaceId, spaceId));
     if (!own || (await isSpaceArchived(tx, spaceId))) return out;
     const { project } = await people(tx, spaceId);
     const byRun = new Map<string, { event: RunEvent; key: EventTitleKey | undefined }[]>();
-    const moved = await tx.select({ id: r.id }).from(r).where(and(eq(r.spaceId, spaceId), ne(r.source, "recorded"), gt(r.updatedAt, from)));
+    const moved = await tx.select({ id: r.id }).from(r).where(and(eq(r.spaceId, spaceId), eq(r.source, "live"), gt(r.updatedAt, from)));
     for (const x of moved.length ? await newsOf(tx, moved.map((y) => y.id), from) : []) {
       const event = x.event as RunEvent;
       byRun.set(x.runId, [...(byRun.get(x.runId) ?? []), { event, key: parseTitle(event.title)?.key }]);
@@ -140,20 +141,24 @@ function summaryOf(personId: string, news: News[]): Digest {
 /**
  * Sends the summaries that are due; returns how many this call sent. Any number of workers may run it, any number of
  * times. A project or a person that fails doesn't keep the others from theirs: it is logged, and thrown at the end so the
- * job is tried again; what was not reported stays new.
+ * job is tried again; what was not reported stays new. `stopped`: a worker that shuts down leaves the rest to that retry too.
  */
-export async function sendDigests(on: typeof db, now: number = Date.now()): Promise<number> {
+export async function sendDigests(on: typeof db, now: number = Date.now(), stopped = () => false): Promise<number> {
   await boss();
+  const goOn = () => { if (stopped()) throw new Error("The worker is stopping; the daily summary goes on when its job runs again."); };
   const day = dayOf(digestEnd(now)), news = new Map<string, News[]>();
   let sent = 0, failures = 0;
   const failed: Failed = (what, e) => { failures++; log.error({ what, err: errorDetail(e) }, "aidlc: part of the daily summary failed"); };
+  const from = new Date(Math.max(now - REACH, (await firstTime(on, NOTICES_FROM)).getTime()));
   const before = await reported(on, now);
   for (const spaceId of await allProjectSpaces(on)) {
+    goOn();
     try {
-      for (const [person, x] of await projectNews(on, spaceId, now, (id) => before.get(id)?.get(spaceId), failed)) news.set(person, [...(news.get(person) ?? []), x]);
+      for (const [person, x] of await projectNews(on, spaceId, now, from, (id) => before.get(id)?.get(spaceId), failed)) news.set(person, [...(news.get(person) ?? []), x]);
     } catch (e) { failed(spaceId, e); }
   }
   for (const [personId, all] of news) {
+    goOn();
     try {
       const { created } = await withSpace({ spaceIds: [], userId: null }, (tx) => notify(tx, null, { type: TYPE, eventKey: `${personId}:${day}`, subjectId: personId, payload: summaryOf(personId, all) }), on);
       if (created) sent++;
@@ -166,6 +171,6 @@ export async function sendDigests(on: typeof db, now: number = Date.now()): Prom
   return sent;
 }
 
-export const digestHandlers = (on: typeof db): Record<typeof QUEUES.aidlcDigest, JobHandler> => ({
-  [QUEUES.aidlcDigest]: async () => { log.info({ sent: await sendDigests(on) }, "aidlc: daily summaries"); },
+export const digestHandlers = (on: typeof db, stopped = () => false): Record<typeof QUEUES.aidlcDigest, JobHandler> => ({
+  [QUEUES.aidlcDigest]: async () => { log.info({ sent: await sendDigests(on, Date.now(), stopped) }, "aidlc: daily summaries"); },
 });

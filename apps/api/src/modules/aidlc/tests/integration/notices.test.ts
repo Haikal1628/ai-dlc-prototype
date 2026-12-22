@@ -3,9 +3,10 @@
 // through PgRunStore, as the worker and the decision route do; the worker's sweep then reads what is stored. Nothing of it
 // may stop, delay or undo Stop AI or a run's save.
 import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import type { NotificationDto } from "@starterkit/shared/contracts/notifications";
 import type { Page } from "@starterkit/shared/contracts/common";
+import type { RunSource } from "@starterkit/shared/contracts/aidlc";
 import type { LogEv, RunState } from "@starterkit/shared/aidlc/run";
 import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/aidlc/store";
 import { call } from "../../../../../test/helpers/app";
@@ -13,13 +14,16 @@ import { holdTx } from "../../../../../test/helpers/db";
 import { db } from "../../../../kernel/db";
 import { boss } from "../../../../kernel/jobs";
 import { clearMail, sentMail } from "../../../../kernel/mailer";
-import { fanoutNotification, notificationDeliveries, notificationEvents as events, notificationItems, registerNotifications, sendEmail } from "../../../notifications";
+import { fanoutNotification, firstTime, notificationDeliveries, notificationEvents as events, notificationItems, registerNotifications, sendEmail } from "../../../notifications";
 import { roles, userRoles } from "../../../rbac";
-import { spaceMembers, spaces } from "../../../spaces";
+import { spaceMembers, spaces, withSpace } from "../../../spaces";
 import { users } from "../../../users";
-import { sweepNotices } from "../../notice-sweep";
+import { startNoticeSweep, sweepNotices } from "../../notice-sweep";
+import { NOTICES_FROM } from "../../notice-types";
 import { aidlcNotifications } from "../../notifications";
-import { aidlcMemberFlags, aidlcOrg, aidlcProjects, aidlcRuns } from "../../schema";
+import { people } from "../../service";
+import { teamsOf } from "../../teams";
+import { aidlcAway, aidlcDelegations, aidlcMemberFlags, aidlcOrg, aidlcProjects, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
 import { aidlcFixture, onlyAnaIsAdmin, type Person } from "./fixture";
 
@@ -37,10 +41,10 @@ beforeEach(async () => {
 });
 
 const T0 = Date.now() - 3_600_000;
-const store = () => new PgRunStore({ spaceId: f.spaceId, projectId });
-async function request(by: Person = "rina", at = T0) {
+const store = (source: RunSource = "live") => new PgRunStore({ spaceId: f.spaceId, projectId, source });
+async function request(by: Person = "rina", at = T0, source: RunSource = "live") {
   const out = requestRecord({ id: ++n, title: "Add a due date", text: "Show when a task is due.", requester: f.ids[by], at });
-  await store().create(out.record, out.events);
+  await store(source).create(out.record, out.events);
   const [row] = await db.select({ id: aidlcRuns.id }).from(aidlcRuns).where(and(eq(aidlcRuns.projectId, projectId), eq(aidlcRuns.number, n)));
   return { id: row!.id, number: n };
 }
@@ -55,6 +59,8 @@ async function move(number: number, set: Partial<RunState> & { stage: RunState["
 /** What was sent, after the worker looked. */
 const sent = async (type: string, subject?: string) => { await sweepNotices(db); return stored(type, subject); };
 const stored = (type: string, subject?: string) => db.select().from(events).where(and(eq(events.type, type), subject ? eq(events.subjectId, subject) : undefined)).orderBy(events.id);
+/** The types of every notice made so far, without the mark of the first look. */
+const made = async () => (await db.select({ t: events.type }).from(events).where(ne(events.type, "notifications.first_time"))).map((e) => e.t).sort();
 const waits = (id: string) => sent("aidlc.decision_waiting", id);
 const who = (ids: string[]) => (Object.keys(f.ids) as Person[]).filter((p) => ids.includes(f.ids[p])).sort();
 const fan = async (e: { id: string; spaceId: string | null }) => fanoutNotification(db, { eventId: e.id, spaceId: e.spaceId });
@@ -317,10 +323,10 @@ describe.each(Object.keys(BROKEN) as (keyof typeof BROKEN)[])("%s", (how) => {
     expect(x!.killedAt).not.toBeNull();
     expect((await db.select().from(aidlcOrg))[0]!.killedAt).not.toBeNull();
     expect((await store().load(run.number))!.run.stage).toBe("g1");
-    expect(await db.select().from(events)).toHaveLength(0);
+    expect(await made()).toEqual([]);
     mend();
     await sweepNotices(db);
-    expect((await db.select({ t: events.type }).from(events)).map((e) => e.t).sort()).toEqual(["aidlc.ai_stopped", "aidlc.ai_stopped_everywhere", "aidlc.decision_waiting"]);
+    expect(await made()).toEqual(["aidlc.ai_stopped", "aidlc.ai_stopped_everywhere", "aidlc.decision_waiting"]);
     mend = await BROKEN[how]();
     expect((await stop(f.token.owen, false)).status).toBe(200);
     expect((await stopAll(false)).status).toBe(200);
@@ -387,27 +393,203 @@ describe("AI on again", () => {
     await fan(again);
     expect((await inbox("ana"))[0]).toMatchObject({ title: "A parked request waits for your decision", href: `/aidlc/requests/${run.id}` });
   });
-  it("a run whose step ended in the stop only after it was lifted is told by itself", async () => {
+  it("a run that ends in the stop only after its lift was told is told by itself, whatever the two clocks say", async () => {
     await stop(f.token.owen);
+    await park("rina");
     await stop(f.token.owen, false);
-    const run = await request();
-    await move(run.number, { stage: "parked", parkCause: "killSwitch", from: "planning" }, { at: Date.now() + 1000 });
-    expect(await waits(run.id)).toHaveLength(1);
+    const { ana } = await byPerson();
+    for (const at of [Date.now() - 60_000, Date.now() + 60_000]) {
+      const run = await request();
+      await move(run.number, { stage: "parked", parkCause: "killSwitch", from: "planning" }, { at });
+      expect(await waits(run.id)).toHaveLength(1);
+      await sweepNotices(db);
+      expect(await waits(run.id)).toHaveLength(1);
+    }
+    expect((await sent("aidlc.runs_waiting")).map((e) => e.id)).toEqual([ana!.id]);
+  });
+  it("runs parked around the lift are told once, however far the database's clock is off", async () => {
+    await stop(f.token.owen);
+    const a = await request(), b = await request();
+    await move(a.number, { stage: "parked", parkCause: "killSwitch", from: "planning" }, { at: Date.now() - 60_000 });
+    await move(b.number, { stage: "parked", parkCause: "killSwitch", from: "planning" }, { at: Date.now() + 60_000 });
+    await stop(f.token.owen, false);
+    const { ana } = await byPerson();
+    await fan(ana!);
+    expect((await inbox("ana"))[0]!.title).toBe("2 parked requests wait for your decision");
+    await sweepNotices(db);
+    expect(await made()).toEqual(["aidlc.runs_waiting"]);
   });
 });
 
-it("someone who may decide only since the wait began is told then, and the first ones not again", async () => {
-  await db.insert(aidlcMemberFlags).values({ spaceId: f.spaceId, userId: f.ids.rina, canRequest: true, canApproveOwn: false });
-  const run = await request();
-  await move(run.number, { stage: "g1" });
-  const [e] = await waits(run.id);
-  await fan(e!);
-  expect(await got(e!.id)).toEqual(["ana", "owen"]);
-  await db.update(aidlcMemberFlags).set({ canApproveOwn: true });
-  expect(await waits(run.id)).toHaveLength(1);
-  await fan(e!);
-  expect(await got(e!.id)).toEqual(["ana", "owen", "rina"]);
-  expect(await db.select().from(notificationDeliveries)).toHaveLength(3);
+describe("someone who may decide only since the wait began", () => {
+  const admin = async (p: Person) => {
+    const [role] = await db.select({ id: roles.id }).from(roles).where(eq(roles.name, "Admin"));
+    await db.insert(userRoles).values({ userId: f.ids[p], roleId: role!.id });
+  };
+  const fanAll = async () => { for (const e of await db.select().from(events).where(eq(events.status, "pending"))) await fan(e); };
+  it("a new Admin gets one notice for all of a project's runs, by email too, those past their time included; nobody twice", async () => {
+    const g1 = [await request("obi"), await request("obi"), await request("obi")];
+    for (const x of g1) await move(x.number, { stage: "g1" });
+    await move(g1[1]!.number, { stage: "g1", at: T0 + 1000, escalated: true });
+    await move(g1[2]!.number, { stage: "parked", parkCause: "g2Timeout", from: "verified", escalated: true });
+    const own = await request("reza");
+    await move(own.number, { stage: "g1" });
+    await sweepNotices(db);
+    await fanAll();
+    await admin("reza");
+    const before = (await db.select().from(events)).length;
+    await Promise.all([sweepNotices(db), sweepNotices(db)]);
+    await sweepNotices(db);
+    const fresh = (await db.select().from(events).orderBy(events.id)).slice(before);
+    expect(fresh.map((e) => [e.type, who(e.recipientIds)])).toEqual([["aidlc.runs_waiting", ["reza"]]]);
+    await fanAll();
+    // His own request he was told of already.
+    expect((await inbox("reza"))[0]).toMatchObject({ title: "3 requests wait for your decision", body: "You may decide on them now, in Tasks app. 2 of them waited past their time.", href: "/aidlc/decisions" });
+    expect(await inbox("reza")).toHaveLength(2);
+    expect((await db.select().from(notificationDeliveries).where(eq(notificationDeliveries.eventId, fresh[0]!.id)))).toHaveLength(1);
+    // What starts to wait after that is told by itself again.
+    const next = await request("obi");
+    await move(next.number, { stage: "g1" });
+    expect(who((await waits(next.id))[0]!.recipientIds)).toEqual(["ana", "owen", "reza"]);
+    expect(await stored("aidlc.runs_waiting")).toHaveLength(1);
+  });
+  it("one run is named by its link, and a notice still being delivered is left for a later look", async () => {
+    const run = await request("obi");
+    await move(run.number, { stage: "g1" });
+    await sweepNotices(db);
+    await admin("reza");
+    expect(await sent("aidlc.runs_waiting")).toHaveLength(0);
+    await fanAll();
+    const [e] = await sent("aidlc.runs_waiting");
+    await fan(e!);
+    expect((await inbox("reza"))[0]).toMatchObject({ title: "A request waits for your decision", body: "You may decide on it now, in Tasks app.", href: `/aidlc/requests/${run.id}` });
+  });
+  it("runs Stop AI had parked are in it, once", async () => {
+    await stop(f.token.owen);
+    const run = await request("obi");
+    await move(run.number, { stage: "parked", parkCause: "killSwitch", from: "planning" });
+    await stop(f.token.owen, false);
+    const other = await request("obi");
+    await move(other.number, { stage: "g1" });
+    await sweepNotices(db);
+    await fanAll();
+    await admin("reza");
+    await sweepNotices(db);
+    const mine = (await sent("aidlc.runs_waiting")).filter((e) => e.recipientIds.includes(f.ids.reza));
+    expect(mine).toHaveLength(1);
+    await fan(mine[0]!);
+    expect((await inbox("reza"))[0]).toMatchObject({ title: "2 requests wait for your decision" });
+  });
+});
+
+describe("the first look of an installation", () => {
+  const first = () => db.delete(events);
+  const deliverAll = async () => { for (const e of await db.select().from(events).where(eq(events.status, "pending"))) await fan(e); };
+  /** One wait, one gate past its time, one parked by a Stop AI since lifted; and Stop AI on in the organisation. */
+  async function backlog() {
+    const a = await request();
+    await move(a.number, { stage: "g1" });
+    const b = await request();
+    await move(b.number, { stage: "g1", at: T0, escalated: true });
+    await stop(f.token.owen);
+    return { a, b };
+  }
+  it("what is there already goes to the inbox only; what starts after it is mailed", async () => {
+    const { a } = await backlog();
+    await stopAll();
+    await first();
+    await sweepNotices(db);
+    await deliverAll();
+    expect((await db.select().from(events)).map((e) => e.type).sort()).toEqual(["aidlc.ai_stopped", "aidlc.ai_stopped_everywhere", "aidlc.decision_waiting", "aidlc.decision_waiting", "aidlc.gate_overdue", "notifications.first_time"]);
+    expect((await inbox("ana")).length).toBeGreaterThan(2);
+    expect(await db.select().from(notificationDeliveries)).toHaveLength(0);
+    await move(a.number, { stage: "verified" }, { at: Date.now() });
+    await sweepNotices(db);
+    await deliverAll();
+    expect((await db.select().from(notificationDeliveries)).length).toBe(3);
+  });
+  it("a crash halfway and a second worker change nothing: the moment is kept, not taken again", async () => {
+    await backlog();
+    await first();
+    let n = 0;
+    await sweepNotices(db, { stopped: () => ++n > 2 });
+    const made = (await db.select().from(events)).length;
+    expect(made).toBeLessThan(5);
+    const late = await request();
+    await move(late.number, { stage: "g1" }, { at: Date.now() });
+    await Promise.all([sweepNotices(db), sweepNotices(db)]);
+    await deliverAll();
+    const mailed = await db.select({ subject: events.subjectId }).from(notificationDeliveries).innerJoin(events, eq(events.id, notificationDeliveries.eventId));
+    expect(mailed).toHaveLength(3);
+    expect(new Set(mailed.map((x) => x.subject))).toEqual(new Set([late.id]));
+    expect((await db.select().from(events)).filter((e) => e.type === "notifications.first_time")).toHaveLength(1);
+  });
+  it("two workers that look first in the same moment agree on it", async () => {
+    await first();
+    const [x, y] = await Promise.all([firstTime(db, NOTICES_FROM, new Date(5000)), firstTime(db, NOTICES_FROM, new Date(9000))]);
+    expect(x).toEqual(y);
+  });
+  it("runs parked by a Stop AI lifted before it: inbox only", async () => {
+    await stop(f.token.owen);
+    const run = await request();
+    await move(run.number, { stage: "parked", parkCause: "killSwitch", from: "planning" });
+    await stop(f.token.owen, false);
+    await first();
+    expect(await sent("aidlc.runs_waiting")).toHaveLength(1);
+    await deliverAll();
+    expect(await inbox("ana")).toHaveLength(1);
+    expect(await db.select().from(notificationDeliveries)).toHaveLength(0);
+  });
+  it("a gate announced under the old key, which carried the moment it was told, is not announced again; its next one is", async () => {
+    const { b } = await backlog();
+    const [e] = await sent("aidlc.gate_overdue", b.id);
+    await db.update(events).set({ eventKey: `${b.id}:escalated:${T0 + 777}` }).where(eq(events.id, e!.id));
+    expect(await sent("aidlc.gate_overdue", b.id)).toHaveLength(1);
+    await move(b.number, { stage: "verified", at: Date.now(), escalated: true });
+    expect(await sent("aidlc.gate_overdue", b.id)).toHaveLength(2);
+  });
+});
+
+it("a simulated run never sends email, alone or in a group; the app shows it all the same", async () => {
+  await db.update(aidlcMemberFlags).set({ canApproveOwn: false });
+  const sim = await request("obi", T0, "simulation"), sim2 = await request("obi", T0, "simulation"), live = await request("obi");
+  await move(sim.number, { stage: "g1", at: T0, escalated: true });
+  await move(sim2.number, { stage: "g1" });
+  await sweepNotices(db);
+  const all = async () => { for (const e of await db.select().from(events).where(eq(events.status, "pending"))) await fan(e); };
+  await all();
+  expect(await inbox("ana")).toHaveLength(2);
+  expect(await db.select().from(notificationDeliveries)).toHaveLength(0);
+  await move(live.number, { stage: "g1" });
+  await sweepNotices(db);
+  await all();
+  await db.delete(notificationDeliveries);
+  const [role] = await db.select({ id: roles.id }).from(roles).where(eq(roles.name, "Admin"));
+  await db.insert(userRoles).values({ userId: f.ids.reza, roleId: role!.id });
+  await sweepNotices(db);
+  await all();
+  expect((await inbox("reza"))[0]!.title).toBe("3 requests wait for your decision");
+  const [d] = await db.select().from(notificationDeliveries);
+  await sendEmail(db, { deliveryId: d!.id, spaceId: d!.spaceId });
+  expect(sentMail()).toHaveLength(1);
+  expect(sentMail()[0]!.subject).toBe("A request waits for your decision");
+  expect(sentMail()[0]!.text).toContain(`/aidlc/requests/${live.id}`);
+});
+
+it("a worker that stops waits for the notice under way, not for the whole look", async () => {
+  for (let i = 0; i < 4; i++) await move((await request()).number, { stage: "g1" });
+  const def = aidlcNotifications.find((d) => d.type === "aidlc.decision_waiting")!, was = def.audience;
+  let begun!: () => void, calls = 0;
+  const started = new Promise<void>((r) => (begun = r));
+  def.audience = async (...a) => { calls++; begun(); await Bun.sleep(200); return was(...a); };
+  try {
+    const end = startNoticeSweep(db);
+    await started;
+    await end();
+    expect(calls).toBe(1);
+    expect(await stored("aidlc.decision_waiting")).toHaveLength(1);
+  } finally { def.audience = was; }
+  expect(await sent("aidlc.decision_waiting")).toHaveLength(4);
 });
 
 it("a Superadmin who is also the Product Owner gets one notice for a gate parked for time", async () => {
@@ -429,7 +611,7 @@ it("an Admin who loses the role before delivery gets nothing", async () => {
   expect((await call("POST", "/v1/aidlc/kill", { token: f.token.reza, body: { on: true, reason: "Stop." } })).status).toBe(200);
   await sweepNotices(db);
   await db.delete(userRoles).where(eq(userRoles.userId, f.ids.ana));
-  const all = await db.select().from(events);
+  const all = await db.select().from(events).where(ne(events.type, "notifications.first_time"));
   expect(all.map((e) => e.type).sort()).toEqual(["aidlc.ai_stopped", "aidlc.ai_stopped_everywhere", "aidlc.decision_waiting"]);
   for (const e of all) {
     expect(e.recipientIds).toContain(f.ids.ana);
@@ -450,4 +632,22 @@ it("a title and a project name can't add a line to the email", async () => {
   expect(text.split("\n")).toHaveLength(4);
   expect(text.match(/^Open it in the app: (.*)$/m)![1]).not.toContain("evil");
   expect(text).not.toMatch(/[\r\u2028\u202e]/);
+  // Nothing in it but the app's own address can become a link; the app shows it as it was written.
+  expect(text.match(/https?:\/\//g)).toHaveLength(1);
+  expect(text).toContain("evil[.]test");
+  expect((await inbox("ana"))[0]!.body).toContain("https://evil.test");
+});
+
+it("many projects' teams read at once are the team each one reads by itself", async () => {
+  await db.insert(spaceMembers).values({ spaceId: f.otherSpaceId, userId: f.ids.rina, role: "aidlc_owner" });
+  const awayId = Bun.randomUUIDv7();
+  await db.insert(aidlcAway).values({ id: awayId, spaceId: f.spaceId, userId: f.ids.owen, startsAt: new Date(Date.now() - 1000), endsAt: new Date(Date.now() + 3_600_000) } as never);
+  await db.insert(aidlcDelegations).values({ id: Bun.randomUUIDv7(), awayId, spaceId: f.spaceId, role: "Owner", toUserId: f.ids.eko } as never);
+  const ids = [f.spaceId, f.otherSpaceId];
+  await withSpace({ spaceIds: ids, userId: null }, async (tx) => {
+    const all = await teamsOf(tx, ids);
+    const sorted = (t: { members: { person: string }[] }) => ({ ...t, members: [...t.members].sort((a, b) => a.person.localeCompare(b.person)) });
+    for (const id of ids) expect(sorted(all.get(id)!)).toEqual(sorted((await people(tx, id)).project));
+    expect(all.get(f.spaceId)!.delegations).toHaveLength(1);
+  });
 });

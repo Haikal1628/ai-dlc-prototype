@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { retryAt, smtpFailure, nextAllowedAt } from "../../rules";
+import { defuseLinks, retryAt, smtpFailure, nextAllowedAt } from "../../rules";
 
 describe("notification delivery rules", () => {
   it("never retries an ambiguous SMTP DATA failure blindly", () => {
@@ -24,3 +24,11 @@ describe("notification delivery rules", () => {
     expect(nextAllowedAt({ quietStart: "22:00", quietEnd: "07:00", timeZone: "America/New_York" }, new Date("2026-03-08T06:30:00Z")).toISOString()).toBe("2026-03-08T11:00:00.000Z");
   });
 });
+
+it.each([
+  ["See https://evil.test/a?b=1 now", "See evil[.]test/a?b=1 now"],
+  ["HTTP://EVIL.TEST", "EVIL[.]TEST"], ["www.evil.co.id", "www[.]evil[.]co[.]id"], ["evil.test.", "evil[.]test."], ["hthttps://tps://evil.test", "evil[.]test"],
+  ["//evil.test", "evil[.]test"], ["a@evil.test", "a@evil[.]test"], ["mailto:a@evil.test", "a@evil[.]test"], ["http://10.0.0.1/x", "10[.]0[.]0[.]1/x"], ["evil\u3002test", "evil[.]test"], ["4shared.1st.test", "4shared[.]1st[.]test"],
+  // What reads as text stays as it was written.
+  ["#3 Add a due date, in Tasks app. Version 1.5, 10:30 AM.", "#3 Add a due date, in Tasks app. Version 1.5, 10:30 AM."], ["Note: fix A/B and and/or...", "Note: fix A/B and and/or..."],
+])("defuseLinks(%j)", (from, to) => { expect(defuseLinks(from)).toBe(to); });

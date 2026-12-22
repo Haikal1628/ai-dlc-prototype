@@ -11,7 +11,7 @@ import { boss, QUEUES } from "../../../../kernel/jobs";
 import { reconcile, sendEmail } from "../../email";
 import { notify } from "../../publish";
 import { registerNotifications } from "../../registry";
-import { notificationAttempts, notificationDeliveries as deliveries, notificationEvents as events, notificationPreferences } from "../../schema";
+import { notificationAttempts, notificationDeliveries as deliveries, notificationEvents as events, notificationItems, notificationPreferences } from "../../schema";
 import { fanoutNotification } from "../../worker";
 
 let userId: string, job: { deliveryId: string; spaceId: null };
@@ -113,4 +113,17 @@ it("a notification whose fanout job was lost is queued again", async () => {
   await db.update(events).set({ status: "pending", createdAt: new Date(Date.now() - 6 * 60_000) });
   await reconcile(db);
   expect(await (await boss()).findJobs(QUEUES.notificationFanout, { key: (await row()).eventId })).toHaveLength(1);
+});
+
+it("a lost fanout is found however old its event is; past a day it reaches the inbox, not a mailbox", async () => {
+  await (await boss()).deleteAllJobs(QUEUES.notificationFanout);
+  await db.delete(deliveries);
+  await db.delete(notificationItems);
+  await db.update(events).set({ status: "pending", processed: 0, createdAt: new Date(Date.now() - 48 * 3_600_000) });
+  await reconcile(db);
+  const [e] = await db.select().from(events);
+  expect(await (await boss()).findJobs(QUEUES.notificationFanout, { key: e!.id })).toHaveLength(1);
+  await fanoutNotification(db, { eventId: e!.id, spaceId: e!.spaceId });
+  expect(await db.select().from(notificationItems)).toHaveLength(1);
+  expect(await db.select().from(deliveries)).toHaveLength(0);
 });

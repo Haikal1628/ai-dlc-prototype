@@ -27,7 +27,7 @@ it("makes missing notices, runs the daily summary on its schedule, and works on 
   await db.insert(aidlcProjects).values({ id: projectId, spaceId: f.spaceId, name: "Tasks app", repoPath: "notices/worker" });
   const out = requestRecord({ id: 1, title: "Add a due date", text: "Show it.", requester: f.ids.rina, at }), rec = out.record as RunRecord;
   const next = recordWith(rec, { ...rec.run, applying: null, stage: "g1", at, log: [...rec.run.log, { actor: "Orchestrator", title: "Merged", text: "", at }] });
-  await new PgRunStore({ spaceId: f.spaceId, projectId }).create(next.record, [...out.events, ...next.events]);
+  await new PgRunStore({ spaceId: f.spaceId, projectId, source: "live" }).create(next.record, [...out.events, ...next.events]);
 
   const probe = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response() }), port = probe.port!;
   await probe.stop(true);

@@ -4,10 +4,10 @@ import type { Tx } from "../../kernel/db";
 import { type JobHandler, QUEUES } from "../../kernel/jobs";
 import { withSpace } from "../spaces";
 import { recipientNow } from "./access";
-import { queueEmail, reconcile, sendEmail } from "./email";
+import { queueEmail, reconcile, sendEmail, TOO_OLD_MS } from "./email";
 import { eventSubject } from "./publish";
 import { inboxChanged } from "./realtime";
-import { notificationDefinition, renderNotice } from "./registry";
+import { mailPayload, notificationDefinition, renderNotice } from "./registry";
 import { notificationEvents as events, notificationInboxState as states, notificationItems as items } from "./schema";
 
 const Job = z.object({ eventId: z.uuid(), spaceId: z.uuid().nullable() });
@@ -39,7 +39,8 @@ export async function fanoutNotification(on: Tx, input: unknown): Promise<void> 
         type: event.type, module: def.module, subjectId: event.subjectId, category: def.category, ...rendered,
         inboxSeq: state!.lastSeq, expiresAt: event.expiresAt }).onConflictDoNothing().returning({ id: items.id });
       if (added.length) await inboxChanged(tx, user.id);
-      if (added.length && def.email) await queueEmail(tx, event.id, user.id, event.spaceId);
+      // An event found again after a day (`reconcile`) still reaches the inbox, not a mailbox.
+      if (added.length && event.createdAt.getTime() + TOO_OLD_MS > Date.now() && mailPayload(def, to.subject.payload) !== null) await queueEmail(tx, event.id, user.id, event.spaceId);
     }
     const processed = event.processed + audience.length;
     const pending = processed < event.recipientIds.length;
