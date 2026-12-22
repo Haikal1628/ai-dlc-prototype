@@ -49,8 +49,8 @@ describe("AI-DLC message catalogs", () => {
     const SAME = new Set([
       "source.live", "actorKind.agent", "meta.endedAgo", "step.request", "step.triage", "step.g1", "step.ci", "step.verified", "step.g2", "step.merge",
       "count.rework", "count.replan", "decision.bound.g2", "title.rework", "title.replan", "title.killed", "titleGate.G1", "titleGate.G2",
-      "projects.col.project", "admin.insights.title", "admin.project.label", "admin.col.project", "admin.requestOne", "admin.spend.col.request", "help.term.g1", "help.term.g2", "help.term.verifiedPr", "help.term.verdict", "net.view.stepper", "net.role.Verified",
-      "net.role.Frontend", "net.role.Backend", "net.role.Database", "net.role.DevOps", "net.kind.agent", "work.live", "work.terminal", "work.rail.here",
+      "projects.col.project", "admin.insights.title", "admin.project.label", "admin.col.project", "admin.requestOne", "admin.spend.col.request", "help.term.g1", "help.term.g2", "help.term.verifiedPr", "help.term.verdict", "net.view.stepper",
+      "work.live", "work.terminal", "work.rail.here",
       "work.ci.kind.lint", "work.ci.kind.build", "work.qa.goal", "work.qa.verdict", "stage.triage", "stage.ci", "stage.qa", "stage.merged",
       "projectPage.repo", "runs.col.number", "runs.col.status", "runs.limits", "projectRole.Owner", "projectRole.Approver", "projectRole.Admin",
       "members.col.status", "office.dash.step.5", "home4.col.project", "side.countOne", "side.nowLabel", "bar.mode.live", "dec.col.request",

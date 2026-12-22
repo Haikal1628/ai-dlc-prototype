@@ -8,7 +8,7 @@ import type { Desk, Network } from "./network";
  */
 /** `rest`: no run is active (the sidebar's View in 3D, PRD 0.93): everyone at their desk, idle. */
 export type OfficeStage = "arrival" | "gather" | "planning" | "g1" | "build" | "ci" | "qa" | "verified" | "g2" | "merge" | "done" | "parked" | "rest";
-export type OfficeWho = "owner" | "ba" | "planner" | "architect" | "designer" | "testauto" | "builder" | "security" | "qa" | "approver";
+export type OfficeWho = "owner" | "planner" | "architect" | "designer" | "builder" | "security" | "qa" | "approver";
 /** `console`: the Software Engineer at the rack's console while the checks run; `out`: a person not in the room. */
 export type OfficePlace = "desk" | "table" | "console" | "out";
 export type OfficeDoing = "work" | "wait" | "idle";
@@ -27,7 +27,7 @@ export interface OfficeScene {
   builderLabel?: string | null;
 }
 
-export const OFFICE_WHO: readonly OfficeWho[] = ["owner", "ba", "planner", "architect", "designer", "testauto", "builder", "security", "qa", "approver"];
+export const OFFICE_WHO: readonly OfficeWho[] = ["owner", "planner", "architect", "designer", "builder", "security", "qa", "approver"];
 const STAGE: Record<StepKey, OfficeStage> = { request: "arrival", triage: "gather", planning: "planning", g1: "g1", building: "build", ci: "ci", qa: "qa", verified: "verified", g2: "g2", merge: "merge",
   // The office has no room for the deploy steps yet (kontrak G3): the test server and the release approval read as the
   // release stage, a live run as done.

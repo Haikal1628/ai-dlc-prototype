@@ -21,10 +21,11 @@ export const ROLE_ICON: Record<Agent, IconData> = {
  * A role's glyph with its own motion (base.css `[data-role-move]`, by `data-role`): `loop` while the role works, `once`
  * when a done role appears (and again on hover), none otherwise. Reduced motion: none at all.
  */
-export function RoleGlyph({ agent, move, size }: { agent: Agent; move: "loop" | "once" | null; size: number }) {
+/** Drawn thick and, on its role's fill (`raised`), with a short shadow under the glyph alone (PRD 12.10.1, 19 Dec 2026). */
+export function RoleGlyph({ agent, move, size, raised = true }: { agent: Agent; move: "loop" | "once" | null; size: number; raised?: boolean }) {
   return (
-    <span data-slot="role-glyph" data-role={agent} className="grid place-items-center">
-      <Icon icon={ROLE_ICON[agent]} size={size} strokeWidth={2} data-role={agent} {...(move ? { "data-role-move": move } : {})} />
+    <span data-slot="role-glyph" data-role={agent} className={cn("grid place-items-center", raised && "drop-shadow-role-icon")}>
+      <Icon icon={ROLE_ICON[agent]} size={size} strokeWidth={2.3} data-role={agent} {...(move ? { "data-role-move": move } : {})} />
     </span>
   );
 }
@@ -63,7 +64,7 @@ export function RoleRail({ rail, still }: { rail: readonly RailRole[]; still: bo
                 className={cn("relative z-10 grid place-items-center rounded-full",
                   r.state === "skipped" ? "size-8 border-2 border-dashed border-line bg-sheet text-fg-3"
                     : filled ? cn(r.state === "now" ? "size-14" : "size-12", roleFill(r.agent), "text-role-on") : "size-12 bg-card text-fg-3 inset-ring-2 inset-ring-line")}>
-                <RoleGlyph agent={r.agent} size={r.state === "skipped" ? 14 : r.state === "now" ? 26 : 22} move={at ? "loop" : r.state === "done" && !still ? "once" : null} />
+                <RoleGlyph agent={r.agent} raised={filled} size={r.state === "skipped" ? 14 : r.state === "now" ? 26 : 22} move={at ? "loop" : r.state === "done" && !still ? "once" : null} />
                 {r.state === "now" && (
                   <svg data-slot="role-ring" viewBox="0 0 80 80" className="absolute -inset-2 size-18 -rotate-90 fill-none stroke-3">
                     <circle cx="40" cy="40" r="37" className="stroke-line" />

@@ -1,16 +1,17 @@
 "use client";
+import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { Limit, Step, StepKey, StepState } from "@starterkit/shared/aidlc/run";
 import { Panel } from "@starterkit/ui/ds";
 import { networkOf, type Network } from "./network";
 import type { RailRole } from "./role-rail";
 import { useT } from "./i18n/lang";
+import { networkLegend } from "./components/network-legend";
 import { NetworkView } from "./components/network-view";
 import { RunFlow } from "./components/run-flow";
 
 /**
  * The network view's states for /aidlc/parts (PRD §12.10): today's flow building, at a CI retry, waiting on G2, on the
- * light path and parked, plus the decision 13 example with field desks, drawn by hand (the engine reports one Software
- * Engineer today, so no live run shows them). Fictional data; the Now sentences are the L1 line's words.
+ * light path, sent back by QA and parked. Fictional data; the panel's sentences are the L1 line's words.
  */
 const KEYS: StepKey[] = ["request", "triage", "planning", "g1", "building", "ci", "qa", "verified", "g2", "merge"];
 const ACTOR: Partial<Record<StepKey, Step["actor"]>> = { request: "Owner", triage: "Orchestrator", planning: "Planner", g1: "Owner", building: "Builder", ci: "CI", qa: "QA", verified: "Orchestrator", g2: "Approver", merge: "Orchestrator" };
@@ -26,22 +27,27 @@ const none = () => {};
 /** When the preview loaded: its fictional events are minutes before it. */
 const LOADED = Date.now();
 
-/** The v2 mockup's run (17 Dec 2026): Business Analyst, System Analyst and UI/UX Designer done, the Software Engineer on task 3 of 4. */
+/** The v3 mockup's run: System Analyst and UI/UX Designer done, the Software Engineer on task 3 of 4. */
 const RAIL: RailRole[] = [
-  { agent: "BusinessAnalyst", state: "done" }, { agent: "Planner", state: "done" }, { agent: "Architect", state: "skipped" },
-  { agent: "Designer", state: "done" }, { agent: "TestAutomation", state: "skipped" }, { agent: "Builder", state: "now", task: 3, of: 4 },
+  { agent: "Planner", state: "done" }, { agent: "Architect", state: "skipped" }, { agent: "Designer", state: "done" },
+  { agent: "Builder", state: "now", task: 3, of: 4 },
   { agent: "Security", state: "later" }, { agent: "QA", state: "later" },
 ];
-/** Decision 13's example: an extra agent slot beside the Software Engineer, not assigned on this run. */
-const FIELDS: Network = (() => {
-  const n = networkOf(flow("ci"), L(1, 0, 0), { rail: RAIL.map((r) => (r.agent === "Builder" ? { agent: "Builder", state: "done" } : r)) });
-  const columns = n.columns.map((c) => [...c]);
-  columns[3]!.push({ id: "fe", role: "Frontend", kind: "agent", state: "unassigned" });
-  return { columns };
-})();
+/** Its log as far as the lines need it: the request, two handoffs, the push and the failed checks. */
+const at = (seq: number, min: number, o: Partial<RunEvent>) => ({ v: 4, run: 142, seq, at: LOADED - min * 60_000, kind: "step", actor: "Orchestrator", title: "Work handed over", text: "", policyVersion: "sim-policy-2", ...o }) as RunEvent;
+const files = (...paths: string[]) => paths.map((path, i) => ({ path: `.aidlc/runs/142/${path}`, version: String(i + 1).repeat(64) }));
+const LOG: RunEvent[] = [
+  at(1, 58, { actor: "Owner", kind: "decision", title: "Request sent" }),
+  at(2, 31, { handoff: { from: "Planner", to: "Designer", artifacts: files("goal-baseline.md", "spec.md", "plan.md") } }),
+  at(3, 22, { handoff: { from: "Designer", to: "Builder", artifacts: files("design.md", "sketch.svg") } }),
+  at(4, 6, { actor: "Builder", title: "Code and self-tests pushed (effort medium)" }),
+  at(5, 2, { actor: "CI", title: "CI failed (1/2)" }),
+];
 
 function Case({ title, network, now, parked = 0, initial }: { title: string; network: Network; now: string; parked?: number; initial?: string }) {
-  return <Panel title={title}><NetworkView network={network} now={now} cost={{ spentUsd: 0.18, capUsd: 1 }} parked={parked} initial={initial} onSeeWork={none} onOpenDecision={none} /></Panel>;
+  const t = useT();
+  const mine = network.columns.flat().some((d) => d.mine);
+  return <Panel title={title} legend={networkLegend(t, { mine, parked })}><NetworkView network={network} now={now} cost={{ spentUsd: 0.18, capUsd: 1 }} initial={initial} onSeeWork={none} onOpenDecision={none} /></Panel>;
 }
 
 /** `parkedWhat`: what stopped the parked run, already in the viewer's words (`failureWords`). */
@@ -50,14 +56,14 @@ export function NetworkSections({ parkedWhat }: { parkedWhat: string }) {
   const a = t.actor;
   return (
     <>
-      <Panel title="Network view: run detail, CI retry (toggle Stepper | Network)">
-        <RunFlow title="Add a date filter to the shipping report" runRef="RUN-142" project="Contoh Logistik" light={false} initial="network"
+      <Panel title="Network view: run detail, CI retry (toggle Stepper | Network)" legend={networkLegend(t, { mine: false, parked: 0 })}>
+        <RunFlow title="Add a date filter to the shipping report" runRef="RUN-142" project="Contoh Logistik" light={false} initial="network" heading={false} people={{ owner: "Rina Saputri" }} log={LOG}
           builderLabel={`${t("plan.field.frontend")} · ${t("plan.field.backend")}`}
-          now={`${t("line.ci")} ${t("net.count.ci", { used: 1, max: 2 })}.`} steps={flow("building")} limits={L(1, 0, 0)} rail={RAIL} cost={{ spentUsd: 0.31, capUsd: 1 }} parked={0}
+          now={`${t("line.ci")} ${t("net.count.ci", { used: 1, max: 2 })}.`} steps={flow("building")} limits={L(1, 0, 0)} rail={RAIL} cost={{ spentUsd: 0.31, capUsd: 1 }}
           details={{
             ci: { last: "CI round 1 failed on the date validation test." },
-            builder: { doing: "Fixing the date check that made 1 automatic check fail. Task 3 of 4.", recent: [
-              { text: "1 of 12 checks failed: date filter", at: LOADED - 2 * 60_000 },
+            builder: { doing: "Fixing the date check the automatic checks sent back.", recent: [
+              { text: "The automatic checks sent the change back", at: LOADED - 2 * 60_000 },
               { text: "Sent the first change to the checks", at: LOADED - 6 * 60_000 },
               { text: "Finished task 2 of 4: filter on screen", at: LOADED - 9 * 60_000 },
             ] },
@@ -68,8 +74,8 @@ export function NetworkSections({ parkedWhat }: { parkedWhat: string }) {
       <Case title="Network: light path, building" network={networkOf(flow("building", { light: true }), L(0, 0, 0, true))} now={t("line.building", { actor: a("Builder") })} />
       <Case title="Network: parked at QA, limits used, seen by the Admin who decides" network={networkOf(flow("qa", { stopped: true }), L(2, 2, 1), { decides: "Approver", mine: true })} parked={1} initial="qa"
         now={t("line.parked", { what: parkedWhat, who: t("line.waitA", { actor: a("Approver") }) })} />
-      <Case title="Network: example of decision 13, an extra agent slot (not assigned on this run)" network={FIELDS}
-        now={`${t("line.ci")} ${t("net.count.ci", { used: 1, max: 2 })}.`} />
+      <Case title="Network: all six agents, sent back by the QA Engineer" initial="ci>qa" now={t("line.building", { actor: a("Builder") })}
+        network={networkOf(flow("building"), L(0, 1, 0), { sentBackBy: "qa", rail: RAIL.map((x) => (x.state === "skipped" ? { ...x, state: "done" } : x)) })} />
     </>
   );
 }
