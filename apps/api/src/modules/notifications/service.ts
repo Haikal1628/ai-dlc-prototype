@@ -8,13 +8,13 @@ import { likeEscape, one, pageQuery, sortSql } from "../../kernel/pagination";
 import type { Ctx } from "../auth";
 import { memberships, spaces, withSpace } from "../spaces";
 import { inboxChanged } from "./realtime";
-import { visibleNotification } from "./registry";
+import { reachedSpaces, visibleNotification } from "./registry";
 import { notificationInboxState as states, notificationItems as items, notificationPreferences as prefs } from "./schema";
 
 export const defaultNotificationPreferences: NotificationPreferencesDto = { animateBell: true, liveUpdates: true, email: true, timeZone: "Asia/Jakarta", quietStart: null, quietEnd: null, version: 0 };
 export async function notificationScope<T>(ctx: Ctx, fn: (tx: InTx) => Promise<T>): Promise<T> {
-  const member = await memberships(db, ctx.user);
-  return withSpace({ spaceIds: [...member.keys()], userId: ctx.user.id }, fn);
+  const [member, reached] = await Promise.all([memberships(db, ctx.user), reachedSpaces(db, ctx.user)]);
+  return withSpace({ spaceIds: [...new Set([...member.keys(), ...reached])], userId: ctx.user.id }, fn);
 }
 export function inboxWhere(ctx: Ctx, q?: Partial<NotificationListQuery>) {
   return and(eq(items.recipientId, ctx.user.id), visibleNotification(ctx, items), gt(items.expiresAt, new Date()),

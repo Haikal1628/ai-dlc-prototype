@@ -1,11 +1,11 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { decryptSecret } from "../../kernel/crypto";
 import type { Tx } from "../../kernel/db";
 import { type JobHandler, QUEUES } from "../../kernel/jobs";
-import { appPermissions, permsOf, rolesOf } from "../auth";
-import { memberships, withSpace } from "../spaces";
-import { users } from "../users";
+import { withSpace } from "../spaces";
+import { recipientNow } from "./access";
+import { queueEmail, sendEmail } from "./email";
 import { notificationAad } from "./publish";
 import { inboxChanged } from "./realtime";
 import { notificationDefinition } from "./registry";
@@ -32,19 +32,16 @@ export async function fanoutNotification(on: Tx, input: unknown): Promise<void> 
     const subject = { id: event.subjectId, spaceId: event.spaceId, payload };
     const rendered = def.render(subject);
     const audience = event.recipientIds.slice(event.processed, event.processed + 100);
-    const people = audience.length ? await tx.select({ id: users.id, roles: rolesOf(users.id), perms: permsOf(users.id) }).from(users)
-      .where(and(inArray(users.id, audience), eq(users.isActive, true))).orderBy(users.id) : [];
-    for (const user of people) {
-      const who = { user: { id: user.id, roles: user.roles }, perms: appPermissions(user.perms) };
-      if (event.spaceId && !(await memberships(tx, user)).has(event.spaceId)) continue;
-      const [allowed] = await tx.select({ ok: def.visible(who, sql`${event.subjectId}::uuid`, sql`${event.spaceId}::uuid`, sql`${event.id}::uuid`) }).from(users).where(eq(users.id, user.id));
-      if (!allowed?.ok || (def.eligible && !(await def.eligible(tx, who, subject)))) continue;
+    for (const id of [...audience].sort()) {
+      const user = await recipientNow(tx, def, event.id, subject, id);
+      if (!user) continue;
       await tx.insert(states).values({ userId: user.id }).onConflictDoNothing();
       const [state] = await tx.update(states).set({ lastSeq: sql`${states.lastSeq} + 1` }).where(eq(states.userId, user.id)).returning();
       const added = await tx.insert(items).values({ id: Bun.randomUUIDv7(), eventId: event.id, recipientId: user.id, spaceId: event.spaceId,
         type: event.type, module: def.module, subjectId: event.subjectId, category: def.category, ...rendered,
         inboxSeq: state!.lastSeq, expiresAt: event.expiresAt }).onConflictDoNothing().returning({ id: items.id });
       if (added.length) await inboxChanged(tx, user.id);
+      if (added.length && def.email) await queueEmail(tx, event.id, user.id, event.spaceId);
     }
     const processed = event.processed + audience.length;
     const pending = processed < event.recipientIds.length;
@@ -52,6 +49,7 @@ export async function fanoutNotification(on: Tx, input: unknown): Promise<void> 
     return pending;
   }, on);
 }
-export const notificationHandlers = (on: Tx): Partial<Record<typeof QUEUES.notificationFanout, JobHandler>> => ({
+export const notificationHandlers = (on: Tx): Partial<Record<typeof QUEUES.notificationFanout | typeof QUEUES.notificationEmail, JobHandler>> => ({
   [QUEUES.notificationFanout]: async job => { await fanoutNotification(on, job.data); },
+  [QUEUES.notificationEmail]: async job => { await sendEmail(on, job.data); },
 });
