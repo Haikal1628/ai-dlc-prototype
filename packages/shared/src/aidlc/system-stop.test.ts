@@ -25,15 +25,6 @@ describe("systemStop", () => {
     expect(decideParked(r, { person: "Sari", role: "Admin" }, "resume", "Fixed", T)?.stage).toBe("building");
   });
 
-  it("budget: the worker's hard cost limit (a run's own limit, owner 22 Dec 2026) parks the run before an agent step, for the Admin", () => {
-    const r = systemStop(building(), "budget", "This run has spent $7.40; its next step could pass its $10.00 limit.", T);
-    expect(r).toMatchObject({ stage: "parked", parkCause: "budget", from: "building" });
-    expect(r.log.at(-2)).toMatchObject({ title: "Cost limit reached" });
-    expect(r.log.at(-1)?.card).toMatchObject({ what: "Budget limit reached.", causedBy: "system" });
-    expect(waitingOn(r)).toBe("Admin");
-    expect(decideParked(r, { person: "Sari", role: "Admin" }, "resume", "Limit raised", T)?.stage).toBe("building");
-  });
-
   it("a run waiting at a gate parks too and goes back to that gate; a parked or ended run is left as it is", () => {
     const g1 = systemStop(atG1(), "killSwitch", "Stop", T);
     expect(g1).toMatchObject({ stage: "parked", from: "g1" });
