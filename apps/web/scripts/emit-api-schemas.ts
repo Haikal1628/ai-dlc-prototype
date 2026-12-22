@@ -143,6 +143,8 @@ export const ACTION_SHAPES: Record<string, [target: string, before: string, afte
   "aidlc.kill_lift": ["aidlc_project", "–", "reason"],
   "aidlc.kill_org": ["aidlc_org", "–", "reason"],
   "aidlc.kill_org_lift": ["aidlc_org", "–", "reason"],
+  "aidlc.policy_save": ["aidlc_policy", "the rules and extra areas", "the rules and extra areas"],
+  "aidlc.agent_switch": ["aidlc_policy", "–", "agent, on"],
   "aidlc.parts_save": ["aidlc_project", "parts", "parts"],
   "aidlc.parts_write": ["aidlc_project", "–", "retry"],
   "aidlc.request": ["aidlc_run", "–", "number, title"],

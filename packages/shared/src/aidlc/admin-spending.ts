@@ -1,6 +1,7 @@
 import { cents, jakartaDayStart } from "./caps";
 import { requestStatus } from "./lists";
-import type { RunState } from "./run";
+import { DEPLOY_STAGES, type RunState } from "./run";
+import type { Stage } from "./stages";
 
 /**
  * Insights / Spending (Q10, PRD "Area admin"): what runs cost and when, from each run's log (the costs `spentSince` and
@@ -10,16 +11,23 @@ import type { RunState } from "./run";
 /** What happened to a request, in the plain words of the "Cost per request" table. */
 export const SPEND_OUTCOMES = ["added", "running", "waiting", "paused", "rejected", "stopped"] as const;
 export type SpendOutcome = (typeof SPEND_OUTCOMES)[number];
+/**
+ * The stages a run rests at once its change was merged: `merged` (a project without deploy settings), `live`, and
+ * `rolledBack` (the release was taken out of production, the merge stands). Results counts all three as merged.
+ */
+export const ADDED_STAGES: readonly Stage[] = ["merged", "live", "rolledBack"];
 /** Outcomes whose money went on work that didn't make it (the card "Spent on work that didn't make it"). */
 export const WASTED_OUTCOMES: readonly SpendOutcome[] = ["rejected", "stopped"];
 
 /**
- * A request's outcome from its stage and source. A recorded run (an imported log, read-only) is finished whatever its log
- * shows: added when it reached the merge, otherwise stopped.
+ * A request's outcome from its stage, its source and the stage it was parked from (`from`, the run's own). A run closed
+ * at a deploy step (parked at the test server, G3, the release or once live, then closed) ends `rejected`, but its change
+ * stays in main, so it was added, as Results counts it. A recorded run (an imported log, read-only) is finished whatever
+ * its log shows: added when it rests past the merge, otherwise stopped.
  */
-export function spendOutcome(stage: string, source: string): SpendOutcome {
-  if (stage === "merged") return "added";
-  if (stage === "rejected") return "rejected";
+export function spendOutcome(stage: string, source: string, from?: string | null): SpendOutcome {
+  if ((ADDED_STAGES as readonly string[]).includes(stage)) return "added";
+  if (stage === "rejected") return from && (DEPLOY_STAGES as readonly string[]).includes(from) ? "added" : "rejected";
   if (source === "recorded" || stage === "killed") return "stopped";
   const s = requestStatus(stage, source);
   return s === "parked" ? "paused" : s === "done" ? "stopped" : s;
@@ -45,14 +53,11 @@ export const lostBetween = (r: Pick<RunState, "log">, from: number, to: number):
 
 /**
  * Spend per Asia/Jakarta day, from the day that holds `from` to the day that holds `now`, oldest first. `day` is the day's
- * start (epoch ms); a day past `limitUsd` is `over` (at the limit is not over, as `dayStatus`).
+ * start (epoch ms). No day limit (PRD 1.27): the spend alone.
  */
-export function spendPerDay(runs: readonly Pick<RunState, "log">[], from: number, now: number, limitUsd: number) {
+export function spendPerDay(runs: readonly Pick<RunState, "log">[], from: number, now: number) {
   const first = jakartaDayStart(from), last = jakartaDayStart(now);
-  const days: { day: number; usd: number; over: boolean }[] = [];
-  for (let d = first; d <= last; d += DAY) {
-    const usd = cents(runs.reduce((n, r) => n + costBetween(r, d, d + DAY), 0));
-    days.push({ day: d, usd, over: usd > limitUsd });
-  }
+  const days: { day: number; usd: number }[] = [];
+  for (let d = first; d <= last; d += DAY) days.push({ day: d, usd: cents(runs.reduce((n, r) => n + costBetween(r, d, d + DAY), 0)) });
   return days;
 }

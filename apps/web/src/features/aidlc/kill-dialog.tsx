@@ -37,11 +37,16 @@ const RED = "[&_[data-slot=checkbox-mark]]:border-down-mark [&_[data-slot=checkb
  * dialog stays open, says which projects stopped, which did not and why, and keeps those ticked for another try. A project
  * already stopped turns back on from its own row; not while the organisation's switch is what stops them (`orgOn`).
  */
-export function KillDialog({ targets: live, org, orgOn, selected, onClose }: { targets: readonly KillTarget[]; org: boolean; orgOn: boolean; selected: string | null; onClose: () => void }) {
+export function KillDialog({ targets: live, org, orgOn, selected, all: startAll = false, onClose }: {
+  targets: readonly KillTarget[]; org: boolean; orgOn: boolean; selected: string | null;
+  /** Opens with every project ticked (an app Admin's "Stop all AI work" in Settings, `org`). */
+  all?: boolean;
+  onClose: () => void;
+}) {
   const t = useT();
   const id = useId();
   const kill = useAidlcKill();
-  const [choice, setChoice] = useState<KillChoice>(() => firstChoice(live, selected));
+  const [choice, setChoice] = useState<KillChoice>(() => (startAll && org ? { ids: [], all: true } : firstChoice(live, selected)));
   const [reason, setReason] = useState("");
   const [find, setFind] = useState("");
   // The list as it was when the slide ended: the fresh list arrives before the dialog closes and would empty its title.

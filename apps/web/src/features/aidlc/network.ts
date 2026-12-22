@@ -1,4 +1,4 @@
-import { limits, steps, waitingOn, type Actor, type Agent, type Limit, type RunState, type Step, type StepKey, type StepState } from "@starterkit/shared/aidlc/run";
+import { limits, steps, waitingOn, type Actor, type Agent, type Limit, type Policy, type RunState, type Step, type StepKey, type StepState } from "@starterkit/shared/aidlc/run";
 import { toEvents, type RunEvent } from "@starterkit/shared/aidlc/events";
 import { runEnded } from "./detail-model";
 import type { T } from "./i18n";
@@ -192,11 +192,11 @@ export const ranBefore = (log: readonly RunEvent[]): ReadonlySet<string> => new 
  * A run's network from the run itself: its steps, limits and role rail, the person it waits on, and what its own log says
  * came back or ran before. `recorded`: only a log to read, nothing moves on it.
  */
-export function networkOfRun(run: RunState, o: { tasks?: { done: number; total: number } | null; mine?: boolean; recorded?: boolean } = {}): Network {
+export function networkOfRun(run: RunState, o: { tasks?: { done: number; total: number } | null; mine?: boolean; recorded?: boolean; policy?: Policy } = {}): Network {
   const r = stood(run, o.recorded), log = toEvents(r);
   // A decision being applied is taken, unless the run parked meanwhile. The Admin's seat is the final approval's desk.
   const waits = r.applying && r.stage !== "parked" ? null : waitingOn(r);
-  return networkOf(steps(r), limits(r), {
+  return networkOf(steps(r), limits(r, o.policy), {
     decides: waits === "Admin" ? "Approver" : waits, mine: o.mine, rail: roleRail(r, o.tasks ?? null), sentBackBy: sentBackBy(log), ran: ranBefore(log), ended: runEnded(r.stage), replanned: replanned(log),
   });
 }

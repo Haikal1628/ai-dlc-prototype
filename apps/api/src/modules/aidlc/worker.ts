@@ -24,7 +24,8 @@ import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { spaces } from "../spaces";
 import { holdersOf, mayWorkIn, slaDue, type SlotRun, stepNeeds, wakeable, WHOLE_APP, working } from "./rules";
-import { conditionalAgents, engineSettings } from "./rules";
+import { areasFor, orgPoliciesOf, policyFor } from "./org-policy";
+import { conditionalAgents } from "./rules";
 import { APP_ROOT, orgKilled, reposRoot, setSlot, slotRuns, slotsOf } from "./service";
 import { PgRunStore } from "./store";
 import { partsHandlers } from "./parts";
@@ -329,15 +330,18 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   if ("problem" in repo) return stop("repoMissing", repo.problem);
 
   const home = engineHome(project.id, run.number);
-  // The project's triage settings from the app (PRD 12.4): its policy, and its high-risk paths over the repository's file.
-  const settings = engineSettings(project);
+  // The rules the run was created under (Q12: the organisation's version, else the built-in ones) with the project's own
+  // settings (PRD 12.4), and its careful areas: the project's, else the organisation's with the repository's added.
+  const ruledBy = (run.record as { run?: { policyVersion?: string } }).run?.policyVersion;
+  const org = (await on.transaction((tx) => orgPoliciesOf(tx, [ruledBy])))(ruledBy);
+  const areas = areasFor(project.highRiskPaths, org, project.highRiskPaths ? [] : (await readProject(repo.path)).highRiskPaths);
   const engine = new Engine({
     // Each run in its own working folder (PRD 1.08, pesanan B3): runs of different parts step at the same time.
     dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? stubAgents)(),
     // The conditional agents the project calls (the terminal's `--roles`); none unless it sets them.
     roles: conditionalAgents(project),
-    store, policy: settings.policy, gateSlaMs: project.slaHours * 3_600_000, now,
-    ...(settings.highRiskPaths ? { highRiskPaths: settings.highRiskPaths } : {}),
+    store, policy: policyFor(project, org), gateSlaMs: project.slaHours * 3_600_000, now,
+    highRiskPaths: areas,
   });
   const out = await engine.step(run.number);
   const before = (run.record as { run?: { log?: unknown[] } }).run?.log?.length ?? 0;

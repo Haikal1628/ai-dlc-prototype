@@ -68,7 +68,7 @@ beforeEach(() => {
   });
 });
 afterEach(async () => { await act(async () => root?.unmount()); document.body.innerHTML = ""; });
-async function open(targets: readonly KillTarget[], o: { org?: boolean; orgOn?: boolean; selected?: string | null } = {}) {
+async function open(targets: readonly KillTarget[], o: { org?: boolean; orgOn?: boolean; selected?: string | null; all?: boolean } = {}) {
   const onClose = vi.fn(), el = document.createElement("div");
   document.body.append(el);
   root = createRoot(el);
@@ -115,6 +115,16 @@ describe("the Stop AI dialog", () => {
     await why("Outage");
     await slide();
     expect(sent()).toHaveLength(3);
+  });
+  it("opened with all (Settings' card): All projects is ticked, the organisation's switch in one call; without the organisation's right it is not", async () => {
+    await open(three, { all: true });
+    expect(box("All projects").getAttribute("aria-checked")).toBe("true");
+    await why("Outage");
+    await slide();
+    expect(sent().map(([path]) => path)).toEqual(["/api/aidlc/kill"]);
+    await act(async () => root!.unmount());
+    await open(three, { org: false, all: true });
+    expect(box("Every project you manage").getAttribute("aria-checked")).toBe("false");
   });
   it("some fail: the dialog stays, says which stopped and which did not, and keeps only those ticked", async () => {
     post = (path) => { if (path.includes("s-b")) throw new TypeError("Failed to fetch"); return {}; };

@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AdminPolicyBody",
+  "type": "object",
+  "properties": {
+    "ci": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5
+    },
+    "rework": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5
+    },
+    "replan": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3
+    },
+    "lightMaxFiles": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+    },
+    "lightMaxLines": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 400
+    },
+    "slaHours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 720
+    },
+    "baseVersion": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "extraAreas": {
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "paths": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        "required": [
+          "name",
+          "paths"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "ci",
+    "rework",
+    "replan",
+    "lightMaxFiles",
+    "lightMaxLines",
+    "slaHours",
+    "baseVersion",
+    "extraAreas"
+  ],
+  "additionalProperties": false
+}

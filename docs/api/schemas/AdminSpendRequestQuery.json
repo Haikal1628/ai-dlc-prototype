@@ -46,13 +46,6 @@
         "90d"
       ]
     },
-    "kind": {
-      "type": "string",
-      "enum": [
-        "live",
-        "practice"
-      ]
-    },
     "outcome": {
       "anyOf": [
         {

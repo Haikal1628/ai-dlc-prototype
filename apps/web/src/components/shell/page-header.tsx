@@ -14,6 +14,8 @@ import { type TrailCrumb, usePublishTrail } from "@/lib/client/crumb-trail";
 import { destinationScope } from "@/lib/shared/page-scope";
 import { useSpaceScope } from "@/lib/client/page-scope";
 import { useTitleAside } from "./title-aside";
+import { useNavWords } from "./nav-words";
+import { wordedScope } from "@/lib/shared/nav";
 
 /**
  * What a destructive header action asks before it runs (copy guide "Confirmations"): the title names the action and
@@ -105,7 +107,7 @@ export function PageHeader({ title, crumb, status, actions, more, description, t
 }) {
   const path = usePathname();
   usePublishTrail(path, [...trail, { label: crumb ?? title }]);
-  const scope = destinationScope(path, useSpaceScope());
+  const scope = wordedScope(destinationScope(path, useSpaceScope()), useNavWords(), path);
   const scopeLabel = scope && <span data-slot="page-scope" className="min-w-0 wrap-anywhere text-body-sm text-fg-3">{scope}</span>;
   const extra = more?.length ? more : null;
   const [asking, setAsking] = useState<Confirmed | null>(null);

@@ -46,9 +46,6 @@
           "costLowerBound": {
             "type": "boolean"
           },
-          "capUsd": {
-            "type": "number"
-          },
           "tries": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -67,7 +64,6 @@
           "outcome",
           "costUsd",
           "costLowerBound",
-          "capUsd",
           "tries",
           "updatedAt"
         ],

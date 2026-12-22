@@ -13,7 +13,7 @@ import type { Page } from "@starterkit/shared/contracts/common";
 import { api } from "@/lib/client/api";
 import { useAuth } from "@/lib/client/auth-context";
 import { usePrefs } from "@/lib/client/prefs-context";
-import { activeChild, listedChildren, NAV, navFor, onItem, sidebarSections, spaceEntry, wordedSections } from "@/lib/shared/nav";
+import { activeChild, listedChildren, NAV, navFor, sidebarCurrent, sidebarSections, spaceEntry, wordedSections } from "@/lib/shared/nav";
 import { useNavWords } from "./nav-words";
 import { viewHref } from "@/lib/shared/prefs";
 import { navPath } from "@/lib/shared/back-list";
@@ -133,7 +133,7 @@ export function Sidebar({ mark, wordmark, space, navBadges, role, floating, top,
             {s.label && <span key={`${s.id}-${collapsed}`} id={`nav-section-${s.id}`} className={cn("hidden px-3.5 pt-3 pb-1.5 text-caption text-fg-3", floating && "font-medium tracking-wide uppercase", label("xl:block"))}>{s.label}</span>}
             {s.items.map((n) => {
               // An item that opens a panel (Help v2) is never current: the panel is not a page.
-              const active = !n.opens && onItem(marked, n);
+              const active = !n.opens && sidebarCurrent(marked, n);
               const child = active ? activeChild(n, marked, sp) : null;
               const badge = navBadges?.[n.href];
               return (

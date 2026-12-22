@@ -12,6 +12,7 @@ import { AIDLC_SPACE_ROLES, projectFrom, projectRolesOf } from "@starterkit/shar
 import { homeSummary, type HomeRun } from "@starterkit/shared/aidlc/home";
 import { DECISION_KINDS, STATUS_STAGES, decisionWaits, listRun, requestStatus, type DecisionWait, type ListProject, type RequestStatus } from "@starterkit/shared/aidlc/lists";
 import { capsOf } from "@starterkit/shared/aidlc/caps";
+import { DEFAULT_SLA_HOURS } from "@starterkit/shared/aidlc/settings";
 import { g2Checks } from "@starterkit/shared/aidlc/evidence";
 import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { importLog } from "@starterkit/shared/aidlc/recorded";
@@ -28,7 +29,8 @@ import { fullSpaceAccess, isSpaceArchived, memberships, spaceAccessById, spaceAc
 import { users } from "../users";
 import { aidlcConfig } from "../../kernel/config";
 import { resolveRepo } from "./repos";
-import { conditionalAgents, engineSettings, laneOf, queuedAtOf, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, WHOLE_APP } from "./rules";
+import { agentsFor, areasFor, latestOrgPolicy, type OrgPolicy, orgPoliciesOf, orgVersionName, policyFor } from "./org-policy";
+import { conditionalAgents, laneOf, queuedAtOf, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, WHOLE_APP } from "./rules";
 import { recordDecision } from "./decisions";
 import { delegationsOf } from "./delegations";
 import { aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
@@ -50,11 +52,13 @@ export const inSpace = <T>(ctx: Ctx, f: (tx: InTx) => Promise<T>) => withSpace({
 export const iso = (d: Date) => d.toISOString();
 /** The project as answered, with why it may not run now, read from the space's members in the same transaction. */
 async function dto(tx: InTx, x: Project): Promise<AidlcProjectDto> {
+  // The defaults a project's own settings fall back to: the newest ground rules of the organisation (Q12).
+  const org = await latestOrgPolicy(tx);
   return {
     id: x.id, name: x.name, repoPath: x.repoPath, slaHours: x.slaHours, live: x.live, caps: capsOf(x),
     killed: x.killedAt ? { at: iso(x.killedAt), by: x.killedBy, reason: x.killReason ?? "" } : null,
     notLive: projectGap((await people(tx, x.spaceId)).project),
-    settings: { highRiskPaths: x.highRiskPaths, lightMaxFiles: x.lightMaxFiles, lightMaxLines: x.lightMaxLines }, defaults: SETTINGS_DEFAULTS,
+    settings: { highRiskPaths: x.highRiskPaths, lightMaxFiles: x.lightMaxFiles, lightMaxLines: x.lightMaxLines }, defaults: { ...SETTINGS_DEFAULTS, highRiskPaths: [...areasFor(null, org, [])], ...(org ? { policyVersion: orgVersionName(org.version), lightMaxFiles: org.lightMaxFiles, lightMaxLines: org.lightMaxLines } : {}) },
     createdAt: iso(x.createdAt),
   };
 }
@@ -63,7 +67,7 @@ const row = (policy: Policy) => (x: Run) => {
   const run = (x.record as RunRecord).run;
   return {
     id: x.id, number: x.number, title: x.title, requester: x.requester, stage: x.stage, source: x.source as RunSource, seq: x.seq, createdAt: iso(x.createdAt), updatedAt: iso(x.updatedAt),
-    path: run.triage?.path ?? null, risk: run.triage?.risk ?? null, status: status(run).kind, limits: limits(run, policy), waitingOn: waitingOn(run),
+    path: run.triage?.path ?? null, risk: run.triage?.risk ?? null, status: status(run).kind, limits: limits(run, policy), rules: { ci: policy.ci, rework: policy.rework, replan: policy.replan }, waitingOn: waitingOn(run),
   };
 };
 const target = (x: Project) => ({ type: "aidlc_project", id: x.id, label: x.name });
@@ -97,7 +101,9 @@ export function createProject(ctx: Ctx, b: CreateAidlcProjectBody) {
   if ("problem" in repo) throw new ApiError("bad_request", repo.problem);
   return inSpace(ctx, async (tx) => {
     const actor = await manager(tx, ctx);
-    const made = await tx.insert(p).values({ id: Bun.randomUUIDv7(), spaceId: ctx.space!.id, ...b }).returning().catch((e: unknown) => {
+    // A new project's gate deadline: the one asked for, else the organisation's ground rules (Q12), else the default.
+    const slaHours = b.slaHours ?? (await latestOrgPolicy(tx))?.slaHours ?? DEFAULT_SLA_HOURS;
+    const made = await tx.insert(p).values({ id: Bun.randomUUIDv7(), spaceId: ctx.space!.id, ...b, slaHours }).returning().catch((e: unknown) => {
       if (isUniqueViolation(e)) throw new ApiError("duplicate", "This space already has an AI-DLC project.");
       throw e;
     });
@@ -181,15 +187,17 @@ export function runPage(ctx: Ctx, q: AidlcRunListQuery) {
   return inSpace(ctx, async (tx) => {
     // A space without its project has no runs either; the limits read the project's policy.
     const [x] = await tx.select().from(p).where(eq(p.spaceId, ctx.space!.id));
-    const policy = x ? policyOf(x) : POLICY;
     const where = and(eq(r.spaceId, ctx.space!.id), q.stage ? inArray(r.stage, q.stage.split(",")) : undefined, q.q ? sql`${r.title} ilike ${"%" + q.q.replace(/[\\%_]/g, "\\$&") + "%"}` : undefined);
     return pageQuery({
       rows: tx.select().from(r).where(where).$dynamic(),
       count: tx.select(one).from(r).where(where).$dynamic(),
       orderBy: sortSql(q.sort, { number: r.number, updatedAt: r.updatedAt }, "-number", r.id),
       query: q,
-      map: row(policy),
+      map: (y) => y,
       on: tx,
+    }).then(async (page) => {
+      const org = await orgPoliciesOf(tx, page.items.map(versionOfRun));
+      return { ...page, items: page.items.map((y) => row(x ? policyOf(x, org(versionOfRun(y))) : POLICY)(y)) };
     });
   });
 }
@@ -224,8 +232,10 @@ export function eventPage(ctx: Ctx, id: string, q: AidlcEventListQuery) {
 
 // ---------------------------------------------------------------- requests and decisions (WB 4b)
 
-/** The project's run limits: the shared policy with its own approval count and gate SLA. */
-export const policyOf = (x: Project): Policy => engineSettings(x).policy;
+/** A run's rules: the organisation's version it was created under (Q12, `org-policy.ts`) with the project's own settings. */
+export const policyOf = (x: Project, org: OrgPolicy | null): Policy => policyFor(x, org);
+/** The `policyVersion` a run was created under. */
+const versionOfRun = (x: Run) => (x.record as RunRecord).run.policyVersion;
 
 /**
  * The space's active members with their AI-DLC roles, as the shared rules read them (`person` = user id), and their names,
@@ -338,11 +348,12 @@ async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
     people(tx, ctx.space!.id), whoDecides(tx, ctx.user.id, [{ run: x, project: own }]), namesOf(tx, [x.requester, ...named]), x.stage === "live" || x.stage === "g3" ? liveRelease(tx, own.id) : null,
   ]);
   const release = x.stage === "g3" ? await releaseBlock(tx, own, x.id) : null;
+  const policy = policyOf(own, (await orgPoliciesOf(tx, [versionOfRun(x)]))(versionOfRun(x)));
   // The version a failed release puts back, for the G3 card ("If it fails after release", PRD 8.6).
   const [before] = x.stage === "g3" && live != null
     ? await tx.select({ record: r.record }).from(r).where(and(eq(r.projectId, own.id), eq(r.number, live))) : [];
   return {
-    ...detail(x, policyOf(own)), viewer: viewerOf(project, names, ctx.user.id, x, Date.now(), live, policyOf(own), release), waitingFor: waitingFor.get(x.id) ?? null,
+    ...detail(x, policy), viewer: viewerOf(project, names, ctx.user.id, x, Date.now(), live, policy, release), waitingFor: waitingFor.get(x.id) ?? null,
     requesterName: asked.get(x.requester) ?? null,
     ...(x.stage === "g3" ? { production: before ? { run: live!, sha: deploySha((before.record as RunRecord).run) } : null } : {}),
     people: Object.fromEntries(named.flatMap((p) => (asked.has(p) ? [[p, asked.get(p)!]] : []))),
@@ -407,7 +418,9 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody) {
     if (queueFullIn(lane, await slotsOf(tx, x.id), waiting)) throw new ApiError("invalid_state", lane === WHOLE_APP ? QUEUE_FULL : QUEUE_FULL_PART);
     const [last] = await tx.select({ n: max(r.number) }).from(r).where(eq(r.projectId, x.id));
     const number = (last?.n ?? 0) + 1;
-    const out = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x), roles: conditionalAgents(x), ...(area ? { area } : {}) });
+    // A new request works under the newest ground rules (Q12) to its end.
+    const org = await latestOrgPolicy(tx);
+    const out = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x, org), roles: agentsFor(conditionalAgents(x), org), ...(area ? { area } : {}) });
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx, source: x.live ? "live" : "simulation" }).create(out.record, out.events);
     const [made] = await tx.select().from(r).where(and(eq(r.projectId, x.id), eq(r.number, number)));
     if (area) await tx.update(r).set({ area }).where(eq(r.id, made!.id));
@@ -448,6 +461,8 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     const rec = locked.record as RunRecord;
     if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
     if (rec.run.applying && !(rec.run.stage === "parked" && b.gate === "parked")) throw new ApiError("invalid_state", APPLYING_PROBLEM);
+    // The rules the run was created under (Q12): a later change of the ground rules never reaches it.
+    const ruled = policyOf(x, (await orgPoliciesOf(tx, [rec.run.policyVersion]))(rec.run.policyVersion));
     const { project, words } = await people(tx, ctx.space!.id);
     const now = Date.now();
     superadminWithoutRole(actor, project, "decide");
@@ -477,11 +492,11 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     // are not on the run yet, so G2 has none (fail closed).
     // G2's checks as the card shows them (web g2-model): the last logged evidence, else none, so no recommendation (Q7).
     const evidence = b.gate === "g2" ? rec.run.log.findLast((e) => e.evidence)?.evidence : undefined;
-    const recommended = b.gate === "g3" || b.gate === "rollback" ? null : recommend({ gate: b.gate, run: rec.run, checks: evidence ? g2Checks(evidence) : null, policy: policyOf(x) })?.choice ?? null;
+    const recommended = b.gate === "g3" || b.gate === "rollback" ? null : recommend({ gate: b.gate, run: rec.run, checks: evidence ? g2Checks(evidence) : null, policy: ruled })?.choice ?? null;
     // An answer followed the AI when it is the option the question suggested (pesanan C2); none suggested: not known.
     const asked = rec.run.question, hinted = asked?.suggested !== undefined ? asked.options[asked.suggested] : undefined;
     const followed = b.gate === "answer" ? (hinted !== undefined ? b.answer.trim() === hinted : null) : undefined;
-    const run = apply(rec.run, v, b, now, policyOf(x));
+    const run = apply(rec.run, v, b, now, ruled);
     if (!run) throw new ApiError("invalid_state", "The run's rules refuse this decision now. Reload the run and decide again.");
     const out = recordWith(rec, run);
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
@@ -776,6 +791,7 @@ export async function requestPage(ctx: Ctx, q: AidlcRequestListQuery): Promise<A
     ]);
     const names = await namesOf(tx, page.items.map((x) => x.run.requester));
     const { waitingFor, decidedBy } = await whoDecides(tx, ctx.user.id, page.items);
+    const org = await orgPoliciesOf(tx, page.items.map((y) => versionOfRun(y.run)));
     const counts = { ...EMPTY_REQUESTS };
     for (const g of everyone) counts.all += g.n;
     for (const g of own) counts.mine += g.n;
@@ -783,7 +799,7 @@ export async function requestPage(ctx: Ctx, q: AidlcRequestListQuery): Promise<A
     return {
       ...page,
       items: page.items.map(({ run: x, project: own }) => ({
-        ...row(policyOf(own))(x), spaceId: x.spaceId, projectId: x.projectId, projectName: own.name, requesterName: names.get(x.requester) ?? null,
+        ...row(policyOf(own, org(versionOfRun(x))))(x), spaceId: x.spaceId, projectId: x.projectId, projectName: own.name, requesterName: names.get(x.requester) ?? null,
         waitingFor: waitingFor.get(x.id) ?? null, decidedBy: decidedBy.get(x.id) ?? null,
         cost: costOf((x.record as RunRecord).run, own),
         run: listRun((x.record as RunRecord).run) as unknown as Record<string, unknown>,

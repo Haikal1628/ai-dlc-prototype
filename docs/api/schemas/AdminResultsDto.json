@@ -14,33 +14,6 @@
     "from": {
       "type": "string"
     },
-    "kind": {
-      "type": "string",
-      "enum": [
-        "live",
-        "practice"
-      ]
-    },
-    "kinds": {
-      "type": "object",
-      "properties": {
-        "live": {
-          "type": "integer",
-          "minimum": -9007199254740991,
-          "maximum": 9007199254740991
-        },
-        "practice": {
-          "type": "integer",
-          "minimum": -9007199254740991,
-          "maximum": 9007199254740991
-        }
-      },
-      "required": [
-        "live",
-        "practice"
-      ],
-      "additionalProperties": false
-    },
     "capped": {
       "type": "boolean"
     },
@@ -264,7 +237,8 @@
                       "checks",
                       "finalApproval",
                       "paused",
-                      "adding"
+                      "adding",
+                      "releaseApproval"
                     ]
                   },
                   "share": {
@@ -304,8 +278,6 @@
   "required": [
     "range",
     "from",
-    "kind",
-    "kinds",
     "capped",
     "cap",
     "projects",

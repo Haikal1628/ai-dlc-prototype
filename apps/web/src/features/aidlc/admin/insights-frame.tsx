@@ -74,7 +74,7 @@ export function InsightsFailed({ onRetry }: { onRetry: () => void }) {
 
 /**
  * Insights' frame (Q9, Q10, PRD "Area admin"): the page header, the tab's lead line, the Results and Spending tabs, and
- * the choices both read: the project and the range (live runs only, decision 34). The busy line shows while new choices load; `capped` says the answer read the latest runs only.
+ * the choices both read: the project and the range (live and recorded requests, never a simulation, decision 34). The busy line shows while new choices load; `capped` says the answer read the latest runs only.
  */
 export function InsightsFrame({ tab, url, data, busy, stale, actions, children }: {
   tab: InsightsTab; url: ReturnType<typeof useInsightsUrl>; busy: boolean; stale?: ReactNode; actions?: ReactNode; children: ReactNode;

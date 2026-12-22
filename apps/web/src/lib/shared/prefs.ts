@@ -25,7 +25,7 @@ export const DEFAULT_PREFS: Prefs = { sidebar: "expanded", density: "comfortable
  * The list pages whose view is remembered (each a `useTableQuery` screen). A `[segment]` matches any one path segment,
  * so a space's members page keeps one view for every space (`viewPageOf`).
  */
-export const VIEW_PAGES = ["/users", "/roles", "/permissions", "/audit/activity", "/audit/auth", "/projects", "/spaces/[spaceId]/members", "/spaces/[spaceId]/mappings", "/spaces/[spaceId]/mappings/bindings", "/spaces/[spaceId]/mappings/[id]", "/spaces/[spaceId]/reports", "/spaces/[spaceId]/reports/templates", "/spaces/[spaceId]/reports/destinations", "/spaces/[spaceId]/reports/files/[id]", "/integrations", "/integrations/calls", "/approvals", "/workflows", "/aidlc/projects/[id]", "/aidlc/requests", "/aidlc/decisions", "/aidlc/admin/costs"] as const;
+export const VIEW_PAGES = ["/users", "/roles", "/permissions", "/audit/activity", "/audit/auth", "/projects", "/spaces/[spaceId]/members", "/spaces/[spaceId]/mappings", "/spaces/[spaceId]/mappings/bindings", "/spaces/[spaceId]/mappings/[id]", "/spaces/[spaceId]/reports", "/spaces/[spaceId]/reports/templates", "/spaces/[spaceId]/reports/destinations", "/spaces/[spaceId]/reports/files/[id]", "/integrations", "/integrations/calls", "/approvals", "/workflows", "/aidlc/projects/[id]", "/aidlc/requests", "/aidlc/decisions", "/aidlc/admin/costs", "/aidlc/admin/audit", "/aidlc/admin/kill-history"] as const;
 export type ViewPage = (typeof VIEW_PAGES)[number];
 const VIEW_MAX = REMEMBERED_VIEW_QUERY_MAX; // characters per view: the whole cookie stays far under the 4 KB limit
 /** One table's column choice (the shape of ui/ds `ColumnChoice`). */
@@ -50,7 +50,7 @@ const VIEW_PATTERNS = VIEW_PAGES.map((p) => [p, new RegExp(`^${p.replace(/\[\w+\
 /** The VIEW_PAGES entry a path is (`/spaces/<id>/members` → `/spaces/[spaceId]/members`), or null. */
 export const viewPageOf = (path: string): ViewPage | null => VIEW_PATTERNS.find(([, re]) => re.test(path))?.[0] ?? null;
 
-const viewParams = (path: string, raw: string | URLSearchParams) => { const q = new URLSearchParams(raw); if (path === "/audit/activity") q.delete("entry"); return q; };
+const viewParams = (path: string, raw: string | URLSearchParams) => { const q = new URLSearchParams(raw); if (path === "/audit/activity") q.delete("entry"); if (path === "/aidlc/admin/audit") q.delete("decision"); return q; };
 
 /** A table's URL query as it is remembered: without the page and the search keys; "" = the defaults. */
 export function savedView(sp: URLSearchParams, search: readonly string[] = [], path?: string): string {

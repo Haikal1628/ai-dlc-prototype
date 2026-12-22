@@ -1,6 +1,8 @@
 import { z } from "zod";
-import { RESULTS_KINDS, RESULTS_RANGES, WAIT_STEPS } from "../aidlc/admin-results";
+import { AUDIT_GATES, DECISION_OUTCOMES, DECISION_SERIES, DECISION_WEEKS, SUGGESTIONS } from "../aidlc/admin-decisions";
+import { RESULTS_RANGES, WAIT_STEPS } from "../aidlc/admin-results";
 import { SPEND_OUTCOMES } from "../aidlc/admin-spending";
+import { AREA_LIMITS, ORG_RULE_RANGE, TRIAL_AGENTS } from "../aidlc/org-policy";
 import { ListQuery, sortParam } from "./common";
 import { filterSelection } from "./filter-selection";
 
@@ -9,9 +11,9 @@ import { filterSelection } from "./filter-selection";
  * `isAppAdmin`), across every space that holds an AI-DLC project.
  */
 
-/** Insights / Results. `kind` left out: live when the range holds a live run, else practice. */
+/** Insights / Results: live and recorded runs (`COUNTED_SOURCES`), of one project or all. */
 export const AdminResultsQuery = z.object({
-  projectId: z.uuid().optional(), range: z.enum(RESULTS_RANGES).default("30d"), kind: z.enum(RESULTS_KINDS).optional(),
+  projectId: z.uuid().optional(), range: z.enum(RESULTS_RANGES).default("30d"),
 });
 export type AdminResultsQuery = z.infer<typeof AdminResultsQuery>;
 
@@ -28,9 +30,7 @@ const AdminMetricsDto = z.object({
 });
 
 export const AdminResultsDto = z.object({
-  range: z.enum(RESULTS_RANGES), from: z.string(), kind: z.enum(RESULTS_KINDS),
-  /** Runs in the range per kind, all projects (or the one picked), before the cap. */
-  kinds: z.object({ live: z.int(), practice: z.int() }),
+  range: z.enum(RESULTS_RANGES), from: z.string(),
   capped: z.boolean(), cap: z.int(),
   /** Every AI-DLC project the Admin sees, for the project segment. */
   projects: z.array(z.object({ id: z.uuid(), name: z.string() })),
@@ -42,22 +42,19 @@ export const AdminResultsDto = z.object({
 });
 export type AdminResultsDto = z.infer<typeof AdminResultsDto>;
 
-/** Insights / Spending: the same choices as Results (project, range, kind). */
+/** Insights / Spending: the same choices as Results (project, range). */
 export const AdminSpendingQuery = AdminResultsQuery;
 export type AdminSpendingQuery = AdminResultsQuery;
 
 /**
- * Insights / Spending (Q10): USD from each run's log by the time it was spent, of one kind only, the day limit the sum of
- * the shown projects' day caps (`dayLimitUsd`). Days are Asia/Jakarta. The latest RESULTS_RUN_CAP runs that moved since the
- * period before at most; `capped` says when more did.
+ * Insights / Spending (Q10): USD from each live or recorded run's log by the time it was spent, with no limit to set it
+ * against (PRD 1.27). Days are Asia/Jakarta. The latest RESULTS_RUN_CAP runs that moved since the period before at most;
+ * `capped` says when more did.
  */
 export const AdminSpendingDto = z.object({
-  range: z.enum(RESULTS_RANGES), from: z.string(), kind: z.enum(RESULTS_KINDS),
-  kinds: z.object({ live: z.int(), practice: z.int() }),
+  range: z.enum(RESULTS_RANGES), from: z.string(),
   capped: z.boolean(), cap: z.int(),
   projects: z.array(z.object({ id: z.uuid(), name: z.string() })),
-  /** The day limit, a status only: nothing stops at it (PRD 0.64). */
-  limitUsd: z.number(),
   todayUsd: z.number(),
   /** The range, and the range of the same length before it. */
   periodUsd: z.number(), previousUsd: z.number(),
@@ -74,21 +71,21 @@ export const AdminSpendingDto = z.object({
   /** A step's cost was lost in the range on a request rejected or stopped: the wasted sum is a lower bound. */
   wastedLowerBound: z.boolean(),
   /** One entry per day of the range, oldest first; `day` is the day's date (YYYY-MM-DD, Asia/Jakarta). */
-  days: z.array(z.object({ day: z.string(), usd: z.number(), over: z.boolean() })),
+  days: z.array(z.object({ day: z.string(), usd: z.number() })),
 });
 export type AdminSpendingDto = z.infer<typeof AdminSpendingDto>;
 
-/** "Cost per request": requests that moved in the range, of one kind; `outcome` filters what happened. */
+/** "Cost per request": live and recorded requests that moved in the range; `outcome` filters what happened. */
 export const AdminSpendRequestQuery = ListQuery.extend({
   sort: sortParam(["number", "updatedAt"]), projectId: z.uuid().optional(), range: z.enum(RESULTS_RANGES).default("30d"),
-  kind: z.enum(RESULTS_KINDS).optional(), outcome: filterSelection(z.enum(SPEND_OUTCOMES)).optional(),
+  outcome: filterSelection(z.enum(SPEND_OUTCOMES)).optional(),
   format: z.enum(["json", "csv"]).default("json"),
 });
 export type AdminSpendRequestQuery = z.infer<typeof AdminSpendRequestQuery>;
 export const AdminSpendRequestDto = z.object({
   id: z.uuid(), number: z.int(), title: z.string(), projectId: z.uuid(), projectName: z.string(), outcome: z.enum(SPEND_OUTCOMES),
-  /** The run's whole cost (every try), against its project's per-request cap: a warning, never a stop. */
-  costUsd: z.number(), costLowerBound: z.boolean(), capUsd: z.number(),
+  /** The run's whole cost (every try). */
+  costUsd: z.number(), costLowerBound: z.boolean(),
   tries: z.int(), updatedAt: z.string(),
 });
 export type AdminSpendRequestDto = z.infer<typeof AdminSpendRequestDto>;
@@ -96,3 +93,123 @@ export const AdminSpendRequestPage = z.object({
   items: z.array(AdminSpendRequestDto), total: z.int(), page: z.int(), pageSize: z.int(), totalCapped: z.boolean().optional(),
 });
 export type AdminSpendRequestPage = z.infer<typeof AdminSpendRequestPage>;
+
+/** Audit / Run decisions (Q11): the cards read the last DECISION_DAYS days, the chart the last `weeks` weeks. */
+export const AdminDecisionsQuery = z.object({ weeks: z.enum(DECISION_WEEKS).default("5w") });
+export type AdminDecisionsQuery = z.infer<typeof AdminDecisionsQuery>;
+const Named = z.object({ id: z.uuid(), name: z.string() });
+export const AdminDecisionsDto = z.object({
+  weeks: z.enum(DECISION_WEEKS), from: z.string(),
+  /** Decisions in the period, and in the period of the same length before it. */
+  taken: z.int(), previous: z.int(),
+  /** Plan and Final approvals given with no comment, of all of them (the rubber-stamp signal, PRD section 6). */
+  noComment: z.object({ without: z.int(), approvals: z.int() }),
+  /** Decisions that went against the AI's suggestion, of those that had one. */
+  against: z.object({ against: z.int(), withSuggestion: z.int() }),
+  /** Decided by an Admin in place of the pool after the deadline passed. */
+  escalated: z.int(),
+  /** One entry per week, oldest first; `start` is its first day (YYYY-MM-DD, Asia/Jakarta). */
+  perWeek: z.array(z.object({ start: z.string(), total: z.int(), counts: z.record(z.enum(DECISION_SERIES), z.int()) })),
+  /** Who decided most in the period, at most five; `role` the one they decided as most. */
+  topDeciders: z.array(z.object({ personId: z.uuid(), name: z.string(), role: z.string(), count: z.int() })),
+  /** For the list's filters: every AI-DLC project, and everyone who decided anything. */
+  projects: z.array(Named), people: z.array(Named),
+});
+export type AdminDecisionsDto = z.infer<typeof AdminDecisionsDto>;
+
+/** "All decisions": newest first; `q` matches the title, "#number" or the person's name. */
+export const AdminDecisionQuery = ListQuery.extend({
+  sort: sortParam(["decidedAt"]), projectId: z.uuid().optional(), range: z.enum(RESULTS_RANGES).optional(),
+  kind: filterSelection(z.enum(AUDIT_GATES)).optional(), outcome: filterSelection(z.enum(DECISION_OUTCOMES)).optional(),
+  personId: filterSelection(z.uuid()).optional(), format: z.enum(["json", "csv"]).default("json"),
+});
+export type AdminDecisionQuery = z.infer<typeof AdminDecisionQuery>;
+export const AdminDecisionDto = z.object({
+  id: z.uuid(), decidedAt: z.string(),
+  runId: z.uuid(), spaceId: z.uuid(), projectId: z.uuid(), projectName: z.string(), number: z.int(), title: z.string(),
+  gate: z.enum(AUDIT_GATES), outcome: z.enum(DECISION_OUTCOMES).nullable(),
+  personId: z.uuid(), personName: z.string(), role: z.string(),
+  /** An Admin decided in place of the pool once the deadline passed; `slaHours` is that deadline. */
+  viaEscalation: z.boolean(), slaHours: z.int(),
+  /** The person's own words; empty when they gave none. */
+  reason: z.string(), suggestion: z.enum(SUGGESTIONS),
+});
+export type AdminDecisionDto = z.infer<typeof AdminDecisionDto>;
+export const AdminDecisionPage = z.object({
+  items: z.array(AdminDecisionDto), total: z.int(), page: z.int(), pageSize: z.int(), totalCapped: z.boolean().optional(),
+});
+export type AdminDecisionPage = z.infer<typeof AdminDecisionPage>;
+
+/** One decision for the side panel: what was in front of the person, and the run's events around it. */
+export const AdminDecisionDetailDto = AdminDecisionDto.extend({
+  /** The Goal Baseline version (G1) or the commit (G2, G3, a rollback) it was bound to. */
+  boundTo: z.string().nullable(),
+  /** The last checks logged before the decision: CI and the independent review's goals; null when none were. */
+  checks: z.object({
+    ci: z.object({ green: z.boolean(), round: z.int() }).nullable(),
+    qa: z.object({ met: z.int(), total: z.int() }).nullable(),
+  }).nullable(),
+  /** What the run had cost by then (no cap to set it against, PRD 1.27); a lower bound when a step's cost was lost. */
+  costUsd: z.number(), costLowerBound: z.boolean(),
+  /** From the event that opened the decision to the decision; null when nothing waited (a rollback, the kill switch). */
+  waitedMs: z.int().nullable(),
+  /** The run's events just before and after the decision, oldest first; `person` marks a person's decision. */
+  around: z.array(z.object({ seq: z.int(), at: z.string(), title: z.string(), person: z.boolean(), current: z.boolean() })),
+});
+export type AdminDecisionDetailDto = z.infer<typeof AdminDecisionDetailDto>;
+
+/** Settings / Kill switch (Q12, PRD "Area admin"): every time the organisation's switch was turned on or off, newest first. */
+export const AdminKillHistoryQuery = ListQuery.extend({ sort: sortParam(["at"]) });
+export type AdminKillHistoryQuery = z.infer<typeof AdminKillHistoryQuery>;
+export const AdminKillHistoryDto = z.object({
+  id: z.uuid(), at: z.string(),
+  /** true: AI was stopped in every project; false: it was turned back on. */
+  on: z.boolean(),
+  /** The Admin who pressed it, as the activity log keeps the name. */
+  byName: z.string(),
+  /** The words they gave; empty when none were kept. */
+  reason: z.string(),
+});
+export type AdminKillHistoryDto = z.infer<typeof AdminKillHistoryDto>;
+export const AdminKillHistoryPage = z.object({
+  items: z.array(AdminKillHistoryDto), total: z.int(), page: z.int(), pageSize: z.int(), totalCapped: z.boolean().optional(),
+});
+export type AdminKillHistoryPage = z.infer<typeof AdminKillHistoryPage>;
+
+/**
+ * Settings / Ground rules (Q12, Q35): the organisation's rules now. `version` null = never saved, the built-in rules; a
+ * save names the version it was made on (`baseVersion`), so two Admins never overwrite each other unseen.
+ */
+const rule = (k: keyof typeof ORG_RULE_RANGE) => z.int().min(ORG_RULE_RANGE[k][0]).max(ORG_RULE_RANGE[k][1]);
+const AdminRules = z.object({
+  ci: rule("ci"), rework: rule("rework"), replan: rule("replan"), lightMaxFiles: rule("lightMaxFiles"), lightMaxLines: rule("lightMaxLines"), slaHours: rule("slaHours"),
+});
+const ExtraArea = z.strictObject({
+  name: z.string().trim().min(1).max(AREA_LIMITS.name),
+  paths: z.array(z.string().trim().min(1).max(AREA_LIMITS.path)).min(1).max(AREA_LIMITS.paths).refine((a) => new Set(a).size === a.length, "Each folder once."),
+});
+export const AdminPolicyDto = AdminRules.extend({
+  version: z.int().nullable(), savedAt: z.string().nullable(), savedByName: z.string().nullable(),
+  /** The Admin's own careful areas, on top of the six built-in ones (`BUILT_IN_AREAS`), which are never removed. */
+  extraAreas: z.array(z.object({ name: z.string(), paths: z.array(z.string()) })),
+});
+export type AdminPolicyDto = z.infer<typeof AdminPolicyDto>;
+export const AdminPolicyBody = AdminRules.extend({
+  baseVersion: z.int().min(1).nullable(),
+  extraAreas: z.array(ExtraArea).max(AREA_LIMITS.areas).refine((a) => new Set(a.map((x) => x.name.toLowerCase())).size === a.length, "Each area name once."),
+}).strict();
+export type AdminPolicyBody = z.infer<typeof AdminPolicyBody>;
+
+/** Settings / AI helpers (Q36, Q37): which trial agents are on, the model every agent thinks with, and the AI coding tool. */
+export const AdminAgentsDto = z.object({
+  version: z.int().nullable(),
+  /** The trial agents an Admin turned off in every project. */
+  agentsOff: z.array(z.enum(TRIAL_AGENTS)),
+  /** The one model every agent runs on (`AGENT_MODEL`). */
+  model: z.string(),
+  /** `claude --version` as the newest live or recorded run noted it, and when that run last moved; null before any. */
+  codingTool: z.object({ version: z.string(), seenAt: z.string() }).nullable(),
+});
+export type AdminAgentsDto = z.infer<typeof AdminAgentsDto>;
+export const AdminAgentBody = z.strictObject({ baseVersion: z.int().min(1).nullable(), agent: z.enum(TRIAL_AGENTS), on: z.boolean() });
+export type AdminAgentBody = z.infer<typeof AdminAgentBody>;

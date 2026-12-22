@@ -30,6 +30,7 @@ describe("By project rows", () => {
       { ...empty, runs: 4, settled: 2, delivered: 2, cvd: 1.5, waitMinutes: 10, projectId: "p2", name: "Beta", waitLongest: null },
     ]);
     expect(rows[0]).toMatchObject({ requests: "1 request", made: "None yet", cost: "None yet", wait: "None yet", longest: { label: "Waiting for final approval", share: 0.625 } });
+    expect(projectRows(t, [{ ...empty, runs: 1, projectId: "p3", name: "Gamma", waitLongest: { step: "releaseApproval", share: 0.5 } }])[0]?.longest?.label).toBe("Release approval");
     expect(rows[1]).toMatchObject({ requests: "4 requests", made: "2 of 2", cost: "$1.50", wait: "10 min", longest: null });
   });
 });
