@@ -31,7 +31,7 @@ const checks = [{ label: "Automatic tests", ok: true }, { label: "Request criter
 const g1 = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({ variant: "g1", role: "Product Owner", request: "Your request: export the monthly report as CSV", plan, bound: "b".repeat(64), onDecide: none, ...p });
 const g2 = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
   variant: "g2", role: "Tech Lead", request: "Dimas's request: fix the date format", change: { before: "2026-12-17", after: "17/12/2026" }, checks,
-  cost: { usd: 0.07, capUsd: 1 }, bound: "a1b2c3d4e5f6", recommendation: { choice: "approve", because: "allChecks" }, onDecide: none, ...p,
+  cost: { usd: 0.07 }, bound: "a1b2c3d4e5f6", recommendation: { choice: "approve", because: "allChecks" }, onDecide: none, ...p,
 });
 const g3 = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
   variant: "g3", role: "Product Owner", request: "Rina's request: fix the greeting", bound: "e".repeat(40),
@@ -154,7 +154,7 @@ describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
 });
 const parked = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
   variant: "parked", role: "Tech Lead", request: "Export the monthly report as CSV", happened: "The agent tried 3 times, but the CSV column order is still wrong.",
-  full: true, recommendation: { choice: "replan", because: "replanFresh" }, onDecide: none, ...p,
+  ways: ["replan", "resume", "close"], recommendation: { choice: "replan", because: "replanFresh" }, onDecide: none, ...p,
 });
 
 describe("Decision card: one question, what is judged, the AI recommendation, then the buttons (decision 24)", () => {
@@ -188,7 +188,7 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(en).toContain('role="progressbar"');
     expect(en).toMatch(/<summary[^>]*>.*See the details/s);
     expect(en).toContain("evidence list");
-    expect(en).toContain("$0.07 of the $1.00 cap");
+    expect(en).toMatch(/>Cost<\/dt><dd[^>]*>\$0\.07<\/dd>/);
     expect(id).toContain("3 dari 3 pemeriksaan lulus");
     expect(both(card(g2({ checks: [...checks, { label: "Cost", ok: false }] }))).en).toContain("3 of 4 checks passed");
     expect(en).not.toContain("cost cap");
@@ -204,17 +204,13 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(both(card(g2({ notes: [] }))).en).not.toContain("Security notes");
   });
 
-  it("PRD 0.64: past the cap the cost row says so in words with a warning icon, never a badge; the run still waits on G2", () => {
-    const { en, id } = both(card(g2({ cost: { usd: 1.4, capUsd: 1 } })));
-    expect(en).toContain("$1.40 of the $1.00 cap");
-    // Design follow-up: the row says the amounts once; the warning line is short.
-    expect(en).toContain("Over the cap. The run kept going; the cap only warns.");
-    expect(en).not.toContain("This run cost");
-    expect(en).toMatch(/data-slot="over-cap"[^>]*class="[^"]*text-degraded-ink/);
+  it("PRD 1.27: the cost row says what the run spent, with no cap and no over-cap warning", () => {
+    const { en, id } = both(card(g2({ cost: { usd: 1.4 } })));
+    expect(en).toMatch(/>Cost<\/dt><dd[^>]*>\$1\.40<\/dd>/);
+    expect(en).not.toMatch(/\bcap\b/i);
+    expect(en).not.toContain('data-slot="over-cap"');
     expect(en).toContain("Approve");
-    expect(id).toContain("Melewati batas. Run tetap jalan; batas ini hanya memberi peringatan.");
-    // At the cap is not over it.
-    expect(both(card(g2({ cost: { usd: 1, capUsd: 1 } }))).en).not.toContain("cost cap");
+    expect(id).not.toMatch(/\bbatas\b/i);
   });
 
   it("parked shows what happened, that nothing went in, and the ways on as options with their effect", () => {
@@ -226,7 +222,11 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(en).toMatch(/<fieldset[^>]*class="[^"]*\[&amp;&gt;legend\]:sr-only/);
     for (const s of ["Make a new plan", "Try again", "Close the run"]) expect(en).toContain(s);
     expect(id).toContain("Tidak ada yang masuk ke aplikasi. Pekerjaan sejauh ini disimpan.");
-    expect(both(card(parked({ full: false, recommendation: { choice: "resume", because: "resumeRetry" } }))).en).not.toContain("Make a new plan");
+    expect(both(card(parked({ ways: ["resume", "close"], recommendation: { choice: "resume", because: "resumeRetry" } }))).en).not.toContain("Make a new plan");
+    // A project that is not live only closes (parkedWays): the card offers no way the server would refuse.
+    const closeOnly = both(card(parked({ ways: ["close"], recommendation: { choice: null, because: "personCall" } }))).en;
+    expect(closeOnly).toContain("Close the run");
+    for (const s of ["Make a new plan", "Try again"]) expect(closeOnly).not.toContain(s);
   });
 
   it("less text (PRD 0.57): the footer sentences sit behind an ⓘ How this is recorded; a parked card has none", () => {

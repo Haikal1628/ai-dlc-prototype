@@ -72,11 +72,11 @@ export function careWords(t: T, care: PlainCare): string {
   return what ? t("plain.care.with", { what }) : t("plain.care");
 }
 
-/** Room used (PRD 0.37): check rounds and cost against the cap per request; "at least" when a step's cost is unknown. */
-export function roomWords(t: T, ci: { used: number; max: number }, cost: { usd: number; lowerBound: boolean; capUsd: number }): string {
+/** Room used (PRD 0.37): check rounds and what the run spent (no cap, PRD 1.27); "at least" when a step's cost is unknown. */
+export function roomWords(t: T, ci: { used: number; max: number }, cost: { usd: number; lowerBound: boolean }): string {
   if (!ci.used && !cost.usd && !cost.lowerBound) return t("plain.room.none");
   const spent = cost.lowerBound ? t("plain.atLeast", { usd: usd(cost.usd) }) : usd(cost.usd);
-  return t("plain.room", { ci: `${ci.used}/${ci.max}`, cost: spent, cap: usd(cost.capUsd) });
+  return t("plain.room", { ci: `${ci.used}/${ci.max}`, cost: spent });
 }
 
 /** The Waiting on column (PRD 0.37): you first, then the others by name; empty when nobody's decision is due. */

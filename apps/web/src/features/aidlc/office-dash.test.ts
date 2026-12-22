@@ -5,19 +5,19 @@ import { dashOf } from "./office-dash";
 
 const home = {
   tiles: { runningByStage: { building: 2, planning: 1 }, waitingOnPeople: 1 },
-  runs: { ended: 4, spentUsd: 3.4, capUsd: 10 },
+  runs: { ended: 4, spentUsd: 3.4 },
 } as unknown as HomeSummary;
-const run = { title: "Export invoices to CSV", project: "Billing portal", cost: { spentUsd: 0.42, capUsd: 1 } };
+const run = { title: "Export invoices to CSV", project: "Billing portal", cost: { spentUsd: 0.42 } };
 
 describe("the 3D office's wall dashboard (PRD 12.12.7a)", () => {
   const t = getT("en");
-  it("shows Home's numbers for today: working now, waiting for a person, finished today, spent of the cap", () => {
+  it("shows Home's numbers for today: working now, waiting for a person, finished today, spent (no daily cap, PRD 1.27)", () => {
     const d = dashOf(t, home, { ...run, stage: "build" });
     expect(d.tiles).toEqual([
       { label: "Working now", value: "3" },
       { label: "Waiting for a person", value: "1" },
       { label: "Finished today", value: "4" },
-      { label: "Spent today", value: "$3.40", of: "of $10.00", part: 0.34 },
+      { label: "Spent today", value: "$3.40" },
     ]);
   });
   it("the focused request's stage on the six steps, ending at Live", () => {
@@ -26,9 +26,9 @@ describe("the 3D office's wall dashboard (PRD 12.12.7a)", () => {
     expect(at("done")).toBe(6); // every step done, Live included
     expect(dashOf(t, home, { ...run, stage: "build" }).steps.at(-1)).toBe("Live");
   });
-  it("the run's cost against its cap, and a warning once over it", () => {
-    expect(dashOf(t, home, { ...run, stage: "build" }).cost).toEqual({ text: "Cost $0.42 of the $1.00 cap", over: false });
-    expect(dashOf(t, home, { ...run, stage: "build", cost: { spentUsd: 1.12, capUsd: 1 } }).cost).toEqual({ text: "Cost $1.12, over the $1.00 cap", over: true });
+  it("the run's cost, with no cap and no warning however high (PRD 1.27)", () => {
+    expect(dashOf(t, home, { ...run, stage: "build" }).cost).toBe("Cost $0.42");
+    expect(dashOf(t, home, { ...run, stage: "build", cost: { spentUsd: 12.5 } }).cost).toBe("Cost $12.50");
   });
   it("without Home's numbers (not loaded or refused), the tiles say so instead of showing zeros", () => {
     const d = dashOf(t, null, { ...run, stage: "build" });

@@ -7,6 +7,7 @@ import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import { activity } from "../../../audit";
+import { users } from "../../../users";
 import { aidlcProjects, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
 import { aidlcFixture } from "./fixture";
@@ -68,6 +69,13 @@ describe("a Member's two permissions (Q17)", () => {
       .toEqual([["Dimas", true, true], ["Eko", true, true], ["Obi", false, false], ["Reza", true, true], ["Rina", true, true]]);
     expect((await call("GET", `${f.base}/member-permissions?sort=role`, { token: f.token.dimas })).status).toBe(400);
     expect((await call("GET", `${f.base}/member-permissions`, { token: f.token.mira })).status).toBe(403);
+  });
+
+  it("a Member who was deactivated is still listed with their permissions, as the Members tab lists them; they still cannot be changed", async () => {
+    await db.update(users).set({ isActive: false }).where(eq(users.id, f.ids.obi));
+    const page = await json(await call("GET", `${f.base}/member-permissions?sort=name`, { token: f.token.dimas }));
+    expect(page.items.map((x: { name: string; canRequest: boolean }) => [x.name, x.canRequest])).toContainEqual(["Obi", false]);
+    expect((await call("PATCH", `${f.base}/member-permissions/${f.ids.obi}`, { token: f.token.owen, body: { canRequest: true } })).status).toBe(404);
   });
 
   it("q searches the name, case ignored, with % and _ matched literally", async () => {

@@ -24,7 +24,7 @@ afterEach(async () => { await act(async () => root?.unmount()); root = null; doc
 async function mount(o: Partial<ComponentProps<typeof NetworkView>> = {}) {
   const host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
-  await act(async () => root!.render(inApp(h(NetworkView, { network: networkOf(steps, L), now: "", cost: { spentUsd: 0, capUsd: 1 }, log: LOG, onSeeWork: () => {}, ...o }))));
+  await act(async () => root!.render(inApp(h(NetworkView, { network: networkOf(steps, L), now: "", cost: { spentUsd: 0 }, log: LOG, onSeeWork: () => {}, ...o }))));
 }
 const line = (id: string) => [...document.querySelectorAll<SVGGElement>("[data-edge]")].find((x) => x.getAttribute("data-edge") === id)!;
 const panel = () => document.querySelector("[data-slot=net-panel]")?.textContent ?? "";

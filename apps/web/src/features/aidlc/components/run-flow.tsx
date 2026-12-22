@@ -29,7 +29,7 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, net
   limits: { ci: Limit; rework: Limit; replan: Limit };
   /** The run's network (`networkOfRun`); without it, what the steps and limits alone say. */
   network?: Network;
-  cost: { spentUsd: number; capUsd: number };
+  cost: { spentUsd: number };
   details?: Readonly<Record<string, DeskDetail>>;
   /** The requester's and the approving Admin's names, where the page knows them. */
   people?: NetworkPeople;

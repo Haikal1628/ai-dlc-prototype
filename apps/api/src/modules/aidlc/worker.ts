@@ -32,8 +32,9 @@ import { partsHandlers } from "./parts";
 
 /**
  * The aidlc.advance worker (DEC-066 option (a), WB 5): the only file in src/ that imports @starterkit/engine. One job runs
- * one engine step (`Engine.step`) through PgRunStore and queues the next while more follows. A simulation runs on stub
- * agents; a live run on Claude Code only with the AIDLC_LIVE switch on (never in production), else it parks with liveOff.
+ * one engine step (`Engine.step`) through PgRunStore and queues the next while more follows. A live run runs on Claude
+ * Code only with the AIDLC_LIVE switch on (never in production), else it parks with liveOff; a project that is not live
+ * runs on stub agents only when the caller hands them over (a test), else it parks with projectNotLive.
  * The worker never pushes: the engine gets no `pushTo`, so an approved G2 merges in the project's repository only. No
  * cost, time or turn limit stops a run (PRD 1.27); what each step cost stays in the run's log.
  */
@@ -57,6 +58,7 @@ export type Advanced = { stepped: boolean; more: boolean; why?: string };
 /** A job that finds its run locked tries again after this long. */
 const BUSY_RETRY_MS = 10_000;
 const LIVE_OFF = "This project is set to live, and this worker runs simulations only.";
+const NOT_LIVE = "This project is not live, and this worker runs live projects only.";
 /** A live run's agents while the switch is off: an effect step never calls one, and any call fails loudly. */
 function noAgents(): ReturnType<typeof stubAgents> {
   const s = stubAgents();
@@ -325,6 +327,9 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   // switch off on agents that refuse to be called. A new run's start is not a decision: it still parks.
   const effectOnly = Boolean(applying && applying.kind !== "start");
   if (isLive && !liveOn && !effectOnly) return stop("liveOff", LIVE_OFF);
+  // Every project runs live (Alvien, 22 Dec 2026): the stub agents run only when the caller hands them over (a test), never
+  // by default, so a project that is not live parks instead of being simulated.
+  if (!isLive && !deps.agents && !effectOnly) return stop("projectNotLive", NOT_LIVE);
   // Resolved again before every step: the folder may have moved or become a link since the project was saved.
   const repo = resolveRepo(project.repoPath, reposRoot(), APP_ROOT);
   if ("problem" in repo) return stop("repoMissing", repo.problem);
@@ -337,7 +342,7 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const areas = areasFor(project.highRiskPaths, org, project.highRiskPaths ? [] : (await readProject(repo.path)).highRiskPaths);
   const engine = new Engine({
     // Each run in its own working folder (PRD 1.08, pesanan B3): runs of different parts step at the same time.
-    dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? stubAgents)(),
+    dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? noAgents)(),
     // The conditional agents the project calls (the terminal's `--roles`); none unless it sets them.
     roles: conditionalAgents(project),
     store, policy: policyFor(project, org), gateSlaMs: project.slaHours * 3_600_000, now,

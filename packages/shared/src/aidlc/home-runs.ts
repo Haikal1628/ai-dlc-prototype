@@ -15,7 +15,7 @@ export interface RunDot { runId: string; spaceId: string; number: number; projec
 export interface Attention { runId: string; spaceId: string; number: number; kind: "qaLastTry" | "ciLastTry"; left: number }
 export interface RunsBlock {
   range: HomeRange; from: number; started: number; previous: number; ended: number; merged: number; typicalMs: number | null;
-  spentUsd: number | null; capUsd: number | null; queued: number; dots: RunDot[]; attention: Attention | null;
+  spentUsd: number | null; queued: number; dots: RunDot[]; attention: Attention | null;
 }
 export type Hourly = Record<DotState, number>;
 
@@ -47,7 +47,7 @@ export function windowOf(range: HomeRange, now: number) {
 
 const mergedAt = (r: RunState) => r.stage === "merged" ? (r.log.findLast((e) => e.title === "Merged")?.at ?? r.at) : null;
 
-export function runsBlock(i: { rows: readonly RunRow[]; range: HomeRange; now: number; budget: { spentUsd: number; capUsd: number } | null }): RunsBlock {
+export function runsBlock(i: { rows: readonly RunRow[]; range: HomeRange; now: number; spentToday: number | null }): RunsBlock {
   const { from, prevFrom, prevTo } = windowOf(i.range, i.now);
   const inWin = i.rows.filter((x) => x.run.created >= from && x.run.created <= i.now).sort((a, b) => a.run.created - b.run.created || a.run.id - b.run.id);
   const previous = i.rows.filter((x) => x.run.created >= prevFrom && x.run.created < prevTo).length;
@@ -62,7 +62,7 @@ export function runsBlock(i: { rows: readonly RunRow[]; range: HomeRange; now: n
     range: i.range, from, started: inWin.length, previous,
     ended: inWin.filter((x) => ENDED.includes(x.run.stage)).length, merged: inWin.filter((x) => x.run.stage === "merged").length,
     typicalMs: median(took.map((m) => m.at - m.start)),
-    spentUsd: i.budget?.spentUsd ?? null, capUsd: i.budget?.capUsd ?? null,
+    spentUsd: i.spentToday,
     queued: i.rows.filter((x) => dotState(x.run) === "queued").length,
     dots: dots.slice(-DOTS_MAX),
     attention: attention ? { runId: attention.x.id, spaceId: attention.x.spaceId, number: attention.x.run.id, kind: attention.kind, left: attention.left } : null,

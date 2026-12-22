@@ -47,7 +47,7 @@ const LOG: RunEvent[] = [
 function Case({ title, network, now, parked = 0, initial }: { title: string; network: Network; now: string; parked?: number; initial?: string }) {
   const t = useT();
   const mine = network.columns.flat().some((d) => d.mine);
-  return <Panel title={title} legend={networkLegend(t, { mine, parked })}><NetworkView network={network} now={now} cost={{ spentUsd: 0.18, capUsd: 1 }} initial={initial} onSeeWork={none} onOpenDecision={none} /></Panel>;
+  return <Panel title={title} legend={networkLegend(t, { mine, parked })}><NetworkView network={network} now={now} cost={{ spentUsd: 0.18 }} initial={initial} onSeeWork={none} onOpenDecision={none} /></Panel>;
 }
 
 /** `parkedWhat`: what stopped the parked run, already in the viewer's words (`failureWords`). */
@@ -59,7 +59,7 @@ export function NetworkSections({ parkedWhat }: { parkedWhat: string }) {
       <Panel title="Network view: run detail, CI retry (toggle Stepper | Network)" legend={networkLegend(t, { mine: false, parked: 0 })}>
         <RunFlow title="Add a date filter to the shipping report" runRef="RUN-142" project="Contoh Logistik" light={false} initial="network" heading={false} people={{ owner: "Rina Saputri" }} log={LOG}
           builderLabel={`${t("plan.field.frontend")} · ${t("plan.field.backend")}`}
-          now={`${t("line.ci")} ${t("net.count.ci", { used: 1, max: 2 })}.`} steps={flow("building")} limits={L(1, 0, 0)} network={networkOf(flow("building"), L(1, 0, 0), { rail: RAIL, sentBackBy: "ci" })} cost={{ spentUsd: 0.31, capUsd: 1 }}
+          now={`${t("line.ci")} ${t("net.count.ci", { used: 1, max: 2 })}.`} steps={flow("building")} limits={L(1, 0, 0)} network={networkOf(flow("building"), L(1, 0, 0), { rail: RAIL, sentBackBy: "ci" })} cost={{ spentUsd: 0.31 }}
           details={{
             ci: { last: "CI round 1 failed on the date validation test." },
             builder: { doing: "Fixing the date check the automatic checks sent back.", recent: [

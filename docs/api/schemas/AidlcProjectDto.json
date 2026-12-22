@@ -22,22 +22,6 @@
     "live": {
       "type": "boolean"
     },
-    "caps": {
-      "type": "object",
-      "properties": {
-        "runUsd": {
-          "type": "number"
-        },
-        "dayUsd": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "runUsd",
-        "dayUsd"
-      ],
-      "additionalProperties": false
-    },
     "killed": {
       "anyOf": [
         {
@@ -188,6 +172,17 @@
       ],
       "additionalProperties": false
     },
+    "agentRoles": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "Architect",
+          "Designer",
+          "Security"
+        ]
+      }
+    },
     "createdAt": {
       "type": "string"
     }
@@ -198,11 +193,11 @@
     "repoPath",
     "slaHours",
     "live",
-    "caps",
     "killed",
     "notLive",
     "settings",
     "defaults",
+    "agentRoles",
     "createdAt"
   ],
   "additionalProperties": false

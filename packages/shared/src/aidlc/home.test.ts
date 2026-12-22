@@ -12,7 +12,7 @@ const team: Project = {
   delegations: [],
 };
 const names = new Map([["rina", "Rina"], ["owen", "Owen"], ["dimas", "Dimas"], ["eko", "Eko"], ["ana", "Ana"]]);
-const p = (id: string, o: Partial<HomeProject> = {}): HomeProject => ({ id, spaceId: `s-${id}`, name: `Project ${id}`, project: team, killed: false, caps: { runUsd: 1, dayUsd: 10 }, ...o });
+const p = (id: string, o: Partial<HomeProject> = {}): HomeProject => ({ id, spaceId: `s-${id}`, name: `Project ${id}`, project: team, killed: false, ...o });
 const base = (n: number, t = LIGHT, at = T) => newRun({ id: n, ...t, requester: "rina", at });
 const atG1 = (n: number, at: number) => withBaseline(planReady(triaged(intakeDone(base(n, FULL, at), at), at), at, M), "a".repeat(64));
 const verified = (n: number, at: number) => withReviewSha(qaResult(ciResult(buildReady(triaged(intakeDone(base(n, LIGHT, at), at), at), at, M), true, at, 1), "PASS", at, M), "c".repeat(40));
@@ -45,25 +45,16 @@ describe("homeSummary", () => {
     expect(s.tiles.cost).toEqual({ usd: 3, lowerBound: false });
   });
 
-  it("budget: today's spend against the day caps of the projects the viewer owns or runs; hidden for others with the reason", () => {
+  it("spent today: what the projects the viewer owns or runs spent today, no cap (PRD 1.27); none for others", () => {
     // T is 15:00 in Jakarta: today began 15 hours ago. Run 1's steps were yesterday; run 2's ($1 in two steps) are today.
     const runs = [row("a", atG1(1, T - 30 * H)), row("a", verified(2, T)), row("b", verified(3, T))];
-    const mine = [p("a"), p("b", { caps: { runUsd: 1, dayUsd: 5 } })];
-    expect(homeSummary({ viewer: "owen", projects: mine, runs, names, now: T }).tiles.budget).toEqual({ shown: true, limitUsd: 15, spentTodayUsd: 2, over: false, note: "Daily caps of the projects you own or run." });
-    const own = [p("b", { caps: { runUsd: 1, dayUsd: 5 } })];
-    expect(homeSummary({ viewer: "ana", projects: own, runs, names, now: T }).tiles.budget).toEqual({ shown: true, limitUsd: 5, spentTodayUsd: 1, over: false, note: "Daily caps of the projects you own or run." });
-    expect(homeSummary({ viewer: "dimas", projects: mine, runs, names, now: T }).tiles.budget).toEqual({ shown: false, reason: "Budget is shown to the project's Owner and Admin." });
-  });
-
-  it("over a day's cap is a status for the project's Owner and Admin only; runs keep going (Alvien's ruling, 2026-12-17)", () => {
-    // Project b's cap is $0.50 and it spent $1 today; project a ($10) spent $1.
-    const runs = [row("a", verified(2, T)), row("b", verified(3, T))];
-    const projects = [p("a"), p("b", { caps: { runUsd: 1, dayUsd: 0.5 } })];
-    const owen = homeSummary({ viewer: "owen", projects, runs, names, now: T });
-    expect(owen.tiles.budget).toEqual({ shown: true, limitUsd: 10.5, spentTodayUsd: 2, over: true, note: "Today's spend is over the daily cap in a project you own or run. Runs keep going." });
-    expect(owen.projects.map((x) => [x.id, x.overDayCap])).toEqual([["a", false], ["b", true]]);
-    // An Approver sees no spend and no over-cap mark.
-    expect(homeSummary({ viewer: "dimas", projects, runs, names, now: T }).projects.map((x) => x.overDayCap)).toEqual([false, false]);
+    const mine = [p("a"), p("b")];
+    const owen = homeSummary({ viewer: "owen", projects: mine, runs, names, now: T });
+    expect(owen.runs.spentUsd).toBe(2);
+    expect(owen.tiles).not.toHaveProperty("budget");
+    expect(owen.projects.every((x) => !("overDayCap" in x))).toBe(true);
+    expect(homeSummary({ viewer: "ana", projects: [p("b")], runs, names, now: T }).runs.spentUsd).toBe(1);
+    expect(homeSummary({ viewer: "dimas", projects: mine, runs, names, now: T }).runs.spentUsd).toBeNull();
   });
 
   it("projects: your roles, running, waiting decisions, the last finished run; idle ones last; recorded runs count nowhere", () => {

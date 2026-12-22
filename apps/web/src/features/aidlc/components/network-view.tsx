@@ -231,7 +231,7 @@ function LinePanel({ edge, log, ended, state, wholeFrom, wait, onRetry, onClose 
 const DECIDING: readonly DeskState[] = ["waiting", "asking", "stopped"];
 
 function DeskPanel({ desk, person, network, edges, now, cost, details, wait, wholeFrom, onSeeWork, onOpenDecision, onClose }: {
-  wait: ReactNode; wholeFrom: number; desk: Desk; person: string | null; network: Network; edges: readonly Edge[]; now: string; cost: { spentUsd: number; capUsd: number };
+  wait: ReactNode; wholeFrom: number; desk: Desk; person: string | null; network: Network; edges: readonly Edge[]; now: string; cost: { spentUsd: number };
   details: Readonly<Record<string, DeskDetail>>; onSeeWork: (id: string) => void; onOpenDecision?: (id: string) => void; onClose: () => void;
 }) {
   const t = useT();
@@ -258,7 +258,7 @@ function DeskPanel({ desk, person, network, edges, now, cost, details, wait, who
       ? [t("net.panel.waiting"), t("net.panel.decides", { who: deciders.join(", ") })]
       : [t("net.panel.to"), to.join(", ") || t("net.panel.nobody")],
     ...(tries ? [[t("net.panel.tries"), t("net.panel.triesOf", { count: tries, max: by?.sentBack?.max ?? desk.count!.max })] as [string, string]] : []),
-    [t("net.panel.cost"), t("net.panel.costOf", { spent: usd(cost.spentUsd), cap: usd(cost.capUsd) })],
+    [t("net.panel.cost"), usd(cost.spentUsd)],
   ];
   const recent = (own?.recent ?? []).slice(0, 3);
   const clock = useNow();
@@ -331,7 +331,7 @@ export interface NetworkPeople { owner?: string | null; approver?: string | null
  * "Now" sentence is the page header's: neither is drawn here (rulings of 23 Dec 2026).
  */
 export function NetworkView({ network, now, cost, details = {}, people = {}, log = [], logState = "ready", wholeFrom = 0, onRetryLog, initial, onSeeWork, onOpenDecision }: {
-  network: Network; now: string; cost: { spentUsd: number; capUsd: number };
+  network: Network; now: string; cost: { spentUsd: number };
   details?: Readonly<Record<string, DeskDetail>>; people?: NetworkPeople;
   /** The run's log: what each line carried is read from it. */
   log?: readonly RunEvent[]; logState?: LogState; onRetryLog?: () => void;

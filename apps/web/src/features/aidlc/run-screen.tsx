@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { isDeployEffect, limits, steps, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
+import { isDeployEffect, limits, parkedWays, steps, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
@@ -12,7 +12,7 @@ import { AvatarStack, EmptyState, Panel, RouteTabs } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { AgentIcon, FolderIcon, NotFoundIcon, PersonIcon, RefreshIcon, TimeIcon, WarningIcon } from "@starterkit/ui/ui/icons";
+import { AgentIcon, FolderIcon, NotFoundIcon, PersonIcon, RefreshIcon, TimeIcon } from "@starterkit/ui/ui/icons";
 import { toast } from "@starterkit/ui/ui/toast";
 import { LoadingShape } from "@/components/route-skeleton";
 import { PageHeader } from "@/components/shell/page-header";
@@ -43,7 +43,7 @@ import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
 import { cn } from "@starterkit/ui/lib/cn";
 import { g2View } from "./g2-model";
-import { decisionBody, deskActor, finalApproval, g3Ready, gateOf, nextDecision, overCap, ownDecisionOff, pendingKey, personName, releasedWith, releaseSha, rolledBack, runMode, usdText, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
+import { decisionBody, deskActor, finalApproval, g3Ready, gateOf, nextDecision, ownDecisionOff, pendingKey, personName, releasedWith, releaseSha, rolledBack, runMode, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
 import { InProduction } from "./components/in-production";
 import { causeWords, RolledBack } from "./components/rolled-back";
 import { NewRequest } from "./top-bar";
@@ -161,7 +161,6 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const waits = waitingOn(run);
   const decides = waits === "Owner" || waits === "Approver" ? waits : undefined;
   const spent = run.log.reduce((n, e) => n + (e.cost ?? 0), 0);
-  const capUsd = project.data?.caps.runUsd ?? 0;
   const light = placed(run).triage?.path === "light";
   // PRD §12.13 item 2: the final approval card from the facts logged on Verified PR; none logged keeps "not available".
   const g2 = gate === "g2" ? g2View(run) : null;
@@ -261,12 +260,9 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             {/* Who may decide now, by the Requests row's rule (design: the header's avatar instead of "Waiting on"). */}
             {d.waitingFor && d.waitingFor.names.length > 0 && <AvatarStack names={d.waitingFor.names} seeds={d.waitingFor.names} size={24} max={3} />}
             {!ended && <MetaItem icon={TimeIcon} label={t("statusLine.last", { ago: agoText(t, age) })}>{ageWords(t, age)}</MetaItem>}
-            {/* PRD 0.64: past its cost cap the run goes on; the header says so in words with a warning icon, never a badge. */}
-            {overCap(spent, capUsd) && <MetaItem icon={WarningIcon} className="text-degraded-ink" iconClassName="text-degraded-ink"
-              label={t("cost.overCapText", { spent: usdText(spent), cap: usdText(capUsd) })}>{t("cost.overCap", { cap: usdText(capUsd) })}</MetaItem>}
           </MetaRow>
         )} />
-      {events && <RunKpis k={kpis(run, log, clockNow, recorded)} capUsd={capUsd} />}
+      {events && <RunKpis k={kpis(run, log, clockNow, recorded)} />}
       {/* Q5: kept data after a failed refresh says from when, with Refresh now (PRD 12.4, catalog of states). */}
       {q.error && <StaleNotice q={q} />}
       {!gate && <RoomLine rooms={roomLeft(limits(run, policy))} />}
@@ -285,7 +281,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               approval: approval && { name: (approval.person && personName(names(approval.person) ?? approval.person)) ?? null, ago: agoText(t, Math.max(0, clockNow - approval.at)), reason: approval.reason },
             } : undefined}
             preview={gate === "g2" ? run.preview ?? undefined : undefined}
-            cost={gate === "g2" && capUsd ? { usd: spent, capUsd } : undefined}
+            cost={gate === "g2" ? { usd: spent } : undefined}
             change={gate === "g2" ? {
               // From the logged facts: the files with their line counts; a run without them says so, never a made-up count.
               text: g2?.files ? (
@@ -312,7 +308,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
                 ))}
               </ul>
             ) : undefined}
-            happened={gate === "parked" ? words.failure?.card.what : undefined} full={!light}
+            happened={gate === "parked" ? words.failure?.card.what : undefined} ways={gate === "parked" ? parkedWays(run) : undefined}
             pendingMerge={gate === "parked" && run.applying?.kind === "merge"}
             recommendation={gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: g2?.checks ?? null, policy }) : null}
             readOnly={readOnly} blocked={blocked?.text ?? null} choiceBlocked={gate === "g3" ? { release: words.blocked.release?.text ?? null } : undefined}
@@ -346,7 +342,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {tab === "flow" && <Panel title={t("run.flow")} legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>
         {/* A recorded run whose log does not say where it ended: no drawing may claim a step. */}
         {!placeKnown(run, recorded) ? <EmptyState icon={NotFoundIcon} title={t("run.placeUnknown")} description={t("run.placeUnknown.why")} /> : <RunFlow title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
-          steps={steps(stood(run, recorded))} limits={limits(run, policy)} network={network} details={recent} people={people} log={log} logState={logState} wholeFrom={eventsQ.wholeFrom} onRetryLog={eventsQ.refetch} cost={{ spentUsd: spent, capUsd }}
+          steps={steps(stood(run, recorded))} limits={limits(run, policy)} network={network} details={recent} people={people} log={log} logState={logState} wholeFrom={eventsQ.wholeFrom} onRetryLog={eventsQ.refetch} cost={{ spentUsd: spent }}
           applying={run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null} heading={false}
           builderLabel={builderFields(run).map((f) => t(`plan.field.${f}`)).join(" · ") || null} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
           stepper={events ? <div className="grid gap-3">

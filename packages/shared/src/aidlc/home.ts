@@ -1,6 +1,6 @@
 import { blockReason, runCost, waitingOn, type Decision, type RunState, type Stage } from "./run";
 import { decidesOwn, maySendRequest, rolesAt, viewerFor, type Project, type ProjectRole } from "./members";
-import { cents, dayLimitUsd, dayStatus, jakartaDayStart, spentSince, type Caps } from "./caps";
+import { cents, jakartaDayStart, spentSince } from "./caps";
 import { hourly, runsBlock, typicalWait, type HomeRange, type Hourly, type RunsBlock } from "./home-runs";
 
 /**
@@ -8,7 +8,7 @@ import { hourly, runsBlock, typicalWait, type HomeRange, type Hourly, type RunsB
  * one row per project. Pure: the API loads the rows (the viewer's spaces only) and the names; numbers match the run pages.
  */
 /** `live`: real agents, not practice data; `kill`: when and by whom (a user id, null for the system) the kill switch went on. */
-export interface HomeProject { id: string; spaceId: string; name: string; project: Project; killed: boolean; caps: Caps; live?: boolean; kill?: { at: string; by: string | null; reason?: string } | null }
+export interface HomeProject { id: string; spaceId: string; name: string; project: Project; killed: boolean; live?: boolean; kill?: { at: string; by: string | null; reason?: string } | null }
 export interface HomeRun { id: string; projectId: string; source: "simulation" | "live" | "recorded"; updatedAt: number; run: RunState }
 export interface HomeCard {
   runId: string; projectId: string; projectName: string; spaceId: string; number: number; title: string;
@@ -16,7 +16,6 @@ export interface HomeCard {
   /** Home v4: the viewer sent this request ("Plan approval · your request"). */
   yours: boolean;
 }
-export type BudgetTile = { shown: true; limitUsd: number; spentTodayUsd: number; over: boolean; note: string } | { shown: false; reason: string };
 export interface HomeSummary {
   needsAction: { items: HomeCard[]; total: number; typicalWaitMs: number | null };
   /** Home v4 (PRD 0.83): the Runs card. */
@@ -28,9 +27,8 @@ export interface HomeSummary {
     /** Sidebar v4: runs not ended yet (the Requests count). */
     openRequests: number;
     cost: { usd: number; lowerBound: boolean };
-    budget: BudgetTile;
   };
-  projects: { id: string; spaceId: string; name: string; roles: ProjectRole[]; canRequest: boolean; decidesOwn: boolean; running: number; waiting: number; killed: boolean; live: boolean; kill: { at: string; byName: string | null; reason: string } | null; idle: boolean; overDayCap: boolean; lastFinished: { number: number; title: string; stage: Stage; at: number } | null; hourly: Hourly[]; lastActivityAt: number | null }[];
+  projects: { id: string; spaceId: string; name: string; roles: ProjectRole[]; canRequest: boolean; decidesOwn: boolean; running: number; waiting: number; killed: boolean; live: boolean; kill: { at: string; byName: string | null; reason: string } | null; idle: boolean; lastFinished: { number: number; title: string; stage: Stage; at: number } | null; hourly: Hourly[]; lastActivityAt: number | null }[];
 }
 
 const WORKING: readonly Stage[] = ["intake", "triage", "planning", "building", "ci", "qa", "staging", "releasing"];
@@ -40,9 +38,6 @@ const ENDED: readonly Stage[] = ["merged", "live", "rolledBack", "rejected", "ki
 export const GATE: Partial<Record<Stage, Decision>> = { g1: "g1", needsInput: "answer", verified: "g2", g3: "g3", parked: "parked" };
 const WEEK = 7 * 24 * 3_600_000;
 export const HOME_CARDS_MAX = 50;
-export const BUDGET_HIDDEN = "Budget is shown to the project's Owner and Admin.";
-export const BUDGET_OWNED = "Daily caps of the projects you own or run.";
-export const BUDGET_OVER = "Today's spend is over the daily cap in a project you own or run. Runs keep going.";
 
 /** The viewer as they may take this run's decision now, or null (role, the requester, a pending effect). Shared with the Decisions page (`lists.ts`). */
 /**
@@ -83,15 +78,9 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
   const busy = (r: RunState) => WORKING.includes(r.stage) || (!!r.applying && r.applying.kind !== "start" && r.stage !== "parked");
   for (const x of live) if (busy(x.run)) runningByStage[x.run.stage] = (runningByStage[x.run.stage] ?? 0) + 1;
   const recent = live.filter((x) => i.now - x.updatedAt <= WEEK);
-  // Budget: today's spend (Asia/Jakarta) against the day caps of the projects this person owns or runs.
-  const owned = i.projects.filter((p) => rolesAt(p.project, i.viewer, i.now).some((r) => r === "Owner" || r === "Admin"));
-  const ownedIds = new Set(owned.map((p) => p.id));
-  const today = spentSince(live.filter((x) => ownedIds.has(x.projectId)).map((x) => x.run), jakartaDayStart(i.now));
-  // Over a day's cap is a status, never a stop (Alvien's ruling, 2026-12-17), shown only where the spend is.
-  const over = new Set(owned.filter((p) => dayStatus(p.caps, live.filter((x) => x.projectId === p.id).map((x) => x.run), i.now).over).map((p) => p.id));
-  const budget: BudgetTile = owned.length
-    ? { shown: true, limitUsd: dayLimitUsd(owned.map((p) => p.caps)), spentTodayUsd: cents(today), over: over.size > 0, note: over.size ? BUDGET_OVER : BUDGET_OWNED }
-    : { shown: false, reason: BUDGET_HIDDEN };
+  // Today's spend (Asia/Jakarta) of the projects this person owns or runs, null for anyone else; no cap (PRD 1.27).
+  const owned = new Set(i.projects.filter((p) => rolesAt(p.project, i.viewer, i.now).some((r) => r === "Owner" || r === "Admin")).map((p) => p.id));
+  const spentToday = owned.size ? cents(spentSince(live.filter((x) => owned.has(x.projectId)).map((x) => x.run), jakartaDayStart(i.now))) : null;
   const projects = i.projects.map((p) => {
     const mine = live.filter((x) => x.projectId === p.id);
     // Recorded runs are left out before any stage is read: an unknown one keeps an internal stage (design ruling on WB 4c).
@@ -100,7 +89,7 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
     const waiting = mine.filter((x) => WAITING.includes(x.run.stage) || (x.run.stage === "parked" && waitingOn(x.run))).length;
     return {
       id: p.id, spaceId: p.spaceId, name: p.name, roles: rolesAt(p.project, i.viewer, i.now), canRequest: maySendRequest(p.project, i.viewer, i.now), decidesOwn: decidesOwn(p.project, i.viewer, i.now), running, waiting, killed: p.killed, live: p.live ?? false,
-      kill: p.killed && p.kill ? { at: p.kill.at, byName: p.kill.by ? (i.names.get(p.kill.by) ?? null) : null, reason: p.kill.reason ?? "" } : null, idle: running + waiting === 0, overDayCap: over.has(p.id),
+      kill: p.killed && p.kill ? { at: p.kill.at, byName: p.kill.by ? (i.names.get(p.kill.by) ?? null) : null, reason: p.kill.reason ?? "" } : null, idle: running + waiting === 0,
       lastFinished: finished ? { number: finished.run.id, title: finished.run.title, stage: finished.run.stage, at: finished.run.at } : null,
       hourly: hourly(mine.map((x) => x.run), i.now), lastActivityAt: mine.length ? Math.max(...mine.map((x) => x.updatedAt)) : null,
     };
@@ -110,7 +99,7 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
     needsAction: { items: cards.slice(0, HOME_CARDS_MAX).map(({ at: _at, ...c }) => c), total: cards.length, typicalWaitMs: typicalWait(live.map((x) => x.run), i.now) },
     runs: runsBlock({
       rows: live.map((x) => ({ ...x, spaceId: byId.get(x.projectId)!.spaceId })), range: i.range ?? "today", now: i.now,
-      budget: budget.shown ? { spentUsd: budget.spentTodayUsd, capUsd: budget.limitUsd } : null,
+      spentToday,
     }),
     tiles: {
       projects: { active: projects.filter((p) => !p.killed && p.running + p.waiting > 0).length, total: i.projects.length },
@@ -120,7 +109,6 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
       openRequests: live.filter((x) => !ENDED.includes(x.run.stage)).length,
       mergedThisWeek: recent.filter((x) => x.run.stage === "merged").length,
       cost: { usd: Math.round(recent.reduce((n, x) => n + runCost(x.run), 0) * 100) / 100, lowerBound: recent.some((x) => x.run.costLowerBound) },
-      budget,
     },
     projects,
   };

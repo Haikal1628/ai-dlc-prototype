@@ -17,7 +17,7 @@ const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting lab
 const FULL = { title: "Export monthly report to CSV", text: "Admins download the monthly report as CSV." };
 const team: Project = { members: [{ person: "rina", roles: ["Requester"] }, { person: "owen", roles: ["Owner"] }, { person: "ana", roles: ["Admin"] }], delegations: [] };
 const names = new Map([["rina", "Rina"], ["owen", "Owen"], ["ana", "Ana"]]);
-const p = (id: string): HomeProject => ({ id, spaceId: `s-${id}`, name: `Project ${id}`, project: team, killed: false, caps: { runUsd: 1, dayUsd: 10 } });
+const p = (id: string): HomeProject => ({ id, spaceId: `s-${id}`, name: `Project ${id}`, project: team, killed: false });
 const base = (n: number, at: number, t = LIGHT, requester = "rina") => newRun({ id: n, ...t, requester, at });
 const building = (n: number, at: number) => buildReady(triaged(intakeDone(base(n, at), at), at), at, M);
 const verified = (n: number, at: number, requester = "rina") => withReviewSha(qaResult(ciResult(buildReady(triaged(intakeDone(base(n, at, LIGHT, requester), at), at), at, M), true, at, 1), "PASS", at, M), "c".repeat(40));
@@ -85,11 +85,9 @@ describe("Home v4: the Runs card", () => {
     expect(home([row("a", building(3, T - H))]).runs.attention).toBeNull();
   });
 
-  it("spent today and the cap stay where the budget tile has them", () => {
-    const s = home([row("a", building(1, T - H))]);
-    expect(s.runs.spentUsd).toBe(s.tiles.budget.shown ? s.tiles.budget.spentTodayUsd : null);
-    expect(s.runs.capUsd).toBe(s.tiles.budget.shown ? s.tiles.budget.limitUsd : null);
-    expect(home([row("a", building(1, T - H))], { viewer: "rina" }).runs).toMatchObject({ spentUsd: null, capUsd: null });
+  it("spent today for the projects the viewer owns or runs, with no cap beside it (PRD 1.27)", () => {
+    expect(home([row("a", building(1, T - H))]).runs).not.toHaveProperty("capUsd");
+    expect(home([row("a", building(1, T - H))], { viewer: "rina" }).runs.spentUsd).toBeNull();
   });
 });
 

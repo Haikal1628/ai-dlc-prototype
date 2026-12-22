@@ -29,7 +29,7 @@ const DEFAULTS = { q: "", status: "" };
 
 /**
  * The project's Requests table (PRD 0.37, mockup halaman-project): the request with its size and why it needs extra care,
- * where it is now in one plain sentence, the six-step stepper, room used against the caps, age and who it waits on by
+ * where it is now in one plain sentence, the six-step stepper, room used (CI rounds and cost), age and who it waits on by
  * name. A finished request is quieter (grey ink), never lower than the body text's contrast.
  */
 export function projectRequestColumns(t: T): Column<AidlcRequestRowDto>[] {
