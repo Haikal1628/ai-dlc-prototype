@@ -61,3 +61,26 @@ export function projectList<P extends Listed>(projects: readonly P[], filter: Pr
 }
 export const projectCounts = (projects: readonly Listed[]): Record<ProjectFilter, number> =>
   ({ all: projects.length, working: projects.filter((x) => !x.idle).length, idle: projects.filter((x) => x.idle).length });
+
+/** A Member's two permissions (PRD 1.18), as the Members tab reads and sends them. */
+export type MemberPermissions = { canRequest: boolean; canApproveOwn: boolean };
+export type PermissionCell = ({ kind: "member" } & MemberPermissions) | { kind: "always" } | { kind: "none" } | { kind: "unknown" };
+/**
+ * What the Members tab shows for one person's two permissions (PRD 4.3, 1.18): a Member their row; a Product Owner has
+ * none (they always can); someone without an AI-DLC role nothing. A Member whose row is not in (still loading, or past the
+ * first 100 found) is unknown, never a guessed value.
+ */
+export function permissionCell(spaceRoles: readonly string[], row: MemberPermissions | undefined): PermissionCell {
+  const roles = projectRolesOf(spaceRoles);
+  if (roles.includes("Owner")) return { kind: "always" };
+  if (!roles.includes("Member")) return { kind: "none" };
+  return row ? { kind: "member", canRequest: row.canRequest, canApproveOwn: row.canApproveOwn } : { kind: "unknown" };
+}
+/** The PATCH body of the permissions dialog: only what changed; null when nothing did (the dialog just closes). */
+export function permissionsBody(before: MemberPermissions, after: MemberPermissions): Partial<MemberPermissions> | null {
+  const b: Partial<MemberPermissions> = {
+    ...(after.canRequest !== before.canRequest ? { canRequest: after.canRequest } : {}),
+    ...(after.canApproveOwn !== before.canApproveOwn ? { canApproveOwn: after.canApproveOwn } : {}),
+  };
+  return Object.keys(b).length ? b : null;
+}

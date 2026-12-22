@@ -4,6 +4,7 @@ import { dialogWords } from "./dialog-words";
 import { type FormEvent, type ReactNode, useCallback, useState } from "react";
 import type { ProjectRole } from "@starterkit/shared/aidlc/members";
 import type { Page } from "@starterkit/shared/contracts/common";
+import type { AidlcMemberPermissionsDto } from "@starterkit/shared/contracts/aidlc";
 import type { SpaceCandidateDto, SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import { type ComboOption, Combobox, ConfirmActionDialog, Field } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
@@ -11,18 +12,19 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Icon } from "@starterkit/ui/ui/icon";
 import { SpinnerIcon } from "@starterkit/ui/ui/icons";
 import { Input } from "@starterkit/ui/ui/input";
+import { Switch } from "@starterkit/ui/ui/switch";
 import { toast } from "@starterkit/ui/ui/toast";
 import { SpaceRolePicker } from "@/components/space-role-picker";
 import { api, errorText } from "@/lib/client/api";
 import { useAfterMembershipChange } from "@/lib/client/use-after-membership-change";
 import { AIDLC_KEY, spaceCandidates, spaceMemberSearch } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
-import { awayBody } from "./project-page";
-import { useAidlcAwayActions } from "./use-aidlc";
+import { awayBody, permissionsBody } from "./project-page";
+import { useAidlcAwayActions, useSetMemberPermissions } from "./use-aidlc";
 
 /**
- * The Members tab's dialogs (PRD 4.3, 4.4), loaded on first use: add a member, change their roles, remove them, and mark
- * oneself away. Membership goes through the space's member API, so the space's delegation rules decide (an AI-DLC project
+ * The Members tab's dialogs (PRD 4.3, 4.4), loaded on first use: add a member, change their roles, remove them, change a
+ * Member's two permissions, and mark oneself away. Membership goes through the space's member API, so the space's delegation rules decide (an AI-DLC project
  * Admin grants and removes AI-DLC roles only); the API's refusal stays in the dialog.
  */
 type Project = { space: string; name: string };
@@ -147,6 +149,48 @@ export function RemoveMemberDialog({ project, member, onClose, returnFocus }: { 
     <ConfirmActionDialog {...dialogWords(t)} open onOpenChange={(o) => { if (!o) onClose(); }} auditFields={false} reasons={[]} destructive impact={[]}
       title={t("members.removeTitle", { name: member.name })} description={t("members.removeText", { name: member.name })}
       actionLabel={t("members.remove")} onConfirm={remove} onCloseAutoFocus={(e) => { e.preventDefault(); returnFocus(); }} />
+  );
+}
+
+/**
+ * A Member's two permissions (PRD 4.3, 1.18), changed by a Product Owner or the app Admin: each a switch with its one-line
+ * meaning. Saving sends only what changed (nothing changed closes); the API's refusal stays in the dialog.
+ */
+export function PermissionsDialog({ project, member, current, onClose, returnFocus }: {
+  project: Project; member: SpaceMemberDto; current: AidlcMemberPermissionsDto; onClose: () => void; returnFocus: () => void;
+}) {
+  const t = useT();
+  const save = useSetMemberPermissions(project.space);
+  const [canRequest, setCanRequest] = useState(current.canRequest);
+  const [canApproveOwn, setCanApproveOwn] = useState(current.canApproveOwn);
+  const { busy, error, run } = useRun(onClose);
+  const rows = [
+    { key: "canRequest", on: canRequest, set: setCanRequest },
+    { key: "canApproveOwn", on: canApproveOwn, set: setCanApproveOwn },
+  ] as const;
+  return (
+    <FormDialog title={t("members.permsTitle", { name: member.name })} description={t("members.permsText")} busy={busy} error={error}
+      submit={t("members.savePerms")} onClose={onClose} returnFocus={returnFocus}
+      onSubmit={() => {
+        const body = permissionsBody(current, { canRequest, canApproveOwn });
+        if (!body) { onClose(); return; }
+        void run(async () => {
+          await save(member.userId, body);
+          toast(t("members.permsSaved", { name: member.name }));
+        });
+      }}>
+      <ul className="m-0 grid list-none gap-3 p-0">
+        {rows.map((r) => (
+          <li key={r.key} className="flex items-start justify-between gap-4">
+            <span className="grid gap-0.5">
+              <span className="text-body-sm font-medium text-fg">{t(`members.col.${r.key}`)}</span>
+              <span id={`aidlc-perm-${r.key}`} className="text-body-sm text-fg-2">{t(`members.${r.key}Help`)}</span>
+            </span>
+            <Switch checked={r.on} onChange={r.set} label={t(`members.col.${r.key}`)} describedBy={`aidlc-perm-${r.key}`} />
+          </li>
+        ))}
+      </ul>
+    </FormDialog>
   );
 }
 

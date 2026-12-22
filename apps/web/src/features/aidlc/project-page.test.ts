@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { STAGES } from "@starterkit/shared/aidlc/run";
-import { awayBody, BOARD, lendable, projectList, projectTab, projectView } from "./project-page";
+import { awayBody, BOARD, lendable, permissionCell, permissionsBody, projectList, projectTab, projectView } from "./project-page";
 
 describe("the project page (PRD 12.4 Project)", () => {
   it("the board's eight columns follow the pipeline, and a run still under way sits in exactly one of them", () => {
@@ -56,5 +56,24 @@ describe("the Projects list (PRD 0.37)", () => {
   it("counts each filter for its chip", async () => {
     const { projectCounts } = await import("./project-page");
     expect(projectCounts(rows)).toEqual({ all: 4, working: 3, idle: 1 });
+  });
+});
+
+describe("a Member's two permissions on the Members tab (PRD 4.3, 1.18)", () => {
+  const on = { canRequest: true, canApproveOwn: true }, off = { canRequest: false, canApproveOwn: false };
+  it("a Member reads their row; a Product Owner always can (no permissions); no AI-DLC role: nothing", () => {
+    expect(permissionCell(["aidlc_member"], off)).toEqual({ kind: "member", canRequest: false, canApproveOwn: false });
+    expect(permissionCell(["aidlc_member"], on)).toEqual({ kind: "member", canRequest: true, canApproveOwn: true });
+    expect(permissionCell(["aidlc_owner"], undefined)).toEqual({ kind: "always" });
+    expect(permissionCell(["aidlc_owner", "aidlc_member"], off)).toEqual({ kind: "always" });
+    expect(permissionCell(["checker"], undefined)).toEqual({ kind: "none" });
+  });
+  it("a Member whose row is not in yet, or not among the first 100 found, reads unknown, never a made-up value", () => {
+    expect(permissionCell(["aidlc_member"], undefined)).toEqual({ kind: "unknown" });
+  });
+  it("the PATCH body names only what changed; nothing changed is null", () => {
+    expect(permissionsBody(on, { canRequest: false, canApproveOwn: true })).toEqual({ canRequest: false });
+    expect(permissionsBody(on, off)).toEqual({ canRequest: false, canApproveOwn: false });
+    expect(permissionsBody(off, off)).toBeNull();
   });
 });

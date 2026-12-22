@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { triage } from "@starterkit/shared/aidlc/run";
-import { deciders, defaultProject, readAs, steps, titleFrom } from "./new-request-model";
+import { defaultProject, whoDecides, readAs, steps, titleFrom } from "./new-request-model";
 
 describe("New request (PRD 12.4, decision 0.25)", () => {
   it("title: the text's first sentence, without its full stop, at most 120 characters cut at a word (design ruling)", () => {
@@ -28,14 +28,26 @@ describe("New request (PRD 12.4, decision 0.25)", () => {
     expect(steps("light")).toEqual(["build", "checks", "finalCheck"]);
   });
 
-  it("who decides besides the requester (Q17): the project's other Product Owners, for the plan (full path only) and the finished work", () => {
+  it("who decides (PRD 1.09, 4.3): the requester, with the project's other Product Owners or an Admin as the backup", () => {
     const members = [
-      { userId: "me", name: "Rina", roles: ["aidlc_owner"] },
+      { userId: "me", name: "Rina", roles: ["aidlc_member"] },
       { userId: "o2", name: "Owen", roles: ["aidlc_owner"] },
       { userId: "m1", name: "Dimas", roles: ["aidlc_member"] },
     ];
-    expect(deciders(members, "me", "full")).toEqual({ plan: ["Owen"], final: ["Owen"] });
-    expect(deciders(members, "me", "light")).toEqual({ plan: [], final: ["Owen"] });
+    const base = { members, perms: [], viewer: "me", appAdmin: false };
+    expect(whoDecides({ ...base, path: "full" })).toEqual({ you: true, plan: true, owners: ["Owen"] });
+    expect(whoDecides({ ...base, path: "light" })).toEqual({ you: true, plan: false, owners: ["Owen"] });
+    // A project Admin with no Product Owner named: they decide, an Admin is the backup (never "nobody yet").
+    expect(whoDecides({ members: [], perms: [], viewer: "a1", appAdmin: true, path: "full" })).toEqual({ you: true, plan: true, owners: [] });
+  });
+  it("a Member without Can approve own requests: a Product Owner decides (PRD 1.18); the flag of someone else changes nothing", () => {
+    const members = [{ userId: "me", name: "Eko", roles: ["aidlc_member"] }, { userId: "o2", name: "Owen", roles: ["aidlc_owner"] }];
+    const off = [{ userId: "me", canApproveOwn: false }];
+    expect(whoDecides({ members, perms: off, viewer: "me", appAdmin: false, path: "full" })).toEqual({ you: false, plan: true, owners: ["Owen"] });
+    expect(whoDecides({ members, perms: [{ userId: "x", canApproveOwn: false }], viewer: "me", appAdmin: false, path: "light" })).toMatchObject({ you: true });
+    // A Product Owner or the app Admin always decides their own.
+    expect(whoDecides({ members: [{ userId: "me", name: "Eko", roles: ["aidlc_owner"] }], perms: off, viewer: "me", appAdmin: false, path: "full" })).toMatchObject({ you: true });
+    expect(whoDecides({ members, perms: off, viewer: "me", appAdmin: true, path: "full" })).toMatchObject({ you: true });
   });
 
   it("project: the one the page shows, else the top bar's, else the only one; empty on All projects with more (design ruling)", () => {

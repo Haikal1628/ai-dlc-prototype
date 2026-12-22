@@ -3,7 +3,7 @@ import dynamic from "next/dynamic";
 import { panelCount } from "./components/count";
 import { useRef, useState } from "react";
 import { projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
-import type { AidlcAwayDto } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcAwayDto, AidlcMemberPermissionsDto } from "@starterkit/shared/contracts/aidlc";
 import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import { ActionMenu, activeElement, type Column, ColumnsMenu, DataTable, EmptyState, FilterLayout, FilterSurface, focusBack, Notice, Panel, StatusChip, Toolbar, Truncate } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
@@ -21,8 +21,8 @@ import { AIDLC_MEMBERS } from "@/lib/shared/queries";
 import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
 import { notLiveWords } from "./plain-words";
-import { lendable } from "./project-page";
-import { useAidlcAway, useAidlcAwayActions } from "./use-aidlc";
+import { lendable, permissionCell } from "./project-page";
+import { useAidlcAway, useAidlcAwayActions, useAidlcMemberPermissions } from "./use-aidlc";
 import { StaleNotice } from "./components/stale-notice";
 
 /** The dialogs load on first use, outside the page's first load. */
@@ -31,11 +31,22 @@ const AddMemberDialog = dynamic(() => loadDialogs().then((m) => m.AddMemberDialo
 const ChangeRolesDialog = dynamic(() => loadDialogs().then((m) => m.ChangeRolesDialog), { ssr: false });
 const RemoveMemberDialog = dynamic(() => loadDialogs().then((m) => m.RemoveMemberDialog), { ssr: false });
 const AwayDialog = dynamic(() => loadDialogs().then((m) => m.AwayDialog), { ssr: false });
+const PermissionsDialog = dynamic(() => loadDialogs().then((m) => m.PermissionsDialog), { ssr: false });
 
 /** A date of an absence, through format.ts in the viewer's language (`t.dateTime`). */
 const when = (t: { dateTime(ms: number): string }, iso: string) => t.dateTime(Date.parse(iso));
 
-function memberColumns(t: T, awayOf: (userId: string) => AidlcAwayDto | undefined): Column<SpaceMemberDto>[] {
+/** One of a Member's two permissions as plain text (PRD 1.18); a Product Owner always can; still loading: a short shape. */
+function PermissionText({ t, m, permsOf, loading, pick }: {
+  t: T; m: SpaceMemberDto; permsOf: (userId: string) => AidlcMemberPermissionsDto | undefined; loading: boolean; pick: "canRequest" | "canApproveOwn";
+}) {
+  const cell = permissionCell(m.roles, permsOf(m.userId));
+  if (cell.kind === "always") return <span className="text-body-sm text-fg-3">{t("members.always")}</span>;
+  if (cell.kind === "member") return <span className="text-body-sm text-fg">{t(cell[pick] ? "members.yes" : "members.no")}</span>;
+  return cell.kind === "unknown" && loading ? <Skeleton className="h-4 w-10 rounded-sm" /> : null;
+}
+
+function memberColumns(t: T, awayOf: (userId: string) => AidlcAwayDto | undefined, permsOf: (userId: string) => AidlcMemberPermissionsDto | undefined, permsLoading: boolean): Column<SpaceMemberDto>[] {
   return [
     { key: "name", header: t("members.col.member"), sortable: true, mobile: "title", hideable: false, className: "min-w-48", cell: (m) => (
       <span className="grid"><Truncate title={m.name}><span className="font-medium text-fg">{m.name}</span></Truncate><span className="font-mono text-caption text-fg-3">{m.username}</span></span>
@@ -46,6 +57,8 @@ function memberColumns(t: T, awayOf: (userId: string) => AidlcAwayDto | undefine
         ? <span className="text-body-sm text-fg">{roles.map((r) => t(`projectRole.${r}`)).join(", ")}</span>
         : <span className="text-body-sm text-fg-3">{t("members.noRole")}</span>;
     } },
+    { key: "canRequest", header: t("members.col.canRequest"), mobile: "meta", cell: (m) => <PermissionText t={t} m={m} permsOf={permsOf} loading={permsLoading} pick="canRequest" /> },
+    { key: "canApproveOwn", header: t("members.col.canApproveOwn"), mobile: "meta", cell: (m) => <PermissionText t={t} m={m} permsOf={permsOf} loading={permsLoading} pick="canApproveOwn" /> },
     { key: "away", header: t("members.col.away"), mobile: "meta", cell: (m) => {
       const a = awayOf(m.userId);
       // Less text (PRD 0.57): a member who is here needs no word; only an absence is shown.
@@ -80,7 +93,14 @@ export function ProjectMembers({ space, name, can, myRoles, notLive }: {
   const [awayPage, setAwayPage] = useState(1);
   const away = useAidlcAway(space, awayPage);
   const manage = can.includes("member.manage");
-  type Open = { kind: "add" | "away" } | { kind: "roles" | "remove"; member: SpaceMemberDto };
+  // PRD 4.3 (1.18): a Product Owner and the app's Admin (aidlc.manage in the space) change a Member's two permissions.
+  const setPerms = can.includes("aidlc.manage");
+  // One read of the Members' permissions (100 a page, the same search), mapped by person. Honest limit: a project with more
+  // than 100 Members shows the permissions of the first 100 found; the others' cells stay empty, never a guessed value.
+  const perms = useAidlcMemberPermissions(space, q.state.q);
+  const permsLoading = useDelayedFlag(!perms.data && !perms.error);
+  const permsOf = (userId: string) => perms.data?.items.find((x) => x.userId === userId);
+  type Open = { kind: "add" | "away" } | { kind: "roles" | "remove"; member: SpaceMemberDto } | { kind: "perms"; member: SpaceMemberDto; current: AidlcMemberPermissionsDto };
   const [dialog, setDialog] = useState<Open | null>(null);
   const origin = useRef<HTMLElement | null>(null);
   const open = (d: Open) => {
@@ -91,7 +111,7 @@ export function ProjectMembers({ space, name, can, myRoles, notLive }: {
   const project = { space, name };
   const periods = away.data?.items ?? [];
   const awayOf = (userId: string) => periods.find((a) => a.userId === userId && !a.endedEarlyAt && Date.parse(a.start) <= Date.now());
-  const columns = memberColumns(t, awayOf);
+  const columns = memberColumns(t, awayOf, permsOf, permsLoading);
   const legend = [{ health: statusTone("active"), label: t("members.active"), description: t("members.activeHelp") }, { health: statusTone("inactive"), label: t("members.inactive"), description: t("members.inactiveHelp") }];
 
   return (
@@ -108,18 +128,29 @@ export function ProjectMembers({ space, name, can, myRoles, notLive }: {
                 <SavedViewsMenu /><ColumnsMenu columns={columns} hidden={q.hidden} onChange={q.setHidden} />
               </>}>{null}</Toolbar>}>
               {summary}
+              {perms.error && !perms.data && (
+                <div className="flex flex-wrap items-center gap-3 px-4 py-2">
+                  <p role="alert" className="m-0 text-body-sm text-fg">{t("members.permsFailed")}</p>
+                  <Button size="sm" variant="secondary" onClick={() => void perms.refetch()}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>
+                </div>
+              )}
               <DataTable label={t("members.title")} rowHeight="identity" columns={columns} hidden={q.hidden} rows={q.rows} rowKey={(m) => m.userId} loading={q.loading}
                 sort={q.sort} onSortChange={q.onSortChange} paging={q.paging}
                 error={q.loadError ? { title: t("members.failed"), cause: errorText(q.loadError), onRetry: () => void q.query.refetch() } : null}
                 empty={q.state.q
                   ? { icon: UsersIcon, title: t("members.noMatch"), description: t("members.noMatchText") }
                   : { icon: UsersIcon, title: t("members.empty"), description: t("members.emptyText") }}
-                rowActions={manage ? (m) => (
-                  <ActionMenu label={t("members.actions", { name: m.name })} actions={[
-                    { id: "roles", label: t("members.changeRoles"), onSelect: () => open({ kind: "roles", member: m }) },
-                    { id: "remove", label: t("members.remove"), destructive: true, onSelect: () => open({ kind: "remove", member: m }) },
-                  ]} />
-                ) : undefined} />
+                rowActions={manage || setPerms ? (m) => {
+                  const cell = permissionCell(m.roles, permsOf(m.userId));
+                  const actions = [
+                    ...(setPerms && cell.kind === "member" ? [{ id: "perms", label: t("members.changePerms"), onSelect: () => open({ kind: "perms", member: m, current: { userId: m.userId, name: m.name, canRequest: cell.canRequest, canApproveOwn: cell.canApproveOwn } }) }] : []),
+                    ...(manage ? [
+                      { id: "roles", label: t("members.changeRoles"), onSelect: () => open({ kind: "roles", member: m }) },
+                      { id: "remove", label: t("members.remove"), destructive: true, onSelect: () => open({ kind: "remove", member: m }) },
+                    ] : []),
+                  ];
+                  return actions.length ? <ActionMenu label={t("members.actions", { name: m.name })} actions={actions} /> : null;
+                } : undefined} />
             </Panel>
           )}
         </FilterLayout>
@@ -128,6 +159,7 @@ export function ProjectMembers({ space, name, can, myRoles, notLive }: {
       {manage && dialog?.kind === "add" && <AddMemberDialog project={project} onClose={() => setDialog(null)} returnFocus={returnFocus} />}
       {manage && dialog?.kind === "roles" && <ChangeRolesDialog project={project} member={dialog.member} onClose={() => setDialog(null)} returnFocus={returnFocus} />}
       {manage && dialog?.kind === "remove" && <RemoveMemberDialog project={project} member={dialog.member} onClose={() => setDialog(null)} returnFocus={returnFocus} />}
+      {setPerms && dialog?.kind === "perms" && <PermissionsDialog project={project} member={dialog.member} current={dialog.current} onClose={() => setDialog(null)} returnFocus={returnFocus} />}
       {dialog?.kind === "away" && <AwayDialog project={project} me={user.id} roles={lendable(myRoles)} onClose={() => setDialog(null)} returnFocus={returnFocus} />}
     </div>
   );
