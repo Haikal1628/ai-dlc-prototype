@@ -53,6 +53,7 @@ describe("codingToolOf", () => {
     const record = (log: { model?: string }[], models: Record<string, string> = {}) => ({ run: { log, models } });
     expect(codingToolOf(record([{ model: "sonnet via Claude Code 2.1.300, Read" }, { model: "sonnet via Claude Code 2.1.348, Read,Glob" }]))).toBe("2.1.348");
     expect(codingToolOf(record([{}], { Builder: "claude-opus-5-5 via Claude Code 2.2.0, Read,Write" }))).toBe("2.2.0");
+    expect(codingToolOf(record([{ model: "sonnet via Claude Code 2.3.1" }]))).toBe("2.3.1");
     expect(codingToolOf(record([{ model: "stub" }], { Planner: "not recorded" }))).toBeNull();
     expect(codingToolOf(null)).toBeNull();
   });

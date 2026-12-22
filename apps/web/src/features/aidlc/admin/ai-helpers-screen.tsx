@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { TEAM, type TeamAgent, TRIAL_AGENTS, type TrialAgent } from "@starterkit/shared/aidlc/org-policy";
+import { modelName } from "@starterkit/shared/aidlc/model";
 import type { AdminAgentsDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { Panel } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
@@ -88,7 +89,8 @@ function Team({ d }: { d: AdminAgentsDto }) {
                     <dt className="text-fg-3">{t("admin.agents.joins")}</dt><dd className="m-0 text-fg">{t(`admin.agents.joinsWhen.${a}`)}</dd>
                     <dt className="text-fg-3">{t("admin.agents.canChange")}</dt><dd className="m-0 text-fg">{t(`admin.agents.changes.${a}`)}</dd>
                     <dt className="text-fg-3">{t("admin.agents.thinks")}</dt>
-                    <dd className="m-0 text-fg">{t("admin.agents.thinksValue", { model: d.model })}</dd>
+                    <dd className="m-0 grid text-fg">{t("admin.agents.thinksValue", { model: modelName(d.model) })}
+                      {modelName(d.model) !== d.model && <span className="font-mono text-caption text-fg-3">{d.model}</span>}</dd>
                   </dl>
                   {!on && <p id={noteId} className="m-0 text-body-sm text-fg-2">{t("admin.agents.offNote")}</p>}
                 </div>

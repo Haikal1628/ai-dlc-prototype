@@ -99,8 +99,8 @@ export async function saveAdminPolicy(ctx: Ctx, b: AdminPolicyBody): Promise<Adm
   return adminPolicy(ctx);
 }
 
-/** The AI coding tool's version from a run's log or models ("sonnet via Claude Code 2.1.348, Read,…"; TR-12). */
-const TOOL = /via Claude Code (\S+?),/;
+/** The AI coding tool's version from a run's log or models ("sonnet via Claude Code 2.1.348, Read,…", the tools optional; TR-12). */
+const TOOL = /via Claude Code (\d[\w.+-]*)/;
 export function codingToolOf(record: unknown): string | null {
   const run = (record as Partial<RunRecord> | null)?.run;
   const labels = [...(run?.log ?? []).map((e) => e.model).reverse(), ...Object.values(run?.models ?? {})];

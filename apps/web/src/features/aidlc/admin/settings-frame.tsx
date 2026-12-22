@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { Panel } from "@starterkit/ui/ds";
+import { useDelayedFlag } from "@starterkit/ui/motion";
 import { cn } from "@starterkit/ui/lib/cn";
 import { formatTime } from "@starterkit/ui/lib/format";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
+import { Skeleton } from "@starterkit/ui/ui/skeleton";
 import { RefreshIcon, StopAiIcon } from "@starterkit/ui/ui/icons";
 import { toast } from "@starterkit/ui/ui/toast";
 import { PageHeader } from "@/components/shell/page-header";
@@ -56,11 +58,22 @@ function KillCard() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const org = q.data?.orgKill;
-  if (!org) return null;
+  const skeleton = useDelayedFlag(!org && !q.error);
+  if (!org) {
+    if (q.error) return (
+      <Panel>
+        <div data-slot="kill-card" className="flex flex-wrap items-center gap-3">
+          <p role="alert" className="m-0 min-w-0 flex-1 text-body text-fg">{t("admin.kill.loadFailed")}</p>
+          <Button variant="secondary" onClick={() => void q.refetch()}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>
+        </div>
+      </Panel>
+    );
+    return <Panel><div aria-busy={skeleton || undefined} className="grid gap-2">{skeleton && <><Skeleton className="h-5 w-72" /><Skeleton className="h-4 w-96" /></>}</div></Panel>;
+  }
   const running = projects.reduce((n, p) => n + (p.running ?? 0), 0);
   async function turn(on: boolean, reason: string) {
     const r = await kill(null, { on, reason });
-    if (r.failed) throw new Error(t(on ? "side.kill.failed" : "admin.kill.onFailed", { n: projects.length, total: projects.length }));
+    if (r.failed) throw new Error(t(on ? "admin.kill.stopFailed" : "admin.kill.onFailed"));
     toast.success(t(on ? "side.kill.done" : "side.kill.on"));
   }
   return (

@@ -24,12 +24,21 @@ export async function latestOrgPolicy(tx: InTx): Promise<OrgPolicy | null> {
   return x ?? null;
 }
 
-/** The versions the given runs were created under, read in one query; a run's lookup answers null for none. */
+/**
+ * The versions the given runs were created under, read in one query; a run's lookup answers null for a run from before
+ * any version. A version a run names that is not there throws (fails closed): the run never falls back to other rules.
+ */
 export async function orgPoliciesOf(tx: InTx, policyVersions: readonly (string | undefined)[]): Promise<(policyVersion: string | undefined) => OrgPolicy | null> {
   const wanted = [...new Set(policyVersions.map(versionOf).filter((v): v is number => v !== null))];
   const rows = wanted.length ? await tx.select().from(aidlcPolicy).where(inArray(aidlcPolicy.version, wanted)) : [];
   const by = new Map(rows.map((x) => [x.version, x]));
-  return (name) => by.get(versionOf(name) ?? -1) ?? null;
+  return (name) => {
+    const v = versionOf(name);
+    if (v === null) return null;
+    const x = by.get(v);
+    if (!x) throw new Error(`aidlc_policy ${name} is missing`);
+    return x;
+  };
 }
 
 interface ProjectRules { slaHours: number; lightMaxFiles: number | null; lightMaxLines: number | null }

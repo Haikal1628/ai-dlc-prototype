@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import { AREA_LIMITS, BUILT_IN_AREAS, type ExtraArea, type OrgRule } from "@starterkit/shared/aidlc/org-policy";
 import type { AdminPolicyDto } from "@starterkit/shared/contracts/aidlc-admin";
-import { Field, Panel, useForm } from "@starterkit/ui/ds";
+import { Field, Notice, Panel, useForm } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -39,8 +39,7 @@ export function GroundRulesScreen() {
           : (
             <>
               {q.error && <StaleNotice q={q} />}
-              {/* A new key per saved version: the form starts again from what the server holds now. */}
-              <RulesForm key={q.data.version ?? 0} d={q.data} />
+              <RulesForm d={q.data} reload={async () => (await q.refetch()).data} />
             </>
           )}
     </SettingsFrame>
@@ -59,17 +58,31 @@ export function LoadFailed({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-function RulesForm({ d }: { d: AdminPolicyDto }) {
+/**
+ * The form edits the version it was read at (`d`, kept while the screen's data moves on). A newer version adopts at once
+ * while nothing is edited; with edits it waits behind a notice, so a refetch never drops them. The form stays mounted, so
+ * Save keeps its focus.
+ */
+function RulesForm({ d: latest, reload }: { d: AdminPolicyDto; reload: () => Promise<AdminPolicyDto | undefined> }) {
   const t = useT();
   const qc = useQueryClient();
-  const initial = rulesOf(d);
-  const f = useForm<RuleValues>({ initial, schema: rulesSchema(t), idPrefix: "ground-rules" });
+  const [d, setD] = useState(latest);
+  const f = useForm<RuleValues>({ initial: rulesOf(d), schema: rulesSchema(t), idPrefix: "ground-rules" });
   const [areas, setAreas] = useState<ExtraArea[]>(() => d.extraAreas.map((a) => ({ name: a.name, paths: [...a.paths] })));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ text: string; stale: boolean } | null>(null);
   const saving = useRef(false);
   const pending = changeCount(f.values, areas, d);
   const guard = useLeaveGuard(pending > 0 && !busy);
+  const newer = latest.version !== d.version ? latest : null;
+  function adopt(next: AdminPolicyDto) {
+    setD(next); f.reset(rulesOf(next)); setAreas(next.extraAreas.map((a) => ({ name: a.name, paths: [...a.paths] }))); setError(null);
+  }
+  if (newer && pending === 0 && !busy) adopt(newer);
+  async function loadLatest() {
+    const next = await reload();
+    if (next) adopt(next);
+  }
 
   const save = (e: FormEvent<HTMLFormElement>) => f.submit(async (v) => {
     if (saving.current || !pending) return;
@@ -77,10 +90,10 @@ function RulesForm({ d }: { d: AdminPolicyDto }) {
     setBusy(true);
     setError(null);
     try {
-      await api<AdminPolicyDto>("/api/aidlc/admin/policy", { method: "POST", body: JSON.stringify(policyBody(v, areas, d)) });
+      const saved = await api<AdminPolicyDto>("/api/aidlc/admin/policy", { method: "POST", body: JSON.stringify(policyBody(v, areas, d)) });
+      adopt(saved);
       toast.success(t("admin.rules.saved"));
-      // The answer's version gives the form a new key: it starts again from the saved rules.
-      await qc.invalidateQueries({ queryKey: AIDLC_KEY });
+      void qc.invalidateQueries({ queryKey: AIDLC_KEY });
     } catch (err) {
       setError({ text: err instanceof ApiError && err.status === 409 ? t("admin.settings.stale") : errorText(err), stale: err instanceof ApiError && err.status === 409 });
     } finally {
@@ -105,9 +118,17 @@ function RulesForm({ d }: { d: AdminPolicyDto }) {
       <div className="grid gap-1">
         <p className="m-0 text-body text-fg-2">{t("admin.rules.lead")}</p>
         <p className="m-0 text-body-sm text-fg-3">
-          {d.version && d.savedAt ? t("admin.rules.version", { version: d.version, name: d.savedByName ?? "", date: t.dateTime(Date.parse(d.savedAt)) }) : t("admin.rules.builtIn")}
+          {d.version && d.savedAt ? t("admin.rules.version", { version: d.version, name: d.savedByName ?? t("admin.rules.someone"), date: t.dateTime(Date.parse(d.savedAt)) }) : t("admin.rules.builtIn")}
         </p>
       </div>
+      {newer && (
+        <Notice tone="warn" live>
+          <span className="flex flex-wrap items-center gap-3">
+            {t("admin.rules.newer", { version: newer.version ?? 0, name: newer.savedByName ?? t("admin.rules.someone") })}
+            <Button type="button" size="sm" variant="secondary" onClick={() => adopt(newer)}><Icon icon={RefreshIcon} />{t("admin.settings.reload")}</Button>
+          </span>
+        </Notice>
+      )}
       <fieldset disabled={busy} className="contents">
         <div className="grid items-start gap-4 xl:grid-cols-2">
           <Panel icon={WarningIcon} title={t("admin.rules.stop")}>
@@ -142,11 +163,11 @@ function RulesForm({ d }: { d: AdminPolicyDto }) {
           {error && (
             <p role="alert" className="m-0 flex basis-full items-center gap-3 text-body-sm text-down-ink">
               {error.text}
-              {error.stale && <Button type="button" size="sm" variant="secondary" onClick={() => void qc.invalidateQueries({ queryKey: AIDLC_KEY })}><Icon icon={RefreshIcon} />{t("admin.settings.reload")}</Button>}
+              {error.stale && <Button type="button" size="sm" variant="secondary" onClick={() => void loadLatest()}><Icon icon={RefreshIcon} />{t("admin.settings.reload")}</Button>}
             </p>
           )}
           {f.submitted && Object.keys(f.shown).length > 0 && <p role="alert" className="m-0 basis-full text-body-sm text-down-ink">{t("admin.rules.fix")}</p>}
-          <Button type="button" variant="ghost" disabled={busy || !pending} onClick={() => { f.reset(initial); setAreas(d.extraAreas.map((a) => ({ name: a.name, paths: [...a.paths] }))); setError(null); }}>
+          <Button type="button" variant="ghost" disabled={busy || !pending} onClick={() => { f.reset(rulesOf(d)); setAreas(d.extraAreas.map((a) => ({ name: a.name, paths: [...a.paths] }))); setError(null); }}>
             {t("admin.rules.discard")}
           </Button>
           <Button type="submit" pending={busy} disabled={!pending}>{t("admin.rules.save")}</Button>
