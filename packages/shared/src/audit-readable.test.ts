@@ -10,6 +10,13 @@ describe("generic readable audit snapshots", () => {
     expect(view.rows).toContainEqual(expect.objectContaining({ label: "Level 2 · Name", before: "Not recorded", after: "Finance" }));
     expect(activityHighlights("workflow.save", before, after)).toContain("Approval levels: 1 → 2");
   });
+  it("the table's line names a value with nothing before it alone, never as Not recorded → (design, 23 Dec 2026)", () => {
+    const line = activityHighlights("aidlc.policy", { of: null }, { of: 1, note: "No open work left." });
+    expect(line).not.toContain("Not recorded →");
+    expect(line).toContain("Note: No open work left.");
+    // A value that was there and is gone keeps its arrow.
+    expect(activityHighlights("x.y", { note: "Old" }, {})).toContain("Note: Old → Not recorded");
+  });
   it("new modules and unknown nested fields work without a registration", () => {
     const view = readableActivityChanges("inventory.adjust", { settings: { reorderPoint: 4, suppliers: ["A"] } }, { settings: { reorderPoint: 8, suppliers: ["A", "B"] } });
     expect(view.rows).toContainEqual(expect.objectContaining({ label: "Settings · Reorder point", before: "4", after: "8" }));

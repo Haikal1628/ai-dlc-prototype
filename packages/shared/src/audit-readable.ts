@@ -51,6 +51,8 @@ function leaves(value: unknown, root: string, title: string, other?: unknown): {
   return { values, truncated };
 }
 
+const NOT_RECORDED = "Not recorded";
+
 /** Generic recursive comparison: new modules and nested fields need no bespoke component. */
 export function readableActivityChanges(action: string, before: unknown, after: unknown): ActivityChanges & { technicalRows: ActivityChangeRow[]; truncated: boolean } {
   const base = presentActivityChanges(action, before, after);
@@ -72,7 +74,7 @@ export function readableActivityChanges(action: string, before: unknown, after: 
       if (row.kind === "change" && prev?.identity === curr?.identity) continue;
       const label = (curr ?? prev)!.label;
       target.push(row.kind === "value" ? { key, label, kind: "value", value: (curr ?? prev)!.text }
-        : { key, label, kind: "change", before: prev ? `${prev.text}${curr && prev.text === curr.text && prev.identity !== curr.identity ? ` (${prev.type})` : ""}` : "Not recorded", after: curr ? `${curr.text}${prev && prev.text === curr.text && prev.identity !== curr.identity ? ` (${curr.type})` : ""}` : "Not recorded" });
+        : { key, label, kind: "change", before: prev ? `${prev.text}${curr && prev.text === curr.text && prev.identity !== curr.identity ? ` (${prev.type})` : ""}` : NOT_RECORDED, after: curr ? `${curr.text}${prev && prev.text === curr.text && prev.identity !== curr.identity ? ` (${curr.type})` : ""}` : NOT_RECORDED });
     }
   }
   return { heading: base.heading, rows, technicalRows, truncated, ...(!rows.length && !technicalRows.length ? { message: base.message ?? "No visible field changes were recorded." } : {}) };
@@ -83,7 +85,8 @@ export function activityHighlights(action: string, before: unknown, after: unkno
   const result = readableActivityChanges(action, before, after);
   const primary = [...result.rows].sort((a, b) => Number(b.key.includes("#count")) - Number(a.key.includes("#count")));
   if (!primary.length) return result.message ?? (result.technicalRows.length ? "Record details updated" : "No field changes recorded");
-  const parts = primary.slice(0, 2).map(row => row.kind === "change" ? `${row.label}: ${row.before} → ${row.after}` : `${row.label}: ${row.value}`);
+  // A field the earlier snapshot didn't hold reads as its value alone: "Not recorded →" only where a value went away.
+  const parts = primary.slice(0, 2).map(row => row.kind !== "change" ? `${row.label}: ${row.value}` : row.before === NOT_RECORDED ? `${row.label}: ${row.after}` : `${row.label}: ${row.before} → ${row.after}`);
   const preview = parts.join(" · ").replace(/\n/g, ", ");
   return `${preview.length > 180 ? `${preview.slice(0, 177)}…` : preview}${primary.length > 2 ? ` · +${primary.length - 2} more` : ""}`;
 }
