@@ -33,14 +33,14 @@ describe("badges and labels", () => {
     expect(en).toContain("Recorded run");
     expect(en).toContain('data-source="recorded"');
     expect(id).toContain("Run rekaman");
-    expect(html(h(DataSourceLabel, { source: "simulation" }))).toContain("costs are illustrative");
+    expect(html(h(DataSourceLabel, { source: "live" }))).toContain("real costs");
   });
   it("the data source label is a dot and grey text, never an outlined chip (decision 33, no badges in headers)", () => {
-    const sim = html(h(DataSourceLabel, { source: "simulation" }));
-    const cls = /data-slot="data-source"[^>]*class="([^"]*)"/.exec(sim)?.[1] ?? "";
+    const rec = html(h(DataSourceLabel, { source: "recorded" }));
+    const cls = /data-slot="data-source"[^>]*class="([^"]*)"/.exec(rec)?.[1] ?? "";
     expect(cls).not.toMatch(/\b(border|rounded-sm|px-1\.5)\b/);
     expect(cls).toContain("text-fg-2");
-    expect(sim).toMatch(/<span aria-hidden="true" class="[^"]*size-2 rounded-full bg-fg-4/);
+    expect(rec).toMatch(/<span aria-hidden="true" class="[^"]*size-2 rounded-full bg-fg-4/);
     expect(html(h(DataSourceLabel, { source: "live" }))).toMatch(/size-2 rounded-full bg-primary/);
   });
   it("the source mark tells system evidence from agent text (TR rules)", () => {

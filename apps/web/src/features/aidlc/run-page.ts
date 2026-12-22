@@ -108,8 +108,8 @@ export const workActor = (x: string | null): WorkActor | null => (WORK_ACTORS as
 
 /** An event's person as the API stores it can be a user id; the events carry no names yet, so an id is never shown. */
 /** Dollars as the page shows them: "$1.40". */
-/** The run's mode beside its title (PRD 12.4): practice data, a recorded run replayed, or real agents. */
-export const runMode = (source: string): "practice" | "recorded" | "live" => source === "recorded" ? "recorded" : source === "live" ? "live" : "practice";
+/** The run's mode beside its title (PRD 12.4): a recorded run replayed, or real agents (decision 34: no Practice mode). */
+export const runMode = (source: string): "recorded" | "live" => source === "recorded" ? "recorded" : "live";
 export const usdText = (n: number) => "$" + formatMinor(BigInt(Math.round(n * 100)), 2);
 /** PRD 0.64: a run past its cost cap goes on; the page only warns. At the cap is not over it; no cap, no warning. */
 export const overCap = (spentUsd: number, capUsd: number): boolean => capUsd > 0 && Math.round(spentUsd * 100) > Math.round(capUsd * 100);

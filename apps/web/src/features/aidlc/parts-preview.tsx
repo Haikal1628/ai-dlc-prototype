@@ -143,7 +143,7 @@ function Parts() {
       </Panel>
       <Section title="Badges and labels">
         <div className="flex flex-wrap items-center gap-3"><PathBadge path="light" /><PathBadge path="full" /><RiskBadge risk="High" /><RiskBadge risk="Medium" /><RiskBadge risk="Low" /></div>
-        <div className="flex flex-wrap items-center gap-3"><DataSourceLabel source="simulation" /><DataSourceLabel source="live" /><DataSourceLabel source="recorded" /><SourceMark kind="system" /><SourceMark kind="agent" /></div>
+        <div className="flex flex-wrap items-center gap-3"><DataSourceLabel source="live" /><DataSourceLabel source="recorded" /><SourceMark kind="system" /><SourceMark kind="agent" /></div>
         <div className="flex flex-wrap items-center gap-4"><ActorLabel actor="Builder" /><ActorLabel actor="Approver" person="Dimas Prakoso" /><ActorLabel actor="CI" /></div>
         <div className="flex flex-wrap items-center gap-4"><PersonRoleChip name="Rina Saputri" seed="rina.saputri" role="Admin" /><PersonRoleChip name="Owen Halim" seed="owen.halim" role="Owner" /><PersonRoleChip name="Dimas Prakoso" seed="dimas.prakoso" role="Approver" /></div>
       </Section>
@@ -188,8 +188,8 @@ function Parts() {
       <Section title="Home cards">
         <HomeTiles waitingForYou={2} working={3} spentTodayUsd={12.4} overDayCap />
         <div className="grid gap-3 xl:grid-cols-3">
-          <ProjectCard href="#" name="Tasks app" source="simulation" waiting={2} working={1} killed={false} overDayCap />
-          <ProjectCard href="#" name="Invoice portal" source="simulation" waiting={0} working={1} killed />
+          <ProjectCard href="#" name="Tasks app" source="live" waiting={2} working={1} killed={false} overDayCap />
+          <ProjectCard href="#" name="Invoice portal" source="live" waiting={0} working={1} killed />
           <ProjectCard href="#" name="Recorded E3 run" source="recorded" waiting={0} working={0} killed={false} />
         </div>
         <div className="grid gap-3 xl:grid-cols-2">

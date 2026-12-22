@@ -41,7 +41,7 @@ const none = () => {};
 const PARTS: [string, ReactNode][] = [
   ["status chips", (["working", "waiting", "parked", "done", "rejected"] as const).map((k) => h(RunStatusChip, { key: k, kind: k }))],
   ["badges", [h(PathBadge, { key: 1, path: "light" }), h(PathBadge, { key: 2, path: "full" }), h(RiskBadge, { key: 3, risk: "High" }), h(RiskBadge, { key: 4, risk: "Medium" }), h(RiskBadge, { key: 5, risk: "Low" })]],
-  ["source labels", (["simulation", "live", "recorded"] as const).map((s) => h(DataSourceLabel, { key: s, source: s }))],
+  ["source labels", (["live", "recorded"] as const).map((s) => h(DataSourceLabel, { key: s, source: s }))],
   ["source marks", [h(SourceMark, { key: 1, kind: "system" }), h(SourceMark, { key: 2, kind: "agent" })]],
   ["actors", [h(ActorLabel, { key: 1, actor: "Planner" }), h(ActorLabel, { key: 2, actor: "Admin", person: "Rina Saputri" }), h(PersonRoleChip, { key: 3, name: "Rina Saputri", role: "Admin" })]],
   ["status line", h(StatusLine, { text: "Menunggu.", at: 0, now: 3 * 3_600_000 })],
@@ -58,7 +58,7 @@ const PARTS: [string, ReactNode][] = [
   ["decision blocked", h(DecisionCard, { variant: "g2", role: "Tech Lead", request: "Perbaiki tanggal.", bound: "a1b2c3d", blocked: "Anda pengirim request ini.", onDecide: none })],
   ["decision pending", h(DecisionCard, { variant: "g1", role: "Product Owner", request: "Ekspor.", bound: "b".repeat(64), pending: "approve", error: "Gagal.", onDecide: none })],
   ["evidence", h(EvidenceBundle, { items: (["baseline", "ci", "tests", "diff", "qa", "safety", "cost", "comment"] as const).map((key, i) => ({ key, ok: i !== 5, text: "isi" })) })],
-  ["project card", [h(ProjectCard, { key: 1, href: "#", name: "Aplikasi tugas", source: "simulation", waiting: 2, working: 1, killed: true })]],
+  ["project card", [h(ProjectCard, { key: 1, href: "#", name: "Aplikasi tugas", source: "live", waiting: 2, working: 1, killed: true })]],
   ["needs action", (["g1", "g2", "question", "parked"] as const).map((g) => h(NeedsActionCard, { key: g, href: "#", number: 3, title: "Tanggal", project: "Aplikasi tugas", gate: g, waitedMs: 3 * 3_600_000 }))],
   ["activity", h("ul", null, h(ActivityRow, { actor: "QA", title: "Lulus", text: "", at: 0, now: 600_000, isNew: true }))],
   ["home tiles", h(HomeTiles, { waitingForYou: 2, working: 3, spentTodayUsd: 1.84 })],
