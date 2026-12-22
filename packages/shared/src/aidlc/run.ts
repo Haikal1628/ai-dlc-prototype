@@ -33,7 +33,7 @@ export const VERDICTS: readonly Verdict[] = ["PASS", "FAIL", "INCONCLUSIVE", "BL
 /** `gate`: the deterministic gate refused an agent's change (paths, locked tests, diff size, an agent commit). */
 export type ParkCause = "ciLimit" | "qaLimit" | "reworkRequestLimit" | "inconclusive" | "blocked" | "g1Timeout" | "gate" | "questionTimeout" | "g2Timeout" | "budget" | "changed" | "mergeConflict" | "stepCostLimit" | SystemStop | DeployStop;
 /** Why the worker cannot move a run on (design ruling on WB 5, no silent skips): parked for the project Admin. */
-export type SystemStop = "repoMissing" | "liveOff" | "killSwitch";
+export type SystemStop = "repoMissing" | "liveOff" | "killSwitch" | "budget";
 /**
  * A deploy step that cannot go on (kontrak G3 sections 4 and 8): the deploy is not ready (a setting or a deploy key
  * missing), the test server failed its health check, or a rollback did not finish. Like a system stop it waits on the
@@ -1038,7 +1038,8 @@ export function costOverCap<R extends RunState>(r: R, capUsd: number, at: number
   return add(r, ev("Orchestrator", "Over the cost cap", `This run cost $${cost.toFixed(2)}, over its $${capUsd.toFixed(2)} cap. It goes on; the cap only warns.`, at));
 }
 export const SYSTEM_STOPS: readonly ParkCause[] = ["repoMissing", "liveOff", "killSwitch"];
-const STOP_TITLE: Record<SystemStop, string> = { repoMissing: "Repository not found", liveOff: "Live mode not available", killSwitch: "Kill switch is on" };
+// "budget": the worker's hard cost limit per run (owner, 22 Dec 2026), checked before an agent step could pass it.
+const STOP_TITLE: Record<SystemStop, string> = { repoMissing: "Repository not found", liveOff: "Live mode not available", killSwitch: "Kill switch is on", budget: "Cost limit reached" };
 /**
  * The worker cannot move this run on (design ruling on WB 5, principle 11): the run parks with the system cause, for the
  * project Admin, from wherever it was (a gate included); resume goes back there. A parked or ended run is left as it is.
