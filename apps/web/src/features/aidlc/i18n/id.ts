@@ -1933,6 +1933,7 @@ export const id: Record<keyof typeof en, string> = {
   "admin.capped": "Berdasarkan {n} request terbaru.",
   "admin.of": "{x} dari {y}",
   "admin.minutes": "{n} mnt",
+  "admin.underMinute": "kurang dari 1 mnt",
   "admin.q.vdr": "Berapa request yang masuk ke aplikasi?",
   "admin.q.vdr.code": "VDR: request selesai yang ditambahkan ke aplikasi",
   "admin.q.vdr.caption": "Target belum ditetapkan",

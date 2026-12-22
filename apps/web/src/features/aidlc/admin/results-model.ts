@@ -14,7 +14,8 @@ export type CardView = { key: ResultCard; question: string; value: string | null
 export const stepName = (t: T, s: WaitStep): string => (s === "releaseApproval" ? t("home4.kind.g3") : t(`admin.step.${s}`));
 
 const of = (t: T, x: number, y: number) => t("admin.of", { x: formatNumber(x), y: formatNumber(y) });
-const minutes = (t: T, n: number) => t("admin.minutes", { n: formatNumber(Math.round(n)) });
+/** Whole minutes; a wait under one reads "under 1 min", never 0. */
+const minutes = (t: T, n: number) => (n < 1 ? t("admin.underMinute") : t("admin.minutes", { n: formatNumber(Math.round(n)) }));
 
 /**
  * Insights / Results (Q9, PRD "Area admin"): the five decision metrics as five questions, counts written "X of Y", never

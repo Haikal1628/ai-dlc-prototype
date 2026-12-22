@@ -1935,6 +1935,7 @@ export const en = {
   "admin.capped": "Based on the latest {n} requests.",
   "admin.of": "{x} of {y}",
   "admin.minutes": "{n} min",
+  "admin.underMinute": "under 1 min",
   "admin.q.vdr": "How many requests made it into the app?",
   "admin.q.vdr.code": "VDR: finished requests that were added to the app",
   "admin.q.vdr.caption": "Goal not set yet",
