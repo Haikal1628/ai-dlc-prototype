@@ -65,8 +65,13 @@ describe("the summary", () => {
     const t = today();
     await run({ projectId: shop, number: 1, costs: [[t + 1, 2], [t - 3 * DAY, 1.5], [t - 40 * DAY, 4]] });
     await run({ projectId: tasks, spaceId: f.otherSpaceId, number: 2, stage: "rejected", costs: [[t - DAY, 12]] });
+    const before = (await (await call("GET", URL, { token: admin })).json()) as AdminSpendingDto;
+    // A simulation, finished or rejected, moves no number: not the sums or the wasted share (the cost of each change
+    // reads sentLogs, filtered as Results, admin-results.test.ts).
     await run({ projectId: shop, number: 3, source: "simulation", costs: [[t + 1, 99]] });
+    await run({ projectId: shop, number: 4, source: "simulation", stage: "rejected", costs: [[t - DAY, 50]] });
     const d = (await (await call("GET", URL, { token: admin })).json()) as AdminSpendingDto;
+    expect(d).toEqual(before);
     expect(d).not.toHaveProperty("limitUsd");
     expect([d.todayUsd, d.periodUsd, d.previousUsd, d.wastedUsd]).toEqual([2, 15.5, 4, 12]);
     expect(d.days).toHaveLength(30);
@@ -146,7 +151,7 @@ describe("Cost per request", () => {
     expect(r.headers.get("content-type")).toContain("text/csv");
     expect(r.headers.get("content-disposition")).toContain("cost-per-request-");
     const text = await r.text();
-    expect(text).toContain("Request,Title,Project,What happened");
+    expect(text.replace(/^\uFEFF/, "").split(/\r?\n/)[0]).toBe("Request,Title,Project,What happened,Cost (USD),Cost is a lower bound,Tries,Last moved (UTC)");
     expect(text).toContain("#8,'=HYPERLINK(1),Shop admin,Added to the app,0.25,no,1,");
   });
   it("the CSV keeps every choice of the list: project, range, outcome and search; a simulation is never in it", async () => {

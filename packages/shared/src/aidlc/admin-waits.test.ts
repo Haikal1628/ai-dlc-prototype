@@ -68,6 +68,9 @@ describe("Release approval (G3, kontrak G3)", () => {
     seq = 0;
     expect(stepTimes([ev(20, "Waiting for G3"), ev(45, "G3 held"), ev(300, "G3 released"), ev(310, "Live")])).toEqual({ releaseApproval: 280 * MIN });
     seq = 0;
+    // A park while held is a pause, not the release decision; the resume goes back to waiting for it.
+    expect(stepTimes([ev(0, "Waiting for G3"), ev(10, "G3 held"), ev(40, "Run parked"), ev(100, "Run resumed"), ev(130, "G3 released")])).toEqual({ releaseApproval: 70 * MIN, paused: 60 * MIN });
+    seq = 0;
     expect(stepTimes([ev(0, "Waiting for G3"), ev(30, "Run parked"), ev(50, "Run resumed"), ev(60, "G3 released")])).toEqual({ releaseApproval: 40 * MIN, paused: 20 * MIN });
   });
 

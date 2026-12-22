@@ -139,7 +139,7 @@ describe("bar texture (design-system §6.3: every bar is striped)", () => {
   });
 });
 
-describe("BarChart thresholds (Insights / Spending's daily limit)", () => {
+describe("BarChart thresholds", () => {
   it("draws each threshold as TimeSeriesChart does, scales the axis to it and lists it in the data table", () => {
     const bar = readFileSync(path.join(import.meta.dirname, "bar-chart.tsx"), "utf8");
     const line = readFileSync(path.join(import.meta.dirname, "time-series-chart.tsx"), "utf8");

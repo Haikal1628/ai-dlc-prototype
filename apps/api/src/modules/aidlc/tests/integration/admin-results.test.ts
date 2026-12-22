@@ -98,7 +98,7 @@ describe("the numbers", () => {
     expect(wide.total.runs).toBe(4);
   });
 
-  it("only simulations: nothing counts; one project narrows the counts and the table", async () => {
+  it("a simulation never counts, a recorded run does; one project narrows the counts and the table", async () => {
     await run({ spaceId: f.otherSpaceId, projectId: tasks, number: 1, title: "Dark mode", source: "recorded", daysAgo: 1, steps: merged(0.2) });
     await run({ spaceId: f.spaceId, projectId: shop, number: 1, title: "Due dates", source: "simulation", daysAgo: 1, steps: rejected });
     const all = await json(await call("GET", URL, { token: admin }));
