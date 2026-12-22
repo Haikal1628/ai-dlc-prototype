@@ -21,15 +21,15 @@ export const decisionOutcome = (choice: string): DecisionOutcome | null => OUTCO
 export const choicesOf = (o: DecisionOutcome): string[] => Object.keys(OUTCOME_OF).filter((c) => OUTCOME_OF[c] === o);
 
 /**
- * "Decisions per week": the four kinds of the PRD and Release (G3 and a rollback, kontrak G3). A kill switch stop is in the
- * table and the counts but has no series of its own.
+ * "Decisions per week": the four kinds of the PRD, Release (G3 and a rollback, kontrak G3) and a request an Admin stopped,
+ * so the bars count every decision the cards count.
  */
-export const DECISION_SERIES = ["planApproval", "finalApproval", "question", "paused", "release"] as const;
+export const DECISION_SERIES = ["planApproval", "finalApproval", "question", "paused", "release", "stopped"] as const;
 export type DecisionSeries = (typeof DECISION_SERIES)[number];
-const SERIES_OF: Readonly<Record<AuditGate, DecisionSeries | null>> = {
-  g1: "planApproval", g2: "finalApproval", g3: "release", rollback: "release", answer: "question", parked: "paused", kill: null,
+const SERIES_OF: Readonly<Record<AuditGate, DecisionSeries>> = {
+  g1: "planApproval", g2: "finalApproval", g3: "release", rollback: "release", answer: "question", parked: "paused", kill: "stopped",
 };
-export const seriesOf = (gate: AuditGate): DecisionSeries | null => SERIES_OF[gate];
+export const seriesOf = (gate: AuditGate): DecisionSeries => SERIES_OF[gate];
 
 /** The AI suggestion column, from `followed_recommendation` (PRD 12.13): null when none was shown. */
 export const SUGGESTIONS = ["followed", "wentAgainst", "none"] as const;

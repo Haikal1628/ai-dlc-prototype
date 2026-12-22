@@ -45,7 +45,7 @@ function Body({ d, runHref }: { d: AdminDecisionDetailDto; runHref: (id: string)
         <DialogTitle data-slot="decision-heading" tabIndex={-1} className="text-title-2 text-fg outline-none">
           {decisionSentence(t, d)}
         </DialogTitle>
-        <DialogDescription className="text-body-sm text-fg-2">{d.title} · {d.projectName} · {whoLine(t, d)}</DialogDescription>
+        <DialogDescription className="text-body-sm text-fg-2">{[d.title, d.projectName, whoLine(t, d)].filter(Boolean).join(" · ")}</DialogDescription>
       </div>
       <Section label={t("admin.audit.panel.reason")}>
         <div className="rounded-lg bg-tray px-4 py-3">

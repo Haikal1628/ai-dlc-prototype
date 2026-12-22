@@ -81,7 +81,7 @@ export const NAV: readonly NavItem[] = [
     { href: "/integrations", label: "Connectors" }, { href: "/integrations/calls", label: "Call log" },
   ] },
   { href: "/audit/activity", label: "Activity log", icon: "activity", shortcut: "G A", group: "audit", perm: "audit.view" },
-  { href: "/audit/auth", label: "Sign-in log", icon: "signin", shortcut: "G S", group: "audit", perm: "audit.view", starter: true },
+  { href: "/audit/auth", label: "Sign-in log", icon: "signin", shortcut: "G S", group: "audit", perm: "audit.view" },
   { href: "/ds", label: "Design system", icon: "ds", shortcut: "", group: "personal", perm: null, showcase: true, starter: true, children: [
     { href: "/ds", label: "Overview" }, { href: "/ds/foundations", label: "Foundations" }, { href: "/ds/components", label: "Components" },
     { href: "/ds/forms", label: "Forms" }, { href: "/ds/feedback", label: "Feedback" }, { href: "/ds/data", label: "Data display" },
@@ -140,9 +140,15 @@ const adminMenus = (items: NavItem[]): NavItem[] => {
 };
 /** The names those pages go by while the starter modules are hidden: in the sidebar, the page search and the breadcrumb. */
 const ADMIN_LABEL: Readonly<Record<string, string>> = { "/audit/activity": "Audit", "/users": "People and access" };
+/** The menus App activity's Sign-ins segment (/audit/auth, Q38) keeps current: it has no menu of its own here. */
+const SIGN_INS_LIT = new Set(["/aidlc/admin/audit", "/audit/activity"]);
+/** The two logs App activity shows as one Audit page (Q38). */
+const APP_ACTIVITY = new Set(["/audit/activity", "/audit/auth"]);
 /** An app Admin has Run decisions as Audit (Q11), so the activity log keeps its own name for them: one "Audit" in the page search. */
-const adminNamed = (n: NavItem, perms: ReadonlySet<NavPerm>): NavItem =>
-  (ADMIN_LABEL[n.href] && !(n.href === "/audit/activity" && perms.has(APP_ADMIN_PAGE)) ? { ...n, label: ADMIN_LABEL[n.href]! } : n);
+const adminNamed = (n: NavItem, perms: ReadonlySet<NavPerm>): NavItem => {
+  const lit = SIGN_INS_LIT.has(n.href) ? { ...n, litOn: [...n.litOn ?? [], "/audit/auth"] } : n;
+  return ADMIN_LABEL[n.href] && !(n.href === "/audit/activity" && perms.has(APP_ADMIN_PAGE)) ? { ...lit, label: ADMIN_LABEL[n.href]! } : lit;
+};
 
 /**
  * The AI-DLC pages speak the viewer's AI-DLC language (decision 18): on /aidlc, the WORK group's heading and items, and
@@ -251,7 +257,10 @@ const navItemOf = (p: string) => [...NAV].sort((a, b) => b.href.length - a.href.
 export function crumbs(pathname: string, perms: ReadonlySet<NavPerm>, showcase: boolean, starter = true): Crumb[] {
   if (clean(pathname) === "/spaces") return []; // the no-space screen: "Members" would name a page the caller can't open
   const top = navItemOf(clean(pathname));
-  return top && !(top.showcase && !showcase) && !(top.starter && !starter) && (top.perm === null || perms.has(top.perm)) ? [{ label: (starter ? top : adminNamed(top, perms)).label, href: top.href, icon: top.icon }] : [];
+  if (!top || (top.showcase && !showcase) || (top.starter && !starter) || (top.perm !== null && !perms.has(top.perm))) return [];
+  // App activity (Q38): with the starter modules hidden both logs are one page, Audit, whoever opens it.
+  const label = starter ? top.label : APP_ACTIVITY.has(top.href) ? "Audit" : adminNamed(top, perms).label;
+  return [{ label, href: top.href, icon: top.icon }];
 }
 
 /**

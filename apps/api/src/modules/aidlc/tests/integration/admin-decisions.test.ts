@@ -111,7 +111,7 @@ describe("the summary", () => {
     expect(d.noComment).toEqual({ without: 1, approvals: 2 });
     expect(d.against).toEqual({ against: 1, withSuggestion: 3 });
   });
-  it("stacks the weeks by kind, oldest first, the last one ending today; Release takes G3 and a rollback, the kill switch only the total", async () => {
+  it("stacks the weeks by kind, oldest first, the last one ending today; Release takes G3 and a rollback; a stopped request its own kind, so the kinds add up to the total", async () => {
     const t = today(), p = f.ids.owen;
     await run({ projectId: shop, number: 1, decisions: [
       { seq: 1, gate: "g1", choice: "approve", person: p, at: t + HOUR },
@@ -123,7 +123,7 @@ describe("the summary", () => {
     ] });
     const d = await json<AdminDecisionsDto>(SUMMARY);
     expect(d.perWeek).toHaveLength(5);
-    expect(d.perWeek.at(-1)).toEqual({ start: appDate(t - 6 * DAY), total: 4, counts: { planApproval: 1, finalApproval: 0, question: 0, paused: 0, release: 2 } });
+    expect(d.perWeek.at(-1)).toEqual({ start: appDate(t - 6 * DAY), total: 4, counts: { planApproval: 1, finalApproval: 0, question: 0, paused: 0, release: 2, stopped: 1 } });
     expect(d.perWeek.at(-2)!.counts.question).toBe(1);
     expect(d.perWeek.reduce((n, w) => n + w.total, 0)).toBe(5);
     expect((await json<AdminDecisionsDto>(`${SUMMARY}?weeks=12w`)).perWeek.reduce((n, w) => n + w.total, 0)).toBe(6);
@@ -141,6 +141,32 @@ describe("the summary", () => {
     expect(d.people.map((x) => x.id).sort()).toEqual([f.ids.ana, f.ids.owen, f.ids.rina].sort());
     expect(d.projects.map((x) => x.name)).toEqual(["Shop admin", "Tasks app"]);
   });
+  it("names who decided by what they are, never Admin for a Product Owner on the Approver seat (design, 23 Dec 2026)", async () => {
+    const t = today();
+    // The log keeps the seat: Approver for a final approval, whoever held it. Owen is a Product Owner of the space,
+    // Rina sent the request, Ana is an app Admin with no project role, Dimas a Member who is none of these now.
+    await run({ projectId: shop, number: 1, decisions: [
+      { seq: 1, gate: "g2", choice: "approve", person: f.ids.owen, role: "Approver", at: t + HOUR },
+      { seq: 2, gate: "g2", choice: "approve", person: f.ids.owen, role: "Approver", at: t + 2 * HOUR },
+      { seq: 3, gate: "g1", choice: "approve", person: f.ids.rina, role: "Owner", at: t + 3 * HOUR },
+      { seq: 4, gate: "g2", choice: "approve", person: f.ids.ana, role: "Approver", at: t + 4 * HOUR },
+      { seq: 5, gate: "kill", choice: "kill", person: f.ids.ana, role: "Admin", at: t + 5 * HOUR },
+      { seq: 6, gate: "g2", choice: "approve", person: f.ids.dimas, role: "Approver", at: t + 6 * HOUR },
+    ] });
+    // Owen is no Product Owner in the other space: there he decided as nobody the log can name.
+    await run({ projectId: tasks, spaceId: f.otherSpaceId, number: 2, decisions: [{ seq: 1, gate: "g2", choice: "approve", person: f.ids.owen, role: "Approver", at: t + 7 * HOUR }] });
+    const page = await json<AdminDecisionPage>(LIST);
+    expect(page.items.map((x) => [x.personName, x.gate, x.role])).toEqual([
+      ["Owen", "g2", ""], ["Dimas", "g2", ""], ["Ana", "kill", "Admin"], ["Ana", "g2", "Admin"], ["Rina", "g1", "Requester"], ["Owen", "g2", "Owner"], ["Owen", "g2", "Owner"],
+    ]);
+    const d = await json<AdminDecisionsDto>(SUMMARY);
+    expect(d.topDeciders.map((x) => [x.name, x.role, x.count])).toEqual([["Owen", "Owner", 3], ["Ana", "Admin", 2], ["Dimas", "", 1], ["Rina", "Requester", 1]]);
+    const one = await json<AdminDecisionDetailDto>(`${LIST}/${page.items.at(-1)!.id}`);
+    expect(one.role).toBe("Owner");
+    const csv = await (await call("GET", `${LIST}?format=csv`, { token: admin })).text();
+    expect(csv).toContain(",Owen,Owner,");
+    expect(csv).not.toContain("Approver");
+  });
 });
 
 describe("All decisions", () => {
@@ -153,7 +179,7 @@ describe("All decisions", () => {
     await run({ projectId: shop, number: 5, source: "live", decisions: [{ seq: 1, gate: "g1", choice: "change", person: f.ids.rina, role: "Member", at: t + 3 * HOUR, followed: false }] });
     const page = await json<AdminDecisionPage>(LIST);
     expect(page.items.map((x) => [x.number, x.gate, x.outcome, x.role, x.viaEscalation, x.suggestion])).toEqual([
-      [5, "g1", "sentBack", "Member", false, "wentAgainst"],
+      [5, "g1", "sentBack", "Requester", false, "wentAgainst"],
       [4, "parked", "tryAgain", "Admin", true, "none"],
       [4, "g2", "approved", "Owner", false, "followed"],
     ]);

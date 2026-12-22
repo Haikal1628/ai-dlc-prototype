@@ -18,6 +18,12 @@ describe("Insights / Results cards (Q9)", () => {
     expect(cards.map((c) => c.value)).toEqual([null, null, null, null, null]);
     expect(cards[0]?.caption).toBe("No request finished in this range");
   });
+  it("a wait under a minute reads under 1 min, never 0 min (design, 24 s on the recorded run)", () => {
+    expect(resultCards(t, { ...empty, runs: 1, waitMinutes: 0.4 })[4]?.value).toBe("under 1 min");
+    expect(resultCards(t, { ...empty, runs: 1, waitMinutes: 0 })[4]?.value).toBe("under 1 min");
+    expect(resultCards(t, { ...empty, runs: 1, waitMinutes: 1.2 })[4]?.value).toBe("1 min");
+    expect(resultCards(getT("id"), { ...empty, runs: 1, waitMinutes: 0.4 })[4]?.value).toBe("kurang dari 1 mnt");
+  });
   it("a lost step cost says the cost is a floor", () => {
     expect(resultCards(t, { ...empty, runs: 1, settled: 1, delivered: 1, cvd: 2, costLowerBound: true })[1]?.caption).toBe("At least this: a step's cost was lost");
   });

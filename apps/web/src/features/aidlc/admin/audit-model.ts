@@ -37,11 +37,14 @@ export function auditCards(t: T, d: AdminDecisionsDto): AuditCardView[] {
 }
 
 /** "Decisions per week": one series per kind, in the legend's order; a week's label is its first day. */
+/** A kind's dot in the table: the colour of its series in the chart (slot i is --chart-(i+1)). */
+export const SERIES_DOT: Readonly<Record<DecisionSeries, string>> = { planApproval: "bg-chart-1", finalApproval: "bg-chart-2", question: "bg-chart-3", paused: "bg-chart-4", release: "bg-chart-5", stopped: "bg-chart-6" };
+
 export function weekSeries(t: T, d: AdminDecisionsDto): { label: string; values: number[]; slot: number }[] {
-  return DECISION_SERIES.map((s, i) => ({ label: seriesName(t, s), values: d.perWeek.map((w) => w.counts[s]), slot: i + 1 }));
+  return DECISION_SERIES.map((s, i) => ({ label: seriesName(t, s), values: d.perWeek.map((w) => w.counts[s]), slot: i }));
 }
 
-/** The week with the most decisions in the chart's series (a kill switch stop has none), for the note under it; null when none. */
+/** The week with the most decisions in the chart's series (every kind has one), for the note under it; null when none. */
 export function busiestWeek(d: AdminDecisionsDto): { start: string; total: number } | null {
   let top: { start: string; total: number } | null = null;
   for (const w of d.perWeek) {
@@ -58,13 +61,13 @@ export const roleName = (t: T, role: string): string => ((ROLES as readonly stri
 export const whoLine = (t: T, r: Pick<AdminDecisionDto, "role" | "viaEscalation" | "slaHours">): string =>
   (r.viaEscalation ? t("admin.audit.onBehalf", { h: formatNumber(r.slaHours) }) : roleName(t, r.role));
 
-/** A decision's kind in the app's own words (Home, the Decision card); the kill switch and a rollback by their buttons. */
+/** A decision's kind in the app's own words (Home, the Decision card); a stopped request and a rollback by what they did. */
 export function gateName(t: T, g: AuditGate): string {
   return g === "kill" ? t("admin.audit.gate.kill") : g === "rollback" ? t("rollback.button") : t(`home4.kind.${g}`);
 }
 /** A chart series' name: the gate's own, Release the G3 decisions and rollbacks together. */
 export function seriesName(t: T, s: DecisionSeries): string {
-  return ({ planApproval: () => gateName(t, "g1"), finalApproval: () => gateName(t, "g2"), question: () => gateName(t, "answer"), paused: () => gateName(t, "parked"), release: () => t("admin.audit.series.release") })[s]();
+  return ({ planApproval: () => gateName(t, "g1"), finalApproval: () => gateName(t, "g2"), question: () => gateName(t, "answer"), paused: () => gateName(t, "parked"), release: () => t("admin.audit.series.release"), stopped: () => t("admin.audit.series.stopped") })[s]();
 }
 
 /**
