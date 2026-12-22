@@ -51,10 +51,12 @@ describe("useAidlcActivity", () => {
     expect(out.view?.lastSeq).toBe(250);
     expect(out.truncated).toBe(false);
   });
-  it("stops at the page cap and says the log was cut", async () => {
+  it("past the page cap it keeps the first page and the newest ones, and says the log was cut", async () => {
     pages = Object.fromEntries(Array.from({ length: ACTIVITY_MAX_PAGES + 2 }, (_, i) => [i + 1, pageOf(i + 1, (ACTIVITY_MAX_PAGES + 2) * 100)]));
     await mount();
     expect(urls).toHaveLength(ACTIVITY_MAX_PAGES);
+    expect(urls.sort()).toEqual([1, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((p) => aidlcEvents(S, R, p).url).sort());
+    expect(out.view?.lastSeq).toBe(1200);
     expect(out.truncated).toBe(true);
   });
   it("first visit: everything is new; the visit is remembered, so the next one marks only what came after", async () => {
