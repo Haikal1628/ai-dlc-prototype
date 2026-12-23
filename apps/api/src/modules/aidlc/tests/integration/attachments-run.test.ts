@@ -5,7 +5,7 @@ import { decideG1 } from "@starterkit/shared/aidlc/run";
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { AgentInput, Agents } from "@starterkit/engine/src/agents";
@@ -20,7 +20,7 @@ import { setupProjectJob } from "../../new-project";
 import { aidlcAttachments, aidlcProjects, aidlcRuns } from "../../schema";
 import { reposRoot } from "../../service";
 import { PgRunStore } from "../../store";
-import { advanceRun } from "../../worker";
+import { advanceRun, workHome } from "../../worker";
 import { aidlcFixture } from "./fixture";
 
 let f: Awaited<ReturnType<typeof aidlcFixture>>;
@@ -93,4 +93,28 @@ describe("a run with an attached file, through the worker", () => {
     expect(seen.some((x) => x.startsWith("builder") && !x.endsWith("#1: path"))).toBe(true); // a send-back
     expect(seen.some((x) => x.startsWith("planner (re-plan)"))).toBe(true);
   }, 240_000);
+
+  it("a working folder removed before every step is made again inside it, and the agents there still get the file's path", async () => {
+    const r = await runWithFile();
+    const seen: string[] = [];
+    const deps = { live: true, liveAgents: async () => watching(seen), agents: () => watching(seen) };
+    const [row] = await withSpace(at(r.spaceId), (tx) => tx.select({ projectId: aidlcRuns.projectId }).from(aidlcRuns).where(eq(aidlcRuns.id, r.runId)));
+    let removed = false;
+    for (let i = 0; i < 80 && seen.length < 2; i++) {
+      // The run's folder is taken away before every step: the engine makes it again inside each one.
+      const wd = path.join(workHome(row!.projectId), "run-1");
+      if (existsSync(path.join(wd, ".git"))) { rmSync(wd, { recursive: true, force: true }); removed = true; }
+      const rec = (await r.store.load(1))!;
+      if (rec.run.stage === "g1") {
+        const o = recordWith(rec, decideG1(rec.run, { person: f.ids.owen, role: "Owner" }, "approve", "", Date.now(), rec.run.baselineVersion ?? undefined)!);
+        await r.store.save(o.record, o.events, rec.seq);
+      }
+      const more = (await advanceRun(db, { spaceId: r.spaceId, runId: r.runId }, deps)).more;
+      if (!more && (await r.store.load(1))!.run.stage !== "g1") break;
+    }
+    expect(removed).toBe(true);
+    expect(seen[0]).toBe("planner #1: path");
+    expect(seen.filter((x) => x.endsWith("none"))).toEqual([]);
+  }, 240_000);
 });
+

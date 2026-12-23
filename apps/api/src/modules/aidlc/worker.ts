@@ -1,4 +1,4 @@
-import { existsSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { and, eq, inArray, ne, notInArray } from "drizzle-orm";
@@ -403,14 +403,13 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   // its active jobs only STOP_GRACE_MS (kernel/jobs.ts); a live step that outlasts it loses up to its last half second of
   // blocks (the run log keeps the step whole).
   const sink = activitySink({ spaceId, runId }, on);
-  // The request's attached files (F-A7), written again into the run's own working folder before every step and after
-  // it (the start step makes that folder; agents run from the next step on), so an agent's change there never stands.
+  // The request's attached files (F-A7), written again into the run's own working folder each time the engine makes it
+  // ready in a step (made again too), before anything reads it, so an agent's change there never stands. A copy that
+  // fails fails the step.
   const attached = await runAttachments(on, spaceId, runId);
-  const copyAttached = async () => {
-    const wd = path.join(workHome(project.id), `run-${run.number}`);
-    if (attached.length && existsSync(path.join(wd, ".git"))) await copyRunAttachments(wd, run.number, attached, (f) => withMergeLock(repo.path, f));
+  const copyAttached = async (n: number, wd: string) => {
+    if (n === run.number && attached.length) await copyRunAttachments(wd, n, attached, (f) => withMergeLock(repo.path, f));
   };
-  await copyAttached();
   const engine = new Engine({
     // Each run in its own working folder (PRD 1.08, pesanan B3): runs of different parts step at the same time.
     dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? noAgents)(),
@@ -421,9 +420,9 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     // Live activity (PRD 12.11): each block, censored by the engine, goes to the Terminal's store. The plan check never
     // reports activity (design ruling, 23 Dec 2026).
     onActivity: (_n, actor, line) => sink.push(actor, line),
+    onPrepared: copyAttached,
   });
   const out = await engine.step(run.number).finally(() => sink.close());
-  if (!isEnded(out.run)) await copyAttached();
   // An approved merge goes on to the project's source (F-A5): its own job, under this run's lock once this step lets go.
   await enqueuePushIfDue(spaceId, runId, out.run.log, project.setupSource);
   // Main brought settings changes into this run's sync (a take, another run): the re-check runs under them, so the final
