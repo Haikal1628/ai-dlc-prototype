@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  annotationLayout, annotationRows, barPath, barRadius, barWidth, distribution, heatGrid, hourTickLabels, markersVisible, maxIndex,
+  annotationLayout, annotationRows, barPath, barRadius, barWidth, distribution, edgeLabel, heatGrid, hourTickLabels, markersVisible, maxIndex,
   shareLabel, splitUnit, thresholdRows, tooltipPeriod,
 } from "./chart-layout";
 
@@ -43,6 +43,14 @@ describe("bars (spec §6.3)", () => {
     expect(maxIndex([0, 0])).toBe(-1);
     expect(maxIndex([])).toBe(-1);
     expect(maxIndex([Number.NaN, 2])).toBe(1);
+  });
+});
+
+describe("the direct label over a bar", () => {
+  it("is centred on the bar, and held at the chart's edge when it would run past it", () => {
+    expect(edgeLabel(300, 40, 40, 600)).toEqual({ x: 300, anchor: "middle" });
+    expect(edgeLabel(596, 40, 40, 600)).toEqual({ x: 600, anchor: "end" });
+    expect(edgeLabel(50, 40, 40, 600)).toEqual({ x: 40, anchor: "start" });
   });
 });
 
