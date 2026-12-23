@@ -63,6 +63,8 @@ function split(md: string): Omit<DocSection, "active">[] {
     s.blocks.push(b);
     s.empty = false;
   }
+  // A heading whose deeper sections are written is their title, not a section still to write.
+  for (let i = out.length - 2; i >= 0; i--) if (out[i]!.empty && out[i + 1]!.level > out[i]!.level && !out[i + 1]!.empty) out[i]!.empty = false;
   return out;
 }
 
@@ -92,6 +94,14 @@ export function workDocs(events: readonly RunEvent[], actor: Actor): WorkDoc[] {
   return [...docs.values()];
 }
 
-/** The agent's own steps, in order (the run's bookkeeping "Step started" line left out). */
-export const workSteps = (events: readonly RunEvent[], actor: Actor): string[] =>
-  events.filter((e) => e.actor === actor && e.kind === "step" && e.title !== "Step started").map((e) => e.title);
+/** The agent's own steps, in order (the run's bookkeeping "Step started" line left out); the same step in a row is one line with its count. */
+export function workSteps(events: readonly RunEvent[], actor: Actor): { title: string; n: number }[] {
+  const out: { title: string; n: number }[] = [];
+  for (const e of events) {
+    if (e.actor !== actor || e.kind !== "step" || e.title === "Step started") continue;
+    const last = out.at(-1);
+    if (last?.title === e.title) last.n++;
+    else out.push({ title: e.title, n: 1 });
+  }
+  return out;
+}
