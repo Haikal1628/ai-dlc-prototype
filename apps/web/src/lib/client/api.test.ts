@@ -65,3 +65,54 @@ describe("download", () => {
     expect(created).not.toHaveBeenCalled();
   });
 });
+
+describe("apiUpload (a request's attached file, F-A7)", () => {
+  /** A stand-in XMLHttpRequest: records what was sent and answers when told. */
+  class FakeXhr {
+    static last: FakeXhr | null = null;
+    headers: Record<string, string> = {}; method = ""; url = ""; body: unknown = null; status = 0; responseText = "";
+    upload = { onprogress: null as null | ((e: { loaded: number; total: number; lengthComputable: boolean }) => void) };
+    onload: null | (() => void) = null; onerror: null | (() => void) = null; onabort: null | (() => void) = null;
+    aborted = false; withCredentials = false;
+    constructor() { FakeXhr.last = this; }
+    open(m: string, u: string) { this.method = m; this.url = u; }
+    setRequestHeader(k: string, v: string) { this.headers[k.toLowerCase()] = v; }
+    send(b: unknown) { this.body = b; }
+    abort() { this.aborted = true; this.onabort?.(); }
+    answer(status: number, body: unknown) { this.status = status; this.responseText = JSON.stringify(body); this.onload?.(); }
+  }
+
+  it("POSTs the raw file with its encoded name and the CSRF token, reports progress, answers the JSON", async () => {
+    vi.stubGlobal("XMLHttpRequest", FakeXhr);
+    setCsrf("tok");
+    const { apiUpload } = await import("./api");
+    const seen: number[] = [];
+    const file = new File(["%PDF-"], "Spec v2.pdf", { type: "application/pdf" });
+    const p = apiUpload<{ id: string }>("/api/spaces/s/aidlc/attachments", file, { onProgress: (f) => seen.push(f) });
+    const x = FakeXhr.last!;
+    expect([x.method, x.url, x.body]).toEqual(["POST", "/api/spaces/s/aidlc/attachments", file]);
+    expect(x.headers).toMatchObject({ "x-csrf-token": "tok", "x-attachment-name": encodeURIComponent("Spec v2.pdf"), "content-type": "application/pdf" });
+    x.upload.onprogress!({ loaded: 3, total: 6, lengthComputable: true });
+    x.answer(201, { id: "a1" });
+    expect(await p).toEqual({ id: "a1" });
+    expect(seen).toEqual([0.5]);
+    setCsrf(null);
+  });
+
+  it("an error answer is an ApiError with the server's words; an abort rejects; a path outside /api/ throws first", async () => {
+    vi.stubGlobal("XMLHttpRequest", FakeXhr);
+    const { apiUpload } = await import("./api");
+    const file = new File(["x"], "a.pdf");
+    const p = apiUpload("/api/x", file);
+    FakeXhr.last!.answer(400, { error: { code: "bad_request", message: "The file is larger than 10 MB." } });
+    const e = await p.catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ApiError);
+    expect((e as ApiError).message).toBe("The file is larger than 10 MB.");
+    const ctl = new AbortController();
+    const q = apiUpload("/api/x", file, { signal: ctl.signal });
+    ctl.abort();
+    expect(FakeXhr.last!.aborted).toBe(true);
+    expect(await q.catch((x: unknown) => (x as Error).name)).toBe("AbortError");
+    expect(() => apiUpload("https://evil/api/x", file)).toThrow();
+  });
+});
