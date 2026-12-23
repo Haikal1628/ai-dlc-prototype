@@ -50,7 +50,7 @@ export function G2Facts({ preview, whatToTry, change, checks, passed, said, deta
   const t = useT();
   useEffect(() => { onShown(); }, [onShown]);
   return (
-    <dl data-slot="g2-facts" className="m-0 grid gap-3 rounded-lg bg-tray p-4">
+    <dl data-slot="g2-facts" className="m-0 grid border-t border-line [&_[data-slot=decision-row]]:items-center [&_[data-slot=decision-row]]:border-b [&_[data-slot=decision-row]]:border-line [&_[data-slot=decision-row]]:py-3 sm:[&_[data-slot=decision-row]]:grid-cols-[12.5rem_minmax(0,1fr)]">
       {/* Try it first (PRD 1.10, mockup paralel.html frame 5): the change itself is the thing judged. */}
       {preview && <TryIt preview={preview} />}
       {whatToTry && (

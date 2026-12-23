@@ -10,7 +10,7 @@ import type { ParkedWay } from "@starterkit/shared/aidlc/run";
 import type { G2Said } from "../g2-model";
 import { BlockedButton, ChunkBoundary, Disclosure, InfoTip } from "@starterkit/ui/ds";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { ArrowRightIcon, InsightIcon } from "@starterkit/ui/ui/icons";
+import { ArrowRightIcon, InsightIcon, NavHelpIcon } from "@starterkit/ui/ui/icons";
 import { useT } from "../i18n/lang";
 import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
 import { Row } from "./decision-row";
@@ -198,7 +198,10 @@ export function DecisionCard(p: DecisionCardProps) {
 
   return (
     <section data-slot="decision-card" data-variant={variant} aria-labelledby={`${id}-title`} className="grid content-start gap-4 rounded-lg border border-line bg-card p-5 shadow-xs">
-      <header className="grid gap-1">
+      {/* U7: a question from an agent carries the KPI cards' 36 px icon box. */}
+      <div className={variant === "question" ? "flex items-start gap-3.5" : "contents"}>
+      {variant === "question" && <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-md bg-tray text-fg-2"><Icon icon={NavHelpIcon} size={20} /></span>}
+      <header className="grid min-w-0 flex-1 gap-1">
         <div className="flex items-baseline justify-between gap-3">
           <p className="m-0 text-caption text-fg-3">{variant === "question" ? t("decision.eyebrowQuestion") : readOnly || !role ? t("decision.eyebrowReadOnly") : t("decision.eyebrow", { role })}</p>
           {next && (
@@ -211,8 +214,9 @@ export function DecisionCard(p: DecisionCardProps) {
         <h3 id={`${id}-title`} className="text-title-sm text-fg">{variant === "question" ? summary : variant === "g3" ? (release ? t("decision.ask.g3", { title: release.title }) : t("decision.ask.g3Plain")) : t(variant === "g2" && preview?.healthy ? "decision.ask.g2Try" : `decision.ask.${variant}`)}</h3>
         <p className="m-0 text-body-sm text-fg-3">{variant === "g3" ? t("g3.nothingYet") : request}</p>
       </header>
+      </div>
       {stuck && <p data-slot="decision-blocked" className="m-0 rounded-lg bg-tray px-4 py-3 text-body-sm font-medium text-fg">{blocked}</p>}
-      {room}
+      {!((variant === "g1" || variant === "g2") && !readOnly) && room}
 
       {variant === "g1" && plan && (
         <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
@@ -302,10 +306,13 @@ export function DecisionCard(p: DecisionCardProps) {
         ))}
       </div>
       {/* Q22 (PRD 12.4, mockup run-rapi): equal columns, each button with one line under it saying what it leads to. */}
+      {/* run-rapi: the card's foot, Room left on the left and the choices on the right, each 200 px. */}
       {(variant === "g1" || variant === "g2") && !readOnly && (
-        <div className="grid auto-cols-fr grid-flow-col gap-3">
+        <div data-slot="decision-foot" className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">{room}</div>
+        <div className="flex gap-3">
           {choices.map(([c, l]) => (
-            <div key={c} className="grid content-start justify-items-stretch gap-1.5">
+            <div key={c} className="grid w-50 content-start justify-items-stretch gap-1.5">
               <BlockedButton variant={c === "reject" ? "caution" : c === recommended ? "default" : "secondary"} aria-pressed={NEEDS_NOTE.includes(c) ? picked === c : undefined}
                 data-help={c === "approve" ? "decide-approve" : c === "reject" ? "decide-reject" : c === "change" || c === "rework" ? "decide-changes" : undefined}
                 aria-describedby={`${id}-then-${c}`} className="w-full" wrapClassName="w-full"
@@ -314,6 +321,7 @@ export function DecisionCard(p: DecisionCardProps) {
               <p id={`${id}-then-${c}`} data-consequence="" className="m-0 text-center text-caption text-fg-3">{consequence(c)}</p>
             </div>
           ))}
+        </div>
         </div>
       )}
 
