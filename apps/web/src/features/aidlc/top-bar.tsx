@@ -45,7 +45,7 @@ export function NewRequest({ fix }: { fix?: { label: string; project: string | n
   const path = usePathname();
   const { q, projects, selected } = useBar();
   const [open, setOpen] = useState(false);
-  const allowed = projects.filter((p) => p.canRequest && (!fix || p.id === fix.project));
+  const allowed = projects.filter((p) => p.canRequest && !p.archived && (!fix || p.id === fix.project));
   const page = path.match(/^\/aidlc\/projects\/([0-9a-f-]{36})/i)?.[1] ?? null;
   // PRD 4.3 (1.18): a Member without "Can send requests" in the page's project (or the fix's) gets the PRD's reason.
   const block = newRequestBlock(!!q.data && (!fix || fix.project != null), allowed.length, requestRefused(projects, fix ? fix.project : page));
