@@ -20,6 +20,12 @@ describe("engine boundaries (AGENTS.md §1)", () => {
       { f: "tools/c.ts", src: `Bun.serve({ fetch: () => new Response("") });` },
       { f: "tools/d.ts", src: `import http from "node:http";\nhttp.createServer(() => {});` },
     ];
+    // The one allowed listener is allowed only on 127.0.0.1, and only under its own name.
+    const serve = (host: string) => `Bun.serve({ hostname: ${host}, port: 1, fetch: () => new Response("") });`;
+    expect(violations([{ f: "tools/static-page-server.ts", src: serve('"127.0.0.1"') }], "tools")).toEqual([]);
+    expect(violations([{ f: "tools/static-page-server.ts", src: serve('"0.0.0.0"') }], "tools")).toHaveLength(1);
+    expect(violations([{ f: "tools/static-page-server.ts", src: serve("process.env.HOST") }], "tools")).toHaveLength(1);
+    expect(violations([{ f: "tools/other.ts", src: serve('"127.0.0.1"') }], "tools")).toHaveLength(1);
     expect(violations(bad, "tools").map((v) => v.split(":")[0])).toEqual(bad.map((b) => b.f));
     expect(violations([{ f: "tools/ok.ts", src: `import { chromium } from "playwright-core";\nimport path from "node:path";` }], "tools")).toEqual([]);
   });

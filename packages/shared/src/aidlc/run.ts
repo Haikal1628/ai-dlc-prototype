@@ -1165,6 +1165,18 @@ export function plannedFiles(text: string): string[] {
   return out;
 }
 /**
+ * The files the plan's task list changes that no area and no shared folder holds, where the Software Engineer may write at
+ * all. Read from the tasks alone: they say what will be changed, the other documents may name a file to leave alone.
+ * A file at the root has no folder to know it by, so only the ones the settings name count.
+ */
+export function looseFiles(tasks: string, cfg: { builderPaths: readonly string[]; lockedPaths: readonly string[]; sharedPaths: readonly string[]; areas: readonly Area[] }): string[] {
+  const under = (f: string, dirs: readonly string[]) => dirs.some((d) => f === d || f.startsWith(d.endsWith("/") ? d : `${d}/`));
+  const words = new Set(tasks.split(/[\s`'"(),;:\[\]]+/).map((w) => w.replace(/^\.\//, "").replace(/\.+$/, "")));
+  const root = cfg.builderPaths.filter((p) => !p.includes("/") && words.has(p));
+  const held = [...cfg.areas.flatMap((a) => a.paths), ...cfg.sharedPaths, ...cfg.lockedPaths];
+  return [...new Set([...root, ...plannedFiles(tasks)])].filter((f) => under(f, cfg.builderPaths) && !under(f, held));
+}
+/**
  * The early clash warning (kontrak-agent-0.79 section 4, pesanan B3): when the plan reaches G1, each other active run of
  * the project that plans or already changed a file this plan names. One event; nothing is blocked: the requester decides,
  * and the merge (section 2) still catches a real conflict.
@@ -1184,12 +1196,17 @@ export function clashWarning<R extends RunState>(r: R, clashes: readonly Clash[]
 /**
  * The plan now at G1 names files in other areas than the request's own (PRD 1.10, Q53). Kept on the run and said once per
  * plan; a rewritten plan that stays inside the area clears it. A run for the whole app has no other areas.
+ *
+ * `loose`: files the plan's tasks change that no area holds (package.json at the root). The gate would refuse them, so a person
+ * approved a plan that could not pass (first real web run, 23 Dec 2026): each is named like another area, by its path, and
+ * the approval covers that file alone.
  */
-export function planAlsoChanges<R extends RunState>(r: R, files: readonly string[], areas: readonly Area[], at: number): R {
+export function planAlsoChanges<R extends RunState>(r: R, files: readonly string[], areas: readonly Area[], at: number, loose: readonly string[] = []): R {
   if (!r.area || r.stage !== "g1") return r;
   const under = (f: string, dirs: readonly string[]) => dirs.some((d) => f === d || f.startsWith(d.endsWith("/") ? d : `${d}/`));
   const also = areas.filter((a) => a.id !== r.area!.id && files.some((f) => under(f, a.paths) && !under(f, r.area!.paths)))
     .map((a) => ({ id: a.id, name: a.name, paths: [...a.paths] }));
+  for (const f of loose) if (!under(f, r.area.paths)) also.push({ id: `file:${f}`, name: f, paths: [f] });
   if (!also.length) return r.alsoAreas?.length ? { ...r, alsoAreas: [] } : r;
   return add({ ...r, alsoAreas: also }, ev("Orchestrator", "Plan changes another part", `This plan also changes ${also.map((a) => a.name).join(", ")}. Once it is approved, this request works like one for the whole app: after the requests at work now.`, at));
 }
