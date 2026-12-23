@@ -10,6 +10,7 @@ import { stubAgents } from "@starterkit/engine/src/stub";
 import { call, platformAdmin } from "../../../../../test/helpers/app";
 import { boss, QUEUES } from "../../../../kernel/jobs";
 import { db } from "../../../../kernel/db";
+import { spaces } from "../../../spaces";
 import { aidlcOrg, aidlcProjects, aidlcRuns } from "../../schema";
 import { advanceRun, startSweep } from "../../worker";
 import { aidlcFixture } from "./fixture";
@@ -96,6 +97,26 @@ describe("a request while AI is stopped", () => {
     await step(b);
     expect((await last(b))?.title).toBe("Queued");
     expect(await homeQueued()).toBe(1);
+    // Review C1: b took the free turn while AI was stopped; once AI is on the sweep must still start it.
+    await stopProject(false);
+    expect(await startSweep(db)).toContain(b);
+    await step(b);
+    expect(await started(b)).toBe(true);
+  });
+
+  it("stopped after it was sent but before its first step: its step marks it Queued for the AI", async () => {
+    const { id } = await sent();
+    await stopProject();
+    await step(id as string);
+    await waiting(id as string);
+  });
+
+  it("a run in a space archived meanwhile is not started when AI comes back", async () => {
+    await stopOrg();
+    const { id } = await sent();
+    await db.update(spaces).set({ status: "archived" }).where(eq(spaces.id, f.spaceId));
+    await stopOrg(false);
+    expect(await startSweep(db)).not.toContain(id);
   });
 
   it("AI turned on again: Queued until its step runs, then running", async () => {

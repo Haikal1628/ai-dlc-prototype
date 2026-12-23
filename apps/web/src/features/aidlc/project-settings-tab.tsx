@@ -127,15 +127,18 @@ function AiTeam({ space, project }: { space: string; project: AidlcProjectDto })
         {agentSwitches(project).map(({ agent, on, orgOff }) => {
           const name = t.actor(agent), noteId = `aidlc-agent-${agent}-org`;
           return (
-            <li key={agent} data-agent={agent} className="flex items-start justify-between gap-6">
+            <li key={agent} data-agent={agent} aria-busy={busy === agent || undefined} className="flex items-start justify-between gap-6">
               <div className="grid min-w-0 gap-0.5">
                 <span className="text-body-sm font-medium text-fg">{name}</span>
                 <span className="text-body-sm text-fg-2">{t(`admin.agents.does.${agent}`)}</span>
                 {orgOff && <span id={noteId} className="text-body-sm text-fg-2">{t("settings.agentOrgOff", { name })}</span>}
               </div>
-              <Switch checked={on} label={t("settings.agentSwitch", { name })} describedBy={orgOff ? noteId : undefined}
-                disabled={orgOff || (busy !== null && busy !== agent)} className={busy === agent ? "motion-safe:animate-pulse" : undefined}
-                onChange={(next) => void turn(agent, next)} />
+              {/* Pending without relying on motion: a spinner beside the pressed switch and a status line for screen readers. */}
+              <span className="flex shrink-0 items-center gap-2">
+                {busy === agent && <><Icon icon={SpinnerIcon} className="size-4 text-fg-3 motion-safe:animate-spin" /><span role="status" className="sr-only">{t("settings.agentSaving", { name })}</span></>}
+                <Switch checked={on} label={t("settings.agentSwitch", { name })} describedBy={orgOff ? noteId : undefined}
+                  disabled={orgOff || (busy !== null && busy !== agent)} onChange={(next) => void turn(agent, next)} />
+              </span>
             </li>
           );
         })}

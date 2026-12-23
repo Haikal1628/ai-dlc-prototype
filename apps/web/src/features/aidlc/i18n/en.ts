@@ -1150,6 +1150,7 @@ export const en = {
   "settings.agentOn": "The {name} joins this project's new requests.",
   "settings.agentOff": "The {name} no longer joins this project's new requests. Requests already running keep it.",
   "settings.agentFailed": "Couldn't change the {name}. Nothing changed. Try again.",
+  "settings.agentSaving": "Saving the {name} setting.",
   "bar.allProjects": "All projects",
   "home4.runs.today": "Runs today",
   "home4.runs.7d": "Runs, last 7 days",

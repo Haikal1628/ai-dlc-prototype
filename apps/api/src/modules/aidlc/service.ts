@@ -30,7 +30,7 @@ import { users } from "../users";
 import { aidlcConfig } from "../../kernel/config";
 import { resolveRepo } from "./repos";
 import { agentsFor, areasFor, latestOrgPolicy, type OrgPolicy, orgPoliciesOf, orgVersionName, policyFor } from "./org-policy";
-import { AI_STOPPED_QUEUED, conditionalAgents, laneOf, projectAgents, queuedAtOf, queuedForAi, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, WHOLE_APP } from "./rules";
+import { AI_STOPPED_QUEUED, conditionalAgents, laneOf, projectAgents, queuedAtOf, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, WHOLE_APP } from "./rules";
 import { recordDecision } from "./decisions";
 import { delegationsOf } from "./delegations";
 import { aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
@@ -148,7 +148,7 @@ export async function setKillSwitch(ctx: Ctx, b: KillSwitchBody) {
     await recordActivity(tx, actor, { action: b.on ? "aidlc.kill" : "aidlc.kill_lift", target: target(x), after: { reason: b.reason } });
     return dto(tx, y!);
   });
-  if (!b.on) await wakeSoon();
+  if (!b.on) await wakeSoon({ projectId: out.id });
   return out;
 }
 
@@ -170,18 +170,20 @@ export async function orgKilled(tx: InTx): Promise<{ reason: string } | null> {
  * works. A run whose last step failed for good is left to `stuckSweep`. The worker runs this every minute and a switch
  * turned off runs it at once, so a crash in between loses none; waking twice sends one job (one queued per run).
  */
-export async function wakeWaiting(on: typeof db = db): Promise<string[]> {
+export async function wakeWaiting(on: typeof db = db, only?: { projectId: string }): Promise<string[]> {
   if (await on.transaction((tx) => orgKilled(tx))) return [];
-  const ids = (await on.select({ id: spaceTable.id }).from(spaceTable)).map((x) => x.id);
+  // An archived space starts nothing (its project's switch can no longer be changed either).
+  const ids = (await on.select({ id: spaceTable.id }).from(spaceTable).where(ne(spaceTable.status, "archived"))).map((x) => x.id);
   if (!ids.length) return [];
   const rows = await withSpace({ spaceIds: ids, userId: null }, (tx) => tx.select({ id: r.id, spaceId: r.spaceId, record: r.record }).from(r).innerJoin(p, eq(p.id, r.projectId))
-    .where(and(eq(r.stage, "intake"), ne(r.source, "recorded"), isNull(p.killedAt))).orderBy(r.createdAt, r.number), on);
+    .where(and(inArray(r.spaceId, ids), eq(r.stage, "intake"), ne(r.source, "recorded"), isNull(p.killedAt), only ? eq(p.id, only.projectId) : undefined)).orderBy(r.createdAt, r.number), on);
   const q = await boss();
   const woken: string[] = [];
   for (const x of rows) {
     const run = (x.record as RunRecord).run;
-    // A run Queued behind another the usual way is woken by the turn rules; one Queued because AI was stopped is woken here.
-    if (run.applying?.kind !== "start" || (queuedAtOf(run) !== null && !queuedForAi(run))) continue;
+    // Every run whose start is still pending, Queued or not (review C1: one queued the usual way may have taken a free turn
+    // while AI was stopped and wait on nobody); the turn rules decide which works, and a duplicate wake is no extra job.
+    if (run.applying?.kind !== "start") continue;
     if ((await q.findJobs(QUEUES.aidlcAdvance, { key: x.id })).at(-1)?.state === "failed") continue;
     await enqueue(QUEUES.aidlcAdvance, { spaceId: x.spaceId, runId: x.id }, { key: x.id });
     woken.push(x.id);
@@ -189,8 +191,8 @@ export async function wakeWaiting(on: typeof db = db): Promise<string[]> {
   return woken;
 }
 /** A switch turned off wakes the waiting runs now; a failure here never fails the switch (the minute's sweep catches up). */
-async function wakeSoon() {
-  await wakeWaiting().catch((e: unknown) => { log.warn({ error: e instanceof Error ? e.name : "unknown" }, "aidlc: waking the runs that waited for AI failed"); return []; });
+async function wakeSoon(only?: { projectId: string }) {
+  await wakeWaiting(db, only).catch((e: unknown) => { log.warn({ error: e instanceof Error ? e.name : "unknown" }, "aidlc: waking the runs that waited for AI failed"); return []; });
 }
 export function orgKillOf(ctx: Ctx) {
   return db.transaction((tx) => orgKillDto(tx, ctx.user.roles));

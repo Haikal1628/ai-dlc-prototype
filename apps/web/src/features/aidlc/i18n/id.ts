@@ -1148,6 +1148,7 @@ export const id: Record<keyof typeof en, string> = {
   "settings.agentOn": "{name} ikut di request baru project ini.",
   "settings.agentOff": "{name} tidak lagi ikut di request baru project ini. Request yang sudah berjalan tetap memakainya.",
   "settings.agentFailed": "{name} tidak bisa diubah. Tidak ada yang berubah. Coba lagi.",
+  "settings.agentSaving": "Menyimpan setelan {name}.",
   "bar.allProjects": "Semua project",
   "home4.runs.today": "Run hari ini",
   "home4.runs.7d": "Run, 7 hari terakhir",
