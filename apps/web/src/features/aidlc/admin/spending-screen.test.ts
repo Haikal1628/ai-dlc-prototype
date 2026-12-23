@@ -28,3 +28,12 @@ describe("Cost per request columns (Q10)", () => {
     expect(cell("most", { ...row, most: null })).toContain("Nothing spent");
   });
 });
+
+// U5 (PRD l.759): fixed columns, numbers right-aligned.
+describe("Cost per request: fixed columns (U5)", () => {
+  it("every column but the request has a fixed width; the number, cost and tries are right-aligned", () => {
+    const cols = spendColumns(t);
+    expect(cols.filter((c) => !/(?<![\w-])w-\d+\b/.test(c.className ?? "")).map((c) => c.key)).toEqual(["request"]);
+    expect(cols.filter((c) => ["number", "cost", "tries"].includes(c.key)).map((c) => c.align)).toEqual(["right", "right", "right"]);
+  });
+});

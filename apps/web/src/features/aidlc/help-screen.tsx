@@ -15,9 +15,9 @@ export function AidlcHelpScreen() {
   const t = useT();
   const { projects, selected } = useBar();
   return (
-    <div className="grid gap-section">
-      <PageHeader title={t("help.title")} />
-      <Panel className="max-w-3xl">
+    <div className="grid gap-6">
+      <PageHeader title={t("help.title")} description={t("ui.list.help.lead")} />
+      <Panel size="roomy" className="max-w-3xl">
         <HelpBody page={null} role={helpRole(projects, selected)} />
       </Panel>
     </div>

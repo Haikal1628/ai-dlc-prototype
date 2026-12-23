@@ -24,6 +24,15 @@ const NetworkCard = dynamic(() => import("./network-card").then((m) => m.Network
 
 /** Green only for a layer with data in this range; a neutral dot for nothing yet, an outline for not in the app. */
 const PROOF_DOT: Record<ProofState, string> = { recorded: "bg-healthy-mark", empty: "bg-fg-4", notRecorded: "border border-fg-4" };
+/** The By project table's columns (U5): fixed widths but for the project, the numbers right-aligned. */
+export const BY_PROJECT_HEADS = [
+  { key: "project", label: "admin.col.project", className: "" },
+  { key: "made", label: "admin.col.made", className: "w-28 text-right" },
+  { key: "cost", label: "admin.col.cost", className: "w-28 text-right" },
+  { key: "wait", label: "admin.col.wait", className: "w-32 text-right" },
+  { key: "longest", label: "admin.col.longest", className: "w-72" },
+  { key: "view", label: "admin.view", className: "w-24 text-right" },
+] as const;
 const ICON: Record<ResultCard, IconData> = { vdr: SuccessIcon, cvd: ColumnChartIcon, pass3: RefreshIcon, falsePass: WarningIcon, wait: TimeIcon };
 
 /**
@@ -38,7 +47,7 @@ export function AdminResultsScreen() {
   const gone = useGoneProject(url, q.error);
   const skeleton = useDelayedFlag(!q.data && !q.error);
   const busy = useDelayedFlag(q.isFetching && q.isPlaceholderData);
-  if (q.error && !q.data && !gone) return <InsightsFailed onRetry={() => void q.refetch()} />;
+  if (q.error && !q.data && !gone) return <InsightsFailed error={q.error} onRetry={() => void q.refetch()} />;
   const d = q.data;
   if (!d || skeleton) return <LoadingShape sections={ADMIN_RESULTS_SHAPE} shown={skeleton} />;
   const cards = resultCards(t, d.total);
@@ -46,9 +55,9 @@ export function AdminResultsScreen() {
   return (
     <InsightsFrame tab="results" url={url} data={d} busy={busy} stale={q.error && !gone ? <StaleNotice q={q} /> : null}>
       {!d.projects.length ? (
-        <Panel><EmptyState icon={ColumnChartIcon} title={t("admin.noProjects.title")} description={t("admin.noProjects.text")} /></Panel>
+        <Panel size="roomy"><EmptyState icon={ColumnChartIcon} title={t("admin.noProjects.title")} description={t("admin.noProjects.text")} /></Panel>
       ) : !d.total.runs ? (
-        <Panel><EmptyState icon={ColumnChartIcon} title={t("admin.empty.title")} description={t("admin.empty.text")} /></Panel>
+        <Panel size="roomy"><EmptyState icon={ColumnChartIcon} title={t("admin.empty.title")} description={t("admin.empty.text")} /></Panel>
       ) : (
         <>
           <StatTiles className="lg:grid-cols-5 lg:grid-flow-row">
@@ -63,25 +72,22 @@ export function AdminResultsScreen() {
               </Tooltip>
             ))}
           </StatTiles>
-          <Panel title={t("admin.byProject")} count={rows.length} flush>
+          <Panel size="roomy" title={t("admin.byProject")} count={rows.length} flush>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>{t("admin.col.project")}</TableHead>
-                  <TableHead>{t("admin.col.made")}</TableHead>
-                  <TableHead>{t("admin.col.cost")}</TableHead>
-                  <TableHead>{t("admin.col.wait")}</TableHead>
-                  <TableHead>{t("admin.col.longest")}</TableHead>
-                  <TableHead><span className="sr-only">{t("admin.view")}</span></TableHead>
+                  {BY_PROJECT_HEADS.map((c) => (
+                    <TableHead key={c.key} className={c.className || undefined}>{c.key === "view" ? <span className="sr-only">{t(c.label)}</span> : t(c.label)}</TableHead>
+                  ))}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.map((r) => (
                   <TableRow key={r.id}>
                     <TableCell><span className="grid"><span className="whitespace-nowrap text-body text-fg">{r.name}</span><span className="text-caption text-fg-3">{r.requests}</span></span></TableCell>
-                    <TableCell className="whitespace-nowrap tabular-nums">{r.made}</TableCell>
-                    <TableCell className="whitespace-nowrap tabular-nums">{r.cost}</TableCell>
-                    <TableCell className="whitespace-nowrap tabular-nums">{r.wait}</TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums">{r.made}</TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums">{r.cost}</TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums">{r.wait}</TableCell>
                     <TableCell>
                       {r.longest ? (
                         <span className="flex items-center gap-3" title={r.longest.shareText}>
@@ -104,7 +110,7 @@ export function AdminResultsScreen() {
             </Table>
           </Panel>
           <LazyMount minHeight={560}><ChunkBoundary><NetworkCard st={url.st} /></ChunkBoundary></LazyMount>
-          <Panel title={t("admin.proof.title")} description={t("admin.proof.lead")} flush>
+          <Panel size="roomy" title={t("admin.proof.title")} description={t("admin.proof.lead")} flush>
             <ul className="divide-y divide-line">
               {proofRows(t, d.livePilot).map((r) => (
                 <li key={r.key} data-slot={`proof-${r.key}`} className="grid gap-1 px-5 py-3.5 md:grid-cols-[minmax(0,16rem)_minmax(0,12rem)_minmax(0,1fr)] md:items-baseline md:gap-4">
