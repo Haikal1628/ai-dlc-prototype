@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, type ReactNode } from "react";
 import { Disclosure, Progress } from "@starterkit/ui/ds";
-import { cn } from "@starterkit/ui/lib/cn";
+import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { CheckIcon, ExternalLinkIcon, WarningIcon } from "@starterkit/ui/ui/icons";
 import type { G2Said } from "../g2-model";
@@ -11,29 +11,36 @@ import type { DecisionCheck } from "./decision-card";
 import { Row } from "./decision-row";
 import { MetaItem } from "./meta";
 
+/**
+ * Try it (PRD 1.10, design 23 Dec 2026, run #3): with a healthy test server it is the first thing on the card, a box of its
+ * own with the address and a button that opens it; an unhealthy one is the evidence's first row, saying why nothing opens.
+ */
 function TryIt({ preview }: { preview: { url: string; healthy: boolean; account?: string } }) {
   const t = useT();
   const origin = new URL(preview.url).origin + "/";
+  if (!preview.healthy) {
+    return (
+      <div data-slot="g2-try">
+        <Row label={t("g2.try")}>
+          <span className="inline-flex items-start gap-2"><Icon icon={WarningIcon} size={16} className="mt-0.5 shrink-0 text-degraded-ink" />{t("g2.tryUnhealthy")}</span>
+        </Row>
+      </div>
+    );
+  }
   return (
-    <div data-slot="g2-try">
-      <Row label={t("g2.try")}>
-        <span className="grid gap-1">
-          <span className="inline-flex items-start gap-2">
-            <Icon icon={preview.healthy ? CheckIcon : WarningIcon} size={16} className={cn("mt-0.5 shrink-0", preview.healthy ? "text-healthy-ink" : "text-degraded-ink")} />
-            <span>{t(preview.healthy ? "g2.tryHealthy" : "g2.tryUnhealthy")}{preview.healthy && preview.account && <span data-slot="g2-account" className="block text-body-sm text-fg-3">{t("g2.signInAs", { account: preview.account })}</span>}</span>
-          </span>
-          {preview.healthy && (
-            <span className="flex flex-wrap items-center gap-3">
-              <span className="font-mono text-body-sm text-fg">{origin.replace(/\/$/, "")}</span>
-              <a href={origin} target="_blank" rel="noopener noreferrer" title={t("g2.tryOpens", { url: origin })}
-                className="inline-flex w-fit items-center gap-1.5 rounded-xs font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">
-                {t("g2.tryOpen")}<Icon icon={ExternalLinkIcon} size={14} />
-              </a>
-            </span>
-          )}
-        </span>
-      </Row>
-    </div>
+    <section data-slot="g2-try" aria-label={t("g2.try")} className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-tray px-5 py-4">
+      <div className="grid min-w-0 gap-1">
+        <p className="m-0 inline-flex items-center gap-2 text-body font-semibold text-fg"><Icon icon={CheckIcon} size={16} className="text-healthy-ink" />{t("g2.try")}</p>
+        <p className="m-0 text-body-sm text-fg-2">{t("g2.tryHealthy")}</p>
+        {preview.account && <p data-slot="g2-account" className="m-0 text-body-sm text-fg-3">{t("g2.signInAs", { account: preview.account })}</p>}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="font-mono text-body-sm text-fg">{origin.replace(/\/$/, "")}</span>
+        <Button asChild variant="secondary" size="sm">
+          <a href={origin} target="_blank" rel="noopener noreferrer" title={t("g2.tryOpens", { url: origin })}>{t("g2.tryOpen")}<Icon icon={ExternalLinkIcon} size={14} /></a>
+        </Button>
+      </div>
+    </section>
   );
 }
 
@@ -50,9 +57,11 @@ export function G2Facts({ preview, whatToTry, change, checks, passed, said, deta
   const t = useT();
   useEffect(() => { onShown(); }, [onShown]);
   return (
-    <dl data-slot="g2-facts" className="m-0 grid border-t border-line [&_[data-slot=decision-row]]:items-center [&_[data-slot=decision-row]]:border-b [&_[data-slot=decision-row]]:border-line [&_[data-slot=decision-row]]:py-3 sm:[&_[data-slot=decision-row]]:grid-cols-[12.5rem_minmax(0,1fr)]">
+    <div className="grid gap-4">
+      {preview?.healthy && <TryIt preview={preview} />}
+      <dl data-slot="g2-facts" className="m-0 grid border-t border-line [&_[data-slot=decision-row]]:items-center [&_[data-slot=decision-row]]:border-b [&_[data-slot=decision-row]]:border-line [&_[data-slot=decision-row]]:py-3 sm:[&_[data-slot=decision-row]]:grid-cols-[12.5rem_minmax(0,1fr)]">
       {/* Try it first (PRD 1.10, mockup paralel.html frame 5): the change itself is the thing judged. */}
-      {preview && <TryIt preview={preview} />}
+      {preview && !preview.healthy && <TryIt preview={preview} />}
       {whatToTry && (
         <Row label={t("g2.whatToTry")}>
           <span data-slot="g2-what-to-try" className="grid gap-0.5"><span>{whatToTry}</span><span className="text-caption text-fg-3">{t("g2.whatToTryBy")}</span></span>
@@ -99,6 +108,7 @@ export function G2Facts({ preview, whatToTry, change, checks, passed, said, deta
       {cost && (
         <Row label={t("g2.cost")}>{usd(cost.usd)}</Row>
       )}
-    </dl>
+      </dl>
+    </div>
   );
 }
