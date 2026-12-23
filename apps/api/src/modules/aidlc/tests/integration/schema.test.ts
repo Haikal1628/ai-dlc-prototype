@@ -48,6 +48,12 @@ describe("aidlc tables", () => {
     expect(String((err as { cause?: Error }).cause?.message ?? err)).toMatch(/append-only/);
   });
 
+  it("a project's agents are only Architect, Designer and Security: a retired role (BusinessAnalyst) is refused", async () => {
+    const bad = await db.insert(aidlcProjects).values({ id: Bun.randomUUIDv7(), spaceId: A, name: "Retired", repoPath: "/x", agentRoles: ["BusinessAnalyst"] }).catch((e) => e);
+    expect(bad).toBeInstanceOf(Error);
+    expect(JSON.stringify((bad as { cause?: unknown }).cause ?? bad)).toContain("aidlc_projects_agent_roles");
+  });
+
   it("one AI-DLC project per space", async () => {
     const dup = await db.insert(aidlcProjects).values({ id: Bun.randomUUIDv7(), spaceId: A, name: "Second", repoPath: "/x" }).catch((e) => e);
     expect(dup).toBeInstanceOf(Error);
