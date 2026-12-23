@@ -173,3 +173,14 @@ export function cutBlock(block: string, maxBytes: number): string {
   const end = lo > 0 && /[\uD800-\uDBFF]/.test(block[lo - 1]!) ? lo - 1 : lo;
   return `${block.slice(0, end)}\n${BLOCK_SHORTENED}`;
 }
+
+/**
+ * The run stream checks the reader's session and access before it sends (stream.ts). A run frame, a resync and the first
+ * frame always check; a frame that only says live activity grew (about twice a second per working run) reuses an ok of
+ * the last ACCESS_RECHECK_MS, so many open tabs don't each query the database on every flush (review, 23 Dec 2026). Such
+ * a frame carries a run id and a number only, never content.
+ */
+export const ACCESS_RECHECK_MS = 5_000;
+export function accessCheckDue(o: { runs: number; again: boolean; okAt: number | null; now: number }): boolean {
+  return o.runs > 0 || o.again || o.okAt === null || o.now - o.okAt >= ACCESS_RECHECK_MS;
+}

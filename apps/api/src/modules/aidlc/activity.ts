@@ -1,4 +1,5 @@
-import { and, eq, inArray, lt, max } from "drizzle-orm";
+import { and, eq, inArray, lt, max, ne } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db, type Tx } from "../../kernel/db";
 import { log } from "../../kernel/log";
 import { spaces as spaceTable, withSpace } from "../spaces";
@@ -93,13 +94,22 @@ export function activitySink(at: { spaceId: string; runId: string }, on: Tx = db
   };
 }
 
-/** The janitor's share (every 5 minutes): activity older than ACTIVITY.days, at most purgeMax rows a run. Answers how many went. */
+/**
+ * The janitor's share (every 5 minutes): activity older than ACTIVITY.days goes, at most purgeMax rows a run. A run's last
+ * block keeps its number with its text emptied (review, 23 Dec 2026): a run that waits a week at a gate and goes on
+ * numbers on from there and stays past its run limit, so a reader's `after` still finds what comes next. Answers how many
+ * rows went or were emptied.
+ */
 export async function purgeActivity(on: Tx = db, now = new Date()): Promise<number> {
   const ids = (await on.select({ id: spaceTable.id }).from(spaceTable)).map((x) => x.id);
   if (!ids.length) return 0;
   const cutoff = new Date(now.getTime() - ACTIVITY.days * 86_400_000);
   return withSpace({ spaceIds: ids, userId: null }, async (tx) => {
-    const old = tx.select({ id: a.id }).from(a).where(and(inArray(a.spaceId, ids), lt(a.at, cutoff))).limit(ACTIVITY.purgeMax);
-    return (await tx.delete(a).where(inArray(a.id, old)).returning({ id: a.id })).length;
+    const b = alias(a, "later");
+    const last = tx.select({ seq: max(b.seq) }).from(b).where(eq(b.runId, a.runId));
+    const old = tx.select({ id: a.id }).from(a).where(and(inArray(a.spaceId, ids), lt(a.at, cutoff), lt(a.seq, last))).limit(ACTIVITY.purgeMax);
+    const gone = (await tx.delete(a).where(inArray(a.id, old)).returning({ id: a.id })).length;
+    const emptied = await tx.update(a).set({ block: "" }).where(and(inArray(a.spaceId, ids), lt(a.at, cutoff), ne(a.block, ""))).returning({ id: a.id });
+    return gone + emptied.length;
   }, on);
 }

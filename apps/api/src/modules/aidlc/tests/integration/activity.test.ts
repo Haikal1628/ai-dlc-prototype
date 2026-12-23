@@ -117,4 +117,31 @@ describe("live activity", () => {
     expect(await purgeActivity(db, new Date())).toBe(1);
     expect((await rows()).map((x) => x.block)).toEqual(["new"]);
   });
+
+  it("a run past a week keeps its count: the purge leaves its last block's number (emptied), so numbers and the run limit go on", async () => {
+    const s = sinkWith({ perRun: 3 });
+    for (const b of ["one", "two", "three", "four"]) s.push("Builder", b);
+    await s.close();
+    await db.update(aidlcActivity).set({ at: new Date(Date.now() - 8 * 86_400_000) }).where(eq(aidlcActivity.runId, runId));
+    await purgeActivity(db, new Date());
+    // Nothing of a week ago is shown, and its blocks are gone but for the number of the last one.
+    expect(await rows()).toEqual([{ seq: 4, actor: "Builder", block: "" }]);
+    // The run waits a week at a gate, then goes on: still past its limit, so nothing more is stored.
+    const t = sinkWith({ perRun: 3 });
+    t.push("QA", "five");
+    await t.close();
+    expect((await rows()).map((x) => x.seq)).toEqual([4]);
+  });
+
+  it("the Terminal reads one agent's blocks, newest first on its first read; an emptied block is never listed", async () => {
+    const s = sinkWith();
+    for (const [who, b] of [["Planner", "p1"], ["Builder", "b1"], ["Planner", "p2"], ["Builder", "b2"]] as const) s.push(who, b);
+    await s.close();
+    await db.update(aidlcActivity).set({ block: "" }).where(and(eq(aidlcActivity.runId, runId), eq(aidlcActivity.seq, 2)));
+    const read = async (q: string) => ((await (await call("GET", `${f.base}/runs/${runId}/activity?${q}`, { token: f.token.rina })).json()) as { items: { seq: number }[] }).items.map((x) => x.seq);
+    expect(await read("actor=Builder&sort=-seq")).toEqual([4]);
+    expect(await read("actor=Planner")).toEqual([1, 3]);
+    expect(await read("")).toEqual([1, 3, 4]);
+    expect((await call("GET", `${f.base}/runs/${runId}/activity?actor=Nobody`, { token: f.token.rina })).status).toBe(400);
+  });
 });

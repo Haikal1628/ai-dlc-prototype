@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AIDLC_SEARCH_MAX, AIDLC_SEARCH_MAX_Q, AIDLC_SEARCH_MIN_Q } from "../aidlc/search";
-import { BLOCK_CODES, STAGES } from "../aidlc/run";
+import { ACTORS, BLOCK_CODES, STAGES } from "../aidlc/run";
 import { PATHS_MAX, PATH_MAX_LENGTH, PROJECT_AGENTS, SLA_RANGE } from "../aidlc/settings";
 import { DECISION_KINDS, DECISION_TABS, REQUEST_STATUSES } from "../aidlc/lists";
 import { ListQuery, sortParam } from "./common";
@@ -338,7 +338,8 @@ export const AidlcEventListQuery = ListQuery.extend({ sort: sortParam(["seq"]) }
 export type AidlcEventListQuery = z.infer<typeof AidlcEventListQuery>;
 
 /** A run's live activity after a seq (the Terminal asks for what came since the last block it shows). */
-export const AidlcActivityListQuery = ListQuery.extend({ sort: sortParam(["seq"]), after: z.coerce.number().int().min(0).max(1_000_000).optional() });
+/** `actor`: one agent's blocks (the Terminal shows the agent it watches); `after`: only blocks numbered past it. */
+export const AidlcActivityListQuery = ListQuery.extend({ sort: sortParam(["seq"]), after: z.coerce.number().int().min(0).max(1_000_000).optional(), actor: z.enum(ACTORS).optional() });
 export type AidlcActivityListQuery = z.infer<typeof AidlcActivityListQuery>;
 /** One block of what an agent did while a step ran (censored in the engine, cut to 4 KB). */
 export const AidlcActivityDto = z.object({ seq: z.int(), at: z.string(), actor: z.string(), block: z.string() });

@@ -378,10 +378,12 @@ export const ADMIN_KILL_HISTORY: TableDef<{ q: string }> = {
 export const aidlcAdminDecision = (id: string) => ({ key: [...AIDLC_KEY, "admin", "decision", id] as const, url: `/api/aidlc/admin/decisions/${encodeURIComponent(id)}` });
 export const aidlcRunPlace = (id: string) => ({ key: [...AIDLC_KEY, "place", id] as const, url: `/api/aidlc/runs/${encodeURIComponent(id)}` });
 export const aidlcRun = (space: string, id: string) => ({ key: [...AIDLC_KEY, "run", space, id] as const, url: `${aidlcRoot(space)}/runs/${encodeURIComponent(id)}` });
-/** A run's live activity (the Terminal): one key per run; each read asks for the blocks after the last one it kept. */
+/** A run's live activity (the Terminal): the run's key, the prefix of one key per watched agent (`aidlcActivityOf`). */
 export const aidlcActivityKey = (space: string, id: string) => [...AIDLC_KEY, "activity", space, id] as const;
-export const aidlcActivityUrl = (space: string, id: string, after: number, page = 1) =>
-  `${aidlcRoot(space)}/runs/${encodeURIComponent(id)}/activity?${new URLSearchParams({ after: String(after), page: String(page), pageSize: "100", sort: "seq" })}`;
+export const aidlcActivityOf = (space: string, id: string, actor: string) => [...aidlcActivityKey(space, id), actor] as const;
+/** One agent's blocks: past `after` in seq order, or the newest first (`newest`). */
+export const aidlcActivityUrl = (space: string, id: string, actor: string, ask: { after?: number; page: number; newest: boolean }) =>
+  `${aidlcRoot(space)}/runs/${encodeURIComponent(id)}/activity?${new URLSearchParams({ actor, page: String(ask.page), pageSize: "100", sort: ask.newest ? "-seq" : "seq", ...(ask.after === undefined ? {} : { after: String(ask.after) }) })}`;
 /** A run's events in log order, 100 a page (the API's largest page). */
 export const aidlcEvents = (space: string, id: string, page = 1) => ({
   key: [...AIDLC_KEY, "events", space, id, page] as const,

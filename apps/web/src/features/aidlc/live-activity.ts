@@ -26,3 +26,48 @@ export function termBlocks(blocks: readonly AidlcActivityDto[], actor: string): 
     return { seq: b.seq, head, lines };
   });
 }
+
+/** One page the Terminal asks for: past `after` in seq order, or the newest first (`newest`, a first read). */
+export interface ActivityAsk { after?: number; page: number; newest: boolean }
+type ActivityPage = { items: readonly AidlcActivityDto[]; total: number; pageSize: number };
+
+async function newestBlocks(get: (ask: ActivityAsk) => Promise<ActivityPage>): Promise<AidlcActivityDto[]> {
+  let out: AidlcActivityDto[] = [];
+  for (let page = 1; page <= LIVE_PAGES_PER_READ; page++) {
+    const got = await get({ page, newest: true });
+    out = mergeBlocks(out, got.items);
+    if (page * got.pageSize >= got.total) break;
+  }
+  return out;
+}
+
+/**
+ * One read of the watched agent's blocks (review, 23 Dec 2026): the first is the newest LIVE_KEEP, so a long run opens on
+ * what happens now; later reads ask only for what came after the last block kept; a reader more than LIVE_KEEP behind
+ * (a tab that slept) jumps to the newest again.
+ */
+export async function readActivity(kept: readonly AidlcActivityDto[], get: (ask: ActivityAsk) => Promise<ActivityPage>): Promise<AidlcActivityDto[]> {
+  if (!kept.length) return newestBlocks(get);
+  const after = lastSeqOf(kept);
+  const first = await get({ after, page: 1, newest: false });
+  if (first.total > LIVE_KEEP) return newestBlocks(get);
+  let out = mergeBlocks(kept, first.items);
+  for (let page = 2; (page - 1) * first.pageSize < first.total && page <= LIVE_PAGES_PER_READ; page++) {
+    out = mergeBlocks(out, (await get({ after, page, newest: false })).items);
+  }
+  return out;
+}
+
+/**
+ * A read that a frame overtook reads again (at most three times), since a read under way is never cancelled: a frame that
+ * arrived meanwhile would otherwise be lost until the next one, which never comes after the agent's last block.
+ */
+export async function readUntilQuiet<T>(read: () => Promise<T>, tick: () => number): Promise<T> {
+  let out!: T;
+  for (let round = 0; round < 3; round++) {
+    const before = tick();
+    out = await read();
+    if (tick() === before) break;
+  }
+  return out;
+}

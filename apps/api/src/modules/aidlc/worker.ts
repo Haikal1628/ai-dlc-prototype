@@ -379,8 +379,9 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const ruledBy = (run.record as { run?: { policyVersion?: string } }).run?.policyVersion;
   const org = (await on.transaction((tx) => orgPoliciesOf(tx, [ruledBy])))(ruledBy);
   const areas = areasFor(project.highRiskPaths, org, (await readProject(repo.path)).highRiskPaths);
-  // Closed when the step ends, also when it throws, so its last blocks are written; a worker that shuts down waits for
-  // its active jobs, so this runs then too.
+  // Closed when the step ends, also when it throws, so its last blocks are written. A worker that shuts down waits for
+  // its active jobs only STOP_GRACE_MS (kernel/jobs.ts); a live step that outlasts it loses up to its last half second of
+  // blocks (the run log keeps the step whole).
   const sink = activitySink({ spaceId, runId }, on);
   const engine = new Engine({
     // Each run in its own working folder (PRD 1.08, pesanan B3): runs of different parts step at the same time.

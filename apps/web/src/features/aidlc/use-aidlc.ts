@@ -1,4 +1,5 @@
 "use client";
+import { bumpActivity } from "./use-live-activity";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AidlcPartsDto, MatchPartDto, PlacePartDto, SavePartsBody, SuggestPartsDto } from "@starterkit/shared/contracts/aidlc";
@@ -152,8 +153,15 @@ export function useAidlcLive(space: string) {
   const qc = useQueryClient();
   // Q5: while the stream is broken, when it tries again ("Live updates paused" with a countdown); null while live.
   const [retryAt, setRetryAt] = useState<number | null>(null);
-  useEffect(() => connectAidlcRuns(space, () => { void qc.invalidateQueries({ queryKey: AIDLC_KEY }); }, setRetryAt,
-    (id) => { void qc.invalidateQueries({ queryKey: aidlcActivityKey(space, id) }); }), [qc, space]);
+  // Live activity refreshes without cancelling a read under way (review, 23 Dec 2026): frames come about twice a second
+  // per working run, and a read cancelled on each would never finish; a frame that overtook a read is read again.
+  useEffect(() => {
+    const activity = (queryKey: readonly unknown[]) => { bumpActivity(space); void qc.invalidateQueries({ queryKey }, { cancelRefetch: false }); };
+    return connectAidlcRuns(space, () => {
+      void qc.invalidateQueries({ queryKey: AIDLC_KEY, predicate: (x) => x.queryKey[1] !== "activity" });
+      activity([...AIDLC_KEY, "activity", space]);
+    }, setRetryAt, (id) => activity(aidlcActivityKey(space, id)));
+  }, [qc, space]);
   return retryAt;
 }
 

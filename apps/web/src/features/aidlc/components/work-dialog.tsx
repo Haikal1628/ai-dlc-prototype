@@ -49,7 +49,7 @@ export default function WorkDialog({ space, id, run, policy, recorded = false, a
   const loading = useDelayedFlag(!q.items && !q.error);
   const working = useAidlcWorkingNow();
   // Live activity (design ruling, 23 Dec 2026): the watched agent's blocks; CI keeps its own terminal.
-  const liveBlocks = useLiveActivity(space, id, actor !== "CI");
+  const liveBlocks = useLiveActivity(space, id, actor, actor !== "CI");
   const activity = useMemo(() => termBlocks(liveBlocks.blocks, actor), [liveBlocks.blocks, actor]);
   const items = useMemo(() => workingNow(working.data?.items ?? []), [working.data]);
   // The role rail (PRD 0.66, 0.69): every role's state from the run, the one at work with its task count.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { Stage } from "@starterkit/shared/aidlc/stages";
-import { AGENT_SLOTS, conditionalAgents, cutBlock, BLOCK_SHORTENED, decidedAs, laneOf, slaDue, mayWorkIn, QUEUE_MAX, queueFull, queueFullIn, queuedAtOf, repoPathProblem, slotHolder, type SlotRun, stepNeeds, wakeable, WHOLE_APP } from "../../rules";
+import { ACCESS_RECHECK_MS, accessCheckDue, AGENT_SLOTS, conditionalAgents, cutBlock, BLOCK_SHORTENED, decidedAs, laneOf, slaDue, mayWorkIn, QUEUE_MAX, queueFull, queueFullIn, queuedAtOf, repoPathProblem, slotHolder, type SlotRun, stepNeeds, wakeable, WHOLE_APP } from "../../rules";
 
 describe("repoPathProblem", () => {
   const root = "/home/dev/ai-dlc-prototype";
@@ -190,5 +190,17 @@ describe("cutBlock: a live activity block within its byte limit", () => {
       expect(out).not.toContain("\uFFFD");
       expect(/[\uD800-\uDBFF]$/.test(out.slice(0, -BLOCK_SHORTENED.length - 1))).toBe(false);
     }
+  });
+});
+
+describe("accessCheckDue: the run stream's session and access check (review, 23 Dec 2026)", () => {
+  it("runs for every run frame, a resync and the first frame; activity alone reuses an ok of the last few seconds", () => {
+    const now = 100_000;
+    expect(ACCESS_RECHECK_MS).toBe(5_000);
+    expect(accessCheckDue({ runs: 1, again: false, okAt: now - 10, now })).toBe(true);
+    expect(accessCheckDue({ runs: 0, again: true, okAt: now - 10, now })).toBe(true);
+    expect(accessCheckDue({ runs: 0, again: false, okAt: null, now })).toBe(true);
+    expect(accessCheckDue({ runs: 0, again: false, okAt: now - 4_999, now })).toBe(false);
+    expect(accessCheckDue({ runs: 0, again: false, okAt: now - 5_000, now })).toBe(true);
   });
 });

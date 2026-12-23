@@ -6,6 +6,7 @@ import { ApiError } from "../../kernel/errors";
 import { type Ctx, sessions, sessionLive } from "../auth";
 import { spaceAccessOf, spaceExists } from "../spaces";
 import { users } from "../users";
+import { accessCheckDue } from "./rules";
 
 /**
  * The run event stream of one space (design ruling on WB 4c D), the notifications stream's pattern: invalidation only.
@@ -45,7 +46,7 @@ export async function aidlcStream(ctx: Ctx, request: Request): Promise<Response>
   if (streams.size >= 2048 || [...streams.values()].filter((id) => id === ctx.user.id).length >= 8) {
     throw new ApiError("rate_limited", "Too many live run connections. Close an unused tab and try again.");
   }
-  let stopped = false, checking = false, resync = false;
+  let stopped = false, checking = false, resync = false, okAt: number | null = null;
   const changed = new Map<string, number>(), grew = new Map<string, number>();
   let controller: ReadableStreamDefaultController<Uint8Array>;
   let subscription: Awaited<ReturnType<typeof listenSignal>> | undefined;
@@ -76,8 +77,11 @@ export async function aidlcStream(ctx: Ctx, request: Request): Promise<Response>
     checking = true;
     try {
       do {
-        const state = await allowed(ctx, spaceId);
-        if (state !== "ok") { send(`event: ${state === "session" ? "session-ended" : "access-ended"}\ndata: {}\n\n`); close(); return; }
+        if (accessCheckDue({ runs: changed.size, again: resync, okAt, now: Date.now() })) {
+          const state = await allowed(ctx, spaceId);
+          if (state !== "ok") { send(`event: ${state === "session" ? "session-ended" : "access-ended"}\ndata: {}\n\n`); close(); return; }
+          okAt = Date.now();
+        }
         const runs = [...changed], blocks = [...grew]; changed.clear(); grew.clear();
         const again = resync; resync = false;
         if (again) send("event: sync\ndata: {}\n\n");

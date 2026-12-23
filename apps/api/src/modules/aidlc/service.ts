@@ -269,7 +269,8 @@ export function eventPage(ctx: Ctx, id: string, q: AidlcEventListQuery) {
 export function activityPage(ctx: Ctx, id: string, q: AidlcActivityListQuery) {
   return inSpace(ctx, async (tx) => {
     const x = await runRow(tx, ctx.space!.id, id);
-    const where = and(eq(act.runId, x.id), q.after !== undefined ? gt(act.seq, q.after) : undefined);
+    // An emptied block is the number a purged run keeps (activity.ts purgeActivity), never shown.
+    const where = and(eq(act.runId, x.id), ne(act.block, ""), q.after !== undefined ? gt(act.seq, q.after) : undefined, q.actor ? eq(act.actor, q.actor) : undefined);
     return pageQuery({
       rows: tx.select().from(act).where(where).$dynamic(),
       count: tx.select(one).from(act).where(where).$dynamic(),
