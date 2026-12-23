@@ -4,6 +4,9 @@
  */
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** A value's own pattern where it has one (a commit is hex, a count is digits), so a sentence never reads back as another. */
+const SHAPE: Record<string, string> = { sha: "[0-9a-f]{7,40}", n: "\\d+" };
+
 export function templates<K extends string>(table: Readonly<Record<K, string>>) {
   const matchers = (Object.entries(table) as [K, string][]).map(([key, text]) => {
     const names: string[] = [];
@@ -11,7 +14,7 @@ export function templates<K extends string>(table: Readonly<Record<K, string>>) 
       const m = /^\{(\w+)\}$/.exec(part);
       if (!m) return escape(part);
       names.push(m[1]!);
-      return "(.+?)";
+      return `(${SHAPE[m[1]!] ?? ".+?"})`;
     }).join("");
     return { key, names, re: new RegExp(`^${source}$`) };
   });

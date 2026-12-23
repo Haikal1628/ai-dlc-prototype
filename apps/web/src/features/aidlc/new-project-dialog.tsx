@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { type ComponentProps, useId, useRef, useState } from "react";
 import { BRAND } from "@starterkit/shared/brand";
-import { problemOf, SIGN_IN_OWNER } from "@starterkit/shared/aidlc/new-project";
+import { problemOf, readLocation, SIGN_IN_OWNER } from "@starterkit/shared/aidlc/new-project";
 import type { AidlcNewProjectDto } from "@starterkit/shared/contracts/aidlc";
 import { Field, RadioGroup } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
@@ -17,6 +17,11 @@ import { useT } from "./i18n/lang";
 import { failedField, locationShown, whereMade } from "./new-project-model";
 
 type Where = "empty" | "existing";
+/** A GitHub address of the one owner this computer's sign-in sends to (letter case aside, as GitHub). */
+const signInOwner = (location: string) => {
+  const l = readLocation(location);
+  return "kind" in l && l.kind === "github" && l.owner.toLowerCase() === SIGN_IN_OWNER.toLowerCase();
+};
 const CODE = "font-mono text-caption";
 
 /** The location field with what it was read as on its right. The field's id and aria props reach the input itself. */
@@ -119,7 +124,9 @@ export function NewProjectDialog({ root, githubPush, onClose }: { root: string |
             {where === "existing" && shown && !("problem" in shown) && shown.kind === "github" ? (
               <section className="grid gap-1 rounded-lg bg-tray px-4 py-3">
                 <h3 className="m-0 text-label text-fg">{t("newProject.githubChanges")}</h3>
-                <p className="m-0 text-body-sm text-fg-2">{t(githubPush ? "newProject.githubChangesText" : "newProject.githubChangesOff")}</p>
+                <p className="m-0 text-body-sm text-fg-2">{!githubPush ? t("newProject.githubChangesOff")
+                  : !signInOwner(location) ? t("newProject.githubChangesNoAccess", { owner: SIGN_IN_OWNER })
+                  : t("newProject.githubChangesText")}</p>
               </section>
             ) : (
               <section className="grid gap-1 rounded-lg bg-tray px-4 py-3">
