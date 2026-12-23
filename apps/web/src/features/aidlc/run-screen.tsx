@@ -43,7 +43,6 @@ import { ageWords } from "./components/dur-text";
 import { cn } from "@starterkit/ui/lib/cn";
 import { g2View } from "./g2-model";
 import { decisionBody, deskActor, finalApproval, g3Ready, gateOf, nextDecision, ownDecisionOff, pendingKey, personName, releasedWith, releaseSha, rolledBack, stopImpact, runMode, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
-import { InProduction } from "./components/in-production";
 import { causeWords, RolledBack } from "./components/rolled-back";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { useNow } from "./store";
@@ -102,6 +101,8 @@ export function AidlcRunScreen({ id }: { id: string }) {
 const WorkDialog = dynamic(() => import("./components/work-dialog"), { ssr: false });
 /** Loaded only for a merge that did not reach its source: most runs never show it. */
 const SourcePushNotice = dynamic(() => import("./components/source-push-notice").then((m) => m.SourcePushNotice), { ssr: false, loading: () => <LazyShape h={92} /> });
+/** Only a released run has it: its panel keeps its place while it loads. */
+const InProduction = dynamic(() => import("./components/in-production").then((m) => m.InProduction), { ssr: false, loading: () => <LazyShape h={200} /> });
 /** Only a rolled back run offers its fix request. */
 const NewRequest = dynamic(() => import("./top-bar").then((m) => m.NewRequest), { ssr: false });
 const MoveFullDialog = dynamic(() => import("./components/move-full-dialog"), { ssr: false });
@@ -321,14 +322,14 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         </div>
       )}
       {(run.stage === "live" || run.applying?.kind === "rollback") && (
-        <InProduction run={run} blocked={rollbackBlocked} busy={actions.busy === "decide"} problem={actions.problem?.text ?? null}
+        <ChunkBoundary><InProduction run={run} blocked={rollbackBlocked} busy={actions.busy === "decide"} problem={actions.problem?.text ?? null}
           replacedBy={d.viewer.blocked.rollback?.code === "notLatestRelease" ? d.viewer.blocked.rollback.run ?? null : null}
           released={releasedWith(log)}
           onRollback={async (reason) => {
             // A refused rollback keeps the dialog open with its reason typed (AGENTS §7).
             if (!(await actions.decide(id, { gate: "rollback", reason }))) throw new Error(t("rollback.notSent"));
             toast(t("rollback.asked"));
-          }} />
+          }} /></ChunkBoundary>
       )}
       {undone && (
         <RolledBack why={undoneWhy} sha={undone.sha} stopped={undone.stopped} fix={(
