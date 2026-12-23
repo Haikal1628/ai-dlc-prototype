@@ -31,7 +31,7 @@ import { sameTasks, taskList } from "@starterkit/shared/aidlc/tasks";
 import type { CiRun } from "./ci";
 import { FileRunStore, type EngineRecord } from "./store";
 import { readinessOf, type Readiness } from "@starterkit/shared/aidlc/deploy";
-import { deployDir, dropWorktree, freePort, homeSecrets, isLoopback, launch, previewDir, previewTree, readDeploy, readPreview, readPreviewSlot, readSlot, stopOwn, stopRunPreview, takeSlot, worktree, writePreviewSlot, writeSlot, type DeployRun, type Release, type Secrets, type Slot } from "./deploy";
+import { deployDir, dropWorktree, freePort, homeSecrets, isLoopback, launch, previewDir, previewTree, readDeploy, readOwnerDeploy, readPreview, readReleaseDeploy, readPreviewSlot, readSlot, stopOwn, stopRunPreview, takeSlot, worktree, writePreviewSlot, writeSlot, type DeployRun, type Release, type Secrets, type Slot } from "./deploy";
 import { visibleText } from "./request-text";
 
 /**
@@ -864,6 +864,11 @@ export class Engine {
     return withMergeLock(this.wd(s.run.id), () => this.mergeRun(s, a, now));
   }
 
+  /** Whether a run goes on to deploy after its merge: main's settings from before it; `added` when it brings the first ones. */
+  private async deployAfter(id: number, merged: string): Promise<{ deploy: boolean; added: boolean }> {
+    const deploy = (await readOwnerDeploy(this.wd(id), merged)) !== null;
+    return { deploy, added: !deploy && (await readDeploy(this.wd(id), merged)) !== null };
+  }
   /** The merge effect, under the repository's merge lock: recorded if done, refused if git moved, synced if main moved. */
   private async mergeRun(s: State, a: { kind: "merge"; sha: string | null; by: string }, now: number) {
     const id = s.run.id;
@@ -876,7 +881,7 @@ export class Engine {
       const merges = (await git(this.wd(s.run.id), "log", "--merges", "--ancestry-path", "--format=%H %P", `${tip}..${MAIN}`)).out.trim().split(/\r?\n/);
       const own = merges.map((l) => l.split(" ")).filter((p) => p[2] === tip).at(-1)?.[0];
       const main = own ?? (await git(this.wd(s.run.id), "rev-parse", MAIN)).out.trim();
-      s.run = effectApplied(s.run, { kind: "merge", sha: main }, now, { deploy: (await readDeploy(this.wd(s.run.id), main)) !== null });
+      s.run = effectApplied(s.run, { kind: "merge", sha: main }, now, await this.deployAfter(s.run.id, main));
       await this.save(s, "merge recorded");
       // The push the crash cut short; pushing main again is harmless when it went through.
       if (this.o.pushTo) await this.pushMain(s, this.o.pushTo);
@@ -930,7 +935,7 @@ export class Engine {
     await git(this.wd(s.run.id), "update-ref", "-m", `Merge run ${id}`, "refs/heads/main", merged, latest);
     await this.mainMoved(latest, merged);
     // With deploy settings on main the run goes on to the test server (kontrak G3 section 1); without, it ends merged.
-    s.run = effectApplied(s.run, { kind: "merge", sha: merged }, now, { deploy: (await readDeploy(this.wd(s.run.id), merged)) !== null });
+    s.run = effectApplied(s.run, { kind: "merge", sha: merged }, now, await this.deployAfter(s.run.id, merged));
     await this.save(s, "merged");
     // G2 approved means merged and pushed (owner, 17 Dec 2026), also for a merge reached after a sync.
     if (this.o.pushTo) await this.pushMain(s, this.o.pushTo);
@@ -1015,9 +1020,9 @@ export class Engine {
         }
         return false;
       }
-      const read = a.sha ? await readDeploy(this.o.dir, a.sha) : null;
+      const read = a.sha ? await readOwnerDeploy(this.o.dir, a.sha) : null;
       const readiness: Readiness = read ? readinessOf(read, (n) => this.o.secrets(n) !== undefined)
-        : { config: false, secrets: [], problem: "The deploy settings are no longer in .aidlc/project.json on the merged commit" };
+        : { config: false, secrets: [], problem: "The deploy settings are not in .aidlc/project.json on main as it was before this run was merged" };
       s.run = deployReadiness(s.run, readiness, now());
       // Not ready: the run parks and lets the test server go, so a queued run is not held up by a missing key.
       if (!s.run.applying) await this.stopStagingOf(id);
@@ -1025,7 +1030,7 @@ export class Engine {
       return true;
     }
     if (a.kind === "staging") {
-      const read = a.sha ? await readDeploy(this.o.dir, a.sha) : null;
+      const read = a.sha ? await readOwnerDeploy(this.o.dir, a.sha) : null;
       if (!read?.ok || !a.sha) { s.run = deployCommandFailed(s.run, "The deploy settings could not be read.", now()); await this.save(s, "test server not started"); return true; }
       // The slot was taken at the readiness check; taken again here in case it was freed meanwhile.
       if ((await this.claimStaging(id, a.sha)) != null) { s.run = deployCommandFailed(s.run, "Another run holds the project's test server.", now()); await this.save(s, "test server not started"); return true; }
@@ -1073,7 +1078,7 @@ export class Engine {
    */
   private async release(s: State, sha: string | null): Promise<boolean> {
     const id = s.run.id, now = () => this.o.now();
-    const read = sha ? await readDeploy(this.o.dir, sha) : null;
+    const read = sha ? await readOwnerDeploy(this.o.dir, sha) : null;
     if (!read?.ok || !sha) { s.run = deployCommandFailed(s.run, "The deploy settings could not be read.", now()); await this.save(s, "release failed"); return true; }
     const d = read.deploy, before = readSlot(this.deployHome, "production"), again = before?.run === id;
     // A deploy key removed since the readiness check fails the release before anything stops (production untouched).
@@ -1137,7 +1142,8 @@ export class Engine {
       return fail(slot ? `Only the latest release can be rolled back: run ${slot.run} is live now.` : "The engine has no record of a release in production.");
     }
     const history = slot.history ?? [], target = history.at(-1) ?? null;
-    const read = await readDeploy(this.o.dir, slot.sha);
+    // The rollback uses the settings in force when each release went live, never ones the run rolled back could change.
+    const read = await readReleaseDeploy(this.o.dir, slot.sha);
     const own = read?.ok ? read.deploy : null;
     if (!(await stopOwn(slot))) return fail(`This release's server (process ${slot.pid}) did not stop.`);
     writeSlot(this.deployHome, "production", { ...slot, pid: null, startedAt: null });
@@ -1150,7 +1156,7 @@ export class Engine {
     }
     let was = own;
     if (!own?.rollback) {
-      const prev = await readDeploy(this.o.dir, target!.sha);
+      const prev = await readReleaseDeploy(this.o.dir, target!.sha);
       if (!prev?.ok) return fail("The deploy settings of the previous version could not be read.");
       was = prev.deploy;
     }
