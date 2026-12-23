@@ -41,7 +41,8 @@ const NOT_ALLOWED = "Ask an Admin for access to create projects.";
 /** Home with whether the caller may create a project, so the Projects page can enable "+ New project" or say why not. */
 export async function homeWithCreate(ctx: Ctx, q: AidlcHomeQuery) {
   const [home, canCreateProject] = await Promise.all([homeOf(ctx, q), db.transaction((tx) => mayCreateProject(tx, ctx))]);
-  return { canCreateProject, ...home };
+  const root = canCreateProject ? reposRoot() : null;
+  return { canCreateProject, projectsRoot: root ? root.replaceAll("\\", "/") : null, ...home };
 }
 
 const target = (x: { id: string; name: string }) => ({ type: "aidlc_project", id: x.id, label: x.name });

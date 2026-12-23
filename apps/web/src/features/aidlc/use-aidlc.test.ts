@@ -30,7 +30,7 @@ const DETAIL: AidlcRunDetailDto = {
   waitingFor: null,
 };
 const HOME: AidlcHomeDto = {
-  canCreateProject: false, orgKill: { on: false, at: null, byName: null, reason: null, canChange: false },
+  canCreateProject: false, projectsRoot: null, orgKill: { on: false, at: null, byName: null, reason: null, canChange: false },
   needsAction: { items: [{ runId: R, projectId: P, projectName: "Tasks app", spaceId: S, number: 7, title: DETAIL.title, gate: "parked", role: "Approver", waitingMs: 60_000, risk: null, blocker: false, pool: ["Dimas"], yours: false }], total: 1, typicalWaitMs: null },
   runs: { range: "today", from: 0, started: 0, previous: 0, ended: 0, merged: 0, typicalMs: null, spentUsd: null, queued: 0, dots: [], attention: null },
   tiles: { projects: { active: 1, total: 1 }, runningByStage: {}, waitingOnPeople: 1, parked: 1, mergedThisWeek: 0, openRequests: 1, cost: { usd: 0.4, lowerBound: false } },

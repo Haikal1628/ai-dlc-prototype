@@ -69,6 +69,25 @@ describe("a folder on this computer", () => {
     expect(await check(at(pointer))).toMatchObject({ ok: false, problem: expect.stringContaining("own .git folder") });
   });
 
+  it("refuses the app's own repository when the app runs from a linked worktree of it (design, 23 Dec 2026)", async () => {
+    const wt = path.join(base, "app-wt");
+    g(app, "worktree", "add", "-q", "-b", "wt-run", wt);
+    const out = await checkLocation(at(app.replaceAll("\\", "/")), { root, appRoot: wt, slug: "shop", lsRemote: never });
+    expect(out).toMatchObject({ ok: false, problem: expect.stringContaining("own repository") });
+  });
+
+  it("a plain folder inside a repository is told to use the top folder", async () => {
+    const sub = path.join(repo(path.join(base, "work", "top")), "inner");
+    mkdirSync(sub);
+    expect(await check(at(sub))).toMatchObject({ ok: false, problem: expect.stringContaining("inside a git repository") });
+  });
+
+  it("a projects folder that doesn't exist on the server is said in words", async () => {
+    const out = await checkLocation(at(repo(path.join(base, "work", "x"))), { root: path.join(base, "no-such-root"), appRoot: app, slug: "shop", lsRemote: never });
+    expect(out).toMatchObject({ ok: false, code: "bad_request", problem: expect.stringContaining("projects folder") });
+    expect(await checkLocation(null, { root: path.join(base, "no-such-root"), appRoot: app, slug: "shop" })).toMatchObject({ ok: false, problem: expect.stringContaining("projects folder") });
+  });
+
   it("refuses this application's repository and anything inside the projects root, links resolved first", async () => {
     expect(await check(at(app))).toMatchObject({ ok: false, code: "bad_request" });
     const inside = repo(path.join(root, "other"));
@@ -106,9 +125,11 @@ describe("a GitHub address", () => {
     const ls: LsRemote = async (_url, _signIn, deadline) => { seen.push(deadline); return { ok: false, out: "" }; };
     const before = Date.now();
     await check(at("https://github.com/new-order-aidlc/shop"), { ls });
+    const after = Date.now();
     expect(seen).toHaveLength(2);
     expect(seen[0]).toBe(seen[1]);
-    expect(seen[0]! - before).toBeLessThanOrEqual(8_000);
+    expect(seen[0]!).toBeGreaterThanOrEqual(before + 8_000);
+    expect(seen[0]!).toBeLessThanOrEqual(after + 8_000);
   });
 
   it("a taken name is checked before GitHub is asked", async () => {

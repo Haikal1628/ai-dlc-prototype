@@ -1,0 +1,129 @@
+"use client";
+
+import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { useId, useRef, useState } from "react";
+import { BRAND } from "@starterkit/shared/brand";
+import { SIGN_IN_OWNER } from "@starterkit/shared/aidlc/new-project";
+import type { AidlcNewProjectDto } from "@starterkit/shared/contracts/aidlc";
+import { Field, RadioGroup } from "@starterkit/ui/ds";
+import { Button } from "@starterkit/ui/ui/button";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@starterkit/ui/ui/dialog";
+import { Input } from "@starterkit/ui/ui/input";
+import { toast } from "@starterkit/ui/ui/toast";
+import { api, errorText } from "@/lib/client/api";
+import { AIDLC_KEY } from "@/lib/shared/queries";
+import { useT } from "./i18n/lang";
+import { failedField, locationShown, whereMade } from "./new-project-model";
+
+type Where = "empty" | "existing";
+const CODE = "font-mono text-caption";
+
+/**
+ * New project (F-A5, PRD 0.74 "Project baru", mockup project-baru/new-project): the project's name, then where the code
+ * lives: Start empty, or one field that takes a folder on this computer or a GitHub address and says which as it is
+ * typed. The server checks it on Create (a problem under its field, a taken name under the name); the project's folder is
+ * then made by a job, and its page opens on Members. Nothing about Practice: every project runs live (decision 34).
+ */
+export function NewProjectDialog({ root, onClose }: { root: string | null; onClose: () => void }) {
+  const t = useT();
+  const id = useId();
+  const qc = useQueryClient();
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [where, setWhere] = useState<Where>("empty");
+  const [location, setLocation] = useState("");
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<{ field: "name" | "location" | "form"; text: string } | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const locationRef = useRef<HTMLInputElement>(null);
+
+  const shown = where === "existing" ? locationShown(location) : null;
+  const path = whereMade(root, name);
+  const nameError = failed?.field === "name" ? failed.text : tried && !name.trim() ? t("newProject.nameMissing") : null;
+  const locationError = where !== "existing" ? null
+    : failed?.field === "location" ? failed.text
+    : shown && "problem" in shown ? (tried ? shown.problem : null)
+    : tried && !shown ? t("newProject.locationMissing") : null;
+
+  async function create() {
+    if (busy) return;
+    setTried(true);
+    const locationOk = where === "empty" || (shown && !("problem" in shown));
+    if (!name.trim()) return nameRef.current?.focus();
+    if (!locationOk) return locationRef.current?.focus();
+    setBusy(true); setFailed(null);
+    try {
+      const out = await api<AidlcNewProjectDto>("/api/aidlc/projects", {
+        method: "POST", body: JSON.stringify({ name: name.trim(), location: where === "existing" ? location.trim() : null }),
+      });
+      await qc.invalidateQueries({ queryKey: AIDLC_KEY });
+      toast.success(t("newProject.created", { name: out.project.name }));
+      onClose();
+      router.push(`/aidlc/projects/${encodeURIComponent(out.project.id)}?tab=members`);
+    } catch (e) {
+      const field = failedField(e);
+      setFailed({ field: field === "location" && where !== "existing" ? "form" : field, text: errorText(e) });
+      setBusy(false);
+      requestAnimationFrame(() => (field === "name" ? nameRef : field === "location" ? locationRef : null)?.current?.focus());
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
+      <DialogContent closeLabel={t("dialog.close")} className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-160">
+        <form noValidate className="flex min-h-0 flex-col" onSubmit={(e) => { e.preventDefault(); void create(); }}>
+          <DialogHeader className="shrink-0">
+            <DialogTitle>{t("newProject.title")}</DialogTitle>
+            <DialogDescription className="sr-only">{t("newProject.description")}</DialogDescription>
+          </DialogHeader>
+          <DialogBody className="grid gap-5">
+            <Field id={`${id}-name`} label={t("newProject.name")} required error={nameError}>
+              <Input ref={nameRef} value={name} maxLength={100} autoComplete="off" onChange={(e) => { setName(e.target.value); if (failed?.field === "name") setFailed(null); }} />
+            </Field>
+            <div className="grid gap-2">
+              <RadioGroup<Where> name={`${id}-where`} legend={t("newProject.where")} variant="cards" value={where} onChange={(v) => { setWhere(v); setFailed(null); }}
+                options={[
+                  { value: "empty", label: t("newProject.empty"), description: t("newProject.emptyNote") },
+                  { value: "existing", label: t("newProject.existing"), description: t("newProject.existingNote") },
+                ]} />
+              {where === "empty" && path && (
+                <p className="m-0 text-body-sm text-fg-3">{t("newProject.emptyMakes", { app: BRAND.name, path }).split(path).flatMap((part, i) => (i ? [<span key={i} className={CODE}>{path}</span>, part] : [part]))}</p>
+              )}
+            </div>
+            {where === "existing" && (
+              <Field id={`${id}-location`} label={t("newProject.location")} required error={locationError}
+                note={shown && !("problem" in shown) ? (shown.kind === "folder" ? t("newProject.folderNote", { app: BRAND.name }) : `${t("newProject.githubNote", { path: path ?? "" })} ${t("newProject.githubOwner", { owner: SIGN_IN_OWNER })}`) : undefined}>
+                <div className="relative">
+                  <Input ref={locationRef} value={location} className="pr-44 font-mono" autoComplete="off" spellCheck={false} placeholder="D:/work/my-app"
+                    onChange={(e) => { setLocation(e.target.value); if (failed?.field === "location") setFailed(null); }} />
+                  {shown && !("problem" in shown) && (
+                    <span data-slot="location-kind" className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-caption text-fg-3">{shown.label}</span>
+                  )}
+                </div>
+              </Field>
+            )}
+            {where === "existing" && shown && !("problem" in shown) && shown.kind === "github" ? (
+              <section className="grid gap-1 rounded-lg bg-tray px-4 py-3">
+                <h3 className="m-0 text-label text-fg">{t("newProject.githubChanges")}</h3>
+                <p className="m-0 text-body-sm text-fg-2">{t("newProject.githubChangesText")}</p>
+              </section>
+            ) : (
+              <section className="grid gap-1 rounded-lg bg-tray px-4 py-3">
+                <h3 className="m-0 text-label text-fg">{t("newProject.next")}</h3>
+                <p className="m-0 text-body-sm text-fg-2">{t("newProject.nextOwner")}</p>
+                <p className="m-0 text-body-sm text-fg-2">{t("newProject.nextMembers")}</p>
+              </section>
+            )}
+            {failed?.field === "form" && <p role="alert" className="m-0 text-body-sm text-down-ink">{failed.text}</p>}
+          </DialogBody>
+          <DialogFooter className="shrink-0">
+            <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>{t("dialog.cancel")}</Button>
+            <Button type="submit" variant="create-solid" pending={busy}>{t("newProject.create")}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -12,7 +12,7 @@ import { users } from "../users";
 import { readSettings, topFolders, writeAreas, type RepoSettings } from "./parts-git";
 import { resolveRepo } from "./repos";
 import { aidlcParts as pt, aidlcProjects as p, aidlcRuns as r } from "./schema";
-import { APP_ROOT, inSpace, iso, manager, member, projectRow, reposRoot } from "./service";
+import { APP_ROOT, inSpace, iso, manager, member, projectRow, reposRoot, setupBlocks } from "./service";
 
 /**
  * Parts (PRD 0.85; the engine's areas, contract 0.79 §3). The database holds the web's copy; saving enqueues
@@ -134,6 +134,7 @@ export function saveParts(ctx: Ctx, b: SavePartsBody): Promise<AidlcPartsDto> {
   return inSpace(ctx, async (tx) => {
     const actor = await manager(tx, ctx, "aidlc.parts");
     const x = await projectRow(tx, ctx.space!.id, true);
+    setupBlocks(x);
     // "app" names the whole app's turn (`WHOLE_APP`): a new part named App becomes app-2.
     const ids = new Set<string>([WHOLE_APP]);
     const parts: Part[] = b.parts.map((y) => {
@@ -166,6 +167,7 @@ export function retryPartsWrite(ctx: Ctx): Promise<AidlcPartsDto> {
   return inSpace(ctx, async (tx) => {
     const actor = await manager(tx, ctx, "aidlc.parts");
     const x = await projectRow(tx, ctx.space!.id, true);
+    setupBlocks(x);
     if (x.partsWrite !== "failed") throw new ApiError("invalid_state", "The parts are not waiting for a new try.");
     const [y] = await tx.update(p).set({ partsWrite: "pending", partsWriteError: null }).where(eq(p.id, x.id)).returning();
     await enqueue(QUEUES.aidlcPartsWrite, { spaceId: x.spaceId, projectId: x.id }, { key: x.id, tx });

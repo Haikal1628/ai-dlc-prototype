@@ -6,6 +6,12 @@
     "canCreateProject": {
       "type": "boolean"
     },
+    "projectsRoot": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "orgKill": {
       "type": "object",
       "properties": {
@@ -666,6 +672,7 @@
   },
   "required": [
     "canCreateProject",
+    "projectsRoot",
     "orgKill",
     "needsAction",
     "runs",

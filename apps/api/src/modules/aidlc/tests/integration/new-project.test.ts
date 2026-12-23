@@ -71,6 +71,10 @@ describe("who may create a project", () => {
     expect(await may(f.token.ana)).toBe(true);
     expect(await may(f.token.owen)).toBe(false);
     expect(await may(f.token.rina)).toBe(false);
+    // The dialog shows where the folder will be made; only to someone who may make one.
+    const root = async (token: string) => ((await (await call("GET", "/v1/aidlc/home", { token })).json()) as { projectsRoot: string | null }).projectsRoot;
+    expect(await root(f.token.ana)).toBe(reposRoot()!.replaceAll("\\", "/"));
+    expect(await root(f.token.owen)).toBeNull();
   });
 });
 
@@ -207,6 +211,18 @@ describe("the review's checks (23 Dec 2026)", () => {
     await job(out.spaceId, out.project.id);
     expect(await projectIn(out.spaceId)).toMatchObject({ setup: "failed", setupError: expect.stringContaining("own .git folder") });
     expect(Bun.spawnSync(["git", "config", "receive.denyCurrentBranch"], { cwd: other }).stdout.toString().trim()).toBe("");
+  });
+});
+
+describe("while the setup is pending or failed, nothing else touches the folder (design, 23 Dec 2026)", () => {
+  it("saving or writing the parts and importing a run are refused in words", async () => {
+    const x = (await (await create(f.token.ana, unique())).json()) as { spaceId: string };
+    const parts = await call("PUT", `/v1/spaces/${x.spaceId}/aidlc/parts`, { token: f.token.ana, body: { parts: [] } });
+    expect(parts.status).toBe(409);
+    expect(((await parts.json()) as { error: { message: string } }).error.message).toContain("being set up");
+    expect((await call("POST", `/v1/spaces/${x.spaceId}/aidlc/parts/write`, { token: f.token.ana })).status).toBe(409);
+    const imp = await call("POST", `/v1/spaces/${x.spaceId}/aidlc/runs/import`, { token: f.token.ana, body: { title: "A run", events: [{ type: "x" }] } });
+    expect([400, 409]).toContain(imp.status);
   });
 });
 
