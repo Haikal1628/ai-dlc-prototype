@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isSpacePermission, PERMISSIONS } from "../permissions";
-import { AIDLC_ROLE_PERMS, AIDLC_SPACE_ROLES, projectFrom, projectRolesOf } from "./space-roles";
+import { projectRoleKey, withProjectRole, AIDLC_ROLE_PERMS, AIDLC_SPACE_ROLES, projectFrom, projectRolesOf } from "./space-roles";
 import { projectProblem } from "./members";
 
 /**
@@ -35,5 +35,14 @@ describe("aidlc space roles", () => {
     expect(isSpacePermission("aidlc.parts")).toBe(true);
     expect(isSpacePermission("aidlc.view")).toBe(true);
     expect(AIDLC_ROLE_PERMS).toEqual({ aidlc_owner: ["aidlc.view", "aidlc.manage", "aidlc.kill", "aidlc.parts", "member.manage"], aidlc_member: ["aidlc.view"] });
+  });
+});
+
+describe("one project role per member (the Members dialogs)", () => {
+  it("reads the higher role, and setting one keeps the roles of other modules", () => {
+    expect(projectRoleKey(["aidlc_member", "aidlc_owner"])).toBe("aidlc_owner");
+    expect(projectRoleKey(["space_admin"])).toBeNull();
+    expect(withProjectRole(["space_admin", "aidlc_owner", "aidlc_member"], "aidlc_member")).toEqual(["space_admin", "aidlc_member"]);
+    expect(withProjectRole(["space_admin"], "aidlc_owner")).toEqual(["space_admin", "aidlc_owner"]);
   });
 });

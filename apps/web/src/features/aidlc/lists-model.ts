@@ -50,6 +50,8 @@ export function stateWord(t: T, run: RunState): string {
   // A decision taken, its git effect still to run (run.applying): the gate is decided, so say what is pending (run #5).
   // A deploy step (test server, release, rollback) has its own stage word.
   if (run.applying && run.stage !== "parked" && !isDeployEffect(run.applying)) return t(`short.applying.${run.applying.kind}`);
+  // A person closed a stopped run: nobody rejected its work, which may be in the app already.
+  if (run.stage === "rejected" && run.closed) return t("stage.closed");
   const gate = GATE_OF_STAGE[run.stage];
   return gate ? t(`needs.gate.${gate}`) : t(`stage.${run.stage}`);
 }

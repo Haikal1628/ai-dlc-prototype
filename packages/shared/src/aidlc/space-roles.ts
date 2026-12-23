@@ -35,6 +35,11 @@ export function projectRolesOf(keys: readonly string[]): ProjectRole[] {
   return ORDER.filter((k) => keys.includes(k)).map((k) => AIDLC_SPACE_ROLES[k]);
 }
 
+/** The one project role a member's keys amount to: a Product Owner's covers a Member's; null when they hold neither. */
+export const projectRoleKey = (keys: readonly string[]): AidlcSpaceRole | null => ORDER.find((k) => keys.includes(k)) ?? null;
+/** A member's space role keys with their project role set to `role`; roles of other modules stay as they are. */
+export const withProjectRole = (keys: readonly string[], role: AidlcSpaceRole): string[] => [...keys.filter((k) => !(ORDER as string[]).includes(k)), role];
+
 /** A space member as the API reads them: their role keys and, for a Member, the two permissions (absent means on). */
 export type SpaceMemberRow = { userId: string; roles: readonly string[]; canRequest?: boolean; canApproveOwn?: boolean };
 
