@@ -138,7 +138,7 @@ export function Sidebar({ mark, wordmark, space, navBadges, role, floating, top,
                   !!n.children?.length && "hidden xl:flex",
                   active ? (floating ? "bg-card text-fg shadow-xs ring-1 ring-line" : "bg-action text-action-fg") : "hover:bg-tray hover:text-fg",
                   active && child && !collapsed && "xl:bg-transparent xl:text-fg")}>
-                <NavGlyph icon={n.icon} className="size-5 shrink-0" />
+                <NavGlyph icon={n.icon} duo={floating} className="size-5 shrink-0" />
                 <span key={`label-${collapsed}`} className={cn("hidden min-w-0 flex-1 truncate", label("xl:inline"))}>{n.label}</span>
               </Link>
             </RailTooltip>

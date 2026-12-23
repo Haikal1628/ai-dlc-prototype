@@ -15,12 +15,14 @@ import { nextIndex } from "../lib/roving";
  * thumb (fg-3 is under 4.5:1 on it in dark), so the active count uses fg-2. Once the deferred Framer layer is loaded
  * the thumb is a `layoutId` element inside the active segment, moved with the spec §7.3 spring.
  */
-export function Segmented<T extends string>({ value, onChange, options, label, fill, look = "track" }: {
+export function Segmented<T extends string>({ value, onChange, options, label, fill, look = "track", size }: {
   value: T; onChange: (v: T) => void; options: readonly { value: T; label: string; count?: number }[]; label: string;
   /** The track takes the whole width and its segments share it evenly. */
   fill?: boolean;
   /** `tabs`: words with an underline under the chosen one, as a card's head (Panel `tabs`); same keys and roles. */
   look?: "track" | "tabs";
+  /** `lg`: 36 px in all, beside `lg` buttons (an AI-DLC page's toolbar). */
+  size?: "lg";
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const box = useIndicator(ref, "[role=radio][aria-checked=true]", [options.length]);
@@ -47,7 +49,7 @@ export function Segmented<T extends string>({ value, onChange, options, label, f
         return (
           <button key={o.value} type="button" role="radio" aria-checked={on} tabIndex={on || (!hasMatch && i === 0) ? 0 : -1}
             onClick={() => onChange(o.value)} onKeyDown={(e) => onKey(e, i)}
-            className={cn("relative z-10 inline-flex cursor-pointer items-center gap-1.5 rounded-sm whitespace-nowrap transition-colors duration-(--dur-fast)", tabs ? "h-12 text-body font-medium" : "h-7 px-2.5 text-label",
+            className={cn("relative z-10 inline-flex cursor-pointer items-center gap-1.5 rounded-sm whitespace-nowrap transition-colors duration-(--dur-fast)", tabs ? "h-12 text-body font-medium" : size === "lg" ? "h-7.5 px-3 text-label" : "h-7 px-2.5 text-label",
               on ? "text-fg" : "text-fg-2 hover:text-fg", on && !box && !kit && (tabs ? "underline decoration-2 underline-offset-8" : "bg-seg-active shadow-sm"), fill && "flex-1 justify-center")}>
             {on && <SharedIndicator layoutId={layoutId} radius={tabs ? 2 : 6} className={tabs ? "pointer-events-none absolute inset-x-0 -bottom-px h-0.5 rounded-xs bg-fg" : "pointer-events-none absolute inset-0 -z-10 rounded-sm bg-seg-active shadow-sm"} />}
             {o.label}

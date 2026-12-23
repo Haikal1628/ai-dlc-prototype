@@ -5,12 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { AidlcHomeDto } from "@starterkit/shared/contracts/aidlc";
-import { Panel, Segmented } from "@starterkit/ui/ds";
+import { EmptyState, Panel, Segmented } from "@starterkit/ui/ds";
 import { cn } from "@starterkit/ui/lib/cn";
 import { APP_TIME_ZONE, formatTime } from "@starterkit/ui/lib/format";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { AlertsIcon, ArrowRightIcon, FolderIcon } from "@starterkit/ui/ui/icons";
+import { AlertsIcon, ArrowRightIcon, ColumnChartIcon, FolderIcon, SuccessIcon } from "@starterkit/ui/ui/icons";
 import { withFrom } from "@/lib/shared/back-list";
 import { DOT_FILL, DOT_STATES } from "../dot-tone";
 import { barState, cardKind, chartColumns, countsOf, deltaOf, nowOf, projectRows, VIEWS, type View } from "../home-v4-model";
@@ -31,9 +31,9 @@ const dayWord = (ms: number, locale: string) => new Intl.DateTimeFormat(locale, 
 function Legend() {
   const t = useT();
   return (
-    <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption font-medium tracking-wide text-fg-3 uppercase">
+    <div data-slot="chart-legend" className="flex flex-wrap items-center justify-end gap-x-5 gap-y-1 border-t border-line pt-3 text-caption text-fg-3">
       {DOT_STATES.map((s) => <span key={s} className="inline-flex items-center gap-1.5"><span aria-hidden="true" className={cn("size-2 rounded-full", DOT_FILL[s])} />{t(`home4.legend.${s}`)}</span>)}
-    </span>
+    </div>
   );
 }
 
@@ -66,8 +66,9 @@ function RunsChart({ runs, now, bars }: { runs: Home["runs"]; now: number; bars:
             <span className="w-px flex-1 bg-fg" />
           </span>
         )}
-        {c.peak && (
-          <p className="m-0 mb-2 text-caption text-fg-3" style={{ paddingLeft: `${(c.peak.column / c.columns.length) * 100}%` }}>
+        {c.peak && c.peak.count > 1 && (
+          <p className={cn("m-0 mb-2 text-caption whitespace-nowrap text-fg-3", c.peak.column / c.columns.length > 0.6 && "text-right")}
+            style={c.peak.column / c.columns.length > 0.6 ? { paddingRight: `${(1 - (c.peak.column + 1) / c.columns.length) * 100}%` } : { paddingLeft: `${(c.peak.column / c.columns.length) * 100}%` }}>
             {today ? t("home4.peak", { time: `${String(c.peak.column).padStart(2, "0")}:00`, n: c.peak.count }) : t("home4.peakDay", { day: dayWord(end(c.peak.column), lang), n: c.peak.count })}
           </p>
         )}
@@ -150,13 +151,13 @@ export function RunsCard({ h, now, view, onView }: { h: Home; now: number; view:
   const r = h.runs;
   const delta = deltaOf(r.range, r.started, r.previous, now, lang);
   return (
-    <Panel title={t(`home4.runs.${r.range}`)} actions={<><Legend /><Segmented label={t("home4.view")} value={view} onChange={onView} options={VIEWS.map((v) => ({ value: v, label: t(`home4.view.${v}`) }))} /><Link href="/aidlc/requests?tab=all" className="inline-flex items-center gap-1 text-body-sm font-medium text-fg hover:underline">{t("home4.runLog")}<Icon icon={ArrowRightIcon} className="size-4" /></Link></>}>
-      <div data-slot="runs-card" className="grid gap-6 xl:grid-cols-[minmax(15rem,18rem)_minmax(0,1fr)]">
+    <Panel size="roomy" title={t(`home4.runs.${r.range}`)} actions={<><Segmented label={t("home4.view")} value={view} onChange={onView} options={VIEWS.map((v) => ({ value: v, label: t(`home4.view.${v}`) }))} /><Link href="/aidlc/requests?tab=all" className="ml-2 inline-flex items-center gap-1 text-body-sm font-medium text-fg hover:underline">{t("home4.runLog")}<Icon icon={ArrowRightIcon} className="size-4" /></Link></>}>
+      <div data-slot="runs-card" className="grid gap-8 xl:grid-cols-[21.25rem_minmax(0,1fr)]">
         <div className="grid content-start gap-3">
           <span data-slot="runs-big" className="text-welcome font-light text-fg"><Count value={r.started} className="tabular" /></span>
           <p className="m-0 text-body-sm text-fg-2"><b className="font-semibold text-fg">{delta.n}</b> {t(delta.key, { day: delta.day })}</p>
           <p className="m-0 text-body-sm text-fg-3">{t(`home4.note.${r.range}`)}{r.queued > 0 && ` ${r.queued === 1 ? t("home4.note.queuedOne") : t("home4.note.queued", { n: r.queued })}`}</p>
-          <dl className="m-0 grid divide-y divide-line border-y border-line">
+          <dl className="m-0 grid divide-y divide-line border-t border-line">
             <div className="flex items-center justify-between gap-3 py-2.5"><dt className="text-body-sm text-fg-2">{t("home4.made")}</dt><dd className="m-0 text-body-sm font-semibold text-fg tabular">{t("home4.madeValue", { merged: r.merged, ended: r.ended })}</dd></div>
             <div className="flex items-center justify-between gap-3 py-2.5"><dt className="text-body-sm text-fg-2">{t("home4.typical")}</dt><dd className="m-0 text-body-sm font-semibold text-fg tabular">{r.typicalMs === null ? t("home4.typicalNone") : durText(t, r.typicalMs)}</dd></div>
             {r.spentUsd !== null && (
@@ -165,12 +166,15 @@ export function RunsCard({ h, now, view, onView }: { h: Home; now: number; view:
             )}
           </dl>
         </div>
+        <div className="flex min-w-0 flex-col gap-3 xl:border-l xl:border-line xl:pl-8">
         {r.started || r.dots.length ? (
-          <div className={cn("grid min-w-0 gap-2", view === "projects" ? "content-start" : "content-end")}>
+          <div className={cn("grid min-w-0 flex-1 gap-2", view === "projects" ? "content-start" : "content-end")}>
             {view === "projects" ? <ProjectBars h={h} /> : <RunsChart runs={r} now={now} bars={view === "bars"} />}
             {r.started > r.dots.length && <p className="m-0 text-caption text-fg-3">{t("home4.newest", { n: r.dots.length, total: r.started })}</p>}
           </div>
-        ) : <p className="m-0 self-center text-body-sm text-fg-3">{t("home4.emptyRuns")}</p>}
+        ) : <div className="grid flex-1 content-center"><EmptyState icon={ColumnChartIcon} title={t(`home4.emptyRuns.${r.range}`)} description={t("home4.emptyRuns")} /></div>}
+        <Legend />
+        </div>
       </div>
       {r.attention && (
         <div role="status" data-slot="attention" className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4">
@@ -193,28 +197,28 @@ export function ProjectsCard({ h }: { h: Home }) {
   // The hour a bar stands for, once the clock runs (the last bar is the current hour).
   const hourOf = (k: number) => (clock ? formatTime(Math.floor(clock / 3_600_000) * 3_600_000 - (23 - k) * 3_600_000) : "");
   return (
-    <Panel title={t("home4.projects")} count={<Count value={h.projects.length} />}
+    <Panel size="roomy" title={t("home4.projects")} count={<Count value={h.projects.length} />}
       actions={<Link href="/aidlc/projects" className="inline-flex items-center gap-1 text-body-sm font-medium text-fg hover:underline">{t("home4.allProjects")}<Icon icon={ArrowRightIcon} className="size-4" /></Link>}>
-      {!rows.length ? <p className="m-0 py-4 text-body-sm text-fg-3">{t("home4.projectsEmpty")}</p> : (
-        <table className="w-full border-collapse text-left">
-          <thead><tr className="text-caption font-medium tracking-wide text-fg-3 uppercase">
-            <th scope="col" className="py-2 font-medium">{t("home4.col.project")}</th>
-            <th scope="col" className="py-2 font-medium">{t("home4.col.runs")}</th>
-            <th scope="col" className="py-2 font-medium">{t("home4.col.now")}</th>
+      {!rows.length ? <EmptyState icon={FolderIcon} title={t("home4.projectsEmptyTitle")} description={t("home4.projectsEmpty")} /> : (
+        <table className="w-full table-fixed border-collapse text-left">
+          <thead><tr className="border-b border-line text-caption text-fg-3">
+            <th scope="col" className="py-2.5 font-normal">{t("home4.col.project")}</th>
+            <th scope="col" className="w-[46%] py-2.5 font-normal">{t("home4.col.runs")}</th>
+            <th scope="col" className="w-36 py-2.5 font-normal">{t("home4.col.now")}</th>
           </tr></thead>
           <tbody className="stagger-children">
             {rows.map((p) => {
               const now = nowOf(p, mine(p.id));
               return (
-                <tr key={p.id} className="border-t border-line">
+                <tr key={p.id} className="border-t border-line first:border-t-0">
                   <td className="py-3 pr-4">
                     <Link href={`/aidlc/projects/${encodeURIComponent(p.id)}`} className="group flex items-center gap-3">
-                      <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-md bg-tray text-fg-2 transition-transform duration-(--dur-fast) group-hover:scale-105"><Icon icon={FolderIcon} className="size-4" /></span>
-                      <span className="grid min-w-0"><span className="truncate text-body-sm font-medium text-fg group-hover:underline">{p.name}</span>
+                      <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-md bg-tray text-fg-2 transition-transform duration-(--dur-fast) group-hover:scale-105"><Icon icon={FolderIcon} className="size-4" /></span>
+                      <span className="grid min-w-0"><span className="truncate text-body font-semibold text-fg group-hover:underline">{p.name}</span>
                         <span className="truncate text-caption text-fg-3">{t("home4.wholeApp")}</span></span>
                     </Link>
                   </td>
-                  <td className="py-3 pr-4">
+                  <td className="py-3 pr-6">
                     <div className="flex h-6 items-stretch gap-0.5">
                       {p.hourly.map((b, k) => {
                         const s = barState(b), n = Object.values(b).reduce((x, y) => x + y, 0);
@@ -223,9 +227,9 @@ export function ProjectsCard({ h }: { h: Home }) {
                       })}
                     </div>
                   </td>
-                  <td className="py-3 text-body-sm whitespace-nowrap text-fg">
-                    <span className="inline-flex items-center gap-2">
-                      <span aria-hidden="true" className={cn("size-2 rounded-full", now.tone === "you" ? "bg-brand-accent" : now.tone === "running" ? "bg-chart-1" : now.tone === "stopped" ? "bg-down-mark" : "bg-fg-4")} />
+                  <td className="py-3 text-body-sm text-fg">
+                    <span className="flex items-center gap-2">
+                      <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", now.tone === "you" ? "bg-brand-accent" : now.tone === "running" ? "bg-chart-1" : now.tone === "stopped" ? "bg-down-mark" : "bg-fg-4")} />
                       {t(now.key, { n: now.n, time: now.at ? formatTime(now.at) : "" })}
                     </span>
                   </td>
@@ -262,14 +266,14 @@ export function DecideCard({ h }: { h: Home }) {
   });
   const roles = (projectId: string) => h.projects.find((p) => p.id === projectId)?.roles ?? [];
   return (
-    <Panel title={t("home4.decide")} count={<Count value={h.needsAction.total} />}
+    <Panel size="roomy" bodyClassName="flex flex-col" title={t("home4.decide")} count={<Count value={h.needsAction.total} />}
       actions={<Link href="/aidlc/decisions" className="inline-flex items-center gap-1 text-body-sm font-medium text-fg hover:underline">{t("home4.decisions")}<Icon icon={ArrowRightIcon} className="size-4" /></Link>}>
       {!items.length ? (
-        <ul data-slot="needs-empty" className="m-0 grid list-none gap-1 p-0 text-body-sm text-fg-2">
-          {emptyNeedsAction(t, [...new Set(h.projects.flatMap((p) => p.roles))] as ProjectRole[], h.projects.length > 0).map((line) => <li key={line}>{line}</li>)}
-        </ul>
+        <div data-slot="needs-empty" className="grid flex-1 content-center">
+          <EmptyState icon={SuccessIcon} title={t("home4.nothing")} description={emptyNeedsAction(t, [...new Set(h.projects.flatMap((p) => p.roles))] as ProjectRole[], h.projects.length > 0).join(" ")} />
+        </div>
       ) : (
-        <ol ref={list} className="m-0 grid list-none gap-2 p-0">
+        <ol ref={list} className="m-0 mb-4 grid list-none gap-2 p-0">
           {items.slice(0, 6).map((c, k) => {
             const w = cardKind(c, roles(c.projectId));
             const open = k === at;
@@ -295,7 +299,7 @@ export function DecideCard({ h }: { h: Home }) {
           })}
         </ol>
       )}
-      <div className="mt-3 flex flex-wrap justify-between gap-2 border-t border-line pt-3 text-caption text-fg-3">
+      <div className="mt-auto flex flex-wrap justify-between gap-2 border-t border-line pt-3 text-caption text-fg-3">
         <span>{h.needsAction.typicalWaitMs !== null && t("home4.typicalWait", { d: durText(t, h.needsAction.typicalWaitMs) })}</span>
         <span aria-hidden="true">{t("home4.keys")}</span>
       </div>

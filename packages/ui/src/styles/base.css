@@ -292,6 +292,9 @@
 .nav-glyph { overflow: visible; }
 .nav-glyph * { transform-box: fill-box; transform-origin: center; transition: transform var(--dur-enter) var(--ease-spring); }
 .nav-glyph .nav-f { fill-opacity: 0.1; }
+/* A stock icon in the AI-DLC sidebar gets the same thin fill. */
+.nav-duo > * { fill: currentColor; fill-opacity: 0.1; }
+[data-slot="sidebar-nav"] a:hover .nav-duo { transform: scale(1.08); }
 [aria-current="page"] > .nav-glyph .nav-f { fill-opacity: 0.2; }
 [data-slot="sidebar-nav"] a:hover .nav-home .nav-t1, [aria-current="page"] > .nav-home .nav-t1 { transform: translate(-1px, -1px); }
 [data-slot="sidebar-nav"] a:hover .nav-home .nav-t4, [aria-current="page"] > .nav-home .nav-t4 { transform: translate(1px, 1px); }
