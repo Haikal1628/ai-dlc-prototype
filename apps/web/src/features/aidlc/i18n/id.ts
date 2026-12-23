@@ -553,6 +553,8 @@ export const id: Record<keyof typeof en, string> = {
   "action.aidlc.parts_save": "Komponen AI-DLC diubah",
   "action.aidlc.parts_write": "Komponen AI-DLC dikirim lagi ke repository",
   "action.aidlc.request": "Permintaan AI-DLC dikirim",
+  "action.aidlc.attachment_add": "Berkas AI-DLC dilampirkan",
+  "action.aidlc.attachment_remove": "Lampiran AI-DLC dihapus",
   "action.aidlc.decide": "Run AI-DLC diputuskan",
   "action.aidlc.path_full": "Run AI-DLC dipindah ke jalur lengkap",
   "action.aidlc.import": "Run AI-DLC yang terekam diimpor",
