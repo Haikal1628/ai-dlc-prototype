@@ -224,6 +224,8 @@ export const AidlcHomeDto = z.object({
   canCreateProject: z.boolean(),
   /** Where a new project's folder is made (AIDLC_REPOS_ROOT), shown in the New project dialog; null unless they may. */
   projectsRoot: z.string().nullable(),
+  /** Whether this server sends approved merges to a project's GitHub source (AIDLC_GITHUB_PUSH, off by default). */
+  githubPush: z.boolean(),
   /** The organisation's kill switch (Q4); while on, every project below also reads stopped. */
   orgKill: AidlcOrgKillDto,
   needsAction: z.object({ items: z.array(card), total: z.int(), typicalWaitMs: z.number().nullable() }),

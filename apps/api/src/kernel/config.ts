@@ -20,6 +20,12 @@ const Fields = z.object({
    * refused in production. Off: a live run parks with liveOff.
    */
   AIDLC_LIVE: flag,
+  /**
+   * Send each approved merge of a project copied from GitHub back to that repository (F-A5), on this machine's GitHub
+   * sign-in for SIGN_IN_OWNER only. Off by default: such a run says sending to GitHub is turned off. A project copied
+   * from a folder on this computer is sent to it whatever this says.
+   */
+  AIDLC_GITHUB_PUSH: flag,
   REPORT_WORKER_ORIGIN: z.string().optional(),
   REPORT_CHROMIUM_PATH: z.string().min(1).optional(),
   API_PORT: int(1, 65535, 4000),
@@ -96,6 +102,9 @@ export const aidlcLive = (env: Record<string, string | undefined> = process.env)
   return c.AIDLC_LIVE && c.NODE_ENV !== "production";
 };
 export const aidlcConfig = () => loadPicked(AidlcFields, process.env);
+const GithubPushFields = Fields.pick({ AIDLC_GITHUB_PUSH: true });
+/** The worker's GitHub send switch, read alone like the live switch. */
+export const aidlcGithubPush = (env: Record<string, string | undefined> = process.env): boolean => loadPicked(GithubPushFields, env).AIDLC_GITHUB_PUSH;
 const MailFields = Fields.pick({ NODE_ENV: true, APP_URL: true, MAIL_TRANSPORT: true, ALLOW_MAIL_LOG: true, SMTP_URL: true, MAIL_FROM: true });
 /** Rules on the mail settings, for the API's whole config and for the worker's own reading of them. */
 function mailProblems(e: Record<string, string>): string[] {

@@ -12,9 +12,10 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { rmSync } from "node:fs";
 import { z } from "zod";
 import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
-import { projectSlug, readLocation } from "@starterkit/shared/aidlc/new-project";
+import { problemText, projectSlug, readLocation } from "@starterkit/shared/aidlc/new-project";
 import { DEFAULT_SLA_HOURS } from "@starterkit/shared/aidlc/settings";
 import type { AidlcHomeQuery, AidlcNewProjectDto, NewAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { aidlcGithubPush } from "../../kernel/config";
 import { db, type InTx } from "../../kernel/db";
 import { ApiError } from "../../kernel/errors";
 import { enqueue, jobAlive, type JobHandler, QUEUES } from "../../kernel/jobs";
@@ -43,7 +44,7 @@ const NOT_ALLOWED = "Ask an Admin for access to create projects.";
 export async function homeWithCreate(ctx: Ctx, q: AidlcHomeQuery) {
   const [home, canCreateProject] = await Promise.all([homeOf(ctx, q), db.transaction((tx) => mayCreateProject(tx, ctx))]);
   const root = canCreateProject ? reposRoot() : null;
-  return { canCreateProject, projectsRoot: root ? root.replaceAll("\\", "/") : null, ...home };
+  return { canCreateProject, projectsRoot: root ? root.replaceAll("\\", "/") : null, githubPush: aidlcGithubPush(), ...home };
 }
 
 const target = (x: { id: string; name: string }) => ({ type: "aidlc_project", id: x.id, label: x.name });
@@ -72,7 +73,7 @@ export async function newProject(ctx: Ctx, b: NewAidlcProjectBody): Promise<Aidl
   return db.transaction(async (tx) => {
     if (!(await mayCreateProject(tx, ctx))) throw new ApiError("forbidden", NOT_ALLOWED);
     // An older project may already work in root/<slug>, its folder gone meanwhile (review I7).
-    if (await repoPathTaken(tx, slug)) throw new ApiError("duplicate", "A project with this name already has a folder. Choose another name.");
+    if (await repoPathTaken(tx, slug)) throw new ApiError("duplicate", problemText("nameTaken"));
     const space = await createSpaceFor(tx, ctx, { code: slug, name: b.name.trim() }, ["aidlc_owner"]);
     const slaHours = (await latestOrgPolicy(tx))?.slaHours ?? DEFAULT_SLA_HOURS;
     const id = Bun.randomUUIDv7();

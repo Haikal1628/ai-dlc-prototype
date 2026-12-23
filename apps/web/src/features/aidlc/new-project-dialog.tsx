@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { type ComponentProps, useId, useRef, useState } from "react";
 import { BRAND } from "@starterkit/shared/brand";
-import { SIGN_IN_OWNER } from "@starterkit/shared/aidlc/new-project";
+import { problemOf, SIGN_IN_OWNER } from "@starterkit/shared/aidlc/new-project";
 import type { AidlcNewProjectDto } from "@starterkit/shared/contracts/aidlc";
 import { Field, RadioGroup } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
@@ -21,10 +21,13 @@ const CODE = "font-mono text-caption";
 
 /** The location field with what it was read as on its right. The field's id and aria props reach the input itself. */
 function LocationInput({ kind, ...input }: { kind: string | null } & ComponentProps<typeof Input>) {
+  // What the field was read as is part of its description, so a screen reader hears "Folder on this computer" too.
+  const kindId = input.id ? `${input.id}-kind` : undefined;
+  const described = [input["aria-describedby"], kind ? kindId : undefined].filter(Boolean).join(" ") || undefined;
   return (
     <div className="relative">
-      <Input {...input} className="pr-44 font-mono" autoComplete="off" spellCheck={false} placeholder="D:/work/my-app" />
-      {kind && <span data-slot="location-kind" className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-caption text-fg-3">{kind}</span>}
+      <Input {...input} aria-describedby={described} className="pr-44 font-mono" autoComplete="off" spellCheck={false} placeholder="D:/work/my-app" />
+      {kind && <span id={kindId} data-slot="location-kind" className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-caption text-fg-3">{kind}</span>}
     </div>
   );
 }
@@ -35,7 +38,7 @@ function LocationInput({ kind, ...input }: { kind: string | null } & ComponentPr
  * typed. The server checks it on Create (a problem under its field, a taken name under the name); the project's folder is
  * then made by a job, and its page opens on Members. Nothing about Practice: every project runs live (decision 34).
  */
-export function NewProjectDialog({ root, onClose }: { root: string | null; onClose: () => void }) {
+export function NewProjectDialog({ root, githubPush, onClose }: { root: string | null; githubPush: boolean; onClose: () => void }) {
   const t = useT();
   const id = useId();
   const qc = useQueryClient();
@@ -51,10 +54,12 @@ export function NewProjectDialog({ root, onClose }: { root: string | null; onClo
 
   const shown = where === "existing" ? locationShown(location) : null;
   const path = whereMade(root, name);
-  const nameError = failed?.field === "name" ? failed.text : tried && !name.trim() ? t("newProject.nameMissing") : null;
+  // A location problem in the page's language (the server and readLocation write the shared English text).
+  const said = (text: string) => { const p = problemOf(text); return p ? t(`location.problem.${p.key}`, p.vars) : text; };
+  const nameError = failed?.field === "name" ? said(failed.text) : tried && !name.trim() ? t("newProject.nameMissing") : null;
   const locationError = where !== "existing" ? null
-    : failed?.field === "location" ? failed.text
-    : shown && "problem" in shown ? (tried ? shown.problem : null)
+    : failed?.field === "location" ? said(failed.text)
+    : shown && "problem" in shown ? (tried ? said(shown.problem) : null)
     : tried && !shown ? t("newProject.locationMissing") : null;
 
   async function create() {
@@ -114,7 +119,7 @@ export function NewProjectDialog({ root, onClose }: { root: string | null; onClo
             {where === "existing" && shown && !("problem" in shown) && shown.kind === "github" ? (
               <section className="grid gap-1 rounded-lg bg-tray px-4 py-3">
                 <h3 className="m-0 text-label text-fg">{t("newProject.githubChanges")}</h3>
-                <p className="m-0 text-body-sm text-fg-2">{t("newProject.githubChangesText")}</p>
+                <p className="m-0 text-body-sm text-fg-2">{t(githubPush ? "newProject.githubChangesText" : "newProject.githubChangesOff")}</p>
               </section>
             ) : (
               <section className="grid gap-1 rounded-lg bg-tray px-4 py-3">
@@ -123,7 +128,7 @@ export function NewProjectDialog({ root, onClose }: { root: string | null; onClo
                 <p className="m-0 text-body-sm text-fg-2">{t("newProject.nextMembers")}</p>
               </section>
             )}
-            {failed?.field === "form" && <p role="alert" className="m-0 text-body-sm text-down-ink">{failed.text}</p>}
+            {failed?.field === "form" && <p role="alert" className="m-0 text-body-sm text-down-ink">{said(failed.text)}</p>}
           </DialogBody>
           <DialogFooter className="shrink-0">
             <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>{t("dialog.cancel")}</Button>

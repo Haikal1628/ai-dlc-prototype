@@ -44,7 +44,7 @@ export function AidlcProjectsScreen() {
   const header = <PageHeader title={t("projects.title")} actions={q.data && (may
     ? <Button variant="create-solid" onClick={() => setCreating(true)}><Icon icon={AddIcon} />{t("projects.new")}</Button>
     : <BlockedButton variant="create-solid" reason={t("projects.newBlocked")}><Icon icon={AddIcon} />{t("projects.new")}</BlockedButton>)} />;
-  const dialog = creating && <NewProjectDialog root={q.data?.projectsRoot ?? null} onClose={() => setCreating(false)} />;
+  const dialog = creating && <NewProjectDialog root={q.data?.projectsRoot ?? null} githubPush={q.data?.githubPush ?? false} onClose={() => setCreating(false)} />;
   if (q.error && !q.data) {
     return (
       <div className="grid gap-section">
@@ -137,7 +137,7 @@ function ProjectRow({ t, p }: { t: T; p: Row }) {
         </span>
       </TableCell>
       <TableCell className={`text-body-sm ${ink}`}>{yourRoles(t, p.roles)}</TableCell>
-      <TableCell className="text-body-sm text-fg-2"><AgentCounts running={p.running} waiting={p.waiting} /></TableCell>
+      <TableCell className="text-body-sm text-fg-2">{p.setup !== "ready" ? t(`projects.setup.${p.setup}`) : <AgentCounts running={p.running} waiting={p.waiting} />}</TableCell>
       <TableCell className="min-w-48 text-body-sm text-fg-2">{lastFinishedWords(t, p.lastFinished)}</TableCell>
       <TableCell>
         {p.members.total ? (

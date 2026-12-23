@@ -8,7 +8,7 @@
 import { BRAND } from "@starterkit/shared/brand";
 import { existsSync, lstatSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
-import { type Location, SIGN_IN_OWNER } from "@starterkit/shared/aidlc/new-project";
+import { type Location, problemText, SIGN_IN_OWNER } from "@starterkit/shared/aidlc/new-project";
 import { repoPathProblem } from "./rules";
 
 export { SIGN_IN_OWNER };
@@ -63,12 +63,12 @@ export async function checkFolder(input: string, root: string, appRoot: string, 
   try {
     real = realpathSync(input);
   } catch {
-    return bad("There's no folder at that path on this computer.");
+    return bad(problemText("noFolder"));
   }
-  if (!statSync(real).isDirectory()) return bad("That path is a file. Enter the repository's folder.");
+  if (!statSync(real).isDirectory()) return bad(problemText("isFile"));
   const app = repoPathProblem(real, appRoot);
-  if (app) return bad(`That folder is ${BRAND.name}'s own repository. Use another folder.`);
-  if (existsSync(root) && inside(real, realpathSync(root))) return bad(`That folder is already in ${BRAND.name}'s projects folder. Enter the repository the code comes from.`);
+  if (app) return bad(problemText("appRepo", { app: BRAND.name }));
+  if (existsSync(root) && inside(real, realpathSync(root))) return bad(problemText("inRoot", { app: BRAND.name }));
   // A worktree, or a .git file pointing elsewhere, shares another repository's store: copying it, and later letting it take
   // pushes to main, would reach that repository, maybe this app's own (review C2). Only a folder with its own .git folder.
   let own = false;
@@ -77,15 +77,15 @@ export async function checkFolder(input: string, root: string, appRoot: string, 
   } catch { /* no .git at all: told below */ }
   const same = (a: string | undefined, b: string) => { try { return !!a && slash(realpathSync(a)).toLowerCase() === slash(realpathSync(b)).toLowerCase(); } catch { return false; } };
   const top = await git(real, ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], deadline);
-  if (!top.ok && !existsSync(path.join(real, ".git"))) return bad("That folder is not a git repository. Run git init there first, or choose Start empty.");
+  if (!top.ok && !existsSync(path.join(real, ".git"))) return bad(problemText("notGit"));
   const [shown, common] = top.out.split("\n").map((l) => l.trim());
-  if (!existsSync(path.join(real, ".git"))) return bad("That folder is inside a git repository. Enter the repository's top folder.");
-  if (!own || !top.ok || !same(common, path.join(real, ".git"))) return bad("That folder has no own .git folder: it is a worktree or points at another repository. Enter the repository's main folder.");
-  if (!same(shown, real)) return bad("That folder is inside a git repository. Enter the repository's top folder.");
+  if (!existsSync(path.join(real, ".git"))) return bad(problemText("insideRepo"));
+  if (!own || !top.ok || !same(common, path.join(real, ".git"))) return bad(problemText("notOwnGit"));
+  if (!same(shown, real)) return bad(problemText("insideRepo"));
   // The app may run from a linked worktree of its own repository: that repository's store is the app's (design, 23 Dec).
   const appStore = await git(appRoot, ["rev-parse", "--path-format=absolute", "--git-common-dir"], deadline);
-  if (appStore.ok && same(common, appStore.out)) return bad(`That folder is ${BRAND.name}'s own repository. Use another folder.`);
-  if (!(await git(real, ["rev-parse", "--verify", "--quiet", "refs/heads/main"], deadline)).ok) return bad(`That repository has no main branch. ${BRAND.name} works on main.`);
+  if (appStore.ok && same(common, appStore.out)) return bad(problemText("appRepo", { app: BRAND.name }));
+  if (!(await git(real, ["rev-parse", "--verify", "--quiet", "refs/heads/main"], deadline)).ok) return bad(problemText("noMain", { app: BRAND.name }));
   return { ok: true, source: { kind: "folder", path: slash(real) } };
 }
 
@@ -93,17 +93,17 @@ async function github(loc: Extract<Location, { kind: "github" }>, ls: LsRemote):
   const deadline = Date.now() + CHECK_BUDGET_MS;
   let read = await ls(loc.url, false, deadline).catch(() => ({ ok: false, out: "" }));
   if (!read.ok && loc.owner === SIGN_IN_OWNER) read = await ls(loc.url, true, deadline).catch(() => ({ ok: false, out: "" }));
-  if (!read.ok) return bad(`This computer can't read that GitHub repository. Check the address. A private repository works only from ${SIGN_IN_OWNER}.`);
+  if (!read.ok) return bad(problemText("githubUnread", { owner: SIGN_IN_OWNER }));
   const refs = read.out.split("\n").map((l) => l.split("\t")[1]?.trim()).filter(Boolean);
   if (!refs.length) return { ok: true, source: { kind: "github", url: loc.url, owner: loc.owner, repo: loc.repo, empty: true } };
-  if (!refs.includes("refs/heads/main")) return bad(`That repository has no main branch. ${BRAND.name} works on main.`);
+  if (!refs.includes("refs/heads/main")) return bad(problemText("noMain", { app: BRAND.name }));
   return { ok: true, source: { kind: "github", url: loc.url, owner: loc.owner, repo: loc.repo, empty: false } };
 }
 
 /** The check: the project's folder `root/slug` must be free (asked first, so a taken name never reaches GitHub). */
 export async function checkLocation(loc: Location | null, o: { root: string; appRoot: string; slug: string; lsRemote?: LsRemote }): Promise<Checked> {
-  if (!existsSync(o.root)) return bad(`The server's projects folder ${slash(o.root)} doesn't exist. Ask an Admin to create it, then try again.`);
-  if (existsSync(path.join(o.root, o.slug))) return { ok: false, code: "duplicate", problem: "A project with this name already has a folder. Choose another name." };
+  if (!existsSync(o.root)) return bad(problemText("rootMissing", { root: slash(o.root) }));
+  if (existsSync(path.join(o.root, o.slug))) return { ok: false, code: "duplicate", problem: problemText("nameTaken") };
   if (!loc) return { ok: true, source: { kind: "empty" } };
   return loc.kind === "folder" ? checkFolder(loc.path, o.root, o.appRoot) : github(loc, o.lsRemote ?? lsRemote);
 }

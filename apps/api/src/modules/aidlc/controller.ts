@@ -3,6 +3,7 @@ import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMem
 import { AdminDecisionQuery, AdminDecisionsQuery, AdminAgentBody, AdminCreatorBody, AdminKillHistoryQuery, AdminNetworkQuery, AdminNetworkRunQuery, AdminPeopleQuery, AdminPolicyBody, AdminResultsQuery, AdminSpendingQuery, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
 import { csvResponse } from "../../kernel/csv-response";
 import { homeWithCreate, newProject, removeProject, retrySetup } from "./new-project";
+import { pushAgain } from "./source-push";
 import { body, idParam } from "../../kernel/parse";
 import { adminDecision, adminDecisionList, adminDecisionListCsv, adminDecisions } from "./admin-decisions";
 import { setAdminCreator } from "./admin-creators";
@@ -106,6 +107,11 @@ export const aidlcController = () =>
       { guard: null },
     )
     .post("/v1/spaces/:spaceId/aidlc/project/setup/retry", (c) => retrySetup(c.ctx), { guard: { space: "aidlc.manage" } })
+    .post("/v1/spaces/:spaceId/aidlc/runs/:id/push", async (c) => {
+      await pushAgain(c.ctx, idParam(c.params.id, "run"));
+      c.set.status = 202;
+      return null;
+    }, { guard: { space: "aidlc.manage" } })
     .delete(
       "/v1/spaces/:spaceId/aidlc/project",
       async (c) => {
