@@ -259,7 +259,8 @@ export type AdminAgentBody = z.infer<typeof AdminAgentBody>;
  */
 export const ADMIN_PEOPLE_SORTS = ["name", "email", "lastLoginAt"] as const;
 export const ADMIN_PERSON_ADMIN = ["admin", "none"] as const;
-export const ADMIN_PERSON_STATUS = ["active", "off"] as const;
+/** The same words as the users list (`/users?status=inactive`), so one remembered view reads the same either way. */
+export const ADMIN_PERSON_STATUS = ["active", "inactive"] as const;
 export const AdminPeopleQuery = ListQuery.extend({
   sort: sortParam(ADMIN_PEOPLE_SORTS), admin: filterSelection(z.enum(ADMIN_PERSON_ADMIN)).optional(),
   projectId: filterSelection(z.uuid()).optional(), status: filterSelection(z.enum(ADMIN_PERSON_STATUS)).optional(),
@@ -276,5 +277,7 @@ export const AdminPersonDto = z.object({
 export type AdminPersonDto = z.infer<typeof AdminPersonDto>;
 export const AdminPeoplePage = z.object({
   items: z.array(AdminPersonDto), total: z.int(), page: z.int(), pageSize: z.int(), totalCapped: z.boolean().optional(),
+  /** For the Project filter: every AI-DLC project of a space that is not archived, by name. */
+  projects: z.array(z.object({ id: z.uuid(), name: z.string() })),
 });
 export type AdminPeoplePage = z.infer<typeof AdminPeoplePage>;

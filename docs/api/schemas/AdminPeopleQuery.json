@@ -92,7 +92,7 @@
           "type": "string",
           "enum": [
             "active",
-            "off"
+            "inactive"
           ]
         },
         {
@@ -102,7 +102,7 @@
             "type": "string",
             "enum": [
               "active",
-              "off"
+              "inactive"
             ]
           }
         }

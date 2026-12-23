@@ -35,7 +35,8 @@ function where(tx: InTx, q: AdminPeopleQuery): SQL | undefined {
 
 /**
  * People and access, Users (F-B3): one page of people with their app-Admin role and every AI-DLC project they are in.
- * Four queries whatever the number of projects: the page, its count, the page's projects and the page's Admin roles.
+ * Five queries whatever the number of projects: the page, its count, the page's projects, the page's Admin roles and,
+ * for the Project filter, every AI-DLC project of a space that is not archived (by name).
  */
 export async function adminPeople(ctx: Ctx, q: AdminPeopleQuery): Promise<AdminPeoplePage> {
   requireAppAdmin(ctx);
@@ -49,10 +50,11 @@ export async function adminPeople(ctx: Ctx, q: AdminPeopleQuery): Promise<AdminP
       query: q, map: (x) => x, on: tx,
     });
     const ids = page.items.map((x) => x.id);
-    const [inProjects, admins] = ids.length ? await Promise.all([
-      projectRole(tx).where(and(inArray(spaceMembers.userId, ids), inLiveProject)).orderBy(asc(p.name), asc(p.id)),
-      appAdminRole(tx).where(and(inArray(userRoles.userId, ids), inArray(roles.name, [...APP_ADMIN_ROLES]))),
-    ]) : [[], []];
+    const [inProjects, admins, projects] = await Promise.all([
+      ids.length ? projectRole(tx).where(and(inArray(spaceMembers.userId, ids), inLiveProject)).orderBy(asc(p.name), asc(p.id)) : [],
+      ids.length ? appAdminRole(tx).where(and(inArray(userRoles.userId, ids), inArray(roles.name, [...APP_ADMIN_ROLES]))) : [],
+      tx.select({ id: p.id, name: p.name }).from(p).innerJoin(spaces, eq(spaces.id, p.spaceId)).where(eq(spaces.status, "active")).orderBy(asc(p.name), asc(p.id)),
+    ]);
     const items: AdminPersonDto[] = page.items.map((u) => {
       const mine = new Map<string, AdminPersonDto["projects"][number]>();
       for (const x of inProjects) {
@@ -67,6 +69,6 @@ export async function adminPeople(ctx: Ctx, q: AdminPeopleQuery): Promise<AdminP
         projects: [...mine.values()],
       };
     });
-    return { ...page, items };
+    return { ...page, items, projects };
   });
 }

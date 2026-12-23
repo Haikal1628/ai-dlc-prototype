@@ -44,6 +44,7 @@ describe("who reads people", () => {
 
   it("a bad filter or sort is 400 before the session is read", async () => {
     expect((await call("GET", `${URL}?status=gone`, {})).status).toBe(400);
+    expect((await call("GET", `${URL}?status=off`, {})).status).toBe(400);
     expect((await call("GET", `${URL}?sort=password`, {})).status).toBe(400);
     expect((await call("GET", `${URL}?projectId=nope`, {})).status).toBe(400);
   });
@@ -70,13 +71,19 @@ describe("the rows", () => {
     const page = await people("?pageSize=100");
     expect(person(page, "Owen")?.projects.map((x) => x.name)).toEqual(["Shop admin"]);
     expect((await people(`?projectId=${tasks}`)).items).toEqual([]);
+    // Nor in the Project filter's choices.
+    expect((await people(`?projectId=${tasks}`)).projects).toEqual([{ id: shop, name: "Shop admin" }]);
+  });
+
+  it("lists every AI-DLC project for the Project filter, by name, whatever the page holds", async () => {
+    expect((await people("?q=nobody-matches")).projects).toEqual([{ id: shop, name: "Shop admin" }, { id: tasks, name: "Tasks app" }]);
   });
 
   it("filters by admin, status, project and search, and sorts on the server", async () => {
     expect((await people("?admin=admin&pageSize=100")).items.map((x) => x.name)).toContain("Ana");
     expect((await people("?admin=none&pageSize=100")).items.map((x) => x.name)).not.toContain("Ana");
     await db.update(users).set({ isActive: false }).where(eq(users.id, f.ids.eko));
-    expect((await people("?status=off&pageSize=100")).items.map((x) => x.name)).toContain("Eko");
+    expect((await people("?status=inactive&pageSize=100")).items.map((x) => x.name)).toContain("Eko");
     expect((await people("?status=active&pageSize=100")).items.map((x) => x.name)).not.toContain("Eko");
     expect((await people(`?projectId=${tasks}`)).items.map((x) => x.name)).toEqual(["Owen", "Rina"]);
     expect((await people(`?projectId=${tasks}&sort=-name`)).items.map((x) => x.name)).toEqual(["Rina", "Owen"]);

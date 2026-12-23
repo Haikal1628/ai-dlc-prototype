@@ -367,6 +367,12 @@ export const ADMIN_DECISIONS: TableDef<AdminDecisionFilters> = {
   key: AIDLC_KEY[0], path: "/api/aidlc/admin/decisions", transient: ["decision", "weeks"],
   spec: { sorts: ["decidedAt"], defaultSort: "-decidedAt", search: ["q"], filters: { q: text(200), kind: multiChoice(), outcome: multiChoice(), personId: multiChoice() } },
 };
+/** People and access / Users (F-B3): search, Admin or not, status and project in the table's URL state; the API names them the same. */
+export type AdminPeopleFilters = { q: string; admin: string; status: string; projectId: string };
+export const ADMIN_PEOPLE: TableDef<AdminPeopleFilters> = {
+  key: AIDLC_KEY[0], path: "/api/aidlc/admin/people",
+  spec: { sorts: ["name", "email", "lastLoginAt"], defaultSort: "name", search: ["q"], filters: { q: text(200), admin: multiChoice(), status: multiChoice(), projectId: multiChoice() } },
+};
 /** Settings (Q12): the organisation's ground rules and its AI helpers. */
 export const aidlcAdminPolicy = () => ({ key: [...AIDLC_KEY, "admin", "policy"] as const, url: "/api/aidlc/admin/policy" });
 export const aidlcAdminAgents = () => ({ key: [...AIDLC_KEY, "admin", "agents"] as const, url: "/api/aidlc/admin/agents" });
