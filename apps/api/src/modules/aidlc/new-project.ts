@@ -23,6 +23,7 @@ import { createSpaceFor, removeSpaceFor, withSpace } from "../spaces";
 import { users } from "../users";
 import { checkLocation, type Source } from "./new-project-check";
 import { allowPushToMain, removeSetupFolder, setupRepo } from "./new-project-setup";
+import { isProjectCreator } from "./admin-creators";
 import { latestOrgPolicy } from "./org-policy";
 import { aidlcProjects as p } from "./schema";
 import { APP_ROOT, inSpace, manager, projectDto, projectRow, reposRoot } from "./service";
@@ -33,7 +34,7 @@ import { APP_ROOT, inSpace, manager, projectDto, projectRow, reposRoot } from ".
  */
 export async function mayCreateProject(tx: InTx, ctx: Ctx): Promise<boolean> {
   const actor = await currentMutationActor(tx, ctx, null, "request");
-  return isAppAdmin(actor.user.roles);
+  return isAppAdmin(actor.user.roles) || (await isProjectCreator(tx, actor.user.id));
 }
 const NOT_ALLOWED = "Ask an Admin for access to create projects.";
 

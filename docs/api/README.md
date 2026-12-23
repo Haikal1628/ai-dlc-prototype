@@ -280,6 +280,8 @@ only: the stored snapshots, JSON DTO, CSV column order, filters and formula-safe
 | `aidlc.kill_org_lift` | AI turned on in every project | aidlc_org | – | reason |
 | `aidlc.policy_save` | AI-DLC ground rules changed | aidlc_policy | the rules and extra areas | the rules and extra areas |
 | `aidlc.agent_switch` | AI-DLC trial agent turned on or off | aidlc_policy | – | agent, on |
+| `aidlc.creator_grant` | Allowed to create AI-DLC projects | user | on | on |
+| `aidlc.creator_revoke` | No longer allowed to create AI-DLC projects | user | on | on |
 | `aidlc.parts_save` | AI-DLC parts changed | aidlc_project | parts | parts |
 | `aidlc.parts_write` | AI-DLC parts sent to the repository again | aidlc_project | – | retry |
 | `aidlc.request` | AI-DLC request sent | aidlc_run | – | number, title |
@@ -488,6 +490,8 @@ endpoint adds to the guard's 401/403 and the 400 for an invalid body or query.
 | GET | `/api/aidlc/admin/decisions/{id}` | app Admin (checked in the service before any read, Q11) | | [AdminDecisionDetailDto](schemas/AdminDecisionDetailDto.json) | `forbidden`, `not_found` |
 | GET | `/api/aidlc/admin/policy` | app Admin (checked in the service before any read, Q12) | | [AdminPolicyDto](schemas/AdminPolicyDto.json) | `forbidden` |
 | POST | `/api/aidlc/admin/policy` | app Admin (checked in the service, and again inside the transaction, Q35); saves a new version on `baseVersion`, never an overwrite | [AdminPolicyBody](schemas/AdminPolicyBody.json) | [AdminPolicyDto](schemas/AdminPolicyDto.json) | `forbidden`, `bad_request`, `invalid_state` (another Admin saved meanwhile) |
+| GET | `/api/aidlc/admin/creators/{id}` | app Admin (checked in the service before any read, PRD 0.74); whether the user may create AI-DLC projects (an app Admin always may) | | [AdminCreatorDto](schemas/AdminCreatorDto.json) | `forbidden`, `not_found` |
+| PUT | `/api/aidlc/admin/creators/{id}` | app Admin (checked in the service, and again inside the transaction after the user's row lock, with actor rank, PRD 0.74); turns "Can create projects" on or off; their projects stay | [AdminCreatorBody](schemas/AdminCreatorBody.json) | [AdminCreatorDto](schemas/AdminCreatorDto.json) | `forbidden` (also a user who outranks the actor), `not_found`, `bad_request`, `invalid_state` (an app Admin always may; an inactive user can't be turned on) |
 | GET | `/api/aidlc/admin/agents` | app Admin (checked in the service before any read, Q36) | | [AdminAgentsDto](schemas/AdminAgentsDto.json) | `forbidden` |
 | POST | `/api/aidlc/admin/agents` | app Admin (checked in the service, and again inside the transaction, Q36); turns one trial agent on or off in every project, for new requests | [AdminAgentBody](schemas/AdminAgentBody.json) | [AdminAgentsDto](schemas/AdminAgentsDto.json) | `forbidden`, `bad_request`, `invalid_state` (another Admin saved meanwhile) |
 | GET | `/api/aidlc/admin/kill-history` | app Admin (checked in the service before any read, Q12); every turn of the organisation's kill switch, from the activity log | [AdminKillHistoryQuery](schemas/AdminKillHistoryQuery.json) | [AdminKillHistoryPage](schemas/AdminKillHistoryPage.json) | `forbidden`, `bad_request` |
