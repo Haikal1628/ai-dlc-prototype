@@ -104,8 +104,9 @@ export type DecisionCardProps = {
   ready?: DecisionReady;
   /** G3: what is released, who approved it and what a failed release puts back. */
   release?: DecisionRelease;
-  /** Parked: what happened, in one sentence. */
+  /** Parked: what happened, in one sentence, and its cause as the failure card words it. */
   happened?: string;
+  cause?: string;
   /** `recommend()`'s answer (decision 24); null or absent: no box at all. */
   recommendation?: Recommendation | null;
   /** On a stopped run: what the stop means for the app (`impactCode`); before the merge when not given. */
@@ -153,7 +154,7 @@ export type DecisionCardProps = {
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { room, variant, role, request, summary, plan, alsoChanges = [], clashes: shared = [], change, preview, checks, said, whatToTry, notes, notChecked, details, cost, ready, release, happened, pendingMerge = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, onDecide } = p;
+  const { room, variant, role, request, summary, plan, alsoChanges = [], clashes: shared = [], change, preview, checks, said, whatToTry, notes, notChecked, details, cost, ready, release, happened, cause, pendingMerge = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, onDecide } = p;
   // A request this one will wait for needs no warning about shared files: the two never work at once.
   const clashes = shared.filter((c) => !alsoChanges.some((a) => a.run === c.run));
   const t = useT();
@@ -171,6 +172,8 @@ export function DecisionCard(p: DecisionCardProps) {
   const unseen = evidence && !shown ? t("ui.run.g2.evidenceFirst") : null;
   const busy = pending != null;
   const readOnly = readOnlyProp && GATES.includes(variant);
+  // A parked run this viewer may not decide (liveOff: an Admin): who decides comes first, and no way is offered to pick.
+  const stuck = variant === "parked" && !!blocked;
   const send = (choice: string, reason = text.trim()) => { if (!busy && !blocked && !choiceBlocked[choice] && !(choice === "approve" && unseen)) onDecide({ choice, reason, followed: choice === recommended }); };
   // A pending merge goes on by adding the approved work; it is no new try for an agent.
   const choices = variant === "question" ? [] : CHOICES[variant].filter(([c]) => variant !== "parked" || (ways as readonly string[]).includes(c))
@@ -208,6 +211,7 @@ export function DecisionCard(p: DecisionCardProps) {
         <h3 id={`${id}-title`} className="text-title-sm text-fg">{variant === "question" ? summary : variant === "g3" ? (release ? t("decision.ask.g3", { title: release.title }) : t("decision.ask.g3Plain")) : t(variant === "g2" && preview?.healthy ? "decision.ask.g2Try" : `decision.ask.${variant}`)}</h3>
         <p className="m-0 text-body-sm text-fg-3">{variant === "g3" ? t("g3.nothingYet") : request}</p>
       </header>
+      {stuck && <p data-slot="decision-blocked" className="m-0 rounded-lg bg-tray px-4 py-3 text-body-sm font-medium text-fg">{blocked}</p>}
       {room}
 
       {variant === "g1" && plan && (
@@ -243,13 +247,14 @@ export function DecisionCard(p: DecisionCardProps) {
       {variant === "parked" && (
         <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
           {(pendingMerge || happened) && <Row label={t("parked.happened")}>{pendingMerge ? t("parked.mergePending") : happened}</Row>}
+          {cause && !pendingMerge && <Row label={t("failure.cause")}>{cause}</Row>}
           <Row label={t("parked.now")}>{t(`parked.now.${impact}`)}</Row>
         </dl>
       )}
 
       {recommendation && <ChunkBoundary><RecommendationBox rec={recommendation} choiceLabel={label(recommended)} reasons={reasons} still={still} /></ChunkBoundary>}
 
-      {variant === "parked" && (
+      {variant === "parked" && !stuck && (
         <ChunkBoundary><WayPicker name={`${id}-way`} legend={t("decision.ask.parked")} value={way} onChange={setWay}
           options={choices.map(([c, l]) => ({ value: c, label: c === recommended ? `${t(l)} · ${t("rec.tag")}` : t(l), description: wayText(c) }))} /></ChunkBoundary>
       )}
@@ -275,12 +280,12 @@ export function DecisionCard(p: DecisionCardProps) {
       )}
 
       {readOnly && <p data-slot="decision-readonly" className="m-0 text-body-sm text-fg-2">{t("decision.poDecides")}</p>}
-      {!readOnly && blocked && <p data-slot="decision-blocked" className="m-0 text-body-sm text-fg-2">{blocked}</p>}
+      {!readOnly && !stuck && blocked && <p data-slot="decision-blocked" className="m-0 text-body-sm text-fg-2">{blocked}</p>}
       {error && <p role="alert" className="m-0 text-body-sm text-down-ink">{error}</p>}
 
       <div className="flex flex-wrap items-center gap-2">
         {variant === "question" && <BlockedButton variant={suggested && options?.includes(suggested.option) ? "secondary" : undefined} reason={reasonFor("answer")} pending={busy ? pending === "answer" : undefined} onClick={() => send("answer")}>{t("choice.answer")}</BlockedButton>}
-        {variant === "parked" && (
+        {variant === "parked" && !stuck && (
           <BlockedButton reason={blocked ?? (way ? null : t("parked.needPick"))} pending={busy ? pending === way : undefined} onClick={() => (way === "close" ? setClosing(true) : way && send(way, ""))}>{t("parked.go")}</BlockedButton>
         )}
         {/* Closing ends the run for good (AGENTS §7: a destructive action confirms with its impact). */}

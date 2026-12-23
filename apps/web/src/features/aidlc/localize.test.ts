@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/client/api";
-import { BLOCK_CODES, blockText, failureCard, failureCode, POLICY, triage, type BlockCode } from "@starterkit/shared/aidlc/run";
+import { areaRefused, areaResolved, BLOCK_CODES, blockText, failureCard, failureCode, intakeDone, newRun, POLICY, triage, triaged, type BlockCode, type RunState } from "@starterkit/shared/aidlc/run";
 import { lineCode, statusLine } from "@starterkit/shared/aidlc/status";
 import { lineCases } from "@starterkit/shared/aidlc/line-fixtures.test-util";
 import { getT } from "./i18n";
@@ -210,5 +210,30 @@ describe("the triage rule in the page's language and plain words (design, 23 Dec
     expect(storedText(ten, 'Small change: only "typo", behaviour stays the same, no high-risk category. System Analyst and G1 are skipped. Next: Software Engineer.'))
       .not.toMatch(/\bG1\b/);
     expect(storedText(ten, "x. Next: Planner, then G1.")).not.toMatch(/\bG1\b/);
+  });
+});
+
+describe("a stop for a change outside the request's part (Alvien, 23 Dec 2026)", () => {
+  // The engine parks it as qaLimit, so its card said QA did not pass it; the gate refused it and QA never ran.
+  const T = Date.UTC(2026, 11, 23), M = { cost: 0.2, ms: 1000 };
+  let r: RunState = triaged(intakeDone(areaResolved(newRun({ id: 1, title: "Fix a label", text: "The label says Recieve.", requester: "Rina", at: T, area: "checkout" }),
+    { id: "checkout", name: "Cart and checkout", paths: ["src/checkout/"] }), T), T);
+  for (let i = 0; i <= POLICY.rework; i++) r = areaRefused(r, "The change touches the area Product catalog.", T, M);
+  const detail = (run: RunState) => ({ run: run as unknown as Record<string, unknown>, rules: { ci: POLICY.ci, rework: POLICY.rework, replan: POLICY.replan },
+    viewer: { roles: ["Owner"], blocked: { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null }, moveFull: false } });
+  it("says what happened and why in plain words, in both languages, without blaming QA", () => {
+    expect([r.stage, r.parkCause]).toEqual(["parked", "qaLimit"]);
+    expect(runWords(en, detail(r)).failure?.card).toMatchObject({
+      what: "The change kept going outside the part this request is for.",
+      cause: "The automatic check refused the change each time: it still wrote outside Cart and checkout. QA never saw it." });
+    expect(runWords(id, detail(r)).failure?.card).toMatchObject({
+      what: "Perubahannya terus keluar dari bagian yang dituju request ini.",
+      cause: "Pemeriksaan otomatis menolak perubahan itu setiap kali: masih menulis di luar Cart and checkout. QA tidak pernah melihatnya." });
+  });
+  it("a QA limit that QA reached keeps its own words, and the engine's cause as recorded", () => {
+    const qa = Object.fromEntries(lineCases())["parked qaLimit"]! as RunState;
+    const card = runWords(en, detail(qa)).failure!.card;
+    expect(card.what).toBe("QA did not pass the change within the limits.");
+    expect(card.cause).toBe(qa.log.findLast((e) => e.card)!.card!.cause);
   });
 });

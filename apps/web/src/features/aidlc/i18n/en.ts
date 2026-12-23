@@ -2594,6 +2594,8 @@ export const en = {
   "ui.run.g2.evidenceFirst": "Approve when the evidence above is shown. If it doesn't load, reload the page.",
   "ui.run.waitingYou": "Waiting for you",
   "ui.run.alsoDecide": "{names} can also decide.",
+  "ui.run.outside.what": "The change kept going outside the part this request is for.",
+  "ui.run.outside.cause": "The automatic check refused the change each time: it still wrote outside {part}. QA never saw it.",
   // The shared /aidlc layout and its states (U5, U14; PRD l.759): list, project, Help and admin screens.
   "ui.list.dec.lead": "Everything waiting for you, most urgent first. Nothing moves until someone decides.",
   "ui.list.unreachable": "Couldn't reach the server",
