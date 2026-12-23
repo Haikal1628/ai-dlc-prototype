@@ -1,16 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { SPEND_OUTCOMES, type SpendOutcome } from "@starterkit/shared/aidlc/spend-outcomes";
 import type { AdminSpendRequestDto } from "@starterkit/shared/contracts/aidlc-admin";
-import { BarChart, BreakdownCard } from "@starterkit/ui/charts";
+import { BarChart, BreakdownCard, type ChartView, ChartViewToggle } from "@starterkit/ui/charts";
 import { type Column, ColumnsMenu, DataTable, EmptyState, FilterChecks, FilterLayout, FilterSurface, Panel, StatTile, StatTiles, Toolbar, Truncate } from "@starterkit/ui/ds";
 import { CSV_MAX_ROWS } from "@starterkit/shared/audit";
 import { formatNumber } from "@starterkit/ui/lib/format";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Icon, type IconData } from "@starterkit/ui/ui/icon";
-import { ArrowRightIcon, InfoIcon, ColumnChartIcon, LogIcon, TimeIcon, WarningIcon } from "@starterkit/ui/ui/icons";
+import { ArrowRightIcon, ColumnChartIcon, LogIcon, TimeIcon, WarningIcon } from "@starterkit/ui/ui/icons";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@starterkit/ui/ui/tooltip";
 import { LoadingShape, type Section } from "@/components/route-skeleton";
 import { SavedViewsMenu } from "@/components/saved-views-menu";
@@ -68,6 +68,19 @@ export function spendColumns(t: T): Column<AdminSpendRequestDto>[] {
   ];
 }
 
+/** Spending per day (design's check at 1440): its Chart / Table choice in the card head on the right, not under it. */
+export function SpendPerDay({ spent, categories, series, className }: { spent: boolean; categories: string[]; series: { label: string; values: (number | null)[]; tone?: "neutral" }[]; className?: string }) {
+  const t = useT();
+  const [view, setView] = useState<ChartView>("chart");
+  const label = t("admin.spend.perDay");
+  return (
+    <Panel size="roomy" className={className} title={label} actions={spent ? <ChartViewToggle label={label} value={view} onChange={setView} /> : undefined}>
+      {spent ? <BarChart label={label} format={usdText} hideLegend categories={categories} series={series} view={view} onViewChange={setView} />
+        : <EmptyState icon={ColumnChartIcon} title={t("admin.spend.noSpend")} description={t("admin.spend.noSpendText")} />}
+    </Panel>
+  );
+}
+
 /**
  * Insights / Spending (Q10, PRD 1.20, mockup insights-spending): what the AI costs and where the money goes, with no limit
  * to set it against (PRD 1.27). The same choices as Results (project, range), in the URL.
@@ -110,13 +123,9 @@ export function AdminSpendingScreen() {
             })}
           </StatTiles>
           <div className="grid gap-4 xl:grid-cols-12">
-            <Panel size="roomy" className="xl:col-span-7" title={t("admin.spend.perDay")}>
-              {spent ? (
-                <BarChart label={t("admin.spend.perDay")} format={usdText} hideLegend categories={d.days.map((x) => t.date(Date.parse(x.day)))} series={perDay} />
-              ) : <EmptyState icon={ColumnChartIcon} title={t("admin.spend.noSpend")} description={t("admin.spend.noSpendText")} />}
-            </Panel>
-            <BreakdownCard className="xl:col-span-5" title={t("admin.spend.where")} parts={agentParts(t, d)} otherLabel={t("admin.spend.other")} format={usdText}
-              icon={InfoIcon} empty={{ title: t("admin.spend.whereEmpty"), description: t("admin.spend.whereEmptyText") }}
+            <SpendPerDay className="xl:col-span-7" spent={spent} categories={d.days.map((x) => t.date(Date.parse(x.day)))} series={perDay} />
+            <BreakdownCard size="roomy" className="xl:col-span-5" title={t("admin.spend.where")} parts={agentParts(t, d)} otherLabel={t("admin.spend.other")} format={usdText}
+              empty={{ title: t("admin.spend.whereEmpty"), description: t("admin.spend.whereEmptyText") }}
               footnote={d.costLowerBound ? t("admin.q.cvd.lowerBound") : undefined} />
           </div>
           <FilterSurface>
