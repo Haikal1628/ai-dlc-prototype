@@ -1,9 +1,10 @@
 import { Elysia } from "elysia";
-import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcActivityListQuery, NewAidlcProjectBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, ArchiveAidlcProjectBody, ConnectAidlcProjectBody, DeleteAidlcProjectBody, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcActivityListQuery, NewAidlcProjectBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { AdminDecisionQuery, AdminDecisionsQuery, AdminAgentBody, AdminCreatorBody, AdminKillHistoryQuery, AdminNetworkQuery, AdminNetworkRunQuery, AdminPeopleQuery, AdminPolicyBody, AdminResultsQuery, AdminSpendingQuery, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
 import { csvResponse } from "../../kernel/csv-response";
 import { downloadAttachment, listRunAttachments, removeAttachment, uploadAttachment } from "./attachments";
 import { homeWithCreate, newProject, removeProject, retrySetup } from "./new-project";
+import { archiveProject, connectProject, deleteProject } from "./project-manage";
 import { pushAgain } from "./source-push";
 import { body, idParam } from "../../kernel/parse";
 import { adminDecision, adminDecisionList, adminDecisionListCsv, adminDecisions } from "./admin-decisions";
@@ -108,6 +109,14 @@ export const aidlcController = () =>
       { guard: null },
     )
     .post("/v1/spaces/:spaceId/aidlc/project/setup/retry", (c) => retrySetup(c.ctx), { guard: { space: "aidlc.manage" } })
+    // A project that is set up (PRD 1.31): connected to an empty GitHub repository, archived or restored, deleted by an Admin.
+    .post("/v1/spaces/:spaceId/aidlc/project/source", async (c) => connectProject(c.ctx, await body(c, ConnectAidlcProjectBody)), { guard: { space: "aidlc.manage" } })
+    .post("/v1/spaces/:spaceId/aidlc/project/archive", async (c) => archiveProject(c.ctx, await body(c, ArchiveAidlcProjectBody)), { guard: { space: "aidlc.manage", archivedToo: true } })
+    .post("/v1/spaces/:spaceId/aidlc/project/delete", async (c) => {
+      const b = await body(c, DeleteAidlcProjectBody);
+      await deleteProject(c.ctx, b);
+      c.set.status = 204;
+    }, { guard: { space: "aidlc.manage", archivedToo: true } })
     .post("/v1/spaces/:spaceId/aidlc/runs/:id/push", async (c) => {
       await pushAgain(c.ctx, idParam(c.params.id, "run"));
       c.set.status = 202;

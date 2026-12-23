@@ -38,7 +38,9 @@ export const AidlcProjectDto = z.object({
   /** Of those, the ones an Admin turned off in every project (the org's ground rules, Q35): a new run calls them only once they are on again. */
   orgAgentsOff: z.array(z.enum(PROJECT_AGENTS)),
   /** New project (F-A5): its folder is being made (`pending`), could not be made (`failed`, why in words) or is `ready`; where its code came from, null for a project made before. */
-  setup: z.object({ state: z.enum(["ready", "pending", "failed"]), error: z.string().nullable(), source: z.enum(["empty", "folder", "github"]).nullable() }),
+  setup: z.object({ state: z.enum(["ready", "pending", "failed"]), error: z.string().nullable(), source: z.enum(["empty", "folder", "github"]).nullable(), /** The folder or the GitHub address approved changes are sent to; null when there is none. */ sentTo: z.string().nullable() }),
+  /** Its space is archived: hidden from the everyday lists, nothing in it starts or changes until it is restored. */
+  archived: z.boolean(),
   createdAt: z.string(),
 });
 export type AidlcProjectDto = z.infer<typeof AidlcProjectDto>;
@@ -46,6 +48,16 @@ export type AidlcProjectDto = z.infer<typeof AidlcProjectDto>;
 /** New project (F-A5, PRD 0.74): a name, and a folder on this computer or a GitHub address; null starts empty. */
 export const NewAidlcProjectBody = z.strictObject({ name, location: z.string().max(500).nullable() });
 export type NewAidlcProjectBody = z.infer<typeof NewAidlcProjectBody>;
+/** Connect GitHub repository (PRD 1.31): an empty repository for a project that sends its code nowhere yet. */
+export const ConnectAidlcProjectBody = z.strictObject({ location: z.string().max(500) });
+export type ConnectAidlcProjectBody = z.infer<typeof ConnectAidlcProjectBody>;
+/** Archive project (true) or restore it (false), PRD 1.31. */
+export const ArchiveAidlcProjectBody = z.strictObject({ archived: z.boolean() });
+export type ArchiveAidlcProjectBody = z.infer<typeof ArchiveAidlcProjectBody>;
+/** Delete project (PRD 1.31): the project's name, typed, so it is never deleted by a slip. */
+export const DeleteAidlcProjectBody = z.strictObject({ name: z.string().max(200) });
+export type DeleteAidlcProjectBody = z.infer<typeof DeleteAidlcProjectBody>;
+
 /** The space the project lives in (its page) and the project, its folder still being made. */
 export const AidlcNewProjectDto = z.object({ spaceId: z.uuid(), project: AidlcProjectDto });
 export type AidlcNewProjectDto = z.infer<typeof AidlcNewProjectDto>;

@@ -27,7 +27,7 @@ import { spaces } from "../spaces";
 import { AI_STOPPED_QUEUED, holdersOf, mayWorkIn, PARTS_WAIT_QUEUED, queuedForAi, slaDue, type SlotRun, stepNeeds, wakeable, WHOLE_APP, working } from "./rules";
 import { areasFor, orgPoliciesOf, policyFor } from "./org-policy";
 import { conditionalAgents } from "./rules";
-import { APP_ROOT, orgKilled, reposRoot, setSlot, slotRuns, slotsOf, wakeWaiting } from "./service";
+import { APP_ROOT, deployHome, orgKilled, reposRoot, setSlot, slotRuns, slotsOf, wakeWaiting } from "./service";
 import { PgRunStore } from "./store";
 import { activitySink } from "./activity";
 import { writePartsJob } from "./parts";
@@ -79,12 +79,7 @@ function noAgents(): ReturnType<typeof stubAgents> {
  * the one it reads). Removed when the run ends.
  */
 export const engineHome = (projectId: string, number: number) => path.join(tmpdir(), "aidlc-worker", projectId, String(number));
-/**
- * The project's deploy state (kontrak G3, PRD 8.6 step 3): the PIDs and checkouts of its test and production servers and
- * its `secrets.json`, one folder per project beside the repositories, kept when a run ends, since a release outlives its
- * run. Local only for now (owner, 18 Dec 2026); without a repositories root it is a temporary folder.
- */
-export const deployHome = (projectId: string) => path.join(reposRoot() ?? path.join(tmpdir(), "aidlc-worker"), ".aidlc-deploy", projectId);
+export { deployHome };
 /** Where a project's runs work, one git worktree per run (kontrak-agent-0.79 section 4), kept between jobs beside the deploy folder. */
 export const workHome = (projectId: string) => path.join(deployHome(projectId), "work");
 
