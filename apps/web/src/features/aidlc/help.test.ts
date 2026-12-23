@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getT } from "./i18n";
 import { GLOSSARY, termPattern } from "./i18n/glossary";
-import { createTipStore, emptyNeedsAction, verdictHelp, VERDICTS } from "./help";
+import { createTipStore, emptyNeedsAction, TIPS, verdictHelp, VERDICTS } from "./help";
 import { en as EN } from "./i18n/en";
 import { id as ID } from "./i18n/id";
 
@@ -10,8 +10,10 @@ const en = getT("en"), id = getT("id");
 const BANNED = /\b(sorry|oops|simply|just|easily|successfully|utilize|in order to|N\/A)\b|!|—|–/i;
 
 describe("texts that never showed are gone (Q48, PRD 1140)", () => {
-  it("no tip.* and no help.def.* words in either catalog", () => {
+  it("no tip.* and no help.def.* words in either catalog; the decision tips that show live under ui.run.tip", () => {
     for (const cat of [EN, ID]) expect(Object.keys(cat).filter((k) => k.startsWith("tip.") || k.startsWith("help.def."))).toEqual([]);
+    for (const cat of [EN, ID]) expect(Object.keys(cat).filter((k) => k.startsWith("ui.run.tip.")).sort()).toEqual(
+      ["dismiss", "how", ...TIPS.flatMap((x) => [`${x}.text`, `${x}.title`])].map((k) => `ui.run.tip.${k}`).sort());
   });
 });
 

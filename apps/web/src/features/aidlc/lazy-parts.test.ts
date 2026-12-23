@@ -23,9 +23,10 @@ describe("lazy parts of the AI-DLC project and run pages", () => {
     }
     // Each call on its own line has ssr: false and a loading shape (the shared regex can run past one call into the next).
     const calls = s.split("\n").filter((l) => /= dynamic\(/.test(l));
-    expect(calls).toHaveLength(7);
-    for (const l of calls) expect(l).toMatch(/ssr: false, loading: \(\) => <LazyShape h=\{\d+\} \/>/);
-    for (const c of ["ReadyBlock", "ReleaseFacts", "RecommendationBox", "PlanClash", "WayPicker", "NoteField", "G2Facts"]) expect(s).toMatch(new RegExp(`<ChunkBoundary><${c}\\b`));
+    expect(calls).toHaveLength(8);
+    // The first-time tip floats over the card and takes no room, so it has no shape to hold; the others hold theirs.
+    for (const l of calls) expect(l).toMatch(l.includes("./decision-tip") ? /ssr: false, loading: \(\) => null/ : /ssr: false, loading: \(\) => <LazyShape h=\{\d+\} \/>/);
+    for (const c of ["ReadyBlock", "ReleaseFacts", "RecommendationBox", "PlanClash", "WayPicker", "NoteField", "G2Facts", "DecisionTip"]) expect(s).toMatch(new RegExp(`<ChunkBoundary><${c}\\b`));
   });
   it("the project page imports Runs statically and the other tabs only through next/dynamic", () => {
     const s = src("project-screen.tsx");
