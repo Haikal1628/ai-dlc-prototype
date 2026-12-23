@@ -1,11 +1,13 @@
 "use client";
 import dynamic from "next/dynamic";
 import { panelCount } from "./components/count";
+import { ClearFilters } from "./components/clear-filters";
+import { listError } from "./lists-model";
 import { useRef, useState } from "react";
 import { projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
 import type { AidlcAwayDto, AidlcMemberPermissionsDto } from "@starterkit/shared/contracts/aidlc";
 import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
-import { ActionMenu, activeElement, type Column, ColumnsMenu, DataTable, EmptyState, FilterLayout, FilterSurface, focusBack, Notice, Panel, StatusChip, Toolbar, Truncate } from "@starterkit/ui/ds";
+import { ActionMenu, activeElement, type Column, ColumnsMenu, DataTable, EmptyState, ErrorState, FilterLayout, FilterSurface, focusBack, Panel, Toolbar, Truncate } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -20,7 +22,6 @@ import { statusTone } from "@/lib/shared/categories";
 import { AIDLC_MEMBERS } from "@/lib/shared/queries";
 import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
-import { notLiveWords } from "./plain-words";
 import { lendable, permissionCell } from "./project-page";
 import { useAidlcAway, useAidlcAwayActions, useAidlcMemberPermissions } from "./use-aidlc";
 import { StaleNotice } from "./components/stale-notice";
@@ -46,20 +47,20 @@ function PermissionText({ t, m, permsOf, loading, pick }: {
   return cell.kind === "unknown" && loading ? <Skeleton className="h-4 w-10 rounded-sm" /> : null;
 }
 
-function memberColumns(t: T, awayOf: (userId: string) => AidlcAwayDto | undefined, permsOf: (userId: string) => AidlcMemberPermissionsDto | undefined, permsLoading: boolean): Column<SpaceMemberDto>[] {
+export function memberColumns(t: T, awayOf: (userId: string) => AidlcAwayDto | undefined, permsOf: (userId: string) => AidlcMemberPermissionsDto | undefined, permsLoading: boolean): Column<SpaceMemberDto>[] {
   return [
     { key: "name", header: t("members.col.member"), sortable: true, mobile: "title", hideable: false, className: "min-w-48", cell: (m) => (
       <span className="grid"><Truncate title={m.name}><span className="font-medium text-fg">{m.name}</span></Truncate><span className="font-mono text-caption text-fg-3">{m.username}</span></span>
     ) },
-    { key: "roles", header: t("members.col.roles"), mobile: "meta", cell: (m) => {
+    { key: "roles", header: t("members.col.roles"), mobile: "meta", className: "w-48", cell: (m) => {
       const roles = projectRolesOf(m.roles);
       return roles.length
         ? <span className="text-body-sm text-fg">{roles.map((r) => t(`projectRole.${r}`)).join(", ")}</span>
         : <span className="text-body-sm text-fg-3">{t("members.noRole")}</span>;
     } },
-    { key: "canRequest", header: t("members.col.canRequest"), mobile: "meta", cell: (m) => <PermissionText t={t} m={m} permsOf={permsOf} loading={permsLoading} pick="canRequest" /> },
-    { key: "canApproveOwn", header: t("members.col.canApproveOwn"), mobile: "meta", cell: (m) => <PermissionText t={t} m={m} permsOf={permsOf} loading={permsLoading} pick="canApproveOwn" /> },
-    { key: "away", header: t("members.col.away"), mobile: "meta", cell: (m) => {
+    { key: "canRequest", header: t("members.col.canRequest"), mobile: "meta", className: "w-32", cell: (m) => <PermissionText t={t} m={m} permsOf={permsOf} loading={permsLoading} pick="canRequest" /> },
+    { key: "canApproveOwn", header: t("members.col.canApproveOwn"), mobile: "meta", className: "w-40", cell: (m) => <PermissionText t={t} m={m} permsOf={permsOf} loading={permsLoading} pick="canApproveOwn" /> },
+    { key: "away", header: t("members.col.away"), mobile: "meta", className: "w-56", cell: (m) => {
       const a = awayOf(m.userId);
       // Less text (PRD 0.57): a member who is here needs no word; only an absence is shown.
       if (!a) return null;
@@ -72,9 +73,13 @@ function memberColumns(t: T, awayOf: (userId: string) => AidlcAwayDto | undefine
         </span>
       );
     } },
-    { key: "status", header: t("members.col.status"), mobile: "hidden", cell: (m) => (m.active
-      ? <StatusChip health={statusTone("active")} label={t("members.active")} />
-      : <StatusChip health={statusTone("inactive")} label={t("members.inactive")} />) },
+    // No badges in a row (owner): a small dot and the word.
+    { key: "status", header: t("members.col.status"), mobile: "hidden", className: "w-28", cell: (m) => (
+      <span className="flex items-center gap-2 text-body-sm text-fg-2">
+        <span aria-hidden="true" className={m.active ? "size-2 shrink-0 rounded-full bg-healthy-mark" : "size-2 shrink-0 rounded-full bg-stopped-mark"} />
+        {t(m.active ? "members.active" : "members.inactive")}
+      </span>
+    ) },
   ];
 }
 
@@ -82,10 +87,8 @@ function memberColumns(t: T, awayOf: (userId: string) => AidlcAwayDto | undefine
  * The Members tab (PRD 4.3, 4.4): the project's people with their AI-DLC roles and who is away. Add, change roles and
  * remove show only with member.manage in the space; anyone in the project marks themselves away and ends their own period.
  */
-export function ProjectMembers({ space, name, can, myRoles, notLive }: {
+export function ProjectMembers({ space, name, can, myRoles }: {
   space: string; name: string; can: readonly string[]; myRoles: readonly string[];
-  /** The project below the minimum team (Home's read): the warning over the members, PRD 12.4. */
-  notLive: { code: "owner" | "approvers"; owners: number; approvers: number } | null;
 }) {
   const t = useT();
   const { user } = useAuth();
@@ -115,14 +118,14 @@ export function ProjectMembers({ space, name, can, myRoles, notLive }: {
   const legend = [{ health: statusTone("active"), label: t("members.active"), description: t("members.activeHelp") }, { health: statusTone("inactive"), label: t("members.inactive"), description: t("members.inactiveHelp") }];
 
   return (
-    <div className="grid gap-section" onPointerDown={() => void loadDialogs()}>
-      {notLive && <Notice tone="warn">{notLiveWords(t, notLive)}</Notice>}
+    // U5: 24 px between cards. The minimum-team warning is the project page's, above the tabs, once (Q48).
+    <div className="grid gap-6" onPointerDown={() => void loadDialogs()}>
       <FilterSurface>
         {q.staleError && <StaleNotice q={q.query} />}
         <FilterLayout search={{ key: "q", label: t("members.search"), placeholder: t("members.searchPlaceholder") }} busy={q.paging.busy}
           values={{ q: q.state.q }} defaults={{ q: "" }} fields={[{ key: "q", label: t("members.searchField") }]} onApply={(v, o) => q.set(v, o)} filters={() => null}>
           {({ summary }) => (
-            <Panel flush icon={UsersIcon} title={t("members.title")} count={panelCount(q.total, q.totalCapped)} legend={legend}
+            <Panel flush size="roomy" title={t("members.title")} count={panelCount(q.total, q.totalCapped)} legend={legend} legendAt="foot"
               toolbar={<Toolbar end={<>
                 {manage && <Button variant="create" onClick={() => open({ kind: "add" })}><Icon icon={AddIcon} />{t("members.add")}</Button>}
                 <SavedViewsMenu /><ColumnsMenu columns={columns} hidden={q.hidden} onChange={q.setHidden} />
@@ -137,9 +140,9 @@ export function ProjectMembers({ space, name, can, myRoles, notLive }: {
               )}
               <DataTable label={t("members.title")} rowHeight="identity" columns={columns} hidden={q.hidden} rows={q.rows} rowKey={(m) => m.userId} loading={q.loading}
                 sort={q.sort} onSortChange={q.onSortChange} paging={q.paging}
-                error={q.loadError ? { title: t("members.failed"), cause: errorText(q.loadError), onRetry: () => void q.query.refetch() } : null}
+                error={q.loadError ? listError(t, q.loadError, t("members.failed"), () => void q.query.refetch()) : null}
                 empty={q.state.q
-                  ? { icon: UsersIcon, title: t("members.noMatch"), description: t("members.noMatchText") }
+                  ? { icon: UsersIcon, title: t("members.noMatch"), description: t("ui.list.noMatchText"), action: <ClearFilters onClear={() => q.set({ q: "" })} /> }
                   : { icon: UsersIcon, title: t("members.empty"), description: t("members.emptyText") }}
                 rowActions={manage || setPerms ? (m) => {
                   const cell = permissionCell(m.roles, permsOf(m.userId));
@@ -179,13 +182,10 @@ function AwayPanel({ periods, me, query, page, setPage, space, onMark }: {
     try { await actions.end(id); toast(t("away.ended")); } catch (e) { toast.error(errorText(e)); } finally { setEnding(null); }
   };
   return (
-    <Panel icon={TimeIcon} title={t("away.title")} description={t("away.description")}
+    <Panel size="roomy" title={t("away.title")} description={t("away.description")}
       toolbar={<Toolbar end={<Button variant="secondary" onClick={onMark}>{t("away.mark")}</Button>}>{null}</Toolbar>}>
       {query.error && !query.data ? (
-        <div className="grid justify-items-start gap-2">
-          <p role="alert" className="m-0 text-body-sm text-fg">{t("away.failed")}</p>
-          <Button size="sm" variant="secondary" onClick={() => void query.refetch()}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>
-        </div>
+        <ErrorState {...listError(t, query.error, t("away.failed"), () => void query.refetch())} />
       ) : !query.data ? (
         loading ? <Skeleton className="h-16 rounded-md" /> : <div className="h-16" />
       ) : periods.length === 0 ? (

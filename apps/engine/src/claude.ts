@@ -6,6 +6,7 @@ import { StepCostLimit, type AgentInput, type Agents, type Finding, type PlanChe
 import { PLAN_CHECK_MAX, planCheckOf } from "@starterkit/shared/aidlc/plan-check";
 import { scrubbedEnv, sh, type Ran } from "./proc";
 import { placeSlopRules, removeSlopRules } from "./antislop";
+import { typedBlocks } from "./typing";
 import { DIFF_FILE, SCREENS_DIR, SYSTEM, taskPrompt, type PromptRole } from "./prompts";
 import { parseQa, QA_SCHEMA } from "./qa-schema";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
@@ -124,7 +125,7 @@ export interface ClaudeOptions {
   model: string;
   /** `claude --version`, recorded with the model on every run (TR-12). */
   version: string;
-  paths?: { builderPaths: string[]; lockedPaths: string[]; sharedPaths?: string[] };
+  paths?: { builderPaths: string[]; lockedPaths: string[]; sharedPaths?: string[]; maxDiffLines?: number };
   /** No turn or time limit on a call either: no `--max-turns`, no kill timer. Not used by the terminal since PRD 0.49. */
   noLimits?: boolean;
   /** Raised turn, time and dollar limits for every call (`raisedLimits`): each role keeps the higher of its own and these. */
@@ -213,20 +214,27 @@ function resultBlock(name: string, content: unknown): string | null {
  * was refused or failed. A block's first line says what happens; the lines under it show it. Not JSON, or nothing to show:
  * no block. One watcher per agent call: it remembers which tool each answer belongs to.
  *
+ * With `--include-partial-messages` a file shows line by line while the agent types it, and a thought from its start
+ * (`typing.ts`); without them every block comes once, whole, as before.
+ *
  * `qa` (QA's call with an approved plan, pesanan C4c): each progress line of QA's own text ("QA-CHECK 2: met", a number of
  * the plan's `count` criteria) also becomes one block of its own, after the text. Only an assistant text part counts: a
  * thought, a tool call's input (a file written, a search), a tool's answer and the diff it reads never do.
  */
-export function agentWatcher(dir: string, qa?: { attempt: number; count: number }): (line: string) => string[] {
+export function agentWatcher(dir: string, qa?: { attempt: number; count: number }, clock: () => number = Date.now): (line: string) => string[] {
   const tools = new Map<string, string>();
+  const typing = typedBlocks((p) => rel(dir, p), clock);
   return (line) => {
-    let j: { type?: string; message?: { content?: unknown } };
+    let j: { type?: string; event?: unknown; message?: { content?: unknown } };
     try { j = JSON.parse(line); } catch { return []; }
+    if (j.type === "stream_event") return typing.on(j.event);
     const content = Array.isArray(j?.message?.content) ? (j.message!.content as Record<string, unknown>[]) : [];
     if (j.type === "assistant") {
       return content.flatMap((c) => {
         if (c.type === "tool_use") {
           if (typeof c.id === "string") tools.set(c.id, String(c.name));
+          // Its lines already showed as they were typed: only the header with the count is new.
+          if (c.name === "Write" && typing.typed(c.id)) return [toolBlock("Write", (c.input ?? {}) as Record<string, unknown>, dir).split("\n", 1)[0]!];
           return [toolBlock(String(c.name), (c.input ?? {}) as Record<string, unknown>, dir)];
         }
         if (c.type === "text" && typeof c.text === "string" && c.text.trim()) {
@@ -291,7 +299,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     const args = [
       "-p", taskPrompt(role, i, paths, !!diffFile, shots, rules),
       "--append-system-prompt", SYSTEM[role],
-      ...(shown ? ["--output-format", "stream-json", "--verbose"] : ["--output-format", "json"]), "--json-schema", JSON.stringify(schema),
+      ...(shown ? ["--output-format", "stream-json", "--verbose", "--include-partial-messages"] : ["--output-format", "json"]), "--json-schema", JSON.stringify(schema),
       "--model", o.model, "--effort", effort,
       ...(o.noLimits ? [] : ["--max-turns", String(l.turns), "--max-budget-usd", String(l.usd)]),
       "--tools", TOOLS[role], "--allowedTools", TOOLS[role],
