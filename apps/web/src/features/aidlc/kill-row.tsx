@@ -8,7 +8,7 @@ import { StopAiIcon } from "@starterkit/ui/ui/icons";
 import { toast } from "@starterkit/ui/ui/toast";
 import { formatTime } from "@starterkit/ui/lib/format";
 import { useT } from "./i18n/lang";
-import { onFailure } from "./kill-model";
+import { onFailure } from "./kill-failure";
 import { killRow, stopLines } from "./top-bar-model";
 import { useBar } from "./top-bar";
 import { useAidlcKill } from "./use-aidlc-kill";

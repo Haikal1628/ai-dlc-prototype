@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { BlockedBy, Question, Severity, Verdict } from "@starterkit/shared/aidlc/run";
+import type { PlanCheck } from "@starterkit/shared/aidlc/plan-check";
 import type { AgentInput, Agents } from "./agents";
 
 /**
@@ -24,6 +25,8 @@ export interface StubScript {
   cost?: number;
   /** plan-summary.json as the Planner writes it (pesanan C1): an object or raw text; absent, a valid one; null, none. */
   planSummary?: unknown;
+  /** The plan check's answer; absent: these agents have no plan check; null: one that gives nothing usable. */
+  planCheck?: PlanCheck | null;
   /** Files the Planner's plan says it changes, one task each in tasks.md (the early clash warning reads them). */
   plannedFiles?: string[];
   /** The Planner's tasks.md holds a screen task (the UI/UX Designer's trigger). */
@@ -110,9 +113,10 @@ export function stubAgents(s: StubScript = {}): Agents {
       const levels = pick(s.security, i.attempt) ?? [];
       return { meter: ZERO, effort: EFFORT, findings: levels.map((level, n) => ({ level, title: `Stub finding ${n + 1}`, file: "src/farewell.ts", advice: "Stub advice from the test script." })) };
     },
+    ...(s.planCheck === undefined ? {} : { planCheck: async () => ({ meter: ZERO, effort: EFFORT, check: s.planCheck! }) }),
     async qa(i) {
       const v = pick(s.qa, i.attempt) ?? { verdict: "PASS" as Verdict };
-      return { meter: ZERO, effort: EFFORT, verdict: v.verdict, ...(v.blockedBy ? { blockedBy: v.blockedBy } : {}), findings: [{ criterion: "AC-1", met: v.verdict === "PASS", evidence: "Stub verdict from the test script." }] };
+      return { meter: ZERO, effort: EFFORT, verdict: v.verdict, ...(v.blockedBy ? { blockedBy: v.blockedBy } : {}), findings: [{ criterion: "AC-1", met: v.verdict === "PASS", evidence: "Stub verdict from the test script." }], notChecked: ["Stub: no browser was opened."] };
     },
   };
 }

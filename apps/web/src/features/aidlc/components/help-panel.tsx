@@ -2,7 +2,8 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HELP_STATE, HELP_TOGGLE, type HelpState } from "@/lib/shared/help-event";
-import { opensHelp, type HelpPage, type HelpRole } from "../help-v2";
+import { opensHelp, type HelpRole } from "../help-open";
+import type { HelpPage } from "../help-v2";
 
 /** The open panel and everything in it load on the first open, never in a page's first load (bun run budget). */
 const HelpSheet = dynamic(() => import("./help-body").then((m) => m.HelpSheet), { ssr: false });

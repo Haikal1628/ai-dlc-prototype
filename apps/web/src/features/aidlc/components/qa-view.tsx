@@ -83,6 +83,17 @@ export function QaColumns({ events }: { events: readonly RunEvent[] }) {
               })}
             </ol>
           )}
+        {/* PRD 12.11: "Not checked" under the goals, once the verdict is in. */}
+        {review && !revealing && (
+          <div data-slot="qa-not-checked" className="grid gap-1.5 border-t border-line pt-3 text-body-sm text-fg-2">
+            <h4 className="text-caption text-fg-3">{t("g2.notChecked")}</h4>
+            {review.notChecked?.length
+              ? <ul className="m-0 grid list-none gap-1 p-0">{review.notChecked.map((n, i) => (
+                <li key={i} className="flex items-start gap-2"><span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-degraded-mark" />{n}</li>
+              ))}</ul>
+              : <p className="m-0">{t(review.notChecked ? "g2.notChecked.none" : "g2.notChecked.untold")}</p>}
+          </div>
+        )}
       </aside>
       <section className="grid min-h-0 content-start gap-4">
         {goal && (

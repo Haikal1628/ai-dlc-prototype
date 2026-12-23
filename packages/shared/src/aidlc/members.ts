@@ -105,6 +105,8 @@ export function viewerCode(p: Project, person: string, act: Act, r: RunState, at
   // the append-only log; an Admin holds it as well as a former Tech Lead, so no logged run changes meaning.
   // Q17: with the Tech Lead gone, the Approver seat (a run parked for it) is the Product Owner's and the Admin's.
   if (roles.includes(role) || (role === "Approver" && (roles.includes("Admin") || roles.includes("Owner")))) return { person, role };
+  // A run stopped with its project waits on its Product Owner, and an Admin may always act on a stop.
+  if (act === "parked" && r.parkCause === "killSwitch" && roles.includes("Admin")) return { person, role: "Admin" };
   if (act !== "kill" && roles.includes("Admin") && r.escalated) {
     const asAdmin: Viewer = { person, role: "Admin" };
     if (act === "parked" || !blockReason(asAdmin, r, act)) return asAdmin;

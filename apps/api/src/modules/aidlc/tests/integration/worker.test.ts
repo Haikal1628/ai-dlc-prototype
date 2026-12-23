@@ -20,6 +20,7 @@ import { client, db } from "../../../../kernel/db";
 import { boss, enqueue, QUEUES } from "../../../../kernel/jobs";
 import { trySessionLock } from "../../../../kernel/locks";
 import { notificationEvents, registerNotifications } from "../../../notifications";
+import { sweepNotices } from "../../notice-sweep";
 import { aidlcNotifications } from "../../notifications";
 import { aidlcParts, aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
@@ -97,7 +98,7 @@ describe("aidlc.advance", () => {
     ["repoMissing", "Repository not found", "Repository not found.", `No folder named ${DIR}/gone in the repositories root.`],
     ["liveOff", "Live mode not available", "Live mode is not available on this server. An Admin can turn on live mode.", "This project is set to live, and this worker runs simulations only."],
     ["killSwitch", "Kill switch is on", "The project's kill switch is on.", "Agents edited the wrong files."],
-  ] as const)("%s: the run parks with the system cause, for the project Admin", async (cause, title, what, why) => {
+  ] as const)("%s: the run parks with the system cause and names who decides", async (cause, title, what, why) => {
     const id = await submit();
     // The kill switch parks a run already started; one not started yet waits instead (stopped-queue.test.ts).
     if (cause === "killSwitch") await advanceRun(db, job(id), { agents: () => stubAgents() });
@@ -110,7 +111,8 @@ describe("aidlc.advance", () => {
     const run = (after.record as { run: { parkCause: string; log: { card?: { what: string; cause: string; causedBy: string; next: string } }[] } }).run;
     expect(run.parkCause).toBe(cause);
     expect(run.log.at(-1)?.card).toMatchObject({ what, cause: why, causedBy: "system" });
-    expect(run.log.at(-1)?.card?.next).toMatch(/^The project Admin decides/);
+    // Stopped with its project alone, its Product Owner may resume it (Alvien, 23 Dec 2026).
+    expect(run.log.at(-1)?.card?.next).toMatch(cause === "killSwitch" ? /^An Owner decides/ : /^The project Admin decides/);
     const added = (await titles(id)).slice(before.seq);
     expect(added).toEqual([title, "Run parked"]);
     expect(after.seq).toBe(before.seq + added.length);
@@ -329,8 +331,8 @@ describe("aidlc.advance", () => {
       expect(await slot()).toBe(b);
       expect((await titles(b)).at(-1)).not.toBe("Queued");
     });
-    // Q65: a run whose job fails for good never keeps the project's turn. Until the park cause "stepFailed" is in run.ts
-    // (waiting for Haikal's push) the run stays where it stopped; the slot, the next run and the Admin are handled now.
+    // Q65: a run whose job fails for good never keeps the project's turn. The run parks with the cause
+    // stepFailed, its turn is freed, the next run woken and the Admin told.
     const failing = () => { throw new Error("git checkout -q aidlc/run-1 failed: pathspec did not match"); };
     const stepFailedSent = async (id: string) => db.select().from(notificationEvents).where(and(eq(notificationEvents.type, "aidlc.step_failed"), eq(notificationEvents.subjectId, id)));
     it("Q65: a failing step that pg-boss will retry keeps the turn and tells nobody; its last attempt frees the turn, wakes the next run and tells the Admin", async () => {
@@ -346,6 +348,12 @@ describe("aidlc.advance", () => {
       expect(await queued(b)).toHaveLength(1);
       const sent = await stepFailedSent(a);
       expect(sent).toHaveLength(1);
+      // Parked for the Admin, in plain words; resumed, it goes on at the step that failed.
+      const failed = await runRow(a);
+      expect(failed.stage).toBe("parked");
+      const rec = (failed.record as { run: { parkCause: string; from: string; log: { card?: { cause: string } }[] } }).run;
+      expect(rec.parkCause).toBe("stepFailed");
+      expect(rec.log.at(-1)?.card?.cause).not.toMatch(/git|pathspec/);
       // The cause stays in the server log: the notice carries the run's number and title only, never git's text.
       const def = aidlcNotifications.find((d) => d.type === "aidlc.step_failed")!;
       expect(() => def.schema.parse({ runId: a, number: 1, title: "x", cause: "pathspec" })).toThrow();
@@ -366,8 +374,9 @@ describe("aidlc.advance", () => {
       expect(await slot()).toBeNull();
       expect(await queued(b)).toHaveLength(1);
       expect(await stepFailedSent(a)).toHaveLength(1);
-      // Once: a second start finds the same failed job and tells nobody again; a run with a later live job is not stuck.
-      expect(await stuckSweep(db)).toEqual([a]);
+      expect((await runRow(a)).stage).toBe("parked");
+      // Once: parked, it is no longer stuck, and a second start tells nobody again.
+      expect(await stuckSweep(db)).toEqual([]);
       expect(await stepFailedSent(a)).toHaveLength(1);
       expect(await stuckSweep(db)).not.toContain(b);
     });
@@ -513,7 +522,7 @@ describe("aidlc.advance", () => {
     expect(await queued(id)).toHaveLength(1);
     await advanceRun(db, job(id), { agents: () => stubAgents(), now: () => at + 24 * H + 1 });
     expect(await titles(id)).toContain("G2 escalated");
-    const sent = async () => db.select().from(notificationEvents).where(and(eq(notificationEvents.type, "aidlc.gate_overdue"), eq(notificationEvents.subjectId, id)));
+    const sent = async () => (await sweepNotices(db), db.select()).from(notificationEvents).where(and(eq(notificationEvents.type, "aidlc.gate_overdue"), eq(notificationEvents.subjectId, id)));
     expect(await sent()).toHaveLength(1);
     // The app's Admins (PRD 4.2: an app role, not a project one): every active Admin and Superadmin, Ana included (Q17).
     const admins = (await db.select({ id: users.id }).from(users).innerJoin(userRoles, eq(userRoles.userId, users.id)).innerJoin(roles, eq(roles.id, userRoles.roleId))

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { newRun, type RunState } from "@starterkit/shared/aidlc/run";
-import { activityEntries, builderFields, clashesOf, flowRows, kpis, runEnded } from "./detail-model";
+import { activityEntries } from "./activity-entries";
+import { builderFields, clashesOf, flowRows, kpis, runEnded } from "./detail-model";
 
 // Request detail v2 (PRD 0.76, mockup detail-run-v2): one row per lay step, a KPI strip, an Activity line per event.
 const H = 3_600_000;
@@ -35,6 +36,11 @@ function running(): { run: RunState; log: RunEvent[] } {
 }
 
 describe("flowRows", () => {
+  it("a run waiting for its turn: the current step names no one and has no ticking time", () => {
+    const { run, log } = running();
+    const queued = { ...run, log: [{ actor: "Orchestrator", title: "Queued", text: "Waiting.", at: T0 }] } as unknown as RunState;
+    expect(flowRows(queued, log, names, T0 + 70 * 60_000)[4]).toMatchObject({ key: "build", state: "current", queued: true, who: null, ms: null, startAt: null });
+  });
   it("nine lay steps; Verified PR folds into Final approval", () => {
     const { run, log } = running();
     expect(flowRows(run, log, names, T0 + 70 * 60_000).map((r) => r.key)).toEqual(["request", "triage", "plan", "planApproval", "build", "checks", "qa", "finalApproval", "added"]);

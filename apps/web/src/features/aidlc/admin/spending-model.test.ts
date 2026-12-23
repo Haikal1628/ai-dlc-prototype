@@ -1,13 +1,21 @@
 import { describe, expect, it } from "vitest";
 import type { AdminSpendingDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { getT } from "../i18n";
-import { spendCards } from "./spending-model";
+import { agentParts, spendCards } from "./spending-model";
 
 const t = getT("en");
 const base: AdminSpendingDto = {
   range: "30d", from: "2026-11-22T00:00:00.000Z", capped: false, cap: 2000, projects: [],
-  todayUsd: 3.4, periodUsd: 62.8, previousUsd: 66.9, cvd: 0.61, cvdLowerBound: false, todayLowerBound: false, wastedLowerBound: false, wastedUsd: 9.3, costLowerBound: false, days: [],
+  todayUsd: 3.4, periodUsd: 62.8, previousUsd: 66.9, cvd: 0.61, cvdLowerBound: false, todayLowerBound: false, wastedLowerBound: false, wastedUsd: 9.3, costLowerBound: false, days: [], byAgent: [],
 };
+
+describe("Where the money goes (design, 23 Dec 2026)", () => {
+  it("one part per agent, named as the app names it, most first; an actor the app doesn't know as recorded", () => {
+    expect(agentParts(t, { ...base, byAgent: [{ actor: "Builder", usd: 0.53 }, { actor: "QA", usd: 0.14 }, { actor: "Mystery", usd: 0.01 }] }))
+      .toEqual([{ id: "Builder", label: "Software Engineer", value: 0.53 }, { id: "QA", label: "QA Engineer", value: 0.14 }, { id: "Mystery", label: "Mystery", value: 0.01 }]);
+    expect(agentParts(t, base)).toEqual([]);
+  });
+});
 
 describe("Insights / Spending cards (Q10)", () => {
   it("today with no limit (PRD 1.27), the range against the one before, cost per change and the share that didn't make it", () => {

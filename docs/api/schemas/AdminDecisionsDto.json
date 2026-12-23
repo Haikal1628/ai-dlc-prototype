@@ -90,7 +90,8 @@
                 "finalApproval",
                 "question",
                 "paused",
-                "release"
+                "release",
+                "stopped"
               ]
             },
             "additionalProperties": {
@@ -103,7 +104,8 @@
               "finalApproval",
               "question",
               "paused",
-              "release"
+              "release",
+              "stopped"
             ]
           }
         },

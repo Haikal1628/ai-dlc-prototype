@@ -1,14 +1,13 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { decryptSecret } from "../../kernel/crypto";
 import type { Tx } from "../../kernel/db";
 import { type JobHandler, QUEUES } from "../../kernel/jobs";
-import { appPermissions, permsOf, rolesOf } from "../auth";
-import { memberships, withSpace } from "../spaces";
-import { users } from "../users";
-import { notificationAad } from "./publish";
+import { withSpace } from "../spaces";
+import { recipientNow } from "./access";
+import { queueEmail, reconcile, sendEmail, TOO_OLD_MS } from "./email";
+import { eventSubject } from "./publish";
 import { inboxChanged } from "./realtime";
-import { notificationDefinition } from "./registry";
+import { mailPayload, notificationDefinition, renderNotice } from "./registry";
 import { notificationEvents as events, notificationInboxState as states, notificationItems as items } from "./schema";
 
 const Job = z.object({ eventId: z.uuid(), spaceId: z.uuid().nullable() });
@@ -28,23 +27,20 @@ export async function fanoutNotification(on: Tx, input: unknown): Promise<void> 
       await tx.update(events).set({ status: "complete" }).where(eq(events.id, event.id));
       return false;
     }
-    const payload = def.schema.parse(JSON.parse(decryptSecret(event.payloadEnc, notificationAad(event.id))));
-    const subject = { id: event.subjectId, spaceId: event.spaceId, payload };
-    const rendered = def.render(subject);
+    const subject = eventSubject(def, event);
     const audience = event.recipientIds.slice(event.processed, event.processed + 100);
-    const people = audience.length ? await tx.select({ id: users.id, roles: rolesOf(users.id), perms: permsOf(users.id) }).from(users)
-      .where(and(inArray(users.id, audience), eq(users.isActive, true))).orderBy(users.id) : [];
-    for (const user of people) {
-      const who = { user: { id: user.id, roles: user.roles }, perms: appPermissions(user.perms) };
-      if (event.spaceId && !(await memberships(tx, user)).has(event.spaceId)) continue;
-      const [allowed] = await tx.select({ ok: def.visible(who, sql`${event.subjectId}::uuid`, sql`${event.spaceId}::uuid`, sql`${event.id}::uuid`) }).from(users).where(eq(users.id, user.id));
-      if (!allowed?.ok || (def.eligible && !(await def.eligible(tx, who, subject)))) continue;
+    for (const id of [...audience].sort()) {
+      const to = await recipientNow(tx, def, event.id, subject, id);
+      if (!to) continue;
+      const { user } = to, rendered = renderNotice(def, to.subject);
       await tx.insert(states).values({ userId: user.id }).onConflictDoNothing();
       const [state] = await tx.update(states).set({ lastSeq: sql`${states.lastSeq} + 1` }).where(eq(states.userId, user.id)).returning();
       const added = await tx.insert(items).values({ id: Bun.randomUUIDv7(), eventId: event.id, recipientId: user.id, spaceId: event.spaceId,
         type: event.type, module: def.module, subjectId: event.subjectId, category: def.category, ...rendered,
         inboxSeq: state!.lastSeq, expiresAt: event.expiresAt }).onConflictDoNothing().returning({ id: items.id });
       if (added.length) await inboxChanged(tx, user.id);
+      // An event found again after a day (`reconcile`) still reaches the inbox, not a mailbox.
+      if (added.length && event.createdAt.getTime() + TOO_OLD_MS > Date.now() && mailPayload(def, to.subject.payload) !== null) await queueEmail(tx, event.id, user.id, event.spaceId);
     }
     const processed = event.processed + audience.length;
     const pending = processed < event.recipientIds.length;
@@ -52,6 +48,9 @@ export async function fanoutNotification(on: Tx, input: unknown): Promise<void> 
     return pending;
   }, on);
 }
-export const notificationHandlers = (on: Tx): Partial<Record<typeof QUEUES.notificationFanout, JobHandler>> => ({
+/** `mail` false (the worker has no mail settings): emails wait in their queue, and past a day are closed as not sent. */
+export const notificationHandlers = (on: Tx, mail = true): Partial<Record<typeof QUEUES.notificationFanout | typeof QUEUES.notificationEmail | typeof QUEUES.notificationReconcile, JobHandler>> => ({
   [QUEUES.notificationFanout]: async job => { await fanoutNotification(on, job.data); },
+  ...(mail && { [QUEUES.notificationEmail]: async (job: { data: unknown }) => { await sendEmail(on, job.data); } }),
+  [QUEUES.notificationReconcile]: async () => { await reconcile(on, mail); },
 });

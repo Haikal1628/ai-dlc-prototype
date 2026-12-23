@@ -18,6 +18,9 @@ describe("the AI-DLC top bar (PRD 12.4 Bar atas)", () => {
     expect(cardRole([p(A, { roles: ["Approver"] }), p(B, { roles: ["Requester", "Owner"] })])).toBe("Owner");
     expect(cardRole([p(A, { roles: ["Observer"] }), p(B, { roles: ["Admin"] })])).toBe("Admin");
     expect(cardRole([p(A)])).toBeNull();
+    // A Member (PRD 4.3, Q17) is named, never "No role"; Product Owner in another project stands above it.
+    expect(cardRole([p(A, { roles: ["Member"] })])).toBe("Member");
+    expect(cardRole([p(A, { roles: ["Member"] }), p(B, { roles: ["Owner"] })])).toBe("Owner");
   });
 });
 
@@ -62,6 +65,14 @@ describe("the kill switch row in the sidebar (PRD 0.84)", () => {
     const rows = [p(A, { roles: ["Admin"] }), p(B, { roles: ["Requester"] }), p("c", { roles: ["Owner"] })];
     expect(ids(killRow(rows))).toEqual({ targets: [A, "c"], org: false, held: false, canTurnOn: true });
     for (const role of ["Requester", "Approver", "Observer"]) expect(killRow([p(A, { roles: [role] })])).toBeNull();
+  });
+  it("a project of an archived space is never offered, and doesn't keep the row or NOW from reading stopped", () => {
+    const old = p(B, { roles: ["Owner"], archived: true });
+    expect(killRow([old])).toBeNull();
+    expect(ids(killRow([p(A), old], { on: false, canChange: true }))).toMatchObject({ targets: [A] });
+    const rows = [p(A, { roles: ["Owner"], kill: s }), old];
+    expect(killRow(rows)!.held).toBe(true);
+    expect(held(rows, null)).toBe(true);
   });
   it("a Product Owner's row reads AI stopped only once every project they may stop is stopped", () => {
     const rows = [p(A, { roles: ["Owner"], kill: k("Ana", "x") }), p(B, { roles: ["Owner"] }), p("c", { roles: ["Requester"] })];

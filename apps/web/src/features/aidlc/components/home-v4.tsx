@@ -5,16 +5,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { AidlcHomeDto } from "@starterkit/shared/contracts/aidlc";
-import { Panel } from "@starterkit/ui/ds";
+import { Panel, Segmented } from "@starterkit/ui/ds";
 import { cn } from "@starterkit/ui/lib/cn";
 import { APP_TIME_ZONE, formatTime } from "@starterkit/ui/lib/format";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { AlertsIcon, ArrowRightIcon, FolderIcon } from "@starterkit/ui/ui/icons";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@starterkit/ui/ui/tooltip";
 import { withFrom } from "@/lib/shared/back-list";
 import { DOT_FILL, DOT_STATES } from "../dot-tone";
-import { barState, cardKind, chartColumns, deltaOf, nowOf } from "../home-v4-model";
+import { barState, cardKind, chartColumns, countsOf, deltaOf, nowOf, projectRows, VIEWS, type View } from "../home-v4-model";
 import { useLang, useT } from "../i18n/lang";
 import { usdText } from "../run-page";
 import { decisionHref } from "../top-bar-model";
@@ -38,26 +37,16 @@ function Legend() {
   );
 }
 
-/** Dots is the one view designed now; Bars and By project are blocked with their reason (AGENTS: every disabled action explains why). */
-function ViewToggle() {
-  const t = useT();
-  return (
-    <span role="group" aria-label={t("home4.view")} className="inline-flex items-center gap-0.5 rounded-md bg-tray p-0.5">
-      <span aria-current="true" className="rounded-sm bg-card px-2 py-1 text-caption font-medium text-fg shadow-xs">{t("home4.view.dots")}</span>
-      {(["bars", "projects"] as const).map((v) => (
-        <Tooltip key={v}>
-          <TooltipTrigger asChild>
-            <button type="button" aria-disabled="true" aria-describedby={`view-later-${v}`} className="cursor-not-allowed rounded-sm px-2 py-1 text-caption text-fg-3 opacity-60">{t(`home4.view.${v}`)}</button>
-          </TooltipTrigger>
-          <TooltipContent id={`view-later-${v}`}>{t("home4.view.later")}</TooltipContent>
-        </Tooltip>
-      ))}
-    </span>
-  );
-}
+/** A bar's fill; a queued part is a ring on the tray, as in the Projects card. */
+const barFill = (s: keyof typeof DOT_FILL) => (s === "queued" ? "bg-tray inset-ring-1 inset-ring-fg-2" : DOT_FILL[s]);
+/** "2 In the app, 1 Running": what a stacked bar holds, in words. */
+const countWords = (t: ReturnType<typeof useT>, dots: Home["runs"]["dots"]) => countsOf(dots).map((x) => `${x.n} ${t(`home4.legend.${x.state}`)}`).join(", ");
 
-/** One dot per run at the hour (or day) it started, filled bottom up; empty dots keep the grid; the line is now. */
-function DotChart({ runs, now }: { runs: Home["runs"]; now: number }) {
+/**
+ * One dot per run at the hour (or day) it started, filled bottom up; empty dots keep the grid; the line is now. As bars:
+ * the same columns, each one stacked bar by state, as tall as its dots would be.
+ */
+function RunsChart({ runs, now, bars }: { runs: Home["runs"]; now: number; bars: boolean }) {
   const t = useT();
   const lang = useLang();
   const c = chartColumns({ range: runs.range, from: runs.from, now, dots: runs.dots });
@@ -66,7 +55,7 @@ function DotChart({ runs, now }: { runs: Home["runs"]; now: number }) {
   const end = (k: number) => Math.min(now, c.columns[k]!.at + c.step - 1);
   const label = (k: number) => (today ? c.columns[k]!.label : (k === c.columns.length - 1 || c.columns.length === 7 || (c.columns.length - 1 - k) % 5 === 0) ? dayWord(end(k), lang) : "");
   return (
-    <div data-slot="dot-chart" className="grid min-w-0 content-end gap-2">
+    <div data-slot={bars ? "bar-chart" : "dot-chart"} className="grid min-w-0 content-end gap-2">
       <div className={cn("relative", today && "pt-6")}>
         {today && (
           // The Now line (PRD 0.83): a thin rule at the current time, its time on top.
@@ -84,6 +73,7 @@ function DotChart({ runs, now }: { runs: Home["runs"]; now: number }) {
         )}
         <div className="grid items-end gap-1" style={{ gridTemplateColumns: `repeat(${c.columns.length}, minmax(0, 1fr))` }}>
           {c.columns.map((col, k) => (
+            bars ? <Bar key={k} dots={col.dots} rows={c.rows} time={today ? `${String(k).padStart(2, "0")}:00` : dayWord(end(k), lang)} /> :
             <div key={k} className="relative flex flex-col-reverse items-center gap-1 py-0.5">
               {Array.from({ length: c.rows }, (_, r) => {
                 const d = col.dots[r];
@@ -110,14 +100,57 @@ function DotChart({ runs, now }: { runs: Home["runs"]; now: number }) {
   );
 }
 
+/** One hour's (or day's) runs as one bar, on a tray as tall as the chart. Its height per run is a dot and its gap (`h-3.5`). */
+function Bar({ dots, rows, time }: { dots: Home["runs"]["dots"]; rows: number; time: string }) {
+  const t = useT();
+  const name = dots.length ? `${time}: ${countWords(t, dots)}` : t("home4.barEmpty", { time });
+  return (
+    <div role="img" aria-label={name} title={name} className="relative w-full overflow-hidden rounded-xs bg-tray">
+      {Array.from({ length: rows }, (_, k) => <span key={k} aria-hidden="true" className="block h-3.5" />)}
+      <span aria-hidden="true" className="absolute inset-x-0 bottom-0 flex flex-col-reverse gap-px motion-safe:animate-reveal-in" style={{ height: `${(dots.length / rows) * 100}%` }}>
+        {countsOf(dots).map((x) => <span key={x.state} data-state={x.state} className={cn("w-full", barFill(x.state))} style={{ flexGrow: x.n }} />)}
+      </span>
+    </div>
+  );
+}
+
+/** The most projects the By project view names; the rest are counted. */
+const PROJECTS_SHOWN = 8;
+/** The same runs by project: a bar per project, as long as its share of the busiest one, and how many. */
+function ProjectBars({ h }: { h: Home }) {
+  const t = useT();
+  const rows = projectRows(h.runs.dots, h.projects), most = rows[0]?.dots.length ?? 1;
+  return (
+    <div data-slot="project-bars" className="grid min-w-0 content-start gap-3">
+      <ul className="m-0 grid list-none gap-3 p-0">
+        {rows.slice(0, PROJECTS_SHOWN).map((p) => {
+          const what = countWords(t, p.dots);
+          return (
+            <li key={p.id} className="grid grid-cols-[minmax(0,12rem)_minmax(0,1fr)_2.5rem] items-center gap-4">
+              <Link href={`/aidlc/projects/${encodeURIComponent(p.id)}`} title={p.name} className="truncate rounded-xs text-body-sm font-medium text-fg outline-none hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">{p.name}</Link>
+              <span role="img" aria-label={what} title={what} className="block h-3.5 overflow-hidden rounded-xs bg-tray">
+                <span aria-hidden="true" className="flex h-full gap-px motion-safe:animate-reveal-in" style={{ width: `${(p.dots.length / most) * 100}%` }}>
+                  {countsOf(p.dots).map((x) => <span key={x.state} data-state={x.state} className={cn("h-full", barFill(x.state))} style={{ flexGrow: x.n }} />)}
+                </span>
+              </span>
+              <span className="text-right text-body-sm font-semibold text-fg tabular">{p.dots.length}</span>
+            </li>
+          );
+        })}
+      </ul>
+      {rows.length > PROJECTS_SHOWN && <p className="m-0 text-caption text-fg-3">{t("home4.moreProjects", { n: rows.length - PROJECTS_SHOWN })}</p>}
+    </div>
+  );
+}
+
 /** Runs today (PRD 0.83): the big number and its delta, three lines, the dot chart, and one attention sentence when real. */
-export function RunsCard({ h, now }: { h: Home; now: number }) {
+export function RunsCard({ h, now, view, onView }: { h: Home; now: number; view: View; onView: (v: View) => void }) {
   const t = useT();
   const lang = useLang();
   const r = h.runs;
   const delta = deltaOf(r.range, r.started, r.previous, now, lang);
   return (
-    <Panel title={t(`home4.runs.${r.range}`)} actions={<><Legend /><ViewToggle /><Link href="/aidlc/requests?tab=all" className="inline-flex items-center gap-1 text-body-sm font-medium text-fg hover:underline">{t("home4.runLog")}<Icon icon={ArrowRightIcon} className="size-4" /></Link></>}>
+    <Panel title={t(`home4.runs.${r.range}`)} actions={<><Legend /><Segmented label={t("home4.view")} value={view} onChange={onView} options={VIEWS.map((v) => ({ value: v, label: t(`home4.view.${v}`) }))} /><Link href="/aidlc/requests?tab=all" className="inline-flex items-center gap-1 text-body-sm font-medium text-fg hover:underline">{t("home4.runLog")}<Icon icon={ArrowRightIcon} className="size-4" /></Link></>}>
       <div data-slot="runs-card" className="grid gap-6 xl:grid-cols-[minmax(15rem,18rem)_minmax(0,1fr)]">
         <div className="grid content-start gap-3">
           <span data-slot="runs-big" className="text-welcome font-light text-fg"><Count value={r.started} className="tabular" /></span>
@@ -132,7 +165,12 @@ export function RunsCard({ h, now }: { h: Home; now: number }) {
             )}
           </dl>
         </div>
-        {r.started || r.dots.length ? <DotChart runs={r} now={now} /> : <p className="m-0 self-center text-body-sm text-fg-3">{t("home4.emptyRuns")}</p>}
+        {r.started || r.dots.length ? (
+          <div className={cn("grid min-w-0 gap-2", view === "projects" ? "content-start" : "content-end")}>
+            {view === "projects" ? <ProjectBars h={h} /> : <RunsChart runs={r} now={now} bars={view === "bars"} />}
+            {r.started > r.dots.length && <p className="m-0 text-caption text-fg-3">{t("home4.newest", { n: r.dots.length, total: r.started })}</p>}
+          </div>
+        ) : <p className="m-0 self-center text-body-sm text-fg-3">{t("home4.emptyRuns")}</p>}
       </div>
       {r.attention && (
         <div role="status" data-slot="attention" className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4">

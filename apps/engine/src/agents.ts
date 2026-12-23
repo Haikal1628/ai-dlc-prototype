@@ -1,3 +1,4 @@
+import type { PlanCheck } from "@starterkit/shared/aidlc/plan-check";
 import type { BlockedBy, ConditionalAgent, Meter, Models, Question, RunState, Severity, Verdict } from "@starterkit/shared/aidlc/run";
 import type { CiRun } from "./ci";
 
@@ -35,9 +36,12 @@ export interface Finding { criterion: string; met: boolean; evidence: string }
 export interface PlannerOut { meter: Meter; effort?: string; question?: Question; defaults?: string[] }
 /** `departures`: each place the change does not do what the plan or design.md says, and why; empty when it follows both. */
 export interface BuilderOut { meter: Meter; effort?: string; question?: Question; departures?: string[] }
-export interface QaOut { meter: Meter; effort?: string; verdict: Verdict; blockedBy?: BlockedBy; findings: Finding[]; note?: string }
+/** `notChecked`: what QA says it did not check; empty when nothing was left out, absent when it did not tell. */
+export interface QaOut { meter: Meter; effort?: string; verdict: Verdict; blockedBy?: BlockedBy; findings: Finding[]; notChecked?: string[]; note?: string }
 /** One step of a role that writes a file: the Solution Architect or the UI/UX Designer. */
 export interface WorkOut { meter: Meter; effort?: string; question?: Question }
+/** The plan check (PRD 12.13 item 4): `check` null when the answer was not usable. */
+export interface PlanCheckOut { meter: Meter; effort?: string; check: PlanCheck | null }
 export interface SecurityFinding { level: Severity; title: string; file?: string; advice: string }
 export interface SecurityOut { meter: Meter; effort?: string; findings: SecurityFinding[] }
 export interface Agents {
@@ -50,6 +54,8 @@ export interface Agents {
   architect?(i: AgentInput): Promise<WorkOut>;
   designer?(i: AgentInput): Promise<WorkOut>;
   security?(i: AgentInput): Promise<SecurityOut>;
+  /** Compares the request with the plan before its approval; not one of the six agents, it only reads. Absent: no check. */
+  planCheck?(i: AgentInput): Promise<PlanCheckOut>;
 }
 /**
  * An agent call that reached its own dollar limit (PRD 0.98 section 7, pesanan A4): the adapter throws it with what the

@@ -2,9 +2,10 @@
 
 import { useEffect, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
-import type { Step } from "@starterkit/shared/aidlc/run";
+import type { Limit, Step } from "@starterkit/shared/aidlc/run";
 import { closesOnEsc, leftScreen } from "../office-screen";
 import { deskStatus, type Network } from "../network";
+import { networkFrom, recentFrom, type RunNetwork } from "../run-network";
 import { OFFICE_WHO, officeOf, type OfficeScene, type OfficeWho } from "../office-model";
 import { useT } from "../i18n/lang";
 import type { T } from "../i18n";
@@ -20,7 +21,7 @@ type Office = Omit<ComponentProps<typeof OfficeView>, "scene" | "status">;
 /** `run`: a run's steps and network, as on the run page; `scene`: a ready one (the resting office, PRD 0.93). */
 export default function OfficeLayer({ screen, from, ...office }: Office & {
   screen: OfficeScreenState;
-  from: { steps: readonly Step[]; net: Network; applying?: "start" | "rebase" | "lock" | "merge" | null; builderLabel?: string | null } | { scene: OfficeScene };
+  from: { steps: readonly Step[]; limits: { ci: Limit; rework: Limit; replan: Limit }; net?: Network | RunNetwork; applying?: "start" | "rebase" | "lock" | "merge" | null; builderLabel?: string | null } | { scene: OfficeScene };
 }) {
   const t = useT();
   const label = t("office.title");
@@ -53,11 +54,13 @@ export default function OfficeLayer({ screen, from, ...office }: Office & {
     host.addEventListener("keydown", onKey);
     return () => host.removeEventListener("keydown", onKey);
   }, [host, mode, close]);
-  return host ? createPortal(
-    "scene" in from ? <OfficeView scene={from.scene} {...office} />
-      : <OfficeView scene={officeOf(from.steps, from.net, { applying: from.applying, builderLabel: from.builderLabel })} status={officeStatus(t, from.net)} {...office} />,
+  if (!host) return null;
+  if ("scene" in from) return createPortal(<OfficeView scene={from.scene} {...office} />, host);
+  const net = networkFrom(from.net, from.steps, from.limits);
+  return createPortal(
+    <OfficeView scene={officeOf(from.steps, net, { applying: from.applying, builderLabel: from.builderLabel })} status={officeStatus(t, net)} {...office} said={office.said ?? recentFrom(t, from.net)} />,
     host,
-  ) : null;
+  );
 }
 
 /** Each one's status in the 3D office's hover card: their desk's words with its counter, as the network says them. */

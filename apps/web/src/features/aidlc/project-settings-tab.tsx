@@ -76,8 +76,8 @@ export function ProjectSettings({ space, project }: { space: string; project: Ai
               <Input {...f.text("maxFiles")} inputMode="numeric" autoComplete="off" placeholder={String(d.lightMaxFiles)} className="w-24 text-right" />, { after: t("settings.unit.files") })}
             {rule("maxLines", t("settings.rule.maxLines"), t("settings.orgValue", { value: d.lightMaxLines }),
               <Input {...f.text("maxLines")} inputMode="numeric" autoComplete="off" placeholder={String(d.lightMaxLines)} className="w-24 text-right" />, { after: t("settings.unit.lines") })}
-            <Rule id={f.id("paths")} sentence={t("settings.rule.paths")} org={t("settings.orgValue", { value: d.highRiskPaths.join(", ") })} error={f.error("paths")} wide>
-              <Textarea {...f.text("paths")} rows={4} spellCheck={false} placeholder={d.highRiskPaths.join("\n")} className="font-mono" />
+            <Rule id={f.id("paths")} sentence={t("settings.rule.paths")} org={t("settings.pathsAlways", { value: d.highRiskPaths.join(", ") })} error={f.error("paths")} wide>
+              <Textarea {...f.text("paths")} rows={4} spellCheck={false} className="font-mono" />
             </Rule>
           </div>
         </Panel>

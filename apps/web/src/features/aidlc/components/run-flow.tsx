@@ -5,7 +5,8 @@ import { Button } from "@starterkit/ui/ui/button";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { Limit, Step } from "@starterkit/shared/aidlc/run";
 import { ChunkBoundary, Segmented } from "@starterkit/ui/ds";
-import { networkOf, type Network } from "../network";
+import type { Network } from "../network";
+import type { RunNetwork } from "../run-network";
 import { useT } from "../i18n/lang";
 import type { DeskDetail, LogState, NetworkPeople } from "./network-view";
 import { LazyShape } from "./lazy-shape";
@@ -15,7 +16,7 @@ import { useOfficeScreen } from "./office-screen";
 /** The 3D office (PRD §12.12): its code, its model and three.js download only once "View in 3D" is pressed (AGENTS.md §9). */
 const OfficeLayer = dynamic(() => import("./office-layer"), { ssr: false });
 // The stepper is the default view; the network drawing arrives when chosen (bundle budget, lazy-parts.test.ts).
-const NetworkView = dynamic(() => import("./network-view").then((m) => m.NetworkView), { ssr: false, loading: () => <LazyShape h={320} /> });
+const NetworkView = dynamic(() => import("./network-view").then((m) => m.RunNetworkView), { ssr: false, loading: () => <LazyShape h={320} /> });
 
 type View = "stepper" | "network";
 
@@ -27,8 +28,8 @@ type View = "stepper" | "network";
 export function RunFlow({ title, runRef, project, light, now, steps, limits, network, cost, details, people, log, logState, wholeFrom, onRetryLog, heading = true, onSeeWork, onOpenDecision, initial = "stepper", stepper, applying = null, builderLabel = null }: {
   title: string; runRef: string; project: string; light: boolean; now: ReactNode; steps: readonly Step[];
   limits: { ci: Limit; rework: Limit; replan: Limit };
-  /** The run's network (`networkOfRun`); without it, what the steps and limits alone say. */
-  network?: Network;
+  /** The run its network is read from once drawn (or a ready network); without it, what the steps and limits alone say. */
+  network?: Network | RunNetwork;
   cost: { spentUsd: number };
   details?: Readonly<Record<string, DeskDetail>>;
   /** The requester's and the approving Admin's names, where the page knows them. */
@@ -54,7 +55,6 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, net
   // From inside the office, the 2D views it points to are under it: close it first.
   const leave = <A extends unknown[]>(f?: (...a: A) => void) => f && ((...a: A) => { screen.close(); f(...a); });
   const nowText = typeof now === "string" ? now : "";
-  const net = network ?? networkOf(steps, limits);
   return (
     <div className="grid gap-4">
       <div className={heading ? "flex flex-wrap items-start justify-between gap-4" : "flex flex-wrap items-center justify-between gap-4"}>
@@ -75,12 +75,12 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, net
         </div>
       </div>
       {heading && <p className="m-0 border-l-2 border-progress-ink pl-3 text-body text-fg"><span className="font-medium">{t("net.now")}</span> · {now}</p>}
-      {screen.host && <OfficeLayer screen={screen} from={{ steps, net, applying, builderLabel }} narration={nowText} said={details}
+      {screen.host && <OfficeLayer screen={screen} from={{ steps, limits, net: network, applying, builderLabel }} narration={nowText} said={details}
         onClose={screen.close} run={`${runRef} ${title}`} title={title} project={project} cost={cost}
         onSeeWork={leave(onSeeWork)} onOpenDecision={leave(onOpenDecision)} />}
       {view === "stepper"
         ? stepper ?? <RunStepper steps={steps} limits={limits} />
-        : <ChunkBoundary><NetworkView network={net} now={nowText} cost={cost} details={details} people={people} log={log} logState={logState} wholeFrom={wholeFrom} onRetryLog={onRetryLog}
+        : <ChunkBoundary><NetworkView network={network} steps={steps} limits={limits} now={nowText} cost={cost} details={details} people={people} log={log} logState={logState} wholeFrom={wholeFrom} onRetryLog={onRetryLog}
             onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} /></ChunkBoundary>}
     </div>
   );

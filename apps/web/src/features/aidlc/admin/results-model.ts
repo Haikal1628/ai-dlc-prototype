@@ -2,7 +2,7 @@ import type { WaitStep } from "@starterkit/shared/aidlc/admin-results";
 import type { AdminResultsDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { formatNumber, formatPercent } from "@starterkit/ui/lib/format";
 import type { T } from "../i18n";
-import { usdText } from "../run-page";
+import { usdText } from "../usd";
 
 type M = AdminResultsDto["total"];
 export const RESULT_CARDS = ["vdr", "cvd", "pass3", "falsePass", "wait"] as const;
@@ -14,7 +14,8 @@ export type CardView = { key: ResultCard; question: string; value: string | null
 export const stepName = (t: T, s: WaitStep): string => (s === "releaseApproval" ? t("home4.kind.g3") : t(`admin.step.${s}`));
 
 const of = (t: T, x: number, y: number) => t("admin.of", { x: formatNumber(x), y: formatNumber(y) });
-const minutes = (t: T, n: number) => t("admin.minutes", { n: formatNumber(Math.round(n)) });
+/** Whole minutes; a wait under one reads "under 1 min", never 0. */
+const minutes = (t: T, n: number) => (n < 1 ? t("admin.underMinute") : t("admin.minutes", { n: formatNumber(Math.round(n)) }));
 
 /**
  * Insights / Results (Q9, PRD "Area admin"): the five decision metrics as five questions, counts written "X of Y", never

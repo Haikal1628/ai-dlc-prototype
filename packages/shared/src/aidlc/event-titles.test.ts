@@ -3,7 +3,7 @@ import { EVENT_TITLES, parseTitle, type EventTitleKey } from "./event-titles";
 import {
   answerQuestion, askQuestion, buildReady, ciResult, costOverCap, decideG1, decideG2, decideParked, effectApplied, effectRefused, gateFailed, gateTimeout, stepCostStopped, areaMissing, areaRefused, sharedTouched,
   humanReview, intakeDone, kill, lockedTestsNamed, newRun, planReady, POLICY, qaResult, rerouteToFull, stepInterrupted, stepRetried, systemStop, triaged,
-  upgradeToFull, withBaseline, withReviewSha, SYSTEM_STOPS, type RunState, type SystemStop, type Viewer,
+  planChecked, upgradeToFull, withBaseline, withReviewSha, SYSTEM_STOPS, type RunState, type SystemStop, type Viewer,
   CONDITIONAL_AGENTS, designReady, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
   decideG3, decideRollback, deployCommandFailed, deployReadiness, productionChecked, rollbackFailed, stagingChecked,
   clashWarning, mergeAfterSync, previewChecked, previewStopped, syncedWithMain,
@@ -67,6 +67,8 @@ function flows(): RunState[] {
   for (const verdict of ["INCONCLUSIVE", "BLOCKED"] as const) w(qaResult(ciResult(buildReady(building(), T, M), true, T, 500), verdict, T, M, POLICY, "technical"));
   // gates timing out (escalated, then parked), at G1, a question and G2
   for (const r of [atG1(), asked, verified()]) w(gateTimeout(gateTimeout(r, T), T));
+  // the plan check at the plan approval: approve, change, nothing usable
+  for (const c of ["approve", "change", null] as const) w(planChecked(withBaseline(atG1(), "a".repeat(64)), c && { recommend: c, reasons: ["One.", "Two."], check: [] }, T, M));
   // stops: budget, every system stop, a gate refusal; retried and interrupted steps
   w(oldBudgetPark(building(), "Run cap reached.", T));
   w(costOverCap(buildReady(building(), T, { cost: 1.5, ms: 1 }), 1, T));

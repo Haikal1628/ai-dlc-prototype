@@ -203,6 +203,17 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(both(card(g2())).en).not.toContain("Security notes");
     expect(both(card(g2({ notes: [] }))).en).not.toContain("Security notes");
   });
+  it("the plan check on the plan approval (PRD 12.13 item 4): its choice, its reasons, what to check, and who it comes from", () => {
+    const { en, id } = both(card({ ...g2({}), variant: "g1", recommendation: { choice: "change", because: "planChecked" }, planCheck: { reasons: ["No criterion names the totals.", "The request asks for them."], check: ["Which month comes first?"] } }));
+    expect(en).toMatch(/data-choice="change"/);
+    for (const s of ["No criterion names the totals.", "The request asks for them.", "Which month comes first?", "Still read the plan yourself"]) expect(en).toContain(s);
+    expect(id).toContain("Tetap baca rencananya");
+  });
+  it("Not checked (PRD 12.4): what QA left out, or that nothing was, or that QA did not say", () => {
+    expect(both(card(g2({ notChecked: ["No phone was tried."] }))).en).toMatch(/Not checked[\s\S]*?No phone was tried\./);
+    expect(both(card(g2({ notChecked: [] }))).en).toContain("Nothing left unchecked.");
+    expect(both(card(g2({ notChecked: null }))).id).toContain("QA tidak menyebut apa yang tidak dicek.");
+  });
 
   it("PRD 1.27: the cost row says what the run spent, with no cap and no over-cap warning", () => {
     const { en, id } = both(card(g2({ cost: { usd: 1.4 } })));

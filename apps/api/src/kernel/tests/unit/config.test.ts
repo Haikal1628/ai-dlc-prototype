@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { aidlcLive, CONFIG_KEYS, loadConfig, loadDbConfig, loadJobsConfig, loadWorkerConfig } from "../../config";
+import { aidlcLive, CONFIG_KEYS, loadConfig, loadDbConfig, loadJobsConfig, loadMailConfig, loadWorkerConfig } from "../../config";
 
 const KEY = Buffer.alloc(32, 7).toString("base64");
 const base = {
@@ -117,6 +117,14 @@ describe("loadConfig", () => {
     ).not.toThrow();
   });
 
+  it("loadMailConfig: the worker's mail settings, held to the API's rules and without its secrets", () => {
+    const smtp = { NODE_ENV: "production", MAIL_TRANSPORT: "smtp", SMTP_URL: "smtps://u:hunter2-mail@mail.example.com", MAIL_FROM: "App <no-reply@example.com>", APP_URL: "https://app.example.com" };
+    expect(loadMailConfig(smtp)).toMatchObject({ MAIL_TRANSPORT: "smtp", APP_URL: "https://app.example.com" });
+    expect(() => loadMailConfig({ ...smtp, SMTP_URL: "smtp://u:hunter2-mail@mail.example.com" })).toThrow("SMTP_URL (production needs smtps://");
+    const e = (() => { try { loadMailConfig({ ...smtp, APP_URL: "", MAIL_FROM: "" }); } catch (x) { return x as Error; } })()!;
+    for (const key of ["APP_URL", "MAIL_FROM"]) expect(e.message).toContain(key);
+    expect(e.message).not.toContain("hunter2");
+  });
   it("loadWorkerConfig: the worker reads its pool, timeout and probe port without the API's secrets", () => {
     expect(loadWorkerConfig({ DATABASE_URL: base.DATABASE_URL })).toEqual({
       DATABASE_URL: base.DATABASE_URL, JOBS_POOL_MAX: 3, API_HOST: "127.0.0.1", WORKER_DB_POOL_MAX: 10, JOB_STATEMENT_TIMEOUT_MS: 120_000, WORKER_HEALTH_PORT: 4100,
