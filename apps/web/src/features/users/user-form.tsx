@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   BlockedButton, ErrorSummary, Failure, Field, FormFooter, FormSection, Notice, Panel, PasswordChecks, RadioGroup, RequiredNote, useForm,
 } from "@starterkit/ui/ds";
@@ -195,12 +195,13 @@ function UserForm({ user }: { user?: UserDetailDto }) {
 }
 
 /** /users/[id]/edit: loads the user, then shows the form (keyed so it starts from the loaded values). */
-export function EditUser({ id }: { id: string }) {
+/** `extra`: a part another module adds below the form, saved on its own (Can create projects, PRD 0.74). */
+export function EditUser({ id, extra }: { id: string; extra?: ReactNode }) {
   const q = useUserDetail(id);
   // No flash: the loading shape appears after 150 ms and then stays at least 300 ms (it holds its place hidden before).
   const skeleton = useDelayedFlag(!q.data && !q.error);
   if (isNotFound(q.error)) return <DetailNotFound title={EDIT.title} noun="user" list={{ href: "/users", label: "Users" }} />;
   if (q.error && !q.data) return <div className="grid gap-section"><PageHeader {...EDIT} /><Panel><Failure title="Couldn't load this user" error={q.error} source={BRAND.name} onRetry={() => void q.refetch()} /></Panel></div>;
   if (!q.data || skeleton) return <LoadingShape sections={EDIT_USER_SHAPE} shown={skeleton} />;
-  return <div className="grid gap-section"><PageHeader {...EDIT} trail={[{ label: q.data.name, href: `/users/${q.data.id}` }]} /><UserForm key={q.data.id} user={q.data} /></div>;
+  return <div className="grid gap-section"><PageHeader {...EDIT} trail={[{ label: q.data.name, href: `/users/${q.data.id}` }]} /><UserForm key={q.data.id} user={q.data} />{extra}</div>;
 }
