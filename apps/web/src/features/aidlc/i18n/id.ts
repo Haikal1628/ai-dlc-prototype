@@ -1562,6 +1562,7 @@ export const id: Record<keyof typeof en, string> = {
   "work.locked": "Tes terkunci",
   "work.editor": "Perubahan",
   "work.editor.anim": "Animasi dari suntingan nyata",
+  "work.editor.typing": "Sedang diketik",
   "work.editor.none": "Perubahan ini tidak punya tampilan baris.",
   "work.editor.noneWhy": "Biner, terkunci, tampak rahasia, atau di luar 20 file pertama satu langkah: buka branch untuk perubahan lengkapnya.",
   "work.editor.empty": "Perubahan tampil di sini begitu agent menyunting file.",

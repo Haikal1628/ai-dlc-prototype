@@ -243,7 +243,9 @@ describe("live activity in the Terminal (design ruling, 23 Dec 2026)", () => {
     const out = html(h(WorkBody, { actor: "Builder", events: [], steps, limits, live: true, now: T, summary: false, onSummary: () => {}, rail, activity }));
     expect(out).toContain('data-slot="live-row"');
     expect(out).toContain("Reading src/a.js");
-    expect(out).toContain("+ &lt;script&gt;alert(1)&lt;/script&gt;");
+    // The typed line is in the editor in its syntax colours, still as text.
+    expect(out).toContain("&lt;script&gt;");
+    expect(out).toContain("(1)&lt;/script&gt;");
     expect(out).not.toContain("<script>");
     expect(out).not.toMatch(/<img[^>]*onerror/);
     expect(out).not.toContain("Commands show here once");
@@ -279,5 +281,29 @@ describe("live activity outside the editor views", () => {
     }
     // At work before its first log line: the title says so, never "Not started".
     expect(of("Planner", activity)).toContain("Working on this request");
+  });
+});
+
+describe("live coding shows in the change, not in the Terminal (Alvien, 23 Dec 2026)", () => {
+  const typing = [{ seq: 1, head: "Writing src/page.html", lines: ["+ <h1>Bali</h1>"] }, { seq: 2, head: "Writing src/page.html (from line 2)", lines: ["+ <p>Ubud</p>"] }];
+  const slot = (out: string, from: string) => out.slice(out.indexOf(from));
+  const of = (actor: "Builder" | "Planner", activity: typeof typing, live = true) =>
+    html(h(WorkBody, { actor, events: [], steps, limits, live, now: T, summary: false, onSummary: () => {}, rail, activity }));
+  it("the editor holds the typed lines and says so; the Terminal has one row for the file", () => {
+    const out = of("Builder", typing), terminal = slot(out, 'data-slot="terminal-scroll"'), editor = out.slice(0, out.indexOf('data-slot="terminal-scroll"'));
+    expect(editor.replace(/<[^>]+>/g, "")).toContain("Ubud");
+    expect(editor).toContain('data-slot="typing-now"');
+    expect(editor).toContain('data-slot="code-cursor"');
+    expect(terminal.replace(/<[^>]+>/g, "")).not.toContain("Ubud");
+    expect(terminal.match(/data-slot="live-row"/g)).toHaveLength(1);
+  });
+  it("once the step is over the editor shows the change itself, never old typing", () => {
+    expect(of("Builder", typing, false)).not.toContain('data-slot="typing-now"');
+  });
+  it("a document grows in its own place while it is written", () => {
+    const out = of("Planner", [{ seq: 1, head: "Writing .aidlc/runs/5/plan.md", lines: ["+ # Plan", "+ Enam gambar"] }]);
+    expect(slot(out, "<article")).toMatch(/Enam gambar/);
+    expect(slot(out, 'data-slot="live-terminal"')).not.toContain("Enam gambar");
+    expect(out).toContain('data-slot="doc-cursor"');
   });
 });

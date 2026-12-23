@@ -863,6 +863,7 @@ export const en = {
   "work.locked": "Locked test",
   "work.editor": "Change",
   "work.editor.anim": "Animation of a real edit",
+  "work.editor.typing": "Being typed now",
   "work.editor.none": "This change has no line view.",
   "work.editor.noneWhy": "Binary, locked, secret-looking or past the first 20 files of one step: open the branch for the full change.",
   "work.editor.empty": "The change shows here once the agent edits a file.",
