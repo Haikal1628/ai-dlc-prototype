@@ -16,7 +16,7 @@ import type { AgentInput, Agents, BuilderOut, PlannerOut, QaOut, SecurityFinding
 import { redactActivity } from "./activity";
 import { ROLE_FN, rolesOf, StepCostLimit } from "./agents";
 import { lastShots, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
-import { runCi } from "./ci";
+import { ciCommands, runCi } from "./ci";
 import { evidenceOf, notCheckedOf, qaCriteriaOf, whatToTryOf } from "@starterkit/shared/aidlc/evidence";
 import { DEPARTURES, departuresMarkdown, designDiffers, evidenceMarkdown, readDepartures, type EvidenceFacts } from "./evidence";
 import { apply, gate, type GateRole } from "./gate";
@@ -406,7 +406,8 @@ export class Engine {
   }
 
   private async ci(s: State) {
-    const cfg = await readProject(this.wd(s.run.id));
+    const read = await readProject(this.wd(s.run.id));
+    const cfg = { ...read, ci: ciCommands(read.ci, await this.acceptance(this.wd(s.run.id), read)) };
     const ci = await (this.o.ciSlot ?? ((f: () => Promise<CiRun>) => f()))(() => runCi(this.wd(s.run.id), cfg));
     // The page as a person sees it, only once the tests are green: a red round already goes back to the Software Engineer.
     if (ci.pass && cfg.browser) {
@@ -758,12 +759,16 @@ export class Engine {
     return rows.map((row) => { const [a, d, f] = row.split("\t") as [string, string, string]; return { path: f, added: Number(a) || 0, removed: Number(d) || 0 }; })
       .filter((f) => !isRunFile(f.path));
   }
+  /** The locked acceptance tests the branch tracks. */
+  private async acceptance(dir: string, cfg: ProjectConfig): Promise<string[]> {
+    return cfg.lockedPaths.length ? (await git(dir, "ls-files", "--", ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter(Boolean) : [];
+  }
   /** What the Orchestrator measured for the evidence bundle and the G2 card, all from git, CI and the run. */
   private async evidenceFacts(s: State, cfg: ProjectConfig): Promise<EvidenceFacts> {
     const d = this.wd(s.run.id), names = async (...a: string[]) => (await git(d, "diff", "--name-only", ...a)).out.trim().split(/\r?\n/).filter(Boolean);
     const changed = (await names(`${s.base}..HEAD`)).filter((f) => !isRunFile(f));
     const gb = this.file(s.run.id, ARTIFACTS.goalBaseline);
-    const acceptance = (await git(d, "ls-files", ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter(Boolean);
+    const acceptance = await this.acceptance(d, cfg);
     return {
       goalBaseline: existsSync(gb) ? readFileSync(gb, "utf8") : null,
       ci: s.lastCi,
