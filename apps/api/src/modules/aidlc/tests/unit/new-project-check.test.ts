@@ -1,0 +1,98 @@
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { readLocation, type Location } from "@starterkit/shared/aidlc/new-project";
+import { checkLocation, type LsRemote } from "../../new-project-check";
+
+// F-A5 (PRD 0.74 "Project baru", design option C): the quick check before anything is made. A problem is a 400 under the
+// field, a taken name a 409; nothing on disk changes.
+let base = "", root = "", app = "";
+const g = (cwd: string, ...a: string[]) => {
+  const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd });
+  if (r.exitCode !== 0) throw new Error(r.stderr.toString());
+};
+const repo = (dir: string, branch = "main") => {
+  mkdirSync(dir, { recursive: true });
+  g(dir, "init", "-q", "-b", branch);
+  writeFileSync(path.join(dir, "a.txt"), "1");
+  g(dir, "add", "-A");
+  g(dir, "commit", "-q", "-m", "init");
+  return dir;
+};
+const at = (input: string) => readLocation(input) as Location;
+const never: LsRemote = async () => { throw new Error("no network in tests"); };
+const check = (loc: Location | null, o: { slug?: string; ls?: LsRemote } = {}) =>
+  checkLocation(loc, { root, appRoot: app, slug: o.slug ?? "shop", lsRemote: o.ls ?? never });
+
+beforeEach(() => {
+  base = realpathSync(mkdtempSync(path.join(tmpdir(), "aidlc-new-")));
+  root = path.join(base, "projects");
+  app = path.join(base, "app");
+  mkdirSync(root);
+  repo(app);
+});
+afterEach(() => rmSync(base, { recursive: true, force: true }));
+
+describe("Start empty", () => {
+  it("passes while the project's folder is free; a taken name is duplicate", async () => {
+    expect(await check(null)).toEqual({ ok: true, source: { kind: "empty" } });
+    mkdirSync(path.join(root, "shop"));
+    expect(await check(null)).toMatchObject({ ok: false, code: "duplicate" });
+  });
+});
+
+describe("a folder on this computer", () => {
+  it("a git repository with main passes as its real path", async () => {
+    const src = repo(path.join(base, "work", "shop-src"));
+    expect(await check(at(src))).toEqual({ ok: true, source: { kind: "folder", path: src.replaceAll("\\", "/") } });
+  });
+
+  it("refuses a missing folder, a plain folder, a subfolder of a repository and a repository without main", async () => {
+    expect(await check(at(path.join(base, "nope")))).toMatchObject({ ok: false, code: "bad_request" });
+    mkdirSync(path.join(base, "plain"));
+    expect(await check(at(path.join(base, "plain")))).toMatchObject({ ok: false, code: "bad_request", problem: expect.stringContaining("git repository") });
+    const src = repo(path.join(base, "work", "deep"));
+    mkdirSync(path.join(src, "sub"));
+    expect(await check(at(path.join(src, "sub")))).toMatchObject({ ok: false, code: "bad_request" });
+    const dev = repo(path.join(base, "work", "dev-only"), "dev");
+    expect(await check(at(dev))).toMatchObject({ ok: false, code: "bad_request", problem: expect.stringContaining("main") });
+  });
+
+  it("refuses this application's repository and anything inside the projects root, links resolved first", async () => {
+    expect(await check(at(app))).toMatchObject({ ok: false, code: "bad_request" });
+    const inside = repo(path.join(root, "other"));
+    expect(await check(at(inside))).toMatchObject({ ok: false, code: "bad_request" });
+    const link = path.join(base, "link-to-app");
+    try { symlinkSync(app, link, "junction"); } catch { return; } // no link rights on this machine: the realpath rule is above
+    expect(await check(at(link))).toMatchObject({ ok: false, code: "bad_request" });
+  });
+});
+
+describe("a GitHub address", () => {
+  const HEADS = "ref: refs/heads/main\tHEAD\nabc\tHEAD\nabc\trefs/heads/main\n";
+  it("reads it without the machine's sign-in first; a repository with main passes", async () => {
+    const calls: boolean[] = [];
+    const ls: LsRemote = async (_url, signIn) => { calls.push(signIn); return { ok: true, out: HEADS }; };
+    expect(await check(at("https://github.com/someone/shop"), { ls })).toEqual({ ok: true, source: { kind: "github", url: "https://github.com/someone/shop.git", owner: "someone", repo: "shop", empty: false } });
+    expect(calls).toEqual([false]);
+  });
+
+  it("uses the machine's sign-in only for new-order-aidlc; any other private repository is refused", async () => {
+    const calls: [string, boolean][] = [];
+    const ls: LsRemote = async (url, signIn) => { calls.push([url, signIn]); return signIn ? { ok: true, out: HEADS } : { ok: false, out: "" }; };
+    expect(await check(at("https://github.com/new-order-aidlc/test-private"), { ls })).toMatchObject({ ok: true });
+    expect(await check(at("https://github.com/someone/secret"), { ls })).toMatchObject({ ok: false, code: "bad_request", problem: expect.stringContaining("new-order-aidlc") });
+    expect(calls.filter(([u]) => u.includes("someone"))).toEqual([["https://github.com/someone/secret.git", false]]);
+  });
+
+  it("an empty repository is Start empty; one without main is refused", async () => {
+    expect(await check(at("https://github.com/someone/empty"), { ls: async () => ({ ok: true, out: "" }) })).toMatchObject({ ok: true, source: { kind: "github", empty: true } });
+    expect(await check(at("https://github.com/someone/dev"), { ls: async () => ({ ok: true, out: "abc\trefs/heads/dev\n" }) })).toMatchObject({ ok: false, code: "bad_request", problem: expect.stringContaining("main") });
+  });
+
+  it("a taken name is checked before GitHub is asked", async () => {
+    mkdirSync(path.join(root, "shop"));
+    expect(await check(at("https://github.com/someone/shop"))).toMatchObject({ ok: false, code: "duplicate" });
+  });
+});
