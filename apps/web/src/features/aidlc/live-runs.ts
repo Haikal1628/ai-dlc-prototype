@@ -8,7 +8,7 @@
  * `onLive` (Q5): called with the time the next try starts while the stream is broken ("Live updates paused" with a
  * countdown), and with null once a frame arrives again.
  */
-export function connectAidlcRuns(spaceId: string, refresh: () => void, onLive?: (retryAt: number | null) => void): () => void {
+export function connectAidlcRuns(spaceId: string, refresh: () => void, onLive?: (retryAt: number | null) => void, onActivity?: (runId: string) => void): () => void {
   let source: EventSource | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -30,6 +30,13 @@ export function connectAidlcRuns(spaceId: string, refresh: () => void, onLive?: 
     source = current;
     current.addEventListener("run", () => { failures = 0; live(); resync(); });
     current.addEventListener("sync", () => { failures = 0; live(); resync(); });
+    // Live activity grew (`{id, seq}` only): that run's Terminal reads its new blocks; nothing else refetches.
+    current.addEventListener("activity", (e) => {
+      failures = 0; live();
+      let id: unknown;
+      try { id = (JSON.parse((e as MessageEvent<string>).data) as { id?: unknown }).id; } catch { return; }
+      if (typeof id === "string") onActivity?.(id);
+    });
     current.addEventListener("session-ended", end);
     current.addEventListener("access-ended", end);
     current.onerror = () => {

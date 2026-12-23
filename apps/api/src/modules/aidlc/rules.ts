@@ -160,3 +160,27 @@ export function decidedAs(x: { seat: string; owner: boolean; requester: boolean;
   if (x.requester) return "Requester";
   return x.appAdmin ? "Admin" : null;
 }
+
+/** The line a live activity block cut at its size limit ends with. */
+export const BLOCK_SHORTENED = "… output shortened";
+/** A live activity block within `maxBytes` (UTF-8): cut on a character, never inside one, ending with BLOCK_SHORTENED. */
+export function cutBlock(block: string, maxBytes: number): string {
+  if (Buffer.byteLength(block) <= maxBytes) return block;
+  const room = maxBytes - Buffer.byteLength(`\n${BLOCK_SHORTENED}`);
+  let lo = 0, hi = block.length;
+  while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (Buffer.byteLength(block.slice(0, mid)) <= room) lo = mid; else hi = mid - 1; }
+  // A surrogate pair left half is not a character: step back over it.
+  const end = lo > 0 && /[\uD800-\uDBFF]/.test(block[lo - 1]!) ? lo - 1 : lo;
+  return `${block.slice(0, end)}\n${BLOCK_SHORTENED}`;
+}
+
+/**
+ * The run stream checks the reader's session and access before it sends (stream.ts). A run frame, a resync and the first
+ * frame always check; a frame that only says live activity grew (about twice a second per working run) reuses an ok of
+ * the last ACCESS_RECHECK_MS, so many open tabs don't each query the database on every flush (review, 23 Dec 2026). Such
+ * a frame carries a run id and a number only, never content.
+ */
+export const ACCESS_RECHECK_MS = 5_000;
+export function accessCheckDue(o: { runs: number; again: boolean; okAt: number | null; now: number }): boolean {
+  return o.runs > 0 || o.again || o.okAt === null || o.now - o.okAt >= ACCESS_RECHECK_MS;
+}

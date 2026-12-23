@@ -763,6 +763,7 @@ export const id: Record<keyof typeof en, string> = {
   "work.editor.empty": "Perubahan tampil di sini begitu agent menyunting file.",
   "work.terminal": "Terminal",
   "work.terminal.hint": "Perintah yang dijalankan sistem pada perubahan ini",
+  "work.terminal.liveHint": "Yang dikerjakan agent, saat itu juga",
   "work.terminal.empty": "Perintah tampil di sini begitu pemeriksaan otomatis berjalan pada perubahan ini.",
   "work.exit": "kode keluar {code}",
   "work.started": "Mulai {time}",

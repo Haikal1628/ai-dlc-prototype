@@ -1,5 +1,6 @@
 "use client";
 
+import type { TermBlock } from "../live-activity";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PlainStepKey, PlainStepState } from "@starterkit/shared/aidlc/plain";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
@@ -46,6 +47,8 @@ type Props = {
   rail?: readonly RailRole[]; gate?: "g1" | "g2" | null;
   /** The document view's right column (PRD 0.61): the request and the question to the requester. */
   reading?: WorkReading;
+  /** Live activity (design ruling, 23 Dec 2026): the watched agent's blocks; none, the Terminal shows the log's commands. */
+  activity?: readonly TermBlock[];
 };
 
 /**
@@ -54,7 +57,7 @@ type Props = {
  * system ran, and the status bar. Every part reads the run's events; each says when it fills while it is empty.
  * Patches are text in React nodes only, never HTML (AGENTS §3).
  */
-export function WorkBody({ actor, events, steps, limits, live, now, summary, onSummary, reading, rail = [], gate = null }: Props) {
+export function WorkBody({ actor, events, steps, limits, live, now, summary, onSummary, reading, rail = [], gate = null, activity = [] }: Props) {
   const t = useT();
   const files = useMemo(() => workFiles(events, actor), [events, actor]);
   const commands = useMemo(() => workCommands(events).slice(-6), [events]);
@@ -114,7 +117,7 @@ export function WorkBody({ actor, events, steps, limits, live, now, summary, onS
             hairline takes what it needs up to about a third. */}
         <div data-slot="work-split" className="grid min-h-0 grid-rows-[minmax(0,1fr)_fit-content(35%)] overflow-hidden rounded-xl bg-code-panel text-code-ink ring-1 ring-code-sep">
           <Editor file={open} tabs={tabs} onPick={setPick} replay={replay} />
-          <Terminal commands={commands} />
+          <Terminal commands={commands} activity={activity} />
         </div>
       </div>
       </>}
@@ -205,12 +208,12 @@ function Editor({ file, tabs, onPick, replay }: { file: WorkFile | null; tabs: r
   );
 }
 
-function Terminal({ commands }: { commands: ReturnType<typeof workCommands> }) {
+function Terminal({ commands, activity }: { commands: ReturnType<typeof workCommands>; activity: readonly TermBlock[] }) {
   const t = useT();
   // The newest output in view, like a terminal: kept at the end when a command arrives or the panel settles its size,
   // until the person scrolls up to read; scrolling back to the end follows again.
   const scroller = useRef<HTMLDivElement>(null), stick = useRef(true);
-  const last = commands.at(-1)?.seq;
+  const last = activity.length ? `a${activity.at(-1)!.seq}` : commands.at(-1)?.seq;
   const toEnd = () => { const el = scroller.current; if (el && stick.current) el.scrollTop = el.scrollHeight; };
   useEffect(toEnd, [last]);
   useEffect(() => {
@@ -227,9 +230,20 @@ function Terminal({ commands }: { commands: ReturnType<typeof workCommands> }) {
       <div className="flex items-center gap-2 border-b border-code-sep px-5 py-2 text-caption">
         <Icon icon={CommandsIcon} size={16} className="size-4 text-code-mute" />
         <span className="tracking-wide text-code-mute uppercase">{t("work.terminal")}</span>
-        <span className="ml-auto text-code-mute">{t("work.terminal.hint")}</span>
+        <span className="ml-auto text-code-mute">{t(activity.length ? "work.terminal.liveHint" : "work.terminal.hint")}</span>
       </div>
-      {commands.length === 0 ? <p className="p-4 text-body-sm text-code-mute">{t("work.terminal.empty")}</p> : (
+      {activity.length > 0 ? (
+        // What the agent does, as it does it: each block's first line says what happens, the lines under it show it.
+        // Text in React nodes only, never HTML (AGENTS §3): a block may quote any file.
+        <div ref={scroller} onScroll={onScroll} data-slot="terminal-scroll" className="scroll-quiet min-h-0 overflow-auto font-mono text-body-sm">
+          {activity.map((b) => (
+            <div key={b.seq} data-slot="live-row" className="grid gap-0.5 border-b border-code-sep py-1.5 pr-5 pl-10">
+              <p className="text-code-ink"><span aria-hidden="true" className="text-code-pink glow">{"❯ "}</span>{b.head}</p>
+              {b.lines.map((l, i) => <p key={i} className="whitespace-pre-wrap break-all text-code-mute">{l}</p>)}
+            </div>
+          ))}
+        </div>
+      ) : commands.length === 0 ? <p className="p-4 text-body-sm text-code-mute">{t("work.terminal.empty")}</p> : (
         <div ref={scroller} onScroll={onScroll} data-slot="terminal-scroll" className="scroll-quiet min-h-0 overflow-auto font-mono text-body-sm">
           {commands.map((c) => {
             const state = c.exit == null ? "running" : c.exit === 0 ? "ok" : "fail";

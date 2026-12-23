@@ -1,4 +1,5 @@
 "use client";
+import { bumpActivity } from "./use-live-activity";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AidlcPartsDto, MatchPartDto, PlacePartDto, SavePartsBody, SuggestPartsDto } from "@starterkit/shared/contracts/aidlc";
@@ -6,7 +7,7 @@ import type { AidlcAwayBody, AidlcAwayDto, AidlcMemberPermissionsBody, AidlcMemb
 import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import type { Page } from "@starterkit/shared/contracts/common";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
-import { AIDLC_KEY, aidlcMemberPermissions, aidlcPartMatch, aidlcParts, aidlcAway, aidlcBoardColumn, aidlcEvents, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWaitingForMe, aidlcWorkingNow, spaceMemberFaces } from "@/lib/shared/queries";
+import { AIDLC_KEY, aidlcActivityKey, aidlcMemberPermissions, aidlcPartMatch, aidlcParts, aidlcAway, aidlcBoardColumn, aidlcEvents, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWaitingForMe, aidlcWorkingNow, spaceMemberFaces } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
 import { connectAidlcRuns } from "./live-runs";
 import { errorWords, runWords, type Words } from "./localize";
@@ -152,7 +153,15 @@ export function useAidlcLive(space: string) {
   const qc = useQueryClient();
   // Q5: while the stream is broken, when it tries again ("Live updates paused" with a countdown); null while live.
   const [retryAt, setRetryAt] = useState<number | null>(null);
-  useEffect(() => connectAidlcRuns(space, () => { void qc.invalidateQueries({ queryKey: AIDLC_KEY }); }, setRetryAt), [qc, space]);
+  // Live activity refreshes without cancelling a read under way (review, 23 Dec 2026): frames come about twice a second
+  // per working run, and a read cancelled on each would never finish; a frame that overtook a read is read again.
+  useEffect(() => {
+    const activity = (queryKey: readonly unknown[]) => { bumpActivity(space); void qc.invalidateQueries({ queryKey }, { cancelRefetch: false }); };
+    return connectAidlcRuns(space, () => {
+      void qc.invalidateQueries({ queryKey: AIDLC_KEY, predicate: (x) => x.queryKey[1] !== "activity" });
+      activity([...AIDLC_KEY, "activity", space]);
+    }, setRetryAt, (id) => activity(aidlcActivityKey(space, id)));
+  }, [qc, space]);
   return retryAt;
 }
 
