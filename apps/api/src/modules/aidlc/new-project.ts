@@ -15,6 +15,7 @@ import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { problemText, projectSlug, readLocation } from "@starterkit/shared/aidlc/new-project";
 import { DEFAULT_SLA_HOURS } from "@starterkit/shared/aidlc/settings";
 import type { AidlcHomeQuery, AidlcNewProjectDto, NewAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { aidlcGithubPush } from "../../kernel/config";
 import { db, type InTx } from "../../kernel/db";
 import { ApiError } from "../../kernel/errors";
 import { enqueue, jobAlive, type JobHandler, QUEUES } from "../../kernel/jobs";
@@ -43,7 +44,7 @@ const NOT_ALLOWED = "Ask an Admin for access to create projects.";
 export async function homeWithCreate(ctx: Ctx, q: AidlcHomeQuery) {
   const [home, canCreateProject] = await Promise.all([homeOf(ctx, q), db.transaction((tx) => mayCreateProject(tx, ctx))]);
   const root = canCreateProject ? reposRoot() : null;
-  return { canCreateProject, projectsRoot: root ? root.replaceAll("\\", "/") : null, ...home };
+  return { canCreateProject, projectsRoot: root ? root.replaceAll("\\", "/") : null, githubPush: aidlcGithubPush(), ...home };
 }
 
 const target = (x: { id: string; name: string }) => ({ type: "aidlc_project", id: x.id, label: x.name });

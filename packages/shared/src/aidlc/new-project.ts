@@ -1,3 +1,4 @@
+import { templates } from "./templates";
 /**
  * New project (PRD 0.74 "Project baru", F-A5): one field takes a folder on this computer or a GitHub address, and the app
  * says which. Read here, the same in the browser (the label under the field) and the API (the check before anything is
@@ -42,30 +43,10 @@ export const LOCATION_PROBLEM = {
 } as const;
 export type LocationProblem = keyof typeof LOCATION_PROBLEM;
 
-export function problemText(key: LocationProblem, vars: Record<string, string> = {}): string {
-  return LOCATION_PROBLEM[key].replace(/\{(\w+)\}/g, (_, v: string) => vars[v] ?? "");
-}
-
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const MATCHERS = (Object.entries(LOCATION_PROBLEM) as [LocationProblem, string][]).map(([key, text]) => {
-  const names: string[] = [];
-  const source = text.split(/(\{\w+\})/).map((part) => {
-    const m = /^\{(\w+)\}$/.exec(part);
-    if (!m) return escape(part);
-    names.push(m[1]!);
-    return "(.+?)";
-  }).join("");
-  return { key, names, re: new RegExp(`^${source}$`) };
-});
-
+const PROBLEMS = templates(LOCATION_PROBLEM);
+export const problemText = (key: LocationProblem, vars: Record<string, string> = {}): string => PROBLEMS.text(key, vars);
 /** The key and values of a problem text, or null for any other text (then it is shown as the server wrote it). */
-export function problemOf(text: string): { key: LocationProblem; vars: Record<string, string> } | null {
-  for (const m of MATCHERS) {
-    const hit = m.re.exec(text);
-    if (hit) return { key: m.key, vars: Object.fromEntries(m.names.map((n, i) => [n, hit[i + 1]!])) };
-  }
-  return null;
-}
+export const problemOf = PROBLEMS.of;
 
 export function readLocation(input: string): LocationRead {
   const s = input.trim();

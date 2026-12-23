@@ -75,6 +75,9 @@ describe("who may create a project", () => {
     const root = async (token: string) => ((await (await call("GET", "/v1/aidlc/home", { token })).json()) as { projectsRoot: string | null }).projectsRoot;
     expect(await root(f.token.ana)).toBe(reposRoot()!.replaceAll("\\", "/"));
     expect(await root(f.token.owen)).toBeNull();
+    // Whether this server sends merges to GitHub (AIDLC_GITHUB_PUSH, off by default), so the dialog promises nothing more.
+    const gh = (await (await call("GET", "/v1/aidlc/home", { token: f.token.ana })).json()) as { githubPush: boolean };
+    expect(gh.githubPush).toBe(false);
   });
 
   it("Home's project row says its setup, so New request can be blocked with why while it is pending or failed", async () => {

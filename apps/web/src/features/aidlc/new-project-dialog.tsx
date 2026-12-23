@@ -38,7 +38,7 @@ function LocationInput({ kind, ...input }: { kind: string | null } & ComponentPr
  * typed. The server checks it on Create (a problem under its field, a taken name under the name); the project's folder is
  * then made by a job, and its page opens on Members. Nothing about Practice: every project runs live (decision 34).
  */
-export function NewProjectDialog({ root, onClose }: { root: string | null; onClose: () => void }) {
+export function NewProjectDialog({ root, githubPush, onClose }: { root: string | null; githubPush: boolean; onClose: () => void }) {
   const t = useT();
   const id = useId();
   const qc = useQueryClient();
@@ -119,7 +119,7 @@ export function NewProjectDialog({ root, onClose }: { root: string | null; onClo
             {where === "existing" && shown && !("problem" in shown) && shown.kind === "github" ? (
               <section className="grid gap-1 rounded-lg bg-tray px-4 py-3">
                 <h3 className="m-0 text-label text-fg">{t("newProject.githubChanges")}</h3>
-                <p className="m-0 text-body-sm text-fg-2">{t("newProject.githubChangesText")}</p>
+                <p className="m-0 text-body-sm text-fg-2">{t(githubPush ? "newProject.githubChangesText" : "newProject.githubChangesOff")}</p>
               </section>
             ) : (
               <section className="grid gap-1 rounded-lg bg-tray px-4 py-3">

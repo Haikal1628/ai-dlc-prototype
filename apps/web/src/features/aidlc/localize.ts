@@ -61,7 +61,8 @@ export function lineWords(t: T, r: RunState): Words {
   const text = ((): string => {
     switch (c.stage) {
       case "applying": return t(`line.applying.${c.effect}`);
-      case "intake": case "triage": case "ci": case "merged": case "killed": return t(`line.${c.stage}`);
+      case "merged": return c.push ? t(`push.${c.push.key}`, c.push.vars) : t("line.merged");
+      case "intake": case "triage": case "ci": case "killed": return t(`line.${c.stage}`);
       case "planning": return t(c.replanning ? "line.replanning" : "line.planning", { actor: a("Planner") });
       case "g1": case "needsInput": return t(`line.${c.stage}`, { actor: a("Owner") }) + esc;
       case "building": return c.reworks ? t("line.reworking", { actor: a("Builder"), n: c.reworks }) : t("line.building", { actor: a("Builder") });

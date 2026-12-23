@@ -66,6 +66,7 @@ export const ACTION_LABEL = {
   "report.download": "Report file downloaded",
   "aidlc.project_create": "AI-DLC project created",
   "aidlc.setup_retry": "AI-DLC project setup tried again",
+  "aidlc.run_push": "AI-DLC merge sent to its source again",
   "aidlc.setup_push": "AI-DLC source folder set to take pushes to main",
   "aidlc.project_remove": "AI-DLC project removed after its setup failed",
   "aidlc.project_update": "AI-DLC project settings changed",

@@ -71,6 +71,14 @@ describe("loadConfig", () => {
     expect(aidlcLive({ NODE_ENV: "development" })).toBe(false);
   });
 
+  it("AIDLC_GITHUB_PUSH (send approved merges to a project's GitHub source) is off by default; the worker reads it alone", async () => {
+    const { aidlcGithubPush } = await import("../../config");
+    expect(loadConfig(base).AIDLC_GITHUB_PUSH).toBe(false);
+    expect(aidlcGithubPush({})).toBe(false);
+    expect(aidlcGithubPush({ AIDLC_GITHUB_PUSH: "false" })).toBe(false);
+    expect(aidlcGithubPush({ AIDLC_GITHUB_PUSH: "true" })).toBe(true);
+  });
+
   it("names cross-key problems next to field problems", () => {
     const msg = failure({ ...base, DATABASE_URL: undefined, NODE_ENV: "production", MAIL_TRANSPORT: "smtp", OAUTH_MOCK: "true" });
     for (const key of ["DATABASE_URL", "OAUTH_MOCK", "SMTP_URL", "MAIL_FROM"]) expect(msg).toContain(key);

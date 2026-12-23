@@ -44,7 +44,7 @@ export function AidlcProjectsScreen() {
   const header = <PageHeader title={t("projects.title")} actions={q.data && (may
     ? <Button variant="create-solid" onClick={() => setCreating(true)}><Icon icon={AddIcon} />{t("projects.new")}</Button>
     : <BlockedButton variant="create-solid" reason={t("projects.newBlocked")}><Icon icon={AddIcon} />{t("projects.new")}</BlockedButton>)} />;
-  const dialog = creating && <NewProjectDialog root={q.data?.projectsRoot ?? null} onClose={() => setCreating(false)} />;
+  const dialog = creating && <NewProjectDialog root={q.data?.projectsRoot ?? null} githubPush={q.data?.githubPush ?? false} onClose={() => setCreating(false)} />;
   if (q.error && !q.data) {
     return (
       <div className="grid gap-section">
