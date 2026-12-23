@@ -98,7 +98,7 @@ describe("aidlc.advance", () => {
     ["repoMissing", "Repository not found", "Repository not found.", `No folder named ${DIR}/gone in the repositories root.`],
     ["liveOff", "Live mode not available", "Live mode is not available on this server. An Admin can turn on live mode.", "This project is set to live, and this worker runs simulations only."],
     ["killSwitch", "Kill switch is on", "The project's kill switch is on.", "Agents edited the wrong files."],
-  ] as const)("%s: the run parks with the system cause, for the project Admin", async (cause, title, what, why) => {
+  ] as const)("%s: the run parks with the system cause and names who decides", async (cause, title, what, why) => {
     const id = await submit();
     // The kill switch parks a run already started; one not started yet waits instead (stopped-queue.test.ts).
     if (cause === "killSwitch") await advanceRun(db, job(id), { agents: () => stubAgents() });
@@ -111,7 +111,8 @@ describe("aidlc.advance", () => {
     const run = (after.record as { run: { parkCause: string; log: { card?: { what: string; cause: string; causedBy: string; next: string } }[] } }).run;
     expect(run.parkCause).toBe(cause);
     expect(run.log.at(-1)?.card).toMatchObject({ what, cause: why, causedBy: "system" });
-    expect(run.log.at(-1)?.card?.next).toMatch(/^The project Admin decides/);
+    // Stopped with its project alone, its Product Owner may resume it (Alvien, 23 Dec 2026).
+    expect(run.log.at(-1)?.card?.next).toMatch(cause === "killSwitch" ? /^An Owner decides/ : /^The project Admin decides/);
     const added = (await titles(id)).slice(before.seq);
     expect(added).toEqual([title, "Run parked"]);
     expect(after.seq).toBe(before.seq + added.length);
