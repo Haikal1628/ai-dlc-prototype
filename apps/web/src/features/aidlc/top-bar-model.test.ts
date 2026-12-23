@@ -37,6 +37,32 @@ describe("New request blocked (decision 33 step 3c): the reason as a visible gre
     expect(newRequestBlock(true, 2, true)).toEqual({ reason: "bar.newNotAllowed", line: "bar.newNotAllowedLine" });
     expect(newRequestBlock(false, 0, true)).toEqual({ reason: "bar.newLoading", line: null });
   });
+  it("a project still being set up, or whose setup failed (F-A5): blocked with why, and left out of the modal's choice", async () => {
+    const { newRequestBlock, requestable, setupHere } = await import("./top-bar-model");
+    expect(newRequestBlock(true, 2, false, "pending")).toEqual({ reason: "bar.newSetupPending", line: "bar.newSetupLine" });
+    expect(newRequestBlock(true, 2, false, "failed")).toEqual({ reason: "bar.newSetupFailed", line: "bar.newSetupLine" });
+    const rows = [
+      { id: "a", canRequest: true, archived: false, setup: "pending" as const },
+      { id: "b", canRequest: true, archived: false, setup: "ready" as const },
+      { id: "c", canRequest: true, archived: false, setup: "failed" as const },
+    ];
+    expect(requestable(rows).map((p) => p.id)).toEqual(["b"]);
+    expect(setupHere(rows, "a")).toBe("pending");
+    expect(setupHere(rows, "b")).toBeNull();
+    expect(setupHere(rows, null)).toBeNull();
+  });
+
+  it("off a project page, with every project the viewer may send to still being set up: the setup reason, not 'no role' (review)", async () => {
+    const { setupWaiting } = await import("./top-bar-model");
+    const p = (setup: "ready" | "pending" | "failed", canRequest = true, archived = false) => ({ id: setup, canRequest, archived, setup });
+    expect(setupWaiting([p("pending")])).toBe("pending");
+    expect(setupWaiting([p("failed"), p("pending")])).toBe("pending");
+    expect(setupWaiting([p("failed")])).toBe("failed");
+    expect(setupWaiting([p("pending", false)])).toBeNull();
+    expect(setupWaiting([p("pending", true, true)])).toBeNull();
+    expect(setupWaiting([])).toBeNull();
+  });
+
   it("refused: the project the page shows (or the fix's) when the viewer has it, else every project of theirs refuses", async () => {
     const { requestRefused } = await import("./top-bar-model");
     const rows = [{ id: "a", canRequest: false }, { id: "b", canRequest: true }];

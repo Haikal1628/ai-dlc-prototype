@@ -12,9 +12,10 @@ import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import { activity } from "../../../audit";
 import { spaceMembers, spaces, withSpace } from "../../../spaces";
-import { setupProjectJob } from "../../new-project";
+import { setupProjectJob, setupSweep } from "../../new-project";
 import { reposRoot } from "../../service";
 import { aidlcProjects } from "../../schema";
+import { enqueue, QUEUES } from "../../../../kernel/jobs";
 import { aidlcFixture } from "./fixture";
 
 let f: Awaited<ReturnType<typeof aidlcFixture>>;
@@ -63,6 +64,24 @@ describe("who may create a project", () => {
       expect(await spaceCalled(slugOf(name))).toBeUndefined();
     }
     expect((await create(f.token.ana, unique())).status).toBe(201);
+  });
+
+  it("Home says whether the caller may, so the Projects page enables + New project or says why not", async () => {
+    const may = async (token: string) => ((await (await call("GET", "/v1/aidlc/home", { token })).json()) as { canCreateProject: boolean }).canCreateProject;
+    expect(await may(f.token.ana)).toBe(true);
+    expect(await may(f.token.owen)).toBe(false);
+    expect(await may(f.token.rina)).toBe(false);
+    // The dialog shows where the folder will be made; only to someone who may make one.
+    const root = async (token: string) => ((await (await call("GET", "/v1/aidlc/home", { token })).json()) as { projectsRoot: string | null }).projectsRoot;
+    expect(await root(f.token.ana)).toBe(reposRoot()!.replaceAll("\\", "/"));
+    expect(await root(f.token.owen)).toBeNull();
+  });
+
+  it("Home's project row says its setup, so New request can be blocked with why while it is pending or failed", async () => {
+    const x = (await (await create(f.token.ana, unique())).json()) as { project: { id: string } };
+    const home = (await (await call("GET", "/v1/aidlc/home", { token: f.token.ana })).json()) as { projects: { id: string; setup: string }[] };
+    expect(home.projects.find((p) => p.id === x.project.id)?.setup).toBe("pending");
+    expect(home.projects.filter((p) => p.id !== x.project.id).every((p) => p.setup === "ready")).toBe(true);
   });
 });
 
@@ -140,7 +159,7 @@ describe("a failed setup: Retry and Remove", () => {
 
   it("says why in words; Retry is for a failed setup only; New request stays refused", async () => {
     const x = await failed();
-    expect(await projectIn(x.spaceId)).toMatchObject({ setup: "failed", setupError: expect.stringContaining("Couldn't copy") });
+    expect(await projectIn(x.spaceId)).toMatchObject({ setup: "failed", setupError: expect.stringContaining("no folder at that path") });
     const run = await call("POST", `/v1/spaces/${x.spaceId}/aidlc/runs`, { token: f.token.ana, body: { title: "Add a page", text: "A page that says hello to visitors." } });
     expect(run.status).toBe(409);
     expect((await call("POST", `/v1/spaces/${x.spaceId}/aidlc/project/setup/retry`, { token: f.token.rina })).status).toBe(403);
@@ -164,10 +183,78 @@ describe("a failed setup: Retry and Remove", () => {
     expect((await db.select().from(activity).where(eq(activity.action, "aidlc.project_remove"))).length).toBe(1);
   });
 
+  it("Remove deletes the folder the job made; it is gone before the answer (review I6)", async () => {
+    const out = (await (await create(f.token.ana, unique())).json()) as { spaceId: string; project: { id: string; name: string } };
+    const slug = slugOf(out.project.name);
+    await job(out.spaceId, out.project.id);
+    expect(existsSync(path.join(reposRoot()!, slug, ".git"))).toBe(true);
+    await withSpace({ spaceIds: [out.spaceId], userId: null }, (tx) => tx.update(aidlcProjects).set({ setup: "failed", setupError: "x" }).where(eq(aidlcProjects.id, out.project.id)));
+    expect((await call("DELETE", `/v1/spaces/${out.spaceId}/aidlc/project`, { token: f.token.ana })).status).toBe(204);
+    expect(existsSync(path.join(reposRoot()!, slug))).toBe(false);
+  });
+
   it("Remove is refused for a project that is set up", async () => {
     const out = (await (await create(f.token.ana, unique())).json()) as { spaceId: string; project: { id: string } };
     await job(out.spaceId, out.project.id);
     expect((await call("DELETE", `/v1/spaces/${out.spaceId}/aidlc/project`, { token: f.token.ana })).status).toBe(409);
     expect(await projectIn(out.spaceId)).toBeDefined();
+  });
+});
+describe("the review's checks (23 Dec 2026)", () => {
+  it("a name whose folder an older project already uses is a duplicate, even with that folder gone (I7)", async () => {
+    const older = (await (await create(f.token.ana, unique())).json()) as { spaceId: string; project: { name: string } };
+    await withSpace({ spaceIds: [older.spaceId], userId: null }, (tx) => tx.update(aidlcProjects).set({ repoPath: "np-taken" }).where(eq(aidlcProjects.spaceId, older.spaceId)));
+    const r = await create(f.token.ana, "np taken");
+    expect(r.status).toBe(409);
+  });
+
+  it("the job checks the folder again: one swapped since Create for a pointer to another repository fails, and that one is untouched (I3)", async () => {
+    const src = sourceRepo();
+    const other = sourceRepo();
+    const out = (await (await create(f.token.ana, unique(), src)).json()) as { spaceId: string; project: { id: string } };
+    rmSync(src, { recursive: true, force: true });
+    mkdirSync(src);
+    writeFileSync(path.join(src, ".git"), `gitdir: ${other}/.git\n`);
+    await job(out.spaceId, out.project.id);
+    expect(await projectIn(out.spaceId)).toMatchObject({ setup: "failed", setupError: expect.stringContaining("own .git folder") });
+    expect(Bun.spawnSync(["git", "config", "receive.denyCurrentBranch"], { cwd: other }).stdout.toString().trim()).toBe("");
+  });
+});
+
+describe("while the setup is pending or failed, nothing else touches the folder (design, 23 Dec 2026)", () => {
+  it("saving or writing the parts and importing a run are refused in words", async () => {
+    const x = (await (await create(f.token.ana, unique())).json()) as { spaceId: string };
+    const parts = await call("PUT", `/v1/spaces/${x.spaceId}/aidlc/parts`, { token: f.token.ana, body: { parts: [] } });
+    expect(parts.status).toBe(409);
+    expect(((await parts.json()) as { error: { message: string } }).error.message).toContain("being set up");
+    expect((await call("POST", `/v1/spaces/${x.spaceId}/aidlc/parts/write`, { token: f.token.ana })).status).toBe(409);
+    const imp = await call("POST", `/v1/spaces/${x.spaceId}/aidlc/runs/import`, { token: f.token.ana, body: { title: "A run", events: [{ type: "x" }] } });
+    expect([400, 409]).toContain(imp.status);
+  });
+});
+
+describe("a setup that never ends (design, 23 Dec 2026): the project is never stuck pending", () => {
+  const pending = async () => (await (await create(f.token.ana, unique())).json()) as { spaceId: string; project: { id: string } };
+  it("a job that throws is tried again; on its last attempt the setup fails in words", async () => {
+    const x = await pending();
+    const boom = async () => { throw new Error("disk full"); };
+    const err = await setupProjectJob(db, { spaceId: x.spaceId, projectId: x.project.id, by: f.ids.ana }, { setup: boom }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(await projectIn(x.spaceId)).toMatchObject({ setup: "pending" });
+    await setupProjectJob(db, { spaceId: x.spaceId, projectId: x.project.id, by: f.ids.ana }, { setup: boom, final: true });
+    expect(await projectIn(x.spaceId)).toMatchObject({ setup: "failed", setupError: expect.stringContaining("stopped") });
+  });
+
+  it("the sweep fails a setup whose job is gone (expired or lost) and leaves one whose job still waits", async () => {
+    const gone = await pending();
+    const waiting = await pending();
+    const jobIs = (spaceId: string, projectId: string, job: string | null) => withSpace({ spaceIds: [spaceId], userId: null }, (tx) =>
+      tx.update(aidlcProjects).set({ setupSource: { kind: "empty", job } }).where(eq(aidlcProjects.id, projectId)));
+    await jobIs(gone.spaceId, gone.project.id, Bun.randomUUIDv7());
+    const alive = await enqueue(QUEUES.aidlcSetup, { spaceId: waiting.spaceId, projectId: waiting.project.id, by: f.ids.ana }, { key: `${waiting.project.id}-t` });
+    await jobIs(waiting.spaceId, waiting.project.id, alive);
+    await setupSweep(db);
+    expect(await projectIn(gone.spaceId)).toMatchObject({ setup: "failed", setupError: expect.stringContaining("stopped") });
+    expect(await projectIn(waiting.spaceId)).toMatchObject({ setup: "pending" });
   });
 });

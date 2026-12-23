@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STAGES } from "@starterkit/shared/aidlc/run";
-import { awayBody, BOARD, lendable, permissionCell, permissionsBody, projectList, projectTab, projectView } from "./project-page";
+import { awayBody, BOARD, lendable, permissionCell, permissionsBody, projectList, projectTab, projectView, yourRoles } from "./project-page";
+import { getT } from "./i18n";
 
 describe("the project page (PRD 12.4 Project)", () => {
   it("the board's eight columns follow the pipeline, and a run still under way sits in exactly one of them", () => {
@@ -75,5 +76,14 @@ describe("a Member's two permissions on the Members tab (PRD 4.3, 1.18)", () => 
     expect(permissionsBody(on, { canRequest: false, canApproveOwn: true })).toEqual({ canRequest: false });
     expect(permissionsBody(on, off)).toEqual({ canRequest: false, canApproveOwn: false });
     expect(permissionsBody(off, off)).toBeNull();
+  });
+});
+
+describe("yourRoles", () => {
+  it("words every role a project can hold, a Member's too (their Projects page crashed)", () => {
+    const t = getT("en");
+    expect(yourRoles(t, ["Member"])).toBe("Member");
+    expect(yourRoles(t, ["Owner", "Admin", "Approver"])).toBe("Product Owner, Admin");
+    expect(yourRoles(t, [])).toBe("Member");
   });
 });

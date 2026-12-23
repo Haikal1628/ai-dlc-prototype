@@ -449,6 +449,12 @@ const partKeys = async (tx: InTx, projectId: string) => (await tx.select({ key: 
  * run is numbered under the project row's lock, written with its branch still to create (`requestRecord`), and the worker
  * is queued in the same transaction.
  */
+/** New project (F-A5): nothing but the setup job touches a project's folder while it is pending or failed. */
+export function setupBlocks(x: { setup: string }): void {
+  if (x.setup === "pending") throw new ApiError("invalid_state", "This project is still being set up. This can be done once its folder is ready.");
+  if (x.setup === "failed") throw new ApiError("invalid_state", "This project's setup failed. Try the setup again, or remove the project and create it once more.");
+}
+
 export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcRunAnswer> {
   return inSpace(ctx, async (tx) => {
     const actor = await member(tx, ctx);
@@ -613,6 +619,7 @@ export function importRun(ctx: Ctx, b: ImportAidlcRunBody) {
   return inSpace(ctx, async (tx) => {
     const actor = await manager(tx, ctx);
     const x = await projectRow(tx, ctx.space!.id, true);
+    setupBlocks(x);
     const jsonl = b.events.map((e) => JSON.stringify(e)).join("\n") + "\n";
     const sha256 = new Bun.CryptoHasher("sha256").update(jsonl).digest("hex");
     const [last] = await tx.select({ n: max(r.number) }).from(r).where(eq(r.projectId, x.id));
@@ -800,7 +807,7 @@ function listProjects(projects: readonly Project[], members: TeamList): ListProj
     const keys = new Map<string, string[]>();
     for (const m of members.filter((m) => m.spaceId === x.spaceId)) keys.set(m.userId, [...(keys.get(m.userId) ?? []), m.role]);
     const project = withAppAdmins(projectFrom([...keys].map(([userId, roles]) => ({ userId, roles, ...members.flags.get(`${x.spaceId}:${userId}`) }))), members.admins.map((a) => a.id));
-    return { id: x.id, spaceId: x.spaceId, name: x.name, project, killed: Boolean(x.killedAt), live: x.live,
+    return { id: x.id, spaceId: x.spaceId, name: x.name, project, killed: Boolean(x.killedAt), live: x.live, setup: x.setup as "ready" | "pending" | "failed",
       kill: x.killedAt ? { at: iso(x.killedAt), by: x.killedBy, reason: x.killReason ?? "" } : null, slaHours: x.slaHours };
   });
 }

@@ -220,6 +220,10 @@ const dotState = z.enum(["merged", "running", "paused", "rejected", "queued"]);
 const hourBucket = z.object({ merged: z.int(), running: z.int(), paused: z.int(), rejected: z.int(), queued: z.int() });
 /** The shared homeSummary (`aidlc/home.ts`): decisions the caller may take now (at most 50, with the total), tiles, projects. */
 export const AidlcHomeDto = z.object({
+  /** May the caller create a project (F-A5, `mayCreateProject`): Projects enables "+ New project", else says who to ask. */
+  canCreateProject: z.boolean(),
+  /** Where a new project's folder is made (AIDLC_REPOS_ROOT), shown in the New project dialog; null unless they may. */
+  projectsRoot: z.string().nullable(),
   /** The organisation's kill switch (Q4); while on, every project below also reads stopped. */
   orgKill: AidlcOrgKillDto,
   needsAction: z.object({ items: z.array(card), total: z.int(), typicalWaitMs: z.number().nullable() }),
@@ -247,6 +251,8 @@ export const AidlcHomeDto = z.object({
     // Q17: whether the viewer may send a request here now (the server's rule, a Member's "Can send requests" included),
     // and whether they decide their own requests ("Can approve own requests", PRD 1.18).
     id: z.uuid(), spaceId: z.uuid(), name: z.string(), roles: z.array(z.string()), canRequest: z.boolean(), decidesOwn: z.boolean(), running: z.int(), waiting: z.int(), killed: z.boolean(),
+    /** New project (F-A5): New request stays blocked, with why, until the project's folder is made. */
+    setup: z.enum(["ready", "pending", "failed"]),
     /** The top bar (PRD 12.4): real agents or practice data, who turned the kill switch on, when and why (null while off; the reason feeds the thin stop line, PRD 0.84). */
     live: z.boolean(), kill: z.object({ at: z.string(), byName: z.string().nullable(), reason: z.string() }).nullable(),
     idle: z.boolean(),

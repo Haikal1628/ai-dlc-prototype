@@ -3,6 +3,15 @@
   "title": "AidlcHomeDto",
   "type": "object",
   "properties": {
+    "canCreateProject": {
+      "type": "boolean"
+    },
+    "projectsRoot": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "orgKill": {
       "type": "object",
       "properties": {
@@ -435,6 +444,14 @@
           "killed": {
             "type": "boolean"
           },
+          "setup": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "pending",
+              "failed"
+            ]
+          },
           "live": {
             "type": "boolean"
           },
@@ -646,6 +663,7 @@
           "running",
           "waiting",
           "killed",
+          "setup",
           "live",
           "kill",
           "idle",
@@ -662,6 +680,8 @@
     }
   },
   "required": [
+    "canCreateProject",
+    "projectsRoot",
     "orgKill",
     "needsAction",
     "runs",

@@ -1,5 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
+import { useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AvatarStack, ChunkBoundary, EmptyState, Notice, Panel, RouteTabs, StatusChip } from "@starterkit/ui/ds";
@@ -26,6 +27,7 @@ const ProjectMembers = dynamic(() => import("./project-members").then((m) => m.P
 const ProjectParts = dynamic(() => import("./project-parts").then((m) => m.ProjectParts), { ssr: false, loading: () => <LazyShape h={420} /> });
 const ProjectSettings = dynamic(() => import("./project-settings-tab").then((m) => m.ProjectSettings), { ssr: false, loading: () => <LazyShape h={420} /> });
 import { useAidlcHome, useAidlcMemberFaces, useAidlcProject, useAidlcProjectPlace } from "./use-aidlc";
+import { SetupNotice } from "./setup-notice";
 
 const PROJECTS = "/aidlc/projects";
 
@@ -83,6 +85,8 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
   const manage = can.includes("aidlc.manage");
   const tab = projectTab(search.get("tab"), manage);
   const view = projectView(search.get("view"));
+  const refetch = q.refetch;
+  const refetchProject = useCallback(() => refetch(), [refetch]);
 
   if (isNotFound(q.error)) return <AidlcProjectGone />;
   if (q.error && !q.data) return <Failed title={t("projects.title")} text={t("projectPage.loadFailed")} onRetry={() => void q.refetch()} />;
@@ -111,12 +115,13 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
           {people.length > 0 && (
             <span className="flex items-center gap-2">
               <AvatarStack names={people.map((m) => m.name)} seeds={people.map((m) => m.userId)} size={28} max={4} />
-              <span className="text-body-sm text-fg-2">{t("projectPage.members", { n: faces.data!.total })}</span>
+              <span className="text-body-sm text-fg-2">{faces.data!.total === 1 ? t("projectPage.membersOne") : t("projectPage.members", { n: faces.data!.total })}</span>
             </span>
           )}
           {/* Sidebar v4 (design, 18 Dec): New request on the project page too, with this project picked. */}
           <NewRequest />
         </>} />
+      <SetupNotice space={space} name={p.name} setup={p.setup} manage={manage} onChanged={refetchProject} />
       {p.notLive && (
         <Notice tone="warn">{t("projectPage.notLive.owner", { owners: p.notLive.owners })}</Notice>
       )}
@@ -128,7 +133,7 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
       {tab === "runs" && <ProjectRuns projectId={id} view={view} onView={setView} />}
       {tab !== "runs" && <ChunkBoundary>
         {tab === "members" && <ProjectMembers space={space} name={p.name} can={can} myRoles={roles} notLive={now?.notLive ?? null} />}
-        {tab === "parts" && <ProjectParts space={space} name={p.name} edit={can.includes("aidlc.parts")} onAgreed={() => router.push(`${pathname}?tab=members`)} />}
+        {tab === "parts" && <ProjectParts space={space} name={p.name} edit={can.includes("aidlc.parts") && p.setup.state === "ready"} onAgreed={() => router.push(`${pathname}?tab=members`)} />}
         {tab === "settings" && <ProjectSettings space={space} project={p} />}
       </ChunkBoundary>}
     </div>

@@ -63,7 +63,8 @@ export function createTipStore(store: Storage | null) {
 
 const ROLE_ORDER = ["Owner", "Member", "Admin"] as const satisfies readonly ProjectRole[];
 /** The empty "Needs action": the next step for each role the person holds, in PRD order (Q17); no role only follows. */
-export function emptyNeedsAction(t: T, roles: readonly ProjectRole[]): string[] {
+export function emptyNeedsAction(t: T, roles: readonly ProjectRole[], inProject = true): string[] {
+  if (!inProject) return [t("empty.noProject")];
   const p = people(t);
   const held = ROLE_ORDER.filter((r) => roles.includes(r));
   return held.length ? held.map((r) => t(`empty.${r}`, p)) : [t("empty.noRole")];

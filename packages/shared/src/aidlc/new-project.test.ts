@@ -29,6 +29,12 @@ describe("readLocation", () => {
     expect(LOCATION_LABEL.folder).toBe("Folder on this computer");
   });
 
+  it("refuses a network share or device path (\\\\server\\share, //server, \\\\?\\): reading one would reach another computer", () => {
+    for (const s of ["\\\\attacker\\share\\repo", "//attacker/share/repo", "\\\\?\\D:\\work\\app", "\\\\.\\pipe\\x"]) {
+      expect(readLocation(s)).toMatchObject({ problem: expect.stringContaining("network") });
+    }
+  });
+
   it("refuses a relative folder, a '..' segment (path traversal), a leading '-' and control characters", () => {
     expect(readLocation("work/shop")).toMatchObject({ problem: expect.stringContaining("full path") });
     expect(readLocation("D:/work/../secret")).toMatchObject({ problem: expect.stringContaining("..") });
@@ -41,6 +47,11 @@ describe("readLocation", () => {
 });
 
 describe("projectSlug", () => {
+  it("never a name Windows keeps for a device (con, nul, aux, prn, com1, lpt1)", () => {
+    for (const n of ["CON", "nul", "Aux", "prn", "com1", "LPT9"]) expect(projectSlug(n)).toBe(`${n.toLowerCase()}-app`);
+    expect(projectSlug("console")).toBe("console");
+  });
+
   it("the folder name and space code: lowercase letters, digits and dashes, 2 to 32 long", () => {
     expect(projectSlug("Leave requests")).toBe("leave-requests");
     expect(projectSlug("  Shop / Checkout (v2)!  ")).toBe("shop-checkout-v2");
@@ -60,7 +71,9 @@ describe("starterConfig", () => {
 
   it("the Software Engineer may change the repository's own top-level parts (never .aidlc, .git or the locked tests)", () => {
     const c = starterConfig({ testScript: true, entries: [{ name: "src", dir: true }, { name: "package.json", dir: false }, { name: ".aidlc", dir: true }, { name: ".git", dir: true }, { name: "test", dir: true }] });
-    expect(c.builderPaths).toEqual(["src/", "package.json", "test/"]);
+    expect(c.builderPaths).toEqual(["src/", "package.json", "test/", "index.html", "README.md"]);
+    // A repository with only a README: the first request must be able to add src/ (the gate refused it).
+    expect(starterConfig({ testScript: false, entries: [{ name: "README.md", dir: false }] }).builderPaths).toContain("src/");
     expect(c.lockedPaths).toEqual(["test/acceptance/"]);
     expect(c.maxDiffLines).toBe(400);
   });

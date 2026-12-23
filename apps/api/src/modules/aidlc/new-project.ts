@@ -8,25 +8,26 @@
  * once); Remove deletes the space, the project, its members and only the folder the job made.
  */
 import { BRAND } from "@starterkit/shared/brand";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { rmSync } from "node:fs";
 import { z } from "zod";
 import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { projectSlug, readLocation } from "@starterkit/shared/aidlc/new-project";
 import { DEFAULT_SLA_HOURS } from "@starterkit/shared/aidlc/settings";
-import type { AidlcNewProjectDto, NewAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcHomeQuery, AidlcNewProjectDto, NewAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { db, type InTx } from "../../kernel/db";
 import { ApiError } from "../../kernel/errors";
-import { enqueue, type JobHandler, QUEUES } from "../../kernel/jobs";
+import { enqueue, jobAlive, type JobHandler, QUEUES } from "../../kernel/jobs";
 import { recordActivity } from "../audit";
 import { type Ctx, currentMutationActor } from "../auth";
-import { createSpaceFor, removeSpaceFor, withSpace } from "../spaces";
+import { createSpaceFor, removeSpaceFor, spaces as spaceTable, withSpace } from "../spaces";
 import { users } from "../users";
-import { checkLocation, type Source } from "./new-project-check";
-import { allowPushToMain, removeSetupFolder, setupRepo } from "./new-project-setup";
 import { isProjectCreator } from "./admin-creators";
+import { checkFolder, checkLocation, type Source } from "./new-project-check";
+import { allowPushToMain, removeSetupFolder, setAsideSetupFolder, setupRepo } from "./new-project-setup";
 import { latestOrgPolicy } from "./org-policy";
 import { aidlcProjects as p } from "./schema";
-import { APP_ROOT, inSpace, manager, projectDto, projectRow, reposRoot } from "./service";
+import { APP_ROOT, homeOf, inSpace, manager, projectDto, projectRow, reposRoot } from "./service";
 
 /**
  * Who may create a project (PRD 0.74 "Siapa"): the app's Admin, read again inside the transaction. The one place this
@@ -38,9 +39,25 @@ export async function mayCreateProject(tx: InTx, ctx: Ctx): Promise<boolean> {
 }
 const NOT_ALLOWED = "Ask an Admin for access to create projects.";
 
+/** Home with whether the caller may create a project, so the Projects page can enable "+ New project" or say why not. */
+export async function homeWithCreate(ctx: Ctx, q: AidlcHomeQuery) {
+  const [home, canCreateProject] = await Promise.all([homeOf(ctx, q), db.transaction((tx) => mayCreateProject(tx, ctx))]);
+  const root = canCreateProject ? reposRoot() : null;
+  return { canCreateProject, projectsRoot: root ? root.replaceAll("\\", "/") : null, ...home };
+}
+
 const target = (x: { id: string; name: string }) => ({ type: "aidlc_project", id: x.id, label: x.name });
 /** What the activity log keeps of where the code came from: never more than the address or the path. */
 const sourceShown = (s: Source) => (s.kind === "github" ? { kind: s.kind, url: s.url } : s.kind === "folder" ? { kind: s.kind, path: s.path } : { kind: s.kind });
+
+/** Whether any project, in any space, already works in `root/<slug>`. */
+async function repoPathTaken(tx: InTx, slug: string): Promise<boolean> {
+  const ids = (await tx.select({ id: spaceTable.id }).from(spaceTable)).map((x) => x.id);
+  if (!ids.length) return false;
+  const [hit] = await withSpace({ spaceIds: ids, userId: null }, (s) =>
+    s.select({ id: p.id }).from(p).where(and(inArray(p.spaceId, ids), sql`lower(${p.repoPath}) = ${slug}`)).limit(1), tx);
+  return !!hit;
+}
 
 export async function newProject(ctx: Ctx, b: NewAidlcProjectBody): Promise<AidlcNewProjectDto> {
   if (!(await db.transaction((tx) => mayCreateProject(tx, ctx)))) throw new ApiError("forbidden", NOT_ALLOWED);
@@ -54,14 +71,18 @@ export async function newProject(ctx: Ctx, b: NewAidlcProjectBody): Promise<Aidl
   const source = checked.source;
   return db.transaction(async (tx) => {
     if (!(await mayCreateProject(tx, ctx))) throw new ApiError("forbidden", NOT_ALLOWED);
+    // An older project may already work in root/<slug>, its folder gone meanwhile (review I7).
+    if (await repoPathTaken(tx, slug)) throw new ApiError("duplicate", "A project with this name already has a folder. Choose another name.");
     const space = await createSpaceFor(tx, ctx, { code: slug, name: b.name.trim() }, ["aidlc_owner"]);
     const slaHours = (await latestOrgPolicy(tx))?.slaHours ?? DEFAULT_SLA_HOURS;
     const id = Bun.randomUUIDv7();
     const x = await withSpace({ spaceIds: [space.id], userId: ctx.user.id }, async (s) => {
       // Decision 34: every project made here runs live.
-      const [row] = await s.insert(p).values({ id, spaceId: space.id, name: b.name.trim(), repoPath: slug, slaHours, live: true, setup: "pending", setupSource: source }).returning();
+      // The setup job's id beside the source, so the sweep can tell a job that is gone (`setupSweep`).
+      const job = Bun.randomUUIDv7();
+      const [row] = await s.insert(p).values({ id, spaceId: space.id, name: b.name.trim(), repoPath: slug, slaHours, live: true, setup: "pending", setupSource: { ...source, job } }).returning();
       await recordActivity(s, ctx, { action: "aidlc.project_create", target: target(row!), after: { name: row!.name, repoPath: row!.repoPath, slaHours, source: sourceShown(source) } });
-      await enqueue(QUEUES.aidlcSetup, { spaceId: space.id, projectId: id, by: ctx.user.id }, { key: id, tx: s });
+      await enqueue(QUEUES.aidlcSetup, { spaceId: space.id, projectId: id, by: ctx.user.id }, { key: id, tx: s, id: job });
       return projectDto(s, row!);
     }, tx);
     return { spaceId: space.id, project: x };
@@ -76,7 +97,7 @@ const Job = z.object({ spaceId: z.uuid(), projectId: z.uuid(), by: z.uuid() });
  * changes nothing the second time (`setupRepo`). The source's push setting is the last step, logged once, as the
  * project's creator.
  */
-export async function setupProjectJob(on: typeof db, data: unknown): Promise<void> {
+export async function setupProjectJob(on: typeof db, data: unknown, o: { final?: boolean; setup?: typeof setupRepo; signal?: AbortSignal } = {}): Promise<void> {
   const job = Job.parse(data);
   const { spaceId, projectId } = job;
   const at = { spaceIds: [spaceId], userId: null };
@@ -85,9 +106,26 @@ export async function setupProjectJob(on: typeof db, data: unknown): Promise<voi
   const root = reposRoot();
   const source = x.setupSource as Source | null;
   let error: string | null = root && source ? null : "AI-DLC projects are not set up on this server: set AIDLC_REPOS_ROOT.";
+  // The folder may have changed since Create (or since a Retry days later): checked again, and again before its config
+  // is touched (review I3).
+  const again = async () => {
+    if (source?.kind !== "folder") return null;
+    const c = await checkFolder(source.path, root!, APP_ROOT);
+    return !c.ok ? c.problem : c.source.kind === "folder" && c.source.path !== source.path ? "The source folder moved since the project was created. Remove this project and create it again." : null;
+  };
+  if (!error) error = await again();
   if (!error) {
-    const out = await setupRepo(source!, { root: root!, slug: x.repoPath, projectId });
+    let out: Awaited<ReturnType<typeof setupRepo>>;
+    try {
+      out = await (o.setup ?? setupRepo)(source!, { root: root!, slug: x.repoPath, projectId, signal: o.signal });
+    } catch (e) {
+      // Thrown, not answered (a full disk, git missing): tried again by the queue; its last attempt fails in words, so
+      // the project is never left pending with Retry and Remove both refused (design, 23 Dec 2026).
+      if (!o.final) throw e;
+      out = { ok: false, error: STOPPED };
+    }
     if (!out.ok) error = out.error;
+    else if (source!.kind === "folder" && (error = await again())) { /* refused in words */ }
     else if (source!.kind === "folder" && !(await allowPushToMain(source!.path))) error = `Couldn't let the source folder take pushes to its main. Check that ${BRAND.name} may write to it.`;
   }
   await withSpace(at, async (tx) => {
@@ -102,8 +140,33 @@ export async function setupProjectJob(on: typeof db, data: unknown): Promise<voi
 }
 
 export const setupHandlers = (on: typeof db): Record<typeof QUEUES.aidlcSetup, JobHandler> => ({
-  [QUEUES.aidlcSetup]: async (job) => { await setupProjectJob(on, job.data); },
+  [QUEUES.aidlcSetup]: async (job) => { await setupProjectJob(on, job.data, { final: job.final ?? false, signal: job.signal }); },
 });
+
+const STOPPED = "The setup stopped before it finished. Try again, or remove the project.";
+
+/**
+ * Every minute (with the start sweep): a setup still pending whose job is gone (expired, or lost with no last attempt)
+ * fails in words, so Retry and Remove open. A job still queued, waiting for a retry or running is left alone.
+ */
+export async function setupSweep(on: typeof db = db): Promise<number> {
+  const ids = (await on.select({ id: spaceTable.id }).from(spaceTable)).map((x) => x.id);
+  if (!ids.length) return 0;
+  const at = { spaceIds: ids, userId: null };
+  const waiting = await withSpace(at, (tx) => tx.select({ id: p.id, source: p.setupSource }).from(p).where(and(inArray(p.spaceId, ids), eq(p.setup, "pending"))), on);
+  let failed = 0;
+  for (const w of waiting) {
+    const job = (w.source as { job?: unknown } | null)?.job;
+    if (typeof job === "string" && (await jobAlive(QUEUES.aidlcSetup, job))) continue;
+    await withSpace(at, async (tx) => {
+      const [now] = await tx.select().from(p).where(eq(p.id, w.id)).for("update");
+      if (!now || now.setup !== "pending" || (now.setupSource as { job?: unknown } | null)?.job !== job) return;
+      await tx.update(p).set({ setup: "failed", setupError: STOPPED }).where(eq(p.id, w.id));
+      failed++;
+    }, on);
+  }
+  return failed;
+}
 
 /** Retry (Setup failed): the job again, under the project's key, so it never runs beside one still active. */
 export function retrySetup(ctx: Ctx) {
@@ -111,9 +174,10 @@ export function retrySetup(ctx: Ctx) {
     const actor = await manager(tx, ctx);
     const x = await projectRow(tx, ctx.space!.id, true);
     if (x.setup !== "failed") throw new ApiError("invalid_state", "This project's setup has not failed, so there is nothing to try again.");
-    const [y] = await tx.update(p).set({ setup: "pending", setupError: null }).where(eq(p.id, x.id)).returning();
+    const job = Bun.randomUUIDv7();
+    const [y] = await tx.update(p).set({ setup: "pending", setupError: null, setupSource: { ...(x.setupSource as object), job } }).where(eq(p.id, x.id)).returning();
     await recordActivity(tx, actor, { action: "aidlc.setup_retry", target: target(x), after: { retry: true } });
-    await enqueue(QUEUES.aidlcSetup, { spaceId: x.spaceId, projectId: x.id, by: actor.user.id }, { key: x.id, tx });
+    await enqueue(QUEUES.aidlcSetup, { spaceId: x.spaceId, projectId: x.id, by: actor.user.id }, { key: x.id, tx, id: job });
     return projectDto(tx, y!);
   });
 }
@@ -129,8 +193,16 @@ export async function removeProject(ctx: Ctx): Promise<void> {
     if (x.setup !== "failed") throw new ApiError("invalid_state", "Only a project whose setup failed can be removed here.");
     await recordActivity(tx, actor, { action: "aidlc.project_remove", target: target(x), before: { name: x.name, source: x.setupSource ? sourceShown(x.setupSource as Source) : null } });
     await removeSpaceFor(tx, x.spaceId);
-    return x;
+    // The folder goes aside before the commit: if it can't (a program holds it), nothing is removed (review I6).
+    const root = reposRoot();
+    let aside: string | null = null;
+    try {
+      aside = root ? setAsideSetupFolder({ root, slug: x.repoPath, projectId: x.id }) : null;
+    } catch {
+      throw new ApiError("invalid_state", "Couldn't remove the project's folder: a program may be using it. Close it, then try again.");
+    }
+    return { ...x, aside, root };
   });
-  const root = reposRoot();
-  if (root) await removeSetupFolder({ root, slug: x.repoPath, projectId: x.id });
+  if (x.root) await removeSetupFolder({ root: x.root, slug: x.repoPath, projectId: x.id });
+  if (x.aside) rmSync(x.aside, { recursive: true, force: true });
 }
