@@ -1,5 +1,5 @@
 import type { AidlcProjectDto, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
-import { DEFAULT_SLA_HOURS, PATHS_MAX, PATH_MAX_LENGTH, PROJECT_AGENTS, type ProjectAgent, SLA_RANGE } from "@starterkit/shared/aidlc/settings";
+import { DEFAULT_SLA_HOURS, PATHS_MAX, PATH_MAX_LENGTH, PROJECT_AGENTS, isRepoPath, type ProjectAgent, SLA_RANGE } from "@starterkit/shared/aidlc/settings";
 import type { Rule, Schema } from "@starterkit/ui/lib/validate";
 import type { T } from "./i18n";
 
@@ -47,6 +47,7 @@ export function settingsSchema(t: T): Schema<SettingsValues> {
       const all = lines(String(v ?? ""));
       if (all.length > PATHS_MAX) return t("settings.pathsMany", { max: PATHS_MAX });
       if (all.some((l) => l.length > PATH_MAX_LENGTH)) return t("settings.pathLong", { max: PATH_MAX_LENGTH });
+      if (all.some((l) => !isRepoPath(l))) return t("settings.pathInside");
       return new Set(all).size === all.length ? null : t("settings.pathTwice");
     }],
     maxFiles: atLeastOne,

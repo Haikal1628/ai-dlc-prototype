@@ -403,13 +403,17 @@ describe("listedChildren: the children under an item in the sidebar and the draw
 
 describe("the AI-DLC language on /aidlc pages (design, after id mapping)", () => {
   const ALL = new Set(PERMISSIONS);
-  const ID = { Work: "Kerja", Home: "Beranda", Decisions: "Keputusan", Requests: "Request", Projects: "Project", Help: "Bantuan" };
+  const ID = { Work: "Kerja", Home: "Beranda", Decisions: "Keputusan", Requests: "Request", Projects: "Project", Help: "Bantuan", Audit: "Audit", "People and access": "Orang dan akses" };
   const work = (path: string, words: Record<string, string> | null) =>
     wordedSections(sidebarSections(navFor(ALL, false, false, false, false, false), false), words, path).find((s) => s.id === "aidlc")!;
   it("on an /aidlc page the WORK group and its items read in the viewer's AI-DLC language", () => {
     const s = work("/aidlc/projects/x", ID);
     expect([s.label, ...s.items.map((n) => n.label)]).toEqual(["Kerja", "Beranda", "Keputusan", "Request", "Project", "Bantuan"]);
     expect(wordedCrumbs(crumbs("/aidlc/decisions", ALL, false, false), ID, "/aidlc/decisions").map((c) => c.label)).toEqual(["Keputusan"]);
+  });
+  it("the Admin group reads in it too", () => {
+    const admin = wordedSections(sidebarSections(navFor(ALL, false, false, false, false, false), false), ID, "/aidlc").find((s) => s.id === "access")!;
+    expect(admin.items.map((n) => n.label)).toEqual(["Audit", "Orang dan akses"]);
   });
   it("elsewhere, or with no words (English), nothing changes; only nav labels are worded, never a page's own name", () => {
     expect(work("/users", ID).label).toBe("Work");

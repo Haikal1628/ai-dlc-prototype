@@ -78,6 +78,8 @@ describe("the project Requests tab's words (PRD 0.37)", () => {
     expect(waitingNames(en, { you: true, names: ["Dimas", "Sari"] })).toBe("You, Dimas, Sari");
     expect(waitingNames(en, { you: false, names: ["Rina"] })).toBe("Rina");
     expect(waitingNames(en, null)).toBe("");
+    expect(waitingNames(en, { you: true, names: ["A", "B", "C", "D"] }, 3)).toBe("You, A, B, 2 others");
+    expect(waitingNames(en, { you: true, names: ["A", "B", "C"] }, 3)).toBe("You, A, B, C");
     expect(waitingNames(id, { you: true, names: [] })).toBe("Anda");
   });
   it("room used: check rounds and what the run spent, no cap (PRD 1.27); an unknown step's cost says at least", () => {

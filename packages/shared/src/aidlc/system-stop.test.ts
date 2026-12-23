@@ -16,6 +16,7 @@ describe("systemStop", () => {
     ["liveOff", "Live mode is not available on this server. An Admin can turn on live mode.", "This project is set to live, and this worker runs simulations only."],
     ["killSwitch", "The project's kill switch is on.", "Agents edited the wrong files."],
     ["projectNotLive", "This project is not live, so no agent works on it. Send the request again in a live project.", "This project is not live, and this worker runs live projects only."],
+    ["stepFailed", "The system could not finish this step.", "It was tried several times and failed each time."],
   ] as const)("%s: parked, caused by the system, for the project Admin, the reason on the card; resume returns to where it stopped", (cause, what, why) => {
     const r = systemStop(building(), cause, why, T);
     expect(r).toMatchObject({ stage: "parked", parkCause: cause, from: "building" });
@@ -41,7 +42,7 @@ describe("systemStop", () => {
   });
 
   it("the rows above cover every system stop", () => {
-    expect([...SYSTEM_STOPS].sort()).toEqual(["killSwitch", "liveOff", "projectNotLive", "repoMissing"]);
+    expect([...SYSTEM_STOPS].sort()).toEqual(["killSwitch", "liveOff", "projectNotLive", "repoMissing", "stepFailed"]);
   });
 
   it("a run waiting at a gate parks too and goes back to that gate; a parked or ended run is left as it is", () => {

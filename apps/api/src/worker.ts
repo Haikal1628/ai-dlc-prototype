@@ -37,7 +37,7 @@ await scheduleEvery(QUEUES.aidlcSla, "aidlc-sla", "*/5 * * * *", {});
 // The AI-DLC daily summary: 08:00 Asia/Jakarta.
 await scheduleEvery(QUEUES.aidlcDigest, "aidlc-digest", DIGEST_CRON, {});
 // Notifications and emails that lost their job.
-await scheduleEvery(QUEUES.notificationReconcile, "notification-reconcile", "*/5 * * * *", {});
+await scheduleEvery(QUEUES.notificationSweep, "notification-sweep", "*/5 * * * *", {});
 // Who must act on an AI-DLC run now, and Stop AI, read from what is stored (F-A12).
 const stopNotices = startNoticeSweep(workerDb);
 // Requests sent while AI was stopped start once both kill switches are off: checked every minute, so a crash loses none.

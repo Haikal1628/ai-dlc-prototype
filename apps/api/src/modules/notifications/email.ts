@@ -96,7 +96,7 @@ export async function sendEmail(on: Tx, input: unknown, now: () => Date = () => 
  * their time are queued again (an event however old: someone may have been added to it since), and an email older than a day is closed as not sent instead of going out late. A job too
  * many does nothing: the event's checkpoint and the delivery's claim decide.
  */
-export async function reconcile(on: Tx, mail = true, now = new Date(), max = SWEEP_MAX): Promise<void> {
+export async function sendMissed(on: Tx, mail = true, now = new Date(), max = SWEEP_MAX): Promise<void> {
   const ids = (await on.select({ id: spaces.id }).from(spaces)).map((x) => x.id);
   const ago = (ms: number) => new Date(now.getTime() - ms), waiting = inArray(deliveries.status, ["pending", "retry_wait"]);
   await withSpace({ spaceIds: ids, userId: null }, async (tx) => {

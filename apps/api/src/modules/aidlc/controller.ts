@@ -1,5 +1,5 @@
 import { Elysia } from "elysia";
-import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcActivityListQuery, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { AdminDecisionQuery, AdminDecisionsQuery, AdminAgentBody, AdminKillHistoryQuery, AdminNetworkQuery, AdminNetworkRunQuery, AdminPeopleQuery, AdminPolicyBody, AdminResultsQuery, AdminSpendingQuery, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
 import { csvResponse } from "../../kernel/csv-response";
 import { body, idParam } from "../../kernel/parse";
@@ -15,7 +15,7 @@ import { aidlcStream } from "./stream";
 import { awayPage, endAway, setAway } from "./away";
 import { memberPermissionsPage, setMemberPermissions } from "./member-flags";
 import { matchRequest, partsOf, placePart, retryPartsWrite, saveParts, suggestParts } from "./parts";
-import { searchOf, orgKillOf, setOrgKill, createProject, decideRun, moveToFull, decisionPage, requestPage, eventPage, homeOf, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, submitRun, updateProject } from "./service";
+import { searchOf, orgKillOf, setOrgKill, createProject, decideRun, moveToFull, decisionPage, requestPage, activityPage, eventPage, homeOf, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, submitRun, updateProject } from "./service";
 
 /**
  * DEC-066: a space's AI-DLC project, its runs and events. Sending a request and deciding on a run need only `aidlc.view`
@@ -158,5 +158,9 @@ export const aidlcController = () =>
     .get("/v1/spaces/:spaceId/aidlc/runs/:id", (c) => runDetail(c.ctx, idParam(c.params.id, "run")), { guard: { space: "aidlc.view" } })
     .get("/v1/spaces/:spaceId/aidlc/runs/:id/events", (c) => eventPage(c.ctx, idParam(c.params.id, "run"), c.query), {
       query: AidlcEventListQuery,
+      guard: { space: "aidlc.view" },
+    })
+    .get("/v1/spaces/:spaceId/aidlc/runs/:id/activity", (c) => activityPage(c.ctx, idParam(c.params.id, "run"), c.query), {
+      query: AidlcActivityListQuery,
       guard: { space: "aidlc.view" },
     });

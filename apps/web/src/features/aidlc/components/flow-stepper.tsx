@@ -47,7 +47,8 @@ export function OutcomeMark({ o }: { o: Outcome }) {
 }
 
 export function whoName(t: T, w: Who): string {
-  return w.kind === "person" ? w.name ?? t.actor(w.role) : w.kind === "agent" ? t.actor(w.actor) : BRAND.name;
+  // The final approval has no one role: the sender, a Product Owner or an Admin gives it.
+  return w.kind === "person" ? w.name ?? (w.role === "Approver" ? t("flow.finalDecider") : t.actor(w.role)) : w.kind === "agent" ? t.actor(w.actor) : BRAND.name;
 }
 /** The actor's face: a person's avatar by name (their role's disc when the account is gone), an agent's role disc, the system's grey disc. */
 export function Face({ who, size = 24 }: { who: Who; size?: 24 | 28 }) {

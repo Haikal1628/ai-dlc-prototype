@@ -1,3 +1,4 @@
+import { planCheckDue } from "@starterkit/shared/aidlc/plan-check";
 import { fieldsOf, planSummaryOf, shortPlan, type PlanSummary } from "@starterkit/shared/aidlc/plan-summary";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -9,14 +10,14 @@ import {
   POLICY, answerQuestion, askQuestion, costOverCap, effectApplied, effectRefused, isDeployEffect, isEnded, decideG3, decideRollback, deployReadiness, stagingChecked,
   productionChecked, deployCommandFailed, rollbackFailed, type DeployEffect, humanReview, decisionProblem, withBaseline, withEvidence, withModels, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
   kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, areaMissing, areaRefused, areaResolved, sharedTouched, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
-  clashWarning, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, previewChecked, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
+  clashWarning, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, planChecked, previewChecked, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
-import type { AgentInput, Agents, BuilderOut, PlannerOut, QaOut, SecurityFinding, SecurityOut, WorkOut } from "./agents";
+import type { AgentInput, Agents, BuilderOut, PlannerOut, QaOut, SecurityFinding, PlanCheckOut, SecurityOut, WorkOut } from "./agents";
 import { redactActivity } from "./activity";
 import { ROLE_FN, rolesOf, StepCostLimit } from "./agents";
 import { lastShots, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
 import { runCi } from "./ci";
-import { evidenceOf, qaCriteriaOf } from "@starterkit/shared/aidlc/evidence";
+import { evidenceOf, notCheckedOf, qaCriteriaOf } from "@starterkit/shared/aidlc/evidence";
 import { DEPARTURES, departuresMarkdown, designDiffers, evidenceMarkdown, readDepartures, type EvidenceFacts } from "./evidence";
 import { apply, gate, type GateRole } from "./gate";
 import { patchesOf } from "./patch";
@@ -356,6 +357,11 @@ export class Engine {
       await this.save(s, "gate timeout");
       return { run: s.run, more: true };
     }
+    if (this.o.agents.planCheck && planCheckDue(r)) {
+      await this.planCheck(s, this.o.agents.planCheck);
+      await this.save(s, "plan check");
+      return { run: s.run, more: false };
+    }
     if (r.stage === "intake") s.run = intakeDone(r, now);
     else if (r.stage === "triage") s.run = triaged(r, now);
     else if (r.stage === "ci") await this.ci(s);
@@ -367,6 +373,24 @@ export class Engine {
     } else return { run: r, more: false };
     await this.save(s, s.run.log.at(-1)?.title ?? s.run.stage);
     return { run: s.run, more: true };
+  }
+
+  /**
+   * The plan check while the plan waits for its approval (PRD 12.13 item 4). It only suggests: a check that fails, or gives
+   * nothing usable, is said once and the approval goes on; whatever it left in the working folder is undone. A person who
+   * decides meanwhile wins: the save then meets a newer record, and the next step finds nothing left to check.
+   */
+  private async planCheck(s: State, check: NonNullable<Agents["planCheck"]>) {
+    const r = s.run, wd = this.wd(r.id), base = await head(wd), t0 = performance.now();
+    let out: PlanCheckOut;
+    try {
+      out = await check.call(this.o.agents, { run: r, dir: wd, runDir: runDir(r.id), attempt: 1, findings: [], ci: null });
+    } catch (e) {
+      out = { meter: e instanceof StepCostLimit ? e.meter : { cost: 0, ms: 0 }, check: null };
+    }
+    await git(wd, "reset", "-q", "--hard", base);
+    await git(wd, "clean", "-q", "-fd");
+    s.run = planChecked(r, out.check, this.o.now(), { cost: out.meter.cost, ms: Math.max(out.meter.ms, Math.round(performance.now() - t0)) });
   }
 
   private async ci(s: State) {
@@ -532,9 +556,9 @@ export class Engine {
       const qa = out as QaOut;
       s.lastQa = qa;
       s.findings = qa.findings.filter((x) => !x.met).map((x) => `${x.criterion}: ${x.evidence}`);
-      writeFileSync(this.file(r.id, ARTIFACTS.qaVerdict), `${JSON.stringify({ verdict: qa.verdict, blockedBy: qa.blockedBy ?? null, findings: qa.findings }, null, 2)}\n`);
+      writeFileSync(this.file(r.id, ARTIFACTS.qaVerdict), `${JSON.stringify({ verdict: qa.verdict, blockedBy: qa.blockedBy ?? null, findings: qa.findings, notChecked: qa.notChecked ?? null }, null, 2)}\n`);
       s.handed = { agent: actor, files: [`${runDir(r.id)}${ARTIFACTS.qaVerdict}`] };
-      s.run = qaResult(r, qa.verdict, done, meter, this.o.policy, qa.blockedBy, qa.note, qaCriteriaOf(qa.findings));
+      s.run = qaResult(r, qa.verdict, done, meter, this.o.policy, qa.blockedBy, qa.note, qaCriteriaOf(qa.findings), qa.notChecked && notCheckedOf(qa.notChecked));
       if (s.run.stage === "verified") {
         s.run = withReviewSha(s.run, base); // G2 is bound to the commit QA judged
         // The G2 facts go on the Verified PR event before the log is exported (PRD §12.13 item 2), so the bundle's

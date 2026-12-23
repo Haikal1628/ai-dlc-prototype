@@ -52,8 +52,8 @@ export function projectRequestColumns(t: T): Column<AidlcRequestRowDto>[] {
     { key: "room", header: t("preq.col.room"), mobile: "hidden", cell: (r) => <span className="whitespace-nowrap text-body-sm text-fg-2 tabular-nums">{roomWords(t, r.limits.ci, r.cost)}</span> },
     { key: "age", header: t("preq.col.age"), mobile: "hidden", cell: (r) => <span className="whitespace-nowrap"><RelativeTime at={Date.parse(r.createdAt)} /></span> },
     { key: "waitingOn", header: t("preq.col.waitingOn"), mobile: "meta", cell: (r) => {
-      const who = waitingNames(t, r.waitingFor);
-      return who ? <span className="text-body-sm text-fg">{who}</span> : <span className="text-body-sm text-fg-3">{t("preq.none")}</span>;
+      const who = waitingNames(t, r.waitingFor, 3);
+      return who ? <span className="text-body-sm text-fg" title={waitingNames(t, r.waitingFor)}>{who}</span> : <span className="text-body-sm text-fg-3">{t("preq.none")}</span>;
     } },
   ];
 }

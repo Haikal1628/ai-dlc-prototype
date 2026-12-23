@@ -1,6 +1,6 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { newRun, type Viewer } from "@starterkit/shared/aidlc/run";
-import { redactActivity } from "../src/activity";
+import { BLOCK_MAX, redactActivity } from "../src/activity";
 import type { AgentInput } from "../src/agents";
 import { claudeAgents, type Runner } from "../src/claude";
 import { Engine } from "../src/engine";
@@ -91,5 +91,22 @@ describe("claude adapter: a call's own listener gets the stream", () => {
     await claudeAgents({ runner, model: "m", version: "x" }).builder({ run, dir: "/tmp/sample", runDir: ".aidlc/runs/7/", attempt: 1, findings: [], ci: null, onActivity: (l) => got.push(l) });
     expect(args[args.indexOf("--output-format") + 1]).toBe("stream-json");
     expect(got).toEqual(["Says:\n  Looking at the greeting first.", "Reading src/greet.ts"]);
+  });
+});
+
+describe("a token cut between two blocks", () => {
+  test("the first part is censored from its known start; ordinary words that only resemble one stay", () => {
+    for (const s of ["ghp_A1b2", "github_pat_11AB", "sk-ant-a1b2c3", "xoxb-1234", "AKIAIOSF"]) expect(redactActivity(`Says:\n  It starts ${s}`), s).not.toContain(s);
+    // One long line (a minified file) never holds the thread; a secret far into it is still censored, and the rest is cut.
+    for (const part of ["a", "a.b-c_", "KEY", "secret", "0 1", "eyJ"]) {
+      const t = performance.now();
+      redactActivity(`Says:\n  ${part.repeat(200_000)}`);
+      expect(performance.now() - t, part).toBeLessThan(250);
+    }
+    const long = redactActivity(`Says:\n  ${"x".repeat(9000)}_API_KEY=hunter2hunter2 ${"y".repeat(30_000)}`);
+    expect(long).not.toContain("hunter2");
+    expect(long.length).toBeLessThanOrEqual(BLOCK_MAX + 20);
+    for (const s of ["ghp_A1b2C3", "eyJhbGciOiJI.eyJzdWIiOiIx.c2lnbmF0dXJl"]) expect(redactActivity(`Says:\n  aaa${s}`), s).not.toContain(s);
+    expect(redactActivity("Says:\n  The task-list and the sk-list class")).toContain("task-list and the sk-list class");
   });
 });

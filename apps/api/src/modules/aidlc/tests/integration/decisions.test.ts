@@ -149,6 +149,17 @@ describe("decide on a run", () => {
     expect(await db.select().from(aidlcDecisions)).toHaveLength(0);
   });
 
+  it("each decision row keeps what its person decided as then (role_at): Owner over Requester, then Requester, then Admin", async () => {
+    const own = await place(1, verified, { requester: f.ids.rina }), owners = await place(2, verified, { requester: f.ids.owen });
+    const other = await place(3, verified), admin = await place(4, atG1);
+    expect((await decide("rina", own, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
+    expect((await decide("owen", owners, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
+    expect((await decide("owen", other, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
+    expect((await decide("ana", admin, { gate: "g1", choice: "approve", reason: "", version: BASELINE })).status).toBe(200);
+    const rows = await db.select({ runId: aidlcDecisions.runId, roleAt: aidlcDecisions.roleAt }).from(aidlcDecisions);
+    expect(Object.fromEntries(rows.map((x) => [x.runId, x.roleAt]))).toEqual({ [own]: "Requester", [owners]: "Owner", [other]: "Owner", [admin]: "Admin" });
+  });
+
   it("a Product Owner and an Admin decide anyone's request; self_approval is never answered", async () => {
     const one = await place(1, verified), two = await place(2, verified, { requester: f.ids.owen });
     expect((await decide("owen", one, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);

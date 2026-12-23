@@ -3,6 +3,8 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { dialogWords } from "../dialog-words";
 import type { PlanField } from "@starterkit/shared/aidlc/plan-summary";
+import type { ImpactCode } from "@starterkit/shared/aidlc/run";
+import type { PlanCheck } from "@starterkit/shared/aidlc/plan-check";
 import type { Recommendation } from "@starterkit/shared/aidlc/recommend";
 import type { ParkedWay } from "@starterkit/shared/aidlc/run";
 import { BlockedButton, Disclosure, Field, InfoTip, Progress, RadioGroup } from "@starterkit/ui/ds";
@@ -27,7 +29,7 @@ const CHOICES = {
   g3: [["release", "choice.g3.release"], ["hold", "choice.g3.hold"], ["cancel", "choice.g3.cancel"]],
   parked: [["replan", "choice.parked.replan"], ["resume", "choice.parked.resume"], ["close", "choice.parked.close"]],
 } as const satisfies Record<Exclude<DecisionVariant, "question">, readonly (readonly [Choice, string])[]>;
-const WAYS = { resume: "way.resume", replan: "way.replan", close: "way.close" } as const;
+const WAYS = { resume: "way.resume", replan: "way.replan" } as const;
 /** A choice that asks for a note before it is sent (Alvien, 2026-12-17: a note only when the person disagrees). */
 const NEEDS_NOTE: readonly Choice[] = ["change", "rework", "reject", "cancel"];
 /** A choice that is sent only with its note (the contract refuses it without one). */
@@ -70,6 +72,8 @@ export type DecisionCardProps = {
   checks?: readonly DecisionCheck[];
   /** G2: the Security Engineer's Low findings, titles only (PRD §4: "Low becomes a note on the final approval card"). */
   notes?: readonly string[];
+  /** What QA did not check (PRD 12.4): always a row on the final approval; null: QA did not tell. */
+  notChecked?: readonly string[] | null;
   /** G2: the full evidence, folded under "See the details". */
   details?: ReactNode;
   /** Room left (PRD 0.95, Q18): the small line of what is left of the retry limits, under the header. */
@@ -86,6 +90,10 @@ export type DecisionCardProps = {
   happened?: string;
   /** `recommend()`'s answer (decision 24); null or absent: no box at all. */
   recommendation?: Recommendation | null;
+  /** On a stopped run: what the stop means for the app (`impactCode`); before the merge when not given. */
+  impact?: ImpactCode;
+  /** On the plan approval: the plan check's own reasons and what a person should still check. */
+  planCheck?: Pick<PlanCheck, "reasons" | "check"> | null;
   /** The Goal Baseline version (G1) or the commit (G2, G3) the decision is bound to. */
   bound?: string;
   /** A question's options, each one press. */
@@ -219,7 +227,7 @@ function TryIt({ preview }: { preview: { url: string; healthy: boolean } }) {
   );
 }
 
-function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommendation; choiceLabel: string | null; reasons: readonly string[]; still: string | null }) {
+function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommendation; choiceLabel: string | null; reasons: readonly string[]; still: readonly string[] }) {
   const t = useT();
   const has = rec.choice != null;
   return (
@@ -229,12 +237,18 @@ function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommen
         <Icon icon={InsightIcon} size={16} className={has ? "text-primary" : "text-fg-3"} />
         {has ? t("rec.title", { choice: choiceLabel ?? "" }) : t("rec.noneTitle")}
         {/* Less text (PRD 0.57): where it comes from is one press away, not a line on every card. */}
-        <InfoTip label={t("rec.sourceTitle")}>{t("rec.source")}</InfoTip>
+        <InfoTip label={t("rec.sourceTitle")}>{t(rec.because === "planChecked" ? "rec.source.plan" : "rec.source")}</InfoTip>
       </p>
       <ul className="m-0 grid list-none gap-1 p-0 text-body-sm text-fg-2">
-        {reasons.map((r) => <li key={r} className="flex items-start gap-2"><Icon icon={CheckIcon} size={14} className="mt-0.5 shrink-0 text-healthy-ink" />{r}</li>)}
+        {/* A tick only for a fact that passed; the plan check's reasons are an opinion, for a change as often as for a yes. */}
+        {reasons.map((r) => (
+          <li key={r} className="flex items-start gap-2">
+            {rec.because === "planChecked" ? <span aria-hidden className="mx-1 mt-1.5 size-1.5 shrink-0 rounded-full bg-fg-3" /> : <Icon icon={CheckIcon} size={14} className="mt-0.5 shrink-0 text-healthy-ink" />}
+            {r}
+          </li>
+        ))}
         {!has && <li className="flex items-start gap-2">{t(`rec.none.${rec.because as "highRisk"}`)}</li>}
-        {still && <li className="flex items-start gap-2"><Icon icon={WarningIcon} size={14} className="mt-0.5 shrink-0 text-degraded-ink" />{still}</li>}
+        {still.map((s) => <li key={s} className="flex items-start gap-2"><Icon icon={WarningIcon} size={14} className="mt-0.5 shrink-0 text-degraded-ink" />{s}</li>)}
       </ul>
     </section>
   );
@@ -250,7 +264,7 @@ function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommen
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { room, variant, role, request, summary, plan, clashes = [], change, preview, checks, notes, details, cost, ready, release, happened, pendingMerge = false, recommendation = null, bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, onDecide } = p;
+  const { room, variant, role, request, summary, plan, clashes = [], change, preview, checks, notes, notChecked, details, cost, ready, release, happened, pendingMerge = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, onDecide } = p;
   const t = useT();
   const id = useId();
   const [text, setText] = useState("");
@@ -267,7 +281,7 @@ export function DecisionCard(p: DecisionCardProps) {
   // A pending merge goes on by adding the approved work; it is no new try for an agent.
   const choices = variant === "question" ? [] : CHOICES[variant].filter(([c]) => variant !== "parked" || (ways as readonly string[]).includes(c))
     .map(([c, l]) => (pendingMerge && c === "resume" ? [c, "choice.parked.addToApp"] as const : [c, l] as const));
-  const wayText = (c: Choice) => t(pendingMerge && c === "resume" ? "way.addToApp" : WAYS[c as keyof typeof WAYS]);
+  const wayText = (c: Choice) => t(pendingMerge && c === "resume" ? "way.addToApp" : impact !== "notMerged" && c === "resume" ? "way.deployAgain" : c === "close" ? `way.close.${impact}` : WAYS[c as keyof typeof WAYS]);
   const label = (c: Choice | null) => { const hit = choices.find(([x]) => x === c); return hit ? t(hit[1]) : null; };
   const reasonFor = (c: Choice | "answer") => blocked ?? ((c === "reject" || c === "cancel") && !text.trim() ? t("decision.needReason") : c === "answer" && !text.trim() ? t("decision.needAnswer") : null);
 
@@ -280,15 +294,16 @@ export function DecisionCard(p: DecisionCardProps) {
   };
   const passed = checks?.filter((c) => c.ok).length ?? 0;
   const reasons = recommendation?.choice == null ? []
+    : recommendation.because === "planChecked" ? planCheck?.reasons ?? []
     : variant === "g2" ? (checks ?? []).filter((c) => c.ok).slice(0, 3).map((c) => t("rec.passed", { check: c.label }))
       : [t(`rec.why.${recommendation.because as "replanFresh"}`)];
-  const still = recommendation?.choice == null ? null : t(variant === "g2" ? "rec.still.g2" : "rec.still.parked");
+  const still = recommendation?.choice == null ? [] : recommendation.because === "planChecked" ? [...(planCheck?.check ?? []), t("rec.still.g1")] : [t(variant === "g2" ? "rec.still.g2" : "rec.still.parked")];
 
   return (
     <section data-slot="decision-card" data-variant={variant} aria-labelledby={`${id}-title`} className="grid content-start gap-4 rounded-lg border border-line bg-card p-5 shadow-xs">
       <header className="grid gap-1">
         <div className="flex items-baseline justify-between gap-3">
-          <p className="m-0 text-caption text-fg-3">{variant === "question" ? t("decision.eyebrowQuestion") : readOnly ? t("decision.eyebrowReadOnly") : t("decision.eyebrow", { role: role ?? "" })}</p>
+          <p className="m-0 text-caption text-fg-3">{variant === "question" ? t("decision.eyebrowQuestion") : readOnly || !role ? t("decision.eyebrowReadOnly") : t("decision.eyebrow", { role })}</p>
           {next && (
             <Link href={next.href} aria-label={t("decision.nextLabel", { title: next.title })}
               className="inline-flex shrink-0 items-center gap-1 rounded-xs text-body-sm font-medium text-fg hover:underline focus-visible:outline-2 focus-visible:outline-solid">
@@ -352,6 +367,15 @@ export function DecisionCard(p: DecisionCardProps) {
               </span>
             </Row>
           )}
+          {notChecked !== undefined && (
+            <Row label={t("g2.notChecked")}>
+              {notChecked?.length
+                ? <ul data-slot="g2-not-checked" className="m-0 grid list-none gap-1 p-0">{notChecked.map((n, i) => (
+                  <li key={i} className="flex items-start gap-2 text-body-sm text-fg-2"><span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-degraded-mark" />{n}</li>
+                ))}</ul>
+                : <span data-slot="g2-not-checked" className="text-body-sm text-fg-2">{t(notChecked ? "g2.notChecked.none" : "g2.notChecked.untold")}</span>}
+            </Row>
+          )}
           {notes && notes.length > 0 && (
             <Row label={t("g2.notes")}>
               <ul className="m-0 grid list-none gap-1 p-0">
@@ -376,7 +400,7 @@ export function DecisionCard(p: DecisionCardProps) {
       {variant === "parked" && (
         <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
           {(pendingMerge || happened) && <Row label={t("parked.happened")}>{pendingMerge ? t("parked.mergePending") : happened}</Row>}
-          <Row label={t("parked.now")}>{t("parked.nowText")}</Row>
+          <Row label={t("parked.now")}>{t(`parked.now.${impact}`)}</Row>
         </dl>
       )}
 
@@ -421,7 +445,7 @@ export function DecisionCard(p: DecisionCardProps) {
         {/* Closing ends the run for good (AGENTS §7: a destructive action confirms with its impact). */}
         {closing && (
           <LazyConfirmActionDialog {...dialogWords(t)} open onOpenChange={(o) => { if (!o) setClosing(false); }} auditFields={false} reasons={[]} destructive
-            title={t("parked.closeTitle")} description={t("parked.closeBody")} impact={[t("parked.closeImpact")]} actionLabel={t("choice.parked.close")}
+            title={t("parked.closeTitle")} description={t("parked.closeBody")} impact={[t(`parked.closeImpact.${impact}`)]} actionLabel={t("choice.parked.close")}
             onConfirm={async () => { setClosing(false); send("close", ""); }} />
         )}
         {variant === "g3" && !readOnly && choices.map(([c, l]) => (

@@ -153,6 +153,29 @@ export const aidlcRunEvents = pgTable(
   ],
 );
 
+/**
+ * What an agent did while a step ran, one screen block per row (live activity, PRD 12.11; design ruling 23 Dec 2026): censored
+ * in the engine before it gets here, cut to fixed sizes (activity.ts), read by the Terminal, removed after ACTIVITY.days.
+ */
+export const aidlcActivity = pgTable(
+  "aidlc_activity",
+  {
+    id: uuid("id").primaryKey(),
+    spaceId: space(),
+    runId: uuid("run_id").notNull(),
+    seq: integer("seq").notNull(),
+    actor: text("actor").notNull(),
+    block: text("block").notNull(),
+    at: time("at").notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.spaceId, t.runId], foreignColumns: [aidlcRuns.spaceId, aidlcRuns.id] }).onDelete("cascade"),
+    unique("aidlc_activity_run_seq").on(t.runId, t.seq),
+    index("aidlc_activity_space_run").on(t.spaceId, t.runId, t.seq),
+    index("aidlc_activity_at").on(t.at),
+  ],
+);
+
 /** Every person decision on a run (G1, G2, an answer, a parked run, the kill switch), as a queryable projection of its event. */
 export const aidlcDecisions = pgTable(
   "aidlc_decisions",
@@ -165,6 +188,11 @@ export const aidlcDecisions = pgTable(
     choice: text("choice").notNull(),
     personId: uuid("person_id").notNull(),
     role: text("role").notNull(),
+    /**
+     * What the person decided as when they decided (`decidedAs` in rules.ts): "Owner", "Requester" or "Admin"; null for a
+     * row written before this column (never guessed) and for a person who held none of them.
+     */
+    roleAt: text("role_at"),
     /** The Goal Baseline version (G1) or the commit SHA (G2) the decision is bound to. */
     boundTo: text("bound_to"),
     reason: text("reason").notNull().default(""),
@@ -180,6 +208,7 @@ export const aidlcDecisions = pgTable(
     foreignKey({ columns: [t.spaceId, t.runId], foreignColumns: [aidlcRuns.spaceId, aidlcRuns.id] }).onDelete("cascade"),
     unique().on(t.runId, t.seq),
     index("aidlc_decisions_person").on(t.spaceId, t.personId, t.decidedAt),
+    check("aidlc_decisions_role_at", sql`${t.roleAt} in ('Owner', 'Requester', 'Admin')`),
     check("aidlc_decisions_gate", sql`${t.gate} in ('g1', 'g2', 'g3', 'rollback', 'answer', 'parked', 'kill', 'path', 'review')`),
   ],
 );

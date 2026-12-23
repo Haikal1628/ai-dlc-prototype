@@ -4,7 +4,7 @@ import type { Tx } from "../../kernel/db";
 import { type JobHandler, QUEUES } from "../../kernel/jobs";
 import { withSpace } from "../spaces";
 import { recipientNow } from "./access";
-import { queueEmail, reconcile, sendEmail, TOO_OLD_MS } from "./email";
+import { queueEmail, sendMissed, sendEmail, TOO_OLD_MS } from "./email";
 import { eventSubject } from "./publish";
 import { inboxChanged } from "./realtime";
 import { mailPayload, notificationDefinition, renderNotice } from "./registry";
@@ -39,7 +39,7 @@ export async function fanoutNotification(on: Tx, input: unknown): Promise<void> 
         type: event.type, module: def.module, subjectId: event.subjectId, category: def.category, ...rendered,
         inboxSeq: state!.lastSeq, expiresAt: event.expiresAt }).onConflictDoNothing().returning({ id: items.id });
       if (added.length) await inboxChanged(tx, user.id);
-      // An event found again after a day (`reconcile`) still reaches the inbox, not a mailbox.
+      // An event found again after a day (`sendMissed`) still reaches the inbox, not a mailbox.
       if (added.length && event.createdAt.getTime() + TOO_OLD_MS > Date.now() && mailPayload(def, to.subject.payload) !== null) await queueEmail(tx, event.id, user.id, event.spaceId);
     }
     const processed = event.processed + audience.length;
@@ -49,8 +49,8 @@ export async function fanoutNotification(on: Tx, input: unknown): Promise<void> 
   }, on);
 }
 /** `mail` false (the worker has no mail settings): emails wait in their queue, and past a day are closed as not sent. */
-export const notificationHandlers = (on: Tx, mail = true): Partial<Record<typeof QUEUES.notificationFanout | typeof QUEUES.notificationEmail | typeof QUEUES.notificationReconcile, JobHandler>> => ({
+export const notificationHandlers = (on: Tx, mail = true): Partial<Record<typeof QUEUES.notificationFanout | typeof QUEUES.notificationEmail | typeof QUEUES.notificationSweep, JobHandler>> => ({
   [QUEUES.notificationFanout]: async job => { await fanoutNotification(on, job.data); },
   ...(mail && { [QUEUES.notificationEmail]: async (job: { data: unknown }) => { await sendEmail(on, job.data); } }),
-  [QUEUES.notificationReconcile]: async () => { await reconcile(on, mail); },
+  [QUEUES.notificationSweep]: async () => { await sendMissed(on, mail); },
 });

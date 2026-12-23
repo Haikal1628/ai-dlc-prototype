@@ -23,11 +23,12 @@ import { notifyStepFailed } from "./notifications";
 import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { spaces } from "../spaces";
-import { holdersOf, mayWorkIn, queuedForAi, slaDue, type SlotRun, stepNeeds, wakeable, WHOLE_APP, working } from "./rules";
+import { AI_STOPPED_QUEUED, holdersOf, mayWorkIn, queuedForAi, slaDue, type SlotRun, stepNeeds, wakeable, WHOLE_APP, working } from "./rules";
 import { areasFor, orgPoliciesOf, policyFor } from "./org-policy";
 import { conditionalAgents } from "./rules";
 import { APP_ROOT, orgKilled, reposRoot, setSlot, slotRuns, slotsOf, wakeWaiting } from "./service";
 import { PgRunStore } from "./store";
+import { activitySink } from "./activity";
 import { partsHandlers } from "./parts";
 
 /**
@@ -139,11 +140,13 @@ export async function advanceRun(on: typeof db, data: unknown, deps: Deps = {}, 
  * Q65: a run whose step failed for good. Its project's turn is freed and the next run in line woken, so one broken run
  * never blocks the others, and the app's Admins are told once per failed job (`key`). The cause goes to the server log
  * only. The turn is freed in its own transaction first, so a notice that cannot be sent never keeps it (logged, not thrown).
- * Parking the run itself ("The system could not apply this step") waits for the stepFailed cause in run.ts.
+ * The run itself parks with the cause `stepFailed` for the project Admin, who resumes it at the same step or closes it; a
+ * deploy step under way is never parked (`systemStop`). A park that cannot be saved never keeps the turn either.
  */
 async function letGo(on: typeof db, spaceId: string, runId: string, key: string, cause?: unknown, notify: typeof notifyStepFailed = notifyStepFailed) {
   const at = { spaceIds: [spaceId], userId: null };
   log.warn({ runId, error: cause instanceof Error ? cause.name : "unknown", message: cause instanceof Error ? cause.message : undefined }, "aidlc: a step failed for good");
+  await parkFailed(on, spaceId, runId).catch((e: unknown) => log.error({ runId, error: e instanceof Error ? e.name : "unknown" }, "aidlc: a failed run could not be parked"));
   const run = await withSpace(at, async (tx) => {
     const [run] = await tx.select({ projectId: r.projectId, number: r.number, title: r.title }).from(r).where(eq(r.id, runId));
     if (!run) return null;
@@ -158,6 +161,18 @@ async function letGo(on: typeof db, spaceId: string, runId: string, key: string,
   if (!run) return;
   await withSpace(at, (tx) => notify(tx, spaceId, key, { runId, number: run.number, title: run.title.slice(0, 200) }), on)
     .catch((e: unknown) => log.error({ runId, error: e instanceof Error ? e.name : "unknown" }, "aidlc: the step_failed notice could not be sent"));
+}
+
+const STEP_FAILED = "It was tried several times and failed each time. The details are in the server log.";
+async function parkFailed(on: typeof db, spaceId: string, runId: string) {
+  const [run] = await withSpace({ spaceIds: [spaceId], userId: null }, (tx) => tx.select({ projectId: r.projectId, number: r.number }).from(r).where(eq(r.id, runId)), on);
+  if (!run) return;
+  const store = new PgRunStore<CiRun, QaOut>({ spaceId, projectId: run.projectId, on });
+  const rec = await store.load(run.number);
+  const parked = rec && systemStop(rec.run, "stepFailed", STEP_FAILED, Date.now());
+  if (!rec || parked === rec.run) return;
+  const out = recordWith(rec, parked!);
+  await store.save(out.record, out.events, rec.seq);
 }
 
 /**
@@ -331,11 +346,20 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const underWay = isDeployEffect(applying) && !(applying.kind === "staging" && !applying.ready);
   // A run not started yet is not parked: it waits, and starts once both switches are off (`wakeWaiting`).
   const notStarted = applying?.kind === "start";
+  // It reads Queued meanwhile: a run stopped between its send and its first step gets the line now (review minor 4).
+  const waitForAi = async (): Promise<Advanced> => {
+    const rec = await store.load(run.number);
+    if (rec && rec.run.log.at(-1)?.title !== "Queued") {
+      const out = recordWith(rec, { ...rec.run, log: [...rec.run.log, { actor: "Orchestrator", title: "Queued", text: AI_STOPPED_QUEUED, at: now() }] });
+      await store.save(out.record, out.events, rec.seq);
+    }
+    return skip(WAITS_FOR_AI);
+  };
   // The organisation's kill switch (Q4) stops every project the same way, with the Admin's reason. A run stopped by its
   // project alone may be resumed by its Product Owner; with the organisation's switch on too, only by the Admin.
   const all = underWay ? null : await on.transaction((tx) => orgKilled(tx));
-  if (project.killedAt && !underWay) return notStarted ? skip(WAITS_FOR_AI) : stop("killSwitch", project.killReason || "The project's kill switch is on.", !all);
-  if (all) return notStarted ? skip(WAITS_FOR_AI) : stop("killSwitch", all.reason || "AI is stopped in every project.");
+  if (project.killedAt && !underWay) return notStarted ? waitForAi() : stop("killSwitch", project.killReason || "The project's kill switch is on.", !all);
+  if (all) return notStarted ? waitForAi() : stop("killSwitch", all.reason || "AI is stopped in every project.");
   const isLive = project.live || run.source === "live", liveOn = deps.live ?? aidlcLive();
   // Only an agent step needs the live switch (design ruling A after real runs 1 and 2): the effect of a person's decision
   // (an approved merge, a rebase, a lock, a deploy step) is work the engine applies before any agent, so it runs with the
@@ -355,6 +379,10 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const ruledBy = (run.record as { run?: { policyVersion?: string } }).run?.policyVersion;
   const org = (await on.transaction((tx) => orgPoliciesOf(tx, [ruledBy])))(ruledBy);
   const areas = areasFor(project.highRiskPaths, org, (await readProject(repo.path)).highRiskPaths);
+  // Closed when the step ends, also when it throws, so its last blocks are written. A worker that shuts down waits for
+  // its active jobs only STOP_GRACE_MS (kernel/jobs.ts); a live step that outlasts it loses up to its last half second of
+  // blocks (the run log keeps the step whole).
+  const sink = activitySink({ spaceId, runId }, on);
   const engine = new Engine({
     // Each run in its own working folder (PRD 1.08, pesanan B3): runs of different parts step at the same time.
     dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? noAgents)(),
@@ -362,8 +390,11 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     roles: conditionalAgents(project),
     store, policy: policyFor(project, org), gateSlaMs: project.slaHours * 3_600_000, now,
     highRiskPaths: areas,
+    // Live activity (PRD 12.11): each block, censored by the engine, goes to the Terminal's store. The plan check never
+    // reports activity (design ruling, 23 Dec 2026).
+    onActivity: (_n, actor, line) => sink.push(actor, line),
   });
-  const out = await engine.step(run.number);
+  const out = await engine.step(run.number).finally(() => sink.close());
   if (isEnded(out.run)) rmSync(home, { recursive: true, force: true });
   // One test server per project (kontrak G3 section 7): a run that let it go wakes the runs queued for it, also one that
   // parked while starting it. A queued run that is still queued holds nothing new, so it wakes no one.

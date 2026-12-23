@@ -66,6 +66,14 @@ describe("the kill switch row in the sidebar (PRD 0.84)", () => {
     expect(ids(killRow(rows))).toEqual({ targets: [A, "c"], org: false, held: false, canTurnOn: true });
     for (const role of ["Requester", "Approver", "Observer"]) expect(killRow([p(A, { roles: [role] })])).toBeNull();
   });
+  it("a project of an archived space is never offered, and doesn't keep the row or NOW from reading stopped", () => {
+    const old = p(B, { roles: ["Owner"], archived: true });
+    expect(killRow([old])).toBeNull();
+    expect(ids(killRow([p(A), old], { on: false, canChange: true }))).toMatchObject({ targets: [A] });
+    const rows = [p(A, { roles: ["Owner"], kill: s }), old];
+    expect(killRow(rows)!.held).toBe(true);
+    expect(held(rows, null)).toBe(true);
+  });
   it("a Product Owner's row reads AI stopped only once every project they may stop is stopped", () => {
     const rows = [p(A, { roles: ["Owner"], kill: k("Ana", "x") }), p(B, { roles: ["Owner"] }), p("c", { roles: ["Requester"] })];
     expect(killRow(rows)!.held).toBe(false);

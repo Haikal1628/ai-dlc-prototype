@@ -1,3 +1,4 @@
+import { planCheckDue } from "@starterkit/shared/aidlc/plan-check";
 import path from "node:path";
 import { type ConditionalAgent, DEFAULT_HIGH_RISK_PATHS, POLICY } from "@starterkit/shared/aidlc/run";
 import { WHOLE_APP } from "@starterkit/shared/aidlc/parts";
@@ -127,6 +128,8 @@ export function queueFullIn(lane: string, slots: Slots, runs: readonly SlotRun[]
 /** Which global limit a step takes: an agent slot, the CI slot, or none (a deterministic step or a decision's effect). */
 export function stepNeeds(run: { stage: Stage; applying?: { kind: string } | null }): "agent" | "ci" | null {
   if (run.applying) return null;
+  // The plan check at the plan approval is an AI call too (PRD 12.13 item 4).
+  if (run.stage === "g1" && planCheckDue(run as Parameters<typeof planCheckDue>[0])) return "agent";
   if (AGENT_STAGES.includes(run.stage)) return "agent";
   return run.stage === "ci" ? "ci" : null;
 }
@@ -140,4 +143,44 @@ const GATES: readonly Stage[] = ["g1", "needsInput", "verified"];
 export function slaDue(run: { stage: Stage; at: number; escalated?: boolean; applying?: { kind: string } | null }, slaHours: number): number | null {
   if (!GATES.includes(run.stage) || run.applying) return null;
   return run.at + slaHours * 3_600_000 * (run.escalated ? 2 : 1);
+}
+
+/** What a person decided as, the words Audit shows (design, 23 Dec 2026). */
+export const DECIDED_AS = ["Owner", "Requester", "Admin"] as const;
+export type DecidedAs = (typeof DECIDED_AS)[number];
+/**
+ * What a person decided as, one rule for the decision row (`role_at`, written when they decide) and Audit (for an old row
+ * without it). The seat only names the person when it is "Admin" (an Admin acting as one: an escalation, a stopped request);
+ * a Product Owner, the request's sender and an Admin all sit on the Owner and Approver seats (members.ts), so those are
+ * named by what they are: a Product Owner of the run's space, else the request's sender, else an app Admin; null for none.
+ */
+export function decidedAs(x: { seat: string; owner: boolean; requester: boolean; appAdmin: boolean }): DecidedAs | null {
+  if (x.seat === "Admin") return "Admin";
+  if (x.owner) return "Owner";
+  if (x.requester) return "Requester";
+  return x.appAdmin ? "Admin" : null;
+}
+
+/** The line a live activity block cut at its size limit ends with. */
+export const BLOCK_SHORTENED = "… output shortened";
+/** A live activity block within `maxBytes` (UTF-8): cut on a character, never inside one, ending with BLOCK_SHORTENED. */
+export function cutBlock(block: string, maxBytes: number): string {
+  if (Buffer.byteLength(block) <= maxBytes) return block;
+  const room = maxBytes - Buffer.byteLength(`\n${BLOCK_SHORTENED}`);
+  let lo = 0, hi = block.length;
+  while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (Buffer.byteLength(block.slice(0, mid)) <= room) lo = mid; else hi = mid - 1; }
+  // A surrogate pair left half is not a character: step back over it.
+  const end = lo > 0 && /[\uD800-\uDBFF]/.test(block[lo - 1]!) ? lo - 1 : lo;
+  return `${block.slice(0, end)}\n${BLOCK_SHORTENED}`;
+}
+
+/**
+ * The run stream checks the reader's session and access before it sends (stream.ts). A run frame, a resync and the first
+ * frame always check; a frame that only says live activity grew (about twice a second per working run) reuses an ok of
+ * the last ACCESS_RECHECK_MS, so many open tabs don't each query the database on every flush (review, 23 Dec 2026). Such
+ * a frame carries a run id and a number only, never content.
+ */
+export const ACCESS_RECHECK_MS = 5_000;
+export function accessCheckDue(o: { runs: number; again: boolean; okAt: number | null; now: number }): boolean {
+  return o.runs > 0 || o.again || o.okAt === null || o.now - o.okAt >= ACCESS_RECHECK_MS;
 }

@@ -68,3 +68,13 @@ it("Q5: it reports a broken stream with when it tries again, and live again once
   Source.all[1]!.dispatchEvent(frame("sync"));
   expect(states.at(-1)).toBeNull();
 });
+
+it("an activity frame reads only that run's live activity: no page refresh; a frame without a run id is ignored", async () => {
+  const refresh = vi.fn(), grew = vi.fn(); stop = connectAidlcRuns(SPACE, refresh, undefined, grew);
+  Source.all[0]!.dispatchEvent(frame("activity", { id: "r1", seq: 9 }));
+  Source.all[0]!.dispatchEvent(frame("activity", { seq: 10 }));
+  Source.all[0]!.dispatchEvent(new MessageEvent("activity", { data: "not json" }));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(grew.mock.calls).toEqual([["r1"]]);
+  expect(refresh).not.toHaveBeenCalled();
+});

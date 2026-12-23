@@ -17,6 +17,7 @@ export const SLOP_FILES: Record<PromptRole, readonly string[]> = {
   builder: ["core.md", "copywriting.md", "layoutmobile.md", "human.md", "code.md"],
   qa: ["core.md", "ui.md"],
   security: [],
+  planCheck: [],
 };
 
 /** Parts for a person at a chat: an agent would stop and wait for an answer nobody gives. The prompts cover the direction. */

@@ -358,6 +358,20 @@
       "when": 1797970861307,
       "tag": "0051_aidlc_policy_no_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1798006311101,
+      "tag": "0052_aidlc_decision_role_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798007032108,
+      "tag": "0053_aidlc_activity",
+      "breakpoints": true
     }
   ]
 }

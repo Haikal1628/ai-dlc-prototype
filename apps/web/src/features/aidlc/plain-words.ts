@@ -79,11 +79,16 @@ export function roomWords(t: T, ci: { used: number; max: number }, cost: { usd: 
   return t("plain.room", { ci: `${ci.used}/${ci.max}`, cost: spent });
 }
 
-/** The Waiting on column (PRD 0.37): you first, then the others by name; empty when nobody's decision is due. */
-export function waitingNames(t: T, who: WaitingFor): string {
+/**
+ * The Waiting on column (PRD 0.37): you first, then the others by name; empty when nobody's decision is due. `max` people
+ * are named and the rest counted, so a stop every Admin may decide does not make a row ten lines high.
+ */
+export function waitingNames(t: T, who: WaitingFor, max = Infinity): string {
   if (!who) return "";
   const you = t("plain.you");
-  return [...(who.you ? [you.charAt(0).toUpperCase() + you.slice(1)] : []), ...who.names].join(", ");
+  const all = [...(who.you ? [you.charAt(0).toUpperCase() + you.slice(1)] : []), ...who.names];
+  // One name over the limit is written out: "1 others" says less and is no shorter.
+  return all.length <= max + 1 ? all.join(", ") : [...all.slice(0, max), t("plain.others", { n: all.length - max })].join(", ");
 }
 
 /** What a project's AI is doing now (PRD 0.37): requests with an agent and requests waiting for a person, or nothing. */

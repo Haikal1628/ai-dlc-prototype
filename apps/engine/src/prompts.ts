@@ -1,4 +1,5 @@
 import { directions, setAsideText, type DirectionKind } from "@starterkit/shared/aidlc/run";
+import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 import type { AgentInput } from "./agents";
 import { visibleText } from "./request-text";
 
@@ -90,11 +91,24 @@ Not met only when a screenshot or the code shows one of these: a Hard Gate rule 
 not about what the screen shows), or a screen is a template that would
 fit any product (no focal point, equal cards for unequal content, the same numbers shown twice, no identity) although the request, DESIGN.md or the
 approved plan did not ask for that. Name the rule (R-xx), the screenshot or the file and line, and the fix. Taste is not a finding, and
-what you cannot see or read here is not one either: write that in your note. A "Screen check" or "Design check" that is not met means
+what you cannot see or read here is not one either: name it in notChecked. A "Screen check" or "Design check" that is not met means
 FAIL, never PASS.
+In notChecked, name each thing a person approving this change could expect you checked and you did not, one short sentence each, in
+plain words, with why: a part no test or screenshot shows, a browser or screen size nobody opened, behaviour you only read in the
+code. A criterion you could not judge makes the verdict INCONCLUSIVE; it is never only a line here. Leave the list empty when
+nothing was left out, never to look thorough.
 Verdict: PASS only if every criterion is met and CI is green. FAIL if a criterion is not met.
 INCONCLUSIVE if you cannot tell from what you can read. BLOCKED, with blockedBy, if the work cannot be judged or done as asked:
 spec (the criteria or tests contradict the request), scope, lockedTest (a locked test is wrong), access, or technical.`,
+  planCheck: `You check a plan before a person approves it. You did not write it.
+${COMMON}
+Role: plan check. Compare the request with the plan in short form, and read goal-baseline.md, spec.md and the code only to understand them.
+Change no file and ask no question. Look for: something the request asks that no criterion covers, a criterion the request never asked for,
+a criterion nobody could test, something left out ("not included") that the request needs.
+recommend: "approve" when the criteria together deliver the request; "change" when one of those gaps matters to the person who asked.
+Never recommend rejecting; the person decides.
+reasons: two or three, one short sentence each, in plain words for someone who does not read code, naming the criterion or the part of the request.
+check: up to five things only a person can judge (a wish the request leaves open, a business rule you cannot see). Empty when there is none.`,
   architect: `You are the Solution Architect of this team.
 ${COMMON}
 Role: Architect. Read the System Analyst's plan in the run folder (goal-baseline.md, spec.md, plan.md, tasks.md) and the code it touches.
@@ -135,7 +149,7 @@ to the Software Engineer; Low findings are notes for G2. No finding is a valid a
 export type PromptRole = keyof typeof SYSTEM;
 
 /** Whose work a person's decision directs (`directions`): the roles that act on what people decided. */
-const DIRECTION_OF: Partial<Record<PromptRole, DirectionKind>> = { planner: "plan", architect: "review", builder: "build" };
+const DIRECTION_OF: Partial<Record<PromptRole, DirectionKind>> = { planner: "plan", planCheck: "plan", architect: "review", builder: "build" };
 
 const block = (title: string, body: string) => `## ${title}\n${body.trim() || "(none)"}\n`;
 /**
@@ -189,6 +203,10 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
         ? "In plan.md, list every file outside the area the change needs. When the request truly needs another area, say so in plain words in the plan: the requester then asks for the whole app or splits the request."
         : "Write code only in the area's folders and, when needed, the shared folders. A file anywhere else is refused and the work comes back to you: never widen the area yourself.",
     ].join("\n")));
+  }
+  if (role === "planCheck") {
+    const p = shortPlan(r.planSummary, r.baselineVersion);
+    parts.push(block("The plan in short form", p ? JSON.stringify({ build: p.build, criteria: p.criteria, notIncluded: p.notIncluded }, null, 2) : "none"));
   }
   if (role === "planner") {
     parts.push(block("The Software Engineer may change only", paths.builderPaths.length

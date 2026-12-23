@@ -8,6 +8,7 @@ import { isDeployEffect, limits, parkedWays, steps, waitingOn, type Actor, type 
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 import { dotState } from "@starterkit/shared/aidlc/home-runs";
 import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
+import { planCheckFor } from "@starterkit/shared/aidlc/plan-check";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
 import { AvatarStack, ChunkBoundary, EmptyState, Panel, RouteTabs } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
@@ -40,7 +41,7 @@ import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
 import { cn } from "@starterkit/ui/lib/cn";
 import { g2View } from "./g2-model";
-import { decisionBody, deskActor, finalApproval, g3Ready, gateOf, nextDecision, ownDecisionOff, pendingKey, personName, releasedWith, releaseSha, rolledBack, runMode, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
+import { decisionBody, deskActor, finalApproval, g3Ready, gateOf, nextDecision, ownDecisionOff, pendingKey, personName, releasedWith, releaseSha, rolledBack, stopImpact, runMode, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
 import { InProduction } from "./components/in-production";
 import { causeWords, RolledBack } from "./components/rolled-back";
 import { NewRequest } from "./top-bar";
@@ -157,6 +158,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const mine = gate != null && blocked == null;
   const waits = waitingOn(run);
   const decides = waits === "Owner" || waits === "Approver" ? waits : undefined;
+  // What this person decides as, in the order the decision is kept (`decidedAs`): Product Owner, the sender, else an Admin.
+  const as = d.viewer.roles.includes("Owner") ? t.actor("Owner") : run.requester === user.id ? t("decision.asSender") : t.actor("Admin");
   const spent = run.log.reduce((n, e) => n + (e.cost ?? 0), 0);
   const light = placed(run).triage?.path === "light";
   // PRD §12.13 item 2: the final approval card from the facts logged on Verified PR; none logged keeps "not available".
@@ -246,7 +249,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             {/* Design, 18 Dec 2026: an ended run's state carries its time ("Merged 5 h ago"), one item instead of the word
                 and a bare age that read like a duration beside the KPI's "Took". */}
             <MetaItem icon={gate ? PersonIcon : AgentIcon} className="font-medium text-fg"
-              label={decides ? `${words.line.text} ${t("run.waitingOn", { who: t.actor(decides) })}` : queued ?? words.line.text}>
+              label={decides === "Owner" ? `${words.line.text} ${t("run.waitingOn", { who: t.actor(decides) })}` : queued ?? words.line.text}>
               {ended ? t("meta.endedAgo", { state: stateWord(t, run), ago: agoText(t, age) }) : stateWord(t, run)}
             </MetaItem>
             {/* Who may decide now, by the Requests row's rule (design: the header's avatar instead of "Waiting on"). */}
@@ -260,7 +263,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {!gate && <RoomLine rooms={roomLeft(limits(run, policy))} />}
       {gate && (
         <div id="decision" className="scroll-mt-24">
-          <DecisionCard variant={VARIANT[gate]} next={next} sendBacks={gate === "g2" ? limits(run, policy).rework : undefined} role={waits ? t.actor(waits) : undefined} request={run.text}
+          <DecisionCard variant={VARIANT[gate]} next={next} sendBacks={gate === "g2" ? limits(run, policy).rework : undefined} role={blocked ? undefined : as} request={run.text}
             summary={gate === "answer" ? run.question?.text : undefined} options={gate === "answer" ? run.question?.options : undefined}
             suggested={gate === "answer" && run.question?.suggested != null && run.question.options[run.question.suggested] && run.question.suggestedWhy
               ? { option: run.question.options[run.question.suggested]!, why: run.question.suggestedWhy } : undefined}
@@ -289,7 +292,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               ) : <span className="flex flex-wrap items-center gap-2">{t("g2.changedNotYet")}{seeWorkLink}</span>,
             } : undefined}
             checks={g2?.checks ? CHECKS.filter(([k]) => typeof g2.checks![k] === "boolean").map(([k, label]) => ({ label: t(label), ok: g2.checks![k]! })) : undefined}
-            notes={g2?.notes}
+            notes={g2?.notes} notChecked={g2?.notChecked}
             details={g2 && g2.criteria.length > 0 ? (
               <ul className="m-0 grid list-none gap-2 p-0">
                 {g2.criteria.map((c, i) => (
@@ -301,8 +304,10 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               </ul>
             ) : undefined}
             happened={gate === "parked" ? words.failure?.card.what : undefined} ways={gate === "parked" ? parkedWays(run) : undefined}
+            impact={gate === "parked" ? stopImpact(run) : undefined}
             pendingMerge={gate === "parked" && run.applying?.kind === "merge"}
-            recommendation={gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: g2?.checks ?? null, policy }) : null}
+            planCheck={gate === "g1" ? planCheckFor(run) : null}
+            recommendation={gate === "g1" || gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: g2?.checks ?? null, policy }) : null}
             readOnly={readOnly} blocked={blocked?.text ?? null} choiceBlocked={gate === "g3" ? { release: words.blocked.release?.text ?? null } : undefined}
             pending={actions.busy === "decide" ? sending : null} error={actions.problem?.text ?? null}
             room={<RoomLine rooms={roomLeft(limits(run, policy))} />}

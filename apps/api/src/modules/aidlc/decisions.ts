@@ -1,6 +1,25 @@
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
+import type { AidlcSpaceRole } from "@starterkit/shared/aidlc/space-roles";
+import { and, eq } from "drizzle-orm";
 import type { InTx } from "../../kernel/db";
-import { aidlcDecisions } from "./schema";
+import { spaceMembers } from "../spaces";
+import { appAdminIds } from "./app-admin";
+import { decidedAs } from "./rules";
+import { aidlcDecisions, aidlcRuns } from "./schema";
+
+const OWNER_ROLE: AidlcSpaceRole = "aidlc_owner";
+/** What the person decided as, read in the decision's own transaction (design, 23 Dec 2026). */
+async function roleAtOf(tx: InTx, d: { spaceId: string; runId: string; personId: string; role: string }) {
+  if (d.role === "Admin") return decidedAs({ seat: d.role, owner: false, requester: false, appAdmin: false });
+  const [[run], [owner]] = await Promise.all([
+    tx.select({ requester: aidlcRuns.requester }).from(aidlcRuns).where(eq(aidlcRuns.id, d.runId)),
+    tx.select({ userId: spaceMembers.userId }).from(spaceMembers)
+      .where(and(eq(spaceMembers.spaceId, d.spaceId), eq(spaceMembers.userId, d.personId), eq(spaceMembers.role, OWNER_ROLE))).limit(1),
+  ]);
+  const requester = run?.requester === d.personId;
+  const appAdmin = !owner && !requester && (await appAdminIds(tx)).includes(d.personId);
+  return decidedAs({ seat: d.role, owner: owner !== undefined, requester, appAdmin });
+}
 
 /**
  * A person's decision as its queryable row (aidlc_decisions), next to the event that records it: the decision route and
@@ -20,7 +39,7 @@ export async function recordDecision(tx: InTx, d: {
   const decided = d.events.findLast((e) => e.kind === "decision" && e.person === d.personId);
   await tx.insert(aidlcDecisions).values({
     id: Bun.randomUUIDv7(), spaceId: d.spaceId, runId: d.runId, seq: decided?.seq ?? d.fallbackSeq, gate: d.gate, choice: d.choice, personId: d.personId,
-    role: d.role, boundTo: d.boundTo, reason: d.reason, viaEscalation: decided?.viaEscalation === true,
+    role: d.role, roleAt: await roleAtOf(tx, d), boundTo: d.boundTo, reason: d.reason, viaEscalation: decided?.viaEscalation === true,
     followedRecommendation: d.followed !== undefined ? d.followed : d.recommended ? d.choice === d.recommended : null,
   });
 }
