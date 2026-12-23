@@ -160,9 +160,17 @@ function outcomeOf(key: FlowKey, evs: readonly RunEvent[], run: RunState, log: r
   }
 }
 
-/** The event that says who did the step: a person's decision first, then the agent, then the system. */
-function principal(evs: readonly RunEvent[], key: FlowKey): RunEvent | null {
+/**
+ * The event that says who did the step: a person's decision first, then the agent, then the system. A finished step of an
+ * agent is that agent's, also when a person answered its question on the way (the plan is the System Analyst's work).
+ */
+function principal(evs: readonly RunEvent[], key: FlowKey, state: StepState): RunEvent | null {
   const from = (f: (e: RunEvent) => boolean) => [...evs].reverse().find(f) ?? null;
+  const own = STEP_ACTOR[key];
+  if (state === "done" && !PEOPLE.has(own) && !SYSTEM.has(own)) {
+    const e = from((x) => x.actor === own && x.kind !== "edit") ?? from((x) => x.actor === own);
+    if (e) return e;
+  }
   // Then the system's own word for this step ("CI green"), not a later bookkeeping line it carried ("Work handed over").
   return from((e) => PEOPLE.has(e.actor)) ?? from((e) => !SYSTEM.has(e.actor) && e.kind !== "edit") ?? from((e) => !SYSTEM.has(e.actor))
     ?? from((e) => ownStep(e) === key && e.kind !== "command") ?? evs.at(-1) ?? null;
@@ -223,7 +231,7 @@ export function flowRows(at: RunState, log: readonly RunEvent[], names: Names, n
     const ms = Math.max(0, (state === "current" ? now : evs.at(-1)!.at) - startAt!);
     const file = [...evs].reverse().find((e) => e.kind === "edit" && e.file)?.file ?? null;
     // The step's own agent while only the system has spoken for it ("Step started").
-    const p0 = principal(evs, key);
+    const p0 = principal(evs, key, state);
     const p = state === "current" && p0 && SYSTEM.has(p0.actor) && !SYSTEM.has(STEP_ACTOR[key]) ? null : p0;
     // The agent whose turn it is works the current step, whoever spoke for it last (run #3: the UI/UX Designer, not the
     // Software Engineer, while Build began).

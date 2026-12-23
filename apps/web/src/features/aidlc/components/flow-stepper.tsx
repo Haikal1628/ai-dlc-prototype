@@ -133,9 +133,9 @@ export function FlowStepper({ rows, now, onSeeWork }: { rows: readonly FlowRow[]
               <StepIcon row={row} />
               <span className="grid min-w-0 gap-0.5">
                 <span className={cn("text-body-sm", row.state === "todo" || row.state === "skipped" ? "font-medium text-fg-3" : "font-semibold text-fg")}>{name}</span>
-                {row.state === "current" && row.who && <span className="text-caption text-fg-2">{whoName(t, row.who)}</span>}
+                {/* One line under the name: the row is 56 px high, so the agent and its file share it. */}
+                {row.state === "current" && row.who && <span className="truncate text-caption text-fg-2">{whoName(t, row.who)}{row.file && <> · <span className="font-mono">{row.file}</span></>}</span>}
                 {row.queued && <span className="text-caption text-fg-2">{t("title.queued")}</span>}
-                {row.state === "current" && row.file && <span className="truncate font-mono text-caption text-fg-2">{row.file}</span>}
                 {state && row.state !== "skipped" && row.state !== "stopped" && <span className="sr-only">{state}</span>}
                 {row.sentence && row.state !== "current" && <span className="sr-only">{storedText(t, row.sentence)}</span>}
               </span>
@@ -149,7 +149,7 @@ export function FlowStepper({ rows, now, onSeeWork }: { rows: readonly FlowRow[]
             </>
           );
           const cls = cn("relative grid h-14 grid-cols-[2.25rem_minmax(0,1fr)_13.75rem_1.75rem_4rem] items-center gap-4 px-3", row.state === "current" && "rounded-lg border-transparent bg-tray",
-            row.sentence && row.state !== "current" && "rounded-lg outline-none transition-colors duration-(--dur-fast) hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary");
+            row.sentence && row.state !== "current" && "outline-none transition-colors duration-(--dur-fast) hover:rounded-lg hover:bg-tray focus-visible:rounded-lg focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary");
           return row.sentence && row.state !== "current" ? (
             <Tooltip key={row.key}>
               <TooltipTrigger asChild>

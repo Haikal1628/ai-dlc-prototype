@@ -83,6 +83,12 @@ describe("flowRows", () => {
     }
   });
 
+  it("a finished plan is the System Analyst's, also when a person answered a question on the way", () => {
+    const { run, log } = running();
+    const i = log.findIndex((e) => e.actor === "Planner");
+    const asked = [...log.slice(0, i + 1), { ...log[i]!, actor: "Owner", title: "Question answered", kind: "decision" } as (typeof log)[number], ...log.slice(i + 1)];
+    expect(flowRows(run, asked, names, T0 + 70 * 60_000)[2]).toMatchObject({ key: "plan", state: "done", who: { kind: "agent", actor: "Planner" } });
+  });
   it("an unknown person id shows no name, never the id", () => {
     const { run, log } = running();
     expect(flowRows(run, log, () => undefined, T0 + 70 * 60_000)[0]!.who).toEqual({ kind: "person", name: null, role: "Owner" });
