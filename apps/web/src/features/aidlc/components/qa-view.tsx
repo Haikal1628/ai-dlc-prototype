@@ -7,6 +7,8 @@ import { cn } from "@starterkit/ui/lib/cn";
 import { DUR, usePrefersReducedMotion } from "@starterkit/ui/motion";
 import { useT } from "../i18n/lang";
 import { qaReview } from "../work-model";
+import { qaProgress, qaTurned, type QaProgress } from "../qa-progress-model";
+import { progressOf } from "@starterkit/shared/aidlc/qa-progress";
 
 const BAND: Record<Verdict, string> = {
   PASS: "bg-healthy-soft text-healthy-ink", FAIL: "bg-down-soft text-down-ink",
@@ -21,11 +23,27 @@ const BAND: Record<Verdict, string> = {
  * A verdict that arrives while the view is open (pesanan C4 c, PRD 12.11 and 12.12 step 8) turns its goals met or not met
  * one by one, then shows the verdict: the moment QA's result lands, told goal by goal. A verdict already there when the
  * view opened and reduced motion show whole at once: the view never replays a check as if it ran now.
+ *
+ * While QA works on an approved plan (pesanan C4c), the plan's goals show QA's progress so far from its own lines (`plan`,
+ * `blocks`: QA's live activity), told as progress, never as the verdict; the verdict's findings replace them. A goal QA
+ * called met that its final finding calls not met says so. No plan, or QA wrote no such line: the view as before.
  */
-export function QaColumns({ events }: { events: readonly RunEvent[] }) {
+export function QaColumns({ events, plan = null, blocks = [], live = false }: {
+  events: readonly RunEvent[]; plan?: readonly string[] | null;
+  /** QA's live blocks with their seq; `live`: it is QA's turn now. */
+  blocks?: readonly { seq: number; block: string }[]; live?: boolean;
+}) {
   const t = useT();
   const review = useMemo(() => qaReview(events), [events]);
-  const goals = review?.criteria ?? [];
+  const goals = useMemo(() => review?.criteria ?? [], [review]);
+  // Progress blocks are kept here once seen: the browser keeps only the newest blocks of a run, and a tick never goes back
+  // to "not told yet" because QA went on working (adjusted during render). One opened past that window misses older ticks.
+  const [kept, setKept] = useState<ReadonlyMap<number, string>>(() => new Map());
+  const fresh = blocks.filter((b) => !kept.has(b.seq) && progressOf(b.block));
+  if (fresh.length) { const m = new Map(kept); for (const b of fresh) m.set(b.seq, b.block); setKept(m); }
+  const said = useMemo(() => [...kept].sort((a, b) => a[0] - b[0]).map(([, b]) => b), [kept]);
+  const progress = useMemo(() => qaProgress(events, said, plan, live), [events, said, plan, live]);
+  const turned = useMemo(() => qaTurned(events, said, plan, goals), [events, said, plan, goals]);
   const reduced = usePrefersReducedMotion();
   // How many goals show their state: all, unless this verdict came in while the view was open (adjusted during render).
   const key = review ? JSON.stringify(review) : null;
@@ -44,6 +62,7 @@ export function QaColumns({ events }: { events: readonly RunEvent[] }) {
   const open = Math.min(pick ?? (played ? Math.max(0, shown - 1) : 0), Math.max(0, goals.length - 1));
   const met = goals.filter((g, i) => g.met && i < shown).length;
   const goal = open < shown ? goals[open] : undefined;
+  if (progress) return <QaProgressColumns p={progress} />;
   return (
     <div className="grid min-h-0 grid-cols-[16rem_minmax(0,1fr)] gap-4">
       <aside data-slot="qa-goals" className="grid content-start gap-3 rounded-xl bg-card p-4 shadow-xs ring-1 ring-line">
@@ -77,6 +96,7 @@ export function QaColumns({ events }: { events: readonly RunEvent[] }) {
                       )}
                     </span>
                     <span className="text-body-sm text-fg">{g.criterion}</span>
+                    {checked && turned.has(i) && <span data-slot="qa-turned" className="text-caption text-down-ink">{t("work.qa.turned")}</span>}
                   </button>
                 </li>
                 );
@@ -109,6 +129,42 @@ export function QaColumns({ events }: { events: readonly RunEvent[] }) {
             {review.note && <span>{review.note}</span>}
           </p>
         )}
+      </section>
+    </div>
+  );
+}
+
+/** QA's progress so far: each goal of the plan with QA's latest word on it, or not told yet; ticks there on opening don't pop. */
+function QaProgressColumns({ p }: { p: QaProgress }) {
+  const t = useT();
+  const key = (i: number, tick: boolean) => `${p.attempt}:${i}:${tick}`;
+  const [seen] = useState(() => new Set(p.goals.flatMap((g, i) => (g.tick === null ? [] : [key(i, g.tick)]))));
+  return (
+    <div className="grid min-h-0 grid-cols-[16rem_minmax(0,1fr)] gap-4">
+      <aside data-slot="qa-goals" data-progress="true" className="grid content-start gap-3 rounded-xl bg-card p-4 shadow-xs ring-1 ring-line">
+        <h3 className="flex justify-between gap-2 text-caption text-fg-3">
+          <span>{t("work.qa.goals")}</span>
+          <span className="tabular" aria-live="polite">{t("work.qa.told", { n: p.told, m: p.goals.length })}</span>
+        </h3>
+        <p data-slot="qa-progress" className="text-caption text-fg-2">{t("work.qa.progress")}</p>
+        <ol className={cn("m-0 grid list-none gap-2 p-0", p.goals.length <= 20 && "stagger-children")}>
+          {p.goals.map((g, i) => (
+            <li key={i} data-slot="qa-goal" data-tick={g.tick === null ? "untold" : String(g.tick)} className="grid gap-1 rounded-lg p-3">
+              <span className="flex items-center justify-between gap-2 text-caption text-fg-3">
+                <span>{t("work.qa.goal", { n: i + 1 })}</span>
+                <span className={cn("inline-flex items-center gap-1.5", g.tick === null ? "text-fg-3" : g.tick ? "text-healthy-ink" : "text-down-ink",
+                  g.tick !== null && !seen.has(key(i, g.tick)) && "animate-pop")}>
+                  <span aria-hidden="true" className={cn("size-1.5 rounded-full", g.tick === null ? "bg-fg-3" : g.tick ? "bg-healthy-mark" : "bg-down-mark")} />
+                  {g.tick === null ? t("work.qa.notTold") : g.tick ? t("work.qa.soFarMet") : t("work.qa.soFarNotMet")}
+                </span>
+              </span>
+              <span className="text-body-sm text-fg">{g.criterion}</span>
+            </li>
+          ))}
+        </ol>
+      </aside>
+      <section className="grid min-h-0 content-start gap-4">
+        <p data-slot="qa-progress-note" className="rounded-xl bg-card p-5 text-body-sm text-fg-2 shadow-xs ring-1 ring-line">{t("work.qa.progressNote")}</p>
       </section>
     </div>
   );
