@@ -356,10 +356,12 @@ describe("taking the source's changes into the project's main (design, 23 Dec 20
       const ours = git(x.dir, "rev-parse", "main");
       commitIn(src, "made-there.txt", "there");
       if (branch) git(x.dir, "branch", "aidlc/run-1", "main");
+      const theirs = git(src, "rev-parse", "main");
       const taken = await takeSource(x.dir, setupOf(src), { lock, starter: branch });
+      expect(taken).not.toBeNull();
       expect(taken?.starter).toBeUndefined();
-      // The starter commit the run's branch was made from stays in main's history.
-      expect(git(x.dir, "log", "-1", "--format=%P", "main").split(" ")[0]).toBe(ours);
+      // The starter commit the run's branch was made from stays in main's history (review 6: both parents, in order).
+      expect(git(x.dir, "log", "-1", "--format=%P", "main")).toBe(`${ours} ${theirs}`);
     }
   });
 
@@ -475,16 +477,39 @@ describe("both changed: the app merges the source's main into the project's, nev
     expect(second).toBeNull();
   });
 
-  it("a project stuck in moved heals: the next take merges, and Send again reaches the source with both sides", async () => {
+  it("a project stuck in moved heals at its next run's merge: the app's own merge is never sent unchecked (review 1)", async () => {
     const src = sourceRepo();
     const x = await project(src);
     const m = await merged(x);
     commit(src, "there.txt", "there");
     expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId })).toBe("moved");
-    expect(await takeSource(x.dir, setupOf(src), { lock, starter: true })).not.toBeNull();
-    expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId, again: true })).toBe("sent");
+    const taken = await takeSource(x.dir, setupOf(src), { lock, starter: true });
+    expect(taken).not.toBeNull();
+    // Its subject names no folder of this computer (review 2).
+    expect(git(x.dir, "log", "-1", "--format=%s", "main")).toMatch(/^Took the source's main into .+'s copy$/);
+    expect(git(x.dir, "log", "-1", "--format=%B", "main")).not.toContain(src);
+    // The take's merge was never checked: Send again keeps it here.
+    expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId, again: true })).toBe("moved");
+    // The next run is built and checked on it; its merge goes, and the earlier run's commit is found there.
+    const m2 = await merged(x, 2);
+    expect(await pushToSource(db, { spaceId: x.spaceId, runId: m2.runId })).toBe("sent");
     expect(readFileSync(path.join(src, "run-1.txt"), "utf8")).toBe("run 1");
     expect(readFileSync(path.join(src, "there.txt"), "utf8")).toBe("there");
+    expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId, again: true })).toBe("reached");
+  });
+
+  it("the source changed its existing settings while the project changed another file: a settings take, said so (review 4)", async () => {
+    const src = sourceRepo();
+    commit(src, ".aidlc/project.json", "{}\n", "own settings");
+    const x = await project(src);
+    commit(x.dir, "here.txt", "here");
+    const theirs = commit(src, ".aidlc/project.json", "{\"ci\":[]}\n");
+    const taken = await takeSource(x.dir, setupOf(src), { lock, starter: false });
+    expect(taken).toMatchObject({ n: 1, settings: true });
+    expect(git(x.dir, "log", "-1", "--format=%P", "main").split(" ")[1]).toBe(theirs);
+    const r = await merged(x);
+    await noteTaken(r.store, 1, taken!, "merge", setupOf(src), 9);
+    expect((await lastEntry(r.store)).text).toContain("so the final approval is asked again");
   });
 
   it("runs under the engine's real merge lock: while another holder has it, main stays put", async () => {
