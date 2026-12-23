@@ -22,6 +22,8 @@ import { KEPT } from "../i18n/glossary";
  * name or "G1" is the same in both), matched as whole words, placeholders cut out. A word the Indonesian catalog itself
  * keeps on purpose (KEPT) is a term of both, not English left behind.
  */
+/** "Detail" is an Indonesian word too ("Detail teknis"): the English "Detail: {detail}" can't be told from it. */
+const SAME_WORD = new Set(["Detail"]);
 const fragments = [
   ...(Object.keys(en) as (keyof typeof en)[]).filter((k) => en[k] !== id[k]).flatMap((k) => en[k].split(/\{\w+\}/)),
   ...Object.values(ACTOR_NAMES).filter((n) => n.en !== n.id).map((n) => n.en),
@@ -30,7 +32,7 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const word = (f: string) => new RegExp(`(^|[^\\w])${esc(f)}([^\\w]|$)`);
 const english = (out: string) => {
   const text = out.replace(/<[^>]*>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
-  return [...new Set(fragments.filter((f) => !KEPT.has(f) && word(f).test(text)))];
+  return [...new Set(fragments.filter((f) => !KEPT.has(f) && !SAME_WORD.has(f) && word(f).test(text)))];
 };
 
 const steps: Step[] = (["request", "triage", "planning", "g1", "building", "ci", "qa", "verified", "g2", "merge"] as const)
