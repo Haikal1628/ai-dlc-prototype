@@ -100,7 +100,8 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
   const tabs: ProjectTab[] = manage ? ["runs", "members", "parts", "settings"] : ["runs", "members", "parts"];
 
   return (
-    <div className="grid gap-section">
+    // U5 (PRD l.759): 24 px between stacked cards.
+    <div className="grid gap-6">
       <PageHeader title={p.name} back={back}
         status={<span className="flex flex-wrap items-center gap-2">
           <DataSourceLabel source="live" />

@@ -10,7 +10,6 @@ import { ChunkBoundary, type Column, ColumnsMenu, DataTable, FilterChecks, Filte
 import { cn } from "@starterkit/ui/lib/cn";
 import { LogIcon } from "@starterkit/ui/ui/icons";
 import { SavedViewsMenu } from "@/components/saved-views-menu";
-import { errorText } from "@/lib/client/api";
 import { useTableQuery } from "@/lib/client/use-table-query";
 import { AIDLC_PROJECT_REQUESTS, type AidlcProjectRequestFilters } from "@/lib/shared/queries";
 import { withCounts } from "@/lib/shared/table-state";
@@ -22,6 +21,8 @@ import { LazyShape } from "./components/lazy-shape";
 import { DOT_FILL, rowDot } from "./dot-tone";
 import { ProjectLanes } from "./project-lanes";
 import { StaleNotice } from "./components/stale-notice";
+import { ClearFilters } from "./components/clear-filters";
+import { listError } from "./lists-model";
 
 // The table is the default view; the board arrives when chosen (bundle budget, lazy-parts.test.ts).
 const RunBoard = dynamic(() => import("./project-board").then((m) => m.RunBoard), { ssr: false, loading: () => <LazyShape h={420} /> });
@@ -40,7 +41,7 @@ export function projectRequestColumns(t: T, parts = false): Column<AidlcRequestR
   const ink = (r: AidlcRequestRowDto) => (r.status === "done" || r.status === "rejected" ? "text-fg-3" : "text-fg");
   return [
     // Less text (Alvien): the run number is no default column; it stays in Columns and the search still takes "#12".
-    { key: "number", header: "#", sortable: true, defaultHidden: true, mobile: "meta", cell: (r) => <span className="font-mono text-body-sm text-fg-2">#{r.number}</span> },
+    { key: "number", header: "#", sortable: true, defaultHidden: true, mobile: "meta", align: "right", className: "w-16", cell: (r) => <span className="font-mono text-body-sm text-fg-2">#{r.number}</span> },
     { key: "request", header: t("reqs.col.request"), mobile: "title", hideable: false, className: "min-w-56", cell: (r) => {
       const { size, care } = plainSize(run(r));
       return (
@@ -50,14 +51,14 @@ export function projectRequestColumns(t: T, parts = false): Column<AidlcRequestR
         </span>
       );
     } },
-    ...(parts ? [{ key: "part", header: t("lanes.col.part"), mobile: "meta", cell: (r) => <span className="text-body-sm text-fg-2">{r.part?.name ?? t("lanes.whole")}</span> } satisfies Column<AidlcRequestRowDto>] : []),
-    { key: "where", header: t("reqs.col.where"), mobile: "meta", className: "min-w-56", cell: (r) => (
+    ...(parts ? [{ key: "part", header: t("lanes.col.part"), mobile: "meta", className: "w-32", cell: (r) => <span className="text-body-sm text-fg-2">{r.part?.name ?? t("lanes.whole")}</span> } satisfies Column<AidlcRequestRowDto>] : []),
+    { key: "where", header: t("reqs.col.where"), mobile: "meta", className: "w-80", cell: (r) => (
       <span className="flex items-start gap-2 text-body-sm text-fg-2"><span aria-hidden="true" className={cn("mt-1.5 size-2 shrink-0 rounded-full", DOT_FILL[rowDot(r)])} />{whereWords(t, r)}</span>
     ) },
-    { key: "step", header: t("reqs.col.step"), mobile: "meta", className: "min-w-40", cell: (r) => <PlainStepper t={t} steps={plainSteps(run(r))} /> },
-    { key: "room", header: t("preq.col.room"), mobile: "hidden", cell: (r) => <span className="whitespace-nowrap text-body-sm text-fg-2 tabular-nums">{roomWords(t, r.limits.ci, r.cost)}</span> },
-    { key: "age", header: t("preq.col.age"), mobile: "hidden", cell: (r) => <span className="whitespace-nowrap"><RelativeTime at={Date.parse(r.createdAt)} /></span> },
-    { key: "waitingOn", header: t("preq.col.waitingOn"), mobile: "meta", cell: (r) => {
+    { key: "step", header: t("reqs.col.step"), mobile: "meta", className: "w-44", cell: (r) => <PlainStepper t={t} steps={plainSteps(run(r))} /> },
+    { key: "room", header: t("preq.col.room"), mobile: "hidden", align: "right", className: "w-36", cell: (r) => <span className="whitespace-nowrap text-body-sm text-fg-2 tabular-nums">{roomWords(t, r.limits.ci, r.cost)}</span> },
+    { key: "age", header: t("preq.col.age"), mobile: "hidden", className: "w-24", cell: (r) => <span className="whitespace-nowrap"><RelativeTime at={Date.parse(r.createdAt)} /></span> },
+    { key: "waitingOn", header: t("preq.col.waitingOn"), mobile: "meta", className: "w-36", cell: (r) => {
       const who = waitingNames(t, r.waitingFor, 3);
       return who ? <span className="text-body-sm text-fg" title={waitingNames(t, r.waitingFor)}>{who}</span> : <span className="text-body-sm text-fg-3">{t("preq.none")}</span>;
     } },
@@ -92,14 +93,14 @@ function RequestTable({ projectId, toggle }: { projectId: string; toggle: React.
           <FilterChecks label={t("reqs.statusFilter")} value={draft.status} options={withCounts(statusOptions, counts ? { running: counts.running, waiting: counts.waiting, parked: counts.parked, done: counts.done } : undefined)} onChange={(status) => patch({ status })} />
         )}>
         {({ summary }) => (
-          <Panel flush icon={LogIcon} title={t("preq.title")} count={panelCount(q.total, q.totalCapped)}
+          <Panel flush size="roomy" title={t("preq.title")} count={panelCount(q.total, q.totalCapped)}
             toolbar={<Toolbar end={<>{toggle}<SavedViewsMenu /><ColumnsMenu columns={columns} hidden={q.hidden} onChange={q.setHidden} /></>}>{null}</Toolbar>}>
             {summary}
             <DataTable label={t("preq.title")} columns={columns} hidden={q.hidden} rows={q.rows} rowKey={(r) => r.id} loading={q.loading}
               sort={q.sort} onSortChange={q.onSortChange} paging={q.paging}
-              error={q.loadError ? { title: t("reqs.failed"), cause: errorText(q.loadError), onRetry: () => void q.query.refetch() } : null}
+              error={q.loadError ? listError(t, q.loadError, t("reqs.failed"), () => void q.query.refetch()) : null}
               empty={filtered
-                ? { icon: LogIcon, title: t("reqs.noMatch"), description: t("reqs.noMatchText") }
+                ? { icon: LogIcon, title: t("ui.list.reqs.noMatch"), description: t("ui.list.noMatchText"), action: <ClearFilters onClear={() => q.set(DEFAULTS)} /> }
                 : { icon: LogIcon, title: t("reqs.empty.all"), description: t("preq.emptyText") }} />
           </Panel>
         )}

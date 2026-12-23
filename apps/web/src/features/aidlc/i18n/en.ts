@@ -2603,4 +2603,5 @@ export const en = {
   "ui.list.projects.emptyCreate": "Create the first one with New project. Until then, Help explains how a request becomes part of the app.",
   "ui.list.projects.noMatch": "No project matches your search",
   "ui.list.howItWorks": "How it works",
+  "ui.list.board.emptyText": "A request moves into this column on its own when it reaches this step.",
 } as const;

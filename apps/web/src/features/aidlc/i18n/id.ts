@@ -3302,4 +3302,5 @@ export const id: Record<keyof typeof en, string> = {
   "ui.list.projects.emptyCreate": "Buat yang pertama dengan Project baru. Sementara itu, Bantuan menjelaskan bagaimana request menjadi bagian dari aplikasi.",
   "ui.list.projects.noMatch": "Tidak ada project yang cocok dengan pencarian Anda",
   "ui.list.howItWorks": "Cara kerjanya",
+  "ui.list.board.emptyText": "Request pindah ke kolom ini sendiri saat sampai di langkah ini.",
 };
