@@ -10,7 +10,6 @@ import { LogIcon } from "@starterkit/ui/ui/icons";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@starterkit/ui/ui/tooltip";
 import { SavedViewsMenu } from "@/components/saved-views-menu";
 import { PageHeader } from "@/components/shell/page-header";
-import { errorText } from "@/lib/client/api";
 import { useTableQuery } from "@/lib/client/use-table-query";
 import { AIDLC_REQUESTS, type AidlcRequestFilters } from "@/lib/shared/queries";
 import { withCounts } from "@/lib/shared/table-state";
@@ -21,6 +20,8 @@ import { whereWords } from "./plain-words";
 import { useNow } from "./store";
 import { NewRequest, useBar } from "./top-bar";
 import { StaleNotice } from "./components/stale-notice";
+import { ClearFilters } from "./components/clear-filters";
+import { listError } from "./lists-model";
 
 type Tab = "mine" | "all";
 const TABS: readonly Tab[] = ["mine", "all"];
@@ -34,7 +35,7 @@ const runHref = (id: string) => `/aidlc/requests/${encodeURIComponent(id)}`;
 export function requestColumns(t: T, now: number): Column<AidlcRequestRowDto>[] {
   return [
     // Less text (Alvien): the run number is no default column; it stays in Columns and the search still takes "#12".
-    { key: "number", header: "#", sortable: true, defaultHidden: true, mobile: "meta", cell: (r) => <span className="font-mono text-body-sm text-fg-2">#{r.number}</span> },
+    { key: "number", header: "#", sortable: true, defaultHidden: true, mobile: "meta", align: "right", className: "w-16", cell: (r) => <span className="font-mono text-body-sm text-fg-2">#{r.number}</span> },
     { key: "request", header: t("reqs.col.request"), mobile: "title", hideable: false, className: "min-w-56", cell: (r) => (
       <span className="grid gap-0.5">
         <Truncate title={r.title}><Link href={runHref(r.id)} className="font-medium text-fg underline-offset-2 hover:underline">{r.title}</Link></Truncate>
@@ -43,7 +44,7 @@ export function requestColumns(t: T, now: number): Column<AidlcRequestRowDto>[] 
     ) },
     // Less text (PRD 0.57): the stepper with its step word, who it waits on as avatars and a clock; the plain sentence,
     // pause cause included, is the tooltip and the screen reader text.
-    { key: "where", header: t("reqs.col.where"), mobile: "meta", className: "min-w-72", cell: (r) => {
+    { key: "where", header: t("reqs.col.where"), mobile: "meta", className: "w-96", cell: (r) => {
       const sentence = whereWords(t, r);
       return (
         <Tooltip>
@@ -54,9 +55,9 @@ export function requestColumns(t: T, now: number): Column<AidlcRequestRowDto>[] 
         </Tooltip>
       );
     } },
-    { key: "by", header: t("reqs.col.by"), mobile: "hidden", cell: (r) => <span className="whitespace-nowrap text-body-sm text-fg">{r.requesterName ?? (USER_ID.test(r.requester) ? t("reqs.unknownPerson") : r.requester)}</span> },
+    { key: "by", header: t("reqs.col.by"), mobile: "hidden", className: "w-40", cell: (r) => <span className="whitespace-nowrap text-body-sm text-fg">{r.requesterName ?? (USER_ID.test(r.requester) ? t("reqs.unknownPerson") : r.requester)}</span> },
     // The clock in "Where it is now" says it (PRD 0.57); the column stays in Columns for sorting by its header.
-    { key: "updatedAt", header: t("reqs.col.updated"), sortable: true, defaultHidden: true, mobile: "hidden", cell: (r) => <RelativeTime at={Date.parse(r.updatedAt)} /> },
+    { key: "updatedAt", header: t("reqs.col.updated"), sortable: true, defaultHidden: true, mobile: "hidden", className: "w-32", cell: (r) => <RelativeTime at={Date.parse(r.updatedAt)} /> },
   ];
 }
 
@@ -80,9 +81,9 @@ export function AidlcRequestsScreen() {
     { key: "status", label: t("reqs.statusFilter"), multiple: true, format: (v: string) => ((STATUSES as readonly string[]).includes(v) ? t(`reqs.status.${v as (typeof STATUSES)[number]}`) : v) },
   ] as const;
   return (
-    <div className="grid gap-section">
-      <PageHeader title={t("reqs.title")} actions={<NewRequest />} />
-      <Segmented label={t("reqs.tabs")} value={tab} onChange={(v) => q.set({ tab: v })} options={TABS.map((v) => ({ value: v, label: t(`reqs.tab.${v}`), count: counts?.[v] }))} />
+    // U5 (PRD l.759): the page head with its line, 24 px between stacked cards, Mine and All as the card's head.
+    <div className="grid gap-6">
+      <PageHeader title={t("reqs.title")} description={t("ui.list.reqs.lead")} actions={<NewRequest />} />
       <FilterSurface>
         {q.staleError && <StaleNotice q={q.query} />}
         <FilterLayout<typeof DEFAULTS> search={{ key: "q", label: t("reqs.search"), placeholder: t("reqs.searchPlaceholder") }} busy={q.paging.busy}
@@ -91,14 +92,15 @@ export function AidlcRequestsScreen() {
             <FilterChecks label={t("reqs.statusFilter")} value={draft.status} options={withCounts(statusOptions, counts ? { running: counts.running, waiting: counts.waiting, parked: counts.parked, done: counts.done } : undefined)} onChange={(status) => patch({ status })} />
           )}>
           {({ summary }) => (
-            <Panel flush icon={LogIcon} title={t(`reqs.tab.${tab}`)} count={panelCount(q.total, q.totalCapped)}
+            <Panel flush size="roomy" title={t(`reqs.tab.${tab}`)} count={panelCount(q.total, q.totalCapped)}
+              tabs={<Segmented look="tabs" label={t("reqs.tabs")} value={tab} onChange={(v) => q.set({ tab: v })} options={TABS.map((v) => ({ value: v, label: t(`reqs.tab.${v}`), count: counts?.[v] }))} />}
               toolbar={<Toolbar end={<><SavedViewsMenu /><ColumnsMenu columns={columns} hidden={q.hidden} onChange={q.setHidden} /></>}>{null}</Toolbar>}>
               {summary}
               <DataTable label={t("reqs.title")} columns={columns} hidden={q.hidden} rows={q.rows} rowKey={(r) => r.id} loading={q.loading}
                 sort={q.sort} onSortChange={q.onSortChange} paging={q.paging}
-                error={q.loadError ? { title: t("reqs.failed"), cause: errorText(q.loadError), onRetry: () => void q.query.refetch() } : null}
+                error={q.loadError ? listError(t, q.loadError, t("reqs.failed"), () => void q.query.refetch()) : null}
                 empty={filtered
-                  ? { icon: LogIcon, title: t("reqs.noMatch"), description: t("reqs.noMatchText") }
+                  ? { icon: LogIcon, title: t("ui.list.reqs.noMatch"), description: t("ui.list.noMatchText"), action: <ClearFilters onClear={() => q.set(DEFAULTS)} /> }
                   : { icon: LogIcon, title: t(`reqs.empty.${tab}`), description: t(`reqs.emptyText.${tab}`) }} />
             </Panel>
           )}

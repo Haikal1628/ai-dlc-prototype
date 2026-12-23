@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildReady, ciResult, intakeDone, newRun, planReady, qaResult, triaged, withBaseline, type RunState } from "@starterkit/shared/aidlc/run";
 import { getT } from "./i18n";
-import { aboutWords, actionWords, ageWords, choiceWords, dueWords, kindWords, stateWord } from "./lists-model";
+import { ApiError } from "@/lib/client/api";
+import { aboutWords, actionWords, ageWords, choiceWords, dueWords, kindWords, listError, stateWord } from "./lists-model";
 
 /** The Decisions and Requests pages (PRD 12.4): every word a row shows, in English and Indonesian, from codes only. */
 const T = 1_800_000_000_000, H = 3_600_000, M = { cost: 0.5, ms: 1000 };
@@ -82,3 +83,20 @@ describe("less text: short words", () => {
   });
 });
 const at = (stage: RunState["stage"]): RunState => ({ ...run, stage }) as RunState;
+
+// U14 (tampilan-kosong): a list that couldn't reach the server says so, that nothing is lost, and offers Try again; any
+// other failure keeps the screen's own title and the server's words.
+describe("a list that failed to load", () => {
+  const retry = () => {};
+  it("no answer at all, or a gateway that got none: Couldn't reach the server", () => {
+    for (const e of [new TypeError("Failed to fetch"), new ApiError(502, "error", "HTTP 502"), new ApiError(503, "error", "HTTP 503"), new ApiError(504, "error", "HTTP 504")]) {
+      expect(listError(en, e, "Couldn't load the requests.", retry)).toEqual({ title: "Couldn't reach the server", cause: "Your work is safe. Nothing you did was lost.", onRetry: retry });
+    }
+    expect(listError(id, new TypeError("x"), "-", retry).title).toBe("Tidak bisa menghubungi server");
+  });
+  it("an answer with a reason: the screen's title and the server's words", () => {
+    const e = new ApiError(403, "forbidden", "You can't open this project.");
+    expect(listError(en, e, "Couldn't load the requests.", retry)).toEqual({ title: "Couldn't load the requests.", cause: "You can't open this project.", onRetry: retry });
+    expect(listError(en, new ApiError(500, "internal", "Something went wrong on our side."), "Couldn't load the requests.", retry).title).toBe("Couldn't load the requests.");
+  });
+});

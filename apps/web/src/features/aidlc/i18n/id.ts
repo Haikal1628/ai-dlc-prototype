@@ -3287,4 +3287,10 @@ export const id: Record<keyof typeof en, string> = {
   "admin.roles.rule.owner.text": "Yang terakhir tidak bisa dihapus atau dijadikan Anggota.",
   // The shared /aidlc layout and its states (U5, U14; PRD l.759): list, project, Help and admin screens.
   "ui.list.dec.lead": "Semua yang menunggu Anda, yang paling mendesak dulu. Tidak ada yang bergerak sampai seseorang memutuskan.",
+  "ui.list.unreachable": "Tidak bisa menghubungi server",
+  "ui.list.unreachableText": "Pekerjaan Anda aman. Tidak ada yang Anda lakukan yang hilang.",
+  "ui.list.clearFilters": "Hapus filter",
+  "ui.list.noMatchText": "Periksa ejaannya, atau hapus filter untuk melihat lebih banyak.",
+  "ui.list.reqs.lead": "Semua request yang bisa Anda lihat, di semua project Anda.",
+  "ui.list.reqs.noMatch": "Tidak ada request yang cocok dengan pencarian Anda",
 };

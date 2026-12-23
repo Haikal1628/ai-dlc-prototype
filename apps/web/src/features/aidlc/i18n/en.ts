@@ -2588,4 +2588,10 @@ export const en = {
   "admin.roles.rule.owner.text": "The last one can't be removed or made a Member.",
   // The shared /aidlc layout and its states (U5, U14; PRD l.759): list, project, Help and admin screens.
   "ui.list.dec.lead": "Everything waiting for you, most urgent first. Nothing moves until someone decides.",
+  "ui.list.unreachable": "Couldn't reach the server",
+  "ui.list.unreachableText": "Your work is safe. Nothing you did was lost.",
+  "ui.list.clearFilters": "Clear filters",
+  "ui.list.noMatchText": "Check the spelling, or remove a filter to see more.",
+  "ui.list.reqs.lead": "Every request you can see, across your projects.",
+  "ui.list.reqs.noMatch": "No request matches your search",
 } as const;

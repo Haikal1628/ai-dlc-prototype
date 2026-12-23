@@ -25,13 +25,13 @@ import { decisionHref } from "./top-bar-model";
 import { withFrom } from "@/lib/shared/back-list";
 import { StaleNotice } from "./components/stale-notice";
 
-type Tab = "waitingForMe" | "decidedByMe" | "waitingForOthers";
+export type Tab = "waitingForMe" | "decidedByMe" | "waitingForOthers";
 const TABS: readonly Tab[] = ["waitingForMe", "decidedByMe", "waitingForOthers"];
 const KINDS: readonly DecisionKind[] = ["g1", "g2", "g3", "answer", "parked"];
 const DEFAULTS = { q: "", kind: "" };
 
 /** The Decisions table's columns (mockup menu-lima): kind, request and project, what it is about, deadline or decision, who, Open. */
-function decisionColumns(t: T, tab: Tab): Column<AidlcDecisionRowDto>[] {
+export function decisionColumns(t: T, tab: Tab): Column<AidlcDecisionRowDto>[] {
   const decided = tab === "decidedByMe";
   return [
     // Less text (PRD 0.57) and no badges: the kind is a small dot and its word.
