@@ -2591,7 +2591,7 @@ export const en = {
   "admin.roles.rule.owner.title": "Every project needs a Product Owner.",
   "admin.roles.rule.owner.text": "The last one can't be removed or made a Member.",
   // ui.run.*: the request page and See the work, matched to the approved mockups (U1-U18, 23 Dec 2026).
-  "ui.run.g2.evidenceFirst": "Approve once the evidence above has loaded: nobody approves what they could not see.",
+  "ui.run.g2.evidenceFirst": "Approve when the evidence above is shown. If it doesn't load, reload the page.",
   "ui.run.waitingYou": "Waiting for you",
   "ui.run.alsoDecide": "{names} can also decide.",
   // The shared /aidlc layout and its states (U5, U14; PRD l.759): list, project, Help and admin screens.

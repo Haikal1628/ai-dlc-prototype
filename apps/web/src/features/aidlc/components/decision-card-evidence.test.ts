@@ -36,13 +36,14 @@ async function mount(p: DecisionCardProps) {
 }
 async function until(check: () => boolean) {
   for (let i = 0; i < 100 && !check(); i++) await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+  expect(check()).toBe(true);
 }
 const button = (el: HTMLElement, name: string) => [...el.querySelectorAll("button")].find((b) => b.textContent?.trim() === name)!;
 const g2: DecisionCardProps = {
   variant: "g2", role: "Tech Lead", request: "Dimas's request: fix the date format", change: { before: "2026-12-17", after: "17/12/2026" },
   checks: [{ label: "Automatic tests", ok: true }], recommendation: { choice: "approve", because: "allChecks" }, onDecide: () => {},
 };
-const WAIT = "Approve once the evidence above has loaded: nobody approves what they could not see.";
+const WAIT = "Approve when the evidence above is shown. If it doesn't load, reload the page.";
 
 describe("G2's evidence loads on demand; Approve waits for it", () => {
   it("until the evidence shows, Approve is blocked with the reason; Ask for a fix and Reject the work stay usable", async () => {
@@ -63,6 +64,7 @@ describe("G2's evidence loads on demand; Approve waits for it", () => {
   });
   it("evidence that fails to load shows the reload part, and Approve stays blocked with the reason", async () => {
     gate.fail = true;
+    gate.open(); // the part's module arrives (each test may run alone); rendering it then fails as a missing chunk does
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const el = await mount(g2);
     await until(() => el.textContent!.includes("Couldn't load this part of the page"));

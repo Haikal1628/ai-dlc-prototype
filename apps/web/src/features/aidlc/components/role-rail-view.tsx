@@ -35,6 +35,9 @@ export function RoleGlyph({ agent, move, size, raised = true }: { agent: Agent; 
 const DONE_WORD = new Set<Agent>(["Planner", "Designer", "TestAutomation"]);
 const REACHED = new Set<RailRole["state"]>(["done", "now", "asking", "stopped"]);
 
+/** Whether a key event's target is a rail circle whose name is showing: there Escape closes the name, not the sheet. */
+export const railTipShowing = (target: EventTarget | null) => !!(target as Element | null)?.closest?.('[data-slot="role-node"] button[data-tip]');
+
 /**
  * See the work's role rail (PRD 0.66, replaces the stage pills in 0.69), mini in the one 52 px bar (v4, 1.17): every role on
  * the run's rail (`roleRail`) as a small circle on one line, no words under it. Each circle is a button named with its role
@@ -45,10 +48,14 @@ const REACHED = new Set<RailRole["state"]>(["done", "now", "asking", "stopped"])
 export function RoleRail({ rail, still }: { rail: readonly RailRole[]; still: boolean }) {
   const t = useT();
   const [open, setOpen] = useState<string | null>(null);
+  // Escape hides a name shown by hover or focus too, until the pointer or the focus leaves (WCAG 1.4.13); `focus` tells
+  // the sheet a name is showing, so that Escape closes the name and not the sheet (`data-tip`, work-dialog.tsx).
+  const [focus, setFocus] = useState<string | null>(null);
+  const [hushed, setHushed] = useState<string | null>(null);
   // The line is brand-accent up to the last role reached (the one at work, or the last one done at a gate); --line after.
   const last = rail.findLastIndex((r) => REACHED.has(r.state));
   return (
-    <ol aria-label={t("work.roles.label")} className="stagger-children flex h-13 w-95 min-w-0 shrink items-center">
+    <ol aria-label={t("work.roles.label")} className="stagger-children flex h-13 w-95 min-w-72 shrink items-center">
       {rail.map((r, i) => {
         const at = r.state === "now" && !still;
         const words = r.state === "done" ? t(DONE_WORD.has(r.agent) ? (`work.role.done.${r.agent}` as "work.role.done") : "work.role.done")
@@ -62,8 +69,10 @@ export function RoleRail({ rail, still }: { rail: readonly RailRole[]; still: bo
             className="relative flex h-full min-w-0 flex-1 items-center justify-center">
             {i > 0 && <span aria-hidden="true" data-slot="role-line" data-to={r.agent} className={cn("absolute top-1/2 right-1/2 left-0 h-0.5 -translate-y-1/2", i <= last ? "bg-brand-accent" : "bg-line")} />}
             {i < rail.length - 1 && <span aria-hidden="true" className={cn("absolute top-1/2 right-0 left-1/2 h-0.5 -translate-y-1/2", i < last ? "bg-brand-accent" : "bg-line")} />}
-            <button type="button" aria-label={name} aria-expanded={open === r.agent} onClick={() => setOpen((o) => (o === r.agent ? null : r.agent))} onBlur={() => setOpen(null)}
-              onKeyDown={(e) => { if (e.key === "Escape" && open === r.agent) { e.stopPropagation(); setOpen(null); } }}
+            <button type="button" aria-label={name} data-tip={open === r.agent || (focus === r.agent && hushed !== r.agent) || undefined}
+              onClick={() => { setHushed(null); setOpen((o) => (o === r.agent ? null : r.agent)); }}
+              onFocus={() => setFocus(r.agent)} onBlur={() => { setOpen(null); setFocus(null); setHushed(null); }} onMouseLeave={() => setHushed((x) => (x === r.agent ? null : x))}
+              onKeyDown={(e) => { if (e.key === "Escape") { setOpen(null); setHushed(r.agent); } }}
               className="group relative z-10 grid place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-sheet">
               <span aria-hidden="true" data-slot="role-circle"
                 className={cn("relative grid place-items-center rounded-full transition-transform duration-(--dur-fast)", open === r.agent && "scale-108",
@@ -83,8 +92,10 @@ export function RoleRail({ rail, still }: { rail: readonly RailRole[]; still: bo
                 )}
               </span>
               {/* The name: the button's own name for screen readers; drawn under the circle on hover, focus or a click. */}
+              {/* Shown, it takes the pointer, so moving onto it keeps it open; hidden, it lets clicks through to the panel below. */}
               <span aria-hidden="true" data-slot="role-tip" data-open={open === r.agent || undefined}
-                className="pointer-events-none absolute top-full left-1/2 z-20 mt-2 -translate-x-1/2 rounded-md bg-card px-2.5 py-1.5 text-caption whitespace-nowrap text-fg opacity-0 shadow-overlay ring-1 ring-line transition-opacity duration-(--dur-fast) group-hover:opacity-100 group-focus-visible:opacity-100 data-open:opacity-100">{name}</span>
+                className={cn("pointer-events-none absolute top-full left-1/2 z-20 mt-2 -translate-x-1/2 rounded-md bg-card px-2.5 py-1.5 text-caption whitespace-nowrap text-fg opacity-0 shadow-overlay ring-1 ring-line transition-opacity duration-(--dur-fast) data-open:pointer-events-auto data-open:opacity-100",
+                  hushed !== r.agent && "group-hover:pointer-events-auto group-hover:opacity-100 group-focus-visible:pointer-events-auto group-focus-visible:opacity-100")}>{name}</span>
             </button>
           </li>
         );

@@ -112,7 +112,7 @@ describe("See the work: the Software Engineer view", () => {
     seq = 0;
     const events = [ev({ actor: "Builder", kind: "edit", file: "a.ts", patch: "@@ -1 +1 @@\n-a\n+b" }), ev({ actor: "CI", kind: "command", source: "system", command: "bun test", exit: 0, ms: 9, text: "ok" })];
     const { en } = both(body(events, { live: true }));
-    expect(en).toMatch(/data-slot="work-split"[^>]*grid-rows-\[minmax\(0,1fr\)_fit-content\(35%\)\]/);
+    expect(en).toMatch(/data-slot="work-split"[^>]*grid-rows-\[minmax\(0,9fr\)_minmax\(0,11fr\)\]/);
     expect(en).not.toContain("max-h-72");
     expect(en).toMatch(/aria-label="Terminal"[\s\S]*?data-slot="terminal-scroll"[^>]*scroll-quiet/);
   });
@@ -157,7 +157,7 @@ describe("See the work: the Software Engineer view", () => {
     // hover, focus or a click: the done roles' own wording, the task count, Next, Later, Not needed.
     for (const [agent, name] of [["Planner", "System Analyst · Plan written"], ["Builder", "Software Engineer · Task 3 of 5"], ["Security", "Security Engineer · Next"],
       ["QA", "QA Engineer · Later"], ["BusinessAnalyst", "Business Analyst · Not needed"]] as const) {
-      expect(en).toMatch(new RegExp(`data-agent="${agent}"[^>]*>(?:(?!data-slot="role-node")[\\s\\S])*?<button type="button" aria-label="${name}" aria-expanded="false"[\\s\\S]*?<span aria-hidden="true" data-slot="role-tip"[^>]*>${name}</span>`));
+      expect(en).toMatch(new RegExp(`data-agent="${agent}"[^>]*>(?:(?!data-slot="role-node")[\\s\\S])*?<button type="button" aria-label="${name}"[\\s\\S]*?<span aria-hidden="true" data-slot="role-tip"[^>]*>${name}</span>`));
     }
     expect(id).toContain("Tugas 3 dari 5");
     // The one at work moves and carries its progress ring; a done one has its green check.
