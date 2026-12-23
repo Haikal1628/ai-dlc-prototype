@@ -337,6 +337,15 @@ const insightsParams = (st: InsightsState): Record<string, string> =>
 export const aidlcAdminResults = (st: InsightsState) => ({
   key: [...AIDLC_KEY, "admin", "results", st.projectId ?? "", st.range] as const, url: `/api/aidlc/admin/results?${new URLSearchParams(insightsParams(st))}`,
 });
+/** Results' combined network (F-B5, FR-UI-25): the same runs as Results, read once the card comes into view. */
+export const aidlcAdminNetwork = (st: InsightsState) => ({
+  key: [...AIDLC_KEY, "admin", "network", st.projectId ?? "", st.range] as const, url: `/api/aidlc/admin/results/network?${new URLSearchParams(insightsParams(st))}`,
+});
+/** The runs one line of the combined network counts (`line` in the URL), newest first. */
+export const ADMIN_NETWORK_RUNS = (st: InsightsState, line: string): TableDef<NoFilters> => ({
+  key: AIDLC_KEY[0], path: "/api/aidlc/admin/results/network/runs", transient: ["project", "range", "line"],
+  spec: { sorts: ["createdAt"], defaultSort: "-createdAt", filters: {} }, params: () => ({ ...insightsParams(st), line }),
+});
 export const aidlcAdminSpending = (st: InsightsState) => ({
   key: [...AIDLC_KEY, "admin", "spending", st.projectId ?? "", st.range] as const, url: `/api/aidlc/admin/spending?${new URLSearchParams(insightsParams(st))}`,
 });
