@@ -80,19 +80,19 @@ function Rail({ half, filled }: { half: "top" | "bottom"; filled: boolean }) {
   );
 }
 
-function StepIcon({ row, actor }: { row: FlowRow; actor: Actor | null }) {
-  const icon = <Icon icon={FLOW_ICON[row.key]} size={20} strokeWidth={1.8} />;
+function StepIcon({ row }: { row: FlowRow }) {
+  const icon = <Icon icon={FLOW_ICON[row.key]} size={18} strokeWidth={1.8} />;
+  // run-rapi: the step at work is a card disc in a blue ring with a soft halo, on the row's tray.
   if (row.state === "current") {
-    const fill = actor ? roleFill(actor) : "bg-fg";
     return (
-      <span className="relative z-10 grid size-10 shrink-0 place-items-center">
-        <span aria-hidden="true" data-slot="flow-halo" className={cn("absolute inset-0 rounded-full", fill)} />
-        <span data-slot="flow-icon" className={cn("relative grid size-10 place-items-center rounded-full", fill, actor ? "text-role-on" : "text-bg")}>{icon}</span>
+      <span className="relative z-10 grid size-9 shrink-0 place-items-center">
+        <span aria-hidden="true" data-slot="flow-halo" className="absolute inset-0 rounded-full bg-progress-soft" />
+        <span data-slot="flow-icon" className="relative grid size-9 place-items-center rounded-full border-2 border-progress-mark bg-card text-progress-ink ring-4 ring-progress-soft">{icon}</span>
       </span>
     );
   }
   return (
-    <span data-slot="flow-icon" className={cn("relative z-10 grid size-10 shrink-0 place-items-center rounded-full border-2 bg-card",
+    <span data-slot="flow-icon" className={cn("relative z-10 grid size-9 shrink-0 place-items-center rounded-full border-2 bg-card",
       row.state === "done" ? "border-healthy-mark text-healthy-ink"
         : row.state === "stopped" ? "border-down-mark text-down-ink"
           : "border-dashed border-line text-fg-3")}>{icon}</span>
@@ -116,42 +116,39 @@ export function FlowStepper({ rows, now, onSeeWork }: { rows: readonly FlowRow[]
           const name = t(`flow.${row.key}`);
           const state = row.state === "current" ? t("flow.now") : row.state === "skipped" ? t("flow.skipped") : row.state === "stopped" ? t("flow.stopped") : row.state === "todo" ? t("flow.todo") : null;
           const style = { "--flow-i": i } as CSSProperties;
+          // Fixed columns (run-rapi): icon 36 px | name | result 220 px, right | actor 28 px | time, right.
+          const result = row.queued ? null : row.state === "current"
+            ? actor && onSeeWork && (
+              <button type="button" data-help="see-work" onClick={() => onSeeWork(actor)}
+                className="group/go inline-flex items-center gap-1 rounded-xs text-body-sm font-semibold text-primary outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
+                {t("flow.seeWork")}<span aria-hidden="true" className="inline-block transition-transform duration-(--dur-fast) group-hover/go:translate-x-0.5 motion-reduce:transition-none">→</span>
+              </button>
+            )
+            : row.state === "skipped" || row.state === "stopped" ? <span className="text-body-sm text-fg-3">{state}</span>
+              : row.state === "done" && row.outcome ? <OutcomeMark o={row.outcome} /> : null;
           const body: ReactNode = (
             <>
               {prev && <Rail half="top" filled={PASSED(prev.state) && REACHED(row.state)} />}
               {next && <Rail half="bottom" filled={PASSED(row.state) && REACHED(next.state)} />}
-              <StepIcon row={row} actor={actor} />
-              <span className="grid min-w-0 flex-1 gap-0.5">
-                <span className={cn("text-body-sm font-semibold", row.state === "todo" || row.state === "skipped" ? "text-fg-2" : "text-fg")}>{name}</span>
+              <StepIcon row={row} />
+              <span className="grid min-w-0 gap-0.5">
+                <span className={cn("text-body-sm", row.state === "todo" || row.state === "skipped" ? "font-medium text-fg-3" : "font-semibold text-fg")}>{name}</span>
                 {row.state === "current" && row.who && <span className="text-caption text-fg-2">{whoName(t, row.who)}</span>}
                 {row.queued && <span className="text-caption text-fg-2">{t("title.queued")}</span>}
                 {row.state === "current" && row.file && <span className="truncate font-mono text-caption text-fg-2">{row.file}</span>}
-                {(row.state === "skipped" || row.state === "stopped") && <span className="text-caption text-fg-3">{state}</span>}
                 {state && row.state !== "skipped" && row.state !== "stopped" && <span className="sr-only">{state}</span>}
                 {row.sentence && row.state !== "current" && <span className="sr-only">{storedText(t, row.sentence)}</span>}
               </span>
-              {row.queued ? null : row.state === "current" ? (
-                <span className="flex shrink-0 items-center gap-4">
-                  {actor && onSeeWork && (
-                    <button type="button" data-help="see-work" onClick={() => onSeeWork(actor)}
-                      className="group/go inline-flex items-center gap-1 rounded-xs text-body-sm font-medium text-primary outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
-                      {t("flow.seeWork")}<span aria-hidden="true" className="inline-block transition-transform duration-(--dur-fast) group-hover/go:translate-x-0.5 motion-reduce:transition-none">→</span>
-                    </button>
-                  )}
-                  <span className="w-16 text-right text-body-sm font-semibold text-fg tabular" aria-label={t("flow.elapsed", { time: stepTime(t, row.ms ?? 0) })}>
-                    {now && row.startAt != null ? clock(Math.max(0, now - row.startAt)) : clock(row.ms ?? 0)}
-                  </span>
+              <span className="flex min-w-0 justify-end">{result}</span>
+              <span className="flex justify-center">{!row.queued && row.who && (row.state === "current" || row.state === "done" || row.state === "stopped") && <Face who={row.who} size={28} />}</span>
+              {row.state === "current" && !row.queued
+                ? <span className="text-right text-body-sm font-semibold text-fg tabular" aria-label={t("flow.elapsed", { time: stepTime(t, row.ms ?? 0) })}>
+                  {now && row.startAt != null ? clock(Math.max(0, now - row.startAt)) : clock(row.ms ?? 0)}
                 </span>
-              ) : row.state === "done" || row.state === "stopped" ? (
-                <span className="flex shrink-0 items-center gap-3">
-                  {row.outcome && <OutcomeMark o={row.outcome} />}
-                  {row.who && <Face who={row.who} />}
-                  <span className="w-16 text-right text-caption text-fg-3 tabular">{row.ms != null ? stepTime(t, row.ms) : ""}</span>
-                </span>
-              ) : null}
+                : <span className="text-right text-caption text-fg-3 tabular">{!row.queued && (row.state === "done" || row.state === "stopped") && row.ms != null ? stepTime(t, row.ms) : ""}</span>}
             </>
           );
-          const cls = cn("relative flex items-center gap-3 px-2.5 py-2.5", row.state === "current" && "my-0.5 rounded-lg border-transparent bg-tray",
+          const cls = cn("relative grid h-14 grid-cols-[2.25rem_minmax(0,1fr)_13.75rem_1.75rem_4rem] items-center gap-4 px-3", row.state === "current" && "rounded-lg border-transparent bg-tray",
             row.sentence && row.state !== "current" && "rounded-lg outline-none transition-colors duration-(--dur-fast) hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary");
           return row.sentence && row.state !== "current" ? (
             <Tooltip key={row.key}>

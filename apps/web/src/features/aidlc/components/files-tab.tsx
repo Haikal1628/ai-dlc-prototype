@@ -227,7 +227,7 @@ export default function FilesTab({ space, id, run, ended, light, name }: {
   return (
     <div data-slot="files-tab" className="grid grid-cols-[20rem_minmax(0,1fr)] items-start gap-4">
       <div className="col-span-2 empty:hidden"><EventsNote cut={q.cut} missing={q.missing} onRetry={q.refetch} /></div>
-      <nav aria-label={t("run.files")} className="grid gap-4 rounded-xl bg-card p-3 shadow-xs">
+      <nav aria-label={t("run.files")} className="grid content-start gap-4 border-r border-line pr-4">
         {f.groups.map((g) => (
           <section key={g.key} className="grid gap-1">
             <h3 className="m-0 flex items-baseline justify-between gap-2 px-2 text-caption text-fg-3">
@@ -251,7 +251,7 @@ export default function FilesTab({ space, id, run, ended, light, name }: {
           </section>
         ))}
       </nav>
-      <section aria-labelledby="files-open" className="grid gap-4 rounded-xl bg-card p-5 shadow-xs">
+      <section aria-labelledby="files-open" className="grid gap-4">
         <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-3">
           <span className="grid gap-0.5">
             <h2 id="files-open" className="m-0 text-title-3 text-fg">{title(open)}</h2>

@@ -11,7 +11,7 @@ import { dotState } from "@starterkit/shared/aidlc/home-runs";
 import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
 import { planCheckFor } from "@starterkit/shared/aidlc/plan-check";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
-import { AvatarStack, ChunkBoundary, EmptyState, Panel, RouteTabs } from "@starterkit/ui/ds";
+import { AvatarStack, ChunkBoundary, EmptyState, Panel, Segmented } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -235,6 +235,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const mode = runMode(d.source);
   const age = Math.max(0, clockNow - run.at);
   const ended = runEnded(run.stage);
+  // The tab keeps its place in the address (shareable, Back undoes it); Activity keeps its agent filter.
+  const tabs = <Segmented look="tabs" label={t("run.tabs")} value={tab} onChange={(x) => router.replace(tabHref(x), { scroll: false })} options={RUN_TABS.map((x) => ({ value: x, label: t(`run.${x}`) }))} />;
   // Waiting for its turn: its Queued line says behind what (the log stays in English), nobody is at work on it.
   const queued = dotState(run) === "queued" ? run.log.at(-1)?.text : undefined;
   const others = d.waitingFor?.you ? d.waitingFor.names : [];
@@ -349,23 +351,21 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         )} /></ChunkBoundary>
       )}
       {run.stage === "merged" && run.log.some((e) => e.title === "No deploy set up") && <p data-slot="no-deploy" className="m-0 text-body-sm text-fg-2">{t("run.noDeploy")}</p>}
-      <RouteTabs aria-label={t("run.tabs")}>
-        {RUN_TABS.map((x) => <Link key={x} href={tabHref(x)} scroll={false} aria-current={x === tab ? "page" : undefined}>{t(`run.${x}`)}</Link>)}
-      </RouteTabs>
-      {tab === "files" && <FilesTab space={space} id={id} run={run} ended={recorded || ended} light={light} name={names} />}
-      {tab === "flow" && <Panel title={t("run.flow")} legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>
-        {/* A recorded run whose log does not say where it ended: no drawing may claim a step. */}
-        {!placeKnown(run, recorded) ? <EmptyState icon={NotFoundIcon} title={t("run.placeUnknown")} description={t("run.placeUnknown.why")} /> : <RunFlow title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
+      {/* Flow / Activity / Files are the head of one card (run-rapi, PRD l.757); the title stays for screen readers. */}
+      {tab === "files" && <Panel title={t("run.files")} tabs={tabs} size="roomy"><FilesTab space={space} id={id} run={run} ended={recorded || ended} light={light} name={names} /></Panel>}
+      {tab === "flow" && (!placeKnown(run, recorded)
+        // A recorded run whose log does not say where it ended: no drawing may claim a step.
+        ? <Panel title={t("run.flow")} tabs={tabs} size="roomy"><EmptyState icon={NotFoundIcon} title={t("run.placeUnknown")} description={t("run.placeUnknown.why")} /></Panel>
+        : <RunFlow frame={(tools, body) => <Panel title={t("run.flow")} tabs={tabs} actions={tools} size="roomy" legendAt="foot" legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>{body}</Panel>} title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
           steps={steps(stood(run, recorded))} limits={limits(run, policy)} network={network} people={people} log={log} logState={logState} wholeFrom={eventsQ.wholeFrom} onRetryLog={eventsQ.refetch} cost={{ spentUsd: spent }}
           applying={run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null} heading={false}
           builderLabel={builderFields(run).map((f) => t(`plan.field.${f}`)).join(" · ") || null} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
           stepper={events ? <div className="grid gap-3">
             {(eventsQ.cut || eventsQ.missing) && <ChunkBoundary><EventsNote steps cut={eventsQ.cut} missing={eventsQ.missing} onRetry={eventsQ.refetch} /></ChunkBoundary>}
             <FlowStepper rows={flowRows(run, log, names, clockNow, recorded)} now={now} onSeeWork={openWork} />
-          </div> : undefined} />}
-      </Panel>}
+          </div> : undefined} />)}
       {tab === "activity" && <section id="activity" className="scroll-mt-24">
-        <ChunkBoundary><ActivityTab space={space} id={id} log={log} names={names} retryAt={retryAt} onOpenWork={openWork} /></ChunkBoundary>
+        <ChunkBoundary><ActivityTab tabs={tabs} space={space} id={id} log={log} names={names} retryAt={retryAt} onOpenWork={openWork} /></ChunkBoundary>
       </section>}
       {moving && <MoveFullDialog space={space} id={id} onClose={() => setMoving(false)} />}
       {work && <WorkDialog space={space} id={id} run={run} policy={policy} recorded={recorded} actor={work} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}
