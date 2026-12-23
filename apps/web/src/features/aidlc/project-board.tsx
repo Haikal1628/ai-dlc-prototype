@@ -53,7 +53,7 @@ function BoardLane({ projectId, column }: { projectId: string; column: BoardColu
       ) : !q.data ? (
         loading ? <Skeleton aria-busy="true" className="h-24 rounded-md" /> : <div className="h-24" />
       ) : q.data.items.length === 0 ? (
-        <p className="m-0 grid gap-0.5 px-1 py-2 text-body-sm text-fg-3"><span className="font-medium text-fg-2">{t("board.empty")}</span><span className="text-caption">{t("ui.list.board.emptyText")}</span></p>
+        <p className="m-0 px-1 py-2 text-body-sm text-fg-3">{t("board.empty")}</p>
       ) : (
         <ul className="grid gap-2" aria-busy={q.isPlaceholderData || undefined}>
           {q.data.items.map((r) => (

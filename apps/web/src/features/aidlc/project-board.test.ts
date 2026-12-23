@@ -11,11 +11,12 @@ vi.mock("./project-runs", () => ({ runHref: (id: string) => `/aidlc/requests/${i
 const render = (p: Partial<typeof s>) => { Object.assign(s, { data: { items: [], total: 0, page: 1, pageSize: 10, totalCapped: false }, error: null }, p); return html(h(RunBoard, { projectId: "p", toggle: null })); };
 
 describe("the project Board (U5, U14)", () => {
-  it("the card is roomy; an empty column says how a request gets there", () => {
+  // Less text (Q48, design 23 Dec 2026): the column's name already says the step; "Nothing here now" is enough.
+  it("the card is roomy; an empty column says only Nothing here now", () => {
     const out = render({});
     expect(out).toContain('data-card="roomy"');
     expect(out).toContain("Nothing here now");
-    expect(out).toContain("A request moves into this column on its own when it reaches this step.");
+    expect(out).not.toContain("moves into this column");
   });
   it("a column that couldn't reach the server: nothing is lost, Try again", () => {
     const out = render({ data: undefined, error: new TypeError("Failed to fetch") });
