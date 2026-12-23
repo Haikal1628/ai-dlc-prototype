@@ -18,17 +18,20 @@ export function combinedDesks(desks: AdminNetworkDto["desks"]): Network {
 }
 
 /** The drawing's box: wider and lower than a run's own network, with room above for the send-backs and below for the shelf. */
-export const BOX: Size = { w: 960, h: 460 };
+export const BOX: Size = { w: 960, h: 380 };
 /** Where the parking shelf runs along the bottom of the box. */
-export const SHELF_Y = BOX.h - 20;
+export const SHELF_Y = BOX.h - 14;
 /** A line's width: thin for the least used, up to 8 for the most, so the busiest lines stand out (PRD §12.10.3). */
 export const widthOf = (times: number, most: number): number => Math.round((1.5 + 6.5 * (times / Math.max(1, most))) * 2) / 2;
 
 const n1 = (v: number) => Math.round(v * 10) / 10;
-/** A send-back arcs over both desks, from the check back to the Software Engineer, so it never hides a handoff line. */
-export function backPath(a: Place, b: Place): string {
-  const top = n1(Math.min(a.y - a.r, b.y - b.r) - 70);
-  return `M ${n1(a.x)} ${n1(a.y - a.r)} C ${n1(a.x)} ${top} ${n1(b.x)} ${top} ${n1(b.x)} ${n1(b.y - b.r)}`;
+/**
+ * A send-back leaves the check's left side and arcs over the desks to the top of the Software Engineer's: it passes no desk
+ * of the check's own column (QA sits under the Security Engineer) and never hides a handoff line.
+ */
+export function backPath(a: Place, b: Place, top: number): string {
+  const x = n1(a.x - a.r), y = n1(top);
+  return `M ${x} ${n1(a.y)} C ${n1(x - (x - b.x) * 0.3)} ${y} ${n1(b.x)} ${y} ${n1(b.x)} ${n1(b.y - b.r)}`;
 }
 /** A parked line leaves its desk to the right, into the gap before the next column, then drops to the shelf: it passes no desk. */
 export const parkPath = (a: Place, step: number): string => `M ${n1(a.x + a.r)} ${n1(a.y)} H ${n1(a.x + step * 0.42)} V ${SHELF_Y}`;
@@ -41,10 +44,12 @@ export function drawnLines(t: T, n: AdminNetworkDto): DrawnLine[] {
   const places = placesOf(net, BOX);
   const step = BOX.w / Math.max(1, net.columns.length);
   const most = Math.max(0, ...n.lines.map((l) => l.times));
+  // Above the highest desk, so every send-back clears all of them.
+  const top = Math.min(...[...places.values()].map((p) => p.y - p.r)) - 46;
   const name = (id: string) => deskRole(t, { role: DESKS.find((d) => d.id === id)!.role });
   return [...n.lines].sort((a, b) => b.times - a.times || a.key.localeCompare(b.key)).map((l) => {
     const a = places.get(l.from)!;
-    const d = l.kind === "parked" ? parkPath(a, step) : l.kind === "back" ? backPath(a, places.get(l.to)!) : pathOf(net, places, l, step);
+    const d = l.kind === "parked" ? parkPath(a, step) : l.kind === "back" ? backPath(a, places.get(l.to)!, top) : pathOf(net, places, l, step);
     return { ...l, d, width: widthOf(l.times, most), text: lineText(t, l, name), count: countText(t, l) };
   });
 }

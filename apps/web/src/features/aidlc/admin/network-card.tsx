@@ -137,7 +137,7 @@ export function NetworkCard({ st }: { st: InsightsState }) {
                   <div key={desk.id} data-desk={desk.id} className="pointer-events-none absolute grid -translate-x-1/2 justify-items-center gap-2 text-center"
                     style={{ left: pct(p.x, BOX.w), top: pct(p.y - discOf(desk), BOX.h) }}>
                     <Mark desk={desk} />
-                    <span className="max-w-32 text-body-sm font-semibold text-balance text-fg">{deskRole(t, desk)}</span>
+                    <span className="max-w-32 rounded-sm bg-card px-1 text-body-sm font-semibold text-balance text-fg">{deskRole(t, desk)}</span>
                   </div>
                 );
               })}
