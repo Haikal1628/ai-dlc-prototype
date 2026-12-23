@@ -1,0 +1,172 @@
+// New project (F-A5, PRD 0.74 "Project baru", design option C and its additions): POST /v1/aidlc/projects checks the
+// location first (400 under the field, 409 for a taken name, nothing made), then makes the space, the creator its Product
+// Owner and the project, live, with a setup job that makes its folder. Until that job is done no request starts; a failed
+// setup can be tried again or removed, and Remove deletes only what New order made.
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { and, eq } from "drizzle-orm";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { call } from "../../../../../test/helpers/app";
+import { db } from "../../../../kernel/db";
+import { activity } from "../../../audit";
+import { spaceMembers, spaces, withSpace } from "../../../spaces";
+import { setupProjectJob } from "../../new-project";
+import { reposRoot } from "../../service";
+import { aidlcProjects } from "../../schema";
+import { aidlcFixture } from "./fixture";
+
+let f: Awaited<ReturnType<typeof aidlcFixture>>;
+let base = "";
+const made: string[] = [];
+const unique = () => `np ${Math.random().toString(36).slice(2, 8)}`;
+const slugOf = (name: string) => name.replace(" ", "-");
+const git = (cwd: string, ...a: string[]) => {
+  const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd });
+  if (r.exitCode !== 0) throw new Error(r.stderr.toString());
+  return r.stdout.toString().trim();
+};
+const sourceRepo = (branch = "main") => {
+  const dir = path.join(base, `src-${Math.random().toString(36).slice(2, 7)}`);
+  mkdirSync(dir);
+  git(dir, "init", "-q", "-b", branch);
+  writeFileSync(path.join(dir, "index.html"), "<p>hi</p>");
+  git(dir, "add", "-A");
+  git(dir, "commit", "-q", "-m", "init");
+  return dir.replaceAll("\\", "/");
+};
+const create = async (token: string, name: string, location: string | null = null) => {
+  made.push(slugOf(name));
+  return call("POST", "/v1/aidlc/projects", { token, body: { name, location } });
+};
+const projectIn = async (spaceId: string) =>
+  (await withSpace({ spaceIds: [spaceId], userId: null }, (tx) => tx.select().from(aidlcProjects).where(eq(aidlcProjects.spaceId, spaceId))))[0];
+const spaceCalled = async (code: string) => (await db.select().from(spaces).where(eq(spaces.code, code)))[0];
+const job = (spaceId: string, projectId: string) => setupProjectJob(db, { spaceId, projectId, by: f.ids.ana });
+
+beforeEach(async () => {
+  f = await aidlcFixture();
+  base = realpathSync(mkdtempSync(path.join(tmpdir(), "aidlc-np-")));
+});
+afterEach(() => {
+  rmSync(base, { recursive: true, force: true });
+  for (const slug of made.splice(0)) rmSync(path.join(reposRoot()!, slug), { recursive: true, force: true });
+});
+
+describe("who may create a project", () => {
+  it("the app's Admin may; a Product Owner, a Member or no session may not, before anything is read or made", async () => {
+    expect((await call("POST", "/v1/aidlc/projects", { body: { name: unique(), location: null } })).status).toBe(401);
+    for (const who of ["owen", "rina", "mira"] as const) {
+      const name = unique();
+      expect((await create(f.token[who], name)).status).toBe(403);
+      expect(await spaceCalled(slugOf(name))).toBeUndefined();
+    }
+    expect((await create(f.token.ana, unique())).status).toBe(201);
+  });
+});
+
+describe("the quick check: a problem is shown under the field and nothing is made", () => {
+  it("a bad address, a missing folder or one without main is 400 with the reason", async () => {
+    for (const location of ["https://gitlab.com/a/b", path.join(base, "gone").replaceAll("\\", "/"), sourceRepo("dev")]) {
+      const name = unique();
+      const r = await create(f.token.ana, name, location);
+      expect(r.status).toBe(400);
+      expect(((await r.json()) as { error: { message: string } }).error.message.length).toBeGreaterThan(10);
+      expect(await spaceCalled(slugOf(name))).toBeUndefined();
+      expect(existsSync(path.join(reposRoot()!, slugOf(name)))).toBe(false);
+    }
+  });
+
+  it("a name whose folder or space code is taken is 409 duplicate", async () => {
+    const name = unique();
+    mkdirSync(path.join(reposRoot()!, slugOf(name)));
+    made.push(slugOf(name));
+    expect((await create(f.token.ana, name)).status).toBe(409);
+    // The fixture's space has the code aidlc-demo.
+    expect((await create(f.token.ana, "aidlc demo")).status).toBe(409);
+    expect((await db.select().from(spaces).where(eq(spaces.code, "aidlc-demo"))).length).toBe(1);
+  });
+});
+
+describe("Create", () => {
+  it("Start empty: the space, the creator as Product Owner, a live project waiting for its folder, then ready", async () => {
+    const name = unique();
+    const r = await create(f.token.ana, name);
+    expect(r.status).toBe(201);
+    const out = (await r.json()) as { spaceId: string; project: { id: string; live: boolean; setup: { state: string; error: string | null; source: string | null } } };
+    expect(out.project).toMatchObject({ live: true, setup: { state: "pending", error: null, source: "empty" } });
+    expect(await spaceCalled(slugOf(name))).toMatchObject({ id: out.spaceId, name });
+    expect((await db.select({ role: spaceMembers.role }).from(spaceMembers).where(and(eq(spaceMembers.spaceId, out.spaceId), eq(spaceMembers.userId, f.ids.ana)))).map((x) => x.role)).toEqual(["aidlc_owner"]);
+    const actions = (await db.select({ action: activity.action }).from(activity).where(eq(activity.actorId, f.ids.ana))).map((x) => x.action);
+    expect(actions).toEqual(expect.arrayContaining(["space.create", "space.member_set", "aidlc.project_create"]));
+
+    // No request starts while the folder is being made, with the reason in words.
+    const early = await call("POST", `/v1/spaces/${out.spaceId}/aidlc/runs`, { token: f.token.ana, body: { title: "Add a page", text: "A page that says hello to visitors." } });
+    expect(early.status).toBe(409);
+    expect(((await early.json()) as { error: { message: string } }).error.message).toContain("being set up");
+
+    await job(out.spaceId, out.project.id);
+    expect(await projectIn(out.spaceId)).toMatchObject({ setup: "ready", setupError: null });
+    expect(git(path.join(reposRoot()!, slugOf(name)), "log", "--format=%s", "main")).toBe("chore: New Order starter settings");
+    // A second run of the job (a retry after a crash) changes nothing.
+    await job(out.spaceId, out.project.id);
+    expect(git(path.join(reposRoot()!, slugOf(name)), "log", "--format=%s", "main")).toBe("chore: New Order starter settings");
+  });
+
+  it("a folder on this computer: copied, and last the source takes pushes to its main, in the activity log", async () => {
+    const src = sourceRepo();
+    const r = await create(f.token.ana, unique(), src);
+    expect(r.status).toBe(201);
+    const out = (await r.json()) as { spaceId: string; project: { id: string; setup: { source: string } } };
+    expect(out.project.setup.source).toBe("folder");
+    await job(out.spaceId, out.project.id);
+    expect(git(src, "config", "receive.denyCurrentBranch")).toBe("updateInstead");
+    expect((await db.select().from(activity).where(eq(activity.action, "aidlc.setup_push"))).length).toBe(1);
+    // Nothing is pushed at Create: the source keeps its one commit.
+    expect(git(src, "log", "--format=%s", "main")).toBe("init");
+  });
+});
+
+describe("a failed setup: Retry and Remove", () => {
+  const failed = async () => {
+    const src = sourceRepo();
+    const name = unique();
+    const out = (await (await create(f.token.ana, name, src)).json()) as { spaceId: string; project: { id: string } };
+    rmSync(src, { recursive: true, force: true });
+    await job(out.spaceId, out.project.id);
+    return { ...out, name, src };
+  };
+
+  it("says why in words; Retry is for a failed setup only; New request stays refused", async () => {
+    const x = await failed();
+    expect(await projectIn(x.spaceId)).toMatchObject({ setup: "failed", setupError: expect.stringContaining("Couldn't copy") });
+    const run = await call("POST", `/v1/spaces/${x.spaceId}/aidlc/runs`, { token: f.token.ana, body: { title: "Add a page", text: "A page that says hello to visitors." } });
+    expect(run.status).toBe(409);
+    expect((await call("POST", `/v1/spaces/${x.spaceId}/aidlc/project/setup/retry`, { token: f.token.rina })).status).toBe(403);
+    expect((await call("POST", `/v1/spaces/${x.spaceId}/aidlc/project/setup/retry`, { token: f.token.ana })).status).toBe(200);
+    expect(await projectIn(x.spaceId)).toMatchObject({ setup: "pending", setupError: null });
+    expect((await call("POST", `/v1/spaces/${x.spaceId}/aidlc/project/setup/retry`, { token: f.token.ana })).status).toBe(409);
+    expect((await db.select().from(activity).where(eq(activity.action, "aidlc.setup_retry"))).length).toBe(1);
+  });
+
+  it("Remove: only while failed; it deletes the space, the project, its members and only the folder New Order made", async () => {
+    const x = await failed();
+    // A folder at the project's place that New Order didn't make stays.
+    const slug = slugOf(x.name);
+    mkdirSync(path.join(reposRoot()!, slug));
+    writeFileSync(path.join(reposRoot()!, slug, "keep.txt"), "not ours");
+    expect((await call("DELETE", `/v1/spaces/${x.spaceId}/aidlc/project`, { token: f.token.rina })).status).toBe(403);
+    expect((await call("DELETE", `/v1/spaces/${x.spaceId}/aidlc/project`, { token: f.token.ana })).status).toBe(204);
+    expect(await spaceCalled(slug)).toBeUndefined();
+    expect((await db.select().from(spaceMembers).where(eq(spaceMembers.spaceId, x.spaceId))).length).toBe(0);
+    expect(existsSync(path.join(reposRoot()!, slug, "keep.txt"))).toBe(true);
+    expect((await db.select().from(activity).where(eq(activity.action, "aidlc.project_remove"))).length).toBe(1);
+  });
+
+  it("Remove is refused for a project that is set up", async () => {
+    const out = (await (await create(f.token.ana, unique())).json()) as { spaceId: string; project: { id: string } };
+    await job(out.spaceId, out.project.id);
+    expect((await call("DELETE", `/v1/spaces/${out.spaceId}/aidlc/project`, { token: f.token.ana })).status).toBe(409);
+    expect(await projectIn(out.spaceId)).toBeDefined();
+  });
+});

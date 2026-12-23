@@ -37,9 +37,18 @@ export const AidlcProjectDto = z.object({
   agentRoles: z.array(z.enum(PROJECT_AGENTS)),
   /** Of those, the ones an Admin turned off in every project (the org's ground rules, Q35): a new run calls them only once they are on again. */
   orgAgentsOff: z.array(z.enum(PROJECT_AGENTS)),
+  /** New project (F-A5): its folder is being made (`pending`), could not be made (`failed`, why in words) or is `ready`; where its code came from, null for a project made before. */
+  setup: z.object({ state: z.enum(["ready", "pending", "failed"]), error: z.string().nullable(), source: z.enum(["empty", "folder", "github"]).nullable() }),
   createdAt: z.string(),
 });
 export type AidlcProjectDto = z.infer<typeof AidlcProjectDto>;
+
+/** New project (F-A5, PRD 0.74): a name, and a folder on this computer or a GitHub address; null starts empty. */
+export const NewAidlcProjectBody = z.strictObject({ name, location: z.string().max(500).nullable() });
+export type NewAidlcProjectBody = z.infer<typeof NewAidlcProjectBody>;
+/** The space the project lives in (its page) and the project, its folder still being made. */
+export const AidlcNewProjectDto = z.object({ spaceId: z.uuid(), project: AidlcProjectDto });
+export type AidlcNewProjectDto = z.infer<typeof AidlcNewProjectDto>;
 
 /** No `slaHours`: the organisation's ground rules give it (Q12), else DEFAULT_SLA_HOURS. */
 export const CreateAidlcProjectBody = z.strictObject({ name, repoPath, slaHours: slaHours.optional() });

@@ -1,7 +1,8 @@
 import { Elysia } from "elysia";
-import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcActivityListQuery, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcActivityListQuery, NewAidlcProjectBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { AdminDecisionQuery, AdminDecisionsQuery, AdminAgentBody, AdminKillHistoryQuery, AdminNetworkQuery, AdminNetworkRunQuery, AdminPolicyBody, AdminResultsQuery, AdminSpendingQuery, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
 import { csvResponse } from "../../kernel/csv-response";
+import { newProject, removeProject, retrySetup } from "./new-project";
 import { body, idParam } from "../../kernel/parse";
 import { adminDecision, adminDecisionList, adminDecisionListCsv, adminDecisions } from "./admin-decisions";
 import { adminNetwork, adminNetworkRuns } from "./admin-network";
@@ -85,6 +86,26 @@ export const aidlcController = () =>
         const result = await createProject(c.ctx, b);
         c.set.status = 201;
         return result;
+      },
+      { guard: { space: "aidlc.manage" } },
+    )
+    // New project (F-A5): any live session; mayCreateProject decides who, before the location is read.
+    .post(
+      "/v1/aidlc/projects",
+      async (c) => {
+        const b = await body(c, NewAidlcProjectBody);
+        const result = await newProject(c.ctx, b);
+        c.set.status = 201;
+        return result;
+      },
+      { guard: null },
+    )
+    .post("/v1/spaces/:spaceId/aidlc/project/setup/retry", (c) => retrySetup(c.ctx), { guard: { space: "aidlc.manage" } })
+    .delete(
+      "/v1/spaces/:spaceId/aidlc/project",
+      async (c) => {
+        await removeProject(c.ctx);
+        c.set.status = 204;
       },
       { guard: { space: "aidlc.manage" } },
     )

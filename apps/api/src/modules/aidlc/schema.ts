@@ -57,9 +57,18 @@ export const aidlcProjects = pgTable(
     partsWriteError: text("parts_write_error"),
     partsWriteAt: time("parts_write_at"),
     partsCommit: text("parts_commit"),
+    /**
+     * New project (F-A5): `pending` while the setup job makes its folder, `failed` with `setupError` in words (Retry or
+     * Remove), `ready` once made and for every project made before; no request starts until it is ready.
+     */
+    setup: text("setup").notNull().default("ready"),
+    setupError: text("setup_error"),
+    /** Where its code came from (F-A5: empty, a folder on this computer or GitHub); null for a project made before. */
+    setupSource: jsonb("setup_source"),
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (t) => [
+    check("aidlc_projects_setup", sql`${t.setup} in ('ready', 'pending', 'failed')`),
     check("aidlc_projects_parts_write", sql`${t.partsWrite} in ('idle', 'pending', 'failed', 'written')`),
     check("aidlc_projects_parts_suggests", sql`${t.partsSuggests} between 0 and 5`),
     check("aidlc_projects_agent_roles", sql`${t.agentRoles} <@ array['Architect', 'Designer', 'Security']::text[]`),
