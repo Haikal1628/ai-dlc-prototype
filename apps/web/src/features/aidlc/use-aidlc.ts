@@ -6,7 +6,7 @@ import type { AidlcAwayBody, AidlcAwayDto, AidlcMemberPermissionsBody, AidlcMemb
 import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import type { Page } from "@starterkit/shared/contracts/common";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
-import { AIDLC_KEY, aidlcMemberPermissions, aidlcPartMatch, aidlcParts, aidlcAway, aidlcBoardColumn, aidlcEvents, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWaitingForMe, aidlcWorkingNow, spaceMemberFaces } from "@/lib/shared/queries";
+import { AIDLC_KEY, aidlcActivityKey, aidlcMemberPermissions, aidlcPartMatch, aidlcParts, aidlcAway, aidlcBoardColumn, aidlcEvents, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWaitingForMe, aidlcWorkingNow, spaceMemberFaces } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
 import { connectAidlcRuns } from "./live-runs";
 import { errorWords, runWords, type Words } from "./localize";
@@ -152,7 +152,8 @@ export function useAidlcLive(space: string) {
   const qc = useQueryClient();
   // Q5: while the stream is broken, when it tries again ("Live updates paused" with a countdown); null while live.
   const [retryAt, setRetryAt] = useState<number | null>(null);
-  useEffect(() => connectAidlcRuns(space, () => { void qc.invalidateQueries({ queryKey: AIDLC_KEY }); }, setRetryAt), [qc, space]);
+  useEffect(() => connectAidlcRuns(space, () => { void qc.invalidateQueries({ queryKey: AIDLC_KEY }); }, setRetryAt,
+    (id) => { void qc.invalidateQueries({ queryKey: aidlcActivityKey(space, id) }); }), [qc, space]);
   return retryAt;
 }
 

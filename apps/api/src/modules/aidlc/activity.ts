@@ -23,7 +23,7 @@ type Block = { actor: string; block: string };
  * the step's transaction; a batch that fails is logged and dropped, never failing the step (the run log stays whole).
  * An attempt is the blocks of one agent in a row within the step.
  */
-export function activitySink(at: { spaceId: string; runId: string }, on: typeof db = db, limits: ActivityLimits = ACTIVITY) {
+export function activitySink(at: { spaceId: string; runId: string }, on: Tx = db, limits: ActivityLimits = ACTIVITY) {
   let pending: Block[] = [], bytes = 0;
   let actor: string | null = null, inAttempt = 0, attemptFull = false;
   let next: number | null = null, runFull = false, closed = false;

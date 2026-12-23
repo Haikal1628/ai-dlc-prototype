@@ -369,6 +369,10 @@ export const ADMIN_KILL_HISTORY: TableDef<{ q: string }> = {
 export const aidlcAdminDecision = (id: string) => ({ key: [...AIDLC_KEY, "admin", "decision", id] as const, url: `/api/aidlc/admin/decisions/${encodeURIComponent(id)}` });
 export const aidlcRunPlace = (id: string) => ({ key: [...AIDLC_KEY, "place", id] as const, url: `/api/aidlc/runs/${encodeURIComponent(id)}` });
 export const aidlcRun = (space: string, id: string) => ({ key: [...AIDLC_KEY, "run", space, id] as const, url: `${aidlcRoot(space)}/runs/${encodeURIComponent(id)}` });
+/** A run's live activity (the Terminal): one key per run; each read asks for the blocks after the last one it kept. */
+export const aidlcActivityKey = (space: string, id: string) => [...AIDLC_KEY, "activity", space, id] as const;
+export const aidlcActivityUrl = (space: string, id: string, after: number, page = 1) =>
+  `${aidlcRoot(space)}/runs/${encodeURIComponent(id)}/activity?${new URLSearchParams({ after: String(after), page: String(page), pageSize: "100", sort: "seq" })}`;
 /** A run's events in log order, 100 a page (the API's largest page). */
 export const aidlcEvents = (space: string, id: string, page = 1) => ({
   key: [...AIDLC_KEY, "events", space, id, page] as const,

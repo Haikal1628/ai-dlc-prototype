@@ -22,7 +22,7 @@ import { trySessionLock } from "../../../../kernel/locks";
 import { notificationEvents, registerNotifications } from "../../../notifications";
 import { sweepNotices } from "../../notice-sweep";
 import { aidlcNotifications } from "../../notifications";
-import { aidlcParts, aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
+import { aidlcActivity, aidlcParts, aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
 import { advanceRun, deployHome, engineHome, liveAgentOptions, slaSweep, stuckSweep } from "../../worker";
 import { claudeAgents } from "@starterkit/engine/src/claude";
@@ -591,5 +591,54 @@ describe("the run's test server when the run leaves G2 outside the engine (revie
       expect(await gone(proc)).toBe(true);
       expect(readPreviewSlot(home, 1)).toBeNull();
     } finally { proc.kill(); }
+  });
+});
+
+// Live activity through the worker (design ruling, 23 Dec 2026): every block the agents report is censored by the engine
+// before it is stored, and a step that fails still stores what it reported.
+describe("live activity", () => {
+  type Fn = (i: { onActivity?: (line: string) => void }, ...rest: unknown[]) => Promise<unknown>;
+  /** The stub agents, each first reporting `blocks` as activity; `fail` makes every call throw after reporting. */
+  const reporting = (blocks: string[], fail = false) => () => {
+    const s = stubAgents();
+    return Object.fromEntries(Object.entries(s).map(([k, v]) => [k, typeof v !== "function" ? v : async (i: Parameters<Fn>[0], ...rest: unknown[]) => {
+      for (const b of blocks) i?.onActivity?.(b);
+      if (fail) throw new Error("agent failed");
+      return (v as Fn).call(s, i, ...rest);
+    }])) as ReturnType<typeof stubAgents>;
+  };
+  const stored = async (id: string) => (await db.select({ seq: aidlcActivity.seq, block: aidlcActivity.block }).from(aidlcActivity).where(eq(aidlcActivity.runId, id))).sort((a, b) => a.seq - b.seq).map((x) => x.block);
+  const TOKEN = `ghp_${"A1b2C3d4".repeat(5)}`;
+
+  it("a token, a secret= value and an .env file's content never reach the store; the blocks' headers do", async () => {
+    const id = await submit();
+    await drain(id, reporting([
+      "Reading .env\nDATABASE_URL=postgres://app:hunter2pass@db/x\nAPI_KEY=abcd1234efgh",
+      `Running git push\nexport GITHUB_TOKEN=${TOKEN}`,
+      "Saying\nThe value is secret=opensesame99 for now.",
+    ]));
+    const text = (await stored(id)).join("\n");
+    expect(text).toContain("Reading .env");
+    expect(text).toContain("Running git push");
+    for (const leaked of ["hunter2pass", "abcd1234efgh", TOKEN, "opensesame99"]) expect(text).not.toContain(leaked);
+  });
+
+  // Known gap, told to design 23 Dec 2026: redaction reads one block at a time, so a token split over two blocks passes
+  // (the first half is shorter than the ghp_ pattern, the second has no prefix at all). Kept as todo until design rules.
+  it.todo("a secret split over two blocks: neither half alone is shown in full", async () => {
+    const id = await submit();
+    await drain(id, reporting([`Saying\nThe key starts ${TOKEN.slice(0, 14)}`, `Saying\nand ends ${TOKEN.slice(14)}`]));
+    const text = (await stored(id)).join("\n");
+    expect(text).not.toContain(TOKEN.slice(0, 14));
+    expect(text).not.toContain(TOKEN.slice(14));
+  });
+
+  it("a step whose agent fails still stores the blocks it reported", async () => {
+    const id = await submit();
+    for (let i = 0; i < 10; i++) {
+      const out = await advanceRun(db, job(id), { agents: reporting(["Reading src/greeting.ts"], true) }).catch(() => ({ more: false }));
+      if ((await stored(id)).length || !out.more) break;
+    }
+    expect(await stored(id)).toContain("Reading src/greeting.ts");
   });
 });

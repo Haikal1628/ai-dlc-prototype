@@ -28,6 +28,7 @@ import { areasFor, orgPoliciesOf, policyFor } from "./org-policy";
 import { conditionalAgents } from "./rules";
 import { APP_ROOT, orgKilled, reposRoot, setSlot, slotRuns, slotsOf, wakeWaiting } from "./service";
 import { PgRunStore } from "./store";
+import { activitySink } from "./activity";
 import { partsHandlers } from "./parts";
 
 /**
@@ -378,6 +379,9 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const ruledBy = (run.record as { run?: { policyVersion?: string } }).run?.policyVersion;
   const org = (await on.transaction((tx) => orgPoliciesOf(tx, [ruledBy])))(ruledBy);
   const areas = areasFor(project.highRiskPaths, org, (await readProject(repo.path)).highRiskPaths);
+  // Closed when the step ends, also when it throws, so its last blocks are written; a worker that shuts down waits for
+  // its active jobs, so this runs then too.
+  const sink = activitySink({ spaceId, runId }, on);
   const engine = new Engine({
     // Each run in its own working folder (PRD 1.08, pesanan B3): runs of different parts step at the same time.
     dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? noAgents)(),
@@ -385,8 +389,11 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     roles: conditionalAgents(project),
     store, policy: policyFor(project, org), gateSlaMs: project.slaHours * 3_600_000, now,
     highRiskPaths: areas,
+    // Live activity (PRD 12.11): each block, censored by the engine, goes to the Terminal's store. The plan check never
+    // reports activity (design ruling, 23 Dec 2026).
+    onActivity: (_n, actor, line) => sink.push(actor, line),
   });
-  const out = await engine.step(run.number);
+  const out = await engine.step(run.number).finally(() => sink.close());
   if (isEnded(out.run)) rmSync(home, { recursive: true, force: true });
   // One test server per project (kontrak G3 section 7): a run that let it go wakes the runs queued for it, also one that
   // parked while starting it. A queued run that is still queued holds nothing new, so it wakes no one.

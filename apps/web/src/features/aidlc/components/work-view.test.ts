@@ -225,3 +225,27 @@ describe("See the work: the Software Engineer view", () => {
     expect(q).toContain("Locked test");
   });
 });
+
+describe("live activity in the Terminal (design ruling, 23 Dec 2026)", () => {
+  const activity = [
+    { seq: 1, head: "Reading src/a.js", lines: [] },
+    { seq: 2, head: "Writing src/b.js (1 line)", lines: ["+ <script>alert(1)</script>", "<img src=x onerror=alert(2)>"] },
+  ];
+  it("shows what the agent does, block by block, as text only: markup in a block is never markup on the page", () => {
+    seq = 0;
+    const out = html(h(WorkBody, { actor: "Builder", events: [], steps, limits, live: true, now: T, summary: false, onSummary: () => {}, rail, activity }));
+    expect(out).toContain('data-slot="live-row"');
+    expect(out).toContain("Reading src/a.js");
+    expect(out).toContain("+ &lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(out).not.toContain("<script>");
+    expect(out).not.toMatch(/<img[^>]*onerror/);
+    expect(out).not.toContain("Commands show here once");
+  });
+  it("without blocks (a week old, or recorded) the Terminal shows the run log's commands as before, never an empty box", () => {
+    seq = 0;
+    const events = [ev({ actor: "Builder", kind: "command", command: "bun test", exit: 0, text: "3 pass" })];
+    const out = html(h(WorkBody, { actor: "Builder", events, steps, limits, live: false, now: T, summary: false, onSummary: () => {}, rail, activity: [] }));
+    expect(out).not.toContain('data-slot="live-row"');
+    expect(out).toContain("bun test");
+  });
+});

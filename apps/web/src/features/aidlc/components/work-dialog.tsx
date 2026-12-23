@@ -20,6 +20,8 @@ import { HandoffCard, WorkingNowStrip } from "./working-now";
 import { WorkBody } from "./work-view";
 import { roleRail } from "../role-rail";
 import { workTasks } from "../work-model";
+import { termBlocks } from "../live-activity";
+import { useLiveActivity } from "../use-live-activity";
 
 /**
  * See the work as a full-screen sheet (PRD 12.11), loaded on demand (next/dynamic, ssr: false) so no route's first load
@@ -46,6 +48,9 @@ export default function WorkDialog({ space, id, run, policy, recorded = false, a
   const live = actor === "CI" ? run.stage === "ci" : run.turn === actor || (actor === "Builder" && run.stage === "building");
   const loading = useDelayedFlag(!q.items && !q.error);
   const working = useAidlcWorkingNow();
+  // Live activity (design ruling, 23 Dec 2026): the watched agent's blocks; CI keeps its own terminal.
+  const liveBlocks = useLiveActivity(space, id, actor !== "CI");
+  const activity = useMemo(() => termBlocks(liveBlocks.blocks, actor), [liveBlocks.blocks, actor]);
   const items = useMemo(() => workingNow(working.data?.items ?? []), [working.data]);
   // The role rail (PRD 0.66, 0.69): every role's state from the run, the one at work with its task count.
   const rail = useMemo(() => { const tk = workTasks(events); return !placeKnown(run, recorded) ? [] : roleRail(stood(run, recorded), tk ? { done: tk.done, total: tk.items.length } : null); }, [run, recorded, events]);
@@ -82,7 +87,7 @@ export default function WorkDialog({ space, id, run, policy, recorded = false, a
               <div className="grid grid-cols-[16rem_minmax(0,1fr)] gap-4"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>
             </div>
           ))
-            : <div className={cn("grid min-h-0 transition-opacity duration-(--dur-fast)", ho && "opacity-55")}><WorkBody actor={actor} events={events} steps={plainSteps(stood(run, recorded))} rail={rail} gate={gate} limits={limits(run, policy)} live={live} now={now} summary={summary} onSummary={onSummary}
+            : <div className={cn("grid min-h-0 transition-opacity duration-(--dur-fast)", ho && "opacity-55")}><WorkBody actor={actor} events={events} steps={plainSteps(stood(run, recorded))} rail={rail} gate={gate} limits={limits(run, policy)} live={live} now={now} summary={summary} onSummary={onSummary} activity={activity}
               reading={{ title: run.title, requester, question: run.question, waitingFor }} /></div>}
         {ho && (
           // The card sits over the work it ends, which dims behind it (mockup see-the-work).
