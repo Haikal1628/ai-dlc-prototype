@@ -23,6 +23,7 @@ import { StaleNotice } from "../components/stale-notice";
 import { dialogWords } from "../dialog-words";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
+import { CreatorCell } from "./creator-cell";
 import { fromUserRow, narrowed, peopleTable, type PersonRow, PROJECTS_SHOWN, projectLines } from "./people-model";
 import { PeopleTabs } from "./people-tabs";
 
@@ -56,8 +57,11 @@ function ProjectsCell({ t, p, open, onMore }: { t: T; p: PersonRow; open: boolea
   );
 }
 
-/** Person, Admin, Projects and role (an app Admin's list only), Status as coloured words, Last sign-in. */
-function peopleColumns(t: T, withProjects: boolean, isOpen: (id: string) => boolean, open: (id: string) => void): Column<PersonRow>[] {
+/**
+ * Person, Admin, Projects and role (an app Admin's list only), Status as coloured words, Last sign-in, and last Can create
+ * projects (an app Admin's list only, mockup new-project frame 3).
+ */
+function peopleColumns(t: T, withProjects: boolean, isOpen: (id: string) => boolean, open: (id: string) => void, def: { key: string; path: string }): Column<PersonRow>[] {
   return [
     { key: "name", header: t("admin.people.col.person"), sortable: true, mobile: "title", className: "min-w-48", cell: (p) => (
       <span className="flex min-w-0 max-w-72 items-center gap-2.5">
@@ -79,6 +83,7 @@ function peopleColumns(t: T, withProjects: boolean, isOpen: (id: string) => bool
     { key: "lastLoginAt", header: t("admin.people.col.lastSignIn"), sortable: true, mobile: "meta", cell: (p) => (
       <span className="whitespace-nowrap text-body-sm text-fg-2">{p.lastLoginAt ? t.dateTime(Date.parse(p.lastLoginAt)) : t("admin.people.never")}</span>
     ) },
+    ...(withProjects ? [{ key: "creator", header: t("admin.creator.title"), mobile: "meta", cell: (p: PersonRow) => <CreatorCell p={p} def={def} /> } satisfies Column<PersonRow>] : []),
   ];
 }
 
@@ -115,7 +120,7 @@ function PeoplePanel({ list, rows, withProjects, filtered, summary, def }: {
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const [confirm, setConfirm] = useState<PersonRow | null>(null);
   const { changing, setStatus } = useAccountStatus(def);
-  const columns = useMemo(() => peopleColumns(t, withProjects, (id) => opened.has(id), (id) => setOpened((s) => new Set(s).add(id))), [t, withProjects, opened]);
+  const columns = useMemo(() => peopleColumns(t, withProjects, (id) => opened.has(id), (id) => setOpened((s) => new Set(s).add(id)), def), [t, withProjects, opened, def]);
   const rowActions = (p: PersonRow) => {
     const busy = changing === p.id, self = p.id === me.id;
     return <ActionMenu label={t("admin.people.actions", { name: p.name })} actions={[
@@ -136,6 +141,7 @@ function PeoplePanel({ list, rows, withProjects, filtered, summary, def }: {
           empty={filtered
             ? { icon: UsersIcon, title: t("admin.people.noMatch"), description: t("admin.people.noMatchText") }
             : { icon: UsersIcon, title: t("admin.people.none"), description: t("admin.people.noneText") }} />
+        {withProjects && <p className="m-0 border-t border-line px-4 py-3 text-caption text-fg-3 md:px-6">{t("admin.creator.note")}</p>}
       </Panel>
       {confirm && (
         <LazyConfirmActionDialog {...dialogWords(t)} open onOpenChange={(o) => { if (!o) setConfirm(null); }} auditFields={false} reasons={[]} destructive

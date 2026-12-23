@@ -64,6 +64,7 @@ describe("tips the first time", () => {
 
 describe("empty Needs action, per role", () => {
   it("says the next step for each role the person holds, in PRD order (Q17: Owner, Member, Admin); no role reads as following", () => {
+    expect(emptyNeedsAction(en, [], false)).toEqual([expect.stringMatching(/not in a project yet/)]);
     expect(emptyNeedsAction(en, ["Owner"])).toEqual([expect.stringMatching(/plan to approve/)]);
     expect(emptyNeedsAction(en, ["Member"])).toEqual([expect.stringMatching(/Send a request/)]);
     expect(emptyNeedsAction(en, ["Admin"])).toEqual([expect.stringMatching(/nobody took in time/)]);

@@ -7,7 +7,7 @@ import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import { spaceMembers, spaces } from "../../../spaces";
 import { users } from "../../../users";
-import { aidlcProjects } from "../../schema";
+import { aidlcProjectCreators, aidlcProjects } from "../../schema";
 import { aidlcFixture } from "./fixture";
 
 const URL = "/v1/aidlc/admin/people";
@@ -63,7 +63,16 @@ describe("the rows", () => {
     expect(person(page, "Rina")?.projects).toEqual([{ id: shop, name: "Shop admin", role: "member" }, { id: tasks, name: "Tasks app", role: "member" }]);
     expect(person(page, "Ana")).toMatchObject({ adminRole: "Admin", projects: [] });
     expect(person(page, "Mira")?.projects).toEqual([]);
-    expect(Object.keys(person(page, "Owen")!).sort()).toEqual(["adminRole", "email", "id", "isActive", "lastLoginAt", "name", "projects"]);
+    expect(Object.keys(person(page, "Owen")!).sort()).toEqual(["adminRole", "creator", "email", "id", "isActive", "lastLoginAt", "name", "projects"]);
+  });
+
+  it("says who was let create projects", async () => {
+    await db.delete(aidlcProjectCreators);
+    await db.insert(aidlcProjectCreators).values({ userId: f.ids.rina, grantedBy: f.ids.ana });
+    const page = await people("?pageSize=100");
+    expect(person(page, "Rina")?.creator).toBe(true);
+    expect(person(page, "Owen")?.creator).toBe(false);
+    await db.delete(aidlcProjectCreators);
   });
 
   it("leaves out the projects of an archived space", async () => {
@@ -90,5 +99,20 @@ describe("the rows", () => {
     expect((await people("?q=obi%40example")).items.map((x) => x.name)).toEqual(["Obi"]);
     const two = await people("?pageSize=15&page=1");
     expect(two.total).toBeGreaterThan(8);
+  });
+});
+
+describe("one person (GET /v1/aidlc/admin/people/:id)", () => {
+  const one = (id: string, token?: string) => call("GET", `${URL}/${id}`, token === undefined ? {} : { token });
+  it("is the same row as the list's", async () => {
+    const res = await one(f.ids.owen, f.token.ana);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(person(await people("?pageSize=100"), "Owen")!);
+  });
+  it("signed out 401, anyone but an app Admin 403, an unknown or non-UUID id 404", async () => {
+    expect((await one(f.ids.owen)).status).toBe(401);
+    for (const who of ["owen", "rina", "mira"] as const) expect((await one(f.ids.owen, f.token[who])).status, who).toBe(403);
+    expect((await one(Bun.randomUUIDv7(), f.token.ana)).status).toBe(404);
+    expect((await one("nope", f.token.ana)).status).toBe(404);
   });
 });

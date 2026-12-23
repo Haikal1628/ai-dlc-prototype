@@ -260,6 +260,13 @@ export type AdminAgentsDto = z.infer<typeof AdminAgentsDto>;
 export const AdminAgentBody = z.strictObject({ baseVersion: z.int().min(1).nullable(), agent: z.enum(TRIAL_AGENTS), on: z.boolean() });
 export type AdminAgentBody = z.infer<typeof AdminAgentBody>;
 
+/** "Can create projects" (PRD 0.74): turn it on or off for one person. */
+export const AdminCreatorBody = z.strictObject({ on: z.boolean() });
+export type AdminCreatorBody = z.infer<typeof AdminCreatorBody>;
+/** Whether the person may create projects; `appAdmin`: always, as an app Admin (no switch). */
+export const AdminCreatorDto = z.object({ userId: z.uuid(), appAdmin: z.boolean(), on: z.boolean() });
+export type AdminCreatorDto = z.infer<typeof AdminCreatorDto>;
+
 /**
  * People and access, Users (F-B3, PRD "Area admin"): everyone who can sign in, whether they are an app Admin, and their
  * role in each AI-DLC project of a space that is not archived, every project listed (never cut).
@@ -280,6 +287,8 @@ export const AdminPersonDto = z.object({
   /** Every AI-DLC project they are in, by name; Product Owner over Member when they hold both. */
   projects: z.array(z.object({ id: z.uuid(), name: z.string(), role: z.enum(["owner", "member"]) })),
   isActive: z.boolean(), lastLoginAt: z.string().nullable(),
+  /** Let create projects by an app Admin (PRD 0.74); an app Admin always may, whatever this says. */
+  creator: z.boolean(),
 });
 export type AdminPersonDto = z.infer<typeof AdminPersonDto>;
 export const AdminPeoplePage = z.object({
