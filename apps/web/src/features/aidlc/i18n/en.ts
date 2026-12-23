@@ -1718,6 +1718,8 @@ export const en = {
   "files.group.plan": "The plan",
   "files.group.proof": "The proof",
   "files.request": "What {name} asked for",
+  "files.attached": "Attached files",
+  "files.attachedDownload": "Download",
   "files.goal": "Goal and done-when",
   "files.spec": "How it will be built",
   "files.plan": "Steps the AI followed",

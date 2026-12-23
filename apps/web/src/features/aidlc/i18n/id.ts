@@ -2407,6 +2407,8 @@ export const id: Record<keyof typeof en, string> = {
   "files.group.plan": "Rencana",
   "files.group.proof": "Bukti",
   "files.request": "Yang diminta {name}",
+  "files.attached": "Berkas terlampir",
+  "files.attachedDownload": "Unduh",
   "files.goal": "Tujuan dan tanda selesai",
   "files.spec": "Cara membangunnya",
   "files.plan": "Langkah yang diikuti AI",
