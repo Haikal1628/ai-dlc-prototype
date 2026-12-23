@@ -82,3 +82,21 @@ describe("starterConfig", () => {
     expect(starterConfig({ testScript: false, entries: [] }).builderPaths).toEqual(["src/", "test/", "index.html", "package.json", "README.md"]);
   });
 });
+
+describe("location problems: one text each, read back to its key so the screen can say it in the page's language", () => {
+  it("every problem fills its values and reads back to the same key and values", async () => {
+    const { LOCATION_PROBLEM, problemText, problemOf } = await import("./new-project");
+    const vars = { app: "App", owner: "acme", root: "D:/projects" };
+    for (const key of Object.keys(LOCATION_PROBLEM) as (keyof typeof LOCATION_PROBLEM)[]) {
+      const text = problemText(key, vars);
+      expect(text).not.toContain("{");
+      expect(problemOf(text)?.key).toBe(key);
+    }
+    expect(problemOf(problemText("rootMissing", vars))).toEqual({ key: "rootMissing", vars: { root: "D:/projects" } });
+    expect(problemOf("Something the server said")).toBeNull();
+  });
+
+  it("readLocation answers with these texts", () => {
+    expect(readLocation("work/app")).toEqual({ problem: "Enter the folder's full path, like D:/work/my-app." });
+  });
+});

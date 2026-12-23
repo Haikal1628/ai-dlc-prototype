@@ -137,7 +137,7 @@ function ProjectRow({ t, p }: { t: T; p: Row }) {
         </span>
       </TableCell>
       <TableCell className={`text-body-sm ${ink}`}>{yourRoles(t, p.roles)}</TableCell>
-      <TableCell className="text-body-sm text-fg-2"><AgentCounts running={p.running} waiting={p.waiting} /></TableCell>
+      <TableCell className="text-body-sm text-fg-2">{p.setup !== "ready" ? t(`projects.setup.${p.setup}`) : <AgentCounts running={p.running} waiting={p.waiting} />}</TableCell>
       <TableCell className="min-w-48 text-body-sm text-fg-2">{lastFinishedWords(t, p.lastFinished)}</TableCell>
       <TableCell>
         {p.members.total ? (
