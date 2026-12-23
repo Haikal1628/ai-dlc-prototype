@@ -1,5 +1,9 @@
 import type { FilterField } from "@starterkit/ui/ds";
 import type { ActivityFilters } from "@/lib/shared/queries";
+import { englishOf, type Say } from "@/lib/shared/words/fill";
+import { AUDIT_WORDS } from "@/lib/shared/words/audit-words";
+
+const ENGLISH: Say<keyof typeof AUDIT_WORDS> = englishOf(AUDIT_WORDS);
 
 const identity = (value: string) => value !== value.trim() || /[\u0000-\u001f\u007f]/.test(value) || value.includes(" · ") ? JSON.stringify(value) : value;
 export function exactFilterSummary(search: Pick<URLSearchParams, "has" | "get">): Record<string, string> {
@@ -8,11 +12,11 @@ export function exactFilterSummary(search: Pick<URLSearchParams, "has" | "get">)
     exactTarget: search.has("targetType") || search.has("targetId") ? JSON.stringify([search.get("targetType"), search.get("targetId")]) : "",
   };
 }
-export const EXACT_FILTER_FIELDS: readonly FilterField[] = [
-  { key: "exactActor", label: "Actor ID", format: value => { const [id] = JSON.parse(value) as [string]; return id === "" ? "Empty value" : identity(id); } },
-  { key: "exactTarget", label: "Target", format: value => {
+export const exactFilterFields = (say: Say<keyof typeof AUDIT_WORDS> = ENGLISH): readonly FilterField[] => [
+  { key: "exactActor", label: say("audit.actorId"), format: value => { const [id] = JSON.parse(value) as [string]; return id === "" ? say("audit.emptyValue") : identity(id); } },
+  { key: "exactTarget", label: say("audit.target"), format: value => {
     const [type, id] = JSON.parse(value) as [string | null, string | null];
-    return `${type === null ? "Missing type" : type === "" ? "Empty type" : identity(type)} · ${id === null ? "Missing ID" : id === "" ? "Empty ID" : identity(id)}`;
+    return `${type === null ? say("audit.missingType") : type === "" ? say("audit.emptyType") : identity(type)} · ${id === null ? say("audit.missingId") : id === "" ? say("audit.emptyId") : identity(id)}`;
   } },
 ];
 /** These virtual fields are chip-only: only a deliberate clear produces real URL keys. Context actions set identities directly. */

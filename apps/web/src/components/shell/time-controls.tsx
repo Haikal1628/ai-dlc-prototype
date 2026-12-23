@@ -4,6 +4,9 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { notifyManager, useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { DateRangeControl, RefreshControl } from "@starterkit/ui/ds";
+import { timeWordsOf, useKitT } from "@starterkit/ui/ds/kit-words";
+import { useScreenT } from "../screen-words";
+import { TIME_WORDS } from "@/lib/shared/words/shell-words";
 import { moveTimeRange } from "@starterkit/ui/lib/time-range";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -14,7 +17,8 @@ import { patchTimeSearch, refreshInterval, refreshScope, timeRange, timeWindowDa
 export function TimeControls({ placement = "header" }: { placement?: "header" | "list" }) {
   const path = usePathname(), sp = useSearchParams(), client = useQueryClient();
   const scope = refreshScope(path), days = timeWindowDays(path), scoped = days !== null;
-  const range = timeRange(sp, days ?? 7);
+  const k = useKitT(), t = useScreenT(TIME_WORDS);
+  const range = timeRange(sp, days ?? 7, undefined, timeWordsOf(k));
   const interval = refreshInterval(sp.get("refresh"));
   // a page reads one module or several: every query whose key starts with one of them
   const ofScope = (q: { queryKey: readonly unknown[] }) => !!scope?.includes(q.queryKey[0] as string);
@@ -29,7 +33,7 @@ export function TimeControls({ placement = "header" }: { placement?: "header" | 
     sync(); document.addEventListener("visibilitychange", sync); window.addEventListener("online", sync); window.addEventListener("offline", sync);
     return () => { document.removeEventListener("visibilitychange", sync); window.removeEventListener("online", sync); window.removeEventListener("offline", sync); };
   }, []);
-  const paused = !scope ? "Refresh is paused on forms and pages without live data." : !active ? "Refresh is available once the page data is ready." : offline ? "Refresh is paused while offline." : hidden ? "Refresh is paused while this tab is hidden." : undefined;
+  const paused = !scope ? t("time.pausedForm") : !active ? t("time.notReady") : offline ? t("time.pausedOffline") : hidden ? t("time.pausedHidden") : undefined;
   useEffect(() => {
     if (placement === "list" || !scope || !interval || paused) return;
     const timer = window.setInterval(() => {
@@ -44,18 +48,18 @@ export function TimeControls({ placement = "header" }: { placement?: "header" | 
   }
   async function refresh() {
     if (!scope || fetching || paused) return;
-    try { await client.refetchQueries({ predicate: ofScope, type: "active" }, { throwOnError: true }); toast("Data refreshed."); }
-    catch { toast.error("Couldn't refresh data.", { description: "Your previous data is kept. Try again." }); }
+    try { await client.refetchQueries({ predicate: ofScope, type: "active" }, { throwOnError: true }); toast(t("time.refreshed")); }
+    catch { toast.error(t("time.refreshFailed"), { description: t("time.refreshFailedText") }); }
   }
   function apply(value: { start: string; end: string }) { update({ ...value, range: "", from: "", to: "" }); }
   function move(direction: -1 | 1) { const next = moveTimeRange(range.selection, direction, Date.now()); if (next) apply(next); }
   const refreshProps = { interval, onInterval: (value: number) => update({ refresh: value ? String(value) : "" }, true), onRefresh: () => void refresh(), busy: fetching, paused };
   if (!scope || (placement === "list" && (path === "/" || path === "/me/sessions"))) return null;
-  return <div className={placement === "list" ? "flex min-w-0 items-center gap-2 md:hidden [&_[data-slot=refresh-control]>button]:w-11" : "flex h-8 w-full min-w-0 items-center justify-end gap-2"} aria-label="Page time controls">
+  return <div className={placement === "list" ? "flex min-w-0 items-center gap-2 md:hidden [&_[data-slot=refresh-control]>button]:w-11" : "flex h-8 w-full min-w-0 items-center justify-end gap-2"} aria-label={t("time.controls")}>
     {scoped && <>
-      <Button variant="secondary" size="icon" aria-label="Previous time range" className="max-md:hidden" onClick={() => move(-1)}><Icon icon={ChevronLeftIcon} /></Button>
+      <Button variant="secondary" size="icon" aria-label={t("time.previous")} className="max-md:hidden" onClick={() => move(-1)}><Icon icon={ChevronLeftIcon} /></Button>
       <DateRangeControl label={range.label} value={range.selection} onChange={apply} refresh={refreshProps} />
-      <Button variant="secondary" size="icon" aria-label="Next time range" className="max-md:hidden" onClick={() => move(1)}><Icon icon={ChevronRightIcon} /></Button>
+      <Button variant="secondary" size="icon" aria-label={t("time.next")} className="max-md:hidden" onClick={() => move(1)}><Icon icon={ChevronRightIcon} /></Button>
     </>}
     {!scoped && <RefreshControl {...refreshProps} />}
   </div>;

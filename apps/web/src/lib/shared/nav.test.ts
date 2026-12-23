@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionsFor, activeChild, crumbs, sidebarSections, wordedCrumbs, wordedScope, wordedSections, isActive, isShowcasePath, isStarterPath, isSubPage, listedChildren, NAV, navFor, onItem, pagePerm, sidebarCurrent, spaceEntry, type NavItem } from "./nav";
+import { actionsFor, activeChild, crumbs, inProductLanguage, sidebarSections, wordedCrumbs, wordedScope, wordedSections, isActive, isShowcasePath, isStarterPath, isSubPage, listedChildren, NAV, navFor, onItem, pagePerm, sidebarCurrent, spaceEntry, type NavItem } from "./nav";
 import { DEFAULT_PREFS, viewHref } from "./prefs";
 import { PERMISSIONS } from "@starterkit/shared/permissions";
 import { APP_ADMIN_PAGE, type NavPerm } from "./nav";
@@ -405,34 +405,42 @@ describe("the AI-DLC language on /aidlc pages (design, after id mapping)", () =>
   const ALL = new Set(PERMISSIONS);
   const ID = { Work: "Kerja", Home: "Beranda", Decisions: "Keputusan", Requests: "Request", Projects: "Project", Help: "Bantuan", Audit: "Audit", "People and access": "Orang dan akses" };
   const work = (path: string, words: Record<string, string> | null) =>
-    wordedSections(sidebarSections(navFor(ALL, false, false, false, false, false), false), words, path).find((s) => s.id === "aidlc")!;
+    wordedSections(sidebarSections(navFor(ALL, false, false, false, false, false), false), words, path, false).find((s) => s.id === "aidlc")!;
   it("on an /aidlc page the WORK group and its items read in the viewer's AI-DLC language", () => {
     const s = work("/aidlc/projects/x", ID);
     expect([s.label, ...s.items.map((n) => n.label)]).toEqual(["Kerja", "Beranda", "Keputusan", "Request", "Project", "Bantuan"]);
-    expect(wordedCrumbs(crumbs("/aidlc/decisions", ALL, false, false), ID, "/aidlc/decisions").map((c) => c.label)).toEqual(["Keputusan"]);
+    expect(wordedCrumbs(crumbs("/aidlc/decisions", ALL, false, false), ID, "/aidlc/decisions", false).map((c) => c.label)).toEqual(["Keputusan"]);
   });
   it("People and access (/users itself, F-B3) reads in it too, and its Roles tab's crumbs", () => {
     expect(work("/users", ID).label).toBe("Kerja");
     const words = { ...ID, Roles: "Peran" };
     const admin = new Set<NavPerm>([...PERMISSIONS, APP_ADMIN_PAGE]);
-    expect(wordedCrumbs(crumbs("/aidlc/admin/roles", admin, false, false), words, "/aidlc/admin/roles").map((c) => c.label)).toEqual(["Orang dan akses", "Peran"]);
+    expect(wordedCrumbs(crumbs("/aidlc/admin/roles", admin, false, false), words, "/aidlc/admin/roles", false).map((c) => c.label)).toEqual(["Orang dan akses", "Peran"]);
   });
   it("the Admin group reads in it too", () => {
-    const admin = wordedSections(sidebarSections(navFor(ALL, false, false, false, false, false), false), ID, "/aidlc").find((s) => s.id === "access")!;
+    const admin = wordedSections(sidebarSections(navFor(ALL, false, false, false, false, false), false), ID, "/aidlc", false).find((s) => s.id === "access")!;
     expect(admin.items.map((n) => n.label)).toEqual(["Audit", "Orang dan akses"]);
   });
   it("elsewhere, or with no words (English), nothing changes; only nav labels are worded, never a page's own name", () => {
-    expect(work("/users/x", ID).label).toBe("Work");
+    expect(work("/settings", ID).label).toBe("Work");
+    expect(work("/users/x", ID).label).toBe("Kerja");
     expect(work("/aidlc", null).items[0]!.label).toBe("Home");
-    expect(wordedCrumbs([{ label: "Home", href: "/somewhere-else" }], ID, "/aidlc")).toEqual([{ label: "Home", href: "/somewhere-else" }]);
-    expect(wordedSections([], ID, "/aidlc")).toEqual([]);
+    expect(wordedCrumbs([{ label: "Home", href: "/somewhere-else" }], ID, "/aidlc", false)).toEqual([{ label: "Home", href: "/somewhere-else" }]);
+    expect(wordedSections([], ID, "/aidlc", false)).toEqual([]);
   });
-  it("a page header's scope reads in the AI-DLC language on /aidlc pages only; elsewhere it stays English", () => {
+  it("which pages are in the viewer's language: /aidlc always; /users and /audit and below in this product only (decision 6)", () => {
+    expect(["/aidlc", "/aidlc/x", "/users", "/users/x/edit", "/audit/activity", "/audit/auth"].map((p) => inProductLanguage(p, false))).toEqual([true, true, true, true, true, true]);
+    expect(["/aidlc", "/users", "/users/x", "/audit/activity"].map((p) => inProductLanguage(p, true))).toEqual([true, false, false, false]);
+    expect(["/me/security", "/login", "/settings", "/usersx", "/auditing"].map((p) => inProductLanguage(p, false))).toEqual([false, false, false, false, false]);
+  });
+  it("a page header's scope reads in the AI-DLC language on those pages only; elsewhere it stays English", () => {
     const words = { ...ID, "Organization-wide": "Seluruh organisasi" };
-    expect(wordedScope("Organization-wide", words, "/aidlc/admin/policy")).toBe("Seluruh organisasi");
-    expect(wordedScope("Organization-wide", words, "/users")).toBe("Seluruh organisasi");
-    expect(wordedScope("Organization-wide", words, "/users/x")).toBe("Organization-wide");
-    expect(wordedScope("Organization-wide", null, "/aidlc/admin/policy")).toBe("Organization-wide");
-    expect(wordedScope(null, words, "/aidlc")).toBeNull();
+    expect(wordedScope("Organization-wide", words, "/aidlc/admin/policy", false)).toBe("Seluruh organisasi");
+    expect(wordedScope("Organization-wide", words, "/users", false)).toBe("Seluruh organisasi");
+    expect(wordedScope("Organization-wide", words, "/users/x", false)).toBe("Seluruh organisasi");
+    expect(wordedScope("Organization-wide", words, "/users/x", true)).toBe("Organization-wide");
+    expect(wordedScope("Organization-wide", words, "/settings", false)).toBe("Organization-wide");
+    expect(wordedScope("Organization-wide", null, "/aidlc/admin/policy", false)).toBe("Organization-wide");
+    expect(wordedScope(null, words, "/aidlc", false)).toBeNull();
   });
 });

@@ -48,7 +48,7 @@ export function TopBar({ mark, wordmark, space, notifications, bar }: { mark: Re
     return () => window.removeEventListener("keydown", on);
   }, [collapsed, update]);
   const navHref = useNavHref();
-  const list = wordedCrumbs(crumbs(path, perms, showcase, starter), words, path);
+  const list = wordedCrumbs(crumbs(path, perms, showcase, starter), words, path, starter);
   const sub = isSubPage(path);
   const trail = useTrail(path);
   // A sub-page opened from a view of its own nav page (an approval request from the queue's filters and page) sends

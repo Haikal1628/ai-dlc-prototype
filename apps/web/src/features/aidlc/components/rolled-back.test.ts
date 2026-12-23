@@ -2,7 +2,8 @@ import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
 import { getT } from "../i18n";
 import { html } from "./render.test-util";
-import { causeWords, RolledBack } from "./rolled-back";
+import { causeWords } from "./cause-words";
+import { RolledBack } from "./rolled-back";
 
 describe("Rolled back (PRD 8.6)", () => {
   const fix = h("button", null, "FIX");

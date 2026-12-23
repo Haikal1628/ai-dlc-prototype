@@ -7,6 +7,7 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import { Button } from "../ui/button";
 import { DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
 import { InFilterSheet } from "./filter-sheet";
+import { useKitT } from "./kit-words";
 
 function Root(props: ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root {...props} />;
@@ -21,13 +22,14 @@ function FilterSheetContent({ children, actions, description, onSubmit }: {
   children: ReactNode; actions?: ReactNode; description?: string; onSubmit?: ComponentProps<"form">["onSubmit"];
 }) {
   const descriptionId = useId();
+  const k = useKitT();
   const body = <>
-      <DialogHeader><DialogTitle>Filters</DialogTitle>{description && <DialogDescription id={descriptionId}>{description}</DialogDescription>}</DialogHeader>
+      <DialogHeader><DialogTitle>{k("kit.filters")}</DialogTitle>{description && <DialogDescription id={descriptionId}>{description}</DialogDescription>}</DialogHeader>
       <InFilterSheet.Provider value>
         <DialogBody data-slot="filter-sheet-body" className="[&_input]:w-full [&>button]:justify-self-start">{children}</DialogBody>
       </InFilterSheet.Provider>
       <DialogFooter>
-        {actions ?? <DialogClose asChild><Button>Show results</Button></DialogClose>}
+        {actions ?? <DialogClose asChild><Button>{k("kit.showResults")}</Button></DialogClose>}
       </DialogFooter>
     </>;
   const className = "min-w-0 rounded-lg border border-line bg-card";

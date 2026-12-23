@@ -9,6 +9,7 @@ import { FilterFocusId, FilterGroups } from "./filter-group";
 import { Input } from "../ui/input";
 import { useDelayedFlag } from "../motion";
 import { cn } from "../lib/cn";
+import { useKitT } from "./kit-words";
 
 export const FilterToolbarContext = createContext<ReactNode>(null);
 export const FILTER_EXTERNAL_CHANGE = "filters:external-change";
@@ -45,13 +46,15 @@ function FilterResults({ render, summary, isOpen, flush }: { render: (parts: { s
 }
 
 /** URL-owned live filtering. JSON is internal string state only; public requests and views retain repeated values. */
-export function FilterLayout<F extends Record<string, string>>({ values, defaults, fields, onApply, filters, search, children, busy = false, description = "Narrow this list to the results you need." }: {
+export function FilterLayout<F extends Record<string, string>>({ values, defaults, fields, onApply, filters, search, children, busy = false, description: ownDescription }: {
   values: F; defaults: F; fields: readonly FilterField<keyof F & string>[];
   onApply: (values: F, options: { history: "push" | "replace" }) => void;
   filters: (values: F, patch: (values: Partial<F>) => void) => ReactNode;
   search?: { key: keyof F & string; label: string; placeholder: string; maxLength?: number };
   children: (parts: { summary: ReactNode; isOpen: boolean; flush: () => void }) => ReactNode; busy?: boolean; description?: string;
 }) {
+  const k = useKitT();
+  const description = ownDescription ?? k("kit.filtersText");
   const prefix = useId();
   const searchInput = useRef<HTMLInputElement>(null);
   const phoneSearchInput = useRef<HTMLInputElement>(null);
@@ -123,13 +126,13 @@ export function FilterLayout<F extends Record<string, string>>({ values, default
   });
   const canClear = fields.some(({ key }) => current[key] !== defaults[key]) || active.length > 0;
   const summary = active.length > 0 && <div data-slot="filter-active-summary" className="flex flex-wrap items-center gap-2 border-b border-line bg-card px-3 py-2">
-    <span className="text-label text-fg-2">Active filters</span>
-    {active.map(({ key, value, text }) => <FilterChip key={`${key}:${value}`} monospace={false} removeLabel={`Remove filter ${text}`} onRemove={() => {
+    <span className="text-label text-fg-2">{k("kit.activeFilters")}</span>
+    {active.map(({ key, value, text }) => <FilterChip key={`${key}:${value}`} monospace={false} removeLabel={k("kit.removeFilter", { text })} onRemove={() => {
       focusSearch();
       const next = { ...applied.current, [key]: multiple(key) ? selectionState(selectionValues(applied.current[key] ?? "").filter(item => item !== value)) : defaults[key] };
       commit(next, "push");
     }}>{text}</FilterChip>)}
-    <Button variant="ghost" size="sm" data-filter-clear onClick={clear}>Clear all</Button>
+    <Button variant="ghost" size="sm" data-filter-clear onClick={clear}>{k("kit.clearAll")}</Button>
   </div>;
   // Pending in words as well as the table's busy line (a still frame of the line says little under reduced motion): the
   // status below announces it; this shows it on the search row, one line beside the field, so nothing moves. Delayed
@@ -144,7 +147,7 @@ export function FilterLayout<F extends Record<string, string>>({ values, default
           else searchFocused.current = false;
         }} onChange={e => patch({ [search.key]: e.target.value } as Partial<F>)}
         onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); flush(); } }} />
-      {updating && <span aria-hidden="true" data-slot="results-updating" className="shrink-0 whitespace-nowrap text-caption text-fg-3">Updating results…</span>}
+      {updating && <span aria-hidden="true" data-slot="results-updating" className="shrink-0 whitespace-nowrap text-caption text-fg-3">{k("kit.updating")}</span>}
     </div> : null;
   return <FilterControls render={filters} values={current} onPatch={patch} hasFields={fields.some(field => field.key !== search?.key)}>
     {({ controls, hasFilters, open, setOpen }) => {
@@ -156,7 +159,7 @@ export function FilterLayout<F extends Record<string, string>>({ values, default
       <FilterToolbarContext.Provider value={recordSearch(false)}>
         <div ref={setResults} data-slot="filter-results" className="min-w-0"><FilterResults render={children} summary={summary} isOpen={hasFilters && open} flush={flush} /></div>
       </FilterToolbarContext.Provider>
-      <span role="status" className="sr-only">{busy ? "Updating results…" : active.length ? `${active.length} filter${active.length === 1 ? "" : "s"} applied.` : "No filters applied."}</span>
+      <span role="status" className="sr-only">{busy ? k("kit.updating") : active.length === 1 ? k("kit.filterApplied") : active.length ? k("kit.filtersApplied", { n: active.length }) : k("kit.noFilters")}</span>
     </div>
   </FilterGroups.Provider></FilterFocusId.Provider>;
     }}

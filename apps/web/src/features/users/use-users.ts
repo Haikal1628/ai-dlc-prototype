@@ -4,6 +4,12 @@ import type { Page } from "@starterkit/shared/contracts/common";
 import type { RoleOption } from "@starterkit/shared/contracts/rbac";
 import type { UserDetailDto, UserDto, UserRowDto } from "@starterkit/shared/contracts/users";
 import { roleOptions, SUPERADMINS, userDetail, USERS_KEY } from "@/lib/shared/queries";
+import { englishOf, type Say } from "@/lib/shared/words/fill";
+import { USER_WORDS } from "@/lib/shared/words/user-words";
+
+/** The reasons' words: English by default, the page's in the product's language (`useScreenT`). */
+type Reason = Say<"user.rank" | "user.self" | "user.lastSuper">;
+const ENGLISH: Reason = englishOf(USER_WORDS);
 
 export { USERS_KEY };
 
@@ -63,14 +69,15 @@ export const skipReason = (code: string): string => SKIP_REASON[code] ?? "couldn
  * Actor rank, as the server checks it (rules.ts checkTargetRank): the reason the viewer can't act on `u` at all (edit,
  * status, password reset, sessions, delete) because `u` holds a permission the viewer lacks; else null.
  */
-export function rankBlock(u: Pick<UserRowDto, "permissions">, perms: ReadonlySet<string>): string | null {
-  return u.permissions.some((p) => !perms.has(p)) ? "This user has permissions your role doesn't hold. Ask an administrator who has all of them." : null;
+
+export function rankBlock(u: Pick<UserRowDto, "permissions">, perms: ReadonlySet<string>, say: Reason = ENGLISH): string | null {
+  return u.permissions.some((p) => !perms.has(p)) ? say("user.rank") : null;
 }
 
 /** Reason a user can't be deactivated or deleted, or null. `lastSuperId` from useLastSuperadminId. */
-export function protection(u: UserRowDto, meId: string, perms: ReadonlySet<string>, lastSuperId: string | null): string | null {
-  if (u.id === meId) return "You can't do this to your own account. Ask another administrator.";
-  return rankBlock(u, perms) ?? (u.id === lastSuperId ? "This is the last active Superadmin. Make another user Superadmin first." : null);
+export function protection(u: UserRowDto, meId: string, perms: ReadonlySet<string>, lastSuperId: string | null, say: Reason = ENGLISH): string | null {
+  if (u.id === meId) return say("user.self");
+  return rankBlock(u, perms, say) ?? (u.id === lastSuperId ? say("user.lastSuper") : null);
 }
 
 /** The user's own queries (sessions) stay off once the detail answered 404 or this page deleted them: no "Couldn't load" flash. */

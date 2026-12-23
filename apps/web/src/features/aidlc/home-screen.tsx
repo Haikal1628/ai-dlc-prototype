@@ -13,7 +13,8 @@ import { usePrefs } from "@/lib/client/prefs-context";
 import { DecideCard, ProjectsCard, RunsCard } from "./components/home-v4";
 import { useT } from "./i18n/lang";
 import { AIDLC_HOME_SHAPE } from "./shapes";
-import { DecisionBell, NewRequest } from "./top-bar";
+import { HomeNew } from "./home-new";
+import { DecisionBell } from "./top-bar";
 import { decisionHref, picked } from "./top-bar-model";
 import { useAidlcHome } from "./use-aidlc";
 import { useNow } from "./store";
@@ -70,7 +71,7 @@ export function AidlcHomeScreen() {
           <Icon icon={RefreshIcon} className={busy ? "size-4 motion-safe:animate-spin" : "size-4"} />
         </Button>
         <DecisionBell />
-        <NewRequest />
+        <HomeNew />
       </>} />
   );
   if (q.error && !q.data) {

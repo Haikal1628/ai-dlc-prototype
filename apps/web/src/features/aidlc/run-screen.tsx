@@ -3,6 +3,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
+import { mayPushAgain } from "@starterkit/shared/aidlc/source-push";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { isDeployEffect, limits, parkedWays, steps, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
@@ -27,7 +28,6 @@ import { DecisionCard, type DecisionVariant } from "./components/decision-card";
 import { networkLegend } from "./components/network-legend";
 import { RunFlow } from "./components/run-flow";
 import { LazyShape } from "./components/lazy-shape";
-import { SourcePushNotice } from "./components/source-push-notice";
 import { StaleNotice } from "./components/stale-notice";
 import { RoomLine } from "./components/room-line";
 import { roomLeft } from "./room-left";
@@ -37,15 +37,12 @@ import { useT } from "./i18n/lang";
 import { useBack } from "./use-back";
 import type { Gate } from "./localize";
 import { placed, placeKnown, stood, withRoster } from "./run-place";
-import { EventsNote } from "./components/events-note";
 import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
 import { cn } from "@starterkit/ui/lib/cn";
 import { g2View } from "./g2-model";
 import { decisionBody, deskActor, finalApproval, g3Ready, gateOf, nextDecision, ownDecisionOff, pendingKey, personName, releasedWith, releaseSha, rolledBack, stopImpact, runMode, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
-import { InProduction } from "./components/in-production";
-import { causeWords, RolledBack } from "./components/rolled-back";
-import { NewRequest } from "./top-bar";
+import { causeWords } from "./components/cause-words";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { useNow } from "./store";
 import { useRunEvents } from "./use-run-events";
@@ -101,6 +98,15 @@ export function AidlcRunScreen({ id }: { id: string }) {
 
 // See the work loads on demand: no route's first load carries the view (PRD 0.59, budget headroom about 1 KB).
 const WorkDialog = dynamic(() => import("./components/work-dialog"), { ssr: false });
+/** Loaded only for a merge that did not reach its source: most runs never show it. */
+const SourcePushNotice = dynamic(() => import("./components/source-push-notice").then((m) => m.SourcePushNotice), { ssr: false, loading: () => <LazyShape h={92} /> });
+/** Only a released run has it: its panel keeps its place while it loads. */
+const InProduction = dynamic(() => import("./components/in-production").then((m) => m.InProduction), { ssr: false, loading: () => <LazyShape h={200} /> });
+/** Only a rolled back run has these two: why it went back, and its fix request. */
+const RolledBack = dynamic(() => import("./components/rolled-back").then((m) => m.RolledBack), { ssr: false, loading: () => <LazyShape h={260} /> });
+const NewRequest = dynamic(() => import("./top-bar").then((m) => m.NewRequest), { ssr: false });
+/** Only a log that is not whole (pages that failed or are still coming, a very long run) has a note. */
+const EventsNote = dynamic(() => import("./components/events-note").then((m) => m.EventsNote), { ssr: false });
 const MoveFullDialog = dynamic(() => import("./components/move-full-dialog"), { ssr: false });
 // Q18: the Files tab's body loads when the tab opens, outside the page's first load.
 const FilesTab = dynamic(() => import("./components/files-tab"), { ssr: false });
@@ -259,7 +265,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           </MetaRow>
         )} />
       {/* F-A5: a merge that did not reach the project's source. Its Product Owner or an Admin may send it again. */}
-      <SourcePushNotice space={space} runId={id} number={d.number} log={log} manage={d.viewer.roles.some((r) => r === "Owner" || r === "Admin")} />
+      {mayPushAgain(log) && <SourcePushNotice space={space} runId={id} number={d.number} log={log} manage={d.viewer.roles.some((r) => r === "Owner" || r === "Admin")} />}
       {events && <RunKpis k={kpis(run, log, clockNow, recorded)} />}
       {/* Q5: kept data after a failed refresh says from when, with Refresh now (PRD 12.4, catalog of states). */}
       {q.error && <StaleNotice q={q} />}
@@ -318,21 +324,21 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         </div>
       )}
       {(run.stage === "live" || run.applying?.kind === "rollback") && (
-        <InProduction run={run} blocked={rollbackBlocked} busy={actions.busy === "decide"} problem={actions.problem?.text ?? null}
+        <ChunkBoundary><InProduction run={run} blocked={rollbackBlocked} busy={actions.busy === "decide"} problem={actions.problem?.text ?? null}
           replacedBy={d.viewer.blocked.rollback?.code === "notLatestRelease" ? d.viewer.blocked.rollback.run ?? null : null}
           released={releasedWith(log)}
           onRollback={async (reason) => {
             // A refused rollback keeps the dialog open with its reason typed (AGENTS §7).
             if (!(await actions.decide(id, { gate: "rollback", reason }))) throw new Error(t("rollback.notSent"));
             toast(t("rollback.asked"));
-          }} />
+          }} /></ChunkBoundary>
       )}
       {undone && (
-        <RolledBack why={undoneWhy} sha={undone.sha} stopped={undone.stopped} fix={(
+        <ChunkBoundary><RolledBack why={undoneWhy} sha={undone.sha} stopped={undone.stopped} fix={(
           <NewRequest fix={{ label: t("back.fix"), project: project.data?.id ?? null, text: () => t("back.fixText", {
             title: run.title, n: d.number, why: undoneWhy, url: `${location.origin}/aidlc/requests/${encodeURIComponent(id)}`,
           }) }} />
-        )} />
+        )} /></ChunkBoundary>
       )}
       {run.stage === "merged" && run.log.some((e) => e.title === "No deploy set up") && <p data-slot="no-deploy" className="m-0 text-body-sm text-fg-2">{t("run.noDeploy")}</p>}
       <RouteTabs aria-label={t("run.tabs")}>
@@ -346,7 +352,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           applying={run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null} heading={false}
           builderLabel={builderFields(run).map((f) => t(`plan.field.${f}`)).join(" · ") || null} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
           stepper={events ? <div className="grid gap-3">
-            <EventsNote steps cut={eventsQ.cut} missing={eventsQ.missing} onRetry={eventsQ.refetch} />
+            {(eventsQ.cut || eventsQ.missing) && <ChunkBoundary><EventsNote steps cut={eventsQ.cut} missing={eventsQ.missing} onRetry={eventsQ.refetch} /></ChunkBoundary>}
             <FlowStepper rows={flowRows(run, log, names, clockNow, recorded)} now={now} onSeeWork={openWork} />
           </div> : undefined} />}
       </Panel>}

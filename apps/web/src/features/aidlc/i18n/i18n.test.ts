@@ -3,7 +3,10 @@ import { en } from "./en";
 import { id } from "./id";
 import { ACTORS } from "@starterkit/shared/aidlc/run";
 import { actorName } from "@starterkit/shared/aidlc/names";
-import { getT, LANGS, langOf, placeholders, translate } from "./index";
+import { KIT_WORDS, type KitKey } from "@starterkit/ui/lib/kit-words";
+import { getT, kitWordsOf, LANGS, langOf, placeholders, screenWordsOf, translate } from "./index";
+import { SCREEN_WORDS, type ScreenKey } from "@/lib/shared/screen-words";
+import { ACTION_LABEL } from "@starterkit/shared/audit";
 
 /** DEC-066: English is the source, Indonesian a translation; both catalogs hold the same keys and the same placeholders. */
 describe("AI-DLC message catalogs", () => {
@@ -66,6 +69,13 @@ describe("AI-DLC message catalogs", () => {
       "admin.proof.L1", "admin.proof.L2", "admin.net.col.request", "admin.net.col.project",
       // People and access (F-B3): the Admin column and the Superadmin role keep their English names (glossary: Admin).
       "admin.people.col.admin", "admin.people.superadmin",
+      // The people and audit screens: the sign-in words the catalog keeps (Password, Username, Email, 2FA, Reset password),
+      // the copy guide's log names (activity log, sign-in log), the Audit page, record types it keeps (Project, Workflow,
+      // Space, Target) and the sign-in methods' product names.
+      "user.reset", "user.methodPassword", "user.twoFactor", "form.username", "form.email", "form.password",
+      "audit.title", "audit.activityLog", "audit.signInLog", "audit.type.project", "audit.type.workflow", "audit.type.space", "audit.target",
+      "method.password", "method.google", "method.apple",
+      "change.field.username", "change.field.email", "change.field.isActive", "change.field.id",
     ]);
     const same = (Object.keys(en) as (keyof typeof en)[]).filter((k) => en[k] === id[k]);
     expect(same.filter((k) => !SAME.has(k))).toEqual([]);
@@ -83,6 +93,34 @@ describe("AI-DLC message catalogs", () => {
 
   it("the English source follows the copy guide: no exclamation marks, no banned words", () => {
     const banned = /\b(sorry|oops|simply|just|easily|successfully|utilize|in order to|N\/A)\b|!/i;
-    for (const [k, v] of Object.entries(en)) expect(banned.test(v), `${k}: ${v}`).toBe(false);
+    // kit.* is the design system's own English, spread in as it is ("Just now" from format.ts): not this catalog's copy.
+    for (const [k, v] of Object.entries(en)) if (!k.startsWith("kit.")) expect(banned.test(v), `${k}: ${v}`).toBe(false);
+  });
+
+  it("the design system's words (kit.*) are the kit's English source and Indonesian for every one, same placeholders", () => {
+    const kit = Object.keys(KIT_WORDS) as KitKey[];
+    for (const k of kit) {
+      expect(en[k], k).toBe(KIT_WORDS[k]);
+      expect(id[k], k).not.toBe("");
+      expect(placeholders(id[k]), k).toEqual(placeholders(KIT_WORDS[k]));
+    }
+    expect(kitWordsOf("en")).toBeNull();
+    expect(kitWordsOf("id")).toEqual({ lang: "id", words: Object.fromEntries(kit.map((k) => [k, id[k]])) });
+  });
+
+  it("the people and audit screens' words are their English source and Indonesian for every one, same placeholders", () => {
+    const keys = Object.keys(SCREEN_WORDS) as ScreenKey[];
+    for (const k of keys) {
+      expect(en[k], k).toBe(SCREEN_WORDS[k]);
+      expect(id[k], k).not.toBe("");
+      expect(placeholders(id[k]), k).toEqual(placeholders(SCREEN_WORDS[k]));
+    }
+    // every activity action, sign-in event and method has its own name
+    for (const a of Object.keys(ACTION_LABEL)) expect(keys, a).toContain(`action.${a}`);
+    expect(screenWordsOf("en", ["user."])).toBeNull();
+    const audit = screenWordsOf("id", ["audit.", "event."])!;
+    expect(audit.lang).toBe("id");
+    expect(Object.keys(audit.words).every((k) => k.startsWith("audit.") || k.startsWith("event."))).toBe(true);
+    expect(audit.words["event.logout"]).toBe(id["event.logout"]);
   });
 });
