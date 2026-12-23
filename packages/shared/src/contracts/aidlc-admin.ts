@@ -287,6 +287,8 @@ export const AdminPersonDto = z.object({
   /** Every AI-DLC project they are in, by name; Product Owner over Member when they hold both. */
   projects: z.array(z.object({ id: z.uuid(), name: z.string(), role: z.enum(["owner", "member"]) })),
   isActive: z.boolean(), lastLoginAt: z.string().nullable(),
+  /** Let create projects by an app Admin (PRD 0.74); an app Admin always may, whatever this says. */
+  creator: z.boolean(),
 });
 export type AdminPersonDto = z.infer<typeof AdminPersonDto>;
 export const AdminPeoplePage = z.object({

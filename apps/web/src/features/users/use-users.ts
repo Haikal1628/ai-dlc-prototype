@@ -32,11 +32,12 @@ export function useUserDetail(id: string, enabled = true) {
 
 /**
  * Role names for pickers (filter, bulk assign, user form): the first 100 by name, or those matching `q`.
- * `more` = roles exist beyond this page, so the picker offers type-to-search instead of a fixed list.
+ * `more` = roles exist beyond this page, so the picker offers type-to-search instead of a fixed list. `enabled`: false
+ * where no role list is shown (the product's user form).
  */
-export function useRoleNames(q = "", page = 1) {
+export function useRoleNames(q = "", page = 1, enabled = true) {
   const { key, url } = roleOptions(q, page);
-  const query = useQuery({ queryKey: key, staleTime: 60_000, placeholderData: keepPreviousData, queryFn: () => api<Page<RoleOption>>(url) });
+  const query = useQuery({ queryKey: key, staleTime: 60_000, placeholderData: keepPreviousData, queryFn: () => api<Page<RoleOption>>(url), enabled });
   const data = query.data;
   return { query, names: data?.items.map((r) => r.name) ?? [], more: !!data && data.total > data.page * data.pageSize };
 }

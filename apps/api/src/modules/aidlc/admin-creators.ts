@@ -1,6 +1,6 @@
 /**
  * "Can create projects" (PRD 0.74 "Siapa", design 23 Dec 2026): an app Admin lets another person create AI-DLC projects,
- * one switch per person on Edit user. An app Admin always may, so they have no switch; an inactive person can be turned
+ * one switch per person in the People table (mockup new-project frame 3). An app Admin always may, so they have no switch; an inactive person can be turned
  * off, never on. Taking it away leaves the projects the person made. `mayCreateProject` reads `isProjectCreator`.
  */
 import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
@@ -26,25 +26,15 @@ export async function isProjectCreator(tx: InTx, userId: string): Promise<boolea
 
 const target = (u: { id: string; name: string }) => ({ type: "user", id: u.id, label: u.name });
 
-/** The user, their roles and permissions: row-locked with `lock` (the switch), else as read. */
-async function person(tx: InTx, id: string, lock: boolean) {
+/** The user, their roles and permissions, row-locked. */
+async function person(tx: InTx, id: string) {
   const q = tx.select({ id: users.id, name: users.name, isActive: users.isActive, roles: rolesOf(users.id), perms: permsOf(users.id) }).from(users).where(eq(users.id, id));
-  const [u] = lock ? await q.for("update") : await q;
+  const [u] = await q.for("update");
   if (!u) throw notFound("user");
   return u;
 }
 
 const dtoOf = (u: { id: string; roles: string[] }, on: boolean): AdminCreatorDto => ({ userId: u.id, appAdmin: isAppAdmin(u.roles), on: isAppAdmin(u.roles) || on });
-
-/** GET: whether the person may create projects, and whether that is because they are an app Admin. */
-export async function adminCreator(ctx: Ctx, rawId: string | undefined): Promise<AdminCreatorDto> {
-  requireAppAdmin(ctx);
-  const id = idParam(rawId, "user");
-  return db.transaction(async (tx) => {
-    const u = await person(tx, id, false);
-    return dtoOf(u, await isProjectCreator(tx, u.id));
-  });
-}
 
 /**
  * PUT: turn it on or off. The person's row lock first, then the actor read after it (session, app Admin, actor rank:
@@ -55,7 +45,7 @@ export async function setAdminCreator(ctx: Ctx, rawId: string | undefined, b: Ad
   requireAppAdmin(ctx);
   const id = idParam(rawId, "user");
   return db.transaction(async (tx) => {
-    const u = await person(tx, id, true);
+    const u = await person(tx, id);
     const actor = await currentMutationActor(tx, ctx, null, "request");
     requireAppAdmin(actor);
     if (checkTargetRank(await actorPermissions(tx, actor.user.id), u.perms)) throw new ApiError("forbidden", RANK);

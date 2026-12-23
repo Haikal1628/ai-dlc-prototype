@@ -376,8 +376,8 @@ export const ADMIN_PEOPLE: TableDef<AdminPeopleFilters> = {
 /** Settings (Q12): the organisation's ground rules and its AI helpers. */
 export const aidlcAdminPolicy = () => ({ key: [...AIDLC_KEY, "admin", "policy"] as const, url: "/api/aidlc/admin/policy" });
 export const aidlcAdminAgents = () => ({ key: [...AIDLC_KEY, "admin", "agents"] as const, url: "/api/aidlc/admin/agents" });
-/** Edit user (PRD 0.74): whether the person may create AI-DLC projects. */
-export const aidlcAdminCreator = (userId: string) => ({ key: [...AIDLC_KEY, "admin", "creator", userId] as const, url: `/api/aidlc/admin/creators/${encodeURIComponent(userId)}` });
+/** One person as the People list shows them: Edit user and the user's page in the product. */
+export const aidlcAdminPerson = (userId: string) => ({ key: [...AIDLC_KEY, "admin", "person", userId] as const, url: `/api/aidlc/admin/people/${encodeURIComponent(userId)}` });
 /** Settings / Kill switch history (Q12): every turn of the organisation's switch, newest first, searched in `q`. */
 export const ADMIN_KILL_HISTORY: TableDef<{ q: string }> = {
   key: AIDLC_KEY[0], path: "/api/aidlc/admin/kill-history", spec: { sorts: ["at"], defaultSort: "-at", search: ["q"], filters: { q: text(200) } },

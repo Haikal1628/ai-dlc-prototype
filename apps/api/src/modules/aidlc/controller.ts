@@ -5,8 +5,8 @@ import { csvResponse } from "../../kernel/csv-response";
 import { newProject, removeProject, retrySetup } from "./new-project";
 import { body, idParam } from "../../kernel/parse";
 import { adminDecision, adminDecisionList, adminDecisionListCsv, adminDecisions } from "./admin-decisions";
-import { adminCreator, setAdminCreator } from "./admin-creators";
-import { adminPeople } from "./admin-people";
+import { setAdminCreator } from "./admin-creators";
+import { adminPeople, adminPerson } from "./admin-people";
 import { adminNetwork, adminNetworkRuns } from "./admin-network";
 import { adminResults } from "./admin-results";
 import { requireAppAdmin } from "./admin-access";
@@ -34,7 +34,7 @@ export const aidlcController = () =>
     .get("/v1/aidlc/admin/results/network", (c) => adminNetwork(c.ctx, c.query), { query: AdminNetworkQuery, guard: null })
     .get("/v1/aidlc/admin/results/network/runs", (c) => adminNetworkRuns(c.ctx, c.query), { query: AdminNetworkRunQuery, guard: null })
     .get("/v1/aidlc/admin/people", (c) => adminPeople(c.ctx, c.query), { query: AdminPeopleQuery, guard: null })
-    .get("/v1/aidlc/admin/creators/:id", (c) => adminCreator(c.ctx, c.params.id), { guard: null })
+    .get("/v1/aidlc/admin/people/:id", (c) => adminPerson(c.ctx, c.params.id), { guard: null })
     .put("/v1/aidlc/admin/creators/:id", async (c) => { requireAppAdmin(c.ctx); return setAdminCreator(c.ctx, c.params.id, await body(c, AdminCreatorBody)); }, { guard: null })
     .get("/v1/aidlc/admin/spending", (c) => adminSpending(c.ctx, c.query), { query: AdminSpendingQuery, guard: null })
     .get("/v1/aidlc/admin/spending/requests", async (c) => (c.query.format === "csv" ? csvResponse("cost-per-request", await adminSpendRequestsCsv(c.ctx, c.query)) : adminSpendRequests(c.ctx, c.query)), { query: AdminSpendRequestQuery, guard: null })

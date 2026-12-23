@@ -15,6 +15,7 @@ import { Input } from "@starterkit/ui/ui/input";
 import { PasswordInput } from "@starterkit/ui/ui/password-input";
 import { Reveal, useDelayedFlag } from "@starterkit/ui/motion";
 import { Skeleton } from "@starterkit/ui/ui/skeleton";
+import { Switch } from "@starterkit/ui/ui/switch";
 import { toast } from "@starterkit/ui/ui/toast";
 import { DetailNotFound } from "@/components/detail-not-found";
 import { LoadingShape } from "@/components/route-skeleton";
@@ -28,6 +29,7 @@ import { rankBlock, USERS_KEY, useRoleNames, useUserDetail } from "./use-users";
 import { useDebounced } from "@/lib/client/use-debounced";
 import { useLeaveGuard } from "@/lib/client/use-leave-guard";
 import { generatePassword, PASSWORD_MIN, passwordChecks } from "@/lib/shared/password";
+import { ADMIN_ROLE, withAdmin } from "./admin-role";
 import { EDIT_USER_SHAPE } from "./shapes";
 import { SIGN_IN_METHOD, signInText } from "@/lib/shared/user-status";
 
@@ -35,12 +37,17 @@ const CHECK = "size-4 cursor-pointer accent-primary";
 
 const CREATE = { title: "New user", description: "Add an account and choose how it signs in." };
 const EDIT = { title: "Edit user", description: "Change name, sign-in names, roles or status." };
+/** The product's Edit user gives no roles but Admin (PRD decision 31). */
+const EDIT_PRODUCT = { ...EDIT, description: "Change name, sign-in names, Admin access or status." };
 
 
-/** /users/new: the page header and an empty form. */
-export function CreateUser() {
-  return <div className="grid gap-section"><PageHeader {...CREATE} /><UserForm /></div>;
+/** /users/new: the page header and an empty form. `projectRoles`: the product's line about project roles. */
+export function CreateUser({ projectRoles }: { projectRoles?: ReactNode }) {
+  return <div className="grid gap-section"><PageHeader {...CREATE} /><UserForm projectRoles={projectRoles} /></div>;
 }
+
+/** A Superadmin is shown in the product's form, never given or taken there (PRD decision 31). */
+const SUPERADMIN = "Superadmin";
 
 type Method = "" | "password" | "invite" | "directory";
 type Values = { name: string; username: string; email: string; method: Method; password: string };
@@ -57,18 +64,21 @@ const LABELS = { name: "Name", username: "Username", email: "Email", password: "
  * Create (no `user`) or edit one user, in sections (FormSection): profile, access, and for a new user the first
  * sign-in. LDAP users have no password or invite; the LDAP choice is fixed after creation.
  */
-function UserForm({ user }: { user?: UserDetailDto }) {
+function UserForm({ user, projectRoles }: { user?: UserDetailDto; projectRoles?: ReactNode }) {
   const router = useRouter();
   const qc = useQueryClient();
-  const { user: me, grantablePermissions } = useAuth();
+  const { user: me, grantablePermissions, starter } = useAuth();
   const [roleText, setRoleText] = useState("");
   const roleTerm = useDebounced(roleText.trim());
-  const roleNames = useRoleNames(roleTerm);
+  // The product lists no roles: Access is the Admin switch alone (its other roles go back unchanged).
+  const roleNames = useRoleNames(roleTerm, 1, starter);
   const f = useForm<Values>({
     initial: { name: user?.name ?? "", username: user?.username ?? "", email: user?.email ?? "", method: user ? "" : "password", password: "" },
     schema: SCHEMA, idPrefix: "u",
   });
-  const [roles, setRoles] = useState<string[]>(user?.roles ?? ["Viewer"]);
+  // A new person starts with Viewer in the starter kit; in the product with no role (Admin off).
+  const firstRoles = user?.roles ?? (starter ? ["Viewer"] : []);
+  const [roles, setRoles] = useState<string[]>(firstRoles);
   const [isActive, setActive] = useState(user?.isActive ?? true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,7 +91,7 @@ function UserForm({ user }: { user?: UserDetailDto }) {
   const shownRoles = searchable ? [...new Set([...roles, ...roleNames.names])] : roleNames.names;
   const toggleRole = (r: string) => setRoles((cur) => (cur.includes(r) ? cur.filter((x) => x !== r) : [...cur, r]));
   // Typed but not saved: a link click asks first (while saving, the form navigates away itself).
-  const startRoles = user?.roles ?? ["Viewer"];
+  const startRoles = firstRoles;
   const dirty = f.values.name !== (user?.name ?? "") || f.values.username !== (user?.username ?? "") || f.values.email !== (user?.email ?? "")
     || f.values.password !== "" || isActive !== (user?.isActive ?? true) || method !== (user ? "" : "password")
     || roles.length !== startRoles.length || roles.some((r) => !startRoles.includes(r));
@@ -130,7 +140,7 @@ function UserForm({ user }: { user?: UserDetailDto }) {
               <Input {...f.text("email")} type="email" autoComplete="off" spellCheck={false} autoCapitalize="none" />
             </Field>
           </FormSection>
-          <FormSection title="Access" description="Roles decide what the user can open and change. An inactive user can't sign in.">
+          {starter ? <FormSection title="Access" description="Roles decide what the user can open and change. An inactive user can't sign in.">
             <fieldset className="grid gap-2">
               <legend className="mb-1.5 text-label text-fg">Roles</legend>
               {searchable && !self && (
@@ -149,12 +159,13 @@ function UserForm({ user }: { user?: UserDetailDto }) {
               </Reveal>
               {self && <span className="text-caption text-fg-3">You can&apos;t change your own roles. Ask another administrator.</span>}
             </fieldset>
-            <label className="flex min-h-8 items-center gap-2 text-body text-fg pointer-coarse:min-h-11">
-              <input type="checkbox" className={CHECK} checked={isActive} disabled={self}
-                onChange={(e) => { setActive(e.target.checked); if (!e.target.checked && method === "invite") f.set("method", "password"); }} />Active
-              {self && <span className="text-caption text-fg-3">You can&apos;t deactivate your own account.</span>}
-            </label>
-          </FormSection>
+            <ActiveField self={self} isActive={isActive} onChange={(on) => { setActive(on); if (!on && method === "invite") f.set("method", "password"); }} />
+          </FormSection> : <FormSection title="Access" description="An Admin can do everything in every project. An inactive user can't sign in.">
+            <ProductAccess roles={roles} self={self} onAdmin={(on) => setRoles((cur) => withAdmin(cur, on))} />
+            <ActiveField self={self} isActive={isActive} onChange={(on) => { setActive(on); if (!on && method === "invite") f.set("method", "password"); }} />
+            {projectRoles}
+          </FormSection>}
+
           {!user && (
             <FormSection title="First sign-in" description="How the user signs in the first time.">
               <RadioGroup name="u-method" legend={SIGN_IN_METHOD} required value={method} onChange={(m) => f.set("method", m)} options={[
@@ -194,14 +205,52 @@ function UserForm({ user }: { user?: UserDetailDto }) {
   );
 }
 
+/** Active: an inactive user can't sign in; never on yourself. */
+function ActiveField({ self, isActive, onChange }: { self: boolean; isActive: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-8 items-center gap-2 text-body text-fg pointer-coarse:min-h-11">
+      <input type="checkbox" className={CHECK} checked={isActive} disabled={self} onChange={(e) => onChange(e.target.checked)} />Active
+      {self && <span className="text-caption text-fg-3">You can&apos;t deactivate your own account.</span>}
+    </label>
+  );
+}
+
+/**
+ * The product's Access (PRD decision 31): an "Admin" switch, saved with the form; a Superadmin reads as such, since this
+ * form neither gives nor takes that role. The person's other roles are sent back as they are.
+ */
+function ProductAccess({ roles, self, onAdmin }: { roles: readonly string[]; self: boolean; onAdmin: (on: boolean) => void }) {
+  if (roles.includes(SUPERADMIN)) {
+    return (
+      <div className="grid gap-1">
+        <span className="text-label text-fg">App role</span>
+        <span className="text-body text-fg">Superadmin</span>
+        <span className="text-caption text-fg-3">Can do everything, here and in every project. This page can&apos;t give or remove it.</span>
+      </div>
+    );
+  }
+  return (
+    <div className="grid gap-1">
+      <div className="flex items-start justify-between gap-4">
+        <span className="grid gap-0.5">
+          <span id="u-admin" className="text-label text-fg">Admin</span>
+          <span id="u-admin-text" className="text-caption text-fg-3">Can do everything in every project, and opens the Admin menu.</span>
+        </span>
+        <Switch checked={roles.includes(ADMIN_ROLE)} label="Admin" describedBy="u-admin-text" disabled={self} onChange={onAdmin} />
+      </div>
+      {self && <span className="text-caption text-fg-3">You can&apos;t change your own roles. Ask another administrator.</span>}
+    </div>
+  );
+}
+
 /** /users/[id]/edit: loads the user, then shows the form (keyed so it starts from the loaded values). */
-/** `extra`: a part another module adds below the form, saved on its own (Can create projects, PRD 0.74). */
-export function EditUser({ id, extra }: { id: string; extra?: ReactNode }) {
+export function EditUser({ id, projectRoles }: { id: string; projectRoles?: ReactNode }) {
   const q = useUserDetail(id);
+  const head = useAuth().starter ? EDIT : EDIT_PRODUCT;
   // No flash: the loading shape appears after 150 ms and then stays at least 300 ms (it holds its place hidden before).
   const skeleton = useDelayedFlag(!q.data && !q.error);
   if (isNotFound(q.error)) return <DetailNotFound title={EDIT.title} noun="user" list={{ href: "/users", label: "Users" }} />;
-  if (q.error && !q.data) return <div className="grid gap-section"><PageHeader {...EDIT} /><Panel><Failure title="Couldn't load this user" error={q.error} source={BRAND.name} onRetry={() => void q.refetch()} /></Panel></div>;
+  if (q.error && !q.data) return <div className="grid gap-section"><PageHeader {...head} /><Panel><Failure title="Couldn't load this user" error={q.error} source={BRAND.name} onRetry={() => void q.refetch()} /></Panel></div>;
   if (!q.data || skeleton) return <LoadingShape sections={EDIT_USER_SHAPE} shown={skeleton} />;
-  return <div className="grid gap-section"><PageHeader {...EDIT} trail={[{ label: q.data.name, href: `/users/${q.data.id}` }]} /><UserForm key={q.data.id} user={q.data} />{extra}</div>;
+  return <div className="grid gap-section"><PageHeader {...head} trail={[{ label: q.data.name, href: `/users/${q.data.id}` }]} /><UserForm key={q.data.id} user={q.data} projectRoles={projectRoles} /></div>;
 }
