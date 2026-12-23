@@ -144,10 +144,10 @@ export {
 
 /*
  * The AI-DLC menu icons (PRD 0.77, mockup `.superpowers/scratch/review/sidebar-ikon/sidebar-v2.html`): drawn here, not
- * Hugeicons. Two-tone: a thin fill (`nav-f`) under 2.5-wide rounded lines (2 px at the menu's 20 px), rounded like logo
+ * Hugeicons. Two-tone: a thin fill (`nav-f`) under 1.6-wide rounded lines (1.3 px at the menu's 20 px, PRD 1.14), rounded like logo
  * v2. Their part classes carry the hover motion in `base.css` ("Sidebar menu icons"); colour stays `currentColor`.
  */
-const LINE = { stroke: "currentColor", strokeWidth: 2.5, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+const LINE = { stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 const TINT = { fill: "currentColor", className: "nav-f" } as const;
 
 /** Home: four tiles that spread apart. */
@@ -180,6 +180,27 @@ export const NavProjectsIcon: IconData = [
   ["path", { ...TINT, d: FOLDER, key: "f" }],
   ["path", { ...LINE, d: FOLDER, key: "s" }],
   ["path", { ...LINE, d: "M3 11h18", className: "nav-lid", key: "l" }],
+];
+/** NOW in the sidebar (PRD 1.14): one ring each; play, clock hands and pause tell Running, Queued and Paused apart. */
+const ring = (d: string, part: string): IconData => [
+  ["circle", { ...TINT, cx: 12, cy: 12, r: 9, key: "f" }],
+  ["circle", { ...LINE, cx: 12, cy: 12, r: 9, key: "s" }],
+  ["path", { ...LINE, d, className: part, key: "p" }],
+];
+export const NavRunningIcon = ring("M10.2 8.6l5 3.4-5 3.4z", "nav-play");
+export const NavQueuedIcon = ring("M12 7.5V12l3 2", "nav-hand");
+export const NavPausedIcon = ring("M10 9v6M14 9v6", "nav-bars");
+/** View in 3D: a cube whose lid lifts. */
+export const NavOfficeIcon: IconData = [
+  ["path", { ...TINT, d: "M12 3l8 4.5v9L12 21l-8-4.5v-9z", key: "f" }],
+  ["path", { ...LINE, d: "M12 3l8 4.5v9L12 21l-8-4.5v-9z", key: "s" }],
+  ["path", { ...LINE, d: "M4 7.5l8 4.5 8-4.5M12 12v9", className: "nav-cube", key: "c" }],
+];
+/** Stop AI: a power sign whose line presses in. */
+export const NavStopIcon: IconData = [
+  ["path", { ...TINT, d: "M7 6.3a8 8 0 1 0 10 0z", key: "f" }],
+  ["path", { ...LINE, d: "M7 6.3a8 8 0 1 0 10 0", key: "s" }],
+  ["path", { ...LINE, d: "M12 3v8", className: "nav-press", key: "p" }],
 ];
 const BUBBLE = "M4 6.5A3.5 3.5 0 0 1 7.5 3h9A3.5 3.5 0 0 1 20 6.5v7a3.5 3.5 0 0 1-3.5 3.5H11l-4.5 4v-4A3 3 0 0 1 4 14z";
 /** Help: a question bubble that nods. */

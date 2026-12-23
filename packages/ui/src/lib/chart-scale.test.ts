@@ -8,6 +8,12 @@ describe("niceTicks", () => {
     expect(niceTicks(7)).toEqual([0, 2, 4, 6, 8]);
     expect(niceTicks(1)).toEqual([0, 0.25, 0.5, 0.75, 1]);
   });
+  it("counts never get a tick between two whole numbers", () => {
+    expect(niceTicks(1, 4, true)).toEqual([0, 1]);
+    expect(niceTicks(3, 4, true)).toEqual([0, 1, 2, 3]);
+    expect(niceTicks(9, 4, true)).toEqual([0, 5, 10]);
+    expect(niceTicks(90, 4, true)).toEqual([0, 25, 50, 75, 100]);
+  });
   it("seri kosong, nol, negatif, atau tidak valid tetap punya sumbu", () => {
     for (const v of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) expect(niceTicks(v)).toEqual([0, 1]);
   });

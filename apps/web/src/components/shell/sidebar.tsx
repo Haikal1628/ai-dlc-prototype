@@ -113,6 +113,56 @@ export function Sidebar({ mark, wordmark, space, navBadges, role, floating, top,
   // The rail (below 1280 px, or collapsed): every control is a centred 36 px square; expanded, a full-width row.
   const square = collapsed ? "mx-auto size-9" : "max-xl:mx-auto max-xl:size-9";
   const helpOpen = useHelpOpen();
+  const group = (s: (typeof sections)[number], si: number) => (
+    <div key={s.id} role="group" aria-labelledby={s.label ? `nav-section-${s.id}` : undefined} aria-label={s.label ? undefined : "Main"} className={cn("grid gap-0.5", si > 0 && "mt-2")}>
+      {/* The rail has no group labels: a hairline separates the groups instead. */}
+      {si > 0 && <div aria-hidden="true" className={cn("mx-2 mb-2 border-t border-line", !collapsed && "xl:hidden")} />}
+      {/* Hidden in the rail, still names the group (aria-labelledby reads hidden text). */}
+      {s.label && <span key={`${s.id}-${collapsed}`} id={`nav-section-${s.id}`} className={cn("hidden px-3.5 pt-3 pb-1.5 text-caption text-fg-3", floating && "font-medium tracking-wide uppercase", label("xl:block"))}>{s.label}</span>}
+      {s.items.map((n) => {
+        // An item that opens a panel (Help v2) is never current: the panel is not a page.
+        const active = !n.opens && sidebarCurrent(marked, n);
+        const child = active ? activeChild(n, marked, sp) : null;
+        const badge = navBadges?.[n.href];
+        return (
+          <div key={n.href} data-current={active && !(child && !collapsed) ? "" : undefined} className="group/nav relative grid gap-0.5">
+          {n.children?.length ? <SidebarRailMenu item={n} active={active} child={child} collapsed={collapsed} /> : null}
+          {(!n.children?.length || !collapsed) && (
+            <RailTooltip label={<>{n.label}{n.shortcut && <Kbd keys={goKeys(n.shortcut)} />}</>} className={cn(!collapsed && "xl:hidden")}>
+              {/* aria-label: the text label is hidden in the rail; the link keeps its name. */}
+              {/* With a child view open (expanded sidebar), the child carries the highlight and the item just reads fg. */}
+              <Link href={navHref(n.href)} onNavigate={() => markNavigation(navHref(n.href))} aria-label={n.label} aria-current={active && !(child && !collapsed) ? "page" : undefined}
+                {...(n.opens ? { "aria-expanded": helpOpen, "aria-controls": HELP_PANEL_ID, onClick: openPanel } : null)}
+                className={cn("relative flex h-9 items-center justify-center gap-3 rounded-lg px-2.5 text-body font-medium text-fg-2 transition-colors duration-(--dur-fast)",
+                  square, !collapsed && "xl:h-10.5 xl:justify-start xl:px-3.5",
+                  !!n.children?.length && "hidden xl:flex",
+                  active ? (floating ? "bg-card text-fg shadow-xs ring-1 ring-line" : "bg-action text-action-fg") : "hover:bg-tray hover:text-fg",
+                  active && child && !collapsed && "xl:bg-transparent xl:text-fg")}>
+                <NavGlyph icon={n.icon} className="size-5 shrink-0" />
+                <span key={`label-${collapsed}`} className={cn("hidden min-w-0 flex-1 truncate", label("xl:inline"))}>{n.label}</span>
+              </Link>
+            </RailTooltip>
+          )}
+          {/* A count beside the item (PRD 12.4: decisions waiting on Home), after the link so the link keeps its
+              name; the badge brings its own words for screen readers. Rail: on the square's corner. */}
+          {/* The rail shows the number alone (its word is `nav-badge-word`). */}
+          {badge && <span data-slot="nav-badge" className={cn("pointer-events-none absolute top-0 right-0 [&_.nav-badge-word]:hidden", !collapsed && "xl:top-1/2 xl:right-3.5 xl:-translate-y-1/2 xl:[&_.nav-badge-word]:inline")}>{badge}</span>}
+          {listedChildren(n, active).length > 0 && !collapsed && (
+            <div className="nav-tree ml-4.5 hidden gap-0.5 pl-3 xl:grid">
+              {listedChildren(n, active).map((c) => (
+                <Link key={c.href} href={c.href} onNavigate={() => markNavigation(c.href)} aria-current={c === child ? "page" : undefined}
+                  className={cn("relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-body-sm font-medium text-fg-2 transition-colors duration-(--dur-fast)",
+                    c === child ? "bg-action text-action-fg" : "hover:bg-tray hover:text-fg")}>
+                  <span aria-hidden="true" className="nav-tree-branch" /><NavGlyph icon={c.icon} className="size-4 shrink-0" /><span className="min-w-0 truncate">{c.label}</span>
+                </Link>
+              ))}
+            </div>
+          )}
+          </div>
+        );
+      })}
+    </div>
+  );
   return (
     <aside id="app-sidebar" data-print="hide" aria-label="Main navigation" className={cn("animate-shell-side motion-safe:transition-sidebar flex w-16 shrink-0 flex-col px-3 py-4 max-md:hidden", floating ? "h-full rounded-xl bg-sheet shadow-xs" : "sticky top-0 h-svh", !collapsed && "xl:w-62")}>
       {top ?? (
@@ -124,57 +174,10 @@ export function Sidebar({ mark, wordmark, space, navBadges, role, floating, top,
       )}
       {space && <div className="mt-3">{space}</div>}
       <nav data-slot="sidebar-nav" aria-label="Menu" className="mt-5 flex min-h-0 flex-1 flex-col">
+        {/* WORK never scrolls away (PRD 1.15): only what is below it does. */}
+        {floating && sections[0] && <div className="shrink-0">{group(sections[0], 0)}</div>}
         <ScrollArea className="-mx-1 px-1" thumbClassName="-right-2">
-        {sections.map((s, si) => (
-          <div key={s.id} role="group" aria-labelledby={s.label ? `nav-section-${s.id}` : undefined} aria-label={s.label ? undefined : "Main"} className={cn("grid gap-0.5", si > 0 && "mt-2")}>
-            {/* The rail has no group labels: a hairline separates the groups instead. */}
-            {si > 0 && <div aria-hidden="true" className={cn("mx-2 mb-2 border-t border-line", !collapsed && "xl:hidden")} />}
-            {/* Hidden in the rail, still names the group (aria-labelledby reads hidden text). */}
-            {s.label && <span key={`${s.id}-${collapsed}`} id={`nav-section-${s.id}`} className={cn("hidden px-3.5 pt-3 pb-1.5 text-caption text-fg-3", floating && "font-medium tracking-wide uppercase", label("xl:block"))}>{s.label}</span>}
-            {s.items.map((n) => {
-              // An item that opens a panel (Help v2) is never current: the panel is not a page.
-              const active = !n.opens && sidebarCurrent(marked, n);
-              const child = active ? activeChild(n, marked, sp) : null;
-              const badge = navBadges?.[n.href];
-              return (
-                <div key={n.href} data-current={active && !(child && !collapsed) ? "" : undefined} className="group/nav relative grid gap-0.5">
-                {n.children?.length ? <SidebarRailMenu item={n} active={active} child={child} collapsed={collapsed} /> : null}
-                {(!n.children?.length || !collapsed) && (
-                  <RailTooltip label={<>{n.label}{n.shortcut && <Kbd keys={goKeys(n.shortcut)} />}</>} className={cn(!collapsed && "xl:hidden")}>
-                    {/* aria-label: the text label is hidden in the rail; the link keeps its name. */}
-                    {/* With a child view open (expanded sidebar), the child carries the highlight and the item just reads fg. */}
-                    <Link href={navHref(n.href)} onNavigate={() => markNavigation(navHref(n.href))} aria-label={n.label} aria-current={active && !(child && !collapsed) ? "page" : undefined}
-                      {...(n.opens ? { "aria-expanded": helpOpen, "aria-controls": HELP_PANEL_ID, onClick: openPanel } : null)}
-                      className={cn("relative flex h-9 items-center justify-center gap-3 rounded-lg px-2.5 text-body font-medium text-fg-2 transition-colors duration-(--dur-fast)",
-                        square, !collapsed && "xl:h-10.5 xl:justify-start xl:px-3.5",
-                        !!n.children?.length && "hidden xl:flex",
-                        active ? (floating ? "bg-card text-fg shadow-xs ring-1 ring-line" : "bg-action text-action-fg") : "hover:bg-tray hover:text-fg",
-                        active && child && !collapsed && "xl:bg-transparent xl:text-fg")}>
-                      <NavGlyph icon={n.icon} className="size-5 shrink-0" />
-                      <span key={`label-${collapsed}`} className={cn("hidden min-w-0 flex-1 truncate", label("xl:inline"))}>{n.label}</span>
-                    </Link>
-                  </RailTooltip>
-                )}
-                {/* A count beside the item (PRD 12.4: decisions waiting on Home), after the link so the link keeps its
-                    name; the badge brings its own words for screen readers. Rail: on the square's corner. */}
-                {/* The rail shows the number alone (its word is `nav-badge-word`). */}
-                {badge && <span data-slot="nav-badge" className={cn("pointer-events-none absolute top-0 right-0 [&_.nav-badge-word]:hidden", !collapsed && "xl:top-1/2 xl:right-3.5 xl:-translate-y-1/2 xl:[&_.nav-badge-word]:inline")}>{badge}</span>}
-                {listedChildren(n, active).length > 0 && !collapsed && (
-                  <div className="nav-tree ml-4.5 hidden gap-0.5 pl-3 xl:grid">
-                    {listedChildren(n, active).map((c) => (
-                      <Link key={c.href} href={c.href} onNavigate={() => markNavigation(c.href)} aria-current={c === child ? "page" : undefined}
-                        className={cn("relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-body-sm font-medium text-fg-2 transition-colors duration-(--dur-fast)",
-                          c === child ? "bg-action text-action-fg" : "hover:bg-tray hover:text-fg")}>
-                        <span aria-hidden="true" className="nav-tree-branch" /><NavGlyph icon={c.icon} className="size-4 shrink-0" /><span className="min-w-0 truncate">{c.label}</span>
-                      </Link>
-                    ))}
-                  </div>
-                )}
-                </div>
-              );
-            })}
-          </div>
-        ))}
+        {(floating ? sections.slice(1) : sections).map((s, i) => group(s, floating ? i + 1 : i))}
         {extra}
         </ScrollArea>
       </nav>

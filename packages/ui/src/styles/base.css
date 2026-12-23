@@ -147,7 +147,7 @@
   --spacing-panel: 16px;
   --spacing-dense: 8px;
   /* audit 2: same values as --gap-card / -list / -expand-top / -expand / -dialog-end in tokens.css (tokens.test.ts) */
-  --spacing-card: 16px; /* p-card: a card body */
+  --spacing-card: var(--card-pad, 16px); /* p-card: a card body; 24 px in a roomy card (Panel size="roomy") */
   --spacing-list: 13px; /* gap-list: items of one list (level, pass, action cards); panels stack gap-section (21) */
   --spacing-expand-top: 12px; /* pt-expand-top: a table row → the panel it opens */
   --spacing-expand: 16px; /* px-expand pb-expand: that panel's sides and bottom */
@@ -291,8 +291,8 @@
    open on their own page). The decision dot shows only while Decisions has a count beside it, and pulses. */
 .nav-glyph { overflow: visible; }
 .nav-glyph * { transform-box: fill-box; transform-origin: center; transition: transform var(--dur-enter) var(--ease-spring); }
-.nav-glyph .nav-f { fill-opacity: 0.14; }
-[aria-current="page"] > .nav-glyph .nav-f { fill-opacity: 0.28; }
+.nav-glyph .nav-f { fill-opacity: 0.1; }
+[aria-current="page"] > .nav-glyph .nav-f { fill-opacity: 0.2; }
 [data-slot="sidebar-nav"] a:hover .nav-home .nav-t1, [aria-current="page"] > .nav-home .nav-t1 { transform: translate(-1px, -1px); }
 [data-slot="sidebar-nav"] a:hover .nav-home .nav-t4, [aria-current="page"] > .nav-home .nav-t4 { transform: translate(1px, 1px); }
 [data-slot="sidebar-nav"] a:hover .nav-home .nav-t2, [aria-current="page"] > .nav-home .nav-t2 { transform: scale(1.15); }
@@ -313,6 +313,12 @@
 @keyframes nav-nod { 25% { transform: rotate(-8deg); } 75% { transform: rotate(6deg); } }
 .nav-help .nav-bub { transform-box: view-box; transform-origin: 12px 12px; }
 [data-slot="sidebar-nav"] a:hover .nav-help .nav-bub { animation: nav-nod var(--dur-tween) var(--ease-standard); }
+[data-slot="sidebar-nav"] a:hover .nav-play { transform: translateX(1px) scale(1.1); }
+.nav-hand { transform-box: view-box !important; transform-origin: 12px 12px !important; }
+[data-slot="sidebar-nav"] a:hover .nav-hand { transform: rotate(30deg); }
+[data-slot="sidebar-nav"] a:hover .nav-bars { transform: scaleY(0.75); }
+[data-slot="sidebar-nav"] button:hover .nav-cube { transform: translateY(-1px); }
+[data-slot="sidebar-nav"] button:hover .nav-press { transform: translateY(1.5px); }
 @media (prefers-reduced-motion: reduce) {
   .nav-glyph * { transition: none; animation: none !important; transform: none !important; }
 }
@@ -497,6 +503,9 @@ details[open]::details-content { block-size: auto; opacity: 1; }
     &:hover, &:focus-within { scrollbar-color: var(--line-strong) transparent; }
   }
 }
+
+/* AI-DLC cards (PRD 1.16): 20 px above and below, 24 px at the sides. */
+[data-card="roomy"] { --card-pad: 24px; }
 
 /* No native scrollbar at all (ScrollArea draws its own thumb over the edge, taking no room). */
 @utility scroll-none {
