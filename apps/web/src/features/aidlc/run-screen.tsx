@@ -27,6 +27,7 @@ import { DecisionCard, type DecisionVariant } from "./components/decision-card";
 import { networkLegend } from "./components/network-legend";
 import { RunFlow } from "./components/run-flow";
 import { LazyShape } from "./components/lazy-shape";
+import { SourcePushNotice } from "./components/source-push-notice";
 import { StaleNotice } from "./components/stale-notice";
 import { RoomLine } from "./components/room-line";
 import { roomLeft } from "./room-left";
@@ -257,6 +258,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             {!ended && <MetaItem icon={TimeIcon} label={t("statusLine.last", { ago: agoText(t, age) })}>{ageWords(t, age)}</MetaItem>}
           </MetaRow>
         )} />
+      {/* F-A5: a merge that did not reach the project's source. Its Product Owner or an Admin may send it again. */}
+      <SourcePushNotice space={space} runId={id} number={d.number} log={log} manage={d.viewer.roles.some((r) => r === "Owner" || r === "Admin")} />
       {events && <RunKpis k={kpis(run, log, clockNow, recorded)} />}
       {/* Q5: kept data after a failed refresh says from when, with Refresh now (PRD 12.4, catalog of states). */}
       {q.error && <StaleNotice q={q} />}

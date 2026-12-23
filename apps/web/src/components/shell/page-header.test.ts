@@ -34,11 +34,12 @@ describe("PageHeader more actions", () => {
 });
 
 describe("PageHeader destination scope", () => {
-  it("on an AI-DLC page the scope reads in the viewer's AI-DLC language; elsewhere it stays English", () => {
+  it("on an AI-DLC page (People and access /users included) the scope reads in the viewer's AI-DLC language; elsewhere it stays English", () => {
     const words = { "Organization-wide": "Seluruh organisasi" };
     const at = (p: string) => { route.path = p; return renderToStaticMarkup(h(NavWordsProvider, { words, children: h(PageHeader, { title: "Settings" }) })); };
     expect(at("/aidlc/admin/policy")).toContain(">Seluruh organisasi</span>");
-    expect(at("/users")).toContain(">Organization-wide</span>");
+    expect(at("/users")).toContain(">Seluruh organisasi</span>");
+    expect(at("/users/x")).toContain(">Organization-wide</span>");
   });
   it("adds scope through the shared header, preserving the description and title's accessible text", () => {
     route.path = "/users/new";

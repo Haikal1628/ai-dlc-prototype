@@ -2418,7 +2418,7 @@ export const id: Record<keyof typeof en, string> = {
   "admin.creator.always": "Selalu, sebagai Admin",
   "admin.creator.on": "Aktif",
   "admin.creator.off": "Mati",
-  "admin.creator.inactive": "Aktifkan akunnya dulu sebelum mengizinkan membuat project.",
+  "admin.creator.inactive": "Aktifkan akunnya dulu.",
   "admin.creator.turnedOn": "{name} sekarang bisa membuat project.",
   "admin.creator.turnedOff": "{name} tidak bisa lagi membuat project. Project-nya tetap ada.",
   "admin.creator.failed": "Izin membuat project untuk {name} tidak bisa diubah.",

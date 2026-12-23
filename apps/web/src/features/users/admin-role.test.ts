@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ADMIN_ROLE, withAdmin } from "./admin-role";
+import { ADMIN_ROLE, mayGiveAdmin, withAdmin } from "./admin-role";
 
 describe("withAdmin (the product's Admin switch)", () => {
   it("adds Admin and keeps the other roles as they were", () => {
@@ -14,5 +14,14 @@ describe("withAdmin (the product's Admin switch)", () => {
   });
   it("keeps Superadmin, which the form never gives or takes", () => {
     expect(withAdmin(["Superadmin"], false)).toEqual(["Superadmin"]);
+  });
+});
+
+describe("mayGiveAdmin", () => {
+  it("an Admin or a Superadmin may; anyone else may not", () => {
+    expect(mayGiveAdmin([ADMIN_ROLE])).toBe(true);
+    expect(mayGiveAdmin(["Superadmin"])).toBe(true);
+    expect(mayGiveAdmin(["Viewer", "Maker"])).toBe(false);
+    expect(mayGiveAdmin([])).toBe(false);
   });
 });
