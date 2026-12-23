@@ -2594,4 +2594,5 @@ export const en = {
   "ui.list.noMatchText": "Check the spelling, or remove a filter to see more.",
   "ui.list.reqs.lead": "Every request you can see, across your projects.",
   "ui.list.reqs.noMatch": "No request matches your search",
+  "ui.list.dec.noMatch": "No decision matches your search",
 } as const;

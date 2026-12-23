@@ -3293,4 +3293,5 @@ export const id: Record<keyof typeof en, string> = {
   "ui.list.noMatchText": "Periksa ejaannya, atau hapus filter untuk melihat lebih banyak.",
   "ui.list.reqs.lead": "Semua request yang bisa Anda lihat, di semua project Anda.",
   "ui.list.reqs.noMatch": "Tidak ada request yang cocok dengan pencarian Anda",
+  "ui.list.dec.noMatch": "Tidak ada keputusan yang cocok dengan pencarian Anda",
 };

@@ -11,17 +11,20 @@ const row = { runId: "r1", number: 7, kind: "g2", title: "Export invoices to CSV
 vi.mock("next/navigation", () => ({ usePathname: () => "/aidlc/decisions", useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/components/saved-views-menu", () => ({ SavedViewsMenu: () => null }));
 vi.mock("./top-bar", () => ({ useBar: () => ({ selected: null, projects: [] }) }));
+const s = vi.hoisted(() => ({ state: { tab: "waitingForMe", q: "", kind: "" }, rows: [] as unknown[], loadError: null as unknown }));
 vi.mock("@/lib/client/use-table-query", () => ({
   useTableQuery: () => ({
     query: { data: { items: [row], total: 1, page: 1, pageSize: 15, counts: undefined }, dataUpdatedAt: 0, isFetching: false, refetch: vi.fn() },
-    state: { tab: "waitingForMe", q: "", kind: "" }, set: vi.fn(), paging: { busy: false, page: 1, pageSize: 15, total: 1, onPage: vi.fn(), onPageSize: vi.fn() },
-    hidden: undefined, setHidden: vi.fn(), rows: [row], total: 1, totalCapped: false, sort: undefined, onSortChange: vi.fn(),
-    loading: false, loadError: null, staleError: false,
+    state: s.state, set: vi.fn(), paging: { busy: false, page: 1, pageSize: 15, total: 1, onPage: vi.fn(), onPageSize: vi.fn() },
+    hidden: undefined, setHidden: vi.fn(), rows: s.rows, total: s.rows.length, totalCapped: false, sort: undefined, onSortChange: vi.fn(),
+    loading: false, loadError: s.loadError, staleError: false,
   }),
 }));
 
+const render = (p: Partial<typeof s>) => { Object.assign(s, { state: { tab: "waitingForMe", q: "", kind: "" }, rows: [row], loadError: null }, p); return html(h(AidlcDecisionsScreen)); };
+
 describe("Decisions: the shared /aidlc layout (U5)", () => {
-  const out = html(h(AidlcDecisionsScreen));
+  const out = render({});
   it("the page head has its description line", () => {
     expect(out).toContain("Everything waiting for you, most urgent first. Nothing moves until someone decides.");
   });
@@ -34,5 +37,24 @@ describe("Decisions: the shared /aidlc layout (U5)", () => {
       expect(cols.filter((c) => !/(?<![\w-])w-\d+\b/.test(c.className ?? "")).map((c) => c.key)).toEqual(["request"]);
       expect(cols.at(-1)).toMatchObject({ key: "open", align: "right" });
     }
+  });
+});
+
+describe("Decisions: the card head and its states (U5, U14)", () => {
+  it("the three tabs are the card's head, and the card is roomy", () => {
+    const out = render({});
+    const card = out.indexOf('data-card="roomy"');
+    expect(card).toBeGreaterThan(0);
+    expect(out.indexOf('role="radiogroup"')).toBeGreaterThan(card);
+  });
+  it("a search that finds nothing offers Clear filters", () => {
+    const out = render({ state: { tab: "waitingForMe", q: "tax", kind: "" }, rows: [] });
+    expect(out).toContain("No decision matches your search");
+    expect(out).toContain("Check the spelling, or remove a filter to see more.");
+    expect(out).toMatch(/<button[^>]*>(?:(?!<\/button>).)*Clear filters/s);
+  });
+  it("a list that couldn't reach the server says nothing is lost", () => {
+    const out = render({ rows: [], loadError: new TypeError("Failed to fetch") });
+    expect(out).toContain("Your work is safe. Nothing you did was lost.");
   });
 });

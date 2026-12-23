@@ -11,14 +11,14 @@ import { Icon } from "@starterkit/ui/ui/icon";
 import { ArrowRightIcon, FolderIcon, SuccessIcon, TimeIcon, WarningIcon } from "@starterkit/ui/ui/icons";
 import { SavedViewsMenu } from "@/components/saved-views-menu";
 import { PageHeader } from "@/components/shell/page-header";
-import { errorText } from "@/lib/client/api";
 import { useTableQuery } from "@/lib/client/use-table-query";
 import { AIDLC_DECISIONS, type AidlcDecisionFilters } from "@/lib/shared/queries";
 import { withCounts } from "@/lib/shared/table-state";
 import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
 import { plainLineWords } from "./plain-words";
-import { aboutWords, actionWords, choiceWords, dueWords, kindWords, type DecisionKind } from "./lists-model";
+import { aboutWords, actionWords, choiceWords, dueWords, kindWords, listError, type DecisionKind } from "./lists-model";
+import { ClearFilters } from "./components/clear-filters";
 import { MetaItem } from "./components/meta";
 import { useBar } from "./top-bar";
 import { decisionHref } from "./top-bar-model";
@@ -94,8 +94,6 @@ export function AidlcDecisionsScreen() {
     // U5 (PRD l.759): the page head with its line, 24 px between stacked cards.
     <div className="grid gap-6">
       <PageHeader title={t("dec.title")} description={t("ui.list.dec.lead")} />
-      <Segmented label={t("dec.tabs")} value={tab} onChange={(v) => q.set({ tab: v, kind: "" })}
-        options={TABS.map((v) => ({ value: v, label: t(`dec.tab.${v}`), count: counts?.[v] }))} />
       <FilterSurface>
         {q.staleError && <StaleNotice q={q.query} />}
         <FilterLayout<typeof DEFAULTS> search={{ key: "q", label: t("dec.search"), placeholder: t("dec.searchPlaceholder") }} busy={q.paging.busy}
@@ -104,14 +102,16 @@ export function AidlcDecisionsScreen() {
             <FilterChecks label={t("dec.kindFilter")} value={draft.kind} options={withCounts(kindOptions, counts ? { g1: counts.g1, g2: counts.g2, g3: counts.g3, answer: counts.answer, parked: counts.parked } : undefined)} onChange={(kind) => patch({ kind })} />
           )}>
           {({ summary }) => (
-            <Panel flush icon={SuccessIcon} title={t(`dec.tab.${tab}`)} count={panelCount(q.total, q.totalCapped)}
+            <Panel flush size="roomy" title={t(`dec.tab.${tab}`)} count={panelCount(q.total, q.totalCapped)}
+              tabs={<Segmented look="tabs" label={t("dec.tabs")} value={tab} onChange={(v) => q.set({ tab: v, kind: "" })}
+                options={TABS.map((v) => ({ value: v, label: t(`dec.tab.${v}`), count: counts?.[v] }))} />}
               toolbar={<Toolbar end={<><SavedViewsMenu /><ColumnsMenu columns={columns} hidden={q.hidden} onChange={q.setHidden} /></>}>{null}</Toolbar>}>
               {summary}
               <DataTable label={t(`dec.tab.${tab}`)} columns={columns} hidden={q.hidden} rows={q.rows} rowKey={(r) => `${r.runId}-${r.kind}-${r.decidedAt ?? ""}`} loading={q.loading}
                 sort={q.sort} onSortChange={q.onSortChange} paging={q.paging}
-                error={q.loadError ? { title: t("dec.failed"), cause: errorText(q.loadError), onRetry: () => void q.query.refetch() } : null}
+                error={q.loadError ? listError(t, q.loadError, t("dec.failed"), () => void q.query.refetch()) : null}
                 empty={filtered
-                  ? { icon: SuccessIcon, title: t("dec.noMatch"), description: t("dec.noMatchText") }
+                  ? { icon: SuccessIcon, title: t("ui.list.dec.noMatch"), description: t("ui.list.noMatchText"), action: <ClearFilters onClear={() => q.set(DEFAULTS)} /> }
                   : { icon: SuccessIcon, title: t(`dec.empty.${tab}`), description: t(`dec.emptyText.${tab}`) }} />
             </Panel>
           )}
