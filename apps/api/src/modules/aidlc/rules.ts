@@ -116,6 +116,29 @@ export function mayWorkIn(me: SlotRun, slots: Slots, runs: readonly SlotRun[]): 
   if (holders.has(me.lane) || holders.has(WHOLE_APP)) return false;
   return !earlier((o) => o.lane === me.lane || o.lane === WHOLE_APP);
 }
+/**
+ * The run this one waits for (Q53, PRD 1.08 and 1.10), or null when it may work: the holder of its lane, then the whole
+ * app's (for a whole-app run: any other holder), else the first in line before it. Read by the screens; it decides nothing.
+ */
+export function aheadOf(me: SlotRun, slots: Slots, runs: readonly SlotRun[]): SlotRun | null {
+  if (mayWorkIn(me, slots, runs)) return null;
+  const holders = holdersOf(slots, runs), by = (id: string | undefined) => (id && id !== me.id ? runs.find((r) => r.id === id) ?? null : null);
+  const whole = me.lane === WHOLE_APP;
+  const holding = whole
+    ? runs.filter((r) => r.id !== me.id && [...holders.values()].includes(r.id)).sort((a, b) => a.number - b.number)[0] ?? null
+    : by(holders.get(me.lane)) ?? by(holders.get(WHOLE_APP));
+  return holding ?? runs.filter((o) => o.id !== me.id && working(o) && o.queuedAt !== null && (whole || o.lane === me.lane || o.lane === WHOLE_APP) && before(o, me))
+    .sort((a, b) => (before(a, b) ? -1 : 1))[0] ?? null;
+}
+/** True when no other run is in line before this queued one: it is the next to start in its lane. */
+export function nextInLine(me: SlotRun, runs: readonly SlotRun[]): boolean {
+  return !runs.some((o) => o.id !== me.id && working(o) && o.queuedAt !== null && (me.lane === WHOLE_APP || o.lane === me.lane || o.lane === WHOLE_APP) && before(o, me));
+}
+/** What a request sent now into this lane would wait for: also a run just sent there, which takes the turn before it. */
+export function aheadOfNew(lane: string, slots: Slots, runs: readonly SlotRun[]): SlotRun | null {
+  const me: SlotRun = { id: "", number: Number.MAX_SAFE_INTEGER, stage: "intake", queuedAt: null, lane };
+  return aheadOf(me, slots, runs) ?? runs.filter((o) => working(o) && (lane === WHOLE_APP || o.lane === lane || o.lane === WHOLE_APP)).sort((a, b) => a.number - b.number)[0] ?? null;
+}
 /** The waiting runs to wake once a turn may be free: those that may work now (at most the first in line of each lane). */
 export function wakeable(slots: Slots, runs: readonly SlotRun[]): string[] {
   return runs.filter((r) => working(r) && r.queuedAt !== null && mayWorkIn(r, slots, runs)).map((r) => r.id);

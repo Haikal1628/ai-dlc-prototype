@@ -164,6 +164,8 @@ export type AidlcRunViewerDto = AidlcRunDetailDto["viewer"];
 export const SubmitAidlcRunBody = z.strictObject({
   title: z.string().trim().min(1, "Enter a title: one sentence on what is needed.").max(120),
   text: z.string().trim().min(20, "Describe the need in at least one sentence (20 characters).").max(2000),
+  /** The part the requester chose ("Change part", PRD 1.10), or "app" for the whole app; left out: read from the words. */
+  part: z.string().trim().min(1).max(80).optional(),
 });
 export type SubmitAidlcRunBody = z.infer<typeof SubmitAidlcRunBody>;
 
@@ -285,6 +287,9 @@ export const AidlcRequestListQuery = ListQuery.extend({
   stage: filterSelection(z.enum(STAGES)).optional(),
 });
 export type AidlcRequestListQuery = z.infer<typeof AidlcRequestListQuery>;
+const AidlcRunPart = z.object({ id: z.string(), name: z.string().nullable() });
+/** `run`: the number of the run ahead; `whole`: that run is one for the whole app; `next`: nothing else is in line before this one. */
+const AidlcTurn = z.object({ run: z.int(), whole: z.boolean(), next: z.boolean() });
 export const AidlcRequestRowDto = AidlcRunRowDto.extend({
   spaceId: z.uuid(), projectId: z.uuid(), projectName: z.string(),
   /** The requester's display name; null when the account is gone. */
@@ -301,6 +306,10 @@ export const AidlcRequestRowDto = AidlcRunRowDto.extend({
    * row's `run` no longer carries. `lowerBound`: a step was interrupted with its cost unknown, so the page says "at least".
    */
   cost: z.object({ usd: z.number(), lowerBound: z.boolean() }),
+  /** The part of the app it works in (PRD 1.08; `id` "app" and no name: the whole app); null in a project without parts. */
+  part: AidlcRunPart.nullable(),
+  /** A queued run's turn (Q53): the run it waits for; null when it isn't queued, or waits for the AI to be turned on. */
+  turn: AidlcTurn.nullable(),
   /** The run as a row carries it (`listRun`): for the sentence of where it is now and the mini stepper, as on the run page. */
   run: z.record(z.string(), z.unknown()),
 });
@@ -431,10 +440,17 @@ export type PlacePartBody = z.infer<typeof PlacePartBody>;
 export const PlacePartDto = z.object({ part: AidlcPartShape, takenFrom: z.object({ id: z.string(), name: z.string() }).nullable() });
 export type PlacePartDto = z.infer<typeof PlacePartDto>;
 /** New request's check step: the part read from the request text, or the whole app (`id: "app"`, no name). */
-export const MatchPartBody = z.strictObject({ text: z.string().trim().min(1).max(4000) });
+export const MatchPartBody = z.strictObject({ text: z.string().trim().min(1).max(4000), part: z.string().trim().min(1).max(80).optional() });
 export type MatchPartBody = z.infer<typeof MatchPartBody>;
 /** `parts`: how many parts the project has; with none, the check step shows no part line. */
-export const MatchPartDto = z.object({ id: z.string(), name: z.string().nullable(), word: z.string().nullable(), parts: z.int() });
+export const MatchPartDto = z.object({ id: z.string(), name: z.string().nullable(), word: z.string().nullable(), parts: z.int(),
+  /** The project's parts to choose from ("Change part"), in their order. */
+  choices: z.array(z.object({ id: z.string(), name: z.string() })),
+  /** What a request sent now would wait for: a run (`whole`: one for the whole app), or null when it starts now. */
+  ahead: z.object({ run: z.int(), whole: z.boolean() }).nullable(),
+  /** The AI is stopped: nothing starts until it is on again. */
+  aiStopped: z.boolean(),
+});
 export type MatchPartDto = z.infer<typeof MatchPartDto>;
 
 /**

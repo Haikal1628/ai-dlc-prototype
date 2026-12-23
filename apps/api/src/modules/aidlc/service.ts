@@ -30,7 +30,7 @@ import { users } from "../users";
 import { aidlcConfig } from "../../kernel/config";
 import { resolveRepo } from "./repos";
 import { agentsFor, areasFor, latestOrgPolicy, type OrgPolicy, orgPoliciesOf, orgVersionName, policyFor } from "./org-policy";
-import { AI_STOPPED_QUEUED, conditionalAgents, laneOf, projectAgents, queuedAtOf, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, WHOLE_APP } from "./rules";
+import { aheadOf, AI_STOPPED_QUEUED, conditionalAgents, laneOf, nextInLine, projectAgents, queuedAtOf, queuedForAi, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, WHOLE_APP } from "./rules";
 import { recordDecision } from "./decisions";
 import { delegationsOf } from "./delegations";
 import { aidlcActivity as act, aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
@@ -473,7 +473,7 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcR
     if (problem) throw new ApiError("invalid_state", problem);
     // The part of the app read from the request (PRD 0.85): shown on the run, and named to the engine, which resolves it
     // against the repository's settings when the run starts and keeps the Software Engineer inside it (contract 0.79 §3.2).
-    const area = await requestArea(tx, x.id, `${b.title}\n${b.text}`);
+    const area = await requestArea(tx, x.id, `${b.title}\n${b.text}`, b.part);
     // One run works per part, at most 5 wait in each (PRD 1.08); read under the project row's lock, so two sends can't both pass.
     const waiting = await slotRuns(tx, x.id);
     const lane = laneOf({ log: [], ...(area ? { areaId: area } : {}) }, await partKeys(tx, x.id));
@@ -862,6 +862,7 @@ export async function requestPage(ctx: Ctx, q: AidlcRequestListQuery): Promise<A
     const names = await namesOf(tx, page.items.map((x) => x.run.requester));
     const { waitingFor, decidedBy } = await whoDecides(tx, ctx.user.id, page.items);
     const org = await orgPoliciesOf(tx, page.items.map((y) => versionOfRun(y.run)));
+    const { partOf, turnOf } = await turnsOf(tx, page.items.map((y) => y.run));
     const counts = { ...EMPTY_REQUESTS };
     for (const g of everyone) counts.all += g.n;
     for (const g of own) counts.mine += g.n;
@@ -871,12 +872,39 @@ export async function requestPage(ctx: Ctx, q: AidlcRequestListQuery): Promise<A
       items: page.items.map(({ run: x, project: own }) => ({
         ...row(policyOf(own, org(versionOfRun(x))))(x), spaceId: x.spaceId, projectId: x.projectId, projectName: own.name, requesterName: names.get(x.requester) ?? null,
         waitingFor: waitingFor.get(x.id) ?? null, decidedBy: decidedBy.get(x.id) ?? null,
-        cost: costOf((x.record as RunRecord).run),
+        cost: costOf((x.record as RunRecord).run), part: partOf(x), turn: turnOf.get(x.id) ?? null,
         run: listRun((x.record as RunRecord).run) as unknown as Record<string, unknown>,
       })),
       counts,
     };
   });
+}
+
+/**
+ * For one page of request rows: the part each works in, and for the queued ones the run ahead (Q53). The parts are one read;
+ * the open runs and the turns are read only for the projects that have a queued run on the page.
+ */
+async function turnsOf(tx: InTx, rows: readonly Run[]) {
+  const projects = [...new Set(rows.map((x) => x.projectId))];
+  const parts = projects.length ? await tx.select({ projectId: aidlcParts.projectId, key: aidlcParts.key, name: aidlcParts.name }).from(aidlcParts).where(inArray(aidlcParts.projectId, projects)) : [];
+  const own = (projectId: string) => parts.filter((y) => y.projectId === projectId);
+  const partOf = (x: Run) => {
+    const mine = own(x.projectId);
+    if (!mine.length) return null;
+    const id = laneOf((x.record as RunRecord).run, mine.map((y) => y.key));
+    return { id, name: mine.find((y) => y.key === id)?.name ?? null };
+  };
+  const turnOf = new Map<string, { run: number; whole: boolean; next: boolean }>();
+  for (const projectId of new Set(rows.filter((x) => { const { run } = x.record as RunRecord; return queuedAtOf(run) !== null && !queuedForAi(run); }).map((x) => x.projectId))) {
+    const runs = await slotRuns(tx, projectId), slots = await slotsOf(tx, projectId);
+    for (const x of rows) {
+      const me = x.projectId === projectId ? runs.find((y) => y.id === x.id) : undefined;
+      if (!me || me.queuedAt === null || queuedForAi((x.record as RunRecord).run)) continue;
+      const ahead = aheadOf(me, slots, runs);
+      if (ahead) turnOf.set(x.id, { run: ahead.number, whole: ahead.lane === WHOLE_APP && own(projectId).length > 0, next: nextInLine(me, runs) });
+    }
+  }
+  return { partOf, turnOf };
 }
 
 /** A run's cost from the whole log (`runCost`), rounded to the cent; no cap (PRD 1.27). */
