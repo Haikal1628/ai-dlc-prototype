@@ -88,6 +88,12 @@ describe("setupRepo", () => {
     expect(readFileSync(path.join(target(), "keep.txt"), "utf8")).toBe("mine");
   });
 
+  it("a source whose .aidlc is a file fails in words, writing nothing outside the copy (review I5)", async () => {
+    const src = source({ ".aidlc": "not a folder", "README.md": "x" });
+    const out = await setupRepo({ kind: "folder", path: src }, { root, slug: "shop", projectId: ID });
+    expect(out).toMatchObject({ ok: false, error: expect.stringContaining(".aidlc") });
+  });
+
   it("a source that can't be copied fails in words and leaves nothing behind", async () => {
     const out = await setupRepo({ kind: "folder", path: path.join(base, "gone").replaceAll("\\", "/") }, { root, slug: "shop", projectId: ID });
     expect(out).toMatchObject({ ok: false });
