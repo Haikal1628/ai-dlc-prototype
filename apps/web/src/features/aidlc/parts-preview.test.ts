@@ -12,7 +12,6 @@ describe("/aidlc/parts preview", () => {
   const id = page("id"), t = getT("id");
 
   it("words the code-derived sentences from the catalog, not English literals", () => {
-    const approver = t.actor("Approver");
     for (const s of [
       t("line.verified"), t("line.building", { actor: t.actor("Builder") }),
       t("attempts.qa", { reworks: 2, rework: 2, replans: 1, replan: 1 }), t("failure.impactText"),

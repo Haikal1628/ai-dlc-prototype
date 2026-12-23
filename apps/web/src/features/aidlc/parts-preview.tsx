@@ -128,7 +128,6 @@ const RELEASED = {
 function Parts() {
   const t = useT();
   const failure = failureWords(t, code, card).card;
-  const approver = t.actor("Approver");
   const a = t.actor;
   const checks = evidence.filter((e) => e.key !== "comment").map((e) => ({ label: t(`evidence.${e.key as "ci"}`), ok: e.ok }));
   return (

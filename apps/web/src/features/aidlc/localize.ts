@@ -1,4 +1,5 @@
 import { formatTime } from "@starterkit/ui/lib/format";
+import { pushOf, takeOf } from "@starterkit/shared/aidlc/source-push";
 import type { AidlcRunDetailDto, AidlcRunViewerDto } from "@starterkit/shared/contracts/aidlc";
 import { blockText, failureCode, impactCode, type AttemptsCode, type BlockCode, type FailureCard, type FailureCode, type Role, type RunState } from "@starterkit/shared/aidlc/run";
 import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
@@ -176,6 +177,10 @@ export function titleWords(t: T, title: string): Words {
  */
 export function storedText(t: T, text: string): string {
   if (!text) return text;
+  // The send to the source and the take from it are fixed sentences: said in the page's language (F-A5).
+  const sent = pushOf(text) ?? null, took = sent ? null : takeOf(text);
+  if (sent) return t(`push.${sent.key}`, sent.vars);
+  if (took) return t(`take.${took.key}`, took.vars);
   const cut = text.indexOf(' Reason: "');
   const head = cut < 0 ? text : text.slice(0, cut), tail = cut < 0 ? "" : text.slice(cut);
   const P = t.actor("Planner"), B = t.actor("Builder");

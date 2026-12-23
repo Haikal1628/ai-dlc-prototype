@@ -16,7 +16,10 @@ import { setupProjectJob } from "../../new-project";
 import { reposRoot } from "../../service";
 import { aidlcProjects, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
-import { pushSweep, pushToSource } from "../../source-push";
+import { askAgainForSettings, guardSyncedSettings, noteTaken, pushSweep, pushToSource, takeSource } from "../../source-push";
+import { STARTER_MESSAGE } from "../../new-project-setup";
+import { asAppRole } from "../../../../../test/helpers/app-role";
+import { trySessionLock } from "../../../../kernel/locks";
 import { aidlcFixture } from "./fixture";
 
 let f: Awaited<ReturnType<typeof aidlcFixture>>;
@@ -98,7 +101,10 @@ describe("a project copied from a folder on this computer", () => {
     const before = git(src, "rev-parse", "main");
     expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId })).toBe("moved");
     expect(git(src, "rev-parse", "main")).toBe(before);
-    expect((await lastEntry(m.store)).title).toBe(EVENT_TITLES.pushFailed);
+    const e = await lastEntry(m.store);
+    expect(e.title).toBe(EVENT_TITLES.pushFailed);
+    // What the person at the source can do: pull from this project's copy, by its full path.
+    expect(e.text).toContain(`run git pull ${x.dir.replaceAll("\\", "/")} main`);
   });
 
   it("a folder with uncommitted changes: nothing is sent and the changes stay", async () => {
@@ -110,6 +116,34 @@ describe("a project copied from a folder on this computer", () => {
     expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId })).toBe("dirty");
     expect(git(src, "rev-parse", "main")).toBe(before);
     expect(readFileSync(path.join(src, "index.html"), "utf8")).toBe("<p>being edited</p>");
+  });
+
+  it("an untracked file the send would overwrite: nothing is sent, the run says the folder has changes (review I4)", async () => {
+    const src = sourceRepo();
+    const x = await project(src);
+    const m = await merged(x);
+    writeFileSync(path.join(src, "run-1.txt"), "someone's own file");
+    expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId })).toBe("dirty");
+    expect(readFileSync(path.join(src, "run-1.txt"), "utf8")).toBe("someone's own file");
+  });
+
+  it("the run held by the engine's step: the send comes back later instead of failing (review I1)", async () => {
+    const src = sourceRepo();
+    const x = await project(src);
+    const m = await merged(x);
+    const out = await trySessionLock(db.$client, "aidlcRun", m.runId, () => pushToSource(db, { spaceId: x.spaceId, runId: m.runId }));
+    expect(out).toEqual({ held: true, value: null });
+    expect(git(src, "rev-parse", "main")).not.toBe(m.sha);
+    expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId })).toBe("sent");
+  });
+
+  it("the project's folder gone: said once, so the sweep stops coming back (review I3)", async () => {
+    const src = sourceRepo();
+    const x = await project(src);
+    const m = await merged(x);
+    rmSync(x.dir, { recursive: true, force: true });
+    expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId })).toBe("noCopy");
+    expect(await pushSweep(db, { enqueue: false })).not.toContain(m.runId);
   });
 
   it("after a crash between the push and its line: the commit is found there and recorded, never sent twice", async () => {
@@ -185,6 +219,29 @@ describe("what sends nothing", () => {
     expect((await lastEntry(m.store))).toMatchObject({ title: EVENT_TITLES.pushOff, text: "Merged here. Sending to GitHub is turned off on this server." });
   });
 
+  it("GitHub of another owner with the switch on: no sign-in for it, so the run says so and tries nothing (review I5)", async () => {
+    const src = sourceRepo();
+    const x = await project(src);
+    await withSpace(at(x.spaceId), (tx) => tx.update(aidlcProjects).set({ setupSource: { kind: "github", url: "https://github.com/someone-else/nothing", owner: "someone-else", repo: "nothing", empty: false } }).where(eq(aidlcProjects.id, x.projectId)));
+    const m = await merged(x);
+    expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId }, { githubPush: true })).toBe("noAccess");
+    expect((await lastEntry(m.store)).title).toBe(EVENT_TITLES.pushOff);
+  });
+
+  it("the sweep finds the same runs as the app's database role, under row level security (review C1)", async () => {
+    const src = sourceRepo();
+    const x = await project(src);
+    const m = await merged(x);
+    let found: string[] = [];
+    await db.transaction(async (tx) => {
+      await asAppRole(tx);
+      found = await pushSweep(tx, { enqueue: false });
+    });
+    expect(found).toContain(m.runId);
+    // A merge older than the sweep's window is left alone (review I2).
+    expect(await pushSweep(db, { enqueue: false, now: () => Date.now() + 8 * 86_400_000 })).not.toContain(m.runId);
+  });
+
   it("the sweep finds merges with no line yet, of folder and GitHub projects only", async () => {
     const src = sourceRepo();
     const x = await project(src), y = await project(null);
@@ -214,5 +271,149 @@ describe("Send again", () => {
     git(src, "checkout", "--", "index.html");
     expect(await pushToSource(db, { spaceId: x.spaceId, runId: m.runId, again: true })).toBe("sent");
     expect(git(src, "rev-parse", "main")).toBe(m.sha);
+  });
+});
+
+describe("taking the source's changes into the project's main (design, 23 Dec 2026)", () => {
+  const lock = <T,>(f: () => Promise<T>) => f();
+  const commitIn = (dir: string, file: string, text: string, msg = "outside") => {
+    mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    writeFileSync(path.join(dir, file), text);
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", msg);
+    return git(dir, "rev-parse", "main");
+  };
+  const setupOf = (src: string) => ({ kind: "folder", path: src });
+  /** A source that already has its own settings, so the setup made no starter commit. */
+  const withSettings = () => {
+    const src = sourceRepo();
+    commitIn(src, ".aidlc/project.json", "{}\n", "settings");
+    return src;
+  };
+
+  it("fast-forwards main and the folder's files to the source's main, never a merge commit, and says how many commits", async () => {
+    const src = withSettings();
+    const x = await project(src);
+    const theirs = commitIn(src, "made-there.txt", "there");
+    const taken = await takeSource(x.dir, setupOf(src), { lock, starter: true });
+    expect(taken).toMatchObject({ n: 1, settings: false, sha: theirs });
+    expect(git(x.dir, "rev-parse", "main")).toBe(theirs);
+    expect(readFileSync(path.join(x.dir, "made-there.txt"), "utf8")).toBe("there");
+    // Nothing new to take: nothing happens.
+    expect(await takeSource(x.dir, setupOf(src), { lock, starter: true })).toBeNull();
+  });
+
+  it("says when the source changed the project's settings", async () => {
+    const src = withSettings();
+    const x = await project(src);
+    commitIn(src, ".aidlc/project.json", "{\"ci\":[]}\n");
+    expect((await takeSource(x.dir, setupOf(src), { lock, starter: false }))?.settings).toBe(true);
+  });
+
+  it("both changed (a merge here, a commit there): takes nothing", async () => {
+    const src = withSettings();
+    const x = await project(src);
+    await merged(x);
+    const ours = git(x.dir, "rev-parse", "main");
+    commitIn(src, "made-there.txt", "there");
+    expect(await takeSource(x.dir, setupOf(src), { lock, starter: true })).toBeNull();
+    expect(git(x.dir, "rev-parse", "main")).toBe(ours);
+  });
+
+  it("only the app's starter commit is new here and no run has a branch: main restarts from the source's, the starter made again on top", async () => {
+    const src = sourceRepo();
+    const x = await project(src);
+    expect(git(x.dir, "log", "-1", "--format=%s", "main")).toBe(STARTER_MESSAGE);
+    const theirs = commitIn(src, "made-there.txt", "there");
+    const before = git(src, "rev-parse", "main");
+    const taken = await takeSource(x.dir, setupOf(src), { lock, starter: true });
+    expect(taken).toMatchObject({ n: 1, starter: "redone" });
+    expect(git(x.dir, "rev-parse", "main^")).toBe(theirs);
+    expect(git(x.dir, "log", "-1", "--format=%s", "main")).toBe(STARTER_MESSAGE);
+    expect(readFileSync(path.join(x.dir, ".aidlc/project.json"), "utf8").length).toBeGreaterThan(0);
+    expect(readFileSync(path.join(x.dir, "made-there.txt"), "utf8")).toBe("there");
+    // Nothing was sent.
+    expect(git(src, "rev-parse", "main")).toBe(before);
+  });
+
+  it("the source now has its own settings: theirs are taken and the starter is dropped", async () => {
+    const src = sourceRepo();
+    const x = await project(src);
+    const theirs = commitIn(src, ".aidlc/project.json", "{\"theirs\":true}\n");
+    expect(await takeSource(x.dir, setupOf(src), { lock, starter: true })).toMatchObject({ starter: "dropped", sha: theirs });
+    expect(git(x.dir, "rev-parse", "main")).toBe(theirs);
+  });
+
+  it("the starter case once a run has a branch, or before a merge: takes nothing", async () => {
+    const src = sourceRepo();
+    const x = await project(src);
+    commitIn(src, "made-there.txt", "there");
+    expect(await takeSource(x.dir, setupOf(src), { lock, starter: false })).toBeNull();
+    git(x.dir, "branch", "aidlc/run-1", "main");
+    expect(await takeSource(x.dir, setupOf(src), { lock, starter: true })).toBeNull();
+  });
+
+  it("a source that can't be read, Start empty, or GitHub with the switch off: takes nothing, stops nothing", async () => {
+    const src = withSettings();
+    const x = await project(src);
+    rmSync(src, { recursive: true, force: true });
+    expect(await takeSource(x.dir, setupOf(src), { lock, starter: true })).toBeNull();
+    expect(await takeSource(x.dir, { kind: "empty" }, { lock, starter: true })).toBeNull();
+    expect(await takeSource(x.dir, { kind: "github", url: "https://github.com/new-order-aidlc/nothing", owner: "new-order-aidlc", repo: "nothing", empty: false }, { lock, starter: true, githubPush: false })).toBeNull();
+  });
+
+  it("runs under the lock it is given", async () => {
+    const src = withSettings();
+    const x = await project(src);
+    commitIn(src, "made-there.txt", "there");
+    let inside = false;
+    await takeSource(x.dir, setupOf(src), { lock: async (f) => { inside = true; return f(); }, starter: true });
+    expect(inside).toBe(true);
+  });
+
+  it("the run's log says what was taken, in a line the page reads back; settings taken before a merge ask the final approval again", async () => {
+    const src = withSettings();
+    const x = await project(src);
+    const m = await merged(x);
+    await noteTaken(m.store, 1, { n: 2, settings: true, sha: "c".repeat(40) }, "merge", setupOf(src), 5);
+    const e = await lastEntry(m.store);
+    expect(e).toMatchObject({ title: EVENT_TITLES.tookSource, version: "c".repeat(40) });
+    expect(e.text).toBe(`Took ${src}'s latest main into this project (new commits: 2). It changes the project's settings (.aidlc/project.json), so the final approval is asked again once the checks pass.`);
+    // As the engine's sync leaves it: synced, re-checking.
+    const rec = (await m.store.load(1))!;
+    await m.store.save({ ...rec, run: { ...rec.run, stage: "ci", synced: { sha: "c".repeat(40), by: "Owen", overlap: [] } } }, [], rec.seq);
+    await askAgainForSettings(m.store, 1);
+    expect((await m.store.load(1))!.run.synced?.overlap).toEqual([".aidlc/project.json"]);
+  });
+
+  describe("a sync that brought settings changes asks the final approval again, whoever took them (review 1, 2)", () => {
+    /** Run 1's branch with its own change, main with `onMain`, and the engine's sync merge of main into the branch. */
+    const synced = async (onMain: Record<string, string>) => {
+      const src = withSettings();
+      const x = await project(src);
+      const m = await merged(x);
+      git(x.dir, "checkout", "-q", "-b", "aidlc/run-1");
+      commitIn(x.dir, "feature.txt", "run's own");
+      git(x.dir, "checkout", "-q", "main");
+      for (const [f, text] of Object.entries(onMain)) commitIn(x.dir, f, text, "another run");
+      const latest = git(x.dir, "rev-parse", "main");
+      git(x.dir, "checkout", "-q", "aidlc/run-1");
+      git(x.dir, "merge", "-q", "--no-ff", "-m", "Run 1: synced with main", latest);
+      git(x.dir, "checkout", "-q", "main");
+      const rec = (await m.store.load(1))!;
+      await m.store.save({ ...rec, run: { ...rec.run, stage: "ci", synced: { sha: latest, by: "Owen", overlap: [] } } }, [], rec.seq);
+      return { x, m };
+    };
+    it("main's side changed .aidlc/project.json: it joins the overlap, once", async () => {
+      const { x, m } = await synced({ ".aidlc/project.json": "{\"ci\":[]}\n" });
+      await guardSyncedSettings(m.store, 1, x.dir);
+      await guardSyncedSettings(m.store, 1, x.dir);
+      expect((await m.store.load(1))!.run.synced?.overlap).toEqual([".aidlc/project.json"]);
+    });
+    it("main's side left the settings alone: nothing changes", async () => {
+      const { x, m } = await synced({ "other.txt": "x" });
+      await guardSyncedSettings(m.store, 1, x.dir);
+      expect((await m.store.load(1))!.run.synced?.overlap).toEqual([]);
+    });
   });
 });

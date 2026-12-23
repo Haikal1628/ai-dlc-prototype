@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { mayPushAgain, pushOutcome } from "@starterkit/shared/aidlc/source-push";
+import { mayPushAgain, NO_RETRY, pushOutcome } from "@starterkit/shared/aidlc/source-push";
 import type { LogEv } from "@starterkit/shared/aidlc/run";
 import { Notice } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
@@ -43,7 +43,7 @@ export function SourcePushNotice({ space, runId, number, log, manage }: { space:
     <Notice tone="warn" live>
       <span className="grid gap-2">
         <span>{t(`push.${o.key}`, o.vars)}</span>
-        {manage
+        {NO_RETRY.includes(o.key) ? null : manage
           ? <span><Button size="sm" variant="secondary" pending={busy} onClick={() => void again()}><Icon icon={RefreshIcon} />{t("push.again")}</Button></span>
           : <span className="text-fg-2">{t("push.whoCan")}</span>}
       </span>
