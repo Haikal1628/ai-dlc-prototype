@@ -279,7 +279,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {!gate && <RoomLine rooms={roomLeft(limits(run, policy))} />}
       {gate && (
         <div id="decision" className="scroll-mt-24">
-          <DecisionCard variant={VARIANT[gate]} next={next} sendBacks={gate === "g2" ? limits(run, policy).rework : undefined} role={blocked ? undefined : as} request={run.text}
+          {/* One card per wait: a run parked again (or a new gate) starts with nothing chosen and no note from the earlier one. */}
+          <DecisionCard key={`${gate}-${run.at}`} variant={VARIANT[gate]} next={next} sendBacks={gate === "g2" ? limits(run, policy).rework : undefined} role={blocked ? undefined : as} request={run.text}
             summary={gate === "answer" ? run.question?.text : undefined} options={gate === "answer" ? run.question?.options : undefined}
             suggested={gate === "answer" && run.question?.suggested != null && run.question.options[run.question.suggested] && run.question.suggestedWhy
               ? { option: run.question.options[run.question.suggested]!, why: run.question.suggestedWhy } : undefined}
@@ -319,7 +320,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
                 ))}
               </ul>
             ) : undefined}
-            happened={gate === "parked" ? words.failure?.card.what : undefined} ways={gate === "parked" ? parkedWays(run) : undefined}
+            happened={gate === "parked" ? words.failure?.card.what : undefined} cause={gate === "parked" ? words.failure?.card.cause : undefined} ways={gate === "parked" ? parkedWays(run) : undefined}
             impact={gate === "parked" ? stopImpact(run) : undefined}
             pendingMerge={gate === "parked" && run.applying?.kind === "merge"}
             planCheck={gate === "g1" ? planCheckFor(run) : null}

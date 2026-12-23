@@ -274,6 +274,19 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     for (const s of ["No criterion names the totals.", "The request asks for them.", "Which month comes first?", "Still read the plan yourself"]) expect(en).toContain(s);
     expect(id).toContain("Tetap baca rencananya");
   });
+  it("a parked card says the cause under What happened (Alvien, 23 Dec 2026)", () => {
+    const { en, id } = both(card(parked({ cause: "The automatic check refused the change each time." })));
+    expect(en).toMatch(/What happened[\s\S]*?CSV column order[\s\S]*?Cause[\s\S]*?refused the change each time/);
+    expect(id).toMatch(/Penyebab|Cause/);
+  });
+  it("a parked run this viewer may not decide: who decides on top, and no way to pick or button to press", () => {
+    const { en } = both(card(parked({ blocked: "This needs an Admin." })));
+    expect(en).not.toContain('type="radio"');
+    expect(en).not.toContain("Go on with this choice");
+    expect(en.indexOf("This needs an Admin.")).toBeLessThan(en.indexOf("What happened"));
+    expect(en.match(/This needs an Admin\./g)).toHaveLength(1);
+    expect(both(card(parked())).en).toContain("Go on with this choice");
+  });
   it("a stop after the merge never says that nothing went into the app", () => {
     for (const [impact, now, close] of [["notReleased", "The change is in the code, but it is not released.", "The change stays in the code"], ["rollbackUnfinished", "Production may still run the new version.", "Production stays as it is now."]] as const) {
       const { en } = both(card({ ...g2({}), variant: "parked", recommendation: null, impact, ways: ["resume", "close"], happened: "The rollback did not finish." }));

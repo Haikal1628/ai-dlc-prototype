@@ -31,21 +31,24 @@ const M = { cost: 0.01, ms: 1000 }, T0 = Date.UTC(2026, 11, 17, 2, 0);
 const run: RunState = withBaseline(reviewReady(planReady(rosterUpdate(triaged(intakeDone(newRun({
   id: 7, title: "Add a date filter", text: "New filter on the report", requester: "rina", at: T0, roles: ["Architect", "Designer", "Security"],
 }), T0 + 1), T0 + 2), "Designer", true, T0 + 3), T0 + 3, M), T0 + 4, M), "a".repeat(64));
+let shown: RunState = run;
+let lastQc: QueryClient | undefined;
+const detail = (r: RunState) => ({ id: R, number: 7, title: r.title, source: "live", stage: r.stage, requester: "rina", requesterName: "Rina", recorded: null, rules: { ci: 2, rework: 2, replan: 1 },
+  run: r, viewer: { roles: ["Owner"], blocked: { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null }, moveFull: false }, waitingFor: waiting, people: {} });
 const client = () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
-  const open = { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null };
   qc.setQueryData(aidlcRunPlace(R).key, { spaceId: S });
   qc.setQueryData(aidlcProject(S).key, { id: P, name: "Reports" });
-  qc.setQueryData(aidlcRun(S, R).key, { id: R, number: 7, title: run.title, source: "live", stage: run.stage, requester: "rina", requesterName: "Rina", recorded: null, rules: { ci: 2, rework: 2, replan: 1 },
-    run, viewer: { roles: ["Owner"], blocked: open, moveFull: false }, waitingFor: waiting, people: {} });
+  qc.setQueryData(aidlcRun(S, R).key, detail(shown));
   const items = toEvents(run).map((e) => ({ seq: e.seq, at: new Date(e.at).toISOString(), event: e }));
   qc.setQueryData(aidlcEvents(S, R, 1).key, { items, total: items.length, page: 1, pageSize: 100 });
   qc.setQueryData(aidlcWaitingForMe().key, { items: [], total: 0, page: 1, pageSize: 15 });
+  lastQc = qc;
   return qc;
 };
 const app = () => h(QueryClientProvider, { client: client() }, h(TooltipProvider, null, h(LangProvider, { value: "en", messages: messagesOf("en"), children: h(AidlcRunScreen, { id: R }) })));
 let root: Root | undefined;
-afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; });
+afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; shown = run; });
 /** The server's HTML for `?…`, then hydrated in the browser. */
 async function open(q: string) {
   query = q; urls.length = 0;
@@ -70,6 +73,19 @@ describe("who the run waits for, in the head (Alvien, 23 Dec 2026)", () => {
     const other = (await open("")).server;
     expect(headOf(other)).not.toContain("Waiting for you");
     waiting = { you: true, names: ["Rina"] };
+  }, 60_000);
+});
+
+describe("a parked run's ways (Alvien, 23 Dec 2026)", () => {
+  it("parked again with no recommendation, no way is chosen in advance: the card of the earlier stop does not carry over", async () => {
+    const triage = { ...run.triage!, path: "full" as const };
+    shown = { ...run, stage: "parked", parkCause: "qaLimit", from: "qa", triage, replans: 0, at: T0 + 10 } as RunState;
+    await open("");
+    const checked = () => [...document.querySelectorAll<HTMLInputElement>('input[type="radio"]')].filter((x) => x.checked && x.closest('[data-slot="decision-card"]')).map((x) => x.value);
+    await settle(() => expect(checked()).toEqual(["replan"]));
+    await act(async () => { lastQc!.setQueryData(aidlcRun(S, R).key, detail({ ...shown, replans: 1, at: T0 + 20 } as RunState)); });
+    await settle(() => expect(document.body.textContent).toMatch(/re-plan/i));
+    expect(checked()).toEqual([]);
   }, 60_000);
 });
 
