@@ -27,7 +27,7 @@ const PlanClash = dynamic(() => import("./recommendation-box").then((m) => m.Pla
 const NoteField = dynamic(() => import("./decision-fields").then((m) => m.NoteField), { ssr: false, loading: () => <LazyShape h={84} /> });
 const WayPicker = dynamic(() => import("./decision-fields").then((m) => m.WayPicker<Choice>), { ssr: false, loading: () => <LazyShape h={164} /> });
 // G2's evidence (try it, what changed, the checks, what was not checked, notes, cost): Approve waits until it shows.
-// The first-time tip floats over the card (no room of its own, so nothing moves when it comes or goes).
+// The first-time tip takes its own place above the evidence and pushes it down: it never covers what is decided on.
 const DecisionTip = dynamic(() => import("./decision-tip"), { ssr: false, loading: () => null });
 const G2Facts = dynamic(() => import("./g2-facts").then((m) => m.G2Facts), { ssr: false, loading: () => <LazyShape h={280} /> });
 const ReleaseFacts = dynamic(() => import("./g3-facts").then((m) => m.ReleaseFacts), { ssr: false, loading: () => <LazyShape h={132} /> });
@@ -229,8 +229,8 @@ export function DecisionCard(p: DecisionCardProps) {
         )}
       </header>
       </div>
-      {/* Q24: once per person per kind of decision (this browser), over the card's top. */}
-      {variant !== "g3" && !readOnly && <div className="relative"><ChunkBoundary><DecisionTip tip={variant} /></ChunkBoundary></div>}
+      {/* Q24: once per person per kind of decision (this browser), under the title and above the evidence. */}
+      {variant !== "g3" && !readOnly && <ChunkBoundary><DecisionTip tip={variant} /></ChunkBoundary>}
       {stuck && <p data-slot="decision-blocked" className="m-0 rounded-lg bg-tray px-4 py-3 text-body-sm font-medium text-fg">{blocked}</p>}
       {!((variant === "g1" || variant === "g2") && !readOnly) && room}
 
