@@ -65,4 +65,22 @@ describe("parts in the target repository (PRD 0.85, contract 0.79 §3.1)", () =>
     g("branch", "-m", "main", "trunk");
     expect(await writeAreas(dir, AREAS, "x")).toEqual({ ok: false, error: "The project's repository has no main branch." });
   });
+
+  it("a tag named main on another commit never stands in for main (23 Dec 2026)", async () => {
+    g("checkout", "-q", "-b", "aidlc/run-1");
+    mkdirSync(path.join(dir, "src/planted"));
+    writeFileSync(path.join(dir, "src/planted/x.ts"), "3");
+    writeFileSync(path.join(dir, ".aidlc/project.json"), JSON.stringify({ ...SETTINGS, ci: [["planted"]] }));
+    g("add", "-A");
+    g("commit", "-q", "-m", "planted");
+    g("tag", "main");
+    g("checkout", "-q", "refs/heads/main");
+    g("symbolic-ref", "HEAD", "refs/heads/main");
+    expect(await readSettings(dir)).toMatchObject({ raw: { ci: SETTINGS.ci } });
+    expect(await topFolders(dir, ["src/"])).toEqual(["src/admin/", "src/shop/"]);
+    expect((await writeAreas(dir, AREAS, "Parts: Shop")).ok).toBe(true);
+    expect(JSON.parse(g("show", "refs/heads/main:.aidlc/project.json"))).toEqual({ ...SETTINGS, areas: AREAS });
+    expect(g("ls-tree", "-r", "--name-only", "refs/heads/main")).not.toContain("planted");
+    expect(g("status", "--porcelain")).toBe("");
+  });
 });
