@@ -60,6 +60,7 @@ async function dto(tx: InTx, x: Project): Promise<AidlcProjectDto> {
     notLive: projectGap((await people(tx, x.spaceId)).project),
     settings: { highRiskPaths: x.highRiskPaths, lightMaxFiles: x.lightMaxFiles, lightMaxLines: x.lightMaxLines }, defaults: { ...SETTINGS_DEFAULTS, highRiskPaths: [...areasFor(null, org, [])], ...(org ? { policyVersion: orgVersionName(org.version), lightMaxFiles: org.lightMaxFiles, lightMaxLines: org.lightMaxLines } : {}) },
     agentRoles: projectAgents(conditionalAgents(x)),
+    orgAgentsOff: projectAgents(org?.agentsOff ?? []),
     createdAt: iso(x.createdAt),
   };
 }
@@ -718,13 +719,15 @@ async function homeOnly(ctx: Ctx, q: AidlcHomeQuery) {
     const ids = projects.map((x) => x.id);
     // Who turned a kill switch on is named in the top bar's banner, also when they are no member (a Superadmin).
     const killers = [...new Set(projects.flatMap((x) => (x.killedAt && x.killedBy ? [x.killedBy] : [])))];
-    const [open, last, members, killerRows] = await Promise.all([
+    const [open, last, members, killerRows, spaceRows] = await Promise.all([
       tx.select().from(r).where(and(inArray(r.projectId, ids), q.part ? eq(r.area, q.part) : undefined, or(notInArray(r.stage, [...ENDED_STAGES]), gte(r.updatedAt, new Date(now - homeLookback(q.range))))))
         .orderBy(desc(r.updatedAt)).limit(HOME_RUNS_MAX),
       tx.selectDistinctOn([r.projectId]).from(r).where(and(inArray(r.projectId, ids), q.part ? eq(r.area, q.part) : undefined, inArray(r.stage, [...ENDED_STAGES]))).orderBy(r.projectId, desc(r.updatedAt)),
       teamRows(tx, projects),
       killers.length ? tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, killers)) : Promise.resolve([]),
+      tx.select({ id: spaceTable.id, status: spaceTable.status }).from(spaceTable).where(inArray(spaceTable.id, [...new Set(projects.map((x) => x.spaceId))])),
     ]);
+    const archived = new Set(spaceRows.filter((x) => x.status === "archived").map((x) => x.id));
     // Parts (PRD 0.85) and their runs not ended, whatever the part filter, for the sidebar's tree.
     const [partRows, partRuns] = await Promise.all([
       tx.select({ projectId: aidlcParts.projectId, key: aidlcParts.key, name: aidlcParts.name }).from(aidlcParts).where(inArray(aidlcParts.projectId, ids)).orderBy(aidlcParts.position),
@@ -745,7 +748,7 @@ async function homeOnly(ctx: Ctx, q: AidlcHomeQuery) {
       const people = [...new Map(members.filter((m) => m.spaceId === x.spaceId).map((m) => [m.userId, m.name])).values()].sort((m, n) => m.localeCompare(n));
       return [x.id, { members: { names: people.slice(0, 5), total: people.length }, notLive: projectGap(x.project) }] as const;
     }));
-    return { ...out, projects: out.projects.map((x) => ({ ...x, ...team.get(x.id)!, parts: partsOf(x.id) })) };
+    return { ...out, projects: out.projects.map((x) => ({ ...x, ...team.get(x.id)!, parts: partsOf(x.id), archived: archived.has(x.spaceId) })) };
   });
 }
 

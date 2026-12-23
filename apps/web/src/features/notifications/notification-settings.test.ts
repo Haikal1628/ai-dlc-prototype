@@ -18,6 +18,11 @@ describe("notification settings", () => {
     expect(html({ ...value, email: false })).not.toContain("Quiet hours");
     expect(html({ ...value, quietStart: null, quietEnd: null })).not.toContain("Quiet hours start");
   });
+  it("a page without the bell offers no bell motion, and still email", () => {
+    const out = renderToStaticMarkup(createElement(NotificationSettings, { value, busy: null, bell: false, onSave: () => {} }));
+    expect(out).not.toContain("Animate unread bell");
+    expect(out).toContain('aria-label="Email"');
+  });
   it("nothing can be changed before the saved choices are known", () => {
     expect(html(undefined).match(/disabled=""/g)).toHaveLength(2);
   });

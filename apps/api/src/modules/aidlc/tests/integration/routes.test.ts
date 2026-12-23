@@ -10,7 +10,7 @@ import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import { activity } from "../../../audit";
 import { spaceMembers } from "../../../spaces";
-import { aidlcProjects } from "../../schema";
+import { aidlcPolicy, aidlcProjects } from "../../schema";
 import { PgRunStore } from "../../store";
 import { aidlcFixture } from "./fixture";
 
@@ -101,6 +101,14 @@ describe("project", () => {
     for (const bad of [{ agentRoles: ["Builder"] }, { agentRoles: ["BusinessAnalyst"] }, { agentRoles: ["Designer", "Designer"] }, { agentRoles: null }]) {
       expect((await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: bad })).status, JSON.stringify(bad)).toBe(400);
     }
+  });
+
+  it("the project's agents against the org (Q35): its own choice is answered as it is, and orgAgentsOff names the agents an Admin turned off everywhere", async () => {
+    expect((await json(await create())).orgAgentsOff).toEqual([]);
+    await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { agentRoles: ["Designer", "Security"] } });
+    await db.insert(aidlcPolicy).values({ version: 1, ci: 2, rework: 2, replan: 1, lightMaxFiles: 3, lightMaxLines: 120, slaHours: 24, agentsOff: ["Security", "Architect"] });
+    const got = await json(await call("GET", `${f.base}/project`, { token: f.token.obi }));
+    expect([got.agentRoles, got.orgAgentsOff]).toEqual([["Designer", "Security"], ["Architect", "Security"]]);
   });
 
   it("says why the project may not run, with the counts: at least one Owner (PRD 0.78: one Approver is enough)", async () => {

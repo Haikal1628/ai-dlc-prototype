@@ -471,6 +471,9 @@
           "idle": {
             "type": "boolean"
           },
+          "archived": {
+            "type": "boolean"
+          },
           "lastFinished": {
             "anyOf": [
               {
@@ -646,6 +649,7 @@
           "live",
           "kill",
           "idle",
+          "archived",
           "lastFinished",
           "members",
           "notLive",

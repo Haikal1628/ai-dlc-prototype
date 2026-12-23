@@ -13,7 +13,7 @@ export function quietHours(value: NotificationPreferencesDto, field: "quietStart
 }
 
 /** The person's own notification choices, in the bell's "Notification settings". Each one is saved as it changes. */
-export function NotificationSettings({ value, busy, onSave }: { value: NotificationPreferencesDto | undefined; busy: string | null; onSave: (key: string, set: Set) => void }) {
+export function NotificationSettings({ value, busy, bell = true, onSave }: { value: NotificationPreferencesDto | undefined; busy: string | null; bell?: boolean; onSave: (key: string, set: Set) => void }) {
   const quiet = !!value?.quietStart, locked = (key: string) => !value || (!!busy && busy !== key);
   const row = (key: string, label: string, checked: boolean, set: Set, hint?: string) => <Row label={label} hint={hint}>
     <Switch aria-label={label} checked={checked} disabled={locked(key)} aria-busy={busy === key || undefined} readOnly={busy === key} onChange={() => onSave(key, set)} />
@@ -22,11 +22,11 @@ export function NotificationSettings({ value, busy, onSave }: { value: Notificat
   const time = (field: "quietStart" | "quietEnd", label: string) => <TimeInput key={value![field]} aria-label={label} defaultValue={value![field]!} disabled={locked("quiet")} readOnly={busy === "quiet"}
     onBlur={(e) => { const set = quietHours(value!, field, e.target.value); if (set) onSave("quiet", set); else e.target.value = value![field]!; }} />;
   return <div className="grid gap-1 pt-2 pb-1">
-    {row("motion", "Animate unread bell", value?.animateBell !== false, { animateBell: value?.animateBell === false })}
+    {bell && row("motion", "Animate unread bell", value?.animateBell !== false, { animateBell: value?.animateBell === false })}
     {row("email", "Email", value?.email !== false, { email: value?.email === false }, "Decisions waiting for you, urgent updates and a daily summary.")}
     {value?.email && row("quiet", "Quiet hours", quiet, quiet ? { quietStart: null, quietEnd: null } : { quietStart: "21:00", quietEnd: "07:00" }, "Emails wait until these hours end.")}
-    {value?.email && quiet && <div className="flex items-center gap-2 px-2 pb-2">
-      {time("quietStart", "Quiet hours start")}<span className="text-body-sm text-fg-3">to</span>{time("quietEnd", "Quiet hours end")}
+    {value?.email && quiet && <div className="flex flex-wrap items-center gap-2 px-2 pb-2">
+      <span className="w-32">{time("quietStart", "Quiet hours start")}</span><span className="text-body-sm text-fg-3">to</span><span className="w-32">{time("quietEnd", "Quiet hours end")}</span>
       <span className="shrink-0 text-caption text-fg-3">{value.timeZone}</span>
     </div>}
   </div>;
