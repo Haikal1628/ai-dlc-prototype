@@ -1547,7 +1547,6 @@ export const id: Record<keyof typeof en, string> = {
   "work.handoff.done.QA": "{role} selesai memeriksa.",
   "work.handoff.done.Security": "{role} selesai meninjau keamanan.",
   "work.summaryOnly": "Ringkasan saja",
-  "work.replay": "Putar ulang",
   "work.summary.task": "{role} sedang di tugas {n} dari {total}: {title}.",
   "work.summary.done": "{role} sudah menyelesaikan {total} tugas.",
   "work.summary.live": "{role} sedang bekerja: {step}.",

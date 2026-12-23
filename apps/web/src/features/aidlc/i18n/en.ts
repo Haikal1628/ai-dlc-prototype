@@ -848,7 +848,6 @@ export const en = {
   "work.handoff.done.QA": "{role} finished the check.",
   "work.handoff.done.Security": "{role} finished the security review.",
   "work.summaryOnly": "Summary only",
-  "work.replay": "Replay",
   "work.summary.task": "The {role} is on task {n} of {total}: {title}.",
   "work.summary.done": "The {role} has done all {total} tasks.",
   "work.summary.live": "The {role} is working: {step}.",
