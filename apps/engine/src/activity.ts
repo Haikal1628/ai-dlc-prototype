@@ -16,8 +16,9 @@ const RULES: [RegExp, string][] = [
   [/(\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+):[^\s@/]+@/gi, `$1:${CENSOR}@`],
   // a secret-named key and its value: API_KEY=..., "password": "...", token: '...'. A call such as getToken() is code, not a value.
   [new RegExp(`((?:["']?[\\w.-]*${KEY}[\\w.-]*["']?)\\s*[:=]\\s*)(?:"[^"\\n]*"|'[^'\\n]*'|[^\\s"',;(){}<>]{4,}(?=$|[\\s,;]))`, "gim"), `$1${CENSOR}`],
-  // token shapes: GitHub, API keys starting sk-, Slack, AWS access key ids, JWTs
-  [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})/g, CENSOR],
+  // token shapes: GitHub, API keys starting sk-, Slack, AWS access key ids, JWTs. Short on purpose: the first part of a
+  // token cut between two blocks is censored too (its second part has no shape of its own, so nothing here can know it)
+  [/\b(?:gh[pousr]_[A-Za-z0-9]{4,}|github_pat_[A-Za-z0-9_]{4,}|sk-[A-Za-z0-9_-]{8,}|xox[abprs]-[A-Za-z0-9-]{4,}|AKIA[0-9A-Z]{4,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})/g, CENSOR],
   // a private key, to its end or the end of what is shown
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, CENSOR],
   // personal data: email addresses, and phone numbers written with a country code or a leading 0

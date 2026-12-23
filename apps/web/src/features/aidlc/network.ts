@@ -3,7 +3,8 @@ import { toEvents, type RunEvent } from "@starterkit/shared/aidlc/events";
 import { runEnded } from "./detail-model";
 import type { T } from "./i18n";
 import { roleRail, type RailRole, type RailState } from "./role-rail";
-import { stood, TOOK_OVER } from "./run-place";
+import { stood } from "./run-place";
+import { DESKS, ranBefore, ROLE_OF, TOOK_OVER, type DeskKind, type DeskRole } from "@starterkit/shared/aidlc/desks";
 
 /**
  * The network view's model (PRD §12.10.1, decision 22, v3): Product Owner; System Analyst, Solution Architect; UI/UX
@@ -13,8 +14,7 @@ import { stood, TOOK_OVER } from "./run-place";
  * Log too (TR-01). Triage, the Verified PR and merge belong to the system and get no desk; the roles retired in PRD 1.06
  * have none either. The 3D office reads the same model.
  */
-export type DeskRole = "Owner" | "Planner" | "Architect" | "Designer" | "Builder" | "CI" | "Security" | "QA" | "Approver";
-export type DeskKind = "person" | "agent" | "gate";
+export { ranBefore, ROLE_OF, type DeskKind, type DeskRole } from "@starterkit/shared/aidlc/desks";
 /** `asking`: an agent whose question waits for a person's answer. */
 export type DeskState = "done" | "working" | "asking" | "waiting" | "todo" | "skipped" | "stopped" | "unassigned";
 export interface DeskCount { kind: "ci" | "rework" | "replan"; used: number; max: number }
@@ -62,19 +62,6 @@ export const edgeId = (e: Pick<Edge, "from" | "to">) => `${e.from}>${e.to}`;
 export type Check = "ci" | "security" | "qa";
 
 type Limits = { ci: Limit; rework: Limit; replan: Limit };
-/** `keys`: the step a core desk follows without a role rail; a conditional agent has none (not assigned without the list). */
-const DESKS: readonly { id: string; role: DeskRole; kind: DeskKind; keys: readonly StepKey[]; column: number }[] = [
-  { id: "owner", role: "Owner", kind: "person", keys: ["request", "g1"], column: 0 },
-  { id: "planner", role: "Planner", kind: "agent", keys: ["planning"], column: 1 },
-  { id: "architect", role: "Architect", kind: "agent", keys: [], column: 1 },
-  { id: "designer", role: "Designer", kind: "agent", keys: [], column: 2 },
-  { id: "builder", role: "Builder", kind: "agent", keys: ["building"], column: 3 },
-  { id: "ci", role: "CI", kind: "gate", keys: ["ci"], column: 4 },
-  { id: "security", role: "Security", kind: "agent", keys: [], column: 5 },
-  { id: "qa", role: "QA", kind: "agent", keys: ["qa"], column: 5 },
-  { id: "approver", role: "Approver", kind: "person", keys: ["g2"], column: 6 },
-];
-export const ROLE_OF = Object.fromEntries(DESKS.map((d) => [d.id, d.role])) as Record<string, DeskRole>;
 const RAIL: Record<RailState, DeskState> = { done: "done", now: "working", asking: "asking", stopped: "stopped", next: "todo", later: "todo", skipped: "unassigned" };
 const NOW: readonly DeskState[] = ["working", "asking", "waiting", "stopped"];
 /** Where work is moving now; a stopped (parked) desk is reached, but nothing moves into it. */
@@ -179,14 +166,6 @@ export function edgesOf(n: Network): Edge[] {
   return assigned.slice(0, -1).flatMap((col, i) => col.flatMap((a) => assigned[i + 1]!.map((b) => edge(a, b))));
 }
 
-/** What each desk leaves in the log once it has run. */
-const RAN: readonly [string, (e: RunEvent) => boolean][] = [
-  ["planner", (e) => e.actor === "Planner" && e.title.endsWith("ready")], ["architect", (e) => e.actor === "Architect" && e.title.endsWith("ready")],
-  ["designer", (e) => e.actor === "Designer" && e.title.endsWith("ready")], ["builder", (e) => e.actor === "Builder" && /pushed|^Change set aside$/.test(e.title)],
-  ["ci", (e) => e.actor === "CI" && /^CI (green|failed)/.test(e.title)], ["security", (e) => !!e.security],
-  ["qa", (e) => e.actor === "QA" && e.title.startsWith("QA verdict")], ["approver", (e) => !!e.person && /^G2( |:)/.test(e.title)],
-];
-export const ranBefore = (log: readonly RunEvent[]): ReadonlySet<string> => new Set(RAN.filter(([, is]) => log.some(is)).map(([id]) => id));
 
 /**
  * A run's network from the run itself: its steps, limits and role rail, the person it waits on, and what its own log says

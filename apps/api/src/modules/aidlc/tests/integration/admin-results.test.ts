@@ -91,6 +91,8 @@ describe("the numbers", () => {
     expect(live).not.toHaveProperty("kind");
     expect(live.total).toMatchObject({ runs: 3, settled: 3, delivered: 2, cost: 0.9 });
     expect(live.total.cvd).toBeCloseTo(0.45, 6);
+    // L4 (PRD §11.2): the live runs alone; the recorded one and the simulation are not a live pilot.
+    expect(live.livePilot).toEqual({ runs: 2, settled: 2, delivered: 1 });
     expect(live.byProject.map((p) => [p.name, p.runs, p.delivered])).toEqual([["Shop admin", 2, 1], ["Tasks app", 1, 1]]);
     expect(live.byProject[0]).toMatchObject({ waitLongest: { step: "planApproval", share: 60 / 96 } });
 

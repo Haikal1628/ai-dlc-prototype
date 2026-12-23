@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AdminResultsDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { getT } from "../i18n";
-import { projectRows, resultCards } from "./results-model";
+import { projectRows, proofRows, resultCards } from "./results-model";
 
 const t = getT("en");
 const empty: AdminResultsDto["total"] = { runs: 0, settled: 0, delivered: 0, cost: 0, costLowerBound: false, cvd: null, pass3: { tasks: 0, passed: 0 }, falsePass: { missed: 0, labelled: 0 }, waitMinutes: null };
@@ -38,5 +38,18 @@ describe("By project rows", () => {
     expect(rows[0]).toMatchObject({ requests: "1 request", made: "None yet", cost: "None yet", wait: "None yet", longest: { label: "Waiting for final approval", share: 0.625 } });
     expect(projectRows(t, [{ ...empty, runs: 1, projectId: "p3", name: "Gamma", waitLongest: { step: "releaseApproval", share: 0.5 } }])[0]?.longest?.label).toBe("Release approval");
     expect(rows[1]).toMatchObject({ requests: "4 requests", made: "2 of 2", cost: "$1.50", wait: "10 min", longest: null });
+  });
+});
+
+describe("the proof layers (PRD §11.2, F-B5)", () => {
+  it("L1 to L3 are not recorded in the app and say what they need; L4 counts the live pilot", () => {
+    const rows = proofRows(t, { runs: 5, settled: 3, delivered: 2 });
+    expect(rows.map((r) => [r.key, r.recorded])).toEqual([["L1", false], ["L2", false], ["L3", false], ["L4", true]]);
+    expect(rows[1]?.text).toContain("30 to 50 real tasks");
+    expect(rows[3]?.text).toBe("5 requests sent in this range: 2 added to the app, 1 stopped, 2 still going.");
+  });
+  it("no live request: L4 says so, one request reads in the singular", () => {
+    expect(proofRows(t, { runs: 0, settled: 0, delivered: 0 })[3]?.text).toBe("No real request was sent in this range.");
+    expect(proofRows(t, { runs: 1, settled: 1, delivered: 1 })[3]?.text).toMatch(/^1 request sent/);
   });
 });

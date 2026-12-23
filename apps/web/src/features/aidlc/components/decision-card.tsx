@@ -237,7 +237,13 @@ function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommen
         <InfoTip label={t("rec.sourceTitle")}>{t(rec.because === "planChecked" ? "rec.source.plan" : "rec.source")}</InfoTip>
       </p>
       <ul className="m-0 grid list-none gap-1 p-0 text-body-sm text-fg-2">
-        {reasons.map((r) => <li key={r} className="flex items-start gap-2"><Icon icon={CheckIcon} size={14} className="mt-0.5 shrink-0 text-healthy-ink" />{r}</li>)}
+        {/* A tick only for a fact that passed; the plan check's reasons are an opinion, for a change as often as for a yes. */}
+        {reasons.map((r) => (
+          <li key={r} className="flex items-start gap-2">
+            {rec.because === "planChecked" ? <span aria-hidden className="mx-1 mt-1.5 size-1.5 shrink-0 rounded-full bg-fg-3" /> : <Icon icon={CheckIcon} size={14} className="mt-0.5 shrink-0 text-healthy-ink" />}
+            {r}
+          </li>
+        ))}
         {!has && <li className="flex items-start gap-2">{t(`rec.none.${rec.because as "highRisk"}`)}</li>}
         {still.map((s) => <li key={s} className="flex items-start gap-2"><Icon icon={WarningIcon} size={14} className="mt-0.5 shrink-0 text-degraded-ink" />{s}</li>)}
       </ul>
