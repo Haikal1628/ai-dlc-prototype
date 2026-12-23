@@ -27,7 +27,7 @@ import { deskRole, type Desk } from "../network";
 import { discOf, placesOf } from "../network-shape";
 import { boxOf, combinedDesks, drawnLines, SHELF_Y, type DrawnLine } from "./network-model";
 import { useAdminNetwork } from "./use-admin-insights";
-import { listError } from "../lists-model";
+import { listError } from "../list-error";
 
 const STROKE: Record<DrawnLine["kind"], string> = { handoff: "stroke-fg-4", back: "stroke-degraded-mark", parked: "stroke-down-mark" };
 const DOT: Record<DrawnLine["kind"], string> = { handoff: "bg-fg-4", back: "bg-degraded-mark", parked: "bg-down-mark" };

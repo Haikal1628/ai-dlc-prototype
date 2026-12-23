@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { ApiError } from "@/lib/client/api";
 import { insightsState } from "@/lib/shared/admin-insights-state";
 import { useT } from "../i18n/lang";
-import { listError } from "../lists-model";
+import { listError } from "../list-error";
 
 export type InsightsTab = "results" | "spending";
 const TABS: readonly { tab: InsightsTab; href: string }[] = [{ tab: "results", href: "/aidlc/admin/metrics" }, { tab: "spending", href: "/aidlc/admin/costs" }];

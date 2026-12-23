@@ -14,7 +14,7 @@ import { RefreshIcon, StopAiIcon } from "@starterkit/ui/ui/icons";
 import { toast } from "@starterkit/ui/ui/toast";
 import { PageHeader } from "@/components/shell/page-header";
 import { useT } from "../i18n/lang";
-import { listError } from "../lists-model";
+import { listError } from "../list-error";
 import { onFailure } from "../kill-model";
 import { killRow } from "../top-bar-model";
 import { useBar } from "../top-bar";

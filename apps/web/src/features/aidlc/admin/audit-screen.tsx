@@ -20,7 +20,7 @@ import { useTableQuery } from "@/lib/client/use-table-query";
 import { ADMIN_DECISIONS, type AdminDecisionFilters, decisionWeeks } from "@/lib/shared/queries";
 import { panelCount } from "../components/count";
 import { ClearFilters } from "../components/clear-filters";
-import { listError } from "../lists-model";
+import { listError } from "../list-error";
 import { agoText } from "../components/status-line";
 import { useNow } from "../store";
 import { StaleNotice } from "../components/stale-notice";
