@@ -190,6 +190,8 @@
   /* Typed speech bubble (PRD 12.12, 0.58): one word after another. CSS only, like the reveal; the /ds/motion row is
      checked against it (motion-section.test.ts). */
   --type-step: 70ms;
+  /* One turn of a small picture in an empty or failed state (ds/state-art). CSS only, like the reveal. */
+  --art-dur: 3600ms;
   --shift-enter: 6px;
   --stagger: 35ms;
 

@@ -8,12 +8,17 @@ import type { T } from "./i18n";
  */
 export const VERDICTS = ["PASS", "FAIL", "INCONCLUSIVE", "BLOCKED"] as const;
 export type Verdict = (typeof VERDICTS)[number];
-export const TIPS = ["g1", "g2", "question", "parked", "verdict.PASS", "verdict.FAIL", "verdict.INCONCLUSIVE", "verdict.BLOCKED"] as const;
+export const TIPS = ["g1", "g2", "question", "parked"] as const;
 export type Tip = (typeof TIPS)[number];
 
 const people = (t: T) => ({ owner: t.actor("Owner"), approver: t.actor("Approver"), admin: t.actor("Admin") });
 
 export const verdictHelp = (t: T, v: Verdict) => ({ means: t(`help.verdict.${v}.means`), next: t(`help.verdict.${v}.next`) });
+
+/** The first-time tip on a decision (U15, Q24, mockup bantuan.png 1): its question and two sentences. */
+export function tipFor(t: T, tip: Tip): { title: string; text: string } {
+  return { title: t(`ui.run.tip.${tip}.title`), text: t(`ui.run.tip.${tip}.text`) };
+}
 
 type Storage = { getItem(k: string): string | null; setItem(k: string, v: string): void };
 /**

@@ -37,6 +37,7 @@ import { useT } from "./i18n/lang";
 import { useBack } from "./use-back";
 import type { Gate } from "./localize";
 import { placed, placeKnown, stood, withRoster } from "./run-place";
+import { stateArt } from "./components/state-art";
 import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
 import { cn } from "@starterkit/ui/lib/cn";
@@ -86,7 +87,7 @@ export function AidlcRunScreen({ id }: { id: string }) {
       <div className="grid gap-section">
         <PageHeader title={t("run.notFound")} />
         <Panel>
-          <EmptyState icon={NotFoundIcon} title={t("run.notFound")} description={t("run.notFoundText")}
+          <EmptyState icon={NotFoundIcon} art={stateArt("missing")} title={t("run.notFound")} description={t("run.notFoundText")}
             action={<Button asChild variant="secondary"><Link href={HOME}>{t("run.toHome")}</Link></Button>} />
         </Panel>
       </div>
@@ -386,7 +387,7 @@ function AidlcRunScreenGone() {
     <div className="grid gap-section">
       <PageHeader title={t("run.notFound")} />
       <Panel>
-        <EmptyState icon={NotFoundIcon} title={t("run.notFound")} description={t("run.notFoundText")}
+        <EmptyState icon={NotFoundIcon} art={stateArt("missing")} title={t("run.notFound")} description={t("run.notFoundText")}
           action={<Button asChild variant="secondary"><Link href={HOME}>{t("run.toHome")}</Link></Button>} />
       </Panel>
     </div>

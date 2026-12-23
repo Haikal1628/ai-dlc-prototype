@@ -12,11 +12,12 @@ import { type AuthUser, resolveSession } from "./sessions";
  * A route of `/v1/spaces/:spaceId/…`: the user holds the scoped capability (or any membership for ANY_MEMBER), or, when `or` is given, that global
  * permission. Only a route that names `or` lets a non-member in (a global permission gives no access to a space's data), so a
  * route with `or` is space management and never reads data through withSpace (conformance.test.ts). In an archived
- * space every other route answers a change (not GET/HEAD) 409 `space_archived`; reads and management still work.
+ * space every other route answers a change (not GET/HEAD) 409 `space_archived`; reads and management still work, and so does a route that names `archivedToo`: archiving and
+ * deleting an AI-DLC project (PRD 1.31), which an archived project still takes (space-guards.test.ts lists them).
  */
 type SpaceNeed = SpacePermission | typeof ANY_MEMBER;
 /** `space` may list several needs: any one lets the caller in (Q17: member management or aidlc.members). */
-export type SpaceGuard = { space: SpaceNeed | readonly [SpaceNeed, SpaceNeed, ...SpaceNeed[]] } &
+export type SpaceGuard = { space: SpaceNeed | readonly [SpaceNeed, SpaceNeed, ...SpaceNeed[]]; archivedToo?: true } &
   ({ or?: PermissionName; requireApp?: never } | { requireApp: PermissionName; or?: never });
 
 /**
@@ -84,7 +85,7 @@ async function authenticateInSpace(token: string | undefined, g: SpaceGuard, spa
     ? scoped && auth.perms.has(g.requireApp)
     : scoped || (g.or && auth.perms.has(g.or));
   if (!allowed) throw new ApiError("forbidden");
-  if (!g.or && !READS.has(method) && await isSpaceArchived(db, id)) throw new ApiError("space_archived");
+  if (!g.or && !g.archivedToo && !READS.has(method) && await isSpaceArchived(db, id)) throw new ApiError("space_archived");
   return { ...auth, space: { id, ...access } };
 }
 

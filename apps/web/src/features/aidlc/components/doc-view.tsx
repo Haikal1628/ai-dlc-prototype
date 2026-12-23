@@ -49,7 +49,7 @@ export function DocColumns({ actor, events, live, reading, terminal = null, typi
   const role = t.actor(actor);
   return (
     <div className="grid min-h-0 grid-cols-[15rem_minmax(0,1fr)_18rem] gap-4">
-      <aside className="grid content-start gap-5 rounded-lg bg-card p-4 shadow-xs">
+      <aside className="scroll-quiet grid min-h-0 grid-cols-[minmax(0,1fr)] content-start overflow-y-auto wrap-anywhere gap-5 rounded-lg bg-card p-4 shadow-xs">
         <section className="grid gap-2">
           <h3 className="text-caption text-fg-3">{t("work.steps")}</h3>
           {steps.length === 0
@@ -101,7 +101,7 @@ export function DocColumns({ actor, events, live, reading, terminal = null, typi
       </article>
       {terminal}
       </div>
-      <aside className="grid content-start gap-5 rounded-lg bg-card p-4 shadow-xs">
+      <aside className="scroll-quiet grid min-h-0 grid-cols-[minmax(0,1fr)] content-start overflow-y-auto wrap-anywhere gap-5 rounded-lg bg-card p-4 shadow-xs">
         <section className="grid gap-2">
           <h3 className="text-caption text-fg-3">{t("work.reading")}</h3>
           <p className="flex items-center gap-2 text-body-sm text-fg">

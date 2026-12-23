@@ -132,9 +132,9 @@ export type DataTablePaging = {
 
 type Props<T> = {
   columns: Column<T>[]; rows: T[]; rowKey: (r: T) => string; label: string;
-  loading?: boolean; error?: { title: string; cause: string; onRetry?: () => void } | null;
+  loading?: boolean; error?: { title: string; cause: string; onRetry?: () => void; art?: ReactNode } | null;
   /** `action`: the way out of an empty list, e.g. "Clear filters". */
-  empty: { title: string; description: string; icon: IconData; action?: ReactNode };
+  empty: { title: string; description: string; icon: IconData; art?: ReactNode; action?: ReactNode };
   sort?: { key: string; dir: SortDir }; onSortChange?: (s: { key: string; dir: SortDir }) => void;
   rowActions?: (r: T) => ReactNode;
   paging?: DataTablePaging;
@@ -269,7 +269,7 @@ export function DataTable<T>({ columns: supplied, rows, rowKey, label, loading, 
     if (tr) lastRow.current = { key: tr.dataset.key!, index: [...tr.parentElement!.children].indexOf(tr) };
   };
 
-  if (error) return <div className="p-4"><ErrorState title={error.title} cause={error.cause} onRetry={error.onRetry} /></div>;
+  if (error) return <div className="p-4"><ErrorState art={error.art} title={error.title} cause={error.cause} onRetry={error.onRetry} /></div>;
 
   function toggle(c: Column<T>) {
     if (!c.sortable || !onSortChange) return;
@@ -353,7 +353,7 @@ export function DataTable<T>({ columns: supplied, rows, rowKey, label, loading, 
       </Table>
 
 
-      {!skeleton && data.length === 0 && <div className="p-4"><EmptyState icon={empty.icon} title={empty.title} description={empty.description} action={empty.action} /></div>}
+      {!skeleton && data.length === 0 && <div className="p-4"><EmptyState icon={empty.icon} art={empty.art} title={empty.title} description={empty.description} action={empty.action} /></div>}
     </>
   );
 

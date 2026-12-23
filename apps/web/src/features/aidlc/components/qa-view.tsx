@@ -65,7 +65,7 @@ export function QaColumns({ events, plan = null, blocks = [], live = false }: {
   if (progress) return <QaProgressColumns p={progress} />;
   return (
     <div className="grid min-h-0 grid-cols-[16rem_minmax(0,1fr)] gap-4">
-      <aside data-slot="qa-goals" className="grid content-start gap-3 rounded-xl bg-card p-4 shadow-xs ring-1 ring-line">
+      <aside data-slot="qa-goals" className="scroll-quiet grid min-h-0 grid-cols-[minmax(0,1fr)] content-start overflow-y-auto wrap-anywhere gap-3 rounded-xl bg-card p-4 shadow-xs ring-1 ring-line">
         <h3 className="flex justify-between gap-2 text-caption text-fg-3">
           <span>{t("work.qa.goals")}</span>
           {goals.length > 0 && <span className="tabular" aria-live="polite">{t("work.qa.met", { n: met, m: goals.length })}</span>}
@@ -141,7 +141,7 @@ function QaProgressColumns({ p }: { p: QaProgress }) {
   const [seen] = useState(() => new Set(p.goals.flatMap((g, i) => (g.tick === null ? [] : [key(i, g.tick)]))));
   return (
     <div className="grid min-h-0 grid-cols-[16rem_minmax(0,1fr)] gap-4">
-      <aside data-slot="qa-goals" data-progress="true" className="grid content-start gap-3 rounded-xl bg-card p-4 shadow-xs ring-1 ring-line">
+      <aside data-slot="qa-goals" data-progress="true" className="scroll-quiet grid min-h-0 grid-cols-[minmax(0,1fr)] content-start overflow-y-auto wrap-anywhere gap-3 rounded-xl bg-card p-4 shadow-xs ring-1 ring-line">
         <h3 className="flex justify-between gap-2 text-caption text-fg-3">
           <span>{t("work.qa.goals")}</span>
           <span className="tabular" aria-live="polite">{t("work.qa.told", { n: p.told, m: p.goals.length })}</span>
