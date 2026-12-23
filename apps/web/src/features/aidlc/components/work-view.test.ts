@@ -37,14 +37,20 @@ describe("Summary only and the dock (PRD 12.11, curation: no slider, no speed co
     expect(full).toMatch(/<button[^>]*aria-pressed="false"[^>]*>[\s\S]*?Summary only/);
     expect(full).not.toContain("The Software Engineer is on task");
   });
-  it("the status bar is a floating dock with Replay for the open file's lines; no slider and no speed control", () => {
+  it("one 52 px bar (v4): who, the title cut to one line with its full text on hover, the mini rail, the run's facts and Summary only; no Replay", () => {
     seq = 0;
-    const withLines = html(body([ev({ actor: "Builder", kind: "edit", file: "src/a.js", patch: "@@ -1 +1 @@\n-a\n+b" }), ev({ actor: "Builder", kind: "step", title: "Code written", cost: 0.1, ms: 1000 })]));
-    expect(withLines).toMatch(/data-slot="work-dock"[\s\S]*Started[\s\S]*Replay/);
+    const long = "Code written for the monthly invoice export with the date range in the file name and the totals row";
+    const withLines = html(body([ev({ actor: "Builder", kind: "edit", file: "src/a.js", patch: "@@ -1 +1 @@\n-a\n+b" }), ev({ actor: "Builder", kind: "step", title: long, cost: 0.1, ms: 1000 })]));
+    const bar = withLines.slice(withLines.indexOf('data-slot="work-bar"'), withLines.indexOf("</header>"));
+    expect(withLines).toMatch(/<header data-slot="work-bar" class="[^"]*\bh-13\b/);
+    expect(bar).toMatch(new RegExp(`<p title="${long}" class="[^"]*\\btruncate\\b`));
+    // In order on the one row: the rail, the facts (no cost limit, decision 34), then Summary only.
+    expect(bar).toMatch(/data-slot="role-node"[\s\S]*Started[\s\S]*\$0\.10[\s\S]*Fix attempts 1 of 2[\s\S]*Summary only/);
+    expect(bar).not.toMatch(/ of \$/);
+    expect(withLines).not.toContain('data-slot="work-dock"');
+    expect(withLines).not.toContain("Replay");
     expect(withLines).not.toContain('type="range"');
     expect(withLines).not.toMatch(/speed/i);
-    // Nothing to replay: no Replay button.
-    expect(html(body([ev({ actor: "Builder", kind: "step", title: "Code written" })]))).not.toContain("Replay");
   });
 });
 
@@ -81,7 +87,7 @@ describe("See the work: the Software Engineer view", () => {
     // Light path (design, first real run): no plan is ever written, so Steps says so instead of waiting for one.
     expect(skipped).toContain("Light path: there is no written plan. The Software Engineer works from the request.");
     expect(skipped).not.toContain("once the System Analyst writes it");
-    expect(en).toContain("grid-flow-col");
+    expect(en).toMatch(/<ol aria-label="Who works on this request, in order" class="[^"]*\bflex h-13\b/);
     expect(en.match(/data-slot="work-tab"/g)).toHaveLength(1);
     expect(en).toContain("Line 1");
     expect(en).not.toContain("@@ -1,2 +1,2 @@");
@@ -147,16 +153,17 @@ describe("See the work: the Software Engineer view", () => {
     expect(en).toMatch(/<ol aria-label="Who works on this request, in order"/);
     const nodes = [...en.matchAll(/data-slot="role-node" data-agent="(\w+)" data-state="(\w+)"/g)].map((m) => `${m[1]}:${m[2]}`);
     expect(nodes).toEqual(rail.map((r) => `${r.agent}:${r.state}`));
-    // Words under each circle: the done roles' own wording, the task count, Next, Later, Not needed.
-    expect(en).toMatch(/data-agent="Planner"[\s\S]*?System Analyst[\s\S]*?Plan written/);
-    expect(en).toMatch(/data-agent="Builder"[\s\S]*?Software Engineer[\s\S]*?Task 3 of 5/);
-    expect(en).toMatch(/data-agent="Security"[\s\S]*?Next/);
-    expect(en).toMatch(/data-agent="QA"[\s\S]*?Later/);
-    expect(en).toMatch(/data-agent="BusinessAnalyst"[\s\S]*?Not needed/);
+    // A mini rail (v4): no words under the circles; each is a button named with its role and state, its name shown on
+    // hover, focus or a click: the done roles' own wording, the task count, Next, Later, Not needed.
+    for (const [agent, name] of [["Planner", "System Analyst · Plan written"], ["Builder", "Software Engineer · Task 3 of 5"], ["Security", "Security Engineer · Next"],
+      ["QA", "QA Engineer · Later"], ["BusinessAnalyst", "Business Analyst · Not needed"]] as const) {
+      expect(en).toMatch(new RegExp(`data-agent="${agent}"[^>]*>(?:(?!data-slot="role-node")[\\s\\S])*?<button type="button" aria-label="${name}" aria-expanded="false"[\\s\\S]*?<span aria-hidden="true" data-slot="role-tip"[^>]*>${name}</span>`));
+    }
     expect(id).toContain("Tugas 3 dari 5");
-    // The one at work moves and carries its progress ring and the travelling dot; a done one has its green check.
+    // The one at work moves and carries its progress ring; a done one has its green check.
     expect(en).toMatch(/data-agent="Builder" data-state="now"[\s\S]*?data-role-move="loop"[\s\S]*?data-slot="role-ring"/);
-    expect(en).toMatch(/data-slot="role-spark"/);
+    // The mini rail has no travelling dot (v4 hides it): the ring and the moving glyph say who works.
+    expect(en).not.toMatch(/data-slot="role-spark"/);
     expect(en).toMatch(/data-agent="Planner" data-state="done"[\s\S]*?data-role-move="once"[\s\S]*?data-slot="role-check"/);
     expect(en).toMatch(/data-agent="BusinessAnalyst" data-state="skipped"[^>]*>[\s\S]*?border-dashed/);
     // The line is brand-accent from the start up to the role at work, --line after it (design review of afea9b3).

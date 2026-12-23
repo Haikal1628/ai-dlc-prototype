@@ -848,7 +848,6 @@ export const en = {
   "work.handoff.done.QA": "{role} finished the check.",
   "work.handoff.done.Security": "{role} finished the security review.",
   "work.summaryOnly": "Summary only",
-  "work.replay": "Replay",
   "work.summary.task": "The {role} is on task {n} of {total}: {title}.",
   "work.summary.done": "The {role} has done all {total} tasks.",
   "work.summary.live": "The {role} is working: {step}.",
@@ -2591,4 +2590,6 @@ export const en = {
   "admin.roles.rule.people.text": "The person who asked decides their own request, unless their approval is turned off. A Product Owner or an Admin can decide any request.",
   "admin.roles.rule.owner.title": "Every project needs a Product Owner.",
   "admin.roles.rule.owner.text": "The last one can't be removed or made a Member.",
+  // ui.run.*: the request page and See the work, matched to the approved mockups (U1-U18, 23 Dec 2026).
+  "ui.run.g2.evidenceFirst": "Approve once the evidence above has loaded: nobody approves what they could not see.",
 } as const;
