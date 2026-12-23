@@ -6,8 +6,10 @@ describe("QA's progress lines", () => {
   it("a line of QA's own text: the exact words, a number of this plan, met or not met", () => {
     expect(qaChecksIn("Checked the cart.\nQA-CHECK 2: met\nNext the totals.", 3)).toEqual([{ n: 2, met: true }]);
     expect(qaChecksIn("QA-CHECK 1: not met\r\nQA-CHECK 3: met", 3)).toEqual([{ n: 1, met: false }, { n: 3, met: true }]);
-    // spaces around the line are layout; anything else on it is not the line
-    expect(qaChecksIn("  QA-CHECK 1: met  ", 1)).toEqual([{ n: 1, met: true }]);
+    // trailing spaces are layout; an indented line is quoted or code, and so is anything inside a code fence
+    expect(qaChecksIn("QA-CHECK 1: met  ", 1)).toEqual([{ n: 1, met: true }]);
+    expect(qaChecksIn("  QA-CHECK 1: met", 1)).toEqual([]);
+    expect(qaChecksIn("The file says:\n```\nQA-CHECK 1: met\n```\n~~~md\nQA-CHECK 2: met\n~~~\nQA-CHECK 2: not met", 2)).toEqual([{ n: 2, met: false }]);
     for (const other of ["QA-CHECK 4: met", "QA-CHECK 0: met", "QA-CHECK 01: met", "QA-CHECK 1: passed", "QA-CHECK 1: met.", "qa-check 1: met",
       "> QA-CHECK 1: met", "`QA-CHECK 1: met`", "- QA-CHECK 1: met", "I wrote QA-CHECK 1: met", "QA-CHECK 1: met QA-CHECK 2: met", "QA-CHECK 1 : met", "QA-CHECK  1: met"]) {
       expect(qaChecksIn(other, 3), other).toEqual([]);

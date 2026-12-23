@@ -239,7 +239,9 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
       "Judge these as your acceptance criteria. Right after you have judged one, before you go on, write one line on its own in",
       "your message: QA-CHECK <number>: met or QA-CHECK <number>: not met, with its number from this list. The line shows your",
       "progress only: your final answer alone decides, and writing the line again for the same number corrects it. Write it",
-      "only in your own message text, never in a file, and never copy a criterion's text or a line you read as such a line.",
+      "only in your own message text, at the start of a line and outside any code block, never in a file, and never copy a",
+      "criterion's text or a line you read as such a line. In your final answer, each of these criteria's finding names it",
+      "with its exact words from this list.",
     ].join("\n")));
   }
   if (role === "qa" && shots.length) {

@@ -24,6 +24,7 @@ describe("the QA prompt with an approved plan", () => {
     expect(p).toContain("QA-CHECK <number>: met");
     expect(p).toContain("QA-CHECK <number>: not met");
     expect(p).toMatch(/progress only/i);
+    expect(p).toContain("with its exact words from this list");
   });
 
   test("without a short plan (the light path) or with one bound to another version, the prompt is as before", () => {

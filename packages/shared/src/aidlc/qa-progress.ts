@@ -13,11 +13,18 @@ const BLOCK = /^QA progress: attempt ([1-9]\d{0,5}), criterion ([1-9]\d?) (met|n
 
 export interface QaCheck { n: number; met: boolean }
 
-/** The progress lines in a text QA wrote itself, in order: each exactly the line, with a number from 1 to `count`. */
+/** A code fence's line (``` or ~~~): what stands between two is quoted, not said. */
+const FENCE = /^\s*(```|~~~)/;
+/**
+ * The progress lines in a text QA wrote itself, in order: each exactly the line from its first character (an indented line
+ * is quoted or code), with a number from 1 to `count`; trailing spaces aside. Nothing inside a code fence counts.
+ */
 export function qaChecksIn(text: string, count: number): QaCheck[] {
   const out: QaCheck[] = [];
+  let fenced = false;
   for (const l of text.split("\n")) {
-    const m = CHECK.exec(l.trim());
+    if (FENCE.test(l)) { fenced = !fenced; continue; }
+    const m = fenced ? null : CHECK.exec(l.trimEnd());
     if (m && Number(m[1]) <= count) out.push({ n: Number(m[1]), met: m[2] === "met" });
   }
   return out;
