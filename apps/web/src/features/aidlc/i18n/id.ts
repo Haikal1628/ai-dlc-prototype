@@ -3285,4 +3285,6 @@ export const id: Record<keyof typeof en, string> = {
   "admin.roles.rule.people.text": "Orang yang mengajukan memutuskan request-nya sendiri, kecuali izin persetujuannya dimatikan. Product Owner atau Admin bisa memutuskan request apa pun.",
   "admin.roles.rule.owner.title": "Setiap project butuh Product Owner.",
   "admin.roles.rule.owner.text": "Yang terakhir tidak bisa dihapus atau dijadikan Anggota.",
+  // The shared /aidlc layout and its states (U5, U14; PRD l.759): list, project, Help and admin screens.
+  "ui.list.dec.lead": "Semua yang menunggu Anda, yang paling mendesak dulu. Tidak ada yang bergerak sampai seseorang memutuskan.",
 };

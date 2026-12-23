@@ -2586,4 +2586,6 @@ export const en = {
   "admin.roles.rule.people.text": "The person who asked decides their own request, unless their approval is turned off. A Product Owner or an Admin can decide any request.",
   "admin.roles.rule.owner.title": "Every project needs a Product Owner.",
   "admin.roles.rule.owner.text": "The last one can't be removed or made a Member.",
+  // The shared /aidlc layout and its states (U5, U14; PRD l.759): list, project, Help and admin screens.
+  "ui.list.dec.lead": "Everything waiting for you, most urgent first. Nothing moves until someone decides.",
 } as const;
