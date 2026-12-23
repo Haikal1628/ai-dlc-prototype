@@ -66,7 +66,7 @@ function watching(seen: string[]) {
   const w = { ...s } as Agents;
   for (const role of ["planner", "builder", "qa"] as const) {
     const real = s[role] as (i: AgentInput) => Promise<unknown>;
-    (w as Record<string, unknown>)[role] = async (i: AgentInput) => { note(role, i); return real(i); };
+    (w as unknown as Record<string, unknown>)[role] = async (i: AgentInput) => { note(role, i); return real(i); };
   }
   return w;
 }
