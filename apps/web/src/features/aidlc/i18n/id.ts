@@ -3286,4 +3286,6 @@ export const id: Record<keyof typeof en, string> = {
   "admin.roles.rule.owner.text": "Yang terakhir tidak bisa dihapus atau dijadikan Anggota.",
   // ui.run.*: the request page and See the work, matched to the approved mockups (U1-U18, 23 Dec 2026).
   "ui.run.g2.evidenceFirst": "Setujui setelah bukti di atas tampil: tidak ada yang menyetujui hal yang belum bisa dilihatnya.",
+  "ui.run.waitingYou": "Menunggu Anda",
+  "ui.run.alsoDecide": "{names} juga bisa memutuskan.",
 };

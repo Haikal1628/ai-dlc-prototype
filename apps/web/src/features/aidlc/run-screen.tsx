@@ -237,6 +237,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const ended = runEnded(run.stage);
   // Waiting for its turn: its Queued line says behind what (the log stays in English), nobody is at work on it.
   const queued = dotState(run) === "queued" ? run.log.at(-1)?.text : undefined;
+  const others = d.waitingFor?.you ? d.waitingFor.names : [];
+  const also = others.length ? t("ui.run.alsoDecide", { names: new Intl.ListFormat(t.lang, { type: "conjunction" }).format(others) }) : null;
 
   return (
     <div className="grid gap-section">
@@ -259,8 +261,13 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               label={decides === "Owner" ? `${words.line.text} ${t("run.waitingOn", { who: t.actor(decides) })}` : queued ?? words.line.text}>
               {ended ? t("meta.endedAgo", { state: stateWord(t, run), ago: agoText(t, age) }) : stateWord(t, run)}
             </MetaItem>
-            {/* Who may decide now, by the Requests row's rule (design: the header's avatar instead of "Waiting on"). */}
-            {d.waitingFor && d.waitingFor.names.length > 0 && <AvatarStack names={d.waitingFor.names} seeds={d.waitingFor.names} size={24} max={3} />}
+            {/* Who may decide now, by the Requests row's rule (design: the header's avatar instead of "Waiting on"). A viewer who
+                can decide reads that first; the others who also can are only its tooltip (Alvien, 23 Dec 2026). */}
+            {d.waitingFor?.you ? (
+              <span data-slot="waiting-you" title={also ?? undefined} className="inline-flex items-center gap-1.5 text-body-sm font-medium text-fg">
+                <Icon icon={PersonIcon} size={16} aria-hidden="true" className="text-fg-3" />{t("ui.run.waitingYou")}{also && <span className="sr-only">{`. ${also}`}</span>}
+              </span>
+            ) : d.waitingFor && d.waitingFor.names.length > 0 && <AvatarStack names={d.waitingFor.names} seeds={d.waitingFor.names} size={24} max={3} />}
             {!ended && <MetaItem icon={TimeIcon} label={t("statusLine.last", { ago: agoText(t, age) })}>{ageWords(t, age)}</MetaItem>}
           </MetaRow>
         )} />

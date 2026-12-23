@@ -2587,4 +2587,6 @@ export const en = {
   "admin.roles.rule.owner.text": "The last one can't be removed or made a Member.",
   // ui.run.*: the request page and See the work, matched to the approved mockups (U1-U18, 23 Dec 2026).
   "ui.run.g2.evidenceFirst": "Approve once the evidence above has loaded: nobody approves what they could not see.",
+  "ui.run.waitingYou": "Waiting for you",
+  "ui.run.alsoDecide": "{names} can also decide.",
 } as const;
