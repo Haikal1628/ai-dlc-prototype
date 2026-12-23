@@ -22,6 +22,7 @@ import { roleRail } from "../role-rail";
 import { workTasks } from "../work-model";
 import { termBlocks } from "../live-activity";
 import { useLiveActivity } from "../use-live-activity";
+import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 
 /**
  * See the work as a full-screen sheet (PRD 12.11), loaded on demand (next/dynamic, ssr: false) so no route's first load
@@ -87,7 +88,7 @@ export default function WorkDialog({ space, id, run, policy, recorded = false, a
               <div className="grid grid-cols-[16rem_minmax(0,1fr)] gap-4"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>
             </div>
           ))
-            : <div className={cn("grid min-h-0 transition-opacity duration-(--dur-fast)", ho && "opacity-55")}><WorkBody actor={actor} events={events} steps={plainSteps(stood(run, recorded))} rail={rail} gate={gate} limits={limits(run, policy)} live={live} now={now} summary={summary} onSummary={onSummary} activity={activity} onActivityRetry={liveBlocks.error ? liveBlocks.retry : undefined}
+            : <div className={cn("grid min-h-0 transition-opacity duration-(--dur-fast)", ho && "opacity-55")}><WorkBody actor={actor} events={events} steps={plainSteps(stood(run, recorded))} rail={rail} gate={gate} limits={limits(run, policy)} live={live} now={now} summary={summary} onSummary={onSummary} plan={shortPlan(run.planSummary, run.baselineVersion)?.criteria ?? null} activity={activity} onActivityRetry={liveBlocks.error ? liveBlocks.retry : undefined}
               reading={{ title: run.title, requester, question: run.question, waitingFor }} /></div>}
         {ho && (
           // The card sits over the work it ends, which dims behind it (mockup see-the-work).

@@ -52,6 +52,8 @@ type Props = {
   activity?: readonly TermBlock[];
   /** Set when the last live read failed: the Terminal says so with Retry. */
   onActivityRetry?: () => void;
+  /** The approved plan's goals (its short form), for QA's progress while it works; null on the light path. */
+  plan?: readonly string[] | null;
 };
 
 /**
@@ -60,7 +62,7 @@ type Props = {
  * system ran, and the status bar. Every part reads the run's events; each says when it fills while it is empty.
  * Patches are text in React nodes only, never HTML (AGENTS §3).
  */
-export function WorkBody({ actor, events, steps, limits, live, now, summary, onSummary, reading, rail = [], gate = null, activity = [], onActivityRetry }: Props) {
+export function WorkBody({ actor, events, steps, limits, live, now, summary, onSummary, reading, rail = [], gate = null, activity = [], onActivityRetry, plan = null }: Props) {
   const t = useT();
   const files = useMemo(() => workFiles(events, actor), [events, actor]);
   const commands = useMemo(() => workCommands(events).slice(-6), [events]);
@@ -98,7 +100,7 @@ export function WorkBody({ actor, events, steps, limits, live, now, summary, onS
       {rail.length > 0 && <RoleRail rail={rail} still={gate != null} />}
       {summary ? (
         <p data-slot="work-summary" className="rounded-lg bg-card p-6 text-title-3 text-fg shadow-xs">{sentence(t, name, said)}</p>
-      ) : actor === "QA" ? <QaColumns events={events} />
+      ) : actor === "QA" ? <QaColumns events={events} plan={plan} blocks={activity.map((b) => [b.head, ...b.lines].join("\n"))} />
       : actor === "CI" ? <CiTerminal events={events} max={limits.ci?.max ?? null} />
       : actor === "Security" ? <SecurityColumns events={events} live={live} />
       : docView ? <DocColumns actor={actor} events={events} live={live} reading={reading ?? { title: "", requester: null, question: null, waitingFor: [] }} /> : <>
