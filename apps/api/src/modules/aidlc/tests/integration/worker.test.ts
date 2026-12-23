@@ -623,14 +623,25 @@ describe("live activity", () => {
     for (const leaked of ["hunter2pass", "abcd1234efgh", TOKEN, "opensesame99"]) expect(text).not.toContain(leaked);
   });
 
-  // Known gap, told to design 23 Dec 2026: redaction reads one block at a time, so a token split over two blocks passes
-  // (the first half is shorter than the ghp_ pattern, the second has no prefix at all). Kept as todo until design rules.
-  it.todo("a secret split over two blocks: neither half alone is shown in full", async () => {
+  // A known limit (design ruling (i) + (iii), 23 Dec 2026): redaction reads one block at a time. A token the model splits
+  // over two blocks loses its prefixed half (known prefixes are censored from a short length); the other half has no
+  // prefix and reads like any text, so it stays. Blocks are whole messages or tool calls, so transport never splits one.
+  it("a token split over two blocks: the half with its prefix is censored, the other half stays (a known limit)", async () => {
     const id = await submit();
     await drain(id, reporting([`Saying\nThe key starts ${TOKEN.slice(0, 14)}`, `Saying\nand ends ${TOKEN.slice(14)}`]));
     const text = (await stored(id)).join("\n");
     expect(text).not.toContain(TOKEN.slice(0, 14));
-    expect(text).not.toContain(TOKEN.slice(14));
+    expect(text).toContain(TOKEN.slice(14));
+  });
+
+  it("a secret across the 4 KB line is censored whole before the block is cut, so no unrecognised half is kept", async () => {
+    const jwt = `eyJhbGciOiJIUzI1NiJ9.${"eyJzdWIiOiIxMjM0NTY3ODkwIn0".repeat(4)}.${"SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV".repeat(2)}`;
+    const id = await submit();
+    await drain(id, reporting([`Writing src/big.ts\n${"a".repeat(4096 - 60)} ${jwt} tail`]));
+    const text = (await stored(id)).join("\n");
+    expect(text).toContain("Writing src/big.ts");
+    expect(text).not.toContain("eyJhbGciOi");
+    expect(text).not.toContain("SflKxwRJ");
   });
 
   it("a step whose agent fails still stores the blocks it reported", async () => {

@@ -22,6 +22,11 @@ type Block = { actor: string; block: string };
  * writes what is left; the worker closes it when the step ends, also when it fails. Blocks are written in batches, outside
  * the step's transaction; a batch that fails is logged and dropped, never failing the step (the run log stays whole).
  * An attempt is the blocks of one agent in a row within the step.
+ *
+ * Censoring happens in the engine, on the whole block, before it gets here; the 4 KB cut here comes after it, so a cut
+ * never leaves half a secret that no pattern knows (worker.test "a secret across the 4 KB line"). Known limit (design
+ * ruling, 23 Dec 2026): censoring reads one block at a time, so a token the model itself writes over two blocks keeps the
+ * half without its prefix. Transport never splits a block (stream-json, whole messages and tool calls).
  */
 export function activitySink(at: { spaceId: string; runId: string }, on: Tx = db, limits: ActivityLimits = ACTIVITY) {
   let pending: Block[] = [], bytes = 0;
