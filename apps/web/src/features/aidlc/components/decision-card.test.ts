@@ -60,10 +60,16 @@ beforeAll(async () => {
 });
 
 describe("the final approval card's Try it (kontrak-agent-0.79 section 5, pesanan B4)", () => {
-  it("a healthy test server: the first thing in the tray, its address, Open in a new tab (mockup paralel.html frame 5)", async () => {
+  it("a healthy test server: the first thing on the card after its title, a box of its own with its address and Open in a new tab (run #3)", async () => {
     const el = await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: true } }));
+    await part(el, '[data-slot="g2-facts"]');
     const box = el.querySelector('[data-slot="g2-try"]')!;
-    expect(el.querySelector("dl")!.firstElementChild).toBe(box);
+    expect(box.tagName).toBe("SECTION");
+    expect(el.querySelector('[data-slot="g2-facts"]')!.previousElementSibling).toBe(box);
+    // Nothing of the evidence or the recommendation comes before it.
+    const order = [...el.querySelectorAll('[data-slot="g2-try"], [data-slot="g2-facts"], [data-slot="recommendation"], [data-slot="decision-row"]')].map((x) => x.getAttribute("data-slot"));
+    expect(order[0]).toBe("g2-try");
+    expect(box.querySelector("a")!.dataset.variant).toBe("secondary");
     expect(box.textContent).toContain("Try it");
     expect(box.textContent).toContain("Only this request's changes, on a copy of the app.");
     const link = box.querySelector("a")!;
