@@ -2603,4 +2603,10 @@ export const en = {
   "ui.list.dec.noMatch": "No decision matches your search",
   "ui.list.you": "You",
   "ui.list.youAnd": "You and {n} more",
+  "ui.list.projects.lead": "Every project you belong to. Each one is a repository the AI works in.",
+  "ui.list.projects.empty": "No projects yet",
+  "ui.list.projects.emptyText": "You see a project here once an Admin adds you to one. Until then, Help explains how a request becomes part of the app.",
+  "ui.list.projects.emptyCreate": "Create the first one with New project. Until then, Help explains how a request becomes part of the app.",
+  "ui.list.projects.noMatch": "No project matches your search",
+  "ui.list.howItWorks": "How it works",
 } as const;
