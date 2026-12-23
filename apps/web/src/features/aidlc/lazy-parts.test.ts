@@ -15,13 +15,13 @@ const staticFrom = (s: string) => [...s.matchAll(/^import\s+(?!type\b)[^;]*?from
 const lazy = (s: string, spec: string) => new RegExp(`dynamic\\(\\s*\\(\\)\\s*=>\\s*import\\(["']${spec.replace(/[.]/g, "\\.")}["']\\)[\\s\\S]*?ssr:\\s*false`).test(s);
 
 describe("lazy parts of the AI-DLC project and run pages", () => {
-  it("the Decision card loads only what some decisions show on demand, each inside a ChunkBoundary: G3's parts, the AI recommendation, the clash box", () => {
+  it("the Decision card loads only what some decisions show on demand, each inside a ChunkBoundary: G3's parts, the AI recommendation, the clash box, the note, the answer and the parked ways", () => {
     const s = src("components/decision-card.tsx");
-    for (const f of ["./g3-facts", "./recommendation-box"]) {
+    for (const f of ["./g3-facts", "./recommendation-box", "./decision-fields"]) {
       expect(staticFrom(s)).not.toContain(f);
       expect(lazy(s, f)).toBe(true);
     }
-    for (const c of ["ReadyBlock", "ReleaseFacts", "RecommendationBox", "PlanClash"]) expect(s).toMatch(new RegExp(`<ChunkBoundary><${c}\\b`));
+    for (const c of ["ReadyBlock", "ReleaseFacts", "RecommendationBox", "PlanClash", "WayPicker", "NoteField"]) expect(s).toMatch(new RegExp(`<ChunkBoundary><${c}\\b`));
   });
   it("the project page imports Runs statically and the other tabs only through next/dynamic", () => {
     const s = src("project-screen.tsx");

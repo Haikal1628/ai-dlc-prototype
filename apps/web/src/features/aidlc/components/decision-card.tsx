@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { dialogWords } from "../dialog-words";
 import type { PlanField } from "@starterkit/shared/aidlc/plan-summary";
 import type { ImpactCode } from "@starterkit/shared/aidlc/run";
@@ -8,11 +8,10 @@ import type { PlanCheck } from "@starterkit/shared/aidlc/plan-check";
 import type { Recommendation } from "@starterkit/shared/aidlc/recommend";
 import type { ParkedWay } from "@starterkit/shared/aidlc/run";
 import type { G2Said } from "../g2-model";
-import { BlockedButton, ChunkBoundary, Disclosure, Field, InfoTip, Progress, RadioGroup } from "@starterkit/ui/ds";
+import { BlockedButton, ChunkBoundary, Disclosure, InfoTip, Progress } from "@starterkit/ui/ds";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { ArrowRightIcon, CheckIcon, ExternalLinkIcon, InsightIcon, WarningIcon } from "@starterkit/ui/ui/icons";
-import { Textarea } from "@starterkit/ui/ui/textarea";
 import { useT } from "../i18n/lang";
 import { usdText as usd } from "../run-page";
 import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
@@ -26,6 +25,9 @@ const ReadyBlock = dynamic(() => import("./g3-facts").then((m) => m.ReadyBlock),
 // Shown on some decisions only: the AI recommendation, and a plan's shared files with a request at work (G1).
 const RecommendationBox = dynamic(() => import("./recommendation-box").then((m) => m.RecommendationBox), { ssr: false, loading: () => <LazyShape h={112} /> });
 const PlanClash = dynamic(() => import("./recommendation-box").then((m) => m.PlanClash), { ssr: false, loading: () => <LazyShape h={124} /> });
+// The answer, the note after a choice and a parked run's ways.
+const NoteField = dynamic(() => import("./decision-fields").then((m) => m.NoteField), { ssr: false, loading: () => <LazyShape h={84} /> });
+const WayPicker = dynamic(() => import("./decision-fields").then((m) => m.WayPicker<Choice>), { ssr: false, loading: () => <LazyShape h={164} /> });
 const ReleaseFacts = dynamic(() => import("./g3-facts").then((m) => m.ReleaseFacts), { ssr: false, loading: () => <LazyShape h={132} /> });
 
 export type DecisionVariant = "g1" | "g2" | "g3" | "question" | "parked";
@@ -194,8 +196,6 @@ export function DecisionCard(p: DecisionCardProps) {
   const [way, setWay] = useState<Choice | "">(offered ? recommended : "");
   const [picked, setPicked] = useState<Choice | null>(null);
   const [closing, setClosing] = useState(false);
-  const note = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { if (picked) note.current?.focus(); }, [picked]);
   const busy = pending != null;
   const readOnly = readOnlyProp && GATES.includes(variant);
   const send = (choice: string, reason = text.trim()) => { if (!busy && !blocked && !choiceBlocked[choice]) onDecide({ choice, reason, followed: choice === recommended }); };
@@ -326,8 +326,8 @@ export function DecisionCard(p: DecisionCardProps) {
       {recommendation && <ChunkBoundary><RecommendationBox rec={recommendation} choiceLabel={label(recommended)} reasons={reasons} still={still} /></ChunkBoundary>}
 
       {variant === "parked" && (
-        <RadioGroup name={`${id}-way`} legend={t("decision.ask.parked")} className="[&>legend]:sr-only" value={way} onChange={(v) => setWay(v)}
-          options={choices.map(([c, l]) => ({ value: c, label: c === recommended ? `${t(l)} · ${t("rec.tag")}` : t(l), description: wayText(c) }))} />
+        <ChunkBoundary><WayPicker name={`${id}-way`} legend={t("decision.ask.parked")} value={way} onChange={setWay}
+          options={choices.map(([c, l]) => ({ value: c, label: c === recommended ? `${t(l)} · ${t("rec.tag")}` : t(l), description: wayText(c) }))} /></ChunkBoundary>
       )}
 
       {variant === "question" && suggested && options?.includes(suggested.option) && (
@@ -347,9 +347,7 @@ export function DecisionCard(p: DecisionCardProps) {
         </div>
       )}
       {variant === "question" && (
-        <Field id={`${id}-text`} label={t("decision.answer")}>
-          <Textarea id={`${id}-text`} value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder={t("placeholder.question")} />
-        </Field>
+        <ChunkBoundary><NoteField id={`${id}-text`} label={t("decision.answer")} value={text} onChange={setText} placeholder={t("placeholder.question")} /></ChunkBoundary>
       )}
 
       {readOnly && <p data-slot="decision-readonly" className="m-0 text-body-sm text-fg-2">{t("decision.poDecides")}</p>}
@@ -396,9 +394,8 @@ export function DecisionCard(p: DecisionCardProps) {
       {picked && !readOnly && GATES.includes(variant) && (
         <div className="grid gap-3">
           {picked === "cancel" && <p data-slot="g3-cancel-effect" className="m-0 text-body-sm text-degraded-ink">{t("g3.cancelEffect")}</p>}
-          <Field id={`${id}-text`} label={t("decision.reason")} note={t(NOTE_REQUIRED.includes(picked) ? "decision.noteNeeded" : "decision.note")}>
-            <Textarea ref={note} id={`${id}-text`} value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder={t(`placeholder.${variant as "g1"}`)} />
-          </Field>
+          <ChunkBoundary><NoteField key={picked} id={`${id}-text`} label={t("decision.reason")} note={t(NOTE_REQUIRED.includes(picked) ? "decision.noteNeeded" : "decision.note")}
+            value={text} onChange={setText} placeholder={t(`placeholder.${variant as "g1"}`)} focus /></ChunkBoundary>
           <div>
             <BlockedButton variant={NOTE_REQUIRED.includes(picked) ? "caution" : "secondary"} reason={reasonFor(picked)} pending={busy ? pending === picked : undefined} onClick={() => send(picked)}>
               {t("decision.send", { choice: label(picked) ?? "" })}

@@ -207,6 +207,10 @@ export const KIT_WORDS = {
   "kit.impact": "Impact",
   "kit.cancel": "Cancel",
   "kit.close": "Close",
+  "kit.chartAs": "Show {label} as",
+  "kit.chart": "Chart",
+  "kit.table": "Table",
+  "kit.tableOf": "{label}, table",
 } as const;
 export type KitKey = keyof typeof KIT_WORDS;
 /** One language's kit words; `lang` is that language's tag ("id"), for popovers that render outside the page. */
