@@ -11,6 +11,7 @@ import type { G2Said } from "../g2-model";
 import { BlockedButton, ChunkBoundary, Disclosure, InfoTip } from "@starterkit/ui/ds";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { ArrowRightIcon, InsightIcon, NavHelpIcon } from "@starterkit/ui/ui/icons";
+import { Term } from "./decision-term";
 import { useT } from "../i18n/lang";
 import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
 import { Row } from "./decision-row";
@@ -26,6 +27,8 @@ const PlanClash = dynamic(() => import("./recommendation-box").then((m) => m.Pla
 const NoteField = dynamic(() => import("./decision-fields").then((m) => m.NoteField), { ssr: false, loading: () => <LazyShape h={84} /> });
 const WayPicker = dynamic(() => import("./decision-fields").then((m) => m.WayPicker<Choice>), { ssr: false, loading: () => <LazyShape h={164} /> });
 // G2's evidence (try it, what changed, the checks, what was not checked, notes, cost): Approve waits until it shows.
+// The first-time tip floats over the card (no room of its own, so nothing moves when it comes or goes).
+const DecisionTip = dynamic(() => import("./decision-tip"), { ssr: false, loading: () => null });
 const G2Facts = dynamic(() => import("./g2-facts").then((m) => m.G2Facts), { ssr: false, loading: () => <LazyShape h={280} /> });
 const ReleaseFacts = dynamic(() => import("./g3-facts").then((m) => m.ReleaseFacts), { ssr: false, loading: () => <LazyShape h={132} /> });
 
@@ -47,6 +50,8 @@ const NEEDS_NOTE: readonly Choice[] = ["change", "rework", "reject", "cancel"];
 /** A choice that is sent only with its note (the contract refuses it without one). */
 const NOTE_REQUIRED: readonly Choice[] = ["reject", "cancel"];
 const GATES: readonly DecisionVariant[] = ["g1", "g2", "g3"];
+/** The decisions named by a word from Help (Q25); every one but G3 also has a first-time tip (Q24). */
+const TERM: Partial<Record<DecisionVariant, "g1" | "g2" | "parked">> = { g1: "g1", g2: "g2", parked: "parked" };
 
 /**
  * G3's "Ready to release" block (kontrak G3 section 8), from the readiness check and the test server's health check the
@@ -215,8 +220,14 @@ export function DecisionCard(p: DecisionCardProps) {
         </div>
         <h3 id={`${id}-title`} className="text-title-sm text-fg">{variant === "question" ? summary : variant === "g3" ? (release ? t("decision.ask.g3", { title: release.title }) : t("decision.ask.g3Plain")) : t(variant === "g2" && preview?.healthy ? "decision.ask.g2Try" : `decision.ask.${variant}`)}</h3>
         <p className="m-0 text-body-sm text-fg-3">{variant === "g3" ? t("g3.nothingYet") : request}</p>
+        {/* Q25: the decision's name from Help's words, dashed, its meaning a press away. */}
+        {TERM[variant] && !readOnly && (
+          <p className="m-0 text-body-sm text-fg-2">{t(`ui.run.giving.${TERM[variant]}`, { term: "\u0000" }).split("\u0000").flatMap((part, i) => i ? [<Term key={i} word={t(`ui.run.term.${TERM[variant]}`)} meaning={t(`ui.run.term.${TERM[variant]}.means`)} />, part] : [part])}</p>
+        )}
       </header>
       </div>
+      {/* Q24: once per person per kind of decision (this browser), over the card's top. */}
+      {variant !== "g3" && !readOnly && <div className="relative"><ChunkBoundary><DecisionTip tip={variant} /></ChunkBoundary></div>}
       {stuck && <p data-slot="decision-blocked" className="m-0 rounded-lg bg-tray px-4 py-3 text-body-sm font-medium text-fg">{blocked}</p>}
       {!((variant === "g1" || variant === "g2") && !readOnly) && room}
 

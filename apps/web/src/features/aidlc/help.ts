@@ -28,10 +28,9 @@ export function helpGlossary(t: T): { key: (typeof HELP_TERMS)[number]; term: st
 export const verdictHelp = (t: T, v: Verdict) => ({ means: t(`help.verdict.${v}.means`), next: t(`help.verdict.${v}.next`) });
 
 export function tipFor(t: T, tip: Tip): { title: string; text: string } {
-  const p = people(t);
   switch (tip) {
     case "g1": return { title: t("tip.g1.title"), text: t("tip.g1.text") };
-    case "g2": return { title: t("tip.g2.title"), text: t("tip.g2.text", p) };
+    case "g2": return { title: t("tip.g2.title"), text: t("tip.g2.text") };
     case "question": return { title: t("tip.question.title"), text: t("tip.question.text") };
     case "parked": return { title: t("tip.parked.title"), text: t("tip.parked.text") };
     default: {

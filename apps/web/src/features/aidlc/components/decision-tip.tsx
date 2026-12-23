@@ -1,0 +1,35 @@
+"use client";
+import { useState } from "react";
+import { Button } from "@starterkit/ui/ui/button";
+import { HELP_TOGGLE } from "@/lib/shared/help-event";
+import { createTipStore, tipFor, type Tip } from "../help";
+import { useT } from "../i18n/lang";
+
+/**
+ * The first-time tip on a decision (U15, Q24, mockup bantuan.png 1): two sentences over the card, with Got it and How it
+ * works, which opens the Help panel (or the Help page before the panel is on the page). Once per person per kind of
+ * decision, kept in this browser; loaded on demand and never in the server's HTML, so nobody who has seen it gets a flash.
+ */
+export default function DecisionTip({ tip }: { tip: Tip }) {
+  const t = useT();
+  const [store] = useState(() => createTipStore(typeof window === "undefined" ? null : window.localStorage));
+  const [shown, setShown] = useState(() => store.shouldShow(tip));
+  if (!shown) return null;
+  const { title, text } = tipFor(t, tip);
+  const done = () => { store.dismiss(tip); setShown(false); };
+  const how = () => {
+    done();
+    if ("helpReady" in document.documentElement.dataset) window.dispatchEvent(new Event(HELP_TOGGLE));
+    else window.location.assign("/aidlc/help");
+  };
+  return (
+    <div role="note" aria-label={title} data-slot="decision-tip" className="absolute top-0 left-0 z-20 grid w-80 gap-2 rounded-lg bg-card p-4 shadow-overlay ring-1 ring-line animate-pop">
+      <p className="m-0 text-body-sm font-semibold text-fg">{title}</p>
+      <p className="m-0 text-body-sm text-fg-2">{text}</p>
+      <div className="flex gap-2">
+        <Button size="sm" onClick={done}>{t("tip.dismiss")}</Button>
+        <Button size="sm" variant="secondary" onClick={how}>{t("ui.run.tip.how")}</Button>
+      </div>
+    </div>
+  );
+}
