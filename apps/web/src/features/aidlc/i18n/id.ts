@@ -2321,7 +2321,6 @@ export const id: Record<keyof typeof en, string> = {
   "admin.history.noneText": "Setiap kali Admin menghentikan atau menyalakan AI di semua project, catatannya tampil di sini.",
   "admin.history.noMatch": "Tidak ada perubahan sakelar yang cocok",
   "admin.history.noMatchText": "Coba nama atau kata lain, atau kosongkan pencarian.",
-  "admin.people.title": "Orang dan akses",
   "admin.people.lead": "Semua orang yang bisa sign in, siapa yang Admin, dan peran mereka di tiap project.",
   "admin.people.invite": "Undang orang",
   "admin.people.tabs": "Halaman orang dan akses",

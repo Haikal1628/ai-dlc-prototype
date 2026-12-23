@@ -411,12 +411,18 @@ describe("the AI-DLC language on /aidlc pages (design, after id mapping)", () =>
     expect([s.label, ...s.items.map((n) => n.label)]).toEqual(["Kerja", "Beranda", "Keputusan", "Request", "Project", "Bantuan"]);
     expect(wordedCrumbs(crumbs("/aidlc/decisions", ALL, false, false), ID, "/aidlc/decisions").map((c) => c.label)).toEqual(["Keputusan"]);
   });
+  it("People and access (/users itself, F-B3) reads in it too, and its Roles tab's crumbs", () => {
+    expect(work("/users", ID).label).toBe("Kerja");
+    const words = { ...ID, Roles: "Peran" };
+    const admin = new Set<NavPerm>([...PERMISSIONS, APP_ADMIN_PAGE]);
+    expect(wordedCrumbs(crumbs("/aidlc/admin/roles", admin, false, false), words, "/aidlc/admin/roles").map((c) => c.label)).toEqual(["Orang dan akses", "Peran"]);
+  });
   it("the Admin group reads in it too", () => {
     const admin = wordedSections(sidebarSections(navFor(ALL, false, false, false, false, false), false), ID, "/aidlc").find((s) => s.id === "access")!;
     expect(admin.items.map((n) => n.label)).toEqual(["Audit", "Orang dan akses"]);
   });
   it("elsewhere, or with no words (English), nothing changes; only nav labels are worded, never a page's own name", () => {
-    expect(work("/users", ID).label).toBe("Work");
+    expect(work("/users/x", ID).label).toBe("Work");
     expect(work("/aidlc", null).items[0]!.label).toBe("Home");
     expect(wordedCrumbs([{ label: "Home", href: "/somewhere-else" }], ID, "/aidlc")).toEqual([{ label: "Home", href: "/somewhere-else" }]);
     expect(wordedSections([], ID, "/aidlc")).toEqual([]);
@@ -424,7 +430,8 @@ describe("the AI-DLC language on /aidlc pages (design, after id mapping)", () =>
   it("a page header's scope reads in the AI-DLC language on /aidlc pages only; elsewhere it stays English", () => {
     const words = { ...ID, "Organization-wide": "Seluruh organisasi" };
     expect(wordedScope("Organization-wide", words, "/aidlc/admin/policy")).toBe("Seluruh organisasi");
-    expect(wordedScope("Organization-wide", words, "/users")).toBe("Organization-wide");
+    expect(wordedScope("Organization-wide", words, "/users")).toBe("Seluruh organisasi");
+    expect(wordedScope("Organization-wide", words, "/users/x")).toBe("Organization-wide");
     expect(wordedScope("Organization-wide", null, "/aidlc/admin/policy")).toBe("Organization-wide");
     expect(wordedScope(null, words, "/aidlc")).toBeNull();
   });

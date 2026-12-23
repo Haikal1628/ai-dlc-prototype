@@ -2323,7 +2323,6 @@ export const en = {
   "admin.history.noneText": "Each time an Admin stops or turns on AI in every project, it shows here.",
   "admin.history.noMatch": "No turn of the switch matches",
   "admin.history.noMatchText": "Try another name or word, or clear the search.",
-  "admin.people.title": "People and access",
   "admin.people.lead": "Everyone who can sign in, who is an Admin, and their role in each project.",
   "admin.people.invite": "Invite a person",
   "admin.people.tabs": "People and access pages",
