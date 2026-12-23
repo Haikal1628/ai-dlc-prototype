@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { plainLine } from "@starterkit/shared/aidlc/plain";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import type { AidlcDecisionPage, AidlcDecisionRowDto } from "@starterkit/shared/contracts/aidlc";
-import { AvatarStack, type Column, ColumnsMenu, DataTable, FilterChecks, FilterLayout, FilterSurface, Panel, RelativeTime, Segmented, Toolbar, Truncate } from "@starterkit/ui/ds";
+import { type Column, ColumnsMenu, DataTable, FilterChecks, FilterLayout, FilterSurface, Panel, RelativeTime, Segmented, Toolbar, Truncate } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { ArrowRightIcon, FolderIcon, SuccessIcon, TimeIcon, WarningIcon } from "@starterkit/ui/ui/icons";
@@ -19,6 +19,7 @@ import { useT } from "./i18n/lang";
 import { plainLineWords } from "./plain-words";
 import { aboutWords, actionWords, choiceWords, dueWords, kindWords, listError, type DecisionKind } from "./lists-model";
 import { ClearFilters } from "./components/clear-filters";
+import { Deciders } from "./components/deciders";
 import { MetaItem } from "./components/meta";
 import { useBar } from "./top-bar";
 import { decisionHref } from "./top-bar-model";
@@ -59,10 +60,10 @@ export function decisionColumns(t: T, tab: Tab): Column<AidlcDecisionRowDto>[] {
         return <span suppressHydrationWarning className="whitespace-nowrap"><MetaItem icon={due.late ? WarningIcon : TimeIcon} label={due.text} className={due.late ? "font-medium text-fg" : undefined} iconClassName={due.late ? "text-degraded-ink" : undefined}>{due.short}</MetaItem></span>;
       } },
     ...(decided ? [] : [{ key: "who", header: t("dec.col.who"), mobile: "hidden" as const, className: "w-32", cell: (r: AidlcDecisionRowDto) => (
-      // Less text (PRD 0.57): who else may decide as avatars; the names are their label.
-      r.pool.length
-        ? <span title={tab === "waitingForMe" ? t("dec.alsoPool", { names: r.pool.join(", ") }) : r.pool.join(", ")}><AvatarStack names={r.pool} seeds={r.pool} size={24} max={3} /></span>
-        : <span className="text-body-sm text-fg-3">{t(tab === "waitingForMe" ? "dec.onlyYou" : "dec.nobody")}</span>
+      // Waiting for me: You first, the others only as who else can (Alvien, 23 Dec 2026); for others, who can, as avatars.
+      tab === "waitingForMe" || r.pool.length
+        ? <Deciders you={tab === "waitingForMe"} others={r.pool} />
+        : <span className="text-body-sm text-fg-3">{t("dec.nobody")}</span>
     ) }]),
     // Only the person who may answer sees Answer; on the other tabs a question row opens like the rest.
     { key: "open", header: t("dec.col.open"), mobile: "hidden", hideable: false, align: "right", className: "w-28", cell: (r) => (

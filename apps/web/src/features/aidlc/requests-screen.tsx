@@ -49,7 +49,7 @@ export function requestColumns(t: T, now: number): Column<AidlcRequestRowDto>[] 
       return (
         <Tooltip>
           <TooltipTrigger asChild>
-            <span className="inline-flex"><RequestWhere sentence={sentence} steps={plainSteps(r.run as unknown as RunState)} names={r.waitingFor?.names ?? []} updatedAt={Date.parse(r.updatedAt)} now={now} /></span>
+            <span className="inline-flex"><RequestWhere sentence={sentence} steps={plainSteps(r.run as unknown as RunState)} you={r.waitingFor?.you ?? false} names={r.waitingFor?.names ?? []} updatedAt={Date.parse(r.updatedAt)} now={now} /></span>
           </TooltipTrigger>
           <TooltipContent side="bottom" className="max-w-72">{sentence}</TooltipContent>
         </Tooltip>

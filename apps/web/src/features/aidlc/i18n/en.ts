@@ -2595,4 +2595,6 @@ export const en = {
   "ui.list.reqs.lead": "Every request you can see, across your projects.",
   "ui.list.reqs.noMatch": "No request matches your search",
   "ui.list.dec.noMatch": "No decision matches your search",
+  "ui.list.you": "You",
+  "ui.list.youAnd": "You and {n} more",
 } as const;

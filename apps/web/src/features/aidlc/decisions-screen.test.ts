@@ -40,6 +40,14 @@ describe("Decisions: the shared /aidlc layout (U5)", () => {
   });
 });
 
+describe("Decisions: who decides (Alvien, 23 Dec 2026)", () => {
+  it("waiting for me: You first, the other Admins only as who else can", () => {
+    const out = render({ rows: [{ ...row, pool: ["Citra Lestari"] }] });
+    expect(out).toContain("You and 1 more");
+    expect(out).not.toMatch(/>Citra Lestari</);
+  });
+});
+
 describe("Decisions: the card head and its states (U5, U14)", () => {
   it("the three tabs are the card's head, and the card is roomy", () => {
     const out = render({});
