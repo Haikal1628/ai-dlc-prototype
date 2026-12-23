@@ -50,8 +50,10 @@ const g3 = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
 // The parts some decisions show load on demand (next/dynamic): load each once, as a browser would, so a test that reads the
 // card's markup at once sees them whatever test ran before it.
 beforeAll(async () => {
-  for (const [p, slot] of [[g2(), "recommendation"], [g1({ clashes: [{ run: 3, files: ["src/a.ts"] }] }), "clash"], [g3(), "g3-ready"], [g3(), "g3-facts"]] as const) {
-    await part(await mount(p), `[data-slot="${slot}"]`);
+  const question: DecisionCardProps = { variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["A", "B"], onDecide: none };
+  for (const [p, selector] of [[g2(), '[data-slot="recommendation"]'], [g1({ clashes: [{ run: 3, files: ["src/a.ts"] }] }), '[data-slot="clash"]'],
+    [g3(), '[data-slot="g3-ready"]'], [g3(), '[data-slot="g3-facts"]'], [parked(), 'input[type="radio"]'], [question, "textarea"]] as const) {
+    await part(await mount(p), selector);
     await act(async () => root?.unmount());
     root = undefined;
   }
@@ -252,6 +254,8 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(en).toMatch(/>Cost<\/dt><dd[^>]*>\$0\.07<\/dd>/);
     expect(id).toContain("3 dari 3 pemeriksaan lulus");
     expect(both(card(g2({ checks: [...checks, { label: "Cost", ok: false }] }))).en).toContain("3 of 4 checks passed");
+    // A check that did not run still counts in the total and never as passed.
+    expect(both(card(g2({ checks: [...checks, { label: "Automatic tests", ok: null }] }))).en).toContain("3 of 4 checks passed");
     expect(en).not.toContain("cost cap");
   });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EVIDENCE_CRITERIA_MAX, EVIDENCE_FILES_MAX, EVIDENCE_TEXT_MAX, evidenceOf, g2Checks, validEvidence, type Evidence } from "./evidence";
+import { checkList, EVIDENCE_CRITERIA_MAX, EVIDENCE_FILES_MAX, EVIDENCE_TEXT_MAX, evidenceOf, g2Checks, validEvidence, type Evidence } from "./evidence";
 import { parseEvent, toEvents } from "./events";
 import { buildReady, ciResult, intakeDone, newRun, qaResult, triaged, withEvidence, withModels } from "./run";
 import { logEvents, requestRecord } from "./store";
@@ -68,6 +68,8 @@ describe("evidence (PRD §12.13 item 2)", () => {
     expect(g2Checks(failing)).toMatchObject({ qaAllMet: false, safety: false });
     // Nothing measured is not a pass: no CI or no QA leaves the check out, so no recommendation (fail closed).
     expect(g2Checks(evidenceOf({ ...facts, ci: null, qa: null }))).toEqual({ safety: true, lockedUnchanged: true, configUnchanged: true });
+    // The five in the card's order, always: a check that did not run is null (not run), never counted as passed.
+    expect(checkList(g2Checks(evidenceOf({ ...facts, ci: null, qa: null })))).toEqual([["ci", null], ["qaAllMet", null], ["safety", true], ["lockedUnchanged", true], ["configUnchanged", true]]);
   });
 });
 

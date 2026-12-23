@@ -1132,7 +1132,14 @@ export function previewChecked<R extends RunState>(r: R, url: string | null, hea
 }
 /** The run left G2 and its test server was stopped; `stopped` false: its process would not stop, and the log says so. */
 /** The titles of a run's own test server events, to tell whether one was tried since the run last came back to G2. */
-export const PREVIEW_TITLES: readonly string[] = ["Test server ready", "Test server is not healthy", "Test server of this run did not stop"];
+export const PREVIEW_TITLES: readonly string[] = ["Test server ready", "Test server is not healthy", "Test server of this run did not stop", "Test server not started"];
+/**
+ * Main has no test server settings and this run's commit has some: the engine runs only main's settings (the owner's), so the
+ * request gets none until it is merged. Said once; never a park.
+ */
+export function previewDeferred<R extends RunState>(r: R, at: number): R {
+  return add(r, ev("Orchestrator", "Test server not started", "Main has no test server settings, so this run has no test server. Settings in this request take effect once it is merged; the final approval does not wait for one.", at));
+}
 export function previewStopped<R extends RunState>(r: R, stopped: boolean, at: number): R {
   if (!r.preview) return r;
   const out = { ...r, preview: null };
@@ -1334,7 +1341,8 @@ const short = (sha: string) => sha.slice(0, 7);
  * cancel ends it merged. The readiness, test server and release steps report through their own functions below.
  */
 /** `nothingBefore`: a rollback of a first release, with no earlier version to put back (production is stopped). */
-export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"]; sha: string }, at: number, o: { deploy?: boolean; nothingBefore?: boolean } = {}): R {
+/** `added`: main had no deploy settings and this request brings them: they count from the next run. */
+export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"]; sha: string }, at: number, o: { deploy?: boolean; nothingBefore?: boolean; added?: boolean } = {}): R {
   if (r.applying?.kind !== e.kind || e.kind === "staging" || e.kind === "release") return r;
   const done = { ...r, applying: null, ...(e.kind === "merge" && r.synced ? { synced: null } : {}) };
   if (e.kind === "start") return add(done, ev("Orchestrator", "Run branch created", `aidlc/run-${r.id} from main at ${short(e.sha)}.`, at));
@@ -1354,7 +1362,7 @@ export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"
   if (o.deploy === true) {
     return enter({ ...done, applying: { kind: "staging", ready: false, sha: e.sha || null } }, "staging", at, { ...merged, ...(e.sha ? { version: e.sha } : {}) });
   }
-  if (o.deploy === false) return enter(done, "merged", at, merged, ev("Orchestrator", "No deploy set up", "This project has no deploy set up. The run ends at the merge.", at));
+  if (o.deploy === false) return enter(done, "merged", at, merged, ev("Orchestrator", "No deploy set up", o.added ? "This request adds the deploy settings. They apply from the next run, so this run ends at the merge." : "This project has no deploy set up. The run ends at the merge.", at));
   return enter(done, "merged", at, merged);
 }
 /**

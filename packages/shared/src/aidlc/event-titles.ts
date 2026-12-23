@@ -81,6 +81,7 @@ export const EVENT_TITLES = {
   previewReady: "Test server ready",
   previewUnhealthy: "Test server is not healthy",
   previewNotStopped: "Test server of this run did not stop",
+  previewNotStarted: "Test server not started",
   notApplied: "{applied} approval not applied",
   // the conditional agents (PRD §4.5)
   rosterSet: "Agents for this run",

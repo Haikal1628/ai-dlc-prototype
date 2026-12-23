@@ -4,7 +4,7 @@
  * A reader refuses a line of another schema version instead of half-reading it. Pure: no I/O.
  */
 import { PLAN_FIELDS, type PlanField } from "./plan-summary";
-import { PREVIEW_ACCOUNT_MAX, validHealth, validReadiness, type Health, type Readiness } from "./deploy";
+import { validAccount, validHealth, validReadiness, type Health, type Readiness } from "./deploy";
 import { validCriteria, validEvidence, validNotChecked, validWhatToTry, type Evidence, type QaCriterion } from "./evidence";
 import { validFindings, type Finding } from "./findings";
 import { validTasks, type Task } from "./tasks";
@@ -269,7 +269,7 @@ export function parseEvent(x: unknown): RunEvent | null {
   if (e.preview !== undefined) {
     const p = e.preview as { url?: unknown; healthy?: unknown; account?: unknown } | null;
     if (!p || typeof p.url !== "string" || typeof p.healthy !== "boolean" || !previewUrl(p.url)) return null;
-    if (p.account !== undefined && (typeof p.account !== "string" || !p.account || p.account.length > PREVIEW_ACCOUNT_MAX || /[\u0000-\u001f\u007f]/.test(p.account))) return null;
+    if (p.account !== undefined && !validAccount(p.account)) return null;
     out.preview = { url: p.url, healthy: p.healthy, ...(typeof p.account === "string" ? { account: p.account } : {}) };
   }
   if (e.area !== undefined) {

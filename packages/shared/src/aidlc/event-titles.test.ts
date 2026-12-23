@@ -6,7 +6,7 @@ import {
   planChecked, upgradeToFull, withBaseline, withReviewSha, SYSTEM_STOPS, type RunState, type SystemStop, type Viewer,
   CONDITIONAL_AGENTS, designReady, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
   decideG3, decideRollback, deployCommandFailed, deployReadiness, productionChecked, rollbackFailed, stagingChecked,
-  clashWarning, mergeAfterSync, previewChecked, previewStopped, syncedWithMain,
+  clashWarning, mergeAfterSync, previewChecked, previewDeferred, previewStopped, syncedWithMain,
 } from "./run";
 import { requestRecord } from "./store";
 import { oldBudgetPark } from "./block-fixtures.test-util";
@@ -124,6 +124,7 @@ function flows(): RunState[] {
   w(up);
   w(previewChecked(verified(), "http://127.0.0.1:41234/health", false, null, T));
   w(previewStopped(up, false, T));
+  w(previewDeferred(verified(), T));
   return out;
 }
 

@@ -8,7 +8,7 @@ import type { PlanCheck } from "@starterkit/shared/aidlc/plan-check";
 import type { Recommendation } from "@starterkit/shared/aidlc/recommend";
 import type { ParkedWay } from "@starterkit/shared/aidlc/run";
 import type { G2Said } from "../g2-model";
-import { BlockedButton, Disclosure, InfoTip, Progress } from "@starterkit/ui/ds";
+import { BlockedButton, ChunkBoundary, Disclosure, InfoTip, Progress } from "@starterkit/ui/ds";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { ArrowRightIcon, CheckIcon, ExternalLinkIcon, InsightIcon, WarningIcon } from "@starterkit/ui/ui/icons";
@@ -63,8 +63,8 @@ export type DecisionRelease = {
   title: string; users: string; approval: { name: string | null; ago: string; reason: string | null } | null; before?: { run: number; sha: string | null } | null;
 };
 
-/** A G2 check as the card counts it ("N of N checks passed"). */
-export type DecisionCheck = { label: string; ok: boolean };
+/** A G2 check as the card counts it ("N of 5 checks passed"); `ok` null: it did not run, never counted as passed. */
+export type DecisionCheck = { label: string; ok: boolean | null };
 
 export type DecisionCardProps = {
   variant: DecisionVariant;
@@ -213,10 +213,10 @@ export function DecisionCard(p: DecisionCardProps) {
     const left = Math.max(0, sendBacks.max - sendBacks.used);
     return left > 0 ? `${t("then.g2.rework")} ${t("then.sendBacksLeft", { left, max: sendBacks.max })}` : t("then.g2.reworkNone");
   };
-  const passed = checks?.filter((c) => c.ok).length ?? 0;
+  const passed = checks?.filter((c) => c.ok === true).length ?? 0;
   const reasons = recommendation?.choice == null ? []
     : recommendation.because === "planChecked" ? planCheck?.reasons ?? []
-    : variant === "g2" ? (checks ?? []).filter((c) => c.ok).slice(0, 3).map((c) => t("rec.passed", { check: c.label }))
+    : variant === "g2" ? (checks ?? []).filter((c) => c.ok === true).slice(0, 3).map((c) => t("rec.passed", { check: c.label }))
       : [t(`rec.why.${recommendation.because as "replanFresh"}`)];
   const still = recommendation?.choice == null ? [] : recommendation.because === "planChecked" ? [...(planCheck?.check ?? []), t("rec.still.g1")] : [t(variant === "g2" ? "rec.still.g2" : "rec.still.parked")];
 
@@ -258,7 +258,7 @@ export function DecisionCard(p: DecisionCardProps) {
       {variant === "g1" && alsoChanges.map((a) => (
         <p key={a.part} data-slot="also-changes" className="m-0 rounded-lg border border-line bg-tray p-3.5 text-body-sm text-fg">{t("plan.also", a)}</p>
       ))}
-      {variant === "g1" && clashes.length > 0 && <PlanClash clashes={clashes} />}
+      {variant === "g1" && clashes.length > 0 && <ChunkBoundary><PlanClash clashes={clashes} /></ChunkBoundary>}
 
       {variant === "g2" && (change || checks || cost || preview) && (
         <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
@@ -313,8 +313,8 @@ export function DecisionCard(p: DecisionCardProps) {
         </dl>
       )}
 
-      {variant === "g3" && ready && <ReadyBlock ready={ready} />}
-      {variant === "g3" && release && <ReleaseFacts release={release} />}
+      {variant === "g3" && ready && <ChunkBoundary><ReadyBlock ready={ready} /></ChunkBoundary>}
+      {variant === "g3" && release && <ChunkBoundary><ReleaseFacts release={release} /></ChunkBoundary>}
 
       {variant === "parked" && (
         <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
@@ -323,11 +323,11 @@ export function DecisionCard(p: DecisionCardProps) {
         </dl>
       )}
 
-      {recommendation && <RecommendationBox rec={recommendation} choiceLabel={label(recommended)} reasons={reasons} still={still} />}
+      {recommendation && <ChunkBoundary><RecommendationBox rec={recommendation} choiceLabel={label(recommended)} reasons={reasons} still={still} /></ChunkBoundary>}
 
       {variant === "parked" && (
-        <WayPicker name={`${id}-way`} legend={t("decision.ask.parked")} value={way} onChange={setWay}
-          options={choices.map(([c, l]) => ({ value: c, label: c === recommended ? `${t(l)} · ${t("rec.tag")}` : t(l), description: wayText(c) }))} />
+        <ChunkBoundary><WayPicker name={`${id}-way`} legend={t("decision.ask.parked")} value={way} onChange={setWay}
+          options={choices.map(([c, l]) => ({ value: c, label: c === recommended ? `${t(l)} · ${t("rec.tag")}` : t(l), description: wayText(c) }))} /></ChunkBoundary>
       )}
 
       {variant === "question" && suggested && options?.includes(suggested.option) && (
@@ -347,7 +347,7 @@ export function DecisionCard(p: DecisionCardProps) {
         </div>
       )}
       {variant === "question" && (
-        <NoteField id={`${id}-text`} label={t("decision.answer")} value={text} onChange={setText} placeholder={t("placeholder.question")} />
+        <ChunkBoundary><NoteField id={`${id}-text`} label={t("decision.answer")} value={text} onChange={setText} placeholder={t("placeholder.question")} /></ChunkBoundary>
       )}
 
       {readOnly && <p data-slot="decision-readonly" className="m-0 text-body-sm text-fg-2">{t("decision.poDecides")}</p>}
@@ -394,8 +394,8 @@ export function DecisionCard(p: DecisionCardProps) {
       {picked && !readOnly && GATES.includes(variant) && (
         <div className="grid gap-3">
           {picked === "cancel" && <p data-slot="g3-cancel-effect" className="m-0 text-body-sm text-degraded-ink">{t("g3.cancelEffect")}</p>}
-          <NoteField key={picked} id={`${id}-text`} label={t("decision.reason")} note={t(NOTE_REQUIRED.includes(picked) ? "decision.noteNeeded" : "decision.note")}
-            value={text} onChange={setText} placeholder={t(`placeholder.${variant as "g1"}`)} focus />
+          <ChunkBoundary><NoteField key={picked} id={`${id}-text`} label={t("decision.reason")} note={t(NOTE_REQUIRED.includes(picked) ? "decision.noteNeeded" : "decision.note")}
+            value={text} onChange={setText} placeholder={t(`placeholder.${variant as "g1"}`)} focus /></ChunkBoundary>
           <div>
             <BlockedButton variant={NOTE_REQUIRED.includes(picked) ? "caution" : "secondary"} reason={reasonFor(picked)} pending={busy ? pending === picked : undefined} onClick={() => send(picked)}>
               {t("decision.send", { choice: label(picked) ?? "" })}

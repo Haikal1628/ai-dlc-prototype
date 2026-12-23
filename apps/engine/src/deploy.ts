@@ -40,6 +40,25 @@ export async function readDeploy(repo: string, sha: string): Promise<DeployRead 
 }
 
 /**
+ * The deploy settings a run's merge commit deploys with: main's as they were just before that merge (its first parent), so
+ * a request's own change to them counts from the next run, never for its own release or rollback. A commit that is no
+ * merge (none of a run's) is read as it is. Not a sandbox: the commands still run that commit's code.
+ */
+export async function readOwnerDeploy(repo: string, sha: string): Promise<DeployRead | null> {
+  const parents = (await sh(["git", "rev-list", "--parents", "-n", "1", sha], repo)).out.trim().split(/\s+/);
+  return readDeploy(repo, parents.length >= 3 ? parents[1]! : sha);
+}
+
+/**
+ * The settings a version in production went live with, for its rollback: main's before its merge; for a release made
+ * before the engine read them so (its first deploy settings came with it, 23 Dec 2026), the ones it was released with.
+ * A release since then never lacks them: a run that brings the first settings ends at its merge.
+ */
+export async function readReleaseDeploy(repo: string, sha: string): Promise<DeployRead | null> {
+  return (await readOwnerDeploy(repo, sha)) ?? readDeploy(repo, sha);
+}
+
+/**
  * The default secret store: `<home>/deploy/secrets.json`, `{ "NAME": "value" }`, filled in by a person outside the target
  * repository (agents never hold secrets, PRD §4). Read on every call, so a key added while a run waits counts on resume.
  */

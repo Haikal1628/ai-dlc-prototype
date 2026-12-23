@@ -22,6 +22,12 @@ export interface Deploy {
 /** `account`: the sign-in name people use on the test server (PRD 1.10, "Sign in as …"); a name only, never a password. */
 export interface Preview { command: string[]; health: string; account?: string }
 export const PREVIEW_ACCOUNT_MAX = 120;
+/**
+ * A sign-in name as people read it: trimmed, on one line, within the cap, with no control, line or paragraph separator, or
+ * direction-changing character (which would turn "Sign in as …" around).
+ */
+export const validAccount = (x: unknown): x is string =>
+  typeof x === "string" && x !== "" && x === x.trim() && x.length <= PREVIEW_ACCOUNT_MAX && !/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/.test(x);
 export type PreviewRead = { ok: true; preview: Preview; healthTimeoutSec: number } | { ok: false; problem: string };
 const MAX_PATH = 200;
 /** `null` from `deployOf`: the project has no `deploy` key, so a run ends at the merge ("This project has no deploy set up"). */
@@ -169,7 +175,7 @@ export function previewOf(x: unknown): PreviewRead | null {
     // No password key: one is refused by name, and its value is never read, carried or said.
     only(p, "preview", ["command", "health", "account"]);
     const a = p.account;
-    if (a !== undefined && (typeof a !== "string" || !a.trim() || a.length > PREVIEW_ACCOUNT_MAX || /[\u0000-\u001f\u007f]/.test(a))) {
+    if (a !== undefined && !(typeof a === "string" && validAccount(a.trim()))) {
       fail("preview.account", `must be a sign-in name on one line, at most ${PREVIEW_ACCOUNT_MAX} characters`);
     }
     const command = commandOf(p.command, "preview.command");

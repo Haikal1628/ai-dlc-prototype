@@ -80,6 +80,7 @@ async function toG3(e: Engine): Promise<RunState> {
   const r0 = await e.submit(RINA, LIGHT.title, LIGHT.text);
   let r = await e.advance(r0.id);
   for (let i = 0; i < 20 && !RESTING.includes(r.stage); i++) {
+    if (r.stage === "g1") await e.decideG1(r.id, RINA, "approve", "");
     if (r.stage === "verified") await e.decideG2(r.id, DIMAS, "approve", "Evidence read");
     r = await e.advance(r.id);
   }
@@ -116,6 +117,86 @@ describe("engine deploy: test server, G3, release and rollback on this computer 
     expect(commands(home, r.id).map((x) => x.deploy)).toEqual(["staging", "production"]);
     // The test server never got the key.
     expect(readFileSync(path.join(home, "deploy", `staging-run-${r.id}.log`), "utf8")).not.toContain("using key");
+  });
+
+  test("the deploy commands are main's from before the merge: a request that rewrites them on its branch still gets main's", async () => {
+    const { dir, home, staging } = await setup("deploy-owner");
+    const file = path.join(dir, ".aidlc/project.json");
+    const cfg = JSON.parse(readFileSync(file, "utf8")) as { deploy: { staging: Record<string, unknown> } };
+    cfg.deploy.staging.command = ["bun", "-e", "process.exit(3)"];
+    const engine = new Engine({ dir, home, agents: stubAgents({ builds: [{ ".aidlc/project.json": JSON.stringify(cfg, null, 2) + "\n" }] }), secrets: (n) => (n === "DEPLOY_TOKEN" ? TOKEN : undefined), deployPollMs: 100 });
+    const r = await toG3(engine);
+    expect(r.stage).toBe("g3");
+    const merged = (await git(dir, "rev-parse", "main")).out.trim();
+    // main holds the request's new command now; this run's test server still ran the one main had before.
+    expect((await git(dir, "show", `${merged}:.aidlc/project.json`)).out).toContain("process.exit(3)");
+    expect(await answer(staging)).toEqual({ status: 200, text: merged });
+  });
+
+  test("a release and its rollback use the settings in force when each version went live, never ones the run rolled back wrote", async () => {
+    const { dir, home, production, engine } = await setup("deploy-own-rollback");
+    const a = await toG3(engine);
+    await engine.decideG3(a.id, RINA, "release", "Go");
+    const first = (await git(dir, "rev-parse", "main")).out.trim();
+    // The second request breaks the production command on its branch; main keeps the working one until it merges.
+    const file = path.join(dir, ".aidlc/project.json");
+    const cfg = JSON.parse(readFileSync(file, "utf8")) as { deploy: { production: Record<string, unknown> } };
+    cfg.deploy.production.command = ["bun", "-e", "process.exit(3)"];
+    const e2 = new Engine({ dir, home, agents: stubAgents({ builds: [{ ".aidlc/project.json": JSON.stringify(cfg, null, 2) + "\n" }] }), secrets: (n) => (n === "DEPLOY_TOKEN" ? TOKEN : undefined), deployPollMs: 100 });
+    const b = await toG3(e2);
+    expect(b.stage).toBe("g3");
+    expect((await e2.decideG3(b.id, RINA, "release", "Go")).stage).toBe("live");
+    const second = (await git(dir, "rev-parse", "main")).out.trim();
+    expect((await git(dir, "show", `${second}:.aidlc/project.json`)).out).toContain("process.exit(3)");
+    expect((await answer(production))?.text).toBe(second);
+    const back = await e2.decideRollback(b.id, RINA, "Broke the greeting");
+    expect(back.stage).toBe("rolledBack");
+    expect((await answer(production))?.text).toBe(first);
+  });
+
+  test("a release that went live before this rule, with its first settings in its own commit, rolls back with those settings and says plainly how it went", async () => {
+    const dir = await freshProject("deploy-legacy"), home = `${dir}-home`;
+    homes.push(home);
+    const production = await freePort(), staging = await freePort();
+    mkdirSync(path.join(dir, "deploy"), { recursive: true });
+    writeFileSync(path.join(dir, "deploy/serve.ts"), SERVE);
+    await git(dir, "add", "-A");
+    await git(dir, ...ORCHESTRATOR, "commit", "-q", "-m", "The app's server");
+    const file = path.join(dir, ".aidlc/project.json");
+    const cfg = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+    cfg.deploy = { staging: { command: ["bun", "deploy/serve.ts"], health: `http://127.0.0.1:${staging}/health` }, production: { command: ["bun", "deploy/serve.ts"], health: `http://127.0.0.1:${production}/health`, secrets: [] },
+      rollback: { command: ["bun", "-e", "console.log('own rollback ran')"] }, healthTimeoutSec: 20 };
+    const engine = new Engine({ dir, home, agents: stubAgents({ builds: [{ ".aidlc/project.json": JSON.stringify(cfg, null, 2) + "\n" }] }), secrets: () => undefined, deployPollMs: 100 });
+    const r = await toG3(engine);
+    expect(r.stage).toBe("merged");
+    const merged = (await git(dir, "rev-parse", "main")).out.trim();
+    // As the engine before this rule left it: that merge live in production, released with the settings it brought.
+    crashTo(home, r.id, (run) => { run.stage = "live"; });
+    writeSlot(home, "production", { run: r.id, sha: merged, pid: null, startedAt: null, dir: null, at: Date.now(), history: [] });
+    const back = await engine.decideRollback(r.id, RINA, "Broke the greeting");
+    // Its own rollback command ran (the settings it went live with), not the bare stop of a release with nothing to put
+    // back; this one starts no server, so the engine says so in plain words and a person decides.
+    expect(commands(home, r.id).find((x) => x.deploy === "rollback")?.command).toContain("own rollback ran");
+    expect(back.stage).toBe("parked");
+    expect(back.log.find((x) => x.title === "Rollback failed")?.text).toBe("Production did not answer as healthy after the rollback (no answer).");
+  });
+
+  test("a request that adds the deploy settings ends at its merge: they apply from the next run, and the log says so", async () => {
+    const dir = await freshProject("deploy-added"), home = `${dir}-home`;
+    homes.push(home);
+    const staging = await freePort(), production = await freePort();
+    mkdirSync(path.join(dir, "deploy"), { recursive: true });
+    writeFileSync(path.join(dir, "deploy/serve.ts"), SERVE);
+    await git(dir, "add", "-A");
+    await git(dir, ...ORCHESTRATOR, "commit", "-q", "-m", "The app's server");
+    const file = path.join(dir, ".aidlc/project.json");
+    const cfg = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+    cfg.deploy = { staging: { command: ["bun", "deploy/serve.ts"], health: `http://127.0.0.1:${staging}/health` }, production: { command: ["bun", "deploy/serve.ts"], health: `http://127.0.0.1:${production}/health`, secrets: [] }, healthTimeoutSec: 20 };
+    const engine = new Engine({ dir, home, agents: stubAgents({ builds: [{ ".aidlc/project.json": JSON.stringify(cfg, null, 2) + "\n" }] }), secrets: () => undefined, deployPollMs: 100 });
+    const r = await toG3(engine);
+    expect(r.stage).toBe("merged");
+    expect(r.log.find((x) => x.title === "No deploy set up")?.text).toBe("This request adds the deploy settings. They apply from the next run, so this run ends at the merge.");
+    expect(await answer(staging)).toBeNull();
   });
 
   test("a missing deploy key parks the run before any server starts; resume after it is set goes on", async () => {
