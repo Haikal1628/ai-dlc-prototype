@@ -87,7 +87,7 @@ export interface Policy { version: string; ci: number; rework: number; replan: n
 export const POLICY: Policy = { version: "sim-policy-2", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, lightMaxFiles: 3, lightMaxLines: 100 };
 
 /** `version`: what a person decided on (Goal Baseline version or commit, NFR-04). `directed`: a person's direction that shapes the code (out of the G2 pool). */
-export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount; findings?: Finding[]; evidence?: Evidence; criteria?: QaCriterion[]; notChecked?: string[]; health?: Health; readiness?: Readiness; area?: Area; clash?: Clash[]; preview?: RunPreview; fields?: PlanField[]; model?: string }
+export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount; findings?: Finding[]; evidence?: Evidence; criteria?: QaCriterion[]; notChecked?: string[]; whatToTry?: string; health?: Health; readiness?: Readiness; area?: Area; clash?: Clash[]; preview?: RunPreview; fields?: PlanField[]; model?: string }
 /** Another active run of the project and the files it shares with this run's plan (kontrak-agent-0.79 section 4). */
 export interface Clash { run: number; files: string[] }
 /**
@@ -215,7 +215,8 @@ export interface RunState {
   log: LogEv[];
 }
 /** A run's test server as the G2 card shows it: its health address (on 127.0.0.1) and whether it answered. */
-export interface RunPreview { url: string; healthy: boolean }
+/** `account`: the sign-in name from main's settings (PRD 1.10), never from the run's branch. */
+export interface RunPreview { url: string; healthy: boolean; account?: string }
 
 /** Model per role: always the core three, a conditional role's only when an engine has it. */
 export type Models = Record<CoreAgent, string> & Partial<Record<ConditionalAgent, string>>;
@@ -945,11 +946,11 @@ export const QA_VERDICT_TEXT = {
 export const isQaVerdictText = (text: string) =>
   ([QA_VERDICT_TEXT.PASS, QA_VERDICT_TEXT.INCONCLUSIVE, QA_VERDICT_TEXT.FAIL] as readonly string[]).includes(text) || /^QA cannot go on without a person \(blocked by: [A-Za-z]+\)\.$/.test(text);
 /** QA's verdict. PASS waits for G2; FAIL reworks, then replans (full path), then parks; INCONCLUSIVE and BLOCKED park at once. */
-export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Meter, p: Policy = POLICY, blockedBy?: BlockedBy, note?: string, criteria?: QaCriterion[], notChecked?: string[]): R {
+export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Meter, p: Policy = POLICY, blockedBy?: BlockedBy, note?: string, criteria?: QaCriterion[], notChecked?: string[], whatToTry?: string | null): R {
   if (!only(r, "qa")) return r;
   const nr = { ...r, verdict: v };
   // The goals ride on every verdict (QA Evaluator view), not only a PASS's Verified PR evidence.
-  const qa = (text: string) => ev("QA", `QA verdict: ${v}`, `${note ?? text} Cost ${usd(m.cost)}.`, at, { ...m, ...(criteria ? { criteria } : {}), ...(notChecked ? { notChecked } : {}) });
+  const qa = (text: string) => ev("QA", `QA verdict: ${v}`, `${note ?? text} Cost ${usd(m.cost)}.`, at, { ...m, ...(criteria ? { criteria } : {}), ...(notChecked ? { notChecked } : {}), ...(whatToTry ? { whatToTry } : {}) });
   if (v === "PASS") {
     return enter(nr, "verified", at, qa(QA_VERDICT_TEXT.PASS),
       ev("Orchestrator", "Verified PR: waiting for G2", "Evidence bundle attached. The requester, a Product Owner or an Admin decides.", at));
@@ -1120,10 +1121,10 @@ export function areaMissing<R extends RunState>(r: R, at: number): R {
  * The run's test server answered or not (kontrak-agent-0.79 section 5): "Test server ready at <address>" or "Test server is
  * not healthy". Never a park: the G2 card shows it, and the requester decides with it or without it.
  */
-export function previewChecked<R extends RunState>(r: R, url: string | null, healthy: boolean, why: string | null, at: number): R {
+export function previewChecked<R extends RunState>(r: R, url: string | null, healthy: boolean, why: string | null, at: number, account?: string): R {
   // No address: the settings could not be read, so no server started; the log says why and the card shows nothing.
   if (url === null) return add(r, ev("Orchestrator", "Test server is not healthy", `${why ?? "Its settings could not be read."} No test server started; the final approval does not wait for it.`, at));
-  const preview = { url, healthy }, origin = new URL(url).origin;
+  const preview: RunPreview = { url, healthy, ...(account ? { account } : {}) }, origin = new URL(url).origin;
   const e = healthy
     ? ev("Orchestrator", "Test server ready", `Test server ready at ${origin}. Try this change there before the final approval; it stops once the decision is made.`, at, { preview })
     : ev("Orchestrator", "Test server is not healthy", `${why ?? "Its health check did not pass."} The final approval does not wait for it: the requester decides.`, at, { preview });

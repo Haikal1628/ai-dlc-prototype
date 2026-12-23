@@ -4,8 +4,8 @@
  * A reader refuses a line of another schema version instead of half-reading it. Pure: no I/O.
  */
 import { PLAN_FIELDS, type PlanField } from "./plan-summary";
-import { validHealth, validReadiness, type Health, type Readiness } from "./deploy";
-import { validCriteria, validEvidence, validNotChecked, type Evidence, type QaCriterion } from "./evidence";
+import { PREVIEW_ACCOUNT_MAX, validHealth, validReadiness, type Health, type Readiness } from "./deploy";
+import { validCriteria, validEvidence, validNotChecked, validWhatToTry, type Evidence, type QaCriterion } from "./evidence";
 import { validFindings, type Finding } from "./findings";
 import { validTasks, type Task } from "./tasks";
 import { ACTORS, AGENTS, CAUSED_BY, CONDITIONAL_AGENTS, ROSTER_REASONS, SEVERITIES, isAgentActor, isPersonActor, type Actor, type Agent, type Area, type Clash, REVIEW_LABELS, type FailureCard, type Review, type RosterEntry, type RunPreview, type RunState, type SecurityCount, type SetAside } from "./run";
@@ -78,6 +78,8 @@ export interface RunEvent {
   criteria?: QaCriterion[];
   /** v4, optional (Q23): what QA says it did not check, on its "QA verdict" event; empty: nothing, absent: it did not tell. */
   notChecked?: string[];
+  /** v4, optional (PRD 1.10): QA's one sentence on what to try in the run's test server, on its "QA verdict" event. */
+  whatToTry?: string;
   /** v4: the plan's checklist from tasks.md, logged when it changed (at most 30 items, 140 characters each, redacted). */
   tasks?: Task[];
   /** A command run by the Builder or CI, and its exit code. */
@@ -151,10 +153,11 @@ export function toEvents(r: RunState): RunEvent[] {
     if (e.evidence) out.evidence = e.evidence;
     if (e.criteria) out.criteria = e.criteria;
     if (e.notChecked) out.notChecked = e.notChecked;
+    if (e.whatToTry) out.whatToTry = e.whatToTry;
     if (e.health) out.health = e.health;
     if (e.readiness) out.readiness = e.readiness;
     if (e.clash) out.clash = e.clash.map((c) => ({ run: c.run, files: [...c.files] }));
-    if (e.preview) out.preview = { url: e.preview.url, healthy: e.preview.healthy };
+    if (e.preview) out.preview = { url: e.preview.url, healthy: e.preview.healthy, ...(e.preview.account ? { account: e.preview.account } : {}) };
     if (e.fields?.length) out.fields = [...e.fields];
     return makeEvent(out);
   });
@@ -181,7 +184,7 @@ export function parseEvent(x: unknown): RunEvent | null {
   if (typeof e.title !== "string" || typeof e.text !== "string" || typeof e.policyVersion !== "string") return null;
   const actor = e.actor as Actor, kind = e.kind as EventKind;
   // What v3 added never appears on an older line: a v2 line naming a new agent or carrying a list is not a v2 line.
-  if (e.v !== EVENT_SCHEMA_VERSION && (e.patch !== undefined || e.tasks !== undefined || e.doc !== undefined || e.findings !== undefined || e.evidence !== undefined || e.criteria !== undefined || e.notChecked !== undefined
+  if (e.v !== EVENT_SCHEMA_VERSION && (e.patch !== undefined || e.tasks !== undefined || e.doc !== undefined || e.findings !== undefined || e.evidence !== undefined || e.criteria !== undefined || e.notChecked !== undefined || e.whatToTry !== undefined
     || e.deploy !== undefined || e.health !== undefined || e.readiness !== undefined || e.clash !== undefined || e.preview !== undefined || e.fields !== undefined)) return null;
   if ((e.v === 1 || e.v === 2) && ((CONDITIONAL_AGENTS as readonly unknown[]).includes(actor) || e.roster !== undefined || e.handoff !== undefined || e.security !== undefined)) return null;
   if (e.v !== 1 && (e.source !== sourceOf(actor) || e.basis !== basisOf(actor, kind))) return null;
@@ -206,6 +209,11 @@ export function parseEvent(x: unknown): RunEvent | null {
     const left = validNotChecked(e.notChecked);
     if (!left) return null;
     out.notChecked = left;
+  }
+  if (e.whatToTry !== undefined) {
+    const said = validWhatToTry(e.whatToTry);
+    if (!said) return null;
+    out.whatToTry = said;
   }
   if (e.evidence !== undefined) {
     const evidence = validEvidence(e.evidence);
@@ -259,9 +267,10 @@ export function parseEvent(x: unknown): RunEvent | null {
     out.fields = [...(f as PlanField[])];
   }
   if (e.preview !== undefined) {
-    const p = e.preview as { url?: unknown; healthy?: unknown } | null;
+    const p = e.preview as { url?: unknown; healthy?: unknown; account?: unknown } | null;
     if (!p || typeof p.url !== "string" || typeof p.healthy !== "boolean" || !previewUrl(p.url)) return null;
-    out.preview = { url: p.url, healthy: p.healthy };
+    if (p.account !== undefined && (typeof p.account !== "string" || !p.account || p.account.length > PREVIEW_ACCOUNT_MAX || /[\u0000-\u001f\u007f]/.test(p.account))) return null;
+    out.preview = { url: p.url, healthy: p.healthy, ...(typeof p.account === "string" ? { account: p.account } : {}) };
   }
   if (e.area !== undefined) {
     const a = e.area as { id?: unknown; name?: unknown; paths?: unknown } | null;

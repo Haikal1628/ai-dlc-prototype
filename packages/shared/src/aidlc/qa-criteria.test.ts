@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_SCHEMA_VERSION, parseEvent, toEvents } from "./events";
-import { EVIDENCE_CRITERIA_MAX, EVIDENCE_TEXT_MAX, notCheckedOf, qaCriteriaOf } from "./evidence";
+import { EVIDENCE_CRITERIA_MAX, EVIDENCE_TEXT_MAX, notCheckedOf, qaCriteriaOf, whatToTryOf } from "./evidence";
 import { buildReady, ciResult, decideG1, intakeDone, newRun, planReady, qaResult, triaged } from "./run";
 
 // Design's ruling on the QA Evaluator view (gap 1): every "QA verdict" event carries the QA Engineer's goals, not only a
@@ -33,6 +33,23 @@ describe("QA verdict events carry the goals", () => {
     expect(say()).toBeUndefined();
     const capped = notCheckedOf(Array.from({ length: EVIDENCE_CRITERIA_MAX + 3 }, () => "x".repeat(EVIDENCE_TEXT_MAX + 9)));
     expect([capped.length, capped[0]!.length]).toEqual([EVIDENCE_CRITERIA_MAX, EVIDENCE_TEXT_MAX]);
+  });
+  it("QA's what to try rides on the verdict as one capped, redacted line; absent when QA said nothing; never a decision", () => {
+    const said = whatToTryOf("Open the page,\n  type a name and read the greeting.   ");
+    expect(said).toBe("Open the page, type a name and read the greeting.");
+    expect(whatToTryOf(" \n ")).toBeNull();
+    expect(whatToTryOf("x".repeat(EVIDENCE_TEXT_MAX + 9))!.length).toBe(EVIDENCE_TEXT_MAX);
+    expect(whatToTryOf("sign in with secret=ABCDEFGHJKMNPQRS")).not.toContain("ABCDEFGHJKMNPQRS");
+    const pass = qaResult(atQa(), "PASS", T, M, undefined, undefined, undefined, qaCriteriaOf(goals), [], said);
+    const e = toEvents(pass).find((x) => x.title === "QA verdict: PASS")!;
+    expect(parseEvent(JSON.parse(JSON.stringify(e)))?.whatToTry).toBe(said);
+    const without = qaResult(atQa(), "PASS", T, M, undefined, undefined, undefined, qaCriteriaOf(goals), []);
+    expect(toEvents(without).find((x) => x.title === "QA verdict: PASS")!.whatToTry).toBeUndefined();
+    // It decides nothing: the run goes the same way with it or without it.
+    expect([pass.stage, pass.verdict]).toEqual([without.stage, without.verdict]);
+    const line = { v: EVENT_SCHEMA_VERSION, run: 9, seq: 5, at: T, actor: "QA", source: "agent", basis: "narrative", kind: "step", title: "QA verdict: PASS", text: "", policyVersion: "p" };
+    expect(parseEvent(line)).not.toBeNull();
+    for (const bad of [1, "", "two\nlines", "x".repeat(EVIDENCE_TEXT_MAX + 1)]) expect(parseEvent({ ...line, whatToTry: bad })).toBeNull();
   });
   it("capped and redacted like the evidence; a line with criteria parses, a bad one does not, an old one without stays valid", () => {
     const many = Array.from({ length: EVIDENCE_CRITERIA_MAX + 4 }, () => ({ criterion: "x".repeat(EVIDENCE_TEXT_MAX + 50), met: true, evidence: "the link had secret=ABCDEFGHJKMNPQRS" }));

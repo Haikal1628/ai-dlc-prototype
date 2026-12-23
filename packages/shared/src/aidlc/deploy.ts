@@ -19,7 +19,9 @@ export interface Deploy {
  * A test server per run before G2 (kontrak-agent-0.79 section 5): its command and the health path the engine checks on
  * the port it gives (`PORT`), on 127.0.0.1. Optional; on its own it sets up no deploy after the merge (G3).
  */
-export interface Preview { command: string[]; health: string }
+/** `account`: the sign-in name people use on the test server (PRD 1.10, "Sign in as …"); a name only, never a password. */
+export interface Preview { command: string[]; health: string; account?: string }
+export const PREVIEW_ACCOUNT_MAX = 120;
 export type PreviewRead = { ok: true; preview: Preview; healthTimeoutSec: number } | { ok: false; problem: string };
 const MAX_PATH = 200;
 /** `null` from `deployOf`: the project has no `deploy` key, so a run ends at the merge ("This project has no deploy set up"). */
@@ -164,7 +166,12 @@ export function previewOf(x: unknown): PreviewRead | null {
   try {
     const p = x.preview;
     if (!isObject(p)) return fail("preview", "must be an object with a command and a health path");
-    only(p, "preview", ["command", "health"]);
+    // No password key: one is refused by name, and its value is never read, carried or said.
+    only(p, "preview", ["command", "health", "account"]);
+    const a = p.account;
+    if (a !== undefined && (typeof a !== "string" || !a.trim() || a.length > PREVIEW_ACCOUNT_MAX || /[\u0000-\u001f\u007f]/.test(a))) {
+      fail("preview.account", `must be a sign-in name on one line, at most ${PREVIEW_ACCOUNT_MAX} characters`);
+    }
     const command = commandOf(p.command, "preview.command");
     const h = p.health;
     if (typeof h !== "string" || !h.startsWith("/") || h.startsWith("//") || h.length > MAX_PATH || /[\s?#\\]/.test(h)) {
@@ -172,7 +179,7 @@ export function previewOf(x: unknown): PreviewRead | null {
     }
     const t = x.healthTimeoutSec === undefined ? DEPLOY_DEFAULT_TIMEOUT_SEC : x.healthTimeoutSec;
     if (typeof t !== "number" || !Number.isInteger(t) || t < 1 || t > DEPLOY_MAX_TIMEOUT_SEC) fail("healthTimeoutSec", `must be a whole number of seconds from 1 to ${DEPLOY_MAX_TIMEOUT_SEC}`);
-    return { ok: true, preview: { command, health: h as string }, healthTimeoutSec: t as number };
+    return { ok: true, preview: { command, health: h as string, ...(typeof a === "string" ? { account: a.trim() } : {}) }, healthTimeoutSec: t as number };
   } catch (e) {
     if (e instanceof Problem) return { ok: false, problem: e.message };
     throw e;

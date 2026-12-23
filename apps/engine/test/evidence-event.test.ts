@@ -35,6 +35,10 @@ describe("engine: the G2 evidence on the Verified PR event", () => {
     expect(verdict?.criteria?.length).toBeGreaterThan(0);
     expect(verdict?.criteria).toEqual(e!.qa?.criteria);
     expect(lines.find((x) => x?.title === "QA verdict: PASS")?.criteria).toEqual(e!.qa?.criteria);
+    // PRD 1.10: QA's what to try rides on its verdict, in the saved log too; the evidence bundle never holds it.
+    expect(lines.find((x) => x?.title === "QA verdict: PASS")?.notChecked).toEqual(["Stub: no browser was opened."]);
+    expect(lines.find((x) => x?.title === "QA verdict: PASS")?.whatToTry).toBe("Stub: open the page and read the farewell line.");
+    expect(JSON.stringify(e)).not.toContain("whatToTry");
   });
 
   test("a hidden HTML comment in the request is in no file of the run folder (SEC-08); the run itself keeps the request as sent", async () => {
