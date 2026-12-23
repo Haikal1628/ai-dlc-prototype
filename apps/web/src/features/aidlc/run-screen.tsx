@@ -3,6 +3,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
+import { mayPushAgain } from "@starterkit/shared/aidlc/source-push";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { isDeployEffect, limits, parkedWays, steps, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
@@ -27,7 +28,6 @@ import { DecisionCard, type DecisionVariant } from "./components/decision-card";
 import { networkLegend } from "./components/network-legend";
 import { RunFlow } from "./components/run-flow";
 import { LazyShape } from "./components/lazy-shape";
-import { SourcePushNotice } from "./components/source-push-notice";
 import { StaleNotice } from "./components/stale-notice";
 import { RoomLine } from "./components/room-line";
 import { roomLeft } from "./room-left";
@@ -101,6 +101,8 @@ export function AidlcRunScreen({ id }: { id: string }) {
 
 // See the work loads on demand: no route's first load carries the view (PRD 0.59, budget headroom about 1 KB).
 const WorkDialog = dynamic(() => import("./components/work-dialog"), { ssr: false });
+/** Loaded only for a merge that did not reach its source: most runs never show it. */
+const SourcePushNotice = dynamic(() => import("./components/source-push-notice").then((m) => m.SourcePushNotice), { ssr: false, loading: () => <LazyShape h={92} /> });
 const MoveFullDialog = dynamic(() => import("./components/move-full-dialog"), { ssr: false });
 // Q18: the Files tab's body loads when the tab opens, outside the page's first load.
 const FilesTab = dynamic(() => import("./components/files-tab"), { ssr: false });
@@ -259,7 +261,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           </MetaRow>
         )} />
       {/* F-A5: a merge that did not reach the project's source. Its Product Owner or an Admin may send it again. */}
-      <SourcePushNotice space={space} runId={id} number={d.number} log={log} manage={d.viewer.roles.some((r) => r === "Owner" || r === "Admin")} />
+      {mayPushAgain(log) && <SourcePushNotice space={space} runId={id} number={d.number} log={log} manage={d.viewer.roles.some((r) => r === "Owner" || r === "Admin")} />}
       {events && <RunKpis k={kpis(run, log, clockNow, recorded)} />}
       {/* Q5: kept data after a failed refresh says from when, with Refresh now (PRD 12.4, catalog of states). */}
       {q.error && <StaleNotice q={q} />}
