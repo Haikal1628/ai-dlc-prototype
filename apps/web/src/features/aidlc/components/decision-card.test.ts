@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Lang } from "../i18n";
 import { DecisionCard, type DecisionCardProps } from "./decision-card";
 import { both, inApp } from "./render.test-util";
@@ -17,6 +17,15 @@ async function mount(p: DecisionCardProps, lang: Lang = "en") {
   return el;
 }
 const card = (p: DecisionCardProps) => h(DecisionCard, p);
+/** A part that loads on demand (next/dynamic): waited for as the browser would, its update inside act. */
+async function part(el: HTMLElement, selector: string): Promise<Element> {
+  for (let i = 0; i < 100; i++) {
+    const hit = el.querySelector(selector);
+    if (hit) return hit;
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+  }
+  throw new Error(`${selector} never loaded`);
+}
 const button = (el: HTMLElement, name: string) => [...el.querySelectorAll("button")].find((b) => b.textContent?.trim() === name)!;
 const type = async (el: HTMLElement, text: string) => {
   const area = el.querySelector("textarea")!;
@@ -38,6 +47,16 @@ const g3 = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
   ready: { settings: true, keys: { set: 1, total: 1 }, server: { ok: true, status: 200, ms: 3, checks: 2, url: "http://127.0.0.1:4801/health" } },
   release: { title: "Fix the greeting", users: "The greeting says the right name.", approval: { name: "Rina", ago: "2 h ago", reason: "Tried it." }, before: { run: 3, sha: "a1b2c3d4e5f6a7b8" } }, onDecide: none, ...p,
 });
+// The parts some decisions show load on demand (next/dynamic): load each once, as a browser would, so a test that reads the
+// card's markup at once sees them whatever test ran before it.
+beforeAll(async () => {
+  for (const [p, slot] of [[g2(), "recommendation"], [g1({ clashes: [{ run: 3, files: ["src/a.ts"] }] }), "clash"], [g3(), "g3-ready"], [g3(), "g3-facts"]] as const) {
+    await part(await mount(p), `[data-slot="${slot}"]`);
+    await act(async () => root?.unmount());
+    root = undefined;
+  }
+});
+
 describe("the final approval card's Try it (kontrak-agent-0.79 section 5, pesanan B4)", () => {
   it("a healthy test server: the first thing in the tray, its address, Open in a new tab (mockup paralel.html frame 5)", async () => {
     const el = await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: true } }));
@@ -137,7 +156,8 @@ describe("the G1 card's early clash warning (kontrak-agent-0.79 section 4, pesan
 describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
   it("Ready to release names the settings, the keys and the test server, with its address to open in a new tab", async () => {
     const el = await mount(g3());
-    const ready = el.querySelector('[data-slot="g3-ready"]')!;
+    // G3's parts load on demand: wait for them as the browser would.
+    const ready = await part(el, '[data-slot="g3-ready"]');
     expect(ready.textContent).toContain("Read from the merged commit");
     expect(ready.textContent).toContain("1 of 1 set");
     expect(ready.textContent).toContain("Healthy, answered 200 in 3 ms (checks: 2)");
@@ -147,7 +167,8 @@ describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
     expect(el.textContent).toContain("Nothing changes for users until you put it live.");
   });
   it("says what users get, who gave the final approval and why, and the version that goes back if it fails", async () => {
-    const facts = (await mount(g3())).querySelector('[data-slot="g3-facts"]')!;
+    const el = await mount(g3());
+    const facts = await part(el, '[data-slot="g3-facts"]');
     for (const s of ["The greeting says the right name.", "Rina, 2 h ago", "Tried it.", "The version from run #3 goes back on its own.", "a1b2c3d4e5f6"]) expect(facts.textContent).toContain(s);
   });
   it("a first release has no version to put back, and says so", async () => {

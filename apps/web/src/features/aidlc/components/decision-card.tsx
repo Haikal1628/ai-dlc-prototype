@@ -17,6 +17,16 @@ import { useT } from "../i18n/lang";
 import { usdText as usd } from "../run-page";
 import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
 import { MetaItem } from "./meta";
+import { Row } from "./decision-row";
+import { LazyShape } from "./lazy-shape";
+import dynamic from "next/dynamic";
+
+// Only a release decision (G3) shows these: they load on demand, in a shape of their height, so the run page stays light.
+const ReadyBlock = dynamic(() => import("./g3-facts").then((m) => m.ReadyBlock), { ssr: false, loading: () => <LazyShape h={196} /> });
+// Shown on some decisions only: the AI recommendation, and a plan's shared files with a request at work (G1).
+const RecommendationBox = dynamic(() => import("./recommendation-box").then((m) => m.RecommendationBox), { ssr: false, loading: () => <LazyShape h={112} /> });
+const PlanClash = dynamic(() => import("./recommendation-box").then((m) => m.PlanClash), { ssr: false, loading: () => <LazyShape h={124} /> });
+const ReleaseFacts = dynamic(() => import("./g3-facts").then((m) => m.ReleaseFacts), { ssr: false, loading: () => <LazyShape h={132} /> });
 
 export type DecisionVariant = "g1" | "g2" | "g3" | "question" | "parked";
 type Choice = "approve" | "change" | "reject" | "rework" | "resume" | "replan" | "close" | "release" | "hold" | "cancel";
@@ -133,80 +143,6 @@ export type DecisionCardProps = {
 
 
 /** One labelled row of what is judged: the label left, its content right. */
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid gap-x-4 gap-y-1 sm:grid-cols-[9rem_1fr]">
-      <dt className="text-body-sm text-fg-3">{label}</dt>
-      <dd className="m-0 min-w-0 text-body text-fg">{children}</dd>
-    </div>
-  );
-}
-
-/** A line of the "Ready to release" block: a check or a warning, the label, its state. */
-function ReadyRow({ label, ok, children }: { label: string; ok: boolean; children: ReactNode }) {
-  return (
-    <Row label={label}>
-      <span className="inline-flex items-start gap-2">
-        <Icon icon={ok ? CheckIcon : WarningIcon} size={16} className={cn("mt-0.5 shrink-0", ok ? "text-healthy-ink" : "text-degraded-ink")} />
-        <span>{children}</span>
-      </span>
-    </Row>
-  );
-}
-
-function ReadyBlock({ ready }: { ready: DecisionReady }) {
-  const t = useT();
-  const s = ready.server, origin = s ? new URL(s.url).origin + "/" : null;
-  return (
-    <section data-slot="g3-ready" aria-label={t("g3.ready")} className="grid gap-3 rounded-lg bg-tray p-4">
-      <p className="m-0 text-body font-medium text-fg">{t("g3.ready")}</p>
-      <dl className="m-0 grid gap-3">
-        <ReadyRow label={t("g3.settings")} ok={ready.settings}>{t(ready.settings ? "g3.settingsOk" : "g3.settingsBad")}</ReadyRow>
-        <ReadyRow label={t("g3.keys")} ok={ready.keys.set === ready.keys.total}>
-          {ready.keys.total === 0 ? t("g3.keysNone") : <span className="tabular">{t("g3.keysOf", { set: ready.keys.set, total: ready.keys.total })}</span>}
-        </ReadyRow>
-        <ReadyRow label={t("g3.server")} ok={s?.ok ?? false}>
-          <span className="grid gap-1">
-            <span className="tabular">{!s ? t("g3.notChecked") : s.ok ? t("g3.healthy", { status: s.status ?? "", ms: s.ms, checks: s.checks }) : t("g3.unhealthy")}</span>
-            {origin && (
-              <a href={origin} target="_blank" rel="noopener noreferrer" title={t("g3.opens", { url: origin })}
-                className="inline-flex w-fit max-w-full flex-wrap items-center gap-1.5 rounded-xs font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">
-                {t("g3.open")}<span className="font-mono text-body-sm text-fg-3 no-underline">{origin.replace(/\/$/, "")}</span><Icon icon={ExternalLinkIcon} size={14} />
-              </a>
-            )}
-          </span>
-        </ReadyRow>
-      </dl>
-    </section>
-  );
-}
-
-/** What users will get, who gave the final approval, and what goes back if the release fails (PRD 8.6). */
-function ReleaseFacts({ release }: { release: DecisionRelease }) {
-  const t = useT();
-  const { approval, before } = release;
-  return (
-    <dl data-slot="g3-facts" className="m-0 grid gap-3 rounded-lg bg-tray p-4">
-      <Row label={t("g3.users")}>{release.users}</Row>
-      {approval && (
-        <Row label={t("g3.approval")}>
-          <span className="grid gap-1">
-            <span>{approval.name ? t("g3.approvedBy", { name: approval.name, ago: approval.ago }) : t("g3.approved", { ago: approval.ago })}</span>
-            {approval.reason && <span className="text-body-sm text-fg-2">{approval.reason}</span>}
-          </span>
-        </Row>
-      )}
-      {before !== undefined && (
-        <Row label={t("g3.ifFails")}>
-          {before === null ? t("g3.ifFailsFirst") : (
-            <>{t("g3.ifFailsBack", { run: before.run })}{before.sha && <> <span className="font-mono text-body-sm text-fg-3">{before.sha.slice(0, 12)}</span></>}</>
-          )}
-        </Row>
-      )}
-    </dl>
-  );
-}
-
 /**
  * Try it: the change's own test server, opened in a new tab at its origin. One that failed its health check is not kept
  * running for the requester, so it says so and offers no address (the requester decides from the checks).
@@ -234,33 +170,6 @@ function TryIt({ preview }: { preview: { url: string; healthy: boolean; account?
         </span>
       </Row>
     </div>
-  );
-}
-
-function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommendation; choiceLabel: string | null; reasons: readonly string[]; still: readonly string[] }) {
-  const t = useT();
-  const has = rec.choice != null;
-  return (
-    <section data-slot="recommendation" data-choice={rec.choice ?? "none"} aria-label={t("rec.tag")}
-      className={cn("grid gap-2 rounded-lg border p-3.5", has ? "border-primary/30 bg-primary-soft" : "border-line bg-tray")}>
-      <p className="m-0 flex items-center gap-2 text-body font-medium text-fg">
-        <Icon icon={InsightIcon} size={16} className={has ? "text-primary" : "text-fg-3"} />
-        {has ? t("rec.title", { choice: choiceLabel ?? "" }) : t("rec.noneTitle")}
-        {/* Less text (PRD 0.57): where it comes from is one press away, not a line on every card. */}
-        <InfoTip label={t("rec.sourceTitle")}>{t(rec.because === "planChecked" ? "rec.source.plan" : "rec.source")}</InfoTip>
-      </p>
-      <ul className="m-0 grid list-none gap-1 p-0 text-body-sm text-fg-2">
-        {/* A tick only for a fact that passed; the plan check's reasons are an opinion, for a change as often as for a yes. */}
-        {reasons.map((r) => (
-          <li key={r} className="flex items-start gap-2">
-            {rec.because === "planChecked" ? <span aria-hidden className="mx-1 mt-1.5 size-1.5 shrink-0 rounded-full bg-fg-3" /> : <Icon icon={CheckIcon} size={14} className="mt-0.5 shrink-0 text-healthy-ink" />}
-            {r}
-          </li>
-        ))}
-        {!has && <li className="flex items-start gap-2">{t(`rec.none.${rec.because as "highRisk"}`)}</li>}
-        {still.map((s) => <li key={s} className="flex items-start gap-2"><Icon icon={WarningIcon} size={14} className="mt-0.5 shrink-0 text-degraded-ink" />{s}</li>)}
-      </ul>
-    </section>
   );
 }
 
@@ -349,19 +258,7 @@ export function DecisionCard(p: DecisionCardProps) {
       {variant === "g1" && alsoChanges.map((a) => (
         <p key={a.part} data-slot="also-changes" className="m-0 rounded-lg border border-line bg-tray p-3.5 text-body-sm text-fg">{t("plan.also", a)}</p>
       ))}
-      {variant === "g1" && clashes.length > 0 && (
-        <section data-slot="clash" aria-label={t("plan.clash")} className="grid gap-2 rounded-lg border border-line bg-tray p-3.5">
-          <p className="m-0 flex items-center gap-2 text-body font-medium text-fg">
-            <Icon icon={WarningIcon} size={16} className="shrink-0 text-degraded-ink" />{t("plan.clash")}
-          </p>
-          <ul className="m-0 grid list-none gap-1 p-0 text-body-sm text-fg-2">
-            {clashes.map((c) => (
-              <li key={c.run} className="min-w-0">{t("plan.clashLine", { run: c.run })} <span className="break-all font-mono text-fg">{c.files.join(", ")}</span></li>
-            ))}
-          </ul>
-          <p className="m-0 text-body-sm text-fg-3">{t("plan.clashNote")}</p>
-        </section>
-      )}
+      {variant === "g1" && clashes.length > 0 && <PlanClash clashes={clashes} />}
 
       {variant === "g2" && (change || checks || cost || preview) && (
         <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
