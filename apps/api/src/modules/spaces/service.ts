@@ -158,6 +158,33 @@ export async function createSpace(ctx: Ctx, b: CreateSpaceBody): Promise<SpaceDt
   });
 }
 
+/**
+ * A space for an AI-DLC project (F-A5, PRD 0.74), inside the caller's transaction: the aidlc module has already decided
+ * who may make one (`mayCreateProject`), so no space permission is read here. The creator gets `roles` (the project's
+ * Product Owner), with the same activity entries as createSpace. A taken code is 409 duplicate.
+ */
+export async function createSpaceFor(tx: InTx, ctx: Ctx, b: { code: string; name: string }, roles: string[]): Promise<SpaceDto> {
+  const id = Bun.randomUUIDv7();
+  let row: Row;
+  try {
+    [row] = await tx.insert(spaces).values({ id, code: b.code, name: b.name }).returning() as [Row];
+  } catch (e) {
+    throw isUniqueViolation(e) ? DUPLICATE() : e;
+  }
+  const s = dto(row);
+  await recordActivity(tx, ctx, { action: "space.create", target: { type: "space", id: s.id, label: s.name }, after: s });
+  await tx.insert(spaceMembers).values(roles.map((role) => ({ spaceId: id, userId: ctx.user.id, role })));
+  const user = { id: ctx.user.id, name: ctx.user.name };
+  await recordActivity(tx, ctx, { action: "space.member_set", target: { type: "space", id, label: s.name },
+    before: { user, roles: [], roleNames: [] }, after: { user, ...roleFields(roles, await roleNames(tx, roles)) } });
+  return s;
+}
+
+/** Deletes a space and, through its foreign keys, what lives in it: only for the aidlc module's Remove of a project whose setup failed. */
+export async function removeSpaceFor(tx: InTx, spaceId: string): Promise<void> {
+  await tx.delete(spaces).where(eq(spaces.id, spaceId));
+}
+
 /** Space `id`, row-locked when `forUpdate`; 404 when missing. */
 async function spaceRow(tx: Tx, id: string, forUpdate = false): Promise<Row> {
   const q = tx.select().from(spaces).where(eq(spaces.id, id));

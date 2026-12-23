@@ -34,11 +34,13 @@ export const QUEUES = {
   aidlcDigest: "aidlc.digest",
   /** Every minute: the runs sent while AI was stopped start once both kill switches are off (a crash loses none). */
   aidlcStart: "aidlc.start",
+  /** New project (F-A5): make its folder; one per project, so a Retry never runs beside a job still active. */
+  aidlcSetup: "aidlc.setup",
 } as const;
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 
 /** Jobs of one queue a worker process runs at once (WorkerTuning.concurrency overrides it). */
-export const CONCURRENCY: Record<QueueName, number> = { "mappings.execute": 2, "reports.send": 2, "reports.make": REPORT_LIMITS.concurrentJobs, maintenance: 1, approval_recipients: 1, notification_fanout: 2, notification_email: 4, notification_reconcile: 1, "aidlc.advance": 2 , "aidlc.parts_write": 1, "aidlc.sla": 1, "aidlc.digest": 1, "aidlc.start": 1 };
+export const CONCURRENCY: Record<QueueName, number> = { "mappings.execute": 2, "reports.send": 2, "reports.make": REPORT_LIMITS.concurrentJobs, maintenance: 1, approval_recipients: 1, notification_fanout: 2, notification_email: 4, notification_reconcile: 1, "aidlc.advance": 2 , "aidlc.parts_write": 1, "aidlc.sla": 1, "aidlc.digest": 1, "aidlc.start": 1, "aidlc.setup": 1 };
 
 /**
  * Queue options that boss() writes to every queue on start (create, then update, so an existing queue takes a change).
@@ -64,6 +66,8 @@ export const QUEUE_OPTIONS: Record<QueueName, QueueOptions> = {
   "aidlc.sla": { heartbeatSeconds: 30, expireInSeconds: 300 },
   "aidlc.digest": { heartbeatSeconds: 30, expireInSeconds: 600 },
   "aidlc.start": { heartbeatSeconds: 30, expireInSeconds: 300 },
+  // A copy from GitHub may take minutes (setupRepo allows 10).
+  "aidlc.setup": { heartbeatSeconds: 30, expireInSeconds: 900 },
 };
 
 /** The cron time zone of every schedule. */

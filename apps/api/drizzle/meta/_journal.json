@@ -372,6 +372,13 @@
       "when": 1798007032108,
       "tag": "0053_aidlc_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798009075506,
+      "tag": "0054_aidlc_project_setup",
+      "breakpoints": true
     }
   ]
 }

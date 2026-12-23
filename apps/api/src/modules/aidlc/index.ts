@@ -11,3 +11,4 @@ export { DIGEST_CRON, digestHandlers } from "./digest";
 export { startNoticeSweep } from "./notice-sweep";
 export { appAdminGrant, holdsAidlcMembers } from "./app-admin";
 export { membershipChanged } from "./member-flags";
+export { mayCreateProject } from "./new-project";

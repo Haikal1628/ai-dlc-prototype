@@ -28,5 +28,5 @@ export function useLiveActivity(space: string, id: string, actor: string, on: bo
       () => ticks.get(space) ?? 0,
     ),
   });
-  return { blocks: q.data ?? [], error: q.error };
+  return { blocks: q.data ?? [], error: q.error, retry: () => { void q.refetch(); } };
 }

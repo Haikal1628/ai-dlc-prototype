@@ -51,7 +51,7 @@ type Run = typeof r.$inferSelect;
 export const inSpace = <T>(ctx: Ctx, f: (tx: InTx) => Promise<T>) => withSpace({ spaceIds: [ctx.space!.id], userId: ctx.user.id }, f);
 export const iso = (d: Date) => d.toISOString();
 /** The project as answered, with why it may not run now, read from the space's members in the same transaction. */
-async function dto(tx: InTx, x: Project): Promise<AidlcProjectDto> {
+export async function projectDto(tx: InTx, x: Project): Promise<AidlcProjectDto> {
   // The defaults a project's own settings fall back to: the newest ground rules of the organisation (Q12).
   const org = await latestOrgPolicy(tx);
   return {
@@ -61,6 +61,7 @@ async function dto(tx: InTx, x: Project): Promise<AidlcProjectDto> {
     settings: { highRiskPaths: x.highRiskPaths, lightMaxFiles: x.lightMaxFiles, lightMaxLines: x.lightMaxLines }, defaults: { ...SETTINGS_DEFAULTS, highRiskPaths: [...areasFor(null, org, [])], ...(org ? { policyVersion: orgVersionName(org.version), lightMaxFiles: org.lightMaxFiles, lightMaxLines: org.lightMaxLines } : {}) },
     agentRoles: projectAgents(conditionalAgents(x)),
     orgAgentsOff: projectAgents(org?.agentsOff ?? []),
+    setup: { state: x.setup as AidlcProjectDto["setup"]["state"], error: x.setupError, source: (x.setupSource as { kind: AidlcProjectDto["setup"]["source"] } | null)?.kind ?? null },
     createdAt: iso(x.createdAt),
   };
 }
@@ -95,7 +96,7 @@ export async function projectRow(tx: InTx, spaceId: string, lock = false): Promi
 }
 
 export function projectOf(ctx: Ctx) {
-  return inSpace(ctx, async (tx) => dto(tx, await projectRow(tx, ctx.space!.id)));
+  return inSpace(ctx, async (tx) => projectDto(tx, await projectRow(tx, ctx.space!.id)));
 }
 
 export function createProject(ctx: Ctx, b: CreateAidlcProjectBody) {
@@ -112,7 +113,7 @@ export function createProject(ctx: Ctx, b: CreateAidlcProjectBody) {
     });
     const x = made[0]!;
     await recordActivity(tx, actor, { action: "aidlc.project_create", target: target(x), after: { name: x.name, repoPath: x.repoPath, slaHours: x.slaHours } });
-    return dto(tx, x);
+    return projectDto(tx, x);
   });
 }
 
@@ -126,11 +127,11 @@ export function updateProject(ctx: Ctx, b: UpdateAidlcProjectBody) {
     };
     if (b.agentRoles) b = { ...b, agentRoles: projectAgents(b.agentRoles) };
     const keys = (Object.keys(b) as (keyof UpdateAidlcProjectBody)[]).filter((k) => b[k] !== undefined && JSON.stringify(b[k]) !== JSON.stringify(now[k]));
-    if (!keys.length) return dto(tx, x);
+    if (!keys.length) return projectDto(tx, x);
     const before = Object.fromEntries(keys.map((k) => [k, now[k]])), after = Object.fromEntries(keys.map((k) => [k, b[k]]));
     const [y] = await tx.update(p).set(after as UpdateAidlcProjectBody).where(eq(p.id, x.id)).returning();
     await recordActivity(tx, actor, { action: "aidlc.project_update", target: target(x), before, after });
-    return dto(tx, y!);
+    return projectDto(tx, y!);
   });
 }
 
@@ -142,11 +143,11 @@ export async function setKillSwitch(ctx: Ctx, b: KillSwitchBody) {
   const out = await inSpace(ctx, async (tx) => {
     const actor = await manager(tx, ctx, "aidlc.kill");
     const x = await projectRow(tx, ctx.space!.id, true);
-    if (Boolean(x.killedAt) === b.on) return dto(tx, x);
+    if (Boolean(x.killedAt) === b.on) return projectDto(tx, x);
     const set = b.on ? { killedAt: new Date(), killedBy: actor.user.id, killReason: b.reason } : { killedAt: null, killedBy: null, killReason: null };
     const [y] = await tx.update(p).set(set).where(eq(p.id, x.id)).returning();
     await recordActivity(tx, actor, { action: b.on ? "aidlc.kill" : "aidlc.kill_lift", target: target(x), after: { reason: b.reason } });
-    return dto(tx, y!);
+    return projectDto(tx, y!);
   });
   if (!b.on) await wakeSoon({ projectId: out.id });
   return out;
@@ -452,6 +453,9 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcR
   return inSpace(ctx, async (tx) => {
     const actor = await member(tx, ctx);
     const x = await projectRow(tx, ctx.space!.id, true);
+    // New project (F-A5): no request starts before its folder is made.
+    if (x.setup === "pending") throw new ApiError("invalid_state", "This project is still being set up. New requests can start once its folder is ready.");
+    if (x.setup === "failed") throw new ApiError("invalid_state", "This project's setup failed. Try the setup again, or remove the project and create it once more.");
     // AI stopped (Q4, PRD §4.3): the request is still taken; it waits and starts once both switches are off.
     const aiStopped = (await orgKilled(tx)) ? "org" as const : x.killedAt ? "project" as const : null;
     const { project, words } = await people(tx, ctx.space!.id);

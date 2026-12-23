@@ -87,7 +87,7 @@ export default function WorkDialog({ space, id, run, policy, recorded = false, a
               <div className="grid grid-cols-[16rem_minmax(0,1fr)] gap-4"><Skeleton className="h-96" /><Skeleton className="h-96" /></div>
             </div>
           ))
-            : <div className={cn("grid min-h-0 transition-opacity duration-(--dur-fast)", ho && "opacity-55")}><WorkBody actor={actor} events={events} steps={plainSteps(stood(run, recorded))} rail={rail} gate={gate} limits={limits(run, policy)} live={live} now={now} summary={summary} onSummary={onSummary} activity={activity}
+            : <div className={cn("grid min-h-0 transition-opacity duration-(--dur-fast)", ho && "opacity-55")}><WorkBody actor={actor} events={events} steps={plainSteps(stood(run, recorded))} rail={rail} gate={gate} limits={limits(run, policy)} live={live} now={now} summary={summary} onSummary={onSummary} activity={activity} onActivityRetry={liveBlocks.error ? liveBlocks.retry : undefined}
               reading={{ title: run.title, requester, question: run.question, waitingFor }} /></div>}
         {ho && (
           // The card sits over the work it ends, which dims behind it (mockup see-the-work).
