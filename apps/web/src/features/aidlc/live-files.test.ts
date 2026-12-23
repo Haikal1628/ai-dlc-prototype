@@ -15,6 +15,11 @@ describe("what the agent types, for the editor", () => {
     const end = liveFiles([...PAGE, b(5, "Writing src/page.html (3 lines)")])[0]!;
     expect([end.done, end.lines.length]).toEqual([true, 3]);
   });
+  test("the closing line may come before the last lines (run #5): nothing is lost and the file is done", () => {
+    const [f] = liveFiles([...PAGE, b(5, "Writing src/page.html (4 lines)"), b(6, "Writing src/page.html (from line 4)\n+ </html>")]);
+    expect([f!.done, f!.lines.map((x) => x.line.text)]).toEqual([true, ["<html>", "", "  <h1>Bali</h1>", "</html>"]]);
+    expect(quietBlocks([...PAGE, b(5, "Writing src/page.html (4 lines)"), b(6, "Writing src/page.html (from line 4)\n+ </html>")], () => true).at(-1)!.head).toBe("Writing src/page.html (4 lines)");
+  });
   test("the same file written again starts over; a short file comes whole", () => {
     const again = liveFiles([...PAGE, b(5, "Writing src/page.html (3 lines)"), b(6, "Writing src/page.html\n+ new")])[0]!;
     expect(again.lines.map((x) => x.line)).toEqual([{ kind: "add", text: "new", new: 1 }]);

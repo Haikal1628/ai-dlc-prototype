@@ -29,11 +29,12 @@ export function liveFiles(blocks: readonly TermBlock[]): LiveFile[] {
     if (w) {
       const [, file, from, total] = w as unknown as [string, string, string?, string?];
       const was = files.get(file);
-      // Only the closing line of a file that showed while it was typed comes with a count and no lines.
-      const goesOn = was?.kind === "write" && !was.done && (from !== undefined || (total !== undefined && b.lines.length === 0));
+      // A new write starts bare. The closing line has the count and no lines, and the CLI may send it before the last
+      // lines ("(10 lines)", then "(from line 9)": run #5), so a continuation always goes on.
+      const goesOn = was?.kind === "write" && (from !== undefined || (total !== undefined && b.lines.length === 0));
       let n = from === undefined ? 1 : Number(from);
       const added = b.lines.map((l, step): LiveLine => (l.startsWith("+") ? { line: { kind: "add", text: l.replace(/^\+ ?/, ""), new: n++ }, step } : { line: { kind: "note", text: l.trim() }, step }));
-      put({ file, kind: "write", lines: goesOn ? [...was.lines, ...added] : added, done: total !== undefined, seq: b.seq });
+      put({ file, kind: "write", lines: goesOn ? [...was.lines, ...added] : added, done: total !== undefined || (goesOn && was.done), seq: b.seq });
       continue;
     }
     const e = EDIT.exec(b.head);
@@ -64,7 +65,9 @@ export function quietBlocks(blocks: readonly TermBlock[], shown: (file: string) 
     const file = typedFile(b.head);
     if (!file || !shown(file)) { out.push(b); last = null; continue; }
     const verb = b.head.startsWith("Writing") ? "Writing" : "Editing", key = `${verb} ${file}`;
-    const head = / \(from line \d+\)$/.test(b.head) ? key : b.head;
+    // Only a head with its count says more than the row already does.
+    const counted = b.head !== key && !/ \(from line \d+\)$/.test(b.head);
+    const head = counted ? b.head : last === key ? out.at(-1)!.head : key;
     // The first row's seq stays, so the row keeps its place while the file grows.
     if (last === key) out[out.length - 1] = { ...out.at(-1)!, head };
     else out.push({ ...b, head, lines: [] });

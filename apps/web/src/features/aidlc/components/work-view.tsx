@@ -67,9 +67,11 @@ type Props = {
  */
 export function WorkBody({ actor, events, steps, limits, live, now, summary, onSummary, reading, rail = [], gate = null, activity = [], onActivityRetry, plan = null }: Props) {
   const t = useT();
+  const docView = isDocRole(actor);
+  // The run's own bookkeeping (its task list) is no change to the app: Steps shows it.
   const done = useMemo(() => workFiles(events, actor), [events, actor]);
   // The step at work: what its agent types shows in the editor or the document as it comes; its change follows at the end.
-  const typing = useMemo(() => { const from = stepStartedAt(events); return live ? liveFiles(activity.filter((b) => (b.at ?? from) >= from)) : []; }, [activity, events, live]);
+  const typing = useMemo(() => { const from = stepStartedAt(events); return live ? liveFiles(activity.filter((b) => (b.at ?? from) >= from)).filter((f) => docView || !f.file.startsWith(".aidlc/")) : []; }, [activity, events, live, docView]);
   const files = useMemo((): (WorkFile & { typed?: LiveFile })[] => [
     ...done.filter((f) => !typing.some((x) => x.file === f.file)),
     ...typing.map((x) => ({ file: x.file, patch: undefined, change: x.kind === "edit" ? "changed" as const : done.find((f) => f.file === x.file)?.change ?? null, locked: false, at: 0, typed: x })),
@@ -82,7 +84,6 @@ export function WorkBody({ actor, events, steps, limits, live, now, summary, onS
   const tabs = files.filter((f) => f.patch || f.typed);
   const open = files.find((f) => f.file === pick) ?? files.at(-1) ?? null;
   const name = t.actor(actor);
-  const docView = isDocRole(actor);
   // Picking the file the agent is at follows it again; another file stays open until then.
   const choose = (file: string) => setPick(typing.length > 0 && file === typing.at(-1)!.file ? null : file);
   const inEditor = useMemo(() => quietBlocks(activity, () => true), [activity]);
