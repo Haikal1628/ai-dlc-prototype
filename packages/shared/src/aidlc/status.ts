@@ -80,7 +80,7 @@ function line(r: RunState): string {
     case "ci": return "CI is running the project's checks and tests.";
     case "qa": return `The ${n("QA")} is checking the change against the acceptance tests.`;
     // The final approval is the Admin's already (decision 31 revised), so an escalation adds no one to name.
-    case "verified": return `Waiting on ${withArticle(n("Approver"))} to decide whether the work goes into the app.`;
+    case "verified": return "Waiting for the final approval: whether the work goes into the app.";
     case "merged": return "Merged after G2.";
     case "staging": return c.ready ? "The Orchestrator is starting the test server and checking its health." : "The Orchestrator is checking the deploy settings and keys before the test server starts.";
     case "g3": return `Waiting on the requester, ${withArticle(n("Owner"))} or ${withArticle(n("Admin"))} to decide G3: release, hold or cancel.`;

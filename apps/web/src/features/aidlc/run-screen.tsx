@@ -41,7 +41,7 @@ import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
 import { cn } from "@starterkit/ui/lib/cn";
 import { g2View } from "./g2-model";
-import { decisionBody, deskActor, finalApproval, g3Ready, gateOf, nextDecision, ownDecisionOff, pendingKey, personName, releasedWith, releaseSha, rolledBack, runMode, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
+import { decisionBody, deskActor, finalApproval, g3Ready, gateOf, nextDecision, ownDecisionOff, pendingKey, personName, releasedWith, releaseSha, rolledBack, stopImpact, runMode, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
 import { InProduction } from "./components/in-production";
 import { causeWords, RolledBack } from "./components/rolled-back";
 import { NewRequest } from "./top-bar";
@@ -158,6 +158,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const mine = gate != null && blocked == null;
   const waits = waitingOn(run);
   const decides = waits === "Owner" || waits === "Approver" ? waits : undefined;
+  // What this person decides as, in the order the decision is kept (`decidedAs`): Product Owner, the sender, else an Admin.
+  const as = d.viewer.roles.includes("Owner") ? t.actor("Owner") : run.requester === user.id ? t("decision.asSender") : t.actor("Admin");
   const spent = run.log.reduce((n, e) => n + (e.cost ?? 0), 0);
   const light = placed(run).triage?.path === "light";
   // PRD §12.13 item 2: the final approval card from the facts logged on Verified PR; none logged keeps "not available".
@@ -261,7 +263,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {!gate && <RoomLine rooms={roomLeft(limits(run, policy))} />}
       {gate && (
         <div id="decision" className="scroll-mt-24">
-          <DecisionCard variant={VARIANT[gate]} next={next} sendBacks={gate === "g2" ? limits(run, policy).rework : undefined} role={waits ? t.actor(waits) : undefined} request={run.text}
+          <DecisionCard variant={VARIANT[gate]} next={next} sendBacks={gate === "g2" ? limits(run, policy).rework : undefined} role={as} request={run.text}
             summary={gate === "answer" ? run.question?.text : undefined} options={gate === "answer" ? run.question?.options : undefined}
             suggested={gate === "answer" && run.question?.suggested != null && run.question.options[run.question.suggested] && run.question.suggestedWhy
               ? { option: run.question.options[run.question.suggested]!, why: run.question.suggestedWhy } : undefined}
@@ -302,6 +304,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               </ul>
             ) : undefined}
             happened={gate === "parked" ? words.failure?.card.what : undefined} ways={gate === "parked" ? parkedWays(run) : undefined}
+            impact={gate === "parked" ? stopImpact(run) : undefined}
             pendingMerge={gate === "parked" && run.applying?.kind === "merge"}
             planCheck={gate === "g1" ? planCheckFor(run) : null}
             recommendation={gate === "g1" || gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: g2?.checks ?? null, policy }) : null}

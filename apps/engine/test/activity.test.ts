@@ -97,6 +97,7 @@ describe("claude adapter: a call's own listener gets the stream", () => {
 describe("a token cut between two blocks", () => {
   test("the first part is censored from its known start; ordinary words that only resemble one stay", () => {
     for (const s of ["ghp_A1b2", "github_pat_11AB", "sk-ant-a1b2c3", "xoxb-1234", "AKIAIOSF"]) expect(redactActivity(`Says:\n  It starts ${s}`), s).not.toContain(s);
+    for (const s of ["ghp_A1b2C3", "eyJhbGciOiJI.eyJzdWIiOiIx.c2lnbmF0dXJl"]) expect(redactActivity(`Says:\n  aaa${s}`), s).not.toContain(s);
     expect(redactActivity("Says:\n  The task-list and the sk-list class")).toContain("task-list and the sk-list class");
   });
 });

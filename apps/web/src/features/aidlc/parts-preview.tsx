@@ -148,7 +148,7 @@ function Parts() {
         <div className="flex flex-wrap items-center gap-4"><PersonRoleChip name="Rina Saputri" seed="rina.saputri" role="Admin" /><PersonRoleChip name="Owen Halim" seed="owen.halim" role="Owner" /><PersonRoleChip name="Dimas Prakoso" seed="dimas.prakoso" role="Approver" /></div>
       </Section>
       <Section title="L1 status line">
-        <StatusLine text={t("line.verified", { actor: approver })} at={NOW - 25 * M} now={NOW} />
+        <StatusLine text={t("line.verified")} at={NOW - 25 * M} now={NOW} />
         <StatusLine text={t("line.building", { actor: t.actor("Builder") })} at={NOW - 20_000} now={NOW} />
       </Section>
       <div className="grid gap-6 xl:grid-cols-2">

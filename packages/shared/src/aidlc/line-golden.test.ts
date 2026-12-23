@@ -42,7 +42,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "verified": {
-    "line": "Waiting on an Admin to decide whether the work goes into the app. Last event 3 h ago.",
+    "line": "Waiting for the final approval: whether the work goes into the app. Last event 3 h ago.",
     "card": null
   },
   "merged": {
@@ -78,7 +78,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "verified escalated": {
-    "line": "Waiting on an Admin to decide whether the work goes into the app. Last event 3 h ago.",
+    "line": "Waiting for the final approval: whether the work goes into the app. Last event 3 h ago.",
     "card": null
   },
   "rejected closed": {

@@ -1,5 +1,5 @@
 import type { AidlcDecisionBody } from "@starterkit/shared/contracts/aidlc";
-import { deploySha, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
+import { deploySha, impactCode, type Actor, type ImpactCode, type RunState } from "@starterkit/shared/aidlc/run";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { DecisionReady } from "./components/decision-card";
 import type { Gate } from "./localize";
@@ -128,4 +128,13 @@ export function runTab(q: URLSearchParams): RunTab {
 export function nextDecision(rows: readonly { runId: string; title: string }[] | undefined, current: string): { href: string; title: string } | null {
   const next = rows?.find((r) => r.runId !== current);
   return next ? { href: `/aidlc/requests/${encodeURIComponent(next.runId)}#decision`, title: next.title } : null;
+}
+
+/**
+ * What a stop means for the app, on the decision card. A stop after the merge that is no deploy stop (AI stopped while the
+ * release waits, for one) has the change in the code too, so it never reads "Nothing went into the app".
+ */
+export function stopImpact(run: RunState): ImpactCode {
+  const code = run.parkCause ? impactCode(run.parkCause) : "notMerged";
+  return code === "notMerged" && releaseSha(run) ? "notReleased" : code;
 }

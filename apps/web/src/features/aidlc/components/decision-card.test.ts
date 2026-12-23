@@ -209,6 +209,16 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     for (const s of ["No criterion names the totals.", "The request asks for them.", "Which month comes first?", "Still read the plan yourself"]) expect(en).toContain(s);
     expect(id).toContain("Tetap baca rencananya");
   });
+  it("a stop after the merge never says that nothing went into the app", () => {
+    for (const [impact, now, close] of [["notReleased", "The change is in the code, but it is not released.", "The change stays in the code"], ["rollbackUnfinished", "Production may still run the new version.", "Production stays as it is now."]] as const) {
+      const { en } = both(card({ ...g2({}), variant: "parked", recommendation: null, impact, ways: ["resume", "close"], happened: "The rollback did not finish." }));
+      expect(en).toContain(now);
+      expect(en).toContain(close);
+      expect(en).toContain("The release step runs again.");
+      expect(en).not.toContain("Nothing went into the app");
+    }
+    expect(both(card({ ...g2({}), variant: "parked", recommendation: null, ways: ["resume", "close"] })).en).toContain("Nothing went into the app");
+  });
   it("Not checked (PRD 12.4): what QA left out, or that nothing was, or that QA did not say", () => {
     expect(both(card(g2({ notChecked: ["No phone was tried."] }))).en).toMatch(/Not checked[\s\S]*?No phone was tried\./);
     expect(both(card(g2({ notChecked: [] }))).en).toContain("Nothing left unchecked.");

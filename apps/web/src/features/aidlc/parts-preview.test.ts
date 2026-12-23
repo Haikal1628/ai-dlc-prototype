@@ -14,7 +14,7 @@ describe("/aidlc/parts preview", () => {
   it("words the code-derived sentences from the catalog, not English literals", () => {
     const approver = t.actor("Approver");
     for (const s of [
-      t("line.verified", { actor: approver }), t("line.building", { actor: t.actor("Builder") }),
+      t("line.verified"), t("line.building", { actor: t.actor("Builder") }),
       t("attempts.qa", { reworks: 2, rework: 2, replans: 1, replan: 1 }), t("failure.impactText"),
       t("block.needsRequester"), t("error.invalid_state"), t("what.qaLimit"),
     ]) expect(id).toContain(s);
@@ -32,7 +32,7 @@ describe("/aidlc/parts preview", () => {
 
   it("English shows the same English sentences the shared rules write", () => {
     const en = page("en");
-    expect(en).toContain("Waiting on an Admin to decide whether the work goes into the app.");
+    expect(en).toContain("Waiting for the final approval: whether the work goes into the app.");
     expect(en).not.toContain("approval so far");
     expect(en).toContain("Reworks 2 of 2, replans 1 of 1; none left.");
   });
