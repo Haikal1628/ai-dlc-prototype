@@ -293,6 +293,12 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(en.match(/data-slot="room-test"/g)).toHaveLength(1);
     expect(both(card(parked({ room: h("span", { "data-slot": "room-test" }, "Room left") }))).en).not.toContain("decision-foot");
   });
+  it("G1 names what the plan changes outside its part, whether or not another request works there (run #3)", () => {
+    const { en, id } = both(card(g1({ outside: ["package.json", "Product catalog"] })));
+    expect(en).toContain("Also changes outside this part: package.json, Product catalog");
+    expect(id).toContain("Juga mengubah di luar bagian ini: package.json, Product catalog");
+    expect(both(card(g1())).en).not.toContain("also-outside");
+  });
   it("U7: a question from an agent carries the KPI cards' 36 px icon box", () => {
     expect(both(card({ variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["A", "B"], onDecide: none })).en)
       .toMatch(/<span aria-hidden="true" class="grid size-9 shrink-0 place-items-center rounded-md bg-tray text-fg-2"><svg/);

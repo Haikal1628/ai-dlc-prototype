@@ -80,6 +80,8 @@ export type DecisionCardProps = {
   clashes?: readonly { run: number; files: readonly string[] }[];
   /** G1: parts this plan also changes where a request is at work (Q53): approved, this run starts after it. */
   alsoChanges?: readonly { part: string; run: number }[];
+  /** G1: the parts and lone files outside the request's part this plan changes (`run.alsoAreas`), whether or not another request works there. */
+  outside?: readonly string[];
   /** G2: what changed, before and after when the evidence has them, else a sentence. */
   change?: { before?: string; after?: string; text?: ReactNode };
   /** G2: the checks, counted in one line. */
@@ -154,7 +156,7 @@ export type DecisionCardProps = {
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { room, variant, role, request, summary, plan, alsoChanges = [], clashes: shared = [], change, preview, checks, said, whatToTry, notes, notChecked, details, cost, ready, release, happened, cause, pendingMerge = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, onDecide } = p;
+  const { room, variant, role, request, summary, plan, alsoChanges = [], outside = [], clashes: shared = [], change, preview, checks, said, whatToTry, notes, notChecked, details, cost, ready, release, happened, cause, pendingMerge = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, onDecide } = p;
   // A request this one will wait for needs no warning about shared files: the two never work at once.
   const clashes = shared.filter((c) => !alsoChanges.some((a) => a.run === c.run));
   const t = useT();
@@ -236,6 +238,10 @@ export function DecisionCard(p: DecisionCardProps) {
         <p data-slot="plan-none" className="m-0 rounded-lg bg-tray px-4 py-3 text-body-sm text-fg-3">{t("plan.none")}</p>
       )}
 
+      {/* Run #3: a plan that needed package.json was approved without a word about it, then the gate refused the work. */}
+      {variant === "g1" && outside.length > 0 && (
+        <p data-slot="also-outside" className="m-0 rounded-lg border border-line bg-tray p-3.5 text-body-sm text-fg">{t("ui.run.alsoOutside", { names: outside.join(", ") })}</p>
+      )}
       {variant === "g1" && alsoChanges.map((a) => (
         <p key={a.part} data-slot="also-changes" className="m-0 rounded-lg border border-line bg-tray p-3.5 text-body-sm text-fg">{t("plan.also", a)}</p>
       ))}
