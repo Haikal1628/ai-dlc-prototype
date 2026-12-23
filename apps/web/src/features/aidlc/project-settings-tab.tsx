@@ -59,24 +59,27 @@ export function ProjectSettings({ space, project }: { space: string; project: Ai
     }
   })(e);
 
-  const rule = (key: keyof SettingsValues, sentence: string, org: string, input: React.ReactElement<Record<string, unknown>>, unit?: { after: string }) =>
-    <Rule id={f.id(key)} sentence={sentence} org={org} error={f.error(key)} unit={unit}>{input}</Rule>;
+  const rule = (key: keyof SettingsValues, name: string, sentence: string, org: string, input: React.ReactElement<Record<string, unknown>>, unit?: { after: string }) =>
+    <Rule id={f.id(key)} name={name} sentence={sentence} org={org} error={f.error(key)} unit={unit}>{input}</Rule>;
   return (
-    <form noValidate onSubmit={save} aria-label={t("settings.title")} className="grid gap-4">
-      <p className="m-0 text-body-sm text-fg-2">{t("settings.description")} {t("settings.policy", { version: d.policyVersion })}</p>
+    <form noValidate onSubmit={save} aria-label={t("settings.title")} className="grid gap-6">
+      {/* Less text (Q48, teks-ringkas section 4): the lead line once, behind the i next to the title. */}
+      <h2 className="m-0 flex items-center gap-1 text-title-2 text-fg">{t("ui.list.settings.title")}
+        <InfoTip label={t("settings.title")}>{t("settings.description")} {t("settings.policy", { version: d.policyVersion })}</InfoTip>
+      </h2>
       {f.submitted && <ErrorSummary errors={f.shown} idPrefix="aidlc-settings" labels={labels} />}
       <fieldset disabled={busy} className="contents">
-        <Panel title={t("settings.decisions")} description={t("settings.decisionsText")}>
-          {rule("sla", t("settings.rule.sla"), t("settings.orgHours", { hours: DEFAULT_SLA_HOURS }),
+        <Panel size="roomy" title={t("settings.decisions")}>
+          {rule("sla", t("ui.list.settings.nameSla"), t("settings.rule.sla"), t("settings.orgHours", { hours: DEFAULT_SLA_HOURS }),
             <Input {...f.text("sla")} inputMode="numeric" autoComplete="off" placeholder={String(DEFAULT_SLA_HOURS)} className="w-24 text-right" />, { after: t("settings.unit.hours") })}
         </Panel>
-        <Panel title={t("settings.triage")} description={t("settings.triageText")}>
+        <Panel size="roomy" title={t("settings.triage")}>
           <div className="grid gap-5">
-            {rule("maxFiles", t("settings.rule.maxFiles"), t("settings.orgValue", { value: d.lightMaxFiles }),
+            {rule("maxFiles", t("settings.maxFiles"), t("settings.rule.maxFiles"), t("settings.orgValue", { value: d.lightMaxFiles }),
               <Input {...f.text("maxFiles")} inputMode="numeric" autoComplete="off" placeholder={String(d.lightMaxFiles)} className="w-24 text-right" />, { after: t("settings.unit.files") })}
-            {rule("maxLines", t("settings.rule.maxLines"), t("settings.orgValue", { value: d.lightMaxLines }),
+            {rule("maxLines", t("settings.maxLines"), t("settings.rule.maxLines"), t("settings.orgValue", { value: d.lightMaxLines }),
               <Input {...f.text("maxLines")} inputMode="numeric" autoComplete="off" placeholder={String(d.lightMaxLines)} className="w-24 text-right" />, { after: t("settings.unit.lines") })}
-            <Rule id={f.id("paths")} sentence={t("settings.rule.paths")} org={t("settings.pathsAlways", { value: d.highRiskPaths.join(", ") })} error={f.error("paths")} wide>
+            <Rule id={f.id("paths")} name={t("ui.list.settings.namePaths")} sentence={t("settings.rule.paths")} org={t("settings.pathsAlways", { value: d.highRiskPaths.join(", ") })} error={f.error("paths")} wide>
               <Textarea {...f.text("paths")} rows={4} spellCheck={false} className="font-mono" />
             </Rule>
           </div>
@@ -122,7 +125,7 @@ function AiTeam({ space, project }: { space: string; project: AidlcProjectDto })
     }
   }
   return (
-    <Panel title={t("settings.agents")} description={t("settings.agentsText")}>
+    <Panel size="roomy" title={t("settings.agents")} description={t("settings.agentsText")}>
       <ul className="m-0 grid list-none gap-4 p-0">
         {agentSwitches(project).map(({ agent, on, orgOff }) => {
           const name = t.actor(agent), noteId = `aidlc-agent-${agent}-org`;
@@ -157,20 +160,24 @@ function strong(text: string) {
  * value under it, the way the mockup reads; the sentence is the control's label, the organisation value and any error
  * describe it. `wide` puts the control under the sentence (the list of paths).
  */
-function Rule({ id, sentence, org, error, unit, wide, children }: {
-  id: string; sentence: string; org: string; error?: string | null; unit?: { after: string }; wide?: boolean;
+function Rule({ id, name, sentence, org, error, unit, wide, children }: {
+  id: string; name: string; sentence: string; org: string; error?: string | null; unit?: { after: string }; wide?: boolean;
   children: React.ReactElement<Record<string, unknown>>;
 }) {
   const t = useT();
-  const orgId = `${id}-org`, errorId = `${id}-error`;
-  const control = cloneElement(children, { id, "aria-describedby": [error ? errorId : null, orgId].filter(Boolean).join(" "), ...(error ? { "aria-invalid": true } : {}) });
+  const orgId = `${id}-org`, errorId = `${id}-error`, ruleId = `${id}-rule`;
+  const control = cloneElement(children, { id, "aria-describedby": [error ? errorId : null, ruleId, orgId].filter(Boolean).join(" "), ...(error ? { "aria-invalid": true } : {}) });
   return (
     <div className={wide ? "grid gap-2" : "grid items-start gap-x-6 gap-y-2 md:grid-cols-[minmax(0,1fr)_auto]"}>
       {/* Less text (PRD 0.57): the organisation value is the field's placeholder and one press away behind the ⓘ; the
           field still names it to screen readers (aria-describedby on the hidden line). */}
-      <div className="flex items-start gap-1">
-        <label htmlFor={id} className="text-body-sm text-fg-2">{strong(sentence)}</label>
-        <InfoTip label={t("settings.orgTitle")}>{org}</InfoTip>
+      {/* Q48: a short name (the control's label) over a sentence of about 60 characters that says what happens. */}
+      <div className="grid gap-0.5">
+        <span className="flex items-center gap-1">
+          <label htmlFor={id} className="text-body-sm font-medium text-fg">{name}</label>
+          <InfoTip label={t("settings.orgTitle")}>{org}</InfoTip>
+        </span>
+        <p id={ruleId} className="m-0 text-body-sm text-fg-2">{strong(sentence)}</p>
         <span id={orgId} className="sr-only">{org}</span>
       </div>
       <div className="grid gap-1">

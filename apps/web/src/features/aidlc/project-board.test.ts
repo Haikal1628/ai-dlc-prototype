@@ -24,4 +24,10 @@ describe("the project Board (U5, U14)", () => {
     expect(out).toContain("Your work is safe. Nothing you did was lost.");
     expect(out).toContain("Try again");
   });
+  // The mockup's lanes are tall and fill the page (design, browser check 23 Dec 2026); they ended at 135 px.
+  it("each lane is at least as tall as most of the window", () => {
+    const lanes = [...render({}).matchAll(/<li aria-labelledby="board-[^"]*" class="([^"]*)"/g)].map((m) => m[1]);
+    expect(lanes.length).toBeGreaterThan(0);
+    for (const c of lanes) expect(c).toMatch(/\bmin-h-\[60dvh\]/);
+  });
 });

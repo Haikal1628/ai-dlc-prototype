@@ -133,7 +133,7 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
       )}
       {tab === "runs" && <ProjectRuns space={space} projectId={id} view={view} onView={setView} />}
       {tab !== "runs" && <ChunkBoundary>
-        {tab === "members" && <ProjectMembers space={space} name={p.name} can={can} myRoles={roles} notLive={now?.notLive ?? null} />}
+        {tab === "members" && <ProjectMembers space={space} name={p.name} can={can} myRoles={roles} />}
         {tab === "parts" && <ProjectParts space={space} name={p.name} edit={can.includes("aidlc.parts") && p.setup.state === "ready"} onAgreed={() => router.push(`${pathname}?tab=members`)} />}
         {tab === "settings" && <ProjectSettings space={space} project={p} />}
       </ChunkBoundary>}

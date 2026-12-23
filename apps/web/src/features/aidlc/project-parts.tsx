@@ -3,7 +3,7 @@ import { useId, useRef, useState } from "react";
 import { dialogWords } from "./dialog-words";
 import type { Part } from "@starterkit/shared/aidlc/parts";
 import type { AidlcPartsDto, PlacePartDto } from "@starterkit/shared/contracts/aidlc";
-import { ActionMenu, EmptyState, Field, Notice, Panel } from "@starterkit/ui/ds";
+import { ActionMenu, AvatarStack, EmptyState, ErrorState, Field, Notice, Panel } from "@starterkit/ui/ds";
 import { useKitT } from "@starterkit/ui/ds/kit-words";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
@@ -19,6 +19,7 @@ import { errorText } from "@/lib/client/api";
 import { useT } from "./i18n/lang";
 import { added, removed, renamed, splitStep } from "./parts-model";
 import { useAidlcParts, useAidlcPartsActions } from "./use-aidlc";
+import { listError } from "./lists-model";
 
 const CARD = "grid content-start gap-2 rounded-lg border border-line bg-card p-4";
 
@@ -34,9 +35,8 @@ export function ProjectParts({ space, name, edit, onAgreed }: { space: string; n
   const skeleton = useDelayedFlag(!q.data && !q.error);
   if (q.error && !q.data) {
     return (
-      <Panel title={t("parts.title")}>
-        <Notice tone="error">{t("parts.loadFailed")}</Notice>
-        <Button variant="outline" size="sm" className="mt-3" onClick={() => void q.refetch()}><Icon icon={RefreshIcon} />{t("parts.retry")}</Button>
+      <Panel size="roomy" title={t("parts.title")}>
+        <ErrorState {...listError(t, q.error, t("parts.loadFailed"), () => void q.refetch())} />
       </Panel>
     );
   }
@@ -44,7 +44,7 @@ export function ProjectParts({ space, name, edit, onAgreed }: { space: string; n
   const d = q.data;
   if (!d.parts.length) {
     return edit ? <Split space={space} name={name} left={d.suggestsLeft} onAgreed={onAgreed} /> : (
-      <Panel title={t("parts.title")}>
+      <Panel size="roomy" title={t("parts.title")}>
         <EmptyState icon={AddIcon} title={t("parts.noneTitle")} description={t("parts.noneText")} />
       </Panel>
     );
@@ -81,9 +81,9 @@ function Cards({ space, d, edit }: { space: string; d: AidlcPartsDto; edit: bool
   const [adding, setAdding] = useState(false);
   const guide = [t("parts.guide1"), t("parts.guide2"), t("parts.guide3")];
   return (
-    <div className="grid gap-section">
+    <div className="grid gap-6">
       <WriteState space={space} d={d} edit={edit} />
-      <Panel title={t("parts.title")} count={d.parts.length}>
+      <Panel size="roomy" title={t("parts.title")} count={d.parts.length}>
         <ol aria-label={t("parts.howTitle")} className="mb-4 grid gap-2 md:grid-cols-3">
           {guide.map((g, i) => (
             <li key={g} className="flex items-center gap-2 rounded-lg bg-tray px-3 py-2 text-body-sm text-fg-2">
@@ -104,7 +104,12 @@ function Cards({ space, d, edit }: { space: string; d: AidlcPartsDto; edit: bool
                 )}
               </div>
               <p className="text-body-sm text-fg-2">{p.sentence}</p>
-              <p className="text-caption text-fg-3">{p.usual.length ? p.usual.join(", ") : t("parts.nobodyYet")}</p>
+              {/* Mockup parts/areas.html frame 2: faces with first names; the full names stay in the title. */}
+              {p.usual.length ? (
+                <p className="flex items-center gap-2 text-caption text-fg-3" title={p.usual.join(", ")}>
+                  <AvatarStack names={p.usual} max={3} /><span>{p.usual.map((n) => n.split(" ")[0]).join(", ")}</span>
+                </p>
+              ) : <p className="text-caption text-fg-3">{t("parts.nobodyYet")}</p>}
               <p className="text-caption text-fg-3">{p.runsThisWeek === 1 ? t("parts.runsOne") : t("parts.runs", { n: p.runsThisWeek })}</p>
             </li>
           ))}
@@ -269,7 +274,7 @@ function Split({ space, name, left, onAgreed }: { space: string; name: string; l
   };
   const stepOf = (n: number) => <span className="text-caption text-fg-3">{t("parts.stepOf", { n })}</span>;
   return (
-    <Panel title={t("parts.title")}>
+    <Panel size="roomy" title={t("parts.title")}>
       <div className="mx-auto grid max-w-2xl gap-4 py-2">
         {step === "describe" && (
           <form noValidate className="grid gap-3" onSubmit={(e) => { e.preventDefault(); void ask(text, false); }}>

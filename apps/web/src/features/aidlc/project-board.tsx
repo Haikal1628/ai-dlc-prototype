@@ -44,7 +44,7 @@ function BoardLane({ projectId, column }: { projectId: string; column: BoardColu
   const headingId = `board-${column.id}`;
   const loading = useDelayedFlag(!q.data && !q.error);
   return (
-    <li aria-labelledby={headingId} className="grid min-w-0 content-start gap-2 rounded-lg border border-line p-1.5">
+    <li aria-labelledby={headingId} className="grid min-h-[60dvh] min-w-0 content-start gap-2 rounded-lg border border-line p-1.5">
       <h3 id={headingId} className="m-0 flex items-baseline justify-between gap-2 px-1 text-label text-fg">
         {title}{q.data && <span className="text-caption text-fg-3 tabular-nums">{q.data.totalCapped ? `${q.data.total}+` : q.data.total}</span>}
       </h3>

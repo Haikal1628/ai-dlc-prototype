@@ -54,6 +54,8 @@ describe("Decisions: the card head and its states (U5, U14)", () => {
     const card = out.indexOf('data-card="roomy"');
     expect(card).toBeGreaterThan(0);
     expect(out.indexOf('role="radiogroup"')).toBeGreaterThan(card);
+    // The tab carries its count; the card doesn't repeat it (design, browser check 23 Dec 2026).
+    expect(out).not.toContain('data-slot="panel-count"');
   });
   it("a search that finds nothing offers Clear filters", () => {
     const out = render({ state: { tab: "waitingForMe", q: "tax", kind: "" }, rows: [] });
