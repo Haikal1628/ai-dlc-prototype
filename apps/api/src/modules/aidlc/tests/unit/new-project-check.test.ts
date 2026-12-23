@@ -59,6 +59,16 @@ describe("a folder on this computer", () => {
     expect(await check(at(dev))).toMatchObject({ ok: false, code: "bad_request", problem: expect.stringContaining("main") });
   });
 
+  it("refuses a worktree or a .git file that points at another repository's store (it would be the app's own, shared)", async () => {
+    const wt = path.join(base, "work", "app-worktree");
+    g(app, "worktree", "add", "-q", "-b", "wt-branch", wt);
+    expect(await check(at(wt))).toMatchObject({ ok: false, problem: expect.stringContaining("own .git folder") });
+    const pointer = path.join(base, "work", "pointer");
+    mkdirSync(pointer, { recursive: true });
+    writeFileSync(path.join(pointer, ".git"), `gitdir: ${path.join(app, ".git")}\n`);
+    expect(await check(at(pointer))).toMatchObject({ ok: false, problem: expect.stringContaining("own .git folder") });
+  });
+
   it("refuses this application's repository and anything inside the projects root, links resolved first", async () => {
     expect(await check(at(app))).toMatchObject({ ok: false, code: "bad_request" });
     const inside = repo(path.join(root, "other"));
@@ -89,6 +99,16 @@ describe("a GitHub address", () => {
   it("an empty repository is Start empty; one without main is refused", async () => {
     expect(await check(at("https://github.com/someone/empty"), { ls: async () => ({ ok: true, out: "" }) })).toMatchObject({ ok: true, source: { kind: "github", empty: true } });
     expect(await check(at("https://github.com/someone/dev"), { ls: async () => ({ ok: true, out: "abc\trefs/heads/dev\n" }) })).toMatchObject({ ok: false, code: "bad_request", problem: expect.stringContaining("main") });
+  });
+
+  it("both tries share one deadline, at most 8 s away, so the check ends inside the web's 10 s (review I2)", async () => {
+    const seen: (number | undefined)[] = [];
+    const ls: LsRemote = async (_url, _signIn, deadline) => { seen.push(deadline); return { ok: false, out: "" }; };
+    const before = Date.now();
+    await check(at("https://github.com/new-order-aidlc/shop"), { ls });
+    expect(seen).toHaveLength(2);
+    expect(seen[0]).toBe(seen[1]);
+    expect(seen[0]! - before).toBeLessThanOrEqual(8_000);
   });
 
   it("a taken name is checked before GitHub is asked", async () => {

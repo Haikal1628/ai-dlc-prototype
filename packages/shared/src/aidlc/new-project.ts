@@ -26,6 +26,8 @@ export function readLocation(input: string): LocationRead {
     return { kind: "github", owner, repo, url: `https://github.com/${owner}/${repo}.git` };
   }
   const path = s.replaceAll("\\", "/");
+  // \\server\share, //server and the \\?\ and \\.\ device forms: opening one reaches another computer (review I1).
+  if (path.startsWith("//")) return { problem: "A network share or device path can't be a source. Enter a folder on this computer, like D:/work/my-app." };
   if (!/^[A-Za-z]:\//.test(path) && !path.startsWith("/")) return { problem: "Enter the folder's full path, like D:/work/my-app." };
   if (path.split("/").includes("..")) return { problem: "A folder path can't contain '..'." };
   return { kind: "folder", path: path.length > 3 && path.endsWith("/") ? path.slice(0, -1) : path };

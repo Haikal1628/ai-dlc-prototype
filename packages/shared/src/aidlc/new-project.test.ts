@@ -29,6 +29,12 @@ describe("readLocation", () => {
     expect(LOCATION_LABEL.folder).toBe("Folder on this computer");
   });
 
+  it("refuses a network share or device path (\\\\server\\share, //server, \\\\?\\): reading one would reach another computer", () => {
+    for (const s of ["\\\\attacker\\share\\repo", "//attacker/share/repo", "\\\\?\\D:\\work\\app", "\\\\.\\pipe\\x"]) {
+      expect(readLocation(s)).toMatchObject({ problem: expect.stringContaining("network") });
+    }
+  });
+
   it("refuses a relative folder, a '..' segment (path traversal), a leading '-' and control characters", () => {
     expect(readLocation("work/shop")).toMatchObject({ problem: expect.stringContaining("full path") });
     expect(readLocation("D:/work/../secret")).toMatchObject({ problem: expect.stringContaining("..") });

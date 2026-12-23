@@ -7,7 +7,7 @@
  * runs (`SAFE_GIT`). Removing touches only a folder that carries this project's mark, found again inside the root.
  */
 import { BRAND } from "@starterkit/shared/brand";
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { starterConfig } from "@starterkit/shared/aidlc/new-project";
 import { gitEnv, SAFE_GIT, SIGN_IN_OWNER, type Source } from "./new-project-check";
@@ -21,11 +21,16 @@ const COPY_TIMEOUT_MS = 10 * 60_000;
 type Where = { root: string; slug: string; projectId: string };
 export type SetupOut = { ok: true; commit: string } | { ok: false; error: string };
 
+let jobSignal: AbortSignal | undefined;
+
 async function git(cwd: string, args: string[], extra: string[] = [], env: Record<string, string> = {}) {
-  const p = Bun.spawn(["git", ...SAFE_GIT, "-c", "init.templateDir=", ...IDENTITY, ...extra, ...args], { cwd, env: gitEnv(env), stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: COPY_TIMEOUT_MS });
+  // A job pg-boss gave up on (expired) is aborted, so it never runs beside the next try (review I4).
+  const p = Bun.spawn(["git", ...SAFE_GIT, "-c", "init.templateDir=", ...IDENTITY, ...extra, ...args], { cwd, env: gitEnv(env), stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: COPY_TIMEOUT_MS, signal: jobSignal });
   const [out, err, exit] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
   return { ok: exit === 0, out: out.trim(), err: err.trim().split("\n").filter((l) => l.trim()).at(-1) ?? "" };
 }
+
+const isLink = (p: string) => { try { return lstatSync(p).isSymbolicLink(); } catch { return false; } };
 
 const marked = (dir: string, projectId: string) => {
   try {
@@ -65,14 +70,29 @@ async function starter(dir: string): Promise<string | null> {
       testScript = typeof (JSON.parse(pkg.out) as { scripts?: { test?: unknown } }).scripts?.test === "string";
     } catch { /* not JSON: no test script */ }
   }
-  mkdirSync(path.join(dir, ".aidlc"), { recursive: true });
+  // A .aidlc that is a file or a link: never write through it (review I5).
+  const at = path.join(dir, ".aidlc");
+  if (existsSync(at) || isLink(at)) {
+    if (isLink(at) || !lstatSync(at).isDirectory()) return "The repository has a .aidlc that is not a folder. Rename or remove it in the source, then try again.";
+  }
+  mkdirSync(at, { recursive: true });
+  if (isLink(path.join(at, "project.json"))) return "The repository's .aidlc/project.json is a link. Replace it with a file in the source, then try again.";
   writeFileSync(path.join(dir, SETTINGS), JSON.stringify(starterConfig({ testScript, entries }), null, 2) + "\n");
   if (!(await git(dir, ["add", "--", SETTINGS])).ok) return "Couldn't add the starter settings.";
   if (!(await git(dir, ["commit", "-q", "--no-verify", "-m", STARTER_MESSAGE])).ok) return "Couldn't commit the starter settings.";
   return null;
 }
 
-export async function setupRepo(source: Source, w: Where): Promise<SetupOut> {
+export async function setupRepo(source: Source, w: Where & { signal?: AbortSignal }): Promise<SetupOut> {
+  jobSignal = w.signal;
+  try {
+    return await setupRepoIn(source, w);
+  } finally {
+    jobSignal = undefined;
+  }
+}
+
+async function setupRepoIn(source: Source, w: Where & { signal?: AbortSignal }): Promise<SetupOut> {
   const final = path.join(w.root, w.slug), temp = path.join(w.root, `.${w.slug}.setup-${w.projectId}`);
   if (existsSync(final) && !marked(final, w.projectId)) return { ok: false, error: `A folder named ${w.slug} is already in the projects folder, and ${BRAND.name} didn't make it. Remove this project and choose another name.` };
   if (!existsSync(final)) {
@@ -83,6 +103,10 @@ export async function setupRepo(source: Source, w: Where): Promise<SetupOut> {
       return { ok: false, error: problem };
     }
     writeFileSync(path.join(temp, MARK), w.projectId);
+    if (w.signal?.aborted) {
+      rmSync(temp, { recursive: true, force: true });
+      return { ok: false, error: "The setup stopped before it finished. Try again, or remove the project." };
+    }
     renameSync(temp, final);
   }
   const problem = await starter(final);
@@ -93,7 +117,27 @@ export async function setupRepo(source: Source, w: Where): Promise<SetupOut> {
 
 /** The job's last step for a folder on this computer: the source takes a push to its checked-out main (PRD 0.74). */
 export async function allowPushToMain(src: string): Promise<boolean> {
-  return (await git(src, ["config", "receive.denyCurrentBranch", "updateInstead"])).ok;
+  // The folder's own .git named, never found by searching up from it (review C2).
+  return (await git(src, [`--git-dir=${path.join(src, ".git")}`, "config", "receive.denyCurrentBranch", "updateInstead"])).ok;
+}
+
+/**
+ * Remove, first half: renames this project's folder aside (`.<slug>.removed-<id>`) so its name is free at once; a rename
+ * that fails throws, so Remove answers an error and keeps the project (review I6). Null when there is no such folder.
+ */
+export function setAsideSetupFolder(w: Where): string | null {
+  let realRoot: string, real: string;
+  try {
+    realRoot = realpathSync(w.root);
+    real = realpathSync(path.join(realRoot, w.slug));
+  } catch {
+    return null;
+  }
+  if (path.dirname(real) !== realRoot || path.basename(real) !== w.slug || !marked(real, w.projectId)) return null;
+  const aside = path.join(realRoot, `.${w.slug}.removed-${w.projectId}`);
+  rmSync(aside, { recursive: true, force: true });
+  renameSync(real, aside);
+  return aside;
 }
 
 /** Remove: only `root/<slug>` itself, carrying this project's mark, resolved again inside the root; never a source. */

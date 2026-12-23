@@ -3,6 +3,9 @@
   "title": "AidlcHomeDto",
   "type": "object",
   "properties": {
+    "canCreateProject": {
+      "type": "boolean"
+    },
     "orgKill": {
       "type": "object",
       "properties": {
@@ -662,6 +665,7 @@
     }
   },
   "required": [
+    "canCreateProject",
     "orgKill",
     "needsAction",
     "runs",
