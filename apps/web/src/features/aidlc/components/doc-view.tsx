@@ -14,7 +14,8 @@ import { titleWords } from "../localize";
 import { liveText, type LiveFile } from "../live-files";
 import { useStick } from "../use-stick";
 import { docSections, workDocs, workSteps, type DocBlock, type WorkDoc } from "../doc-model";
-import { plainHeadline } from "../work-model";
+import { plainHeadline } from "../work-model";
+import { Masked } from "./masked";
 
 /** What the document view's right column reads: the request, who asked it, and the question to them, if any. */
 export type WorkReading = { title: string; requester: string | null; question: Question | null; waitingFor: readonly string[] };
@@ -148,8 +149,8 @@ function Blocks({ blocks, cursor }: { blocks: readonly DocBlock[]; cursor: boole
   const caret = cursor && <span aria-hidden="true" data-slot="doc-cursor" className="ml-0.5 inline-block h-4 w-0.5 animate-pulse bg-primary align-middle" />;
   return groups.map((g, i) => {
     const end = i === groups.length - 1 ? caret : null;
-    if (Array.isArray(g)) return <ul key={i} className="grid list-disc gap-1 pl-5 text-body text-fg">{g.map((x, j) => <li key={j}>{x.text}{j === g.length - 1 && end}</li>)}</ul>;
-    if (g.kind === "code") return <pre key={i} className="scroll-quiet overflow-x-auto rounded-md bg-tray p-3 font-mono text-body-sm text-fg">{g.text}{end}</pre>;
-    return <p key={i} className="text-body text-fg">{g.text}{end}</p>;
+    if (Array.isArray(g)) return <ul key={i} className="grid list-disc gap-1 pl-5 text-body text-fg">{g.map((x, j) => <li key={j}><Masked line={x.text} ink="italic text-fg-3" />{j === g.length - 1 && end}</li>)}</ul>;
+    if (g.kind === "code") return <pre key={i} className="scroll-quiet overflow-x-auto rounded-md bg-tray p-3 font-mono text-body-sm text-fg"><Masked line={g.text} ink="italic text-fg-3" />{end}</pre>;
+    return <p key={i} className="text-body text-fg"><Masked line={g.text} ink="italic text-fg-3" />{end}</p>;
   });
 }

@@ -12,7 +12,8 @@ import { titleWords } from "../localize";
 import { workSteps } from "../doc-model";
 import { LEVELS, securityView } from "../security-model";
 import { patchLines, plainHeadline } from "../work-model";
-import { Lines } from "./diff-lines";
+import { Lines } from "./diff-lines";
+import { Masked } from "./masked";
 
 /** A level as text plus a small dot (no badge): the worst two in the down mark, Medium degraded, Low quiet. */
 const DOT: Record<Severity, string> = { Critical: "bg-down-mark", High: "bg-down-mark", Medium: "bg-degraded-mark", Low: "bg-stopped-mark" };
@@ -99,7 +100,7 @@ export function SecurityColumns({ events, live, terminal = null }: { events: rea
           {v.findings.length > 0 ? (
             <ul className="grid gap-2">{v.findings.map((f, i) => (
               <li key={i} className="grid gap-1 rounded-md bg-tray p-3">
-                <p className="flex items-start gap-2 text-body-sm text-fg"><Level level={f.level} /><span className="min-w-0">{f.title}</span></p>
+                <p className="flex items-start gap-2 text-body-sm text-fg"><Level level={f.level} /><span className="min-w-0"><Masked line={f.title} ink="italic text-fg-3" /></span></p>
                 {f.file && <p className="truncate font-mono text-caption text-fg-3">{f.file}</p>}
               </li>
             ))}</ul>
@@ -130,8 +131,8 @@ function FindingCard({ f }: { f: Finding }) {
   const t = useT();
   return (
     <article data-slot="finding" className="grid gap-1.5 rounded-md border border-line bg-card p-3 shadow-xs">
-      <p className="flex items-start gap-2 text-body-sm font-medium text-fg"><Level level={f.level} /><span className="min-w-0">{f.title}</span></p>
-      <p className="text-body-sm text-fg-2">{t("work.sec.fix", { advice: f.advice })}</p>
+      <p className="flex items-start gap-2 text-body-sm font-medium text-fg"><Level level={f.level} /><span className="min-w-0"><Masked line={f.title} ink="italic text-fg-3" /></span></p>
+      <p className="text-body-sm text-fg-2">{t("work.sec.fix", { advice: "" })}<Masked line={f.advice} ink="italic text-fg-3" /></p>
     </article>
   );
 }
