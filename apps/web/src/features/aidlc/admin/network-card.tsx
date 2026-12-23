@@ -4,14 +4,14 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo } from "react";
 import type { AdminNetworkRunDto } from "@starterkit/shared/contracts/aidlc-admin";
-import { type Column, ColumnsMenu, DataTable, EmptyState, Panel, Progress, RelativeTime, Toolbar } from "@starterkit/ui/ds";
+import { type Column, ColumnsMenu, DataTable, EmptyState, ErrorState, InfoTip, Panel, Progress, RelativeTime, Toolbar } from "@starterkit/ui/ds";
 import { cn } from "@starterkit/ui/lib/cn";
 import { formatNumber } from "@starterkit/ui/lib/format";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { Skeleton } from "@starterkit/ui/ui/skeleton";
-import { ActiveUserIcon, AllowlistIcon, CloseIcon, LogIcon, RefreshIcon, SecureIcon } from "@starterkit/ui/ui/icons";
+import { ActiveUserIcon, AllowlistIcon, CloseIcon, LogIcon, SecureIcon } from "@starterkit/ui/ui/icons";
 import { SavedViewsMenu } from "@/components/saved-views-menu";
 import { errorText } from "@/lib/client/api";
 import { useTableQuery } from "@/lib/client/use-table-query";
@@ -27,6 +27,7 @@ import { deskRole, type Desk } from "../network";
 import { discOf, placesOf } from "../network-shape";
 import { boxOf, combinedDesks, drawnLines, SHELF_Y, type DrawnLine } from "./network-model";
 import { useAdminNetwork } from "./use-admin-insights";
+import { listError } from "../lists-model";
 
 const STROKE: Record<DrawnLine["kind"], string> = { handoff: "stroke-fg-4", back: "stroke-degraded-mark", parked: "stroke-down-mark" };
 const DOT: Record<DrawnLine["kind"], string> = { handoff: "bg-fg-4", back: "bg-degraded-mark", parked: "bg-down-mark" };
@@ -113,15 +114,12 @@ export function NetworkCard({ st }: { st: InsightsState }) {
   const busy = useDelayedFlag(q.isFetching && q.isPlaceholderData);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `choose` is rebuilt each render; the URL changes once.
   useEffect(() => { if (missing) choose(null); }, [missing]);
+  // The lead line behind an info button beside the title, so the head lines up with its neighbours' (design's check).
+  const title = <span className="inline-flex items-center gap-1">{t("admin.net.title")}<InfoTip label={t("admin.net.title")}>{t("admin.net.lead")}</InfoTip></span>;
   if (q.error && !d) {
-    return (
-      <Panel title={t("admin.net.title")}>
-        <EmptyState icon={LogIcon} title={t("admin.net.loadFailed")} description={errorText(q.error)}
-          action={<Button variant="secondary" onClick={() => void q.refetch()}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>} />
-      </Panel>
-    );
+    return <Panel size="roomy" title={t("admin.net.title")}><ErrorState {...listError(t, q.error, t("admin.net.loadFailed"), () => void q.refetch())} /></Panel>;
   }
-  if (!d) return <Panel title={t("admin.net.title")} description={t("admin.net.lead")}><div aria-busy={skeleton} style={{ aspectRatio: `${LOW.w} / ${LOW.h}` }}>{skeleton && <Skeleton className="size-full rounded-lg" />}</div></Panel>;
+  if (!d) return <Panel size="roomy" title={title}><div aria-busy={skeleton} style={{ aspectRatio: `${LOW.w} / ${LOW.h}` }}>{skeleton && <Skeleton className="size-full rounded-lg" />}</div></Panel>;
   const net = combinedDesks(d.desks);
   const box = boxOf(d);
   const places = placesOf(net, box);
@@ -129,7 +127,7 @@ export function NetworkCard({ st }: { st: InsightsState }) {
   const footnote = [d.read === 1 ? t("admin.net.readOne") : t("admin.net.read", { n: formatNumber(d.read) }), d.unread ? t("admin.net.unread", { n: formatNumber(d.unread) }) : null].filter(Boolean).join(" ");
   return (
     <div className="grid gap-4">
-      <Panel title={t("admin.net.title")} description={t("admin.net.lead")} footnote={footnote} notice={q.error ? <StaleNotice q={q} /> : undefined}>
+      <Panel size="roomy" title={title} footnote={footnote} notice={q.error ? <StaleNotice q={q} /> : undefined}>
         {busy && <div className="relative h-0"><Progress label={t("admin.loading")} hideLabel size="sm" className="absolute inset-x-0 top-0" /></div>}
         {!lines.length ? <EmptyState icon={LogIcon} title={t("admin.net.empty.title")} description={t("admin.net.empty.text")} /> : (
           <div className="grid gap-5">

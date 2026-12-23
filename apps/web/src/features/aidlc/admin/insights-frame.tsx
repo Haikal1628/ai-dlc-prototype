@@ -81,22 +81,20 @@ export function InsightsFrame({ tab, url, data, busy, stale, actions, children }
       <PageHeader title={t("admin.insights.title")} description={t(`admin.${tab}.lead`)} actions={actions} />
       {stale}
       <div className="grid grid-cols-1 gap-4">
-        <RouteTabs aria-label={t("admin.tabs")}>
+        {/* One row: the tabs on the left, the range on the right; the project choice (many projects) on the next. */}
+        <div data-slot="insights-bar" className="flex flex-wrap items-center gap-3"><RouteTabs aria-label={t("admin.tabs")}>
           {TABS.map((x) => (
             <Link key={x.tab} href={url.tabHref(x.href)} aria-current={x.tab === tab ? "page" : undefined}>{t(`admin.tab.${x.tab}`)}</Link>
           ))}
-        </RouteTabs>
-        <div className="flex flex-wrap items-center gap-3">
-          {d.projects.length > 1 && (
-            // Many projects: the choices scroll sideways in their own strip, never the page.
-            <div className="scroll-quiet min-w-0 max-w-full overflow-x-auto"><Segmented<string> label={t("admin.project.label")} value={url.st.projectId ?? ""} onChange={(v) => url.set("project", v || null)}
-              options={[{ value: "", label: t("admin.project.all") }, ...d.projects.map((p) => ({ value: p.id, label: p.name }))]} /></div>
-          )}
-          <span className="ml-auto">
+        </RouteTabs><span className="ml-auto">
             <Segmented<ResultsRange> label={t("admin.range.label")} value={d.range} onChange={(v) => url.set("range", v === "30d" ? null : v)}
               options={RESULTS_RANGES.map((r) => ({ value: r, label: t(`admin.range.${r}`) }))} />
-          </span>
-        </div>
+          </span></div>
+        {d.projects.length > 1 && (
+          // Many projects: the choices scroll sideways in their own strip, never the page.
+          <div className="scroll-quiet min-w-0 max-w-full overflow-x-auto"><Segmented<string> label={t("admin.project.label")} value={url.st.projectId ?? ""} onChange={(v) => url.set("project", v || null)}
+            options={[{ value: "", label: t("admin.project.all") }, ...d.projects.map((p) => ({ value: p.id, label: p.name }))]} /></div>
+        )}
         {busy && <div className="relative h-0"><Progress label={t("admin.loading")} hideLabel size="sm" className="absolute inset-x-0 top-0" /></div>}
         {d.capped && <p role="status" className="m-0 text-body-sm text-fg-2">{t("admin.capped", { n: formatNumber(d.cap) })}</p>}
       </div>

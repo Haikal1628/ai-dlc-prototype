@@ -10,7 +10,7 @@ import { niceTicks, tickLabel, yTickWidth } from "../lib/chart-scale";
 import { ellipsize, foldBarSeries, stackTopKey } from "../lib/series";
 import { EmptyState } from "../ds/states";
 import { ChartDefs, useChartId } from "./chart-defs";
-import { ChartFrame } from "./chart-frame";
+import { ChartFrame, type ChartView } from "./chart-frame";
 import { ChartTooltipBox } from "./chart-tooltip";
 import { useSettled } from "./use-settled";
 import { AXIS_TICK, BASELINE, CHART_HEIGHT, DASH, GRID, MARGIN, type SeriesTone, softColor, TICK_GAP, toneColor, X_AXIS_HEIGHT } from "./chart-theme";
@@ -29,6 +29,8 @@ type Props = {
   stacked?: boolean; format: (v: number) => string; height?: number;
   /** The page shows ChartLegend in the Panel header instead (spec §6.1). */
   hideLegend?: boolean;
+  /** The Chart / Table choice held by the page (its `ChartViewToggle` in the card head); unset, the chart has its own. */
+  view?: ChartView; onViewChange?: (v: ChartView) => void;
 };
 type ShapeProps = { x?: number; y?: number; width?: number; height?: number; index?: number; payload?: Row; stackedBarStart?: number; background?: { y?: number | null; height?: number | null } };
 
@@ -75,7 +77,7 @@ function PeakLabel({ centre, y, text }: { centre: number; y: number; text: strin
  * only the top segment and keep a 2 px gap between segments; grouped bars 2 px apart. Hovered band stays, the rest
  * drop to 40 %. Direct label on the max bar only. Mount: grow from the baseline, 12 ms stagger (cap 200 ms).
  */
-export function BarChart({ label, categories, series, stacked, format, height = CHART_HEIGHT.standard, hideLegend }: Props) {
+export function BarChart({ label, categories, series, stacked, format, height = CHART_HEIGHT.standard, hideLegend, view, onViewChange }: Props) {
   const id = useChartId();
   const host = useRef<HTMLDivElement>(null);
   const plot = useSettled(host);
@@ -126,7 +128,7 @@ export function BarChart({ label, categories, series, stacked, format, height = 
 
   return (
     <ChartFrame
-      label={label}
+      label={label} view={view} onViewChange={onViewChange}
       legend={hideLegend ? undefined : s.map((x) => ({ label: x.label, color: x.fill, striped: x.striped }))}
       table={{ columns: ["Category", ...s.map((x) => x.label)], rows: rows.map((r, i) => [categories[i]!, ...s.map((x) => { const v = val(r, x.key); return v == null ? "–" : format(v); })]) }}
     >
