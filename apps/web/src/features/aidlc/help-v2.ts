@@ -32,9 +32,9 @@ export interface HelpQuestion { key: string; question: string; answer: string; s
 
 const PAGE_QUESTIONS: Record<HelpPage, readonly { key: string; showMe?: readonly string[] }[]> = {
   home: [{ key: "home.needs" }, { key: "home.running" }],
-  decisions: [{ key: "decisions.waiting" }, { key: "decisions.who" }],
+  decisions: [{ key: "decisions.waiting" }, { key: "often.who" }],
   decision: [{ key: "decision.deciding", showMe: ["decide-approve", "decide-changes", "decide-reject"] }, { key: "decision.notSure" }, { key: "decision.after" }],
-  requests: [{ key: "requests.send", showMe: ["new-request"] }, { key: "requests.states" }],
+  requests: [{ key: "often.change", showMe: ["new-request"] }, { key: "requests.states" }],
   request: [{ key: "request.now", showMe: ["see-work"] }, { key: "request.log", showMe: ["system-steps"] }, { key: "request.long" }],
   projects: [{ key: "projects.what" }, { key: "projects.who" }],
 };
@@ -49,7 +49,8 @@ const question = (t: T, key: string, showMe: readonly string[] = []): HelpQuesti
 export function helpQuestions(t: T, page: HelpPage | null): { page: HelpQuestion[]; often: HelpQuestion[] } {
   return {
     page: page ? PAGE_QUESTIONS[page].map((q) => question(t, q.key, q.showMe)) : [],
-    often: OFTEN_ASKED.map((k) => question(t, `often.${k}`)),
+    // A question the page already asks (the twins merged, Q48) is not asked again under "Often asked".
+    often: OFTEN_ASKED.filter((k) => !page || !PAGE_QUESTIONS[page].some((q) => q.key === `often.${k}`)).map((k) => question(t, `often.${k}`)),
   };
 }
 
