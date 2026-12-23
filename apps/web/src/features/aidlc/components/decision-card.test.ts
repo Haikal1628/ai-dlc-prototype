@@ -51,7 +51,7 @@ const g3 = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
 // card's markup at once sees them whatever test ran before it.
 beforeAll(async () => {
   const question: DecisionCardProps = { variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["A", "B"], onDecide: none };
-  for (const [p, selector] of [[g2(), '[data-slot="recommendation"]'], [g2(), '[data-slot="g2-facts"]'], [g2(), '[data-slot="decision-tip"]'], [g1({ clashes: [{ run: 3, files: ["src/a.ts"] }] }), '[data-slot="clash"]'],
+  for (const [p, selector] of [[g2(), '[data-slot="recommendation"]'], [g2(), '[data-slot="g2-facts"]'], [g2(), '[data-slot="decision-tip"]'], [g1(), "dl"], [g2(), ".decoration-dashed"], [g1({ clashes: [{ run: 3, files: ["src/a.ts"] }] }), '[data-slot="clash"]'],
     [g3(), '[data-slot="g3-ready"]'], [g3(), '[data-slot="g3-facts"]'], [parked(), 'input[type="radio"]'], [question, "textarea"]] as const) {
     await part(await mount(p), selector);
     await act(async () => root?.unmount());
@@ -309,6 +309,9 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     const el = await mount(g2());
     const tip = await part(el, '[data-slot="decision-tip"]');
     expect(tip.textContent).toContain("First time giving final approval?");
+    // In the card's flow above the evidence, never over it (design 23 Dec 2026: a first G2 is when Try it matters most).
+    expect(tip.className).not.toMatch(/\b(absolute|fixed|sticky)\b/);
+    expect(tip.parentElement!.className).not.toMatch(/\b(absolute|fixed|relative)\b/);
     expect([...tip.querySelectorAll("button, a")].map((b) => [b.textContent, (b as HTMLElement).dataset.variant, b.getAttribute("href")])).toEqual([["Got it", "secondary", null], ["How it works", "ghost", "/aidlc/help"]]);
     await act(async () => (tip.querySelector("button") as HTMLButtonElement).click());
     expect(el.querySelector('[data-slot="decision-tip"]')).toBeNull();
@@ -319,6 +322,17 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     // Another kind of decision still has its own tip, in the person's language.
     await act(async () => root!.unmount());
     expect((await part(await mount(g1(), "id"), '[data-slot="decision-tip"]')).textContent).toContain("Pertama kali menyetujui rencana?");
+  });
+  it("Q24: the tip sits in the flow on G1, a question and a parked card too, before what is decided on", async () => {
+    for (const p of [g1(), parked(), { variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["A", "B"], onDecide: none } as DecisionCardProps]) {
+      const el = await mount(p);
+      const tip = await part(el, '[data-slot="decision-tip"]');
+      expect(tip.className).not.toMatch(/\b(absolute|fixed|sticky)\b/);
+      // Everything after the header follows the tip in the page's order.
+      const later = el.querySelector('[data-slot="plan-none"], dl, input[type="radio"], textarea, [data-slot="decision-blocked"]');
+      if (later) expect(tip.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      await act(async () => root!.unmount()); root = undefined; localStorage.clear();
+    }
   });
   it("Q24: How it works opens the Help panel once it is on the page, and the tip goes away", async () => {
     document.documentElement.dataset.helpReady = "";

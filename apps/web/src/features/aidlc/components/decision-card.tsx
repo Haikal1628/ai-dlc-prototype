@@ -11,7 +11,6 @@ import type { G2Said } from "../g2-model";
 import { BlockedButton, ChunkBoundary, Disclosure, InfoTip } from "@starterkit/ui/ds";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { ArrowRightIcon, InsightIcon, NavHelpIcon } from "@starterkit/ui/ui/icons";
-import { Term } from "./decision-term";
 import { useT } from "../i18n/lang";
 import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
 import { Row } from "./decision-row";
@@ -27,7 +26,11 @@ const PlanClash = dynamic(() => import("./recommendation-box").then((m) => m.Pla
 const NoteField = dynamic(() => import("./decision-fields").then((m) => m.NoteField), { ssr: false, loading: () => <LazyShape h={84} /> });
 const WayPicker = dynamic(() => import("./decision-fields").then((m) => m.WayPicker<Choice>), { ssr: false, loading: () => <LazyShape h={164} /> });
 // G2's evidence (try it, what changed, the checks, what was not checked, notes, cost): Approve waits until it shows.
-// The first-time tip floats over the card (no room of its own, so nothing moves when it comes or goes).
+// The first-time tip takes its own place above the evidence and pushes it down: it never covers what is decided on.
+// G1's plan, with what it changes outside its part, and the decision's dashed word (Q25): first load of the request page
+// stays under its ceiling (design 23 Dec 2026).
+const PlanFacts = dynamic(() => import("./g1-facts").then((m) => m.PlanFacts), { ssr: false, loading: () => <LazyShape h={164} /> });
+const TermLine = dynamic(() => import("./decision-term").then((m) => m.TermLine), { ssr: false, loading: () => <LazyShape h={20} /> });
 const DecisionTip = dynamic(() => import("./decision-tip"), { ssr: false, loading: () => null });
 const G2Facts = dynamic(() => import("./g2-facts").then((m) => m.G2Facts), { ssr: false, loading: () => <LazyShape h={280} /> });
 const ReleaseFacts = dynamic(() => import("./g3-facts").then((m) => m.ReleaseFacts), { ssr: false, loading: () => <LazyShape h={132} /> });
@@ -52,8 +55,6 @@ const NOTE_REQUIRED: readonly Choice[] = ["reject", "cancel"];
 const GATES: readonly DecisionVariant[] = ["g1", "g2", "g3"];
 /** The decisions named by a word from Help (Q25); every one but G3 also has a first-time tip (Q24). */
 const TERM: Partial<Record<DecisionVariant, "g1" | "g2" | "parked">> = { g1: "g1", g2: "g2", parked: "parked" };
-/** Where the dashed word goes in its sentence, so each language keeps its own word order. */
-const MARK = "\u0000";
 
 /**
  * G3's "Ready to release" block (kontrak G3 section 8), from the readiness check and the test server's health check the
@@ -224,41 +225,15 @@ export function DecisionCard(p: DecisionCardProps) {
         <h3 id={`${id}-title`} className="text-title-sm text-fg">{variant === "question" ? summary : variant === "g3" ? (release ? t("decision.ask.g3", { title: release.title }) : t("decision.ask.g3Plain")) : t(variant === "g2" && preview?.healthy ? "decision.ask.g2Try" : `decision.ask.${variant}`)}</h3>
         <p className="m-0 text-body-sm text-fg-3">{variant === "g3" ? t("g3.nothingYet") : request}</p>
         {/* Q25: the decision's name from Help's words, dashed, its meaning a press away. */}
-        {term && !readOnly && (
-          <p className="m-0 text-body-sm text-fg-2">{t(`ui.run.giving.${term}`, { term: MARK }).split(MARK).flatMap((part, i) => i ? [<Term key={i} word={t(`ui.run.term.${term}`)} meaning={t(`ui.run.term.${term}.means`)} />, part] : [part])}</p>
-        )}
+        {term && !readOnly && <ChunkBoundary><TermLine term={term} /></ChunkBoundary>}
       </header>
       </div>
-      {/* Q24: once per person per kind of decision (this browser), over the card's top. */}
-      {variant !== "g3" && !readOnly && <div className="relative"><ChunkBoundary><DecisionTip tip={variant} /></ChunkBoundary></div>}
+      {/* Q24: once per person per kind of decision (this browser), under the title and above the evidence. */}
+      {variant !== "g3" && !readOnly && <ChunkBoundary><DecisionTip tip={variant} /></ChunkBoundary>}
       {stuck && <p data-slot="decision-blocked" className="m-0 rounded-lg bg-tray px-4 py-3 text-body-sm font-medium text-fg">{blocked}</p>}
       {!((variant === "g1" || variant === "g2") && !readOnly) && room}
 
-      {variant === "g1" && plan && (
-        <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
-          <Row label={t("plan.build")}>{plan.build}</Row>
-          <Row label={t("plan.done")}>
-            <ol className="m-0 grid list-none gap-1.5 p-0">
-              {plan.criteria.map((c, i) => (
-                <li key={`${i}-${c}`} className="flex items-start gap-2"><span aria-hidden="true" className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-card text-caption tabular text-fg-3">{i + 1}</span>{c}</li>
-              ))}
-            </ol>
-          </Row>
-          <Row label={t("plan.out")}>{plan.notIncluded.length ? plan.notIncluded.join(", ") : t("plan.outNone")}</Row>
-          {plan.fields && plan.fields.length > 0 && <Row label={t("plan.fields")}>{plan.fields.map((f) => t(`plan.field.${f}`)).join(", ")}</Row>}
-        </dl>
-      )}
-      {variant === "g1" && !plan && (
-        <p data-slot="plan-none" className="m-0 rounded-lg bg-tray px-4 py-3 text-body-sm text-fg-3">{t("plan.none")}</p>
-      )}
-
-      {/* Run #3: a plan that needed package.json was approved without a word about it, then the gate refused the work. */}
-      {variant === "g1" && outside.length > 0 && (
-        <p data-slot="also-outside" className="m-0 rounded-lg border border-line bg-tray p-3.5 text-body-sm text-fg">{t("ui.run.alsoOutside", { names: outside.join(", ") })}</p>
-      )}
-      {variant === "g1" && alsoChanges.map((a) => (
-        <p key={a.part} data-slot="also-changes" className="m-0 rounded-lg border border-line bg-tray p-3.5 text-body-sm text-fg">{t("plan.also", a)}</p>
-      ))}
+      {variant === "g1" && <ChunkBoundary><PlanFacts plan={plan} outside={outside} alsoChanges={alsoChanges} /></ChunkBoundary>}
       {variant === "g1" && clashes.length > 0 && <ChunkBoundary><PlanClash clashes={clashes} /></ChunkBoundary>}
 
       {/* G2's evidence loads on demand (bundle budget, design 23 Dec 2026); Approve waits until it shows. */}
