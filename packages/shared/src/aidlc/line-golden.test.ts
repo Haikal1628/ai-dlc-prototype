@@ -459,6 +459,28 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "next": "The project Admin decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
   },
+  "parked stepFailed": {
+    "line": "Parked: The system could not finish this step. Waiting on the Admin. Last event 3 h ago.",
+    "card": {
+      "what": "The system could not finish this step.",
+      "cause": "The reason the engine gave.",
+      "causedBy": "system",
+      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "attempts": "No agent works on this run until the project Admin resumes it.",
+      "next": "The project Admin decides: resume with the limits reset, or close the run."
+    }
+  },
+  "parked stepFailed escalated full": {
+    "line": "Parked: The system could not finish this step. Waiting on the Admin. Last event 3 h ago.",
+    "card": {
+      "what": "The system could not finish this step.",
+      "cause": "The reason the engine gave.",
+      "causedBy": "system",
+      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "attempts": "No agent works on this run until the project Admin resumes it.",
+      "next": "The project Admin decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
+    }
+  },
   "parked projectNotLive": {
     "line": "Parked: This project is not live, so no agent works on it. Send the request again in a live project. Waiting on the Admin. Last event 3 h ago.",
     "card": {

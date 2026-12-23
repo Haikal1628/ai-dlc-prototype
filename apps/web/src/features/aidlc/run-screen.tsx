@@ -8,6 +8,7 @@ import { isDeployEffect, limits, parkedWays, steps, waitingOn, type Actor, type 
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 import { dotState } from "@starterkit/shared/aidlc/home-runs";
 import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
+import { planCheckFor } from "@starterkit/shared/aidlc/plan-check";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
 import { AvatarStack, ChunkBoundary, EmptyState, Panel, RouteTabs } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
@@ -289,7 +290,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               ) : <span className="flex flex-wrap items-center gap-2">{t("g2.changedNotYet")}{seeWorkLink}</span>,
             } : undefined}
             checks={g2?.checks ? CHECKS.filter(([k]) => typeof g2.checks![k] === "boolean").map(([k, label]) => ({ label: t(label), ok: g2.checks![k]! })) : undefined}
-            notes={g2?.notes}
+            notes={g2?.notes} notChecked={g2?.notChecked}
             details={g2 && g2.criteria.length > 0 ? (
               <ul className="m-0 grid list-none gap-2 p-0">
                 {g2.criteria.map((c, i) => (
@@ -302,7 +303,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             ) : undefined}
             happened={gate === "parked" ? words.failure?.card.what : undefined} ways={gate === "parked" ? parkedWays(run) : undefined}
             pendingMerge={gate === "parked" && run.applying?.kind === "merge"}
-            recommendation={gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: g2?.checks ?? null, policy }) : null}
+            planCheck={gate === "g1" ? planCheckFor(run) : null}
+            recommendation={gate === "g1" || gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: g2?.checks ?? null, policy }) : null}
             readOnly={readOnly} blocked={blocked?.text ?? null} choiceBlocked={gate === "g3" ? { release: words.blocked.release?.text ?? null } : undefined}
             pending={actions.busy === "decide" ? sending : null} error={actions.problem?.text ?? null}
             room={<RoomLine rooms={roomLeft(limits(run, policy))} />}

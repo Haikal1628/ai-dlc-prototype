@@ -139,11 +139,13 @@ export async function advanceRun(on: typeof db, data: unknown, deps: Deps = {}, 
  * Q65: a run whose step failed for good. Its project's turn is freed and the next run in line woken, so one broken run
  * never blocks the others, and the app's Admins are told once per failed job (`key`). The cause goes to the server log
  * only. The turn is freed in its own transaction first, so a notice that cannot be sent never keeps it (logged, not thrown).
- * Parking the run itself ("The system could not apply this step") waits for the stepFailed cause in run.ts.
+ * The run itself parks with the cause `stepFailed` for the project Admin, who resumes it at the same step or closes it; a
+ * deploy step under way is never parked (`systemStop`). A park that cannot be saved never keeps the turn either.
  */
 async function letGo(on: typeof db, spaceId: string, runId: string, key: string, cause?: unknown, notify: typeof notifyStepFailed = notifyStepFailed) {
   const at = { spaceIds: [spaceId], userId: null };
   log.warn({ runId, error: cause instanceof Error ? cause.name : "unknown", message: cause instanceof Error ? cause.message : undefined }, "aidlc: a step failed for good");
+  await parkFailed(on, spaceId, runId).catch((e: unknown) => log.error({ runId, error: e instanceof Error ? e.name : "unknown" }, "aidlc: a failed run could not be parked"));
   const run = await withSpace(at, async (tx) => {
     const [run] = await tx.select({ projectId: r.projectId, number: r.number, title: r.title }).from(r).where(eq(r.id, runId));
     if (!run) return null;
@@ -158,6 +160,18 @@ async function letGo(on: typeof db, spaceId: string, runId: string, key: string,
   if (!run) return;
   await withSpace(at, (tx) => notify(tx, spaceId, key, { runId, number: run.number, title: run.title.slice(0, 200) }), on)
     .catch((e: unknown) => log.error({ runId, error: e instanceof Error ? e.name : "unknown" }, "aidlc: the step_failed notice could not be sent"));
+}
+
+const STEP_FAILED = "It was tried several times and failed each time. The details are in the server log.";
+async function parkFailed(on: typeof db, spaceId: string, runId: string) {
+  const [run] = await withSpace({ spaceIds: [spaceId], userId: null }, (tx) => tx.select({ projectId: r.projectId, number: r.number }).from(r).where(eq(r.id, runId)), on);
+  if (!run) return;
+  const store = new PgRunStore<CiRun, QaOut>({ spaceId, projectId: run.projectId, on });
+  const rec = await store.load(run.number);
+  const parked = rec && systemStop(rec.run, "stepFailed", STEP_FAILED, Date.now());
+  if (!rec || parked === rec.run) return;
+  const out = recordWith(rec, parked!);
+  await store.save(out.record, out.events, rec.seq);
 }
 
 /**

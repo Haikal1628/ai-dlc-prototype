@@ -1,3 +1,4 @@
+import { planCheckDue } from "@starterkit/shared/aidlc/plan-check";
 import path from "node:path";
 import { type ConditionalAgent, DEFAULT_HIGH_RISK_PATHS, POLICY } from "@starterkit/shared/aidlc/run";
 import { WHOLE_APP } from "@starterkit/shared/aidlc/parts";
@@ -127,6 +128,8 @@ export function queueFullIn(lane: string, slots: Slots, runs: readonly SlotRun[]
 /** Which global limit a step takes: an agent slot, the CI slot, or none (a deterministic step or a decision's effect). */
 export function stepNeeds(run: { stage: Stage; applying?: { kind: string } | null }): "agent" | "ci" | null {
   if (run.applying) return null;
+  // The plan check at the plan approval is an AI call too (PRD 12.13 item 4).
+  if (run.stage === "g1" && planCheckDue(run as Parameters<typeof planCheckDue>[0])) return "agent";
   if (AGENT_STAGES.includes(run.stage)) return "agent";
   return run.stage === "ci" ? "ci" : null;
 }

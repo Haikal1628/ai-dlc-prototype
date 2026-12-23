@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_SCHEMA_VERSION, parseEvent, toEvents } from "./events";
-import { EVIDENCE_CRITERIA_MAX, EVIDENCE_TEXT_MAX, qaCriteriaOf } from "./evidence";
+import { EVIDENCE_CRITERIA_MAX, EVIDENCE_TEXT_MAX, notCheckedOf, qaCriteriaOf } from "./evidence";
 import { buildReady, ciResult, decideG1, intakeDone, newRun, planReady, qaResult, triaged } from "./run";
 
 // Design's ruling on the QA Evaluator view (gap 1): every "QA verdict" event carries the QA Engineer's goals, not only a
@@ -22,6 +22,18 @@ describe("QA verdict events carry the goals", () => {
     expect(verdict?.criteria).toEqual(goals);
     expect(toEvents(r).find((e) => e.title === "QA verdict: FAIL")?.criteria).toEqual(goals);
   });
+  it("what QA did not check rides on the verdict too: a list, an empty list (nothing left out), or absent (not told)", () => {
+    const say = (left?: string[]) => {
+      const e = toEvents(qaResult(atQa(), "PASS", T, M, undefined, undefined, undefined, qaCriteriaOf(goals), left)).find((x) => x.title === "QA verdict: PASS")!;
+      expect(parseEvent(JSON.parse(JSON.stringify(e)))?.notChecked).toEqual(left);
+      return e.notChecked;
+    };
+    expect(say(["No browser was opened."])).toEqual(["No browser was opened."]);
+    expect(say([])).toEqual([]);
+    expect(say()).toBeUndefined();
+    const capped = notCheckedOf(Array.from({ length: EVIDENCE_CRITERIA_MAX + 3 }, () => "x".repeat(EVIDENCE_TEXT_MAX + 9)));
+    expect([capped.length, capped[0]!.length]).toEqual([EVIDENCE_CRITERIA_MAX, EVIDENCE_TEXT_MAX]);
+  });
   it("capped and redacted like the evidence; a line with criteria parses, a bad one does not, an old one without stays valid", () => {
     const many = Array.from({ length: EVIDENCE_CRITERIA_MAX + 4 }, () => ({ criterion: "x".repeat(EVIDENCE_TEXT_MAX + 50), met: true, evidence: "the link had secret=ABCDEFGHJKMNPQRS" }));
     const capped = qaCriteriaOf(many);
@@ -31,6 +43,7 @@ describe("QA verdict events carry the goals", () => {
     const line = { v: EVENT_SCHEMA_VERSION, run: 9, seq: 5, at: T, actor: "QA", source: "agent", basis: "narrative", kind: "step", title: "QA verdict: FAIL", text: "", policyVersion: "p", criteria: goals };
     expect(parseEvent(line)?.criteria).toEqual(goals);
     expect(parseEvent({ ...line, criteria: [{ criterion: "a", met: "yes", evidence: "" }] })).toBeNull();
+    expect(parseEvent({ ...line, notChecked: [1] })).toBeNull();
     const { criteria: _drop, ...old } = line;
     expect(parseEvent(old)).not.toBeNull();
   });

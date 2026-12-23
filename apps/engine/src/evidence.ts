@@ -97,6 +97,7 @@ export function evidenceMarkdown(r: RunState, f: EvidenceFacts): string {
     "## 5. QA verdict",
     qa ? `**${qa.verdict}**${qa.blockedBy ? ` (blocked by: ${qa.blockedBy})` : ""}` : "No verdict.",
     ...(qa ? qa.findings.map((x) => `- ${x.criterion}: ${x.met ? "met" : "not met"}. ${x.evidence}`) : []),
+    ...(qa ? ["Not checked, in QA's own words:", ...(qa.notChecked == null ? ["- not reported"] : qa.notChecked.length ? qa.notChecked.map((x) => `- ${x}`) : ["- nothing left unchecked"])] : []),
     "",
     "## 6. Security controls",
     "- Agents run without tokens or keys (scrubbed environment) and never commit: the Orchestrator applies gated changes.",

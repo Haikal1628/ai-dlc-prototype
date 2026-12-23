@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { dialogWords } from "../dialog-words";
 import type { PlanField } from "@starterkit/shared/aidlc/plan-summary";
+import type { PlanCheck } from "@starterkit/shared/aidlc/plan-check";
 import type { Recommendation } from "@starterkit/shared/aidlc/recommend";
 import type { ParkedWay } from "@starterkit/shared/aidlc/run";
 import { BlockedButton, Disclosure, Field, InfoTip, Progress, RadioGroup } from "@starterkit/ui/ds";
@@ -70,6 +71,8 @@ export type DecisionCardProps = {
   checks?: readonly DecisionCheck[];
   /** G2: the Security Engineer's Low findings, titles only (PRD §4: "Low becomes a note on the final approval card"). */
   notes?: readonly string[];
+  /** What QA did not check (PRD 12.4): always a row on the final approval; null: QA did not tell. */
+  notChecked?: readonly string[] | null;
   /** G2: the full evidence, folded under "See the details". */
   details?: ReactNode;
   /** Room left (PRD 0.95, Q18): the small line of what is left of the retry limits, under the header. */
@@ -86,6 +89,8 @@ export type DecisionCardProps = {
   happened?: string;
   /** `recommend()`'s answer (decision 24); null or absent: no box at all. */
   recommendation?: Recommendation | null;
+  /** On the plan approval: the plan check's own reasons and what a person should still check. */
+  planCheck?: Pick<PlanCheck, "reasons" | "check"> | null;
   /** The Goal Baseline version (G1) or the commit (G2, G3) the decision is bound to. */
   bound?: string;
   /** A question's options, each one press. */
@@ -219,7 +224,7 @@ function TryIt({ preview }: { preview: { url: string; healthy: boolean } }) {
   );
 }
 
-function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommendation; choiceLabel: string | null; reasons: readonly string[]; still: string | null }) {
+function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommendation; choiceLabel: string | null; reasons: readonly string[]; still: readonly string[] }) {
   const t = useT();
   const has = rec.choice != null;
   return (
@@ -229,12 +234,12 @@ function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommen
         <Icon icon={InsightIcon} size={16} className={has ? "text-primary" : "text-fg-3"} />
         {has ? t("rec.title", { choice: choiceLabel ?? "" }) : t("rec.noneTitle")}
         {/* Less text (PRD 0.57): where it comes from is one press away, not a line on every card. */}
-        <InfoTip label={t("rec.sourceTitle")}>{t("rec.source")}</InfoTip>
+        <InfoTip label={t("rec.sourceTitle")}>{t(rec.because === "planChecked" ? "rec.source.plan" : "rec.source")}</InfoTip>
       </p>
       <ul className="m-0 grid list-none gap-1 p-0 text-body-sm text-fg-2">
         {reasons.map((r) => <li key={r} className="flex items-start gap-2"><Icon icon={CheckIcon} size={14} className="mt-0.5 shrink-0 text-healthy-ink" />{r}</li>)}
         {!has && <li className="flex items-start gap-2">{t(`rec.none.${rec.because as "highRisk"}`)}</li>}
-        {still && <li className="flex items-start gap-2"><Icon icon={WarningIcon} size={14} className="mt-0.5 shrink-0 text-degraded-ink" />{still}</li>}
+        {still.map((s) => <li key={s} className="flex items-start gap-2"><Icon icon={WarningIcon} size={14} className="mt-0.5 shrink-0 text-degraded-ink" />{s}</li>)}
       </ul>
     </section>
   );
@@ -250,7 +255,7 @@ function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommen
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { room, variant, role, request, summary, plan, clashes = [], change, preview, checks, notes, details, cost, ready, release, happened, pendingMerge = false, recommendation = null, bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, onDecide } = p;
+  const { room, variant, role, request, summary, plan, clashes = [], change, preview, checks, notes, notChecked, details, cost, ready, release, happened, pendingMerge = false, recommendation = null, planCheck = null, bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, onDecide } = p;
   const t = useT();
   const id = useId();
   const [text, setText] = useState("");
@@ -280,9 +285,10 @@ export function DecisionCard(p: DecisionCardProps) {
   };
   const passed = checks?.filter((c) => c.ok).length ?? 0;
   const reasons = recommendation?.choice == null ? []
+    : recommendation.because === "planChecked" ? planCheck?.reasons ?? []
     : variant === "g2" ? (checks ?? []).filter((c) => c.ok).slice(0, 3).map((c) => t("rec.passed", { check: c.label }))
       : [t(`rec.why.${recommendation.because as "replanFresh"}`)];
-  const still = recommendation?.choice == null ? null : t(variant === "g2" ? "rec.still.g2" : "rec.still.parked");
+  const still = recommendation?.choice == null ? [] : recommendation.because === "planChecked" ? [...(planCheck?.check ?? []), t("rec.still.g1")] : [t(variant === "g2" ? "rec.still.g2" : "rec.still.parked")];
 
   return (
     <section data-slot="decision-card" data-variant={variant} aria-labelledby={`${id}-title`} className="grid content-start gap-4 rounded-lg border border-line bg-card p-5 shadow-xs">
@@ -350,6 +356,15 @@ export function DecisionCard(p: DecisionCardProps) {
                 <Progress label={t("g2.checks")} hideLabel value={passed} max={checks.length} valueText={t("g2.passed", { n: passed, total: checks.length })} failed={passed < checks.length} />
                 {details && <Disclosure summary={<span className="text-body-sm text-primary">{t("g2.details")}</span>}><div className="pt-2">{details}</div></Disclosure>}
               </span>
+            </Row>
+          )}
+          {notChecked !== undefined && (
+            <Row label={t("g2.notChecked")}>
+              {notChecked?.length
+                ? <ul data-slot="g2-not-checked" className="m-0 grid list-none gap-1 p-0">{notChecked.map((n, i) => (
+                  <li key={i} className="flex items-start gap-2 text-body-sm text-fg-2"><span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-degraded-mark" />{n}</li>
+                ))}</ul>
+                : <span data-slot="g2-not-checked" className="text-body-sm text-fg-2">{t(notChecked ? "g2.notChecked.none" : "g2.notChecked.untold")}</span>}
             </Row>
           )}
           {notes && notes.length > 0 && (

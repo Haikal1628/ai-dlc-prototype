@@ -140,7 +140,7 @@ export function ciRounds(events: readonly RunEvent[]): CiRound[] {
 }
 
 export type QaCriterion = { criterion: string; met: boolean; evidence: string };
-export type QaReview = { verdict: Verdict; note: string; criteria: QaCriterion[] | null };
+export type QaReview = { verdict: Verdict; note: string; criteria: QaCriterion[] | null; notChecked: string[] | null };
 /**
  * See the work for the QA Engineer (PRD 12.11, QA Evaluator): the latest "QA verdict: X" with its note (the cost
  * sentence dropped), and its goals: on the verdict event itself for every verdict, or, in a log written before that,
@@ -156,5 +156,5 @@ export function qaReview(events: readonly RunEvent[]): QaReview | null {
   const proof = own ? { criteria: own } : events.slice(at).findLast((e) => e.evidence?.qa)?.evidence?.qa;
   const said = events[at]!.text.replace(/\s*Cost \$[\d.,]+\.\s*$/, "").trim();
   // The engine's own sentence restates the verdict's meaning, which the view already shows: only QA's words count.
-  return { verdict: v, note: isQaVerdictText(said) ? "" : said, criteria: proof ? proof.criteria : null };
+  return { verdict: v, note: isQaVerdictText(said) ? "" : said, criteria: proof ? proof.criteria : null, notChecked: events[at]!.notChecked ?? null };
 }

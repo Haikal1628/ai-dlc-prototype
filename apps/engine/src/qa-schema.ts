@@ -5,7 +5,7 @@ import type { Finding } from "./agents";
 export const QA_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["verdict", "findings"],
+  required: ["verdict", "findings", "notChecked"],
   properties: {
     verdict: { enum: ["PASS", "FAIL", "INCONCLUSIVE", "BLOCKED"] },
     blockedBy: { enum: [...BLOCKED_BY] },
@@ -18,16 +18,19 @@ export const QA_SCHEMA = {
         properties: { criterion: { type: "string" }, met: { type: "boolean" }, evidence: { type: "string" } },
       },
     },
+    /** What this review did not check (PRD 12.4 G2 card, "Not checked"); empty when nothing was left unchecked. */
+    notChecked: { type: "array", items: { type: "string" } },
     note: { type: "string" },
   },
 } as const;
 
-export interface QaAnswer { verdict: Verdict; blockedBy?: BlockedBy; findings: Finding[]; note?: string }
+export interface QaAnswer { verdict: Verdict; blockedBy?: BlockedBy; findings: Finding[]; notChecked?: string[]; note?: string }
 const VERDICTS: readonly string[] = ["PASS", "FAIL", "INCONCLUSIVE", "BLOCKED"];
 
 /**
  * A QA answer the engine may act on, or null. Beyond the shape: PASS needs at least one finding and every finding met;
  * FAIL needs a finding not met; BLOCKED needs its cause. Anything else is not a verdict (the caller makes it INCONCLUSIVE).
+ * `notChecked` never decides: an answer without it (or with another shape) keeps its verdict, and the card says QA did not tell.
  */
 export function parseQa(x: unknown): QaAnswer | null {
   if (!x || typeof x !== "object") return null;
@@ -45,5 +48,6 @@ export function parseQa(x: unknown): QaAnswer | null {
   if (verdict === "PASS" && (!findings.length || findings.some((f) => !f.met))) return null;
   if (verdict === "FAIL" && !findings.some((f) => !f.met)) return null;
   if (verdict === "BLOCKED" && !blockedBy) return null;
-  return { verdict, ...(blockedBy && verdict === "BLOCKED" ? { blockedBy } : {}), findings, ...(typeof o.note === "string" ? { note: o.note } : {}) };
+  const left = Array.isArray(o.notChecked) && o.notChecked.every((n) => typeof n === "string") ? (o.notChecked as string[]).map((n) => n.trim()).filter(Boolean) : undefined;
+  return { verdict, ...(blockedBy && verdict === "BLOCKED" ? { blockedBy } : {}), findings, ...(left ? { notChecked: left } : {}), ...(typeof o.note === "string" ? { note: o.note } : {}) };
 }

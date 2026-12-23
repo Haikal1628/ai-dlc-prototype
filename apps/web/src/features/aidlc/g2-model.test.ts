@@ -16,7 +16,7 @@ const verified = (): RunState => {
 
 describe("the G2 card from the run's evidence (PRD §12.13 item 2)", () => {
   it("no evidence (a run verified before it was logged): nothing to show, so the card keeps 'not available' and no checks", () => {
-    expect(g2View(verified())).toEqual({ files: null, checks: null, criteria: [], notes: [] });
+    expect(g2View(verified())).toEqual({ files: null, checks: null, criteria: [], notChecked: null, notes: [] });
   });
 
   it("files with line counts, the five checks in order, the criteria for the details", () => {
