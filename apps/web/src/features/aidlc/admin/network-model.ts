@@ -26,7 +26,7 @@ const BOX: Size = { w: 960, h: 380 };
 export function boxOf(n: Pick<AdminNetworkDto, "desks" | "lines">): Size {
   if (n.lines.some((l) => l.kind !== "handoff")) return BOX;
   const rows = Math.max(1, ...combinedDesks(n.desks).columns.map((c) => c.length));
-  return { w: BOX.w, h: rows > 1 ? 320 : 220 };
+  return { w: BOX.w, h: rows > 1 ? 290 : 170 };
 }
 /** Where the parking shelf runs along the bottom of the box. */
 export const SHELF_Y = BOX.h - 14;

@@ -37,8 +37,8 @@ describe("the combined network's drawing (F-B5, PRD §12.10.3)", () => {
 
   it("the box follows what is drawn: low for a straight path, a little higher with two desks in a column, full once a line goes back or parks", () => {
     const line = (kind: "handoff" | "back" | "parked") => ({ key: kind, from: "ci" as const, to: kind === "parked" ? ("parked" as const) : ("builder" as const), kind, times: 1, runs: 1 });
-    expect(boxOf({ desks: ["owner", "builder", "ci"], lines: [line("handoff")] })).toEqual({ w: 960, h: 220 });
-    expect(boxOf({ desks: ["owner", "planner", "architect", "builder"], lines: [line("handoff")] }).h).toBe(320);
+    expect(boxOf({ desks: ["owner", "builder", "ci"], lines: [line("handoff")] })).toEqual({ w: 960, h: 170 });
+    expect(boxOf({ desks: ["owner", "planner", "architect", "builder"], lines: [line("handoff")] }).h).toBe(290);
     expect(boxOf({ desks: ["owner", "builder", "ci"], lines: [line("handoff"), line("back")] }).h).toBe(SHELF_Y + 14);
     expect(boxOf({ desks: ["owner", "builder", "ci"], lines: [line("parked")] }).h).toBe(SHELF_Y + 14);
   });
