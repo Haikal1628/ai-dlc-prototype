@@ -76,6 +76,15 @@ describe("who the run waits for, in the head (Alvien, 23 Dec 2026)", () => {
   }, 60_000);
 });
 
+describe("the request page as run-rapi (U4)", () => {
+  it("Flow / Activity / Files are the head of the flow card, with the path, Stepper | Network and View in 3D on its right", async () => {
+    const { server } = await open("");
+    const head = server.slice(server.lastIndexOf("<header", server.indexOf("border-b border-line px-card")));
+    expect(head).toMatch(/^<header[^>]*border-b border-line[^>]*>[\s\S]*?Flow[\s\S]*?Activity[\s\S]*?Files[\s\S]*?(Full path|Light path)[\s\S]*?Stepper[\s\S]*?data-slot="office-open"[\s\S]*?<\/header>/);
+    expect(server).not.toContain('data-slot="route-tabs"');
+  }, 60_000);
+});
+
 describe("a parked run's ways (Alvien, 23 Dec 2026)", () => {
   it("parked again with no recommendation, no way is chosen in advance: the card of the earlier stop does not carry over", async () => {
     const triage = { ...run.triage!, path: "full" as const };
