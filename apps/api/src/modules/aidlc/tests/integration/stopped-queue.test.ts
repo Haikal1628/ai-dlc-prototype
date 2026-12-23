@@ -11,8 +11,8 @@ import { call, platformAdmin } from "../../../../../test/helpers/app";
 import { boss, QUEUES } from "../../../../kernel/jobs";
 import { db } from "../../../../kernel/db";
 import { spaces } from "../../../spaces";
-import { aidlcOrg, aidlcProjects, aidlcRuns } from "../../schema";
-import { advanceRun, startSweep } from "../../worker";
+import { aidlcOrg, aidlcParts, aidlcProjects, aidlcRuns } from "../../schema";
+import { advanceRun, aidlcHandlers, startSweep } from "../../worker";
 import { aidlcFixture } from "./fixture";
 
 setDefaultTimeout(180_000);
@@ -59,6 +59,26 @@ async function waiting(id: string) {
   expect(run.log.map((e) => e.title)).not.toContain("Run parked");
   expect(run.log.at(-1)).toMatchObject({ title: "Queued", text: STOPPED });
 }
+
+describe("a request sent before the project's parts are saved to main", () => {
+  it("waits as Queued instead of being rejected, then starts by itself once the parts are written", async () => {
+    const [project] = await db.select().from(aidlcProjects).where(eq(aidlcProjects.spaceId, f.spaceId));
+    await db.insert(aidlcParts).values({ id: Bun.randomUUIDv7(), spaceId: f.spaceId, projectId: project!.id, key: "tasks", name: "Tasks", sentence: "The task list.", paths: ["src/"], position: 0 });
+    await db.update(aidlcProjects).set({ partsWrite: "pending" }).where(eq(aidlcProjects.id, project!.id));
+    const r = await call("POST", `${f.base}/runs`, { token: f.token.rina, body: { ...NEED, part: "tasks" } });
+    expect(r.status).toBe(201);
+    const id = (await json(r)).id as string;
+    expect((await step(id)).stepped).toBe(false);
+    const { run } = await held(id);
+    expect([run.stage, run.applying?.kind]).toEqual(["intake", "start"]);
+    expect(run.log.at(-1)).toMatchObject({ title: "Queued", text: "Waiting for the project's parts to be saved. It starts once they are." });
+    await aidlcHandlers(db)[QUEUES.aidlcPartsWrite]({ id: "x", data: { spaceId: f.spaceId, projectId: project!.id } } as never);
+    expect(await queued(id)).toBe(1);
+    await step(id);
+    expect(await started(id)).toBe(true);
+    expect((await held(id)).run.log.map((e) => e.title)).not.toContain("Area not found");
+  });
+});
 
 describe("a request while AI is stopped", () => {
   it("the project stopped: taken (201, aiStopped project); its step leaves it waiting, not parked", async () => {
