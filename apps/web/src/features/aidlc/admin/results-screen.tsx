@@ -13,7 +13,7 @@ import { LoadingShape, type Section } from "@/components/route-skeleton";
 import { useT } from "../i18n/lang";
 import { StaleNotice } from "../components/stale-notice";
 import { InsightsFailed, InsightsFrame, useGoneProject, useInsightsUrl } from "./insights-frame";
-import { projectRows, proofRows, resultCards, type ResultCard } from "./results-model";
+import { projectRows, type ProofState, proofRows, resultCards, type ResultCard } from "./results-model";
 import { useAdminResults } from "./use-admin-insights";
 
 /** /aidlc/admin/metrics: the header, the filters, five question cards and the By project table. */
@@ -22,6 +22,8 @@ export const ADMIN_RESULTS_SHAPE: readonly Section[] = [{ kind: "header", h: 70 
 /** Below the fold, with its own read: loaded once it comes into view, outside the first load (AGENTS §9). */
 const NetworkCard = dynamic(() => import("./network-card").then((m) => m.NetworkCard), { ssr: false });
 
+/** Green only for a layer with data in this range; a neutral dot for nothing yet, an outline for not in the app. */
+const PROOF_DOT: Record<ProofState, string> = { recorded: "bg-healthy-mark", empty: "bg-fg-4", notRecorded: "border border-fg-4" };
 const ICON: Record<ResultCard, IconData> = { vdr: SuccessIcon, cvd: ColumnChartIcon, pass3: RefreshIcon, falsePass: WarningIcon, wait: TimeIcon };
 
 /**
@@ -107,9 +109,9 @@ export function AdminResultsScreen() {
               {proofRows(t, d.livePilot).map((r) => (
                 <li key={r.key} data-slot={`proof-${r.key}`} className="grid gap-1 px-5 py-3.5 md:grid-cols-[minmax(0,16rem)_minmax(0,12rem)_minmax(0,1fr)] md:items-baseline md:gap-4">
                   <span className="text-body-sm font-semibold text-fg">{r.name}</span>
-                  <span className={cn("flex items-center gap-1.5 text-body-sm", r.recorded ? "text-healthy-ink" : "text-fg-3")}>
-                    <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", r.recorded ? "bg-healthy-mark" : "border border-fg-4")} />
-                    {t(r.recorded ? "admin.proof.recorded" : "admin.proof.notRecorded")}
+                  <span className={cn("flex items-center gap-1.5 text-body-sm", r.state === "recorded" ? "text-healthy-ink" : "text-fg-3")}>
+                    <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", PROOF_DOT[r.state])} />
+                    {t(`admin.proof.${r.state}`)}
                   </span>
                   <span className="text-body-sm text-fg-2">{r.text}</span>
                 </li>

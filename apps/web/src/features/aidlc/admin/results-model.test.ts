@@ -22,7 +22,7 @@ describe("Insights / Results cards (Q9)", () => {
     expect(resultCards(t, { ...empty, runs: 1, waitMinutes: 0.4 })[4]?.value).toBe("under 1 min");
     expect(resultCards(t, { ...empty, runs: 1, waitMinutes: 0 })[4]?.value).toBe("under 1 min");
     expect(resultCards(t, { ...empty, runs: 1, waitMinutes: 1.2 })[4]?.value).toBe("1 min");
-    expect(resultCards(getT("id"), { ...empty, runs: 1, waitMinutes: 0.4 })[4]?.value).toBe("kurang dari 1 mnt");
+    expect(resultCards(getT("id"), { ...empty, runs: 1, waitMinutes: 0.4 })[4]?.value).toBe("< 1 mnt");
   });
   it("a lost step cost says the cost is a floor", () => {
     expect(resultCards(t, { ...empty, runs: 1, settled: 1, delivered: 1, cvd: 2, costLowerBound: true })[1]?.caption).toBe("At least this: a step's cost was lost");
@@ -44,12 +44,12 @@ describe("By project rows", () => {
 describe("the proof layers (PRD §11.2, F-B5)", () => {
   it("L1 to L3 are not recorded in the app and say what they need; L4 counts the live pilot", () => {
     const rows = proofRows(t, { runs: 5, settled: 3, delivered: 2 });
-    expect(rows.map((r) => [r.key, r.recorded])).toEqual([["L1", false], ["L2", false], ["L3", false], ["L4", true]]);
+    expect(rows.map((r) => [r.key, r.state])).toEqual([["L1", "notRecorded"], ["L2", "notRecorded"], ["L3", "notRecorded"], ["L4", "recorded"]]);
     expect(rows[1]?.text).toContain("30 to 50 real tasks");
     expect(rows[3]?.text).toBe("5 requests sent in this range: 2 added to the app, 1 stopped, 2 still going.");
   });
   it("no live request: L4 says so, one request reads in the singular", () => {
-    expect(proofRows(t, { runs: 0, settled: 0, delivered: 0 })[3]?.text).toBe("No real request was sent in this range.");
+    expect(proofRows(t, { runs: 0, settled: 0, delivered: 0 })[3]).toMatchObject({ state: "empty", text: "No real request was sent in this range." });
     expect(proofRows(t, { runs: 1, settled: 1, delivered: 1 })[3]?.text).toMatch(/^1 request sent/);
   });
 });

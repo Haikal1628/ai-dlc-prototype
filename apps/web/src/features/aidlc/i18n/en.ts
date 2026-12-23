@@ -2006,6 +2006,7 @@ export const en = {
   "admin.proof.title": "Proof layers",
   "admin.proof.lead": "Whether the AI really helps is shown in four layers. Only the live pilot is recorded in the app.",
   "admin.proof.recorded": "Recorded",
+  "admin.proof.empty": "Nothing in this range",
   "admin.proof.notRecorded": "Not recorded in the app",
   "admin.proof.L1": "L1 Baseline",
   "admin.proof.L1.needs": "Needs the pilot repository's history: lead time, reviews and rework, labelled as a proxy.",

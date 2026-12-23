@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AdminNetworkDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { getT } from "../i18n";
-import { backPath, combinedDesks, drawnLines, parkPath, SHELF_Y, widthOf } from "./network-model";
+import { backPath, boxOf, combinedDesks, drawnLines, parkPath, SHELF_Y, widthOf } from "./network-model";
 
 const t = getT("en");
 const dto = (lines: AdminNetworkDto["lines"], desks: AdminNetworkDto["desks"]): AdminNetworkDto =>
@@ -33,5 +33,13 @@ describe("the combined network's drawing (F-B5, PRD §12.10.3)", () => {
     const qa = { x: 700, y: 270, r: 27 }, builder = { x: 400, y: 190, r: 33 };
     expect(backPath(qa, builder, 60)).toBe("M 673 270 C 591.1 60 400 60 400 157");
     expect(parkPath(qa, 120)).toBe(`M 727 270 H 750.4 V ${SHELF_Y}`);
+  });
+
+  it("the box follows what is drawn: low for a straight path, a little higher with two desks in a column, full once a line goes back or parks", () => {
+    const line = (kind: "handoff" | "back" | "parked") => ({ key: kind, from: "ci" as const, to: kind === "parked" ? ("parked" as const) : ("builder" as const), kind, times: 1, runs: 1 });
+    expect(boxOf({ desks: ["owner", "builder", "ci"], lines: [line("handoff")] })).toEqual({ w: 960, h: 220 });
+    expect(boxOf({ desks: ["owner", "planner", "architect", "builder"], lines: [line("handoff")] }).h).toBe(320);
+    expect(boxOf({ desks: ["owner", "builder", "ci"], lines: [line("handoff"), line("back")] }).h).toBe(SHELF_Y + 14);
+    expect(boxOf({ desks: ["owner", "builder", "ci"], lines: [line("parked")] }).h).toBe(SHELF_Y + 14);
   });
 });
