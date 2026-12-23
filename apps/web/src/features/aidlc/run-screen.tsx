@@ -316,7 +316,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             impact={gate === "parked" ? stopImpact(run) : undefined}
             pendingMerge={gate === "parked" && run.applying?.kind === "merge"}
             planCheck={gate === "g1" ? planCheckFor(run) : null}
-            recommendation={gate === "g1" || gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: g2?.checks ?? null, policy }) : null}
+            recommendation={gate === "g1" || gate === "g2" || gate === "parked" ? recommend({ gate, run, checks: g2?.checks ?? null, files: g2?.files?.length, policy }) : null}
             readOnly={readOnly} blocked={blocked?.text ?? null} choiceBlocked={gate === "g3" ? { release: words.blocked.release?.text ?? null } : undefined}
             pending={actions.busy === "decide" ? sending : null} error={actions.problem?.text ?? null}
             room={<RoomLine rooms={roomLeft(limits(run, policy))} />}

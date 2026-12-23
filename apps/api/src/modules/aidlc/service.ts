@@ -34,6 +34,7 @@ import { aheadOf, AI_STOPPED_QUEUED, conditionalAgents, holdersOf, laneOf, nextI
 import { recordDecision } from "./decisions";
 import { delegationsOf } from "./delegations";
 import { aidlcActivity as act, aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
+import { attachToRun } from "./attachments";
 import { PgRunStore } from "./store";
 import { requestArea } from "./parts";
 import { appAdminCaps, appAdminIds, memberFlags, projectSpaces, withAppAdmins } from "./app-admin";
@@ -466,6 +467,17 @@ export function setupBlocks(x: { setup: string }): void {
   if (x.setup === "failed") throw new ApiError("invalid_state", "This project's setup failed. Try the setup again, or remove the project and create it once more.");
 }
 
+/** The caller may send a request in this space (and so attach files to one): a member whose role and flags allow it. */
+export async function mayRequest(tx: InTx, ctx: Ctx): Promise<{ actor: Ctx; project: Awaited<ReturnType<typeof people>>["project"]; words: Awaited<ReturnType<typeof people>>["words"] }> {
+  const actor = await member(tx, ctx);
+  const { project, words } = await people(tx, ctx.space!.id);
+  const now = Date.now();
+  superadminWithoutRole(actor, project, "send a request");
+  const v = viewerFor(project, actor.user.id, "request", newRun({ id: 0, title: "", text: "", requester: "", at: now }), now);
+  if (typeof v === "string") throw new ApiError("forbidden", words(v));
+  return { actor, project, words };
+}
+
 export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcRunAnswer> {
   return inSpace(ctx, async (tx) => {
     const actor = await member(tx, ctx);
@@ -502,6 +514,8 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcR
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx, source: x.live ? "live" : "simulation" }).create(out.record, out.events);
     const [made] = await tx.select().from(r).where(and(eq(r.projectId, x.id), eq(r.number, number)));
     if (area) await tx.update(r).set({ area }).where(eq(r.id, made!.id));
+    // The sender's staged files become the run's in this transaction (F-A7); the worker copies them before each step.
+    await attachToRun(tx, ctx.space!.id, actor.user.id, made!.id, b.attachments ?? []);
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: made!.id }, { key: made!.id, tx });
     await recordActivity(tx, actor, { action: "aidlc.request", target: runTarget(made!), after: { number, title: made!.title } });
     return { ...(await detailFor(tx, ctx, made!)), aiStopped };
@@ -570,7 +584,7 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     // are not on the run yet, so G2 has none (fail closed).
     // G2's checks as the card shows them (web g2-model): the last logged evidence, else none, so no recommendation (Q7).
     const evidence = b.gate === "g2" ? rec.run.log.findLast((e) => e.evidence)?.evidence : undefined;
-    const recommended = b.gate === "g3" || b.gate === "rollback" ? null : recommend({ gate: b.gate, run: rec.run, checks: evidence ? g2Checks(evidence) : null, policy: ruled })?.choice ?? null;
+    const recommended = b.gate === "g3" || b.gate === "rollback" ? null : recommend({ gate: b.gate, run: rec.run, checks: evidence ? g2Checks(evidence) : null, files: evidence?.files.length, policy: ruled })?.choice ?? null;
     // An answer followed the AI when it is the option the question suggested (pesanan C2); none suggested: not known.
     const asked = rec.run.question, hinted = asked?.suggested !== undefined ? asked.options[asked.suggested] : undefined;
     const followed = b.gate === "answer" ? (hinted !== undefined ? b.answer.trim() === hinted : null) : undefined;

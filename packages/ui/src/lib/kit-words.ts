@@ -38,6 +38,12 @@ export const KIT_WORDS = {
   "kit.filterApplied": "1 filter applied.",
   "kit.filtersApplied": "{n} filters applied.",
   "kit.noFilters": "No filters applied.",
+  // The Textarea's character count (ui/textarea.tsx, through its `kit` prop).
+  "kit.charsUsed": "{used} of {limit} characters",
+  "kit.charsOver": "{n} characters too many",
+  "kit.charOver": "1 character too many",
+  "kit.charsLeft": "{n} characters left",
+  "kit.charLeft": "1 character left",
   "kit.searchOptions": "Search {label} options",
   "kit.loadingOptions": "Loading options…",
   "kit.retryOptions": "Retry options",

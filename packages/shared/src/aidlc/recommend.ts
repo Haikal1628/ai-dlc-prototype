@@ -14,14 +14,14 @@ export interface G2Checks { ci: boolean; qaAllMet: boolean; safety: boolean; loc
 export type RecommendWhy =
   | "allChecks" | "replanFresh" | "replanCi" | "resumeRetry"
   | "planChecked"
-  | "checkFailed" | "checksMissing" | "highRisk" | "noReplanLeft" | "personCall";
+  | "checkFailed" | "checksMissing" | "noChange" | "highRisk" | "noReplanLeft" | "personCall";
 export type Recommendation = { choice: "approve" | "resume" | "replan" | "change"; because: RecommendWhy } | { choice: null; because: RecommendWhy };
 
 const CHECK_KEYS: readonly (keyof G2Checks)[] = ["ci", "qaAllMet", "safety", "lockedUnchanged", "configUnchanged"];
 const RESUME: readonly string[] = ["inconclusive", "changed", "g1Timeout", "g2Timeout", "questionTimeout"];
 const REPLAN: readonly string[] = ["qaLimit", "reworkRequestLimit", "mergeConflict"];
 
-export function recommend(i: { gate: RecommendGate; run: RunState; checks?: Partial<G2Checks> | null; policy?: Policy }): Recommendation | null {
+export function recommend(i: { gate: RecommendGate; run: RunState; checks?: Partial<G2Checks> | null; /** G2: how many files the evidence says changed; 0 = nothing to approve. */ files?: number; policy?: Policy }): Recommendation | null {
   const { gate, run: r, policy = POLICY } = i;
   if (gate === "answer") return null;
   if (gate === "g1") { const c = planCheckFor(r); return c && { choice: c.recommend, because: "planChecked" }; }
@@ -30,6 +30,7 @@ export function recommend(i: { gate: RecommendGate; run: RunState; checks?: Part
     const c = i.checks;
     if (!c || CHECK_KEYS.some((k) => typeof c[k] !== "boolean")) return { choice: null, because: "checksMissing" };
     if (r.verdict !== "PASS" || CHECK_KEYS.some((k) => !c[k])) return { choice: null, because: "checkFailed" };
+    if (i.files === 0) return { choice: null, because: "noChange" };
     return { choice: "approve", because: "allChecks" };
   }
   const replanLeft = r.triage?.path === "full" && r.replans < policy.replan;

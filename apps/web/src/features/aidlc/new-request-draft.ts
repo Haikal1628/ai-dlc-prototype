@@ -7,8 +7,11 @@
 export const DRAFT_DAYS = 7;
 const PREFIX = "aidlc:request-draft:";
 
-/** `project`: "" while none is chosen. `opened`: the project the dialog opened on. `title`: null while it follows the text. */
-export interface RequestDraft { project: string; opened: string; text: string; title: string | null; at: number }
+/**
+ * `project`: "" while none is chosen. `opened`: the project the dialog opened on. `title`: null while it follows the text.
+ * `files`: the names of the files that were attached (never the files: they are attached again, F-A7).
+ */
+export interface RequestDraft { project: string; opened: string; text: string; title: string | null; at: number; files?: string[] }
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 /** Whose draft, and the words the dialog started from ("" for a plain request). */
 export interface DraftOwner { user: string; start: string }
@@ -25,7 +28,8 @@ function parse(raw: string | null, now: number): RequestDraft | null {
     const d = JSON.parse(raw ?? "") as Partial<RequestDraft> | null;
     if (!d || typeof d.project !== "string" || typeof d.opened !== "string" || typeof d.text !== "string" || !d.text.trim()) return null;
     if ((d.title !== null && typeof d.title !== "string") || typeof d.at !== "number" || !(now - d.at < DRAFT_DAYS * 86_400_000)) return null;
-    return { project: d.project, opened: d.opened, text: d.text, title: d.title, at: d.at };
+    const files = Array.isArray(d.files) && d.files.length > 0 && d.files.length <= 5 && d.files.every((f) => typeof f === "string" && f.length > 0 && f.length <= 120) ? d.files : undefined;
+    return { project: d.project, opened: d.opened, text: d.text, title: d.title, at: d.at, ...(files ? { files } : {}) };
   } catch { return null; }
 }
 

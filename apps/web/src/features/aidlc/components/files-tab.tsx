@@ -16,7 +16,9 @@ import { docBlocks } from "../doc-model";
 import { filesOf, type Doc, type FileKey, type Files } from "../files-model";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
+import { kindLabel, kindTint, sizeText } from "../request-attachments-model";
 import { useRunEvents } from "../use-activity";
+import { useRunAttachments } from "../use-run-attachments";
 import { EventsNote } from "./events-note";
 
 type Tone = "ok" | "bad" | "plain";
@@ -92,6 +94,7 @@ export default function FilesTab({ space, id, run, ended, light, name }: {
 }) {
   const t = useT();
   const q = useRunEvents(space, id);
+  const attached = useRunAttachments(space, id).data?.items ?? [];
   const search = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -138,7 +141,31 @@ export default function FilesTab({ space, id, run, ended, light, name }: {
     );
   const i = f.items;
   const right: Record<FileKey, { meta: ReactNode; body: ReactNode; text?: string; file?: string }> = {
-    request: { meta: null, body: <p className="m-0 whitespace-pre-wrap text-body text-fg-2">{i.request.text}</p>, text: i.request.text, file: "request.md" },
+    request: {
+      meta: null, text: i.request.text, file: "request.md",
+      body: (
+        <>
+          <p className="m-0 whitespace-pre-wrap text-body text-fg-2">{i.request.text}</p>
+          {attached.length > 0 && (
+            // F-A7: each file a download through the app (sent as an attachment, never shown in the page).
+            <section aria-labelledby="files-attached" className="grid gap-2 border-t border-line pt-3">
+              <h3 id="files-attached" className="m-0 text-caption text-fg-3">{t("files.attached")}</h3>
+              <ul className="m-0 grid list-none gap-1 p-0">{attached.map((x) => (
+                <li key={x.id}>
+                  <a href={`/api/spaces/${encodeURIComponent(space)}/aidlc/runs/${encodeURIComponent(id)}/attachments/${encodeURIComponent(x.id)}`} download=""
+                    className="flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
+                    <span aria-hidden="true" className={cn("grid size-8 shrink-0 place-items-center rounded-sm text-caption font-semibold", kindTint(x.kind))}>{kindLabel(x.kind)}</span>
+                    <span className="grid min-w-0 flex-1"><span className="truncate text-body-sm text-fg">{x.name}</span><span className="text-caption text-fg-3">{sizeText(x.size)}</span></span>
+                    <Icon icon={ExportIcon} className="size-4 text-fg-3" />
+                    <span className="sr-only">{t("files.attachedDownload")}</span>
+                  </a>
+                </li>
+              ))}</ul>
+            </section>
+          )}
+        </>
+      ),
+    },
     goal: { meta: i.goal.at && t("files.written", { date: formatDateTime(i.goal.at), n: i.goal.version }), body: docBody(i.goal, "goal"), text: i.goal.text ?? undefined, file: i.goal.file },
     spec: { meta: i.spec.at && t("files.written", { date: formatDateTime(i.spec.at), n: i.spec.version }), body: docBody(i.spec, "spec"), text: i.spec.text ?? undefined, file: i.spec.file },
     plan: { meta: i.plan.at && t("files.written", { date: formatDateTime(i.plan.at), n: i.plan.version }), body: docBody(i.plan, "plan"), text: i.plan.text ?? undefined, file: i.plan.file },
