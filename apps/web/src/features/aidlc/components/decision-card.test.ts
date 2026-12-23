@@ -51,7 +51,7 @@ const g3 = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
 // card's markup at once sees them whatever test ran before it.
 beforeAll(async () => {
   const question: DecisionCardProps = { variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["A", "B"], onDecide: none };
-  for (const [p, selector] of [[g2(), '[data-slot="recommendation"]'], [g2(), '[data-slot="g2-facts"]'], [g2(), '[data-slot="decision-tip"]'], [g1({ clashes: [{ run: 3, files: ["src/a.ts"] }] }), '[data-slot="clash"]'],
+  for (const [p, selector] of [[g2(), '[data-slot="recommendation"]'], [g2(), '[data-slot="g2-facts"]'], [g2(), '[data-slot="decision-tip"]'], [g1(), "dl"], [g2(), ".decoration-dashed"], [g1({ clashes: [{ run: 3, files: ["src/a.ts"] }] }), '[data-slot="clash"]'],
     [g3(), '[data-slot="g3-ready"]'], [g3(), '[data-slot="g3-facts"]'], [parked(), 'input[type="radio"]'], [question, "textarea"]] as const) {
     await part(await mount(p), selector);
     await act(async () => root?.unmount());
