@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { safeSketch } from "@starterkit/shared/aidlc/sketch";
 import type { Actor, Question } from "@starterkit/shared/aidlc/run";
@@ -26,7 +26,7 @@ const docName = (t: T, d: WorkDoc) => (DOC_NAMES as readonly string[]).includes(
  * version before is highlighted, with a cursor while the agent works; a heading with nothing under it is not written
  * yet), and what it reads: the request and its question to the requester. Text in React nodes only, never HTML.
  */
-export function DocColumns({ actor, events, live, reading }: { actor: Actor; events: readonly RunEvent[]; live: boolean; reading: WorkReading }) {
+export function DocColumns({ actor, events, live, reading, terminal = null }: { actor: Actor; events: readonly RunEvent[]; live: boolean; reading: WorkReading; terminal?: ReactNode }) {
   const t = useT();
   const docs = useMemo(() => workDocs(events, actor), [events, actor]);
   const steps = useMemo(() => workSteps(events, actor), [events, actor]);
@@ -67,6 +67,7 @@ export function DocColumns({ actor, events, live, reading }: { actor: Actor; eve
           )}
         </section>
       </aside>
+      <div className={cn("grid min-h-0 gap-4", terminal && (open ? "grid-rows-[minmax(0,1fr)_minmax(0,45%)]" : "grid-rows-[auto_minmax(0,1fr)]"))}>
       <article className="scroll-quiet grid min-h-0 content-start gap-3 overflow-y-auto rounded-lg bg-card p-6 shadow-xs">
         {open ? <>
           <h3 className="text-label text-fg-2">{docName(t, open)}</h3>
@@ -87,6 +88,8 @@ export function DocColumns({ actor, events, live, reading }: { actor: Actor; eve
           ))}
         </> : <p className="text-body-sm text-fg-3">{t("work.docs.empty", { role })}</p>}
       </article>
+      {terminal}
+      </div>
       <aside className="grid content-start gap-5 rounded-lg bg-card p-4 shadow-xs">
         <section className="grid gap-2">
           <h3 className="text-caption text-fg-3">{t("work.reading")}</h3>

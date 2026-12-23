@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@starterkit/ui/lib/cn";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { plainSteps } from "@starterkit/shared/aidlc/plain";
-import { limits, type Agent, type Policy, type RunState } from "@starterkit/shared/aidlc/run";
+import { limits, turnOf, type Agent, type Policy, type RunState } from "@starterkit/shared/aidlc/run";
 import { ErrorState } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Skeleton } from "@starterkit/ui/ui/skeleton";
@@ -46,7 +46,7 @@ export default function WorkDialog({ space, id, run, policy, recorded = false, a
   const now = useNow();
   const q = useRunEvents(space, id);
   const events = useMemo(() => (q.items ?? []).map((x) => x.event as unknown as RunEvent).sort((a, b) => a.seq - b.seq), [q.items]);
-  const live = actor === "CI" ? run.stage === "ci" : run.turn === actor || (actor === "Builder" && run.stage === "building");
+  const live = actor === "CI" ? run.stage === "ci" : turnOf(run) === actor;
   const loading = useDelayedFlag(!q.items && !q.error);
   const working = useAidlcWorkingNow();
   // Live activity (design ruling, 23 Dec 2026): the watched agent's blocks; CI keeps its own terminal.
