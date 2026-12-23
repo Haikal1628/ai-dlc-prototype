@@ -2,7 +2,7 @@ import { Elysia } from "elysia";
 import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcActivityListQuery, NewAidlcProjectBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { AdminDecisionQuery, AdminDecisionsQuery, AdminAgentBody, AdminKillHistoryQuery, AdminNetworkQuery, AdminNetworkRunQuery, AdminPeopleQuery, AdminPolicyBody, AdminResultsQuery, AdminSpendingQuery, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
 import { csvResponse } from "../../kernel/csv-response";
-import { newProject, removeProject, retrySetup } from "./new-project";
+import { homeWithCreate, newProject, removeProject, retrySetup } from "./new-project";
 import { body, idParam } from "../../kernel/parse";
 import { adminDecision, adminDecisionList, adminDecisionListCsv, adminDecisions } from "./admin-decisions";
 import { adminPeople } from "./admin-people";
@@ -16,7 +16,7 @@ import { aidlcStream } from "./stream";
 import { awayPage, endAway, setAway } from "./away";
 import { memberPermissionsPage, setMemberPermissions } from "./member-flags";
 import { matchRequest, partsOf, placePart, retryPartsWrite, saveParts, suggestParts } from "./parts";
-import { searchOf, orgKillOf, setOrgKill, createProject, decideRun, moveToFull, decisionPage, requestPage, activityPage, eventPage, homeOf, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, submitRun, updateProject } from "./service";
+import { searchOf, orgKillOf, setOrgKill, createProject, decideRun, moveToFull, decisionPage, requestPage, activityPage, eventPage, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, submitRun, updateProject } from "./service";
 
 /**
  * DEC-066: a space's AI-DLC project, its runs and events. Sending a request and deciding on a run need only `aidlc.view`
@@ -26,7 +26,7 @@ export const aidlcController = () =>
   new Elysia()
     .use(guard)
     // Home spans the caller's spaces: any live session; homeOf reads only the spaces where they hold aidlc.view.
-    .get("/v1/aidlc/home", (c) => homeOf(c.ctx, c.query), { query: AidlcHomeQuery, guard: null })
+    .get("/v1/aidlc/home", (c) => homeWithCreate(c.ctx, c.query), { query: AidlcHomeQuery, guard: null })
     .get("/v1/aidlc/search", (c) => searchOf(c.ctx, c.query), { query: AidlcSearchQuery, guard: null })
     // The admin pages (Q9 on): the app's Admins only, checked in admin-results.ts before any read.
     .get("/v1/aidlc/admin/results", (c) => adminResults(c.ctx, c.query), { query: AdminResultsQuery, guard: null })

@@ -12,9 +12,10 @@ import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import { activity } from "../../../audit";
 import { spaceMembers, spaces, withSpace } from "../../../spaces";
-import { setupProjectJob } from "../../new-project";
+import { setupProjectJob, setupSweep } from "../../new-project";
 import { reposRoot } from "../../service";
 import { aidlcProjects } from "../../schema";
+import { enqueue, QUEUES } from "../../../../kernel/jobs";
 import { aidlcFixture } from "./fixture";
 
 let f: Awaited<ReturnType<typeof aidlcFixture>>;
@@ -63,6 +64,13 @@ describe("who may create a project", () => {
       expect(await spaceCalled(slugOf(name))).toBeUndefined();
     }
     expect((await create(f.token.ana, unique())).status).toBe(201);
+  });
+
+  it("Home says whether the caller may, so the Projects page enables + New project or says why not", async () => {
+    const may = async (token: string) => ((await (await call("GET", "/v1/aidlc/home", { token })).json()) as { canCreateProject: boolean }).canCreateProject;
+    expect(await may(f.token.ana)).toBe(true);
+    expect(await may(f.token.owen)).toBe(false);
+    expect(await may(f.token.rina)).toBe(false);
   });
 });
 
@@ -169,5 +177,30 @@ describe("a failed setup: Retry and Remove", () => {
     await job(out.spaceId, out.project.id);
     expect((await call("DELETE", `/v1/spaces/${out.spaceId}/aidlc/project`, { token: f.token.ana })).status).toBe(409);
     expect(await projectIn(out.spaceId)).toBeDefined();
+  });
+});
+describe("a setup that never ends (design, 23 Dec 2026): the project is never stuck pending", () => {
+  const pending = async () => (await (await create(f.token.ana, unique())).json()) as { spaceId: string; project: { id: string } };
+  it("a job that throws is tried again; on its last attempt the setup fails in words", async () => {
+    const x = await pending();
+    const boom = async () => { throw new Error("disk full"); };
+    const err = await setupProjectJob(db, { spaceId: x.spaceId, projectId: x.project.id, by: f.ids.ana }, { setup: boom }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(await projectIn(x.spaceId)).toMatchObject({ setup: "pending" });
+    await setupProjectJob(db, { spaceId: x.spaceId, projectId: x.project.id, by: f.ids.ana }, { setup: boom, final: true });
+    expect(await projectIn(x.spaceId)).toMatchObject({ setup: "failed", setupError: expect.stringContaining("stopped") });
+  });
+
+  it("the sweep fails a setup whose job is gone (expired or lost) and leaves one whose job still waits", async () => {
+    const gone = await pending();
+    const waiting = await pending();
+    const jobIs = (spaceId: string, projectId: string, job: string | null) => withSpace({ spaceIds: [spaceId], userId: null }, (tx) =>
+      tx.update(aidlcProjects).set({ setupSource: { kind: "empty", job } }).where(eq(aidlcProjects.id, projectId)));
+    await jobIs(gone.spaceId, gone.project.id, Bun.randomUUIDv7());
+    const alive = await enqueue(QUEUES.aidlcSetup, { spaceId: waiting.spaceId, projectId: waiting.project.id, by: f.ids.ana }, { key: `${waiting.project.id}-t` });
+    await jobIs(waiting.spaceId, waiting.project.id, alive);
+    await setupSweep(db);
+    expect(await projectIn(gone.spaceId)).toMatchObject({ setup: "failed", setupError: expect.stringContaining("stopped") });
+    expect(await projectIn(waiting.spaceId)).toMatchObject({ setup: "pending" });
   });
 });

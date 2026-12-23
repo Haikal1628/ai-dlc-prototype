@@ -30,7 +30,7 @@ import { APP_ROOT, orgKilled, reposRoot, setSlot, slotRuns, slotsOf, wakeWaiting
 import { PgRunStore } from "./store";
 import { activitySink } from "./activity";
 import { partsHandlers } from "./parts";
-import { setupHandlers } from "./new-project";
+import { setupHandlers, setupSweep } from "./new-project";
 
 /**
  * The aidlc.advance worker (DEC-066 option (a), WB 5): the only file in src/ that imports @starterkit/engine. One job runs
@@ -88,7 +88,7 @@ export const workHome = (projectId: string) => path.join(deployHome(projectId), 
 export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite | typeof QUEUES.aidlcSla | typeof QUEUES.aidlcStart | typeof QUEUES.aidlcSetup, JobHandler> => ({
   [QUEUES.aidlcAdvance]: async (job) => { await advanceRun(on, job.data, {}, job.final ?? false, job.id); },
   [QUEUES.aidlcSla]: async () => { await slaSweep(on); },
-  [QUEUES.aidlcStart]: async () => { await startSweep(on); },
+  [QUEUES.aidlcStart]: async () => { await startSweep(on); await setupSweep(on); },
   ...partsHandlers(on),
   ...setupHandlers(on),
 });
