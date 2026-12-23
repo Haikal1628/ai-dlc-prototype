@@ -535,6 +535,8 @@ export const en = {
   "nav.requests": "Requests",
   "nav.projects": "Projects",
   "nav.help": "Help",
+  "nav.people": "People and access",
+  "nav.settings": "Settings",
   "nav.orgWide": "Organization-wide",
   "office.open": "View in 3D",
   "office.close": "Back to 2D",

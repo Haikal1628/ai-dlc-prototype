@@ -151,15 +151,15 @@ const adminNamed = (n: NavItem, perms: ReadonlySet<NavPerm>): NavItem => {
 };
 
 /**
- * The AI-DLC pages speak the viewer's AI-DLC language (decision 18): on /aidlc, the WORK group's heading and items, and
+ * The AI-DLC pages speak the viewer's AI-DLC language (decision 18): on /aidlc, the WORK and Admin groups' headings and items, and
  * the breadcrumb's nav crumbs, take `words` (English label → the viewer's word, from the AI-DLC catalog; null in
  * English). Elsewhere the app stays English. Only nav labels change, never a page's own name.
  */
-const AIDLC_HREFS = new Set(NAV.filter((n) => n.group === "aidlc").map((n) => n.href));
+const AIDLC_HREFS = new Set(NAV.filter((n) => n.group === "aidlc" || n.group === "access").map((n) => n.href));
 const onAidlc = (path: string) => isActive(path, "/aidlc");
 export function wordedSections(sections: NavSection[], words: Readonly<Record<string, string>> | null, path: string): NavSection[] {
   if (!words || !onAidlc(path)) return sections;
-  return sections.map((s) => s.id !== "aidlc" ? s : {
+  return sections.map((s) => s.id !== "aidlc" && s.id !== "access" ? s : {
     ...s, label: words[s.label] ?? s.label, items: s.items.map((n) => ({ ...n, label: words[n.label] ?? n.label })),
   });
 }
