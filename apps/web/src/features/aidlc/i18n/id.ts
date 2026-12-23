@@ -3295,6 +3295,7 @@ export const id: Record<keyof typeof en, string> = {
   "ui.run.alsoDecide": "{names} juga bisa memutuskan.",
   "ui.run.outside.what": "Perubahannya terus keluar dari bagian yang dituju request ini.",
   "ui.run.outside.cause": "Pemeriksaan otomatis menolak perubahan itu setiap kali: masih menulis di luar {part}. QA tidak pernah melihatnya.",
+  "ui.run.times": "{n} kali",
   // The shared /aidlc layout and its states (U5, U14; PRD l.759): list, project, Help and admin screens.
   "ui.list.dec.lead": "Semua yang menunggu Anda, yang paling mendesak dulu. Tidak ada yang bergerak sampai seseorang memutuskan.",
   "ui.list.unreachable": "Tidak bisa menghubungi server",

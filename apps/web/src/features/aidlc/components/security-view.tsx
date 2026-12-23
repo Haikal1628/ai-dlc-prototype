@@ -53,7 +53,7 @@ export function SecurityColumns({ events, live, terminal = null }: { events: rea
               return (
                 <li key={i} data-step={now ? "current" : "done"} className={cn("flex items-start gap-2 text-body-sm", now ? "text-fg" : "text-fg-2")}>
                   <span aria-hidden="true" className={cn("mt-1.5 size-2 shrink-0 rounded-full", now ? "bg-primary" : "bg-healthy-mark")} />
-                  {plainHeadline(titleWords(t, s).text)}
+                  <span>{plainHeadline(titleWords(t, s.title).text)}{s.n > 1 && <span className="text-fg-3 tabular"> · {t("ui.run.times", { n: s.n })}</span>}</span>
                 </li>
               );
             })}</ol>}
