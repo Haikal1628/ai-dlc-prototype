@@ -267,7 +267,7 @@ async function showPlan(project: string, id: number) {
 /** What the run changed against main, for the person to read at G2. */
 async function showChange(project: string, id: number) {
   rule(`Perubahan aidlc/run-${id} dibanding main`);
-  console.log((await sh(["git", "diff", "--stat", `main...aidlc/run-${id}`], project)).out.trimEnd());
+  console.log((await sh(["git", "diff", "--stat", `refs/heads/main...aidlc/run-${id}`], project)).out.trimEnd());
 }
 
 /**

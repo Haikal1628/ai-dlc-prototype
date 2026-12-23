@@ -1134,11 +1134,11 @@ export function previewChecked<R extends RunState>(r: R, url: string | null, hea
 /** The titles of a run's own test server events, to tell whether one was tried since the run last came back to G2. */
 export const PREVIEW_TITLES: readonly string[] = ["Test server ready", "Test server is not healthy", "Test server of this run did not stop", "Test server not started"];
 /**
- * Main has no test server settings and this request adds them: the engine runs only main's settings (the owner's), so the
+ * Main has no test server settings and this run's commit has some: the engine runs only main's settings (the owner's), so the
  * request gets none until it is merged. Said once; never a park.
  */
 export function previewDeferred<R extends RunState>(r: R, at: number): R {
-  return add(r, ev("Orchestrator", "Test server not started", "This request adds test server settings. They take effect once it is merged, so this run has no test server; the final approval does not wait for one.", at));
+  return add(r, ev("Orchestrator", "Test server not started", "Main has no test server settings, so this run has no test server. Settings in this request take effect once it is merged; the final approval does not wait for one.", at));
 }
 export function previewStopped<R extends RunState>(r: R, stopped: boolean, at: number): R {
   if (!r.preview) return r;

@@ -50,8 +50,10 @@ const g3 = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
 // The parts some decisions show load on demand (next/dynamic): load each once, as a browser would, so a test that reads the
 // card's markup at once sees them whatever test ran before it.
 beforeAll(async () => {
-  for (const [p, slot] of [[g2(), "recommendation"], [g1({ clashes: [{ run: 3, files: ["src/a.ts"] }] }), "clash"], [g3(), "g3-ready"], [g3(), "g3-facts"]] as const) {
-    await part(await mount(p), `[data-slot="${slot}"]`);
+  const question: DecisionCardProps = { variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["A", "B"], onDecide: none };
+  for (const [p, selector] of [[g2(), '[data-slot="recommendation"]'], [g1({ clashes: [{ run: 3, files: ["src/a.ts"] }] }), '[data-slot="clash"]'],
+    [g3(), '[data-slot="g3-ready"]'], [g3(), '[data-slot="g3-facts"]'], [parked(), 'input[type="radio"]'], [question, "textarea"]] as const) {
+    await part(await mount(p), selector);
     await act(async () => root?.unmount());
     root = undefined;
   }

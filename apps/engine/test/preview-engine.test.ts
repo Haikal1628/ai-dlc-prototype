@@ -109,6 +109,24 @@ describe("a test server per run before the final approval", () => {
     expect(await answer(run.preview!.url)).toBe("run 1");
   });
 
+  test("a tag named main never stands in for the main branch: its settings are not read", async () => {
+    const p = await project("pv-tag", SERVER);
+    const file = path.join(p.dir, ".aidlc/project.json");
+    const good = readFileSync(file, "utf8");
+    const cfg = JSON.parse(good) as { deploy: { preview: Record<string, unknown> } };
+    cfg.deploy.preview.command = ["bun", "-e", "process.exit(3)"];
+    await git(p.dir, "checkout", "-q", "-b", "elsewhere");
+    writeFileSync(file, `${JSON.stringify(cfg, null, 2)}\n`);
+    await git(p.dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "another command");
+    await git(p.dir, "tag", "main");
+    await git(p.dir, "checkout", "-q", "main");
+    await p.submit(1);
+    const run = await p.engine().advance(1);
+    expect(run.stage).toBe("verified");
+    expect(run.preview?.healthy).toBe(true);
+    expect(await answer(run.preview!.url)).toBe("run 1");
+  });
+
   test("main has no test server settings: none starts, even when the request adds them; the log says they apply after the merge", async () => {
     const p = await project("pv-added", undefined);
     await p.submit(1);
@@ -122,7 +140,7 @@ describe("a test server per run before the final approval", () => {
     expect(run.preview ?? null).toBeNull();
     expect(readPreviewSlot(p.home, 1)).toBeNull();
     expect(run.log.find((x) => x.title === "Test server not started")?.text).toBe(
-      "This request adds test server settings. They take effect once it is merged, so this run has no test server; the final approval does not wait for one.");
+      "Main has no test server settings, so this run has no test server. Settings in this request take effect once it is merged; the final approval does not wait for one.");
   });
 
   test("sent back to fix: the server stops; once QA passes again a new one serves the new commit", async () => {

@@ -149,6 +149,9 @@ function securityMarkdown(f: SecurityFinding[]): string {
 /** A version live with no process the engine started (a deploy script put it there and exited): it answers until replaced. */
 const scriptLive = (sl: Slot | null): boolean => !!sl?.sha && sl.pid == null;
 
+/** The project's main branch, always by its full name: a tag an agent names "main" never stands in for it. */
+const MAIN = "refs/heads/main";
+
 export class Engine {
   private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "deployHome" | "ciSlot" | "onActivity" | "worktrees">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "ciSlot" | "onActivity" | "worktrees">;
   private readonly deployHome: string;
@@ -606,9 +609,9 @@ export class Engine {
     if (!sha) return;
     // Main's settings only, the owner's (command, health, timeout and the sign-in name in one read): a request's change to
     // them takes effect once it is merged. Not a sandbox: main's command still runs the code of the commit QA judged.
-    const read = await readPreview(this.o.dir, "main");
+    const read = await readPreview(this.o.dir, MAIN);
     if (!read) {
-      if (await readPreview(this.o.dir, sha)) s.run = previewDeferred(s.run, this.o.now());
+      if ((await readPreview(this.o.dir, sha))?.ok) s.run = previewDeferred(s.run, this.o.now());
       return;
     }
     if (!read.ok) { s.run = previewChecked(s.run, null, false, read.problem, this.o.now()); return; }
@@ -809,9 +812,9 @@ export class Engine {
         s.run = areaResolved(s.run, area);
       }
       const exists = (await sh(["git", "rev-parse", "--verify", "--quiet", `refs/heads/${branch(id)}`], this.o.dir)).exit === 0;
-      if (!exists) await git(this.o.dir, "branch", branch(id), "main");
+      if (!exists) await git(this.o.dir, "branch", branch(id), MAIN);
       await this.prepare(id);
-      const base = (await git(this.wd(s.run.id), "merge-base", "main", "HEAD")).out.trim();
+      const base = (await git(this.wd(s.run.id), "merge-base", MAIN, "HEAD")).out.trim();
       s.base = s.lockedAt = base;
       s.head = await head(this.wd(s.run.id));
       const request = this.file(id, ARTIFACTS.request);
@@ -827,12 +830,12 @@ export class Engine {
       // (its .aidlc folder and the acceptance tests it added) carried over; the change itself is built again.
       const ref = `refs/heads/${branch(id)}`;
       const old = (await sh(["git", "rev-parse", "--verify", "--quiet", ref], this.wd(s.run.id))).out.trim();
-      const main = (await git(this.wd(s.run.id), "rev-parse", "main")).out.trim();
-      if (old && (await git(this.wd(s.run.id), "merge-base", "main", old)).out.trim() !== main) {
+      const main = (await git(this.wd(s.run.id), "rev-parse", MAIN)).out.trim();
+      if (old && (await git(this.wd(s.run.id), "merge-base", MAIN, old)).out.trim() !== main) {
         const cfg = await readProject(this.wd(s.run.id));
-        const from = (await git(this.wd(s.run.id), "merge-base", "main", old)).out.trim();
+        const from = (await git(this.wd(s.run.id), "merge-base", MAIN, old)).out.trim();
         const own = (await git(this.wd(s.run.id), "diff", "--name-only", "--diff-filter=AM", from, old, "--", runDir(id), ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter(Boolean);
-        await git(this.wd(s.run.id), "checkout", "-q", "-B", branch(id), "main");
+        await git(this.wd(s.run.id), "checkout", "-q", "-B", branch(id), MAIN);
         if (own.length) {
           await git(this.wd(s.run.id), "checkout", old, "--", ...own);
           await git(this.wd(s.run.id), ...ORCHESTRATOR, "commit", "-q", "-m", `Run ${id}: restarted from main`);
@@ -865,14 +868,14 @@ export class Engine {
   private async mergeRun(s: State, a: { kind: "merge"; sha: string | null; by: string }, now: number) {
     const id = s.run.id;
     const tip = await head(this.wd(s.run.id));
-    if ((await sh(["git", "merge-base", "--is-ancestor", tip, "main"], this.wd(s.run.id))).exit === 0) {
+    if ((await sh(["git", "merge-base", "--is-ancestor", tip, MAIN], this.wd(s.run.id))).exit === 0) {
       // Merged before its event was saved (a crash): record it, never merge again. Defence in depth: git also refuses a
       // second merge ("Already up to date"), so the green crash test does not prove this check on its own.
       // The version is this run's own merge commit (the one whose second parent is the run's tip), never main's head, which
       // may be a later run's merge by now.
-      const merges = (await git(this.wd(s.run.id), "log", "--merges", "--ancestry-path", "--format=%H %P", `${tip}..main`)).out.trim().split(/\r?\n/);
+      const merges = (await git(this.wd(s.run.id), "log", "--merges", "--ancestry-path", "--format=%H %P", `${tip}..${MAIN}`)).out.trim().split(/\r?\n/);
       const own = merges.map((l) => l.split(" ")).filter((p) => p[2] === tip).at(-1)?.[0];
-      const main = own ?? (await git(this.wd(s.run.id), "rev-parse", "main")).out.trim();
+      const main = own ?? (await git(this.wd(s.run.id), "rev-parse", MAIN)).out.trim();
       s.run = effectApplied(s.run, { kind: "merge", sha: main }, now, { deploy: (await readDeploy(this.wd(s.run.id), main)) !== null });
       await this.save(s, "merge recorded");
       // The push the crash cut short; pushing main again is harmless when it went through.
@@ -899,7 +902,7 @@ export class Engine {
     }
     // A change that no longer fits main (another run merged the same lines first) is never half merged: merge-tree tries
     // the merge without touching main or the working copy, and a conflict parks the run (PRD 0.17 section 7).
-    const latest = (await git(this.wd(s.run.id), "rev-parse", "main")).out.trim();
+    const latest = (await git(this.wd(s.run.id), "rev-parse", MAIN)).out.trim();
     const trial = await sh(["git", "merge-tree", "--write-tree", "--name-only", "--no-messages", latest, tip], this.wd(s.run.id));
     if (trial.exit === 1) {
       const files = trial.out.trim().split(/\r?\n/).slice(1).filter(Boolean);
@@ -1173,8 +1176,8 @@ export class Engine {
 
   /** `git push <remote> main` after a merge, logged either way; the run stays merged when the push fails. */
   private async pushMain(s: State, remote: string): Promise<void> {
-    const main = (await git(this.o.dir, "rev-parse", "main")).out.trim();
-    const r = await sh(["git", "push", remote, "main"], this.o.dir, 300_000, { ...scrubbedEnv(), GIT_TERMINAL_PROMPT: "0" });
+    const main = (await git(this.o.dir, "rev-parse", MAIN)).out.trim();
+    const r = await sh(["git", "push", remote, `${MAIN}:${MAIN}`], this.o.dir, 300_000, { ...scrubbedEnv(), GIT_TERMINAL_PROMPT: "0" });
     if (r.exit === 0) this.push(s, "Orchestrator", "apply", "Pushed to the remote", `main at ${main.slice(0, 7)} pushed to ${remote}.`);
     else this.push(s, "Orchestrator", "apply", "Push failed", `git push ${remote} main failed (${r.exit}): ${r.out.trim().slice(-500)} The merge stays on the local main.`);
     await this.save(s, r.exit === 0 ? "pushed" : "push failed");

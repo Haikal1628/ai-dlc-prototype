@@ -21,6 +21,10 @@ describe("lazy parts of the AI-DLC project and run pages", () => {
       expect(staticFrom(s)).not.toContain(f);
       expect(lazy(s, f)).toBe(true);
     }
+    // Each call on its own line has ssr: false and a loading shape (the shared regex can run past one call into the next).
+    const calls = s.split("\n").filter((l) => /= dynamic\(/.test(l));
+    expect(calls).toHaveLength(6);
+    for (const l of calls) expect(l).toMatch(/ssr: false, loading: \(\) => <LazyShape h=\{\d+\} \/>/);
     for (const c of ["ReadyBlock", "ReleaseFacts", "RecommendationBox", "PlanClash", "WayPicker", "NoteField"]) expect(s).toMatch(new RegExp(`<ChunkBoundary><${c}\\b`));
   });
   it("the project page imports Runs statically and the other tabs only through next/dynamic", () => {
