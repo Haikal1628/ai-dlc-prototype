@@ -273,6 +273,32 @@
         ],
         "additionalProperties": false
       }
+    },
+    "livePilot": {
+      "type": "object",
+      "properties": {
+        "runs": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "settled": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "delivered": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "runs",
+        "settled",
+        "delivered"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [
@@ -282,7 +308,8 @@
     "cap",
     "projects",
     "total",
-    "byProject"
+    "byProject",
+    "livePilot"
   ],
   "additionalProperties": false
 }

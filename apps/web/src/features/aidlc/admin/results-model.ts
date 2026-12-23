@@ -50,3 +50,21 @@ export function projectRows(t: T, rows: AdminResultsDto["byProject"]): ProjectRo
     longest: r.waitLongest ? { label: stepName(t, r.waitLongest.step), share: r.waitLongest.share, shareText: t("admin.share", { p: formatPercent(r.waitLongest.share) }) } : null,
   }));
 }
+
+export const PROOF_LAYERS = ["L1", "L2", "L3", "L4"] as const;
+export type ProofLayer = (typeof PROOF_LAYERS)[number];
+/** One proof layer (PRD §11.2): its name, whether the app records it, and one sentence: what it holds, or what it needs. */
+export type ProofRow = { key: ProofLayer; name: string; recorded: boolean; text: string };
+
+/**
+ * The four proof layers (PRD §11.2, Q39, F-B5): only L4, the live pilot, is in the app (live runs, never a recorded or
+ * simulated one); L1 to L3 come from outside it, so they say what they need instead of a number that was never measured.
+ */
+export function proofRows(t: T, live: AdminResultsDto["livePilot"]): ProofRow[] {
+  const row = (key: ProofLayer, recorded: boolean, text: string): ProofRow => ({ key, name: t(`admin.proof.${key}`), recorded, text });
+  const l4 = live.runs === 0 ? t("admin.proof.L4.none") : t("admin.proof.L4.text", {
+    runs: live.runs === 1 ? t("admin.requestOne") : t("admin.requests", { n: formatNumber(live.runs) }),
+    added: formatNumber(live.delivered), stopped: formatNumber(live.settled - live.delivered), open: formatNumber(live.runs - live.settled),
+  });
+  return [row("L1", false, t("admin.proof.L1.needs")), row("L2", false, t("admin.proof.L2.needs")), row("L3", false, t("admin.proof.L3.needs")), row("L4", true, l4)];
+}

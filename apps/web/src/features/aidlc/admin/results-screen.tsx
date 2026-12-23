@@ -1,7 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { EmptyState, Panel, StatTile, StatTiles } from "@starterkit/ui/ds";
+import { ChunkBoundary, EmptyState, LazyMount, Panel, StatTile, StatTiles } from "@starterkit/ui/ds";
+import { cn } from "@starterkit/ui/lib/cn";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Icon, type IconData } from "@starterkit/ui/ui/icon";
 import { ArrowRightIcon, ColumnChartIcon, RefreshIcon, SuccessIcon, TimeIcon, WarningIcon } from "@starterkit/ui/ui/icons";
@@ -11,11 +13,14 @@ import { LoadingShape, type Section } from "@/components/route-skeleton";
 import { useT } from "../i18n/lang";
 import { StaleNotice } from "../components/stale-notice";
 import { InsightsFailed, InsightsFrame, useGoneProject, useInsightsUrl } from "./insights-frame";
-import { projectRows, resultCards, type ResultCard } from "./results-model";
+import { projectRows, proofRows, resultCards, type ResultCard } from "./results-model";
 import { useAdminResults } from "./use-admin-insights";
 
 /** /aidlc/admin/metrics: the header, the filters, five question cards and the By project table. */
 export const ADMIN_RESULTS_SHAPE: readonly Section[] = [{ kind: "header", h: 70 }, { kind: "bar", h: 36 }, { kind: "kpi", h: 140, count: 5 }, { kind: "panels", panels: [[12, 220]] }];
+
+/** Below the fold, with its own read: loaded once it comes into view, outside the first load (AGENTS §9). */
+const NetworkCard = dynamic(() => import("./network-card").then((m) => m.NetworkCard), { ssr: false });
 
 const ICON: Record<ResultCard, IconData> = { vdr: SuccessIcon, cvd: ColumnChartIcon, pass3: RefreshIcon, falsePass: WarningIcon, wait: TimeIcon };
 
@@ -95,6 +100,21 @@ export function AdminResultsScreen() {
                 ))}
               </TableBody>
             </Table>
+          </Panel>
+          <LazyMount minHeight={560}><ChunkBoundary><NetworkCard st={url.st} /></ChunkBoundary></LazyMount>
+          <Panel title={t("admin.proof.title")} description={t("admin.proof.lead")} flush>
+            <ul className="divide-y divide-line">
+              {proofRows(t, d.livePilot).map((r) => (
+                <li key={r.key} data-slot={`proof-${r.key}`} className="grid gap-1 px-5 py-3.5 md:grid-cols-[minmax(0,16rem)_minmax(0,12rem)_minmax(0,1fr)] md:items-baseline md:gap-4">
+                  <span className="text-body-sm font-semibold text-fg">{r.name}</span>
+                  <span className={cn("flex items-center gap-1.5 text-body-sm", r.recorded ? "text-healthy-ink" : "text-fg-3")}>
+                    <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", r.recorded ? "bg-healthy-mark" : "border border-fg-4")} />
+                    {t(r.recorded ? "admin.proof.recorded" : "admin.proof.notRecorded")}
+                  </span>
+                  <span className="text-body-sm text-fg-2">{r.text}</span>
+                </li>
+              ))}
+            </ul>
           </Panel>
         </>
       )}
