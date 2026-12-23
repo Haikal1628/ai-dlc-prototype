@@ -31,6 +31,7 @@ import { PgRunStore } from "./store";
 import { activitySink } from "./activity";
 import { partsHandlers } from "./parts";
 import { setupHandlers, setupSweep } from "./new-project";
+import { enqueuePushIfDue, pushHandlers, pushSweep } from "./source-push";
 
 /**
  * The aidlc.advance worker (DEC-066 option (a), WB 5): the only file in src/ that imports @starterkit/engine. One job runs
@@ -85,12 +86,13 @@ export const deployHome = (projectId: string) => path.join(reposRoot() ?? path.j
 /** Where a project's runs work, one git worktree per run (kontrak-agent-0.79 section 4), kept between jobs beside the deploy folder. */
 export const workHome = (projectId: string) => path.join(deployHome(projectId), "work");
 
-export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite | typeof QUEUES.aidlcSla | typeof QUEUES.aidlcStart | typeof QUEUES.aidlcSetup, JobHandler> => ({
+export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite | typeof QUEUES.aidlcSla | typeof QUEUES.aidlcStart | typeof QUEUES.aidlcSetup | typeof QUEUES.aidlcPush, JobHandler> => ({
   [QUEUES.aidlcAdvance]: async (job) => { await advanceRun(on, job.data, {}, job.final ?? false, job.id); },
   [QUEUES.aidlcSla]: async () => { await slaSweep(on); },
-  [QUEUES.aidlcStart]: async () => { await startSweep(on); await setupSweep(on); },
+  [QUEUES.aidlcStart]: async () => { await startSweep(on); await setupSweep(on); await pushSweep(on); },
   ...partsHandlers(on),
   ...setupHandlers(on),
+  ...pushHandlers(on),
 });
 
 /**
@@ -397,6 +399,8 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     onActivity: (_n, actor, line) => sink.push(actor, line),
   });
   const out = await engine.step(run.number).finally(() => sink.close());
+  // An approved merge goes on to the project's source (F-A5): its own job, under this run's lock once this step lets go.
+  await enqueuePushIfDue(spaceId, runId, out.run.log, project.setupSource);
   if (isEnded(out.run)) rmSync(home, { recursive: true, force: true });
   // One test server per project (kontrak G3 section 7): a run that let it go wakes the runs queued for it, also one that
   // parked while starting it. A queued run that is still queued holds nothing new, so it wakes no one.

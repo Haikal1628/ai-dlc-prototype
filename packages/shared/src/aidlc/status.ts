@@ -1,3 +1,4 @@
+import { type PushKey, pushOutcome, pushText } from "./source-push";
 /**
  * The L1 status line of PRD §12.0: one sentence that says the stage, who acts and who is waited on. It is never silent:
  * given the time now, it ends with when the last event happened. Pure: no I/O, no clock.
@@ -24,7 +25,9 @@ const ago = (ms: number) => {
  */
 export type LineCode =
   | { stage: "applying"; effect: Exclude<Effect["kind"], "start" | DeployEffect["kind"]> }
-  | { stage: "intake" | "triage" | "ci" | "merged" | "killed" | "g3" | "rolledBack" }
+  | { stage: "intake" | "triage" | "ci" | "killed" | "g3" | "rolledBack" }
+  /** `push`: whether the merge reached the project's source (F-A5), once its line is in the log. */
+  | { stage: "merged"; push?: { key: PushKey; vars: Record<string, string> } }
   | { stage: "staging"; ready?: true }
   | { stage: "releasing" | "live"; rollingBack?: true }
   | { stage: "qa"; turn?: ConditionalAgent }
@@ -51,6 +54,10 @@ export function lineCode(r: RunState): LineCode {
       if (r.closed && (r.from === "releasing" || r.from === "live")) return { stage: "rejected", closed: true, afterRelease: true };
       if (r.closed && r.from && DEPLOY_STAGES.includes(r.from)) return { stage: "rejected", closed: true, afterMerge: true };
       return r.closed ? { stage: "rejected", closed: true } : { stage: "rejected" };
+    case "merged": {
+      const push = pushOutcome(r.log);
+      return push ? { stage: "merged", push } : { stage: "merged" };
+    }
     case "staging": return r.applying?.kind === "staging" && r.applying.ready ? { stage: "staging", ready: true } : { stage: "staging" };
     case "releasing": case "live": return r.applying?.kind === "rollback" ? { stage: r.stage, rollingBack: true } : { stage: r.stage };
     default: return { stage: r.stage };
@@ -81,7 +88,7 @@ function line(r: RunState): string {
     case "qa": return `The ${n("QA")} is checking the change against the acceptance tests.`;
     // The final approval is the Admin's already (decision 31 revised), so an escalation adds no one to name.
     case "verified": return "Waiting for the final approval: whether the work goes into the app.";
-    case "merged": return "Merged after G2.";
+    case "merged": return c.push ? pushText(c.push.key, c.push.vars) : "Merged after G2.";
     case "staging": return c.ready ? "The Orchestrator is starting the test server and checking its health." : "The Orchestrator is checking the deploy settings and keys before the test server starts.";
     case "g3": return `Waiting on the requester, ${withArticle(n("Owner"))} or ${withArticle(n("Admin"))} to decide G3: release, hold or cancel.`;
     case "releasing": return c.rollingBack ? "Production was not healthy: the Orchestrator is putting the previous version back." : "The Orchestrator is releasing to production and checking its health.";

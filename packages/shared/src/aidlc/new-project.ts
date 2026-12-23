@@ -1,3 +1,4 @@
+import { templates } from "./templates";
 /**
  * New project (PRD 0.74 "Project baru", F-A5): one field takes a folder on this computer or a GitHub address, and the app
  * says which. Read here, the same in the browser (the label under the field) and the API (the check before anything is
@@ -15,24 +16,54 @@ export const SIGN_IN_OWNER = "new-order-aidlc";
 export const LOCATION_LABEL: Record<Location["kind"], string> = { github: "GitHub", folder: "Folder on this computer" };
 
 const GITHUB = /^https:\/\/github\.com\/([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?\/?$/;
-const GITHUB_PROBLEM = "Use a GitHub address like https://github.com/owner/repository, with nothing after the name.";
+
+/**
+ * Every refusal of a location, one English text each with its values in braces. The API sends the filled text; the web
+ * reads it back to its key (`problemOf`) and says it in the page's language (`location.problem.<key>`).
+ */
+export const LOCATION_PROBLEM = {
+  missing: "Enter a folder on this computer or a GitHub address.",
+  control: "The location has a character that can't be in a folder or an address.",
+  dash: "A location can't start with '-'.",
+  github: "Use a GitHub address like https://github.com/owner/repository, with nothing after the name.",
+  network: "A network share or device path can't be a source. Enter a folder on this computer, like D:/work/my-app.",
+  fullPath: "Enter the folder's full path, like D:/work/my-app.",
+  dotdot: "A folder path can't contain '..'.",
+  noFolder: "There's no folder at that path on this computer.",
+  isFile: "That path is a file. Enter the repository's folder.",
+  appRepo: "That folder is {app}'s own repository. Use another folder.",
+  inRoot: "That folder is already in {app}'s projects folder. Enter the repository the code comes from.",
+  notGit: "That folder is not a git repository. Run git init there first, or choose Start empty.",
+  insideRepo: "That folder is inside a git repository. Enter the repository's top folder.",
+  notOwnGit: "That folder has no own .git folder: it is a worktree or points at another repository. Enter the repository's main folder.",
+  noMain: "That repository has no main branch. {app} works on main.",
+  githubUnread: "This computer can't read that GitHub repository. Check the address. A private repository works only from {owner}.",
+  rootMissing: "The server's projects folder {root} doesn't exist. Ask an Admin to create it, then try again.",
+  nameTaken: "A project with this name already has a folder. Choose another name.",
+} as const;
+export type LocationProblem = keyof typeof LOCATION_PROBLEM;
+
+const PROBLEMS = templates(LOCATION_PROBLEM);
+export const problemText = (key: LocationProblem, vars: Record<string, string> = {}): string => PROBLEMS.text(key, vars);
+/** The key and values of a problem text, or null for any other text (then it is shown as the server wrote it). */
+export const problemOf = PROBLEMS.of;
 
 export function readLocation(input: string): LocationRead {
   const s = input.trim();
-  if (!s) return { problem: "Enter a folder on this computer or a GitHub address." };
-  if (/[\u0000-\u001f\u007f]/.test(s)) return { problem: "The location has a character that can't be in a folder or an address." };
-  if (s.startsWith("-")) return { problem: "A location can't start with '-'." };
+  if (!s) return { problem: problemText("missing") };
+  if (/[\u0000-\u001f\u007f]/.test(s)) return { problem: problemText("control") };
+  if (s.startsWith("-")) return { problem: problemText("dash") };
   if (s.includes("://") || /^git@|^ssh:/i.test(s)) {
     const m = GITHUB.exec(s);
-    if (!m || m[2] === "." || m[2] === "..") return { problem: GITHUB_PROBLEM };
+    if (!m || m[2] === "." || m[2] === "..") return { problem: problemText("github") };
     const owner = m[1]!.toLowerCase(), repo = m[2]!;
     return { kind: "github", owner, repo, url: `https://github.com/${owner}/${repo}.git` };
   }
   const path = s.replaceAll("\\", "/");
   // \\server\share, //server and the \\?\ and \\.\ device forms: opening one reaches another computer (review I1).
-  if (path.startsWith("//")) return { problem: "A network share or device path can't be a source. Enter a folder on this computer, like D:/work/my-app." };
-  if (!/^[A-Za-z]:\//.test(path) && !path.startsWith("/")) return { problem: "Enter the folder's full path, like D:/work/my-app." };
-  if (path.split("/").includes("..")) return { problem: "A folder path can't contain '..'." };
+  if (path.startsWith("//")) return { problem: problemText("network") };
+  if (!/^[A-Za-z]:\//.test(path) && !path.startsWith("/")) return { problem: problemText("fullPath") };
+  if (path.split("/").includes("..")) return { problem: problemText("dotdot") };
   return { kind: "folder", path: path.length > 3 && path.endsWith("/") ? path.slice(0, -1) : path };
 }
 

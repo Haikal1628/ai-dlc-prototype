@@ -12,6 +12,9 @@
         "null"
       ]
     },
+    "githubPush": {
+      "type": "boolean"
+    },
     "orgKill": {
       "type": "object",
       "properties": {
@@ -682,6 +685,7 @@
   "required": [
     "canCreateProject",
     "projectsRoot",
+    "githubPush",
     "orgKill",
     "needsAction",
     "runs",
