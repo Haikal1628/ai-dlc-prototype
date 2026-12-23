@@ -8,7 +8,7 @@ import type { PlanCheck } from "@starterkit/shared/aidlc/plan-check";
 import type { Recommendation } from "@starterkit/shared/aidlc/recommend";
 import type { ParkedWay } from "@starterkit/shared/aidlc/run";
 import type { G2Said } from "../g2-model";
-import { BlockedButton, Disclosure, Field, InfoTip, Progress, RadioGroup } from "@starterkit/ui/ds";
+import { BlockedButton, ChunkBoundary, Disclosure, Field, InfoTip, Progress, RadioGroup } from "@starterkit/ui/ds";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { ArrowRightIcon, CheckIcon, ExternalLinkIcon, InsightIcon, WarningIcon } from "@starterkit/ui/ui/icons";
@@ -258,7 +258,7 @@ export function DecisionCard(p: DecisionCardProps) {
       {variant === "g1" && alsoChanges.map((a) => (
         <p key={a.part} data-slot="also-changes" className="m-0 rounded-lg border border-line bg-tray p-3.5 text-body-sm text-fg">{t("plan.also", a)}</p>
       ))}
-      {variant === "g1" && clashes.length > 0 && <PlanClash clashes={clashes} />}
+      {variant === "g1" && clashes.length > 0 && <ChunkBoundary><PlanClash clashes={clashes} /></ChunkBoundary>}
 
       {variant === "g2" && (change || checks || cost || preview) && (
         <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
@@ -313,8 +313,8 @@ export function DecisionCard(p: DecisionCardProps) {
         </dl>
       )}
 
-      {variant === "g3" && ready && <ReadyBlock ready={ready} />}
-      {variant === "g3" && release && <ReleaseFacts release={release} />}
+      {variant === "g3" && ready && <ChunkBoundary><ReadyBlock ready={ready} /></ChunkBoundary>}
+      {variant === "g3" && release && <ChunkBoundary><ReleaseFacts release={release} /></ChunkBoundary>}
 
       {variant === "parked" && (
         <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
@@ -323,7 +323,7 @@ export function DecisionCard(p: DecisionCardProps) {
         </dl>
       )}
 
-      {recommendation && <RecommendationBox rec={recommendation} choiceLabel={label(recommended)} reasons={reasons} still={still} />}
+      {recommendation && <ChunkBoundary><RecommendationBox rec={recommendation} choiceLabel={label(recommended)} reasons={reasons} still={still} /></ChunkBoundary>}
 
       {variant === "parked" && (
         <RadioGroup name={`${id}-way`} legend={t("decision.ask.parked")} className="[&>legend]:sr-only" value={way} onChange={(v) => setWay(v)}
