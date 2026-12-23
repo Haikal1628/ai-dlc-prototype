@@ -570,7 +570,7 @@ export function decideRun(ctx: Ctx, id: string, b: AidlcDecisionBody) {
     // are not on the run yet, so G2 has none (fail closed).
     // G2's checks as the card shows them (web g2-model): the last logged evidence, else none, so no recommendation (Q7).
     const evidence = b.gate === "g2" ? rec.run.log.findLast((e) => e.evidence)?.evidence : undefined;
-    const recommended = b.gate === "g3" || b.gate === "rollback" ? null : recommend({ gate: b.gate, run: rec.run, checks: evidence ? g2Checks(evidence) : null, policy: ruled })?.choice ?? null;
+    const recommended = b.gate === "g3" || b.gate === "rollback" ? null : recommend({ gate: b.gate, run: rec.run, checks: evidence ? g2Checks(evidence) : null, files: evidence?.files.length, policy: ruled })?.choice ?? null;
     // An answer followed the AI when it is the option the question suggested (pesanan C2); none suggested: not known.
     const asked = rec.run.question, hinted = asked?.suggested !== undefined ? asked.options[asked.suggested] : undefined;
     const followed = b.gate === "answer" ? (hinted !== undefined ? b.answer.trim() === hinted : null) : undefined;
