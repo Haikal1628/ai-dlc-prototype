@@ -40,7 +40,10 @@ describe("Requests: the shared /aidlc layout and its states", () => {
     const card = out.indexOf('data-card="roomy"');
     expect(card).toBeGreaterThan(0);
     expect(out.indexOf('role="radiogroup"')).toBeGreaterThan(card);
+  });  it("the tab carries its count; the card doesn't repeat it", () => {
+    expect(render({})).not.toContain('data-slot="panel-count"');
   });
+
   it("a search that finds nothing says so and offers Clear filters", () => {
     const out = render({ state: { tab: "mine", q: "invoice tax", status: "" } });
     expect(out).toContain("No request matches your search");
