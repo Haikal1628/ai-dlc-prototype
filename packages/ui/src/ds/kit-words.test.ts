@@ -16,8 +16,8 @@ const pager = h(Pagination, { label: "Users", page: 2, pageSize: 15, total: 40, 
 
 describe("the design system's words (one provider, never prop by prop)", () => {
   it("the English comes from the root's KitEnglishProvider, not the bundle; a boundary outside it gives its own few", () => {
-    const pager = h(Pagination, { page: 1, pageCount: 3, onPageChange: () => {}, label: "Users" });
-    expect(renderToStaticMarkup(h(KitEnglishProvider, { words: { ...KIT_WORDS, "kit.pages": "{label} pages, as given" } }, pager))).toContain("Users pages, as given");
+    const pager = h(Pagination, { page: 1, pageSize: 15, total: 40, onPageChange: () => {}, label: "Users" });
+    expect(renderToStaticMarkup(h(KitEnglishProvider, { words: { ...KIT_WORDS, "kit.pages": "{label} pages, as given" } } as Parameters<typeof KitEnglishProvider>[0], pager))).toContain("Users pages, as given");
     // outside every provider the test setup's English (vitest.setup.ts) stands in for the root's
     setKitFallback({});
     try { expect(renderToStaticMarkup(pager)).toContain("kit.pages"); } finally { setKitFallback(KIT_WORDS); }
