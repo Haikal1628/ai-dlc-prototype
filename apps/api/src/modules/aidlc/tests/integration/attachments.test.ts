@@ -119,6 +119,13 @@ describe("uploading a file", () => {
     expect((await call("DELETE", `${url()}/${first!.id}`, { token: f.token.rina })).status).toBe(200);
     expect((await upload(f.token.rina, PDF, "s20.pdf")).status).toBe(201);
   });
+
+  it("uploads at the same moment never pass 20 together (blind review, 23 Dec 2026)", async () => {
+    for (let i = 0; i < 18; i++) expect((await upload(f.token.rina, PDF, `s${i}.pdf`)).status).toBe(201);
+    const codes = await Promise.all(Array.from({ length: 6 }, (_, i) => upload(f.token.rina, PDF, `p${i}.pdf`).then((r) => r.status)));
+    expect(codes.filter((c) => c === 201)).toHaveLength(2);
+    expect((await staged()).filter((x) => x.uploadedBy === f.ids.rina)).toHaveLength(20);
+  });
 });
 
 describe("removing, attaching, downloading and the purge", () => {
@@ -183,6 +190,22 @@ describe("files on disk without a row (design review 6, 23 Dec 2026)", () => {
     expect(existsSync(fresh)).toBe(true);
     expect(existsSync(fileOf(id))).toBe(true);
     rmSync(fresh);
+  });
+
+  it("each database has its own folder: the purge never touches another database's files, nor a name it did not write (design review, 23 Dec 2026)", async () => {
+    const root = attachmentsRoot();
+    expect(path.basename(root)).toBe(new URL(process.env.DATABASE_URL!).pathname.slice(1));
+    const old = (Date.now() - 25 * 3_600_000) / 1000;
+    const other = path.join(path.dirname(root), "someone_elses_db", Bun.randomUUIDv7());
+    mkdirSync(other, { recursive: true });
+    const theirs = path.join(other, Bun.randomUUIDv7());
+    const unknown = path.join(root, f.spaceId, "notes.txt");
+    mkdirSync(path.dirname(unknown), { recursive: true });
+    for (const x of [theirs, unknown]) { writeFileSync(x, "keep"); utimesSync(x, old, old); }
+    await purgeAttachments(db, Date.now());
+    expect([existsSync(theirs), existsSync(unknown)]).toEqual([true, true]);
+    rmSync(path.join(path.dirname(root), "someone_elses_db"), { recursive: true, force: true });
+    rmSync(unknown);
   });
 });
 

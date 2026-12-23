@@ -6,7 +6,8 @@ import { Progress } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
 import { api, apiUpload, errorText } from "@/lib/client/api";
 import { useT } from "./i18n/lang";
-import { addFiles, attachedIds, kindLabel, uploading, type Attached } from "./request-attachments-model";
+import { cn } from "@starterkit/ui/lib/cn";
+import { addFiles, attachedIds, kindLabel, kindTint, uploading, type Attached } from "./request-attachments-model";
 
 const ACCEPT = ".pdf,.docx,.md,.markdown,.png,.jpg,.jpeg,.gif,.webp";
 const url = (spaceId: string) => `/api/spaces/${encodeURIComponent(spaceId)}/aidlc/attachments`;
@@ -87,7 +88,7 @@ export function RequestAttachments({ files, onAdd, onRemove, onNeedProject, canA
           {files.map((x) => (
             <li key={x.key} data-state={x.status}
               className={`flex min-w-0 items-center gap-3 rounded-md border bg-card p-3 shadow-xs ${x.status === "failed" ? "border-down-mark" : "border-line"}`}>
-              <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-sm bg-tray text-caption font-semibold text-primary">{kindLabel(x.kind)}</span>
+              <span aria-hidden="true" className={cn("flex size-8 shrink-0 items-center justify-center rounded-sm text-caption font-semibold", kindTint(x.kind))}>{kindLabel(x.kind)}</span>
               <div className="grid min-w-0 flex-1 gap-1">
                 <span className="truncate text-body-sm font-medium text-fg" title={x.name}>{x.name}</span>
                 {x.status === "uploading" ? (

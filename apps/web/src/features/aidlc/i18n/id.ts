@@ -205,6 +205,12 @@ export const id: Record<keyof typeof en, string> = {
   "kit.copyFailed": "Tidak bisa menyalin ke clipboard. Pilih teksnya lalu salin manual.",
   "kit.actionFailed": "Tindakan tidak selesai. Coba lagi.",
   "kit.undo": "Urungkan",
+  // The Textarea's character count.
+  "kit.charsUsed": "{used} dari {limit} karakter",
+  "kit.charsOver": "{n} karakter terlalu banyak",
+  "kit.charOver": "1 karakter terlalu banyak",
+  "kit.charsLeft": "{n} karakter tersisa",
+  "kit.charLeft": "1 karakter tersisa",
   // The people and audit screens (lib/shared/screen-words.ts).
   "notFound.title": "Data {noun} ini tidak ditemukan",
   "notFound.text": "Mungkin sudah dihapus. Halaman {list} menampilkan semua {noun} yang ada.",

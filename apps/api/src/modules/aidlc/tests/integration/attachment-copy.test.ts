@@ -99,7 +99,7 @@ describe("copyRunAttachments", () => {
     const { wd } = setup();
     const [a] = stored();
     await copyRunAttachments(wd, 3, [a!, { ...a!, name: "Spec v2.pdf" }], lock(wd));
-    expect(existsSync(path.join(wd, ".aidlc/runs/3/attachments/Spec v2 (2).pdf"))).toBe(true);
+    expect(existsSync(path.join(wd, ".aidlc/runs/3/attachments/Spec v2-2.pdf"))).toBe(true);
   });
 
   it("no files: nothing is written", async () => {
@@ -148,6 +148,14 @@ describe("copyRunAttachments writes the folder again from nothing (design review
     const names = readdirSync(at(wd)).map((x) => x.toLowerCase());
     expect(new Set(names).size).toBe(names.length);
     expect(names).toHaveLength(4);
+  });
+
+  it("two files with one name, or one named INDEX.md, both reach the agents' prompt (blind review, 23 Dec 2026)", async () => {
+    const { repo, wd } = setup();
+    const [pdf] = stored();
+    await copyRunAttachments(wd, 3, [{ ...pdf!, name: "spec.pdf" }, { ...pdf!, name: "spec.pdf" }, { ...pdf!, name: "INDEX.md", kind: "md" }], lock(repo));
+    const block = attachmentsBlock({ run: {} as never, dir: wd, runDir: ".aidlc/runs/3/", attempt: 1, findings: [], ci: null } as never)!;
+    expect(block.match(/^- /gm)).toHaveLength(3);
   });
 });
 

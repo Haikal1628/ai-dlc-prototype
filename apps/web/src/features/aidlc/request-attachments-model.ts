@@ -4,6 +4,8 @@
  * the request waits while one uploads and carries only the uploaded ones.
  */
 import { ATTACHMENT_LIMITS, type AttachmentKind, type AttachmentRefusal, kindOfName, refusal } from "@starterkit/shared/aidlc/attachments";
+import type { CategorySlot } from "@starterkit/ui/ds";
+import { categoryChip } from "@/lib/shared/categories";
 
 /** Why a card failed: the shared refusals, one too many, or the server's own words (`server`, with `message`). */
 export type AttachError = AttachmentRefusal | "many" | "server";
@@ -36,6 +38,13 @@ export const attachedIds = (list: readonly Attached[]) => list.flatMap((x) => (x
 const LABEL: Record<AttachmentKind, string> = { pdf: "PDF", docx: "DOC", md: "MD", png: "PNG", jpeg: "JPG", gif: "GIF", webp: "WEBP" };
 /** The short word in the card's kind tile. */
 export const kindLabel = (k: AttachmentKind | null) => (k ? LABEL[k] : "FILE");
+/** Flat token classes per hue (Tailwind needs whole class names): the hue's letters on its own colour at 10%. */
+const TINT: Partial<Record<CategorySlot, string>> = {
+  violet: "bg-cat-violet/10 text-cat-violet", indigo: "bg-cat-indigo/10 text-cat-indigo", teal: "bg-cat-teal/10 text-cat-teal", pink: "bg-cat-pink/10 text-cat-pink",
+};
+/** The kind tile's tint, from the kind's category hue (`CATEGORIES.attachmentKind`); an unknown kind stays plain. */
+export const kindTint = (k: AttachmentKind | null) =>
+  (k && TINT[categoryChip("attachmentKind", k === "pdf" || k === "docx" || k === "md" ? k : "image")]) || "bg-tray text-fg-2";
 /** A file's size in the unit people read: KB under a megabyte, MB above. */
 export const sizeText = (b: number) => (b < 1024 ? `${b} B` : b < 1024 * 1024 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
 /** The names a restored draft had attached (files are never kept in the draft, only named), or null. */

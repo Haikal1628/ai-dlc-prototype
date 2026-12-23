@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { db, type InTx, type Tx } from "../../kernel/db";
 import { ApiError, notFound } from "../../kernel/errors";
+import { attachmentLock } from "../../kernel/locks";
 import { readUpload } from "../../kernel/parse";
 import { recordActivity } from "../audit";
 import type { Ctx } from "../auth";
@@ -37,7 +38,7 @@ function unique(names: Set<string>, name: string): string {
   const dot = name.lastIndexOf(".");
   const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
   let out = name;
-  for (let i = 2; names.has(out.toLowerCase()); i++) out = `${stem} (${i})${ext}`;
+  for (let i = 2; names.has(out.toLowerCase()); i++) out = `${stem}-${i}${ext}`; // "-2", which cleanName keeps (the engine checks each name)
   names.add(out.toLowerCase());
   return out;
 }
@@ -102,7 +103,13 @@ export async function copyRunAttachments(wd: string, n: number, files: readonly 
 }
 
 /** Where attached files live: beside the projects, one folder per space, never in a repository (design, F-A7). */
-export const attachmentsRoot = () => path.join(reposRoot() ?? path.join(tmpdir(), "aidlc-worker"), ".aidlc-attachments");
+/**
+ * One folder per database (design review, 23 Dec 2026): the dev, test and E2E databases share a checkout's repos root,
+ * and a purge that judged another database's files by its own rows would delete them. The name comes from DATABASE_URL,
+ * which the API and the worker both connect with, kept to a plain folder name.
+ */
+const dbFolder = () => (decodeURIComponent(new URL(process.env.DATABASE_URL ?? "postgres://x/db").pathname.slice(1)).replace(/[^A-Za-z0-9_-]/g, "_") || "db");
+export const attachmentsRoot = () => path.join(reposRoot() ?? path.join(tmpdir(), "aidlc-worker"), ".aidlc-attachments", dbFolder());
 const fileOf = (spaceId: string, id: string) => path.join(attachmentsRoot(), spaceId, id);
 const remove = (spaceId: string, id: string) => {
   rmSync(fileOf(spaceId, id), { force: true });
@@ -147,7 +154,9 @@ export async function uploadAttachment(ctx: Ctx, request: Request): Promise<Aidl
     if (kind === "docx") writeFileSync(`${file}.md`, docxText(bytes)!);
     return await inSpace(ctx, async (tx) => {
       const actor = await member(tx, ctx);
-      // Two uploads at once could both pass the count before their bodies: counted again with the row.
+      // Two uploads at once could both pass the count before their bodies: counted again with the row, under the
+      // person's lock (READ COMMITTED alone lets two transactions see the same count).
+      await attachmentLock(tx, ctx.user.id);
       if ((await stagedCount(tx, ctx.user.id)) >= ATTACHMENT_LIMITS.staged) throw new ApiError("invalid_state", STAGED_FULL);
       const [row] = await tx.insert(a).values({ id, spaceId, uploadedBy: ctx.user.id, name, kind, size: read.size, sha256: read.sha256 }).returning();
       await recordActivity(tx, actor, { action: "aidlc.attachment_add", target: { type: "aidlc_attachment", id, label: name }, after: { name, kind, size: read.size } });
@@ -245,6 +254,7 @@ export async function purgeAttachments(on: Tx = db, now = Date.now()): Promise<n
   return gone.length;
 }
 
+const SPACE_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const FILE_NAME = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\.md)?$/;
 /**
  * Files on disk that no row names any more (a run, project or space deleted: only rows cascade), older than 24 hours so an
@@ -260,11 +270,14 @@ async function purgeOrphans(on: Tx, spaceIds: readonly string[], now: number): P
   }
   for (const space of readdirSync(root)) {
     const dir = path.join(root, space);
-    if (!lstatSync(dir).isDirectory()) continue;
+    if (!SPACE_NAME.test(space) || !(() => { try { return lstatSync(dir).isDirectory(); } catch { return false; } })()) continue;
     for (const name of readdirSync(dir)) {
+      // Only the names this module writes (an id, or an id's text beside it); anything else there is left alone.
       const m = FILE_NAME.exec(name), file = path.join(dir, name);
-      if (m && known.has(m[1]!)) continue;
-      if (statSync(file).mtimeMs < now - STAGED_MS) rmSync(file, { force: true, recursive: true });
+      if (!m || known.has(m[1]!)) continue;
+      // A file removed meanwhile (its uploader's Remove) is no error: the purge goes on with the next.
+      const s = (() => { try { return lstatSync(file); } catch { return null; } })();
+      if (s?.isFile() && s.mtimeMs < now - STAGED_MS) rmSync(file, { force: true });
     }
     if (!spaceIds.includes(space) && readdirSync(dir).length === 0) rmSync(dir, { recursive: true, force: true });
   }

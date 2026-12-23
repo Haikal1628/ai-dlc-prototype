@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addFiles, attachedIds, filesNote, kindLabel, sizeText, uploading, type Attached } from "./request-attachments-model";
+import { addFiles, attachedIds, filesNote, kindLabel, kindTint, sizeText, uploading, type Attached } from "./request-attachments-model";
 
 const file = (name: string, size = 100) => ({ name, size });
 
@@ -38,5 +38,15 @@ describe("the request's attached files (F-A7, mockup request-baru-modal)", () =>
     expect([sizeText(45), sizeText(1023)]).toEqual(["45 B", "1023 B"]);
     expect(filesNote([])).toBeNull();
     expect(filesNote(["a.pdf", "b.png"])).toBe("a.pdf, b.png");
+  });
+});
+
+describe("kind tile tint (mockup request-baru-modal, design 23 Dec 2026)", () => {
+  it("each kind its category hue as flat token classes, the four image kinds one hue, an unknown kind plain", () => {
+    expect(kindTint("pdf")).toBe("bg-cat-violet/10 text-cat-violet");
+    expect(kindTint("docx")).toBe("bg-cat-indigo/10 text-cat-indigo");
+    expect(kindTint("md")).toBe("bg-cat-teal/10 text-cat-teal");
+    expect(new Set(["png", "jpeg", "gif", "webp"].map((k) => kindTint(k as "png")))).toEqual(new Set(["bg-cat-pink/10 text-cat-pink"]));
+    expect(kindTint(null)).toBe("bg-tray text-fg-2");
   });
 });

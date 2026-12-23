@@ -43,7 +43,9 @@ export async function backend(path: string, init: BackendInit = {}): Promise<Res
   // Large completed files and SSE retain the ten-second header deadline. A disconnect aborts either body.
   const pathname = path.split("?")[0]!;
   const id = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-  const download = method === "GET" && new RegExp("^/v1/spaces/" + id + "/reports/files/" + id + "/download$").test(pathname);
+  // A generated report, or a run's attached file (F-A7, up to 10 MB): a 10 s handshake, then 10 minutes for the body.
+  const download = method === "GET" && (new RegExp("^/v1/spaces/" + id + "/reports/files/" + id + "/download$").test(pathname)
+    || new RegExp("^/v1/spaces/" + id + "/aidlc/runs/" + id + "/attachments/" + id + "$").test(pathname));
   // A space's AI-DLC run stream: an exact anchored match on the whole path, so a trailing slash, an encoded segment or a
   // query string is an ordinary JSON call (design ruling on WB 4c D).
   const sse = method === "GET" && (pathname === "/v1/notifications/stream" || (path === pathname && new RegExp("^/v1/spaces/" + id + "/aidlc/stream$").test(pathname)));

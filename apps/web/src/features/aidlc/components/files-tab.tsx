@@ -16,7 +16,7 @@ import { docBlocks } from "../doc-model";
 import { filesOf, type Doc, type FileKey, type Files } from "../files-model";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
-import { kindLabel, sizeText } from "../request-attachments-model";
+import { kindLabel, kindTint, sizeText } from "../request-attachments-model";
 import { useRunEvents } from "../use-activity";
 import { useRunAttachments } from "../use-run-attachments";
 import { EventsNote } from "./events-note";
@@ -154,7 +154,7 @@ export default function FilesTab({ space, id, run, ended, light, name }: {
                 <li key={x.id}>
                   <a href={`/api/spaces/${encodeURIComponent(space)}/aidlc/runs/${encodeURIComponent(id)}/attachments/${encodeURIComponent(x.id)}`} download=""
                     className="flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
-                    <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-sm bg-tray text-caption font-medium text-fg-2">{kindLabel(x.kind)}</span>
+                    <span aria-hidden="true" className={cn("grid size-8 shrink-0 place-items-center rounded-sm text-caption font-semibold", kindTint(x.kind))}>{kindLabel(x.kind)}</span>
                     <span className="grid min-w-0 flex-1"><span className="truncate text-body-sm text-fg">{x.name}</span><span className="text-caption text-fg-3">{sizeText(x.size)}</span></span>
                     <Icon icon={ExportIcon} className="size-4 text-fg-3" />
                     <span className="sr-only">{t("files.attachedDownload")}</span>

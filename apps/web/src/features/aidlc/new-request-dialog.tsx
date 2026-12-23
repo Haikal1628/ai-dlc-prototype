@@ -7,6 +7,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import { triage } from "@starterkit/shared/aidlc/run";
 import type { SubmitAidlcRunAnswer } from "@starterkit/shared/contracts/aidlc";
 import { BlockedButton, Field, InfoTip } from "@starterkit/ui/ds";
+import { useKitT } from "@starterkit/ui/ds/kit-words";
 import { Button } from "@starterkit/ui/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@starterkit/ui/ui/dialog";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -49,6 +50,7 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
   initialText?: string; onClose: () => void;
 }) {
   const t = useT();
+  const kit = useKitT();
   const id = useId();
   const router = useRouter();
   const qc = useQueryClient();
@@ -200,7 +202,7 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
                     <InfoTip label={t("req.ask")}>{t("req.askHelp")}</InfoTip>
                   </div>
                   <Field id={`${id}-text`} label={t("req.textLabel")} required error={textError} note={t("req.textNote", { min: TEXT_MIN })}>
-                    <Textarea ref={textRef} id={`${id}-text`} rows={7} limit={TEXT_MAX} value={text} onChange={(e) => change({ text: e.target.value })} placeholder={t("req.placeholder")} />
+                    <Textarea ref={textRef} id={`${id}-text`} rows={7} limit={TEXT_MAX} kit={kit} value={text} onChange={(e) => change({ text: e.target.value })} placeholder={t("req.placeholder")} />
                   </Field>
                   <RequestAttachments files={files.files} canAdd={!!chosen}
                     onNeedProject={() => { setTried(true); projectRef.current?.focus(); }}

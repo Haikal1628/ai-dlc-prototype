@@ -47,3 +47,15 @@ describe("Windows device names (design review 4, 23 Dec 2026)", () => {
     expect(["CONSOLE.pdf", "COM10.pdf", "nullish.md"].map(cleanName)).toEqual(["CONSOLE.pdf", "COM10.pdf", "nullish.md"]);
   });
 });
+
+describe("blind review, 23 Dec 2026", () => {
+  it("a name cut at its limit never splits an emoji, so it always encodes", () => {
+    const name = cleanName(`${"a".repeat(115)}\u{1F600}bbbb.pdf`);
+    expect(() => encodeURIComponent(name)).not.toThrow();
+    expect(name.endsWith(".pdf")).toBe(true);
+    expect(name.length).toBeLessThanOrEqual(120);
+  });
+  it("COM and LPT with a superscript digit are device names too", () => {
+    expect(["COM\u00b9.pdf", "lpt\u00b3.md"].map(cleanName)).toEqual(["COM\u00b9_.pdf", "lpt\u00b3_.md"]);
+  });
+});
