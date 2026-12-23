@@ -38,6 +38,8 @@ function sentence(t: T, role: string, s: WorkSummary | null): string {
 import { durText } from "./dur-text";
 import { MetaItem, MetaRow } from "./meta";
 import { agoText } from "./status-line";
+import { Masked } from "./masked";
+import { blockFile, noLinesWhy } from "../hidden-model";
 
 const OUTPUT_TONE = { pass: "text-code-mint glow", fail: "text-code-red glow", plain: "text-code-mute" } as const;
 const usd = (n: number) => "$" + formatMinor(BigInt(Math.round(n * 100)), 2);
@@ -222,7 +224,7 @@ function Editor({ file, tabs, onPick }: { file: (WorkFile & { typed?: LiveFile }
       </div>
       {!file ? <p className="p-4 text-body-sm text-code-mute">{t("work.editor.empty")}</p>
         : typed ? <Lines key={`${file.file}:typed`} lines={typed.lines.map((x) => x.line)} steps={typed.lines.map((x) => x.step)} cursor={atWork} scrollRef={ref} onScroll={onScroll} file={file.file} lineWord={(n) => t("work.line", { n })} />
-        : !file.patch ? <div className="grid content-start gap-1 p-4 text-body-sm"><p className="text-code-ink">{t("work.editor.none")}</p><p className="font-mono text-code-ink">{file.file}</p><p className="text-code-mute">{t("work.editor.noneWhy")}</p></div>
+        : !file.patch ? <div className="grid content-start gap-1 p-4 text-body-sm"><p className="text-code-ink">{t("work.editor.none")}</p><p className="font-mono text-code-ink">{file.file}</p><p data-slot="no-lines-why" className="text-code-mute">{t(`ui.run.noLines.${noLinesWhy(file.file, file.locked)}`)}</p></div>
           : <Lines key={`${file.file}:${file.at}`} lines={lines} file={file.file} lineWord={(n) => t("work.line", { n })} />}
     </section>
   );
@@ -254,7 +256,7 @@ function Terminal({ commands, activity, onRetry }: { commands: ReturnType<typeof
           {activity.map((b) => (
             <div key={b.seq} data-slot="live-row" className="grid gap-0.5 border-b border-code-sep py-1.5 pr-5 pl-10">
               <p className="text-code-ink"><span aria-hidden="true" className="text-code-pink glow">{"❯ "}</span>{b.head}</p>
-              {b.lines.map((l, i) => <p key={i} className="whitespace-pre-wrap break-all text-code-mute">{l}</p>)}
+              {b.lines.map((l, i) => <p key={i} className="whitespace-pre-wrap break-all text-code-mute"><Masked line={l} file={blockFile(b.head)} /></p>)}
             </div>
           ))}
         </div>
@@ -271,7 +273,7 @@ function Terminal({ commands, activity, onRetry }: { commands: ReturnType<typeof
                   {state === "ok" && <span className="sr-only">{t("work.exit", { code: 0 })}</span>}
                   {c.ms != null && <span className="ml-auto text-code-mute">{formatNumber(c.ms)} ms</span>}
                 </p>
-                {c.lines.map((l, i) => <p key={i} className={cn("whitespace-pre-wrap break-all", OUTPUT_TONE[outputTone(l)])}>{l}</p>)}
+                {c.lines.map((l, i) => <p key={i} className={cn("whitespace-pre-wrap break-all", OUTPUT_TONE[outputTone(l)])}><Masked line={l} /></p>)}
               </div>
             );
           })}

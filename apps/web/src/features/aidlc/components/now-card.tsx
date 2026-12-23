@@ -9,6 +9,7 @@ import { fileName, nowOf } from "../now-model";
 import { useLiveActivity } from "../use-live-activity";
 import { ageWords, durText } from "./dur-text";
 import { RoleAvatar } from "./role-avatar";
+import { Masked } from "./masked";
 
 /** Quiet this long, the card says since when nothing new came (PRD 12.0: never silent without a status). */
 const QUIET_MS = 60_000;
@@ -43,7 +44,7 @@ export default function NowCard({ space, id, actor, startedAt, now, onSeeWork }:
         {/* Five lines always, so the page under it never jumps while the agent types. Text only, never HTML (AGENTS §3). */}
         <div aria-hidden="true" className="flex h-32 flex-col justify-end overflow-hidden rounded-lg bg-code-panel px-4 py-3 font-mono text-body-sm text-code-ink">
           {doing?.lines.length
-            ? doing.lines.map((l, i) => <p key={i} className="truncate whitespace-pre">{l}</p>)
+            ? doing.lines.map((l, i) => <p key={i} className="truncate whitespace-pre"><Masked line={l} file={doing.file ?? undefined} /></p>)
             : <p className="m-auto font-sans text-code-mute">{t("now.noLines")}</p>}
         </div>
       </div>
