@@ -35,6 +35,7 @@ describe("the request's attached files (F-A7, mockup request-baru-modal)", () =>
     expect(kindLabel(null)).toBe("FILE");
     expect(sizeText(1536)).toBe("1.5 KB");
     expect(sizeText(2 * 1024 * 1024)).toBe("2.0 MB");
+    expect([sizeText(45), sizeText(1023)]).toEqual(["45 B", "1023 B"]);
     expect(filesNote([])).toBeNull();
     expect(filesNote(["a.pdf", "b.png"])).toBe("a.pdf, b.png");
   });

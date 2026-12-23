@@ -37,6 +37,6 @@ const LABEL: Record<AttachmentKind, string> = { pdf: "PDF", docx: "DOC", md: "MD
 /** The short word in the card's kind tile. */
 export const kindLabel = (k: AttachmentKind | null) => (k ? LABEL[k] : "FILE");
 /** A file's size in the unit people read: KB under a megabyte, MB above. */
-export const sizeText = (b: number) => (b < 1024 * 1024 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
+export const sizeText = (b: number) => (b < 1024 ? `${b} B` : b < 1024 * 1024 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
 /** The names a restored draft had attached (files are never kept in the draft, only named), or null. */
 export const filesNote = (names: readonly string[]) => (names.length ? names.join(", ") : null);
