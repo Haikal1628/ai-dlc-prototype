@@ -6,7 +6,7 @@ import { Icon, type IconData } from "../ui/icon";
 import { ChevronDownIcon } from "../ui/icons";
 import { cn } from "../lib/cn";
 import { CardSurface } from "./card-surface";
-import { type LegendItem, StatusLegend } from "./status-legend";
+import { LegendFoot, type LegendItem, StatusLegend } from "./status-legend";
 import { BulkToolbar, type BulkToolbarState } from "./bulk-toolbar";
 import { useKitT } from "./kit-words";
 
@@ -23,6 +23,10 @@ import { useKitT } from "./kit-words";
  * - `variant="flat"`: card only inside an existing floating dialog; the header then sits inside the card.
  * - `cards`: render several cards side by side inside one tray (KPI strip, legend cards): pass the cards as
  *   children and set `cards` so no outer card wraps them.
+ * - `tabs`: views that swap the card's content are its head (PRD 1.16): `Segmented look="tabs"` or a `TabsList`, in the
+ *   title's place, which then only names the card for screen readers.
+ * - `size="roomy"`: 20 x 24 px padding (the AI-DLC screens); the default stays 16.
+ * - `legendAt="foot"`: the legend is written out at the card's foot, right-aligned, instead of the info button.
  * - `legend`: the statuses this card shows; an info button at the end of the header opens their `StatusLegend`
  *   (the only place a status legend is rendered).
  * - `toolbar`: a list's search and filters (`Toolbar`) on the title row, right of "Users 51" (ui-standard §1 item 4);
@@ -35,10 +39,10 @@ import { useKitT } from "./kit-words";
 /** The heading a Panel titles itself with: h2, or h3 inside a PageZone (whose title is the h2). */
 export const PanelHeading = createContext<"h2" | "h3">("h2");
 
-export function Panel({ title, description, actions, children, flush, className, icon, count, footnote, notice, variant: _variant, tone, cards, bodyClassName, legend, toolbar, bulk, collapsible }: {
+export function Panel({ title, description, actions, children, flush, className, icon, count, footnote, notice, variant: _variant, tone, cards, bodyClassName, legend, legendAt = "head", tabs, size, toolbar, bulk, collapsible }: {
   title?: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode; flush?: boolean; className?: string;
   icon?: IconData; count?: ReactNode; footnote?: ReactNode; variant?: "tray" | "flat"; cards?: boolean; bodyClassName?: string;
-  legend?: readonly LegendItem[]; toolbar?: ReactNode; tone?: "quiet";
+  legend?: readonly LegendItem[]; legendAt?: "head" | "foot"; tabs?: ReactNode; size?: "roomy"; toolbar?: ReactNode; tone?: "quiet";
   notice?: ReactNode;
   /** Replace the header controls in its existing footprint; the normal header alone determines its height. */
   bulk?: BulkToolbarState;
@@ -54,11 +58,14 @@ export function Panel({ title, description, actions, children, flush, className,
   if (fold) actions = <>{actions}{fold}</>;
   const quiet = tone === "quiet";
   const level = useContext(PanelHeading);
-  const titleClass = cn("text-title-3", quiet ? "text-fg-2" : "text-fg");
-  const header = (title || actions || legend || toolbar) && (
-    <header className={cn("flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1", cards ? "py-1.5" : "px-card pt-3 pb-2")}>
+  const roomy = size === "roomy";
+  const infoLegend = legendAt === "head" ? legend : undefined;
+  const titleClass = tabs ? "sr-only" : cn("text-title-3", quiet ? "text-fg-2" : "text-fg");
+  const header = (title || tabs || actions || infoLegend || toolbar) && (
+    <header className={cn("flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1", cards ? "py-1.5" : tabs ? "border-b border-line px-card" : roomy ? "px-card pt-5 pb-3" : "px-card pt-3 pb-2")}>
       {icon && <Icon icon={icon} className="size-4 shrink-0 text-fg-2" />}
       {title && (level === "h3" ? <h3 className={titleClass}>{title}</h3> : <h2 className={titleClass}>{title}</h2>)}
+      {tabs}
       {count != null && <span data-slot="panel-count" className="text-body-sm text-fg-3 tabular">{count}</span>}
       {/* Phone: the description takes its own line under the title row, without the middot. Wider: it wraps inside
           its own box (from 12rem) before it pushes the actions or the legend button onto a line of their own. */}
@@ -68,12 +75,15 @@ export function Panel({ title, description, actions, children, flush, className,
       {/* With a toolbar: phone = title row with the actions, then the toolbar, then the description; wider = title,
           toolbar, actions on one row, the description under it. */}
       {toolbar && <div className="order-2 flex min-w-0 grow basis-96 max-md:basis-full *:w-full md:*:justify-end">{toolbar}</div>}
-      {(actions || legend) && <div className={cn("ml-auto flex flex-wrap items-center gap-2", toolbar && "order-1 md:order-3")}>{actions}{legend && <StatusLegend items={legend} />}</div>}
+      {(actions || infoLegend) && <div className={cn("ml-auto flex flex-wrap items-center gap-2", toolbar && "order-1 md:order-3")}>{actions}{infoLegend && <StatusLegend items={infoLegend} />}</div>}
     </header>
   );
   const shownHeader = bulk ? <BulkToolbar bulk={bulk} className="rounded-t-xl bg-card">{header}</BulkToolbar> : header;
-  const foot = footnote && <div className="px-card pt-2 pb-3 text-caption text-fg-3">{footnote}</div>;
+  const note = footnote && <div className={cn("px-card pt-2 pb-3 text-caption text-fg-3", roomy && "pb-4")}>{footnote}</div>;
+  const foot = legend && legendAt === "foot"
+    ? <>{note}<LegendFoot items={legend} /></>
+    : note;
   const content = notice ? <><div data-slot="panel-notice" className={flush && !cards ? "p-3" : "pb-3"}>{notice}</div>{children}</> : children;
   // decision 33: "flat" and the default are the same one card now; `variant` stays for callers that pass it.
-  return <CardSurface header={shownHeader} footer={foot} className={className} bodyClassName={bodyClassName} flush={flush} cards={cards}>{content}</CardSurface>;
+  return <CardSurface header={shownHeader} footer={foot} className={className} bodyClassName={bodyClassName} flush={flush} cards={cards} roomy={roomy}>{content}</CardSurface>;
 }

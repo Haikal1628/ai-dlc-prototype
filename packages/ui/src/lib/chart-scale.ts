@@ -2,12 +2,16 @@ import { LOCALE } from "./format";
 
 const STEPS = [1, 2, 2.5, 5, 10];
 
-/** Tick sumbu Y: mulai 0, 3–5 interval dengan langkah 1/2/2,5/5 × 10ⁿ, tick teratas ≥ max. */
-export function niceTicks(max: number, count = 4): number[] {
+/**
+ * Tick sumbu Y: mulai 0, 3–5 interval dengan langkah 1/2/2,5/5 × 10ⁿ, tick teratas ≥ max. `whole`: the values are
+ * counts, so no tick falls between two of them (never 0.5 of a run).
+ */
+export function niceTicks(max: number, count = 4, whole = false): number[] {
   if (!Number.isFinite(max) || max <= 0) return [0, 1];
   const raw = max / count;
   const mag = 10 ** Math.floor(Math.log10(raw));
-  const step = (STEPS.find((s) => s * mag >= raw) ?? 10) * mag;
+  const fits = (s: number) => s * mag >= raw && (!whole || Number.isInteger(s * mag));
+  const step = whole && raw <= 1 ? 1 : (STEPS.find(fits) ?? 10) * mag;
   const n = Math.ceil(max / step - 1e-9);
   return Array.from({ length: n + 1 }, (_, i) => Number((i * step).toPrecision(12)));
 }

@@ -133,7 +133,8 @@ export type DataTablePaging = {
 type Props<T> = {
   columns: Column<T>[]; rows: T[]; rowKey: (r: T) => string; label: string;
   loading?: boolean; error?: { title: string; cause: string; onRetry?: () => void } | null;
-  empty: { title: string; description: string; icon: IconData };
+  /** `action`: the way out of an empty list, e.g. "Clear filters". */
+  empty: { title: string; description: string; icon: IconData; action?: ReactNode };
   sort?: { key: string; dir: SortDir }; onSortChange?: (s: { key: string; dir: SortDir }) => void;
   rowActions?: (r: T) => ReactNode;
   paging?: DataTablePaging;
@@ -352,7 +353,7 @@ export function DataTable<T>({ columns: supplied, rows, rowKey, label, loading, 
       </Table>
 
 
-      {!skeleton && data.length === 0 && <div className="p-4"><EmptyState icon={empty.icon} title={empty.title} description={empty.description} /></div>}
+      {!skeleton && data.length === 0 && <div className="p-4"><EmptyState icon={empty.icon} title={empty.title} description={empty.description} action={empty.action} /></div>}
     </>
   );
 
