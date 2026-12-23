@@ -1,10 +1,11 @@
 import { Elysia } from "elysia";
 import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcActivityListQuery, NewAidlcProjectBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
-import { AdminDecisionQuery, AdminDecisionsQuery, AdminAgentBody, AdminKillHistoryQuery, AdminNetworkQuery, AdminNetworkRunQuery, AdminPolicyBody, AdminResultsQuery, AdminSpendingQuery, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
+import { AdminDecisionQuery, AdminDecisionsQuery, AdminAgentBody, AdminKillHistoryQuery, AdminNetworkQuery, AdminNetworkRunQuery, AdminPeopleQuery, AdminPolicyBody, AdminResultsQuery, AdminSpendingQuery, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
 import { csvResponse } from "../../kernel/csv-response";
 import { newProject, removeProject, retrySetup } from "./new-project";
 import { body, idParam } from "../../kernel/parse";
 import { adminDecision, adminDecisionList, adminDecisionListCsv, adminDecisions } from "./admin-decisions";
+import { adminPeople } from "./admin-people";
 import { adminNetwork, adminNetworkRuns } from "./admin-network";
 import { adminResults } from "./admin-results";
 import { requireAppAdmin } from "./admin-access";
@@ -31,6 +32,7 @@ export const aidlcController = () =>
     .get("/v1/aidlc/admin/results", (c) => adminResults(c.ctx, c.query), { query: AdminResultsQuery, guard: null })
     .get("/v1/aidlc/admin/results/network", (c) => adminNetwork(c.ctx, c.query), { query: AdminNetworkQuery, guard: null })
     .get("/v1/aidlc/admin/results/network/runs", (c) => adminNetworkRuns(c.ctx, c.query), { query: AdminNetworkRunQuery, guard: null })
+    .get("/v1/aidlc/admin/people", (c) => adminPeople(c.ctx, c.query), { query: AdminPeopleQuery, guard: null })
     .get("/v1/aidlc/admin/spending", (c) => adminSpending(c.ctx, c.query), { query: AdminSpendingQuery, guard: null })
     .get("/v1/aidlc/admin/spending/requests", async (c) => (c.query.format === "csv" ? csvResponse("cost-per-request", await adminSpendRequestsCsv(c.ctx, c.query)) : adminSpendRequests(c.ctx, c.query)), { query: AdminSpendRequestQuery, guard: null })
     .get("/v1/aidlc/admin/decisions/summary", (c) => adminDecisions(c.ctx, c.query), { query: AdminDecisionsQuery, guard: null })

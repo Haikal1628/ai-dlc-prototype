@@ -23,7 +23,7 @@ export const QUEUES = {
   approvalRecipients: "approval_recipients",
   notificationFanout: "notification_fanout",
   notificationEmail: "notification_email",
-  notificationReconcile: "notification_reconcile",
+  notificationSweep: "notification_reconcile",
   /** One step of an AI-DLC run (DEC-066): a decision's git effect or the next agent step; one queued and one active per run. */
   aidlcAdvance: "aidlc.advance",
   /** Parts (PRD 0.85): commit a project's saved parts into its repository's .aidlc/project.json on main; one per project. */

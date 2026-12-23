@@ -21,8 +21,8 @@ const until = async (what: string, ok: () => Promise<boolean>) => {
 it("makes missing notices, runs the daily summary on its schedule, and works on without mail settings", async () => {
   const f = await aidlcFixture(), root = await mkdtemp(join(tmpdir(), "notice-worker-")), q = await boss();
   await db.delete(aidlcOrg);
-  for (const name of [QUEUES.aidlcDigest, QUEUES.notificationReconcile, QUEUES.notificationEmail]) await q.deleteAllJobs(name);
-  for (const [name, key] of [[QUEUES.aidlcDigest, "aidlc-digest"], [QUEUES.notificationReconcile, "notification-reconcile"]] as const) await q.unschedule(name, key);
+  for (const name of [QUEUES.aidlcDigest, QUEUES.notificationSweep, QUEUES.notificationEmail]) await q.deleteAllJobs(name);
+  for (const [name, key] of [[QUEUES.aidlcDigest, "aidlc-digest"], [QUEUES.notificationSweep, "notification-sweep"]] as const) await q.unschedule(name, key);
   const projectId = Bun.randomUUIDv7(), at = Date.now() - 60_000;
   await db.insert(aidlcProjects).values({ id: projectId, spaceId: f.spaceId, name: "Tasks app", repoPath: "notices/worker" });
   const out = requestRecord({ id: 1, title: "Add a due date", text: "Show it.", requester: f.ids.rina, at }), rec = out.record as RunRecord;
@@ -38,7 +38,7 @@ it("makes missing notices, runs the daily summary on its schedule, and works on 
   const logs = Promise.all([new Response(worker.stdout).text(), new Response(worker.stderr).text()]);
   try {
     await until("the notice of the waiting run", async () => (await db.select().from(events).where(eq(events.type, "aidlc.decision_waiting"))).length === 1);
-    await until("the schedules", async () => (await q.getSchedules(QUEUES.notificationReconcile)).length === 1);
+    await until("the schedules", async () => (await q.getSchedules(QUEUES.notificationSweep)).length === 1);
     expect((await q.getSchedules(QUEUES.aidlcDigest)).map((x) => [x.cron, x.timezone])).toEqual([["0 8 * * *", JOB_TZ]]);
     const id = await enqueue(QUEUES.aidlcDigest, {}, { key: "test" });
     await until("the summary's job", async () => (await q.getJobById(QUEUES.aidlcDigest, id!))?.state === "completed");

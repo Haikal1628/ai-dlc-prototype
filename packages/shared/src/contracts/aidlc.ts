@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AIDLC_SEARCH_MAX, AIDLC_SEARCH_MAX_Q, AIDLC_SEARCH_MIN_Q } from "../aidlc/search";
+import { PATHS_MAX, PATH_MAX_LENGTH, PROJECT_AGENTS, SLA_RANGE, isRepoPath } from "../aidlc/settings";
 import { ACTORS, BLOCK_CODES, STAGES } from "../aidlc/run";
-import { PATHS_MAX, PATH_MAX_LENGTH, PROJECT_AGENTS, SLA_RANGE } from "../aidlc/settings";
 import { DECISION_KINDS, DECISION_TABS, REQUEST_STATUSES } from "../aidlc/lists";
 import { ListQuery, sortParam } from "./common";
 import { filterSelection } from "./filter-selection";
@@ -53,7 +53,7 @@ export type AidlcNewProjectDto = z.infer<typeof AidlcNewProjectDto>;
 /** No `slaHours`: the organisation's ground rules give it (Q12), else DEFAULT_SLA_HOURS. */
 export const CreateAidlcProjectBody = z.strictObject({ name, repoPath, slaHours: slaHours.optional() });
 export type CreateAidlcProjectBody = z.infer<typeof CreateAidlcProjectBody>;
-const paths = z.array(z.string().trim().min(1).max(PATH_MAX_LENGTH)).max(PATHS_MAX).refine((a) => new Set(a).size === a.length, "Each path once.");
+const paths = z.array(z.string().trim().min(1).max(PATH_MAX_LENGTH).refine(isRepoPath, "Write each path from the top of the repository.")).max(PATHS_MAX).refine((a) => new Set(a).size === a.length, "Each path once.");
 export const UpdateAidlcProjectBody = z.strictObject({
   name: name.optional(), slaHours: slaHours.optional(),
   /** Triage settings (PRD 12.4 Settings); null goes back to the org policy. */

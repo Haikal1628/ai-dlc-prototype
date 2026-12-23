@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { dialogWords } from "../dialog-words";
 import type { PlanField } from "@starterkit/shared/aidlc/plan-summary";
+import type { ImpactCode } from "@starterkit/shared/aidlc/run";
 import type { PlanCheck } from "@starterkit/shared/aidlc/plan-check";
 import type { Recommendation } from "@starterkit/shared/aidlc/recommend";
 import type { ParkedWay } from "@starterkit/shared/aidlc/run";
@@ -28,7 +29,7 @@ const CHOICES = {
   g3: [["release", "choice.g3.release"], ["hold", "choice.g3.hold"], ["cancel", "choice.g3.cancel"]],
   parked: [["replan", "choice.parked.replan"], ["resume", "choice.parked.resume"], ["close", "choice.parked.close"]],
 } as const satisfies Record<Exclude<DecisionVariant, "question">, readonly (readonly [Choice, string])[]>;
-const WAYS = { resume: "way.resume", replan: "way.replan", close: "way.close" } as const;
+const WAYS = { resume: "way.resume", replan: "way.replan" } as const;
 /** A choice that asks for a note before it is sent (Alvien, 2026-12-17: a note only when the person disagrees). */
 const NEEDS_NOTE: readonly Choice[] = ["change", "rework", "reject", "cancel"];
 /** A choice that is sent only with its note (the contract refuses it without one). */
@@ -89,6 +90,8 @@ export type DecisionCardProps = {
   happened?: string;
   /** `recommend()`'s answer (decision 24); null or absent: no box at all. */
   recommendation?: Recommendation | null;
+  /** On a stopped run: what the stop means for the app (`impactCode`); before the merge when not given. */
+  impact?: ImpactCode;
   /** On the plan approval: the plan check's own reasons and what a person should still check. */
   planCheck?: Pick<PlanCheck, "reasons" | "check"> | null;
   /** The Goal Baseline version (G1) or the commit (G2, G3) the decision is bound to. */
@@ -261,7 +264,7 @@ function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommen
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { room, variant, role, request, summary, plan, clashes = [], change, preview, checks, notes, notChecked, details, cost, ready, release, happened, pendingMerge = false, recommendation = null, planCheck = null, bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, onDecide } = p;
+  const { room, variant, role, request, summary, plan, clashes = [], change, preview, checks, notes, notChecked, details, cost, ready, release, happened, pendingMerge = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, onDecide } = p;
   const t = useT();
   const id = useId();
   const [text, setText] = useState("");
@@ -278,7 +281,7 @@ export function DecisionCard(p: DecisionCardProps) {
   // A pending merge goes on by adding the approved work; it is no new try for an agent.
   const choices = variant === "question" ? [] : CHOICES[variant].filter(([c]) => variant !== "parked" || (ways as readonly string[]).includes(c))
     .map(([c, l]) => (pendingMerge && c === "resume" ? [c, "choice.parked.addToApp"] as const : [c, l] as const));
-  const wayText = (c: Choice) => t(pendingMerge && c === "resume" ? "way.addToApp" : WAYS[c as keyof typeof WAYS]);
+  const wayText = (c: Choice) => t(pendingMerge && c === "resume" ? "way.addToApp" : impact !== "notMerged" && c === "resume" ? "way.deployAgain" : c === "close" ? `way.close.${impact}` : WAYS[c as keyof typeof WAYS]);
   const label = (c: Choice | null) => { const hit = choices.find(([x]) => x === c); return hit ? t(hit[1]) : null; };
   const reasonFor = (c: Choice | "answer") => blocked ?? ((c === "reject" || c === "cancel") && !text.trim() ? t("decision.needReason") : c === "answer" && !text.trim() ? t("decision.needAnswer") : null);
 
@@ -300,7 +303,7 @@ export function DecisionCard(p: DecisionCardProps) {
     <section data-slot="decision-card" data-variant={variant} aria-labelledby={`${id}-title`} className="grid content-start gap-4 rounded-lg border border-line bg-card p-5 shadow-xs">
       <header className="grid gap-1">
         <div className="flex items-baseline justify-between gap-3">
-          <p className="m-0 text-caption text-fg-3">{variant === "question" ? t("decision.eyebrowQuestion") : readOnly ? t("decision.eyebrowReadOnly") : t("decision.eyebrow", { role: role ?? "" })}</p>
+          <p className="m-0 text-caption text-fg-3">{variant === "question" ? t("decision.eyebrowQuestion") : readOnly || !role ? t("decision.eyebrowReadOnly") : t("decision.eyebrow", { role })}</p>
           {next && (
             <Link href={next.href} aria-label={t("decision.nextLabel", { title: next.title })}
               className="inline-flex shrink-0 items-center gap-1 rounded-xs text-body-sm font-medium text-fg hover:underline focus-visible:outline-2 focus-visible:outline-solid">
@@ -397,7 +400,7 @@ export function DecisionCard(p: DecisionCardProps) {
       {variant === "parked" && (
         <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
           {(pendingMerge || happened) && <Row label={t("parked.happened")}>{pendingMerge ? t("parked.mergePending") : happened}</Row>}
-          <Row label={t("parked.now")}>{t("parked.nowText")}</Row>
+          <Row label={t("parked.now")}>{t(`parked.now.${impact}`)}</Row>
         </dl>
       )}
 
@@ -442,7 +445,7 @@ export function DecisionCard(p: DecisionCardProps) {
         {/* Closing ends the run for good (AGENTS §7: a destructive action confirms with its impact). */}
         {closing && (
           <LazyConfirmActionDialog {...dialogWords(t)} open onOpenChange={(o) => { if (!o) setClosing(false); }} auditFields={false} reasons={[]} destructive
-            title={t("parked.closeTitle")} description={t("parked.closeBody")} impact={[t("parked.closeImpact")]} actionLabel={t("choice.parked.close")}
+            title={t("parked.closeTitle")} description={t("parked.closeBody")} impact={[t(`parked.closeImpact.${impact}`)]} actionLabel={t("choice.parked.close")}
             onConfirm={async () => { setClosing(false); send("close", ""); }} />
         )}
         {variant === "g3" && !readOnly && choices.map(([c, l]) => (

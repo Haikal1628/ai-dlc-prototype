@@ -66,7 +66,7 @@ export function lineWords(t: T, r: RunState): Words {
       case "g1": case "needsInput": return t(`line.${c.stage}`, { actor: a("Owner") }) + esc;
       case "building": return c.reworks ? t("line.reworking", { actor: a("Builder"), n: c.reworks }) : t("line.building", { actor: a("Builder") });
       case "qa": return t("line.qa", { actor: a("QA") });
-      case "verified": return t("line.verified", { actor: a("Approver") }); // the Admin's already: no escalation to name
+      case "verified": return t("line.verified"); // the sender, a Product Owner or an Admin: no one role to name
       case "parked": {
         const who = t(c.by === "Admin" ? "line.waitThe" : "line.waitA", { actor: a(c.by) });
         return t("line.parked", { what: c.cause ? whatWords(t, c.cause) : t("line.parkedUnknown"), who });

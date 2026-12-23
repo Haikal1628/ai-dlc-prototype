@@ -32,6 +32,13 @@ export type NavItem = {
   /** Opens a panel instead of a page once the panel is there (Help v2); the href stays the fallback page. Never current. */
   opens?: "help";
   space?: SpacePage; actions?: readonly NavAction[]; showcase?: true; starter?: true;
+  /**
+   * Only while the deployment hides the starter modules (this product): the page search lists it, the sidebar never does
+   * (the Admin group's menus are fixed, `adminMenus`). Its page and permission stay in both modes (`pagePerm`).
+   */
+  product?: true;
+  /** A tab of another item's page (`href`): the breadcrumb names that page, then the tab (`label`). */
+  tabOf?: { href: string; label: string };
   /** Other pages that belong to this item (a tab of it with its own address): active, crumb and permission as its own. */
   also?: readonly string[];
   /**
@@ -71,6 +78,9 @@ export const NAV: readonly NavItem[] = [
   // Settings (Q12): the kill switch card over Ground rules, AI helpers and the kill switch's history, for the app's Admins.
   { href: "/aidlc/admin/policy", label: "Settings", keywords: ["Ground rules", "AI helpers", "Kill switch history"], icon: "settings", shortcut: "G N", group: "access", perm: APP_ADMIN_PAGE, also: ["/aidlc/admin/agents", "/aidlc/admin/kill-history"] },
   { href: "/users", label: "Users", icon: "users", shortcut: "G U", group: "access", perm: "user.view", actions: [{ href: "/users/new", label: "Create user" }] },
+  // People and access / Roles (F-B3): a tab of People and access for the app's Admins, so this product only; the page
+  // search finds it under that name, apart from the starter kit's Roles.
+  { href: "/aidlc/admin/roles", label: "People and access / Roles", keywords: ["Who can do what"], icon: "roles", shortcut: "", group: "access", perm: APP_ADMIN_PAGE, product: true, tabOf: { href: "/users", label: "Roles" } },
   { href: "/roles", label: "Roles", icon: "roles", shortcut: "G R", group: "access", perm: "role.view" },
   { href: "/permissions", label: "Permissions", icon: "permissions", shortcut: "G P", group: "access", perm: "permission.view", starter: true },
   { href: "/workflows", label: "Workflows", icon: "workflows", shortcut: "G W", group: "configuration", perm: "workflow.view", starter: true, children: [
@@ -106,7 +116,7 @@ export function navFor(perms: ReadonlySet<NavPerm>, noSpace: boolean, showcase: 
   return (Object.keys(GROUPS) as NavGroup[])
     .map((id) => ({
       id, label: !starter && id === "access" ? "Admin" : GROUPS[id],
-      items: NAV.filter((n) => groupOf(n) === id && (n.space !== "reports" || reports) && (n.space !== "mappings" || mappings) && !(dropSpace && n.space) && !(n.showcase && !showcase) && !(n.starter && !starter) && (n.perm === null || perms.has(n.perm)))
+      items: NAV.filter((n) => groupOf(n) === id && (n.space !== "reports" || reports) && (n.space !== "mappings" || mappings) && !(dropSpace && n.space) && !(n.showcase && !showcase) && !(n.starter && !starter) && !(n.product && starter) && (n.perm === null || perms.has(n.perm)))
         .map((n) => (starter ? n : adminNamed(n, perms))),
     }))
     .filter((s) => s.items.length > 0);
@@ -140,26 +150,29 @@ const adminMenus = (items: NavItem[]): NavItem[] => {
 };
 /** The names those pages go by while the starter modules are hidden: in the sidebar, the page search and the breadcrumb. */
 const ADMIN_LABEL: Readonly<Record<string, string>> = { "/audit/activity": "Audit", "/users": "People and access" };
-/** The menus App activity's Sign-ins segment (/audit/auth, Q38) keeps current: it has no menu of its own here. */
-const SIGN_INS_LIT = new Set(["/aidlc/admin/audit", "/audit/activity"]);
+/**
+ * The pages a menu keeps current here though it doesn't own them: App activity's Sign-ins segment (/audit/auth, Q38),
+ * and People and access's Roles tab (F-B3); neither has a menu of its own.
+ */
+const ADMIN_LIT: Readonly<Record<string, readonly string[]>> = { "/aidlc/admin/audit": ["/audit/auth"], "/audit/activity": ["/audit/auth"], "/users": ["/aidlc/admin/roles"] };
 /** The two logs App activity shows as one Audit page (Q38). */
 const APP_ACTIVITY = new Set(["/audit/activity", "/audit/auth"]);
 /** An app Admin has Run decisions as Audit (Q11), so the activity log keeps its own name for them: one "Audit" in the page search. */
 const adminNamed = (n: NavItem, perms: ReadonlySet<NavPerm>): NavItem => {
-  const lit = SIGN_INS_LIT.has(n.href) ? { ...n, litOn: [...n.litOn ?? [], "/audit/auth"] } : n;
+  const lit = ADMIN_LIT[n.href] ? { ...n, litOn: [...n.litOn ?? [], ...ADMIN_LIT[n.href]!] } : n;
   return ADMIN_LABEL[n.href] && !(n.href === "/audit/activity" && perms.has(APP_ADMIN_PAGE)) ? { ...lit, label: ADMIN_LABEL[n.href]! } : lit;
 };
 
 /**
- * The AI-DLC pages speak the viewer's AI-DLC language (decision 18): on /aidlc, the WORK group's heading and items, and
+ * The AI-DLC pages speak the viewer's AI-DLC language (decision 18): on /aidlc, the WORK and Admin groups' headings and items, and
  * the breadcrumb's nav crumbs, take `words` (English label → the viewer's word, from the AI-DLC catalog; null in
  * English). Elsewhere the app stays English. Only nav labels change, never a page's own name.
  */
-const AIDLC_HREFS = new Set(NAV.filter((n) => n.group === "aidlc").map((n) => n.href));
+const AIDLC_HREFS = new Set(NAV.filter((n) => n.group === "aidlc" || n.group === "access").map((n) => n.href));
 const onAidlc = (path: string) => isActive(path, "/aidlc");
 export function wordedSections(sections: NavSection[], words: Readonly<Record<string, string>> | null, path: string): NavSection[] {
   if (!words || !onAidlc(path)) return sections;
-  return sections.map((s) => s.id !== "aidlc" ? s : {
+  return sections.map((s) => s.id !== "aidlc" && s.id !== "access" ? s : {
     ...s, label: words[s.label] ?? s.label, items: s.items.map((n) => ({ ...n, label: words[n.label] ?? n.label })),
   });
 }
@@ -259,8 +272,11 @@ export function crumbs(pathname: string, perms: ReadonlySet<NavPerm>, showcase: 
   const top = navItemOf(clean(pathname));
   if (!top || (top.showcase && !showcase) || (top.starter && !starter) || (top.perm !== null && !perms.has(top.perm))) return [];
   // App activity (Q38): with the starter modules hidden both logs are one page, Audit, whoever opens it.
-  const label = starter ? top.label : APP_ACTIVITY.has(top.href) ? "Audit" : adminNamed(top, perms).label;
-  return [{ label, href: top.href, icon: top.icon }];
+  const named = (n: NavItem) => (starter ? n.label : APP_ACTIVITY.has(n.href) ? "Audit" : adminNamed(n, perms).label);
+  // A tab (Roles of People and access): its page, a link only for a viewer who may open it, then the tab.
+  const page = top.tabOf && NAV.find((n) => n.href === top.tabOf!.href);
+  if (top.tabOf && page) return [{ label: named(page), href: page.perm === null || perms.has(page.perm) ? page.href : undefined, icon: page.icon }, { label: top.tabOf.label }];
+  return [{ label: named(top), href: top.href, icon: top.icon }];
 }
 
 /**

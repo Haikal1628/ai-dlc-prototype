@@ -1,4 +1,4 @@
-import { APP_ADMIN_ROLE, APP_ADMIN_ROLES } from "@starterkit/shared/aidlc/app-admin";
+import { APP_ADMIN_CAPS, APP_ADMIN_ROLE, APP_ADMIN_ROLES } from "@starterkit/shared/aidlc/app-admin";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Project as Team } from "@starterkit/shared/aidlc/members";
 import type { SpacePermission } from "@starterkit/shared/permissions";
@@ -15,8 +15,7 @@ import { aidlcMemberFlags, aidlcProjects as p } from "./schema";
  * FR-UI-03) gets the AI-DLC capabilities, and only those, in every space that holds an AI-DLC project.
  * The role is found by its name, which rbac keeps on it (checkAdminName).
  */
-export { APP_ADMIN_ROLE };
-export const APP_ADMIN_CAPS: readonly SpacePermission[] = ["aidlc.view", "aidlc.manage", "aidlc.kill", "aidlc.parts", "aidlc.members"];
+export { APP_ADMIN_CAPS, APP_ADMIN_ROLE };
 const NONE: ReadonlySet<SpacePermission> = new Set();
 const isAdmin = (user: { roles: readonly string[] }) => user.roles.includes(APP_ADMIN_ROLE);
 

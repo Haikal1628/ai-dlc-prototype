@@ -8,7 +8,7 @@ import { db } from "../../../../kernel/db";
 import type { Mail } from "../../../../kernel/mailer";
 import { users } from "../../../users";
 import { boss, QUEUES } from "../../../../kernel/jobs";
-import { reconcile, sendEmail } from "../../email";
+import { sendMissed, sendEmail } from "../../email";
 import { notify } from "../../publish";
 import { registerNotifications } from "../../registry";
 import { notificationAttempts, notificationDeliveries as deliveries, notificationEvents as events, notificationItems, notificationPreferences } from "../../schema";
@@ -90,20 +90,20 @@ it("the item queues its email, once", async () => {
 
 it("an email whose job was lost is queued again; one older than a day is closed as not sent, by the sweep or the job", async () => {
   await (await boss()).deleteAllJobs(QUEUES.notificationEmail);
-  await reconcile(db);
+  await sendMissed(db);
   expect(await jobs()).toHaveLength(0); // due a moment ago: its job may still be coming
   await db.update(deliveries).set({ nextAttemptAt: new Date(Date.now() - 6 * 60_000) });
-  await reconcile(db, false);
+  await sendMissed(db, false);
   expect(await jobs()).toHaveLength(0); // no mail settings: nothing to queue it for
-  await reconcile(db);
-  await reconcile(db);
+  await sendMissed(db);
+  await sendMissed(db);
   expect(await jobs()).toHaveLength(1);
   const old = new Date(Date.now() - 25 * 3_600_000);
   await db.update(deliveries).set({ createdAt: old });
   await sendEmail(db, job, undefined, ok);
   expect(await row()).toMatchObject({ status: "expired", code: "too_old" });
   await db.update(deliveries).set({ status: "pending", code: null });
-  await reconcile(db, false);
+  await sendMissed(db, false);
   expect(await row()).toMatchObject({ status: "expired", code: "too_old" });
   expect(mails).toHaveLength(0);
 });
@@ -111,7 +111,7 @@ it("an email whose job was lost is queued again; one older than a day is closed 
 it("a notification whose fanout job was lost is queued again", async () => {
   await (await boss()).deleteAllJobs(QUEUES.notificationFanout);
   await db.update(events).set({ status: "pending", createdAt: new Date(Date.now() - 6 * 60_000) });
-  await reconcile(db);
+  await sendMissed(db);
   expect(await (await boss()).findJobs(QUEUES.notificationFanout, { key: (await row()).eventId })).toHaveLength(1);
 });
 
@@ -120,7 +120,7 @@ it("a lost fanout is found however old its event is; past a day it reaches the i
   await db.delete(deliveries);
   await db.delete(notificationItems);
   await db.update(events).set({ status: "pending", processed: 0, createdAt: new Date(Date.now() - 48 * 3_600_000) });
-  await reconcile(db);
+  await sendMissed(db);
   const [e] = await db.select().from(events);
   expect(await (await boss()).findJobs(QUEUES.notificationFanout, { key: e!.id })).toHaveLength(1);
   await fanoutNotification(db, { eventId: e!.id, spaceId: e!.spaceId });
@@ -135,7 +135,7 @@ it("L4: emails and events that fail every time keep no other from being queued a
   await db.insert(events).values(more.map((id) => ({ ...e!, id, eventKey: id, status: "pending", createdAt: long })));
   await db.insert(deliveries).values(more.map((eventId) => ({ ...d!, id: eventId, eventId, status: "pending", nextAttemptAt: long })));
   const queued = async (queue: "notification_email" | "notification_fanout") => { const q = await boss(); return Promise.all(more.map(async (key) => (await q.findJobs(queue, { key })).length)); };
-  for (let i = 0; i < 40; i++) await reconcile(db, true, new Date(Date.now() + i * 600_000), 2);
+  for (let i = 0; i < 40; i++) await sendMissed(db, true, new Date(Date.now() + i * 600_000), 2);
   expect((await queued("notification_email")).every(Boolean)).toBe(true);
   expect((await queued("notification_fanout")).every(Boolean)).toBe(true);
 });

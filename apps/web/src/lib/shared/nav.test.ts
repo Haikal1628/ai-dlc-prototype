@@ -25,7 +25,8 @@ describe("navFor", () => {
     const all = NAV.map((n) => n.label);
     expect(all.filter((l) => BRIEF.includes(l))).toEqual(BRIEF);
     expect([...all.slice(0, 6), ...all.slice(-2)]).toEqual(["Home", "Decisions", "Requests", "Projects", "Help", "Dashboard", "Design system", "Profile"]);
-    expect(navFor(EVERYTHING, false, true, true, true).flatMap(s => s.items.map(n => n.label))).toEqual(all);
+    // With the starter modules shown, every item but this product's own (`product`, the Roles tab of People and access).
+    expect(navFor(EVERYTHING, false, true, true, true).flatMap(s => s.items.map(n => n.label))).toEqual(NAV.filter((n) => !n.product).map((n) => n.label));
     expect(labels(new Set(PERMISSIONS))).not.toContain("Reports");
   });
 
@@ -98,7 +99,7 @@ describe("the starter modules (STARTER_MODULES): this product hides them", () =>
   });
   it("on: every starter module is back, in its own groups", () => {
     const on = navFor(EVERYTHING, false, true, true, true, true).flatMap((s) => s.items.map((i) => i.label));
-    expect(on).toEqual(NAV.map((n) => n.label));
+    expect(on).toEqual(NAV.filter((n) => !n.product).map((n) => n.label));
   });
   it("off: no page search action, breadcrumb or shortcut into a hidden module", () => {
     expect(actionsFor(new Set(PERMISSIONS), false, true, false).map((a) => a.href)).toEqual(["/users/new"]);
@@ -187,6 +188,37 @@ describe("pagePerm", () => {
   it("the AI-DLC admin pages need the app's Admin role (Q9): /aidlc/admin/metrics", () => {
     expect(pagePerm("/aidlc/admin/metrics")).toBe(APP_ADMIN_PAGE);
     expect(crumbs("/aidlc/admin/metrics", new Set(PERMISSIONS), true, false)).toEqual([]);
+  });
+  it("People and access / Roles (F-B3, /aidlc/admin/roles): this product only, the app's Admins only; the page search lists it, the sidebar never; People and access stays current", () => {
+    const search = (perms: Set<NavPerm>, starter: boolean) => navFor(perms, false, true, true, true, starter).flatMap((s) => s.items);
+    const users = (starter: boolean) => search(EVERYTHING, starter).find((n) => n.href === "/users")!;
+    // Starter modules hidden (this product): listed for an app Admin, never in the sidebar, Users is current on it.
+    expect(search(EVERYTHING, false).map((i) => i.href)).toContain("/aidlc/admin/roles");
+    expect(search(new Set(PERMISSIONS), false).map((i) => i.href)).not.toContain("/aidlc/admin/roles");
+    expect(sidebarSections(navFor(EVERYTHING, false, true, true, true, false), false).flatMap((s) => s.items).map((i) => i.href)).not.toContain("/aidlc/admin/roles");
+    expect(sidebarCurrent("/aidlc/admin/roles", users(false))).toBe(true);
+    // Starter modules shown: no such entry anywhere, and Users is no longer lit on it.
+    expect(search(EVERYTHING, true).map((i) => i.href)).not.toContain("/aidlc/admin/roles");
+    expect(sidebarCurrent("/aidlc/admin/roles", users(true))).toBe(false);
+    // The page and its permission stay in both modes (the page guard reads pagePerm).
+    expect(pagePerm("/aidlc/admin/roles")).toBe(APP_ADMIN_PAGE);
+    expect(isSubPage("/aidlc/admin/roles")).toBe(false);
+  });
+  it("the Roles tab's breadcrumb is People and access (a link to /users), then Roles; none for a viewer who may not open it", () => {
+    expect(crumbs("/aidlc/admin/roles", EVERYTHING, true, false)).toEqual([{ label: "People and access", href: "/users", icon: "users" }, { label: "Roles" }]);
+    expect(crumbs("/aidlc/admin/roles", new Set([APP_ADMIN_PAGE]), true, false)).toEqual([{ label: "People and access", href: undefined, icon: "users" }, { label: "Roles" }]);
+    expect(crumbs("/aidlc/admin/roles", new Set(PERMISSIONS), true, false)).toEqual([]);
+    expect(crumbs("/users", EVERYTHING, true, false).map((c) => c.label)).toEqual(["People and access"]);
+  });
+  it("no viewer's page search lists two entries with the same name; with the starter modules shown, one Roles", () => {
+    const viewers: Set<NavPerm>[] = [EVERYTHING, new Set(PERMISSIONS), new Set([APP_ADMIN_PAGE]), new Set(["user.view", "role.view"]), new Set(["audit.view"])];
+    const names = (perms: Set<NavPerm>, starter: boolean) => navFor(perms, false, true, true, true, starter).flatMap((s) => s.items)
+      .flatMap((n) => [n.label, ...(n.children ?? []).filter((c) => c.href !== n.href).map((c) => `${n.label} / ${c.label}`)]);
+    for (const perms of viewers) {
+      const off = names(perms, false);
+      expect(off.filter((l, i) => off.indexOf(l) !== i), [...perms].join()).toEqual([]);
+      expect(names(perms, true).filter((l) => /roles/i.test(l)).length, [...perms].join()).toBeLessThanOrEqual(1);
+    }
   });
   it("Spending (Q10, /aidlc/admin/costs) is a tab of Insights: its permission, its crumb, its active item", () => {
     const insights = NAV.find((n) => n.href === "/aidlc/admin/metrics")!;
@@ -293,7 +325,7 @@ describe("groups (W2-2)", () => {
     // @ts-expect-error "settings" is not a NavGroup: an item in an unknown group fails typecheck instead of vanishing from the sidebar.
     const unknown: NavItem = { href: "/settings", label: "Settings", icon: "ds", shortcut: "", group: "settings", perm: null };
     expect(unknown.group).toBe("settings");
-    expect(navFor(EVERYTHING, false, true, true, true).flatMap((s) => s.items)).toEqual([...NAV]);
+    expect(navFor(EVERYTHING, false, true, true, true).flatMap((s) => s.items)).toEqual(NAV.filter((n) => !n.product));
   });
 });
 
@@ -371,13 +403,17 @@ describe("listedChildren: the children under an item in the sidebar and the draw
 
 describe("the AI-DLC language on /aidlc pages (design, after id mapping)", () => {
   const ALL = new Set(PERMISSIONS);
-  const ID = { Work: "Kerja", Home: "Beranda", Decisions: "Keputusan", Requests: "Request", Projects: "Project", Help: "Bantuan" };
+  const ID = { Work: "Kerja", Home: "Beranda", Decisions: "Keputusan", Requests: "Request", Projects: "Project", Help: "Bantuan", Audit: "Audit", "People and access": "Orang dan akses" };
   const work = (path: string, words: Record<string, string> | null) =>
     wordedSections(sidebarSections(navFor(ALL, false, false, false, false, false), false), words, path).find((s) => s.id === "aidlc")!;
   it("on an /aidlc page the WORK group and its items read in the viewer's AI-DLC language", () => {
     const s = work("/aidlc/projects/x", ID);
     expect([s.label, ...s.items.map((n) => n.label)]).toEqual(["Kerja", "Beranda", "Keputusan", "Request", "Project", "Bantuan"]);
     expect(wordedCrumbs(crumbs("/aidlc/decisions", ALL, false, false), ID, "/aidlc/decisions").map((c) => c.label)).toEqual(["Keputusan"]);
+  });
+  it("the Admin group reads in it too", () => {
+    const admin = wordedSections(sidebarSections(navFor(ALL, false, false, false, false, false), false), ID, "/aidlc").find((s) => s.id === "access")!;
+    expect(admin.items.map((n) => n.label)).toEqual(["Audit", "Orang dan akses"]);
   });
   it("elsewhere, or with no words (English), nothing changes; only nav labels are worded, never a page's own name", () => {
     expect(work("/users", ID).label).toBe("Work");
