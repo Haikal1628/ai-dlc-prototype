@@ -47,6 +47,11 @@ describe("readLocation", () => {
 });
 
 describe("projectSlug", () => {
+  it("never a name Windows keeps for a device (con, nul, aux, prn, com1, lpt1)", () => {
+    for (const n of ["CON", "nul", "Aux", "prn", "com1", "LPT9"]) expect(projectSlug(n)).toBe(`${n.toLowerCase()}-app`);
+    expect(projectSlug("console")).toBe("console");
+  });
+
   it("the folder name and space code: lowercase letters, digits and dashes, 2 to 32 long", () => {
     expect(projectSlug("Leave requests")).toBe("leave-requests");
     expect(projectSlug("  Shop / Checkout (v2)!  ")).toBe("shop-checkout-v2");

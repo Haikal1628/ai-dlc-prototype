@@ -2,12 +2,13 @@
 import Link from "next/link";
 import { Count } from "./components/count";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
 import type { AidlcHomeDto } from "@starterkit/shared/contracts/aidlc";
-import { AvatarStack, EmptyState, Panel, Segmented, StatusChip } from "@starterkit/ui/ds";
+import { AvatarStack, BlockedButton, EmptyState, Panel, Segmented, StatusChip } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { ArrowRightIcon, FolderIcon, RefreshIcon } from "@starterkit/ui/ui/icons";
+import { AddIcon, ArrowRightIcon, FolderIcon, RefreshIcon } from "@starterkit/ui/ui/icons";
 import { Input } from "@starterkit/ui/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@starterkit/ui/ui/table";
 import { LoadingShape } from "@/components/route-skeleton";
@@ -20,6 +21,7 @@ import { gapWords, lastFinishedWords } from "./plain-words";
 import { projectCounts, projectList, type ProjectFilter } from "./project-page";
 import { AIDLC_PROJECTS_SHAPE } from "./shapes";
 import { useAidlcHome } from "./use-aidlc";
+import { NewProjectDialog } from "./new-project-dialog";
 import { StaleNotice } from "./components/stale-notice";
 
 type Row = AidlcHomeDto["projects"][number];
@@ -36,7 +38,13 @@ export function AidlcProjectsScreen() {
   const t = useT();
   const q = useAidlcHome();
   const skeleton = useDelayedFlag(!q.data && !q.error);
-  const header = <PageHeader title={t("projects.title")}/>;
+  const [creating, setCreating] = useState(false);
+  const may = q.data?.canCreateProject ?? false;
+  // F-A5: shown to everyone once Home is read; disabled with who to ask for anyone who may not create (PRD 0.74).
+  const header = <PageHeader title={t("projects.title")} actions={q.data && (may
+    ? <Button variant="create-solid" onClick={() => setCreating(true)}><Icon icon={AddIcon} />{t("projects.new")}</Button>
+    : <BlockedButton variant="create-solid" reason={t("projects.newBlocked")}><Icon icon={AddIcon} />{t("projects.new")}</BlockedButton>)} />;
+  const dialog = creating && <NewProjectDialog root={q.data?.projectsRoot ?? null} onClose={() => setCreating(false)} />;
   if (q.error && !q.data) {
     return (
       <div className="grid gap-section">
@@ -56,6 +64,7 @@ export function AidlcProjectsScreen() {
     <div className="grid gap-section">
       {header}
       {q.error && <StaleNotice q={q} />}
+      {dialog}
       {h.projects.length ? <ProjectTable t={t} projects={h.projects} /> : (
         <Panel><EmptyState icon={FolderIcon} title={t("home.projects")} description={t("home.projectsEmpty")} /></Panel>
       )}

@@ -8,11 +8,10 @@
 import { BRAND } from "@starterkit/shared/brand";
 import { existsSync, lstatSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
-import type { Location } from "@starterkit/shared/aidlc/new-project";
+import { type Location, SIGN_IN_OWNER } from "@starterkit/shared/aidlc/new-project";
 import { repoPathProblem } from "./rules";
 
-/** The only owner whose private repositories this computer's own GitHub sign-in may read (PRD 0.74 "GitHub"). */
-export const SIGN_IN_OWNER = "new-order-aidlc";
+export { SIGN_IN_OWNER };
 /** The whole check's budget, every git call together, well inside the web's 10 s (review I2). */
 const CHECK_BUDGET_MS = 8_000;
 
@@ -69,19 +68,23 @@ export async function checkFolder(input: string, root: string, appRoot: string, 
   if (!statSync(real).isDirectory()) return bad("That path is a file. Enter the repository's folder.");
   const app = repoPathProblem(real, appRoot);
   if (app) return bad(`That folder is ${BRAND.name}'s own repository. Use another folder.`);
-  if (inside(real, realpathSync(root))) return bad(`That folder is already in ${BRAND.name}'s projects folder. Enter the repository the code comes from.`);
+  if (existsSync(root) && inside(real, realpathSync(root))) return bad(`That folder is already in ${BRAND.name}'s projects folder. Enter the repository the code comes from.`);
   // A worktree, or a .git file pointing elsewhere, shares another repository's store: copying it, and later letting it take
   // pushes to main, would reach that repository, maybe this app's own (review C2). Only a folder with its own .git folder.
   let own = false;
   try {
     own = lstatSync(path.join(real, ".git")).isDirectory();
   } catch { /* no .git at all: told below */ }
+  const same = (a: string | undefined, b: string) => { try { return !!a && slash(realpathSync(a)).toLowerCase() === slash(realpathSync(b)).toLowerCase(); } catch { return false; } };
   const top = await git(real, ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], deadline);
   if (!top.ok && !existsSync(path.join(real, ".git"))) return bad("That folder is not a git repository. Run git init there first, or choose Start empty.");
   const [shown, common] = top.out.split("\n").map((l) => l.trim());
-  const same = (a: string | undefined, b: string) => { try { return !!a && slash(realpathSync(a)).toLowerCase() === slash(realpathSync(b)).toLowerCase(); } catch { return false; } };
+  if (!existsSync(path.join(real, ".git"))) return bad("That folder is inside a git repository. Enter the repository's top folder.");
   if (!own || !top.ok || !same(common, path.join(real, ".git"))) return bad("That folder has no own .git folder: it is a worktree or points at another repository. Enter the repository's main folder.");
   if (!same(shown, real)) return bad("That folder is inside a git repository. Enter the repository's top folder.");
+  // The app may run from a linked worktree of its own repository: that repository's store is the app's (design, 23 Dec).
+  const appStore = await git(appRoot, ["rev-parse", "--path-format=absolute", "--git-common-dir"], deadline);
+  if (appStore.ok && same(common, appStore.out)) return bad(`That folder is ${BRAND.name}'s own repository. Use another folder.`);
   if (!(await git(real, ["rev-parse", "--verify", "--quiet", "refs/heads/main"], deadline)).ok) return bad(`That repository has no main branch. ${BRAND.name} works on main.`);
   return { ok: true, source: { kind: "folder", path: slash(real) } };
 }
@@ -99,6 +102,7 @@ async function github(loc: Extract<Location, { kind: "github" }>, ls: LsRemote):
 
 /** The check: the project's folder `root/slug` must be free (asked first, so a taken name never reaches GitHub). */
 export async function checkLocation(loc: Location | null, o: { root: string; appRoot: string; slug: string; lsRemote?: LsRemote }): Promise<Checked> {
+  if (!existsSync(o.root)) return bad(`The server's projects folder ${slash(o.root)} doesn't exist. Ask an Admin to create it, then try again.`);
   if (existsSync(path.join(o.root, o.slug))) return { ok: false, code: "duplicate", problem: "A project with this name already has a folder. Choose another name." };
   if (!loc) return { ok: true, source: { kind: "empty" } };
   return loc.kind === "folder" ? checkFolder(loc.path, o.root, o.appRoot) : github(loc, o.lsRemote ?? lsRemote);
