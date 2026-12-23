@@ -7,7 +7,7 @@ import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Skeleton } from "@starterkit/ui/ui/skeleton";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { RefreshIcon, LogIcon } from "@starterkit/ui/ui/icons";
+import { RefreshIcon } from "@starterkit/ui/ui/icons";
 import { RequestWhere } from "./components/request-where";
 import { useNow } from "./store";
 import { useT } from "./i18n/lang";
@@ -15,6 +15,7 @@ import { whereWords } from "./plain-words";
 import { BOARD, type BoardColumn } from "./project-page";
 import { runHref } from "./project-runs";
 import { useAidlcBoardColumn } from "./use-aidlc";
+import { listError } from "./lists-model";
 
 /**
  * The board (PRD 0.37): seven plain columns, each its own paged read (15 a page). The work moves the cards; they open the
@@ -23,7 +24,7 @@ import { useAidlcBoardColumn } from "./use-aidlc";
 export function RunBoard({ projectId, toggle }: { projectId: string; toggle: React.ReactNode }) {
   const t = useT();
   return (
-    <Panel icon={LogIcon} title={t("preq.title")} description={t("board.ended")} toolbar={<Toolbar end={toggle}>{null}</Toolbar>}>
+    <Panel size="roomy" title={t("preq.title")} description={t("board.ended")} toolbar={<Toolbar end={toggle}>{null}</Toolbar>}>
       <div className="scroll-quiet overflow-x-auto">
         <ol aria-label={t("runs.board")} className="grid min-w-288 grid-cols-8 gap-2">
           {BOARD.map((c) => <BoardLane key={c.id} projectId={projectId} column={c} />)}
@@ -48,10 +49,7 @@ function BoardLane({ projectId, column }: { projectId: string; column: BoardColu
         {title}{q.data && <span className="text-caption text-fg-3 tabular-nums">{q.data.totalCapped ? `${q.data.total}+` : q.data.total}</span>}
       </h3>
       {q.error && !q.data ? (
-        <div className="grid justify-items-start gap-2 p-1">
-          <p role="alert" className="m-0 text-body-sm text-fg">{t("board.failed")}</p>
-          <Button size="sm" variant="secondary" onClick={() => void q.refetch()}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>
-        </div>
+        <LaneError e={q.error} onRetry={() => void q.refetch()} />
       ) : !q.data ? (
         loading ? <Skeleton aria-busy="true" className="h-24 rounded-md" /> : <div className="h-24" />
       ) : q.data.items.length === 0 ? (
@@ -79,5 +77,17 @@ function BoardLane({ projectId, column }: { projectId: string; column: BoardColu
         </div>
       )}
     </li>
+  );
+}
+
+/** A lane that couldn't load (U14): the list's words, narrowed to the lane, with Try again. */
+function LaneError({ e, onRetry }: { e: unknown; onRetry: () => void }) {
+  const t = useT();
+  const { title, cause } = listError(t, e, t("board.failed"), onRetry);
+  return (
+    <div role="alert" className="grid justify-items-start gap-2 p-1">
+      <p className="m-0 grid gap-0.5 text-body-sm text-fg"><span className="font-medium">{title}</span><span className="text-caption text-fg-3">{cause}</span></p>
+      <Button size="sm" variant="secondary" onClick={onRetry}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>
+    </div>
   );
 }
