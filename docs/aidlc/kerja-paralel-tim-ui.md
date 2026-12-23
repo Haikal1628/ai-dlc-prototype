@@ -1,7 +1,7 @@
 # Kerja paralel: tim UI dan sesi AI
 
 Catatan supaya anggota tim yang merapikan UI `/aidlc` dan sesi AI (code, code2, design) tidak saling menimpa pekerjaan.
-Dibuat 22 Des 2026 atas permintaan Alvien. Status tiap halaman ada di `docs/aidlc/web-status.md` (disalin dari audit 22 Des); aturan kode di
+Dibuat 22 Des 2026 atas permintaan Alvien, diperbarui 23 Des 2026 sesudah `92a18bf5` di-push. Status tiap halaman ada di `docs/aidlc/web-status.md` (disalin dari audit 22 Des); aturan kode di
 `AGENTS.md`, cara kerja di `docs/working-agreement.md`.
 
 ## 1. Siapa memegang apa
@@ -9,9 +9,9 @@ Dibuat 22 Des 2026 atas permintaan Alvien. Status tiap halaman ada di `docs/aidl
 | Pihak | Pekerjaan | Branch |
 |---|---|---|
 | Tim UI | Merapikan tampilan halaman yang fungsinya sudah selesai: tata letak, jarak, ukuran, warna lewat token, ikon, gerak, kesamaan dengan mockup | `ui/<nama>-<topik>`, dari `feat/aidlc-poc-scope` terbaru |
-| code (sesi AI) | API, engine, worker, New project + Parts, Notifications | `feat/aidlc-poc-scope` |
-| code2 (sesi AI) | Area Admin: Release approval, Settings, People and access, Q30, Q35-Q40 | `feat/aidlc-admin` |
-| design (sesi AI) | Layar inti yang belum selesai, review, menggabungkan semua branch, PRD | `feat/aidlc-q17-screens` lalu `feat/aidlc-poc-scope` |
+| code (sesi AI) | Lampiran New request, API, engine, worker | `feat/aidlc-attachments` |
+| code2 (sesi AI) | Hasil QA per tujuan selama QA bekerja (See the work) | `feat/aidlc-qa-live` |
+| design (sesi AI) | Run paralel per part di layar, review, menggabungkan semua branch, PRD | `feat/aidlc-core-web` lalu `feat/aidlc-poc-scope` |
 | Alvien | Membagi tugas, memberi izin push dan merge | |
 
 ## 2. Aturan pembagian file
@@ -46,15 +46,25 @@ Dibuat 22 Des 2026 atas permintaan Alvien. Status tiap halaman ada di `docs/aidl
 
 ## 4. Sedang dipegang sesi AI (jangan disentuh)
 
-Diisi dari audit status dan klaim terbaru; diperbarui design setiap kali ada yang selesai digabung.
+Diperbarui 23 Des 2026. Daftar ini menggantikan bagian 3c di `docs/aidlc/web-status.md`.
 
-Lihat `docs/aidlc/web-status.md` bagian 3c. Ringkasnya: semua `apps/api/**`, `apps/engine/**`, `packages/shared/**`, migrasi, dan seed (sesi code); `apps/web/src/features/aidlc/admin/**`, `lib/shared/{nav,queries,prefs}.ts`, `lib/server/prefetch.tsx`, `docs/api/**` (sesi code2); layar Q17, New request, kartu keputusan, Home, See the work, dan `i18n/{en,id}.ts` (sesi design, sampai penggabungan F1 selesai).
+- Semua `apps/api/**`, `apps/engine/**`, `packages/shared/**`, migrasi, dan seed.
+- New request: `f/new-request-dialog.tsx` dan berkas `new-request-*`.
+- Requests, project, dan detail request: `f/requests-screen.tsx`, `f/project-screen.tsx`, `f/project-runs.tsx`,
+  `f/project-board.tsx`, `f/run-screen.tsx`, `f/top-bar.tsx`, `f/components/{decision-card,run-kpis,run-flow,flow-stepper}.tsx`.
+- See the work: `f/components/{work-view,work-dialog,qa-view}.tsx`.
+
+`f` = `apps/web/src/features/aidlc`. Kunci baru di `i18n/{en,id}.ts` mengikuti aturan 2 di bagian 2.
 
 ## 5. Boleh dikerjakan tim UI sekarang
 
-Daftar U1 sampai U18 di `docs/aidlc/web-status.md` bagian 7, masing-masing dengan mockup, file, dan kriteria selesai. Syarat mulai: penggabungan tiga branch (F1) dan pembuangan batas biaya (F-A3) sudah selesai, supaya tidak merapikan kode lama atau bagian yang akan hilang.
+Rinciannya di `docs/aidlc/web-status.md` bagian 7 (U1 sampai U18). Penggabungan branch dan pembuangan batas biaya sudah selesai.
 
-Bisa diambil lebih dulu karena tidak bersinggungan dengan kerja sesi AI: U1 dan U2 (sidebar), U17 (tick bilangan bulat di grafik, design system), U18 (tombol proporsional) pada halaman yang sudah Selesai. U3, U4, U6, U13 sampai U16 menunggu sesi design melepas file-nya.
+- Bisa mulai: U1, U2, U3, U5 (Decisions, Projects, Help, Admin), U8 sampai U12, U14 (hanya `projects-screen.tsx`), U17, dan
+  U18 di halaman yang tidak tercantum di bagian 4. Cek dulu ke layar: sebagian mungkin sudah beres sejak daftar itu ditulis 22 Des.
+- Tunggu dilepas: U4, U6, U7, U13, U15, U16, dan sisa U5, U14, U18.
+- Berat halaman: `/aidlc/requests/[id]` hanya punya sisa 66 byte dari batasnya, `/users` 702 byte. Tambahan di sana harus
+  dimuat belakangan atau diimbangi pengurangan (`bun run budget`).
 
 ## 6. Aturan tampilan yang wajib
 

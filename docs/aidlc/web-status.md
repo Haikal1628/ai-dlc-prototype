@@ -3,6 +3,10 @@
 # Status web AI-DLC (/aidlc), 22 Des 2026, untuk serah terima UI
 
 Ditulis oleh audit baca-saja (tidak ada file sumber diubah, tidak ada server, database, tes, atau instalasi yang dijalankan).
+> Catatan 23 Des 2026: tabel status di bawah adalah potret 22 Des. Sejak itu semua branch digabung dan di-push (`92a18bf5`); New
+> project (P2), Home Bars dan By project (H3), notifikasi, Settings Admin, aktivitas langsung, dan "Not checked" sudah jadi. Pembagian
+> file terbaru ada di `kerja-paralel-tim-ui.md` bagian 4 dan 5. Daftar U di bagian 7 masih berlaku.
+
 Status di bawah dibaca dari kode di tiga branch, bukan hanya dari log. "Belum dibuktikan di browser" berarti
 `functional-proof.md` tidak mencatat fungsi itu (file itu baru berisi 8 baris bukti: Shell dan sebagian Run page).
 
