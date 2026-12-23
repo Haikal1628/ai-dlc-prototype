@@ -83,6 +83,7 @@ describe("a Member's two permissions (Q17)", () => {
     expect(await names("ri")).toEqual(["Rina"]);
     expect(await names("E")).toEqual(["Eko", "Reza"]);
     expect(await names("%")).toEqual([]);
+    expect(await names("_")).toEqual([]);
   });
 
   it("the rules read them: without canApproveOwn the Product Owner decides the Member's G1; without canRequest no request is sent", async () => {

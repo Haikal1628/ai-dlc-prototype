@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { Stage } from "@starterkit/shared/aidlc/stages";
-import { AGENT_SLOTS, conditionalAgents, laneOf, slaDue, mayWorkIn, QUEUE_MAX, queueFull, queueFullIn, queuedAtOf, repoPathProblem, slotHolder, type SlotRun, stepNeeds, wakeable, WHOLE_APP } from "../../rules";
+import { AGENT_SLOTS, conditionalAgents, decidedAs, laneOf, slaDue, mayWorkIn, QUEUE_MAX, queueFull, queueFullIn, queuedAtOf, repoPathProblem, slotHolder, type SlotRun, stepNeeds, wakeable, WHOLE_APP } from "../../rules";
 
 describe("repoPathProblem", () => {
   const root = "/home/dev/ai-dlc-prototype";
@@ -163,5 +163,17 @@ describe("the gate clock (Q2, PRD §4.4: escalate after one SLA, park after the 
   it("nothing else has a clock: a working run, a parked or ended one, or a gate whose decision is being applied", () => {
     for (const stage of ["building", "parked", "merged", "intake"] as const) expect(slaDue({ stage, at: 0, escalated: false }, 24)).toBeNull();
     expect(slaDue({ stage: "verified", at: 0, escalated: false, applying: { kind: "g2" } }, 24)).toBeNull();
+  });
+});
+
+describe("decidedAs: what a person decided as (design, 23 Dec 2026; Audit's vocabulary)", () => {
+  const base = { seat: "Approver", owner: false, requester: false, appAdmin: false };
+  it("in this order: the Admin seat, a Product Owner of the space, the request's sender, an app Admin; else null", () => {
+    expect(decidedAs({ ...base, seat: "Admin", owner: true, requester: true })).toBe("Admin");
+    expect(decidedAs({ ...base, owner: true, requester: true, appAdmin: true })).toBe("Owner");
+    expect(decidedAs({ ...base, requester: true, appAdmin: true })).toBe("Requester");
+    expect(decidedAs({ ...base, appAdmin: true })).toBe("Admin");
+    expect(decidedAs(base)).toBeNull();
+    expect(decidedAs({ ...base, seat: "Owner" })).toBeNull();
   });
 });

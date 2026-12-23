@@ -203,12 +203,12 @@ describe("aidlc.advance", () => {
     expect(((await runRow(id)).record as { run: RunState }).run.roles).toEqual(["Security"]);
     await drain(id);
     // A full-path run waits at G1: its requester approves the plan, then build, CI and the Security Engineer run.
+    // The high-risk path always makes it a full run, so it always stops at G1 (review: no branch that may be skipped).
     const at = (await runRow(id)).record as { run: RunState };
-    if (at.run.stage === "g1") {
-      const g1 = await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.rina, body: { gate: "g1", choice: "approve", reason: "", version: at.run.baselineVersion } });
-      expect(g1.status).toBe(200);
-      await drain(id);
-    }
+    expect([at.run.stage, at.run.triage?.path]).toEqual(["g1", "full"]);
+    const g1 = await call("POST", `${f.base}/runs/${id}/decisions`, { token: f.token.rina, body: { gate: "g1", choice: "approve", reason: "", version: at.run.baselineVersion } });
+    expect(g1.status).toBe(200);
+    await drain(id);
     const actors = (await db.select({ e: aidlcRunEvents.event }).from(aidlcRunEvents).where(eq(aidlcRunEvents.runId, id))).map((x) => (x.e as { actor: string }).actor);
     expect(actors).toContain("Security");
   });

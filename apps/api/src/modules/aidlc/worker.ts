@@ -23,7 +23,7 @@ import { notifyStepFailed } from "./notifications";
 import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { spaces } from "../spaces";
-import { holdersOf, mayWorkIn, queuedForAi, slaDue, type SlotRun, stepNeeds, wakeable, WHOLE_APP, working } from "./rules";
+import { AI_STOPPED_QUEUED, holdersOf, mayWorkIn, queuedForAi, slaDue, type SlotRun, stepNeeds, wakeable, WHOLE_APP, working } from "./rules";
 import { areasFor, orgPoliciesOf, policyFor } from "./org-policy";
 import { conditionalAgents } from "./rules";
 import { APP_ROOT, orgKilled, reposRoot, setSlot, slotRuns, slotsOf, wakeWaiting } from "./service";
@@ -345,11 +345,20 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const underWay = isDeployEffect(applying) && !(applying.kind === "staging" && !applying.ready);
   // A run not started yet is not parked: it waits, and starts once both switches are off (`wakeWaiting`).
   const notStarted = applying?.kind === "start";
+  // It reads Queued meanwhile: a run stopped between its send and its first step gets the line now (review minor 4).
+  const waitForAi = async (): Promise<Advanced> => {
+    const rec = await store.load(run.number);
+    if (rec && rec.run.log.at(-1)?.title !== "Queued") {
+      const out = recordWith(rec, { ...rec.run, log: [...rec.run.log, { actor: "Orchestrator", title: "Queued", text: AI_STOPPED_QUEUED, at: now() }] });
+      await store.save(out.record, out.events, rec.seq);
+    }
+    return skip(WAITS_FOR_AI);
+  };
   // The organisation's kill switch (Q4) stops every project the same way, with the Admin's reason. A run stopped by its
   // project alone may be resumed by its Product Owner; with the organisation's switch on too, only by the Admin.
   const all = underWay ? null : await on.transaction((tx) => orgKilled(tx));
-  if (project.killedAt && !underWay) return notStarted ? skip(WAITS_FOR_AI) : stop("killSwitch", project.killReason || "The project's kill switch is on.", !all);
-  if (all) return notStarted ? skip(WAITS_FOR_AI) : stop("killSwitch", all.reason || "AI is stopped in every project.");
+  if (project.killedAt && !underWay) return notStarted ? waitForAi() : stop("killSwitch", project.killReason || "The project's kill switch is on.", !all);
+  if (all) return notStarted ? waitForAi() : stop("killSwitch", all.reason || "AI is stopped in every project.");
   const isLive = project.live || run.source === "live", liveOn = deps.live ?? aidlcLive();
   // Only an agent step needs the live switch (design ruling A after real runs 1 and 2): the effect of a person's decision
   // (an approved merge, a rebase, a lock, a deploy step) is work the engine applies before any agent, so it runs with the
