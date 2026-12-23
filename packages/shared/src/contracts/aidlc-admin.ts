@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { AUDIT_GATES, DECISION_OUTCOMES, DECISION_SERIES, DECISION_WEEKS, SUGGESTIONS } from "../aidlc/admin-decisions";
 import { RESULTS_RANGES, WAIT_STEPS } from "../aidlc/admin-results";
+import { LINE_KINDS, PARKED } from "../aidlc/combined-network";
+import { DESK_IDS } from "../aidlc/desks";
 import { SPEND_OUTCOMES } from "../aidlc/spend-outcomes";
 import { AREA_LIMITS, ORG_RULE_RANGE, TRIAL_AGENTS } from "../aidlc/org-policy";
 import { ListQuery, sortParam } from "./common";
@@ -39,8 +41,41 @@ export const AdminResultsDto = z.object({
     projectId: z.uuid(), name: z.string(),
     waitLongest: z.object({ step: z.enum(WAIT_STEPS), share: z.number() }).nullable(),
   })),
+  /** L4 of the four proof layers (PRD §11.2, live pilot): the live runs alone, of the runs counted above. */
+  livePilot: z.object({ runs: z.int(), settled: z.int(), delivered: z.int() }),
 });
 export type AdminResultsDto = z.infer<typeof AdminResultsDto>;
+
+/** Insights / Results, the combined network (PRD §12.10.3, FR-UI-25): the same runs as Results. */
+export const AdminNetworkQuery = AdminResultsQuery;
+export type AdminNetworkQuery = AdminResultsQuery;
+export const AdminNetworkDto = z.object({
+  range: z.enum(RESULTS_RANGES), from: z.string(), capped: z.boolean(), cap: z.int(),
+  /** Runs whose log was read whole, and those left out because it was not (never guessed at). */
+  read: z.int(), unread: z.int(),
+  desks: z.array(z.enum(DESK_IDS)),
+  /** Handoff lines count the runs that passed them; back and parked lines every time (`aidlc/combined-network.ts`). */
+  lines: z.array(z.object({
+    key: z.string(), from: z.enum(DESK_IDS), to: z.enum([...DESK_IDS, PARKED]), kind: z.enum(LINE_KINDS), times: z.int(), runs: z.int(),
+  })),
+});
+export type AdminNetworkDto = z.infer<typeof AdminNetworkDto>;
+/** The runs one line of the combined network counts, newest first. */
+export const AdminNetworkRunQuery = ListQuery.extend({
+  sort: sortParam(["createdAt"]), projectId: z.uuid().optional(), range: z.enum(RESULTS_RANGES).default("30d"),
+  line: z.string().regex(/^[a-z]+>[a-z]+$/).max(40),
+});
+export type AdminNetworkRunQuery = z.infer<typeof AdminNetworkRunQuery>;
+export const AdminNetworkRunDto = z.object({
+  id: z.uuid(), number: z.int(), title: z.string(), projectId: z.uuid(), projectName: z.string(), createdAt: z.string(),
+  /** How many times this run used the line. */
+  times: z.int(),
+});
+export type AdminNetworkRunDto = z.infer<typeof AdminNetworkRunDto>;
+export const AdminNetworkRunPage = z.object({
+  items: z.array(AdminNetworkRunDto), total: z.int(), page: z.int(), pageSize: z.int(), totalCapped: z.boolean().optional(),
+});
+export type AdminNetworkRunPage = z.infer<typeof AdminNetworkRunPage>;
 
 /** Insights / Spending: the same choices as Results (project, range). */
 export const AdminSpendingQuery = AdminResultsQuery;

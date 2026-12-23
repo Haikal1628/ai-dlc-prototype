@@ -102,4 +102,4 @@ export const stood = (run: RunState, recorded = false): RunState => placed(recor
 /** The agents of today (PRD 1.06): six. */
 export const SIX: readonly Agent[] = AGENTS.filter((a) => a !== "BusinessAnalyst" && a !== "TestAutomation");
 /** The two retired roles and who does their job since PRD 1.06: an old run may still have one at work. */
-export const TOOK_OVER = { BusinessAnalyst: "Planner", TestAutomation: "Builder" } as const satisfies Partial<Record<Agent, Agent>>;
+export { TOOK_OVER } from "@starterkit/shared/aidlc/desks";
