@@ -283,6 +283,16 @@ export const aidlcOrg = pgTable(
 );
 
 /**
+ * PRD 0.74 "Siapa": the people an app Admin let create AI-DLC projects, beside the app's Admins, who always may
+ * (`mayCreateProject`). Global (no space). No row = not allowed. Taking it away leaves the projects they made.
+ */
+export const aidlcProjectCreators = pgTable("aidlc_project_creators", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  grantedBy: uuid("granted_by").notNull(),
+  grantedAt: time("granted_at").notNull().defaultNow(),
+});
+
+/**
  * Q17 (PRD 1.18): a Member's two permissions in a space, set by the project's Product Owner or the app's Admin. No row
  * means both on, the default for a new Member. Read beside the member's aidlc_member row; a row for someone who is not a
  * Member changes nothing.

@@ -8,6 +8,8 @@ import { ADMIN_PEOPLE, type AdminPeopleFilters, type TableDef, type UserFilters,
  */
 export type PersonRow = Pick<AdminPersonDto, "id" | "name" | "email" | "adminRole" | "isActive" | "lastLoginAt"> & {
   projects: AdminPersonDto["projects"] | null;
+  /** Let create projects (the people list only; null in the users list, which doesn't say). */
+  creator: boolean | null;
 };
 
 /** The table the viewer reads: the people list for an app Admin only; never for anyone else (it answers them 403). */
@@ -20,7 +22,7 @@ export function peopleTable(admin: boolean): TableDef<AdminPeopleFilters> | Tabl
 /** A users-list row as a person: Superadmin over Admin, as the people list says it. */
 export function fromUserRow(u: UserRowDto): PersonRow {
   const adminRole = u.roles.includes("Superadmin") ? "Superadmin" : u.roles.includes("Admin") ? "Admin" : null;
-  return { id: u.id, name: u.name, email: u.email, adminRole, isActive: u.isActive, lastLoginAt: u.lastLoginAt, projects: null };
+  return { id: u.id, name: u.name, email: u.email, adminRole, isActive: u.isActive, lastLoginAt: u.lastLoginAt, projects: null, creator: null };
 }
 
 /** Projects shown before "N more": every project stays one press away, never cut without saying so. */

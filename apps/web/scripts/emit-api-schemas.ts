@@ -149,6 +149,8 @@ export const ACTION_SHAPES: Record<string, [target: string, before: string, afte
   "aidlc.kill_org_lift": ["aidlc_org", "–", "reason"],
   "aidlc.policy_save": ["aidlc_policy", "the rules and extra areas", "the rules and extra areas"],
   "aidlc.agent_switch": ["aidlc_policy", "–", "agent, on"],
+  "aidlc.creator_grant": ["user", "on", "on"],
+  "aidlc.creator_revoke": ["user", "on", "on"],
   "aidlc.parts_save": ["aidlc_project", "parts", "parts"],
   "aidlc.parts_write": ["aidlc_project", "–", "retry"],
   "aidlc.request": ["aidlc_run", "–", "number, title"],

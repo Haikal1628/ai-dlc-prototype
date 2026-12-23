@@ -65,6 +65,9 @@
         "string",
         "null"
       ]
+    },
+    "creator": {
+      "type": "boolean"
     }
   },
   "required": [
@@ -74,7 +77,8 @@
     "adminRole",
     "projects",
     "isActive",
-    "lastLoginAt"
+    "lastLoginAt",
+    "creator"
   ],
   "additionalProperties": false
 }

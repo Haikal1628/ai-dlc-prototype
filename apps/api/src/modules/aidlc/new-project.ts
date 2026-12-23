@@ -22,6 +22,7 @@ import { recordActivity } from "../audit";
 import { type Ctx, currentMutationActor } from "../auth";
 import { createSpaceFor, removeSpaceFor, spaces as spaceTable, withSpace } from "../spaces";
 import { users } from "../users";
+import { isProjectCreator } from "./admin-creators";
 import { checkFolder, checkLocation, type Source } from "./new-project-check";
 import { allowPushToMain, removeSetupFolder, setAsideSetupFolder, setupRepo } from "./new-project-setup";
 import { latestOrgPolicy } from "./org-policy";
@@ -34,7 +35,7 @@ import { APP_ROOT, homeOf, inSpace, manager, projectDto, projectRow, reposRoot }
  */
 export async function mayCreateProject(tx: InTx, ctx: Ctx): Promise<boolean> {
   const actor = await currentMutationActor(tx, ctx, null, "request");
-  return isAppAdmin(actor.user.roles);
+  return isAppAdmin(actor.user.roles) || (await isProjectCreator(tx, actor.user.id));
 }
 const NOT_ALLOWED = "Ask an Admin for access to create projects.";
 

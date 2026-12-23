@@ -46,6 +46,9 @@ const ACTIVITY_COLUMNS: Column<ActivityBrief>[] = [
 ];
 
 /** Label / value rows of the detail cards (Details, Effective permissions): one look for both. */
+/** The product's app role in words (PRD decision 31): Superadmin over Admin, else none. */
+const appRoleText = (roles: readonly string[]) => (roles.includes("Superadmin") ? "Superadmin" : roles.includes("Admin") ? "Admin" : "None");
+
 function Rows({ items }: { items: { label: string; value: ReactNode }[] }) {
   return (
     <dl className="grid gap-2">
@@ -62,8 +65,12 @@ function Rows({ items }: { items: { label: string; value: ReactNode }[] }) {
 type Dialog = { end: SessionDto } | null;
 
 
-export function UserDetail({ id }: { id: string }) {
-  const { user: me, grantablePermissions, can } = useAuth();
+/**
+ * `projects`: in the product, the person's projects for an app Admin (the page decides). The product shows the app role
+ * in words instead of the role chips, and no spaces or permissions by module (PRD decision 31).
+ */
+export function UserDetail({ id, projects }: { id: string; projects?: ReactNode }) {
+  const { user: me, grantablePermissions, can, starter } = useAuth();
   const qc = useQueryClient();
   const router = useRouter();
   /** Set once this page deleted the user: stop fetching them (no 404 flash), drop them from the cache when the page goes away. */
@@ -144,14 +151,20 @@ export function UserDetail({ id }: { id: string }) {
             { label: "Created", value: <RelativeTime at={Date.parse(u.createdAt)} /> },
           ]} />
         </Panel></StaggerItem>
-        <StaggerItem index={1} className="grid"><Panel icon={SecureIcon} title="Roles and connected accounts" description="Roles decide the permissions below">
+        <StaggerItem index={1} className="grid">{starter ? <Panel icon={SecureIcon} title="Roles and connected accounts" description="Roles decide the permissions below">
           <div className="grid gap-3">
             <RoleChips roles={u.roles} />
             <p className="text-body-sm text-fg-2">Connected accounts: {u.connected.length ? u.connected.map((c) => PROVIDER[c]).join(", ") : "none"}</p>
           </div>
-        </Panel></StaggerItem>
+        </Panel> : <Panel icon={SecureIcon} title="Access and connected accounts" description="Project roles are given in each project">
+          <Rows items={[
+            { label: "App role", value: appRoleText(u.roles) },
+            ...(projects ? [{ label: "Projects", value: projects }] : []),
+            { label: "Connected accounts", value: u.connected.length ? u.connected.map((c) => PROVIDER[c]).join(", ") : "None" },
+          ]} />
+        </Panel>}</StaggerItem>
       </Stagger>
-      {can("space.view") && <UserSpaces user={u} canManage={can("space.manage")} />}
+      {starter && can("space.view") && <UserSpaces user={u} canManage={can("space.manage")} />}
       {/* End session revokes: an item of the row's ⋯ menu (ui-standard §5b), with the `rank` reason when blocked. */}
       <SessionsTable table={userSessions(id)} enabled={!userGone(q.error, deleted)} title="Active sessions" description="Where this user is signed in"
         current="Your session" emptyHint="Sessions appear here when this user signs in."
@@ -161,8 +174,8 @@ export function UserDetail({ id }: { id: string }) {
         revoke={can("user.edit") ? (did) => `/api/users/${encodeURIComponent(id)}/devices/${encodeURIComponent(did)}` : null}
         description="Browsers that sign in as this user with the one-time code only"
         emptyHint="A browser appears here when this user ticks Trust this device at sign-in." />
-      {/* Reference: what the roles above add up to, after the sections an admin acts on. */}
-      <Panel icon={KeyIcon} title="Effective permissions" description="Combined from all roles, by module">
+      {/* Reference: what the roles above add up to, after the sections an admin acts on (the starter kit's modules). */}
+      {starter && <Panel icon={KeyIcon} title="Effective permissions" description="Combined from all roles, by module">
         <Rows items={MODULES.map((m) => {
           // The app's actions in order, then any added to the catalog that this user holds (user.export).
           const added = u.permissions.filter((p) => p.startsWith(`${m.key}.`)).map((p) => p.slice(m.key.length + 1)).filter((a) => !(m.actions as string[]).includes(a));
@@ -171,7 +184,7 @@ export function UserDetail({ id }: { id: string }) {
         })} />
         {/* Only when the Spaces section above is there for this viewer (space.view). */}
         {can("space.view") && <p className="mt-3 text-caption text-fg-3">Roles inside a space are under Spaces above.</p>}
-      </Panel>
+      </Panel>}
       {/* History last; with no entries it is its one header line (ui-standard §1b), View history still there. */}
       {can("audit.view") && u.recentActivity && (
       <Panel flush={u.recentActivity.length > 0} icon={LogIcon} title="Recent activity" count={u.recentActivity.length || undefined}

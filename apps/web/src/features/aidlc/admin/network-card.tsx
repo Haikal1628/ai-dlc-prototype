@@ -30,6 +30,8 @@ import { useAdminNetwork } from "./use-admin-insights";
 
 const STROKE: Record<DrawnLine["kind"], string> = { handoff: "stroke-fg-4", back: "stroke-degraded-mark", parked: "stroke-down-mark" };
 const DOT: Record<DrawnLine["kind"], string> = { handoff: "bg-fg-4", back: "bg-degraded-mark", parked: "bg-down-mark" };
+/** The loading shape: the low box a straight path draws in, so most answers come without a jump. */
+const LOW = boxOf({ desks: [], lines: [] });
 const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 
 /** An agent in its role's colour and glyph, a person grey, the checks' gate a diamond: the same marks as a run's own network. */
@@ -119,7 +121,7 @@ export function NetworkCard({ st }: { st: InsightsState }) {
       </Panel>
     );
   }
-  if (!d) return <Panel title={t("admin.net.title")} description={t("admin.net.lead")}><div aria-busy={skeleton} className="h-96">{skeleton && <Skeleton className="size-full rounded-lg" />}</div></Panel>;
+  if (!d) return <Panel title={t("admin.net.title")} description={t("admin.net.lead")}><div aria-busy={skeleton} style={{ aspectRatio: `${LOW.w} / ${LOW.h}` }}>{skeleton && <Skeleton className="size-full rounded-lg" />}</div></Panel>;
   const net = combinedDesks(d.desks);
   const box = boxOf(d);
   const places = placesOf(net, box);
