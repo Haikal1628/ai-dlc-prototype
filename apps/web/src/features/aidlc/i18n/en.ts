@@ -2339,7 +2339,7 @@ export const en = {
   "admin.creator.always": "Always, as Admin",
   "admin.creator.on": "On",
   "admin.creator.off": "Off",
-  "admin.creator.inactive": "Turn the account on before letting them create projects.",
+  "admin.creator.inactive": "Turn the account on first.",
   "admin.creator.turnedOn": "{name} can now create projects.",
   "admin.creator.turnedOff": "{name} can no longer create projects. Their projects stay.",
   "admin.creator.failed": "Couldn't change whether {name} can create projects.",

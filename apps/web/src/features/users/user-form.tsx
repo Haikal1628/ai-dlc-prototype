@@ -29,7 +29,7 @@ import { rankBlock, USERS_KEY, useRoleNames, useUserDetail } from "./use-users";
 import { useDebounced } from "@/lib/client/use-debounced";
 import { useLeaveGuard } from "@/lib/client/use-leave-guard";
 import { generatePassword, PASSWORD_MIN, passwordChecks } from "@/lib/shared/password";
-import { ADMIN_ROLE, withAdmin } from "./admin-role";
+import { ADMIN_ROLE, mayGiveAdmin, withAdmin } from "./admin-role";
 import { EDIT_USER_SHAPE } from "./shapes";
 import { SIGN_IN_METHOD, signInText } from "@/lib/shared/user-status";
 
@@ -161,9 +161,9 @@ function UserForm({ user, projectRoles }: { user?: UserDetailDto; projectRoles?:
             </fieldset>
             <ActiveField self={self} isActive={isActive} onChange={(on) => { setActive(on); if (!on && method === "invite") f.set("method", "password"); }} />
           </FormSection> : <FormSection title="Access" description="An Admin can do everything in every project. An inactive user can't sign in.">
-            <ProductAccess roles={roles} self={self} onAdmin={(on) => setRoles((cur) => withAdmin(cur, on))} />
-            <ActiveField self={self} isActive={isActive} onChange={(on) => { setActive(on); if (!on && method === "invite") f.set("method", "password"); }} />
+            <ProductAccess roles={roles} self={self} mayGive={mayGiveAdmin(me.roles)} onAdmin={(on) => setRoles((cur) => withAdmin(cur, on))} />
             {projectRoles}
+            <ActiveField self={self} isActive={isActive} onChange={(on) => { setActive(on); if (!on && method === "invite") f.set("method", "password"); }} />
           </FormSection>}
 
           {!user && (
@@ -219,7 +219,7 @@ function ActiveField({ self, isActive, onChange }: { self: boolean; isActive: bo
  * The product's Access (PRD decision 31): an "Admin" switch, saved with the form; a Superadmin reads as such, since this
  * form neither gives nor takes that role. The person's other roles are sent back as they are.
  */
-function ProductAccess({ roles, self, onAdmin }: { roles: readonly string[]; self: boolean; onAdmin: (on: boolean) => void }) {
+function ProductAccess({ roles, self, mayGive, onAdmin }: { roles: readonly string[]; self: boolean; mayGive: boolean; onAdmin: (on: boolean) => void }) {
   if (roles.includes(SUPERADMIN)) {
     return (
       <div className="grid gap-1">
@@ -233,12 +233,13 @@ function ProductAccess({ roles, self, onAdmin }: { roles: readonly string[]; sel
     <div className="grid gap-1">
       <div className="flex items-start justify-between gap-4">
         <span className="grid gap-0.5">
-          <span id="u-admin" className="text-label text-fg">Admin</span>
+          <span className="text-label text-fg">Admin</span>
           <span id="u-admin-text" className="text-caption text-fg-3">Can do everything in every project, and opens the Admin menu.</span>
         </span>
-        <Switch checked={roles.includes(ADMIN_ROLE)} label="Admin" describedBy="u-admin-text" disabled={self} onChange={onAdmin} />
+        <Switch checked={roles.includes(ADMIN_ROLE)} label="Admin" describedBy={self || !mayGive ? "u-admin-text u-admin-why" : "u-admin-text"} disabled={self || !mayGive} onChange={onAdmin} />
       </div>
-      {self && <span className="text-caption text-fg-3">You can&apos;t change your own roles. Ask another administrator.</span>}
+      {self ? <span id="u-admin-why" className="text-caption text-fg-3">You can&apos;t change your own roles. Ask another administrator.</span>
+        : !mayGive && <span id="u-admin-why" className="text-caption text-fg-3">Only an Admin can give or remove Admin. Ask an Admin.</span>}
     </div>
   );
 }

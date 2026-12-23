@@ -46,11 +46,13 @@ export function CreatorCell({ p, def }: { p: PersonRow; def: { key: string; path
     }
   }
   return (
-    <span className="flex items-center gap-2 whitespace-nowrap text-body-sm text-fg">
-      <Switch checked={on} label={label} disabled={blocked} describedBy={blocked ? noteId : undefined}
-        className={saving !== null ? "motion-safe:animate-pulse" : undefined} onChange={(next) => void turn(next)} />
-      {t(on ? "admin.creator.on" : "admin.creator.off")}
-      {blocked && <span id={noteId} className="sr-only">{t("admin.creator.inactive")}</span>}
+    <span className="grid gap-0.5">
+      <span className="flex items-center gap-2 whitespace-nowrap text-body-sm text-fg">
+        <Switch checked={on} label={label} disabled={blocked} describedBy={blocked ? noteId : undefined}
+          className={saving !== null ? "motion-safe:animate-pulse" : undefined} onChange={(next) => void turn(next)} />
+        {t(on ? "admin.creator.on" : "admin.creator.off")}
+      </span>
+      {blocked && <span id={noteId} className="max-w-48 text-caption text-fg-3">{t("admin.creator.inactive")}</span>}
     </span>
   );
 }

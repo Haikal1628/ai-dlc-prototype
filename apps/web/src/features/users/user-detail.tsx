@@ -28,7 +28,7 @@ import { userDetail, userDevices, userSessions } from "@/lib/shared/queries";
 import { BRAND } from "@starterkit/shared/brand";
 import { UserStatusChip } from "./user-columns";
 import { patchUserCache, USERS_KEY, protection, rankBlock, useLastSuperadminId, userGone, useUserDetail } from "./use-users";
-import { USER_DETAIL_SHAPE } from "./shapes";
+import { USER_DETAIL_PRODUCT_SHAPE, USER_DETAIL_SHAPE } from "./shapes";
 import { UserSpaces } from "./user-spaces";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { SIGN_IN_METHOD, signInText } from "@/lib/shared/user-status";
@@ -45,10 +45,10 @@ const ACTIVITY_COLUMNS: Column<ActivityBrief>[] = [
   { key: "action", header: "Action", mobile: "title", cell: (a) => actionLabel(a.action) },
 ];
 
-/** Label / value rows of the detail cards (Details, Effective permissions): one look for both. */
 /** The product's app role in words (PRD decision 31): Superadmin over Admin, else none. */
 const appRoleText = (roles: readonly string[]) => (roles.includes("Superadmin") ? "Superadmin" : roles.includes("Admin") ? "Admin" : "None");
 
+/** Label / value rows of the detail cards (Details, Effective permissions): one look for both. */
 function Rows({ items }: { items: { label: string; value: ReactNode }[] }) {
   return (
     <dl className="grid gap-2">
@@ -87,7 +87,7 @@ export function UserDetail({ id, projects }: { id: string; projects?: ReactNode 
   if (isNotFound(q.error)) return <DetailNotFound title="User" noun="user" list={{ href: "/users", label: "Users" }} />;
   if (q.error && !q.data) return <div className="grid gap-section"><PageHeader title="User" /><Panel><Failure title="Couldn't load this user" error={q.error} source={BRAND.name} onRetry={() => void q.refetch()} /></Panel></div>;
   const u = q.data;
-  if (!u || skeleton) return <LoadingShape sections={USER_DETAIL_SHAPE} shown={skeleton} />;
+  if (!u || skeleton) return <LoadingShape sections={starter ? USER_DETAIL_SHAPE : USER_DETAIL_PRODUCT_SHAPE} shown={skeleton} />;
 
   /** Every users query but this user's own detail once it's deleted (it would answer 404). */
   const refresh = () => qc.invalidateQueries({ queryKey: USERS_KEY, predicate: (x) => !(deleted && x.queryKey[2] === id) });
