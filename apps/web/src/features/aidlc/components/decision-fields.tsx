@@ -19,7 +19,7 @@ export function NoteField({ id, label, note, value, onChange, placeholder, focus
 }
 
 export function WayPicker<T extends string>({ name, legend, value, onChange, options }: {
-  name: string; legend: string; value: T | ""; onChange: (v: T) => void; options: { value: T; label: string; description: string }[];
+  name: string; legend: string; value: T | ""; onChange: (v: T) => void; options: { value: T; label: string; description?: string }[];
 }) {
   return <RadioGroup name={name} legend={legend} className="[&>legend]:sr-only" value={value} onChange={(v) => onChange(v as T)} options={options} />;
 }

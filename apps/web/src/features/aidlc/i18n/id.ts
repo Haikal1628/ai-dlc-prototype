@@ -754,6 +754,7 @@ export const id: Record<keyof typeof en, string> = {
   "statusLine.last": "Kejadian terakhir {ago}",
   "failure.title": "Kenapa run berhenti",
   "failure.what": "Apa yang gagal",
+  "failure.cause": "Penyebab",
   "failure.causedBy": "Disebabkan oleh",
   "failure.impact": "Dampak",
   "failure.attempts": "Percobaan dan batas",

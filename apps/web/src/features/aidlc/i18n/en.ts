@@ -52,6 +52,7 @@ export const en = {
   "reqs.moved": "Last moved: {ago}",
   "failure.title": "Why the run stopped",
   "failure.what": "What failed",
+  "failure.cause": "Cause",
   "failure.causedBy": "Caused by",
   "failure.impact": "Impact",
   "failure.attempts": "Attempts and limits",
