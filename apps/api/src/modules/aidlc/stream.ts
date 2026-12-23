@@ -25,6 +25,8 @@ const streams = new Map<() => void, string>();
 
 /** No content crosses the channel: the space, the run and its seq. */
 export const runChanged = (tx: InTx, spaceId: string, runId: string, seq: number) => signalIn(tx, AIDLC_CHANNEL, `${spaceId} ${runId} ${seq}`);
+/** A run's live activity grew to `seq` (activity.ts): the same shape, never a block's content. */
+export const activityChanged = (tx: InTx, spaceId: string, runId: string, seq: number) => signalIn(tx, AIDLC_CHANNEL, `${spaceId} ${runId} ${seq} activity`);
 
 /** Active connections only. Called before the API pool shuts down. */
 export function closeAidlcStreams(): void { for (const close of streams.keys()) close(); }
@@ -44,7 +46,7 @@ export async function aidlcStream(ctx: Ctx, request: Request): Promise<Response>
     throw new ApiError("rate_limited", "Too many live run connections. Close an unused tab and try again.");
   }
   let stopped = false, checking = false, resync = false;
-  const changed = new Map<string, number>();
+  const changed = new Map<string, number>(), grew = new Map<string, number>();
   let controller: ReadableStreamDefaultController<Uint8Array>;
   let subscription: Awaited<ReturnType<typeof listenSignal>> | undefined;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
@@ -76,19 +78,21 @@ export async function aidlcStream(ctx: Ctx, request: Request): Promise<Response>
       do {
         const state = await allowed(ctx, spaceId);
         if (state !== "ok") { send(`event: ${state === "session" ? "session-ended" : "access-ended"}\ndata: {}\n\n`); close(); return; }
-        const runs = [...changed]; changed.clear();
+        const runs = [...changed], blocks = [...grew]; changed.clear(); grew.clear();
         const again = resync; resync = false;
         if (again) send("event: sync\ndata: {}\n\n");
         for (const [id, seq] of runs) send(`event: run\ndata: ${JSON.stringify({ id, seq })}\n\n`);
-        if (!again && !runs.length) send(": keepalive\n\n");
-      } while ((changed.size || resync) && !stopped);
+        for (const [id, seq] of blocks) send(`event: activity\ndata: ${JSON.stringify({ id, seq })}\n\n`);
+        if (!again && !runs.length && !blocks.length) send(": keepalive\n\n");
+      } while ((changed.size || grew.size || resync) && !stopped);
     } catch { close(); }
     finally { checking = false; }
   }
   function receive(payload: string) {
-    const [space, id, seq] = payload.split(" ");
+    const [space, id, seq, kind] = payload.split(" ");
     if (space !== spaceId || !id) return;
-    changed.set(id, Math.max(changed.get(id) ?? 0, Number(seq) || 0));
+    const into = kind === "activity" ? grew : changed;
+    into.set(id, Math.max(into.get(id) ?? 0, Number(seq) || 0));
     void flush();
   }
   function ready() { resync = true; void flush(); }

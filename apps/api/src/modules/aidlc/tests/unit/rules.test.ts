@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { Stage } from "@starterkit/shared/aidlc/stages";
-import { AGENT_SLOTS, conditionalAgents, decidedAs, laneOf, slaDue, mayWorkIn, QUEUE_MAX, queueFull, queueFullIn, queuedAtOf, repoPathProblem, slotHolder, type SlotRun, stepNeeds, wakeable, WHOLE_APP } from "../../rules";
+import { AGENT_SLOTS, conditionalAgents, cutBlock, BLOCK_SHORTENED, decidedAs, laneOf, slaDue, mayWorkIn, QUEUE_MAX, queueFull, queueFullIn, queuedAtOf, repoPathProblem, slotHolder, type SlotRun, stepNeeds, wakeable, WHOLE_APP } from "../../rules";
 
 describe("repoPathProblem", () => {
   const root = "/home/dev/ai-dlc-prototype";
@@ -175,5 +175,20 @@ describe("decidedAs: what a person decided as (design, 23 Dec 2026; Audit's voca
     expect(decidedAs({ ...base, appAdmin: true })).toBe("Admin");
     expect(decidedAs(base)).toBeNull();
     expect(decidedAs({ ...base, seat: "Owner" })).toBeNull();
+  });
+});
+
+describe("cutBlock: a live activity block within its byte limit", () => {
+  it("a block within the limit is kept as it is", () => {
+    expect(cutBlock("Reading src/a.ts", 4096)).toBe("Reading src/a.ts");
+  });
+  it("a longer one is cut within the limit and ends with the line that says so, never inside a character", () => {
+    for (const body of ["x".repeat(5000), "é".repeat(3000), "😀".repeat(2000)]) {
+      const out = cutBlock(body, 4096);
+      expect(Buffer.byteLength(out)).toBeLessThanOrEqual(4096);
+      expect(out.endsWith(`\n${BLOCK_SHORTENED}`)).toBe(true);
+      expect(out).not.toContain("\uFFFD");
+      expect(/[\uD800-\uDBFF]$/.test(out.slice(0, -BLOCK_SHORTENED.length - 1))).toBe(false);
+    }
   });
 });

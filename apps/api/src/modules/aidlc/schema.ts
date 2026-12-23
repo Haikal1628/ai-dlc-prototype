@@ -153,6 +153,29 @@ export const aidlcRunEvents = pgTable(
   ],
 );
 
+/**
+ * What an agent did while a step ran, one screen block per row (live activity, PRD 12.11; design ruling 23 Dec 2026): censored
+ * in the engine before it gets here, cut to fixed sizes (activity.ts), read by the Terminal, removed after ACTIVITY.days.
+ */
+export const aidlcActivity = pgTable(
+  "aidlc_activity",
+  {
+    id: uuid("id").primaryKey(),
+    spaceId: space(),
+    runId: uuid("run_id").notNull(),
+    seq: integer("seq").notNull(),
+    actor: text("actor").notNull(),
+    block: text("block").notNull(),
+    at: time("at").notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.spaceId, t.runId], foreignColumns: [aidlcRuns.spaceId, aidlcRuns.id] }).onDelete("cascade"),
+    unique("aidlc_activity_run_seq").on(t.runId, t.seq),
+    index("aidlc_activity_space_run").on(t.spaceId, t.runId, t.seq),
+    index("aidlc_activity_at").on(t.at),
+  ],
+);
+
 /** Every person decision on a run (G1, G2, an answer, a parked run, the kill switch), as a queryable projection of its event. */
 export const aidlcDecisions = pgTable(
   "aidlc_decisions",

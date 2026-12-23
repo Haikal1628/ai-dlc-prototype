@@ -337,6 +337,13 @@ export type AidlcRunPlaceDto = z.infer<typeof AidlcRunPlaceDto>;
 export const AidlcEventListQuery = ListQuery.extend({ sort: sortParam(["seq"]) });
 export type AidlcEventListQuery = z.infer<typeof AidlcEventListQuery>;
 
+/** A run's live activity after a seq (the Terminal asks for what came since the last block it shows). */
+export const AidlcActivityListQuery = ListQuery.extend({ sort: sortParam(["seq"]), after: z.coerce.number().int().min(0).max(1_000_000).optional() });
+export type AidlcActivityListQuery = z.infer<typeof AidlcActivityListQuery>;
+/** One block of what an agent did while a step ran (censored in the engine, cut to 4 KB). */
+export const AidlcActivityDto = z.object({ seq: z.int(), at: z.string(), actor: z.string(), block: z.string() });
+export type AidlcActivityDto = z.infer<typeof AidlcActivityDto>;
+
 /** One event of a run's log (schema v2, `aidlc/events.ts`). */
 export const AidlcEventDto = z.object({ seq: z.int(), at: z.string(), event: z.record(z.string(), z.unknown()) });
 export type AidlcEventDto = z.infer<typeof AidlcEventDto>;

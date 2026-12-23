@@ -76,6 +76,7 @@ const COMPOSED = {
   ConnectorCallPage: pageOf(integrations.ConnectorCallRowDto),
   AidlcRunPage: pageOf(aidlc.AidlcRunRowDto),
   AidlcEventPage: pageOf(aidlc.AidlcEventDto),
+  AidlcActivityPage: pageOf(aidlc.AidlcActivityDto),
   AidlcAwayPage: pageOf(aidlc.AidlcAwayDto),
   AidlcMemberPermissionsPage: pageOf(aidlc.AidlcMemberPermissionsDto),
   OkDto: z.object({ ok: z.literal(true) }),

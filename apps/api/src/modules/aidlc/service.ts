@@ -1,7 +1,7 @@
 import path from "node:path";
-import { and, count, desc, eq, gte, inArray, isNotNull, isNull, max, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, inArray, isNotNull, isNull, max, ne, notInArray, or, sql } from "drizzle-orm";
 import { AIDLC_SEARCH_MAX } from "@starterkit/shared/aidlc/search";
-import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcPathBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunAnswer, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcPathBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcActivityListQuery, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunAnswer, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { projectGap, projectProblem, rolesAt, viewerCode, viewerFor, type Act, type Project as Team } from "@starterkit/shared/aidlc/members";
 import {
   ENDED_STAGES,
@@ -33,7 +33,7 @@ import { agentsFor, areasFor, latestOrgPolicy, type OrgPolicy, orgPoliciesOf, or
 import { AI_STOPPED_QUEUED, conditionalAgents, laneOf, projectAgents, queuedAtOf, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, WHOLE_APP } from "./rules";
 import { recordDecision } from "./decisions";
 import { delegationsOf } from "./delegations";
-import { aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
+import { aidlcActivity as act, aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 import { PgRunStore } from "./store";
 import { requestArea } from "./parts";
 import { appAdminCaps, appAdminIds, memberFlags, projectSpaces, withAppAdmins } from "./app-admin";
@@ -260,6 +260,22 @@ export function eventPage(ctx: Ctx, id: string, q: AidlcEventListQuery) {
       orderBy: sortSql(q.sort, { seq: ev.seq }, "seq", ev.seq),
       query: q,
       map: (e) => ({ seq: e.seq, at: iso(e.at), event: e.event as Record<string, unknown> }),
+      on: tx,
+    });
+  });
+}
+
+/** A run's live activity after `after` (activity.ts), oldest first unless asked otherwise. */
+export function activityPage(ctx: Ctx, id: string, q: AidlcActivityListQuery) {
+  return inSpace(ctx, async (tx) => {
+    const x = await runRow(tx, ctx.space!.id, id);
+    const where = and(eq(act.runId, x.id), q.after !== undefined ? gt(act.seq, q.after) : undefined);
+    return pageQuery({
+      rows: tx.select().from(act).where(where).$dynamic(),
+      count: tx.select(one).from(act).where(where).$dynamic(),
+      orderBy: sortSql(q.sort, { seq: act.seq }, "seq", act.seq),
+      query: q,
+      map: (b) => ({ seq: b.seq, at: iso(b.at), actor: b.actor, block: b.block }),
       on: tx,
     });
   });

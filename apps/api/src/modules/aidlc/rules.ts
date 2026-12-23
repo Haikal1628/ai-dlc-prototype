@@ -157,3 +157,16 @@ export function decidedAs(x: { seat: string; owner: boolean; requester: boolean;
   if (x.requester) return "Requester";
   return x.appAdmin ? "Admin" : null;
 }
+
+/** The line a live activity block cut at its size limit ends with. */
+export const BLOCK_SHORTENED = "… output shortened";
+/** A live activity block within `maxBytes` (UTF-8): cut on a character, never inside one, ending with BLOCK_SHORTENED. */
+export function cutBlock(block: string, maxBytes: number): string {
+  if (Buffer.byteLength(block) <= maxBytes) return block;
+  const room = maxBytes - Buffer.byteLength(`\n${BLOCK_SHORTENED}`);
+  let lo = 0, hi = block.length;
+  while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (Buffer.byteLength(block.slice(0, mid)) <= room) lo = mid; else hi = mid - 1; }
+  // A surrogate pair left half is not a character: step back over it.
+  const end = lo > 0 && /[\uD800-\uDBFF]/.test(block[lo - 1]!) ? lo - 1 : lo;
+  return `${block.slice(0, end)}\n${BLOCK_SHORTENED}`;
+}
