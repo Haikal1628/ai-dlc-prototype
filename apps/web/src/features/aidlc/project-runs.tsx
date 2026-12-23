@@ -3,7 +3,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { panelCount } from "./components/count";
 import { useMemo } from "react";
-import { plainLine, plainSize, plainSteps } from "@starterkit/shared/aidlc/plain";
+import { plainSize, plainSteps } from "@starterkit/shared/aidlc/plain";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import type { AidlcRequestPage, AidlcRequestRowDto } from "@starterkit/shared/contracts/aidlc";
 import { ChunkBoundary, type Column, ColumnsMenu, DataTable, FilterChecks, FilterLayout, FilterSurface, Panel, RelativeTime, Segmented, Toolbar, Truncate } from "@starterkit/ui/ds";
@@ -16,8 +16,9 @@ import { withCounts } from "@/lib/shared/table-state";
 import { PlainStepper } from "./components/plain-stepper";
 import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
-import { careWords, plainLineWords, roomWords, sizeWords, waitingNames } from "./plain-words";
+import { careWords, whereWords, roomWords, sizeWords, waitingNames } from "./plain-words";
 import { LazyShape } from "./components/lazy-shape";
+import { ProjectLanes } from "./project-lanes";
 import { StaleNotice } from "./components/stale-notice";
 
 // The table is the default view; the board arrives when chosen (bundle budget, lazy-parts.test.ts).
@@ -32,7 +33,7 @@ const DEFAULTS = { q: "", status: "" };
  * where it is now in one plain sentence, the six-step stepper, room used (CI rounds and cost), age and who it waits on by
  * name. A finished request is quieter (grey ink), never lower than the body text's contrast.
  */
-export function projectRequestColumns(t: T): Column<AidlcRequestRowDto>[] {
+export function projectRequestColumns(t: T, parts = false): Column<AidlcRequestRowDto>[] {
   const run = (r: AidlcRequestRowDto) => r.run as unknown as RunState;
   const ink = (r: AidlcRequestRowDto) => (r.status === "done" || r.status === "rejected" ? "text-fg-3" : "text-fg");
   return [
@@ -47,7 +48,8 @@ export function projectRequestColumns(t: T): Column<AidlcRequestRowDto>[] {
         </span>
       );
     } },
-    { key: "where", header: t("reqs.col.where"), mobile: "meta", className: "min-w-56", cell: (r) => <span className="text-body-sm text-fg-2">{plainLineWords(t, plainLine(run(r)), r.waitingFor, r.decidedBy)}</span> },
+    ...(parts ? [{ key: "part", header: t("lanes.col.part"), mobile: "meta", cell: (r) => <span className="text-body-sm text-fg-2">{r.part?.name ?? t("lanes.whole")}</span> } satisfies Column<AidlcRequestRowDto>] : []),
+    { key: "where", header: t("reqs.col.where"), mobile: "meta", className: "min-w-56", cell: (r) => <span className="text-body-sm text-fg-2">{whereWords(t, r)}</span> },
     { key: "step", header: t("reqs.col.step"), mobile: "meta", className: "min-w-40", cell: (r) => <PlainStepper t={t} steps={plainSteps(run(r))} /> },
     { key: "room", header: t("preq.col.room"), mobile: "hidden", cell: (r) => <span className="whitespace-nowrap text-body-sm text-fg-2 tabular-nums">{roomWords(t, r.limits.ci, r.cost)}</span> },
     { key: "age", header: t("preq.col.age"), mobile: "hidden", cell: (r) => <span className="whitespace-nowrap"><RelativeTime at={Date.parse(r.createdAt)} /></span> },
@@ -59,10 +61,10 @@ export function projectRequestColumns(t: T): Column<AidlcRequestRowDto>[] {
 }
 
 /** The Requests tab: a server table by default, or the board by step; the choice lives in the URL (`view`). */
-export function ProjectRuns({ projectId, view, onView }: { projectId: string; view: "table" | "board"; onView: (v: "table" | "board") => void }) {
+export function ProjectRuns({ space, projectId, view, onView }: { space: string; projectId: string; view: "table" | "board"; onView: (v: "table" | "board") => void }) {
   const t = useT();
   const toggle = <Segmented label={t("runs.view")} value={view} onChange={onView} options={[{ value: "table", label: t("runs.table") }, { value: "board", label: t("runs.board") }]} />;
-  return view === "board" ? <ChunkBoundary><RunBoard projectId={projectId} toggle={toggle} /></ChunkBoundary> : <RequestTable projectId={projectId} toggle={toggle} />;
+  return view === "board" ? <ChunkBoundary><RunBoard projectId={projectId} toggle={toggle} /></ChunkBoundary> : <><ProjectLanes space={space} projectId={projectId} /><RequestTable projectId={projectId} toggle={toggle} /></>;
 }
 
 function RequestTable({ projectId, toggle }: { projectId: string; toggle: React.ReactNode }) {
@@ -70,7 +72,7 @@ function RequestTable({ projectId, toggle }: { projectId: string; toggle: React.
   const def = useMemo(() => AIDLC_PROJECT_REQUESTS(projectId), [projectId]);
   const q = useTableQuery<AidlcRequestRowDto, AidlcProjectRequestFilters>(def);
   const counts = (q.query.data as AidlcRequestPage | undefined)?.counts;
-  const columns = projectRequestColumns(t);
+  const columns = projectRequestColumns(t, q.rows.some((r) => r.part));
   const filtered = !!(q.state.q || q.state.status);
   const statusOptions = STATUSES.map((s) => ({ value: s, label: t(`reqs.status.${s}`) }));
   const fields = [

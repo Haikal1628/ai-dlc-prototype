@@ -7,7 +7,7 @@ import type { AidlcAwayBody, AidlcAwayDto, AidlcMemberPermissionsBody, AidlcMemb
 import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import type { Page } from "@starterkit/shared/contracts/common";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
-import { AIDLC_KEY, aidlcActivityKey, aidlcMemberPermissions, aidlcPartMatch, aidlcParts, aidlcAway, aidlcBoardColumn, aidlcEvents, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWaitingForMe, aidlcWorkingNow, spaceMemberFaces } from "@/lib/shared/queries";
+import { AIDLC_KEY, aidlcActivityKey, aidlcMemberPermissions, aidlcPartMatch, aidlcParts, aidlcAway, aidlcBoardColumn, aidlcOpenRequests, aidlcEvents, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWaitingForMe, aidlcWorkingNow, spaceMemberFaces } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
 import { connectAidlcRuns } from "./live-runs";
 import { errorWords, runWords, type Words } from "./localize";
@@ -39,6 +39,12 @@ export function useAidlcProjectPlace(id: string) {
 /** One board column's page of runs (PRD 12.4: the board of a project); paging keeps the cards shown meanwhile. */
 export function useAidlcBoardColumn(projectId: string, stages: readonly string[], page: number) {
   const { key, url } = aidlcBoardColumn(projectId, stages, page);
+  return useQuery({ queryKey: key, queryFn: () => api<Page<AidlcRequestRowDto>>(url), placeholderData: (prev) => prev });
+}
+
+/** The project's requests not finished yet, for "Working side by side" (Q53). */
+export function useAidlcOpenRequests(projectId: string) {
+  const { key, url } = aidlcOpenRequests(projectId);
   return useQuery({ queryKey: key, queryFn: () => api<Page<AidlcRequestRowDto>>(url), placeholderData: (prev) => prev });
 }
 

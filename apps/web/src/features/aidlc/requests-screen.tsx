@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { panelCount } from "./components/count";
 import { useMemo } from "react";
-import { plainLine, plainSteps } from "@starterkit/shared/aidlc/plain";
+import { plainSteps } from "@starterkit/shared/aidlc/plain";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import type { AidlcRequestPage, AidlcRequestRowDto } from "@starterkit/shared/contracts/aidlc";
 import { type Column, ColumnsMenu, DataTable, FilterChecks, FilterLayout, FilterSurface, Panel, RelativeTime, Segmented, Toolbar, Truncate } from "@starterkit/ui/ds";
@@ -17,7 +17,7 @@ import { withCounts } from "@/lib/shared/table-state";
 import { RequestWhere } from "./components/request-where";
 import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
-import { plainLineWords } from "./plain-words";
+import { whereWords } from "./plain-words";
 import { useNow } from "./store";
 import { NewRequest, useBar } from "./top-bar";
 import { StaleNotice } from "./components/stale-notice";
@@ -44,7 +44,7 @@ export function requestColumns(t: T, now: number): Column<AidlcRequestRowDto>[] 
     // Less text (PRD 0.57): the stepper with its step word, who it waits on as avatars and a clock; the plain sentence,
     // pause cause included, is the tooltip and the screen reader text.
     { key: "where", header: t("reqs.col.where"), mobile: "meta", className: "min-w-72", cell: (r) => {
-      const sentence = plainLineWords(t, plainLine(r.run as unknown as RunState), r.waitingFor, r.decidedBy);
+      const sentence = whereWords(t, r);
       return (
         <Tooltip>
           <TooltipTrigger asChild>

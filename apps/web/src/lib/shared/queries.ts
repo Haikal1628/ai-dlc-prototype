@@ -318,6 +318,11 @@ export const aidlcBoardColumn = (projectId: string, stages: readonly string[], p
   key: [...AIDLC_KEY, "board", projectId, stages.join(","), page] as const,
   url: `/api/aidlc/requests?${new URLSearchParams([["page", String(page)], ["pageSize", "15"], ["sort", "-updatedAt"], ["tab", "all"], ["projectId", projectId], ...stages.map((s) => ["stage", s])])}`,
 });
+/** The project's "Working side by side" card (Q53): its requests not finished yet, oldest first, one page. */
+export const aidlcOpenRequests = (projectId: string) => ({
+  key: [...AIDLC_KEY, "open", projectId] as const,
+  url: `/api/aidlc/requests?${new URLSearchParams([["pageSize", "100"], ["sort", "number"], ["tab", "all"], ["projectId", projectId], ...["running", "waiting", "parked"].map((s) => ["status", s])])}`,
+});
 /** See the work's Working now strip (PRD 12.11): every running request the caller may see, newest first, one page. */
 export const aidlcWorkingNow = () => ({
   key: [...AIDLC_KEY, "workingNow"] as const,

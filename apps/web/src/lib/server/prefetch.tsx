@@ -22,7 +22,7 @@ import {
   mappingsList, mappingExecutions, adminBindings, reportSends, reportDestinations, reportTemplates, reportFiles, reportConfigurations, reportDatasets, reportFile, reportTemplate, reportVersion,
   NOTIFICATION_SUMMARY, NOTIFICATION_PREFERENCES,
   APPROVAL_TRIGGERS, approvalRequest, APPROVALS, WORKFLOW_OPTIONS, WORKFLOWS, workflowDetail,
-  aidlcAdminAgents, aidlcAdminDecision, aidlcAdminPerson, aidlcAdminDecisions, aidlcAdminPolicy, ADMIN_KILL_HISTORY, aidlcAdminResults, aidlcAdminSpending, ADMIN_DECISIONS, ADMIN_PEOPLE, ADMIN_SPEND_REQUESTS, decisionWeeks, AIDLC_DECISIONS, AIDLC_PROJECT_REQUESTS, AIDLC_REQUESTS, aidlcBoardColumn, aidlcEvents, aidlcHome, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWaitingForMe, spaceMemberFaces,
+  aidlcAdminAgents, aidlcAdminDecision, aidlcAdminPerson, aidlcAdminDecisions, aidlcAdminPolicy, ADMIN_KILL_HISTORY, aidlcAdminResults, aidlcAdminSpending, ADMIN_DECISIONS, ADMIN_PEOPLE, ADMIN_SPEND_REQUESTS, decisionWeeks, AIDLC_DECISIONS, AIDLC_PROJECT_REQUESTS, AIDLC_REQUESTS, aidlcBoardColumn, aidlcEvents, aidlcOpenRequests, aidlcParts, aidlcHome, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWaitingForMe, spaceMemberFaces,
   ACTIVITY, AUTH_LOG, activityEntry, CONNECTOR_CALLS, CONNECTOR_OPTIONS, connectorDetail, CONNECTORS, dashboardRead, ME_KEY, MY_DEVICES, MY_SESSIONS, PERMISSIONS_TABLE, projectDetail, PROJECTS, roleKey, roleOptions, roleUrl, ROLES,
   SPACE_MEMBERS, spaceDetail, spaceOptions, SUPERADMINS, type TableDef, userDetail as userDetailQuery, userDevices as userDevicesQuery, USERS,
   userSessions as userSessionsTable, userSpaces as userSpacesQuery,
@@ -188,7 +188,7 @@ export async function aidlcProjectReads(id: string, sp: URLSearchParams, columns
   const runs = !tab || tab === "runs"
     ? sp.get("view") === "board"
       ? columns.map((c) => ({ key: aidlcBoardColumn(id, c).key, path: aidlcBoardColumn(id, c).url }))
-      : [table(AIDLC_PROJECT_REQUESTS(id), sp, AidlcRequestListQuery)]
+      : [table(AIDLC_PROJECT_REQUESTS(id), sp, AidlcRequestListQuery), ...[aidlcParts(space), aidlcOpenRequests(id)].map((x) => ({ key: x.key, path: x.url }))]
     : [];
   const now = aidlcHome(id);
   return { reads: [place, reads.aidlcProject(space), { key: faces.key, path: faces.url }, { key: now.key, path: now.url }, ...runs], space };

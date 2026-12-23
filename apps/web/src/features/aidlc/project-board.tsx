@@ -2,8 +2,6 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { plainLine } from "@starterkit/shared/aidlc/plain";
-import type { RunState } from "@starterkit/shared/aidlc/run";
 import { InteractiveCard, Panel, Toolbar } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
@@ -13,7 +11,7 @@ import { RefreshIcon, LogIcon } from "@starterkit/ui/ui/icons";
 import { RequestWhere } from "./components/request-where";
 import { useNow } from "./store";
 import { useT } from "./i18n/lang";
-import { plainLineWords } from "./plain-words";
+import { whereWords } from "./plain-words";
 import { BOARD, type BoardColumn } from "./project-page";
 import { runHref } from "./project-runs";
 import { useAidlcBoardColumn } from "./use-aidlc";
@@ -66,7 +64,7 @@ function BoardLane({ projectId, column }: { projectId: string; column: BoardColu
                 <Link href={runHref(r.id)}>
                   <span className="line-clamp-3 text-body-sm font-medium text-fg">{r.title}</span>
                   {/* Less text (PRD 0.57): who it waits on and a clock; the column names the step, the sentence is read aloud. */}
-                  <RequestWhere sentence={plainLineWords(t, plainLine(r.run as unknown as RunState), r.waitingFor, r.decidedBy)} names={r.waitingFor?.names ?? []} updatedAt={Date.parse(r.updatedAt)} now={now} />
+                  <RequestWhere sentence={whereWords(t, r)} names={r.waitingFor?.names ?? []} updatedAt={Date.parse(r.updatedAt)} now={now} />
                 </Link>
               </InteractiveCard>
             </li>
