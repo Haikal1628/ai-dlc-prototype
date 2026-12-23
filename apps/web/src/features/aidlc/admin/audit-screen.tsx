@@ -7,20 +7,20 @@ import { AUDIT_GATES, type AuditGate, DECISION_DAYS, DECISION_OUTCOMES, type Dec
 import { CSV_MAX_ROWS } from "@starterkit/shared/audit";
 import type { AdminDecisionDto, AdminDecisionsDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { BarChart, ChartLegend, legendItems } from "@starterkit/ui/charts";
-import { Avatar, type Column, ColumnsMenu, DataTable, EmptyState, FilterChecks, FilterLayout, FilterSurface, InfoTip, Panel, Segmented, StatTile, StatTiles, Toolbar, Truncate } from "@starterkit/ui/ds";
+import { Avatar, type Column, ColumnsMenu, DataTable, EmptyState, ErrorState, FilterChecks, FilterLayout, FilterSurface, InfoTip, Panel, Segmented, StatTile, StatTiles, Toolbar, Truncate } from "@starterkit/ui/ds";
 import { formatNumber } from "@starterkit/ui/lib/format";
 import { useDelayedFlag } from "@starterkit/ui/motion";
-import { Button } from "@starterkit/ui/ui/button";
 import { Icon, type IconData } from "@starterkit/ui/ui/icon";
-import { ArrowRightIcon, ColumnChartIcon, CommentIcon, LogIcon, RankedListIcon, RefreshIcon, SuccessIcon, SuggestedIcon, TimeIcon } from "@starterkit/ui/ui/icons";
+import { ArrowRightIcon, ColumnChartIcon, CommentIcon, LogIcon, RankedListIcon, SuccessIcon, SuggestedIcon, TimeIcon } from "@starterkit/ui/ui/icons";
 import { LoadingShape, type Section } from "@/components/route-skeleton";
 import { SavedViewsMenu } from "@/components/saved-views-menu";
 import { AuditTabs } from "@/components/shell/audit-tabs";
 import { PageHeader } from "@/components/shell/page-header";
-import { errorText } from "@/lib/client/api";
 import { useTableQuery } from "@/lib/client/use-table-query";
 import { ADMIN_DECISIONS, type AdminDecisionFilters, decisionWeeks } from "@/lib/shared/queries";
 import { panelCount } from "../components/count";
+import { ClearFilters } from "../components/clear-filters";
+import { listError } from "../lists-model";
 import { agoText } from "../components/status-line";
 import { useNow } from "../store";
 import { StaleNotice } from "../components/stale-notice";
@@ -46,27 +46,27 @@ const runHref = (id: string) => `/aidlc/requests/${encodeURIComponent(id)}`;
 const DECISION_PARAM = "decision";
 
 /** "All decisions" (Q11): when, the request, the kind, what it did, who, their words and whether it followed the AI. */
-function decisionColumns(t: T, open: (r: AdminDecisionDto) => void, live: (r: AdminDecisionDto) => string | null): Column<AdminDecisionDto>[] {
+export function decisionColumns(t: T, open: (r: AdminDecisionDto) => void, live: (r: AdminDecisionDto) => string | null): Column<AdminDecisionDto>[] {
   return [
-    { key: "decidedAt", header: t("admin.audit.col.when"), sortable: true, mobile: "meta", cell: (r) => {
+    { key: "decidedAt", header: t("admin.audit.col.when"), sortable: true, mobile: "meta", className: "w-40", cell: (r) => {
       const ago = live(r);
       return ago
         ? <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-body-sm font-medium text-primary"><span aria-hidden="true" className="size-1.5 rounded-full bg-primary motion-safe:animate-pulse" />{ago}</span>
         : <span className="whitespace-nowrap text-body-sm text-fg">{t.dateTime(Date.parse(r.decidedAt))}</span>;
     } },
-    { key: "request", header: t("admin.audit.col.request"), mobile: "title", hideable: false, className: "min-w-48", cell: (r) => (
+    { key: "request", header: t("admin.audit.col.request"), mobile: "title", hideable: false, cell: (r) => (
       <span className="grid gap-0.5">
         <Truncate title={r.title}><span className="text-body text-fg"><span className="font-mono text-body-sm text-fg-3">#{r.number}</span> {r.title}</span></Truncate>
         <span className="text-caption text-fg-3">{r.projectName}</span>
       </span>
     ) },
-    { key: "gate", header: t("admin.audit.col.decision"), mobile: "meta", cell: (r) => (
+    { key: "gate", header: t("admin.audit.col.decision"), mobile: "meta", className: "w-40", cell: (r) => (
       <span className="inline-flex items-baseline gap-1.5 text-body-sm text-fg"><span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${SERIES_DOT[seriesOf(r.gate)]}`} />{gateName(t, r.gate)}</span>
     ) },
-    { key: "outcome", header: t("admin.audit.col.outcome"), mobile: "meta", cell: (r) => (r.outcome
+    { key: "outcome", header: t("admin.audit.col.outcome"), mobile: "meta", className: "w-32", cell: (r) => (r.outcome
       ? <span className={`whitespace-nowrap text-body-sm font-medium ${OUTCOME_INK[r.outcome]}`}>{t(`admin.audit.outcome.${r.outcome}`)}</span>
       : <span className="text-body-sm text-fg-3">{t("admin.dash")}</span>) },
-    { key: "who", header: t("admin.audit.col.who"), headerCell: <span className="inline-flex items-center gap-1">{t("admin.audit.col.who")}<RoleNow /></span>, mobile: "meta", cell: (r) => (
+    { key: "who", header: t("admin.audit.col.who"), headerCell: <span className="inline-flex items-center gap-1">{t("admin.audit.col.who")}<RoleNow /></span>, mobile: "meta", className: "w-48", cell: (r) => (
       <span className="flex items-center gap-2">
         <Avatar name={r.personName} seed={r.personId} size={28} />
         <span className="grid min-w-0">
@@ -75,11 +75,11 @@ function decisionColumns(t: T, open: (r: AdminDecisionDto) => void, live: (r: Ad
         </span>
       </span>
     ) },
-    { key: "reason", header: t("admin.audit.col.reason"), mobile: "hidden", className: "min-w-48", cell: (r) => <ReasonText t={t} r={r} /> },
-    { key: "suggestion", header: t("admin.audit.col.suggestion"), mobile: "hidden", cell: (r) => (
+    { key: "reason", header: t("admin.audit.col.reason"), mobile: "hidden", className: "w-72", cell: (r) => <ReasonText t={t} r={r} /> },
+    { key: "suggestion", header: t("admin.audit.col.suggestion"), mobile: "hidden", className: "w-32", cell: (r) => (
       <span className={`whitespace-nowrap text-body-sm ${r.suggestion === "none" ? "text-fg-3" : "text-fg"}`}>{t(`admin.audit.suggestion.${r.suggestion}`)}</span>
     ) },
-    { key: "view", header: t("admin.view"), headerCell: <span className="sr-only">{t("admin.view")}</span>, mobile: "hidden", hideable: false, align: "right", cell: (r) => (
+    { key: "view", header: t("admin.view"), headerCell: <span className="sr-only">{t("admin.view")}</span>, mobile: "hidden", hideable: false, align: "right", className: "w-24", cell: (r) => (
       <button type="button" data-slot="decision-view" onClick={() => open(r)} aria-label={t("admin.audit.openOne", { n: String(r.number) })}
         className="inline-flex cursor-pointer items-center gap-1 text-body-sm font-medium text-fg hover:underline">
         {t("admin.view")}<Icon icon={ArrowRightIcon} className="size-4" />
@@ -106,7 +106,7 @@ function TopDeciders({ d }: { d: AdminDecisionsDto }) {
   const t = useT();
   const max = Math.max(1, ...d.topDeciders.map((x) => x.count));
   return (
-    <Panel className="xl:col-span-5" icon={RankedListIcon} title={t("admin.audit.who")} actions={<span className="inline-flex items-center gap-1 text-body-sm text-fg-3">{t("admin.audit.lastDays", { n: String(DECISION_DAYS) })}<RoleNow /></span>}>
+    <Panel size="roomy" className="xl:col-span-5" title={t("admin.audit.who")} actions={<span className="inline-flex items-center gap-1 text-body-sm text-fg-3">{t("admin.audit.lastDays", { n: String(DECISION_DAYS) })}<RoleNow /></span>}>
       {d.topDeciders.length ? (
         <ol className="m-0 grid list-none gap-3 p-0">
           {d.topDeciders.map((x) => (
@@ -140,7 +140,7 @@ function PerWeek({ d, onWeeks }: { d: AdminDecisionsDto; onWeeks: (w: DecisionWe
   const series = weekSeries(t, d);
   const top = busiestWeek(d);
   return (
-    <Panel className="xl:col-span-7" icon={ColumnChartIcon} title={t("admin.audit.perWeek")}
+    <Panel size="roomy" className="xl:col-span-7" title={t("admin.audit.perWeek")}
       actions={<Segmented<DecisionWeeks> label={t("admin.audit.weeks.label")} value={d.weeks} onChange={onWeeks} options={DECISION_WEEKS.map((w) => ({ value: w, label: t(`admin.audit.weeks.${w}`) }))} />}>
       {top ? (
         <div className="grid gap-3">
@@ -181,18 +181,14 @@ export function AdminAuditScreen() {
   const now = useNow();
   const [opened] = useState(() => Date.now());
   const columns = decisionColumns(t, (r) => setParam(DECISION_PARAM, r.id), (r) => (opened && Date.parse(r.decidedAt) > opened ? agoText(t, Math.max(0, now - Date.parse(r.decidedAt))) : null));
-  const header = <PageHeader title={t("admin.audit.title")} actions={q.data && <ExportCsv path={ADMIN_DECISIONS.path} filterQuery={list.filterQuery} total={list.total ?? 0} file="run-decisions.csv"
+  const header = <PageHeader title={t("admin.audit.title")} description={t("admin.audit.lead")} actions={q.data && <ExportCsv path={ADMIN_DECISIONS.path} filterQuery={list.filterQuery} total={list.total ?? 0} file="run-decisions.csv"
     words={{ none: t("admin.audit.exportNone"), failed: t("admin.audit.exportFailed"), note: (n) => t("admin.audit.exportNote", { n }) }} />} />;
   if (q.error && !q.data) {
     return (
-      <div className="grid gap-section">
+      // U14: the centred error with the list's words and Try again.
+      <div className="grid gap-6">
         {header}
-        <Panel>
-          <div className="grid justify-items-start gap-3">
-            <p role="alert" className="m-0 text-body text-fg">{t("admin.loadFailed")}</p>
-            <Button variant="secondary" onClick={() => void q.refetch()}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>
-          </div>
-        </Panel>
+        <Panel size="roomy"><ErrorState {...listError(t, q.error, t("admin.loadFailed"), () => void q.refetch())} /></Panel>
       </div>
     );
   }
@@ -204,13 +200,11 @@ export function AdminAuditScreen() {
   const people = d.people.map((p) => ({ value: p.id, label: p.name }));
   const word = <V extends string>(all: readonly V[], name: (v: V) => string) => (v: string) => ((all as readonly string[]).includes(v) ? name(v as V) : v);
   return (
-    <div className="grid gap-section" aria-busy={busy || undefined}>
+    // U5: the lead line is the page head's description; 24 px between parts.
+    <div className="grid gap-6" aria-busy={busy || undefined}>
       {header}
       {q.error && <StaleNotice q={q} />}
-      <div className="grid gap-4">
-        <p className="m-0 text-body text-fg-2">{t("admin.audit.lead")}</p>
-        <AuditTabs current="decisions" words={{ label: t("admin.audit.tabs"), decisions: t("admin.audit.tab.decisions"), activity: t("admin.audit.tab.activity") }} />
-      </div>
+      <AuditTabs current="decisions" words={{ label: t("admin.audit.tabs"), decisions: t("admin.audit.tab.decisions"), activity: t("admin.audit.tab.activity") }} />
       <StatTiles className="lg:grid-cols-4 lg:grid-flow-row">
         {auditCards(t, d).map((c) => (
           <div key={c.key} data-slot={`audit-${c.key}`} className="grid">
@@ -241,15 +235,15 @@ export function AdminAuditScreen() {
             </>
           )}>
           {({ summary }) => (
-            <Panel flush icon={LogIcon} title={t("admin.audit.all")} count={panelCount(list.total, list.totalCapped)}
+            <Panel flush size="roomy" title={t("admin.audit.all")} count={panelCount(list.total, list.totalCapped)}
               toolbar={<Toolbar end={<><SavedViewsMenu /><ColumnsMenu columns={columns} hidden={list.hidden} onChange={list.setHidden} /></>}>{null}</Toolbar>}
               footnote={t("admin.audit.exportNote", { n: formatNumber(CSV_MAX_ROWS) })}>
               {summary}
               <DataTable label={t("admin.audit.all")} columns={columns} hidden={list.hidden} rows={list.rows} rowKey={(r) => r.id} loading={list.loading} highlightNew
                 isSelected={(r) => r.id === openId} sort={list.sort} onSortChange={list.onSortChange} paging={list.paging}
-                error={list.loadError ? { title: t("admin.loadFailed"), cause: errorText(list.loadError), onRetry: () => void list.query.refetch() } : null}
+                error={list.loadError ? listError(t, list.loadError, t("admin.loadFailed"), () => void list.query.refetch()) : null}
                 empty={filtered
-                  ? { icon: LogIcon, title: t("admin.audit.noMatch"), description: t("admin.audit.noMatchText") }
+                  ? { icon: LogIcon, title: t("admin.audit.noMatch"), description: t("ui.list.noMatchText"), action: <ClearFilters onClear={() => list.set(DEFAULTS)} /> }
                   : { icon: LogIcon, title: t("admin.audit.none"), description: t("admin.audit.noneText") }} />
             </Panel>
           )}
