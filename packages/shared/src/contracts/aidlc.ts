@@ -35,6 +35,8 @@ export const AidlcProjectDto = z.object({
   defaults: z.object({ policyVersion: z.string(), highRiskPaths: z.array(z.string()), lightMaxFiles: z.int(), lightMaxLines: z.int() }),
   /** The agents the project's new runs call (`PROJECT_AGENTS`, in that order); none turned on: []. */
   agentRoles: z.array(z.enum(PROJECT_AGENTS)),
+  /** Of those, the ones an Admin turned off in every project (the org's ground rules, Q35): a new run calls them only once they are on again. */
+  orgAgentsOff: z.array(z.enum(PROJECT_AGENTS)),
   createdAt: z.string(),
 });
 export type AidlcProjectDto = z.infer<typeof AidlcProjectDto>;

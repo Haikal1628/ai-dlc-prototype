@@ -7,6 +7,7 @@ import type { AidlcProjectDto } from "@starterkit/shared/contracts/aidlc";
 import { DEFAULT_SLA_HOURS } from "@starterkit/shared/aidlc/settings";
 import { ErrorSummary, FormFooter, InfoTip, Panel, useForm } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
+import { Switch } from "@starterkit/ui/ui/switch";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { SpinnerIcon } from "@starterkit/ui/ui/icons";
 import { Input } from "@starterkit/ui/ui/input";
@@ -16,7 +17,8 @@ import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
 import { api, errorText } from "@/lib/client/api";
 import { useLeaveGuard } from "@/lib/client/use-leave-guard";
 import { useT } from "./i18n/lang";
-import { settingsBody, settingsSchema, settingsValues, type SettingsValues } from "./project-settings";
+import type { ProjectAgent } from "@starterkit/shared/aidlc/settings";
+import { agentRolesWith, agentSwitches, settingsBody, settingsSchema, settingsValues, type SettingsValues } from "./project-settings";
 import { AIDLC_KEY } from "./use-aidlc";
 
 /**
@@ -80,6 +82,7 @@ export function ProjectSettings({ space, project }: { space: string; project: Ai
           </div>
         </Panel>
       </fieldset>
+      <AiTeam space={space} project={project} />
       {error && <p role="alert" className="text-body-sm text-down-ink">{error}</p>}
       <FormFooter
         primary={<Button type="submit" pending={busy}>{busy && <Icon icon={SpinnerIcon} className="motion-safe:animate-spin" />}{t("settings.save")}</Button>}
@@ -91,6 +94,53 @@ export function ProjectSettings({ space, project }: { space: string; project: Ai
           impact={[t("settings.leaveImpact")]} actionLabel={t("settings.leaveAction")} onConfirm={async () => guard.leave()} />
       )}
     </form>
+  );
+}
+
+/**
+ * The agents this project adds to its new requests (owner, 22 Dec 2026): saved at once, like the org's switches on the
+ * AI helpers page, so they sit outside the form's Save. An agent an Admin turned off in every project shows the
+ * project's choice, cannot be pressed, and says why under its name.
+ */
+function AiTeam({ space, project }: { space: string; project: AidlcProjectDto }) {
+  const t = useT();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState<ProjectAgent | null>(null);
+  async function turn(agent: ProjectAgent, on: boolean) {
+    // The pressed switch keeps its focus while the change runs (only the others are disabled); a second press waits.
+    if (busy) return;
+    setBusy(agent);
+    const name = t.actor(agent);
+    try {
+      await api<AidlcProjectDto>(`/api/spaces/${encodeURIComponent(space)}/aidlc/project`, { method: "PATCH", body: JSON.stringify({ agentRoles: agentRolesWith(project, agent, on) }) });
+      toast.success(t(on ? "settings.agentOn" : "settings.agentOff", { name }));
+    } catch (e) {
+      toast.error(`${t("settings.agentFailed", { name })} ${errorText(e)}`);
+    } finally {
+      await qc.invalidateQueries({ queryKey: AIDLC_KEY });
+      setBusy(null);
+    }
+  }
+  return (
+    <Panel title={t("settings.agents")} description={t("settings.agentsText")}>
+      <ul className="m-0 grid list-none gap-4 p-0">
+        {agentSwitches(project).map(({ agent, on, orgOff }) => {
+          const name = t.actor(agent), noteId = `aidlc-agent-${agent}-org`;
+          return (
+            <li key={agent} data-agent={agent} className="flex items-start justify-between gap-6">
+              <div className="grid min-w-0 gap-0.5">
+                <span className="text-body-sm font-medium text-fg">{name}</span>
+                <span className="text-body-sm text-fg-2">{t(`admin.agents.does.${agent}`)}</span>
+                {orgOff && <span id={noteId} className="text-body-sm text-fg-2">{t("settings.agentOrgOff", { name })}</span>}
+              </div>
+              <Switch checked={on} label={t("settings.agentSwitch", { name })} describedBy={orgOff ? noteId : undefined}
+                disabled={orgOff || (busy !== null && busy !== agent)} className={busy === agent ? "motion-safe:animate-pulse" : undefined}
+                onChange={(next) => void turn(agent, next)} />
+            </li>
+          );
+        })}
+      </ul>
+    </Panel>
   );
 }
 

@@ -1,5 +1,5 @@
 import type { AidlcProjectDto, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
-import { DEFAULT_SLA_HOURS, PATHS_MAX, PATH_MAX_LENGTH, SLA_RANGE } from "@starterkit/shared/aidlc/settings";
+import { DEFAULT_SLA_HOURS, PATHS_MAX, PATH_MAX_LENGTH, PROJECT_AGENTS, type ProjectAgent, SLA_RANGE } from "@starterkit/shared/aidlc/settings";
 import type { Rule, Schema } from "@starterkit/ui/lib/validate";
 import type { T } from "./i18n";
 
@@ -52,4 +52,17 @@ export function settingsSchema(t: T): Schema<SettingsValues> {
     maxFiles: atLeastOne,
     maxLines: atLeastOne,
   };
+}
+
+/**
+ * The AI team (owner, 22 Dec 2026): one switch per agent the project may add, saved at once like the org's switches. It
+ * shows the project's own choice; one an Admin turned off in every project is marked (`orgOff`) and cannot be pressed
+ * until it is on again, since a new run would not call it either way.
+ */
+export function agentSwitches(p: AidlcProjectDto): { agent: ProjectAgent; on: boolean; orgOff: boolean }[] {
+  return PROJECT_AGENTS.map((agent) => ({ agent, on: p.agentRoles.includes(agent), orgOff: p.orgAgentsOff.includes(agent) }));
+}
+/** The choice a press saves: the whole list, in `PROJECT_AGENTS` order. */
+export function agentRolesWith(p: AidlcProjectDto, agent: ProjectAgent, on: boolean): ProjectAgent[] {
+  return PROJECT_AGENTS.filter((a) => (a === agent ? on : p.agentRoles.includes(a)));
 }

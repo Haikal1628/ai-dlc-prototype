@@ -60,6 +60,7 @@ async function dto(tx: InTx, x: Project): Promise<AidlcProjectDto> {
     notLive: projectGap((await people(tx, x.spaceId)).project),
     settings: { highRiskPaths: x.highRiskPaths, lightMaxFiles: x.lightMaxFiles, lightMaxLines: x.lightMaxLines }, defaults: { ...SETTINGS_DEFAULTS, highRiskPaths: [...areasFor(null, org, [])], ...(org ? { policyVersion: orgVersionName(org.version), lightMaxFiles: org.lightMaxFiles, lightMaxLines: org.lightMaxLines } : {}) },
     agentRoles: projectAgents(conditionalAgents(x)),
+    orgAgentsOff: projectAgents(org?.agentsOff ?? []),
     createdAt: iso(x.createdAt),
   };
 }
