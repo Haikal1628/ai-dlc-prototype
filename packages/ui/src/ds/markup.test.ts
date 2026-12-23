@@ -234,7 +234,7 @@ describe("Table geometry (audit 2 A2, A4)", () => {
   });
   it("from 768 px the first and last cell of every row sit 16 px from the card edge", async () => {
     const { TABLE_INSET } = await import("../ui/table");
-    expect(TABLE_INSET.split(" ")).toEqual(["md:[&>*>tr>*:first-child:not([colspan])]:pl-4", "md:[&>*>tr>*:last-child:not([colspan])]:pr-4"]);
+    expect(TABLE_INSET.split(" ")).toEqual(["md:[&>*>tr>*:first-child:not([colspan])]:pl-card", "md:[&>*>tr>*:last-child:not([colspan])]:pr-card"]);
   });
   it("an expanded row's panel: one cell across the columns, 12 under the row, 16 at the sides and bottom; its row drops its line", async () => {
     const { TableExpandRow, TableRow } = await import("../ui/table");
