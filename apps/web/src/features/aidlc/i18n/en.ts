@@ -442,6 +442,7 @@ export const en = {
   "title.previewReady": "Test server ready",
   "title.previewUnhealthy": "Test server is not healthy",
   "title.previewNotStopped": "Test server of this run did not stop",
+  "title.previewNotStarted": "Test server not started",
   "title.notApplied": "{applied} approval not applied",
   "title.stepStarted": "Step started",
   "title.appliedToBranch": "Applied to the run branch",

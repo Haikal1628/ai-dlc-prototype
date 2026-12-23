@@ -10,7 +10,7 @@ import {
   POLICY, answerQuestion, askQuestion, costOverCap, effectApplied, effectRefused, isDeployEffect, isEnded, decideG3, decideRollback, deployReadiness, stagingChecked,
   productionChecked, deployCommandFailed, rollbackFailed, type DeployEffect, humanReview, decisionProblem, withBaseline, withEvidence, withModels, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
   kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, areaMissing, areaRefused, areaResolved, sharedTouched, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
-  clashWarning, planAlsoChanges, type Area, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, planChecked, previewChecked, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
+  clashWarning, planAlsoChanges, type Area, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, planChecked, previewChecked, previewDeferred, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, BuilderOut, PlannerOut, QaOut, SecurityFinding, PlanCheckOut, SecurityOut, WorkOut } from "./agents";
 import { redactActivity } from "./activity";
@@ -604,8 +604,13 @@ export class Engine {
   private async startPreview(s: State) {
     const sha = s.run.reviewSha;
     if (!sha) return;
-    const read = await readPreview(this.o.dir, sha);
-    if (!read) return;
+    // Main's settings only, the owner's (command, health, timeout and the sign-in name in one read): a request's change to
+    // them takes effect once it is merged. Not a sandbox: main's command still runs the code of the commit QA judged.
+    const read = await readPreview(this.o.dir, "main");
+    if (!read) {
+      if (await readPreview(this.o.dir, sha)) s.run = previewDeferred(s.run, this.o.now());
+      return;
+    }
     if (!read.ok) { s.run = previewChecked(s.run, null, false, read.problem, this.o.now()); return; }
     await this.stopPreview(s);
     const id = s.run.id, home = previewDir(this.deployHome), dir = path.join(home, `run-${id}`);
@@ -637,9 +642,7 @@ export class Engine {
     else await stopRunPreview(this.o.dir, this.deployHome, id);
     const taken = !running && out.failed?.startsWith("Something already answers") === true;
     const why = healthy ? null : taken ? "Another program took its port just as it started." : out.failed ?? (out.health.ok ? "Its command ended: a test server must keep running, so the engine can stop it after the decision." : null);
-    // The sign-in name people are told comes from main's settings, never the run's branch: an agent's change can't alter it.
-    const onMain = await readPreview(this.o.dir, "main");
-    s.run = previewChecked(s.run, url, healthy, why, this.o.now(), onMain?.ok ? onMain.preview.account : undefined);
+    s.run = previewChecked(s.run, url, healthy, why, this.o.now(), read.preview.account);
   }
   /** Stops the run's test server by its own PID, drops its folder and its record; one that will not stop stays recorded. */
   private async stopPreview(s: State) {

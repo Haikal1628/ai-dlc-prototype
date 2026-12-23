@@ -94,6 +94,37 @@ describe("a test server per run before the final approval", () => {
     expect([ready?.preview?.account, run.preview?.account]).toEqual(["demo@shop.test", "demo@shop.test"]);
   });
 
+  test("the command is main's: a Builder that rewrites it on its branch still gets main's server (not a sandbox: it runs the branch's code)", async () => {
+    const p = await project("pv-command", SERVER);
+    await p.submit(1);
+    const settings = JSON.parse(readFileSync(path.join(p.dir, ".aidlc/project.json"), "utf8")) as { deploy: { preview: Record<string, unknown> } };
+    settings.deploy.preview.command = ["bun", "-e", "process.exit(3)"];
+    const e = p.engine({ builds: [{ ".aidlc/project.json": `${JSON.stringify(settings, null, 2)}\n` }] });
+    expect((await e.advance(1)).stage).toBe("g1");
+    await e.decideG1(1, { person: "Rina", role: "Owner" }, "approve", "");
+    const run = await e.advance(1);
+    expect(run.stage).toBe("verified");
+    expect((await git(p.dir, "show", `${run.reviewSha!}:.aidlc/project.json`)).out).toContain("process.exit(3)");
+    expect(run.preview?.healthy).toBe(true);
+    expect(await answer(run.preview!.url)).toBe("run 1");
+  });
+
+  test("main has no test server settings: none starts, even when the request adds them; the log says they apply after the merge", async () => {
+    const p = await project("pv-added", undefined);
+    await p.submit(1);
+    const settings = JSON.parse(readFileSync(path.join(p.dir, ".aidlc/project.json"), "utf8")) as Record<string, unknown>;
+    settings.deploy = { preview: SERVER, healthTimeoutSec: 20 };
+    const e = p.engine({ builds: [{ ".aidlc/project.json": `${JSON.stringify(settings, null, 2)}\n` }] });
+    expect((await e.advance(1)).stage).toBe("g1");
+    await e.decideG1(1, { person: "Rina", role: "Owner" }, "approve", "");
+    const run = await e.advance(1);
+    expect(run.stage).toBe("verified");
+    expect(run.preview ?? null).toBeNull();
+    expect(readPreviewSlot(p.home, 1)).toBeNull();
+    expect(run.log.find((x) => x.title === "Test server not started")?.text).toBe(
+      "This request adds test server settings. They take effect once it is merged, so this run has no test server; the final approval does not wait for one.");
+  });
+
   test("sent back to fix: the server stops; once QA passes again a new one serves the new commit", async () => {
     const p = await project("pv-rework", SERVER);
     await p.submit(1);

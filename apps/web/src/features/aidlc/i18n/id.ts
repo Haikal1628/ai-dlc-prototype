@@ -1129,6 +1129,7 @@ export const id: Record<keyof typeof en, string> = {
   "title.previewReady": "Server uji request ini siap",
   "title.previewUnhealthy": "Server uji request ini tidak sehat",
   "title.previewNotStopped": "Server uji request ini tidak berhenti",
+  "title.previewNotStarted": "Server uji tidak dijalankan",
   "title.notApplied": "Persetujuan {applied} tidak diterapkan",
   "title.stepStarted": "Langkah dimulai",
   "title.appliedToBranch": "Diterapkan ke branch run",
