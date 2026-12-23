@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useIsFetching, useQueryClient } from "@tanstack/react-query";
+import { notifyManager, useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { DateRangeControl, RefreshControl } from "@starterkit/ui/ds";
 import { moveTimeRange } from "@starterkit/ui/lib/time-range";
 import { Button } from "@starterkit/ui/ui/button";
@@ -19,7 +19,8 @@ export function TimeControls({ placement = "header" }: { placement?: "header" | 
   // a page reads one module or several: every query whose key starts with one of them
   const ofScope = (q: { queryKey: readonly unknown[] }) => !!scope?.includes(q.queryKey[0] as string);
   // The shell can hydrate before the page's queries subscribe. An early refresh must not silently do nothing.
-  const active = useSyncExternalStore(useCallback(notify => client.getQueryCache().subscribe(notify), [client]),
+  // The cache reports a query added while its component renders: batched, the note arrives after that render.
+  const active = useSyncExternalStore(useCallback(notify => client.getQueryCache().subscribe(notifyManager.batchCalls(notify)), [client]),
     () => client.getQueryCache().findAll({ predicate: ofScope, type: "active" }).length > 0, () => false);
   const fetching = useIsFetching({ predicate: ofScope }) > 0;
   const [hidden, setHidden] = useState(false), [offline, setOffline] = useState(false);
