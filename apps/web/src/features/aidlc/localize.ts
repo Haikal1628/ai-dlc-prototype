@@ -87,14 +87,15 @@ function whatWords(t: T, cause: FailureCode["cause"]): string {
   if (cause === "questionTimeout") return t("what.questionTimeout", { actor: t.actor("Builder") });
   return t(`what.${cause}`);
 }
-function attemptsWords(t: T, a: AttemptsCode): string {
+function attemptsWords(t: T, a: AttemptsCode, by: FailureCode["by"]): string {
   const left = (used: number, max: number) => (used >= max ? t("attempts.noneLeft") : t("attempts.left", { n: max - used }));
   switch (a.kind) {
     case "ci": return t("attempts.ci", { used: a.used, max: a.max, left: left(a.used, a.max), total: a.total });
     case "qa": return t("attempts.qa", { reworks: a.reworks, rework: a.rework, replans: a.replans, replan: a.replan });
     case "reworkRequest": return t("attempts.reworkRequest", { reworks: a.reworks, rework: a.rework });
     case "gate": case "budget": case "changed": case "mergeConflict": case "stepCost": return t(`attempts.${a.kind}`);
-    case "systemStop": case "timeout": case "deploy": return t(`attempts.${a.kind}`, { actor: t.actor("Admin") });
+    case "systemStop": return t("attempts.systemStop", { actor: t.actor(by) });
+    case "timeout": case "deploy": return t(`attempts.${a.kind}`, { actor: t.actor("Admin") });
     case "closeOnly": return t("attempts.closeOnly");
     case "default": return t("attempts.default", { reworks: a.reworks, rework: a.rework, left: left(a.reworks, a.rework), ci: a.ci, ciMax: a.ciMax });
   }
@@ -111,7 +112,7 @@ export function failureWords(t: T, c: FailureCode, recorded: FailureCard): { car
   const impact = { notMerged: "failure.impactText", notReleased: "failure.impactNotReleased", rollbackUnfinished: "failure.impactRollbackUnfinished" } as const;
   return {
     card: {
-      what: whatWords(t, c.cause), cause: recorded.cause, causedBy: c.causedBy, impact: t(impact[impactCode(c.cause)]), attempts: attemptsWords(t, c.attempts),
+      what: whatWords(t, c.cause), cause: recorded.cause, causedBy: c.causedBy, impact: t(impact[impactCode(c.cause)]), attempts: attemptsWords(t, c.attempts, c.by),
       next: c.escalated ? t("next.textEscalated", { who, admin: t.actor("Admin"), options }) : t("next.text", { who, options }),
     },
     original: recorded,

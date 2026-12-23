@@ -315,9 +315,9 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     return skip("The run has ended.");
   }
   // A run that could still move never sits silently (design ruling on WB 5, principle 11): it parks for the Product Owner and the Admin.
-  const stop = async (cause: SystemStop, why: string): Promise<Advanced> => {
+  const stop = async (cause: SystemStop, why: string, projectOnly = false): Promise<Advanced> => {
     const rec = await store.load(run.number);
-    const parked = rec && systemStop(rec.run, cause, why, now());
+    const parked = rec && systemStop(rec.run, cause, why, now(), projectOnly);
     if (rec && parked !== rec.run) {
       const out = recordWith(rec, parked!);
       await store.save(out.record, out.events, rec.seq);
@@ -331,9 +331,10 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const underWay = isDeployEffect(applying) && !(applying.kind === "staging" && !applying.ready);
   // A run not started yet is not parked: it waits, and starts once both switches are off (`wakeWaiting`).
   const notStarted = applying?.kind === "start";
-  if (project.killedAt && !underWay) return notStarted ? skip(WAITS_FOR_AI) : stop("killSwitch", project.killReason || "The project's kill switch is on.");
-  // The organisation's kill switch (Q4) stops every project the same way, with the Admin's reason.
+  // The organisation's kill switch (Q4) stops every project the same way, with the Admin's reason. A run stopped by its
+  // project alone may be resumed by its Product Owner; with the organisation's switch on too, only by the Admin.
   const all = underWay ? null : await on.transaction((tx) => orgKilled(tx));
+  if (project.killedAt && !underWay) return notStarted ? skip(WAITS_FOR_AI) : stop("killSwitch", project.killReason || "The project's kill switch is on.", !all);
   if (all) return notStarted ? skip(WAITS_FOR_AI) : stop("killSwitch", all.reason || "AI is stopped in every project.");
   const isLive = project.live || run.source === "live", liveOn = deps.live ?? aidlcLive();
   // Only an agent step needs the live switch (design ruling A after real runs 1 and 2): the effect of a person's decision
@@ -350,10 +351,10 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
 
   const home = engineHome(project.id, run.number);
   // The rules the run was created under (Q12: the organisation's version, else the built-in ones) with the project's own
-  // settings (PRD 12.4), and its careful areas: the project's, else the organisation's with the repository's added.
+  // settings (PRD 12.4), and its careful areas: the organisation's with the repository's and the project's added.
   const ruledBy = (run.record as { run?: { policyVersion?: string } }).run?.policyVersion;
   const org = (await on.transaction((tx) => orgPoliciesOf(tx, [ruledBy])))(ruledBy);
-  const areas = areasFor(project.highRiskPaths, org, project.highRiskPaths ? [] : (await readProject(repo.path)).highRiskPaths);
+  const areas = areasFor(project.highRiskPaths, org, (await readProject(repo.path)).highRiskPaths);
   const engine = new Engine({
     // Each run in its own working folder (PRD 1.08, pesanan B3): runs of different parts step at the same time.
     dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? noAgents)(),
