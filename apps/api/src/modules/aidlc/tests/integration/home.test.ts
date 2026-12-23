@@ -6,7 +6,7 @@ import { buildReady, ciResult, intakeDone, qaResult, triaged, withReviewSha, eff
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
-import { spaceMembers } from "../../../spaces";
+import { spaceMembers, spaces } from "../../../spaces";
 import { users } from "../../../users";
 import { aidlcOrg, aidlcParts, aidlcProjects, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
@@ -64,6 +64,12 @@ describe("GET /v1/aidlc/home", () => {
     expect(s.runs.spentUsd).toBeNull();
     expect(s.tiles).not.toHaveProperty("budget");
     expect(JSON.stringify(s)).not.toContain("Other app");
+  });
+
+  it("each project says whether its space is archived (a field only: Home still lists it)", async () => {
+    await db.update(spaces).set({ status: "archived" }).where(eq(spaces.id, f.otherSpaceId));
+    const got = await json(await home(f.superadmin));
+    expect(Object.fromEntries(got.projects.map((x: { name: string; archived: boolean }) => [x.name, x.archived]))).toEqual({ "Tasks app": false, "Other app": true });
   });
 
   it("each project names its members (the first five by name, display names only) and whether it is below the minimum team", async () => {

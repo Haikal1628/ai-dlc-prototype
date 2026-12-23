@@ -35,6 +35,8 @@ export const AidlcProjectDto = z.object({
   defaults: z.object({ policyVersion: z.string(), highRiskPaths: z.array(z.string()), lightMaxFiles: z.int(), lightMaxLines: z.int() }),
   /** The agents the project's new runs call (`PROJECT_AGENTS`, in that order); none turned on: []. */
   agentRoles: z.array(z.enum(PROJECT_AGENTS)),
+  /** Of those, the ones an Admin turned off in every project (the org's ground rules, Q35): a new run calls them only once they are on again. */
+  orgAgentsOff: z.array(z.enum(PROJECT_AGENTS)),
   createdAt: z.string(),
 });
 export type AidlcProjectDto = z.infer<typeof AidlcProjectDto>;
@@ -239,6 +241,8 @@ export const AidlcHomeDto = z.object({
     /** The top bar (PRD 12.4): real agents or practice data, who turned the kill switch on, when and why (null while off; the reason feeds the thin stop line, PRD 0.84). */
     live: z.boolean(), kill: z.object({ at: z.string(), byName: z.string().nullable(), reason: z.string() }).nullable(),
     idle: z.boolean(),
+    /** Its space is archived (read from the space; Home still lists the project, the client decides what to show). */
+    archived: z.boolean(),
     lastFinished: z.object({ number: z.int(), title: z.string(), stage: z.string(), at: z.number() }).nullable(),
     /** The Projects list (PRD 0.37): the members' display names (the first five by name) and how many there are. */
     members: z.object({ names: z.array(z.string()), total: z.int() }),

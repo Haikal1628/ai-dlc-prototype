@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { AidlcProjectDto } from "@starterkit/shared/contracts/aidlc";
 import { validateAll } from "@starterkit/ui/lib/validate";
 import { getT } from "./i18n";
-import { settingsBody, settingsSchema, settingsValues } from "./project-settings";
+import { agentRolesWith, agentSwitches, settingsBody, settingsSchema, settingsValues } from "./project-settings";
 
 const project = (over: Partial<AidlcProjectDto> = {}): AidlcProjectDto => ({
   id: "01a28217-1011-7507-86f1-57993128176c", name: "Tasks app", repoPath: "tasks-app", slaHours: 24, live: false,
-  killed: null, notLive: null, agentRoles: [],
+  killed: null, notLive: null, agentRoles: [], orgAgentsOff: [],
   settings: { highRiskPaths: null, lightMaxFiles: null, lightMaxLines: null },
   defaults: { policyVersion: "1.0", highRiskPaths: ["src/payments/**"], lightMaxFiles: 3, lightMaxLines: 80 },
   createdAt: "2026-12-01T00:00:00Z", ...over,
@@ -51,5 +51,21 @@ describe("project Settings tab (PRD 12.4): the project's own values beside the o
     expect(errors({ ...ok, paths: "a\na" }).paths).toBe(t("settings.pathTwice"));
     expect(errors({ ...ok, paths: "x".repeat(201) }).paths).toBe(t("settings.pathLong", { max: 200 }));
     expect(errors({ ...ok, paths: Array.from({ length: 101 }, (_, i) => `p${i}`).join("\n") }).paths).toBe(t("settings.pathsMany", { max: 100 }));
+  });
+});
+
+describe("project Settings tab: the AI team (the project's three agents, owner 22 Dec 2026)", () => {
+  it("one switch per agent, in PROJECT_AGENTS order: the project's own choice, marked when the org turned it off", () => {
+    expect(agentSwitches(project({ agentRoles: ["Security"], orgAgentsOff: ["Designer", "Security"] }))).toEqual([
+      { agent: "Architect", on: false, orgOff: false },
+      { agent: "Designer", on: false, orgOff: true },
+      { agent: "Security", on: true, orgOff: true },
+    ]);
+  });
+  it("a press sends the whole new choice, in order", () => {
+    const p = project({ agentRoles: ["Security"] });
+    expect(agentRolesWith(p, "Architect", true)).toEqual(["Architect", "Security"]);
+    expect(agentRolesWith(p, "Security", false)).toEqual([]);
+    expect(agentRolesWith(p, "Security", true)).toEqual(["Security"]);
   });
 });
