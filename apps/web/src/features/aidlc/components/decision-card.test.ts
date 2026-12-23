@@ -39,14 +39,16 @@ const g3 = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
   release: { title: "Fix the greeting", users: "The greeting says the right name.", approval: { name: "Rina", ago: "2 h ago", reason: "Tried it." }, before: { run: 3, sha: "a1b2c3d4e5f6a7b8" } }, onDecide: none, ...p,
 });
 describe("the final approval card's Try it (kontrak-agent-0.79 section 5, pesanan B4)", () => {
-  it("a healthy test server: the address to open in a new tab, on this computer only", async () => {
+  it("a healthy test server: the first thing in the tray, its address, Open in a new tab (mockup paralel.html frame 5)", async () => {
     const el = await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: true } }));
     const box = el.querySelector('[data-slot="g2-try"]')!;
+    expect(el.querySelector("dl")!.firstElementChild).toBe(box);
     expect(box.textContent).toContain("Try it");
-    expect(box.textContent).toContain("Its own test server answers.");
+    expect(box.textContent).toContain("Only this request's changes, on a copy of the app.");
     const link = box.querySelector("a")!;
     expect([link.getAttribute("href"), link.getAttribute("target"), link.getAttribute("rel")]).toEqual(["http://127.0.0.1:41234/", "_blank", "noopener noreferrer"]);
-    expect(link.textContent).toContain("127.0.0.1:41234");
+    expect(link.textContent).toContain("Open");
+    expect(box.textContent).toContain("127.0.0.1:41234");
   });
   it("an unhealthy one has nothing to open: it says so, offers no address, and the choices stay open", async () => {
     const el = await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: false } }), "id");
@@ -57,6 +59,19 @@ describe("the final approval card's Try it (kontrak-agent-0.79 section 5, pesana
   });
   it("no test server: no Try it", async () => {
     expect((await mount(g2())).querySelector('[data-slot="g2-try"]')).toBeNull();
+  });
+  it("the question is Try it, then approve only with a healthy test server; else the usual one", async () => {
+    const title = (el: HTMLElement) => el.querySelector("h3")!.textContent;
+    expect(title(await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: true } })))).toBe("Try it, then approve");
+    await act(async () => root?.unmount());
+    expect(title(await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: false } })))).toBe("Can this work go into the app?");
+    await act(async () => root?.unmount());
+    expect(title(await mount(g2(), "id"))).toBe("Apakah hasil kerjanya boleh masuk ke aplikasi?");
+  });
+  it("under the choices: approval adds it to the app's code, never that users have it; not on a read-only card", async () => {
+    expect((await mount(g2())).querySelector('[data-slot="g2-after"]')!.textContent).toBe("After approval it is added to the app's code, not yet released to its users.");
+    await act(async () => root?.unmount());
+    expect((await mount(g2({ readOnly: true }))).querySelector('[data-slot="g2-after"]')).toBeNull();
   });
 });
 
@@ -191,7 +206,7 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     // Less text (PRD 0.57): a check icon and "3/3" beside the bar; the words stay for screen readers.
     expect(en).toMatch(/<span aria-hidden="true"[^>]*>3\/3<\/span>/);
     expect(en).toContain('role="progressbar"');
-    expect(en).toMatch(/<summary[^>]*>.*See the details/s);
+    expect(en).toMatch(/<summary[^>]*>.*See the evidence/s);
     expect(en).toContain("evidence list");
     expect(en).toMatch(/>Cost<\/dt><dd[^>]*>\$0\.07<\/dd>/);
     expect(id).toContain("3 dari 3 pemeriksaan lulus");

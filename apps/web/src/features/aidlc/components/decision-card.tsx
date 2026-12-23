@@ -218,10 +218,13 @@ function TryIt({ preview }: { preview: { url: string; healthy: boolean } }) {
             <span>{t(preview.healthy ? "g2.tryHealthy" : "g2.tryUnhealthy")}</span>
           </span>
           {preview.healthy && (
-            <a href={origin} target="_blank" rel="noopener noreferrer" title={t("g2.tryOpens", { url: origin })}
-              className="inline-flex w-fit items-center gap-1.5 rounded-xs font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">
-              {t("g2.tryOpen")}<span className="font-mono text-body-sm text-fg-3 no-underline">{origin.replace(/\/$/, "")}</span><Icon icon={ExternalLinkIcon} size={14} />
-            </a>
+            <span className="flex flex-wrap items-center gap-3">
+              <span className="font-mono text-body-sm text-fg">{origin.replace(/\/$/, "")}</span>
+              <a href={origin} target="_blank" rel="noopener noreferrer" title={t("g2.tryOpens", { url: origin })}
+                className="inline-flex w-fit items-center gap-1.5 rounded-xs font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">
+                {t("g2.tryOpen")}<Icon icon={ExternalLinkIcon} size={14} />
+              </a>
+            </span>
           )}
         </span>
       </Row>
@@ -315,7 +318,7 @@ export function DecisionCard(p: DecisionCardProps) {
             </Link>
           )}
         </div>
-        <h3 id={`${id}-title`} className="text-title-sm text-fg">{variant === "question" ? summary : variant === "g3" ? (release ? t("decision.ask.g3", { title: release.title }) : t("decision.ask.g3Plain")) : t(`decision.ask.${variant}`)}</h3>
+        <h3 id={`${id}-title`} className="text-title-sm text-fg">{variant === "question" ? summary : variant === "g3" ? (release ? t("decision.ask.g3", { title: release.title }) : t("decision.ask.g3Plain")) : t(variant === "g2" && preview?.healthy ? "decision.ask.g2Try" : `decision.ask.${variant}`)}</h3>
         <p className="m-0 text-body-sm text-fg-3">{variant === "g3" ? t("g3.nothingYet") : request}</p>
       </header>
       {room}
@@ -357,6 +360,8 @@ export function DecisionCard(p: DecisionCardProps) {
 
       {variant === "g2" && (change || checks || cost || preview) && (
         <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
+          {/* Try it first (PRD 1.10, mockup paralel.html frame 5): the change itself is the thing judged. */}
+          {preview && <TryIt preview={preview} />}
           {change && (
             <Row label={t("g2.changed")}>
               {change.before != null && change.after != null
@@ -394,7 +399,6 @@ export function DecisionCard(p: DecisionCardProps) {
               </ul>
             </Row>
           )}
-          {preview && <TryIt preview={preview} />}
           {cost && (
             <Row label={t("g2.cost")}>{usd(cost.usd)}</Row>
           )}
@@ -478,6 +482,7 @@ export function DecisionCard(p: DecisionCardProps) {
         </div>
       )}
 
+      {variant === "g2" && !readOnly && <p data-slot="g2-after" className="m-0 text-caption text-fg-3">{t("g2.after")}</p>}
       {variant === "g3" && !readOnly && <p className="m-0 text-caption text-fg-3">{t("g3.holdNote")}</p>}
 
       {picked && !readOnly && GATES.includes(variant) && (
