@@ -1,7 +1,8 @@
 "use client";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
-import { formatDateTime, formatDateTimeLong, formatRelative } from "../lib/format";
+import { formatDateTime, formatDateTimeLong, formatRelative, monthsIn } from "../lib/format";
+import { useKitT } from "./kit-words";
 
 /**
  * "5 min ago" with the full time in a tooltip. Server-rendered (prefetched pages), so across a minute boundary the
@@ -11,14 +12,16 @@ import { formatDateTime, formatDateTimeLong, formatRelative } from "../lib/forma
  * fg-3, in the server HTML and switched by CSS. `touchDate={false}` when the caller already prints the absolute time.
  */
 export function RelativeTime({ at, touchDate = true, now }: { at: number | null; touchDate?: boolean; now?: number }) {
+  const k = useKitT();
   if (at == null) return <span className="text-fg-3">–</span>;
+  const words = { never: k("kit.never"), justNow: k("kit.justNow"), minAgo: k("kit.minAgo"), hoursAgo: k("kit.hoursAgo"), yesterday: k("kit.yesterday"), daysAgo: k("kit.daysAgo") };
   return (
     <>
       <Tooltip>
-        <TooltipTrigger asChild><time dateTime={new Date(at).toISOString()} className="cursor-default" suppressHydrationWarning>{formatRelative(at, now)}</time></TooltipTrigger>
-        <TooltipContent>{formatDateTimeLong(at)}</TooltipContent>
+        <TooltipTrigger asChild><time dateTime={new Date(at).toISOString()} className="cursor-default" suppressHydrationWarning>{formatRelative(at, now, words)}</time></TooltipTrigger>
+        <TooltipContent lang={k.lang}>{monthsIn(k.lang, formatDateTimeLong(at))}</TooltipContent>
       </Tooltip>
-      {touchDate && <span className="hidden whitespace-nowrap text-caption text-fg-3 pointer-coarse:block">{formatDateTime(at)}</span>}
+      {touchDate && <span className="hidden whitespace-nowrap text-caption text-fg-3 pointer-coarse:block">{monthsIn(k.lang, formatDateTime(at))}</span>}
     </>
   );
 }

@@ -8,6 +8,7 @@ import { cn } from "../lib/cn";
 import { CardSurface } from "./card-surface";
 import { type LegendItem, StatusLegend } from "./status-legend";
 import { BulkToolbar, type BulkToolbarState } from "./bulk-toolbar";
+import { useKitT } from "./kit-words";
 
 /**
  * Panel = tray + card, the v3 signature (spec §5.4).
@@ -43,9 +44,10 @@ export function Panel({ title, description, actions, children, flush, className,
   bulk?: BulkToolbarState;
   collapsible?: { open: boolean; onOpenChange: (open: boolean) => void; what: string };
 }) {
+  const k = useKitT();
   const fold = collapsible && (
     <Button type="button" variant="ghost" size="sm" aria-expanded={collapsible.open} className="xl:hidden" onClick={() => collapsible.onOpenChange(!collapsible.open)}>
-      {collapsible.open ? "Hide" : "Show"} {collapsible.what}<Icon icon={ChevronDownIcon} className={cn("size-4 transition-transform duration-(--dur-fast)", collapsible.open && "rotate-180")} />
+      {collapsible.open ? k("kit.hide") : k("kit.show")} {collapsible.what}<Icon icon={ChevronDownIcon} className={cn("size-4 transition-transform duration-(--dur-fast)", collapsible.open && "rotate-180")} />
     </Button>
   );
   if (collapsible && !collapsible.open) bodyClassName = cn(bodyClassName, "max-xl:hidden");

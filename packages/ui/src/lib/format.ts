@@ -71,15 +71,25 @@ export function formatDate(ms: N): string {
   return ms == null ? "–" : month3(dateFmt.format(ms));
 }
 
-export function formatRelative(ms: N, now: number = Date.now()): string {
-  if (ms == null) return "Never";
+/** The relative-time words, with `{n}` holes; English by default (the kit's words give another language's). */
+export type RelativeWords = { never: string; justNow: string; minAgo: string; hoursAgo: string; yesterday: string; daysAgo: string };
+const RELATIVE_EN: RelativeWords = { never: "Never", justNow: "Just now", minAgo: "{n} min ago", hoursAgo: "{n} h ago", yesterday: "Yesterday", daysAgo: "{n} days ago" };
+
+export function formatRelative(ms: N, now: number = Date.now(), words: RelativeWords = RELATIVE_EN): string {
+  if (ms == null) return words.never;
   const s = Math.max(0, Math.round((now - ms) / 1000));
-  if (s < 60) return "Just now";
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  const n = (w: string, v: number) => w.replace("{n}", String(v));
+  if (s < 60) return words.justNow;
+  if (s < 3600) return n(words.minAgo, Math.floor(s / 60));
+  if (s < 86400) return n(words.hoursAgo, Math.floor(s / 3600));
   const d = Math.floor(s / 86400);
-  return d === 1 ? "Yesterday" : `${d} days ago`;
+  return d === 1 ? words.yesterday : n(words.daysAgo, d);
 }
+
+/** format.ts writes en-GB three-letter months; Indonesian differs in four (Mei, Agu, Okt, Des). */
+const ID_MONTHS: Readonly<Record<string, string>> = { May: "Mei", Aug: "Agu", Oct: "Okt", Dec: "Des" };
+/** A formatted date's months in `lang` ("id": Indonesian), the rest as it is. */
+export const monthsIn = (lang: string | undefined, s: string) => (lang === "id" ? s.replace(/\b(May|Aug|Oct|Dec)\b/g, (m) => ID_MONTHS[m]!) : s);
 
 const DAY_MS = 86_400_000;
 

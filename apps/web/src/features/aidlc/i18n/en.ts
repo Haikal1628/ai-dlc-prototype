@@ -1,9 +1,13 @@
+import { KIT_WORDS } from "@starterkit/ui/lib/kit-words";
+
 /**
  * The AI-DLC message catalog, English: the source language (DEC-066), following the copy guide's glossary. Keys are added
  * with the component that first needs them; `id.ts` must hold the same keys (typecheck and `i18n.test.ts`). Placeholders
  * are `{name}`. Actor names are not here: they come from the shared ACTOR_NAMES (decision 19).
+ * The design system's own words (`kit.*`) are the kit's English source, spread first.
  */
 export const en = {
+  ...KIT_WORDS,
   "source.live": "Live",
   "source.recorded": "Recorded run",
   "limit.ciRounds": "CI rounds this run: {used} of {max}",

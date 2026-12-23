@@ -3,7 +3,8 @@ import { en } from "./en";
 import { id } from "./id";
 import { ACTORS } from "@starterkit/shared/aidlc/run";
 import { actorName } from "@starterkit/shared/aidlc/names";
-import { getT, LANGS, langOf, placeholders, translate } from "./index";
+import { KIT_WORDS, type KitKey } from "@starterkit/ui/lib/kit-words";
+import { getT, kitWordsOf, LANGS, langOf, placeholders, translate } from "./index";
 
 /** DEC-066: English is the source, Indonesian a translation; both catalogs hold the same keys and the same placeholders. */
 describe("AI-DLC message catalogs", () => {
@@ -83,6 +84,18 @@ describe("AI-DLC message catalogs", () => {
 
   it("the English source follows the copy guide: no exclamation marks, no banned words", () => {
     const banned = /\b(sorry|oops|simply|just|easily|successfully|utilize|in order to|N\/A)\b|!/i;
-    for (const [k, v] of Object.entries(en)) expect(banned.test(v), `${k}: ${v}`).toBe(false);
+    // kit.* is the design system's own English, spread in as it is ("Just now" from format.ts): not this catalog's copy.
+    for (const [k, v] of Object.entries(en)) if (!k.startsWith("kit.")) expect(banned.test(v), `${k}: ${v}`).toBe(false);
+  });
+
+  it("the design system's words (kit.*) are the kit's English source and Indonesian for every one, same placeholders", () => {
+    const kit = Object.keys(KIT_WORDS) as KitKey[];
+    for (const k of kit) {
+      expect(en[k], k).toBe(KIT_WORDS[k]);
+      expect(id[k], k).not.toBe("");
+      expect(placeholders(id[k]), k).toEqual(placeholders(KIT_WORDS[k]));
+    }
+    expect(kitWordsOf("en")).toBeNull();
+    expect(kitWordsOf("id")).toEqual({ lang: "id", words: Object.fromEntries(kit.map((k) => [k, id[k]])) });
   });
 });

@@ -164,27 +164,32 @@ const adminNamed = (n: NavItem, perms: ReadonlySet<NavPerm>): NavItem => {
 };
 
 /**
- * The AI-DLC pages speak the viewer's AI-DLC language (decision 18): on /aidlc, the WORK and Admin groups' headings and items, and
- * the breadcrumb's nav crumbs, take `words` (English label → the viewer's word, from the AI-DLC catalog; null in
- * English). Elsewhere the app stays English. Only nav labels change, never a page's own name.
+ * The product's pages speak the viewer's AI-DLC language (decision 18): there the WORK and Admin groups' headings and
+ * items, and the breadcrumb's nav crumbs, take `words` (English label → the viewer's word, from the AI-DLC catalog; null
+ * in English). Elsewhere the app stays English. Only nav labels change, never a page's own name.
  */
 const AIDLC_HREFS = new Set(NAV.filter((n) => n.group === "aidlc" || n.group === "access").map((n) => n.href));
-// People and access (/users itself, F-B3) is an AI-DLC page of this product too; the users' own pages below it stay English.
-const onAidlc = (path: string) => isActive(path, "/aidlc") || clean(path) === "/users";
+/**
+ * Whether the page at `path` is in the viewer's language: /aidlc and below, and in this product (`starter` false: the
+ * deployment hides the starter modules) also People and access and the activity and sign-in logs, /users and /audit
+ * and every page below them (Alvien's decision 6). The starter kit's own screens stay English.
+ */
+export const inProductLanguage = (path: string, starter: boolean) =>
+  isActive(path, "/aidlc") || (!starter && (isActive(path, "/users") || isActive(path, "/audit")));
 /** A tab's crumb (People and access / Roles) has no link of its own, but is a nav word all the same. */
 const TAB_LABELS = new Set(NAV.flatMap((n) => (n.tabOf ? [n.tabOf.label] : [])));
-export function wordedSections(sections: NavSection[], words: Readonly<Record<string, string>> | null, path: string): NavSection[] {
-  if (!words || !onAidlc(path)) return sections;
+export function wordedSections(sections: NavSection[], words: Readonly<Record<string, string>> | null, path: string, starter: boolean): NavSection[] {
+  if (!words || !inProductLanguage(path, starter)) return sections;
   return sections.map((s) => s.id !== "aidlc" && s.id !== "access" ? s : {
     ...s, label: words[s.label] ?? s.label, items: s.items.map((n) => ({ ...n, label: words[n.label] ?? n.label })),
   });
 }
-/** A page header's scope ("Organization-wide") in the viewer's AI-DLC language, on /aidlc pages only. */
-export function wordedScope(scope: string | null, words: Readonly<Record<string, string>> | null, path: string): string | null {
-  return scope && words && onAidlc(path) ? words[scope] ?? scope : scope;
+/** A page header's scope ("Organization-wide") in the viewer's AI-DLC language, on the pages `inProductLanguage` names. */
+export function wordedScope(scope: string | null, words: Readonly<Record<string, string>> | null, path: string, starter: boolean): string | null {
+  return scope && words && inProductLanguage(path, starter) ? words[scope] ?? scope : scope;
 }
-export function wordedCrumbs(list: Crumb[], words: Readonly<Record<string, string>> | null, path: string): Crumb[] {
-  if (!words || !onAidlc(path)) return list;
+export function wordedCrumbs(list: Crumb[], words: Readonly<Record<string, string>> | null, path: string, starter: boolean): Crumb[] {
+  if (!words || !inProductLanguage(path, starter)) return list;
   return list.map((c) => ((c.href ? AIDLC_HREFS.has(c.href) : TAB_LABELS.has(c.label)) && words[c.label] ? { ...c, label: words[c.label]! } : c));
 }
 

@@ -19,7 +19,7 @@ export function FloatingCrumbs() {
   const words = useNavWords();
   const { perms, showcase, starter } = useAuth();
   const navHref = useNavHref();
-  const list = wordedCrumbs(crumbs(path, perms, showcase, starter), words, path);
+  const list = wordedCrumbs(crumbs(path, perms, showcase, starter), words, path, starter);
   const sub = isSubPage(path);
   const trail = useTrail(path);
   const items = [...list, ...(sub ? trail : [])];

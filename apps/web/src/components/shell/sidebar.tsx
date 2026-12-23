@@ -105,7 +105,7 @@ export function Sidebar({ mark, wordmark, space, navBadges, role, floating, top,
   const navHref = useNavHref();
   const reports = useReportNavigation();
   const mappings = useReportNavigation("mapping.view");
-  const sections = wordedSections(sidebarSections(navFor(perms, useNoSpace(), showcase, reports, mappings, starter), starter), useNavWords(), path);
+  const sections = wordedSections(sidebarSections(navFor(perms, useNoSpace(), showcase, reports, mappings, starter), starter), useNavWords(), path, starter);
   // Sidebar v4 floats with no top bar, so no toggle: it is always expanded (the rail stays below 1280 px).
   const collapsed = !floating && prefs.sidebar === "collapsed";
   // Labels keep `hidden` in the rail (never animated out); on expand they fade in as the width opens.
