@@ -169,7 +169,10 @@ const adminNamed = (n: NavItem, perms: ReadonlySet<NavPerm>): NavItem => {
  * English). Elsewhere the app stays English. Only nav labels change, never a page's own name.
  */
 const AIDLC_HREFS = new Set(NAV.filter((n) => n.group === "aidlc" || n.group === "access").map((n) => n.href));
-const onAidlc = (path: string) => isActive(path, "/aidlc");
+// People and access (/users itself, F-B3) is an AI-DLC page of this product too; the users' own pages below it stay English.
+const onAidlc = (path: string) => isActive(path, "/aidlc") || clean(path) === "/users";
+/** A tab's crumb (People and access / Roles) has no link of its own, but is a nav word all the same. */
+const TAB_LABELS = new Set(NAV.flatMap((n) => (n.tabOf ? [n.tabOf.label] : [])));
 export function wordedSections(sections: NavSection[], words: Readonly<Record<string, string>> | null, path: string): NavSection[] {
   if (!words || !onAidlc(path)) return sections;
   return sections.map((s) => s.id !== "aidlc" && s.id !== "access" ? s : {
@@ -182,7 +185,7 @@ export function wordedScope(scope: string | null, words: Readonly<Record<string,
 }
 export function wordedCrumbs(list: Crumb[], words: Readonly<Record<string, string>> | null, path: string): Crumb[] {
   if (!words || !onAidlc(path)) return list;
-  return list.map((c) => (c.href && AIDLC_HREFS.has(c.href) && words[c.label] ? { ...c, label: words[c.label]! } : c));
+  return list.map((c) => ((c.href ? AIDLC_HREFS.has(c.href) : TAB_LABELS.has(c.label)) && words[c.label] ? { ...c, label: words[c.label]! } : c));
 }
 
 /** The palette actions of the items the viewer sees (navFor), each only when its own page's permission is held. */

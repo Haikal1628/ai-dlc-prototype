@@ -226,7 +226,7 @@ export function PeopleScreen({ admin }: { admin: boolean }) {
   const { can } = useAuth();
   return (
     <div className="grid gap-section">
-      <PageHeader title={t("admin.people.title")} actions={can("user.create")
+      <PageHeader title={t("nav.people")} actions={can("user.create")
         ? <Button variant="secondary" asChild><Link href="/users/new"><Icon icon={AddIcon} />{t("admin.people.invite")}</Link></Button> : undefined} />
       <div className="grid gap-4">
         <p className="m-0 text-body text-fg-2">{t("admin.people.lead")}</p>

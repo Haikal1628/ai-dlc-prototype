@@ -42,6 +42,16 @@ export function maxIndex(values: (number | null | undefined)[]): number {
   return best;
 }
 
+/**
+ * Where the direct label over a bar goes: centred on the bar, unless that runs past the chart's left or right edge, then
+ * held at the edge it would cross (the last day's bar at a 90-day range). `width`: the label's width.
+ */
+export function edgeLabel(centre: number, width: number, left: number, right: number): { x: number; anchor: "start" | "middle" | "end" } {
+  if (centre + width / 2 > right) return { x: right, anchor: "end" };
+  if (centre - width / 2 < left) return { x: left, anchor: "start" };
+  return { x: centre, anchor: "middle" };
+}
+
 /** Hollow markers only on short series (spec §6.4). */
 export function markersVisible(points: number): boolean {
   return points > 0 && points <= 14;

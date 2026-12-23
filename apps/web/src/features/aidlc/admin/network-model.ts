@@ -18,7 +18,16 @@ export function combinedDesks(desks: AdminNetworkDto["desks"]): Network {
 }
 
 /** The drawing's box: wider and lower than a run's own network, with room above for the send-backs and below for the shelf. */
-export const BOX: Size = { w: 960, h: 380 };
+const BOX: Size = { w: 960, h: 380 };
+/**
+ * The box a drawing needs: the full one once a line goes back or to the shelf (room above and below); with handoffs only,
+ * as low as its columns allow, one desk a column or two, so a straight path leaves no wide empty bands.
+ */
+export function boxOf(n: Pick<AdminNetworkDto, "desks" | "lines">): Size {
+  if (n.lines.some((l) => l.kind !== "handoff")) return BOX;
+  const rows = Math.max(1, ...combinedDesks(n.desks).columns.map((c) => c.length));
+  return { w: BOX.w, h: rows > 1 ? 290 : 170 };
+}
 /** Where the parking shelf runs along the bottom of the box. */
 export const SHELF_Y = BOX.h - 14;
 /** A line's width: thin for the least used, up to 8 for the most, so the busiest lines stand out (PRD §12.10.3). */
@@ -41,8 +50,9 @@ export type DrawnLine = Line & { d: string; width: number; text: string; count: 
 /** Every line with its path, width and words, the most used first. */
 export function drawnLines(t: T, n: AdminNetworkDto): DrawnLine[] {
   const net = combinedDesks(n.desks);
-  const places = placesOf(net, BOX);
-  const step = BOX.w / Math.max(1, net.columns.length);
+  const box = boxOf(n);
+  const places = placesOf(net, box);
+  const step = box.w / Math.max(1, net.columns.length);
   const most = Math.max(0, ...n.lines.map((l) => l.times));
   // Above the highest desk, so every send-back clears all of them.
   const top = Math.min(...[...places.values()].map((p) => p.y - p.r)) - 46;

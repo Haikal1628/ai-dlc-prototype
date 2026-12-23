@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUDIT_GATES, choicesOf, DECISION_OUTCOMES, DECISION_SERIES, decisionOutcome, seriesOf, suggestionOf, weekIndex, weekStarts } from "./admin-decisions";
+import { answerOf, AUDIT_GATES, choicesOf, DECISION_OUTCOMES, DECISION_SERIES, decisionOutcome, seriesOf, suggestionOf, weekIndex, weekStarts } from "./admin-decisions";
 import { jakartaDayStart } from "./caps";
 
 const DAY = 86_400_000;
@@ -48,5 +48,17 @@ describe("weeks", () => {
     expect(weekIndex(today - 6 * DAY - 1, now, 5)).toBe(3);
     expect(weekIndex(today - 34 * DAY, now, 5)).toBe(0);
     expect(weekIndex(today - 34 * DAY - 1, now, 5)).toBeNull();
+  });
+});
+
+describe("answerOf: the option picked, from the answer's event", () => {
+  it("reads the option after the question, also with the escalation sentence or a question that quotes", () => {
+    expect(answerOf('"Which list first?" Answer: Yes, overdue first.')).toBe("Yes, overdue first");
+    expect(answerOf('"Sort by date?" Answer: No. Decided through escalation by the project Admin; the decision belonged to the Owners.')).toBe("No");
+    expect(answerOf('"Use "Answer: A" or B?" Answer: B.')).toBe("B");
+  });
+  it("is null for any other text", () => {
+    expect(answerOf("G1 approved")).toBeNull();
+    expect(answerOf("")).toBeNull();
   });
 });

@@ -25,7 +25,7 @@ import { useT } from "../i18n/lang";
 import type { T } from "../i18n";
 import { deskRole, type Desk } from "../network";
 import { discOf, placesOf } from "../network-shape";
-import { BOX, combinedDesks, drawnLines, SHELF_Y, type DrawnLine } from "./network-model";
+import { boxOf, combinedDesks, drawnLines, SHELF_Y, type DrawnLine } from "./network-model";
 import { useAdminNetwork } from "./use-admin-insights";
 
 const STROKE: Record<DrawnLine["kind"], string> = { handoff: "stroke-fg-4", back: "stroke-degraded-mark", parked: "stroke-down-mark" };
@@ -121,7 +121,8 @@ export function NetworkCard({ st }: { st: InsightsState }) {
   }
   if (!d) return <Panel title={t("admin.net.title")} description={t("admin.net.lead")}><div aria-busy={skeleton} className="h-96">{skeleton && <Skeleton className="size-full rounded-lg" />}</div></Panel>;
   const net = combinedDesks(d.desks);
-  const places = placesOf(net, BOX);
+  const box = boxOf(d);
+  const places = placesOf(net, box);
   const picked = lines.find((l) => l.key === chosen);
   const footnote = [d.read === 1 ? t("admin.net.readOne") : t("admin.net.read", { n: formatNumber(d.read) }), d.unread ? t("admin.net.unread", { n: formatNumber(d.unread) }) : null].filter(Boolean).join(" ");
   return (
@@ -130,9 +131,9 @@ export function NetworkCard({ st }: { st: InsightsState }) {
         {busy && <div className="relative h-0"><Progress label={t("admin.loading")} hideLabel size="sm" className="absolute inset-x-0 top-0" /></div>}
         {!lines.length ? <EmptyState icon={LogIcon} title={t("admin.net.empty.title")} description={t("admin.net.empty.text")} /> : (
           <div className="grid gap-5">
-            <div data-slot="combined-network" className="relative w-full" style={{ aspectRatio: `${BOX.w} / ${BOX.h}` }}>
-              <svg aria-hidden="true" viewBox={`0 0 ${BOX.w} ${BOX.h}`} className="absolute inset-0 size-full overflow-visible" fill="none" strokeLinecap="round">
-                {lines.some((l) => l.kind === "parked") && <line x1={16} x2={BOX.w - 16} y1={SHELF_Y} y2={SHELF_Y} className="stroke-down-mark" strokeWidth={2} strokeDasharray="6 6" />}
+            <div data-slot="combined-network" className="relative w-full" style={{ aspectRatio: `${box.w} / ${box.h}` }}>
+              <svg aria-hidden="true" viewBox={`0 0 ${box.w} ${box.h}`} className="absolute inset-0 size-full overflow-visible" fill="none" strokeLinecap="round">
+                {lines.some((l) => l.kind === "parked") && <line x1={16} x2={box.w - 16} y1={SHELF_Y} y2={SHELF_Y} className="stroke-down-mark" strokeWidth={2} strokeDasharray="6 6" />}
                 {lines.map((l) => (
                   // The list below is the keyboard's way to the same lines; here a press with the pointer chooses one too.
                   <g key={l.key} data-line={l.key} data-kind={l.kind} className="cursor-pointer" onClick={() => choose(l.key)}>
@@ -145,14 +146,14 @@ export function NetworkCard({ st }: { st: InsightsState }) {
                 const p = places.get(desk.id)!;
                 return (
                   <div key={desk.id} data-desk={desk.id} className="pointer-events-none absolute grid -translate-x-1/2 justify-items-center gap-2 text-center"
-                    style={{ left: pct(p.x, BOX.w), top: pct(p.y - discOf(desk), BOX.h) }}>
+                    style={{ left: pct(p.x, box.w), top: pct(p.y - discOf(desk), box.h) }}>
                     <Mark desk={desk} />
                     <span className="max-w-32 rounded-sm bg-card px-1 text-body-sm font-semibold text-balance text-fg">{deskRole(t, desk)}</span>
                   </div>
                 );
               })}
               {lines.some((l) => l.kind === "parked") && (
-                <span className="absolute right-4 -translate-y-full pb-1 text-caption text-down-ink" style={{ top: pct(SHELF_Y, BOX.h) }}>{t("admin.net.shelf")}</span>
+                <span className="absolute right-4 -translate-y-full pb-1 text-caption text-down-ink" style={{ top: pct(SHELF_Y, box.h) }}>{t("admin.net.shelf")}</span>
               )}
             </div>
             <div className="grid gap-2">

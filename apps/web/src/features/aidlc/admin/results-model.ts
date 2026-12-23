@@ -54,17 +54,20 @@ export function projectRows(t: T, rows: AdminResultsDto["byProject"]): ProjectRo
 export const PROOF_LAYERS = ["L1", "L2", "L3", "L4"] as const;
 export type ProofLayer = (typeof PROOF_LAYERS)[number];
 /** One proof layer (PRD §11.2): its name, whether the app records it, and one sentence: what it holds, or what it needs. */
-export type ProofRow = { key: ProofLayer; name: string; recorded: boolean; text: string };
+/** `empty`: recorded in the app, but nothing in this range (a neutral dot, never the green "Recorded"). */
+export type ProofState = "recorded" | "empty" | "notRecorded";
+export type ProofRow = { key: ProofLayer; name: string; state: ProofState; text: string };
 
 /**
  * The four proof layers (PRD §11.2, Q39, F-B5): only L4, the live pilot, is in the app (live runs, never a recorded or
  * simulated one); L1 to L3 come from outside it, so they say what they need instead of a number that was never measured.
  */
 export function proofRows(t: T, live: AdminResultsDto["livePilot"]): ProofRow[] {
-  const row = (key: ProofLayer, recorded: boolean, text: string): ProofRow => ({ key, name: t(`admin.proof.${key}`), recorded, text });
+  const row = (key: ProofLayer, state: ProofState, text: string): ProofRow => ({ key, name: t(`admin.proof.${key}`), state, text });
   const l4 = live.runs === 0 ? t("admin.proof.L4.none") : t("admin.proof.L4.text", {
     runs: live.runs === 1 ? t("admin.requestOne") : t("admin.requests", { n: formatNumber(live.runs) }),
     added: formatNumber(live.delivered), stopped: formatNumber(live.settled - live.delivered), open: formatNumber(live.runs - live.settled),
   });
-  return [row("L1", false, t("admin.proof.L1.needs")), row("L2", false, t("admin.proof.L2.needs")), row("L3", false, t("admin.proof.L3.needs")), row("L4", true, l4)];
+  const gap = (key: Exclude<ProofLayer, "L4">) => row(key, "notRecorded", t(`admin.proof.${key}.needs`));
+  return [gap("L1"), gap("L2"), gap("L3"), row("L4", live.runs ? "recorded" : "empty", l4)];
 }

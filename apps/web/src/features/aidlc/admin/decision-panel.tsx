@@ -47,9 +47,9 @@ function Body({ d, runHref }: { d: AdminDecisionDetailDto; runHref: (id: string)
         </DialogTitle>
         <DialogDescription className="text-body-sm text-fg-2">{[d.title, d.projectName, whoLine(t, d)].filter(Boolean).join(" · ")}</DialogDescription>
       </div>
-      <Section label={t("admin.audit.panel.reason")}>
+      <Section label={t(d.answer !== null ? "admin.audit.panel.answer" : "admin.audit.panel.reason")}>
         <div className="rounded-lg bg-tray px-4 py-3">
-          {d.reason ? <p className="m-0 text-body text-fg">{t("admin.audit.quoted", { text: d.reason })}</p> : <p className="m-0 text-body italic text-fg-3">{t("admin.audit.noReason")}</p>}
+          {d.answer !== null ? <p className="m-0 text-body text-fg">{t("admin.audit.quoted", { text: d.answer })}</p> : d.reason ? <p className="m-0 text-body text-fg">{t("admin.audit.quoted", { text: d.reason })}</p> : <p className="m-0 text-body italic text-fg-3">{t("admin.audit.noReason")}</p>}
         </div>
       </Section>
       <Section label={t("admin.audit.panel.front")}>

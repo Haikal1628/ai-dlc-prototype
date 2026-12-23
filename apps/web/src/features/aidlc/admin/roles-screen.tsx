@@ -37,7 +37,7 @@ export function RolesScreen() {
   const t = useT();
   return (
     <div className="grid gap-section">
-      <PageHeader title={t("admin.people.title")} />
+      <PageHeader title={t("nav.people")} />
       <div className="grid gap-4">
         <p className="m-0 text-body text-fg-2">{t("admin.roles.lead")}</p>
         <PeopleTabs current="roles" />

@@ -150,7 +150,7 @@ export const AdminDecisionsDto = z.object({
   /** One entry per week, oldest first; `start` is its first day (YYYY-MM-DD, Asia/Jakarta). */
   perWeek: z.array(z.object({ start: z.string(), total: z.int(), counts: z.record(z.enum(DECISION_SERIES), z.int()) })),
   /** Who decided most in the period, at most five; `role` the one they decided as most. */
-  topDeciders: z.array(z.object({ personId: z.uuid(), name: z.string(), role: z.string(), count: z.int() })),
+  topDeciders: z.array(z.object({ personId: z.uuid(), name: z.string(), role: z.string(), roleNow: z.boolean(), count: z.int() })),
   /** For the list's filters: every AI-DLC project, and everyone who decided anything. */
   projects: z.array(Named), people: z.array(Named),
 });
@@ -167,11 +167,18 @@ export const AdminDecisionDto = z.object({
   id: z.uuid(), decidedAt: z.string(),
   runId: z.uuid(), spaceId: z.uuid(), projectId: z.uuid(), projectName: z.string(), number: z.int(), title: z.string(),
   gate: z.enum(AUDIT_GATES), outcome: z.enum(DECISION_OUTCOMES).nullable(),
-  personId: z.uuid(), personName: z.string(), role: z.string(),
+  personId: z.uuid(), personName: z.string(),
+  /**
+   * What the person decided as ("Owner", "Requester", "Admin"), as stored when they decided; `roleNow`: the row is older
+   * than that, so this is what the person is now. Empty when they hold none of them now.
+   */
+  role: z.string(), roleNow: z.boolean(),
   /** An Admin decided in place of the pool once the deadline passed; `slaHours` is that deadline. */
   viaEscalation: z.boolean(), slaHours: z.int(),
   /** The person's own words; empty when they gave none. */
   reason: z.string(), suggestion: z.enum(SUGGESTIONS),
+  /** For a question from the AI: the option the person picked; null for any other decision, or when the log has none. */
+  answer: z.string().nullable(),
 });
 export type AdminDecisionDto = z.infer<typeof AdminDecisionDto>;
 export const AdminDecisionPage = z.object({

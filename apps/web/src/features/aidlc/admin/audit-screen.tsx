@@ -88,8 +88,9 @@ function decisionColumns(t: T, open: (r: AdminDecisionDto) => void, live: (r: Ad
   ];
 }
 
-/** The person's words in quotes; none, said so, and for an approval also that it went through quickly. */
-function ReasonText({ t, r }: { t: T; r: Pick<AdminDecisionDto, "reason" | "gate" | "outcome"> }) {
+/** The option picked for the AI's question; else the person's words in quotes; none, said so, and for an approval also that it went through quickly. */
+function ReasonText({ t, r }: { t: T; r: Pick<AdminDecisionDto, "reason" | "gate" | "outcome" | "answer"> }) {
+  if (r.answer !== null) return <span className="text-body-sm text-fg">{t("admin.audit.answered", { text: r.answer })}</span>;
   if (r.reason) return <span className="text-body-sm text-fg">{t("admin.audit.quoted", { text: r.reason })}</span>;
   const approval = (r.gate === "g1" || r.gate === "g2") && r.outcome === "approved";
   return (
@@ -113,7 +114,7 @@ function TopDeciders({ d }: { d: AdminDecisionsDto }) {
               <Avatar name={x.name} seed={x.personId} size={28} />
               <span className="grid min-w-0">
                 <span className="text-body-sm text-fg"><Truncate title={x.name}>{x.name}</Truncate></span>
-                <span className="text-caption text-fg-3">{whoLine(t, { role: x.role, viaEscalation: false, slaHours: 0 })}</span>
+                <span className="text-caption text-fg-3">{whoLine(t, { role: x.role, roleNow: x.roleNow, viaEscalation: false, slaHours: 0 })}</span>
               </span>
               <span aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-tray">
                 <span className="striped block h-full rounded-full bg-fg" style={{ width: `${Math.round((x.count / max) * 100)}%` }} />
@@ -127,7 +128,7 @@ function TopDeciders({ d }: { d: AdminDecisionsDto }) {
   );
 }
 
-/** The role beside each name is the person's role now: the log keeps the seat, not what they were (design). */
+/** The role beside each name is what the person decided as; a decision from before that was kept says it is their role now. */
 function RoleNow() {
   const t = useT();
   return <InfoTip label={t("admin.audit.roleNow.title")}>{t("admin.audit.roleNow")}</InfoTip>;

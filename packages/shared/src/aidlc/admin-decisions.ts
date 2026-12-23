@@ -55,3 +55,13 @@ export function weekIndex(at: number, now: number, weeks: number): number | null
   const i = weeks - 1 - Math.floor((end - 1 - at) / WEEK);
   return i >= 0 ? i : null;
 }
+
+/**
+ * The option a person picked for the AI's question, read from their "Question answered" event: run.ts writes its text as
+ * `"<question>" Answer: <option>.`, followed by a sentence when an Admin answered through escalation. The decision row keeps
+ * no reason for an answer, and a recorded run has no question row, so the event is where it stands. Null for another text.
+ */
+export function answerOf(text: string): string | null {
+  const m = /^"[\s\S]*" Answer: ([\s\S]*?)\.(?: Decided through escalation by the project Admin; [\s\S]*)?$/.exec(text);
+  return m ? m[1]! : null;
+}

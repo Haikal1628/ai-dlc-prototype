@@ -57,9 +57,15 @@ export function busiestWeek(d: AdminDecisionsDto): { start: string; total: numbe
 const ROLES: readonly ProjectRole[] = ["Requester", "Owner", "Approver", "Admin", "Observer", "Member"];
 /** The role a person decided as, in the app's words; one the app doesn't know, as stored. */
 export const roleName = (t: T, role: string): string => ((ROLES as readonly string[]).includes(role) ? t(`projectRole.${role as ProjectRole}`) : role);
-/** Who decided: an Admin past the deadline is "Admin, on behalf after 24 h" (PRD); anyone else their role. */
-export const whoLine = (t: T, r: Pick<AdminDecisionDto, "role" | "viaEscalation" | "slaHours">): string =>
-  (r.viaEscalation ? t("admin.audit.onBehalf", { h: formatNumber(r.slaHours) }) : roleName(t, r.role));
+/**
+ * Who decided: an Admin past the deadline is "Admin, on behalf after 24 h" (PRD); anyone else the role they decided as,
+ * or for a decision that didn't keep it, what they are now, said so.
+ */
+export const whoLine = (t: T, r: Pick<AdminDecisionDto, "role" | "roleNow" | "viaEscalation" | "slaHours">): string => {
+  if (r.viaEscalation) return t("admin.audit.onBehalf", { h: formatNumber(r.slaHours) });
+  const role = roleName(t, r.role);
+  return role && r.roleNow ? t("admin.audit.roleAsNow", { role }) : role;
+};
 
 /** A decision's kind in the app's own words (Home, the Decision card); a stopped request and a rollback by what they did. */
 export function gateName(t: T, g: AuditGate): string {
