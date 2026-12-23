@@ -39,7 +39,25 @@ describe("linesOfRun", () => {
     expect(lines(run(
       ev("Owner", "Request sent"), ev("Planner", "Business requirements ready"), ev("Orchestrator", "Waiting for G1"), ev("Orchestrator", "Run parked"),
       ev("Owner", "G1 approved", { person: "Dimas" }), ev("Builder", "Change pushed"), ev("CI", "CI failed (1/2)"), ev("CI", "CI failed (2/2)"), ev("Orchestrator", "Run parked"),
-    ))).toEqual({ "owner>planner": 1, "planner>builder": 1, "builder>ci": 1, "owner>parked": 1, "ci>parked": 1, "ci>builder": 2 });
+    ))).toEqual({ "owner>planner": 1, "planner>builder": 1, "builder>ci": 1, "owner>parked": 1, "ci>parked": 1, "ci>builder": 1 });
+  });
+
+  it("the CI failure that used the last round parked the run: it went to the shelf, not back to the Software Engineer", () => {
+    expect(lines(run(ev("Owner", "Request sent"), ev("Builder", "Change pushed"), ev("CI", "CI failed (1/1)"), ev("Orchestrator", "Run parked"))))
+      .toEqual({ "owner>builder": 1, "builder>ci": 1, "ci>parked": 1 });
+  });
+
+  it("a QA FAIL goes back to the Software Engineer only with a rework; with a replan it went to the System Analyst, at the limit to the shelf", () => {
+    const qa = (after: string) => lines(run(ev("Owner", "Request sent"), ev("Builder", "Change pushed"), ev("CI", "CI green"), ev("QA", "QA verdict: FAIL"), ev("Orchestrator", after)));
+    expect(qa("Rework 1/2")["qa>builder"]).toBe(1);
+    expect(qa("Replan 1/1")["qa>builder"]).toBeUndefined();
+    expect(qa("Run parked")).toMatchObject({ "qa>parked": 1 });
+    expect(qa("Run parked")["qa>builder"]).toBeUndefined();
+  });
+
+  it("a retired role's own events count at the desk that took its job over", () => {
+    expect(lines(run(ev("Owner", "Request sent"), ev("BusinessAnalyst", "Business requirements ready"), ev("Builder", "Change pushed"))))
+      .toEqual({ "owner>planner": 1, "planner>builder": 1 });
   });
 
   it("a person who is an Approver deciding G1 does not reach the final approval's desk", () => {
@@ -50,7 +68,7 @@ describe("linesOfRun", () => {
     expect(lines(run(
       ev("Owner", "Request sent"), ev("Builder", "Change pushed"), ev("CI", "CI green"),
       ev("Security", "Security review: work sent back", { security: { counts: { Critical: 0, High: 1, Medium: 0, Low: 0 }, returned: true } }),
-      ev("QA", "QA verdict: FAIL"),
+      ev("Orchestrator", "Rework 1/2"), ev("QA", "QA verdict: FAIL"), ev("Orchestrator", "Rework 2/2"),
     ))).toMatchObject({ "security>builder": 1, "qa>builder": 1, "ci>security": 1, "ci>qa": 1 });
   });
 

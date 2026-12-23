@@ -22,8 +22,9 @@ const metricsDto = (m: Metrics) => ({
 });
 
 /**
- * A run counted in a scope with its log. `complete`: every event row was read and none is missing from the seq order, so
- * the combined network can read it whole; an event row that does not parse is left out of `events` either way.
+ * A run counted in a scope with its log. `complete`: every event row was read, none is missing from the seq order and the
+ * last is the run's own count (`aidlc_runs.seq`), so the combined network can read it whole; an event row that does not
+ * parse is left out of `events` either way.
  */
 export interface SentRun {
   id: string; projectId: string; number: number; title: string; source: string; createdAt: Date;
@@ -32,7 +33,7 @@ export interface SentRun {
 
 /** A scope's live and recorded runs with their logs, newest first, RESULTS_RUN_CAP at most (`capped` when more were sent). */
 export async function sentRuns(tx: InTx, scope: SQL | undefined): Promise<{ runs: SentRun[]; capped: boolean }> {
-  const runs = await tx.select({ id: r.id, projectId: r.projectId, number: r.number, title: r.title, source: r.source, createdAt: r.createdAt }).from(r)
+  const runs = await tx.select({ id: r.id, projectId: r.projectId, number: r.number, title: r.title, source: r.source, createdAt: r.createdAt, seq: r.seq }).from(r)
     .where(and(scope, inArray(r.source, [...COUNTED_SOURCES]))).orderBy(desc(r.createdAt), desc(r.id)).limit(RESULTS_RUN_CAP + 1);
   const kept = runs.slice(0, RESULTS_RUN_CAP);
   const read = new Map<string, { events: RunEvent[]; complete: boolean; last: number }>();
@@ -49,7 +50,10 @@ export async function sentRuns(tx: InTx, scope: SQL | undefined): Promise<{ runs
     }
   }
   return {
-    runs: kept.map((x) => ({ ...x, events: read.get(x.id)?.events ?? [], complete: read.get(x.id)?.complete ?? false })),
+    runs: kept.map(({ seq, ...x }) => {
+      const log = read.get(x.id);
+      return { ...x, events: log?.events ?? [], complete: !!log && log.complete && log.last === seq };
+    }),
     capped: runs.length > RESULTS_RUN_CAP,
   };
 }

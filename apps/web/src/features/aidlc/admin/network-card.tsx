@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import type { AdminNetworkRunDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { type Column, ColumnsMenu, DataTable, EmptyState, Panel, RelativeTime, Toolbar } from "@starterkit/ui/ds";
 import { cn } from "@starterkit/ui/lib/cn";
@@ -18,6 +18,7 @@ import { useTableQuery } from "@/lib/client/use-table-query";
 import type { InsightsState } from "@/lib/shared/admin-insights-state";
 import { ADMIN_NETWORK_RUNS } from "@/lib/shared/queries";
 import { panelCount } from "../components/count";
+import { StaleNotice } from "../components/stale-notice";
 import { roleFill } from "../components/role-avatar";
 import { ROLE_ICON } from "../components/role-rail-view";
 import { useT } from "../i18n/lang";
@@ -50,8 +51,9 @@ function Mark({ desk }: { desk: Desk }) {
   );
 }
 
-function runColumns(t: T): Column<AdminNetworkRunDto>[] {
-  return [
+/** A handoff line counts each run once, so its runs carry no "times" of their own. */
+function runColumns(t: T, kind: DrawnLine["kind"]): Column<AdminNetworkRunDto>[] {
+  const columns: Column<AdminNetworkRunDto>[] = [
     { key: "request", header: t("admin.net.col.request"), mobile: "title", hideable: false, cell: (r) => (
       <Link href={`/aidlc/requests/${encodeURIComponent(r.id)}`} className="grid text-body-sm hover:underline">
         <span className="font-medium text-fg">#{r.number} {r.title}</span>
@@ -61,14 +63,15 @@ function runColumns(t: T): Column<AdminNetworkRunDto>[] {
     { key: "times", header: t("admin.net.col.times"), mobile: "meta", className: "tabular-nums", cell: (r) => <span className="text-body-sm text-fg">{formatNumber(r.times)}</span> },
     { key: "createdAt", header: t("admin.net.col.sent"), mobile: "meta", sortable: true, cell: (r) => <RelativeTime at={Date.parse(r.createdAt)} /> },
   ];
+  return kind === "handoff" ? columns.filter((c) => c.key !== "times") : columns;
 }
 
 /** The runs behind the chosen line (FR-UI-25), a server list with its page in the URL. */
-function LineRuns({ st, line, title, onClear }: { st: InsightsState; line: string; title: string; onClear: () => void }) {
+function LineRuns({ st, line, kind, title, onClear }: { st: InsightsState; line: string; kind: DrawnLine["kind"]; title: string; onClear: () => void }) {
   const t = useT();
   const def = useMemo(() => ADMIN_NETWORK_RUNS(st, line), [st, line]);
   const list = useTableQuery<AdminNetworkRunDto, Record<never, string>>(def);
-  const columns = runColumns(t);
+  const columns = runColumns(t, kind);
   return (
     <Panel flush icon={LogIcon} title={t("admin.net.runs")} description={title} count={panelCount(list.total, list.totalCapped)}
       toolbar={<Toolbar end={<><SavedViewsMenu /><ColumnsMenu columns={columns} hidden={list.hidden} onChange={list.setHidden} />
@@ -102,6 +105,9 @@ export function NetworkCard({ st }: { st: InsightsState }) {
   const skeleton = useDelayedFlag(!q.data && !q.error);
   const d = q.data;
   const lines = useMemo(() => (d ? drawnLines(t, d) : []), [t, d]);
+  // A line no run of this range or project used (a new choice, an old link) leaves the URL, so the hint shows again.
+  const missing = !!d && !!chosen && !lines.some((l) => l.key === chosen);
+  useEffect(() => { if (missing) choose(null); });
   if (q.error && !d) {
     return (
       <Panel title={t("admin.net.title")}>
@@ -117,7 +123,7 @@ export function NetworkCard({ st }: { st: InsightsState }) {
   const footnote = [d.read === 1 ? t("admin.net.readOne") : t("admin.net.read", { n: formatNumber(d.read) }), d.unread ? t("admin.net.unread", { n: formatNumber(d.unread) }) : null].filter(Boolean).join(" ");
   return (
     <div className="grid gap-4">
-      <Panel title={t("admin.net.title")} description={t("admin.net.lead")} footnote={footnote}>
+      <Panel title={t("admin.net.title")} description={t("admin.net.lead")} footnote={footnote} notice={q.error ? <StaleNotice q={q} /> : undefined}>
         {!lines.length ? <EmptyState icon={LogIcon} title={t("admin.net.empty.title")} description={t("admin.net.empty.text")} /> : (
           <div className="grid gap-5">
             <div data-slot="combined-network" className="relative w-full" style={{ aspectRatio: `${BOX.w} / ${BOX.h}` }}>
@@ -163,7 +169,7 @@ export function NetworkCard({ st }: { st: InsightsState }) {
           </div>
         )}
       </Panel>
-      {picked ? <LineRuns st={st} line={picked.key} title={`${picked.text} · ${picked.count}`} onClear={() => choose(null)} />
+      {picked ? <LineRuns st={st} line={picked.key} kind={picked.kind} title={`${picked.text} · ${picked.count}`} onClear={() => choose(null)} />
         : lines.length > 0 && <p className="text-body-sm text-fg-3">{t("admin.net.pick")}</p>}
     </div>
   );

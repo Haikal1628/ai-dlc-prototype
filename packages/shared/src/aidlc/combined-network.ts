@@ -8,8 +8,9 @@ import type { Agent } from "./run";
  * - a handoff line between neighbouring columns counts the runs whose work passed it: the desk before ran, the one after
  *   was reached; a column no desk of the run reached is passed over, as on a run's own network. An engine `handoff` event
  *   says the same thing as the titles it stands beside, so a line counts once per run whichever says so;
- * - a line back to the Software Engineer counts every time a check sent the work back: CI failed, the Security Engineer
- *   returned it, QA failed it (the "Builder and CI" arc of many retries);
+ * - a line back to the Software Engineer counts every time a check really sent the work back to it (run.ts): a CI failure
+ *   the run did not park on, a QA FAIL or a Security finding followed by a rework (one followed by a replan went to the
+ *   System Analyst instead, one that used the last round parked the run); the "Builder and CI" arc of many retries;
  * - a line to the parking shelf counts every time a run parked, from the desk the log last reached before it (the
  *   Product Owner's desk when it reached no other one: the request and G1 are theirs).
  * A run whose log is not whole (`complete` false, no event, or no "Request sent") is not guessed at: it counts as unread.
@@ -32,10 +33,12 @@ export interface CombinedNetwork {
 }
 export interface NetworkLog { events: readonly RunEvent[]; complete: boolean }
 
-const BACK: readonly [string, (e: RunEvent) => boolean][] = [
-  ["ci", (e) => e.actor === "CI" && e.title.startsWith("CI failed")],
-  ["security", (e) => !!e.security?.returned],
-  ["qa", (e) => e.actor === "QA" && e.title === "QA verdict: FAIL"],
+/** A check's finding and the event right after it: it went back to the Software Engineer only if that says so. */
+const reworked = (next: RunEvent | undefined) => !!next && /^Rework \d/.test(next.title);
+const BACK: readonly [string, (e: RunEvent, next: RunEvent | undefined) => boolean][] = [
+  ["ci", (e, next) => e.actor === "CI" && e.title.startsWith("CI failed") && next?.title !== "Run parked"],
+  ["security", (e, next) => !!e.security?.returned && reworked(next)],
+  ["qa", (e, next) => e.actor === "QA" && e.title === "QA verdict: FAIL" && reworked(next)],
 ];
 const AGENT_DESK: Partial<Record<string, string>> = Object.fromEntries(DESKS.map((d) => [d.role, d.id]));
 const deskOfAgent = (a: Agent): string | undefined => AGENT_DESK[(TOOK_OVER as Partial<Record<Agent, Agent>>)[a] ?? a];
@@ -54,7 +57,9 @@ function deskOf(e: RunEvent): string | undefined {
 export function linesOfRun(log: NetworkLog): Map<string, number> | null {
   const events = [...log.events].sort((a, b) => a.seq - b.seq);
   if (!log.complete || !events.some((e) => e.title === "Request sent")) return null;
-  const reached = new Set<string>(["owner"]), ran = new Set<string>([...ranBefore(events), "owner"]);
+  // A retired role's work counts at the desk that took its job over, as on a run's own network.
+  const asToday = events.map((e) => { const by = (TOOK_OVER as Partial<Record<string, Agent>>)[e.actor]; return by ? { ...e, actor: by } : e; });
+  const reached = new Set<string>(["owner"]), ran = new Set<string>([...ranBefore(asToday), "owner"]);
   for (const e of events) {
     const d = deskOf(e);
     if (d) reached.add(d);
@@ -67,7 +72,7 @@ export function linesOfRun(log: NetworkLog): Map<string, number> | null {
   columns.slice(0, -1).forEach((col, i) => {
     for (const a of col) if (ran.has(a)) for (const b of columns[i + 1]!) add(`${a}>${b}`);
   });
-  for (const [check, is] of BACK) { const n = events.filter(is).length; if (n) add(`${check}>builder`, n); }
+  for (const [check, is] of BACK) { const n = events.filter((e, i) => is(e, events[i + 1])).length; if (n) add(`${check}>builder`, n); }
   let at = "owner";
   for (const e of events) {
     if (e.title === "Run parked") add(`${at}>${PARKED}`);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AdminNetworkDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { getT } from "../i18n";
-import { combinedDesks, drawnLines, widthOf } from "./network-model";
+import { backPath, combinedDesks, drawnLines, parkPath, SHELF_Y, widthOf } from "./network-model";
 
 const t = getT("en");
 const dto = (lines: AdminNetworkDto["lines"], desks: AdminNetworkDto["desks"]): AdminNetworkDto =>
@@ -27,5 +27,11 @@ describe("the combined network's drawing (F-B5, PRD §12.10.3)", () => {
     ]);
     expect(lines.every((l) => l.d.startsWith("M "))).toBe(true);
     expect(lines[0]?.width).toBe(8);
+  });
+
+  it("a send-back leaves the check's left side and arcs at the given height; a parking leaves the right side, then drops to the shelf", () => {
+    const qa = { x: 700, y: 270, r: 27 }, builder = { x: 400, y: 190, r: 33 };
+    expect(backPath(qa, builder, 60)).toBe("M 673 270 C 591.1 60 400 60 400 157");
+    expect(parkPath(qa, 120)).toBe(`M 727 270 H 750.4 V ${SHELF_Y}`);
   });
 });
