@@ -63,6 +63,10 @@ describe("MotionSection patterns and rules", () => {
     expect(step).toBe("70");
     expect(RULES_ONLY.find((p) => p.id === "typed-bubble")?.duration).toBe(`starts after ${fmtMs(DUR.pop)} · ${step} ms per word (CSS token --type-step) · caret blinks 3 times over ${fmtMs(DUR.tween)} each`);
   });
+  it("the empty and error pictures row prints --art-dur in tokens.css (PRD 12.7)", () => {
+    const css = readFileSync(path.resolve(import.meta.dirname, "../../../../../packages/ui/src/styles/tokens.css"), "utf8");
+    expect(RULES_ONLY.find((p) => p.id === "state-art")?.duration).toBe(`${/--art-dur:\s*(\d+)ms;/.exec(css)?.[1]} ms loop (CSS token --art-dur)`);
+  });
   it("rules table has the four columns and one row per pattern plus the rules-only rows", () => {
     for (const c of ["Pattern", "Layer", "Duration", "Reduced motion"]) expect(html).toMatch(new RegExp(`<th scope="col"[^>]*>${c}</th>`));
     expect(html.match(/data-pattern="/g)).toHaveLength(RULES.length);

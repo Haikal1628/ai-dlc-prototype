@@ -1,5 +1,6 @@
 "use client";
 
+import { StateArt, type StateArtKind } from "@starterkit/ui/ds/state-art";
 import {
   ActionCard, ActionMenu, Avatar, DropZone, FieldList, FormatExample, Inspector, InspectorSection, SwitchRow, ToggleChips, AvatarStack, BlockedButton, Breadcrumb, CategoryChip, Checkbox, ConfirmActionDialog, CountBadge, EmptyState, ErrorState, Field, PasswordChecks,
   EditorRow, Kbd, LiveCountBadge, StatusGlyph, Meter, NavigationPreview, PageZone, Panel, RouteTabs, SecretOnceDialog, Spec, StatusChip, StepItem, Stepper, TickMeter, LimitCounter, ApprovalProgress, type IndicatorStep,
@@ -22,6 +23,11 @@ import { MAPPING_MODE_LABEL, categoryChip } from "@/lib/shared/categories";
 import { AffectGroup } from "../affect/gallery";
 import { sample } from "../sample-toast";
 import { useHashScroll } from "../use-hash-scroll";
+
+const STATE_ART: readonly { kind: StateArtKind; use: string }[] = [
+  { kind: "projects", use: "No project yet" }, { kind: "waits", use: "Nothing to decide" }, { kind: "request", use: "No request yet" }, { kind: "members", use: "No members yet" },
+  { kind: "search", use: "Nothing matches the search" }, { kind: "error", use: "The server is out of reach" }, { kind: "missing", use: "The record isn't there" },
+];
 
 /** Loaded on the first open: its Radix dialog stays out of the page body's chunk. */
 const FullScreenEditor = dynamic(() => import("@starterkit/ui/ds/full-screen-editor").then((m) => m.FullScreenEditor), { ssr: false });
@@ -132,6 +138,9 @@ export function ComponentsSections() {
         <Panel title="Empty and error" className="col-span-12 md:col-span-6" bodyClassName="grid gap-2 sm:grid-cols-2">
           <EmptyState icon={UsersIcon} title="No users yet" description="Users appear here after you create the first one." />
           <ErrorState title="Couldn't load metrics" cause="The metrics source isn't responding. Try again in a minute." lastGood={Date.UTC(2026, 9, 16, 7, 2)} onRetry={() => undefined} />
+        </Panel>
+        <Panel title="Pictures for empty and failed states" className="col-span-12" bodyClassName="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {STATE_ART.map((x) => <figure key={x.kind} className="grid justify-items-center gap-2 text-center"><StateArt kind={x.kind} /><figcaption className="text-body-sm text-fg-2">{x.use}</figcaption></figure>)}
         </Panel>
         <Panel title="Menus, tooltips and dialogs" className="col-span-12 md:col-span-6">
           <div className="grid gap-4">

@@ -2,6 +2,7 @@
 import dynamic from "next/dynamic";
 import { panelCount } from "./components/count";
 import { ClearFilters } from "./components/clear-filters";
+import { stateArt } from "./components/state-art";
 import { listError } from "./lists-model";
 import { useRef, useState } from "react";
 import { projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
@@ -142,8 +143,8 @@ export function ProjectMembers({ space, name, can, myRoles }: {
                 sort={q.sort} onSortChange={q.onSortChange} paging={q.paging}
                 error={q.loadError ? listError(t, q.loadError, t("members.failed"), () => void q.query.refetch()) : null}
                 empty={q.state.q
-                  ? { icon: UsersIcon, title: t("members.noMatch"), description: t("ui.list.noMatchText"), action: <ClearFilters onClear={() => q.set({ q: "" })} /> }
-                  : { icon: UsersIcon, title: t("members.empty"), description: t("members.emptyText") }}
+                  ? { icon: UsersIcon, art: stateArt("search"), title: t("members.noMatch"), description: t("ui.list.noMatchText"), action: <ClearFilters onClear={() => q.set({ q: "" })} /> }
+                  : { icon: UsersIcon, art: stateArt("members"), title: t("members.empty"), description: t("members.emptyText") }}
                 rowActions={manage || setPerms ? (m) => {
                   const cell = permissionCell(m.roles, permsOf(m.userId));
                   const actions = [

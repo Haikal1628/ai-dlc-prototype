@@ -20,6 +20,7 @@ import { useNow } from "./store";
 import { NewRequest, useBar } from "./top-bar";
 import { StaleNotice } from "./components/stale-notice";
 import { ClearFilters } from "./components/clear-filters";
+import { stateArt } from "./components/state-art";
 import { listError } from "./lists-model";
 
 type Tab = "mine" | "all";
@@ -99,8 +100,8 @@ export function AidlcRequestsScreen() {
                 sort={q.sort} onSortChange={q.onSortChange} paging={q.paging}
                 error={q.loadError ? listError(t, q.loadError, t("reqs.failed"), () => void q.query.refetch()) : null}
                 empty={filtered
-                  ? { icon: LogIcon, title: t("ui.list.reqs.noMatch"), description: t("ui.list.noMatchText"), action: <ClearFilters onClear={() => q.set(DEFAULTS)} /> }
-                  : { icon: LogIcon, title: t(`reqs.empty.${tab}`), description: t(`reqs.emptyText.${tab}`) }} />
+                  ? { icon: LogIcon, art: stateArt("search"), title: t("ui.list.reqs.noMatch"), description: t("ui.list.noMatchText"), action: <ClearFilters onClear={() => q.set(DEFAULTS)} /> }
+                  : { icon: LogIcon, art: stateArt("request"), title: t(`reqs.empty.${tab}`), description: t(`reqs.emptyText.${tab}`) }} />
             </Panel>
           )}
         </FilterLayout>

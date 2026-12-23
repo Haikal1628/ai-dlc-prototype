@@ -22,6 +22,7 @@ import { DOT_FILL, rowDot } from "./dot-tone";
 import { ProjectLanes } from "./project-lanes";
 import { StaleNotice } from "./components/stale-notice";
 import { ClearFilters } from "./components/clear-filters";
+import { stateArt } from "./components/state-art";
 import { listError } from "./lists-model";
 
 // The table is the default view; the board arrives when chosen (bundle budget, lazy-parts.test.ts).
@@ -100,8 +101,8 @@ function RequestTable({ projectId, toggle }: { projectId: string; toggle: React.
               sort={q.sort} onSortChange={q.onSortChange} paging={q.paging}
               error={q.loadError ? listError(t, q.loadError, t("reqs.failed"), () => void q.query.refetch()) : null}
               empty={filtered
-                ? { icon: LogIcon, title: t("ui.list.reqs.noMatch"), description: t("ui.list.noMatchText"), action: <ClearFilters onClear={() => q.set(DEFAULTS)} /> }
-                : { icon: LogIcon, title: t("reqs.empty.all"), description: t("preq.emptyText") }} />
+                ? { icon: LogIcon, art: stateArt("search"), title: t("ui.list.reqs.noMatch"), description: t("ui.list.noMatchText"), action: <ClearFilters onClear={() => q.set(DEFAULTS)} /> }
+                : { icon: LogIcon, art: stateArt("request"), title: t("reqs.empty.all"), description: t("preq.emptyText") }} />
           </Panel>
         )}
       </FilterLayout>

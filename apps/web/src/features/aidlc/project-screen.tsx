@@ -28,6 +28,7 @@ const ProjectParts = dynamic(() => import("./project-parts").then((m) => m.Proje
 const ProjectSettings = dynamic(() => import("./project-settings-tab").then((m) => m.ProjectSettings), { ssr: false, loading: () => <LazyShape h={420} /> });
 import { useAidlcHome, useAidlcMemberFaces, useAidlcProject, useAidlcProjectPlace } from "./use-aidlc";
 import { SetupNotice } from "./setup-notice";
+import { stateArt } from "./components/state-art";
 import { NoOwnerNotice } from "./components/no-owner-notice";
 
 const PROJECTS = "/aidlc/projects";
@@ -61,7 +62,7 @@ export function AidlcProjectScreen({ id, can, roles }: { id: string; can: readon
       <div className="grid gap-section">
         <PageHeader title={t("projectPage.notFound")} />
         <Panel>
-          <EmptyState icon={NotFoundIcon} title={t("projectPage.notFound")} description={t("projectPage.notFoundText")}
+          <EmptyState icon={NotFoundIcon} art={stateArt("missing")} title={t("projectPage.notFound")} description={t("projectPage.notFoundText")}
             action={<Button asChild variant="secondary"><Link href={PROJECTS}>{t("projectPage.toProjects")}</Link></Button>} />
         </Panel>
       </div>
@@ -148,7 +149,7 @@ function AidlcProjectGone() {
     <div className="grid gap-section">
       <PageHeader title={t("projectPage.notFound")} />
       <Panel>
-        <EmptyState icon={NotFoundIcon} title={t("projectPage.notFound")} description={t("projectPage.notFoundText")}
+        <EmptyState icon={NotFoundIcon} art={stateArt("missing")} title={t("projectPage.notFound")} description={t("projectPage.notFoundText")}
           action={<Button asChild variant="secondary"><Link href={PROJECTS}>{t("projectPage.toProjects")}</Link></Button>} />
       </Panel>
     </div>

@@ -320,7 +320,8 @@ describe("affectUI look on the shared components (design-system.md §3.7)", () =
     const gap = decls(":root");
     expect(["card", "section", "list", "expand-top", "expand", "dialog-end"].map((k) => gap[`gap-${k}`])).toEqual(["16px", "21px", "13px", "12px", "16px", "16px"]);
     for (const k of ["card", "section", "list", "expand-top", "expand", "dialog-end", "zone", "grid", "dense"]) {
-      expect(new RegExp(`--spacing-${k === "grid" ? "gutter" : k}: (\\d+px);`).exec(BASE)?.[1], k).toBe(gap[`gap-${k}`]);
+      // The card's is its default: a roomy card sets --card-pad over it.
+      expect(new RegExp(`--spacing-${k === "grid" ? "gutter" : k}: (?:var\\(--card-pad, )?(\\d+px)\\)?;`).exec(BASE)?.[1], k).toBe(gap[`gap-${k}`]);
     }
   });
   it("the page rhythm steps by the golden ratio (Fibonacci 8 · 13 · 21 · 34): dense → list and gutter → section → zone", () => {

@@ -23,6 +23,7 @@ import { AIDLC_PROJECTS_SHAPE } from "./shapes";
 import { useAidlcHome } from "./use-aidlc";
 import { StaleNotice } from "./components/stale-notice";
 import { ClearFilters } from "./components/clear-filters";
+import { stateArt } from "./components/state-art";
 import { listError } from "./lists-model";
 
 // Opens on a press, so it loads then, never with the page (the route sits at the first-load budget, design 23 Dec 2026).
@@ -67,7 +68,7 @@ export function AidlcProjectsScreen() {
       {dialog}
       {h.projects.length ? <ProjectTable t={t} projects={h.projects} /> : (
         <Panel size="roomy">
-          <EmptyState icon={FolderIcon} title={t("ui.list.projects.empty")} description={t(may ? "ui.list.projects.emptyCreate" : "ui.list.projects.emptyText")}
+          <EmptyState icon={FolderIcon} art={stateArt("projects")} title={t("ui.list.projects.empty")} description={t(may ? "ui.list.projects.emptyCreate" : "ui.list.projects.emptyText")}
             action={<Button asChild variant="secondary" size="sm"><Link href="/aidlc/help">{t("ui.list.howItWorks")}<Icon icon={ArrowRightIcon} /></Link></Button>} />
         </Panel>
       )}
@@ -121,7 +122,7 @@ function ProjectTable({ t, projects }: { t: T; projects: readonly Row[] }) {
           </Table>
         </div>
       ) : (
-        <EmptyState icon={FolderIcon} title={t("ui.list.projects.noMatch")} description={t("ui.list.noMatchText")} action={<ClearFilters onClear={() => set({ q: "", show: "all" })} />} />
+        <EmptyState icon={FolderIcon} art={stateArt("search")} title={t("ui.list.projects.noMatch")} description={t("ui.list.noMatchText")} action={<ClearFilters onClear={() => set({ q: "", show: "all" })} />} />
       )}
     </Panel>
   );
