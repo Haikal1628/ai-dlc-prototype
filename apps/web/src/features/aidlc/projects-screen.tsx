@@ -30,7 +30,7 @@ import { listError } from "./lists-model";
 const NewProjectDialog = dynamic(() => import("./new-project-dialog").then((m) => m.NewProjectDialog), { ssr: false });
 
 type Row = AidlcHomeDto["projects"][number];
-const FILTERS: readonly ProjectFilter[] = ["all", "working", "idle"];
+const FILTERS: readonly ProjectFilter[] = ["all", "working", "idle", "archived"];
 const filterOf = (v: string | null): ProjectFilter => ((FILTERS as readonly string[]).includes(v ?? "") ? (v as ProjectFilter) : "all");
 
 /**
@@ -100,7 +100,7 @@ function ProjectTable({ t, projects }: { t: T; projects: readonly Row[] }) {
           <Input type="search" aria-label={t("projects.search")} placeholder={t("projects.search")} defaultValue={text} className="w-56"
             onChange={(e) => set({ q: e.currentTarget.value })} />
           <Segmented label={t("projects.show")} value={filter} onChange={(show) => set({ show })}
-            options={FILTERS.map((v) => ({ value: v, label: t(`projects.filter.${v}`), count: counts[v] }))} />
+            options={FILTERS.filter((v) => v !== "archived" || counts.archived > 0 || filter === v).map((v) => ({ value: v, label: t(`projects.filter.${v}`), count: counts[v] }))} />
         </span>
       )}>
       {rows.length ? (

@@ -225,14 +225,24 @@
               "type": "null"
             }
           ]
+        },
+        "sentTo": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
         "state",
         "error",
-        "source"
+        "source",
+        "sentTo"
       ],
       "additionalProperties": false
+    },
+    "archived": {
+      "type": "boolean"
     },
     "createdAt": {
       "type": "string"
@@ -251,6 +261,7 @@
     "agentRoles",
     "orgAgentsOff",
     "setup",
+    "archived",
     "createdAt"
   ],
   "additionalProperties": false
