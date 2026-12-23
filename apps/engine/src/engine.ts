@@ -17,7 +17,7 @@ import { redactActivity } from "./activity";
 import { ROLE_FN, rolesOf, StepCostLimit } from "./agents";
 import { lastShots, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
 import { runCi } from "./ci";
-import { evidenceOf, notCheckedOf, qaCriteriaOf } from "@starterkit/shared/aidlc/evidence";
+import { evidenceOf, notCheckedOf, qaCriteriaOf, whatToTryOf } from "@starterkit/shared/aidlc/evidence";
 import { DEPARTURES, departuresMarkdown, designDiffers, evidenceMarkdown, readDepartures, type EvidenceFacts } from "./evidence";
 import { apply, gate, type GateRole } from "./gate";
 import { patchesOf } from "./patch";
@@ -560,7 +560,7 @@ export class Engine {
       s.findings = qa.findings.filter((x) => !x.met).map((x) => `${x.criterion}: ${x.evidence}`);
       writeFileSync(this.file(r.id, ARTIFACTS.qaVerdict), `${JSON.stringify({ verdict: qa.verdict, blockedBy: qa.blockedBy ?? null, findings: qa.findings, notChecked: qa.notChecked ?? null }, null, 2)}\n`);
       s.handed = { agent: actor, files: [`${runDir(r.id)}${ARTIFACTS.qaVerdict}`] };
-      s.run = qaResult(r, qa.verdict, done, meter, this.o.policy, qa.blockedBy, qa.note, qaCriteriaOf(qa.findings), qa.notChecked && notCheckedOf(qa.notChecked));
+      s.run = qaResult(r, qa.verdict, done, meter, this.o.policy, qa.blockedBy, qa.note, qaCriteriaOf(qa.findings), qa.notChecked && notCheckedOf(qa.notChecked), qa.whatToTry && whatToTryOf(qa.whatToTry));
       if (s.run.stage === "verified") {
         s.run = withReviewSha(s.run, base); // G2 is bound to the commit QA judged
         // The G2 facts go on the Verified PR event before the log is exported (PRD §12.13 item 2), so the bundle's
@@ -637,7 +637,9 @@ export class Engine {
     else await stopRunPreview(this.o.dir, this.deployHome, id);
     const taken = !running && out.failed?.startsWith("Something already answers") === true;
     const why = healthy ? null : taken ? "Another program took its port just as it started." : out.failed ?? (out.health.ok ? "Its command ended: a test server must keep running, so the engine can stop it after the decision." : null);
-    s.run = previewChecked(s.run, url, healthy, why, this.o.now());
+    // The sign-in name people are told comes from main's settings, never the run's branch: an agent's change can't alter it.
+    const onMain = await readPreview(this.o.dir, "main");
+    s.run = previewChecked(s.run, url, healthy, why, this.o.now(), onMain?.ok ? onMain.preview.account : undefined);
   }
   /** Stops the run's test server by its own PID, drops its folder and its record; one that will not stop stays recorded. */
   private async stopPreview(s: State) {

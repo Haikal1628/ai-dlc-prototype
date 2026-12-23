@@ -97,6 +97,9 @@ In notChecked, name each thing a person approving this change could expect you c
 plain words, with why: a part no test or screenshot shows, a browser or screen size nobody opened, behaviour you only read in the
 code. A criterion you could not judge makes the verdict INCONCLUSIVE; it is never only a line here. Leave the list empty when
 nothing was left out, never to look thorough.
+In whatToTry, when the change can be tried in the app, write one short sentence for the person approving it: what to do there to
+see the change work, in plain words (for example "Put an item in the cart, pay with QRIS, check the receipt"). Leave it out when
+there is nothing to try. It is shown to them as your words and decides nothing.
 Verdict: PASS only if every criterion is met and CI is green. FAIL if a criterion is not met.
 INCONCLUSIVE if you cannot tell from what you can read. BLOCKED, with blockedBy, if the work cannot be judged or done as asked:
 spec (the criteria or tests contradict the request), scope, lockedTest (a locked test is wrong), access, or technical.`,

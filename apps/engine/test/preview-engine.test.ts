@@ -77,6 +77,23 @@ describe("a test server per run before the final approval", () => {
     expect(existsSync(slot.dir)).toBe(false);
   });
 
+  test("the sign-in name the card shows comes from main's settings, never from the run's branch (PRD 1.10)", async () => {
+    const p = await project("pv-account", { ...SERVER, account: "demo@shop.test" });
+    await p.submit(1);
+    // The Builder rewrites the settings on its branch with another name; the card still says main's.
+    const settings = JSON.parse(readFileSync(path.join(p.dir, ".aidlc/project.json"), "utf8")) as { deploy: { preview: Record<string, unknown> } };
+    settings.deploy.preview.account = "agent@elsewhere.test";
+    // A settings change takes the full path: the plan is approved, then the run goes on to QA and its test server.
+    const e = p.engine({ builds: [{ ".aidlc/project.json": `${JSON.stringify(settings, null, 2)}\n` }] });
+    expect((await e.advance(1)).stage).toBe("g1");
+    await e.decideG1(1, { person: "Rina", role: "Owner" }, "approve", "");
+    const run = await e.advance(1);
+    expect(run.stage).toBe("verified");
+    expect((await git(p.dir, "show", `${run.reviewSha!}:.aidlc/project.json`)).out).toContain("agent@elsewhere.test");
+    const ready = run.log.find((e) => e.title === "Test server ready" || e.title === "Test server is not healthy");
+    expect([ready?.preview?.account, run.preview?.account]).toEqual(["demo@shop.test", "demo@shop.test"]);
+  });
+
   test("sent back to fix: the server stops; once QA passes again a new one serves the new commit", async () => {
     const p = await project("pv-rework", SERVER);
     await p.submit(1);

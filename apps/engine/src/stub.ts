@@ -116,7 +116,7 @@ export function stubAgents(s: StubScript = {}): Agents {
     ...(s.planCheck === undefined ? {} : { planCheck: async () => ({ meter: ZERO, effort: EFFORT, check: s.planCheck! }) }),
     async qa(i) {
       const v = pick(s.qa, i.attempt) ?? { verdict: "PASS" as Verdict };
-      return { meter: ZERO, effort: EFFORT, verdict: v.verdict, ...(v.blockedBy ? { blockedBy: v.blockedBy } : {}), findings: [{ criterion: "AC-1", met: v.verdict === "PASS", evidence: "Stub verdict from the test script." }], notChecked: ["Stub: no browser was opened."] };
+      return { meter: ZERO, effort: EFFORT, verdict: v.verdict, ...(v.blockedBy ? { blockedBy: v.blockedBy } : {}), findings: [{ criterion: "AC-1", met: v.verdict === "PASS", evidence: "Stub verdict from the test script." }], notChecked: ["Stub: no browser was opened."], whatToTry: "Stub: open the page and read the farewell line." };
     },
   };
 }

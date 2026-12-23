@@ -20,17 +20,19 @@ export const QA_SCHEMA = {
     },
     /** What this review did not check (PRD 12.4 G2 card, "Not checked"); empty when nothing was left unchecked. */
     notChecked: { type: "array", items: { type: "string" } },
+    /** Optional (PRD 1.10, the G2 card's "What to try"): one sentence on what to try in the test server. Decides nothing. */
+    whatToTry: { type: "string" },
     note: { type: "string" },
   },
 } as const;
 
-export interface QaAnswer { verdict: Verdict; blockedBy?: BlockedBy; findings: Finding[]; notChecked?: string[]; note?: string }
+export interface QaAnswer { verdict: Verdict; blockedBy?: BlockedBy; findings: Finding[]; notChecked?: string[]; whatToTry?: string; note?: string }
 const VERDICTS: readonly string[] = ["PASS", "FAIL", "INCONCLUSIVE", "BLOCKED"];
 
 /**
  * A QA answer the engine may act on, or null. Beyond the shape: PASS needs at least one finding and every finding met;
  * FAIL needs a finding not met; BLOCKED needs its cause. Anything else is not a verdict (the caller makes it INCONCLUSIVE).
- * `notChecked` never decides: an answer without it (or with another shape) keeps its verdict, and the card says QA did not tell.
+ * `notChecked` and `whatToTry` never decide: an answer without it (or with another shape) keeps its verdict, and the card says QA did not tell.
  */
 export function parseQa(x: unknown): QaAnswer | null {
   if (!x || typeof x !== "object") return null;
@@ -49,5 +51,6 @@ export function parseQa(x: unknown): QaAnswer | null {
   if (verdict === "FAIL" && !findings.some((f) => !f.met)) return null;
   if (verdict === "BLOCKED" && !blockedBy) return null;
   const left = Array.isArray(o.notChecked) && o.notChecked.every((n) => typeof n === "string") ? (o.notChecked as string[]).map((n) => n.trim()).filter(Boolean) : undefined;
-  return { verdict, ...(blockedBy && verdict === "BLOCKED" ? { blockedBy } : {}), findings, ...(left ? { notChecked: left } : {}), ...(typeof o.note === "string" ? { note: o.note } : {}) };
+  return { verdict, ...(blockedBy && verdict === "BLOCKED" ? { blockedBy } : {}), findings, ...(left ? { notChecked: left } : {}),
+    ...(typeof o.whatToTry === "string" && o.whatToTry.trim() ? { whatToTry: o.whatToTry.trim() } : {}), ...(typeof o.note === "string" ? { note: o.note } : {}) };
 }

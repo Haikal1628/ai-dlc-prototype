@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Lang } from "../i18n";
 import { DecisionCard, type DecisionCardProps } from "./decision-card";
 import { both, inApp } from "./render.test-util";
@@ -17,6 +17,15 @@ async function mount(p: DecisionCardProps, lang: Lang = "en") {
   return el;
 }
 const card = (p: DecisionCardProps) => h(DecisionCard, p);
+/** A part that loads on demand (next/dynamic): waited for as the browser would, its update inside act. */
+async function part(el: HTMLElement, selector: string): Promise<Element> {
+  for (let i = 0; i < 100; i++) {
+    const hit = el.querySelector(selector);
+    if (hit) return hit;
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+  }
+  throw new Error(`${selector} never loaded`);
+}
 const button = (el: HTMLElement, name: string) => [...el.querySelectorAll("button")].find((b) => b.textContent?.trim() === name)!;
 const type = async (el: HTMLElement, text: string) => {
   const area = el.querySelector("textarea")!;
@@ -38,15 +47,27 @@ const g3 = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
   ready: { settings: true, keys: { set: 1, total: 1 }, server: { ok: true, status: 200, ms: 3, checks: 2, url: "http://127.0.0.1:4801/health" } },
   release: { title: "Fix the greeting", users: "The greeting says the right name.", approval: { name: "Rina", ago: "2 h ago", reason: "Tried it." }, before: { run: 3, sha: "a1b2c3d4e5f6a7b8" } }, onDecide: none, ...p,
 });
+// The parts some decisions show load on demand (next/dynamic): load each once, as a browser would, so a test that reads the
+// card's markup at once sees them whatever test ran before it.
+beforeAll(async () => {
+  for (const [p, slot] of [[g2(), "recommendation"], [g1({ clashes: [{ run: 3, files: ["src/a.ts"] }] }), "clash"], [g3(), "g3-ready"], [g3(), "g3-facts"]] as const) {
+    await part(await mount(p), `[data-slot="${slot}"]`);
+    await act(async () => root?.unmount());
+    root = undefined;
+  }
+});
+
 describe("the final approval card's Try it (kontrak-agent-0.79 section 5, pesanan B4)", () => {
-  it("a healthy test server: the address to open in a new tab, on this computer only", async () => {
+  it("a healthy test server: the first thing in the tray, its address, Open in a new tab (mockup paralel.html frame 5)", async () => {
     const el = await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: true } }));
     const box = el.querySelector('[data-slot="g2-try"]')!;
+    expect(el.querySelector("dl")!.firstElementChild).toBe(box);
     expect(box.textContent).toContain("Try it");
-    expect(box.textContent).toContain("Its own test server answers.");
+    expect(box.textContent).toContain("Only this request's changes, on a copy of the app.");
     const link = box.querySelector("a")!;
     expect([link.getAttribute("href"), link.getAttribute("target"), link.getAttribute("rel")]).toEqual(["http://127.0.0.1:41234/", "_blank", "noopener noreferrer"]);
-    expect(link.textContent).toContain("127.0.0.1:41234");
+    expect(link.textContent).toContain("Open");
+    expect(box.textContent).toContain("127.0.0.1:41234");
   });
   it("an unhealthy one has nothing to open: it says so, offers no address, and the choices stay open", async () => {
     const el = await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: false } }), "id");
@@ -55,8 +76,41 @@ describe("the final approval card's Try it (kontrak-agent-0.79 section 5, pesana
     expect(box.querySelector("a")).toBeNull();
     expect(button(el, "Setujui")).toBeTruthy();
   });
+  it("the sign-in name from the project's settings sits with a healthy server's address; an unhealthy one names none", async () => {
+    const el = await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: true, account: "demo@shop.test" } }));
+    expect(el.querySelector('[data-slot="g2-account"]')!.textContent).toBe("Sign in as demo@shop.test");
+    await act(async () => root?.unmount());
+    expect((await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: false, account: "demo@shop.test" } }))).querySelector('[data-slot="g2-account"]')).toBeNull();
+  });
+  it("what to try: QA's sentence as its words, as plain text; absent, no row", async () => {
+    const el = await mount(g2({ whatToTry: "<b>Open</b> Reports and press Export CSV." }));
+    const row = el.querySelector('[data-slot="g2-what-to-try"]')!;
+    expect(row.textContent).toBe("<b>Open</b> Reports and press Export CSV.In the QA Engineer's words");
+    expect(row.querySelector("b")).toBeNull();
+    await act(async () => root?.unmount());
+    expect((await mount(g2({ whatToTry: null }))).querySelector('[data-slot="g2-what-to-try"]')).toBeNull();
+  });
+  it("the checks in one line of words, in Indonesian too", async () => {
+    const said = ["ciPassed", "qaPassed", "securityNotCalled"] as const;
+    expect((await mount(g2({ said }))).querySelector('[data-slot="g2-said"]')!.textContent).toBe("Automatic tests passed · QA passed · Security not called");
+    await act(async () => root?.unmount());
+    expect((await mount(g2({ said }), "id")).querySelector('[data-slot="g2-said"]')!.textContent).toBe("Tes otomatis lolos · QA lolos · Keamanan tidak dipanggil");
+  });
   it("no test server: no Try it", async () => {
     expect((await mount(g2())).querySelector('[data-slot="g2-try"]')).toBeNull();
+  });
+  it("the question is Try it, then approve only with a healthy test server; else the usual one", async () => {
+    const title = (el: HTMLElement) => el.querySelector("h3")!.textContent;
+    expect(title(await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: true } })))).toBe("Try it, then approve");
+    await act(async () => root?.unmount());
+    expect(title(await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: false } })))).toBe("Can this work go into the app?");
+    await act(async () => root?.unmount());
+    expect(title(await mount(g2(), "id"))).toBe("Apakah hasil kerjanya boleh masuk ke aplikasi?");
+  });
+  it("under the choices: approval adds it to the app's code, never that users have it; not on a read-only card", async () => {
+    expect((await mount(g2())).querySelector('[data-slot="g2-after"]')!.textContent).toBe("After approval it is added to the app's code, not yet released to its users.");
+    await act(async () => root?.unmount());
+    expect((await mount(g2({ readOnly: true }))).querySelector('[data-slot="g2-after"]')).toBeNull();
   });
 });
 
@@ -102,7 +156,8 @@ describe("the G1 card's early clash warning (kontrak-agent-0.79 section 4, pesan
 describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
   it("Ready to release names the settings, the keys and the test server, with its address to open in a new tab", async () => {
     const el = await mount(g3());
-    const ready = el.querySelector('[data-slot="g3-ready"]')!;
+    // G3's parts load on demand: wait for them as the browser would.
+    const ready = await part(el, '[data-slot="g3-ready"]');
     expect(ready.textContent).toContain("Read from the merged commit");
     expect(ready.textContent).toContain("1 of 1 set");
     expect(ready.textContent).toContain("Healthy, answered 200 in 3 ms (checks: 2)");
@@ -112,7 +167,8 @@ describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
     expect(el.textContent).toContain("Nothing changes for users until you put it live.");
   });
   it("says what users get, who gave the final approval and why, and the version that goes back if it fails", async () => {
-    const facts = (await mount(g3())).querySelector('[data-slot="g3-facts"]')!;
+    const el = await mount(g3());
+    const facts = await part(el, '[data-slot="g3-facts"]');
     for (const s of ["The greeting says the right name.", "Rina, 2 h ago", "Tried it.", "The version from run #3 goes back on its own.", "a1b2c3d4e5f6"]) expect(facts.textContent).toContain(s);
   });
   it("a first release has no version to put back, and says so", async () => {
@@ -191,7 +247,7 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     // Less text (PRD 0.57): a check icon and "3/3" beside the bar; the words stay for screen readers.
     expect(en).toMatch(/<span aria-hidden="true"[^>]*>3\/3<\/span>/);
     expect(en).toContain('role="progressbar"');
-    expect(en).toMatch(/<summary[^>]*>.*See the details/s);
+    expect(en).toMatch(/<summary[^>]*>.*See the evidence/s);
     expect(en).toContain("evidence list");
     expect(en).toMatch(/>Cost<\/dt><dd[^>]*>\$0\.07<\/dd>/);
     expect(id).toContain("3 dari 3 pemeriksaan lulus");

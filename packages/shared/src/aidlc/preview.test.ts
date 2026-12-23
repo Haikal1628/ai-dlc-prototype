@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deployOf, previewOf } from "./deploy";
+import { DEPLOY_DEFAULT_TIMEOUT_SEC, PREVIEW_ACCOUNT_MAX, deployOf, previewOf } from "./deploy";
 import { parseEvent, toEvents } from "./events";
 import { parseTitle } from "./event-titles";
 import { newRun, previewChecked, previewStopped, type RunState } from "./run";
@@ -27,6 +27,17 @@ describe("deploy.preview settings", () => {
     expect(bad({ command: ["bun", "start"], health: "//evil/health" })).toContain("deploy.preview.health");
     expect(bad({ command: ["bun", "start"], health: "/h", port: 3 })).toContain("deploy.preview.port is not a deploy setting");
     expect(bad({ command: "bun start", health: "/h" })).toContain("deploy.preview.command");
+  });
+  it("account: a sign-in name on one line, trimmed; a password key is refused by name and its value never said", () => {
+    const read = (preview: unknown) => previewOf({ preview });
+    expect(read({ command: ["bun", "start"], health: "/h", account: " demo@shop.test " })).toEqual({ ok: true, preview: { command: ["bun", "start"], health: "/h", account: "demo@shop.test" }, healthTimeoutSec: DEPLOY_DEFAULT_TIMEOUT_SEC });
+    for (const account of ["", "  ", "a\nb", 3, "x".repeat(PREVIEW_ACCOUNT_MAX + 1)]) {
+      const r = read({ command: ["bun", "start"], health: "/h", account });
+      expect(r && !r.ok && r.problem).toContain("deploy.preview.account must be a sign-in name on one line");
+    }
+    const pw = read({ command: ["bun", "start"], health: "/h", account: "demo", password: "Hunter2-not-real" });
+    expect(pw && !pw.ok && pw.problem).toContain("deploy.preview.password is not a deploy setting");
+    expect(JSON.stringify(pw)).not.toContain("Hunter2-not-real");
   });
   it("a preview alone sets up no deploy after the merge; beside staging and production it is allowed", () => {
     expect(deployOf({ preview: { command: ["bun", "start"], health: "/health" } })).toBeNull();
@@ -71,5 +82,10 @@ describe("the run's test server", () => {
     expect(parseEvent({ ...ev, preview: { url: "http://10.0.0.5:41234/health", healthy: true } })).toBeNull();
     expect(parseEvent({ ...ev, preview: { url: URL_OK, healthy: "yes" } })).toBeNull();
     expect(parseEvent({ ...ev, v: 3 })).toBeNull();
+    // The sign-in name rides with it, stored and read back; a bad one refuses the line.
+    const named = toEvents(previewChecked(at(), URL_OK, true, null, T, "demo@shop.test")).at(-1)!;
+    expect(named.preview).toEqual({ url: URL_OK, healthy: true, account: "demo@shop.test" });
+    expect(parseEvent(JSON.parse(JSON.stringify(named)))).toEqual(named);
+    for (const account of ["", "a\nb", 3]) expect(parseEvent({ ...named, preview: { ...named.preview, account } })).toBeNull();
   });
 });
