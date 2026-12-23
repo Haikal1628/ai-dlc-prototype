@@ -155,6 +155,8 @@ export const ACTION_SHAPES: Record<string, [target: string, before: string, afte
   "aidlc.parts_save": ["aidlc_project", "parts", "parts"],
   "aidlc.parts_write": ["aidlc_project", "–", "retry"],
   "aidlc.request": ["aidlc_run", "–", "number, title"],
+  "aidlc.attachment_add": ["aidlc_attachment", "–", "name, kind, size"],
+  "aidlc.attachment_remove": ["aidlc_attachment", "name", "–"],
   "aidlc.decide": ["aidlc_run", "–", "gate, choice, role, version or commit, reason"],
   "aidlc.path_full": ["aidlc_run", "–", "to, role, reason"],
   "aidlc.away_set": ["aidlc_away", "–", "period and lent roles"],

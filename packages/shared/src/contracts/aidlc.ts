@@ -164,7 +164,17 @@ export type AidlcRunViewerDto = AidlcRunDetailDto["viewer"];
 export const SubmitAidlcRunBody = z.strictObject({
   title: z.string().trim().min(1, "Enter a title: one sentence on what is needed.").max(120),
   text: z.string().trim().min(20, "Describe the need in at least one sentence (20 characters).").max(2000),
+  /** Files the sender staged first (POST .../aidlc/attachments), at most 5 (F-A7). */
+  attachments: z.array(z.uuid()).max(5, "Attach at most 5 files to one request.").optional(),
 });
+/** A file staged for a request, or attached to a run (F-A7): its cleaned name, kind and size in bytes. */
+export const AidlcAttachmentDto = z.strictObject({
+  id: z.uuid(),
+  name: z.string().min(1).max(120),
+  kind: z.enum(["pdf", "docx", "md", "png", "jpeg", "gif", "webp"]),
+  size: z.number().int().min(1).max(10 * 1024 * 1024),
+});
+export type AidlcAttachmentDto = z.infer<typeof AidlcAttachmentDto>;
 export type SubmitAidlcRunBody = z.infer<typeof SubmitAidlcRunBody>;
 
 const reason = z.string().trim().max(2000).default("");

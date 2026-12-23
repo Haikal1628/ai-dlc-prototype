@@ -11,6 +11,11 @@ export type BackendInit = {
   method?: string; body?: BodyInit | null; contentType?: string; token?: string | null; challenge?: string | null;
   /** The browser's request (or a server component's headers): client IP and user agent for the API. */
   req?: { headers: Headers; signal?: AbortSignal };
+  /**
+   * A request's attached file (forward.ts `isUpload` only): the body streams; its checked, encoded name goes in
+   * X-Attachment-Name; `over()` true means the stream was cut at 10 MB, not that the API failed.
+   */
+  upload?: { name?: string; over: () => boolean };
 };
 
 /** No answer at all (refused, reset): safe to send a GET again. A timeout is a DOMException and is not retried. */
@@ -34,6 +39,7 @@ export async function backend(path: string, init: BackendInit = {}): Promise<Res
   if (init.token) headers.set("Authorization", `Bearer ${init.token}`);
   if (init.challenge) headers.set("X-Auth-Challenge", init.challenge);
   if (init.contentType) headers.set("Content-Type", init.contentType);
+  if (init.upload?.name) headers.set("X-Attachment-Name", init.upload.name);
   // Large completed files and SSE retain the ten-second header deadline. A disconnect aborts either body.
   const pathname = path.split("?")[0]!;
   const id = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
@@ -44,10 +50,13 @@ export async function backend(path: string, init: BackendInit = {}): Promise<Res
   const streaming = sse || download;
   const handshake = new AbortController();
   const handshakeTimer = streaming ? setTimeout(() => handshake.abort(), 10_000) : undefined;
-  const signal = AbortSignal.any([handshake.signal, ...(download ? [] : [AbortSignal.timeout(sse ? 360_000 : 10_000)]),
+  // An upload of 10 MB on a slow line: 5 minutes in all, and the browser going away aborts it (the API removes the part).
+  const signal = AbortSignal.any([handshake.signal, ...(download ? [] : [AbortSignal.timeout(sse ? 360_000 : init.upload ? 300_000 : 10_000)]),
     ...(init.req?.signal ? [init.req.signal] : [])]);
   const send = async () => {
-    const res = await fetch(c.API_BASE_URL + path, { method, headers, body: init.body ?? null, signal, cache: "no-store", redirect: "manual" });
+    const res = await fetch(c.API_BASE_URL + path, {
+      method, headers, body: init.body ?? null, signal, cache: "no-store", redirect: "manual", ...(init.upload ? { duplex: "half" } : {}),
+    } as RequestInit);
     if (!download || !res.body) return res;
     // Starting this pipe after headers gives the transfer its full allowance. Timeout or consumer
     // cancellation cancels the upstream body; the fetch signal still carries browser disconnects.
@@ -62,6 +71,8 @@ export async function backend(path: string, init: BackendInit = {}): Promise<Res
       return await send();
     }
   } catch (e) {
+    // The browser's file was over 10 MB: the caller answers 400; the API is not at fault.
+    if (init.upload?.over()) return apiError(400, "bad_request", "The file is larger than 10 MB. Attach a smaller one.");
     const err = e instanceof Error ? { name: e.name, message: e.message, code: (e.cause as { code?: string } | undefined)?.code } : { name: typeof e };
     log.error({ err, method, path: path.split("?")[0], requestId }, "api unreachable");
     return apiError(500, "internal", INTERNAL_COPY);

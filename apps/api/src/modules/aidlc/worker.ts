@@ -1,4 +1,4 @@
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { and, eq, inArray, ne, notInArray } from "drizzle-orm";
@@ -33,6 +33,7 @@ import { activitySink } from "./activity";
 import { partsHandlers } from "./parts";
 import { setupHandlers, setupSweep } from "./new-project";
 import { enqueuePushIfDue, guardSyncedSettings, noteTaken, pushHandlers, pushSweep, takeSource, targetOf } from "./source-push";
+import { copyRunAttachments, runAttachments } from "./attachments";
 
 /**
  * The aidlc.advance worker (DEC-066 option (a), WB 5): the only file in src/ that imports @starterkit/engine. One job runs
@@ -402,6 +403,14 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   // its active jobs only STOP_GRACE_MS (kernel/jobs.ts); a live step that outlasts it loses up to its last half second of
   // blocks (the run log keeps the step whole).
   const sink = activitySink({ spaceId, runId }, on);
+  // The request's attached files (F-A7), written again into the run's own working folder before every step and after
+  // it (the start step makes that folder; agents run from the next step on), so an agent's change there never stands.
+  const attached = await runAttachments(on, spaceId, runId);
+  const copyAttached = async () => {
+    const wd = path.join(workHome(project.id), `run-${run.number}`);
+    if (attached.length && existsSync(path.join(wd, ".git"))) await copyRunAttachments(wd, run.number, attached, (f) => withMergeLock(repo.path, f));
+  };
+  await copyAttached();
   const engine = new Engine({
     // Each run in its own working folder (PRD 1.08, pesanan B3): runs of different parts step at the same time.
     dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? noAgents)(),
@@ -414,6 +423,7 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     onActivity: (_n, actor, line) => sink.push(actor, line),
   });
   const out = await engine.step(run.number).finally(() => sink.close());
+  if (!isEnded(out.run)) await copyAttached();
   // An approved merge goes on to the project's source (F-A5): its own job, under this run's lock once this step lets go.
   await enqueuePushIfDue(spaceId, runId, out.run.log, project.setupSource);
   // Main brought settings changes into this run's sync (a take, another run): the re-check runs under them, so the final

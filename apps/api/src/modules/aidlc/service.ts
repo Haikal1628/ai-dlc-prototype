@@ -34,6 +34,7 @@ import { AI_STOPPED_QUEUED, conditionalAgents, laneOf, projectAgents, queuedAtOf
 import { recordDecision } from "./decisions";
 import { delegationsOf } from "./delegations";
 import { aidlcActivity as act, aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
+import { attachToRun } from "./attachments";
 import { PgRunStore } from "./store";
 import { requestArea } from "./parts";
 import { appAdminCaps, appAdminIds, memberFlags, projectSpaces, withAppAdmins } from "./app-admin";
@@ -455,6 +456,17 @@ export function setupBlocks(x: { setup: string }): void {
   if (x.setup === "failed") throw new ApiError("invalid_state", "This project's setup failed. Try the setup again, or remove the project and create it once more.");
 }
 
+/** The caller may send a request in this space (and so attach files to one): a member whose role and flags allow it. */
+export async function mayRequest(tx: InTx, ctx: Ctx): Promise<{ actor: Ctx; project: Awaited<ReturnType<typeof people>>["project"]; words: Awaited<ReturnType<typeof people>>["words"] }> {
+  const actor = await member(tx, ctx);
+  const { project, words } = await people(tx, ctx.space!.id);
+  const now = Date.now();
+  superadminWithoutRole(actor, project, "send a request");
+  const v = viewerFor(project, actor.user.id, "request", newRun({ id: 0, title: "", text: "", requester: "", at: now }), now);
+  if (typeof v === "string") throw new ApiError("forbidden", words(v));
+  return { actor, project, words };
+}
+
 export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcRunAnswer> {
   return inSpace(ctx, async (tx) => {
     const actor = await member(tx, ctx);
@@ -491,6 +503,8 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcR
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx, source: x.live ? "live" : "simulation" }).create(out.record, out.events);
     const [made] = await tx.select().from(r).where(and(eq(r.projectId, x.id), eq(r.number, number)));
     if (area) await tx.update(r).set({ area }).where(eq(r.id, made!.id));
+    // The sender's staged files become the run's in this transaction (F-A7); the worker copies them before each step.
+    await attachToRun(tx, ctx.space!.id, actor.user.id, made!.id, b.attachments ?? []);
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: made!.id }, { key: made!.id, tx });
     await recordActivity(tx, actor, { action: "aidlc.request", target: runTarget(made!), after: { number, title: made!.title } });
     return { ...(await detailFor(tx, ctx, made!)), aiStopped };

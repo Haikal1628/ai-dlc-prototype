@@ -177,4 +177,76 @@ describe("forward (app/api/[...path])", () => {
     expect(await errorOf(r)).toEqual({ code: "internal", message: INTERNAL_COPY });
     expect(await cookieOf(jar)).not.toBeNull();
   });
+
+  describe("a request's attached file (F-A7): the one body over 64 KB, on its exact path only", () => {
+    const SPACE = "0190a0a0-0000-7000-8000-000000000001";
+    const UP = `/api/spaces/${SPACE}/aidlc/attachments`;
+    const MB10 = 10 * 1024 * 1024;
+    const chunked = (n: number) => {
+      let left = n;
+      return new ReadableStream<Uint8Array>({ pull(c) { if (left <= 0) return c.close(); const k = Math.min(left, 256 * 1024); left -= k; c.enqueue(new Uint8Array(k)); } });
+    };
+    const send = (body: BodyInit, headers: Record<string, string> = {}, path = UP, method = "POST") =>
+      at(path, { method, headers: { "x-csrf-token": TEST_CSRF, "x-attachment-name": encodeURIComponent("Spec v2.pdf"), "content-type": "application/pdf", ...headers }, body, duplex: "half" } as RequestInit);
+    const bytesOf = async (r: Request) => (await r.arrayBuffer()).byteLength;
+
+    it("exactly 10 MB streams on with the session, its type and the cleaned name; nothing else of the browser's", async () => {
+      const seen = fakeApi(async (r) => Response.json({ size: await bytesOf(r) }, { status: 201 }));
+      await sealCookie(jar);
+      const r = await send(chunked(MB10), { "x-attachment-name": encodeURIComponent("C:/docs/Spec v2.pdf"), cookie: "x=1" });
+      expect(r.status).toBe(201);
+      expect(await r.json()).toEqual({ size: MB10 });
+      expect(pathOf(seen[0]!)).toBe(`/v1/spaces/${SPACE}/aidlc/attachments`);
+      expect(seen[0]!.headers.get("authorization")).toBe(`Bearer ${TEST_TOKEN}`);
+      expect(seen[0]!.headers.get("content-type")).toBe("application/pdf");
+      expect(decodeURIComponent(seen[0]!.headers.get("x-attachment-name")!)).toBe("Spec v2.pdf");
+      expect(seen[0]!.headers.get("cookie")).toBeNull();
+    });
+
+    it("10 MB + 1 byte is 400, with Content-Length (the API never called) and chunked without it", async () => {
+      const seen = fakeApi(async (r) => Response.json({ size: await bytesOf(r) }, { status: 201 }));
+      await sealCookie(jar);
+      const declared = await send(new Uint8Array(8), { "content-length": String(MB10 + 1) });
+      expect(declared.status).toBe(400);
+      expect(seen).toEqual([]);
+      const streamed = await send(chunked(MB10 + 1));
+      expect(streamed.status).toBe(400);
+      expect((await errorOf(streamed)).code).toBe("bad_request");
+    });
+
+    it("no CSRF token or a wrong one is 403 csrf and never reaches the API, nor is the body read", async () => {
+      const seen = fakeApi(ok);
+      await sealCookie(jar);
+      let pulled = 0;
+      const watched = () => new ReadableStream<Uint8Array>({ pull(c) { pulled++; c.enqueue(new Uint8Array(1024)); if (pulled > 3) c.close(); } });
+      for (const h of [{ "x-csrf-token": "" }, { "x-csrf-token": "wrong" }]) {
+        const r = await send(watched(), h);
+        expect(r.status).toBe(403);
+        expect((await errorOf(r)).code).toBe("csrf");
+      }
+      expect(seen).toEqual([]);
+      expect(pulled).toBeLessThanOrEqual(2); // a stream may pre-pull its first chunk; the route reads none
+    });
+
+    it("a name that isn't URL-encoded text, or names nothing, never reaches the API: the API then refuses the file", async () => {
+      const seen = fakeApi(ok);
+      await sealCookie(jar);
+      for (const name of ["%E0%A4%A", "Spec v2.pdf", "x".repeat(1100), "%2F%2E%2E", "Spec%0D%0AX-Evil%3A%201.pdf"]) await send(new Uint8Array(8), { "x-attachment-name": name });
+      // Broken encoding, raw text, too long, a name that is only dots: no name. Encoded control characters: removed.
+      expect(seen.map((r) => r.headers.get("x-attachment-name"))).toEqual([null, null, null, null, encodeURIComponent("SpecX-Evil 1.pdf")]);
+    });
+
+    it("near misses stay ordinary calls at 64 KB with no name header: a trailing slash, a query, an encoded segment, another method", async () => {
+      const seen = fakeApi(ok);
+      await sealCookie(jar);
+      const big = new Uint8Array(70 * 1024);
+      for (const [path, method] of [[`${UP}/`, "POST"], [`${UP}?x=1`, "POST"], [`/api/spaces/${SPACE}/aidlc/attachment%73`, "POST"], [UP, "PUT"]]) {
+        expect((await send(big, {}, path, method)).status, `${method} ${path}`).toBe(400);
+      }
+      expect(seen).toEqual([]);
+      await send(new Uint8Array(8), {}, `${UP}/`);
+      expect(seen[0]?.headers.get("x-attachment-name") ?? null).toBeNull();
+    });
+  });
 });
+

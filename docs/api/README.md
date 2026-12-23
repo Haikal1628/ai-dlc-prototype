@@ -286,6 +286,8 @@ only: the stored snapshots, JSON DTO, CSV column order, filters and formula-safe
 | `aidlc.parts_save` | AI-DLC parts changed | aidlc_project | parts | parts |
 | `aidlc.parts_write` | AI-DLC parts sent to the repository again | aidlc_project | – | retry |
 | `aidlc.request` | AI-DLC request sent | aidlc_run | – | number, title |
+| `aidlc.attachment_add` | AI-DLC file attached | aidlc_attachment | – | name, kind, size |
+| `aidlc.attachment_remove` | AI-DLC attached file removed | aidlc_attachment | name | – |
 | `aidlc.decide` | AI-DLC run decided | aidlc_run | – | gate, choice, role, version or commit, reason |
 | `aidlc.path_full` | AI-DLC run moved to the full path | aidlc_run | – | to, role, reason |
 | `aidlc.import` | AI-DLC recorded run imported | aidlc_run | – | number, title, original run, stage and log sha256 |
@@ -507,6 +509,9 @@ endpoint adds to the guard's 401/403 and the 400 for an invalid body or query.
 | GET | `/api/spaces/{spaceId}/aidlc/stream` | `aidlc.view` in the space | none | `text/event-stream`: `sync` on connect, `run` with `{id, seq}` of a run that changed, `session-ended` or `access-ended` before it closes; never event content | `forbidden`, `not_found`, `rate_limited` |
 | GET | `/api/spaces/{spaceId}/aidlc/runs` | `aidlc.view` in the space | [AidlcRunListQuery](schemas/AidlcRunListQuery.json) | [AidlcRunPage](schemas/AidlcRunPage.json) | `forbidden`, `not_found` |
 | POST | `/api/spaces/{spaceId}/aidlc/runs` | `aidlc.view` in the space; the requester is the signed-in user, a Requester or Owner of the project | [SubmitAidlcRunBody](schemas/SubmitAidlcRunBody.json) | [SubmitAidlcRunAnswer](schemas/SubmitAidlcRunAnswer.json), 201: the run; while AI is stopped (the project's kill switch or every project's) it is still taken and waits, `aiStopped` says which, and it starts on its own in arrival order once both are off | `forbidden`, `not_found`, `bad_request`, `invalid_state`, `space_archived` |
+| POST | `/api/spaces/{spaceId}/aidlc/attachments` | `aidlc.view` in the space; the caller may send a request there | the raw file (one per call, at most 10 MB, counted while read; the only body over 64 KB, on this exact path only), its name URL-encoded in `X-Attachment-Name`; PDF, .docx, Markdown, PNG, JPEG, GIF or WebP, checked by its first bytes | [AidlcAttachmentDto](schemas/AidlcAttachmentDto.json), 201: staged for the caller for 24 hours, at most 20 waiting per person; a Word file's text is kept beside it | `unauthenticated`, `forbidden`, `not_found`, `bad_request`, `invalid_state`, `space_archived` |
+| DELETE | `/api/spaces/{spaceId}/aidlc/attachments/{id}` | `aidlc.view` in the space; only its uploader, while it is not yet sent | – | `{ ok: true }` | `forbidden`, `not_found`, `space_archived` |
+| GET | `/api/spaces/{spaceId}/aidlc/runs/{id}/attachments/{fileId}` | `aidlc.view` in the space | – | the file as a download (`Content-Disposition: attachment`, `nosniff`) | `forbidden`, `not_found` |
 | POST | `/api/spaces/{spaceId}/aidlc/runs/import` | `aidlc.manage` in the space | [ImportAidlcRunBody](schemas/ImportAidlcRunBody.json) | [AidlcRunDetailDto](schemas/AidlcRunDetailDto.json), 201 | `forbidden`, `not_found`, `bad_request`, `space_archived` |
 | GET | `/api/spaces/{spaceId}/aidlc/runs/{id}` | `aidlc.view` in the space | none | [AidlcRunDetailDto](schemas/AidlcRunDetailDto.json) | `forbidden`, `not_found` |
 | POST | `/api/spaces/{spaceId}/aidlc/runs/{id}/decisions` | `aidlc.view` in the space; the requester, or a Product Owner or Admin of the project (PRD 0.78) | [AidlcDecisionBody](schemas/AidlcDecisionBody.json) | [AidlcRunDetailDto](schemas/AidlcRunDetailDto.json) | `forbidden`, `not_found`, `bad_request`, `invalid_state`, `space_archived` |
