@@ -1,11 +1,13 @@
 // A space with fictional people in every AI-DLC role (Q17): Owen the Product Owner; Rina, Dimas, Eko and Reza Members;
 // Obi a Member with both permissions off (he only watches); Ana the app's Admin (the global role Admin, no space row);
 // Mira a member with no AI-DLC role; and a second space (IDOR checks). `superadmin` is the demo Superadmin, a member of neither.
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { resetData, signIn } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
+import { firstTime } from "../../../notifications";
 import { roles as roleTable, userRoles } from "../../../rbac";
 import { spaceMembers, spaces, withSpace } from "../../../spaces";
+import { NOTICES_FROM } from "../../notice-types";
 import { aidlcMemberFlags } from "../../schema";
 import { users } from "../../../users";
 
@@ -14,6 +16,12 @@ export const PEOPLE = {
   reza: ["aidlc_member"],
 } as const;
 export type Person = keyof typeof PEOPLE;
+
+/** Leaves Ana the only app Admin: the demo seed gives others that role too, and an audience is then the fixture's people. */
+export async function onlyAnaIsAdmin(ana: string): Promise<void> {
+  const [admin] = await db.select({ id: roleTable.id }).from(roleTable).where(eq(roleTable.name, "Admin"));
+  await db.delete(userRoles).where(and(eq(userRoles.roleId, admin!.id), ne(userRoles.userId, ana)));
+}
 
 export async function aidlcFixture() {
   await resetData();
@@ -29,6 +37,8 @@ export async function aidlcFixture() {
   const [appAdmin] = await db.select({ id: roleTable.id }).from(roleTable).where(eq(roleTable.name, "Admin"));
   await db.insert(userRoles).values({ userId: ids.ana, roleId: appAdmin!.id });
   await withSpace({ spaceIds: [spaceId], userId: null }, (tx) => tx.insert(aidlcMemberFlags).values({ spaceId, userId: ids.obi, canRequest: false, canApproveOwn: false }));
+  // An installation that has looked for notices for long: what a test makes is news.
+  await firstTime(db, NOTICES_FROM, new Date(0));
   const token = {} as Record<Person, string>;
   for (const p of Object.keys(PEOPLE) as Person[]) token[p] = await signIn(p);
   return { spaceId, otherSpaceId, ids, token, superadmin: await signIn("superadmin"), base: `/v1/spaces/${spaceId}/aidlc` };

@@ -20,6 +20,7 @@ import { client, db } from "../../../../kernel/db";
 import { boss, enqueue, QUEUES } from "../../../../kernel/jobs";
 import { trySessionLock } from "../../../../kernel/locks";
 import { notificationEvents, registerNotifications } from "../../../notifications";
+import { sweepNotices } from "../../notice-sweep";
 import { aidlcNotifications } from "../../notifications";
 import { aidlcParts, aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
@@ -513,7 +514,7 @@ describe("aidlc.advance", () => {
     expect(await queued(id)).toHaveLength(1);
     await advanceRun(db, job(id), { agents: () => stubAgents(), now: () => at + 24 * H + 1 });
     expect(await titles(id)).toContain("G2 escalated");
-    const sent = async () => db.select().from(notificationEvents).where(and(eq(notificationEvents.type, "aidlc.gate_overdue"), eq(notificationEvents.subjectId, id)));
+    const sent = async () => (await sweepNotices(db), db.select()).from(notificationEvents).where(and(eq(notificationEvents.type, "aidlc.gate_overdue"), eq(notificationEvents.subjectId, id)));
     expect(await sent()).toHaveLength(1);
     // The app's Admins (PRD 4.2: an app role, not a project one): every active Admin and Superadmin, Ana included (Q17).
     const admins = (await db.select({ id: users.id }).from(users).innerJoin(userRoles, eq(userRoles.userId, users.id)).innerJoin(roles, eq(roles.id, userRoles.roleId))

@@ -19,7 +19,7 @@ import type { db } from "../../kernel/db";
 import { boss, enqueue, type JobHandler, QUEUES } from "../../kernel/jobs";
 import { trySessionLock } from "../../kernel/locks";
 import { withSpace } from "../spaces";
-import { notifyGateOverdue, notifyStepFailed } from "./notifications";
+import { notifyStepFailed } from "./notifications";
 import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { spaces } from "../spaces";
@@ -363,15 +363,6 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     highRiskPaths: areas,
   });
   const out = await engine.step(run.number);
-  const before = (run.record as { run?: { log?: unknown[] } }).run?.log?.length ?? 0;
-  // The gate clock (Q2): an escalation or a park for time tells the Admin, once each.
-  const gate = run.stage as "g1" | "needsInput" | "verified";
-  const timedOut = ["g1Timeout", "questionTimeout", "g2Timeout"];
-  const fresh = out.run.log.slice(before);
-  const kind = fresh.some((e) => / escalated$/.test(e.title)) ? "escalated" : out.run.stage === "parked" && run.stage !== "parked" && timedOut.includes(out.run.parkCause ?? "") ? "parked" : null;
-  if (kind && ["g1", "needsInput", "verified"].includes(gate)) {
-    await withSpace(at, (tx) => notifyGateOverdue(tx, spaceId, now(), { runId, number: run.number, title: run.title, gate, kind }), on);
-  }
   if (isEnded(out.run)) rmSync(home, { recursive: true, force: true });
   // One test server per project (kontrak G3 section 7): a run that let it go wakes the runs queued for it, also one that
   // parked while starting it. A queued run that is still queued holds nothing new, so it wakes no one.

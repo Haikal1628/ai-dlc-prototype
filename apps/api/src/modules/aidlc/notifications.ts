@@ -1,9 +1,9 @@
 import { and, eq, exists, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { isSuperadmin } from "@starterkit/shared/permissions";
-import { APP_ADMIN_ROLES, isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
-import { roles, userRoles } from "../rbac";
-import { APP_ADMIN_ROLE, appAdminIds } from "./app-admin";
+import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
+import { APP_ADMIN_ROLE, appAdminIds, overdueIds, projectSpaces } from "./app-admin";
+import { decidersOf, noticeTypes, quiet, runOf, unlessQuiet } from "./notice-types";
 import { AIDLC_SPACE_ROLES } from "@starterkit/shared/aidlc/space-roles";
 import { db, type InTx } from "../../kernel/db";
 import { one } from "../../kernel/pagination";
@@ -51,14 +51,16 @@ export const aidlcNotifications: NotificationDefinition[] = [{
  * peran project"): every active holder of the global role Admin or Superadmin, once per escalation and once per park
  * (the key carries the moment).
  */
-const APP_ADMINS = APP_ADMIN_ROLES;
-const overdue = z.strictObject({ runId: z.uuid(), number: z.int(), title: z.string().max(200), gate: z.enum(["g1", "needsInput", "verified"]), kind: z.enum(["escalated", "parked"]) });
+const overdue = z.strictObject({ runId: z.uuid(), number: z.int(), title: z.string().max(200), gate: z.enum(["g1", "needsInput", "verified"]), kind: z.enum(["escalated", "parked"]), quiet });
 const GATE_WORDS = { g1: "Plan approval", needsInput: "An agent's question", verified: "Final approval" } as const;
 aidlcNotifications.push({
-  type: "aidlc.gate_overdue", version: 1, module: "aidlc", category: "activity", email: false, schema: overdue,
-  audience: async (tx) => [...new Set((await tx.select({ id: users.id }).from(users)
-    .innerJoin(userRoles, eq(userRoles.userId, users.id)).innerJoin(roles, eq(roles.id, userRoles.roleId))
-    .where(and(inArray(roles.name, [...APP_ADMINS]), eq(users.isActive, true)))).map((x) => x.id))],
+  type: "aidlc.gate_overdue", version: 1, module: "aidlc", category: "action_required", email: unlessQuiet, schema: overdue,
+  // Read again on delivery: only who may still decide it (a Superadmin with no project role may not).
+  eligible: async (tx, who, event) => {
+    const run = await runOf(tx, event.id), p = overdue.parse(event.payload);
+    return !!run && run.stage === (p.kind === "parked" ? "parked" : p.gate) && (await decidersOf(tx, event.spaceId!, run)).includes(who.user.id);
+  },
+  audience: (tx) => overdueIds(tx),
   // An app Admin may not be a member of the space: the role itself lets them read it.
   visible: (who, ...rest) => isAppAdmin(who.user.roles) ? sql`true` : aidlcNotifications[0]!.visible(who, ...rest),
   render: (event) => {
@@ -88,3 +90,8 @@ aidlcNotifications.push({
 });
 export const notifyStepFailed = (tx: InTx, spaceId: string, key: string, p: z.infer<typeof failed>) =>
   notify(tx, null, { type: "aidlc.step_failed", eventKey: `${p.runId}:${key}`, subjectId: p.runId, spaceId, payload: p });
+
+// F-A12: a decision waiting, Stop AI, the daily summary. An app Admin reads every type in every AI-DLC space, with no
+// membership row there (Q17).
+aidlcNotifications.push(...noticeTypes((...a) => aidlcNotifications[0]!.visible(...a)));
+for (const d of aidlcNotifications) d.spaces = (tx, user) => projectSpaces(user, tx);
