@@ -84,6 +84,9 @@
     "role": {
       "type": "string"
     },
+    "roleNow": {
+      "type": "boolean"
+    },
     "viaEscalation": {
       "type": "boolean"
     },
@@ -101,6 +104,12 @@
         "followed",
         "wentAgainst",
         "none"
+      ]
+    },
+    "answer": {
+      "type": [
+        "string",
+        "null"
       ]
     },
     "boundTo": {
@@ -244,10 +253,12 @@
     "personId",
     "personName",
     "role",
+    "roleNow",
     "viaEscalation",
     "slaHours",
     "reason",
     "suggestion",
+    "answer",
     "boundTo",
     "checks",
     "costUsd",

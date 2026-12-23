@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, lt, or, sql, type SQL } from "drizzle-orm";
 import {
-  choicesOf, DECISION_DAYS, DECISION_SERIES, decisionOutcome, seriesOf, suggestionOf, weekStarts, WEEKS_OF,
+  answerOf, choicesOf, DECISION_DAYS, DECISION_SERIES, decisionOutcome, seriesOf, suggestionOf, weekStarts, WEEKS_OF,
   type AuditGate, type DecisionOutcome, type DecisionSeries,
 } from "@starterkit/shared/aidlc/admin-decisions";
 import { costBetween, lostBetween } from "@starterkit/shared/aidlc/admin-spending";
@@ -25,32 +25,36 @@ import { users } from "../users";
 import { aidlcSpaceIds, requireAppAdmin } from "./admin-access";
 import { projectsOf, rangeStart } from "./admin-spending";
 import { appAdminIds } from "./app-admin";
+import { decidedAs } from "./rules";
 import { aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
 
 const DAY = 86_400_000, WEEK = 7 * DAY;
 /** Who decided most: how many names the card lists, and the people the person filter offers. */
 const TOP_DECIDERS = 5, PEOPLE_MAX = 200;
 
-/** One decision as `roleOf` reads it: who, in which space, on which seat, and who sent the request. */
-type Seat = { personId: string; spaceId: string; seat: string; requester: string };
+/** One decision as `roleOf` reads it: who, in which space, on which seat, who sent the request, and what it stored. */
+type Seat = { personId: string; spaceId: string; seat: string; requester: string; roleAt: string | null };
+/** What a person decided as; `now`: the row kept none, so it is what they are now. */
+type RoleRead = { role: string; now: boolean };
 
 /**
- * What a person decided as, in words the log can back (design, 23 Dec 2026). The log keeps the seat, and only "Admin"
- * names the person: an Admin acting as one (an escalation, a stopped request). A Product Owner, the request's sender and
- * an Admin all sit on the Owner and Approver seats (members.ts), so those name the person by what they are now: a
- * Product Owner of the run's space, else the request's sender, else an app Admin; "" when none holds any more.
+ * What a person decided as (design, 23 Dec 2026): the row's `role_at`, written when they decided. A row from before it
+ * has none, so it is read by the same rule (`decidedAs`) from what the person is now: a Product Owner of the run's space,
+ * else the request's sender, else an app Admin; "" when none holds any more.
  */
-async function rolesOf(tx: InTx, seats: readonly Seat[]): Promise<(x: Seat) => string> {
-  const people = [...new Set(seats.map((x) => x.personId))], spaces = [...new Set(seats.map((x) => x.spaceId))];
-  if (!people.length) return () => "";
-  const [owners, admins] = await Promise.all([
+async function rolesOf(tx: InTx, seats: readonly Seat[]): Promise<(x: Seat) => RoleRead> {
+  const old = seats.filter((x) => !x.roleAt);
+  const people = [...new Set(old.map((x) => x.personId))], spaces = [...new Set(old.map((x) => x.spaceId))];
+  const [owners, admins] = people.length ? await Promise.all([
     tx.select({ userId: spaceMembers.userId, spaceId: spaceMembers.spaceId }).from(spaceMembers)
       .where(and(eq(spaceMembers.role, OWNER_ROLE), inArray(spaceMembers.userId, people), inArray(spaceMembers.spaceId, spaces))),
     appAdminIds(tx),
-  ]);
+  ]) : [[], []];
   const owner = new Set(owners.map((x) => `${x.spaceId}:${x.userId}`)), admin = new Set(admins);
-  return (x) => (x.seat === "Admin" ? "Admin" : owner.has(`${x.spaceId}:${x.personId}`) ? "Owner"
-    : x.personId === x.requester ? "Requester" : admin.has(x.personId) ? "Admin" : "");
+  return (x) => (x.roleAt ? { role: x.roleAt, now: false } : {
+    role: decidedAs({ seat: x.seat, owner: owner.has(`${x.spaceId}:${x.personId}`), requester: x.personId === x.requester, appAdmin: admin.has(x.personId) }) ?? "",
+    now: true,
+  });
 }
 const OWNER_ROLE: AidlcSpaceRole = "aidlc_owner";
 
@@ -94,15 +98,20 @@ export async function adminDecisions(ctx: Ctx, q: AdminDecisionsQuery, now = Dat
     ]);
     // The role each of them decided as most in the period (a person may hold more than one).
     const seats = top.length
-      ? await tx.select({ personId: d.personId, spaceId: d.spaceId, seat: d.role, requester: r.requester, n: count() }).from(d).innerJoin(r, eq(r.id, d.runId))
-        .where(and(inPeriod, inArray(d.personId, top.map((x) => x.personId)))).groupBy(d.personId, d.spaceId, d.role, r.requester)
+      ? await tx.select({ personId: d.personId, spaceId: d.spaceId, seat: d.role, requester: r.requester, roleAt: d.roleAt, n: count() }).from(d).innerJoin(r, eq(r.id, d.runId))
+        .where(and(inPeriod, inArray(d.personId, top.map((x) => x.personId)))).groupBy(d.personId, d.spaceId, d.role, r.requester, d.roleAt)
       : [];
     const roleOf = await rolesOf(tx, seats), tally = new Map<string, Map<string, number>>();
+    // Keyed by the role and whether it is read from now, so a stored "Owner" and a today's "Owner" stay apart.
+    const keyOf = (x: RoleRead) => `${x.now ? 1 : 0}${x.role}`;
     for (const x of seats) {
-      const mine = tally.get(x.personId) ?? new Map<string, number>(), role = roleOf(x);
-      tally.set(x.personId, mine.set(role, (mine.get(role) ?? 0) + x.n));
+      const mine = tally.get(x.personId) ?? new Map<string, number>(), key = keyOf(roleOf(x));
+      tally.set(x.personId, mine.set(key, (mine.get(key) ?? 0) + x.n));
     }
-    const most = (personId: string) => [...tally.get(personId) ?? []].sort(([a, n], [b, m]) => m - n || a.localeCompare(b))[0]?.[0] ?? "";
+    const most = (personId: string): RoleRead => {
+      const key = [...tally.get(personId) ?? []].sort(([a, n], [b, m]) => m - n || a.localeCompare(b))[0]?.[0] ?? "0";
+      return { role: key.slice(1), now: key[0] === "1" };
+    };
     const counts = new Map<number, Record<DecisionSeries, number>>(), totals = new Map<number, number>();
     for (const x of byWeek) {
       if (x.week < 0 || x.week >= starts.length) continue;
@@ -114,7 +123,10 @@ export async function adminDecisions(ctx: Ctx, q: AdminDecisionsQuery, now = Dat
     return {
       ...empty, taken, previous, noComment: { without, approvals: approved }, against: { against, withSuggestion }, escalated,
       perWeek: perWeek(counts, totals), projects, people,
-      topDeciders: top.map((x) => ({ personId: x.personId, name: x.name, role: most(x.personId), count: x.n })),
+      topDeciders: top.map((x) => {
+        const m = most(x.personId);
+        return { personId: x.personId, name: x.name, role: m.role, roleNow: m.now, count: x.n };
+      }),
     };
   });
 }
@@ -139,31 +151,38 @@ function listWhere(q: AdminDecisionQuery, now: number): SQL | undefined {
   );
 }
 
-/** A list row's fields; the side panel reads the run's record too. */
+/** A list row's fields; the side panel reads the run's record too. `answerText`: an answer's own event text (`answerOf`). */
 const listFields = {
   decision: d, runId: r.id, number: r.number, title: r.title,
   projectId: p.id, projectName: p.name, slaHours: p.slaHours, personName: users.name, requester: r.requester,
+  answerText: sql<string | null>`${ev.event}->>'text'`,
 };
 const detailFields = { ...listFields, record: r.record };
-type Row = { decision: typeof d.$inferSelect; runId: string; number: number; title: string; projectId: string; projectName: string; slaHours: number; personName: string; requester: string };
-const seatOf = (x: Row): Seat => ({ personId: x.decision.personId, spaceId: x.decision.spaceId, seat: x.decision.role, requester: x.requester });
+type Row = {
+  decision: typeof d.$inferSelect; runId: string; number: number; title: string; projectId: string; projectName: string; slaHours: number;
+  personName: string; requester: string; answerText: string | null;
+};
+const seatOf = (x: Row): Seat => ({ personId: x.decision.personId, spaceId: x.decision.spaceId, seat: x.decision.role, requester: x.requester, roleAt: x.decision.roleAt });
 /** The rows as the API answers them, each with the role `rolesOf` reads. */
 const answered = async (tx: InTx, rows: readonly Row[]) => {
   const roleOf = await rolesOf(tx, rows.map(seatOf));
   return rows.map((x) => rowOf(x, roleOf(seatOf(x))));
 };
-// The same joins for both: a list page never reads the runs' records (their whole logs).
+// The same joins for both: a list page never reads the runs' records (their whole logs). An answer's own event is at its
+// seq (one row: the run and seq are the events' key), read for answers only.
+const answerEvent = and(eq(d.gate, "answer"), eq(ev.runId, d.runId), eq(ev.seq, d.seq));
 const listRows = (tx: InTx) =>
-  tx.select(listFields).from(d).innerJoin(r, eq(r.id, d.runId)).innerJoin(p, eq(p.id, r.projectId)).innerJoin(users, eq(users.id, d.personId));
+  tx.select(listFields).from(d).innerJoin(r, eq(r.id, d.runId)).innerJoin(p, eq(p.id, r.projectId)).innerJoin(users, eq(users.id, d.personId)).leftJoin(ev, answerEvent);
 const detailRows = (tx: InTx) =>
-  tx.select(detailFields).from(d).innerJoin(r, eq(r.id, d.runId)).innerJoin(p, eq(p.id, r.projectId)).innerJoin(users, eq(users.id, d.personId));
+  tx.select(detailFields).from(d).innerJoin(r, eq(r.id, d.runId)).innerJoin(p, eq(p.id, r.projectId)).innerJoin(users, eq(users.id, d.personId)).leftJoin(ev, answerEvent);
 
-const rowOf = (x: Row, role: string): AdminDecisionDto => ({
+const rowOf = (x: Row, role: RoleRead): AdminDecisionDto => ({
   id: x.decision.id, decidedAt: x.decision.decidedAt.toISOString(), runId: x.runId, spaceId: x.decision.spaceId, projectId: x.projectId,
   projectName: x.projectName, number: x.number, title: x.title,
   gate: x.decision.gate as AuditGate, outcome: decisionOutcome(x.decision.choice),
-  personId: x.decision.personId, personName: x.personName, role, viaEscalation: x.decision.viaEscalation, slaHours: x.slaHours,
+  personId: x.decision.personId, personName: x.personName, role: role.role, roleNow: role.now, viaEscalation: x.decision.viaEscalation, slaHours: x.slaHours,
   reason: x.decision.reason, suggestion: suggestionOf(x.decision.followedRecommendation),
+  answer: x.answerText === null ? null : answerOf(x.answerText),
 });
 
 /** "All decisions" (Q11): a server list, newest first, with the filters of the page. */
@@ -200,7 +219,7 @@ const SUGGESTION_TEXT = { followed: "Followed", wentAgainst: "Went against", non
 /** CSV text (with BOM) of "All decisions" as filtered: newest first, at most CSV_MAX_ROWS rows. */
 export async function adminDecisionListCsv(ctx: Ctx, q: AdminDecisionQuery, now = Date.now()): Promise<string> {
   requireAppAdmin(ctx);
-  const head = ["When (UTC)", "Request", "Title", "Project", "Decision", "Outcome", "Who", "Role now", "By an Admin after the deadline", "Reason", "AI suggestion"];
+  const head = ["When (UTC)", "Request", "Title", "Project", "Decision", "Outcome", "Who", "Role", "By an Admin after the deadline", "Reason", "AI suggestion"];
   const spaceIds = await aidlcSpaceIds();
   if (!spaceIds.length) {
     if (q.projectId) throw notFound("AI-DLC project");
@@ -211,7 +230,8 @@ export async function adminDecisionListCsv(ctx: Ctx, q: AdminDecisionQuery, now 
     const rows = await listRows(tx).where(listWhere(q, now)).orderBy(desc(d.decidedAt), desc(d.id)).limit(CSV_MAX_ROWS);
     return CSV_BOM + toCsv([head, ...(await answered(tx, rows)).map((x) => [
       x.decidedAt, `#${x.number}`, x.title, x.projectName, GATE_TEXT[x.gate], x.outcome ? OUTCOME_TEXT[x.outcome] : "",
-      x.personName, x.role, x.viaEscalation ? "yes" : "no", x.reason, SUGGESTION_TEXT[x.suggestion],
+      x.personName, x.roleNow && x.role ? `${x.role} (now)` : x.role, x.viaEscalation ? "yes" : "no",
+      x.answer !== null ? `Answer: ${x.answer}` : x.reason, SUGGESTION_TEXT[x.suggestion],
     ])]);
   });
 }

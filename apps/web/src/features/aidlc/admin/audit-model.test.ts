@@ -52,11 +52,13 @@ describe("Audit / Run decisions (Q11)", () => {
       "Plan approval", "Final approval", "Release approval", "Roll back", "Question from the AI", "Paused", "Stop this request",
     ]);
     expect([roleName(t, "Owner"), roleName(t, "Approver"), roleName(t, "Tech Lead")]).toEqual(["Product Owner", "Admin", "Tech Lead"]);
-    expect(whoLine(t, { role: "Admin", viaEscalation: true, slaHours: 24 })).toBe("Admin, on behalf after 24 h");
-    expect(whoLine(t, { role: "Owner", viaEscalation: false, slaHours: 24 })).toBe("Product Owner");
+    expect(whoLine(t, { role: "Admin", roleNow: false, viaEscalation: true, slaHours: 24 })).toBe("Admin, on behalf after 24 h");
+    expect(whoLine(t, { role: "Owner", roleNow: false, viaEscalation: false, slaHours: 24 })).toBe("Product Owner");
+    expect(whoLine(t, { role: "Owner", roleNow: true, viaEscalation: false, slaHours: 24 })).toBe("Product Owner (now)");
+    expect(whoLine(t, { role: "", roleNow: true, viaEscalation: false, slaHours: 24 })).toBe("");
     // The API names the person (the request's sender), or nothing when the log can't tell: never a guessed Admin.
-    expect(whoLine(t, { role: "Requester", viaEscalation: false, slaHours: 24 })).toBe("Requester");
-    expect(whoLine(t, { role: "", viaEscalation: false, slaHours: 24 })).toBe("");
+    expect(whoLine(t, { role: "Requester", roleNow: false, viaEscalation: false, slaHours: 24 })).toBe("Requester");
+    expect(whoLine(t, { role: "", roleNow: false, viaEscalation: false, slaHours: 24 })).toBe("");
   });
   it("the wait against the deadline, in hours or under one in minutes", () => {
     expect(waitedText(t, 19 * 3_600_000 + 10 * 60_000, 24)).toBe("19 h of 24 h");

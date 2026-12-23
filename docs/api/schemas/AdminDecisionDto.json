@@ -84,6 +84,9 @@
     "role": {
       "type": "string"
     },
+    "roleNow": {
+      "type": "boolean"
+    },
     "viaEscalation": {
       "type": "boolean"
     },
@@ -102,6 +105,12 @@
         "wentAgainst",
         "none"
       ]
+    },
+    "answer": {
+      "type": [
+        "string",
+        "null"
+      ]
     }
   },
   "required": [
@@ -118,10 +127,12 @@
     "personId",
     "personName",
     "role",
+    "roleNow",
     "viaEscalation",
     "slaHours",
     "reason",
-    "suggestion"
+    "suggestion",
+    "answer"
   ],
   "additionalProperties": false
 }

@@ -133,6 +133,9 @@
           "role": {
             "type": "string"
           },
+          "roleNow": {
+            "type": "boolean"
+          },
           "count": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -143,6 +146,7 @@
           "personId",
           "name",
           "role",
+          "roleNow",
           "count"
         ],
         "additionalProperties": false

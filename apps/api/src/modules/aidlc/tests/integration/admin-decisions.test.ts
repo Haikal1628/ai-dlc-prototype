@@ -22,12 +22,12 @@ const today = () => jakartaDayStart(Date.now());
 /** A run with its events (titles at the given times) and, per decision, the row the decision route writes. */
 async function run(i: {
   projectId: string; spaceId?: string; number: number; title?: string; source?: "live" | "simulation";
-  events?: { at: number; title: string; kind?: string; cost?: number; person?: string; evidence?: unknown }[];
-  decisions?: { seq: number; gate: string; choice: string; person: string; role?: string; reason?: string; followed?: boolean | null; via?: boolean; at: number; boundTo?: string }[];
+  events?: { at: number; title: string; text?: string; kind?: string; cost?: number; person?: string; evidence?: unknown }[];
+  decisions?: { seq: number; gate: string; choice: string; person: string; role?: string; roleAt?: string; reason?: string; followed?: boolean | null; via?: boolean; at: number; boundTo?: string }[];
 }) {
   const id = Bun.randomUUIDv7(), spaceId = i.spaceId ?? f.spaceId;
   const events = i.events ?? [];
-  const log = events.map((e) => ({ actor: e.kind === "decision" ? "Owner" : "Orchestrator", title: e.title, text: "", at: e.at, ...(e.cost ? { cost: e.cost } : {}), ...(e.evidence ? { evidence: e.evidence } : {}) }));
+  const log = events.map((e) => ({ actor: e.kind === "decision" ? "Owner" : "Orchestrator", title: e.title, text: e.text ?? "", at: e.at, ...(e.cost ? { cost: e.cost } : {}), ...(e.evidence ? { evidence: e.evidence } : {}) }));
   const last = Math.max(Date.now() - DAY, ...events.map((e) => e.at));
   await db.insert(aidlcRuns).values({
     id, spaceId, projectId: i.projectId, number: i.number, title: i.title ?? `Request ${i.number}`, requester: f.ids.rina, stage: "merged",
@@ -37,12 +37,12 @@ async function run(i: {
   if (events.length) {
     await db.insert(aidlcRunEvents).values(events.map((e, k) => ({
       spaceId, runId: id, seq: k + 1, at: new Date(e.at),
-      event: makeEvent({ run: i.number, seq: k + 1, at: e.at, actor: e.kind === "decision" ? "Owner" : "Orchestrator", kind: (e.kind ?? "step") as EventKind, title: e.title, text: "", policyVersion: "1", ...(e.person ? { person: e.person } : {}) }),
+      event: makeEvent({ run: i.number, seq: k + 1, at: e.at, actor: e.kind === "decision" ? "Owner" : "Orchestrator", kind: (e.kind ?? "step") as EventKind, title: e.title, text: e.text ?? "", policyVersion: "1", ...(e.person ? { person: e.person } : {}) }),
     })));
   }
   for (const x of i.decisions ?? []) {
     await db.insert(aidlcDecisions).values({
-      id: Bun.randomUUIDv7(), spaceId, runId: id, seq: x.seq, gate: x.gate, choice: x.choice, personId: x.person, role: x.role ?? "Owner",
+      id: Bun.randomUUIDv7(), spaceId, runId: id, seq: x.seq, gate: x.gate, choice: x.choice, personId: x.person, role: x.role ?? "Owner", roleAt: x.roleAt ?? null,
       boundTo: x.boundTo ?? null, reason: x.reason ?? "", viaEscalation: x.via ?? false, followedRecommendation: x.followed ?? null, decidedAt: new Date(x.at),
     });
   }
@@ -164,8 +164,24 @@ describe("the summary", () => {
     const one = await json<AdminDecisionDetailDto>(`${LIST}/${page.items.at(-1)!.id}`);
     expect(one.role).toBe("Owner");
     const csv = await (await call("GET", `${LIST}?format=csv`, { token: admin })).text();
-    expect(csv).toContain(",Owen,Owner,");
+    expect(csv).toContain(",Owen,Owner (now),");
     expect(csv).not.toContain("Approver");
+  });
+  it("a decision that kept what the person decided as shows that, whatever they are now; an older one says it is now", async () => {
+    const t = today();
+    // Rina decided as the Owner then (a Product Owner at the time); she is only the request's sender now.
+    await run({ projectId: shop, number: 1, decisions: [
+      { seq: 1, gate: "g1", choice: "approve", person: f.ids.rina, role: "Owner", roleAt: "Owner", at: t + HOUR },
+      { seq: 2, gate: "g1", choice: "approve", person: f.ids.rina, role: "Owner", at: t + 2 * HOUR },
+      { seq: 3, gate: "g1", choice: "approve", person: f.ids.rina, role: "Owner", roleAt: "Owner", at: t + 3 * HOUR },
+    ] });
+    const page = await json<AdminDecisionPage>(LIST);
+    expect(page.items.map((x) => [x.role, x.roleNow])).toEqual([["Owner", false], ["Requester", true], ["Owner", false]]);
+    const d = await json<AdminDecisionsDto>(SUMMARY);
+    expect(d.topDeciders.map((x) => [x.name, x.role, x.roleNow, x.count])).toEqual([["Rina", "Owner", false, 3]]);
+    const csv = await (await call("GET", `${LIST}?format=csv`, { token: admin })).text();
+    expect(csv).toContain(",Rina,Owner,");
+    expect(csv).toContain(",Rina,Requester (now),");
   });
 });
 
@@ -216,10 +232,34 @@ describe("All decisions", () => {
     expect(r.headers.get("content-type")).toContain("text/csv");
     expect(r.headers.get("content-disposition")).toContain("run-decisions-");
     const lines = (await r.text()).trim().split(/\r?\n/);
-    expect(lines[0]).toContain("When (UTC),Request,Title,Project,Decision,Outcome,Who,Role now,");
+    expect(lines[0]).toContain("When (UTC),Request,Title,Project,Decision,Outcome,Who,Role,");
     expect(lines).toHaveLength(2);
     expect(lines[1]).toContain(",#8,'=HYPERLINK(1),Shop admin,Final approval,Approved,");
     expect(lines[1]).toContain(",'+1 looks good,Followed");
+  });
+});
+
+describe("an answer to the AI's question", () => {
+  it("shows the option the person picked, from its event, in the list, the panel and the CSV; other decisions have none", async () => {
+    const t = today() - DAY;
+    const id = await run({
+      projectId: shop, number: 6, events: [
+        { at: t, title: "Blocking question for the Owner" },
+        { at: t + HOUR, title: "Question answered", text: '"Which list first?" Answer: Yes, overdue first.', kind: "decision", person: f.ids.owen },
+        { at: t + 2 * HOUR, title: "Approved at G2", kind: "decision", person: f.ids.owen },
+      ],
+      decisions: [
+        { seq: 2, gate: "answer", choice: "answer", person: f.ids.owen, at: t + HOUR },
+        { seq: 3, gate: "g2", choice: "approve", person: f.ids.owen, at: t + 2 * HOUR },
+      ],
+    });
+    const page = await json<AdminDecisionPage>(LIST);
+    expect(page.items.map((x) => [x.gate, x.answer, x.reason])).toEqual([["g2", null, ""], ["answer", "Yes, overdue first", ""]]);
+    const ids = await db.select({ id: aidlcDecisions.id, gate: aidlcDecisions.gate }).from(aidlcDecisions).where(eq(aidlcDecisions.runId, id));
+    const x = await json<AdminDecisionDetailDto>(`${LIST}/${ids.find((y) => y.gate === "answer")!.id}`);
+    expect(x.answer).toBe("Yes, overdue first");
+    const csv = await (await call("GET", `${LIST}?format=csv&kind=answer`, { token: admin })).text();
+    expect(csv).toContain(`,"Answer: Yes, overdue first",`);
   });
 });
 
