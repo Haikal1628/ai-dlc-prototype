@@ -33,6 +33,11 @@ describe("the run header's state word while a decision is applied (run #5: appro
     expect(stateWord(getT("id"), locking)).toBe("Disetujui, tes sedang dikunci");
     expect(stateWord(getT("en"), verified)).not.toBe("Approved, merging");
   });
+  it("a run a person closed is Closed; one refused at a gate is Rejected", () => {
+    expect(stateWord(getT("en"), { ...verified, stage: "rejected", closed: true })).toBe("Closed");
+    expect(stateWord(getT("id"), { ...verified, stage: "rejected", closed: true })).toBe("Ditutup");
+    expect(stateWord(getT("en"), { ...verified, stage: "rejected", closed: false })).toBe("Rejected");
+  });
   it("a parked run keeps its own word: a parked decision still waits there", () => {
     expect(stateWord(getT("en"), { ...merging, stage: "parked" } as RunState)).toBe(stateWord(getT("en"), { ...verified, stage: "parked" } as RunState));
   });

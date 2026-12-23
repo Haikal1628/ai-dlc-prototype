@@ -87,7 +87,7 @@ export function WorkBody({ actor, events, steps, limits, live, now, summary, onS
               ? <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-healthy-mark" />{t("work.live")}</span>
               : status && now > 0 && <span>{t("work.last", { ago: agoText(t, Math.max(0, now - status.lastAt)) })}</span>}
           </p>
-          <p className="truncate text-title-3 text-fg">{gate ? t(`work.gate.${gate}`) : status?.headline ? plainHeadline(titleWords(t, status.headline).text) : t("work.noHeadline")}</p>
+          <p className="truncate text-title-3 text-fg">{gate ? t(`work.gate.${gate}`) : status?.headline ? plainHeadline(titleWords(t, status.headline).text) : t(live ? "work.justStarted" : "work.noHeadline")}</p>
         </div>
         {/* The close button of the sheet sits in the corner; Summary only sits left of it. */}
         <button type="button" aria-pressed={summary} onClick={() => onSummary(!summary)}
