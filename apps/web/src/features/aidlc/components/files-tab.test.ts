@@ -10,6 +10,8 @@ vi.mock("../use-activity", () => ({
   useRunEvents: () => ({ error: null, refetch: vi.fn(), cut: false, missing: gap, items: events.map((e) => ({ seq: e.seq, at: "", event: e })) }),
 }));
 const ev = (seq: number, p: Partial<RunEvent> & Pick<RunEvent, "actor" | "kind" | "title">) => makeEvent({ run: 1, seq, at: seq * 1000, text: "", policyVersion: "p", ...p });
+let attached: { id: string; name: string; kind: string; size: number }[] = [];
+vi.mock("../use-run-attachments", () => ({ useRunAttachments: () => ({ data: { items: attached }, error: null }) }));
 let pick = "", gap: "failed" | null = null;
 const tab = (path: "light" | "full", ended = false) => html(h(FilesTab, { space: "s", id: "r", run: { text: "Show the due date.", requester: "u1", log: events }, ended, light: path === "light", name: (p: string) => (p === "u1" ? "Rina" : undefined) }));
 
@@ -57,4 +59,18 @@ describe("Files tab (Q18)", () => {
     expect(out).toContain("Download");
     expect(out).not.toContain("Skipped on the light path");
   });
+
+  it("the request lists the files the requester attached, each a download through the app, never shown inline (F-A7)", () => {
+    events = [];
+    pick = "file=request";
+    attached = [{ id: "0190a1b2-0000-7000-8000-000000000001", name: "Spec v2.pdf", kind: "pdf", size: 2048 }];
+    const out = tab("full");
+    expect(out).toContain("Attached files");
+    expect(out).toContain('href="/api/spaces/s/aidlc/runs/r/attachments/0190a1b2-0000-7000-8000-000000000001"');
+    expect(out).toMatch(/<a[^>]*download=""[^>]*>[\s\S]*Spec v2\.pdf/);
+    expect(out).toContain("2.0 KB");
+    attached = [];
+    expect(tab("full")).not.toContain("Attached files");
+  });
 });
+

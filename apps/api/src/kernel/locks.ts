@@ -28,6 +28,8 @@ const LOCK_KINDS = {
   connectorToken: 4, aidlcRun: 5,
   /** AI-DLC (Q1): one step at a time per project (its working copy and its turn), two agent steps and one CI across all. */
   aidlcProject: 6, aidlcAgent: 7, aidlcCi: 8,
+  /** AI-DLC attached files (F-A7): one person's uploads count their 20 waiting files one at a time. */
+  aidlcAttachments: 9,
 } as const;
 
 /**
@@ -55,6 +57,11 @@ export async function trySessionLock<T>(client: SQL, kind: keyof typeof LOCK_KIN
 /** Takes the token lock of a connector's environment (`key` = "<connector id>:<environment>") until `tx` ends: held only while the cached token is read or a request for one is claimed, never while the provider is asked. */
 export async function connectorTokenLock(tx: Tx, key: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(${LOCK_KINDS.connectorToken}::int, hashtext(${key}))`);
+}
+
+/** Takes one person's attachment lock (`key` = their user id) until `tx` ends, so two uploads never pass the count together. */
+export async function attachmentLock(tx: Tx, key: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(${LOCK_KINDS.aidlcAttachments}::int, hashtext(${key}))`);
 }
 
 /** Takes lock `name` until `tx` commits or rolls back; a second taker waits. */

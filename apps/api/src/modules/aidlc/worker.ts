@@ -33,6 +33,7 @@ import { activitySink } from "./activity";
 import { partsHandlers } from "./parts";
 import { setupHandlers, setupSweep } from "./new-project";
 import { enqueuePushIfDue, guardSyncedSettings, noteTaken, pushHandlers, pushSweep, takeSource, targetOf } from "./source-push";
+import { copyRunAttachments, missingFilesText, runAttachments } from "./attachments";
 
 /**
  * The aidlc.advance worker (DEC-066 option (a), WB 5): the only file in src/ that imports @starterkit/engine. One job runs
@@ -402,6 +403,21 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   // its active jobs only STOP_GRACE_MS (kernel/jobs.ts); a live step that outlasts it loses up to its last half second of
   // blocks (the run log keeps the step whole).
   const sink = activitySink({ spaceId, runId }, on);
+  // The request's attached files (F-A7), written again into the run's own working folder each time the engine makes it
+  // ready in a step (made again too), before anything reads it, so an agent's change there never stands. A copy that
+  // fails fails the step.
+  const { files: attached, missing } = await runAttachments(on, spaceId, runId);
+  if (missing.length) {
+    const rec = await store.load(run.number);
+    const parked = rec && !isEnded(rec.run) && systemStop(rec.run, "stepFailed", missingFilesText(missing), now());
+    if (rec && parked && parked !== rec.run) { const o = recordWith(rec, parked); await store.save(o.record, o.events, rec.seq); }
+    // Like any step that failed for good: its turn freed, the next run woken, the app's Admins told once.
+    await letGo(on, spaceId, runId, `missing-attachment:${runId}:${rec?.seq ?? 0}`, undefined, deps.notifyFailed);
+    return { stepped: true, more: false };
+  }
+  const copyAttached = async (n: number, wd: string) => {
+    if (n === run.number && attached.length) await copyRunAttachments(wd, n, attached, (f) => withMergeLock(repo.path, f));
+  };
   const engine = new Engine({
     // Each run in its own working folder (PRD 1.08, pesanan B3): runs of different parts step at the same time.
     dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? noAgents)(),
@@ -412,6 +428,7 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     // Live activity (PRD 12.11): each block, censored by the engine, goes to the Terminal's store. The plan check never
     // reports activity (design ruling, 23 Dec 2026).
     onActivity: (_n, actor, line) => sink.push(actor, line),
+    onPrepared: copyAttached,
   });
   const out = await engine.step(run.number).finally(() => sink.close());
   // An approved merge goes on to the project's source (F-A5): its own job, under this run's lock once this step lets go.

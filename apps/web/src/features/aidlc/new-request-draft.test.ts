@@ -8,10 +8,10 @@ import { NewRequestDialog } from "./new-request-dialog";
 import { toast } from "@starterkit/ui/ui/toast";
 
 const who = vi.hoisted(() => ({ id: "u1" }));
-const sent = vi.hoisted(() => ({ api: vi.fn() }));
+const sent = vi.hoisted(() => ({ api: vi.fn(), upload: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined }) }));
 vi.mock("@/lib/client/auth-context", () => ({ useAuth: () => ({ user: { id: who.id, roles: [] } }) }));
-vi.mock("@/lib/client/api", async (own) => ({ ...(await own<object>()), api: sent.api }));
+vi.mock("@/lib/client/api", async (own) => ({ ...(await own<object>()), api: sent.api, apiUpload: sent.upload }));
 vi.mock("./use-aidlc", () => ({ useAidlcMemberFaces: () => ({ data: { items: [] } }), useAidlcPartMatch: () => ({ data: undefined }) }));
 vi.mock("@/components/lazy-confirm", async () => ({ LazyConfirmActionDialog: (await import("@starterkit/ui/ds/confirm-action-dialog")).ConfirmActionDialog }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -20,9 +20,15 @@ const DAY = 86_400_000, NOW = Date.UTC(2026, 11, 23, 3, 42);
 const me = { user: "u1", start: "" };
 const d = (o: Partial<RequestDraft> = {}): RequestDraft => ({ project: "p1", opened: "p1", text: "Refuse an email without an @ sign", title: null, at: NOW, ...o });
 
-beforeEach(() => { localStorage.clear(); who.id = "u1"; sent.api.mockReset(); });
+beforeEach(() => { localStorage.clear(); who.id = "u1"; sent.api.mockReset(); sent.upload.mockReset(); });
 
 describe("request drafts in the browser (PRD 0.92)", () => {
+  it("keeps the attached files' names, never the files; a list that isn't names is read as none", () => {
+    writeDraft(localStorage, me, d({ files: ["Spec v2.pdf", "Sketch.png"] }));
+    expect(readDrafts(localStorage, me, NOW)[0]!.files).toEqual(["Spec v2.pdf", "Sketch.png"]);
+    writeDraft(localStorage, me, d({ project: "p2", files: [1, "x".repeat(500)] as unknown as string[] }));
+    expect(readDrafts(localStorage, me, NOW).find((x) => x.project === "p2")!.files).toBeUndefined();
+  });
   it("one per person, starting words and project; another account never reads it", () => {
     writeDraft(localStorage, me, d());
     writeDraft(localStorage, me, d({ project: "p2", at: NOW + 1 }));
@@ -248,3 +254,54 @@ describe("the New request dialog keeps its draft (PRD 0.92)", () => {
     expect(area().value).toBe(TEXT);
   });
 });
+
+describe("attached files in the New request dialog (F-A7, mockup request-baru-modal)", () => {
+  const pick = async (...files: File[]) => {
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, "files", { value: files, configurable: true });
+    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+  };
+  const pdf = () => new File(["%PDF-1.7"], "Spec v2.pdf", { type: "application/pdf" });
+
+  it("a file uploads with its progress; Send waits until it is done, then the request carries it and step 2 names it", async () => {
+    let finish: (v: unknown) => void = () => undefined, progress: (p: number) => void = () => undefined;
+    sent.upload.mockImplementation((_p: string, _f: File, o: { onProgress: (p: number) => void }) => { progress = o.onProgress; return new Promise((r) => { finish = r; }); });
+    sent.api.mockResolvedValue({ id: "r1", number: 4, aiStopped: null });
+    await open();
+    await set(area(), TEXT);
+    await pick(pdf());
+    expect(sent.upload.mock.calls[0]![0]).toBe("/api/spaces/s1/aidlc/attachments");
+    await act(async () => progress(0.4));
+    expect(document.body.textContent).toContain("Uploading 40%");
+    await press("Continue");
+    const send = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Send request"))!;
+    expect(send.getAttribute("aria-disabled")).toBe("true");
+    expect(document.body.textContent).toContain("Wait until every file is uploaded");
+    await act(async () => finish({ id: "0190a0a0-0000-7000-8000-00000000000a", name: "Spec v2.pdf", kind: "pdf", size: 8 }));
+    expect(document.querySelector('[data-slot="request-documents"]')?.textContent).toContain("Spec v2.pdf");
+    await press("Send request");
+    const body = JSON.parse((sent.api.mock.calls.find((c) => String(c[0]).endsWith("/aidlc/runs"))![1] as { body: string }).body) as { attachments?: string[] };
+    expect(body.attachments).toEqual(["0190a0a0-0000-7000-8000-00000000000a"]);
+  });
+
+  it("a file the rules refuse shows why on its card and is never sent; Remove takes a card away", async () => {
+    await open();
+    await pick(new File(["MZ"], "run.exe"));
+    expect(sent.upload).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("Not attached: use a PDF, Word (.docx), Markdown or image file.");
+    await press("Remove");
+    expect(document.querySelectorAll('[data-slot="request-attachments"] li')).toHaveLength(0);
+  });
+
+  it("the draft keeps the names only: opened again, it asks to attach them again", async () => {
+    sent.upload.mockReturnValue(new Promise(() => undefined));
+    await open();
+    await set(area(), TEXT);
+    await pick(pdf());
+    await esc();
+    await open();
+    expect(document.body.textContent).toContain("Attach the files again: Spec v2.pdf");
+    expect(document.querySelectorAll('[data-slot="request-attachments"] li')).toHaveLength(0);
+  });
+});
+

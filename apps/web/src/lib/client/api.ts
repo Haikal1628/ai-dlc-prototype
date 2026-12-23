@@ -57,3 +57,30 @@ export async function apiFailure(res: Response, path: string): Promise<ApiError>
   }
   return new ApiError(res.status, body.error?.code ?? "error", body.error?.message ?? `HTTP ${res.status}`);
 }
+
+/**
+ * One file to the API as the raw body (a request's attached file, F-A7): same rules as `api()` (only `/api/*`, the CSRF
+ * token, a 401 sends to sign-in), its name URL-encoded in X-Attachment-Name, and its progress (0 to 1) as it is sent,
+ * which fetch can't report. `signal` aborts it; the server then removes what arrived.
+ */
+export function apiUpload<T>(path: string, file: File, o: { onProgress?: (done: number) => void; signal?: AbortSignal } = {}): Promise<T> {
+  assertApiPath(path);
+  return new Promise<T>((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", path);
+    x.withCredentials = true;
+    x.setRequestHeader("content-type", file.type || "application/octet-stream");
+    x.setRequestHeader("x-attachment-name", encodeURIComponent(file.name));
+    if (csrfToken) x.setRequestHeader("x-csrf-token", csrfToken);
+    x.upload.onprogress = (e) => { if (e.lengthComputable && e.total > 0) o.onProgress?.(e.loaded / e.total); };
+    x.onload = () => {
+      const res = new Response(x.responseText || "{}", { status: x.status, headers: { "content-type": "application/json" } });
+      if (x.status >= 200 && x.status < 300) void res.json().then((b) => resolve(b as T), () => resolve({} as T));
+      else void apiFailure(res, path).then(reject);
+    };
+    x.onerror = () => reject(new TypeError("upload failed"));
+    x.onabort = () => reject(new DOMException("The upload was stopped.", "AbortError"));
+    o.signal?.addEventListener("abort", () => x.abort(), { once: true });
+    x.send(file);
+  });
+}
