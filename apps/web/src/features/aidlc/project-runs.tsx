@@ -7,6 +7,7 @@ import { plainSize, plainSteps } from "@starterkit/shared/aidlc/plain";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import type { AidlcRequestPage, AidlcRequestRowDto } from "@starterkit/shared/contracts/aidlc";
 import { ChunkBoundary, type Column, ColumnsMenu, DataTable, FilterChecks, FilterLayout, FilterSurface, Panel, RelativeTime, Segmented, Toolbar, Truncate } from "@starterkit/ui/ds";
+import { cn } from "@starterkit/ui/lib/cn";
 import { LogIcon } from "@starterkit/ui/ui/icons";
 import { SavedViewsMenu } from "@/components/saved-views-menu";
 import { errorText } from "@/lib/client/api";
@@ -18,6 +19,7 @@ import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
 import { careWords, whereWords, roomWords, sizeWords, waitingNames } from "./plain-words";
 import { LazyShape } from "./components/lazy-shape";
+import { DOT_FILL, rowDot } from "./dot-tone";
 import { ProjectLanes } from "./project-lanes";
 import { StaleNotice } from "./components/stale-notice";
 
@@ -49,7 +51,9 @@ export function projectRequestColumns(t: T, parts = false): Column<AidlcRequestR
       );
     } },
     ...(parts ? [{ key: "part", header: t("lanes.col.part"), mobile: "meta", cell: (r) => <span className="text-body-sm text-fg-2">{r.part?.name ?? t("lanes.whole")}</span> } satisfies Column<AidlcRequestRowDto>] : []),
-    { key: "where", header: t("reqs.col.where"), mobile: "meta", className: "min-w-56", cell: (r) => <span className="text-body-sm text-fg-2">{whereWords(t, r)}</span> },
+    { key: "where", header: t("reqs.col.where"), mobile: "meta", className: "min-w-56", cell: (r) => (
+      <span className="flex items-start gap-2 text-body-sm text-fg-2"><span aria-hidden="true" className={cn("mt-1.5 size-2 shrink-0 rounded-full", DOT_FILL[rowDot(r)])} />{whereWords(t, r)}</span>
+    ) },
     { key: "step", header: t("reqs.col.step"), mobile: "meta", className: "min-w-40", cell: (r) => <PlainStepper t={t} steps={plainSteps(run(r))} /> },
     { key: "room", header: t("preq.col.room"), mobile: "hidden", cell: (r) => <span className="whitespace-nowrap text-body-sm text-fg-2 tabular-nums">{roomWords(t, r.limits.ci, r.cost)}</span> },
     { key: "age", header: t("preq.col.age"), mobile: "hidden", cell: (r) => <span className="whitespace-nowrap"><RelativeTime at={Date.parse(r.createdAt)} /></span> },

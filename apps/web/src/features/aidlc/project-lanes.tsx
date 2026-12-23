@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { AidlcRequestRowDto } from "@starterkit/shared/contracts/aidlc";
 import { InteractiveCard, Notice, Panel } from "@starterkit/ui/ds";
 import { cn } from "@starterkit/ui/lib/cn";
-import { DOT_FILL } from "./dot-tone";
+import { DOT_FILL, rowDot } from "./dot-tone";
 import { useT } from "./i18n/lang";
 import { turnWords, whereWords } from "./plain-words";
 import { runHref } from "./project-runs";
@@ -34,7 +34,7 @@ export function ProjectLanes({ space, projectId }: { space: string; projectId: s
     <Panel title={t("lanes.title")} description={t("lanes.count", { working, waiting })}>
       <div className="grid gap-3">
         <div className="scroll-quiet overflow-x-auto">
-          <ul data-slot="lanes" className="m-0 grid list-none auto-cols-[minmax(14rem,1fr)] grid-flow-col gap-3 p-0">
+          <ul data-slot="lanes" className="m-0 grid list-none auto-cols-[minmax(12rem,1fr)] grid-flow-col gap-3 p-0">
             {lanes.map((lane) => {
               const runs = laneRuns(rows, lane.id);
               return (
@@ -65,7 +65,7 @@ function LaneRun({ r }: { r: AidlcRequestRowDto }) {
   return (
     <InteractiveCard asChild className={cn("grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 p-2.5", r.turn && "border border-line bg-transparent shadow-none")}>
       <Link href={runHref(r.id)}>
-        <span aria-hidden="true" className={cn("mt-1.5 size-2 rounded-full", DOT_FILL[r.turn ? "queued" : r.status === "working" ? "running" : "paused"])} />
+        <span aria-hidden="true" className={cn("mt-1.5 size-2 rounded-full", DOT_FILL[rowDot(r)])} />
         <span className="line-clamp-2 text-body-sm font-medium text-fg">#{r.number} {r.title}</span>
         <span className="col-start-2 text-caption text-fg-2">{words}</span>
       </Link>

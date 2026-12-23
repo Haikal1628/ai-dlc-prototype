@@ -130,9 +130,12 @@ export function aheadOf(me: SlotRun, slots: Slots, runs: readonly SlotRun[]): Sl
   return holding ?? runs.filter((o) => o.id !== me.id && working(o) && o.queuedAt !== null && (whole || o.lane === me.lane || o.lane === WHOLE_APP) && before(o, me))
     .sort((a, b) => (before(a, b) ? -1 : 1))[0] ?? null;
 }
-/** True when no other run is in line before this queued one: it is the next to start in its lane. */
+/**
+ * True when this queued run is the next to start in its lane. A part's run also waits behind a whole-app run in line before
+ * it; for the whole-app run, part runs queued earlier finish first and don't change its place (PRD 1.10, "Next in line").
+ */
 export function nextInLine(me: SlotRun, runs: readonly SlotRun[]): boolean {
-  return !runs.some((o) => o.id !== me.id && working(o) && o.queuedAt !== null && (me.lane === WHOLE_APP || o.lane === me.lane || o.lane === WHOLE_APP) && before(o, me));
+  return !runs.some((o) => o.id !== me.id && working(o) && o.queuedAt !== null && (o.lane === me.lane || o.lane === WHOLE_APP) && before(o, me));
 }
 /** What a request sent now into this lane would wait for: also a run just sent there, which takes the turn before it. */
 export function aheadOfNew(lane: string, slots: Slots, runs: readonly SlotRun[]): SlotRun | null {

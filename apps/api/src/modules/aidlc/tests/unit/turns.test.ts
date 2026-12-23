@@ -23,6 +23,8 @@ describe("who a run waits for (Q53)", () => {
   it("only the first in line is next", () => {
     const a = queued(15, "pay", 5), b = queued(17, "pay", 6), other = queued(14, "shop", 1), runs = [run(12, "pay"), a, b, other];
     expect([a, b, other].map((x) => nextInLine(x, runs))).toEqual([true, false, true]);
+    const whole = queued(16, WHOLE_APP, 7), late = queued(18, "shop", 8), all = [...runs, whole, late];
+    expect([whole, late].map((x) => nextInLine(x, all))).toEqual([true, false]);
   });
   it("never itself, also when its own turn is still written down", () => {
     const me = queued(15, "pay", 5);
