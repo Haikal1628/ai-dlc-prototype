@@ -4,3 +4,5 @@ f453239991c31b152f15fb19c6fe818e950afa0b:docs/product.md:generic-api-key:194
 f453239991c31b152f15fb19c6fe818e950afa0b:docs/architecture.md:generic-api-key:227
 # A made-up access token in a test fixture (call-log.test.ts proves only its last 8 characters are kept); marked gitleaks:allow from the next commit on.
 d2ca55141c13bdbb2685ba0ba34b184d260fbd17:apps/api/src/modules/integrations/tests/integration/call-log.test.ts:generic-api-key:150
+# A made-up key in a test fixture (worker.test.ts proves such values never reach the live activity store), commit a7a6a3ac.
+a7a6a3ac357b61ed4486b184d635bc24f38b6112:apps/api/src/modules/aidlc/tests/integration/worker.test.ts:generic-api-key:616
