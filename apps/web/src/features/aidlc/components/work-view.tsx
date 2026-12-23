@@ -1,7 +1,7 @@
 "use client";
 
 import type { TermBlock } from "../live-activity";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import type { PlainStepKey, PlainStepState } from "@starterkit/shared/aidlc/plain";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { isAgentActor, type Actor, type Limit } from "@starterkit/shared/aidlc/run";
@@ -23,6 +23,9 @@ import { DocColumns, type WorkReading } from "./doc-view";
 import { isDocRole } from "../doc-model";
 import { titleWords } from "../localize";
 import { outputTone } from "../code-tokens";
+import { liveFiles, quietBlocks, type LiveFile } from "../live-files";
+import { stepStartedAt } from "../now-model";
+import { useStick } from "../use-stick";
 import { patchLines, plainHeadline, workCommands, workFiles, workStatus, workSummary, workTasks, type WorkFile, type WorkSummary, type WorkTasks } from "../work-model";
 
 /** The Summary only sentence, in the viewer's language; the step title in plain words. */
@@ -64,46 +67,69 @@ type Props = {
  */
 export function WorkBody({ actor, events, steps, limits, live, now, summary, onSummary, reading, rail = [], gate = null, activity = [], onActivityRetry, plan = null }: Props) {
   const t = useT();
-  const files = useMemo(() => workFiles(events, actor), [events, actor]);
+  const done = useMemo(() => workFiles(events, actor), [events, actor]);
+  // The step at work: what its agent types shows in the editor or the document as it comes; its change follows at the end.
+  const typing = useMemo(() => { const from = stepStartedAt(events); return live ? liveFiles(activity.filter((b) => (b.at ?? from) >= from)) : []; }, [activity, events, live]);
+  const files = useMemo((): (WorkFile & { typed?: LiveFile })[] => [
+    ...done.filter((f) => !typing.some((x) => x.file === f.file)),
+    ...typing.map((x) => ({ file: x.file, patch: undefined, change: x.kind === "edit" ? "changed" as const : done.find((f) => f.file === x.file)?.change ?? null, locked: false, at: 0, typed: x })),
+  ], [done, typing]);
   const commands = useMemo(() => workCommands(events).slice(-6), [events]);
   const status = useMemo(() => workStatus(events, actor), [events, actor]);
   const tasks = useMemo(() => workTasks(events), [events]);
   const [pick, setPick] = useState<string | null>(null);
-  // Replay re-runs the open file's line reveal (a new key remounts the lines); no slider, no speed (PRD 12.11 curation).
-  const [replay, setReplay] = useState(0);
   const said = useMemo(() => workSummary(events, actor, live), [events, actor, live]);
-  const tabs = files.filter((f) => f.patch);
+  const tabs = files.filter((f) => f.patch || f.typed);
   const open = files.find((f) => f.file === pick) ?? files.at(-1) ?? null;
   const name = t.actor(actor);
   const docView = isDocRole(actor);
+  // Picking the file the agent is at follows it again; another file stays open until then.
+  const choose = (file: string) => setPick(typing.length > 0 && file === typing.at(-1)!.file ? null : file);
+  const inEditor = useMemo(() => quietBlocks(activity, () => true), [activity]);
+  const besideDoc = useMemo(() => quietBlocks(activity, (f) => f.endsWith(".md")), [activity]);
+  // The roles without an editor of their own (documents, the security review) show their live activity under their work.
+  const liveTerminal = activity.length > 0 || onActivityRetry
+    ? <div data-slot="live-terminal" className="grid min-h-0 overflow-hidden rounded-xl bg-code-panel text-code-ink ring-1 ring-code-sep"><Terminal commands={[]} activity={docView ? besideDoc : activity} onRetry={onActivityRetry} /></div>
+    : null;
+  const headline = gate ? t(`work.gate.${gate}`) : status?.headline ? plainHeadline(titleWords(t, status.headline).text) : t(live ? "work.justStarted" : "work.noHeadline");
   return (
-    <div data-slot="work-body" className={cn("stagger-children grid min-h-0 gap-4", summary ? "content-start" : "grid-rows-[auto_auto_minmax(0,1fr)_auto]")}>
-      <header className="flex items-start gap-3">
-        <RoleAvatar actor={actor} name={name} glyph={isAgentActor(actor) ? <RoleGlyph agent={actor} size={20} move={live && gate == null ? "loop" : null} />
-          : actor === "CI" ? <span data-slot="ci-glyph" className="inline-flex"><Icon icon={CommandsIcon} size={20} className="size-5" /></span> : undefined} />
+    <div data-slot="work-body" className={cn("stagger-children grid min-h-0 gap-4", summary ? "content-start" : "grid-rows-[auto_minmax(0,1fr)]")}>
+      {/* One 52 px bar (v4, PRD 1.17): who and what, the mini rail, the run's facts and Summary only; the sheet's close
+          button sits in the corner, so the bar stops short of it. The editor and terminal get the height it frees. */}
+      <header data-slot="work-bar" className="relative z-10 mr-10 flex h-13 min-w-0 items-center gap-3">
+        <RoleAvatar actor={actor} name={name} size={32} glyph={isAgentActor(actor) ? <RoleGlyph agent={actor} size={16} move={live && gate == null ? "loop" : null} />
+          : actor === "CI" ? <span data-slot="ci-glyph" className="inline-flex"><Icon icon={CommandsIcon} size={16} className="size-4" /></span> : undefined} />
         {/* The sheet's first focus (design): who is working and on what, announced before any control. */}
-        <div data-slot="work-heading" tabIndex={-1} className="grid min-w-0 gap-0.5 rounded-sm outline-none">
-          <p className="flex items-center gap-2 text-body-sm text-fg-2">
+        <div data-slot="work-heading" tabIndex={-1} className="grid min-w-60 flex-1 gap-0.5 rounded-sm outline-none">
+          <p className="flex items-center gap-2 text-caption text-fg-2">
             <span className="font-medium text-fg">{name}</span>
             {live
               ? <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-healthy-mark" />{t("work.live")}</span>
               : status && now > 0 && <span>{t("work.last", { ago: agoText(t, Math.max(0, now - status.lastAt)) })}</span>}
           </p>
-          <p className="truncate text-title-3 text-fg">{gate ? t(`work.gate.${gate}`) : status?.headline ? plainHeadline(titleWords(t, status.headline).text) : t(live ? "work.justStarted" : "work.noHeadline")}</p>
+          {/* A long title stays on one line, cut with an ellipsis; its full text on hover (Alvien, 21 Dec 2026). */}
+          <p title={headline} className="truncate text-title-2 font-semibold text-fg">{headline}</p>
         </div>
-        {/* The close button of the sheet sits in the corner; Summary only sits left of it. */}
+        {rail.length > 0 && <RoleRail rail={rail} still={gate != null} />}
+        {(status || (!docView && actor !== "CI")) && (
+          <MetaRow className="shrink-0 flex-nowrap whitespace-nowrap">
+            {status && now > 0 && <MetaItem tip={false} icon={TimeIcon} label={t("work.started", { time: formatTime(status.startedAt) })}>{t("work.started", { time: formatTime(status.startedAt) })}</MetaItem>}
+            {status && <span className="text-body-sm text-fg-2"><span className="sr-only">{t("work.spent", { dur: "" })}</span>{durText(t, status.ms)}</span>}
+            {status && <span className="text-body-sm text-fg-2"><span className="sr-only">{t("work.cost", { usd: "" })}</span>{usd(status.cost)}</span>}
+            {!docView && actor !== "CI" && <span className="text-body-sm text-fg-2">{t("work.tries", limits.rework)}</span>}
+          </MetaRow>
+        )}
         <button type="button" aria-pressed={summary} onClick={() => onSummary(!summary)}
-          className={cn("mr-10 ml-auto shrink-0 rounded-md px-3 py-1.5 text-body-sm focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", summary ? "bg-tray text-fg shadow-sm" : "text-fg-2 hover:bg-tray hover:text-fg")}>
+          className={cn("shrink-0 rounded-md px-3 py-1.5 text-body-sm whitespace-nowrap focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", summary ? "bg-tray text-fg shadow-sm" : "text-fg-2 hover:bg-tray hover:text-fg")}>
           {t("work.summaryOnly")}
         </button>
       </header>
-      {rail.length > 0 && <RoleRail rail={rail} still={gate != null} />}
       {summary ? (
         <p data-slot="work-summary" className="rounded-lg bg-card p-6 text-title-3 text-fg shadow-xs">{sentence(t, name, said)}</p>
       ) : actor === "QA" ? <QaColumns events={events} plan={plan} live={live} blocks={activity.map((b) => ({ seq: b.seq, block: [b.head, ...b.lines].join("\n") }))} />
       : actor === "CI" ? <CiTerminal events={events} max={limits.ci?.max ?? null} />
-      : actor === "Security" ? <SecurityColumns events={events} live={live} />
-      : docView ? <DocColumns actor={actor} events={events} live={live} reading={reading ?? { title: "", requester: null, question: null, waitingFor: [] }} /> : <>
+      : actor === "Security" ? <SecurityColumns events={events} live={live} terminal={liveTerminal} />
+      : docView ? <DocColumns actor={actor} events={events} live={live} typing={typing} terminal={liveTerminal} reading={reading ?? { title: "", requester: null, question: null, waitingFor: [] }} /> : <>
       <div className="grid min-h-0 grid-cols-[16rem_minmax(0,1fr)] gap-4">
         <aside className="grid content-start gap-5 rounded-xl bg-card p-4 shadow-xs">
           <section className="grid gap-2">
@@ -115,33 +141,17 @@ export function WorkBody({ actor, events, steps, limits, live, now, summary, onS
             <h3 className="flex justify-between text-caption text-fg-3"><span>{t("work.files")}</span>{files.length > 0 && <span className="tabular">{files.length}</span>}</h3>
             {files.length === 0
               ? <p className="text-body-sm text-fg-3">{t("work.files.empty")}</p>
-              : <ul className="grid gap-1">{files.map((f) => <FileRow key={f.file} f={f} on={f.file === open?.file} onPick={() => setPick(f.file)} />)}</ul>}
+              : <ul className="grid gap-1">{files.map((f) => <FileRow key={f.file} f={f} on={f.file === open?.file} onPick={() => choose(f.file)} />)}</ul>}
           </section>
         </aside>
-        {/* One dark panel in both themes, like VS Code (PRD 0.68): the editor gets the main space, the terminal under a
-            hairline takes what it needs up to about a third. */}
-        <div data-slot="work-split" className="grid min-h-0 grid-rows-[minmax(0,1fr)_fit-content(35%)] overflow-hidden rounded-xl bg-code-panel text-code-ink ring-1 ring-code-sep">
-          <Editor file={open} tabs={tabs} onPick={setPick} replay={replay} />
-          <Terminal commands={commands} activity={activity} onRetry={onActivityRetry} />
+        {/* One dark panel in both themes, like VS Code (PRD 0.68): the editor above, the terminal under a hairline with the
+            larger share, 0.9 to 1.1 (PRD 1.17, see-the-work-v4). */}
+        <div data-slot="work-split" className="grid min-h-0 grid-rows-[minmax(0,9fr)_minmax(0,11fr)] overflow-hidden rounded-xl bg-code-panel text-code-ink ring-1 ring-code-sep">
+          <Editor file={open} tabs={tabs} onPick={choose} />
+          <Terminal commands={commands} activity={inEditor} onRetry={onActivityRetry} />
         </div>
       </div>
       </>}
-      {/* The status bar as a floating dock (mockup B): facts, and Replay when the open file has lines to reveal.
-          CI before its first fact has nothing to say there, so no empty pill. */}
-      {(status || actor !== "CI") && <div data-slot="work-dock" className="flex items-center gap-4 justify-self-center rounded-full bg-card py-1.5 pr-1.5 pl-5 shadow-overlay">
-        <MetaRow>
-          {status && now > 0 && <MetaItem tip={false} icon={TimeIcon} label={t("work.started", { time: formatTime(status.startedAt) })}>{t("work.started", { time: formatTime(status.startedAt) })}</MetaItem>}
-          {status && <span className="text-body-sm text-fg-2">{t("work.spent", { dur: durText(t, status.ms) })}</span>}
-          {status && <span className="text-body-sm text-fg-2">{t("work.cost", { usd: usd(status.cost) })}</span>}
-          {!docView && actor !== "CI" && <span className="text-body-sm text-fg-2">{t("work.tries", limits.rework)}</span>}
-        </MetaRow>
-        {!summary && !docView && actor !== "Security" && actor !== "CI" && actor !== "QA" && open?.patch && (
-          <button type="button" onClick={() => setReplay((n) => n + 1)}
-            className="inline-flex items-center gap-1.5 rounded-full bg-tray px-3 py-1.5 text-body-sm text-fg hover:bg-inset focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary">
-            <Icon icon={RefreshIcon} size={16} className="size-4 text-fg-3" />{t("work.replay")}
-          </button>
-        )}
-      </div>}
     </div>
   );
 }
@@ -186,10 +196,12 @@ function TaskList({ tasks }: { tasks: WorkTasks }) {
 }
 
 /** The six plain steps as labelled pills: done with a tick, the step under way in the accent tray, the rest quiet. */
-function Editor({ file, tabs, onPick, replay }: { file: WorkFile | null; tabs: readonly WorkFile[]; onPick: (file: string) => void; replay: number }) {
+function Editor({ file, tabs, onPick }: { file: (WorkFile & { typed?: LiveFile }) | null; tabs: readonly WorkFile[]; onPick: (file: string) => void }) {
   const t = useT();
   const patch = file?.patch;
   const lines = useMemo(() => (patch ? patchLines(patch) : []), [patch]);
+  const typed = file?.typed, atWork = typed !== undefined && !typed.done;
+  const { ref, onScroll } = useStick<HTMLOListElement>(typed?.lines.length, typed !== undefined);
   return (
     <section aria-label={t("work.editor")} className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)]">
       <div className="flex items-center gap-2 border-b border-code-sep px-4 py-2 text-body-sm">
@@ -204,31 +216,21 @@ function Editor({ file, tabs, onPick, replay }: { file: WorkFile | null; tabs: r
             ))}
           </span>
         )}
+        {atWork && <span data-slot="typing-now" className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-caption text-code-ink"><span aria-hidden="true" className="size-1.5 rounded-full bg-code-mint" />{t("work.editor.typing")}</span>}
         {file?.patch && <span className="ml-auto shrink-0 text-caption text-code-mute">{t("work.editor.anim")}</span>}
       </div>
       {!file ? <p className="p-4 text-body-sm text-code-mute">{t("work.editor.empty")}</p>
+        : typed ? <Lines key={`${file.file}:typed`} lines={typed.lines.map((x) => x.line)} steps={typed.lines.map((x) => x.step)} cursor={atWork} scrollRef={ref} onScroll={onScroll} file={file.file} lineWord={(n) => t("work.line", { n })} />
         : !file.patch ? <div className="grid content-start gap-1 p-4 text-body-sm"><p className="text-code-ink">{t("work.editor.none")}</p><p className="font-mono text-code-ink">{file.file}</p><p className="text-code-mute">{t("work.editor.noneWhy")}</p></div>
-          : <Lines key={`${file.file}:${file.at}:${replay}`} lines={lines} file={file.file} lineWord={(n) => t("work.line", { n })} />}
+          : <Lines key={`${file.file}:${file.at}`} lines={lines} file={file.file} lineWord={(n) => t("work.line", { n })} />}
     </section>
   );
 }
 
 function Terminal({ commands, activity, onRetry }: { commands: ReturnType<typeof workCommands>; activity: readonly TermBlock[]; onRetry?: () => void }) {
   const t = useT();
-  // The newest output in view, like a terminal: kept at the end when a command arrives or the panel settles its size,
-  // until the person scrolls up to read; scrolling back to the end follows again.
-  const scroller = useRef<HTMLDivElement>(null), stick = useRef(true);
   const last = activity.length ? `a${activity.at(-1)!.seq}` : commands.at(-1)?.seq;
-  const toEnd = () => { const el = scroller.current; if (el && stick.current) el.scrollTop = el.scrollHeight; };
-  useEffect(toEnd, [last]);
-  useEffect(() => {
-    const el = scroller.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(toEnd);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [last]);
-  const onScroll = () => { const el = scroller.current; if (el) stick.current = el.scrollHeight - el.clientHeight - el.scrollTop < 8; };
+  const { ref: scroller, onScroll } = useStick<HTMLDivElement>(last);
   return (
     <section aria-label={t("work.terminal")} className={cn("grid min-h-0 border-t border-code-sep", onRetry ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]")}>
       {/* TERMINAL in small caps over a hairline (PRD 0.68), then one row per command: status dot, command, duration. */}

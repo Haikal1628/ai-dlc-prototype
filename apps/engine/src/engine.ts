@@ -10,13 +10,14 @@ import {
   POLICY, answerQuestion, askQuestion, costOverCap, effectApplied, effectRefused, isDeployEffect, isEnded, decideG3, decideRollback, deployReadiness, stagingChecked,
   productionChecked, deployCommandFailed, rollbackFailed, type DeployEffect, humanReview, decisionProblem, withBaseline, withEvidence, withModels, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
   kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, areaMissing, areaRefused, areaResolved, sharedTouched, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
-  clashWarning, planAlsoChanges, type Area, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, planChecked, previewChecked, previewDeferred, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
+  clashWarning, planAlsoChanges, type Area, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, planChecked, previewChecked, previewDeferred, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, looseFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, BuilderOut, PlannerOut, QaOut, SecurityFinding, PlanCheckOut, SecurityOut, WorkOut } from "./agents";
 import { redactActivity } from "./activity";
 import { ROLE_FN, rolesOf, StepCostLimit } from "./agents";
 import { lastShots, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
-import { runCi } from "./ci";
+import { ciCommands, runCi } from "./ci";
+import { staticPageOf, staticPreview } from "./static-page";
 import { evidenceOf, notCheckedOf, qaCriteriaOf, whatToTryOf } from "@starterkit/shared/aidlc/evidence";
 import { DEPARTURES, departuresMarkdown, designDiffers, evidenceMarkdown, readDepartures, type EvidenceFacts } from "./evidence";
 import { apply, gate, type GateRole } from "./gate";
@@ -406,7 +407,8 @@ export class Engine {
   }
 
   private async ci(s: State) {
-    const cfg = await readProject(this.wd(s.run.id));
+    const read = await readProject(this.wd(s.run.id));
+    const cfg = { ...read, ci: ciCommands(read.ci, await this.acceptance(this.wd(s.run.id), read)) };
     const ci = await (this.o.ciSlot ?? ((f: () => Promise<CiRun>) => f()))(() => runCi(this.wd(s.run.id), cfg));
     // The page as a person sees it, only once the tests are green: a red round already goes back to the Software Engineer.
     if (ci.pass && cfg.browser) {
@@ -485,6 +487,7 @@ export class Engine {
     // would be bound to the new plan's version (review C1). A replan keeps the agreed plan, so it keeps its short form.
     if (actor === "Planner" && !r.replanning) rmSync(this.file(r.id, ARTIFACTS.planSummary), { force: true });
     const tell = this.o.onActivity;
+    if (await this.restoreKept(s, actor, base)) input.restored = true;
     if (tell) input.onActivity = (line) => { try { tell(r.id, actor, redactActivity(line)); } catch { /* a listener never fails a step */ } };
     const t0 = performance.now();
     let out: AgentOut;
@@ -514,6 +517,7 @@ export class Engine {
     const g = await gate(this.wd(s.run.id), { role, runId: r.id, cfg, base, killFile: this.killFile, ...(r.area ? { area: writable(r.area, r.alsoAreas) } : {}) });
     this.sync(s);
     this.push(s, "Orchestrator", "gate", g.ok ? "Gate passed" : "Gate refused", g.ok ? `${g.files.length} files, ${g.lines} lines.` : g.reason);
+    if (!g.ok && g.kept) this.keep(r.id, actor, base, g.kept);
     // Outside the run's area (section 3.3): back to the Software Engineer with the reason, counted as a rework.
     if (!g.ok && g.outsideArea) { s.findings = [g.reason]; s.run = areaRefused(r, g.reason, done, meter, this.o.policy); return; }
     if (!g.ok) { s.run = gateFailed(r, g.reason, done, meter, actor); return; }
@@ -599,7 +603,8 @@ export class Engine {
     // Other areas this plan names (PRD 1.10): approving it lets the run write there, as a run for the whole app.
     if (s.run.stage === "g1" && r.stage !== "g1" && s.run.area) {
       const text = PLAN_DOCS.map((name) => { try { return readFileSync(this.file(r.id, name), "utf8"); } catch { return ""; } }).join("\n");
-      s.run = planAlsoChanges(s.run, plannedFiles(text), cfg.areas, this.o.now());
+      const tasks = this.file(r.id, ARTIFACTS.tasks);
+      s.run = planAlsoChanges(s.run, plannedFiles(text), cfg.areas, this.o.now(), existsSync(tasks) ? looseFiles(readFileSync(tasks, "utf8"), cfg) : []);
     }
     // The early clash warning (kontrak-agent-0.79 section 4): files this plan names that another active run plans or changed.
     if (s.run.stage === "g1" && r.stage !== "g1") s.run = clashWarning(s.run, await this.clashes(s.run.id), this.o.now());
@@ -616,10 +621,13 @@ export class Engine {
     if (!sha) return;
     // Main's settings only, the owner's (command, health, timeout and the sign-in name in one read): a request's change to
     // them takes effect once it is merged. Not a sandbox: main's command still runs the code of the commit QA judged.
-    const read = await readPreview(this.o.dir, MAIN);
+    let read = await readPreview(this.o.dir, MAIN);
     if (!read) {
-      if ((await readPreview(this.o.dir, sha))?.ok) s.run = previewDeferred(s.run, this.o.now());
-      return;
+      if ((await readPreview(this.o.dir, sha))?.ok) { s.run = previewDeferred(s.run, this.o.now()); return; }
+      // No settings anywhere: a plain HTML page needs none to be tried (`static-page.ts`); anything else has no test server.
+      const page = await staticPageOf(this.o.dir, s.base, sha);
+      if (!page) return;
+      read = staticPreview(page);
     }
     if (!read.ok) { s.run = previewChecked(s.run, null, false, read.problem, this.o.now()); return; }
     await this.stopPreview(s);
@@ -758,12 +766,41 @@ export class Engine {
     return rows.map((row) => { const [a, d, f] = row.split("\t") as [string, string, string]; return { path: f, added: Number(a) || 0, removed: Number(d) || 0 }; })
       .filter((f) => !isRunFile(f.path));
   }
+  private keptFile(id: number) { return path.join(this.o.home, "kept", `run-${id}.json`); }
+  /** A refused change's allowed files, in the engine home (never in git) until the same agent tries again. */
+  private keep(id: number, actor: Agent, base: string, patch: string) {
+    mkdirSync(path.dirname(this.keptFile(id)), { recursive: true });
+    writeFileSync(this.keptFile(id), JSON.stringify({ actor, base, patch }));
+  }
+  /**
+   * Puts them back before that agent's next try, on the same commit; read once. Another agent's step in between (a new
+   * plan), a moved branch or a patch that no longer applies starts clean, as before.
+   */
+  private async restoreKept(s: State, actor: Agent, base: string): Promise<boolean> {
+    const f = this.keptFile(s.run.id);
+    if (!existsSync(f)) return false;
+    const read = readFileSync(f, "utf8");
+    rmSync(f, { force: true });
+    try {
+      const k = JSON.parse(read) as { actor: string; base: string; patch: string };
+      if (k.actor !== actor || k.base !== base) return false;
+      const file = `${f}.patch`;
+      writeFileSync(file, k.patch.endsWith("\n") ? k.patch : `${k.patch}\n`);
+      const r = await git(this.wd(s.run.id), "apply", "--whitespace=nowarn", file).catch(() => null);
+      rmSync(file, { force: true });
+      return r?.exit === 0;
+    } catch { return false; }
+  }
+  /** The locked acceptance tests the branch tracks. */
+  private async acceptance(dir: string, cfg: ProjectConfig): Promise<string[]> {
+    return cfg.lockedPaths.length ? (await git(dir, "ls-files", "--", ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter(Boolean) : [];
+  }
   /** What the Orchestrator measured for the evidence bundle and the G2 card, all from git, CI and the run. */
   private async evidenceFacts(s: State, cfg: ProjectConfig): Promise<EvidenceFacts> {
     const d = this.wd(s.run.id), names = async (...a: string[]) => (await git(d, "diff", "--name-only", ...a)).out.trim().split(/\r?\n/).filter(Boolean);
     const changed = (await names(`${s.base}..HEAD`)).filter((f) => !isRunFile(f));
     const gb = this.file(s.run.id, ARTIFACTS.goalBaseline);
-    const acceptance = (await git(d, "ls-files", ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter(Boolean);
+    const acceptance = await this.acceptance(d, cfg);
     return {
       goalBaseline: existsSync(gb) ? readFileSync(gb, "utf8") : null,
       ci: s.lastCi,

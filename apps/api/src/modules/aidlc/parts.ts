@@ -4,7 +4,7 @@ import { matchPart, partId, partsProblem, stubSuggest, SUGGEST_AGAIN_MAX, takenF
 import type { AidlcPartsDto, MatchPartBody, MatchPartDto, PlacePartBody, PlacePartDto, SavePartsBody, SuggestPartsBody, SuggestPartsDto } from "@starterkit/shared/contracts/aidlc";
 import type { db, InTx } from "../../kernel/db";
 import { ApiError } from "../../kernel/errors";
-import { enqueue, type JobHandler, QUEUES } from "../../kernel/jobs";
+import { enqueue, QUEUES } from "../../kernel/jobs";
 import { recordActivity } from "../audit";
 import type { Ctx } from "../auth";
 import { withSpace } from "../spaces";
@@ -215,6 +215,3 @@ export async function writePartsJob(on: typeof db, data: unknown, write: WriteAr
     await tx.update(p).set({ ...done, partsWriteAt: new Date() }).where(eq(p.id, projectId));
   }, on);
 }
-export const partsHandlers = (on: typeof db): Record<typeof QUEUES.aidlcPartsWrite, JobHandler> => ({
-  [QUEUES.aidlcPartsWrite]: async (job) => { await writePartsJob(on, job.data); },
-});

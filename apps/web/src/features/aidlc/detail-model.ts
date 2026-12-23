@@ -1,7 +1,7 @@
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { dotState } from "@starterkit/shared/aidlc/home-runs";
 import { shortPlan, type PlanField } from "@starterkit/shared/aidlc/plan-summary";
-import { steps, type Actor, type RunState, type StepKey, type StepState } from "@starterkit/shared/aidlc/run";
+import { steps, turnOf, type Actor, type RunState, type StepKey, type StepState } from "@starterkit/shared/aidlc/run";
 import { personName } from "./run-page";
 import { placeKnown, stood } from "./run-place";
 
@@ -187,6 +187,8 @@ const STEP_ACTOR: Record<FlowKey, Actor> = {
   request: "Owner", triage: "Orchestrator", plan: "Planner", planApproval: "Owner", build: "Builder", checks: "CI", qa: "QA",
   finalApproval: "Approver", added: "Orchestrator", testServer: "Orchestrator", releaseApproval: "Owner", live: "Orchestrator",
 };
+/** The row a working stage's turn belongs to. */
+const TURN_ROW: Partial<Record<RunState["stage"], FlowKey>> = { planning: "plan", building: "build", qa: "qa" };
 const roleOnly = (actor: Actor): Who => PEOPLE.has(actor) ? { kind: "person", name: null, role: actor } : SYSTEM.has(actor) ? { kind: "system" } : { kind: "agent", actor };
 
 /**
@@ -196,6 +198,7 @@ const roleOnly = (actor: Actor): Who => PEOPLE.has(actor) ? { kind: "person", na
 export function flowRows(at: RunState, log: readonly RunEvent[], names: Names, now: number, recorded = false): FlowRow[] {
   const run = stood(at, recorded);
   const states = statesOf(run);
+  const turn = turnOf(run);
   const keys = states.testServer ? [...FLOW_KEYS, ...DEPLOY_FLOW_KEYS] : FLOW_KEYS;
   // Without the deploy rows nothing can sit on one: an event that names a deploy step stays with "Added to the app".
   const all = placed(log).map((x) => (keys.includes(x.step) ? x : { ...x, step: "added" as FlowKey }));
@@ -214,14 +217,18 @@ export function flowRows(at: RunState, log: readonly RunEvent[], names: Names, n
     const startAt = endBefore(i) ?? evs[0]?.at ?? null;
     if (evs.length === 0) {
       return state === "current"
-        ? { key, state, outcome: null, who: roleOnly(STEP_ACTOR[key]), ms: startAt == null ? null : Math.max(0, now - startAt), startAt, cost: 0, sentence: null, file: null }
+        ? { key, state, outcome: null, who: turn && TURN_ROW[run.stage] === key ? { kind: "agent", actor: turn } : roleOnly(STEP_ACTOR[key]), ms: startAt == null ? null : Math.max(0, now - startAt), startAt, cost: 0, sentence: null, file: null }
         : { key, state, outcome: outcomeOf(key, evs, run, log), who: null, ms: null, startAt: null, cost: 0, sentence: null, file: null };
     }
     const ms = Math.max(0, (state === "current" ? now : evs.at(-1)!.at) - startAt!);
+    const file = [...evs].reverse().find((e) => e.kind === "edit" && e.file)?.file ?? null;
     // The step's own agent while only the system has spoken for it ("Step started").
     const p0 = principal(evs, key);
     const p = state === "current" && p0 && SYSTEM.has(p0.actor) && !SYSTEM.has(STEP_ACTOR[key]) ? null : p0;
-    const file = [...evs].reverse().find((e) => e.kind === "edit" && e.file)?.file ?? null;
+    // The agent whose turn it is works the current step, whoever spoke for it last (run #3: the UI/UX Designer, not the
+    // Software Engineer, while Build began).
+    if (state === "current" && turn && TURN_ROW[run.stage] === key)
+      return { key, state, outcome: null, who: { kind: "agent", actor: turn } as Who, ms, startAt, cost: evs.reduce((s, e) => s + (e.cost ?? 0), 0), sentence: p0?.actor === turn ? p0.text || null : null, file: turn === "Builder" ? file : null };
     return {
       key, state, outcome: state === "current" ? null : outcomeOf(key, evs, run, log), who: p ? whoOf(p, names) : roleOnly(STEP_ACTOR[key]),
       ms, startAt, cost: evs.reduce((s, e) => s + (e.cost ?? 0), 0), sentence: p?.text || null, file,

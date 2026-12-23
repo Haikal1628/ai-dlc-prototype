@@ -21,7 +21,7 @@ const urls: string[] = [];
 let query = "";
 vi.mock("next/navigation", () => ({ usePathname: () => `/aidlc/requests/${R}`, useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams(query) }));
 vi.mock("@/lib/client/auth-context", () => ({ useAuth: () => ({ user: { id: "rina" } }) }));
-vi.mock("@/components/shell/page-header", () => ({ PageHeader: ({ title }: { title: string }) => h("h1", null, title) }));
+vi.mock("@/components/shell/page-header", () => ({ PageHeader: ({ title, description }: { title: string; description?: unknown }) => h("header", { "data-slot": "test-head" }, h("h1", null, title), description as never) }));
 vi.mock("./use-back", () => ({ useBack: () => undefined }));
 vi.mock("./live-runs", () => ({ connectAidlcRuns: () => () => {} }));
 vi.mock("@/lib/client/api", async (real) => ({ ...await real<object>(), api: (url: string) => { urls.push(url); return new Promise(() => {}); } }));
@@ -31,21 +31,24 @@ const M = { cost: 0.01, ms: 1000 }, T0 = Date.UTC(2026, 11, 17, 2, 0);
 const run: RunState = withBaseline(reviewReady(planReady(rosterUpdate(triaged(intakeDone(newRun({
   id: 7, title: "Add a date filter", text: "New filter on the report", requester: "rina", at: T0, roles: ["Architect", "Designer", "Security"],
 }), T0 + 1), T0 + 2), "Designer", true, T0 + 3), T0 + 3, M), T0 + 4, M), "a".repeat(64));
+let shown: RunState = run;
+let lastQc: QueryClient | undefined;
+const detail = (r: RunState) => ({ id: R, number: 7, title: r.title, source: "live", stage: r.stage, requester: "rina", requesterName: "Rina", recorded: null, rules: { ci: 2, rework: 2, replan: 1 },
+  run: r, viewer: { roles: ["Owner"], blocked: { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null }, moveFull: false }, waitingFor: waiting, people: {} });
 const client = () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
-  const open = { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null };
   qc.setQueryData(aidlcRunPlace(R).key, { spaceId: S });
   qc.setQueryData(aidlcProject(S).key, { id: P, name: "Reports" });
-  qc.setQueryData(aidlcRun(S, R).key, { id: R, number: 7, title: run.title, source: "live", stage: run.stage, requester: "rina", requesterName: "Rina", recorded: null, rules: { ci: 2, rework: 2, replan: 1 },
-    run, viewer: { roles: ["Owner"], blocked: open, moveFull: false }, waitingFor: { you: true, names: ["Rina"] }, people: {} });
+  qc.setQueryData(aidlcRun(S, R).key, detail(shown));
   const items = toEvents(run).map((e) => ({ seq: e.seq, at: new Date(e.at).toISOString(), event: e }));
   qc.setQueryData(aidlcEvents(S, R, 1).key, { items, total: items.length, page: 1, pageSize: 100 });
   qc.setQueryData(aidlcWaitingForMe().key, { items: [], total: 0, page: 1, pageSize: 15 });
+  lastQc = qc;
   return qc;
 };
 const app = () => h(QueryClientProvider, { client: client() }, h(TooltipProvider, null, h(LangProvider, { value: "en", messages: messagesOf("en"), children: h(AidlcRunScreen, { id: R }) })));
 let root: Root | undefined;
-afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; });
+afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; shown = run; });
 /** The server's HTML for `?…`, then hydrated in the browser. */
 async function open(q: string) {
   query = q; urls.length = 0;
@@ -56,6 +59,44 @@ async function open(q: string) {
   return { server, wrong };
 }
 const settle = (ok: () => void) => vi.waitFor(async () => { await act(async () => { await new Promise((r) => setTimeout(r, 20)); }); ok(); }, { timeout: 30_000 });
+
+let waiting: { you: boolean; names: string[] } = { you: true, names: ["Rina"] };
+describe("who the run waits for, in the head (Alvien, 23 Dec 2026)", () => {
+  it("a viewer who can decide reads Waiting for you; the others who also can are named only in its tooltip", async () => {
+    waiting = { you: true, names: ["Taufik Fauzi", "Citra Lestari", "Cahya Santoso"] };
+    const { server } = await open("");
+    const headOf = (html: string) => { const at = html.indexOf('data-slot="test-head"'); return html.slice(at, html.indexOf("</header>", at)); };
+    const head = headOf(server);
+    expect(head).toMatch(/data-slot="waiting-you"[^>]*title="Taufik Fauzi, Citra Lestari, and Cahya Santoso can also decide."[^>]*>[\s\S]*?Waiting for you/);
+    expect(head).not.toContain('data-slot="avatar-disc"');
+    waiting = { you: false, names: ["Taufik Fauzi", "Citra Lestari"] };
+    const other = (await open("")).server;
+    expect(headOf(other)).not.toContain("Waiting for you");
+    waiting = { you: true, names: ["Rina"] };
+  }, 60_000);
+});
+
+describe("the request page as run-rapi (U4)", () => {
+  it("Flow / Activity / Files are the head of the flow card, with the path, Stepper | Network and View in 3D on its right", async () => {
+    const { server } = await open("");
+    const head = server.slice(server.lastIndexOf("<header", server.indexOf("border-b border-line px-card")));
+    expect(head).toMatch(/^<header[^>]*border-b border-line[^>]*>[\s\S]*?Flow[\s\S]*?Activity[\s\S]*?Files[\s\S]*?(Full path|Light path)[\s\S]*?Stepper[\s\S]*?data-slot="office-open"[\s\S]*?<\/header>/);
+    expect(server).not.toContain('data-slot="route-tabs"');
+  }, 60_000);
+});
+
+describe("a parked run's ways (Alvien, 23 Dec 2026)", () => {
+  it("parked again with no recommendation, no way is chosen in advance: the card of the earlier stop does not carry over", async () => {
+    const triage = { ...run.triage!, path: "full" as const };
+    shown = { ...run, stage: "parked", parkCause: "qaLimit", from: "qa", triage, replans: 0, at: T0 + 10 } as RunState;
+    await open("");
+    const checked = () => [...document.querySelectorAll<HTMLInputElement>('input[type="radio"]')].filter((x) => x.checked && x.closest('[data-slot="decision-card"]')).map((x) => x.value);
+    await settle(() => expect(checked()).toEqual(["replan"]));
+    await act(async () => { lastQc!.setQueryData(aidlcRun(S, R).key, detail({ ...shown, replans: 1, at: T0 + 20 } as RunState)); });
+    await settle(() => expect(document.body.textContent).toMatch(/re-plan/i));
+    expect(checked()).toEqual([]);
+  }, 60_000);
+});
 
 describe("the run page's first paint", () => {
   it("the decision card and the Flow tab's steps are in the server's HTML, and hydrating asks for nothing", async () => {

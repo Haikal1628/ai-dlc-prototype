@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@starterkit/ui/lib/cn";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { plainSteps } from "@starterkit/shared/aidlc/plain";
-import { limits, type Agent, type Policy, type RunState } from "@starterkit/shared/aidlc/run";
+import { limits, turnOf, type Agent, type Policy, type RunState } from "@starterkit/shared/aidlc/run";
 import { ErrorState } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Skeleton } from "@starterkit/ui/ui/skeleton";
@@ -19,6 +19,7 @@ import { handoff, workingNow, type Handoff, type WorkingItem } from "../working-
 import { HandoffCard, WorkingNowStrip } from "./working-now";
 import { WorkBody } from "./work-view";
 import { roleRail } from "../role-rail";
+import { railTipShowing } from "./role-rail-view";
 import { workTasks } from "../work-model";
 import { termBlocks } from "../live-activity";
 import { useLiveActivity } from "../use-live-activity";
@@ -46,7 +47,7 @@ export default function WorkDialog({ space, id, run, policy, recorded = false, a
   const now = useNow();
   const q = useRunEvents(space, id);
   const events = useMemo(() => (q.items ?? []).map((x) => x.event as unknown as RunEvent).sort((a, b) => a.seq - b.seq), [q.items]);
-  const live = actor === "CI" ? run.stage === "ci" : run.turn === actor || (actor === "Builder" && run.stage === "building");
+  const live = actor === "CI" ? run.stage === "ci" : turnOf(run) === actor;
   const loading = useDelayedFlag(!q.items && !q.error);
   const working = useAidlcWorkingNow();
   // Live activity (design ruling, 23 Dec 2026): the watched agent's blocks; CI keeps its own terminal.
@@ -71,13 +72,17 @@ export default function WorkDialog({ space, id, run, policy, recorded = false, a
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       {/* Summary only is short and looks short: the sheet keeps its top and takes its content's height (design). First
           focus goes to the heading (who is working), not a control; closing returns it to the trigger (Radix). */}
-      <DialogContent closeLabel={t("dialog.close")} onCloseAutoFocus={(e) => { const back = returnFocus?.(); if (back) { e.preventDefault(); back.focus(); } }}
+      <DialogContent closeLabel={t("dialog.close")}
+        // Escape on a rail circle whose name shows closes the name, not the sheet (Radix hears Escape first, in capture).
+        onEscapeKeyDown={(e) => { if (railTipShowing(e.target)) e.preventDefault(); }}
+        onCloseAutoFocus={(e) => { const back = returnFocus?.(); if (back) { e.preventDefault(); back.focus(); } }}
         onOpenAutoFocus={(e) => { e.preventDefault(); const el = e.currentTarget as HTMLElement; (el.querySelector<HTMLElement>("[data-slot=work-heading]") ?? el).focus(); }}
-        className={cn("w-auto max-w-none translate-x-0 translate-y-0 bg-sheet p-6 md:max-h-none md:grid-rows-[minmax(0,1fr)]", summary ? "top-4 right-4 bottom-auto left-4 h-auto" : "inset-4 h-auto")}>
+        className={cn("w-auto max-w-none translate-x-0 translate-y-0 bg-sheet px-5 pt-3.5 pb-4 md:max-h-none md:grid-rows-[minmax(0,1fr)]", summary ? "top-4 right-4 bottom-auto left-4 h-auto" : "inset-4 h-auto")}>
         <DialogTitle className="sr-only">{t("net.panel.seeWork")}: {t.actor(actor)}</DialogTitle>
         <DialogDescription className="sr-only">{run.title}</DialogDescription>
         <div className="flex min-h-0 flex-col gap-4">
-        {items.length > 0 && <WorkingNowStrip items={items} watched={id} onWatch={onWatch} />}
+        {/* With one run at work the strip only repeated the title (design, 23 Dec 2026): shown from two, the room goes to the work. */}
+        {items.length > 1 && <WorkingNowStrip items={items} watched={id} onWatch={onWatch} />}
         <EventsNote cut={q.cut} missing={q.missing} onRetry={q.refetch} />
         <div className="relative grid min-h-0 flex-1">
         {q.error && !q.items ? <ErrorState title={t("work.error")} cause={t("work.errorWhy")} onRetry={q.refetch} />

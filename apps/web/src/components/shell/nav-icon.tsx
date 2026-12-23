@@ -16,8 +16,8 @@ const TWO_TONE: ReadonlySet<NavIcon> = new Set(["home", "decisions", "requests",
  * 16 px stroke-1.5 nav icon; nothing for a nav child without one. A two-tone AI-DLC icon keeps its own 1.6 line (PRD 1.14) and
  * names itself (`nav-glyph nav-<icon>`) for its motion in base.css.
  */
-export function NavGlyph({ icon, className }: { icon?: NavIcon; className?: string }) {
+export function NavGlyph({ icon, className, duo }: { icon?: NavIcon; className?: string; /** The AI-DLC sidebar: a stock icon drawn in the same two-tone style (PRD 1.14). */ duo?: boolean }) {
   if (!icon) return null;
   const own = TWO_TONE.has(icon);
-  return <Icon icon={MAP[icon]} strokeWidth={own ? 1.6 : undefined} className={cn(own && `nav-glyph nav-${icon}`, className ?? "size-4")} />;
+  return <Icon icon={MAP[icon]} strokeWidth={own || duo ? 1.6 : undefined} className={cn(own ? `nav-glyph nav-${icon}` : duo && "nav-glyph nav-duo", className ?? "size-4")} />;
 }

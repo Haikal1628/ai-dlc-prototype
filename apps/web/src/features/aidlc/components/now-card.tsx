@@ -1,0 +1,52 @@
+"use client";
+
+import type { Agent } from "@starterkit/shared/aidlc/run";
+import { useMemo } from "react";
+import { Panel } from "@starterkit/ui/ds";
+import { Button } from "@starterkit/ui/ui/button";
+import { useT } from "../i18n/lang";
+import { fileName, nowOf } from "../now-model";
+import { useLiveActivity } from "../use-live-activity";
+import { ageWords, durText } from "./dur-text";
+import { RoleAvatar } from "./role-avatar";
+
+/** Quiet this long, the card says since when nothing new came (PRD 12.0: never silent without a status). */
+const QUIET_MS = 60_000;
+
+/**
+ * What the agent at work does this moment (Alvien, 23 Dec 2026; PRD 12.0 TR-01): who, what in plain words, for how long,
+ * and the lines it is typing, on the request page itself. The same live blocks as See the work, which the button opens.
+ */
+export default function NowCard({ space, id, actor, startedAt, now, onSeeWork }: {
+  space: string; id: string; actor: Agent; startedAt: number; now: number; onSeeWork: () => void;
+}) {
+  const t = useT();
+  const { blocks, error, retry } = useLiveActivity(space, id, actor, true);
+  const doing = useMemo(() => nowOf(blocks, actor, startedAt), [blocks, actor, startedAt]);
+  const role = t.actor(actor);
+  const last = blocks.at(-1), quiet = doing && last ? now - Date.parse(last.at) : 0;
+  return (
+    <Panel title={t("now.title")} actions={<Button variant="secondary" size="sm" onClick={onSeeWork}>{t("net.panel.seeWork")}</Button>}>
+      <div data-slot="now-card" className="grid gap-3">
+        <div className="flex items-center gap-3">
+          <RoleAvatar actor={actor} name={role} live />
+          <div className="grid min-w-0 gap-0.5">
+            <p className="truncate text-body font-medium text-fg" title={doing?.file ?? undefined}>
+              {doing ? t(`now.${doing.doing}`, { role, file: doing.file ? fileName(doing.file) : "" }) : t("now.starting", { role })}
+            </p>
+            <p className="text-body-sm text-fg-3 tabular">
+              {error ? t("now.failed") : quiet > QUIET_MS ? t("now.quiet", { time: ageWords(t, quiet) }) : t("now.for", { time: durText(t, Math.max(0, now - (doing?.since ?? (startedAt || now)))) })}
+            </p>
+          </div>
+          {error && <Button variant="secondary" size="sm" className="ml-auto" onClick={retry}>{t("data.retry")}</Button>}
+        </div>
+        {/* Five lines always, so the page under it never jumps while the agent types. Text only, never HTML (AGENTS §3). */}
+        <div aria-hidden="true" className="flex h-32 flex-col justify-end overflow-hidden rounded-lg bg-code-panel px-4 py-3 font-mono text-body-sm text-code-ink">
+          {doing?.lines.length
+            ? doing.lines.map((l, i) => <p key={i} className="truncate whitespace-pre">{l}</p>)
+            : <p className="m-auto font-sans text-code-mute">{t("now.noLines")}</p>}
+        </div>
+      </div>
+    </Panel>
+  );
+}

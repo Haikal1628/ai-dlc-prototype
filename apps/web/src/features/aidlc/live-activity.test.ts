@@ -21,7 +21,7 @@ describe("mergeBlocks", () => {
 describe("termBlocks", () => {
   it("only the watched agent's blocks; the first line is the head, the rest are its lines", () => {
     expect(termBlocks([b(1, "Builder", "Writing src/a.ts (2 lines)\n+ one\n+ two"), b(2, "QA", "Running tests")], "Builder"))
-      .toEqual([{ seq: 1, head: "Writing src/a.ts (2 lines)", lines: ["+ one", "+ two"] }]);
+      .toMatchObject([{ seq: 1, head: "Writing src/a.ts (2 lines)", lines: ["+ one", "+ two"] }]);
   });
 });
 

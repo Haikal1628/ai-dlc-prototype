@@ -5,13 +5,13 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { mayPushAgain } from "@starterkit/shared/aidlc/source-push";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { isDeployEffect, limits, parkedWays, steps, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
+import { isDeployEffect, limits, parkedWays, steps, turnOf, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 import { dotState } from "@starterkit/shared/aidlc/home-runs";
 import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
 import { planCheckFor } from "@starterkit/shared/aidlc/plan-check";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
-import { AvatarStack, ChunkBoundary, EmptyState, Panel, RouteTabs } from "@starterkit/ui/ds";
+import { AvatarStack, ChunkBoundary, EmptyState, Panel, Segmented } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -44,6 +44,7 @@ import { g2View } from "./g2-model";
 import { decisionBody, deskActor, finalApproval, g3Ready, gateOf, nextDecision, ownDecisionOff, pendingKey, personName, releasedWith, releaseSha, rolledBack, stopImpact, runMode, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
 import { causeWords } from "./components/cause-words";
 import { AIDLC_RUN_SHAPE } from "./shapes";
+import { stepStartedAt } from "./now-model";
 import { useNow } from "./store";
 import { useRunEvents } from "./use-run-events";
 import { useAidlcActions, useAidlcLive, useAidlcProject, useAidlcRun, useAidlcRunPlace, useAidlcWaitingForMe } from "./use-aidlc";
@@ -107,6 +108,8 @@ const RolledBack = dynamic(() => import("./components/rolled-back").then((m) => 
 const NewRequest = dynamic(() => import("./top-bar").then((m) => m.NewRequest), { ssr: false });
 /** Only a log that is not whole (pages that failed or are still coming, a very long run) has a note. */
 const EventsNote = dynamic(() => import("./components/events-note").then((m) => m.EventsNote), { ssr: false });
+/** What the agent does this moment, only while one works: the card keeps its place while it loads. */
+const NowCard = dynamic(() => import("./components/now-card"), { ssr: false, loading: () => <LazyShape h={260} /> });
 const MoveFullDialog = dynamic(() => import("./components/move-full-dialog"), { ssr: false });
 // Q18: the Files tab's body loads when the tab opens, outside the page's first load.
 const FilesTab = dynamic(() => import("./components/files-tab"), { ssr: false });
@@ -235,8 +238,14 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const mode = runMode(d.source);
   const age = Math.max(0, clockNow - run.at);
   const ended = runEnded(run.stage);
+  // The tab keeps its place in the address (shareable, Back undoes it); Activity keeps its agent filter.
+  const tabs = <Segmented look="tabs" label={t("run.tabs")} value={tab} onChange={(x) => router.replace(tabHref(x), { scroll: false })} options={RUN_TABS.map((x) => ({ value: x, label: t(`run.${x}`) }))} />;
   // Waiting for its turn: its Queued line says behind what (the log stays in English), nobody is at work on it.
   const queued = dotState(run) === "queued" ? run.log.at(-1)?.text : undefined;
+  // The agent at work now: a recorded or simulated run has no live activity, a queued one nobody at work.
+  const atWork = mode === "live" && events && !gate && !ended && queued === undefined ? turnOf(run) : null;
+  const others = d.waitingFor?.you ? d.waitingFor.names : [];
+  const also = others.length ? t("ui.run.alsoDecide", { names: new Intl.ListFormat(t.lang, { type: "conjunction" }).format(others) }) : null;
 
   return (
     <div className="grid gap-section">
@@ -259,8 +268,13 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               label={decides === "Owner" ? `${words.line.text} ${t("run.waitingOn", { who: t.actor(decides) })}` : queued ?? words.line.text}>
               {ended ? t("meta.endedAgo", { state: stateWord(t, run), ago: agoText(t, age) }) : stateWord(t, run)}
             </MetaItem>
-            {/* Who may decide now, by the Requests row's rule (design: the header's avatar instead of "Waiting on"). */}
-            {d.waitingFor && d.waitingFor.names.length > 0 && <AvatarStack names={d.waitingFor.names} seeds={d.waitingFor.names} size={24} max={3} />}
+            {/* Who may decide now, by the Requests row's rule (design: the header's avatar instead of "Waiting on"). A viewer who
+                can decide reads that first; the others who also can are only its tooltip (Alvien, 23 Dec 2026). */}
+            {d.waitingFor?.you ? (
+              <span data-slot="waiting-you" title={also ?? undefined} className="inline-flex items-center gap-1.5 text-body-sm font-medium text-fg">
+                <Icon icon={PersonIcon} size={16} aria-hidden="true" className="text-fg-3" />{t("ui.run.waitingYou")}{also && <span className="sr-only">{`. ${also}`}</span>}
+              </span>
+            ) : d.waitingFor && d.waitingFor.names.length > 0 && <AvatarStack names={d.waitingFor.names} seeds={d.waitingFor.names} size={24} max={3} />}
             {!ended && <MetaItem icon={TimeIcon} label={t("statusLine.last", { ago: agoText(t, age) })}>{ageWords(t, age)}</MetaItem>}
           </MetaRow>
         )} />
@@ -269,14 +283,16 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {events && <RunKpis k={kpis(run, log, clockNow, recorded)} />}
       {/* Q5: kept data after a failed refresh says from when, with Refresh now (PRD 12.4, catalog of states). */}
       {q.error && <StaleNotice q={q} />}
+      {atWork && <ChunkBoundary><NowCard key={atWork} space={space} id={id} actor={atWork} startedAt={stepStartedAt(log)} now={clockNow} onSeeWork={() => openWork(atWork)} /></ChunkBoundary>}
       {!gate && <RoomLine rooms={roomLeft(limits(run, policy))} />}
       {gate && (
         <div id="decision" className="scroll-mt-24">
-          <DecisionCard variant={VARIANT[gate]} next={next} sendBacks={gate === "g2" ? limits(run, policy).rework : undefined} role={blocked ? undefined : as} request={run.text}
+          {/* One card per wait: a run parked again (or a new gate) starts with nothing chosen and no note from the earlier one. */}
+          <DecisionCard key={`${gate}-${run.at}`} variant={VARIANT[gate]} next={next} sendBacks={gate === "g2" ? limits(run, policy).rework : undefined} role={blocked ? undefined : as} request={run.text}
             summary={gate === "answer" ? run.question?.text : undefined} options={gate === "answer" ? run.question?.options : undefined}
             suggested={gate === "answer" && run.question?.suggested != null && run.question.options[run.question.suggested] && run.question.suggestedWhy
               ? { option: run.question.options[run.question.suggested]!, why: run.question.suggestedWhy } : undefined}
-            clashes={gate === "g1" ? clashesOf(log) : undefined} alsoChanges={d.alsoChanges}
+            clashes={gate === "g1" ? clashesOf(log) : undefined} alsoChanges={d.alsoChanges} outside={gate === "g1" ? (run.alsoAreas ?? []).map((a) => a.name) : undefined}
             plan={gate === "g1" ? shortPlan(run.planSummary, run.baselineVersion) ?? undefined : undefined}
             bound={gate === "g1" ? run.baselineVersion ?? undefined : gate === "g2" ? run.reviewSha ?? undefined : gate === "g3" ? releaseSha(run) : undefined}
             ready={gate === "g3" ? g3Ready(run) ?? undefined : undefined}
@@ -312,7 +328,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
                 ))}
               </ul>
             ) : undefined}
-            happened={gate === "parked" ? words.failure?.card.what : undefined} ways={gate === "parked" ? parkedWays(run) : undefined}
+            happened={gate === "parked" ? words.failure?.card.what : undefined} cause={gate === "parked" ? words.failure?.card.cause : undefined} ways={gate === "parked" ? parkedWays(run) : undefined}
             impact={gate === "parked" ? stopImpact(run) : undefined}
             pendingMerge={gate === "parked" && run.applying?.kind === "merge"}
             planCheck={gate === "g1" ? planCheckFor(run) : null}
@@ -341,23 +357,21 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         )} /></ChunkBoundary>
       )}
       {run.stage === "merged" && run.log.some((e) => e.title === "No deploy set up") && <p data-slot="no-deploy" className="m-0 text-body-sm text-fg-2">{t("run.noDeploy")}</p>}
-      <RouteTabs aria-label={t("run.tabs")}>
-        {RUN_TABS.map((x) => <Link key={x} href={tabHref(x)} scroll={false} aria-current={x === tab ? "page" : undefined}>{t(`run.${x}`)}</Link>)}
-      </RouteTabs>
-      {tab === "files" && <FilesTab space={space} id={id} run={run} ended={recorded || ended} light={light} name={names} />}
-      {tab === "flow" && <Panel title={t("run.flow")} legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>
-        {/* A recorded run whose log does not say where it ended: no drawing may claim a step. */}
-        {!placeKnown(run, recorded) ? <EmptyState icon={NotFoundIcon} title={t("run.placeUnknown")} description={t("run.placeUnknown.why")} /> : <RunFlow title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
+      {/* Flow / Activity / Files are the head of one card (run-rapi, PRD l.757); the title stays for screen readers. */}
+      {tab === "files" && <Panel title={t("run.files")} tabs={tabs} size="roomy"><FilesTab space={space} id={id} run={run} ended={recorded || ended} light={light} name={names} /></Panel>}
+      {tab === "flow" && (!placeKnown(run, recorded)
+        // A recorded run whose log does not say where it ended: no drawing may claim a step.
+        ? <Panel title={t("run.flow")} tabs={tabs} size="roomy"><EmptyState icon={NotFoundIcon} title={t("run.placeUnknown")} description={t("run.placeUnknown.why")} /></Panel>
+        : <RunFlow frame={(tools, body) => <Panel title={t("run.flow")} tabs={tabs} actions={tools} size="roomy" legendAt="foot" legend={networkLegend(t, { mine, parked: run.stage === "parked" ? 1 : 0 })}>{body}</Panel>} title={run.title} runRef={`#${d.number}`} project={project.data?.name ?? ""} light={light} now={words.line.text}
           steps={steps(stood(run, recorded))} limits={limits(run, policy)} network={network} people={people} log={log} logState={logState} wholeFrom={eventsQ.wholeFrom} onRetryLog={eventsQ.refetch} cost={{ spentUsd: spent }}
           applying={run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null} heading={false}
           builderLabel={builderFields(run).map((f) => t(`plan.field.${f}`)).join(" · ") || null} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
           stepper={events ? <div className="grid gap-3">
             {(eventsQ.cut || eventsQ.missing) && <ChunkBoundary><EventsNote steps cut={eventsQ.cut} missing={eventsQ.missing} onRetry={eventsQ.refetch} /></ChunkBoundary>}
             <FlowStepper rows={flowRows(run, log, names, clockNow, recorded)} now={now} onSeeWork={openWork} />
-          </div> : undefined} />}
-      </Panel>}
+          </div> : undefined} />)}
       {tab === "activity" && <section id="activity" className="scroll-mt-24">
-        <ChunkBoundary><ActivityTab space={space} id={id} log={log} names={names} retryAt={retryAt} onOpenWork={openWork} /></ChunkBoundary>
+        <ChunkBoundary><ActivityTab tabs={tabs} space={space} id={id} log={log} names={names} retryAt={retryAt} onOpenWork={openWork} /></ChunkBoundary>
       </section>}
       {moving && <MoveFullDialog space={space} id={id} onClose={() => setMoving(false)} />}
       {work && <WorkDialog space={space} id={id} run={run} policy={policy} recorded={recorded} actor={work} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}

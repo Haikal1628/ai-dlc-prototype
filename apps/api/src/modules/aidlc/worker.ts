@@ -24,13 +24,13 @@ import { notifyStepFailed } from "./notifications";
 import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { spaces } from "../spaces";
-import { AI_STOPPED_QUEUED, holdersOf, mayWorkIn, queuedForAi, slaDue, type SlotRun, stepNeeds, wakeable, WHOLE_APP, working } from "./rules";
+import { AI_STOPPED_QUEUED, holdersOf, mayWorkIn, PARTS_WAIT_QUEUED, queuedForAi, slaDue, type SlotRun, stepNeeds, wakeable, WHOLE_APP, working } from "./rules";
 import { areasFor, orgPoliciesOf, policyFor } from "./org-policy";
 import { conditionalAgents } from "./rules";
 import { APP_ROOT, orgKilled, reposRoot, setSlot, slotRuns, slotsOf, wakeWaiting } from "./service";
 import { PgRunStore } from "./store";
 import { activitySink } from "./activity";
-import { partsHandlers } from "./parts";
+import { writePartsJob } from "./parts";
 import { setupHandlers, setupSweep } from "./new-project";
 import { enqueuePushIfDue, guardSyncedSettings, noteTaken, pushHandlers, pushSweep, takeSource, targetOf } from "./source-push";
 import { copyRunAttachments, missingFilesText, runAttachments } from "./attachments";
@@ -97,7 +97,11 @@ export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance 
     const failed = out.find((x) => x.status === "rejected");
     if (failed) throw failed.reason;
   },
-  ...partsHandlers(on),
+  [QUEUES.aidlcPartsWrite]: async (job) => {
+    await writePartsJob(on, job.data);
+    // Requests sent while the parts were being saved start now.
+    await wakeWaiting(on, { projectId: z.object({ projectId: z.uuid() }).parse(job.data).projectId });
+  },
   ...setupHandlers(on),
   ...pushHandlers(on),
 });
@@ -358,19 +362,23 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   // A run not started yet is not parked: it waits, and starts once both switches are off (`wakeWaiting`).
   const notStarted = applying?.kind === "start";
   // It reads Queued meanwhile: a run stopped between its send and its first step gets the line now (review minor 4).
-  const waitForAi = async (): Promise<Advanced> => {
+  const waitQueued = async (line: string, why: string): Promise<Advanced> => {
     const rec = await store.load(run.number);
     if (rec && rec.run.log.at(-1)?.title !== "Queued") {
-      const out = recordWith(rec, { ...rec.run, log: [...rec.run.log, { actor: "Orchestrator", title: "Queued", text: AI_STOPPED_QUEUED, at: now() }] });
+      const out = recordWith(rec, { ...rec.run, log: [...rec.run.log, { actor: "Orchestrator", title: "Queued", text: line, at: now() }] });
       await store.save(out.record, out.events, rec.seq);
     }
-    return skip(WAITS_FOR_AI);
+    return skip(why);
   };
+  const waitForAi = () => waitQueued(AI_STOPPED_QUEUED, WAITS_FOR_AI);
   // The organisation's kill switch (Q4) stops every project the same way, with the Admin's reason. A run stopped by its
   // project alone may be resumed by its Product Owner; with the organisation's switch on too, only by the Admin.
   const all = underWay ? null : await on.transaction((tx) => orgKilled(tx));
   if (project.killedAt && !underWay) return notStarted ? waitForAi() : stop("killSwitch", project.killReason || "The project's kill switch is on.", !all);
   if (all) return notStarted ? waitForAi() : stop("killSwitch", all.reason || "AI is stopped in every project.");
+  // The engine reads a run's part from the project's settings on main: a request sent before the save reached main would be
+  // rejected ("Area not found"), so it waits for the write; its job wakes it, and the minute's sweep after that.
+  if (notStarted && held.areaId && ["pending", "failed"].includes(project.partsWrite)) return waitQueued(PARTS_WAIT_QUEUED, "The project's parts are not saved to main yet.");
   const isLive = project.live || run.source === "live", liveOn = deps.live ?? aidlcLive();
   // Only an agent step needs the live switch (design ruling A after real runs 1 and 2): the effect of a person's decision
   // (an approved merge, a rebase, a lock, a deploy step) is work the engine applies before any agent, so it runs with the

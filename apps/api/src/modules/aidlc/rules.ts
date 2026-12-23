@@ -72,6 +72,8 @@ export function queuedAtOf(run: { log: readonly { title: string; at: number }[] 
  * worker replaces it with the usual line.
  */
 export const AI_STOPPED_QUEUED = "Waiting for its turn: the AI is stopped. It starts once the AI is turned on.";
+/** The same line for a run whose part is saved here but not yet in the project's settings on main (`parts_write`). */
+export const PARTS_WAIT_QUEUED = "Waiting for the project's parts to be saved. It starts once they are.";
 export const queuedForAi = (run: { log: readonly { title: string; text?: string }[] }) => {
   const last = run.log.at(-1);
   return last?.title === "Queued" && last.text === AI_STOPPED_QUEUED;

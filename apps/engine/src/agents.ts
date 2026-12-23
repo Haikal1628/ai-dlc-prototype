@@ -16,6 +16,8 @@ export interface AgentInput {
   runDir: string;
   /** 1 for the first attempt of this role in this run, then 2, 3 … */
   attempt: number;
+  /** The files of this role's last change are back in `dir`: the gate refused it for its size or for a file outside the area. */
+  restored?: boolean;
   /** Findings from the last FAIL of QA or the Security Engineer, for a rework. */
   findings: string[];
   /** The last CI round of this run, for a Builder retry and for QA's evidence. */

@@ -37,14 +37,20 @@ describe("Summary only and the dock (PRD 12.11, curation: no slider, no speed co
     expect(full).toMatch(/<button[^>]*aria-pressed="false"[^>]*>[\s\S]*?Summary only/);
     expect(full).not.toContain("The Software Engineer is on task");
   });
-  it("the status bar is a floating dock with Replay for the open file's lines; no slider and no speed control", () => {
+  it("one 52 px bar (v4): who, the title cut to one line with its full text on hover, the mini rail, the run's facts and Summary only; no Replay", () => {
     seq = 0;
-    const withLines = html(body([ev({ actor: "Builder", kind: "edit", file: "src/a.js", patch: "@@ -1 +1 @@\n-a\n+b" }), ev({ actor: "Builder", kind: "step", title: "Code written", cost: 0.1, ms: 1000 })]));
-    expect(withLines).toMatch(/data-slot="work-dock"[\s\S]*Started[\s\S]*Replay/);
+    const long = "Code written for the monthly invoice export with the date range in the file name and the totals row";
+    const withLines = html(body([ev({ actor: "Builder", kind: "edit", file: "src/a.js", patch: "@@ -1 +1 @@\n-a\n+b" }), ev({ actor: "Builder", kind: "step", title: long, cost: 0.1, ms: 1000 })]));
+    const bar = withLines.slice(withLines.indexOf('data-slot="work-bar"'), withLines.indexOf("</header>"));
+    expect(withLines).toMatch(/<header data-slot="work-bar" class="[^"]*\bh-13\b/);
+    expect(bar).toMatch(new RegExp(`<p title="${long}" class="[^"]*\\btruncate\\b`));
+    // In order on the one row: the rail, the facts (no cost limit, decision 34), then Summary only.
+    expect(bar).toMatch(/data-slot="role-node"[\s\S]*Started[\s\S]*\$0\.10[\s\S]*Fix attempts 1 of 2[\s\S]*Summary only/);
+    expect(bar).not.toMatch(/ of \$/);
+    expect(withLines).not.toContain('data-slot="work-dock"');
+    expect(withLines).not.toContain("Replay");
     expect(withLines).not.toContain('type="range"');
     expect(withLines).not.toMatch(/speed/i);
-    // Nothing to replay: no Replay button.
-    expect(html(body([ev({ actor: "Builder", kind: "step", title: "Code written" })]))).not.toContain("Replay");
   });
 });
 
@@ -81,7 +87,7 @@ describe("See the work: the Software Engineer view", () => {
     // Light path (design, first real run): no plan is ever written, so Steps says so instead of waiting for one.
     expect(skipped).toContain("Light path: there is no written plan. The Software Engineer works from the request.");
     expect(skipped).not.toContain("once the System Analyst writes it");
-    expect(en).toContain("grid-flow-col");
+    expect(en).toMatch(/<ol aria-label="Who works on this request, in order" class="[^"]*\bflex h-13\b/);
     expect(en.match(/data-slot="work-tab"/g)).toHaveLength(1);
     expect(en).toContain("Line 1");
     expect(en).not.toContain("@@ -1,2 +1,2 @@");
@@ -106,7 +112,7 @@ describe("See the work: the Software Engineer view", () => {
     seq = 0;
     const events = [ev({ actor: "Builder", kind: "edit", file: "a.ts", patch: "@@ -1 +1 @@\n-a\n+b" }), ev({ actor: "CI", kind: "command", source: "system", command: "bun test", exit: 0, ms: 9, text: "ok" })];
     const { en } = both(body(events, { live: true }));
-    expect(en).toMatch(/data-slot="work-split"[^>]*grid-rows-\[minmax\(0,1fr\)_fit-content\(35%\)\]/);
+    expect(en).toMatch(/data-slot="work-split"[^>]*grid-rows-\[minmax\(0,9fr\)_minmax\(0,11fr\)\]/);
     expect(en).not.toContain("max-h-72");
     expect(en).toMatch(/aria-label="Terminal"[\s\S]*?data-slot="terminal-scroll"[^>]*scroll-quiet/);
   });
@@ -147,16 +153,17 @@ describe("See the work: the Software Engineer view", () => {
     expect(en).toMatch(/<ol aria-label="Who works on this request, in order"/);
     const nodes = [...en.matchAll(/data-slot="role-node" data-agent="(\w+)" data-state="(\w+)"/g)].map((m) => `${m[1]}:${m[2]}`);
     expect(nodes).toEqual(rail.map((r) => `${r.agent}:${r.state}`));
-    // Words under each circle: the done roles' own wording, the task count, Next, Later, Not needed.
-    expect(en).toMatch(/data-agent="Planner"[\s\S]*?System Analyst[\s\S]*?Plan written/);
-    expect(en).toMatch(/data-agent="Builder"[\s\S]*?Software Engineer[\s\S]*?Task 3 of 5/);
-    expect(en).toMatch(/data-agent="Security"[\s\S]*?Next/);
-    expect(en).toMatch(/data-agent="QA"[\s\S]*?Later/);
-    expect(en).toMatch(/data-agent="BusinessAnalyst"[\s\S]*?Not needed/);
+    // A mini rail (v4): no words under the circles; each is a button named with its role and state, its name shown on
+    // hover, focus or a click: the done roles' own wording, the task count, Next, Later, Not needed.
+    for (const [agent, name] of [["Planner", "System Analyst · Plan written"], ["Builder", "Software Engineer · Task 3 of 5"], ["Security", "Security Engineer · Next"],
+      ["QA", "QA Engineer · Later"], ["BusinessAnalyst", "Business Analyst · Not needed"]] as const) {
+      expect(en).toMatch(new RegExp(`data-agent="${agent}"[^>]*>(?:(?!data-slot="role-node")[\\s\\S])*?<button type="button" aria-label="${name}"[\\s\\S]*?<span aria-hidden="true" data-slot="role-tip"[^>]*>${name}</span>`));
+    }
     expect(id).toContain("Tugas 3 dari 5");
-    // The one at work moves and carries its progress ring and the travelling dot; a done one has its green check.
+    // The one at work moves and carries its progress ring; a done one has its green check.
     expect(en).toMatch(/data-agent="Builder" data-state="now"[\s\S]*?data-role-move="loop"[\s\S]*?data-slot="role-ring"/);
-    expect(en).toMatch(/data-slot="role-spark"/);
+    // The mini rail has no travelling dot (v4 hides it): the ring and the moving glyph say who works.
+    expect(en).not.toMatch(/data-slot="role-spark"/);
     expect(en).toMatch(/data-agent="Planner" data-state="done"[\s\S]*?data-role-move="once"[\s\S]*?data-slot="role-check"/);
     expect(en).toMatch(/data-agent="BusinessAnalyst" data-state="skipped"[^>]*>[\s\S]*?border-dashed/);
     // The line is brand-accent from the start up to the role at work, --line after it (design review of afea9b3).
@@ -236,7 +243,9 @@ describe("live activity in the Terminal (design ruling, 23 Dec 2026)", () => {
     const out = html(h(WorkBody, { actor: "Builder", events: [], steps, limits, live: true, now: T, summary: false, onSummary: () => {}, rail, activity }));
     expect(out).toContain('data-slot="live-row"');
     expect(out).toContain("Reading src/a.js");
-    expect(out).toContain("+ &lt;script&gt;alert(1)&lt;/script&gt;");
+    // The typed line is in the editor in its syntax colours, still as text.
+    expect(out).toContain("&lt;script&gt;");
+    expect(out).toContain("(1)&lt;/script&gt;");
     expect(out).not.toContain("<script>");
     expect(out).not.toMatch(/<img[^>]*onerror/);
     expect(out).not.toContain("Commands show here once");
@@ -258,5 +267,43 @@ describe("live activity in the Terminal (design ruling, 23 Dec 2026)", () => {
     expect(id).not.toContain("live activity");
     const fine = html(h(WorkBody, { actor: "Builder", events, steps, limits, live: true, now: T, summary: false, onSummary: () => {}, rail, activity: [] }));
     expect(fine).not.toContain('role="alert"');
+  });
+});
+
+describe("live activity outside the editor views", () => {
+  const activity = [{ seq: 1, head: "Reading .aidlc/project.json", lines: ["  Read 31 lines"] }];
+  const of = (actor: "Planner" | "Architect" | "Designer" | "Security", rows: typeof activity) =>
+    html(h(WorkBody, { actor, events: [], steps, limits, live: true, now: T, summary: false, onSummary: () => {}, rail, activity: rows }));
+  it("the document roles and the Security Engineer show what they do while they do it", () => {
+    for (const actor of ["Planner", "Architect", "Designer", "Security"] as const) {
+      expect(of(actor, activity), actor).toContain("Reading .aidlc/project.json");
+      expect(of(actor, []), `${actor}, nothing yet`).not.toContain('data-slot="live-terminal"');
+    }
+    // At work before its first log line: the title says so, never "Not started".
+    expect(of("Planner", activity)).toContain("Working on this request");
+  });
+});
+
+describe("live coding shows in the change, not in the Terminal (Alvien, 23 Dec 2026)", () => {
+  const typing = [{ seq: 1, head: "Writing src/page.html", lines: ["+ <h1>Bali</h1>"] }, { seq: 2, head: "Writing src/page.html (from line 2)", lines: ["+ <p>Ubud</p>"] }];
+  const slot = (out: string, from: string) => out.slice(out.indexOf(from));
+  const of = (actor: "Builder" | "Planner", activity: typeof typing, live = true) =>
+    html(h(WorkBody, { actor, events: [], steps, limits, live, now: T, summary: false, onSummary: () => {}, rail, activity }));
+  it("the editor holds the typed lines and says so; the Terminal has one row for the file", () => {
+    const out = of("Builder", typing), terminal = slot(out, 'data-slot="terminal-scroll"'), editor = out.slice(0, out.indexOf('data-slot="terminal-scroll"'));
+    expect(editor.replace(/<[^>]+>/g, "")).toContain("Ubud");
+    expect(editor).toContain('data-slot="typing-now"');
+    expect(editor).toContain('data-slot="code-cursor"');
+    expect(terminal.replace(/<[^>]+>/g, "")).not.toContain("Ubud");
+    expect(terminal.match(/data-slot="live-row"/g)).toHaveLength(1);
+  });
+  it("once the step is over the editor shows the change itself, never old typing", () => {
+    expect(of("Builder", typing, false)).not.toContain('data-slot="typing-now"');
+  });
+  it("a document grows in its own place while it is written", () => {
+    const out = of("Planner", [{ seq: 1, head: "Writing .aidlc/runs/5/plan.md", lines: ["+ # Plan", "+ Enam gambar"] }]);
+    expect(slot(out, "<article")).toMatch(/Enam gambar/);
+    expect(slot(out, 'data-slot="live-terminal"')).not.toContain("Enam gambar");
+    expect(out).toContain('data-slot="doc-cursor"');
   });
 });

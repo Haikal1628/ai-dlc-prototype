@@ -51,7 +51,7 @@ const g3 = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
 // card's markup at once sees them whatever test ran before it.
 beforeAll(async () => {
   const question: DecisionCardProps = { variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["A", "B"], onDecide: none };
-  for (const [p, selector] of [[g2(), '[data-slot="recommendation"]'], [g1({ clashes: [{ run: 3, files: ["src/a.ts"] }] }), '[data-slot="clash"]'],
+  for (const [p, selector] of [[g2(), '[data-slot="recommendation"]'], [g2(), '[data-slot="g2-facts"]'], [g1({ clashes: [{ run: 3, files: ["src/a.ts"] }] }), '[data-slot="clash"]'],
     [g3(), '[data-slot="g3-ready"]'], [g3(), '[data-slot="g3-facts"]'], [parked(), 'input[type="radio"]'], [question, "textarea"]] as const) {
     await part(await mount(p), selector);
     await act(async () => root?.unmount());
@@ -273,6 +273,36 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(en).toMatch(/data-choice="change"/);
     for (const s of ["No criterion names the totals.", "The request asks for them.", "Which month comes first?", "Still read the plan yourself"]) expect(en).toContain(s);
     expect(id).toContain("Tetap baca rencananya");
+  });
+  it("a parked card says the cause under What happened (Alvien, 23 Dec 2026)", () => {
+    const { en, id } = both(card(parked({ cause: "The automatic check refused the change each time." })));
+    expect(en).toMatch(/What happened[\s\S]*?CSV column order[\s\S]*?Cause[\s\S]*?refused the change each time/);
+    expect(id).toMatch(/Penyebab|Cause/);
+  });
+  it("a parked run this viewer may not decide: who decides on top, and no way to pick or button to press", () => {
+    const { en } = both(card(parked({ blocked: "This needs an Admin." })));
+    expect(en).not.toContain('type="radio"');
+    expect(en).not.toContain("Go on with this choice");
+    expect(en.indexOf("This needs an Admin.")).toBeLessThan(en.indexOf("What happened"));
+    expect(en.match(/This needs an Admin\./g)).toHaveLength(1);
+    expect(both(card(parked())).en).toContain("Go on with this choice");
+  });
+  it("run-rapi: G1 and G2 end in one foot, Room left on the left and the choices on the right, 200 px each", () => {
+    const en = both(card(g2({ room: h("span", { "data-slot": "room-test" }, "Room left") }))).en;
+    expect(en).toMatch(/data-slot="decision-foot"[^>]*justify-between[^>]*><div class="min-w-0"><span data-slot="room-test">Room left<\/span><\/div><div class="flex gap-3"><div class="grid w-50/);
+    expect(en.match(/data-slot="room-test"/g)).toHaveLength(1);
+    expect(both(card(parked({ room: h("span", { "data-slot": "room-test" }, "Room left") }))).en).not.toContain("decision-foot");
+  });
+  it("G1 names what the plan changes outside its part, whether or not another request works there (run #3)", () => {
+    const { en, id } = both(card(g1({ outside: ["package.json", "Product catalog"] })));
+    expect(en).toContain("Also changes outside this part: package.json, Product catalog");
+    expect(id).toContain("Juga mengubah di luar bagian ini: package.json, Product catalog");
+    expect(both(card(g1())).en).not.toContain("also-outside");
+  });
+  it("U7: a question from an agent carries the KPI cards' 36 px icon box", () => {
+    expect(both(card({ variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["A", "B"], onDecide: none })).en)
+      .toMatch(/<span aria-hidden="true" class="grid size-9 shrink-0 place-items-center rounded-md bg-tray text-fg-2"><svg/);
+    expect(both(card(g2())).en).not.toContain("size-9 shrink-0 place-items-center rounded-md bg-tray");
   });
   it("a stop after the merge never says that nothing went into the app", () => {
     for (const [impact, now, close] of [["notReleased", "The change is in the code, but it is not released.", "The change stays in the code"], ["rollbackUnfinished", "Production may still run the new version.", "Production stays as it is now."]] as const) {
