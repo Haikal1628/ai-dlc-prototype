@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildReady, intakeDone, newRun, triaged, type RunState } from "./run";
-import { capsOf, DEFAULT_CAPS, jakartaDayStart, spentSince } from "./caps";
+import { DEFAULT_CAPS, jakartaDayStart, spentSince } from "./caps";
 
 /** The old DEC-066 cap values Insights / Spending still reads, and the day in Asia/Jakarta. */
 const DAY = 24 * 3_600_000;
@@ -12,11 +12,8 @@ const spent = (id: number, entries: { at: number; cost: number }[]): RunState =>
 };
 
 describe("spend caps", () => {
-  it("the defaults are $1 a run and $10 a day (Alvien's ruling, 2026-12-17); a project's own cap replaces either", () => {
+  it("the defaults are $1 a run and $10 a day (Alvien's ruling, 2026-12-17), kept for the engine's terminal mode", () => {
     expect(DEFAULT_CAPS).toEqual({ runUsd: 1, dayUsd: 10 });
-    expect(capsOf({ runCapCents: null, dayCapCents: null })).toEqual({ runUsd: 1, dayUsd: 10 });
-    expect(capsOf({ runCapCents: 150, dayCapCents: null })).toEqual({ runUsd: 1.5, dayUsd: 10 });
-    expect(capsOf({ runCapCents: 150, dayCapCents: 800 })).toEqual({ runUsd: 1.5, dayUsd: 8 });
   });
 
   it("the day starts at midnight in Jakarta", () => {
