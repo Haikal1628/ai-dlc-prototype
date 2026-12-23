@@ -160,7 +160,7 @@ describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
     const el = await mount(g3());
     // G3's parts load on demand: wait for them as the browser would.
     const ready = await part(el, '[data-slot="g3-ready"]');
-    expect(ready.textContent).toContain("Read from the merged commit");
+    expect(ready.textContent).toContain("Read from main before the merge");
     expect(ready.textContent).toContain("1 of 1 set");
     expect(ready.textContent).toContain("Healthy, answered 200 in 3 ms (checks: 2)");
     const a = ready.querySelector("a")!;

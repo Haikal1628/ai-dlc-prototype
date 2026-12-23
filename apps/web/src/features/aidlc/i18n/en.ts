@@ -1876,7 +1876,7 @@ export const en = {
   "dec.choice.rollback.rollback": "Rolled back",
   "g3.ready": "Ready to release",
   "g3.settings": "Deploy settings",
-  "g3.settingsOk": "Read from the merged commit",
+  "g3.settingsOk": "Read from main before the merge",
   "g3.settingsBad": "Could not be read",
   "g3.keys": "Deploy keys",
   "g3.keysOf": "{set} of {total} set",

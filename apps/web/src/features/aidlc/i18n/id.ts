@@ -2575,7 +2575,7 @@ export const id: Record<keyof typeof en, string> = {
   "dec.choice.rollback.rollback": "Di-rollback",
   "g3.ready": "Siap dirilis",
   "g3.settings": "Setelan deploy",
-  "g3.settingsOk": "Terbaca dari commit yang digabung",
+  "g3.settingsOk": "Dibaca dari main sebelum digabung",
   "g3.settingsBad": "Tidak terbaca",
   "g3.keys": "Kunci deploy",
   "g3.keysOf": "{set} dari {total} terisi",
