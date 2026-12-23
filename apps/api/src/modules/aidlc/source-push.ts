@@ -114,7 +114,9 @@ async function send(dir: string, number: number, t: Target, deps: PushDeps): Pro
   const emptyThere = !!heads?.ok && !/\trefs\/heads\/main$/m.test(heads.out);
   if (theirs === null && !emptyThere) return { key: "unreachable" };
   if (theirs && own && (await isAncestor(own, theirs))) return { key: "reached", sha: own };
-  const sha = (await git(dir, ["rev-parse", "--verify", "--quiet", "refs/heads/main"])).out;
+  // The newest run's merge on main, never main's head: a take's own merge on top of it was never checked by a run, and
+  // waits for the next run's merge, which is built and checked on it (review 1).
+  const sha = (await git(dir, ["log", "-1", "--first-parent", "--format=%H", "-E", "--grep=^Merge run [0-9]+: ", "refs/heads/main"])).out;
   if (!sha) return { key: "unreachable" };
   if (theirs && !(await isAncestor(theirs, sha))) return { key: "moved" };
   if (await folderBusy(git, t, false)) return { key: "dirty" };
@@ -278,18 +280,20 @@ export async function takeSource(dir: string, setup: unknown, o: { lock: <T>(f: 
     /**
      * Both changed (design, 23 Dec 2026): the source's main merged into the project's with a commit the app makes, ours
      * first, only when git finds no conflict; the source untouched, nothing forced or rewritten. A conflict takes nothing,
-     * and the send says "moved" as before. Nothing unchecked reaches the source: a run is built on the merged main, and a
-     * merge waiting syncs with it and is checked again.
+     * and the send says "moved" as before. Nothing unchecked reaches the source: a send takes a run's merge, never this
+     * commit, and a run is built on the merged main or, waiting to merge, syncs with it and is checked again. The subject
+     * names no folder of this computer: it goes to the source's history.
      */
     const mergeIn = async (): Promise<string | null> => {
       const trial = await git(dir, ["merge-tree", "--write-tree", "--no-messages", ours, theirs]);
       const tree = trial.ok ? trial.out.split("\n")[0]!.trim() : "";
       if (!/^[0-9a-f]{40,64}$/.test(tree)) return null;
-      return (await git(dir, ["commit-tree", tree, "-p", ours, "-p", theirs, "-m", `Took ${t.shown}'s main into ${BRAND.name}'s copy`])).out || null;
+      return (await git(dir, ["commit-tree", tree, "-p", ours, "-p", theirs, "-m", `Took the source's main into ${BRAND.name}'s copy`])).out || null;
     };
     let next: string, starter: Taken["starter"];
-    const back = (await isAncestor(ours, theirs)) ? null : await restart();
-    if (!back && (await isAncestor(ours, theirs))) next = theirs;
+    const ff = await isAncestor(ours, theirs);
+    const back = ff ? null : await restart();
+    if (ff) next = theirs;
     else if (back) ({ next, starter } = back);
     else {
       const m = await mergeIn();
