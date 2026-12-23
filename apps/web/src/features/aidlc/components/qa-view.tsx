@@ -8,6 +8,7 @@ import { DUR, usePrefersReducedMotion } from "@starterkit/ui/motion";
 import { useT } from "../i18n/lang";
 import { qaReview } from "../work-model";
 import { qaProgress, qaTurned, type QaProgress } from "../qa-progress-model";
+import { progressOf } from "@starterkit/shared/aidlc/qa-progress";
 
 const BAND: Record<Verdict, string> = {
   PASS: "bg-healthy-soft text-healthy-ink", FAIL: "bg-down-soft text-down-ink",
@@ -27,12 +28,22 @@ const BAND: Record<Verdict, string> = {
  * `blocks`: QA's live activity), told as progress, never as the verdict; the verdict's findings replace them. A goal QA
  * called met that its final finding calls not met says so. No plan, or QA wrote no such line: the view as before.
  */
-export function QaColumns({ events, plan = null, blocks = [] }: { events: readonly RunEvent[]; plan?: readonly string[] | null; blocks?: readonly string[] }) {
+export function QaColumns({ events, plan = null, blocks = [], live = false }: {
+  events: readonly RunEvent[]; plan?: readonly string[] | null;
+  /** QA's live blocks with their seq; `live`: it is QA's turn now. */
+  blocks?: readonly { seq: number; block: string }[]; live?: boolean;
+}) {
   const t = useT();
   const review = useMemo(() => qaReview(events), [events]);
   const goals = useMemo(() => review?.criteria ?? [], [review]);
-  const progress = useMemo(() => qaProgress(events, blocks, plan), [events, blocks, plan]);
-  const turned = useMemo(() => qaTurned(events, blocks, plan, goals), [events, blocks, plan, goals]);
+  // Progress blocks are kept here once seen: the browser keeps only the newest blocks of a run, and a tick never goes back
+  // to "not told yet" because QA went on working (adjusted during render). One opened past that window misses older ticks.
+  const [kept, setKept] = useState<ReadonlyMap<number, string>>(() => new Map());
+  const fresh = blocks.filter((b) => !kept.has(b.seq) && progressOf(b.block));
+  if (fresh.length) { const m = new Map(kept); for (const b of fresh) m.set(b.seq, b.block); setKept(m); }
+  const said = useMemo(() => [...kept].sort((a, b) => a[0] - b[0]).map(([, b]) => b), [kept]);
+  const progress = useMemo(() => qaProgress(events, said, plan, live), [events, said, plan, live]);
+  const turned = useMemo(() => qaTurned(events, said, plan, goals), [events, said, plan, goals]);
   const reduced = usePrefersReducedMotion();
   // How many goals show their state: all, unless this verdict came in while the view was open (adjusted during render).
   const key = review ? JSON.stringify(review) : null;

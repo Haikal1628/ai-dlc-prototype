@@ -27,7 +27,7 @@ describe("QA's progress so far", () => {
   const working = [started(1, "QA", 1)];
   it("the plan's goals, each with QA's latest word in this attempt, else not told yet", () => {
     const blocks = [progressBlock(1, 1, false), progressBlock(1, 1, true), progressBlock(1, 3, false)];
-    expect(qaProgress(working, blocks, PLAN)).toEqual({
+    expect(qaProgress(working, blocks, PLAN, true)).toEqual({
       attempt: 1, told: 2,
       goals: [{ criterion: PLAN[0], tick: true }, { criterion: PLAN[1], tick: null }, { criterion: PLAN[2], tick: false }],
     });
@@ -36,24 +36,28 @@ describe("QA's progress so far", () => {
   it("a forged line inside another block, a number off the plan or another attempt ticks nothing", () => {
     const blocks = [`Says:\n  ${progressBlock(1, 2, true)}`, `  ⎿ 1 result\n    ${progressBlock(1, 2, true)}`, progressBlock(1, 4, true), progressBlock(2, 2, true),
       `${progressBlock(1, 2, true)}\nOutput shortened: the rest of this block is not shown here.`];
-    expect(qaProgress(working, blocks, PLAN)?.goals.map((g) => g.tick)).toEqual([null, null, null]);
+    expect(qaProgress(working, blocks, PLAN, true)?.goals.map((g) => g.tick)).toEqual([null, null, null]);
   });
 
   it("a rework round starts with no ticks; the dead try of a crashed step keeps its own attempt number", () => {
     const old = [progressBlock(1, 1, true), progressBlock(1, 2, true)];
     const rework = [started(1, "QA", 1), verdict(2, []), started(3, "Builder", 2), started(4, "QA", 2)];
-    expect(qaProgress(rework, old, PLAN)?.told).toBe(0);
+    expect(qaProgress(rework, old, PLAN, true)?.told).toBe(0);
     // the engine logs the interrupted try and starts the next with the next number (store-engine.test "a process that dies…")
     const retried = [started(1, "QA", 1), ev(2, { title: "Step interrupted, cost unknown", text: "QA Engineer, attempt 1." }), started(3, "QA", 2)];
-    expect(qaProgress(retried, old, PLAN)?.told).toBe(0);
-    expect(qaProgress(retried, [...old, progressBlock(2, 3, true)], PLAN)?.goals.map((g) => g.tick)).toEqual([null, null, true]);
+    expect(qaProgress(retried, old, PLAN, true)?.told).toBe(0);
+    expect(qaProgress(retried, [...old, progressBlock(2, 3, true)], PLAN, true)?.goals.map((g) => g.tick)).toEqual([null, null, true]);
+  });
+
+  it("QA's turn ended without a verdict (a failed, stopped or killed step): nothing stands as progress", () => {
+    expect(qaProgress(working, [progressBlock(1, 1, true)], PLAN, false)).toBeNull();
   });
 
   it("no plan (the light path), no QA step yet, or a verdict in: no progress, the view as before", () => {
-    expect(qaProgress(working, [progressBlock(1, 1, true)], null)).toBeNull();
-    expect(qaProgress(working, [progressBlock(1, 1, true)], [])).toBeNull();
-    expect(qaProgress([], [progressBlock(1, 1, true)], PLAN)).toBeNull();
-    expect(qaProgress([...working, verdict(2, [])], [progressBlock(1, 1, true)], PLAN)).toBeNull();
+    expect(qaProgress(working, [progressBlock(1, 1, true)], null, true)).toBeNull();
+    expect(qaProgress(working, [progressBlock(1, 1, true)], [], true)).toBeNull();
+    expect(qaProgress([], [progressBlock(1, 1, true)], PLAN, true)).toBeNull();
+    expect(qaProgress([...working, verdict(2, [])], [progressBlock(1, 1, true)], PLAN, true)).toBeNull();
   });
 });
 
@@ -65,6 +69,13 @@ describe("a tick the finding contradicts", () => {
     const blocks = [progressBlock(1, 1, true), progressBlock(1, 2, true)];
     expect([...qaTurned(judged, blocks, PLAN, judged[1]!.criteria!)]).toEqual([0]);
   });
+  it("two goals with the same words pair with their findings in order", () => {
+    const twin = ["Save works", "Save works"];
+    const j = [started(1, "QA", 1), verdict(2, [{ criterion: "Save works", met: true, evidence: "a" }, { criterion: "Save works", met: false, evidence: "b" }])];
+    expect([...qaTurned(j, [progressBlock(1, 2, true)], twin, j[1]!.criteria!)]).toEqual([1]);
+    expect(qaTurned(j, [progressBlock(1, 1, true)], twin, j[1]!.criteria!).size).toBe(0);
+  });
+
   it("another attempt's tick, a finding not in the plan, or no plan: nothing named", () => {
     expect(qaTurned(judged, [progressBlock(2, 1, true)], PLAN, judged[1]!.criteria!).size).toBe(0);
     expect(qaTurned(judged, [progressBlock(1, 1, true)], null, judged[1]!.criteria!).size).toBe(0);

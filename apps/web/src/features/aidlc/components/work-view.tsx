@@ -100,7 +100,7 @@ export function WorkBody({ actor, events, steps, limits, live, now, summary, onS
       {rail.length > 0 && <RoleRail rail={rail} still={gate != null} />}
       {summary ? (
         <p data-slot="work-summary" className="rounded-lg bg-card p-6 text-title-3 text-fg shadow-xs">{sentence(t, name, said)}</p>
-      ) : actor === "QA" ? <QaColumns events={events} plan={plan} blocks={activity.map((b) => [b.head, ...b.lines].join("\n"))} />
+      ) : actor === "QA" ? <QaColumns events={events} plan={plan} live={live} blocks={activity.map((b) => ({ seq: b.seq, block: [b.head, ...b.lines].join("\n") }))} />
       : actor === "CI" ? <CiTerminal events={events} max={limits.ci?.max ?? null} />
       : actor === "Security" ? <SecurityColumns events={events} live={live} />
       : docView ? <DocColumns actor={actor} events={events} live={live} reading={reading ?? { title: "", requester: null, question: null, waitingFor: [] }} /> : <>

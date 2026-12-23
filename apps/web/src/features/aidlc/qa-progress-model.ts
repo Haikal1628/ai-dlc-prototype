@@ -34,10 +34,13 @@ export interface QaProgress {
   goals: { criterion: string; tick: boolean | null }[];
 }
 
-/** While QA works on a plan: its goals ticked so far. Null without a plan's goals, before QA starts, or once its verdict is in. */
-export function qaProgress(events: readonly RunEvent[], blocks: readonly string[], plan: readonly string[] | null): QaProgress | null {
+/**
+ * While QA works on a plan (`live`: it is QA's turn now): its goals ticked so far. Null without a plan's goals, before QA
+ * starts, once its verdict is in, and when QA's turn ended without one (a failed or stopped step): nothing stands as progress.
+ */
+export function qaProgress(events: readonly RunEvent[], blocks: readonly string[], plan: readonly string[] | null, live: boolean): QaProgress | null {
   const round = qaRound(events);
-  if (!plan?.length || !round || round.judged) return null;
+  if (!live || !plan?.length || !round || round.judged) return null;
   const ticks = qaTicks(blocks, round.attempt, plan.length);
   return { attempt: round.attempt, told: ticks.size, goals: plan.map((criterion, i) => ({ criterion, tick: ticks.get(i + 1) ?? null })) };
 }
@@ -51,9 +54,13 @@ export function qaTurned(events: readonly RunEvent[], blocks: readonly string[],
   const round = qaRound(events);
   if (!plan?.length || !round?.judged) return out;
   const ticks = qaTicks(blocks, round.attempt, plan.length);
+  // Two goals with the same words pair with their findings in order.
+  const used = new Set<number>();
   criteria.forEach((c, i) => {
-    const j = plan.indexOf(c.criterion.trim());
-    if (j >= 0 && ticks.get(j + 1) === true && !c.met) out.add(i);
+    const j = plan.findIndex((p, k) => !used.has(k) && p === c.criterion.trim());
+    if (j < 0) return;
+    used.add(j);
+    if (ticks.get(j + 1) === true && !c.met) out.add(i);
   });
   return out;
 }

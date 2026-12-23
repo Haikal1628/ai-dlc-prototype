@@ -17,11 +17,12 @@ const PLAN = ["The cart shows the total", "An empty cart says so"];
 const judged = [...working, ev(2, { actor: "QA", title: "QA verdict: FAIL", text: "", criteria: [
   { criterion: PLAN[0]!, met: false, evidence: "No total on the page." }, { criterion: PLAN[1]!, met: true, evidence: "\"Your cart is empty\"." },
 ] })];
+const at = (...b: string[]) => b.map((block, i) => ({ seq: i + 1, block }));
 const ticks = (el: ParentNode) => [...el.querySelectorAll('[data-slot="qa-goal"]')].map((g) => g.getAttribute("data-tick"));
 
 describe("QA's progress while it works (pesanan C4c)", () => {
   it("the plan's goals with QA's word so far, said to be progress and not the verdict; untold goals are not told yet", () => {
-    const out = html(h(QaColumns, { events: working, plan: PLAN, blocks: [progressBlock(1, 2, false), `Says:\n  ${progressBlock(1, 1, true)}`] }));
+    const out = html(h(QaColumns, { events: working, plan: PLAN, blocks: at(progressBlock(1, 2, false), `Says:\n  ${progressBlock(1, 1, true)}`), live: true }));
     expect(out).toContain("QA&#x27;s progress so far, not the verdict");
     expect(out).toContain("1 of 2 told");
     expect(out).toContain("Not told yet");
@@ -33,19 +34,23 @@ describe("QA's progress while it works (pesanan C4c)", () => {
   });
 
   it("in Indonesian", () => {
-    const out = html(h(QaColumns, { events: working, plan: PLAN, blocks: [progressBlock(1, 1, true)] }), "id");
+    const out = html(h(QaColumns, { events: working, plan: PLAN, blocks: at(progressBlock(1, 1, true)), live: true }), "id");
     expect(out).toContain("Kemajuan QA sejauh ini, bukan verdict");
     expect(out).toContain("Terpenuhi sejauh ini");
     expect(out).toContain("Belum dinilai");
   });
 
+  it("QA's turn ended without a verdict: the view as before, no progress left standing", () => {
+    expect(html(h(QaColumns, { events: working, plan: PLAN, blocks: at(progressBlock(1, 1, true)), live: false }))).toContain("Goals show here once the QA Engineer has judged the work.");
+  });
+
   it("no plan or no QA step: the view as before", () => {
-    expect(html(h(QaColumns, { events: working, plan: null, blocks: [progressBlock(1, 1, true)] }))).toContain("Goals show here once the QA Engineer has judged the work.");
-    expect(html(h(QaColumns, { events: [], plan: PLAN, blocks: [progressBlock(1, 1, true)] }))).not.toContain("told");
+    expect(html(h(QaColumns, { events: working, plan: null, blocks: at(progressBlock(1, 1, true)), live: true }))).toContain("Goals show here once the QA Engineer has judged the work.");
+    expect(html(h(QaColumns, { events: [], plan: PLAN, blocks: at(progressBlock(1, 1, true)), live: true }))).not.toContain("told");
   });
 
   it("the verdict replaces the ticks; a goal QA called met that the finding calls not met says so plainly", () => {
-    const out = html(h(QaColumns, { events: judged, plan: PLAN, blocks: [progressBlock(1, 1, true), progressBlock(1, 2, true)] }));
+    const out = html(h(QaColumns, { events: judged, plan: PLAN, blocks: at(progressBlock(1, 1, true), progressBlock(1, 2, true)), live: true }));
     expect(out).not.toContain("so far");
     expect(out).toContain('data-slot="qa-verdict"');
     expect(out.match(/data-slot="qa-turned"/g)).toHaveLength(1);
@@ -60,10 +65,17 @@ describe("ticks as they arrive", () => {
   afterEach(async () => { await act(async () => root.unmount()); el.remove(); });
   const popping = () => [...el.querySelectorAll('[data-slot="qa-goal"]')].map((g) => !!g.querySelector(".animate-pop"));
 
+  it("a tick stays when its block leaves the browser's window of newest blocks", async () => {
+    const win = (from: number, ...b: string[]) => b.map((block, i) => ({ seq: from + i, block }));
+    await act(async () => root.render(inApp(h(QaColumns, { events: working, plan: PLAN, live: true, blocks: win(1, progressBlock(1, 1, true), "Reading src/a.js") }))));
+    await act(async () => root.render(inApp(h(QaColumns, { events: working, plan: PLAN, live: true, blocks: win(2, "Reading src/a.js", "Reading src/b.js") }))));
+    expect(ticks(el)).toEqual(["true", "untold"]);
+  });
+
   it("ticks there when the view opened show still; a tick that arrives later pops", async () => {
-    await act(async () => root.render(inApp(h(QaColumns, { events: working, plan: PLAN, blocks: [progressBlock(1, 1, true)] }))));
+    await act(async () => root.render(inApp(h(QaColumns, { events: working, plan: PLAN, blocks: at(progressBlock(1, 1, true)), live: true }))));
     expect(popping()).toEqual([false, false]);
-    await act(async () => root.render(inApp(h(QaColumns, { events: working, plan: PLAN, blocks: [progressBlock(1, 1, true), progressBlock(1, 2, false)] }))));
+    await act(async () => root.render(inApp(h(QaColumns, { events: working, plan: PLAN, blocks: at(progressBlock(1, 1, true), progressBlock(1, 2, false)), live: true }))));
     expect(ticks(el)).toEqual(["true", "false"]);
     expect(popping()).toEqual([false, true]);
   });
