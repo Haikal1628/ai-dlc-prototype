@@ -120,8 +120,8 @@ describe("the test server's health check", () => {
     expect(r.log.slice(-2).map((e) => e.title)).toEqual(["Test server healthy", "Waiting for G3"]);
     expect(r.log.at(-2)).toMatchObject({ health: health("staging", true), text: "The test server answered 200 at http://127.0.0.1:4801/health after 2 checks (last 8 ms)." });
     expect(waitingOn(r)).toBe("Owner");
-    expect(status(r)).toEqual({ kind: "waiting", label: "Waiting for the requester, a Product Owner or an Admin (G3)" });
-    expect(statusLine(r)).toBe("Waiting on the requester, a Product Owner or an Admin to decide G3: release, hold or cancel.");
+    expect(status(r)).toEqual({ kind: "waiting", label: "Waiting for the requester, a Product Owner or an Admin (release approval)" });
+    expect(statusLine(r)).toBe("Waiting on the requester, a Product Owner or an Admin for release approval: release, hold or cancel.");
     expect(plainLine(r)).toEqual({ kind: "wait", act: "releaseApproval" });
   });
   it("not healthy: parked for the Admin, production not touched; resume runs the check and the test server again", () => {
@@ -140,7 +140,7 @@ describe("G3: who decides (kontrak G3 section 2)", () => {
     expect(blockCode(ANA, r, "g3")).toBeNull();
     expect(blockCode(SARI, r, "g3")).toBeNull();
     expect(blockCode(DIMAS, r, "g3")).toEqual({ code: "wrongRole", d: "g3", need: "Owner", have: "Approver" });
-    expect(blockText(blockCode(DIMAS, r, "g3")!)).toBe("G3 is decided by the requester, an Owner or an Admin. You are viewing as Approver.");
+    expect(blockText(blockCode(DIMAS, r, "g3")!)).toBe("Release approval is decided by the requester, an Owner or an Admin. You are viewing as Approver.");
     expect(decideG3(r, DIMAS, "release", "", T)).toBeNull();
   });
   it("the requester decides G3 of their own request, whatever their role (PRD 0.78 and 1.09)", () => {
@@ -153,7 +153,7 @@ describe("G3: who decides (kontrak G3 section 2)", () => {
     const r = atG3();
     expect(viewerFor(p, "Ana", "g3", r, T)).toEqual({ person: "Ana", role: "Owner" });
     expect(viewerFor(p, "Sari", "g3", r, T)).toEqual({ person: "Sari", role: "Admin" });
-    expect(viewerFor(p, "Dimas", "g3", r, T)).toBe("Dimas cannot decide G3: it is decided by the requester, a Product Owner or an Admin.");
+    expect(viewerFor(p, "Dimas", "g3", r, T)).toBe("Dimas cannot decide the release approval: it is decided by the requester, a Product Owner or an Admin.");
     expect(viewerFor(p, "Dimas", "rollback", r, T)).toBe("Dimas cannot decide a rollback: it is decided by the requester, a Product Owner or an Admin.");
     // Rina sent the request: she decides its release and its rollback, at the Owner seat as at G1.
     expect(viewerFor(p, "Rina", "g3", r, T)).toEqual({ person: "Rina", role: "Owner" });

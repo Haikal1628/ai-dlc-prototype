@@ -46,7 +46,7 @@ describe("sending a merge to the project's source (F-A5)", () => {
 });
 
 describe("the merged request's Result words", () => {
-  it("say whether the merge reached the source; with no line yet they stay 'Merged after G2.'", async () => {
+  it("say whether the merge reached the source; with no line yet they stay 'Merged after final approval.'", async () => {
     const { lineCode, statusLine } = await import("./status");
     const { newRun } = await import("./run");
     const run = { ...newRun({ id: 1, title: "t", text: "t", requester: "r", at: 0 }), stage: "merged" as const, applying: null };
@@ -54,7 +54,7 @@ describe("the merged request's Result words", () => {
     const sent = { ...run, log: [merged, pushEntry("sent", vars, 2)] };
     expect(lineCode(sent)).toEqual({ stage: "merged", push: { key: "sent", vars: { source: "D:/work/app", sha: "abc1234" } } });
     expect(statusLine(sent, 2).startsWith("Merged and sent to D:/work/app as abc1234.")).toBe(true);
-    expect(statusLine({ ...run, log: [merged] }, 2).startsWith("Merged after G2.")).toBe(true);
+    expect(statusLine({ ...run, log: [merged] }, 2).startsWith("Merged after final approval.")).toBe(true);
   });
 });
 

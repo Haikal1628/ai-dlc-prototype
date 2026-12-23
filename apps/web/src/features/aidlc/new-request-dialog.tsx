@@ -2,6 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { dialogWords } from "./dialog-words";
+import { ruleWords } from "./localize";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useRef, useState } from "react";
 import { triage } from "@starterkit/shared/aidlc/run";
@@ -255,7 +256,7 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
                   </dl>
                   <section aria-labelledby={`${id}-path`} className="grid gap-1 rounded-lg bg-tray p-4">
                     <h4 id={`${id}-path`} className="text-title-3 text-fg">{t(read.path === "full" ? "req.pathFull" : "req.pathLight")}</h4>
-                    <p className="text-body-sm text-fg-2">{read.rule}</p>
+                    <p className="text-body-sm text-fg-2">{ruleWords(t, read.rule).text}</p>
                   </section>
                   <section aria-labelledby={`${id}-who`} className="grid gap-2 rounded-lg bg-tray p-4">
                     <h4 id={`${id}-who`} className="text-title-3 text-fg">{t("req.whoDecides")}</h4>

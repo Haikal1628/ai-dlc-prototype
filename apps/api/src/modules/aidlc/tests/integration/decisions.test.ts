@@ -111,7 +111,7 @@ describe("decide on a run", () => {
     const id = await place(1, atG1);
     const before = await events(id);
     const r = await decide("owen", id, { gate: "g1", choice: "approve", reason: "", version: "b".repeat(64) });
-    expect([r.status, (await json(r)).error.message]).toEqual([409, `The Goal Baseline changed (now ${BASELINE}). Read the new version, then decide.`]);
+    expect([r.status, (await json(r)).error.message]).toEqual([409, `The plan changed (now ${BASELINE}). Read the new version, then decide.`]);
     expect((await decide("owen", id, { gate: "g1", choice: "approve", reason: "" })).status).toBe(400);
     expect(await events(id)).toBe(before);
     expect(await db.select().from(aidlcDecisions)).toHaveLength(0);
@@ -120,7 +120,7 @@ describe("decide on a run", () => {
   it("a role the person does not hold is 403 in words: an Approver at G1, an Observer at G2", async () => {
     const g1 = await place(1, atG1), g2 = await place(2, verified);
     const a = await decide("dimas", g1, { gate: "g1", choice: "approve", reason: "", version: BASELINE });
-    expect([a.status, (await json(a)).error.message]).toEqual([403, "Dimas cannot decide G1: it is decided by the requester, a Product Owner or an Admin."]);
+    expect([a.status, (await json(a)).error.message]).toEqual([403, "Dimas cannot decide the plan approval: it is decided by the requester, a Product Owner or an Admin."]);
     expect((await decide("obi", g2, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(403);
   });
 
@@ -145,7 +145,7 @@ describe("decide on a run", () => {
       expect([r.status, (await json(r)).error.code]).toEqual([403, "forbidden"]);
     }
     const a = await decide("dimas", g1, { gate: "g1", choice: "approve", reason: "", version: BASELINE });
-    expect([a.status, (await json(a)).error.message]).toEqual([403, "Dimas cannot decide G1: it is decided by the requester, a Product Owner or an Admin."]);
+    expect([a.status, (await json(a)).error.message]).toEqual([403, "Dimas cannot decide the plan approval: it is decided by the requester, a Product Owner or an Admin."]);
     expect(await db.select().from(aidlcDecisions)).toHaveLength(0);
   });
 
