@@ -10,6 +10,7 @@ import type { Agents, QaOut } from "@starterkit/engine/src/agents";
 import type { CiRun } from "@starterkit/engine/src/ci";
 import { readPreviewSlot, stopRunPreview } from "@starterkit/engine/src/deploy";
 import { Engine } from "@starterkit/engine/src/engine";
+import { withMergeLock } from "@starterkit/engine/src/lock";
 import { claudeAgents, claudeCli, cliVersion } from "@starterkit/engine/src/claude";
 import { readProject } from "@starterkit/engine/src/project";
 import { stubAgents } from "@starterkit/engine/src/stub";
@@ -31,7 +32,7 @@ import { PgRunStore } from "./store";
 import { activitySink } from "./activity";
 import { partsHandlers } from "./parts";
 import { setupHandlers, setupSweep } from "./new-project";
-import { enqueuePushIfDue, pushHandlers, pushSweep } from "./source-push";
+import { askAgainForSettings, enqueuePushIfDue, noteTaken, pushHandlers, pushSweep, takeSource, targetOf } from "./source-push";
 
 /**
  * The aidlc.advance worker (DEC-066 option (a), WB 5): the only file in src/ that imports @starterkit/engine. One job runs
@@ -89,7 +90,12 @@ export const workHome = (projectId: string) => path.join(deployHome(projectId), 
 export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance | typeof QUEUES.aidlcPartsWrite | typeof QUEUES.aidlcSla | typeof QUEUES.aidlcStart | typeof QUEUES.aidlcSetup | typeof QUEUES.aidlcPush, JobHandler> => ({
   [QUEUES.aidlcAdvance]: async (job) => { await advanceRun(on, job.data, {}, job.final ?? false, job.id); },
   [QUEUES.aidlcSla]: async () => { await slaSweep(on); },
-  [QUEUES.aidlcStart]: async () => { await startSweep(on); await setupSweep(on); await pushSweep(on); },
+  // Each sweep runs whatever another one threw (review M10); the first failure is still the job's.
+  [QUEUES.aidlcStart]: async () => {
+    const out = await Promise.allSettled([startSweep(on), setupSweep(on), pushSweep(on)]);
+    const failed = out.find((x) => x.status === "rejected");
+    if (failed) throw failed.reason;
+  },
   ...partsHandlers(on),
   ...setupHandlers(on),
   ...pushHandlers(on),
@@ -377,6 +383,13 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const repo = resolveRepo(project.repoPath, reposRoot(), APP_ROOT);
   if ("problem" in repo) return stop("repoMissing", repo.problem);
 
+  // The source's own changes first (F-A5): at a run's start and before an approved merge, main takes the source's main when
+  // it is a fast-forward, under the engine's merge lock; a merge waiting then syncs and is checked again by the engine.
+  const point = applying?.kind === "start" ? "start" : applying?.kind === "merge" ? "merge" : null;
+  const taken = point && targetOf(project.setupSource)
+    ? await takeSource(repo.path, project.setupSource, { lock: (f) => withMergeLock(repo.path, f), starter: point === "start" }).catch(() => null)
+    : null;
+  if (taken && point) await noteTaken(store, run.number, taken, point, project.setupSource, now());
   const home = engineHome(project.id, run.number);
   // The rules the run was created under (Q12: the organisation's version, else the built-in ones) with the project's own
   // settings (PRD 12.4), and its careful areas: the organisation's with the repository's and the project's added.
@@ -401,6 +414,9 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const out = await engine.step(run.number).finally(() => sink.close());
   // An approved merge goes on to the project's source (F-A5): its own job, under this run's lock once this step lets go.
   await enqueuePushIfDue(spaceId, runId, out.run.log, project.setupSource);
+  // The source changed the project's settings while this run waited to merge: the re-check runs under them, so the final
+  // approval is asked again once it passes, never kept silently.
+  if (taken?.settings && point === "merge") await askAgainForSettings(store, run.number);
   if (isEnded(out.run)) rmSync(home, { recursive: true, force: true });
   // One test server per project (kontrak G3 section 7): a run that let it go wakes the runs queued for it, also one that
   // parked while starting it. A queued run that is still queued holds nothing new, so it wakes no one.

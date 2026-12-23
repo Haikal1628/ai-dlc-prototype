@@ -70,7 +70,7 @@ export const QUEUE_OPTIONS: Record<QueueName, QueueOptions> = {
   "aidlc.start": { heartbeatSeconds: 30, expireInSeconds: 300 },
   // A copy from GitHub may take minutes (setupRepo allows 10).
   "aidlc.setup": { heartbeatSeconds: 30, expireInSeconds: 900 },
-  "aidlc.push": { heartbeatSeconds: 30, expireInSeconds: 900 },
+  "aidlc.push": { heartbeatSeconds: 30, expireInSeconds: 900, retryLimit: 5, retryDelay: 30, retryBackoff: true },
 };
 
 /** The cron time zone of every schedule. */

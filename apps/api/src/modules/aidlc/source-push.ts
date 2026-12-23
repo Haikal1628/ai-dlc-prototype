@@ -12,29 +12,35 @@
  * log or a screen: each outcome is a fixed sentence.
  */
 import { BRAND } from "@starterkit/shared/brand";
-import { mayPushAgain, needsPush, pushEntry, type PushKey } from "@starterkit/shared/aidlc/source-push";
+import { mayPushAgain, needsPush, PROJECT_SETTINGS, pushEntry, type PushKey, settingsAskedAgain, takeEntry, type TakeKey } from "@starterkit/shared/aidlc/source-push";
 import { recordWith, StaleWrite } from "@starterkit/shared/aidlc/store";
-import { and, eq, inArray } from "drizzle-orm";
-import { existsSync } from "node:fs";
+import { and, eq, gte, inArray, isNotNull } from "drizzle-orm";
+import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { aidlcGithubPush } from "../../kernel/config";
-import { db } from "../../kernel/db";
+import { db, type Tx } from "../../kernel/db";
 import { ApiError } from "../../kernel/errors";
 import { enqueue, type JobHandler, QUEUES } from "../../kernel/jobs";
 import { trySessionLock } from "../../kernel/locks";
 import { recordActivity } from "../audit";
 import type { Ctx } from "../auth";
-import { withSpace } from "../spaces";
+import { spaces as spaceTable, withSpace } from "../spaces";
 import { gitEnv, SAFE_GIT, SIGN_IN_OWNER, type Source } from "./new-project-check";
+import { STARTER_MESSAGE } from "./new-project-setup";
 import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { APP_ROOT, inSpace, manager, reposRoot } from "./service";
 import { PgRunStore } from "./store";
 
 const GIT_MS = 120_000;
+/** One deadline for a whole send or take, under the job's expiry (900 s), so a retry never runs beside it (review M3). */
+const BUDGET_MS = 10 * 60_000;
+/** A job that finds the run held by the engine's step comes back this much later instead of failing (review I1). */
+const BUSY_MS = 15_000;
 const SOURCE_REF = "refs/aidlc/source-main";
 const IDENTITY = ["-c", "user.name=aidlc-orchestrator", "-c", "user.email=orchestrator@aidlc.local"];
+const ORCHESTRATOR = "aidlc-orchestrator";
 const Data = z.object({ spaceId: z.uuid(), runId: z.uuid(), again: z.boolean().optional() });
 
 export type PushDeps = {
@@ -46,53 +52,80 @@ export type PushDeps = {
   beforeWrite?: () => Promise<void>;
 };
 
-type Target = { kind: "folder"; path: string; shown: string } | { kind: "github"; url: string; owner: string; shown: string };
+export type Target = { kind: "folder"; path: string; shown: string } | { kind: "github"; url: string; owner: string; shown: string };
 /** Where a project's merges go: the folder or GitHub repository it was copied from; nothing for Start empty. */
-function targetOf(setup: unknown): Target | null {
+export function targetOf(setup: unknown): Target | null {
   const s = setup as Source | null;
   if (s?.kind === "folder") return { kind: "folder", path: s.path, shown: s.path };
   // An empty GitHub repository too: its first send has nothing to compare with (`emptyThere`).
   if (s?.kind === "github") return { kind: "github", url: s.url, owner: s.owner, shown: s.url };
   return null;
 }
+/** GitHub owners compare without letter case (review I5). */
+const signedIn = (t: Target) => t.kind === "github" && t.owner.toLowerCase() === SIGN_IN_OWNER.toLowerCase();
 
-/** One git call in the project's folder, with the setup's safe settings, no prompt and a deadline; its output stays here. */
-async function git(cwd: string, args: string[], t: Target | null = null): Promise<{ ok: boolean; out: string }> {
-  // The machine's GitHub sign-in only for the one owner it may use (PRD 0.74); an empty helper clears every other one.
-  const helper = t?.kind === "github" && t.owner === SIGN_IN_OWNER ? [] : ["-c", "credential.helper="];
-  const proto: Record<string, string> = t ? { GIT_ALLOW_PROTOCOL: t.kind === "folder" ? "file" : "https" } : {};
-  const p = Bun.spawn(["git", ...SAFE_GIT, ...IDENTITY, ...helper, ...args], { cwd, env: gitEnv(proto), stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: GIT_MS });
-  const done = Promise.all([new Response(p.stdout).text(), p.exited]).then(([out, exit]) => ({ ok: exit === 0, out: out.trim() }));
-  return Promise.race([done, Bun.sleep(GIT_MS + 1_000).then(() => { p.kill(); return { ok: false, out: "" }; })]);
+type Git = (cwd: string, args: string[], t?: Target | null, env?: Record<string, string>) => Promise<{ ok: boolean; out: string }>;
+/** Git calls that all end by one deadline, with the setup's safe settings and no prompt; their output stays here. */
+function gitUntil(until: number): Git {
+  return async (cwd, args, t = null, env = {}) => {
+    const left = Math.min(GIT_MS, until - Date.now());
+    if (left <= 0) return { ok: false, out: "" };
+    // The machine's GitHub sign-in only for the one owner it may use (PRD 0.74); an empty helper clears every other one.
+    const helper = t && signedIn(t) ? [] : ["-c", "credential.helper="];
+    const proto: Record<string, string> = t ? { GIT_ALLOW_PROTOCOL: t.kind === "folder" ? "file" : "https" } : {};
+    const p = Bun.spawn(["git", ...SAFE_GIT, ...IDENTITY, ...helper, ...args], { cwd, env: gitEnv({ ...proto, ...env }), stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: left });
+    const done = Promise.all([new Response(p.stdout).text(), p.exited]).then(([out, exit]) => ({ ok: exit === 0, out: out.trim() }));
+    return Promise.race([done, Bun.sleep(left + 1_000).then(() => { p.kill(); return { ok: false, out: "" }; })]);
+  };
 }
-const isAncestor = async (dir: string, a: string, b: string) => (await git(dir, ["merge-base", "--is-ancestor", a, b])).ok;
+const remoteOf = (t: Target) => (t.kind === "folder" ? t.path : t.url);
+/** The source's main, fetched into a private ref of the project's folder; null when it can't be read. */
+async function fetchTheirs(git: Git, dir: string, t: Target): Promise<string | null> {
+  if (t.kind === "folder" && !existsSync(path.join(t.path, ".git"))) return null;
+  const f = await git(dir, ["fetch", "-q", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--", remoteOf(t), `+refs/heads/main:${SOURCE_REF}`], t);
+  return f.ok ? (await git(dir, ["rev-parse", "--verify", "--quiet", SOURCE_REF])).out || null : null;
+}
+/**
+ * The source folder's work: tracked changes before a send (`untracked` false), and after a refusal untracked files too,
+ * which updateInstead refuses when they'd be overwritten (review I4). A status that fails counts as changes (review M1).
+ * The source's own config is read by status; hooks and the file-system monitor stay off (SAFE_GIT).
+ */
+async function folderBusy(git: Git, t: Target, untracked: boolean): Promise<boolean> {
+  if (t.kind !== "folder") return false;
+  const s = await git(t.path, ["--no-optional-locks", `--git-dir=${path.join(t.path, ".git")}`, `--work-tree=${t.path}`, "status", "--porcelain", `--untracked-files=${untracked ? "normal" : "no"}`]);
+  return !s.ok || s.out !== "";
+}
 
 /** What happened to the source; `sha` the commit sent or found there. */
 async function send(dir: string, number: number, t: Target, deps: PushDeps): Promise<{ key: PushKey; sha?: string }> {
-  const remote = t.kind === "folder" ? t.path : t.url;
-  if (t.kind === "folder" && !existsSync(path.join(t.path, ".git"))) return { key: "unreachable" };
+  const git = gitUntil(Date.now() + BUDGET_MS);
+  const isAncestor = async (a: string, b: string) => (await git(dir, ["merge-base", "--is-ancestor", a, b])).ok;
+  // Without the machine's sign-in a GitHub repository of another owner never takes a send: say so, try nothing (review I5).
+  if (t.kind === "github" && !signedIn(t)) return { key: "noAccess" };
   // The run's own merge commit, by the subject the engine gives it; main's head when it can't be found.
   const own = (await git(dir, ["log", "-1", "--format=%H", `--grep=^Merge run ${number}: `, "refs/heads/main"])).out || null;
-  const fetch = () => git(dir, ["fetch", "-q", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--", remote, `+refs/heads/main:${SOURCE_REF}`], t);
-  const there = async (): Promise<string | null> => ((await fetch()).ok ? (await git(dir, ["rev-parse", "--verify", "--quiet", SOURCE_REF])).out || null : null);
-  const theirs = await there();
-  // An empty GitHub repository has no main yet: everything is new there.
-  const emptyThere = theirs === null && t.kind === "github" && (await git(dir, ["ls-remote", "--heads", "--", remote], t)).ok;
+  const theirs = await fetchTheirs(git, dir, t);
+  // An empty GitHub repository has no main yet: everything is new there (review M2: read, and no main in the answer).
+  const heads = theirs === null && t.kind === "github" ? await git(dir, ["ls-remote", "--heads", "--", t.url], t) : null;
+  const emptyThere = !!heads?.ok && !/\trefs\/heads\/main$/m.test(heads.out);
   if (theirs === null && !emptyThere) return { key: "unreachable" };
-  if (theirs && own && (await isAncestor(dir, own, theirs))) return { key: "reached", sha: own };
+  if (theirs && own && (await isAncestor(own, theirs))) return { key: "reached", sha: own };
   const sha = (await git(dir, ["rev-parse", "--verify", "--quiet", "refs/heads/main"])).out;
   if (!sha) return { key: "unreachable" };
-  if (theirs && !(await isAncestor(dir, theirs, sha))) return { key: "moved" };
-  const dirty = async () => t.kind === "folder" && (await git(t.path, [`--git-dir=${path.join(t.path, ".git")}`, `--work-tree=${t.path}`, "status", "--porcelain", "--untracked-files=no"])).out !== "";
-  if (await dirty()) return { key: "dirty" };
+  if (theirs && !(await isAncestor(theirs, sha))) return { key: "moved" };
+  if (await folderBusy(git, t, false)) return { key: "dirty" };
   await deps.afterCheck?.();
-  if ((await git(dir, ["push", "-q", "--no-verify", "--", remote, `${sha}:refs/heads/main`], t)).ok) return { key: "sent", sha };
+  if ((await git(dir, ["push", "-q", "--no-verify", "--", remoteOf(t), `${sha}:refs/heads/main`], t)).ok) return { key: "sent", sha };
   // Refused: read the source again to say why (or that the commit got there after all).
-  const now = await there();
-  if (now && own && (await isAncestor(dir, own, now))) return { key: "reached", sha: own };
-  if (now && !(await isAncestor(dir, now, sha))) return { key: "moved" };
-  return { key: (await dirty()) ? "dirty" : "unreachable" };
+  const now = await fetchTheirs(git, dir, t);
+  if (now && own && (await isAncestor(own, now))) return { key: "reached", sha: own };
+  if (now && !(await isAncestor(now, sha))) return { key: "moved" };
+  return { key: (await folderBusy(git, t, true)) ? "dirty" : "unreachable" };
 }
+
+const slash = (p: string) => p.replaceAll("\\", "/");
+/** The project's own folder as a person types it in a shell: quoted when it has a space. */
+const copyShown = (dir: string) => (/\s/.test(dir) ? `"${slash(dir)}"` : slash(dir));
 
 /**
  * One job (`aidlc.push`): the run's merge to its project's source, once. Returns the outcome written, or null when there
@@ -116,14 +149,12 @@ export async function pushToSource(on: typeof db, data: unknown, deps: PushDeps 
     const rec = await store.load(run.number);
     if (!rec || !due(rec.run.log)) return null;
     let out: { key: PushKey; sha?: string };
+    const repo = resolveRepo(project.repoPath, reposRoot(), APP_ROOT);
     if (t.kind === "github" && !(deps.githubPush ?? aidlcGithubPush())) out = { key: "githubOff" };
-    else {
-      const repo = resolveRepo(project.repoPath, reposRoot(), APP_ROOT);
-      // The project's folder is gone: the run already parks for that elsewhere; nothing to send from.
-      if ("problem" in repo) return null;
-      out = await send(repo.path, run.number, t, deps);
-    }
-    const vars = { source: t.shown, app: BRAND.name, ...(out.sha ? { sha: out.sha.slice(0, 7) } : {}) };
+    // The project's folder is gone: nothing to send from. Said once, so the sweep stops coming back (review I3).
+    else if ("problem" in repo) out = { key: "noCopy" };
+    else out = await send(repo.path, run.number, t, deps);
+    const vars = { source: t.shown, app: BRAND.name, owner: SIGN_IN_OWNER, copy: "problem" in repo ? "" : copyShown(repo.path), ...(out.sha ? { sha: out.sha.slice(0, 7) } : {}) };
     // The log has a sequence check: an engine save meanwhile means read again and write the line on the new log. The
     // push itself is never repeated here.
     for (let i = 0; i < 5; i++) {
@@ -141,28 +172,38 @@ export async function pushToSource(on: typeof db, data: unknown, deps: PushDeps 
     }
     throw new Error("The run's log kept changing while its send was written.");
   });
-  // Another job holds the run: this one tries again (pg-boss retries a throw); the line is its done marker.
-  if (!held.held) throw new Error("Another job is working on this run.");
+  // The engine's step holds the run: come back shortly, as a new job, so no retry budget is spent waiting (review I1).
+  if (!held.held) {
+    await enqueue(QUEUES.aidlcPush, { spaceId, runId, ...(again ? { again } : {}) }, { key: runId, startAfter: new Date(Date.now() + BUSY_MS) });
+    return null;
+  }
   return held.value;
 }
 
 /** After an engine step: the run's merge needs sending when its project has a source. */
 export async function enqueuePushIfDue(spaceId: string, runId: string, log: Parameters<typeof needsPush>[0], setup: unknown): Promise<void> {
-  if (targetOf(setup) && needsPush(log)) await enqueue(QUEUES.aidlcPush, { spaceId, runId }, { key: runId });
+  // A few seconds later: the step that merged still holds the run's lock when it calls this.
+  if (targetOf(setup) && needsPush(log)) await enqueue(QUEUES.aidlcPush, { spaceId, runId }, { key: runId, startAfter: new Date(Date.now() + 5_000) });
 }
 
+/** How far back the sweep looks: a merge older than this with no line was never this feature's to send (review I2, I3). */
+export const SWEEP_DAYS = 7;
+const AFTER_MERGE = ["merged", "staging", "g3", "releasing", "live", "rolledBack", "rejected"] as const;
 /**
- * The minute's sweep: every merge of a project with a source that has no line yet gets its job again (a worker that
- * stopped between the merge and the job, a job that gave up). Returns the runs found.
+ * The minute's sweep: a recent merge of a project with a source that has no line yet gets its job again (a worker that
+ * stopped between the merge and the job, a job that gave up). Read in every space's scope like the setup sweep, since
+ * row level security shows nothing outside it (review C1); only runs past a merge that changed in the last SWEEP_DAYS.
  */
-export async function pushSweep(on: typeof db, o: { enqueue?: boolean } = {}): Promise<string[]> {
-  const rows = await on.transaction(async (tx) => {
-    const projects = (await tx.select({ id: p.id, spaceId: p.spaceId, setup: p.setupSource }).from(p)).filter((x) => targetOf(x.setup));
+export async function pushSweep(on: Tx = db, o: { enqueue?: boolean; now?: () => number } = {}): Promise<string[]> {
+  const ids = (await on.select({ id: spaceTable.id }).from(spaceTable)).map((x) => x.id);
+  if (!ids.length) return [];
+  const since = new Date((o.now ?? Date.now)() - SWEEP_DAYS * 86_400_000);
+  const rows = await withSpace({ spaceIds: ids, userId: null }, async (tx) => {
+    const projects = (await tx.select({ id: p.id, setup: p.setupSource }).from(p).where(and(inArray(p.spaceId, ids), isNotNull(p.setupSource)))).filter((x) => targetOf(x.setup));
     if (!projects.length) return [];
-    const ids = projects.map((x) => x.spaceId);
-    return withSpace({ spaceIds: ids, userId: null }, (s) =>
-      s.select({ id: r.id, spaceId: r.spaceId, record: r.record }).from(r).where(and(inArray(r.spaceId, ids), inArray(r.projectId, projects.map((x) => x.id)))), tx);
-  });
+    return tx.select({ id: r.id, spaceId: r.spaceId, record: r.record }).from(r)
+      .where(and(inArray(r.spaceId, ids), inArray(r.projectId, projects.map((x) => x.id)), inArray(r.stage, [...AFTER_MERGE]), gte(r.updatedAt, since)));
+  }, on);
   const due = rows.filter((x) => needsPush(((x.record as { run?: { log?: [] } }).run?.log ?? [])));
   if (o.enqueue !== false) for (const x of due) await enqueue(QUEUES.aidlcPush, { spaceId: x.spaceId, runId: x.id }, { key: x.id });
   return due.map((x) => x.id);
@@ -177,10 +218,106 @@ export function pushAgain(ctx: Ctx, id: string) {
     const log = (x.record as { run?: { log?: [] } }).run?.log ?? [];
     if (!mayPushAgain(log)) throw new ApiError("invalid_state", "This run's merge has nothing to send again: it reached its source, or it was never sent.");
     await recordActivity(tx, actor, { action: "aidlc.run_push", target: { type: "aidlc_run", id: x.id, label: `#${x.number} ${x.title}` }, after: { again: true } });
-    await enqueue(QUEUES.aidlcPush, { spaceId: x.spaceId, runId: x.id, again: true }, { key: x.id, tx });
+    // One queued send per run: a second press while one waits is refused in words, never a silent 202 (review M5).
+    if (!(await enqueue(QUEUES.aidlcPush, { spaceId: x.spaceId, runId: x.id, again: true }, { key: x.id, tx }))) {
+      throw new ApiError("invalid_state", "A send of this run is already waiting. Wait for its outcome on this page.");
+    }
   });
 }
 
 export const pushHandlers = (on: typeof db): Record<typeof QUEUES.aidlcPush, JobHandler> => ({
   [QUEUES.aidlcPush]: async (job) => { await pushToSource(on, job.data); },
 });
+
+/**
+ * Taking the source's changes (design, 23 Dec 2026): before a run's start step and before an approved merge is applied,
+ * under the engine's merge lock (`lock`, from the worker), the project's main moves on to the source's main when that is a
+ * fast-forward. Never a merge commit, nothing sent. The engine then syncs a run waiting to merge and checks it again.
+ * `starter` (a run's start only): when the only commits the source lacks are the app's own starter commit and no run has
+ * a branch yet, main restarts from the source's main and the starter is made again on top, or dropped when the source has
+ * its own settings now; nothing of a person's is lost and nothing was sent. GitHub only with the switch on. A source that
+ * can't be read takes nothing and stops nothing.
+ */
+export type Taken = { n: number; settings: boolean; sha: string; starter?: "redone" | "dropped" };
+export async function takeSource(dir: string, setup: unknown, o: { lock: <T>(f: () => Promise<T>) => Promise<T>; starter: boolean; githubPush?: boolean }): Promise<Taken | null> {
+  const t = targetOf(setup);
+  if (!t || (t.kind === "github" && !(o.githubPush ?? aidlcGithubPush()))) return null;
+  const git = gitUntil(Date.now() + BUDGET_MS);
+  const isAncestor = async (a: string, b: string) => (await git(dir, ["merge-base", "--is-ancestor", a, b])).ok;
+  return o.lock(async () => {
+    const theirs = await fetchTheirs(git, dir, t);
+    const ours = (await git(dir, ["rev-parse", "--verify", "--quiet", "refs/heads/main"])).out;
+    if (!theirs || !ours || theirs === ours || (await isAncestor(theirs, ours))) return null;
+    const count = async (from: string, to: string) => Number((await git(dir, ["rev-list", "--count", `${from}..${to}`])).out) || 0;
+    const settings = async (from: string, to: string) => !(await git(dir, ["diff", "--quiet", from, to, "--", PROJECT_SETTINGS])).ok;
+    let next: string, starter: Taken["starter"];
+    if (await isAncestor(ours, theirs)) next = theirs;
+    else {
+      if (!o.starter) return null;
+      // Only the app's own starter commit(s) are ours alone, and no run has a branch.
+      const mine = (await git(dir, ["log", "--format=%an%x1f%s", `${theirs}..${ours}`])).out.split("\n").filter(Boolean);
+      const onlyStarter = mine.length > 0 && mine.every((l) => l === `${ORCHESTRATOR}\u001f${STARTER_MESSAGE}`);
+      const branches = (await git(dir, ["for-each-ref", "--count=1", "--format=%(refname)", "refs/heads/aidlc/"])).out;
+      if (!onlyStarter || branches) return null;
+      if ((await git(dir, ["cat-file", "-e", `${theirs}:${PROJECT_SETTINGS}`])).ok) {
+        next = theirs;
+        starter = "dropped";
+      } else {
+        const blob = (await git(dir, ["rev-parse", "--verify", "--quiet", `${ours}:${PROJECT_SETTINGS}`])).out;
+        if (!blob) return null;
+        // The starter made again on top of the source's main, through a private index: the folder's files are untouched here.
+        const index = { GIT_INDEX_FILE: path.join(dir, ".git", "aidlc-take.index") };
+        const tree = (await git(dir, ["read-tree", theirs], null, index)).ok
+          && (await git(dir, ["update-index", "--add", "--cacheinfo", `100644,${blob},${PROJECT_SETTINGS}`], null, index)).ok
+          ? (await git(dir, ["write-tree"], null, index)).out : "";
+        rmSync(index.GIT_INDEX_FILE, { force: true });
+        next = tree ? (await git(dir, ["commit-tree", tree, "-p", theirs, "-m", STARTER_MESSAGE])).out : "";
+        if (!next) return null;
+        starter = "redone";
+      }
+    }
+    // Only from the main just read: a merge that moved it meanwhile wins, and nothing is taken.
+    if (!(await git(dir, ["update-ref", "-m", "aidlc: take the source's main", "refs/heads/main", next, ours])).ok) return null;
+    // The folder has main checked out: its files follow, as the engine does after a merge.
+    if ((await git(dir, ["symbolic-ref", "-q", "HEAD"])).out === "refs/heads/main") {
+      await git(dir, ["update-index", "-q", "--refresh"]);
+      await git(dir, ["read-tree", "-m", "-u", ours, next]);
+    }
+    return { n: await count(ours, theirs), settings: await settings(ours, next), sha: next, ...(starter ? { starter } : {}) };
+  });
+}
+
+/** The run's line for what was taken, written on its log with the sequence check, read again on a concurrent save. */
+export async function noteTaken(store: PgRunStore, number: number, taken: Taken, point: "start" | "merge", setup: unknown, now: number): Promise<void> {
+  const t = targetOf(setup);
+  if (!t) return;
+  const key: TakeKey = taken.starter === "redone" ? "tookStarter" : taken.starter === "dropped" ? "tookTheirs" : point === "merge" && taken.settings ? "tookSettings" : "took";
+  for (let i = 0; i < 5; i++) {
+    const rec = await store.load(number);
+    if (!rec) return;
+    const next = recordWith(rec, { ...rec.run, log: [...rec.run.log, takeEntry(key, { source: t.shown, n: String(taken.n), app: BRAND.name }, now, taken.sha)] });
+    try {
+      await store.save(next.record, next.events, rec.seq);
+      return;
+    } catch (e) {
+      if (!(e instanceof StaleWrite)) throw e;
+    }
+  }
+}
+
+/** After the engine's step at a merge: settings taken from the source ask the final approval again (`settingsAskedAgain`). */
+export async function askAgainForSettings(store: PgRunStore, number: number): Promise<void> {
+  for (let i = 0; i < 5; i++) {
+    const rec = await store.load(number);
+    if (!rec) return;
+    const next = settingsAskedAgain(rec.run);
+    if (next === rec.run) return;
+    // The engine's own sync line said nothing of the settings: the record changes, the log keeps its lines.
+    try {
+      await store.save({ ...rec, run: next }, [], rec.seq);
+      return;
+    } catch (e) {
+      if (!(e instanceof StaleWrite)) throw e;
+    }
+  }
+}

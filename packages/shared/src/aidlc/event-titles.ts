@@ -125,6 +125,7 @@ export const EVENT_TITLES = {
   pushed: "Pushed to the remote",
   pushFailed: "Push failed",
   pushOff: "Not sent",
+  tookSource: "Took changes from the source",
   // the demo seed's note on illustrative costs (apps/api db/seed/aidlc.ts; aidlc-seed.test.ts)
   demoData: "Demo data",
 } as const satisfies Record<string, string>;
