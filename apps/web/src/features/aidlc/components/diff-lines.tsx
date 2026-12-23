@@ -3,7 +3,8 @@
 import type { CSSProperties, Ref } from "react";
 import { cn } from "@starterkit/ui/lib/cn";
 import { codeTokens, langOf, type CodeKind } from "../code-tokens";
-import type { PatchLine } from "../work-model";
+import type { PatchLine } from "../work-model";
+import { Masked } from "./masked";
 
 /** Changed lines reveal in order, `--stagger` apart, at most 20 steps (motion rule: no stagger past 20 siblings). */
 const STEPS_MAX = 19;
@@ -20,7 +21,8 @@ const INK: Record<CodeKind, string> = {
 
 /** One line's text in its syntax colours; text in React nodes only, never HTML (AGENTS §3). */
 function Code({ text, lang }: { text: string; lang: ReturnType<typeof langOf> }) {
-  return <>{codeTokens(text, lang).map((tk, i) => (tk.kind === "plain" ? tk.text : <span key={i} className={INK[tk.kind]}>{tk.text}</span>))}</>;
+  // What the engine hid is named in words (Q26) and never coloured as code.
+  return <Masked line={text} render={(s) => codeTokens(s, lang).map((tk, i) => (tk.kind === "plain" ? tk.text : <span key={i} className={INK[tk.kind]}>{tk.text}</span>))} />;
 }
 
 /** The diff, one row per line: the new (or old) line number, the +/− mark and the text, revealed in order. */
@@ -46,7 +48,7 @@ export function Lines({ lines, lineWord, file = "", steps, cursor = false, scrol
             <span className={cn("pr-2 text-right tabular select-none", changed ? "text-code-ink" : "text-code-mute")}>{n || ""}</span>
             <span aria-hidden="true" className={cn("text-center select-none", l.kind === "add" ? "text-code-mint glow" : "text-code-red")}>{MARK[l.kind]}</span>
             {l.kind === "del"
-              ? <span className="whitespace-pre-wrap break-all text-code-del-ink line-through decoration-code-del-ink/40">{l.text}</span>
+              ? <span className="whitespace-pre-wrap break-all text-code-del-ink line-through decoration-code-del-ink/40"><Masked line={l.text} /></span>
               : <span className="whitespace-pre-wrap break-all"><Code text={l.text} lang={lang} /></span>}
           </li>
         );

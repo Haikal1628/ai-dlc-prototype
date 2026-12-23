@@ -38,3 +38,16 @@ describe("Masked: the hidden part in words, its reason as its title", () => {
     for (const s of [v.en, v.id, f.en, f.id]) expect(s).not.toContain("[redacted]");
   });
 });
+
+describe("Masked in documents, diff lines and Security findings", () => {
+  it("takes the place's own ink, and code around a hidden value keeps its colours while the hidden part is never coloured as code", async () => {
+    const { createElement: h } = await import("react");
+    const { both } = await import("./components/render.test-util");
+    const { Masked } = await import("./components/masked");
+    const doc = both(h("p", null, h(Masked, { line: "Mail [redacted] for access.", ink: "italic text-fg-3" }))).en;
+    expect(doc).toContain("Mail <span data-slot=\"hidden\"");
+    expect(doc).toContain("class=\"italic text-fg-3\">[hidden: secret or personal data]</span> for access.");
+    const code = both(h("p", null, h(Masked, { line: "const k = [redacted];", render: (s: string) => h("b", null, s) }))).en;
+    expect(code).toBe("<p><b>const k = </b><span data-slot=\"hidden\" title=\"The engine hid it before it left the run: it looked like a password, a key, a token, an email address or a phone number.\" class=\"italic text-code-mute\">[hidden: secret or personal data]</span><b>;</b></p>");
+  });
+});
