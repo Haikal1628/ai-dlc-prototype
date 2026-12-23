@@ -8,14 +8,11 @@ import type { PlanCheck } from "@starterkit/shared/aidlc/plan-check";
 import type { Recommendation } from "@starterkit/shared/aidlc/recommend";
 import type { ParkedWay } from "@starterkit/shared/aidlc/run";
 import type { G2Said } from "../g2-model";
-import { BlockedButton, ChunkBoundary, Disclosure, InfoTip, Progress } from "@starterkit/ui/ds";
-import { cn } from "@starterkit/ui/lib/cn";
+import { BlockedButton, ChunkBoundary, Disclosure, InfoTip } from "@starterkit/ui/ds";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { ArrowRightIcon, CheckIcon, ExternalLinkIcon, InsightIcon, WarningIcon } from "@starterkit/ui/ui/icons";
+import { ArrowRightIcon, InsightIcon } from "@starterkit/ui/ui/icons";
 import { useT } from "../i18n/lang";
-import { usdText as usd } from "../run-page";
 import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
-import { MetaItem } from "./meta";
 import { Row } from "./decision-row";
 import { LazyShape } from "./lazy-shape";
 import dynamic from "next/dynamic";
@@ -28,6 +25,8 @@ const PlanClash = dynamic(() => import("./recommendation-box").then((m) => m.Pla
 // The answer, the note after a choice and a parked run's ways.
 const NoteField = dynamic(() => import("./decision-fields").then((m) => m.NoteField), { ssr: false, loading: () => <LazyShape h={84} /> });
 const WayPicker = dynamic(() => import("./decision-fields").then((m) => m.WayPicker<Choice>), { ssr: false, loading: () => <LazyShape h={164} /> });
+// G2's evidence (try it, what changed, the checks, what was not checked, notes, cost): Approve waits until it shows.
+const G2Facts = dynamic(() => import("./g2-facts").then((m) => m.G2Facts), { ssr: false, loading: () => <LazyShape h={280} /> });
 const ReleaseFacts = dynamic(() => import("./g3-facts").then((m) => m.ReleaseFacts), { ssr: false, loading: () => <LazyShape h={132} /> });
 
 export type DecisionVariant = "g1" | "g2" | "g3" | "question" | "parked";
@@ -149,32 +148,6 @@ export type DecisionCardProps = {
  * Try it: the change's own test server, opened in a new tab at its origin. One that failed its health check is not kept
  * running for the requester, so it says so and offers no address (the requester decides from the checks).
  */
-function TryIt({ preview }: { preview: { url: string; healthy: boolean; account?: string } }) {
-  const t = useT();
-  const origin = new URL(preview.url).origin + "/";
-  return (
-    <div data-slot="g2-try">
-      <Row label={t("g2.try")}>
-        <span className="grid gap-1">
-          <span className="inline-flex items-start gap-2">
-            <Icon icon={preview.healthy ? CheckIcon : WarningIcon} size={16} className={cn("mt-0.5 shrink-0", preview.healthy ? "text-healthy-ink" : "text-degraded-ink")} />
-            <span>{t(preview.healthy ? "g2.tryHealthy" : "g2.tryUnhealthy")}{preview.healthy && preview.account && <span data-slot="g2-account" className="block text-body-sm text-fg-3">{t("g2.signInAs", { account: preview.account })}</span>}</span>
-          </span>
-          {preview.healthy && (
-            <span className="flex flex-wrap items-center gap-3">
-              <span className="font-mono text-body-sm text-fg">{origin.replace(/\/$/, "")}</span>
-              <a href={origin} target="_blank" rel="noopener noreferrer" title={t("g2.tryOpens", { url: origin })}
-                className="inline-flex w-fit items-center gap-1.5 rounded-xs font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">
-                {t("g2.tryOpen")}<Icon icon={ExternalLinkIcon} size={14} />
-              </a>
-            </span>
-          )}
-        </span>
-      </Row>
-    </div>
-  );
-}
-
 /**
  * The Decision card (PRD §12.4 "Susunan kartu yang disederhanakan", decision 24): a plain eyebrow with the viewer's job,
  * one question as the title, the request under it; then what is judged in a tray (G1 the plan, G2 what changed with the
@@ -196,9 +169,13 @@ export function DecisionCard(p: DecisionCardProps) {
   const [way, setWay] = useState<Choice | "">(offered ? recommended : "");
   const [picked, setPicked] = useState<Choice | null>(null);
   const [closing, setClosing] = useState(false);
+  const evidence = variant === "g2" && !!(change || checks || cost || preview);
+  const [shown, setShown] = useState(false);
+  // Nobody approves what they could not see: Approve waits for the evidence, also when its part failed to load.
+  const unseen = evidence && !shown ? t("ui.run.g2.evidenceFirst") : null;
   const busy = pending != null;
   const readOnly = readOnlyProp && GATES.includes(variant);
-  const send = (choice: string, reason = text.trim()) => { if (!busy && !blocked && !choiceBlocked[choice]) onDecide({ choice, reason, followed: choice === recommended }); };
+  const send = (choice: string, reason = text.trim()) => { if (!busy && !blocked && !choiceBlocked[choice] && !(choice === "approve" && unseen)) onDecide({ choice, reason, followed: choice === recommended }); };
   // A pending merge goes on by adding the approved work; it is no new try for an agent.
   const choices = variant === "question" ? [] : CHOICES[variant].filter(([c]) => variant !== "parked" || (ways as readonly string[]).includes(c))
     .map(([c, l]) => (pendingMerge && c === "resume" ? [c, "choice.parked.addToApp"] as const : [c, l] as const));
@@ -260,58 +237,9 @@ export function DecisionCard(p: DecisionCardProps) {
       ))}
       {variant === "g1" && clashes.length > 0 && <ChunkBoundary><PlanClash clashes={clashes} /></ChunkBoundary>}
 
-      {variant === "g2" && (change || checks || cost || preview) && (
-        <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
-          {/* Try it first (PRD 1.10, mockup paralel.html frame 5): the change itself is the thing judged. */}
-          {preview && <TryIt preview={preview} />}
-          {whatToTry && (
-            <Row label={t("g2.whatToTry")}>
-              <span data-slot="g2-what-to-try" className="grid gap-0.5"><span>{whatToTry}</span><span className="text-caption text-fg-3">{t("g2.whatToTryBy")}</span></span>
-            </Row>
-          )}
-          {change && (
-            <Row label={t("g2.changed")}>
-              {change.before != null && change.after != null
-                ? <span className="flex flex-wrap items-center gap-2 font-mono text-body-sm"><span className="rounded-sm border border-line bg-card px-2 py-0.5">{change.before}</span><span role="img" aria-label={t("g2.becomes")}>→</span><span className="rounded-sm border border-line bg-card px-2 py-0.5">{change.after}</span></span>
-                : change.text}
-            </Row>
-          )}
-          {checks && checks.length > 0 && (
-            <Row label={t("g2.checks")}>
-              <span className="grid gap-2">
-                {/* Less text (PRD 0.57): a check icon and "12/12" beside the bar; the sentence for screen readers. */}
-                <MetaItem icon={CheckIcon} label={t("g2.passed", { n: passed, total: checks.length })} className="font-medium text-fg" iconClassName={passed === checks.length ? "text-healthy-ink" : undefined}>{`${passed}/${checks.length}`}</MetaItem>
-                <Progress label={t("g2.checks")} hideLabel value={passed} max={checks.length} valueText={t("g2.passed", { n: passed, total: checks.length })} failed={passed < checks.length} />
-                {said && said.length > 0 && <span data-slot="g2-said" className="text-body-sm text-fg-2">{said.map((s) => t(`g2.said.${s}`)).join(" · ")}</span>}
-                {details && <Disclosure summary={<span className="text-body-sm text-primary">{t("g2.details")}</span>}><div className="pt-2">{details}</div></Disclosure>}
-              </span>
-            </Row>
-          )}
-          {notChecked !== undefined && (
-            <Row label={t("g2.notChecked")}>
-              {notChecked?.length
-                ? <ul data-slot="g2-not-checked" className="m-0 grid list-none gap-1 p-0">{notChecked.map((n, i) => (
-                  <li key={i} className="flex items-start gap-2 text-body-sm text-fg-2"><span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-degraded-mark" />{n}</li>
-                ))}</ul>
-                : <span data-slot="g2-not-checked" className="text-body-sm text-fg-2">{t(notChecked ? "g2.notChecked.none" : "g2.notChecked.untold")}</span>}
-            </Row>
-          )}
-          {notes && notes.length > 0 && (
-            <Row label={t("g2.notes")}>
-              <ul className="m-0 grid list-none gap-1 p-0">
-                {notes.map((n, i) => (
-                  <li key={i} data-slot="g2-note" className="flex items-start gap-2 text-body-sm text-fg-2">
-                    <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-stopped-mark" />{n}
-                  </li>
-                ))}
-              </ul>
-            </Row>
-          )}
-          {cost && (
-            <Row label={t("g2.cost")}>{usd(cost.usd)}</Row>
-          )}
-        </dl>
-      )}
+      {/* G2's evidence loads on demand (bundle budget, design 23 Dec 2026); Approve waits until it shows. */}
+      {evidence && <ChunkBoundary><G2Facts preview={preview} whatToTry={whatToTry} change={change} checks={checks} passed={passed} said={said} details={details}
+        notChecked={notChecked} notes={notes} cost={cost} onShown={() => setShown(true)} /></ChunkBoundary>}
 
       {variant === "g3" && ready && <ChunkBoundary><ReadyBlock ready={ready} /></ChunkBoundary>}
       {variant === "g3" && release && <ChunkBoundary><ReleaseFacts release={release} /></ChunkBoundary>}
@@ -380,7 +308,7 @@ export function DecisionCard(p: DecisionCardProps) {
               <BlockedButton variant={c === "reject" ? "caution" : c === recommended ? "default" : "secondary"} aria-pressed={NEEDS_NOTE.includes(c) ? picked === c : undefined}
                 data-help={c === "approve" ? "decide-approve" : c === "reject" ? "decide-reject" : c === "change" || c === "rework" ? "decide-changes" : undefined}
                 aria-describedby={`${id}-then-${c}`} className="w-full" wrapClassName="w-full"
-                reason={blocked ?? choiceBlocked[c] ?? null} pending={busy ? pending === c : undefined}
+                reason={blocked ?? choiceBlocked[c] ?? (c === "approve" ? unseen : null)} pending={busy ? pending === c : undefined}
                 onClick={() => (NEEDS_NOTE.includes(c) ? setPicked(picked === c ? null : c) : send(c, ""))}>{t(l)}</BlockedButton>
               <p id={`${id}-then-${c}`} data-consequence="" className="m-0 text-center text-caption text-fg-3">{consequence(c)}</p>
             </div>

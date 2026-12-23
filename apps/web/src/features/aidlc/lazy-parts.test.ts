@@ -15,17 +15,17 @@ const staticFrom = (s: string) => [...s.matchAll(/^import\s+(?!type\b)[^;]*?from
 const lazy = (s: string, spec: string) => new RegExp(`dynamic\\(\\s*\\(\\)\\s*=>\\s*import\\(["']${spec.replace(/[.]/g, "\\.")}["']\\)[\\s\\S]*?ssr:\\s*false`).test(s);
 
 describe("lazy parts of the AI-DLC project and run pages", () => {
-  it("the Decision card loads only what some decisions show on demand, each inside a ChunkBoundary: G3's parts, the AI recommendation, the clash box, the note, the answer and the parked ways", () => {
+  it("the Decision card loads only what some decisions show on demand, each inside a ChunkBoundary: G3's parts, the AI recommendation, the clash box, the note, the answer, the parked ways and G2's evidence", () => {
     const s = src("components/decision-card.tsx");
-    for (const f of ["./g3-facts", "./recommendation-box", "./decision-fields"]) {
+    for (const f of ["./g3-facts", "./recommendation-box", "./decision-fields", "./g2-facts"]) {
       expect(staticFrom(s)).not.toContain(f);
       expect(lazy(s, f)).toBe(true);
     }
     // Each call on its own line has ssr: false and a loading shape (the shared regex can run past one call into the next).
     const calls = s.split("\n").filter((l) => /= dynamic\(/.test(l));
-    expect(calls).toHaveLength(6);
+    expect(calls).toHaveLength(7);
     for (const l of calls) expect(l).toMatch(/ssr: false, loading: \(\) => <LazyShape h=\{\d+\} \/>/);
-    for (const c of ["ReadyBlock", "ReleaseFacts", "RecommendationBox", "PlanClash", "WayPicker", "NoteField"]) expect(s).toMatch(new RegExp(`<ChunkBoundary><${c}\\b`));
+    for (const c of ["ReadyBlock", "ReleaseFacts", "RecommendationBox", "PlanClash", "WayPicker", "NoteField", "G2Facts"]) expect(s).toMatch(new RegExp(`<ChunkBoundary><${c}\\b`));
   });
   it("the project page imports Runs statically and the other tabs only through next/dynamic", () => {
     const s = src("project-screen.tsx");

@@ -2585,4 +2585,6 @@ export const en = {
   "admin.roles.rule.people.text": "The person who asked decides their own request, unless their approval is turned off. A Product Owner or an Admin can decide any request.",
   "admin.roles.rule.owner.title": "Every project needs a Product Owner.",
   "admin.roles.rule.owner.text": "The last one can't be removed or made a Member.",
+  // ui.run.*: the request page and See the work, matched to the approved mockups (U1-U18, 23 Dec 2026).
+  "ui.run.g2.evidenceFirst": "Approve once the evidence above has loaded: nobody approves what they could not see.",
 } as const;

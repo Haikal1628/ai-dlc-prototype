@@ -3284,4 +3284,6 @@ export const id: Record<keyof typeof en, string> = {
   "admin.roles.rule.people.text": "Orang yang mengajukan memutuskan request-nya sendiri, kecuali izin persetujuannya dimatikan. Product Owner atau Admin bisa memutuskan request apa pun.",
   "admin.roles.rule.owner.title": "Setiap project butuh Product Owner.",
   "admin.roles.rule.owner.text": "Yang terakhir tidak bisa dihapus atau dijadikan Anggota.",
+  // ui.run.*: the request page and See the work, matched to the approved mockups (U1-U18, 23 Dec 2026).
+  "ui.run.g2.evidenceFirst": "Setujui setelah bukti di atas tampil: tidak ada yang menyetujui hal yang belum bisa dilihatnya.",
 };
