@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { UsersIcon } from "../ui/icons";
 import { Panel } from "./panel";
+import { toStatusTone } from "../lib/status";
 import { Avatar } from "./avatar";
 import { TickMeter } from "./meter";
 import { StatTile, StatTiles } from "./stat-tile";
@@ -20,6 +21,22 @@ import { TooltipProvider } from "../ui/tooltip";
 
 /** Server markup of the v3 signature components (spec §5.4, §5.5): structure and copy, not pixels. */
 const html = (el: ReturnType<typeof h>) => renderToStaticMarkup(el);
+
+describe("Panel for the AI-DLC screens (PRD 1.16)", () => {
+  const tabs = h(Segmented, { look: "tabs", label: "View", value: "a", onChange: () => {}, options: [{ value: "a", label: "Waiting", count: 2 }, { value: "b", label: "Decided" }] });
+  it("tabs are the head: the title stays for screen readers only", () => {
+    const out = html(h(Panel, { title: "Decisions", tabs, size: "roomy", children: "x" }));
+    expect(out).toMatch(/<h2 class="sr-only">Decisions<\/h2>/);
+    expect(out).toContain('role="radiogroup"');
+    expect(out).toContain('data-card="roomy"');
+    expect(out).toContain("pb-5");
+  });
+  it("the legend is written out at the foot, without the info button", () => {
+    const out = html(h(Panel, { title: "Runs", legendAt: "foot", legend: [{ health: toStatusTone("healthy"), label: "In the app" }], children: "x" }));
+    expect(out).toMatch(/data-slot="legend-foot"[\s\S]*In the app/);
+    expect(out).not.toContain("aria-haspopup");
+  });
+});
 
 describe("Panel (decision 33: one white card on the canvas)", () => {
   it("one card holds the header (title-3 600, fg-2 icon, count, caption) and the content: radius 20, no border, the thin card shadow, no tray", () => {

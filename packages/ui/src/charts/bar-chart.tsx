@@ -90,7 +90,7 @@ export function BarChart({ label, categories, series, stacked, format, height = 
   const totals = rows.map((r) => s.reduce((a, x) => (stacked ? a + (val(r, x.key) ?? 0) : Math.max(a, val(r, x.key) ?? 0)), 0));
   if (categories.length === 0) return <EmptyState icon={ColumnChartIcon} title="No data in this time range" description="Data appears here when there's activity. Try a longer time range." />;
   const keys = s.map((x) => x.key);
-  const ticks = niceTicks(Math.max(0, ...totals));
+  const ticks = niceTicks(Math.max(0, ...totals), 4, totals.every(Number.isInteger));
   const top = ticks[ticks.length - 1]!;
   const yWidth = yTickWidth(ticks.map(tickLabel), TICK_GAP);
   // Direct label: the tallest bar (stack total, or the largest single bar when grouped).
