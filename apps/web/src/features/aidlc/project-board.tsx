@@ -64,7 +64,7 @@ function BoardLane({ projectId, column }: { projectId: string; column: BoardColu
                 <Link href={runHref(r.id)}>
                   <span className="line-clamp-3 text-body-sm font-medium text-fg">{r.title}</span>
                   {/* Less text (PRD 0.57): who it waits on and a clock; the column names the step, the sentence is read aloud. */}
-                  <RequestWhere sentence={whereWords(t, r)} names={r.waitingFor?.names ?? []} updatedAt={Date.parse(r.updatedAt)} now={now} />
+                  <RequestWhere sentence={whereWords(t, r)} you={r.waitingFor?.you ?? false} names={r.waitingFor?.names ?? []} updatedAt={Date.parse(r.updatedAt)} now={now} />
                 </Link>
               </InteractiveCard>
             </li>

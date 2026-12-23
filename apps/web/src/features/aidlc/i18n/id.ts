@@ -3293,4 +3293,13 @@ export const id: Record<keyof typeof en, string> = {
   "ui.run.g2.evidenceFirst": "Setujui setelah bukti di atas tampil: tidak ada yang menyetujui hal yang belum bisa dilihatnya.",
   // The shared /aidlc layout and its states (U5, U14; PRD l.759): list, project, Help and admin screens.
   "ui.list.dec.lead": "Semua yang menunggu Anda, yang paling mendesak dulu. Tidak ada yang bergerak sampai seseorang memutuskan.",
+  "ui.list.unreachable": "Tidak bisa menghubungi server",
+  "ui.list.unreachableText": "Pekerjaan Anda aman. Tidak ada yang Anda lakukan yang hilang.",
+  "ui.list.clearFilters": "Hapus filter",
+  "ui.list.noMatchText": "Periksa ejaannya, atau hapus filter untuk melihat lebih banyak.",
+  "ui.list.reqs.lead": "Semua request yang bisa Anda lihat, di semua project Anda.",
+  "ui.list.reqs.noMatch": "Tidak ada request yang cocok dengan pencarian Anda",
+  "ui.list.dec.noMatch": "Tidak ada keputusan yang cocok dengan pencarian Anda",
+  "ui.list.you": "Anda",
+  "ui.list.youAnd": "Anda dan {n} lainnya",
 };

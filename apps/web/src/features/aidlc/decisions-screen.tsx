@@ -5,33 +5,34 @@ import { useMemo } from "react";
 import { plainLine } from "@starterkit/shared/aidlc/plain";
 import type { RunState } from "@starterkit/shared/aidlc/run";
 import type { AidlcDecisionPage, AidlcDecisionRowDto } from "@starterkit/shared/contracts/aidlc";
-import { AvatarStack, type Column, ColumnsMenu, DataTable, FilterChecks, FilterLayout, FilterSurface, Panel, RelativeTime, Segmented, Toolbar, Truncate } from "@starterkit/ui/ds";
+import { type Column, ColumnsMenu, DataTable, FilterChecks, FilterLayout, FilterSurface, Panel, RelativeTime, Segmented, Toolbar, Truncate } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { ArrowRightIcon, FolderIcon, SuccessIcon, TimeIcon, WarningIcon } from "@starterkit/ui/ui/icons";
 import { SavedViewsMenu } from "@/components/saved-views-menu";
 import { PageHeader } from "@/components/shell/page-header";
-import { errorText } from "@/lib/client/api";
 import { useTableQuery } from "@/lib/client/use-table-query";
 import { AIDLC_DECISIONS, type AidlcDecisionFilters } from "@/lib/shared/queries";
 import { withCounts } from "@/lib/shared/table-state";
 import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
 import { plainLineWords } from "./plain-words";
-import { aboutWords, actionWords, choiceWords, dueWords, kindWords, type DecisionKind } from "./lists-model";
+import { aboutWords, actionWords, choiceWords, dueWords, kindWords, listError, type DecisionKind } from "./lists-model";
+import { ClearFilters } from "./components/clear-filters";
+import { Deciders } from "./components/deciders";
 import { MetaItem } from "./components/meta";
 import { useBar } from "./top-bar";
 import { decisionHref } from "./top-bar-model";
 import { withFrom } from "@/lib/shared/back-list";
 import { StaleNotice } from "./components/stale-notice";
 
-type Tab = "waitingForMe" | "decidedByMe" | "waitingForOthers";
+export type Tab = "waitingForMe" | "decidedByMe" | "waitingForOthers";
 const TABS: readonly Tab[] = ["waitingForMe", "decidedByMe", "waitingForOthers"];
 const KINDS: readonly DecisionKind[] = ["g1", "g2", "g3", "answer", "parked"];
 const DEFAULTS = { q: "", kind: "" };
 
 /** The Decisions table's columns (mockup menu-lima): kind, request and project, what it is about, deadline or decision, who, Open. */
-function decisionColumns(t: T, tab: Tab): Column<AidlcDecisionRowDto>[] {
+export function decisionColumns(t: T, tab: Tab): Column<AidlcDecisionRowDto>[] {
   const decided = tab === "decidedByMe";
   return [
     // Less text (PRD 0.57) and no badges: the kind is a small dot and its word.
@@ -59,10 +60,10 @@ function decisionColumns(t: T, tab: Tab): Column<AidlcDecisionRowDto>[] {
         return <span suppressHydrationWarning className="whitespace-nowrap"><MetaItem icon={due.late ? WarningIcon : TimeIcon} label={due.text} className={due.late ? "font-medium text-fg" : undefined} iconClassName={due.late ? "text-degraded-ink" : undefined}>{due.short}</MetaItem></span>;
       } },
     ...(decided ? [] : [{ key: "who", header: t("dec.col.who"), mobile: "hidden" as const, className: "w-32", cell: (r: AidlcDecisionRowDto) => (
-      // Less text (PRD 0.57): who else may decide as avatars; the names are their label.
-      r.pool.length
-        ? <span title={tab === "waitingForMe" ? t("dec.alsoPool", { names: r.pool.join(", ") }) : r.pool.join(", ")}><AvatarStack names={r.pool} seeds={r.pool} size={24} max={3} /></span>
-        : <span className="text-body-sm text-fg-3">{t(tab === "waitingForMe" ? "dec.onlyYou" : "dec.nobody")}</span>
+      // Waiting for me: You first, the others only as who else can (Alvien, 23 Dec 2026); for others, who can, as avatars.
+      tab === "waitingForMe" || r.pool.length
+        ? <Deciders you={tab === "waitingForMe"} others={r.pool} />
+        : <span className="text-body-sm text-fg-3">{t("dec.nobody")}</span>
     ) }]),
     // Only the person who may answer sees Answer; on the other tabs a question row opens like the rest.
     { key: "open", header: t("dec.col.open"), mobile: "hidden", hideable: false, align: "right", className: "w-28", cell: (r) => (
@@ -94,8 +95,6 @@ export function AidlcDecisionsScreen() {
     // U5 (PRD l.759): the page head with its line, 24 px between stacked cards.
     <div className="grid gap-6">
       <PageHeader title={t("dec.title")} description={t("ui.list.dec.lead")} />
-      <Segmented label={t("dec.tabs")} value={tab} onChange={(v) => q.set({ tab: v, kind: "" })}
-        options={TABS.map((v) => ({ value: v, label: t(`dec.tab.${v}`), count: counts?.[v] }))} />
       <FilterSurface>
         {q.staleError && <StaleNotice q={q.query} />}
         <FilterLayout<typeof DEFAULTS> search={{ key: "q", label: t("dec.search"), placeholder: t("dec.searchPlaceholder") }} busy={q.paging.busy}
@@ -104,14 +103,16 @@ export function AidlcDecisionsScreen() {
             <FilterChecks label={t("dec.kindFilter")} value={draft.kind} options={withCounts(kindOptions, counts ? { g1: counts.g1, g2: counts.g2, g3: counts.g3, answer: counts.answer, parked: counts.parked } : undefined)} onChange={(kind) => patch({ kind })} />
           )}>
           {({ summary }) => (
-            <Panel flush icon={SuccessIcon} title={t(`dec.tab.${tab}`)} count={panelCount(q.total, q.totalCapped)}
+            <Panel flush size="roomy" title={t(`dec.tab.${tab}`)} count={panelCount(q.total, q.totalCapped)}
+              tabs={<Segmented look="tabs" label={t("dec.tabs")} value={tab} onChange={(v) => q.set({ tab: v, kind: "" })}
+                options={TABS.map((v) => ({ value: v, label: t(`dec.tab.${v}`), count: counts?.[v] }))} />}
               toolbar={<Toolbar end={<><SavedViewsMenu /><ColumnsMenu columns={columns} hidden={q.hidden} onChange={q.setHidden} /></>}>{null}</Toolbar>}>
               {summary}
               <DataTable label={t(`dec.tab.${tab}`)} columns={columns} hidden={q.hidden} rows={q.rows} rowKey={(r) => `${r.runId}-${r.kind}-${r.decidedAt ?? ""}`} loading={q.loading}
                 sort={q.sort} onSortChange={q.onSortChange} paging={q.paging}
-                error={q.loadError ? { title: t("dec.failed"), cause: errorText(q.loadError), onRetry: () => void q.query.refetch() } : null}
+                error={q.loadError ? listError(t, q.loadError, t("dec.failed"), () => void q.query.refetch()) : null}
                 empty={filtered
-                  ? { icon: SuccessIcon, title: t("dec.noMatch"), description: t("dec.noMatchText") }
+                  ? { icon: SuccessIcon, title: t("ui.list.dec.noMatch"), description: t("ui.list.noMatchText"), action: <ClearFilters onClear={() => q.set(DEFAULTS)} /> }
                   : { icon: SuccessIcon, title: t(`dec.empty.${tab}`), description: t(`dec.emptyText.${tab}`) }} />
             </Panel>
           )}
