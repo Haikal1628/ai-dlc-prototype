@@ -219,7 +219,7 @@ export default function FilesTab({ space, id, run, ended, light, name }: {
       meta: i.pack.mark && t("files.pack.passed", { n: i.pack.passed, of: i.pack.of }),
       body: i.pack.checks.length === 0 ? empty("pack", "files.notYet.pack")
         : <ul className="m-0 grid list-none gap-2 p-0">{i.pack.checks.map(([k, ok]) => (
-          <li key={k} className="flex items-center justify-between gap-4 text-body-sm text-fg">{t(CHECK_LABEL[k])}<Mark tone={ok ? "ok" : "bad"}>{t(ok ? "files.passed" : "files.failed")}</Mark></li>
+          <li key={k} className="flex items-center justify-between gap-4 text-body-sm text-fg">{t(CHECK_LABEL[k])}<Mark tone={ok === null ? "plain" : ok ? "ok" : "bad"}>{t(ok === null ? "files.notRun" : ok ? "files.passed" : "files.failed")}</Mark></li>
         ))}</ul>,
     },
   };

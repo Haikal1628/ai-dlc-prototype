@@ -110,6 +110,12 @@ export function validEvidence(x: unknown): Evidence | null {
  * "checks missing" instead of guessing. Safety: the kill switch is off and the Security Engineer sent nothing back (only
  * Low notes, or not called).
  */
+/** The five G2 checks in the card's order (PRD §12.13). */
+export const G2_CHECK_KEYS: readonly (keyof G2Checks)[] = ["ci", "qaAllMet", "safety", "lockedUnchanged", "configUnchanged"];
+/** All five checks, in order: one that did not run is null (not run), so it is never counted as passed. */
+export function checkList(c: Partial<G2Checks>): [keyof G2Checks, boolean | null][] {
+  return G2_CHECK_KEYS.map((k) => [k, typeof c[k] === "boolean" ? c[k] : null]);
+}
 export function g2Checks(e: Evidence): Partial<G2Checks> {
   return {
     ...(e.ci ? { ci: e.ci.green } : {}),

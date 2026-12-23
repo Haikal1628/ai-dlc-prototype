@@ -1790,6 +1790,7 @@ export const en = {
   "files.locked": "Locked",
   "files.passed": "Passed",
   "files.failed": "Failed",
+  "files.notRun": "Not run",
   "files.met": "Checked",
   "files.notMet": "Not met",
   "files.tests.count": "{n} tests",

@@ -73,6 +73,11 @@ describe("Files tab model (PRD 0.95, Q18)", () => {
     expect(f.items.pack).toMatchObject({ mark: "checks", passed: 5, of: 5 });
     expect(f.items.pack.checks.map(([k]) => k)).toEqual(["ci", "qaAllMet", "safety", "lockedUnchanged", "configUnchanged"]);
   });
+  it("a check that did not run stays one of the five, marked not run, never counted as passed", () => {
+    const f = f0(story().map((e) => (e.evidence ? { ...e, evidence: { ...e.evidence, ci: null } } : e)));
+    expect(f.items.pack).toMatchObject({ mark: "checks", passed: 4, of: 5 });
+    expect(f.items.pack.checks[0]).toEqual(["ci", null]);
+  });
   it("before any proof: nothing to mark, nothing to read (each item shows its empty state)", () => {
     const f = f0(story().slice(0, 3));
     expect([f.items.checks.mark, f.items.changed.changes, f.items.review.mark, f.items.pack.mark, f.items.tests.files]).toEqual([null, [], null, null, []]);

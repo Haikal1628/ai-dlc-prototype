@@ -2489,6 +2489,7 @@ export const id: Record<keyof typeof en, string> = {
   "files.locked": "Terkunci",
   "files.passed": "Lulus",
   "files.failed": "Gagal",
+  "files.notRun": "Tidak dijalankan",
   "files.met": "Sudah dicek",
   "files.notMet": "Belum terpenuhi",
   "files.tests.count": "{n} tes",

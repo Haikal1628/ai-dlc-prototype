@@ -1,3 +1,4 @@
+import { G2_CHECK_KEYS as CHECK_KEYS } from "./evidence";
 import { planCheckFor } from "./plan-check";
 import { POLICY, type Policy, type RunState } from "./run";
 
@@ -17,7 +18,6 @@ export type RecommendWhy =
   | "checkFailed" | "checksMissing" | "noChange" | "highRisk" | "noReplanLeft" | "personCall";
 export type Recommendation = { choice: "approve" | "resume" | "replan" | "change"; because: RecommendWhy } | { choice: null; because: RecommendWhy };
 
-const CHECK_KEYS: readonly (keyof G2Checks)[] = ["ci", "qaAllMet", "safety", "lockedUnchanged", "configUnchanged"];
 const RESUME: readonly string[] = ["inconclusive", "changed", "g1Timeout", "g2Timeout", "questionTimeout"];
 const REPLAN: readonly string[] = ["qaLimit", "reworkRequestLimit", "mergeConflict"];
 

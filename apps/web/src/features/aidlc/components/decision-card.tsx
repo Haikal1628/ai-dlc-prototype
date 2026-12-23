@@ -63,8 +63,8 @@ export type DecisionRelease = {
   title: string; users: string; approval: { name: string | null; ago: string; reason: string | null } | null; before?: { run: number; sha: string | null } | null;
 };
 
-/** A G2 check as the card counts it ("N of N checks passed"). */
-export type DecisionCheck = { label: string; ok: boolean };
+/** A G2 check as the card counts it ("N of 5 checks passed"); `ok` null: it did not run, never counted as passed. */
+export type DecisionCheck = { label: string; ok: boolean | null };
 
 export type DecisionCardProps = {
   variant: DecisionVariant;
@@ -213,10 +213,10 @@ export function DecisionCard(p: DecisionCardProps) {
     const left = Math.max(0, sendBacks.max - sendBacks.used);
     return left > 0 ? `${t("then.g2.rework")} ${t("then.sendBacksLeft", { left, max: sendBacks.max })}` : t("then.g2.reworkNone");
   };
-  const passed = checks?.filter((c) => c.ok).length ?? 0;
+  const passed = checks?.filter((c) => c.ok === true).length ?? 0;
   const reasons = recommendation?.choice == null ? []
     : recommendation.because === "planChecked" ? planCheck?.reasons ?? []
-    : variant === "g2" ? (checks ?? []).filter((c) => c.ok).slice(0, 3).map((c) => t("rec.passed", { check: c.label }))
+    : variant === "g2" ? (checks ?? []).filter((c) => c.ok === true).slice(0, 3).map((c) => t("rec.passed", { check: c.label }))
       : [t(`rec.why.${recommendation.because as "replanFresh"}`)];
   const still = recommendation?.choice == null ? [] : recommendation.because === "planChecked" ? [...(planCheck?.check ?? []), t("rec.still.g1")] : [t(variant === "g2" ? "rec.still.g2" : "rec.still.parked")];
 

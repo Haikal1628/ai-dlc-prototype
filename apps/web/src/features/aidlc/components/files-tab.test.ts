@@ -25,6 +25,15 @@ describe("Files tab (Q18)", () => {
     expect(out).toContain('id="files-open" class="m-0 text-title-3 text-fg">What changed');
     expect(out).toContain("What Rina asked for");
   });
+  it("the evidence pack lists all five checks; one that did not run says Not run, never Passed or Failed", () => {
+    events = [ev(1, { actor: "Orchestrator", kind: "step", title: "Verified PR: waiting for G2", evidence: { ci: { green: true, round: 1 }, qa: null, lockedUnchanged: true, configUnchanged: true,
+      safety: { killSwitchOff: true, security: "passed" }, files: [{ path: "ui/labels.ts", added: 1, removed: 1 }], risk: "Low" } })];
+    pick = "file=pack";
+    const out = tab("light");
+    pick = "";
+    expect(out).toContain("4 of 5 passed");
+    expect(out).toMatch(/Request criteria<span[^>]*><span[^>]*><\/span>Not run</);
+  });
   it("nothing logged is never a count: not recorded once the run is over, not yet while it works, not loaded when a page is missing", () => {
     // As request #9: a recorded run with its edits, no tests, no evidence, a review without its document.
     events = [ev(1, { actor: "Builder", kind: "edit", title: "Edited src/a.ts", file: "src/a.ts" }), ev(2, { actor: "Builder", kind: "edit", title: "Edited src/b.ts", file: "src/b.ts" }),
