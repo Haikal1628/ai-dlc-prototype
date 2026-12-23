@@ -3,7 +3,7 @@ import dynamic from "next/dynamic";
 import { useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { AvatarStack, ChunkBoundary, EmptyState, Notice, Panel, RouteTabs, StatusChip } from "@starterkit/ui/ds";
+import { AvatarStack, ChunkBoundary, EmptyState, Panel, RouteTabs, StatusChip } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -28,6 +28,7 @@ const ProjectParts = dynamic(() => import("./project-parts").then((m) => m.Proje
 const ProjectSettings = dynamic(() => import("./project-settings-tab").then((m) => m.ProjectSettings), { ssr: false, loading: () => <LazyShape h={420} /> });
 import { useAidlcHome, useAidlcMemberFaces, useAidlcProject, useAidlcProjectPlace } from "./use-aidlc";
 import { SetupNotice } from "./setup-notice";
+import { NoOwnerNotice } from "./components/no-owner-notice";
 
 const PROJECTS = "/aidlc/projects";
 
@@ -124,7 +125,7 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
         </>} />
       <SetupNotice space={space} name={p.name} setup={p.setup} manage={manage} onChanged={refetchProject} />
       {p.notLive && (
-        <Notice tone="warn">{t("projectPage.notLive.owner", { owners: p.notLive.owners })}</Notice>
+        <NoOwnerNotice href={can.includes("member.manage") ? `${pathname}?tab=members` : null} />
       )}
       {tabs.length > 1 && (
         <RouteTabs aria-label={t("projectPage.tabs")}>
