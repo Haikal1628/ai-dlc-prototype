@@ -248,4 +248,15 @@ describe("live activity in the Terminal (design ruling, 23 Dec 2026)", () => {
     expect(out).not.toContain('data-slot="live-row"');
     expect(out).toContain("bun test");
   });
+  it("a live read that failed says so with Retry, in the Terminal, and the run log's commands stay under it", () => {
+    seq = 0;
+    const events = [ev({ actor: "Builder", kind: "command", command: "bun test", exit: 0, text: "3 pass" })];
+    const { en, id } = both(h(WorkBody, { actor: "Builder", events, steps, limits, live: true, now: T, summary: false, onSummary: () => {}, rail, activity: [], onActivityRetry: () => {} }));
+    expect(en).toMatch(/role="alert"[^>]*>[^<]*live activity/i);
+    expect(en).toMatch(/<button[^>]*>[\s\S]*?Try again<\/button>/);
+    expect(en).toContain("bun test");
+    expect(id).not.toContain("live activity");
+    const fine = html(h(WorkBody, { actor: "Builder", events, steps, limits, live: true, now: T, summary: false, onSummary: () => {}, rail, activity: [] }));
+    expect(fine).not.toContain('role="alert"');
+  });
 });

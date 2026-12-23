@@ -5,6 +5,7 @@
  * the folder checks are local. Git never asks for anything (GIT_TERMINAL_PROMPT=0, GCM_INTERACTIVE=never), reads only
  * over https, and runs with hooks and the file-system monitor off, since a source folder's own config is not trusted.
  */
+import { BRAND } from "@starterkit/shared/brand";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import type { Location } from "@starterkit/shared/aidlc/new-project";
@@ -57,12 +58,12 @@ async function folder(input: string, root: string, appRoot: string): Promise<Che
   }
   if (!statSync(real).isDirectory()) return bad("That path is a file. Enter the repository's folder.");
   const app = repoPathProblem(real, appRoot);
-  if (app) return bad("That folder is New Order's own repository. Use another folder.");
-  if (inside(real, realpathSync(root))) return bad("That folder is already in New Order's projects folder. Enter the repository the code comes from.");
+  if (app) return bad(`That folder is ${BRAND.name}'s own repository. Use another folder.`);
+  if (inside(real, realpathSync(root))) return bad(`That folder is already in ${BRAND.name}'s projects folder. Enter the repository the code comes from.`);
   const top = await git(real, ["rev-parse", "--show-toplevel"]);
   if (!top.ok) return bad("That folder is not a git repository. Run git init there first, or choose Start empty.");
   if (slash(realpathSync(top.out)).toLowerCase() !== slash(real).toLowerCase()) return bad("That folder is inside a git repository. Enter the repository's top folder.");
-  if (!(await git(real, ["rev-parse", "--verify", "--quiet", "refs/heads/main"])).ok) return bad("That repository has no main branch. New Order works on main.");
+  if (!(await git(real, ["rev-parse", "--verify", "--quiet", "refs/heads/main"])).ok) return bad(`That repository has no main branch. ${BRAND.name} works on main.`);
   return { ok: true, source: { kind: "folder", path: slash(real) } };
 }
 
@@ -72,7 +73,7 @@ async function github(loc: Extract<Location, { kind: "github" }>, ls: LsRemote):
   if (!read.ok) return bad(`This computer can't read that GitHub repository. Check the address. A private repository works only from ${SIGN_IN_OWNER}.`);
   const refs = read.out.split("\n").map((l) => l.split("\t")[1]?.trim()).filter(Boolean);
   if (!refs.length) return { ok: true, source: { kind: "github", url: loc.url, owner: loc.owner, repo: loc.repo, empty: true } };
-  if (!refs.includes("refs/heads/main")) return bad("That repository has no main branch. New Order works on main.");
+  if (!refs.includes("refs/heads/main")) return bad(`That repository has no main branch. ${BRAND.name} works on main.`);
   return { ok: true, source: { kind: "github", url: loc.url, owner: loc.owner, repo: loc.repo, empty: false } };
 }
 

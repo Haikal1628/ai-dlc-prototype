@@ -6,12 +6,13 @@
  * pushed: the starter commit reaches the source with the first approved change (G2). No submodule is fetched and no hook
  * runs (`SAFE_GIT`). Removing touches only a folder that carries this project's mark, found again inside the root.
  */
+import { BRAND } from "@starterkit/shared/brand";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { starterConfig } from "@starterkit/shared/aidlc/new-project";
 import { gitEnv, SAFE_GIT, SIGN_IN_OWNER, type Source } from "./new-project-check";
 
-export const STARTER_MESSAGE = "chore: New Order starter settings";
+export const STARTER_MESSAGE = `chore: ${BRAND.name} starter settings`;
 const MARK = path.join(".git", "aidlc-setup");
 const IDENTITY = ["-c", "user.name=aidlc-orchestrator", "-c", "user.email=orchestrator@aidlc.local"];
 const SETTINGS = ".aidlc/project.json";
@@ -73,7 +74,7 @@ async function starter(dir: string): Promise<string | null> {
 
 export async function setupRepo(source: Source, w: Where): Promise<SetupOut> {
   const final = path.join(w.root, w.slug), temp = path.join(w.root, `.${w.slug}.setup-${w.projectId}`);
-  if (existsSync(final) && !marked(final, w.projectId)) return { ok: false, error: `A folder named ${w.slug} is already in the projects folder, and New Order didn't make it. Remove this project and choose another name.` };
+  if (existsSync(final) && !marked(final, w.projectId)) return { ok: false, error: `A folder named ${w.slug} is already in the projects folder, and ${BRAND.name} didn't make it. Remove this project and choose another name.` };
   if (!existsSync(final)) {
     rmSync(temp, { recursive: true, force: true });
     const problem = await copy(source, temp);

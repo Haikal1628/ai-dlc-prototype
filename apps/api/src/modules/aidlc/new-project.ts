@@ -7,6 +7,7 @@
  * request starts (`submitRun`). A failed setup says why; Retry queues the job again under the same key (never two at
  * once); Remove deletes the space, the project, its members and only the folder the job made.
  */
+import { BRAND } from "@starterkit/shared/brand";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
@@ -86,7 +87,7 @@ export async function setupProjectJob(on: typeof db, data: unknown): Promise<voi
   if (!error) {
     const out = await setupRepo(source!, { root: root!, slug: x.repoPath, projectId });
     if (!out.ok) error = out.error;
-    else if (source!.kind === "folder" && !(await allowPushToMain(source!.path))) error = "Couldn't let the source folder take pushes to its main. Check that New Order may write to it.";
+    else if (source!.kind === "folder" && !(await allowPushToMain(source!.path))) error = `Couldn't let the source folder take pushes to its main. Check that ${BRAND.name} may write to it.`;
   }
   await withSpace(at, async (tx) => {
     const [now] = await tx.select().from(p).where(eq(p.id, projectId)).for("update");

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LOCATION_LABEL, projectSlug, readLocation, starterConfig } from "./new-project";
 
-// PRD 0.74 "Project baru": one field takes a folder on this computer or a GitHub address; New Order tells which.
+// PRD 0.74 "Project baru": one field takes a folder on this computer or a GitHub address; the app tells which.
 describe("readLocation", () => {
   it("a GitHub address: https://github.com/<owner>/<repo>, with or without .git or a trailing slash", () => {
     for (const s of ["https://github.com/new-order-aidlc/leave-requests", "https://github.com/new-order-aidlc/leave-requests.git", " https://github.com/new-order-aidlc/leave-requests/ "]) {

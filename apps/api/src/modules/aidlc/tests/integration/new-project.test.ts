@@ -2,6 +2,7 @@
 // location first (400 under the field, 409 for a taken name, nothing made), then makes the space, the creator its Product
 // Owner and the project, live, with a setup job that makes its folder. Until that job is done no request starts; a failed
 // setup can be tried again or removed, and Remove deletes only what New order made.
+import { BRAND } from "@starterkit/shared/brand";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -107,10 +108,10 @@ describe("Create", () => {
 
     await job(out.spaceId, out.project.id);
     expect(await projectIn(out.spaceId)).toMatchObject({ setup: "ready", setupError: null });
-    expect(git(path.join(reposRoot()!, slugOf(name)), "log", "--format=%s", "main")).toBe("chore: New Order starter settings");
+    expect(git(path.join(reposRoot()!, slugOf(name)), "log", "--format=%s", "main")).toBe(`chore: ${BRAND.name} starter settings`);
     // A second run of the job (a retry after a crash) changes nothing.
     await job(out.spaceId, out.project.id);
-    expect(git(path.join(reposRoot()!, slugOf(name)), "log", "--format=%s", "main")).toBe("chore: New Order starter settings");
+    expect(git(path.join(reposRoot()!, slugOf(name)), "log", "--format=%s", "main")).toBe(`chore: ${BRAND.name} starter settings`);
   });
 
   it("a folder on this computer: copied, and last the source takes pushes to its main, in the activity log", async () => {
@@ -149,9 +150,9 @@ describe("a failed setup: Retry and Remove", () => {
     expect((await db.select().from(activity).where(eq(activity.action, "aidlc.setup_retry"))).length).toBe(1);
   });
 
-  it("Remove: only while failed; it deletes the space, the project, its members and only the folder New Order made", async () => {
+  it(`Remove: only while failed; it deletes the space, the project, its members and only the folder ${BRAND.name} made`, async () => {
     const x = await failed();
-    // A folder at the project's place that New Order didn't make stays.
+    // A folder at the project's place that the app didn't make stays.
     const slug = slugOf(x.name);
     mkdirSync(path.join(reposRoot()!, slug));
     writeFileSync(path.join(reposRoot()!, slug, "keep.txt"), "not ours");
