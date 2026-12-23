@@ -48,3 +48,15 @@ describe("Projects: its states (U14)", () => {
     expect(out).toContain('data-slot="error-state"');
   });
 });
+
+// /aidlc/projects sits at the 300 KiB first-load budget (design, 23 Dec 2026): the New project dialog opens on a press,
+// so it loads then (next/dynamic, ssr: false, in a ChunkBoundary), never with the page.
+describe("Projects: what loads with the page", () => {
+  it("the New project dialog is not imported with the screen", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("./projects-screen.tsx", import.meta.url), "utf8");
+    expect(src).not.toMatch(/^import [^;]*from "\.\/new-project-dialog";/m);
+    expect(src).toMatch(/dynamic\(\(\) => import\("\.\/new-project-dialog"\)[^;]*ssr: false/);
+    expect(src).toMatch(/<ChunkBoundary>\s*<NewProjectDialog/);
+  });
+});

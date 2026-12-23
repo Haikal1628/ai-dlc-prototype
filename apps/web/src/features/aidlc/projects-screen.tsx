@@ -1,10 +1,11 @@
 "use client";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Count } from "./components/count";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import type { AidlcHomeDto } from "@starterkit/shared/contracts/aidlc";
-import { AvatarStack, BlockedButton, EmptyState, ErrorState, Panel, Segmented } from "@starterkit/ui/ds";
+import { AvatarStack, BlockedButton, ChunkBoundary, EmptyState, ErrorState, Panel, Segmented } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -20,10 +21,12 @@ import { gapWords, lastFinishedWords } from "./plain-words";
 import { projectCounts, projectList, type ProjectFilter, yourRoles } from "./project-page";
 import { AIDLC_PROJECTS_SHAPE } from "./shapes";
 import { useAidlcHome } from "./use-aidlc";
-import { NewProjectDialog } from "./new-project-dialog";
 import { StaleNotice } from "./components/stale-notice";
 import { ClearFilters } from "./components/clear-filters";
 import { listError } from "./lists-model";
+
+// Opens on a press, so it loads then, never with the page (the route sits at the first-load budget, design 23 Dec 2026).
+const NewProjectDialog = dynamic(() => import("./new-project-dialog").then((m) => m.NewProjectDialog), { ssr: false });
 
 type Row = AidlcHomeDto["projects"][number];
 const FILTERS: readonly ProjectFilter[] = ["all", "working", "idle"];
@@ -45,7 +48,7 @@ export function AidlcProjectsScreen() {
   const header = <PageHeader title={t("projects.title")} description={t("ui.list.projects.lead")} actions={q.data && (may
     ? <Button variant="create-solid" onClick={() => setCreating(true)}><Icon icon={AddIcon} />{t("projects.new")}</Button>
     : <BlockedButton variant="create-solid" reason={t("projects.newBlocked")}><Icon icon={AddIcon} />{t("projects.new")}</BlockedButton>)} />;
-  const dialog = creating && <NewProjectDialog root={q.data?.projectsRoot ?? null} githubPush={q.data?.githubPush ?? false} onClose={() => setCreating(false)} />;
+  const dialog = creating && <ChunkBoundary><NewProjectDialog root={q.data?.projectsRoot ?? null} githubPush={q.data?.githubPush ?? false} onClose={() => setCreating(false)} /></ChunkBoundary>;
   if (q.error && !q.data) {
     return (
       <div className="grid gap-6">
