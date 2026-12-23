@@ -533,6 +533,7 @@ export const id: Record<keyof typeof en, string> = {
   "action.aidlc.import": "Run AI-DLC yang terekam diimpor",
   "action.aidlc.away_set": "Anggota AI-DLC ditandai sedang pergi",
   "action.aidlc.away_end": "Masa pergi AI-DLC diakhiri lebih awal",
+  "action.aidlc.run_push": "Merge AI-DLC dikirim lagi ke sumbernya",
   "action.aidlc.member_permissions": "Izin Anggota AI-DLC diubah",
   "action.mapping.create": "Pemetaan dibuat",
   "action.mapping.archive": "Status arsip pemetaan diubah",
