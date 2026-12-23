@@ -16,7 +16,7 @@ import { setupProjectJob } from "../../new-project";
 import { reposRoot } from "../../service";
 import { aidlcProjects, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
-import { askAgainForSettings, noteTaken, pushSweep, pushToSource, takeSource } from "../../source-push";
+import { askAgainForSettings, guardSyncedSettings, noteTaken, pushSweep, pushToSource, takeSource } from "../../source-push";
 import { STARTER_MESSAGE } from "../../new-project-setup";
 import { asAppRole } from "../../../../../test/helpers/app-role";
 import { trySessionLock } from "../../../../kernel/locks";
@@ -385,5 +385,35 @@ describe("taking the source's changes into the project's main (design, 23 Dec 20
     await askAgainForSettings(m.store, 1);
     expect((await m.store.load(1))!.run.synced?.overlap).toEqual([".aidlc/project.json"]);
   });
-});
 
+  describe("a sync that brought settings changes asks the final approval again, whoever took them (review 1, 2)", () => {
+    /** Run 1's branch with its own change, main with `onMain`, and the engine's sync merge of main into the branch. */
+    const synced = async (onMain: Record<string, string>) => {
+      const src = withSettings();
+      const x = await project(src);
+      const m = await merged(x);
+      git(x.dir, "checkout", "-q", "-b", "aidlc/run-1");
+      commitIn(x.dir, "feature.txt", "run's own");
+      git(x.dir, "checkout", "-q", "main");
+      for (const [f, text] of Object.entries(onMain)) commitIn(x.dir, f, text, "another run");
+      const latest = git(x.dir, "rev-parse", "main");
+      git(x.dir, "checkout", "-q", "aidlc/run-1");
+      git(x.dir, "merge", "-q", "--no-ff", "-m", "Run 1: synced with main", latest);
+      git(x.dir, "checkout", "-q", "main");
+      const rec = (await m.store.load(1))!;
+      await m.store.save({ ...rec, run: { ...rec.run, stage: "ci", synced: { sha: latest, by: "Owen", overlap: [] } } }, [], rec.seq);
+      return { x, m };
+    };
+    it("main's side changed .aidlc/project.json: it joins the overlap, once", async () => {
+      const { x, m } = await synced({ ".aidlc/project.json": "{\"ci\":[]}\n" });
+      await guardSyncedSettings(m.store, 1, x.dir);
+      await guardSyncedSettings(m.store, 1, x.dir);
+      expect((await m.store.load(1))!.run.synced?.overlap).toEqual([".aidlc/project.json"]);
+    });
+    it("main's side left the settings alone: nothing changes", async () => {
+      const { x, m } = await synced({ "other.txt": "x" });
+      await guardSyncedSettings(m.store, 1, x.dir);
+      expect((await m.store.load(1))!.run.synced?.overlap).toEqual([]);
+    });
+  });
+});

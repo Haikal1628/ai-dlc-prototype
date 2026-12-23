@@ -32,7 +32,7 @@ import { PgRunStore } from "./store";
 import { activitySink } from "./activity";
 import { partsHandlers } from "./parts";
 import { setupHandlers, setupSweep } from "./new-project";
-import { askAgainForSettings, enqueuePushIfDue, noteTaken, pushHandlers, pushSweep, takeSource, targetOf } from "./source-push";
+import { enqueuePushIfDue, guardSyncedSettings, noteTaken, pushHandlers, pushSweep, takeSource, targetOf } from "./source-push";
 
 /**
  * The aidlc.advance worker (DEC-066 option (a), WB 5): the only file in src/ that imports @starterkit/engine. One job runs
@@ -390,6 +390,8 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     ? await takeSource(repo.path, project.setupSource, { lock: (f) => withMergeLock(repo.path, f), starter: point === "start" }).catch(() => null)
     : null;
   if (taken && point) await noteTaken(store, run.number, taken, point, project.setupSource, now());
+  // A sync saved by an earlier step that ended before this check (a crash, a throw) is checked before this one merges.
+  await guardSyncedSettings(store, run.number, repo.path);
   const home = engineHome(project.id, run.number);
   // The rules the run was created under (Q12: the organisation's version, else the built-in ones) with the project's own
   // settings (PRD 12.4), and its careful areas: the organisation's with the repository's and the project's added.
@@ -414,9 +416,9 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const out = await engine.step(run.number).finally(() => sink.close());
   // An approved merge goes on to the project's source (F-A5): its own job, under this run's lock once this step lets go.
   await enqueuePushIfDue(spaceId, runId, out.run.log, project.setupSource);
-  // The source changed the project's settings while this run waited to merge: the re-check runs under them, so the final
+  // Main brought settings changes into this run's sync (a take, another run): the re-check runs under them, so the final
   // approval is asked again once it passes, never kept silently.
-  if (taken?.settings && point === "merge") await askAgainForSettings(store, run.number);
+  await guardSyncedSettings(store, run.number, repo.path);
   if (isEnded(out.run)) rmSync(home, { recursive: true, force: true });
   // One test server per project (kontrak G3 section 7): a run that let it go wakes the runs queued for it, also one that
   // parked while starting it. A queued run that is still queued holds nothing new, so it wakes no one.

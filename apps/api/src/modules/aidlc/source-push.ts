@@ -38,10 +38,14 @@ const GIT_MS = 120_000;
 const BUDGET_MS = 10 * 60_000;
 /** A job that finds the run held by the engine's step comes back this much later instead of failing (review I1). */
 const BUSY_MS = 15_000;
+/** A take holds the engine's merge lock, which others treat as stale after 10 minutes. */
+const TAKE_MS = 5 * 60_000;
 const SOURCE_REF = "refs/aidlc/source-main";
 const IDENTITY = ["-c", "user.name=aidlc-orchestrator", "-c", "user.email=orchestrator@aidlc.local"];
 const ORCHESTRATOR = "aidlc-orchestrator";
-const Data = z.object({ spaceId: z.uuid(), runId: z.uuid(), again: z.boolean().optional() });
+const Data = z.object({ spaceId: z.uuid(), runId: z.uuid(), again: z.boolean().optional(), busy: z.number().int().min(0).optional() });
+/** Busy comebacks before a job gives up waiting (10 minutes); the minute's sweep queues the send again later (review 9). */
+const BUSY_TRIES = 40;
 
 export type PushDeps = {
   /** The server's GitHub switch; read from AIDLC_GITHUB_PUSH unless a test sets it. */
@@ -132,7 +136,7 @@ const copyShown = (dir: string) => (/\s/.test(dir) ? `"${slash(dir)}"` : slash(d
  * is nothing to send (no source, no merge, already sent; `again` only after an outcome that didn't reach the source).
  */
 export async function pushToSource(on: typeof db, data: unknown, deps: PushDeps = {}): Promise<PushKey | null> {
-  const { spaceId, runId, again } = Data.parse(data);
+  const { spaceId, runId, again, busy = 0 } = Data.parse(data);
   const at = { spaceIds: [spaceId], userId: null };
   const found = await withSpace(at, async (tx) => {
     const [run] = await tx.select().from(r).where(and(eq(r.spaceId, spaceId), eq(r.id, runId)));
@@ -174,7 +178,7 @@ export async function pushToSource(on: typeof db, data: unknown, deps: PushDeps 
   });
   // The engine's step holds the run: come back shortly, as a new job, so no retry budget is spent waiting (review I1).
   if (!held.held) {
-    await enqueue(QUEUES.aidlcPush, { spaceId, runId, ...(again ? { again } : {}) }, { key: runId, startAfter: new Date(Date.now() + BUSY_MS) });
+    if (busy < BUSY_TRIES) await enqueue(QUEUES.aidlcPush, { spaceId, runId, busy: busy + 1, ...(again ? { again } : {}) }, { key: runId, startAfter: new Date(Date.now() + BUSY_MS) });
     return null;
   }
   return held.value;
@@ -188,7 +192,7 @@ export async function enqueuePushIfDue(spaceId: string, runId: string, log: Para
 
 /** How far back the sweep looks: a merge older than this with no line was never this feature's to send (review I2, I3). */
 export const SWEEP_DAYS = 7;
-const AFTER_MERGE = ["merged", "staging", "g3", "releasing", "live", "rolledBack", "rejected"] as const;
+const AFTER_MERGE = ["merged", "staging", "g3", "releasing", "live", "rolledBack", "rejected", "parked", "killed"] as const;
 /**
  * The minute's sweep: a recent merge of a project with a source that has no line yet gets its job again (a worker that
  * stopped between the merge and the job, a job that gave up). Read in every space's scope like the setup sweep, since
@@ -242,9 +246,10 @@ export type Taken = { n: number; settings: boolean; sha: string; starter?: "redo
 export async function takeSource(dir: string, setup: unknown, o: { lock: <T>(f: () => Promise<T>) => Promise<T>; starter: boolean; githubPush?: boolean }): Promise<Taken | null> {
   const t = targetOf(setup);
   if (!t || (t.kind === "github" && !(o.githubPush ?? aidlcGithubPush()))) return null;
-  const git = gitUntil(Date.now() + BUDGET_MS);
-  const isAncestor = async (a: string, b: string) => (await git(dir, ["merge-base", "--is-ancestor", a, b])).ok;
   return o.lock(async () => {
+    // Counted from the lock, not the wait for it, and well under the lock's 10 minutes before others call it stale (review 6).
+    const git = gitUntil(Date.now() + TAKE_MS);
+    const isAncestor = async (a: string, b: string) => (await git(dir, ["merge-base", "--is-ancestor", a, b])).ok;
     const theirs = await fetchTheirs(git, dir, t);
     const ours = (await git(dir, ["rev-parse", "--verify", "--quiet", "refs/heads/main"])).out;
     if (!theirs || !ours || theirs === ours || (await isAncestor(theirs, ours))) return null;
@@ -276,6 +281,8 @@ export async function takeSource(dir: string, setup: unknown, o: { lock: <T>(f: 
         starter = "redone";
       }
     }
+    // A run's start makes its branch from main outside this lock: checked again just before main restarts (review 4).
+    if (starter && (await git(dir, ["for-each-ref", "--count=1", "--format=%(refname)", "refs/heads/aidlc/"])).out) return null;
     // Only from the main just read: a merge that moved it meanwhile wins, and nothing is taken.
     if (!(await git(dir, ["update-ref", "-m", "aidlc: take the source's main", "refs/heads/main", next, ours])).ok) return null;
     // The folder has main checked out: its files follow, as the engine does after a merge.
@@ -305,7 +312,26 @@ export async function noteTaken(store: PgRunStore, number: number, taken: Taken,
   }
 }
 
-/** After the engine's step at a merge: settings taken from the source ask the final approval again (`settingsAskedAgain`). */
+/**
+ * Before and after every step of a run waiting on a sync (review 1, 2): when the engine's sync merge brought a change of
+ * `.aidlc/project.json` from main, whoever put it there (a take, another run), the final approval is asked again
+ * (`settingsAskedAgain`). Read from git each time, so a crash or a throw between the sync and this call loses nothing.
+ * A git call that fails counts as changed: asking again is the safe side.
+ */
+export async function guardSyncedSettings(store: PgRunStore, number: number, dir: string): Promise<void> {
+  const rec = await store.load(number);
+  const s = rec?.run.synced;
+  if (!s || s.overlap.includes(PROJECT_SETTINGS)) return;
+  const git = gitUntil(Date.now() + GIT_MS);
+  const merges = (await git(dir, ["log", "--merges", "--format=%H %P", `refs/heads/aidlc/run-${number}`])).out.split("\n");
+  // The run's own sync: the merge whose second parent is the main it took.
+  const sync = merges.map((l) => l.split(" ")).find((x) => x[2] === s.sha)?.[0];
+  if (!sync) return;
+  if ((await git(dir, ["diff", "--quiet", `${sync}^1`, sync, "--", PROJECT_SETTINGS])).ok) return;
+  await askAgainForSettings(store, number);
+}
+
+/** Settings taken from main ask the final approval again (`settingsAskedAgain`), written with the sequence check. */
 export async function askAgainForSettings(store: PgRunStore, number: number): Promise<void> {
   for (let i = 0; i < 5; i++) {
     const rec = await store.load(number);
@@ -320,4 +346,6 @@ export async function askAgainForSettings(store: PgRunStore, number: number): Pr
       if (!(e instanceof StaleWrite)) throw e;
     }
   }
+  // Never left silently: the job's retry asks again (review 1).
+  throw new Error("The run kept changing while its final approval was asked again.");
 }
