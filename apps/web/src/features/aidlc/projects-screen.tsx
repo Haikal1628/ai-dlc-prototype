@@ -18,7 +18,7 @@ import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
 import { AgentCounts } from "./components/agent-counts";
 import { gapWords, lastFinishedWords } from "./plain-words";
-import { projectCounts, projectList, type ProjectFilter } from "./project-page";
+import { projectCounts, projectList, type ProjectFilter, yourRoles } from "./project-page";
 import { AIDLC_PROJECTS_SHAPE } from "./shapes";
 import { useAidlcHome } from "./use-aidlc";
 import { NewProjectDialog } from "./new-project-dialog";
@@ -136,7 +136,7 @@ function ProjectRow({ t, p }: { t: T; p: Row }) {
           {p.notLive && <StatusChip health={statusTone("check")} label={gapWords(t, p.notLive)} />}
         </span>
       </TableCell>
-      <TableCell className={`text-body-sm ${ink}`}>{p.roles.length ? p.roles.map((r) => t.actor(r as "Owner")).join(", ") : t("projects.member")}</TableCell>
+      <TableCell className={`text-body-sm ${ink}`}>{yourRoles(t, p.roles)}</TableCell>
       <TableCell className="text-body-sm text-fg-2"><AgentCounts running={p.running} waiting={p.waiting} /></TableCell>
       <TableCell className="min-w-48 text-body-sm text-fg-2">{lastFinishedWords(t, p.lastFinished)}</TableCell>
       <TableCell>

@@ -1,4 +1,6 @@
+import type { ProjectRole } from "@starterkit/shared/aidlc/members";
 import type { Stage } from "@starterkit/shared/aidlc/run";
+import type { T } from "./i18n";
 import { projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
 
 /**
@@ -84,3 +86,7 @@ export function permissionsBody(before: MemberPermissions, after: MemberPermissi
   };
   return Object.keys(b).length ? b : null;
 }
+
+/** The viewer's roles in a project, each word once; a project they reach with no role of their own reads Member. */
+export const yourRoles = (t: T, roles: readonly string[]): string =>
+  [...new Set(roles.map((r) => t(`projectRole.${r as ProjectRole}`)))].join(", ") || t("projects.member");

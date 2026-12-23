@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState } from "react";
+import { type ComponentProps, useId, useRef, useState } from "react";
 import { BRAND } from "@starterkit/shared/brand";
 import { SIGN_IN_OWNER } from "@starterkit/shared/aidlc/new-project";
 import type { AidlcNewProjectDto } from "@starterkit/shared/contracts/aidlc";
@@ -18,6 +18,16 @@ import { failedField, locationShown, whereMade } from "./new-project-model";
 
 type Where = "empty" | "existing";
 const CODE = "font-mono text-caption";
+
+/** The location field with what it was read as on its right. The field's id and aria props reach the input itself. */
+function LocationInput({ kind, ...input }: { kind: string | null } & ComponentProps<typeof Input>) {
+  return (
+    <div className="relative">
+      <Input {...input} className="pr-44 font-mono" autoComplete="off" spellCheck={false} placeholder="D:/work/my-app" />
+      {kind && <span data-slot="location-kind" className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-caption text-fg-3">{kind}</span>}
+    </div>
+  );
+}
 
 /**
  * New project (F-A5, PRD 0.74 "Project baru", mockup project-baru/new-project): the project's name, then where the code
@@ -80,7 +90,7 @@ export function NewProjectDialog({ root, onClose }: { root: string | null; onClo
           </DialogHeader>
           <DialogBody className="grid gap-5">
             <Field id={`${id}-name`} label={t("newProject.name")} required error={nameError}>
-              <Input ref={nameRef} value={name} maxLength={100} autoComplete="off" onChange={(e) => { setName(e.target.value); if (failed?.field === "name") setFailed(null); }} />
+              <Input ref={nameRef} id={`${id}-name`} value={name} maxLength={100} autoComplete="off" onChange={(e) => { setName(e.target.value); if (failed?.field === "name") setFailed(null); }} />
             </Field>
             <div className="grid gap-2">
               <RadioGroup<Where> name={`${id}-where`} legend={t("newProject.where")} variant="cards" value={where} onChange={(v) => { setWhere(v); setFailed(null); }}
@@ -95,13 +105,8 @@ export function NewProjectDialog({ root, onClose }: { root: string | null; onClo
             {where === "existing" && (
               <Field id={`${id}-location`} label={t("newProject.location")} required error={locationError}
                 note={shown && !("problem" in shown) ? (shown.kind === "folder" ? t("newProject.folderNote", { app: BRAND.name }) : `${t("newProject.githubNote", { path: path ?? "" })} ${t("newProject.githubOwner", { owner: SIGN_IN_OWNER })}`) : undefined}>
-                <div className="relative">
-                  <Input ref={locationRef} value={location} className="pr-44 font-mono" autoComplete="off" spellCheck={false} placeholder="D:/work/my-app"
-                    onChange={(e) => { setLocation(e.target.value); if (failed?.field === "location") setFailed(null); }} />
-                  {shown && !("problem" in shown) && (
-                    <span data-slot="location-kind" className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-caption text-fg-3">{shown.label}</span>
-                  )}
-                </div>
+                <LocationInput ref={locationRef} id={`${id}-location`} value={location} kind={shown && !("problem" in shown) ? shown.label : null}
+                  onChange={(e) => { setLocation(e.target.value); if (failed?.field === "location") setFailed(null); }} />
               </Field>
             )}
             {where === "existing" && shown && !("problem" in shown) && shown.kind === "github" ? (

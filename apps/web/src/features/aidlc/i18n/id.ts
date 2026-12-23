@@ -957,6 +957,7 @@ export const id: Record<keyof typeof en, string> = {
   "projectPage.policyHelp": "Aturan triage dan batas organisasi yang diikuti project ini. Hanya dibaca di sini.",
   "projectPage.agentsOn": "Agent boleh bekerja",
   "projectPage.members": "{n} anggota",
+  "projectPage.membersOne": "1 anggota",
   "projectPage.notLive.owner": "Project ini belum bisa menjalankan run: perlu minimal 1 Product Owner, sekarang ada {owners}.",
   "projectPage.tabs": "Bagian project",
   "tab.runs": "Permintaan",

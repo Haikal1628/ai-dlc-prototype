@@ -114,7 +114,7 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
           {people.length > 0 && (
             <span className="flex items-center gap-2">
               <AvatarStack names={people.map((m) => m.name)} seeds={people.map((m) => m.userId)} size={28} max={4} />
-              <span className="text-body-sm text-fg-2">{t("projectPage.members", { n: faces.data!.total })}</span>
+              <span className="text-body-sm text-fg-2">{faces.data!.total === 1 ? t("projectPage.membersOne") : t("projectPage.members", { n: faces.data!.total })}</span>
             </span>
           )}
           {/* Sidebar v4 (design, 18 Dec): New request on the project page too, with this project picked. */}
