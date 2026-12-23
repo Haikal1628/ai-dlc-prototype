@@ -54,6 +54,11 @@ function RunsChart({ runs, now, bars }: { runs: Home["runs"]; now: number; bars:
   // A day column is the 24 hours ending at its edge (the last one ends now), so it is named by the day it ends on.
   const end = (k: number) => Math.min(now, c.columns[k]!.at + c.step - 1);
   const label = (k: number) => (today ? c.columns[k]!.label : (k === c.columns.length - 1 || c.columns.length === 7 || (c.columns.length - 1 - k) % 5 === 0) ? dayWord(end(k), lang) : "");
+  // The busiest column's words stay clear of the Now line: before it when they would run into it, after it at the left edge.
+  const n = c.columns.length, peak = (c.peak?.column ?? 0) / n, nearNow = today && c.nowAt > peak && c.nowAt < peak + 0.3;
+  const peakRight = peak > 0.6 || (nearNow && c.nowAt > 0.3);
+  const peakEnd = nearNow ? Math.min(peak + 1 / n, c.nowAt - 0.01) : peak + 1 / n;
+  const peakStart = nearNow ? c.nowAt + 0.01 : peak;
   return (
     <div data-slot={bars ? "bar-chart" : "dot-chart"} className="grid min-w-0 content-end gap-2">
       <div className={cn("relative", today && "pt-6")}>
@@ -67,8 +72,7 @@ function RunsChart({ runs, now, bars }: { runs: Home["runs"]; now: number; bars:
           </span>
         )}
         {c.peak && c.peak.count > 1 && (
-          <p className={cn("m-0 mb-2 text-caption whitespace-nowrap text-fg-3", c.peak.column / c.columns.length > 0.6 && "text-right")}
-            style={c.peak.column / c.columns.length > 0.6 ? { paddingRight: `${(1 - (c.peak.column + 1) / c.columns.length) * 100}%` } : { paddingLeft: `${(c.peak.column / c.columns.length) * 100}%` }}>
+          <p className={cn("m-0 mb-2 text-caption whitespace-nowrap text-fg-3", peakRight && "text-right")} style={peakRight ? { paddingRight: `${(1 - peakEnd) * 100}%` } : { paddingLeft: `${peakStart * 100}%` }}>
             {today ? t("home4.peak", { time: `${String(c.peak.column).padStart(2, "0")}:00`, n: c.peak.count }) : t("home4.peakDay", { day: dayWord(end(c.peak.column), lang), n: c.peak.count })}
           </p>
         )}

@@ -1,19 +1,19 @@
 "use client";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Count } from "./components/count";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import type { AidlcHomeDto } from "@starterkit/shared/contracts/aidlc";
-import { AvatarStack, BlockedButton, EmptyState, Panel, Segmented, StatusChip } from "@starterkit/ui/ds";
+import { AvatarStack, BlockedButton, ChunkBoundary, EmptyState, ErrorState, Panel, Segmented } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { AddIcon, ArrowRightIcon, FolderIcon, RefreshIcon } from "@starterkit/ui/ui/icons";
+import { AddIcon, ArrowRightIcon, FolderIcon } from "@starterkit/ui/ui/icons";
 import { Input } from "@starterkit/ui/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@starterkit/ui/ui/table";
 import { LoadingShape } from "@/components/route-skeleton";
 import { PageHeader } from "@/components/shell/page-header";
-import { statusTone } from "@/lib/shared/categories";
 import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
 import { AgentCounts } from "./components/agent-counts";
@@ -21,8 +21,12 @@ import { gapWords, lastFinishedWords } from "./plain-words";
 import { projectCounts, projectList, type ProjectFilter, yourRoles } from "./project-page";
 import { AIDLC_PROJECTS_SHAPE } from "./shapes";
 import { useAidlcHome } from "./use-aidlc";
-import { NewProjectDialog } from "./new-project-dialog";
 import { StaleNotice } from "./components/stale-notice";
+import { ClearFilters } from "./components/clear-filters";
+import { listError } from "./lists-model";
+
+// Opens on a press, so it loads then, never with the page (the route sits at the first-load budget, design 23 Dec 2026).
+const NewProjectDialog = dynamic(() => import("./new-project-dialog").then((m) => m.NewProjectDialog), { ssr: false });
 
 type Row = AidlcHomeDto["projects"][number];
 const FILTERS: readonly ProjectFilter[] = ["all", "working", "idle"];
@@ -41,32 +45,31 @@ export function AidlcProjectsScreen() {
   const [creating, setCreating] = useState(false);
   const may = q.data?.canCreateProject ?? false;
   // F-A5: shown to everyone once Home is read; disabled with who to ask for anyone who may not create (PRD 0.74).
-  const header = <PageHeader title={t("projects.title")} actions={q.data && (may
+  const header = <PageHeader title={t("projects.title")} description={t("ui.list.projects.lead")} actions={q.data && (may
     ? <Button variant="create-solid" onClick={() => setCreating(true)}><Icon icon={AddIcon} />{t("projects.new")}</Button>
     : <BlockedButton variant="create-solid" reason={t("projects.newBlocked")}><Icon icon={AddIcon} />{t("projects.new")}</BlockedButton>)} />;
-  const dialog = creating && <NewProjectDialog root={q.data?.projectsRoot ?? null} githubPush={q.data?.githubPush ?? false} onClose={() => setCreating(false)} />;
+  const dialog = creating && <ChunkBoundary><NewProjectDialog root={q.data?.projectsRoot ?? null} githubPush={q.data?.githubPush ?? false} onClose={() => setCreating(false)} /></ChunkBoundary>;
   if (q.error && !q.data) {
     return (
-      <div className="grid gap-section">
+      <div className="grid gap-6">
         {header}
-        <Panel>
-          <div className="grid justify-items-start gap-3">
-            <p role="alert" className="m-0 text-body text-fg">{t("projects.loadFailed")}</p>
-            <Button variant="secondary" onClick={() => void q.refetch()}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>
-          </div>
-        </Panel>
+        <Panel size="roomy"><ErrorState {...listError(t, q.error, t("projects.loadFailed"), () => void q.refetch())} /></Panel>
       </div>
     );
   }
   const h = q.data;
   if (!h || skeleton) return <LoadingShape sections={AIDLC_PROJECTS_SHAPE} shown={skeleton} />;
   return (
-    <div className="grid gap-section">
+    // U5 (PRD l.759): the page head with its line, 24 px between stacked cards; U14: no project yet says when one appears.
+    <div className="grid gap-6">
       {header}
       {q.error && <StaleNotice q={q} />}
       {dialog}
       {h.projects.length ? <ProjectTable t={t} projects={h.projects} /> : (
-        <Panel><EmptyState icon={FolderIcon} title={t("home.projects")} description={t("home.projectsEmpty")} /></Panel>
+        <Panel size="roomy">
+          <EmptyState icon={FolderIcon} title={t("ui.list.projects.empty")} description={t(may ? "ui.list.projects.emptyCreate" : "ui.list.projects.emptyText")}
+            action={<Button asChild variant="secondary" size="sm"><Link href="/aidlc/help">{t("ui.list.howItWorks")}<Icon icon={ArrowRightIcon} /></Link></Button>} />
+        </Panel>
       )}
     </div>
   );
@@ -90,7 +93,7 @@ function ProjectTable({ t, projects }: { t: T; projects: readonly Row[] }) {
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
   return (
-    <Panel flush icon={FolderIcon} title={t(`projects.filter.${filter}`)} count={<Count value={rows.length} />}
+    <Panel flush size="roomy" title={t(`projects.filter.${filter}`)} count={<Count value={rows.length} />}
       toolbar={(
         <span className="flex flex-wrap items-center gap-2">
           <Input type="search" aria-label={t("projects.search")} placeholder={t("projects.search")} defaultValue={text} className="w-56"
@@ -105,11 +108,11 @@ function ProjectTable({ t, projects }: { t: T; projects: readonly Row[] }) {
             <TableHeader>
               <TableRow>
                 <TableHead>{t("projects.col.project")}</TableHead>
-                <TableHead>{t("projects.col.roles")}</TableHead>
-                <TableHead>{t("projects.col.now")}</TableHead>
-                <TableHead>{t("projects.col.last")}</TableHead>
-                <TableHead>{t("projects.col.members")}</TableHead>
-                <TableHead><span className="sr-only">{t("projects.col.open")}</span></TableHead>
+                <TableHead className="w-40">{t("projects.col.roles")}</TableHead>
+                <TableHead className="w-48">{t("projects.col.now")}</TableHead>
+                <TableHead className="w-72">{t("projects.col.last")}</TableHead>
+                <TableHead className="w-40">{t("projects.col.members")}</TableHead>
+                <TableHead className="w-28 text-right"><span className="sr-only">{t("projects.col.open")}</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -118,7 +121,7 @@ function ProjectTable({ t, projects }: { t: T; projects: readonly Row[] }) {
           </Table>
         </div>
       ) : (
-        <EmptyState icon={FolderIcon} title={t("projects.noMatch")} description={t("projects.noMatchText")} />
+        <EmptyState icon={FolderIcon} title={t("ui.list.projects.noMatch")} description={t("ui.list.noMatchText")} action={<ClearFilters onClear={() => set({ q: "", show: "all" })} />} />
       )}
     </Panel>
   );
@@ -133,7 +136,8 @@ function ProjectRow({ t, p }: { t: T; p: Row }) {
       <TableCell className="min-w-52">
         <span className="grid justify-items-start gap-1">
           <Link href={href} className={`font-medium ${ink} underline-offset-2 hover:underline`}>{p.name}</Link>
-          {p.notLive && <StatusChip health={statusTone("check")} label={gapWords(t, p.notLive)} />}
+          {/* No badges (Alvien): a small dot and the words. */}
+          {p.notLive && <span className="inline-flex items-center gap-1.5 text-caption text-degraded-ink"><span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-degraded-mark" />{gapWords(t, p.notLive)}</span>}
         </span>
       </TableCell>
       <TableCell className={`text-body-sm ${ink}`}>{yourRoles(t, p.roles)}</TableCell>

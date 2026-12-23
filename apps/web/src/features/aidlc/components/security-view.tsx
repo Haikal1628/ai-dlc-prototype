@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { Finding } from "@starterkit/shared/aidlc/findings";
 import type { Severity } from "@starterkit/shared/aidlc/run";
@@ -30,7 +30,7 @@ function Level({ level }: { level: Severity }) {
  * Engineer's change with each finding above its file's diff (no line numbers: the agent's answer has none); right the
  * findings worst first and what happens with them. Text in React nodes only.
  */
-export function SecurityColumns({ events, live }: { events: readonly RunEvent[]; live: boolean }) {
+export function SecurityColumns({ events, live, terminal = null }: { events: readonly RunEvent[]; live: boolean; terminal?: ReactNode }) {
   const t = useT();
   const v = useMemo(() => securityView(events), [events]);
   const steps = useMemo(() => workSteps(events, "Security"), [events]);
@@ -63,6 +63,7 @@ export function SecurityColumns({ events, live }: { events: readonly RunEvent[];
           <p className="rounded-md bg-tray p-3 text-body-sm text-fg">{t(v.reason === "highRiskPath" ? "work.sec.why.highRiskPath" : "work.sec.why.other")}</p>
         </section>
       </aside>
+      <div className={cn("grid min-h-0 gap-4", terminal && "grid-rows-[minmax(0,1fr)_minmax(0,40%)]")}>
       <section aria-label={t("work.sec.change")} className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] rounded-lg bg-card shadow-xs">
         <div className="flex items-center gap-2 border-b border-line px-4 py-2 text-body-sm">
           <Icon icon={CodeIcon} size={16} className="size-4 text-fg-3" />
@@ -87,6 +88,8 @@ export function SecurityColumns({ events, live }: { events: readonly RunEvent[];
         )}
         {open && <p className="px-4 py-2 text-right text-caption text-fg-3">{t("work.sec.anim")}</p>}
       </section>
+      {terminal}
+      </div>
       <aside className="grid content-start gap-5 rounded-lg bg-card p-4 shadow-xs">
         <section className="grid gap-2">
           <h3 className="flex justify-between text-caption text-fg-3">

@@ -74,6 +74,10 @@ export function WorkBody({ actor, events, steps, limits, live, now, summary, onS
   const open = files.find((f) => f.file === pick) ?? files.at(-1) ?? null;
   const name = t.actor(actor);
   const docView = isDocRole(actor);
+  // The roles without an editor of their own (documents, the security review) show their live activity under their work.
+  const liveTerminal = activity.length > 0 || onActivityRetry
+    ? <div data-slot="live-terminal" className="grid min-h-0 overflow-hidden rounded-xl bg-code-panel text-code-ink ring-1 ring-code-sep"><Terminal commands={[]} activity={activity} onRetry={onActivityRetry} /></div>
+    : null;
   const headline = gate ? t(`work.gate.${gate}`) : status?.headline ? plainHeadline(titleWords(t, status.headline).text) : t(live ? "work.justStarted" : "work.noHeadline");
   return (
     <div data-slot="work-body" className={cn("stagger-children grid min-h-0 gap-4", summary ? "content-start" : "grid-rows-[auto_minmax(0,1fr)]")}>
@@ -111,8 +115,8 @@ export function WorkBody({ actor, events, steps, limits, live, now, summary, onS
         <p data-slot="work-summary" className="rounded-lg bg-card p-6 text-title-3 text-fg shadow-xs">{sentence(t, name, said)}</p>
       ) : actor === "QA" ? <QaColumns events={events} plan={plan} live={live} blocks={activity.map((b) => ({ seq: b.seq, block: [b.head, ...b.lines].join("\n") }))} />
       : actor === "CI" ? <CiTerminal events={events} max={limits.ci?.max ?? null} />
-      : actor === "Security" ? <SecurityColumns events={events} live={live} />
-      : docView ? <DocColumns actor={actor} events={events} live={live} reading={reading ?? { title: "", requester: null, question: null, waitingFor: [] }} /> : <>
+      : actor === "Security" ? <SecurityColumns events={events} live={live} terminal={liveTerminal} />
+      : docView ? <DocColumns actor={actor} events={events} live={live} terminal={liveTerminal} reading={reading ?? { title: "", requester: null, question: null, waitingFor: [] }} /> : <>
       <div className="grid min-h-0 grid-cols-[16rem_minmax(0,1fr)] gap-4">
         <aside className="grid content-start gap-5 rounded-xl bg-card p-4 shadow-xs">
           <section className="grid gap-2">

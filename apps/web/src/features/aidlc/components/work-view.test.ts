@@ -267,3 +267,17 @@ describe("live activity in the Terminal (design ruling, 23 Dec 2026)", () => {
     expect(fine).not.toContain('role="alert"');
   });
 });
+
+describe("live activity outside the editor views", () => {
+  const activity = [{ seq: 1, head: "Reading .aidlc/project.json", lines: ["  Read 31 lines"] }];
+  const of = (actor: "Planner" | "Architect" | "Designer" | "Security", rows: typeof activity) =>
+    html(h(WorkBody, { actor, events: [], steps, limits, live: true, now: T, summary: false, onSummary: () => {}, rail, activity: rows }));
+  it("the document roles and the Security Engineer show what they do while they do it", () => {
+    for (const actor of ["Planner", "Architect", "Designer", "Security"] as const) {
+      expect(of(actor, activity), actor).toContain("Reading .aidlc/project.json");
+      expect(of(actor, []), `${actor}, nothing yet`).not.toContain('data-slot="live-terminal"');
+    }
+    // At work before its first log line: the title says so, never "Not started".
+    expect(of("Planner", activity)).toContain("Working on this request");
+  });
+});
