@@ -267,7 +267,7 @@ export const aidlcProject = (space: string) => ({ key: [...AIDLC_KEY, "project",
 /** A run's attached files (F-A7), at most 5, for its Files tab. */
 export const aidlcRunAttachments = (space: string, id: string) => ({ key: [...AIDLC_KEY, "attachments", space, id] as const, url: `${aidlcRoot(space)}/runs/${encodeURIComponent(id)}/attachments` });
 export const aidlcParts = (space: string) => ({ key: [...AIDLC_KEY, "parts", space] as const, url: `${aidlcRoot(space)}/parts` });
-export const aidlcPartMatch = (space: string, text: string) => ({ key: [...AIDLC_KEY, "parts", space, "match", text] as const, url: `${aidlcRoot(space)}/parts/match` });
+export const aidlcPartMatch = (space: string, text: string, part: string | null = null) => ({ key: [...AIDLC_KEY, "parts", space, "match", text, part] as const, url: `${aidlcRoot(space)}/parts/match` });
 export const AIDLC_RUN_SORTS = ["number", "updatedAt"] as const;
 export const AIDLC_RUNS = (space: string): TableDef<{ stage: string; q: string }> => ({
   key: AIDLC_KEY[0], path: `${aidlcRoot(space)}/runs`,

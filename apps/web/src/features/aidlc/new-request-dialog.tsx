@@ -27,6 +27,7 @@ import { readAs, steps, TITLE_MAX, titleFrom, whoDecides } from "./new-request-m
 import { useAidlcMemberFaces, useAidlcPartMatch } from "./use-aidlc";
 import { RequestAttachments, useRequestAttachments } from "./request-attachments";
 import { filesNote } from "./request-attachments-model";
+import { RequestPart, RequestWhen } from "./request-part";
 
 /** The API's limits on a request's text (SubmitAidlcRunBody). */
 const TEXT_MIN = 20, TEXT_MAX = 2000;
@@ -88,7 +89,11 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
   const read = useMemo(() => triage(shownTitle, trimmed), [shownTitle, trimmed]);
   const faces = useAidlcMemberFaces(chosen?.spaceId ?? "");
   // The part of the app read from the words (PRD 0.85); a project without parts shows no part line.
-  const part = useAidlcPartMatch(chosen?.spaceId ?? "", `${shownTitle.trim()}\n${trimmed}`, step === 2).data;
+  /** The part chosen by hand in the check step; it belongs to its project only. */
+  const [picked, setPicked] = useState<{ project: string; part: string } | null>(null);
+  const pickedPart = picked && picked.project === project ? picked.part : null;
+  const match = useAidlcPartMatch(chosen?.spaceId ?? "", `${shownTitle.trim()}\n${trimmed}`, pickedPart, step === 2);
+  const part = match.data;
   // Whether the viewer decides their own request: the server's answer ("Can approve own requests" included, PRD 1.18).
   const who = whoDecides({ members: faces.data?.items ?? [], decidesOwn: chosen?.decidesOwn ?? true, viewer: user.id, path: read.path });
   const whoLines = [
@@ -156,7 +161,7 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
     setBusy(true); setError(null);
     try {
       const run = await api<SubmitAidlcRunAnswer>(`/api/spaces/${encodeURIComponent(chosen.spaceId)}/aidlc/runs`, {
-        method: "POST", body: JSON.stringify({ title: shownTitle.trim(), text: trimmed, ...(files.ids.length ? { attachments: files.ids } : {}) }),
+        method: "POST", body: JSON.stringify({ title: shownTitle.trim(), text: trimmed, ...(files.ids.length ? { attachments: files.ids } : {}), ...(pickedPart ? { part: pickedPart } : {}) }),
       });
       files.sent();
       dropAll();
@@ -246,13 +251,11 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
                     {part && part.parts > 0 && (
                       <div className={ROW} data-slot="request-part">
                         <dt className="text-body-sm text-fg-3">{t("req.part")}</dt>
-                        <dd className="col-span-2 grid gap-0.5">
-                          <span className="text-body-sm text-fg">{part.name ?? t("req.partWhole")}</span>
-                          <span className="text-caption text-fg-3">{part.word ? `${t("req.partRead", { word: part.word })} ${t("req.partWrong")}` : t("req.partWholeNote")}</span>
-                        </dd>
+                        <RequestPart match={part} chosen={!!pickedPart} disabled={busy} onChoose={(p) => setPicked({ project, part: p })} />
                       </div>
                     )}
                   </dl>
+                  {part ? <RequestWhen match={part} /> : match.isError && <p role="status" className="m-0 text-body-sm text-fg-2">{t("req.when.failed")}</p>}
                   <section aria-labelledby={`${id}-path`} className="grid gap-1 rounded-lg bg-tray p-4">
                     <h4 id={`${id}-path`} className="text-title-3 text-fg">{t(read.path === "full" ? "req.pathFull" : "req.pathLight")}</h4>
                     <p className="text-body-sm text-fg-2">{read.rule}</p>

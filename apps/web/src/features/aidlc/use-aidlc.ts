@@ -107,9 +107,10 @@ export function useAidlcParts(space: string) {
 }
 
 /** The part read from a request's words, for New request's check step; read only, though the API takes it as a POST. */
-export function useAidlcPartMatch(space: string, text: string, enabled: boolean) {
-  const { key, url } = aidlcPartMatch(space, text);
-  return useQuery({ queryKey: key, queryFn: () => api<MatchPartDto>(url, { method: "POST", body: JSON.stringify({ text }) }), enabled: enabled && !!space && !!text, staleTime: 60_000 });
+/** `part`: the part the requester chose ("Change part"), or "app"; null reads it from the words. The last answer stays while another part is asked. */
+export function useAidlcPartMatch(space: string, text: string, part: string | null, enabled: boolean) {
+  const { key, url } = aidlcPartMatch(space, text, part);
+  return useQuery({ queryKey: key, queryFn: () => api<MatchPartDto>(url, { method: "POST", body: JSON.stringify({ text, ...(part ? { part } : {}) }) }), enabled: enabled && !!space && !!text, staleTime: 5_000, placeholderData: (old, q) => (q?.queryKey.includes(space) ? old : undefined) });
 }
 
 /** The parts actions (PRD 0.85): suggest, place a new part, save the list, try the repository write again. */
