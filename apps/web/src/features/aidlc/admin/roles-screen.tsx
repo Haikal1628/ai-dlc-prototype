@@ -2,7 +2,7 @@
 
 import { Panel } from "@starterkit/ui/ds";
 import { Icon, type IconData } from "@starterkit/ui/ui/icon";
-import { CheckIcon, KeyIcon, SuccessIcon, UsersIcon } from "@starterkit/ui/ui/icons";
+import { CheckIcon, SuccessIcon, UsersIcon } from "@starterkit/ui/ui/icons";
 import { PageHeader } from "@/components/shell/page-header";
 import { useT } from "../i18n/lang";
 import { MATRIX_ROLES, type MatrixCell, type MatrixRole, roleMatrix } from "./roles-model";
@@ -36,13 +36,10 @@ function Rule({ icon, title, text }: { icon: IconData; title: string; text: stri
 export function RolesScreen() {
   const t = useT();
   return (
-    <div className="grid gap-section">
-      <PageHeader title={t("nav.people")} />
-      <div className="grid gap-4">
-        <p className="m-0 text-body text-fg-2">{t("admin.roles.lead")}</p>
-        <PeopleTabs current="roles" />
-      </div>
-      <Panel flush icon={KeyIcon} title={t("admin.roles.matrix")} footnote={<span className="grid gap-1"><span>{t("admin.roles.note", { a: t("members.col.canRequest"), b: t("members.col.canApproveOwn") })}</span><span>{t("admin.roles.superadmin")}</span></span>}>
+    <div className="grid gap-6">
+      <PageHeader title={t("nav.people")} description={t("admin.roles.lead")} />
+      <PeopleTabs current="roles" />
+      <Panel flush size="roomy" title={t("admin.roles.matrix")} footnote={<span className="grid gap-1"><span>{t("admin.roles.note", { a: t("members.col.canRequest"), b: t("members.col.canApproveOwn") })}</span><span>{t("admin.roles.superadmin")}</span></span>}>
         <div className="scroll-quiet overflow-x-auto">
           <table className="w-full border-collapse text-left">
             <caption className="sr-only">{t("admin.roles.matrix")}</caption>

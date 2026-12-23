@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
-import { Panel } from "@starterkit/ui/ds";
+import { ErrorState, Panel, RouteTabs } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { cn } from "@starterkit/ui/lib/cn";
 import { formatTime } from "@starterkit/ui/lib/format";
@@ -14,6 +14,7 @@ import { RefreshIcon, StopAiIcon } from "@starterkit/ui/ui/icons";
 import { toast } from "@starterkit/ui/ui/toast";
 import { PageHeader } from "@/components/shell/page-header";
 import { useT } from "../i18n/lang";
+import { listError } from "../lists-model";
 import { onFailure } from "../kill-model";
 import { killRow } from "../top-bar-model";
 import { useBar } from "../top-bar";
@@ -32,17 +33,15 @@ const TABS: readonly { tab: SettingsTab; href: string }[] = [
 export function SettingsFrame({ tab, children }: { tab: SettingsTab; children: ReactNode }) {
   const t = useT();
   return (
-    <div className="grid gap-section">
+    // U5/U8: 24 px between parts; the tabs are the grey route tabs, as Insights' and Audit's.
+    <div className="grid gap-6">
       <PageHeader title={t("admin.settings.title")} />
       <KillCard />
-      <nav aria-label={t("admin.settings.tabs")} className="flex gap-6 border-b border-line">
+      <RouteTabs aria-label={t("admin.settings.tabs")}>
         {TABS.map((x) => (
-          <Link key={x.tab} href={x.href} aria-current={x.tab === tab ? "page" : undefined}
-            className={x.tab === tab ? "-mb-px border-b-2 border-fg pb-2 text-body font-medium text-fg" : "-mb-px border-b-2 border-transparent pb-2 text-body text-fg-2 hover:text-fg"}>
-            {t(`admin.settings.tab.${x.tab}`)}
-          </Link>
+          <Link key={x.tab} href={x.href} aria-current={x.tab === tab ? "page" : undefined}>{t(`admin.settings.tab.${x.tab}`)}</Link>
         ))}
-      </nav>
+      </RouteTabs>
       {children}
     </div>
   );
@@ -66,14 +65,9 @@ function KillCard() {
   const skeleton = useDelayedFlag(!org && !q.error);
   if (!org) {
     if (q.error) return (
-      <Panel>
-        <div data-slot="kill-card" className="flex flex-wrap items-center gap-3">
-          <p role="alert" className="m-0 min-w-0 flex-1 text-body text-fg">{t("admin.kill.loadFailed")}</p>
-          <Button variant="secondary" onClick={() => void q.refetch()}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>
-        </div>
-      </Panel>
+      <Panel size="roomy"><div data-slot="kill-card"><ErrorState {...listError(t, q.error, t("admin.kill.loadFailed"), () => void q.refetch())} /></div></Panel>
     );
-    return <Panel><div aria-busy={skeleton || undefined} className="grid gap-2">{skeleton && <><Skeleton className="h-5 w-72" /><Skeleton className="h-4 w-96" /></>}</div></Panel>;
+    return <Panel size="roomy"><div aria-busy={skeleton || undefined} className="grid gap-2">{skeleton && <><Skeleton className="h-5 w-72" /><Skeleton className="h-4 w-96" /></>}</div></Panel>;
   }
   // The sidebar's own rule (killRow): an app Admin stops and turns on the organisation's switch, a refusal is never success.
   const row = killRow(projects, org);
@@ -86,7 +80,7 @@ function KillCard() {
     } finally { setBusy(false); }
   }
   return (
-    <Panel>
+    <Panel size="roomy">
       <div data-slot="kill-card" className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <span aria-hidden="true" className={cn("size-2.5 shrink-0 rounded-full", org.on ? "bg-down-mark" : "bg-healthy-mark")} />
         <div className="grid min-w-0 flex-1 gap-0.5">
