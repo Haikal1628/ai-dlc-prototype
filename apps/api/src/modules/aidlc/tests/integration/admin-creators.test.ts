@@ -79,6 +79,9 @@ describe("turning it on and off", () => {
   it("an inactive user can be turned off, never on", async () => {
     await db.insert(aidlcProjectCreators).values({ userId: f.ids.dimas, grantedBy: f.ids.ana });
     await db.update(users).set({ isActive: false }).where(eq(users.id, f.ids.dimas));
+    const again = await put(f.token.ana, f.ids.dimas, true);
+    expect(again.status).toBe(409);
+    expect(((await again.json()) as { error: { message: string } }).error.message).toBe("This user is turned off. Turn them on before letting them create projects.");
     expect((await put(f.token.ana, f.ids.dimas, false)).status).toBe(200);
     const r = await put(f.token.ana, f.ids.dimas, true);
     expect(r.status).toBe(409);

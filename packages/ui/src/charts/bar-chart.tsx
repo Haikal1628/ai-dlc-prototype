@@ -1,7 +1,7 @@
 "use client";
 
 import "./charts.css";
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Bar, BarChart as RBarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, useActiveTooltipDataPoints, useChartWidth, useIsTooltipActive, usePlotArea, XAxis, YAxis } from "recharts";
 import { ColumnChartIcon } from "../ui/icons";
 import { barDelay } from "../motion/tokens";
@@ -51,13 +51,23 @@ function ActiveBand({ host }: { host: RefObject<HTMLDivElement | null> }) {
   return null;
 }
 
-/** A label-size (12 px) tabular character's width, for keeping the direct label inside the chart. */
+/** A label-size (12 px) tabular character's width: the label's width until it is measured. */
 const LABEL_CHAR = 7.5;
-/** The direct label over the tallest bar, held inside the chart: from the plot's left edge to the chart's right one. */
+/**
+ * The direct label over the tallest bar, held inside the chart: from the plot's left edge to the chart's right one. Its
+ * width is measured once drawn (the font's own), estimated before.
+ */
 function PeakLabel({ centre, y, text }: { centre: number; y: number; text: string }) {
   const area = usePlotArea(), width = useChartWidth();
-  const at = area && width ? edgeLabel(centre, text.length * LABEL_CHAR, area.x, width) : { x: centre, anchor: "middle" as const };
-  return <text x={at.x} y={y} textAnchor={at.anchor} className="chart-fade fill-fg text-label tabular">{text}</text>;
+  const ref = useRef<SVGTextElement>(null);
+  const [measured, setMeasured] = useState<{ text: string; w: number } | null>(null);
+  useLayoutEffect(() => {
+    const w = ref.current?.getComputedTextLength?.();
+    if (w && (measured?.text !== text || measured.w !== w)) setMeasured({ text, w });
+  }, [text, measured]);
+  const w = measured?.text === text ? measured.w : text.length * LABEL_CHAR;
+  const at = area && width ? edgeLabel(centre, w, area.x, width) : { x: centre, anchor: "middle" as const };
+  return <text ref={ref} x={at.x} y={y} textAnchor={at.anchor} className="chart-fade fill-fg text-label tabular">{text}</text>;
 }
 
 /**

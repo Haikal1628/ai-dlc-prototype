@@ -60,9 +60,10 @@ export async function setAdminCreator(ctx: Ctx, rawId: string | undefined, b: Ad
     requireAppAdmin(actor);
     if (checkTargetRank(await actorPermissions(tx, actor.user.id), u.perms)) throw new ApiError("forbidden", RANK);
     if (isAppAdmin(u.roles)) throw new ApiError("invalid_state", ADMIN_ALWAYS);
+    // Turning an inactive person on is refused even when the row is already there; turning them off never is.
+    if (b.on && !u.isActive) throw new ApiError("invalid_state", INACTIVE);
     const was = await isProjectCreator(tx, u.id);
     if (b.on === was) return dtoOf(u, was);
-    if (b.on && !u.isActive) throw new ApiError("invalid_state", INACTIVE);
     if (b.on) await tx.insert(aidlcProjectCreators).values({ userId: u.id, grantedBy: actor.user.id });
     else await tx.delete(aidlcProjectCreators).where(eq(aidlcProjectCreators.userId, u.id));
     await recordActivity(tx, actor, { action: b.on ? "aidlc.creator_grant" : "aidlc.creator_revoke", target: target(u), before: { on: was }, after: { on: b.on } });
