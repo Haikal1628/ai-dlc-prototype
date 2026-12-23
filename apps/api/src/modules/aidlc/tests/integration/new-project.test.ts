@@ -76,6 +76,13 @@ describe("who may create a project", () => {
     expect(await root(f.token.ana)).toBe(reposRoot()!.replaceAll("\\", "/"));
     expect(await root(f.token.owen)).toBeNull();
   });
+
+  it("Home's project row says its setup, so New request can be blocked with why while it is pending or failed", async () => {
+    const x = (await (await create(f.token.ana, unique())).json()) as { project: { id: string } };
+    const home = (await (await call("GET", "/v1/aidlc/home", { token: f.token.ana })).json()) as { projects: { id: string; setup: string }[] };
+    expect(home.projects.find((p) => p.id === x.project.id)?.setup).toBe("pending");
+    expect(home.projects.filter((p) => p.id !== x.project.id).every((p) => p.setup === "ready")).toBe(true);
+  });
 });
 
 describe("the quick check: a problem is shown under the field and nothing is made", () => {

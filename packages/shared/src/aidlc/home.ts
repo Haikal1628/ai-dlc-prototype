@@ -8,7 +8,7 @@ import { dotState, hourly, runsBlock, typicalWait, type HomeRange, type Hourly, 
  * one row per project. Pure: the API loads the rows (the viewer's spaces only) and the names; numbers match the run pages.
  */
 /** `live`: real agents, not practice data; `kill`: when and by whom (a user id, null for the system) the kill switch went on. */
-export interface HomeProject { id: string; spaceId: string; name: string; project: Project; killed: boolean; live?: boolean; kill?: { at: string; by: string | null; reason?: string } | null }
+export interface HomeProject { id: string; spaceId: string; name: string; project: Project; killed: boolean; live?: boolean; setup?: "ready" | "pending" | "failed"; kill?: { at: string; by: string | null; reason?: string } | null }
 export interface HomeRun { id: string; projectId: string; source: "simulation" | "live" | "recorded"; updatedAt: number; run: RunState }
 export interface HomeCard {
   runId: string; projectId: string; projectName: string; spaceId: string; number: number; title: string;
@@ -28,7 +28,7 @@ export interface HomeSummary {
     openRequests: number;
     cost: { usd: number; lowerBound: boolean };
   };
-  projects: { id: string; spaceId: string; name: string; roles: ProjectRole[]; canRequest: boolean; decidesOwn: boolean; running: number; waiting: number; killed: boolean; live: boolean; kill: { at: string; byName: string | null; reason: string } | null; idle: boolean; lastFinished: { number: number; title: string; stage: Stage; at: number } | null; hourly: Hourly[]; lastActivityAt: number | null }[];
+  projects: { id: string; spaceId: string; name: string; roles: ProjectRole[]; canRequest: boolean; decidesOwn: boolean; setup: "ready" | "pending" | "failed"; running: number; waiting: number; killed: boolean; live: boolean; kill: { at: string; byName: string | null; reason: string } | null; idle: boolean; lastFinished: { number: number; title: string; stage: Stage; at: number } | null; hourly: Hourly[]; lastActivityAt: number | null }[];
 }
 
 const WORKING: readonly Stage[] = ["intake", "triage", "planning", "building", "ci", "qa", "staging", "releasing"];
@@ -90,7 +90,7 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
     const running = mine.filter((x) => WORKING.includes(x.run.stage)).length;
     const waiting = mine.filter((x) => WAITING.includes(x.run.stage) || (x.run.stage === "parked" && waitingOn(x.run))).length;
     return {
-      id: p.id, spaceId: p.spaceId, name: p.name, roles: rolesAt(p.project, i.viewer, i.now), canRequest: maySendRequest(p.project, i.viewer, i.now), decidesOwn: decidesOwn(p.project, i.viewer, i.now), running, waiting, killed: p.killed, live: p.live ?? false,
+      id: p.id, spaceId: p.spaceId, name: p.name, roles: rolesAt(p.project, i.viewer, i.now), canRequest: maySendRequest(p.project, i.viewer, i.now), decidesOwn: decidesOwn(p.project, i.viewer, i.now), setup: p.setup ?? "ready", running, waiting, killed: p.killed, live: p.live ?? false,
       kill: p.killed && p.kill ? { at: p.kill.at, byName: p.kill.by ? (i.names.get(p.kill.by) ?? null) : null, reason: p.kill.reason ?? "" } : null, idle: running + waiting === 0,
       lastFinished: finished ? { number: finished.run.id, title: finished.run.title, stage: finished.run.stage, at: finished.run.at } : null,
       hourly: hourly(mine.map((x) => x.run), i.now), lastActivityAt: mine.length ? Math.max(...mine.map((x) => x.updatedAt)) : null,

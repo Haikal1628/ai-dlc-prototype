@@ -444,6 +444,14 @@
           "killed": {
             "type": "boolean"
           },
+          "setup": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "pending",
+              "failed"
+            ]
+          },
           "live": {
             "type": "boolean"
           },
@@ -655,6 +663,7 @@
           "running",
           "waiting",
           "killed",
+          "setup",
           "live",
           "kill",
           "idle",
