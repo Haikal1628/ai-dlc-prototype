@@ -252,3 +252,29 @@ export const AdminAgentsDto = z.object({
 export type AdminAgentsDto = z.infer<typeof AdminAgentsDto>;
 export const AdminAgentBody = z.strictObject({ baseVersion: z.int().min(1).nullable(), agent: z.enum(TRIAL_AGENTS), on: z.boolean() });
 export type AdminAgentBody = z.infer<typeof AdminAgentBody>;
+
+/**
+ * People and access, Users (F-B3, PRD "Area admin"): everyone who can sign in, whether they are an app Admin, and their
+ * role in each AI-DLC project of a space that is not archived, every project listed (never cut).
+ */
+export const ADMIN_PEOPLE_SORTS = ["name", "email", "lastLoginAt"] as const;
+export const ADMIN_PERSON_ADMIN = ["admin", "none"] as const;
+export const ADMIN_PERSON_STATUS = ["active", "off"] as const;
+export const AdminPeopleQuery = ListQuery.extend({
+  sort: sortParam(ADMIN_PEOPLE_SORTS), admin: filterSelection(z.enum(ADMIN_PERSON_ADMIN)).optional(),
+  projectId: filterSelection(z.uuid()).optional(), status: filterSelection(z.enum(ADMIN_PERSON_STATUS)).optional(),
+});
+export type AdminPeopleQuery = z.infer<typeof AdminPeopleQuery>;
+export const AdminPersonDto = z.object({
+  id: z.uuid(), name: z.string(), email: z.string(),
+  /** The app-Admin role the person holds (Superadmin over Admin), or null. */
+  adminRole: z.enum(["Superadmin", "Admin"]).nullable(),
+  /** Every AI-DLC project they are in, by name; Product Owner over Member when they hold both. */
+  projects: z.array(z.object({ id: z.uuid(), name: z.string(), role: z.enum(["owner", "member"]) })),
+  isActive: z.boolean(), lastLoginAt: z.string().nullable(),
+});
+export type AdminPersonDto = z.infer<typeof AdminPersonDto>;
+export const AdminPeoplePage = z.object({
+  items: z.array(AdminPersonDto), total: z.int(), page: z.int(), pageSize: z.int(), totalCapped: z.boolean().optional(),
+});
+export type AdminPeoplePage = z.infer<typeof AdminPeoplePage>;
