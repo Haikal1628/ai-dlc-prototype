@@ -8,6 +8,8 @@ import { scrubbedEnv, sh, type Ran } from "./proc";
 import { placeSlopRules, removeSlopRules } from "./antislop";
 import { DIFF_FILE, SCREENS_DIR, SYSTEM, taskPrompt, type PromptRole } from "./prompts";
 import { parseQa, QA_SCHEMA } from "./qa-schema";
+import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
+import { progressBlock, qaChecksIn } from "@starterkit/shared/aidlc/qa-progress";
 
 /**
  * Agents on Claude Code headless (`claude -p`, PRD §4.2). Flags checked against `claude --help` 2.1.348 and
@@ -210,8 +212,12 @@ function resultBlock(name: string, content: unknown): string | null {
  * start of a written file), what each read or search gave back, what the agent says and thinks, and each tool call that
  * was refused or failed. A block's first line says what happens; the lines under it show it. Not JSON, or nothing to show:
  * no block. One watcher per agent call: it remembers which tool each answer belongs to.
+ *
+ * `qa` (QA's call with an approved plan, pesanan C4c): each progress line of QA's own text ("QA-CHECK 2: met", a number of
+ * the plan's `count` criteria) also becomes one block of its own, after the text. Only an assistant text part counts: a
+ * thought, a tool call's input (a file written, a search), a tool's answer and the diff it reads never do.
  */
-export function agentWatcher(dir: string): (line: string) => string[] {
+export function agentWatcher(dir: string, qa?: { attempt: number; count: number }): (line: string) => string[] {
   const tools = new Map<string, string>();
   return (line) => {
     let j: { type?: string; message?: { content?: unknown } };
@@ -223,7 +229,10 @@ export function agentWatcher(dir: string): (line: string) => string[] {
           if (typeof c.id === "string") tools.set(c.id, String(c.name));
           return [toolBlock(String(c.name), (c.input ?? {}) as Record<string, unknown>, dir)];
         }
-        if (c.type === "text" && typeof c.text === "string" && c.text.trim()) return [["Says:", ...shown(linesOf(c.text.trim()), "  ", SHOW.textLines)].join("\n")];
+        if (c.type === "text" && typeof c.text === "string" && c.text.trim()) {
+          const checks = qa ? qaChecksIn(c.text.replace(/\r/g, ""), qa.count).map((k) => progressBlock(qa.attempt, k.n, k.met)) : [];
+          return [["Says:", ...shown(linesOf(c.text.trim()), "  ", SHOW.textLines)].join("\n"), ...checks];
+        }
         if (c.type === "thinking" && typeof c.thinking === "string" && c.thinking.trim()) return [["Thinking:", ...shown(linesOf(c.thinking.trim()), "  ", SHOW.textLines)].join("\n")];
         return [];
       });
@@ -293,7 +302,8 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     try {
       // The terminal's own listener (--live) and the engine's for this call (the web's "See the work"): either or both.
       const watch = shown ? (actor: Agent, line: string) => { o.onActivity?.(actor, line); i.onActivity?.(line); } : undefined;
-      const see = watch ? agentWatcher(i.dir) : null;
+      const progress = role === "qa" ? { attempt: i.attempt, count: shortPlan(i.run.planSummary, i.run.baselineVersion)?.criteria.length ?? 0 } : undefined;
+      const see = watch ? agentWatcher(i.dir, progress) : null;
       r = await o.runner(args, i.dir, o.noLimits ? 0 : l.minutes * 60_000, watch && see ? (line) => { for (const a of see(line)) watch(ACTOR[role], a); } : undefined);
     } finally {
       if (diffFile) rmSync(diffFile, { force: true });
