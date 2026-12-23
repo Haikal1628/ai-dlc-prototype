@@ -15,13 +15,28 @@ export interface G2View {
   /** What QA says it did not check (Q23): empty when nothing was left out, null when it did not tell (an older run). */
   notChecked: string[] | null;
   notes: string[];
+  /** QA's one sentence on what to try in the test server (PRD 1.10), in its own words; null when it said nothing. */
+  whatToTry: string | null;
+  /** The checks in one line (PRD 1.10), each part from the logged evidence; a check that did not run says so. */
+  said: G2Said[];
+}
+export type G2Said = "ciPassed" | "ciFailed" | "ciNotRun" | "qaPassed" | "qaNotPassed" | "qaNotRun" | "securityChecked" | "securityNotes" | "securityNotCalled";
+
+/** The one line of checks: what CI, QA and the Security Engineer recorded, never a pass for a check that did not run. */
+export function g2Said(e: Evidence): G2Said[] {
+  return [
+    !e.ci ? "ciNotRun" : e.ci.green ? "ciPassed" : "ciFailed",
+    !e.qa ? "qaNotRun" : e.qa.verdict === "PASS" && e.qa.criteria.every((c) => c.met) ? "qaPassed" : "qaNotPassed",
+    e.safety.security === "passed" ? "securityChecked" : e.safety.security === "lowOnly" ? "securityNotes" : "securityNotCalled",
+  ];
 }
 
 export function g2View(run: RunState): G2View {
   const evidence = run.log.findLast((e) => e.evidence)?.evidence;
   const security = run.log.findLast((e) => e.actor === "Security" && e.findings);
   const notes = (security?.findings ?? []).filter((f) => f.level === "Low").map((f) => f.title);
-  const notChecked = run.log.findLast((e) => e.actor === "QA" && e.title.startsWith("QA verdict: "))?.notChecked ?? null;
-  if (!evidence) return { files: null, checks: null, criteria: [], notChecked, notes };
-  return { files: evidence.files, checks: g2Checks(evidence), criteria: evidence.qa?.criteria ?? [], notChecked, notes };
+  const verdict = run.log.findLast((e) => e.actor === "QA" && e.title.startsWith("QA verdict: "));
+  const notChecked = verdict?.notChecked ?? null, whatToTry = verdict?.whatToTry ?? null;
+  if (!evidence) return { files: null, checks: null, criteria: [], notChecked, notes, whatToTry, said: [] };
+  return { files: evidence.files, checks: g2Checks(evidence), criteria: evidence.qa?.criteria ?? [], notChecked, notes, whatToTry, said: g2Said(evidence) };
 }

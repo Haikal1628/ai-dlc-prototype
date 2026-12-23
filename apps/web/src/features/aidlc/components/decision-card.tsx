@@ -7,6 +7,7 @@ import type { ImpactCode } from "@starterkit/shared/aidlc/run";
 import type { PlanCheck } from "@starterkit/shared/aidlc/plan-check";
 import type { Recommendation } from "@starterkit/shared/aidlc/recommend";
 import type { ParkedWay } from "@starterkit/shared/aidlc/run";
+import type { G2Said } from "../g2-model";
 import { BlockedButton, Disclosure, Field, InfoTip, Progress, RadioGroup } from "@starterkit/ui/ds";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -72,6 +73,10 @@ export type DecisionCardProps = {
   change?: { before?: string; after?: string; text?: ReactNode };
   /** G2: the checks, counted in one line. */
   checks?: readonly DecisionCheck[];
+  /** G2: the checks as one line of words (PRD 1.10), each from the logged evidence. */
+  said?: readonly G2Said[];
+  /** G2: QA's one sentence on what to try (PRD 1.10), shown as its words; absent or null: no row. */
+  whatToTry?: string | null;
   /** G2: the Security Engineer's Low findings, titles only (PRD §4: "Low becomes a note on the final approval card"). */
   notes?: readonly string[];
   /** What QA did not check (PRD 12.4): always a row on the final approval; null: QA did not tell. */
@@ -81,7 +86,7 @@ export type DecisionCardProps = {
   /** Room left (PRD 0.95, Q18): the small line of what is left of the retry limits, under the header. */
   room?: ReactNode;
   /** G2: the run's own test server (kontrak-agent-0.79 section 5): its health address and whether it answered. */
-  preview?: { url: string; healthy: boolean };
+  preview?: { url: string; healthy: boolean; account?: string };
   /** G2: what the run has cost (no cap, PRD 1.27). */
   cost?: { usd: number };
   /** G3: the "Ready to release" block. */
@@ -206,7 +211,7 @@ function ReleaseFacts({ release }: { release: DecisionRelease }) {
  * Try it: the change's own test server, opened in a new tab at its origin. One that failed its health check is not kept
  * running for the requester, so it says so and offers no address (the requester decides from the checks).
  */
-function TryIt({ preview }: { preview: { url: string; healthy: boolean } }) {
+function TryIt({ preview }: { preview: { url: string; healthy: boolean; account?: string } }) {
   const t = useT();
   const origin = new URL(preview.url).origin + "/";
   return (
@@ -215,7 +220,7 @@ function TryIt({ preview }: { preview: { url: string; healthy: boolean } }) {
         <span className="grid gap-1">
           <span className="inline-flex items-start gap-2">
             <Icon icon={preview.healthy ? CheckIcon : WarningIcon} size={16} className={cn("mt-0.5 shrink-0", preview.healthy ? "text-healthy-ink" : "text-degraded-ink")} />
-            <span>{t(preview.healthy ? "g2.tryHealthy" : "g2.tryUnhealthy")}</span>
+            <span>{t(preview.healthy ? "g2.tryHealthy" : "g2.tryUnhealthy")}{preview.healthy && preview.account && <span data-slot="g2-account" className="block text-body-sm text-fg-3">{t("g2.signInAs", { account: preview.account })}</span>}</span>
           </span>
           {preview.healthy && (
             <span className="flex flex-wrap items-center gap-3">
@@ -269,7 +274,7 @@ function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommen
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { room, variant, role, request, summary, plan, alsoChanges = [], clashes: shared = [], change, preview, checks, notes, notChecked, details, cost, ready, release, happened, pendingMerge = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, onDecide } = p;
+  const { room, variant, role, request, summary, plan, alsoChanges = [], clashes: shared = [], change, preview, checks, said, whatToTry, notes, notChecked, details, cost, ready, release, happened, pendingMerge = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, onDecide } = p;
   // A request this one will wait for needs no warning about shared files: the two never work at once.
   const clashes = shared.filter((c) => !alsoChanges.some((a) => a.run === c.run));
   const t = useT();
@@ -362,6 +367,11 @@ export function DecisionCard(p: DecisionCardProps) {
         <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
           {/* Try it first (PRD 1.10, mockup paralel.html frame 5): the change itself is the thing judged. */}
           {preview && <TryIt preview={preview} />}
+          {whatToTry && (
+            <Row label={t("g2.whatToTry")}>
+              <span data-slot="g2-what-to-try" className="grid gap-0.5"><span>{whatToTry}</span><span className="text-caption text-fg-3">{t("g2.whatToTryBy")}</span></span>
+            </Row>
+          )}
           {change && (
             <Row label={t("g2.changed")}>
               {change.before != null && change.after != null
@@ -375,6 +385,7 @@ export function DecisionCard(p: DecisionCardProps) {
                 {/* Less text (PRD 0.57): a check icon and "12/12" beside the bar; the sentence for screen readers. */}
                 <MetaItem icon={CheckIcon} label={t("g2.passed", { n: passed, total: checks.length })} className="font-medium text-fg" iconClassName={passed === checks.length ? "text-healthy-ink" : undefined}>{`${passed}/${checks.length}`}</MetaItem>
                 <Progress label={t("g2.checks")} hideLabel value={passed} max={checks.length} valueText={t("g2.passed", { n: passed, total: checks.length })} failed={passed < checks.length} />
+                {said && said.length > 0 && <span data-slot="g2-said" className="text-body-sm text-fg-2">{said.map((s) => t(`g2.said.${s}`)).join(" · ")}</span>}
                 {details && <Disclosure summary={<span className="text-body-sm text-primary">{t("g2.details")}</span>}><div className="pt-2">{details}</div></Disclosure>}
               </span>
             </Row>

@@ -301,7 +301,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
               ) : <span className="flex flex-wrap items-center gap-2">{t("g2.changedNotYet")}{seeWorkLink}</span>,
             } : undefined}
             checks={g2?.checks ? CHECKS.filter(([k]) => typeof g2.checks![k] === "boolean").map(([k, label]) => ({ label: t(label), ok: g2.checks![k]! })) : undefined}
-            notes={g2?.notes} notChecked={g2?.notChecked}
+            notes={g2?.notes} notChecked={g2?.notChecked} said={g2?.said} whatToTry={g2?.whatToTry}
             details={g2 && g2.criteria.length > 0 ? (
               <ul className="m-0 grid list-none gap-2 p-0">
                 {g2.criteria.map((c, i) => (

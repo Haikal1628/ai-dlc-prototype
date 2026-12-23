@@ -57,6 +57,26 @@ describe("the final approval card's Try it (kontrak-agent-0.79 section 5, pesana
     expect(box.querySelector("a")).toBeNull();
     expect(button(el, "Setujui")).toBeTruthy();
   });
+  it("the sign-in name from the project's settings sits with a healthy server's address; an unhealthy one names none", async () => {
+    const el = await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: true, account: "demo@shop.test" } }));
+    expect(el.querySelector('[data-slot="g2-account"]')!.textContent).toBe("Sign in as demo@shop.test");
+    await act(async () => root?.unmount());
+    expect((await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: false, account: "demo@shop.test" } }))).querySelector('[data-slot="g2-account"]')).toBeNull();
+  });
+  it("what to try: QA's sentence as its words, as plain text; absent, no row", async () => {
+    const el = await mount(g2({ whatToTry: "<b>Open</b> Reports and press Export CSV." }));
+    const row = el.querySelector('[data-slot="g2-what-to-try"]')!;
+    expect(row.textContent).toBe("<b>Open</b> Reports and press Export CSV.In the QA Engineer's words");
+    expect(row.querySelector("b")).toBeNull();
+    await act(async () => root?.unmount());
+    expect((await mount(g2({ whatToTry: null }))).querySelector('[data-slot="g2-what-to-try"]')).toBeNull();
+  });
+  it("the checks in one line of words, in Indonesian too", async () => {
+    const said = ["ciPassed", "qaPassed", "securityNotCalled"] as const;
+    expect((await mount(g2({ said }))).querySelector('[data-slot="g2-said"]')!.textContent).toBe("Automatic tests passed · QA passed · Security not called");
+    await act(async () => root?.unmount());
+    expect((await mount(g2({ said }), "id")).querySelector('[data-slot="g2-said"]')!.textContent).toBe("Tes otomatis lolos · QA lolos · Keamanan tidak dipanggil");
+  });
   it("no test server: no Try it", async () => {
     expect((await mount(g2())).querySelector('[data-slot="g2-try"]')).toBeNull();
   });
