@@ -11,26 +11,29 @@ import { useT } from "../i18n/lang";
 export function RecommendationBox({ rec, choiceLabel, reasons, still }: { rec: Recommendation; choiceLabel: string | null; reasons: readonly string[]; still: readonly string[] }) {
   const t = useT();
   const has = rec.choice != null;
+  // Less text (Q48, mockup teks-ringkas.html): one line, "AI suggests: Approve"; why, where it comes from and what to
+  // still read yourself sit behind its "i". With no recommendation, its one reason stays in sight.
   return (
     <section data-slot="recommendation" data-choice={rec.choice ?? "none"} aria-label={t("rec.tag")}
-      className={cn("grid gap-2 rounded-lg border p-3.5", has ? "border-primary/30 bg-primary-soft" : "border-line bg-tray")}>
+      className={cn("grid gap-1 rounded-lg border px-3.5 py-2.5", has ? "border-primary/30 bg-primary-soft" : "border-line bg-tray")}>
       <p className="m-0 flex items-center gap-2 text-body font-medium text-fg">
         <Icon icon={InsightIcon} size={16} className={has ? "text-primary" : "text-fg-3"} />
         {has ? t("rec.title", { choice: choiceLabel ?? "" }) : t("rec.noneTitle")}
-        {/* Less text (PRD 0.57): where it comes from is one press away, not a line on every card. */}
-        <InfoTip label={t("rec.sourceTitle")}>{t(rec.because === "planChecked" ? "rec.source.plan" : "rec.source")}</InfoTip>
+        <InfoTip label={t("rec.sourceTitle")}>
+          <span className="grid gap-1.5">
+            {reasons.map((r) => (
+              <span key={r} className="flex items-start gap-2">
+                {/* A tick only for a fact that passed; the plan check's reasons are an opinion, for a change as often as for a yes. */}
+                {rec.because === "planChecked" ? <span aria-hidden className="mx-1 mt-1.5 size-1.5 shrink-0 rounded-full bg-fg-3" /> : <Icon icon={CheckIcon} size={14} className="mt-0.5 shrink-0 text-healthy-ink" />}
+                {r}
+              </span>
+            ))}
+            {still.map((x) => <span key={x} className="flex items-start gap-2"><Icon icon={WarningIcon} size={14} className="mt-0.5 shrink-0 text-degraded-ink" />{x}</span>)}
+            <span className="text-fg-3">{t(rec.because === "planChecked" ? "rec.source.plan" : "rec.source")}</span>
+          </span>
+        </InfoTip>
       </p>
-      <ul className="m-0 grid list-none gap-1 p-0 text-body-sm text-fg-2">
-        {/* A tick only for a fact that passed; the plan check's reasons are an opinion, for a change as often as for a yes. */}
-        {reasons.map((r) => (
-          <li key={r} className="flex items-start gap-2">
-            {rec.because === "planChecked" ? <span aria-hidden className="mx-1 mt-1.5 size-1.5 shrink-0 rounded-full bg-fg-3" /> : <Icon icon={CheckIcon} size={14} className="mt-0.5 shrink-0 text-healthy-ink" />}
-            {r}
-          </li>
-        ))}
-        {!has && <li className="flex items-start gap-2">{t(`rec.none.${rec.because as "highRisk"}`)}</li>}
-        {still.map((s) => <li key={s} className="flex items-start gap-2"><Icon icon={WarningIcon} size={14} className="mt-0.5 shrink-0 text-degraded-ink" />{s}</li>)}
-      </ul>
+      {!has && <p className="m-0 text-body-sm text-fg-2">{t(`rec.none.${rec.because as "highRisk"}`)}</p>}
     </section>
   );
 }
