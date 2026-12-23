@@ -83,10 +83,10 @@ export function InsightsFrame({ tab, url, data, busy, stale, actions, children }
   const t = useT();
   const d = data;
   return (
-    <div className="grid gap-section" aria-busy={busy || undefined}>
+    <div className="grid grid-cols-1 gap-section" aria-busy={busy || undefined}>
       <PageHeader title={t("admin.insights.title")} actions={actions} />
       {stale}
-      <div className="grid gap-4">
+      <div className="grid grid-cols-1 gap-4">
         <p className="m-0 text-body text-fg-2">{t(`admin.${tab}.lead`)}</p>
         <nav aria-label={t("admin.tabs")} className="flex gap-6 border-b border-line">
           {TABS.map((x) => (
@@ -98,8 +98,9 @@ export function InsightsFrame({ tab, url, data, busy, stale, actions, children }
         </nav>
         <div className="flex flex-wrap items-center gap-3">
           {d.projects.length > 1 && (
-            <Segmented<string> label={t("admin.project.label")} value={url.st.projectId ?? ""} onChange={(v) => url.set("project", v || null)}
-              options={[{ value: "", label: t("admin.project.all") }, ...d.projects.map((p) => ({ value: p.id, label: p.name }))]} />
+            // Many projects: the choices scroll sideways in their own strip, never the page.
+            <div className="scroll-quiet min-w-0 max-w-full overflow-x-auto"><Segmented<string> label={t("admin.project.label")} value={url.st.projectId ?? ""} onChange={(v) => url.set("project", v || null)}
+              options={[{ value: "", label: t("admin.project.all") }, ...d.projects.map((p) => ({ value: p.id, label: p.name }))]} /></div>
           )}
           <span className="ml-auto">
             <Segmented<ResultsRange> label={t("admin.range.label")} value={d.range} onChange={(v) => url.set("range", v === "30d" ? null : v)}

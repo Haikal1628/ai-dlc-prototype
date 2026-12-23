@@ -7,7 +7,7 @@ import type { AdminSpendRequestDto } from "@starterkit/shared/contracts/aidlc-ad
 import { BarChart, BreakdownCard } from "@starterkit/ui/charts";
 import { type Column, ColumnsMenu, DataTable, EmptyState, FilterChecks, FilterLayout, FilterSurface, Panel, StatTile, StatTiles, Toolbar, Truncate } from "@starterkit/ui/ds";
 import { CSV_MAX_ROWS } from "@starterkit/shared/audit";
-import { formatDate, formatNumber } from "@starterkit/ui/lib/format";
+import { formatNumber } from "@starterkit/ui/lib/format";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Icon, type IconData } from "@starterkit/ui/ui/icon";
 import { ArrowRightIcon, InfoIcon, ColumnChartIcon, LogIcon, TimeIcon, WarningIcon } from "@starterkit/ui/ui/icons";
@@ -58,7 +58,7 @@ export function spendColumns(t: T): Column<AdminSpendRequestDto>[] {
     { key: "most", header: t("admin.spend.col.most"), mobile: "hidden", cell: (r) => (
       <span className={`whitespace-nowrap text-body-sm ${r.most ? "text-fg" : "text-fg-3"}`}>{r.most ? agentName(t, r.most) : t("admin.spend.mostNone")}</span>
     ) },
-    { key: "updatedAt", header: t("admin.spend.col.updated"), sortable: true, defaultHidden: true, mobile: "hidden", cell: (r) => <span className="whitespace-nowrap text-body-sm text-fg-2">{formatDate(Date.parse(r.updatedAt))}</span> },
+    { key: "updatedAt", header: t("admin.spend.col.updated"), sortable: true, defaultHidden: true, mobile: "hidden", cell: (r) => <span className="whitespace-nowrap text-body-sm text-fg-2">{t.date(Date.parse(r.updatedAt))}</span> },
     { key: "view", header: t("admin.view"), headerCell: <span className="sr-only">{t("admin.view")}</span>, mobile: "hidden", hideable: false, align: "right", cell: (r) => (
       <Link href={runHref(r.id)} aria-label={t("admin.open", { name: `#${r.number} ${r.title}` })} className="inline-flex items-center gap-1 text-body-sm font-medium text-fg hover:underline">
         {t("admin.view")}<Icon icon={ArrowRightIcon} className="size-4" />
@@ -111,7 +111,7 @@ export function AdminSpendingScreen() {
           <div className="grid gap-4 xl:grid-cols-12">
             <Panel className="xl:col-span-7" icon={ColumnChartIcon} title={t("admin.spend.perDay")}>
               {spent ? (
-                <BarChart label={t("admin.spend.perDay")} format={usdText} hideLegend categories={d.days.map((x) => formatDate(Date.parse(x.day)))} series={perDay} />
+                <BarChart label={t("admin.spend.perDay")} format={usdText} hideLegend categories={d.days.map((x) => t.date(Date.parse(x.day)))} series={perDay} />
               ) : <EmptyState icon={ColumnChartIcon} title={t("admin.spend.noSpend")} description={t("admin.spend.noSpendText")} />}
             </Panel>
             <BreakdownCard className="xl:col-span-5" title={t("admin.spend.where")} parts={agentParts(t, d)} otherLabel={t("admin.spend.other")} format={usdText}

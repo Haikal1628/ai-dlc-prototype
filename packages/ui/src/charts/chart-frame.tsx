@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode, useState } from "react";
+import { useKitT } from "../ds/kit-words";
 import { Segmented } from "../ds/segmented";
 
 /**
@@ -38,6 +39,7 @@ export function ChartLegend({ items }: { items: LegendItem[] }) {
 export function ChartFrame({ label, legend, table, children, fill }: {
   label: string; legend?: LegendItem[]; table: { columns: string[]; rows: (string | number)[][]; notes?: string[] }; children: ReactNode; fill?: boolean;
 }) {
+  const k = useKitT();
   const [view, setView] = useState<"chart" | "table">("chart");
   return (
     // grid-cols-1 = minmax(0, 1fr): an implicit `auto` track keeps the plot's last measured SVG width as its minimum,
@@ -45,11 +47,11 @@ export function ChartFrame({ label, legend, table, children, fill }: {
     <figure className={fill ? "m-0 grid min-w-0 flex-1 grid-cols-1 grid-rows-[auto_1fr] gap-3" : "m-0 grid min-w-0 grid-cols-1 gap-3"} aria-label={label}>
       <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
         {legend && <ChartLegend items={legend} />}
-        <Segmented label={`Show ${label} as`} value={view} onChange={setView} options={[{ value: "chart", label: "Chart" }, { value: "table", label: "Table" }]} />
+        <Segmented label={k("kit.chartAs", { label })} value={view} onChange={setView} options={[{ value: "chart", label: k("kit.chart") }, { value: "table", label: k("kit.table") }]} />
       </div>
       {view === "chart" ? children : (
         // Long tables scroll inside the box: a tab stop so keyboard users can scroll it (axe scrollable-region-focusable).
-        <div tabIndex={0} role="region" aria-label={`${label}, table`}
+        <div tabIndex={0} role="region" aria-label={k("kit.tableOf", { label })}
           className="scroll-quiet max-h-80 overflow-auto rounded-lg border border-line outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-primary">
           <table className="w-full border-separate border-spacing-0 text-body-sm">
             <caption className="sr-only">{label}</caption>
