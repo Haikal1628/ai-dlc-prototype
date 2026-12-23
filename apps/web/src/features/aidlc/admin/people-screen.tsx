@@ -18,7 +18,9 @@ import { api, errorText } from "@/lib/client/api";
 import { useAuth } from "@/lib/client/auth-context";
 import { useTableQuery } from "@/lib/client/use-table-query";
 import type { AdminPeopleFilters, UserFilters } from "@/lib/shared/queries";
+import { ClearFilters } from "../components/clear-filters";
 import { panelCount } from "../components/count";
+import { listError } from "../lists-model";
 import { StaleNotice } from "../components/stale-notice";
 import { dialogWords } from "../dialog-words";
 import type { T } from "../i18n";
@@ -61,10 +63,10 @@ function ProjectsCell({ t, p, open, onMore }: { t: T; p: PersonRow; open: boolea
  * Person, Admin, Projects and role (an app Admin's list only), Status as coloured words, Last sign-in, and last Can create
  * projects (an app Admin's list only, mockup new-project frame 3).
  */
-function peopleColumns(t: T, withProjects: boolean, isOpen: (id: string) => boolean, open: (id: string) => void, def: { key: string; path: string }): Column<PersonRow>[] {
+export function peopleColumns(t: T, withProjects: boolean, isOpen: (id: string) => boolean, open: (id: string) => void, def: { key: string; path: string }): Column<PersonRow>[] {
   return [
-    { key: "name", header: t("admin.people.col.person"), sortable: true, mobile: "title", className: "min-w-48", cell: (p) => (
-      <span className="flex min-w-0 max-w-72 items-center gap-2.5">
+    { key: "name", header: t("admin.people.col.person"), sortable: true, mobile: "title", cell: (p) => (
+      <span className="flex min-w-0 items-center gap-2.5">
         <Avatar name={p.name} seed={p.id} />
         <span className="grid min-w-0">
           <Truncate title={p.name}><span className="text-body text-fg">{p.name}</span></Truncate>
@@ -72,18 +74,21 @@ function peopleColumns(t: T, withProjects: boolean, isOpen: (id: string) => bool
         </span>
       </span>
     ) },
-    { key: "admin", header: t("admin.people.col.admin"), mobile: "meta", cell: (p) => (p.adminRole
+    { key: "admin", header: t("admin.people.col.admin"), mobile: "meta", className: "w-32", cell: (p) => (p.adminRole
       ? <span className="text-body-sm text-fg">{p.adminRole === "Superadmin" ? t("admin.people.superadmin") : t("projectRole.Admin")}</span>
       : <span className="text-body-sm text-fg-3"><span aria-hidden="true">-</span><span className="sr-only">{t("admin.people.notAdmin")}</span></span>) },
-    ...(withProjects ? [{ key: "projects", header: t("admin.people.col.projects"), mobile: "meta", className: "min-w-48",
+    ...(withProjects ? [{ key: "projects", header: t("admin.people.col.projects"), mobile: "meta", className: "w-72",
       cell: (p: PersonRow) => <ProjectsCell t={t} p={p} open={isOpen(p.id)} onMore={() => open(p.id)} /> } satisfies Column<PersonRow>] : []),
-    { key: "status", header: t("members.col.status"), mobile: "meta", cell: (p) => (
-      <span className={`whitespace-nowrap text-body-sm font-medium ${p.isActive ? "text-healthy-ink" : "text-fg-3"}`}>{p.isActive ? t("members.active") : t("admin.people.off")}</span>
+    { key: "status", header: t("members.col.status"), mobile: "meta", className: "w-32", cell: (p) => (
+      <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-body-sm font-medium ${p.isActive ? "text-healthy-ink" : "text-fg-3"}`}>
+        <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${p.isActive ? "bg-healthy-mark" : "bg-stopped-mark"}`} />
+        {p.isActive ? t("members.active") : t("admin.people.off")}
+      </span>
     ) },
-    { key: "lastLoginAt", header: t("admin.people.col.lastSignIn"), sortable: true, mobile: "meta", cell: (p) => (
+    { key: "lastLoginAt", header: t("admin.people.col.lastSignIn"), sortable: true, mobile: "meta", className: "w-40", cell: (p) => (
       <span className="whitespace-nowrap text-body-sm text-fg-2">{p.lastLoginAt ? t.dateTime(Date.parse(p.lastLoginAt)) : t("admin.people.never")}</span>
     ) },
-    ...(withProjects ? [{ key: "creator", header: t("admin.creator.title"), mobile: "meta", cell: (p: PersonRow) => <CreatorCell p={p} def={def} /> } satisfies Column<PersonRow>] : []),
+    ...(withProjects ? [{ key: "creator", header: t("admin.creator.title"), mobile: "meta", className: "w-40", cell: (p: PersonRow) => <CreatorCell p={p} def={def} /> } satisfies Column<PersonRow>] : []),
   ];
 }
 
@@ -111,8 +116,8 @@ function useAccountStatus(def: { key: string; path: string }) {
 }
 
 /** "All people": the panel, its toolbar, the table in its five states and each row's actions. */
-function PeoplePanel({ list, rows, withProjects, filtered, summary, def }: {
-  list: ListParts; rows: PersonRow[]; withProjects: boolean; filtered: boolean; summary: ReactNode; def: { key: string; path: string };
+function PeoplePanel({ list, rows, withProjects, filtered, summary, def, onClear }: {
+  list: ListParts; rows: PersonRow[]; withProjects: boolean; filtered: boolean; summary: ReactNode; def: { key: string; path: string }; onClear: () => void;
 }) {
   const t = useT();
   const router = useRouter();
@@ -132,14 +137,14 @@ function PeoplePanel({ list, rows, withProjects, filtered, summary, def }: {
   };
   return (
     <>
-      <Panel flush icon={UsersIcon} title={t("admin.people.all")} count={panelCount(list.total, list.totalCapped)}
+      <Panel flush size="roomy" title={t("admin.people.all")} count={panelCount(list.total, list.totalCapped)}
         toolbar={<Toolbar end={<><SavedViewsMenu /><ColumnsMenu columns={columns} hidden={list.hidden} onChange={list.setHidden} /></>}>{null}</Toolbar>}>
         {summary}
         <DataTable label={t("admin.people.all")} rowHeight="identity" columns={columns} hidden={list.hidden} rows={rows} rowKey={(p) => p.id} loading={list.loading}
           sort={list.sort} onSortChange={list.onSortChange} paging={list.paging} rowActions={can("user.edit") ? rowActions : undefined}
-          error={list.loadError ? { title: t("admin.people.loadFailed"), cause: errorText(list.loadError), onRetry: () => void list.query.refetch() } : null}
+          error={list.loadError ? listError(t, list.loadError, t("admin.people.loadFailed"), () => void list.query.refetch()) : null}
           empty={filtered
-            ? { icon: UsersIcon, title: t("admin.people.noMatch"), description: t("admin.people.noMatchText") }
+            ? { icon: UsersIcon, title: t("admin.people.noMatch"), description: t("ui.list.noMatchText"), action: <ClearFilters onClear={onClear} /> }
             : { icon: UsersIcon, title: t("admin.people.none"), description: t("admin.people.noneText") }} />
         {withProjects && <p className="m-0 border-t border-line px-4 py-3 text-caption text-fg-3 md:px-6">{t("admin.creator.note")}</p>}
       </Panel>
@@ -188,7 +193,7 @@ function AdminPeople() {
             <FilterChecks label={t("admin.project.label")} value={draft.projectId} options={projects.map((p) => ({ value: p.id, label: p.name }))} onChange={(projectId) => patch({ projectId })} />
           </>
         )}>
-        {({ summary }) => <PeoplePanel list={list} rows={list.rows} withProjects filtered={narrowed(values)} summary={summary} def={def} />}
+        {({ summary }) => <PeoplePanel list={list} rows={list.rows} withProjects filtered={narrowed(values)} summary={summary} def={def} onClear={() => list.set(ADMIN_DEFAULTS)} />}
       </FilterLayout>
     </FilterSurface>
   );
@@ -213,7 +218,7 @@ function ViewerPeople() {
         fields={[{ key: "q", label: t("admin.audit.searchField") }, { key: "status", label: t("members.col.status"), multiple: true, format: status.format }, { key: "role", label: t("admin.people.role"), multiple: true }]}
         onApply={(v, o) => list.set(v, o)}
         filters={(draft, patch) => <FilterChecks label={t("members.col.status")} value={draft.status} options={status.options} onChange={(s) => patch({ status: s })} />}>
-        {({ summary }) => <PeoplePanel list={list} rows={rows} withProjects={false} filtered={narrowed(values)} summary={summary} def={def} />}
+        {({ summary }) => <PeoplePanel list={list} rows={rows} withProjects={false} filtered={narrowed(values)} summary={summary} def={def} onClear={() => list.set(VIEWER_DEFAULTS)} />}
       </FilterLayout>
     </FilterSurface>
   );
@@ -231,13 +236,10 @@ export function PeopleScreen({ admin }: { admin: boolean }) {
   const t = useT();
   const { can } = useAuth();
   return (
-    <div className="grid gap-section">
-      <PageHeader title={t("nav.people")} actions={can("user.create")
+    <div className="grid gap-6">
+      <PageHeader title={t("nav.people")} description={t("admin.people.lead")} actions={can("user.create")
         ? <Button variant="secondary" asChild><Link href="/users/new"><Icon icon={AddIcon} />{t("admin.people.invite")}</Link></Button> : undefined} />
-      <div className="grid gap-4">
-        <p className="m-0 text-body text-fg-2">{t("admin.people.lead")}</p>
-        <PeopleTabs current="users" />
-      </div>
+      <PeopleTabs current="users" />
       {admin ? <AdminPeople /> : <ViewerPeople />}
     </div>
   );
