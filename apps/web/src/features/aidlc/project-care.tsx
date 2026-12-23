@@ -44,15 +44,15 @@ export function ProjectCareDialog({ space, project, action, onClose }: { space: 
     );
   }
   return (
-    <LazyConfirmActionDialog {...shared} title={t("projectManage.deleteTitle", { name })} description={t("projectManage.deleteBody")} confirmText={name}
+    <LazyConfirmActionDialog {...shared} title={t("projectManage.deleteTitle", { name })} description={t("projectManage.deleteBody")} confirmText={name.trim().replace(/\s+/g, " ")}
       impact={[t("projectManage.deleteImpact1"), t("projectManage.deleteImpact2", { app: BRAND.name }), t(project.setup.sentTo ? "projectManage.deleteImpact3" : "projectManage.deleteImpact3None")]}
       actionLabel={t("projectManage.delete")}
       onConfirm={async (v) => {
         await api(url(space, "delete"), { method: "POST", body: JSON.stringify({ name: v.confirm.trim() }) });
-        // Leave first: refreshing first would show this page's "not found" for a moment.
+        // Leave first: refreshing first would ask again for a project that is gone; the list reads itself anew.
         router.push("/aidlc/projects");
         toast.success(t("projectManage.deleted", { name }));
-        void qc.invalidateQueries({ queryKey: AIDLC_KEY });
+        void qc.invalidateQueries({ queryKey: AIDLC_KEY, refetchType: "none" });
       }} />
   );
 }

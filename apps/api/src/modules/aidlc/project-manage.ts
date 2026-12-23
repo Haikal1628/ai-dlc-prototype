@@ -31,6 +31,8 @@ import { removeSetupFolder, setAsideSetupFolder } from "./new-project-setup";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { deployHome, inSpace, manager, projectDto, projectRow, reposRoot } from "./service";
 
+/** A name as a page shows it: a browser draws several spaces as one, so that is what the person types. */
+const oneSpace = (name: string) => name.trim().replace(/\s+/g, " ");
 const target = (x: { id: string; name: string }) => ({ type: "aidlc_project", id: x.id, label: x.name });
 
 export async function connectProject(ctx: Ctx, b: ConnectAidlcProjectBody, deps: { lsRemote?: LsRemote } = {}) {
@@ -131,7 +133,7 @@ export async function deleteProject(ctx: Ctx, b: DeleteAidlcProjectBody): Promis
       const actor = await manager(tx, ctx, "aidlc.manage", { archivedToo: true });
       if (!isAppAdmin(actor.user.roles)) throw new ApiError("forbidden", "Only an Admin can delete a project.");
       const x = await projectRow(tx, ctx.space!.id, true);
-      if (b.name.trim() !== x.name) throw new ApiError("bad_request", "The name doesn't match. Type the project's name as it is shown.");
+      if (oneSpace(b.name) !== oneSpace(x.name)) throw new ApiError("bad_request", "The name doesn't match. Type the project's name as it is shown.");
       if (x.setup === "pending") throw new ApiError("invalid_state", "This project's folder is still being made. Delete it once the setup is done.");
       await assertQuiet(tx, x.id);
       const requests = await tx.$count(r, eq(r.projectId, x.id));

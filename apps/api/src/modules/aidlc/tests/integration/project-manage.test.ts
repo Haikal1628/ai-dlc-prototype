@@ -152,6 +152,12 @@ describe("Delete", () => {
     expect((await post(x, "delete", f.token.ana, { name: x.name })).status).toBe(204);
   });
 
+  it("a name with two spaces is typed as the page shows it, with one", async () => {
+    const x = await project();
+    await inIt(x, (tx) => tx.update(aidlcProjects).set({ name: "Booking  Futsal" }).where(eq(aidlcProjects.id, x.id)));
+    expect((await post(x, "delete", f.token.ana, { name: "Booking Futsal" })).status).toBe(204);
+  });
+
   it("a folder the app didn't make stays", async () => {
     const x = await project();
     const folder = path.join(reposRoot()!, x.slug);

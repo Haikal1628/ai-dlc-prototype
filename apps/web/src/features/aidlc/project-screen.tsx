@@ -136,7 +136,7 @@ function ProjectDetail({ id, space, can, roles, admin }: { id: string; space: st
     <div className="grid gap-6">
       <PageHeader title={p.name} back={back} more={more.length ? more : undefined}
         status={<span className="flex flex-wrap items-center gap-2">
-          <DataSourceLabel source="live" />
+          {archived ? <span className="inline-flex items-center gap-1.5 text-body-sm text-fg-2"><span aria-hidden="true" className="size-2 rounded-full bg-fg-4" />{t("projects.filter.archived")}</span> : <DataSourceLabel source="live" />}
           {p.killed && <StatusChip health={statusTone("off")} label={t("kill.title")} />}
         </span>}
         description={<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -169,8 +169,9 @@ function ProjectDetail({ id, space, can, roles, admin }: { id: string; space: st
       {tab !== "runs" && <ChunkBoundary>
         {tab === "members" && <ProjectMembers space={space} name={p.name} can={archived ? [] : can} myRoles={roles} />}
         {tab === "parts" && <ProjectParts space={space} name={p.name} edit={!archived && can.includes("aidlc.parts") && p.setup.state === "ready"} onAgreed={() => router.push(`${pathname}?tab=members`)} />}
-        {tab === "settings" && <ProjectSettings space={space} project={p} />}
+        {/* Before the rules: their Save bar stays at the foot of the window and saves the rules only. */}
         {tab === "settings" && p.setup.state === "ready" && <ProjectCode space={space} project={p} githubPush={home?.githubPush ?? false} />}
+        {tab === "settings" && <ProjectSettings space={space} project={p} />}
       </ChunkBoundary>}
     </div>
   );

@@ -25,11 +25,11 @@ const NewRequestDialog = dynamic(() => import("./new-request-dialog").then((m) =
 /** How many waiting decisions the bell lists; the rest wait on Home. */
 const BELL_MAX = 5;
 
-/** Home's summary for every project (one source with the badge, the bell and the picker), and the picked project. */
+/** Home's summary for every project (one source with the badge, the bell and the picker), and the picked project; an archived one is put away (PRD 1.31). */
 export function useBar() {
   const q = useAidlcHomeData();
   const { prefs, update } = usePrefs();
-  const projects = q.data?.projects ?? [];
+  const projects = (q.data?.projects ?? []).filter((p) => !p.archived);
   return { q, projects, selected: picked(projects, prefs.project), pick: (project: string | null) => update({ project }) };
 }
 
