@@ -23,9 +23,11 @@ const OWN_FILE: Partial<Record<GateRole, readonly string[]>> = { architect: ["ar
 const RESERVED = ["change.diff", "requirements.md", "architecture-review.md", "design.md", "sketch.svg", "security-review.md", "qa-verdict.json", "evidence.md", "events.jsonl", "request.md"];
 /**
  * `shared`: the changed files under the project's shared folders, for a run with an area (allowed, and a full-path change).
+ * `kept`: a refusal for size or for the area alone keeps the files this role may write, as a patch, so the next try goes on
+ * from them instead of paying for the same work again (first real web run, 23 Dec 2026). The gate judges it all again.
  * `outsideArea`: the refusal is the Software Engineer writing outside the run's area, which goes back as a rework.
  */
-export type GateResult = { ok: true; files: string[]; lines: number; shared: string[] } | { ok: false; reason: string; outsideArea?: true };
+export type GateResult = { ok: true; files: string[]; lines: number; shared: string[] } | { ok: false; reason: string; outsideArea?: true; kept?: string };
 
 /**
  * Design decision (a), 2026-12-18: the Builder may tick its own run's tasks.md checkboxes, nothing else. `after` passes
@@ -65,7 +67,13 @@ async function undo(dir: string, base: string) {
 }
 
 export async function gate(dir: string, i: GateInput): Promise<GateResult> {
-  const refuse = async (reason: string, outsideArea = false): Promise<GateResult> => { await undo(dir, i.base); return { ok: false, reason, ...(outsideArea ? { outsideArea: true as const } : {}) }; };
+  const refuse = async (reason: string, outsideArea = false, keep: string[] = []): Promise<GateResult> => {
+    const patch = keep.length ? (await git(dir, "diff", "--cached", "--binary", "--no-renames", i.base, "--", ...keep.map((f) => `:(literal)${f}`))).stdout ?? "" : "";
+    await undo(dir, i.base);
+    return { ok: false, reason, ...(outsideArea ? { outsideArea: true as const } : {}), ...(patch.trim() ? { kept: patch } : {}) };
+  };
+  /** What this role may write in this run: the part of a refused change worth keeping. */
+  const mayWrite = (f: string) => !under(f, i.cfg.lockedPaths) && allowed(i.role, f, i) && (i.role !== "builder" || !i.area || under(f, i.area.paths) || under(f, i.cfg.sharedPaths));
   const shared: string[] = [];
   try {
     if (existsSync(i.killFile)) return await refuse("The kill switch is active: no change is applied.");
@@ -102,10 +110,10 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
         const other = i.cfg.areas.find((a) => a.id !== i.area!.id && under(file, a.paths));
         return await refuse(other
           ? `The change touches the area ${other.name}, which this request is not for: ${file}.`
-          : `The change is outside the area ${i.area.name}, which this request is for: ${file}.`, true);
+          : `The change is outside the area ${i.area.name}, which this request is for: ${file}.`, true, rows.map((x) => x.split("\t")[2]!).filter(mayWrite));
       }
     }
-    if (lines > i.cfg.maxDiffLines) return await refuse(`The change has ${lines} lines, over the limit of ${i.cfg.maxDiffLines}.`);
+    if (lines > i.cfg.maxDiffLines) return await refuse(`The change has ${lines} lines, over the limit of ${i.cfg.maxDiffLines}.`, false, files.filter(mayWrite));
     return { ok: true, files, lines, shared };
   } catch (e) {
     return refuse(`The gate could not check the change: ${(e as Error).message}`);

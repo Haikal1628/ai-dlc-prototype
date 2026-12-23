@@ -258,7 +258,9 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   if (paths.maxDiffLines && WRITERS.includes(role)) {
     parts.push(block("Size of your change", `At most ${paths.maxDiffLines} lines in all, counting every line you add or remove in every file you write, documents and sketches included. Over that, the whole change is refused and undone. Aim for well under it: write short documents, and in an SVG put several shapes on one line.`));
     const no = refusedBefore(r);
-    if (no) parts.push(block("Your last change was refused and undone", `${no}\nAvoid the same reason this time.`));
+    if (no) parts.push(i.restored
+      ? block("Your last change was refused, and its files are back in place", `${no}\nThe files you may write are in the working copy as you left them. Read them and change only what the reason asks; do not write them again from the start.`)
+      : block("Your last change was refused and undone", `${no}\nAvoid the same reason this time.`));
   }
   const attached = ATTACHMENT_ROLES.includes(role) ? attachmentsBlock(i) : null;
   if (attached) parts.push(attached);
@@ -278,7 +280,7 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
       ...(role === "builder" ? (r.alsoAreas ?? []).map((a) => `Also, as the approved plan says, ${a.name}: ${a.paths.join(", ")}`) : []),
       `Shared folders, written only when the change needs them: ${shared}`,
       role === "planner"
-        ? "In plan.md, list every file outside the area the change needs. When the request truly needs another area, say so in plain words in the plan: once the requester approves it, the Software Engineer may write there too. A file that no area and no shared folder holds is always refused, also after approval: plan without it."
+        ? "In plan.md, list every file outside the area the change needs. When the request truly needs another area, say so in plain words in the plan: once the requester approves it, the Software Engineer may write there too. A file that no area and no shared folder holds (package.json at the root) needs that approval too: plan without it unless the request cannot do without, and then name it by its full path in tasks.md, or it is refused."
         : "Write code only in the folders above and, when needed, the shared folders. A file anywhere else is refused and the work comes back to you: never widen the area yourself.",
     ].join("\n")));
   }

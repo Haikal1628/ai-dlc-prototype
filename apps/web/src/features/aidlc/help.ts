@@ -2,28 +2,16 @@ import type { ProjectRole } from "@starterkit/shared/aidlc/members";
 import type { T } from "./i18n";
 
 /**
- * W3 help (PRD §12 "Bantuan muncul saat relevan"): the glossary (G1, G2, Verified PR, verdict, diparkir, in the PRD's
- * order), each verdict's meaning and what follows (PRD §5), a tip the first time a person meets a gate, a question, a
- * parked run or a verdict, and the empty "Needs action" per role. No forced tour. Terms in their glossary form (i18n/glossary.ts).
+ * W3 help (PRD §12 "Bantuan muncul saat relevan"): each verdict's meaning and what follows (PRD §5), the store of which
+ * tips a person dismissed, and the empty "Needs action" per role. No forced tour. The old glossary and tip texts never
+ * showed and are gone (Q48, PRD 1140); Help v2 (help-v2.ts) holds the words.
  */
-export const HELP_TERMS = ["g1", "g2", "verifiedPr", "verdict", "parked"] as const;
 export const VERDICTS = ["PASS", "FAIL", "INCONCLUSIVE", "BLOCKED"] as const;
 export type Verdict = (typeof VERDICTS)[number];
 export const TIPS = ["g1", "g2", "question", "parked", "verdict.PASS", "verdict.FAIL", "verdict.INCONCLUSIVE", "verdict.BLOCKED"] as const;
 export type Tip = (typeof TIPS)[number];
 
 const people = (t: T) => ({ owner: t.actor("Owner"), approver: t.actor("Approver"), admin: t.actor("Admin") });
-
-export function helpGlossary(t: T): { key: (typeof HELP_TERMS)[number]; term: string; definition: string }[] {
-  const p = people(t);
-  return [
-    { key: "g1", term: t("help.term.g1"), definition: t("help.def.g1", p) },
-    { key: "g2", term: t("help.term.g2"), definition: t("help.def.g2") },
-    { key: "verifiedPr", term: t("help.term.verifiedPr"), definition: t("help.def.verifiedPr") },
-    { key: "verdict", term: t("help.term.verdict"), definition: t("help.def.verdict") },
-    { key: "parked", term: t("help.term.parked"), definition: t("help.def.parked") },
-  ];
-}
 
 export const verdictHelp = (t: T, v: Verdict) => ({ means: t(`help.verdict.${v}.means`), next: t(`help.verdict.${v}.next`) });
 
