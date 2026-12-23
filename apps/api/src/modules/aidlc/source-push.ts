@@ -114,7 +114,9 @@ async function send(dir: string, number: number, t: Target, deps: PushDeps): Pro
   const emptyThere = !!heads?.ok && !/\trefs\/heads\/main$/m.test(heads.out);
   if (theirs === null && !emptyThere) return { key: "unreachable" };
   if (theirs && own && (await isAncestor(own, theirs))) return { key: "reached", sha: own };
-  const sha = (await git(dir, ["rev-parse", "--verify", "--quiet", "refs/heads/main"])).out;
+  // The newest run's merge on main, never main's head: a take's own merge on top of it was never checked by a run, and
+  // waits for the next run's merge, which is built and checked on it (review 1).
+  const sha = (await git(dir, ["log", "-1", "--first-parent", "--format=%H", "-E", "--grep=^Merge run [0-9]+: ", "refs/heads/main"])).out;
   if (!sha) return { key: "unreachable" };
   if (theirs && !(await isAncestor(theirs, sha))) return { key: "moved" };
   if (await folderBusy(git, t, false)) return { key: "dirty" };
@@ -255,31 +257,48 @@ export async function takeSource(dir: string, setup: unknown, o: { lock: <T>(f: 
     if (!theirs || !ours || theirs === ours || (await isAncestor(theirs, ours))) return null;
     const count = async (from: string, to: string) => Number((await git(dir, ["rev-list", "--count", `${from}..${to}`])).out) || 0;
     const settings = async (from: string, to: string) => !(await git(dir, ["diff", "--quiet", from, to, "--", PROJECT_SETTINGS])).ok;
-    let next: string, starter: Taken["starter"];
-    if (await isAncestor(ours, theirs)) next = theirs;
-    else {
+    /** The starter restart (a run's start only): main again from the source's main, the starter made again or dropped. */
+    const restart = async (): Promise<{ next: string; starter: NonNullable<Taken["starter"]> } | null> => {
       if (!o.starter) return null;
       // Only the app's own starter commit(s) are ours alone, and no run has a branch.
       const mine = (await git(dir, ["log", "--format=%an%x1f%s", `${theirs}..${ours}`])).out.split("\n").filter(Boolean);
       const onlyStarter = mine.length > 0 && mine.every((l) => l === `${ORCHESTRATOR}\u001f${STARTER_MESSAGE}`);
       const branches = (await git(dir, ["for-each-ref", "--count=1", "--format=%(refname)", "refs/heads/aidlc/"])).out;
       if (!onlyStarter || branches) return null;
-      if ((await git(dir, ["cat-file", "-e", `${theirs}:${PROJECT_SETTINGS}`])).ok) {
-        next = theirs;
-        starter = "dropped";
-      } else {
-        const blob = (await git(dir, ["rev-parse", "--verify", "--quiet", `${ours}:${PROJECT_SETTINGS}`])).out;
-        if (!blob) return null;
-        // The starter made again on top of the source's main, through a private index: the folder's files are untouched here.
-        const index = { GIT_INDEX_FILE: path.join(dir, ".git", "aidlc-take.index") };
-        const tree = (await git(dir, ["read-tree", theirs], null, index)).ok
-          && (await git(dir, ["update-index", "--add", "--cacheinfo", `100644,${blob},${PROJECT_SETTINGS}`], null, index)).ok
-          ? (await git(dir, ["write-tree"], null, index)).out : "";
-        rmSync(index.GIT_INDEX_FILE, { force: true });
-        next = tree ? (await git(dir, ["commit-tree", tree, "-p", theirs, "-m", STARTER_MESSAGE])).out : "";
-        if (!next) return null;
-        starter = "redone";
-      }
+      if ((await git(dir, ["cat-file", "-e", `${theirs}:${PROJECT_SETTINGS}`])).ok) return { next: theirs, starter: "dropped" };
+      const blob = (await git(dir, ["rev-parse", "--verify", "--quiet", `${ours}:${PROJECT_SETTINGS}`])).out;
+      if (!blob) return null;
+      // The starter made again on top of the source's main, through a private index: the folder's files are untouched here.
+      const index = { GIT_INDEX_FILE: path.join(dir, ".git", "aidlc-take.index") };
+      const tree = (await git(dir, ["read-tree", theirs], null, index)).ok
+        && (await git(dir, ["update-index", "--add", "--cacheinfo", `100644,${blob},${PROJECT_SETTINGS}`], null, index)).ok
+        ? (await git(dir, ["write-tree"], null, index)).out : "";
+      rmSync(index.GIT_INDEX_FILE, { force: true });
+      const made = tree ? (await git(dir, ["commit-tree", tree, "-p", theirs, "-m", STARTER_MESSAGE])).out : "";
+      return made ? { next: made, starter: "redone" } : null;
+    };
+    /**
+     * Both changed (design, 23 Dec 2026): the source's main merged into the project's with a commit the app makes, ours
+     * first, only when git finds no conflict; the source untouched, nothing forced or rewritten. A conflict takes nothing,
+     * and the send says "moved" as before. Nothing unchecked reaches the source: a send takes a run's merge, never this
+     * commit, and a run is built on the merged main or, waiting to merge, syncs with it and is checked again. The subject
+     * names no folder of this computer: it goes to the source's history.
+     */
+    const mergeIn = async (): Promise<string | null> => {
+      const trial = await git(dir, ["merge-tree", "--write-tree", "--no-messages", ours, theirs]);
+      const tree = trial.ok ? trial.out.split("\n")[0]!.trim() : "";
+      if (!/^[0-9a-f]{40,64}$/.test(tree)) return null;
+      return (await git(dir, ["commit-tree", tree, "-p", ours, "-p", theirs, "-m", `Took the source's main into ${BRAND.name}'s copy`])).out || null;
+    };
+    let next: string, starter: Taken["starter"];
+    const ff = await isAncestor(ours, theirs);
+    const back = ff ? null : await restart();
+    if (ff) next = theirs;
+    else if (back) ({ next, starter } = back);
+    else {
+      const m = await mergeIn();
+      if (!m) return null;
+      next = m;
     }
     // A run's start makes its branch from main outside this lock: checked again just before main restarts (review 4).
     if (starter && (await git(dir, ["for-each-ref", "--count=1", "--format=%(refname)", "refs/heads/aidlc/"])).out) return null;
