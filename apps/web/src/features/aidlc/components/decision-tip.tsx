@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import Link from "next/link";
+import { useState, type MouseEvent } from "react";
 import { Button } from "@starterkit/ui/ui/button";
 import { HELP_TOGGLE } from "@/lib/shared/help-event";
 import { createTipStore, tipFor, type Tip } from "../help";
@@ -17,18 +18,21 @@ export default function DecisionTip({ tip }: { tip: Tip }) {
   if (!shown) return null;
   const { title, text } = tipFor(t, tip);
   const done = () => { store.dismiss(tip); setShown(false); };
-  const how = () => {
+  // As the sidebar's Help item: the panel once it is on the page, else (or with a modifier, for a new tab) the Help page.
+  const how = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     done();
-    if ("helpReady" in document.documentElement.dataset) window.dispatchEvent(new Event(HELP_TOGGLE));
-    else window.location.assign("/aidlc/help");
+    if (!("helpReady" in document.documentElement.dataset)) return;
+    e.preventDefault();
+    window.dispatchEvent(new Event(HELP_TOGGLE));
   };
   return (
     <div role="note" aria-label={title} data-slot="decision-tip" className="absolute top-0 left-0 z-20 grid w-80 gap-2 rounded-lg bg-card p-4 shadow-overlay ring-1 ring-line animate-pop">
       <p className="m-0 text-body-sm font-semibold text-fg">{title}</p>
       <p className="m-0 text-body-sm text-fg-2">{text}</p>
       <div className="flex gap-2">
-        <Button size="sm" onClick={done}>{t("tip.dismiss")}</Button>
-        <Button size="sm" variant="secondary" onClick={how}>{t("ui.run.tip.how")}</Button>
+        <Button size="sm" variant="secondary" onClick={done}>{t("ui.run.tip.dismiss")}</Button>
+        <Button asChild size="sm" variant="ghost"><Link href="/aidlc/help" onClick={how}>{t("ui.run.tip.how")}</Link></Button>
       </div>
     </div>
   );

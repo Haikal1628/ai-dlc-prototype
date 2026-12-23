@@ -8,7 +8,7 @@ import { both, inApp } from "./render.test-util";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | undefined;
-afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; });
+afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; localStorage.clear(); delete document.documentElement.dataset.helpReady; });
 async function mount(p: DecisionCardProps, lang: Lang = "en") {
   const el = document.createElement("div");
   document.body.append(el);
@@ -51,7 +51,7 @@ const g3 = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
 // card's markup at once sees them whatever test ran before it.
 beforeAll(async () => {
   const question: DecisionCardProps = { variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["A", "B"], onDecide: none };
-  for (const [p, selector] of [[g2(), '[data-slot="recommendation"]'], [g2(), '[data-slot="g2-facts"]'], [g1({ clashes: [{ run: 3, files: ["src/a.ts"] }] }), '[data-slot="clash"]'],
+  for (const [p, selector] of [[g2(), '[data-slot="recommendation"]'], [g2(), '[data-slot="g2-facts"]'], [g2(), '[data-slot="decision-tip"]'], [g1({ clashes: [{ run: 3, files: ["src/a.ts"] }] }), '[data-slot="clash"]'],
     [g3(), '[data-slot="g3-ready"]'], [g3(), '[data-slot="g3-facts"]'], [parked(), 'input[type="radio"]'], [question, "textarea"]] as const) {
     await part(await mount(p), selector);
     await act(async () => root?.unmount());
@@ -298,6 +298,48 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(en).toContain("Also changes outside this part: package.json, Product catalog");
     expect(id).toContain("Juga mengubah di luar bagian ini: package.json, Product catalog");
     expect(both(card(g1())).en).not.toContain("also-outside");
+  });
+  it("Q24: the first-time tip shows once per person per kind of decision; Got it keeps it away, and it is never a second solid primary", async () => {
+    const el = await mount(g2());
+    const tip = await part(el, '[data-slot="decision-tip"]');
+    expect(tip.textContent).toContain("First time giving final approval?");
+    expect([...tip.querySelectorAll("button, a")].map((b) => [b.textContent, (b as HTMLElement).dataset.variant, b.getAttribute("href")])).toEqual([["Got it", "secondary", null], ["How it works", "ghost", "/aidlc/help"]]);
+    await act(async () => (tip.querySelector("button") as HTMLButtonElement).click());
+    expect(el.querySelector('[data-slot="decision-tip"]')).toBeNull();
+    await act(async () => root!.unmount());
+    const again = await mount(g2());
+    await part(again, '[data-slot="recommendation"]');
+    expect(again.querySelector('[data-slot="decision-tip"]')).toBeNull();
+    // Another kind of decision still has its own tip, in the person's language.
+    await act(async () => root!.unmount());
+    expect((await part(await mount(g1(), "id"), '[data-slot="decision-tip"]')).textContent).toContain("Pertama kali menyetujui rencana?");
+  });
+  it("Q24: How it works opens the Help panel once it is on the page, and the tip goes away", async () => {
+    document.documentElement.dataset.helpReady = "";
+    const opened = vi.fn();
+    window.addEventListener("app:help-toggle", opened);
+    const el = await mount(parked());
+    const tip = await part(el, '[data-slot="decision-tip"]');
+    await act(async () => (tip.querySelector("a") as HTMLAnchorElement).click());
+    window.removeEventListener("app:help-toggle", opened);
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('[data-slot="decision-tip"]')).toBeNull();
+  });
+  it("Q25: the decision's name is a dashed word whose meaning a press shows and Escape hides; none on G3 or a read-only card", async () => {
+    const el = await mount(g2());
+    const word = [...el.querySelectorAll("button")].find((b) => b.textContent === "final approval")!;
+    expect(word.className).toContain("decoration-dashed");
+    expect(word.closest("p")!.textContent).toBe(`You are giving final approval${"The last decision: nothing reaches the app without it."}.`);
+    const meaning = document.getElementById(word.getAttribute("aria-describedby")!)!;
+    expect(meaning.textContent).toBe("The last decision: nothing reaches the app without it.");
+    expect(meaning.hasAttribute("data-open")).toBe(false);
+    await act(async () => word.click());
+    expect([meaning.hasAttribute("data-open"), word.getAttribute("aria-expanded")]).toEqual([true, "true"]);
+    await act(async () => { word.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(meaning.hasAttribute("data-open")).toBe(false);
+    expect(both(card(g2({ readOnly: true }))).en).not.toContain("decoration-dashed");
+    expect(both(card(g3())).en).not.toContain("decoration-dashed");
+    expect(both(card(parked())).id).toContain("Run ini ");
   });
   it("U7: a question from an agent carries the KPI cards' 36 px icon box", () => {
     expect(both(card({ variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["A", "B"], onDecide: none })).en)

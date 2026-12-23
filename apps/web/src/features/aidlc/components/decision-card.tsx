@@ -52,6 +52,8 @@ const NOTE_REQUIRED: readonly Choice[] = ["reject", "cancel"];
 const GATES: readonly DecisionVariant[] = ["g1", "g2", "g3"];
 /** The decisions named by a word from Help (Q25); every one but G3 also has a first-time tip (Q24). */
 const TERM: Partial<Record<DecisionVariant, "g1" | "g2" | "parked">> = { g1: "g1", g2: "g2", parked: "parked" };
+/** Where the dashed word goes in its sentence, so each language keeps its own word order. */
+const MARK = "\u0000";
 
 /**
  * G3's "Ready to release" block (kontrak G3 section 8), from the readiness check and the test server's health check the
@@ -162,6 +164,7 @@ export type DecisionCardProps = {
  */
 export function DecisionCard(p: DecisionCardProps) {
   const { room, variant, role, request, summary, plan, alsoChanges = [], outside = [], clashes: shared = [], change, preview, checks, said, whatToTry, notes, notChecked, details, cost, ready, release, happened, cause, pendingMerge = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, onDecide } = p;
+  const term = TERM[variant];
   // A request this one will wait for needs no warning about shared files: the two never work at once.
   const clashes = shared.filter((c) => !alsoChanges.some((a) => a.run === c.run));
   const t = useT();
@@ -221,8 +224,8 @@ export function DecisionCard(p: DecisionCardProps) {
         <h3 id={`${id}-title`} className="text-title-sm text-fg">{variant === "question" ? summary : variant === "g3" ? (release ? t("decision.ask.g3", { title: release.title }) : t("decision.ask.g3Plain")) : t(variant === "g2" && preview?.healthy ? "decision.ask.g2Try" : `decision.ask.${variant}`)}</h3>
         <p className="m-0 text-body-sm text-fg-3">{variant === "g3" ? t("g3.nothingYet") : request}</p>
         {/* Q25: the decision's name from Help's words, dashed, its meaning a press away. */}
-        {TERM[variant] && !readOnly && (
-          <p className="m-0 text-body-sm text-fg-2">{t(`ui.run.giving.${TERM[variant]}`, { term: "\u0000" }).split("\u0000").flatMap((part, i) => i ? [<Term key={i} word={t(`ui.run.term.${TERM[variant]}`)} meaning={t(`ui.run.term.${TERM[variant]}.means`)} />, part] : [part])}</p>
+        {term && !readOnly && (
+          <p className="m-0 text-body-sm text-fg-2">{t(`ui.run.giving.${term}`, { term: MARK }).split(MARK).flatMap((part, i) => i ? [<Term key={i} word={t(`ui.run.term.${term}`)} meaning={t(`ui.run.term.${term}.means`)} />, part] : [part])}</p>
         )}
       </header>
       </div>
