@@ -3296,4 +3296,10 @@ export const id: Record<keyof typeof en, string> = {
   "ui.list.dec.noMatch": "Tidak ada keputusan yang cocok dengan pencarian Anda",
   "ui.list.you": "Anda",
   "ui.list.youAnd": "Anda dan {n} lainnya",
+  "ui.list.projects.lead": "Setiap project tempat Anda bergabung. Masing-masing adalah repository tempat AI bekerja.",
+  "ui.list.projects.empty": "Belum ada project",
+  "ui.list.projects.emptyText": "Project muncul di sini setelah Admin menambahkan Anda ke salah satunya. Sementara itu, Bantuan menjelaskan bagaimana request menjadi bagian dari aplikasi.",
+  "ui.list.projects.emptyCreate": "Buat yang pertama dengan Project baru. Sementara itu, Bantuan menjelaskan bagaimana request menjadi bagian dari aplikasi.",
+  "ui.list.projects.noMatch": "Tidak ada project yang cocok dengan pencarian Anda",
+  "ui.list.howItWorks": "Cara kerjanya",
 };
