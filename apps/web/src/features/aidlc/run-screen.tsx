@@ -45,7 +45,6 @@ import { g2View } from "./g2-model";
 import { decisionBody, deskActor, finalApproval, g3Ready, gateOf, nextDecision, ownDecisionOff, pendingKey, personName, releasedWith, releaseSha, rolledBack, stopImpact, runMode, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
 import { InProduction } from "./components/in-production";
 import { causeWords, RolledBack } from "./components/rolled-back";
-import { NewRequest } from "./top-bar";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { useNow } from "./store";
 import { useRunEvents } from "./use-run-events";
@@ -103,6 +102,8 @@ export function AidlcRunScreen({ id }: { id: string }) {
 const WorkDialog = dynamic(() => import("./components/work-dialog"), { ssr: false });
 /** Loaded only for a merge that did not reach its source: most runs never show it. */
 const SourcePushNotice = dynamic(() => import("./components/source-push-notice").then((m) => m.SourcePushNotice), { ssr: false, loading: () => <LazyShape h={92} /> });
+/** Only a rolled back run offers its fix request. */
+const NewRequest = dynamic(() => import("./top-bar").then((m) => m.NewRequest), { ssr: false });
 const MoveFullDialog = dynamic(() => import("./components/move-full-dialog"), { ssr: false });
 // Q18: the Files tab's body loads when the tab opens, outside the page's first load.
 const FilesTab = dynamic(() => import("./components/files-tab"), { ssr: false });
