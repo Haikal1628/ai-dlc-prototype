@@ -223,7 +223,7 @@ export const en = {
   "rec.none.noChange": "Every check passed, but no file of the app changed. Ask for a fix or reject it unless you expected that.",
   "rec.none.checksMissing": "The checks are not available yet, so there is nothing to base a recommendation on.",
   "rec.none.highRisk": "This change is high risk, so the AI gives no recommendation. You judge it.",
-  "rec.none.noReplanLeft": "A new plan would fit, but this run has none left. Decide yourself.",
+  "rec.none.noReplanLeft": "The AI has used up its own new plan. You can still ask for another one. Decide yourself.",
   "rec.none.personCall": "This stop needs a person's judgement (cost, safety or access), so the AI gives no recommendation.",
   "placeholder.g1": "For example: also show the due date on the task page.",
   "placeholder.g2": "For example: done tasks still show at the top of the list.",
@@ -1755,7 +1755,7 @@ export const en = {
   "room.replan": "{left} of {max} re-plan",
   "room.out.ci": "No test fixes left: the next failed check pauses the run until a person decides.",
   "room.out.rework": "No send-backs left: the next send-back pauses the run until a person decides.",
-  "room.out.replan": "No re-plan left: this run can't get a new plan.",
+  "room.out.replan": "No re-plan left: the AI can't make a new plan by itself. A person can still ask for one.",
   "run.tabs": "Run sections",
   "run.files": "Files",
   "search.placeholder": "Search requests, projects, people, pages",
@@ -2592,4 +2592,6 @@ export const en = {
   "admin.roles.rule.owner.text": "The last one can't be removed or made a Member.",
   // ui.run.*: the request page and See the work, matched to the approved mockups (U1-U18, 23 Dec 2026).
   "ui.run.g2.evidenceFirst": "Approve once the evidence above has loaded: nobody approves what they could not see.",
+  // The shared /aidlc layout and its states (U5, U14; PRD l.759): list, project, Help and admin screens.
+  "ui.list.dec.lead": "Everything waiting for you, most urgent first. Nothing moves until someone decides.",
 } as const;

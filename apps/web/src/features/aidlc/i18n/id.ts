@@ -922,7 +922,7 @@ export const id: Record<keyof typeof en, string> = {
   "rec.none.noChange": "Semua pemeriksaan lulus, tapi tidak ada file aplikasi yang berubah. Minta perbaikan atau tolak, kecuali memang itu yang Anda harapkan.",
   "rec.none.checksMissing": "Hasil pemeriksaan belum tersedia, jadi belum ada dasar untuk rekomendasi.",
   "rec.none.highRisk": "Perubahan ini berisiko tinggi, jadi AI tidak memberi rekomendasi. Anda yang menilai.",
-  "rec.none.noReplanLeft": "Rencana baru sebenarnya cocok, tapi jatah replan run ini sudah habis. Putuskan sendiri.",
+  "rec.none.noReplanLeft": "AI sudah memakai jatah rencana barunya sendiri. Anda masih bisa meminta rencana baru. Putuskan sendiri.",
   "rec.none.personCall": "Berhenti karena hal yang perlu dinilai orang (biaya, keamanan, atau akses), jadi AI tidak memberi rekomendasi.",
   "placeholder.g1": "Contoh: tanggal jatuh tempo juga tampil di halaman tugas.",
   "placeholder.g2": "Contoh: tugas yang sudah selesai masih muncul paling atas.",
@@ -2454,7 +2454,7 @@ export const id: Record<keyof typeof en, string> = {
   "room.replan": "{left} dari {max} rencana ulang",
   "room.out.ci": "Jatah perbaikan tes habis: cek berikutnya yang gagal membuat run diparkir sampai seseorang memutuskan.",
   "room.out.rework": "Jatah kirim balik habis: kirim balik berikutnya membuat run diparkir sampai seseorang memutuskan.",
-  "room.out.replan": "Jatah rencana ulang habis: run ini tidak bisa mendapat rencana baru.",
+  "room.out.replan": "Jatah rencana ulang habis: AI tidak bisa membuat rencana baru sendiri. Orang masih bisa memintanya.",
   "run.tabs": "Bagian run",
   "run.files": "File",
   "search.placeholder": "Cari request, project, orang, halaman",
@@ -3291,4 +3291,6 @@ export const id: Record<keyof typeof en, string> = {
   "admin.roles.rule.owner.text": "Yang terakhir tidak bisa dihapus atau dijadikan Anggota.",
   // ui.run.*: the request page and See the work, matched to the approved mockups (U1-U18, 23 Dec 2026).
   "ui.run.g2.evidenceFirst": "Setujui setelah bukti di atas tampil: tidak ada yang menyetujui hal yang belum bisa dilihatnya.",
+  // The shared /aidlc layout and its states (U5, U14; PRD l.759): list, project, Help and admin screens.
+  "ui.list.dec.lead": "Semua yang menunggu Anda, yang paling mendesak dulu. Tidak ada yang bergerak sampai seseorang memutuskan.",
 };
