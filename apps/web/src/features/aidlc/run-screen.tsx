@@ -249,7 +249,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             {/* Design, 18 Dec 2026: an ended run's state carries its time ("Merged 5 h ago"), one item instead of the word
                 and a bare age that read like a duration beside the KPI's "Took". */}
             <MetaItem icon={gate ? PersonIcon : AgentIcon} className="font-medium text-fg"
-              label={decides ? `${words.line.text} ${t("run.waitingOn", { who: t.actor(decides) })}` : queued ?? words.line.text}>
+              label={decides === "Owner" ? `${words.line.text} ${t("run.waitingOn", { who: t.actor(decides) })}` : queued ?? words.line.text}>
               {ended ? t("meta.endedAgo", { state: stateWord(t, run), ago: agoText(t, age) }) : stateWord(t, run)}
             </MetaItem>
             {/* Who may decide now, by the Requests row's rule (design: the header's avatar instead of "Waiting on"). */}

@@ -13,6 +13,8 @@ describe("AI-DLC project settings limits (PRD 12.4 Settings)", () => {
   it("high-risk paths: at most 100, each at most 200 characters, as the contract checks", () => {
     expect(PATHS_MAX).toBe(100);
     expect(PATH_MAX_LENGTH).toBe(200);
+    for (const bad of ["../x", "a/../b", "./x", "/src/", "C:\\x", "src\\pay"]) expect(UpdateAidlcProjectBody.safeParse({ highRiskPaths: [bad] }).success, bad).toBe(false);
+    for (const good of ["src/pay/", "auth", ".github/", "package.json", "a..b/c"]) expect(UpdateAidlcProjectBody.safeParse({ highRiskPaths: [good] }).success, good).toBe(true);
     expect(UpdateAidlcProjectBody.safeParse({ highRiskPaths: Array.from({ length: PATHS_MAX + 1 }, (_, i) => `p${i}`) }).success).toBe(false);
     expect(UpdateAidlcProjectBody.safeParse({ highRiskPaths: ["x".repeat(PATH_MAX_LENGTH + 1)] }).success).toBe(false);
   });

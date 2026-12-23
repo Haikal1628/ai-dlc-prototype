@@ -15,3 +15,5 @@ export const SLA_RANGE = { min: 1, max: 720 } as const;
 /** High-risk paths: how many, and how long each. */
 export const PATHS_MAX = 100;
 export const PATH_MAX_LENGTH = 200;
+/** A path from the top of the repository: anything else (`../x`, `/x`, `C:\\x`) never matches a changed file, so it would protect nothing. */
+export const isRepoPath = (path: string): boolean => !/^\/|\\|^[A-Za-z]:|(^|\/)\.{1,2}(\/|$)/.test(path);

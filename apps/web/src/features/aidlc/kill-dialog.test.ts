@@ -188,7 +188,7 @@ describe("the Stop AI dialog", () => {
     await act(async () => lift()!.click());
     expect(lift()!.getAttribute("aria-busy")).toBe("true");
     await act(async () => done());
-    expect(sent()).toEqual([["/api/spaces/s-c/aidlc/project/kill", { on: false, reason: "Turned on from the sidebar." }]]);
+    expect(sent()).toEqual([["/api/spaces/s-c/aidlc/project/kill", { on: false, reason: "Turned on without a note." }]]);
     expect(alert()).toBeUndefined();
     post = () => { throw new ApiError(403, "forbidden", "Your role doesn't allow this."); };
     home = { stopped: ["s-c"] };
