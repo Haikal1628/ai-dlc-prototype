@@ -318,14 +318,14 @@ describe("engine: project members and multi-person decisions (PRD 4.3, 4.4)", ()
     const g1 = await e.advance(id);
     expect(g1).toMatchObject({ stage: "g1", triage: { risk: "High" } });
     expect(g1.baselineVersion).toMatch(/^[0-9a-f]{64}$/);
-    await expect(e.decideG1(id, { person: "Dimas", role: "Owner" }, "approve", "")).rejects.toThrow(/Dimas cannot decide G1/);
-    await expect(e.decideG1(id, { person: "Ana", role: "Owner" }, "approve", "", "000000000000")).rejects.toThrow(/Goal Baseline changed/);
+    await expect(e.decideG1(id, { person: "Dimas", role: "Owner" }, "approve", "")).rejects.toThrow(/Dimas cannot decide the plan approval/);
+    await expect(e.decideG1(id, { person: "Ana", role: "Owner" }, "approve", "", "000000000000")).rejects.toThrow(/The plan changed/);
     await e.decideG1(id, { person: "Ana", role: "Owner" }, "approve", "", g1.baselineVersion!);
     const v = await e.advance(id);
     expect(v.stage).toBe("verified");
     expect(v.reviewSha).toMatch(/^[0-9a-f]{40}$/);
     // Dimas, an Approver (a Member since PRD 0.78), does not decide Rina's request; Ana, the Owner who decided G1, may.
-    await expect(e.decideG2(id, { person: "Dimas", role: "Approver" }, "approve", "")).rejects.toThrow(/Dimas cannot decide G2/);
+    await expect(e.decideG2(id, { person: "Dimas", role: "Approver" }, "approve", "")).rejects.toThrow(/Dimas cannot decide the final approval/);
     await expect(e.decideG2(id, { person: "Ana", role: "Approver" }, "approve", "", "0".repeat(40))).rejects.toThrow(/commit changed/);
     await expect(e.decideG2(id, { person: "Rina", role: "Approver" }, "reject", "")).rejects.toThrow(/reason is required/);
     expect((await e.decideG2(id, { person: "Ana", role: "Approver" }, "approve", "ok", v.reviewSha!)).stage).toBe("merged");
