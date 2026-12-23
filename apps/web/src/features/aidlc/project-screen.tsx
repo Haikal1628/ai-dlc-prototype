@@ -85,7 +85,8 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
   const manage = can.includes("aidlc.manage");
   const tab = projectTab(search.get("tab"), manage);
   const view = projectView(search.get("view"));
-  const refetchProject = useCallback(() => { void q.refetch(); }, [q]);
+  const refetch = q.refetch;
+  const refetchProject = useCallback(() => refetch(), [refetch]);
 
   if (isNotFound(q.error)) return <AidlcProjectGone />;
   if (q.error && !q.data) return <Failed title={t("projects.title")} text={t("projectPage.loadFailed")} onRetry={() => void q.refetch()} />;
@@ -132,7 +133,7 @@ function ProjectDetail({ id, space, can, roles }: { id: string; space: string; c
       {tab === "runs" && <ProjectRuns projectId={id} view={view} onView={setView} />}
       {tab !== "runs" && <ChunkBoundary>
         {tab === "members" && <ProjectMembers space={space} name={p.name} can={can} myRoles={roles} notLive={now?.notLive ?? null} />}
-        {tab === "parts" && <ProjectParts space={space} name={p.name} edit={can.includes("aidlc.parts")} onAgreed={() => router.push(`${pathname}?tab=members`)} />}
+        {tab === "parts" && <ProjectParts space={space} name={p.name} edit={can.includes("aidlc.parts") && p.setup.state === "ready"} onAgreed={() => router.push(`${pathname}?tab=members`)} />}
         {tab === "settings" && <ProjectSettings space={space} project={p} />}
       </ChunkBoundary>}
     </div>

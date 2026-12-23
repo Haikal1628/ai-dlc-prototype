@@ -92,6 +92,16 @@ export function setupHere(projects: readonly { id: string; setup: string }[], he
   return s === "pending" || s === "failed" ? s : null;
 }
 
+/**
+ * Off a project page: when none of the projects the viewer may send to is ready, whether one is still being set up
+ * (pending first) or only failed ones are left, so New request says that instead of "no role" (review, F-A5).
+ */
+export function setupWaiting(projects: readonly { canRequest: boolean; archived: boolean; setup: string }[]): "pending" | "failed" | null {
+  const mine = projects.filter((p) => p.canRequest && !p.archived);
+  if (mine.some((p) => p.setup === "ready")) return null;
+  return mine.some((p) => p.setup === "pending") ? "pending" : mine.some((p) => p.setup === "failed") ? "failed" : null;
+}
+
 export function requestRefused(projects: readonly { id: string; canRequest: boolean }[], here: string | null): boolean {
   const one = here ? projects.find((p) => p.id === here) : undefined;
   if (one) return !one.canRequest;

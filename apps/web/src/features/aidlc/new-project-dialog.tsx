@@ -61,8 +61,10 @@ export function NewProjectDialog({ root, onClose }: { root: string | null; onClo
     if (busy) return;
     setTried(true);
     const locationOk = where === "empty" || (shown && !("problem" in shown));
-    if (!name.trim()) return nameRef.current?.focus();
-    if (!locationOk) return locationRef.current?.focus();
+    // After the error renders, and again when the field already had focus, so a screen reader reads it (review).
+    const refocus = (el: HTMLInputElement | null) => requestAnimationFrame(() => { el?.blur(); el?.focus(); });
+    if (!name.trim()) return refocus(nameRef.current);
+    if (!locationOk) return refocus(locationRef.current);
     setBusy(true); setFailed(null);
     try {
       const out = await api<AidlcNewProjectDto>("/api/aidlc/projects", {
@@ -93,7 +95,7 @@ export function NewProjectDialog({ root, onClose }: { root: string | null; onClo
               <Input ref={nameRef} id={`${id}-name`} value={name} maxLength={100} autoComplete="off" onChange={(e) => { setName(e.target.value); if (failed?.field === "name") setFailed(null); }} />
             </Field>
             <div className="grid gap-2">
-              <RadioGroup<Where> name={`${id}-where`} legend={t("newProject.where")} variant="cards" value={where} onChange={(v) => { setWhere(v); setFailed(null); }}
+              <RadioGroup<Where> name={`${id}-where`} legend={t("newProject.where")} variant="cards" value={where} onChange={(v) => { setWhere(v); if (failed?.field !== "name") setFailed(null); }}
                 options={[
                   { value: "empty", label: t("newProject.empty"), description: t("newProject.emptyNote") },
                   { value: "existing", label: t("newProject.existing"), description: t("newProject.existingNote") },
@@ -104,8 +106,8 @@ export function NewProjectDialog({ root, onClose }: { root: string | null; onClo
             </div>
             {where === "existing" && (
               <Field id={`${id}-location`} label={t("newProject.location")} required error={locationError}
-                note={shown && !("problem" in shown) ? (shown.kind === "folder" ? t("newProject.folderNote", { app: BRAND.name }) : `${t("newProject.githubNote", { path: path ?? "" })} ${t("newProject.githubOwner", { owner: SIGN_IN_OWNER })}`) : undefined}>
-                <LocationInput ref={locationRef} id={`${id}-location`} value={location} kind={shown && !("problem" in shown) ? shown.label : null}
+                note={shown && !("problem" in shown) ? (shown.kind === "folder" ? t("newProject.folderNote", { app: BRAND.name }) : `${path ? `${t("newProject.githubNote", { path })} ` : ""}${t("newProject.githubOwner", { owner: SIGN_IN_OWNER })}`) : undefined}>
+                <LocationInput ref={locationRef} id={`${id}-location`} value={location} kind={shown && !("problem" in shown) ? t(`newProject.kind.${shown.kind}`) : null}
                   onChange={(e) => { setLocation(e.target.value); if (failed?.field === "location") setFailed(null); }} />
               </Field>
             )}

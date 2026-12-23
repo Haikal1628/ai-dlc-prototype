@@ -52,6 +52,17 @@ describe("New request blocked (decision 33 step 3c): the reason as a visible gre
     expect(setupHere(rows, null)).toBeNull();
   });
 
+  it("off a project page, with every project the viewer may send to still being set up: the setup reason, not 'no role' (review)", async () => {
+    const { setupWaiting } = await import("./top-bar-model");
+    const p = (setup: "ready" | "pending" | "failed", canRequest = true, archived = false) => ({ id: setup, canRequest, archived, setup });
+    expect(setupWaiting([p("pending")])).toBe("pending");
+    expect(setupWaiting([p("failed"), p("pending")])).toBe("pending");
+    expect(setupWaiting([p("failed")])).toBe("failed");
+    expect(setupWaiting([p("pending", false)])).toBeNull();
+    expect(setupWaiting([p("pending", true, true)])).toBeNull();
+    expect(setupWaiting([])).toBeNull();
+  });
+
   it("refused: the project the page shows (or the fix's) when the viewer has it, else every project of theirs refuses", async () => {
     const { requestRefused } = await import("./top-bar-model");
     const rows = [{ id: "a", canRequest: false }, { id: "b", canRequest: true }];

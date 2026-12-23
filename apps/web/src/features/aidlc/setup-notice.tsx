@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AidlcProjectDto } from "@starterkit/shared/contracts/aidlc";
 import { Notice } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
@@ -24,7 +24,7 @@ const PENDING_POLL_MS = 3_000;
  * here, only while failed: it removes the project, its space and members, and the folder the job made, never the source).
  */
 export function SetupNotice({ space, name, setup, manage, onChanged }: {
-  space: string; name: string; setup: AidlcProjectDto["setup"]; manage: boolean; onChanged: () => void;
+  space: string; name: string; setup: AidlcProjectDto["setup"]; manage: boolean; onChanged: () => Promise<unknown>;
 }) {
   const t = useT();
   const qc = useQueryClient();
@@ -35,9 +35,19 @@ export function SetupNotice({ space, name, setup, manage, onChanged }: {
 
   useEffect(() => {
     if (!pending) return;
-    const timer = setInterval(onChanged, PENDING_POLL_MS);
+    const timer = setInterval(() => void onChanged(), PENDING_POLL_MS);
     return () => clearInterval(timer);
   }, [pending, onChanged]);
+
+  // When the job ends, Home's rows (New request in the top bar, the Projects list) learn it too; ready says so (review).
+  const before = useRef(setup.state);
+  useEffect(() => {
+    const was = before.current;
+    before.current = setup.state;
+    if (was === setup.state) return;
+    void qc.invalidateQueries({ queryKey: AIDLC_KEY });
+    if (was === "pending" && setup.state === "ready") toast.success(t("setup.ready", { name }));
+  }, [setup.state, qc, t, name]);
 
   if (setup.state === "ready") return null;
   if (pending) return <Notice tone="progress" live>{t("setup.pending")}</Notice>;
@@ -47,8 +57,9 @@ export function SetupNotice({ space, name, setup, manage, onChanged }: {
     setBusy(true);
     try {
       await api(`/api/spaces/${encodeURIComponent(space)}/aidlc/project/setup/retry`, { method: "POST" });
+      // Busy until the page shows the new state, so Retry and Remove can't be pressed on a notice that is out of date.
+      await onChanged();
       toast.success(t("setup.retried", { name }));
-      onChanged();
     } catch (e) {
       toast.error(errorText(e));
     } finally {
@@ -58,7 +69,7 @@ export function SetupNotice({ space, name, setup, manage, onChanged }: {
 
   return (
     <>
-      <Notice tone="error">
+      <Notice tone="error" live>
         <span className="grid gap-2">
           <span><b className="font-medium">{t("setup.failed")}</b> {setup.error}</span>
           {manage ? (
@@ -74,9 +85,10 @@ export function SetupNotice({ space, name, setup, manage, onChanged }: {
           title={t("setup.removeTitle", { name })} description={t("setup.removeBody")} impact={[t("setup.removeImpact1"), t("setup.removeImpact2")]} actionLabel={t("setup.remove")}
           onConfirm={async () => {
             await api(`/api/spaces/${encodeURIComponent(space)}/aidlc/project`, { method: "DELETE" });
-            await qc.invalidateQueries({ queryKey: AIDLC_KEY });
-            toast.success(t("setup.removed", { name }));
+            // Leave first: refreshing first would show this page's "not found" for a moment (review).
             router.push("/aidlc/projects");
+            toast.success(t("setup.removed", { name }));
+            void qc.invalidateQueries({ queryKey: AIDLC_KEY });
           }} />
       )}
     </>
