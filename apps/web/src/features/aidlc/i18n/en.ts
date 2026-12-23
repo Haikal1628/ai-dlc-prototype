@@ -767,6 +767,7 @@ export const en = {
   "work.terminal": "Terminal",
   "work.terminal.hint": "Commands the system ran on this change",
   "work.terminal.liveHint": "What the agent does, as it does it",
+  "work.terminal.liveFailed": "Live activity didn't load, so what shows here comes from the run log. Try again to see what the agent does now.",
   "work.terminal.empty": "Commands show here once the automatic checks run on this change.",
   "work.exit": "exit {code}",
   "work.started": "Started {time}",

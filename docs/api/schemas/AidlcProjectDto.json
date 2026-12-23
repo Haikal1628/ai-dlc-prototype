@@ -194,6 +194,46 @@
         ]
       }
     },
+    "setup": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "ready",
+            "pending",
+            "failed"
+          ]
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "empty",
+                "folder",
+                "github"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "state",
+        "error",
+        "source"
+      ],
+      "additionalProperties": false
+    },
     "createdAt": {
       "type": "string"
     }
@@ -210,6 +250,7 @@
     "defaults",
     "agentRoles",
     "orgAgentsOff",
+    "setup",
     "createdAt"
   ],
   "additionalProperties": false

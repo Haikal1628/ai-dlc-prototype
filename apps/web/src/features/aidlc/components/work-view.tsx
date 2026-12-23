@@ -7,6 +7,7 @@ import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { isAgentActor, type Actor, type Limit } from "@starterkit/shared/aidlc/run";
 import { cn } from "@starterkit/ui/lib/cn";
 import { formatMinor, formatNumber, formatTime } from "@starterkit/ui/lib/format";
+import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { CheckIcon, CodeIcon, CommandsIcon, FileIcon, LockIcon, RefreshIcon, TimeIcon } from "@starterkit/ui/ui/icons";
 import type { T } from "../i18n";
@@ -49,6 +50,8 @@ type Props = {
   reading?: WorkReading;
   /** Live activity (design ruling, 23 Dec 2026): the watched agent's blocks; none, the Terminal shows the log's commands. */
   activity?: readonly TermBlock[];
+  /** Set when the last live read failed: the Terminal says so with Retry. */
+  onActivityRetry?: () => void;
 };
 
 /**
@@ -57,7 +60,7 @@ type Props = {
  * system ran, and the status bar. Every part reads the run's events; each says when it fills while it is empty.
  * Patches are text in React nodes only, never HTML (AGENTS §3).
  */
-export function WorkBody({ actor, events, steps, limits, live, now, summary, onSummary, reading, rail = [], gate = null, activity = [] }: Props) {
+export function WorkBody({ actor, events, steps, limits, live, now, summary, onSummary, reading, rail = [], gate = null, activity = [], onActivityRetry }: Props) {
   const t = useT();
   const files = useMemo(() => workFiles(events, actor), [events, actor]);
   const commands = useMemo(() => workCommands(events).slice(-6), [events]);
@@ -117,7 +120,7 @@ export function WorkBody({ actor, events, steps, limits, live, now, summary, onS
             hairline takes what it needs up to about a third. */}
         <div data-slot="work-split" className="grid min-h-0 grid-rows-[minmax(0,1fr)_fit-content(35%)] overflow-hidden rounded-xl bg-code-panel text-code-ink ring-1 ring-code-sep">
           <Editor file={open} tabs={tabs} onPick={setPick} replay={replay} />
-          <Terminal commands={commands} activity={activity} />
+          <Terminal commands={commands} activity={activity} onRetry={onActivityRetry} />
         </div>
       </div>
       </>}
@@ -208,7 +211,7 @@ function Editor({ file, tabs, onPick, replay }: { file: WorkFile | null; tabs: r
   );
 }
 
-function Terminal({ commands, activity }: { commands: ReturnType<typeof workCommands>; activity: readonly TermBlock[] }) {
+function Terminal({ commands, activity, onRetry }: { commands: ReturnType<typeof workCommands>; activity: readonly TermBlock[]; onRetry?: () => void }) {
   const t = useT();
   // The newest output in view, like a terminal: kept at the end when a command arrives or the panel settles its size,
   // until the person scrolls up to read; scrolling back to the end follows again.
@@ -225,13 +228,20 @@ function Terminal({ commands, activity }: { commands: ReturnType<typeof workComm
   }, [last]);
   const onScroll = () => { const el = scroller.current; if (el) stick.current = el.scrollHeight - el.clientHeight - el.scrollTop < 8; };
   return (
-    <section aria-label={t("work.terminal")} className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] border-t border-code-sep">
+    <section aria-label={t("work.terminal")} className={cn("grid min-h-0 border-t border-code-sep", onRetry ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]")}>
       {/* TERMINAL in small caps over a hairline (PRD 0.68), then one row per command: status dot, command, duration. */}
       <div className="flex items-center gap-2 border-b border-code-sep px-5 py-2 text-caption">
         <Icon icon={CommandsIcon} size={16} className="size-4 text-code-mute" />
         <span className="tracking-wide text-code-mute uppercase">{t("work.terminal")}</span>
         <span className="ml-auto text-code-mute">{t(activity.length ? "work.terminal.liveHint" : "work.terminal.hint")}</span>
       </div>
+      {/* The live read failed (AGENTS §7: an error with retry): the blocks or the log's commands stay under it. */}
+      {onRetry ? (
+        <div data-slot="terminal-error" className="flex items-center gap-3 border-b border-code-sep px-5 py-2">
+          <p role="alert" className="m-0 text-body-sm text-code-ink">{t("work.terminal.liveFailed")}</p>
+          <Button variant="secondary" size="sm" className="ml-auto shrink-0" onClick={onRetry}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>
+        </div>
+      ) : null}
       {activity.length > 0 ? (
         // What the agent does, as it does it: each block's first line says what happens, the lines under it show it.
         // Text in React nodes only, never HTML (AGENTS §3): a block may quote any file.

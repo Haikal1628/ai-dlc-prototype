@@ -1,5 +1,5 @@
 /**
- * New project (PRD 0.74 "Project baru", F-A5): one field takes a folder on this computer or a GitHub address, and New Order
+ * New project (PRD 0.74 "Project baru", F-A5): one field takes a folder on this computer or a GitHub address, and the app
  * says which. Read here, the same in the browser (the label under the field) and the API (the check before anything is
  * made). Only a plain https GitHub address or a full folder path passes: no other host, no credentials, no query, no
  * `..`, nothing git could read as an option.
@@ -40,12 +40,12 @@ export function projectSlug(name: string): string {
 
 /** The parts of an empty repository the Software Engineer starts from. */
 const STARTER_PATHS = ["src/", "test/", "index.html", "package.json", "README.md"];
-/** Never the Software Engineer's: New Order's own settings and git's folder. */
+/** Never the Software Engineer's: the app's own settings and git's folder. */
 const NOT_BUILDER = new Set([".aidlc", ".git"]);
 
 export interface StarterConfig { ci: string[][]; builderPaths: string[]; lockedPaths: string[]; maxDiffLines: number; highRiskPaths: string[] }
 /**
- * `.aidlc/project.json` for a repository that has none ("chore: New Order starter settings"): checks run the project's
+ * `.aidlc/project.json` for a repository that has none (the starter commit): checks run the project's
  * tests when package.json has a test script, else a placeholder; the Software Engineer may change the repository's own
  * top-level parts; the acceptance tests stay locked.
  */
