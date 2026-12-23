@@ -459,7 +459,7 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
   it("the gate and the version or commit stay under Technical details", () => {
     const { en, id } = both(card(g2()));
     expect(en).toMatch(/<summary[^>]*>.*Technical details/s);
-    expect(en.indexOf("Technical details")).toBeLessThan(en.indexOf("G2: Commit a1b2c3d4e5f6"));
+    expect(en.indexOf("Technical details")).toBeLessThan(en.indexOf("Final approval: commit a1b2c3d4e5f6"));
     expect(id).toContain("Detail teknis");
   });
 

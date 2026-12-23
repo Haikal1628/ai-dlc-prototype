@@ -428,11 +428,11 @@ export type Decision = "g1" | "g2" | "answer" | "parked" | "g3" | "rollback";
 export const DECISIONS: readonly Decision[] = ["g1", "g2", "answer", "parked", "g3", "rollback"];
 const GATE_STAGE: Record<Decision, Stage> = { g1: "g1", g2: "verified", answer: "needsInput", parked: "parked", g3: "g3", rollback: "live" };
 const NOT_AT: Record<Decision, string> = {
-  g1: "This run is not waiting for G1.",
-  g2: "This run is not waiting for G2.",
+  g1: "This run is not waiting for plan approval.",
+  g2: "This run is not waiting for final approval.",
   answer: "This run has no open question.",
   parked: "This run is not parked.",
-  g3: "This run is not waiting for G3.",
+  g3: "This run is not waiting for release approval.",
   rollback: "This run is not live, so there is nothing to roll back.",
 };
 const DECIDED: Record<Decision, RegExp> = { g1: /^G1 /, g2: /^G2 /, answer: /^Question answered$/, parked: /^(Run resumed|Manual replan|Parked run closed)$/, g3: /^G3 (released|cancelled)$/, rollback: /^Roll back asked$/ };
@@ -470,7 +470,7 @@ export const BLOCK_CODES = [
   "baselineChanged", "commitChanged", "notMember", "cannotRequest", "needsRole", "notLatestRelease",
   "killSwitchOn", "productionBusy",
 ] as const satisfies readonly BlockCode["code"][];
-const ACT_NAME: Record<Act, string> = { g1: "G1", g2: "G2", answer: "this question", parked: "this parked run", kill: "the kill switch", request: "a request", g3: "G3", rollback: "a rollback" };
+const ACT_NAME: Record<Act, string> = { g1: "the plan approval", g2: "the final approval", answer: "this question", parked: "this parked run", kill: "the kill switch", request: "a request", g3: "the release approval", rollback: "a rollback" };
 /** The English sentence of a block code; `person` names the subject of a viewer code. */
 export function blockText(b: BlockCode, person = "This person"): string {
   switch (b.code) {
@@ -479,17 +479,17 @@ export function blockText(b: BlockCode, person = "This person"): string {
     case "applying": return APPLYING_PROBLEM;
     case "recorded": return "A recorded run is read-only.";
     case "wrongRole":
-      return b.d === "g1" ? `G1 is decided by an Owner. You are viewing as ${b.have}.`
+      return b.d === "g1" ? `Plan approval is decided by an Owner. You are viewing as ${b.have}.`
         : b.d === "answer" ? `Questions are answered by an Owner. You are viewing as ${b.have}.`
-          : b.d === "g2" ? `G2 is decided by an Approver. You are viewing as ${b.have}.`
-            : b.d === "g3" ? `G3 is decided by the requester, an Owner or an Admin. You are viewing as ${b.have}.`
+          : b.d === "g2" ? `Final approval is decided by an Approver. You are viewing as ${b.have}.`
+            : b.d === "g3" ? `Release approval is decided by the requester, an Owner or an Admin. You are viewing as ${b.have}.`
               : b.d === "rollback" ? `A rollback is asked by the requester, an Owner or an Admin. You are viewing as ${b.have}.`
                 : `This parked run is decided by an ${b.need}. You are viewing as ${b.have}.`;
-    case "requestedRun": return "You requested this run, so G2 must be decided by another Approver (separation of duties).";
-    case "decidedG1": return "You decided G1 on this run, so G2 must be decided by someone else (separation of duties).";
-    case "directedCode": return "You directed the code on this run, so G2 must be decided by someone else (separation of duties).";
+    case "requestedRun": return "You requested this run, so its final approval must come from another Approver (separation of duties).";
+    case "decidedG1": return "You approved the plan of this run, so its final approval must come from someone else (separation of duties).";
+    case "directedCode": return "You directed the code on this run, so its final approval must come from someone else (separation of duties).";
     case "reasonRequired": return b.act === "cancel" ? "A reason is required to cancel the release." : b.act === "rollback" ? "A reason is required to roll back." : "A reason is required to reject.";
-    case "baselineChanged": return `The Goal Baseline changed (now ${b.version}). Read the new version, then decide.`;
+    case "baselineChanged": return `The plan changed (now ${b.version}). Read the new version, then decide.`;
     case "commitChanged": return `The commit changed (now ${b.sha}). Read the new evidence, then decide.`;
     case "notMember": return `${person} is not a member of this project.`;
     case "cannotRequest": return `${person} cannot send a request: it needs a Requester, an Owner or an Admin.`;
@@ -633,17 +633,17 @@ export function status(r: RunState): { kind: StatusKind; label: string } {
   if (turn) return { kind: "working", label: turn };
   switch (r.stage) {
     case "intake": case "triage": return { kind: "working", label: "Orchestrator is triaging" };
-    case "planning": return { kind: "working", label: r.replanning ? "System Analyst is replanning" : "System Analyst is writing the Goal Baseline" };
+    case "planning": return { kind: "working", label: r.replanning ? "System Analyst is replanning" : "System Analyst is writing the plan" };
     case "building": return { kind: "working", label: r.reworks || r.ci ? "Software Engineer is fixing the code" : "Software Engineer is writing code" };
     case "ci": return { kind: "working", label: "CI is running" };
     case "qa": return { kind: "working", label: "QA Engineer is checking the work" };
-    case "g1": return { kind: "waiting", label: "Waiting for a Product Owner (G1)" };
+    case "g1": return { kind: "waiting", label: "Waiting for a Product Owner (plan approval)" };
     case "needsInput": return { kind: "waiting", label: "Waiting for a Product Owner's answer" };
-    case "verified": return { kind: "waiting", label: r.escalated ? "Waiting for an Admin (G2), escalated" : "Waiting for an Admin (G2)" };
+    case "verified": return { kind: "waiting", label: r.escalated ? "Waiting for an Admin (final approval), escalated" : "Waiting for an Admin (final approval)" };
     case "parked": return { kind: "parked", label: "Parked" };
     case "merged": return { kind: "done", label: "Merged" };
     case "staging": return { kind: "working", label: "Starting the test server" };
-    case "g3": return { kind: "waiting", label: "Waiting for the requester, a Product Owner or an Admin (G3)" };
+    case "g3": return { kind: "waiting", label: "Waiting for the requester, a Product Owner or an Admin (release approval)" };
     case "releasing": return { kind: "working", label: "Releasing to production" };
     case "live": return { kind: "done", label: "Live" };
     // Production is back on the previous version: the release did not stay, so the run reads as stopped, not done.
@@ -743,9 +743,9 @@ const WHAT: Record<ParkCause, string> = {
   reworkRequestLimit: "The Approver asked for more reworks than the limit allows.",
   inconclusive: "QA could not be confirmed: not enough evidence to decide. A person decides.",
   blocked: "QA cannot go on without a person.",
-  g1Timeout: "Nobody decided G1 in time.",
+  g1Timeout: "Nobody approved the plan in time.",
   questionTimeout: "Nobody answered the Software Engineer's question in time.",
-  g2Timeout: "Nobody decided G2 in time.",
+  g2Timeout: "Nobody gave the final approval in time.",
   gate: "The gate refused an agent's change.",
   budget: "Budget limit reached.",
   changed: "Changed after the decision.",
@@ -1040,7 +1040,7 @@ export function pathChangeProblem(v: Viewer, r: RunState, to: Path): string | nu
   if (to === "light") return "Nobody may move a run from the full path to the light path. A run only moves up.";
   if (r.triage?.path === "full") return "This run is already on the full path.";
   if (v.role !== "Owner") return `Only an Owner may move a run to the full path. You act as ${v.role}.`;
-  if (!MOVABLE.includes(r.stage)) return "A run moves to the full path while it is built, checked or waiting for G2.";
+  if (!MOVABLE.includes(r.stage)) return "A run moves to the full path while it is built, checked or waiting for final approval.";
   return null;
 }
 /** An Owner moves a light run to the full path: Planner, then G1. Approvals so far and the counters stay as they were. */

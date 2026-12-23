@@ -13,6 +13,7 @@ import { statusTone, type StatusMeaning } from "@/lib/shared/categories";
 import type { FlowKey, FlowRow, Outcome, Tone, Who } from "../detail-model";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
+import { storedText } from "../localize";
 import { usdText } from "../run-page";
 import { roleFill } from "./role-avatar";
 import { stepTime } from "./run-kpis";
@@ -127,7 +128,7 @@ export function FlowStepper({ rows, now, onSeeWork }: { rows: readonly FlowRow[]
                 {row.state === "current" && row.file && <span className="truncate font-mono text-caption text-fg-2">{row.file}</span>}
                 {(row.state === "skipped" || row.state === "stopped") && <span className="text-caption text-fg-3">{state}</span>}
                 {state && row.state !== "skipped" && row.state !== "stopped" && <span className="sr-only">{state}</span>}
-                {row.sentence && row.state !== "current" && <span className="sr-only">{row.sentence}</span>}
+                {row.sentence && row.state !== "current" && <span className="sr-only">{storedText(t, row.sentence)}</span>}
               </span>
               {row.queued ? null : row.state === "current" ? (
                 <span className="flex shrink-0 items-center gap-4">
@@ -157,7 +158,7 @@ export function FlowStepper({ rows, now, onSeeWork }: { rows: readonly FlowRow[]
               <TooltipTrigger asChild>
                 <li data-slot="flow-row" data-state={row.state} style={style} tabIndex={0} className={cls}>{body}</li>
               </TooltipTrigger>
-              <TooltipContent className="max-w-80">{row.sentence}</TooltipContent>
+              <TooltipContent className="max-w-80">{storedText(t, row.sentence)}</TooltipContent>
             </Tooltip>
           ) : <li key={row.key} data-slot="flow-row" data-state={row.state} style={style} className={cls}>{body}</li>;
         })}

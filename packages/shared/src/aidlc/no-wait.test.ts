@@ -50,8 +50,8 @@ describe("PRD 0.78: the requester decides their own request", () => {
     }
   });
   it("a refused Member is told who decides, not a role they may already hold", () => {
-    expect(viewerFor(team, "Dimas", "g2", atG2("Rina"), T)).toBe("Dimas cannot decide G2: it is decided by the requester, a Product Owner or an Admin.");
-    expect(viewerFor(team, "Mira", "g1", atG1("Rina"), T)).toBe("Mira cannot decide G1: it is decided by the requester, a Product Owner or an Admin.");
+    expect(viewerFor(team, "Dimas", "g2", atG2("Rina"), T)).toBe("Dimas cannot decide the final approval: it is decided by the requester, a Product Owner or an Admin.");
+    expect(viewerFor(team, "Mira", "g1", atG1("Rina"), T)).toBe("Mira cannot decide the plan approval: it is decided by the requester, a Product Owner or an Admin.");
   });
   it("the seat in the log keeps its meaning: G1 as Owner, G2 as Approver", () => {
     expect((as("Mira", "g1", atG1("Mira")) as Viewer).role).toBe("Owner");

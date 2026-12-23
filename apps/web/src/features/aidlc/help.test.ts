@@ -30,7 +30,7 @@ describe("glossary", () => {
   it("each verdict: what it means and what happens next; INCONCLUSIVE is never taken as PASS", () => {
     expect(VERDICTS).toEqual(["PASS", "FAIL", "INCONCLUSIVE", "BLOCKED"]);
     const v = Object.fromEntries(VERDICTS.map((k) => [k, verdictHelp(en, k)])) as Record<(typeof VERDICTS)[number], { means: string; next: string }>;
-    expect(v.PASS.next).toMatch(/G2/);
+    expect(v.PASS.next).toMatch(/final approval/);
     expect(v.FAIL.next).toMatch(/rework/i);
     expect(v.INCONCLUSIVE.next).toMatch(/never counts as a pass/i);
     expect(v.BLOCKED.next).toMatch(/parked/i);

@@ -175,6 +175,33 @@ export function titleWords(t: T, title: string): Words {
  * internal names; the screen shows display names only (PRD 1.09). Read time, so old runs read right too: only the known
  * sentence shapes change, never a request's own words, and never a person's reason (quoted after ` Reason: "`).
  */
+const RULES: { re: RegExp; key: "high" | "feature" | "light" | "bugRepro" | "bug" | "unclear"; vars: readonly string[] }[] = [
+  { re: /^High-risk category (.+?): mentions "(.*?)"\. High risk always takes the full path\./, key: "high", vars: ["category", "word"] },
+  { re: /^A new feature or behaviour change: mentions "(.*?)"\. It needs a Goal Baseline and G1\./, key: "feature", vars: ["word"] },
+  { re: /^Small change: only "(.*?)", behaviour stays the same, no high-risk category\./, key: "light", vars: ["word"] },
+  { re: /^Small bug fix with reproduction steps: mentions "(.*?)", no high-risk category\./, key: "bugRepro", vars: ["word"] },
+  { re: /^A bug without clear reproduction steps is unclear: mentions "(.*?)"\. When in doubt, the full path\./, key: "bug", vars: [] as string[] },
+  { re: /^Unclear or a business change: no light-path case fits\. When in doubt, the full path with a Goal Baseline and G1\./, key: "unclear", vars: [] },
+];
+/** A recorded triage rule's shape at the start of `text` (triage() in packages/shared), with what it matched. */
+function ruleOf(text: string): { key: (typeof RULES)[number]["key"]; vars: Record<string, string>; length: number } | null {
+  for (const r of RULES) {
+    const m = r.re.exec(text);
+    if (m) return { key: r.key, vars: Object.fromEntries(r.vars.map((v, i) => [v, m[i + 1]!])), length: m[0].length };
+  }
+  return null;
+}
+/**
+ * The triage rule (`triage().rule`, recorded English) in the page's language and plain words, the decisions named as
+ * people say them (no G1, no Goal Baseline); the recorded English is the original. A rule it does not know: as recorded.
+ */
+export function ruleWords(t: T, rule: string): Words {
+  const r = ruleOf(rule);
+  if (!r || r.length !== rule.length) return { text: rule };
+  const text = t(`triage.rule.${r.key}`, r.vars);
+  return t.lang === "en" ? { text } : { text, original: rule };
+}
+
 export function storedText(t: T, text: string): string {
   if (!text) return text;
   // The send to the source and the take from it are fixed sentences: said in the page's language (F-A5).
@@ -184,9 +211,12 @@ export function storedText(t: T, text: string): string {
   const cut = text.indexOf(' Reason: "');
   const head = cut < 0 ? text : text.slice(0, cut), tail = cut < 0 ? "" : text.slice(cut);
   const P = t.actor("Planner"), B = t.actor("Builder");
-  const out = head
-    .replace(/\bNext: (?:Business Analyst, then )?Planner(?: and G1|, then G1)\./g, `Next: ${P}, then G1.`)
-    .replace(/\bPlanner and G1 are skipped\. Next: Builder\./g, `${P} and G1 are skipped. Next: ${B}.`)
+  // The Triage step's sentence: its rule, then the next step, both said as people say them (G1 is plan approval).
+  const rule = ruleOf(head);
+  const said = rule ? `${t(`triage.rule.${rule.key}`, rule.vars)}${head.slice(rule.length)}` : head;
+  const out = said
+    .replace(/\bNext: (?:Business Analyst, then )?(?:Planner|System Analyst)(?: and G1|, then G1)\./g, t("triage.next.full", { planner: P }))
+    .replace(/\b(?:Planner|System Analyst) and G1 are skipped\. Next: (?:Builder|Software Engineer)\./g, t("triage.next.light", { planner: P, builder: B }))
     .replace(/\b(The|the) (Builder|Planner) (retries|fixes|starts|rewrites|revises|writes)\b/g, (_, a: string, r: string, v: string) => `${a} ${r === "Builder" ? B : P} ${v}`)
     .replace(/\bthe Builder's question\b/g, `the ${B}'s question`)
     .replace(/\bRerouted after the Builder:/g, `Rerouted after the ${B}:`);

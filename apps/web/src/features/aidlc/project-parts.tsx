@@ -4,6 +4,7 @@ import { dialogWords } from "./dialog-words";
 import type { Part } from "@starterkit/shared/aidlc/parts";
 import type { AidlcPartsDto, PlacePartDto } from "@starterkit/shared/contracts/aidlc";
 import { ActionMenu, EmptyState, Field, Notice, Panel } from "@starterkit/ui/ds";
+import { useKitT } from "@starterkit/ui/ds/kit-words";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@starterkit/ui/ui/dialog";
@@ -238,6 +239,7 @@ function AddDialog({ space, onClose, onAdd }: { space: string; onClose: () => vo
 /** The split (PRD 0.85): step 1 describe, step 2 the suggestion; Not quite asks what the project should have and suggests again. */
 function Split({ space, name, left, onAgreed }: { space: string; name: string; left: number; onAgreed: () => void }) {
   const t = useT();
+  const kit = useKitT();
   const id = useId();
   const act = useAidlcPartsActions(space);
   const [text, setText] = useState("");
@@ -275,7 +277,7 @@ function Split({ space, name, left, onAgreed }: { space: string; name: string; l
             <h3 className="text-title-2 text-fg">{t("parts.describeTitle", { name })}</h3>
             <p className="text-body-sm text-fg-2">{t("parts.describeText")}</p>
             <Field id={`${id}-d`} label={t("parts.describeLabel")} error={error ?? undefined}>
-              <Textarea id={`${id}-d`} rows={5} limit={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("parts.describePlaceholder")} />
+              <Textarea id={`${id}-d`} rows={5} limit={2000} kit={kit} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("parts.describePlaceholder")} />
             </Field>
             <div className="flex items-center justify-between gap-3">
               <span className="text-caption text-fg-3">{t("parts.fewSentences")}</span>
@@ -312,7 +314,7 @@ function Split({ space, name, left, onAgreed }: { space: string; name: string; l
             <h3 className="text-title-2 text-fg">{t("parts.againTitle")}</h3>
             <p className="text-body-sm text-fg-2">{t("parts.againText")}</p>
             <Field id={`${id}-a`} label={t("parts.againLabel")} error={error ?? undefined}>
-              <Textarea id={`${id}-a`} rows={4} limit={2000} value={again} onChange={(e) => setAgain(e.target.value)} />
+              <Textarea id={`${id}-a`} rows={4} limit={2000} kit={kit} value={again} onChange={(e) => setAgain(e.target.value)} />
             </Field>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="text-caption text-fg-3">{t("parts.keptUntil")}</span>

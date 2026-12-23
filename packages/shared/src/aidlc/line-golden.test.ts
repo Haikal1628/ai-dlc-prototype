@@ -18,11 +18,11 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "planning": {
-    "line": "The System Analyst is writing the Goal Baseline and the acceptance tests. Last event 3 h ago.",
+    "line": "The System Analyst is writing the plan and the acceptance tests. Last event 3 h ago.",
     "card": null
   },
   "g1": {
-    "line": "Waiting on a Product Owner to decide G1 on the Goal Baseline. Last event 3 h ago.",
+    "line": "Waiting on a Product Owner to approve the plan. Last event 3 h ago.",
     "card": null
   },
   "needsInput": {
@@ -46,7 +46,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "merged": {
-    "line": "Merged after G2. Last event 3 h ago.",
+    "line": "Merged after final approval. Last event 3 h ago.",
     "card": null
   },
   "parked": {
@@ -66,7 +66,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "g1 escalated": {
-    "line": "Waiting on a Product Owner to decide G1 on the Goal Baseline. Escalated: the Admin may decide too. Last event 3 h ago.",
+    "line": "Waiting on a Product Owner to approve the plan. Escalated: the Admin may decide too. Last event 3 h ago.",
     "card": null
   },
   "needsInput escalated": {
@@ -240,9 +240,9 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked g1Timeout": {
-    "line": "Parked: Nobody decided G1 in time. Waiting on a Product Owner. Last event 3 h ago.",
+    "line": "Parked: Nobody approved the plan in time. Waiting on a Product Owner. Last event 3 h ago.",
     "card": {
-      "what": "Nobody decided G1 in time.",
+      "what": "Nobody approved the plan in time.",
       "cause": "Decision not made in time. The reason the engine gave.",
       "causedBy": "person",
       "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
@@ -251,9 +251,9 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked g1Timeout escalated full": {
-    "line": "Parked: Nobody decided G1 in time. Waiting on a Product Owner. Last event 3 h ago.",
+    "line": "Parked: Nobody approved the plan in time. Waiting on a Product Owner. Last event 3 h ago.",
     "card": {
-      "what": "Nobody decided G1 in time.",
+      "what": "Nobody approved the plan in time.",
       "cause": "Decision not made in time. The reason the engine gave.",
       "causedBy": "person",
       "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
@@ -339,9 +339,9 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked g2Timeout": {
-    "line": "Parked: Nobody decided G2 in time. Waiting on an Admin. Last event 3 h ago.",
+    "line": "Parked: Nobody gave the final approval in time. Waiting on an Admin. Last event 3 h ago.",
     "card": {
-      "what": "Nobody decided G2 in time.",
+      "what": "Nobody gave the final approval in time.",
       "cause": "Decision not made in time. The reason the engine gave.",
       "causedBy": "person",
       "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
@@ -350,9 +350,9 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     }
   },
   "parked g2Timeout escalated full": {
-    "line": "Parked: Nobody decided G2 in time. Waiting on an Admin. Last event 3 h ago.",
+    "line": "Parked: Nobody gave the final approval in time. Waiting on an Admin. Last event 3 h ago.",
     "card": {
-      "what": "Nobody decided G2 in time.",
+      "what": "Nobody gave the final approval in time.",
       "cause": "Decision not made in time. The reason the engine gave.",
       "causedBy": "person",
       "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
@@ -552,7 +552,7 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "g3": {
-    "line": "Waiting on the requester, a Product Owner or an Admin to decide G3: release, hold or cancel. Last event 3 h ago.",
+    "line": "Waiting on the requester, a Product Owner or an Admin for release approval: release, hold or cancel. Last event 3 h ago.",
     "card": null
   },
   "releasing": {

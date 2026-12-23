@@ -75,7 +75,7 @@ describe("G3 through the decision route", () => {
     expect((await db.select().from(activity).where(eq(activity.action, "aidlc.decide"))).at(-1)?.after).toMatchObject({ gate: "g3", choice: "release", boundTo: merged });
   });
 
-  it("another Member or a member without an AI-DLC role cannot decide G3; the requester may (PRD 0.78, 1.09); cancelling needs a reason", async () => {
+  it("another Member or a member without an AI-DLC role cannot decide the release approval; the requester may (PRD 0.78, 1.09); cancelling needs a reason", async () => {
     const id = await place(1, atG3("e".repeat(40)));
     expect((await decide("dimas", id, { gate: "g3", choice: "release", reason: "" })).status).toBe(403);
     expect((await decide("mira", id, { gate: "g3", choice: "release", reason: "" })).status).toBe(403);
