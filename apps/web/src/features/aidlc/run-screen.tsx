@@ -37,7 +37,6 @@ import { useT } from "./i18n/lang";
 import { useBack } from "./use-back";
 import type { Gate } from "./localize";
 import { placed, placeKnown, stood, withRoster } from "./run-place";
-import { EventsNote } from "./components/events-note";
 import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
 import { cn } from "@starterkit/ui/lib/cn";
@@ -106,6 +105,8 @@ const InProduction = dynamic(() => import("./components/in-production").then((m)
 /** Only a rolled back run has these two: why it went back, and its fix request. */
 const RolledBack = dynamic(() => import("./components/rolled-back").then((m) => m.RolledBack), { ssr: false, loading: () => <LazyShape h={260} /> });
 const NewRequest = dynamic(() => import("./top-bar").then((m) => m.NewRequest), { ssr: false });
+/** Only a log that is not whole (pages that failed or are still coming, a very long run) has a note. */
+const EventsNote = dynamic(() => import("./components/events-note").then((m) => m.EventsNote), { ssr: false });
 const MoveFullDialog = dynamic(() => import("./components/move-full-dialog"), { ssr: false });
 // Q18: the Files tab's body loads when the tab opens, outside the page's first load.
 const FilesTab = dynamic(() => import("./components/files-tab"), { ssr: false });
@@ -351,7 +352,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           applying={run.applying && !isDeployEffect(run.applying) ? run.applying.kind : null} heading={false}
           builderLabel={builderFields(run).map((f) => t(`plan.field.${f}`)).join(" · ") || null} onSeeWork={seeWork} onOpenDecision={gate ? openDecision : undefined}
           stepper={events ? <div className="grid gap-3">
-            <EventsNote steps cut={eventsQ.cut} missing={eventsQ.missing} onRetry={eventsQ.refetch} />
+            {(eventsQ.cut || eventsQ.missing) && <ChunkBoundary><EventsNote steps cut={eventsQ.cut} missing={eventsQ.missing} onRetry={eventsQ.refetch} /></ChunkBoundary>}
             <FlowStepper rows={flowRows(run, log, names, clockNow, recorded)} now={now} onSeeWork={openWork} />
           </div> : undefined} />}
       </Panel>}
