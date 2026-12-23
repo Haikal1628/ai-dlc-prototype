@@ -64,6 +64,8 @@ describe("AI-DLC message catalogs", () => {
       "admin.tools.codingValue",
       // Results (F-B5): the PRD's own names of two proof layers (§11.2), and the Request and Project columns.
       "admin.proof.L1", "admin.proof.L2", "admin.net.col.request", "admin.net.col.project",
+      // People and access (F-B3): the Admin column and the Superadmin role keep their English names (glossary: Admin).
+      "admin.people.col.admin", "admin.people.superadmin",
     ]);
     const same = (Object.keys(en) as (keyof typeof en)[]).filter((k) => en[k] === id[k]);
     expect(same.filter((k) => !SAME.has(k))).toEqual([]);
