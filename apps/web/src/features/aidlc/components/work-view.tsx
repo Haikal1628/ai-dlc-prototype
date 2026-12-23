@@ -37,7 +37,7 @@ function sentence(t: T, role: string, s: WorkSummary | null): string {
 }
 import { durText } from "./dur-text";
 import { MetaItem, MetaRow } from "./meta";
-import { agoText } from "./status-line";
+import { agoText } from "./status-line";
 import { Masked } from "./masked";
 import { blockFile, noLinesWhy } from "../hidden-model";
 
@@ -69,9 +69,11 @@ type Props = {
  */
 export function WorkBody({ actor, events, steps, limits, live, now, summary, onSummary, reading, rail = [], gate = null, activity = [], onActivityRetry, plan = null }: Props) {
   const t = useT();
+  const docView = isDocRole(actor);
+  // The run's own bookkeeping (its task list) is no change to the app: Steps shows it.
   const done = useMemo(() => workFiles(events, actor), [events, actor]);
   // The step at work: what its agent types shows in the editor or the document as it comes; its change follows at the end.
-  const typing = useMemo(() => { const from = stepStartedAt(events); return live ? liveFiles(activity.filter((b) => (b.at ?? from) >= from)) : []; }, [activity, events, live]);
+  const typing = useMemo(() => { const from = stepStartedAt(events); return live ? liveFiles(activity.filter((b) => (b.at ?? from) >= from)).filter((f) => docView || !f.file.startsWith(".aidlc/")) : []; }, [activity, events, live, docView]);
   const files = useMemo((): (WorkFile & { typed?: LiveFile })[] => [
     ...done.filter((f) => !typing.some((x) => x.file === f.file)),
     ...typing.map((x) => ({ file: x.file, patch: undefined, change: x.kind === "edit" ? "changed" as const : done.find((f) => f.file === x.file)?.change ?? null, locked: false, at: 0, typed: x })),
@@ -84,7 +86,6 @@ export function WorkBody({ actor, events, steps, limits, live, now, summary, onS
   const tabs = files.filter((f) => f.patch || f.typed);
   const open = files.find((f) => f.file === pick) ?? files.at(-1) ?? null;
   const name = t.actor(actor);
-  const docView = isDocRole(actor);
   // Picking the file the agent is at follows it again; another file stays open until then.
   const choose = (file: string) => setPick(typing.length > 0 && file === typing.at(-1)!.file ? null : file);
   const inEditor = useMemo(() => quietBlocks(activity, () => true), [activity]);
@@ -133,7 +134,7 @@ export function WorkBody({ actor, events, steps, limits, live, now, summary, onS
       : actor === "Security" ? <SecurityColumns events={events} live={live} terminal={liveTerminal} />
       : docView ? <DocColumns actor={actor} events={events} live={live} typing={typing} terminal={liveTerminal} reading={reading ?? { title: "", requester: null, question: null, waitingFor: [] }} /> : <>
       <div className="grid min-h-0 grid-cols-[16rem_minmax(0,1fr)] gap-4">
-        <aside className="grid content-start gap-5 rounded-xl bg-card p-4 shadow-xs">
+        <aside className="scroll-quiet grid min-h-0 grid-cols-[minmax(0,1fr)] content-start gap-5 overflow-y-auto rounded-xl bg-card p-4 shadow-xs">
           <section className="grid gap-2">
             <h3 className="flex justify-between text-caption text-fg-3"><span>{t("work.steps")}</span>{tasks && <span className="tabular">{t("work.tasks.count", { done: tasks.done, total: tasks.items.length })}</span>}</h3>
             {/* Light path: the plan step is skipped, so no task list will come; Steps says so instead of waiting. */}
@@ -143,7 +144,7 @@ export function WorkBody({ actor, events, steps, limits, live, now, summary, onS
             <h3 className="flex justify-between text-caption text-fg-3"><span>{t("work.files")}</span>{files.length > 0 && <span className="tabular">{files.length}</span>}</h3>
             {files.length === 0
               ? <p className="text-body-sm text-fg-3">{t("work.files.empty")}</p>
-              : <ul className="grid gap-1">{files.map((f) => <FileRow key={f.file} f={f} on={f.file === open?.file} onPick={() => choose(f.file)} />)}</ul>}
+              : <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">{files.map((f) => <FileRow key={f.file} f={f} on={f.file === open?.file} onPick={() => choose(f.file)} />)}</ul>}
           </section>
         </aside>
         {/* One dark panel in both themes, like VS Code (PRD 0.68): the editor above, the terminal under a hairline with the
@@ -165,7 +166,7 @@ function FileRow({ f, on, onPick }: { f: WorkFile; on: boolean; onPick: () => vo
       <button type="button" onClick={onPick} aria-pressed={on}
         className={cn("flex w-full items-center gap-2 rounded-full px-3 py-1.5 text-left text-body-sm hover:bg-tray focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary", on ? "bg-tray text-fg" : "text-fg-2")}>
         <Icon icon={f.locked ? LockIcon : FileIcon} size={16} className="size-4 shrink-0 text-fg-3" />
-        <span className="min-w-0 flex-1 truncate font-mono">{f.file}</span>
+        <span title={f.file} className="min-w-0 flex-1 truncate font-mono">{f.file.split("/").pop()}</span>
         {f.locked ? <span className="text-caption text-fg-3">{t("work.locked")}</span>
           : f.change && <span className="text-caption text-fg-3">{t(`work.change.${f.change}`)}</span>}
       </button>
@@ -178,7 +179,7 @@ function TaskList({ tasks }: { tasks: WorkTasks }) {
   const t = useT();
   return (
     // A dot timeline (PRD 0.66): one line down the left, a dot per task; tasks appear in order (no stagger past 20).
-    <ol data-slot="task-timeline" className={cn("scroll-quiet relative grid max-h-64 overflow-y-auto", tasks.items.length <= 20 && "stagger-children")}>
+    <ol data-slot="task-timeline" className={cn("scroll-quiet relative grid max-h-64 grid-cols-[minmax(0,1fr)] overflow-y-auto", tasks.items.length <= 20 && "stagger-children")}>
       <span aria-hidden="true" data-slot="timeline-line" className="absolute top-3 bottom-3 left-2 w-0.5 -translate-x-1/2 rounded-full bg-line-strong" />
       {tasks.items.map((x, i) => {
         const state = x.done ? "done" : i === tasks.current ? "current" : "todo";
@@ -189,7 +190,7 @@ function TaskList({ tasks }: { tasks: WorkTasks }) {
               x.done ? "bg-healthy-mark text-role-on" : state === "current" ? "bg-brand-accent ring-4 ring-brand-accent/20" : "bg-card inset-ring-2 inset-ring-line")}>
               {x.done && <Icon icon={CheckIcon} size={10} strokeWidth={3} />}
             </span>
-            <span className="min-w-0">{x.title}{state !== "todo" && <span className="sr-only">{`: ${t(`work.task.${state}`)}`}</span>}</span>
+            <span className="min-w-0 wrap-anywhere">{x.title}{state !== "todo" && <span className="sr-only">{`: ${t(`work.task.${state}`)}`}</span>}</span>
           </li>
         );
       })}

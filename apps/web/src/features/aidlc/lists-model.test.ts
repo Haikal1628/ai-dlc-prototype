@@ -90,7 +90,7 @@ describe("a list that failed to load", () => {
   const retry = () => {};
   it("no answer at all, or a gateway that got none: Couldn't reach the server", () => {
     for (const e of [new TypeError("Failed to fetch"), new ApiError(502, "error", "HTTP 502"), new ApiError(503, "error", "HTTP 503"), new ApiError(504, "error", "HTTP 504")]) {
-      expect(listError(en, e, "Couldn't load the requests.", retry)).toEqual({ title: "Couldn't reach the server", cause: "Your work is safe. Nothing you did was lost.", onRetry: retry });
+      expect(listError(en, e, "Couldn't load the requests.", retry)).toMatchObject({ title: "Couldn't reach the server", cause: "Your work is safe. Nothing you did was lost.", onRetry: retry });
     }
     expect(listError(id, new TypeError("x"), "-", retry).title).toBe("Tidak bisa menghubungi server");
   });

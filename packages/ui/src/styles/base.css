@@ -365,6 +365,24 @@ details[open]::details-content { block-size: auto; opacity: 1; }
   [data-brand-intro] [data-brand-tile] { transform-box: fill-box; transform-origin: center; animation: brand-tile-in var(--dur-enter) var(--ease-out) both; }
   [data-brand-intro] [data-brand-hole] { transform-box: fill-box; transform-origin: center; animation: brand-cut var(--dur-pop) var(--ease-out) var(--dur-enter) both; }
 }
+/* The small pictures of empty and failed states (ds/state-art.tsx, PRD 12.7): each tells its event over and over, gently;
+   with reduced motion they stand in their end state. Opacity and transform only, but the tick, which is drawn. */
+@keyframes art-land { from { opacity: 0; transform: translateY(-18px); } 35%, 85% { opacity: 1; transform: none; } to { opacity: 0; } }
+@keyframes art-tick { from, 30% { stroke-dashoffset: 1; } 50%, 90% { stroke-dashoffset: 0; } to { stroke-dashoffset: 1; } }
+@keyframes art-fly { from { opacity: 0; transform: translate(-46px, 22px); } 20% { opacity: 1; } 75% { opacity: 1; transform: translate(18px, -10px); } to { opacity: 0; transform: translate(26px, -14px); } }
+@keyframes art-seat { from { opacity: 0; transform: scale(0.8); } 20%, 85% { opacity: 1; transform: none; } to { opacity: 0; } }
+@keyframes art-bob { 50% { transform: translateY(-4px); } }
+@keyframes art-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .art-land { animation: art-land var(--art-dur) var(--ease-out) infinite; }
+  .art-tick { stroke-dasharray: 1; animation: art-tick var(--art-dur) var(--ease-out) infinite; }
+  .art-fly { animation: art-fly var(--art-dur) var(--ease-standard) infinite; }
+  .art-seat { transform-box: fill-box; transform-origin: center; animation: art-seat var(--art-dur) var(--ease-out) infinite both; }
+  .art-seat[data-n="1"] { animation-delay: var(--dur-draw); }
+  .art-seat[data-n="2"] { animation-delay: calc(2 * var(--dur-draw)); }
+  .art-bob { animation: art-bob var(--art-dur) var(--ease-standard) infinite; }
+  .art-blink { animation: art-blink var(--dur-flash) steps(1) infinite; }
+}
 /* Indeterminate progress (ds/progress.tsx): a third-width fill crossing the track. Reduced motion: it stands still. */
 @keyframes progress-slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 @utility animate-progress {

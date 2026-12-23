@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ConnectAidlcProjectBody",
+  "type": "object",
+  "properties": {
+    "location": {
+      "type": "string",
+      "maxLength": 500
+    }
+  },
+  "required": [
+    "location"
+  ],
+  "additionalProperties": false
+}

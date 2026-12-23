@@ -16,6 +16,7 @@ import { withCounts } from "@/lib/shared/table-state";
 import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
 import { plainLineWords } from "./plain-words";
+import { stateArt } from "./components/state-art";
 import { aboutWords, actionWords, choiceWords, dueWords, kindWords, listError, type DecisionKind } from "./lists-model";
 import { ClearFilters } from "./components/clear-filters";
 import { Deciders } from "./components/deciders";
@@ -111,8 +112,8 @@ export function AidlcDecisionsScreen() {
                 sort={q.sort} onSortChange={q.onSortChange} paging={q.paging}
                 error={q.loadError ? listError(t, q.loadError, t("dec.failed"), () => void q.query.refetch()) : null}
                 empty={filtered
-                  ? { icon: SuccessIcon, title: t("ui.list.dec.noMatch"), description: t("ui.list.noMatchText"), action: <ClearFilters onClear={() => q.set(DEFAULTS)} /> }
-                  : { icon: SuccessIcon, title: t(`dec.empty.${tab}`), description: t(`dec.emptyText.${tab}`) }} />
+                  ? { icon: SuccessIcon, art: stateArt("search"), title: t("ui.list.dec.noMatch"), description: t("ui.list.noMatchText"), action: <ClearFilters onClear={() => q.set(DEFAULTS)} /> }
+                  : { icon: SuccessIcon, art: stateArt("waits"), title: t(`dec.empty.${tab}`), description: t(`dec.emptyText.${tab}`) }} />
             </Panel>
           )}
         </FilterLayout>

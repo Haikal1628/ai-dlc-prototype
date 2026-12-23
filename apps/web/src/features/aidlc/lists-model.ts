@@ -1,8 +1,10 @@
+import type { ReactNode } from "react";
 import { dotState } from "@starterkit/shared/aidlc/home-runs";
 import { isDeployEffect, type RunState } from "@starterkit/shared/aidlc/run";
 import { ageWords, durText } from "./components/dur-text";
 import { ApiError, errorText } from "@/lib/client/api";
 import type { T } from "./i18n";
+import { stateArt } from "./components/state-art";
 import { causeWords } from "./plain-words";
 
 /** The Decisions and Requests pages (PRD 12.4, decision 0.31): what a row says, from the codes the API sends. */
@@ -64,7 +66,7 @@ export { ageWords };
  * couldn't reach the server, and nothing the viewer did is lost; any other failure keeps the screen's title and the
  * server's words. Try again either way.
  */
-export function listError(t: T, e: unknown, failed: string, onRetry: () => void): { title: string; cause: string; onRetry: () => void } {
+export function listError(t: T, e: unknown, failed: string, onRetry: () => void): { title: string; cause: string; onRetry: () => void; art?: ReactNode } {
   const unreachable = !(e instanceof ApiError) || e.status === 502 || e.status === 503 || e.status === 504;
-  return unreachable ? { title: t("ui.list.unreachable"), cause: t("ui.list.unreachableText"), onRetry } : { title: failed, cause: errorText(e), onRetry };
+  return unreachable ? { title: t("ui.list.unreachable"), cause: t("ui.list.unreachableText"), onRetry, art: stateArt("error") } : { title: failed, cause: errorText(e), onRetry };
 }

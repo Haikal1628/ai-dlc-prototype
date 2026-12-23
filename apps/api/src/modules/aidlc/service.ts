@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { and, count, desc, eq, gt, gte, inArray, isNotNull, isNull, max, ne, notInArray, or, sql } from "drizzle-orm";
 import { AIDLC_SEARCH_MAX } from "@starterkit/shared/aidlc/search";
@@ -46,12 +47,20 @@ export function reposRoot(): string | null {
   const c = aidlcConfig();
   return c.AIDLC_REPOS_ROOT ?? (c.NODE_ENV === "production" ? null : path.join(APP_ROOT, ".superpowers", "scratch"));
 }
+/**
+ * The project's deploy state (kontrak G3, PRD 8.6 step 3): the PIDs and checkouts of its test and production servers and
+ * its `secrets.json`, one folder per project beside the repositories, kept when a run ends, since a release outlives its
+ * run. Local only for now (owner, 18 Dec 2026); without a repositories root it is a temporary folder.
+ */
+export const deployHome = (projectId: string) => path.join(reposRoot() ?? path.join(tmpdir(), "aidlc-worker"), ".aidlc-deploy", projectId);
 type Project = typeof p.$inferSelect;
 type Run = typeof r.$inferSelect;
 
 export const inSpace = <T>(ctx: Ctx, f: (tx: InTx) => Promise<T>) => withSpace({ spaceIds: [ctx.space!.id], userId: ctx.user.id }, f);
 export const iso = (d: Date) => d.toISOString();
 /** The project as answered, with why it may not run now, read from the space's members in the same transaction. */
+/** The folder or GitHub address a project's approved changes go to. */
+const sentTo = (source: unknown) => { const s = source as { kind: string; path?: string; url?: string } | null; return s?.path ?? s?.url ?? null; };
 export async function projectDto(tx: InTx, x: Project): Promise<AidlcProjectDto> {
   // The defaults a project's own settings fall back to: the newest ground rules of the organisation (Q12).
   const org = await latestOrgPolicy(tx);
@@ -62,7 +71,8 @@ export async function projectDto(tx: InTx, x: Project): Promise<AidlcProjectDto>
     settings: { highRiskPaths: x.highRiskPaths, lightMaxFiles: x.lightMaxFiles, lightMaxLines: x.lightMaxLines }, defaults: { ...SETTINGS_DEFAULTS, highRiskPaths: [...areasFor(null, org, [])], ...(org ? { policyVersion: orgVersionName(org.version), lightMaxFiles: org.lightMaxFiles, lightMaxLines: org.lightMaxLines } : {}) },
     agentRoles: projectAgents(conditionalAgents(x)),
     orgAgentsOff: projectAgents(org?.agentsOff ?? []),
-    setup: { state: x.setup as AidlcProjectDto["setup"]["state"], error: x.setupError, source: (x.setupSource as { kind: AidlcProjectDto["setup"]["source"] } | null)?.kind ?? null },
+    setup: { state: x.setup as AidlcProjectDto["setup"]["state"], error: x.setupError, source: (x.setupSource as { kind: AidlcProjectDto["setup"]["source"] } | null)?.kind ?? null, sentTo: sentTo(x.setupSource) },
+    archived: await isSpaceArchived(tx, x.spaceId),
     createdAt: iso(x.createdAt),
   };
 }
@@ -81,12 +91,12 @@ const target = (x: Project) => ({ type: "aidlc_project", id: x.id, label: x.name
  * now (a role removed meanwhile counts), a space that is not archived. The kill switch asks `aidlc.kill` (PRD 0.84), parts
  * `aidlc.parts` (PRD 0.85).
  */
-export async function manager(tx: InTx, ctx: Ctx, perm: "aidlc.manage" | "aidlc.kill" | "aidlc.parts" = "aidlc.manage"): Promise<Ctx> {
+export async function manager(tx: InTx, ctx: Ctx, perm: "aidlc.manage" | "aidlc.kill" | "aidlc.parts" = "aidlc.manage", o: { archivedToo?: boolean } = {}): Promise<Ctx> {
   const actor = await currentMutationActor(tx, ctx, null, "request");
   const access = actor.user.roles.includes(SUPERADMIN_ROLE) ? await fullSpaceAccess(tx) : await spaceAccessOf(tx, actor.user.id, ctx.space!.id);
   // Q17: the app's Admin holds the AI-DLC capabilities in every AI-DLC space, read again here like the space roles.
   if (!access.can.has(perm) && !(await appAdminCaps(actor.user, ctx.space!.id)).has(perm)) throw new ApiError("forbidden");
-  if (await isSpaceArchived(tx, ctx.space!.id)) throw new ApiError("space_archived");
+  if (!o.archivedToo && (await isSpaceArchived(tx, ctx.space!.id))) throw new ApiError("space_archived");
   return actor;
 }
 export async function projectRow(tx: InTx, spaceId: string, lock = false): Promise<Project> {
@@ -668,6 +678,12 @@ const HOME_PROJECTS_MAX = 50, HOME_RUNS_MAX = 1000, DAY_MS = 24 * 3_600_000;
 const homeLookback = (range: AidlcHomeQuery["range"]) => (range === "30d" ? 60 : 31) * DAY_MS;
 
 /** The spaces whose AI-DLC data the user reads: where a role of theirs carries aidlc.view; every space for a Superadmin. */
+/** The same without archived spaces: what the everyday lists (Requests, Decisions, search) read (PRD 1.31). */
+async function openAidlcSpaces(user: Ctx["user"]): Promise<string[]> {
+  const ids = await aidlcSpaces(user);
+  if (!ids.length) return ids;
+  return (await db.select({ id: spaceTable.id }).from(spaceTable).where(and(inArray(spaceTable.id, ids), ne(spaceTable.status, "archived")))).map((x) => x.id);
+}
 async function aidlcSpaces(user: Ctx["user"]): Promise<string[]> {
   const mine = await memberships(db, user);
   if (isSuperadmin(user.roles)) return [...mine.keys()];
@@ -717,7 +733,7 @@ export async function projectPlace(ctx: Ctx, id: string) {
  * active of theirs the caller sees, ties by name (projects with no run after those with one).
  */
 export async function searchOf(ctx: Ctx, q: AidlcSearchQuery): Promise<AidlcSearchDto> {
-  const spaceIds = await aidlcSpaces(ctx.user);
+  const spaceIds = await openAidlcSpaces(ctx.user);
   if (!spaceIds.length) return { runs: [], projects: [], people: [] };
   const like = `%${likeEscape(q.q)}%`;
   return withSpace({ spaceIds, userId: ctx.user.id }, async (tx) => {
@@ -771,18 +787,19 @@ async function homeOnly(ctx: Ctx, q: AidlcHomeQuery) {
   return withSpace({ spaceIds, userId: ctx.user.id }, async (tx) => {
     const projects = await tx.select().from(p).where(and(inArray(p.spaceId, spaceIds), q.projectId ? eq(p.id, q.projectId) : undefined)).orderBy(p.name).limit(HOME_PROJECTS_MAX);
     if (!projects.length) return homeSummary({ viewer: ctx.user.id, projects: [], runs: [], names: new Map(), now, range: q.range });
-    const ids = projects.map((x) => x.id);
+    // An archived project stays in the list (Projects shows it under Archived), but its requests count nowhere (PRD 1.31).
+    const spaceRows = await tx.select({ id: spaceTable.id, status: spaceTable.status }).from(spaceTable).where(inArray(spaceTable.id, [...new Set(projects.map((x) => x.spaceId))]));
+    const archived = new Set(spaceRows.filter((x) => x.status === "archived").map((x) => x.id));
+    const ids = projects.filter((x) => !archived.has(x.spaceId) || x.id === q.projectId).map((x) => x.id);
     // Who turned a kill switch on is named in the top bar's banner, also when they are no member (a Superadmin).
     const killers = [...new Set(projects.flatMap((x) => (x.killedAt && x.killedBy ? [x.killedBy] : [])))];
-    const [open, last, members, killerRows, spaceRows] = await Promise.all([
+    const [open, last, members, killerRows] = await Promise.all([
       tx.select().from(r).where(and(inArray(r.projectId, ids), q.part ? eq(r.area, q.part) : undefined, or(notInArray(r.stage, [...ENDED_STAGES]), gte(r.updatedAt, new Date(now - homeLookback(q.range))))))
         .orderBy(desc(r.updatedAt)).limit(HOME_RUNS_MAX),
       tx.selectDistinctOn([r.projectId]).from(r).where(and(inArray(r.projectId, ids), q.part ? eq(r.area, q.part) : undefined, inArray(r.stage, [...ENDED_STAGES]))).orderBy(r.projectId, desc(r.updatedAt)),
       teamRows(tx, projects),
       killers.length ? tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, killers)) : Promise.resolve([]),
-      tx.select({ id: spaceTable.id, status: spaceTable.status }).from(spaceTable).where(inArray(spaceTable.id, [...new Set(projects.map((x) => x.spaceId))])),
     ]);
-    const archived = new Set(spaceRows.filter((x) => x.status === "archived").map((x) => x.id));
     // Parts (PRD 0.85) and their runs not ended, whatever the part filter, for the sidebar's tree.
     const [partRows, partRuns] = await Promise.all([
       tx.select({ projectId: aidlcParts.projectId, key: aidlcParts.key, name: aidlcParts.name }).from(aidlcParts).where(inArray(aidlcParts.projectId, ids)).orderBy(aidlcParts.position),
@@ -864,7 +881,7 @@ const EMPTY_REQUESTS = { mine: 0, all: 0, running: 0, waiting: 0, parked: 0, don
  * they hold aidlc.view). A server list through pageQuery; the counts are one grouped query, bounded by the stages.
  */
 export async function requestPage(ctx: Ctx, q: AidlcRequestListQuery): Promise<AidlcRequestPage> {
-  const spaceIds = await aidlcSpaces(ctx.user);
+  const spaceIds = await openAidlcSpaces(ctx.user);
   if (!spaceIds.length) return { items: [], total: 0, page: q.page, pageSize: q.pageSize, counts: EMPTY_REQUESTS };
   return withSpace({ spaceIds, userId: ctx.user.id }, async (tx) => {
     const scope = and(inArray(r.spaceId, spaceIds), q.projectId ? eq(r.projectId, q.projectId) : undefined);
@@ -979,7 +996,7 @@ const waitDto = (w: DecisionWait) => ({
  * fixed number of queries whatever the number of runs, as approvals reads "Waiting for me".
  */
 export async function decisionPage(ctx: Ctx, q: AidlcDecisionListQuery): Promise<AidlcDecisionPage> {
-  const spaceIds = await aidlcSpaces(ctx.user);
+  const spaceIds = await openAidlcSpaces(ctx.user);
   if (!spaceIds.length) return { items: [], total: 0, page: q.page, pageSize: q.pageSize, counts: EMPTY_DECISIONS };
   const now = Date.now();
   return withSpace({ spaceIds, userId: ctx.user.id }, async (tx) => {

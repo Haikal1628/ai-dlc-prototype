@@ -31,7 +31,7 @@ describe("lazy parts of the AI-DLC project and run pages", () => {
   it("the project page imports Runs statically and the other tabs only through next/dynamic", () => {
     const s = src("project-screen.tsx");
     expect(staticFrom(s)).toContain("./project-runs");
-    for (const tab of ["./project-members", "./project-parts", "./project-settings-tab"]) {
+    for (const tab of ["./project-members", "./project-parts", "./project-settings-tab", "./project-care"]) {
       expect(staticFrom(s)).not.toContain(tab);
       expect(lazy(s, tab)).toBe(true);
     }

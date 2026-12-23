@@ -195,13 +195,14 @@ export function RunsCard({ h, now, view, onView }: { h: Home; now: number; view:
 /** Projects (PRD 0.83): one list of every project (decision 34: all live); per project its bars of the last 24 hours and what it is doing now. */
 export function ProjectsCard({ h }: { h: Home }) {
   const t = useT();
-  const rows = h.projects;
+  // An archived project is put away: Projects keeps it (PRD 1.31).
+  const rows = h.projects.filter((p) => !p.archived);
   const mine = (id: string) => h.needsAction.items.filter((c) => c.projectId === id).length;
   const clock = useNow();
   // The hour a bar stands for, once the clock runs (the last bar is the current hour).
   const hourOf = (k: number) => (clock ? formatTime(Math.floor(clock / 3_600_000) * 3_600_000 - (23 - k) * 3_600_000) : "");
   return (
-    <Panel size="roomy" title={t("home4.projects")} count={<Count value={h.projects.length} />}
+    <Panel size="roomy" title={t("home4.projects")} count={<Count value={rows.length} />}
       actions={<Link href="/aidlc/projects" className="inline-flex items-center gap-1 text-body-sm font-medium text-fg hover:underline">{t("home4.allProjects")}<Icon icon={ArrowRightIcon} className="size-4" /></Link>}>
       {!rows.length ? <EmptyState icon={FolderIcon} title={t("home4.projectsEmptyTitle")} description={t("home4.projectsEmpty")} /> : (
         <table className="w-full table-fixed border-collapse text-left">

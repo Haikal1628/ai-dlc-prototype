@@ -43,7 +43,7 @@ describe("Mark me away (PRD 4.4)", () => {
 });
 
 describe("the Projects list (PRD 0.37)", () => {
-  const p = (name: string, running: number, waiting: number) => ({ name, running, waiting, idle: !running && !waiting });
+  const p = (name: string, running: number, waiting: number) => ({ name, running, waiting, idle: !running && !waiting, archived: false });
   const rows = [p("Billing portal", 2, 1), p("HR portal", 0, 0), p("Shop admin", 1, 1), p("Logistics demo", 1, 0)];
   const names = (x: { name: string }[]) => x.map((r) => r.name);
   it("projects with nothing running go last, the rest keep their order", () => {
@@ -56,7 +56,14 @@ describe("the Projects list (PRD 0.37)", () => {
   });
   it("counts each filter for its chip", async () => {
     const { projectCounts } = await import("./project-page");
-    expect(projectCounts(rows)).toEqual({ all: 4, working: 3, idle: 1 });
+    expect(projectCounts(rows)).toEqual({ all: 4, working: 3, idle: 1, archived: 0 });
+  });
+  it("an archived project is only under Archived, never under the other three (PRD 1.31)", async () => {
+    const { projectCounts } = await import("./project-page");
+    const all = [...rows, { ...p("Old shop", 0, 0), archived: true }];
+    expect(names(projectList(all, "archived", ""))).toEqual(["Old shop"]);
+    for (const f of ["all", "working", "idle"] as const) expect(names(projectList(all, f, ""))).not.toContain("Old shop");
+    expect(projectCounts(all)).toEqual({ all: 4, working: 3, idle: 1, archived: 1 });
   });
 });
 

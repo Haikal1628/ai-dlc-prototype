@@ -4,11 +4,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import { AREA_LIMITS, BUILT_IN_AREAS, type ExtraArea, type OrgRule } from "@starterkit/shared/aidlc/org-policy";
 import type { AdminPolicyDto } from "@starterkit/shared/contracts/aidlc-admin";
-import { Field, Notice, Panel, useForm } from "@starterkit/ui/ds";
+import { ErrorState, Field, Notice, Panel, useForm } from "@starterkit/ui/ds";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { AddIcon, RefreshIcon, RemoveIcon, SecureIcon, WarningIcon } from "@starterkit/ui/ui/icons";
+import { AddIcon, RefreshIcon, RemoveIcon } from "@starterkit/ui/ui/icons";
 import { Input } from "@starterkit/ui/ui/input";
 import { Textarea } from "@starterkit/ui/ui/textarea";
 import { toast } from "@starterkit/ui/ui/toast";
@@ -20,6 +20,7 @@ import { AIDLC_KEY, aidlcAdminPolicy } from "@/lib/shared/queries";
 import { StaleNotice } from "../components/stale-notice";
 import { dialogWords } from "../dialog-words";
 import { useT } from "../i18n/lang";
+import { listError } from "../lists-model";
 import { changeCount, newArea, newerThan, policyBody, type RuleValues, rulesOf, rulesSchema } from "./ground-rules-model";
 import { SettingsFrame } from "./settings-frame";
 import { useAdminPolicy } from "./use-admin-insights";
@@ -33,7 +34,7 @@ export function GroundRulesScreen() {
   return (
     <SettingsFrame tab="rules">
       {q.error && !q.data
-        ? <LoadFailed onRetry={() => void q.refetch()} />
+        ? <LoadFailed error={q.error} onRetry={() => void q.refetch()} />
         : !q.data || skeleton
           ? <LoadingShape sections={SETTINGS_SHAPE} shown={skeleton} />
           : (
@@ -46,16 +47,10 @@ export function GroundRulesScreen() {
   );
 }
 
-export function LoadFailed({ onRetry }: { onRetry: () => void }) {
+/** A Settings tab that couldn't load (U14): the centred error with the list's words and Try again. */
+export function LoadFailed({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   const t = useT();
-  return (
-    <Panel>
-      <div className="grid justify-items-start gap-3">
-        <p role="alert" className="m-0 text-body text-fg">{t("admin.settings.loadFailed")}</p>
-        <Button variant="secondary" onClick={onRetry}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>
-      </div>
-    </Panel>
-  );
+  return <Panel size="roomy"><ErrorState {...listError(t, error, t("admin.settings.loadFailed"), onRetry)} /></Panel>;
 }
 
 /**
@@ -115,7 +110,7 @@ export function RulesForm({ d: latest, reload }: { d: AdminPolicyDto; reload: ()
   );
   const times = (k: OrgRule) => t(f.values[k].trim() === "1" ? "admin.rules.time" : "admin.rules.times");
   return (
-    <form noValidate onSubmit={save} aria-label={t("admin.settings.tab.rules")} className="grid gap-4">
+    <form noValidate onSubmit={save} aria-label={t("admin.settings.tab.rules")} className="grid gap-6">
       <div className="grid gap-1">
         <p className="m-0 text-body text-fg-2">{t("admin.rules.lead")}</p>
         <p className="m-0 text-body-sm text-fg-3">
@@ -132,7 +127,7 @@ export function RulesForm({ d: latest, reload }: { d: AdminPolicyDto; reload: ()
       )}
       <fieldset disabled={busy} className="contents">
         <div className="grid gap-4 xl:grid-cols-2">
-          <Panel icon={WarningIcon} title={t("admin.rules.stop")}>
+          <Panel size="roomy" title={t("admin.rules.stop")}>
             <p className="m-0 border-b border-line pb-3.5 text-body-sm text-fg-3">{t("admin.rules.stopText")}</p>
             <div className="grid divide-y divide-line">
               {rule("ci", t("admin.rules.ci"), t("admin.rules.ciNote"), times("ci"))}
@@ -140,7 +135,7 @@ export function RulesForm({ d: latest, reload }: { d: AdminPolicyDto; reload: ()
               {rule("replan", t("admin.rules.replan"), t("admin.rules.replanNote"), times("replan"))}
             </div>
           </Panel>
-          <Panel icon={SecureIcon} title={t("admin.rules.careful")}>
+          <Panel size="roomy" title={t("admin.rules.careful")}>
             <p className="m-0 border-b border-line pb-3.5 text-body-sm text-fg-3">{t("admin.rules.carefulText")}</p>
             <div className="grid divide-y divide-line">
               <RuleRow sentence={t("admin.rules.small")} note={t("admin.rules.smallNote")} id={f.id("lightMaxFiles")}
@@ -156,7 +151,7 @@ export function RulesForm({ d: latest, reload }: { d: AdminPolicyDto; reload: ()
           </Panel>
         </div>
       </fieldset>
-      <Panel>
+      <Panel size="roomy">
         <div className="flex flex-wrap items-center gap-3">
           <p id="ground-rules-pending" role="status" className="m-0 min-w-0 flex-1 text-body-sm text-fg-2">
             {pending === 0 ? t("admin.rules.pendingNone") : pending === 1 ? t("admin.rules.pendingOne") : t("admin.rules.pending", { n: pending })}

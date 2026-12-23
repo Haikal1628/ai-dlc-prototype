@@ -10,7 +10,7 @@ import { ProjectSettings } from "./project-settings-tab";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/aidlc/projects/p" }));
 const project: AidlcProjectDto = {
   id: "01a28217-1011-7507-86f1-57993128176c", name: "Tasks app", repoPath: "tasks-app", slaHours: 24, live: true,
-  killed: null, notLive: null, agentRoles: [], orgAgentsOff: [], setup: { state: "ready", error: null, source: null },
+  killed: null, notLive: null, agentRoles: [], orgAgentsOff: [], setup: { state: "ready", error: null, source: null, sentTo: null }, archived: false,
   settings: { highRiskPaths: null, lightMaxFiles: null, lightMaxLines: null },
   defaults: { policyVersion: "1.0", highRiskPaths: ["src/payments/**"], lightMaxFiles: 3, lightMaxLines: 80 },
   createdAt: "2026-12-01T00:00:00Z",

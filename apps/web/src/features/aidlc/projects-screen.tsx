@@ -23,13 +23,14 @@ import { AIDLC_PROJECTS_SHAPE } from "./shapes";
 import { useAidlcHome } from "./use-aidlc";
 import { StaleNotice } from "./components/stale-notice";
 import { ClearFilters } from "./components/clear-filters";
+import { stateArt } from "./components/state-art";
 import { listError } from "./lists-model";
 
 // Opens on a press, so it loads then, never with the page (the route sits at the first-load budget, design 23 Dec 2026).
 const NewProjectDialog = dynamic(() => import("./new-project-dialog").then((m) => m.NewProjectDialog), { ssr: false });
 
 type Row = AidlcHomeDto["projects"][number];
-const FILTERS: readonly ProjectFilter[] = ["all", "working", "idle"];
+const FILTERS: readonly ProjectFilter[] = ["all", "working", "idle", "archived"];
 const filterOf = (v: string | null): ProjectFilter => ((FILTERS as readonly string[]).includes(v ?? "") ? (v as ProjectFilter) : "all");
 
 /**
@@ -67,7 +68,7 @@ export function AidlcProjectsScreen() {
       {dialog}
       {h.projects.length ? <ProjectTable t={t} projects={h.projects} /> : (
         <Panel size="roomy">
-          <EmptyState icon={FolderIcon} title={t("ui.list.projects.empty")} description={t(may ? "ui.list.projects.emptyCreate" : "ui.list.projects.emptyText")}
+          <EmptyState icon={FolderIcon} art={stateArt("projects")} title={t("ui.list.projects.empty")} description={t(may ? "ui.list.projects.emptyCreate" : "ui.list.projects.emptyText")}
             action={<Button asChild variant="secondary" size="sm"><Link href="/aidlc/help">{t("ui.list.howItWorks")}<Icon icon={ArrowRightIcon} /></Link></Button>} />
         </Panel>
       )}
@@ -99,7 +100,7 @@ function ProjectTable({ t, projects }: { t: T; projects: readonly Row[] }) {
           <Input type="search" aria-label={t("projects.search")} placeholder={t("projects.search")} defaultValue={text} className="w-56"
             onChange={(e) => set({ q: e.currentTarget.value })} />
           <Segmented label={t("projects.show")} value={filter} onChange={(show) => set({ show })}
-            options={FILTERS.map((v) => ({ value: v, label: t(`projects.filter.${v}`), count: counts[v] }))} />
+            options={FILTERS.filter((v) => v !== "archived" || counts.archived > 0 || filter === v).map((v) => ({ value: v, label: t(`projects.filter.${v}`), count: counts[v] }))} />
         </span>
       )}>
       {rows.length ? (
@@ -121,7 +122,7 @@ function ProjectTable({ t, projects }: { t: T; projects: readonly Row[] }) {
           </Table>
         </div>
       ) : (
-        <EmptyState icon={FolderIcon} title={t("ui.list.projects.noMatch")} description={t("ui.list.noMatchText")} action={<ClearFilters onClear={() => set({ q: "", show: "all" })} />} />
+        <EmptyState icon={FolderIcon} art={stateArt("search")} title={t("ui.list.projects.noMatch")} description={t("ui.list.noMatchText")} action={<ClearFilters onClear={() => set({ q: "", show: "all" })} />} />
       )}
     </Panel>
   );
