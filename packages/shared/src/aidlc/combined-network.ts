@@ -36,7 +36,7 @@ export interface NetworkLog { events: readonly RunEvent[]; complete: boolean }
 /** A check's finding and the event right after it: it went back to the Software Engineer only if that says so. */
 const reworked = (next: RunEvent | undefined) => !!next && /^Rework \d/.test(next.title);
 const BACK: readonly [string, (e: RunEvent, next: RunEvent | undefined) => boolean][] = [
-  ["ci", (e, next) => e.actor === "CI" && e.title.startsWith("CI failed") && next?.title !== "Run parked"],
+  ["ci", (e, next) => e.actor === "CI" && e.title.startsWith("CI failed") && next?.title === "Retry at high effort"],
   ["security", (e, next) => !!e.security?.returned && reworked(next)],
   ["qa", (e, next) => e.actor === "QA" && e.title === "QA verdict: FAIL" && reworked(next)],
 ];

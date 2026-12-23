@@ -31,7 +31,7 @@ async function run(i: { spaceId: string; projectId: string; number: number; sour
   return id;
 }
 /** CI fails twice, the second time at its limit, and the run parks at the gate: one send-back, one parking. */
-const stuck: Step[] = [["Owner", "Request sent"], ["Builder", "Change pushed"], ["CI", "CI failed (1/2)"], ["CI", "CI failed (2/2)"], ["Orchestrator", "Run parked"]];
+const stuck: Step[] = [["Owner", "Request sent"], ["Builder", "Change pushed"], ["CI", "CI failed (1/2)"], ["Orchestrator", "Retry at high effort"], ["CI", "CI failed (2/2)"], ["Orchestrator", "Run parked"]];
 const fine: Step[] = [["Owner", "Request sent"], ["Builder", "Change pushed"], ["CI", "CI green"], ["QA", "QA verdict: PASS"]];
 
 /** A row written under an event schema this app does not know: it does not parse. */
@@ -107,7 +107,7 @@ describe("the lines", () => {
 describe("the runs behind one line", () => {
   it("pages the runs one line counts, newest first, each with how many times it used the line; project and range hold", async () => {
     const older = await run({ spaceId: f.spaceId, projectId: shop, number: 1, source: "live", daysAgo: 3, steps: stuck });
-    const newer = await run({ spaceId: f.otherSpaceId, projectId: tasks, number: 7, source: "recorded", daysAgo: 1, steps: [...fine.slice(0, 2), ["CI", "CI failed (1/2)"], ["CI", "CI green"]] });
+    const newer = await run({ spaceId: f.otherSpaceId, projectId: tasks, number: 7, source: "recorded", daysAgo: 1, steps: [...fine.slice(0, 2), ["CI", "CI failed (1/2)"], ["Orchestrator", "Retry at high effort"], ["CI", "CI green"]] });
     await run({ spaceId: f.spaceId, projectId: shop, number: 2, source: "live", daysAgo: 2, steps: fine });
     await run({ spaceId: f.spaceId, projectId: shop, number: 3, source: "simulation", daysAgo: 1, steps: stuck });
 

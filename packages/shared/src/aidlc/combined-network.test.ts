@@ -13,7 +13,7 @@ const lines = (log: NetworkLog) => Object.fromEntries(linesOfRun(log) ?? []);
 describe("linesOfRun", () => {
   it("a light path run: the Product Owner hands straight to the Software Engineer, and a CI failure runs back once", () => {
     expect(lines(run(
-      ev("Owner", "Request sent"), ev("Builder", "Change pushed"), ev("CI", "CI failed (1/2)"), ev("Builder", "Fix pushed (effort high)"),
+      ev("Owner", "Request sent"), ev("Builder", "Change pushed"), ev("CI", "CI failed (1/2)"), ev("Orchestrator", "Retry at high effort"), ev("Builder", "Fix pushed (effort high)"),
       ev("CI", "CI green"), ev("QA", "QA verdict: PASS"), ev("Orchestrator", "Verified PR: waiting for G2"), ev("Admin", "G2 approved", { person: "Rina" }),
     ))).toEqual({ "owner>builder": 1, "builder>ci": 1, "ci>qa": 1, "qa>approver": 1, "ci>builder": 1 });
   });
@@ -38,7 +38,7 @@ describe("linesOfRun", () => {
   it("parking counts from the desk the log last reached, the Product Owner's before anyone else's; each check's send-back counts every time", () => {
     expect(lines(run(
       ev("Owner", "Request sent"), ev("Planner", "Business requirements ready"), ev("Orchestrator", "Waiting for G1"), ev("Orchestrator", "Run parked"),
-      ev("Owner", "G1 approved", { person: "Dimas" }), ev("Builder", "Change pushed"), ev("CI", "CI failed (1/2)"), ev("CI", "CI failed (2/2)"), ev("Orchestrator", "Run parked"),
+      ev("Owner", "G1 approved", { person: "Dimas" }), ev("Builder", "Change pushed"), ev("CI", "CI failed (1/2)"), ev("Orchestrator", "Retry at high effort"), ev("CI", "CI failed (2/2)"), ev("Orchestrator", "Run parked"),
     ))).toEqual({ "owner>planner": 1, "planner>builder": 1, "builder>ci": 1, "owner>parked": 1, "ci>parked": 1, "ci>builder": 1 });
   });
 
@@ -80,8 +80,8 @@ describe("linesOfRun", () => {
 });
 
 describe("combinedNetwork", () => {
-  const a = run(ev("Owner", "Request sent"), ev("Builder", "Change pushed"), ev("CI", "CI failed (1/2)"), ev("CI", "CI failed (2/2)"));
-  const b = run(ev("Owner", "Request sent"), ev("Builder", "Change pushed"), ev("CI", "CI failed (1/2)"), ev("CI", "CI green"));
+  const a = run(ev("Owner", "Request sent"), ev("Builder", "Change pushed"), ev("CI", "CI failed (1/2)"), ev("Orchestrator", "Retry at high effort"), ev("CI", "CI failed (2/2)"), ev("Orchestrator", "Run parked"));
+  const b = run(ev("Owner", "Request sent"), ev("Builder", "Change pushed"), ev("CI", "CI failed (1/2)"), ev("Orchestrator", "Retry at high effort"), ev("CI", "CI green"));
   const broken: NetworkLog = { events: [ev("Owner", "Request sent")], complete: false };
 
   it("adds the runs up: handoff lines by runs, send-backs by times, and says how many logs it could not read", () => {
@@ -89,7 +89,7 @@ describe("combinedNetwork", () => {
     expect(n).toMatchObject({ read: 2, unread: 1, desks: ["owner", "builder", "ci"] });
     expect(n.lines).toEqual(expect.arrayContaining([
       { key: "owner>builder", from: "owner", to: "builder", kind: "handoff", times: 2, runs: 2 },
-      { key: "ci>builder", from: "ci", to: "builder", kind: "back", times: 3, runs: 2 },
+      { key: "ci>builder", from: "ci", to: "builder", kind: "back", times: 2, runs: 2 },
     ]));
   });
 

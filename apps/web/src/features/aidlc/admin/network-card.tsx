@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo } from "react";
 import type { AdminNetworkRunDto } from "@starterkit/shared/contracts/aidlc-admin";
-import { type Column, ColumnsMenu, DataTable, EmptyState, Panel, RelativeTime, Toolbar } from "@starterkit/ui/ds";
+import { type Column, ColumnsMenu, DataTable, EmptyState, Panel, Progress, RelativeTime, Toolbar } from "@starterkit/ui/ds";
 import { cn } from "@starterkit/ui/lib/cn";
 import { formatNumber } from "@starterkit/ui/lib/format";
 import { useDelayedFlag } from "@starterkit/ui/motion";
@@ -106,8 +106,11 @@ export function NetworkCard({ st }: { st: InsightsState }) {
   const d = q.data;
   const lines = useMemo(() => (d ? drawnLines(t, d) : []), [t, d]);
   // A line no run of this range or project used (a new choice, an old link) leaves the URL, so the hint shows again.
-  const missing = !!d && !!chosen && !lines.some((l) => l.key === chosen);
-  useEffect(() => { if (missing) choose(null); });
+  // The range's own answer decides, never the one kept on screen while it loads (Back to a link with its line).
+  const missing = !!d && !q.isPlaceholderData && !!chosen && !lines.some((l) => l.key === chosen);
+  const busy = useDelayedFlag(q.isFetching && q.isPlaceholderData);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `choose` is rebuilt each render; the URL changes once.
+  useEffect(() => { if (missing) choose(null); }, [missing]);
   if (q.error && !d) {
     return (
       <Panel title={t("admin.net.title")}>
@@ -124,6 +127,7 @@ export function NetworkCard({ st }: { st: InsightsState }) {
   return (
     <div className="grid gap-4">
       <Panel title={t("admin.net.title")} description={t("admin.net.lead")} footnote={footnote} notice={q.error ? <StaleNotice q={q} /> : undefined}>
+        {busy && <div className="relative h-0"><Progress label={t("admin.loading")} hideLabel size="sm" className="absolute inset-x-0 top-0" /></div>}
         {!lines.length ? <EmptyState icon={LogIcon} title={t("admin.net.empty.title")} description={t("admin.net.empty.text")} /> : (
           <div className="grid gap-5">
             <div data-slot="combined-network" className="relative w-full" style={{ aspectRatio: `${BOX.w} / ${BOX.h}` }}>
