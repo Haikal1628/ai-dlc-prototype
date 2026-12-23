@@ -43,7 +43,7 @@ import { ageWords } from "./components/dur-text";
 import { cn } from "@starterkit/ui/lib/cn";
 import { g2View } from "./g2-model";
 import { decisionBody, deskActor, finalApproval, g3Ready, gateOf, nextDecision, ownDecisionOff, pendingKey, personName, releasedWith, releaseSha, rolledBack, stopImpact, runMode, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
-import { causeWords, RolledBack } from "./components/rolled-back";
+import { causeWords } from "./components/cause-words";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { useNow } from "./store";
 import { useRunEvents } from "./use-run-events";
@@ -103,7 +103,8 @@ const WorkDialog = dynamic(() => import("./components/work-dialog"), { ssr: fals
 const SourcePushNotice = dynamic(() => import("./components/source-push-notice").then((m) => m.SourcePushNotice), { ssr: false, loading: () => <LazyShape h={92} /> });
 /** Only a released run has it: its panel keeps its place while it loads. */
 const InProduction = dynamic(() => import("./components/in-production").then((m) => m.InProduction), { ssr: false, loading: () => <LazyShape h={200} /> });
-/** Only a rolled back run offers its fix request. */
+/** Only a rolled back run has these two: why it went back, and its fix request. */
+const RolledBack = dynamic(() => import("./components/rolled-back").then((m) => m.RolledBack), { ssr: false, loading: () => <LazyShape h={260} /> });
 const NewRequest = dynamic(() => import("./top-bar").then((m) => m.NewRequest), { ssr: false });
 const MoveFullDialog = dynamic(() => import("./components/move-full-dialog"), { ssr: false });
 // Q18: the Files tab's body loads when the tab opens, outside the page's first load.
@@ -332,11 +333,11 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           }} /></ChunkBoundary>
       )}
       {undone && (
-        <RolledBack why={undoneWhy} sha={undone.sha} stopped={undone.stopped} fix={(
+        <ChunkBoundary><RolledBack why={undoneWhy} sha={undone.sha} stopped={undone.stopped} fix={(
           <NewRequest fix={{ label: t("back.fix"), project: project.data?.id ?? null, text: () => t("back.fixText", {
             title: run.title, n: d.number, why: undoneWhy, url: `${location.origin}/aidlc/requests/${encodeURIComponent(id)}`,
           }) }} />
-        )} />
+        )} /></ChunkBoundary>
       )}
       {run.stage === "merged" && run.log.some((e) => e.title === "No deploy set up") && <p data-slot="no-deploy" className="m-0 text-body-sm text-fg-2">{t("run.noDeploy")}</p>}
       <RouteTabs aria-label={t("run.tabs")}>
