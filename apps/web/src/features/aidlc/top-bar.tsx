@@ -88,9 +88,9 @@ export function DecisionBell() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="secondary" size="icon" data-slot="decision-bell" aria-label={label} title={label} className="relative shrink-0">
+        <Button variant="secondary" size="icon" data-slot="decision-bell" aria-label={label} title={label} className="relative size-9 shrink-0">
           <Icon icon={AlertsIcon} className="size-4" />
-          {!!total && <span aria-hidden="true" className="absolute -top-1.5 -right-1.5"><CountBadge className="bg-action text-action-fg">{total > 99 ? "99+" : total}</CountBadge></span>}
+          {!!total && <span aria-hidden="true" className="absolute -top-2 -right-2"><CountBadge className="bg-action text-action-fg">{total > 99 ? "99+" : total}</CountBadge></span>}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" aria-label={t("bar.bell")} className="grid w-96 gap-1 p-2">
