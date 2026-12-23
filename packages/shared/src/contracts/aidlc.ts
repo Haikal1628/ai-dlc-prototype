@@ -146,6 +146,8 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
   people: z.record(z.uuid(), z.string()).optional(),
   /** At G3 only: the release in production now, the version a failed release puts back (PRD 8.6); null: no release yet. */
   production: z.object({ run: z.int(), sha: z.string().nullable() }).nullable().optional(),
+  /** At G1 only: the other parts this plan also changes where a request is at work now (Q53); once approved, this one waits for it. */
+  alsoChanges: z.array(z.object({ part: z.string(), run: z.int() })).optional(),
 });
 export type AidlcRunDetailDto = z.infer<typeof AidlcRunDetailDto>;
 /**

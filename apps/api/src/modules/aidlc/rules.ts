@@ -51,11 +51,14 @@ export interface SlotRun { id: string; number: number; stage: Stage; queuedAt: n
 /** Each lane's turn as the worker keeps it: the lane (a part key or WHOLE_APP) to the run id that took it. */
 export type Slots = Readonly<Record<string, string | null | undefined>>;
 export const working = (x: { stage: Stage }) => WORKING.includes(x.stage);
-/** The run's lane: its part while the project still has it and the run touched no shared code, else the whole app. */
-export function laneOf(run: { area?: { id: string } | null; areaId?: string; log: readonly { title: string }[] }, parts: readonly string[]): string {
+/**
+ * The run's lane: its part while the project still has it and the run touched no shared code, else the whole app. A plan that
+ * also changes other parts (PRD 1.10) makes it a whole-app run too; while it is being rewritten the run keeps to its part.
+ */
+export function laneOf(run: { area?: { id: string } | null; areaId?: string; alsoAreas?: readonly unknown[]; stage?: string; log: readonly { title: string }[] }, parts: readonly string[]): string {
   const id = run.area?.id ?? run.areaId;
   if (!id || !parts.includes(id) || run.log.some((e) => e.title === "Touches shared code")) return WHOLE_APP;
-  return id;
+  return run.alsoAreas?.length && run.stage !== "planning" ? WHOLE_APP : id;
 }
 
 /** When the run's last event is "Queued", its time; else null (the Home's dots read the same event). */

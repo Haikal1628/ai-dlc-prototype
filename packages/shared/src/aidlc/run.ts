@@ -193,6 +193,11 @@ export interface RunState {
   /** That area as `main` held it when the run started (`areaResolved`): the run keeps these folders to its end. */
   area?: Area;
   /**
+   * The other areas the plan put before G1 also changes (PRD 1.10, Q53), set each time a plan is ready. Approving that plan
+   * lets the run write there too, and it then works as the whole app: it waits for the runs at work in the other areas.
+   */
+  alsoAreas?: Area[];
+  /**
    * Sync before merge (PRD section 7, pesanan B1): main moved after G2 was approved, so the branch was brought onto main at
    * `sha` and the checks run again. `by`: who approved G2. `overlap`: the run's files that main changed meanwhile; none means
    * the approval stands once the checks pass again. Absent or null: no sync under way.
@@ -1167,6 +1172,18 @@ export function clashWarning<R extends RunState>(r: R, clashes: readonly Clash[]
   const extra = found.length - CLASH_MAX_RUNS;
   const text = `${found.slice(0, CLASH_MAX_RUNS).map(line).join(" ")}${extra > 0 ? ` ${extra} more runs share files too.` : ""} Nothing is blocked: you decide, and the merge still checks for a real conflict.`;
   return add(r, ev("Orchestrator", "Same files as another run", text, at, { clash: kept }));
+}
+/**
+ * The plan now at G1 names files in other areas than the request's own (PRD 1.10, Q53). Kept on the run and said once per
+ * plan; a rewritten plan that stays inside the area clears it. A run for the whole app has no other areas.
+ */
+export function planAlsoChanges<R extends RunState>(r: R, files: readonly string[], areas: readonly Area[], at: number): R {
+  if (!r.area || r.stage !== "g1") return r;
+  const under = (f: string, dirs: readonly string[]) => dirs.some((d) => f === d || f.startsWith(d.endsWith("/") ? d : `${d}/`));
+  const also = areas.filter((a) => a.id !== r.area!.id && files.some((f) => under(f, a.paths) && !under(f, r.area!.paths)))
+    .map((a) => ({ id: a.id, name: a.name, paths: [...a.paths] }));
+  if (!also.length) return r.alsoAreas?.length ? { ...r, alsoAreas: [] } : r;
+  return add({ ...r, alsoAreas: also }, ev("Orchestrator", "Plan changes another part", `This plan also changes ${also.map((a) => a.name).join(", ")}. Once it is approved, this request works like one for the whole app: after the requests at work now.`, at));
 }
 export function sharedTouched<R extends RunState>(r: R, files: readonly string[], at: number): R {
   if (!files.length) return r;

@@ -10,7 +10,7 @@ import {
   POLICY, answerQuestion, askQuestion, costOverCap, effectApplied, effectRefused, isDeployEffect, isEnded, decideG3, decideRollback, deployReadiness, stagingChecked,
   productionChecked, deployCommandFailed, rollbackFailed, type DeployEffect, humanReview, decisionProblem, withBaseline, withEvidence, withModels, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
   kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, areaMissing, areaRefused, areaResolved, sharedTouched, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
-  clashWarning, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, planChecked, previewChecked, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
+  clashWarning, planAlsoChanges, type Area, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, planChecked, previewChecked, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, BuilderOut, PlannerOut, QaOut, SecurityFinding, PlanCheckOut, SecurityOut, WorkOut } from "./agents";
 import { redactActivity } from "./activity";
@@ -135,6 +135,8 @@ const branch = (id: number) => `aidlc/run-${id}`;
 /** The Goal Baseline's version: its full sha256, what G1 binds and the lock compares (design ruling on WB 4, condition 1). */
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 /** The System Analyst's documents that name the files a plan expects to change (kontrak-agent-0.79 section 3.4). */
+/** The folders the Software Engineer may write in: the run's own area and the ones its approved plan also changes. */
+const writable = (area: Area, also: readonly Area[] = []): Area => ({ ...area, paths: [...area.paths, ...also.flatMap((a) => a.paths)] });
 const PLAN_DOCS = [ARTIFACTS.goalBaseline, ARTIFACTS.spec, ARTIFACTS.plan, ARTIFACTS.tasks];
 /** The most diff the Security Engineer's and the QA Engineer's prompts carry. */
 const DIFF_MAX = 60_000;
@@ -499,7 +501,7 @@ export class Engine {
       s.run = askQuestion(r, actor, out.question, done, meter);
       return;
     }
-    const g = await gate(this.wd(s.run.id), { role, runId: r.id, cfg, base, killFile: this.killFile, ...(r.area ? { area: r.area } : {}) });
+    const g = await gate(this.wd(s.run.id), { role, runId: r.id, cfg, base, killFile: this.killFile, ...(r.area ? { area: writable(r.area, r.alsoAreas) } : {}) });
     this.sync(s);
     this.push(s, "Orchestrator", "gate", g.ok ? "Gate passed" : "Gate refused", g.ok ? `${g.files.length} files, ${g.lines} lines.` : g.reason);
     // Outside the run's area (section 3.3): back to the Software Engineer with the reason, counted as a rework.
@@ -583,6 +585,11 @@ export class Engine {
       if (existsSync(gb)) s.run = withBaseline(s.run, sha256(readFileSync(gb)));
       // The plan in short form, bound to the same version (pesanan C1); one that fails its schema is none, never a failed run.
       s.run = withPlanSummary(s.run, existsSync(gb) ? this.planSummary(r.id) : null);
+    }
+    // Other areas this plan names (PRD 1.10): approving it lets the run write there, as a run for the whole app.
+    if (s.run.stage === "g1" && r.stage !== "g1" && s.run.area) {
+      const text = PLAN_DOCS.map((name) => { try { return readFileSync(this.file(r.id, name), "utf8"); } catch { return ""; } }).join("\n");
+      s.run = planAlsoChanges(s.run, plannedFiles(text), cfg.areas, this.o.now());
     }
     // The early clash warning (kontrak-agent-0.79 section 4): files this plan names that another active run plans or changed.
     if (s.run.stage === "g1" && r.stage !== "g1") s.run = clashWarning(s.run, await this.clashes(s.run.id), this.o.now());

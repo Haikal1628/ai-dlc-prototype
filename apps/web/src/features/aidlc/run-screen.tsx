@@ -276,7 +276,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             summary={gate === "answer" ? run.question?.text : undefined} options={gate === "answer" ? run.question?.options : undefined}
             suggested={gate === "answer" && run.question?.suggested != null && run.question.options[run.question.suggested] && run.question.suggestedWhy
               ? { option: run.question.options[run.question.suggested]!, why: run.question.suggestedWhy } : undefined}
-            clashes={gate === "g1" ? clashesOf(log) : undefined}
+            clashes={gate === "g1" ? clashesOf(log) : undefined} alsoChanges={d.alsoChanges}
             plan={gate === "g1" ? shortPlan(run.planSummary, run.baselineVersion) ?? undefined : undefined}
             bound={gate === "g1" ? run.baselineVersion ?? undefined : gate === "g2" ? run.reviewSha ?? undefined : gate === "g3" ? releaseSha(run) : undefined}
             ready={gate === "g3" ? g3Ready(run) ?? undefined : undefined}

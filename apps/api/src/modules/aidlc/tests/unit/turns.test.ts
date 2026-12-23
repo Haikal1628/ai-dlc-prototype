@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { aheadOf, aheadOfNew, nextInLine, type SlotRun, WHOLE_APP } from "../../rules";
+import { aheadOf, aheadOfNew, laneOf, nextInLine, type SlotRun, WHOLE_APP } from "../../rules";
 
 const run = (number: number, lane: string, o: Partial<SlotRun> = {}): SlotRun => ({ id: `r${number}`, number, lane, stage: "building", queuedAt: null, ...o });
 const queued = (number: number, lane: string, at: number) => run(number, lane, { stage: "intake", queuedAt: at });
@@ -41,5 +41,18 @@ describe("what a request sent now would wait for", () => {
   });
   it("a run just sent there counts before the worker gives it the turn", () => {
     expect(aheadOfNew("pay", {}, [run(12, "pay", { stage: "intake" })])?.number).toBe(12);
+  });
+});
+
+describe("a plan that also changes another part (PRD 1.10)", () => {
+  const also = { areaId: "pay", alsoAreas: [{ id: "shop" }], log: [] };
+  it("works as the whole app once its plan is approved, and in its own part while the plan is rewritten", () => {
+    expect(laneOf({ ...also, stage: "building" }, ["pay", "shop"])).toBe(WHOLE_APP);
+    expect(laneOf({ ...also, stage: "planning" }, ["pay", "shop"])).toBe("pay");
+    expect(laneOf({ ...also, alsoAreas: [], stage: "building" }, ["pay", "shop"])).toBe("pay");
+  });
+  it("so it waits for the request at work in the other part", () => {
+    const me = run(14, WHOLE_APP), other = run(13, "shop");
+    expect(aheadOf(me, { shop: "r13" }, [me, other])?.number).toBe(13);
   });
 });

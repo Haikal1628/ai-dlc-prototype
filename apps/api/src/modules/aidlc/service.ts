@@ -30,7 +30,7 @@ import { users } from "../users";
 import { aidlcConfig } from "../../kernel/config";
 import { resolveRepo } from "./repos";
 import { agentsFor, areasFor, latestOrgPolicy, type OrgPolicy, orgPoliciesOf, orgVersionName, policyFor } from "./org-policy";
-import { aheadOf, AI_STOPPED_QUEUED, conditionalAgents, laneOf, nextInLine, projectAgents, queuedAtOf, queuedForAi, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, WHOLE_APP } from "./rules";
+import { aheadOf, AI_STOPPED_QUEUED, conditionalAgents, holdersOf, laneOf, nextInLine, projectAgents, queuedAtOf, queuedForAi, queueFullIn, SETTINGS_DEFAULTS, type SlotRun, WHOLE_APP } from "./rules";
 import { recordDecision } from "./decisions";
 import { delegationsOf } from "./delegations";
 import { aidlcActivity as act, aidlcOrg as org, aidlcArtifacts, aidlcParts, aidlcDecisions as d, aidlcProjects as p, aidlcRunEvents as ev, aidlcRuns as r } from "./schema";
@@ -393,6 +393,16 @@ async function productionBusy(tx: InTx, project: Project, runId: string): Promis
 }
 const PEOPLE_MAX = 50;
 /** A run for the caller: `detail` plus `viewer`, read in the same transaction. */
+/** The parts a plan at G1 also changes where another request is at work now, by that part's turn (Q53, PRD 1.10). */
+async function busyParts(tx: InTx, x: Run) {
+  const also = (x.record as RunRecord).run.alsoAreas ?? [];
+  if (!also.length) return [];
+  const runs = await slotRuns(tx, x.projectId), held = holdersOf(await slotsOf(tx, x.projectId), runs);
+  return also.flatMap((a) => {
+    const by = runs.find((y) => y.id === held.get(a.id));
+    return by && by.id !== x.id ? [{ part: a.name, run: by.number }] : [];
+  });
+}
 async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
   const own = await projectRow(tx, ctx.space!.id); // 404 without a project, as before
   // The persons the log names, for the Stepper's and Activity's faces (Detail run v2): at most PEOPLE_MAX, gone accounts left out.
@@ -409,6 +419,7 @@ async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
     ...detail(x, policy), viewer: viewerOf(project, names, ctx.user.id, x, Date.now(), live, policy, release), waitingFor: waitingFor.get(x.id) ?? null,
     requesterName: asked.get(x.requester) ?? null,
     ...(x.stage === "g3" ? { production: before ? { run: live!, sha: deploySha((before.record as RunRecord).run) } : null } : {}),
+    ...(x.stage === "g1" ? { alsoChanges: await busyParts(tx, x) } : {}),
     people: Object.fromEntries(named.flatMap((p) => (asked.has(p) ? [[p, asked.get(p)!]] : []))),
   };
 }

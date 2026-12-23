@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_TITLES, parseTitle, type EventTitleKey } from "./event-titles";
 import {
-  answerQuestion, askQuestion, buildReady, ciResult, costOverCap, decideG1, decideG2, decideParked, effectApplied, effectRefused, gateFailed, gateTimeout, stepCostStopped, areaMissing, areaRefused, sharedTouched,
+  answerQuestion, planAlsoChanges, askQuestion, buildReady, ciResult, costOverCap, decideG1, decideG2, decideParked, effectApplied, effectRefused, gateFailed, gateTimeout, stepCostStopped, areaMissing, areaRefused, sharedTouched,
   humanReview, intakeDone, kill, lockedTestsNamed, newRun, planReady, POLICY, qaResult, rerouteToFull, stepInterrupted, stepRetried, systemStop, triaged,
   planChecked, upgradeToFull, withBaseline, withReviewSha, SYSTEM_STOPS, type RunState, type SystemStop, type Viewer,
   CONDITIONAL_AGENTS, designReady, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
@@ -77,6 +77,7 @@ function flows(): RunState[] {
   w(stepCostStopped(building(), T, M, "Builder", 3));
   w(areaRefused(building(), "The change touches the area Product catalog, which this request is not for: src/catalog/list.ts.", T, M));
   w(sharedTouched(building(), ["src/lib/money.ts"], T));
+  w(planAlsoChanges({ ...building(), stage: "g1", area: { id: "a", name: "A", paths: ["a/"] } }, ["b/x.ts"], [{ id: "b", name: "B", paths: ["b/"] }], T));
   w(areaMissing({ ...newRun({ id: 9, title: "Fix typo in a label", text: "The label says Recieve.", requester: "Rina", at: T, area: "gone" }), applying: { kind: "start" } }, T));
   w(stepRetried(building(), T, 0.2, 1));
   w(stepInterrupted(building(), T, "Builder", 1));

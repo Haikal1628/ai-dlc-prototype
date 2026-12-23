@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeEvent, parseEvent } from "./events";
 import { parseTitle } from "./event-titles";
-import { POLICY, areaMissing, areaRefused, areaResolved, intakeDone, newRun, rerouteReason, sharedTouched, triaged, type Area, type RunState } from "./run";
+import { POLICY, areaMissing, areaRefused, areaResolved, intakeDone, newRun, rerouteReason, sharedTouched, planAlsoChanges, triaged, type Area, type RunState } from "./run";
 import { logEvents, requestRecord } from "./store";
 
 /**
@@ -70,5 +70,20 @@ describe("the gate's two answers about an area (contract 3.3)", () => {
     expect(rerouteReason(r, ["src/checkout/pay.ts"], 10, [], POLICY, [])).toBeNull();
     // a high-risk path still comes first, and a full-path run is never rerouted
     expect(rerouteReason(r, ["auth/x.ts", "src/lib/money.ts"], 10, ["auth"], POLICY, ["src/lib/money.ts"])).toMatch(/high-risk/);
+  });
+});
+
+describe("a plan that also changes another area (PRD 1.10, Q53)", () => {
+  const pay: Area = { id: "pay", name: "Payments", paths: ["src/pay/"] };
+  const atG1 = (): RunState => ({ ...areaResolved(newRun({ id: 1, title: "x", text: "y", requester: "Rina", at: T, area: "checkout" }), CHECKOUT), stage: "g1" });
+  it("keeps the other areas and says it once", () => {
+    const r = planAlsoChanges(atG1(), [`${CHECKOUT.paths[0]}a.ts`, "src/pay/card.ts", "docs/x.md"], [CHECKOUT, pay], T);
+    expect(r.alsoAreas).toEqual([pay]);
+    expect(r.log.at(-1)).toMatchObject({ title: "Plan changes another part" });
+  });
+  it("a rewritten plan inside its own area clears them; a whole-app run has none", () => {
+    expect(planAlsoChanges({ ...atG1(), alsoAreas: [pay] }, [`${CHECKOUT.paths[0]}a.ts`], [CHECKOUT, pay], T).alsoAreas).toEqual([]);
+    const whole = { ...atG1(), area: undefined };
+    expect(planAlsoChanges(whole, ["src/pay/card.ts"], [pay], T)).toBe(whole);
   });
 });

@@ -88,6 +88,11 @@ describe("the G1 card's early clash warning (kontrak-agent-0.79 section 4, pesan
     const el = await mount(g1({ plan: undefined, clashes: [{ run: 3, files: ["src/report.ts"] }] }), "id");
     expect(el.querySelector('[data-slot="clash"]')!.textContent).toContain("#3 juga mengubah");
   });
+  it("a plan that also changes a busy part says it waits, without the shared-file warning for that request (Q53)", async () => {
+    const el = await mount(g1({ clashes: [{ run: 13, files: ["src/a.ts"] }], alsoChanges: [{ part: "Orders and payments", run: 13 }] }));
+    expect(el.querySelector('[data-slot="also-changes"]')!.textContent).toContain("Once you approve, it starts after #13 is done");
+    expect(el.querySelector('[data-slot="clash"]')).toBeNull();
+  });
   it("no clash: no box", async () => {
     expect((await mount(g1())).querySelector('[data-slot="clash"]')).toBeNull();
     expect((await mount(g1({ clashes: [] }))).querySelector('[data-slot="clash"]')).toBeNull();

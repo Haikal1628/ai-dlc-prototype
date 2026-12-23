@@ -58,6 +58,7 @@ export const EVENT_TITLES = {
   // areas (engine contract 0.79 section 3)
   areaMissing: "Area not found",
   sharedTouched: "Touches shared code",
+  planAlsoChanges: "Plan changes another part",
   outsideArea: "Change outside the area",
   stepRetried: "Step retried",
   stepInterrupted: "Step interrupted, cost unknown",

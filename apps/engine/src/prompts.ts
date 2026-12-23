@@ -198,10 +198,11 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
     const shared = paths.sharedPaths?.length ? paths.sharedPaths.join(", ") : "none";
     parts.push(block("This request is for the area", [
       `${r.area.name}: ${r.area.paths.join(", ")}`,
+      ...(role === "builder" ? (r.alsoAreas ?? []).map((a) => `Also, as the approved plan says, ${a.name}: ${a.paths.join(", ")}`) : []),
       `Shared folders, written only when the change needs them: ${shared}`,
       role === "planner"
-        ? "In plan.md, list every file outside the area the change needs. When the request truly needs another area, say so in plain words in the plan: the requester then asks for the whole app or splits the request."
-        : "Write code only in the area's folders and, when needed, the shared folders. A file anywhere else is refused and the work comes back to you: never widen the area yourself.",
+        ? "In plan.md, list every file outside the area the change needs. When the request truly needs another area, say so in plain words in the plan: once the requester approves it, the Software Engineer may write there too."
+        : "Write code only in the folders above and, when needed, the shared folders. A file anywhere else is refused and the work comes back to you: never widen the area yourself.",
     ].join("\n")));
   }
   if (role === "planCheck") {
