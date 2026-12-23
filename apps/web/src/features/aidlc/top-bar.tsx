@@ -3,11 +3,12 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { BlockedButton, CountBadge } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@starterkit/ui/ui/dropdown-menu";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { AddIcon, AlertsIcon, FolderIcon, TimeIcon } from "@starterkit/ui/ui/icons";
+import { AddIcon, AlertsIcon, ChevronDownIcon, FolderIcon, TimeIcon } from "@starterkit/ui/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@starterkit/ui/ui/popover";
 import { useAuth } from "@/lib/client/auth-context";
 import { usePrefs } from "@/lib/client/prefs-context";
@@ -21,6 +22,7 @@ import { withFrom } from "@/lib/shared/back-list";
 
 /** The New request modal loads on its first press (AGENTS §9: a dialog that opens on click mounts through next/dynamic). */
 const NewRequestDialog = dynamic(() => import("./new-request-dialog").then((m) => m.NewRequestDialog), { ssr: false });
+const NewProjectDialog = dynamic(() => import("./new-project-dialog").then((m) => m.NewProjectDialog), { ssr: false });
 
 /** How many waiting decisions the bell lists; the rest wait on Home. */
 const BELL_MAX = 5;
@@ -33,14 +35,10 @@ export function useBar() {
   return { q, projects, selected: picked(projects, prefs.project), pick: (project: string | null) => update({ project }) };
 }
 
-/**
- * "+ New request" (PRD 12.4, item 5): the bar's one solid button. It opens the modal on the project the page shows, else
- * the picked one, else the viewer's only one. A project's Product Owner or Admin sends requests to it, and a Member whose
- * "Can send requests" is on (PRD 4.3, 1.18; the server's `canRequest`).
- * `fix`: a fix request from a rolled back run (PRD 8.6): its own label and the words to start from,
- * for that run's project only, never another one the viewer happens to have.
- */
-export function NewRequest({ fix }: { fix?: { label: string; project: string | null; text: () => string } } = {}) {
+type Fix = { label: string; project: string | null; text: () => string };
+
+/** What New request needs wherever it is offered: why it can't be used now, how to open it, and its modal. */
+function useNewRequest(fix?: Fix, onClosed?: () => void) {
   const t = useT();
   const path = usePathname();
   const { q, projects, selected } = useBar();
@@ -49,19 +47,71 @@ export function NewRequest({ fix }: { fix?: { label: string; project: string | n
   const page = path.match(/^\/aidlc\/projects\/([0-9a-f-]{36})/i)?.[1] ?? null;
   // PRD 4.3 (1.18): a Member without "Can send requests" in the page's project (or the fix's) gets the PRD's reason.
   const block = newRequestBlock(!!q.data && (!fix || fix.project != null), allowed.length, requestRefused(projects, fix ? fix.project : page), setupHere(projects, fix ? fix.project : page) ?? (allowed.length ? null : setupWaiting(projects)));
-  const reason = block.reason && t(block.reason);
+  return {
+    home: q.data, block, reason: block.reason && t(block.reason), start: () => setOpen(true),
+    dialog: open && <NewRequestDialog projects={allowed.map((p) => ({ id: p.id, spaceId: p.spaceId, name: p.name, decidesOwn: p.decidesOwn }))}
+      initial={defaultProject(allowed.map((p) => p.id), fix ? fix.project : page, selected)} initialText={fix?.text()} onClose={() => { setOpen(false); onClosed?.(); }} />,
+  };
+}
+
+/**
+ * "+ New request" (PRD 12.4, item 5): the bar's one solid button. It opens the modal on the project the page shows, else
+ * the picked one, else the viewer's only one. A project's Product Owner or Admin sends requests to it, and a Member whose
+ * "Can send requests" is on (PRD 4.3, 1.18; the server's `canRequest`).
+ * `fix`: a fix request from a rolled back run (PRD 8.6): its own label and the words to start from,
+ * for that run's project only, never another one the viewer happens to have.
+ */
+export function NewRequest({ fix }: { fix?: Fix } = {}) {
+  const t = useT();
+  const { block, reason, start, dialog } = useNewRequest(fix);
   return (
     <>
       {/* The full reason is the button's description; the short grey line under it only shows it, so screen readers skip
           it. Placed under the button inside the bar's height, it takes no width from the bar (decision 33 step 3c). */}
       <span className="relative inline-flex shrink-0">
-        <BlockedButton reason={reason} caption={false} variant="create-solid" size="sm" className="shrink-0" onClick={() => setOpen(true)} data-help={fix ? undefined : "new-request"}>
+        <BlockedButton reason={reason} caption={false} variant="create-solid" size="sm" className="shrink-0" onClick={start} data-help={fix ? undefined : "new-request"}>
           <Icon icon={AddIcon} className="size-4" />{fix?.label ?? t("bar.new")}
         </BlockedButton>
         {block.line && <span data-slot="blocked-line" aria-hidden="true" className="pointer-events-none absolute top-full right-0 mt-0.5 text-caption whitespace-nowrap text-fg-3 max-xl:hidden">{t(block.line)}</span>}
       </span>
-      {open && <NewRequestDialog projects={allowed.map((p) => ({ id: p.id, spaceId: p.spaceId, name: p.name, decidesOwn: p.decidesOwn }))}
-        initial={defaultProject(allowed.map((p) => p.id), fix ? fix.project : page, selected)} initialText={fix?.text()} onClose={() => setOpen(false)} />}
+      {dialog}
+    </>
+  );
+}
+
+/**
+ * Home's one button (PRD 12.4, 1.30; Alvien, 23 Dec 2026): "New" opens New request and New project. Someone who may not
+ * create projects has one thing to start here, so they keep New request itself, one press as before.
+ */
+export function HomeNew() {
+  const t = useT();
+  // The menu item that opened a modal is gone when it closes, so focus goes back to the button itself, after the modal's exit.
+  const spot = useRef<HTMLSpanElement>(null);
+  const back = () => requestAnimationFrame(() => requestAnimationFrame(() => { if (document.activeElement === document.body) spot.current?.querySelector("button")?.focus(); }));
+  const { home, reason, start, dialog } = useNewRequest(undefined, back);
+  const [creating, setCreating] = useState(false);
+  if (!home?.canCreateProject) return <NewRequest />;
+  return (
+    <>
+      <span ref={spot} className="inline-flex shrink-0">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="create-solid" size="sm" className="shrink-0" data-help="new-request">
+              <Icon icon={AddIcon} className="size-4" />{t("home.new")}<Icon icon={ChevronDownIcon} className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-64">
+            <DropdownMenuItem disabled={!!reason} onSelect={start}>
+              <span className="grid min-w-0"><span>{t("bar.new")}</span><span className="text-caption text-fg-3">{reason ?? t("home.newRequestHint")}</span></span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setCreating(true)}>
+              <span className="grid min-w-0"><span>{t("projects.new")}</span><span className="text-caption text-fg-3">{t("home.newProjectHint")}</span></span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </span>
+      {dialog}
+      {creating && <NewProjectDialog root={home.projectsRoot} githubPush={home.githubPush} onClose={() => { setCreating(false); back(); }} />}
     </>
   );
 }
