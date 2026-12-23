@@ -45,7 +45,7 @@ export function projectSlug(name: string): string {
   return s ? `${s}-app` : "project";
 }
 
-/** The parts of an empty repository the Software Engineer starts from. */
+/** What the Software Engineer may always make: a repository with only a README has no src/ yet, and still needs one. */
 const STARTER_PATHS = ["src/", "test/", "index.html", "package.json", "README.md"];
 /** Never the Software Engineer's: the app's own settings and git's folder. */
 const NOT_BUILDER = new Set([".aidlc", ".git"]);
@@ -54,13 +54,13 @@ export interface StarterConfig { ci: string[][]; builderPaths: string[]; lockedP
 /**
  * `.aidlc/project.json` for a repository that has none (the starter commit): checks run the project's
  * tests when package.json has a test script, else a placeholder; the Software Engineer may change the repository's own
- * top-level parts; the acceptance tests stay locked.
+ * top-level parts and make the usual ones it lacks; the acceptance tests stay locked.
  */
 export function starterConfig(repo: { testScript: boolean; entries: readonly { name: string; dir: boolean }[] }): StarterConfig {
   const own = repo.entries.filter((e) => !NOT_BUILDER.has(e.name)).map((e) => (e.dir ? `${e.name}/` : e.name));
   return {
     ci: repo.testScript ? [["bun", "test"]] : [["git", "diff", "--check"]],
-    builderPaths: own.length ? own : [...STARTER_PATHS],
+    builderPaths: [...new Set([...own, ...STARTER_PATHS])],
     lockedPaths: ["test/acceptance/"],
     maxDiffLines: 400,
     highRiskPaths: [],
