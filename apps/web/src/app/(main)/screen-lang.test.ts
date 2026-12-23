@@ -23,7 +23,7 @@ import AuthPage, { generateMetadata as authTitle } from "./audit/auth/page";
 import UserPage, { generateMetadata as userTitle } from "./users/[id]/page";
 import EditPage, { generateMetadata as editTitle } from "./users/[id]/edit/page";
 import NewPage, { generateMetadata as newTitle } from "./users/new/page";
-import { generateMetadata as usersTitle } from "./users/page";
+import UsersListPage, { generateMetadata as usersTitle } from "./users/page";
 
 /** The words the page hands its screens: the ScreenWordsProvider in its tree (undefined when it renders none). */
 function wordsIn(node: ReactNode): unknown {
@@ -40,6 +40,7 @@ const pages = [
   { name: "/users/[id]", page: () => UserPage(id), prefix: "user." },
   { name: "/users/[id]/edit", page: () => EditPage(id), prefix: "form." },
   { name: "/users/new", page: () => NewPage(), prefix: "form." },
+  { name: "/users", page: () => UsersListPage({ searchParams: Promise.resolve({}) }), prefix: "time." },
 ];
 
 beforeEach(() => { env.lang = "id"; });

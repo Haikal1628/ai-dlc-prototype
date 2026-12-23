@@ -177,7 +177,7 @@ export const KIT_WORDS = {
   "kit.paused": "Paused",
   "kit.off": "Off",
   "kit.everySeconds": "Every {n} seconds",
-  "kit.everyMinute": "Every minute",
+  "kit.everyMinute": "Every 1 minute",
   "kit.everyMinutes": "Every {n} minutes",
   "kit.problem": "There is a problem",
   "kit.optional": "(optional)",

@@ -7,6 +7,8 @@ import { Prefetch, reads, type SearchParams, toSearch } from "@/lib/server/prefe
 import { APP_ADMIN_PAGE } from "@/lib/shared/nav";
 import { translate } from "@/features/aidlc/i18n";
 import { viewerLang } from "@/lib/server/viewer-lang";
+import { ScreenWordsProvider } from "@/components/screen-words";
+import { screenWordsOf } from "@/features/aidlc/i18n";
 
 export const generateMetadata = async (): Promise<Metadata> =>
   guardedTitle(config().STARTER_MODULES ? "Users" : translate(await viewerLang(), "nav.people"));
@@ -21,5 +23,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<Sea
   const sp = toSearch(await searchParams);
   if (config().STARTER_MODULES) return <Prefetch reads={[reads.users(sp), reads.roleOptions(), reads.superadmins()]}><UsersPage /></Prefetch>;
   const admin = mayOpen(ctx, APP_ADMIN_PAGE);
-  return <Prefetch reads={admin ? [reads.aidlcAdminPeople(sp)] : [reads.users(sp)]}><PeopleScreen admin={admin} /></Prefetch>;
+  // The list's own words come from the AI-DLC catalog; its toolbar's time controls read the screen words (time.*).
+  return <Prefetch reads={admin ? [reads.aidlcAdminPeople(sp)] : [reads.users(sp)]}><ScreenWordsProvider words={screenWordsOf(await viewerLang(), ["time."])}><PeopleScreen admin={admin} /></ScreenWordsProvider></Prefetch>;
 }

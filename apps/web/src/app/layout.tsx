@@ -44,7 +44,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* A press made before the JS arrives is pressed again once React handles that button (lib/shared/early-press.ts). */}
         <script nonce={nonce} suppressHydrationWarning>{EARLY_PRESS_SCRIPT}</script>
       </head>
-      <body className="min-h-screen font-sans"><PaletteProvider initial={palette} secure={config().COOKIE_SECURE}><Providers nonce={nonce}><KitEnglishProvider words={KIT_WORDS}>{children}</KitEnglishProvider></Providers></PaletteProvider></body>
+      <body className="min-h-screen font-sans"><PaletteProvider initial={palette} secure={config().COOKIE_SECURE}><KitEnglishProvider words={KIT_WORDS}><Providers nonce={nonce}>{children}</Providers></KitEnglishProvider></PaletteProvider></body>
     </html>
   );
 }
