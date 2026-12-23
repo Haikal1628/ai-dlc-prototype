@@ -310,6 +310,8 @@ dan review.
 
 ## 7. (B) Daftar rapiin UI untuk tim
 
+> Sejak 23 Des 2026 daftar ini dikerjakan sesi AI (design, code, code2), bukan tim UI.
+
 Hanya pekerjaan tampilan. Mockup daftar ini ada di repo, `docs/aidlc/mockups/` (jalur di tabel relatif ke folder itu; buka file `.html` langsung di browser). Mockup lain yang disebut di bagian 2 hanya ada di laptop Alvien: minta bila perlu. Setiap
 item selesai bila: cocok dengan mockup berdampingan di 1440 dan 1280, terang dan gelap; `bun run check` lulus; tidak ada
 warna atau durasi literal; screenshot dihapus sesudah direview. Kriteria khusus per item di kolom terakhir.

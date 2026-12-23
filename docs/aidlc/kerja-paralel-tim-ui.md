@@ -1,5 +1,7 @@
 # Kerja paralel: tim UI dan sesi AI
 
+> **Tidak berlaku lagi sejak 23 Des 2026.** Alvien meminta semua perapian UI (U1 sampai U18) diselesaikan oleh tiga sesi AI (design, code, code2). Isi di bawah disimpan sebagai catatan pembagian semula.
+
 Catatan supaya anggota tim yang merapikan UI `/aidlc` dan sesi AI (code, code2, design) tidak saling menimpa pekerjaan.
 Dibuat 22 Des 2026 atas permintaan Alvien, diperbarui 23 Des 2026 sesudah `92a18bf5` di-push. Status tiap halaman ada di `docs/aidlc/web-status.md` (disalin dari audit 22 Des); aturan kode di
 `AGENTS.md`, cara kerja di `docs/working-agreement.md`.
