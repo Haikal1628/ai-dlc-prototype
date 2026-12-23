@@ -17,6 +17,8 @@ import { activityEntry, projectDetail, userDetail } from "@/lib/shared/queries";
 import { activitySummary } from "./activity-summary";
 import { EntryDialog } from "./entry-dialog";
 import { useScreenT } from "@/components/screen-words";
+import { AUDIT_WORDS } from "@/lib/shared/words/audit-words";
+import { actionText } from "@/lib/shared/activity-words";
 import { RefreshIcon } from "@starterkit/ui/ui/icons";
 import { Icon } from "@starterkit/ui/ui/icon";
 
@@ -29,7 +31,7 @@ function CopyEntryLink({ id }: { id: string }) {
   const [feedback, setFeedback] = useState<"" | "copied" | "failed">("");
   const [busy, setBusy] = useState(false);
   const [url, setUrl] = useState("");
-  const pending = useRef(false), alive = useRef(true), t = useScreenT();
+  const pending = useRef(false), alive = useRef(true), t = useScreenT(AUDIT_WORDS);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   async function copy() {
     if (pending.current || !currentEntry(id)) return;
@@ -59,7 +61,7 @@ function RecordAvailability({ entry }: { entry: ActivityDto }) {
   return null;
 }
 function RecordCheck({ read, href, open, entryId }: { read: { key: readonly string[]; url: string }; href: string; open: "audit.openUser" | "audit.openProject"; entryId: string }) {
-  const t = useScreenT();
+  const t = useScreenT(AUDIT_WORDS);
   const query = useQuery({ queryKey: read.key, queryFn: ({ signal }) => api<unknown>(read.url, { signal }), retry: false, staleTime: 0 });
   let content;
   if (query.isFetching || query.isPending) content = <span role="status" className="text-body-sm text-fg-3">{t("audit.checking")}</span>;
@@ -76,7 +78,7 @@ export function ActivityEntryDialog({ id, onClose, returnFocus, onInvestigate }:
   onInvestigate: (entryId: string, filter: { actorId: string } | { targetType: string; targetId: string }) => void;
 }) {
   const read = activityEntry(id);
-  const t = useScreenT();
+  const t = useScreenT(AUDIT_WORDS);
   const query = useQuery({ queryKey: read.key, queryFn: ({ signal }) => api<ActivityDto>(read.url!, { signal }), enabled: read.url !== null, retry: false });
   const code = status(query.error);
   const terminal = read.url === null || code === 403 || code === 404;
@@ -95,7 +97,7 @@ export function ActivityEntryDialog({ id, onClose, returnFocus, onInvestigate }:
   }
   const actorReason = ACTIVITY_ID_PATTERN.test(entry.actor.id) ? null : t("audit.noActorId");
   const targetReason = entry.target.id.length > ACTIVITY_TARGET_ID_MAX ? t("audit.targetTooLong") : !entry.target.type || entry.target.type.length > ACTIVITY_TARGET_TYPE_MAX || !entry.target.id || entry.target.type.includes("\0") || entry.target.id.includes("\0") ? t("audit.noTarget") : null;
-  return <EntryDialog title={t.action(entry.action)} summary={activitySummary(entry, t)} onClose={onClose} returnFocus={returnFocus}
+  return <EntryDialog title={actionText(t, entry.action)} summary={activitySummary(entry, t)} onClose={onClose} returnFocus={returnFocus}
     beforeRows={<>
       {query.error && <Notice tone="warn" live>{t("audit.entryStale")} <Button variant="ghost" size="sm" onClick={event => retry(event.currentTarget)}><Icon icon={RefreshIcon} />{t("audit.retry")}</Button></Notice>}
       <CopyEntryLink id={entry.id} />
@@ -103,7 +105,7 @@ export function ActivityEntryDialog({ id, onClose, returnFocus, onInvestigate }:
     rows={[
       [t("audit.time"), t.dateTimeLong(Date.parse(entry.at))],
       [t("audit.user"), <span key="u">{entry.actor.name} <span className="font-mono text-caption text-fg-3">{entry.actor.id}</span></span>],
-      [t("audit.action"), <span key="a">{t.action(entry.action)} <span className="font-mono text-caption text-fg-3">{entry.action}</span></span>],
+      [t("audit.action"), <span key="a">{actionText(t, entry.action)} <span className="font-mono text-caption text-fg-3">{entry.action}</span></span>],
       [t("audit.target"), <span key="t">{entry.target.label} <span className="font-mono text-caption text-fg-3">{recordedIdentity(entry.target.type)} {recordedIdentity(entry.target.id)}</span></span>],
       [t("audit.entryId"), <CopyValue key="id" value={entry.id} label={t("audit.entryIdLabel")} />],
     ]}

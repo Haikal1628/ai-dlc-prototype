@@ -31,6 +31,10 @@ import { USER_DETAIL_PRODUCT_SHAPE, USER_DETAIL_SHAPE } from "./shapes";
 import { UserSpaces } from "./user-spaces";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { useScreenT, type ScreenT } from "@/components/screen-words";
+import { USER_WORDS } from "@/lib/shared/words/user-words";
+import { actionText } from "@/lib/shared/activity-words";
+
+type T = ScreenT<keyof typeof USER_WORDS>;
 import { signInMethod, signInText } from "@/lib/shared/user-status";
 import { useKitT } from "@starterkit/ui/ds/kit-words";
 
@@ -40,14 +44,14 @@ const PROVIDER = { google: "Google", apple: "Apple" } as const;
 const ConfirmActionDialog = dynamic(() => import("@starterkit/ui/ds").then((m) => m.ConfirmActionDialog), { ssr: false });
 const SecretOnceDialog = dynamic(() => import("@starterkit/ui/ds").then((m) => m.SecretOnceDialog), { ssr: false });
 
-const activityColumns = (t: ScreenT): Column<ActivityBrief>[] => [
+const activityColumns = (t: T): Column<ActivityBrief>[] => [
   { key: "at", header: t("user.when"), cell: (a) => <RelativeTime at={Date.parse(a.at)} /> },
   { key: "actor", header: t("user.by"), cell: (a) => a.actor.name },
-  { key: "action", header: t("user.action"), mobile: "title", cell: (a) => t.action(a.action) },
+  { key: "action", header: t("user.action"), mobile: "title", cell: (a) => actionText(t, a.action) },
 ];
 
 /** The product's app role in words (PRD decision 31): Superadmin over Admin (role names, as stored), else none. */
-const appRoleText = (roles: readonly string[], t: ScreenT) => (roles.includes("Superadmin") ? "Superadmin" : roles.includes("Admin") ? "Admin" : t("user.none"));
+const appRoleText = (roles: readonly string[], t: T) => (roles.includes("Superadmin") ? "Superadmin" : roles.includes("Admin") ? "Admin" : t("user.none"));
 
 /** Label / value rows of the detail cards (Details, Effective permissions): one look for both. */
 function Rows({ items }: { items: { label: string; value: ReactNode }[] }) {
@@ -83,7 +87,7 @@ export function UserDetail({ id, projects }: { id: string; projects?: ReactNode 
   const [dialog, setDialog] = useState<Dialog>(null);
   const [temp, setTemp] = useState<string | null>(null);
   const [activating, setActivating] = useState(false);
-  const t = useScreenT(), kit = useKitT();
+  const t = useScreenT(USER_WORDS), kit = useKitT();
   useEffect(() => () => { if (deleted) qc.removeQueries({ queryKey: userDetail(id).key }); }, [deleted, id, qc]);
 
   if (isNotFound(q.error)) return <DetailNotFound title={t("user.title")} noun={t("user.noun")} list={{ href: "/users", label: t("user.list") }} />;

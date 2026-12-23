@@ -3,12 +3,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ACTION_LABEL } from "@starterkit/shared/audit";
 import { ScreenWordsProvider, useScreenT, type ScreenT } from "./screen-words";
-import type { ScreenWords } from "@/lib/shared/screen-words";
+import type { ScreenWords } from "@/lib/shared/words/fill";
+import { USER_WORDS } from "@/lib/shared/words/user-words";
+import { actionText } from "@/lib/shared/activity-words";
+
+type T = ScreenT<keyof typeof USER_WORDS>;
 
 /** What `useScreenT` gives a screen under `words` (none: no provider). */
-function screenT(words?: ScreenWords | null): ScreenT {
-  let t!: ScreenT;
-  const Probe = () => { t = useScreenT(); return null; };
+function screenT(words?: ScreenWords | null): T {
+  let t!: T;
+  const Probe = () => { t = useScreenT(USER_WORDS); return null; };
   renderToStaticMarkup(words === undefined ? createElement(Probe) : createElement(ScreenWordsProvider, { words } as Parameters<typeof ScreenWordsProvider>[0], createElement(Probe)));
   return t;
 }
@@ -21,7 +25,7 @@ describe("screen words", () => {
       expect(t.lang).toBeUndefined();
       expect(t("user.title")).toBe("User");
       expect(t("user.activated", { name: "Ada" })).toBe("Activated Ada.");
-      expect(t.action("user.create")).toBe(ACTION_LABEL["user.create"]);
+      expect(actionText(t, "user.create")).toBe(ACTION_LABEL["user.create"]);
     }
   });
 
@@ -35,11 +39,11 @@ describe("screen words", () => {
 
   it("an activity action: its translation, else its English label, else the action as recorded", () => {
     const t = screenT(ID);
-    expect(t.action("user.create")).toBe("Pengguna dibuat");
-    expect(t.action("user.delete")).toBe(ACTION_LABEL["user.delete"]);
-    expect(t.action("legacy.thing_done")).toBe("legacy.thing_done");
+    expect(actionText(t, "user.create")).toBe("Pengguna dibuat");
+    expect(actionText(t, "user.delete")).toBe(ACTION_LABEL["user.delete"]);
+    expect(actionText(t, "legacy.thing_done")).toBe("legacy.thing_done");
     // a name on Object.prototype is no action
-    expect(t.action("constructor")).toBe("constructor");
+    expect(actionText(t, "constructor")).toBe("constructor");
   });
 
   it("times read the month in the words' language", () => {

@@ -5,9 +5,10 @@ import { RoleChips } from "@/components/role-chips";
 import type { UserDto, UserRowDto } from "@starterkit/shared/contracts/users";
 import { signInMethod, signInText, userStatus } from "@/lib/shared/user-status";
 import { useScreenT } from "@/components/screen-words";
+import { USER_WORDS } from "@/lib/shared/words/user-words";
 
 export function UserStatusChip({ user }: { user: UserDto }) {
-  const s = userStatus(user), t = useScreenT();
+  const s = userStatus(user), t = useScreenT(USER_WORDS);
   return <StatusChip health={s.health} label={t(user.isActive ? "user.active" : "user.inactive")} />;
 }
 

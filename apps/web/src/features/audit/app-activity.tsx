@@ -5,11 +5,14 @@ import { Segmented } from "@starterkit/ui/ds";
 import { AuditTabs, useAuditTabs } from "@/components/shell/audit-tabs";
 import { useAuth } from "@/lib/client/auth-context";
 import { useScreenT, type ScreenT } from "@/components/screen-words";
+import { AUDIT_WORDS } from "@/lib/shared/words/audit-words";
+
+type T = ScreenT<keyof typeof AUDIT_WORDS>;
 
 type Segment = "changes" | "sign-ins";
 const HREF: Record<Segment, string> = { changes: "/audit/activity", "sign-ins": "/audit/auth" };
 /** Each log's words in App activity (mockup app-activity): its table's heading and its search. */
-export const appWords = (t: ScreenT): Record<Segment, { heading: string; search: string; hint: string }> => ({
+export const appWords = (t: T): Record<Segment, { heading: string; search: string; hint: string }> => ({
   changes: { heading: t("audit.allChanges"), search: t("audit.searchPerson"), hint: t("audit.personHint") },
   "sign-ins": { heading: t("audit.allSignIns"), search: t("audit.searchLogin"), hint: t("audit.loginHint") },
 });
@@ -22,7 +25,7 @@ export const appWords = (t: ScreenT): Record<Segment, { heading: string; search:
  */
 export function useAppActivity(own: { title: string; description: string }) {
   const tabs = useAuditTabs();
-  const segment = !useAuth().starter, t = useScreenT();
+  const segment = !useAuth().starter, t = useScreenT(AUDIT_WORDS);
   return segment
     ? { title: t("audit.title"), description: t("audit.text"), tabs, segment }
     : { ...own, tabs, segment };
@@ -30,7 +33,7 @@ export function useAppActivity(own: { title: string; description: string }) {
 
 /** The Audit tabs, then the Changes / Sign-ins segment, as `useAppActivity` says. */
 export function AppActivityNav({ current, tabs, segment }: { current: Segment; tabs: boolean; segment: boolean }) {
-  const router = useRouter(), t = useScreenT();
+  const router = useRouter(), t = useScreenT(AUDIT_WORDS);
   if (!tabs && !segment) return null;
   return (
     <div className="grid gap-4">

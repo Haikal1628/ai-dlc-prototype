@@ -6,6 +6,7 @@ import { Button } from "@starterkit/ui/ui/button";
 import type { ActivityEntryDialog } from "./activity-entry-dialog";
 import type { useActivityEntry } from "./use-activity-entry";
 import { useScreenT } from "@/components/screen-words";
+import { AUDIT_WORDS } from "@/lib/shared/words/audit-words";
 
 const current = (id: string) => window.location.pathname === "/audit/activity" && new URLSearchParams(window.location.search).get("entry") === id;
 
@@ -35,7 +36,7 @@ export function ActivityEntryLoader({ entry, children }: {
 }
 
 function EntryOpening({ id, failed, onClose, returnFocus }: { id: string; failed: boolean; onClose: () => void; returnFocus: () => void }) {
-  const cancelled = useRef(false), t = useScreenT();
+  const cancelled = useRef(false), t = useScreenT(AUDIT_WORDS);
   const focus = useRef(returnFocus);
   useEffect(() => { focus.current = returnFocus; }, [returnFocus]);
   const cancel = () => { if (current(id)) { cancelled.current = true; onClose(); } };

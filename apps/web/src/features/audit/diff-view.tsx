@@ -7,9 +7,11 @@ import { Segmented } from "@starterkit/ui/ds/segmented";
 import { JsonView } from "@starterkit/ui/ds/json-view";
 import { Notice } from "@starterkit/ui/ds/notice";
 import { useScreenT } from "@/components/screen-words";
+import { AUDIT_WORDS } from "@/lib/shared/words/audit-words";
+import { changeWordsOf } from "@/lib/shared/change-words";
 
 function ChangeRows({ rows }: { rows: ActivityChangeRow[] }) {
-  const t = useScreenT();
+  const t = useScreenT(AUDIT_WORDS);
   return <dl className="min-w-0 overflow-hidden rounded-lg border border-line text-body-sm">
     {rows.map(row => <div key={row.key} className="grid min-w-0 gap-2 border-b border-line p-3 last:border-b-0">
       <dt className="min-w-0 break-words text-label text-fg">{row.label}</dt>
@@ -26,8 +28,8 @@ function ChangeRows({ rows }: { rows: ActivityChangeRow[] }) {
 /** One generic comparison for every module; the JSON tab retains all recorded, redacted evidence. */
 export function DiffView({ action, before, after }: { action: string; before: unknown; after: unknown }) {
   const [view, setView] = useState<"comparison" | "json">("comparison");
-  const t = useScreenT();
-  const result = readableActivityChanges(action, before, after, t.changes);
+  const t = useScreenT(AUDIT_WORDS);
+  const result = readableActivityChanges(action, before, after, changeWordsOf(t));
   return <section aria-labelledby="diff-title" className="grid min-w-0 gap-3">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h3 id="diff-title" className="text-title-3 text-fg">{result.heading}</h3>

@@ -17,6 +17,7 @@ import { CSV_MAX_ROWS, RANGE_LABEL } from "@starterkit/shared/audit";
 import { timeRange } from "@/lib/shared/time-controls";
 import { type AuditFilters, customRange, type TableDef } from "@/lib/shared/queries";
 import { useScreenT } from "@/components/screen-words";
+import { AUDIT_WORDS } from "@/lib/shared/words/audit-words";
 import type { FilterParser, TableState } from "@/lib/shared/table-state";
 
 const EntryDialog = dynamic(() => import("./entry-dialog").then((m) => m.EntryDialog), { ssr: false });
@@ -26,7 +27,7 @@ const RANGE_KEYS = new Set(["range", "from", "to", "start", "end"]);
 
 /** Time column cell: sans captions keep the absolute time legible without adding a line in narrow columns. */
 function TimeCell({ at }: { at: string }) {
-  const t = useScreenT();
+  const t = useScreenT(AUDIT_WORDS);
   return <span className="grid"><RelativeTime at={Date.parse(at)} touchDate={false} /><span className="text-caption text-fg-3">{t.dateTimeLong(Date.parse(at))}</span></span>;
 }
 export const timeCell = (at: string) => <TimeCell at={at} />;
@@ -92,7 +93,7 @@ export function AuditTable<T extends { id: string; at: string }, F extends Audit
   const entryTrigger = useRef<HTMLButtonElement | null>(null);
   const [exporting, setExporting] = useState(false);
   const set = t.set;
-  const w = useScreenT();
+  const w = useScreenT(AUDIT_WORDS);
 
   const narrowed = Object.entries(spec.filters).filter(([k, parse]) => !RANGE_KEYS.has(k) && (f as Record<string, unknown>)[k] !== (parse as FilterParser<string>)(null));
   const matchKeys = Object.entries(spec.filters).filter(([k]) => !RANGE_KEYS.has(k) && !table.rawFilters?.includes(k));

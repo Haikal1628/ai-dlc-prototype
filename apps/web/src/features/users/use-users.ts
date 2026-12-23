@@ -4,7 +4,12 @@ import type { Page } from "@starterkit/shared/contracts/common";
 import type { RoleOption } from "@starterkit/shared/contracts/rbac";
 import type { UserDetailDto, UserDto, UserRowDto } from "@starterkit/shared/contracts/users";
 import { roleOptions, SUPERADMINS, userDetail, USERS_KEY } from "@/lib/shared/queries";
-import { ENGLISH, type Say } from "@/lib/shared/screen-words";
+import { englishOf, type Say } from "@/lib/shared/words/fill";
+import { USER_WORDS } from "@/lib/shared/words/user-words";
+
+/** The reasons' words: English by default, the page's in the product's language (`useScreenT`). */
+type Reason = Say<"user.rank" | "user.self" | "user.lastSuper">;
+const ENGLISH: Reason = englishOf(USER_WORDS);
 
 export { USERS_KEY };
 
@@ -65,12 +70,12 @@ export const skipReason = (code: string): string => SKIP_REASON[code] ?? "couldn
  * status, password reset, sessions, delete) because `u` holds a permission the viewer lacks; else null.
  */
 
-export function rankBlock(u: Pick<UserRowDto, "permissions">, perms: ReadonlySet<string>, say: Say = ENGLISH): string | null {
+export function rankBlock(u: Pick<UserRowDto, "permissions">, perms: ReadonlySet<string>, say: Reason = ENGLISH): string | null {
   return u.permissions.some((p) => !perms.has(p)) ? say("user.rank") : null;
 }
 
 /** Reason a user can't be deactivated or deleted, or null. `lastSuperId` from useLastSuperadminId. */
-export function protection(u: UserRowDto, meId: string, perms: ReadonlySet<string>, lastSuperId: string | null, say: Say = ENGLISH): string | null {
+export function protection(u: UserRowDto, meId: string, perms: ReadonlySet<string>, lastSuperId: string | null, say: Reason = ENGLISH): string | null {
   if (u.id === meId) return say("user.self");
   return rankBlock(u, perms, say) ?? (u.id === lastSuperId ? say("user.lastSuper") : null);
 }

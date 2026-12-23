@@ -6,6 +6,7 @@ import { notifyManager, useIsFetching, useQueryClient } from "@tanstack/react-qu
 import { DateRangeControl, RefreshControl } from "@starterkit/ui/ds";
 import { timeWordsOf, useKitT } from "@starterkit/ui/ds/kit-words";
 import { useScreenT } from "../screen-words";
+import { TIME_WORDS } from "@/lib/shared/words/shell-words";
 import { moveTimeRange } from "@starterkit/ui/lib/time-range";
 import { Button } from "@starterkit/ui/ui/button";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -16,7 +17,7 @@ import { patchTimeSearch, refreshInterval, refreshScope, timeRange, timeWindowDa
 export function TimeControls({ placement = "header" }: { placement?: "header" | "list" }) {
   const path = usePathname(), sp = useSearchParams(), client = useQueryClient();
   const scope = refreshScope(path), days = timeWindowDays(path), scoped = days !== null;
-  const k = useKitT(), t = useScreenT();
+  const k = useKitT(), t = useScreenT(TIME_WORDS);
   const range = timeRange(sp, days ?? 7, undefined, timeWordsOf(k));
   const interval = refreshInterval(sp.get("refresh"));
   // a page reads one module or several: every query whose key starts with one of them

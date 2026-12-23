@@ -8,6 +8,8 @@ import { EARLY_PRESS_SCRIPT } from "@/lib/shared/early-press";
 import { PREFS_COOKIE, parsePrefs } from "@/lib/shared/prefs";
 import { PALETTE_COOKIE, parsePalette } from "@/lib/shared/palette";
 import { PaletteProvider } from "@/lib/client/palette-context";
+import { KitEnglishProvider } from "@starterkit/ui/ds/kit-words";
+import { KIT_WORDS } from "@starterkit/ui/lib/kit-words";
 import { fontVariables } from "./fonts";
 import "./globals.css";
 
@@ -42,7 +44,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* A press made before the JS arrives is pressed again once React handles that button (lib/shared/early-press.ts). */}
         <script nonce={nonce} suppressHydrationWarning>{EARLY_PRESS_SCRIPT}</script>
       </head>
-      <body className="min-h-screen font-sans"><PaletteProvider initial={palette} secure={config().COOKIE_SECURE}><Providers nonce={nonce}>{children}</Providers></PaletteProvider></body>
+      <body className="min-h-screen font-sans"><PaletteProvider initial={palette} secure={config().COOKIE_SECURE}><Providers nonce={nonce}><KitEnglishProvider words={KIT_WORDS}>{children}</KitEnglishProvider></Providers></PaletteProvider></body>
     </html>
   );
 }

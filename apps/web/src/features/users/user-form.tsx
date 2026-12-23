@@ -32,6 +32,7 @@ import { generatePassword, PASSWORD_MIN, passwordChecks } from "@/lib/shared/pas
 import { ADMIN_ROLE, mayGiveAdmin, withAdmin } from "./admin-role";
 import { EDIT_USER_SHAPE } from "./shapes";
 import { useScreenT, type ScreenT } from "@/components/screen-words";
+import { USER_FORM_WORDS } from "@/lib/shared/words/user-words";
 import { signInMethod, signInText } from "@/lib/shared/user-status";
 
 const CHECK = "size-4 cursor-pointer accent-primary";
@@ -42,7 +43,7 @@ const EDIT_STARTER = { title: "Edit user", description: "Change name, sign-in na
 
 /** /users/new: the page header and an empty form. `projectRoles`: the product's line about project roles. */
 export function CreateUser({ projectRoles }: { projectRoles?: ReactNode }) {
-  const t = useScreenT();
+  const t = useScreenT(USER_FORM_WORDS);
   return <div className="grid gap-section"><PageHeader title={t("form.newTitle")} description={t("form.newText")} /><UserForm projectRoles={projectRoles} /></div>;
 }
 
@@ -51,7 +52,7 @@ const SUPERADMIN = "Superadmin";
 
 type Method = "" | "password" | "invite" | "directory";
 type Values = { name: string; username: string; email: string; method: Method; password: string };
-const schemaOf = (t: ScreenT): Schema<Values> => ({
+const schemaOf = (t: ScreenT<keyof typeof USER_FORM_WORDS>): Schema<Values> => ({
   name: [rules.required(t("form.nameRequired")), rules.maxLength(100, t("form.tooLong", { n: 100 }))],
   username: [rules.required(t("form.usernameRequired")), rules.pattern(/^[a-zA-Z0-9._-]{3,32}$/, t("form.usernamePattern"))],
   email: [rules.required(t("form.emailRequired")), rules.email(t("form.emailInvalid")), rules.maxLength(254, t("form.tooLong", { n: 254 }))],
@@ -67,7 +68,7 @@ function UserForm({ user, projectRoles }: { user?: UserDetailDto; projectRoles?:
   const router = useRouter();
   const qc = useQueryClient();
   const { user: me, grantablePermissions, starter } = useAuth();
-  const t = useScreenT();
+  const t = useScreenT(USER_FORM_WORDS);
   const schema = useMemo(() => schemaOf(t), [t]);
   const labels = { name: t("form.name"), username: t("form.username"), email: t("form.email"), password: t("form.password") };
   const [roleText, setRoleText] = useState("");
@@ -209,7 +210,7 @@ function UserForm({ user, projectRoles }: { user?: UserDetailDto; projectRoles?:
 
 /** Active: an inactive user can't sign in; never on yourself. */
 function ActiveField({ self, isActive, onChange }: { self: boolean; isActive: boolean; onChange: (on: boolean) => void }) {
-  const t = useScreenT();
+  const t = useScreenT(USER_FORM_WORDS);
   return (
     <label className="flex min-h-8 items-center gap-2 text-body text-fg pointer-coarse:min-h-11">
       <input type="checkbox" className={CHECK} checked={isActive} disabled={self} onChange={(e) => onChange(e.target.checked)} />{t("form.active")}
@@ -223,7 +224,7 @@ function ActiveField({ self, isActive, onChange }: { self: boolean; isActive: bo
  * form neither gives nor takes that role. The person's other roles are sent back as they are.
  */
 function ProductAccess({ roles, self, mayGive, onAdmin }: { roles: readonly string[]; self: boolean; mayGive: boolean; onAdmin: (on: boolean) => void }) {
-  const t = useScreenT();
+  const t = useScreenT(USER_FORM_WORDS);
   if (roles.includes(SUPERADMIN)) {
     return (
       <div className="grid gap-1">
@@ -251,7 +252,7 @@ function ProductAccess({ roles, self, mayGive, onAdmin }: { roles: readonly stri
 /** /users/[id]/edit: loads the user, then shows the form (keyed so it starts from the loaded values). */
 export function EditUser({ id, projectRoles }: { id: string; projectRoles?: ReactNode }) {
   const q = useUserDetail(id);
-  const t = useScreenT();
+  const t = useScreenT(USER_FORM_WORDS);
   const head = useAuth().starter ? EDIT_STARTER : { title: t("user.edit"), description: t("form.editText") };
   // No flash: the loading shape appears after 150 ms and then stays at least 300 ms (it holds its place hidden before).
   const skeleton = useDelayedFlag(!q.data && !q.error);

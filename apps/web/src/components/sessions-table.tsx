@@ -8,6 +8,7 @@ import { useTableQuery } from "@/lib/client/use-table-query";
 import type { SessionDto } from "@starterkit/shared/contracts/me";
 import type { NoFilters, TableDef } from "@/lib/shared/queries";
 import { useScreenT } from "./screen-words";
+import { SESSIONS_WORDS } from "@/lib/shared/words/shell-words";
 
 /**
  * One user's sessions as a server-paged card (your own on /me/sessions, another user's on their page): device, IP
@@ -23,7 +24,7 @@ export function SessionsTable({ table, title, description, current, emptyHint, a
   enabled?: boolean;
 }) {
   const t = useTableQuery<SessionDto, NoFilters>(table, enabled);
-  const w = useScreenT();
+  const w = useScreenT(SESSIONS_WORDS);
   const columns: Column<SessionDto>[] = [
     { key: "device", header: w("sessions.device"), sortable: true, mobile: "title", cell: (s) => <span className="font-medium text-fg">{s.device}{s.current && <span className="ml-2 text-caption font-normal text-primary-ink">{current}</span>}</span> },
     { key: "ip", header: w("sessions.ip"), cell: (s) => <span className="font-mono text-mono">{s.ip}</span> },

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useAuth } from "@/lib/client/auth-context";
 import { DiffView } from "./diff-view";
 import { useScreenT } from "@/components/screen-words";
+import { AUDIT_WORDS } from "@/lib/shared/words/audit-words";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@starterkit/ui/ui/dialog";
 
 /**
@@ -14,7 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 export function EntryDialog({ title, summary, rows, changes, beforeRows, afterRows, children, returnFocus, onClose }: {
   title: string; summary?: string; changes?: { action: string; before: unknown; after: unknown }; rows: [string, ReactNode][]; beforeRows?: ReactNode; afterRows?: ReactNode; children?: ReactNode; returnFocus: () => void; onClose: () => void;
 }) {
-  const panel = !useAuth().starter, t = useScreenT();
+  const panel = !useAuth().starter, t = useScreenT(AUDIT_WORDS);
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       {/* Focus the panel, not the first focusable (a copy button or chip whose tooltip would swallow the first Escape). */}

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { KIT_WORDS, type KitKey, type KitWords } from "../lib/kit-words";
 import { TooltipProvider } from "../ui/tooltip";
 import { UsersIcon } from "../ui/icons";
-import { KitWordsProvider } from "./kit-words";
+import { KitEnglishProvider, KitWordsProvider, setKitFallback } from "./kit-words";
 import { Pagination } from "./pagination";
 import { RelativeTime } from "./relative-time";
 import { DataTable } from "./data-table";
@@ -15,6 +15,14 @@ const html = (words: KitWords | null, el: ReactNode) => renderToStaticMarkup(h(K
 const pager = h(Pagination, { label: "Users", page: 2, pageSize: 15, total: 40, pageSizes: [15, 25], onPageChange: () => undefined, onPageSizeChange: () => undefined });
 
 describe("the design system's words (one provider, never prop by prop)", () => {
+  it("the English comes from the root's KitEnglishProvider, not the bundle; a boundary outside it gives its own few", () => {
+    const pager = h(Pagination, { page: 1, pageCount: 3, onPageChange: () => {}, label: "Users" });
+    expect(renderToStaticMarkup(h(KitEnglishProvider, { words: { ...KIT_WORDS, "kit.pages": "{label} pages, as given" } }, pager))).toContain("Users pages, as given");
+    // outside every provider the test setup's English (vitest.setup.ts) stands in for the root's
+    setKitFallback({});
+    try { expect(renderToStaticMarkup(pager)).toContain("kit.pages"); } finally { setKitFallback(KIT_WORDS); }
+    expect(renderToStaticMarkup(pager)).toContain("Users pages");
+  });
   it("without a provider, or with null words, the kit speaks its own English", () => {
     const bare = renderToStaticMarkup(pager);
     expect(bare).toContain("Showing 16–30 of 40");

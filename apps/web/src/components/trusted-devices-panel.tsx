@@ -11,8 +11,9 @@ import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
 import { api, errorText } from "@/lib/client/api";
 import { focusHeadingIfLost } from "@/lib/client/focus-fallback";
 import { useScreenT, type ScreenT } from "./screen-words";
+import { DEVICES_WORDS } from "@/lib/shared/words/shell-words";
 
-const columns = (w: ScreenT): Column<TrustedDeviceDto>[] => [
+const columns = (w: ScreenT<keyof typeof DEVICES_WORDS>): Column<TrustedDeviceDto>[] => [
   { key: "label", header: w("devices.device"), mobile: "title", cell: (d) => <span className="font-medium text-fg">{d.label}</span> },
   { key: "ip", header: w("devices.ip"), mobile: "meta", cell: (d) => <span className="font-mono text-mono">{d.ip}</span> },
   { key: "lastUsedAt", header: w("devices.lastUsed"), mobile: "meta", cell: (d) => <RelativeTime at={Date.parse(d.lastUsedAt)} /> },
@@ -33,7 +34,7 @@ export function TrustedDevicesPanel({ read, revoke, blocked, description, emptyH
   enabled?: boolean;
 }) {
   const qc = useQueryClient();
-  const w = useScreenT(), title = w("devices.title");
+  const w = useScreenT(DEVICES_WORDS), title = w("devices.title");
   const q = useQuery({ queryKey: read.key, queryFn: () => api<Page<TrustedDeviceDto>>(read.url), enabled });
   const [removing, setRemoving] = useState<TrustedDeviceDto | null>(null);
   /** None: the section is its one header line saying so (ui-standard §1b); the first device brings the table back. */
