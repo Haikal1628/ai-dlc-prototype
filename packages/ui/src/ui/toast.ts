@@ -24,7 +24,7 @@ const UNDO_MS = 8000;
 /**
  * Result toasts without sonner in a route's first load: a toast only follows a user action, so the library can load
  * then (AGENTS.md §9, `bun run budget`). Same call shapes as sonner's `toast`, `toast.success` and `toast.error`.
- * `toast.undo`: the result of a reversible action with an "Undo" button (NN/g: undo over a confirmation for what can be
+ * `toast.undo`: the result of a reversible action with an "Undo" button (`undoLabel` in another language) (NN/g: undo over a confirmation for what can be
  * reversed); `onUndo` reports its own outcome.
  */
 export const toast = Object.assign(
@@ -43,8 +43,8 @@ export const toast = Object.assign(
     },
     error: (...a: Parameters<Toast["error"]>): void => void sonner().then((t) => t.error(...a)),
     /** `id` lets the caller take the toast back (`toast.dismiss`) once its Undo can no longer apply. */
-    undo: (message: string, onUndo: () => void, opts: { description?: string; id?: string } = {}): void =>
-      void sonner().then((t) => t(message, { ...opts, duration: UNDO_MS, action: { label: "Undo", onClick: onUndo } })),
+    undo: (message: string, onUndo: () => void, { undoLabel = "Undo", ...opts }: { description?: string; id?: string; undoLabel?: string } = {}): void =>
+      void sonner().then((t) => t(message, { ...opts, duration: UNDO_MS, action: { label: undoLabel, onClick: onUndo } })),
     dismiss: (id?: string | number): void => void sonner().then((t) => t.dismiss(id)),
   },
 );

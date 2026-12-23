@@ -7,6 +7,7 @@ import { errorText } from "@/lib/client/api";
 import { useTableQuery } from "@/lib/client/use-table-query";
 import type { SessionDto } from "@starterkit/shared/contracts/me";
 import type { NoFilters, TableDef } from "@/lib/shared/queries";
+import { useScreenT } from "./screen-words";
 
 /**
  * One user's sessions as a server-paged card (your own on /me/sessions, another user's on their page): device, IP
@@ -22,21 +23,22 @@ export function SessionsTable({ table, title, description, current, emptyHint, a
   enabled?: boolean;
 }) {
   const t = useTableQuery<SessionDto, NoFilters>(table, enabled);
+  const w = useScreenT();
   const columns: Column<SessionDto>[] = [
-    { key: "device", header: "Device", sortable: true, mobile: "title", cell: (s) => <span className="font-medium text-fg">{s.device}{s.current && <span className="ml-2 text-caption font-normal text-primary-ink">{current}</span>}</span> },
-    { key: "ip", header: "IP address", cell: (s) => <span className="font-mono text-mono">{s.ip}</span> },
-    { key: "lastSeenAt", header: "Last active", sortable: true, cell: (s) => <RelativeTime at={Date.parse(s.lastSeenAt)} /> },
+    { key: "device", header: w("sessions.device"), sortable: true, mobile: "title", cell: (s) => <span className="font-medium text-fg">{s.device}{s.current && <span className="ml-2 text-caption font-normal text-primary-ink">{current}</span>}</span> },
+    { key: "ip", header: w("sessions.ip"), cell: (s) => <span className="font-mono text-mono">{s.ip}</span> },
+    { key: "lastSeenAt", header: w("sessions.lastActive"), sortable: true, cell: (s) => <RelativeTime at={Date.parse(s.lastSeenAt)} /> },
   ];
   /** None at all: the section is its one header line saying so (ui-standard §1b); the first session brings the table back. */
   const empty = t.total === 0 && !t.query.error;
   return (
     <>
-      {t.staleError && <Notice tone="warn" live>Couldn&apos;t refresh the sessions; showing the ones loaded before. {errorText(t.staleError)}</Notice>}
-      <Panel flush={!empty} icon={SessionsIcon} title={title} description={empty ? `No active sessions. ${emptyHint}` : description} count={empty ? undefined : t.count}>
+      {t.staleError && <Notice tone="warn" live>{w("sessions.stale")} {errorText(t.staleError)}</Notice>}
+      <Panel flush={!empty} icon={SessionsIcon} title={title} description={empty ? w("sessions.none", { hint: emptyHint }) : description} count={empty ? undefined : t.count}>
         {empty ? undefined : <DataTable label={title} columns={columns} rows={t.rows} rowKey={(s) => s.id} loading={t.loading}
           sort={t.sort} onSortChange={t.onSortChange} paging={t.paging} rowActions={action}
-          error={t.loadError ? { title: "Couldn't load sessions", cause: errorText(t.loadError), onRetry: () => void t.query.refetch() } : null}
-          empty={{ icon: SessionsIcon, title: "No active sessions", description: emptyHint }} />}
+          error={t.loadError ? { title: w("sessions.loadFailed"), cause: errorText(t.loadError), onRetry: () => void t.query.refetch() } : null}
+          empty={{ icon: SessionsIcon, title: w("sessions.empty"), description: emptyHint }} />}
       </Panel>
     </>
   );

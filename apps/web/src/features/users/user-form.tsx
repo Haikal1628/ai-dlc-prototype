@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import {
   BlockedButton, ErrorSummary, Failure, Field, FormFooter, FormSection, Notice, Panel, PasswordChecks, RadioGroup, RequiredNote, useForm,
 } from "@starterkit/ui/ds";
@@ -31,19 +31,19 @@ import { useLeaveGuard } from "@/lib/client/use-leave-guard";
 import { generatePassword, PASSWORD_MIN, passwordChecks } from "@/lib/shared/password";
 import { ADMIN_ROLE, mayGiveAdmin, withAdmin } from "./admin-role";
 import { EDIT_USER_SHAPE } from "./shapes";
-import { SIGN_IN_METHOD, signInText } from "@/lib/shared/user-status";
+import { useScreenT, type ScreenT } from "@/components/screen-words";
+import { signInMethod, signInText } from "@/lib/shared/user-status";
 
 const CHECK = "size-4 cursor-pointer accent-primary";
 
-const CREATE = { title: "New user", description: "Add an account and choose how it signs in." };
-const EDIT = { title: "Edit user", description: "Change name, sign-in names, roles or status." };
-/** The product's Edit user gives no roles but Admin (PRD decision 31). */
-const EDIT_PRODUCT = { ...EDIT, description: "Change name, sign-in names, Admin access or status." };
+/** The starter kit's Edit user (English only); the product's gives no roles but Admin (PRD decision 31), in its language. */
+const EDIT_STARTER = { title: "Edit user", description: "Change name, sign-in names, roles or status." };
 
 
 /** /users/new: the page header and an empty form. `projectRoles`: the product's line about project roles. */
 export function CreateUser({ projectRoles }: { projectRoles?: ReactNode }) {
-  return <div className="grid gap-section"><PageHeader {...CREATE} /><UserForm projectRoles={projectRoles} /></div>;
+  const t = useScreenT();
+  return <div className="grid gap-section"><PageHeader title={t("form.newTitle")} description={t("form.newText")} /><UserForm projectRoles={projectRoles} /></div>;
 }
 
 /** A Superadmin is shown in the product's form, never given or taken there (PRD decision 31). */
@@ -51,14 +51,13 @@ const SUPERADMIN = "Superadmin";
 
 type Method = "" | "password" | "invite" | "directory";
 type Values = { name: string; username: string; email: string; method: Method; password: string };
-const SCHEMA: Schema<Values> = {
-  name: [rules.required("Enter a name."), rules.maxLength(100)],
-  username: [rules.required("Enter a username."), rules.pattern(/^[a-zA-Z0-9._-]{3,32}$/, "Use 3–32 letters, numbers, dots, dashes or underscores.")],
-  email: [rules.required("Enter an email address."), rules.email(), rules.maxLength(254)],
+const schemaOf = (t: ScreenT): Schema<Values> => ({
+  name: [rules.required(t("form.nameRequired")), rules.maxLength(100, t("form.tooLong", { n: 100 }))],
+  username: [rules.required(t("form.usernameRequired")), rules.pattern(/^[a-zA-Z0-9._-]{3,32}$/, t("form.usernamePattern"))],
+  email: [rules.required(t("form.emailRequired")), rules.email(t("form.emailInvalid")), rules.maxLength(254, t("form.tooLong", { n: 254 }))],
   // Only a new user signing in with a password has one here ("" on edit).
-  password: [(v, x) => (x.method !== "password" ? null : !v ? "Enter a password." : String(v).length < PASSWORD_MIN ? `Use at least ${PASSWORD_MIN} characters.` : null)],
-};
-const LABELS = { name: "Name", username: "Username", email: "Email", password: "Password" };
+  password: [(v, x) => (x.method !== "password" ? null : !v ? t("form.passwordRequired") : String(v).length < PASSWORD_MIN ? t("form.passwordShort", { n: PASSWORD_MIN }) : null)],
+});
 
 /**
  * Create (no `user`) or edit one user, in sections (FormSection): profile, access, and for a new user the first
@@ -68,13 +67,16 @@ function UserForm({ user, projectRoles }: { user?: UserDetailDto; projectRoles?:
   const router = useRouter();
   const qc = useQueryClient();
   const { user: me, grantablePermissions, starter } = useAuth();
+  const t = useScreenT();
+  const schema = useMemo(() => schemaOf(t), [t]);
+  const labels = { name: t("form.name"), username: t("form.username"), email: t("form.email"), password: t("form.password") };
   const [roleText, setRoleText] = useState("");
   const roleTerm = useDebounced(roleText.trim());
   // The product lists no roles: Access is the Admin switch alone (its other roles go back unchanged).
   const roleNames = useRoleNames(roleTerm, 1, starter);
   const f = useForm<Values>({
     initial: { name: user?.name ?? "", username: user?.username ?? "", email: user?.email ?? "", method: user ? "" : "password", password: "" },
-    schema: SCHEMA, idPrefix: "u",
+    schema, idPrefix: "u",
   });
   // A new person starts with Viewer in the starter kit; in the product with no role (Admin off).
   const firstRoles = user?.roles ?? (starter ? ["Viewer"] : []);
@@ -85,7 +87,7 @@ function UserForm({ user, projectRoles }: { user?: UserDetailDto; projectRoles?:
   const self = !!user && user.id === me.id;
   const { method } = f.values;
   // Same rank rule as the list and detail: fields stay readable, nothing can be changed or saved.
-  const blocked = user ? rankBlock(user, grantablePermissions) : null;
+  const blocked = user ? rankBlock(user, grantablePermissions, t) : null;
   // More roles than one page: type to search; the roles already picked stay listed first.
   const searchable = roleNames.more || roleTerm !== "";
   const shownRoles = searchable ? [...new Set([...roles, ...roleNames.names])] : roleNames.names;
@@ -106,12 +108,12 @@ function UserForm({ user, projectRoles }: { user?: UserDetailDto; projectRoles?:
       let id = user?.id;
       if (user) {
         await api(`/api/users/${user.id}`, { method: "PATCH", body: JSON.stringify({ ...profile, ...(self ? {} : { roles, isActive }) }) });
-        toast(`Saved ${profile.name}.`);
+        toast(t("form.saved", { name: profile.name }));
       } else {
         const isLdap = v.method === "directory";
         const body = { ...profile, roles, isActive, isLdap, ...(isLdap ? {} : v.method === "invite" ? { invite: true } : { password: v.password }) };
         const created = await api<UserDto>("/api/users", { method: "POST", body: JSON.stringify(body) });
-        toast(`Created ${created.name}.`, { description: v.method === "invite" ? "Email delivery isn't confirmed here." : undefined });
+        toast(t("form.created", { name: created.name }), { description: v.method === "invite" ? t("form.inviteNote") : undefined });
         id = created.id;
       }
       await qc.invalidateQueries({ queryKey: USERS_KEY });
@@ -127,16 +129,16 @@ function UserForm({ user, projectRoles }: { user?: UserDetailDto; projectRoles?:
   return (
     <Panel bodyClassName="md:p-6">
       {blocked && <div className="mb-4"><Notice>{blocked}</Notice></div>}
-      <form noValidate onSubmit={save} aria-label={user ? "Edit user" : "New user"}>
+      <form noValidate onSubmit={save} aria-label={user ? t("user.edit") : t("form.newTitle")}>
         <fieldset disabled={!!blocked} className="contents">
-          {f.submitted && <div className="mb-6"><ErrorSummary errors={f.shown} idPrefix="u" labels={LABELS} /></div>}
+          {f.submitted && <div className="mb-6"><ErrorSummary errors={f.shown} idPrefix="u" labels={labels} /></div>}
           <RequiredNote className="mb-6" />
-          <FormSection title="Profile" description="How the user appears in lists and the activity log, and the names they sign in with.">
-            <Field id={f.id("name")} label="Name" required error={f.error("name")}><Input {...f.text("name")} autoComplete="off" /></Field>
-            <Field id={f.id("username")} label="Username" required note="3–32 letters, numbers, dots, dashes or underscores." error={f.error("username")}>
+          <FormSection title={t("form.profile")} description={t("form.profileText")}>
+            <Field id={f.id("name")} label={labels.name} required error={f.error("name")}><Input {...f.text("name")} autoComplete="off" /></Field>
+            <Field id={f.id("username")} label={labels.username} required note={t("form.usernameNote")} error={f.error("username")}>
               <Input {...f.text("username")} autoComplete="off" spellCheck={false} autoCapitalize="none" className="font-mono" />
             </Field>
-            <Field id={f.id("email")} label="Email" required error={f.error("email")}>
+            <Field id={f.id("email")} label={labels.email} required error={f.error("email")}>
               <Input {...f.text("email")} type="email" autoComplete="off" spellCheck={false} autoCapitalize="none" />
             </Field>
           </FormSection>
@@ -160,31 +162,31 @@ function UserForm({ user, projectRoles }: { user?: UserDetailDto; projectRoles?:
               {self && <span className="text-caption text-fg-3">You can&apos;t change your own roles. Ask another administrator.</span>}
             </fieldset>
             <ActiveField self={self} isActive={isActive} onChange={(on) => { setActive(on); if (!on && method === "invite") f.set("method", "password"); }} />
-          </FormSection> : <FormSection title="Access" description="An Admin can do everything in every project. An inactive user can't sign in.">
+          </FormSection> : <FormSection title={t("form.access")} description={t("form.accessText")}>
             <ProductAccess roles={roles} self={self} mayGive={mayGiveAdmin(me.roles)} onAdmin={(on) => setRoles((cur) => withAdmin(cur, on))} />
             {projectRoles}
             <ActiveField self={self} isActive={isActive} onChange={(on) => { setActive(on); if (!on && method === "invite") f.set("method", "password"); }} />
           </FormSection>}
 
           {!user && (
-            <FormSection title="First sign-in" description="How the user signs in the first time.">
-              <RadioGroup name="u-method" legend={SIGN_IN_METHOD} required value={method} onChange={(m) => f.set("method", m)} options={[
-                { value: "password", label: "Set a password now", description: "You set it here and give it to the user." },
-                { value: "invite", label: "Invite by email", disabled: !isActive,
-                  description: isActive ? "The user chooses a password using a link valid for 72 hours. Email delivery isn't confirmed here." : "Activate this user to use an invitation." },
-                { value: "directory", label: signInText(true), description: "Signs in with the directory password. No password or invitation is set here." },
+            <FormSection title={t("form.firstSignIn")} description={t("form.firstSignInText")}>
+              <RadioGroup name="u-method" legend={signInMethod(t)} required value={method} onChange={(m) => f.set("method", m)} options={[
+                { value: "password", label: t("form.setPassword"), description: t("form.setPasswordText") },
+                { value: "invite", label: t("form.invite"), disabled: !isActive,
+                  description: isActive ? t("form.inviteText") : t("form.inviteInactive") },
+                { value: "directory", label: signInText(true, t), description: t("form.directoryText") },
               ]} />
               {method === "password" && (
                 <div className="grid gap-2">
-                  <Field id={f.id("password")} label="Password" required error={f.error("password")}>
-                    <PasswordInput {...f.text("password")} maxLength={128} autoComplete="new-password" aria-describedby="u-password-checks" />
+                  <Field id={f.id("password")} label={labels.password} required error={f.error("password")}>
+                    <PasswordInput {...f.text("password")} maxLength={128} autoComplete="new-password" aria-describedby="u-password-checks" showLabel={t("form.showPassword")} capsNote={t("form.caps")} />
                   </Field>
-                  <PasswordChecks id="u-password-checks" checks={passwordChecks(f.values.password)} />
+                  <PasswordChecks id="u-password-checks" checks={passwordChecks(f.values.password, undefined, { atLeast: t("form.atLeast"), more: t("form.more") })} />
                   {/* hand the password over: make one and copy it, without showing it on screen */}
                   <span className="flex flex-wrap gap-2">
-                    <Button type="button" variant="secondary" size="sm" onClick={() => f.set("password", generatePassword())}>Generate password</Button>
-                    <BlockedButton type="button" variant="secondary" size="sm" reason={f.values.password ? null : "Type or generate a password first."}
-                      onClick={async () => { if (await copyText(f.values.password)) toast("Password copied. Share it with the user over a safe channel."); else toast.error("Couldn't copy to the clipboard. Show the password and copy it manually."); }}>Copy password</BlockedButton>
+                    <Button type="button" variant="secondary" size="sm" onClick={() => f.set("password", generatePassword())}>{t("form.generate")}</Button>
+                    <BlockedButton type="button" variant="secondary" size="sm" reason={f.values.password ? null : t("form.copyFirst")}
+                      onClick={async () => { if (await copyText(f.values.password)) toast(t("form.copied")); else toast.error(t("form.copyFailed")); }}>{t("form.copy")}</BlockedButton>
                   </span>
                 </div>
               )}
@@ -193,13 +195,13 @@ function UserForm({ user, projectRoles }: { user?: UserDetailDto; projectRoles?:
         </fieldset>
         {error && <p role="alert" className="mb-4 text-body-sm text-down-ink">{error}</p>}
         <FormFooter className="md:-mx-6 md:-mb-6 md:px-6"
-          primary={<BlockedButton type="submit" reason={blocked} pending={busy}>{busy && <Icon icon={SpinnerIcon} className="motion-safe:animate-spin" />}{user ? "Save user" : "Create user"}</BlockedButton>}
-          cancel={<Button type="button" variant="ghost" onClick={() => router.back()} disabled={busy}>Cancel</Button>} />
+          primary={<BlockedButton type="submit" reason={blocked} pending={busy}>{busy && <Icon icon={SpinnerIcon} className="motion-safe:animate-spin" />}{user ? t("form.save") : t("form.create")}</BlockedButton>}
+          cancel={<Button type="button" variant="ghost" onClick={() => router.back()} disabled={busy}>{t("form.cancel")}</Button>} />
       </form>
       {guard.leaving && (
-        <LazyConfirmActionDialog open onOpenChange={(o) => { if (!o) guard.stay(); }} auditFields={false} reasons={[]} destructive title="Leave without saving"
-          description={user ? `Your changes to ${user.name} aren't saved.` : "This user isn't created yet."}
-          impact={["What you typed is discarded."]} actionLabel="Leave page" onConfirm={async () => guard.leave()} />
+        <LazyConfirmActionDialog open onOpenChange={(o) => { if (!o) guard.stay(); }} auditFields={false} reasons={[]} destructive title={t("form.leaveTitle")}
+          description={user ? t("form.leaveEdit", { name: user.name }) : t("form.leaveNew")}
+          impact={[t("form.leaveImpact")]} actionLabel={t("form.leave")} onConfirm={async () => guard.leave()} />
       )}
     </Panel>
   );
@@ -207,10 +209,11 @@ function UserForm({ user, projectRoles }: { user?: UserDetailDto; projectRoles?:
 
 /** Active: an inactive user can't sign in; never on yourself. */
 function ActiveField({ self, isActive, onChange }: { self: boolean; isActive: boolean; onChange: (on: boolean) => void }) {
+  const t = useScreenT();
   return (
     <label className="flex min-h-8 items-center gap-2 text-body text-fg pointer-coarse:min-h-11">
-      <input type="checkbox" className={CHECK} checked={isActive} disabled={self} onChange={(e) => onChange(e.target.checked)} />Active
-      {self && <span className="text-caption text-fg-3">You can&apos;t deactivate your own account.</span>}
+      <input type="checkbox" className={CHECK} checked={isActive} disabled={self} onChange={(e) => onChange(e.target.checked)} />{t("form.active")}
+      {self && <span className="text-caption text-fg-3">{t("form.selfActive")}</span>}
     </label>
   );
 }
@@ -220,12 +223,13 @@ function ActiveField({ self, isActive, onChange }: { self: boolean; isActive: bo
  * form neither gives nor takes that role. The person's other roles are sent back as they are.
  */
 function ProductAccess({ roles, self, mayGive, onAdmin }: { roles: readonly string[]; self: boolean; mayGive: boolean; onAdmin: (on: boolean) => void }) {
+  const t = useScreenT();
   if (roles.includes(SUPERADMIN)) {
     return (
       <div className="grid gap-1">
-        <span className="text-label text-fg">App role</span>
-        <span className="text-body text-fg">Superadmin</span>
-        <span className="text-caption text-fg-3">Can do everything, here and in every project. This page can&apos;t give or remove it.</span>
+        <span className="text-label text-fg">{t("user.appRole")}</span>
+        <span className="text-body text-fg">{SUPERADMIN}</span>
+        <span className="text-caption text-fg-3">{t("form.superText")}</span>
       </div>
     );
   }
@@ -234,12 +238,12 @@ function ProductAccess({ roles, self, mayGive, onAdmin }: { roles: readonly stri
       <div className="flex items-start justify-between gap-4">
         <span className="grid gap-0.5">
           <span className="text-label text-fg">Admin</span>
-          <span id="u-admin-text" className="text-caption text-fg-3">Can do everything in every project, and opens the Admin menu.</span>
+          <span id="u-admin-text" className="text-caption text-fg-3">{t("form.adminText")}</span>
         </span>
         <Switch checked={roles.includes(ADMIN_ROLE)} label="Admin" describedBy={self || !mayGive ? "u-admin-text u-admin-why" : "u-admin-text"} disabled={self || !mayGive} onChange={onAdmin} />
       </div>
-      {self ? <span id="u-admin-why" className="text-caption text-fg-3">You can&apos;t change your own roles. Ask another administrator.</span>
-        : !mayGive && <span id="u-admin-why" className="text-caption text-fg-3">Only an Admin can give or remove Admin. Ask an Admin.</span>}
+      {self ? <span id="u-admin-why" className="text-caption text-fg-3">{t("form.selfRoles")}</span>
+        : !mayGive && <span id="u-admin-why" className="text-caption text-fg-3">{t("form.onlyAdmin")}</span>}
     </div>
   );
 }
@@ -247,11 +251,12 @@ function ProductAccess({ roles, self, mayGive, onAdmin }: { roles: readonly stri
 /** /users/[id]/edit: loads the user, then shows the form (keyed so it starts from the loaded values). */
 export function EditUser({ id, projectRoles }: { id: string; projectRoles?: ReactNode }) {
   const q = useUserDetail(id);
-  const head = useAuth().starter ? EDIT : EDIT_PRODUCT;
+  const t = useScreenT();
+  const head = useAuth().starter ? EDIT_STARTER : { title: t("user.edit"), description: t("form.editText") };
   // No flash: the loading shape appears after 150 ms and then stays at least 300 ms (it holds its place hidden before).
   const skeleton = useDelayedFlag(!q.data && !q.error);
-  if (isNotFound(q.error)) return <DetailNotFound title={EDIT.title} noun="user" list={{ href: "/users", label: "Users" }} />;
-  if (q.error && !q.data) return <div className="grid gap-section"><PageHeader {...head} /><Panel><Failure title="Couldn't load this user" error={q.error} source={BRAND.name} onRetry={() => void q.refetch()} /></Panel></div>;
+  if (isNotFound(q.error)) return <DetailNotFound title={head.title} noun={t("user.noun")} list={{ href: "/users", label: t("user.list") }} />;
+  if (q.error && !q.data) return <div className="grid gap-section"><PageHeader {...head} /><Panel><Failure title={t("user.loadFailed")} error={q.error} source={BRAND.name} onRetry={() => void q.refetch()} /></Panel></div>;
   if (!q.data || skeleton) return <LoadingShape sections={EDIT_USER_SHAPE} shown={skeleton} />;
   return <div className="grid gap-section"><PageHeader {...head} trail={[{ label: q.data.name, href: `/users/${q.data.id}` }]} /><UserForm key={q.data.id} user={q.data} projectRoles={projectRoles} /></div>;
 }

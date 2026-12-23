@@ -1,13 +1,16 @@
 import { KIT_WORDS } from "@starterkit/ui/lib/kit-words";
+import { SCREEN_WORDS } from "@/lib/shared/screen-words";
 
 /**
  * The AI-DLC message catalog, English: the source language (DEC-066), following the copy guide's glossary. Keys are added
  * with the component that first needs them; `id.ts` must hold the same keys (typecheck and `i18n.test.ts`). Placeholders
  * are `{name}`. Actor names are not here: they come from the shared ACTOR_NAMES (decision 19).
- * The design system's own words (`kit.*`) are the kit's English source, spread first.
+ * The design system's own words (`kit.*`) and the people and audit screens' (`lib/shared/screen-words.ts`) are their
+ * English sources, spread first.
  */
 export const en = {
   ...KIT_WORDS,
+  ...SCREEN_WORDS,
   "source.live": "Live",
   "source.recorded": "Recorded run",
   "limit.ciRounds": "CI rounds this run: {used} of {max}",
@@ -2391,6 +2394,10 @@ export const en = {
   "admin.creator.turnedOff": "{name} can no longer create projects. Their projects stay.",
   "admin.creator.failed": "Couldn't change whether {name} can create projects.",
   "admin.creator.note": "Turning it off doesn't remove projects already made.",
+  "admin.personProjects.given": "Product Owner and Member are given in each project's Members tab.",
+  "admin.personProjects.none": "Not in a project yet.",
+  "admin.personProjects.failed": "Couldn't load their projects.",
+  "admin.personProjects.retry": "Retry",
   "admin.people.tab.users": "Users",
   "admin.people.tab.roles": "Roles",
   "admin.people.tab.wide": "Needs a wider screen",

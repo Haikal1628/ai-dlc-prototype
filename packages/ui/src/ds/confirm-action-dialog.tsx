@@ -112,7 +112,7 @@ export function ConfirmActionDialog(p: Props) {
     if (Object.keys(errs).length) return;
     running.current = true; setBusy(true); setFailure(null); detached.current = false;
     try { await p.onConfirm(v, { detached: () => detached.current }); if (!detached.current) close(); }
-    catch (err) { if (!detached.current) setFailure(err instanceof Error ? err.message : "The action didn't complete. Try again."); }
+    catch (err) { if (!detached.current) setFailure(err instanceof Error ? err.message : k("kit.actionFailed")); }
     finally { running.current = false; setBusy(false); }
   }
 

@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { KIT_WORDS, type KitKey, type KitWords } from "../lib/kit-words";
+import { TIME_UNITS, type TimeUnit, type TimeWords } from "../lib/time-range";
 
 /**
  * The design system's words in the page's language (table chrome, pagination, filters, the column menu, the status
@@ -27,4 +28,10 @@ export function KitWordsProvider({ words, children }: { words: KitWords | null; 
 export function useKitT(): KitT {
   const words = useContext(KitWordsContext);
   return useMemo(() => makeKitT(words), [words]);
+}
+
+const units = (k: KitT, prefix: "kit.unit_" | "kit.one_") => Object.fromEntries(TIME_UNITS.map((u) => [u, k(`${prefix}${u}` as KitKey)])) as Record<TimeUnit, string>;
+/** The time-range words of `k`'s language, for `timeRangeLabel` and its kin (lib/time-range.ts). */
+export function timeWordsOf(k: KitT): TimeWords {
+  return { last: k("kit.lastRange"), lastRounded: k("kit.lastRangeRounded"), today: k("kit.today"), thisWeek: k("kit.thisWeek"), now: k("kit.now"), unit: units(k, "kit.unit_"), one: units(k, "kit.one_") };
 }

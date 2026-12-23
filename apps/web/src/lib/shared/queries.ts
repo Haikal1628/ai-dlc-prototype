@@ -6,7 +6,7 @@
 import { appDate } from "@starterkit/ui/lib/format";
 import { isTimeExpression, resolveTimeRange } from "@starterkit/ui/lib/time-range";
 import { ACTIVITY_ID_PATTERN } from "@starterkit/shared/audit-investigation";
-import { ACTION_OPTIONS, ACTIVITY_SORTS, AUDIT_RANGES, AUTH_LOG_SORTS, presetRange, rangeProblem } from "@starterkit/shared/audit";
+import { ACTIVITY_SORTS, AUDIT_RANGES, AUTH_LOG_SORTS, presetRange, rangeProblem } from "@starterkit/shared/audit";
 import { APPROVAL_SORTS, CALL_SORTS, CONNECTOR_SORTS, PERMISSION_SORTS, WORKFLOW_SORTS, PROJECT_SORTS, ROLE_SORTS, SESSION_SORTS, SPACE_MEMBER_SORTS, USER_SORTS } from "@starterkit/shared/paging";
 import { MODULES } from "@starterkit/shared/permissions";
 import { STAGES } from "@starterkit/shared/aidlc/stages";
@@ -161,7 +161,6 @@ const auditParams = ({ range, from, to, start, end, ...rest }: AuditFilters & Re
 
 export type ActivityFilters = AuditFilters & { action: string; actorId: string; targetType: string; targetId: string };
 const exact: FilterParser<string> = raw => raw ?? "";
-export const ACTIONS = [{ value: "", label: "Any" }, ...ACTION_OPTIONS];
 export const ACTIVITY: TableDef<ActivityFilters> = {
   facets: true,
   key: AUDIT_KEY[0], path: "/api/audit/activity", params: auditParams, transient: ["entry"], rawFilters: ["actorId", "targetType", "targetId"],

@@ -5,8 +5,11 @@ import { config } from "@/lib/server/config";
 import { guardedTitle, mayOpen, requirePagePermission } from "@/lib/server/page-guard";
 import { Prefetch, reads, type SearchParams, toSearch } from "@/lib/server/prefetch";
 import { APP_ADMIN_PAGE } from "@/lib/shared/nav";
+import { translate } from "@/features/aidlc/i18n";
+import { viewerLang } from "@/lib/server/viewer-lang";
 
-export const generateMetadata = (): Promise<Metadata> => guardedTitle(config().STARTER_MODULES ? "Users" : "People and access");
+export const generateMetadata = async (): Promise<Metadata> =>
+  guardedTitle(config().STARTER_MODULES ? "Users" : translate(await viewerLang(), "nav.people"));
 
 /**
  * /users: the starter kit's Users page while the deployment shows the starter modules; otherwise People and access

@@ -2,6 +2,7 @@ import { en } from "./en";
 import { id } from "./id";
 import type { SearchWords } from "@/components/shell/aidlc-search-words";
 import { KIT_WORDS, type KitKey, type KitWords } from "@starterkit/ui/lib/kit-words";
+import { SCREEN_WORDS, type ScreenKey, type ScreenWords } from "@/lib/shared/screen-words";
 import { fill, makeT, type Lang, type MessageKey, type Messages, type T, type Vars } from "./core";
 
 /**
@@ -51,4 +52,14 @@ export function kitWordsOf(lang: Lang): KitWords | null {
   if (lang === "en") return null;
   const m = CATALOG[lang];
   return { lang, words: Object.fromEntries(Object.keys(KIT_WORDS).map((k) => [k, m[k as KitKey]])) as Record<KitKey, string> };
+}
+
+/**
+ * A page's screen words in `lang` for `ScreenWordsProvider`, only the keys under `prefixes` (the ones its screens read:
+ * "user.", "action." …); null in English (the screens' own).
+ */
+export function screenWordsOf(lang: Lang, prefixes: readonly string[]): ScreenWords | null {
+  if (lang === "en") return null;
+  const m = CATALOG[lang];
+  return { lang, words: Object.fromEntries((Object.keys(SCREEN_WORDS) as ScreenKey[]).filter((k) => prefixes.some((p) => k.startsWith(p))).map((k) => [k, m[k]])) };
 }

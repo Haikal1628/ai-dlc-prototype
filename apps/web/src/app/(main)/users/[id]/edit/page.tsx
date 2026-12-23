@@ -5,8 +5,14 @@ import { config } from "@/lib/server/config";
 import { guardedTitle, mayOpen, requirePagePermission } from "@/lib/server/page-guard";
 import { Prefetch, reads } from "@/lib/server/prefetch";
 import { APP_ADMIN_PAGE } from "@/lib/shared/nav";
+import { ScreenWordsProvider } from "@/components/screen-words";
+import { screenWordsOf, translate } from "@/features/aidlc/i18n";
+import { viewerLang } from "@/lib/server/viewer-lang";
 
-export const generateMetadata = (): Promise<Metadata> => guardedTitle("Edit user");
+export const generateMetadata = async (): Promise<Metadata> =>
+  guardedTitle(config().STARTER_MODULES ? "Edit user" : translate(await viewerLang(), "user.edit"));
+
+const FORM_WORDS = ["notFound.", "user.", "form."];
 
 /**
  * The starter kit's form lists every role; the product's has the Admin switch and, under it, the line about project
@@ -19,7 +25,9 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const admin = mayOpen(ctx, APP_ADMIN_PAGE);
   return (
     <Prefetch reads={[reads.user(id), ...(admin ? [reads.aidlcAdminPerson(id)] : [])]}>
-      <EditUser id={id} projectRoles={<PersonProjects userId={admin ? id : undefined} />} />
+      <ScreenWordsProvider words={screenWordsOf(await viewerLang(), FORM_WORDS)}>
+        <EditUser id={id} projectRoles={<PersonProjects userId={admin ? id : undefined} />} />
+      </ScreenWordsProvider>
     </Prefetch>
   );
 }

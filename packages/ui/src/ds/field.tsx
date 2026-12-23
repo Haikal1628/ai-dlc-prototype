@@ -1,8 +1,11 @@
+"use client";
+
 import { type AriaAttributes, cloneElement, type ReactElement, type ReactNode } from "react";
 import { InfoTip } from "./info-tip";
 import { cn } from "../lib/cn";
 import { Icon } from "../ui/icon";
 import { FailedIcon, SuggestedIcon } from "../ui/icons";
+import { useKitT } from "./kit-words";
 
 type Control = ReactElement<{ "aria-describedby"?: string; "aria-invalid"?: AriaAttributes["aria-invalid"]; "aria-required"?: AriaAttributes["aria-required"] }>;
 
@@ -23,6 +26,7 @@ export function Field({ id, label, note, error, required, optional, help, sugges
   suggested?: boolean;
   children: Control;
 }) {
+  const k = useKitT();
   const noteId = `${id}-note`, errorId = `${id}-error`;
   const own = children.props["aria-describedby"];
   const describedBy = [own, error ? errorId : null, note ? noteId : null].filter(Boolean).join(" ") || undefined;
@@ -33,9 +37,9 @@ export function Field({ id, label, note, error, required, optional, help, sugges
     <div data-slot="field" className="grid min-w-0 content-start gap-2">
       {/* the ⓘ sits outside the label: a button inside a label would toggle the field */}
       <span className="flex min-w-0 items-center gap-1">
-        <label htmlFor={id} className="text-label text-fg">{label}{required && <span aria-hidden="true" className="ml-0.5 text-destructive">*</span>}{optional && <span className="font-normal text-fg-3"> (optional)</span>}</label>
+        <label htmlFor={id} className="text-label text-fg">{label}{required && <span aria-hidden="true" className="ml-0.5 text-destructive">*</span>}{optional && <span className="font-normal text-fg-3"> {k("kit.optional")}</span>}</label>
         {help && <InfoTip label={label}>{help}</InfoTip>}
-        {suggested && <span className="ml-1 inline-flex items-center gap-1 text-caption text-fg-2"><Icon icon={SuggestedIcon} className="size-3.5 text-chart-1" />Suggested</span>}
+        {suggested && <span className="ml-1 inline-flex items-center gap-1 text-caption text-fg-2"><Icon icon={SuggestedIcon} className="size-3.5 text-chart-1" />{k("kit.suggested")}</span>}
       </span>
       {control}
       {error && <p id={errorId} className="flex animate-enter items-start gap-1.5 text-body-sm text-down-ink"><Icon icon={FailedIcon} className="mt-0.5 size-3.5 shrink-0" />{error}</p>}
@@ -46,5 +50,6 @@ export function Field({ id, label, note, error, required, optional, help, sugges
 
 /** Said once at the top of a form that marks required fields: what the asterisk means. */
 export function RequiredNote({ className }: { className?: string }) {
-  return <p className={cn("text-caption text-fg-3", className)}>Required fields are marked with <span aria-hidden="true" className="text-destructive">*</span><span className="sr-only">an asterisk</span>.</p>;
+  const k = useKitT();
+  return <p className={cn("text-caption text-fg-3", className)}>{k("kit.requiredNote")} <span aria-hidden="true" className="text-destructive">*</span><span className="sr-only">{k("kit.asterisk")}</span>.</p>;
 }

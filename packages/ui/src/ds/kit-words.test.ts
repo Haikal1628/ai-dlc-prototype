@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { KIT_WORDS, type KitKey, type KitWords } from "../lib/kit-words";
 import { TooltipProvider } from "../ui/tooltip";
+import { UsersIcon } from "../ui/icons";
 import { KitWordsProvider } from "./kit-words";
 import { Pagination } from "./pagination";
 import { RelativeTime } from "./relative-time";
@@ -43,7 +44,7 @@ describe("the design system's words (one provider, never prop by prop)", () => {
 
   it("the table's own chrome (row select, actions, sort select) reads in them", () => {
     const table = h(DataTable<{ id: string }>, {
-      label: "users", rows: [{ id: "a" }], rowKey: (r) => r.id, rowLabel: (r) => r.id,
+      label: "users", rows: [{ id: "a" }], empty: { icon: UsersIcon, title: "No users", description: "None yet." }, rowKey: (r) => r.id, rowLabel: (r) => r.id,
       columns: [{ key: "id", header: "Name", cell: (r) => r.id, mobile: "title", sortable: true }],
       sort: { key: "id", dir: "asc" }, onSortChange: () => undefined, rowActions: () => null,
       selection: { allOn: false, has: () => false, toggle: () => undefined, togglePage: () => undefined, pending: false } as never,
