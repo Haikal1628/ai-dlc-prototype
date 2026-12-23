@@ -117,6 +117,12 @@ export interface EngineOptions {
    * at a time (the terminal trials).
    */
   worktrees?: string;
+  /**
+   * Runs each time a run's folder is made ready (clean, on its branch, made again when it was missing), before anything in
+   * the step reads it: the API writes the request's attached files there (F-A7), so an agent never works without them in
+   * a folder made again inside its step. A hook that throws fails the step. Not given: nothing runs.
+   */
+  onPrepared?: (runId: number, dir: string) => Promise<void>;
 }
 /** A run being worked on: its record, the events not saved yet, and the seq it was read at. */
 interface State extends EngineRecord { pending: RunEvent[]; readSeq: number; fresh: boolean }
@@ -148,7 +154,7 @@ function securityMarkdown(f: SecurityFinding[]): string {
 const scriptLive = (sl: Slot | null): boolean => !!sl?.sha && sl.pid == null;
 
 export class Engine {
-  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "deployHome" | "ciSlot" | "onActivity" | "worktrees">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "ciSlot" | "onActivity" | "worktrees">;
+  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "deployHome" | "ciSlot" | "onActivity" | "worktrees" | "onPrepared">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "ciSlot" | "onActivity" | "worktrees" | "onPrepared">;
   private readonly deployHome: string;
   private readonly store: RunStore<CiRun, QaOut>;
   constructor(o: EngineOptions) {
@@ -188,6 +194,7 @@ export class Engine {
     await git(wd, "reset", "-q", "--hard");
     await git(wd, "clean", "-q", "-fd");
     await git(wd, "checkout", "-q", branch(id));
+    await this.o.onPrepared?.(id, wd);
   }
   /**
    * After a merge moved main: a working copy that has main checked out (the project's own, where a person may look) is
