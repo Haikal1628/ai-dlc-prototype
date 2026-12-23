@@ -13,6 +13,7 @@ export function kindOfName(name: string): AttachmentKind | null {
   return m ? (ENDINGS[m[1]!.toLowerCase()] ?? null) : null;
 }
 
+const DEVICE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 /** Characters a shell, a prompt or a terminal could read as more than a name. */
 const UNSAFE = /[\p{Cc}\p{Cf}`$(){}[\]<>|;&*?"'\\/:]/gu;
 
@@ -26,7 +27,10 @@ export function cleanName(raw: string): string {
   const ext = dot > -1 && /^\.[a-z0-9]{1,10}$/i.test(base.slice(dot)) ? base.slice(dot) : "";
   const stem = (ext ? base.slice(0, dot) : base).replace(UNSAFE, "").replace(/\s+/g, " ").replace(/^[\s.]+/, "").trim();
   if (!stem) return "";
-  return `${stem.slice(0, ATTACHMENT_LIMITS.nameMax - ext.length).trimEnd()}${ext}`;
+  const name = `${stem.slice(0, ATTACHMENT_LIMITS.nameMax - ext.length).trimEnd()}${ext}`;
+  // Windows reads CON, NUL, COM1 … before the first dot as a device, whatever follows: an underscore after it.
+  const first = name.split(".")[0]!;
+  return DEVICE.test(first) ? `${first}_${name.slice(first.length)}` : name;
 }
 
 export type AttachmentRefusal = "type" | "name" | "empty" | "tooBig";

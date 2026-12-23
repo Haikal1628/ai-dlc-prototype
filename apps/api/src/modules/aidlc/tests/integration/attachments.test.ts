@@ -3,7 +3,7 @@
 // own space for 24 hours, 20 at most; attached when the request is sent; downloaded by the run's members only.
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { deflateRawSync } from "node:zlib";
 import { createApp } from "../../../../app";
@@ -30,6 +30,7 @@ function upload(token: string | null, bytes: Uint8Array, name: string | null = "
   return app.handle(new Request(`http://localhost${o.path ?? url()}`, { method: o.method ?? "POST", headers, body, ...(o.stream ? { duplex: "half" } : {}) } as RequestInit));
 }
 const staged = async () => withSpace(at(), (tx) => tx.select().from(aidlcAttachments).where(eq(aidlcAttachments.spaceId, f.spaceId)));
+const fileOf = (id: string) => path.join(attachmentsRoot(), f.spaceId, id);
 const files = () => (existsSync(path.join(attachmentsRoot(), f.spaceId)) ? readdirSync(path.join(attachmentsRoot(), f.spaceId)) : []);
 /** A minimal Word file with one paragraph. */
 function docx(text: string): Uint8Array {
@@ -139,10 +140,16 @@ describe("removing, attaching, downloading and the purge", () => {
     const [run] = await withSpace(at(), (tx) => tx.select().from(aidlcRuns).where(eq(aidlcRuns.spaceId, f.spaceId)));
     const [row] = await withSpace(at(), (tx) => tx.select().from(aidlcAttachments).where(and(eq(aidlcAttachments.id, id))));
     expect(row!.runId).toBe(run!.id);
-    expect((await runAttachments(db, f.spaceId, run!.id)).map((x) => x.name)).toEqual(["Spec v2.pdf"]);
+    expect((await runAttachments(db, f.spaceId, run!.id)).files.map((x) => x.name)).toEqual(["Spec v2.pdf"]);
     // Once attached, it is no longer the uploader's to remove.
     expect((await call("DELETE", `${url()}/${id}`, { token: f.token.rina })).status).toBe(404);
     // A member who can see the run downloads it; someone who can't, can't.
+    // The run's files, for its Files tab: name, kind and size; nobody outside the space sees them.
+    const list = await call("GET", `${f.base}/runs/${run!.id}/attachments`, { token: f.token.owen });
+    expect(list.status).toBe(200);
+    expect(await list.json()).toEqual({ items: [{ id, name: "Spec v2.pdf", kind: "pdf", size: PDF.length }] });
+    expect((await call("GET", `${f.base}/runs/${run!.id}/attachments`, { token: f.token.mira })).status).toBe(403);
+    expect((await call("GET", `${f.base}/runs/${Bun.randomUUIDv7()}/attachments`, { token: f.token.owen })).status).toBe(404);
     const dl = await call("GET", `${f.base}/runs/${run!.id}/attachments/${id}`, { token: f.token.owen });
     expect(dl.status).toBe(200);
     expect(dl.headers.get("content-disposition")).toContain("Spec v2.pdf");
@@ -158,3 +165,24 @@ describe("removing, attaching, downloading and the purge", () => {
     expect((await staged()).map((x) => x.id)).not.toContain(id);
   });
 });
+
+describe("files on disk without a row (design review 6, 23 Dec 2026)", () => {
+  it("the purge removes files older than 24 hours that no row names, in any space's folder, a gone space's too; newer ones and attached ones stay", async () => {
+    const { id } = (await (await upload(f.token.rina, PDF)).json()) as { id: string };
+    const old = (Date.now() - 25 * 3_600_000) / 1000;
+    const gone = path.join(attachmentsRoot(), Bun.randomUUIDv7());
+    mkdirSync(gone, { recursive: true });
+    const orphans = [path.join(attachmentsRoot(), f.spaceId, Bun.randomUUIDv7()), path.join(gone, Bun.randomUUIDv7()), path.join(gone, `${Bun.randomUUIDv7()}.md`)];
+    for (const o of orphans) { writeFileSync(o, "personal data"); utimesSync(o, old, old); }
+    const fresh = path.join(attachmentsRoot(), f.spaceId, Bun.randomUUIDv7());
+    writeFileSync(fresh, "just uploaded");
+    utimesSync(fileOf(id), old, old); // a staged file with its row: its row decides, not its file's age
+    await purgeAttachments(db, Date.now());
+    for (const o of orphans) expect([o, existsSync(o)]).toEqual([o, false]);
+    expect(existsSync(gone)).toBe(false);
+    expect(existsSync(fresh)).toBe(true);
+    expect(existsSync(fileOf(id))).toBe(true);
+    rmSync(fresh);
+  });
+});
+

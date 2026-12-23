@@ -2,7 +2,7 @@
 // Word file's text is read into Markdown with bounds (entries, unpacked size), no DTD or entity followed, no dependency.
 import { describe, expect, it } from "bun:test";
 import { deflateRawSync } from "node:zlib";
-import { docxText, sniff } from "../../attachment-files";
+import { DOCX_CUT, DOCX_TEXT_MAX, docxText, sniff } from "../../attachment-files";
 
 /** A zip as a .docx is one: local headers, the central directory, its end record. */
 function zip(files: Record<string, string | Uint8Array>, o: { stored?: boolean; flags?: number } = {}): Uint8Array {
@@ -70,3 +70,23 @@ describe("docxText: a Word file's words as Markdown, bounded", () => {
     expect(docxText(new TextEncoder().encode("not a zip"))).toBeNull();
   });
 });
+
+describe("docxText reads the XML in one linear pass (design review 1, 23 Dec 2026)", () => {
+  it("several MB of \"<\" without \">\", and of \"<w:br \", finish quickly", () => {
+    for (const fill of ["<", "<w:br ", "<w:tab", "</w:p"]) {
+      const xml = fill.repeat(Math.ceil((4 * 1024 * 1024) / fill.length));
+      const t0 = performance.now();
+      docxText(zip({ "word/document.xml": xml }));
+      expect([fill, performance.now() - t0 < 1_500]).toEqual([fill, true]);
+    }
+  });
+  it("the text agents read is capped at DOCX_TEXT_MAX characters, saying so at the end", () => {
+    const text = docxText(zip({ "word/document.xml": doc(para("word ".repeat(100_000))) }))!;
+    expect(text.length).toBeLessThanOrEqual(DOCX_TEXT_MAX + 200);
+    expect(text.trimEnd().endsWith(DOCX_CUT)).toBe(true);
+  });
+  it("the same words as before: tags gone, tab, break and paragraph kept, entities read", () => {
+    expect(docxText(zip({ "word/document.xml": doc(`<w:p><w:r><w:t xml:space="preserve">a &lt;b&gt;</w:t><w:tab/><w:t>c</w:t><w:br w:type="page"/><w:t>d</w:t></w:r></w:p>`) }))).toBe("a <b>\tc\nd\n");
+  });
+});
+

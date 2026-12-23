@@ -33,7 +33,7 @@ import { activitySink } from "./activity";
 import { partsHandlers } from "./parts";
 import { setupHandlers, setupSweep } from "./new-project";
 import { enqueuePushIfDue, guardSyncedSettings, noteTaken, pushHandlers, pushSweep, takeSource, targetOf } from "./source-push";
-import { copyRunAttachments, runAttachments } from "./attachments";
+import { copyRunAttachments, missingFilesText, runAttachments } from "./attachments";
 
 /**
  * The aidlc.advance worker (DEC-066 option (a), WB 5): the only file in src/ that imports @starterkit/engine. One job runs
@@ -406,7 +406,15 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   // The request's attached files (F-A7), written again into the run's own working folder each time the engine makes it
   // ready in a step (made again too), before anything reads it, so an agent's change there never stands. A copy that
   // fails fails the step.
-  const attached = await runAttachments(on, spaceId, runId);
+  const { files: attached, missing } = await runAttachments(on, spaceId, runId);
+  if (missing.length) {
+    const rec = await store.load(run.number);
+    const parked = rec && !isEnded(rec.run) && systemStop(rec.run, "stepFailed", missingFilesText(missing), now());
+    if (rec && parked && parked !== rec.run) { const o = recordWith(rec, parked); await store.save(o.record, o.events, rec.seq); }
+    // Like any step that failed for good: its turn freed, the next run woken, the app's Admins told once.
+    await letGo(on, spaceId, runId, `missing-attachment:${runId}:${rec?.seq ?? 0}`, undefined, deps.notifyFailed);
+    return { stepped: true, more: false };
+  }
   const copyAttached = async (n: number, wd: string) => {
     if (n === run.number && attached.length) await copyRunAttachments(wd, n, attached, (f) => withMergeLock(repo.path, f));
   };

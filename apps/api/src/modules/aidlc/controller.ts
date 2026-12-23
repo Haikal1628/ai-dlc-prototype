@@ -2,7 +2,7 @@ import { Elysia } from "elysia";
 import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcActivityListQuery, NewAidlcProjectBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { AdminDecisionQuery, AdminDecisionsQuery, AdminAgentBody, AdminCreatorBody, AdminKillHistoryQuery, AdminNetworkQuery, AdminNetworkRunQuery, AdminPeopleQuery, AdminPolicyBody, AdminResultsQuery, AdminSpendingQuery, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
 import { csvResponse } from "../../kernel/csv-response";
-import { downloadAttachment, removeAttachment, uploadAttachment } from "./attachments";
+import { downloadAttachment, listRunAttachments, removeAttachment, uploadAttachment } from "./attachments";
 import { homeWithCreate, newProject, removeProject, retrySetup } from "./new-project";
 import { pushAgain } from "./source-push";
 import { body, idParam } from "../../kernel/parse";
@@ -161,6 +161,7 @@ export const aidlcController = () =>
       { guard: { space: "aidlc.view" } },
     )
     .delete("/v1/spaces/:spaceId/aidlc/attachments/:id", (c) => removeAttachment(c.ctx, idParam(c.params.id, "attached file")), { guard: { space: "aidlc.view" } })
+    .get("/v1/spaces/:spaceId/aidlc/runs/:id/attachments", (c) => listRunAttachments(c.ctx, idParam(c.params.id, "run")), { guard: { space: "aidlc.view" } })
     .get(
       "/v1/spaces/:spaceId/aidlc/runs/:id/attachments/:fileId",
       (c) => downloadAttachment(c.ctx, idParam(c.params.id, "run"), idParam(c.params.fileId, "attached file")),

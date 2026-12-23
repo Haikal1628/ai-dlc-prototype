@@ -3,7 +3,7 @@ import { ATTACHMENT_LIMITS, type AttachmentKind, cleanName, kindOfName } from "@
 import type { AidlcAttachmentDto } from "@starterkit/shared/contracts/aidlc";
 import { runDir } from "@starterkit/shared/aidlc/events";
 import { and, count, eq, inArray, isNull, lt } from "drizzle-orm";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { db, type InTx, type Tx } from "../../kernel/db";
@@ -13,7 +13,7 @@ import { recordActivity } from "../audit";
 import type { Ctx } from "../auth";
 import { spaces as spaceTable, withSpace } from "../spaces";
 import { docxText, sniff } from "./attachment-files";
-import { aidlcAttachments as a } from "./schema";
+import { aidlcAttachments as a, aidlcRuns } from "./schema";
 import { inSpace, mayRequest, member, reposRoot } from "./service";
 
 /** Where a run's attachments sit in its working folder, ignored by git (`EXCLUDE_LINE`). */
@@ -32,19 +32,41 @@ function commonDir(wd: string): string {
 }
 
 /** `name` once per run: a second file with the same cleaned name gets " (2)" before its ending. */
+/** A name no other file in the folder has, compared in lower case (Windows and macOS don't tell "A.pdf" from "a.pdf"). */
 function unique(names: Set<string>, name: string): string {
   const dot = name.lastIndexOf(".");
   const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
   let out = name;
-  for (let i = 2; names.has(out); i++) out = `${stem} (${i})${ext}`;
-  names.add(out);
+  for (let i = 2; names.has(out.toLowerCase()); i++) out = `${stem} (${i})${ext}`;
+  names.add(out.toLowerCase());
   return out;
 }
-const same = (a: string, b: string) => existsSync(b) && statSync(a).size === statSync(b).size && readFileSync(a).equals(readFileSync(b));
+/**
+ * The attachments folder made from nothing (design review, 23 Dec 2026): each part of its path inside the run folder must
+ * be a real folder or missing, never a link (CI runs code the Software Engineer wrote, which could put one there); the
+ * folder itself, or a link in its place, is removed without following links.
+ */
+function freshFolder(wd: string, rel: string): string {
+  let at = wd;
+  const parts = rel.split("/").filter(Boolean);
+  for (const [i, part] of parts.entries()) {
+    at = path.join(at, part);
+    let s: ReturnType<typeof lstatSync> | null = null;
+    try { s = lstatSync(at); } catch { s = null; }
+    if (i === parts.length - 1) {
+      if (s?.isSymbolicLink()) unlinkSync(at);
+      else if (s) rmSync(at, { recursive: true, force: true });
+    } else if (s && (s.isSymbolicLink() || !s.isDirectory())) {
+      throw new Error(`The run's folder ${parts.slice(0, i + 1).join("/")} is not a folder of its own: its attached files were not copied.`);
+    }
+  }
+  mkdirSync(at, { recursive: true });
+  return at;
+}
 
 /**
  * Before every step (design condition 3): the run's files into `attachmentsDir`, a Word file's text beside it, and
- * INDEX.md, all written again so an agent's change to that folder never stands; the exclude line under `lock` (the
+ * INDEX.md, the folder made again from nothing each time so nothing an agent or CI code changed or added there stands; the exclude line under `lock` (the
  * engine's merge lock, shared by every run of the repository), so parallel runs never fight over the file.
  */
 export async function copyRunAttachments(wd: string, n: number, files: readonly RunAttachment[], lock: <T>(f: () => Promise<T>) => Promise<T>): Promise<void> {
@@ -60,19 +82,18 @@ export async function copyRunAttachments(wd: string, n: number, files: readonly 
       writeFileSync(exclude, `${now}${now && !now.endsWith("\n") ? "\n" : ""}${EXCLUDE_LINE}\n`);
     });
   }
-  const rel = attachmentsDir(n), at = path.join(wd, rel);
-  mkdirSync(at, { recursive: true });
-  const names = new Set<string>([INDEX_FILE]);
+  const rel = attachmentsDir(n), at = freshFolder(wd, rel);
+  const names = new Set<string>([INDEX_FILE.toLowerCase()]);
   const lines: string[] = [];
   for (const f of files) {
     const name = unique(names, f.name);
     const to = path.join(at, name);
-    if (!same(f.file, to)) copyFileSync(f.file, to);
+    copyFileSync(f.file, to);
     let line = `- ${name} (${f.kind}, ${statSync(to).size} bytes): ${rel}${name}`;
     if (f.text) {
       const textName = unique(names, `${name}.md`);
       const textTo = path.join(at, textName);
-      if (!same(f.text, textTo)) copyFileSync(f.text, textTo);
+      copyFileSync(f.text, textTo);
       line += `, its text: ${rel}${textName}`;
     }
     lines.push(line);
@@ -168,11 +189,29 @@ export async function attachToRun(tx: InTx, spaceId: string, userId: string, run
   return want.length;
 }
 
-/** A run's files as the worker copies them before every step. */
-export async function runAttachments(on: Tx, spaceId: string, runId: string): Promise<RunAttachment[]> {
+/**
+ * A run's files as the worker copies them, and the names of any whose bytes are gone from the server (`missing`): the
+ * worker then stops the run with that reason rather than let an agent work without what the requester attached.
+ */
+export async function runAttachments(on: Tx, spaceId: string, runId: string): Promise<{ files: RunAttachment[]; missing: string[] }> {
   const rows = await withSpace({ spaceIds: [spaceId], userId: null }, (tx) => tx.select().from(a).where(and(eq(a.spaceId, spaceId), eq(a.runId, runId))).orderBy(a.id), on);
-  return rows.map((x) => ({ file: fileOf(spaceId, x.id), name: x.name, kind: x.kind as AttachmentKind, size: x.size, ...(x.kind === "docx" ? { text: `${fileOf(spaceId, x.id)}.md` } : {}) }))
-    .filter((x) => existsSync(x.file));
+  const all = rows.map((x) => ({ file: fileOf(spaceId, x.id), name: x.name, kind: x.kind as AttachmentKind, size: x.size, ...(x.kind === "docx" ? { text: `${fileOf(spaceId, x.id)}.md` } : {}) }));
+  const there = (x: RunAttachment) => existsSync(x.file) && (!x.text || existsSync(x.text));
+  return { files: all.filter(there), missing: all.filter((x) => !there(x)).map((x) => x.name) };
+}
+/** The reason a run stops when an attached file is gone from the server. */
+export const missingFilesText = (names: readonly string[]) =>
+  `An attached file is missing on the server: ${names.join(", ")}. The agents never work without what the requester attached. Close this run and send the request again with the file.`;
+
+/** A run's files for its Files tab (at most 5), for a member of its space; an unknown run is 404. */
+export async function listRunAttachments(ctx: Ctx, runId: string): Promise<{ items: AidlcAttachmentDto[] }> {
+  return inSpace(ctx, async (tx) => {
+    await member(tx, ctx);
+    const [run] = await tx.select({ id: aidlcRuns.id }).from(aidlcRuns).where(and(eq(aidlcRuns.id, runId), eq(aidlcRuns.spaceId, ctx.space!.id)));
+    if (!run) throw notFound("run");
+    const rows = await tx.select().from(a).where(and(eq(a.spaceId, ctx.space!.id), eq(a.runId, runId))).orderBy(a.id).limit(ATTACHMENT_LIMITS.perRequest);
+    return { items: rows.map(dto) };
+  });
 }
 
 const TYPE: Record<AttachmentKind, string> = { pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", md: "text/markdown; charset=utf-8", png: "image/png", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
@@ -202,5 +241,31 @@ export async function purgeAttachments(on: Tx = db, now = Date.now()): Promise<n
   const gone = await withSpace({ spaceIds: ids, userId: null }, (tx) =>
     tx.delete(a).where(and(inArray(a.spaceId, ids), isNull(a.runId), lt(a.createdAt, new Date(now - STAGED_MS)))).returning({ id: a.id, spaceId: a.spaceId }), on);
   for (const g of gone) remove(g.spaceId, g.id);
+  await purgeOrphans(on, ids, now);
   return gone.length;
+}
+
+const FILE_NAME = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\.md)?$/;
+/**
+ * Files on disk that no row names any more (a run, project or space deleted: only rows cascade), older than 24 hours so an
+ * upload still being written is never taken; a folder of a space that is gone goes with them. They may hold personal data.
+ */
+async function purgeOrphans(on: Tx, spaceIds: readonly string[], now: number): Promise<void> {
+  const root = attachmentsRoot();
+  if (!existsSync(root)) return;
+  const known = new Set<string>();
+  if (spaceIds.length) {
+    const rows = await withSpace({ spaceIds: [...spaceIds], userId: null }, (tx) => tx.select({ id: a.id }).from(a), on);
+    for (const x of rows) known.add(x.id);
+  }
+  for (const space of readdirSync(root)) {
+    const dir = path.join(root, space);
+    if (!lstatSync(dir).isDirectory()) continue;
+    for (const name of readdirSync(dir)) {
+      const m = FILE_NAME.exec(name), file = path.join(dir, name);
+      if (m && known.has(m[1]!)) continue;
+      if (statSync(file).mtimeMs < now - STAGED_MS) rmSync(file, { force: true, recursive: true });
+    }
+    if (!spaceIds.includes(space) && readdirSync(dir).length === 0) rmSync(dir, { recursive: true, force: true });
+  }
 }

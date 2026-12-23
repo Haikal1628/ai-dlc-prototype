@@ -40,3 +40,10 @@ describe("attachment rules (F-A7, PRD 0.25 and 0.94)", () => {
     expect(refusal({ name: "a.pdf", size: 10 * 1024 * 1024 })).toBeNull();
   });
 });
+
+describe("Windows device names (design review 4, 23 Dec 2026)", () => {
+  it("CON, PRN, AUX, NUL, COM1-9 and LPT1-9 get an underscore, in any letter case, so no file is ever named like a device", () => {
+    expect(["NUL.md", "con.pdf", "Aux.PNG", "com1.pdf", "LPT9.docx", "prn .md", "NUL.tar.md"].map(cleanName)).toEqual(["NUL_.md", "con_.pdf", "Aux_.PNG", "com1_.pdf", "LPT9_.docx", "prn_.md", "NUL_.tar.md"]);
+    expect(["CONSOLE.pdf", "COM10.pdf", "nullish.md"].map(cleanName)).toEqual(["CONSOLE.pdf", "COM10.pdf", "nullish.md"]);
+  });
+});

@@ -52,7 +52,7 @@ async function runWithFile() {
   await withSpace(at(out.spaceId), (tx) => tx.insert(aidlcAttachments).values({
     id, spaceId: out.spaceId, uploadedBy: f.ids.ana, runId: run!.id, name: "Spec v2.pdf", kind: "pdf", size: PDF.length, sha256: "0".repeat(64), attachedAt: new Date(),
   }));
-  return { spaceId: out.spaceId, runId: run!.id, store };
+  return { spaceId: out.spaceId, runId: run!.id, store, file: path.join(attachmentsRoot(), out.spaceId, id) };
 }
 
 /** Stub agents that note, at each call, whether the block names the file by the run folder's full path. */
@@ -115,6 +115,18 @@ describe("a run with an attached file, through the worker", () => {
     expect(removed).toBe(true);
     expect(seen[0]).toBe("planner #1: path");
     expect(seen.filter((x) => x.endsWith("none"))).toEqual([]);
+  }, 240_000);
+
+  it("an attached file missing on the server stops the run with a reason that names it: no agent works without it", async () => {
+    const r = await runWithFile();
+    rmSync(r.file);
+    const seen: string[] = [];
+    const deps = { live: true, liveAgents: async () => watching(seen), agents: () => watching(seen) };
+    for (let i = 0; i < 6; i++) if (!(await advanceRun(db, { spaceId: r.spaceId, runId: r.runId }, deps)).more) break;
+    const run = (await r.store.load(1))!.run;
+    expect(seen).toEqual([]);
+    expect(run).toMatchObject({ stage: "parked", parkCause: "stepFailed" });
+    expect(run.log.at(-1)!.text).toContain("Spec v2.pdf");
   }, 240_000);
 });
 
