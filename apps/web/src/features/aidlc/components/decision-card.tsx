@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useId, useState, type ReactNode } from "react";
+import { useCallback, useId, useState, type ReactNode } from "react";
 import { dialogWords } from "../dialog-words";
 import type { PlanField } from "@starterkit/shared/aidlc/plan-summary";
 import type { ImpactCode } from "@starterkit/shared/aidlc/run";
@@ -143,11 +143,6 @@ export type DecisionCardProps = {
 };
 
 
-/** One labelled row of what is judged: the label left, its content right. */
-/**
- * Try it: the change's own test server, opened in a new tab at its origin. One that failed its health check is not kept
- * running for the requester, so it says so and offers no address (the requester decides from the checks).
- */
 /**
  * The Decision card (PRD §12.4 "Susunan kartu yang disederhanakan", decision 24): a plain eyebrow with the viewer's job,
  * one question as the title, the request under it; then what is judged in a tray (G1 the plan, G2 what changed with the
@@ -171,6 +166,7 @@ export function DecisionCard(p: DecisionCardProps) {
   const [closing, setClosing] = useState(false);
   const evidence = variant === "g2" && !!(change || checks || cost || preview);
   const [shown, setShown] = useState(false);
+  const markShown = useCallback(() => setShown(true), []);
   // Nobody approves what they could not see: Approve waits for the evidence, also when its part failed to load.
   const unseen = evidence && !shown ? t("ui.run.g2.evidenceFirst") : null;
   const busy = pending != null;
@@ -239,7 +235,7 @@ export function DecisionCard(p: DecisionCardProps) {
 
       {/* G2's evidence loads on demand (bundle budget, design 23 Dec 2026); Approve waits until it shows. */}
       {evidence && <ChunkBoundary><G2Facts preview={preview} whatToTry={whatToTry} change={change} checks={checks} passed={passed} said={said} details={details}
-        notChecked={notChecked} notes={notes} cost={cost} onShown={() => setShown(true)} /></ChunkBoundary>}
+        notChecked={notChecked} notes={notes} cost={cost} onShown={markShown} /></ChunkBoundary>}
 
       {variant === "g3" && ready && <ChunkBoundary><ReadyBlock ready={ready} /></ChunkBoundary>}
       {variant === "g3" && release && <ChunkBoundary><ReleaseFacts release={release} /></ChunkBoundary>}

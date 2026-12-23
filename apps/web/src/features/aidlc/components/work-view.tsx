@@ -83,7 +83,7 @@ export function WorkBody({ actor, events, steps, limits, live, now, summary, onS
     <div data-slot="work-body" className={cn("stagger-children grid min-h-0 gap-4", summary ? "content-start" : "grid-rows-[auto_minmax(0,1fr)]")}>
       {/* One 52 px bar (v4, PRD 1.17): who and what, the mini rail, the run's facts and Summary only; the sheet's close
           button sits in the corner, so the bar stops short of it. The editor and terminal get the height it frees. */}
-      <header data-slot="work-bar" className="mr-10 flex h-13 min-w-0 items-center gap-3">
+      <header data-slot="work-bar" className="relative z-10 mr-10 flex h-13 min-w-0 items-center gap-3">
         <RoleAvatar actor={actor} name={name} size={32} glyph={isAgentActor(actor) ? <RoleGlyph agent={actor} size={16} move={live && gate == null ? "loop" : null} />
           : actor === "CI" ? <span data-slot="ci-glyph" className="inline-flex"><Icon icon={CommandsIcon} size={16} className="size-4" /></span> : undefined} />
         {/* The sheet's first focus (design): who is working and on what, announced before any control. */}
@@ -95,7 +95,7 @@ export function WorkBody({ actor, events, steps, limits, live, now, summary, onS
               : status && now > 0 && <span>{t("work.last", { ago: agoText(t, Math.max(0, now - status.lastAt)) })}</span>}
           </p>
           {/* A long title stays on one line, cut with an ellipsis; its full text on hover (Alvien, 21 Dec 2026). */}
-          <p title={headline} className="truncate text-body font-medium text-fg">{headline}</p>
+          <p title={headline} className="truncate text-title-2 font-semibold text-fg">{headline}</p>
         </div>
         {rail.length > 0 && <RoleRail rail={rail} still={gate != null} />}
         {(status || (!docView && actor !== "CI")) && (
@@ -131,9 +131,9 @@ export function WorkBody({ actor, events, steps, limits, live, now, summary, onS
               : <ul className="grid gap-1">{files.map((f) => <FileRow key={f.file} f={f} on={f.file === open?.file} onPick={() => setPick(f.file)} />)}</ul>}
           </section>
         </aside>
-        {/* One dark panel in both themes, like VS Code (PRD 0.68): the editor gets the main space, the terminal under a
-            hairline takes what it needs up to about a third. */}
-        <div data-slot="work-split" className="grid min-h-0 grid-rows-[minmax(0,1fr)_fit-content(35%)] overflow-hidden rounded-xl bg-code-panel text-code-ink ring-1 ring-code-sep">
+        {/* One dark panel in both themes, like VS Code (PRD 0.68): the editor above, the terminal under a hairline with the
+            larger share, 0.9 to 1.1 (PRD 1.17, see-the-work-v4). */}
+        <div data-slot="work-split" className="grid min-h-0 grid-rows-[minmax(0,9fr)_minmax(0,11fr)] overflow-hidden rounded-xl bg-code-panel text-code-ink ring-1 ring-code-sep">
           <Editor file={open} tabs={tabs} onPick={setPick} />
           <Terminal commands={commands} activity={activity} onRetry={onActivityRetry} />
         </div>

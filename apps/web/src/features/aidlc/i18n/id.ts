@@ -3290,7 +3290,9 @@ export const id: Record<keyof typeof en, string> = {
   "admin.roles.rule.owner.title": "Setiap project butuh Product Owner.",
   "admin.roles.rule.owner.text": "Yang terakhir tidak bisa dihapus atau dijadikan Anggota.",
   // ui.run.*: the request page and See the work, matched to the approved mockups (U1-U18, 23 Dec 2026).
-  "ui.run.g2.evidenceFirst": "Setujui setelah bukti di atas tampil: tidak ada yang menyetujui hal yang belum bisa dilihatnya.",
+  "ui.run.g2.evidenceFirst": "Setujui setelah bukti di atas tampil. Jika tidak muncul, muat ulang halaman.",
+  "ui.run.waitingYou": "Menunggu Anda",
+  "ui.run.alsoDecide": "{names} juga bisa memutuskan.",
   // The shared /aidlc layout and its states (U5, U14; PRD l.759): list, project, Help and admin screens.
   "ui.list.dec.lead": "Semua yang menunggu Anda, yang paling mendesak dulu. Tidak ada yang bergerak sampai seseorang memutuskan.",
   "ui.list.unreachable": "Tidak bisa menghubungi server",

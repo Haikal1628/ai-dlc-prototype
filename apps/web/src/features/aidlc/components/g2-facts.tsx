@@ -15,26 +15,26 @@ function TryIt({ preview }: { preview: { url: string; healthy: boolean; account?
   const t = useT();
   const origin = new URL(preview.url).origin + "/";
   return (
-  <div data-slot="g2-try">
-    <Row label={t("g2.try")}>
-      <span className="grid gap-1">
-        <span className="inline-flex items-start gap-2">
-          <Icon icon={preview.healthy ? CheckIcon : WarningIcon} size={16} className={cn("mt-0.5 shrink-0", preview.healthy ? "text-healthy-ink" : "text-degraded-ink")} />
-          <span>{t(preview.healthy ? "g2.tryHealthy" : "g2.tryUnhealthy")}{preview.healthy && preview.account && <span data-slot="g2-account" className="block text-body-sm text-fg-3">{t("g2.signInAs", { account: preview.account })}</span>}</span>
-        </span>
-        {preview.healthy && (
-          <span className="flex flex-wrap items-center gap-3">
-            <span className="font-mono text-body-sm text-fg">{origin.replace(/\/$/, "")}</span>
-            <a href={origin} target="_blank" rel="noopener noreferrer" title={t("g2.tryOpens", { url: origin })}
-              className="inline-flex w-fit items-center gap-1.5 rounded-xs font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">
-              {t("g2.tryOpen")}<Icon icon={ExternalLinkIcon} size={14} />
-            </a>
+    <div data-slot="g2-try">
+      <Row label={t("g2.try")}>
+        <span className="grid gap-1">
+          <span className="inline-flex items-start gap-2">
+            <Icon icon={preview.healthy ? CheckIcon : WarningIcon} size={16} className={cn("mt-0.5 shrink-0", preview.healthy ? "text-healthy-ink" : "text-degraded-ink")} />
+            <span>{t(preview.healthy ? "g2.tryHealthy" : "g2.tryUnhealthy")}{preview.healthy && preview.account && <span data-slot="g2-account" className="block text-body-sm text-fg-3">{t("g2.signInAs", { account: preview.account })}</span>}</span>
           </span>
-        )}
-      </span>
-    </Row>
-  </div>
-);
+          {preview.healthy && (
+            <span className="flex flex-wrap items-center gap-3">
+              <span className="font-mono text-body-sm text-fg">{origin.replace(/\/$/, "")}</span>
+              <a href={origin} target="_blank" rel="noopener noreferrer" title={t("g2.tryOpens", { url: origin })}
+                className="inline-flex w-fit items-center gap-1.5 rounded-xs font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid">
+                {t("g2.tryOpen")}<Icon icon={ExternalLinkIcon} size={14} />
+              </a>
+            </span>
+          )}
+        </span>
+      </Row>
+    </div>
+  );
 }
 
 /**
@@ -43,13 +43,13 @@ function TryIt({ preview }: { preview: { url: string; healthy: boolean; account?
  * what was not checked, the Security notes and the cost. `onShown` tells the card it is on screen: Approve waits for it.
  */
 export function G2Facts({ preview, whatToTry, change, checks, passed, said, details, notChecked, notes, cost, onShown }: {
-preview?: { url: string; healthy: boolean; account?: string }; whatToTry?: string | null; change?: { before?: string; after?: string; text?: ReactNode };
-checks?: readonly DecisionCheck[]; passed: number; said?: readonly G2Said[]; details?: ReactNode; notChecked?: readonly string[] | null;
-notes?: readonly string[]; cost?: { usd: number }; onShown: () => void;
+  preview?: { url: string; healthy: boolean; account?: string }; whatToTry?: string | null; change?: { before?: string; after?: string; text?: ReactNode };
+  checks?: readonly DecisionCheck[]; passed: number; said?: readonly G2Said[]; details?: ReactNode; notChecked?: readonly string[] | null;
+  notes?: readonly string[]; cost?: { usd: number }; onShown: () => void;
 }) {
-const t = useT();
-useEffect(onShown, [onShown]);
-return (
+  const t = useT();
+  useEffect(() => { onShown(); }, [onShown]);
+  return (
     <dl data-slot="g2-facts" className="m-0 grid gap-3 rounded-lg bg-tray p-4">
       {/* Try it first (PRD 1.10, mockup paralel.html frame 5): the change itself is the thing judged. */}
       {preview && <TryIt preview={preview} />}

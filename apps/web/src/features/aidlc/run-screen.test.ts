@@ -21,7 +21,7 @@ const urls: string[] = [];
 let query = "";
 vi.mock("next/navigation", () => ({ usePathname: () => `/aidlc/requests/${R}`, useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams(query) }));
 vi.mock("@/lib/client/auth-context", () => ({ useAuth: () => ({ user: { id: "rina" } }) }));
-vi.mock("@/components/shell/page-header", () => ({ PageHeader: ({ title }: { title: string }) => h("h1", null, title) }));
+vi.mock("@/components/shell/page-header", () => ({ PageHeader: ({ title, description }: { title: string; description?: unknown }) => h("header", { "data-slot": "test-head" }, h("h1", null, title), description as never) }));
 vi.mock("./use-back", () => ({ useBack: () => undefined }));
 vi.mock("./live-runs", () => ({ connectAidlcRuns: () => () => {} }));
 vi.mock("@/lib/client/api", async (real) => ({ ...await real<object>(), api: (url: string) => { urls.push(url); return new Promise(() => {}); } }));
@@ -37,7 +37,7 @@ const client = () => {
   qc.setQueryData(aidlcRunPlace(R).key, { spaceId: S });
   qc.setQueryData(aidlcProject(S).key, { id: P, name: "Reports" });
   qc.setQueryData(aidlcRun(S, R).key, { id: R, number: 7, title: run.title, source: "live", stage: run.stage, requester: "rina", requesterName: "Rina", recorded: null, rules: { ci: 2, rework: 2, replan: 1 },
-    run, viewer: { roles: ["Owner"], blocked: open, moveFull: false }, waitingFor: { you: true, names: ["Rina"] }, people: {} });
+    run, viewer: { roles: ["Owner"], blocked: open, moveFull: false }, waitingFor: waiting, people: {} });
   const items = toEvents(run).map((e) => ({ seq: e.seq, at: new Date(e.at).toISOString(), event: e }));
   qc.setQueryData(aidlcEvents(S, R, 1).key, { items, total: items.length, page: 1, pageSize: 100 });
   qc.setQueryData(aidlcWaitingForMe().key, { items: [], total: 0, page: 1, pageSize: 15 });
@@ -56,6 +56,22 @@ async function open(q: string) {
   return { server, wrong };
 }
 const settle = (ok: () => void) => vi.waitFor(async () => { await act(async () => { await new Promise((r) => setTimeout(r, 20)); }); ok(); }, { timeout: 30_000 });
+
+let waiting: { you: boolean; names: string[] } = { you: true, names: ["Rina"] };
+describe("who the run waits for, in the head (Alvien, 23 Dec 2026)", () => {
+  it("a viewer who can decide reads Waiting for you; the others who also can are named only in its tooltip", async () => {
+    waiting = { you: true, names: ["Taufik Fauzi", "Citra Lestari", "Cahya Santoso"] };
+    const { server } = await open("");
+    const headOf = (html: string) => { const at = html.indexOf('data-slot="test-head"'); return html.slice(at, html.indexOf("</header>", at)); };
+    const head = headOf(server);
+    expect(head).toMatch(/data-slot="waiting-you"[^>]*title="Taufik Fauzi, Citra Lestari, and Cahya Santoso can also decide."[^>]*>[\s\S]*?Waiting for you/);
+    expect(head).not.toContain('data-slot="avatar-disc"');
+    waiting = { you: false, names: ["Taufik Fauzi", "Citra Lestari"] };
+    const other = (await open("")).server;
+    expect(headOf(other)).not.toContain("Waiting for you");
+    waiting = { you: true, names: ["Rina"] };
+  }, 60_000);
+});
 
 describe("the run page's first paint", () => {
   it("the decision card and the Flow tab's steps are in the server's HTML, and hydrating asks for nothing", async () => {
