@@ -34,8 +34,8 @@ describe("agentsFor", () => {
 
 describe("areasFor", () => {
   const repo = ["docs/", "billing/"];
-  it("the project's own list wins (PRD l.849)", () => {
-    expect(areasFor(["web/"], org({ extraAreas: [{ name: "Reports", paths: ["reports/"] }] }), repo)).toEqual(["web/"]);
+  it("the project's own list only adds: no built-in, organisation or repository area is taken away (Alvien, 23 Dec 2026)", () => {
+    expect(areasFor(["web/"], org({ extraAreas: [{ name: "Reports", paths: ["reports/"] }] }), repo)).toEqual([...BUILT_IN_PATHS, "reports/", "docs/", "billing/", "web/"]);
   });
   it("the six built-in areas always count, saved or not, and a repository's list only adds to them", () => {
     expect(areasFor(null, null, repo)).toEqual([...BUILT_IN_PATHS, "docs/", "billing/"]);

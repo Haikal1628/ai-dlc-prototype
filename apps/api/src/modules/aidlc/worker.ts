@@ -19,7 +19,7 @@ import type { db } from "../../kernel/db";
 import { boss, enqueue, type JobHandler, QUEUES } from "../../kernel/jobs";
 import { trySessionLock } from "../../kernel/locks";
 import { withSpace } from "../spaces";
-import { notifyGateOverdue, notifyStepFailed } from "./notifications";
+import { notifyStepFailed } from "./notifications";
 import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { spaces } from "../spaces";
@@ -315,9 +315,9 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     return skip("The run has ended.");
   }
   // A run that could still move never sits silently (design ruling on WB 5, principle 11): it parks for the Product Owner and the Admin.
-  const stop = async (cause: SystemStop, why: string): Promise<Advanced> => {
+  const stop = async (cause: SystemStop, why: string, projectOnly = false): Promise<Advanced> => {
     const rec = await store.load(run.number);
-    const parked = rec && systemStop(rec.run, cause, why, now());
+    const parked = rec && systemStop(rec.run, cause, why, now(), projectOnly);
     if (rec && parked !== rec.run) {
       const out = recordWith(rec, parked!);
       await store.save(out.record, out.events, rec.seq);
@@ -331,9 +331,10 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const underWay = isDeployEffect(applying) && !(applying.kind === "staging" && !applying.ready);
   // A run not started yet is not parked: it waits, and starts once both switches are off (`wakeWaiting`).
   const notStarted = applying?.kind === "start";
-  if (project.killedAt && !underWay) return notStarted ? skip(WAITS_FOR_AI) : stop("killSwitch", project.killReason || "The project's kill switch is on.");
-  // The organisation's kill switch (Q4) stops every project the same way, with the Admin's reason.
+  // The organisation's kill switch (Q4) stops every project the same way, with the Admin's reason. A run stopped by its
+  // project alone may be resumed by its Product Owner; with the organisation's switch on too, only by the Admin.
   const all = underWay ? null : await on.transaction((tx) => orgKilled(tx));
+  if (project.killedAt && !underWay) return notStarted ? skip(WAITS_FOR_AI) : stop("killSwitch", project.killReason || "The project's kill switch is on.", !all);
   if (all) return notStarted ? skip(WAITS_FOR_AI) : stop("killSwitch", all.reason || "AI is stopped in every project.");
   const isLive = project.live || run.source === "live", liveOn = deps.live ?? aidlcLive();
   // Only an agent step needs the live switch (design ruling A after real runs 1 and 2): the effect of a person's decision
@@ -350,10 +351,10 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
 
   const home = engineHome(project.id, run.number);
   // The rules the run was created under (Q12: the organisation's version, else the built-in ones) with the project's own
-  // settings (PRD 12.4), and its careful areas: the project's, else the organisation's with the repository's added.
+  // settings (PRD 12.4), and its careful areas: the organisation's with the repository's and the project's added.
   const ruledBy = (run.record as { run?: { policyVersion?: string } }).run?.policyVersion;
   const org = (await on.transaction((tx) => orgPoliciesOf(tx, [ruledBy])))(ruledBy);
-  const areas = areasFor(project.highRiskPaths, org, project.highRiskPaths ? [] : (await readProject(repo.path)).highRiskPaths);
+  const areas = areasFor(project.highRiskPaths, org, (await readProject(repo.path)).highRiskPaths);
   const engine = new Engine({
     // Each run in its own working folder (PRD 1.08, pesanan B3): runs of different parts step at the same time.
     dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? noAgents)(),
@@ -363,15 +364,6 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     highRiskPaths: areas,
   });
   const out = await engine.step(run.number);
-  const before = (run.record as { run?: { log?: unknown[] } }).run?.log?.length ?? 0;
-  // The gate clock (Q2): an escalation or a park for time tells the Admin, once each.
-  const gate = run.stage as "g1" | "needsInput" | "verified";
-  const timedOut = ["g1Timeout", "questionTimeout", "g2Timeout"];
-  const fresh = out.run.log.slice(before);
-  const kind = fresh.some((e) => / escalated$/.test(e.title)) ? "escalated" : out.run.stage === "parked" && run.stage !== "parked" && timedOut.includes(out.run.parkCause ?? "") ? "parked" : null;
-  if (kind && ["g1", "needsInput", "verified"].includes(gate)) {
-    await withSpace(at, (tx) => notifyGateOverdue(tx, spaceId, now(), { runId, number: run.number, title: run.title, gate, kind }), on);
-  }
   if (isEnded(out.run)) rmSync(home, { recursive: true, force: true });
   // One test server per project (kontrak G3 section 7): a run that let it go wakes the runs queued for it, also one that
   // parked while starting it. A queued run that is still queued holds nothing new, so it wakes no one.

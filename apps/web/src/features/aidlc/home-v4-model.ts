@@ -1,5 +1,5 @@
 import { APP_TIME_ZONE } from "@starterkit/ui/lib/format";
-import type { DotState } from "./dot-tone";
+import { DOT_STATES, type DotState } from "./dot-tone";
 import type { T } from "./i18n";
 
 /**
@@ -30,6 +30,18 @@ export function chartColumns(i: { range: Range; from: number; now: number; dots:
   // Where the Now line stands: the current time's share of the whole window, 0 to 1.
   const nowAt = Math.min(1, Math.max(0, (i.now - i.from) / (n * step)));
   return { columns, now, nowAt, peak: top, rows: Math.max(MIN_ROWS, ...columns.map((c) => c.dots.length)), step };
+}
+
+/** The Runs card's views of the same runs (PRD 0.83): a dot per run, a bar per hour or day, or a bar per project. */
+export const VIEWS = ["dots", "bars", "projects"] as const;
+export type View = (typeof VIEWS)[number];
+export const viewOf = (v: string | null): View => VIEWS.find((x) => x === v) ?? "dots";
+/** How many runs per state, in the legend's order, without the states that have none. */
+export const countsOf = (dots: readonly Dot[]) => DOT_STATES.map((state) => ({ state, n: dots.filter((d) => d.state === state).length })).filter((x) => x.n > 0);
+/** The projects that started a run in the window, most runs first, then by name. */
+export function projectRows(dots: readonly Dot[], projects: readonly { id: string; name: string }[]) {
+  return projects.map((p) => ({ ...p, dots: dots.filter((d) => d.projectId === p.id) })).filter((p) => p.dots.length > 0)
+    .sort((a, b) => b.dots.length - a.dots.length || a.name.localeCompare(b.name));
 }
 
 /** "+3 vs last Thursday" today; against the window before for 7 and 30 days. */

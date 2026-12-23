@@ -27,6 +27,19 @@ describe("systemStop", () => {
     expect(decideParked(r, { person: "Sari", role: "Admin" }, "resume", "Fixed", T)?.stage).toBe(cause === "projectNotLive" ? undefined : "building");
   });
 
+  it("stopped with its project alone: the Product Owner or the Admin resumes; an organisation stop stays the Admin's (Alvien, 23 Dec 2026)", () => {
+    const PO = { person: "Owen", role: "Owner" as const }, ADMIN = { person: "Sari", role: "Admin" as const };
+    const r = systemStop(building(), "killSwitch", "Stop", T, true);
+    expect(waitingOn(r)).toBe("Owner");
+    expect(r.log.at(-1)?.card?.attempts).toBe("No agent works on this run until the Product Owner resumes it.");
+    for (const v of [PO, ADMIN]) expect(decideParked(r, v, "resume", "Fixed", T)?.stage).toBe("building");
+    expect(decideParked(r, { person: "Dimas", role: "Approver" }, "resume", "", T)).toBeNull();
+    // Stopped again, now by the organisation: the mark of the first stop is gone.
+    const again = systemStop(decideParked(r, PO, "resume", "Fixed", T)!, "killSwitch", "Stop all", T);
+    expect(waitingOn(again)).toBe("Admin");
+    expect(decideParked(again, PO, "resume", "", T)).toBeNull();
+  });
+
   it("the rows above cover every system stop", () => {
     expect([...SYSTEM_STOPS].sort()).toEqual(["killSwitch", "liveOff", "projectNotLive", "repoMissing"]);
   });

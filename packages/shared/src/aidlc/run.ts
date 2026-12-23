@@ -157,6 +157,8 @@ export interface RunState {
   totals: { ci: number; reworks: number; replans: number };
   verdict: Verdict | null;
   parkCause: ParkCause | null;
+  /** Parked by "killSwitch" because this project alone was stopped: its Product Owner may resume it too. Absent: the Admin only. */
+  projectStop?: true;
   blockedBy: BlockedBy | null;
   escalated: boolean;
   question: Question | null;
@@ -403,6 +405,7 @@ export function waitingOn(r: RunState): Role | null {
   if (r.stage === "verified") return "Approver";
   if (r.stage === "g3") return "Owner";
   if (r.stage === "parked") {
+    if (r.parkCause === "killSwitch" && r.projectStop) return "Owner";
     if (r.parkCause === "budget" || (r.parkCause && (SYSTEM_STOPS.includes(r.parkCause) || DEPLOY_STOPS.includes(r.parkCause)))) return "Admin";
     if (r.parkCause === "changed") return r.from === "verified" ? "Approver" : "Owner";
     if (r.parkCause === "mergeConflict") return "Approver";
@@ -509,7 +512,8 @@ export function blockCode(v: Viewer, r: RunState, d: Decision, _p: Policy = POLI
   if (d === "answer" && v.role !== "Owner" && !admin) return { code: "wrongRole", d, need: "Owner", have: v.role };
   if (d === "parked") {
     const by = waitingOn(r)!;
-    return v.role === by ? null : { code: "wrongRole", d, need: by, have: v.role };
+    // A run stopped with its project: its Product Owner or the Admin (Alvien, 23 Dec 2026).
+    return v.role === by || (v.role === "Admin" && r.parkCause === "killSwitch") ? null : { code: "wrongRole", d, need: by, have: v.role };
   }
   if (d === "g2" && !own && v.role !== "Approver" && v.role !== "Owner" && v.role !== "Admin") return { code: "wrongRole", d, need: "Approver", have: v.role };
   if (d === "g3" || d === "rollback") {
@@ -780,7 +784,7 @@ export function failureCode(r: RunState, p: Policy = POLICY): FailureCode | null
   if (!r.parkCause) return null;
   return { cause: r.parkCause, causedBy: causedBy(r), attempts: attemptsCode(r, p), by: waitingOn(r) ?? "Approver", escalated: r.escalated, full: r.triage?.path === "full", options: nextOptions(r) };
 }
-function attemptsText(a: AttemptsCode): string {
+function attemptsText(a: AttemptsCode, by: Role): string {
   const left = (used: number, max: number) => (used >= max ? "none left" : `${max - used} left`);
   switch (a.kind) {
     case "ci": return `CI ran ${a.used} of ${a.max} times; ${left(a.used, a.max)}. ${a.total} CI runs on this run in all.`;
@@ -791,7 +795,7 @@ function attemptsText(a: AttemptsCode): string {
     case "changed": return "A decision that no longer matches git is never applied on its own; a person decides again.";
     case "mergeConflict": return "A clash is never resolved on its own; main stays as it was until a person decides.";
     case "stepCost": return "A step that reaches its cost limit stops at once; there is no automatic retry.";
-    case "systemStop": return "No agent works on this run until the project Admin resumes it.";
+    case "systemStop": return `No agent works on this run until the ${by === "Owner" ? "Product Owner" : "project Admin"} resumes it.`;
     case "closeOnly": return "No agent works on this run. It can only be closed.";
     case "timeout": return "Escalated to the project Admin after one SLA, parked after the second.";
     case "deploy": return "A deploy step is never retried on its own; the project Admin runs it again once the cause is fixed.";
@@ -823,7 +827,7 @@ export function failureCard(r: RunState, why: string, p: Policy = POLICY): Failu
     cause: gate ? `${why} ${gate}` : TIMEOUTS.includes(c.cause) ? `Decision not made in time. ${why}` : why,
     causedBy: c.causedBy,
     impact: IMPACT_TEXT[impactCode(c.cause)],
-    attempts: attemptsText(c.attempts),
+    attempts: attemptsText(c.attempts, c.by),
     next: `${who} decides${c.escalated ? " (or, once escalated, the project Admin)" : ""}: ${options}.`,
   };
 }
@@ -1065,13 +1069,15 @@ const STOP_TITLE: Record<SystemStop, string> = { repoMissing: "Repository not fo
  * The worker cannot move this run on (design ruling on WB 5, principle 11): the run parks with the system cause, for the
  * project Admin, from wherever it was (a gate included); resume goes back there. A parked or ended run is left as it is.
  */
-export function systemStop<R extends RunState>(r: R, cause: SystemStop, reason: string, at: number): R {
+export function systemStop<R extends RunState>(r: R, cause: SystemStop, reason: string, at: number, projectOnly = false): R {
   if (r.stage === "parked" || ENDED.includes(r.stage)) return r;
   // A deploy step under way is never cut off half done (a release, a rollback, a stop, a test server starting); one
   // only waiting for its readiness check stops before anything starts, and its resume checks again (decideParked).
   const waiting = r.applying?.kind === "staging" && !r.applying.ready;
   if (isDeployEffect(r.applying) && !waiting) return r;
-  return park(add(waiting ? { ...r, applying: null } : r, ev("Orchestrator", STOP_TITLE[cause], reason, at)), cause, at, reason);
+  const { projectStop: _was, ...rest } = r;
+  const base = { ...rest, ...(waiting ? { applying: null } : {}), ...(projectOnly && cause === "killSwitch" ? { projectStop: true as const } : {}) } as R;
+  return park(add(base, ev("Orchestrator", STOP_TITLE[cause], reason, at)), cause, at, reason);
 }
 export function gateFailed<R extends RunState>(r: R, reason: string, at: number, m?: Meter, by?: Agent): R {
   if (!WORKING.includes(r.stage)) return r;

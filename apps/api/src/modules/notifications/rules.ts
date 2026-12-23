@@ -21,3 +21,22 @@ export function nextAllowedAt(p: { quietStart: string | null; quietEnd: string |
   for (let at = Math.floor(now.getTime() / 60_000) * 60_000 + 60_000; at <= now.getTime() + 172_800_000; at += 60_000) if (!quiet(new Date(at))) return new Date(at);
   throw new Error("Quiet hours have no end within two days");
 }
+
+/**
+ * People write titles and names, and a mail client makes a link of anything that looks like an address, whoever wrote it.
+ * In an email theirs reads "evil[.]test/x": without its scheme, its dots broken. The only link is the app's own.
+ */
+export function defuseLinks(text: string): string {
+  // Read as a mail client may: without characters nobody sees, and with every dot, colon and slash that stands for one.
+  const plain = text.replace(/\p{Cf}/gu, "").replace(/[\u3002\uff0e\uff61\u2024\ufe52]/g, ".").replaceAll("\uff1a", ":").replaceAll("\uff0f", "/");
+  let bare = plain, before: string;
+  // Again until nothing changes: what is taken out may join the two halves of another.
+  do {
+    before = bare;
+    bare = bare.replace(/(?:[\p{L}\p{N}+.-]*:)?[/\\]{2,}/gu, "").replace(/(?<![\p{L}\p{N}])(?:mailto|tel|sms|data|javascript):(?=\S)/giu, "");
+  } while (bare !== before);
+  // Not the dot of a plain number ("1.5"), but an address made of four.
+  bare = bare.replace(/\d+(?:\.\d+){3}/g, (ip) => ip.replaceAll(".", "[.]")).replace(/(?<=\S)\.(?=[\p{L}\p{M}]|\p{N}[\p{L}\p{N}-]*[\p{L}.])/gu, "[.]");
+  // Nothing in it could be a link: exactly as written, joined emoji included.
+  return bare === plain ? text : bare;
+}

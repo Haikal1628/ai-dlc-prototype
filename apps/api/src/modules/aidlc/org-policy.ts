@@ -62,14 +62,10 @@ export const agentsFor = (roles: readonly ConditionalAgent[], org: OrgPolicy | n
   roles.filter((a) => !org?.agentsOff.includes(a));
 
 /**
- * The careful areas a run checks: the project's own list when it has one (it wins, PRD l.849); otherwise the
- * organisation's, the six built-in areas and the Admin's extra ones, which always count ("Areas that always get a plan
- * and a security check", PRD l.1009-1011), with the repository's own list (`readProject`) added: a repository adds
- * areas, never takes one away (design, 23 Dec 2026).
+ * The careful areas a run checks: the organisation's, the six built-in areas and the Admin's extra ones, which always count ("Areas that always get a plan
+ * and a security check", PRD l.1009-1011), with the repository's own list (`readProject`) and the project's added.
  */
 export function areasFor(own: readonly string[] | null, org: OrgPolicy | null, repository: readonly string[]): readonly string[] {
-  // A project's own list replaces the rest (PRD l.849; option (a), design 23 Dec 2026, Alvien to decide). Option (b),
-  // the built-in areas everywhere: add BUILT_IN_PATHS to `own` here, the one place.
-  if (own) return own;
-  return [...new Set([...BUILT_IN_PATHS, ...(org?.extraAreas.flatMap((a) => a.paths) ?? []), ...repository])];
+  // A project only adds to the list; it never takes a built-in or an organisation area away (Alvien, 23 Dec 2026).
+  return [...new Set([...BUILT_IN_PATHS, ...(org?.extraAreas.flatMap((a) => a.paths) ?? []), ...repository, ...(own ?? [])])];
 }

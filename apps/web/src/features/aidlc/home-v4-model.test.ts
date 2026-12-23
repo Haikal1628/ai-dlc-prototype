@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barState, cardKind, chartColumns, deltaOf, homePart, nowOf, riskText } from "./home-v4-model";
+import { barState, cardKind, chartColumns, countsOf, deltaOf, homePart, nowOf, projectRows, riskText, viewOf } from "./home-v4-model";
 import { getT } from "./i18n";
 
 const H = 3_600_000, D = 24 * H;
@@ -18,6 +18,13 @@ describe("Home v4 model", () => {
     expect(c.peak).toEqual({ column: 10, count: 2 });
     expect(c.rows).toBe(7);
     expect(c.columns.map((x) => x.label).filter(Boolean)).toEqual(["00", "03", "06", "09", "12", "15", "18", "21"]);
+  });
+
+  it("bars and by project read the same dots: counts per state in the legend's order, projects with a run, most first", () => {
+    const dots = [dot(1, MID, "running"), dot(2, MID), dot(3, MID), { ...dot(4, MID, "queued"), projectId: "q" }];
+    expect(countsOf(dots)).toEqual([{ state: "merged", n: 2 }, { state: "running", n: 1 }, { state: "queued", n: 1 }]);
+    expect(projectRows(dots, [{ id: "idle", name: "Idle" }, { id: "q", name: "Portal" }, { id: "p", name: "Tasks" }]).map((p) => [p.name, p.dots.length])).toEqual([["Tasks", 3], ["Portal", 1]]);
+    expect([viewOf("bars"), viewOf("projects"), viewOf("x"), viewOf(null)]).toEqual(["bars", "projects", "dots", "dots"]);
   });
 
   it("today: the Now line sits at the current time's share of the day, between 0 and 1", () => {
