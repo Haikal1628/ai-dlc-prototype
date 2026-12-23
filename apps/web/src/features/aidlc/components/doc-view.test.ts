@@ -50,7 +50,7 @@ describe("the document view (PRD 0.61)", () => {
   });
   it("the status bar shows only time and cost: no fix attempts, no Replay; no files, editor or terminal", () => {
     const en = html(body(events()));
-    expect(en).toMatch(/data-slot="work-dock"[\s\S]*Time spent[\s\S]*Cost so far/);
+    expect(en).toMatch(/data-slot="work-bar"[\s\S]*Time spent[\s\S]*Cost so far[\s\S]*<\/header>/);
     expect(en).not.toContain("Fix attempts");
     expect(en).not.toContain("Replay");
     expect(en).not.toContain("Terminal");
