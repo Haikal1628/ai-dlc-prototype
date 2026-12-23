@@ -165,6 +165,11 @@ export const aidlcDecisions = pgTable(
     choice: text("choice").notNull(),
     personId: uuid("person_id").notNull(),
     role: text("role").notNull(),
+    /**
+     * What the person decided as when they decided (`decidedAs` in rules.ts): "Owner", "Requester" or "Admin"; null for a
+     * row written before this column (never guessed) and for a person who held none of them.
+     */
+    roleAt: text("role_at"),
     /** The Goal Baseline version (G1) or the commit SHA (G2) the decision is bound to. */
     boundTo: text("bound_to"),
     reason: text("reason").notNull().default(""),
@@ -180,6 +185,7 @@ export const aidlcDecisions = pgTable(
     foreignKey({ columns: [t.spaceId, t.runId], foreignColumns: [aidlcRuns.spaceId, aidlcRuns.id] }).onDelete("cascade"),
     unique().on(t.runId, t.seq),
     index("aidlc_decisions_person").on(t.spaceId, t.personId, t.decidedAt),
+    check("aidlc_decisions_role_at", sql`${t.roleAt} in ('Owner', 'Requester', 'Admin')`),
     check("aidlc_decisions_gate", sql`${t.gate} in ('g1', 'g2', 'g3', 'rollback', 'answer', 'parked', 'kill', 'path', 'review')`),
   ],
 );

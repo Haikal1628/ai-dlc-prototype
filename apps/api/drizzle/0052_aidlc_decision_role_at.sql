@@ -1,0 +1,2 @@
+ALTER TABLE "aidlc_decisions" ADD COLUMN "role_at" text;--> statement-breakpoint
+ALTER TABLE "aidlc_decisions" ADD CONSTRAINT "aidlc_decisions_role_at" CHECK ("aidlc_decisions"."role_at" in ('Owner', 'Requester', 'Admin'));

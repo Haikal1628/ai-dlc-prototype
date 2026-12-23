@@ -141,3 +141,19 @@ export function slaDue(run: { stage: Stage; at: number; escalated?: boolean; app
   if (!GATES.includes(run.stage) || run.applying) return null;
   return run.at + slaHours * 3_600_000 * (run.escalated ? 2 : 1);
 }
+
+/** What a person decided as, the words Audit shows (design, 23 Dec 2026). */
+export const DECIDED_AS = ["Owner", "Requester", "Admin"] as const;
+export type DecidedAs = (typeof DECIDED_AS)[number];
+/**
+ * What a person decided as, one rule for the decision row (`role_at`, written when they decide) and Audit (for an old row
+ * without it). The seat only names the person when it is "Admin" (an Admin acting as one: an escalation, a stopped request);
+ * a Product Owner, the request's sender and an Admin all sit on the Owner and Approver seats (members.ts), so those are
+ * named by what they are: a Product Owner of the run's space, else the request's sender, else an app Admin; null for none.
+ */
+export function decidedAs(x: { seat: string; owner: boolean; requester: boolean; appAdmin: boolean }): DecidedAs | null {
+  if (x.seat === "Admin") return "Admin";
+  if (x.owner) return "Owner";
+  if (x.requester) return "Requester";
+  return x.appAdmin ? "Admin" : null;
+}
