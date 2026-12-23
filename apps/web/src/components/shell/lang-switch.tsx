@@ -7,7 +7,8 @@ import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { SpinnerIcon } from "@starterkit/ui/ui/icons";
 import { usePrefs } from "@/lib/client/prefs-context";
-import { isActive } from "@/lib/shared/nav";
+import { inProductLanguage } from "@/lib/shared/nav";
+import { useNavStarter } from "./nav-words";
 import type { Prefs } from "@/lib/shared/prefs";
 
 type Lang = Prefs["lang"];
@@ -19,14 +20,14 @@ export const LANG_LABEL: Record<Lang, string> = { en: "Language: English", id: "
  * The AI-DLC language (PRD 1.11 §12.1, FR-UI-34). The choice goes to the prefs cookie at once, then the server renders
  * the page again in a transition: React keeps the old text on screen until the new one has arrived and swaps it once
  * (no flicker, no keys or blanks), and the URL, the scroll position and the open tab stay. Meanwhile the control shows a
- * spinner (after the usual LOADING delay). Only on /aidlc: no other page is in two languages.
+ * spinner (after the usual LOADING delay). Only on the pages in two languages (`inProductLanguage`: /aidlc, and in this product /users and /audit).
  */
 /**
- * Where the control is: on /aidlc, its own row in the sidebar footer above the account row; with the sidebar collapsed
+ * Where the control is: on those pages, its own row in the sidebar footer above the account row; with the sidebar collapsed
  * (too narrow for EN|ID) a Language group in the account menu instead, so switching is never impossible (design, 21 Dec).
  */
-export function langPlace(path: string, collapsed: boolean): "footer" | "menu" | null {
-  if (!isActive(path, "/aidlc")) return null;
+export function langPlace(path: string, collapsed: boolean, starter: boolean): "footer" | "menu" | null {
+  if (!inProductLanguage(path, starter)) return null;
   return collapsed ? "menu" : "footer";
 }
 
@@ -44,9 +45,10 @@ export function useLangSwitch() {
 
 export function LangSwitch({ collapsed = false }: { collapsed?: boolean }) {
   const path = usePathname();
+  const starter = useNavStarter();
   const { lang, pick, pending } = useLangSwitch();
   const busy = useDelayedFlag(pending);
-  if (langPlace(path, collapsed) !== "footer") return null;
+  if (langPlace(path, collapsed, starter) !== "footer") return null;
   return (
     <div data-slot="lang-switch" aria-busy={busy || undefined} className="flex items-center gap-2 px-1.5">
       <Segmented value={lang} onChange={pick} label={LANG_LABEL[lang]} options={OPTIONS} />

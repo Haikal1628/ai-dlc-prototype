@@ -10,8 +10,7 @@ import type { StatusTone } from "../lib/status";
 import { glyphBox, StatusIcon } from "./status-chip";
 import type { IconData } from "../ui/icon";
 import { cn } from "../lib/cn";
-
-const TITLE = "What these statuses mean";
+import { useKitT } from "./kit-words";
 
 /** `icon`: the card shows this status as that icon (StatusGlyph), so the legend draws the same one. */
 export type LegendItem = { health: StatusTone; label: string; description?: string; icon?: IconData };
@@ -37,6 +36,7 @@ export function StatusLegendList({ items }: { items: readonly LegendItem[] }) {
  */
 export function StatusLegend({ items }: { items: readonly LegendItem[] }) {
   const headingId = useId();
+  const k = useKitT();
   const [open, setOpen] = useState(false);
   const [tip, setTip] = useState(false);
   // Closing the popover with Escape or the button returns focus to the trigger; that focus must not pop the tooltip
@@ -49,16 +49,16 @@ export function StatusLegend({ items }: { items: readonly LegendItem[] }) {
       <Tooltip open={tip} onOpenChange={(t) => setTip(t && !open && !quiet.current)}>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label={`Status legend: ${items.map((i) => i.label).join(", ")}`}
+            <Button variant="ghost" size="icon-sm" aria-label={k("kit.legendOf", { list: items.map((i) => i.label).join(", ") })}
               onBlur={() => { quiet.current = false; }} onPointerLeave={() => { quiet.current = false; }}>
               <Icon icon={InfoIcon} />
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>
-        <TooltipContent>Status legend</TooltipContent>
+        <TooltipContent>{k("kit.legend")}</TooltipContent>
       </Tooltip>
-      <PopoverContent aria-labelledby={headingId} tabIndex={0} onInteractOutside={() => { outside.current = true; }} className="grid gap-3 focus-visible:outline-2 focus-visible:outline-primary">
-        <h2 id={headingId} className="text-title-3 text-fg">{TITLE}</h2>
+      <PopoverContent lang={k.lang} aria-labelledby={headingId} tabIndex={0} onInteractOutside={() => { outside.current = true; }} className="grid gap-3 focus-visible:outline-2 focus-visible:outline-primary">
+        <h2 id={headingId} className="text-title-3 text-fg">{k("kit.legendText")}</h2>
         <StatusLegendList items={items} />
       </PopoverContent>
     </Popover>

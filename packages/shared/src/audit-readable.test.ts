@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readableActivityChanges, activityHighlights, auditJson } from "./audit-readable";
+import { CHANGE_WORDS, type ChangeWords } from "./audit-changes";
 
 describe("generic readable audit snapshots", () => {
   it("explains a nested array change without module-specific rendering", () => {
@@ -63,4 +64,17 @@ it("treats prototype-like keys and status values as untrusted plain text", () =>
   const view = readableActivityChanges("future.create", null, after);
   expect(view.rows.some(r => r.kind === "change" && r.after === "literal")).toBe(true);
   expect(view.rows.some(r => r.kind === "change" && r.after === "__proto__")).toBe(true);
+});
+
+it("another language's words name the same fields and values; the stored values stay as recorded", () => {
+  const w: ChangeWords = { lang: "id", words: { ...CHANGE_WORDS, "field.name": "Nama", "field.isActive": "Status", active: "Aktif", inactive: "Nonaktif", changes: "Perubahan", more: "+{n} lagi" } };
+  const view = readableActivityChanges("user.update", { name: "Ada", isActive: true }, { name: "Ada L.", isActive: false }, w);
+  expect(view.heading).toBe("Perubahan");
+  expect(view.rows).toEqual(expect.arrayContaining([
+    expect.objectContaining({ label: "Nama", before: "Ada", after: "Ada L." }),
+    expect.objectContaining({ label: "Status", before: "Aktif", after: "Nonaktif" }),
+  ]));
+  expect(activityHighlights("user.update", { a: 1, b: 1, c: 1 }, { a: 2, b: 2, c: 2 }, w)).toMatch(/· \+1 lagi$/);
+  // without words: English, as the CSV export writes it
+  expect(readableActivityChanges("user.update", { isActive: true }, { isActive: false }).rows[0]).toMatchObject({ before: "Active", after: "Inactive" });
 });

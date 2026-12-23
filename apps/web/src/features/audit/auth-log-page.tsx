@@ -1,91 +1,99 @@
 "use client";
 
 import { type Column, CopyValue, FilterChecks, StatusChip, Truncate } from "@starterkit/ui/ds";
-import { formatDateTimeLong } from "@starterkit/ui/lib/format";
 import { SessionsIcon } from "@starterkit/ui/ui/icons";
-import { AUTH_EVENTS, AUTH_METHODS, EVENT_LABEL, METHOD_LABEL } from "@starterkit/shared/audit";
+import { AUTH_EVENTS, AUTH_METHODS } from "@starterkit/shared/audit";
 import type { AuthLogDto } from "@starterkit/shared/contracts/audit";
 import { AUTH_LOG, type AuthLogFilters } from "@/lib/shared/queries";
 import { AuditTable, timeCell } from "./audit-table";
-import { APP_WORDS, AppActivityNav, useAppActivity } from "./app-activity";
+import { appWords, AppActivityNav, useAppActivity } from "./app-activity";
+import { useScreenT, type ScreenT } from "@/components/screen-words";
+import { AUDIT_WORDS } from "@/lib/shared/words/audit-words";
+import { eventText, methodText } from "@/lib/shared/activity-words";
+
+type T = ScreenT<keyof typeof AUDIT_WORDS>;
 import { withCounts } from "@/lib/shared/table-state";
 import { statusTone, type StatusMeaning } from "@/lib/shared/categories";
 
 type Event = AuthLogDto["event"];
-const EVENTS = [{ value: "" as const, label: "Any" }, ...AUTH_EVENTS.map((e) => ({ value: e, label: EVENT_LABEL[e] }))];
-const METHODS = [{ value: "" as const, label: "Any" }, ...AUTH_METHODS.map((m) => ({ value: m, label: METHOD_LABEL[m] }))];
+const eventsOf = (t: T) => [{ value: "" as const, label: t("audit.any") }, ...AUTH_EVENTS.map((e) => ({ value: e, label: eventText(t, e) }))];
+const methodsOf = (t: T) => [{ value: "" as const, label: t("audit.any") }, ...AUTH_METHODS.map((m) => ({ value: m, label: methodText(t, m) }))];
 
 // password accepted, the code still to come: under way, not a warning
 const MEANING: Record<Event, StatusMeaning> = {
   login_success: "success", "2fa_success": "success", password_ok: "in_progress", login_failed: "failed", "2fa_failed": "failed", logout: "signed_out", password_reset: "signed_out",
   device_trusted: "on", device_revoked: "off",
 };
-const LEGEND = [
-  { health: statusTone("success"), label: "Signed in, code accepted", description: "The sign-in step passed." },
-  { health: statusTone("in_progress"), label: "First step passed, waiting for 2FA", description: "The password was right, or a trusted device stood in for it; the sign-in finishes after a one-time code." },
-  { health: statusTone("failed"), label: "Sign-in failed, code rejected", description: "Wrong credentials or one-time code, or the account can't sign in." },
-  { health: statusTone("signed_out"), label: "Signed out, password reset", description: "The session ended. A reset by link ends every session of the user." },
-  { health: statusTone("on"), label: "Device trusted", description: "The browser signs in with the one-time code only, for 30 days after its last use." },
-  { health: statusTone("off"), label: "Trusted device removed", description: "Forgotten at sign-in, removed by the user or an admin, or ended with a credential change." },
+const legendOf = (t: T) => [
+  { health: statusTone("success"), label: t("audit.legendIn"), description: t("audit.legendInText") },
+  { health: statusTone("in_progress"), label: eventText(t, "password_ok"), description: t("audit.legendWaitText") },
+  { health: statusTone("failed"), label: t("audit.legendFailed"), description: t("audit.legendFailedText") },
+  { health: statusTone("signed_out"), label: t("audit.legendOut"), description: t("audit.legendOutText") },
+  { health: statusTone("on"), label: eventText(t, "device_trusted"), description: t("audit.legendTrustedText") },
+  { health: statusTone("off"), label: eventText(t, "device_revoked"), description: t("audit.legendRemovedText") },
 ];
-const EventChip = ({ event }: { event: Event }) => <StatusChip health={statusTone(MEANING[event])} label={EVENT_LABEL[event]} />;
+function EventChip({ event }: { event: Event }) {
+  const t = useScreenT(AUDIT_WORDS);
+  return <StatusChip health={statusTone(MEANING[event])} label={eventText(t, event)} />;
+}
 
 /** Phone card: the sign-in name is the title, then what happened, time, how and the address; device and location are in the entry. */
-const COLUMNS: Column<AuthLogDto>[] = [
-  { key: "at", header: "When", sortable: true, cell: (r) => timeCell(r.at) },
+const columnsOf = (t: T): Column<AuthLogDto>[] => [
+  { key: "at", header: t("audit.when"), sortable: true, cell: (r) => timeCell(r.at) },
   // A sign-in name is a machine value (an email, a username or a NIP): mono (AGENTS §7).
-  { key: "login", header: "Sign-in name", sortable: true, className: "min-w-48", mobile: "title", cell: (r) => (
-    <span className="grid max-w-64 min-w-0"><span className="min-w-0 font-mono"><Truncate title={r.login}>{r.login}</Truncate></span>{!r.userId && <span className="text-caption text-fg-3">No matching user</span>}</span>
+  { key: "login", header: t("audit.loginName"), sortable: true, className: "min-w-48", mobile: "title", cell: (r) => (
+    <span className="grid max-w-64 min-w-0"><span className="min-w-0 font-mono"><Truncate title={r.login}>{r.login}</Truncate></span>{!r.userId && <span className="text-caption text-fg-3">{t("audit.noUser")}</span>}</span>
   ) },
-  { key: "event", header: "What happened", sortable: true, cell: (r) => <EventChip event={r.event} /> },
-  { key: "method", header: "How", cell: (r) => METHOD_LABEL[r.method] },
-  { key: "ip", header: "Address", cell: (r) => <span className="font-mono">{r.ip}</span> },
-  { key: "device", header: "Device", mobile: "hidden", cell: (r) => <span className="block max-w-48"><Truncate title={r.device}>{r.device}</Truncate></span> },
-  { key: "location", header: "Location", mobile: "hidden", cell: (r) => r.location ?? "–" },
+  { key: "event", header: t("audit.whatHappened"), sortable: true, cell: (r) => <EventChip event={r.event} /> },
+  { key: "method", header: t("audit.how"), cell: (r) => methodText(t, r.method) },
+  { key: "ip", header: t("audit.address"), cell: (r) => <span className="font-mono">{r.ip}</span> },
+  { key: "device", header: t("audit.device"), mobile: "hidden", cell: (r) => <span className="block max-w-48"><Truncate title={r.device}>{r.device}</Truncate></span> },
+  { key: "location", header: t("audit.location"), mobile: "hidden", cell: (r) => r.location ?? "–" },
 ];
 
 /**
  * App activity's columns (mockup app-activity): device and address in one column, so the sign-in name keeps its room;
  * the location is a column to turn on.
  */
-const APP_COLUMNS: Column<AuthLogDto>[] = [
-  ...COLUMNS.filter((c) => c.key !== "ip" && c.key !== "device" && c.key !== "location"),
+const appColumnsOf = (t: T): Column<AuthLogDto>[] => [
+  ...columnsOf(t).filter((c) => c.key !== "ip" && c.key !== "device" && c.key !== "location"),
   // The phone card keeps the address line it had, now with the device before it.
-  { key: "where", header: "Device and address", mobile: "meta", cell: (r) => (
+  { key: "where", header: t("audit.deviceAddress"), mobile: "meta", cell: (r) => (
     <span className="block max-w-64"><Truncate title={`${r.device} · ${r.ip}`}>{r.device} · <span className="font-mono">{r.ip}</span></Truncate></span>
   ) },
-  { key: "location", header: "Location", mobile: "hidden", defaultHidden: true, cell: (r) => r.location ?? "–" },
+  { key: "location", header: t("audit.location"), mobile: "hidden", defaultHidden: true, cell: (r) => r.location ?? "–" },
 ];
 
 /** Sign-in log: sign-ins, failed attempts, one-time codes and sign-outs, with method, IP, device and location. */
 export function AuthLogPage() {
+  const t = useScreenT(AUDIT_WORDS), EVENTS = eventsOf(t), METHODS = methodsOf(t);
   const page = useAppActivity({ title: "Sign-in log", description: "Sign-ins, failed attempts, one-time codes and sign-outs, with the method, IP address and device." });
   return (
-    <AuditTable<AuthLogDto, AuthLogFilters> title={page.title} label="Sign-in log" noun="sign-in entries" icon={SessionsIcon} table={AUTH_LOG}
+    <AuditTable<AuthLogDto, AuthLogFilters> title={page.title} label={t("audit.signInLog")} noun={t("audit.signInNoun")} icon={SessionsIcon} table={AUTH_LOG}
       description={page.description} tabs={<AppActivityNav current="sign-ins" tabs={page.tabs} segment={page.segment} />}
-      app={page.segment ? APP_WORDS["sign-ins"] : undefined}
-      columns={page.segment ? APP_COLUMNS : COLUMNS} rowLabel={(r) => `${EVENT_LABEL[r.event]}, ${r.login}`} legend={LEGEND}
-      emptyHint="Entries appear here each time someone signs in, enters a one-time code or signs out."
+      app={page.segment ? appWords(t)["sign-ins"] : undefined}
+      columns={page.segment ? appColumnsOf(t) : columnsOf(t)} rowLabel={(r) => `${eventText(t, r.event)}, ${r.login}`} legend={legendOf(t)}
+      emptyHint={t("audit.signInHint")}
       filterFields={[
-        { key: "event", label: "Event", multiple: true, format: value => EVENTS.find(e => e.value === value)?.label ?? value },
-        { key: "method", label: "Method", multiple: true, format: value => METHODS.find(m => m.value === value)?.label ?? value },
+        { key: "event", label: t("audit.event"), multiple: true, format: value => EVENTS.find(e => e.value === value)?.label ?? value },
+        { key: "method", label: t("audit.method"), multiple: true, format: value => METHODS.find(m => m.value === value)?.label ?? value },
       ]}
       filters={(f, set, facets) => <>
-        <FilterChecks label="Event" value={f.event} options={withCounts(EVENTS, facets?.event)} onChange={(event) => set({ event })} />
-        <FilterChecks label="Method" value={f.method} options={withCounts(METHODS, facets?.method)} onChange={(method) => set({ method })} />
+        <FilterChecks label={t("audit.event")} value={f.event} options={withCounts(EVENTS, facets?.event)} onChange={(event) => set({ event })} />
+        <FilterChecks label={t("audit.method")} value={f.method} options={withCounts(METHODS, facets?.method)} onChange={(method) => set({ method })} />
       </>}
       detail={(r) => ({
-        title: EVENT_LABEL[r.event],
+        title: eventText(t, r.event),
         rows: [
-          ["Time", formatDateTimeLong(Date.parse(r.at))],
-          ["Sign-in name", r.login],
-          ["User ID", r.userId ? <span key="u" className="font-mono">{r.userId}</span> : "No matching user"],
-          ["Event", <EventChip key="e" event={r.event} />],
-          ["Method", METHOD_LABEL[r.method]],
-          ["IP address", <span key="ip" className="font-mono">{r.ip}</span>],
-          ["Device", r.device],
-          ["Location", r.location ?? "–"],
-          ["Entry ID", <CopyValue key="id" value={r.id} label="entry ID" />],
+          [t("audit.time"), t.dateTimeLong(Date.parse(r.at))],
+          [t("audit.loginName"), r.login],
+          [t("audit.userId"), r.userId ? <span key="u" className="font-mono">{r.userId}</span> : t("audit.noUser")],
+          [t("audit.event"), <EventChip key="e" event={r.event} />],
+          [t("audit.method"), methodText(t, r.method)],
+          [t("audit.ip"), <span key="ip" className="font-mono">{r.ip}</span>],
+          [t("audit.device"), r.device],
+          [t("audit.location"), r.location ?? "–"],
+          [t("audit.entryId"), <CopyValue key="id" value={r.id} label={t("audit.entryIdLabel")} />],
         ],
       })} />
   );

@@ -5,6 +5,7 @@ import { useTheme } from "next-themes";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LANG_LABEL, langPlace, useLangSwitch } from "./lang-switch";
+import { useNavStarter } from "./nav-words";
 import { markNavigation } from "./arrival-focus";
 import {
   DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem,
@@ -32,7 +33,7 @@ export function AccountMenuItems({ collapsed = false }: { collapsed?: boolean })
   const { prefs, update } = usePrefs();
   const { palette, change } = usePalette();
   // The AI-DLC language when the sidebar is collapsed and its footer row is hidden (design, 21 Dec).
-  const langHere = langPlace(usePathname(), collapsed) === "menu";
+  const langHere = langPlace(usePathname(), collapsed, useNavStarter()) === "menu";
   const language = useLangSwitch();
   async function logout() {
     await api("/api/auth/logout", { method: "POST" }).catch(() => null);

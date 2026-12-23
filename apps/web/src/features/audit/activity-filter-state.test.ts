@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
-import { EXACT_FILTER_FIELDS, exactFilterClearPatch, exactFilterSummary } from "./activity-filter-state";
+import { exactFilterClearPatch, exactFilterFields, exactFilterSummary } from "./activity-filter-state";
+
+const EXACT_FILTER_FIELDS = exactFilterFields();
 it("one actor and one target summary preserve absent/empty/opaque values and clear only deliberately changed identities", () => {
   const values = exactFilterSummary(new URLSearchParams("actorId=&targetType=user"));
   expect(EXACT_FILTER_FIELDS[0]!.format!(values.exactActor!)).toBe("Empty value");
