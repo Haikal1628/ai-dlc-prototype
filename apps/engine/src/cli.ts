@@ -21,7 +21,7 @@ import { LiveRunStore } from "./store";
 import { projectPolicy } from "./project";
 import { sh } from "./proc";
 import { ENGINE_ROLES, type Agents } from "./agents";
-import { CAP_RANGE_CENTS, DEFAULT_CAPS } from "@starterkit/shared/aidlc/caps";
+import { CAP_RANGE_CENTS } from "@starterkit/shared/aidlc/caps";
 import { stubAgents } from "./stub";
 
 /** The three roles with the job name people see on screen: G2 waits on "the Tech Lead", who acts as Approver. */
@@ -51,8 +51,8 @@ Commands:
 --roles all|${ENGINE_ROLES.join(",")} lets new runs call the conditional agents (PRD 4.5; six agents since 1.06); none by default.
 --live prints every step of the run on screen as it happens.
 --push <remote> pushes main to that git remote right after a G2 merge (real-cli.ts: origin).
---max-run-usd <n> raises the run's cost cap from $${DEFAULT_CAPS.runUsd} (up to $${CAP_RANGE_CENTS.run.max / 100}); past it the run goes on with a warning.
---max-turns <n>, --max-minutes <n>, --max-step-usd <n> raise every agent call's turn, time and dollar limit (real-cli.ts); never lower or remove them.`;
+No cost, time or turn limit unless you set one; what each step cost stays in the log. --max-run-usd <n> (up to $${CAP_RANGE_CENTS.run.max / 100}) warns when the run costs more; it never stops the run.
+--max-turns <n>, --max-minutes <n>, --max-step-usd <n> put the standard limits on every agent call (real-cli.ts), with the given one raised.`;
 
 class Usage extends Error {}
 function parse(argv: string[]) {
@@ -161,16 +161,15 @@ const stdinAsk: Ask = async (q) => {
 export interface CliDefaults { pushTo?: string }
 
 /**
- * The run's cost cap in the terminal: $1 like the web worker unless `--max-run-usd` raises it, within the range a project
- * Admin may set in the app. A warning only (PRD 0.64, decision 20 revised): past it the log says "Over the cost cap" once
- * and the run goes on, bounded by turns, minutes and the CI, rework and replan limits.
+ * The run's cost cap in the terminal: none, like the web worker (PRD 1.27), unless the person sets one with
+ * `--max-run-usd`. A warning only (PRD 0.64): past it the log says "Over the cost cap" once and the run goes on.
  */
-export function runCapOf(opt: Record<string, string>): number {
+export function runCapOf(opt: Record<string, string>): number | undefined {
   const v = opt["max-run-usd"];
-  if (v === undefined) return DEFAULT_CAPS.runUsd;
+  if (v === undefined) return undefined;
   const n = Number(v), { min, max } = CAP_RANGE_CENTS.run;
   if (!v.trim() || !Number.isFinite(n) || Math.round(n * 100) < min || Math.round(n * 100) > max) {
-    throw new Usage(`--max-run-usd takes a dollar amount from $${(min / 100).toFixed(2)} to $${(max / 100).toFixed(2)}; a run is never unlimited.`);
+    throw new Usage(`--max-run-usd takes a dollar amount from $${(min / 100).toFixed(2)} to $${(max / 100).toFixed(2)}; leave it out for no cap.`);
   }
   return Math.round(n * 100) / 100;
 }
@@ -206,8 +205,8 @@ export async function runCli(argv: string[], makeAgents: MakeAgents, ask: Ask = 
   }
   // `pipeline` always shows the run as it works, the agents' own steps included (makeAgents reads `live`).
   if (cmd === "pipeline") opt.live ??= "";
-  const engine = new Engine({ dir: project, home: path.resolve(opt.home ?? `${project}.aidlc-home`), agents: await makeAgents(project, opt), runCapUsd: async () => cap, roles: rolesOpt(opt.roles), policy: withRunCap(await projectPolicy(project), cap), ...pushOpt(opt, defaults), ...live(project, opt, "live" in opt) });
-  if (a1 && /^\d+$/.test(a1) && CALLS_AGENTS.has(cmd ?? "")) await recordCap(engine, Number(a1), cap);
+  const engine = new Engine({ dir: project, home: path.resolve(opt.home ?? `${project}.aidlc-home`), agents: await makeAgents(project, opt), ...(cap === undefined ? {} : { runCapUsd: async () => cap }), roles: rolesOpt(opt.roles), policy: cap === undefined ? await projectPolicy(project) : withRunCap(await projectPolicy(project), cap), ...pushOpt(opt, defaults), ...live(project, opt, "live" in opt) });
+  if (cap !== undefined && a1 && /^\d+$/.test(a1) && CALLS_AGENTS.has(cmd ?? "")) await recordCap(engine, Number(a1), cap);
   if (cmd === "pipeline") return pipeline(engine, project, a1, opt, ask);
   if (cmd === "metrics") { console.log(metricsText(computeMetrics(await engine.logs(path.basename(project))).total)); return 0; }
   if (cmd === "kill") { await engine.killAll(viewer(opt.as), opt.reason ?? ""); console.log("Kill switch on. Every active run is stopped."); return 0; }

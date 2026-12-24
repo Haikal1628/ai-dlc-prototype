@@ -123,7 +123,7 @@ export interface ClaudeOptions {
   /** `claude --version`, recorded with the model on every run (TR-12). */
   version: string;
   paths?: { builderPaths: string[]; lockedPaths: string[]; sharedPaths?: string[] };
-  /** No turn or time limit on a call either: no `--max-turns`, no kill timer. Not used by the terminal since PRD 0.49. */
+  /** No turn or time limit on a call either: no `--max-turns`, no kill timer. The worker's and the terminal's default (PRD 1.27). */
   noLimits?: boolean;
   /** Raised turn, time and dollar limits for every call (`raisedLimits`): each role keeps the higher of its own and these. */
   limits?: { turns?: number; minutes?: number; usd?: number };
@@ -151,6 +151,12 @@ export function raisedLimits(opt: Record<string, string | undefined>): { turns?:
     out[key] = n;
   }
   return out;
+}
+
+/** The terminal's limits: none (PRD 1.27), unless the person gives one; then every call has LIMITS, that one raised. */
+export function terminalLimits(opt: Record<string, string | undefined>): Pick<ClaudeOptions, "noLimits" | "limits"> {
+  const limits = raisedLimits(opt);
+  return Object.keys(limits).length ? { limits } : { noLimits: true };
 }
 
 const oneLine = (s: string, max: number) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > max ? `${t.slice(0, max - 3)}...` : t; };

@@ -2,16 +2,16 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { rmSync } from "node:fs";
 import path from "node:path";
 import { runCli } from "../src/cli";
-import { claudeAgents, LIMITS, raisedLimits, type Runner } from "../src/claude";
+import { claudeAgents, LIMITS, raisedLimits, terminalLimits, type Runner } from "../src/claude";
 import { Engine } from "../src/engine";
 import { stubAgents } from "../src/stub";
-import { newRun } from "@starterkit/shared/aidlc/run";
+import { newRun, runCost } from "@starterkit/shared/aidlc/run";
 import { SCRATCH, track } from "./helpers";
 
 /**
- * PRD 0.49 (decision 20 row, Alvien 17 Dec 2026): a terminal run has the same $1 run cap as the web worker. Only an explicit
- * option raises it (`--max-run-usd`), never to unlimited, and the cap a run started with is in its log (the policy
- * version every line carries). Turn and time limits keep the worker's defaults; `--max-turns` / `--max-minutes` only raise.
+ * PRD 1.27 (Alvien, 22 Dec 2026): a terminal run has no cost, time or turn limit, as in the web worker. A person may set
+ * one: `--max-run-usd` warns and is in the run's log (the policy version every line carries); `--max-turns`,
+ * `--max-minutes` or `--max-step-usd` puts the standard limits on every call, with that one raised.
  */
 setDefaultTimeout(120_000);
 
@@ -32,16 +32,24 @@ async function lightRun(name: string, extra: string[], cost: number) {
   return new Engine({ dir: project, home: `${project}.aidlc-home`, agents: stubAgents() }).load(1);
 }
 
-describe("terminal spend cap (PRD 0.49)", () => {
-  test("PRD 0.64: by default a run's cap is $1 and only warns: two $0.80 calls go on to G2, \"Over the cost cap\" once", async () => {
-    const r = await lightRun("cap-default", [], 0.8);
+describe("terminal spend cap (PRD 1.27)", () => {
+  test("by default a run has no cap: two $40 calls go on to G2 with no warning, and their cost is in the log", async () => {
+    const r = await lightRun("cap-none", [], 40);
+    expect(r.stage).toBe("verified");
+    expect(r.log.some((e) => e.title === "Over the cost cap")).toBe(false);
+    expect(runCost(r)).toBe(80);
+    expect(r.policyVersion).not.toContain("run-cap");
+  });
+
+  test("a cap the person set only warns: two $0.80 calls go on to G2, \"Over the cost cap\" once", async () => {
+    const r = await lightRun("cap-default", ["--max-run-usd", "1"], 0.8);
     expect(r.stage).toBe("verified");
     expect(r.parkCause ?? null).toBeNull();
     expect(r.log.filter((e) => e.title === "Over the cost cap").map((e) => e.text)).toEqual(["This run cost $1.60, over its $1.00 cap. It goes on; the cap only warns."]);
     expect(r.policyVersion).toMatch(/\+run-cap-1\.00$/);
   });
 
-  test("--max-run-usd raises it, and the run's log records the value", async () => {
+  test("a higher --max-run-usd is not passed, and the run's log records the value", async () => {
     const r = await lightRun("cap-raised", ["--max-run-usd", "3"], 0.8);
     expect(r.stage).not.toBe("parked");
     expect(r.log.some((e) => e.title === "Over the cost cap")).toBe(false);
@@ -61,7 +69,7 @@ describe("terminal spend cap (PRD 0.49)", () => {
     expect(r.stage).not.toBe("parked");
   });
 
-  test("no unlimited run: a cap that is not a number from $0.10 to $50 is refused before anything runs", async () => {
+  test("a cap that is not a number from $0.10 to $50 is refused before anything runs", async () => {
     for (const bad of ["0", "-1", "abc", "Infinity", "51", ""]) {
       const project = path.join(SCRATCH, `cap-bad-${process.pid}`);
       const err = await quiet(() => runCli(["show", "1", "--project", project, "--max-run-usd", bad], async () => stubAgents()).catch((e: unknown) => e));
@@ -70,7 +78,7 @@ describe("terminal spend cap (PRD 0.49)", () => {
   });
 });
 
-describe("terminal turn and time limits (PRD 0.49)", () => {
+describe("terminal turn, time and step cost limits (PRD 1.27)", () => {
   const run = newRun({ id: 7, title: "Add a farewell message", text: "Users get a farewell with their name.", requester: "Rina", at: 0 });
   const calls: { args: string[]; timeoutMs: number }[] = [];
   const runner: Runner = async (args, _cwd, timeoutMs) => {
@@ -81,7 +89,17 @@ describe("terminal turn and time limits (PRD 0.49)", () => {
     claudeAgents({ runner, model: "sonnet", version: "x", ...o }).qa({ run, dir: "/tmp/sample", runDir: ".aidlc/runs/7/", attempt: 1, findings: [], ci: null });
   const turns = (a: string[]) => Number(a[a.indexOf("--max-turns") + 1]);
 
-  test("the defaults are the worker's per-call limits; an option raises them and never lowers them", async () => {
+  test("without an option a call has no limit; with one, every call has the standard limits and that one raised", async () => {
+    calls.length = 0;
+    await qa(terminalLimits({}));
+    await qa(terminalLimits({ "max-turns": "80" }));
+    expect(calls[0]!.args).not.toContain("--max-turns");
+    expect(calls[0]!.args).not.toContain("--max-budget-usd");
+    expect(turns(calls[1]!.args)).toBe(80);
+    expect(calls[1]!.args[calls[1]!.args.indexOf("--max-budget-usd") + 1]).toBe(String(LIMITS.qa.usd));
+  });
+
+  test("a call that has limits has the standard ones; an option raises them and never lowers them", async () => {
     calls.length = 0;
     await qa();
     await qa({ limits: raisedLimits({ "max-turns": "80", "max-minutes": "45" }) });
