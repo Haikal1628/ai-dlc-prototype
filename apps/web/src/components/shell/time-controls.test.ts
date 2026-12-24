@@ -25,7 +25,8 @@ it("waits for a page query to subscribe before offering refresh, then refreshes 
   await act(async () => button.click());
   expect(read).not.toHaveBeenCalled();
   const observer = new QueryObserver(client, { queryKey: key, queryFn: read });
-  await act(async () => { unsubscribe = observer.subscribe(() => {}); });
+  // The cache's note arrives after the render that caused it, so one timer turn later.
+  await act(async () => { unsubscribe = observer.subscribe(() => {}); await new Promise((r) => setTimeout(r, 0)); });
   expect(button.disabled).toBe(false);
   await act(async () => button.click());
   expect(read).toHaveBeenCalledTimes(1);

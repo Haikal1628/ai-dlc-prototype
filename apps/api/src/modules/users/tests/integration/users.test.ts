@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import type { Page } from "@starterkit/shared/contracts/common";
 import { BULK_ALL_MAX, type UserDetailDto, type UserDto, type UserRowDto } from "@starterkit/shared/contracts/users";
-import { PERMISSIONS, type PermissionName } from "@starterkit/shared/permissions";
+import { GRANT_ONLY, PERMISSIONS, type PermissionName } from "@starterkit/shared/permissions";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { call, resetData, signIn } from "../../../../../test/helpers/app";
 import { holdTx, lockWaiters, rows, sqlColumns } from "../../../../../test/helpers/db";
@@ -161,7 +161,7 @@ describe("GET /v1/users", () => {
 });
 
 describe("GET /v1/users/roles", () => {
-  const seededNames = ["Admin", "AI-DLC observer", "AI-DLC product owner", "AI-DLC project admin", "AI-DLC requester", "AI-DLC tech lead", "Approver", "Maker", "Space admin", "Space checker", "Space maker", "Space viewer", "Superadmin", "Viewer"];
+  const seededNames = ["Admin", "AI-DLC member", "AI-DLC product owner", "Approver", "Maker", "Space admin", "Space checker", "Space maker", "Space viewer", "Superadmin", "Viewer"];
   const options = (qs = "", token?: string) => call("GET", `/v1/users/roles?${qs}`, { token });
   it("pages role options { id, name } by name with user.view and needs a session", async () => {
     expect((await options()).status).toBe(401);
@@ -370,9 +370,12 @@ describe("GET/PATCH /v1/users/{id}", () => {
 
   it("the last active Superadmin can't lose the role, be deactivated or deleted; a second Superadmin frees it", async () => {
     // Actor rank means only someone holding every permission can act on a Superadmin. The seed Superadmin sets that
-    // up through the API: a role with every permission for Admin User, and later a second Superadmin.
+    // up through the API: a role with every permission a role may carry for Admin User, and later a second Superadmin.
     const sa = await signIn("superadmin");
-    expect((await call("POST", "/v1/roles", { token: sa, body: { name: "Operators", permissions: [...PERMISSIONS] } })).status).toBe(201);
+    expect((await call("POST", "/v1/roles", { token: sa, body: { name: "Operators", permissions: PERMISSIONS.filter((x) => !GRANT_ONLY.includes(x)) } })).status).toBe(201);
+    // No role carries a grant-only permission through the API, so only a Superadmin outranks a Superadmin; set here directly
+    // to reach the rule behind the rank check.
+    await setPerms("Operators", [...PERMISSIONS]);
     expect((await patch(await idOf("admin"), { roles: ["Admin", "Operators"] }, sa)).status).toBe(200);
     const admin = await signIn("admin");
     const sup = await idOf("superadmin");

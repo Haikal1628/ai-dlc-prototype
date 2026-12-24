@@ -14,7 +14,7 @@ const limits = { ci: { used: 0, max: 2 }, rework: { used: 0, max: 2 }, replan: {
 const steps = [{ key: "request", state: "done" }, { key: "plan", state: "current" }, { key: "planApproval", state: "todo" }, { key: "build", state: "todo" }, { key: "finalApproval", state: "todo" }, { key: "added", state: "todo" }] as const;
 const reading = (question: Question | null = null) => ({ title: "Export invoices as CSV", requester: "Owen Halim", question, waitingFor: ["Owen Halim"] });
 const body = (events: RunEvent[], o: { live?: boolean; question?: Question | null; actor?: RunEvent["actor"] } = {}) =>
-  h(WorkBody, { actor: (o.actor ?? "Planner") as "Planner", events, steps, limits, practice: false, live: o.live ?? true, now: T + 60_000, summary: false, onSummary: () => {}, reading: reading(o.question ?? null) });
+  h(WorkBody, { actor: (o.actor ?? "Planner") as "Planner", events, steps, limits, live: o.live ?? true, now: T + 60_000, summary: false, onSummary: () => {}, reading: reading(o.question ?? null) });
 
 const V1 = "# Goal Baseline\n\nExport the invoice list.\n\n## Acceptance\n\n- A CSV file downloads\n\n## Out of scope\n";
 const V2 = "# Goal Baseline\n\nExport the invoice list.\n\n## Acceptance\n\n- A CSV file downloads\n- Dates use DD MMM YYYY <b>bold</b>\n\n## Out of scope\n";
@@ -74,7 +74,7 @@ describe("the document view (PRD 0.61)", () => {
 describe("Reading without a requester name (an account that is gone)", () => {
   it("says the request plainly", () => {
     seq = 0;
-    const en = html(h(WorkBody, { actor: "Planner", events: [], steps, limits, practice: false, live: false, now: T, summary: false, onSummary: () => {}, reading: { title: "x", requester: null, question: null, waitingFor: [] } }));
+    const en = html(h(WorkBody, { actor: "Planner", events: [], steps, limits, live: false, now: T, summary: false, onSummary: () => {}, reading: { title: "x", requester: null, question: null, waitingFor: [] } }));
     expect(en).toContain("The request");
   });
 });

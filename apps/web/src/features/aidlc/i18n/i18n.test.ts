@@ -3,7 +3,10 @@ import { en } from "./en";
 import { id } from "./id";
 import { ACTORS } from "@starterkit/shared/aidlc/run";
 import { actorName } from "@starterkit/shared/aidlc/names";
-import { getT, LANGS, langOf, placeholders, translate } from "./index";
+import { KIT_WORDS, type KitKey } from "@starterkit/ui/lib/kit-words";
+import { getT, kitWordsOf, LANGS, langOf, placeholders, screenWordsOf, translate } from "./index";
+import { SCREEN_WORDS, type ScreenKey } from "@/lib/shared/screen-words";
+import { ACTION_LABEL } from "@starterkit/shared/audit";
 
 /** DEC-066: English is the source, Indonesian a translation; both catalogs hold the same keys and the same placeholders. */
 describe("AI-DLC message catalogs", () => {
@@ -27,7 +30,7 @@ describe("AI-DLC message catalogs", () => {
   it("translate fills placeholders in the chosen language", () => {
     expect(translate("en", "limit.ciRounds", { used: 2, max: 3 })).toBe("CI rounds this run: 2 of 3");
     expect(translate("id", "limit.ciRounds", { used: 2, max: 3 })).toBe("Putaran CI run ini: 2 dari 3");
-    expect(translate("en", "source.simulation")).toBe("Practice");
+    expect(translate("en", "source.recorded")).toBe("Recorded run");
     // A missing placeholder value or an unknown key fails typecheck (checked by tsc, not at runtime).
     // @ts-expect-error: limit.ciRounds needs { used, max }
     void (() => translate("en", "limit.ciRounds"));
@@ -49,15 +52,30 @@ describe("AI-DLC message catalogs", () => {
     const SAME = new Set([
       "source.live", "actorKind.agent", "meta.endedAgo", "step.request", "step.triage", "step.g1", "step.ci", "step.verified", "step.g2", "step.merge",
       "count.rework", "count.replan", "decision.bound.g2", "title.rework", "title.replan", "title.killed", "titleGate.G1", "titleGate.G2",
-      "projects.col.project", "help.term.g1", "help.term.g2", "help.term.verifiedPr", "help.term.verdict", "net.view.stepper", "net.role.Verified",
-      "net.role.Frontend", "net.role.Backend", "net.role.Database", "net.role.DevOps", "net.kind.agent", "work.live", "work.terminal", "work.rail.here",
+      "projects.col.project", "admin.insights.title", "admin.project.label", "admin.col.project", "admin.requestOne", "admin.spend.col.request", "help.term.g1", "help.term.g2", "help.term.verifiedPr", "help.term.verdict", "net.view.stepper", "net.state.as",
+      "work.live", "work.terminal", "work.rail.here", "newProject.kind.github",
       "work.ci.kind.lint", "work.ci.kind.build", "work.qa.goal", "work.qa.verdict", "stage.triage", "stage.ci", "stage.qa", "stage.merged",
       "projectPage.repo", "runs.col.number", "runs.col.status", "runs.limits", "projectRole.Owner", "projectRole.Approver", "projectRole.Admin",
-      "members.col.status", "home4.tab.live", "office.dash.step.5", "home4.col.project", "side.countOne", "side.nowLabel", "bar.mode.live", "dec.col.request",
+      "members.col.status", "office.dash.step.5", "home4.col.project", "side.countOne", "side.nowLabel", "bar.mode.live", "dec.col.request",
       "reqs.statusFilter", "reqs.col.request", "plain.step.request", "flow.request", "flow.qa", "out.triage", "out.file", "act.doc.request",
       "act.doc.baseline", "act.doc.spec", "act.file", "hstep.request.name", "hstep.testServer.name", "hstep.live.name", "hstep.who.ai",
       // G3 and Live (kontrak G3): a gate name and a word the catalog keeps, as G2 and Live above.
       "step.g3", "step.live", "title.live", "stage.live", "decision.bound.g3", "flow.live", "out.live",
+      // Audit (Q11): a page name the catalog keeps, the Request column, and the quote marks around a reason.
+      "admin.audit.title", "admin.audit.col.request", "admin.audit.quoted",
+      // Settings (Q36): the AI coding tool's product name and version.
+      "admin.tools.codingValue",
+      // Results (F-B5): the PRD's own names of two proof layers (§11.2), and the Request and Project columns.
+      "admin.proof.L1", "admin.proof.L2", "admin.net.col.request", "admin.net.col.project",
+      // People and access (F-B3): the Admin column and the Superadmin role keep their English names (glossary: Admin).
+      "admin.people.col.admin", "admin.people.superadmin",
+      // The people and audit screens: the sign-in words the catalog keeps (Password, Username, Email, 2FA, Reset password),
+      // the copy guide's log names (activity log, sign-in log), the Audit page, record types it keeps (Project, Workflow,
+      // Space, Target) and the sign-in methods' product names.
+      "user.reset", "user.methodPassword", "user.twoFactor", "form.username", "form.email", "form.password",
+      "audit.title", "audit.activityLog", "audit.signInLog", "audit.type.project", "audit.type.workflow", "audit.type.space", "audit.target",
+      "method.password", "method.google", "method.apple",
+      "change.field.username", "change.field.email", "change.field.isActive", "change.field.id",
     ]);
     const same = (Object.keys(en) as (keyof typeof en)[]).filter((k) => en[k] === id[k]);
     expect(same.filter((k) => !SAME.has(k))).toEqual([]);
@@ -75,6 +93,34 @@ describe("AI-DLC message catalogs", () => {
 
   it("the English source follows the copy guide: no exclamation marks, no banned words", () => {
     const banned = /\b(sorry|oops|simply|just|easily|successfully|utilize|in order to|N\/A)\b|!/i;
-    for (const [k, v] of Object.entries(en)) expect(banned.test(v), `${k}: ${v}`).toBe(false);
+    // kit.* is the design system's own English, spread in as it is ("Just now" from format.ts): not this catalog's copy.
+    for (const [k, v] of Object.entries(en)) if (!k.startsWith("kit.")) expect(banned.test(v), `${k}: ${v}`).toBe(false);
+  });
+
+  it("the design system's words (kit.*) are the kit's English source and Indonesian for every one, same placeholders", () => {
+    const kit = Object.keys(KIT_WORDS) as KitKey[];
+    for (const k of kit) {
+      expect(en[k], k).toBe(KIT_WORDS[k]);
+      expect(id[k], k).not.toBe("");
+      expect(placeholders(id[k]), k).toEqual(placeholders(KIT_WORDS[k]));
+    }
+    expect(kitWordsOf("en")).toBeNull();
+    expect(kitWordsOf("id")).toEqual({ lang: "id", words: Object.fromEntries(kit.map((k) => [k, id[k]])) });
+  });
+
+  it("the people and audit screens' words are their English source and Indonesian for every one, same placeholders", () => {
+    const keys = Object.keys(SCREEN_WORDS) as ScreenKey[];
+    for (const k of keys) {
+      expect(en[k], k).toBe(SCREEN_WORDS[k]);
+      expect(id[k], k).not.toBe("");
+      expect(placeholders(id[k]), k).toEqual(placeholders(SCREEN_WORDS[k]));
+    }
+    // every activity action, sign-in event and method has its own name
+    for (const a of Object.keys(ACTION_LABEL)) expect(keys, a).toContain(`action.${a}`);
+    expect(screenWordsOf("en", ["user."])).toBeNull();
+    const audit = screenWordsOf("id", ["audit.", "event."])!;
+    expect(audit.lang).toBe("id");
+    expect(Object.keys(audit.words).every((k) => k.startsWith("audit.") || k.startsWith("event."))).toBe(true);
+    expect(audit.words["event.logout"]).toBe(id["event.logout"]);
   });
 });

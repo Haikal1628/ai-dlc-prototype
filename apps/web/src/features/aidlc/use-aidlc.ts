@@ -1,15 +1,16 @@
 "use client";
+import { bumpActivity } from "./use-live-activity";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AidlcPartsDto, MatchPartDto, PlacePartDto, SavePartsBody, SuggestPartsDto } from "@starterkit/shared/contracts/aidlc";
-import type { AidlcAwayBody, AidlcAwayDto, AidlcDecisionBody, AidlcEventDto, AidlcProjectDto, AidlcProjectPlaceDto, AidlcRequestRowDto, AidlcRunDetailDto, AidlcRunPlaceDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcAwayBody, AidlcAwayDto, AidlcMemberPermissionsBody, AidlcMemberPermissionsDto, AidlcDecisionBody, AidlcDecisionPage, AidlcEventDto, AidlcProjectDto, AidlcProjectPlaceDto, AidlcRequestRowDto, AidlcRunDetailDto, AidlcRunPlaceDto, SubmitAidlcRunBody } from "@starterkit/shared/contracts/aidlc";
 import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import type { Page } from "@starterkit/shared/contracts/common";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
-import { AIDLC_KEY, aidlcPartMatch, aidlcParts, aidlcAway, aidlcBoardColumn, aidlcEvents, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWorkingNow, spaceMemberFaces } from "@/lib/shared/queries";
+import { AIDLC_KEY, aidlcActivityKey, aidlcMemberPermissions, aidlcPartMatch, aidlcParts, aidlcAway, aidlcBoardColumn, aidlcEvents, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWaitingForMe, aidlcWorkingNow, spaceMemberFaces } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
 import { connectAidlcRuns } from "./live-runs";
-import { errorWords, homeWords, runWords, type Words } from "./localize";
+import { errorWords, runWords, type Words } from "./localize";
 import { useAidlcHomeData } from "./use-aidlc-home";
 
 /**
@@ -21,10 +22,7 @@ export { AIDLC_KEY };
 
 /** Home: decisions the caller may take now, the tiles and their projects, across the caller's spaces. */
 export function useAidlcHome(projectId?: string, range: "today" | "7d" | "30d" = "today", part?: string | null) {
-  const t = useT();
-  const q = useAidlcHomeData(projectId, range, part);
-  const words = useMemo(() => (q.data ? homeWords(t, q.data) : null), [t, q.data]);
-  return { ...q, words };
+  return useAidlcHomeData(projectId, range, part);
 }
 
 export function useAidlcProject(space: string) {
@@ -78,6 +76,24 @@ export function useAidlcAwayActions(space: string) {
   return { mark, end };
 }
 
+/** A project's Members and their two permissions (PRD 1.18): every project member reads them; the first 100 found. */
+export function useAidlcMemberPermissions(space: string, q = "") {
+  const { key, url } = aidlcMemberPermissions(space, q);
+  return useQuery({ queryKey: key, queryFn: () => api<Page<AidlcMemberPermissionsDto>>(url), enabled: !!space,
+    // A new search keeps the rows shown meanwhile (a permission is the person's, whatever the search); another project never.
+    placeholderData: (prev, last) => (last?.queryKey[2] === space ? prev : undefined) });
+}
+
+/** Change a Member's two permissions (PRD 1.18; a Product Owner or the app Admin); then every AI-DLC read again (Home's canRequest). */
+export function useSetMemberPermissions(space: string) {
+  const qc = useQueryClient();
+  return useCallback(async (userId: string, body: AidlcMemberPermissionsBody) => {
+    const out = await api<AidlcMemberPermissionsDto>(`/api/spaces/${encodeURIComponent(space)}/aidlc/member-permissions/${encodeURIComponent(userId)}`, { method: "PATCH", body: JSON.stringify(body) });
+    await qc.invalidateQueries({ queryKey: AIDLC_KEY });
+    return out;
+  }, [qc, space]);
+}
+
 /** A project's parts (PRD 0.85): the Parts tab. Every member reads them. */
 export function useAidlcParts(space: string) {
   const { key, url } = aidlcParts(space);
@@ -115,6 +131,12 @@ export function useAidlcRunPlace(id: string) {
 }
 
 /** One run, with its L1 line, failure card and each gate's block in the viewer's language. A 404 is final. */
+/** Q21: the decisions waiting for the viewer, soonest due first (prefetched with the run page). */
+export function useAidlcWaitingForMe() {
+  const { key, url } = aidlcWaitingForMe();
+  return useQuery({ queryKey: key, queryFn: () => api<AidlcDecisionPage>(url) });
+}
+
 export function useAidlcRun(space: string, id: string) {
   const t = useT();
   const { key, url } = aidlcRun(space, id);
@@ -131,7 +153,15 @@ export function useAidlcLive(space: string) {
   const qc = useQueryClient();
   // Q5: while the stream is broken, when it tries again ("Live updates paused" with a countdown); null while live.
   const [retryAt, setRetryAt] = useState<number | null>(null);
-  useEffect(() => connectAidlcRuns(space, () => { void qc.invalidateQueries({ queryKey: AIDLC_KEY }); }, setRetryAt), [qc, space]);
+  // Live activity refreshes without cancelling a read under way (review, 23 Dec 2026): frames come about twice a second
+  // per working run, and a read cancelled on each would never finish; a frame that overtook a read is read again.
+  useEffect(() => {
+    const activity = (queryKey: readonly unknown[]) => { bumpActivity(space); void qc.invalidateQueries({ queryKey }, { cancelRefetch: false }); };
+    return connectAidlcRuns(space, () => {
+      void qc.invalidateQueries({ queryKey: AIDLC_KEY, predicate: (x) => x.queryKey[1] !== "activity" });
+      activity([...AIDLC_KEY, "activity", space]);
+    }, setRetryAt, (id) => activity(aidlcActivityKey(space, id)));
+  }, [qc, space]);
   return retryAt;
 }
 
@@ -150,9 +180,9 @@ export function useAidlcActions(space: string) {
   const t = useT();
   const qc = useQueryClient();
   const running = useRef(false);
-  const [busy, setBusy] = useState<"decide" | "submit" | null>(null);
+  const [busy, setBusy] = useState<"decide" | "submit" | "path" | null>(null);
   const [problem, setProblem] = useState<Words | null>(null);
-  const run = useCallback(async <R,>(kind: "decide" | "submit", call: () => Promise<R>, after: (r: R) => void, onFail: () => Promise<void>): Promise<R | false> => {
+  const run = useCallback(async <R,>(kind: "decide" | "submit" | "path", call: () => Promise<R>, after: (r: R) => void, onFail: () => Promise<void>): Promise<R | false> => {
     if (running.current) return false;
     running.current = true;
     setBusy(kind); setProblem(null);
@@ -174,8 +204,15 @@ export function useAidlcActions(space: string) {
     return run("decide", () => api<AidlcRunDetailDto>(url, { method: "POST", body: JSON.stringify(body) }),
       (r) => qc.setQueryData(key, r), () => qc.invalidateQueries({ queryKey: key }));
   }, [qc, run, space]);
+  // Q20: an Owner moves a light run up to the full path (Planner, then G1); the route checks the rule again.
+  const moveFull = useCallback((id: string, reason: string) => {
+    const { key } = aidlcRun(space, id);
+    const url = `/api/spaces/${encodeURIComponent(space)}/aidlc/runs/${encodeURIComponent(id)}/path` as const;
+    return run("path", () => api<AidlcRunDetailDto>(url, { method: "POST", body: JSON.stringify({ to: "full", reason }) }),
+      (r) => qc.setQueryData(key, r), () => qc.invalidateQueries({ queryKey: key }));
+  }, [qc, run, space]);
   const submit = useCallback((body: SubmitAidlcRunBody) =>
     run("submit", () => api<AidlcRunDetailDto>(`/api/spaces/${encodeURIComponent(space)}/aidlc/runs`, { method: "POST", body: JSON.stringify(body) }),
       (r) => qc.setQueryData(aidlcRun(space, r.id).key, r), async () => {}), [qc, run, space]);
-  return { decide, submit, busy, problem, clearProblem: () => setProblem(null) };
+  return { decide, moveFull, submit, busy, problem, clearProblem: () => setProblem(null) };
 }

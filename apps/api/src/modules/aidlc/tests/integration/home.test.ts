@@ -6,7 +6,7 @@ import { buildReady, ciResult, intakeDone, qaResult, triaged, withReviewSha, eff
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
-import { spaceMembers } from "../../../spaces";
+import { spaceMembers, spaces } from "../../../spaces";
 import { users } from "../../../users";
 import { aidlcOrg, aidlcParts, aidlcProjects, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
@@ -57,23 +57,32 @@ describe("GET /v1/aidlc/home", () => {
     // requester and the Admin as the others who may.
     expect((await json(await home(f.token.dimas))).needsAction.total).toBe(0);
     const s = await json(await home(f.token.dimas));
-    expect((await json(await home(f.token.owen))).needsAction.items[0]).toMatchObject({ projectName: "Tasks app", gate: "g2", number: 1, pool: ["Rina", "Ana"] });
+    expect((await json(await home(f.token.owen))).needsAction.items[0]).toMatchObject({ projectName: "Tasks app", gate: "g2", number: 1, pool: ["Rina"] });
     expect(s.projects.map((p: { name: string }) => p.name)).toEqual(["Tasks app"]);
     expect(s.tiles).toMatchObject({ projects: { active: 1, total: 1 }, waitingOnPeople: 1, cost: { usd: 1, lowerBound: false } });
-    expect(s.tiles.budget).toEqual({ shown: false, reason: "Budget is shown to the project's Owner and Admin." });
+    // Spent today is for the project's Product Owner and the Admin; a Member sees none, and no one a cap (PRD 1.27).
+    expect(s.runs.spentUsd).toBeNull();
+    expect(s.tiles).not.toHaveProperty("budget");
     expect(JSON.stringify(s)).not.toContain("Other app");
+  });
+
+  it("each project says whether its space is archived (a field only: Home still lists it)", async () => {
+    await db.update(spaces).set({ status: "archived" }).where(eq(spaces.id, f.otherSpaceId));
+    const got = await json(await home(f.superadmin));
+    expect(Object.fromEntries(got.projects.map((x: { name: string; archived: boolean }) => [x.name, x.archived]))).toEqual({ "Tasks app": false, "Other app": true });
   });
 
   it("each project names its members (the first five by name, display names only) and whether it is below the minimum team", async () => {
     const s = await json(await home(f.token.dimas));
-    expect(s.projects[0].members).toEqual({ names: ["Ana", "Dimas", "Eko", "Mira", "Obi"], total: 8 });
+    // Q17: Ana is the app's Admin, not a member of the project's space.
+    expect(s.projects[0].members).toEqual({ names: ["Dimas", "Eko", "Mira", "Obi", "Owen"], total: 7 });
     expect(s.projects[0].notLive).toBeNull();
     expect(JSON.stringify(s.projects[0].members)).not.toContain(f.ids.ana);
-    // Down to one Approver is fine since PRD 0.78; no Product Owner is the gap the project page names.
-    await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.role, "aidlc_approver"), inArray(spaceMembers.userId, [f.ids.eko, f.ids.reza])));
+    // Fewer Members is fine since PRD 0.78; no Product Owner is the gap the project page names.
+    await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.role, "aidlc_member"), inArray(spaceMembers.userId, [f.ids.eko, f.ids.reza])));
     expect((await json(await home(f.token.dimas))).projects[0].notLive).toBeNull();
     await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.role, "aidlc_owner")));
-    expect((await json(await home(f.token.dimas))).projects[0].notLive).toEqual({ code: "owner", owners: 0, approvers: 1 });
+    expect((await json(await home(f.token.dimas))).projects[0].notLive).toEqual({ code: "owner", owners: 0, approvers: 0 });
   });
 
   it("Home v4 (PRD 0.83): the Runs card reads the window the query names, from rows ended up to 60 days ago; a bad range is 400", async () => {
@@ -90,14 +99,14 @@ describe("GET /v1/aidlc/home", () => {
     expect((await home(f.token.owen, "?range=week")).status).toBe(400);
   });
 
-  it("over a day's cap is a status for the Owner, never for an Approver (Alvien's ruling, 2026-12-17)", async () => {
-    // The run spent $1 today; the project's day cap is $0.10.
+  it("no day cap (PRD 1.27): the Owner sees today's spend and nothing over a cap, also with an old cap set on the project", async () => {
+    // The run spent $1 today; the column of the old $0.10 day cap is ignored.
     await db.update(aidlcProjects).set({ dayCapCents: 10 }).where(eq(aidlcProjects.id, a));
     const owen = await json(await home(f.token.owen));
-    expect(owen.tiles.budget).toMatchObject({ shown: true, over: true, note: "Today's spend is over the daily cap in a project you own or run. Runs keep going." });
-    expect(owen.projects.map((p: { name: string; overDayCap: boolean }) => [p.name, p.overDayCap])).toEqual([["Tasks app", true]]);
-    const dimas = await json(await home(f.token.dimas));
-    expect(dimas.projects.map((p: { overDayCap: boolean }) => p.overDayCap)).toEqual([false]);
+    expect(owen.runs.spentUsd).toBe(1);
+    expect(owen.runs).not.toHaveProperty("capUsd");
+    expect(owen.tiles).not.toHaveProperty("budget");
+    expect(owen.projects[0]).not.toHaveProperty("overDayCap");
   });
 
   it("a Superadmin reads every space; a member with no AI-DLC role anywhere sees an empty Home; no session is 401", async () => {

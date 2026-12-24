@@ -10,6 +10,7 @@ import { Input } from "../ui/input";
 import { Select } from "../ui/select";
 import { type ActionInput, validateActionInput, validateConfirmText } from "../lib/action-input";
 import { activeElement, focusBack, returnTarget } from "./focus-return";
+import { useKitT } from "./kit-words";
 
 type Props = {
   open: boolean; onOpenChange: (v: boolean) => void;
@@ -18,6 +19,8 @@ type Props = {
   cancelLabel?: string;
   /** The dialog's own words for a screen in another language: the impact box's heading and the close button. */
   impactLabel?: string; closeLabel?: string;
+  /** The dialog's language when it is not the document's (it renders outside the page's own element). */
+  lang?: string;
   /**
    * The kill switch's look (PRD 0.91 mockup): `impactTone="down"` shows the impact on --down-soft with a red dot and no
    * heading; `titleIcon` sits before the title; `cancelPill` makes Cancel a white pill with an outline. Unset, nothing
@@ -75,6 +78,7 @@ function openerNow(): HTMLElement | null {
 /** Risky-action confirmation (spec §7): impact, required reason, audit note, optional ticket, optional typed name. */
 export function ConfirmActionDialog(p: Props) {
   const id = useId();
+  const k = useKitT();
   const [v, setV] = useState<ActionInput>({ reason: "", note: "", ticket: "", confirm: "" });
   const [errors, setErrors] = useState<Partial<Record<keyof ActionInput, string>>>({});
   const [busy, setBusy] = useState(false);
@@ -108,7 +112,7 @@ export function ConfirmActionDialog(p: Props) {
     if (Object.keys(errs).length) return;
     running.current = true; setBusy(true); setFailure(null); detached.current = false;
     try { await p.onConfirm(v, { detached: () => detached.current }); if (!detached.current) close(); }
-    catch (err) { if (!detached.current) setFailure(err instanceof Error ? err.message : "The action didn't complete. Try again."); }
+    catch (err) { if (!detached.current) setFailure(err instanceof Error ? err.message : k("kit.actionFailed")); }
     finally { running.current = false; setBusy(false); }
   }
 
@@ -125,7 +129,7 @@ export function ConfirmActionDialog(p: Props) {
       if (o) p.onOpenChange(true); else close();
     }}>
       {/* Capped at the viewport: header and footer stay put, the fields scroll (the T4c Open dialog is ~950 px tall). */}
-      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)]" {...(p.alert ? { role: "alertdialog" } : {})} {...(p.closeLabel ? { closeLabel: p.closeLabel } : {})}
+      <DialogContent lang={p.lang ?? k.lang} className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)]" {...(p.alert ? { role: "alertdialog" } : {})} closeLabel={p.closeLabel ?? k("kit.close")}
         onCloseAutoFocus={(e) => {
           p.onCloseAutoFocus?.(e);
           if (e.defaultPrevented) return;
@@ -151,7 +155,7 @@ export function ConfirmActionDialog(p: Props) {
             )}
             {p.impact.length > 0 && p.impactTone !== "down" && (
               <div className="grid gap-1.5 rounded-lg border border-line bg-tray px-3 py-2.5 text-body-sm text-fg-2">
-                <span>{p.impactLabel ?? "Impact"}</span>
+                <span>{p.impactLabel ?? k("kit.impact")}</span>
                 <ul className="grid gap-1">{p.impact.map((x) => <li key={x} className="font-medium text-fg">{x}</li>)}</ul>
               </div>
             )}
@@ -192,10 +196,10 @@ export function ConfirmActionDialog(p: Props) {
           <DialogFooter className={cn("shrink-0", p.slideNote && "items-center")}>
             {p.slideNote && <span className="mr-auto text-caption text-fg-3">{p.slideNote}</span>}
             {canDetach
-              ? <Button type="button" variant="ghost" onClick={detach}>{p.closeLabel ?? "Close"}</Button>
+              ? <Button type="button" variant="ghost" onClick={detach}>{p.closeLabel ?? k("kit.close")}</Button>
               : p.cancelPill
-                ? <Button type="button" variant="secondary" className="rounded-full" onClick={close} disabled={busy}>{p.cancelLabel ?? "Cancel"}</Button>
-                : <Button type="button" variant="ghost" onClick={close} disabled={busy}>{p.cancelLabel ?? "Cancel"}</Button>}
+                ? <Button type="button" variant="secondary" className="rounded-full" onClick={close} disabled={busy}>{p.cancelLabel ?? k("kit.cancel")}</Button>
+                : <Button type="button" variant="ghost" onClick={close} disabled={busy}>{p.cancelLabel ?? k("kit.cancel")}</Button>}
             {/* pending, not disabled, while the action runs: the button keeps focus (WCAG 2.4.3); submit ignores a second press */}
             {!p.slide && (
               <Button type="submit" variant={p.destructive ? "destructive" : "default"} pending={busy} disabled={!!p.unavailableReason || !p.onConfirm}>

@@ -1,4 +1,4 @@
-import { isSpacePermission, MODULES } from "@starterkit/shared/permissions";
+import { GRANT_ONLY, isSpacePermission, MODULES } from "@starterkit/shared/permissions";
 
 type Perms = ReadonlySet<string>;
 /** The rows of a matrix: module keys and their actions (the app's MODULES, or a fixed sample in the /ds gallery and tests). */
@@ -25,7 +25,8 @@ export const withDraft = (saved: Perms, d: Draft | null): Set<string> =>
  */
 export function matrixFor(catalog: readonly string[] = [], modules: MatrixModules = MODULES) {
   const views = modules.filter((m) => m.actions.includes("view"));
-  const names = [...new Set([...modules.flatMap((m) => m.actions.map((a) => `${m.key}.${a}`)), ...catalog])];
+  // A grant-only permission (aidlc.members) is never a role's to tick, so the grid leaves it out.
+  const names = [...new Set([...modules.flatMap((m) => m.actions.map((a) => `${m.key}.${a}`)), ...catalog])].filter((p) => !GRANT_ONLY.includes(p));
   const actionOf = (p: string) => p.slice(p.indexOf(".") + 1);
   const ACTIONS: readonly string[] = [...new Set([...modules.flatMap((m) => m.actions), ...names.map(actionOf)])];
   const rowCells = (module: string): string[] => names.filter((p) => p.startsWith(`${module}.`));

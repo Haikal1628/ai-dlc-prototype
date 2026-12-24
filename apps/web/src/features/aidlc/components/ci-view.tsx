@@ -8,20 +8,8 @@ import { Icon } from "@starterkit/ui/ui/icon";
 import { CommandsIcon } from "@starterkit/ui/ui/icons";
 import { useT } from "../i18n/lang";
 import { outputTone } from "../code-tokens";
-import { ciRounds, type CiCheck, type CiRound } from "../work-model";
+import { ciRounds, type CiCheck } from "../work-model";
 
-/** A practice run has no real checks: a labelled sample, a failed round folded under the green one. */
-const PRACTICE_ROUNDS: CiRound[] = [
-  { n: 1, result: "failed", ms: 2400, checks: [
-    { seq: 1, kind: "lint", command: "bun run lint", exit: 0, ms: 600, lines: ["no problems"] },
-    { seq: 2, kind: "test", command: "bun test", exit: 1, ms: 1800, lines: ["(pass) formats a date", "(fail) keeps two decimals", "expected 1.50, got 1.5", " 1 pass", " 1 fail"] },
-  ] },
-  { n: 2, result: "passed", ms: 3300, checks: [
-    { seq: 3, kind: "lint", command: "bun run lint", exit: 0, ms: 600, lines: ["no problems"] },
-    { seq: 4, kind: "build", command: "bun run build", exit: 0, ms: 900, lines: ["built in 0.9 s"] },
-    { seq: 5, kind: "test", command: "bun test", exit: 0, ms: 1800, lines: ["(pass) formats a date", "(pass) keeps two decimals", " 2 pass", " 0 fail"] },
-  ] },
-];
 const OUTPUT_TONE = { pass: "text-code-mint glow", fail: "text-code-red glow", plain: "text-code-mute" } as const;
 const DOT = { ok: "text-code-mint", fail: "text-code-red", running: "text-code-gold" } as const;
 
@@ -47,13 +35,11 @@ function Check({ c }: { c: CiCheck }) {
 /**
  * See the work for CI (PRD 12.11, "Mesin uji"; design's order): the full terminal across the sheet, no editor or file
  * tree. Lint, build and tests as sections, failed tests in red; the latest round open, earlier rounds folded. The code
- * panel's look (PRD 0.68). A practice run shows a labelled sample; with nothing run yet it says when it fills.
+ * panel's look (PRD 0.68). With nothing run yet it says when it fills.
  */
-export function CiTerminal({ events, practice, max }: { events: readonly RunEvent[]; practice: boolean; max: number | null }) {
+export function CiTerminal({ events, max }: { events: readonly RunEvent[]; max: number | null }) {
   const t = useT();
-  const real = useMemo(() => ciRounds(events), [events]);
-  const sample = practice && real.length === 0;
-  const rounds = sample ? PRACTICE_ROUNDS : real;
+  const rounds = useMemo(() => ciRounds(events), [events]);
   const last = rounds.at(-1);
   return (
     <section data-slot="ci-terminal" aria-label={t("work.terminal")} className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-xl bg-code-panel text-code-ink ring-1 ring-code-sep">
@@ -61,8 +47,7 @@ export function CiTerminal({ events, practice, max }: { events: readonly RunEven
         <Icon icon={CommandsIcon} size={16} className="size-4 text-code-mute" />
         <span className="tracking-wide text-code-mute uppercase">{t("work.terminal")}</span>
         {last && <span className="text-code-ink">{max != null && last.n <= max ? t("work.ci.round", { n: last.n, max }) : t("work.ci.roundN", { n: last.n })}</span>}
-        {sample && <span className="text-code-mute">{t("source.simulation")}</span>}
-        <span className="ml-auto text-code-mute">{sample ? t("work.ci.practice") : t("work.ci.hint")}</span>
+        <span className="ml-auto text-code-mute">{t("work.ci.hint")}</span>
       </div>
       {rounds.length === 0 ? <p className="p-4 text-body-sm text-code-mute">{t("work.ci.empty")}</p> : (
         <div data-slot="terminal-scroll" className="scroll-quiet min-h-0 overflow-auto">

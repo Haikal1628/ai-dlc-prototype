@@ -3,7 +3,7 @@ import { EVENT_TITLES, parseTitle, type EventTitleKey } from "./event-titles";
 import {
   answerQuestion, askQuestion, buildReady, ciResult, costOverCap, decideG1, decideG2, decideParked, effectApplied, effectRefused, gateFailed, gateTimeout, stepCostStopped, areaMissing, areaRefused, sharedTouched,
   humanReview, intakeDone, kill, lockedTestsNamed, newRun, planReady, POLICY, qaResult, rerouteToFull, stepInterrupted, stepRetried, systemStop, triaged,
-  upgradeToFull, withBaseline, withReviewSha, type RunState, type Viewer,
+  planChecked, upgradeToFull, withBaseline, withReviewSha, SYSTEM_STOPS, type RunState, type SystemStop, type Viewer,
   CONDITIONAL_AGENTS, designReady, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
   decideG3, decideRollback, deployCommandFailed, deployReadiness, productionChecked, rollbackFailed, stagingChecked,
   clashWarning, mergeAfterSync, previewChecked, previewStopped, syncedWithMain,
@@ -23,7 +23,7 @@ const FULL = { title: "Export monthly report to CSV", text: "Admins download the
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 const HIGH = { title: "Change the login rate limit", text: "Sign-in allows 5 attempts per minute instead of 10." };
 /** Written outside the run rules: by the engine (driven in apps/engine) and by the demo seed (checked in apps/api). */
-const ENGINE_ONLY: EventTitleKey[] = ["stepStarted", "appliedToBranch", "gatePassed", "gateRefused", "edited", "ran", "queued", "handoff", "autoTestsLocked", "demoData", "pushed", "pushFailed", "tasksUpdated"];
+const ENGINE_ONLY: EventTitleKey[] = ["stepStarted", "appliedToBranch", "gatePassed", "gateRefused", "edited", "ran", "queued", "handoff", "autoTestsLocked", "demoData", "pushed", "pushFailed", "pushOff", "tookSource", "tasksUpdated"]; // pushOff, tookSource: the worker's send to and take from the source (source-push.ts)
 
 const start = (t = FULL) => triaged(intakeDone(newRun({ id: 1, ...t, requester: "Rina", at: T }), T), T);
 const atG1 = (t = FULL) => withBaseline(planReady(start(t), T, M, ["Default: CSV uses commas."]), "a".repeat(64));
@@ -67,10 +67,12 @@ function flows(): RunState[] {
   for (const verdict of ["INCONCLUSIVE", "BLOCKED"] as const) w(qaResult(ciResult(buildReady(building(), T, M), true, T, 500), verdict, T, M, POLICY, "technical"));
   // gates timing out (escalated, then parked), at G1, a question and G2
   for (const r of [atG1(), asked, verified()]) w(gateTimeout(gateTimeout(r, T), T));
+  // the plan check at the plan approval: approve, change, nothing usable
+  for (const c of ["approve", "change", null] as const) w(planChecked(withBaseline(atG1(), "a".repeat(64)), c && { recommend: c, reasons: ["One.", "Two."], check: [] }, T, M));
   // stops: budget, every system stop, a gate refusal; retried and interrupted steps
   w(oldBudgetPark(building(), "Run cap reached.", T));
   w(costOverCap(buildReady(building(), T, { cost: 1.5, ms: 1 }), 1, T));
-  for (const c of ["repoMissing", "liveOff", "killSwitch"] as const) w(systemStop(building(), c, "The worker cannot go on.", T));
+  for (const c of SYSTEM_STOPS) w(systemStop(building(), c as SystemStop, "The worker cannot go on.", T));
   w(gateFailed(building(), "A locked test changed.", T, M, "Builder"));
   w(stepCostStopped(building(), T, M, "Builder", 3));
   w(areaRefused(building(), "The change touches the area Product catalog, which this request is not for: src/catalog/list.ts.", T, M));

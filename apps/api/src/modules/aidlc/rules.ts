@@ -1,7 +1,9 @@
+import { planCheckDue } from "@starterkit/shared/aidlc/plan-check";
 import path from "node:path";
-import { DEFAULT_HIGH_RISK_PATHS, POLICY, type Policy } from "@starterkit/shared/aidlc/run";
+import { type ConditionalAgent, DEFAULT_HIGH_RISK_PATHS, POLICY } from "@starterkit/shared/aidlc/run";
 import { WHOLE_APP } from "@starterkit/shared/aidlc/parts";
 import type { Stage } from "@starterkit/shared/aidlc/stages";
+import { PROJECT_AGENTS, type ProjectAgent } from "@starterkit/shared/aidlc/settings";
 
 /**
  * Why a target repository path is refused, or null (DEC-066, AGENTS §1): the target lives outside this repository, so a
@@ -22,19 +24,13 @@ export function repoPathProblem(repoPath: string, appRoot: string): string | nul
 
 /** The policy version the app runs projects under (their gate SLA and triage settings over the org `POLICY`). */
 export const POLICY_VERSION = "aidlc-policy-2";
-interface Settings { slaHours: number; highRiskPaths: string[] | null; lightMaxFiles: number | null; lightMaxLines: number | null }
 /** The org defaults the Settings tab shows next to the project's own values. */
 export const SETTINGS_DEFAULTS = { policyVersion: POLICY_VERSION, highRiskPaths: [...DEFAULT_HIGH_RISK_PATHS], lightMaxFiles: POLICY.lightMaxFiles, lightMaxLines: POLICY.lightMaxLines };
-/**
- * What the engine runs a project with (PRD 12.4 Settings): the org policy with the project's gate SLA and light-path size
- * limits, and its high-risk paths when set (undefined: the repository's `.aidlc/project.json`, or the default list).
- */
-export function engineSettings(x: Settings): { policy: Policy; highRiskPaths: readonly string[] | undefined } {
-  return {
-    policy: { ...POLICY, version: POLICY_VERSION, gateTimeoutMs: x.slaHours * 3_600_000, lightMaxFiles: x.lightMaxFiles ?? POLICY.lightMaxFiles, lightMaxLines: x.lightMaxLines ?? POLICY.lightMaxLines },
-    highRiskPaths: x.highRiskPaths ?? undefined,
-  };
-}
+/** The conditional agents a project's new runs may call (owner, 22 Dec 2026; the terminal's `--roles`). The database's
+ * check keeps the list to Architect, Designer and Security. */
+export const conditionalAgents = (x: { agentRoles: string[] | null }): ConditionalAgent[] => (x.agentRoles ?? []) as ConditionalAgent[];
+/** A list of the project's agents in `PROJECT_AGENTS` order, so the same choice is stored and answered one way. */
+export const projectAgents = (a: readonly string[]): ProjectAgent[] => PROJECT_AGENTS.filter((x) => a.includes(x));
 
 /**
  * One run per part at a time (PRD 1.08, keputusan 14 changed; pesanan B3): each part of the app is a lane, where one run
@@ -67,6 +63,16 @@ export function queuedAtOf(run: { log: readonly { title: string; at: number }[] 
   const last = run.log.at(-1);
   return last?.title === "Queued" ? last.at : null;
 }
+/**
+ * The Queued line of a request sent while AI is stopped, written when it is sent (design, 23 Dec 2026): Home, the sidebar,
+ * Requests and the run page read it as queued until its first step runs; once AI is on and another run is ahead, the
+ * worker replaces it with the usual line.
+ */
+export const AI_STOPPED_QUEUED = "Waiting for its turn: the AI is stopped. It starts once the AI is turned on.";
+export const queuedForAi = (run: { log: readonly { title: string; text?: string }[] }) => {
+  const last = run.log.at(-1);
+  return last?.title === "Queued" && last.text === AI_STOPPED_QUEUED;
+};
 /**
  * The run whose turn it is: the slot's run, while it works. A run given the turn may still read as queued until its step
  * saves (a CI step saves only at its end), so its "Queued" line does not free the turn: the worker frees a run's turns
@@ -122,6 +128,8 @@ export function queueFullIn(lane: string, slots: Slots, runs: readonly SlotRun[]
 /** Which global limit a step takes: an agent slot, the CI slot, or none (a deterministic step or a decision's effect). */
 export function stepNeeds(run: { stage: Stage; applying?: { kind: string } | null }): "agent" | "ci" | null {
   if (run.applying) return null;
+  // The plan check at the plan approval is an AI call too (PRD 12.13 item 4).
+  if (run.stage === "g1" && planCheckDue(run as Parameters<typeof planCheckDue>[0])) return "agent";
   if (AGENT_STAGES.includes(run.stage)) return "agent";
   return run.stage === "ci" ? "ci" : null;
 }
@@ -135,4 +143,44 @@ const GATES: readonly Stage[] = ["g1", "needsInput", "verified"];
 export function slaDue(run: { stage: Stage; at: number; escalated?: boolean; applying?: { kind: string } | null }, slaHours: number): number | null {
   if (!GATES.includes(run.stage) || run.applying) return null;
   return run.at + slaHours * 3_600_000 * (run.escalated ? 2 : 1);
+}
+
+/** What a person decided as, the words Audit shows (design, 23 Dec 2026). */
+export const DECIDED_AS = ["Owner", "Requester", "Admin"] as const;
+export type DecidedAs = (typeof DECIDED_AS)[number];
+/**
+ * What a person decided as, one rule for the decision row (`role_at`, written when they decide) and Audit (for an old row
+ * without it). The seat only names the person when it is "Admin" (an Admin acting as one: an escalation, a stopped request);
+ * a Product Owner, the request's sender and an Admin all sit on the Owner and Approver seats (members.ts), so those are
+ * named by what they are: a Product Owner of the run's space, else the request's sender, else an app Admin; null for none.
+ */
+export function decidedAs(x: { seat: string; owner: boolean; requester: boolean; appAdmin: boolean }): DecidedAs | null {
+  if (x.seat === "Admin") return "Admin";
+  if (x.owner) return "Owner";
+  if (x.requester) return "Requester";
+  return x.appAdmin ? "Admin" : null;
+}
+
+/** The line a live activity block cut at its size limit ends with. */
+export const BLOCK_SHORTENED = "… output shortened";
+/** A live activity block within `maxBytes` (UTF-8): cut on a character, never inside one, ending with BLOCK_SHORTENED. */
+export function cutBlock(block: string, maxBytes: number): string {
+  if (Buffer.byteLength(block) <= maxBytes) return block;
+  const room = maxBytes - Buffer.byteLength(`\n${BLOCK_SHORTENED}`);
+  let lo = 0, hi = block.length;
+  while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (Buffer.byteLength(block.slice(0, mid)) <= room) lo = mid; else hi = mid - 1; }
+  // A surrogate pair left half is not a character: step back over it.
+  const end = lo > 0 && /[\uD800-\uDBFF]/.test(block[lo - 1]!) ? lo - 1 : lo;
+  return `${block.slice(0, end)}\n${BLOCK_SHORTENED}`;
+}
+
+/**
+ * The run stream checks the reader's session and access before it sends (stream.ts). A run frame, a resync and the first
+ * frame always check; a frame that only says live activity grew (about twice a second per working run) reuses an ok of
+ * the last ACCESS_RECHECK_MS, so many open tabs don't each query the database on every flush (review, 23 Dec 2026). Such
+ * a frame carries a run id and a number only, never content.
+ */
+export const ACCESS_RECHECK_MS = 5_000;
+export function accessCheckDue(o: { runs: number; again: boolean; okAt: number | null; now: number }): boolean {
+  return o.runs > 0 || o.again || o.okAt === null || o.now - o.okAt >= ACCESS_RECHECK_MS;
 }

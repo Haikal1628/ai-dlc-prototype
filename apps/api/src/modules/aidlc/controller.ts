@@ -1,11 +1,24 @@
 import { Elysia } from "elysia";
-import { AidlcAwayBody, AidlcAwayListQuery, AidlcDecisionBody, AidlcDecisionListQuery, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { AidlcAwayBody, AidlcAwayListQuery, AidlcMemberPermissionsBody, AidlcMemberPermissionsListQuery, AidlcDecisionBody, AidlcDecisionListQuery, AidlcPathBody, AidlcActivityListQuery, NewAidlcProjectBody, AidlcEventListQuery, AidlcHomeQuery, AidlcRequestListQuery, AidlcRunListQuery, AidlcSearchQuery, CreateAidlcProjectBody, ImportAidlcRunBody, KillSwitchBody, MatchPartBody, PlacePartBody, SavePartsBody, SuggestPartsBody, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import { AdminDecisionQuery, AdminDecisionsQuery, AdminAgentBody, AdminCreatorBody, AdminKillHistoryQuery, AdminNetworkQuery, AdminNetworkRunQuery, AdminPeopleQuery, AdminPolicyBody, AdminResultsQuery, AdminSpendingQuery, AdminSpendRequestQuery } from "@starterkit/shared/contracts/aidlc-admin";
+import { csvResponse } from "../../kernel/csv-response";
+import { homeWithCreate, newProject, removeProject, retrySetup } from "./new-project";
+import { pushAgain } from "./source-push";
 import { body, idParam } from "../../kernel/parse";
+import { adminDecision, adminDecisionList, adminDecisionListCsv, adminDecisions } from "./admin-decisions";
+import { setAdminCreator } from "./admin-creators";
+import { adminPeople, adminPerson } from "./admin-people";
+import { adminNetwork, adminNetworkRuns } from "./admin-network";
+import { adminResults } from "./admin-results";
+import { requireAppAdmin } from "./admin-access";
+import { adminAgents, adminKillHistory, adminPolicy, saveAdminPolicy, switchAdminAgent } from "./admin-settings";
+import { adminSpending, adminSpendRequests, adminSpendRequestsCsv } from "./admin-spending";
 import { guard } from "../auth";
 import { aidlcStream } from "./stream";
 import { awayPage, endAway, setAway } from "./away";
+import { memberPermissionsPage, setMemberPermissions } from "./member-flags";
 import { matchRequest, partsOf, placePart, retryPartsWrite, saveParts, suggestParts } from "./parts";
-import { searchOf, orgKillOf, setOrgKill, createProject, decideRun, decisionPage, requestPage, eventPage, homeOf, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, submitRun, updateProject } from "./service";
+import { searchOf, orgKillOf, setOrgKill, createProject, decideRun, moveToFull, decisionPage, requestPage, activityPage, eventPage, importRun, projectOf, projectPlace, runDetail, runPage, runPlace, setKillSwitch, submitRun, updateProject } from "./service";
 
 /**
  * DEC-066: a space's AI-DLC project, its runs and events. Sending a request and deciding on a run need only `aidlc.view`
@@ -15,8 +28,25 @@ export const aidlcController = () =>
   new Elysia()
     .use(guard)
     // Home spans the caller's spaces: any live session; homeOf reads only the spaces where they hold aidlc.view.
-    .get("/v1/aidlc/home", (c) => homeOf(c.ctx, c.query), { query: AidlcHomeQuery, guard: null })
+    .get("/v1/aidlc/home", (c) => homeWithCreate(c.ctx, c.query), { query: AidlcHomeQuery, guard: null })
     .get("/v1/aidlc/search", (c) => searchOf(c.ctx, c.query), { query: AidlcSearchQuery, guard: null })
+    // The admin pages (Q9 on): the app's Admins only, checked in admin-results.ts before any read.
+    .get("/v1/aidlc/admin/results", (c) => adminResults(c.ctx, c.query), { query: AdminResultsQuery, guard: null })
+    .get("/v1/aidlc/admin/results/network", (c) => adminNetwork(c.ctx, c.query), { query: AdminNetworkQuery, guard: null })
+    .get("/v1/aidlc/admin/results/network/runs", (c) => adminNetworkRuns(c.ctx, c.query), { query: AdminNetworkRunQuery, guard: null })
+    .get("/v1/aidlc/admin/people", (c) => adminPeople(c.ctx, c.query), { query: AdminPeopleQuery, guard: null })
+    .get("/v1/aidlc/admin/people/:id", (c) => adminPerson(c.ctx, c.params.id), { guard: null })
+    .put("/v1/aidlc/admin/creators/:id", async (c) => { requireAppAdmin(c.ctx); return setAdminCreator(c.ctx, c.params.id, await body(c, AdminCreatorBody)); }, { guard: null })
+    .get("/v1/aidlc/admin/spending", (c) => adminSpending(c.ctx, c.query), { query: AdminSpendingQuery, guard: null })
+    .get("/v1/aidlc/admin/spending/requests", async (c) => (c.query.format === "csv" ? csvResponse("cost-per-request", await adminSpendRequestsCsv(c.ctx, c.query)) : adminSpendRequests(c.ctx, c.query)), { query: AdminSpendRequestQuery, guard: null })
+    .get("/v1/aidlc/admin/decisions/summary", (c) => adminDecisions(c.ctx, c.query), { query: AdminDecisionsQuery, guard: null })
+    .get("/v1/aidlc/admin/decisions", async (c) => (c.query.format === "csv" ? csvResponse("run-decisions", await adminDecisionListCsv(c.ctx, c.query)) : adminDecisionList(c.ctx, c.query)), { query: AdminDecisionQuery, guard: null })
+    .get("/v1/aidlc/admin/decisions/:id", (c) => adminDecision(c.ctx, c.params.id), { guard: null })
+    .get("/v1/aidlc/admin/kill-history", (c) => adminKillHistory(c.ctx, c.query), { query: AdminKillHistoryQuery, guard: null })
+    .get("/v1/aidlc/admin/policy", (c) => adminPolicy(c.ctx), { guard: null })
+    .post("/v1/aidlc/admin/policy", async (c) => { requireAppAdmin(c.ctx); return saveAdminPolicy(c.ctx, await body(c, AdminPolicyBody)); }, { guard: null })
+    .get("/v1/aidlc/admin/agents", (c) => adminAgents(c.ctx), { guard: null })
+    .post("/v1/aidlc/admin/agents", async (c) => { requireAppAdmin(c.ctx); return switchAdminAgent(c.ctx, await body(c, AdminAgentBody)); }, { guard: null })
     // The Requests and Decisions pages (PRD 12.4) span the caller's spaces the same way.
     .get("/v1/aidlc/requests", (c) => requestPage(c.ctx, c.query), { query: AidlcRequestListQuery, guard: null })
     .get("/v1/aidlc/decisions", (c) => decisionPage(c.ctx, c.query), { query: AidlcDecisionListQuery, guard: null })
@@ -45,6 +75,16 @@ export const aidlcController = () =>
       { guard: { space: "aidlc.view" } },
     )
     .post("/v1/spaces/:spaceId/aidlc/away/:id/end", (c) => endAway(c.ctx, idParam(c.params.id, "away period")), { guard: { space: "aidlc.view" } })
+    // Q17 (PRD 1.18): a Member's two permissions; every member reads them, the Product Owner and the app's Admin set them.
+    .get("/v1/spaces/:spaceId/aidlc/member-permissions", (c) => memberPermissionsPage(c.ctx, c.query), { query: AidlcMemberPermissionsListQuery, guard: { space: "aidlc.view" } })
+    .patch(
+      "/v1/spaces/:spaceId/aidlc/member-permissions/:userId",
+      async (c) => {
+        const b = await body(c, AidlcMemberPermissionsBody);
+        return setMemberPermissions(c.ctx, idParam(c.params.userId, "Member"), b);
+      },
+      { guard: { space: "aidlc.manage" } },
+    )
     .post(
       "/v1/spaces/:spaceId/aidlc/project",
       async (c) => {
@@ -52,6 +92,31 @@ export const aidlcController = () =>
         const result = await createProject(c.ctx, b);
         c.set.status = 201;
         return result;
+      },
+      { guard: { space: "aidlc.manage" } },
+    )
+    // New project (F-A5): any live session; mayCreateProject decides who, before the location is read.
+    .post(
+      "/v1/aidlc/projects",
+      async (c) => {
+        const b = await body(c, NewAidlcProjectBody);
+        const result = await newProject(c.ctx, b);
+        c.set.status = 201;
+        return result;
+      },
+      { guard: null },
+    )
+    .post("/v1/spaces/:spaceId/aidlc/project/setup/retry", (c) => retrySetup(c.ctx), { guard: { space: "aidlc.manage" } })
+    .post("/v1/spaces/:spaceId/aidlc/runs/:id/push", async (c) => {
+      await pushAgain(c.ctx, idParam(c.params.id, "run"));
+      c.set.status = 202;
+      return null;
+    }, { guard: { space: "aidlc.manage" } })
+    .delete(
+      "/v1/spaces/:spaceId/aidlc/project",
+      async (c) => {
+        await removeProject(c.ctx);
+        c.set.status = 204;
       },
       { guard: { space: "aidlc.manage" } },
     )
@@ -112,8 +177,20 @@ export const aidlcController = () =>
       },
       { guard: { space: "aidlc.view" } },
     )
+    .post(
+      "/v1/spaces/:spaceId/aidlc/runs/:id/path",
+      async (c) => {
+        const b = await body(c, AidlcPathBody);
+        return moveToFull(c.ctx, idParam(c.params.id, "run"), b);
+      },
+      { guard: { space: "aidlc.view" } },
+    )
     .get("/v1/spaces/:spaceId/aidlc/runs/:id", (c) => runDetail(c.ctx, idParam(c.params.id, "run")), { guard: { space: "aidlc.view" } })
     .get("/v1/spaces/:spaceId/aidlc/runs/:id/events", (c) => eventPage(c.ctx, idParam(c.params.id, "run"), c.query), {
       query: AidlcEventListQuery,
+      guard: { space: "aidlc.view" },
+    })
+    .get("/v1/spaces/:spaceId/aidlc/runs/:id/activity", (c) => activityPage(c.ctx, idParam(c.params.id, "run"), c.query), {
+      query: AidlcActivityListQuery,
       guard: { space: "aidlc.view" },
     });

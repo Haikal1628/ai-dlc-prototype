@@ -29,7 +29,7 @@ const DEFAULTS = { q: "", status: "" };
 
 /**
  * The project's Requests table (PRD 0.37, mockup halaman-project): the request with its size and why it needs extra care,
- * where it is now in one plain sentence, the six-step stepper, room used against the caps, age and who it waits on by
+ * where it is now in one plain sentence, the six-step stepper, room used (CI rounds and cost), age and who it waits on by
  * name. A finished request is quieter (grey ink), never lower than the body text's contrast.
  */
 export function projectRequestColumns(t: T): Column<AidlcRequestRowDto>[] {
@@ -52,8 +52,8 @@ export function projectRequestColumns(t: T): Column<AidlcRequestRowDto>[] {
     { key: "room", header: t("preq.col.room"), mobile: "hidden", cell: (r) => <span className="whitespace-nowrap text-body-sm text-fg-2 tabular-nums">{roomWords(t, r.limits.ci, r.cost)}</span> },
     { key: "age", header: t("preq.col.age"), mobile: "hidden", cell: (r) => <span className="whitespace-nowrap"><RelativeTime at={Date.parse(r.createdAt)} /></span> },
     { key: "waitingOn", header: t("preq.col.waitingOn"), mobile: "meta", cell: (r) => {
-      const who = waitingNames(t, r.waitingFor);
-      return who ? <span className="text-body-sm text-fg">{who}</span> : <span className="text-body-sm text-fg-3">{t("preq.none")}</span>;
+      const who = waitingNames(t, r.waitingFor, 3);
+      return who ? <span className="text-body-sm text-fg" title={waitingNames(t, r.waitingFor)}>{who}</span> : <span className="text-body-sm text-fg-3">{t("preq.none")}</span>;
     } },
   ];
 }

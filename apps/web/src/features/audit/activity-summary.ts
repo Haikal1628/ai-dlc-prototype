@@ -1,10 +1,15 @@
 import type { ActivityDto } from "@starterkit/shared/contracts/audit";
+import { englishOf, type Say } from "@/lib/shared/words/fill";
+import { AUDIT_WORDS } from "@/lib/shared/words/audit-words";
 
-const TYPES: Record<string, string> = { user: "User", role: "Role", permission: "Permission", project: "Project", profile: "Profile", workflow: "Workflow", connector: "Integration", space: "Space", approval: "Approval" };
-/** Event identity only: no lookup or assumption that the target still exists. */
-export function activitySummary(entry: Pick<ActivityDto, "actor" | "target">): string {
-  const actor = entry.actor.name || entry.actor.id || "Unknown user";
-  const target = entry.target.label || entry.target.id || "Unknown target";
-  const type = Object.hasOwn(TYPES, entry.target.type) ? TYPES[entry.target.type] : entry.target.type;
-  return `By ${actor} · ${type ? `${type}: ` : ""}${target}`;
+type AuditKey = keyof typeof AUDIT_WORDS;
+const ENGLISH: Say<AuditKey> = englishOf(AUDIT_WORDS);
+
+const TYPES = ["user", "role", "permission", "project", "profile", "workflow", "connector", "space", "approval"];
+/** Event identity only: no lookup or assumption that the target still exists. A recorded type this build doesn't name shows as recorded. */
+export function activitySummary(entry: Pick<ActivityDto, "actor" | "target">, say: Say<AuditKey> = ENGLISH): string {
+  const actor = entry.actor.name || entry.actor.id || say("audit.unknownUser");
+  const target = entry.target.label || entry.target.id || say("audit.unknownTarget");
+  const type = TYPES.includes(entry.target.type) ? say(`audit.type.${entry.target.type}` as AuditKey) : entry.target.type;
+  return say("audit.by", { actor, rest: `${type ? `${type}: ` : ""}${target}` });
 }

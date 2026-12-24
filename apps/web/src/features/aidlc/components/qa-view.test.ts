@@ -11,8 +11,8 @@ const ev = (e: Partial<RunEvent> & Pick<RunEvent, "actor" | "kind">): RunEvent =
   ({ v: 4, run: 1, seq: ++seq, at: T + seq * 1000, source: "agent", basis: "evidence", title: "", text: "", policyVersion: "p", ...e }) as RunEvent;
 const limits = { rework: { used: 0, max: 2 } };
 const steps = [{ key: "request", state: "done" }, { key: "build", state: "current" }] as const;
-const body = (events: RunEvent[], o: { practice?: boolean } = {}) =>
-  h(WorkBody, { actor: "QA", events, steps, limits, practice: o.practice ?? false, live: false, now: T + 60_000, summary: false, onSummary: () => {} });
+const body = (events: RunEvent[]) =>
+  h(WorkBody, { actor: "QA", events, steps, limits, live: false, now: T + 60_000, summary: false, onSummary: () => {} });
 const criteria = [
   { criterion: "Zero shows No open tasks", met: true, evidence: "openCount([]) is \"No open tasks\"." },
   { criterion: "One task reads 1 open task", met: true, evidence: "openCount([a]) is \"1 open task\"." },
@@ -41,15 +41,16 @@ describe("See the work: the QA Engineer's goals and evidence", () => {
     // The engine's restatement of PASS is no note: the band says the meaning once.
     expect(en).not.toContain("Every acceptance criterion is shown met");
   });
-  it("before a verdict it says when the goals show; a verdict without goals says so; a practice run shows a labelled sample", () => {
+  it("before a verdict it says when the goals show; a verdict without goals says so; nothing is made up (decision 34: no Practice)", () => {
     seq = 0;
     expect(html(body([ev({ actor: "QA", kind: "step", title: "Reading the change" })]))).toContain("Goals show here once the QA Engineer has judged the work.");
     seq = 0;
     const blocked = html(body([ev({ actor: "QA", kind: "step", title: "QA verdict: BLOCKED", text: "A locked test needs a change. Cost $0.01." })]));
     expect(blocked).toContain("This verdict recorded no goal-by-goal results.");
     expect(blocked).toMatch(/data-slot="qa-verdict" data-verdict="BLOCKED"[\s\S]*A locked test needs a change\./);
-    const p = html(body([], { practice: true }));
-    expect(p).toMatch(/data-slot="qa-goals"[\s\S]*Practice/);
-    expect(p).toContain('data-slot="qa-goal"');
+    const none = html(body([]));
+    expect(none).toContain("Goals show here once the QA Engineer has judged the work.");
+    expect(none).not.toContain('data-slot="qa-goal"');
+    expect(none).not.toContain("Practice");
   });
 });

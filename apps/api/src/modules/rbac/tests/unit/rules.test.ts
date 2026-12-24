@@ -1,13 +1,23 @@
 // RBAC cases of the web mock's rules.test.ts (deleted in Task 9), on the shapes the API has (a role row, a holder count).
 import { describe, expect, it } from "bun:test";
 import { PERMISSIONS, type PermissionName } from "@starterkit/shared/permissions";
-import { checkPermissionGrant, checkRoleChange, checkRoleGrant, inCatalogOrder, permissionDelta } from "../../rules";
+import { checkAdminName, checkPermissionGrant, checkRoleChange, checkRoleGrant, inCatalogOrder, permissionDelta } from "../../rules";
 
 const role = (name: string, permissions: PermissionName[], locked = false) => ({ name, locked, permissions });
 const superRole = role("Superadmin", [...PERMISSIONS], true);
 const viewerRole = role("Viewer", ["user.view", "role.view"]);
 
 describe("rbac rules", () => {
+  it("the app's Admin role keeps its name, and no other role takes it, in any letter case (it grants AI-DLC by name)", () => {
+    expect(checkAdminName("Admin", "Ops")).toBe("invalid_state");
+    expect(checkAdminName("Admin", "ADMIN")).toBe("invalid_state");
+    expect(checkAdminName("Admin", "Admin")).toBeNull();
+    expect(checkAdminName(null, "admin")).toBe("invalid_state");
+    expect(checkAdminName("Auditor", "Admin")).toBe("invalid_state");
+    expect(checkAdminName("Auditor", "Auditors")).toBeNull();
+    expect(checkAdminName(null, "Admins")).toBeNull();
+  });
+
   it("superadmin role cannot be edited or deleted", () => {
     expect(checkRoleChange(superRole, "edit", 0)).toBe("superadmin_locked");
     expect(checkRoleChange(superRole, "delete", 0)).toBe("superadmin_locked");

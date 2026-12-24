@@ -1,0 +1,137 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Audit v3</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Poppins:wght@500;600&display=block">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Plus Jakarta Sans",system-ui,sans-serif;font-size:13px;background:#cfd3dc}
+.cap{background:#0d0e12;color:#fff;font-weight:600;padding:10px 20px}
+.f{width:1440px;display:flex;position:relative;color:var(--fg);background:var(--side);
+--side:#fff;--bg:#eef1f8;--card:#fff;--tray:#f5f6fb;--line:#eceef4;--fg:#1b2030;--fg2:#4a5263;--fg3:#7a8193;--acc:#1b2030;--accs:#eef0f4;--ok:#16a36a;--warn:#c27c0e;--bad:#e0445a;--blue:#2d8fd5;--bink:#16181d;--bacc:#5b4cf0;--sh:0 1px 2px rgba(20,24,40,.04),0 6px 24px rgba(20,24,40,.05)}
+.dark{--side:#14151b;--bg:#0d0e13;--card:#191a22;--tray:#20212a;--line:#272934;--fg:#eceef3;--fg2:#b6bccb;--fg3:#8a91a2;--acc:#eceef3;--accs:#2a2c36;--ok:#4cc995;--warn:#e7aa4a;--bad:#f07a8b;--blue:#6cb6ec;--bink:#f4f5f7;--bacc:#8b80ff;--sh:none}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes grow{from{transform:scaleY(0)}}
+@keyframes pop{0%{opacity:0;transform:scale(.3)}70%{transform:scale(1.25)}100%{opacity:1;transform:none}}
+@keyframes flash{0%,30%{background:var(--accs)}100%{background:transparent}}
+@keyframes slidein{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
+@keyframes ring{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--acc) 45%,transparent)}100%{box-shadow:0 0 0 9px transparent}}
+/* sidebar */
+.side{width:248px;flex:none;padding:22px 16px;display:flex;flex-direction:column}
+.logo{display:flex;align-items:center;gap:10px;font-family:Poppins;font-weight:600;font-size:18px;padding:0 10px 26px;letter-spacing:-.02em}
+.bdot{transform-origin:31.36px 11.25px;animation:pop .5s .2s both}.logo i{width:12px;height:12px;border-radius:6px;background:var(--acc);box-shadow:0 0 0 5px var(--accs)}
+.ni{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:14px;color:var(--fg2);font-weight:500;margin-bottom:4px;transition:background .15s,color .15s}
+.ni:hover{background:var(--tray);color:var(--fg)}
+.ni svg{width:20px;height:20px;flex:none}
+.ni .r{margin-left:auto;color:var(--fg3);font-size:12px;font-weight:500}
+.ni.on{background:var(--acc);color:#fff;box-shadow:0 6px 16px color-mix(in srgb,var(--acc) 35%,transparent)}.ni.on .r{color:#fff}
+.dark .ni.on{color:#14151b}
+.gh{font-size:11.5px;color:var(--fg3);padding:18px 14px 8px}
+.me{margin-top:auto;display:flex;align-items:center;gap:10px;padding:12px 10px;border-top:1px solid var(--line)}
+.me small{display:block;font-size:11px;color:var(--fg3)}
+.av{width:32px;height:32px;border-radius:16px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;flex:none}
+/* main */
+.main{flex:1;display:flex;flex-direction:column}
+.top{height:72px;display:flex;align-items:center;padding:0 28px;gap:14px}
+.top h1{font-family:Poppins;font-weight:600;font-size:21px;letter-spacing:-.02em}
+.circ{width:40px;height:40px;border-radius:20px;background:var(--tray);display:inline-flex;align-items:center;justify-content:center;color:var(--fg2)}.circ svg{width:19px}
+.srch{margin-left:auto;width:300px;background:var(--tray);border-radius:20px;padding:11px 16px;color:var(--fg3)}
+.btn{border-radius:12px;padding:10px 16px;background:var(--fg);color:var(--side);font-weight:600;font-size:12.5px;white-space:nowrap}
+.btn2{border-radius:12px;padding:8px 14px;background:var(--tray);color:var(--fg);font-weight:500;font-size:12.5px;white-space:nowrap;display:inline-flex;gap:6px;align-items:center}
+.content{flex:1;background:var(--bg);border-radius:28px 0 0 0;padding:26px 28px 30px}
+.lead{color:var(--fg3);margin-bottom:16px;display:flex;justify-content:space-between;align-items:center}
+.tabs{display:flex;gap:22px;border-bottom:1px solid var(--line);margin-bottom:20px}.tabs div{padding:0 2px 12px;color:var(--fg3);font-weight:500}.tabs .on{color:var(--fg);box-shadow:inset 0 -2px 0 var(--acc)}
+.card{background:var(--card);border-radius:20px;box-shadow:var(--sh);animation:rise .4s both}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:16px}
+.kpi{padding:18px 20px}.kpi:nth-child(2){animation-delay:.05s}.kpi:nth-child(3){animation-delay:.1s}.kpi:nth-child(4){animation-delay:.15s}
+.kh{display:flex;align-items:center;gap:10px}.ki{width:34px;height:34px;border-radius:11px;background:var(--accs);color:var(--acc);display:inline-flex;align-items:center;justify-content:center;flex:none}.ki svg{width:19px}
+.kpi .q{color:var(--fg2);font-weight:500}.kpi b{display:block;font-size:26px;font-weight:600;letter-spacing:-.02em;margin:14px 0 4px;font-variant-numeric:tabular-nums}.kpi small{color:var(--fg3);font-size:11.5px}
+.up{color:var(--ok);font-weight:600}
+.row2{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;margin-bottom:16px}
+.ch{padding:18px 20px}.chh{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.chh b{font-size:15px;font-weight:600}
+.bars{display:flex;align-items:flex-end;gap:10px;height:170px;padding-top:34px;border-bottom:1px solid var(--line)}
+.bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;height:100%;position:relative}
+.bar i{display:block;border-radius:8px;transform-origin:bottom;animation:grow .7s both}
+.bar.hi i:first-child{outline:none}
+.tip{position:absolute;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--side);font-size:11px;padding:6px 9px;border-radius:9px;white-space:nowrap;top:-6px}
+.xl{display:flex;gap:10px;margin-top:6px}.xl span{flex:1;text-align:center;font-size:11px;color:var(--fg3)}
+.leg{display:flex;gap:16px;justify-content:center;margin-top:12px;font-size:11.5px;color:var(--fg2)}.leg span:before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px;background:var(--c);vertical-align:-1px}
+.who{display:flex;flex-direction:column;gap:12px}
+.wr{display:flex;align-items:center;gap:10px}.wr .nm{width:120px}.wr .nm small{display:block;color:var(--fg3);font-size:11px}
+.track{flex:1;height:8px;border-radius:4px;background:var(--tray);overflow:hidden}.track i{display:block;height:100%;border-radius:4px;background:var(--acc);transform-origin:left;animation:growx .8s both}
+@keyframes growx{from{transform:scaleX(0)}}
+.wr .v{width:56px;text-align:right;color:var(--fg2);font-variant-numeric:tabular-nums}
+.tbl{padding:18px 0 6px}
+.th{display:flex;justify-content:space-between;align-items:center;padding:0 20px 14px;gap:10px}.th b{font-size:15px;font-weight:600}
+.tin{flex:1;max-width:320px;margin-left:auto;background:var(--tray);border-radius:12px;padding:9px 14px;color:var(--fg3)}
+table{width:100%;border-collapse:collapse}
+th{background:var(--tray);font-weight:500;color:var(--fg3);font-size:11.5px;text-align:left;padding:10px 16px}
+td{padding:13px 16px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.45}
+tr:last-child td{border-bottom:none}
+tbody tr{transition:background .15s}tbody tr:hover{background:var(--tray)}
+tr.new{animation:flash 2.6s .5s both}tr.sel{background:var(--accs)}
+.sub{font-size:11.5px;color:var(--fg3)}.mono{font-family:Consolas,monospace;font-size:11.5px;color:var(--fg3)}
+.kind:before{content:"";display:inline-block;width:7px;height:7px;border-radius:4px;background:var(--c);margin-right:7px;vertical-align:1px}
+.o{font-weight:600}.o.ok{color:var(--ok)}.o.bad{color:var(--bad)}.o.warn{color:var(--warn)}.o.blue{color:var(--blue)}
+.pers{display:flex;gap:9px;align-items:flex-start}
+.nc{color:var(--fg3);font-style:italic}
+.view{color:var(--acc);font-weight:600;font-size:12px}
+.live{color:var(--acc);font-weight:500}.live:before{content:"";display:inline-block;width:7px;height:7px;border-radius:4px;background:var(--acc);margin-right:6px;animation:ring 1.6s infinite;vertical-align:1px}
+.foot{display:flex;justify-content:space-between;padding:12px 20px;color:var(--fg3);font-size:12px}
+.pg{display:flex;gap:4px}.pg span{width:28px;height:28px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center}.pg .on{background:var(--accs);color:var(--acc);font-weight:600}
+/* drawer */
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.4)}
+.drawer{position:absolute;right:16px;top:16px;bottom:16px;width:460px;background:var(--card);border-radius:24px;padding:26px 28px;animation:slidein .26s both;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.drawer h2{font-family:Poppins;font-weight:600;font-size:18px;letter-spacing:-.01em;margin:6px 0 2px;line-height:1.35}
+.sec{margin-top:18px}.sec h3{font-size:12px;color:var(--fg3);font-weight:500;margin-bottom:8px}
+.quote{background:var(--tray);border-radius:6px 18px 18px 18px;padding:12px 16px;line-height:1.55}
+.kv{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);color:var(--fg2)}.kv span:last-child{color:var(--fg);font-weight:500}
+.tl{position:relative;padding-left:18px}.tl:before{content:"";position:absolute;left:5px;top:6px;bottom:6px;width:2px;border-radius:1px;background:var(--line)}
+.ev{position:relative;padding:6px 0;color:var(--fg2);animation:rise .3s both}.ev:before{content:"";position:absolute;left:-17px;top:11px;width:10px;height:10px;border-radius:50%;background:var(--card);border:2px solid var(--fg3)}
+.ev.p:before{background:var(--acc);border-color:var(--acc)}.ev .w{font-size:11px;color:var(--fg3);margin-right:8px}
+.ev:nth-child(2){animation-delay:.12s}.ev:nth-child(3){animation-delay:.24s}.ev:nth-child(4){animation-delay:.36s}.ev:nth-child(5){animation-delay:.48s}.ev:nth-child(6){animation-delay:.6s}
+.ann{background:#fff;padding:14px 20px;font-size:12.5px;line-height:1.75;width:1440px}.ann b{color:#dc2626}
+.num{display:inline-block;width:18px;height:18px;border-radius:9px;background:#dc2626;color:#fff;font-size:11px;text-align:center;line-height:18px;margin-right:6px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body><script>
+const P={home:'<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',dec:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',req:'<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/>',proj:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7M12 17h.01"/>',ins:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',aud:'<path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/>',ppl:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.4 3.3-5.5 6.5-5.5s5.9 2.1 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.7.7 2.8 2.6 3 5.2"/>',set:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',chat:'<path d="M4 5h16v11H9l-5 4z"/>',warn:'<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',swap:'<path d="M7 7h11l-3-3M17 17H6l3 3"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4 12H2M22 12h-2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/>'};
+const ic=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${P[k]}</svg>`;
+const ni=(k,l,on,r)=>`<div class="ni ${on?'on':''}">${ic(k)}${l}${r?`<span class="r">${r}</span>`:''}</div>`;
+const C={pa:'var(--acc)',fa:'var(--blue)',q:'var(--warn)',pz:'var(--bad)'};
+const rows=[['17 Dec, 10:41','#104','Export invoices to CSV','Billing portal','fa','Final approval','Approved','ok','Dimas Prakoso','Tech Lead','"Checked the file in Excel and LibreOffice, both open fine."','Followed'],
+['17 Dec, 09:58','#105','Late fee reminder email','Billing portal','pa','Plan approval','Sent back','warn','Rina Saputri','Product Owner','"Only remind once a week, not daily."','Went against'],
+['17 Dec, 09:12','#6','Fix the sort order of done tasks','Tasks app','pz','Paused, budget used up','Chose: try again','blue','Ana Kusuma','Admin, on behalf after 24 h','"Raised the cap for this one request to $1.50."','No suggestion'],
+['16 Dec, 17:30','#7','Fix the archive button label','Tasks app','fa','Final approval','Rejected','bad','Eko Wibowo','Tech Lead','"The label change also renamed the API field."','Followed'],
+['16 Dec, 16:05','#3','Add a due date to every task','Tasks app','q','Question from the AI','Answered','blue','Owen Halim','Product Owner','"Yes, overdue tasks go to the top."','No suggestion'],
+['16 Dec, 14:22','#9','Initials for user avatars','Tasks app','fa','Final approval','Approved','ok','Dimas Prakoso','Tech Lead','','Followed']];
+const AV={D:['var(--accs)','var(--acc)'],R:['color-mix(in srgb,var(--blue) 15%,transparent)','var(--blue)'],A:['color-mix(in srgb,var(--bad) 15%,transparent)','var(--bad)'],E:['color-mix(in srgb,var(--warn) 18%,transparent)','var(--warn)'],O:['color-mix(in srgb,var(--ok) 15%,transparent)','var(--ok)']};
+const ini=n=>n.split(' ').map(x=>x[0]).join('');
+const tr=(r,i,dr)=>`<tr class="${!dr&&i==0?'new':''} ${dr&&i==0?'sel':''}"><td style="white-space:nowrap">${!dr&&i==0?'<span class="live">Just now</span>':r[0]}</td><td><span class="mono">${r[1]}</span> ${r[2]}<div class="sub">${r[3]}</div></td><td><span class="kind" style="--c:${C[r[4]]}">${r[5]}</span></td><td><span class="o ${r[7]}">${r[6]}</span></td><td><div class="pers"><span class="av" style="background:${AV[r[8][0]][0]};color:${AV[r[8][0]][1]}">${ini(r[8])}</span><div>${r[8]}<div class="sub">${r[9]}</div></div></div></td><td style="max-width:280px">${r[10]||'<span class="nc">No comment given</span><div class="sub">Approved quickly, without a reason</div>'}</td><td>${r[11]=='No suggestion'?'<span class="sub">No suggestion</span>':r[11]}</td><td><span class="view">View</span></td></tr>`;
+const wk=[[6,3,1,0],[9,4,2,1],[7,5,1,0],[11,6,2,1],[8,3,1,0]];const mx=20;
+const bars=wk.map((w,i)=>`<div class="bar">${i==3?'<span class="tip" style="top:-30px">Week of 9 Dec: 20 decisions</span>':''}${w.map((n,j)=>`<i style="height:${n/mx*100}%;background:${[C.pa,C.fa,C.q,C.pz][3-j>=0?j:0]};opacity:${i==3?1:.45};animation-delay:${i*.08}s"></i>`).reverse().join('')}</div>`).join('');
+function frame(dark,dr){return `<div class="f ${dark?'dark':''}"><div class="side"><div class="logo"><svg viewBox="0 0 48 48" width="30" height="30"><path fill="none" stroke="var(--bink)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" d="M38.72,19.24 L38.72,32.5 L24,41 L9.28,32.5 L9.28,15.5 L19.88,9.38"/><circle class="bdot" cx="31.36" cy="11.25" r="4.5" fill="var(--bacc)"/></svg>New Order</div>
+${ni('home','Home')}${ni('dec','Decisions',0,'2 waiting')}${ni('req','Requests')}${ni('proj','Projects')}<div class="gh">Admin</div>${ni('ins','Insights')}${ni('aud','Audit',1)}${ni('ppl','People and access')}${ni('set','Settings')}<div style="height:10px"></div>${ni('help','Help')}
+<div class="me"><span class="av" style="background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)">AK</span><div>Ana Kusuma<small>Admin</small></div></div></div>
+<div class="main"><div class="top"><h1>Audit</h1><span class="srch">Search pages and tasks</span><span class="circ">${ic('bell')}</span><span class="circ">${ic('sun')}</span><span class="btn">+ New request</span></div>
+<div class="content"><div class="lead"><span>Every decision a person took on the AI's work: who, when, on which version, and why. Records can't be changed.</span><span class="btn2">↓ Export CSV</span></div>
+<div class="tabs"><div class="on">Run decisions</div><div>App activity</div></div>
+<div class="kpis"><div class="card kpi"><div class="kh"><span class="ki">${ic('dec')}</span><div class="q">Decisions taken</div></div><b>48</b><small>Last 30 days · <span class="up">+9</span> on the 30 before</small></div>
+<div class="card kpi"><div class="kh"><span class="ki">${ic('chat')}</span><div class="q">Approved without a comment</div></div><b>6 of 31</b><small>A sign of quick clicking, not a rule broken</small></div>
+<div class="card kpi"><div class="kh"><span class="ki">${ic('swap')}</span><div class="q">Went against the AI's suggestion</div></div><b>5 of 38</b><small>Decisions that had a suggestion</small></div>
+<div class="card kpi"><div class="kh"><span class="ki">${ic('clock')}</span><div class="q">Taken by an Admin after the deadline</div></div><b>2</b><small>A deadline passed, an Admin decided</small></div></div>
+<div class="row2"><div class="card ch"><div class="chh"><b>Decisions per week</b><span class="btn2">Last 5 weeks ⌄</span></div><div class="bars">${bars}</div><div class="xl"><span>18 Nov</span><span>25 Nov</span><span>2 Dec</span><span>9 Dec</span><span>16 Dec</span></div>
+<div class="leg"><span style="--c:${C.pa}">Plan approval</span><span style="--c:${C.fa}">Final approval</span><span style="--c:${C.q}">Question</span><span style="--c:${C.pz}">Paused</span></div></div>
+<div class="card ch"><div class="chh"><b>Who decided most</b><span class="sub">Last 30 days</span></div><div class="who">
+${[['Dimas Prakoso','Tech Lead',17],['Owen Halim','Product Owner',13],['Rina Saputri','Product Owner',9],['Eko Wibowo','Tech Lead',7],['Ana Kusuma','Admin',2]].map((p,i)=>`<div class="wr"><span class="av" style="background:${AV[p[0][0]][0]};color:${AV[p[0][0]][1]}">${ini(p[0])}</span><div class="nm">${p[0]}<small>${p[1]}</small></div><div class="track"><i style="width:${p[2]/17*100}%;animation-delay:${i*.08}s"></i></div><span class="v">${p[2]}</span></div>`).join('')}
+</div></div></div>
+<div class="card tbl"><div class="th"><b>All decisions</b><span class="sub">48</span><span class="tin">Search by title, #number or person</span><span class="btn2">Filters</span><span class="btn2">Views ⌄</span><span class="btn2">Columns ⌄</span></div>
+<table><thead><tr><th>When ↓</th><th>Request</th><th>Decision</th><th>Outcome</th><th>Who</th><th>Reason</th><th>AI suggestion</th><th></th></tr></thead><tbody>${rows.map((r,i)=>tr(r,i,dr)).join('')}</tbody></table>
+<div class="foot"><span>Showing 1-6 of 48 · made-up data</span><div class="pg"><span>‹</span><span class="on">1</span><span>2</span><span>3</span><span>›</span></div></div></div>
+</div></div>
+${dr?`<div class="scrim"></div><div class="drawer"><div class="sub">Decision · 17 Dec, 10:41</div><h2>Dimas approved #104 and it was added to the app</h2><div class="sub">Export invoices to CSV · Billing portal</div>
+<div class="sec"><h3>Reason, in his words</h3><div class="quote">"Checked the file in Excel and LibreOffice, both open fine."</div></div>
+<div class="sec"><h3>What was in front of him</h3><div class="kv"><span>Automatic checks</span><span>12 of 12 passed</span></div><div class="kv"><span>Independent review</span><span>4 of 4 goals met</span></div><div class="kv"><span>Cost</span><span>$0.42 of $1</span></div><div class="kv"><span>AI suggestion</span><span>Approve, he followed it</span></div><div class="kv"><span>Version decided on</span><span class="mono">a3f9c12</span></div><div class="kv"><span>Waited for a decision</span><span>19 h of 24 h</span></div></div>
+<div class="sec"><h3>Around this decision</h3><div class="tl"><div class="ev"><span class="w">16 Dec 09:40</span>The plan was written</div><div class="ev p"><span class="w">16 Dec 10:12</span>Rina approved the plan, version 2</div><div class="ev"><span class="w">16 Dec 15:31</span>Automatic checks passed on the first try</div><div class="ev"><span class="w">16 Dec 15:40</span>The independent review passed</div><div class="ev p"><span class="w">17 Dec 10:41</span>Dimas approved</div><div class="ev"><span class="w">17 Dec 10:42</span>Added to the app</div></div></div>
+<div style="display:flex;gap:8px;margin-top:20px"><span class="btn2">Open the request →</span><span class="btn2">Copy link</span></div></div>`:''}</div>`}
+document.write('<div class="cap">Audit v3 · gaya referensi (minimalis modern), terang</div>'+frame(false,false));
+document.write(`<div class="ann"><span class="num">1</span>Logo: heksagon terbuka dengan titik indigo (pilihan Alvien, sama dengan komponen brand di kode); titiknya muncul saat halaman dibuka. Gaya mengikuti referensi: sidebar putih polos dengan ikon garis, item aktif terisi tinta gelap datar (warna tombol utama, tanpa gradasi), isi halaman di atas latar abu-biru lembut dengan sudut kiri atas membulat, kartu putih sudut 20 px tanpa garis tepi dan bayangan tipis, judul halaman di bilah atas. Tabel bersih: baris judul berlatar lembut, status ditulis teks berwarna (hijau Approved, merah Rejected), tanpa badge. Tren naik ditulis teks hijau, bukan pil.<br>
+<span class="num">2</span><b>Tambahan di luar PRD:</b> empat angka di atas, grafik "Decisions per week" (bertumpuk per jenis keputusan, minggu aktif disorot dengan keterangan), daftar "Who decided most", tombol lonceng dan tema di bilah atas. Semua angka fiktif.</div>`);
+document.write('<div class="cap">Gelap: satu keputusan dibuka</div>'+frame(true,true));
+</script></body></html>

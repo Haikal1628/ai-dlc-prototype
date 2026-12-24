@@ -37,6 +37,24 @@ describe("lazy parts of the AI-DLC project and run pages", () => {
     expect(lazy(f, "./network-view")).toBe(true);
     expect(staticFrom(src("run-screen.tsx"))).not.toContain("./components/network-view");
   });
+  it("the run page and its flow never read the network themselves: its model loads with the drawing or the 3D office", () => {
+    for (const f of ["run-screen.tsx", "components/run-flow.tsx"]) {
+      const from = staticFrom(src(f)).map((x) => x.replace(/^\.+\//, ""));
+      for (const heavy of ["network", "run-network", "work-model"]) expect(from, f).not.toContain(heavy);
+    }
+  });
+  it("the Activity tab (not the default) loads through next/dynamic, with its feed and its wording of the events", () => {
+    const s = src("run-screen.tsx"), from = staticFrom(s);
+    for (const heavy of ["./components/activity-tab", "./components/activity-feed", "./activity", "./activity-entries", "./use-activity"]) expect(from).not.toContain(heavy);
+    expect(lazy(s, "./components/activity-tab")).toBe(true);
+    expect(s).toMatch(/<ChunkBoundary><ActivityTab\b/);
+    expect(s).toMatch(/activity-tab"\), \{ ssr: false, loading: \(\) => <LazyShape\b/);
+  });
+  it("the shell takes Help's key and the kill switch's failure from their own small files, not the closed panel's or dialog's", () => {
+    for (const f of ["side-bar.tsx", "components/help-panel.tsx", "kill-row.tsx"]) {
+      for (const from of staticFrom(src(f))) expect(from, f).not.toMatch(/\/(help-v2|kill-model)$/);
+    }
+  });
   it("each lazy part shows a loading shape through useDelayedFlag, inside a ChunkBoundary", () => {
     const shape = src("components/lazy-shape.tsx");
     expect(shape).toMatch(/useDelayedFlag\(true\)/);

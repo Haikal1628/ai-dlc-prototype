@@ -147,6 +147,32 @@
             ],
             "additionalProperties": false
           },
+          "rules": {
+            "type": "object",
+            "properties": {
+              "ci": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "rework": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "replan": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "ci",
+              "rework",
+              "replan"
+            ],
+            "additionalProperties": false
+          },
           "waitingOn": {
             "type": [
               "string",
@@ -212,15 +238,11 @@
               },
               "lowerBound": {
                 "type": "boolean"
-              },
-              "capUsd": {
-                "type": "number"
               }
             },
             "required": [
               "usd",
-              "lowerBound",
-              "capUsd"
+              "lowerBound"
             ],
             "additionalProperties": false
           },
@@ -246,6 +268,7 @@
           "risk",
           "status",
           "limits",
+          "rules",
           "waitingOn",
           "spaceId",
           "projectId",

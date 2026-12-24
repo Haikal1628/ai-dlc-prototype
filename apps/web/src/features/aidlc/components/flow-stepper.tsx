@@ -47,7 +47,8 @@ export function OutcomeMark({ o }: { o: Outcome }) {
 }
 
 export function whoName(t: T, w: Who): string {
-  return w.kind === "person" ? w.name ?? t.actor(w.role) : w.kind === "agent" ? t.actor(w.actor) : BRAND.name;
+  // The final approval has no one role: the sender, a Product Owner or an Admin gives it.
+  return w.kind === "person" ? w.name ?? (w.role === "Approver" ? t("flow.finalDecider") : t.actor(w.role)) : w.kind === "agent" ? t.actor(w.actor) : BRAND.name;
 }
 /** The actor's face: a person's avatar by name (their role's disc when the account is gone), an agent's role disc, the system's grey disc. */
 export function Face({ who, size = 24 }: { who: Who; size?: 24 | 28 }) {
@@ -122,12 +123,13 @@ export function FlowStepper({ rows, now, onSeeWork }: { rows: readonly FlowRow[]
               <span className="grid min-w-0 flex-1 gap-0.5">
                 <span className={cn("text-body-sm font-semibold", row.state === "todo" || row.state === "skipped" ? "text-fg-2" : "text-fg")}>{name}</span>
                 {row.state === "current" && row.who && <span className="text-caption text-fg-2">{whoName(t, row.who)}</span>}
+                {row.queued && <span className="text-caption text-fg-2">{t("title.queued")}</span>}
                 {row.state === "current" && row.file && <span className="truncate font-mono text-caption text-fg-2">{row.file}</span>}
                 {(row.state === "skipped" || row.state === "stopped") && <span className="text-caption text-fg-3">{state}</span>}
                 {state && row.state !== "skipped" && row.state !== "stopped" && <span className="sr-only">{state}</span>}
                 {row.sentence && row.state !== "current" && <span className="sr-only">{row.sentence}</span>}
               </span>
-              {row.state === "current" ? (
+              {row.queued ? null : row.state === "current" ? (
                 <span className="flex shrink-0 items-center gap-4">
                   {actor && onSeeWork && (
                     <button type="button" data-help="see-work" onClick={() => onSeeWork(actor)}

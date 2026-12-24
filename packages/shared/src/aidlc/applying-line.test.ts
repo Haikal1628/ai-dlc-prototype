@@ -18,7 +18,7 @@ describe("a run whose decision is being applied", () => {
   it("the L1 line and its code say the decision is being applied, not who is waited on", () => {
     expect(lineCode(applying)).toEqual({ stage: "applying", effect: "merge" });
     expect(statusLine(applying)).toBe("Applying the decision: merging.");
-    expect(statusLine(verified)).toMatch(/^Waiting on/);
+    expect(statusLine(verified)).toMatch(/^Waiting for the final approval/);
   });
 
   it("the plain line of Home, Decisions and Requests rows too", () => {
@@ -42,7 +42,7 @@ describe("a run whose decision is being applied", () => {
     const team = { members: [] } as never;
     const s = homeSummary({
       viewer: "x", names: new Map(), now: applying.at,
-      projects: [{ id: "p", spaceId: "s", name: "P", project: team, killed: false, caps: { runUsd: 1, dayUsd: 10 } }],
+      projects: [{ id: "p", spaceId: "s", name: "P", project: team, killed: false }],
       runs: [{ id: "r1", projectId: "p", source: "simulation", updatedAt: applying.at, run: applying }, { id: "r2", projectId: "p", source: "simulation", updatedAt: verified.at, run: { ...verified, id: 2 } }],
     });
     expect(s.tiles.waitingOnPeople).toBe(1);

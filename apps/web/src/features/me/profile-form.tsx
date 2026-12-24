@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { BlockedButton, Failure, Field, FormFooter, FormSection, Panel, RequiredNote, useForm } from "@starterkit/ui/ds";
 import { rules } from "@starterkit/ui/lib/validate";
 import { useDelayedFlag } from "@starterkit/ui/motion";
@@ -24,8 +24,8 @@ import { ME_KEY, useMe } from "./use-me";
 import { PROFILE_SHAPE } from "./shapes";
 
 
-/** /me: own name and email; the username is read-only (an administrator changes it). */
-export function ProfilePage() {
+/** /me: own name and email; the username is read-only (an administrator changes it). `notifications`: that module's own card. */
+export function ProfilePage({ notifications }: { notifications?: ReactNode }) {
   const q = useMe();
   // No flash: the loading shape appears after 150 ms and then stays at least 300 ms (it holds its place hidden before).
   const skeleton = useDelayedFlag(!q.data && !q.error);
@@ -36,6 +36,7 @@ export function ProfilePage() {
     <div className="grid gap-section">
       {header}
       <Panel bodyClassName="md:p-6"><Form key={q.data.id} user={q.data} /></Panel>
+      {notifications}
     </div>
   );
 }

@@ -17,8 +17,8 @@ const box = { x: iso(-HW, HD).X - 12, y: iso(-HW, -HD).Y - 70, w: iso(HW, -HD).X
 
 /** The fill of each one's figure: an agent in its role colour (--role-*), a person neutral. */
 const FILL: Record<OfficeWho, string> = {
-  owner: "fill-fg-3", approver: "fill-fg-3", ba: "fill-role-ba", planner: "fill-role-sa", architect: "fill-role-arch", designer: "fill-role-ux",
-  testauto: "fill-role-ta", builder: "fill-role-se", security: "fill-role-sec", qa: "fill-role-qa",
+  owner: "fill-fg-3", approver: "fill-fg-3", planner: "fill-role-sa", architect: "fill-role-arch", designer: "fill-role-ux",
+  builder: "fill-role-se", security: "fill-role-sec", qa: "fill-role-qa",
 };
 const LAMP: Record<OfficeScene["ci"], string> = { off: "fill-unknown-mark", run: "fill-progress-mark", pass: "fill-healthy-mark", fail: "fill-down-mark" };
 

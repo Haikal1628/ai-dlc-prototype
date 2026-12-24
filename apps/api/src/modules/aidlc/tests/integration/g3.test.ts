@@ -11,8 +11,9 @@ import { call } from "../../../../../test/helpers/app";
 import { boss, QUEUES } from "../../../../kernel/jobs";
 import { db } from "../../../../kernel/db";
 import { activity } from "../../../audit";
+import { withSpace } from "../../../spaces";
 import { recordDecision } from "../../decisions";
-import { aidlcDecisions, aidlcProjects, aidlcRuns } from "../../schema";
+import { aidlcDecisions, aidlcMemberFlags, aidlcProjects, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
 import { aidlcFixture } from "./fixture";
 
@@ -30,8 +31,8 @@ const BASELINE = "a".repeat(64), SHA = "c".repeat(40), HEAD = "d".repeat(40);
 const FULL = { title: "Export monthly report to CSV", text: "Admins download the monthly report as CSV." };
 const healthy = (target: "staging" | "production") => ({ target, url: `http://127.0.0.1:${target === "staging" ? 4801 : 4802}/health`, status: 200, ms: 3, ok: true, checks: 1 });
 
-async function place(n: number, move: (r: RunState) => RunState) {
-  const base = requestRecord({ id: n, ...FULL, requester: f.ids.rina, at: T });
+async function place(n: number, move: (r: RunState) => RunState, requester = f.ids.rina) {
+  const base = requestRecord({ id: n, ...FULL, requester, at: T });
   const run = move(effectApplied(base.record.run, { kind: "start", sha: "b".repeat(40) }, T));
   const out = recordWith(base.record, run);
   await new PgRunStore({ spaceId: f.spaceId, projectId }).create(out.record, [...base.events, ...out.events]);
@@ -162,6 +163,18 @@ describe("a rollback through the decision route", () => {
     await released(a, "e".repeat(40));
     expect((await page(b)).production).toEqual({ run: 1, sha: "e".repeat(40) });
     expect("production" in (await page(a))).toBe(false);
+  });
+
+  it("a requester who may not approve their own request (Obi, canApproveOwn off) decides neither G3 nor a rollback (403)", async () => {
+    const atGate = await place(1, atG3("e".repeat(40)), f.ids.obi);
+    expect((await decide("obi", atGate, { gate: "g3", choice: "release", reason: "" })).status).toBe(403);
+    const merged = "f".repeat(40), inProduction = await place(2, live(merged), f.ids.obi);
+    await released(inProduction, merged);
+    expect((await decide("obi", inProduction, { gate: "rollback", reason: "Wrong label on the page" })).status).toBe(403);
+    expect(await db.select().from(aidlcDecisions).where(eq(aidlcDecisions.personId, f.ids.obi))).toHaveLength(0);
+    // The flag is what refuses him: with it on he is past the role check (a cancel without a reason is 400, not 403).
+    await withSpace({ spaceIds: [f.spaceId], userId: null }, (tx) => tx.update(aidlcMemberFlags).set({ canApproveOwn: true }).where(eq(aidlcMemberFlags.userId, f.ids.obi)));
+    expect((await decide("obi", atGate, { gate: "g3", choice: "cancel", reason: "" })).status).toBe(400);
   });
 
   it("an Owner rolls back the release in production, with a reason; the worker is queued", async () => {

@@ -15,6 +15,7 @@ import { FilterSheet, InFilterSheet } from "./filter-sheet";
 import { BulkToolbar, type BulkToolbarState } from "./bulk-toolbar";
 import { FilterToolbarContext } from "./filter-layout";
 import { ToolbarExtras } from "./toolbar-context";
+import { useKitT } from "./kit-words";
 
 /**
  * Toolbar row (spec §5.6): search (grows) · filter menus · status segmented with counts · view toggle · Export
@@ -105,23 +106,31 @@ export function ColumnsMenu<T>({ columns, hidden: saved, onChange }: { columns: 
   const listed = columns.map((c, i) => ({ c, fixed: !canHide(c, roles[i]!) })).filter((_, i) => roles[i] !== "lead");
   if (!listed.some((x) => !x.fixed)) return null;
   const off = listed.filter((x) => !x.fixed && hidden.includes(x.c.key)).length;
+  return <ColumnsMenuView listed={listed} hidden={hidden} off={off} isDefault={isDefault} columns={columns} onChange={onChange} />;
+}
+
+/** The menu itself (a component of its own, so the early return above stays before any hook). */
+function ColumnsMenuView<T>({ listed, hidden, off, isDefault, columns, onChange }: {
+  listed: { c: Column<T>; fixed: boolean }[]; hidden: readonly string[]; off: number; isDefault: boolean; columns: readonly Column<T>[]; onChange: (choice: ColumnChoice | null) => void;
+}) {
+  const k = useKitT();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="secondary" aria-label={off ? `Columns, ${off} hidden` : "Columns"} className="gap-1.5 px-2.5 text-body-sm font-normal">
+        <Button variant="secondary" aria-label={off ? k("kit.columnsHidden", { n: off }) : k("kit.columns")} className="gap-1.5 px-2.5 text-body-sm font-normal">
           <Icon icon={ColumnsIcon} className="size-4 text-fg-3" />
-          <span className="max-md:sr-only">Columns</span>
-          {off > 0 && <span className="text-fg-3 max-md:sr-only">· {off} hidden</span>}
+          <span className="max-md:sr-only">{k("kit.columns")}</span>
+          {off > 0 && <span className="text-fg-3 max-md:sr-only">· {k("kit.hiddenCount", { n: off })}</span>}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-52">
-        <DropdownMenuLabel>Show columns</DropdownMenuLabel>
+      <DropdownMenuContent lang={k.lang} align="end" className="min-w-52">
+        <DropdownMenuLabel>{k("kit.showColumns")}</DropdownMenuLabel>
         {listed.map(({ c, fixed }) => (
           <DropdownMenuCheckboxItem key={c.key} checked={fixed || !hidden.includes(c.key)} disabled={fixed} onSelect={(e) => e.preventDefault()}
-            onCheckedChange={(on) => onChange(columnChoice(on ? hidden.filter((k) => k !== c.key) : [...hidden, c.key], columns))}>{c.header}</DropdownMenuCheckboxItem>
+            onCheckedChange={(on) => onChange(columnChoice(on ? hidden.filter((h) => h !== c.key) : [...hidden, c.key], columns))}>{c.header}</DropdownMenuCheckboxItem>
         ))}
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled={isDefault} onSelect={() => onChange(null)}>Reset to default</DropdownMenuItem>
+        <DropdownMenuItem disabled={isDefault} onSelect={() => onChange(null)}>{k("kit.resetColumns")}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

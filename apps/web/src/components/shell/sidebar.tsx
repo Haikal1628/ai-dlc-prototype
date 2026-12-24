@@ -13,7 +13,7 @@ import type { Page } from "@starterkit/shared/contracts/common";
 import { api } from "@/lib/client/api";
 import { useAuth } from "@/lib/client/auth-context";
 import { usePrefs } from "@/lib/client/prefs-context";
-import { activeChild, listedChildren, NAV, navFor, onItem, sidebarSections, spaceEntry, wordedSections } from "@/lib/shared/nav";
+import { activeChild, listedChildren, NAV, navFor, sidebarCurrent, sidebarSections, spaceEntry, wordedSections } from "@/lib/shared/nav";
 import { useNavWords } from "./nav-words";
 import { viewHref } from "@/lib/shared/prefs";
 import { navPath } from "@/lib/shared/back-list";
@@ -23,6 +23,7 @@ import { goKeys } from "@/lib/shared/shortcuts";
 import { markNavigation } from "./arrival-focus";
 import { NavGlyph } from "./nav-icon";
 import { AccountMenu } from "./account-menu";
+import { LangSwitch } from "./lang-switch";
 import { RailTooltip, SidebarRailMenu } from "./sidebar-rail-menu";
 
 /**
@@ -104,7 +105,7 @@ export function Sidebar({ mark, wordmark, space, navBadges, role, floating, top,
   const navHref = useNavHref();
   const reports = useReportNavigation();
   const mappings = useReportNavigation("mapping.view");
-  const sections = wordedSections(sidebarSections(navFor(perms, useNoSpace(), showcase, reports, mappings, starter), starter), useNavWords(), path);
+  const sections = wordedSections(sidebarSections(navFor(perms, useNoSpace(), showcase, reports, mappings, starter), starter), useNavWords(), path, starter);
   // Sidebar v4 floats with no top bar, so no toggle: it is always expanded (the rail stays below 1280 px).
   const collapsed = !floating && prefs.sidebar === "collapsed";
   // Labels keep `hidden` in the rail (never animated out); on expand they fade in as the width opens.
@@ -132,7 +133,7 @@ export function Sidebar({ mark, wordmark, space, navBadges, role, floating, top,
             {s.label && <span key={`${s.id}-${collapsed}`} id={`nav-section-${s.id}`} className={cn("hidden px-3.5 pt-3 pb-1.5 text-caption text-fg-3", floating && "font-medium tracking-wide uppercase", label("xl:block"))}>{s.label}</span>}
             {s.items.map((n) => {
               // An item that opens a panel (Help v2) is never current: the panel is not a page.
-              const active = !n.opens && onItem(marked, n);
+              const active = !n.opens && sidebarCurrent(marked, n);
               const child = active ? activeChild(n, marked, sp) : null;
               const badge = navBadges?.[n.href];
               return (
@@ -178,6 +179,8 @@ export function Sidebar({ mark, wordmark, space, navBadges, role, floating, top,
         </ScrollArea>
       </nav>
       <div className="grid gap-2 border-t border-line pt-3">
+        {/* The AI-DLC language, above the account row (PRD 1.11 §12.1); hidden in the rail, where the account menu has it. */}
+        <div className={cn("hidden", !collapsed && "xl:block")}><LangSwitch collapsed={collapsed} /></div>
         <AccountMenu compact={collapsed} roleLabel={role} />
       </div>
     </aside>

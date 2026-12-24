@@ -24,6 +24,9 @@ export const EVENT_TITLES = {
   replanReady: "Replan ready",
   waitingG1: "Waiting for G1",
   lockedTestsNamed: "Locked tests named in the plan",
+  planCheckApprove: "Plan check: approve suggested",
+  planCheckChange: "Plan check: change suggested",
+  planCheckNone: "Plan check gave no suggestion",
   g1Approved: "G1 approved",
   g1Change: "G1: changes requested",
   g1Rejected: "G1 rejected",
@@ -46,6 +49,8 @@ export const EVENT_TITLES = {
   costOverCap: "Over the cost cap",
   repoMissing: "Repository not found",
   liveOff: "Live mode not available",
+  projectNotLive: "Project not live",
+  stepFailed: "Step could not be finished",
   killSwitchOn: "Kill switch is on",
   changeRefused: "Change refused",
   gateFailed: "Gate failed",
@@ -119,6 +124,8 @@ export const EVENT_TITLES = {
   autoTestsLocked: "Automated tests locked",
   pushed: "Pushed to the remote",
   pushFailed: "Push failed",
+  pushOff: "Not sent",
+  tookSource: "Took changes from the source",
   // the demo seed's note on illustrative costs (apps/api db/seed/aidlc.ts; aidlc-seed.test.ts)
   demoData: "Demo data",
 } as const satisfies Record<string, string>;

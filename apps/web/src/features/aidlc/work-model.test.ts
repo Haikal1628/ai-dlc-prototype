@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { PRACTICE_PATCH, checkKind, ciRounds, patchLines, qaReview, plainHeadline, workCommands, workFiles, workStatus, workSummary, workTasks } from "./work-model";
+import { checkKind, ciRounds, patchLines, qaReview, plainHeadline, workCommands, workFiles, workStatus, workSummary, workTasks } from "./work-model";
 
 // See the work (PRD 12.11, 0.59): what the Software Engineer and QA Automation views read from the run's real events.
 const T = Date.UTC(2026, 11, 18, 8, 0, 0);
@@ -57,10 +57,9 @@ describe("workFiles: the files one agent touched, in the order first touched, th
     ]);
     expect(workFiles(events, "TestAutomation")[0]).toMatchObject({ file: "tests/acceptance/date.test.js", locked: true });
   });
-  it("never puts the practice sample on a real file name: a file without a patch stays without one", () => {
+  it("never makes a patch up: a file without a patch stays without one", () => {
     seq = 0;
     expect(workFiles([ev({ actor: "Builder", kind: "edit", file: "src/date.js" })], "Builder")[0]!.patch).toBeUndefined();
-    expect(PRACTICE_PATCH).toContain("@@");
   });
 });
 
@@ -175,7 +174,7 @@ describe("qaReview: the QA Engineer's verdict and its goals (PRD 12.11, QA Evalu
       ev({ actor: "Orchestrator", kind: "step", title: "Verified PR: waiting for G2",
         evidence: { ci: { green: true, round: 1 }, qa: { verdict: "PASS", criteria }, lockedUnchanged: true, configUnchanged: true, safety: { killSwitchOff: true, security: "notCalled" }, files: [], risk: "Low" } }),
     ];
-    expect(qaReview(events)).toEqual({ verdict: "PASS", note: "Every goal is met.", criteria });
+    expect(qaReview(events)).toEqual({ verdict: "PASS", note: "Every goal is met.", criteria, notChecked: null });
   });
   it("the engine's own sentence for a verdict is no note: only the QA Engineer's words count (design review of 02c7224)", () => {
     seq = 0;
@@ -190,12 +189,12 @@ describe("qaReview: the QA Engineer's verdict and its goals (PRD 12.11, QA Evalu
       ev({ actor: "Orchestrator", kind: "step", title: "Verified PR: waiting for G2", evidence: { ci: null, qa: { verdict: "PASS", criteria: [{ criterion: "old", met: true, evidence: "old" }] }, lockedUnchanged: true, configUnchanged: true, safety: { killSwitchOff: true, security: "notCalled" }, files: [], risk: "Low" } }),
       ev({ actor: "QA", kind: "step", title: "QA verdict: FAIL", text: "At least one acceptance criterion is not met. Cost $0.02.", criteria: failed }),
     ];
-    expect(qaReview(events)).toEqual({ verdict: "FAIL", note: "", criteria: failed });
+    expect(qaReview(events)).toEqual({ verdict: "FAIL", note: "", criteria: failed, notChecked: null });
   });
   it("a verdict without recorded goals has none; no verdict yet is null", () => {
     seq = 0;
     expect(qaReview([ev({ actor: "QA", kind: "step", title: "QA verdict: BLOCKED", text: "A locked test needs a change. Cost $0.01." })]))
-      .toEqual({ verdict: "BLOCKED", note: "A locked test needs a change.", criteria: null });
+      .toEqual({ verdict: "BLOCKED", note: "A locked test needs a change.", criteria: null, notChecked: null });
     expect(qaReview([ev({ actor: "QA", kind: "step", title: "Reading the change" })])).toBeNull();
   });
 });

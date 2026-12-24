@@ -71,11 +71,11 @@ describe("submit a request", () => {
     expect(await db.select().from(aidlcRuns)).toHaveLength(0);
   });
 
-  it("only a Requester, an Owner or an Admin sends one; a member with no AI-DLC role is stopped by the guard; a short need is 400", async () => {
+  it("a Member, an Owner or an Admin sends one; a Member without canRequest does not (Q17); no AI-DLC role is stopped by the guard; a short need is 400", async () => {
     expect((await call("POST", `${f.base}/runs`, { body: NEED })).status).toBe(401);
     expect((await call("POST", `${f.base}/runs`, { token: f.token.mira, body: NEED })).status).toBe(403);
-    const dimas = await call("POST", `${f.base}/runs`, { token: f.token.dimas, body: NEED });
-    expect([dimas.status, (await json(dimas)).error.message]).toEqual([403, "Dimas cannot send a request: it needs a Requester, an Owner or an Admin."]);
+    const obi = await call("POST", `${f.base}/runs`, { token: f.token.obi, body: NEED });
+    expect([obi.status, (await json(obi)).error.message]).toEqual([403, "Obi cannot send a request: it needs a Requester, an Owner or an Admin."]);
     expect((await call("POST", `${f.base}/runs`, { token: f.token.rina, body: { title: "x", text: "short" } })).status).toBe(400);
     expect(await db.select().from(aidlcRuns)).toHaveLength(0);
   });
@@ -88,10 +88,10 @@ describe("submit a request", () => {
     expect(list.items.map((x: { source: string }) => x.source)).toEqual(["simulation", "live"]);
   });
 
-  it("no run starts while the kill switch is on (409)", async () => {
+  it("while the kill switch is on a request is taken and waits (aiStopped project; stopped-queue.test.ts)", async () => {
     await db.update(aidlcProjects).set({ killedAt: new Date(), killReason: "Paused" }).where(eq(aidlcProjects.id, projectId));
     const r = await call("POST", `${f.base}/runs`, { token: f.token.rina, body: NEED });
-    expect([r.status, (await json(r)).error.message]).toEqual([409, "The kill switch is on: no run starts in this project until the project Admin turns it off."]);
+    expect([r.status, (await json(r)).aiStopped]).toEqual([201, "project"]);
   });
 });
 
@@ -147,6 +147,17 @@ describe("decide on a run", () => {
     const a = await decide("dimas", g1, { gate: "g1", choice: "approve", reason: "", version: BASELINE });
     expect([a.status, (await json(a)).error.message]).toEqual([403, "Dimas cannot decide G1: it is decided by the requester, a Product Owner or an Admin."]);
     expect(await db.select().from(aidlcDecisions)).toHaveLength(0);
+  });
+
+  it("each decision row keeps what its person decided as then (role_at): Owner over Requester, then Requester, then Admin", async () => {
+    const own = await place(1, verified, { requester: f.ids.rina }), owners = await place(2, verified, { requester: f.ids.owen });
+    const other = await place(3, verified), admin = await place(4, atG1);
+    expect((await decide("rina", own, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
+    expect((await decide("owen", owners, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
+    expect((await decide("owen", other, { gate: "g2", choice: "approve", reason: "", sha: SHA })).status).toBe(200);
+    expect((await decide("ana", admin, { gate: "g1", choice: "approve", reason: "", version: BASELINE })).status).toBe(200);
+    const rows = await db.select({ runId: aidlcDecisions.runId, roleAt: aidlcDecisions.roleAt }).from(aidlcDecisions);
+    expect(Object.fromEntries(rows.map((x) => [x.runId, x.roleAt]))).toEqual({ [own]: "Requester", [owners]: "Owner", [other]: "Owner", [admin]: "Admin" });
   });
 
   it("a Product Owner and an Admin decide anyone's request; self_approval is never answered", async () => {
@@ -226,8 +237,8 @@ const followed = async (id: string) => (await db.select({ f: aidlcDecisions.foll
 describe("followed_recommendation: the server works it out, the browser cannot claim it (decision 24)", () => {
   it("parked at the CI limit, first park: resume follows the recommendation, close does not", async () => {
     const a = await place(1, parkedCi), b = await place(2, parkedCi);
-    expect((await decide("eko", a, { gate: "parked", choice: "resume", reason: "" })).status).toBe(200);
-    expect((await decide("eko", b, { gate: "parked", choice: "close", reason: "" })).status).toBe(200);
+    expect((await decide("owen", a, { gate: "parked", choice: "resume", reason: "" })).status).toBe(200);
+    expect((await decide("owen", b, { gate: "parked", choice: "close", reason: "" })).status).toBe(200);
     expect([await followed(a), await followed(b)]).toEqual([true, false]);
   });
   it("no recommendation was shown: G1 (stage 1 has none) and G2 without its checks store null", async () => {
@@ -266,7 +277,7 @@ describe("the run's viewer: what the caller may decide, advisory (design ruling 
   it("each gate's block as a code, for the caller only: their own roles, nobody else's", async () => {
     const id = await place(1, atG1);
     const owen = await viewer("owen", id);
-    expect(Object.keys(owen).sort()).toEqual(["blocked", "roles"]);
+    expect(Object.keys(owen).sort()).toEqual(["blocked", "moveFull", "roles"]);
     expect(owen.roles).toEqual(["Owner"]);
     // PRD 0.78: a Product Owner may decide G2 too, so at G1 the only G2 block is that the run is not there yet
     expect(owen.blocked).toEqual({ g1: null, g2: { code: "notAt", d: "g2" },

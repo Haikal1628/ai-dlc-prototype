@@ -4,10 +4,13 @@ import { createContext, type ReactNode, useCallback, useContext, useMemo } from 
 import { setCsrf } from "@/lib/client/api";
 import type { UserDto } from "@starterkit/shared/contracts/users";
 import type { PermissionName } from "@starterkit/shared/permissions";
+import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
+import { APP_ADMIN_PAGE, type NavPerm } from "@/lib/shared/nav";
 
 type Auth = {
   user: UserDto;
-  perms: ReadonlySet<PermissionName>;
+  /** The permissions, and `appAdmin` for the app's Admins (`isAppAdmin`: Admin or Superadmin), which opens the AI-DLC admin pages. */
+  perms: ReadonlySet<NavPerm>;
   grantablePermissions: ReadonlySet<string>;
   can: (p: PermissionName) => boolean;
   showcase: boolean;
@@ -26,7 +29,8 @@ export function AuthProvider({ user, perms, grantablePermissions, csrf, showcase
   // During render, not in an effect: children's effects (first queries) run before the provider's. Browser only: the
   // server module is shared by all requests.
   if (typeof window !== "undefined") setCsrf(csrf);
-  const set = useMemo(() => new Set(perms), [perms]);
+  const admin = isAppAdmin(user.roles);
+  const set = useMemo(() => new Set<NavPerm>(admin ? [...perms, APP_ADMIN_PAGE] : perms), [perms, admin]);
   const grantable = useMemo(() => new Set(grantablePermissions), [grantablePermissions]);
   const can = useCallback((p: PermissionName) => set.has(p), [set]);
   const value = useMemo(() => ({ user, perms: set, grantablePermissions: grantable, can, showcase, starter }), [user, set, grantable, can, showcase, starter]);

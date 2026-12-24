@@ -52,7 +52,7 @@ export function AccountMenu({ compact, drawer, roleLabel }: { compact?: boolean;
           <TooltipContent side="right" className={cn(!compact && "xl:hidden")}>{user.name}</TooltipContent>
         </Tooltip>
       )}
-      <DropdownMenuContent align="start" side="top" className="w-64">{used && <AccountMenuItems />}</DropdownMenuContent>
+      <DropdownMenuContent align="start" side="top" className="w-64">{used && <AccountMenuItems collapsed={!!compact} />}</DropdownMenuContent>
     </DropdownMenu>
   );
 }

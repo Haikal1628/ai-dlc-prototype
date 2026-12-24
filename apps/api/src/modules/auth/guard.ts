@@ -14,7 +14,9 @@ import { type AuthUser, resolveSession } from "./sessions";
  * route with `or` is space management and never reads data through withSpace (conformance.test.ts). In an archived
  * space every other route answers a change (not GET/HEAD) 409 `space_archived`; reads and management still work.
  */
-export type SpaceGuard = { space: SpacePermission | typeof ANY_MEMBER } &
+type SpaceNeed = SpacePermission | typeof ANY_MEMBER;
+/** `space` may list several needs: any one lets the caller in (Q17: member management or aidlc.members). */
+export type SpaceGuard = { space: SpaceNeed | readonly [SpaceNeed, SpaceNeed, ...SpaceNeed[]] } &
   ({ or?: PermissionName; requireApp?: never } | { requireApp: PermissionName; or?: never });
 
 /**
@@ -54,13 +56,30 @@ const READS = new Set(["GET", "HEAD"]);
  * The roles are read per request, so a removed member is out on the next one. A Superadmin holds every space role in
  * every space that exists (isSuperadmin); a space that doesn't is 403 as for anyone.
  */
+/**
+ * Space capabilities another module grants by an app role (Q17: the app's Admin in a space that holds an AI-DLC project),
+ * registered once at composition (modules/index.ts) and read per request, so a revoked role applies on the next one.
+ * A grant adds capabilities only, never a space role.
+ */
+export type SpaceGrant = (user: { id: string; roles: readonly string[] }, spaceId: string) => Promise<ReadonlySet<SpacePermission>>;
+const grants: SpaceGrant[] = [];
+export function registerSpaceGrant(g: SpaceGrant): void {
+  if (!grants.includes(g)) grants.push(g);
+}
+async function withGrants(user: { id: string; roles: readonly string[] }, spaceId: string, access: SpaceAccess): Promise<SpaceAccess> {
+  if (!grants.length) return access;
+  const extra = (await Promise.all(grants.map((g) => g(user, spaceId)))).flatMap((s) => [...s]);
+  return extra.length ? { roles: access.roles, can: new Set([...access.can, ...extra]) } : access;
+}
+
 async function authenticateInSpace(token: string | undefined, g: SpaceGuard, spaceId: string | undefined, method: string, route: string): Promise<Pick<Ctx, keyof AuthUser | "space">> {
   const auth = await authenticate(token, null, route);
   const id = idParam(spaceId, "space");
   const access = isSuperadmin(auth.user.roles)
     ? (await spaceExists(db, id) ? await fullSpaceAccess(db) : { roles: [], can: new Set<string>() })
-    : await spaceAccessOf(db, auth.user.id, id);
-  const scoped = g.space === ANY_MEMBER ? access.roles.length > 0 : access.can.has(g.space);
+    : await withGrants(auth.user, id, await spaceAccessOf(db, auth.user.id, id));
+  const meets = (need: SpaceNeed) => (need === ANY_MEMBER ? access.roles.length > 0 : access.can.has(need));
+  const scoped = typeof g.space === "string" ? meets(g.space) : g.space.some(meets);
   const allowed = g.requireApp
     ? scoped && auth.perms.has(g.requireApp)
     : scoped || (g.or && auth.perms.has(g.or));

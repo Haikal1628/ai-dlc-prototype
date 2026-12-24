@@ -20,6 +20,10 @@ const office = (at: StepKey | null, o: { stopped?: boolean; light?: boolean; ci?
 const placeOf = (s: OfficeScene) => Object.fromEntries(Object.entries(s.who).map(([k, v]) => [k, v.place]));
 
 describe("officeOf: the storyboard stage from the run's step", () => {
+  it("the same six agents as the network, with the Owner and the Approver", () => {
+    expect(Object.keys(office("building").who).sort()).toEqual(["approver", "architect", "builder", "designer", "owner", "planner", "qa", "security"]);
+  });
+
   it("each step is its stage; a stopped step is parked; every step done is done", () => {
     const stages = KEYS.map((k) => office(k).stage);
     expect(stages).toEqual(["arrival", "gather", "planning", "g1", "build", "ci", "qa", "verified", "g2", "merge"]);

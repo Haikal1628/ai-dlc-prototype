@@ -8,6 +8,7 @@ import { cn } from "../lib/cn";
 import { useDelayedFlag } from "../motion/use-delayed-flag";
 import { Icon } from "../ui/icon";
 import { FilterIcon, RefreshIcon, SidebarCollapseIcon } from "../ui/icons";
+import { useKitT } from "./kit-words";
 
 const panel = deferredOverlay("dialog", "filter-panel-trigger", () => import("./filter-panel-impl"));
 const Content = panel.part("FilterPanelContent");
@@ -18,6 +19,7 @@ export function FilterPanel({ anchor, active, open, onOpenChange, description, c
   active: number; open: boolean; onOpenChange: (open: boolean) => void; description: string;
   clear: () => void; canClear: boolean; children: ReactNode; onSubmit: FormEventHandler<HTMLFormElement>;
 }) {
+  const k = useKitT();
   const trigger = useRef<HTMLButtonElement>(null);
   const focusIdRef = useRef<string | null>(null);
   const scrollDismissedRef = useRef(false);
@@ -75,19 +77,19 @@ export function FilterPanel({ anchor, active, open, onOpenChange, description, c
       <panel.Root open={open} onOpenChange={onOpenChange} modal={phone}>
         <panel.Trigger asChild onClick={loading} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") loading(); }}>
           <Button ref={trigger} variant="ghost" aria-busy={busy || undefined}
-            aria-label={active > 0 ? `Filters, ${active} applied` : "Filters"}
+            aria-label={active > 0 ? k("kit.filtersOn", { n: active }) : k("kit.filters")}
             className="filter-rail-button md:border-0 md:h-auto md:w-full md:flex-col md:items-center md:gap-0 md:rounded-md md:p-0 md:hover:bg-transparent">
             <span className="filter-rail-icons contents md:flex md:w-full md:flex-col md:items-center md:gap-3 md:rounded-md md:border md:border-line md:bg-card md:px-1 md:py-3">
               <Icon icon={SidebarCollapseIcon} className="filter-rail-toggle max-md:hidden" /><Icon icon={FilterIcon} />
             </span>
             <span className="filter-rail-summary contents md:flex md:w-full md:flex-col md:items-center md:gap-3 md:py-3">
               {active > 0 && <CountBadge className="bg-action text-action-fg">{active}</CountBadge>}
-              <span className="filter-rail-label md:h-11 md:[writing-mode:vertical-rl]">Filters</span>
+              <span className="filter-rail-label md:h-11 md:[writing-mode:vertical-rl]">{k("kit.filters")}</span>
             </span>
           </Button>
         </panel.Trigger>
-        {load && <span role={load === "failed" ? "alert" : "status"} className="text-caption text-fg-2 md:sr-only">{load === "failed" ? "Couldn't load filters. Try again." : "Loading filters…"}</span>}
-        {load === "failed" && <Button variant="link" size="sm" onClick={() => trigger.current?.click()}><Icon icon={RefreshIcon} />Retry filters</Button>}
+        {load && <span role={load === "failed" ? "alert" : "status"} className="text-caption text-fg-2 md:sr-only">{load === "failed" ? k("kit.filtersFailed") : k("kit.filtersLoading")}</span>}
+        {load === "failed" && <Button variant="link" size="sm" onClick={() => trigger.current?.click()}><Icon icon={RefreshIcon} />{k("kit.retryFilters")}</Button>}
         <Content top={top} scrollDismissedRef={scrollDismissedRef} active={active} open={open} phone={phone} focusIdRef={focusIdRef} description={description} clear={clear} canClear={canClear} onSubmit={onSubmit}
           restoreFocus={() => trigger.current?.focus({ preventScroll: true })}>{children}</Content>
       </panel.Root>

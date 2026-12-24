@@ -51,7 +51,7 @@ const card: Card = {
   attempts: "Reworks 2 of 2, replans 1 of 1; none left.", next: "An Approver decides: resume with the limits reset, replan, or close the run.",
 };
 const code: FailureCode = {
-  cause: "qaLimit", causedBy: "agent", attempts: { kind: "qa", reworks: 2, rework: 2, replans: 1, replan: 1 }, by: "Approver", escalated: false, full: true,
+  cause: "qaLimit", causedBy: "agent", attempts: { kind: "qa", reworks: 2, rework: 2, replans: 1, replan: 1 }, by: "Approver", escalated: false, full: true, options: "full",
 };
 const moved = Object.assign(new Error("The run changed while you were deciding. Read it again, then decide."), { code: "invalid_state" });
 const evidence: EvidenceItem[] = [
@@ -111,7 +111,7 @@ function QaLanding() {
         <Button type="button" variant="secondary" data-slot="qa-land" onClick={() => setLanded(true)} disabled={landed}>Land the verdict</Button>
         <Button type="button" variant="secondary" onClick={() => setLanded(false)} disabled={!landed}>Start over</Button>
       </div>
-      <QaColumns events={landed ? QA_JUDGED : QA_STARTED} practice={false} />
+      <QaColumns events={landed ? QA_JUDGED : QA_STARTED} />
     </div>
   );
 }
@@ -128,7 +128,6 @@ const RELEASED = {
 function Parts() {
   const t = useT();
   const failure = failureWords(t, code, card).card;
-  const approver = t.actor("Approver");
   const a = t.actor;
   const checks = evidence.filter((e) => e.key !== "comment").map((e) => ({ label: t(`evidence.${e.key as "ci"}`), ok: e.ok }));
   return (
@@ -143,12 +142,12 @@ function Parts() {
       </Panel>
       <Section title="Badges and labels">
         <div className="flex flex-wrap items-center gap-3"><PathBadge path="light" /><PathBadge path="full" /><RiskBadge risk="High" /><RiskBadge risk="Medium" /><RiskBadge risk="Low" /></div>
-        <div className="flex flex-wrap items-center gap-3"><DataSourceLabel source="simulation" /><DataSourceLabel source="live" /><DataSourceLabel source="recorded" /><SourceMark kind="system" /><SourceMark kind="agent" /></div>
+        <div className="flex flex-wrap items-center gap-3"><DataSourceLabel source="live" /><DataSourceLabel source="recorded" /><SourceMark kind="system" /><SourceMark kind="agent" /></div>
         <div className="flex flex-wrap items-center gap-4"><ActorLabel actor="Builder" /><ActorLabel actor="Approver" person="Dimas Prakoso" /><ActorLabel actor="CI" /></div>
         <div className="flex flex-wrap items-center gap-4"><PersonRoleChip name="Rina Saputri" seed="rina.saputri" role="Admin" /><PersonRoleChip name="Owen Halim" seed="owen.halim" role="Owner" /><PersonRoleChip name="Dimas Prakoso" seed="dimas.prakoso" role="Approver" /></div>
       </Section>
       <Section title="L1 status line">
-        <StatusLine text={t("line.verified", { actor: approver })} at={NOW - 25 * M} now={NOW} />
+        <StatusLine text={t("line.verified")} at={NOW - 25 * M} now={NOW} />
         <StatusLine text={t("line.building", { actor: t.actor("Builder") })} at={NOW - 20_000} now={NOW} />
       </Section>
       <div className="grid gap-6 xl:grid-cols-2">
@@ -169,27 +168,25 @@ function Parts() {
         <DecisionCard variant="g1" role={a("Owner")} request="Your request: export the monthly report as CSV" plan={plan} bound={"b".repeat(64)}
           clashes={[{ run: 3, files: ["src/reports/export.ts"] }, { run: 5, files: ["src/reports/csv.ts", "src/lib/format-date.ts"] }]} onDecide={none} />
         <DecisionCard variant="g2" role={a("Approver")} request="Dimas's request: fix the date format on the task list" change={{ before: "2026-12-17", after: "17/12/2026" }}
-          checks={checks} details={<EvidenceBundle items={evidence} />} cost={{ usd: 0.07, capUsd: 1 }} bound={sha} preview={{ url: "http://127.0.0.1:41234/health", healthy: true }}
+          checks={checks} details={<EvidenceBundle items={evidence} />} cost={{ usd: 0.07 }} bound={sha} preview={{ url: "http://127.0.0.1:41234/health", healthy: true }}
           recommendation={recommend({ gate: "g2", run: runAt({ stage: "verified", verdict: "PASS" }), checks: allChecks })} onDecide={none} />
-        <DecisionCard variant="parked" role={a("Approver")} request="Export the monthly report as CSV" happened="The agent tried 3 times, but the CSV column order is still wrong." full
+        <DecisionCard variant="parked" role={a("Approver")} request="Export the monthly report as CSV" happened="The agent tried 3 times, but the CSV column order is still wrong." ways={["replan", "resume", "close"]}
           recommendation={recommend({ gate: "parked", run: runAt({ stage: "parked", parkCause: "qaLimit", reworks: 2 }) })} onDecide={none} />
         <DecisionCard variant="question" request="Export the monthly report as CSV" summary="Which date format should the due date use?" options={["DD/MM/YYYY", "YYYY-MM-DD"]}
           suggested={{ option: "YYYY-MM-DD", why: "The report already sorts dates this way, so the file stays in order." }} onDecide={none} />
         <DecisionCard variant="g2" role={a("Approver")} request="Rina's request: add a login reminder email" change={{ text: "3 files changed: the sign-in email and its test." }}
-          checks={[...checks.slice(0, 6), { label: t("evidence.cost"), ok: false }]} details={<EvidenceBundle items={evidence} />} cost={{ usd: 0.92, capUsd: 1 }} bound={sha} preview={{ url: "http://127.0.0.1:41235/health", healthy: false }}
+          checks={[...checks.slice(0, 6), { label: t("evidence.cost"), ok: true }]} details={<EvidenceBundle items={evidence} />} cost={{ usd: 0.92 }} bound={sha} preview={{ url: "http://127.0.0.1:41235/health", healthy: false }}
           recommendation={recommend({ gate: "g2", run: runAt({ stage: "verified", verdict: "PASS", risk: "High" }), checks: allChecks })} onDecide={none} />
         <DecisionCard variant="g2" role={a("Approver")} request="Dimas's request: fix the sort order of done tasks" change={{ text: "1 file changed." }} bound={sha}
           recommendation={recommend({ gate: "g2", run: runAt({ stage: "verified", verdict: "PASS" }), checks: null })} onDecide={none} />
-        <DecisionCard variant="parked" role={a("Approver")} request="Sync invoices from the billing service" happened="The run reached its cost cap before CI finished." full
-          recommendation={recommend({ gate: "parked", run: runAt({ stage: "parked", parkCause: "budget" }) })} onDecide={none} />
         <DecisionCard variant="g2" role={a("Approver")} request="Fix the sort order of done tasks" bound={sha} blocked={blockWords(t, { code: "needsRole", act: "g2", role: "Approver", escalated: false }).text} onDecide={none} />
         <DecisionCard variant="g1" role={a("Owner")} request="Export the monthly report as CSV" plan={plan} bound={"b".repeat(64)} pending="approve" error={errorWords(t, moved).text} onDecide={none} />
       </div>
       <Section title="Home cards">
-        <HomeTiles waitingForYou={2} working={3} spentTodayUsd={12.4} overDayCap />
+        <HomeTiles waitingForYou={2} working={3} spentTodayUsd={12.4} />
         <div className="grid gap-3 xl:grid-cols-3">
-          <ProjectCard href="#" name="Tasks app" source="simulation" waiting={2} working={1} killed={false} overDayCap />
-          <ProjectCard href="#" name="Invoice portal" source="simulation" waiting={0} working={1} killed />
+          <ProjectCard href="#" name="Tasks app" source="live" waiting={2} working={1} killed={false} />
+          <ProjectCard href="#" name="Invoice portal" source="live" waiting={0} working={1} killed />
           <ProjectCard href="#" name="Recorded E3 run" source="recorded" waiting={0} working={0} killed={false} />
         </div>
         <div className="grid gap-3 xl:grid-cols-2">
@@ -223,7 +220,7 @@ function Parts() {
       <Section title="See the work: UI/UX Designer with its sketch (pesanan C4 a)">
         <div data-slot="sketch-preview">
           <WorkBody actor="Designer" events={SKETCH_EVENTS} steps={SKETCH_STEPS} limits={{ ci: { used: 0, max: 2 }, rework: { used: 0, max: 2 } }}
-            practice={false} live={false} now={SKETCH_AT + 10 * 60_000} summary={false} onSummary={none}
+            live={false} now={SKETCH_AT + 10 * 60_000} summary={false} onSummary={none}
             reading={{ title: "Add a date filter to the shipping report", requester: "Rina", question: null, waitingFor: [] }} />
         </div>
       </Section>

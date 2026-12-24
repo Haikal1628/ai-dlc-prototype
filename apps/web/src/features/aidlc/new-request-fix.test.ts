@@ -18,7 +18,7 @@ describe("a fix request after a rollback (PRD 8.6)", () => {
     document.body.append(el);
     root = createRoot(el);
     const text = "Fix: greeting\nEarlier request: http://localhost/aidlc/requests/r1\nWhat should work this time: ";
-    await act(async () => root!.render(inApp(h(NewRequestDialog, { projects: [{ id: "p1", spaceId: "s1", name: "Tasks app" }], initial: "p1", initialText: text, onClose }))));
+    await act(async () => root!.render(inApp(h(NewRequestDialog, { projects: [{ id: "p1", spaceId: "s1", name: "Tasks app", decidesOwn: true }], initial: "p1", initialText: text, onClose }))));
     expect(document.querySelector("textarea")!.value).toBe(text);
     expect(document.querySelector("select")!.value).toBe("p1");
     await act(async () => { document.querySelector('[role="dialog"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });

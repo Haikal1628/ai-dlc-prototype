@@ -49,15 +49,24 @@ export function timeRangeProblem(q: { start?: string; end?: string; from?: strin
   if (q.from || q.to) return "Use either calendar dates or start and end times.";
   return resolveTimeRange({ start: q.start, end: q.end }, now) ? null : `Choose valid times in order, up to ${MAX_TIME_RANGE_DAYS} days.`;
 }
-export function timeRangeLabel(value: TimeRangeValue): string {
+/** A range's words: `last` "Last {n} {unit}", the units as many (`unit`) and as one (`one`); English by default (the kit's words give another language's). */
+export type TimeWords = { last: string; lastRounded: string; today: string; thisWeek: string; now: string; unit: Record<TimeUnit, string>; one: Record<TimeUnit, string> };
+export const TIME_WORDS_EN: TimeWords = {
+  last: "Last {n} {unit}", lastRounded: "Last {n} {unit} (rounded)", today: "Today", thisWeek: "This week", now: "now", unit: TIME_UNIT_LABELS,
+  one: { s: "second", m: "minute", h: "hour", d: "day", w: "week", M: "month", y: "year" },
+};
+/** "Last 15 minutes", "Last 1 hour" in `w`'s language. */
+export const lastLabel = (n: number, unit: TimeUnit, w: TimeWords = TIME_WORDS_EN, rounded = false) =>
+  (rounded ? w.lastRounded : w.last).replace("{n}", String(n)).replace("{unit}", (n === 1 ? w.one : w.unit)[unit]);
+export function timeRangeLabel(value: TimeRangeValue, w: TimeWords = TIME_WORDS_EN): string {
   const match = /^now-(\d+)([smhdwMy])(?:\/([smhdwMy]))?$/.exec(value.start);
-  if (match && value.end === "now") return `Last ${match[1]} ${TIME_UNIT_LABELS[match[2] as TimeUnit].replace(/s$/, Number(match[1]) === 1 ? "" : "s")}${match[3] ? " (rounded)" : ""}`;
-  if (value.start === "now/d" && value.end === "now/d+1d") return "Today";
-  if (value.start === "now/w" && value.end === "now/w+1w") return "This week";
-  return `${endpointLabel(value.start)} → ${endpointLabel(value.end)}`;
+  if (match && value.end === "now") return lastLabel(Number(match[1]), match[2] as TimeUnit, w, !!match[3]);
+  if (value.start === "now/d" && value.end === "now/d+1d") return w.today;
+  if (value.start === "now/w" && value.end === "now/w+1w") return w.thisWeek;
+  return `${endpointLabel(value.start, undefined, w)} → ${endpointLabel(value.end, undefined, w)}`;
 }
-export function endpointLabel(value: string, now?: number): string {
-  if (value === "now") return "now";
+export function endpointLabel(value: string, now?: number, w: TimeWords = TIME_WORDS_EN): string {
+  if (value === "now") return w.now;
   if (value.startsWith("now")) { const resolved = now === undefined ? null : resolveTime(value, now); return resolved === null ? value : formatDateTimePrecise(resolved); }
   return formatDateTimePrecise(Date.parse(value));
 }
@@ -77,10 +86,11 @@ export function moveTimeRange(value: TimeRangeValue, direction: -1 | 1, now: num
   const step = (resolved.end - resolved.start) * direction;
   return { start: new Date(resolved.start + step).toISOString(), end: new Date(resolved.end + step).toISOString() };
 }
+/** Shown as `timeRangeLabel` gives them, in the page's language. */
 export const COMMON_TIME_RANGES = [
-  { label: "Today", start: "now/d", end: "now/d+1d" }, { label: "This week", start: "now/w", end: "now/w+1w" },
-  { label: "Last 15 minutes", start: "now-15m", end: "now" }, { label: "Last 7 days", start: "now-7d", end: "now" },
-  { label: "Last 30 minutes", start: "now-30m", end: "now" }, { label: "Last 30 days", start: "now-30d", end: "now" },
-  { label: "Last 1 hour", start: "now-1h", end: "now" }, { label: "Last 90 days", start: "now-90d", end: "now" },
-  { label: "Last 24 hours", start: "now-24h", end: "now" }, { label: "Last 1 year", start: "now-1y", end: "now" },
+  { start: "now/d", end: "now/d+1d" }, { start: "now/w", end: "now/w+1w" },
+  { start: "now-15m", end: "now" }, { start: "now-7d", end: "now" },
+  { start: "now-30m", end: "now" }, { start: "now-30d", end: "now" },
+  { start: "now-1h", end: "now" }, { start: "now-90d", end: "now" },
+  { start: "now-24h", end: "now" }, { start: "now-1y", end: "now" },
 ] as const;

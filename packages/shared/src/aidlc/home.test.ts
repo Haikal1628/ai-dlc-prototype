@@ -12,7 +12,7 @@ const team: Project = {
   delegations: [],
 };
 const names = new Map([["rina", "Rina"], ["owen", "Owen"], ["dimas", "Dimas"], ["eko", "Eko"], ["ana", "Ana"]]);
-const p = (id: string, o: Partial<HomeProject> = {}): HomeProject => ({ id, spaceId: `s-${id}`, name: `Project ${id}`, project: team, killed: false, caps: { runUsd: 1, dayUsd: 10 }, ...o });
+const p = (id: string, o: Partial<HomeProject> = {}): HomeProject => ({ id, spaceId: `s-${id}`, name: `Project ${id}`, project: team, killed: false, ...o });
 const base = (n: number, t = LIGHT, at = T) => newRun({ id: n, ...t, requester: "rina", at });
 const atG1 = (n: number, at: number) => withBaseline(planReady(triaged(intakeDone(base(n, FULL, at), at), at), at, M), "a".repeat(64));
 const verified = (n: number, at: number) => withReviewSha(qaResult(ciResult(buildReady(triaged(intakeDone(base(n, LIGHT, at), at), at), at, M), true, at, 1), "PASS", at, M), "c".repeat(40));
@@ -29,10 +29,11 @@ describe("homeSummary", () => {
     expect(dimas.needsAction.items.map((c) => [c.number, c.gate, c.blocker])).toEqual([[4, "parked", true]]);
     const rina = homeSummary({ viewer: "rina", projects: [p("a")], runs, names, now: T });
     expect(rina.needsAction.items.map((c) => [c.number, c.gate])).toEqual([[3, "g2"], [1, "g1"], [2, "g2"]]);
-    expect(rina.needsAction.items[0]).toMatchObject({ projectName: "Project a", role: "Approver", waitingMs: 9 * H, pool: ["Owen", "Ana"] });
+    expect(rina.needsAction.items[0]).toMatchObject({ projectName: "Project a", role: "Approver", waitingMs: 9 * H, pool: ["Owen"] }); // Ana, the app Admin, is named only when no one else may (Q17)
     const owen = homeSummary({ viewer: "owen", projects: [p("a")], runs, names, now: T });
-    expect(owen.needsAction.items.map((c) => [c.number, c.gate])).toEqual([[3, "g2"], [1, "g1"], [2, "g2"]]);
-    expect(owen.needsAction.items[0]).toMatchObject({ pool: ["Rina", "Ana"] });
+    // Q17: the Product Owner also holds the Approver seat a parked run waits on (a blocker, first).
+    expect(owen.needsAction.items.map((c) => [c.number, c.gate])).toEqual([[4, "parked"], [3, "g2"], [1, "g1"], [2, "g2"]]);
+    expect(owen.needsAction.items[1]).toMatchObject({ pool: ["Rina"] });
   });
 
   it("tiles: active projects N of M, running by stage, waiting on people, parked, merged in 7 days, cost for everyone", () => {
@@ -44,25 +45,23 @@ describe("homeSummary", () => {
     expect(s.tiles.cost).toEqual({ usd: 3, lowerBound: false });
   });
 
-  it("budget: today's spend against the day caps of the projects the viewer owns or runs; hidden for others with the reason", () => {
-    // T is 15:00 in Jakarta: today began 15 hours ago. Run 1's steps were yesterday; run 2's ($1 in two steps) are today.
-    const runs = [row("a", atG1(1, T - 30 * H)), row("a", verified(2, T)), row("b", verified(3, T))];
-    const mine = [p("a"), p("b", { caps: { runUsd: 1, dayUsd: 5 } })];
-    expect(homeSummary({ viewer: "owen", projects: mine, runs, names, now: T }).tiles.budget).toEqual({ shown: true, limitUsd: 15, spentTodayUsd: 2, over: false, note: "Daily caps of the projects you own or run." });
-    const own = [p("b", { caps: { runUsd: 1, dayUsd: 5 } })];
-    expect(homeSummary({ viewer: "ana", projects: own, runs, names, now: T }).tiles.budget).toEqual({ shown: true, limitUsd: 5, spentTodayUsd: 1, over: false, note: "Daily caps of the projects you own or run." });
-    expect(homeSummary({ viewer: "dimas", projects: mine, runs, names, now: T }).tiles.budget).toEqual({ shown: false, reason: "Budget is shown to the project's Owner and Admin." });
+  it("a run waiting for its turn counts once, as queued: not as running, not as waiting on a person", () => {
+    const waiting = { ...base(9), log: [...base(9).log, { actor: "Orchestrator" as const, title: "Queued", text: "Waiting.", at: T }] };
+    const s = homeSummary({ viewer: "owen", projects: [p("a")], runs: [row("a", waiting), row("a", base(1))], names, now: T });
+    expect(s.tiles).toMatchObject({ runningByStage: { intake: 1 }, waitingOnPeople: 0, openRequests: 2 });
+    expect(s.runs.queued).toBe(1);
   });
 
-  it("over a day's cap is a status for the project's Owner and Admin only; runs keep going (Alvien's ruling, 2026-12-17)", () => {
-    // Project b's cap is $0.50 and it spent $1 today; project a ($10) spent $1.
-    const runs = [row("a", verified(2, T)), row("b", verified(3, T))];
-    const projects = [p("a"), p("b", { caps: { runUsd: 1, dayUsd: 0.5 } })];
-    const owen = homeSummary({ viewer: "owen", projects, runs, names, now: T });
-    expect(owen.tiles.budget).toEqual({ shown: true, limitUsd: 10.5, spentTodayUsd: 2, over: true, note: "Today's spend is over the daily cap in a project you own or run. Runs keep going." });
-    expect(owen.projects.map((x) => [x.id, x.overDayCap])).toEqual([["a", false], ["b", true]]);
-    // An Approver sees no spend and no over-cap mark.
-    expect(homeSummary({ viewer: "dimas", projects, runs, names, now: T }).projects.map((x) => x.overDayCap)).toEqual([false, false]);
+  it("spent today: what the projects the viewer owns or runs spent today, no cap (PRD 1.27); none for others", () => {
+    // T is 15:00 in Jakarta: today began 15 hours ago. Run 1's steps were yesterday; run 2's ($1 in two steps) are today.
+    const runs = [row("a", atG1(1, T - 30 * H)), row("a", verified(2, T)), row("b", verified(3, T))];
+    const mine = [p("a"), p("b")];
+    const owen = homeSummary({ viewer: "owen", projects: mine, runs, names, now: T });
+    expect(owen.runs.spentUsd).toBe(2);
+    expect(owen.tiles).not.toHaveProperty("budget");
+    expect(owen.projects.every((x) => !("overDayCap" in x))).toBe(true);
+    expect(homeSummary({ viewer: "ana", projects: [p("b")], runs, names, now: T }).runs.spentUsd).toBe(1);
+    expect(homeSummary({ viewer: "dimas", projects: mine, runs, names, now: T }).runs.spentUsd).toBeNull();
   });
 
   it("projects: your roles, running, waiting decisions, the last finished run; idle ones last; recorded runs count nowhere", () => {

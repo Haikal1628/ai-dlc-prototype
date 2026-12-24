@@ -4,6 +4,7 @@ import { createContext, type FormEventHandler, type ReactNode } from "react";
 import { Button } from "../ui/button";
 import { deferredOverlay } from "../ui/deferred-overlay";
 import { CountBadge } from "./badges";
+import { useKitT } from "./kit-words";
 
 /** Filter form context: `FilterMenu` renders as a labelled native select in the floating card or sheet. */
 export const InFilterSheet = createContext(false);
@@ -21,10 +22,11 @@ export function FilterSheet({ active, children, triggerClassName = "md:hidden", 
   active: number; children: ReactNode; triggerClassName?: string; actions?: ReactNode; description?: string;
   onSubmit?: FormEventHandler<HTMLFormElement>; open?: boolean; onOpenChange?: (open: boolean) => void;
 }) {
+  const k = useKitT();
   return (
     <sheet.Root open={open} onOpenChange={onOpenChange}>
       <sheet.Trigger asChild>
-        <Button variant="secondary" className={triggerClassName} aria-label={active > 0 ? `Filters, ${active} active` : undefined}>
+        <Button variant="secondary" className={triggerClassName} aria-label={active > 0 ? k("kit.filtersActive", { n: active }) : undefined}>
           Filters{active > 0 && <CountBadge>{active}</CountBadge>}
         </Button>
       </sheet.Trigger>

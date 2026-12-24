@@ -57,11 +57,11 @@ export interface OfficeEvents {
 type Agent = keyof typeof DESKS;
 const isAgent = (w: OfficeWho): w is Agent => w in DESKS;
 const CAST_OF: Record<OfficeWho, CastKey> = {
-  owner: "owner", approver: "approver", ba: "ba", planner: "sa", architect: "arch", designer: "design",
-  testauto: "testauto", builder: "se", security: "security", qa: "qa",
+  owner: "owner", approver: "approver", planner: "sa", architect: "arch", designer: "design",
+  builder: "se", security: "security", qa: "qa",
 };
 /** Who types and who reads with a hand on the mouse while working (both are "working at the desk"). */
-const TYPES: ReadonlySet<OfficeWho> = new Set(["builder", "testauto", "ba", "security"]);
+const TYPES: ReadonlySet<OfficeWho> = new Set(["builder", "security"]);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** Walking pace, metres per second, and how far apart the agents reach the table after the Owner sits. */
 const PACE = 1.3, SPACING = 0.25;

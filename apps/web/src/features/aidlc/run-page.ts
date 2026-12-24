@@ -1,8 +1,7 @@
 import type { AidlcDecisionBody } from "@starterkit/shared/contracts/aidlc";
-import { deploySha, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
+import { deploySha, impactCode, type Actor, type ImpactCode, type RunState } from "@starterkit/shared/aidlc/run";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { DecisionReady } from "./components/decision-card";
-import { formatMinor } from "@starterkit/ui/lib/format";
 import type { Gate } from "./localize";
 
 /** The decision a run waits on, by its stage; none while a decision's git effect is being applied. */
@@ -19,6 +18,15 @@ export function decisionBody(r: RunState, gate: Gate, choice: string, reason: st
   if (gate === "g3") return { gate, choice: choice as "release", reason };
   if (gate === "answer") return { gate, answer: reason };
   return { gate, choice: choice as "resume", reason };
+}
+
+/**
+ * PRD 4.3 (1.18): a Member without "Can approve own requests" sees their own G1, G2 and G3 card read-only, decided by a
+ * Product Owner or the Admin. The API says so as `needsRole` for the requester: the requester is blocked with that code
+ * for no other reason, so other needsRole cases (someone else's request) keep their own words.
+ */
+export function ownDecisionOff(gate: Gate | null, blocked: { code: string } | null | undefined, requester: string, me: string): boolean {
+  return (gate === "g1" || gate === "g2" || gate === "g3") && blocked?.code === "needsRole" && requester === me;
 }
 
 /** A rollback of a live run, with the person's reason (the contract refuses it without one). */
@@ -86,8 +94,10 @@ export function pendingKey(r: RunState, gate: Gate, choice: string, reason: stri
 
 /** "See the work" on a desk opens the Activity of whoever works there (the live coding view comes later, PRD 12.11). */
 const DESK_ACTOR: Record<string, Actor> = {
-  owner: "Owner", ba: "BusinessAnalyst", planner: "Planner", architect: "Architect", designer: "Designer", testauto: "TestAutomation", builder: "Builder",
-  ci: "CI", security: "Security", qa: "QA", verified: "Orchestrator", approver: "Approver",
+  owner: "Owner", planner: "Planner", architect: "Architect", designer: "Designer", builder: "Builder",
+  ci: "CI", security: "Security", qa: "QA", approver: "Approver",
+  // An old run's retired role at work on the desk that took its job over: its own work, never the desk's.
+  BusinessAnalyst: "BusinessAnalyst", TestAutomation: "TestAutomation",
 };
 export const deskActor = (desk: string): Actor | null => DESK_ACTOR[desk] ?? null;
 
@@ -98,12 +108,9 @@ export type WorkActor = (typeof WORK_ACTORS)[number];
 export const workActor = (x: string | null): WorkActor | null => (WORK_ACTORS as readonly string[]).includes(x ?? "") ? (x as WorkActor) : null;
 
 /** An event's person as the API stores it can be a user id; the events carry no names yet, so an id is never shown. */
-/** Dollars as the page shows them: "$1.40". */
-/** The run's mode beside its title (PRD 12.4): practice data, a recorded run replayed, or real agents. */
-export const runMode = (source: string): "practice" | "recorded" | "live" => source === "recorded" ? "recorded" : source === "live" ? "live" : "practice";
-export const usdText = (n: number) => "$" + formatMinor(BigInt(Math.round(n * 100)), 2);
-/** PRD 0.64: a run past its cost cap goes on; the page only warns. At the cap is not over it; no cap, no warning. */
-export const overCap = (spentUsd: number, capUsd: number): boolean => capUsd > 0 && Math.round(spentUsd * 100) > Math.round(capUsd * 100);
+/** The run's mode beside its title (PRD 12.4): a recorded run replayed, or real agents (decision 34: no Practice mode). */
+export const runMode = (source: string): "recorded" | "live" => source === "recorded" ? "recorded" : "live";
+export { usdText } from "./usd";
 export const personName = (p?: string): string | undefined => (p && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(p) ? p : undefined);
 
 /** The run page's tabs (PRD 0.95, Q18), in the URL; a link from before them that filters Activity (?actor=) opens it. */
@@ -112,4 +119,22 @@ export type RunTab = (typeof RUN_TABS)[number];
 export function runTab(q: URLSearchParams): RunTab {
   const v = q.get("tab");
   return (RUN_TABS as readonly string[]).includes(v ?? "") ? (v as RunTab) : q.has("actor") ? "activity" : "flow";
+}
+
+/**
+ * Q21 (PRD 12.4, G2: "Next decision" for someone deciding one after another): the first decision still waiting for the
+ * viewer that is not this run, in the list's own order (soonest due first); null when nothing else waits.
+ */
+export function nextDecision(rows: readonly { runId: string; title: string }[] | undefined, current: string): { href: string; title: string } | null {
+  const next = rows?.find((r) => r.runId !== current);
+  return next ? { href: `/aidlc/requests/${encodeURIComponent(next.runId)}#decision`, title: next.title } : null;
+}
+
+/**
+ * What a stop means for the app, on the decision card. A stop after the merge that is no deploy stop (AI stopped while the
+ * release waits, for one) has the change in the code too, so it never reads "Nothing went into the app".
+ */
+export function stopImpact(run: RunState): ImpactCode {
+  const code = run.parkCause ? impactCode(run.parkCause) : "notMerged";
+  return code === "notMerged" && releaseSha(run) ? "notReleased" : code;
 }

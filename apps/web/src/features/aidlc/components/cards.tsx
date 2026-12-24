@@ -10,16 +10,15 @@ import { ActorLabel, DataSourceLabel, type RunSource } from "./status";
 import { ageWords, durText } from "./dur-text";
 import { MetaItem, MetaRow } from "./meta";
 import { Count } from "./count";
-import { AgentIcon, FolderIcon, PersonIcon, TimeIcon, WarningIcon } from "@starterkit/ui/ui/icons";
+import { AgentIcon, FolderIcon, PersonIcon, TimeIcon } from "@starterkit/ui/ui/icons";
 
 /** A duration in words ("2 h"), for how long something has waited; it lives in dur-text.ts, kept here for its callers. */
 export { durText };
 
 /**
- * One project on Home: a link with its name, its data source, how many runs wait or work, the kill switch, and (for its
- * Owner and Admin) today's spend over the daily cap: a status, never a stop (Alvien's ruling, 2026-12-17).
+ * One project on Home: a link with its name, its data source, how many runs wait or work, and the kill switch.
  */
-export function ProjectCard({ href, name, source, waiting, working, killed, overDayCap = false }: { href?: string; name: string; source?: RunSource; waiting: number; working: number; killed: boolean; overDayCap?: boolean }) {
+export function ProjectCard({ href, name, source, waiting, working, killed }: { href?: string; name: string; source?: RunSource; waiting: number; working: number; killed: boolean }) {
   const t = useT();
   const body = (
     <>
@@ -29,7 +28,6 @@ export function ProjectCard({ href, name, source, waiting, working, killed, over
       <MetaRow>
         <MetaItem icon={PersonIcon} label={t("project.waiting", { n: waiting })}><Count value={waiting} /></MetaItem>
         <MetaItem icon={AgentIcon} label={t("project.working", { n: working })}><Count value={working} /></MetaItem>
-        <MetaItem icon={WarningIcon} label={t("project.overDayCap")} hidden={!overDayCap} className="text-degraded-ink" iconClassName="text-degraded-ink">{t("project.overCap")}</MetaItem>
       </MetaRow>
       {killed && <span className="text-body-sm text-down-ink">{t("kill.title")}</span>}
     </>

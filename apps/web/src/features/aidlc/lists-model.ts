@@ -1,4 +1,5 @@
-import type { RunState } from "@starterkit/shared/aidlc/run";
+import { dotState } from "@starterkit/shared/aidlc/home-runs";
+import { isDeployEffect, type RunState } from "@starterkit/shared/aidlc/run";
 import { ageWords, durText } from "./components/dur-text";
 import type { T } from "./i18n";
 import { causeWords } from "./plain-words";
@@ -44,7 +45,13 @@ export const actionWords = (t: T, kind: string): string => (kind === "answer" ? 
 /** Less text (PRD 0.57): the run's state as a short word, the gate a person acts on first, else the stage. */
 const GATE_OF_STAGE: Partial<Record<RunState["stage"], "g1" | "g2" | "g3" | "parked">> = { g1: "g1", verified: "g2", g3: "g3", parked: "parked" };
 export function stateWord(t: T, run: RunState): string {
+  if (dotState(run) === "queued") return t("title.queued");
   if (run.stage === "needsInput") return t("short.answer");
+  // A decision taken, its git effect still to run (run.applying): the gate is decided, so say what is pending (run #5).
+  // A deploy step (test server, release, rollback) has its own stage word.
+  if (run.applying && run.stage !== "parked" && !isDeployEffect(run.applying)) return t(`short.applying.${run.applying.kind}`);
+  // A person closed a stopped run: nobody rejected its work, which may be in the app already.
+  if (run.stage === "rejected" && run.closed) return t("stage.closed");
   const gate = GATE_OF_STAGE[run.stage];
   return gate ? t(`needs.gate.${gate}`) : t(`stage.${run.stage}`);
 }

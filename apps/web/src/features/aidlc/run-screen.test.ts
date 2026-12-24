@@ -1,0 +1,88 @@
+// @vitest-environment happy-dom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, createElement as h } from "react";
+import { hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { toEvents } from "@starterkit/shared/aidlc/events";
+import { intakeDone, newRun, planReady, reviewReady, rosterUpdate, triaged, withBaseline, type RunState } from "@starterkit/shared/aidlc/run";
+import { TooltipProvider } from "@starterkit/ui/ui/tooltip";
+import { aidlcEvents, aidlcProject, aidlcRun, aidlcRunPlace, aidlcWaitingForMe } from "@/lib/shared/queries";
+import { messagesOf } from "./i18n";
+import { LangProvider } from "./i18n/lang";
+
+/**
+ * The run page's first paint with its on-demand parts (AGENTS §8 No flicker, bundle budget): the decision card and the Flow
+ * tab are in the server's HTML and hydrating asks the API for nothing; the Activity tab and the network arrive when opened.
+ */
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const S = "0190a0b0-0000-7000-8000-000000000001", R = "0190a0b0-0000-7000-8000-000000000002", P = "0190a0b0-0000-7000-8000-000000000003";
+const urls: string[] = [];
+let query = "";
+vi.mock("next/navigation", () => ({ usePathname: () => `/aidlc/requests/${R}`, useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams(query) }));
+vi.mock("@/lib/client/auth-context", () => ({ useAuth: () => ({ user: { id: "rina" } }) }));
+vi.mock("@/components/shell/page-header", () => ({ PageHeader: ({ title }: { title: string }) => h("h1", null, title) }));
+vi.mock("./use-back", () => ({ useBack: () => undefined }));
+vi.mock("./live-runs", () => ({ connectAidlcRuns: () => () => {} }));
+vi.mock("@/lib/client/api", async (real) => ({ ...await real<object>(), api: (url: string) => { urls.push(url); return new Promise(() => {}); } }));
+const { AidlcRunScreen } = await import("./run-screen");
+
+const M = { cost: 0.01, ms: 1000 }, T0 = Date.UTC(2026, 11, 17, 2, 0);
+const run: RunState = withBaseline(reviewReady(planReady(rosterUpdate(triaged(intakeDone(newRun({
+  id: 7, title: "Add a date filter", text: "New filter on the report", requester: "rina", at: T0, roles: ["Architect", "Designer", "Security"],
+}), T0 + 1), T0 + 2), "Designer", true, T0 + 3), T0 + 3, M), T0 + 4, M), "a".repeat(64));
+const client = () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+  const open = { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null };
+  qc.setQueryData(aidlcRunPlace(R).key, { spaceId: S });
+  qc.setQueryData(aidlcProject(S).key, { id: P, name: "Reports" });
+  qc.setQueryData(aidlcRun(S, R).key, { id: R, number: 7, title: run.title, source: "live", stage: run.stage, requester: "rina", requesterName: "Rina", recorded: null, rules: { ci: 2, rework: 2, replan: 1 },
+    run, viewer: { roles: ["Owner"], blocked: open, moveFull: false }, waitingFor: { you: true, names: ["Rina"] }, people: {} });
+  const items = toEvents(run).map((e) => ({ seq: e.seq, at: new Date(e.at).toISOString(), event: e }));
+  qc.setQueryData(aidlcEvents(S, R, 1).key, { items, total: items.length, page: 1, pageSize: 100 });
+  qc.setQueryData(aidlcWaitingForMe().key, { items: [], total: 0, page: 1, pageSize: 15 });
+  return qc;
+};
+const app = () => h(QueryClientProvider, { client: client() }, h(TooltipProvider, null, h(LangProvider, { value: "en", messages: messagesOf("en"), children: h(AidlcRunScreen, { id: R }) })));
+let root: Root | undefined;
+afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; });
+/** The server's HTML for `?…`, then hydrated in the browser. */
+async function open(q: string) {
+  query = q; urls.length = 0;
+  const server = renderToString(app());
+  document.body.innerHTML = `<div id="root">${server}</div>`;
+  const wrong: unknown[] = [];
+  await act(async () => { root = hydrateRoot(document.getElementById("root")!, app(), { onRecoverableError: (e) => wrong.push(e) }); });
+  return { server, wrong };
+}
+const settle = (ok: () => void) => vi.waitFor(async () => { await act(async () => { await new Promise((r) => setTimeout(r, 20)); }); ok(); }, { timeout: 30_000 });
+
+describe("the run page's first paint", () => {
+  it("the decision card and the Flow tab's steps are in the server's HTML, and hydrating asks for nothing", async () => {
+    const { server, wrong } = await open("");
+    expect(server).toContain('data-slot="decision-card"');
+    expect(server).toContain('data-variant="g1"');
+    expect(server).toContain('data-slot="office-open"');
+    expect(server).not.toContain("animate-shimmer");
+    expect(wrong).toEqual([]);
+    expect(urls).toEqual([]);
+  }, 60_000);
+  it("the network draws the run itself once chosen", async () => {
+    await open("");
+    const network = [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find((x) => x.textContent!.includes("Network"))!;
+    await act(async () => network.click());
+    await settle(() => expect(document.querySelector('[data-desk="planner"]')).not.toBeNull());
+    // The run waits on its plan approval, and this viewer decides it.
+    expect(document.querySelector('[data-desk="owner"]')!.outerHTML).toMatch(/your turn/i);
+    expect(urls).toEqual([]);
+  }, 60_000);
+  it("a deep link to Activity opens it, filtered by its agent, with the decision card still in the server's HTML", async () => {
+    const { server } = await open("tab=activity&actor=Planner");
+    expect(server).toContain('data-slot="decision-card"');
+    await settle(() => expect(document.querySelectorAll('[data-slot="activity-line"]').length).toBeGreaterThan(0));
+    const shown = document.querySelectorAll('[data-slot="activity-line"]').length;
+    expect(document.getElementById("activity")!.textContent).toContain("Show all");
+    expect(shown).toBeLessThan(toEvents(run).length);
+    expect(urls).toEqual([]);
+  }, 60_000);
+});

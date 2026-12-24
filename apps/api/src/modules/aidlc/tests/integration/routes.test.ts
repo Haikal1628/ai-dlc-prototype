@@ -3,14 +3,14 @@
 import path from "node:path";
 import { mkdirSync, rmSync } from "node:fs";
 import { afterAll, beforeEach, describe, expect, it } from "bun:test";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { DEFAULT_HIGH_RISK_PATHS, POLICY } from "@starterkit/shared/aidlc/run";
 import { contractEvents as evs, contractRecord as rec } from "@starterkit/shared/aidlc/store-contract";
 import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import { activity } from "../../../audit";
 import { spaceMembers } from "../../../spaces";
-import { aidlcProjects } from "../../schema";
+import { aidlcPolicy, aidlcProjects } from "../../schema";
 import { PgRunStore } from "../../store";
 import { aidlcFixture } from "./fixture";
 
@@ -24,7 +24,7 @@ beforeEach(async () => {
 });
 afterAll(() => rmSync(REPO_DIR, { recursive: true, force: true }));
 const project = { name: "Tasks app", repoPath: REPO, slaHours: 24 };
-const create = () => call("POST", `${f.base}/project`, { token: f.token.ana, body: project });
+const create = () => call("POST", `${f.base}/project`, { token: f.token.owen, body: project });
 // Route answers are read as loosely typed JSON in these tests.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const json = async (r: Response): Promise<any> => r.json();
@@ -40,13 +40,14 @@ describe("project", () => {
 
   it("the project Admin creates it once, recorded; an Observer may read but not create; a bad body is 400 after the guard", async () => {
     expect((await call("POST", `${f.base}/project`, { token: f.token.obi, body: { name: "" } })).status).toBe(403);
-    expect((await call("POST", `${f.base}/project`, { token: f.token.ana, body: { ...project, repoPath: "relative/path" } })).status).toBe(400);
-    expect((await call("POST", `${f.base}/project`, { token: f.token.ana, body: { ...project, repoPath: "/srv/../etc" } })).status).toBe(400);
-    const missing = await call("POST", `${f.base}/project`, { token: f.token.ana, body: { ...project, repoPath: "no-such-repo" } });
+    expect((await call("POST", `${f.base}/project`, { token: f.token.owen, body: { ...project, repoPath: "relative/path" } })).status).toBe(400);
+    expect((await call("POST", `${f.base}/project`, { token: f.token.owen, body: { ...project, repoPath: "/srv/../etc" } })).status).toBe(400);
+    const missing = await call("POST", `${f.base}/project`, { token: f.token.owen, body: { ...project, repoPath: "no-such-repo" } });
     expect([missing.status, (await json(missing)).error.message]).toEqual([400, "No folder named no-such-repo in the repositories root."]);
     const made = await create();
     expect(made.status).toBe(201);
-    expect(await made.json()).toMatchObject({ name: "Tasks app", repoPath: REPO, live: false, killed: null });
+    // Decision 34 (Alvien, 22 Dec 2026): every project runs live; Practice is gone from the web.
+    expect(await made.json()).toMatchObject({ name: "Tasks app", repoPath: REPO, live: true, killed: null });
     expect((await create()).status).toBe(409);
     expect(await actions("aidlc.project_create")).toBe(1);
     expect(await (await call("GET", `${f.base}/project`, { token: f.token.obi })).json()).toMatchObject({ name: "Tasks app" });
@@ -85,33 +86,49 @@ describe("project", () => {
     }
   });
 
+  it("the project's agents (PRD 1.27, owner 22 Dec 2026): Architect, Designer and Security are off until the project Admin turns one on; recorded; kept in one order", async () => {
+    expect((await json(await create())).agentRoles).toEqual([]);
+    expect((await call("PATCH", `${f.base}/project`, { token: f.token.obi, body: { agentRoles: ["Security"] } })).status).toBe(403);
+    const on = await json(await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { agentRoles: ["Security", "Architect"] } }));
+    expect(on.agentRoles).toEqual(["Architect", "Security"]);
+    expect((await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { agentRoles: ["Architect", "Security"] } })).status).toBe(200);
+    const entries = await db.select().from(activity).where(eq(activity.action, "aidlc.project_update"));
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ before: { agentRoles: [] }, after: { agentRoles: ["Architect", "Security"] } });
+    const [row] = await db.select({ roles: aidlcProjects.agentRoles }).from(aidlcProjects);
+    expect(row!.roles).toEqual(["Architect", "Security"]);
+    expect((await json(await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { agentRoles: [] } }))).agentRoles).toEqual([]);
+    for (const bad of [{ agentRoles: ["Builder"] }, { agentRoles: ["BusinessAnalyst"] }, { agentRoles: ["Designer", "Designer"] }, { agentRoles: null }]) {
+      expect((await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: bad })).status, JSON.stringify(bad)).toBe(400);
+    }
+  });
+
+  it("the project's agents against the org (Q35): its own choice is answered as it is, and orgAgentsOff names the agents an Admin turned off everywhere", async () => {
+    expect((await json(await create())).orgAgentsOff).toEqual([]);
+    await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { agentRoles: ["Designer", "Security"] } });
+    await db.insert(aidlcPolicy).values({ version: 1, ci: 2, rework: 2, replan: 1, lightMaxFiles: 3, lightMaxLines: 120, slaHours: 24, agentsOff: ["Security", "Architect"] });
+    const got = await json(await call("GET", `${f.base}/project`, { token: f.token.obi }));
+    expect([got.agentRoles, got.orgAgentsOff]).toEqual([["Designer", "Security"], ["Architect", "Security"]]);
+  });
+
   it("says why the project may not run, with the counts: at least one Owner (PRD 0.78: one Approver is enough)", async () => {
     await create();
     expect((await json(await call("GET", `${f.base}/project`, { token: f.token.obi }))).notLive).toBeNull();
-    await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.role, "aidlc_approver"), eq(spaceMembers.userId, f.ids.eko)));
-    await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.role, "aidlc_approver"), eq(spaceMembers.userId, f.ids.reza)));
+    await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.role, "aidlc_member"), inArray(spaceMembers.userId, [f.ids.eko, f.ids.reza])));
     expect((await json(await call("GET", `${f.base}/project`, { token: f.token.obi }))).notLive).toBeNull();
     await db.delete(spaceMembers).where(and(eq(spaceMembers.spaceId, f.spaceId), eq(spaceMembers.userId, f.ids.owen)));
-    expect((await json(await call("GET", `${f.base}/project`, { token: f.token.obi }))).notLive).toEqual({ code: "owner", owners: 0, approvers: 1 });
+    expect((await json(await call("GET", `${f.base}/project`, { token: f.token.obi }))).notLive).toEqual({ code: "owner", owners: 0, approvers: 0 });
   });
-  it("spend caps: the default ($1 a run, $10 a day) until the project Admin sets them; whole cents in range; null goes back to the default; recorded in USD", async () => {
-    const made = await create();
-    expect(await made.json()).toEqual(expect.objectContaining({ caps: { runUsd: 1, dayUsd: 10 } }));
-    for (const body of [{ runCapUsd: 0.05 }, { runCapUsd: 50.01 }, { dayCapUsd: 500.5 }, { runCapUsd: 1.234 }, { dayCapUsd: "5" }]) {
+  it("no spend cap (PRD 1.27): the project carries none, and a PATCH that names one is 400 and changes nothing", async () => {
+    const made = await json(await create());
+    expect(made).not.toHaveProperty("caps");
+    for (const body of [{ runCapUsd: 1.5 }, { dayCapUsd: 8 }, { runCapUsd: null }]) {
       expect((await call("PATCH", `${f.base}/project`, { token: f.token.ana, body })).status, JSON.stringify(body)).toBe(400);
     }
-    expect((await call("PATCH", `${f.base}/project`, { token: f.token.owen, body: { runCapUsd: 1 } })).status).toBe(403);
-    const r = await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { runCapUsd: 1.5, dayCapUsd: 8 } });
-    expect(await r.json()).toEqual(expect.objectContaining({ caps: { runUsd: 1.5, dayUsd: 8 } }));
     const [row] = await db.select({ run: aidlcProjects.runCapCents, day: aidlcProjects.dayCapCents }).from(aidlcProjects);
-    expect(row).toEqual({ run: 150, day: 800 });
-    const back = await call("PATCH", `${f.base}/project`, { token: f.token.ana, body: { dayCapUsd: null } });
-    expect(await back.json()).toEqual(expect.objectContaining({ caps: { runUsd: 1.5, dayUsd: 10 } }));
-    const entries = await db.select({ before: activity.before, after: activity.after }).from(activity).where(eq(activity.action, "aidlc.project_update")).orderBy(activity.at);
-    expect(entries).toEqual([
-      { before: { runCapUsd: null, dayCapUsd: null }, after: { runCapUsd: 1.5, dayCapUsd: 8 } },
-      { before: { dayCapUsd: 8 }, after: { dayCapUsd: null } },
-    ]);
+    expect(row).toEqual({ run: null, day: null });
+    expect(await db.select().from(activity).where(eq(activity.action, "aidlc.project_update"))).toEqual([]);
+    expect(await json(await call("GET", `${f.base}/project`, { token: f.token.ana }))).not.toHaveProperty("caps");
   });
 
   it("the kill switch (PRD 0.84): aidlc.kill, so only the Product Owner and the Admin; anyone else 403 before the project is read", async () => {
@@ -126,7 +143,7 @@ describe("project", () => {
     }
     const on = await call("POST", `${f.base}/project/kill`, { token: f.token.owen, body: { on: true, reason: "Wrong database in the test settings." } });
     expect(await on.json()).toMatchObject({ killed: { by: f.ids.owen, reason: "Wrong database in the test settings." } });
-    expect((await call("PATCH", `${f.base}/project`, { token: f.token.owen, body: { slaHours: 8 } })).status).toBe(403);
+    expect((await call("PATCH", `${f.base}/project`, { token: f.token.dimas, body: { slaHours: 8 } })).status).toBe(403);
     const off = await call("POST", `${f.base}/project/kill`, { token: f.token.owen, body: { on: false, reason: "Settings fixed." } });
     expect(await off.json()).toMatchObject({ killed: null });
     const entries = await db.select({ action: activity.action, after: activity.after }).from(activity).where(eq(activity.targetType, "aidlc_project")).orderBy(activity.at);
@@ -136,7 +153,7 @@ describe("project", () => {
     ]);
   });
 
-  it("the kill switch: the project Admin turns it on and off with a reason, each recorded once", async () => {
+  it("the kill switch: a Product Owner turns it on and off with a reason, each recorded once", async () => {
     await create();
     expect((await call("POST", `${f.base}/project/kill`, { token: f.token.ana, body: { on: true, reason: "" } })).status).toBe(400);
     const on = await call("POST", `${f.base}/project/kill`, { token: f.token.ana, body: { on: true, reason: "Agents edited the wrong files." } });
@@ -196,7 +213,7 @@ describe("runs and events", () => {
     const events = await json(await call("GET", `${f.base}/runs/${id}/events?pageSize=25`, { token: f.token.obi }));
     expect(events.items.map((e: { seq: number }) => e.seq)).toEqual([1, 2, 3]);
     // Obi observes both spaces: the other space's URL with this space's run id finds nothing.
-    await db.insert(spaceMembers).values({ spaceId: f.otherSpaceId, userId: f.ids.obi, role: "aidlc_observer" });
+    await db.insert(spaceMembers).values({ spaceId: f.otherSpaceId, userId: f.ids.obi, role: "aidlc_member" });
     expect((await call("GET", `/v1/spaces/${f.otherSpaceId}/aidlc/runs/${id}`, { token: f.token.obi })).status).toBe(404);
     expect((await call("GET", `/v1/spaces/${f.otherSpaceId}/aidlc/runs/${id}/events`, { token: f.token.obi })).status).toBe(404);
     expect((await call("GET", `${f.base}/runs/${Bun.randomUUIDv7()}`, { token: f.token.obi })).status).toBe(404);

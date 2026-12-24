@@ -21,7 +21,7 @@ describe("failure card code", () => {
   it("is null unless parked with a cause", () => expect(failureCode(cases["ci"]!, POLICY)).toBeNull());
   it("carries the cause, who caused it, the attempts' numbers and who decides next", () => {
     expect(failureCode(cases["parked ciLimit one left"]!, POLICY)).toEqual({
-      cause: "ciLimit", causedBy: "agent", attempts: { kind: "ci", used: 1, max: 2, total: 5 }, by: "Approver", escalated: false, full: false,
+      cause: "ciLimit", causedBy: "agent", attempts: { kind: "ci", used: 1, max: 2, total: 5 }, by: "Approver", escalated: false, full: false, options: "light",
     });
     expect(failureCode(cases["parked qaLimit escalated full"]!, POLICY)).toMatchObject({ attempts: { kind: "qa", reworks: 1, rework: 2, replans: 0, replan: 1 }, escalated: true, full: true });
     expect(failureCode(cases["parked blocked by access"]!, POLICY)).toMatchObject({ causedBy: "external", attempts: { kind: "default", reworks: 1, rework: 2, ci: 2, ciMax: 2 } });

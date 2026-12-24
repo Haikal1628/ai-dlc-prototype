@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { newRun, type RunState } from "@starterkit/shared/aidlc/run";
 import { roleRail } from "./role-rail";
 
-/** See the work v2 (PRD 0.66): every role of the run on one line, Business Analyst to QA Engineer, each with its state. */
+/** See the work v2 (PRD 0.66, six roles since 1.06): every role of the run on one line, each with its state. */
 const base = (o: Partial<RunState> = {}): RunState => ({
   ...newRun({ id: 1, title: "Export", text: "Add export", requester: "rina", at: 0, roles: ["Designer", "TestAutomation"] }),
   triage: { path: "full" } as RunState["triage"],
@@ -11,10 +11,11 @@ const base = (o: Partial<RunState> = {}): RunState => ({
 const states = (r: RunState, tasks = null as { done: number; total: number } | null) => roleRail(r, tasks).map((x) => `${x.agent}:${x.state}`);
 
 describe("roleRail", () => {
-  it("lists the eight roles in order; one not on the run is skipped", () => {
+  it("lists the six roles in order; one not on the run is skipped, a retired one shows only on an old run that had it", () => {
     expect(states(base({ stage: "building", turn: "TestAutomation" }))).toEqual([
-      "BusinessAnalyst:skipped", "Planner:done", "Architect:skipped", "Designer:done", "TestAutomation:now", "Builder:next", "Security:skipped", "QA:later",
+      "Planner:done", "Architect:skipped", "Designer:done", "TestAutomation:now", "Builder:next", "Security:skipped", "QA:later",
     ]);
+    expect(states(base({ stage: "building", roster: null })).map((s) => s.split(":")[0])).toEqual(["Planner", "Architect", "Designer", "Builder", "Security", "QA"]);
   });
   it("the stage's core role works when no turn is named; between stages nobody works", () => {
     expect(states(base({ stage: "building" }))).toContain("Builder:now");
@@ -31,6 +32,17 @@ describe("roleRail", () => {
   });
   it("the working role carries its task count; a question waits at the stage it came from", () => {
     expect(roleRail(base({ stage: "building" }), { done: 2, total: 5 }).find((x) => x.state === "now")).toMatchObject({ agent: "Builder", task: 3, of: 5 });
-    expect(states(base({ stage: "needsInput", resume: "building" }))).toEqual(expect.arrayContaining(["Planner:done", "Builder:next"]));
+    expect(states(base({ stage: "needsInput", resume: "building" }))).toEqual(expect.arrayContaining(["Planner:done", "Builder:asking", "QA:next"]));
+    // Parked because nobody answered: at the agent that asked, not at the start.
+    expect(states(base({ stage: "parked", from: "needsInput", resume: "building" }))).toEqual(expect.arrayContaining(["Planner:done", "Builder:stopped"]));
+  });
+  it("from the merge on every role that worked is done: test server, G3, release, live, rolled back", () => {
+    for (const stage of ["staging", "g3", "releasing", "live", "rolledBack"] as const)
+      expect(states(base({ stage })).filter((s) => !s.endsWith("skipped")).every((s) => s.endsWith(":done")), stage).toBe(true);
+  });
+  it("a run parked or killed while a question was open stops at the role that asked, as the stepper says", () => {
+    for (const stage of ["parked", "killed"] as const) {
+      expect(states(base({ stage, from: "needsInput", resume: "building", turn: "Builder" }))).toContain("Builder:stopped");
+    }
   });
 });

@@ -97,6 +97,12 @@ describe("remembered table views", () => {
   });
 });
 
+it("an open Audit decision never becomes remembered navigation: the panel opens from a row or a link, not the sidebar", () => {
+  const query = "weeks=12w&outcome=approved&decision=01a297fc-28f1-71c8-8a17-ce9fe76f155c";
+  expect(savedView(new URLSearchParams(query), [], "/aidlc/admin/audit")).toBe("outcome=approved&weeks=12w");
+  expect(viewHref("/aidlc/admin/audit", { ...DEFAULT_PREFS, views: { "/aidlc/admin/audit": query } })).not.toContain("decision");
+});
+
 it("activity entry never becomes remembered navigation, including legacy cookies and direct view replay", () => {
   const query = "actorId=actor&targetType=Legacy&targetId=A%20b&entry=incident&entry=other";
   expect(savedView(new URLSearchParams(query), [], "/audit/activity")).toBe("actorId=actor&targetId=A+b&targetType=Legacy");

@@ -3,6 +3,7 @@
 import { Button } from "../ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
 import { CopyValue } from "./copy-value";
+import { useKitT } from "./kit-words";
 
 /**
  * A secret shown exactly once (A4 new password): copy button, how to hand it over, nothing stored. The parent holds the
@@ -14,9 +15,10 @@ export function SecretOnceDialog({ title, secret, label, notes, warning, onClose
   /** Where focus goes after closing (the dialog may have replaced another, so Radix can't know the trigger). */
   onCloseAutoFocus?: (e: Event) => void;
 }) {
+  const k = useKitT();
   return (
     <Dialog open>
-      <DialogContent showCloseButton={false} onInteractOutside={(e) => e.preventDefault()} onEscapeKeyDown={(e) => e.preventDefault()}
+      <DialogContent lang={k.lang} showCloseButton={false} onInteractOutside={(e) => e.preventDefault()} onEscapeKeyDown={(e) => e.preventDefault()}
         onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -31,7 +33,7 @@ export function SecretOnceDialog({ title, secret, label, notes, warning, onClose
           <ul className="grid list-disc gap-1.5 pl-5 text-body-sm text-fg-2">{notes.slice(1).map((n) => <li key={n}>{n}</li>)}</ul>
           {warning && <p role="alert" className="rounded-md bg-degraded-soft px-3 py-2 text-body-sm text-degraded-ink">{warning}</p>}
         </DialogBody>
-        <DialogFooter><Button type="button" onClick={onClose}>Close and clear</Button></DialogFooter>
+        <DialogFooter><Button type="button" onClick={onClose}>{k("kit.closeAndClear")}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );

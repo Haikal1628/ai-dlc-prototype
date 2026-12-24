@@ -135,3 +135,4 @@ describe("bar texture (design-system §6.3: every bar is striped)", () => {
     expect(src).not.toMatch(/x\.striped && <path d=\{d\} fill=\{`url/);
   });
 });
+

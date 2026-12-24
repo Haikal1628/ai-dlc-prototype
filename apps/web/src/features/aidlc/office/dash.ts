@@ -48,8 +48,6 @@ export function buildDash(k: Kit): WallScreen {
           box(bx, 110, 280, 170, 24, C.card);
           fit(tile.label, 228, 500, 22); x.fillStyle = C.fg3; x.fillText(tile.label, bx + 26, 132);
           f(400, 60); x.fillStyle = i === 0 ? C.ok : i === 1 && tile.value !== "0" ? C.warn : C.fg; x.fillText(tile.value, bx + 26, 176);
-          if (tile.of) { const vw = x.measureText(tile.value).width; f(500, 20); x.fillStyle = C.fg3; x.fillText(tile.of, bx + 36 + vw, 212); }
-          if (tile.part !== undefined) { box(bx + 26, 252, 228, 8, 4, C.tray); box(bx + 26, 252, Math.max(8, 228 * tile.part), 8, 4, C.fg); }
         });
       } else if (d.note) {
         box(48, 110, 1184, 170, 24, C.card);
@@ -58,15 +56,7 @@ export function buildDash(k: Kit): WallScreen {
       box(48, 304, 1184, 280, 24, C.card);
       fit(d.request, 760, 600, 26); x.fillStyle = C.fg; x.fillText(d.request, 76, 330);
       f(500, 20); x.fillStyle = C.fg3; x.fillText(d.project, 76, 366);
-      f(500, 20); const cw = x.measureText(d.cost.text).width;
-      x.fillStyle = d.cost.over ? C.warn : C.fg3; x.fillText(d.cost.text, 1204 - cw, 330);
-      if (d.cost.over) {
-        // The warning sign beside an over-cap cost (v2 mockup): a triangle with an exclamation mark.
-        const ix = 1204 - cw - 30, iy = 330;
-        x.strokeStyle = C.warn; x.lineWidth = 2.6; x.lineJoin = "round";
-        x.beginPath(); x.moveTo(ix + 10, iy); x.lineTo(ix + 21, iy + 19); x.lineTo(ix - 1, iy + 19); x.closePath(); x.stroke();
-        x.fillRect(ix + 9, iy + 6, 2.4, 7); x.fillRect(ix + 9, iy + 15, 2.4, 2.4);
-      }
+      f(500, 20); x.fillStyle = C.fg3; x.fillText(d.cost, 1204 - x.measureText(d.cost).width, 330);
       d.steps.forEach((s, i) => {
         const bx = 76 + i * 190, by = 430, done = d.step !== null && i < d.step, now = d.step === i;
         box(bx, by, 176, 64, 18, now ? C.fg : C.tray);

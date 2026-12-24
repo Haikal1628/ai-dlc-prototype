@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { POLICY } from "@starterkit/shared/aidlc/run";
 import type { Stage } from "@starterkit/shared/aidlc/stages";
-import { AGENT_SLOTS, engineSettings, laneOf, slaDue, mayWorkIn, QUEUE_MAX, queueFull, queueFullIn, queuedAtOf, repoPathProblem, slotHolder, type SlotRun, stepNeeds, wakeable, WHOLE_APP } from "../../rules";
+import { ACCESS_RECHECK_MS, accessCheckDue, AGENT_SLOTS, conditionalAgents, cutBlock, BLOCK_SHORTENED, decidedAs, laneOf, slaDue, mayWorkIn, QUEUE_MAX, queueFull, queueFullIn, queuedAtOf, repoPathProblem, slotHolder, type SlotRun, stepNeeds, wakeable, WHOLE_APP } from "../../rules";
 
 describe("repoPathProblem", () => {
   const root = "/home/dev/ai-dlc-prototype";
@@ -21,17 +20,10 @@ describe("repoPathProblem", () => {
   });
 });
 
-describe("engineSettings: the project's triage settings as the engine reads them", () => {
-  const base = { slaHours: 24, highRiskPaths: null, lightMaxFiles: null, lightMaxLines: null };
-  it("the org policy and the repository's own high-risk list when the project sets nothing", () => {
-    const s = engineSettings(base);
-    expect(s.policy).toMatchObject({ version: "aidlc-policy-2", gateTimeoutMs: 24 * 3_600_000, lightMaxFiles: POLICY.lightMaxFiles, lightMaxLines: POLICY.lightMaxLines });
-    expect(s.highRiskPaths).toBeUndefined();
-  });
-  it("the project's own limits and list win", () => {
-    const s = engineSettings({ ...base, highRiskPaths: ["billing/"], lightMaxFiles: 5, lightMaxLines: 200 });
-    expect(s.policy).toMatchObject({ lightMaxFiles: 5, lightMaxLines: 200 });
-    expect(s.highRiskPaths).toEqual(["billing/"]);
+describe("conditionalAgents: the agents a project's runs may call (owner, 22 Dec 2026)", () => {
+  it("none unless the project names them", () => {
+    expect(conditionalAgents({ agentRoles: null })).toEqual([]);
+    expect(conditionalAgents({ agentRoles: ["Security", "Designer"] })).toEqual(["Security", "Designer"]);
   });
 });
 
@@ -171,5 +163,44 @@ describe("the gate clock (Q2, PRD §4.4: escalate after one SLA, park after the 
   it("nothing else has a clock: a working run, a parked or ended one, or a gate whose decision is being applied", () => {
     for (const stage of ["building", "parked", "merged", "intake"] as const) expect(slaDue({ stage, at: 0, escalated: false }, 24)).toBeNull();
     expect(slaDue({ stage: "verified", at: 0, escalated: false, applying: { kind: "g2" } }, 24)).toBeNull();
+  });
+});
+
+describe("decidedAs: what a person decided as (design, 23 Dec 2026; Audit's vocabulary)", () => {
+  const base = { seat: "Approver", owner: false, requester: false, appAdmin: false };
+  it("in this order: the Admin seat, a Product Owner of the space, the request's sender, an app Admin; else null", () => {
+    expect(decidedAs({ ...base, seat: "Admin", owner: true, requester: true })).toBe("Admin");
+    expect(decidedAs({ ...base, owner: true, requester: true, appAdmin: true })).toBe("Owner");
+    expect(decidedAs({ ...base, requester: true, appAdmin: true })).toBe("Requester");
+    expect(decidedAs({ ...base, appAdmin: true })).toBe("Admin");
+    expect(decidedAs(base)).toBeNull();
+    expect(decidedAs({ ...base, seat: "Owner" })).toBeNull();
+  });
+});
+
+describe("cutBlock: a live activity block within its byte limit", () => {
+  it("a block within the limit is kept as it is", () => {
+    expect(cutBlock("Reading src/a.ts", 4096)).toBe("Reading src/a.ts");
+  });
+  it("a longer one is cut within the limit and ends with the line that says so, never inside a character", () => {
+    for (const body of ["x".repeat(5000), "é".repeat(3000), "😀".repeat(2000)]) {
+      const out = cutBlock(body, 4096);
+      expect(Buffer.byteLength(out)).toBeLessThanOrEqual(4096);
+      expect(out.endsWith(`\n${BLOCK_SHORTENED}`)).toBe(true);
+      expect(out).not.toContain("\uFFFD");
+      expect(/[\uD800-\uDBFF]$/.test(out.slice(0, -BLOCK_SHORTENED.length - 1))).toBe(false);
+    }
+  });
+});
+
+describe("accessCheckDue: the run stream's session and access check (review, 23 Dec 2026)", () => {
+  it("runs for every run frame, a resync and the first frame; activity alone reuses an ok of the last few seconds", () => {
+    const now = 100_000;
+    expect(ACCESS_RECHECK_MS).toBe(5_000);
+    expect(accessCheckDue({ runs: 1, again: false, okAt: now - 10, now })).toBe(true);
+    expect(accessCheckDue({ runs: 0, again: true, okAt: now - 10, now })).toBe(true);
+    expect(accessCheckDue({ runs: 0, again: false, okAt: null, now })).toBe(true);
+    expect(accessCheckDue({ runs: 0, again: false, okAt: now - 4_999, now })).toBe(false);
+    expect(accessCheckDue({ runs: 0, again: false, okAt: now - 5_000, now })).toBe(true);
   });
 });

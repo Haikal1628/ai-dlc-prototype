@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { boolean, check, foreignKey, index, integer, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { jsonb } from "../../kernel/columns";
 import { spaces } from "../spaces/schema";
+import { users } from "../users/schema";
 
 /**
  * The `aidlc` module's tables (DEC-066). Every row belongs to a space: `space_id`, forced row level security and `withSpace`
@@ -23,17 +24,19 @@ export const aidlcProjects = pgTable(
     name: text("name").notNull(),
     /** The target working copy on the worker's machine, outside this repository. */
     repoPath: text("repo_path").notNull(),
-    /** Escalate to the project Admin after one SLA, park after the second (decision 16). */
+    /** Escalate to the app's Admin after one SLA, park after the second (decision 16). */
     slaHours: integer("sla_hours").notNull().default(24),
     /** Live runs call Claude Code; off by default, turned on only with the owner's OK per environment. */
     live: boolean("live").notNull().default(false),
-    /** Spend caps in cents (DEC-066), checked before every agent call; null = the default (`aidlc/caps.ts`). */
+    /** Old spend caps in cents (DEC-066): nothing sets or enforces them since PRD 1.27; Insights / Spending still reads them. */
     runCapCents: integer("run_cap_cents"),
     dayCapCents: integer("day_cap_cents"),
     /** Triage settings of the project (PRD 12.4 Settings); null = the org policy (`POLICY`, `DEFAULT_HIGH_RISK_PATHS`). */
     highRiskPaths: text("high_risk_paths").array(),
     lightMaxFiles: integer("light_max_files"),
     lightMaxLines: integer("light_max_lines"),
+    /** The conditional agents a new run may call (owner, 22 Dec 2026; the terminal's `--roles`); null: none. */
+    agentRoles: text("agent_roles").array(),
     /** The kill switch: set, no agent step runs in this project. */
     killedAt: time("killed_at"),
     killedBy: uuid("killed_by"),
@@ -54,11 +57,21 @@ export const aidlcProjects = pgTable(
     partsWriteError: text("parts_write_error"),
     partsWriteAt: time("parts_write_at"),
     partsCommit: text("parts_commit"),
+    /**
+     * New project (F-A5): `pending` while the setup job makes its folder, `failed` with `setupError` in words (Retry or
+     * Remove), `ready` once made and for every project made before; no request starts until it is ready.
+     */
+    setup: text("setup").notNull().default("ready"),
+    setupError: text("setup_error"),
+    /** Where its code came from (F-A5: empty, a folder on this computer or GitHub); null for a project made before. */
+    setupSource: jsonb("setup_source"),
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (t) => [
+    check("aidlc_projects_setup", sql`${t.setup} in ('ready', 'pending', 'failed')`),
     check("aidlc_projects_parts_write", sql`${t.partsWrite} in ('idle', 'pending', 'failed', 'written')`),
     check("aidlc_projects_parts_suggests", sql`${t.partsSuggests} between 0 and 5`),
+    check("aidlc_projects_agent_roles", sql`${t.agentRoles} <@ array['Architect', 'Designer', 'Security']::text[]`),
     unique().on(t.spaceId),
     unique().on(t.spaceId, t.id),
     check("aidlc_projects_sla_hours", sql`${t.slaHours} between 1 and 720`),
@@ -149,6 +162,29 @@ export const aidlcRunEvents = pgTable(
   ],
 );
 
+/**
+ * What an agent did while a step ran, one screen block per row (live activity, PRD 12.11; design ruling 23 Dec 2026): censored
+ * in the engine before it gets here, cut to fixed sizes (activity.ts), read by the Terminal, removed after ACTIVITY.days.
+ */
+export const aidlcActivity = pgTable(
+  "aidlc_activity",
+  {
+    id: uuid("id").primaryKey(),
+    spaceId: space(),
+    runId: uuid("run_id").notNull(),
+    seq: integer("seq").notNull(),
+    actor: text("actor").notNull(),
+    block: text("block").notNull(),
+    at: time("at").notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.spaceId, t.runId], foreignColumns: [aidlcRuns.spaceId, aidlcRuns.id] }).onDelete("cascade"),
+    unique("aidlc_activity_run_seq").on(t.runId, t.seq),
+    index("aidlc_activity_space_run").on(t.spaceId, t.runId, t.seq),
+    index("aidlc_activity_at").on(t.at),
+  ],
+);
+
 /** Every person decision on a run (G1, G2, an answer, a parked run, the kill switch), as a queryable projection of its event. */
 export const aidlcDecisions = pgTable(
   "aidlc_decisions",
@@ -161,6 +197,11 @@ export const aidlcDecisions = pgTable(
     choice: text("choice").notNull(),
     personId: uuid("person_id").notNull(),
     role: text("role").notNull(),
+    /**
+     * What the person decided as when they decided (`decidedAs` in rules.ts): "Owner", "Requester" or "Admin"; null for a
+     * row written before this column (never guessed) and for a person who held none of them.
+     */
+    roleAt: text("role_at"),
     /** The Goal Baseline version (G1) or the commit SHA (G2) the decision is bound to. */
     boundTo: text("bound_to"),
     reason: text("reason").notNull().default(""),
@@ -176,6 +217,7 @@ export const aidlcDecisions = pgTable(
     foreignKey({ columns: [t.spaceId, t.runId], foreignColumns: [aidlcRuns.spaceId, aidlcRuns.id] }).onDelete("cascade"),
     unique().on(t.runId, t.seq),
     index("aidlc_decisions_person").on(t.spaceId, t.personId, t.decidedAt),
+    check("aidlc_decisions_role_at", sql`${t.roleAt} in ('Owner', 'Requester', 'Admin')`),
     check("aidlc_decisions_gate", sql`${t.gate} in ('g1', 'g2', 'g3', 'rollback', 'answer', 'parked', 'kill', 'path', 'review')`),
   ],
 );
@@ -227,7 +269,7 @@ export const aidlcArtifacts = pgTable(
  */
 /**
  * The organisation's AI-DLC settings: one row (id true), global (no space). Today only its kill switch (Q4, decision 30):
- * set, no run starts and no agent step runs in any project. No row = off.
+ * set, no agent step runs in any project (a new request waits until it is off). No row = off.
  */
 export const aidlcOrg = pgTable(
   "aidlc_org",
@@ -238,6 +280,32 @@ export const aidlcOrg = pgTable(
     killReason: text("kill_reason"),
   },
   (t) => [check("aidlc_org_one_row", sql`${t.id}`)],
+);
+
+/**
+ * PRD 0.74 "Siapa": the people an app Admin let create AI-DLC projects, beside the app's Admins, who always may
+ * (`mayCreateProject`). Global (no space). No row = not allowed. Taking it away leaves the projects they made.
+ */
+export const aidlcProjectCreators = pgTable("aidlc_project_creators", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  grantedBy: uuid("granted_by").notNull(),
+  grantedAt: time("granted_at").notNull().defaultNow(),
+});
+
+/**
+ * Q17 (PRD 1.18): a Member's two permissions in a space, set by the project's Product Owner or the app's Admin. No row
+ * means both on, the default for a new Member. Read beside the member's aidlc_member row; a row for someone who is not a
+ * Member changes nothing.
+ */
+export const aidlcMemberFlags = pgTable(
+  "aidlc_member_flags",
+  {
+    spaceId: space(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    canRequest: boolean("can_request").notNull().default(true),
+    canApproveOwn: boolean("can_approve_own").notNull().default(true),
+  },
+  (t) => [primaryKey({ name: "aidlc_member_flags_pkey", columns: [t.spaceId, t.userId] })],
 );
 
 export const aidlcAway = pgTable(
@@ -274,6 +342,42 @@ export const aidlcDelegations = pgTable(
   (t) => [
     foreignKey({ columns: [t.spaceId, t.awayId], foreignColumns: [aidlcAway.spaceId, aidlcAway.id] }).onDelete("cascade"),
     unique().on(t.awayId, t.role),
-    check("aidlc_delegations_role", sql`${t.role} in ('Requester', 'Owner', 'Approver', 'Admin', 'Observer')`),
+    // Q17: a project's two roles; the old five were mapped in drizzle/0045_aidlc_three_roles.sql.
+    check("aidlc_delegations_role", sql`${t.role} in ('Owner', 'Member')`),
+  ],
+);
+
+/**
+ * The organisation's ground rules (Q12, Q35, PRD "Area admin"): one row per saved version, append-only, newest = the
+ * highest `version`. A new run is created under the newest and keeps it to its end (`policyVersion` "org-<version>"),
+ * so a change applies to new requests only (mockup ground-rules-results). No row = the built-in `POLICY`. A project's own
+ * settings win over these (PRD 12.4); `extraAreas` adds careful areas to the repository's list, never replaces it, and
+ * `agentsOff` turns a conditional agent off in every project (the project's `agent_roles` decides the rest).
+ */
+export const aidlcPolicy = pgTable(
+  "aidlc_policy",
+  {
+    version: integer("version").primaryKey(),
+    ci: integer("ci").notNull(),
+    rework: integer("rework").notNull(),
+    replan: integer("replan").notNull(),
+    lightMaxFiles: integer("light_max_files").notNull(),
+    lightMaxLines: integer("light_max_lines").notNull(),
+    /** The gate deadline a new project starts with (each project keeps its own `sla_hours`). */
+    slaHours: integer("sla_hours").notNull(),
+    extraAreas: jsonb("extra_areas").$type<{ name: string; paths: string[] }[]>().notNull().default(sql`'[]'::jsonb`),
+    agentsOff: text("agents_off").array().notNull().default(sql`'{}'::text[]`),
+    createdAt: time("created_at").notNull().defaultNow(),
+    createdBy: uuid("created_by"),
+  },
+  (t) => [
+    check("aidlc_policy_version", sql`${t.version} >= 1`),
+    check("aidlc_policy_ci", sql`${t.ci} between 0 and 5`),
+    check("aidlc_policy_rework", sql`${t.rework} between 0 and 5`),
+    check("aidlc_policy_replan", sql`${t.replan} between 0 and 3`),
+    check("aidlc_policy_light_files", sql`${t.lightMaxFiles} between 1 and 50`),
+    check("aidlc_policy_light_lines", sql`${t.lightMaxLines} between 1 and 400`),
+    check("aidlc_policy_sla", sql`${t.slaHours} between 1 and 720`),
+    check("aidlc_policy_agents_off", sql`${t.agentsOff} <@ array['Architect', 'Designer', 'Security']::text[]`),
   ],
 );

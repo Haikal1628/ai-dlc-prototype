@@ -18,15 +18,15 @@ export function clampPage(page: number, total: number, size: number = PAGE_SIZE)
   return Math.min(Math.max(p, 1), pageCount(total, size));
 }
 
-/** "1–25 of 312" (en dash, thousands via formatNumber); empty → "0 of 0". */
-export function rangeLabel(page: number, size: number, total: number): string {
+/** "1–25 of 312" (en dash, thousands via formatNumber); empty → "0 of 0". `of`: that word in the page's language. */
+export function rangeLabel(page: number, size: number, total: number, of = "of"): string {
   const t = safeTotal(total);
-  if (t === 0) return "0 of 0";
+  if (t === 0) return `0 ${of} 0`;
   const s = safeSize(size);
   const p = clampPage(page, t, s);
   const from = (p - 1) * s + 1;
   const to = Math.min(p * s, t);
-  return `${formatNumber(from)}–${formatNumber(to)} of ${formatNumber(t)}`;
+  return `${formatNumber(from)}–${formatNumber(to)} ${of} ${formatNumber(t)}`;
 }
 
 /**
@@ -55,7 +55,7 @@ export function pageWindow(page: number, last: number): (number | "gap")[] {
 }
 
 /** Footer status of a paged table: "Showing 1–15 of 12,345"; `capped` (the server stopped counting) → "of 100,000+". */
-export function showingLabel(page: number, size: number, total: number, capped = false): string {
-  const label = rangeLabel(page, size, total);
-  return `Showing ${capped && safeTotal(total) > 0 ? `${label}+` : label}`;
+export function showingLabel(page: number, size: number, total: number, capped = false, words: { showing: string; of: string } = { showing: "Showing {range}", of: "of" }): string {
+  const label = rangeLabel(page, size, total, words.of);
+  return words.showing.replace("{range}", capped && safeTotal(total) > 0 ? `${label}+` : label);
 }

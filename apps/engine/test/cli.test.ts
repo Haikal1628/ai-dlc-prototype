@@ -24,7 +24,7 @@ describe("engine CLI (stub agents)", () => {
     expect(sub.out).toMatch(/Run 1/);
     const adv = await cli("advance", "1");
     expect(adv.out).toMatch(/Waiting for an Admin \(G2\)/);
-    expect(adv.out).toMatch(/Now: Waiting on an Admin to decide whether the work goes into the app\./);
+    expect(adv.out).toMatch(/Now: Waiting for the final approval: whether the work goes into the app\./);
     const ok = await cli("g2", "1", "approve", "--as", "Rina:Approver", "--reason", "Evidence read");
     expect(ok.exit).toBe(0);
     expect(ok.out).toMatch(/Merged/);

@@ -1,6 +1,6 @@
 import type { Page } from "@starterkit/shared/contracts/common";
 import type { NotificationDto, NotificationListQuery, NotificationPreferencesDto, NotificationSummaryDto, UpdateNotificationBody, UpdateNotificationPreferencesBody } from "@starterkit/shared/contracts/notifications";
-import { and, eq, gt, ilike, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, gt, ilike, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { decryptSecret, encryptSecret } from "../../kernel/crypto";
 import { db, type InTx, type Tx } from "../../kernel/db";
 import { ApiError, notFound } from "../../kernel/errors";
@@ -8,13 +8,14 @@ import { likeEscape, one, pageQuery, sortSql } from "../../kernel/pagination";
 import type { Ctx } from "../auth";
 import { memberships, spaces, withSpace } from "../spaces";
 import { inboxChanged } from "./realtime";
-import { visibleNotification } from "./registry";
-import { notificationInboxState as states, notificationItems as items, notificationPreferences as prefs } from "./schema";
+import { eventSubject } from "./publish";
+import { personalTypes, reachedSpaces, renderNotice, visibleNotification } from "./registry";
+import { notificationEvents as events, notificationInboxState as states, notificationItems as items, notificationPreferences as prefs } from "./schema";
 
 export const defaultNotificationPreferences: NotificationPreferencesDto = { animateBell: true, liveUpdates: true, email: true, timeZone: "Asia/Jakarta", quietStart: null, quietEnd: null, version: 0 };
 export async function notificationScope<T>(ctx: Ctx, fn: (tx: InTx) => Promise<T>): Promise<T> {
-  const member = await memberships(db, ctx.user);
-  return withSpace({ spaceIds: [...member.keys()], userId: ctx.user.id }, fn);
+  const [member, reached] = await Promise.all([memberships(db, ctx.user), reachedSpaces(db, ctx.user)]);
+  return withSpace({ spaceIds: [...new Set([...member.keys(), ...reached])], userId: ctx.user.id }, fn);
 }
 export function inboxWhere(ctx: Ctx, q?: Partial<NotificationListQuery>) {
   return and(eq(items.recipientId, ctx.user.id), visibleNotification(ctx, items), gt(items.expiresAt, new Date()),
@@ -28,13 +29,35 @@ const dto = (r: typeof items.$inferSelect, spaceName: string | null): Notificati
   spaceId: r.spaceId, spaceName, createdAt: r.createdAt.toISOString(), readAt: r.readAt?.toISOString() ?? null,
   archivedAt: r.archivedAt?.toISOString() ?? null, version: r.version,
 });
+/** The items of a type that names several things (a summary), said again for what the reader may see now, never as stored. */
+async function personalised(tx: InTx, ctx: Ctx, list: NotificationDto[]): Promise<NotificationDto[]> {
+  const defs = personalTypes(), ids = list.filter((x) => defs.some((d) => d.type === x.type)).map((x) => x.id);
+  if (!ids.length) return list;
+  const rows = await tx.select({ itemId: items.id, event: events }).from(items).innerJoin(events, eq(events.id, items.eventId)).where(inArray(items.id, ids));
+  const said = new Map<string, Pick<NotificationDto, "body" | "href">>();
+  for (const def of defs) {
+    const mine = rows.filter((x) => x.event.type === def.type && x.event.schemaVersion === def.version);
+    if (!mine.length) continue;
+    const narrow = await def.personal!(tx, ctx);
+    for (const { itemId, event } of mine) {
+      try {
+        const subject = eventSubject(def, event), payload = narrow(subject.payload);
+        const { body, href } = payload === null ? { body: "Nothing in it is open to you any more.", href: null } : renderNotice(def, { ...subject, payload });
+        said.set(itemId, { body, href });
+      } catch { /* left unsaid: the title only, below */ }
+    }
+  }
+  // Fail closed: one that can't be read again keeps its title only.
+  return list.map((x) => (ids.includes(x.id) ? { ...x, ...(said.get(x.id) ?? { body: "", href: null }) } : x));
+}
 export function notificationPage(ctx: Ctx, query: NotificationListQuery): Promise<Page<NotificationDto>> {
-  return notificationScope(ctx, (tx) => {
+  return notificationScope(ctx, async (tx) => {
     const where = inboxWhere(ctx, query);
-    return pageQuery({ rows: tx.select({ item: items, spaceName: spaces.name }).from(items).leftJoin(spaces, eq(spaces.id, items.spaceId)).where(where).$dynamic(),
+    const page = await pageQuery({ rows: tx.select({ item: items, spaceName: spaces.name }).from(items).leftJoin(spaces, eq(spaces.id, items.spaceId)).where(where).$dynamic(),
       count: tx.select(one).from(items).where(where).$dynamic(), query,
       orderBy: sortSql(query.sort, { createdAt: items.createdAt, title: items.title }, "-createdAt", items.id),
       map: (r) => dto(r.item, r.spaceName), on: tx });
+    return { ...page, items: await personalised(tx, ctx, page.items) };
   });
 }
 const snapshotAad = (userId: string) => `notification:${userId}:read-all`;
@@ -51,7 +74,7 @@ export function notificationDetail(ctx: Ctx, id: string) {
     const [r] = await tx.select({ item: items, spaceName: spaces.name }).from(items).leftJoin(spaces, eq(spaces.id, items.spaceId))
       .where(and(eq(items.id, id), eq(items.recipientId, ctx.user.id), visibleNotification(ctx, items), gt(items.expiresAt, new Date())));
     if (!r) throw notFound("notification");
-    return dto(r.item, r.spaceName);
+    return (await personalised(tx, ctx, [dto(r.item, r.spaceName)]))[0]!;
   });
 }
 /** Compare-and-set protects a read/unread decision made against an older version on another device. */

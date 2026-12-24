@@ -1,6 +1,6 @@
 // Q4, PRD decision 30 and 4.2: the organisation's kill switch. The app's Admins (global role Admin or Superadmin, not the
-// project's aidlc_admin) stop AI in every project at once, with a reason everyone sees; while it is on no run starts and
-// no agent step runs anywhere. Anyone signed in reads it (the stop line shows to everyone).
+// project's Product Owner) stop AI in every project at once, with a reason everyone sees; while it is on no agent step runs
+// anywhere, and a new request waits until it is off (stopped-queue.test.ts). Anyone signed in reads it (the stop line shows to everyone).
 import { beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import path from "node:path";
 import { and, eq } from "drizzle-orm";
@@ -40,8 +40,8 @@ describe("the organisation's kill switch (Q4)", () => {
     expect((await json(await call("GET", URL, { token: admin }))).canChange).toBe(true);
   });
 
-  it("only the app's Admins change it: a project's Admin or Owner is 403 and nothing changes", async () => {
-    for (const who of ["ana", "owen", "rina"] as const) expect((await stop(f.token[who])).status, who).toBe(403);
+  it("only the app's Admins change it: a project's Product Owner or Member is 403 and nothing changes", async () => {
+    for (const who of ["owen", "rina"] as const) expect((await stop(f.token[who])).status, who).toBe(403);
     expect(await db.select().from(aidlcOrg)).toHaveLength(0);
   });
 
@@ -63,19 +63,40 @@ describe("the organisation's kill switch (Q4)", () => {
     expect(logged[0]!.after).toEqual({ reason: "Wrong database in the test settings." });
   });
 
-  it("while on, no run starts in any project, and a run already sent parks at its next step with the reason", async () => {
+  it("while on, a new request waits (aiStopped org), and a run already started parks at its next step with the reason", async () => {
     const sent = await call("POST", `${f.base}/runs`, { token: f.token.rina, body: NEED });
     expect(sent.status).toBe(201);
     const id = (await json(sent)).id as string;
+    await advanceRun(db, { spaceId: f.spaceId, runId: id }, { agents: () => stubAgents() });
     expect((await stop(f.superadmin)).status).toBe(200);
-    const refused = await call("POST", `${f.base}/runs`, { token: f.token.rina, body: NEED });
-    expect(refused.status).toBe(409);
-    expect(((await json(refused)).error as { message: string }).message).toBe("AI is stopped in every project: no run starts until an Admin turns it on again.");
+    const waits = await call("POST", `${f.base}/runs`, { token: f.token.rina, body: NEED });
+    expect([waits.status, (await json(waits)).aiStopped]).toEqual([201, "org"]);
     await advanceRun(db, { spaceId: f.spaceId, runId: id }, { agents: () => stubAgents() });
     const [row] = await db.select().from(aidlcRuns).where(and(eq(aidlcRuns.id, id)));
     expect(row!.stage).toBe("parked");
     expect((row!.record as { run: { parkCause: string } }).run.parkCause).toBe("killSwitch");
     expect(JSON.stringify(row!.record)).toContain("Wrong database in the test settings.");
+  });
+
+  it("a run stopped with its project alone is resumed by its Product Owner; one stopped by the organisation only by an Admin", async () => {
+    const step = (id: string) => advanceRun(db, { spaceId: f.spaceId, runId: id }, { agents: () => stubAgents() });
+    const resume = (id: string, token: string) => call("POST", `${f.base}/runs/${id}/decisions`, { token, body: { gate: "parked", choice: "resume", reason: "Fixed." } });
+    const parked = async (stopIt: () => Promise<unknown>, turnOn: () => Promise<unknown>) => {
+      const id = (await json(await call("POST", `${f.base}/runs`, { token: f.token.rina, body: NEED }))).id as string;
+      await step(id);
+      await stopIt();
+      await step(id);
+      await turnOn();
+      expect((await json(await call("GET", `${f.base}/runs/${id}`, { token: f.token.owen }))).run).toMatchObject({ stage: "parked", parkCause: "killSwitch" });
+      return id;
+    };
+    const project = (killedAt: Date | null) => db.update(aidlcProjects).set({ killedAt, killReason: killedAt ? "Wrong files." : null }).where(eq(aidlcProjects.spaceId, f.spaceId));
+    const own = await parked(() => project(new Date()), () => project(null));
+    expect((await resume(own, f.token.rina)).status).not.toBe(200);
+    expect((await resume(own, f.token.owen)).status).toBe(200);
+    const both = await parked(async () => { await project(new Date()); await stop(admin); }, async () => { await project(null); await stop(admin, false); });
+    expect((await resume(both, f.token.owen)).status).not.toBe(200);
+    expect((await resume(both, admin)).status).toBe(200);
   });
 
   it("off: runs may start again; the lift has its own activity entry", async () => {

@@ -8,7 +8,8 @@ export const OTHER_COLOR = "var(--fg-3)";
 /** A failure-count series (failures next to successes) wears the Down mark instead of a palette slot. */
 export const DOWN_COLOR = "var(--down-mark)";
 /**
- * `down`: a failure count beside successes. `neutral`: a count that is neither (what still waits beside matched and
+ * `down`: a failure count beside successes.
+ * `neutral`: a count that is neither (what still waits beside matched and
  * failed): the neutral mark, so the palette slots stay with the outcomes.
  */
 export type SeriesTone = "down" | "neutral";

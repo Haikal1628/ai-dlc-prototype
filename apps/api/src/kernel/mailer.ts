@@ -1,5 +1,5 @@
 import { createTransport, type Transporter } from "nodemailer";
-import { config } from "./config";
+import { mailConfig } from "./config";
 import { log } from "./log";
 
 export type Mail = { to: string; subject: string; text: string };
@@ -15,18 +15,17 @@ export const smtpTransport = (url: string): Transporter =>
 
 type Smtp = { transport: Transporter; from: string };
 let smtp: Smtp | undefined;
+const viaSmtp = (): Smtp => (smtp ??= { transport: smtpTransport(mailConfig().SMTP_URL!), from: mailConfig().MAIL_FROM! });
 
 /**
  * Sends `m` from `via.from` (MAIL_FROM through SMTP_URL by default). Logs one line with the masked address and the
  * subject; a failure logs only the error's name and code, since SMTP errors and replies quote the address.
  */
-export async function deliver(m: Mail, via: Smtp = (smtp ??= { transport: smtpTransport(config().SMTP_URL!), from: config().MAIL_FROM! })): Promise<void> {
-  const line = { to: masked(m.to), subject: m.subject };
+export async function deliver(m: Mail, via: Smtp = viaSmtp()): Promise<void> {
   try {
-    await via.transport.sendMail({ from: via.from, to: m.to, subject: m.subject, text: m.text });
-    log.info(line, "mail");
+    await submit(m, via);
   } catch (e) {
-    log.error({ ...line, err: { name: e instanceof Error ? e.name : typeof e, code: (e as { code?: unknown } | null)?.code } }, "mail failed");
+    log.error({ to: masked(m.to), subject: m.subject, err: { name: e instanceof Error ? e.name : typeof e, code: (e as { code?: unknown } | null)?.code } }, "mail failed");
   }
 }
 
@@ -36,9 +35,24 @@ export async function deliver(m: Mail, via: Smtp = (smtp ??= { transport: smtpTr
  * mail is also kept for `sentMail()`.
  */
 export function sendMail(m: Mail): void {
-  if (config().MAIL_TRANSPORT === "smtp") return void deliver(m);
+  if (mailConfig().MAIL_TRANSPORT === "smtp") return void deliver(m);
+  logOnly(m);
+}
+function logOnly(m: Mail): void {
   log.info({ to: masked(m.to), subject: m.subject }, "mail");
-  if (config().NODE_ENV === "test") outbox.push(m);
+  if (mailConfig().NODE_ENV === "test") outbox.push(m);
+}
+async function submit(m: Mail, via: Smtp): Promise<void> {
+  await via.transport.sendMail({ from: via.from, to: m.to, subject: m.subject, text: m.text });
+  log.info({ to: masked(m.to), subject: m.subject }, "mail");
+}
+/**
+ * `sendMail` for a job that keeps the outcome (the notification emails): resolves once the server took it, else throws the
+ * transport's error, which quotes the address: the caller stores its code only.
+ */
+export async function submitMail(m: Mail): Promise<void> {
+  if (mailConfig().MAIL_TRANSPORT === "smtp") return submit(m, viaSmtp());
+  logOnly(m);
 }
 
 /** Mails sent so far (tests only). */

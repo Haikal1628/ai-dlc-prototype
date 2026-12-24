@@ -19,16 +19,14 @@ export interface Look {
   style: "bun" | "short" | "long" | "curly" | "quiff"; jacket?: number; sleeve?: number; long?: boolean; placket?: boolean; knit?: boolean;
   knitJ?: boolean; belt?: number; glasses?: number; phones?: number; badge?: boolean;
 }
-export type CastKey = "owner" | "approver" | "ba" | "sa" | "arch" | "design" | "testauto" | "se" | "security" | "ob" | "qa";
+export type CastKey = "owner" | "approver" | "sa" | "arch" | "design" | "se" | "security" | "ob" | "qa";
 /** The mockup's cast (§12.12.6): humans in a blazer or oxford shirt, agents in their role colour as polo, oxford, knit or cardigan. */
 export const CAST: Record<CastKey, Look> = {
   owner: { skin: 0xf1c6a2, shirt: 0xf3ede2, collar: "shirt", jacket: 0x707684, sleeve: 0x707684, long: true, pants: 0x3e4350, shoes: 0x4a2e1f, kind: "loafer", hair: 0x4a2e1f, style: "bun" },
   approver: { skin: 0xc8946c, shirt: 0xcfe0f3, collar: "shirt", placket: true, long: true, pants: 0x2f3a52, shoes: 0x6a3f22, kind: "loafer", belt: 0x3a2618, hair: 0x1d1714, style: "short" },
-  ba: { skin: 0xf0c09a, shirt: 0xf2b53c, collar: "crew", long: true, knit: true, pants: 0xcdbb98, shoes: 0xf4f4f2, kind: "sneaker", hair: 0x6a3a1e, style: "bun", badge: true },
   sa: { skin: 0xe2b38e, shirt: 0x8a7cf2, collar: "shirt", placket: true, long: true, pants: 0x34363f, shoes: 0x2a2220, kind: "loafer", belt: 0x1e1a18, hair: 0x231a1a, style: "long", glasses: 0x1d1a1a, badge: true },
   arch: { skin: 0xb98563, shirt: 0x2fa3a3, collar: "polo", pants: 0xc4b089, shoes: 0x6a3f22, kind: "loafer", belt: 0x3a2618, hair: 0x3a3a3a, style: "short", glasses: 0x6a6a6a, badge: true },
   design: { skin: 0xf3d0b4, shirt: 0xf4f1ec, collar: "crew", jacket: 0xe86fa8, sleeve: 0xe86fa8, knitJ: true, long: true, pants: 0x3e4350, shoes: 0xf4f4f2, kind: "sneaker", hair: 0x2a1a2a, style: "long", badge: true },
-  testauto: { skin: 0xd8a882, shirt: 0xef8a3c, collar: "polo", pants: 0x2f3a52, shoes: 0xf4f4f2, kind: "sneaker", belt: 0x2a2220, hair: 0x1f1f1f, style: "curly", badge: true },
   se: { skin: 0xd09a72, shirt: 0x3fae74, collar: "polo", pants: 0xbfae8c, shoes: 0xf4f4f2, kind: "sneaker", belt: 0x3a2618, hair: 0x2a1a12, style: "quiff", glasses: 0x111111, phones: 0x2a2630, badge: true },
   security: { skin: 0xa8754f, shirt: 0xc2413a, collar: "crew", long: true, knit: true, pants: 0x3a3d46, shoes: 0x2a2220, kind: "loafer", hair: 0x111111, style: "short", badge: true },
   ob: { skin: 0xb98563, shirt: 0x5d7f9e, collar: "polo", pants: 0x343c4a, shoes: 0x2a2a2e, kind: "sneaker", belt: 0x222222, hair: 0x1a1410, style: "short" },

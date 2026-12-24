@@ -21,20 +21,21 @@ export const ROLE_ICON: Record<Agent, IconData> = {
  * A role's glyph with its own motion (base.css `[data-role-move]`, by `data-role`): `loop` while the role works, `once`
  * when a done role appears (and again on hover), none otherwise. Reduced motion: none at all.
  */
-export function RoleGlyph({ agent, move, size }: { agent: Agent; move: "loop" | "once" | null; size: number }) {
+/** Drawn thick and, on its role's fill (`raised`), with a short shadow under the glyph alone (PRD 12.10.1, 19 Dec 2026). */
+export function RoleGlyph({ agent, move, size, raised = true }: { agent: Agent; move: "loop" | "once" | null; size: number; raised?: boolean }) {
   return (
-    <span data-slot="role-glyph" data-role={agent} className="grid place-items-center">
-      <Icon icon={ROLE_ICON[agent]} size={size} strokeWidth={2} data-role={agent} {...(move ? { "data-role-move": move } : {})} />
+    <span data-slot="role-glyph" data-role={agent} className={cn("grid place-items-center", raised && "drop-shadow-role-icon")}>
+      <Icon icon={ROLE_ICON[agent]} size={size} strokeWidth={2.3} data-role={agent} {...(move ? { "data-role-move": move } : {})} />
     </span>
   );
 }
 
 /** The roles whose finished part has its own word (PRD 0.66 examples); the others say Done. */
 const DONE_WORD = new Set<Agent>(["Planner", "Designer", "TestAutomation"]);
-const REACHED = new Set<RailRole["state"]>(["done", "now", "stopped"]);
+const REACHED = new Set<RailRole["state"]>(["done", "now", "asking", "stopped"]);
 
 /**
- * See the work's role rail (PRD 0.66, replaces the stage pills in 0.69): every role of PRD §4.5.1 as a circle on one
+ * See the work's role rail (PRD 0.66, replaces the stage pills in 0.69): every role on the run's rail (`roleRail`) as a circle on one
  * line, its name and a short state under it. At work: its glyph moves, a progress ring ("Task n of m") and a dot that
  * travels the line into it. Done: a green check. Not on the run: a small dashed circle. `still` (a gate waits): no motion.
  */
@@ -49,10 +50,10 @@ export function RoleRail({ rail, still }: { rail: readonly RailRole[]; still: bo
         const words = r.state === "done" ? t(DONE_WORD.has(r.agent) ? (`work.role.done.${r.agent}` as "work.role.done") : "work.role.done")
           : r.state === "now" ? (r.task != null && r.of != null ? t("work.role.task", { n: r.task, m: r.of }) : t("work.role.now"))
             : t(`work.role.${r.state}`);
-        const filled = r.state === "done" || r.state === "now" || r.state === "stopped";
+        const filled = REACHED.has(r.state);
         const pct = r.task != null && r.of ? Math.round(((r.task - 1) / r.of) * 100) : 0;
         return (
-          <li key={r.agent} data-slot="role-node" data-agent={r.agent} data-state={r.state} aria-current={r.state === "now" || r.state === "stopped" ? "step" : undefined}
+          <li key={r.agent} data-slot="role-node" data-agent={r.agent} data-state={r.state} aria-current={r.state === "now" || r.state === "asking" || r.state === "stopped" ? "step" : undefined}
             className="group grid min-w-0 justify-items-center gap-2 text-center">
             <div className="relative flex h-16 w-full items-center justify-center">
               {i > 0 && <span aria-hidden="true" data-slot="role-line" data-to={r.agent} className={cn("absolute top-1/2 right-1/2 left-0 h-0.5 -translate-y-1/2", i <= last ? "bg-brand-accent" : "bg-line")} />}
@@ -63,7 +64,7 @@ export function RoleRail({ rail, still }: { rail: readonly RailRole[]; still: bo
                 className={cn("relative z-10 grid place-items-center rounded-full",
                   r.state === "skipped" ? "size-8 border-2 border-dashed border-line bg-sheet text-fg-3"
                     : filled ? cn(r.state === "now" ? "size-14" : "size-12", roleFill(r.agent), "text-role-on") : "size-12 bg-card text-fg-3 inset-ring-2 inset-ring-line")}>
-                <RoleGlyph agent={r.agent} size={r.state === "skipped" ? 14 : r.state === "now" ? 26 : 22} move={at ? "loop" : r.state === "done" && !still ? "once" : null} />
+                <RoleGlyph agent={r.agent} raised={filled} size={r.state === "skipped" ? 14 : r.state === "now" ? 26 : 22} move={at ? "loop" : r.state === "done" && !still ? "once" : null} />
                 {r.state === "now" && (
                   <svg data-slot="role-ring" viewBox="0 0 80 80" className="absolute -inset-2 size-18 -rotate-90 fill-none stroke-3">
                     <circle cx="40" cy="40" r="37" className="stroke-line" />
@@ -77,7 +78,7 @@ export function RoleRail({ rail, still }: { rail: readonly RailRole[]; still: bo
                 )}
               </span>
             </div>
-            <span className={cn("text-caption text-balance", r.state === "now" || r.state === "stopped" ? "font-medium text-fg" : "text-fg-2")}>{t.actor(r.agent)}</span>
+            <span className={cn("text-caption text-balance", REACHED.has(r.state) && r.state !== "done" ? "font-medium text-fg" : "text-fg-2")}>{t.actor(r.agent)}</span>
             <span className="-mt-1.5 text-caption text-fg-3">{words}</span>
           </li>
         );

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AidlcPathBody",
+  "type": "object",
+  "properties": {
+    "to": {
+      "type": "string",
+      "const": "full"
+    },
+    "reason": {
+      "default": "",
+      "type": "string",
+      "maxLength": 2000
+    }
+  },
+  "required": [
+    "to"
+  ],
+  "additionalProperties": false
+}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readableActivityChanges, activityHighlights, auditJson } from "./audit-readable";
+import { CHANGE_WORDS, type ChangeWords } from "./audit-changes";
 
 describe("generic readable audit snapshots", () => {
   it("explains a nested array change without module-specific rendering", () => {
@@ -9,6 +10,19 @@ describe("generic readable audit snapshots", () => {
     expect(view.rows).toContainEqual(expect.objectContaining({ label: "Approval levels", before: "1", after: "2" }));
     expect(view.rows).toContainEqual(expect.objectContaining({ label: "Level 2 · Name", before: "Not recorded", after: "Finance" }));
     expect(activityHighlights("workflow.save", before, after)).toContain("Approval levels: 1 → 2");
+  });
+  it("the table's line names a value with nothing before it alone, never as Not recorded → (design, 23 Dec 2026)", () => {
+    const line = activityHighlights("aidlc.policy", { of: null }, { of: 1, note: "No open work left." });
+    expect(line).not.toContain("Not recorded →");
+    expect(line).toContain("Note: No open work left.");
+    // A value that was there as null was set on purpose: it keeps its arrow.
+    expect(line).toContain("Of: Not set → 1");
+    // The words "Not recorded" as a real earlier value are a value, not a missing one.
+    expect(activityHighlights("x.y", { note: "Not recorded" }, { note: "Real" })).toContain("Note: Not recorded → Real");
+    // Nested fields too: a level added reads its name alone.
+    expect(activityHighlights("workflow.save", { spec: { levels: [{ name: "A" }] } }, { spec: { levels: [{ name: "A" }, { name: "Finance" }] } })).toContain("Level 2 · Name: Finance");
+    // A value that was there and is gone keeps its arrow.
+    expect(activityHighlights("x.y", { note: "Old" }, {})).toContain("Note: Old → Not recorded");
   });
   it("new modules and unknown nested fields work without a registration", () => {
     const view = readableActivityChanges("inventory.adjust", { settings: { reorderPoint: 4, suppliers: ["A"] } }, { settings: { reorderPoint: 8, suppliers: ["A", "B"] } });
@@ -50,4 +64,17 @@ it("treats prototype-like keys and status values as untrusted plain text", () =>
   const view = readableActivityChanges("future.create", null, after);
   expect(view.rows.some(r => r.kind === "change" && r.after === "literal")).toBe(true);
   expect(view.rows.some(r => r.kind === "change" && r.after === "__proto__")).toBe(true);
+});
+
+it("another language's words name the same fields and values; the stored values stay as recorded", () => {
+  const w: ChangeWords = { lang: "id", words: { ...CHANGE_WORDS, "field.name": "Nama", "field.isActive": "Status", active: "Aktif", inactive: "Nonaktif", changes: "Perubahan", more: "+{n} lagi" } };
+  const view = readableActivityChanges("user.update", { name: "Ada", isActive: true }, { name: "Ada L.", isActive: false }, w);
+  expect(view.heading).toBe("Perubahan");
+  expect(view.rows).toEqual(expect.arrayContaining([
+    expect.objectContaining({ label: "Nama", before: "Ada", after: "Ada L." }),
+    expect.objectContaining({ label: "Status", before: "Aktif", after: "Nonaktif" }),
+  ]));
+  expect(activityHighlights("user.update", { a: 1, b: 1, c: 1 }, { a: 2, b: 2, c: 2 }, w)).toMatch(/· \+1 lagi$/);
+  // without words: English, as the CSV export writes it
+  expect(readableActivityChanges("user.update", { isActive: true }, { isActive: false }).rows[0]).toMatchObject({ before: "Active", after: "Inactive" });
 });

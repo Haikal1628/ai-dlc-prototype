@@ -68,7 +68,7 @@ describe("claude adapter: the per-step dollar limit", () => {
   const input: AgentInput = { run, dir: "/tmp/sample", runDir: ".aidlc/runs/7/", attempt: 1, findings: [], ci: null };
   const usdOf = (a: string[]) => a[a.indexOf("--max-budget-usd") + 1];
   test("$3 for the Software Engineer, $1 for the System Analyst and the QA Engineer, $0.50 for the others", async () => {
-    expect(Object.fromEntries(Object.entries(LIMITS).map(([k, v]) => [k, v.usd]))).toEqual({ planner: 1, builder: 3, qa: 1, architect: 0.5, designer: 0.5, security: 0.5 });
+    expect(Object.fromEntries(Object.entries(LIMITS).map(([k, v]) => [k, v.usd]))).toEqual({ planner: 1, builder: 3, qa: 1, architect: 0.5, designer: 0.5, security: 0.5, planCheck: 0.5 });
     const seen: string[] = [];
     const runner: Runner = async (args) => { seen.push(usdOf(args)!); return { exit: 0, out: JSON.stringify({ total_cost_usd: 0.1, duration_ms: 1, structured_output: { summary: "", verdict: "PASS", findings: [{ criterion: "AC-1", met: true, evidence: "x" }] } }), ms: 1 }; };
     const a = claudeAgents({ runner, model: "m", version: "x" });

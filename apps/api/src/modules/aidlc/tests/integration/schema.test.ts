@@ -9,7 +9,7 @@ import { spaces, withSpace } from "../../../spaces";
 import { aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
 
 const A = Bun.randomUUIDv7(), B = Bun.randomUUIDv7(), U = Bun.randomUUIDv7();
-const TABLES = ["aidlc_projects", "aidlc_runs", "aidlc_run_events", "aidlc_decisions", "aidlc_questions", "aidlc_artifacts", "aidlc_away", "aidlc_delegations", "aidlc_parts"];
+const TABLES = ["aidlc_projects", "aidlc_runs", "aidlc_run_events", "aidlc_decisions", "aidlc_questions", "aidlc_artifacts", "aidlc_away", "aidlc_delegations", "aidlc_parts", "aidlc_activity"];
 const runOf: Record<string, string> = {};
 
 beforeAll(async () => {
@@ -46,6 +46,12 @@ describe("aidlc tables", () => {
   it("a run event never changes once written", async () => {
     const err = await db.update(aidlcRunEvents).set({ seq: 2 }).where(eq(aidlcRunEvents.runId, runOf[A]!)).catch((e) => e);
     expect(String((err as { cause?: Error }).cause?.message ?? err)).toMatch(/append-only/);
+  });
+
+  it("a project's agents are only Architect, Designer and Security: a retired role (BusinessAnalyst) is refused", async () => {
+    const bad = await db.insert(aidlcProjects).values({ id: Bun.randomUUIDv7(), spaceId: A, name: "Retired", repoPath: "/x", agentRoles: ["BusinessAnalyst"] }).catch((e) => e);
+    expect(bad).toBeInstanceOf(Error);
+    expect(JSON.stringify((bad as { cause?: unknown }).cause ?? bad)).toContain("aidlc_projects_agent_roles");
   });
 
   it("one AI-DLC project per space", async () => {

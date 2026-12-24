@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AdminDecisionsQuery",
+  "type": "object",
+  "properties": {
+    "weeks": {
+      "default": "5w",
+      "type": "string",
+      "enum": [
+        "5w",
+        "12w"
+      ]
+    }
+  }
+}

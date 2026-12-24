@@ -1,5 +1,6 @@
 import type { ProjectRole } from "@starterkit/shared/aidlc/members";
 import type { Stage } from "@starterkit/shared/aidlc/run";
+import type { T } from "./i18n";
 import { projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
 
 /**
@@ -29,18 +30,22 @@ export function projectTab(v: string | null, settings = true): ProjectTab {
 }
 export const projectView = (v: string | null): "table" | "board" => (v === "board" ? "board" : "table");
 
-/** The AI-DLC roles a viewer may lend while away: their own, from their role keys in the space (PRD order). */
-export const lendable = (keys: readonly string[]): ProjectRole[] => projectRolesOf(keys);
+/**
+ * The role a viewer may lend while away (Q17): Owner, from a Product Owner only. Lending Member does nothing, since
+ * whoever may take it already sends and decides their own requests.
+ */
+export type LendRole = "Owner";
+export const lendable = (keys: readonly string[]): LendRole[] => (projectRolesOf(keys).includes("Owner") ? ["Owner"] : []);
 
 /**
  * The Mark me away body from the form: `datetime-local` values (the viewer's own time) as instants, and only the roles
  * lent to someone. An end not after the start is refused here; the API checks overlap, membership and roles again.
  */
-export function awayBody(start: string, end: string, lends: Partial<Record<ProjectRole, string>>):
-  { start: string; end: string; delegations: { role: ProjectRole; to: string }[] } | { problem: "period" } {
+export function awayBody(start: string, end: string, lends: Partial<Record<LendRole, string>>):
+  { start: string; end: string; delegations: { role: LendRole; to: string }[] } | { problem: "period" } {
   const s = Date.parse(start), e = Date.parse(end);
   if (!start || !end || Number.isNaN(s) || Number.isNaN(e) || e <= s) return { problem: "period" };
-  const delegations = (Object.entries(lends) as [ProjectRole, string | undefined][]).filter(([, to]) => !!to).map(([role, to]) => ({ role, to: to! }));
+  const delegations = (Object.entries(lends) as [LendRole, string | undefined][]).filter(([, to]) => !!to).map(([role, to]) => ({ role, to: to! }));
   return { start: new Date(s).toISOString(), end: new Date(e).toISOString(), delegations };
 }
 
@@ -58,3 +63,30 @@ export function projectList<P extends Listed>(projects: readonly P[], filter: Pr
 }
 export const projectCounts = (projects: readonly Listed[]): Record<ProjectFilter, number> =>
   ({ all: projects.length, working: projects.filter((x) => !x.idle).length, idle: projects.filter((x) => x.idle).length });
+
+/** A Member's two permissions (PRD 1.18), as the Members tab reads and sends them. */
+export type MemberPermissions = { canRequest: boolean; canApproveOwn: boolean };
+export type PermissionCell = ({ kind: "member" } & MemberPermissions) | { kind: "always" } | { kind: "none" } | { kind: "unknown" };
+/**
+ * What the Members tab shows for one person's two permissions (PRD 4.3, 1.18): a Member their row; a Product Owner has
+ * none (they always can); someone without an AI-DLC role nothing. A Member whose row is not in (still loading, or past the
+ * first 100 found) is unknown, never a guessed value.
+ */
+export function permissionCell(spaceRoles: readonly string[], row: MemberPermissions | undefined): PermissionCell {
+  const roles = projectRolesOf(spaceRoles);
+  if (roles.includes("Owner")) return { kind: "always" };
+  if (!roles.includes("Member")) return { kind: "none" };
+  return row ? { kind: "member", canRequest: row.canRequest, canApproveOwn: row.canApproveOwn } : { kind: "unknown" };
+}
+/** The PATCH body of the permissions dialog: only what changed; null when nothing did (the dialog just closes). */
+export function permissionsBody(before: MemberPermissions, after: MemberPermissions): Partial<MemberPermissions> | null {
+  const b: Partial<MemberPermissions> = {
+    ...(after.canRequest !== before.canRequest ? { canRequest: after.canRequest } : {}),
+    ...(after.canApproveOwn !== before.canApproveOwn ? { canApproveOwn: after.canApproveOwn } : {}),
+  };
+  return Object.keys(b).length ? b : null;
+}
+
+/** The viewer's roles in a project, each word once; a project they reach with no role of their own reads Member. */
+export const yourRoles = (t: T, roles: readonly string[]): string =>
+  [...new Set(roles.map((r) => t(`projectRole.${r as ProjectRole}`)))].join(", ") || t("projects.member");

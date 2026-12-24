@@ -1,6 +1,6 @@
 import { actorName, type Lang } from "@starterkit/shared/aidlc/names";
 import type { Actor } from "@starterkit/shared/aidlc/run";
-import { formatDate, formatDateTime } from "@starterkit/ui/lib/format";
+import { formatDate, formatDateTime, monthsIn } from "@starterkit/ui/lib/format";
 import type { en } from "./en";
 
 /**
@@ -29,16 +29,12 @@ export interface T {
   dateTime(ms: number): string;
 }
 
-/** format.ts writes en-GB three-letter months; Indonesian differs in four of them (Mei, Agu, Okt, Des). */
-const ID_MONTHS: Readonly<Record<string, string>> = { May: "Mei", Aug: "Agu", Oct: "Okt", Dec: "Des" };
-const months = (lang: Lang, s: string) => (lang === "id" ? s.replace(/\b(May|Aug|Oct|Dec)\b/g, (m) => ID_MONTHS[m]!) : s);
-
 /** `t` over one dictionary: the same function on the server (`getT`) and in client parts (`useT`). */
 export function makeT(lang: Lang, messages: Messages): T {
   const t = (<K extends MessageKey>(key: K, ...vars: Vars<K>) => fill(messages[key], vars[0] as Record<string, string | number> | undefined)) as T;
   t.lang = lang;
   t.actor = (a) => actorName(a, lang);
-  t.date = (ms) => months(lang, formatDate(ms));
-  t.dateTime = (ms) => months(lang, formatDateTime(ms));
+  t.date = (ms) => monthsIn(lang, formatDate(ms));
+  t.dateTime = (ms) => monthsIn(lang, formatDateTime(ms));
   return t;
 }

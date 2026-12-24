@@ -1,0 +1,57 @@
+# Rancangan alur Figma (belum dibangun)
+
+Status: disetujui Alvien, 23 Desember 2026 ("ikut saran"). Dikerjakan tim web, termasuk sisi mesin agent (Alvien, 23 Des 2026: "kita aja yang kerjain"), sesudah web utama selesai.
+Perilaku yang dilihat pengguna tetap mengikuti PRD bagian Figma (1.27, baris 889 sampai 915). Dokumen ini mengatur cara membangunnya.
+
+## Hasil uji akses (23 Des 2026)
+
+Satu agent Claude Code tanpa orang diminta membuat satu file dan satu komponen Button. Model `claude-opus-5-5`, effort medium.
+
+| Percobaan | Opsi | Hasil |
+|---|---|---|
+| 1 | sama dengan mesin sekarang (`--restricted --safe-mode --strict-mcp-config`), ditambah `--mcp-config` Figma | Gagal: `--safe-mode` mematikan MCP. $0.022, tidak ada yang dibuat |
+| 2 | tanpa `--safe-mode`, dengan `--setting-sources ""` | Berhasil: 1 file, 1 komponen, 0 alat gagal, 36 detik, $0.106 |
+
+Hasil percobaan 2 dicek terpisah lewat metadata dan gambar dari Figma. Login Figma yang dipakai adalah login Claude Code di laptop ini.
+
+Belum diuji: design system penuh, layar penuh, login yang kedaluwarsa, dua panggilan bersamaan, mesin selain laptop ini.
+
+## Yang berubah dari PRD
+
+- **Baris 899 (satu token per organisasi lewat integrations)** diganti: satu akun Figma tim, login sekali di mesin tempat worker berjalan. Alat tulis Figma lewat MCP memakai login akun. Token biasa dilaporkan ditolak (forum Figma, belum diuji sendiri). Tidak ada rahasia Figma di database aplikasi.
+- **Baris 912 (batas $5 untuk design system pertama, hitungan ke batas harian)** gugur karena PRD 1.27. Biaya tetap dicatat dan tampil sebagai baris sendiri di Spending.
+- **Baris 889 (ditunda)** diganti menjadi: dikerjakan tim web sesudah web utama.
+
+## Cara kerja
+
+1. **Panggilan terpisah.** Pekerjaan Figma adalah panggilan agent sendiri. Lima agent lain tetap berjalan dengan `--safe-mode` seperti sekarang.
+2. **Akses sesempit mungkin.** Panggilan Figma hanya boleh membaca folder kerjanya dan memakai alat Figma yang disebut satu per satu. Tidak ada shell, tidak ada tulis ke repo, tidak ada alat hapus.
+3. **Satu file per project.** Alamat file disimpan di project. Panggilan hanya diberi file itu. Karena login berlaku untuk seluruh akun, pembatasan ini diperiksa dari log alat sesudah panggilan: alamat file lain berarti hasil ditolak dan dicatat.
+4. **App baru:** UI/UX Designer membuat design system dan layar sebelum G1. Tautannya tampil di G1 bersama rencana.
+5. **App lama:** sesudah merge, satu job di belakang menggambar layar yang berubah. Gagal tidak membatalkan merge; tampil "Figma not updated, try again".
+6. **Diperiksa program sebelum diserahkan:** setiap layar dan keadaan yang diminta ada, dan warna serta teks berasal dari variabel dan style.
+7. **Satu pekerjaan Figma pada satu waktu per project**, supaya dua job tidak menulis file yang sama.
+
+## Urutan membangun
+
+| Langkah | Isi | Bukti selesai |
+|---|---|---|
+| 1 | Panggilan Figma di mesin, dengan agent tiruan untuk tes | Tes opsi panggilan dan penolakan file lain |
+| 2 | Uji nyata: design system kecil dan satu layar dari TRIAL1 | File Figma, biaya dan waktu nyata |
+| 3 | Data: alamat file, versi design system, status job (migrasi) | Tes API dan izin |
+| 4 | App lama: job sesudah merge, "try again" | Satu run nyata |
+| 5 | Web: "Keep in Figma?", kartu di tab Parts, baris di New request dan G2 | Dibandingkan dengan mockup `figma-parts.html` |
+| 6 | App baru: desain sebelum G1 | Satu run nyata |
+
+App lama didahulukan karena tidak mengubah urutan langkah run. Langkah 6 mengubah urutan itu di `run.ts` (area Haikal), jadi perlu dikabarkan ke Haikal lebih dulu.
+
+## Risiko
+
+- Login Figma lepas atau kedaluwarsa: pekerjaan Figma berhenti dengan pesan "Figma is not connected", run lain tidak terganggu.
+- Tanpa `--safe-mode` pengaman panggilan ini lebih longgar. Isi repo bisa berisi perintah titipan, jadi butir 2 dan 3 wajib ada sebelum uji nyata.
+- Menulis ke Figma lewat MCP masih beta, dan Figma menyatakan nanti berbayar menurut pemakaian.
+- Semua file Figma terlihat sebagai buatan satu akun tim.
+
+## Diputuskan
+
+Akun Figma tim yang sudah login di laptop ini dipakai selama PoC (Alvien, 23 Des 2026).

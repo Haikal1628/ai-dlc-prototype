@@ -35,6 +35,8 @@ export interface QaCriterion { criterion: string; met: boolean; evidence: string
 export function qaCriteriaOf(findings: readonly QaCriterion[]): QaCriterion[] {
   return findings.slice(0, EVIDENCE_CRITERIA_MAX).map((c) => ({ criterion: cut(c.criterion), met: c.met, evidence: cut(c.evidence) }));
 }
+/** What QA says it did not check, as its "QA verdict" event carries it: capped and redacted like the goals. */
+export const notCheckedOf = (xs: readonly string[]): string[] => xs.slice(0, EVIDENCE_CRITERIA_MAX).map(cut);
 export function evidenceOf(f: {
   ci: { pass: boolean; round: number } | null;
   qa: { verdict: Verdict; findings: readonly { criterion: string; met: boolean; evidence: string }[] } | null;
@@ -65,6 +67,9 @@ export function validCriteria(x: unknown): QaCriterion[] | null {
   if (!x.every((c: Record<string, unknown>) => c && str(c.criterion) && bool(c.met) && str(c.evidence))) return null;
   return x.map((c: QaCriterion) => ({ criterion: c.criterion, met: c.met, evidence: c.evidence }));
 }
+/** A logged `notChecked` as the parser accepts it: a list of texts within the same caps, else null. */
+export const validNotChecked = (x: unknown): string[] | null =>
+  Array.isArray(x) && x.length <= EVIDENCE_CRITERIA_MAX && x.every(str) ? [...(x as string[])] : null;
 /** A logged value as the parser accepts it: the shape above within its caps, else null (the line is refused). */
 export function validEvidence(x: unknown): Evidence | null {
   if (!x || typeof x !== "object") return null;

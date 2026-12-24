@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STAGES } from "@starterkit/shared/aidlc/run";
-import { awayBody, BOARD, lendable, projectList, projectTab, projectView } from "./project-page";
+import { awayBody, BOARD, lendable, permissionCell, permissionsBody, projectList, projectTab, projectView, yourRoles } from "./project-page";
+import { getT } from "./i18n";
 
 describe("the project page (PRD 12.4 Project)", () => {
   it("the board's eight columns follow the pipeline, and a run still under way sits in exactly one of them", () => {
@@ -26,7 +27,7 @@ describe("the project page (PRD 12.4 Project)", () => {
 describe("Mark me away (PRD 4.4)", () => {
   const start = "2026-12-18T09:00", end = "2026-12-20T17:00";
   it("sends the period as instants and only the roles lent to someone", () => {
-    const b = awayBody(start, end, { Owner: "u-1", Approver: "" });
+    const b = awayBody(start, end, { Owner: "u-1" });
     expect(b).toEqual({ start: new Date(start).toISOString(), end: new Date(end).toISOString(), delegations: [{ role: "Owner", to: "u-1" }] });
   });
   it("an end not after the start, or a missing one, is a problem before anything is sent", () => {
@@ -34,8 +35,9 @@ describe("Mark me away (PRD 4.4)", () => {
     expect(awayBody(start, start, {})).toEqual({ problem: "period" });
     expect(awayBody("", end, {})).toEqual({ problem: "period" });
   });
-  it("lends only the viewer's own AI-DLC roles, in PRD order", () => {
-    expect(lendable(["aidlc_approver", "space_maker", "aidlc_owner"])).toEqual(["Owner", "Approver"]);
+  it("lends Owner only, and only from a Product Owner (Q17)", () => {
+    expect(lendable(["aidlc_member", "space_maker", "aidlc_owner"])).toEqual(["Owner"]);
+    expect(lendable(["aidlc_member"])).toEqual([]);
     expect(lendable(["space_admin"])).toEqual([]);
   });
 });
@@ -55,5 +57,33 @@ describe("the Projects list (PRD 0.37)", () => {
   it("counts each filter for its chip", async () => {
     const { projectCounts } = await import("./project-page");
     expect(projectCounts(rows)).toEqual({ all: 4, working: 3, idle: 1 });
+  });
+});
+
+describe("a Member's two permissions on the Members tab (PRD 4.3, 1.18)", () => {
+  const on = { canRequest: true, canApproveOwn: true }, off = { canRequest: false, canApproveOwn: false };
+  it("a Member reads their row; a Product Owner always can (no permissions); no AI-DLC role: nothing", () => {
+    expect(permissionCell(["aidlc_member"], off)).toEqual({ kind: "member", canRequest: false, canApproveOwn: false });
+    expect(permissionCell(["aidlc_member"], on)).toEqual({ kind: "member", canRequest: true, canApproveOwn: true });
+    expect(permissionCell(["aidlc_owner"], undefined)).toEqual({ kind: "always" });
+    expect(permissionCell(["aidlc_owner", "aidlc_member"], off)).toEqual({ kind: "always" });
+    expect(permissionCell(["checker"], undefined)).toEqual({ kind: "none" });
+  });
+  it("a Member whose row is not in yet, or not among the first 100 found, reads unknown, never a made-up value", () => {
+    expect(permissionCell(["aidlc_member"], undefined)).toEqual({ kind: "unknown" });
+  });
+  it("the PATCH body names only what changed; nothing changed is null", () => {
+    expect(permissionsBody(on, { canRequest: false, canApproveOwn: true })).toEqual({ canRequest: false });
+    expect(permissionsBody(on, off)).toEqual({ canRequest: false, canApproveOwn: false });
+    expect(permissionsBody(off, off)).toBeNull();
+  });
+});
+
+describe("yourRoles", () => {
+  it("words every role a project can hold, a Member's too (their Projects page crashed)", () => {
+    const t = getT("en");
+    expect(yourRoles(t, ["Member"])).toBe("Member");
+    expect(yourRoles(t, ["Owner", "Admin", "Approver"])).toBe("Product Owner, Admin");
+    expect(yourRoles(t, [])).toBe("Member");
   });
 });

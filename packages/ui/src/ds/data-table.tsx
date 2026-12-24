@@ -10,6 +10,7 @@ import { Skeleton } from "../ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { pageCount } from "../lib/paging";
 import { InfoTip } from "./info-tip";
+import { useKitT } from "./kit-words";
 import { Pagination } from "./pagination";
 import { Progress } from "./progress";
 import { EmptyState, ErrorState } from "./states";
@@ -175,10 +176,11 @@ type Props<T> = {
  */
 export function DataTable<T>({ columns: supplied, rows, rowKey, label, loading, error, empty, sort, onSortChange, rowActions, paging, isSelected, selection, rowLabel, rowHeight = "default", highlightNew = false, highlightScope, skeletonRows, hidden }: Props<T>) {
   const pending = !!paging?.busy || !!loading || !!error || !!selection?.pending;
+  const k = useKitT();
   const all: Column<T>[] = selection ? [{
-    key: "select", header: "Select", mobile: "lead", className: "w-8",
-    headerCell: <label className="inline-grid size-7 cursor-pointer place-items-center"><input type="checkbox" aria-label={`Select all ${rows.length} on this page`} disabled={pending} checked={selection.allOn} onChange={selection.togglePage} className="size-4 cursor-pointer accent-primary" /></label>,
-    cell: (row) => <label className="inline-grid size-7 cursor-pointer place-items-center"><input type="checkbox" aria-label={`Select ${rowLabel?.(row) ?? rowKey(row)}`} disabled={pending} checked={selection.has(rowKey(row))} onChange={() => selection.toggle(rowKey(row))} className="size-4 cursor-pointer accent-primary" /></label>,
+    key: "select", header: k("kit.select"), mobile: "lead", className: "w-8",
+    headerCell: <label className="inline-grid size-7 cursor-pointer place-items-center"><input type="checkbox" aria-label={k("kit.selectAll", { n: rows.length })} disabled={pending} checked={selection.allOn} onChange={selection.togglePage} className="size-4 cursor-pointer accent-primary" /></label>,
+    cell: (row) => <label className="inline-grid size-7 cursor-pointer place-items-center"><input type="checkbox" aria-label={k("kit.selectRow", { name: rowLabel?.(row) ?? rowKey(row) })} disabled={pending} checked={selection.has(rowKey(row))} onChange={() => selection.toggle(rowKey(row))} className="size-4 cursor-pointer accent-primary" /></label>,
   }, ...supplied] : supplied;
   const fresh = useNewKeys(rows.map(rowKey), { enabled: highlightNew, scope: highlightScope });
   const allRoles = mobileRoles(all);
@@ -286,13 +288,13 @@ export function DataTable<T>({ columns: supplied, rows, rowKey, label, loading, 
   const sortValue = sort && sortable.some((c) => c.key === sort.key) ? `${sort.key}:${sort.dir}` : "";
   const sortBy = sortable.length > 0 && (
     <div className="flex items-center gap-2 border-b border-line px-3 py-2 md:hidden">
-      <label htmlFor={sortId} className="text-body-sm text-fg-3">Sort by</label>
+      <label htmlFor={sortId} className="text-body-sm text-fg-3">{k("kit.sortBy")}</label>
       <Select id={sortId} className="min-w-0 flex-1 text-body-sm" value={sortValue}
         onChange={(e) => { const [key, dir] = e.target.value.split(":"); onSortChange?.({ key: key!, dir: dir as SortDir }); }}>
-        {!sortValue && <option value="" disabled>Choose a column</option>}
+        {!sortValue && <option value="" disabled>{k("kit.chooseColumn")}</option>}
         {sortable.flatMap((c) => [
-          <option key={`${c.key}:asc`} value={`${c.key}:asc`}>{c.header}, ascending</option>,
-          <option key={`${c.key}:desc`} value={`${c.key}:desc`}>{c.header}, descending</option>,
+          <option key={`${c.key}:asc`} value={`${c.key}:asc`}>{k("kit.ascending", { column: c.header })}</option>,
+          <option key={`${c.key}:desc`} value={`${c.key}:desc`}>{k("kit.descending", { column: c.header })}</option>,
         ])}
       </Select>
     </div>
@@ -320,7 +322,7 @@ export function DataTable<T>({ columns: supplied, rows, rowKey, label, loading, 
                 </TableHead>
               );
             })}
-            {rowActions && <TableHead ref={endRef} role="columnheader" className={cn("bg-tray md:sticky md:top-0 md:z-10", STICK.end, STICK_HEAD)}><span className="sr-only">Actions</span></TableHead>}
+            {rowActions && <TableHead ref={endRef} role="columnheader" className={cn("bg-tray md:sticky md:top-0 md:z-10", STICK.end, STICK_HEAD)}><span className="sr-only">{k("kit.actions")}</span></TableHead>}
           </TableRow>
         </TableHeader>
         <TableBody ref={bodyRef} role="rowgroup" onFocus={onRowFocus} className={cn("max-md:block", loadedLate && "animate-reveal-in")}>
@@ -365,7 +367,7 @@ export function DataTable<T>({ columns: supplied, rows, rowKey, label, loading, 
       {/* Busy: the kept rows stay at full contrast (WCAG 1.4.3; a dim took captions to 2.4:1) and a progress line runs
           along the top of the table, stuck under the window's top edge (the phone's top bar) while the rows scroll; it
           takes no height, so nothing moves. The table says aria-busy; the selection and row actions are frozen. */}
-      {showBusy && <div className="sticky top-0 z-20 h-0 max-md:top-(--topbar-h)"><Progress label={`Loading ${label}`} hideLabel size="sm" className="absolute inset-x-0 top-0" /></div>}
+      {showBusy && <div className="sticky top-0 z-20 h-0 max-md:top-(--topbar-h)"><Progress label={k("kit.loading", { label })} hideLabel size="sm" className="absolute inset-x-0 top-0" /></div>}
       {table}
       {footer}
     </div>

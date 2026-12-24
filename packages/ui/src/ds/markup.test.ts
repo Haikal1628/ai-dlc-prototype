@@ -92,6 +92,17 @@ describe("affectUI look (design-system.md §3.7)", () => {
 });
 
 describe("StatTile (KPI, decision 33)", () => {
+  it("a lead names the period before the change on the same line (Audit, Q11): \"Last 30 days · +9 on the 30 before\"", () => {
+    const out = html(h(StatTile, { label: "Decisions taken", value: "48", lead: "Last 30 days", delta: { text: "+9 on the 30 before", direction: "up", good: null } }));
+    expect(out).toContain('<span class="text-caption text-fg-3">Last 30 days · +9 on the 30 before</span>');
+    const pill = html(h(StatTile, { label: "AI requests", value: "1,284", lead: "Last 24 hours", delta: { text: "+18% vs previous 24 hours", direction: "up", good: "up" } }));
+    expect(pill).toMatch(/<span class="text-caption text-fg-3">Last 24 hours · <span class="[^"]*font-medium text-healthy-ink">.*?\+18%<\/span> vs previous 24 hours<\/span>/);
+    expect(html(h(StatTile, { label: "Decisions taken", value: "48", lead: "Last 30 days" }))).toContain('<span class="text-caption text-fg-3">Last 30 days</span>');
+  });
+  it("a question label (wrapLabel) wraps in full; any other stops at two lines with its text in the title", () => {
+    expect(html(h(StatTile, { label: "How many requests made it into the app?", value: "2 of 5", wrapLabel: true }))).not.toContain("line-clamp-2");
+    expect(html(h(StatTile, { label: "Decisions taken", value: "48" }))).toContain('class="min-w-0 break-words line-clamp-2" title="Decisions taken"');
+  });
   it("one white card (radius 20, no border, card shadow): icon beside the label, the number under it; the tiles sit on the canvas, no tray", () => {
     const tiles = html(h(StatTiles, { children: h(StatTile, { label: "Decisions taken", value: "48", icon: UsersIcon }) }));
     const tray = /^<div data-slot="kpi-tray" class="([^"]*)"/.exec(tiles)![1]!.split(" ");

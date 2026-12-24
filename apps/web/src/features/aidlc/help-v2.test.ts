@@ -88,6 +88,10 @@ describe("Words and search", () => {
     expect(w.map((x) => `${x.word} · ${x.tech}`)).toEqual(expect.arrayContaining(["Plan approval · G1", "Final approval · G2", "Release approval · G3", "Paused · parked", "Independent review · QA verdict"]));
     for (const x of helpWords(id)) expect(x.meaning.length).toBeGreaterThan(20);
   });
+  it("no spending limit to explain (PRD 1.27): no cost cap word, and the cost answer names none", () => {
+    expect(helpWords(en).map((x) => x.tech)).not.toContain("cost cap");
+    for (const t of [en, id]) expect(helpQuestions(t, null).often.find((x) => x.key === "cost")!.answer).not.toMatch(/\bcap\b|\bbatas/i);
+  });
   it("one search covers questions, steps and words, case ignored; empty finds nothing", () => {
     const r = helpSearch(en, "home", "Admin", "release");
     expect(r.words.map((x) => x.tech)).toContain("G3");

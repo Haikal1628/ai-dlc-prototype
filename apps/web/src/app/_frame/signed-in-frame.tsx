@@ -8,7 +8,7 @@ import { SpaceSwitcher } from "@/features/spaces/space-switcher";
 import { AuthProvider } from "@/lib/client/auth-context";
 import { PrefsProvider } from "@/lib/client/prefs-context";
 import { config } from "@/lib/server/config";
-import { catalogHidden, openSpace, requirePagePermission, spaceIdOf } from "@/lib/server/page-guard";
+import { catalogHidden, openSpace, requirePagePermission, spaceIdOf, mayOpen } from "@/lib/server/page-guard";
 import { Prefetch, reads } from "@/lib/server/prefetch";
 import { pagePerm } from "@/lib/shared/nav";
 import { PREFS_COOKIE, parsePrefs, type Prefs } from "@/lib/shared/prefs";
@@ -38,7 +38,7 @@ export async function SignedInFrame({ aidlc, wrap, children }: { aidlc?: ShellSl
   // Document loads only: a client navigation or router.refresh (an RSC request) keeps the shell and lets the page's own
   // guard render "Page not found" inside it.
   const need = pagePerm(path);
-  if (need && !perms.includes(need) && h.get("rsc") !== "1") notFound();
+  if (need && !mayOpen({ user, perms }, need) && h.get("rsc") !== "1") notFound();
   // A space page: membership comes from the API (openSpace, cached for the page in the same request). Checked here, not
   // only in spaces/[spaceId]/layout.tsx: that layout renders inside this segment's loading boundary, after the response
   // has started, so its notFound() alone answers 200.

@@ -2,7 +2,8 @@ import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node
 import path from "node:path";
 import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
 import { SEVERITIES, type Agent, type Question, type Severity } from "@starterkit/shared/aidlc/run";
-import { StepCostLimit, type AgentInput, type Agents, type Finding, type QaOut, type SecurityFinding, type SecurityOut, type WorkOut } from "./agents";
+import { StepCostLimit, type AgentInput, type Agents, type Finding, type PlanCheckOut, type QaOut, type SecurityFinding, type SecurityOut, type WorkOut } from "./agents";
+import { PLAN_CHECK_MAX, planCheckOf } from "@starterkit/shared/aidlc/plan-check";
 import { scrubbedEnv, sh, type Ran } from "./proc";
 import { placeSlopRules, removeSlopRules } from "./antislop";
 import { DIFF_FILE, SCREENS_DIR, SYSTEM, taskPrompt, type PromptRole } from "./prompts";
@@ -44,7 +45,7 @@ export async function cliVersion(cwd: string): Promise<string> {
 
 type Role = PromptRole;
 const ACTOR: Record<Role, Agent> = {
-  planner: "Planner", builder: "Builder", qa: "QA", architect: "Architect", designer: "Designer", security: "Security",
+  planner: "Planner", builder: "Builder", qa: "QA", architect: "Architect", designer: "Designer", security: "Security", planCheck: "Planner",
 };
 /**
  * Per agent call (PRD 0.98 section 7): turns, minutes and dollars. `usd` is the step's own guard (pesanan A4): $3 for the
@@ -57,10 +58,11 @@ export const LIMITS: Record<Role, { turns: number; minutes: number; usd: number 
   architect: { turns: 20, minutes: 8, usd: 0.5 },
   designer: { turns: 20, minutes: 8, usd: 0.5 },
   security: { turns: 20, minutes: 8, usd: 0.5 },
+  planCheck: { turns: 15, minutes: 5, usd: 0.5 },
 };
 const TOOLS: Record<Role, string> = {
   planner: "Read,Glob,Grep,Write,Edit", builder: "Read,Glob,Grep,Write,Edit", qa: "Read,Glob,Grep",
-  architect: "Read,Glob,Grep,Write", designer: "Read,Glob,Grep,Write", security: "Read,Glob,Grep",
+  architect: "Read,Glob,Grep,Write", designer: "Read,Glob,Grep,Write", security: "Read,Glob,Grep", planCheck: "Read,Glob,Grep",
 };
 
 /** Effort cascade (PRD §7 "Retry (cascade)"): the first attempt at medium, every retry of the role at high. */
@@ -90,6 +92,13 @@ const SECURITY_SCHEMA = {
         properties: { level: { type: "string", enum: [...SEVERITIES] }, title: { type: "string" }, file: { type: "string" }, advice: { type: "string" } },
       },
     },
+  },
+};
+const PLAN_CHECK_SCHEMA = {
+  type: "object", additionalProperties: false, required: ["recommend", "reasons", "check"],
+  properties: {
+    recommend: { enum: ["approve", "change"] }, reasons: { type: "array", items: { type: "string" }, minItems: 2, maxItems: 3 },
+    check: { type: "array", items: { type: "string" }, maxItems: PLAN_CHECK_MAX.check },
   },
 };
 /** The Security Engineer's answer, or null when it does not match the schema (the step then fails closed). */
@@ -257,6 +266,8 @@ function asQuestion(x: unknown): Question | undefined {
 export function claudeAgents(o: ClaudeOptions): Agents {
   const paths = o.paths ?? { builderPaths: ["src/", "test/"], lockedPaths: ["test/acceptance/"] };
   async function call(role: Role, i: AgentInput, schema: object): Promise<Called> {
+    // The plan check is none of the agents: its work is not shown as one of theirs.
+    const shown = role !== "planCheck" && Boolean(o.onActivity || i.onActivity);
     const own = LIMITS[role], effort = effortFor(ACTOR[role], i.attempt);
     const l = { ...own, turns: Math.max(own.turns, o.limits?.turns ?? 0), minutes: Math.max(own.minutes, o.limits?.minutes ?? 0), usd: Math.max(own.usd, o.limits?.usd ?? 0) };
     // The diff goes in a file the agent reads, never in the command line: Windows refuses one over 32,767 characters,
@@ -271,7 +282,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     const args = [
       "-p", taskPrompt(role, i, paths, !!diffFile, shots, rules),
       "--append-system-prompt", SYSTEM[role],
-      ...(o.onActivity || i.onActivity ? ["--output-format", "stream-json", "--verbose"] : ["--output-format", "json"]), "--json-schema", JSON.stringify(schema),
+      ...(shown ? ["--output-format", "stream-json", "--verbose"] : ["--output-format", "json"]), "--json-schema", JSON.stringify(schema),
       "--model", o.model, "--effort", effort,
       ...(o.noLimits ? [] : ["--max-turns", String(l.turns), "--max-budget-usd", String(l.usd)]),
       "--tools", TOOLS[role], "--allowedTools", TOOLS[role],
@@ -281,7 +292,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
     let r: Ran;
     try {
       // The terminal's own listener (--live) and the engine's for this call (the web's "See the work"): either or both.
-      const watch = o.onActivity || i.onActivity ? (actor: Agent, line: string) => { o.onActivity?.(actor, line); i.onActivity?.(line); } : undefined;
+      const watch = shown ? (actor: Agent, line: string) => { o.onActivity?.(actor, line); i.onActivity?.(line); } : undefined;
       const see = watch ? agentWatcher(i.dir) : null;
       r = await o.runner(args, i.dir, o.noLimits ? 0 : l.minutes * 60_000, watch && see ? (line) => { for (const a of see(line)) watch(ACTOR[role], a); } : undefined);
     } finally {
@@ -324,6 +335,10 @@ export function claudeAgents(o: ClaudeOptions): Agents {
       // Fail closed: an answer that is missing or off the schema is not "no finding"; the run parks for a person.
       if (!findings) throw new Error(`Security Engineer run ended without a valid answer: ${c.ok ? JSON.stringify(c.structured ?? null).slice(0, 500) : c.message}`);
       return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, findings };
+    },
+    async planCheck(i): Promise<PlanCheckOut> {
+      const c = await call("planCheck", i, PLAN_CHECK_SCHEMA);
+      return { meter: { cost: c.cost, ms: c.ms }, effort: c.effort, check: c.ok ? planCheckOf(c.structured) : null };
     },
     async qa(i): Promise<QaOut> {
       const c = await call("qa", i, QA_SCHEMA);

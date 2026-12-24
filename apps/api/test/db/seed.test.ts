@@ -41,7 +41,7 @@ beforeEach(truncateAll);
 describe("seedSystem", () => {
   it("the role seeder adds Admin, Viewer, Maker and Approver; the user seeder adds the default maker and approver only with their password keys, once", async () => {
     await seedSystem(db, {});
-    expect((await db.select({ name: roles.name }).from(roles).orderBy(roles.name)).map((r) => r.name)).toEqual(["Admin", "AI-DLC observer", "AI-DLC product owner", "AI-DLC project admin", "AI-DLC requester", "AI-DLC tech lead", "Approver", "Maker", "Space admin", "Space checker", "Space maker", "Space viewer", "Superadmin", "Viewer"]);
+    expect((await db.select({ name: roles.name }).from(roles).orderBy(roles.name)).map((r) => r.name)).toEqual(["Admin", "AI-DLC member", "AI-DLC product owner", "Approver", "Maker", "Space admin", "Space checker", "Space maker", "Space viewer", "Superadmin", "Viewer"]);
     expect(await userCount()).toBe(0);
     const env = { SEED_MAKER_PASSWORD: "Maker-Password-1!", SEED_APPROVER_PASSWORD: "Approver-Password-1!" };
     await seedSystem(db, env);
@@ -90,13 +90,9 @@ describe("seedSystem", () => {
     expect(first.permissions.map((p: { name: string }) => p.name)).toEqual([...PERMISSIONS]);
     expect(first.roles.map((r: { name: string; locked: boolean; perms: string[] }) => [r.name, r.locked, r.perms])).toEqual([
       ["Admin", false, PERMISSIONS.filter((p) => !p.startsWith("role.") && !p.startsWith("permission.") && p !== "integration.debug" && !p.startsWith("report.") && !p.startsWith("mapping.") && !p.startsWith("aidlc.")).sort()],
-      ["AI-DLC observer", false, ["aidlc.view"]],
-      // aidlc.kill since 0041, aidlc.parts since 0042 (PRD 0.85) (PRD 0.84: the Product Owner and Admin stop and turn on the project's AI)
-      ["AI-DLC product owner", false, ["aidlc.kill", "aidlc.parts", "aidlc.view"]],
-      // member.manage since 0037 (the project Admin adds members, bounded to the five aidlc_* roles)
-      ["AI-DLC project admin", false, ["aidlc.kill", "aidlc.manage", "aidlc.parts", "aidlc.view", "member.manage"]],
-      ["AI-DLC requester", false, ["aidlc.view"]],
-      ["AI-DLC tech lead", false, ["aidlc.view"]],
+      // Q17 (0045): a project's two roles; the Product Owner manages the project and its members, a Member reads it
+      ["AI-DLC member", false, ["aidlc.view"]],
+      ["AI-DLC product owner", false, ["aidlc.kill", "aidlc.manage", "aidlc.parts", "aidlc.view", "member.manage"]],
       ["Approver", false, ["audit.view", "project.view", "user.view"]],
       ["Maker", false, ["audit.view", "user.view"]],
       ["Space admin", false, ["member.manage"]],
@@ -107,8 +103,7 @@ describe("seedSystem", () => {
       ["Viewer", false, ["audit.view", "user.view"]],
     ]);
     expect(first.roles.filter((r) => r.key !== r.id).map((r) => [r.name, r.key])).toEqual([
-      ["AI-DLC observer", "aidlc_observer"], ["AI-DLC product owner", "aidlc_owner"], ["AI-DLC project admin", "aidlc_admin"],
-      ["AI-DLC requester", "aidlc_requester"], ["AI-DLC tech lead", "aidlc_approver"],
+      ["AI-DLC member", "aidlc_member"], ["AI-DLC product owner", "aidlc_owner"],
       ["Space admin", "space_admin"], ["Space checker", "checker"], ["Space maker", "maker"], ["Space viewer", "viewer"],
     ]);
     expect(first.users).toHaveLength(1);

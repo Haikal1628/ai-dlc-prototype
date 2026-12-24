@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AIDLC_SEARCH_MAX, AIDLC_SEARCH_MAX_Q, AIDLC_SEARCH_MIN_Q } from "../aidlc/search";
-import { BLOCK_CODES, STAGES } from "../aidlc/run";
-import { DEFAULT_SLA_HOURS, PATHS_MAX, PATH_MAX_LENGTH, SLA_RANGE } from "../aidlc/settings";
+import { PATHS_MAX, PATH_MAX_LENGTH, PROJECT_AGENTS, SLA_RANGE, isRepoPath } from "../aidlc/settings";
+import { ACTORS, BLOCK_CODES, STAGES } from "../aidlc/run";
 import { DECISION_KINDS, DECISION_TABS, REQUEST_STATUSES } from "../aidlc/lists";
 import { ListQuery, sortParam } from "./common";
 import { filterSelection } from "./filter-selection";
@@ -27,34 +27,45 @@ export const AidlcProjectDto = z.object({
   repoPath: z.string(),
   slaHours: z.int(),
   live: z.boolean(),
-  /** Spend caps in USD (DEC-066): the project's own, or the default (`aidlc/caps.ts`). */
-  caps: z.object({ runUsd: z.number(), dayUsd: z.number() }),
   killed: z.object({ at: z.string(), by: z.uuid().nullable(), reason: z.string() }).nullable(),
   /** Why the project may not run (PRD 0.78: at least one Product Owner), with the counts; null: it may. */
   notLive: z.object({ code: z.enum(["owner", "approvers"]), owners: z.int(), approvers: z.int() }).nullable(),
   /** The project's own triage settings (null: the default below) and the org policy's values. */
   settings: z.object({ highRiskPaths: z.array(z.string()).nullable(), lightMaxFiles: z.int().nullable(), lightMaxLines: z.int().nullable() }),
   defaults: z.object({ policyVersion: z.string(), highRiskPaths: z.array(z.string()), lightMaxFiles: z.int(), lightMaxLines: z.int() }),
+  /** The agents the project's new runs call (`PROJECT_AGENTS`, in that order); none turned on: []. */
+  agentRoles: z.array(z.enum(PROJECT_AGENTS)),
+  /** Of those, the ones an Admin turned off in every project (the org's ground rules, Q35): a new run calls them only once they are on again. */
+  orgAgentsOff: z.array(z.enum(PROJECT_AGENTS)),
+  /** New project (F-A5): its folder is being made (`pending`), could not be made (`failed`, why in words) or is `ready`; where its code came from, null for a project made before. */
+  setup: z.object({ state: z.enum(["ready", "pending", "failed"]), error: z.string().nullable(), source: z.enum(["empty", "folder", "github"]).nullable() }),
   createdAt: z.string(),
 });
 export type AidlcProjectDto = z.infer<typeof AidlcProjectDto>;
 
-export const CreateAidlcProjectBody = z.strictObject({ name, repoPath, slaHours: slaHours.default(DEFAULT_SLA_HOURS) });
+/** New project (F-A5, PRD 0.74): a name, and a folder on this computer or a GitHub address; null starts empty. */
+export const NewAidlcProjectBody = z.strictObject({ name, location: z.string().max(500).nullable() });
+export type NewAidlcProjectBody = z.infer<typeof NewAidlcProjectBody>;
+/** The space the project lives in (its page) and the project, its folder still being made. */
+export const AidlcNewProjectDto = z.object({ spaceId: z.uuid(), project: AidlcProjectDto });
+export type AidlcNewProjectDto = z.infer<typeof AidlcNewProjectDto>;
+
+/** No `slaHours`: the organisation's ground rules give it (Q12), else DEFAULT_SLA_HOURS. */
+export const CreateAidlcProjectBody = z.strictObject({ name, repoPath, slaHours: slaHours.optional() });
 export type CreateAidlcProjectBody = z.infer<typeof CreateAidlcProjectBody>;
-/** A cap in USD, whole cents, or null for the default (`aidlc/caps.ts`); the ranges match CAP_RANGE_CENTS. */
-const cap = (max: number) => z.number().min(0.1).max(max).refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, "Give the cap in whole cents.").nullable();
-const paths = z.array(z.string().trim().min(1).max(PATH_MAX_LENGTH)).max(PATHS_MAX).refine((a) => new Set(a).size === a.length, "Each path once.");
+const paths = z.array(z.string().trim().min(1).max(PATH_MAX_LENGTH).refine(isRepoPath, "Write each path from the top of the repository.")).max(PATHS_MAX).refine((a) => new Set(a).size === a.length, "Each path once.");
 export const UpdateAidlcProjectBody = z.strictObject({
   name: name.optional(), slaHours: slaHours.optional(),
-  runCapUsd: cap(50).optional(), dayCapUsd: cap(500).optional(),
   /** Triage settings (PRD 12.4 Settings); null goes back to the org policy. */
   highRiskPaths: paths.nullable().optional(),
   lightMaxFiles: z.int().min(1).nullable().optional(),
   lightMaxLines: z.int().min(1).nullable().optional(),
+  /** The agents to turn on (the rest off), each once; stored in `PROJECT_AGENTS` order. */
+  agentRoles: z.array(z.enum(PROJECT_AGENTS)).refine((a) => new Set(a).size === a.length, "Each agent once.").optional(),
 });
 export type UpdateAidlcProjectBody = z.infer<typeof UpdateAidlcProjectBody>;
 
-/** Turn the project's kill switch on (no agent step runs, no run starts) or off; a reason both ways. */
+/** Turn the project's kill switch on (no agent step runs; new requests wait and start once it is off) or off; a reason both ways. */
 export const KillSwitchBody = z.strictObject({ on: z.boolean(), reason: z.string().trim().min(1).max(500) });
 export type KillSwitchBody = z.infer<typeof KillSwitchBody>;
 /**
@@ -89,6 +100,8 @@ export const AidlcRunRowDto = z.object({
   status: z.enum(["working", "waiting", "parked", "done", "rejected"]),
   /** The loop limits used against the project's policy. */
   limits: z.object({ ci: limit, rework: limit, replan: limit }),
+  /** The loop numbers of the run's own version of the ground rules (`ruledBy`), so a screen recommends as the server does. */
+  rules: z.object({ ci: z.int(), rework: z.int(), replan: z.int() }),
   /** The PRD role the run waits on (Owner, Approver, Admin), or null. */
   waitingOn: z.string().nullable(),
 });
@@ -119,6 +132,8 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
       /** The Release choice at G3 alone: G3's own block, else the kill switch or another run changing production. */
       release: AidlcBlockDto.nullable(),
     }),
+    /** Q20: the caller may move this light run to the full path now (`POST …/runs/{id}/path` checks again). */
+    moveFull: z.boolean(),
   }),
   /** Who decides now, by the same rule as the Requests row's `waitingFor` (the run header's avatars); null when nobody's decision is due. */
   waitingFor: z.object({ you: z.boolean(), names: z.array(z.string()) }).nullable(),
@@ -133,6 +148,12 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
   production: z.object({ run: z.int(), sha: z.string().nullable() }).nullable().optional(),
 });
 export type AidlcRunDetailDto = z.infer<typeof AidlcRunDetailDto>;
+/**
+ * The answer to a new request: the run, and whether it waits because AI is stopped, in this project ("project") or in
+ * every project ("org", said first when both are). It starts on its own, in the order requests came, once both are off.
+ */
+export const SubmitAidlcRunAnswer = AidlcRunDetailDto.extend({ aiStopped: z.enum(["project", "org"]).nullable() });
+export type SubmitAidlcRunAnswer = z.infer<typeof SubmitAidlcRunAnswer>;
 /** The caller's side of a run (`AidlcRunDetailDto.viewer`). */
 export type AidlcRunViewerDto = AidlcRunDetailDto["viewer"];
 
@@ -166,6 +187,10 @@ export const AidlcDecisionBody = z.discriminatedUnion("gate", [
 ]);
 export type AidlcDecisionBody = z.infer<typeof AidlcDecisionBody>;
 
+/** Q20 (PRD §5.2): an Owner moves a light run up to the full path; nobody moves one down, so `to` is only "full". */
+export const AidlcPathBody = z.strictObject({ to: z.literal("full"), reason });
+export type AidlcPathBody = z.infer<typeof AidlcPathBody>;
+
 /**
  * Import a recorded run: the events of an engine `events.jsonl`, one object per line, parsed by the client; the server
  * checks every line (schema v1 or v2, one run, seq from 1 without a gap). The run's title is the importer's: a log has none.
@@ -195,17 +220,24 @@ const dotState = z.enum(["merged", "running", "paused", "rejected", "queued"]);
 const hourBucket = z.object({ merged: z.int(), running: z.int(), paused: z.int(), rejected: z.int(), queued: z.int() });
 /** The shared homeSummary (`aidlc/home.ts`): decisions the caller may take now (at most 50, with the total), tiles, projects. */
 export const AidlcHomeDto = z.object({
+  /** May the caller create a project (F-A5, `mayCreateProject`): Projects enables "+ New project", else says who to ask. */
+  canCreateProject: z.boolean(),
+  /** Where a new project's folder is made (AIDLC_REPOS_ROOT), shown in the New project dialog; null unless they may. */
+  projectsRoot: z.string().nullable(),
+  /** Whether this server sends approved merges to a project's GitHub source (AIDLC_GITHUB_PUSH, off by default). */
+  githubPush: z.boolean(),
   /** The organisation's kill switch (Q4); while on, every project below also reads stopped. */
   orgKill: AidlcOrgKillDto,
   needsAction: z.object({ items: z.array(card), total: z.int(), typicalWaitMs: z.number().nullable() }),
   /**
    * Home v4 (PRD 0.83), from the logged events (`aidlc/home-runs.ts`): runs started in the window and in the one compared
-   * with, how many ended and merged, the median request-to-merge time (last 30 days), today's spend and cap (null when the
-   * budget is hidden), queued runs, the newest 200 dots and the newest run on its last QA or CI try.
+   * with, how many ended and merged, the median request-to-merge time (last 30 days), today's spend in the projects the
+   * caller owns or runs (null for anyone else; no cap, PRD 1.27), queued runs, the newest 200 dots and the newest run on
+   * its last QA or CI try.
    */
   runs: z.object({
     range: z.enum(["today", "7d", "30d"]), from: z.number(), started: z.int(), previous: z.int(), ended: z.int(), merged: z.int(),
-    typicalMs: z.number().nullable(), spentUsd: z.number().nullable(), capUsd: z.number().nullable(), queued: z.int(),
+    typicalMs: z.number().nullable(), spentUsd: z.number().nullable(), queued: z.int(),
     dots: z.array(z.object({ runId: z.uuid(), spaceId: z.uuid(), number: z.int(), projectId: z.uuid(), at: z.number(), state: dotState })),
     attention: z.object({ runId: z.uuid(), spaceId: z.uuid(), number: z.int(), kind: z.enum(["qaLastTry", "ciLastTry"]), left: z.int() }).nullable(),
   }),
@@ -216,13 +248,18 @@ export const AidlcHomeDto = z.object({
     /** Sidebar v4: runs not ended yet (the Requests count). */
     openRequests: z.int(),
     cost: z.object({ usd: z.number(), lowerBound: z.boolean() }),
-    budget: z.union([z.object({ shown: z.literal(true), limitUsd: z.number(), spentTodayUsd: z.number(), over: z.boolean(), note: z.string() }), z.object({ shown: z.literal(false), reason: z.string() })]),
   }),
   projects: z.array(z.object({
-    id: z.uuid(), spaceId: z.uuid(), name: z.string(), roles: z.array(z.string()), running: z.int(), waiting: z.int(), killed: z.boolean(),
+    // Q17: whether the viewer may send a request here now (the server's rule, a Member's "Can send requests" included),
+    // and whether they decide their own requests ("Can approve own requests", PRD 1.18).
+    id: z.uuid(), spaceId: z.uuid(), name: z.string(), roles: z.array(z.string()), canRequest: z.boolean(), decidesOwn: z.boolean(), running: z.int(), waiting: z.int(), killed: z.boolean(),
+    /** New project (F-A5): New request stays blocked, with why, until the project's folder is made. */
+    setup: z.enum(["ready", "pending", "failed"]),
     /** The top bar (PRD 12.4): real agents or practice data, who turned the kill switch on, when and why (null while off; the reason feeds the thin stop line, PRD 0.84). */
     live: z.boolean(), kill: z.object({ at: z.string(), byName: z.string().nullable(), reason: z.string() }).nullable(),
-    idle: z.boolean(), overDayCap: z.boolean(),
+    idle: z.boolean(),
+    /** Its space is archived (read from the space; Home still lists the project, the client decides what to show). */
+    archived: z.boolean(),
     lastFinished: z.object({ number: z.int(), title: z.string(), stage: z.string(), at: z.number() }).nullable(),
     /** The Projects list (PRD 0.37): the members' display names (the first five by name) and how many there are. */
     members: z.object({ names: z.array(z.string()), total: z.int() }),
@@ -260,11 +297,10 @@ export const AidlcRequestRowDto = AidlcRunRowDto.extend({
   /** The name of the person who took the run's latest decision ("Rejected at final approval by Dimas"); null when none. */
   decidedBy: z.string().nullable(),
   /**
-   * What the run has spent against the project's cap per request (PRD 0.37 "Room used"), summed on the server from the
-   * whole log, which the row's `run` no longer carries. `lowerBound`: a step was interrupted with its cost unknown, so the
-   * page says "at least".
+   * What the run has spent (PRD 0.37 "Room used"; no cap, PRD 1.27), summed on the server from the whole log, which the
+   * row's `run` no longer carries. `lowerBound`: a step was interrupted with its cost unknown, so the page says "at least".
    */
-  cost: z.object({ usd: z.number(), lowerBound: z.boolean(), capUsd: z.number() }),
+  cost: z.object({ usd: z.number(), lowerBound: z.boolean() }),
   /** The run as a row carries it (`listRun`): for the sentence of where it is now and the mini stepper, as on the run page. */
   run: z.record(z.string(), z.unknown()),
 });
@@ -318,23 +354,44 @@ export type AidlcRunPlaceDto = z.infer<typeof AidlcRunPlaceDto>;
 export const AidlcEventListQuery = ListQuery.extend({ sort: sortParam(["seq"]) });
 export type AidlcEventListQuery = z.infer<typeof AidlcEventListQuery>;
 
+/** A run's live activity after a seq (the Terminal asks for what came since the last block it shows). */
+/** `actor`: one agent's blocks (the Terminal shows the agent it watches); `after`: only blocks numbered past it. */
+export const AidlcActivityListQuery = ListQuery.extend({ sort: sortParam(["seq"]), after: z.coerce.number().int().min(0).max(1_000_000).optional(), actor: z.enum(ACTORS).optional() });
+export type AidlcActivityListQuery = z.infer<typeof AidlcActivityListQuery>;
+/** One block of what an agent did while a step ran (censored in the engine, cut to 4 KB). */
+export const AidlcActivityDto = z.object({ seq: z.int(), at: z.string(), actor: z.string(), block: z.string() });
+export type AidlcActivityDto = z.infer<typeof AidlcActivityDto>;
+
 /** One event of a run's log (schema v2, `aidlc/events.ts`). */
 export const AidlcEventDto = z.object({ seq: z.int(), at: z.string(), event: z.record(z.string(), z.unknown()) });
 export type AidlcEventDto = z.infer<typeof AidlcEventDto>;
 
 // ---------------------------------------------------------------- away and delegation (PRD 4.4)
 
-const projectRole = z.enum(["Requester", "Owner", "Approver", "Admin", "Observer"]);
+const projectRole = z.enum(["Requester", "Owner", "Approver", "Admin", "Observer", "Member"]);
 /** Mark oneself away for a period, optionally lending some of one's own roles to other members for that period. */
 export const AidlcAwayBody = z.strictObject({
   start: z.iso.datetime({ offset: true }),
   end: z.iso.datetime({ offset: true }),
-  delegations: z.array(z.strictObject({ role: projectRole, to: z.uuid() })).max(5).default([]),
+  // Q17: a project has two roles to lend; the old five are only read on old records.
+  delegations: z.array(z.strictObject({ role: z.enum(["Owner", "Member"]), to: z.uuid() })).max(5).default([]),
 });
 export type AidlcAwayBody = z.infer<typeof AidlcAwayBody>;
 /** The away periods not over yet (current and coming), for the Members tab. */
 export const AidlcAwayListQuery = ListQuery.extend({ sort: sortParam(["start"]) });
 export type AidlcAwayListQuery = z.infer<typeof AidlcAwayListQuery>;
+
+/**
+ * Q17 (PRD 1.18): a Member's two permissions, set by the project's Product Owner or the app's Admin. A body names one or
+ * both; the answer has both. No row means both on.
+ */
+export const AidlcMemberPermissionsBody = z.strictObject({ canRequest: z.boolean().optional(), canApproveOwn: z.boolean().optional() })
+  .refine((b) => b.canRequest !== undefined || b.canApproveOwn !== undefined, { message: "Name canRequest, canApproveOwn or both." });
+export type AidlcMemberPermissionsBody = z.infer<typeof AidlcMemberPermissionsBody>;
+export const AidlcMemberPermissionsDto = z.object({ userId: z.uuid(), name: z.string(), canRequest: z.boolean(), canApproveOwn: z.boolean() });
+export type AidlcMemberPermissionsDto = z.infer<typeof AidlcMemberPermissionsDto>;
+export const AidlcMemberPermissionsListQuery = ListQuery.extend({ sort: sortParam(["name"]) });
+export type AidlcMemberPermissionsListQuery = z.infer<typeof AidlcMemberPermissionsListQuery>;
 export const AidlcAwayDto = z.object({
   id: z.uuid(), userId: z.uuid(), name: z.string(), start: z.string(), end: z.string(), endedEarlyAt: z.string().nullable(),
   delegations: z.array(z.object({ role: projectRole, to: z.uuid(), toName: z.string() })),

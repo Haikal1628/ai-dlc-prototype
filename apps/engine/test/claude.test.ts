@@ -165,6 +165,13 @@ describe("Claude Code adapter (fake runner, no CLI call)", () => {
       .toEqual({ verdict: "BLOCKED", blockedBy: "spec", findings: [{ criterion: "AC-1", met: false, evidence: "contradiction" }], note: "n" });
     expect(parseQa({ verdict: "FAIL", findings: [{ criterion: "AC-1", met: false, evidence: "x" }] })?.verdict).toBe("FAIL");
   });
+
+  test("parseQa keeps what QA did not check; an answer without the list, or with a bad one, keeps its verdict and says nothing", () => {
+    const met = { verdict: "PASS", findings: [{ criterion: "AC-1", met: true, evidence: "x" }] };
+    expect(parseQa({ ...met, notChecked: [" No phone was tried. ", ""] })?.notChecked).toEqual(["No phone was tried."]);
+    expect(parseQa({ ...met, notChecked: [] })?.notChecked).toEqual([]);
+    for (const bad of [undefined, "none", [1]]) expect(parseQa({ ...met, notChecked: bad })).toEqual({ verdict: "PASS", findings: met.findings });
+  });
 });
 
 describe("prompts", () => {

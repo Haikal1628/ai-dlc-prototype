@@ -22,22 +22,6 @@
     "live": {
       "type": "boolean"
     },
-    "caps": {
-      "type": "object",
-      "properties": {
-        "runUsd": {
-          "type": "number"
-        },
-        "dayUsd": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "runUsd",
-        "dayUsd"
-      ],
-      "additionalProperties": false
-    },
     "killed": {
       "anyOf": [
         {
@@ -188,6 +172,68 @@
       ],
       "additionalProperties": false
     },
+    "agentRoles": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "Architect",
+          "Designer",
+          "Security"
+        ]
+      }
+    },
+    "orgAgentsOff": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "Architect",
+          "Designer",
+          "Security"
+        ]
+      }
+    },
+    "setup": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "ready",
+            "pending",
+            "failed"
+          ]
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "empty",
+                "folder",
+                "github"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "state",
+        "error",
+        "source"
+      ],
+      "additionalProperties": false
+    },
     "createdAt": {
       "type": "string"
     }
@@ -198,11 +244,13 @@
     "repoPath",
     "slaHours",
     "live",
-    "caps",
     "killed",
     "notLive",
     "settings",
     "defaults",
+    "agentRoles",
+    "orgAgentsOff",
+    "setup",
     "createdAt"
   ],
   "additionalProperties": false

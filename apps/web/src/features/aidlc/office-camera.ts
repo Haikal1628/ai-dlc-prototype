@@ -13,8 +13,8 @@ type Agent = Exclude<OfficeWho, "owner" | "approver">;
 /** The top view of the whole office, slightly tilted (the approved mockup's camera). */
 export const OVERVIEW: Shot = { pos: [30, 22, 34], look: [0.3, 0.9, 0.2], fov: 15.5 };
 
-/** The desks in the order "next desk" visits them: the back row left to right, then the side desks front to back. */
-export const DESK_ORDER: readonly Agent[] = ["ba", "planner", "architect", "builder", "qa", "security", "testauto", "designer"];
+/** The desks in the order "next desk" visits them: the back row left to right, then the side desk. */
+export const DESK_ORDER: readonly Agent[] = ["planner", "architect", "builder", "qa", "security", "designer"];
 
 /** Down at the round table, from across it, framing the chair lit for the person whose turn it is. */
 export function tableShot(who: "owner" | "approver"): Shot {

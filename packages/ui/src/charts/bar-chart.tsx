@@ -1,11 +1,11 @@
 "use client";
 
 import "./charts.css";
-import { type RefObject, useEffect, useRef } from "react";
-import { Bar, BarChart as RBarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, useActiveTooltipDataPoints, useIsTooltipActive, XAxis, YAxis } from "recharts";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Bar, BarChart as RBarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, useActiveTooltipDataPoints, useChartWidth, useIsTooltipActive, usePlotArea, XAxis, YAxis } from "recharts";
 import { ColumnChartIcon } from "../ui/icons";
 import { barDelay } from "../motion/tokens";
-import { barPath, barRadius, barWidth, maxIndex } from "../lib/chart-layout";
+import { barPath, barRadius, barWidth, edgeLabel, maxIndex } from "../lib/chart-layout";
 import { niceTicks, tickLabel, yTickWidth } from "../lib/chart-scale";
 import { ellipsize, foldBarSeries, stackTopKey } from "../lib/series";
 import { EmptyState } from "../ds/states";
@@ -49,6 +49,25 @@ function ActiveBand({ host }: { host: RefObject<HTMLDivElement | null> }) {
     }
   }, [i, host]);
   return null;
+}
+
+/** A label-size (12 px) tabular character's width: the label's width until it is measured. */
+const LABEL_CHAR = 7.5;
+/**
+ * The direct label over the tallest bar, held inside the chart: from the plot's left edge to the chart's right one. Its
+ * width is measured once drawn (the font's own), estimated before.
+ */
+function PeakLabel({ centre, y, text }: { centre: number; y: number; text: string }) {
+  const area = usePlotArea(), width = useChartWidth();
+  const ref = useRef<SVGTextElement>(null);
+  const [measured, setMeasured] = useState<{ text: string; w: number } | null>(null);
+  useLayoutEffect(() => {
+    const w = ref.current?.getComputedTextLength?.();
+    if (w && (measured?.text !== text || measured.w !== w)) setMeasured({ text, w });
+  }, [text, measured]);
+  const w = measured?.text === text ? measured.w : text.length * LABEL_CHAR;
+  const at = area && width ? edgeLabel(centre, w, area.x, width) : { x: centre, anchor: "middle" as const };
+  return <text ref={ref} x={at.x} y={y} textAnchor={at.anchor} className="chart-fade fill-fg text-label tabular">{text}</text>;
 }
 
 /**
@@ -99,7 +118,7 @@ export function BarChart({ label, categories, series, stacked, format, height = 
         <path d={d} fill={x.fill} className="chart-grow" style={motion} />
         <path d={d} fill={`url(#${id}-stripes)`} className="chart-grow" style={motion} />
         {i === peak && x.key === peakKey && (
-          <text x={bx + w / 2} y={p.y - 6} textAnchor="middle" className="chart-fade fill-fg text-label tabular">{format(totals[i]!)}</text>
+          <PeakLabel centre={bx + w / 2} y={p.y - 6} text={format(totals[i]!)} />
         )}
       </g>
     );

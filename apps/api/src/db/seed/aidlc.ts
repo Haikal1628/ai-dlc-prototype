@@ -9,7 +9,8 @@ import {
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { db } from "../../kernel/db";
 import { log } from "../../kernel/log";
-import { aidlcArtifacts, aidlcProjects, aidlcRuns, PgRunStore, recordDecision } from "../../modules/aidlc";
+import { aidlcArtifacts, aidlcMemberFlags, aidlcProjects, aidlcRuns, PgRunStore, recordDecision } from "../../modules/aidlc";
+import { roles, userRoles } from "../../modules/rbac";
 import { hashPassword } from "../../modules/auth";
 import { spaceMembers, spaces, withSpace } from "../../modules/spaces";
 import { users } from "../../modules/users";
@@ -37,9 +38,12 @@ const PEOPLE = {
 } as const;
 type Person = keyof typeof PEOPLE;
 const ROLES: Record<keyof typeof SPACES, Partial<Record<Person, string[]>>> = {
-  tasks: { rina: ["aidlc_requester"], owen: ["aidlc_owner"], dimas: ["aidlc_approver"], eko: ["aidlc_approver"], ana: ["aidlc_admin"], obi: ["aidlc_observer"] },
-  invoices: { rina: ["aidlc_requester"], sari: ["aidlc_owner"], dimas: ["aidlc_approver"], ana: ["aidlc_admin"] },
+  tasks: { rina: ["aidlc_member"], owen: ["aidlc_owner"], dimas: ["aidlc_member"], eko: ["aidlc_member"], obi: ["aidlc_member"] },
+  invoices: { rina: ["aidlc_member"], sari: ["aidlc_owner"], dimas: ["aidlc_member"] },
 };
+/** Q17: Obi only watches the tasks app (both Member permissions off); Ana is the app's Admin (the global role Admin). */
+const VIEW_ONLY: Partial<Record<keyof typeof SPACES, Person[]>> = { tasks: ["obi"] };
+const APP_ADMIN: Person = "ana";
 export const AIDLC_DEMO = { spaces: Object.values(SPACES).map((s) => s.code), people: Object.values(PEOPLE).map((p) => p.username) };
 
 const H = 3_600_000;
@@ -74,7 +78,12 @@ export async function seedAidlcDemo(env: Record<string, string | undefined> = pr
         await tx.insert(spaceMembers).values(roles.map((role) => ({ spaceId: space[k], userId: id[who], role })));
       }
     }
+    const [admin] = await tx.select({ id: roles.id }).from(roles).where(eq(roles.name, "Admin"));
+    if (admin) await tx.insert(userRoles).values({ userId: id[APP_ADMIN], roleId: admin.id });
   });
+  for (const [k, who] of Object.entries(VIEW_ONLY) as [keyof typeof SPACES, Person[]][]) {
+    await withSpace({ spaceIds: [space[k]], userId: null }, (tx) => tx.insert(aidlcMemberFlags).values(who.map((p) => ({ spaceId: space[k], userId: id[p], canRequest: false, canApproveOwn: false }))));
+  }
   // Project rows and runs are space data: written through withSpace (PgRunStore) and the module's tables.
   for (const k of Object.keys(SPACES) as (keyof typeof SPACES)[]) {
     await withSpace({ spaceIds: [space[k]], userId: null }, (tx) => tx.insert(aidlcProjects).values({
@@ -104,7 +113,7 @@ export async function seedAidlcDemo(env: Record<string, string | undefined> = pr
   tasks.push({ ...buildReady(triaged(intakeDone(base(4, LIGHT("Fix the task count in the header"), now - H), now - H), now - H), now - H / 2, M(0.37)), stage: "building" as const });
   // Verified: waiting for G2.
   tasks.push(verified(base(5, LIGHT("Fix the date format on the task list"), now - 7 * H), now - 7 * H));
-  // Parked by the system (the repository moved), for the Admin. The run cost cap no longer parks a run (PRD 0.64).
+  // Parked by the system (the repository moved), for the Admin. No cost cap parks a run (PRD 1.27: no cost limits).
   tasks.push(systemStop({ ...buildReady(triaged(intakeDone(base(6, LIGHT("Fix the sort order of done tasks"), now - 26 * H), now - 26 * H), now - 26 * H), now - 25 * H, M(0.96)), stage: "building" as const },
     "repoMissing", "No folder named tasks-app in the repositories root.", now - 25 * H));
   // Rejected at G2 by Owen, the Product Owner.

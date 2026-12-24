@@ -28,9 +28,9 @@ describe("QA goals turn one by one when the verdict arrives (pesanan C4 c)", () 
   afterEach(async () => { await act(async () => root.unmount()); el.remove(); vi.useRealTimers(); });
 
   it("a verdict that lands while the view is open: every goal checking, then each in turn, the verdict last", async () => {
-    await act(async () => root.render(inApp(h(QaColumns, { events: started, practice: false }))));
+    await act(async () => root.render(inApp(h(QaColumns, { events: started }))));
     expect(el.textContent).toContain("Goals show here once the QA Engineer has judged the work.");
-    await act(async () => root.render(inApp(h(QaColumns, { events: judged, practice: false }))));
+    await act(async () => root.render(inApp(h(QaColumns, { events: judged }))));
     expect(state(el)).toEqual(["checking", "checking"]);
     expect(el.querySelector('[data-slot="qa-verdict"]')).toBeNull();
     expect(el.textContent).toContain("0 of 2 met");
@@ -46,7 +46,7 @@ describe("QA goals turn one by one when the verdict arrives (pesanan C4 c)", () 
   });
 
   it("a verdict already there when the view opens shows whole at once: nothing replays", async () => {
-    await act(async () => root.render(inApp(h(QaColumns, { events: judged, practice: false }))));
+    await act(async () => root.render(inApp(h(QaColumns, { events: judged }))));
     expect(state(el)).toEqual(["true", "false"]);
     expect(el.querySelector('[data-slot="qa-verdict"]')).not.toBeNull();
   });
@@ -55,8 +55,8 @@ describe("QA goals turn one by one when the verdict arrives (pesanan C4 c)", () 
     const mm = vi.spyOn(window, "matchMedia").mockImplementation((q: string) => ({
       matches: q.includes("reduce"), media: q, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
     }) as MediaQueryList);
-    await act(async () => root.render(inApp(h(QaColumns, { events: started, practice: false }))));
-    await act(async () => root.render(inApp(h(QaColumns, { events: judged, practice: false }))));
+    await act(async () => root.render(inApp(h(QaColumns, { events: started }))));
+    await act(async () => root.render(inApp(h(QaColumns, { events: judged }))));
     expect(state(el)).toEqual(["true", "false"]);
     expect(el.querySelector('[data-slot="qa-verdict"]')).not.toBeNull();
     mm.mockRestore();

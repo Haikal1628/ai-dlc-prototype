@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_SCHEMA_VERSION, toEvents } from "./events";
-import { buildReady, ciResult, decideG2, decideParked, intakeDone, newRun, qaResult, triaged, waitingOn, withReviewSha, type RunState } from "./run";
+import { assigned, buildReady, ciResult, decideG2, decideParked, intakeDone, newRun, qaResult, triaged, waitingOn, withReviewSha, type RunState } from "./run";
 import { checkSequence } from "./store";
 import { importLog } from "./recorded";
 
@@ -40,6 +40,13 @@ describe("importLog", () => {
     const resumed = decideParked(p, { person: "Ana", role: waitingOn(p)! }, "resume", "go on", T)!;
     const out = ok(importLog(lines(resumed), { id: 1, title: "t", sha256: "e".repeat(64) }));
     expect(out.record.recorded).toMatchObject({ stage: null, reason: expect.stringMatching(/^The log ends after "Run resumed"/) });
+  });
+
+  it("the run's agent list is kept, so its conditional agents stay on it", () => {
+    const full = triaged(intakeDone(newRun({ id: 4, title: "Add a date filter", text: "New filter", requester: "Rina", at: T, roles: ["Architect", "Designer", "Security"] }), T), T);
+    const listed = full.log.findLast((e) => e.roster)!.roster!;
+    expect(assigned(full, "Architect")).toBe(true);
+    expect(ok(importLog(lines(full), { id: 1, title: "t", sha256: "e".repeat(64) })).record.run.log.findLast((e) => e.roster)?.roster).toEqual(listed);
   });
 
   it("refuses with the line number: a line that is not an event, a gap in seq, another run's line, an empty log", () => {

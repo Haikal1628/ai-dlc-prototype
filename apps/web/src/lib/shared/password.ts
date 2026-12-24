@@ -5,10 +5,11 @@ export const PASSWORD_MIN = 12;
  * The new-password requirements, ticked off while the user types (`PasswordChecks`): the length with how many are
  * left, and with a repeat field (`again`) that both match.
  */
-export function passwordChecks(password: string, again?: string): { label: string; met: boolean }[] {
+/** `words`: the length check's words in another language, `{n}` holes ("At least {n} characters", "({n} more)"). */
+export function passwordChecks(password: string, again?: string, words = { atLeast: "At least {n} characters", more: "({n} more)" }): { label: string; met: boolean }[] {
   const left = PASSWORD_MIN - password.length;
   return [
-    { label: `At least ${PASSWORD_MIN} characters${left > 0 && password ? ` (${left} more)` : ""}`, met: left <= 0 },
+    { label: `${words.atLeast.replace("{n}", String(PASSWORD_MIN))}${left > 0 && password ? ` ${words.more.replace("{n}", String(left))}` : ""}`, met: left <= 0 },
     ...(again === undefined ? [] : [{ label: "The two passwords match", met: password !== "" && password === again }]),
   ];
 }

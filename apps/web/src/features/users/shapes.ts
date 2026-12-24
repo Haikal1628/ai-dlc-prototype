@@ -17,6 +17,8 @@ export const USER_DETAIL_SHAPE: readonly Section[] = [
   { kind: "panels", panels: [[12, 376]] }, // Effective permissions
   { kind: "table", chrome: 96, rows: 2, rowHeight: 44, perm: "audit.view" },
 ];
+/** The product's /users/[id] (PRD decision 31): no spaces and no permissions by module. */
+export const USER_DETAIL_PRODUCT_SHAPE: readonly Section[] = USER_DETAIL_SHAPE.filter((s, i) => i !== 2 && i !== 5);
 /** Loading shapes (their routes' loading.tsx use the same lists), section heights at the 1440 px reference width. */
 export const CREATE_USER_SHAPE: readonly Section[] = [{ kind: "header", h: 50 }, { kind: "panels", panels: [[12, 873]] }];
 export const EDIT_USER_SHAPE: readonly Section[] = [{ kind: "header", h: 50 }, { kind: "panels", panels: [[12, 556]] }];

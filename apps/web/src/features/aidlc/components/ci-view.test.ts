@@ -11,8 +11,8 @@ const ev = (e: Partial<RunEvent> & Pick<RunEvent, "actor" | "kind">): RunEvent =
   ({ v: 4, run: 1, seq: ++seq, at: T + seq * 1000, source: "system", basis: "evidence", title: "", text: "", policyVersion: "p", ...e }) as RunEvent;
 const limits = { ci: { used: 1, max: 2 }, rework: { used: 1, max: 2 }, replan: { used: 0, max: 1 } };
 const steps = [{ key: "request", state: "done" }, { key: "build", state: "current" }] as const;
-const body = (events: RunEvent[], o: { practice?: boolean; live?: boolean } = {}) =>
-  h(WorkBody, { actor: "CI", events, steps, limits, practice: o.practice ?? false, live: o.live ?? false, now: T + 60_000, summary: false, onSummary: () => {} });
+const body = (events: RunEvent[], o: { live?: boolean } = {}) =>
+  h(WorkBody, { actor: "CI", events, steps, limits, live: o.live ?? false, now: T + 60_000, summary: false, onSummary: () => {} });
 const cmd = (command: string, exit: number, text = "") => ev({ actor: "CI", kind: "command", command, exit, ms: 1200, text });
 
 describe("See the work: CI's full terminal", () => {
@@ -51,19 +51,15 @@ describe("See the work: CI's full terminal", () => {
     expect(en).toMatch(/data-slot="ci-glyph"/);
   });
 
-  it("empty says when it fills; a practice run shows a labelled sample", () => {
+  it("empty says when it fills, never a made-up sample (decision 34: no Practice)", () => {
     seq = 0;
     const empty = html(body([]));
     expect(empty).toContain("Checks show here once they run.");
-    const p = html(body([], { practice: true }));
-    expect(p).toMatch(/data-slot="ci-terminal"[\s\S]*?Practice/);
-    expect(p).toContain('data-slot="ci-check"');
-    expect(p).not.toContain("Checks show here once they run.");
-    // The headline says what the panel shows, as the SE practice view labels its sample.
-    expect(p).toContain("Practice checks");
-    expect(p).not.toContain("Not started on this request yet");
+    expect(empty).not.toContain('data-slot="ci-check"');
+    expect(empty).not.toContain("Practice");
+    expect(empty).toContain("Not started on this request yet");
     // No run facts yet and nothing else to show: no empty dock.
-    expect(p).not.toContain('data-slot="work-dock"');
+    expect(empty).not.toContain('data-slot="work-dock"');
     // A result with no command recorded before it (older runs) says so instead of an empty round.
     seq = 0;
     const bare = html(body([ev({ actor: "CI", kind: "step", title: "CI green" })]));

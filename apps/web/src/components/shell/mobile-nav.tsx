@@ -11,7 +11,7 @@ import { markNavigation } from "./arrival-focus";
 import { usePathname, useSearchParams } from "next/navigation";
 import { type ReactNode, useRef } from "react";
 import { useAuth } from "@/lib/client/auth-context";
-import { activeChild, listedChildren, navFor, onItem } from "@/lib/shared/nav";
+import { activeChild, listedChildren, navFor, sidebarCurrent } from "@/lib/shared/nav";
 import { NavGlyph } from "./nav-icon";
 import { AccountMenu } from "./account-menu";
 import { useNavHref, useNoSpace } from "./sidebar";
@@ -66,7 +66,7 @@ export function MobileNav({ wordmark, space }: { wordmark: ReactNode; space?: Re
             <div key={s.id} role="group" aria-labelledby={`drawer-section-${s.id}`} className={cn("grid gap-0.5", si > 0 && "mt-4")}>
               <span id={`drawer-section-${s.id}`} className="eyebrow px-2.5 pt-2 pb-2 text-fg-3">{s.label}</span>
               {s.items.map((n) => {
-                const active = onItem(path, n);
+                const active = sidebarCurrent(path, n);
                 const child = active ? activeChild(n, path, sp) : null;
                 return (
                   <div key={n.href} className="grid gap-0.5">

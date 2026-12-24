@@ -1,4 +1,4 @@
-import { DEPLOY_STAGES, isDeployEffect, limits, type DeployEffect, type Effect, type ParkCause, type RunState, type Stage } from "./run";
+import { DEPLOY_STAGES, isDeployEffect, limits, workStage, type DeployEffect, type Effect, type ParkCause, type RunState, type Stage } from "./run";
 
 /**
  * PRD 12.4 "Bahasa awam di seluruh halaman" and 12.5: the six plain steps and the status sentence a first-time reader
@@ -16,9 +16,9 @@ const STEP_OF: Partial<Record<Stage, number>> = { intake: 0, triage: 0, planning
 export function plainSteps(r: RunState): { key: PlainStepKey; state: PlainStepState }[] {
   const ended = r.stage === "rejected" || r.stage === "killed";
   const stopped = r.stage === "parked" || ended;
-  const here = r.stage === "needsInput" ? r.resume : stopped ? r.from : r.stage;
-  // The code is in the app from the merge on: the deploy stages come after the six plain steps.
-  const at = r.stage === "merged" || DEPLOY_STAGES.includes(r.stage) ? PLAIN_STEPS.length : (here && STEP_OF[here]) ?? 0;
+  const here = workStage(r);
+  // The code is in the app from the merge on: the deploy stages come after the six plain steps, also for a run stopped there.
+  const at = r.stage === "merged" || DEPLOY_STAGES.includes(r.stage) || (here && DEPLOY_STAGES.includes(here)) ? PLAIN_STEPS.length : (here && STEP_OF[here]) ?? 0;
   const lightPath = r.triage?.path === "light";
   return PLAIN_STEPS.map((key, i) => {
     if (lightPath && (key === "plan" || key === "planApproval")) return { key, state: "skipped" };

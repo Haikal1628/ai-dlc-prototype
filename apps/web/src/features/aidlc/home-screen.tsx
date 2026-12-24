@@ -13,11 +13,12 @@ import { usePrefs } from "@/lib/client/prefs-context";
 import { DecideCard, ProjectsCard, RunsCard } from "./components/home-v4";
 import { useT } from "./i18n/lang";
 import { AIDLC_HOME_SHAPE } from "./shapes";
-import { DecisionBell, NewRequest } from "./top-bar";
+import { HomeNew } from "./home-new";
+import { DecisionBell } from "./top-bar";
 import { decisionHref, picked } from "./top-bar-model";
 import { useAidlcHome } from "./use-aidlc";
 import { useNow } from "./store";
-import { homePart } from "./home-v4-model";
+import { homePart, viewOf } from "./home-v4-model";
 import { StaleNotice } from "./components/stale-notice";
 
 /** The run page of a decision, opened at its Decision card (PRD 12.4: one press opens the card). */
@@ -48,7 +49,7 @@ export function AidlcHomeScreen() {
   const q = useAidlcHome(project ?? undefined, range, part);
   const skeleton = useDelayedFlag(!q.data && !q.error);
   const busy = useDelayedFlag(q.isFetching && !!q.data);
-  const setParam = (k: "range" | "part", v: string | null) => {
+  const setParam = (k: "range" | "part" | "view", v: string | null) => {
     const u = new URLSearchParams(search.toString());
     if (v) u.set(k, v); else u.delete(k);
     router.replace(`${path}${u.size ? `?${u}` : ""}`, { scroll: false });
@@ -70,7 +71,7 @@ export function AidlcHomeScreen() {
           <Icon icon={RefreshIcon} className={busy ? "size-4 motion-safe:animate-spin" : "size-4"} />
         </Button>
         <DecisionBell />
-        <NewRequest />
+        <HomeNew />
       </>} />
   );
   if (q.error && !q.data) {
@@ -93,7 +94,7 @@ export function AidlcHomeScreen() {
     <div className="grid gap-section" aria-busy={busy || undefined}>
       {header}
       {q.error && <StaleNotice q={q} />}
-      <RunsCard h={h} now={now} />
+      <RunsCard h={h} now={now} view={viewOf(search.get("view"))} onView={(v) => setParam("view", v === "dots" ? null : v)} />
       <div className="grid items-start gap-section xl:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)]">
         <ProjectsCard h={h} />
         <DecideCard h={h} />

@@ -1,19 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { effectApplied, newRun, type RunState } from "@starterkit/shared/aidlc/run";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { runMode, decisionBody, deskActor, finalApproval, saidReason, g3Ready, gateOf, overCap, pendingKey, personName, productionHealth, releasedWith, rolledBack, rollbackBody, workActor, runTab } from "./run-page";
+import { nextDecision, ownDecisionOff, runMode, decisionBody, deskActor, finalApproval, saidReason, g3Ready, gateOf, pendingKey, personName, productionHealth, releasedWith, rolledBack, rollbackBody, workActor, runTab } from "./run-page";
 
 const base = newRun({ id: 5, title: "Fix the date format", text: "Steps to reproduce: 1.", requester: "Owner", at: 0 });
 const at = (r: Partial<RunState>): RunState => ({ ...base, ...r }) as RunState;
 
-describe("run page: the run's cost against its cap (PRD 0.64, a warning only)", () => {
-  it("over only past the cap, and never without one", () => {
-    expect(overCap(1.4, 1)).toBe(true);
-    expect(overCap(1, 1)).toBe(false);
-    expect(overCap(0.2, 1)).toBe(false);
-    expect(overCap(3, 0)).toBe(false);
-  });
-});
 
 describe("run page: which decision the run waits on", () => {
   it("G1 at g1, G2 when verified, a question when input is needed, the parked choice when parked, else none", () => {
@@ -61,7 +53,7 @@ describe("run page: activity", () => {
     expect(workActor("Owner")).toBeNull();
     expect(workActor("<script>")).toBeNull();
     expect(workActor(null)).toBeNull();
-    expect(deskActor("verified")).toBe("Orchestrator");
+    for (const gone of ["ba", "testauto", "verified"]) expect(deskActor(gone)).toBeNull(); // the network view v3 has no such desk
     expect(deskActor("nowhere")).toBeNull();
   });
   it("a stored user id is never shown as a person's name", () => {
@@ -125,8 +117,8 @@ describe("run page: G3 and the release (PRD 8.6 step 3)", () => {
 });
 
 describe("Q5: the run's mode beside its title (PRD 12.4, less text)", () => {
-  it("practice data reads Practice, a recorded run Recorded, a real run Live", () => {
-    expect(runMode("simulation")).toBe("practice");
+  it("a recorded run reads Recorded, every other run Live (decision 34: no Practice mode)", () => {
+    expect(runMode("simulation")).toBe("live");
     expect(runMode("recorded")).toBe("recorded");
     expect(runMode("live")).toBe("live");
   });
@@ -140,5 +132,36 @@ describe("runTab (Q18): Flow, Activity, Files in the URL", () => {
   it("a link from before the tabs that filters Activity by an agent (?actor=) opens Activity", () => {
     expect(runTab(new URLSearchParams("actor=Builder"))).toBe("activity");
     expect(runTab(new URLSearchParams("actor=Builder&tab=files"))).toBe("files");
+  });
+});
+
+describe("Q21: the next decision waiting for the viewer (PRD 12.4, G2: an Approver deciding one after another)", () => {
+  const row = (runId: string, title: string) => ({ runId, title });
+  it("the first one waiting that is not this run, as the list's order (soonest due first) gives it", () => {
+    expect(nextDecision([row("a", "Fix the date"), row("b", "Export CSV")], "a")).toEqual({ href: "/aidlc/requests/b#decision", title: "Export CSV" });
+    expect(nextDecision([row("b", "Export CSV"), row("a", "Fix the date")], "a")).toEqual({ href: "/aidlc/requests/b#decision", title: "Export CSV" });
+  });
+  it("none when nothing else waits, or the list is not read", () => {
+    expect(nextDecision([row("a", "Fix the date")], "a")).toBeNull();
+    expect(nextDecision([], "a")).toBeNull();
+    expect(nextDecision(undefined, "a")).toBeNull();
+  });
+  it("the id is encoded in the address", () => {
+    expect(nextDecision([row("x/y", "Odd")], "a")?.href).toBe("/aidlc/requests/x%2Fy#decision");
+  });
+});
+
+describe("run page: a Member's own request they may not approve (PRD 4.3, 1.18)", () => {
+  const needs = { code: "needsRole" as const };
+  it("read-only at G1, G2 and G3 for the requester the API blocks with needsRole", () => {
+    for (const g of ["g1", "g2", "g3"] as const) expect(ownDecisionOff(g, needs, "u1", "u1")).toBe(true);
+  });
+  it("not for someone else's request, another block, no block, or another gate", () => {
+    expect(ownDecisionOff("g1", needs, "u2", "u1")).toBe(false);
+    expect(ownDecisionOff("g1", { code: "alreadyDecided" }, "u1", "u1")).toBe(false);
+    expect(ownDecisionOff("g2", null, "u1", "u1")).toBe(false);
+    expect(ownDecisionOff("answer", needs, "u1", "u1")).toBe(false);
+    expect(ownDecisionOff("parked", needs, "u1", "u1")).toBe(false);
+    expect(ownDecisionOff(null, needs, "u1", "u1")).toBe(false);
   });
 });

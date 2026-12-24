@@ -734,11 +734,11 @@ describe("architecture", () => {
   });
 
   it("the routes moved into (starter) keep their paths, and each page still guards with the permission pagePerm gives it", () => {
-    // The 38 page routes that lived in (main) before the split (HEAD d10d36c); a route group adds no URL segment.
+    // The page routes that lived in (main) before the split (HEAD d10d36c), less /audit/auth, back in (main) as the
+    // Sign-ins segment of App activity (Q38); a route group adds no URL segment.
     const MOVED = [
     "/approvals",
     "/approvals/[id]",
-    "/audit/auth",
     "/ds",
     "/ds/components",
     "/ds/data",

@@ -1,8 +1,8 @@
 /**
- * The AI-DLC top bar (PRD 12.4 "Bar atas"), pure: which project the picker shows, the mode beside the bell, the kill
+ * The AI-DLC top bar (PRD 12.4 "Bar atas"), pure: which project the picker shows, the kill
  * switch banners and the role on the sidebar's name card, all from Home's project rows (one source with the badge).
  */
-export interface BarProject { id: string; name: string; roles: readonly string[]; live: boolean; kill: { at: string; byName: string | null; reason?: string } | null; running?: number }
+export interface BarProject { id: string; name: string; roles: readonly string[]; live: boolean; kill: { at: string; byName: string | null; reason?: string } | null; running?: number; parts?: readonly { name: string }[]; archived?: boolean }
 
 /** The Decision card of a run (the bell's rows and Home's cards). */
 export const decisionHref = (runId: string) => `/aidlc/requests/${encodeURIComponent(runId)}#decision`;
@@ -11,40 +11,26 @@ export const decisionHref = (runId: string) => `/aidlc/requests/${encodeURICompo
 export const picked = (projects: readonly BarProject[], remembered: string | null): string | null =>
   remembered && projects.some((p) => p.id === remembered) ? remembered : null;
 
-/** One project reads its own mode; All projects reads Live if any project is live, else Practice (design ruling). */
-export function barMode(projects: readonly BarProject[], selected: string | null): "live" | "practice" {
-  const scope = selected ? projects.filter((p) => p.id === selected) : projects;
-  return scope.some((p) => p.live) ? "live" : "practice";
-}
-
 /**
- * The kill switch row under NOW (PRD 0.84). With All projects an app Admin (who may change the organisation's switch,
- * Q4) turns that switch over every project, and a project Admin stops every project they administer; with one project
- * picked, its Admin or Product Owner stops that one. Anyone else sees no row. `held`: every target is stopped, so the
- * row reads "AI stopped" with Turn on, which only an app Admin gets while the organisation's switch is on.
+ * The kill switch row under NOW (PRD 0.84, Q61), whatever the picker shows: whoever may stop AI somewhere sees "Stop AI",
+ * and the dialog chooses where. An app Admin (who may change the organisation's switch, Q4) may stop every project, a
+ * Product Owner their own; anyone else sees no row. `held`, the row reads "AI stopped": for an app Admin while the
+ * organisation's switch is on, for others once every project they may stop is stopped. Its Turn on lifts what that names:
+ * the organisation's switch, or their projects' own stops, which it can't while the organisation's is on (`canTurnOn`).
+ * A project of an archived space is never offered: nothing runs there and the API refuses a change (409 `space_archived`).
  */
 export interface OrgKill { on: boolean; canChange: boolean }
-export function killRow(projects: readonly BarProject[], selected: string | null, orgKill?: OrgKill | null) {
-  const org = !selected && !!orgKill?.canChange;
-  const one = selected ? projects.find((p) => p.id === selected) : undefined;
-  const targets = org ? projects : selected
-    ? (one && (one.roles.includes("Admin") || one.roles.includes("Owner")) ? [one] : [])
-    : projects.filter((p) => p.roles.includes("Admin"));
+export function killRow<P extends BarProject>(projects: readonly P[], orgKill?: OrgKill | null) {
+  const org = !!orgKill?.canChange;
+  const open = projects.filter((p) => !p.archived);
+  const targets = org ? open : open.filter((p) => p.roles.includes("Admin") || p.roles.includes("Owner"));
   if (!targets.length) return null;
-  // While the organisation's switch is on, Home reads every project stopped.
-  const stopped = targets.filter((p) => p.kill).map((p) => p.id);
-  return {
-    scope: selected ? ("project" as const) : ("all" as const), name: one?.name ?? null, targets: targets.map((p) => p.id), stopped,
-    running: targets.reduce((n, p) => n + (p.running ?? 0), 0), held: org ? orgKill!.on : stopped.length === targets.length,
-    // With All projects: true when the Admin holds Admin in every project they see ("every project", else "you manage").
-    every: !selected && targets.length === projects.length,
-    org, canTurnOn: org || !orgKill?.on,
-  };
+  return { targets, org, held: org ? !!orgKill?.on : targets.every((p) => p.kill), canTurnOn: org || !orgKill?.on };
 }
 
 /** NOW's Running reads Held (grey) while every project in the picker's scope is stopped (PRD 0.84), for everyone. */
 export function held(projects: readonly BarProject[], selected: string | null) {
-  const scope = selected ? projects.filter((p) => p.id === selected) : projects;
+  const scope = selected ? projects.filter((p) => p.id === selected) : projects.filter((p) => !p.archived);
   return scope.length > 0 && scope.every((p) => p.kill);
 }
 
@@ -65,8 +51,8 @@ export function stopLines(projects: readonly BarProject[], selected: string | nu
   return lines;
 }
 
-/** Highest first: who manages, who owns, who approves, who asks, who watches (PRD 4.3). */
-const RANK = ["Admin", "Owner", "Approver", "Requester", "Observer"] as const;
+/** Highest first: who manages, who owns, who approves, who works along (Member), who asks, who watches (PRD 4.3). */
+const RANK = ["Admin", "Owner", "Approver", "Member", "Requester", "Observer"] as const;
 
 /** The viewer's highest AI-DLC role across their projects; null when they hold none. */
 export function cardRole(projects: readonly BarProject[]): (typeof RANK)[number] | null {
@@ -79,9 +65,47 @@ export function cardRole(projects: readonly BarProject[]): (typeof RANK)[number]
  * where the viewer may request, the line stays visible and the full reason (who to ask) is the button's description and
  * tooltip. While the projects load the button waits without a line, since that lasts a moment.
  */
-export function newRequestBlock(loaded: boolean, allowed: number): { reason: "bar.newLoading" | "bar.newNoRole" | null; line: "bar.newNoRoleLine" | null } {
+export function newRequestBlock(loaded: boolean, allowed: number, refused = false, setup: "pending" | "failed" | null = null): {
+  reason: "bar.newLoading" | "bar.newNoRole" | "bar.newNotAllowed" | "bar.newSetupPending" | "bar.newSetupFailed" | null;
+  line: "bar.newNoRoleLine" | "bar.newNotAllowedLine" | "bar.newSetupLine" | null;
+} {
   if (!loaded) return { reason: "bar.newLoading", line: null };
+  // New project (F-A5): the page's project has no folder yet, or its setup failed.
+  if (setup) return { reason: setup === "pending" ? "bar.newSetupPending" : "bar.newSetupFailed", line: "bar.newSetupLine" };
+  // PRD 4.3 (1.18): a Member whose "Can send requests" is off reads why, and who to ask.
+  if (refused) return { reason: "bar.newNotAllowed", line: "bar.newNotAllowedLine" };
   return allowed ? { reason: null, line: null } : { reason: "bar.newNoRole", line: "bar.newNoRoleLine" };
+}
+
+/**
+ * Whether the viewer's "Can send requests" refuses New request here (PRD 1.18, the server's `canRequest`): the project the
+ * page shows (or a fix's project) when it is one of theirs, else every one of their projects refuses.
+ */
+/** The projects New request may pick: the viewer may send there, it is not archived, and its folder is made (F-A5). */
+export function requestable<P extends { canRequest: boolean; archived: boolean; setup: string }>(projects: readonly P[]): P[] {
+  return projects.filter((p) => p.canRequest && !p.archived && p.setup === "ready");
+}
+
+/** The page's project's setup when it is not ready (pending or failed), else null. */
+export function setupHere(projects: readonly { id: string; setup: string }[], here: string | null): "pending" | "failed" | null {
+  const s = here ? projects.find((p) => p.id === here)?.setup : undefined;
+  return s === "pending" || s === "failed" ? s : null;
+}
+
+/**
+ * Off a project page: when none of the projects the viewer may send to is ready, whether one is still being set up
+ * (pending first) or only failed ones are left, so New request says that instead of "no role" (review, F-A5).
+ */
+export function setupWaiting(projects: readonly { canRequest: boolean; archived: boolean; setup: string }[]): "pending" | "failed" | null {
+  const mine = projects.filter((p) => p.canRequest && !p.archived);
+  if (mine.some((p) => p.setup === "ready")) return null;
+  return mine.some((p) => p.setup === "pending") ? "pending" : mine.some((p) => p.setup === "failed") ? "failed" : null;
+}
+
+export function requestRefused(projects: readonly { id: string; canRequest: boolean }[], here: string | null): boolean {
+  const one = here ? projects.find((p) => p.id === here) : undefined;
+  if (one) return !one.canRequest;
+  return !here && projects.length > 0 && projects.every((p) => !p.canRequest);
 }
 
 /**

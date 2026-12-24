@@ -33,11 +33,13 @@ export function InProduction({ run, blocked, busy, problem, replacedBy = null, r
   const health = productionHealth(run), sha = releaseSha(run);
   const origin = health ? new URL(health.url).origin + "/" : null;
   const rolling = run.applying?.kind === "rollback";
+  // A first release has no earlier version: the engine stops production instead (PRD 8.6).
+  const first = released !== null && released.before === null;
   return (
     <Panel title={t("rollback.title")}>
       <div data-slot="in-production" className="grid justify-items-start gap-3">
         <p role="status" className="m-0 text-body text-fg">
-          {replacedBy != null ? t("rollback.replaced", { run: replacedBy }) : rolling ? t("rollback.rolling") : health ? t("rollback.live", { ago: agoText(t, Math.max(0, (now || health.at) - health.at)) }) : t("rollback.liveUnknown")}
+          {replacedBy != null ? t("rollback.replaced", { run: replacedBy }) : rolling ? t(first ? "rollback.rollingFirst" : "rollback.rolling") : health ? t("rollback.live", { ago: agoText(t, Math.max(0, (now || health.at) - health.at)) }) : t("rollback.liveUnknown")}
         </p>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-body-sm text-fg-2">
           {sha && <span className="font-mono text-fg-3">{sha.slice(0, 12)}</span>}
@@ -63,7 +65,7 @@ export function InProduction({ run, blocked, busy, problem, replacedBy = null, r
       </div>
       {open && (
         <LazyConfirmActionDialog open onOpenChange={(o) => { if (!o) { setOpen(false); setReason(""); } }} auditFields={false} reasons={[]} destructive
-          title={t("rollback.dialogTitle")} description={t("rollback.dialogBody")} impact={[t("rollback.impact")]} actionLabel={t("rollback.button")}
+          title={t("rollback.dialogTitle")} description={t(first ? "rollback.dialogBodyFirst" : "rollback.dialogBody")} impact={[t(first ? "rollback.impactFirst" : "rollback.impact")]} actionLabel={t("rollback.button")}
           extra={(
             <Field id={`${id}-reason`} label={t("rollback.reason")} note={t("rollback.reasonNote")} required>
               <Textarea id={`${id}-reason`} value={reason} rows={3} autoFocus placeholder={t("rollback.placeholder")}

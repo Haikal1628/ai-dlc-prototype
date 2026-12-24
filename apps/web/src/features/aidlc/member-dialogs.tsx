@@ -3,32 +3,33 @@ import { useQueryClient } from "@tanstack/react-query";
 import { dialogWords } from "./dialog-words";
 import { type FormEvent, type ReactNode, useCallback, useState } from "react";
 import type { ProjectRole } from "@starterkit/shared/aidlc/members";
+import { projectRoleKey, withProjectRole, type AidlcSpaceRole } from "@starterkit/shared/aidlc/space-roles";
 import type { Page } from "@starterkit/shared/contracts/common";
+import type { AidlcMemberPermissionsDto } from "@starterkit/shared/contracts/aidlc";
 import type { SpaceCandidateDto, SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
-import { type ComboOption, Combobox, ConfirmActionDialog, Field } from "@starterkit/ui/ds";
+import { type ComboOption, Combobox, ConfirmActionDialog, Field, RadioGroup } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@starterkit/ui/ui/dialog";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { SpinnerIcon } from "@starterkit/ui/ui/icons";
 import { Input } from "@starterkit/ui/ui/input";
+import { Switch } from "@starterkit/ui/ui/switch";
 import { toast } from "@starterkit/ui/ui/toast";
-import { SpaceRolePicker } from "@/components/space-role-picker";
 import { api, errorText } from "@/lib/client/api";
 import { useAfterMembershipChange } from "@/lib/client/use-after-membership-change";
 import { AIDLC_KEY, spaceCandidates, spaceMemberSearch } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
-import { awayBody } from "./project-page";
-import { useAidlcAwayActions } from "./use-aidlc";
+import { awayBody, permissionsBody } from "./project-page";
+import { useAidlcAwayActions, useSetMemberPermissions } from "./use-aidlc";
 
 /**
- * The Members tab's dialogs (PRD 4.3, 4.4), loaded on first use: add a member, change their roles, remove them, and mark
- * oneself away. Membership goes through the space's member API, so the space's delegation rules decide (an AI-DLC project
+ * The Members tab's dialogs (PRD 4.3, 4.4), loaded on first use: add a member, change their roles, remove them, change a
+ * Member's two permissions, and mark oneself away. Membership goes through the space's member API, so the space's delegation rules decide (an AI-DLC project
  * Admin grants and removes AI-DLC roles only); the API's refusal stays in the dialog.
  */
 type Project = { space: string; name: string };
 const ERROR = "text-body-sm text-down-ink";
 const memberUrl = (space: string, userId: string) => `/api/spaces/${encodeURIComponent(space)}/members/${encodeURIComponent(userId)}`;
-const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((k) => b.includes(k));
 
 function useAfterChange() {
   const qc = useQueryClient();
@@ -75,12 +76,24 @@ function FormDialog({ title, description, busy, error, submit, create = false, p
   );
 }
 
+/** A project has two roles (PRD 4.3): the space's other roles belong to other modules and are never offered here. */
+function RolePick({ project, value, onChange, error }: { project: Project; value: AidlcSpaceRole | null; onChange: (r: AidlcSpaceRole) => void; error?: string }) {
+  const t = useT();
+  return (
+    <RadioGroup<AidlcSpaceRole> name="aidlc-member-role" legend={t("members.rolesLegend", { project: project.name })} value={value ?? ""} onChange={onChange} error={error} required
+      options={[
+        { value: "aidlc_member", label: t("projectRole.Member"), description: t("members.roleMemberHelp") },
+        { value: "aidlc_owner", label: t("projectRole.Owner"), description: t("members.roleOwnerHelp") },
+      ]} />
+  );
+}
+
 export function AddMemberDialog({ project, onClose, returnFocus }: { project: Project; onClose: () => void; returnFocus: () => void }) {
   const t = useT();
   const qc = useQueryClient();
   const after = useAfterChange();
   const [person, setPerson] = useState<ComboOption | null>(null);
-  const [roles, setRoles] = useState<string[]>([]);
+  const [role, setRole] = useState<AidlcSpaceRole | null>(null);
   const [tried, setTried] = useState(false);
   const { busy, error, run } = useRun(onClose);
   const loadOptions = useCallback(async (q: string, signal: AbortSignal) => {
@@ -92,9 +105,9 @@ export function AddMemberDialog({ project, onClose, returnFocus }: { project: Pr
     <FormDialog title={t("members.addTitle", { project: project.name })} description={t("members.addText")} busy={busy} error={error}
       submit={t("members.add")} create phone="top" onClose={onClose} returnFocus={returnFocus}
       onSubmit={() => {
-        if (!person || !roles.length) { setTried(true); if (!person) document.getElementById("aidlc-add-person")?.focus(); return; }
+        if (!person || !role) { setTried(true); if (!person) document.getElementById("aidlc-add-person")?.focus(); return; }
         void run(async () => {
-          await api(memberUrl(project.space, person.value), { method: "PUT", body: JSON.stringify({ roles }) });
+          await api(memberUrl(project.space, person.value), { method: "PUT", body: JSON.stringify({ roles: [role] }) });
           toast(t("members.added", { name: person.label }));
           await after();
         });
@@ -103,8 +116,7 @@ export function AddMemberDialog({ project, onClose, returnFocus }: { project: Pr
         <Combobox id="aidlc-add-person" label={t("members.person")} placeholder={t("members.searchPlaceholder")} value={person} onChange={setPerson}
           loadOptions={loadOptions} emptyText={t("members.noPerson")} />
       </Field>
-      <SpaceRolePicker spaceId={project.space} legend={t("members.rolesLegend", { project: project.name })} value={roles} onChange={setRoles} />
-      {tried && !roles.length && <p role="alert" className={ERROR}>{t("members.pickRole")}</p>}
+      <RolePick project={project} value={role} onChange={setRole} error={tried && !role ? t("members.pickRole") : undefined} />
     </FormDialog>
   );
 }
@@ -112,23 +124,23 @@ export function AddMemberDialog({ project, onClose, returnFocus }: { project: Pr
 export function ChangeRolesDialog({ project, member, onClose, returnFocus }: { project: Project; member: SpaceMemberDto; onClose: () => void; returnFocus: () => void }) {
   const t = useT();
   const after = useAfterChange();
-  const [roles, setRoles] = useState(member.roles);
+  const held = projectRoleKey(member.roles);
+  const [role, setRole] = useState(held);
+  const [tried, setTried] = useState(false);
   const { busy, error, run } = useRun(onClose);
-  const none = roles.length === 0;
   return (
     <FormDialog title={t("members.rolesTitle", { name: member.name })} description={t("members.rolesText")} busy={busy} error={error}
       submit={t("members.saveRoles")} onClose={onClose} returnFocus={returnFocus}
       onSubmit={() => {
-        if (none) return;
-        if (same(roles, member.roles)) { onClose(); return; }
+        if (!role) { setTried(true); return; }
+        if (role === held) { onClose(); return; }
         void run(async () => {
-          await api(memberUrl(project.space, member.userId), { method: "PUT", body: JSON.stringify({ roles }) });
+          await api(memberUrl(project.space, member.userId), { method: "PUT", body: JSON.stringify({ roles: withProjectRole(member.roles, role) }) });
           toast(t("members.rolesSaved", { name: member.name }));
           await after();
         });
       }}>
-      <SpaceRolePicker spaceId={project.space} legend={t("members.rolesLegend", { project: project.name })} value={roles} onChange={setRoles} initialNames={member.roleNames} />
-      {none && <p role="alert" className={ERROR}>{t("members.noRolesLeft", { name: member.name })}</p>}
+      <RolePick project={project} value={role} onChange={setRole} error={tried && !role ? t("members.pickRole") : undefined} />
     </FormDialog>
   );
 }
@@ -147,6 +159,48 @@ export function RemoveMemberDialog({ project, member, onClose, returnFocus }: { 
     <ConfirmActionDialog {...dialogWords(t)} open onOpenChange={(o) => { if (!o) onClose(); }} auditFields={false} reasons={[]} destructive impact={[]}
       title={t("members.removeTitle", { name: member.name })} description={t("members.removeText", { name: member.name })}
       actionLabel={t("members.remove")} onConfirm={remove} onCloseAutoFocus={(e) => { e.preventDefault(); returnFocus(); }} />
+  );
+}
+
+/**
+ * A Member's two permissions (PRD 4.3, 1.18), changed by a Product Owner or the app Admin: each a switch with its one-line
+ * meaning. Saving sends only what changed (nothing changed closes); the API's refusal stays in the dialog.
+ */
+export function PermissionsDialog({ project, member, current, onClose, returnFocus }: {
+  project: Project; member: SpaceMemberDto; current: AidlcMemberPermissionsDto; onClose: () => void; returnFocus: () => void;
+}) {
+  const t = useT();
+  const save = useSetMemberPermissions(project.space);
+  const [canRequest, setCanRequest] = useState(current.canRequest);
+  const [canApproveOwn, setCanApproveOwn] = useState(current.canApproveOwn);
+  const { busy, error, run } = useRun(onClose);
+  const rows = [
+    { key: "canRequest", on: canRequest, set: setCanRequest },
+    { key: "canApproveOwn", on: canApproveOwn, set: setCanApproveOwn },
+  ] as const;
+  return (
+    <FormDialog title={t("members.permsTitle", { name: member.name })} description={t("members.permsText")} busy={busy} error={error}
+      submit={t("members.savePerms")} onClose={onClose} returnFocus={returnFocus}
+      onSubmit={() => {
+        const body = permissionsBody(current, { canRequest, canApproveOwn });
+        if (!body) { onClose(); return; }
+        void run(async () => {
+          await save(member.userId, body);
+          toast(t("members.permsSaved", { name: member.name }));
+        });
+      }}>
+      <ul className="m-0 grid list-none gap-3 p-0">
+        {rows.map((r) => (
+          <li key={r.key} className="flex items-start justify-between gap-4">
+            <span className="grid gap-0.5">
+              <span className="text-body-sm font-medium text-fg">{t(`members.col.${r.key}`)}</span>
+              <span id={`aidlc-perm-${r.key}`} className="text-body-sm text-fg-2">{t(`members.${r.key}Help`)}</span>
+            </span>
+            <Switch checked={r.on} onChange={r.set} label={t(`members.col.${r.key}`)} describedBy={`aidlc-perm-${r.key}`} />
+          </li>
+        ))}
+      </ul>
+    </FormDialog>
   );
 }
 

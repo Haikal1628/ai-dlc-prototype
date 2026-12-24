@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { STORY_STAGES, STORY_STATUS, SETTLED_MAX, SPOTLIGHT_RADIUS, glowable, tileGrid, settle, spotlight, storyBeats } from "./story-model";
+import { authWordsOf } from "./words";
 
 describe("sign-in story panel (PRD 12.4 Halaman masuk)", () => {
   it("the stages and the status lines of one sample run, in order", () => {
-    expect(STORY_STAGES).toEqual(["Plan", "Build", "Check", "You decide"]);
-    expect(STORY_STATUS).toEqual(["Planning the change", "Writing the code", "Running the checks", "Waiting for your decision", "Approved, added to the app"]);
+    const en = authWordsOf("en");
+    expect(STORY_STAGES.map((k) => en[k])).toEqual(["Plan", "Build", "Check", "You decide"]);
+    expect(STORY_STATUS.map((k) => en[k])).toEqual(["Planning the change", "Writing the code", "Running the checks", "Waiting for your decision", "Approved, added to the app"]);
   });
 
   it("one loop lights the stages in turn, asks, closes, rests: about 10 s", () => {

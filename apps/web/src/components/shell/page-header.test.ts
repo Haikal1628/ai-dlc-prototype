@@ -7,6 +7,7 @@ import { TooltipProvider } from "@starterkit/ui/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { PageHeader } from "./page-header";
 import { SpaceScopeProvider } from "@/lib/client/page-scope";
+import { NavWordsProvider } from "./nav-words";
 
 const route = vi.hoisted(() => ({ path: "/" }));
 vi.mock("next/navigation", () => ({ usePathname: () => route.path }));
@@ -33,6 +34,14 @@ describe("PageHeader more actions", () => {
 });
 
 describe("PageHeader destination scope", () => {
+  it("on a page in the product's language (/aidlc, and /users and /audit in the product) the scope reads in the viewer's AI-DLC language; the starter kit's stay English", () => {
+    const words = { "Organization-wide": "Seluruh organisasi" };
+    const at = (p: string, starter = false) => { route.path = p; return renderToStaticMarkup(h(NavWordsProvider, { words, starter, kit: null, children: h(PageHeader, { title: "Settings" }) })); };
+    expect(at("/aidlc/admin/policy")).toContain(">Seluruh organisasi</span>");
+    expect(at("/users")).toContain(">Seluruh organisasi</span>");
+    expect(at("/users/x")).toContain(">Seluruh organisasi</span>");
+    expect(at("/users/x", true)).toContain(">Organization-wide</span>");
+  });
   it("adds scope through the shared header, preserving the description and title's accessible text", () => {
     route.path = "/users/new";
     const out = renderToStaticMarkup(h(PageHeader, { title: "New user", description: "Create an account." }));
@@ -101,7 +110,7 @@ describe("PageHeader title aside (curated bar, PRD 0.55)", () => {
   it("shows the shell's aside beside the title when the page names no status; a page's own status wins", async () => {
     const { TitleAsideProvider } = await import("./title-aside");
     const render = (status?: string) => renderToStaticMarkup(h(TooltipProvider, null,
-      h(TitleAsideProvider, { value: h("span", { "data-slot": "mode" }, "Practice"), children: h(PageHeader, { title: "Home", status }) })));
+      h(TitleAsideProvider, { value: h("span", { "data-slot": "mode" }, "Recorded"), children: h(PageHeader, { title: "Home", status }) })));
     const row = (out: string) => out.match(/data-slot="page-title-row"[\s\S]*?<\/div>/)?.[0] ?? "";
     expect(row(render())).toContain('data-slot="mode"');
     expect(row(render("Live"))).toContain("Live");

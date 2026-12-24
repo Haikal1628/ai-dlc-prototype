@@ -11,6 +11,7 @@ import { FilterFocusId, FilterGroups, type FilterChecksProps } from "./filter-gr
 import { Checkbox } from "./checkbox";
 import { Input } from "../ui/input";
 import { CountBadge } from "./badges";
+import { useKitT } from "./kit-words";
 
 export function FilterGroupContent({ label, value, children, forceOpen = false, count = 0, total }: { label: string; value: string; children: ReactNode; forceOpen?: boolean; count?: number; total?: number }) {
   const groups = useContext(FilterGroups);
@@ -52,22 +53,25 @@ export function FilterChecksContent({ label, value, options, onChange, search }:
   const choices = [...missing, ...visible];
   const summary = selected.map(item => available.find(option => option.value === item)?.label ?? item).join(", ");
   const limit = selected.length >= FILTER_SELECTION_MAX;
+  const k = useKitT();
+  const searchLabel = k("kit.searchOptions", { label: label.toLowerCase() });
+  const maxText = k("kit.selectionMax", { n: FILTER_SELECTION_MAX });
   return <FilterGroupContent label={label} count={selected.length} total={available.length} value={summary} forceOpen={!!search?.error}>
     <div className="grid min-w-0 gap-1">
       {(search || available.length > 6) && <label className="grid gap-1.5 text-label text-fg-2">
-        <span className="sr-only">Search {label.toLowerCase()} options</span>
-        <Input id={`${prefix}-${label}-options-search`} aria-label={`Search ${label.toLowerCase()} options`} value={query} placeholder={`Search ${label.toLowerCase()} options`}
+        <span className="sr-only">{searchLabel}</span>
+        <Input id={`${prefix}-${label}-options-search`} aria-label={searchLabel} value={query} placeholder={searchLabel}
           onChange={e => { if (search) search.onChange(e.target.value); else setTerm(e.target.value); }} />
       </label>}
-      {search?.loading && <p role="status" className="text-body-sm text-fg-2">Loading options…</p>}
-      {search?.error && <div className="grid gap-2"><p role="alert" className="text-body-sm text-down-ink">Couldn&apos;t load options. Your selections are kept.</p><Button type="button" variant="secondary" onClick={search.onRetry}><Icon icon={RefreshIcon} />Retry options</Button></div>}
+      {search?.loading && <p role="status" className="text-body-sm text-fg-2">{k("kit.loadingOptions")}</p>}
+      {search?.error && <div className="grid gap-2"><p role="alert" className="text-body-sm text-down-ink">{k("kit.optionsFailed")}</p><Button type="button" variant="secondary" onClick={search.onRetry}><Icon icon={RefreshIcon} />{k("kit.retryOptions")}</Button></div>}
       {choices.map(option => {
         const checked = selected.includes(option.value);
         // the list's rows with this value (its facet), when the screen passes them
         const count = (option as { count?: number }).count;
         const id = `${prefix}-${encodeURIComponent(label)}-${encodeURIComponent(option.value)}`;
         return <label key={option.value} htmlFor={id} data-filter-commit className="flex min-h-9 cursor-pointer items-center gap-3 rounded-md px-2 text-body-sm transition-colors duration-(--dur-fast) hover:bg-tray focus-within:bg-tray pointer-coarse:min-h-11">
-          <Checkbox id={id} label={option.label} checked={checked} reason={!checked && limit ? `Choose up to ${FILTER_SELECTION_MAX} selections. Remove one to add another.` : undefined}
+          <Checkbox id={id} label={option.label} checked={checked} reason={!checked && limit ? maxText : undefined}
             onToggle={() => {
               const before = selectedRef.current;
               const wasChecked = before.includes(option.value);
@@ -80,10 +84,10 @@ export function FilterChecksContent({ label, value, options, onChange, search }:
           {count !== undefined && <span className="shrink-0 text-caption text-fg-3 tabular">{formatNumber(count)}</span>}
         </label>;
       })}
-      {!search?.loading && !search?.error && !choices.length && <p className="text-body-sm text-fg-2">No options match. Change the search.</p>}
-      {limit && <p className="text-caption text-fg-2">Choose up to {FILTER_SELECTION_MAX} selections. Remove one to add another.</p>}
-      {!search && !query && shown.length > 6 && <Button type="button" variant="link" size="sm" onClick={() => setAll(v => !v)}>{all ? "Show less" : "Show more"}</Button>}
-      {search?.more && <Button type="button" variant="secondary" disabled={search.loading} onClick={search.onMore}>Load more options</Button>}
+      {!search?.loading && !search?.error && !choices.length && <p className="text-body-sm text-fg-2">{k("kit.noOptions")}</p>}
+      {limit && <p className="text-caption text-fg-2">{maxText}</p>}
+      {!search && !query && shown.length > 6 && <Button type="button" variant="link" size="sm" onClick={() => setAll(v => !v)}>{all ? k("kit.showLess") : k("kit.showMore")}</Button>}
+      {search?.more && <Button type="button" variant="secondary" disabled={search.loading} onClick={search.onMore}>{k("kit.loadMoreOptions")}</Button>}
     </div>
   </FilterGroupContent>;
 }

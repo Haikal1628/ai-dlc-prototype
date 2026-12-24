@@ -6,10 +6,12 @@
 import { appDate } from "@starterkit/ui/lib/format";
 import { isTimeExpression, resolveTimeRange } from "@starterkit/ui/lib/time-range";
 import { ACTIVITY_ID_PATTERN } from "@starterkit/shared/audit-investigation";
-import { ACTION_OPTIONS, ACTIVITY_SORTS, AUDIT_RANGES, AUTH_LOG_SORTS, presetRange, rangeProblem } from "@starterkit/shared/audit";
+import { ACTIVITY_SORTS, AUDIT_RANGES, AUTH_LOG_SORTS, presetRange, rangeProblem } from "@starterkit/shared/audit";
 import { APPROVAL_SORTS, CALL_SORTS, CONNECTOR_SORTS, PERMISSION_SORTS, WORKFLOW_SORTS, PROJECT_SORTS, ROLE_SORTS, SESSION_SORTS, SPACE_MEMBER_SORTS, USER_SORTS } from "@starterkit/shared/paging";
 import { MODULES } from "@starterkit/shared/permissions";
 import { STAGES } from "@starterkit/shared/aidlc/stages";
+import { DECISION_WEEKS, type DecisionWeeks } from "@starterkit/shared/aidlc/admin-decisions";
+import type { InsightsState } from "./admin-insights-state";
 import { timeRange } from "./time-controls";
 import { type FilterParser, isoDate, multiChoice, oneOf, type TableSpec, type TableState, text } from "./table-state";
 
@@ -159,7 +161,6 @@ const auditParams = ({ range, from, to, start, end, ...rest }: AuditFilters & Re
 
 export type ActivityFilters = AuditFilters & { action: string; actorId: string; targetType: string; targetId: string };
 const exact: FilterParser<string> = raw => raw ?? "";
-export const ACTIONS = [{ value: "", label: "Any" }, ...ACTION_OPTIONS];
 export const ACTIVITY: TableDef<ActivityFilters> = {
   facets: true,
   key: AUDIT_KEY[0], path: "/api/audit/activity", params: auditParams, transient: ["entry"], rawFilters: ["actorId", "targetType", "targetId"],
@@ -299,6 +300,14 @@ export const AIDLC_DECISIONS = (projectId: string | null): TableDef<AidlcDecisio
 export const aidlcProjectPlace = (id: string) => ({ key: [...AIDLC_KEY, "projectPlace", id] as const, url: `/api/aidlc/projects/${encodeURIComponent(id)}` });
 /** The AI-DLC project's Members tab: the space's members table, keeping the page's tab in the URL. */
 export const AIDLC_MEMBERS = (space: string): TableDef<{ q: string }> => ({ ...SPACE_MEMBERS(space), transient: ["tab"] });
+/**
+ * A project's Members with their two permissions (PRD 1.18), one page of 100 by name, `q` as the Members tab's search.
+ * Honest limit: a project with more than 100 Members shows the permissions of the first 100 found.
+ */
+export const aidlcMemberPermissions = (space: string, q = "") => ({
+  key: [...AIDLC_KEY, "memberPermissions", space, q] as const,
+  url: `${aidlcRoot(space)}/member-permissions?${new URLSearchParams({ pageSize: "100", sort: "name", ...(q ? { q } : {}) })}`,
+});
 /** The project's away periods not over yet (PRD 4.4), soonest first, 15 a page. */
 export const aidlcAway = (space: string, page = 1) => ({
   key: [...AIDLC_KEY, "away", space, page] as const,
@@ -315,8 +324,73 @@ export const aidlcWorkingNow = () => ({
   url: `/api/aidlc/requests?${new URLSearchParams([["page", "1"], ["pageSize", "25"], ["sort", "-updatedAt"], ["tab", "all"], ["status", "running"]])}`,
 });
 /** Where a run lives (its space), for the run page whose address carries only the run's id (PRD 12.4). */
+/** Q21: the decisions waiting for the viewer, soonest due first (the first page), for the run page's "Next decision". */
+export const aidlcWaitingForMe = () => ({
+  key: [...AIDLC_KEY, "waitingForMe"] as const,
+  url: `/api/aidlc/decisions?${new URLSearchParams({ tab: "waitingForMe", sort: "due", page: "1", pageSize: "15" })}`,
+});
+/** The Insights tabs' API parameters from their URL state. */
+const insightsParams = (st: InsightsState): Record<string, string> =>
+  ({ ...(st.projectId ? { projectId: st.projectId } : {}), range: st.range });
+/** Insights / Results (Q9): the API read for one page state (`insightsState`). */
+export const aidlcAdminResults = (st: InsightsState) => ({
+  key: [...AIDLC_KEY, "admin", "results", st.projectId ?? "", st.range] as const, url: `/api/aidlc/admin/results?${new URLSearchParams(insightsParams(st))}`,
+});
+/** Results' combined network (F-B5, FR-UI-25): the same runs as Results, read once the card comes into view. */
+export const aidlcAdminNetwork = (st: InsightsState) => ({
+  key: [...AIDLC_KEY, "admin", "network", st.projectId ?? "", st.range] as const, url: `/api/aidlc/admin/results/network?${new URLSearchParams(insightsParams(st))}`,
+});
+/** The runs one line of the combined network counts (`line` in the URL), newest first. */
+export const ADMIN_NETWORK_RUNS = (st: InsightsState, line: string): TableDef<NoFilters> => ({
+  key: AIDLC_KEY[0], path: "/api/aidlc/admin/results/network/runs", transient: ["project", "range", "line"],
+  spec: { sorts: ["createdAt"], defaultSort: "-createdAt", filters: {} }, params: () => ({ ...insightsParams(st), line }),
+});
+export const aidlcAdminSpending = (st: InsightsState) => ({
+  key: [...AIDLC_KEY, "admin", "spending", st.projectId ?? "", st.range] as const, url: `/api/aidlc/admin/spending?${new URLSearchParams(insightsParams(st))}`,
+});
+/** Insights / Spending's "Cost per request" (Q10): search and what happened in the table's URL state, the tab's choices around it. */
+export type AdminSpendFilters = { q: string; outcome: string };
+export const ADMIN_SPEND_SPEC = { sorts: ["number", "updatedAt"], defaultSort: "-updatedAt", search: ["q"], filters: { q: text(200), outcome: multiChoice() } } as const;
+export const ADMIN_SPEND_REQUESTS = (st: InsightsState): TableDef<AdminSpendFilters> => ({
+  key: AIDLC_KEY[0], path: "/api/aidlc/admin/spending/requests", spec: ADMIN_SPEND_SPEC, params: (f) => ({ ...f, ...insightsParams(st) }),
+});
+/** Audit / Run decisions (Q11): the cards, the weeks of the chart (`weeks` in the URL) and who decided most. */
+export const aidlcAdminDecisions = (weeks: DecisionWeeks) => ({
+  key: [...AIDLC_KEY, "admin", "decisions", weeks] as const, url: `/api/aidlc/admin/decisions/summary?${new URLSearchParams({ weeks })}`,
+});
+/** The page's weeks from the URL's `weeks`: "5w" unless it names another. */
+export const decisionWeeks = (w: string | null): DecisionWeeks => ((DECISION_WEEKS as readonly string[]).includes(w ?? "") ? (w as DecisionWeeks) : "5w");
+/** "All decisions" (Q11): search and the filters in the table's URL state; the API names them the same. */
+export type AdminDecisionFilters = { q: string; kind: string; outcome: string; personId: string };
+export const ADMIN_DECISIONS: TableDef<AdminDecisionFilters> = {
+  key: AIDLC_KEY[0], path: "/api/aidlc/admin/decisions", transient: ["decision", "weeks"],
+  spec: { sorts: ["decidedAt"], defaultSort: "-decidedAt", search: ["q"], filters: { q: text(200), kind: multiChoice(), outcome: multiChoice(), personId: multiChoice() } },
+};
+/** People and access / Users (F-B3): search, Admin or not, status and project in the table's URL state; the API names them the same. */
+export type AdminPeopleFilters = { q: string; admin: string; status: string; projectId: string };
+export const ADMIN_PEOPLE: TableDef<AdminPeopleFilters> = {
+  key: AIDLC_KEY[0], path: "/api/aidlc/admin/people",
+  spec: { sorts: ["name", "email", "lastLoginAt"], defaultSort: "name", search: ["q"], filters: { q: text(200), admin: multiChoice(), status: multiChoice(), projectId: multiChoice() } },
+};
+/** Settings (Q12): the organisation's ground rules and its AI helpers. */
+export const aidlcAdminPolicy = () => ({ key: [...AIDLC_KEY, "admin", "policy"] as const, url: "/api/aidlc/admin/policy" });
+export const aidlcAdminAgents = () => ({ key: [...AIDLC_KEY, "admin", "agents"] as const, url: "/api/aidlc/admin/agents" });
+/** One person as the People list shows them: Edit user and the user's page in the product. */
+export const aidlcAdminPerson = (userId: string) => ({ key: [...AIDLC_KEY, "admin", "person", userId] as const, url: `/api/aidlc/admin/people/${encodeURIComponent(userId)}` });
+/** Settings / Kill switch history (Q12): every turn of the organisation's switch, newest first, searched in `q`. */
+export const ADMIN_KILL_HISTORY: TableDef<{ q: string }> = {
+  key: AIDLC_KEY[0], path: "/api/aidlc/admin/kill-history", spec: { sorts: ["at"], defaultSort: "-at", search: ["q"], filters: { q: text(200) } },
+};
+/** One decision, for the side panel. */
+export const aidlcAdminDecision = (id: string) => ({ key: [...AIDLC_KEY, "admin", "decision", id] as const, url: `/api/aidlc/admin/decisions/${encodeURIComponent(id)}` });
 export const aidlcRunPlace = (id: string) => ({ key: [...AIDLC_KEY, "place", id] as const, url: `/api/aidlc/runs/${encodeURIComponent(id)}` });
 export const aidlcRun = (space: string, id: string) => ({ key: [...AIDLC_KEY, "run", space, id] as const, url: `${aidlcRoot(space)}/runs/${encodeURIComponent(id)}` });
+/** A run's live activity (the Terminal): the run's key, the prefix of one key per watched agent (`aidlcActivityOf`). */
+export const aidlcActivityKey = (space: string, id: string) => [...AIDLC_KEY, "activity", space, id] as const;
+export const aidlcActivityOf = (space: string, id: string, actor: string) => [...aidlcActivityKey(space, id), actor] as const;
+/** One agent's blocks: past `after` in seq order, or the newest first (`newest`). */
+export const aidlcActivityUrl = (space: string, id: string, actor: string, ask: { after?: number; page: number; newest: boolean }) =>
+  `${aidlcRoot(space)}/runs/${encodeURIComponent(id)}/activity?${new URLSearchParams({ actor, page: String(ask.page), pageSize: "100", sort: ask.newest ? "-seq" : "seq", ...(ask.after === undefined ? {} : { after: String(ask.after) }) })}`;
 /** A run's events in log order, 100 a page (the API's largest page). */
 export const aidlcEvents = (space: string, id: string, page = 1) => ({
   key: [...AIDLC_KEY, "events", space, id, page] as const,

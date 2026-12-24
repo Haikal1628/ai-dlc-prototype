@@ -3,6 +3,18 @@
   "title": "AidlcHomeDto",
   "type": "object",
   "properties": {
+    "canCreateProject": {
+      "type": "boolean"
+    },
+    "projectsRoot": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "githubPush": {
+      "type": "boolean"
+    },
     "orgKill": {
       "type": "object",
       "properties": {
@@ -192,12 +204,6 @@
             "null"
           ]
         },
-        "capUsd": {
-          "type": [
-            "number",
-            "null"
-          ]
-        },
         "queued": {
           "type": "integer",
           "minimum": -9007199254740991,
@@ -310,7 +316,6 @@
         "merged",
         "typicalMs",
         "spentUsd",
-        "capUsd",
         "queued",
         "dots",
         "attention"
@@ -386,56 +391,6 @@
             "lowerBound"
           ],
           "additionalProperties": false
-        },
-        "budget": {
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {
-                "shown": {
-                  "type": "boolean",
-                  "const": true
-                },
-                "limitUsd": {
-                  "type": "number"
-                },
-                "spentTodayUsd": {
-                  "type": "number"
-                },
-                "over": {
-                  "type": "boolean"
-                },
-                "note": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "shown",
-                "limitUsd",
-                "spentTodayUsd",
-                "over",
-                "note"
-              ],
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "properties": {
-                "shown": {
-                  "type": "boolean",
-                  "const": false
-                },
-                "reason": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "shown",
-                "reason"
-              ],
-              "additionalProperties": false
-            }
-          ]
         }
       },
       "required": [
@@ -445,8 +400,7 @@
         "parked",
         "mergedThisWeek",
         "openRequests",
-        "cost",
-        "budget"
+        "cost"
       ],
       "additionalProperties": false
     },
@@ -474,6 +428,12 @@
               "type": "string"
             }
           },
+          "canRequest": {
+            "type": "boolean"
+          },
+          "decidesOwn": {
+            "type": "boolean"
+          },
           "running": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -486,6 +446,14 @@
           },
           "killed": {
             "type": "boolean"
+          },
+          "setup": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "pending",
+              "failed"
+            ]
           },
           "live": {
             "type": "boolean"
@@ -523,7 +491,7 @@
           "idle": {
             "type": "boolean"
           },
-          "overDayCap": {
+          "archived": {
             "type": "boolean"
           },
           "lastFinished": {
@@ -693,13 +661,16 @@
           "spaceId",
           "name",
           "roles",
+          "canRequest",
+          "decidesOwn",
           "running",
           "waiting",
           "killed",
+          "setup",
           "live",
           "kill",
           "idle",
-          "overDayCap",
+          "archived",
           "lastFinished",
           "members",
           "notLive",
@@ -712,6 +683,9 @@
     }
   },
   "required": [
+    "canCreateProject",
+    "projectsRoot",
+    "githubPush",
     "orgKill",
     "needsAction",
     "runs",

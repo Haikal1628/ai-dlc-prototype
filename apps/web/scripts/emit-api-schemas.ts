@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { ACTION_LABEL } from "@starterkit/shared/audit";
 import * as aidlc from "@starterkit/shared/contracts/aidlc";
+import * as aidlcAdmin from "@starterkit/shared/contracts/aidlc-admin";
 import * as approvals from "@starterkit/shared/contracts/approvals";
 import * as audit from "@starterkit/shared/contracts/audit";
 import * as auth from "@starterkit/shared/contracts/auth";
@@ -75,14 +76,16 @@ const COMPOSED = {
   ConnectorCallPage: pageOf(integrations.ConnectorCallRowDto),
   AidlcRunPage: pageOf(aidlc.AidlcRunRowDto),
   AidlcEventPage: pageOf(aidlc.AidlcEventDto),
+  AidlcActivityPage: pageOf(aidlc.AidlcActivityDto),
   AidlcAwayPage: pageOf(aidlc.AidlcAwayDto),
+  AidlcMemberPermissionsPage: pageOf(aidlc.AidlcMemberPermissionsDto),
   OkDto: z.object({ ok: z.literal(true) }),
   TemporaryPasswordDto: z.object({ temporaryPassword: z.string() }),
 };
 
 /** File name → file text, for every zod schema the contract modules export plus the composed ones. */
 export function apiSchemas(): Record<string, string> {
-  const named = [aidlc, approvals, audit, auth, common, dashboard, integrations, mappings, notifications, me, projects, rbac, reports, spaces, users, workflows, COMPOSED].flatMap((m) => Object.entries(m));
+  const named = [aidlc, aidlcAdmin, approvals, audit, auth, common, dashboard, integrations, mappings, notifications, me, projects, rbac, reports, spaces, users, workflows, COMPOSED].flatMap((m) => Object.entries(m));
   const out: Record<string, string> = {};
   for (const [name, schema] of named) {
     if (!(schema instanceof z.ZodType)) continue;
@@ -136,17 +139,27 @@ export const ACTION_SHAPES: Record<string, [target: string, before: string, afte
   "report.generate": ["report_file", "–", "version ID, sample and masking mode"],
   "report.download": ["report_file", "–", "size and checksum"],
   "aidlc.project_create": ["aidlc_project", "–", "name, repository path and SLA"],
+  "aidlc.setup_retry": ["aidlc_project", "–", "retry"],
+  "aidlc.run_push": ["aidlc_run", "–", "again"],
+  "aidlc.setup_push": ["aidlc_project", "–", "source folder"],
+  "aidlc.project_remove": ["aidlc_project", "name and where the code came from", "–"],
   "aidlc.project_update": ["aidlc_project", "changed settings", "changed settings"],
   "aidlc.kill": ["aidlc_project", "–", "reason"],
   "aidlc.kill_lift": ["aidlc_project", "–", "reason"],
   "aidlc.kill_org": ["aidlc_org", "–", "reason"],
   "aidlc.kill_org_lift": ["aidlc_org", "–", "reason"],
+  "aidlc.policy_save": ["aidlc_policy", "the rules and extra areas", "the rules and extra areas"],
+  "aidlc.agent_switch": ["aidlc_policy", "–", "agent, on"],
+  "aidlc.creator_grant": ["user", "on", "on"],
+  "aidlc.creator_revoke": ["user", "on", "on"],
   "aidlc.parts_save": ["aidlc_project", "parts", "parts"],
   "aidlc.parts_write": ["aidlc_project", "–", "retry"],
   "aidlc.request": ["aidlc_run", "–", "number, title"],
   "aidlc.decide": ["aidlc_run", "–", "gate, choice, role, version or commit, reason"],
+  "aidlc.path_full": ["aidlc_run", "–", "to, role, reason"],
   "aidlc.away_set": ["aidlc_away", "–", "period and lent roles"],
   "aidlc.away_end": ["aidlc_away", "period", "period ended now"],
+  "aidlc.member_permissions": ["aidlc_member", "canRequest, canApproveOwn", "canRequest, canApproveOwn"],
   "aidlc.import": ["aidlc_run", "–", "number, title, original run, stage and log sha256"],
   "mapping.create": ["mapping", "–", "initial version metadata"],
   "mapping.archive": ["mapping", "archive flag", "archive flag"],

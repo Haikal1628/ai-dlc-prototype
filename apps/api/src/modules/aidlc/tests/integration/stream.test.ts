@@ -10,6 +10,7 @@ import { db } from "../../../../kernel/db";
 import { spaceMembers } from "../../../spaces";
 import { aidlcProjects, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
+import { activitySink } from "../../activity";
 import { closeAidlcStreams, runChanged } from "../../stream";
 import { aidlcFixture } from "./fixture";
 
@@ -113,6 +114,20 @@ describe("GET /v1/spaces/:spaceId/aidlc/stream", () => {
     await reader.cancel();
     const page = await (await call("GET", `${f.base}/runs/${id}/events?sort=-seq`, { token: f.token.obi })).json() as { items: { event: { tasks?: unknown } }[] };
     expect(page.items[0]!.event.tasks).toEqual(tasks);
+  });
+
+  it("live activity: an `activity` frame with only the run's id and seq, never the block; the block is read through its page", async () => {
+    const id = await place(f.spaceId, a, 1, atG1);
+    const reader = await open(f.token.obi);
+    const sink = activitySink({ spaceId: f.spaceId, runId: id });
+    sink.push("Builder", "Writing src/BLOCK-MARKER.ts");
+    await sink.close();
+    const frame = await next(reader);
+    expect(frame).not.toContain("BLOCK-MARKER");
+    expect(JSON.parse(/^event: activity\ndata: (.*)\n\n$/.exec(frame)![1]!)).toEqual({ id, seq: 1 });
+    await reader.cancel();
+    const page = await (await call("GET", `${f.base}/runs/${id}/activity`, { token: f.token.obi })).json() as { items: { block: string }[] };
+    expect(page.items.map((x) => x.block)).toEqual(["Writing src/BLOCK-MARKER.ts"]);
   });
 
   it("a rolled-back change sends nothing", async () => {

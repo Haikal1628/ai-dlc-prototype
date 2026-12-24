@@ -247,7 +247,8 @@ function definerGaps(names: string[], allow: Record<string, string> = SECURITY_D
 }
 
 const scan = (dir: string): File[] =>
-  [...new Bun.Glob("**/*.ts").scanSync(path.join(ROOT, dir))].map((f) => `${dir}/${f}`).map((file) => ({ file, src: readFileSync(path.join(ROOT, file), "utf8") }));
+  // Bun.Glob answers with backslashes on Windows; the checks read "/" paths.
+  [...new Bun.Glob("**/*.ts").scanSync(path.join(ROOT, dir))].map((f) => `${dir}/${f.replace(/\\/g, "/")}`).map((file) => ({ file, src: readFileSync(path.join(ROOT, file), "utf8") }));
 const real = [...scan("src"), ...scan("test")];
 const f = (file: string, src: string): File => ({ file, src });
 
