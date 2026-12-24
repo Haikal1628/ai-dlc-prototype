@@ -20,7 +20,7 @@ import { AIDLC_KEY, aidlcAdminPolicy } from "@/lib/shared/queries";
 import { StaleNotice } from "../components/stale-notice";
 import { dialogWords } from "../dialog-words";
 import { useT } from "../i18n/lang";
-import { listError } from "../lists-model";
+import { listError } from "../list-error";
 import { changeCount, newArea, newerThan, policyBody, type RuleValues, rulesOf, rulesSchema } from "./ground-rules-model";
 import { SettingsFrame } from "./settings-frame";
 import { useAdminPolicy } from "./use-admin-insights";

@@ -9,7 +9,7 @@ import { useTableQuery } from "@/lib/client/use-table-query";
 import { ADMIN_KILL_HISTORY } from "@/lib/shared/queries";
 import { ClearFilters } from "../components/clear-filters";
 import { panelCount } from "../components/count";
-import { listError } from "../lists-model";
+import { listError } from "../list-error";
 import { StaleNotice } from "../components/stale-notice";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";

@@ -37,3 +37,14 @@ describe("Cost per request: fixed columns (U5)", () => {
     expect(cols.filter((c) => ["number", "cost", "tries"].includes(c.key)).map((c) => c.align)).toEqual(["right", "right", "right"]);
   });
 });
+
+// Design's check at 1440: Spending per day's Chart / Table sits in the card head on the right, not under it.
+describe("Spending per day (card head)", () => {
+  it("the Chart / Table choice is in the card head", async () => {
+    const { createElement: h } = await import("react");
+    const { SpendPerDay } = await import("./spending-screen");
+    const out = html(h(SpendPerDay, { categories: ["1 Dec"], series: [{ label: "Spent", values: [1] }], spent: true }));
+    expect(out).toMatch(/<header[^>]*>(?:(?!<\/header>).)*role="radiogroup"/s);
+    expect(out.match(/role="radiogroup"/g)).toHaveLength(1);
+  });
+});

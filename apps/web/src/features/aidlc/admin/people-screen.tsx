@@ -20,7 +20,7 @@ import { useTableQuery } from "@/lib/client/use-table-query";
 import type { AdminPeopleFilters, UserFilters } from "@/lib/shared/queries";
 import { ClearFilters } from "../components/clear-filters";
 import { panelCount } from "../components/count";
-import { listError } from "../lists-model";
+import { listError } from "../list-error";
 import { StaleNotice } from "../components/stale-notice";
 import { dialogWords } from "../dialog-words";
 import type { T } from "../i18n";

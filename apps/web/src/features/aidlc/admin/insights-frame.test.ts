@@ -17,6 +17,10 @@ describe("Insights' frame (U5, U8, U14)", () => {
     expect(out).toMatch(/<header[^>]*>(?:(?!<\/header>).)*Is the AI helping\?/s);
     expect(out).toMatch(/<nav data-slot="route-tabs"[^>]*>(?:(?!<\/nav>).)*aria-current="page"[^>]*>Results</s);
   });
+  it("the tabs on the left and the range on the right share one row (design's check at 1440)", () => {
+    const out = html(h(Frame));
+    expect(out).toMatch(/<div data-slot="insights-bar" class="flex [^"]*"><nav data-slot="route-tabs"(?:(?!<\/nav>).)*<\/nav><span class="ml-auto">(?:(?!<\/span><\/div>).)*30 days/s);
+  });
   it("couldn't reach the server: the centred error, nothing is lost, Try again", () => {
     const out = html(h(InsightsFailed, { error: new TypeError("Failed to fetch"), onRetry: () => {} }));
     expect(out).toContain("Your work is safe. Nothing you did was lost.");

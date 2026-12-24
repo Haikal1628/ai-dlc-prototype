@@ -51,7 +51,7 @@ function BreakdownSkeleton({ rows }: { rows: number }) {
  *   once (no width animation, §8). Reduced motion: no sweep, no count, no glide, no wash.
  * Needs a `TooltipProvider` above it (the app shell has one).
  */
-export function BreakdownCard({ title, parts, otherLabel, empty, state = "data", format = formatNumber, max = 5, unit, description, icon, actions, footnote, error, onRetry, className }: {
+export function BreakdownCard({ title, parts, otherLabel, empty, state = "data", format = formatNumber, max = 5, unit, description, icon, actions, footnote, error, onRetry, className, size }: {
   title: string; parts: readonly BreakdownPart[];
   /** Label of the row that sums the parts past `max`. */
   otherLabel: string;
@@ -66,6 +66,8 @@ export function BreakdownCard({ title, parts, otherLabel, empty, state = "data",
   description?: ReactNode; icon?: IconData; actions?: ReactNode; footnote?: ReactNode;
   /** The cause under the error state, or the text of the stale notice. */
   error?: string; onRetry?: () => void; className?: string;
+  /** Panel's `size`: "roomy" beside a roomy card, so the two heads line up. */
+  size?: "roomy";
 }) {
   const { total, ids, rows } = breakdown(parts, otherLabel, max);
   // Every counted part, not the rows: a part that leaves the fold was there all along, and the folded row is no part.
@@ -74,7 +76,7 @@ export function BreakdownCard({ title, parts, otherLabel, empty, state = "data",
   // While loading, Reveal renders the skeleton instead of this region.
   const view = state === "loading" ? "data" : state !== "error" && rows.length === 0 ? "empty" : state;
   return (
-    <Panel title={title} description={description} icon={icon} actions={actions} footnote={footnote} className={className}>
+    <Panel title={title} description={description} icon={icon} actions={actions} footnote={footnote} className={className} size={size}>
       <div data-slot="breakdown-card">
         <Reveal loading={state === "loading"} skeleton={<BreakdownSkeleton rows={rowLimit(max)} />}>
           <DataRegion state={view} empty={{ icon: PieChartIcon, ...empty }} error={error} onRetry={onRetry}>
