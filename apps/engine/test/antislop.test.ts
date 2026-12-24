@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import path from "node:path";
 import { newRun } from "@starterkit/shared/aidlc/run";
 import type { AgentInput } from "../src/agents";
-import { SLOP_FILES, slopRules } from "../src/antislop";
+import { MODERN, SLOP_FILES, slopRules } from "../src/antislop";
 import { claudeAgents, type Runner } from "../src/claude";
 import { SYSTEM, type PromptRole } from "../src/prompts";
 import { SCRATCH, track } from "./helpers";
@@ -81,7 +81,7 @@ describe("antislop: each agent's rules (fake runner, no CLI call)", () => {
     let during: string[] = [];
     const runner: Runner = async () => { during = readdirSync(path.join(dir, RULES)); throw new Error("spawn failed"); };
     await expect(claudeAgents({ runner, model: "sonnet", version: "x" }).qa(input(dir))).rejects.toThrow(/spawn failed/);
-    expect(during.sort()).toEqual(["core.md", "ui.md"]);
+    expect(during.sort()).toEqual(["core.md", "modern.md", "ui.md"]);
     expect(existsSync(path.join(dir, RULES))).toBe(false);
   });
 });
@@ -89,7 +89,7 @@ describe("antislop: each agent's rules (fake runner, no CLI call)", () => {
 describe("antislop: what the prompts ask", () => {
   test("a role's prompt names only files the role gets; what a person asked for ranks above the rules", () => {
     for (const role of ROLES) {
-      const named = [...SYSTEM[role].matchAll(/\b(core|ui|layoutmobile|human|copywriting|code)\.md\b/g)].map((m) => m[0]);
+      const named = [...SYSTEM[role].matchAll(/\b(core|ui|layoutmobile|human|copywriting|code|modern)\.md\b/g)].map((m) => m[0]);
       for (const f of named) expect(SLOP_FILES[role], `${role}: ${f}`).toContain(f);
       if (SLOP_FILES[role].length) expect(SYSTEM[role], role).toMatch(/rank below the request, the project's DESIGN\.md, the plan approved at G1/);
       else expect(SYSTEM[role], role).not.toMatch(/generic design/);
@@ -105,8 +105,19 @@ describe("antislop: what the prompts ask", () => {
     expect(SYSTEM.qa).toMatch(/"Design check" that is not met means\s+FAIL, never PASS/);
   });
 
+  test("the owner's standard: who plans, designs, builds or judges a screen reads it, and QA fails on its numbered list", () => {
+    const text = slopRules(MODERN);
+    for (let n = 1; n <= 9; n++) expect(text).toContain(`**M-0${n}**`);
+    for (const role of ["planner", "designer", "builder", "qa"] as const) {
+      expect(SLOP_FILES[role], role).toContain(MODERN);
+      expect(SYSTEM[role], role).toContain(MODERN);
+    }
+    expect(SYSTEM.qa).toMatch(/M-01 to M-09 one by one on the screenshots/);
+    expect(SYSTEM.planner).toMatch(/locked tests never fix a look/);
+  });
+
   test("QA fails the Software Engineer only on rules it was told to read, and a finding settles a clash with design.md", () => {
-    expect(SYSTEM.builder).toMatch(/For a screen, always core\.md: QA checks its Hard Gate rules/);
+    expect(SYSTEM.builder).toMatch(/For a screen, always core\.md and modern\.md: QA checks the Hard Gate rules/);
     expect(SYSTEM.builder).toMatch(/goes against design\.md, follow the finding/);
     expect(SYSTEM.qa).toMatch(/never R-23, R-33, R-35 or R-37/);
     for (const role of ROLES.filter((x) => SLOP_FILES[x].length)) expect(SYSTEM[role], role).toMatch(/say to ask the user or the owner, decide yourself/);

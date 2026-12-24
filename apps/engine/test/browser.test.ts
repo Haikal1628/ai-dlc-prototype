@@ -42,7 +42,7 @@ describe("browser check settings", () => {
 });
 
 describe("browser check in the engine (fake check, stub agents)", () => {
-  test("a red browser check is a red CI round with its report; the Software Engineer retries; QA gets the screenshots", async () => {
+  test("a red browser check is a red CI round with its report; the Software Engineer retries with the screenshots; QA gets them too", async () => {
     const dir = await freshProject("browser-engine");
     await withBrowser(dir);
     const results = [false, true];
@@ -57,9 +57,10 @@ describe("browser check in the engine (fake check, stub agents)", () => {
     const stub = stubAgents();
     let seenByBuilder: string[] = [];
     let seenByQa: string[] | undefined;
+    const builderShots: (string[] | undefined)[] = [];
     const agents = {
       ...stub,
-      builder: (i: AgentInput) => { if (i.ci && !i.ci.pass) seenByBuilder = i.ci.commands.map((c) => c.tail); return stub.builder(i); },
+      builder: (i: AgentInput) => { builderShots.push(i.screens); if (i.ci && !i.ci.pass) seenByBuilder = i.ci.commands.map((c) => c.tail); return stub.builder(i); },
       qa: (i: AgentInput) => { seenByQa = i.screens; return stub.qa(i); },
     };
     const home = `${dir}-home`;
@@ -75,6 +76,7 @@ describe("browser check in the engine (fake check, stub agents)", () => {
     expect(calls.length).toBe(2);
     expect(calls[0]).toContain(`true index.html ${path.join(home, "runs", "1", "screens")}`);
     expect(seenByBuilder.join("\n")).toContain('The word "null" shows on screen');
+    expect(builderShots).toEqual([undefined, [path.join(home, "runs", "1", "screens", "home-desktop-light.png")]]);
     expect(seenByQa).toEqual([path.join(home, "runs", "1", "screens", "home-desktop-light.png")]);
     const events = readFileSync(path.join(home, "runs", "1", "events.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { actor: string; title: string });
     expect(events.filter((e) => e.actor === "CI" && e.title === "Ran browser check (index.html)").length).toBe(2);

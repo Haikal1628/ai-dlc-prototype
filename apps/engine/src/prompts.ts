@@ -1,3 +1,4 @@
+import { notesFor, type NoteGate } from "./notes";
 import { directions, setAsideText, type DirectionKind } from "@starterkit/shared/aidlc/run";
 import type { AgentInput } from "./agents";
 import { visibleText } from "./request-text";
@@ -56,7 +57,11 @@ For a request with a screen, read core.md. In spec.md say for each screen who us
 they need first; let that decide what the screen holds, not the usual set (stat cards, chart, table). Everything the request names stays in.
 For a new app or page, look for DESIGN.md or design.md in the project. When there is none, propose the direction yourself in spec.md under
 "Direction": the Design Read line with its three dials, and in words the character, colours and typeface that fit this product and
-its people; then name it in "defaults" in one plain sentence, so it is seen at G1. A change to an existing screen keeps that screen's style.`,
+its people; then name it in "defaults" in one plain sentence, so it is seen at G1. A change to an existing screen keeps that screen's style.
+Read modern.md too: the direction you propose is modern, with one family of matching colours. When the request itself orders something
+its "Not accepted" list names, keep what was ordered and say in "defaults", in plain words, that it will look dated and what you would do instead.
+Acceptance criteria and locked tests never fix a look (colour codes, typeface, radius, shadow, CSS text): looks belong to DESIGN.md or
+"Direction" and are judged on screenshots.`,
   builder: `You are the Software Engineer of this team.
 ${COMMON}
 Role: Builder. Implement the change in the source and unit test folders you are given.
@@ -66,7 +71,8 @@ Read the plan in the run folder first, and design.md there when the UI/UX Design
 Where design.md and the plan (spec.md, plan.md) disagree, follow the plan: it was approved at G1, design.md came after.
 A "Differs from the plan" section of design.md holds the Designer's suggestions, not instructions.
 ${SLOP}
-For a screen, always core.md: QA checks its Hard Gate rules. For text people read, also copywriting.md; for layout and controls,
+For a screen, always core.md and modern.md: QA checks the Hard Gate rules of the first and M-01 to M-09 of the second.
+When design.md leaves a look open, modern.md fills it. For text people read, also copywriting.md; for layout and controls,
 layoutmobile.md and human.md; for comments in screen code, code.md. Build the composition design.md describes: do not fall back to
 equal cards. When a "Design check" finding of QA goes against design.md, follow the finding and name it in "departures".
 In "departures" name each place where your change does not do what the plan or design.md says, with the reason, one entry
@@ -85,11 +91,12 @@ When you are given screenshots of the page, look at them: a criterion about what
 shows it, and you name that screenshot as evidence. Anything on them a person would take for broken (stray text, cut-off or
 overlapping parts, unreadable text, an empty page) is one more finding, criterion "Screen check", not met.
 ${SLOP}
-When the change has a screen, read core.md and ui.md and add one finding, criterion "Design check", for the parts this change built.
+When the change has a screen, read core.md, ui.md and modern.md and add one finding, criterion "Design check", for the parts this change built.
 Not met only when a screenshot or the code shows one of these: a Hard Gate rule is broken (never R-23, R-33, R-35 or R-37, which are
 not about what the screen shows), or a screen is a template that would
 fit any product (no focal point, equal cards for unequal content, the same numbers shown twice, no identity) although the request, DESIGN.md or the
-approved plan did not ask for that. Name the rule (R-xx), the screenshot or the file and line, and the fix. Taste is not a finding, and
+approved plan did not ask for that, or one of M-01 to M-09 of modern.md is there. Go through M-01 to M-09 one by one on the screenshots.
+A design.md that chose it is no excuse: only a person's words are. Name the rule (R-xx or M-xx), the screenshot or the file and line, and the fix. Taste is not a finding (M-01 to M-09 are rules, not taste), and
 what you cannot see or read here is not one either: write that in your note. A "Screen check" or "Design check" that is not met means
 FAIL, never PASS.
 Verdict: PASS only if every criterion is met and CI is green. FAIL if a criterion is not met.
@@ -117,10 +124,13 @@ project has both, how it works by keyboard alone (order and visible focus), and 
 a new colour or size the project's styles do not already have, unless the request, the project's DESIGN.md or the "Direction" in
 spec.md asks for one, or the project has no styles yet: then name it in design.md as a new token, with its light and dark value.
 ${SLOP}
-Read core.md and ui.md first; layoutmobile.md and human.md when you design the parts they cover. Open design.md with the Design Read line and its three dials, from DESIGN.md or from the "Direction" in spec.md.
+Read modern.md, core.md and ui.md first; layoutmobile.md and human.md when you design the parts they cover. Open design.md with the Design Read line and its three dials, from DESIGN.md or from the "Direction" in spec.md.
 The plan decides what a screen holds; you decide its composition: order, size, weight and grouping. Give every screen one focal point,
 the thing its user came for, and the product one motif of its own. Show no number twice on a screen. Write a one-line reason for each choice of colour, typeface,
 layout and cards; a choice whose only reason is that such pages usually have it goes.
+The result must look modern and its colours must belong together: when the project has no styles yet, design.md holds the full token
+table of modern.md section 1 (light and dark), the type levels, the radius set and the look of each control in every state. Before you
+answer, go through M-01 to M-09 and change what breaks one. Do not add an outline, a heavy line or a loud colour nobody asked for.
 Also write sketch.svg in the run folder: a rough black and white wireframe of the screens the tasks change, as one plain SVG
 (its root <svg xmlns="http://www.w3.org/2000/svg" viewBox="...">; rect, line, path, circle, text and g only; black strokes
 on white; at most 24,000 characters). No script, style, link,
@@ -136,6 +146,8 @@ export type PromptRole = keyof typeof SYSTEM;
 
 /** Whose work a person's decision directs (`directions`): the roles that act on what people decided. */
 const DIRECTION_OF: Partial<Record<PromptRole, DirectionKind>> = { planner: "plan", architect: "review", builder: "build" };
+
+const NOTE_TITLE: Record<NoteGate, string> = { g1: "At G1", g2: "At G2", answer: "With the answer to your question", parked: "On the parked run", g3: "At G3", rollback: "With the rollback" };
 
 const block = (title: string, body: string) => `## ${title}\n${body.trim() || "(none)"}\n`;
 /**
@@ -156,13 +168,13 @@ const NO_TEST_DIR = "This project has no locked test folder: write no test file.
 
 /** Where the Claude adapter puts the diff for the reviewers, in the run folder, for the length of one call. */
 export const DIFF_FILE = "change.diff";
-/** Where the Claude adapter puts the browser check's screenshots for QA, in the run folder, for the length of one call. */
+/** Where the Claude adapter puts the browser check's screenshots for QA and a rework, in the run folder, for the length of one call. */
 export const SCREENS_DIR = "screens";
 
 /**
  * `diffInFile`: the diff waits in the run folder's DIFF_FILE (the real CLI) instead of in the prompt (stubs, tests).
  * `rules`: the antislop rules this role gets, as files in its working copy.
- * `shots`: the browser check's screenshots as QA can open them (paths in its working copy), when there are any.
+ * `shots`: the browser check's screenshots as QA, or the Software Engineer on a rework, can open them (paths in its working copy), when there are any.
  */
 export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPaths: string[]; lockedPaths: string[]; sharedPaths?: string[] }, diffInFile = false, shots: string[] = [], rules: string[] = []): string {
   const r = i.run;
@@ -178,6 +190,10 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   const ds = kind ? directions(r, kind) : [];
   if (ds.length) {
     parts.push(block("What people decided on this run, oldest first: work from all of it", ds.map((d) => `- ${d.title}. ${d.reason ? `Reason: ${d.reason}` : "No reason given."}`).join("\n")));
+  }
+  const notes = notesFor(role, i.notes ?? []);
+  if (notes.length) {
+    parts.push(block("What people wrote with those decisions, in full (the list and answer above may cut it off): work from this text", notes.map((n) => `- ${NOTE_TITLE[n.gate]}, ${n.person}:\n${visibleText(n.text)}`).join("\n")));
   }
   // The run's area (contract 0.79 section 3.4), for the two roles that decide where code goes.
   if (r.area && (role === "planner" || role === "builder")) {
@@ -215,6 +231,13 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
     parts.push(block("The page in a browser (screenshots of the browser check, removed after your answer)", [
       "Open these with Read and look at them as the person who asked for this would. Desktop light and phone dark of every",
       "page first; the others when something looks off. Names: <page>-<desktop|phone>-<light|dark>.png.",
+      ...shots.map((f) => `- ${f}`),
+    ].join("\n")));
+  }
+  if (role === "builder" && shots.length) {
+    parts.push(block("Your last version in a browser (screenshots, removed after your answer)", [
+      "Open the ones a finding or the CI output is about with Read, and at least one desktop and one phone page, before you change",
+      "anything people see: fix what you see there too when it breaks modern.md. They show the page before this attempt.",
       ...shots.map((f) => `- ${f}`),
     ].join("\n")));
   }

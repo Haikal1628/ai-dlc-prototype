@@ -42,7 +42,7 @@ Commands:
   g3 <id> release|hold|cancel              decide G3 (the requester, a Product Owner or an Admin): release the version on the test server,
                                            keep the test server, or cancel the release (the change stays in main)
   rollback <id> --reason <why>             put the version before back in production (the requester, a Product Owner or an Admin; latest live run)
-  answer <id> <option>                     answer a blocking question (an Owner)
+  answer <id> <option>                     answer a blocking question (an Owner); --reason adds a note for the agent
   parked <id> resume|replan|close          act on a parked run
   kill                                     stop every active run (an Admin)
   fleet advance|summary|kill               every project of a fleet: --fleet <home> --projects a=dir,b=dir [--cap n]
@@ -228,7 +228,7 @@ async function act(engine: Engine, cmd: string | undefined, a1: string | undefin
     case "g2": return engine.decideG2(id(a1), viewer(opt.as), oneOf(a2, ["approve", "rework", "reject"] as const), reason);
     case "g3": return engine.decideG3(id(a1), viewer(opt.as), oneOf(a2, ["release", "hold", "cancel"] as const), reason);
     case "rollback": return engine.decideRollback(id(a1), viewer(opt.as), reason);
-    case "answer": if (!a2) throw new Usage("answer needs the option text."); return engine.answer(id(a1), viewer(opt.as), a2);
+    case "answer": if (!a2) throw new Usage("answer needs the option text."); return engine.answer(id(a1), viewer(opt.as), a2, reason);
     case "parked": return engine.decideParked(id(a1), viewer(opt.as), oneOf(a2, ["resume", "replan", "close"] as const), reason);
     default: throw new Usage(`Unknown command: ${cmd ?? "(none)"}.`);
   }

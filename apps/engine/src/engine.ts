@@ -17,6 +17,7 @@ import { ROLE_FN, rolesOf, StepCostLimit } from "./agents";
 import { lastShots, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
 import { runCi } from "./ci";
 import { evidenceOf, qaCriteriaOf } from "@starterkit/shared/aidlc/evidence";
+import { keepNote, readNotes } from "./notes";
 import { DEPARTURES, departuresMarkdown, designDiffers, evidenceMarkdown, readDepartures, type EvidenceFacts } from "./evidence";
 import { apply, gate, type GateRole } from "./gate";
 import { patchesOf } from "./patch";
@@ -436,8 +437,12 @@ export class Engine {
     this.push(s, "Orchestrator", "step", "Step started", `${actor}, attempt ${attempt}.`);
     await this.save(s, `${actor} started`);
     const input: AgentInput = { run: r, dir: this.wd(s.run.id), runDir: runDir(r.id), attempt, findings: s.findings, ci: s.lastCi };
-    // QA looks at the page itself: the screenshots of the last browser check, when the project has one.
-    if (actor === "QA") { const shots = lastShots(this.o.home, r.id); if (shots.length) input.screens = shots; }
+    const notes = readNotes(this.o.home, r.id);
+    if (notes.length) input.notes = notes;
+    // QA looks at the page itself: the screenshots of the last browser check, when the project has one. So does the Software
+    // Engineer who has to repair it.
+    const rework = actor === "Builder" && (s.findings.length > 0 || s.lastCi?.pass === false);
+    if (actor === "QA" || rework) { const shots = lastShots(this.o.home, r.id); if (shots.length) input.screens = shots; }
     // QA checks the Software Engineer's own account of where it left the plan or the design.
     if (actor === "QA") { const d = this.departures(r.id); if (d?.length) input.departures = d; }
     // The two reviewers read the change itself, not a guess of which files moved: the code diff since the run's base.
@@ -1161,6 +1166,7 @@ export class Engine {
     const nr = f(s.run, v);
     if (!nr) throw new Error(decisionProblem(v, s.run, d, choice, reason, version, this.o.policy) ?? "This decision is not possible on this run now.");
     s.run = nr;
+    keepNote(this.o.home, id, { gate: d, person: v.person, at: this.o.now(), text: reason });
     await this.save(s, `${message} by ${v.person}`);
     return s;
   }
@@ -1209,8 +1215,9 @@ export class Engine {
     if (s.run.applying) await this.applyEffect(s);
     return s.run;
   }
-  async answer(id: number, v: Viewer, answer: string): Promise<RunState> {
-    return (await this.decide(id, "answer", v, "answer", "", undefined, (r, w) => answerQuestion(r, w, answer, this.o.now()), "question answered")).run;
+  /** `note`: what the person adds to the option they picked; the log keeps the option, the agent gets both. */
+  async answer(id: number, v: Viewer, answer: string, note = ""): Promise<RunState> {
+    return (await this.decide(id, "answer", v, "answer", note, undefined, (r, w) => answerQuestion(r, w, answer, this.o.now()), "question answered")).run;
   }
   async decideParked(id: number, v: Viewer, d: "resume" | "replan" | "close", reason: string): Promise<RunState> {
     return (await this.decide(id, "parked", v, d, reason, undefined, (r, w) => decideParked(r, w, d, reason, this.o.now()), `parked run: ${d}`)).run;
