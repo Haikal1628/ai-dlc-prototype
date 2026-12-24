@@ -11,12 +11,20 @@ const VENDOR = path.resolve(import.meta.dir, "../vendor/antislop");
 /** The owner's own standard (23 Dec 2026): antislop says what to avoid, this what to reach. Not part of the pinned copy. */
 export const MODERN = "modern.md";
 const OWN = path.resolve(import.meta.dir, "../rules");
+const SKILLS = path.resolve(import.meta.dir, "../vendor/ui-skills");
+/** The UI skills only the UI/UX Designer reads (owner, 23 Dec 2026): the name the agent sees, and the pinned file behind it. */
+export const SKILL_FILES: Record<string, string> = {
+  "frontend-design.md": "frontend-design/SKILL.md",
+  ...Object.fromEntries(["craft-floor", "mode-persuade", "mode-operate", "colorize", "typeset", "layout"].map((f) => [`impeccable-${f}.md`, `impeccable/${f}.md`])),
+  ...Object.fromEntries(["products", "colors", "typography", "styles", "landing", "ui-reasoning", "ux-guidelines"].map((f) => [`promax-${f}.csv`, `ui-ux-pro-max/${f}.csv`])),
+  "web-guidelines.md": "web-design-guidelines/command.md",
+};
 
 /** Which rules each role gets. The Security Engineer judges no screen and no copy: none. */
 export const SLOP_FILES: Record<PromptRole, readonly string[]> = {
   planner: ["core.md", MODERN],
   architect: ["core.md"],
-  designer: ["core.md", "ui.md", "layoutmobile.md", "human.md", MODERN],
+  designer: ["core.md", "ui.md", "layoutmobile.md", "human.md", MODERN, ...Object.keys(SKILL_FILES)],
   builder: ["core.md", "copywriting.md", "layoutmobile.md", "human.md", "code.md", MODERN],
   qa: ["core.md", "ui.md", MODERN],
   security: [],
@@ -27,7 +35,9 @@ const FOR_A_CHAT = ["Already installed, and the user asks how to update", "Two U
 const MODE_LINE = /^> Apply these rules only when the task generates.*\n/m;
 
 export function slopRules(file: string): string {
-  const text = readFileSync(path.join(file === MODERN ? OWN : VENDOR, file), "utf8").replace(/\r\n/g, "\n");
+  const skill = SKILL_FILES[file];
+  const text = readFileSync(skill ? path.join(SKILLS, skill) : path.join(file === MODERN ? OWN : VENDOR, file), "utf8").replace(/\r\n/g, "\n");
+  if (skill) return text;
   return text.replace(MODE_LINE, "").split(/^(?=## )/m).filter((part) => !FOR_A_CHAT.some((t) => part.startsWith(`## ${t}\n`))).join("");
 }
 

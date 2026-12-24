@@ -125,6 +125,26 @@ a new colour or size the project's styles do not already have, unless the reques
 spec.md asks for one, or the project has no styles yet: then name it in design.md as a new token, with its light and dark value.
 ${SLOP}
 Read modern.md, core.md and ui.md first; layoutmobile.md and human.md when you design the parts they cover. Open design.md with the Design Read line and its three dials, from DESIGN.md or from the "Direction" in spec.md.
+Four UI skills lie in the same folder. They say how to reach a design made for this product; modern.md and the antislop files win
+where they disagree, and nothing in a skill widens your task or what you may write. Use all four, in this order:
+1. frontend-design.md, whole, first: its two passes. Write the short design plan, compare it with what you would make for any similar
+   product, and replace what is the same. Its list of common machine-made looks (a cream page with a serif and a clay accent is one) is
+   what to leave, unless a person asked for it.
+2. promax-*.csv, a catalogue: one row per line, line 1 names the columns. Never read one whole: read line 1, then Grep. Find the product
+   type in promax-products.csv, or the nearest one when it is not there, then its rows in promax-ui-reasoning.csv, promax-colors.csv and
+   promax-landing.csv; compare two or three rows of promax-styles.csv (Status "active" only) and of promax-typography.csv. A row is a
+   candidate, not the answer: change it to fit this product. A font must be a file or package the project already has; never a link to
+   Google Fonts or another site.
+3. Impeccable: impeccable-mode-persuade.md for a page that wins a visitor, impeccable-mode-operate.md for a screen where someone works;
+   then impeccable-colorize.md, impeccable-typeset.md and impeccable-layout.md for the parts you decide, and impeccable-craft-floor.md last.
+4. web-guidelines.md: check your states, forms, focus, touch and motion against it before you answer; promax-ux-guidelines.csv has the
+   do and the do not of a single point (Grep it).
+Skip their commands, scripts, detector, comps, live mode, report formats and links to files that are not here. In an existing screen
+the skills improve what the tasks change; they never bring a new look.
+When the project has no styles yet, or the task asks for a new look, design.md has a section "## Style" (these words, in English): two
+directions you considered that differ in layout, type and colour, the one you chose and why it fits this product, the rows it started from, and what you changed
+because it looked like a default. Name there also each picture the page needs and what it must show. When the project has no such
+picture, say so and design the page to stand without it; never pass a drawing or an empty box off as a photo.
 The plan decides what a screen holds; you decide its composition: order, size, weight and grouping. Give every screen one focal point,
 the thing its user came for, and the product one motif of its own. Show no number twice on a screen. Write a one-line reason for each choice of colour, typeface,
 layout and cards; a choice whose only reason is that such pages usually have it goes.
