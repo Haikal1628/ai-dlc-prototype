@@ -10,14 +10,15 @@ import {
   POLICY, answerQuestion, askQuestion, costOverCap, effectApplied, effectRefused, isDeployEffect, isEnded, decideG3, decideRollback, deployReadiness, stagingChecked,
   productionChecked, deployCommandFailed, rollbackFailed, type DeployEffect, humanReview, decisionProblem, withBaseline, withEvidence, withModels, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
   kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, areaMissing, areaRefused, areaResolved, sharedTouched, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
-  clashWarning, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, planChecked, previewChecked, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
+  clashWarning, planAlsoChanges, type Area, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, planChecked, previewChecked, previewDeferred, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, looseFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, BuilderOut, PlannerOut, QaOut, SecurityFinding, PlanCheckOut, SecurityOut, WorkOut } from "./agents";
 import { redactActivity } from "./activity";
 import { ROLE_FN, rolesOf, StepCostLimit } from "./agents";
 import { lastShots, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
-import { runCi } from "./ci";
-import { evidenceOf, notCheckedOf, qaCriteriaOf } from "@starterkit/shared/aidlc/evidence";
+import { ciCommands, runCi } from "./ci";
+import { staticPageOf, staticPreview } from "./static-page";
+import { evidenceOf, notCheckedOf, qaCriteriaOf, whatToTryOf } from "@starterkit/shared/aidlc/evidence";
 import { keepNote, readNotes } from "./notes";
 import { DEPARTURES, departuresMarkdown, designDiffers, evidenceMarkdown, readDepartures, type EvidenceFacts } from "./evidence";
 import { apply, gate, type GateRole } from "./gate";
@@ -32,7 +33,7 @@ import { sameTasks, taskList } from "@starterkit/shared/aidlc/tasks";
 import type { CiRun } from "./ci";
 import { FileRunStore, type EngineRecord } from "./store";
 import { readinessOf, type Readiness } from "@starterkit/shared/aidlc/deploy";
-import { deployDir, dropWorktree, freePort, homeSecrets, isLoopback, launch, previewDir, previewTree, readDeploy, readPreview, readPreviewSlot, readSlot, stopOwn, stopRunPreview, takeSlot, worktree, writePreviewSlot, writeSlot, type DeployRun, type Release, type Secrets, type Slot } from "./deploy";
+import { deployDir, dropWorktree, freePort, homeSecrets, isLoopback, launch, previewDir, previewTree, readDeploy, readOwnerDeploy, readPreview, readReleaseDeploy, readPreviewSlot, readSlot, stopOwn, stopRunPreview, takeSlot, worktree, writePreviewSlot, writeSlot, type DeployRun, type Release, type Secrets, type Slot } from "./deploy";
 import { visibleText } from "./request-text";
 
 /**
@@ -118,6 +119,12 @@ export interface EngineOptions {
    * at a time (the terminal trials).
    */
   worktrees?: string;
+  /**
+   * Runs each time a run's folder is made ready (clean, on its branch, made again when it was missing), before anything in
+   * the step reads it: the API writes the request's attached files there (F-A7), so an agent never works without them in
+   * a folder made again inside its step. A hook that throws fails the step. Not given: nothing runs.
+   */
+  onPrepared?: (runId: number, dir: string) => Promise<void>;
 }
 /** A run being worked on: its record, the events not saved yet, and the seq it was read at. */
 interface State extends EngineRecord { pending: RunEvent[]; readSeq: number; fresh: boolean }
@@ -136,6 +143,8 @@ const branch = (id: number) => `aidlc/run-${id}`;
 /** The Goal Baseline's version: its full sha256, what G1 binds and the lock compares (design ruling on WB 4, condition 1). */
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 /** The System Analyst's documents that name the files a plan expects to change (kontrak-agent-0.79 section 3.4). */
+/** The folders the Software Engineer may write in: the run's own area and the ones its approved plan also changes. */
+const writable = (area: Area, also: readonly Area[] = []): Area => ({ ...area, paths: [...area.paths, ...also.flatMap((a) => a.paths)] });
 const PLAN_DOCS = [ARTIFACTS.goalBaseline, ARTIFACTS.spec, ARTIFACTS.plan, ARTIFACTS.tasks];
 /** The most diff the Security Engineer's and the QA Engineer's prompts carry. */
 const DIFF_MAX = 60_000;
@@ -148,8 +157,11 @@ function securityMarkdown(f: SecurityFinding[]): string {
 /** A version live with no process the engine started (a deploy script put it there and exited): it answers until replaced. */
 const scriptLive = (sl: Slot | null): boolean => !!sl?.sha && sl.pid == null;
 
+/** The project's main branch, always by its full name: a tag an agent names "main" never stands in for it. */
+const MAIN = "refs/heads/main";
+
 export class Engine {
-  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "deployHome" | "ciSlot" | "onActivity" | "worktrees">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "ciSlot" | "onActivity" | "worktrees">;
+  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "deployHome" | "ciSlot" | "onActivity" | "worktrees" | "onPrepared">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "ciSlot" | "onActivity" | "worktrees" | "onPrepared">;
   private readonly deployHome: string;
   private readonly store: RunStore<CiRun, QaOut>;
   constructor(o: EngineOptions) {
@@ -189,6 +201,7 @@ export class Engine {
     await git(wd, "reset", "-q", "--hard");
     await git(wd, "clean", "-q", "-fd");
     await git(wd, "checkout", "-q", branch(id));
+    await this.o.onPrepared?.(id, wd);
   }
   /**
    * After a merge moved main: a working copy that has main checked out (the project's own, where a person may look) is
@@ -395,7 +408,8 @@ export class Engine {
   }
 
   private async ci(s: State) {
-    const cfg = await readProject(this.wd(s.run.id));
+    const read = await readProject(this.wd(s.run.id));
+    const cfg = { ...read, ci: ciCommands(read.ci, await this.acceptance(this.wd(s.run.id), read)) };
     const ci = await (this.o.ciSlot ?? ((f: () => Promise<CiRun>) => f()))(() => runCi(this.wd(s.run.id), cfg));
     // The page as a person sees it, only once the tests are green: a red round already goes back to the Software Engineer.
     if (ci.pass && cfg.browser) {
@@ -478,6 +492,7 @@ export class Engine {
     // would be bound to the new plan's version (review C1). A replan keeps the agreed plan, so it keeps its short form.
     if (actor === "Planner" && !r.replanning) rmSync(this.file(r.id, ARTIFACTS.planSummary), { force: true });
     const tell = this.o.onActivity;
+    if (await this.restoreKept(s, actor, base)) input.restored = true;
     if (tell) input.onActivity = (line) => { try { tell(r.id, actor, redactActivity(line)); } catch { /* a listener never fails a step */ } };
     const t0 = performance.now();
     let out: AgentOut;
@@ -504,9 +519,10 @@ export class Engine {
       s.run = askQuestion(r, actor, out.question, done, meter);
       return;
     }
-    const g = await gate(this.wd(s.run.id), { role, runId: r.id, cfg, base, killFile: this.killFile, ...(r.area ? { area: r.area } : {}) });
+    const g = await gate(this.wd(s.run.id), { role, runId: r.id, cfg, base, killFile: this.killFile, ...(r.area ? { area: writable(r.area, r.alsoAreas) } : {}) });
     this.sync(s);
     this.push(s, "Orchestrator", "gate", g.ok ? "Gate passed" : "Gate refused", g.ok ? `${g.files.length} files, ${g.lines} lines.` : g.reason);
+    if (!g.ok && g.kept) this.keep(r.id, actor, base, g.kept);
     // Outside the run's area (section 3.3): back to the Software Engineer with the reason, counted as a rework.
     if (!g.ok && g.outsideArea) { s.findings = [g.reason]; s.run = areaRefused(r, g.reason, done, meter, this.o.policy); return; }
     if (!g.ok) { s.run = gateFailed(r, g.reason, done, meter, actor); return; }
@@ -563,7 +579,7 @@ export class Engine {
       s.findings = qa.findings.filter((x) => !x.met).map((x) => `${x.criterion}: ${x.evidence}`);
       writeFileSync(this.file(r.id, ARTIFACTS.qaVerdict), `${JSON.stringify({ verdict: qa.verdict, blockedBy: qa.blockedBy ?? null, findings: qa.findings, notChecked: qa.notChecked ?? null }, null, 2)}\n`);
       s.handed = { agent: actor, files: [`${runDir(r.id)}${ARTIFACTS.qaVerdict}`] };
-      s.run = qaResult(r, qa.verdict, done, meter, this.o.policy, qa.blockedBy, qa.note, qaCriteriaOf(qa.findings), qa.notChecked && notCheckedOf(qa.notChecked));
+      s.run = qaResult(r, qa.verdict, done, meter, this.o.policy, qa.blockedBy, qa.note, qaCriteriaOf(qa.findings), qa.notChecked && notCheckedOf(qa.notChecked), qa.whatToTry && whatToTryOf(qa.whatToTry));
       if (s.run.stage === "verified") {
         s.run = withReviewSha(s.run, base); // G2 is bound to the commit QA judged
         // The G2 facts go on the Verified PR event before the log is exported (PRD §12.13 item 2), so the bundle's
@@ -589,6 +605,12 @@ export class Engine {
       // The plan in short form, bound to the same version (pesanan C1); one that fails its schema is none, never a failed run.
       s.run = withPlanSummary(s.run, existsSync(gb) ? this.planSummary(r.id) : null);
     }
+    // Other areas this plan names (PRD 1.10): approving it lets the run write there, as a run for the whole app.
+    if (s.run.stage === "g1" && r.stage !== "g1" && s.run.area) {
+      const text = PLAN_DOCS.map((name) => { try { return readFileSync(this.file(r.id, name), "utf8"); } catch { return ""; } }).join("\n");
+      const tasks = this.file(r.id, ARTIFACTS.tasks);
+      s.run = planAlsoChanges(s.run, plannedFiles(text), cfg.areas, this.o.now(), existsSync(tasks) ? looseFiles(readFileSync(tasks, "utf8"), cfg) : []);
+    }
     // The early clash warning (kontrak-agent-0.79 section 4): files this plan names that another active run plans or changed.
     if (s.run.stage === "g1" && r.stage !== "g1") s.run = clashWarning(s.run, await this.clashes(s.run.id), this.o.now());
   }
@@ -602,8 +624,16 @@ export class Engine {
   private async startPreview(s: State) {
     const sha = s.run.reviewSha;
     if (!sha) return;
-    const read = await readPreview(this.o.dir, sha);
-    if (!read) return;
+    // Main's settings only, the owner's (command, health, timeout and the sign-in name in one read): a request's change to
+    // them takes effect once it is merged. Not a sandbox: main's command still runs the code of the commit QA judged.
+    let read = await readPreview(this.o.dir, MAIN);
+    if (!read) {
+      if ((await readPreview(this.o.dir, sha))?.ok) { s.run = previewDeferred(s.run, this.o.now()); return; }
+      // No settings anywhere: a plain HTML page needs none to be tried (`static-page.ts`); anything else has no test server.
+      const page = await staticPageOf(this.o.dir, s.base, sha);
+      if (!page) return;
+      read = staticPreview(page);
+    }
     if (!read.ok) { s.run = previewChecked(s.run, null, false, read.problem, this.o.now()); return; }
     await this.stopPreview(s);
     const id = s.run.id, home = previewDir(this.deployHome), dir = path.join(home, `run-${id}`);
@@ -635,7 +665,7 @@ export class Engine {
     else await stopRunPreview(this.o.dir, this.deployHome, id);
     const taken = !running && out.failed?.startsWith("Something already answers") === true;
     const why = healthy ? null : taken ? "Another program took its port just as it started." : out.failed ?? (out.health.ok ? "Its command ended: a test server must keep running, so the engine can stop it after the decision." : null);
-    s.run = previewChecked(s.run, url, healthy, why, this.o.now());
+    s.run = previewChecked(s.run, url, healthy, why, this.o.now(), read.preview.account);
   }
   /** Stops the run's test server by its own PID, drops its folder and its record; one that will not stop stays recorded. */
   private async stopPreview(s: State) {
@@ -741,12 +771,41 @@ export class Engine {
     return rows.map((row) => { const [a, d, f] = row.split("\t") as [string, string, string]; return { path: f, added: Number(a) || 0, removed: Number(d) || 0 }; })
       .filter((f) => !isRunFile(f.path));
   }
+  private keptFile(id: number) { return path.join(this.o.home, "kept", `run-${id}.json`); }
+  /** A refused change's allowed files, in the engine home (never in git) until the same agent tries again. */
+  private keep(id: number, actor: Agent, base: string, patch: string) {
+    mkdirSync(path.dirname(this.keptFile(id)), { recursive: true });
+    writeFileSync(this.keptFile(id), JSON.stringify({ actor, base, patch }));
+  }
+  /**
+   * Puts them back before that agent's next try, on the same commit; read once. Another agent's step in between (a new
+   * plan), a moved branch or a patch that no longer applies starts clean, as before.
+   */
+  private async restoreKept(s: State, actor: Agent, base: string): Promise<boolean> {
+    const f = this.keptFile(s.run.id);
+    if (!existsSync(f)) return false;
+    const read = readFileSync(f, "utf8");
+    rmSync(f, { force: true });
+    try {
+      const k = JSON.parse(read) as { actor: string; base: string; patch: string };
+      if (k.actor !== actor || k.base !== base) return false;
+      const file = `${f}.patch`;
+      writeFileSync(file, k.patch.endsWith("\n") ? k.patch : `${k.patch}\n`);
+      const r = await git(this.wd(s.run.id), "apply", "--whitespace=nowarn", file).catch(() => null);
+      rmSync(file, { force: true });
+      return r?.exit === 0;
+    } catch { return false; }
+  }
+  /** The locked acceptance tests the branch tracks. */
+  private async acceptance(dir: string, cfg: ProjectConfig): Promise<string[]> {
+    return cfg.lockedPaths.length ? (await git(dir, "ls-files", "--", ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter(Boolean) : [];
+  }
   /** What the Orchestrator measured for the evidence bundle and the G2 card, all from git, CI and the run. */
   private async evidenceFacts(s: State, cfg: ProjectConfig): Promise<EvidenceFacts> {
     const d = this.wd(s.run.id), names = async (...a: string[]) => (await git(d, "diff", "--name-only", ...a)).out.trim().split(/\r?\n/).filter(Boolean);
     const changed = (await names(`${s.base}..HEAD`)).filter((f) => !isRunFile(f));
     const gb = this.file(s.run.id, ARTIFACTS.goalBaseline);
-    const acceptance = (await git(d, "ls-files", ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter(Boolean);
+    const acceptance = await this.acceptance(d, cfg);
     return {
       goalBaseline: existsSync(gb) ? readFileSync(gb, "utf8") : null,
       ci: s.lastCi,
@@ -802,9 +861,9 @@ export class Engine {
         s.run = areaResolved(s.run, area);
       }
       const exists = (await sh(["git", "rev-parse", "--verify", "--quiet", `refs/heads/${branch(id)}`], this.o.dir)).exit === 0;
-      if (!exists) await git(this.o.dir, "branch", branch(id), "main");
+      if (!exists) await git(this.o.dir, "branch", branch(id), MAIN);
       await this.prepare(id);
-      const base = (await git(this.wd(s.run.id), "merge-base", "main", "HEAD")).out.trim();
+      const base = (await git(this.wd(s.run.id), "merge-base", MAIN, "HEAD")).out.trim();
       s.base = s.lockedAt = base;
       s.head = await head(this.wd(s.run.id));
       const request = this.file(id, ARTIFACTS.request);
@@ -820,12 +879,12 @@ export class Engine {
       // (its .aidlc folder and the acceptance tests it added) carried over; the change itself is built again.
       const ref = `refs/heads/${branch(id)}`;
       const old = (await sh(["git", "rev-parse", "--verify", "--quiet", ref], this.wd(s.run.id))).out.trim();
-      const main = (await git(this.wd(s.run.id), "rev-parse", "main")).out.trim();
-      if (old && (await git(this.wd(s.run.id), "merge-base", "main", old)).out.trim() !== main) {
+      const main = (await git(this.wd(s.run.id), "rev-parse", MAIN)).out.trim();
+      if (old && (await git(this.wd(s.run.id), "merge-base", MAIN, old)).out.trim() !== main) {
         const cfg = await readProject(this.wd(s.run.id));
-        const from = (await git(this.wd(s.run.id), "merge-base", "main", old)).out.trim();
+        const from = (await git(this.wd(s.run.id), "merge-base", MAIN, old)).out.trim();
         const own = (await git(this.wd(s.run.id), "diff", "--name-only", "--diff-filter=AM", from, old, "--", runDir(id), ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter(Boolean);
-        await git(this.wd(s.run.id), "checkout", "-q", "-B", branch(id), "main");
+        await git(this.wd(s.run.id), "checkout", "-q", "-B", branch(id), MAIN);
         if (own.length) {
           await git(this.wd(s.run.id), "checkout", old, "--", ...own);
           await git(this.wd(s.run.id), ...ORCHESTRATOR, "commit", "-q", "-m", `Run ${id}: restarted from main`);
@@ -854,19 +913,24 @@ export class Engine {
     return withMergeLock(this.wd(s.run.id), () => this.mergeRun(s, a, now));
   }
 
+  /** Whether a run goes on to deploy after its merge: main's settings from before it; `added` when it brings the first ones. */
+  private async deployAfter(id: number, merged: string): Promise<{ deploy: boolean; added: boolean }> {
+    const deploy = (await readOwnerDeploy(this.wd(id), merged)) !== null;
+    return { deploy, added: !deploy && (await readDeploy(this.wd(id), merged)) !== null };
+  }
   /** The merge effect, under the repository's merge lock: recorded if done, refused if git moved, synced if main moved. */
   private async mergeRun(s: State, a: { kind: "merge"; sha: string | null; by: string }, now: number) {
     const id = s.run.id;
     const tip = await head(this.wd(s.run.id));
-    if ((await sh(["git", "merge-base", "--is-ancestor", tip, "main"], this.wd(s.run.id))).exit === 0) {
+    if ((await sh(["git", "merge-base", "--is-ancestor", tip, MAIN], this.wd(s.run.id))).exit === 0) {
       // Merged before its event was saved (a crash): record it, never merge again. Defence in depth: git also refuses a
       // second merge ("Already up to date"), so the green crash test does not prove this check on its own.
       // The version is this run's own merge commit (the one whose second parent is the run's tip), never main's head, which
       // may be a later run's merge by now.
-      const merges = (await git(this.wd(s.run.id), "log", "--merges", "--ancestry-path", "--format=%H %P", `${tip}..main`)).out.trim().split(/\r?\n/);
+      const merges = (await git(this.wd(s.run.id), "log", "--merges", "--ancestry-path", "--format=%H %P", `${tip}..${MAIN}`)).out.trim().split(/\r?\n/);
       const own = merges.map((l) => l.split(" ")).filter((p) => p[2] === tip).at(-1)?.[0];
-      const main = own ?? (await git(this.wd(s.run.id), "rev-parse", "main")).out.trim();
-      s.run = effectApplied(s.run, { kind: "merge", sha: main }, now, { deploy: (await readDeploy(this.wd(s.run.id), main)) !== null });
+      const main = own ?? (await git(this.wd(s.run.id), "rev-parse", MAIN)).out.trim();
+      s.run = effectApplied(s.run, { kind: "merge", sha: main }, now, await this.deployAfter(s.run.id, main));
       await this.save(s, "merge recorded");
       // The push the crash cut short; pushing main again is harmless when it went through.
       if (this.o.pushTo) await this.pushMain(s, this.o.pushTo);
@@ -892,7 +956,7 @@ export class Engine {
     }
     // A change that no longer fits main (another run merged the same lines first) is never half merged: merge-tree tries
     // the merge without touching main or the working copy, and a conflict parks the run (PRD 0.17 section 7).
-    const latest = (await git(this.wd(s.run.id), "rev-parse", "main")).out.trim();
+    const latest = (await git(this.wd(s.run.id), "rev-parse", MAIN)).out.trim();
     const trial = await sh(["git", "merge-tree", "--write-tree", "--name-only", "--no-messages", latest, tip], this.wd(s.run.id));
     if (trial.exit === 1) {
       const files = trial.out.trim().split(/\r?\n/).slice(1).filter(Boolean);
@@ -920,7 +984,7 @@ export class Engine {
     await git(this.wd(s.run.id), "update-ref", "-m", `Merge run ${id}`, "refs/heads/main", merged, latest);
     await this.mainMoved(latest, merged);
     // With deploy settings on main the run goes on to the test server (kontrak G3 section 1); without, it ends merged.
-    s.run = effectApplied(s.run, { kind: "merge", sha: merged }, now, { deploy: (await readDeploy(this.wd(s.run.id), merged)) !== null });
+    s.run = effectApplied(s.run, { kind: "merge", sha: merged }, now, await this.deployAfter(s.run.id, merged));
     await this.save(s, "merged");
     // G2 approved means merged and pushed (owner, 17 Dec 2026), also for a merge reached after a sync.
     if (this.o.pushTo) await this.pushMain(s, this.o.pushTo);
@@ -1005,9 +1069,9 @@ export class Engine {
         }
         return false;
       }
-      const read = a.sha ? await readDeploy(this.o.dir, a.sha) : null;
+      const read = a.sha ? await readOwnerDeploy(this.o.dir, a.sha) : null;
       const readiness: Readiness = read ? readinessOf(read, (n) => this.o.secrets(n) !== undefined)
-        : { config: false, secrets: [], problem: "The deploy settings are no longer in .aidlc/project.json on the merged commit" };
+        : { config: false, secrets: [], problem: "The deploy settings are not in .aidlc/project.json on main as it was before this run was merged" };
       s.run = deployReadiness(s.run, readiness, now());
       // Not ready: the run parks and lets the test server go, so a queued run is not held up by a missing key.
       if (!s.run.applying) await this.stopStagingOf(id);
@@ -1015,7 +1079,7 @@ export class Engine {
       return true;
     }
     if (a.kind === "staging") {
-      const read = a.sha ? await readDeploy(this.o.dir, a.sha) : null;
+      const read = a.sha ? await readOwnerDeploy(this.o.dir, a.sha) : null;
       if (!read?.ok || !a.sha) { s.run = deployCommandFailed(s.run, "The deploy settings could not be read.", now()); await this.save(s, "test server not started"); return true; }
       // The slot was taken at the readiness check; taken again here in case it was freed meanwhile.
       if ((await this.claimStaging(id, a.sha)) != null) { s.run = deployCommandFailed(s.run, "Another run holds the project's test server.", now()); await this.save(s, "test server not started"); return true; }
@@ -1063,7 +1127,7 @@ export class Engine {
    */
   private async release(s: State, sha: string | null): Promise<boolean> {
     const id = s.run.id, now = () => this.o.now();
-    const read = sha ? await readDeploy(this.o.dir, sha) : null;
+    const read = sha ? await readOwnerDeploy(this.o.dir, sha) : null;
     if (!read?.ok || !sha) { s.run = deployCommandFailed(s.run, "The deploy settings could not be read.", now()); await this.save(s, "release failed"); return true; }
     const d = read.deploy, before = readSlot(this.deployHome, "production"), again = before?.run === id;
     // A deploy key removed since the readiness check fails the release before anything stops (production untouched).
@@ -1127,7 +1191,8 @@ export class Engine {
       return fail(slot ? `Only the latest release can be rolled back: run ${slot.run} is live now.` : "The engine has no record of a release in production.");
     }
     const history = slot.history ?? [], target = history.at(-1) ?? null;
-    const read = await readDeploy(this.o.dir, slot.sha);
+    // The rollback uses the settings in force when each release went live, never ones the run rolled back could change.
+    const read = await readReleaseDeploy(this.o.dir, slot.sha);
     const own = read?.ok ? read.deploy : null;
     if (!(await stopOwn(slot))) return fail(`This release's server (process ${slot.pid}) did not stop.`);
     writeSlot(this.deployHome, "production", { ...slot, pid: null, startedAt: null });
@@ -1140,7 +1205,7 @@ export class Engine {
     }
     let was = own;
     if (!own?.rollback) {
-      const prev = await readDeploy(this.o.dir, target!.sha);
+      const prev = await readReleaseDeploy(this.o.dir, target!.sha);
       if (!prev?.ok) return fail("The deploy settings of the previous version could not be read.");
       was = prev.deploy;
     }
@@ -1166,8 +1231,8 @@ export class Engine {
 
   /** `git push <remote> main` after a merge, logged either way; the run stays merged when the push fails. */
   private async pushMain(s: State, remote: string): Promise<void> {
-    const main = (await git(this.o.dir, "rev-parse", "main")).out.trim();
-    const r = await sh(["git", "push", remote, "main"], this.o.dir, 300_000, { ...scrubbedEnv(), GIT_TERMINAL_PROMPT: "0" });
+    const main = (await git(this.o.dir, "rev-parse", MAIN)).out.trim();
+    const r = await sh(["git", "push", remote, `${MAIN}:${MAIN}`], this.o.dir, 300_000, { ...scrubbedEnv(), GIT_TERMINAL_PROMPT: "0" });
     if (r.exit === 0) this.push(s, "Orchestrator", "apply", "Pushed to the remote", `main at ${main.slice(0, 7)} pushed to ${remote}.`);
     else this.push(s, "Orchestrator", "apply", "Push failed", `git push ${remote} main failed (${r.exit}): ${r.out.trim().slice(-500)} The merge stays on the local main.`);
     await this.save(s, r.exit === 0 ? "pushed" : "push failed");

@@ -35,7 +35,7 @@ export function AiHelpersScreen() {
   return (
     <SettingsFrame tab="agents">
       {q.error && !q.data
-        ? <LoadFailed onRetry={() => void q.refetch()} />
+        ? <LoadFailed error={q.error} onRetry={() => void q.refetch()} />
         : !q.data || skeleton
           ? <LoadingShape sections={SETTINGS_SHAPE} shown={skeleton} />
           : <>{q.error && <StaleNotice q={q} />}<Team d={q.data} /><Tools d={q.data} /></>}
@@ -75,7 +75,7 @@ function Team({ d }: { d: AdminAgentsDto }) {
           const on = !trial || !d.agentsOff.includes(a);
           const noteId = `agent-${a}-off`;
           return (
-            <Panel key={a}>
+            <Panel key={a} size="roomy">
               <div data-slot="agent-card" data-agent={a} className="flex items-start gap-4">
                 <RoleAvatar actor={a} name={name} glyph={<Icon icon={ROLE_ICON[a]} className="size-5" />} />
                 <div className="grid min-w-0 flex-1 gap-3">
@@ -112,7 +112,7 @@ function Tools({ d }: { d: AdminAgentsDto }) {
   const t = useT();
   const tool = d.codingTool;
   const card = (label: string, value: string, note: string) => (
-    <Panel key={label}>
+    <Panel key={label} size="roomy">
       <div className="grid gap-1">
         <span className="text-caption text-fg-3">{label}</span>
         <span className="text-body font-medium text-fg">{value}</span>

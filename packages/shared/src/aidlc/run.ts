@@ -87,7 +87,7 @@ export interface Policy { version: string; ci: number; rework: number; replan: n
 export const POLICY: Policy = { version: "sim-policy-2", ci: 2, rework: 2, replan: 1, gateTimeoutMs: 20_000, lightMaxFiles: 3, lightMaxLines: 100 };
 
 /** `version`: what a person decided on (Goal Baseline version or commit, NFR-04). `directed`: a person's direction that shapes the code (out of the G2 pool). */
-export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount; findings?: Finding[]; evidence?: Evidence; criteria?: QaCriterion[]; notChecked?: string[]; health?: Health; readiness?: Readiness; area?: Area; clash?: Clash[]; preview?: RunPreview; fields?: PlanField[]; model?: string }
+export interface LogEv { actor: Actor; person?: string; title: string; text: string; at: number; cost?: number; ms?: number; version?: string; directed?: boolean; viaEscalation?: boolean; card?: FailureCard; review?: Review; setAside?: SetAside; roster?: RosterEntry[]; security?: SecurityCount; findings?: Finding[]; evidence?: Evidence; criteria?: QaCriterion[]; notChecked?: string[]; whatToTry?: string; health?: Health; readiness?: Readiness; area?: Area; clash?: Clash[]; preview?: RunPreview; fields?: PlanField[]; model?: string }
 /** Another active run of the project and the files it shares with this run's plan (kontrak-agent-0.79 section 4). */
 export interface Clash { run: number; files: string[] }
 /**
@@ -193,6 +193,11 @@ export interface RunState {
   /** That area as `main` held it when the run started (`areaResolved`): the run keeps these folders to its end. */
   area?: Area;
   /**
+   * The other areas the plan put before G1 also changes (PRD 1.10, Q53), set each time a plan is ready. Approving that plan
+   * lets the run write there too, and it then works as the whole app: it waits for the runs at work in the other areas.
+   */
+  alsoAreas?: Area[];
+  /**
    * Sync before merge (PRD section 7, pesanan B1): main moved after G2 was approved, so the branch was brought onto main at
    * `sha` and the checks run again. `by`: who approved G2. `overlap`: the run's files that main changed meanwhile; none means
    * the approval stands once the checks pass again. Absent or null: no sync under way.
@@ -210,7 +215,8 @@ export interface RunState {
   log: LogEv[];
 }
 /** A run's test server as the G2 card shows it: its health address (on 127.0.0.1) and whether it answered. */
-export interface RunPreview { url: string; healthy: boolean }
+/** `account`: the sign-in name from main's settings (PRD 1.10), never from the run's branch. */
+export interface RunPreview { url: string; healthy: boolean; account?: string }
 
 /** Model per role: always the core three, a conditional role's only when an engine has it. */
 export type Models = Record<CoreAgent, string> & Partial<Record<ConditionalAgent, string>>;
@@ -422,11 +428,11 @@ export type Decision = "g1" | "g2" | "answer" | "parked" | "g3" | "rollback";
 export const DECISIONS: readonly Decision[] = ["g1", "g2", "answer", "parked", "g3", "rollback"];
 const GATE_STAGE: Record<Decision, Stage> = { g1: "g1", g2: "verified", answer: "needsInput", parked: "parked", g3: "g3", rollback: "live" };
 const NOT_AT: Record<Decision, string> = {
-  g1: "This run is not waiting for G1.",
-  g2: "This run is not waiting for G2.",
+  g1: "This run is not waiting for plan approval.",
+  g2: "This run is not waiting for final approval.",
   answer: "This run has no open question.",
   parked: "This run is not parked.",
-  g3: "This run is not waiting for G3.",
+  g3: "This run is not waiting for release approval.",
   rollback: "This run is not live, so there is nothing to roll back.",
 };
 const DECIDED: Record<Decision, RegExp> = { g1: /^G1 /, g2: /^G2 /, answer: /^Question answered$/, parked: /^(Run resumed|Manual replan|Parked run closed)$/, g3: /^G3 (released|cancelled)$/, rollback: /^Roll back asked$/ };
@@ -464,7 +470,7 @@ export const BLOCK_CODES = [
   "baselineChanged", "commitChanged", "notMember", "cannotRequest", "needsRole", "notLatestRelease",
   "killSwitchOn", "productionBusy",
 ] as const satisfies readonly BlockCode["code"][];
-const ACT_NAME: Record<Act, string> = { g1: "G1", g2: "G2", answer: "this question", parked: "this parked run", kill: "the kill switch", request: "a request", g3: "G3", rollback: "a rollback" };
+const ACT_NAME: Record<Act, string> = { g1: "the plan approval", g2: "the final approval", answer: "this question", parked: "this parked run", kill: "the kill switch", request: "a request", g3: "the release approval", rollback: "a rollback" };
 /** The English sentence of a block code; `person` names the subject of a viewer code. */
 export function blockText(b: BlockCode, person = "This person"): string {
   switch (b.code) {
@@ -473,17 +479,17 @@ export function blockText(b: BlockCode, person = "This person"): string {
     case "applying": return APPLYING_PROBLEM;
     case "recorded": return "A recorded run is read-only.";
     case "wrongRole":
-      return b.d === "g1" ? `G1 is decided by an Owner. You are viewing as ${b.have}.`
+      return b.d === "g1" ? `Plan approval is decided by an Owner. You are viewing as ${b.have}.`
         : b.d === "answer" ? `Questions are answered by an Owner. You are viewing as ${b.have}.`
-          : b.d === "g2" ? `G2 is decided by an Approver. You are viewing as ${b.have}.`
-            : b.d === "g3" ? `G3 is decided by the requester, an Owner or an Admin. You are viewing as ${b.have}.`
+          : b.d === "g2" ? `Final approval is decided by an Approver. You are viewing as ${b.have}.`
+            : b.d === "g3" ? `Release approval is decided by the requester, an Owner or an Admin. You are viewing as ${b.have}.`
               : b.d === "rollback" ? `A rollback is asked by the requester, an Owner or an Admin. You are viewing as ${b.have}.`
                 : `This parked run is decided by an ${b.need}. You are viewing as ${b.have}.`;
-    case "requestedRun": return "You requested this run, so G2 must be decided by another Approver (separation of duties).";
-    case "decidedG1": return "You decided G1 on this run, so G2 must be decided by someone else (separation of duties).";
-    case "directedCode": return "You directed the code on this run, so G2 must be decided by someone else (separation of duties).";
+    case "requestedRun": return "You requested this run, so its final approval must come from another Approver (separation of duties).";
+    case "decidedG1": return "You approved the plan of this run, so its final approval must come from someone else (separation of duties).";
+    case "directedCode": return "You directed the code on this run, so its final approval must come from someone else (separation of duties).";
     case "reasonRequired": return b.act === "cancel" ? "A reason is required to cancel the release." : b.act === "rollback" ? "A reason is required to roll back." : "A reason is required to reject.";
-    case "baselineChanged": return `The Goal Baseline changed (now ${b.version}). Read the new version, then decide.`;
+    case "baselineChanged": return `The plan changed (now ${b.version}). Read the new version, then decide.`;
     case "commitChanged": return `The commit changed (now ${b.sha}). Read the new evidence, then decide.`;
     case "notMember": return `${person} is not a member of this project.`;
     case "cannotRequest": return `${person} cannot send a request: it needs a Requester, an Owner or an Admin.`;
@@ -627,17 +633,17 @@ export function status(r: RunState): { kind: StatusKind; label: string } {
   if (turn) return { kind: "working", label: turn };
   switch (r.stage) {
     case "intake": case "triage": return { kind: "working", label: "Orchestrator is triaging" };
-    case "planning": return { kind: "working", label: r.replanning ? "System Analyst is replanning" : "System Analyst is writing the Goal Baseline" };
+    case "planning": return { kind: "working", label: r.replanning ? "System Analyst is replanning" : "System Analyst is writing the plan" };
     case "building": return { kind: "working", label: r.reworks || r.ci ? "Software Engineer is fixing the code" : "Software Engineer is writing code" };
     case "ci": return { kind: "working", label: "CI is running" };
     case "qa": return { kind: "working", label: "QA Engineer is checking the work" };
-    case "g1": return { kind: "waiting", label: "Waiting for a Product Owner (G1)" };
+    case "g1": return { kind: "waiting", label: "Waiting for a Product Owner (plan approval)" };
     case "needsInput": return { kind: "waiting", label: "Waiting for a Product Owner's answer" };
-    case "verified": return { kind: "waiting", label: r.escalated ? "Waiting for an Admin (G2), escalated" : "Waiting for an Admin (G2)" };
+    case "verified": return { kind: "waiting", label: r.escalated ? "Waiting for an Admin (final approval), escalated" : "Waiting for an Admin (final approval)" };
     case "parked": return { kind: "parked", label: "Parked" };
     case "merged": return { kind: "done", label: "Merged" };
     case "staging": return { kind: "working", label: "Starting the test server" };
-    case "g3": return { kind: "waiting", label: "Waiting for the requester, a Product Owner or an Admin (G3)" };
+    case "g3": return { kind: "waiting", label: "Waiting for the requester, a Product Owner or an Admin (release approval)" };
     case "releasing": return { kind: "working", label: "Releasing to production" };
     case "live": return { kind: "done", label: "Live" };
     // Production is back on the previous version: the release did not stay, so the run reads as stopped, not done.
@@ -737,9 +743,9 @@ const WHAT: Record<ParkCause, string> = {
   reworkRequestLimit: "The Approver asked for more reworks than the limit allows.",
   inconclusive: "QA could not be confirmed: not enough evidence to decide. A person decides.",
   blocked: "QA cannot go on without a person.",
-  g1Timeout: "Nobody decided G1 in time.",
+  g1Timeout: "Nobody approved the plan in time.",
   questionTimeout: "Nobody answered the Software Engineer's question in time.",
-  g2Timeout: "Nobody decided G2 in time.",
+  g2Timeout: "Nobody gave the final approval in time.",
   gate: "The gate refused an agent's change.",
   budget: "Budget limit reached.",
   changed: "Changed after the decision.",
@@ -940,11 +946,11 @@ export const QA_VERDICT_TEXT = {
 export const isQaVerdictText = (text: string) =>
   ([QA_VERDICT_TEXT.PASS, QA_VERDICT_TEXT.INCONCLUSIVE, QA_VERDICT_TEXT.FAIL] as readonly string[]).includes(text) || /^QA cannot go on without a person \(blocked by: [A-Za-z]+\)\.$/.test(text);
 /** QA's verdict. PASS waits for G2; FAIL reworks, then replans (full path), then parks; INCONCLUSIVE and BLOCKED park at once. */
-export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Meter, p: Policy = POLICY, blockedBy?: BlockedBy, note?: string, criteria?: QaCriterion[], notChecked?: string[]): R {
+export function qaResult<R extends RunState>(r: R, v: Verdict, at: number, m: Meter, p: Policy = POLICY, blockedBy?: BlockedBy, note?: string, criteria?: QaCriterion[], notChecked?: string[], whatToTry?: string | null): R {
   if (!only(r, "qa")) return r;
   const nr = { ...r, verdict: v };
   // The goals ride on every verdict (QA Evaluator view), not only a PASS's Verified PR evidence.
-  const qa = (text: string) => ev("QA", `QA verdict: ${v}`, `${note ?? text} Cost ${usd(m.cost)}.`, at, { ...m, ...(criteria ? { criteria } : {}), ...(notChecked ? { notChecked } : {}) });
+  const qa = (text: string) => ev("QA", `QA verdict: ${v}`, `${note ?? text} Cost ${usd(m.cost)}.`, at, { ...m, ...(criteria ? { criteria } : {}), ...(notChecked ? { notChecked } : {}), ...(whatToTry ? { whatToTry } : {}) });
   if (v === "PASS") {
     return enter(nr, "verified", at, qa(QA_VERDICT_TEXT.PASS),
       ev("Orchestrator", "Verified PR: waiting for G2", "Evidence bundle attached. The requester, a Product Owner or an Admin decides.", at));
@@ -1034,7 +1040,7 @@ export function pathChangeProblem(v: Viewer, r: RunState, to: Path): string | nu
   if (to === "light") return "Nobody may move a run from the full path to the light path. A run only moves up.";
   if (r.triage?.path === "full") return "This run is already on the full path.";
   if (v.role !== "Owner") return `Only an Owner may move a run to the full path. You act as ${v.role}.`;
-  if (!MOVABLE.includes(r.stage)) return "A run moves to the full path while it is built, checked or waiting for G2.";
+  if (!MOVABLE.includes(r.stage)) return "A run moves to the full path while it is built, checked or waiting for final approval.";
   return null;
 }
 /** An Owner moves a light run to the full path: Planner, then G1. Approvals so far and the counters stay as they were. */
@@ -1115,10 +1121,10 @@ export function areaMissing<R extends RunState>(r: R, at: number): R {
  * The run's test server answered or not (kontrak-agent-0.79 section 5): "Test server ready at <address>" or "Test server is
  * not healthy". Never a park: the G2 card shows it, and the requester decides with it or without it.
  */
-export function previewChecked<R extends RunState>(r: R, url: string | null, healthy: boolean, why: string | null, at: number): R {
+export function previewChecked<R extends RunState>(r: R, url: string | null, healthy: boolean, why: string | null, at: number, account?: string): R {
   // No address: the settings could not be read, so no server started; the log says why and the card shows nothing.
   if (url === null) return add(r, ev("Orchestrator", "Test server is not healthy", `${why ?? "Its settings could not be read."} No test server started; the final approval does not wait for it.`, at));
-  const preview = { url, healthy }, origin = new URL(url).origin;
+  const preview: RunPreview = { url, healthy, ...(account ? { account } : {}) }, origin = new URL(url).origin;
   const e = healthy
     ? ev("Orchestrator", "Test server ready", `Test server ready at ${origin}. Try this change there before the final approval; it stops once the decision is made.`, at, { preview })
     : ev("Orchestrator", "Test server is not healthy", `${why ?? "Its health check did not pass."} The final approval does not wait for it: the requester decides.`, at, { preview });
@@ -1126,7 +1132,14 @@ export function previewChecked<R extends RunState>(r: R, url: string | null, hea
 }
 /** The run left G2 and its test server was stopped; `stopped` false: its process would not stop, and the log says so. */
 /** The titles of a run's own test server events, to tell whether one was tried since the run last came back to G2. */
-export const PREVIEW_TITLES: readonly string[] = ["Test server ready", "Test server is not healthy", "Test server of this run did not stop"];
+export const PREVIEW_TITLES: readonly string[] = ["Test server ready", "Test server is not healthy", "Test server of this run did not stop", "Test server not started"];
+/**
+ * Main has no test server settings and this run's commit has some: the engine runs only main's settings (the owner's), so the
+ * request gets none until it is merged. Said once; never a park.
+ */
+export function previewDeferred<R extends RunState>(r: R, at: number): R {
+  return add(r, ev("Orchestrator", "Test server not started", "Main has no test server settings, so this run has no test server. Settings in this request take effect once it is merged; the final approval does not wait for one.", at));
+}
 export function previewStopped<R extends RunState>(r: R, stopped: boolean, at: number): R {
   if (!r.preview) return r;
   const out = { ...r, preview: null };
@@ -1152,6 +1165,18 @@ export function plannedFiles(text: string): string[] {
   return out;
 }
 /**
+ * The files the plan's task list changes that no area and no shared folder holds, where the Software Engineer may write at
+ * all. Read from the tasks alone: they say what will be changed, the other documents may name a file to leave alone.
+ * A file at the root has no folder to know it by, so only the ones the settings name count.
+ */
+export function looseFiles(tasks: string, cfg: { builderPaths: readonly string[]; lockedPaths: readonly string[]; sharedPaths: readonly string[]; areas: readonly Area[] }): string[] {
+  const under = (f: string, dirs: readonly string[]) => dirs.some((d) => f === d || f.startsWith(d.endsWith("/") ? d : `${d}/`));
+  const words = new Set(tasks.split(/[\s`'"(),;:\[\]]+/).map((w) => w.replace(/^\.\//, "").replace(/\.+$/, "")));
+  const root = cfg.builderPaths.filter((p) => !p.includes("/") && words.has(p));
+  const held = [...cfg.areas.flatMap((a) => a.paths), ...cfg.sharedPaths, ...cfg.lockedPaths];
+  return [...new Set([...root, ...plannedFiles(tasks)])].filter((f) => under(f, cfg.builderPaths) && !under(f, held));
+}
+/**
  * The early clash warning (kontrak-agent-0.79 section 4, pesanan B3): when the plan reaches G1, each other active run of
  * the project that plans or already changed a file this plan names. One event; nothing is blocked: the requester decides,
  * and the merge (section 2) still catches a real conflict.
@@ -1167,6 +1192,23 @@ export function clashWarning<R extends RunState>(r: R, clashes: readonly Clash[]
   const extra = found.length - CLASH_MAX_RUNS;
   const text = `${found.slice(0, CLASH_MAX_RUNS).map(line).join(" ")}${extra > 0 ? ` ${extra} more runs share files too.` : ""} Nothing is blocked: you decide, and the merge still checks for a real conflict.`;
   return add(r, ev("Orchestrator", "Same files as another run", text, at, { clash: kept }));
+}
+/**
+ * The plan now at G1 names files in other areas than the request's own (PRD 1.10, Q53). Kept on the run and said once per
+ * plan; a rewritten plan that stays inside the area clears it. A run for the whole app has no other areas.
+ *
+ * `loose`: files the plan's tasks change that no area holds (package.json at the root). The gate would refuse them, so a person
+ * approved a plan that could not pass (first real web run, 23 Dec 2026): each is named like another area, by its path, and
+ * the approval covers that file alone.
+ */
+export function planAlsoChanges<R extends RunState>(r: R, files: readonly string[], areas: readonly Area[], at: number, loose: readonly string[] = []): R {
+  if (!r.area || r.stage !== "g1") return r;
+  const under = (f: string, dirs: readonly string[]) => dirs.some((d) => f === d || f.startsWith(d.endsWith("/") ? d : `${d}/`));
+  const also = areas.filter((a) => a.id !== r.area!.id && files.some((f) => under(f, a.paths) && !under(f, r.area!.paths)))
+    .map((a) => ({ id: a.id, name: a.name, paths: [...a.paths] }));
+  for (const f of loose) if (!under(f, r.area.paths)) also.push({ id: `file:${f}`, name: f, paths: [f] });
+  if (!also.length) return r.alsoAreas?.length ? { ...r, alsoAreas: [] } : r;
+  return add({ ...r, alsoAreas: also }, ev("Orchestrator", "Plan changes another part", `This plan also changes ${also.map((a) => a.name).join(", ")}. Once it is approved, this request works like one for the whole app: after the requests at work now.`, at));
 }
 export function sharedTouched<R extends RunState>(r: R, files: readonly string[], at: number): R {
   if (!files.length) return r;
@@ -1316,7 +1358,8 @@ const short = (sha: string) => sha.slice(0, 7);
  * cancel ends it merged. The readiness, test server and release steps report through their own functions below.
  */
 /** `nothingBefore`: a rollback of a first release, with no earlier version to put back (production is stopped). */
-export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"]; sha: string }, at: number, o: { deploy?: boolean; nothingBefore?: boolean } = {}): R {
+/** `added`: main had no deploy settings and this request brings them: they count from the next run. */
+export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"]; sha: string }, at: number, o: { deploy?: boolean; nothingBefore?: boolean; added?: boolean } = {}): R {
   if (r.applying?.kind !== e.kind || e.kind === "staging" || e.kind === "release") return r;
   const done = { ...r, applying: null, ...(e.kind === "merge" && r.synced ? { synced: null } : {}) };
   if (e.kind === "start") return add(done, ev("Orchestrator", "Run branch created", `aidlc/run-${r.id} from main at ${short(e.sha)}.`, at));
@@ -1336,7 +1379,7 @@ export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"
   if (o.deploy === true) {
     return enter({ ...done, applying: { kind: "staging", ready: false, sha: e.sha || null } }, "staging", at, { ...merged, ...(e.sha ? { version: e.sha } : {}) });
   }
-  if (o.deploy === false) return enter(done, "merged", at, merged, ev("Orchestrator", "No deploy set up", "This project has no deploy set up. The run ends at the merge.", at));
+  if (o.deploy === false) return enter(done, "merged", at, merged, ev("Orchestrator", "No deploy set up", o.added ? "This request adds the deploy settings. They apply from the next run, so this run ends at the merge." : "This project has no deploy set up. The run ends at the merge.", at));
   return enter(done, "merged", at, merged);
 }
 /**

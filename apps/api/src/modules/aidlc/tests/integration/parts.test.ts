@@ -124,10 +124,46 @@ describe("parts", () => {
     await create();
     await save("owen", [SHOP, STAFF]);
     const m = await json(await call("POST", `${f.base}/parts/match`, { token: f.token.rina, body: { text: "Fix the cart total" } }));
-    expect(m).toEqual({ id: "shop-pages-and-cart", name: "Shop pages and cart", word: "cart", parts: 2 });
-    expect(await json(await call("POST", `${f.base}/parts/match`, { token: f.token.rina, body: { text: "Make it faster" } }))).toEqual({ id: "app", name: null, word: null, parts: 2 });
+    const choices = [{ id: "shop-pages-and-cart", name: "Shop pages and cart" }, { id: "staff-dashboard", name: "Staff dashboard" }];
+    expect(m).toEqual({ id: "shop-pages-and-cart", name: "Shop pages and cart", word: "cart", parts: 2, choices, ahead: null, aiStopped: false });
+    expect(await json(await call("POST", `${f.base}/parts/match`, { token: f.token.rina, body: { text: "Make it faster" } }))).toEqual({ id: "app", name: null, word: null, parts: 2, choices, ahead: null, aiStopped: false });
     const place = await json(await call("POST", `${f.base}/parts/place`, { token: f.token.owen, body: { sentence: "Stock reports for staff" } }));
     expect(place.takenFrom).toEqual({ id: "staff-dashboard", name: "Staff dashboard" });
+  });
+
+  it("the part a requester chose wins over the words, and one the project doesn't have is refused (PRD 1.10)", async () => {
+    await create();
+    await save("owen", [SHOP, STAFF]);
+    const send = (part: string) => call("POST", `${f.base}/runs`, { token: f.token.rina, body: { title: "Cart total is wrong", text: "The cart shows the old total.", part } });
+    expect((await send("gone")).status).toBe(409);
+    expect(await db.select().from(aidlcRuns).where(eq(aidlcRuns.spaceId, f.spaceId))).toHaveLength(0);
+    expect((await send("staff-dashboard")).status).toBe(201);
+    expect((await send("app")).status).toBe(201);
+    const runs = await db.select({ area: aidlcRuns.area }).from(aidlcRuns).where(eq(aidlcRuns.spaceId, f.spaceId)).orderBy(aidlcRuns.number);
+    expect(runs.map((x) => x.area)).toEqual(["staff-dashboard", null]);
+    expect((await call("POST", `${f.base}/parts/match`, { token: f.token.rina, body: { text: "Fix the cart total", part: "gone" } })).status).toBe(409);
+  });
+
+  it("the check step and the list name the request ahead, per part (Q53)", async () => {
+    await create();
+    await save("owen", [SHOP, STAFF]);
+    const send = (part: string) => call("POST", `${f.base}/runs`, { token: f.token.rina, body: { title: "Cart total is wrong", text: "The cart shows the old total.", part } });
+    const ahead = async (part: string) => (await json(await call("POST", `${f.base}/parts/match`, { token: f.token.rina, body: { text: "Anything", part } }))).ahead;
+    await send("staff-dashboard");
+    expect([await ahead("staff-dashboard"), await ahead("shop-pages-and-cart"), await ahead("app")]).toEqual([{ run: 1, whole: false }, null, { run: 1, whole: false }]);
+    // Run 1 works in its part; run 2 waits there, as the worker writes it.
+    const id = (await projectRow()).id;
+    await send("staff-dashboard");
+    const rows = await db.select().from(aidlcRuns).where(eq(aidlcRuns.projectId, id)).orderBy(aidlcRuns.number);
+    await db.update(aidlcParts).set({ slotRunId: rows[0]!.id }).where(and(eq(aidlcParts.projectId, id), eq(aidlcParts.key, "staff-dashboard")));
+    const rec = rows[1]!.record as { run: { log: object[] } };
+    rec.run.log.push({ actor: "Orchestrator", title: "Queued", text: "Run 1 is ahead of it.", at: Date.now() });
+    await db.update(aidlcRuns).set({ record: rec }).where(eq(aidlcRuns.id, rows[1]!.id));
+    const page = await json(await call("GET", `/v1/aidlc/requests?tab=all&projectId=${id}&sort=number`, { token: f.token.owen }));
+    expect(page.items.map((x: { part: unknown; turn: unknown }) => [x.part, x.turn])).toEqual([
+      [{ id: "staff-dashboard", name: "Staff dashboard" }, null],
+      [{ id: "staff-dashboard", name: "Staff dashboard" }, { run: 1, whole: false, next: true }],
+    ]);
   });
 
   it("a sent request stores the part read from it, and names it to the engine in the run's record (contract 0.79 §3.2)", async () => {

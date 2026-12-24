@@ -185,6 +185,11 @@ export async function removeSpaceFor(tx: InTx, spaceId: string): Promise<void> {
   await tx.delete(spaces).where(eq(spaces.id, spaceId));
 }
 
+/** Archives or restores a space for another module, which has checked the caller and records the change as its own. */
+export async function setSpaceArchivedFor(tx: InTx, spaceId: string, archived: boolean): Promise<void> {
+  await tx.update(spaces).set({ status: archived ? "archived" : "active", updatedAt: NOW }).where(eq(spaces.id, spaceId));
+}
+
 /** Space `id`, row-locked when `forUpdate`; 404 when missing. */
 async function spaceRow(tx: Tx, id: string, forUpdate = false): Promise<Row> {
   const q = tx.select().from(spaces).where(eq(spaces.id, id));

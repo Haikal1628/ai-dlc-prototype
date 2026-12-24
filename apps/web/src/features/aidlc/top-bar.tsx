@@ -25,11 +25,11 @@ const NewRequestDialog = dynamic(() => import("./new-request-dialog").then((m) =
 /** How many waiting decisions the bell lists; the rest wait on Home. */
 const BELL_MAX = 5;
 
-/** Home's summary for every project (one source with the badge, the bell and the picker), and the picked project. */
+/** Home's summary for every project (one source with the badge, the bell and the picker), and the picked project; an archived one is put away (PRD 1.31). */
 export function useBar() {
   const q = useAidlcHomeData();
   const { prefs, update } = usePrefs();
-  const projects = q.data?.projects ?? [];
+  const projects = (q.data?.projects ?? []).filter((p) => !p.archived);
   return { q, projects, selected: picked(projects, prefs.project), pick: (project: string | null) => update({ project }) };
 }
 
@@ -88,9 +88,9 @@ export function DecisionBell() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="secondary" size="icon" data-slot="decision-bell" aria-label={label} title={label} className="relative shrink-0">
+        <Button variant="secondary" size="icon" data-slot="decision-bell" aria-label={label} title={label} className="relative size-9 shrink-0">
           <Icon icon={AlertsIcon} className="size-4" />
-          {!!total && <span aria-hidden="true" className="absolute -top-1.5 -right-1.5"><CountBadge className="bg-action text-action-fg">{total > 99 ? "99+" : total}</CountBadge></span>}
+          {!!total && <span aria-hidden="true" className="absolute -top-2 -right-2"><CountBadge className="bg-action text-action-fg">{total > 99 ? "99+" : total}</CountBadge></span>}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" aria-label={t("bar.bell")} className="grid w-96 gap-1 p-2">

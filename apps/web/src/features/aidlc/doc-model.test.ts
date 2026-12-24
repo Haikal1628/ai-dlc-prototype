@@ -31,6 +31,10 @@ describe("docSections: one per heading, with what changed since the version befo
     const s = docSections("# Plan\nIntro.\n## Steps\n- a\n## Risks\n", undefined);
     expect(s.map((x) => [x.heading, x.blocks.length, x.empty])).toEqual([["Plan", 1, false], ["Steps", 1, false], ["Risks", 0, true]]);
   });
+  it("a title with no text of its own but written sections under it is not \"not written yet\" (run #3)", () => {
+    const s = docSections("# Requirements\n## Goals\nShip it.\n## Risks\n", undefined);
+    expect(s.map((x) => [x.heading, x.empty])).toEqual([["Requirements", false], ["Goals", false], ["Risks", true]]);
+  });
   it("the active section is the last one that changed from the previous version", () => {
     const before = "# Plan\nIntro.\n## Steps\n- a\n## Risks\nNone.";
     const after = "# Plan\nIntro.\n## Steps\n- a\n- b\n## Risks\nNone.";
@@ -66,6 +70,11 @@ describe("workSteps: the agent's own steps", () => {
       ev({ actor: "Builder", kind: "step", title: "Code pushed" }),
       ev({ actor: "Planner", kind: "step", title: "Plan written (effort high)" }),
     ], "Planner");
-    expect(steps).toEqual(["Goal Baseline written", "Plan written (effort high)"]);
+    expect(steps).toEqual([{ title: "Goal Baseline written", n: 1 }, { title: "Plan written (effort high)", n: 1 }]);
+  });
+  it("the same step again and again is one line with its count (run #3: seven default answers)", () => {
+    const again = Array.from({ length: 7 }, () => ev({ actor: "Planner", kind: "step", title: "Non-blocking question answered by default" }));
+    expect(workSteps([...again, ev({ actor: "Planner", kind: "step", title: "Plan written" })], "Planner"))
+      .toEqual([{ title: "Non-blocking question answered by default", n: 7 }, { title: "Plan written", n: 1 }]);
   });
 });

@@ -38,6 +38,12 @@ export const KIT_WORDS = {
   "kit.filterApplied": "1 filter applied.",
   "kit.filtersApplied": "{n} filters applied.",
   "kit.noFilters": "No filters applied.",
+  // The Textarea's character count (ui/textarea.tsx, through its `kit` prop).
+  "kit.charsUsed": "{used} of {limit} characters",
+  "kit.charsOver": "{n} characters too many",
+  "kit.charOver": "1 character too many",
+  "kit.charsLeft": "{n} characters left",
+  "kit.charLeft": "1 character left",
   "kit.searchOptions": "Search {label} options",
   "kit.loadingOptions": "Loading options…",
   "kit.retryOptions": "Retry options",
@@ -207,6 +213,10 @@ export const KIT_WORDS = {
   "kit.impact": "Impact",
   "kit.cancel": "Cancel",
   "kit.close": "Close",
+  "kit.chartAs": "Show {label} as",
+  "kit.chart": "Chart",
+  "kit.table": "Table",
+  "kit.tableOf": "{label}, table",
 } as const;
 export type KitKey = keyof typeof KIT_WORDS;
 /** One language's kit words; `lang` is that language's tag ("id"), for popovers that render outside the page. */

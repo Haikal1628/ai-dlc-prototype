@@ -1,23 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { SPEND_OUTCOMES, type SpendOutcome } from "@starterkit/shared/aidlc/spend-outcomes";
 import type { AdminSpendRequestDto } from "@starterkit/shared/contracts/aidlc-admin";
-import { BarChart, BreakdownCard } from "@starterkit/ui/charts";
+import { BarChart, BreakdownCard, type ChartView, ChartViewToggle } from "@starterkit/ui/charts";
 import { type Column, ColumnsMenu, DataTable, EmptyState, FilterChecks, FilterLayout, FilterSurface, Panel, StatTile, StatTiles, Toolbar, Truncate } from "@starterkit/ui/ds";
 import { CSV_MAX_ROWS } from "@starterkit/shared/audit";
-import { formatDate, formatNumber } from "@starterkit/ui/lib/format";
+import { formatNumber } from "@starterkit/ui/lib/format";
 import { useDelayedFlag } from "@starterkit/ui/motion";
 import { Icon, type IconData } from "@starterkit/ui/ui/icon";
-import { ArrowRightIcon, InfoIcon, ColumnChartIcon, LogIcon, TimeIcon, WarningIcon } from "@starterkit/ui/ui/icons";
+import { ArrowRightIcon, ColumnChartIcon, LogIcon, TimeIcon, WarningIcon } from "@starterkit/ui/ui/icons";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@starterkit/ui/ui/tooltip";
 import { LoadingShape, type Section } from "@/components/route-skeleton";
 import { SavedViewsMenu } from "@/components/saved-views-menu";
-import { errorText } from "@/lib/client/api";
 import { useTableQuery } from "@/lib/client/use-table-query";
 import { ADMIN_SPEND_REQUESTS, type AdminSpendFilters } from "@/lib/shared/queries";
 import { panelCount } from "../components/count";
+import { ClearFilters } from "../components/clear-filters";
+import { listError } from "../list-error";
 import { StaleNotice } from "../components/stale-notice";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
@@ -43,28 +44,41 @@ const runHref = (id: string) => `/aidlc/requests/${encodeURIComponent(id)}`;
 /** "Cost per request" (PRD 1.20, 1.27): the request, what happened, its cost, the tries, the costliest step. */
 export function spendColumns(t: T): Column<AdminSpendRequestDto>[] {
   return [
-    { key: "number", header: "#", sortable: true, defaultHidden: true, mobile: "meta", cell: (r) => <span className="font-mono text-body-sm text-fg-2">#{r.number}</span> },
-    { key: "request", header: t("admin.spend.col.request"), mobile: "title", hideable: false, className: "min-w-56", cell: (r) => (
+    { key: "number", header: "#", sortable: true, defaultHidden: true, mobile: "meta", align: "right", className: "w-16", cell: (r) => <span className="font-mono text-body-sm text-fg-2">#{r.number}</span> },
+    { key: "request", header: t("admin.spend.col.request"), mobile: "title", hideable: false, cell: (r) => (
       <span className="grid gap-0.5">
         <Truncate title={r.title}><span className="text-body text-fg"><span className="font-mono text-body-sm text-fg-3">#{r.number}</span> {r.title}</span></Truncate>
         <span className="text-caption text-fg-3">{r.projectName}</span>
       </span>
     ) },
-    { key: "outcome", header: t("admin.spend.col.outcome"), mobile: "meta", cell: (r) => <span className={`whitespace-nowrap text-body-sm font-medium ${OUTCOME_INK[r.outcome]}`}>{t(`admin.spend.outcome.${r.outcome}`)}</span> },
-    { key: "cost", header: t("admin.spend.col.cost"), mobile: "meta", cell: (r) => (
+    { key: "outcome", header: t("admin.spend.col.outcome"), mobile: "meta", className: "w-56", cell: (r) => <span className={`whitespace-nowrap text-body-sm font-medium ${OUTCOME_INK[r.outcome]}`}>{t(`admin.spend.outcome.${r.outcome}`)}</span> },
+    { key: "cost", header: t("admin.spend.col.cost"), mobile: "meta", align: "right", className: "w-28", cell: (r) => (
       <span className="whitespace-nowrap tabular-nums text-body-sm text-fg">{r.costLowerBound ? t("admin.spend.atLeast", { usd: usdText(r.costUsd) }) : usdText(r.costUsd)}</span>
     ) },
-    { key: "tries", header: t("admin.spend.col.tries"), mobile: "meta", cell: (r) => <span className="whitespace-nowrap tabular-nums text-body-sm text-fg">{r.tries === 1 ? t("admin.spend.tryOne") : t("admin.spend.tries", { n: String(r.tries) })}</span> },
-    { key: "most", header: t("admin.spend.col.most"), mobile: "hidden", cell: (r) => (
+    { key: "tries", header: t("admin.spend.col.tries"), mobile: "meta", align: "right", className: "w-24", cell: (r) => <span className="whitespace-nowrap tabular-nums text-body-sm text-fg">{r.tries === 1 ? t("admin.spend.tryOne") : t("admin.spend.tries", { n: String(r.tries) })}</span> },
+    { key: "most", header: t("admin.spend.col.most"), mobile: "hidden", className: "w-44", cell: (r) => (
       <span className={`whitespace-nowrap text-body-sm ${r.most ? "text-fg" : "text-fg-3"}`}>{r.most ? agentName(t, r.most) : t("admin.spend.mostNone")}</span>
     ) },
-    { key: "updatedAt", header: t("admin.spend.col.updated"), sortable: true, defaultHidden: true, mobile: "hidden", cell: (r) => <span className="whitespace-nowrap text-body-sm text-fg-2">{formatDate(Date.parse(r.updatedAt))}</span> },
-    { key: "view", header: t("admin.view"), headerCell: <span className="sr-only">{t("admin.view")}</span>, mobile: "hidden", hideable: false, align: "right", cell: (r) => (
+    { key: "updatedAt", header: t("admin.spend.col.updated"), sortable: true, defaultHidden: true, mobile: "hidden", className: "w-32", cell: (r) => <span className="whitespace-nowrap text-body-sm text-fg-2">{t.date(Date.parse(r.updatedAt))}</span> },
+    { key: "view", header: t("admin.view"), headerCell: <span className="sr-only">{t("admin.view")}</span>, mobile: "hidden", hideable: false, align: "right", className: "w-24", cell: (r) => (
       <Link href={runHref(r.id)} aria-label={t("admin.open", { name: `#${r.number} ${r.title}` })} className="inline-flex items-center gap-1 text-body-sm font-medium text-fg hover:underline">
         {t("admin.view")}<Icon icon={ArrowRightIcon} className="size-4" />
       </Link>
     ) },
   ];
+}
+
+/** Spending per day (design's check at 1440): its Chart / Table choice in the card head on the right, not under it. */
+export function SpendPerDay({ spent, categories, series, className }: { spent: boolean; categories: string[]; series: { label: string; values: (number | null)[]; tone?: "neutral" }[]; className?: string }) {
+  const t = useT();
+  const [view, setView] = useState<ChartView>("chart");
+  const label = t("admin.spend.perDay");
+  return (
+    <Panel size="roomy" className={className} title={label} actions={spent ? <ChartViewToggle label={label} value={view} onChange={setView} /> : undefined}>
+      {spent ? <BarChart label={label} format={usdText} hideLegend categories={categories} series={series} view={view} onViewChange={setView} />
+        : <EmptyState icon={ColumnChartIcon} title={t("admin.spend.noSpend")} description={t("admin.spend.noSpendText")} />}
+    </Panel>
+  );
 }
 
 /**
@@ -80,7 +94,7 @@ export function AdminSpendingScreen() {
   const list = useTableQuery<AdminSpendRequestDto, AdminSpendFilters>(def);
   const skeleton = useDelayedFlag(!q.data && !q.error);
   const busy = useDelayedFlag(q.isFetching && q.isPlaceholderData);
-  if (q.error && !q.data && !gone) return <InsightsFailed onRetry={() => void q.refetch()} />;
+  if (q.error && !q.data && !gone) return <InsightsFailed error={q.error} onRetry={() => void q.refetch()} />;
   const d = q.data;
   if (!d || skeleton) return <LoadingShape sections={ADMIN_SPENDING_SHAPE} shown={skeleton} />;
   const spent = d.days.some((x) => x.usd > 0);
@@ -92,7 +106,7 @@ export function AdminSpendingScreen() {
   return (
     <InsightsFrame tab="spending" url={url} data={d} busy={busy} stale={q.error && !gone ? <StaleNotice q={q} /> : null}>
       {!d.projects.length ? (
-        <Panel><EmptyState icon={ColumnChartIcon} title={t("admin.noProjects.title")} description={t("admin.noProjects.text")} /></Panel>
+        <Panel size="roomy"><EmptyState icon={ColumnChartIcon} title={t("admin.noProjects.title")} description={t("admin.noProjects.text")} /></Panel>
       ) : (
         <>
           <StatTiles className="lg:grid-cols-4 lg:grid-flow-row">
@@ -109,13 +123,9 @@ export function AdminSpendingScreen() {
             })}
           </StatTiles>
           <div className="grid gap-4 xl:grid-cols-12">
-            <Panel className="xl:col-span-7" icon={ColumnChartIcon} title={t("admin.spend.perDay")}>
-              {spent ? (
-                <BarChart label={t("admin.spend.perDay")} format={usdText} hideLegend categories={d.days.map((x) => formatDate(Date.parse(x.day)))} series={perDay} />
-              ) : <EmptyState icon={ColumnChartIcon} title={t("admin.spend.noSpend")} description={t("admin.spend.noSpendText")} />}
-            </Panel>
-            <BreakdownCard className="xl:col-span-5" title={t("admin.spend.where")} parts={agentParts(t, d)} otherLabel={t("admin.spend.other")} format={usdText}
-              icon={InfoIcon} empty={{ title: t("admin.spend.whereEmpty"), description: t("admin.spend.whereEmptyText") }}
+            <SpendPerDay className="xl:col-span-7" spent={spent} categories={d.days.map((x) => t.date(Date.parse(x.day)))} series={perDay} />
+            <BreakdownCard size="roomy" className="xl:col-span-5" title={t("admin.spend.where")} parts={agentParts(t, d)} otherLabel={t("admin.spend.other")} format={usdText}
+              empty={{ title: t("admin.spend.whereEmpty"), description: t("admin.spend.whereEmptyText") }}
               footnote={d.costLowerBound ? t("admin.q.cvd.lowerBound") : undefined} />
           </div>
           <FilterSurface>
@@ -129,16 +139,16 @@ export function AdminSpendingScreen() {
               onApply={(v, o) => list.set(v, o)}
               filters={(draft, patch) => <FilterChecks label={t("admin.spend.col.outcome")} value={draft.outcome} options={outcomes} onChange={(outcome) => patch({ outcome })} />}>
               {({ summary }) => (
-                <Panel flush icon={LogIcon} title={t("admin.spend.perRequest")} count={panelCount(list.total, list.totalCapped)}
+                <Panel flush size="roomy" title={t("admin.spend.perRequest")} count={panelCount(list.total, list.totalCapped)}
                   toolbar={<Toolbar end={<><SavedViewsMenu /><ColumnsMenu columns={columns} hidden={list.hidden} onChange={list.setHidden} /><ExportCsv path={def.path} filterQuery={list.filterQuery} total={list.total ?? 0} file="cost-per-request.csv"
                     words={{ none: t("admin.spend.exportNone"), failed: t("admin.spend.exportFailed"), note: (n) => t("admin.spend.exportNote", { n }) }} /></>}>{null}</Toolbar>}
                   footnote={t("admin.spend.exportNote", { n: formatNumber(CSV_MAX_ROWS) })}>
                   {summary}
                   <DataTable label={t("admin.spend.perRequest")} columns={columns} hidden={list.hidden} rows={list.rows} rowKey={(r) => r.id} loading={list.loading}
                     sort={list.sort} onSortChange={list.onSortChange} paging={list.paging}
-                    error={list.loadError ? { title: t("admin.loadFailed"), cause: errorText(list.loadError), onRetry: () => void list.query.refetch() } : null}
+                    error={list.loadError ? listError(t, list.loadError, t("admin.loadFailed"), () => void list.query.refetch()) : null}
                     empty={filtered
-                      ? { icon: LogIcon, title: t("admin.spend.noMatch"), description: t("admin.spend.noMatchText") }
+                      ? { icon: LogIcon, title: t("admin.spend.noMatch"), description: t("ui.list.noMatchText"), action: <ClearFilters onClear={() => list.set(DEFAULTS)} /> }
                       : { icon: LogIcon, title: t("admin.spend.noRequests"), description: t("admin.spend.noRequestsText") }} />
                 </Panel>
               )}

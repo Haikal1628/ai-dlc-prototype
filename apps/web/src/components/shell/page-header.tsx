@@ -135,7 +135,7 @@ export function PageHeader({ title, crumb, status, actions, more, description, t
         </p> : <div className="max-w-[72ch] text-body-sm wrap-anywhere text-fg-3">{description}</div>)}
       </div>
       {(actions || extra) && (
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className={cn("ml-auto flex flex-wrap items-center gap-2", large && "self-end")}>
           {actions}
           {extra && <>
             <div className="contents max-md:hidden">{extra.map((a) => <ActionButton key={a.label} a={a} />)}</div>

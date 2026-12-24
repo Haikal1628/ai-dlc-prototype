@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { Actor } from "@starterkit/shared/aidlc/run";
 import { Panel } from "@starterkit/ui/ds";
@@ -18,7 +18,9 @@ import { ActivityFeed } from "./activity-feed";
 import { EventsNote } from "./events-note";
 
 /** The run page's Activity tab, loaded when it opens (Flow is the default): the log's lines, filtered by the address. */
-export default function ActivityTab({ space, id, log, names, retryAt, onOpenWork }: {
+export default function ActivityTab({ tabs, space, id, log, names, retryAt, onOpenWork }: {
+  /** The run page's Flow / Activity / Files, the head of this card. */
+  tabs?: ReactNode;
   space: string; id: string; log: readonly RunEvent[]; names: Names;
   /** When the broken live stream is tried again; null while it is up. */
   retryAt: number | null; onOpenWork: (actor: Actor) => void;
@@ -32,7 +34,7 @@ export default function ActivityTab({ space, id, log, names, retryAt, onOpenWork
   const feed = activityEntries(log, names);
   const feedRows = filter.actor ? feed.rows.filter((r) => r.actor === filter.actor) : feed.rows;
   return (
-    <Panel title={t("run.activity")} actions={(
+    <Panel title={t("run.activity")} tabs={tabs} size="roomy" actions={(
       <span className="flex items-center gap-3 text-caption text-fg-3">
         {feed.demo && <span title={t("act.demoTip")} className="rounded-sm bg-tray px-2 py-0.5 text-fg-2">{t("act.demo")}</span>}
         {t("act.newest")}

@@ -4,15 +4,13 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useMemo } from "react";
 import { RESULTS_RANGES, type ResultsRange } from "@starterkit/shared/aidlc/admin-results";
-import { Panel, Progress, Segmented } from "@starterkit/ui/ds";
+import { ErrorState, Panel, Progress, RouteTabs, Segmented } from "@starterkit/ui/ds";
 import { formatNumber } from "@starterkit/ui/lib/format";
-import { Button } from "@starterkit/ui/ui/button";
-import { Icon } from "@starterkit/ui/ui/icon";
-import { RefreshIcon } from "@starterkit/ui/ui/icons";
 import { PageHeader } from "@/components/shell/page-header";
 import { ApiError } from "@/lib/client/api";
 import { insightsState } from "@/lib/shared/admin-insights-state";
 import { useT } from "../i18n/lang";
+import { listError } from "../list-error";
 
 export type InsightsTab = "results" | "spending";
 const TABS: readonly { tab: InsightsTab; href: string }[] = [{ tab: "results", href: "/aidlc/admin/metrics" }, { tab: "spending", href: "/aidlc/admin/costs" }];
@@ -56,18 +54,13 @@ export function useGoneProject(url: ReturnType<typeof useInsightsUrl>, error: un
   return gone;
 }
 
-/** The page header with an error in place of the tab: the data could not be read, with Retry. */
-export function InsightsFailed({ onRetry }: { onRetry: () => void }) {
+/** The page header with an error in place of the tab (U14): the list's words, centred, with Try again. */
+export function InsightsFailed({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   const t = useT();
   return (
-    <div className="grid gap-section">
+    <div className="grid gap-6">
       <PageHeader title={t("admin.insights.title")} />
-      <Panel>
-        <div className="grid justify-items-start gap-3">
-          <p role="alert" className="m-0 text-body text-fg">{t("admin.loadFailed")}</p>
-          <Button variant="secondary" onClick={onRetry}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>
-        </div>
-      </Panel>
+      <Panel size="roomy"><ErrorState {...listError(t, error, t("admin.loadFailed"), onRetry)} /></Panel>
     </div>
   );
 }
@@ -83,29 +76,25 @@ export function InsightsFrame({ tab, url, data, busy, stale, actions, children }
   const t = useT();
   const d = data;
   return (
-    <div className="grid gap-section" aria-busy={busy || undefined}>
-      <PageHeader title={t("admin.insights.title")} actions={actions} />
+    // U5: the tab's lead line is the page head's; 24 px between parts. U8: Results and Spending are the grey route tabs.
+    <div className="grid grid-cols-1 gap-6" aria-busy={busy || undefined}>
+      <PageHeader title={t("admin.insights.title")} description={t(`admin.${tab}.lead`)} actions={actions} />
       {stale}
-      <div className="grid gap-4">
-        <p className="m-0 text-body text-fg-2">{t(`admin.${tab}.lead`)}</p>
-        <nav aria-label={t("admin.tabs")} className="flex gap-6 border-b border-line">
+      <div className="grid grid-cols-1 gap-4">
+        {/* One row: the tabs on the left, the range on the right; the project choice (many projects) on the next. */}
+        <div data-slot="insights-bar" className="flex flex-wrap items-center gap-3"><RouteTabs aria-label={t("admin.tabs")}>
           {TABS.map((x) => (
-            <Link key={x.tab} href={url.tabHref(x.href)} aria-current={x.tab === tab ? "page" : undefined}
-              className={x.tab === tab ? "-mb-px border-b-2 border-fg pb-2 text-body font-medium text-fg" : "-mb-px border-b-2 border-transparent pb-2 text-body text-fg-2 hover:text-fg"}>
-              {t(`admin.tab.${x.tab}`)}
-            </Link>
+            <Link key={x.tab} href={url.tabHref(x.href)} aria-current={x.tab === tab ? "page" : undefined}>{t(`admin.tab.${x.tab}`)}</Link>
           ))}
-        </nav>
-        <div className="flex flex-wrap items-center gap-3">
-          {d.projects.length > 1 && (
-            <Segmented<string> label={t("admin.project.label")} value={url.st.projectId ?? ""} onChange={(v) => url.set("project", v || null)}
-              options={[{ value: "", label: t("admin.project.all") }, ...d.projects.map((p) => ({ value: p.id, label: p.name }))]} />
-          )}
-          <span className="ml-auto">
+        </RouteTabs><span className="ml-auto">
             <Segmented<ResultsRange> label={t("admin.range.label")} value={d.range} onChange={(v) => url.set("range", v === "30d" ? null : v)}
               options={RESULTS_RANGES.map((r) => ({ value: r, label: t(`admin.range.${r}`) }))} />
-          </span>
-        </div>
+          </span></div>
+        {d.projects.length > 1 && (
+          // Many projects: the choices scroll sideways in their own strip, never the page.
+          <div className="scroll-quiet min-w-0 max-w-full overflow-x-auto"><Segmented<string> label={t("admin.project.label")} value={url.st.projectId ?? ""} onChange={(v) => url.set("project", v || null)}
+            options={[{ value: "", label: t("admin.project.all") }, ...d.projects.map((p) => ({ value: p.id, label: p.name }))]} /></div>
+        )}
         {busy && <div className="relative h-0"><Progress label={t("admin.loading")} hideLabel size="sm" className="absolute inset-x-0 top-0" /></div>}
         {d.capped && <p role="status" className="m-0 text-body-sm text-fg-2">{t("admin.capped", { n: formatNumber(d.cap) })}</p>}
       </div>

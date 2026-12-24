@@ -3,6 +3,10 @@
 # Status web AI-DLC (/aidlc), 22 Des 2026, untuk serah terima UI
 
 Ditulis oleh audit baca-saja (tidak ada file sumber diubah, tidak ada server, database, tes, atau instalasi yang dijalankan).
+> Catatan 23 Des 2026: tabel status di bawah adalah potret 22 Des. Sejak itu semua branch digabung dan di-push (`92a18bf5`); New
+> project (P2), Home Bars dan By project (H3), notifikasi, Settings Admin, aktivitas langsung, dan "Not checked" sudah jadi. Pembagian
+> file terbaru ada di `kerja-paralel-tim-ui.md` bagian 4 dan 5. Daftar U di bagian 7 masih berlaku.
+
 Status di bawah dibaca dari kode di tiga branch, bukan hanya dari log. "Belum dibuktikan di browser" berarti
 `functional-proof.md` tidak mencatat fungsi itu (file itu baru berisi 8 baris bukti: Shell dan sebagian Run page).
 
@@ -305,6 +309,8 @@ dan review.
 | F-D1 | Kantor 3D: Full view, navigasi bersih, enam meja dan pojok permainan, loader dan menara, seret agent (Q46, Q49, Q50, Q56-Q59, `3d-audit-19dec.md`) | L | web | code | Fase D, paling akhir; boleh sesudah serah terima UI 2D |
 
 ## 7. (B) Daftar rapiin UI untuk tim
+
+> Sejak 23 Des 2026 daftar ini dikerjakan sesi AI (design, code, code2), bukan tim UI.
 
 Hanya pekerjaan tampilan. Mockup daftar ini ada di repo, `docs/aidlc/mockups/` (jalur di tabel relatif ke folder itu; buka file `.html` langsung di browser). Mockup lain yang disebut di bagian 2 hanya ada di laptop Alvien: minta bila perlu. Setiap
 item selesai bila: cocok dengan mockup berdampingan di 1440 dan 1280, terang dan gelap; `bun run check` lulus; tidak ada

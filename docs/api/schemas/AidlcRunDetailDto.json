@@ -836,6 +836,27 @@
           "type": "null"
         }
       ]
+    },
+    "alsoChanges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "part": {
+            "type": "string"
+          },
+          "run": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "part",
+          "run"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "required": [

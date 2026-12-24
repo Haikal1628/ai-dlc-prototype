@@ -71,7 +71,7 @@ const strs = (x: unknown): string[] => (Array.isArray(x) ? x.filter((s): s is st
 /** The settings as `main` holds them, so a run branch cut before a settings change still gets it; the working copy without `main`. */
 async function projectText(dir: string): Promise<string> {
   if (existsSync(dir)) {
-    const r = await sh(["git", "show", "main:.aidlc/project.json"], dir);
+    const r = await sh(["git", "show", "refs/heads/main:.aidlc/project.json"], dir);
     if (r.exit === 0) return r.out;
   }
   return readFileSync(path.join(dir, ".aidlc/project.json"), "utf8");
@@ -94,7 +94,7 @@ export async function readProject(dir: string): Promise<ProjectConfig> {
  */
 export async function projectPolicy(dir: string): Promise<Policy> {
   if (!existsSync(dir)) return POLICY;
-  const r = await sh(["git", "show", "main:.aidlc/project.json"], dir);
+  const r = await sh(["git", "show", "refs/heads/main:.aidlc/project.json"], dir);
   if (r.exit !== 0) return POLICY;
   try {
     const raw = JSON.parse(r.out) as Record<string, unknown>;

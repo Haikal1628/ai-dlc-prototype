@@ -936,7 +936,8 @@ hover, Down soft fill): removing reads as removing.
 - **Loading**: shimmer skeletons in the final shape (§7.2): text bars 10 px radius 4, chart = gridlines + 3 ghost
   bars, table = header + 8 rows.
 - **Empty**: inside the card, centred, 20 px icon in a 40 px `--tray` circle, `title-3` + `body-sm` fg-3, one ghost
-  or secondary button. Filtered-empty offers "Clear filters".
+  or secondary button. Filtered-empty offers "Clear filters". A page may pass `art`, a small picture that tells what
+  happens there (`ds/state-art`, 208 x 96 px, wordless, loaded on demand), in place of the icon; the same on Error.
 - **Error (no data)**: same layout, Down icon, what + why + next, "Try again" secondary.
 - **Error (has data)** and **stale**: page `Notice` (40 px, radius 10, Degraded soft, ink text, icon) above the
   tiles; panel-level `StaleNote` in the tray footnote ("Data from 14:02 WIB · source name").

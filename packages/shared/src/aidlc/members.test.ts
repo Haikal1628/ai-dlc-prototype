@@ -89,16 +89,16 @@ describe("project members (PRD 4.3)", () => {
   it("viewerFor picks the role a person decides with, or says why they cannot", () => {
     const g1 = atG1();
     expect(viewerFor(project(), "Rina", "g1", g1, T)).toEqual({ person: "Rina", role: "Owner" });
-    expect(viewerFor(project(), "Lia", "g1", g1, T)).toMatch(/Lia cannot decide G1/);
+    expect(viewerFor(project(), "Lia", "g1", g1, T)).toMatch(/Lia cannot decide the plan approval/);
     // PRD 0.78: an Admin decides G1 at any time; on an escalated gate the log says it went through escalation.
     expect(viewerFor(project(), "Sari", "g1", g1, T)).toEqual({ person: "Sari", role: "Owner" });
     expect(viewerFor(project(), "Sari", "g1", gateTimeout(g1, T), T)).toEqual({ person: "Sari", role: "Admin" });
-    expect(viewerFor(project(), "Dimas", "g1", g1, T)).toMatch(/Dimas cannot decide G1/);
+    expect(viewerFor(project(), "Dimas", "g1", g1, T)).toMatch(/Dimas cannot decide the plan approval/);
     expect(viewerFor(project(), "Nobody", "g1", g1, T)).toMatch(/not a member/);
     const decided = decideG1(g1, { person: "Rina", role: "Owner" }, "approve", "", T)!;
     // PRD 0.78: Rina requested it, so she decides G2; Dimas (a former Tech Lead, a Member now) does not.
     expect(viewerFor(project(), "Rina", "g2", decided, T)).toEqual({ person: "Rina", role: "Approver" });
-    expect(viewerFor(project(), "Dimas", "g2", decided, T)).toMatch(/Dimas cannot decide G2/);
+    expect(viewerFor(project(), "Dimas", "g2", decided, T)).toMatch(/Dimas cannot decide the final approval/);
     expect(viewerFor(project(), "Sari", "kill", decided, T)).toEqual({ person: "Sari", role: "Admin" });
     expect(viewerFor(project(), "Rina", "request", decided, T)).toEqual({ person: "Rina", role: "Owner" });
     expect(viewerFor(project(), "Dimas", "request", decided, T)).toMatch(/a Requester, an Owner or an Admin/);

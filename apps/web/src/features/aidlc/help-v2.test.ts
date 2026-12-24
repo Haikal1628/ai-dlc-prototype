@@ -22,12 +22,16 @@ describe("helpPage: which page Help opens on", () => {
 });
 
 describe("Questions", () => {
-  it("On this page: two or three questions for each page; Often asked: the PRD's five", () => {
+  it("On this page: two or three questions for each page; Often asked: the PRD's five, less any the page already asks (Q48)", () => {
     for (const p of ["home", "decisions", "decision", "requests", "request", "projects"] as const) {
       const q = helpQuestions(en, p);
       expect(q.page.length).toBeGreaterThanOrEqual(2);
       expect(q.page.length).toBeLessThanOrEqual(3);
-      expect(q.often.map((x) => x.key)).toEqual([...OFTEN_ASKED]);
+      // By question, not key: Projects' own "who" (who is in a project) is another question than Often asked's "who".
+      const asked = new Set(q.page.map((x) => x.question));
+      const five = helpQuestions(en, null).often;
+      expect(five.map((x) => x.key)).toEqual([...OFTEN_ASKED]);
+      expect(q.often.map((x) => x.key)).toEqual(five.filter((x) => !asked.has(x.question)).map((x) => x.key));
     }
     expect(helpQuestions(en, null).page).toEqual([]);
   });
@@ -120,5 +124,28 @@ describe("helpRole", () => {
     expect(helpRole(ps, "b")).toBe("Owner");
     expect(helpRole(ps, null)).toBe("Admin");
     expect(helpRole([], null)).toBe("Member");
+  });
+});
+
+// Q48 (PRD 1140, less text): Help answers over 150 characters are shortened and the two pairs of twin answers merged, so
+// no page lists the same question under "On this page" and again under "Often asked".
+describe("Help says less (Q48)", () => {
+  const PAGES = ["home", "decisions", "decision", "requests", "request", "projects"] as const;
+  it("every answer is at most 150 characters, in both languages", () => {
+    for (const t of [en, id]) for (const p of [null, ...PAGES]) {
+      const qs = helpQuestions(t, p);
+      for (const x of [...qs.page, ...qs.often]) expect(x.answer.length, `${p}:${x.key}`).toBeLessThanOrEqual(150);
+    }
+  });
+  it("no page lists a question twice, and no two questions share an answer", () => {
+    for (const p of PAGES) {
+      const qs = helpQuestions(en, p);
+      const all = [...qs.page, ...qs.often];
+      expect(new Set(all.map((x) => x.question)).size, p).toBe(all.length);
+    }
+    const every = PAGES.flatMap((p) => { const qs = helpQuestions(en, p); return [...qs.page, ...qs.often]; });
+    const byQuestion = new Map(every.map((x) => [x.question, x.answer]));
+    const answers = [...byQuestion.values()].map((a) => a.slice(0, 40));
+    expect(new Set(answers).size).toBe(answers.length);
   });
 });

@@ -8,6 +8,7 @@ import { log } from "./kernel/log";
 import { closeNotificationStreams } from "./modules/notifications";
 import { AIDLC_STREAM_PATH, closeAidlcStreams } from "./modules/aidlc";
 import { callsLogged } from "./modules/integrations";
+import { isUpload } from "./kernel/parse";
 
 const { API_HOST, API_PORT, NODE_ENV, MAIL_TRANSPORT } = config();
 if (NODE_ENV === "production" && MAIL_TRANSPORT === "log") log.warn("ALLOW_MAIL_LOG: production runs with MAIL_TRANSPORT=log; no mail is sent (trial only)");
@@ -19,6 +20,8 @@ const server = Bun.serve({ hostname: API_HOST, port: API_PORT, fetch: (r, server
     const path = new URL(r.url).pathname;
     if (path === "/v1/notifications/stream" || AIDLC_STREAM_PATH.test(path)) server.timeout(r, 30);
   }
+  // A request's attached file on a slow line may pause longer than 10 s between chunks (F-A7).
+  if (isUpload(r)) server.timeout(r, 60);
   return app.handle(r);
 }, error: (e) => unexpected(e) });
 log.info({ url: server.url.href }, "api listening");

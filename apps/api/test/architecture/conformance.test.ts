@@ -249,6 +249,7 @@ const NON_LIST_GETS: Record<string, string> = {
   "GET /v1/me": "the signed-in user",
   "GET /v1/spaces/:spaceId/aidlc/project": "the space's one AI-DLC project (DEC-066)",
   "GET /v1/spaces/:spaceId/aidlc/parts": "the project's parts (PRD 0.85), at most 12, with the repository write's state; not a paged list",
+  "GET /v1/spaces/:spaceId/aidlc/runs/:id/attachments": "a run's attached files (F-A7), at most 5; not a paged list",
   "GET /v1/spaces/:spaceId/aidlc/stream": "the space's run invalidation stream (SSE, {id, seq} only), not a paged list",
   "GET /v1/aidlc/home": "the AI-DLC Home summary across the caller's spaces, capped (FR-UI-24)",
   "GET /v1/aidlc/kill": "the organisation's kill switch, one row (Q4, decision 30)",

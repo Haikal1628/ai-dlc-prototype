@@ -6,6 +6,7 @@ import { ApiError } from "../../kernel/errors";
 import { type Ctx, sessions, sessionLive } from "../auth";
 import { spaceAccessOf, spaceExists } from "../spaces";
 import { users } from "../users";
+import { holdsAidlcMembers } from "./app-admin";
 import { accessCheckDue } from "./rules";
 
 /**
@@ -38,7 +39,9 @@ async function allowed(ctx: Ctx, spaceId: string): Promise<"ok" | "session" | "a
     .where(and(eq(sessions.id, ctx.sid), eq(users.id, ctx.user.id), sessionLive(), eq(users.isActive, true), eq(users.mustChangePassword, false)));
   if (live.length !== 1) return "session";
   if (isSuperadmin(ctx.user.roles)) return (await spaceExists(db, spaceId)) ? "ok" : "access";
-  return (await spaceAccessOf(db, ctx.user.id, spaceId)).can.has("aidlc.view") ? "ok" : "access";
+  if ((await spaceAccessOf(db, ctx.user.id, spaceId)).can.has("aidlc.view")) return "ok";
+  // The app's Admin reads every AI-DLC project without being its member (PRD 4.3): their role as it is now, not as the stream opened.
+  return (await db.transaction((tx) => holdsAidlcMembers(tx, ctx.user.id, spaceId))) ? "ok" : "access";
 }
 
 export async function aidlcStream(ctx: Ctx, request: Request): Promise<Response> {

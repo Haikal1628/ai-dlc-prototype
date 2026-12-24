@@ -50,9 +50,9 @@ export function LangSwitch({ collapsed = false }: { collapsed?: boolean }) {
   const busy = useDelayedFlag(pending);
   if (langPlace(path, collapsed, starter) !== "footer") return null;
   return (
-    <div data-slot="lang-switch" aria-busy={busy || undefined} className="flex items-center gap-2 px-1.5">
-      <Segmented value={lang} onChange={pick} label={LANG_LABEL[lang]} options={OPTIONS} />
-      {busy && <Icon icon={SpinnerIcon} className="size-4 text-fg-3 motion-safe:animate-spin" />}
+    <div data-slot="lang-switch" aria-busy={busy || undefined} className="relative">
+      <Segmented value={lang} onChange={pick} label={LANG_LABEL[lang]} options={OPTIONS} fill />
+      {busy && <Icon icon={SpinnerIcon} className="absolute top-2 right-2 z-10 size-4 text-fg-3 motion-safe:animate-spin" />}
     </div>
   );
 }

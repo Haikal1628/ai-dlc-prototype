@@ -4,6 +4,7 @@ import { type Health, type StatusTone, toStatusTone } from "@starterkit/ui/lib/s
 import type { Environment } from "@starterkit/shared/integrations";
 import type { Decision as DecisionKind } from "@starterkit/shared/aidlc/run";
 import type { SpaceRole } from "@starterkit/shared/spaces";
+import type { AttachmentKind } from "@starterkit/shared/aidlc/attachments";
 
 /**
  * Status chips by meaning: every status, state or result chip takes its colour from this one map, through
@@ -55,6 +56,8 @@ export const CATEGORIES = {
   decisionKind: { g1: "indigo", g2: "violet", g3: "teal", answer: "brown", parked: "pink" } satisfies Record<Exclude<DecisionKind, "rollback">, CategorySlot>,
   // See the work's role avatar (mockup intip-pekerjaan B): one hue per AI-DLC agent, slate for the rest
   aidlcActor: { Planner: "indigo", Designer: "pink", Builder: "teal", TestAutomation: "violet", Security: "brown" },
+  // An attached file's kind tile (F-A7, mockup request-baru-modal): one hue per kind; the four image kinds are one, "image".
+  attachmentKind: { pdf: "violet", docx: "indigo", md: "teal", image: "pink" } satisfies Record<Exclude<AttachmentKind, "png" | "jpeg" | "gif" | "webp"> | "image", CategorySlot>,
 } as const satisfies Record<string, Record<string, CategorySlot>>;
 
 export type CategoryDomain = keyof typeof CATEGORIES;

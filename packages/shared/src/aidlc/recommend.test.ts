@@ -18,6 +18,11 @@ describe("recommend: G2 (decision 24, stage 1)", () => {
   it("approve only when every check passed and the risk is not high", () => {
     expect(g2({})).toEqual({ choice: "approve", because: "allChecks" });
   });
+  it("never approve work that changed no file, whatever the checks say; an unknown count changes nothing", () => {
+    const of = (files?: number) => recommend({ gate: "g2", run: run({ stage: "verified", verdict: "PASS" }), checks: ALL, files });
+    expect(of(0)).toEqual({ choice: null, because: "noChange" });
+    expect([of(1)?.choice, of(undefined)?.choice]).toEqual(["approve", "approve"]);
+  });
   it("no recommendation, with the reason, when a check failed, is missing, or the risk is high", () => {
     expect(g2({ ci: false })).toEqual({ choice: null, because: "checkFailed" });
     expect(g2({ qaAllMet: false })).toEqual({ choice: null, because: "checkFailed" });

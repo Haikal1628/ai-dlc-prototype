@@ -18,12 +18,12 @@ export function mergeBlocks(kept: readonly AidlcActivityDto[], read: readonly Ai
 /** The seq the next read starts after: the last block kept, else 0. */
 export const lastSeqOf = (kept: readonly AidlcActivityDto[]) => kept.at(-1)?.seq ?? 0;
 
-export interface TermBlock { seq: number; head: string; lines: string[] }
+export interface TermBlock { seq: number; head: string; lines: string[]; /** When it was reported. */ at?: number }
 /** The watched agent's blocks as Terminal rows: the first line says what happens, the lines under it show it. */
 export function termBlocks(blocks: readonly AidlcActivityDto[], actor: string): TermBlock[] {
   return blocks.filter((b) => b.actor === actor).map((b) => {
     const [head = "", ...lines] = b.block.split("\n");
-    return { seq: b.seq, head, lines };
+    return { seq: b.seq, head, lines, at: Date.parse(b.at) };
   });
 }
 

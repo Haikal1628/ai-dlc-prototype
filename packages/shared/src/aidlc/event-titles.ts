@@ -58,6 +58,7 @@ export const EVENT_TITLES = {
   // areas (engine contract 0.79 section 3)
   areaMissing: "Area not found",
   sharedTouched: "Touches shared code",
+  planAlsoChanges: "Plan changes another part",
   outsideArea: "Change outside the area",
   stepRetried: "Step retried",
   stepInterrupted: "Step interrupted, cost unknown",
@@ -80,6 +81,7 @@ export const EVENT_TITLES = {
   previewReady: "Test server ready",
   previewUnhealthy: "Test server is not healthy",
   previewNotStopped: "Test server of this run did not stop",
+  previewNotStarted: "Test server not started",
   notApplied: "{applied} approval not applied",
   // the conditional agents (PRD §4.5)
   rosterSet: "Agents for this run",

@@ -66,8 +66,9 @@ export function AidlcHomeScreen() {
         {parts.length > 0 && (
           <PartFilter parts={parts} value={part} onChange={(p) => setParam("part", p)} />
         )}
-        <Segmented label={t("home4.range")} value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r, label: t(`home4.range.${r}`) }))} />
-        <Button variant="secondary" size="icon" aria-label={t("home4.refresh")} title={t("home4.refresh")} aria-busy={busy || undefined} onClick={() => void q.refetch()}>
+        <Segmented size="lg" label={t("home4.range")} value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r, label: t(`home4.range.${r}`) }))} />
+        <span aria-hidden="true" className="mx-1 h-5 w-px bg-line" />
+        <Button variant="secondary" size="icon" className="size-9" aria-label={t("home4.refresh")} title={t("home4.refresh")} aria-busy={busy || undefined} onClick={() => void q.refetch()}>
           <Icon icon={RefreshIcon} className={busy ? "size-4 motion-safe:animate-spin" : "size-4"} />
         </Button>
         <DecisionBell />
@@ -76,9 +77,9 @@ export function AidlcHomeScreen() {
   );
   if (q.error && !q.data) {
     return (
-      <div className="grid gap-section">
+      <div className="grid gap-6">
         {header}
-        <Panel>
+        <Panel size="roomy">
           <div className="grid justify-items-start gap-3">
             <p role="alert" className="m-0 text-body text-fg">{t("home.loadFailed")}</p>
             <Button variant="secondary" onClick={() => void q.refetch()}><Icon icon={RefreshIcon} />{t("data.retry")}</Button>
@@ -91,11 +92,11 @@ export function AidlcHomeScreen() {
   if (!h || skeleton) return <LoadingShape sections={AIDLC_HOME_SHAPE} shown={skeleton} />;
   const now = clock || Math.max(h.runs.from, ...h.runs.dots.map((d) => d.at));
   return (
-    <div className="grid gap-section" aria-busy={busy || undefined}>
+    <div className="grid gap-6" aria-busy={busy || undefined}>
       {header}
       {q.error && <StaleNotice q={q} />}
       <RunsCard h={h} now={now} view={viewOf(search.get("view"))} onView={(v) => setParam("view", v === "dots" ? null : v)} />
-      <div className="grid items-start gap-section xl:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)]">
         <ProjectsCard h={h} />
         <DecideCard h={h} />
       </div>

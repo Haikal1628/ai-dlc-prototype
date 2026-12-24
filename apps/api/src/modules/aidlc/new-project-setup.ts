@@ -59,12 +59,12 @@ async function copy(source: Source, dir: string): Promise<string | null> {
 
 async function starter(dir: string): Promise<string | null> {
   const hasCommit = (await git(dir, ["rev-parse", "--verify", "--quiet", "refs/heads/main"])).ok;
-  if (hasCommit && (await git(dir, ["cat-file", "-e", `main:${SETTINGS}`])).ok) return null;
+  if (hasCommit && (await git(dir, ["cat-file", "-e", `refs/heads/main:${SETTINGS}`])).ok) return null;
   const entries = hasCommit
-    ? (await git(dir, ["ls-tree", "main"])).out.split("\n").filter(Boolean).map((l) => { const [meta, name] = l.split("\t"); return { name: name!, dir: meta!.split(" ")[1] === "tree" }; })
+    ? (await git(dir, ["ls-tree", "refs/heads/main"])).out.split("\n").filter(Boolean).map((l) => { const [meta, name] = l.split("\t"); return { name: name!, dir: meta!.split(" ")[1] === "tree" }; })
     : [];
   let testScript = false;
-  const pkg = hasCommit ? await git(dir, ["show", "main:package.json"]) : { ok: false, out: "" };
+  const pkg = hasCommit ? await git(dir, ["show", "refs/heads/main:package.json"]) : { ok: false, out: "" };
   if (pkg.ok) {
     try {
       testScript = typeof (JSON.parse(pkg.out) as { scripts?: { test?: unknown } }).scripts?.test === "string";
@@ -111,7 +111,7 @@ async function setupRepoIn(source: Source, w: Where & { signal?: AbortSignal }):
   }
   const problem = await starter(final);
   if (problem) return { ok: false, error: problem };
-  const head = await git(final, ["rev-parse", "main"]);
+  const head = await git(final, ["rev-parse", "refs/heads/main"]);
   return head.ok ? { ok: true, commit: head.out } : { ok: false, error: "The new repository has no main branch." };
 }
 

@@ -7,7 +7,7 @@ import type { AidlcAwayBody, AidlcAwayDto, AidlcMemberPermissionsBody, AidlcMemb
 import type { SpaceMemberDto } from "@starterkit/shared/contracts/spaces";
 import type { Page } from "@starterkit/shared/contracts/common";
 import { api, retryUnlessNotFound } from "@/lib/client/api";
-import { AIDLC_KEY, aidlcActivityKey, aidlcMemberPermissions, aidlcPartMatch, aidlcParts, aidlcAway, aidlcBoardColumn, aidlcEvents, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWaitingForMe, aidlcWorkingNow, spaceMemberFaces } from "@/lib/shared/queries";
+import { AIDLC_KEY, aidlcActivityKey, aidlcMemberPermissions, aidlcPartMatch, aidlcParts, aidlcAway, aidlcBoardColumn, aidlcOpenRequests, aidlcEvents, aidlcProject, aidlcProjectPlace, aidlcRun, aidlcRunPlace, aidlcWaitingForMe, aidlcWorkingNow, spaceMemberFaces } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
 import { connectAidlcRuns } from "./live-runs";
 import { errorWords, runWords, type Words } from "./localize";
@@ -39,6 +39,12 @@ export function useAidlcProjectPlace(id: string) {
 /** One board column's page of runs (PRD 12.4: the board of a project); paging keeps the cards shown meanwhile. */
 export function useAidlcBoardColumn(projectId: string, stages: readonly string[], page: number) {
   const { key, url } = aidlcBoardColumn(projectId, stages, page);
+  return useQuery({ queryKey: key, queryFn: () => api<Page<AidlcRequestRowDto>>(url), placeholderData: (prev) => prev });
+}
+
+/** The project's requests not finished yet, for "Working side by side" (Q53). */
+export function useAidlcOpenRequests(projectId: string) {
+  const { key, url } = aidlcOpenRequests(projectId);
   return useQuery({ queryKey: key, queryFn: () => api<Page<AidlcRequestRowDto>>(url), placeholderData: (prev) => prev });
 }
 
@@ -101,9 +107,10 @@ export function useAidlcParts(space: string) {
 }
 
 /** The part read from a request's words, for New request's check step; read only, though the API takes it as a POST. */
-export function useAidlcPartMatch(space: string, text: string, enabled: boolean) {
-  const { key, url } = aidlcPartMatch(space, text);
-  return useQuery({ queryKey: key, queryFn: () => api<MatchPartDto>(url, { method: "POST", body: JSON.stringify({ text }) }), enabled: enabled && !!space && !!text, staleTime: 60_000 });
+/** `part`: the part the requester chose ("Change part"), or "app"; null reads it from the words. The last answer stays while another part is asked. */
+export function useAidlcPartMatch(space: string, text: string, part: string | null, enabled: boolean) {
+  const { key, url } = aidlcPartMatch(space, text, part);
+  return useQuery({ queryKey: key, queryFn: () => api<MatchPartDto>(url, { method: "POST", body: JSON.stringify({ text, ...(part ? { part } : {}) }) }), enabled: enabled && !!space && !!text, staleTime: 5_000, placeholderData: (old, q) => (q?.queryKey.includes(space) ? old : undefined) });
 }
 
 /** The parts actions (PRD 0.85): suggest, place a new part, save the list, try the repository write again. */

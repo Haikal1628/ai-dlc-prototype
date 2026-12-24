@@ -241,6 +241,61 @@
       ],
       "additionalProperties": false
     },
+    "part": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "turn": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "whole": {
+              "type": "boolean"
+            },
+            "next": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "run",
+            "whole",
+            "next"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "run": {
       "type": "object",
       "propertyNames": {
@@ -272,6 +327,8 @@
     "waitingFor",
     "decidedBy",
     "cost",
+    "part",
+    "turn",
     "run"
   ],
   "additionalProperties": false

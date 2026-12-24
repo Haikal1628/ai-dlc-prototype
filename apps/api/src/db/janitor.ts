@@ -5,7 +5,7 @@ import { client } from "../kernel/db";
 import { errorDetail } from "../kernel/errors";
 import { LOCKS } from "../kernel/locks";
 import { log } from "../kernel/log";
-import { purgeActivity } from "../modules/aidlc";
+import { purgeActivity, purgeAttachments } from "../modules/aidlc";
 import { purgeAudit } from "../modules/audit";
 import { purgeAuth } from "../modules/auth";
 import { purgeCalls } from "../modules/integrations";
@@ -24,7 +24,7 @@ export async function runJanitor(): Promise<Record<string, number> | null> {
     const [lock] = await db.execute<{ ok: boolean }>(sql`select pg_try_advisory_lock(${LOCKS.janitor}) as ok`);
     if (!lock?.ok) return null;
     try {
-      const counts = { ...(await purgeAuth(db)), ...(await purgeOAuth(db)), ...(await purgeAudit(db)), ...(await purgeCalls(db)), report_files: (await purgeReportFiles(db)).removed, mapping_executions: await recoverMappingExecutions(db), aidlc_activity: await purgeActivity(db) };
+      const counts = { ...(await purgeAuth(db)), ...(await purgeOAuth(db)), ...(await purgeAudit(db)), ...(await purgeCalls(db)), report_files: (await purgeReportFiles(db)).removed, mapping_executions: await recoverMappingExecutions(db), aidlc_activity: await purgeActivity(db), aidlc_attachments: await purgeAttachments(db) };
       log.info({ counts }, "janitor");
       return counts;
     } finally {

@@ -1,5 +1,6 @@
-import type { PlainCare, PlainLine, PlainStepKey, PlainStepState } from "@starterkit/shared/aidlc/plain";
-import type { ParkCause } from "@starterkit/shared/aidlc/run";
+import type { AidlcRequestRowDto } from "@starterkit/shared/contracts/aidlc";
+import { plainLine, type PlainCare, type PlainLine, type PlainStepKey, type PlainStepState } from "@starterkit/shared/aidlc/plain";
+import type { ParkCause, RunState } from "@starterkit/shared/aidlc/run";
 import { formatMinor } from "@starterkit/ui/lib/format";
 import type { T } from "./i18n";
 
@@ -21,6 +22,16 @@ function people(t: T, who: WaitingFor): string {
   const rest = all.length - 2;
   return t("plain.or", { list: `${all[0]}, ${all[1]}`, last: t(rest === 1 ? "plain.oneOther" : "plain.others", { n: rest }) });
 }
+
+/** A queued request's turn (Q53, PRD 1.08 and 1.10): the request ahead by number, or its place in line for the whole app. */
+export function turnWords(t: T, turn: { run: number; whole: boolean; next: boolean }, part: { name: string | null } | null): string {
+  if (part && part.name === null && turn.next) return t("turn.whole");
+  if (turn.whole) return t("turn.behindWhole", { run: turn.run });
+  return part?.name ? t("turn.part", { run: turn.run, part: part.name }) : t("turn.run", { run: turn.run });
+}
+/** Where a request row is now, in one sentence: its turn while it waits for one, else the plain line of its state. */
+export const whereWords = (t: T, r: Pick<AidlcRequestRowDto, "run" | "turn" | "part" | "waitingFor" | "decidedBy">): string =>
+  r.turn ? turnWords(t, r.turn, r.part) : plainLineWords(t, plainLine(r.run as unknown as RunState), r.waitingFor, r.decidedBy);
 
 export const causeWords = (t: T, cause: ParkCause): string => t(`plain.cause.${cause}`);
 

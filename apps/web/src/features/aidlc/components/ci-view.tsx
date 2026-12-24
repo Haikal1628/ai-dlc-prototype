@@ -8,7 +8,8 @@ import { Icon } from "@starterkit/ui/ui/icon";
 import { CommandsIcon } from "@starterkit/ui/ui/icons";
 import { useT } from "../i18n/lang";
 import { outputTone } from "../code-tokens";
-import { ciRounds, type CiCheck } from "../work-model";
+import { ciRounds, type CiCheck } from "../work-model";
+import { Masked } from "./masked";
 
 const OUTPUT_TONE = { pass: "text-code-mint glow", fail: "text-code-red glow", plain: "text-code-mute" } as const;
 const DOT = { ok: "text-code-mint", fail: "text-code-red", running: "text-code-gold" } as const;
@@ -27,7 +28,7 @@ function Check({ c }: { c: CiCheck }) {
         {state === "ok" && <span className="text-code-mint"><span aria-hidden="true">✓</span><span className="sr-only">{t("work.exit", { code: 0 })}</span></span>}
         {c.ms != null && <span className="ml-auto font-mono text-code-mute">{formatNumber(c.ms)} ms</span>}
       </h4>
-      {c.lines.map((l, i) => <p key={i} className={cn("font-mono whitespace-pre-wrap break-all", OUTPUT_TONE[outputTone(l)])}>{l}</p>)}
+      {c.lines.map((l, i) => <p key={i} className={cn("font-mono whitespace-pre-wrap break-all", OUTPUT_TONE[outputTone(l)])}><Masked line={l} /></p>)}
     </section>
   );
 }

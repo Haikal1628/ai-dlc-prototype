@@ -60,7 +60,7 @@ describe("decisions: approvals, separation of duties, versions", () => {
 
   it("G1 is bound to the Goal Baseline version and G2 to the commit", () => {
     const g1 = withBaseline(atG1(), "gb-2");
-    expect(decisionProblem(RINA_O, g1, "g1", "approve", "", "gb-1")).toMatch(/Goal Baseline changed/);
+    expect(decisionProblem(RINA_O, g1, "g1", "approve", "", "gb-1")).toMatch(/The plan changed/);
     expect(decideG1(g1, RINA_O, "approve", "", T, "gb-1")).toBeNull();
     expect(decideG1(g1, RINA_O, "approve", "", T, "gb-2")!.log.at(-1)?.version).toBe("gb-2");
     const r = withReviewSha(verified(HIGH), "abc1234");

@@ -4,7 +4,7 @@ import { matchPart, partId, partsProblem, stubSuggest, SUGGEST_AGAIN_MAX, takenF
 import type { AidlcPartsDto, MatchPartBody, MatchPartDto, PlacePartBody, PlacePartDto, SavePartsBody, SuggestPartsBody, SuggestPartsDto } from "@starterkit/shared/contracts/aidlc";
 import type { db, InTx } from "../../kernel/db";
 import { ApiError } from "../../kernel/errors";
-import { enqueue, type JobHandler, QUEUES } from "../../kernel/jobs";
+import { enqueue, QUEUES } from "../../kernel/jobs";
 import { recordActivity } from "../audit";
 import type { Ctx } from "../auth";
 import { withSpace } from "../spaces";
@@ -12,7 +12,8 @@ import { users } from "../users";
 import { readSettings, topFolders, writeAreas, type RepoSettings } from "./parts-git";
 import { resolveRepo } from "./repos";
 import { aidlcParts as pt, aidlcProjects as p, aidlcRuns as r } from "./schema";
-import { APP_ROOT, inSpace, iso, manager, member, projectRow, reposRoot, setupBlocks } from "./service";
+import { aheadOfNew } from "./rules";
+import { APP_ROOT, inSpace, iso, manager, member, orgKilled, projectRow, reposRoot, setupBlocks, slotRuns, slotsOf } from "./service";
 
 /**
  * Parts (PRD 0.85; the engine's areas, contract 0.79 §3). The database holds the web's copy; saving enqueues
@@ -57,9 +58,15 @@ async function settingsOf(repoPath: string): Promise<{ dir: string; s: RepoSetti
 const builderOf = (s: RepoSettings | undefined) => (s?.builderPaths.length ? s.builderPaths : ["src/"]);
 const baseOf = (s: RepoSettings | undefined) => builderOf(s)[0]!;
 
-/** A request's part, read from its words; null for the whole app. */
-export async function requestArea(tx: InTx, projectId: string, text: string): Promise<string | null> {
+/** A part the requester chose (PRD 1.10): one the project has now, or the whole app. */
+function chosenPart(id: string, parts: readonly Part[]): string {
+  if (id !== WHOLE_APP && !parts.some((y) => y.id === id)) throw new ApiError("invalid_state", "This part of the app is no longer in the project. Choose another part.");
+  return id;
+}
+/** A request's part: the one chosen, else read from its words; null for the whole app. */
+export async function requestArea(tx: InTx, projectId: string, text: string, chosen?: string): Promise<string | null> {
   const parts = (await rowsOf(tx, projectId)).map(shape);
+  if (chosen) return chosenPart(chosen, parts) === WHOLE_APP ? null : chosen;
   if (!parts.length) return null;
   const m = await model().match(text, parts);
   return m.id === WHOLE_APP ? null : m.id;
@@ -124,8 +131,12 @@ export function matchRequest(ctx: Ctx, b: MatchPartBody): Promise<MatchPartDto> 
     await member(tx, ctx);
     const x = await projectRow(tx, ctx.space!.id);
     const parts = (await rowsOf(tx, x.id)).map(shape);
-    const m = parts.length ? await model().match(b.text, parts) : { id: WHOLE_APP, word: null };
-    return { id: m.id, name: parts.find((y) => y.id === m.id)?.name ?? null, word: m.word, parts: parts.length };
+    const m = b.part ? { id: chosenPart(b.part, parts), word: null } : parts.length ? await model().match(b.text, parts) : { id: WHOLE_APP, word: null };
+    const ahead = aheadOfNew(m.id, await slotsOf(tx, x.id), await slotRuns(tx, x.id));
+    return {
+      id: m.id, name: parts.find((y) => y.id === m.id)?.name ?? null, word: m.word, parts: parts.length, choices: parts.map((y) => ({ id: y.id, name: y.name })),
+      ahead: ahead && { run: ahead.number, whole: ahead.lane === WHOLE_APP && parts.length > 0 }, aiStopped: !!x.killedAt || !!(await orgKilled(tx)),
+    };
   });
 }
 
@@ -204,6 +215,3 @@ export async function writePartsJob(on: typeof db, data: unknown, write: WriteAr
     await tx.update(p).set({ ...done, partsWriteAt: new Date() }).where(eq(p.id, projectId));
   }, on);
 }
-export const partsHandlers = (on: typeof db): Record<typeof QUEUES.aidlcPartsWrite, JobHandler> => ({
-  [QUEUES.aidlcPartsWrite]: async (job) => { await writePartsJob(on, job.data); },
-});

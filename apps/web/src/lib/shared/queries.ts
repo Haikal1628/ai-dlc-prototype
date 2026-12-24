@@ -264,8 +264,10 @@ export const aidlcHome = (projectId?: string, range: "today" | "7d" | "30d" = "t
 export const aidlcSearch = (q: string) => ({ key: [...AIDLC_KEY, "search", q] as const, url: `/api/aidlc/search?q=${encodeURIComponent(q)}` });
 export const aidlcProject = (space: string) => ({ key: [...AIDLC_KEY, "project", space] as const, url: `${aidlcRoot(space)}/project` });
 /** A project's parts (PRD 0.85), and the part read from a request's words for New request's check step (a POST, read only). */
+/** A run's attached files (F-A7), at most 5, for its Files tab. */
+export const aidlcRunAttachments = (space: string, id: string) => ({ key: [...AIDLC_KEY, "attachments", space, id] as const, url: `${aidlcRoot(space)}/runs/${encodeURIComponent(id)}/attachments` });
 export const aidlcParts = (space: string) => ({ key: [...AIDLC_KEY, "parts", space] as const, url: `${aidlcRoot(space)}/parts` });
-export const aidlcPartMatch = (space: string, text: string) => ({ key: [...AIDLC_KEY, "parts", space, "match", text] as const, url: `${aidlcRoot(space)}/parts/match` });
+export const aidlcPartMatch = (space: string, text: string, part: string | null = null) => ({ key: [...AIDLC_KEY, "parts", space, "match", text, part] as const, url: `${aidlcRoot(space)}/parts/match` });
 export const AIDLC_RUN_SORTS = ["number", "updatedAt"] as const;
 export const AIDLC_RUNS = (space: string): TableDef<{ stage: string; q: string }> => ({
   key: AIDLC_KEY[0], path: `${aidlcRoot(space)}/runs`,
@@ -317,6 +319,11 @@ export const aidlcAway = (space: string, page = 1) => ({
 export const aidlcBoardColumn = (projectId: string, stages: readonly string[], page = 1) => ({
   key: [...AIDLC_KEY, "board", projectId, stages.join(","), page] as const,
   url: `/api/aidlc/requests?${new URLSearchParams([["page", String(page)], ["pageSize", "15"], ["sort", "-updatedAt"], ["tab", "all"], ["projectId", projectId], ...stages.map((s) => ["stage", s])])}`,
+});
+/** The project's "Working side by side" card (Q53): its requests not finished yet, oldest first, one page. */
+export const aidlcOpenRequests = (projectId: string) => ({
+  key: [...AIDLC_KEY, "open", projectId] as const,
+  url: `/api/aidlc/requests?${new URLSearchParams([["pageSize", "100"], ["sort", "number"], ["tab", "all"], ["projectId", projectId], ...["running", "waiting", "parked"].map((s) => ["status", s])])}`,
 });
 /** See the work's Working now strip (PRD 12.11): every running request the caller may see, newest first, one page. */
 export const aidlcWorkingNow = () => ({

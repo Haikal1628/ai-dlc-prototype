@@ -23,7 +23,7 @@ const strs = (x: unknown): string[] => (Array.isArray(x) ? x.filter((s): s is st
 
 /** The settings as `main` holds them; null when the repository has no `main` or no settings file. */
 export async function readSettings(dir: string): Promise<RepoSettings | null> {
-  const r = await git(dir, ["show", `main:${FILE}`]);
+  const r = await git(dir, ["show", `refs/heads/main:${FILE}`]);
   if (r.exit !== 0) return null;
   try {
     const raw = JSON.parse(r.out) as Record<string, unknown>;
@@ -37,7 +37,7 @@ export async function readSettings(dir: string): Promise<RepoSettings | null> {
 export async function topFolders(dir: string, builderPaths: readonly string[]): Promise<string[]> {
   const out: string[] = [];
   for (const b of builderPaths) {
-    const r = await git(dir, ["ls-tree", "-d", "--name-only", `main:${b}`]);
+    const r = await git(dir, ["ls-tree", "-d", "--name-only", `refs/heads/main:${b}`]);
     if (r.exit === 0) out.push(...r.out.split("\n").filter(Boolean).map((n) => `${b}${n}/`));
   }
   return out;
@@ -63,7 +63,7 @@ export async function writeAreas(dir: string, areas: readonly { id: string; name
   try {
     const env = { GIT_INDEX_FILE: index };
     const steps = [
-      await git(dir, ["read-tree", "main"], { env }),
+      await git(dir, ["read-tree", "refs/heads/main"], { env }),
       await git(dir, ["update-index", "--add", "--cacheinfo", `100644,${blob.out},${FILE}`], { env }),
     ];
     if (steps.some((s) => s.exit !== 0)) return { ok: false, error: "Git could not prepare the commit." };
@@ -74,7 +74,7 @@ export async function writeAreas(dir: string, areas: readonly { id: string; name
     if (moved.exit !== 0) return { ok: false, error: "main changed while the parts were being written. Try again." };
     // A working copy on main takes the new file, so it does not show as changed.
     const on = await git(dir, ["symbolic-ref", "-q", "HEAD"]);
-    if (on.out === "refs/heads/main") await git(dir, ["checkout", "-q", "main", "--", FILE]);
+    if (on.out === "refs/heads/main") await git(dir, ["checkout", "-q", "refs/heads/main", "--", FILE]);
     return { ok: true, commit: commit.out, changed: true };
   } finally {
     rmSync(index, { force: true });

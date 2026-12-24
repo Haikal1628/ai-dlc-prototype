@@ -4,7 +4,7 @@ import path from "node:path";
 import { newRun, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
 import type { AgentInput } from "../src/agents";
 import { Engine } from "../src/engine";
-import { createAppFixture } from "../src/fixture";
+import { createAppFixture, createFixture } from "../src/fixture";
 import { git } from "../src/git";
 import { readProject } from "../src/project";
 import { taskPrompt } from "../src/prompts";
@@ -184,5 +184,34 @@ describe("prompts: the area (contract 3.4)", () => {
   test("a request for the whole app, and the other roles, get no area block", () => {
     expect(taskPrompt("builder", input(), paths)).not.toMatch(/This request is for the area/);
     expect(taskPrompt("qa", input(AREAS[1]), paths)).not.toMatch(/This request is for the area/);
+  });
+});
+
+describe("a plan that also changes another area (PRD 1.10, Q53)", () => {
+  const FULL = { title: "Add a farewell message", text: "Users get a farewell message with their name when they leave." };
+  const TWO = { builderPaths: ["src/", "lib/", "test/"], areas: [{ id: "core", name: "Greetings", paths: ["src/", "test/"] }, { id: "money", name: "Money", paths: ["lib/"] }] };
+  const start = async (name: string, script: StubScript) => {
+    const dir = track(path.join(SCRATCH, `${name}-${process.pid}-${n++}`));
+    await createFixture(dir);
+    await setSettings(dir, TWO);
+    const engine = engineOf(dir, script);
+    const id = (await engine.submit(RINA, FULL.title, FULL.text, { area: "core" })).id;
+    return { engine, id, atG1: await engine.advance(id) };
+  };
+  const both = { builds: [{ "lib/money.ts": "export const CENTS = 100;\n" }] };
+  test("approved at G1, the Software Engineer writes there too", async () => {
+    const { engine, id, atG1 } = await start("areas-also", { ...both, plannedFiles: ["src/farewell.ts", "lib/money.ts"] });
+    expect([atG1.stage, atG1.alsoAreas]).toEqual(["g1", [{ id: "money", name: "Money", paths: ["lib/"] }]]);
+    expect(await titles(engine, id)).toContain("Plan changes another part");
+    await engine.decideG1(id, RINA, "approve", "");
+    const r = await engine.advance(id);
+    expect([r.stage, r.reworks]).toEqual(["verified", 0]);
+  });
+  test("an area the plan did not name stays refused", async () => {
+    const { engine, id, atG1 } = await start("areas-not-also", { ...both, plannedFiles: ["src/farewell.ts"] });
+    expect(atG1.alsoAreas ?? []).toEqual([]);
+    await engine.decideG1(id, RINA, "approve", "");
+    await engine.advance(id);
+    expect(await titles(engine, id)).toContain("Change outside the area");
   });
 });

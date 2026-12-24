@@ -1,5 +1,7 @@
 # Serah terima mesin agent AI-DLC
 
+> Status terbaru, sisa pekerjaan, dan yang perlu dikembangkan ada di [update-haikal.md](update-haikal.md) (24 Desember 2026).
+
 Untuk Haikal. Disusun Alvien (dengan bantuan Claude Code), 17 Desember 2026, dari PRD 0.17 dan branch `feat/aidlc-poc-scope`.
 Aturan yang diikuti ada di [PRD-AI-DLC.md](PRD-AI-DLC.md). Dokumen ini hanya mencatat **status**: apa yang sudah dibangun,
 apa yang belum, dan apa yang belum pernah dicoba dengan Claude sungguhan.

@@ -43,6 +43,13 @@ describe("FlowStepper", () => {
     expect(html(h(FlowStepper, { rows, now: 0 }))).not.toContain("See the work");
   });
 
+  it("fixed columns (run-rapi): icon 36 px, name, result 220 px, actor 28 px, time; Skipped in the result column", () => {
+    const skipped: FlowRow = { ...rows[3]!, key: "plan", state: "skipped" };
+    const en = html(h(FlowStepper, { rows: [rows[0]!, skipped], now: 0 }));
+    expect(en.match(/data-slot="flow-row"[^>]*grid h-14 grid-cols-\[2\.25rem_minmax\(0,1fr\)_13\.75rem_1\.75rem_4rem\]/g)).toHaveLength(2);
+    expect(en).toMatch(/data-state="skipped"[\s\S]*?<span class="flex min-w-0 justify-end"><span class="text-body-sm text-fg-3">Skipped<\/span><\/span>/);
+    expect(en).toContain("size-9");
+  });
   it("a step still to do: its name and state only, a dashed icon, no time", () => {
     const en = html(h(FlowStepper, { rows: [rows[3]!], now: 0 }));
     expect(en).toContain("Checks");
@@ -53,6 +60,12 @@ describe("FlowStepper", () => {
 });
 
 describe("RunKpis", () => {
+  it("four equal cards (run-rapi): a 36 px icon box or the ring, the number at 20 px", () => {
+    const en = html(h(RunKpis, { k: { done: 5, total: 7, ms: 60_000, spent: 0.6, checks: { code: "passed" }, ended: false } }));
+    expect(en.match(/data-slot="run-kpi" class="flex h-19[^"]*"/g)).toHaveLength(4);
+    expect(en.match(/grid size-9 shrink-0 place-items-center rounded-md bg-tray/g)).toHaveLength(3);
+    expect(en.match(/text-stat-sm font-normal/g)).toHaveLength(4);
+  });
   it("steps done of the total, time so far, spent (no cap, PRD 1.27), checks", () => {
     const { en, id } = both(h(RunKpis, { k: { done: 4, total: 9, ms: (33 * 60 + 5) * 60_000, spent: 0.65, checks: { code: "locked" }, ended: false } }));
     expect(en).toContain("4 of 9");

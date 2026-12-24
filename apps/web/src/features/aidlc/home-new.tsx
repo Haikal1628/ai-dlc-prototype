@@ -28,7 +28,7 @@ export function HomeNew() {
       <span ref={spot} className="inline-flex shrink-0">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="create-solid" size="sm" className="shrink-0" data-help="new-request">
+            <Button variant="create-solid" size="lg" className="shrink-0" data-help="new-request">
               <Icon icon={AddIcon} className="size-4" />{t("home.new")}<Icon icon={ChevronDownIcon} className="size-4" />
             </Button>
           </DropdownMenuTrigger>

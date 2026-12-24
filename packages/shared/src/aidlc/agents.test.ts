@@ -31,7 +31,7 @@ describe("the eight agents (PRD 4.5)", () => {
     r = planReady(r, 4, M, ["A default"]);
     expect([r.stage, turnOf(r)]).toEqual(["planning", "Architect"]);
     expect(lineCode(r)).toEqual({ stage: "planning", turn: "Architect" });
-    expect(statusLine(r)).toBe("The Solution Architect is reviewing the plan before G1.");
+    expect(statusLine(r)).toBe("The Solution Architect is reviewing the plan before it is approved.");
     r = reviewReady(r, 5, M);
     expect(r.stage).toBe("g1");
     expect(r.log.slice(-2).map((e) => e.actor)).toEqual(["Architect", "Orchestrator"]);

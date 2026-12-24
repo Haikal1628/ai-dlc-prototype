@@ -51,11 +51,14 @@ export interface SlotRun { id: string; number: number; stage: Stage; queuedAt: n
 /** Each lane's turn as the worker keeps it: the lane (a part key or WHOLE_APP) to the run id that took it. */
 export type Slots = Readonly<Record<string, string | null | undefined>>;
 export const working = (x: { stage: Stage }) => WORKING.includes(x.stage);
-/** The run's lane: its part while the project still has it and the run touched no shared code, else the whole app. */
-export function laneOf(run: { area?: { id: string } | null; areaId?: string; log: readonly { title: string }[] }, parts: readonly string[]): string {
+/**
+ * The run's lane: its part while the project still has it and the run touched no shared code, else the whole app. A plan that
+ * also changes other parts (PRD 1.10) makes it a whole-app run too; while it is being rewritten the run keeps to its part.
+ */
+export function laneOf(run: { area?: { id: string } | null; areaId?: string; alsoAreas?: readonly unknown[]; stage?: string; log: readonly { title: string }[] }, parts: readonly string[]): string {
   const id = run.area?.id ?? run.areaId;
   if (!id || !parts.includes(id) || run.log.some((e) => e.title === "Touches shared code")) return WHOLE_APP;
-  return id;
+  return run.alsoAreas?.length && run.stage !== "planning" ? WHOLE_APP : id;
 }
 
 /** When the run's last event is "Queued", its time; else null (the Home's dots read the same event). */
@@ -69,6 +72,8 @@ export function queuedAtOf(run: { log: readonly { title: string; at: number }[] 
  * worker replaces it with the usual line.
  */
 export const AI_STOPPED_QUEUED = "Waiting for its turn: the AI is stopped. It starts once the AI is turned on.";
+/** The same line for a run whose part is saved here but not yet in the project's settings on main (`parts_write`). */
+export const PARTS_WAIT_QUEUED = "Waiting for the project's parts to be saved. It starts once they are.";
 export const queuedForAi = (run: { log: readonly { title: string; text?: string }[] }) => {
   const last = run.log.at(-1);
   return last?.title === "Queued" && last.text === AI_STOPPED_QUEUED;
@@ -115,6 +120,32 @@ export function mayWorkIn(me: SlotRun, slots: Slots, runs: readonly SlotRun[]): 
   if (holders.get(me.lane) === me.id || holders.get(WHOLE_APP) === me.id) return true;
   if (holders.has(me.lane) || holders.has(WHOLE_APP)) return false;
   return !earlier((o) => o.lane === me.lane || o.lane === WHOLE_APP);
+}
+/**
+ * The run this one waits for (Q53, PRD 1.08 and 1.10), or null when it may work: the holder of its lane, then the whole
+ * app's (for a whole-app run: any other holder), else the first in line before it. Read by the screens; it decides nothing.
+ */
+export function aheadOf(me: SlotRun, slots: Slots, runs: readonly SlotRun[]): SlotRun | null {
+  if (mayWorkIn(me, slots, runs)) return null;
+  const holders = holdersOf(slots, runs), by = (id: string | undefined) => (id && id !== me.id ? runs.find((r) => r.id === id) ?? null : null);
+  const whole = me.lane === WHOLE_APP;
+  const holding = whole
+    ? runs.filter((r) => r.id !== me.id && [...holders.values()].includes(r.id)).sort((a, b) => a.number - b.number)[0] ?? null
+    : by(holders.get(me.lane)) ?? by(holders.get(WHOLE_APP));
+  return holding ?? runs.filter((o) => o.id !== me.id && working(o) && o.queuedAt !== null && (whole || o.lane === me.lane || o.lane === WHOLE_APP) && before(o, me))
+    .sort((a, b) => (before(a, b) ? -1 : 1))[0] ?? null;
+}
+/**
+ * True when this queued run is the next to start in its lane. A part's run also waits behind a whole-app run in line before
+ * it; for the whole-app run, part runs queued earlier finish first and don't change its place (PRD 1.10, "Next in line").
+ */
+export function nextInLine(me: SlotRun, runs: readonly SlotRun[]): boolean {
+  return !runs.some((o) => o.id !== me.id && working(o) && o.queuedAt !== null && (o.lane === me.lane || o.lane === WHOLE_APP) && before(o, me));
+}
+/** What a request sent now into this lane would wait for: also a run just sent there, which takes the turn before it. */
+export function aheadOfNew(lane: string, slots: Slots, runs: readonly SlotRun[]): SlotRun | null {
+  const me: SlotRun = { id: "", number: Number.MAX_SAFE_INTEGER, stage: "intake", queuedAt: null, lane };
+  return aheadOf(me, slots, runs) ?? runs.filter((o) => working(o) && (lane === WHOLE_APP || o.lane === lane || o.lane === WHOLE_APP)).sort((a, b) => a.number - b.number)[0] ?? null;
 }
 /** The waiting runs to wake once a turn may be free: those that may work now (at most the first in line of each lane). */
 export function wakeable(slots: Slots, runs: readonly SlotRun[]): string[] {

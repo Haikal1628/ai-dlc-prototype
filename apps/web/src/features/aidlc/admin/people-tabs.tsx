@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { RouteTabs } from "@starterkit/ui/ds";
 import { useAuth } from "@/lib/client/auth-context";
 import { APP_ADMIN_PAGE } from "@/lib/shared/nav";
 import { useT } from "../i18n/lang";
@@ -18,15 +19,15 @@ export function PeopleTabs({ current }: { current: "users" | "roles" }) {
   // The tabs are People and access's, a page of the product only; with the starter modules /users is the starter list.
   if (starter || !perms.has(APP_ADMIN_PAGE)) return null;
   const tab = (href: string, on: boolean, text: string, note?: string) => (
-    <Link href={href} aria-current={on ? "page" : undefined}
-      className={`-mb-px inline-flex items-baseline gap-2 border-b-2 pb-2 text-body outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-primary ${on ? "border-fg font-medium text-fg" : "border-transparent text-fg-2 hover:text-fg"}`}>
+    <Link href={href} aria-current={on ? "page" : undefined} className="inline-flex items-baseline gap-2">
       {text}{note && <span className="text-caption text-fg-3 xl:hidden">{note}</span>}
     </Link>
   );
   return (
-    <nav aria-label={t("admin.people.tabs")} className="flex gap-6 border-b border-line">
+    // U8: the grey route tabs, as Insights', Audit's and Settings'.
+    <RouteTabs aria-label={t("admin.people.tabs")}>
       {tab(USERS_HREF, current === "users", t("admin.people.tab.users"))}
       {tab(ROLES_HREF, current === "roles", t("admin.people.tab.roles"), t("admin.people.tab.wide"))}
-    </nav>
+    </RouteTabs>
   );
 }

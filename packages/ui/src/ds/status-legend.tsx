@@ -29,6 +29,19 @@ export function StatusLegendList({ items }: { items: readonly LegendItem[] }) {
   );
 }
 
+/** The legend written out at a card's foot (Panel `legendAt="foot"`): each mark and its word, right-aligned over a thin line. */
+export function LegendFoot({ items }: { items: readonly LegendItem[] }) {
+  return (
+    <ul data-slot="legend-foot" className="mx-card flex flex-wrap justify-end gap-x-5 gap-y-1 border-t border-line py-3 text-caption text-fg-3">
+      {items.map((e) => (
+        <li key={e.label} title={e.description} className="flex items-center gap-1.5">
+          {e.icon ? <span aria-hidden="true" className={glyphBox(e.health)}><Icon icon={e.icon} className="size-4" /></span> : <StatusIcon health={e.health} />}{e.label}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * Explains every status a card shows: an icon-only info button (28 px ghost, tooltip "Status legend") opening a
  * popover with the list. Rendered only by `Panel` (its `legend` prop) at the end of the card header; never on a page,

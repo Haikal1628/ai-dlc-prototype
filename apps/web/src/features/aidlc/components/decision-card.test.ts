@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Lang } from "../i18n";
 import { DecisionCard, type DecisionCardProps } from "./decision-card";
 import { both, inApp } from "./render.test-util";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | undefined;
-afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; });
+afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; localStorage.clear(); delete document.documentElement.dataset.helpReady; });
 async function mount(p: DecisionCardProps, lang: Lang = "en") {
   const el = document.createElement("div");
   document.body.append(el);
@@ -17,6 +17,15 @@ async function mount(p: DecisionCardProps, lang: Lang = "en") {
   return el;
 }
 const card = (p: DecisionCardProps) => h(DecisionCard, p);
+/** A part that loads on demand (next/dynamic): waited for as the browser would, its update inside act. */
+async function part(el: HTMLElement, selector: string): Promise<Element> {
+  for (let i = 0; i < 100; i++) {
+    const hit = el.querySelector(selector);
+    if (hit) return hit;
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+  }
+  throw new Error(`${selector} never loaded`);
+}
 const button = (el: HTMLElement, name: string) => [...el.querySelectorAll("button")].find((b) => b.textContent?.trim() === name)!;
 const type = async (el: HTMLElement, text: string) => {
   const area = el.querySelector("textarea")!;
@@ -38,15 +47,35 @@ const g3 = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({
   ready: { settings: true, keys: { set: 1, total: 1 }, server: { ok: true, status: 200, ms: 3, checks: 2, url: "http://127.0.0.1:4801/health" } },
   release: { title: "Fix the greeting", users: "The greeting says the right name.", approval: { name: "Rina", ago: "2 h ago", reason: "Tried it." }, before: { run: 3, sha: "a1b2c3d4e5f6a7b8" } }, onDecide: none, ...p,
 });
+// The parts some decisions show load on demand (next/dynamic): load each once, as a browser would, so a test that reads the
+// card's markup at once sees them whatever test ran before it.
+beforeAll(async () => {
+  const question: DecisionCardProps = { variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["A", "B"], onDecide: none };
+  for (const [p, selector] of [[g2(), '[data-slot="recommendation"]'], [g2(), '[data-slot="g2-facts"]'], [g2(), '[data-slot="decision-tip"]'], [g1(), "dl"], [g2(), ".decoration-dashed"], [g1({ clashes: [{ run: 3, files: ["src/a.ts"] }] }), '[data-slot="clash"]'],
+    [g3(), '[data-slot="g3-ready"]'], [g3(), '[data-slot="g3-facts"]'], [parked(), 'input[type="radio"]'], [question, "textarea"]] as const) {
+    await part(await mount(p), selector);
+    await act(async () => root?.unmount());
+    root = undefined;
+  }
+});
+
 describe("the final approval card's Try it (kontrak-agent-0.79 section 5, pesanan B4)", () => {
-  it("a healthy test server: the address to open in a new tab, on this computer only", async () => {
+  it("a healthy test server: the first thing on the card after its title, a box of its own with its address and Open in a new tab (run #3)", async () => {
     const el = await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: true } }));
+    await part(el, '[data-slot="g2-facts"]');
     const box = el.querySelector('[data-slot="g2-try"]')!;
+    expect(box.tagName).toBe("SECTION");
+    expect(el.querySelector('[data-slot="g2-facts"]')!.previousElementSibling).toBe(box);
+    // Nothing of the evidence or the recommendation comes before it.
+    const order = [...el.querySelectorAll('[data-slot="g2-try"], [data-slot="g2-facts"], [data-slot="recommendation"], [data-slot="decision-row"]')].map((x) => x.getAttribute("data-slot"));
+    expect(order[0]).toBe("g2-try");
+    expect(box.querySelector("a")!.dataset.variant).toBe("secondary");
     expect(box.textContent).toContain("Try it");
-    expect(box.textContent).toContain("Its own test server answers.");
+    expect(box.textContent).toContain("Only this request's changes, on a copy of the app.");
     const link = box.querySelector("a")!;
     expect([link.getAttribute("href"), link.getAttribute("target"), link.getAttribute("rel")]).toEqual(["http://127.0.0.1:41234/", "_blank", "noopener noreferrer"]);
-    expect(link.textContent).toContain("127.0.0.1:41234");
+    expect(link.textContent).toContain("Open");
+    expect(box.textContent).toContain("127.0.0.1:41234");
   });
   it("an unhealthy one has nothing to open: it says so, offers no address, and the choices stay open", async () => {
     const el = await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: false } }), "id");
@@ -55,8 +84,41 @@ describe("the final approval card's Try it (kontrak-agent-0.79 section 5, pesana
     expect(box.querySelector("a")).toBeNull();
     expect(button(el, "Setujui")).toBeTruthy();
   });
+  it("the sign-in name from the project's settings sits with a healthy server's address; an unhealthy one names none", async () => {
+    const el = await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: true, account: "demo@shop.test" } }));
+    expect(el.querySelector('[data-slot="g2-account"]')!.textContent).toBe("Sign in as demo@shop.test");
+    await act(async () => root?.unmount());
+    expect((await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: false, account: "demo@shop.test" } }))).querySelector('[data-slot="g2-account"]')).toBeNull();
+  });
+  it("what to try: QA's sentence as its words, as plain text; absent, no row", async () => {
+    const el = await mount(g2({ whatToTry: "<b>Open</b> Reports and press Export CSV." }));
+    const row = el.querySelector('[data-slot="g2-what-to-try"]')!;
+    expect(row.textContent).toBe("<b>Open</b> Reports and press Export CSV.In the QA Engineer's words");
+    expect(row.querySelector("b")).toBeNull();
+    await act(async () => root?.unmount());
+    expect((await mount(g2({ whatToTry: null }))).querySelector('[data-slot="g2-what-to-try"]')).toBeNull();
+  });
+  it("the checks in one line of words, in Indonesian too", async () => {
+    const said = ["ciPassed", "qaPassed", "securityNotCalled"] as const;
+    expect((await mount(g2({ said }))).querySelector('[data-slot="g2-said"]')!.textContent).toBe("Automatic tests passed · QA passed · Security not called");
+    await act(async () => root?.unmount());
+    expect((await mount(g2({ said }), "id")).querySelector('[data-slot="g2-said"]')!.textContent).toBe("Tes otomatis lolos · QA lolos · Keamanan tidak dipanggil");
+  });
   it("no test server: no Try it", async () => {
     expect((await mount(g2())).querySelector('[data-slot="g2-try"]')).toBeNull();
+  });
+  it("the question is Try it, then approve only with a healthy test server; else the usual one", async () => {
+    const title = (el: HTMLElement) => el.querySelector("h3")!.textContent;
+    expect(title(await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: true } })))).toBe("Try it, then approve");
+    await act(async () => root?.unmount());
+    expect(title(await mount(g2({ preview: { url: "http://127.0.0.1:41234/health", healthy: false } })))).toBe("Can this work go into the app?");
+    await act(async () => root?.unmount());
+    expect(title(await mount(g2(), "id"))).toBe("Apakah hasil kerjanya boleh masuk ke aplikasi?");
+  });
+  it("under the choices: approval adds it to the app's code, never that users have it; not on a read-only card", async () => {
+    expect((await mount(g2())).querySelector('[data-slot="g2-after"]')!.textContent).toBe("After approval it is added to the app's code, not yet released to its users.");
+    await act(async () => root?.unmount());
+    expect((await mount(g2({ readOnly: true }))).querySelector('[data-slot="g2-after"]')).toBeNull();
   });
 });
 
@@ -88,6 +150,11 @@ describe("the G1 card's early clash warning (kontrak-agent-0.79 section 4, pesan
     const el = await mount(g1({ plan: undefined, clashes: [{ run: 3, files: ["src/report.ts"] }] }), "id");
     expect(el.querySelector('[data-slot="clash"]')!.textContent).toContain("#3 juga mengubah");
   });
+  it("a plan that also changes a busy part says it waits, without the shared-file warning for that request (Q53)", async () => {
+    const el = await mount(g1({ clashes: [{ run: 13, files: ["src/a.ts"] }], alsoChanges: [{ part: "Orders and payments", run: 13 }] }));
+    expect(el.querySelector('[data-slot="also-changes"]')!.textContent).toContain("Once you approve, it starts after #13 is done");
+    expect(el.querySelector('[data-slot="clash"]')).toBeNull();
+  });
   it("no clash: no box", async () => {
     expect((await mount(g1())).querySelector('[data-slot="clash"]')).toBeNull();
     expect((await mount(g1({ clashes: [] }))).querySelector('[data-slot="clash"]')).toBeNull();
@@ -97,8 +164,9 @@ describe("the G1 card's early clash warning (kontrak-agent-0.79 section 4, pesan
 describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
   it("Ready to release names the settings, the keys and the test server, with its address to open in a new tab", async () => {
     const el = await mount(g3());
-    const ready = el.querySelector('[data-slot="g3-ready"]')!;
-    expect(ready.textContent).toContain("Read from the merged commit");
+    // G3's parts load on demand: wait for them as the browser would.
+    const ready = await part(el, '[data-slot="g3-ready"]');
+    expect(ready.textContent).toContain("Read from main before the merge");
     expect(ready.textContent).toContain("1 of 1 set");
     expect(ready.textContent).toContain("Healthy, answered 200 in 3 ms (checks: 2)");
     const a = ready.querySelector("a")!;
@@ -107,7 +175,8 @@ describe("the G3 card (PRD 8.6 step 3, kontrak G3 section 8)", () => {
     expect(el.textContent).toContain("Nothing changes for users until you put it live.");
   });
   it("says what users get, who gave the final approval and why, and the version that goes back if it fails", async () => {
-    const facts = (await mount(g3())).querySelector('[data-slot="g3-facts"]')!;
+    const el = await mount(g3());
+    const facts = await part(el, '[data-slot="g3-facts"]');
     for (const s of ["The greeting says the right name.", "Rina, 2 h ago", "Tried it.", "The version from run #3 goes back on its own.", "a1b2c3d4e5f6"]) expect(facts.textContent).toContain(s);
   });
   it("a first release has no version to put back, and says so", async () => {
@@ -186,11 +255,13 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     // Less text (PRD 0.57): a check icon and "3/3" beside the bar; the words stay for screen readers.
     expect(en).toMatch(/<span aria-hidden="true"[^>]*>3\/3<\/span>/);
     expect(en).toContain('role="progressbar"');
-    expect(en).toMatch(/<summary[^>]*>.*See the details/s);
+    expect(en).toMatch(/<summary[^>]*>.*See the evidence/s);
     expect(en).toContain("evidence list");
     expect(en).toMatch(/>Cost<\/dt><dd[^>]*>\$0\.07<\/dd>/);
     expect(id).toContain("3 dari 3 pemeriksaan lulus");
     expect(both(card(g2({ checks: [...checks, { label: "Cost", ok: false }] }))).en).toContain("3 of 4 checks passed");
+    // A check that did not run still counts in the total and never as passed.
+    expect(both(card(g2({ checks: [...checks, { label: "Automatic tests", ok: null }] }))).en).toContain("3 of 4 checks passed");
     expect(en).not.toContain("cost cap");
   });
 
@@ -208,6 +279,92 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(en).toMatch(/data-choice="change"/);
     for (const s of ["No criterion names the totals.", "The request asks for them.", "Which month comes first?", "Still read the plan yourself"]) expect(en).toContain(s);
     expect(id).toContain("Tetap baca rencananya");
+  });
+  it("a parked card says the cause under What happened (Alvien, 23 Dec 2026)", () => {
+    const { en, id } = both(card(parked({ cause: "The automatic check refused the change each time." })));
+    expect(en).toMatch(/What happened[\s\S]*?CSV column order[\s\S]*?Cause[\s\S]*?refused the change each time/);
+    expect(id).toMatch(/Penyebab|Cause/);
+  });
+  it("a parked run this viewer may not decide: who decides on top, and no way to pick or button to press", () => {
+    const { en } = both(card(parked({ blocked: "This needs an Admin." })));
+    expect(en).not.toContain('type="radio"');
+    expect(en).not.toContain("Go on with this choice");
+    expect(en.indexOf("This needs an Admin.")).toBeLessThan(en.indexOf("What happened"));
+    expect(en.match(/This needs an Admin\./g)).toHaveLength(1);
+    expect(both(card(parked())).en).toContain("Go on with this choice");
+  });
+  it("run-rapi: G1 and G2 end in one foot, Room left on the left and the choices on the right, 200 px each", () => {
+    const en = both(card(g2({ room: h("span", { "data-slot": "room-test" }, "Room left") }))).en;
+    expect(en).toMatch(/data-slot="decision-foot"[^>]*justify-between[^>]*><div class="min-w-0"><span data-slot="room-test">Room left<\/span><\/div><div class="flex gap-3"><div class="grid w-50/);
+    expect(en.match(/data-slot="room-test"/g)).toHaveLength(1);
+    expect(both(card(parked({ room: h("span", { "data-slot": "room-test" }, "Room left") }))).en).not.toContain("decision-foot");
+  });
+  it("G1 names what the plan changes outside its part, whether or not another request works there (run #3)", () => {
+    const { en, id } = both(card(g1({ outside: ["package.json", "Product catalog"] })));
+    expect(en).toContain("Also changes outside this part: package.json, Product catalog");
+    expect(id).toContain("Juga mengubah di luar bagian ini: package.json, Product catalog");
+    expect(both(card(g1())).en).not.toContain("also-outside");
+  });
+  it("Q24: the first-time tip shows once per person per kind of decision; Got it keeps it away, and it is never a second solid primary", async () => {
+    const el = await mount(g2());
+    const tip = await part(el, '[data-slot="decision-tip"]');
+    expect(tip.textContent).toContain("First time giving final approval?");
+    // In the card's flow above the evidence, never over it (design 23 Dec 2026: a first G2 is when Try it matters most).
+    expect(tip.className).not.toMatch(/\b(absolute|fixed|sticky)\b/);
+    expect(tip.parentElement!.className).not.toMatch(/\b(absolute|fixed|relative)\b/);
+    expect([...tip.querySelectorAll("button, a")].map((b) => [b.textContent, (b as HTMLElement).dataset.variant, b.getAttribute("href")])).toEqual([["Got it", "secondary", null], ["How it works", "ghost", "/aidlc/help"]]);
+    await act(async () => (tip.querySelector("button") as HTMLButtonElement).click());
+    expect(el.querySelector('[data-slot="decision-tip"]')).toBeNull();
+    await act(async () => root!.unmount());
+    const again = await mount(g2());
+    await part(again, '[data-slot="recommendation"]');
+    expect(again.querySelector('[data-slot="decision-tip"]')).toBeNull();
+    // Another kind of decision still has its own tip, in the person's language.
+    await act(async () => root!.unmount());
+    expect((await part(await mount(g1(), "id"), '[data-slot="decision-tip"]')).textContent).toContain("Pertama kali menyetujui rencana?");
+  });
+  it("Q24: the tip sits in the flow on G1, a question and a parked card too, before what is decided on", async () => {
+    for (const p of [g1(), parked(), { variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["A", "B"], onDecide: none } as DecisionCardProps]) {
+      const el = await mount(p);
+      const tip = await part(el, '[data-slot="decision-tip"]');
+      expect(tip.className).not.toMatch(/\b(absolute|fixed|sticky)\b/);
+      // Everything after the header follows the tip in the page's order.
+      const later = el.querySelector('[data-slot="plan-none"], dl, input[type="radio"], textarea, [data-slot="decision-blocked"]');
+      if (later) expect(tip.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      await act(async () => root!.unmount()); root = undefined; localStorage.clear();
+    }
+  });
+  it("Q24: How it works opens the Help panel once it is on the page, and the tip goes away", async () => {
+    document.documentElement.dataset.helpReady = "";
+    const opened = vi.fn();
+    window.addEventListener("app:help-toggle", opened);
+    const el = await mount(parked());
+    const tip = await part(el, '[data-slot="decision-tip"]');
+    await act(async () => (tip.querySelector("a") as HTMLAnchorElement).click());
+    window.removeEventListener("app:help-toggle", opened);
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('[data-slot="decision-tip"]')).toBeNull();
+  });
+  it("Q25: the decision's name is a dashed word whose meaning a press shows and Escape hides; none on G3 or a read-only card", async () => {
+    const el = await mount(g2());
+    const word = [...el.querySelectorAll("button")].find((b) => b.textContent === "final approval")!;
+    expect(word.className).toContain("decoration-dashed");
+    expect(word.closest("p")!.textContent).toBe(`You are giving final approval${"The last decision: nothing reaches the app without it."}.`);
+    const meaning = document.getElementById(word.getAttribute("aria-describedby")!)!;
+    expect(meaning.textContent).toBe("The last decision: nothing reaches the app without it.");
+    expect(meaning.hasAttribute("data-open")).toBe(false);
+    await act(async () => word.click());
+    expect([meaning.hasAttribute("data-open"), word.getAttribute("aria-expanded")]).toEqual([true, "true"]);
+    await act(async () => { word.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(meaning.hasAttribute("data-open")).toBe(false);
+    expect(both(card(g2({ readOnly: true }))).en).not.toContain("decoration-dashed");
+    expect(both(card(g3())).en).not.toContain("decoration-dashed");
+    expect(both(card(parked())).id).toContain("Run ini ");
+  });
+  it("U7: a question from an agent carries the KPI cards' 36 px icon box", () => {
+    expect(both(card({ variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["A", "B"], onDecide: none })).en)
+      .toMatch(/<span aria-hidden="true" class="grid size-9 shrink-0 place-items-center rounded-md bg-tray text-fg-2"><svg/);
+    expect(both(card(g2())).en).not.toContain("size-9 shrink-0 place-items-center rounded-md bg-tray");
   });
   it("a stop after the merge never says that nothing went into the app", () => {
     for (const [impact, now, close] of [["notReleased", "The change is in the code, but it is not released.", "The change stays in the code"], ["rollbackUnfinished", "Production may still run the new version.", "Production stays as it is now."]] as const) {
@@ -394,7 +551,7 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
   it("the gate and the version or commit stay under Technical details", () => {
     const { en, id } = both(card(g2()));
     expect(en).toMatch(/<summary[^>]*>.*Technical details/s);
-    expect(en.indexOf("Technical details")).toBeLessThan(en.indexOf("G2: Commit a1b2c3d4e5f6"));
+    expect(en.indexOf("Technical details")).toBeLessThan(en.indexOf("Final approval: commit a1b2c3d4e5f6"));
     expect(id).toContain("Detail teknis");
   });
 

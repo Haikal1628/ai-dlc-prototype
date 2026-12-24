@@ -119,3 +119,23 @@ describe("prompts: where QA reports text that tries to steer it", () => {
     expect(SYSTEM.qa).toMatch(/QA names it in its note/);
   });
 });
+
+describe("prompts: the gate's size limit (first real web run, 23 Dec 2026)", () => {
+  const paths = { ...PATHS, maxDiffLines: 400 };
+  const at = 1;
+  test("every role that writes files is told the limit; a reader is not", () => {
+    for (const role of ["planner", "architect", "designer", "builder"] as const) expect(taskPrompt(role, input(), paths)).toContain("At most 400 lines in all");
+    for (const role of ["qa", "security", "planCheck"] as const) expect(taskPrompt(role, input(), paths)).not.toContain("At most 400 lines");
+    expect(taskPrompt("designer", input(), PATHS)).not.toContain("Size of your change");
+  });
+  test("a refused try says why to the next one, until an agent finishes something", () => {
+    const refused = [
+      { actor: "Designer" as const, title: "Change refused", text: "The agent's change was undone by the gate.", at },
+      { actor: "Orchestrator" as const, title: "Gate failed", text: "The change has 515 lines, over the limit of 400.", at },
+      { actor: "Approver" as const, title: "Run resumed", text: "Limits reset by a person.", at },
+    ];
+    expect(taskPrompt("designer", input({ run: run({ log: refused }) }), paths)).toContain("515 lines, over the limit");
+    const later = [...refused, { actor: "Designer" as const, title: "Screen design ready", text: "Done.", at }];
+    expect(taskPrompt("builder", input({ run: run({ log: later }) }), paths)).not.toContain("515 lines");
+  });
+});

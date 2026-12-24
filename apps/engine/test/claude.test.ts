@@ -7,7 +7,7 @@ import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
 import { claudeAgents, cliModel, cliPath, effortFor, LIMITS, type Runner } from "../src/claude";
 import { SCRATCH, track } from "./helpers";
 import { SYSTEM, taskPrompt } from "../src/prompts";
-import { parseQa } from "../src/qa-schema";
+import { parseQa, QA_SCHEMA } from "../src/qa-schema";
 import { departuresMarkdown, designDiffers, readDepartures } from "../src/evidence";
 
 /** A fake CLI: records each call and answers with the JSON the test gives. No process starts. */
@@ -171,6 +171,14 @@ describe("Claude Code adapter (fake runner, no CLI call)", () => {
     expect(parseQa({ ...met, notChecked: [" No phone was tried. ", ""] })?.notChecked).toEqual(["No phone was tried."]);
     expect(parseQa({ ...met, notChecked: [] })?.notChecked).toEqual([]);
     for (const bad of [undefined, "none", [1]]) expect(parseQa({ ...met, notChecked: bad })).toEqual({ verdict: "PASS", findings: met.findings });
+  });
+
+  test("parseQa keeps QA's what to try; an answer without it, or with a bad one, keeps its verdict and says nothing", () => {
+    const met = { verdict: "PASS", findings: [{ criterion: "AC-1", met: true, evidence: "x" }] };
+    expect(parseQa({ ...met, whatToTry: "  Type a name and read the greeting. " })?.whatToTry).toBe("Type a name and read the greeting.");
+    for (const bad of [undefined, "", "  ", 3, ["a"]]) expect(parseQa({ ...met, whatToTry: bad })).toEqual({ verdict: "PASS", findings: met.findings });
+    expect(QA_SCHEMA.required).not.toContain("whatToTry");
+    expect(SYSTEM.qa).toContain("In whatToTry,");
   });
 });
 

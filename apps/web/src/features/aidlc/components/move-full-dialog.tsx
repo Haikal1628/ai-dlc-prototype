@@ -1,6 +1,7 @@
 "use client";
 import { type FormEvent, useId, useState } from "react";
 import { Field } from "@starterkit/ui/ds";
+import { useKitT } from "@starterkit/ui/ds/kit-words";
 import { Button } from "@starterkit/ui/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@starterkit/ui/ui/dialog";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -20,6 +21,7 @@ const REASON_MAX = 2000;
  */
 export default function MoveFullDialog({ space, id, onClose }: { space: string; id: string; onClose: () => void }) {
   const t = useT();
+  const kit = useKitT();
   const actions = useAidlcActions(space);
   const [reason, setReason] = useState("");
   const busy = actions.busy === "path";
@@ -40,7 +42,7 @@ export default function MoveFullDialog({ space, id, onClose }: { space: string; 
             <div className="grid min-w-0 gap-4">
               <p className="text-body-sm text-fg-2">{t("path.keep")}</p>
               <Field id={field} label={t("path.reason")} optional note={t("path.reasonHint")}>
-                <Textarea id={field} value={reason} limit={REASON_MAX} rows={3} readOnly={busy} onChange={(e) => setReason(e.target.value)} />
+                <Textarea id={field} value={reason} limit={REASON_MAX} kit={kit} rows={3} readOnly={busy} onChange={(e) => setReason(e.target.value)} />
               </Field>
               {actions.problem && <p role="alert" className="text-body-sm text-down-ink" title={actions.problem.original}>{actions.problem.text}</p>}
             </div>

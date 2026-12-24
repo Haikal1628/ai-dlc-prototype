@@ -107,14 +107,17 @@ function attemptsWords(t: T, a: AttemptsCode, by: FailureCode["by"]): string {
  * The failure card in the viewer's language from its code; the cause is what the engine wrote and stays as recorded. In
  * English the recorded card is the source and is shown as it is.
  */
-export function failureWords(t: T, c: FailureCode, recorded: FailureCard): { card: FailureCard; original?: FailureCard } {
-  if (t.lang === "en") return { card: recorded };
+export function failureWords(t: T, c: FailureCode, recorded: FailureCard, outside?: string | null): { card: FailureCard; original?: FailureCard } {
+  // A change the gate kept refusing for writing outside the request's part parks as qaLimit, whose sentence blames QA,
+  // which never saw it (Alvien, 23 Dec 2026): it is worded from what happened, in English too.
+  const away = outside ? { what: t("ui.run.outside.what"), cause: t("ui.run.outside.cause", { part: outside }) } : null;
+  if (t.lang === "en") return { card: away ? { ...recorded, ...away } : recorded };
   const who = t(c.by === "Admin" ? "next.whoThe" : "next.who", { actor: t.actor(c.by) });
   const options = t(({ close: "next.optionsClose", deploy: "next.optionsDeploy", full: "next.optionsFull", light: "next.optionsLight" } as const)[c.options]);
   const impact = { notMerged: "failure.impactText", notReleased: "failure.impactNotReleased", rollbackUnfinished: "failure.impactRollbackUnfinished" } as const;
   return {
     card: {
-      what: whatWords(t, c.cause), cause: recorded.cause, causedBy: c.causedBy, impact: t(impact[impactCode(c.cause)]), attempts: attemptsWords(t, c.attempts, c.by),
+      what: away?.what ?? whatWords(t, c.cause), cause: away?.cause ?? recorded.cause, causedBy: c.causedBy, impact: t(impact[impactCode(c.cause)]), attempts: attemptsWords(t, c.attempts, c.by),
       next: c.escalated ? t("next.textEscalated", { who, admin: t.actor("Admin"), options }) : t("next.text", { who, options }),
     },
     original: recorded,
@@ -143,13 +146,19 @@ const ACTS = [...GATES, "rollback", "release"] as const;
 export type RunAct = (typeof ACTS)[number];
 /** Everything the run page words from the run detail: the L1 line, the failure card of a park, why each act is blocked. */
 export interface RunWords { line: Words; failure: { card: FailureCard; original?: FailureCard } | null; blocked: Record<RunAct, Words | null> }
+/** The part a qaLimit stop kept writing outside of: the gate's refusal (contract 3.3) right before the park; else null. */
+function outsidePart(r: RunState): string | null {
+  if (r.parkCause !== "qaLimit") return null;
+  const at = r.log.findLastIndex((e) => e.title === "Run parked");
+  return at > 0 && r.log[at - 1]!.title === "Change outside the area" ? r.area?.name ?? null : null;
+}
 export function runWords(t: T, d: { run: AidlcRunDetailDto["run"]; rules: AidlcRunDetailDto["rules"]; viewer: AidlcRunViewerDto }): RunWords {
   const run = d.run as unknown as RunState;
   const recorded = [...run.log].reverse().find((e) => e.card)?.card;
   const code = run.stage === "parked" ? failureCode(run, ruledBy(d.rules)) : null;
   return {
     line: lineWords(t, run),
-    failure: recorded && code ? failureWords(t, code, recorded) : recorded ? { card: recorded } : null,
+    failure: recorded && code ? failureWords(t, code, recorded, outsidePart(run)) : recorded ? { card: recorded } : null,
     blocked: Object.fromEntries(ACTS.map((g) => [g, d.viewer.blocked[g] ? blockWords(t, d.viewer.blocked[g] as BlockCode) : null])) as Record<RunAct, Words | null>,
   };
 }
@@ -175,6 +184,33 @@ export function titleWords(t: T, title: string): Words {
  * internal names; the screen shows display names only (PRD 1.09). Read time, so old runs read right too: only the known
  * sentence shapes change, never a request's own words, and never a person's reason (quoted after ` Reason: "`).
  */
+const RULES: { re: RegExp; key: "high" | "feature" | "light" | "bugRepro" | "bug" | "unclear"; vars: readonly string[] }[] = [
+  { re: /^High-risk category (.+?): mentions "(.*?)"\. High risk always takes the full path\./, key: "high", vars: ["category", "word"] },
+  { re: /^A new feature or behaviour change: mentions "(.*?)"\. It needs a Goal Baseline and G1\./, key: "feature", vars: ["word"] },
+  { re: /^Small change: only "(.*?)", behaviour stays the same, no high-risk category\./, key: "light", vars: ["word"] },
+  { re: /^Small bug fix with reproduction steps: mentions "(.*?)", no high-risk category\./, key: "bugRepro", vars: ["word"] },
+  { re: /^A bug without clear reproduction steps is unclear: mentions "(.*?)"\. When in doubt, the full path\./, key: "bug", vars: [] as string[] },
+  { re: /^Unclear or a business change: no light-path case fits\. When in doubt, the full path with a Goal Baseline and G1\./, key: "unclear", vars: [] },
+];
+/** A recorded triage rule's shape at the start of `text` (triage() in packages/shared), with what it matched. */
+function ruleOf(text: string): { key: (typeof RULES)[number]["key"]; vars: Record<string, string>; length: number } | null {
+  for (const r of RULES) {
+    const m = r.re.exec(text);
+    if (m) return { key: r.key, vars: Object.fromEntries(r.vars.map((v, i) => [v, m[i + 1]!])), length: m[0].length };
+  }
+  return null;
+}
+/**
+ * The triage rule (`triage().rule`, recorded English) in the page's language and plain words, the decisions named as
+ * people say them (no G1, no Goal Baseline); the recorded English is the original. A rule it does not know: as recorded.
+ */
+export function ruleWords(t: T, rule: string): Words {
+  const r = ruleOf(rule);
+  if (!r || r.length !== rule.length) return { text: rule };
+  const text = t(`triage.rule.${r.key}`, r.vars);
+  return t.lang === "en" ? { text } : { text, original: rule };
+}
+
 export function storedText(t: T, text: string): string {
   if (!text) return text;
   // The send to the source and the take from it are fixed sentences: said in the page's language (F-A5).
@@ -184,9 +220,12 @@ export function storedText(t: T, text: string): string {
   const cut = text.indexOf(' Reason: "');
   const head = cut < 0 ? text : text.slice(0, cut), tail = cut < 0 ? "" : text.slice(cut);
   const P = t.actor("Planner"), B = t.actor("Builder");
-  const out = head
-    .replace(/\bNext: (?:Business Analyst, then )?Planner(?: and G1|, then G1)\./g, `Next: ${P}, then G1.`)
-    .replace(/\bPlanner and G1 are skipped\. Next: Builder\./g, `${P} and G1 are skipped. Next: ${B}.`)
+  // The Triage step's sentence: its rule, then the next step, both said as people say them (G1 is plan approval).
+  const rule = ruleOf(head);
+  const said = rule ? `${t(`triage.rule.${rule.key}`, rule.vars)}${head.slice(rule.length)}` : head;
+  const out = said
+    .replace(/\bNext: (?:Business Analyst, then )?(?:Planner|System Analyst)(?: and G1|, then G1)\./g, t("triage.next.full", { planner: P }))
+    .replace(/\b(?:Planner|System Analyst) and G1 are skipped\. Next: (?:Builder|Software Engineer)\./g, t("triage.next.light", { planner: P, builder: B }))
     .replace(/\b(The|the) (Builder|Planner) (retries|fixes|starts|rewrites|revises|writes)\b/g, (_, a: string, r: string, v: string) => `${a} ${r === "Builder" ? B : P} ${v}`)
     .replace(/\bthe Builder's question\b/g, `the ${B}'s question`)
     .replace(/\bRerouted after the Builder:/g, `Rerouted after the ${B}:`);

@@ -39,6 +39,9 @@ export const LOCATION_PROBLEM = {
   noMain: "That repository has no main branch. {app} works on main.",
   githubUnread: "This computer can't read that GitHub repository. Check the address. A private repository works only from {owner}.",
   rootMissing: "The server's projects folder {root} doesn't exist. Ask an Admin to create it, then try again.",
+  notGithub: "Enter a GitHub address, like https://github.com/{owner}/my-app.",
+  otherOwner: "This computer can send only to GitHub repositories of {owner}. Use a repository there.",
+  notEmpty: "That repository already has code. Connect an empty one: no README, no license, no first commit.",
   nameTaken: "A project with this name already has a folder. Choose another name.",
 } as const;
 export type LocationProblem = keyof typeof LOCATION_PROBLEM;

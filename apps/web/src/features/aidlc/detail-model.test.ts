@@ -36,6 +36,13 @@ function running(): { run: RunState; log: RunEvent[] } {
 }
 
 describe("flowRows", () => {
+  it("the current step names the agent whose turn it is: the UI/UX Designer before the Software Engineer (run #3)", () => {
+    const { run, log } = running();
+    const designing = { ...run, turn: "Designer" } as RunState;
+    const at = [...log.slice(0, 7), e(66, "Orchestrator", "Step started", { text: "Designer, attempt 1." })];
+    expect(flowRows(designing, at, names, T0 + 70 * 60_000)[4]).toMatchObject({ key: "build", state: "current", who: { kind: "agent", actor: "Designer" } });
+    expect(flowRows(run, log, names, T0 + 70 * 60_000)[4]).toMatchObject({ key: "build", state: "current", who: { kind: "agent", actor: "Builder" } });
+  });
   it("a run waiting for its turn: the current step names no one and has no ticking time", () => {
     const { run, log } = running();
     const queued = { ...run, log: [{ actor: "Orchestrator", title: "Queued", text: "Waiting.", at: T0 }] } as unknown as RunState;
@@ -76,6 +83,12 @@ describe("flowRows", () => {
     }
   });
 
+  it("a finished plan is the System Analyst's, also when a person answered a question on the way", () => {
+    const { run, log } = running();
+    const i = log.findIndex((e) => e.actor === "Planner");
+    const asked = [...log.slice(0, i + 1), { ...log[i]!, actor: "Owner", title: "Question answered", kind: "decision" } as (typeof log)[number], ...log.slice(i + 1)];
+    expect(flowRows(run, asked, names, T0 + 70 * 60_000)[2]).toMatchObject({ key: "plan", state: "done", who: { kind: "agent", actor: "Planner" } });
+  });
   it("an unknown person id shows no name, never the id", () => {
     const { run, log } = running();
     expect(flowRows(run, log, () => undefined, T0 + 70 * 60_000)[0]!.who).toEqual({ kind: "person", name: null, role: "Owner" });

@@ -25,7 +25,7 @@ type View = "stepper" | "network";
  * badge above the title, design-system §5.8), the "Now" sentence, and a Stepper | Network toggle; Stepper is the
  * default (FR-UI-23). The network's desks come from the same steps and limits as the stepper.
  */
-export function RunFlow({ title, runRef, project, light, now, steps, limits, network, cost, details, people, log, logState, wholeFrom, onRetryLog, heading = true, onSeeWork, onOpenDecision, initial = "stepper", stepper, applying = null, builderLabel = null }: {
+export function RunFlow({ title, runRef, project, light, now, steps, limits, network, cost, details, people, log, logState, wholeFrom, onRetryLog, heading = true, frame, onSeeWork, onOpenDecision, initial = "stepper", stepper, applying = null, builderLabel = null }: {
   title: string; runRef: string; project: string; light: boolean; now: ReactNode; steps: readonly Step[];
   limits: { ci: Limit; rework: Limit; replan: Limit };
   /** The run its network is read from once drawn (or a ready network); without it, what the steps and limits alone say. */
@@ -45,6 +45,8 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, net
   builderLabel?: string | null;
   /** Request detail v2 (PRD 0.76): the page's own Stepper in place of the checklist. */
   stepper?: ReactNode;
+  /** The run page (run-rapi): its card, with the path, Stepper | Network and View in 3D in the card's head. */
+  frame?: (tools: ReactNode, body: ReactNode) => ReactNode;
 }) {
   const t = useT();
   const [view, setView] = useState<View>(initial);
@@ -55,6 +57,27 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, net
   // From inside the office, the 2D views it points to are under it: close it first.
   const leave = <A extends unknown[]>(f?: (...a: A) => void) => f && ((...a: A) => { screen.close(); f(...a); });
   const nowText = typeof now === "string" ? now : "";
+  const tools = (
+    <div className="flex flex-wrap items-center gap-2">
+      {frame && <span className="mr-2 text-body-sm text-fg-3">{t(light ? "path.light" : "path.full")}</span>}
+      <Segmented label={t("net.view.label")} value={view} onChange={setView}
+        options={[{ value: "stepper", label: t("net.view.stepper") }, { value: "network", label: t("net.view.network") }]} />
+      <Button ref={openBtn} type="button" variant="secondary" data-slot="office-open" onClick={screen.open}>{t("office.open")}</Button>
+    </div>
+  );
+  const body = (
+    <>
+      {heading && <p className="m-0 border-l-2 border-progress-ink pl-3 text-body text-fg"><span className="font-medium">{t("net.now")}</span> · {now}</p>}
+      {screen.host && <OfficeLayer screen={screen} from={{ steps, limits, net: network, applying, builderLabel }} narration={nowText} said={details}
+        onClose={screen.close} run={`${runRef} ${title}`} title={title} project={project} cost={cost}
+        onSeeWork={leave(onSeeWork)} onOpenDecision={leave(onOpenDecision)} />}
+      {view === "stepper"
+        ? stepper ?? <RunStepper steps={steps} limits={limits} />
+        : <ChunkBoundary><NetworkView network={network} steps={steps} limits={limits} now={nowText} cost={cost} details={details} people={people} log={log} logState={logState} wholeFrom={wholeFrom} onRetryLog={onRetryLog}
+            onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} /></ChunkBoundary>}
+    </>
+  );
+  if (frame) return frame(tools, <div className="grid gap-4">{body}</div>);
   return (
     <div className="grid gap-4">
       <div className={heading ? "flex flex-wrap items-start justify-between gap-4" : "flex flex-wrap items-center justify-between gap-4"}>
@@ -68,20 +91,9 @@ export function RunFlow({ title, runRef, project, light, now, steps, limits, net
             <span>{t(light ? "path.light" : "path.full")}</span>
           </p>
         </div>}
-        <div className="flex flex-wrap items-center gap-2">
-          <Segmented label={t("net.view.label")} value={view} onChange={setView}
-            options={[{ value: "stepper", label: t("net.view.stepper") }, { value: "network", label: t("net.view.network") }]} />
-          <Button ref={openBtn} type="button" variant="secondary" data-slot="office-open" onClick={screen.open}>{t("office.open")}</Button>
-        </div>
+        {tools}
       </div>
-      {heading && <p className="m-0 border-l-2 border-progress-ink pl-3 text-body text-fg"><span className="font-medium">{t("net.now")}</span> · {now}</p>}
-      {screen.host && <OfficeLayer screen={screen} from={{ steps, limits, net: network, applying, builderLabel }} narration={nowText} said={details}
-        onClose={screen.close} run={`${runRef} ${title}`} title={title} project={project} cost={cost}
-        onSeeWork={leave(onSeeWork)} onOpenDecision={leave(onOpenDecision)} />}
-      {view === "stepper"
-        ? stepper ?? <RunStepper steps={steps} limits={limits} />
-        : <ChunkBoundary><NetworkView network={network} steps={steps} limits={limits} now={nowText} cost={cost} details={details} people={people} log={log} logState={logState} wholeFrom={wholeFrom} onRetryLog={onRetryLog}
-            onSeeWork={onSeeWork} onOpenDecision={onOpenDecision} /></ChunkBoundary>}
+      {body}
     </div>
   );
 }

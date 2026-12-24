@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_TITLES, parseTitle, type EventTitleKey } from "./event-titles";
 import {
-  answerQuestion, askQuestion, buildReady, ciResult, costOverCap, decideG1, decideG2, decideParked, effectApplied, effectRefused, gateFailed, gateTimeout, stepCostStopped, areaMissing, areaRefused, sharedTouched,
+  answerQuestion, planAlsoChanges, askQuestion, buildReady, ciResult, costOverCap, decideG1, decideG2, decideParked, effectApplied, effectRefused, gateFailed, gateTimeout, stepCostStopped, areaMissing, areaRefused, sharedTouched,
   humanReview, intakeDone, kill, lockedTestsNamed, newRun, planReady, POLICY, qaResult, rerouteToFull, stepInterrupted, stepRetried, systemStop, triaged,
   planChecked, upgradeToFull, withBaseline, withReviewSha, SYSTEM_STOPS, type RunState, type SystemStop, type Viewer,
   CONDITIONAL_AGENTS, designReady, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
   decideG3, decideRollback, deployCommandFailed, deployReadiness, productionChecked, rollbackFailed, stagingChecked,
-  clashWarning, mergeAfterSync, previewChecked, previewStopped, syncedWithMain,
+  clashWarning, mergeAfterSync, previewChecked, previewDeferred, previewStopped, syncedWithMain,
 } from "./run";
 import { requestRecord } from "./store";
 import { oldBudgetPark } from "./block-fixtures.test-util";
@@ -77,6 +77,7 @@ function flows(): RunState[] {
   w(stepCostStopped(building(), T, M, "Builder", 3));
   w(areaRefused(building(), "The change touches the area Product catalog, which this request is not for: src/catalog/list.ts.", T, M));
   w(sharedTouched(building(), ["src/lib/money.ts"], T));
+  w(planAlsoChanges({ ...building(), stage: "g1", area: { id: "a", name: "A", paths: ["a/"] } }, ["b/x.ts"], [{ id: "b", name: "B", paths: ["b/"] }], T));
   w(areaMissing({ ...newRun({ id: 9, title: "Fix typo in a label", text: "The label says Recieve.", requester: "Rina", at: T, area: "gone" }), applying: { kind: "start" } }, T));
   w(stepRetried(building(), T, 0.2, 1));
   w(stepInterrupted(building(), T, "Builder", 1));
@@ -123,6 +124,7 @@ function flows(): RunState[] {
   w(up);
   w(previewChecked(verified(), "http://127.0.0.1:41234/health", false, null, T));
   w(previewStopped(up, false, T));
+  w(previewDeferred(verified(), T));
   return out;
 }
 

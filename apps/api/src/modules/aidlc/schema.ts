@@ -381,3 +381,33 @@ export const aidlcPolicy = pgTable(
     check("aidlc_policy_agents_off", sql`${t.agentsOff} <@ array['Architect', 'Designer', 'Security']::text[]`),
   ],
 );
+
+/**
+ * A request's attached file (F-A7, PRD 0.25 and 0.94): uploaded first (staged, `run_id` null, only its uploader may attach
+ * it, in its own space, within 24 hours), then attached when the request is sent. The bytes live on disk beside the
+ * projects (`attachments.ts`), never in a commit; the row keeps the cleaned name, kind, size and sha256.
+ */
+export const aidlcAttachments = pgTable(
+  "aidlc_attachments",
+  {
+    id: uuid("id").primaryKey(),
+    spaceId: space(),
+    uploadedBy: uuid("uploaded_by").notNull().references(() => users.id, { onDelete: "cascade" }),
+    runId: uuid("run_id"),
+    name: text("name").notNull(),
+    kind: text("kind").notNull(),
+    size: integer("size").notNull(),
+    sha256: text("sha256").notNull(),
+    createdAt: time("created_at").notNull().defaultNow(),
+    attachedAt: time("attached_at"),
+  },
+  (t) => [
+    foreignKey({ columns: [t.spaceId, t.runId], foreignColumns: [aidlcRuns.spaceId, aidlcRuns.id] }).onDelete("cascade"),
+    index("aidlc_attachments_staged").on(t.uploadedBy, t.createdAt),
+    index("aidlc_attachments_run").on(t.spaceId, t.runId),
+    check("aidlc_attachments_kind", sql`${t.kind} in ('pdf', 'docx', 'md', 'png', 'jpeg', 'gif', 'webp')`),
+    check("aidlc_attachments_size", sql`${t.size} between 1 and 10485760`),
+    check("aidlc_attachments_sha256", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check("aidlc_attachments_name", sql`length(${t.name}) between 1 and 120`),
+  ],
+);

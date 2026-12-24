@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import type { Finding } from "@starterkit/shared/aidlc/findings";
 import type { Severity } from "@starterkit/shared/aidlc/run";
@@ -12,7 +12,8 @@ import { titleWords } from "../localize";
 import { workSteps } from "../doc-model";
 import { LEVELS, securityView } from "../security-model";
 import { patchLines, plainHeadline } from "../work-model";
-import { Lines } from "./diff-lines";
+import { Lines } from "./diff-lines";
+import { Masked } from "./masked";
 
 /** A level as text plus a small dot (no badge): the worst two in the down mark, Medium degraded, Low quiet. */
 const DOT: Record<Severity, string> = { Critical: "bg-down-mark", High: "bg-down-mark", Medium: "bg-degraded-mark", Low: "bg-stopped-mark" };
@@ -30,7 +31,7 @@ function Level({ level }: { level: Severity }) {
  * Engineer's change with each finding above its file's diff (no line numbers: the agent's answer has none); right the
  * findings worst first and what happens with them. Text in React nodes only.
  */
-export function SecurityColumns({ events, live }: { events: readonly RunEvent[]; live: boolean }) {
+export function SecurityColumns({ events, live, terminal = null }: { events: readonly RunEvent[]; live: boolean; terminal?: ReactNode }) {
   const t = useT();
   const v = useMemo(() => securityView(events), [events]);
   const steps = useMemo(() => workSteps(events, "Security"), [events]);
@@ -43,7 +44,7 @@ export function SecurityColumns({ events, live }: { events: readonly RunEvent[];
   const pending = live && !v.reviewed;
   return (
     <div className="grid min-h-0 grid-cols-[15rem_minmax(0,1fr)_18rem] gap-4">
-      <aside className="grid content-start gap-5 rounded-lg bg-card p-4 shadow-xs">
+      <aside className="scroll-quiet grid min-h-0 grid-cols-[minmax(0,1fr)] content-start overflow-y-auto wrap-anywhere gap-5 rounded-lg bg-card p-4 shadow-xs">
         <section className="grid gap-2">
           <h3 className="text-caption text-fg-3">{t("work.steps")}</h3>
           {steps.length === 0
@@ -53,7 +54,7 @@ export function SecurityColumns({ events, live }: { events: readonly RunEvent[];
               return (
                 <li key={i} data-step={now ? "current" : "done"} className={cn("flex items-start gap-2 text-body-sm", now ? "text-fg" : "text-fg-2")}>
                   <span aria-hidden="true" className={cn("mt-1.5 size-2 shrink-0 rounded-full", now ? "bg-primary" : "bg-healthy-mark")} />
-                  {plainHeadline(titleWords(t, s).text)}
+                  <span>{plainHeadline(titleWords(t, s.title).text)}{s.n > 1 && <span className="text-fg-3 tabular"> · {t("ui.run.times", { n: s.n })}</span>}</span>
                 </li>
               );
             })}</ol>}
@@ -63,6 +64,7 @@ export function SecurityColumns({ events, live }: { events: readonly RunEvent[];
           <p className="rounded-md bg-tray p-3 text-body-sm text-fg">{t(v.reason === "highRiskPath" ? "work.sec.why.highRiskPath" : "work.sec.why.other")}</p>
         </section>
       </aside>
+      <div className={cn("grid min-h-0 gap-4", terminal && "grid-rows-[minmax(0,1fr)_minmax(0,40%)]")}>
       <section aria-label={t("work.sec.change")} className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] rounded-lg bg-card shadow-xs">
         <div className="flex items-center gap-2 border-b border-line px-4 py-2 text-body-sm">
           <Icon icon={CodeIcon} size={16} className="size-4 text-fg-3" />
@@ -87,7 +89,9 @@ export function SecurityColumns({ events, live }: { events: readonly RunEvent[];
         )}
         {open && <p className="px-4 py-2 text-right text-caption text-fg-3">{t("work.sec.anim")}</p>}
       </section>
-      <aside className="grid content-start gap-5 rounded-lg bg-card p-4 shadow-xs">
+      {terminal}
+      </div>
+      <aside className="scroll-quiet grid min-h-0 grid-cols-[minmax(0,1fr)] content-start overflow-y-auto wrap-anywhere gap-5 rounded-lg bg-card p-4 shadow-xs">
         <section className="grid gap-2">
           <h3 className="flex justify-between text-caption text-fg-3">
             <span>{t("work.sec.findings")}</span>
@@ -96,7 +100,7 @@ export function SecurityColumns({ events, live }: { events: readonly RunEvent[];
           {v.findings.length > 0 ? (
             <ul className="grid gap-2">{v.findings.map((f, i) => (
               <li key={i} className="grid gap-1 rounded-md bg-tray p-3">
-                <p className="flex items-start gap-2 text-body-sm text-fg"><Level level={f.level} /><span className="min-w-0">{f.title}</span></p>
+                <p className="flex items-start gap-2 text-body-sm text-fg"><Level level={f.level} /><span className="min-w-0"><Masked line={f.title} ink="italic text-fg-3" /></span></p>
                 {f.file && <p className="truncate font-mono text-caption text-fg-3">{f.file}</p>}
               </li>
             ))}</ul>
@@ -127,8 +131,8 @@ function FindingCard({ f }: { f: Finding }) {
   const t = useT();
   return (
     <article data-slot="finding" className="grid gap-1.5 rounded-md border border-line bg-card p-3 shadow-xs">
-      <p className="flex items-start gap-2 text-body-sm font-medium text-fg"><Level level={f.level} /><span className="min-w-0">{f.title}</span></p>
-      <p className="text-body-sm text-fg-2">{t("work.sec.fix", { advice: f.advice })}</p>
+      <p className="flex items-start gap-2 text-body-sm font-medium text-fg"><Level level={f.level} /><span className="min-w-0"><Masked line={f.title} ink="italic text-fg-3" /></span></p>
+      <p className="text-body-sm text-fg-2">{t("work.sec.fix", { advice: "" })}<Masked line={f.advice} ink="italic text-fg-3" /></p>
     </article>
   );
 }

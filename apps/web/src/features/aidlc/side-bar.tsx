@@ -7,7 +7,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { cn } from "@starterkit/ui/lib/cn";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@starterkit/ui/ui/dropdown-menu";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { ChevronsUpDownIcon, FolderIcon, OfficeIcon, SearchIcon } from "@starterkit/ui/ui/icons";
+import { ChevronsUpDownIcon, NavOfficeIcon, NavPausedIcon, NavProjectsIcon, NavQueuedIcon, NavRunningIcon, SearchIcon } from "@starterkit/ui/ui/icons";
 import { NewOrderMark } from "@/components/brand";
 import { openPalette } from "@/components/shell/command-palette";
 import { HelpPanel } from "./components/help-panel";
@@ -67,6 +67,9 @@ export function AidlcSideTop() {
   );
 }
 
+const NOW_ICON = { running: NavRunningIcon, queued: NavQueuedIcon, paused: NavPausedIcon } as const;
+/** PRD 1.14: every sidebar icon is two-tone, 1.6 wide and 20 px. */
+const GLYPH = "nav-glyph size-5 shrink-0";
 const DOT = { running: `${DOT_FILL.running} motion-safe:animate-pulse`, queued: DOT_FILL.queued, paused: DOT_FILL.paused } as const;
 
 /** The labels show from xl; below it the sidebar is the rail with icons and dots only (Sidebar v4 has no collapse). */
@@ -85,8 +88,8 @@ function Group({ id, label, children }: { id: string; label: string; children: R
   );
 }
 
-const ROW = "flex h-9 items-center justify-center gap-3 rounded-lg px-2.5 text-body text-fg-2 transition-colors duration-(--dur-fast) hover:bg-tray hover:text-fg";
-const ROW_WIDE = "xl:justify-start xl:px-3.5";
+const ROW = "flex h-9 items-center justify-center gap-3 rounded-lg px-2.5 text-body font-medium text-fg-2 transition-colors duration-(--dur-fast) hover:bg-tray hover:text-fg";
+const ROW_WIDE = "xl:h-10.5 xl:justify-start xl:px-3.5";
 
 /**
  * "View in 3D" right above the kill switch (PRD 0.93, §12.12.5): a menu row, no box. It opens the 3D office full screen
@@ -103,7 +106,7 @@ function OfficeRow() {
     <>
       <button ref={row} type="button" data-slot="office-row" onClick={screen.open} aria-label={t("office.open")} title={t("office.open")}
         className={cn(ROW, wide(ROW_WIDE), "w-full outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary")}>
-        <Icon icon={OfficeIcon} className="size-4 shrink-0" />
+        <Icon icon={NavOfficeIcon} strokeWidth={1.6} className={GLYPH} />
         <span className={cn("hidden min-w-0 flex-1 truncate text-left", wide("xl:inline"))}>{t("office.open")}</span>
       </button>
       {screen.host && <OfficeEntry screen={screen} project={selected} />}
@@ -129,7 +132,7 @@ export function AidlcSideExtra() {
       <Group id="now" label={t("side.now")}>
         {(["running", "queued", "paused"] as const).map((k) => (
           <Link key={k} href={NOW_HREF[k]} data-slot={`now-${k}`} aria-label={t("side.nowLabel", { label: word(k), n: now ? now[k] : "" })} className={cn(ROW, wide(ROW_WIDE))}>
-            <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center"><span className={cn("size-2 rounded-full", k === "running" && hold ? "bg-fg-3" : DOT[k])} /></span>
+            <span aria-hidden="true" className="relative size-5 shrink-0"><Icon icon={NOW_ICON[k]} strokeWidth={1.6} className={GLYPH} /><span className={cn("absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-sheet", k === "running" && hold ? "bg-fg-3" : DOT[k])} /></span>
             <span className={cn("hidden min-w-0 flex-1 truncate", wide("xl:inline"))}>{word(k)}</span>
             <span aria-hidden="true" className={cn("hidden text-caption text-fg-3 tabular-nums", wide("xl:inline"))}>{now ? now[k] : ""}</span>
           </Link>
@@ -142,8 +145,8 @@ export function AidlcSideExtra() {
           {projects.flatMap((p) => [
             <Link key={p.id} href={`/aidlc/projects/${encodeURIComponent(p.id)}`} aria-current={p.id === page ? "page" : undefined}
               aria-label={t("side.projectRuns", { name: p.name, n: p.running + p.waiting })}
-              className={cn(ROW, wide(ROW_WIDE), "text-body-sm", p.id === page && "bg-card text-fg shadow-xs ring-1 ring-line")}>
-              <Icon icon={FolderIcon} className="size-4 shrink-0" />
+              className={cn(ROW, wide(ROW_WIDE), p.id === page && "bg-card text-fg shadow-xs ring-1 ring-line")}>
+              <Icon icon={NavProjectsIcon} strokeWidth={1.6} className={cn(GLYPH, "nav-projects")} />
               <span className={cn("hidden min-w-0 flex-1 truncate", wide("xl:inline"))}>{p.name}</span>
               <span aria-hidden="true" className={cn("hidden text-caption text-fg-3 tabular-nums", wide("xl:inline"))}>{p.running + p.waiting}</span>
             </Link>,
@@ -153,7 +156,7 @@ export function AidlcSideExtra() {
               return (
                 <Link key={`${p.id}/${x.id}`} href={`/aidlc?part=${encodeURIComponent(x.id)}`} onClick={() => pick(p.id)} data-slot="side-part"
                   aria-current={here ? "page" : undefined} aria-label={t("side.partRuns", { name: x.name, project: p.name, n: x.active })}
-                  className={cn(ROW, "hidden pl-9 text-caption", wide("xl:flex"), here && "bg-card text-fg shadow-xs ring-1 ring-line")}>
+                  className={cn(ROW, "hidden h-8 pr-3.5 pl-11.5 text-body-sm font-normal", wide("xl:flex"), here && "bg-card text-fg shadow-xs ring-1 ring-line")}>
                   <span className="min-w-0 flex-1 truncate">{x.name}</span>
                   <span aria-hidden="true" className="text-fg-3 tabular-nums">{x.active}</span>
                 </Link>

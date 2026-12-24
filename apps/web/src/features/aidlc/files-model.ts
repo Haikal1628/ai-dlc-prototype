@@ -1,5 +1,5 @@
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { g2Checks } from "@starterkit/shared/aidlc/evidence";
+import { checkList, g2Checks } from "@starterkit/shared/aidlc/evidence";
 import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
 import type { G2Checks } from "@starterkit/shared/aidlc/recommend";
 import type { RunState } from "@starterkit/shared/aidlc/run";
@@ -23,7 +23,7 @@ export interface Files {
     /** `added` and `removed`: null when nothing says how many lines. */
     changed: { changes: (ChangedFile & { patch: string | null })[]; mark: "lines" | null; added: number | null; removed: number | null };
     review: { criteria: { criterion: string; met: boolean; evidence: string }[]; mark: "passed" | "failed" | null };
-    pack: { mark: "checks" | null; passed: number; of: number; checks: [keyof G2Checks, boolean][] };
+    pack: { mark: "checks" | null; passed: number; of: number; checks: [keyof G2Checks, boolean | null][] };
   };
 }
 
@@ -49,7 +49,8 @@ export function filesOf(run: Pick<RunState, "text" | "requester" | "log">, event
   const criteria = (qa?.criteria ?? evidence?.qa?.criteria ?? []).map((c) => ({ criterion: c.criterion, met: c.met, evidence: c.evidence }));
   const lines = (k: "added" | "removed") => (changes.length && changes.every((f) => f[k] !== null) ? changes.reduce((n, f) => n + f[k]!, 0) : null);
   const passed = checksResult(run), verdict = qaVerdict(run), added = lines("added");
-  const list = (evidence ? Object.entries(g2Checks(evidence)) : []) as [keyof G2Checks, boolean][];
+  // All five once there is evidence; one that did not run is null (Not run), never counted as passed.
+  const list = evidence ? checkList(g2Checks(evidence)) : [];
   const checks = list.map(([, ok]) => ok);
   return {
     groups: [
@@ -65,7 +66,7 @@ export function filesOf(run: Pick<RunState, "text" | "requester" | "log">, event
       checks: { rounds: ci, mark: passed === null ? null : passed ? "passed" : "failed" },
       changed: { changes, mark: added === null ? null : "lines", added, removed: lines("removed") },
       review: { criteria, mark: verdict === null ? null : verdict === "PASS" ? "passed" : "failed" },
-      pack: { mark: checks.length ? "checks" : null, passed: checks.filter(Boolean).length, of: checks.length, checks: list },
+      pack: { mark: checks.length ? "checks" : null, passed: checks.filter((ok) => ok === true).length, of: checks.length, checks: list },
     },
   };
 }

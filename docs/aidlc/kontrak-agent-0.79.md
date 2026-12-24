@@ -93,6 +93,9 @@ does not need to know who owns an area.
 - The System Analyst and the Software Engineer get the area's name and paths and the shared paths.
 - The plan must list every file outside the area it expects to change. When the request truly needs another area, the plan
   says so in plain words, and the requester picks `app` or splits the request. The engine never widens an area on its own.
+- Changed by PRD 1.10 (built 23 Dec 2026, Q53): a plan that names files in another area is kept with the run (`alsoAreas`) and
+  shown at G1. Approving that plan lets the Software Engineer write there too, and the run then works as one for the whole
+  app, after the requests at work now. An area the plan did not name stays refused.
 
 ### 3.5 Shared types (`packages/shared/src/aidlc`)
 

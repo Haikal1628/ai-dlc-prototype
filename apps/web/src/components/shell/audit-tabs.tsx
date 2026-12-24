@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { RouteTabs } from "@starterkit/ui/ds";
 import { useAuth } from "@/lib/client/auth-context";
 import { APP_ADMIN_PAGE } from "@/lib/shared/nav";
 
@@ -23,13 +24,13 @@ export function AuditTabs({ current, words }: { current: "decisions" | "activity
   if (!useAuditTabs()) return null;
   // The tab of the open section; "page" only on its own URL (App activity is current on the sign-in log too).
   const tab = (href: string, on: boolean, text: string) => (
-    <Link href={href} aria-current={on ? (path === href ? "page" : "true") : undefined}
-      className={`-mb-px border-b-2 pb-2 text-body ${on ? "border-fg font-medium text-fg" : "border-transparent text-fg-2 hover:text-fg"}`}>{text}</Link>
+    <Link href={href} aria-current={on ? (path === href ? "page" : "true") : undefined}>{text}</Link>
   );
   return (
-    <nav aria-label={words.label} className="flex gap-6 border-b border-line">
+    // U8: the grey route tabs, as Insights' Results and Spending; App activity stays filled on the sign-in log too.
+    <RouteTabs aria-label={words.label} className="[&_a[aria-current=true]]:bg-tray [&_a[aria-current=true]]:text-fg">
       {tab(RUN_DECISIONS, current === "decisions", words.decisions)}
       {tab(APP_ACTIVITY, current === "activity", words.activity)}
-    </nav>
+    </RouteTabs>
   );
 }

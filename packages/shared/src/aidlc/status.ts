@@ -66,7 +66,7 @@ export function lineCode(r: RunState): LineCode {
 
 const TURN_LINE: Record<ConditionalAgent, string> = {
   BusinessAnalyst: "is writing the business requirements.",
-  Architect: "is reviewing the plan before G1.",
+  Architect: "is reviewing the plan before it is approved.",
   Designer: "is designing the screens from the existing components.",
   TestAutomation: "is writing the automated tests, locked before the code.",
   Security: "is reviewing the change for security.",
@@ -80,17 +80,17 @@ function line(r: RunState): string {
     case "applying": return `Applying the decision: ${APPLYING[c.effect]}.`;
     case "intake": return "The Orchestrator is reading the request.";
     case "triage": return "The Orchestrator is choosing the path with the triage rubric.";
-    case "planning": return c.replanning ? `The ${n("Planner")} is rewriting the plan.` : `The ${n("Planner")} is writing the Goal Baseline and the acceptance tests.`;
-    case "g1": return `Waiting on a ${n("Owner")} to decide G1 on the Goal Baseline.${esc}`;
+    case "planning": return c.replanning ? `The ${n("Planner")} is rewriting the plan.` : `The ${n("Planner")} is writing the plan and the acceptance tests.`;
+    case "g1": return `Waiting on a ${n("Owner")} to approve the plan.${esc}`;
     case "needsInput": return `Waiting on a ${n("Owner")} to answer the question.${esc}`;
     case "building": return c.reworks ? `The ${n("Builder")} is reworking the code (rework ${c.reworks}).` : `The ${n("Builder")} is writing the code.`;
     case "ci": return "CI is running the project's checks and tests.";
     case "qa": return `The ${n("QA")} is checking the change against the acceptance tests.`;
     // The final approval is the Admin's already (decision 31 revised), so an escalation adds no one to name.
     case "verified": return "Waiting for the final approval: whether the work goes into the app.";
-    case "merged": return c.push ? pushText(c.push.key, c.push.vars) : "Merged after G2.";
+    case "merged": return c.push ? pushText(c.push.key, c.push.vars) : "Merged after final approval.";
     case "staging": return c.ready ? "The Orchestrator is starting the test server and checking its health." : "The Orchestrator is checking the deploy settings and keys before the test server starts.";
-    case "g3": return `Waiting on the requester, ${withArticle(n("Owner"))} or ${withArticle(n("Admin"))} to decide G3: release, hold or cancel.`;
+    case "g3": return `Waiting on the requester, ${withArticle(n("Owner"))} or ${withArticle(n("Admin"))} for release approval: release, hold or cancel.`;
     case "releasing": return c.rollingBack ? "Production was not healthy: the Orchestrator is putting the previous version back." : "The Orchestrator is releasing to production and checking its health.";
     case "live": return c.rollingBack ? "The Orchestrator is rolling production back to the previous version." : "Live in production.";
     // True for a first release too: with no version before it, production is stopped, not put back.

@@ -7,7 +7,7 @@ import { ChevronDownIcon } from "@starterkit/ui/ui/icons";
 import { useT } from "../i18n/lang";
 
 /**
- * Home's part filter (PRD 0.85): a menu button the size of the header's other controls (32 px, the range control's
+ * Home's part filter (PRD 0.85): a menu button the size of the header's other controls (36 px, the range control's
  * height), its menu the same radio list as the sidebar's project picker. `null`: all parts.
  */
 export function PartFilter({ parts, value, onChange }: {
@@ -18,7 +18,7 @@ export function PartFilter({ parts, value, onChange }: {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="secondary" data-slot="home-part" aria-label={`${t("home4.part")}: ${name}`} className="h-8 w-56 justify-between font-normal">
+        <Button type="button" variant="secondary" data-slot="home-part" aria-label={`${t("home4.part")}: ${name}`} size="lg" className="w-45 justify-between font-normal">
           <span className="min-w-0 truncate">{name}</span>
           <Icon icon={ChevronDownIcon} className="size-4 shrink-0 text-fg-3" />
         </Button>

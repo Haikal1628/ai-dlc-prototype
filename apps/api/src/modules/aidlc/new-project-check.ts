@@ -100,6 +100,9 @@ async function github(loc: Extract<Location, { kind: "github" }>, ls: LsRemote):
   return { ok: true, source: { kind: "github", url: loc.url, owner: loc.owner, repo: loc.repo, empty: false } };
 }
 
+/** A GitHub repository alone, for a project that has its folder already (Connect, PRD 1.31). */
+export const checkGithub = (loc: Extract<Location, { kind: "github" }>, ls: LsRemote = lsRemote): Promise<Checked> => github(loc, ls);
+
 /** The check: the project's folder `root/slug` must be free (asked first, so a taken name never reaches GitHub). */
 export async function checkLocation(loc: Location | null, o: { root: string; appRoot: string; slug: string; lsRemote?: LsRemote }): Promise<Checked> {
   if (!existsSync(o.root)) return bad(problemText("rootMissing", { root: slash(o.root) }));

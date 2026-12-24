@@ -66,7 +66,7 @@ describe("reads", () => {
     await mount("id", () => ({ run: hooks.useAidlcRun(S, R) }));
     const run = out.run as ReturnType<typeof hooks.useAidlcRun>;
     expect(run.words?.line.text).toBe("Diparkir: Tes project terus gagal di CI. Menunggu Admin.");
-    expect(run.words?.blocked.g1).toEqual({ text: "Run ini tidak sedang menunggu G1.", original: "This run is not waiting for G1." });
+    expect(run.words?.blocked.g1).toEqual({ text: "Run ini tidak sedang menunggu persetujuan rencana.", original: "This run is not waiting for plan approval." });
     expect(run.words?.blocked.parked).toBeNull();
   });
 });

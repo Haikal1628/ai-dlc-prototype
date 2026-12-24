@@ -26,7 +26,7 @@ export function Pagination({ label, page, pageSize, total, totalCapped, maxPage,
   const go = (p: number) => { if (p !== current && p >= 1 && p <= last) onPageChange(p); };
   const k = useKitT();
   return (
-    <nav aria-label={k("kit.pages", { label })} className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2">
+    <nav aria-label={k("kit.pages", { label })} className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-t border-line px-[var(--card-pad,0.75rem)] py-2">
       <p className="text-body-sm text-fg-3 tabular max-md:sr-only" aria-live="polite">{showingLabel(current, pageSize, total, totalCapped, { showing: k("kit.showing"), of: k("kit.of") })}</p>
       <div className="flex flex-wrap items-center gap-3 max-md:w-full max-md:justify-between">
         {onPageSizeChange && pageSizes && (

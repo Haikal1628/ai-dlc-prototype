@@ -17,6 +17,24 @@ afterEach(() => {
 });
 
 describe("backend", () => {
+  it("a run's attached file downloads like a report: ten minutes for the body, only on its exact path (blind review, F-A7)", async () => {
+    const deadline = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => new AbortController().signal);
+    vi.useFakeTimers();
+    const seen = fakeApi(() => new Response("file"));
+    const id = "f0000000-0000-4000-8000-000000000001";
+    const path = "/v1/spaces/" + id + "/aidlc/runs/" + id + "/attachments/" + id;
+    await backend(path);
+    await vi.advanceTimersByTimeAsync(11000);
+    expect(seen[0]!.signal.aborted).toBe(false);
+    expect(deadline).toHaveBeenLastCalledWith(600000);
+    for (const other of [path + "/x", path.replace(/attachments\/.*/, "attachments"), path.replace(id, "bad")]) {
+      await backend(other);
+      expect(deadline).toHaveBeenLastCalledWith(10000);
+    }
+    await backend(path, { method: "DELETE" });
+    expect(deadline).toHaveBeenLastCalledWith(10000);
+  });
+
   it("grants the report download body ten minutes after a bounded handshake", async () => {
     const deadline = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => new AbortController().signal);
     vi.useFakeTimers();

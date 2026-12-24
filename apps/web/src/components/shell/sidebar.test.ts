@@ -18,7 +18,7 @@ describe("sidebar (decision 33)", () => {
     expect(s).not.toMatch(/shadow-\[|bg-linear|bg-gradient/);
   });
   it("items carry 20 px icons and no border", () => {
-    expect(s).toMatch(/NavGlyph icon=\{n\.icon\} className="size-5 shrink-0"/);
+    expect(s).toMatch(/NavGlyph icon=\{n\.icon\} duo=\{floating\} className="size-5 shrink-0"/);
     expect(s).not.toMatch(/rounded-md border px-2\.5/);
   });
   it("group names are plain grey text, not the uppercase eyebrow", () => {

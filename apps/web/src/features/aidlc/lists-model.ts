@@ -57,3 +57,5 @@ export function stateWord(t: T, run: RunState): string {
 }
 
 export { ageWords };
+
+export { listError } from "./list-error";

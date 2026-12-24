@@ -4,7 +4,7 @@ import { useState } from "react";
 import dynamic from "next/dynamic";
 import { cn } from "@starterkit/ui/lib/cn";
 import { Icon } from "@starterkit/ui/ui/icon";
-import { StopAiIcon } from "@starterkit/ui/ui/icons";
+import { NavStopIcon, StopAiIcon } from "@starterkit/ui/ui/icons";
 import { toast } from "@starterkit/ui/ui/toast";
 import { formatTime } from "@starterkit/ui/lib/format";
 import { useT } from "./i18n/lang";
@@ -47,7 +47,7 @@ export function KillRow() {
     <>
       {row.held ? (
         <div data-slot="kill-row" className={cn(ROW, "text-down-ink")}>
-          <Icon icon={StopAiIcon} className="size-4 shrink-0" />
+          <Icon icon={NavStopIcon} strokeWidth={1.6} className="nav-glyph size-5 shrink-0" />
           <span className="hidden min-w-0 flex-1 truncate xl:inline">{t("side.kill.stopped")}</span>
           {/* While the organisation's switch is on, only an app Admin can turn AI on (Q4): no Turn on for anyone else. */}
           {row.canTurnOn && <button type="button" aria-busy={busy || undefined} disabled={busy}
@@ -59,7 +59,7 @@ export function KillRow() {
       ) : (
         <button type="button" data-slot="kill-row" aria-label={t("side.kill.stop")} title={t("side.kill.stop")} onClick={() => setOpen(true)}
           className={cn(ROW, "w-full text-down-ink outline-none hover:bg-down-soft focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary")}>
-          <Icon icon={StopAiIcon} className="size-4 shrink-0" />
+          <Icon icon={NavStopIcon} strokeWidth={1.6} className="nav-glyph size-5 shrink-0" />
           <span className="hidden min-w-0 flex-1 truncate text-left xl:inline">{t("side.kill.stop")}</span>
         </button>
       )}

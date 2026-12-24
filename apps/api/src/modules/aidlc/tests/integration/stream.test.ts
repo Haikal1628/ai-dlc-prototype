@@ -5,9 +5,11 @@ import { and, eq } from "drizzle-orm";
 import { effectApplied, intakeDone, planReady, triaged, withBaseline, type RunState } from "@starterkit/shared/aidlc/run";
 import { makeEvent } from "@starterkit/shared/aidlc/events";
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
-import { call } from "../../../../../test/helpers/app";
+import { call, platformAdmin } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
+import { roles, userRoles } from "../../../rbac";
 import { spaceMembers } from "../../../spaces";
+import { users } from "../../../users";
 import { aidlcProjects, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
 import { activitySink } from "../../activity";
@@ -145,5 +147,15 @@ describe("GET /v1/spaces/:spaceId/aidlc/stream", () => {
     await db.transaction((tx) => runChanged(tx, f.spaceId, id, 5));
     expect(await next(reader)).toBe("event: access-ended\ndata: {}\n\n");
     expect(await next(reader)).toBe("closed");
+  });
+  it("the app's Admin, no member of the space, stays connected; a role taken away refuses the next connection (23 Dec 2026)", async () => {
+    const id = await place(f.spaceId, a, 1, atG1), admin = await platformAdmin();
+    const reader = await open(admin);
+    await db.transaction((tx) => runChanged(tx, f.spaceId, id, 5));
+    expect(await next(reader)).toBe(`event: run\ndata: ${JSON.stringify({ id, seq: 5 })}\n\n`);
+    const [r] = await db.select({ id: roles.id }).from(roles).where(eq(roles.name, "Admin"));
+    const [u] = await db.select({ id: users.id }).from(users).where(eq(users.username, "platform"));
+    await db.delete(userRoles).where(and(eq(userRoles.userId, u!.id), eq(userRoles.roleId, r!.id)));
+    expect((await call("GET", `${f.base}/stream`, { token: admin })).status).toBe(403);
   });
 });

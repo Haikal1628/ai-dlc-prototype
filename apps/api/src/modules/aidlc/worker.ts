@@ -24,15 +24,16 @@ import { notifyStepFailed } from "./notifications";
 import { resolveRepo } from "./repos";
 import { aidlcProjects as p, aidlcRuns as r } from "./schema";
 import { spaces } from "../spaces";
-import { AI_STOPPED_QUEUED, holdersOf, mayWorkIn, queuedForAi, slaDue, type SlotRun, stepNeeds, wakeable, WHOLE_APP, working } from "./rules";
+import { AI_STOPPED_QUEUED, holdersOf, mayWorkIn, PARTS_WAIT_QUEUED, queuedForAi, slaDue, type SlotRun, stepNeeds, wakeable, WHOLE_APP, working } from "./rules";
 import { areasFor, orgPoliciesOf, policyFor } from "./org-policy";
 import { conditionalAgents } from "./rules";
-import { APP_ROOT, orgKilled, reposRoot, setSlot, slotRuns, slotsOf, wakeWaiting } from "./service";
+import { APP_ROOT, deployHome, orgKilled, reposRoot, setSlot, slotRuns, slotsOf, wakeWaiting } from "./service";
 import { PgRunStore } from "./store";
 import { activitySink } from "./activity";
-import { partsHandlers } from "./parts";
+import { writePartsJob } from "./parts";
 import { setupHandlers, setupSweep } from "./new-project";
 import { enqueuePushIfDue, guardSyncedSettings, noteTaken, pushHandlers, pushSweep, takeSource, targetOf } from "./source-push";
+import { copyRunAttachments, missingFilesText, runAttachments } from "./attachments";
 
 /**
  * The aidlc.advance worker (DEC-066 option (a), WB 5): the only file in src/ that imports @starterkit/engine. One job runs
@@ -78,12 +79,7 @@ function noAgents(): ReturnType<typeof stubAgents> {
  * the one it reads). Removed when the run ends.
  */
 export const engineHome = (projectId: string, number: number) => path.join(tmpdir(), "aidlc-worker", projectId, String(number));
-/**
- * The project's deploy state (kontrak G3, PRD 8.6 step 3): the PIDs and checkouts of its test and production servers and
- * its `secrets.json`, one folder per project beside the repositories, kept when a run ends, since a release outlives its
- * run. Local only for now (owner, 18 Dec 2026); without a repositories root it is a temporary folder.
- */
-export const deployHome = (projectId: string) => path.join(reposRoot() ?? path.join(tmpdir(), "aidlc-worker"), ".aidlc-deploy", projectId);
+export { deployHome };
 /** Where a project's runs work, one git worktree per run (kontrak-agent-0.79 section 4), kept between jobs beside the deploy folder. */
 export const workHome = (projectId: string) => path.join(deployHome(projectId), "work");
 
@@ -96,7 +92,11 @@ export const aidlcHandlers = (on: typeof db): Record<typeof QUEUES.aidlcAdvance 
     const failed = out.find((x) => x.status === "rejected");
     if (failed) throw failed.reason;
   },
-  ...partsHandlers(on),
+  [QUEUES.aidlcPartsWrite]: async (job) => {
+    await writePartsJob(on, job.data);
+    // Requests sent while the parts were being saved start now.
+    await wakeWaiting(on, { projectId: z.object({ projectId: z.uuid() }).parse(job.data).projectId });
+  },
   ...setupHandlers(on),
   ...pushHandlers(on),
 });
@@ -357,19 +357,23 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   // A run not started yet is not parked: it waits, and starts once both switches are off (`wakeWaiting`).
   const notStarted = applying?.kind === "start";
   // It reads Queued meanwhile: a run stopped between its send and its first step gets the line now (review minor 4).
-  const waitForAi = async (): Promise<Advanced> => {
+  const waitQueued = async (line: string, why: string): Promise<Advanced> => {
     const rec = await store.load(run.number);
     if (rec && rec.run.log.at(-1)?.title !== "Queued") {
-      const out = recordWith(rec, { ...rec.run, log: [...rec.run.log, { actor: "Orchestrator", title: "Queued", text: AI_STOPPED_QUEUED, at: now() }] });
+      const out = recordWith(rec, { ...rec.run, log: [...rec.run.log, { actor: "Orchestrator", title: "Queued", text: line, at: now() }] });
       await store.save(out.record, out.events, rec.seq);
     }
-    return skip(WAITS_FOR_AI);
+    return skip(why);
   };
+  const waitForAi = () => waitQueued(AI_STOPPED_QUEUED, WAITS_FOR_AI);
   // The organisation's kill switch (Q4) stops every project the same way, with the Admin's reason. A run stopped by its
   // project alone may be resumed by its Product Owner; with the organisation's switch on too, only by the Admin.
   const all = underWay ? null : await on.transaction((tx) => orgKilled(tx));
   if (project.killedAt && !underWay) return notStarted ? waitForAi() : stop("killSwitch", project.killReason || "The project's kill switch is on.", !all);
   if (all) return notStarted ? waitForAi() : stop("killSwitch", all.reason || "AI is stopped in every project.");
+  // The engine reads a run's part from the project's settings on main: a request sent before the save reached main would be
+  // rejected ("Area not found"), so it waits for the write; its job wakes it, and the minute's sweep after that.
+  if (notStarted && held.areaId && ["pending", "failed"].includes(project.partsWrite)) return waitQueued(PARTS_WAIT_QUEUED, "The project's parts are not saved to main yet.");
   const isLive = project.live || run.source === "live", liveOn = deps.live ?? aidlcLive();
   // Only an agent step needs the live switch (design ruling A after real runs 1 and 2): the effect of a person's decision
   // (an approved merge, a rebase, a lock, a deploy step) is work the engine applies before any agent, so it runs with the
@@ -402,6 +406,21 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   // its active jobs only STOP_GRACE_MS (kernel/jobs.ts); a live step that outlasts it loses up to its last half second of
   // blocks (the run log keeps the step whole).
   const sink = activitySink({ spaceId, runId }, on);
+  // The request's attached files (F-A7), written again into the run's own working folder each time the engine makes it
+  // ready in a step (made again too), before anything reads it, so an agent's change there never stands. A copy that
+  // fails fails the step.
+  const { files: attached, missing } = await runAttachments(on, spaceId, runId);
+  if (missing.length) {
+    const rec = await store.load(run.number);
+    const parked = rec && !isEnded(rec.run) && systemStop(rec.run, "stepFailed", missingFilesText(missing), now());
+    if (rec && parked && parked !== rec.run) { const o = recordWith(rec, parked); await store.save(o.record, o.events, rec.seq); }
+    // Like any step that failed for good: its turn freed, the next run woken, the app's Admins told once.
+    await letGo(on, spaceId, runId, `missing-attachment:${runId}:${rec?.seq ?? 0}`, undefined, deps.notifyFailed);
+    return { stepped: true, more: false };
+  }
+  const copyAttached = async (n: number, wd: string) => {
+    if (n === run.number && attached.length) await copyRunAttachments(wd, n, attached, (f) => withMergeLock(repo.path, f));
+  };
   const engine = new Engine({
     // Each run in its own working folder (PRD 1.08, pesanan B3): runs of different parts step at the same time.
     dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? noAgents)(),
@@ -412,6 +431,7 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     // Live activity (PRD 12.11): each block, censored by the engine, goes to the Terminal's store. The plan check never
     // reports activity (design ruling, 23 Dec 2026).
     onActivity: (_n, actor, line) => sink.push(actor, line),
+    onPrepared: copyAttached,
   });
   const out = await engine.step(run.number).finally(() => sink.close());
   // An approved merge goes on to the project's source (F-A5): its own job, under this run's lock once this step lets go.
