@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { PeopleScreen } from "@/features/aidlc/admin/people-screen";
-import { UsersPage } from "@/features/users/users-page";
+import { StarterUsersPage } from "@/features/users/starter-users-page";
 import { config } from "@/lib/server/config";
 import { guardedTitle, mayOpen, requirePagePermission } from "@/lib/server/page-guard";
 import { Prefetch, reads, type SearchParams, toSearch } from "@/lib/server/prefetch";
@@ -21,7 +21,7 @@ export const generateMetadata = async (): Promise<Metadata> =>
 export default async function Page({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const ctx = await requirePagePermission("user.view");
   const sp = toSearch(await searchParams);
-  if (config().STARTER_MODULES) return <Prefetch reads={[reads.users(sp), reads.roleOptions(), reads.superadmins()]}><UsersPage /></Prefetch>;
+  if (config().STARTER_MODULES) return <Prefetch reads={[reads.users(sp), reads.roleOptions(), reads.superadmins()]}><StarterUsersPage /></Prefetch>;
   const admin = mayOpen(ctx, APP_ADMIN_PAGE);
   // The list's own words come from the AI-DLC catalog; its toolbar's time controls read the screen words (time.*).
   return <Prefetch reads={admin ? [reads.aidlcAdminPeople(sp)] : [reads.users(sp)]}><ScreenWordsProvider words={screenWordsOf(await viewerLang(), ["time."])}><PeopleScreen admin={admin} /></ScreenWordsProvider></Prefetch>;

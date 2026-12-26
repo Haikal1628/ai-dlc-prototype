@@ -511,7 +511,10 @@ const scrollViolations = (fs: F[]) => fs.filter(({ r }) => r.endsWith(".tsx")).f
  * (below-the-fold content mounts through LazyMount, prefetched data renders from the cache). An exception names the
  * file and the module it imports, with the reason.
  */
-const SSR_DYNAMIC_ALLOWED: Record<string, string> = {};
+const SSR_DYNAMIC_ALLOWED: Record<string, string> = {
+  // The starter kit's half of /users: the product (STARTER_MODULES off, the default) never loads it; the starter kit renders it on the server.
+  [`${WEB}features/users/starter-users-page.tsx → ./users-page`]: "shown only with STARTER_MODULES",
+};
 /**
  * "file → module" of each `dynamic(` call without `ssr: false` (the module = the first import("…") in its arguments).
  * The call is found under the name the file imports it as (`import lazy from`, `import { default as lazy } from`), also
