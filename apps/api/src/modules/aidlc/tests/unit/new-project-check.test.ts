@@ -32,7 +32,7 @@ beforeEach(() => {
   mkdirSync(root);
   repo(app);
 });
-afterEach(() => rmSync(base, { recursive: true, force: true }));
+afterEach(() => { if (base) rmSync(base, { recursive: true, force: true }); }); // rmSync("") empties the working folder
 
 describe("Start empty", () => {
   it("passes while the project's folder is free; a taken name is duplicate", async () => {

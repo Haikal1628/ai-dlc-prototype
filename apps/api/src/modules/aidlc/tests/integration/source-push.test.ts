@@ -78,7 +78,7 @@ beforeEach(async () => {
   base = realpathSync(mkdtempSync(path.join(tmpdir(), "aidlc-push-")));
 });
 afterEach(() => {
-  rmSync(base, { recursive: true, force: true });
+  if (base) rmSync(base, { recursive: true, force: true }); // still "" when beforeEach timed out, and rmSync("") empties the working folder
   for (const slug of made.splice(0)) rmSync(path.join(reposRoot()!, slug), { recursive: true, force: true });
 });
 

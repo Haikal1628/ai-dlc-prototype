@@ -24,7 +24,7 @@ beforeEach(() => {
   g("add", "-A");
   g("commit", "-q", "-m", "init");
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => { if (dir) rmSync(dir, { recursive: true, force: true }); }); // rmSync("") empties the working folder
 
 const AREAS = [{ id: "shop", name: "Shop", paths: ["src/shop/"] }];
 

@@ -43,7 +43,7 @@ function stored() {
 const lock = (dir: string) => <T,>(f: () => Promise<T>) => withMergeLock(dir, f);
 
 beforeEach(() => { base = realpathSync(mkdtempSync(path.join(tmpdir(), "aidlc-attach-"))); });
-afterEach(() => rmSync(base, { recursive: true, force: true }));
+afterEach(() => { if (base) rmSync(base, { recursive: true, force: true }); }); // rmSync("") empties the working folder
 
 describe("copyRunAttachments", () => {
   it("copies the files into the run folder with an index that says they are data, and git sees none of it", async () => {

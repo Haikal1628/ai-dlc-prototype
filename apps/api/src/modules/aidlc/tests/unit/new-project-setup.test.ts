@@ -34,7 +34,7 @@ beforeEach(() => {
   root = path.join(base, "projects");
   mkdirSync(root);
 });
-afterEach(() => rmSync(base, { recursive: true, force: true }));
+afterEach(() => { if (base) rmSync(base, { recursive: true, force: true }); }); // rmSync("") empties the working folder
 
 describe("setupRepo", () => {
   it("Start empty: a new repository on main with the starter settings as its first commit", async () => {
