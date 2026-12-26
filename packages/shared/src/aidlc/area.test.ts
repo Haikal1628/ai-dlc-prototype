@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeEvent, parseEvent } from "./events";
 import { parseTitle } from "./event-titles";
-import { POLICY, areaMissing, areaRefused, areaResolved, intakeDone, newRun, rerouteReason, sharedTouched, planAlsoChanges, triaged, type Area, type RunState } from "./run";
+import { POLICY, areaMissing, areaRefused, areaResolved, intakeDone, newRun, rerouteReason, sharedTouched, planAlsoChanges, planOnlyNames, triaged, type Area, type RunState } from "./run";
 import { logEvents, requestRecord } from "./store";
 
 /**
@@ -85,5 +85,14 @@ describe("a plan that also changes another area (PRD 1.10, Q53)", () => {
     expect(planAlsoChanges({ ...atG1(), alsoAreas: [pay] }, [`${CHECKOUT.paths[0]}a.ts`], [CHECKOUT, pay], T).alsoAreas).toEqual([]);
     const whole = { ...atG1(), area: undefined };
     expect(planAlsoChanges(whole, ["src/pay/card.ts"], [pay], T)).toBe(whole);
+  });
+  it("another area the plan names but no task changes is kept apart, until a plan no longer has one", () => {
+    const named = planOnlyNames(atG1(), ["src/pay/card.ts", `${CHECKOUT.paths[0]}a.ts`, "docs/x.md"], [CHECKOUT, pay]);
+    expect([named.namedAreas, named.alsoAreas ?? [], named.log.length]).toEqual([["Payments"], [], atG1().log.length]);
+    // One its tasks do change is said by planAlsoChanges, never twice.
+    expect(planOnlyNames(planAlsoChanges(atG1(), ["src/pay/card.ts"], [CHECKOUT, pay], T), ["src/pay/card.ts"], [CHECKOUT, pay]).namedAreas).toBeUndefined();
+    expect(planOnlyNames(named, ["docs/x.md"], [CHECKOUT, pay]).namedAreas).toEqual([]);
+    const whole = { ...atG1(), area: undefined };
+    expect(planOnlyNames(whole, ["src/pay/card.ts"], [pay])).toBe(whole);
   });
 });

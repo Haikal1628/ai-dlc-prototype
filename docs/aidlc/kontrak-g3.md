@@ -93,6 +93,9 @@ A run reaches `g3` only when its deploy can actually run, so a missing key shows
 - Any check fails: the run parks with `deployNotReady` (a `DeployStop`, waits on Admin like `repoMissing`; not a
   `SystemStop`, whose resume would skip the check), reason in words with the missing names, e.g. "The deploy key
   DEPLOY_TOKEN is not set". Staging is not started, production is not touched. Resume runs the checks again.
+- The settings checked are main's from before the run's merge. So a request that repairs settings that did not parse ends at
+  its merge, like one that brings the first settings (24 Dec 2026): they apply from the next run. It used to park for good.
+  A run that leaves broken settings broken still parks; resume reads the same commit again, so that run can only be closed.
 - All pass: `staging` and its health check as in section 3. `g3` is reached only after staging is healthy.
 - New optional event field `readiness: { config: boolean; secrets: { name: string; set: boolean }[]; problem?: string }` on an Orchestrator
   event "Deploy readiness checked". Names only, never values.

@@ -32,8 +32,12 @@ export async function staticPageOf(repo: string, base: string, sha: string): Pro
   return NEEDS_BUILD.test((await git(repo, "show", `${sha}:${page}`)).stdout ?? "") ? null : page;
 }
 
-/** The same settings a project would write in `deploy.preview`, for that page. */
-export const staticPreview = (page: string): Extract<PreviewRead, { ok: true }> => ({
+/**
+ * The same settings a project would write in `deploy.preview`, for that page of the checkout `dir`. The server starts in the
+ * engine's own folder and gets the checkout as an argument: Bun runs code that bunfig.toml (preload) and tsconfig.json
+ * (paths) of the folder it starts in name, and those would be the project's.
+ */
+export const staticPreview = (page: string, dir: string): Extract<PreviewRead, { ok: true }> => ({
   ok: true, healthTimeoutSec: 20,
-  preview: { command: ["bun", SERVER, page], health: `/${page.split("/").map(encodeURIComponent).join("/")}` },
+  preview: { command: ["bun", `--cwd=${path.dirname(SERVER)}`, SERVER, page, dir], health: `/${page.split("/").map(encodeURIComponent).join("/")}` },
 });

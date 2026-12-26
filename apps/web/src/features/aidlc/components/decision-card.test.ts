@@ -305,6 +305,12 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(id).toContain("Juga mengubah di luar bagian ini: package.json, Product catalog");
     expect(both(card(g1())).en).not.toContain("also-outside");
   });
+  it("G1 names another part the plan mentions but no task changes, so a forgotten task is seen before the approval", () => {
+    const { en, id } = both(card(g1({ named: ["Product catalog"] })));
+    expect(en).toContain("The plan mentions Product catalog, but this request will not change it. If it should, ask for changes.");
+    expect(id).toContain("Rencana menyebut Product catalog, tetapi request ini tidak akan mengubahnya.");
+    expect(both(card(g1())).en).not.toContain("only-named");
+  });
   it("Q24: the first-time tip shows once per person per kind of decision; Got it keeps it away, and it is never a second solid primary", async () => {
     const el = await mount(g2());
     const tip = await part(el, '[data-slot="decision-tip"]');

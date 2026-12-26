@@ -29,6 +29,8 @@ export interface StubScript {
   planCheck?: PlanCheck | null;
   /** Files the Planner's plan says it changes, one task each in tasks.md (the early clash warning reads them). */
   plannedFiles?: string[];
+  /** Files the Planner's other documents say to leave alone (goal-baseline.md, spec.md and plan.md, never tasks.md). */
+  leaveAlone?: string[];
   /** The Planner's tasks.md holds a screen task (the UI/UX Designer's trigger). */
   ui?: boolean;
   /** The Security Engineer's finding levels per attempt; none by default. */
@@ -74,10 +76,11 @@ export function stubAgents(s: StubScript = {}): Agents {
         if (s.replanTicks) write(i.dir, { [`${i.runDir}tasks.md`]: "# Tasks\n\n- [x] T1 farewell(name)\n" });
         return { meter: ZERO, effort: EFFORT };
       }
+      const leave = (s.leaveAlone ?? []).map((f) => `\nDo not touch \`${f}\`.\n`).join("");
       write(i.dir, {
-        [`${i.runDir}goal-baseline.md`]: `# Goal Baseline\n\n**Outcome:** ${i.run.title}.\n\n**Acceptance criteria:** AC-1 farewell names the person.\n\n**Non-goals:** other languages.\n`,
-        [`${i.runDir}spec.md`]: `# Spec delta\n\n- Add \`farewell(name)\`.\n`,
-        [`${i.runDir}plan.md`]: "# Plan\n\n1. Add the function.\n2. Add its test.\n",
+        [`${i.runDir}goal-baseline.md`]: `# Goal Baseline\n\n**Outcome:** ${i.run.title}.\n\n**Acceptance criteria:** AC-1 farewell names the person.\n\n**Non-goals:** other languages.\n${leave}`,
+        [`${i.runDir}spec.md`]: `# Spec delta\n\n- Add \`farewell(name)\`.\n${leave}`,
+        [`${i.runDir}plan.md`]: `# Plan\n\n1. Add the function.\n2. Add its test.\n${leave}`,
         ...(s.planSummary === null ? {} : { [`${i.runDir}plan-summary.json`]: s.planSummary !== undefined ? (typeof s.planSummary === "string" ? s.planSummary : JSON.stringify(s.planSummary))
           : JSON.stringify({ build: `A farewell for ${i.run.title}.`, criteria: ["AC-1 farewell names the person."], notIncluded: ["Other languages."], fields: ["backend"] }) }),
         [`${i.runDir}tasks.md`]: `# Tasks\n\n- [ ] T1 farewell(name)\n${s.ui ? "- [ ] T2 show the farewell on the page\n" : ""}${(s.plannedFiles ?? []).map((f, n) => `- [ ] T${n + 3} change \`${f}\`\n`).join("")}`,

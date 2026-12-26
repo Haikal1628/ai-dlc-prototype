@@ -2670,7 +2670,7 @@ export const id: Record<keyof typeof en, string> = {
   "back.inMain": "Perubahannya masih ada di main.",
   "back.fix": "Kirim request perbaikan",
   "back.fixText": "Perbaiki: {title}\nPerubahan ini di-rollback setelah dirilis (request #{n}). {why}\nRequest sebelumnya: {url}\nYang harus berjalan kali ini: ",
-  "run.noDeploy": "Project ini belum punya setelan deploy, jadi perubahannya berhenti di kode aplikasi. Tidak ada yang dirilis dari sini.",
+  "run.noDeploy": "Tidak ada setelan deploy yang berlaku untuk perubahan ini, jadi berhenti di kode aplikasi. Tidak ada yang dirilis dari sini.",
   // Request detail v2 (PRD 0.76): KPI strip, Flow Stepper, Activity
   "kpi.steps": "Langkah selesai",
   "kpi.stepsOf": "{done} dari {total}",
@@ -3327,6 +3327,7 @@ export const id: Record<keyof typeof en, string> = {
   "ui.run.outside.cause": "Pemeriksaan otomatis menolak perubahan itu setiap kali: masih menulis di luar {part}. QA tidak pernah melihatnya.",
   "ui.run.times": "{n} kali",
   "ui.run.alsoOutside": "Juga mengubah di luar bagian ini: {names}",
+  "ui.run.onlyNamed": "Rencana menyebut {names}, tetapi request ini tidak akan mengubahnya. Kalau seharusnya ikut berubah, minta perubahan.",
   "ui.run.giving.g1": "Anda memberikan {term}.",
   "ui.run.giving.g2": "Anda memberikan {term}.",
   "ui.run.giving.parked": "Run ini {term}.",

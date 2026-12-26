@@ -197,6 +197,8 @@ export interface RunState {
    * lets the run write there too, and it then works as the whole app: it waits for the runs at work in the other areas.
    */
   alsoAreas?: Area[];
+  /** Other areas the plan before G1 only names, by name: no task changes them, so the run may not write there (`planOnlyNames`). */
+  namedAreas?: string[];
   /**
    * Sync before merge (PRD section 7, pesanan B1): main moved after G2 was approved, so the branch was brought onto main at
    * `sha` and the checks run again. `by`: who approved G2. `overlap`: the run's files that main changed meanwhile; none means
@@ -1194,7 +1196,8 @@ export function clashWarning<R extends RunState>(r: R, clashes: readonly Clash[]
   return add(r, ev("Orchestrator", "Same files as another run", text, at, { clash: kept }));
 }
 /**
- * The plan now at G1 names files in other areas than the request's own (PRD 1.10, Q53). Kept on the run and said once per
+ * The tasks of the plan now at G1 change files in other areas than the request's own (PRD 1.10, Q53): `files` come from
+ * tasks.md alone, the other documents may name a file to leave alone. Kept on the run and said once per
  * plan; a rewritten plan that stays inside the area clears it. A run for the whole app has no other areas.
  *
  * `loose`: files the plan's tasks change that no area holds (package.json at the root). The gate would refuse them, so a person
@@ -1209,6 +1212,17 @@ export function planAlsoChanges<R extends RunState>(r: R, files: readonly string
   for (const f of loose) if (!under(f, r.area.paths)) also.push({ id: `file:${f}`, name: f, paths: [f] });
   if (!also.length) return r.alsoAreas?.length ? { ...r, alsoAreas: [] } : r;
   return add({ ...r, alsoAreas: also }, ev("Orchestrator", "Plan changes another part", `This plan also changes ${also.map((a) => a.name).join(", ")}. Once it is approved, this request works like one for the whole app: after the requests at work now.`, at));
+}
+/**
+ * Other areas the plan at G1 names a file of while no task changes one: the run may not write there. Either the plan says to
+ * leave them alone, or a task was forgotten and the work would be refused after the approval; only a person can tell, so the
+ * G1 card says it. After `planAlsoChanges`, for the same plan. `files`: every file the plan's documents name.
+ */
+export function planOnlyNames<R extends RunState>(r: R, files: readonly string[], areas: readonly Area[]): R {
+  if (!r.area || r.stage !== "g1") return r;
+  const under = (f: string, dirs: readonly string[]) => dirs.some((d) => f === d || f.startsWith(d.endsWith("/") ? d : `${d}/`));
+  const names = areas.filter((a) => a.id !== r.area!.id && !r.alsoAreas?.some((x) => x.id === a.id) && files.some((f) => under(f, a.paths) && !under(f, r.area!.paths))).map((a) => a.name);
+  return names.length || r.namedAreas?.length ? { ...r, namedAreas: names } : r;
 }
 export function sharedTouched<R extends RunState>(r: R, files: readonly string[], at: number): R {
   if (!files.length) return r;
@@ -1358,8 +1372,9 @@ const short = (sha: string) => sha.slice(0, 7);
  * cancel ends it merged. The readiness, test server and release steps report through their own functions below.
  */
 /** `nothingBefore`: a rollback of a first release, with no earlier version to put back (production is stopped). */
-/** `added`: main had no deploy settings and this request brings them: they count from the next run. */
-export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"]; sha: string }, at: number, o: { deploy?: boolean; nothingBefore?: boolean; added?: boolean } = {}): R {
+/** `added`: main had no deploy settings and this request brings them; `fixed`: main's could not be read and this request repairs
+ * them. Either way they count from the next run. */
+export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"]; sha: string }, at: number, o: { deploy?: boolean; nothingBefore?: boolean; added?: boolean; fixed?: boolean } = {}): R {
   if (r.applying?.kind !== e.kind || e.kind === "staging" || e.kind === "release") return r;
   const done = { ...r, applying: null, ...(e.kind === "merge" && r.synced ? { synced: null } : {}) };
   if (e.kind === "start") return add(done, ev("Orchestrator", "Run branch created", `aidlc/run-${r.id} from main at ${short(e.sha)}.`, at));
@@ -1379,7 +1394,7 @@ export function effectApplied<R extends RunState>(r: R, e: { kind: Effect["kind"
   if (o.deploy === true) {
     return enter({ ...done, applying: { kind: "staging", ready: false, sha: e.sha || null } }, "staging", at, { ...merged, ...(e.sha ? { version: e.sha } : {}) });
   }
-  if (o.deploy === false) return enter(done, "merged", at, merged, ev("Orchestrator", "No deploy set up", o.added ? "This request adds the deploy settings. They apply from the next run, so this run ends at the merge." : "This project has no deploy set up. The run ends at the merge.", at));
+  if (o.deploy === false) return enter(done, "merged", at, merged, ev("Orchestrator", "No deploy set up", o.added || o.fixed ? `This request ${o.added ? "adds" : "fixes"} the deploy settings. They apply from the next run, so this run ends at the merge.` : "This project has no deploy set up. The run ends at the merge.", at));
   return enter(done, "merged", at, merged);
 }
 /**

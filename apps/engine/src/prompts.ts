@@ -316,7 +316,8 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
       ...(role === "builder" ? (r.alsoAreas ?? []).map((a) => `Also, as the approved plan says, ${a.name}: ${a.paths.join(", ")}`) : []),
       `Shared folders, written only when the change needs them: ${shared}`,
       role === "planner"
-        ? "In plan.md, list every file outside the area the change needs. When the request truly needs another area, say so in plain words in the plan: once the requester approves it, the Software Engineer may write there too. A file that no area and no shared folder holds (package.json at the root) needs that approval too: plan without it unless the request cannot do without, and then name it by its full path in tasks.md, or it is refused."
+        ? r.replanning ? `The plan is approved already, so this new one opens no other folder: keep every task inside the area, ${r.alsoAreas?.length ? `the other areas the approval covers (${r.alsoAreas.map((a) => `${a.name}: ${a.paths.join(", ")}`).join("; ")}) ` : ""}and the shared folders, or the change is refused.`
+        : "In tasks.md, list every file outside the area the change needs, each by its full path in the task that changes it. When the request truly needs another area, also say so in plain words in plan.md: once the requester approves it, the Software Engineer may write there too. Only tasks.md opens another area, so never name a file there that is only read, reused or left alone; say that in plan.md. A file that no area and no shared folder holds (package.json at the root) needs that approval too: plan without it unless the request cannot do without, and then name it in tasks.md the same way, or it is refused."
         : "Write code only in the folders above and, when needed, the shared folders. A file anywhere else is refused and the work comes back to you: never widen the area yourself.",
     ].join("\n")));
   }

@@ -90,6 +90,8 @@ export type DecisionCardProps = {
   alsoChanges?: readonly { part: string; run: number }[];
   /** G1: the parts and lone files outside the request's part this plan changes (`run.alsoAreas`), whether or not another request works there. */
   outside?: readonly string[];
+  /** G1: other parts the plan names while no task changes them (`run.namedAreas`): this request will not change them. */
+  named?: readonly string[];
   /** G2: what changed, before and after when the evidence has them, else a sentence. */
   change?: { before?: string; after?: string; text?: ReactNode };
   /** G2: the checks, counted in one line. */
@@ -164,7 +166,7 @@ export type DecisionCardProps = {
  * holds the typed note and the picked way, and sends through `onDecide` with whether the choice followed the AI.
  */
 export function DecisionCard(p: DecisionCardProps) {
-  const { room, variant, role, request, summary, plan, alsoChanges = [], outside = [], clashes: shared = [], change, preview, checks, said, whatToTry, notes, notChecked, details, cost, ready, release, happened, cause, pendingMerge = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, onDecide } = p;
+  const { room, variant, role, request, summary, plan, alsoChanges = [], outside = [], named = [], clashes: shared = [], change, preview, checks, said, whatToTry, notes, notChecked, details, cost, ready, release, happened, cause, pendingMerge = false, recommendation = null, planCheck = null, impact = "notMerged", bound, options, suggested, ways = ["resume", "close"], readOnly: readOnlyProp = false, blocked = null, choiceBlocked = {}, pending = null, error = null, next = null, sendBacks, onDecide } = p;
   const term = TERM[variant];
   // A request this one will wait for needs no warning about shared files: the two never work at once.
   const clashes = shared.filter((c) => !alsoChanges.some((a) => a.run === c.run));
@@ -233,7 +235,7 @@ export function DecisionCard(p: DecisionCardProps) {
       {stuck && <p data-slot="decision-blocked" className="m-0 rounded-lg bg-tray px-4 py-3 text-body-sm font-medium text-fg">{blocked}</p>}
       {!((variant === "g1" || variant === "g2") && !readOnly) && room}
 
-      {variant === "g1" && <ChunkBoundary><PlanFacts plan={plan} outside={outside} alsoChanges={alsoChanges} /></ChunkBoundary>}
+      {variant === "g1" && <ChunkBoundary><PlanFacts plan={plan} outside={outside} named={named} alsoChanges={alsoChanges} /></ChunkBoundary>}
       {variant === "g1" && clashes.length > 0 && <ChunkBoundary><PlanClash clashes={clashes} /></ChunkBoundary>}
 
       {/* G2's evidence loads on demand (bundle budget, design 23 Dec 2026); Approve waits until it shows. */}

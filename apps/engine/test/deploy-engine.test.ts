@@ -199,6 +199,29 @@ describe("engine deploy: test server, G3, release and rollback on this computer 
     expect(await answer(staging)).toBeNull();
   });
 
+  test("a request that fixes broken deploy settings ends at its merge, and the next run deploys with them", async () => {
+    const { dir, home, engine } = await setup("deploy-fixed", { secrets: [] });
+    const file = path.join(dir, ".aidlc/project.json"), good = readFileSync(file, "utf8");
+    const broken = JSON.parse(good) as { deploy: Record<string, unknown> };
+    delete broken.deploy.production;
+    writeFileSync(file, JSON.stringify(broken, null, 2) + "\n");
+    await git(dir, ...ORCHESTRATOR, "commit", "-qam", "Broken deploy settings");
+    const fixer = new Engine({ dir, home, agents: stubAgents({ builds: [{ ".aidlc/project.json": good }] }), secrets: () => undefined, deployPollMs: 100 });
+    const r = await toG3(fixer);
+    expect([r.stage, r.log.at(-1)?.text]).toEqual(["merged", "This request fixes the deploy settings. They apply from the next run, so this run ends at the merge."]);
+    expect((await toG3(engine)).stage).toBe("g3");
+  });
+  test("a request that leaves broken deploy settings broken still parks and says why", async () => {
+    const { dir, engine } = await setup("deploy-still-broken", { secrets: [] });
+    const file = path.join(dir, ".aidlc/project.json");
+    const broken = JSON.parse(readFileSync(file, "utf8")) as { deploy: Record<string, unknown> };
+    delete broken.deploy.production;
+    writeFileSync(file, JSON.stringify(broken, null, 2) + "\n");
+    await git(dir, ...ORCHESTRATOR, "commit", "-qam", "Broken deploy settings");
+    const r = await toG3(engine);
+    expect([r.stage, r.parkCause]).toEqual(["parked", "deployNotReady"]);
+  });
+
   test("a missing deploy key parks the run before any server starts; resume after it is set goes on", async () => {
     const { engine, secrets, staging } = await setup("deploy-not-ready", { keys: {} });
     const r = await toG3(engine);

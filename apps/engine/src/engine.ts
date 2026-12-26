@@ -10,7 +10,7 @@ import {
   POLICY, answerQuestion, askQuestion, costOverCap, effectApplied, effectRefused, isDeployEffect, isEnded, decideG3, decideRollback, deployReadiness, stagingChecked,
   productionChecked, deployCommandFailed, rollbackFailed, type DeployEffect, humanReview, decisionProblem, withBaseline, withEvidence, withModels, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
   kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, areaMissing, areaRefused, areaResolved, sharedTouched, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
-  clashWarning, planAlsoChanges, type Area, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, planChecked, previewChecked, previewDeferred, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, looseFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
+  clashWarning, planAlsoChanges, planOnlyNames, type Area, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, planChecked, previewChecked, previewDeferred, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, looseFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, BuilderOut, PlannerOut, QaOut, SecurityFinding, PlanCheckOut, SecurityOut, WorkOut } from "./agents";
 import { redactActivity } from "./activity";
@@ -142,9 +142,10 @@ export const DEFAULT_GATE_SLA_MS = 24 * 3_600_000;
 const branch = (id: number) => `aidlc/run-${id}`;
 /** The Goal Baseline's version: its full sha256, what G1 binds and the lock compares (design ruling on WB 4, condition 1). */
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
-/** The System Analyst's documents that name the files a plan expects to change (kontrak-agent-0.79 section 3.4). */
 /** The folders the Software Engineer may write in: the run's own area and the ones its approved plan also changes. */
 const writable = (area: Area, also: readonly Area[] = []): Area => ({ ...area, paths: [...area.paths, ...also.flatMap((a) => a.paths)] });
+/** The System Analyst's documents that name files, for the G1 card's warnings. Never for what a run may write: a document may name
+ * a file to leave alone, only tasks.md says what is changed. */
 const PLAN_DOCS = [ARTIFACTS.goalBaseline, ARTIFACTS.spec, ARTIFACTS.plan, ARTIFACTS.tasks];
 /** The most diff the Security Engineer's and the QA Engineer's prompts carry. */
 const DIFF_MAX = 60_000;
@@ -605,11 +606,11 @@ export class Engine {
       // The plan in short form, bound to the same version (pesanan C1); one that fails its schema is none, never a failed run.
       s.run = withPlanSummary(s.run, existsSync(gb) ? this.planSummary(r.id) : null);
     }
-    // Other areas this plan names (PRD 1.10): approving it lets the run write there, as a run for the whole app.
+    // Other areas this plan's tasks change (PRD 1.10): approving it lets the run write there, as a run for the whole app.
     if (s.run.stage === "g1" && r.stage !== "g1" && s.run.area) {
-      const text = PLAN_DOCS.map((name) => { try { return readFileSync(this.file(r.id, name), "utf8"); } catch { return ""; } }).join("\n");
-      const tasks = this.file(r.id, ARTIFACTS.tasks);
-      s.run = planAlsoChanges(s.run, plannedFiles(text), cfg.areas, this.o.now(), existsSync(tasks) ? looseFiles(readFileSync(tasks, "utf8"), cfg) : []);
+      const file = this.file(r.id, ARTIFACTS.tasks), tasks = existsSync(file) ? readFileSync(file, "utf8") : "";
+      s.run = planAlsoChanges(s.run, plannedFiles(tasks), cfg.areas, this.o.now(), looseFiles(tasks, cfg));
+      s.run = planOnlyNames(s.run, plannedFiles(this.planHere(r.id)), cfg.areas);
     }
     // The early clash warning (kontrak-agent-0.79 section 4): files this plan names that another active run plans or changed.
     if (s.run.stage === "g1" && r.stage !== "g1") s.run = clashWarning(s.run, await this.clashes(s.run.id), this.o.now());
@@ -626,17 +627,17 @@ export class Engine {
     if (!sha) return;
     // Main's settings only, the owner's (command, health, timeout and the sign-in name in one read): a request's change to
     // them takes effect once it is merged. Not a sandbox: main's command still runs the code of the commit QA judged.
+    const id = s.run.id, home = previewDir(this.deployHome), dir = path.join(home, `run-${id}`);
     let read = await readPreview(this.o.dir, MAIN);
     if (!read) {
       if ((await readPreview(this.o.dir, sha))?.ok) { s.run = previewDeferred(s.run, this.o.now()); return; }
       // No settings anywhere: a plain HTML page needs none to be tried (`static-page.ts`); anything else has no test server.
       const page = await staticPageOf(this.o.dir, s.base, sha);
       if (!page) return;
-      read = staticPreview(page);
+      read = staticPreview(page, dir);
     }
     if (!read.ok) { s.run = previewChecked(s.run, null, false, read.problem, this.o.now()); return; }
     await this.stopPreview(s);
-    const id = s.run.id, home = previewDir(this.deployHome), dir = path.join(home, `run-${id}`);
     const left = readPreviewSlot(this.deployHome, id);
     if (left) {
       s.run = previewChecked(s.run, null, false, `An earlier test server of this run (process ${left.pid}) did not stop, so no new one starts. Stop it by hand.`, this.o.now());
@@ -685,6 +686,10 @@ export class Engine {
     return p && (acs === 0 || p.criteria.length === acs) ? p : null;
   }
 
+  /** This run's plan as its folder holds it now (PLAN_DOCS), for the files it names. */
+  private planHere(id: number): string {
+    return PLAN_DOCS.map((name) => { try { return readFileSync(this.file(id, name), "utf8"); } catch { return ""; } }).join("\n");
+  }
   /** A run's plan as git holds it on its branch (PLAN_DOCS), for the files it names. */
   private async planText(id: number): Promise<string> {
     // A document the run has not written yet reads as nothing (git's error text is no plan).
@@ -696,8 +701,7 @@ export class Engine {
    * or already changed since its base. The plan is read from this run's folder, where the step just wrote it.
    */
   private async clashes(id: number): Promise<Clash[]> {
-    const read = (name: string) => { try { return readFileSync(this.file(id, name), "utf8"); } catch { return ""; } };
-    const mine = plannedFiles(PLAN_DOCS.map(read).join("\n"));
+    const mine = plannedFiles(this.planHere(id));
     if (!mine.length) return [];
     const out: Clash[] = [];
     for (const other of await this.store.ids()) {
@@ -913,10 +917,17 @@ export class Engine {
     return withMergeLock(this.wd(s.run.id), () => this.mergeRun(s, a, now));
   }
 
-  /** Whether a run goes on to deploy after its merge: main's settings from before it; `added` when it brings the first ones. */
-  private async deployAfter(id: number, merged: string): Promise<{ deploy: boolean; added: boolean }> {
-    const deploy = (await readOwnerDeploy(this.wd(id), merged)) !== null;
-    return { deploy, added: !deploy && (await readDeploy(this.wd(id), merged)) !== null };
+  /**
+   * Whether a run goes on to deploy after its merge: main's settings from before it; `added` when it brings the first ones.
+   * Settings main could not read and this run repaired (or took out) end it too: it would only ever read the broken ones,
+   * so it parked for good. Broken ones it left broken still park, so someone hears of them.
+   */
+  private async deployAfter(id: number, merged: string): Promise<{ deploy: boolean; added?: boolean; fixed?: boolean }> {
+    const before = await readOwnerDeploy(this.wd(id), merged);
+    if (before?.ok) return { deploy: true };
+    const after = await readDeploy(this.wd(id), merged);
+    if (!before) return { deploy: false, added: after !== null };
+    return after && !after.ok ? { deploy: true } : { deploy: false, fixed: after !== null };
   }
   /** The merge effect, under the repository's merge lock: recorded if done, refused if git moved, synced if main moved. */
   private async mergeRun(s: State, a: { kind: "merge"; sha: string | null; by: string }, now: number) {

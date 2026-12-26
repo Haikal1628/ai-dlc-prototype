@@ -178,7 +178,11 @@ describe("prompts: the area (contract 3.4)", () => {
       expect(p, role).toContain("ui/");
       expect(p, role).toMatch(/Shared folders[^\n]*shared\//);
     }
-    expect(taskPrompt("planner", input(AREAS[1]), paths)).toMatch(/list every file outside the area/i);
+    expect(taskPrompt("planner", input(AREAS[1]), paths)).toMatch(/In tasks\.md, list every file outside the area/);
+    // A replan skips G1, so it can open nothing: it is told only what the approval already covers.
+    const again = taskPrompt("planner", { ...input(AREAS[1]), run: { ...input(AREAS[1]).run, replanning: true, alsoAreas: [AREAS[0]!] } }, paths);
+    expect(again).toContain("the other areas the approval covers (Task API: api/)");
+    expect(again).not.toMatch(/list every file outside the area/);
     expect(taskPrompt("builder", input(AREAS[1]), paths)).toMatch(/never widen/i);
   });
   test("a request for the whole app, and the other roles, get no area block", () => {
@@ -201,11 +205,19 @@ describe("a plan that also changes another area (PRD 1.10, Q53)", () => {
   const both = { builds: [{ "lib/money.ts": "export const CENTS = 100;\n" }] };
   test("approved at G1, the Software Engineer writes there too", async () => {
     const { engine, id, atG1 } = await start("areas-also", { ...both, plannedFiles: ["src/farewell.ts", "lib/money.ts"] });
-    expect([atG1.stage, atG1.alsoAreas]).toEqual(["g1", [{ id: "money", name: "Money", paths: ["lib/"] }]]);
+    expect([atG1.stage, atG1.alsoAreas, atG1.namedAreas]).toEqual(["g1", [{ id: "money", name: "Money", paths: ["lib/"] }], undefined]);
     expect(await titles(engine, id)).toContain("Plan changes another part");
     await engine.decideG1(id, RINA, "approve", "");
     const r = await engine.advance(id);
     expect([r.stage, r.reworks]).toEqual(["verified", 0]);
+  });
+  test("an area the plan only says to leave alone is not opened, and a write there is refused", async () => {
+    const { engine, id, atG1 } = await start("areas-leave-alone", { ...both, plannedFiles: ["src/farewell.ts"], leaveAlone: ["lib/money.ts"] });
+    expect([atG1.stage, atG1.alsoAreas ?? [], atG1.namedAreas]).toEqual(["g1", [], ["Money"]]);
+    expect(await titles(engine, id)).not.toContain("Plan changes another part");
+    await engine.decideG1(id, RINA, "approve", "");
+    await engine.advance(id);
+    expect(await titles(engine, id)).toContain("Change outside the area");
   });
   test("an area the plan did not name stays refused", async () => {
     const { engine, id, atG1 } = await start("areas-not-also", { ...both, plannedFiles: ["src/farewell.ts"] });

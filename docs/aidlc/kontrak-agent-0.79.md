@@ -96,6 +96,9 @@ does not need to know who owns an area.
 - Changed by PRD 1.10 (built 23 Dec 2026, Q53): a plan that names files in another area is kept with the run (`alsoAreas`) and
   shown at G1. Approving that plan lets the Software Engineer write there too, and the run then works as one for the whole
   app, after the requests at work now. An area the plan did not name stays refused.
+- Only `tasks.md` opens another area (24 Dec 2026): it says what will be changed. The other plan documents may name a file
+  to leave alone, and that no longer lets the Software Engineer write there. The G1 card says which other areas the plan
+  only names (`namedAreas`), so a forgotten task is seen before the approval.
 
 ### 3.5 Shared types (`packages/shared/src/aidlc`)
 

@@ -1,12 +1,12 @@
 /**
- * Serves one plain HTML page and the files beside it for a run's test server: `bun static-page-server.ts <page>` in the
- * run's own checkout, on PORT. On this computer only, read only, and never a file outside the checkout, a hidden one
+ * Serves one plain HTML page and the files beside it for a run's test server: `bun --cwd=<this folder> static-page-server.ts
+ * <page> <checkout>`, on PORT. On this computer only, read only, and never a file outside the checkout, a hidden one
  * (.git, .aidlc, .env) or a link that leads out. Runs nothing of the project.
  */
 import { realpathSync, statSync } from "node:fs";
 import path from "node:path";
 
-const root = realpathSync(process.cwd());
+const root = realpathSync(process.argv[3]!);
 const home = path.posix.dirname(process.argv[2] ?? "index.html");
 
 function find(rel: string): string | null {

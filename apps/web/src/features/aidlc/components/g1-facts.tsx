@@ -5,11 +5,11 @@ import { Row } from "./decision-row";
 
 /**
  * G1's plan (the structured Goal Baseline in short form): what is built, how we know it works, what is left out and the
- * fields it adds; then what it changes outside the request's part (run #3) and where another request is at work (Q53).
+ * fields it adds; then what it changes or only names outside the request's part (run #3) and where another request is at work (Q53).
  */
-export function PlanFacts({ plan, outside, alsoChanges }: {
+export function PlanFacts({ plan, outside, named, alsoChanges }: {
   plan?: { build: string; criteria: readonly string[]; notIncluded: readonly string[]; fields?: readonly PlanField[] };
-  outside: readonly string[]; alsoChanges: readonly { part: string; run: number }[];
+  outside: readonly string[]; named: readonly string[]; alsoChanges: readonly { part: string; run: number }[];
 }) {
   const t = useT();
   return (
@@ -35,6 +35,9 @@ export function PlanFacts({ plan, outside, alsoChanges }: {
       {/* Run #3: a plan that needed package.json was approved without a word about it, then the gate refused the work. */}
       {outside.length > 0 && (
         <p data-slot="also-outside" className="m-0 rounded-lg border border-line bg-tray p-3.5 text-body-sm text-fg">{t("ui.run.alsoOutside", { names: outside.join(", ") })}</p>
+      )}
+      {named.length > 0 && (
+        <p data-slot="only-named" className="m-0 rounded-lg border border-line bg-tray p-3.5 text-body-sm text-fg">{t("ui.run.onlyNamed", { names: named.join(", ") })}</p>
       )}
       {alsoChanges.map((a) => (
         <p key={a.part} data-slot="also-changes" className="m-0 rounded-lg border border-line bg-tray p-3.5 text-body-sm text-fg">{t("plan.also", a)}</p>

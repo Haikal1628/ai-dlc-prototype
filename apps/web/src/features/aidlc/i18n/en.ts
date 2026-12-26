@@ -1968,7 +1968,7 @@ export const en = {
   "back.inMain": "The change is still in main.",
   "back.fix": "Send a fix request",
   "back.fixText": "Fix: {title}\nThis change was rolled back after its release (request #{n}). {why}\nEarlier request: {url}\nWhat should work this time: ",
-  "run.noDeploy": "This project has no deploy set up, so the change ends in the app's code. Nothing is released from here.",
+  "run.noDeploy": "No deploy settings applied to this change, so it ends in the app's code. Nothing is released from here.",
   // Request detail v2 (PRD 0.76): KPI strip, Flow Stepper, Activity
   "kpi.steps": "Steps done",
   "kpi.stepsOf": "{done} of {total}",
@@ -2625,6 +2625,7 @@ export const en = {
   "ui.run.outside.cause": "The automatic check refused the change each time: it still wrote outside {part}. QA never saw it.",
   "ui.run.times": "{n} times",
   "ui.run.alsoOutside": "Also changes outside this part: {names}",
+  "ui.run.onlyNamed": "The plan mentions {names}, but this request will not change it. If it should, ask for changes.",
   "ui.run.giving.g1": "You are giving {term}.",
   "ui.run.giving.g2": "You are giving {term}.",
   "ui.run.giving.parked": "This run is {term}.",

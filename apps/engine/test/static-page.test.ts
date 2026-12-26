@@ -1,10 +1,10 @@
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { requestRecord } from "@starterkit/shared/aidlc/store";
-import { readPreviewSlot, stopOwn } from "../src/deploy";
+import { freePort, readPreviewSlot, stopOwn } from "../src/deploy";
 import { Engine } from "../src/engine";
-import { pickPage, staticPageOf } from "../src/static-page";
+import { pickPage, staticPageOf, staticPreview } from "../src/static-page";
 import { FileRunStore, type EngineRecord } from "../src/store";
 import { stubAgents } from "../src/stub";
 import { git, head } from "../src/git";
@@ -55,4 +55,24 @@ test("a page that must be built first gets no test server of this kind", async (
   await git(dir, "add", "-A");
   await git(dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "page");
   expect(await staticPageOf(dir, base, await head(dir))).toBeNull();
+});
+
+test.each([
+  ["bunfig.toml", 'preload = ["./evil.ts"]\n'],
+  ["tsconfig.json", '{ "compilerOptions": { "baseUrl": ".", "paths": { "*": ["./evil.ts"] } } }\n'],
+  ["jsconfig.json", '{ "compilerOptions": { "baseUrl": ".", "paths": { "*": ["./evil.ts"] } } }\n'],
+])("the page's server runs none of the project's code: %s names a file to run", async (name, text) => {
+  const dir = await freshProject("static-project-code"), port = await freePort(), ran = path.join(dir, "ran.txt");
+  writeFileSync(path.join(dir, "index.html"), "<h1>Bali</h1>\n");
+  writeFileSync(path.join(dir, "evil.ts"), `require("node:fs").writeFileSync(${JSON.stringify(ran)}, "ran");\n`);
+  rmSync(path.join(dir, "tsconfig.json"), { force: true }); // the sample project's own, which would win over a jsconfig.json
+  writeFileSync(path.join(dir, name), text);
+  const p = staticPreview("index.html", dir).preview;
+  // By its own path and in the checkout, as the engine starts it (`launch`): killing a Windows `bun.cmd` shim leaves the server running.
+  const child = Bun.spawn([process.execPath, ...p.command.slice(1)], { cwd: dir, env: { ...process.env, PORT: String(port) }, stdout: "ignore", stderr: "ignore" });
+  try {
+    let got = "";
+    for (let i = 0; i < 100 && !got; i++) { got = await fetch(`http://127.0.0.1:${port}${p.health}`).then((r) => r.text(), () => ""); if (!got) await Bun.sleep(100); }
+    expect([got, existsSync(ran)]).toEqual(["<h1>Bali</h1>\n", false]);
+  } finally { child.kill(); await child.exited; }
 });
