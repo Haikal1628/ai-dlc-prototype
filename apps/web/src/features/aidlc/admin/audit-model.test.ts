@@ -92,5 +92,7 @@ describe("Audit / Run decisions (Q11)", () => {
       "Dimas Prakoso stopped the AI on #104", "Dimas Prakoso decided on #104",
     ]);
     expect(decisionSentence(getT("id"), { gate: "g1", outcome: "approved", personName: "Dimas Prakoso", number: 104 })).toBe("Dimas Prakoso menyetujui rencana #104");
+    // The account was deleted since: the decision stays, and the sentence still names someone (B2).
+    expect(decisionSentence(getT("en"), { gate: "g1", outcome: "approved", personName: "", number: 104 })).toBe("Deleted account approved the plan for #104");
   });
 });

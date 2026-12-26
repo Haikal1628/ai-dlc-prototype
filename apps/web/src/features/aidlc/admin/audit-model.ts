@@ -76,13 +76,16 @@ export function seriesName(t: T, s: DecisionSeries): string {
   return ({ planApproval: () => gateName(t, "g1"), finalApproval: () => gateName(t, "g2"), question: () => gateName(t, "answer"), paused: () => gateName(t, "parked"), release: () => t("admin.audit.series.release"), stopped: () => t("admin.audit.series.stopped") })[s]();
 }
 
+/** Who decided, by name; an account deleted since has none, and its decisions stay. */
+export const deciderName = (t: T, name: string): string => name || t("admin.audit.deleted");
+
 /**
  * The panel's sentence (mockup "Dimas approved #104 ..."): who did what to which request, one template per outcome, a plan
  * approval apart from a final one. It says what the decision did, never what came after it (a merge may still fail).
  */
 export function decisionSentence(t: T, d: Pick<AdminDecisionDto, "gate" | "outcome" | "personName" | "number">): string {
   const key = d.outcome === null ? "decided" : d.outcome === "approved" && d.gate === "g1" ? "approvedPlan" : d.outcome;
-  return t(`admin.audit.sentence.${key}`, { who: d.personName, n: String(d.number) });
+  return t(`admin.audit.sentence.${key}`, { who: deciderName(t, d.personName), n: String(d.number) });
 }
 
 /** What happened, as coloured text with its words (never colour alone). */

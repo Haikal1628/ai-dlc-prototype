@@ -2340,6 +2340,7 @@ export const en = {
   "admin.audit.col.decision": "Decision",
   "admin.audit.col.outcome": "Outcome",
   "admin.audit.col.who": "Who",
+  "admin.audit.deleted": "Deleted account",
   "admin.audit.col.reason": "Reason",
   "admin.audit.col.suggestion": "AI suggestion",
   "admin.audit.openOne": "View the decision on #{n}",

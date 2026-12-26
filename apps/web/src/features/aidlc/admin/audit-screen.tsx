@@ -26,7 +26,7 @@ import { useNow } from "../store";
 import { StaleNotice } from "../components/stale-notice";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
-import { type AuditCard, auditCards, busiestWeek, gateName, OUTCOME_INK, SERIES_DOT, weekSeries, whoLine } from "./audit-model";
+import { deciderName, type AuditCard, auditCards, busiestWeek, gateName, OUTCOME_INK, SERIES_DOT, weekSeries, whoLine } from "./audit-model";
 import { ExportCsv } from "./export-csv";
 import { useAdminDecisions } from "./use-admin-insights";
 
@@ -68,9 +68,9 @@ export function decisionColumns(t: T, open: (r: AdminDecisionDto) => void, live:
       : <span className="text-body-sm text-fg-3">{t("admin.dash")}</span>) },
     { key: "who", header: t("admin.audit.col.who"), headerCell: <span className="inline-flex items-center gap-1">{t("admin.audit.col.who")}<RoleNow /></span>, mobile: "meta", className: "w-48", cell: (r) => (
       <span className="flex items-center gap-2">
-        <Avatar name={r.personName} seed={r.personId} size={28} />
+        <Avatar name={deciderName(t, r.personName)} seed={r.personId} size={28} />
         <span className="grid min-w-0">
-          <span className="whitespace-nowrap text-body-sm text-fg">{r.personName}</span>
+          <span className="whitespace-nowrap text-body-sm text-fg">{deciderName(t, r.personName)}</span>
           <span className="text-caption text-fg-3">{whoLine(t, r)}</span>
         </span>
       </span>
@@ -111,9 +111,9 @@ function TopDeciders({ d }: { d: AdminDecisionsDto }) {
         <ol className="m-0 grid list-none gap-3 p-0">
           {d.topDeciders.map((x) => (
             <li key={x.personId} className="grid grid-cols-[auto_minmax(0,9rem)_minmax(0,1fr)_auto] items-center gap-3">
-              <Avatar name={x.name} seed={x.personId} size={28} />
+              <Avatar name={deciderName(t, x.name)} seed={x.personId} size={28} />
               <span className="grid min-w-0">
-                <span className="text-body-sm text-fg"><Truncate title={x.name}>{x.name}</Truncate></span>
+                <span className="text-body-sm text-fg"><Truncate title={deciderName(t, x.name)}>{deciderName(t, x.name)}</Truncate></span>
                 <span className="text-caption text-fg-3">{whoLine(t, { role: x.role, roleNow: x.roleNow, viaEscalation: false, slaHours: 0 })}</span>
               </span>
               <span aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-tray">
@@ -197,7 +197,7 @@ export function AdminAuditScreen() {
   const filtered = !!(list.state.q || list.state.kind || list.state.outcome || list.state.personId);
   const kinds = AUDIT_GATES.map((g) => ({ value: g, label: gateName(t, g) }));
   const outcomes = DECISION_OUTCOMES.map((o) => ({ value: o, label: t(`admin.audit.outcome.${o}`) }));
-  const people = d.people.map((p) => ({ value: p.id, label: p.name }));
+  const people = d.people.map((p) => ({ value: p.id, label: deciderName(t, p.name) }));
   const word = <V extends string>(all: readonly V[], name: (v: V) => string) => (v: string) => ((all as readonly string[]).includes(v) ? name(v as V) : v);
   return (
     // U5: the lead line is the page head's description; 24 px between parts.
@@ -224,7 +224,7 @@ export function AdminAuditScreen() {
             { key: "q", label: t("admin.audit.searchField") },
             { key: "kind", label: t("admin.audit.col.decision"), multiple: true, format: word<AuditGate>(AUDIT_GATES, (g) => gateName(t, g)) },
             { key: "outcome", label: t("admin.audit.col.outcome"), multiple: true, format: word<DecisionOutcome>(DECISION_OUTCOMES, (o) => t(`admin.audit.outcome.${o}`)) },
-            { key: "personId", label: t("admin.audit.col.who"), multiple: true, format: (v: string) => d.people.find((p) => p.id === v)?.name ?? v },
+            { key: "personId", label: t("admin.audit.col.who"), multiple: true, format: (v: string) => people.find((p) => p.value === v)?.label ?? v },
           ]}
           onApply={(v, o) => list.set(v, o)}
           filters={(draft, patch) => (

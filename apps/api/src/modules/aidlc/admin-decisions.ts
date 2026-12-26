@@ -58,6 +58,12 @@ async function rolesOf(tx: InTx, seats: readonly Seat[]): Promise<(x: Seat) => R
 }
 const OWNER_ROLE: AidlcSpaceRole = "aidlc_owner";
 
+/**
+ * The person who decided, joined so that a deleted account never takes its decisions out of the audit: `users` has no row for
+ * it, `aidlc_decisions` keeps the decision. Its name reads as "" (the screen and the CSV say "Deleted account").
+ */
+const byPerson = eq(users.id, d.personId);
+
 const zeroSeries = () => Object.fromEntries(DECISION_SERIES.map((s) => [s, 0])) as Record<DecisionSeries, number>;
 
 /**
@@ -91,10 +97,10 @@ export async function adminDecisions(ctx: Ctx, q: AdminDecisionsQuery, now = Dat
       tx.select({ week, gate: d.gate, n: count() }).from(d).where(gte(d.decidedAt, new Date(starts[0]!)))
         // By position: the week's expression binds its values again in GROUP BY, which PostgreSQL reads as another one.
         .groupBy(sql`1`, d.gate),
-      tx.select({ personId: d.personId, name: users.name, n: count() }).from(d).innerJoin(users, eq(users.id, d.personId)).where(inPeriod)
+      tx.select({ personId: d.personId, name: users.name, n: count() }).from(d).leftJoin(users, byPerson).where(inPeriod)
         .groupBy(d.personId, users.name).orderBy(desc(count()), asc(users.name)).limit(TOP_DECIDERS),
       tx.select({ id: p.id, name: p.name }).from(p).orderBy(asc(p.name), asc(p.id)),
-      tx.selectDistinct({ id: users.id, name: users.name }).from(d).innerJoin(users, eq(users.id, d.personId)).orderBy(asc(users.name), asc(users.id)).limit(PEOPLE_MAX),
+      tx.selectDistinct({ id: d.personId, name: users.name }).from(d).leftJoin(users, byPerson).orderBy(asc(users.name), asc(d.personId)).limit(PEOPLE_MAX),
     ]);
     // The role each of them decided as most in the period (a person may hold more than one).
     const seats = top.length
@@ -122,10 +128,10 @@ export async function adminDecisions(ctx: Ctx, q: AdminDecisionsQuery, now = Dat
     }
     return {
       ...empty, taken, previous, noComment: { without, approvals: approved }, against: { against, withSuggestion }, escalated,
-      perWeek: perWeek(counts, totals), projects, people,
+      perWeek: perWeek(counts, totals), projects, people: people.map((x) => ({ id: x.id, name: x.name ?? "" })),
       topDeciders: top.map((x) => {
         const m = most(x.personId);
-        return { personId: x.personId, name: x.name, role: m.role, roleNow: m.now, count: x.n };
+        return { personId: x.personId, name: x.name ?? "", role: m.role, roleNow: m.now, count: x.n };
       }),
     };
   });
@@ -160,7 +166,7 @@ const listFields = {
 const detailFields = { ...listFields, record: r.record };
 type Row = {
   decision: typeof d.$inferSelect; runId: string; number: number; title: string; projectId: string; projectName: string; slaHours: number;
-  personName: string; requester: string; answerText: string | null;
+  personName: string | null; requester: string; answerText: string | null;
 };
 const seatOf = (x: Row): Seat => ({ personId: x.decision.personId, spaceId: x.decision.spaceId, seat: x.decision.role, requester: x.requester, roleAt: x.decision.roleAt });
 /** The rows as the API answers them, each with the role `rolesOf` reads. */
@@ -172,15 +178,15 @@ const answered = async (tx: InTx, rows: readonly Row[]) => {
 // seq (one row: the run and seq are the events' key), read for answers only.
 const answerEvent = and(eq(d.gate, "answer"), eq(ev.runId, d.runId), eq(ev.seq, d.seq));
 const listRows = (tx: InTx) =>
-  tx.select(listFields).from(d).innerJoin(r, eq(r.id, d.runId)).innerJoin(p, eq(p.id, r.projectId)).innerJoin(users, eq(users.id, d.personId)).leftJoin(ev, answerEvent);
+  tx.select(listFields).from(d).innerJoin(r, eq(r.id, d.runId)).innerJoin(p, eq(p.id, r.projectId)).leftJoin(users, byPerson).leftJoin(ev, answerEvent);
 const detailRows = (tx: InTx) =>
-  tx.select(detailFields).from(d).innerJoin(r, eq(r.id, d.runId)).innerJoin(p, eq(p.id, r.projectId)).innerJoin(users, eq(users.id, d.personId)).leftJoin(ev, answerEvent);
+  tx.select(detailFields).from(d).innerJoin(r, eq(r.id, d.runId)).innerJoin(p, eq(p.id, r.projectId)).leftJoin(users, byPerson).leftJoin(ev, answerEvent);
 
 const rowOf = (x: Row, role: RoleRead): AdminDecisionDto => ({
   id: x.decision.id, decidedAt: x.decision.decidedAt.toISOString(), runId: x.runId, spaceId: x.decision.spaceId, projectId: x.projectId,
   projectName: x.projectName, number: x.number, title: x.title,
   gate: x.decision.gate as AuditGate, outcome: decisionOutcome(x.decision.choice),
-  personId: x.decision.personId, personName: x.personName, role: role.role, roleNow: role.now, viaEscalation: x.decision.viaEscalation, slaHours: x.slaHours,
+  personId: x.decision.personId, personName: x.personName ?? "", role: role.role, roleNow: role.now, viaEscalation: x.decision.viaEscalation, slaHours: x.slaHours,
   reason: x.decision.reason, suggestion: suggestionOf(x.decision.followedRecommendation),
   answer: x.answerText === null ? null : answerOf(x.answerText),
 });
@@ -198,7 +204,7 @@ export async function adminDecisionList(ctx: Ctx, q: AdminDecisionQuery, now = D
     const where = listWhere(q, now);
     const page = await pageQuery({
       rows: listRows(tx).where(where).$dynamic(),
-      count: tx.select(one).from(d).innerJoin(r, eq(r.id, d.runId)).innerJoin(users, eq(users.id, d.personId)).where(where).$dynamic(),
+      count: tx.select(one).from(d).innerJoin(r, eq(r.id, d.runId)).leftJoin(users, byPerson).where(where).$dynamic(),
       orderBy: sortSql(q.sort, { decidedAt: d.decidedAt }, "-decidedAt", d.id),
       query: q, map: (x: Row) => x, on: tx,
     });
@@ -230,7 +236,7 @@ export async function adminDecisionListCsv(ctx: Ctx, q: AdminDecisionQuery, now 
     const rows = await listRows(tx).where(listWhere(q, now)).orderBy(desc(d.decidedAt), desc(d.id)).limit(CSV_MAX_ROWS);
     return CSV_BOM + toCsv([head, ...(await answered(tx, rows)).map((x) => [
       x.decidedAt, `#${x.number}`, x.title, x.projectName, GATE_TEXT[x.gate], x.outcome ? OUTCOME_TEXT[x.outcome] : "",
-      x.personName, x.roleNow && x.role ? `${x.role} (now)` : x.role, x.viaEscalation ? "yes" : "no",
+      x.personName || "Deleted account", x.roleNow && x.role ? `${x.role} (now)` : x.role, x.viaEscalation ? "yes" : "no",
       x.answer !== null ? `Answer: ${x.answer}` : x.reason, SUGGESTION_TEXT[x.suggestion],
     ])]);
   });

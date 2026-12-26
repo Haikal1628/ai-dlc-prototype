@@ -3042,6 +3042,7 @@ export const id: Record<keyof typeof en, string> = {
   "admin.audit.col.decision": "Keputusan",
   "admin.audit.col.outcome": "Hasil",
   "admin.audit.col.who": "Siapa",
+  "admin.audit.deleted": "Akun terhapus",
   "admin.audit.col.reason": "Alasan",
   "admin.audit.col.suggestion": "Saran AI",
   "admin.audit.openOne": "Lihat keputusan di #{n}",

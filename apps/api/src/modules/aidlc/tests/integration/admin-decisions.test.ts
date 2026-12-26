@@ -141,6 +141,24 @@ describe("the summary", () => {
     expect(d.people.map((x) => x.id).sort()).toEqual([f.ids.ana, f.ids.owen, f.ids.rina].sort());
     expect(d.projects.map((x) => x.name)).toEqual(["Shop admin", "Tasks app"]);
   });
+  it("keeps the decisions of a deleted account: the cards, who decided most, the list, the panel and the CSV agree (B2)", async () => {
+    const t = today(), gone = Bun.randomUUIDv7();
+    await run({ projectId: shop, number: 1, decisions: [
+      { seq: 1, gate: "g1", choice: "approve", person: gone, roleAt: "Owner", at: t + HOUR },
+      { seq: 2, gate: "g2", choice: "approve", person: gone, roleAt: "Owner", at: t + 2 * HOUR },
+      { seq: 3, gate: "g2", choice: "approve", person: f.ids.ana, role: "Admin", at: t + 3 * HOUR },
+    ] });
+    const d = await json<AdminDecisionsDto>(SUMMARY), page = await json<AdminDecisionPage>(LIST);
+    expect([d.taken, page.total, page.items.length]).toEqual([3, 3, 3]);
+    expect(d.topDeciders.map((x) => [x.personId, x.name, x.role, x.count])).toEqual([[gone, "", "Owner", 2], [f.ids.ana, "Ana", "Admin", 1]]);
+    // Named people first in the filter; picking the deleted account finds its decisions.
+    expect(d.people).toEqual([{ id: f.ids.ana, name: "Ana" }, { id: gone, name: "" }]);
+    const own = await json<AdminDecisionPage>(`${LIST}?personId=${gone}`);
+    expect(own.items.map((x) => [x.personName, x.role])).toEqual([["", "Owner"], ["", "Owner"]]);
+    expect((await json<AdminDecisionDetailDto>(`${LIST}/${own.items[0]!.id}`)).personId).toBe(gone);
+    expect((await json<AdminDecisionPage>(`${LIST}?q=Ana`)).total).toBe(1);
+    expect(await (await call("GET", `${LIST}?format=csv`, { token: admin })).text()).toContain(",Deleted account,Owner,");
+  });
   it("names who decided by what they are, never Admin for a Product Owner on the Approver seat (design, 23 Dec 2026)", async () => {
     const t = today();
     // The log keeps the seat: Approver for a final approval, whoever held it. Owen is a Product Owner of the space,

@@ -149,9 +149,9 @@ export const AdminDecisionsDto = z.object({
   escalated: z.int(),
   /** One entry per week, oldest first; `start` is its first day (YYYY-MM-DD, Asia/Jakarta). */
   perWeek: z.array(z.object({ start: z.string(), total: z.int(), counts: z.record(z.enum(DECISION_SERIES), z.int()) })),
-  /** Who decided most in the period, at most five; `role` the one they decided as most. */
+  /** Who decided most in the period, at most five; `role` the one they decided as most. `name`: "" once the account is deleted. */
   topDeciders: z.array(z.object({ personId: z.uuid(), name: z.string(), role: z.string(), roleNow: z.boolean(), count: z.int() })),
-  /** For the list's filters: every AI-DLC project, and everyone who decided anything. */
+  /** For the list's filters: every AI-DLC project, and everyone who decided anything (`name` "" once the account is deleted). */
   projects: z.array(Named), people: z.array(Named),
 });
 export type AdminDecisionsDto = z.infer<typeof AdminDecisionsDto>;
@@ -167,6 +167,7 @@ export const AdminDecisionDto = z.object({
   id: z.uuid(), decidedAt: z.string(),
   runId: z.uuid(), spaceId: z.uuid(), projectId: z.uuid(), projectName: z.string(), number: z.int(), title: z.string(),
   gate: z.enum(AUDIT_GATES), outcome: z.enum(DECISION_OUTCOMES).nullable(),
+  /** `personName`: "" once the account is deleted; the decision stays. */
   personId: z.uuid(), personName: z.string(),
   /**
    * What the person decided as ("Owner", "Requester", "Admin"), as stored when they decided; `roleNow`: the row is older
