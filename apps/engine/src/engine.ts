@@ -23,7 +23,7 @@ import { DEPARTURES, departuresMarkdown, designDiffers, evidenceMarkdown, readDe
 import { apply, gate, undo, type GateRole } from "./gate";
 import { patchesOf } from "./patch";
 import { photoProblem, placePhotos, readPhotos } from "./photos";
-import { git, head, ORCHESTRATOR } from "./git";
+import { forgetWorktree, freeLocks, git, halfMade, head, ORCHESTRATOR } from "./git";
 import { withMergeLock } from "./lock";
 import { scrubbedEnv, sh } from "./proc";
 import { isRunFile, lastRunOnMain, readProject, type ProjectConfig } from "./project";
@@ -191,14 +191,15 @@ export class Engine {
   private async prepare(id: number) {
     const wd = this.wd(id);
     // A folder whose git link is gone (pruned, half removed) is made again rather than failing every step.
-    const broken = async () => !existsSync(path.join(wd, ".git")) || (await sh(["git", "rev-parse", "--git-dir"], wd)).exit !== 0;
+    const broken = async () => !existsSync(path.join(wd, ".git")) || halfMade(wd) || (await sh(["git", "rev-parse", "--git-dir"], wd)).exit !== 0;
     if (this.o.worktrees && (await broken())) {
       mkdirSync(this.o.worktrees, { recursive: true });
       rmSync(wd, { recursive: true, force: true });
-      await sh(["git", "worktree", "prune"], this.o.dir);
+      await forgetWorktree(this.o.dir, wd);
       if ((await sh(["git", "symbolic-ref", "-q", "HEAD"], this.o.dir)).out.trim() === `refs/heads/${branch(id)}`) await git(this.o.dir, "checkout", "-q", "--detach");
       await git(this.o.dir, "worktree", "add", "-q", wd, branch(id));
     }
+    if (this.o.worktrees) await freeLocks(wd, branch(id));
     await git(wd, "reset", "-q", "--hard");
     await git(wd, "clean", "-q", "-fd");
     await git(wd, "checkout", "-q", branch(id));
@@ -917,8 +918,8 @@ export class Engine {
           await git(this.wd(s.run.id), "checkout", old, "--", ...own);
           await git(this.wd(s.run.id), ...ORCHESTRATOR, "commit", "-q", "-m", `Run ${id}: restarted from main`);
         }
-      }
         await git(this.wd(s.run.id), "checkout", "-q", "-B", branch(id));
+      }
       s.base = main;
       s.head = s.lockedAt = await head(this.wd(s.run.id));
       s.run = effectApplied(s.run, { kind: "rebase", sha: main }, now);
@@ -1221,14 +1222,14 @@ export class Engine {
     const id = s.run.id, now = () => this.o.now(), slot = readSlot(this.deployHome, "production");
     const fail = async (why: string) => { s.run = rollbackFailed(s.run, why, now()); await this.save(s, "rollback failed"); return true; };
     if (!slot || slot.run !== id) {
-      if (auto) {
-        s.run = effectApplied(s.run, { kind: "rollback", sha: slot?.sha ?? "" }, now(), { nothingBefore: !slot?.sha });
-        await this.save(s, "nothing to roll back");
       if (slot?.undone?.run === id) {
         s.run = effectApplied(s.run, { kind: "rollback", sha: slot.sha }, now(), { nothingBefore: slot.undone.nothingBefore });
         await this.save(s, "rolled back");
         return true;
       }
+      if (auto) {
+        s.run = effectApplied(s.run, { kind: "rollback", sha: slot?.sha ?? "" }, now(), { nothingBefore: !slot?.sha });
+        await this.save(s, "nothing to roll back");
         return true;
       }
       return fail(slot?.sha ? `Only the latest release can be rolled back: run ${slot.run} is live now.` : "The engine has no record of a release in production.");

@@ -1,10 +1,10 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { decideG2, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { Engine } from "../src/engine";
-import { git } from "../src/git";
+import { freeLocks, git } from "../src/git";
 import { sh } from "../src/proc";
 import { FileRunStore, type EngineRecord } from "../src/store";
 import { stubAgents, type StubScript } from "../src/stub";
@@ -131,6 +131,59 @@ describe("a broken run folder", () => {
     writeFileSync(path.join(p.folder(1), ".git"), "gitdir: ./nowhere\n");
     expect((await p.engine().load(1)).stage).toBe("g1");
     expect((await git(p.folder(1), "rev-parse", "--abbrev-ref", "HEAD")).out.trim()).toBe("aidlc/run-1");
+  });
+
+  /** What git keeps of the run's folder; its lock files are there while a git command works. */
+  const stateOf = async (folder: string) => path.resolve(folder, (await git(folder, "rev-parse", "--git-dir")).out.trim());
+  const hourOld = (file: string, text = "") => { writeFileSync(file, text); utimesSync(file, new Date(Date.now() - 3_600_000), new Date(Date.now() - 3_600_000)); };
+
+  test("the locks of a git that was cut off do not stop the run for good", async () => {
+    const p = await project("wt-locks");
+    await p.submit(1, FULL);
+    expect((await p.engine().advance(1)).stage).toBe("g1");
+    const state = await stateOf(p.folder(1)), heads = path.join(p.dir, ".git", "refs", "heads");
+    const locks = [path.join(state, "index.lock"), path.join(state, "HEAD.lock"), path.join(heads, "aidlc", "run-1.lock"), path.join(heads, "main.lock")];
+    for (const f of locks) hourOld(f);
+    // The project's own working copy may be a person's: its lock is not the engine's to take away.
+    hourOld(path.join(p.dir, ".git", "index.lock"));
+    expect((await p.engine().load(1)).stage).toBe("g1");
+    expect(locks.filter((f) => existsSync(f))).toEqual([]);
+    expect(existsSync(path.join(p.dir, ".git", "index.lock"))).toBe(true);
+  });
+
+  test("a lock a git still holds is waited for, never taken from it", async () => {
+    const p = await project("wt-lock-held");
+    await p.submit(1, FULL);
+    await p.engine().advance(1);
+    const lock = path.join(await stateOf(p.folder(1)), "index.lock");
+    writeFileSync(lock, "a git at work");
+    let ended = 0;
+    setTimeout(() => { expect(existsSync(lock)).toBe(true); rmSync(lock); ended = Date.now(); }, 700);
+    await freeLocks(p.folder(1), "aidlc/run-1", 20_000);
+    expect(ended).toBeGreaterThan(0);
+    // One nobody holds any more goes after its time.
+    writeFileSync(lock, "");
+    await freeLocks(p.folder(1), "aidlc/run-1", 400);
+    expect(existsSync(lock)).toBe(false);
+  });
+
+  test("a folder whose making was cut off is made again, whole", async () => {
+    const p = await project("wt-half");
+    await p.submit(1, FULL);
+    await p.engine().advance(1);
+    const cutOff = async () => {
+      hourOld(path.join(await stateOf(p.folder(1)), "locked"), "initializing");
+      rmSync(path.join(p.folder(1), "package.json"));
+    };
+    await cutOff();
+    expect((await p.engine().load(1)).stage).toBe("g1");
+    expect(existsSync(path.join(p.folder(1), "package.json"))).toBe(true);
+    expect((await git(p.dir, "worktree", "list", "--porcelain")).out).not.toContain("locked");
+    // The same with the folder itself gone since.
+    await cutOff();
+    rmSync(p.folder(1), { recursive: true, force: true });
+    expect((await p.engine().load(1)).stage).toBe("g1");
+    expect(existsSync(path.join(p.folder(1), "package.json"))).toBe(true);
   });
 });
 

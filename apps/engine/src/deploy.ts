@@ -4,6 +4,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, write
 import path from "node:path";
 import { deployOf, healthPassed, previewOf, type DeployRead, type Health, type HealthTarget, type PreviewRead } from "@starterkit/shared/aidlc/deploy";
 import type { DeployStep } from "@starterkit/shared/aidlc/events";
+import { forgetWorktree, halfMade } from "./git";
 import { replaceFile, sh, scrubbedEnv } from "./proc";
 
 /**
@@ -136,7 +137,7 @@ export async function stopRunPreview(repo: string | null, home: string, id: numb
 /** A clean checkout of `sha` for a run's test server, as its own detached worktree in the engine home. */
 export async function previewTree(repo: string, dir: string, sha: string): Promise<void> {
   rmSync(dir, { recursive: true, force: true });
-  await sh(["git", "worktree", "prune"], repo);
+  await forgetWorktree(repo, dir);
   const r = await sh(["git", "worktree", "add", "--detach", "--force", dir, sha], repo);
   if (r.exit !== 0) throw new Error(`git worktree add for ${sha.slice(0, 7)} failed (${r.exit}): ${r.out.trim().slice(-300)}`);
 }
@@ -193,10 +194,10 @@ export function takeSlot(home: string, target: HealthTarget, s: Slot): boolean {
 /** A clean checkout of `sha` for one target, as its own git worktree outside the target project; reused when it exists. */
 export async function worktree(repo: string, home: string, target: HealthTarget, sha: string): Promise<string> {
   const dir = path.join(deployDir(home), `${target}-${sha.slice(0, 12)}`);
-  if (existsSync(path.join(dir, ".git"))) return dir;
+  if (existsSync(path.join(dir, ".git")) && !halfMade(dir)) return dir;
   mkdirSync(deployDir(home), { recursive: true });
   rmSync(dir, { recursive: true, force: true });
-  await sh(["git", "worktree", "prune"], repo);
+  await forgetWorktree(repo, dir);
   const r = await sh(["git", "worktree", "add", "--detach", "--force", dir, sha], repo);
   if (r.exit !== 0) throw new Error(`git worktree add for ${sha.slice(0, 7)} failed (${r.exit}): ${r.out.trim().slice(-300)}`);
   return dir;
@@ -206,7 +207,7 @@ export async function dropWorktree(repo: string, dir: string | null): Promise<vo
   if (!dir || !existsSync(dir)) return;
   const r = await sh(["git", "worktree", "remove", "--force", dir], repo);
   if (r.exit !== 0) { try { rmSync(dir, { recursive: true, force: true }); } catch { /* still held open: pruned later */ } }
-  await sh(["git", "worktree", "prune"], repo);
+  await forgetWorktree(repo, dir);
 }
 
 /** Whether the process still runs (signal 0 checks without touching it). */
