@@ -18,8 +18,9 @@ setDefaultTimeout(120_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" };
 const DIMAS: Viewer = { person: "Dimas", role: "Approver" };
 
-/** Turns the browser check on in the fixture's settings on main, as a project owner would. */
+/** Names the page for the browser check in the fixture's settings on main, as a project owner would, beside the page. */
 async function withBrowser(dir: string, entry = "index.html") {
+  writeFileSync(path.join(dir, "index.html"), "<!doctype html><title>x</title><h1>Halo</h1>\n");
   const file = path.join(dir, ".aidlc/project.json");
   const cfg = JSON.parse(readFileSync(file, "utf8"));
   writeFileSync(file, JSON.stringify({ ...cfg, browser: { entry } }, null, 2));
@@ -28,7 +29,7 @@ async function withBrowser(dir: string, entry = "index.html") {
 }
 
 describe("browser check settings", () => {
-  test("browser.entry is read from .aidlc/project.json; not set, no check", async () => {
+  test("browser.entry is read from .aidlc/project.json", async () => {
     const dir = await freshProject("browser-cfg");
     expect((await readProject(dir)).browser).toBeUndefined();
     await withBrowser(dir, "index.html");
@@ -84,7 +85,7 @@ describe("browser check in the engine (fake check, stub agents)", () => {
     expect((await git(dir, "log", "main", "--name-only", "--format=")).out).not.toContain(".png");
   });
 
-  test("a project without browser.entry never runs the check", async () => {
+  test("a change without a page in a project that names none never runs the check", async () => {
     const dir = await freshProject("browser-off");
     let called = false;
     const engine = new Engine({ dir, home: `${dir}-home`, agents: stubAgents(), browserCheck: async () => { called = true; throw new Error("not expected"); }, now: () => 1_800_000_000_000 });

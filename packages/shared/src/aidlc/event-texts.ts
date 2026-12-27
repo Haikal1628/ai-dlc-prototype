@@ -162,6 +162,9 @@ export const EVENT_TEXTS = {
   // Stops by the system.
   stepTried: "It was tried several times and failed each time.",
   stepLog: "The details are in the server log.",
+  pageUnchecked: "The page could not be checked in a browser on this computer.",
+  checkSaid: 'The check said: "{error}".',
+  checkAgain: "That is no fault of the change: once the check runs, resume the run.",
   liveOff: "This project is set to live, and this worker runs simulations only.",
   notLive: "This project is not live, and this worker runs live projects only.",
   killProject: "The project's kill switch is on.",

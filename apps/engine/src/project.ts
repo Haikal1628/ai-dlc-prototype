@@ -15,7 +15,7 @@ import { sh } from "./proc";
 /**
  * `highRiskPaths`: the project's high-risk paths for triage layer 2 (PRD §5.2); the default list when not set.
  * `browser`: the page the browser check opens after green CI (`src/browser.ts`), a file of the project such as
- * `index.html`; not set, no browser check.
+ * `index.html`; not set, the plain page the change is tried on, when it has one (`pagesToOpen`).
  * `areas`: the parts of the app a request may name, each a set of folders inside `builderPaths` (contract 0.79 section
  * 3.1); none: one implicit area, the whole app. `sharedPaths`: folders every area's run may write, as a full-path change.
  */

@@ -4,6 +4,7 @@ import { git, head, ORCHESTRATOR } from "./git";
 import { sh } from "./proc";
 import type { Area } from "@starterkit/shared/aidlc/run";
 import { deployOnlyChange, PROJECT_FILE, type ProjectConfig } from "./project";
+import { SCREENS_FILE } from "./screens";
 
 /**
  * The deterministic gate between an agent and the run branch (PRD §8.2, local form). An agent edits files; it never
@@ -57,8 +58,9 @@ function allowed(role: GateRole, file: string, i: GateInput): boolean {
   const own = [`.aidlc/runs/${i.runId}/`];
   // The Planner writes its own artifacts, never another role's file or the Orchestrator's (a security review it wrote would pass for one).
   if (role === "planner") return under(file, [...own, ...i.cfg.lockedPaths]) && !RESERVED.some((f) => file === `${own[0]}${f}`);
-  // A replan rewrites plan and tasks only; the Goal Baseline, spec and locked tests change only through G1 (design review 2026-12-16).
-  if (role === "replanner") return file === `${own[0]}plan.md` || file === `${own[0]}tasks.md`;
+  // A replan rewrites the plan, the tasks and the screens QA gets to see (a wrong word in them would hold every try back); the
+  // Goal Baseline, spec and locked tests change only through G1 (design review 2026-12-16).
+  if (role === "replanner") return ["plan.md", "tasks.md", SCREENS_FILE].some((f) => file === `${own[0]}${f}`);
   if (role === "builder") return builderMay(file, i.cfg);
   return (OWN_FILE[role] ?? []).some((f) => file === `${own[0]}${f}`);
 }

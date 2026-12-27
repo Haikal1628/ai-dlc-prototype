@@ -21,7 +21,7 @@ const write = (dir: string, files: Record<string, string>) => {
 };
 let n = 0;
 const site = (files: Record<string, string>) => { const dir = track(path.join(SCRATCH, `browser-screens-${process.pid}-${n++}`)); write(dir, files); return dir; };
-interface More { also?: string[]; screens?: Partial<Screen>[]; guessed?: boolean; before?: string }
+interface More { also?: string[]; screens?: Partial<Screen>[]; guessed?: boolean; before?: string; notes?: string[] }
 async function check(dir: string, more: More = {}, entry = "index.html") {
   const out = track(`${dir}-shots`), file = track(`${dir}-with.json`);
   writeFileSync(file, JSON.stringify({ ...more, ...(more.screens ? { screens: more.screens.map((s) => ({ name: "Layar", steps: [], see: [], ...s })) } : {}) }));
@@ -127,6 +127,52 @@ describe.skipIf(!hasChromium)("the browser check brings a page into the states o
     expect(r.exit).toBe(1);
     expect(r.lines("PROBLEM").map((l) => l.split(",")[0])).toEqual(['PROBLEM The word "null" shows on screen']);
     expect(r.lines("NOTE").some((l) => l.startsWith("NOTE There before this change: The page is wider than the screen"))).toBe(true);
+  });
+
+  test("a page only a state opens has its old faults told apart too, and what the engine has to say comes first", async () => {
+    const dir = await freshProject("browser-before-state");
+    write(dir, { "index.html": doc("<p>Awal</p>"), "tentang.html": doc(`<div style="width: 900px">Lebar</div>`) });
+    await git(dir, "add", "-A"); await git(dir, "commit", "-q", "-m", "pages");
+    const r = await check(dir, { before: await head(dir), notes: ["Screen 2 was left out: it is no description of a screen."], screens: [{ name: "Tentang", page: "tentang.html", see: ["Lebar"] }] });
+    expect([r.exit, r.lines("PROBLEM")]).toEqual([0, []]);
+    expect(r.lines("NOTE")[0]).toBe("NOTE Screen 2 was left out: it is no description of a screen.");
+    expect(r.lines("NOTE").some((l) => l.startsWith("NOTE There before this change: The page is wider than the screen"))).toBe(true);
+  });
+
+  test("a picked page whose script only the project's own build makes is no fault; a script that is simply missing is", async () => {
+    const dir = await freshProject("browser-built");
+    write(dir, { ".gitignore": "dist/\n", "index.html": doc(`<p>Kasir</p><script src="dist/app.js"></script>`), "lain.html": doc(`<p>Lain</p><script src="hilang.js"></script>`) });
+    const built = await check(dir, { guessed: true, screens: [{ name: "Tambah", steps: [{ click: "Tambah" }] }] });
+    expect([built.exit, built.lines("PROBLEM")]).toEqual([0, []]);
+    expect(built.lines("NOTE").filter((l) => l.includes("asks for /dist/app.js, which this browser has not got")).length).toBe(2);
+    const gone = await check(dir, { guessed: true }, "lain.html");
+    expect([gone.exit, gone.lines("PROBLEM").length]).toEqual([1, 1]);
+    expect(gone.lines("PROBLEM")[0]).toContain("A file of the project did not load: /hilang.js answered 404");
+    // Settings that name the page ask for all of it.
+    expect((await check(dir)).exit).toBe(1);
+  });
+
+  test("a page that sends the browser on is looked at where it ends; out of the project there is nothing to look at", async () => {
+    const dir = site({ "index.html": doc(`<script>location.replace("masuk halaman.html")</script>`), "masuk halaman.html": doc("<p>Masuk null</p>"), "luar.html": doc(`<script>location.replace("https://example.com/")</script>`), "wa.html": doc(`<a href="https://example.com/wa">Kirim lewat WhatsApp</a>`) });
+    const inside = await check(dir);
+    expect(inside.lines("PROBLEM").map((l) => l.split(",")[0])).toEqual(['PROBLEM The word "null" shows on screen']);
+    expect(inside.shots.length).toBe(4);
+    const out = await check(dir, {}, "luar.html");
+    expect([out.exit, out.shots]).toEqual([0, []]);
+    expect(out.out).toContain("NOTE luar.html goes at once to an address outside the project, so no picture of it was taken");
+    expect(out.out).toContain("No page was opened, so nobody saw the change in a browser.");
+    // Nor is it a fault that nothing more shows once a link has led out of it.
+    const used = await check(dir, { screens: [{ name: "Kirim", steps: [{ click: "Kirim lewat WhatsApp" }], see: ["Terkirim"] }] }, "wa.html");
+    expect([used.exit, used.lines("PROBLEM"), used.shots.length]).toEqual([0, [], 4]);
+    expect(used.out).toContain('NOTE screen 1 "Kirim" goes, in use, to an address outside the project');
+  });
+
+  test("a page that stops answering once it is used is one fault, and the check goes on", async () => {
+    const r = await check(site({ "index.html": doc(`<button onclick="while (true) {}">Hitung</button> <button onclick="this.textContent = 'Selesai'">Simpan</button>`) }),
+      { screens: [{ name: "Hitung", steps: [{ click: "Hitung" }], see: ["Total"] }, { name: "Simpan", steps: [{ click: "Simpan" }], see: ["Selesai"] }] });
+    expect(r.exit).toBe(1);
+    expect(r.lines("PROBLEM")).toEqual(['PROBLEM The page stopped answering: a script on it never ends. Seen on screen 1 "Hitung" (desktop 1440px, light)']);
+    expect(r.shots.filter((f) => f.startsWith("screen-2-")).length).toBe(2);
   });
 
   test("a page that never finishes loading is a fault of the page, said once", async () => {

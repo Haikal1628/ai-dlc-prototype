@@ -1,4 +1,5 @@
 import { isTaskBookkeeping, type Task } from "@starterkit/shared/aidlc/tasks";
+import { EVENT_TITLES } from "@starterkit/shared/aidlc/event-titles";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { isQaVerdictText, VERDICTS, type Actor, type Verdict } from "@starterkit/shared/aidlc/run";
 
@@ -117,7 +118,8 @@ export type CiCheck = { seq: number; kind: CheckKind; command: string; exit: num
 export type CiRound = { n: number; result: "passed" | "failed" | "running"; checks: CiCheck[]; ms: number };
 /**
  * The CI full terminal (PRD 12.11): CI's commands grouped by round. A round ends at CI's result step ("CI green" or
- * "CI failed (n/max)"); commands after the last result are the round still running.
+ * "CI failed (n/max)"), or where the system stopped the run because a check could not run; commands after the last end are
+ * the round still running.
  */
 export function ciRounds(events: readonly RunEvent[]): CiRound[] {
   const rounds: CiRound[] = [];
@@ -127,6 +129,7 @@ export function ciRounds(events: readonly RunEvent[]): CiRound[] {
     open = [];
   };
   for (const e of events) {
+    if (e.title === EVENT_TITLES.stepFailed && open.length > 0) close("failed");
     if (e.actor !== "CI") continue;
     if (e.kind === "command" && e.command) {
       open.push({ seq: e.seq, kind: checkKind(e.command), command: e.command, exit: e.exit, ms: e.ms,

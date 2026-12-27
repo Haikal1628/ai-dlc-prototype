@@ -79,7 +79,7 @@ export function evidenceMarkdown(r: RunState, f: EvidenceFacts): string {
     "",
     "## 2. CI results",
     ci ? `${ci.pass ? "Green" : "Red"} on the last round. CI rounds failed this run: ${r.totals.ci}.` : "CI has not run.",
-    ...(ci ? ci.commands.map((c) => `- \`${c.command}\`: exit ${c.exit}, ${c.ms} ms`) : []),
+    ...(ci ? ci.commands.map((c) => `- \`${c.command}\`: exit ${c.exit}, ${c.ms} ms${ci.pass && c.exit ? " (it could not run here, so nobody saw the page in a browser)" : ""}`) : []),
     "",
     "## 3. Acceptance tests",
     list(f.acceptanceTests, "none"),

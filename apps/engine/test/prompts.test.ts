@@ -3,6 +3,7 @@ import { newRun, type RunState } from "@starterkit/shared/aidlc/run";
 import type { AgentInput } from "../src/agents";
 import { acceptanceFile, SYSTEM, taskPrompt } from "../src/prompts";
 import { HIDDEN, visibleText } from "../src/request-text";
+import { SCREEN_KEYS, SCREENS_MAX, screensOf } from "../src/screens";
 
 /** What each role is told (PRD 4.5): the rules in its system prompt, the run's facts in its task prompt. Pure, no model. */
 const PATHS = { builderPaths: ["src/", "test/"], lockedPaths: ["test/acceptance/"] };
@@ -58,6 +59,33 @@ describe("prompts: the interface the locked tests and the code share", () => {
     expect(SYSTEM.planner).toContain("Never change, empty or delete any other test file in that folder: it belongs to another request");
     expect(SYSTEM.planner).toMatch(/The one at your path is\s+this request's own: when it is there already, from the plan before, change it to fit the new plan\./);
     expect(SYSTEM.planner).not.toContain("a test file that is already in that folder");
+  });
+});
+
+describe("prompts: a page is judged in use, not only opened (screens.json)", () => {
+  test("the System Analyst's example is one the browser check can play, whole; its limits and keys are the reader's own", () => {
+    const example = SYSTEM.planner.split("\n").find((l) => l.startsWith('{"screens":'))!, { screens, problems } = screensOf(example);
+    expect(problems).toEqual([]);
+    expect([...new Set(screens.flatMap((s) => s.steps.map((x) => Object.keys(x)[0]!)))].sort()).toEqual(["choose", "click", "fill", "press"]);
+    expect([screens[0]!.page, screens[0]!.see.length]).toEqual(["src/shop/index.html", 2]);
+    expect(SYSTEM.planner).toContain(`At most ${SCREENS_MAX.screens} states`);
+    expect(SYSTEM.planner).toContain(`press (${SCREEN_KEYS.join(", ")})`);
+  });
+  test("the plan check opens what will check the plan: this plan's test and its states, and looks for a criterion nothing really checks", () => {
+    const p = taskPrompt("planCheck", input(), PATHS);
+    expect(p).toContain("- test/acceptance/run-7.accept.test.ts (one test per criterion)\n- .aidlc/runs/7/screens.json");
+    expect(taskPrompt("planCheck", input(), { builderPaths: ["src/"], lockedPaths: [] })).not.toContain("one test per criterion");
+    expect(SYSTEM.planCheck).toMatch(/one that no test and no state really checks/);
+    for (const role of ["planner", "builder", "qa"] as const) expect(taskPrompt(role, input(), PATHS), role).not.toContain("What will check the plan");
+  });
+  test("whoever writes the page keeps the words the states name; only a replan corrects them", () => {
+    for (const role of ["builder", "designer"] as const) expect(SYSTEM[role], role).toContain("screens.json");
+    expect(SYSTEM.builder).toMatch(/You cannot change that\s+file either: when a state in it cannot be right, ask a blocking question/);
+    expect(taskPrompt("planner", input({ run: run({ replanning: true }) }), PATHS)).toContain("Rewrite plan.md and tasks.md only; correct screens.json where a state in it is wrong.");
+  });
+  test("QA looks at the page in use first, and says so when nobody saw it", () => {
+    expect(taskPrompt("qa", input(), PATHS, false, [".aidlc/runs/7/screens/screen-1-keranjang-desktop-light.png"])).toContain("First the page in use (screen-<n>-<state>-...)");
+    expect(SYSTEM.qa).toMatch(/say in notChecked that nobody saw it in a browser/);
   });
 });
 

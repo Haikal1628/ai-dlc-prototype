@@ -4,6 +4,7 @@ import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 import type { AgentInput } from "./agents";
 import { attachedFiles, attachedPictures } from "./photos";
 import { visibleText } from "./request-text";
+import { SCREEN_KEYS, SCREENS_FILE, SCREENS_MAX } from "./screens";
 
 /**
  * Role prompts (PRD §4.2, §10). The fixed part goes in the system prompt, the same on every call of a role (it caches);
@@ -50,12 +51,24 @@ per acceptance criterion, in the order of goal-baseline.md), "notIncluded" (one 
 (the kinds of work the change needs, any of "frontend", "backend", "database", "devops"). No line breaks inside a value.
 Write plan-summary.json again whenever you write goal-baseline.md, with one criterion per AC-n.
 Write one acceptance test file at the path you are given, with bun:test, one test per criterion, each test name starting "AC-n:".
-These tests are locked after G1: write them to check behaviour, not implementation details.
+These tests are locked after G1: write them to check behaviour, not implementation details. When the request has a screen, at least one of
+them proves that the screen uses the code (the page loads the script, the control calls it), not only that the calculation is right.
 Never change, empty or delete any other test file in that folder: it belongs to another request, and a plan that touches one is refused. The one at your path is
 this request's own: when it is there already, from the plan before, change it to fit the new plan.
+When the request makes or changes a page that opens by itself in a browser (HTML, CSS and JavaScript files: nothing to build, no server), also
+write ${SCREENS_FILE} in the run folder: the states of that page a person has to see. Once the tests pass, a browser opens the page, plays each
+state and takes pictures of it for QA. A page only opened shows its empty state, so every criterion about what people see needs a
+state that shows it (an error message too). At most ${SCREENS_MAX.screens} states, one per line in the file; each starts on the page freshly opened, with nothing saved. For example:
+{"screens":[{"name":"Two items in the cart","page":"src/shop/index.html","steps":[{"fill":"Item","with":"Coffee"},{"choose":"Size","with":"Large"},{"click":"Add"},{"fill":"Item","with":"Tea"},{"press":"Enter"}],"see":["Coffee","Rp 25.000"]}]}
+"page" is the page's full path; for a part of a page put its #/... after it, instead of a click on a menu that a phone may hide.
+A step is one of: fill (a text field), choose (a list or a group of choices), click, press (${SCREEN_KEYS.join(", ")}).
+Name each control by the words a person reads there (its label, placeholder or text), never by an id, and give the same words in the
+"Interface" section of spec.md. "see" holds texts that show after the steps, written as the page writes them; never one that depends on
+the day, the time or chance. A date field takes 2026-12-27. Write the file again whenever you write the plan again.
 Change nothing else. For a choice the request leaves open, pick a sensible default and list it in "defaults";
 a locked test is never a default: retiring or rewriting one is a person's decision, asked as a blocking question.
-On a replan, rewrite only plan.md and tasks.md, using QA's findings; the Goal Baseline and the tests stay as they are.
+On a replan, rewrite only plan.md and tasks.md, using QA's findings, and correct ${SCREENS_FILE} where a state in it is wrong (a word the page
+rightly writes another way); never drop a state to get past it. The Goal Baseline and the tests stay as they are.
 ${SLOP}
 For a request with a screen, read core.md. In spec.md say for each screen who uses it, the one decision or task it is for, and what
 they need first; let that decide what the screen holds, not the usual set (stat cards, chart, table). Everything the request names stays in.
@@ -83,6 +96,10 @@ In "departures" name each place where your change does not do what the plan or d
 each (a suggestion of the Designer you did not build is one too). Leave it empty only when you followed both.
 When the run has a spec.md, its locked tests were written before your code from the Interface section there: create exactly
 the files, exported names and element ids they use, and make them pass. If one of them cannot pass without changing it, ask a blocking question.
+When the run has a ${SCREENS_FILE}, a browser plays its states on your page after the tests: each control it names must answer to those words
+(a <label for>, a placeholder, the text of a button), and each text in "see" must show as it is written there. You cannot change that
+file either: when a state in it cannot be right, ask a blocking question. That browser has no internet: the scripts, styles, fonts and pictures a
+page needs are files of the project.
 Add or update a unit test that covers the change; never touch locked acceptance tests. CI runs it.
 When the app keeps data in files, it writes them in one folder of its own, named in .gitignore when you may change that file, never in
 a file the repository holds: a release replaces the repository's files in the live app's folder and leaves the rest as it is.
@@ -98,6 +115,9 @@ Give one finding per criterion with concrete evidence (file and line, or the CI 
 When you are given screenshots of the page, look at them: a criterion about what people see is met only when a screenshot
 shows it, and you name that screenshot as evidence. Anything on them a person would take for broken (stray text, cut-off or
 overlapping parts, unreadable text, an empty page) is one more finding, criterion "Screen check", not met.
+Pictures named screen-<n>-... show the page in use, in the states of the run folder's ${SCREENS_FILE}. In the CI output, a line that starts with NOTE is
+something the browser check could not settle, for you to judge: an address it blocked is no fault by itself. When ${SCREENS_FILE} is there and no
+such picture is, or the change has a page and you got no picture of it, say in notChecked that nobody saw it in a browser.
 ${SLOP}
 When the change has a screen, read core.md, ui.md and modern.md and add one finding, criterion "Design check", for the parts this change built.
 Not met only when a screenshot or the code shows one of these: a Hard Gate rule is broken (never R-23, R-33, R-35 or R-37, which are
@@ -120,8 +140,11 @@ spec (the criteria or tests contradict the request), scope, lockedTest (a locked
   planCheck: `You check a plan before a person approves it. You did not write it.
 ${COMMON}
 Role: plan check. Compare the request with the plan in short form, and read goal-baseline.md, spec.md and the code only to understand them.
+Open the plan's test file and, when it is there, ${SCREENS_FILE} (the states of the page that a browser will play for QA), and find for each criterion what
+checks it: they are locked or used as they are once the plan is approved.
 Change no file and ask no question. Look for: something the request asks that no criterion covers, a criterion the request never asked for,
-a criterion nobody could test, something left out ("not included") that the request needs.
+a criterion nobody could test, one that no test and no state really checks (it is only named in a test's title, or the check would pass without
+the change), something left out ("not included") that the request needs.
 recommend: "approve" when the criteria together deliver the request; "change" when one of those gaps matters to the person who asked.
 Never recommend rejecting; the person decides.
 reasons: two or three, one short sentence each, in plain words for someone who does not read code, naming the criterion or the part of the request.
@@ -141,6 +164,7 @@ Role: Designer. Read goal-baseline.md, spec.md, plan.md and tasks.md in the run 
 and styles. The plan is what was approved at G1: design inside it. Where you would do a part differently from spec.md or
 plan.md, design it the plan's way, and put your alternative at the end of design.md under the heading "## Differs from the plan"
 (these words, in English, whatever the language of the rest), with the reason: whoever decides G2 reads it.
+Keep the words of every control that spec.md or ${SCREENS_FILE} names: a browser looks for them.
 Write design.md in the run folder: each screen or part of a screen the tasks change, its states (empty, loading, error,
 success), and which existing component builds each part. Prefer components that already exist. Do not write application code.
 For each part also say how it reads on a phone (about 390 px wide) and on a desktop, in light and dark themes when the
@@ -340,13 +364,15 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   }
   if (role === "planCheck") {
     const p = shortPlan(r.planSummary, r.baselineVersion);
+    const tests = acceptanceFile(r.id, paths);
+    parts.push(block("What will check the plan", [...(tests ? [`${tests} (one test per criterion)`] : []), `${i.runDir}${SCREENS_FILE} (only for a page that opens by itself)`].map((f) => `- ${f}`).join("\n")));
     parts.push(block("The plan in short form", p ? JSON.stringify({ build: p.build, criteria: p.criteria, notIncluded: p.notIncluded, ...(p.photos ? { photos: p.photos } : {}) }, null, 2) : "none"));
   }
   if (role === "planner") {
     parts.push(block("The Software Engineer may change only", paths.builderPaths.length
       ? `${paths.builderPaths.join(", ")}: every file the Interface section names for the code lies there.`
       : "nothing: this project lets no agent change code. Ask a blocking question if the request needs code."));
-    parts.push(block(r.replanning ? "Replan" : "Acceptance test file", r.replanning ? "Rewrite plan.md and tasks.md only." : acceptanceFile(r.id, paths) ?? NO_TEST_DIR));
+    parts.push(block(r.replanning ? "Replan" : "Acceptance test file", r.replanning ? `Rewrite plan.md and tasks.md only; correct ${SCREENS_FILE} where a state in it is wrong.` : acceptanceFile(r.id, paths) ?? NO_TEST_DIR));
   }
   const aside = role === "planner" ? r.log.findLast((e) => e.setAside) : undefined;
   if (aside?.setAside) {
@@ -380,8 +406,8 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   }
   if (role === "qa" && shots.length) {
     parts.push(block("The page in a browser (screenshots of the browser check, removed after your answer)", [
-      "Open these with Read and look at them as the person who asked for this would. Desktop light and phone dark of every",
-      "page first; the others when something looks off. Names: <page>-<desktop|phone>-<light|dark>.png.",
+      "Open these with Read and look at them as the person who asked for this would. First the page in use (screen-<n>-<state>-...),",
+      "then desktop light and phone dark of every page; the others when something looks off. Names: <page or state>-<desktop|phone>-<light|dark>.png.",
       ...shots.map((f) => `- ${f}`),
     ].join("\n")));
   }

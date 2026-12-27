@@ -9,15 +9,15 @@ import { actorName } from "@starterkit/shared/aidlc/names";
 import {
   POLICY, answerQuestion, withNote, askQuestion, costOverCap, effectApplied, effectRefused, isDeployEffect, isEnded, decideG3, decideRollback, deployReadiness, stagingChecked,
   productionChecked, deployCommandFailed, rollbackFailed, type DeployEffect, humanReview, decisionProblem, withBaseline, withEvidence, withModels, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
-  kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, areaMissing, areaRefused, areaResolved, sharedTouched, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
+  kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, areaMissing, areaRefused, areaResolved, sharedTouched, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, systemStop, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
   clashWarning, planAlsoChanges, planOnlyNames, type Area, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, planChecked, previewChecked, previewDeferred, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, looseFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, BuilderOut, PlannerOut, QaOut, SecurityFinding, PlanCheckOut, SecurityOut, WorkOut } from "./agents";
 import { redactActivity } from "./activity";
 import { ROLE_FN, rolesOf, StepCostLimit } from "./agents";
-import { lastShots, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
+import { BROWSER_COMMAND, browserStopped, lastShots, realBrowserCheck, screensDir, type BrowserCheck } from "./browser";
 import { ciCommands, runCi } from "./ci";
-import { staticPageOf, staticPreview } from "./static-page";
+import { pagesToOpen, staticPageOf, staticPreview } from "./static-page";
 import { evidenceOf, notCheckedOf, qaCriteriaOf, whatToTryOf } from "@starterkit/shared/aidlc/evidence";
 import { DEPARTURES, departuresMarkdown, designDiffers, evidenceMarkdown, readDepartures, type EvidenceFacts } from "./evidence";
 import { apply, gate, undo, type GateRole } from "./gate";
@@ -26,6 +26,7 @@ import { photoProblem, placePhotos, readPhotos } from "./photos";
 import { forgetWorktree, freeLocks, git, halfMade, head, ORCHESTRATOR } from "./git";
 import { withMergeLock } from "./lock";
 import { scrubbedEnv, sh } from "./proc";
+import { planScreens, SCREENS_FILE } from "./screens";
 import { isRunFile, lastRunOnMain, readProject, type ProjectConfig } from "./project";
 import type { RunLog } from "@starterkit/shared/aidlc/metrics";
 import { logEvents, type RunStore } from "@starterkit/shared/aidlc/store";
@@ -92,7 +93,7 @@ export interface EngineOptions {
    * logs "Over the cost cap" once and the run goes on. Not given: no check.
    */
   runCapUsd?: (r: RunState) => Promise<number>;
-  /** The browser check after green CI, for a project whose `.aidlc/project.json` names a `browser.entry`; the real tool by default. */
+  /** The browser check after green CI, on the page `.aidlc/project.json` names (`browser.entry`) or the plain page the change is tried on; the real tool by default. */
   browserCheck?: BrowserCheck;
   /**
    * Where the project's deploy state lives (its servers' PIDs and checkouts, `secrets.json`): one folder per project, kept
@@ -415,19 +416,17 @@ export class Engine {
   private async ci(s: State) {
     const read = await readProject(this.wd(s.run.id));
     const cfg = { ...read, ci: ciCommands(read.ci, await this.acceptance(this.wd(s.run.id), read)) };
-    const ci = await (this.o.ciSlot ?? ((f: () => Promise<CiRun>) => f()))(() => runCi(this.wd(s.run.id), cfg));
-    // The page as a person sees it, only once the tests are green: a red round already goes back to the Software Engineer.
-    if (ci.pass && cfg.browser) {
-      const b = await this.o.browserCheck(this.wd(s.run.id), cfg.browser.entry, screensDir(this.o.home, s.run.id));
-      ci.commands.push(b.command);
-      ci.ms += b.command.ms;
-      ci.pass = b.pass;
-    }
+    const { ci, stopped } = await (this.o.ciSlot ?? (<T>(f: () => Promise<T>) => f()))(async () => {
+      const ci = await runCi(this.wd(s.run.id), cfg);
+      // The page as a person sees it, only once the tests are green: a red round already goes back to the Software Engineer.
+      return { ci, stopped: ci.pass ? await this.openPages(s, ci, cfg.browser?.entry) : null };
+    });
     this.sync(s);
     for (const c of ci.commands) this.push(s, "CI", "command", `Ran ${c.command}`, c.tail.slice(-2000), { command: c.command, exit: c.exit, ms: c.ms });
     // The result is stamped after the lines that say what ran, so the log reads in time order (not when the step began).
     const done = this.o.now();
     s.lastCi = ci;
+    if (stopped) { s.run = systemStop(s.run, "stepFailed", stopped, done); return; }
     if (ci.pass && s.run.roles?.includes("Security")) {
       // The Security Engineer's trigger (PRD §4.5.1): the run's diff touches a high-risk path, read after green CI.
       const list = this.o.highRiskPaths ?? cfg.highRiskPaths;
@@ -435,6 +434,30 @@ export class Engine {
       s.run = rosterUpdate(s.run, "Security", changed.some((f) => touchesHighRisk(f, list)), done);
     }
     s.run = ciResult(s.run, ci.pass, done, ci.ms, this.o.policy);
+  }
+
+  /**
+   * The change's pages in a real browser: what the project's settings name, else the page the change is tried on, and the
+   * states its plan names. Adds its line to the round. Not null: why the run stops, when the settings ask for this check and
+   * it cannot run here. On a page nobody named the round then stays green, and its line tells QA that nobody opened it.
+   */
+  private async openPages(s: State, ci: CiRun, named?: string): Promise<string | null> {
+    const wd = this.wd(s.run.id), out = screensDir(this.o.home, s.run.id), to = await pagesToOpen(wd, s.base, named);
+    if (!to?.entry) rmSync(out, { recursive: true, force: true }); // an earlier version's pictures are not this one's
+    if (!to) return null;
+    const lost = to.lost && `The project's settings name ${to.lost} for the browser check, ${to.removed ? "and this change took that page away" : "and the project has no such page"}`;
+    if (!to.entry) {
+      ci.commands.push({ command: `${BROWSER_COMMAND} (${to.lost})`, exit: to.removed ? 1 : 0, ms: 0, tail: to.removed ? `PROBLEM ${lost}: put it back.` : `NOTE ${lost}, so nothing was opened.` });
+      ci.pass = !to.removed;
+      return null;
+    }
+    const plan = await planScreens(wd, runDir(s.run.id));
+    const b = await this.o.browserCheck(wd, to.entry, out, { also: to.also, screens: plan.screens, guessed: to.guessed, before: s.base, notes: [...(lost ? [`${lost}: ${to.entry} was opened instead.`] : []), ...plan.problems] });
+    ci.commands.push(b.command);
+    ci.ms += b.command.ms;
+    if (b.broken !== undefined && to.guessed) return null;
+    ci.pass = b.pass;
+    return b.broken === undefined ? null : browserStopped(b.broken);
   }
 
   /** One agent's call, by its role. */
@@ -492,8 +515,9 @@ export class Engine {
       input.diff = d.length > DIFF_MAX ? `${d.slice(0, DIFF_MAX)}\n[cut at ${DIFF_MAX} characters; read the remaining files yourself]` : d;
     }
     // A plan written again (a change asked at G1, an answer) starts with no short form: one left from the round before
-    // would be bound to the new plan's version (review C1). A replan keeps the agreed plan, so it keeps its short form.
-    if (actor === "Planner" && !r.replanning) rmSync(this.file(r.id, ARTIFACTS.planSummary), { force: true });
+    // would be bound to the new plan's version (review C1), and its screens would hold the Software Engineer to words the new
+    // plan may not have. A replan keeps the agreed plan, so it keeps both.
+    if (actor === "Planner" && !r.replanning) for (const f of [ARTIFACTS.planSummary, SCREENS_FILE]) rmSync(this.file(r.id, f), { force: true });
     const tell = this.o.onActivity;
     if (await this.restoreKept(s, actor, base)) input.restored = true;
     // The approved plan's photos (B8), in the project before the Software Engineer starts, so its code can use them.
