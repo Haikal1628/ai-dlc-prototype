@@ -14,8 +14,9 @@ soal status, pakai file ini.
 | `feat/g3-contract` | Branch Haikal: semua di atas ditambah B0 sampai B9 (27 Des 2026) | Sudah masuk ke `feat/aidlc-poc-scope` (27 Des 2026). Silakan ditinjau di sana |
 
 1. `git pull`, `bun install`, lalu `bun run db:migrate` (ada migrasi baru: `0056_aidlc_attachments`).
-2. `bun run dev` menyalakan web (:3000) dan API (:4000). **Worker harus dinyalakan sendiri** (`bun run worker` di `apps/api`):
-   tanpa worker, project baru berhenti di "Setting up" dan request tidak pernah jalan.
+2. `bun run dev` menyalakan web (:3000), API (:4000), dan worker sekaligus. Jangan menyalakan worker kedua. Tanpa worker, project
+   baru berhenti di "Setting up" dan request tidak pernah jalan. Menyimpan berkas di `apps/api`, `apps/engine`, atau
+   `packages/shared` membuat worker mulai lagi, dan langkah AI yang sedang berjalan ikut terputus.
 3. Buka `/aidlc` di lebar 1280 px ke atas.
 
 Setelan di `apps/api/.env` (penjelasan di `apps/api/.env.example`):
@@ -112,20 +113,23 @@ Keputusan kecil yang diambil sambil mengerjakan, silakan dikoreksi. Yang menguba
 
 ## 5. Yang belum dites, supaya tidak dikira aman
 
-- **Hasil B0 (27 Des 2026, laptop Haikal, Windows).** Isi `bun run check` dijalankan per bagian, bukan sebagai satu perintah.
-  Typecheck kelima bagian dan lint seluruh repo bersih. E2E tidak dijalankan.
+- **Hasil 27 Des 2026 (laptop Haikal, Windows), sesudah uji coba request sampai live.** Isi `bun run check` dijalankan per bagian,
+  bukan sebagai satu perintah. Typecheck dan lint berkas yang berubah bersih. E2E tidak dijalankan. `packages/ui` tidak berubah sejak
+  B0, jadi angkanya dari B0.
 
   | Tes | Lulus | Gagal |
   | --- | --- | --- |
-  | `apps/engine` | 371 | 0 |
-  | `packages/shared` | 728 | 0 |
-  | `apps/web` | 1.673 | 5: 4 di `product-capture.test.ts`, 1 di `features/ds/pages.test.ts` |
+  | `apps/engine` | 374 | 0 |
+  | `packages/shared` | 729 | 0 |
+  | `apps/web` | 1.674 | 5: 4 di `product-capture.test.ts`, 1 di `features/ds/pages.test.ts` |
   | `packages/ui` | 1.264 | 2: `tokens.test.ts` (pemisah folder Windows), `deferred-overlay-dom.test.ts` (tekanan berlaku 5 detik, memuat menunya 6,7 detik di laptop ini; di browser menunya normal) |
-  | `apps/api`, modul aidlc | 555 | 1 di `source-push.test.ts`: folder kerja memuat spasi |
-  | `apps/api`, modul lain | sekitar 1.030 | 61 di `reports`, 3 di `boundaries.test.ts`, 1 di `mappings` |
+  | `apps/api`, modul aidlc | 560 | 1 di `source-push.test.ts`: folder kerja memuat spasi |
+  | `apps/api`, modul lain | 1.028 | 61 di `reports`, 3 di `boundaries.test.ts`, 1 di `mappings`, 3 di `audit` (mengisi 200 ribu baris butuh lebih dari 5 detik di laptop ini) |
 
-  Yang di `boundaries` dan `mappings` karena Bun di Windows menolak karakter tertentu pada perintah `bun.cmd`. Sebagian tes API
-  gagal di batas 5 detik saat laptop berat; semuanya lulus waktu diulang dengan batas 60 detik.
+  Yang di `boundaries` dan `mappings` karena Bun di Windows menolak karakter tertentu pada perintah `bun.cmd`. Tes yang gagal hanya
+  saat laptop berat sudah diulang dan lulus. Dua hal yang perlu diketahui kalau tes API dibagi beberapa bagian:
+  `kernel/tests/integration/jobs.test.ts` di Windows meninggalkan dua proses, dan worker di dalamnya mengambil pekerjaan tes lain di
+  database yang sama; `approvals/tests/integration/recipient-jobs.test.ts` baru lulus sesudah ada tes lain yang menyalakan aplikasinya.
 - Connect GitHub: yang dicoba di browser baru alamat yang ditolak. Jalur berhasilnya baru dites dengan jawaban GitHub tiruan.
 - Undangan lewat email, sumber GitHub privat, dan batas unggahan lambat belum pernah dibuktikan.
 - B1 dan B9 sudah dipakai di satu run nyata dengan Claude (project "Daftar tugas", bagian 2). B8 (foto) belum: dites dengan agent
