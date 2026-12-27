@@ -54,10 +54,17 @@ export function partsProblem(parts: readonly Part[], at: { builderPaths: readonl
 const STOP = new Set(("a an the and or but of to in on at for with by from as is are was were be been it its this that these those our your their " +
   "we you they i he she them us my me what where when which who how there here all any some more most other into onto per than then also just " +
   "use uses used using handle handles make makes do does did can could will would should want wants need needs see sees get gets has have had " +
-  "one each every new about app application").split(" "));
+  "one each every new about app application " +
+  "di ke dari untuk dengan dan atau yang ini itu pada dalam oleh sebagai agar supaya serta juga saja semua seluruh setiap tiap para adalah ada tidak " +
+  "belum sudah akan bisa dapat harus perlu ingin mau butuh lebih sangat hanya cuma lalu terus kemudian jika kalau bila saat ketika setelah sebelum " +
+  "sampai antara seperti karena tentang kami kita saya anda mereka dia satu baru buat aplikasi").split(" "));
+/** What any request says, whatever part it is about: they never point to one. */
+const ASKING = new Set(("add adds change changes fix fixes show shows page pages screen screens button buttons feature features " +
+  "tambah tambahkan tambahin ubah ganti perbaiki tampilkan buatkan buatin bikin bikinin membuat pakai halaman layar tampilan tombol fitur bagian").split(" "));
 
 const words = (text: string) => text.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").match(/[a-z0-9]+/g) ?? [];
-const stem = (w: string) => (w.length > 4 && w.endsWith("s") ? w.slice(0, -1) : w);
+/** Without the English plural or the Indonesian "-nya": "carts" is "cart", "laporannya" is "laporan". */
+const stem = (w: string) => (w.length > 4 && w.endsWith("s") ? w.slice(0, -1) : w.length > 6 && w.endsWith("nya") ? w.slice(0, -3) : w);
 const content = (text: string) => words(text).filter((w) => !STOP.has(w));
 
 /** Stub suggestion: one part per sentence after the first (the overview), named from its first three words that carry meaning. */
@@ -82,7 +89,7 @@ export function stubSuggest(i: { description: string; folders: readonly string[]
 
 /** How many of a text's words a part uses (its name and sentence), and the first one in the text's order. */
 function score(text: string, p: Pick<Part, "name" | "sentence">) {
-  const vocab = new Set(content(`${p.name} ${p.sentence}`).filter((w) => w.length >= 4).map(stem));
+  const vocab = new Set(content(`${p.name} ${p.sentence}`).filter((w) => w.length >= 4 && !ASKING.has(w)).map(stem));
   const hits = [...new Set(content(text).map(stem))].filter((w) => vocab.has(w));
   const first = content(text).find((w) => vocab.has(stem(w))) ?? null;
   return { n: hits.length, first };
