@@ -34,7 +34,7 @@ import { sameTasks, taskList } from "@starterkit/shared/aidlc/tasks";
 import type { CiRun } from "./ci";
 import { FileRunStore, type EngineRecord } from "./store";
 import { readinessOf, type Readiness } from "@starterkit/shared/aidlc/deploy";
-import { deployDir, dropWorktree, freePort, homeSecrets, isLoopback, launch, previewDir, previewTree, readDeploy, readOwnerDeploy, readPreview, readReleaseDeploy, readPreviewSlot, readSlot, stopOwn, stopRunPreview, takeSlot, worktree, writePreviewSlot, writeSlot, type DeployRun, type Release, type Secrets, type Slot } from "./deploy";
+import { deployDir, dropWorktree, homeSecrets, isLoopback, launch, previewFolder, readDeploy, readOwnerDeploy, readPreview, readReleaseDeploy, readPreviewSlot, readSlot, serveRun, stopOwn, stopRunPreview, takeSlot, worktree, writeSlot, type DeployRun, type Release, type Secrets, type Served, type Slot } from "./deploy";
 import { liveTold, liveTree } from "./live-folder";
 import { visibleText } from "./request-text";
 
@@ -683,56 +683,41 @@ export class Engine {
   }
 
   /**
-   * The run's own test server (kontrak-agent-0.79 section 5, pesanan B4): from the commit QA judged, in its own folder of
-   * the engine home, on a free port of 127.0.0.1 (`PORT`, `HOST`), with `AIDLC_RUN_ID` for its throwaway data. Only a
-   * server the engine started and can stop counts: a command that ends at once leaves nothing to stop, so it is no test
-   * server. Never parks: the G2 card shows the answer.
+   * The run's own test server (kontrak-agent-0.79 section 5, pesanan B4), from the commit QA judged (`serveRun`). Never
+   * parks: the G2 card shows whether it answers.
    */
   private async startPreview(s: State) {
     const sha = s.run.reviewSha;
     if (!sha) return;
     // Main's settings only, the owner's (command, health, timeout and the sign-in name in one read): a request's change to
     // them takes effect once it is merged. Not a sandbox: main's command still runs the code of the commit QA judged.
-    const id = s.run.id, home = previewDir(this.deployHome), dir = path.join(home, `run-${id}`);
+    const id = s.run.id, home = this.deployHome;
     let read = await readPreview(this.o.dir, MAIN);
     if (!read) {
       if ((await readPreview(this.o.dir, sha))?.ok) { s.run = previewDeferred(s.run, this.o.now()); return; }
       // No settings anywhere: a plain HTML page needs none to be tried (`static-page.ts`); anything else has no test server.
       const page = await staticPageOf(this.o.dir, s.base, sha);
       if (!page) return;
-      read = staticPreview(page, dir);
+      read = staticPreview(page, previewFolder(home, id));
     }
     if (!read.ok) { s.run = previewChecked(s.run, null, false, read.problem, this.o.now()); return; }
     await this.stopPreview(s);
-    const left = readPreviewSlot(this.deployHome, id);
+    const left = readPreviewSlot(home, id);
     if (left) {
       s.run = previewChecked(s.run, null, false, `An earlier test server of this run (process ${left.pid}) did not stop, so no new one starts. Stop it by hand.`, this.o.now());
       return;
     }
     // Never a lost QA step: anything that fails while starting it (a folder, a port, git) is said in the log instead.
-    let out: Awaited<ReturnType<typeof launch>>, url: string, base: { pid: null; startedAt: null; dir: string; url: string };
+    let out: Served;
     try {
-      url = `http://127.0.0.1:${await freePort()}${read.preview.health}`;
-      base = { pid: null, startedAt: null, dir, url };
-      await previewTree(this.o.dir, dir, sha);
-      writePreviewSlot(this.deployHome, id, base);
-      const b = base;
-      out = await launch({ cwd: dir, command: read.preview.command, url, target: "staging", step: "staging", timeoutSec: read.healthTimeoutSec,
-        extraEnv: { AIDLC_RUN_ID: String(id) }, secrets: [], checkFree: true, logFile: path.join(home, `run-${id}.log`), homeDir: path.join(home, "home"),
-        pollMs: this.o.deployPollMs!, onStart: (pid, startedAt) => writePreviewSlot(this.deployHome, id, { ...b, pid, startedAt }) });
+      out = await serveRun({ repo: this.o.dir, home, id, sha, ...read.preview, timeoutSec: read.healthTimeoutSec, pollMs: this.o.deployPollMs });
     } catch (e) {
-      const stopped = await stopRunPreview(this.o.dir, this.deployHome, id).catch(() => false);
+      const stopped = await stopRunPreview(this.o.dir, home, id).catch(() => false);
       const msg = (e instanceof Error ? e.message : String(e)).replace(/\.$/, "");
       s.run = previewChecked(s.run, null, false, `The test server could not start: ${msg}.${stopped ? "" : " Its process did not stop: stop it by hand."}`, this.o.now());
       return;
     }
-    // launch stops a server that failed its check; one still running here passed, or would not stop (its PID stays kept).
-    const running = out.pid != null, healthy = running && !out.failed && out.health.ok;
-    if (running) writePreviewSlot(this.deployHome, id, { ...base, pid: out.pid, startedAt: out.startedAt });
-    else await stopRunPreview(this.o.dir, this.deployHome, id);
-    const taken = !running && out.failed?.startsWith("Something already answers") === true;
-    const why = healthy ? null : taken ? "Another program took its port just as it started." : out.failed ?? (out.health.ok ? "Its command ended: a test server must keep running, so the engine can stop it after the decision." : null);
-    s.run = previewChecked(s.run, url, healthy, why, this.o.now(), read.preview.account);
+    s.run = previewChecked(s.run, out.url, out.healthy, out.why, this.o.now(), read.preview.account);
   }
   /** Stops the run's test server by its own PID, drops its folder and its record; one that will not stop stays recorded. */
   private async stopPreview(s: State) {

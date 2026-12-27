@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { scrubbedEnv, sh, type Ran } from "./proc";
+import { projectEnv, sh, type Ran } from "./proc";
 import type { ProjectConfig } from "./project";
 
 export interface CiCommand { command: string; exit: number; ms: number; tail: string }
@@ -33,8 +33,7 @@ const endedBy = (r: Ran, limitMs: number): string[] =>
  * `signal`: a person stopped the work, so the command at work ends and none follows; what is returned is then no result.
  */
 export async function runCi(dir: string, cfg: ProjectConfig, limitMs = LIMIT_MS, signal?: AbortSignal): Promise<CiRun> {
-  const home = mkdtempSync(path.join(tmpdir(), "aidlc-ci-home-"));
-  const env = { ...scrubbedEnv(), HOME: home, USERPROFILE: home, HOMEPATH: home, APPDATA: home, LOCALAPPDATA: home };
+  const env = projectEnv(mkdtempSync(path.join(tmpdir(), "aidlc-ci-home-")));
   const commands: CiCommand[] = [];
   for (const cmd of cfg.ci) {
     const r = await sh(cmd[0] === "bun" ? [process.execPath, ...cmd.slice(1)] : cmd, dir, limitMs, env, { group: true, signal });

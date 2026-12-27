@@ -2,7 +2,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
 import { runCi } from "../src/ci";
-import { alive, sh, stopPid } from "../src/proc";
+import { alive, projectEnv, sh, stopPid } from "../src/proc";
 import { readProject } from "../src/project";
 import { freshProject, SCRATCH } from "./helpers";
 
@@ -19,6 +19,22 @@ const leftBehind = child(true, process.platform === "win32");
 const pidIn = (text: string) => Number(/child (\d+)/.exec(text)?.[1]);
 const mine = new Set<number>();
 afterEach(async () => { for (const pid of mine) await stopPid(pid); mine.clear(); });
+
+describe("the environment of a program of the project", () => {
+  test("a program that names bun itself finds the engine's own, not npm's .cmd, which Windows does not start for another program", () => {
+    const env = projectEnv("/nowhere/home");
+    expect(path.dirname(Bun.which("bun", { PATH: env.PATH! })!)).toBe(path.dirname(BUN));
+  });
+
+  test("no home of the person who runs the engine, and none of their keys", () => {
+    process.env.AIDLC_TEST_TOKEN = "secret";
+    try {
+      const env = projectEnv("/nowhere/home");
+      expect([env.HOME, env.USERPROFILE, env.HOMEPATH, env.APPDATA, env.LOCALAPPDATA]).toEqual(Array(5).fill("/nowhere/home"));
+      expect(Object.values(env)).not.toContain("secret");
+    } finally { delete process.env.AIDLC_TEST_TOKEN; }
+  });
+});
 
 describe("ending a program", () => {
   test("a signal stops it and everything it started, and what it wrote is kept", async () => {

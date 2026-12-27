@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync, renameSync } from "node:fs";
+import path from "node:path";
 /** Child processes for the engine: a scrubbed environment (no tokens, no keys, PRD §9) and a hard time limit. */
 
 /** Only what a compiler, git and a test runner need to start. Every token, key and cloud credential stays out. */
@@ -6,6 +7,18 @@ const KEEP = ["PATH", "Path", "PATHEXT", "SystemRoot", "SYSTEMROOT", "windir", "
 export function scrubbedEnv(): Record<string, string> {
   const env: Record<string, string> = {};
   for (const k of KEEP) { const v = process.env[k]; if (v != null) env[k] = v; }
+  return env;
+}
+
+/**
+ * The environment of a program of the target project (a check, a server): scrubbed, with a home folder of its own and no
+ * sign-in or key files of the person who runs the engine. The engine's own `bun` stands first in PATH, so a script that
+ * starts `bun` itself finds a real program: npm installs a .cmd on Windows, which most programs cannot start.
+ */
+export function projectEnv(home: string): Record<string, string> {
+  const env: Record<string, string> = { ...scrubbedEnv(), HOME: home, USERPROFILE: home, HOMEPATH: home, APPDATA: home, LOCALAPPDATA: home };
+  const own = path.dirname(process.execPath);
+  for (const k of WINDOWS ? ["PATH", "Path"] : ["PATH"]) env[k] = env[k] ? `${own}${path.delimiter}${env[k]}` : own;
   return env;
 }
 
