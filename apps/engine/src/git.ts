@@ -13,7 +13,7 @@ export const head = async (dir: string) => (await git(dir, "rev-parse", "HEAD"))
 export const ORCHESTRATOR = ["-c", "user.name=aidlc-orchestrator", "-c", "user.email=orchestrator@aidlc.local"];
 
 /** Where git keeps a worktree's own state (`.git/worktrees/<name>`); null for a repository's own folder, or none. */
-function stateDir(dir: string): string | null {
+export function stateDir(dir: string): string | null {
   const link = path.join(dir, ".git");
   if (!statSync(link, { throwIfNoEntry: false })?.isFile()) return null;
   const to = /^gitdir: (.+?)\s*$/m.exec(readFileSync(link, "utf8"))?.[1];

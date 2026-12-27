@@ -8,6 +8,7 @@ import { alive, mask, readSlot, stopOwn, writeSlot } from "../src/deploy";
 import { runCli } from "../src/cli";
 import { Engine } from "../src/engine";
 import { git, ORCHESTRATOR } from "../src/git";
+import { disk } from "../src/live-folder";
 import { stubAgents } from "../src/stub";
 import { freshProject } from "./helpers";
 
@@ -280,7 +281,7 @@ describe("engine deploy: test server, G3, release and rollback on this computer 
     expect(readFileSync(path.join(slot.dir!, "data/orders.txt"), "utf8")).toBe("one;");
   });
 
-  test("what the live app wrote in its own folder is there after a release and after a rollback; a project file it changed gives way and is set aside", async () => {
+  test("what the live app wrote in its own folder is there after a release and after a rollback; a project file it changed gives way and comes back", async () => {
     const { dir, home, staging, production } = await setup("deploy-own-data");
     writeFileSync(path.join(dir, ".gitignore"), "data/\n");
     writeFileSync(path.join(dir, "src/prices.json"), "[1]\n");
@@ -297,14 +298,17 @@ describe("engine deploy: test server, G3, release and rollback on this computer 
 
     const b = await toG3(engine);
     expect(await orders(staging)).toBe("");
-    const released = await engine.decideG3(b.id, RINA, "release", "Go");
-    expect(released.stage).toBe("live");
+    const going = engine.decideG3(b.id, RINA, "release", "Go");
+    // Said before the new version runs: a computer that goes off during its health check cannot lose the line.
+    while (readSlot(home, "production")?.run !== b.id || readSlot(home, "production")?.pid == null) await Bun.sleep(20);
+    expect(events(home, b.id).map((x) => x.title)).toContain("Live app's own files set aside");
+    expect((await going).stage).toBe("live");
     expect(await orders(production, "two")).toBe("one;two;");
     expect(readFileSync(path.join(live, "src/prices.json"), "utf8").trim()).toBe("[1, 2]");
     const aside = readdirSync(path.join(home, "deploy", "kept"));
     expect(aside).toHaveLength(1);
-    const said = events(home, b.id).find((x) => x.title === "Live app's own changes set aside")!.text;
-    expect(readText(said)).toEqual([{ key: "changesAside", vars: { files: "src/prices.json", folder: `kept/${aside[0]}` } }]);
+    const said = (title: string) => events(home, b.id).filter((x) => x.title === title).map((x) => readText(x.text));
+    expect(said("Live app's own files set aside")).toEqual([[{ key: "filesAside", vars: { files: "src/prices.json", folder: `kept/${aside[0]}` } }]]);
     expect(readFileSync(path.join(home, "deploy", "kept", aside[0]!, "src/prices.json"), "utf8")).toBe("[1, 9]\n");
 
     const back = await engine.decideRollback(b.id, RINA, "Wrong prices");
@@ -312,7 +316,8 @@ describe("engine deploy: test server, G3, release and rollback on this computer 
     expect((await answer(production))?.text).toBe(readSlot(home, "production")!.sha);
     expect(readSlot(home, "production")).toMatchObject({ run: a.id, dir: live });
     expect(await orders(production)).toBe("one;two;");
-    expect(readFileSync(path.join(live, "src/prices.json"), "utf8").trim()).toBe("[1]");
+    expect(readFileSync(path.join(live, "src/prices.json"), "utf8").trim()).toBe("[1, 9]");
+    expect(said("Live app's own files put back")).toEqual([[{ key: "filesBack", vars: { files: "src/prices.json" } }]]);
   });
 
   test("two releases: the second rolls back to the first's commit; the first can no longer roll back", async () => {
@@ -514,6 +519,34 @@ describe("engine deploy after a crash (review of step 3)", () => {
     expect(back.stage).toBe("rolledBack");
     expect(await answer(production)).toEqual({ status: 200, text: first });
     expect(readSlot(home, "production")).toMatchObject({ run: a.id, sha: first, history: [] });
+  });
+
+  test("a release whose command never ran puts the version before back, never by its own rollback command, and never takes another program's answer for it", async () => {
+    const { engine, production, dir, home } = await setup("deploy-unbegun", { rollback: ["bun", "-e", "console.log('own rollback ran')"] });
+    const a = await toG3(engine);
+    await engine.decideG3(a.id, RINA, "release", "Go");
+    const first = (await git(dir, "rev-parse", "main")).out.trim();
+    const b = await toG3(engine), move = disk.move;
+    // A file of the live folder is held by another program, which takes the address of the stopped version too.
+    const others: { stop(force: boolean): Promise<void> }[] = [];
+    disk.move = () => {
+      disk.move = move;
+      others.push(Bun.serve({ hostname: "127.0.0.1", port: production, fetch: () => new Response("another program") }));
+      throw Object.assign(new Error("held"), { code: "EBUSY" });
+    };
+    try {
+      await engine.decideG3(b.id, RINA, "release", "Go");
+      const stopped = await engine.advance(b.id);
+      expect(stopped).toMatchObject({ stage: "parked" });
+      const why = (title: string) => stopped.log.find((x) => x.title === title)?.text;
+      expect(why("Release failed")).toContain("in the live app's folder could not be replaced: another program may have it open.");
+      expect(why("Rollback failed")).toContain("already answers");
+    } finally { disk.move = move; await Promise.all(others.map((x) => x.stop(true))); }
+    expect((await engine.decideParked(b.id, ADMIN, "resume", "The other program is closed")).stage).not.toBe("parked");
+    expect((await engine.advance(b.id)).stage).toBe("rolledBack");
+    expect(await answer(production)).toEqual({ status: 200, text: first });
+    expect(readSlot(home, "production")).toMatchObject({ run: a.id, sha: first, history: [] });
+    expect(JSON.stringify(commands(home, b.id))).not.toContain("own rollback ran");
   });
 });
 

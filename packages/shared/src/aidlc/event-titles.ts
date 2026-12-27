@@ -114,8 +114,9 @@ export const EVENT_TITLES = {
   stagingNotStarted: "Test server did not start",
   releaseFailed: "Release failed",
   stagingNotStopped: "Test server did not stop",
-  appChangesAside: "Live app's own changes set aside",
-  appFolderAside: "Live app's folder set aside",
+  appFilesAside: "Live app's own files set aside",
+  appFilesBack: "Live app's own files put back",
+  appFilesStay: "Live app's own files left in place",
   // the engine's own (apps/engine)
   stepStarted: "Step started",
   appliedToBranch: "Applied to the run branch",

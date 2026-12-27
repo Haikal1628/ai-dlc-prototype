@@ -33,7 +33,8 @@ import { sameTasks, taskList } from "@starterkit/shared/aidlc/tasks";
 import type { CiRun } from "./ci";
 import { FileRunStore, type EngineRecord } from "./store";
 import { readinessOf, type Readiness } from "@starterkit/shared/aidlc/deploy";
-import { deployDir, dropWorktree, freePort, homeSecrets, isLoopback, launch, liveTree, previewDir, previewTree, readDeploy, readOwnerDeploy, readPreview, readReleaseDeploy, readPreviewSlot, readSlot, stopOwn, stopRunPreview, takeSlot, worktree, writePreviewSlot, writeSlot, type DeployRun, type Release, type Secrets, type Slot } from "./deploy";
+import { deployDir, dropWorktree, freePort, homeSecrets, isLoopback, launch, previewDir, previewTree, readDeploy, readOwnerDeploy, readPreview, readReleaseDeploy, readPreviewSlot, readSlot, stopOwn, stopRunPreview, takeSlot, worktree, writePreviewSlot, writeSlot, type DeployRun, type Release, type Secrets, type Slot } from "./deploy";
+import { liveTold, liveTree } from "./live-folder";
 import { visibleText } from "./request-text";
 
 /**
@@ -1045,16 +1046,23 @@ export class Engine {
   private launchOpts(target: "staging" | "production", id: number, step: string) {
     return { logFile: path.join(deployDir(this.deployHome), `${step}-run-${id}.log`), homeDir: path.join(deployDir(this.deployHome), `home-${target}`), pollMs: this.o.deployPollMs };
   }
-  /** Production's folder brought to `sha` (`liveTree`); what could not stay in it is said in the log. */
+  /**
+   * Production's folder brought to `sha` (`liveTree`). What gave way in it, or came back, is saved in the log at once: a
+   * step that dies after this would lose it.
+   */
   private async liveFolder(s: State, sha: string, had: string | null): Promise<string> {
     const at = new Date(this.o.now()).toISOString().slice(0, 19).replaceAll(":", "-");
-    const { dir, aside } = await liveTree(this.o.dir, this.deployHome, sha, had, `${at}-run-${s.run.id}`);
-    if (aside) {
-      const files = aside.files.slice(0, 10).join(", ") + (aside.files.length > 10 ? ` and ${aside.files.length - 10} more` : "");
-      this.sync(s);
-      if (files) this.push(s, "Orchestrator", "step", "Live app's own changes set aside", `This version changes these files too, so its own are used: ${files}. The live app's copies are kept in the project's deploy folder, in ${aside.folder}.`);
-      else this.push(s, "Orchestrator", "step", "Live app's folder set aside", `Git could not bring it to this version, so the app starts in a new folder. The old one, with what the app wrote there, is kept in the project's deploy folder, in ${aside.folder}.`);
+    const { dir, notes } = await liveTree(this.o.dir, this.deployHome, sha, had, `${at}-run-${s.run.id}`);
+    if (!notes.length) return dir;
+    this.sync(s);
+    for (const n of notes) {
+      const files = n.files.slice(0, 10).join(", ") + (n.files.length > 10 ? ` and ${n.files.length - 10} more` : "");
+      if (n.what === "aside") this.push(s, "Orchestrator", "step", "Live app's own files set aside", `This version brings files with these names, so the live app's own were set aside: ${files}. They are kept in the project's deploy folder, in ${n.folder}.`);
+      else if (n.what === "back") this.push(s, "Orchestrator", "step", "Live app's own files put back", `These files are again as the live app left them when this version was last live: ${files}.`);
+      else this.push(s, "Orchestrator", "step", "Live app's own files left in place", `This version does not have these files, but the live app changed them, so they stay where they are: ${files}.`);
     }
+    await this.save(s, "the live app's own files");
+    liveTold(this.deployHome);
     return dir;
   }
   /** Whether a run still needs the test server it holds: at G3 or starting it, stopping it, or parked from there. */
@@ -1209,18 +1217,18 @@ export class Engine {
       return true;
     }
     // From here production is this run's: whatever fails next, the automatic rollback puts the version before back.
-    writeSlot(this.deployHome, "production", { run: id, sha, pid: null, startedAt: null, dir: before?.dir ?? null, at: now(), history });
-    const dir = await this.liveFolder(s, sha, before?.dir ?? null);
-    const base: Slot = { run: id, sha, pid: null, startedAt: null, dir, at: now(), history };
-    writeSlot(this.deployHome, "production", base);
+    const slot: Slot = { run: id, sha, pid: null, startedAt: null, dir: before?.dir ?? null, at: now(), history, unbegun: again ? before!.unbegun : true, script: again ? before!.script : scriptLive(before) };
+    writeSlot(this.deployHome, "production", slot);
+    const dir = slot.dir = await this.liveFolder(s, sha, slot.dir);
+    writeSlot(this.deployHome, "production", slot);
     const keys = this.secretValues(d.production.secrets);
     const out = await launch({ cwd: dir, command: d.production.command, url: d.production.health, target: "production", step: "production", timeoutSec: d.healthTimeoutSec,
       // A production on this computer is checked free first, like the test server; one elsewhere (a deploy script to a
       // host) answers all along, and its health after the command is the check. So does a local version a deploy script
       // put live: no process of the engine's runs it, so the script itself replaces it.
-      extraEnv: { ...keys, AIDLC_DEPLOY_SHA: sha }, secrets: Object.values(keys), checkFree: isLoopback(d.production.health) && !scriptLive(before), ...this.launchOpts("production", id, "production"),
-      onStart: (pid, startedAt) => writeSlot(this.deployHome, "production", { ...base, pid, startedAt }) });
-    writeSlot(this.deployHome, "production", { ...base, pid: out.pid, startedAt: out.startedAt });
+      extraEnv: { ...keys, AIDLC_DEPLOY_SHA: sha }, secrets: Object.values(keys), checkFree: isLoopback(d.production.health) && !slot.script, ...this.launchOpts("production", id, "production"),
+      onStart: (pid, startedAt) => { slot.unbegun = false; writeSlot(this.deployHome, "production", { ...slot, pid, startedAt }); } });
+    writeSlot(this.deployHome, "production", { ...slot, pid: out.pid, startedAt: out.startedAt, script: slot.script || out.run.exit === 0 });
     this.sync(s);
     this.logRun(s, out.run, history.at(-1)?.sha ?? null);
     s.run = out.failed ? deployCommandFailed(s.run, out.failed, now()) : productionChecked(s.run, out.health, now());
@@ -1255,7 +1263,8 @@ export class Engine {
     const history = slot.history ?? [], target = history.at(-1) ?? null;
     // The rollback uses the settings in force when each release went live, never ones the run rolled back could change.
     const read = await readReleaseDeploy(this.o.dir, slot.sha);
-    const own = read?.ok ? read.deploy : null;
+    // A release whose command never ran has nothing its own rollback command could undo: the version before starts again.
+    const own = read?.ok && !slot.unbegun ? read.deploy : null;
     if (!(await stopOwn(slot))) return fail(`This release's server (process ${slot.pid}) did not stop.`);
     writeSlot(this.deployHome, "production", { ...slot, pid: null, startedAt: null });
     if (!own?.rollback && !target) {
@@ -1270,12 +1279,11 @@ export class Engine {
       if (!prev?.ok) return fail("The deploy settings of the previous version could not be read.");
       was = prev.deploy;
     }
-    const keys = this.secretValues(was!.production.secrets);
-    // A rollback command runs in this release's checkout, also when the release failed before it had one; never in the
-    // engine's own folder.
+    const keys = this.secretValues(was!.production.secrets), script = slot.script ?? scriptLive(slot);
+    // A rollback command runs in this release's checkout.
     const dir = await this.liveFolder(s, own?.rollback ? slot.sha : target!.sha, slot.dir);
     const out = await launch({ cwd: dir, command: own?.rollback ? own.rollback.command : was!.production.command, url: was!.production.health, target: "production",
-      step: "rollback", timeoutSec: was!.healthTimeoutSec, extraEnv: { ...keys, AIDLC_DEPLOY_SHA: target?.sha ?? "" }, secrets: Object.values(keys), checkFree: isLoopback(was!.production.health) && !scriptLive(slot),
+      step: "rollback", timeoutSec: was!.healthTimeoutSec, extraEnv: { ...keys, AIDLC_DEPLOY_SHA: target?.sha ?? "" }, secrets: Object.values(keys), checkFree: isLoopback(was!.production.health) && !script,
       ...this.launchOpts("production", id, "rollback"),
       onStart: (pid, startedAt) => writeSlot(this.deployHome, "production", { ...slot, pid, startedAt }) });
     this.sync(s);
@@ -1283,7 +1291,7 @@ export class Engine {
     if (out.failed || !out.health.ok) return fail(out.failed ?? `Production did not answer as healthy after the rollback (${out.health.status ?? "no answer"}).`);
     // Production is the version before now, with the history before it; a rollback command with no earlier version leaves
     // whatever it started, kept by its PID.
-    writeSlot(this.deployHome, "production", { run: target?.run ?? 0, sha: target?.sha ?? "", pid: out.pid, startedAt: out.startedAt, dir, at: now(), history: history.slice(0, -1), undone: { run: id, nothingBefore: false } });
+    writeSlot(this.deployHome, "production", { run: target?.run ?? 0, sha: target?.sha ?? "", pid: out.pid, startedAt: out.startedAt, dir, at: now(), history: history.slice(0, -1), undone: { run: id, nothingBefore: false }, script: script || out.run.exit === 0 });
     s.run = effectApplied(s.run, { kind: "rollback", sha: target?.sha ?? "" }, now());
     await this.save(s, "rolled back");
     return true;
