@@ -1,0 +1,138 @@
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
+import { BROWSER_TOOL } from "../src/browser";
+import { git, head } from "../src/git";
+import { sh } from "../src/proc";
+import type { Screen } from "../tools/screen-steps";
+import { freshProject, SCRATCH, track } from "./helpers";
+
+setDefaultTimeout(120_000);
+
+/** The real tool needs Playwright's Chromium on this machine; without it these cases are skipped, not failed. */
+const browsers = [process.env.PLAYWRIGHT_BROWSERS_PATH, process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, "ms-playwright"), path.join(homedir(), ".cache/ms-playwright"), path.join(homedir(), "Library/Caches/ms-playwright")]
+  .filter((d): d is string => !!d && existsSync(d));
+const hasChromium = browsers.some((d) => readdirSync(d).some((f) => f.startsWith("chromium")));
+
+const doc = (body: string, head = "") => `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${head}</head><body>${body}</body></html>`;
+const write = (dir: string, files: Record<string, string>) => {
+  for (const [f, text] of Object.entries(files)) { mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); writeFileSync(path.join(dir, f), text); }
+};
+let n = 0;
+const site = (files: Record<string, string>) => { const dir = track(path.join(SCRATCH, `browser-screens-${process.pid}-${n++}`)); write(dir, files); return dir; };
+interface More { also?: string[]; screens?: Partial<Screen>[]; guessed?: boolean; before?: string }
+async function check(dir: string, more: More = {}, entry = "index.html") {
+  const out = track(`${dir}-shots`), file = track(`${dir}-with.json`);
+  writeFileSync(file, JSON.stringify({ ...more, ...(more.screens ? { screens: more.screens.map((s) => ({ name: "Layar", steps: [], see: [], ...s })) } : {}) }));
+  const r = await sh([process.execPath, BROWSER_TOOL, "--dir", dir, "--entry", entry, "--out", out, "--with", file], dir, 120_000);
+  return { exit: r.exit, out: r.out, lines: (kind: string) => r.out.split(/\r?\n/).filter((l) => l.startsWith(kind)), shots: existsSync(out) ? readdirSync(out).sort() : [] };
+}
+
+/** A till: a name, a price and a size in, a list and a total out. Ids come from the browser's own maker, as in most small apps. */
+const TILL = doc(`<h1>Kasir</h1><form id="f"><label for="n">Nama barang</label> <input id="n"> <label for="p">Harga</label> <input id="p" inputmode="numeric">
+<label for="u">Ukuran</label> <select id="u"><option>Kecil</option><option>Besar</option></select> <button>Tambah</button></form>
+<ul id="l"></ul><p>Total <output id="t">Rp 0</output></p>
+<script>
+const saved = JSON.parse(localStorage.getItem("k") || "[]"), $ = (i) => document.getElementById(i);
+const show = () => { $("l").replaceChildren(...saved.map((x) => { const li = document.createElement("li"); li.textContent = x.n + " (" + x.u + ")"; return li; }));
+  $("t").textContent = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(saved.reduce((a, x) => a + x.p, 0)); document.title = saved.length + " barang"; };
+$("f").addEventListener("submit", (e) => { e.preventDefault(); saved.push({ id: crypto.randomUUID(), n: $("n").value, u: $("u").value, p: parseInt($("p").value, 10) }); localStorage.setItem("k", JSON.stringify(saved)); show(); });
+show();
+</script>`, `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter">`);
+const add = (name: string, price: string) => [{ fill: "Nama barang", with: name }, { fill: "Harga", with: price }];
+
+describe.skipIf(!hasChromium)("the browser check brings a page into the states of screens.json (headless Chromium, no network)", () => {
+  test("fields, lists, buttons and keys by the words people read; one desktop and one phone picture of each; a web font from outside is no fault", async () => {
+    const r = await check(site({ "index.html": TILL }), { screens: [
+      { name: "Dua barang di keranjang", steps: [...add("Kopi", "20000"), { choose: "Ukuran", with: "besar" }, { click: "Tambah" }, ...add("Teh", "5000"), { press: "Enter" }], see: ["Kopi (Besar)", "Teh (Besar)", "Rp 25.000"] },
+      // Nothing the screen before saved is still there.
+      { name: "Satu barang", steps: [...add("Roti", "7000"), { click: "Tambah" }], see: ["Total Rp 7.000"] },
+    ] });
+    expect(r.out).toContain("No problem found on screen.");
+    expect(r.exit).toBe(0);
+    expect(r.lines("Screen 1")).toEqual(['Screen 1 "Dua barang di keranjang" on index.html: fill "Nama barang" with "Kopi", fill "Harga" with "20000", choose "besar" in "Ukuran", click "Tambah", fill "Nama barang" with "Teh", fill "Harga" with "5000", press Enter; must show "Kopi (Besar)", "Teh (Besar)" and "Rp 25.000".']);
+    expect(r.shots.filter((f) => f.startsWith("screen-"))).toEqual(["screen-1-dua-barang-di-keranjang-desktop-light.png", "screen-1-dua-barang-di-keranjang-phone-dark.png", "screen-2-satu-barang-desktop-light.png", "screen-2-satu-barang-phone-dark.png"]);
+    expect(r.shots.length).toBe(8);
+    expect(r.lines("NOTE")).toEqual(["NOTE Blocked an address outside the project, which this browser never opens: https://fonts.googleapis.com/css2?family=Inter"]);
+  });
+
+  test("a step nobody can do, a text that does not show and a fault seen only in use send the work back, each in words", async () => {
+    const r = await check(site({ "index.html": TILL }), { screens: [
+      { name: "Simpan", steps: [{ click: "Simpan" }], see: ["Tersimpan"] },
+      { name: "Total", steps: [...add("Kopi", "20000"), { click: "Tambah" }], see: ["Rp 99.000"] },
+      { name: "Harga kosong", steps: [{ fill: "Nama barang", with: "Kopi" }, { click: "Tambah" }] },
+      // A choice the closed list hides is not on screen.
+      { name: "Ukuran", see: ["Kecil", "Besar"] },
+    ] });
+    expect(r.exit).toBe(1);
+    const p = r.lines("PROBLEM");
+    expect(p.length).toBe(4);
+    expect(p.find((l) => l.includes("Screen 4"))).toContain('Screen 4 "Ukuran": "Besar" does not show after its steps');
+    expect(p.find((l) => l.includes("Simpan"))).toContain('Screen 1 "Simpan": step 1 (click "Simpan") could not be done: nothing called "Simpan" shows that a person could click');
+    expect(p.find((l) => l.includes("99.000"))).toMatch(/Screen 2 "Total": "Rp 99\.000" does not show after its steps\. On screen: "Kasir .*Kopi \(Kecil\).*"/);
+    expect(p.find((l) => l.includes("NaN"))).toContain('Seen on screen 3 "Harga kosong"');
+    // The picture of where it stopped is there to look at.
+    expect(r.shots).toContain("screen-1-simpan-desktop-light.png");
+  });
+
+  test("a control only a phone hides is a note, not a fault: it may sit behind a menu", async () => {
+    const r = await check(site({ "index.html": doc(`<a id="m" href="#x" onclick="document.getElementById('x').textContent='Isi keranjang'">Keranjang</a><p id="x">Kosong</p>`, "<style>@media (max-width: 600px) { #m { display: none } }</style>") }),
+      { screens: [{ name: "Keranjang", steps: [{ click: "Keranjang" }], see: ["Isi keranjang"] }] });
+    expect([r.exit, r.lines("PROBLEM")]).toEqual([0, []]);
+    expect(r.lines("NOTE")[0]).toContain('On a phone only: Screen 1 "Keranjang": step 1 (click "Keranjang") could not be done');
+  });
+
+  test("the page's own message boxes are answered and their words count; a group of radios and a box drawn by its label work", async () => {
+    const r = await check(site({ "index.html": doc(`<fieldset><legend>Bayar</legend><label><input type="radio" name="b" value="tunai"> Tunai</label> <label><input type="radio" name="b" value="qris"> QRIS</label></fieldset>
+<label class="c"><input type="checkbox" id="s"><span>Setuju</span></label> <button onclick="if (document.getElementById('s').checked && confirm('Yakin?')) alert('Dibayar ' + document.querySelector('input[name=b]:checked').value)">Bayar sekarang</button>`,
+      "<style>.c input { position: absolute; width: 1px; height: 1px; clip: rect(0 0 0 0) }</style>") }),
+      { screens: [{ name: "Bayar", steps: [{ choose: "Bayar", with: "QRIS" }, { click: "Setuju" }, { click: "Bayar sekarang" }], see: ["Yakin?", "Dibayar qris"] }] });
+    expect(r.lines("Screen 1").length).toBe(1);
+    expect(r.lines("PROBLEM")).toEqual([]);
+    expect(r.exit).toBe(0);
+  });
+
+  test("the other pages the change wrote are opened too, and files are found beside the page as on the test server", async () => {
+    const dir = site({ "src/site/index.html": doc("<p>Awal</p>", '<link rel="stylesheet" href="/styles.css">'), "src/site/styles.css": "p { color: green }", "src/site/kontak.html": doc("<p>Telepon undefined</p>") });
+    const r = await check(dir, { also: ["src/site/kontak.html"], screens: [{ name: "Kontak", page: "kontak.html", see: ["Telepon"] }] }, "src/site/index.html");
+    expect(r.out).toContain("Opened 2 page(s) (src/site/index.html, src/site/kontak.html)");
+    expect(r.lines("PROBLEM").length).toBe(1);
+    expect(r.lines("PROBLEM")[0]).toContain('The word "undefined" shows on screen, in the line "Telepon undefined"');
+    expect(r.lines("PROBLEM")[0]).toContain('Seen on src/site/kontak.html, screen 1 "Kontak"');
+  });
+
+  test("a page the engine picked by itself: what it asks for from outside or from a server of its own makes its faults notes; one a person named stays strict", async () => {
+    const page = { "index.html": doc(`<p id="x">Memuat</p><script>fetch("/api/menu").then((r) => r.json()).then((j) => { document.getElementById("x").textContent = j.a; });</script>`) };
+    const picked = await check(site(page), { guessed: true });
+    expect([picked.exit, picked.lines("PROBLEM")]).toEqual([0, []]);
+    expect(picked.lines("NOTE").some((l) => l.includes("index.html asks for /api/menu, which this browser has not got") && l.includes("answered 404"))).toBe(true);
+    expect((await check(site(page))).exit).toBe(1);
+  });
+
+  test("a picked page that something else fills in or builds first is left alone, without pictures", async () => {
+    for (const body of ["<h1>{{ judul }}</h1>", "<app-root></app-root>"]) {
+      const r = await check(site({ "index.html": doc(body) }), { guessed: true });
+      expect([r.exit, r.shots]).toEqual([0, []]);
+      expect(r.lines("NOTE")[0]).toContain("index.html does not open by itself");
+    }
+  });
+
+  test("a fault the page had before this change is a note; a new one sends the work back", async () => {
+    const dir = await freshProject("browser-before");
+    const commit = async (body: string) => { write(dir, { "index.html": doc(body) }); await git(dir, "add", "-A"); await git(dir, "commit", "-q", "-m", "page"); return head(dir); };
+    const before = await commit(`<div style="width: 900px">Lebar</div>`);
+    await commit(`<div style="width: 900px">Lebar</div><p>Harga null</p>`);
+    const r = await check(dir, { before });
+    expect(r.exit).toBe(1);
+    expect(r.lines("PROBLEM").map((l) => l.split(",")[0])).toEqual(['PROBLEM The word "null" shows on screen']);
+    expect(r.lines("NOTE").some((l) => l.startsWith("NOTE There before this change: The page is wider than the screen"))).toBe(true);
+  });
+
+  test("a page that never finishes loading is a fault of the page, said once", async () => {
+    const r = await check(site({ "index.html": doc("<p>Halo</p><script>while (true) {}</script>") }));
+    expect(r.exit).toBe(1);
+    expect(r.lines("PROBLEM").length).toBe(1);
+    expect(r.lines("PROBLEM")[0]).toContain("The page did not finish loading");
+  });
+});

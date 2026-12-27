@@ -11,9 +11,18 @@ export function track(dir: string): string {
   made.add(dir);
   return dir;
 }
+/** On Windows a program that just ended (a browser, a server) may hold its folder a moment longer. */
+function remove(dir: string): void {
+  for (let i = 0; ; i++) {
+    try { return rmSync(dir, { recursive: true, force: true }); } catch (e) {
+      if (i >= 50 || !["EBUSY", "EPERM", "EACCES", "ENOTEMPTY"].includes((e as NodeJS.ErrnoException).code ?? "")) throw e;
+      Bun.sleepSync(100);
+    }
+  }
+}
 /** Called once after the whole run (test/cleanup.ts, preloaded by bunfig.toml): no run leaves its folders behind. */
 export function cleanup(): void {
-  for (const d of made) for (const p of [d, `${d}-home`, `${d}.aidlc-home`]) rmSync(p, { recursive: true, force: true });
+  for (const d of made) for (const p of [d, `${d}-home`, `${d}.aidlc-home`]) remove(p);
   made.clear();
 }
 /** A fresh copy of the sample project in its own folder, with its own git history. */
