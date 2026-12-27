@@ -1,11 +1,37 @@
 import { describe, expect, it } from "vitest";
 import { effectApplied, newRun, type RunState } from "@starterkit/shared/aidlc/run";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { nextDecision, ownDecisionOff, runMode, decisionBody, deskActor, finalApproval, saidReason, g3Ready, gateOf, pendingKey, personName, productionHealth, releasedWith, rolledBack, rollbackBody, workActor, runTab } from "./run-page";
+import { nextDecision, personNext, ownDecisionOff, runMode, decisionBody, deskActor, finalApproval, saidReason, g3Ready, gateOf, pendingKey, personName, productionHealth, releasedWith, rolledBack, rollbackBody, workActor, runTab } from "./run-page";
 
 const base = newRun({ id: 5, title: "Fix the date format", text: "Steps to reproduce: 1.", requester: "Owner", at: 0 });
 const at = (r: Partial<RunState>): RunState => ({ ...base, ...r }) as RunState;
 
+
+describe("run page: when a person is needed next (so the page can be left until then)", () => {
+  const effect = (kind: string) => ({ kind }) as RunState["applying"];
+  it("the next approval while the agents work, also while an approved plan is being locked", () => {
+    expect(personNext(at({ stage: "planning" }))).toBe("planApproval");
+    for (const stage of ["building", "ci", "qa"] as const) expect(personNext(at({ stage }))).toBe("finalApproval");
+    expect(personNext(at({ stage: "g1", applying: effect("lock") }))).toBe("finalApproval");
+    expect(personNext(at({ stage: "staging" }))).toBe("releaseApproval");
+    expect(personNext(at({ stage: "merged", applying: effect("staging") }))).toBe("releaseApproval");
+  });
+  it("after a sync with main an approval that still stands is not said to be needed again; one asked again is", () => {
+    const synced = (overlap: string[]) => ({ sha: "b".repeat(40), by: "Owen", overlap });
+    expect(personNext(at({ stage: "ci", synced: synced([]) }))).toBeNull();
+    expect(personNext(at({ stage: "qa", synced: synced(["a.ts"]) }))).toBe("finalApproval");
+  });
+  it("nobody while an approved release runs; done once the change is in the app and nothing is left", () => {
+    expect(personNext(at({ stage: "releasing" }))).toBe("nobody");
+    expect(personNext(at({ stage: "g3", applying: effect("release") }))).toBe("nobody");
+    expect(personNext(at({ stage: "live" }))).toBe("done");
+    expect(personNext(at({ stage: "merged" }))).toBe("done");
+  });
+  it("nothing while the decision card asks someone, before the path is known, during a rollback, or for a request that ended otherwise", () => {
+    for (const stage of ["g1", "verified", "g3", "needsInput", "parked", "intake", "triage", "rejected", "killed", "rolledBack"] as const) expect(personNext(at({ stage })), stage).toBeNull();
+    expect(personNext(at({ stage: "live", applying: effect("rollback") }))).toBeNull();
+  });
+});
 
 describe("run page: which decision the run waits on", () => {
   it("G1 at g1, G2 when verified, a question when input is needed, the parked choice when parked, else none", () => {

@@ -3,7 +3,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
-import { mayPushAgain } from "@starterkit/shared/aidlc/source-push";
+import { mayPushAgain, pushLeft } from "@starterkit/shared/aidlc/source-push";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { isDeployEffect, limits, parkedWays, steps, turnOf, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
@@ -30,6 +30,7 @@ import { RunFlow } from "./components/run-flow";
 import { LazyShape } from "./components/lazy-shape";
 import { StaleNotice } from "./components/stale-notice";
 import { RoomLine } from "./components/room-line";
+import { PersonNextLine } from "./components/person-next";
 import { roomLeft } from "./room-left";
 import { MetaItem, MetaRow } from "./components/meta";
 import { agoText } from "./components/status-line";
@@ -42,7 +43,7 @@ import { stateWord } from "./lists-model";
 import { ageWords } from "./components/dur-text";
 import { cn } from "@starterkit/ui/lib/cn";
 import { g2View } from "./g2-model";
-import { decisionBody, deskActor, finalApproval, g3Ready, gateOf, nextDecision, ownDecisionOff, pendingKey, personName, releasedWith, releaseSha, rolledBack, stopImpact, runMode, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
+import { decisionBody, deskActor, finalApproval, g3Ready, gateOf, nextDecision, ownDecisionOff, pendingKey, personName, personNext, releasedWith, releaseSha, rolledBack, stopImpact, runMode, workActor, RUN_TABS, runTab, type RunTab } from "./run-page";
 import { causeWords } from "./components/cause-words";
 import { AIDLC_RUN_SHAPE } from "./shapes";
 import { stepStartedAt } from "./now-model";
@@ -245,6 +246,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const queued = dotState(run) === "queued" ? run.log.at(-1)?.text : undefined;
   // The agent at work now: a recorded or simulated run has no live activity, a queued one nobody at work.
   const atWork = mode === "live" && events && !gate && !ended && queued === undefined ? turnOf(run) : null;
+  const onward = personNext(run);
   const others = d.waitingFor?.you ? d.waitingFor.names : [];
   const also = others.length ? t("ui.run.alsoDecide", { names: new Intl.ListFormat(t.lang, { type: "conjunction" }).format(others) }) : null;
 
@@ -284,8 +286,11 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {events && <RunKpis k={kpis(run, log, clockNow, recorded)} />}
       {/* Q5: kept data after a failed refresh says from when, with Refresh now (PRD 12.4, catalog of states). */}
       {q.error && <StaleNotice q={q} />}
+      {/* A queued request's own line says behind what it waits; a recorded or sample one has nobody at work. A merge still
+          to be sent to the project's source is not done: its notice above asks for a person. */}
+      {mode === "live" && queued === undefined && onward && !(onward === "done" && pushLeft(log)) && <PersonNextLine next={onward} />}
       {atWork && <ChunkBoundary><NowCard key={atWork} space={space} id={id} actor={atWork} startedAt={stepStartedAt(log)} now={clockNow} onSeeWork={() => openWork(atWork)} /></ChunkBoundary>}
-      {!gate && <RoomLine rooms={roomLeft(limits(run, policy))} />}
+      {!gate && !ended && <RoomLine rooms={roomLeft(limits(run, policy))} />}
       {gate && (
         <div id="decision" className="scroll-mt-24">
           {/* One card per wait: a run parked again (or a new gate) starts with nothing chosen and no note from the earlier one. */}

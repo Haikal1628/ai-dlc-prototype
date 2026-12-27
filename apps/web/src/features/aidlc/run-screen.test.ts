@@ -5,7 +5,8 @@ import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toEvents } from "@starterkit/shared/aidlc/events";
-import { intakeDone, newRun, planReady, reviewReady, rosterUpdate, triaged, withBaseline, type RunState } from "@starterkit/shared/aidlc/run";
+import { decideG1, effectApplied, intakeDone, newRun, planReady, reviewReady, rosterUpdate, triaged, withBaseline, type RunState } from "@starterkit/shared/aidlc/run";
+import { pushEntry } from "@starterkit/shared/aidlc/source-push";
 import { TooltipProvider } from "@starterkit/ui/ui/tooltip";
 import { aidlcEvents, aidlcProject, aidlcRun, aidlcRunPlace, aidlcWaitingForMe } from "@/lib/shared/queries";
 import { messagesOf } from "./i18n";
@@ -40,7 +41,7 @@ const client = () => {
   qc.setQueryData(aidlcRunPlace(R).key, { spaceId: S });
   qc.setQueryData(aidlcProject(S).key, { id: P, name: "Reports" });
   qc.setQueryData(aidlcRun(S, R).key, detail(shown));
-  const items = toEvents(run).map((e) => ({ seq: e.seq, at: new Date(e.at).toISOString(), event: e }));
+  const items = toEvents(shown).map((e) => ({ seq: e.seq, at: new Date(e.at).toISOString(), event: e }));
   qc.setQueryData(aidlcEvents(S, R, 1).key, { items, total: items.length, page: 1, pageSize: 100 });
   qc.setQueryData(aidlcWaitingForMe().key, { items: [], total: 0, page: 1, pageSize: 15 });
   lastQc = qc;
@@ -74,6 +75,33 @@ describe("who the run waits for, in the head (Alvien, 23 Dec 2026)", () => {
     expect(headOf(other)).not.toContain("Waiting for you");
     waiting = { you: true, names: ["Rina"] };
   }, 60_000);
+});
+
+describe("when a person is needed next", () => {
+  const line = () => document.querySelector("[data-slot='person-next']")?.textContent ?? null;
+  const approved = decideG1(run, { person: "rina", role: "Owner" }, "approve", "", T0 + 5, "a".repeat(64))!;
+  it("while the agents work the page says it may be left until the final approval; at a decision the card asks instead", async () => {
+    shown = effectApplied(approved, { kind: "lock", sha: "b".repeat(40) }, T0 + 6);
+    await open("");
+    expect(line()).toBe("You can leave this page. A person is needed next for the final approval, or sooner if the AI has a question or cannot go on.");
+    await act(async () => root?.unmount());
+    shown = run;
+    await open("");
+    expect(line()).toBeNull();
+  });
+  it("a request in the app says it is done, without the tries the AI had left; one still to be sent to its source does not", async () => {
+    const merged: RunState = { ...approved, applying: null, stage: "live", log: [...approved.log, { actor: "Orchestrator", title: "Merged", text: "main is at abc.", at: T0 + 8 }] };
+    shown = merged;
+    await open("");
+    expect(line()).toBe("Done. There is nothing more to do for this request.");
+    expect(document.querySelector("[data-slot='room-left']")).toBeNull();
+    for (const [key, done] of [["dirty", false], ["githubOff", true]] as const) {
+      await act(async () => root?.unmount());
+      shown = { ...merged, log: [...merged.log, pushEntry(key, { source: "D:/shop" }, T0 + 9)] };
+      await open("");
+      expect(line() !== null, key).toBe(done);
+    }
+  });
 });
 
 describe("the request page as run-rapi (U4)", () => {

@@ -1,6 +1,7 @@
 import type { AidlcDecisionBody } from "@starterkit/shared/contracts/aidlc";
-import { deploySha, impactCode, type Actor, type ImpactCode, type RunState } from "@starterkit/shared/aidlc/run";
+import { deploySha, impactCode, isEnded, type Actor, type ImpactCode, type RunState } from "@starterkit/shared/aidlc/run";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
+import { inApp } from "@starterkit/shared/aidlc/home-runs";
 import type { DecisionReady } from "./components/decision-card";
 import type { Gate } from "./localize";
 
@@ -9,6 +10,27 @@ export function gateOf(r: RunState): Gate | null {
   // A decision's effect being applied leaves nothing to decide, unless the run parked meanwhile: then a person must act.
   if (r.applying && r.stage !== "parked") return null;
   return r.stage === "g1" ? "g1" : r.stage === "verified" ? "g2" : r.stage === "g3" ? "g3" : r.stage === "needsInput" ? "answer" : r.stage === "parked" ? "parked" : null;
+}
+
+/** When a person is needed next: an approval, nobody (a release finishes on its own), or never again. */
+export type PersonNext = "planApproval" | "finalApproval" | "releaseApproval" | "nobody" | "done";
+/**
+ * What the page says about people while none is asked anything, so it can be left until then (PRD 12.0: never silent
+ * without a status). Null while the decision card asks someone, before triage chose the path, while a rollback runs, and
+ * for a request that ended without its change in the app: its state says how.
+ */
+export function personNext(r: RunState): PersonNext | null {
+  if (isEnded(r)) return inApp(r) ? "done" : null;
+  if (gateOf(r)) return null;
+  switch (r.stage) {
+    case "planning": return "planApproval";
+    // G1 here is a plan just approved, being locked; G3 below, a release just approved.
+    // An approval already given stands while the code is checked again with the latest main (run.ts mergeAfterSync).
+    case "g1": case "building": case "ci": case "qa": return r.synced && !r.synced.overlap.length ? null : "finalApproval";
+    case "merged": case "staging": return "releaseApproval";
+    case "g3": case "releasing": return "nobody";
+    default: return null;
+  }
 }
 
 /** What the Decision card's press sends: G1 bound to the plan version, G2 to the reviewed commit; null when that is missing. G3 is bound by the API to the merged commit it reads. */

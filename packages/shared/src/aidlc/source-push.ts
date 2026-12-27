@@ -48,6 +48,11 @@ export function mayPushAgain(log: readonly Entry[]): boolean {
   const o = pushOutcome(log);
   return o !== null && o.key !== "sent" && o.key !== "reached";
 }
+/** A send that failed and that a person can put right and try again: until then the request is not done. */
+export function pushLeft(log: readonly Entry[]): boolean {
+  const o = pushOutcome(log);
+  return mayPushAgain(log) && !NO_RETRY.includes(o!.key);
+}
 
 /**
  * Taking the source's changes (F-A5, design 23 Dec 2026): before a run starts and before an approved merge is applied, the
