@@ -1303,7 +1303,8 @@ const decided = (v: Viewer, r: RunState, gate: "g1" | "g2" | "answer", title: st
 export function answerQuestion<R extends RunState>(r: R, v: Viewer, words: string, at: number): R | null {
   const answer = words.trim();
   if (blockReason(v, r, "answer") || !r.question || !answer || !r.resume) return null;
-  const a = decided(v, r, "answer", "Question answered", `"${r.question.text}" Answer: ${answer}.`, at);
+  // The sentence brings its own full stop.
+  const a = decided(v, r, "answer", "Question answered", `"${r.question.text}" Answer: ${answer.replace(/\.$/, "")}.`, at);
   return enter({ ...r, question: { ...r.question, answer }, resume: null }, r.resume, at, r.resume === "building" ? { ...a, directed: true } : a);
 }
 /** `version`: the Goal Baseline version the person read; refused when it is no longer the current one. */

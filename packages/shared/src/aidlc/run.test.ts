@@ -141,7 +141,9 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
     const own = "Neither. Use the words from the old page:\n\"Receive\", with a capital R.";
     const r = answerQuestion(asked, OWNER, `  ${own} `, T);
     expect(r).toMatchObject({ stage: "building", question: { text: "Which label?", answer: own } });
-    expect(answerOf(r!.log.at(-1)!.text)).toBe(own);
+    // The log's sentence ends once, whether or not the answer brought its own full stop.
+    expect(r!.log.at(-1)!.text).toBe(`"Which label?" Answer: ${own}`);
+    expect(answerOf(r!.log.at(-1)!.text)).toBe(own.slice(0, -1));
     expect(answerQuestion(asked, OWNER, "  ", T)).toBeNull();
   });
   it("an unanswered question parks after the gate SLA, the Owner decides, and resume asks the same question again", () => {
