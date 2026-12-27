@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ARTIFACTS, EVENT_SCHEMA_VERSION, parseEvent, runDir, toEvents } from "./events";
+import { ARTIFACTS, EVENT_SCHEMA_VERSION, lastRunOf, parseEvent, runDir, toEvents } from "./events";
 import { intakeDone, newRun } from "./run";
 
 const T = 1_800_000_000_000;
@@ -36,5 +36,13 @@ describe("aidlc event log (events.jsonl)", () => {
   it("names the per-run artifact files of PRD 5.3 under .aidlc/runs/<id>/", () => {
     expect(runDir(12)).toBe(".aidlc/runs/12/");
     expect(Object.values(ARTIFACTS)).toEqual(expect.arrayContaining(["request.md", "goal-baseline.md", "spec.md", "plan.md", "tasks.md", "qa-verdict.json", "evidence.md", "events.jsonl"]));
+  });
+});
+
+describe("run numbers a repository brings along", () => {
+  it("the highest plain number of up to six digits counts, 0 for none", () => {
+    expect(lastRunOf("1\n2\r\n10\n")).toBe(10);
+    expect(lastRunOf("4\n007\n1234567\n-9\n1e3\nnotes\n")).toBe(4);
+    expect(lastRunOf("")).toBe(0);
   });
 });

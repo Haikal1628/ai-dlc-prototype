@@ -7,6 +7,7 @@
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { lastRunOf } from "@starterkit/shared/aidlc/events";
 
 const IDENTITY = ["-c", "user.name=aidlc-orchestrator", "-c", "user.email=orchestrator@aidlc.local"];
 const FILE = ".aidlc/project.json";
@@ -41,6 +42,12 @@ export async function topFolders(dir: string, builderPaths: readonly string[]): 
     if (r.exit === 0) out.push(...r.out.split("\n").filter(Boolean).map((n) => `${b}${n}/`));
   }
   return out;
+}
+
+/** The highest run number `main` already holds, 0 for none: a repository the AI worked in before brings its runs along. */
+export async function lastRunOnMain(dir: string): Promise<number> {
+  const r = await git(dir, ["ls-tree", "-d", "--name-only", "refs/heads/main:.aidlc/runs"]);
+  return r.exit === 0 ? lastRunOf(r.out) : 0;
 }
 
 export type Written = { ok: true; commit: string; changed: boolean } | { ok: false; error: string };

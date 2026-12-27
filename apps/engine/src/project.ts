@@ -1,3 +1,4 @@
+import { lastRunOf } from "@starterkit/shared/aidlc/events";
 import { partsProblem } from "@starterkit/shared/aidlc/parts";
 import { DEFAULT_HIGH_RISK_PATHS, POLICY, type Area, type Policy } from "@starterkit/shared/aidlc/run";
 import { existsSync, readFileSync } from "node:fs";
@@ -53,11 +54,11 @@ function browserOf(x: unknown): { entry: string } | undefined {
 /**
  * The highest run number `main` already holds in `.aidlc/runs/`, 0 for none: a repository the AI worked in before (another
  * server, the terminal) brings its runs along. A new run starts after it, or it would open that run's request and overwrite
- * its documents and locked acceptance test. Folder names come from the repository, so only a plain number of up to 6 digits counts.
+ * its documents and locked acceptance test. The API numbers its runs by the same rule with its own git (parts-git.ts).
  */
 export async function lastRunOnMain(dir: string): Promise<number> {
   const r = await sh(["git", "ls-tree", "-d", "--name-only", "refs/heads/main:.aidlc/runs"], dir, 10_000);
-  return r.exit === 0 ? Math.max(0, ...r.out.split(/\r?\n/).filter((n) => /^[1-9]\d{0,5}$/.test(n)).map(Number)) : 0;
+  return r.exit === 0 ? lastRunOf(r.out) : 0;
 }
 
 /** The project's settings file. The one file under `.aidlc/` that is the project's own: a change to it is shown, reviewed and high risk. */

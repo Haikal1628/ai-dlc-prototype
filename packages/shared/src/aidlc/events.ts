@@ -341,3 +341,8 @@ export const ARTIFACTS = {
   events: "events.jsonl",
 } as const;
 export const runDir = (id: number) => `.aidlc/runs/${id}/`;
+/**
+ * The highest run number among the folder names a repository's `main` holds in `.aidlc/runs/` (git's own list, one a line),
+ * 0 for none. The names come from the repository, so only a plain number of up to 6 digits counts.
+ */
+export const lastRunOf = (names: string): number => Math.max(0, ...names.split(/\r?\n/).filter((n) => /^[1-9]\d{0,5}$/.test(n)).map(Number));

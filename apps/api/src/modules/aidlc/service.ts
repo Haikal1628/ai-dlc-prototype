@@ -18,7 +18,6 @@ import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { importLog } from "@starterkit/shared/aidlc/recorded";
 import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/aidlc/store";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
-import { lastRunOnMain } from "@starterkit/engine/src/project";
 import { isSuperadmin, SUPERADMIN_ROLE } from "@starterkit/shared/permissions";
 import { db, type InTx } from "../../kernel/db";
 import { ApiError, isUniqueViolation, notFound } from "../../kernel/errors";
@@ -39,6 +38,7 @@ import { aidlcActivity as act, aidlcOrg as org, aidlcArtifacts, aidlcParts, aidl
 import { attachToRun } from "./attachments";
 import { PgRunStore } from "./store";
 import { requestArea } from "./parts";
+import { lastRunOnMain } from "./parts-git";
 import { appAdminCaps, appAdminIds, memberFlags, projectSpaces, withAppAdmins } from "./app-admin";
 
 /** This repository's root: a target repository must lie outside it (`repoPathProblem`). */
