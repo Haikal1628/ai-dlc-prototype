@@ -1187,6 +1187,8 @@ export const id: Record<keyof typeof en, string> = {
   "title.rollbackFailed": "Rollback gagal",
   "title.stagingNotStarted": "Server uji tidak menyala",
   "title.releaseFailed": "Rilis gagal",
+  "title.appChangesAside": "File yang diubah aplikasi live disisihkan",
+  "title.appFolderAside": "Folder lama aplikasi live disisihkan",
   "title.stagingNotStopped": "Server uji tidak mati",
   "title.handoff": "Pekerjaan diserahkan",
   "title.pushed": "Dikirim ke sumber",

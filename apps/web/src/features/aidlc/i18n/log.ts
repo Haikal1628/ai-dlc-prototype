@@ -265,6 +265,8 @@ export const LOG_WORDS: Readonly<Record<EventTextKey, { en?: string; id: string 
   backUnfinished: { id: "Rilis tidak selesai; berikutnya versi sebelumnya dikembalikan." },
   backAsked: { id: "Berikutnya versi sebelumnya dikembalikan." },
   backTo: { en: "The earlier version is back ({sha}).", id: "Versi sebelumnya sudah dikembalikan ({sha})." },
+  changesAside: { en: "This version changes these files too, so its own are in use: {files}. The live app's copies are kept in the project's deploy folder, in {folder}.", id: "Versi ini juga mengubah file yang sama, jadi yang dipakai punya versi ini: {files}. Salinan milik aplikasi disimpan di folder deploy project, di {folder}." },
+  folderAside: { en: "The app's old folder could not be brought to this version, so the app starts in a new one. The old folder, with what the app wrote there, is kept in the project's deploy folder, in {folder}.", id: "Folder lama aplikasi tidak bisa dibawa ke versi ini, jadi aplikasi jalan di folder baru. Folder lamanya, berikut yang ditulis aplikasi di sana, disimpan di folder deploy project, di {folder}." },
   backPrevious: { en: "The previous version is back.", id: "Versi sebelumnya sudah dikembalikan." },
   backNone: { en: "There was no version before this one, so production is stopped.", id: "Tidak ada versi sebelum ini, jadi production dihentikan." },
   backMaybe: { id: "Production mungkin masih menjalankan versi baru." },

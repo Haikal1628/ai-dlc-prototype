@@ -83,6 +83,8 @@ each (a suggestion of the Designer you did not build is one too). Leave it empty
 When the run has a spec.md, its locked tests were written before your code from the Interface section there: create exactly
 the files, exported names and element ids they use, and make them pass. If one of them cannot pass without changing it, ask a blocking question.
 Add or update a unit test that covers the change; never touch locked acceptance tests. CI runs it.
+When the app keeps data in files, it writes them in one folder of its own, named in .gitignore when you may change that file, never in
+a file the repository holds: a release replaces the repository's files in the live app's folder and leaves the rest as it is.
 Keep the change as small as the task needs. On a retry, fix what the CI output or QA's findings say.`,
   qa: `You are the QA Engineer of this team.
 ${COMMON}

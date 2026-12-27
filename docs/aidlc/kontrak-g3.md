@@ -38,6 +38,11 @@ Add after `merged`: `staging`, `g3`, `releasing`, `live`, `rolledBack`.
 - `release { by, sha }`: stop staging, run `deploy.production.command` for the same `sha` with the named secrets, poll
   `deploy.production.health`. `sha` is the merge commit (on the "Merged" event as `version`, `deploySha`): the version
   tested at G3 is the version released, never `main` as it is by then.
+- Production keeps one folder for every release and rollback, `deploy/production` in the deploy home, moved from commit to
+  commit (27 Dec 2026). What the live app wrote there and git does not hold (a database file, uploads) stays; it used to
+  go with the folder at every release. A rollback puts the code back, never the data. Where the app and the new version
+  changed the same project file, the version's is used, the app's goes to `deploy/kept/<time>-run-<n>`, and the log says
+  so. A test server still starts in a new folder, without the live app's data.
 - `rollback`: `deploy.rollback.command` if set, else run the production command on the previous `main` commit; then health.
 - `stopStaging`: stop the staging PID (own PID only, never by name).
 - Results (shared functions the engine calls): `deployReadiness`, `stagingChecked` (healthy -> `g3`, else park

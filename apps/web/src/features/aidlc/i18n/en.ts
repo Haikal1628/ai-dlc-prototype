@@ -484,6 +484,8 @@ export const en = {
   "title.rollbackFailed": "Rollback failed",
   "title.stagingNotStarted": "Test server did not start",
   "title.releaseFailed": "Release failed",
+  "title.appChangesAside": "Files the live app had changed were set aside",
+  "title.appFolderAside": "The live app's old folder was set aside",
   "title.stagingNotStopped": "Test server did not stop",
   "title.handoff": "Work handed over",
   "title.pushed": "Sent to the source",

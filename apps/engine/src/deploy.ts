@@ -1,16 +1,16 @@
 import { spawn } from "node:child_process";
 import { connect } from "node:net";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { deployOf, healthPassed, previewOf, type DeployRead, type Health, type HealthTarget, type PreviewRead } from "@starterkit/shared/aidlc/deploy";
 import type { DeployStep } from "@starterkit/shared/aidlc/events";
-import { forgetWorktree, halfMade } from "./git";
+import { forgetWorktree, freeLocks, git, halfMade } from "./git";
 import { replaceFile, sh, scrubbedEnv } from "./proc";
 
 /**
  * The deploy's machinery (kontrak G3 sections 3, 7 and 8; PRD 8.6 step 2): code, no agent. Settings come from the merge
  * commit's `.aidlc/project.json`; each target runs from its own git worktree under the deploy home, never the working copy
- * the engine moves between run branches. A server the engine starts is recorded by PID and start time the moment it
+ * the engine moves between run branches: a new one for each test server, one that stays for production (`liveTree`). A server the engine starts is recorded by PID and start time the moment it
  * starts, and stopped by that PID only after its start time says it is still the same process (never by name). Deploy
  * keys come from the engine's secret store, reach only the production and rollback commands, and are masked in every
  * line the run log keeps. The raw command logs stay in the deploy home, beside `secrets.json`, and are as private.
@@ -201,6 +201,40 @@ export async function worktree(repo: string, home: string, target: HealthTarget,
   const r = await sh(["git", "worktree", "add", "--detach", "--force", dir, sha], repo);
   if (r.exit !== 0) throw new Error(`git worktree add for ${sha.slice(0, 7)} failed (${r.exit}): ${r.out.trim().slice(-300)}`);
   return dir;
+}
+/** What could not stay in production's folder: the files (none: the whole folder), and where the deploy folder keeps them now. */
+export interface SetAside { files: string[]; folder: string }
+/**
+ * Production's folder at `sha`. One folder serves every release and rollback, so what the app wrote in it (a database
+ * file, uploads) is still there afterwards. `had`: the folder production has now. Of a project file that both the app and
+ * this version changed, the version's is used and the app's is set aside, never deleted; so is a folder git can no longer
+ * bring to a version (its repository was put there again), and production starts in a new one.
+ */
+export async function liveTree(repo: string, home: string, sha: string, had: string | null, name: string): Promise<{ dir: string; aside: SetAside | null }> {
+  const dir = had ?? path.join(deployDir(home), "production"), folder = `kept/${name}`, kept = path.join(deployDir(home), folder);
+  const move = (from: string, to: string) => { mkdirSync(path.dirname(to), { recursive: true }); replaceFile(from, to); };
+  // Without its own `.git`, git would look upwards and find another repository.
+  const known = existsSync(path.join(dir, ".git")) && !halfMade(dir) && (await sh(["git", "rev-parse", "-q", "--verify", "HEAD"], dir)).exit === 0;
+  if (!known) {
+    // One whose making was cut off never ran an app; anything else may hold what one wrote.
+    const keep = existsSync(dir) && !halfMade(dir) && readdirSync(dir).length > 0;
+    if (keep) move(dir, kept);
+    else rmSync(dir, { recursive: true, force: true });
+    mkdirSync(deployDir(home), { recursive: true });
+    await forgetWorktree(repo, dir);
+    const r = await sh(["git", "worktree", "add", "--detach", "--force", dir, sha], repo);
+    if (r.exit !== 0) throw new Error(`git worktree add for ${sha.slice(0, 7)} failed (${r.exit}): ${r.out.trim().slice(-300)}`);
+    return { dir, aside: keep ? { files: [], folder } : null };
+  }
+  await freeLocks(dir, "main");
+  const names = async (...a: string[]) => (await git(dir, "diff", "--name-only", "--no-renames", "-z", ...a)).stdout!.split("\0").filter(Boolean);
+  const own = new Set([...await names("HEAD"), ...await names("--diff-filter=A", "HEAD", sha)]);
+  const inTheWay = (await names("HEAD", sha)).filter((f) => own.has(f) && existsSync(path.join(dir, f)));
+  // One that is this version's own already was put there by a step that was cut off: nothing of the app's to keep.
+  const other = new Set(await names(sha)), files = inTheWay.filter((f) => other.has(f));
+  for (const f of inTheWay) { if (other.has(f)) move(path.join(dir, f), path.join(kept, f)); else rmSync(path.join(dir, f)); }
+  await git(dir, "checkout", "-q", "--detach", "--no-overwrite-ignore", sha);
+  return { dir, aside: files.length ? { files, folder } : null };
 }
 /** Removes a target's checkout; a folder a process still holds open (Windows) is left for the next prune, never an error. */
 export async function dropWorktree(repo: string, dir: string | null): Promise<void> {

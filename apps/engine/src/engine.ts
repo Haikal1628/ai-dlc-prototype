@@ -33,7 +33,7 @@ import { sameTasks, taskList } from "@starterkit/shared/aidlc/tasks";
 import type { CiRun } from "./ci";
 import { FileRunStore, type EngineRecord } from "./store";
 import { readinessOf, type Readiness } from "@starterkit/shared/aidlc/deploy";
-import { deployDir, dropWorktree, freePort, homeSecrets, isLoopback, launch, previewDir, previewTree, readDeploy, readOwnerDeploy, readPreview, readReleaseDeploy, readPreviewSlot, readSlot, stopOwn, stopRunPreview, takeSlot, worktree, writePreviewSlot, writeSlot, type DeployRun, type Release, type Secrets, type Slot } from "./deploy";
+import { deployDir, dropWorktree, freePort, homeSecrets, isLoopback, launch, liveTree, previewDir, previewTree, readDeploy, readOwnerDeploy, readPreview, readReleaseDeploy, readPreviewSlot, readSlot, stopOwn, stopRunPreview, takeSlot, worktree, writePreviewSlot, writeSlot, type DeployRun, type Release, type Secrets, type Slot } from "./deploy";
 import { visibleText } from "./request-text";
 
 /**
@@ -1043,6 +1043,18 @@ export class Engine {
   private launchOpts(target: "staging" | "production", id: number, step: string) {
     return { logFile: path.join(deployDir(this.deployHome), `${step}-run-${id}.log`), homeDir: path.join(deployDir(this.deployHome), `home-${target}`), pollMs: this.o.deployPollMs };
   }
+  /** Production's folder brought to `sha` (`liveTree`); what could not stay in it is said in the log. */
+  private async liveFolder(s: State, sha: string, had: string | null): Promise<string> {
+    const at = new Date(this.o.now()).toISOString().slice(0, 19).replaceAll(":", "-");
+    const { dir, aside } = await liveTree(this.o.dir, this.deployHome, sha, had, `${at}-run-${s.run.id}`);
+    if (aside) {
+      const files = aside.files.slice(0, 10).join(", ") + (aside.files.length > 10 ? ` and ${aside.files.length - 10} more` : "");
+      this.sync(s);
+      if (files) this.push(s, "Orchestrator", "step", "Live app's own changes set aside", `This version changes these files too, so its own are used: ${files}. The live app's copies are kept in the project's deploy folder, in ${aside.folder}.`);
+      else this.push(s, "Orchestrator", "step", "Live app's folder set aside", `Git could not bring it to this version, so the app starts in a new folder. The old one, with what the app wrote there, is kept in the project's deploy folder, in ${aside.folder}.`);
+    }
+    return dir;
+  }
   /** Whether a run still needs the test server it holds: at G3 or starting it, stopping it, or parked from there. */
   private needsTestServer(r: RunState): boolean {
     if (isEnded(r)) return false;
@@ -1164,7 +1176,8 @@ export class Engine {
    * Puts the tested commit in production (kontrak G3 section 3). The version live now stops first; if it does not, nothing
    * in production changed and the release fails. The production slot is this run's from then on, with the releases before
    * it (`history`, newest last), so a rollback knows what to put back, also after several rollbacks. A release tried again
-   * (its save was lost) keeps the history it had, never itself as the version before.
+   * (its save was lost) keeps the history it had, never itself as the version before. Its folder stays from release to
+   * release, with what the app wrote there.
    */
   private async release(s: State, sha: string | null): Promise<boolean> {
     const id = s.run.id, now = () => this.o.now();
@@ -1194,9 +1207,8 @@ export class Engine {
       return true;
     }
     // From here production is this run's: whatever fails next, the automatic rollback puts the version before back.
-    writeSlot(this.deployHome, "production", { run: id, sha, pid: null, startedAt: null, dir: again ? before!.dir : null, at: now(), history });
-    if (before && !again) await dropWorktree(this.o.dir, before.dir);
-    const dir = await worktree(this.o.dir, this.deployHome, "production", sha);
+    writeSlot(this.deployHome, "production", { run: id, sha, pid: null, startedAt: null, dir: before?.dir ?? null, at: now(), history });
+    const dir = await this.liveFolder(s, sha, before?.dir ?? null);
     const base: Slot = { run: id, sha, pid: null, startedAt: null, dir, at: now(), history };
     writeSlot(this.deployHome, "production", base);
     const keys = this.secretValues(d.production.secrets);
@@ -1217,7 +1229,8 @@ export class Engine {
    * Puts the version before this run's back (kontrak G3 section 3): this release's rollback command when it has one, else
    * the previous commit started again with its own production settings (the ones that released it, so a broken command
    * in this release cannot break its rollback too); with neither an earlier version nor a rollback command, this run's
-   * version is stopped, as production was before its first release. `auto`: after a failed release; when that release
+   * version is stopped, as production was before its first release. It puts the code back, never what the app wrote:
+   * that stays in production's folder. `auto`: after a failed release; when that release
    * never reached production (the slot is not this run's), there is nothing to undo and production stays as it was. One
    * already done, its save lost in a crash, is only recorded.
    */
@@ -1244,8 +1257,7 @@ export class Engine {
     if (!(await stopOwn(slot))) return fail(`This release's server (process ${slot.pid}) did not stop.`);
     writeSlot(this.deployHome, "production", { ...slot, pid: null, startedAt: null });
     if (!own?.rollback && !target) {
-      await dropWorktree(this.o.dir, slot.dir);
-      writeSlot(this.deployHome, "production", { run: 0, sha: "", pid: null, startedAt: null, dir: null, at: now(), history: [], undone: { run: id, nothingBefore: true } });
+      writeSlot(this.deployHome, "production", { run: 0, sha: "", pid: null, startedAt: null, dir: slot.dir, at: now(), history: [], undone: { run: id, nothingBefore: true } });
       s.run = effectApplied(s.run, { kind: "rollback", sha: "" }, now(), { nothingBefore: true });
       await this.save(s, "rolled back");
       return true;
@@ -1257,9 +1269,9 @@ export class Engine {
       was = prev.deploy;
     }
     const keys = this.secretValues(was!.production.secrets);
-    // A rollback command runs in this release's checkout, made again when the release failed before it had one; never in
-    // the engine's own folder.
-    const dir = own?.rollback ? slot.dir ?? await worktree(this.o.dir, this.deployHome, "production", slot.sha) : await worktree(this.o.dir, this.deployHome, "production", target!.sha);
+    // A rollback command runs in this release's checkout, also when the release failed before it had one; never in the
+    // engine's own folder.
+    const dir = await this.liveFolder(s, own?.rollback ? slot.sha : target!.sha, slot.dir);
     const out = await launch({ cwd: dir, command: own?.rollback ? own.rollback.command : was!.production.command, url: was!.production.health, target: "production",
       step: "rollback", timeoutSec: was!.healthTimeoutSec, extraEnv: { ...keys, AIDLC_DEPLOY_SHA: target?.sha ?? "" }, secrets: Object.values(keys), checkFree: isLoopback(was!.production.health) && !scriptLive(slot),
       ...this.launchOpts("production", id, "rollback"),
@@ -1267,7 +1279,6 @@ export class Engine {
     this.sync(s);
     this.logRun(s, out.run, target?.sha ?? null);
     if (out.failed || !out.health.ok) return fail(out.failed ?? `Production did not answer as healthy after the rollback (${out.health.status ?? "no answer"}).`);
-    if (dir !== slot.dir) await dropWorktree(this.o.dir, slot.dir);
     // Production is the version before now, with the history before it; a rollback command with no earlier version leaves
     // whatever it started, kept by its PID.
     writeSlot(this.deployHome, "production", { run: target?.run ?? 0, sha: target?.sha ?? "", pid: out.pid, startedAt: out.startedAt, dir, at: now(), history: history.slice(0, -1), undone: { run: id, nothingBefore: false } });

@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { readText } from "@starterkit/shared/aidlc/event-texts";
 import { parseEvent } from "@starterkit/shared/aidlc/events";
 import type { RunState, Viewer } from "@starterkit/shared/aidlc/run";
 import { alive, mask, readSlot, stopOwn, writeSlot } from "../src/deploy";
@@ -20,12 +21,21 @@ const RINA: Viewer = { person: "Rina", role: "Owner" }, DIMAS: Viewer = { person
 const ADMIN: Viewer = { person: "Ana", role: "Admin" };
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 const TOKEN = "tok-3f9a1c77-secret-value";
-/** The app: answers /health with the commit it runs (AIDLC_DEPLOY_SHA), on 127.0.0.1 only; prints the key it got. */
+/**
+ * The app: answers /health with the commit it runs (AIDLC_DEPLOY_SHA), on 127.0.0.1 only; prints the key it got. It keeps
+ * the orders sent to it in a file of its own folder, as a small app without a database does.
+ */
 const SERVE = [
-  'const port = Number(process.env.PORT);',
+  'import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";',
+  'const port = Number(process.env.PORT), file = "data/orders.txt";',
   'if (process.env.DEPLOY_TOKEN) console.log(`using key ${process.env.DEPLOY_TOKEN}`);',
   'const sha = process.env.AIDLC_DEPLOY_SHA ?? "";',
-  'Bun.serve({ hostname: "127.0.0.1", port, fetch: (req) => new URL(req.url).pathname === "/health" ? new Response(sha) : new Response("app") });',
+  'Bun.serve({ hostname: "127.0.0.1", port, fetch: async (req) => {',
+  '  const at = new URL(req.url).pathname;',
+  '  if (at !== "/orders") return new Response(at === "/health" ? sha : "app");',
+  '  if (req.method === "POST") { mkdirSync("data", { recursive: true }); appendFileSync(file, `${await req.text()};`); }',
+  '  return new Response(existsSync(file) ? readFileSync(file, "utf8") : "");',
+  '} });',
   'console.log(`listening on ${port}`);',
 ].join("\n") + "\n";
 
@@ -51,6 +61,10 @@ async function answer(port: number): Promise<{ status: number; text: string } | 
     return { status: r.status, text: await r.text() };
   } catch { return null; }
 }
+
+/** The orders the app on `port` holds, after adding one when given. */
+const orders = async (port: number, add?: string) =>
+  (await fetch(`http://127.0.0.1:${port}/orders`, add ? { method: "POST", body: add } : {})).text();
 
 interface Setup { dir: string; home: string; engine: Engine; secrets: Map<string, string>; staging: number; production: number }
 async function setup(name: string, o: { rollback?: string[]; secrets?: string[]; keys?: Record<string, string> } = {}): Promise<Setup> {
@@ -87,8 +101,9 @@ async function toG3(e: Engine): Promise<RunState> {
   return r;
 }
 const titles = (r: RunState) => r.log.map((x) => x.title);
-const commands = (home: string, id: number) =>
-  readFileSync(path.join(home, "runs", `${id}`, "events.jsonl"), "utf8").trim().split("\n").map((l) => parseEvent(JSON.parse(l))!).filter((x) => x?.deploy);
+const events = (home: string, id: number) =>
+  readFileSync(path.join(home, "runs", `${id}`, "events.jsonl"), "utf8").trim().split("\n").map((l) => parseEvent(JSON.parse(l))!);
+const commands = (home: string, id: number) => events(home, id).filter((x) => x?.deploy);
 
 describe("engine deploy: test server, G3, release and rollback on this computer (PRD 8.6 step 2)", () => {
   test("merge → readiness → healthy test server → G3 release → live; the key reaches production only, masked in the log", async () => {
@@ -255,11 +270,49 @@ describe("engine deploy: test server, G3, release and rollback on this computer 
     const { engine, production, home } = await setup("deploy-rollback-first");
     const r = await toG3(engine);
     await engine.decideG3(r.id, RINA, "release", "Go");
-    expect((await answer(production))?.status).toBe(200);
+    expect(await orders(production, "one")).toBe("one;");
     const back = await engine.decideRollback(r.id, RINA, "Wrong label on the page");
     expect(back.stage).toBe("rolledBack");
     expect(await answer(production)).toBeNull();
-    expect(readSlot(home, "production")).toMatchObject({ sha: "", pid: null, dir: null, history: [] });
+    const slot = readSlot(home, "production")!;
+    expect(slot).toMatchObject({ sha: "", pid: null, history: [] });
+    // Stopped, with what the app kept still there for the release that comes after it.
+    expect(readFileSync(path.join(slot.dir!, "data/orders.txt"), "utf8")).toBe("one;");
+  });
+
+  test("what the live app wrote in its own folder is there after a release and after a rollback; a project file it changed gives way and is set aside", async () => {
+    const { dir, home, staging, production } = await setup("deploy-own-data");
+    writeFileSync(path.join(dir, ".gitignore"), "data/\n");
+    writeFileSync(path.join(dir, "src/prices.json"), "[1]\n");
+    await git(dir, "add", "-A");
+    await git(dir, ...ORCHESTRATOR, "commit", "-q", "-m", "Prices, and the app's own data ignored");
+    const agents = stubAgents(), build = agents.builder;
+    agents.builder = async (i) => { const out = await build(i); if (i.run.id === 2) writeFileSync(path.join(i.dir, "src/prices.json"), "[1, 2]\n"); return out; };
+    const engine = new Engine({ dir, home, agents, secrets: () => TOKEN, deployPollMs: 100 });
+    const a = await toG3(engine);
+    await engine.decideG3(a.id, RINA, "release", "Go");
+    expect(await orders(production, "one")).toBe("one;");
+    const live = readSlot(home, "production")!.dir!;
+    writeFileSync(path.join(live, "src/prices.json"), "[1, 9]\n");
+
+    const b = await toG3(engine);
+    expect(await orders(staging)).toBe("");
+    const released = await engine.decideG3(b.id, RINA, "release", "Go");
+    expect(released.stage).toBe("live");
+    expect(await orders(production, "two")).toBe("one;two;");
+    expect(readFileSync(path.join(live, "src/prices.json"), "utf8").trim()).toBe("[1, 2]");
+    const aside = readdirSync(path.join(home, "deploy", "kept"));
+    expect(aside).toHaveLength(1);
+    const said = events(home, b.id).find((x) => x.title === "Live app's own changes set aside")!.text;
+    expect(readText(said)).toEqual([{ key: "changesAside", vars: { files: "src/prices.json", folder: `kept/${aside[0]}` } }]);
+    expect(readFileSync(path.join(home, "deploy", "kept", aside[0]!, "src/prices.json"), "utf8")).toBe("[1, 9]\n");
+
+    const back = await engine.decideRollback(b.id, RINA, "Wrong prices");
+    expect(back.stage).toBe("rolledBack");
+    expect((await answer(production))?.text).toBe(readSlot(home, "production")!.sha);
+    expect(readSlot(home, "production")).toMatchObject({ run: a.id, dir: live });
+    expect(await orders(production)).toBe("one;two;");
+    expect(readFileSync(path.join(live, "src/prices.json"), "utf8").trim()).toBe("[1]");
   });
 
   test("two releases: the second rolls back to the first's commit; the first can no longer roll back", async () => {

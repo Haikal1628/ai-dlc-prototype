@@ -266,6 +266,8 @@ export const EVENT_TEXTS = {
   backUnhealthy: "Production is not healthy after the release; the previous version is put back next.",
   backUnfinished: "The release did not finish; the previous version is put back next.",
   backAsked: "The previous version is put back next.",
+  changesAside: "This version changes these files too, so its own are used: {files}. The live app's copies are kept in the project's deploy folder, in {folder}.",
+  folderAside: "Git could not bring it to this version, so the app starts in a new folder. The old one, with what the app wrote there, is kept in the project's deploy folder, in {folder}.",
   backTo: "Rolled back to {sha}.",
   backPrevious: "Rolled back to the previous version.",
   backNone: "Rolled back: there was no version before this one, so production is stopped.",
