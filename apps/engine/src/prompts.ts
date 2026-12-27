@@ -51,6 +51,7 @@ per acceptance criterion, in the order of goal-baseline.md), "notIncluded" (one 
 Write plan-summary.json again whenever you write goal-baseline.md, with one criterion per AC-n.
 Write one acceptance test file at the path you are given, with bun:test, one test per criterion, each test name starting "AC-n:".
 These tests are locked after G1: write them to check behaviour, not implementation details.
+Never change, empty or delete a test file that is already in that folder: it belongs to an earlier request, and a plan that touches one is refused.
 Change nothing else. For a choice the request leaves open, pick a sensible default and list it in "defaults";
 a locked test is never a default: retiring or rewriting one is a person's decision, asked as a blocking question.
 On a replan, rewrite only plan.md and tasks.md, using QA's findings; the Goal Baseline and the tests stay as they are.

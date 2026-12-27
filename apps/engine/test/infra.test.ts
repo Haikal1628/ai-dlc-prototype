@@ -180,6 +180,24 @@ describe("deterministic gate", () => {
     write(dir, ".aidlc/runs/2/plan.md", "other run");
     expect((await gate(dir, { role: "planner", runId: 1, cfg, base: base2, killFile: noKill })).ok).toBe(false);
   });
+  test("the System Analyst adds this request's locked tests; one that is there already only a person changes (PRD 7.3)", async () => {
+    const { dir, cfg, base } = await setup("gate-planner-old");
+    const old = "test/acceptance/greet.accept.test.ts", was = readFileSync(path.join(dir, old), "utf8");
+    const planner = (at: string) => gate(dir, { role: "planner", runId: 1, cfg, base: at, from: base, killFile: noKill });
+    for (const change of ["", `${was}// weakened\n`, null]) {
+      if (change === null) rmSync(path.join(dir, old));
+      else write(dir, old, change);
+      expect(await planner(base)).toEqual({ ok: false, reason: `The System Analyst changed a locked acceptance test: ${old}.` });
+      expect(readFileSync(path.join(dir, old), "utf8")).toBe(was);
+    }
+    // Its own it writes again while the plan is being agreed.
+    write(dir, "test/acceptance/run-1.accept.test.ts", "// first");
+    expect((await planner(base)).ok).toBe(true);
+    await apply(dir, "plan");
+    write(dir, "test/acceptance/run-1.accept.test.ts", "// second");
+    expect((await planner(await head(dir))).ok).toBe(true);
+  });
+
   test("CI runs the project's code without the person's home folder (no sign-in files to read)", async () => {
     const { dir, cfg } = await setup("ci-home");
     const probe = { ...cfg, ci: [["bun", "-e", "console.log(JSON.stringify([process.env.HOME ?? '', process.env.USERPROFILE ?? '']))"]] };

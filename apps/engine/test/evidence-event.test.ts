@@ -1,10 +1,11 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { g2Checks } from "@starterkit/shared/aidlc/evidence";
 import { ARTIFACTS, parseEvent, runDir } from "@starterkit/shared/aidlc/events";
 import type { Viewer } from "@starterkit/shared/aidlc/run";
 import { Engine } from "../src/engine";
+import { git, ORCHESTRATOR } from "../src/git";
 import { stubAgents } from "../src/stub";
 import { freshProject } from "./helpers";
 
@@ -39,6 +40,32 @@ describe("engine: the G2 evidence on the Verified PR event", () => {
     expect(lines.find((x) => x?.title === "QA verdict: PASS")?.notChecked).toEqual(["Stub: no browser was opened."]);
     expect(lines.find((x) => x?.title === "QA verdict: PASS")?.whatToTry).toBe("Stub: open the page and read the farewell line.");
     expect(JSON.stringify(e)).not.toContain("whatToTry");
+  });
+
+  test("a locked test of an earlier request that the branch changed is said at G2, also when it changed before this run's own tests were locked", async () => {
+    const dir = await freshProject("evidence-old-test");
+    const engine = new Engine({ dir, home: `${dir}-home`, agents: stubAgents() });
+    const plan = await engine.advance((await engine.submit(RINA, "Export monthly report to CSV", "Admins download the monthly report as CSV.")).id);
+    expect(plan.stage).toBe("g1");
+    // What a run planned before the gate refused it may still carry on its branch.
+    writeFileSync(path.join(dir, "test/acceptance/greet.accept.test.ts"), "");
+    await git(dir, "add", "-A");
+    await git(dir, ...ORCHESTRATOR, "commit", "-q", "-m", "Emptied");
+    await engine.decideG1(plan.id, RINA, "approve", "");
+    const r = await engine.advance(plan.id);
+    expect(r.stage).toBe("verified");
+    expect(r.log.find((x) => x.title === "Verified PR: waiting for G2")?.evidence).toMatchObject({ lockedUnchanged: false, configUnchanged: true });
+  });
+
+  test("a project that locks no test folder has no locked test changed", async () => {
+    const dir = await freshProject("evidence-no-locked");
+    const file = path.join(dir, ".aidlc/project.json");
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), lockedPaths: [] }));
+    await git(dir, ...ORCHESTRATOR, "commit", "-q", "-am", "No locked tests");
+    const engine = new Engine({ dir, home: `${dir}-home`, agents: stubAgents() });
+    const r = await engine.advance((await engine.submit(RINA, "Fix typo in the greeting label", "The greeting label has a typo.")).id);
+    expect(r.stage).toBe("verified");
+    expect(r.log.find((x) => x.title === "Verified PR: waiting for G2")?.evidence?.lockedUnchanged).toBe(true);
   });
 
   test("a hidden HTML comment in the request is in no file of the run folder (SEC-08); the run itself keeps the request as sent", async () => {

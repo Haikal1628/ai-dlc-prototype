@@ -13,11 +13,15 @@ import { deployOnlyChange, PROJECT_FILE, type ProjectConfig } from "./project";
  */
 /**
  * `architect`, `designer`: their own file in the run folder only. `qa` stands for every read-only role (QA, Security).
- * Locked tests come from the System Analyst alone, before G1 (PRD 1.06: no second set written after it).
+ * Locked tests come from the System Analyst alone, before G1 (PRD 1.06: no second set written after it), and only this
+ * run's own: one that main already holds is changed by a person alone (PRD 7.3).
  */
 export type GateRole = "planner" | "replanner" | "builder" | "qa" | "architect" | "designer";
-/** `area`: the run's own area as it was resolved at run start (contract 0.79 section 3.3); absent: the whole app. */
-export interface GateInput { role: GateRole; runId: number; cfg: ProjectConfig; base: string; killFile: string; area?: Area }
+/**
+ * `area`: the run's own area as it was resolved at run start (contract 0.79 section 3.3); absent: the whole app.
+ * `from`: the commit of main the run is measured against, whose locked tests are not this run's; absent: `base`.
+ */
+export interface GateInput { role: GateRole; runId: number; cfg: ProjectConfig; base: string; killFile: string; area?: Area; from?: string }
 /** The UI/UX Designer also writes its rough sketch (pesanan C4 a). */
 const OWN_FILE: Partial<Record<GateRole, readonly string[]>> = { architect: ["architecture-review.md"], designer: ["design.md", "sketch.svg"] };
 const RESERVED = ["change.diff", "requirements.md", "architecture-review.md", "design.md", "sketch.svg", "security-review.md", "qa-verdict.json", "evidence.md", "events.jsonl", "request.md"];
@@ -89,7 +93,9 @@ export async function gate(dir: string, i: GateInput): Promise<GateResult> {
       const [add, del, file] = row.split("\t") as [string, string, string];
       files.push(file);
       lines += (Number(add) || 0) + (Number(del) || 0);
-      if (i.role !== "planner" && under(file, i.cfg.lockedPaths)) return await refuse(`The ${ROLE[i.role]} changed a locked acceptance test: ${file}.`);
+      if (under(file, i.cfg.lockedPaths) && (i.role !== "planner" || (await sh(["git", "cat-file", "-e", `${i.from ?? i.base}:${file}`], dir)).exit === 0)) {
+        return await refuse(`The ${ROLE[i.role]} changed a locked acceptance test: ${file}.`);
+      }
       if (i.role === "builder" && file === `.aidlc/runs/${i.runId}/tasks.md`) {
         // A tasks.md the Planner never committed is not the Builder's to create (git show fails: refused).
         const was = await sh(["git", "show", `${i.base}:${file}`], dir);

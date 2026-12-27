@@ -526,7 +526,7 @@ export class Engine {
       return;
     }
     placePhotos(wd, photos); // again: what is committed is the attachment itself, whatever the agent wrote there
-    let g = await gate(this.wd(s.run.id), { role, runId: r.id, cfg, base, killFile: this.killFile, ...(r.area ? { area: writable(r.area, r.alsoAreas) } : {}) });
+    let g = await gate(this.wd(s.run.id), { role, runId: r.id, cfg, base, from: s.base, killFile: this.killFile, ...(r.area ? { area: writable(r.area, r.alsoAreas) } : {}) });
     // A plan whose photos cannot be put in the project is refused before a person reads it (B8), never found out after.
     if (g.ok && actor === "Planner" && !r.replanning) {
       const no = await this.photosRefused(r.id, cfg);
@@ -838,7 +838,9 @@ export class Engine {
       goalBaseline: existsSync(gb) ? readFileSync(gb, "utf8") : null,
       ci: s.lastCi,
       acceptanceTests: acceptance,
-      lockedUnchanged: (await names(`${s.lockedAt}..HEAD`, "--", ...cfg.lockedPaths)).length === 0,
+      // None since they were locked, and none that main already held (this run's own are new files).
+      lockedUnchanged: !cfg.lockedPaths.length || ((await names(`${s.lockedAt}..HEAD`, "--", ...cfg.lockedPaths)).length === 0
+        && (await names("--no-renames", "--diff-filter=a", `${s.base}..HEAD`, "--", ...cfg.lockedPaths)).length === 0),
       changedFiles: changed,
       testsChanged: changed.filter((f) => /(^|\/)test\/|\.test\.ts$/.test(f)),
       builderTests: changed.filter((f) => /(^|\/)test\/|\.test\.ts$/.test(f) && !cfg.lockedPaths.some((l) => f.startsWith(l))),
@@ -911,7 +913,8 @@ export class Engine {
       if (old && (await git(this.wd(s.run.id), "merge-base", MAIN, old)).out.trim() !== main) {
         const cfg = await readProject(this.wd(s.run.id));
         const from = (await git(this.wd(s.run.id), "merge-base", MAIN, old)).out.trim();
-        const own = (await git(this.wd(s.run.id), "diff", "--name-only", "--diff-filter=AM", from, old, "--", runDir(id), ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter(Boolean);
+        const files = async (filter: string, ...paths: string[]) => (await git(this.wd(s.run.id), "diff", "--name-only", "--no-renames", `--diff-filter=${filter}`, from, old, "--", ...paths)).out.trim().split(/\r?\n/).filter(Boolean);
+        const own = [...await files("AM", runDir(id)), ...(cfg.lockedPaths.length ? await files("A", ...cfg.lockedPaths) : [])];
         // Made beside the branch, which moves in one step once the files are in: cut off before that, it still has its plan.
         await git(this.wd(s.run.id), "checkout", "-q", "--detach", MAIN);
         if (own.length) {
