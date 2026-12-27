@@ -1276,23 +1276,25 @@ const said = (reason: string) => (why(reason) ? ` Reason: "${why(reason)}".` : "
  * - `requirements` (Business Analyst): a move to the full path;
  * - `plan` (System Analyst): a G1 change request, a move to the full path, a manual replan, a G2 rework request;
  * - `review` (Solution Architect): a G1 change request, a move to the full path, a manual replan;
- * - `build` (Software Engineer): a G2 rework request.
+ * - `build` (Software Engineer): a G2 rework request;
+ * - all but the first: why a person sent a stopped run on, when they said so (it may be the answer the work stopped for).
  * A later decision never hides an earlier one (a rework request, then a replan: the System Analyst gets both). Whatever came
  * before the last G1 approval is left out: the plan the person approved there already answers it.
  */
 export type DirectionKind = "requirements" | "plan" | "review" | "build";
 const DIRECTS: Record<DirectionKind, RegExp> = {
   requirements: /^Moved to the full path$/,
-  plan: /^(G1: changes requested|Moved to the full path|Manual replan|G2: rework requested.*)$/,
-  review: /^(G1: changes requested|Moved to the full path|Manual replan)$/,
-  build: /^G2: rework requested/,
+  plan: /^(G1: changes requested|Moved to the full path|Manual replan|Run resumed|G2: rework requested.*)$/,
+  review: /^(G1: changes requested|Moved to the full path|Manual replan|Run resumed)$/,
+  build: /^(Run resumed$|G2: rework requested)/,
 };
 export function directions(r: RunState, kind: DirectionKind): { title: string; reason: string }[] {
   const approved = r.log.findLastIndex((e) => e.person && e.title === "G1 approved");
   return r.log
     .filter((e, n) => n > approved && e.person && DIRECTS[kind].test(e.title))
     // Greedy: a reason may hold `".` itself; what follows the reason (the escalation note) never does.
-    .map((e) => ({ title: e.title, reason: /Reason: "([\s\S]*)"\./.exec(e.text)?.[1] ?? "" }));
+    .map((e) => ({ title: e.title, reason: /Reason: "([\s\S]*)"\./.exec(e.text)?.[1] ?? "" }))
+    .filter((d) => d.reason || d.title !== "Run resumed");
 }
 const human = (v: Viewer, title: string, text: string, at: number): LogEv => ({ actor: v.role, person: v.person, title, text, at });
 /** An Admin deciding an escalated gate: the log says so and names the pool that should have decided (design ruling, E5.1). */

@@ -91,8 +91,8 @@ ${COMMON}
 Role: QA. Judge the change against each acceptance criterion (or, without a Goal Baseline, against the request) and change no file.
 Read security-review.md in the run folder when the Security Engineer wrote one: its Low findings are notes, not failures.
 The change is given to you as a diff: judge that change, and read other files only to understand it.
-When a person saw the result and asked for a change ("What people decided on this run"), what they asked for is part of the
-request: give one more finding for each thing they asked, in their words, and never call it outside the plan.
+When a person saw the result and asked for a rework at G2 ("What people decided on this run"), what they asked for is part of
+the request: give one more finding for each thing they asked, in their words, and never call it outside the plan.
 Give one finding per criterion with concrete evidence (file and line, or the CI output).
 When you are given screenshots of the page, look at them: a criterion about what people see is met only when a screenshot
 shows it, and you name that screenshot as evidence. Anything on them a person would take for broken (stray text, cut-off or

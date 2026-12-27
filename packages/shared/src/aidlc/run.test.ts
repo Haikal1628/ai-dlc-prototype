@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   POLICY, askQuestion, lockedTestsNamed, runCost, blockReason, buildReady, ciResult, gateFailed, kill, limits, decideG1, decideG2, decideParked, effectRefused, gateTimeout, intakeDone, newRun, planReady, qaResult, triaged,
-  answerQuestion, stepCostStopped, waitingOn, type RunState, type Viewer,
+  answerQuestion, stepCostStopped, waitingOn, type RunState, type Viewer, upgradeToFull
 } from "./run";
 import { answerOf } from "./admin-decisions";
 
@@ -166,6 +166,8 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
     const rework = decideG2(v2, OWNER, "rework", long, T)!;
     expect(rework.notes?.[0]).toMatchObject({ gate: "g2", text: long });
     expect(rework.log.at(-1)!.text).not.toContain("END-OF-NOTE");
+    const light = triaged(intakeDone(fresh("Fix typo in a label", "The label says Recieve."), T), T);
+    expect(upgradeToFull(light, OWNER, long, T)?.notes).toEqual([{ gate: "path", person: "Rina", at: T, text: long }]);
     // The last rework allowed was used: it parks, and the note is still there when a person goes on.
     const parked = decideG2({ ...v2, reworks: POLICY.rework }, OWNER, "rework", long, T)!;
     expect(parked).toMatchObject({ stage: "parked", notes: [{ gate: "g2", text: long }] });

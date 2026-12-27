@@ -142,6 +142,12 @@ describe("directions: what people decided, for the agent that acts on it", () =>
     expect(directions(r, "plan").map((d) => [d.title, d.reason])).toEqual([["G2: rework requested", "Use the brand colour."], ["Manual replan", "Split the page in two."]]);
     expect(reasons(r, "build")).toEqual(["Use the brand colour."]);
   });
+  it("a stopped run sent on with a reason: whoever works next hears it; sent on without a word, nothing is added", () => {
+    const parked = gateFailed(decideG1(planReady(start([]), 3, M), OWNER, "approve", "", 4)!, "Outside.", 5, M, "Builder");
+    const by = { person: "Eko", role: waitingOn(parked)! };
+    for (const k of ["plan", "review", "build"] as const) expect(directions(decideParked(parked, by, "resume", "The test key is back.", 6)!, k), k).toEqual([{ title: "Run resumed", reason: "The test key is back." }]);
+    expect(directions(decideParked(parked, by, "resume", "", 6)!, "build")).toEqual([]);
+  });
   it("a rework request on the light path, then a move to the full path: the Business Analyst, the System Analyst and the Solution Architect hear of it", () => {
     const light = atG2({ title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." });
     expect(light.triage?.path).toBe("light");

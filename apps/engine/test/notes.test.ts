@@ -1,5 +1,5 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
-import type { Viewer } from "@starterkit/shared/aidlc/run";
+import { newRun, type DecisionNote, type Viewer } from "@starterkit/shared/aidlc/run";
 import type { AgentInput } from "../src/agents";
 import { Engine } from "../src/engine";
 import { notesFor } from "../src/notes";
@@ -58,7 +58,22 @@ test("a note goes to the roles that act on it and to the one that checks it was 
   const n = [{ gate: "g2" as const, person: "Dimas", at: 0, text: "x" }];
   expect(notesFor("builder", n)).toEqual(n);
   expect(notesFor("qa", n)).toEqual(n);
-  expect(notesFor("planner", n)).toEqual([]);
+  expect(notesFor("security", n)).toEqual([]);
   const plan = [{ ...n[0]!, gate: "g1" as const }];
   expect([notesFor("planner", plan), notesFor("planCheck", plan), notesFor("qa", plan)]).toEqual([plan, plan, []]);
+});
+
+test("whoever hears of a decision cut short gets its whole note too", () => {
+  const base = newRun({ id: 7, title: "Add a farewell", text: "Say goodbye by name.", requester: "Rina", at: 0 });
+  const decided: [DecisionNote["gate"], string][] = [["path", "Moved to the full path"], ["g1", "G1: changes requested"], ["g2", "G2: rework requested (1/2)"], ["parked", "Manual replan"], ["parked", "Run resumed"]];
+  for (const [gate, title] of decided) {
+    const run = { ...base, log: [{ actor: "Owner" as const, person: "Rina", title, text: `Next step. Reason: "${LONG.slice(0, 160)}".`, at: 1 }], notes: [{ gate, person: "Rina", at: 1, text: LONG }] };
+    const told = (["planner", "planCheck", "architect", "designer", "builder", "security", "qa"] as const).filter((role) => {
+      const p = taskPrompt(role, { run, dir: ".", runDir: ".aidlc/runs/7/", attempt: 1, findings: [], ci: null }, PATHS);
+      if (!p.includes(`- ${title}. Reason: Fix four things.`)) return false;
+      expect(p, `${role}, ${title}`).toContain("END-OF-NOTE");
+      return true;
+    });
+    expect(told.length, title).toBeGreaterThan(1);
+  }
 });
