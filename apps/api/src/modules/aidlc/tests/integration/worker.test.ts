@@ -383,6 +383,22 @@ describe("aidlc.advance", () => {
       expect(await stepFailedSent(a)).toHaveLength(1);
       expect(await stuckSweep(db)).not.toContain(b);
     });
+    it("an approved merge that fails for good waits for the Admin: no job goes on with it by itself", async () => {
+      const a = await submit(1);
+      await drain(a);
+      const sha = ((await runRow(a)).record as { run: { reviewSha: string } }).run.reviewSha;
+      expect((await call("POST", `${f.base}/runs/${a}/decisions`, { token: f.token.owen, body: { gate: "g2", choice: "approve", reason: "", sha } })).status).toBe(200);
+      const q = await boss();
+      for (const j of await q.findJobs(QUEUES.aidlcAdvance, { key: a, queued: true })) await q.cancel(QUEUES.aidlcAdvance, j.id);
+      const before = (await git(repoDir, "rev-parse", "main")).out;
+      expect(await advanceRun(db, job(a), { agents: failing }, true).catch((e: Error) => e.message)).toMatch(/pathspec/);
+      expect(await runRow(a)).toMatchObject({ stage: "parked", record: { run: { parkCause: "stepFailed", applying: { kind: "merge" } } } });
+      expect(await queued(a)).toHaveLength(0);
+      // Nor does a job that comes by all the same (the sweep's, one left over).
+      expect(await advanceRun(db, job(a), { agents: () => stubAgents() })).toMatchObject({ stepped: false, more: false });
+      expect((await git(repoDir, "rev-parse", "main")).out).toBe(before);
+      expect((await runRow(a)).stage).toBe("parked");
+    });
     /** The run as it stands once a person released it: the release is the next step. */
     const toRelease = async (id: string) => {
       const row = await runRow(id), rec = row.record as { run: Record<string, unknown> };

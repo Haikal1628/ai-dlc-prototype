@@ -358,6 +358,8 @@ export class Engine {
     // run waits. An ended run still stops its test server, and a live run still rolls back.
     const underWay = isDeployEffect(r.applying) && !(r.applying.kind === "staging" && !r.applying.ready);
     if (isEnded(r) || (this.killed && !underWay)) return { run: r, more: false };
+    // Parked, a decision not applied yet waits as well: the person may close the run or ask for a new plan instead.
+    if (r.stage === "parked" && !isDeployEffect(r.applying)) return { run: r, more: false };
     if (r.applying) { const moved = await this.applyEffect(s); return { run: s.run, more: moved !== false }; }
     // Resumed at G2 (a G2 timeout parked it and stopped its test server): a new test server for the requester (section 5),
     // once: any outcome logs one of PREVIEW_TITLES. A project without one changes nothing and goes on to the gate's clock.

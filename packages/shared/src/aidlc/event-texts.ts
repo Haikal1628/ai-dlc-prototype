@@ -207,6 +207,7 @@ export const EVENT_TEXTS = {
   deployNextRun: "They apply from the next run, so this run ends at the merge.",
   stalePlan: "{person} approved G1; git no longer matches it.",
   staleWork: "{person} approved G2; git no longer matches it.",
+  replanBeforeMerge: "{person} approved G2; a new plan was asked for before the merge.",
   stalePlanBut: "{person} approved G1, but",
   mergeClashParked: "{person} approved G2, but the change clashes with another run already merged into main, in {files}.",
   staleWorkBut: "{person} approved G2, but",

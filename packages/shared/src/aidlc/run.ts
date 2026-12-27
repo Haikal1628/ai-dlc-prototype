@@ -635,7 +635,8 @@ function deployLabel(e: DeployEffect): string {
 }
 export function status(r: RunState): { kind: StatusKind; label: string } {
   if (isDeployEffect(r.applying)) return { kind: "working", label: deployLabel(r.applying) };
-  if (r.applying) return { kind: "working", label: `Applying the decision: ${APPLYING[r.applying.kind]}` };
+  // Parked before it was applied: it waits for a person like any other parked run.
+  if (r.applying && r.stage !== "parked") return { kind: "working", label: `Applying the decision: ${APPLYING[r.applying.kind]}` };
   const turn = r.turn && turnOf(r) === r.turn ? TURN_LABEL[r.turn] : undefined;
   if (turn) return { kind: "working", label: turn };
   switch (r.stage) {
@@ -1509,7 +1510,10 @@ export function decideParked<R extends RunState>(r: R, v: Viewer, d: ParkedWay, 
     // Only an approved plan is rewritten inside what was agreed and goes straight back to the code. One G1 never approved
     // (stopped while it was planned, G1 past its time, an approval git no longer matched) is written like the first: G1 is asked.
     const again: Partial<RunState> = planApproved(r) ? { replanning: true, replans: 1, totals: { ...r.totals, replans: r.totals.replans + 1 } } : { replanning: false };
-    return enter({ ...fresh, ...rebase, ...(r.turn ? { turn: null } : {}), ...again }, "planning", at,
+    // An approved merge that was not applied yet lapses: whoever asks for a new plan does not want this version in the app.
+    const lapsed = r.applying?.kind === "merge" ? r.applying : null;
+    const notMerged = lapsed ? [ev("Orchestrator", "G2 approval not applied", `${lapsed.by} approved G2; a new plan was asked for before the merge. Nothing was merged.`, at)] : [];
+    return enter({ ...fresh, ...rebase, ...(lapsed ? { applying: null } : {}), ...(r.turn ? { turn: null } : {}), ...again }, "planning", at, ...notMerged,
       human(v, "Manual replan", `Limits reset by a person. The System Analyst rewrites the plan.${said(reason)}`, at));
   }
   // A change after G2 goes through CI and QA again; a Goal Baseline changed after G1 is decided again at G1.

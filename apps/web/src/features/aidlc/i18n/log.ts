@@ -209,6 +209,7 @@ export const LOG_WORDS: Readonly<Record<EventTextKey, { en?: string; id: string 
   mergeClashParked: { en: "{person} gave the final approval, but the change clashes with another run that is already in the app, in {files}.", id: "{person} memberi persetujuan akhir, tetapi perubahannya bentrok dengan run lain yang sudah masuk ke aplikasi, di {files}." },
   staleWorkBut: { en: "{person} gave the final approval, but the code changed after that.", id: "{person} memberi persetujuan akhir, tetapi kodenya berubah setelah itu." },
   mergeClash: { en: "{person} gave the final approval, but the change clashes with the app's code in {files}.", id: "{person} memberi persetujuan akhir, tetapi perubahannya bentrok dengan kode aplikasi di {files}." },
+  replanBeforeMerge: { en: "{person} gave the final approval, but a new plan was asked for before the change was added to the app.", id: "{person} memberi persetujuan akhir, tetapi rencana baru diminta sebelum perubahannya masuk ke aplikasi." },
   nothingMerged: { en: "Nothing was added to the app.", id: "Tidak ada yang masuk ke aplikasi." },
   baselineMoved: { en: "The plan in the code is not the approved one (approved {was}, now {is}).", id: "Rencana di kode bukan yang disetujui (disetujui {was}, sekarang {is})." },
   commitsAfter: { en: "Later commits ({range}) changed {files}.", id: "Commit sesudahnya ({range}) mengubah {files}." },

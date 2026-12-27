@@ -114,6 +114,7 @@ export function eventFlows(): RunState[] {
   const recheck = (overlap: string[]) => withReviewSha(qaResult(ciResult(w(syncedWithMain(merging, "f".repeat(40), overlap, T)), true, T, 500), "PASS", T, M), "9".repeat(40));
   w(mergeAfterSync(recheck([]), T));
   w(mergeAfterSync(recheck(["src/report.ts"]), T));
+  w(decideParked(w(systemStop(merging, "stepFailed", "It was tried several times and failed each time. The details are in the server log.", T)), ADMIN, "replan", "Not this way.", T));
   w(clashWarning(atG1(), [{ run: 3, files: ["src/report.ts"] }], T));
   // the run's own test server at G2 (kontrak-agent-0.79 section 5): ready, not healthy, would not stop
   const up = previewChecked(verified(), "http://127.0.0.1:41234/health", true, null, T);

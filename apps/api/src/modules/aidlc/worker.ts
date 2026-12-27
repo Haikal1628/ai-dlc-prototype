@@ -177,7 +177,9 @@ async function letGo(on: typeof db, spaceId: string, runId: string, key: string,
 }
 
 const STEP_FAILED = "It was tried several times and failed each time. The details are in the server log.";
-/** True when the run has a next step of its own all the same: the version before to put back. */
+/** What a run stopped by the system still does by itself: put the version before back. A parked one waits for a person. */
+const goesOn = (r: RunState): boolean => isDeployEffect(r.applying);
+/** True when the run has a next step of its own all the same (`goesOn`). */
 async function parkFailed(on: typeof db, spaceId: string, runId: string): Promise<boolean> {
   const [run] = await withSpace({ spaceIds: [spaceId], userId: null }, (tx) => tx.select({ projectId: r.projectId, number: r.number }).from(r).where(eq(r.id, runId)), on);
   if (!run) return false;
@@ -187,7 +189,7 @@ async function parkFailed(on: typeof db, spaceId: string, runId: string): Promis
   if (!rec || parked === rec.run) return false;
   const out = recordWith(rec, parked!);
   await store.save(out.record, out.events, rec.seq);
-  return Boolean(parked!.applying);
+  return goesOn(parked!);
 }
 
 /**
@@ -344,6 +346,12 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     await endPreview(held);
     return skip("The run has ended.");
   }
+  // Parked, it waits for a person, and so does a decision not applied yet (an approved merge): no switch, source or git is
+  // touched for it, only its own test server is stopped.
+  if (run.stage === "parked" && !isDeployEffect(held.applying)) {
+    await endPreview(held);
+    return skip("The run is parked: a person decides what happens next.");
+  }
   // A run that could still move never sits silently (design ruling on WB 5, principle 11): it parks for the Product Owner and the Admin.
   const stop = async (cause: SystemStop, why: string, projectOnly = false): Promise<Advanced> => {
     const rec = await store.load(run.number);
@@ -354,7 +362,7 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     }
     if (parked) await endPreview(parked);
     // A release that could not run at all: the version before is put back next, a step of its own.
-    return { ...skip(why), more: Boolean(rec && parked && parked !== rec.run && parked.applying) };
+    return { ...skip(why), more: Boolean(rec && parked && parked !== rec.run && goesOn(parked)) };
   };
   const applying = held.applying;
   // A deploy step under way is finished whatever the kill switch says (kontrak G3 section 3): a release or a rollback cut

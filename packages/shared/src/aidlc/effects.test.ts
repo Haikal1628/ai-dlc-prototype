@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildReady, ciResult, decideG1, decideG2, decideParked, decisionProblem, effectApplied, effectRefused, intakeDone, mergeConflicted, newRun, planReady, qaResult, status,
-  triaged, withBaseline, withReviewSha, type RunState, type Viewer,
+  systemStop, triaged, withBaseline, withReviewSha, type RunState, type Viewer,
 } from "./run";
 
 /**
@@ -80,6 +80,32 @@ describe("G2: approved now, merged by the worker", () => {
     expect(r.log.at(-1)!.card!.next).toMatch(/^An Approver decides/);
     const back = decideParked(r, EKO, "resume", "Check it again.", T + 2)!;
     expect(back).toMatchObject({ stage: "ci", verdict: null });
+  });
+});
+
+describe("stopped before a decision was applied (a step that failed, the kill switch): a person decides, nothing goes on by itself", () => {
+  const SARI = v("Sari", "Admin");
+  const stopped = (r: RunState) => systemStop(r, "stepFailed", "It was tried several times and failed each time.", T + 1);
+  const merging = () => stopped(decideG2(verified(), DIMAS, "approve", "", T)!);
+  it("reads as parked, not as a merge under way", () => {
+    expect(merging()).toMatchObject({ stage: "parked", from: "verified", applying: { kind: "merge", sha: SHA } });
+    expect(status(merging())).toEqual({ kind: "parked", label: "Parked" });
+  });
+  it("a new plan drops the approved merge, and the log says that approval was not applied", () => {
+    const again = decideParked(merging(), SARI, "replan", "Not this way.", T + 2)!;
+    expect(again).toMatchObject({ stage: "planning", replanning: true, applying: null, verdict: null });
+    expect(again.log.slice(-2)).toEqual([
+      expect.objectContaining({ actor: "Orchestrator", title: "G2 approval not applied", text: "Dimas approved G2; a new plan was asked for before the merge. Nothing was merged." }),
+      expect.objectContaining({ person: "Sari", title: "Manual replan" }),
+    ]);
+  });
+  it("going on merges what was approved, with no second approval", () => {
+    expect(decideParked(merging(), SARI, "resume", "", T + 2)).toMatchObject({ stage: "verified", verdict: "PASS", applying: { kind: "merge", sha: SHA, by: "Dimas" } });
+  });
+  it("tests G1 agreed on but not locked yet are locked first, also with a new plan", () => {
+    const again = decideParked(stopped(decideG1(atG1(), ANA, "approve", "", T)!), SARI, "replan", "", T + 2)!;
+    expect(again).toMatchObject({ stage: "planning", replanning: true, applying: { kind: "lock" } });
+    expect(again.log.some((e) => e.title === "G2 approval not applied")).toBe(false);
   });
 });
 

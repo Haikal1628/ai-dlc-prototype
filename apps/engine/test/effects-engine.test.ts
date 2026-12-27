@@ -2,7 +2,7 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { ARTIFACTS, runDir } from "@starterkit/shared/aidlc/events";
-import { decideG1, decideG2, decideParked, gateTimeout, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
+import { decideG1, decideG2, decideParked, gateTimeout, systemStop, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { Engine } from "../src/engine";
 import { sh } from "../src/proc";
@@ -84,6 +84,18 @@ describe("Option A: the worker applies decisions made in the store", () => {
     expect((await engine.advance(1)).stage).toBe("merged");
     expect(await mergesOf(dir, 1)).toBe(1);
     expect((await titles(store, 1)).filter((t) => t === "Merged")).toHaveLength(1);
+  });
+
+  test("a run parked with its approved merge pending waits for a person: a step merges nothing", async () => {
+    const { dir, store, engine } = await setup("fx-parked");
+    await apiSubmit(store, 1);
+    await engine.advance(1);
+    await apiDecide(store, 1, (r) => decideG2(r, DIMAS, "approve", "Evidence read", Date.now()));
+    await apiDecide(store, 1, (r) => systemStop(r, "stepFailed", "It was tried several times and failed each time.", Date.now()));
+    expect(await engine.step(1)).toMatchObject({ more: false, run: { stage: "parked", applying: { kind: "merge" } } });
+    expect(await mergesOf(dir, 1)).toBe(0);
+    await apiDecide(store, 1, (r) => decideParked(r, { person: "Sari", role: "Admin" }, "resume", "", Date.now()));
+    expect((await engine.advance(1)).stage).toBe("merged");
   });
 
   test("code that moved after G2 is not merged: the run parks for an Approver, the decision marked not applied", async () => {
