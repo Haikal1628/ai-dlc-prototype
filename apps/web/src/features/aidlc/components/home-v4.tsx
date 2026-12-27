@@ -259,7 +259,9 @@ export function DecideCard({ h }: { h: Home }) {
   // The open card by its request and decision, not its place: the list is read again while someone is on it.
   const idOf = (c: Home["needsAction"]["items"][number]) => `${c.runId}-${c.gate}`;
   const [on, setOn] = useState<string>();
-  const at = Math.max(0, items.findIndex((c) => idOf(c) === on)), setAt = (k: number) => setOn(idOf(items[k]!));
+  const found = items.findIndex((c) => idOf(c) === on), at = Math.max(0, found), setAt = (k: number) => setOn(idOf(items[k]!));
+  // The first card is open until someone picks another, and stays open like a picked one: no card changes under a hand on its way.
+  if (items.length && found < 0) setOn(idOf(items[0]!));
   const list = useRef<HTMLOListElement>(null);
   const href = (k: number) => withFrom(items[k]!.gate === "answer" || items[k]!.gate === "parked" ? runHref(items[k]!.runId) : decisionHref(items[k]!.runId), "home");
   useEffect(() => {

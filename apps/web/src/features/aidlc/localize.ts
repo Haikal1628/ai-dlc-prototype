@@ -52,10 +52,14 @@ export function blockWords(t: T, b: BlockCode): Words {
   return withOriginal(t, text, blockText(b));
 }
 
-/** The L1 line without its time (StatusLine adds when the last event happened). */
-export function lineWords(t: T, r: RunState): Words {
-  const english = statusLine(r);
-  if (t.lang === "en") return { text: english };
+/**
+ * The L1 line without its time (StatusLine adds when the last event happened). `waiting`: who may decide now, by name, as the
+ * server has them; without it, by role, which is not true of every requester (Can approve own requests may be off).
+ */
+export function lineWords(t: T, r: RunState, waiting?: AidlcRunDetailDto["waitingFor"]): Words {
+  const english = statusLine(r), names = waiting ? [...(waiting.you ? [t("line.you")] : []), ...waiting.names] : [];
+  const people = names.length ? new Intl.ListFormat(t.lang, { type: "disjunction" }).format(names) : null;
+  if (t.lang === "en" && !people) return { text: english };
   const c = lineCode(r), a = t.actor;
   const text = ((): string => {
     switch (c.stage) {
@@ -63,12 +67,12 @@ export function lineWords(t: T, r: RunState): Words {
       case "merged": return c.push ? t(`push.${c.push.key}`, c.push.vars) : t("line.merged");
       case "intake": case "triage": case "ci": case "killed": return t(`line.${c.stage}`);
       case "planning": return t(c.replanning ? "line.replanning" : "line.planning", { actor: a("Planner") });
-      case "g1": case "needsInput": case "g3": return t(`line.${c.stage}`, { owner: a("Owner"), admin: a("Admin") });
+      case "g1": case "needsInput": case "g3": return t(`line.${c.stage}`, { who: people ?? t("line.deciders", { owner: a("Owner"), admin: a("Admin") }) });
       case "building": return c.reworks ? t("line.reworking", { actor: a("Builder"), n: c.reworks }) : t("line.building", { actor: a("Builder") });
       case "qa": return t("line.qa", { actor: a("QA") });
       case "verified": return t("line.verified"); // the sender, a Product Owner or an Admin: no one role to name
       case "parked": {
-        const who = t(c.by === "Admin" ? "line.waitThe" : "line.waitA", { actor: a(c.by) });
+        const who = people ?? t(c.by === "Admin" ? "line.waitThe" : "line.waitA", { actor: a(c.by) });
         return t("line.parked", { what: c.cause ? whatWords(t, c.cause) : t("line.parkedUnknown"), who });
       }
       case "rejected": return t(c.closed ? (c.afterRelease ? "line.closedAfterRelease" : c.afterMerge ? "line.closedAfterMerge" : "line.closed") : "line.rejected");
@@ -78,7 +82,7 @@ export function lineWords(t: T, r: RunState): Words {
       case "rolledBack": return t("line.rolledBack");
     }
   })();
-  return { text, original: english };
+  return t.lang === "en" ? { text } : { text, original: english };
 }
 
 function whatWords(t: T, cause: FailureCode["cause"]): string {
@@ -149,12 +153,12 @@ function outsidePart(r: RunState): string | null {
   const at = r.log.findLastIndex((e) => e.title === "Run parked");
   return at > 0 && r.log[at - 1]!.title === "Change outside the area" ? r.area?.name ?? null : null;
 }
-export function runWords(t: T, d: { run: AidlcRunDetailDto["run"]; rules: AidlcRunDetailDto["rules"]; viewer: AidlcRunViewerDto }): RunWords {
+export function runWords(t: T, d: { run: AidlcRunDetailDto["run"]; rules: AidlcRunDetailDto["rules"]; viewer: AidlcRunViewerDto; waitingFor?: AidlcRunDetailDto["waitingFor"] }): RunWords {
   const run = d.run as unknown as RunState;
   const recorded = [...run.log].reverse().find((e) => e.card)?.card;
   const code = run.stage === "parked" ? failureCode(run, ruledBy(d.rules)) : null;
   return {
-    line: lineWords(t, run),
+    line: lineWords(t, run, d.waitingFor),
     failure: recorded && code ? failureWords(t, code, recorded, outsidePart(run)) : recorded ? { card: recorded } : null,
     blocked: Object.fromEntries(ACTS.map((g) => [g, d.viewer.blocked[g] ? blockWords(t, d.viewer.blocked[g] as BlockCode) : null])) as Record<RunAct, Words | null>,
   };

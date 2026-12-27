@@ -34,6 +34,16 @@ describe("Home's decisions: the open card", () => {
     expect(open()).toEqual(["Request 9"]);
   });
 
+  it("stays the one that was simply on top when another comes in above it, before anyone touched the list", async () => {
+    await show();
+    await show(1, 2);
+    expect(open()).toEqual(["Request 1"]);
+    await show(9, 1, 2);
+    expect(open()).toEqual(["Request 1"]);
+    await press("k");
+    expect(open()).toEqual(["Request 9"]);
+  });
+
   it("J stops at the last card shown, never on one that is not on the page", async () => {
     await show(1, 2, 3, 4, 5, 6, 7, 8);
     for (let k = 0; k < 9; k++) await press("j");

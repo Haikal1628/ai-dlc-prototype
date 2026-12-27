@@ -57,6 +57,22 @@ describe("the L1 line", () => {
     expect(lineWords(id, r)).toEqual({ text: "Menunggu persetujuan akhir: apakah hasil kerjanya boleh masuk ke aplikasi.", original: statusLine(r) });
     expect(lineWords(en, r).text).toBe(statusLine(r));
   });
+  it("names the people who may decide when the server gave them: the requester is not always one of them", () => {
+    const at = Object.fromEntries(lineCases());
+    const mine = { you: true, names: ["Owen"] }, theirs = { you: false, names: ["Owen", "Ana", "Bayu"] };
+    expect([lineWords(en, at["g1"]!, mine).text, lineWords(en, at["g1"]!, theirs).text]).toEqual([
+      "Waiting on you or Owen to approve the plan.", "Waiting on Owen, Ana, or Bayu to approve the plan."]);
+    expect(lineWords(en, at["parked ciLimit one left"]!, mine).text).toBe("Parked: The project's tests kept failing in CI. Waiting on you or Owen.");
+    expect(lineWords(id, at["g1"]!, mine)).toEqual({ text: "Menunggu Anda atau Owen menyetujui rencana.", original: statusLine(at["g1"]!) });
+    expect(lineWords(id, at["needsInput"]!, theirs).text).toBe("Menunggu Owen, Ana, atau Bayu menjawab pertanyaan.");
+    // Without names (a log read elsewhere, an account that is gone): by role, as the log says it.
+    for (const none of [null, { you: false, names: [] }]) {
+      expect(lineWords(id, at["g1"]!, none).text).toBe("Menunggu pengirim request, Product Owner, atau Admin menyetujui rencana.");
+      expect(lineWords(en, at["g1"]!, none).text).toBe(statusLine(at["g1"]!));
+    }
+    expect(runWords(en, { run: at["g1"] as unknown as Record<string, unknown>, rules: { ci: 2, rework: 2, replan: 1 }, viewer: { roles: [], blocked: {} as never, moveFull: false }, waitingFor: mine }).line.text)
+      .toBe("Waiting on you or Owen to approve the plan.");
+  });
 });
 
 describe("the failure card", () => {
