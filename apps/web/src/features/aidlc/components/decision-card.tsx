@@ -13,7 +13,6 @@ import { Icon } from "@starterkit/ui/ui/icon";
 import { ArrowRightIcon, InsightIcon, NavHelpIcon } from "@starterkit/ui/ui/icons";
 import { useT } from "../i18n/lang";
 import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
-import { Row } from "./decision-row";
 import { LazyShape } from "./lazy-shape";
 import { StoredSentence } from "./stored-sentence";
 import dynamic from "next/dynamic";
@@ -54,6 +53,21 @@ const NEEDS_NOTE: readonly Choice[] = ["change", "rework", "reject", "cancel"];
 /** A choice that is sent only with its note (the contract refuses it without one). */
 const NOTE_REQUIRED: readonly Choice[] = ["reject", "cancel"];
 const GATES: readonly DecisionVariant[] = ["g1", "g2", "g3"];
+/** The request's words, cut at two lines with Show more when they run longer (Q48, mockup teks-ringkas.html). */
+function Clamped({ children }: { children: ReactNode }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(false);
+  return (
+    <div className="grid justify-items-start gap-0.5">
+      <p data-slot="decision-request" ref={(el) => { if (el && !open) setLong(el.scrollHeight > el.clientHeight + 1); }}
+        className={open ? "m-0 text-body-sm text-fg-3" : "m-0 line-clamp-2 text-body-sm text-fg-3"}>{children}</p>
+      {long && <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+        className="rounded-xs text-body-sm font-medium text-fg hover:underline focus-visible:outline-2 focus-visible:outline-solid">{t(open ? "ui.run.showLess" : "ui.run.showMore")}</button>}
+    </div>
+  );
+}
+
 /** The decisions named by a word from Help (Q25); every one but G3 also has a first-time tip (Q24). */
 const TERM: Partial<Record<DecisionVariant, "g1" | "g2" | "parked">> = { g1: "g1", g2: "g2", parked: "parked" };
 
@@ -226,7 +240,7 @@ export function DecisionCard(p: DecisionCardProps) {
           )}
         </div>
         <h3 id={`${id}-title`} className="text-title-sm text-fg">{variant === "question" ? summary : variant === "g3" ? (release ? t("decision.ask.g3", { title: release.title }) : t("decision.ask.g3Plain")) : t(variant === "g2" && preview?.healthy ? "decision.ask.g2Try" : `decision.ask.${variant}`)}</h3>
-        <p className="m-0 text-body-sm text-fg-3">{variant === "g3" ? t("g3.nothingYet") : request}</p>
+        {variant === "g3" ? <p className="m-0 text-body-sm text-fg-3">{t("g3.nothingYet")}</p> : <Clamped>{request}</Clamped>}
         {/* Q25: the decision's name from Help's words, dashed, its meaning a press away. */}
         {term && !readOnly && <ChunkBoundary><TermLine term={term} /></ChunkBoundary>}
       </header>
@@ -247,18 +261,19 @@ export function DecisionCard(p: DecisionCardProps) {
       {variant === "g3" && release && <ChunkBoundary><ReleaseFacts release={release} /></ChunkBoundary>}
 
       {variant === "parked" && (
-        <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
-          {(pendingMerge || happened) && <Row label={t("parked.happened")}>{pendingMerge ? t("parked.mergePending") : happened}</Row>}
-          {cause && !pendingMerge && <Row label={t("failure.cause")}><StoredSentence text={cause} /></Row>}
-          <Row label={t("parked.now")}>{t(`parked.now.${impact}`)}</Row>
-        </dl>
+        // Less text (Q48, mockup teks-ringkas.html): what happened, its cause and where things stand, in one paragraph.
+        <p data-slot="parked-facts" className="m-0 rounded-lg bg-tray p-4 text-body text-fg">
+          {pendingMerge ? `${t("parked.mergePending")} ` : happened && `${happened} `}
+          {cause && !pendingMerge && <><StoredSentence text={cause} />{" "}</>}
+          {t(`parked.now.${impact}`)}
+        </p>
       )}
 
       {recommendation && <ChunkBoundary><RecommendationBox rec={recommendation} choiceLabel={label(recommended)} reasons={reasons} still={still} /></ChunkBoundary>}
 
       {variant === "parked" && !stuck && (
         <ChunkBoundary><WayPicker name={`${id}-way`} legend={t("decision.ask.parked")} value={way} onChange={setWay}
-          options={choices.map(([c, l]) => ({ value: c, label: c === recommended ? `${t(l)} · ${t("rec.tag")}` : t(l), description: wayText(c) }))} /></ChunkBoundary>
+          options={choices.map(([c, l]) => ({ value: c, label: t(l), description: c === way ? wayText(c) : undefined }))} /></ChunkBoundary>
       )}
 
       {variant === "question" && suggested && options?.includes(suggested.option) && (
@@ -304,11 +319,11 @@ export function DecisionCard(p: DecisionCardProps) {
         ))}
       </div>
       {/* Q22 (PRD 12.4, mockup run-rapi): equal columns, each button with one line under it saying what it leads to. */}
-      {/* run-rapi: the card's foot, Room left on the left and the choices on the right, each 200 px. */}
+      {/* run-rapi: the card's foot, Room left on the left and the choices on the right, each 200 px, also when they do not fit beside it. */}
       {(variant === "g1" || variant === "g2") && !readOnly && (
         <div data-slot="decision-foot" className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">{room}</div>
-        <div className="flex gap-3">
+        <div className="ml-auto flex gap-3">
           {choices.map(([c, l]) => (
             <div key={c} className="grid w-50 content-start justify-items-stretch gap-1.5">
               <BlockedButton variant={c === "reject" ? "caution" : c === recommended ? "default" : "secondary"} aria-pressed={NEEDS_NOTE.includes(c) ? picked === c : undefined}
@@ -323,7 +338,6 @@ export function DecisionCard(p: DecisionCardProps) {
         </div>
       )}
 
-      {variant === "g2" && !readOnly && <p data-slot="g2-after" className="m-0 text-caption text-fg-3">{t("g2.after")}</p>}
       {variant === "g3" && !readOnly && <p className="m-0 text-caption text-fg-3">{t("g3.holdNote")}</p>}
 
       {picked && !readOnly && GATES.includes(variant) && (
@@ -347,7 +361,7 @@ export function DecisionCard(p: DecisionCardProps) {
       {/* Less text (PRD 0.57): how a decision is recorded is one press away; the parked card's line went (its choice
           shows as picked). */}
       {GATES.includes(variant) && (
-        <p className="m-0 flex items-center justify-end gap-1 border-t border-line pt-2 text-caption text-fg-3">{t("decision.recordedTitle")}<InfoTip label={t("decision.recordedTitle")}>{t("decision.footer")}</InfoTip></p>
+        <p className="m-0 flex items-center justify-end gap-1 border-t border-line pt-2 text-caption text-fg-3">{t("decision.recordedTitle")}<InfoTip label={t("decision.recordedTitle")}>{variant === "g2" && `${t("g2.after")} `}{t("decision.footer")}</InfoTip></p>
       )}
     </section>
   );

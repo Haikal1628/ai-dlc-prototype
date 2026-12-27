@@ -52,6 +52,7 @@ export const KIT_WORDS = {
   "kit.filtersLoading": "Loading filters…",
   "kit.filtersFailed": "Couldn't load filters. Try again.",
   "kit.retryFilters": "Retry filters",
+  "kit.about": "About {label}",
   "kit.views": "Views",
   "kit.viewsOpening": "Opening views",
   "kit.viewsOpeningNow": "Opening views…",

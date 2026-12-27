@@ -19,8 +19,8 @@ describe("Indonesian glossary", () => {
       Object.entries(id).filter(([, v]) => termPattern(a).test(v)).map(([k, v]) => `${k}: "${a}" in "${v}" (use "${g.id}")`)));
     expect(bad).toEqual([]);
   });
-  it("every term is used in both catalogs in its glossary form", () => {
-    for (const g of GLOSSARY) {
+  it("every term is used in both catalogs in its glossary form; G1 and G2 are said in plain words (U16, plain-gates.test.ts)", () => {
+    for (const g of GLOSSARY.filter((x) => !/^G[12]$/.test(x.en))) {
       expect(Object.values(en).some((v) => termPattern(g.en).test(v)), `en ${g.en}`).toBe(true);
       expect(Object.values(id).some((v) => termPattern(g.id).test(v)), `id ${g.id}`).toBe(true);
     }

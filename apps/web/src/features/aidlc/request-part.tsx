@@ -2,6 +2,7 @@
 
 import type { MatchPartDto } from "@starterkit/shared/contracts/aidlc";
 import { Button } from "@starterkit/ui/ui/button";
+import { InfoTip } from "@starterkit/ui/ds";
 import { useId, useState } from "react";
 import { useT } from "./i18n/lang";
 
@@ -17,7 +18,7 @@ export function whenOf(m: Pick<MatchPartDto, "id" | "ahead" | "aiStopped">): Whe
   return m.ahead.whole ? "behindWhole" : "part";
 }
 
-/** The check step's "Part of the app" value: the part, why, and "Change part" with the project's parts, one press each. */
+/** The check step's "Part of the app" value: the part, why behind an "i" (U16), and "Change part" with the project's parts, one press each. */
 export function RequestPart({ match, chosen, disabled, onChoose }: { match: MatchPartDto; chosen: boolean; disabled: boolean; onChoose: (part: string) => void }) {
   const t = useT();
   const id = useId();
@@ -25,10 +26,9 @@ export function RequestPart({ match, chosen, disabled, onChoose }: { match: Matc
   const why = chosen ? t("req.partChosen") : match.word ? t("req.partRead", { word: match.word }) : t("req.partWholeNote");
   return (
     <dd className="col-span-2 grid gap-1">
-      <span className="text-body-sm text-fg">{match.name ?? t("req.partWhole")}</span>
-      <span className="flex flex-wrap items-baseline gap-x-2 text-caption text-fg-3">
-        {why}
-        <Button type="button" variant="link" size="sm" className="h-auto px-0" disabled={disabled} aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>{t("req.partChange")}</Button>
+      <span className="flex flex-wrap items-center gap-x-1 text-body-sm text-fg">
+        {match.name ?? t("req.partWhole")}<InfoTip label={t("req.part")}>{why}</InfoTip>
+        <Button type="button" variant="link" size="sm" className="ml-auto h-auto px-0" disabled={disabled} aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>{t("req.partChange")}</Button>
       </span>
       {open && (
         <div id={id} role="group" aria-label={t("req.partChoose")} className="flex flex-wrap gap-2 pt-1">

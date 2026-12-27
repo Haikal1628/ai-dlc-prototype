@@ -78,9 +78,14 @@ export function G2Facts({ preview, whatToTry, change, checks, passed, said, deta
         <Row label={t("g2.checks")}>
           <span className="grid gap-2">
             {/* Less text (PRD 0.57): a check icon and "12/12" beside the bar; the sentence for screen readers. */}
-            <MetaItem icon={CheckIcon} label={t("g2.passed", { n: passed, total: checks.length })} className="font-medium text-fg" iconClassName={passed === checks.length ? "text-healthy-ink" : undefined}>{`${passed}/${checks.length}`}</MetaItem>
+            <MetaItem icon={CheckIcon} label={t("g2.passed", { n: passed, total: checks.length })} className="font-medium text-fg" iconClassName={passed === checks.length ? "text-healthy-ink" : undefined}>{passed === checks.length ? t("ui.run.allPassed", { n: passed }) : t("ui.run.somePassed", { n: passed, total: checks.length })}</MetaItem>
             <Progress label={t("g2.checks")} hideLabel value={passed} max={checks.length} valueText={t("g2.passed", { n: passed, total: checks.length })} failed={passed < checks.length} />
-            {said && said.length > 0 && <span data-slot="g2-said" className="text-body-sm text-fg-2">{said.map((s) => t(`g2.said.${s}`)).join(" · ")}</span>}
+            {/* Who said what, each with its own dot: no "·" chain (Q48). */}
+            {said && said.length > 0 && (
+              <span data-slot="g2-said" className="flex flex-wrap gap-x-4 gap-y-1 text-body-sm text-fg-2">
+                {said.map((s) => <span key={s} className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-fg-3" />{t(`g2.said.${s}`)}</span>)}
+              </span>
+            )}
             {details && <Disclosure summary={<span className="text-body-sm text-primary">{t("g2.details")}</span>}><div className="pt-2">{details}</div></Disclosure>}
           </span>
         </Row>

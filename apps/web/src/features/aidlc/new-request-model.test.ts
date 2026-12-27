@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { triage } from "@starterkit/shared/aidlc/run";
-import { defaultProject, whoDecides, readAs, steps, titleFrom } from "./new-request-model";
+import { defaultProject, whoDecides, titleFrom } from "./new-request-model";
 
 describe("New request (PRD 12.4, decision 0.25)", () => {
   it("title: the text's first sentence, without its full stop, at most 120 characters cut at a word (design ruling)", () => {
@@ -12,20 +11,6 @@ describe("New request (PRD 12.4, decision 0.25)", () => {
     expect(t.length).toBeLessThanOrEqual(120);
     expect(t.endsWith("word")).toBe(true);
     expect(titleFrom("   ")).toBe("");
-  });
-
-  it("read as: the kind in plain words from the rubric rule that decided the path, never asked", () => {
-    expect(readAs(triage("Fix text on the login page", "The button says Sigin."))).toBe("highRisk");
-    expect(readAs(triage("Add a CSV export", "Admins download the report as CSV."))).toBe("feature");
-    expect(readAs(triage("Typo in the greeting label", "It says Helo."))).toBe("small");
-    expect(readAs(triage("The list is broken", "When I open it, steps: 1. open the list"))).toBe("bug");
-    expect(readAs(triage("The list is broken", "It just is."))).toBe("bug");
-    expect(readAs(triage("Make it nicer", "Something about the page."))).toBe("unclear");
-  });
-
-  it("steps: the full path checks the plan first; the light path goes straight to building", () => {
-    expect(steps("full")).toEqual(["plan", "planCheck", "build", "checks", "finalCheck"]);
-    expect(steps("light")).toEqual(["build", "checks", "finalCheck"]);
   });
 
   it("who decides (PRD 1.09, 4.3): the requester, with the project's other Product Owners or an Admin as the backup", () => {

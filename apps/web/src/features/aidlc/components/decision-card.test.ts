@@ -35,6 +35,11 @@ const type = async (el: HTMLElement, text: string) => {
   });
 };
 const none = () => {};
+/** The text behind an "i" (U16): pressed open, as a person would. */
+async function behind(el: HTMLElement, label: string): Promise<string> {
+  await act(async () => (await part(el, `button[aria-label="About ${label}"]`) as HTMLButtonElement).click());
+  return (await part(document.body, "[role=dialog]")).textContent!;
+}
 const plan = { build: "An Export CSV button on the Reports page.", criteria: ["A CSV downloads with one row per task", "It has the due date and owner columns"], notIncluded: ["Export to Excel or PDF"] };
 const checks = [{ label: "Automatic tests", ok: true }, { label: "Request criteria", ok: true }, { label: "Safety", ok: true }];
 const g1 = (p: Partial<DecisionCardProps> = {}): DecisionCardProps => ({ variant: "g1", role: "Product Owner", request: "Your request: export the monthly report as CSV", plan, bound: "b".repeat(64), onDecide: none, ...p });
@@ -98,11 +103,12 @@ describe("the final approval card's Try it (kontrak-agent-0.79 section 5, pesana
     await act(async () => root?.unmount());
     expect((await mount(g2({ whatToTry: null }))).querySelector('[data-slot="g2-what-to-try"]')).toBeNull();
   });
-  it("the checks in one line of words, in Indonesian too", async () => {
+  it("the checks in one line of words, each with its own dot and never a \"·\" chain (U16), in Indonesian too", async () => {
     const said = ["ciPassed", "qaPassed", "securityNotCalled"] as const;
-    expect((await mount(g2({ said }))).querySelector('[data-slot="g2-said"]')!.textContent).toBe("Automatic tests passed · QA passed · Security not called");
+    const words = (el: HTMLElement) => [...el.querySelectorAll('[data-slot="g2-said"] > span')].map((x) => x.textContent);
+    expect(words(await mount(g2({ said })))).toEqual(["Automatic tests passed", "QA passed", "Security not called"]);
     await act(async () => root?.unmount());
-    expect((await mount(g2({ said }), "id")).querySelector('[data-slot="g2-said"]')!.textContent).toBe("Tes otomatis lolos · QA lolos · Keamanan tidak dipanggil");
+    expect(words(await mount(g2({ said }), "id"))).toEqual(["Tes otomatis lolos", "QA lolos", "Keamanan tidak dipanggil"]);
   });
   it("no test server: no Try it", async () => {
     expect((await mount(g2())).querySelector('[data-slot="g2-try"]')).toBeNull();
@@ -115,10 +121,13 @@ describe("the final approval card's Try it (kontrak-agent-0.79 section 5, pesana
     await act(async () => root?.unmount());
     expect(title(await mount(g2(), "id"))).toBe("Apakah hasil kerjanya boleh masuk ke aplikasi?");
   });
-  it("under the choices: approval adds it to the app's code, never that users have it; not on a read-only card", async () => {
-    expect((await mount(g2())).querySelector('[data-slot="g2-after"]')!.textContent).toBe("After approval it is added to the app's code, not yet released to its users.");
+  it("behind How this is recorded: approval adds it to the app's code, never that users have it; G1 has no such line (U16)", async () => {
+    const after = "After approval it is added to the app's code, not yet released to its users.";
+    const el = await mount(g2());
+    expect(el.textContent).not.toContain(after);
+    expect(await behind(el, "How this is recorded")).toContain(after);
     await act(async () => root?.unmount());
-    expect((await mount(g2({ readOnly: true }))).querySelector('[data-slot="g2-after"]')).toBeNull();
+    expect(await behind(await mount(g1()), "How this is recorded")).not.toContain(after);
   });
 });
 
@@ -236,8 +245,8 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(a.id).toContain("Keputusan Anda sebagai Product Owner");
     expect(both(card(g2())).en).toContain(">Can this work go into the app?<");
     expect(both(card(g2())).id).toContain(">Apakah hasil kerjanya boleh masuk ke aplikasi?<");
-    expect(both(card(parked())).en).toContain(">The work stopped. How should it go on?<");
-    expect(both(card(parked())).id).toContain(">Pekerjaan berhenti. Mau dilanjutkan bagaimana?<");
+    expect(both(card(parked())).en).toContain(">How should it go on?<");
+    expect(both(card(parked())).id).toContain(">Mau dilanjutkan bagaimana?<");
   });
 
   it("G1 shows the plan itself: what will be built, done when (numbered), not included", () => {
@@ -252,8 +261,10 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(en).toContain("What changed");
     expect(en).toMatch(/2026-12-17.*17\/12\/2026/s);
     expect(en).toContain("3 of 3 checks passed");
-    // Less text (PRD 0.57): a check icon and "3/3" beside the bar; the words stay for screen readers.
-    expect(en).toMatch(/<span aria-hidden="true"[^>]*>3\/3<\/span>/);
+    // Less text (U16): the count in one line of words beside its icon; the full sentence stays for screen readers.
+    expect(en).toMatch(/<span aria-hidden="true"[^>]*>All 3 passed<\/span>/);
+    expect(id).toMatch(/<span aria-hidden="true"[^>]*>Semua 3 lolos<\/span>/);
+    expect(both(card(g2({ checks: [...checks, { label: "Cost", ok: false }] }))).en).toMatch(/<span aria-hidden="true"[^>]*>3 of 4 passed<\/span>/);
     expect(en).toContain('role="progressbar"');
     expect(en).toMatch(/<summary[^>]*>.*See the evidence/s);
     expect(en).toContain("evidence list");
@@ -274,28 +285,43 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(both(card(g2())).en).not.toContain("Security notes");
     expect(both(card(g2({ notes: [] }))).en).not.toContain("Security notes");
   });
-  it("the plan check on the plan approval (PRD 12.13 item 4): its choice, its reasons, what to check, and who it comes from", () => {
-    const { en, id } = both(card({ ...g2({}), variant: "g1", recommendation: { choice: "change", because: "planChecked" }, planCheck: { reasons: ["No criterion names the totals.", "The request asks for them."], check: ["Which month comes first?"] } }));
-    expect(en).toMatch(/data-choice="change"/);
-    for (const s of ["No criterion names the totals.", "The request asks for them.", "Which month comes first?", "Still read the plan yourself"]) expect(en).toContain(s);
-    expect(id).toContain("Tetap baca rencananya");
+  it("the plan check on the plan approval (PRD 12.13 item 4): its choice, its reasons, what to check, and who it comes from, behind the box's i (U16)", async () => {
+    const p: DecisionCardProps = { ...g2({}), variant: "g1", recommendation: { choice: "change", because: "planChecked" }, planCheck: { reasons: ["No criterion names the totals.", "The request asks for them."], check: ["Which month comes first?"] } };
+    const el = await mount(p);
+    expect((await part(el, '[data-slot="recommendation"]')).getAttribute("data-choice")).toBe("change");
+    const why = await behind(el, "Why this suggestion");
+    for (const s of ["No criterion names the totals.", "The request asks for them.", "Which month comes first?", "Still read the plan yourself", "From an AI that did not write the plan"]) { expect(why).toContain(s); expect(el.textContent).not.toContain(s); }
   });
-  it("a parked card says the cause under What happened (Alvien, 23 Dec 2026)", () => {
-    const { en, id } = both(card(parked({ cause: "The automatic check refused the change each time." })));
-    expect(en).toMatch(/What happened[\s\S]*?CSV column order[\s\S]*?Cause[\s\S]*?refused the change each time/);
-    expect(id).toMatch(/Penyebab|Cause/);
+  it("a parked card says what happened, its cause and where things stand in one paragraph (Alvien, 23 Dec 2026; U16)", async () => {
+    const facts = (await mount(parked({ cause: "The automatic check refused the change each time." }))).querySelector('[data-slot="parked-facts"]')!;
+    for (let i = 0; i < 100 && facts.querySelector(".invisible"); i++) await act(async () => { await new Promise((r) => setTimeout(r, 10)); }); // the cause's words load on demand
+    expect(facts.tagName).toBe("P");
+    expect(facts.textContent).toBe("The agent tried 3 times, but the CSV column order is still wrong. The automatic check refused the change each time. Nothing went into the app; the work is kept.");
+  });
+  it("a long request is cut at two lines with Show more; a short one has no such button (U16)", async () => {
+    const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(80), seen = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(40);
+    const el = await mount(g1());
+    const words = el.querySelector('[data-slot="decision-request"]')!;
+    expect(words.className).toContain("line-clamp-2");
+    await act(async () => button(el, "Show more").click());
+    expect(words.className).not.toContain("line-clamp-2");
+    expect(button(el, "Show less").getAttribute("aria-expanded")).toBe("true");
+    await act(async () => root?.unmount());
+    tall.mockReturnValue(40);
+    expect(button(await mount(g1()), "Show more")).toBeUndefined();
+    tall.mockRestore(); seen.mockRestore();
   });
   it("a parked run this viewer may not decide: who decides on top, and no way to pick or button to press", () => {
     const { en } = both(card(parked({ blocked: "This needs an Admin." })));
     expect(en).not.toContain('type="radio"');
     expect(en).not.toContain("Go on with this choice");
-    expect(en.indexOf("This needs an Admin.")).toBeLessThan(en.indexOf("What happened"));
+    expect(en.indexOf("This needs an Admin.")).toBeLessThan(en.indexOf("The agent tried 3 times"));
     expect(en.match(/This needs an Admin\./g)).toHaveLength(1);
     expect(both(card(parked())).en).toContain("Go on with this choice");
   });
   it("run-rapi: G1 and G2 end in one foot, Room left on the left and the choices on the right, 200 px each", () => {
     const en = both(card(g2({ room: h("span", { "data-slot": "room-test" }, "Room left") }))).en;
-    expect(en).toMatch(/data-slot="decision-foot"[^>]*justify-between[^>]*><div class="min-w-0"><span data-slot="room-test">Room left<\/span><\/div><div class="flex gap-3"><div class="grid w-50/);
+    expect(en).toMatch(/data-slot="decision-foot"[^>]*justify-between[^>]*><div class="min-w-0"><span data-slot="room-test">Room left<\/span><\/div><div class="ml-auto flex gap-3"><div class="grid w-50/);
     expect(en.match(/data-slot="room-test"/g)).toHaveLength(1);
     expect(both(card(parked({ room: h("span", { "data-slot": "room-test" }, "Room left") }))).en).not.toContain("decision-foot");
   });
@@ -372,13 +398,16 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
       .toMatch(/<span aria-hidden="true" class="grid size-9 shrink-0 place-items-center rounded-md bg-tray text-fg-2"><svg/);
     expect(both(card(g2())).en).not.toContain("size-9 shrink-0 place-items-center rounded-md bg-tray");
   });
-  it("a stop after the merge never says that nothing went into the app", () => {
+  it("a stop after the merge never says that nothing went into the app", async () => {
     for (const [impact, now, close] of [["notReleased", "The change is in the code, but it is not released.", "The change stays in the code"], ["rollbackUnfinished", "Production may still run the new version.", "Production stays as it is now."]] as const) {
-      const { en } = both(card({ ...g2({}), variant: "parked", recommendation: null, impact, ways: ["resume", "close"], happened: "The rollback did not finish." }));
-      expect(en).toContain(now);
-      expect(en).toContain(close);
-      expect(en).toContain("The release step runs again.");
-      expect(en).not.toContain("Nothing went into the app");
+      const el = await mount({ ...g2({}), variant: "parked", recommendation: null, impact, ways: ["resume", "close"], happened: "The rollback did not finish." });
+      expect(el.textContent).toContain(now);
+      for (const [way, effect] of [["resume", "The release step runs again."], ["close", close]] as const) {
+        await act(async () => el.querySelector<HTMLInputElement>(`input[value="${way}"]`)!.click());
+        expect(el.textContent).toContain(effect);
+        expect(el.textContent).not.toContain("Nothing went into the app");
+      }
+      await act(async () => root?.unmount());
     }
     expect(both(card({ ...g2({}), variant: "parked", recommendation: null, ways: ["resume", "close"] })).en).toContain("Nothing went into the app");
   });
@@ -397,15 +426,17 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(id).not.toMatch(/\bbatas\b/i);
   });
 
-  it("parked shows what happened, that nothing went in, and the ways on as options with their effect", () => {
+  it("parked shows what happened, that nothing went in, and the ways on as options, only the picked one with its effect (U16)", () => {
     const { en, id } = both(card(parked()));
     expect(en).toContain("The agent tried 3 times, but the CSV column order is still wrong.");
-    expect(en).toContain("Nothing went into the app. The work so far is kept.");
-    expect(en).toMatch(/<fieldset[^>]*>.*<legend[^>]*>The work stopped. How should it go on\?<\/legend>.*type="radio"/s);
+    expect(en).toContain("Nothing went into the app; the work is kept.");
+    expect(en).toMatch(/<fieldset[^>]*>.*<legend[^>]*>How should it go on\?<\/legend>.*type="radio"/s);
     // The title already asks it: the group's legend stays for screen readers only, not shown twice.
     expect(en).toMatch(/<fieldset[^>]*class="[^"]*\[&amp;&gt;legend\]:sr-only/);
     for (const s of ["Make a new plan", "Try again", "Close the run"]) expect(en).toContain(s);
-    expect(id).toContain("Tidak ada yang masuk ke aplikasi. Pekerjaan sejauh ini disimpan.");
+    expect(id).toContain("Tidak ada yang masuk ke aplikasi; pekerjaannya disimpan.");
+    expect(en).toContain("Plan first, then build.");
+    for (const s of ["Same plan, tries reset.", "The work ends here."]) expect(en).not.toContain(s);
     expect(both(card(parked({ ways: ["resume", "close"], recommendation: { choice: "resume", because: "resumeRetry" } }))).en).not.toContain("Make a new plan");
     // A project that is not live only closes (parkedWays): the card offers no way the server would refuse.
     const closeOnly = both(card(parked({ ways: ["close"], recommendation: { choice: null, because: "personCall" } }))).en;
@@ -422,14 +453,12 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(p).not.toContain("How this is recorded");
   });
 
-  it("the recommendation box: the choice, why, what to still check, and its source; never on G1 or a question", () => {
+  it("the recommendation box: one line with the choice; why, what to still check and its source behind its i (U16); never on G1 or a question", async () => {
     const { en, id } = both(card(g2()));
-    expect(en).toContain("AI recommendation: Approve");
-    expect(en).toContain("Still read what changed above");
-    // Less text (PRD 0.57): where it comes from is behind an ⓘ, one press away, not a line on every card.
-    expect(en).not.toContain("From the checks above, not from the agent that did the work.");
-    expect(en).toContain('aria-label="About Where this comes from"');
-    expect(id).toContain("Rekomendasi AI: Setujui");
+    expect(en).toContain("AI suggests: Approve");
+    expect(id).toContain("AI menyarankan: Setujui");
+    const el = await mount(g2()), why = await behind(el, "Why this suggestion");
+    for (const s of ["Automatic tests: passed.", "Still read what changed above", "From the checks above, not from the agent that did the work."]) { expect(why).toContain(s); expect(el.textContent).not.toContain(s); }
     expect(both(card(g1())).en).not.toContain('data-slot="recommendation"');
     expect(both(card({ variant: "question", request: "Monthly CSV", summary: "Which date format?", options: ["A", "B"], onDecide: none })).en).not.toContain('data-slot="recommendation"');
   });
@@ -440,6 +469,7 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(out).toContain("This change is high risk");
     const el = await mount(g2({ recommendation: { choice: null, because: "checksMissing" } }));
     expect(el.textContent).toContain("The checks are not available yet");
+    expect(el.querySelector('[data-slot="recommendation"] button')).toBeNull(); // nothing suggested, so no "Why this suggestion"
     expect([...el.querySelectorAll("button")].some((b) => b.dataset.variant === "default")).toBe(false);
   });
 
@@ -480,7 +510,7 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     const el = await mount(parked({ onDecide }));
     const picked = el.querySelector<HTMLInputElement>('input[type="radio"]:checked')!;
     expect(picked.value).toBe("replan");
-    expect(el.textContent).toContain("AI recommendation");
+    expect(el.textContent).toContain("AI suggests: Make a new plan");
     await act(async () => button(el, "Go on with this choice").click());
     expect(onDecide).toHaveBeenCalledWith({ choice: "replan", reason: "", followed: true });
     await act(async () => el.querySelector<HTMLInputElement>('input[value="resume"]')!.click());
@@ -503,12 +533,12 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
   });
 
   it("a run parked with its approved merge pending: it says so, and going on adds the approved work to the app", () => {
-    const { en, id } = both(card(parked({ pendingMerge: true, happened: "ignored" })));
+    const { en, id } = both(card(parked({ pendingMerge: true, happened: "ignored", recommendation: { choice: "resume", because: "resumeRetry" } })));
     expect(en).toMatch(/The final approval was given, but this worker couldn(&#x27;|')t apply it\./);
     expect(en).not.toContain("ignored");
     expect(en).toContain("Add to the app");
     expect(en).toContain("The work you approved goes into the app. No agent runs again.");
-    expect(en).not.toContain("The agent works on it again");
+    expect(en).not.toContain("Same plan, tries reset.");
     expect(id).not.toMatch(/\{\w+\}/);
   });
 

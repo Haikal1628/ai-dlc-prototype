@@ -25,7 +25,7 @@ import { useAuth } from "@/lib/client/auth-context";
 import { AIDLC_KEY } from "@/lib/shared/queries";
 import { useT } from "./i18n/lang";
 import { draftFor, draftStore, dropDraft, readDrafts, writeDraft, type RequestDraft } from "./new-request-draft";
-import { readAs, steps, TITLE_MAX, titleFrom, whoDecides } from "./new-request-model";
+import { TITLE_MAX, titleFrom, whoDecides } from "./new-request-model";
 import { useAidlcMemberFaces, useAidlcPartMatch } from "./use-aidlc";
 import { RequestAttachments, useRequestAttachments } from "./request-attachments";
 import { filesNote } from "./request-attachments-model";
@@ -40,8 +40,9 @@ type Option = { id: string; spaceId: string; name: string; decidesOwn: boolean }
 /**
  * New request (PRD 12.4 "Request baru (modal)", decision 0.25, mockup request-baru-modal): two steps in the shared
  * dialog. 1, Tell it: the project and the request in the person's own words; the kind is never asked. 2, Check before you
- * send: the project, the request and its proposed title (editable), the kind read from the rubric with the rule that
- * decided it (read-only, design ruling until Alvien rules), the path, its steps and who decides. What is written is kept
+ * send: the project, the request and its proposed title (editable), then one short row each (U16) for the type read from
+ * the words (small or larger; read-only, design ruling until Alvien rules), the part of the app and who decides, why
+ * behind each row's "i". What is written is kept
  * as a draft in this browser on every change (PRD 0.92, new-request-draft.ts): X, Esc or a press outside only closes;
  * Cancel asks first, and only discarding, clearing or sending deletes it. Attached files (F-A7): up to 5, each uploaded
  * at once with its own progress, error and Remove; the draft keeps their names only, so a restored draft asks to attach
@@ -177,7 +178,6 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
     }
   }
 
-  const stepWords = steps(read.path).map((s) => t(`req.step.${s}`));
   return (
     <>
       <Dialog open={!asking} onOpenChange={(o) => { if (!o) close(); }}>
@@ -239,16 +239,20 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
                       </div>
                     )}
                     <div className={ROW}>
-                      <dt className="text-body-sm text-fg-3"><label htmlFor={`${id}-title`}>{t("req.titleLabel")}</label></dt>
+                      <dt className="flex items-center gap-1 text-body-sm text-fg-3"><label htmlFor={`${id}-title`}>{t("req.titleLabel")}</label><InfoTip label={t("req.titleLabel")}>{t("req.titleNote")}</InfoTip></dt>
                       <dd className="col-span-2 grid gap-1">
                         <Input id={`${id}-title`} value={shownTitle} maxLength={TITLE_MAX} readOnly={busy} onChange={(e) => change({ title: e.target.value })} aria-invalid={!!titleError || undefined}
-                          aria-describedby={`${id}-title-note`} />
-                        <span id={`${id}-title-note`} className={titleError ? "text-body-sm text-down-ink" : "text-caption text-fg-3"}>{titleError ?? t("req.titleNote")}</span>
+                          aria-describedby={titleError ? `${id}-title-note` : undefined} />
+                        {titleError && <span id={`${id}-title-note`} className="text-body-sm text-down-ink">{titleError}</span>}
                       </dd>
                     </div>
                     <div className={ROW}>
-                      <dt className="text-body-sm text-fg-3">{t("req.readAs")}</dt>
-                      <dd className="col-span-2 flex items-center gap-1"><span className="text-body-sm text-fg">{t(`req.kind.${readAs(read)}`)}</span><InfoTip label={t("req.readAs")}>{t("req.readAsNote")}</InfoTip></dd>
+                      {/* U16 (PRD 12, "New request langkah 2"): one row for the type; the rule that read it is behind the ⓘ. */}
+                      <dt className="text-body-sm text-fg-3">{t("req.type")}</dt>
+                      <dd className="col-span-2 flex items-center gap-1">
+                        <PathLine path={read.path} />
+                        <InfoTip label={t("req.type")}><span className="grid gap-1.5"><span>{ruleWords(t, read.rule).text}</span><span>{t("req.readAsNote")}</span></span></InfoTip>
+                      </dd>
                     </div>
                     {part && part.parts > 0 && (
                       <div className={ROW} data-slot="request-part">
@@ -256,28 +260,14 @@ export function NewRequestDialog({ projects, initial, initialText = "", onClose 
                         <RequestPart match={part} chosen={!!pickedPart} disabled={busy} onChoose={(p) => setPicked({ project, part: p })} />
                       </div>
                     )}
+                    <div className={ROW} data-slot="request-who">
+                      <dt className="text-body-sm text-fg-3">{t("req.whoDecides")}</dt>
+                      <dd className="col-span-2 flex items-center gap-1 text-body-sm text-fg">
+                        {faces.isPending ? t("req.whoLoading") : faces.isError ? t("req.whoFailed") : <>{whoLines[0]}<InfoTip label={t("req.whoDecides")}>{whoLines[1]}</InfoTip></>}
+                      </dd>
+                    </div>
                   </dl>
                   {part ? <RequestWhen match={part} /> : match.isError && <p role="status" className="m-0 text-body-sm text-fg-2">{t("req.when.failed")}</p>}
-                  <section aria-labelledby={`${id}-path`} className="rounded-lg bg-tray p-4">
-                    <PathLine id={`${id}-path`} path={read.path} why={ruleWords(t, read.rule).text} />
-                  </section>
-                  <section aria-labelledby={`${id}-who`} className="grid gap-2 rounded-lg bg-tray p-4">
-                    <h4 id={`${id}-who`} className="text-title-3 text-fg">{t("req.whoDecides")}</h4>
-                    <p className="text-body-sm text-fg-2">
-                      {faces.isPending ? t("req.whoLoading")
-                        : faces.isError ? t("req.whoFailed")
-                        // No "·" chain (PRD 0.57): who decides, then the backup, each on its own line.
-                        : whoLines.map((line) => <span key={line} className="block">{line}</span>)}
-                    </p>
-                    <ol aria-label={t("req.steps")} className="flex flex-wrap items-center gap-1.5">
-                      {stepWords.map((w, i) => (
-                        <li key={w} className="flex items-center gap-1.5">
-                          {i > 0 && <span aria-hidden="true" className="text-fg-3">→</span>}
-                          <span className="rounded-sm border border-line bg-card px-2 py-0.5 text-caption text-fg-2">{w}</span>
-                        </li>
-                      ))}
-                    </ol>
-                  </section>
                 </>
               )}
               {error && <p role="alert" className="text-body-sm text-down-ink">{error}</p>}
