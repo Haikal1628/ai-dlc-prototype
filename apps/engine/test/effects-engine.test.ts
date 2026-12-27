@@ -2,7 +2,7 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { ARTIFACTS, runDir } from "@starterkit/shared/aidlc/events";
-import { decideG1, decideG2, decideParked, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
+import { decideG1, decideG2, decideParked, gateTimeout, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { Engine } from "../src/engine";
 import { sh } from "../src/proc";
@@ -123,6 +123,22 @@ describe("Option A: the worker applies decisions made in the store", () => {
     expect(back.stage).toBe("g1");
     expect(back.baselineVersion).not.toBe(atG1.baselineVersion);
     expect(back.baselineVersion).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  test("a new plan for a run whose G1 went past its time waits at G1 again: no code before a person approves", async () => {
+    const { dir, store, engine } = await setup("fx-replan-g1");
+    await apiSubmit(store, 1, FULL);
+    expect((await engine.advance(1)).stage).toBe("g1");
+    for (let i = 0; i < 2; i++) await apiDecide(store, 1, (r) => gateTimeout(r, Date.now()));
+    await apiDecide(store, 1, (r) => decideParked(r, RINA, "replan", "Keep it to one line.", Date.now()));
+    const again = await engine.advance(1);
+    expect(again).toMatchObject({ stage: "g1", baselineVersion: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    const seen = await titles(store, 1);
+    expect(seen.filter((t) => t === "Goal Baseline, spec and acceptance tests ready")).toHaveLength(2);
+    for (const code of ["Acceptance tests locked", "Replan ready", "Code and self-tests pushed"]) expect(seen).not.toContain(code);
+    expect((await git(dir, "diff", "--name-only", "main..aidlc/run-1", "--", "src")).out.trim()).toBe("");
+    await apiDecide(store, 1, (r) => decideG1(r, ANA, "approve", "", Date.now()));
+    expect((await engine.advance(1)).stage).toBe("verified");
   });
 });
 

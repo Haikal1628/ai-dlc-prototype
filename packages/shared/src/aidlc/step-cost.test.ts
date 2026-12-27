@@ -44,7 +44,7 @@ describe("a step that reaches its cost limit parks the run (pesanan A4)", () => 
     const planning = triaged(intakeDone(newRun({ id: 2, ...FULL, requester: "Rina", at: T }), T), T);
     const stopped = stepCostStopped(planning, T + 5, { cost: 1.01, ms: 1 }, "Planner", 1);
     expect(decideParked(stopped, lead, "resume", "", T + 9)).toMatchObject({ stage: "planning", parkCause: null });
-    expect(decideParked(stopped, lead, "replan", "", T + 9)).toMatchObject({ stage: "planning", replanning: true });
+    expect(decideParked(stopped, lead, "replan", "", T + 9)).toMatchObject({ stage: "planning", replanning: false });
   });
 
   it("outside a working stage nothing is stopped", () => {

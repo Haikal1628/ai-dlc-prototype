@@ -1483,6 +1483,9 @@ export function parkedWays(r: RunState): readonly ParkedWay[] {
   const deploy = (r.parkCause && DEPLOY_STOPS.includes(r.parkCause)) || (r.from != null && DEPLOY_STAGES.includes(r.from));
   return !deploy && r.triage?.path === "full" ? ["replan", "resume", "close"] : ["resume", "close"];
 }
+/** G1's approval still stands: a person approved the plan and, since then, git matched it and nobody was asked again. */
+const planApproved = (r: RunState): boolean =>
+  r.log.findLastIndex((e) => e.person && e.title === "G1 approved") > r.log.findLastIndex((e) => /^(Waiting for G1|G1: changes requested|G1 approval not applied)$/.test(e.title));
 export function decideParked<R extends RunState>(r: R, v: Viewer, d: ParkedWay, reason: string, at: number): R | null {
   if (!r.parkCause || blockReason(v, r, "parked") || !parkedWays(r).includes(d)) return null;
   if (DEPLOY_STOPS.includes(r.parkCause)) return deployParked(r, v, d, reason, at);
@@ -1501,7 +1504,10 @@ export function decideParked<R extends RunState>(r: R, v: Viewer, d: ParkedWay, 
   const rebase: Partial<RunState> = r.parkCause === "mergeConflict" ? { applying: { kind: "rebase" }, reviewSha: null } : {};
   if (d === "replan") {
     if (r.triage?.path !== "full") return null;
-    return enter({ ...fresh, ...rebase, ...(r.turn ? { turn: null } : {}), replanning: true, replans: 1, totals: { ...r.totals, replans: r.totals.replans + 1 } }, "planning", at,
+    // Only an approved plan is rewritten inside what was agreed and goes straight back to the code. One G1 never approved
+    // (stopped while it was planned, G1 past its time, an approval git no longer matched) is written like the first: G1 is asked.
+    const again: Partial<RunState> = planApproved(r) ? { replanning: true, replans: 1, totals: { ...r.totals, replans: r.totals.replans + 1 } } : { replanning: false };
+    return enter({ ...fresh, ...rebase, ...(r.turn ? { turn: null } : {}), ...again }, "planning", at,
       human(v, "Manual replan", `Limits reset by a person. The System Analyst rewrites the plan.${said(reason)}`, at));
   }
   // A change after G2 goes through CI and QA again; a Goal Baseline changed after G1 is decided again at G1.
