@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -62,5 +64,28 @@ describe("useAidlcReadAgain", () => {
     open.remove();
     await wait(30);
     expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes on beside a panel that is no modal (Help): it stays open while someone works", async () => {
+    const help = document.body.appendChild(document.createElement("section"));
+    help.setAttribute("role", "dialog"); help.setAttribute("aria-modal", "false");
+    await wait(30);
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it("a page nobody touches stops asking after half an hour, so its session can end; the first touch asks at once", async () => {
+    await wait(30 * 60);
+    const before = asked.mock.calls.length;
+    expect(before).toBe(60);
+    await wait(60 * 60);
+    expect(asked).toHaveBeenCalledTimes(before);
+    await act(async () => { document.dispatchEvent(new Event("pointermove")); });
+    expect(asked).toHaveBeenCalledTimes(before + 1);
+    await wait(60);
+    expect(asked).toHaveBeenCalledTimes(before + 3);
+  });
+
+  it.each(["home", "decisions", "requests", "projects"])("the %s page asks again every half minute", (page) => {
+    expect(readFileSync(path.join(import.meta.dirname, `${page}-screen.tsx`), "utf8")).toMatch(/^ {2}useAidlcReadAgain\(30\);$/m);
   });
 });
