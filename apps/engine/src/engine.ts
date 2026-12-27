@@ -7,7 +7,7 @@ import { projectProblem, viewerFor, type Act, type Project } from "@starterkit/s
 import { ARTIFACTS, makeEvent, runDir, type EventInput, type EventKind, type RunEvent } from "@starterkit/shared/aidlc/events";
 import { actorName } from "@starterkit/shared/aidlc/names";
 import {
-  POLICY, answerQuestion, askQuestion, costOverCap, effectApplied, effectRefused, isDeployEffect, isEnded, decideG3, decideRollback, deployReadiness, stagingChecked,
+  POLICY, answerQuestion, withNote, askQuestion, costOverCap, effectApplied, effectRefused, isDeployEffect, isEnded, decideG3, decideRollback, deployReadiness, stagingChecked,
   productionChecked, deployCommandFailed, rollbackFailed, type DeployEffect, humanReview, decisionProblem, withBaseline, withEvidence, withModels, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
   kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, areaMissing, areaRefused, areaResolved, sharedTouched, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
   clashWarning, planAlsoChanges, planOnlyNames, type Area, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, planChecked, previewChecked, previewDeferred, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, looseFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
@@ -19,7 +19,6 @@ import { lastShots, realBrowserCheck, screensDir, type BrowserCheck } from "./br
 import { ciCommands, runCi } from "./ci";
 import { staticPageOf, staticPreview } from "./static-page";
 import { evidenceOf, notCheckedOf, qaCriteriaOf, whatToTryOf } from "@starterkit/shared/aidlc/evidence";
-import { keepNote, readNotes } from "./notes";
 import { DEPARTURES, departuresMarkdown, designDiffers, evidenceMarkdown, readDepartures, type EvidenceFacts } from "./evidence";
 import { apply, gate, undo, type GateRole } from "./gate";
 import { patchesOf } from "./patch";
@@ -477,8 +476,6 @@ export class Engine {
     this.push(s, "Orchestrator", "step", "Step started", `${actor}, attempt ${attempt}.`);
     await this.save(s, `${actor} started`);
     const input: AgentInput = { run: r, dir: this.wd(s.run.id), runDir: runDir(r.id), attempt, findings: s.findings, ci: s.lastCi };
-    const notes = readNotes(this.o.home, r.id);
-    if (notes.length) input.notes = notes;
     // QA looks at the page itself: the screenshots of the last browser check, when the project has one. So does the Software
     // Engineer who has to repair it.
     const rework = actor === "Builder" && (s.findings.length > 0 || s.lastCi?.pass === false);
@@ -1292,7 +1289,6 @@ export class Engine {
     const nr = f(s.run, v);
     if (!nr) throw new Error(decisionProblem(v, s.run, d, choice, reason, version, this.o.policy) ?? "This decision is not possible on this run now.");
     s.run = nr;
-    keepNote(this.o.home, id, { gate: d, person: v.person, at: this.o.now(), text: reason });
     await this.save(s, `${message} by ${v.person}`);
     return s;
   }
@@ -1343,7 +1339,11 @@ export class Engine {
   }
   /** `note`: what the person adds to the option they picked; the log keeps the option, the agent gets both. */
   async answer(id: number, v: Viewer, answer: string, note = ""): Promise<RunState> {
-    return (await this.decide(id, "answer", v, "answer", note, undefined, (r, w) => answerQuestion(r, w, answer, this.o.now()), "question answered")).run;
+    const answered = (r: RunState, w: Viewer) => {
+      const at = this.o.now(), nr = answerQuestion(r, w, answer, at);
+      return nr && withNote(nr, { gate: "answer", person: w.person, at, text: note });
+    };
+    return (await this.decide(id, "answer", v, "answer", note, undefined, answered, "question answered")).run;
   }
   async decideParked(id: number, v: Viewer, d: "resume" | "replan" | "close", reason: string): Promise<RunState> {
     return (await this.decide(id, "parked", v, d, reason, undefined, (r, w) => decideParked(r, w, d, reason, this.o.now()), `parked run: ${d}`)).run;

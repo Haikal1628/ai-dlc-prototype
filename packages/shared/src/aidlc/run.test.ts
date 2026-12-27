@@ -120,6 +120,22 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
     expect(runCost(refused)).toBeCloseTo(0.4);
     expect(refused.log.find((e) => e.cost)?.actor).toBe("Builder");
   });
+  it("a reason the log cuts stays whole on the run, for the agents that act on it; a short one needs no copy", () => {
+    const long = `Fix four things. ${"One is about the tablet layout. ".repeat(8)}END-OF-NOTE`;
+    const g1 = planReady(triaged(intakeDone(fresh(), T), T), T, M);
+    const v2 = qaResult(ciResult(atCi(), true, T, 1), "PASS", T, M);
+    expect(decideG1(g1, OWNER, "change", "Shorter, please.", T)?.notes).toBeUndefined();
+    expect(decideG1(g1, OWNER, "change", ` ${long} `, T)?.notes).toEqual([{ gate: "g1", person: "Rina", at: T, text: long }]);
+    const twice = decideG1(planReady(decideG1(g1, OWNER, "change", long, T)!, T, M), OWNER, "approve", long, T)!;
+    expect(twice.notes?.map((n) => n.gate)).toEqual(["g1", "g1"]);
+    const rework = decideG2(v2, OWNER, "rework", long, T)!;
+    expect(rework.notes?.[0]).toMatchObject({ gate: "g2", text: long });
+    expect(rework.log.at(-1)!.text).not.toContain("END-OF-NOTE");
+    // The last rework allowed was used: it parks, and the note is still there when a person goes on.
+    const parked = decideG2({ ...v2, reworks: POLICY.rework }, OWNER, "rework", long, T)!;
+    expect(parked).toMatchObject({ stage: "parked", notes: [{ gate: "g2", text: long }] });
+    expect(decideParked(parked, { person: "Dimas", role: "Approver" }, "replan", long, T)?.notes?.map((n) => n.gate)).toEqual(["g2", "parked"]);
+  });
   it("an answer is one of the options or the person's own words, kept whole; an empty one is none", () => {
     const asked = askQuestion(triaged(intakeDone(fresh("Fix typo in a label", "The label says Recieve."), T), T), "Builder", { text: "Which label?", options: ["A", "B"], blocking: true }, T);
     const own = "Neither. Use the words from the old page:\n\"Receive\", with a capital R.";

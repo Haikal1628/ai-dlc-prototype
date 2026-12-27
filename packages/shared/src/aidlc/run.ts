@@ -215,6 +215,8 @@ export interface RunState {
   planSummary?: BoundPlanSummary | null;
   /** The plan check's suggestion for the plan approval (PRD 12.13 item 4), bound to the plan version it read. */
   planCheck?: BoundPlanCheck | null;
+  /** What people wrote with their decisions, whole, where the log's sentence cuts it: the agents that act on it read this. */
+  notes?: DecisionNote[];
   log: LogEv[];
 }
 /** A run's test server as the G2 card shows it: its health address (on 127.0.0.1) and whether it answered. */
@@ -1052,7 +1054,7 @@ export function pathChangeProblem(v: Viewer, r: RunState, to: Path): string | nu
 export function upgradeToFull<R extends RunState>(r: R, v: Viewer, reason: string, at: number): R | null {
   if (pathChangeProblem(v, r, "full")) return null;
   const t: Triage = { path: "full", risk: r.triage?.risk === "High" ? "High" : "Medium", rule: `${r.triage?.rule ?? ""} Moved to the full path by ${v.person}.`.trim() };
-  return toFull(enter({ ...r, triage: t }, "planning", at, human(v, "Moved to the full path", `The System Analyst writes a Goal Baseline, then G1.${said(reason)}`, at)), at);
+  return toFull(enter({ ...noted(r, "path", v, reason, at), triage: t }, "planning", at, human(v, "Moved to the full path", `The System Analyst writes a Goal Baseline, then G1.${said(reason)}`, at)), at);
 }
 
 /**
@@ -1255,7 +1257,15 @@ export function stepCostStopped<R extends RunState>(r: R, at: number, m: Meter, 
 
 // ---------------------------------------------------------------- transitions: people (null = refused)
 
-const why = (reason: string) => reason.trim().slice(0, 160);
+/** The log's sentence keeps this much of a reason; a longer one also stays whole on the run (`noted`). */
+const LOG_REASON_MAX = 160;
+const why = (reason: string) => reason.trim().slice(0, LOG_REASON_MAX);
+/** `gate` "path": written with the move to the full path. */
+export interface DecisionNote { gate: Decision | "path"; person: string; at: number; text: string }
+export const withNote = <R extends RunState>(r: R, n: DecisionNote): R =>
+  n.text.trim() ? { ...r, notes: [...(r.notes ?? []), { ...n, text: n.text.trim() }] } : r;
+const noted = <R extends RunState>(r: R, gate: DecisionNote["gate"], v: Viewer, reason: string, at: number): R =>
+  reason.trim().length > LOG_REASON_MAX ? withNote(r, { gate, person: v.person, at, text: reason }) : r;
 const said = (reason: string) => (why(reason) ? ` Reason: "${why(reason)}".` : " No reason given.");
 /**
  * The decisions people made on this run that direct the agent of `kind`, oldest first, each with its title and the reason
@@ -1303,10 +1313,10 @@ export function decideG1<R extends RunState>(r: R, v: Viewer, d: "approve" | "ch
   if (d === "approve") {
     const lock: Effect = { kind: "lock", version: r.baselineVersion, by: v.person };
     // After G1 the UI/UX Designer and the QA Automation Engineer, when on the run, work before the Software Engineer (PRD §4.5.2).
-    return withTurn(enter({ ...r, applying: lock }, "building", at, { ...decided(v, r, "g1", "G1 approved", `Goal Baseline agreed; the acceptance tests are locked next.${said(reason)}`, at), ...at1 }),
+    return withTurn(enter({ ...noted(r, "g1", v, reason, at), applying: lock }, "building", at, { ...decided(v, r, "g1", "G1 approved", `Goal Baseline agreed; the acceptance tests are locked next.${said(reason)}`, at), ...at1 }),
       firstOn(r, ["Designer", "TestAutomation"]));
   }
-  if (d === "change") return enter(r, "planning", at, { ...decided(v, r, "g1", "G1: changes requested", `The System Analyst revises the Goal Baseline; G1 is asked again.${said(reason)}`, at), ...at1 });
+  if (d === "change") return enter(noted(r, "g1", v, reason, at), "planning", at, { ...decided(v, r, "g1", "G1: changes requested", `The System Analyst revises the Goal Baseline; G1 is asked again.${said(reason)}`, at), ...at1 });
   return enter({ ...r, from: r.stage }, "rejected", at, { ...decided(v, r, "g1", "G1 rejected", `Every agent stops.${said(reason)}`, at), ...at1 });
 }
 /**
@@ -1323,9 +1333,10 @@ export function decideG2<R extends RunState>(r: R, v: Viewer, d: "approve" | "re
   }
   if (d === "rework") {
     const asked = { ...decided(v, r, "g2", "G2: rework requested", `The Approver asked for another rework.${said(reason)}`, at), ...on, directed: true };
-    if (r.reworks >= p.rework) return park(add(r, asked), "reworkRequestLimit", at, `The Approver's rework request hit the rework limit of ${p.rework}.`, r.escalated, p);
+    const kept = noted(r, "g2", v, reason, at);
+    if (r.reworks >= p.rework) return park(add(kept, asked), "reworkRequestLimit", at, `The Approver's rework request hit the rework limit of ${p.rework}.`, r.escalated, p);
     const n = r.reworks + 1;
-    return enter({ ...r, reworks: n, verdict: null, totals: { ...r.totals, reworks: r.totals.reworks + 1 } }, "building", at,
+    return enter({ ...kept, reworks: n, verdict: null, totals: { ...r.totals, reworks: r.totals.reworks + 1 } }, "building", at,
       { ...decided(v, r, "g2", `G2: rework requested (${n}/${p.rework})`, `The Software Engineer fixes the code.${said(reason)}`, at), ...on, directed: true });
   }
   return enter({ ...r, from: r.stage }, "rejected", at, { ...decided(v, r, "g2", "G2 rejected", `Every agent stops.${said(reason)}`, at), ...on });
@@ -1481,7 +1492,7 @@ export function decideParked<R extends RunState>(r: R, v: Viewer, d: ParkedWay, 
     const text = r.from && DEPLOY_STAGES.includes(r.from) ? "Closed without a release. The change stays in main." : "Closed without a merge.";
     return enter({ ...r, closed: true, applying: null, ...stopServer(r, v) }, "rejected", at, human(v, "Parked run closed", `${text}${said(reason)}`, at));
   }
-  const fresh: R = { ...r, ci: 0, reworks: 0, replans: 0, escalated: false, parkCause: null, blockedBy: null, from: null, verdict: null };
+  const fresh: R = { ...noted(r, "parked", v, reason, at), ci: 0, reworks: 0, replans: 0, escalated: false, parkCause: null, blockedBy: null, from: null, verdict: null };
   // After a merge conflict both ways go on from the latest main (PRD 0.17 section 7): the worker restarts the branch first.
   const rebase: Partial<RunState> = r.parkCause === "mergeConflict" ? { applying: { kind: "rebase" }, reviewSha: null } : {};
   if (d === "replan") {

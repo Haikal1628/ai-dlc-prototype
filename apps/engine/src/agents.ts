@@ -1,4 +1,3 @@
-import type { DecisionNote } from "./notes";
 import type { PlanCheck } from "@starterkit/shared/aidlc/plan-check";
 import type { BlockedBy, ConditionalAgent, Meter, Models, Question, RunState, Severity, Verdict } from "@starterkit/shared/aidlc/run";
 import type { CiRun } from "./ci";
@@ -29,8 +28,6 @@ export interface AgentInput {
   screens?: string[];
   /** For QA: where the Software Engineer says its change does not do what the plan or design.md says, and why. */
   departures?: string[];
-  /** What people wrote with their decisions on this run, whole: the log cuts a long reason. */
-  notes?: DecisionNote[];
   /**
    * Each thing the agent does while this call runs, as a screen block (pesanan A5). Set by the engine when it has a
    * listener: what is passed here is censored before it leaves the engine. An adapter that cannot show its work ignores it.

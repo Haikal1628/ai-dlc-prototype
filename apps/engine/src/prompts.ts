@@ -1,5 +1,5 @@
-import { notesFor, type NoteGate } from "./notes";
-import { directions, setAsideText, type DirectionKind } from "@starterkit/shared/aidlc/run";
+import { notesFor } from "./notes";
+import { directions, setAsideText, type DecisionNote, type DirectionKind } from "@starterkit/shared/aidlc/run";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 import type { AgentInput } from "./agents";
 import { attachedFiles, attachedPictures } from "./photos";
@@ -88,6 +88,8 @@ ${COMMON}
 Role: QA. Judge the change against each acceptance criterion (or, without a Goal Baseline, against the request) and change no file.
 Read security-review.md in the run folder when the Security Engineer wrote one: its Low findings are notes, not failures.
 The change is given to you as a diff: judge that change, and read other files only to understand it.
+When a person saw the result and asked for a change ("What people decided on this run"), what they asked for is part of the
+request: give one more finding for each thing they asked, in their words, and never call it outside the plan.
 Give one finding per criterion with concrete evidence (file and line, or the CI output).
 When you are given screenshots of the page, look at them: a criterion about what people see is met only when a screenshot
 shows it, and you name that screenshot as evidence. Anything on them a person would take for broken (stray text, cut-off or
@@ -194,10 +196,10 @@ function refusedBefore(r: AgentInput["run"]): string | null {
   return null;
 }
 
-/** Whose work a person's decision directs (`directions`): the roles that act on what people decided. */
-const DIRECTION_OF: Partial<Record<PromptRole, DirectionKind>> = { planner: "plan", planCheck: "plan", architect: "review", builder: "build" };
+/** Whose work a person's decision directs (`directions`): the roles that act on what people decided, and QA, who checks a rework was done. */
+const DIRECTION_OF: Partial<Record<PromptRole, DirectionKind>> = { planner: "plan", planCheck: "plan", architect: "review", builder: "build", qa: "build" };
 
-const NOTE_TITLE: Record<NoteGate, string> = { g1: "At G1", g2: "At G2", answer: "With the answer to your question", parked: "On the parked run", g3: "At G3", rollback: "With the rollback" };
+const NOTE_TITLE: Record<DecisionNote["gate"], string> = { path: "With the move to the full path", g1: "At G1", g2: "At G2", answer: "With the answer to the question", parked: "On the parked run", g3: "At G3", rollback: "With the rollback" };
 
 const block = (title: string, body: string) => `## ${title}\n${body.trim() || "(none)"}\n`;
 
@@ -313,9 +315,9 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   if (ds.length) {
     parts.push(block("What people decided on this run, oldest first: work from all of it", ds.map((d) => `- ${d.title}. ${d.reason ? `Reason: ${d.reason}` : "No reason given."}`).join("\n")));
   }
-  const notes = notesFor(role, i.notes ?? []);
+  const notes = notesFor(role, r.notes ?? []);
   if (notes.length) {
-    parts.push(block("What people wrote with those decisions, in full (the list and answer above may cut it off): work from this text", notes.map((n) => `- ${NOTE_TITLE[n.gate]}, ${n.person}:\n${visibleText(n.text)}`).join("\n")));
+    parts.push(block("What people wrote with those decisions, in full (the list and answer above may cut it off): work from this text", notes.map((n) => `- ${NOTE_TITLE[n.gate]}:\n${visibleText(n.text)}`).join("\n")));
   }
   // The run's area (contract 0.79 section 3.4), for the two roles that decide where code goes.
   if (r.area && (role === "planner" || role === "builder")) {
