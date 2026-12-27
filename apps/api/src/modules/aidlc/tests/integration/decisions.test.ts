@@ -265,6 +265,19 @@ describe("followed_recommendation: the server works it out, the browser cannot c
     expect((await decide("owen", c, { gate: "answer", answer: "YYYY-MM-DD" })).status).toBe(200);
     expect([await followed(a), await followed(b), await followed(c)]).toEqual([true, false, null]);
   });
+  it("PRD 4.3 and 7.3: the sender answers the AI's question in their own words, also without Can approve own requests; another Member is refused", async () => {
+    const asked = (r: RunState) => askQuestion(triaged(intakeDone(r, T), T), "Planner", { text: "Which date format?", options: ["DD/MM/YYYY", "YYYY-MM-DD"], blocking: true, suggested: 1, suggestedWhy: "It sorts." }, T);
+    const own = "Both: the day first,\nthe ISO date in brackets.";
+    const id = await place(1, asked, { requester: f.ids.obi });
+    const no = await decide("dimas", id, { gate: "answer", answer: own });
+    expect([no.status, (await json(no)).error.message]).toEqual([403, "Dimas cannot decide this question: it is decided by the requester, a Product Owner or an Admin."]);
+    const card = (await json(await call("GET", "/v1/aidlc/decisions?tab=waitingForMe", { token: f.token.obi }))).items;
+    expect(card.map((x: { kind: string }) => x.kind)).toEqual(["answer"]);
+    const ok = await decide("obi", id, { gate: "answer", answer: own });
+    expect(ok.status).toBe(200);
+    expect((await json(ok)).run).toMatchObject({ stage: "planning", question: { answer: own } });
+    expect(await followed(id)).toBe(false);
+  });
   it("a body that claims it is 400 and writes nothing", async () => {
     const id = await place(1, parkedCi);
     expect((await decide("eko", id, { gate: "parked", choice: "resume", reason: "", followedRecommendation: true })).status).toBe(400);

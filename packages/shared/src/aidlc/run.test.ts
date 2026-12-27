@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   POLICY, askQuestion, lockedTestsNamed, runCost, blockReason, buildReady, ciResult, gateFailed, kill, limits, decideG1, decideG2, decideParked, gateTimeout, intakeDone, newRun, planReady, qaResult, triaged,
-  waitingOn, type RunState, type Viewer,
+  answerQuestion, waitingOn, type RunState, type Viewer,
 } from "./run";
+import { answerOf } from "./admin-decisions";
 
 const T = 1_800_000_000_000;
 const OWNER: Viewer = { person: "Rina", role: "Owner" };
@@ -118,6 +119,14 @@ describe("aidlc run: outcome-driven transitions for the engine", () => {
     const refused = gateFailed(building, "Changed a locked test", T, { cost: 0.4, ms: 9 });
     expect(runCost(refused)).toBeCloseTo(0.4);
     expect(refused.log.find((e) => e.cost)?.actor).toBe("Builder");
+  });
+  it("an answer is one of the options or the person's own words, kept whole; an empty one is none", () => {
+    const asked = askQuestion(triaged(intakeDone(fresh("Fix typo in a label", "The label says Recieve."), T), T), "Builder", { text: "Which label?", options: ["A", "B"], blocking: true }, T);
+    const own = "Neither. Use the words from the old page:\n\"Receive\", with a capital R.";
+    const r = answerQuestion(asked, OWNER, `  ${own} `, T);
+    expect(r).toMatchObject({ stage: "building", question: { text: "Which label?", answer: own } });
+    expect(answerOf(r!.log.at(-1)!.text)).toBe(own);
+    expect(answerQuestion(asked, OWNER, "  ", T)).toBeNull();
   });
   it("an unanswered question parks after the gate SLA, the Owner decides, and resume asks the same question again", () => {
     const q = { text: "Which label?", options: ["A", "B"], blocking: true };

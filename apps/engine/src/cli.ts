@@ -42,7 +42,7 @@ Commands:
   g3 <id> release|hold|cancel              decide G3 (the requester, a Product Owner or an Admin): release the version on the test server,
                                            keep the test server, or cancel the release (the change stays in main)
   rollback <id> --reason <why>             put the version before back in production (the requester, a Product Owner or an Admin; latest live run)
-  answer <id> <option>                     answer a blocking question (an Owner); --reason adds a note for the agent
+  answer <id> <answer>                     answer a blocking question with an option or in your own words; --reason adds a note for the agent
   parked <id> resume|replan|close          act on a parked run
   kill                                     stop every active run (an Admin)
   fleet advance|summary|kill               every project of a fleet: --fleet <home> --projects a=dir,b=dir [--cap n]
@@ -88,7 +88,7 @@ export function nextCommand(r: RunState): string | null {
   if (r.stage === "g1") return `g1 ${r.id} approve|change|reject ${as("Owner")}`;
   if (r.stage === "verified") return `g2 ${r.id} approve|rework|reject ${as("Approver")}`;
   if (r.stage === "g3") return `g3 ${r.id} release|hold|cancel ${as("Owner")}`;
-  if (r.stage === "needsInput") return `answer ${r.id} <option> ${as("Owner")}`;
+  if (r.stage === "needsInput") return `answer ${r.id} <answer> ${as("Owner")}`;
   const who = r.stage === "parked" ? waitingOn(r) : null;
   return who ? `parked ${r.id} resume|replan|close ${as(who)}` : null;
 }
@@ -227,7 +227,7 @@ async function act(engine: Engine, cmd: string | undefined, a1: string | undefin
     case "g2": return engine.decideG2(id(a1), viewer(opt.as), oneOf(a2, ["approve", "rework", "reject"] as const), reason);
     case "g3": return engine.decideG3(id(a1), viewer(opt.as), oneOf(a2, ["release", "hold", "cancel"] as const), reason);
     case "rollback": return engine.decideRollback(id(a1), viewer(opt.as), reason);
-    case "answer": if (!a2) throw new Usage("answer needs the option text."); return engine.answer(id(a1), viewer(opt.as), a2, reason);
+    case "answer": if (!a2) throw new Usage("answer needs the answer: one of the options, or your own words."); return engine.answer(id(a1), viewer(opt.as), a2, reason);
     case "parked": return engine.decideParked(id(a1), viewer(opt.as), oneOf(a2, ["resume", "replan", "close"] as const), reason);
     default: throw new Usage(`Unknown command: ${cmd ?? "(none)"}.`);
   }

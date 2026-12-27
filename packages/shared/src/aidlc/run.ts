@@ -484,7 +484,7 @@ export function blockText(b: BlockCode, person = "This person"): string {
     case "recorded": return "A recorded run is read-only.";
     case "wrongRole":
       return b.d === "g1" ? `Plan approval is decided by an Owner. You are viewing as ${b.have}.`
-        : b.d === "answer" ? `Questions are answered by an Owner. You are viewing as ${b.have}.`
+        : b.d === "answer" ? `Questions are answered by the requester, an Owner or an Admin. You are viewing as ${b.have}.`
           : b.d === "g2" ? `Final approval is decided by an Approver. You are viewing as ${b.have}.`
             : b.d === "g3" ? `Release approval is decided by the requester, an Owner or an Admin. You are viewing as ${b.have}.`
               : b.d === "rollback" ? `A rollback is asked by the requester, an Owner or an Admin. You are viewing as ${b.have}.`
@@ -497,9 +497,9 @@ export function blockText(b: BlockCode, person = "This person"): string {
     case "commitChanged": return `The commit changed (now ${b.sha}). Read the new evidence, then decide.`;
     case "notMember": return `${person} is not a member of this project.`;
     case "cannotRequest": return `${person} cannot send a request: it needs a Requester, an Owner or an Admin.`;
-    // PRD 0.78 and 1.09: G1, G2, G3 and a rollback belong to the requester, a Product Owner or an Admin, whatever seat
-    // the log names (kontrak G3 section 2, as kontrak-agent-0.79 section 1 reads it).
-    case "needsRole": return b.act === "g1" || b.act === "g2" || b.act === "g3" || b.act === "rollback"
+    // PRD 0.78 and 1.09: G1, G2, G3, a rollback and an answer belong to the requester, a Product Owner or an Admin,
+    // whatever seat the log names (kontrak G3 section 2, as kontrak-agent-0.79 section 1 reads it; PRD 7.3).
+    case "needsRole": return b.act === "g1" || b.act === "g2" || b.act === "g3" || b.act === "rollback" || b.act === "answer"
       ? `${person} cannot decide ${ACT_NAME[b.act]}: it is decided by the requester, a Product Owner or an Admin.`
       : `${person} cannot decide ${ACT_NAME[b.act]}: it needs an ${b.role}${b.escalated ? " or, once escalated, the project Admin" : ""}.`;
     case "notLatestRelease": return `Only the latest release can be rolled back: run ${b.run} is live now.`;
@@ -517,16 +517,17 @@ export function blockCode(v: Viewer, r: RunState, d: Decision, _p: Policy = POLI
   }
   // An approved merge not applied yet: G2 is decided; it is not decided again while the worker merges.
   if (d === "g2" && r.applying?.kind === "merge") return { code: "applying" };
-  const admin = v.role === "Admin" && r.escalated;
   // PRD 0.78: the requester decides G1 and G2 of their own request whatever their role; the seat Owner (G1) or
   // Approver (G2), a Product Owner and an Admin decide anyone's. Who holds a seat is members.ts viewerCode's rule.
   const own = v.person === r.requester;
   if (d === "g1" && v.role !== "Owner" && v.role !== "Admin" && !own) return { code: "wrongRole", d, need: "Owner", have: v.role };
-  if (d === "answer" && v.role !== "Owner" && !admin) return { code: "wrongRole", d, need: "Owner", have: v.role };
+  // The AI's question (PRD 7.3): the person who sent the request, a Product Owner or an Admin answers.
+  if (d === "answer" && v.role !== "Owner" && v.role !== "Admin" && !own) return { code: "wrongRole", d, need: "Owner", have: v.role };
   if (d === "parked") {
     const by = waitingOn(r)!;
-    // A run stopped with its project: its Product Owner or the Admin (Alvien, 23 Dec 2026).
-    return v.role === by || (v.role === "Admin" && r.parkCause === "killSwitch") ? null : { code: "wrongRole", d, need: by, have: v.role };
+    // A run stopped with its project: its Product Owner or the Admin (Alvien, 23 Dec 2026). One that waited past its time
+    // went to the Admin too, and its failure card says so.
+    return v.role === by || (v.role === "Admin" && (r.parkCause === "killSwitch" || r.escalated)) ? null : { code: "wrongRole", d, need: by, have: v.role };
   }
   if (d === "g2" && !own && v.role !== "Approver" && v.role !== "Owner" && v.role !== "Admin") return { code: "wrongRole", d, need: "Approver", have: v.role };
   if (d === "g3" || d === "rollback") {
@@ -1288,8 +1289,10 @@ const decided = (v: Viewer, r: RunState, gate: "g1" | "g2" | "answer", title: st
     ? { ...human(v, title, `${text} Decided through escalation by the project Admin; the decision belonged to ${POOL[gate]}.`, at), viaEscalation: true }
     : human(v, title, text, at);
 
-export function answerQuestion<R extends RunState>(r: R, v: Viewer, answer: string, at: number): R | null {
-  if (blockReason(v, r, "answer") || !r.question?.options.includes(answer) || !r.resume) return null;
+/** `answer`: one of the options the AI offered, or the person's own words (the question card has a field for them). */
+export function answerQuestion<R extends RunState>(r: R, v: Viewer, words: string, at: number): R | null {
+  const answer = words.trim();
+  if (blockReason(v, r, "answer") || !r.question || !answer || !r.resume) return null;
   const a = decided(v, r, "answer", "Question answered", `"${r.question.text}" Answer: ${answer}.`, at);
   return enter({ ...r, question: { ...r.question, answer }, resume: null }, r.resume, at, r.resume === "building" ? { ...a, directed: true } : a);
 }

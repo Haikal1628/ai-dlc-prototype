@@ -21,7 +21,7 @@ describe("block sentences, byte for byte", () => {
     ["already decided", blockReason(v("Sari", "Owner"), g.verified, "g1"), "Already decided by Ana, at 08:00 UTC."],
     ["applying", blockReason(v("Sari", "Approver"), g.applying, "g2"), "A decision on this run is being applied. Wait for it to finish."],
     ["g1 role", blockReason(v("Dimas", "Approver"), g.atG1, "g1"), "Plan approval is decided by an Owner. You are viewing as Approver."],
-    ["answer role", blockReason(v("Dimas", "Approver"), g.asked, "answer"), "Questions are answered by an Owner. You are viewing as Approver."],
+    ["answer role", blockReason(v("Dimas", "Approver"), g.asked, "answer"), "Questions are answered by the requester, an Owner or an Admin. You are viewing as Approver."],
     // PRD 0.78: a G2 role refusal and the three separation-of-duties refusals are no longer produced; their sentences
     // still word an old answer, so blockText keeps them byte for byte.
     ["g2 role", blockText({ code: "wrongRole", d: "g2", need: "Approver", have: "Owner" }), "Final approval is decided by an Approver. You are viewing as Owner."],
@@ -36,7 +36,8 @@ describe("block sentences, byte for byte", () => {
     ["not member", viewerFor(project, "Zed", "g1", g.atG1, T) as string, "Zed is not a member of this project."],
     ["cannot request", viewerFor(project, "Obi", "request", g.atG1, T) as string, "Obi cannot send a request: it needs a Requester, an Owner or an Admin."],
     ["needs role", viewerFor(project, "Dimas", "g1", g.atG1, T) as string, "Dimas cannot decide the plan approval: it is decided by the requester, a Product Owner or an Admin."],
-    ["needs role escalated", viewerFor(project, "Dimas", "answer", { ...g.asked, escalated: true }, T) as string, "Dimas cannot decide this question: it needs an Owner or, once escalated, the project Admin."],
+    ["needs role answer", viewerFor(project, "Dimas", "answer", { ...g.asked, escalated: true }, T) as string, "Dimas cannot decide this question: it is decided by the requester, a Product Owner or an Admin."],
+    ["needs role escalated", viewerFor(project, "Obi", "parked", { ...g.parked, parkCause: "g1Timeout", escalated: true }, T) as string, "Obi cannot decide this parked run: it needs an Owner or, once escalated, the project Admin."],
     ["needs role kill", viewerFor(project, "Dimas", "kill", g.atG1, T) as string, "Dimas cannot decide the kill switch: it needs an Admin."],
   ];
   it.each(cases)("%s", (_, got, want) => expect(got).toBe(want));

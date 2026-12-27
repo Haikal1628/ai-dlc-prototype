@@ -101,6 +101,13 @@ export function viewerCode(p: Project, person: string, act: Act, r: RunState, at
     if (roles.includes("Admin")) return { person, role: act === "g1" && r.escalated ? "Admin" : role };
     return { code: "needsRole", act, role, escalated: r.escalated };
   }
+  // The AI's question (PRD 4.3 and 7.3): the person who sent the request answers it, whatever their two permissions (those
+  // are about sending and approving); a Product Owner or an Admin may too. Left unanswered it parks for the same people.
+  if (act === "answer" || (act === "parked" && r.parkCause === "questionTimeout")) {
+    if (roles.includes("Owner") || person === r.requester) return { person, role: "Owner" };
+    if (roles.includes("Admin")) return { person, role: r.escalated ? "Admin" : "Owner" };
+    return { code: "needsRole", act, role, escalated: r.escalated };
+  }
   // Decision 31 revised (PRD 0.43): the Admin gives the final approval. The seat keeps its id, "Approver", in code and in
   // the append-only log; an Admin holds it as well as a former Tech Lead, so no logged run changes meaning.
   // Q17: with the Tech Lead gone, the Approver seat (a run parked for it) is the Product Owner's and the Admin's.
