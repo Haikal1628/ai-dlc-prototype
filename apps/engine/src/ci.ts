@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { scrubbedEnv, sh } from "./proc";
+import { scrubbedEnv, sh, type Ran } from "./proc";
 import type { ProjectConfig } from "./project";
 
 export interface CiCommand { command: string; exit: number; ms: number; tail: string }
@@ -19,17 +19,25 @@ export function ciCommands(ci: readonly string[][], acceptance: readonly string[
   return placeholder && tests.length ? [...ci, ["bun", "test", ...tests.map((f) => `./${f}`)]] : [...ci];
 }
 
+/** How long one command may take. */
+const LIMIT_MS = 120_000;
+/** What the engine had to do to end a command, for the Software Engineer who can repair the test and for QA. */
+const endedBy = (r: Ran, limitMs: number): string[] =>
+  r.stopped ? [`It was still running after ${Math.round(limitMs / 1000)} seconds, so the engine stopped it.`]
+  : r.left ? [`It ended but left a program running, which the engine ${r.left === "stopped" ? "stopped" : "could not stop"}. A test has to stop what it starts.`] : [];
+
 /**
  * Runs the project's CI commands in order and stops at the first failure; keeps the last lines of each output.
  * The commands run code an agent wrote, so they get an empty home folder: no sign-in or key files of the person to read.
+ * `bun` is the engine's own runtime, started by its path: behind Windows' `bun.cmd` what a test left running is not found.
  */
-export async function runCi(dir: string, cfg: ProjectConfig): Promise<CiRun> {
+export async function runCi(dir: string, cfg: ProjectConfig, limitMs = LIMIT_MS): Promise<CiRun> {
   const home = mkdtempSync(path.join(tmpdir(), "aidlc-ci-home-"));
   const env = { ...scrubbedEnv(), HOME: home, USERPROFILE: home, HOMEPATH: home, APPDATA: home, LOCALAPPDATA: home };
   const commands: CiCommand[] = [];
   for (const cmd of cfg.ci) {
-    const r = await sh(cmd, dir, 120_000, env);
-    commands.push({ command: cmd.join(" "), exit: r.exit, ms: r.ms, tail: r.out.trim().split(/\r?\n/).slice(-20).join("\n") });
+    const r = await sh(cmd[0] === "bun" ? [process.execPath, ...cmd.slice(1)] : cmd, dir, limitMs, env, { group: true });
+    commands.push({ command: cmd.join(" "), exit: r.exit, ms: r.ms, tail: [...r.out.trim().split(/\r?\n/).slice(-20), ...endedBy(r, limitMs)].join("\n").trim() });
     if (r.exit !== 0) break;
   }
   return { pass: commands.every((c) => c.exit === 0), ms: commands.reduce((n, c) => n + c.ms, 0), commands };

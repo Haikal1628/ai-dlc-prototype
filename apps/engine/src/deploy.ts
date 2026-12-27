@@ -5,7 +5,7 @@ import path from "node:path";
 import { deployOf, healthPassed, previewOf, type DeployRead, type Health, type HealthTarget, type PreviewRead } from "@starterkit/shared/aidlc/deploy";
 import type { DeployStep } from "@starterkit/shared/aidlc/events";
 import { forgetWorktree, halfMade } from "./git";
-import { replaceFile, sh, scrubbedEnv } from "./proc";
+import { alive, replaceFile, scrubbedEnv, sh, stopPid } from "./proc";
 
 /**
  * The deploy's machinery (kontrak G3 sections 3, 7 and 8; PRD 8.6 step 2): code, no agent. Settings come from the merge
@@ -212,10 +212,6 @@ export async function dropWorktree(repo: string, dir: string | null): Promise<vo
   await forgetWorktree(repo, dir);
 }
 
-/** Whether the process still runs (signal 0 checks without touching it). */
-export function alive(pid: number): boolean {
-  try { process.kill(pid, 0); return true; } catch { return false; }
-}
 /** When the process started (ms since 1970), from the operating system; null when it is gone or cannot be read. */
 export async function processStart(pid: number): Promise<number | null> {
   // Read twice at most, the second time with longer: PowerShell on a busy Windows can take over 20 s to start, and a time
@@ -232,21 +228,6 @@ export async function processStart(pid: number): Promise<number | null> {
 }
 /** How far the operating system's start time may be from the one the engine wrote and still be the same process. */
 const SAME_PROCESS_MS = 60_000;
-/** Stops a process the engine started, with its children, by its own PID (never by name). True once it is gone. */
-async function stopPid(pid: number): Promise<boolean> {
-  if (!alive(pid)) return true;
-  if (process.platform === "win32") await sh(["taskkill", "/PID", String(pid), "/T", "/F"], process.cwd(), 30_000);
-  else {
-    for (const sig of ["SIGTERM", "SIGKILL"] as const) {
-      try { process.kill(-pid, sig); } catch { /* not a group leader */ }
-      try { process.kill(pid, sig); } catch { /* already gone */ }
-      for (let i = 0; i < 50 && alive(pid); i++) await Bun.sleep(100);
-      if (!alive(pid)) return true;
-    }
-  }
-  for (let i = 0; i < 50 && alive(pid); i++) await Bun.sleep(100);
-  return !alive(pid);
-}
 /**
  * Stops the server a slot names when it is still the process the engine started: a PID whose start time differs (the
  * server ended and the number went to another program, after a restart for instance) is left alone, as already gone.

@@ -418,8 +418,9 @@ async function runFleet(pos: string[], opt: Record<string, string>, makeAgents: 
   }
 }
 
-/** Runs the CLI and exits: 0 done, 1 refused (reason printed), 2 wrong usage. */
+/** Runs the CLI and exits: 0 done, 1 refused (reason printed), 2 wrong usage. Ctrl+C ends the project's checks at work too (`proc.ts`). */
 export function main(argv: string[], makeAgents: MakeAgents, defaults: CliDefaults = {}): void {
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(sig, () => process.exit(1));
   runCli(argv, makeAgents, stdinAsk, defaults).then(
     (code) => process.exit(code),
     (e: unknown) => {

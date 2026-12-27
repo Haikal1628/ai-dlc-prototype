@@ -47,7 +47,7 @@ export const realBrowserCheck: BrowserCheck = async (dir, entry, out, more = {})
   const said = r.stdout ?? r.out, report = reportOf(said), n = more.screens?.length ?? 0;
   let text = reportText(said) || r.out.trim().slice(-2000), broken = report?.error;
   if (!report) {
-    broken = r.ms >= LIMIT_MIN * 60_000 ? `it was still running after ${LIMIT_MIN} minutes, so it was stopped` : text.split("\n").at(-1)!.trim().slice(0, 300) || `it ended with code ${r.exit}`;
+    broken = r.stopped ? `it was still running after ${LIMIT_MIN} minutes, so it was stopped` : text.split("\n").at(-1)!.trim().slice(0, 300) || `it ended with code ${r.exit}`;
     text = `${text}\nThe browser check could not run: ${broken}`.trim();
   }
   const command = `${BROWSER_COMMAND} (${entry}${n ? `, ${n} screen${n > 1 ? "s" : ""} of the plan` : ""}, desktop and phone, light and dark)`;

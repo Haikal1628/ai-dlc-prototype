@@ -175,7 +175,7 @@ async function copies(repo: string, v: string, files: readonly string[], into: s
   for (const x of [index, `${index}.lock`]) rmSync(x, { force: true });
   const env = { ...scrubbedEnv(), GIT_DIR: (await git(repo, "rev-parse", "--absolute-git-dir")).out.trim(), GIT_WORK_TREE: into, GIT_INDEX_FILE: index };
   const run = async (args: string[], input?: string) => {
-    const r = await sh(["git", ...args], into, 120_000, env, undefined, input);
+    const r = await sh(["git", ...args], into, 120_000, env, { input });
     if (r.exit !== 0) throw new Error(`git ${args[0]} for ${v.slice(0, 7)} failed (${r.exit}): ${r.out.trim().slice(-300)}`);
   };
   await run(["read-tree", v]);

@@ -252,9 +252,11 @@ describe("child process lines", () => {
   test("onLine gets each stdout line as it comes, the result still holds all of it, a throwing watcher changes nothing", async () => {
     const { sh } = await import("../src/proc");
     const seen: string[] = [];
-    const r = await sh([process.execPath, "-e", "process.stdout.write('a\\r\\nb\\n'); await Bun.sleep(20); process.stdout.write('c')"], process.cwd(), 30_000, undefined, (l) => {
-      seen.push(l);
-      if (l === "a") throw new Error("watcher broke");
+    const r = await sh([process.execPath, "-e", "process.stdout.write('a\\r\\nb\\n'); await Bun.sleep(20); process.stdout.write('c')"], process.cwd(), 30_000, undefined, {
+      onLine: (l) => {
+        seen.push(l);
+        if (l === "a") throw new Error("watcher broke");
+      },
     });
     expect(seen).toEqual(["a", "b", "c"]);
     expect(r.exit).toBe(0);
