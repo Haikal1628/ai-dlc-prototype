@@ -42,7 +42,7 @@ export function KillHistoryScreen() {
     <SettingsFrame tab="history">
       <FilterSurface>
         {list.staleError && <StaleNotice q={list.query} />}
-        <FilterLayout<{ q: string }> search={{ key: "q", label: t("admin.history.search"), placeholder: t("admin.history.searchPlaceholder") }} busy={list.paging.busy}
+        <FilterLayout<{ q: string }> search={{ key: "q", label: t("admin.history.search"), placeholder: t("admin.history.searchPlaceholder"), quietLabel: true }} busy={list.paging.busy}
           values={{ q: list.state.q }} defaults={{ q: "" }} fields={[{ key: "q", label: t("admin.history.searchField") }]}
           onApply={(v, o) => list.set(v, o)} filters={() => null}>
           {({ summary }) => (

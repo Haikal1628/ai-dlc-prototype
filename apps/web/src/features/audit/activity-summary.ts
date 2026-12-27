@@ -1,9 +1,9 @@
 import type { ActivityDto } from "@starterkit/shared/contracts/audit";
 import { englishOf, type Say } from "@/lib/shared/words/fill";
-import { AUDIT_WORDS } from "@/lib/shared/words/audit-words";
+import { AUDIT_ENTRY_WORDS } from "@/lib/shared/words/audit-entry-words";
 
-type AuditKey = keyof typeof AUDIT_WORDS;
-const ENGLISH: Say<AuditKey> = englishOf(AUDIT_WORDS);
+type AuditKey = keyof typeof AUDIT_ENTRY_WORDS;
+const ENGLISH: Say<AuditKey> = englishOf(AUDIT_ENTRY_WORDS);
 
 const TYPES = ["user", "role", "permission", "project", "profile", "workflow", "connector", "space", "approval"];
 /** Event identity only: no lookup or assumption that the target still exists. A recorded type this build doesn't name shows as recorded. */

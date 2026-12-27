@@ -97,7 +97,7 @@ export function AidlcDecisionsScreen() {
       <PageHeader title={t("dec.title")} description={t("ui.list.dec.lead")} />
       <FilterSurface>
         {q.staleError && <StaleNotice q={q.query} />}
-        <FilterLayout<typeof DEFAULTS> search={{ key: "q", label: t("dec.search"), placeholder: t("dec.searchPlaceholder") }} busy={q.paging.busy}
+        <FilterLayout<typeof DEFAULTS> search={{ key: "q", label: t("dec.search"), placeholder: t("dec.searchPlaceholder"), quietLabel: true }} busy={q.paging.busy}
           values={{ q: q.state.q, kind: q.state.kind }} defaults={DEFAULTS} fields={fields} onApply={(v, o) => q.set(v, o)}
           filters={(draft, patch) => (
             <FilterChecks label={t("dec.kindFilter")} value={draft.kind} options={withCounts(kindOptions, counts ? { g1: counts.g1, g2: counts.g2, g3: counts.g3, answer: counts.answer, parked: counts.parked } : undefined)} onChange={(kind) => patch({ kind })} />

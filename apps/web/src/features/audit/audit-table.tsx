@@ -131,7 +131,7 @@ export function AuditTable<T extends { id: string; at: string }, F extends Audit
       {entryNotice}
       {t.staleError && <Notice tone="warn" live>{w("audit.stale", { noun })} {errorText(t.staleError)}</Notice>}
       {t.viewNotRemembered && <Notice>{w("audit.tooLong")}</Notice>}
-      <FilterLayout<Record<string, string>> search={{ key: "user", label: app?.search ?? w("audit.searchUser"), placeholder: app?.hint ?? w("audit.userHint"), maxLength: 64 }} busy={t.paging.busy} values={values} defaults={defaults} fields={[{ key: "user", label: w("audit.user") }, ...filterFields, ...exactFilters?.fields ?? []]}
+      <FilterLayout<Record<string, string>> search={{ key: "user", label: app?.search ?? w("audit.searchUser"), placeholder: app?.hint ?? w("audit.userHint"), maxLength: 64, quietLabel: !!app }} busy={t.paging.busy} values={values} defaults={defaults} fields={[{ key: "user", label: w("audit.user") }, ...filterFields, ...exactFilters?.fields ?? []]}
         onApply={(next, options) => {
           const patch = Object.fromEntries(matchKeys.filter(([key]) => next[key] !== values[key]).map(([key]) => [key, next[key]]));
           if (exactFilters) Object.assign(patch, exactFilters.clearPatch(next, values));

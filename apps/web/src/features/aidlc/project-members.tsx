@@ -123,7 +123,7 @@ export function ProjectMembers({ space, name, can, myRoles }: {
     <div className="grid gap-6" onPointerDown={() => void loadDialogs()}>
       <FilterSurface>
         {q.staleError && <StaleNotice q={q.query} />}
-        <FilterLayout search={{ key: "q", label: t("members.search"), placeholder: t("members.searchPlaceholder") }} busy={q.paging.busy}
+        <FilterLayout search={{ key: "q", label: t("members.search"), placeholder: t("members.searchPlaceholder"), quietLabel: true }} busy={q.paging.busy}
           values={{ q: q.state.q }} defaults={{ q: "" }} fields={[{ key: "q", label: t("members.searchField") }]} onApply={(v, o) => q.set(v, o)} filters={() => null}>
           {({ summary }) => (
             <Panel flush size="roomy" title={t("members.title")} count={panelCount(q.total, q.totalCapped)} legend={legend} legendAt="foot"

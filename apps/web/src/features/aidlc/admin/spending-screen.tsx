@@ -130,7 +130,7 @@ export function AdminSpendingScreen() {
           </div>
           <FilterSurface>
             {list.staleError && <StaleNotice q={list.query} />}
-            <FilterLayout<typeof DEFAULTS> search={{ key: "q", label: t("admin.spend.search"), placeholder: t("admin.spend.searchPlaceholder") }} busy={list.paging.busy}
+            <FilterLayout<typeof DEFAULTS> search={{ key: "q", label: t("admin.spend.search"), placeholder: t("admin.spend.searchPlaceholder"), quietLabel: true }} busy={list.paging.busy}
               values={{ q: list.state.q, outcome: list.state.outcome }} defaults={DEFAULTS}
               fields={[
                 { key: "q", label: t("admin.spend.searchField") },

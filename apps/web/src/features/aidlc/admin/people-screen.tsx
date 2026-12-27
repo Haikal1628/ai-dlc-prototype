@@ -177,7 +177,7 @@ function AdminPeople() {
   return (
     <FilterSurface>
       {list.staleError && <StaleNotice q={list.query} />}
-      <FilterLayout<AdminPeopleFilters> search={{ key: "q", label: t("admin.people.search"), placeholder: t("admin.people.searchPlaceholder") }} busy={list.paging.busy}
+      <FilterLayout<AdminPeopleFilters> search={{ key: "q", label: t("admin.people.search"), placeholder: t("admin.people.searchPlaceholder"), quietLabel: true }} busy={list.paging.busy}
         values={values} defaults={ADMIN_DEFAULTS} description={t("admin.people.filtersText")}
         fields={[
           { key: "q", label: t("admin.audit.searchField") },
@@ -213,7 +213,7 @@ function ViewerPeople() {
   return (
     <FilterSurface>
       {list.staleError && <StaleNotice q={list.query} />}
-      <FilterLayout<UserFilters> search={{ key: "q", label: t("admin.people.search"), placeholder: t("admin.people.searchPlaceholder") }} busy={list.paging.busy}
+      <FilterLayout<UserFilters> search={{ key: "q", label: t("admin.people.search"), placeholder: t("admin.people.searchPlaceholder"), quietLabel: true }} busy={list.paging.busy}
         values={values} defaults={VIEWER_DEFAULTS} description={t("admin.people.filtersText")}
         fields={[{ key: "q", label: t("admin.audit.searchField") }, { key: "status", label: t("members.col.status"), multiple: true, format: status.format }, { key: "role", label: t("admin.people.role"), multiple: true }]}
         onApply={(v, o) => list.set(v, o)}

@@ -6,6 +6,8 @@ import { Button } from "../ui/button";
 import { FilterChip } from "./badges";
 import { FilterPanel } from "./filter-panel";
 import { FilterFocusId, FilterGroups } from "./filter-group";
+import { Icon } from "../ui/icon";
+import { SearchIcon } from "../ui/icons";
 import { Input } from "../ui/input";
 import { useDelayedFlag } from "../motion";
 import { cn } from "../lib/cn";
@@ -50,7 +52,8 @@ export function FilterLayout<F extends Record<string, string>>({ values, default
   values: F; defaults: F; fields: readonly FilterField<keyof F & string>[];
   onApply: (values: F, options: { history: "push" | "replace" }) => void;
   filters: (values: F, patch: (values: Partial<F>) => void) => ReactNode;
-  search?: { key: keyof F & string; label: string; placeholder: string; maxLength?: number };
+  /** `quietLabel`: the label is for assistive technology only; a search icon and the placeholder show what the field is. */
+  search?: { key: keyof F & string; label: string; placeholder: string; maxLength?: number; quietLabel?: boolean };
   children: (parts: { summary: ReactNode; isOpen: boolean; flush: () => void }) => ReactNode; busy?: boolean; description?: string;
 }) {
   const k = useKitT();
@@ -138,10 +141,11 @@ export function FilterLayout<F extends Record<string, string>>({ values, default
   // status below announces it; this shows it on the search row, one line beside the field, so nothing moves. Delayed
   // like every busy cue (LOADING), so a fast answer shows nothing.
   const updating = useDelayedFlag(busy);
-  const recordSearch = (phone: boolean) => search ? <div data-slot="record-search" className={phone ? "flex min-w-0 flex-1 items-center gap-2 md:hidden" : "flex min-w-0 flex-1 basis-52 items-center gap-2 max-md:hidden"}>
-      <label htmlFor={`${prefix}-search${phone ? "-phone" : ""}`} className="shrink-0 text-body-sm text-fg-2">{search.label}</label>
+  const recordSearch = (phone: boolean) => search ? <div data-slot="record-search" className={phone ? "relative flex min-w-0 flex-1 items-center gap-2 md:hidden" : "relative flex min-w-0 flex-1 basis-52 items-center gap-2 max-md:hidden"}>
+      <label htmlFor={`${prefix}-search${phone ? "-phone" : ""}`} className={search.quietLabel ? "sr-only" : "shrink-0 text-body-sm text-fg-2"}>{search.label}</label>
+      {search.quietLabel && <Icon icon={SearchIcon} className="pointer-events-none absolute left-2.5 size-4 text-fg-3" />}
       <Input ref={phone ? phoneSearchInput : searchInput} id={`${prefix}-search${phone ? "-phone" : ""}`} value={current[search.key]} placeholder={search.placeholder} maxLength={search.maxLength ?? 200}
-        className="min-w-0 text-body-sm" onFocus={() => { searchFocused.current = true; }}
+        className={cn("min-w-0 text-body-sm", search.quietLabel && "pl-8")} onFocus={() => { searchFocused.current = true; }}
         onBlur={e => {
           if (!e.relatedTarget && !e.currentTarget.getClientRects().length) focusSearch();
           else searchFocused.current = false;

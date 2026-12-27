@@ -30,7 +30,7 @@ export function NotificationsCard() {
     }
   }
   return (
-    <Panel title="Notifications" description="How the app reaches you. Each change is saved right away.">
+    <Panel size="roomy" title="Notifications" description="How the app reaches you. Each change is saved right away.">
       {q.isError && !q.data ? <ErrorState title="Couldn't load your notification settings" cause="Try again to change them." onRetry={() => void q.refetch()} />
         : <div className="-mx-2"><NotificationSettings value={q.data} busy={busy} bell={starter} onSave={(key, set) => void save(key, set)} /></div>}
     </Panel>

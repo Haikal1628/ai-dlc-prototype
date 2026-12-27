@@ -31,12 +31,12 @@ export function useAppActivity(own: { title: string; description: string }) {
     : { ...own, tabs, segment };
 }
 
-/** The Audit tabs, then the Changes / Sign-ins segment, as `useAppActivity` says. */
+/** The Audit tabs and, on the same row, the Changes / Sign-ins segment, as `useAppActivity` says; a narrow screen wraps them. */
 export function AppActivityNav({ current, tabs, segment }: { current: Segment; tabs: boolean; segment: boolean }) {
   const router = useRouter(), t = useScreenT(AUDIT_WORDS);
   if (!tabs && !segment) return null;
   return (
-    <div className="grid gap-4">
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
       {tabs && <AuditTabs current="activity" words={{ label: t("audit.tabs"), decisions: t("audit.tabDecisions"), activity: t("audit.tabActivity") }} />}
       {/* The same segmented control as Results and Spending; each log keeps its own URL (and its filters there). */}
       {segment && <Segmented label={t("audit.tabActivity")} value={current} options={[{ value: "changes", label: t("audit.changes") }, { value: "sign-ins", label: t("audit.signIns") }] as const} onChange={(v) => { if (v !== current) router.push(HREF[v]); }} />}

@@ -17,7 +17,7 @@ import { activityEntry, projectDetail, userDetail } from "@/lib/shared/queries";
 import { activitySummary } from "./activity-summary";
 import { EntryDialog } from "./entry-dialog";
 import { useScreenT } from "@/components/screen-words";
-import { AUDIT_WORDS } from "@/lib/shared/words/audit-words";
+import { AUDIT_ENTRY_WORDS } from "@/lib/shared/words/audit-entry-words";
 import { actionText } from "@/lib/shared/activity-words";
 import { RefreshIcon } from "@starterkit/ui/ui/icons";
 import { Icon } from "@starterkit/ui/ui/icon";
@@ -31,7 +31,7 @@ function CopyEntryLink({ id }: { id: string }) {
   const [feedback, setFeedback] = useState<"" | "copied" | "failed">("");
   const [busy, setBusy] = useState(false);
   const [url, setUrl] = useState("");
-  const pending = useRef(false), alive = useRef(true), t = useScreenT(AUDIT_WORDS);
+  const pending = useRef(false), alive = useRef(true), t = useScreenT(AUDIT_ENTRY_WORDS);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   async function copy() {
     if (pending.current || !currentEntry(id)) return;
@@ -61,7 +61,7 @@ function RecordAvailability({ entry }: { entry: ActivityDto }) {
   return null;
 }
 function RecordCheck({ read, href, open, entryId }: { read: { key: readonly string[]; url: string }; href: string; open: "audit.openUser" | "audit.openProject"; entryId: string }) {
-  const t = useScreenT(AUDIT_WORDS);
+  const t = useScreenT(AUDIT_ENTRY_WORDS);
   const query = useQuery({ queryKey: read.key, queryFn: ({ signal }) => api<unknown>(read.url, { signal }), retry: false, staleTime: 0 });
   let content;
   if (query.isFetching || query.isPending) content = <span role="status" className="text-body-sm text-fg-3">{t("audit.checking")}</span>;
@@ -78,7 +78,7 @@ export function ActivityEntryDialog({ id, onClose, returnFocus, onInvestigate }:
   onInvestigate: (entryId: string, filter: { actorId: string } | { targetType: string; targetId: string }) => void;
 }) {
   const read = activityEntry(id);
-  const t = useScreenT(AUDIT_WORDS);
+  const t = useScreenT(AUDIT_ENTRY_WORDS);
   const query = useQuery({ queryKey: read.key, queryFn: ({ signal }) => api<ActivityDto>(read.url!, { signal }), enabled: read.url !== null, retry: false });
   const code = status(query.error);
   const terminal = read.url === null || code === 403 || code === 404;

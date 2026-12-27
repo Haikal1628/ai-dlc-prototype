@@ -86,7 +86,7 @@ export function AidlcRequestsScreen() {
       <PageHeader title={t("reqs.title")} description={t("ui.list.reqs.lead")} actions={<NewRequest />} />
       <FilterSurface>
         {q.staleError && <StaleNotice q={q.query} />}
-        <FilterLayout<typeof DEFAULTS> search={{ key: "q", label: t("reqs.search"), placeholder: t("reqs.searchPlaceholder") }} busy={q.paging.busy}
+        <FilterLayout<typeof DEFAULTS> search={{ key: "q", label: t("reqs.search"), placeholder: t("reqs.searchPlaceholder"), quietLabel: true }} busy={q.paging.busy}
           values={{ q: q.state.q, status: q.state.status }} defaults={DEFAULTS} fields={fields} onApply={(v, o) => q.set(v, o)}
           filters={(draft, patch) => (
             <FilterChecks label={t("reqs.statusFilter")} value={draft.status} options={withCounts(statusOptions, counts ? { running: counts.running, waiting: counts.waiting, parked: counts.parked, done: counts.done } : undefined)} onChange={(status) => patch({ status })} />

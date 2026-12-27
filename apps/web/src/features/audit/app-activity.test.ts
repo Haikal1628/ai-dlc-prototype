@@ -28,6 +28,8 @@ describe("App activity (Q38)", () => {
     expect(admin).toMatch(/role="radiogroup"[^>]*aria-label="App activity"/);
     expect(admin).toMatch(/<button (?=[^>]*role="radio")(?=[^>]*aria-checked="true")[^>]*>(?:<[^>]+>)*Sign-ins/);
     expect(admin).toMatch(/<button (?=[^>]*role="radio")(?=[^>]*aria-checked="false")[^>]*>(?:<[^>]+>)*Changes/);
+    // B6: both switches stand on one row (wrapping only where they don't fit).
+    expect(admin).toMatch(/<div class="flex flex-wrap [^"]*"><nav[^>]*>.*<\/nav>.*role="radiogroup"/s);
     const reader = html(["audit.view"], false);
     expect(reader).toContain("<h1>Audit</h1>");
     expect(reader).not.toContain("Run decisions");

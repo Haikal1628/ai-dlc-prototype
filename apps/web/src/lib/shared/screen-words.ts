@@ -1,6 +1,6 @@
 import { ACTION_LABEL, EVENT_LABEL, METHOD_LABEL } from "@starterkit/shared/audit";
 import { CHANGE_WORDS } from "@starterkit/shared/audit-changes";
-import { AUDIT_WORDS } from "./words/audit-words";
+import { AUDIT_ENTRY_WORDS } from "./words/audit-entry-words";
 import { DEVICES_WORDS, NOT_FOUND_WORDS, SESSIONS_WORDS, TIME_WORDS } from "./words/shell-words";
 import { FORM_WORDS, USER_WORDS } from "./words/user-words";
 
@@ -17,7 +17,7 @@ const prefixed = <P extends string, T extends Record<string, string>>(p: P, t: T
  * values (names, role names, permission names, IDs, CSV files) are never here: only labels and sentences.
  */
 export const SCREEN_WORDS = {
-  ...NOT_FOUND_WORDS, ...SESSIONS_WORDS, ...DEVICES_WORDS, ...TIME_WORDS, ...USER_WORDS, ...FORM_WORDS, ...AUDIT_WORDS,
+  ...NOT_FOUND_WORDS, ...SESSIONS_WORDS, ...DEVICES_WORDS, ...TIME_WORDS, ...USER_WORDS, ...FORM_WORDS, ...AUDIT_ENTRY_WORDS,
   // The activity log's vocabulary (packages/shared/audit.ts), each action, sign-in event and method by its own name.
   ...prefixed("action.", ACTION_LABEL),
   ...prefixed("event.", EVENT_LABEL),

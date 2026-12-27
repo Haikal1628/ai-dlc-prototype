@@ -218,7 +218,7 @@ export function AdminAuditScreen() {
       </div>
       <FilterSurface>
         {list.staleError && <StaleNotice q={list.query} />}
-        <FilterLayout<typeof DEFAULTS> search={{ key: "q", label: t("admin.audit.search"), placeholder: t("admin.audit.searchPlaceholder") }} busy={list.paging.busy}
+        <FilterLayout<typeof DEFAULTS> search={{ key: "q", label: t("admin.audit.search"), placeholder: t("admin.audit.searchPlaceholder"), quietLabel: true }} busy={list.paging.busy}
           values={{ q: list.state.q, kind: list.state.kind, outcome: list.state.outcome, personId: list.state.personId }} defaults={DEFAULTS}
           fields={[
             { key: "q", label: t("admin.audit.searchField") },

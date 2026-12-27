@@ -45,9 +45,9 @@ export function RolesScreen() {
             <caption className="sr-only">{t("admin.roles.matrix")}</caption>
             <thead>
               <tr className="bg-tray">
-                <th scope="col" className="px-4 py-2 text-body-sm font-normal text-fg-2">{t("admin.roles.col.action")}</th>
+                <th scope="col" className="py-2 pr-4 pl-card text-body-sm font-normal text-fg-2">{t("admin.roles.col.action")}</th>
                 {MATRIX_ROLES.map((r) => (
-                  <th key={r} scope="col" className="px-4 py-2 text-center font-normal">
+                  <th key={r} scope="col" className="px-4 py-2 text-center last:pr-card font-normal">
                     <span className="grid"><span className="text-body-sm font-medium text-fg">{t(ROLE_NAME[r])}</span><span className="text-caption text-fg-3">{t(`admin.roles.scope.${r}`)}</span></span>
                   </th>
                 ))}
@@ -56,8 +56,8 @@ export function RolesScreen() {
             <tbody>
               {roleMatrix().map(({ row, cells }) => (
                 <tr key={row} className="border-t border-line">
-                  <th scope="row" className="px-4 py-3 text-body font-normal text-fg">{t(`admin.roles.row.${row}`)}</th>
-                  {MATRIX_ROLES.map((r) => <td key={r} className="px-4 py-3 text-center"><Cell cell={cells[r]} /></td>)}
+                  <th scope="row" className="py-3 pr-4 pl-card text-body font-normal text-fg">{t(`admin.roles.row.${row}`)}</th>
+                  {MATRIX_ROLES.map((r) => <td key={r} className="px-4 py-3 text-center last:pr-card"><Cell cell={cells[r]} /></td>)}
                 </tr>
               ))}
             </tbody>
