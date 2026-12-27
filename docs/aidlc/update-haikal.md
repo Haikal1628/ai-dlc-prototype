@@ -66,8 +66,10 @@ Agent pemeriksa rencana (D1) dan penyebab parkir `stepFailed` sudah ada sejak pu
 
 - Project "Landing travel": 2 request sampai masuk ke `main`.
 - Project "Sistem Booking Lapangan Futsal": request pertama lolos automatic checks dan QA, menunggu persetujuan akhir.
+- Project "Daftar tugas" (salinan `new-order-aidlc/todolist`, 27 Des 2026, laptop Haikal): satu request dari New request sampai
+  live lewat web, G1, G2, dan G3 diputuskan di layar. Sekitar 10 menit dan $1,82. Pengiriman ke GitHub dimatikan.
 
-Data kedua project ada di laptop Alvien, tidak ikut ke repository ini.
+Data dua project pertama ada di laptop Alvien, yang ketiga di laptop Haikal; tidak ikut ke repository ini.
 
 ## 3. Daftar B, selesai 27 Desember 2026
 
@@ -126,7 +128,12 @@ Keputusan kecil yang diambil sambil mengerjakan, silakan dikoreksi. Yang menguba
   gagal di batas 5 detik saat laptop berat; semuanya lulus waktu diulang dengan batas 60 detik.
 - Connect GitHub: yang dicoba di browser baru alamat yang ditolak. Jalur berhasilnya baru dites dengan jawaban GitHub tiruan.
 - Undangan lewat email, sumber GitHub privat, dan batas unggahan lambat belum pernah dibuktikan.
-- Belum ada bagian B1 sampai B9 yang dicoba dengan Claude sungguhan; B8 dites dengan agent tiruan dan worker asli.
+- B1 dan B9 sudah dipakai di satu run nyata dengan Claude (project "Daftar tugas", bagian 2). B8 (foto) belum: dites dengan agent
+  tiruan dan worker asli.
+- **Diperbaiki 27 Des:** repository yang sudah pernah dikerjakan AI membawa `.aidlc/runs/1` dan seterusnya. Request pertama di project
+  barunya dulu menjadi run 1 lagi: agent membaca `request.md` lama, lalu dokumen dan tes terkunci run itu tertimpa. Sekarang nomor
+  request mulai sesudah run tertinggi di `main` (`lastRunOnMain`).
+- Project baru tidak memanggil Solution Architect dan UI/UX Designer sampai dinyalakan di Settings project.
 
 ## 6. Supaya tidak bentrok
 
