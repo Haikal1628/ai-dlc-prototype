@@ -1151,7 +1151,8 @@ export class Engine {
       return true;
     }
     if (a.kind === "release") return this.release(s, a.sha);
-    return this.rollback(s, a.by == null);
+    // Once live a person asked for it; before that it follows a release that failed, also when a person resumes it.
+    return this.rollback(s, s.run.stage === "releasing");
   }
   /**
    * Puts the tested commit in production (kontrak G3 section 3). The version live now stops first; if it does not, nothing
@@ -1211,7 +1212,8 @@ export class Engine {
    * the previous commit started again with its own production settings (the ones that released it, so a broken command
    * in this release cannot break its rollback too); with neither an earlier version nor a rollback command, this run's
    * version is stopped, as production was before its first release. `auto`: after a failed release; when that release
-   * never reached production (the slot is not this run's), there is nothing to undo and production stays as it was.
+   * never reached production (the slot is not this run's), there is nothing to undo and production stays as it was. One
+   * already done, its save lost in a crash, is only recorded.
    */
   private async rollback(s: State, auto: boolean): Promise<boolean> {
     const id = s.run.id, now = () => this.o.now(), slot = readSlot(this.deployHome, "production");
@@ -1220,9 +1222,14 @@ export class Engine {
       if (auto) {
         s.run = effectApplied(s.run, { kind: "rollback", sha: slot?.sha ?? "" }, now(), { nothingBefore: !slot?.sha });
         await this.save(s, "nothing to roll back");
+      if (slot?.undone?.run === id) {
+        s.run = effectApplied(s.run, { kind: "rollback", sha: slot.sha }, now(), { nothingBefore: slot.undone.nothingBefore });
+        await this.save(s, "rolled back");
         return true;
       }
-      return fail(slot ? `Only the latest release can be rolled back: run ${slot.run} is live now.` : "The engine has no record of a release in production.");
+        return true;
+      }
+      return fail(slot?.sha ? `Only the latest release can be rolled back: run ${slot.run} is live now.` : "The engine has no record of a release in production.");
     }
     const history = slot.history ?? [], target = history.at(-1) ?? null;
     // The rollback uses the settings in force when each release went live, never ones the run rolled back could change.
@@ -1232,7 +1239,7 @@ export class Engine {
     writeSlot(this.deployHome, "production", { ...slot, pid: null, startedAt: null });
     if (!own?.rollback && !target) {
       await dropWorktree(this.o.dir, slot.dir);
-      writeSlot(this.deployHome, "production", null);
+      writeSlot(this.deployHome, "production", { run: 0, sha: "", pid: null, startedAt: null, dir: null, at: now(), history: [], undone: { run: id, nothingBefore: true } });
       s.run = effectApplied(s.run, { kind: "rollback", sha: "" }, now(), { nothingBefore: true });
       await this.save(s, "rolled back");
       return true;
@@ -1257,7 +1264,7 @@ export class Engine {
     if (dir !== slot.dir) await dropWorktree(this.o.dir, slot.dir);
     // Production is the version before now, with the history before it; a rollback command with no earlier version leaves
     // whatever it started, kept by its PID.
-    writeSlot(this.deployHome, "production", { run: target?.run ?? 0, sha: target?.sha ?? "", pid: out.pid, startedAt: out.startedAt, dir, at: now(), history: history.slice(0, -1) });
+    writeSlot(this.deployHome, "production", { run: target?.run ?? 0, sha: target?.sha ?? "", pid: out.pid, startedAt: out.startedAt, dir, at: now(), history: history.slice(0, -1), undone: { run: id, nothingBefore: false } });
     s.run = effectApplied(s.run, { kind: "rollback", sha: target?.sha ?? "" }, now());
     await this.save(s, "rolled back");
     return true;
@@ -1331,7 +1338,7 @@ export class Engine {
   async decideRollback(id: number, v: Viewer, reason: string): Promise<RunState> {
     const live = readSlot(this.deployHome, "production");
     if ((await this.peek(id)).stage === "live" && live?.run !== id) {
-      throw new Error(live ? `Only the latest release can be rolled back: run ${live.run} is live now.` : "The engine has no record of a release in production.");
+      throw new Error(live?.sha ? `Only the latest release can be rolled back: run ${live.run} is live now.` : "The engine has no record of a release in production.");
     }
     const s = await this.decide(id, "rollback", v, "rollback", reason, undefined, (r, w) => decideRollback(r, w, reason, this.o.now(), this.o.policy), "rollback asked");
     if (s.run.applying) await this.applyEffect(s);

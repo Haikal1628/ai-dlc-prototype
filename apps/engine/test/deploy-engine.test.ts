@@ -259,7 +259,7 @@ describe("engine deploy: test server, G3, release and rollback on this computer 
     const back = await engine.decideRollback(r.id, RINA, "Wrong label on the page");
     expect(back.stage).toBe("rolledBack");
     expect(await answer(production)).toBeNull();
-    expect(readSlot(home, "production")).toBeNull();
+    expect(readSlot(home, "production")).toMatchObject({ sha: "", pid: null, dir: null, history: [] });
   });
 
   test("two releases: the second rolls back to the first's commit; the first can no longer roll back", async () => {
@@ -461,6 +461,54 @@ describe("engine deploy after a crash (review of step 3)", () => {
     expect(back.stage).toBe("rolledBack");
     expect(await answer(production)).toEqual({ status: 200, text: first });
     expect(readSlot(home, "production")).toMatchObject({ run: a.id, sha: first, history: [] });
+  });
+});
+
+describe("a rollback after a crash", () => {
+  test("one that was done, its save lost, is recorded as done and leaves production alone", async () => {
+    const { engine, production, dir, home } = await setup("deploy-rollback-crash");
+    const a = await toG3(engine);
+    await engine.decideG3(a.id, RINA, "release", "Go");
+    const first = (await git(dir, "rev-parse", "main")).out.trim();
+    const b = await toG3(engine);
+    await engine.decideG3(b.id, RINA, "release", "Go");
+    expect((await engine.decideRollback(b.id, RINA, "Broke the greeting")).stage).toBe("rolledBack");
+    const back = readSlot(home, "production")!;
+    // The worker died between putting the earlier version back and saving it.
+    crashTo(home, b.id, (run) => { run.stage = "live"; run.applying = { kind: "rollback", by: "Rina" }; });
+    const again = await engine.advance(b.id);
+    expect(again.stage).toBe("rolledBack");
+    expect(again.log.at(-1)?.text).toBe(`Rolled back to ${first.slice(0, 7)}.`);
+    expect(readSlot(home, "production")).toEqual(back);
+    expect(await answer(production)).toEqual({ status: 200, text: first });
+  });
+
+  test("the same for a first release, which has no version before it", async () => {
+    const { engine, production, home } = await setup("deploy-rollback-crash-first");
+    const a = await toG3(engine);
+    await engine.decideG3(a.id, RINA, "release", "Go");
+    expect((await engine.decideRollback(a.id, RINA, "Broke it")).stage).toBe("rolledBack");
+    crashTo(home, a.id, (run) => { run.stage = "live"; run.applying = { kind: "rollback", by: "Rina" }; });
+    const again = await engine.advance(a.id);
+    expect(again.stage).toBe("rolledBack");
+    expect(again.log.at(-1)?.text).toContain("no version before this one");
+    expect(await answer(production)).toBeNull();
+    // Nothing is live now: said as it is, never as "run 0".
+    crashTo(home, a.id, (run) => { run.stage = "live"; run.applying = null; });
+    await expect(engine.decideRollback(a.id, RINA, "Again")).rejects.toThrow(/no record of a release/);
+  });
+
+  test("an automatic one that failed, tried again by a person, has nothing to undo when the release never reached production", async () => {
+    const { engine, production, dir } = await setup("deploy-rollback-again");
+    const a = await toG3(engine);
+    await engine.decideG3(a.id, RINA, "release", "Go");
+    const first = (await git(dir, "rev-parse", "main")).out.trim();
+    const b = await toG3(engine);
+    await engine.decideG3(b.id, RINA, "cancel", "Not yet");
+    // Resume leaves the person's name on the step, as a rollback asked once live does.
+    crashTo((homes.at(-1))!, b.id, (run) => { run.stage = "releasing"; run.applying = { kind: "rollback", by: "Ana" }; });
+    expect((await engine.advance(b.id)).stage).toBe("rolledBack");
+    expect(await answer(production)).toEqual({ status: 200, text: first });
   });
 });
 

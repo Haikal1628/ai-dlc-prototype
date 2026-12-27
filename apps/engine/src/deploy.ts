@@ -19,9 +19,14 @@ import { replaceFile, sh, scrubbedEnv } from "./proc";
 export interface Release { run: number; sha: string }
 /**
  * What runs a target: its run, the commit, the process the engine started (null: none running, or a deploy script that
- * exited), when it started, its folder; production keeps the releases before it (`history`, newest last).
+ * exited), when it started, its folder; production keeps the releases before it (`history`, newest last) and, after a
+ * rollback, whose release it took out (`undone`), so one whose save was lost is never tried again. Production with no
+ * version live has no commit (`sha` empty).
  */
-export interface Slot { run: number; sha: string; pid: number | null; startedAt: number | null; dir: string | null; at: number; history?: Release[] }
+export interface Slot {
+  run: number; sha: string; pid: number | null; startedAt: number | null; dir: string | null; at: number; history?: Release[];
+  undone?: { run: number; nothingBefore: boolean };
+}
 /** One deploy command as the log keeps it: the command, how it ended (null: still running as the server), its last lines. */
 export interface DeployRun { step: DeployStep; command: string; exit: number | null; ms: number; tail: string }
 export interface Launched { health: Health; failed: string | null; pid: number | null; startedAt: number | null; run: DeployRun }
