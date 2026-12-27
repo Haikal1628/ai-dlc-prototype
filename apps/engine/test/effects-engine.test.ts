@@ -5,6 +5,7 @@ import { ARTIFACTS, runDir } from "@starterkit/shared/aidlc/events";
 import { decideG1, decideG2, decideParked, type RunState, type Viewer } from "@starterkit/shared/aidlc/run";
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { Engine } from "../src/engine";
+import { sh } from "../src/proc";
 import { git, ORCHESTRATOR } from "../src/git";
 import { FileRunStore, type EngineRecord } from "../src/store";
 import { stubAgents } from "../src/stub";
@@ -173,6 +174,13 @@ describe("merge conflict: two runs change the same file", () => {
     const main = (await git(dir, "rev-parse", "main")).out.trim();
     expect((await git(dir, "merge-base", "main", "aidlc/run-2")).out.trim()).toBe(main);
     expect((await git(dir, "show", `aidlc/run-2:${runDir(2)}${ARTIFACTS.request}`)).out).toContain("Requested by Rina.");
+    // The computer may go off at any moment of it: the branch never stood on a commit without the run's own files.
+    const stood = (await git(dir, "reflog", "show", "--format=%H", "aidlc/run-2")).out.trim().split(/\r?\n/);
+    expect(stood).toContain((await git(dir, "rev-parse", "aidlc/run-2")).out.trim());
+    const without: string[] = [];
+    // The oldest one is where the branch was made, before the run wrote anything.
+    for (const c of stood.slice(0, -1)) if ((await sh(["git", "cat-file", "-e", `${c}:${runDir(2)}${ARTIFACTS.request}`], dir)).exit !== 0) without.push(c);
+    expect(without).toEqual([]);
     await apiDecide(store, 2, (x) => decideG2(x, DIMAS, "approve", "Evidence read again", Date.now()));
     expect((await second.advance(2)).stage).toBe("merged");
     expect((await git(dir, "show", "main:src/farewell.ts")).out).toMatch(/See you/);

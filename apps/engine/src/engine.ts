@@ -911,12 +911,14 @@ export class Engine {
         const cfg = await readProject(this.wd(s.run.id));
         const from = (await git(this.wd(s.run.id), "merge-base", MAIN, old)).out.trim();
         const own = (await git(this.wd(s.run.id), "diff", "--name-only", "--diff-filter=AM", from, old, "--", runDir(id), ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter(Boolean);
-        await git(this.wd(s.run.id), "checkout", "-q", "-B", branch(id), MAIN);
+        // Made beside the branch, which moves in one step once the files are in: cut off before that, it still has its plan.
+        await git(this.wd(s.run.id), "checkout", "-q", "--detach", MAIN);
         if (own.length) {
           await git(this.wd(s.run.id), "checkout", old, "--", ...own);
           await git(this.wd(s.run.id), ...ORCHESTRATOR, "commit", "-q", "-m", `Run ${id}: restarted from main`);
         }
       }
+        await git(this.wd(s.run.id), "checkout", "-q", "-B", branch(id));
       s.base = main;
       s.head = s.lockedAt = await head(this.wd(s.run.id));
       s.run = effectApplied(s.run, { kind: "rebase", sha: main }, now);
