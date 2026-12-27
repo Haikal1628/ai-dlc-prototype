@@ -10,7 +10,8 @@ soal status, pakai file ini.
 | Branch | Isi | Pakai untuk |
 | --- | --- | --- |
 | `feat/aidlc-poc-scope` | Semua yang sudah selesai dan digabung | Dasar kerja. Buat branch sendiri dari sini |
-| `feat/aidlc-ui-run` | U16 (teks kartu keputusan lebih singkat), **setengah jadi, tesnya masih merah** | Hanya untuk melanjutkan B1 di bawah |
+| `feat/aidlc-ui-run` | U16 (teks kartu keputusan lebih singkat) setengah jadi | Tidak dipakai lagi: sudah diselesaikan dan digabung di `feat/g3-contract` (B1) |
+| `feat/g3-contract` | Branch Haikal: semua di atas ditambah B0 sampai B9 (27 Des 2026) | Belum di-push. Tinjau, lalu gabungkan ke `feat/aidlc-poc-scope` |
 
 1. `git pull`, `bun install`, lalu `bun run db:migrate` (ada migrasi baru: `0056_aidlc_attachments`).
 2. `bun run dev` menyalakan web (:3000) dan API (:4000). **Worker harus dinyalakan sendiri** (`bun run worker` di `apps/api`):
@@ -68,24 +69,32 @@ Agent pemeriksa rencana (D1) dan penyebab parkir `stepFailed` sudah ada sejak pu
 
 Data kedua project ada di laptop Alvien, tidak ikut ke repository ini.
 
-## 3. Belum dikerjakan
+## 3. Daftar B, selesai 27 Desember 2026
 
-Urut dari yang paling dulu. Ukuran: S di bawah setengah hari, M satu sampai dua hari, L lebih.
+Semua butir selesai di branch `feat/g3-contract`, belum di-push. Ukuran: S di bawah setengah hari, M satu sampai dua hari, L lebih.
 
-| # | Pekerjaan | Ukuran | Mulai dari | Selesai kalau |
-| --- | --- | --- | --- | --- |
-| B0 | Jalankan `bun run check` penuh | S | - | Hasilnya dicatat. **Belum dijalankan pada gabungan terakhir** (lihat bagian 5) |
-| B1 | U16: teks kartu keputusan, kartu parkir, dan langkah 2 New request dipersingkat | M | Branch `feat/aidlc-ui-run`; mockup `teks-ringkas` | Sekitar 12 tes kartu keputusan mengikuti kata baru, typecheck lulus, digabung |
-| B2 | **Angka Audit tidak cocok:** kartu "Decisions taken" dan grafik 17, daftar dan "Who decided most" 12, untuk rentang yang sama | S | `apps/api/src/modules/aidlc/admin-*.ts`, `apps/web/src/features/aidlc/admin/audit-*` | Penyebab 5 selisihnya jelas, angka sama atau bedanya ditulis di kartu, ada tesnya |
-| B3 | Ukur ulang `/users`: 309,5 KiB dari batas 300. Perbaikan 9b7699f0 belum diukur | S | `bun run budget` sesudah build | Di bawah 300 KiB |
-| B4 | Gambar "Where work gets stuck" menyisakan ruang kosong besar kalau tidak ada pekerjaan yang dikembalikan | S | Halaman Insights, Results | Pita hanya ada kalau jenis garisnya ada (4 kombinasi dites) |
-| B5 | Board: 8 kolom tidak muat di 1440 px, kolom Paused terpotong | S | `project-board.tsx` | Kolom sekitar 125 px, semua terlihat di 1440 |
-| B6 | Rapikan: label pencarian cukup untuk pembaca layar; dua sakelar di Audit satu baris; teks tabel Roles sejajar judul; jarak kartu Notifications di `/me` | S | Layar masing-masing | Dilihat di 1440, terang dan gelap |
-| B7 | Gerak kecil: kartu Board berpindah kolom, baris Decisions baru berkedip sekali (U13) | S | `project-board.tsx`, `decisions-screen.tsx` | Durasi dari token, menghormati reduced motion |
-| B8 | Foto lampiran belum bisa menjadi file project: agent hanya menulis teks | M | `apps/engine`, `modules/aidlc/attachments.ts` | Foto disalin ke folder kerja dan disebut di rencana |
-| B9 | Kalimat log yang direkam mesin masih bahasa Inggris dan memuat istilah dalam ("Goal Baseline") | M | `packages/shared/src/aidlc/run.ts`, `localize.ts` | Log terbaca orang awam dalam dua bahasa |
+| # | Pekerjaan | Ukuran | Mulai dari | Selesai kalau | Hasil |
+| --- | --- | --- | --- | --- | --- |
+| B0 | Jalankan `bun run check` penuh | S | - | Hasilnya dicatat. **Belum dijalankan pada gabungan terakhir** (lihat bagian 5) | Selesai, hasilnya di bagian 5 |
+| B1 | U16: teks kartu keputusan, kartu parkir, dan langkah 2 New request dipersingkat | M | Branch `feat/aidlc-ui-run`; mockup `teks-ringkas` | Sekitar 12 tes kartu keputusan mengikuti kata baru, typecheck lulus, digabung | Selesai, fbb3a09a |
+| B2 | **Angka Audit tidak cocok:** kartu "Decisions taken" dan grafik 17, daftar dan "Who decided most" 12, untuk rentang yang sama | S | `apps/api/src/modules/aidlc/admin-*.ts`, `apps/web/src/features/aidlc/admin/audit-*` | Penyebab 5 selisihnya jelas, angka sama atau bedanya ditulis di kartu, ada tesnya | Selesai, 2ff76fd6: selisihnya keputusan orang yang akunnya sudah dihapus |
+| B3 | Ukur ulang `/users`: 309,5 KiB dari batas 300. Perbaikan 9b7699f0 belum diukur | S | `bun run budget` sesudah build | Di bawah 300 KiB | Selesai, 4baac2a4: sekarang 293,7 KiB |
+| B4 | Gambar "Where work gets stuck" menyisakan ruang kosong besar kalau tidak ada pekerjaan yang dikembalikan | S | Halaman Insights, Results | Pita hanya ada kalau jenis garisnya ada (4 kombinasi dites) | Selesai, d88bc908 |
+| B5 | Board: 8 kolom tidak muat di 1440 px, kolom Paused terpotong | S | `project-board.tsx` | Kolom sekitar 125 px, semua terlihat di 1440 | Selesai, 1779f277: kolom 126 px |
+| B6 | Rapikan: label pencarian cukup untuk pembaca layar; dua sakelar di Audit satu baris; teks tabel Roles sejajar judul; jarak kartu Notifications di `/me` | S | Layar masing-masing | Dilihat di 1440, terang dan gelap | Selesai, 8c0a3536 |
+| B7 | Gerak kecil: kartu Board berpindah kolom, baris Decisions baru berkedip sekali (U13) | S | `project-board.tsx`, `decisions-screen.tsx` | Durasi dari token, menghormati reduced motion | Selesai, 1779f277 |
+| B8 | Foto lampiran belum bisa menjadi file project: agent hanya menulis teks | M | `apps/engine`, `modules/aidlc/attachments.ts` | Foto disalin ke folder kerja dan disebut di rencana | Selesai, a0b4d3bf: [kontrak bagian 7](kontrak-agent-0.79.md) |
+| B9 | Kalimat log yang direkam mesin masih bahasa Inggris dan memuat istilah dalam ("Goal Baseline") | M | `packages/shared/src/aidlc/run.ts`, `localize.ts` | Log terbaca orang awam dalam dua bahasa | Selesai, 988a8832 |
 
-Tabel "Extra helpers for one project" ada di mockup Settings, tetapi belum dibangun. Tanyakan Alvien dulu apakah masih diinginkan.
+Tabel "Extra helpers for one project" di mockup Settings tidak dibangun: Alvien membatalkannya 19 Des (PRD bagian Settings).
+
+Keputusan kecil yang diambil sambil mengerjakan, silakan dikoreksi:
+
+- Judul kejadian di log memakai kata biasa juga dalam bahasa Inggris. Judul asli yang direkam tetap ada di balik "Show original".
+- Board berubah sendiri saat ada kejadian; Decisions membaca ulang setiap 30 detik. Kartu Board menampilkan paling banyak 2 avatar.
+- New request langkah 2 tidak lagi menampilkan deretan langkah dan baris "Read as"; alasannya ada di tombol "i" pada baris "Type".
+- "Full path" dan "Light path" baru diganti kata biasa di New request. Layar lain masih memakai kata lama.
+- B8: foto hanya bisa masuk lewat jalur penuh, karena rencana yang menyebutnya. Di jalur ringan agent bertanya dulu.
 
 ## 4. Perlu dikembangkan
 
@@ -101,18 +110,29 @@ Tabel "Extra helpers for one project" ada di mockup Settings, tetapi belum diban
 
 ## 5. Yang belum dites, supaya tidak dikira aman
 
-- Pada gabungan terakhir hanya typecheck (semua bagian) dan pemindaian rahasia (gitleaks) yang selesai, keduanya bersih. Lint, tes
-  penuh, dan E2E **tidak dijalankan**. Setiap bagian lulus tesnya sendiri sebelum digabung.
+- **Hasil B0 (27 Des 2026, laptop Haikal, Windows).** Isi `bun run check` dijalankan per bagian, bukan sebagai satu perintah.
+  Typecheck kelima bagian dan lint seluruh repo bersih. E2E tidak dijalankan.
+
+  | Tes | Lulus | Gagal |
+  | --- | --- | --- |
+  | `apps/engine` | 371 | 0 |
+  | `packages/shared` | 728 | 0 |
+  | `apps/web` | 1.673 | 5: 4 di `product-capture.test.ts`, 1 di `features/ds/pages.test.ts` |
+  | `packages/ui` | 1.264 | 2: `tokens.test.ts` (pemisah folder Windows), `deferred-overlay-dom.test.ts` (tekanan berlaku 5 detik, memuat menunya 6,7 detik di laptop ini; di browser menunya normal) |
+  | `apps/api`, modul aidlc | 555 | 1 di `source-push.test.ts`: folder kerja memuat spasi |
+  | `apps/api`, modul lain | sekitar 1.030 | 61 di `reports`, 3 di `boundaries.test.ts`, 1 di `mappings` |
+
+  Yang di `boundaries` dan `mappings` karena Bun di Windows menolak karakter tertentu pada perintah `bun.cmd`. Sebagian tes API
+  gagal di batas 5 detik saat laptop berat; semuanya lulus waktu diulang dengan batas 60 detik.
 - Connect GitHub: yang dicoba di browser baru alamat yang ditolak. Jalur berhasilnya baru dites dengan jawaban GitHub tiruan.
 - Undangan lewat email, sumber GitHub privat, dan batas unggahan lambat belum pernah dibuktikan.
-- Di Windows ada tes yang merah karena lingkungan, bukan karena modul aidlc: 3 di `product-capture.test.ts`, 1 di
-  `features/ds/pages.test.ts`, 2 di `packages/ui`, dan 61 di modul `reports`.
+- Belum ada bagian B1 sampai B9 yang dicoba dengan Claude sungguhan; B8 dites dengan agent tiruan dan worker asli.
 
 ## 6. Supaya tidak bentrok
 
 - Kabari Alvien nomor yang diambil (B1, K2, dan seterusnya) sebelum mulai. Sesi AI Alvien tidak mengerjakan nomor yang sudah diambil.
 - Tampilan mengikuti mockup yang disetujui. Tanpa badge, tanpa gradasi, tombol sejajar. Mockup ada di `docs/aidlc/mockups/`;
   sebagian masih di laptop Alvien, minta kalau tidak ketemu.
-- `/aidlc/requests/[id]` sisa 238 byte dan `/aidlc/projects/[id]` sisa sekitar 1,9 KB dari batas ukurannya. Bagian baru di sana harus dimuat
+- `/aidlc/requests/[id]` sisa 1.655 byte, `/aidlc/projects/[id]` sisa 3.288 byte, dan `/audit/activity` sisa 782 byte dari batas ukurannya. Bagian baru di sana harus dimuat
   sesuai kebutuhan (`next/dynamic`).
 - Jangan jalankan `db:reset` atau `db:seed:demo` di database yang dipakai orang lain.
