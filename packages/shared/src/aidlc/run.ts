@@ -1097,11 +1097,14 @@ const STOP_TITLE: Record<SystemStop, string> = { repoMissing: "Repository not fo
  * project Admin, from wherever it was (a gate included); resume goes back there. A parked or ended run is left as it is.
  */
 export function systemStop<R extends RunState>(r: R, cause: SystemStop, reason: string, at: number, projectOnly = false): R {
-  if (r.stage === "parked" || ENDED.includes(r.stage)) return r;
-  // A deploy step under way is never cut off half done (a release, a rollback, a stop, a test server starting); one
-  // only waiting for its readiness check stops before anything starts, and its resume checks again (decideParked).
+  if (r.stage === "parked") return r;
+  // A deploy step under way is never cut off half done by a switch (a release, a rollback, a stop, a test server
+  // starting). One that cannot run at all has failed, as when its own command fails: the version before goes back or a
+  // person decides, and the run never stays at a step nobody can move. One only waiting for its readiness check stops
+  // before anything starts, and its resume checks again (decideParked).
   const waiting = r.applying?.kind === "staging" && !r.applying.ready;
-  if (isDeployEffect(r.applying) && !waiting) return r;
+  if (isDeployEffect(r.applying) && !waiting) return cause === "stepFailed" || cause === "repoMissing" ? deployCommandFailed(r, reason, at) : r;
+  if (ENDED.includes(r.stage)) return r;
   const { projectStop: _was, ...rest } = r;
   const base = { ...rest, ...(waiting ? { applying: null } : {}), ...(projectOnly && cause === "killSwitch" ? { projectStop: true as const } : {}) } as R;
   return park(add(base, ev("Orchestrator", STOP_TITLE[cause], reason, at)), cause, at, reason);

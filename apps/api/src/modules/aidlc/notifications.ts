@@ -85,7 +85,7 @@ aidlcNotifications.push({
   visible: (...a) => aidlcNotifications[1]!.visible(...a),
   render: (event) => {
     const p = failed.parse(event.payload);
-    return { title: "A step could not be applied", body: `#${p.number} ${p.title}: the system could not apply its last step. The project's other runs go on; this one waits for you.`, href: `/aidlc/requests/${p.runId}` };
+    return { title: "A step could not be applied", body: `#${p.number} ${p.title}: the system could not apply its last step. Open it to see where it stands. The project's other runs go on.`, href: `/aidlc/requests/${p.runId}` };
   },
 });
 export const notifyStepFailed = (tx: InTx, spaceId: string, key: string, p: z.infer<typeof failed>) =>

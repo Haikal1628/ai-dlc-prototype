@@ -150,13 +150,16 @@ export async function advanceRun(on: typeof db, data: unknown, deps: Deps = {}, 
  * Q65: a run whose step failed for good. Its project's turn is freed and the next run in line woken, so one broken run
  * never blocks the others, and the app's Admins are told once per failed job (`key`). The cause goes to the server log
  * only. The turn is freed in its own transaction first, so a notice that cannot be sent never keeps it (logged, not thrown).
- * The run itself parks with the cause `stepFailed` for the project Admin, who resumes it at the same step or closes it; a
- * deploy step under way is never parked (`systemStop`). A park that cannot be saved never keeps the turn either.
+ * The run itself parks with the cause `stepFailed` for the project Admin, who resumes it at the same step or closes it. A
+ * deploy step has failed instead (`systemStop`): after a release the version before is put back, a step of its own queued
+ * here. A park that cannot be saved never keeps the turn either.
  */
 async function letGo(on: typeof db, spaceId: string, runId: string, key: string, cause?: unknown, notify: typeof notifyStepFailed = notifyStepFailed) {
   const at = { spaceIds: [spaceId], userId: null };
   log.warn({ runId, error: cause instanceof Error ? cause.name : "unknown", message: cause instanceof Error ? cause.message : undefined }, "aidlc: a step failed for good");
-  await parkFailed(on, spaceId, runId).catch((e: unknown) => log.error({ runId, error: e instanceof Error ? e.name : "unknown" }, "aidlc: a failed run could not be parked"));
+  await parkFailed(on, spaceId, runId)
+    .then((more) => (more ? enqueue(QUEUES.aidlcAdvance, { spaceId, runId }, { key: runId }) : null))
+    .catch((e: unknown) => log.error({ runId, error: e instanceof Error ? e.name : "unknown" }, "aidlc: a failed run could not be parked"));
   const run = await withSpace(at, async (tx) => {
     const [run] = await tx.select({ projectId: r.projectId, number: r.number, title: r.title }).from(r).where(eq(r.id, runId));
     if (!run) return null;
@@ -174,15 +177,17 @@ async function letGo(on: typeof db, spaceId: string, runId: string, key: string,
 }
 
 const STEP_FAILED = "It was tried several times and failed each time. The details are in the server log.";
-async function parkFailed(on: typeof db, spaceId: string, runId: string) {
+/** True when the run has a next step of its own all the same: the version before to put back. */
+async function parkFailed(on: typeof db, spaceId: string, runId: string): Promise<boolean> {
   const [run] = await withSpace({ spaceIds: [spaceId], userId: null }, (tx) => tx.select({ projectId: r.projectId, number: r.number }).from(r).where(eq(r.id, runId)), on);
-  if (!run) return;
+  if (!run) return false;
   const store = new PgRunStore<CiRun, QaOut>({ spaceId, projectId: run.projectId, on });
   const rec = await store.load(run.number);
   const parked = rec && systemStop(rec.run, "stepFailed", STEP_FAILED, Date.now());
-  if (!rec || parked === rec.run) return;
+  if (!rec || parked === rec.run) return false;
   const out = recordWith(rec, parked!);
   await store.save(out.record, out.events, rec.seq);
+  return Boolean(parked!.applying);
 }
 
 /**
@@ -348,7 +353,8 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
       await store.save(out.record, out.events, rec.seq);
     }
     if (parked) await endPreview(parked);
-    return skip(why);
+    // A release that could not run at all: the version before is put back next, a step of its own.
+    return { ...skip(why), more: Boolean(rec && parked && parked !== rec.run && parked.applying) };
   };
   const applying = held.applying;
   // A deploy step under way is finished whatever the kill switch says (kontrak G3 section 3): a release or a rollback cut
@@ -409,7 +415,8 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   // The request's attached files (F-A7), written again into the run's own working folder each time the engine makes it
   // ready in a step (made again too), before anything reads it, so an agent's change there never stands. A copy that
   // fails fails the step.
-  const { files: attached, missing } = await runAttachments(on, spaceId, runId);
+  // A deploy step reads none of them: the change is in main already.
+  const { files: attached, missing } = underWay ? { files: [], missing: [] } : await runAttachments(on, spaceId, runId);
   if (missing.length) {
     const rec = await store.load(run.number);
     const parked = rec && !isEnded(rec.run) && systemStop(rec.run, "stepFailed", missingFilesText(missing), now());

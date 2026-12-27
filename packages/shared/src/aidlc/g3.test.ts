@@ -347,6 +347,25 @@ describe("review of the deploy rules (findings 1 to 8)", () => {
     // so a cancel always ends merged: never back at G3 to be released after all
     expect(effectApplied(systemStop(cancelled, "killSwitch", "On.", T + 9), { kind: "stopStaging", sha: "" }, T + 10).stage).toBe("merged");
   });
+  it("a deploy step the system cannot run at all has failed: nobody is left with a release that never ends", () => {
+    for (const cause of ["stepFailed", "repoMissing"] as const) {
+      const stop = (r: RunState) => systemStop(r, cause, "It failed each time.", T + 9);
+      const release = stop(releasing());
+      expect(release).toMatchObject({ stage: "releasing", applying: { kind: "rollback", by: null } });
+      expect(release.log.slice(-2).map((e) => e.title)).toEqual(["Release failed", "Rolling back"]);
+      // The version before cannot be put back either: a person decides.
+      expect(stop(release)).toMatchObject({ stage: "parked", parkCause: "rollbackFailed", from: "releasing", applying: null });
+      expect(stop(decideRollback(live(), ANA, "Errors.", T)!)).toMatchObject({ stage: "parked", parkCause: "rollbackFailed", from: "live" });
+      expect(stop(ready())).toMatchObject({ stage: "parked", parkCause: "stagingUnhealthy", from: "staging", applying: null });
+      expect(last(stop(ready())).text).toContain("It failed each time. Production is not touched.");
+      expect(stop(decideG3(atG3(), ANA, "cancel", "No.", T + 4)!)).toMatchObject({ stage: "merged", applying: null });
+      // A run killed at G3 whose test server cannot be stopped has ended all the same, and its log says so.
+      const killed = stop(kill(atG3(), SARI, "Stop.", T + 4)!);
+      expect(killed).toMatchObject({ stage: "killed", applying: null });
+      expect(last(killed)).toMatchObject({ title: "Test server did not stop", text: "It failed each time. It may still be running: stop it by hand." });
+      expect(isEnded(killed)).toBe(true);
+    }
+  });
   it("a system stop before the readiness check holds the run; its resume checks again from the start", () => {
     const r = systemStop(staging(), "killSwitch", "On.", T + 2);
     expect(r).toMatchObject({ stage: "parked", from: "staging", applying: null, parkCause: "killSwitch" });

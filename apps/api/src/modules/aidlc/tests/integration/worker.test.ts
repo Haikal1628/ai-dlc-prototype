@@ -380,6 +380,37 @@ describe("aidlc.advance", () => {
       expect(await stepFailedSent(a)).toHaveLength(1);
       expect(await stuckSweep(db)).not.toContain(b);
     });
+    /** The run as it stands once a person released it: the release is the next step. */
+    const toRelease = async (id: string) => {
+      const row = await runRow(id), rec = row.record as { run: Record<string, unknown> };
+      const run = { ...rec.run, stage: "releasing", applying: { kind: "release", by: f.ids.owen, sha: "d".repeat(40) } };
+      await db.update(aidlcRuns).set({ stage: "releasing", record: { ...rec, run } as typeof row.record }).where(eq(aidlcRuns.id, id));
+      const q = await boss();
+      for (const j of await q.findJobs(QUEUES.aidlcAdvance, { key: id, queued: true })) await q.cancel(QUEUES.aidlcAdvance, j.id);
+    };
+    it("a release that fails for good is not left releasing: the version before goes back next, and when that fails too the Admin decides", async () => {
+      const a = await submit(1);
+      await advanceRun(db, job(a), { agents: () => stubAgents() });
+      await toRelease(a);
+      expect(await advanceRun(db, job(a), { agents: failing }, true).catch((e: Error) => e.message)).toMatch(/pathspec/);
+      expect(await runRow(a)).toMatchObject({ stage: "releasing", record: { run: { applying: { kind: "rollback", by: null } } } });
+      expect((await titles(a)).slice(-2)).toEqual(["Release failed", "Rolling back"]);
+      expect(await queued(a)).toHaveLength(1);
+      expect(await advanceRun(db, job(a), { agents: failing }, true).catch((e: Error) => e.message)).toMatch(/pathspec/);
+      expect(await runRow(a)).toMatchObject({ stage: "parked", record: { run: { parkCause: "rollbackFailed", from: "releasing" } } });
+    });
+    it("a release whose repository is gone goes on the same way, a step at a time", async () => {
+      const a = await submit(1);
+      await advanceRun(db, job(a), { agents: () => stubAgents() });
+      await toRelease(a);
+      await db.update(aidlcProjects).set({ repoPath: `${DIR}/gone` }).where(eq(aidlcProjects.id, projectId));
+      const why = `No folder named ${DIR}/gone in the repositories root.`;
+      expect(await advanceRun(db, job(a), { agents: () => stubAgents() })).toEqual({ stepped: false, more: true, why });
+      expect((await titles(a)).slice(-2)).toEqual(["Release failed", "Rolling back"]);
+      expect(await queued(a)).toHaveLength(1);
+      expect(await advanceRun(db, job(a), { agents: () => stubAgents() })).toEqual({ stepped: false, more: false, why });
+      expect(await runRow(a)).toMatchObject({ stage: "parked", record: { run: { parkCause: "rollbackFailed" } } });
+    });
     // A notice that cannot be sent never keeps the turn: the turn is freed first, in its own transaction.
     const brokenNotice = () => { throw new Error("notification store unavailable"); };
     it("Q65: when the step_failed notice fails, the last attempt still frees the turn, wakes the next and throws the step's own error", async () => {
