@@ -94,10 +94,10 @@ export interface Clash { run: number; files: string[] }
 /**
  * Why an agent is or is not on a run (PRD §4.5.3 point 2), as a code the web words: `fullPath`, `lightPath`, `everyRun`,
  * `uiTasks` and `noUiTasks` (tasks.md read after the System Analyst), `awaitsTasks` (not read yet), `highRiskPath` and
- * `noHighRiskPath` (the diff read after green CI), `awaitsDiff` (no green CI yet), `off` (the role is not enabled for runs).
+ * `noHighRiskPath` (the diff read after green CI), `awaitsDiff` (no green CI yet), `highRisk` (triage's own word), `off` (the role is not enabled for runs).
  */
-export type RosterReason = "fullPath" | "lightPath" | "everyRun" | "uiTasks" | "noUiTasks" | "awaitsTasks" | "highRiskPath" | "noHighRiskPath" | "awaitsDiff" | "off";
-export const ROSTER_REASONS: readonly RosterReason[] = ["fullPath", "lightPath", "everyRun", "uiTasks", "noUiTasks", "awaitsTasks", "highRiskPath", "noHighRiskPath", "awaitsDiff", "off"];
+export type RosterReason = "fullPath" | "lightPath" | "everyRun" | "uiTasks" | "noUiTasks" | "awaitsTasks" | "highRiskPath" | "noHighRiskPath" | "awaitsDiff" | "highRisk" | "off";
+export const ROSTER_REASONS: readonly RosterReason[] = ["fullPath", "lightPath", "everyRun", "uiTasks", "noUiTasks", "awaitsTasks", "highRiskPath", "noHighRiskPath", "awaitsDiff", "highRisk", "off"];
 export interface RosterEntry { agent: Agent; assigned: boolean; reason: RosterReason }
 /** Security Engineer findings by level (PRD §4.5.1). Medium and up send the work back to the Software Engineer. */
 export type Severity = "Low" | "Medium" | "High" | "Critical";
@@ -342,7 +342,8 @@ export function assigned(r: RunState, a: Agent): boolean {
 }
 /**
  * The list the Orchestrator writes at triage and on a move to the full path (deterministic, never an AI's choice). The UI/UX
- * Designer waits for tasks.md and the Security Engineer for the diff after green CI: `rosterUpdate` sets them.
+ * Designer waits for tasks.md; the Security Engineer is on every High-risk run (PRD 5.2) and waits for the diff after green
+ * CI on any other: `rosterUpdate` sets them.
  */
 function baseRoster(r: RunState, path: Path): RosterEntry[] {
   const full = path === "full";
@@ -356,15 +357,20 @@ function baseRoster(r: RunState, path: Path): RosterEntry[] {
     { agent: "Designer", assigned: false, reason: !enabled(r, "Designer") ? "off" : full ? "awaitsTasks" : "lightPath" },
     ...retired("TestAutomation"),
     { agent: "Builder", assigned: true, reason: "everyRun" },
-    r.roster?.find((x) => x.agent === "Security") ?? { agent: "Security", assigned: false, reason: enabled(r, "Security") ? "awaitsDiff" : "off" },
+    security(r, r.roster?.find((x) => x.agent === "Security")),
     { agent: "QA", assigned: true, reason: "everyRun" },
   ];
+}
+function security(r: RunState, was?: RosterEntry): RosterEntry {
+  if (!enabled(r, "Security")) return was ?? { agent: "Security", assigned: false, reason: "off" };
+  if (r.triage?.risk === "High" && !was?.assigned) return { agent: "Security", assigned: true, reason: "highRisk" };
+  return was ?? { agent: "Security", assigned: false, reason: "awaitsDiff" };
 }
 /** What the log says of each reason; a screen reads it back (apps/web stored-text.ts). */
 export const ROSTER_REASON_TEXT: Record<RosterReason, string> = {
   fullPath: "full path", lightPath: "light path", everyRun: "every run", uiTasks: "tasks.md has a screen task", noUiTasks: "no screen task in tasks.md",
   awaitsTasks: "decided after the System Analyst", highRiskPath: "the diff touches a high-risk path", noHighRiskPath: "no high-risk path in the diff",
-  awaitsDiff: "decided after green CI", off: "role not enabled",
+  awaitsDiff: "decided after green CI", highRisk: "the request is high risk", off: "role not enabled",
 };
 const rosterText = (list: readonly RosterEntry[]) => {
   const named = (e: RosterEntry) => `${ACTOR_NAMES[e.agent].en} (${ROSTER_REASON_TEXT[e.reason]})`;
@@ -377,13 +383,15 @@ function rostered<R extends RunState>(r: R, list: RosterEntry[], at: number, tit
 }
 /**
  * A trigger read by the Orchestrator after a step: tasks.md after the System Analyst (`Designer`: a screen task) or the diff
- * after green CI (`Security`: a high-risk path). Rewrites the list, with its event, only when it changes.
+ * after green CI (`Security`: a high-risk path; a High-risk request keeps it either way: its files may be called anything).
+ * Rewrites the list, with its event, only when it changes.
  */
 export function rosterUpdate<R extends RunState>(r: R, agent: "Designer" | "Security", yes: boolean, at: number): R {
   if (!r.roster || !enabled(r, agent)) return r;
   if (agent === "Designer" && r.triage?.path !== "full") return r;
-  const reason: RosterReason = agent === "Designer" ? (yes ? "uiTasks" : "noUiTasks") : yes ? "highRiskPath" : "noHighRiskPath";
-  return rostered(r, r.roster.map((e) => (e.agent === agent ? { agent, assigned: yes, reason } : e)), at, "Agents for this run changed");
+  const high = agent === "Security" && r.triage?.risk === "High";
+  const reason: RosterReason = agent === "Designer" ? (yes ? "uiTasks" : "noUiTasks") : yes ? "highRiskPath" : high ? "highRisk" : "noHighRiskPath";
+  return rostered(r, r.roster.map((e) => (e.agent === agent ? { agent, assigned: yes || high, reason } : e)), at, "Agents for this run changed");
 }
 /**
  * The UI/UX Designer's trigger (PRD §4.5.1): a task line of tasks.md (a "-", "*" or numbered item) that names a screen part.

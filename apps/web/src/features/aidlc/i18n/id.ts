@@ -1623,6 +1623,7 @@ export const id: Record<keyof typeof en, string> = {
   "work.line": "Baris {n}",
   "work.sec.why": "Kenapa review ini berjalan",
   "work.sec.why.highRiskPath": "Perubahan ini menyentuh path yang ada di daftar path sensitif project ini.",
+  "work.sec.why.highRisk": "Request ini dinilai berisiko tinggi, jadi keamanan perubahannya selalu diperiksa.",
   "work.sec.why.other": "Security Engineer me-review perubahan yang menyentuh path sensitif project ini.",
   "work.sec.change": "Perubahan yang di-review",
   "work.sec.change.empty": "Belum ada perubahan. Perubahan dari Software Engineer tampil di sini.",

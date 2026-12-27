@@ -920,6 +920,7 @@ export const en = {
   "work.line": "Line {n}",
   "work.sec.why": "Why this review runs",
   "work.sec.why.highRiskPath": "The change touches a path on this project's list of sensitive paths.",
+  "work.sec.why.highRisk": "The request is rated high risk, so its change is always reviewed for security.",
   "work.sec.why.other": "The Security Engineer reviews changes that touch this project's sensitive paths.",
   "work.sec.change": "The change it reviews",
   "work.sec.change.empty": "No change yet. The Software Engineer's change shows here.",

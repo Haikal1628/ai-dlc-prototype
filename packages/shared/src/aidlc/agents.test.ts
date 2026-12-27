@@ -3,7 +3,7 @@ import { makeEvent, parseEvent, toEvents } from "./events";
 import { lineCode, statusLine } from "./status";
 import {
   CONDITIONAL_AGENTS, POLICY, answerQuestion, buildReady, decideG2, directions, qaResult, upgradeToFull, askQuestion, ciResult, decideG1, decideParked, gateFailed, hasScreenTask, intakeDone, newRun, planReady,
-  requirementsReady, reviewReady, securityResult, status, triaged, turnOf, waitingOn, type ConditionalAgent, type RunState,
+  requirementsReady, rerouteToFull, reviewReady, rosterUpdate, securityResult, status, triaged, turnOf, waitingOn, type ConditionalAgent, type RunState,
 } from "./run";
 
 /** The eight agents of PRD 0.36 section 4.5, as pure transitions. */
@@ -58,6 +58,27 @@ describe("the eight agents (PRD 4.5)", () => {
     // Resumed, it goes back to planning and to the same agent: never to the code before G1.
     const resumed = decideParked(parked, { person: "Eko", role: waitingOn(parked)! }, "resume", "Try again", 8)!;
     expect([resumed.stage, turnOf(resumed)]).toEqual(["planning", "Architect"]);
+  });
+
+  it("a High-risk request has the Security Engineer from the start, whatever its files are called (PRD 5.2); any other waits for the change", () => {
+    const security = (r: RunState) => { const e = r.roster!.find((x) => x.agent === "Security")!; return `${e.assigned} ${e.reason}`; };
+    const at = (title: string, text: string, roles: readonly ConditionalAgent[] = ["Security"]) => triaged(intakeDone(newRun({ id: 1, title, text, requester: "Rina", at: 0, roles }), 1), 2);
+    const checked = (r: RunState, touched: boolean) => ciResult(rosterUpdate({ ...r, stage: "ci" }, "Security", touched, 5), true, 6, 100);
+    const high = at("Add QRIS", "Customers pay with a transfer.");
+    expect([high.triage!.risk, security(high)]).toEqual(["High", "true highRisk"]);
+    expect(high.log.at(-1)!.text).toContain("Security Engineer (the request is high risk)");
+    // Its files say nothing (src/kasir.ts): it is still reviewed. A sensitive path among them is the closer reason.
+    expect([security(checked(high, false)), turnOf(checked(high, false))]).toEqual(["true highRisk", "Security"]);
+    expect([security(checked(high, true)), turnOf(checked(high, true))]).toEqual(["true highRiskPath", "Security"]);
+    const medium = at(FEATURE.title, FEATURE.text);
+    expect(security(medium)).toBe("false awaitsDiff");
+    expect([security(checked(medium, false)), turnOf(checked(medium, false))]).toEqual(["false noHighRiskPath", "QA"]);
+    // Moved up because its change touched a sensitive path: high risk from there on.
+    const light = at("Fix typo in the greeting label", "The greeting label has a typo that users notice.");
+    expect(security(light)).toBe("false awaitsDiff");
+    expect(security(rerouteToFull({ ...light, stage: "building" }, "The diff touches the high-risk path auth (src/auth/a.ts).", 5))).toBe("true highRisk");
+    // A role that is not enabled is never called.
+    expect(security(at("Add QRIS", "Customers pay with a transfer.", ["Architect"]))).toBe("false off");
   });
 
   it("Security Medium sends the work back and counts as a rework; when the reworks and the replan are used up, the run parks", () => {

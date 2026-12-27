@@ -327,6 +327,7 @@ export const ROSTER_WORDS: Readonly<Record<RosterReason | "none", Readonly<Recor
   highRiskPath: { en: "the change touches a sensitive part of the code", id: "perubahannya menyentuh bagian kode yang sensitif" },
   noHighRiskPath: { en: "no sensitive part of the code is touched", id: "tidak ada bagian kode sensitif yang disentuh" },
   awaitsDiff: { en: "decided once the automatic checks pass", id: "diputuskan setelah pemeriksaan otomatis lulus" },
+  highRisk: { en: "the request is rated high risk", id: "request ini dinilai berisiko tinggi" },
   off: { en: "turned off in this project", id: "dimatikan di project ini" },
   none: { en: "none", id: "tidak ada" },
 };
