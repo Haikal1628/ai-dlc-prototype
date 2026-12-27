@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { parseEvent, toEvents } from "./events";
 import {
-  DEFAULT_HIGH_RISK_PATHS, LIGHT_MAX_LINES_EVER, POLICY, buildReady, intakeDone, newRun, pathChangeProblem, rerouteReason, rerouteToFull, touchesHighRisk, triage, triaged,
+  DEFAULT_HIGH_RISK_PATHS, LIGHT_MAX_LINES_EVER, POLICY, buildReady, intakeDone, newRun, pathChangeProblem, rerouteReason, rerouteToFull, touchesHighRisk, triaged,
   upgradeToFull, type RunState, type Viewer,
 } from "./run";
+import { triage } from "./triage";
 
 /** PRD §5.2, decision 17: a two-layer written rubric. Layer 1 reads the request; layer 2 reads the Builder's diff. */
 const T = 1_800_000_000_000;
@@ -39,6 +40,69 @@ describe("triage layer 1: from the request, deterministic, the deciding rule sho
     expect(triage("Report page crashes on empty month", "The page crashes when the month has no rows.")).toMatchObject({ path: "light", risk: "Medium" });
     expect(triage("Report page is broken", "Something is wrong with it.")).toMatchObject({ path: "full", rule: expect.stringMatching(/unclear/i) });
     expect(triage("Make it better", "Improve things.")).toMatchObject({ path: "full", rule: expect.stringMatching(/unclear/i) });
+  });
+});
+
+describe("the way people here really write (audit A1): Indonesian verbs in every form, everyday words, and words that only look alike", () => {
+  const read = (request: string) => { const [title = "", text = ""] = request.split(" / "); return triage(title, text); };
+  it.each([
+    ["login and sessions", ["Tambah fitur lupa sandi", "Passwordnya boleh dilihat", "Autentikasi dua langkah", "Pelanggan masuk pakai akun Google", "Tombol keluar tidak berfungsi", "Users are logged out too soon", "Only logged-in customers can order"]],
+    ["permissions and roles", ["Batasi akses laporan", "Admin bisa mengatur akses tiap karyawan", "Halaman stok cuma boleh dibuka admin", "Kewenangan kepala toko"]],
+    ["payments", ["Pelanggan membayar pakai QRIS", "Tampilkan yang sudah dibayar", "Pembayarannya gagal waktu pakai kartu debit", "Tagihan bulanan dikirim lewat email", "Cetak faktur pajak", "Show paid orders first"]],
+    ["personal data", ["Simpan nomor HP pelanggan", "Kolom no hp di formulir", "Karyawan upload foto KTP", "Simpan tanggal lahir anggota"]],
+    ["data migration or deletion", ["Menghapus semua data pelanggan", "Hapusin akun yang tidak aktif", "Tolong diapus aja pesanan lama", "Data lama dihapus tiap akhir tahun", "Penghapusan akun ditunda 30 hari", "Kosongkan tabel pesanan", "Bersihkan riwayat pesanan", "Pindahkan semua data lama ke tabel arsip"]],
+    ["security and encryption", ["Datanya harus terenkripsi", "Amankan halaman admin"]],
+    ["secrets", ["Ganti kunci API email", "Kunci rahasia jangan ditulis di kode"]],
+    ["CI or deploy configuration", ["Aplikasi dideploy otomatis tiap malam"]],
+    ["adding a dependency", ["Pasang library grafik"]],
+  ])("high risk, %s", (category, requests) => {
+    for (const r of requests) expect(`${r}: ${read(r).risk} ${read(r).rule}`).toContain(`${r}: High High-risk category ${category}: mentions`);
+  });
+  const paths = (requests: string[]) => requests.map((r) => `${r}: ${read(r).path} ${read(r).risk}`);
+  const all = (requests: string[], verdict: string) => requests.map((r) => `${r}: ${verdict}`);
+  it("something new is never a small change, whatever small part it names, and a verb the lists do not know is unclear", () => {
+    const requests = [
+      "Buatkan toko online / Tampilkan harga dan ikon keranjang.", "Bikin halaman profil dengan warna biru", "Gue mau bikin website jualan baju / Warnanya pink, tulisannya besar.", "Saya mau halaman laporan dengan label per bulan",
+      "Mohon ditambahkan ikon di menu", "Pengguna bisa memilih warna tema", "Aktifkan mode gelap, warnanya abu-abu", "Ganti tampilan beranda / Warna biru dan ikon kopi.", "Build an online shop / Show prices and a cart icon.", "I need a page for our menu / Use warm colours.",
+      "Kembangkan menu pencarian dengan ikon kaca pembesar", "Kasih ikon bintang di produk favorit", "Toko online buat jualan kopi, ada ikon keranjang",
+      // it only has such a part, or is for changing one
+      "Toko online pakai ikon keranjang", "Toko online buat jualan kopi dengan ikon cangkir", "Ubah halaman produk jadi toko online dengan ikon keranjang", "Toko kopi online yang tulisannya besar dan warnanya lebih cerah", "Website dengan warna lebih cerah",
+      "Tombol untuk ganti warna tema", "Toko online yang bisa ganti warna", "Toko online kopi / Jangan ada typo ya.", "Landing page for coffee / Use our colours and icons.",
+      // something else asked beside the small change
+      "Ganti warna tombol jadi hijau / Kirim laporan tiap minggu ke pemilik.", "Ganti label harga, lalu hitung ongkir", "Change the button colour / Show the total in the header.",
+      // a rule of the business behind a small word
+      "Ubah perhitungan diskon di label harga", "Ubah margin keuntungan jadi 20 persen",
+    ];
+    expect(paths(requests)).toEqual(all(requests, "full Medium"));
+  });
+  it("a small part with what to change, or what is wrong with it, is small", () => {
+    const requests = [
+      "Ganti warna tombol simpan jadi hijau", "Perbaiki salah ketik di label harga", "Warnanya terlalu gelap / Tolong dibuat lebih terang.", "Buat tulisan di tombol lebih besar", "Ganti ikon keranjang buat kasir", "Benerin tulisan yang salah di footer",
+      "Ikon keranjangnya kekecilan", "Label harga mau diganti jadi lebih kecil", "Di halaman produk warnanya terlalu gelap", "Ganti warna tombol simpan jadi hijau / Sekarang abu-abu, susah dilihat pelanggan.", "Make the title text red", "Typo di halaman beranda", "The greeting label has a typo", "Hapus tulisan Beta di judul", "Ganti judul halaman jadi Rekap", "Fix typo in the address label", "The label should say Total",
+      // words in quotes are what the screen says, not what is asked
+      "Ubah label \"Tambah\" jadi \"Masukkan\"",
+    ];
+    expect(paths(requests)).toEqual(all(requests, "light Low"));
+  });
+  it("words that only look like a high risk are none", () => {
+    const requests = [
+      "Tampilkan jumlah barang masuk per hari", "Pesanan yang baru masuk tampil paling atas", "Barang yang dipilih masuk ke keranjang", "Harga yang tidak masuk akal", "Ganti nomor WA toko di footer", "Halaman ini hanya di halaman admin", "Show the author's name in the footer text",
+      "Tombol reset filter tabel", "Move the data table up", "Truncate long names in the list", "The greeting shows the signed-in person's name",
+    ];
+    expect(paths(requests)).toEqual(all(requests, "full Medium"));
+  });
+  it("the spacing of a request changes nothing, the rule stays on one line, and a long odd text costs no time", () => {
+    expect(read("Hapus   semua\tdata")).toEqual(read("Hapus semua data"));
+    expect(triage("Untuk pelanggan", "bisa pilih ukuran").rule).toBe('A new feature or behaviour change: mentions "pelanggan bisa". It needs a Goal Baseline and G1.');
+    const from = performance.now();
+    for (const piece of [" ", "\n", " \n", "\"a\" ", "buat teks ", "ganti a b ", "kosongkan semua "]) triage(piece.repeat(5_000), piece.repeat(5_000));
+    expect(performance.now() - from).toBeLessThan(1_000);
+  });
+  it("a bug is light when it says when it happens; a fault that is only the condition of something new is no bug", () => {
+    const bugs = ["Halaman laporan error kalau bulannya kosong", "The page crashes if the month is empty", "Kalau bulan kosong, halaman laporan error", "Tombol simpan gak jalan setelah ganti bahasa", "Perbaiki hitungan di header / Langkah reproduksi: tambah tugas, selesaikan, lihat header."];
+    expect(paths(bugs)).toEqual(all(bugs, "light Medium"));
+    const unclear = ["Halaman laporan rusak", "Kirim email kalau stok gagal disimpan", "Kasih tahu kasir kalau barang tidak bisa dijual", "Send an email when the save fails"];
+    expect(paths(unclear)).toEqual(all(unclear, "full Medium"));
   });
 });
 

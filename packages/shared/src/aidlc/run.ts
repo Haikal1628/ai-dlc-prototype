@@ -15,7 +15,7 @@ import type { BoundPlanCheck, PlanCheck } from "./plan-check";
 import type { Evidence, QaCriterion } from "./evidence";
 import { findingList, type Finding } from "./findings";
 import { STAGES, type Stage } from "./stages";
-import type { RISK_CATEGORIES, RiskCategoryKey } from "./triage-rules";
+import { triage } from "./triage";
 export { STAGES, type Stage };
 export type Role = "Owner" | "Approver" | "Admin";
 /** The three core roles (PRD §4.5): System Analyst (Planner), Software Engineer (Builder), QA Engineer (QA). */
@@ -242,49 +242,7 @@ export function newRun(i: { id: number; title: string; text: string; requester: 
   };
 }
 
-// ---------------------------------------------------------------- triage (PRD §5.2)
-
-/**
- * The written rubric, layer 1 (PRD §5.2, decision 17): read from the request, deterministic, never an AI's choice. The rule
- * that decided is always kept (TR-03). High-risk categories first, then a new feature or behaviour change, then the light
- * cases; anything else is unclear, and when in doubt the run takes the full path.
- */
-const HIGH_RISK: readonly [(typeof RISK_CATEGORIES)[RiskCategoryKey], RegExp][] = [
-  ["login and sessions", /\b(log ?in|log ?out|sign ?in|sign ?out|masuk|password|sandi|pin|otp|2fa|two-factor|auth\w*|biometric|face ?id|sessions?|sesi|token\w*)\b/i],
-  ["permissions and roles", /\b(permissions?|izin|hak akses|roles?|peran|access control)\b/i],
-  ["payments", /\b(pay\w*|bayar|pembayaran|transfer|saldo|rekening|invoice\w*|billing|refund\w*|checkout)\b/i],
-  ["personal data", /\b(nik|ktp|npwp|personal data|data pribadi|phone numbers?|nomor telepon)\b/i],
-  ["data migration or deletion", /\b(migrat\w*|migrasi|delet\w*|hapus|purge|drop table|backfill)\b/i],
-  ["security and encryption", /\b(security|keamanan|encrypt\w*|enkripsi|decrypt\w*|csrf|xss|vulnerab\w*)\b/i],
-  ["secrets", /\b(secrets?|api keys?|credentials?|kredensial|private keys?)\b/i],
-  ["CI or deploy configuration", /\b(ci|pipelines?|deploy\w*|github actions|workflows?|dockerfile|docker|kubernetes)\b/i],
-  ["adding a dependency", /\b(dependenc\w*|dependensi|librar\w*|packages?|npm|bun add)\b/i],
-];
-const FEATURE = /\b(add\w*|new|feature|fitur|tambah\w*|baru|create\w*|introduc\w*|allow\w*|let|enable\w*|behaviou?r)\b/i;
-const LIGHT = /\b(typo|text|teks|copy|wording|ejaan|label|colou?r|warna|icon|ikon|tooltip|font|spacing|margin|config\w* values?|nilai konfigurasi|setting)\b/i;
-const BUG = /\b(bug|crash\w*|error|broken|rusak|fix|perbaiki|fails?|tidak bisa|gak bisa)\b/i;
-const REPRO = /\b(when|whenever|after|steps?|langkah|repro\w*|ketika|saat)\b|\b\d\.\s/i;
-
-/** Where a request's reproduction steps start: keywords are read from the intent before them (design ruling on E5.6 F1). */
-const STEPS = /\b(?:steps(?: to reproduce)?|to reproduce|reproduction|repro|langkah)\s*:/i;
-
-export function triage(title: string, text: string): Triage {
-  const all = `${title} ${text}`;
-  const steps = text.search(STEPS);
-  const intent = steps < 0 ? all : `${title} ${text.slice(0, steps)}`;
-  for (const [category, re] of HIGH_RISK) {
-    const m = intent.match(re);
-    if (m) return { path: "full", risk: "High", rule: `High-risk category ${category}: mentions "${m[0].toLowerCase()}". High risk always takes the full path.` };
-  }
-  const feature = intent.match(FEATURE);
-  if (feature) return { path: "full", risk: "Medium", rule: `A new feature or behaviour change: mentions "${feature[0].toLowerCase()}". It needs a Goal Baseline and G1.` };
-  const light = intent.match(LIGHT);
-  if (light) return { path: "light", risk: "Low", rule: `Small change: only "${light[0].toLowerCase()}", behaviour stays the same, no high-risk category.` };
-  const bug = all.match(BUG);
-  if (bug && REPRO.test(all)) return { path: "light", risk: "Medium", rule: `Small bug fix with reproduction steps: mentions "${bug[0].toLowerCase()}", no high-risk category.` };
-  if (bug) return { path: "full", risk: "Medium", rule: `A bug without clear reproduction steps is unclear: mentions "${bug[0].toLowerCase()}". When in doubt, the full path.` };
-  return { path: "full", risk: "Medium", rule: "Unclear or a business change: no light-path case fits. When in doubt, the full path with a Goal Baseline and G1." };
-}
+// ---------------------------------------------------------------- triage (PRD §5.2); layer 1, from the request, is triage.ts
 
 /**
  * Layer 2 (PRD §5.2): after the Builder, from its diff. High-risk paths are a per-project list; this is the default:

@@ -1,6 +1,6 @@
 import { eventFlows } from "@starterkit/shared/aidlc/event-flows.test-util";
 import { ACTOR_NAMES } from "@starterkit/shared/aidlc/names";
-import { triage } from "@starterkit/shared/aidlc/run";
+import { triage } from "@starterkit/shared/aidlc/triage";
 import { pushText, takeText } from "@starterkit/shared/aidlc/source-push";
 import { describe, expect, it } from "vitest";
 import { getT } from "./i18n";

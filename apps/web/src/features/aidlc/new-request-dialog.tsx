@@ -6,7 +6,7 @@ import { ruleWords } from "./triage-words";
 import { PathLine } from "./components/path-line";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useRef, useState } from "react";
-import { triage } from "@starterkit/shared/aidlc/run";
+import { triage } from "@starterkit/shared/aidlc/triage";
 import type { SubmitAidlcRunAnswer } from "@starterkit/shared/contracts/aidlc";
 import { BlockedButton, Field, InfoTip } from "@starterkit/ui/ds";
 import { useKitT } from "@starterkit/ui/ds/kit-words";
