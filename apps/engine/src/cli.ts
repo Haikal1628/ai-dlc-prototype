@@ -107,6 +107,16 @@ function oneOf<T extends string>(x: string | undefined, all: readonly T[]): T {
   return x as T;
 }
 
+/**
+ * What follows the run number: an answer may be several words, quoted or not; any other choice is one word, so more of them
+ * are refused, never dropped without a word.
+ */
+export function choiceOf(cmd: string | undefined, rest: readonly string[]): string | undefined {
+  if (cmd === "answer") return rest.join(" ") || undefined;
+  if (rest.length > 1) throw new Usage(`Not understood: ${rest.slice(1).join(" ")}. Give a reason with --reason "...".`);
+  return rest[0];
+}
+
 function cardLines(r: RunState): string[] {
   const c = [...r.log].reverse().find((e) => e.card)?.card;
   return c ? [`  What failed: ${c.what}`, `  Cause: ${c.cause}`, `  Caused by: ${c.causedBy}`, `  Impact: ${c.impact}`, `  Attempts: ${c.attempts}`, `  Next: ${c.next}`] : [];
@@ -192,8 +202,9 @@ const withRunCap = (p: Policy, runUsd: number): Policy => ({ ...p, version: `${p
 
 export async function runCli(argv: string[], makeAgents: MakeAgents, ask: Ask = stdinAsk, defaults: CliDefaults = {}): Promise<number> {
   const { pos, opt } = parse(argv);
-  const [cmd, a1, a2] = pos;
+  const [cmd, a1, ...rest] = pos;
   if (cmd === "fleet") return runFleet(pos.slice(1), opt, makeAgents);
+  const a2 = choiceOf(cmd, rest);
   if (!opt.project) throw new Usage("--project is required.");
   const project = path.resolve(opt.project);
   const cap = runCapOf(opt);
@@ -231,6 +242,12 @@ async function act(engine: Engine, cmd: string | undefined, a1: string | undefin
     case "parked": return engine.decideParked(id(a1), viewer(opt.as), oneOf(a2, ["resume", "replan", "close"] as const), reason);
     default: throw new Usage(`Unknown command: ${cmd ?? "(none)"}.`);
   }
+}
+
+/** The answer typed at an agent's question: an option by its number, or the person's own words. Null: ask again, since a number no option has is more likely a slip than an answer. */
+export function pickAnswer(typed: string, options: readonly string[]): string | null {
+  const a = typed.trim();
+  return /^\d+$/.test(a) ? options[Number(a) - 1] ?? null : a || null;
 }
 
 type Pick = "setuju" | "ubah" | "tolak";
@@ -317,9 +334,9 @@ async function pipeline(engine: Engine, project: string, a1: string | undefined,
         const opts = r.question.options;
         console.log(`Pertanyaan agent: ${r.question.text}`);
         opts.forEach((o, i) => console.log(`  ${i + 1}. ${o}`));
-        let n = 0;
-        while (!(n >= 1 && n <= opts.length)) n = Number((await ask(`Pilih nomor 1-${opts.length}: `)).trim());
-        r = await engine.answer(r.id, as("Owner"), opts[n - 1]!);
+        let words: string | null;
+        while (!(words = pickAnswer(await ask(`Pilih nomor 1-${opts.length}, atau tulis jawabanmu sendiri: `), opts))) console.log(`Nomornya 1 sampai ${opts.length}. Kalau jawabannya memang angka, tulis lengkap, misalnya "20 baris".`);
+        r = await engine.answer(r.id, as("Owner"), words);
       } else if (r.stage === "parked") {
         const m = pickParked(await ask("Run berhenti. Lanjut / Rencana ulang / Tutup? "));
         if (!m) { console.log("Jawab lanjut, rencana ulang atau tutup."); continue; }

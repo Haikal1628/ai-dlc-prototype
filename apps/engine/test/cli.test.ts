@@ -2,7 +2,7 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { POLICY, buildReady, ciResult, intakeDone, newRun, triaged } from "@starterkit/shared/aidlc/run";
-import { describeRun, metricsText, nextCommand, pickOf, runCli, viewer } from "../src/cli";
+import { choiceOf, describeRun, metricsText, nextCommand, pickAnswer, pickOf, runCli, viewer } from "../src/cli";
 import { stubAgents } from "../src/stub";
 import { computeMetrics } from "@starterkit/shared/aidlc/metrics";
 import { sh } from "../src/proc";
@@ -87,6 +87,19 @@ describe("engine CLI (stub agents)", () => {
     expect(out).toMatch(/Run 1: selesai/);
     expect(out).toMatch(/Merge\s+done/);
     expect((await sh(["git", "log", "-1", "--format=%s", "main"], project)).out).toMatch(/Merge run 1/);
+  });
+
+  test("an answer in several words is taken whole, quoted or not; any other choice followed by more words is refused, never cut", () => {
+    expect(choiceOf("answer", ["Use", "the", "blue", "one"])).toBe("Use the blue one");
+    expect(choiceOf("answer", [])).toBeUndefined();
+    expect(choiceOf("g2", ["rework"])).toBe("rework");
+    expect(() => choiceOf("g2", ["rework", "make", "it", "blue"])).toThrow('Not understood: make it blue. Give a reason with --reason "...".');
+  });
+
+  test("a question in the pipeline takes an option by its number or the person's own words; a number no option has is asked again", () => {
+    const options = ["Day first", "Month first"];
+    expect([pickAnswer("2", options), pickAnswer(" Year first, please ", options), pickAnswer("20 rows", options)]).toEqual(["Month first", "Year first, please", "20 rows"]);
+    expect([pickAnswer("0", options), pickAnswer("3", options), pickAnswer("  ", options)]).toEqual([null, null, null]);
   });
 
   test("pickOf reads the answer as typed", () => {
