@@ -379,7 +379,8 @@ function pickParked(x: string): "resume" | "replan" | "close" | null {
  * Per-run commands name the project first: `fleet g2 a 1 approve --as Dimas:Approver`.
  */
 async function runFleet(pos: string[], opt: Record<string, string>, makeAgents: MakeAgents): Promise<number> {
-  const [cmd, name, a1, a2] = pos;
+  const [cmd, name, a1, ...rest] = pos;
+  const a2 = choiceOf(cmd, rest);
   if (!opt.fleet || !opt.projects) throw new Usage("fleet needs --fleet <home> and --projects name=dir,name=dir.");
   const pairs = opt.projects.split(",").map((p) => p.split("=") as [string, string | undefined]);
   if (pairs.some(([, d]) => !d)) throw new Usage("--projects takes name=dir pairs, separated by commas.");

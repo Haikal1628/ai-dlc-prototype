@@ -150,6 +150,26 @@ describe("engine CLI (stub agents)", () => {
     expect((await fleet("fly")).exit).toBe(2);
   });
 
+  test("fleet: an answer in several words is taken whole there too, and words that would be dropped are refused", async () => {
+    const base = track(path.join(SCRATCH, `cli-fleet-answer-${process.pid}`));
+    rmSync(base, { recursive: true, force: true });
+    const a = path.join(base, "a");
+    const agents = async () => stubAgents({ question: { by: "Builder", q: { text: "Which label?", options: ["The blue one", "The red one"], blocking: true } } });
+    const said: string[] = [], log = console.log;
+    const fleet = (...args: string[]) => runCli(["fleet", ...args, "--as", "Rina:Owner", "--fleet", path.join(base, "home"), "--projects", `a=${a}`], agents);
+    console.log = (...x: unknown[]) => { said.push(x.join(" ")); };
+    try {
+      await runCli(["sample", "--project", a], agents);
+      await fleet("submit", "a", "--title", "Fix typo in the greeting label", "--text", "The label has a typo.");
+      await fleet("advance");
+      expect(said.at(-2)).toContain("a run 1:");
+      await expect(fleet("parked", "a", "1", "resume", "at", "once")).rejects.toThrow("Not understood: at once.");
+      await fleet("answer", "a", "1", "Use", "the", "blue", "one");
+    } finally { console.log = log; }
+    const events = readFileSync(path.join(base, "home/projects/a/runs/1/events.jsonl"), "utf8");
+    expect(events).toContain("Answer: Use the blue one.");
+  });
+
   test("an unknown command or a bad --as prints usage and fails", async () => {
     const project = track(path.join(SCRATCH, `cli-bad-${process.pid}`));
     expect((await sh(["bun", CLI, "fly", "--project", project], path.dirname(CLI))).exit).toBe(2);
