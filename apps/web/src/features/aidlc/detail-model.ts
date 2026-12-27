@@ -59,7 +59,8 @@ function ownStep(e: RunEvent): FlowKey | null {
   if (t === "Deploy readiness checked" || t === "Test server healthy" || t === "Test server not healthy" || t === "Test server did not start") return "testServer";
   if (t === "Waiting for G3" || t.startsWith("G3 ")) return "releaseApproval";
   if (/^(Production (not )?healthy|Live|Rolling back|Roll back asked|Rolled back|Rollback failed|Release failed)$/.test(t)) return "live";
-  if (t === "Step started") return e.text.startsWith("QA") ? "qa" : e.text.startsWith("Builder") ? "build" : null;
+  // The plan's first agent opens the plan; one after it (the Solution Architect) stays there by itself.
+  if (t === "Step started") return e.text.startsWith("QA") ? "qa" : e.text.startsWith("Builder") ? "build" : /^(Planner|BusinessAnalyst)\b/.test(e.text) ? "plan" : null;
   switch (e.actor) {
     case "Planner": case "BusinessAnalyst": case "Architect": case "Designer": case "TestAutomation": return "plan";
     case "Builder": return "build";

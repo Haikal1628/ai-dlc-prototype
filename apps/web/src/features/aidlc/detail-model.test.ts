@@ -64,6 +64,19 @@ describe("flowRows", () => {
     expect(plan!.sentence).toBe("Goal Baseline, spec and acceptance tests ready.");
   });
 
+  // The first live request of "Daftar tugas" (27 Dec 2026) read "Triage 1 min, Plan 0 s": the lines between the start of
+  // the System Analyst's turn and its result were counted with Triage.
+  it("the System Analyst's working time is the plan's, not Triage's", () => {
+    const { run, log } = running();
+    const start = e(1, "Orchestrator", "Step started", { text: "Planner, attempt 1.", seq: 4.1 });
+    const real = [...log.slice(0, 4), start, e(5, "Orchestrator", "Gate passed", { kind: "gate", seq: 4.2 }), e(5, "Orchestrator", "Task list updated", { seq: 4.3 }), ...log.slice(4)];
+    const [, tri, plan] = flowRows(run, real, names, T0 + 70 * 60_000);
+    expect(tri).toMatchObject({ key: "triage", state: "done", who: { kind: "system" }, ms: 0 });
+    expect(plan).toMatchObject({ key: "plan", state: "done", who: { kind: "agent", actor: "Planner" }, ms: 4 * 60_000 });
+    const planning = { ...run, stage: "planning" } as RunState;
+    expect(flowRows(planning, [...log.slice(0, 4), start], names, T0 + 3 * 60_000)[2]).toMatchObject({ key: "plan", state: "current", who: { kind: "agent", actor: "Planner" }, ms: 2 * 60_000, sentence: null });
+  });
+
   it("the current row: who works, the file being written, the live time since the step before ended", () => {
     const { run, log } = running();
     const build = flowRows(run, log, names, T0 + 70 * 60_000)[4]!;

@@ -69,6 +69,9 @@ describe("prompts: a person's direction reaches the agent that acts on it", () =
     expect(taskPrompt("builder", input({}), PATHS)).toContain("the exceptions are ticking a finished task's box in tasks.md and, when the task asks for it, the deploy key of .aidlc/project.json, nothing else in that file");
     expect(SYSTEM.builder).toContain('When you finish a task in the run\'s tasks.md, tick its box ("- [ ]" to "- [x]"); change nothing else under .aidlc/.');
   });
+  test("tasks.md holds only what the Software Engineer can tick: running the tests is CI's work", () => {
+    expect(SYSTEM.planner).toContain("tasks.md (a checklist of the changes the Software Engineer makes; never running the tests, which is CI's work)");
+  });
   test("a G2 rework request goes to the Builder; a G1 change request settled by a later G1 approval is not sent", () => {
     const rework = at(lead.role, lead.person, "G2: rework requested (1/2)", 'The Builder fixes the code. Reason: "Use the brand colour.".');
     expect(taskPrompt("builder", input({ run: run({ log: [rework] }) }), PATHS)).toContain("- G2: rework requested (1/2). Reason: Use the brand colour.");
