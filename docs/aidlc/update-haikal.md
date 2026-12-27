@@ -88,7 +88,7 @@ Semua butir selesai dan sudah ada di `feat/aidlc-poc-scope`. Ukuran: S di bawah 
 
 Tabel "Extra helpers for one project" di mockup Settings tidak dibangun: Alvien membatalkannya 19 Des (PRD bagian Settings).
 
-Keputusan kecil yang diambil sambil mengerjakan, silakan dikoreksi:
+Keputusan kecil yang diambil sambil mengerjakan, silakan dikoreksi. Yang mengubah aturan sudah ditulis di PRD 1.32:
 
 - Judul kejadian di log memakai kata biasa juga dalam bahasa Inggris. Judul asli yang direkam tetap ada di balik "Show original".
 - Board berubah sendiri saat ada kejadian; Decisions membaca ulang setiap 30 detik. Kartu Board menampilkan paling banyak 2 avatar.
