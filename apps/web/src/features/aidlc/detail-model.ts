@@ -1,7 +1,7 @@
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { dotState } from "@starterkit/shared/aidlc/home-runs";
 import { shortPlan, type PlanField } from "@starterkit/shared/aidlc/plan-summary";
-import { steps, turnOf, type Actor, type RunState, type StepKey, type StepState } from "@starterkit/shared/aidlc/run";
+import { ENDED_STAGES, steps, turnOf, type Actor, type RunState, type StepKey, type StepState } from "@starterkit/shared/aidlc/run";
 import { personName } from "./run-page";
 import { placeKnown, stood } from "./run-place";
 
@@ -245,9 +245,8 @@ export function flowRows(at: RunState, log: readonly RunEvent[], names: Names, n
   });
 }
 
-const ENDED = new Set<RunState["stage"]>(["merged", "rejected", "killed", "live", "rolledBack"]);
 /** The run is over: merged (a project without deploy, or a cancelled release), live, rolled back, rejected or stopped. */
-export const runEnded = (stage: RunState["stage"]) => ENDED.has(stage);
+export const runEnded = (stage: RunState["stage"]) => ENDED_STAGES.includes(stage);
 export type ChecksKpi = { code: "none" | "locked" | "passed" | "failed" };
 /**
  * `ended`: the run is over (merged, rejected, stopped, or only a record of one): `ms` is then how long it took, request to
@@ -267,7 +266,7 @@ export function kpis(at: RunState, log: readonly RunEvent[], now: number, record
   else if (run.log.some((e) => e.title === "G1 approved" || e.title === "Acceptance tests locked")) checks = "locked";
   return {
     done: placeKnown(at, recorded) ? states.filter((s) => s === "done").length : null, total: states.filter((s) => s !== "skipped").length,
-    ms: Math.max(0, (ENDED.has(run.stage) ? lastAt : now) - first), spent: run.log.reduce((s, e) => s + (e.cost ?? 0), 0), checks: { code: checks }, ended: ENDED.has(run.stage),
+    ms: Math.max(0, (runEnded(run.stage) ? lastAt : now) - first), spent: run.log.reduce((s, e) => s + (e.cost ?? 0), 0), checks: { code: checks }, ended: runEnded(run.stage),
   };
 }
 

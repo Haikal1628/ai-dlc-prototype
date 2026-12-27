@@ -440,7 +440,7 @@ async function detailFor(tx: InTx, ctx: Ctx, x: Run) {
 export async function slotRuns(tx: InTx, projectId: string): Promise<SlotRun[]> {
   const parts = await partKeys(tx, projectId);
   const rows = await tx.select({ id: r.id, number: r.number, stage: r.stage, record: r.record }).from(r)
-    .where(and(eq(r.projectId, projectId), ne(r.source, "recorded"), notInArray(r.stage, ["merged", "rejected", "killed"])));
+    .where(and(eq(r.projectId, projectId), ne(r.source, "recorded"), notInArray(r.stage, [...ENDED_STAGES])));
   return rows.map((x) => {
     const run = (x.record as RunRecord).run;
     return { id: x.id, number: x.number, stage: x.stage as SlotRun["stage"], queuedAt: queuedAtOf(run), lane: laneOf(run, parts) };
@@ -807,7 +807,7 @@ async function homeOnly(ctx: Ctx, q: AidlcHomeQuery) {
     const [partRows, partRuns] = await Promise.all([
       tx.select({ projectId: aidlcParts.projectId, key: aidlcParts.key, name: aidlcParts.name }).from(aidlcParts).where(inArray(aidlcParts.projectId, ids)).orderBy(aidlcParts.position),
       tx.select({ projectId: r.projectId, area: r.area, n: count() }).from(r)
-        .where(and(inArray(r.projectId, ids), isNotNull(r.area), notInArray(r.stage, ["merged", "rejected", "killed"]))).groupBy(r.projectId, r.area),
+        .where(and(inArray(r.projectId, ids), isNotNull(r.area), notInArray(r.stage, [...ENDED_STAGES]))).groupBy(r.projectId, r.area),
     ]);
     const partsOf = (id: string) => partRows.filter((x) => x.projectId === id)
       .map((x) => ({ id: x.key, name: x.name, active: partRuns.find((y) => y.projectId === id && y.area === x.key)?.n ?? 0 }));

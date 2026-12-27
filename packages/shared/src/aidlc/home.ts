@@ -1,7 +1,7 @@
-import { blockReason, runCost, waitingOn, type Decision, type RunState, type Stage } from "./run";
+import { blockReason, ENDED_STAGES, runCost, waitingOn, type Decision, type RunState, type Stage } from "./run";
 import { decidesOwn, maySendRequest, rolesAt, viewerFor, type Project, type ProjectRole } from "./members";
 import { cents, jakartaDayStart, spentSince } from "./caps";
-import { dotState, hourly, runsBlock, typicalWait, type HomeRange, type Hourly, type RunsBlock } from "./home-runs";
+import { dotState, hourly, inApp, runsBlock, typicalWait, type HomeRange, type Hourly, type RunsBlock } from "./home-runs";
 
 /**
  * Home (FR-UI-24) from the projects and runs the viewer may read: the decisions they may take now, the summary tiles and
@@ -34,7 +34,6 @@ export interface HomeSummary {
 const WORKING: readonly Stage[] = ["intake", "triage", "planning", "building", "ci", "qa", "staging", "releasing"];
 // G3 counts as waiting, with its card on Home (PRD 8.6 step 3).
 const WAITING: readonly Stage[] = ["g1", "needsInput", "verified", "g3"];
-const ENDED: readonly Stage[] = ["merged", "live", "rolledBack", "rejected", "killed"];
 export const GATE: Partial<Record<Stage, Decision>> = { g1: "g1", needsInput: "answer", verified: "g2", g3: "g3", parked: "parked" };
 const WEEK = 7 * 24 * 3_600_000;
 export const HOME_CARDS_MAX = 50;
@@ -86,7 +85,7 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
   const projects = i.projects.map((p) => {
     const mine = live.filter((x) => x.projectId === p.id);
     // Recorded runs are left out before any stage is read: an unknown one keeps an internal stage (design ruling on WB 4c).
-    const finished = mine.filter((x) => ENDED.includes(x.run.stage)).sort((a, b) => b.run.at - a.run.at)[0];
+    const finished = mine.filter((x) => ENDED_STAGES.includes(x.run.stage)).sort((a, b) => b.run.at - a.run.at)[0];
     const running = mine.filter((x) => WORKING.includes(x.run.stage)).length;
     const waiting = mine.filter((x) => WAITING.includes(x.run.stage) || (x.run.stage === "parked" && waitingOn(x.run))).length;
     return {
@@ -108,8 +107,8 @@ export function homeSummary(i: { viewer: string; projects: readonly HomeProject[
       runningByStage,
       waitingOnPeople: live.filter((x) => WAITING.includes(x.run.stage) && !busy(x.run) && !queued(x.run)).length,
       parked: live.filter((x) => x.run.stage === "parked").length,
-      openRequests: live.filter((x) => !ENDED.includes(x.run.stage)).length,
-      mergedThisWeek: recent.filter((x) => x.run.stage === "merged").length,
+      openRequests: live.filter((x) => !ENDED_STAGES.includes(x.run.stage)).length,
+      mergedThisWeek: recent.filter((x) => inApp(x.run)).length,
       cost: { usd: Math.round(recent.reduce((n, x) => n + runCost(x.run), 0) * 100) / 100, lowerBound: recent.some((x) => x.run.costLowerBound) },
     },
     projects,
