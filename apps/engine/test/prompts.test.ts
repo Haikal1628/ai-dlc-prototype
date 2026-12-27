@@ -54,6 +54,11 @@ describe("prompts: the interface the locked tests and the code share", () => {
       expect(taskPrompt("planner", input(), { builderPaths: ["src/"], lockedPaths })).toContain("write no test file");
     }
   });
+  test("sent back before G1 approved it, the System Analyst rewrites its own test and leaves every other request's alone", () => {
+    expect(SYSTEM.planner).toContain("Never change, empty or delete any other test file in that folder: it belongs to another request");
+    expect(SYSTEM.planner).toMatch(/The one at your path is\s+this request's own: when it is there already, from the plan before, change it to fit the new plan\./);
+    expect(SYSTEM.planner).not.toContain("a test file that is already in that folder");
+  });
 });
 
 describe("prompts: a person's direction reaches the agent that acts on it", () => {

@@ -1277,7 +1277,7 @@ const said = (reason: string) => (why(reason) ? ` Reason: "${why(reason)}".` : "
  * - `requirements` (Business Analyst): a move to the full path;
  * - `plan` (System Analyst): a G1 change request, a move to the full path, a manual replan, a G2 rework request;
  * - `review` (Solution Architect): a G1 change request, a move to the full path, a manual replan;
- * - `build` (Software Engineer): a G2 rework request;
+ * - `build` (whoever works on or checks the change after G1: UI/UX Designer, Software Engineer, Security Engineer, QA): a G2 rework request;
  * - all but the first: why a person sent a stopped run on, when they said so (it may be the answer the work stopped for).
  * A later decision never hides an earlier one (a rework request, then a replan: the System Analyst gets both). Whatever came
  * before the last G1 approval is left out: the plan the person approved there already answers it.

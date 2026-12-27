@@ -51,7 +51,8 @@ per acceptance criterion, in the order of goal-baseline.md), "notIncluded" (one 
 Write plan-summary.json again whenever you write goal-baseline.md, with one criterion per AC-n.
 Write one acceptance test file at the path you are given, with bun:test, one test per criterion, each test name starting "AC-n:".
 These tests are locked after G1: write them to check behaviour, not implementation details.
-Never change, empty or delete a test file that is already in that folder: it belongs to an earlier request, and a plan that touches one is refused.
+Never change, empty or delete any other test file in that folder: it belongs to another request, and a plan that touches one is refused. The one at your path is
+this request's own: when it is there already, from the plan before, change it to fit the new plan.
 Change nothing else. For a choice the request leaves open, pick a sensible default and list it in "defaults";
 a locked test is never a default: retiring or rewriting one is a person's decision, asked as a blocking question.
 On a replan, rewrite only plan.md and tasks.md, using QA's findings; the Goal Baseline and the tests stay as they are.
@@ -199,8 +200,11 @@ function refusedBefore(r: AgentInput["run"]): string | null {
   return null;
 }
 
-/** Whose work a person's decision directs (`directions`): the roles that act on what people decided, and QA, who checks a rework was done. */
-const DIRECTION_OF: Partial<Record<PromptRole, DirectionKind>> = { planner: "plan", planCheck: "plan", architect: "review", builder: "build", qa: "build" };
+/**
+ * Whose work a person's decision directs (`directions`): every role, or a stopped run sent on with a reason would work on without
+ * it. Who checks the change hears of it too, or what a person asked for would look to them like something nobody wanted.
+ */
+const DIRECTION_OF: Record<PromptRole, DirectionKind> = { planner: "plan", planCheck: "plan", architect: "review", designer: "build", builder: "build", security: "build", qa: "build" };
 
 const NOTE_TITLE: Record<DecisionNote["gate"], string> = { path: "With the move to the full path", g1: "At G1", g2: "At G2", answer: "With the answer to the question", parked: "On the parked run", g3: "At G3", rollback: "With the rollback" };
 
@@ -313,8 +317,7 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   if (rules.length) parts.push(block("Rules against generic design (removed after your answer)", rules.map((f) => `- ${f}`).join("\n")));
   if (r.question?.answer) parts.push(block("Your question was answered", `${r.question.text}\nAnswer: ${r.question.answer}`));
   // A person's direction reaches the agent that acts on it: what was asked at G1, what was asked at G2.
-  const kind = DIRECTION_OF[role];
-  const ds = kind ? directions(r, kind) : [];
+  const ds = directions(r, DIRECTION_OF[role]);
   if (ds.length) {
     parts.push(block("What people decided on this run, oldest first: work from all of it", ds.map((d) => `- ${d.title}. ${d.reason ? `Reason: ${d.reason}` : "No reason given."}`).join("\n")));
   }
