@@ -109,7 +109,7 @@ export const workActor = (x: string | null): WorkActor | null => (WORK_ACTORS as
 
 /** An event's person as the API stores it can be a user id; the events carry no names yet, so an id is never shown. */
 /** The run's mode beside its title (PRD 12.4): a recorded run replayed, or real agents (decision 34: no Practice mode). */
-export const runMode = (source: string): "recorded" | "live" => source === "recorded" ? "recorded" : "live";
+export const runMode = (source: string): "recorded" | "sample" | "live" => source === "recorded" ? "recorded" : source === "simulation" ? "sample" : "live";
 export { usdText } from "./usd";
 export const personName = (p?: string): string | undefined => (p && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(p) ? p : undefined);
 

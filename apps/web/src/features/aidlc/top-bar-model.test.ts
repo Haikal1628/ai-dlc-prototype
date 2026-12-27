@@ -42,9 +42,9 @@ describe("New request blocked (decision 33 step 3c): the reason as a visible gre
     expect(newRequestBlock(true, 2, false, "pending")).toEqual({ reason: "bar.newSetupPending", line: "bar.newSetupLine" });
     expect(newRequestBlock(true, 2, false, "failed")).toEqual({ reason: "bar.newSetupFailed", line: "bar.newSetupLine" });
     const rows = [
-      { id: "a", canRequest: true, archived: false, setup: "pending" as const },
-      { id: "b", canRequest: true, archived: false, setup: "ready" as const },
-      { id: "c", canRequest: true, archived: false, setup: "failed" as const },
+      { id: "a", canRequest: true, archived: false, setup: "pending" as const, live: true },
+      { id: "b", canRequest: true, archived: false, setup: "ready" as const, live: true },
+      { id: "c", canRequest: true, archived: false, setup: "failed" as const, live: true },
     ];
     expect(requestable(rows).map((p) => p.id)).toEqual(["b"]);
     expect(setupHere(rows, "a")).toBe("pending");
@@ -54,13 +54,33 @@ describe("New request blocked (decision 33 step 3c): the reason as a visible gre
 
   it("off a project page, with every project the viewer may send to still being set up: the setup reason, not 'no role' (review)", async () => {
     const { setupWaiting } = await import("./top-bar-model");
-    const p = (setup: "ready" | "pending" | "failed", canRequest = true, archived = false) => ({ id: setup, canRequest, archived, setup });
+    const p = (setup: "ready" | "pending" | "failed", canRequest = true, archived = false, live = true) => ({ id: setup, canRequest, archived, setup, live });
     expect(setupWaiting([p("pending")])).toBe("pending");
     expect(setupWaiting([p("failed"), p("pending")])).toBe("pending");
     expect(setupWaiting([p("failed")])).toBe("failed");
     expect(setupWaiting([p("pending", false)])).toBeNull();
     expect(setupWaiting([p("pending", true, true)])).toBeNull();
     expect(setupWaiting([])).toBeNull();
+    // A sample project is ready from the start and takes no request: it never hides that the viewer's own is being set up.
+    expect(setupWaiting([p("pending"), p("ready", true, false, false)])).toBe("pending");
+  });
+
+  it("a sample project is never offered: blocked with why on its page, and when the viewer has nothing but samples", async () => {
+    const { newRequestBlock, requestable, sampleBlock } = await import("./top-bar-model");
+    const row = (id: string, live: boolean, o: { canRequest?: boolean; archived?: boolean } = {}) => ({ id, canRequest: true, archived: false, setup: "ready" as const, live, ...o });
+    const both = [row("sample", false), row("mine", true)];
+    expect(requestable(both).map((x) => x.id)).toEqual(["mine"]);
+    expect([sampleBlock(both, "sample"), sampleBlock(both, "mine"), sampleBlock(both, null), sampleBlock(both, "gone")]).toEqual(["here", null, null, null]);
+    expect(sampleBlock([row("sample", false)], null)).toBe("only");
+    // Someone who may not send anywhere reads their own reason, not the sample's; an archived project is put away.
+    expect(sampleBlock([row("sample", false, { canRequest: false })], null)).toBeNull();
+    expect(sampleBlock([row("sample", false, { archived: true })], null)).toBeNull();
+    expect(sampleBlock([], null)).toBeNull();
+    expect(newRequestBlock(true, 1, false, null, "here")).toEqual({ reason: "bar.newSample", line: "bar.newSampleLine" });
+    expect(newRequestBlock(true, 0, true, null, "here")).toEqual({ reason: "bar.newSample", line: "bar.newSampleLine" });
+    expect(newRequestBlock(true, 0, false, null, "only")).toEqual({ reason: "bar.newSampleOnly", line: "bar.newSampleLine" });
+    expect(newRequestBlock(true, 0, false, "pending", "only")).toEqual({ reason: "bar.newSetupPending", line: "bar.newSetupLine" });
+    expect(newRequestBlock(false, 0, false, null, "here")).toEqual({ reason: "bar.newLoading", line: null });
   });
 
   it("refused: the project the page shows (or the fix's) when the viewer has it, else every project of theirs refuses", async () => {
@@ -72,6 +92,15 @@ describe("New request blocked (decision 33 step 3c): the reason as a visible gre
     expect(requestRefused(rows, "gone")).toBe(false);
     expect(requestRefused([{ id: "a", canRequest: false }], null)).toBe(true);
     expect(requestRefused([], null)).toBe(false);
+  });
+});
+
+describe("the mode under the picker (PRD 12.4)", () => {
+  it("the picked project's own; All projects is Live once one is; a sample is never called Live (TR-09)", async () => {
+    const { barMode } = await import("./top-bar-model");
+    const live = { live: true }, sample = { live: false };
+    expect([barMode([live, sample], sample), barMode([live, sample], live)]).toEqual(["sample", "live"]);
+    expect([barMode([live, sample]), barMode([sample, sample]), barMode([])]).toEqual(["live", "sample", "live"]);
   });
 });
 

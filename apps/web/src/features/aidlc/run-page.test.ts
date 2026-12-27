@@ -117,8 +117,8 @@ describe("run page: G3 and the release (PRD 8.6 step 3)", () => {
 });
 
 describe("Q5: the run's mode beside its title (PRD 12.4, less text)", () => {
-  it("a recorded run reads Recorded, every other run Live (decision 34: no Practice mode)", () => {
-    expect(runMode("simulation")).toBe("live");
+  it("a recorded run reads Recorded, a sample project's made-up run Sample (TR-09), every other run Live (decision 34: no Practice mode)", () => {
+    expect(runMode("simulation")).toBe("sample");
     expect(runMode("recorded")).toBe("recorded");
     expect(runMode("live")).toBe("live");
   });

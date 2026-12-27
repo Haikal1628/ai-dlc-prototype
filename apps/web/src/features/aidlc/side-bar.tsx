@@ -13,7 +13,7 @@ import { openPalette } from "@/components/shell/command-palette";
 import { HelpPanel } from "./components/help-panel";
 import { helpRole } from "./help-open";
 import { useT } from "./i18n/lang";
-import { NOW_HREF, held, nowCounts } from "./top-bar-model";
+import { NOW_HREF, barMode, held, nowCounts } from "./top-bar-model";
 import { KillRow } from "./kill-row";
 import { useBar } from "./top-bar";
 import { useAidlcHomeData } from "./use-aidlc-home";
@@ -35,6 +35,7 @@ export function AidlcSideTop() {
   const wide = useWide();
   const { projects, selected, pick } = useBar();
   const current = projects.find((p) => p.id === selected);
+  const mode = t(`bar.mode.${barMode(projects, current)}`);
   const count = projects.length === 1 ? t("side.countOne") : t("side.count", { n: projects.length });
   return (
     <div className="grid gap-2 xl:gap-3">
@@ -45,7 +46,7 @@ export function AidlcSideTop() {
             <span aria-hidden="true" className="contents"><NewOrderMark className="size-9 shrink-0" /></span>
             <span className={cn("hidden min-w-0 flex-1 leading-tight", wide("xl:grid"))}>
               <span className="truncate text-body font-semibold text-fg">{current?.name ?? t("bar.allProjects")}</span>
-              <span className="truncate text-caption text-fg-3">{current ? t("bar.mode.live") : `${count} · ${t("bar.mode.live")}`}</span>
+              <span className="truncate text-caption text-fg-3">{current ? mode : `${count} · ${mode}`}</span>
             </span>
             <Icon icon={ChevronsUpDownIcon} className={cn("hidden size-4 shrink-0 text-fg-3", wide("xl:block"))} />
           </button>
@@ -53,7 +54,7 @@ export function AidlcSideTop() {
         <DropdownMenuContent align="start" className="w-64">
           <DropdownMenuRadioGroup value={selected ?? ""} onValueChange={(v) => pick(v || null)}>
             <DropdownMenuRadioItem value="">{t("bar.allProjects")}<span className="ml-auto text-caption text-fg-3 tabular-nums">{projects.length}</span></DropdownMenuRadioItem>
-            {projects.map((p) => <DropdownMenuRadioItem key={p.id} value={p.id}><span className="truncate">{p.name}</span></DropdownMenuRadioItem>)}
+            {projects.map((p) => <DropdownMenuRadioItem key={p.id} value={p.id}><span className="truncate">{p.name}</span>{!p.live && <span className="ml-auto text-caption text-fg-3">{t("bar.mode.sample")}</span>}</DropdownMenuRadioItem>)}
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>

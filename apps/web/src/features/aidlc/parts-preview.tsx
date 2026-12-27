@@ -143,7 +143,7 @@ function Parts() {
       </Panel>
       <Section title="Badges and labels">
         <div className="flex flex-wrap items-center gap-3"><PathBadge path="light" /><PathBadge path="full" /><RiskBadge risk="High" /><RiskBadge risk="Medium" /><RiskBadge risk="Low" /></div>
-        <div className="flex flex-wrap items-center gap-3"><DataSourceLabel source="live" /><DataSourceLabel source="recorded" /><SourceMark kind="system" /><SourceMark kind="agent" /></div>
+        <div className="flex flex-wrap items-center gap-3"><DataSourceLabel source="live" /><DataSourceLabel source="recorded" /><DataSourceLabel source="sample" /><SourceMark kind="system" /><SourceMark kind="agent" /></div>
         <div className="flex flex-wrap items-center gap-4"><ActorLabel actor="Builder" /><ActorLabel actor="Approver" person="Dimas Prakoso" /><ActorLabel actor="CI" /></div>
         <div className="flex flex-wrap items-center gap-4"><PersonRoleChip name="Rina Saputri" seed="rina.saputri" role="Admin" /><PersonRoleChip name="Owen Halim" seed="owen.halim" role="Owner" /><PersonRoleChip name="Dimas Prakoso" seed="dimas.prakoso" role="Approver" /></div>
       </Section>

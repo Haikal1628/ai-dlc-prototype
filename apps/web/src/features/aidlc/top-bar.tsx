@@ -15,7 +15,7 @@ import { ageWords, durText } from "./components/dur-text";
 import { MetaItem, MetaRow } from "./components/meta";
 import { useT } from "./i18n/lang";
 import { defaultProject } from "./new-request-model";
-import { cardRole, decisionHref, newRequestBlock, picked, requestable, requestRefused, setupHere, setupWaiting } from "./top-bar-model";
+import { cardRole, decisionHref, newRequestBlock, picked, requestable, requestRefused, sampleBlock, setupHere, setupWaiting } from "./top-bar-model";
 import { useAidlcHomeData } from "./use-aidlc-home";
 import { withFrom } from "@/lib/shared/back-list";
 
@@ -44,11 +44,13 @@ export function useNewRequest(fix?: Fix, onClosed?: () => void) {
   const allowed = requestable(projects).filter((p) => !fix || p.id === fix.project);
   const page = path.match(/^\/aidlc\/projects\/([0-9a-f-]{36})/i)?.[1] ?? null;
   // PRD 4.3 (1.18): a Member without "Can send requests" in the page's project (or the fix's) gets the PRD's reason.
-  const block = newRequestBlock(!!q.data && (!fix || fix.project != null), allowed.length, requestRefused(projects, fix ? fix.project : page), setupHere(projects, fix ? fix.project : page) ?? (allowed.length ? null : setupWaiting(projects)));
+  const here = fix ? fix.project : page;
+  const block = newRequestBlock(!!q.data && (!fix || fix.project != null), allowed.length, requestRefused(projects, here),
+    setupHere(projects, here) ?? (allowed.length ? null : setupWaiting(projects)), sampleBlock(projects, here));
   return {
     home: q.data, block, reason: block.reason && t(block.reason), start: () => setOpen(true),
     dialog: open && <NewRequestDialog projects={allowed.map((p) => ({ id: p.id, spaceId: p.spaceId, name: p.name, decidesOwn: p.decidesOwn }))}
-      initial={defaultProject(allowed.map((p) => p.id), fix ? fix.project : page, selected)} initialText={fix?.text()} onClose={() => { setOpen(false); onClosed?.(); }} />,
+      initial={defaultProject(allowed.map((p) => p.id), here, selected)} initialText={fix?.text()} onClose={() => { setOpen(false); onClosed?.(); }} />,
   };
 }
 
