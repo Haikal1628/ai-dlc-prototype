@@ -10,10 +10,10 @@ import { AIDLC_ROLE_PERMS, type AidlcSpaceRole } from "@starterkit/shared/aidlc/
  */
 export const MATRIX_ROLES = ["admin", "owner", "member"] as const;
 export type MatrixRole = (typeof MATRIX_ROLES)[number];
-export const MATRIX_ROWS = ["see", "ask", "plan", "final", "manage", "stopOne", "stopAll", "deadline"] as const;
+export const MATRIX_ROWS = ["see", "ask", "plan", "final", "answer", "manage", "stopRequest", "stopOne", "stopAll", "deadline"] as const;
 export type MatrixRow = (typeof MATRIX_ROWS)[number];
-/** yes / no, or yes only while a Member's permission is on: sending requests, or deciding their own requests. */
-export type MatrixCell = "yes" | "no" | "whenAllowed" | "ownWhenAllowed";
+/** yes / no, on their own requests alone, or yes only while a Member's permission is on: sending requests, or deciding their own. */
+export type MatrixCell = "yes" | "no" | "own" | "whenAllowed" | "ownWhenAllowed";
 
 const ME = "me", OTHER = "other", AT = 0;
 const PROJECT_ROLE: Record<MatrixRole, ProjectRole> = { admin: "Admin", owner: "Owner", member: "Member" };
@@ -47,6 +47,11 @@ function decides(role: MatrixRole, gates: readonly Gate[], escalated: boolean): 
   if (all(projectFor(role), OTHER)) return "yes";
   return all(projectFor(role), ME) && !all(projectFor(role, { canApproveOwn: false }), ME) ? "ownWhenAllowed" : "no";
 }
+/** What a sender may do on their own request whatever their two permissions (answer the AI, stop it), and others on anyone's. */
+function ownOr(role: MatrixRole, may: (p: Project, requester: string) => boolean): MatrixCell {
+  if (may(projectFor(role), OTHER)) return "yes";
+  return may(projectFor(role, { canRequest: false, canApproveOwn: false }), ME) ? "own" : "no";
+}
 /** Space capabilities: the Admin's from APP_ADMIN_CAPS (every AI-DLC project), a project role's from AIDLC_ROLE_PERMS. */
 const capsOf = (role: MatrixRole, adminCaps: readonly string[]): readonly string[] => (role === "admin" ? adminCaps : AIDLC_ROLE_PERMS[SPACE_ROLE[role]]);
 /** Managing members: a Product Owner by member.manage, the Admin by aidlc.members (the two AI-DLC roles). */
@@ -64,7 +69,9 @@ export function matrixCell(row: MatrixRow, role: MatrixRole, adminCaps: readonly
     }
     case "plan": return decides(role, ["g1"], false);
     case "final": return decides(role, ["g2"], false);
+    case "answer": return ownOr(role, (p, requester) => mayDecide(p, "answer", runAt("answer", requester)));
     case "manage": return yes(holds(MANAGE[role]));
+    case "stopRequest": return ownOr(role, (p, requester) => !("code" in viewerCode(p, ME, "stop", { ...runAt("g1", requester), stage: "building" }, AT)));
     case "stopOne": return yes(holds(["aidlc.kill"]));
     // The organisation's switch, ground rules and AI helpers: requireAppAdmin, the global roles only.
     case "stopAll": return yes(isAppAdmin(globalRoles(role)));

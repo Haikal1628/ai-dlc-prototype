@@ -19,7 +19,7 @@ describe("kindWords and choiceWords", () => {
   });
   it("a stored choice in plain words (design note 2); an unknown one is shown as stored", () => {
     expect([["g1", "approve"], ["g1", "change"], ["g2", "rework"], ["g2", "reject"], ["answer", "answer"], ["parked", "resume"], ["parked", "replan"], ["parked", "close"]]
-      .map(([k, c]) => choiceWords(en, k!, c!))).toEqual(["Approved", "Asked for changes", "Sent back to fix", "Rejected", "Answered", "Tried again", "Made a new plan", "Closed"]);
+      .map(([k, c]) => choiceWords(en, k!, c!))).toEqual(["Approved", "Asked for changes", "Sent back to fix", "Rejected", "Answered", "Resumed", "Made a new plan", "Closed"]);
     expect(choiceWords(en, "g1", "later")).toBe("later");
   });
 });

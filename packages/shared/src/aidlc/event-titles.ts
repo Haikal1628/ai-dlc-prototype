@@ -69,6 +69,7 @@ export const EVENT_TITLES = {
   manualReplan: "Manual replan",
   parkedClosed: "Parked run closed",
   killed: "Kill switch",
+  requestStopped: "Request stopped",
   humanReview: "Human review",
   branchCreated: "Run branch created",
   branchRestarted: "Run branch restarted from main",

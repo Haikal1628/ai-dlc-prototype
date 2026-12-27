@@ -34,10 +34,13 @@ const but = (ids: readonly string[], by: readonly string[]) => [...new Set(ids)]
 
 /** Who caused the wait (a decision that parked the run): the people on the log entries of that very moment. */
 export const causedBy = (r: RunState) => [...new Set(r.log.flatMap((e) => (e.at === r.at && e.person && isUuid(e.person) ? [e.person] : [])))].sort();
-/** The decision a run waits on now, and since when; null while an earlier decision is still being applied. */
+/**
+ * The decision a run waits on now, and since when; null while an earlier decision is still being applied, and for a request
+ * a person stopped: nobody is asked about what they paused on purpose (its sender hears of it, `aidlc.request_stopped`).
+ */
 export function waitOf(r: RunState) {
   const gate = GATE[r.stage];
-  return gate && (gate === "parked" || !r.applying) ? { gate, at: r.at } : null;
+  return gate && (gate === "parked" ? r.parkCause !== "stopped" : !r.applying) ? { gate, at: r.at } : null;
 }
 /** Everyone who may take the decision this run waits on, by the rule the Decisions page and Home read (`decider`). */
 export async function decidersOf(tx: InTx, spaceId: string, run: RunState): Promise<string[]> {
@@ -90,6 +93,8 @@ const many = { runs: z.int().min(1), late: z.int().min(0), runId: id.nullable() 
 export const RunsWaiting = z.strictObject({ projectId: id, project: name, personId: id, why: z.enum(["lift", "new"]), lift: id.nullable(), covers: z.string(), own: z.string(), ...many, mail: z.strictObject(many).nullable() });
 export const Stopped = z.strictObject({ projectId: id, project: name, by: id.nullable(), byName: name, at: z.number(), quiet });
 export const AllStopped = z.strictObject({ by: id.nullable(), byName: name, at: z.number(), quiet });
+/** One request someone other than its sender stopped (`stopRun`), at that moment. */
+export const RequestStopped = z.strictObject({ runId: id, number: z.int(), title: name, project: name, byName: name, at: z.number(), quiet });
 /** The parks for time (Q2) and the gate that waited too long. */
 export const OVERDUE: Partial<Record<string, "g1" | "needsInput" | "verified">> = { g1Timeout: "g1", questionTimeout: "needsInput", g2Timeout: "verified" };
 const count = z.int().min(0);
@@ -212,6 +217,18 @@ export function noticeTypes(inSpace: NotificationDefinition["visible"]): Notific
       return x?.at?.getTime() === AllStopped.parse(event.payload).at;
     },
     render: (event) => ({ title: "AI stopped in every project", body: `${AllStopped.parse(event.payload).byName} stopped AI in every project. Runs pause where they are and finished work is kept.`, href: "/aidlc" }),
+  }, {
+    ...base, type: "aidlc.request_stopped", category: "activity", schema: RequestStopped, visible: inSpace,
+    audience: async (tx, _ctx, event) => { const run = await runOf(tx, RequestStopped.parse(event.payload).runId); return run ? but([run.requester], [run.stoppedBy ?? ""]) : []; },
+    // Still paused by that same stop: once it goes on, or is closed, there is nothing left to tell.
+    eligible: async (tx, _who, event) => {
+      const p = RequestStopped.parse(event.payload), run = await runOf(tx, p.runId);
+      return run?.stage === "parked" && run.parkCause === "stopped" && run.at === p.at;
+    },
+    render: (event) => {
+      const p = RequestStopped.parse(event.payload);
+      return { title: "Your request was stopped", body: `${p.byName} stopped #${p.number} ${p.title}, in ${p.project}. Finished work is kept. A Product Owner or an Admin can let it go on.`, href: `/aidlc/requests/${p.runId}` };
+    },
   }, {
     ...base, type: "aidlc.daily_digest", category: "activity", schema: Digest, visible: anywhere,
     audience: async (_tx, _ctx, event) => [Digest.parse(event.payload).personId],

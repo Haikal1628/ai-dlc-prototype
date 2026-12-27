@@ -10,6 +10,7 @@ import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/ai
 import type { AgentInput } from "@starterkit/engine/src/agents";
 import { createFixture } from "@starterkit/engine/src/fixture";
 import { stubAgents } from "@starterkit/engine/src/stub";
+import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import { aidlcOrg, aidlcProjects, aidlcRunEvents, aidlcRuns } from "../../schema";
 import { PgRunStore } from "../../store";
@@ -39,7 +40,7 @@ beforeEach(async () => {
 });
 
 type Agents = ReturnType<typeof stubAgents>;
-const advance = (agents: Agents = stubAgents()) => advanceRun(db, { spaceId: f.spaceId, runId: id }, { agents: () => agents });
+const advance = (agents: Agents = stubAgents(), runId = id) => advanceRun(db, { spaceId: f.spaceId, runId }, { agents: () => agents });
 const record = async () => (await db.select({ r: aidlcRuns.record }).from(aidlcRuns).where(eq(aidlcRuns.id, id)))[0]!.r as RunRecord;
 const titles = async () => (await db.select({ e: aidlcRunEvents.event }).from(aidlcRunEvents).where(eq(aidlcRunEvents.runId, id)).orderBy(asc(aidlcRunEvents.seq))).map((x) => (x.e as { title: string }).title);
 /** What a person does to the run itself, written by someone else than its worker. */
@@ -106,6 +107,34 @@ describe("a person stops the work while a step is under way", () => {
     await until("g1");
     expect(await cutOff(() => act((r) => decideG1(r, OWEN, "approve", "", Date.now())), "planCheck")).toEqual({ stepped: false, more: true, why: "A person changed this run while it was at work." });
     await until("verified");
+  });
+
+  it("its sender stops this one request: the agent ends within seconds, its turn goes to the next request, and once it goes on it waits for its turn and starts that step over", async () => {
+    await until("building");
+    const second = requestRecord({ id: 2, ...LIGHT, requester: f.ids.rina, at: Date.now() });
+    await new PgRunStore({ spaceId: f.spaceId, projectId }).create(second.record, second.events);
+    const [other] = await db.select({ id: aidlcRuns.id }).from(aidlcRuns).where(and(eq(aidlcRuns.projectId, projectId), eq(aidlcRuns.number, 2)));
+    const send = async (what: string, body: object) => expect((await call("POST", `${f.base}/runs/${id}/${what}`, { token: f.token.rina, body })).status).toBe(200);
+    const turn = async () => (await db.select({ s: aidlcProjects.slotRunId }).from(aidlcProjects).where(eq(aidlcProjects.id, projectId)))[0]!.s;
+    expect(await advance(undefined, other!.id)).toMatchObject({ stepped: false, more: false });
+    expect(await turn()).toBe(id);
+
+    expect(await cutOff(() => send("stop", { reason: "Wrong page." }))).toEqual({ stepped: false, more: true, why: "A person changed this run while it was at work." });
+    const paused = await record();
+    expect([paused.run.stage, paused.run.parkCause, paused.run.from, paused.open, paused.run.costLowerBound]).toEqual(["parked", "stopped", "building", null, true]);
+    expect((await titles()).slice(-4)).toEqual(["Step started", "Request stopped", CUT, "Run parked"]);
+    expect(await advance()).toEqual({ stepped: false, more: false, why: "The run is parked: a person decides what happens next." });
+    expect(await advance(undefined, other!.id)).toMatchObject({ stepped: true });
+    expect(await turn()).toBe(other!.id);
+
+    await send("decisions", { gate: "parked", choice: "resume", reason: "Carry on." });
+    expect(await advance()).toMatchObject({ stepped: false, more: false });
+    expect([(await record()).run.stage, (await titles()).at(-1)]).toEqual(["building", "Queued"]);
+    for (let i = 0; i < 30 && (await advance(undefined, other!.id)).more; i++);
+    await until("verified");
+    expect((await titles()).filter((x) => x === CUT)).toHaveLength(1);
+    // The step it was cut off in is the same try again: nothing counted against it.
+    expect((await record()).run.totals).toEqual({ ci: 0, reworks: 0, replans: 0 });
   });
 
   it("nobody stops it: a step that outlasts a few looks, with saves of its own, runs to its end", async () => {

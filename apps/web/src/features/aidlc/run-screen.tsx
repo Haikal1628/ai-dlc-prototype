@@ -113,6 +113,7 @@ const EventsNote = dynamic(() => import("./components/events-note").then((m) => 
 /** What the agent does this moment, only while one works: the card keeps its place while it loads. */
 const NowCard = dynamic(() => import("./components/now-card"), { ssr: false, loading: () => <LazyShape h={260} /> });
 const MoveFullDialog = dynamic(() => import("./components/move-full-dialog"), { ssr: false });
+const StopDialog = dynamic(() => import("./components/stop-dialog"), { ssr: false });
 // Q18: the Files tab's body loads when the tab opens, outside the page's first load.
 const FilesTab = dynamic(() => import("./components/files-tab"), { ssr: false });
 // So does the Activity tab's, with its wording of every event (bundle budget, lazy-parts.test.ts).
@@ -149,6 +150,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const workFrom = useRef<HTMLElement | null>(null);
   // Q20: the ⋯ menu's "Move to the full path", offered only to someone the API says may (viewer.moveFull).
   const [moving, setMoving] = useState(false);
+  // PRD 1.33: "Stop this request", in the ⋯ menu and on the Working now card, for someone the API says may (viewer.stop).
+  const [stopping, setStopping] = useState(false);
 
   if (isNotFound(q.error)) return <AidlcRunScreenGone />;
   if (q.error && !q.data) return <Failed title={t("home.title")} text={t("run.loadFailed")} onRetry={() => void q.refetch()} />;
@@ -230,6 +233,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   // The network's six agents (PRD 12.10.1): read from the run itself, once drawn (run-network.ts).
   const network = { run, log, mine, recorded, policy, newest: eventsQ.missing !== "failed" };
   const names = (p: string) => d.people?.[p] ?? (p === d.requester ? d.requesterName ?? undefined : undefined);
+  // Who stopped this request, when a person did.
+  const stoppedBy = run.parkCause === "stopped" && run.stoppedBy ? personName(names(run.stoppedBy) ?? run.stoppedBy) : null;
   // The two people the network draws, from the log: who sent the request, and who gave the final approval once it is given.
   const g2By = finalApproval(run)?.person;
   const people = { owner: personName(names(run.requester) ?? run.requester) ?? null, approver: (g2By && personName(names(g2By) ?? g2By)) || null };
@@ -258,7 +263,8 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         more={[{ label: t("run.copyLink"), menuOnly: true, onSelect: () => {
           navigator.clipboard.writeText(`${location.origin}/aidlc/requests/${encodeURIComponent(id)}`)
             .then(() => toast.success(t("run.linkCopied")), () => toast.error(t("run.linkFailed")));
-        } }, ...(d.viewer.moveFull ? [{ label: t("path.menu"), menuOnly: true, onSelect: () => setMoving(true) }] : [])]}
+        } }, ...(d.viewer.moveFull ? [{ label: t("path.menu"), menuOnly: true, onSelect: () => setMoving(true) }] : []),
+          ...(d.viewer.stop ? [{ label: t("stop.menu"), menuOnly: true, onSelect: () => setStopping(true) }] : [])]}
         description={(
           // Less text (PRD 0.57): the project, the state in a short word, the age; the full sentence and who it waits on
           // stay as each item's tooltip and screen reader text. The path moved into Flow, the run number is gone.
@@ -286,7 +292,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
       {/* Q5: kept data after a failed refresh says from when, with Refresh now (PRD 12.4, catalog of states). */}
       {q.error && <StaleNotice q={q} />}
       {working && onward && <PersonNextLine next={onward} source={source} />}
-      {atWork && <ChunkBoundary><NowCard key={atWork} space={space} id={id} actor={atWork} startedAt={stepStartedAt(log)} now={clockNow} onSeeWork={() => openWork(atWork)} /></ChunkBoundary>}
+      {atWork && <ChunkBoundary><NowCard key={atWork} space={space} id={id} actor={atWork} startedAt={stepStartedAt(log)} now={clockNow} onSeeWork={() => openWork(atWork)} onStop={d.viewer.stop ? () => setStopping(true) : undefined} /></ChunkBoundary>}
       {!gate && !ended && <RoomLine rooms={roomLeft(limits(run, policy))} />}
       {gate && (
         <div id="decision" className="scroll-mt-24">
@@ -331,7 +337,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
                 ))}
               </ul>
             ) : undefined}
-            happened={gate === "parked" ? words.failure?.card.what : undefined} cause={gate === "parked" ? words.failure?.card.cause : undefined} ways={gate === "parked" ? parkedWays(run) : undefined}
+            happened={gate !== "parked" ? undefined : stoppedBy ? t("parked.stoppedBy", { person: stoppedBy }) : words.failure?.card.what} goesOn={run.parkCause === "stopped"} cause={gate === "parked" ? words.failure?.card.cause : undefined} ways={gate === "parked" ? parkedWays(run) : undefined}
             impact={gate === "parked" ? stopImpact(run) : undefined}
             pendingMerge={gate === "parked" && run.applying?.kind === "merge"}
             planCheck={gate === "g1" ? planCheckFor(run) : null}
@@ -377,6 +383,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         <ChunkBoundary><ActivityTab tabs={tabs} space={space} id={id} log={log} names={names} retryAt={retryAt} onOpenWork={openWork} /></ChunkBoundary>
       </section>}
       {moving && <MoveFullDialog space={space} id={id} onClose={() => setMoving(false)} />}
+      {stopping && <StopDialog space={space} id={id} own={run.requester === user.id} onClose={() => setStopping(false)} />}
       {work && <WorkDialog space={space} id={id} run={run} policy={policy} recorded={recorded} working={working} actor={work} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}
         waitingFor={d.waitingFor?.names ?? []} requester={d.requesterName ?? personName(d.requester) ?? null} onFollow={followWork} onWatch={(x) => router.push(`/aidlc/requests/${encodeURIComponent(x.runId)}?work=${x.actor}`, { scroll: false })} returnFocus={() => workFrom.current?.isConnected ? workFrom.current : null} />}
     </div>

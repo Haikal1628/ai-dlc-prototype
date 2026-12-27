@@ -305,6 +305,28 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
       "next": "An Approver decides (or, once escalated, the project Admin): resume with the limits reset, replan, or close the run."
     }
   },
+  "parked stopped": {
+    "line": "Parked: A person stopped this request. Waiting on a Product Owner. Last event 3 h ago.",
+    "card": {
+      "what": "A person stopped this request.",
+      "cause": "The reason the engine gave.",
+      "causedBy": "person",
+      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "attempts": "Nothing failed, so no limit was used: the run goes on where it stopped.",
+      "next": "An Owner decides: let it go on where it stopped, or close the run."
+    }
+  },
+  "parked stopped escalated full": {
+    "line": "Parked: A person stopped this request. Waiting on a Product Owner. Last event 3 h ago.",
+    "card": {
+      "what": "A person stopped this request.",
+      "cause": "The reason the engine gave.",
+      "causedBy": "person",
+      "impact": "Nothing is merged. The run branch keeps the work so far, and no agent works until a person decides.",
+      "attempts": "Nothing failed, so no limit was used: the run goes on where it stopped.",
+      "next": "An Owner decides (or, once escalated, the project Admin): let it go on where it stopped, replan, or close the run."
+    }
+  },
   "parked gate with gate text": {
     "line": "Parked: The gate refused an agent's change. Waiting on an Admin. Last event 3 h ago.",
     "card": {

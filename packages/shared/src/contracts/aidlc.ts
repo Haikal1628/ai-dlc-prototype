@@ -146,6 +146,8 @@ export const AidlcRunDetailDto = AidlcRunRowDto.extend({
     }),
     /** Q20: the caller may move this light run to the full path now (`POST …/runs/{id}/path` checks again). */
     moveFull: z.boolean(),
+    /** The caller may stop this one request now (`POST …/runs/{id}/stop` checks again). */
+    stop: z.boolean(),
   }),
   /** Who decides now, by the same rule as the Requests row's `waitingFor` (the run header's avatars); null when nobody's decision is due. */
   waitingFor: z.object({ you: z.boolean(), names: z.array(z.string()) }).nullable(),
@@ -216,6 +218,9 @@ export type AidlcDecisionBody = z.infer<typeof AidlcDecisionBody>;
 /** Q20 (PRD §5.2): an Owner moves a light run up to the full path; nobody moves one down, so `to` is only "full". */
 export const AidlcPathBody = z.strictObject({ to: z.literal("full"), reason });
 export type AidlcPathBody = z.infer<typeof AidlcPathBody>;
+/** Stop one request (PRD 1.33): its AI ends within seconds and it is paused; going on or closing it is a decision ("parked"). */
+export const AidlcStopBody = z.strictObject({ reason });
+export type AidlcStopBody = z.infer<typeof AidlcStopBody>;
 
 /**
  * Import a recorded run: the events of an engine `events.jsonl`, one object per line, parsed by the client; the server

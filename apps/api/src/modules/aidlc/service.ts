@@ -2,12 +2,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { and, count, desc, eq, gt, gte, inArray, isNotNull, isNull, max, ne, notInArray, or, sql } from "drizzle-orm";
 import { AIDLC_SEARCH_MAX } from "@starterkit/shared/aidlc/search";
-import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcPathBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcActivityListQuery, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunAnswer, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
+import type { AidlcSearchDto, AidlcSearchQuery, AidlcOrgKillDto, RunSource, AidlcDecisionBody, AidlcPathBody, AidlcStopBody, AidlcDecisionListQuery, AidlcDecisionPage, AidlcHomeQuery, AidlcRequestListQuery, AidlcRequestPage, ImportAidlcRunBody, AidlcActivityListQuery, AidlcEventListQuery, AidlcProjectDto, AidlcRunListQuery, CreateAidlcProjectBody, KillSwitchBody, SubmitAidlcRunAnswer, SubmitAidlcRunBody, UpdateAidlcProjectBody } from "@starterkit/shared/contracts/aidlc";
 import { projectGap, projectProblem, rolesAt, viewerCode, viewerFor, type Act, type Project as Team } from "@starterkit/shared/aidlc/members";
 import {
   ENDED_STAGES,
   blockCode, blockText, type BlockCode,
-  APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideG3, decideRollback, decideParked, decisionProblem, deploySha, newRun, pathChangeProblem, upgradeToFull, runCost, type Policy, type RunState, type Viewer,
+  APPLYING_PROBLEM, POLICY, answerQuestion, limits, status, waitingOn, decideG1, decideG2, decideG3, decideRollback, decideParked, decisionProblem, deploySha, newRun, pathChangeProblem, stopProblem, stopRun, upgradeToFull, runCost, type Policy, type RunState, type Viewer,
 } from "@starterkit/shared/aidlc/run";
 import { AIDLC_SPACE_ROLES, projectFrom, projectRolesOf } from "@starterkit/shared/aidlc/space-roles";
 import { homeSummary, type HomeRun } from "@starterkit/shared/aidlc/home";
@@ -16,7 +16,7 @@ import { DEFAULT_SLA_HOURS } from "@starterkit/shared/aidlc/settings";
 import { g2Checks } from "@starterkit/shared/aidlc/evidence";
 import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { importLog } from "@starterkit/shared/aidlc/recorded";
-import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/aidlc/store";
+import { recordWith, requestRecord, withoutOpen, type RunRecord } from "@starterkit/shared/aidlc/store";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
 import { isSuperadmin, SUPERADMIN_ROLE } from "@starterkit/shared/permissions";
 import { db, type InTx } from "../../kernel/db";
@@ -368,8 +368,10 @@ function viewerOf(team: Team, names: Map<string, string>, me: string, x: Run, no
   // Q20: whether the caller may move this light run to the full path now, by the rule the path route checks again.
   const seat = viewerCode(team, me, "g1", run, now);
   const moveFull = x.source !== "recorded" && !run.applying && !("code" in seat) && pathChangeProblem(seat, run, "full") === null;
+  // Stopping this one request, by the rule the stop route checks again: a git step waiting for the worker is no reason not to.
+  const stop = x.source !== "recorded" && stopProblem(run) === null && !("code" in viewerCode(team, me, "stop", run, now));
   const blocked = Object.fromEntries(GATES.map((d) => [d, block(d)])) as Record<(typeof GATES)[number], BlockCode | null>;
-  return { roles: rolesAt(team, me, now), blocked: { ...blocked, release: blocked.g3 ?? release }, moveFull };
+  return { roles: rolesAt(team, me, now), blocked: { ...blocked, release: blocked.g3 ?? release }, moveFull, stop };
 }
 /**
  * The number of the project's run whose release is in production now (kontrak G3 section 3): the latest "G3 released"
@@ -643,6 +645,43 @@ export function moveToFull(ctx: Ctx, id: string, b: AidlcPathBody) {
     await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
     await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: locked.id }, { key: locked.id, tx });
     await recordActivity(tx, actor, { action: "aidlc.path_full", target: runTarget(locked), after: { to: b.to, role: v.role, reason: b.reason } });
+    const [after] = await tx.select().from(r).where(eq(r.id, locked.id));
+    return detailFor(tx, ctx, after!);
+  });
+}
+
+/**
+ * Stops one request (PRD 1.33): whoever sent it, a Product Owner or an Admin. The run parks where it is, and the worker,
+ * which looks every two seconds, cuts off the agent or the checks at work on it (`movedOn`); its next job gives the run's
+ * turn to the one behind it. The same order as a decision; going on or closing it is a decision on a parked run. A git
+ * step waiting for the worker (its branch, the test lock) waits on meanwhile.
+ */
+export function stopRequest(ctx: Ctx, id: string, b: AidlcStopBody) {
+  return inSpace(ctx, async (tx) => {
+    const actor = await member(tx, ctx);
+    const [locked] = await tx.select().from(r).where(and(eq(r.spaceId, ctx.space!.id), eq(r.id, id))).for("update");
+    if (!locked) throw notFound("run");
+    const x = await projectRow(tx, ctx.space!.id);
+    const rec = locked.record as RunRecord;
+    if (locked.source === "recorded") throw new ApiError("invalid_state", blockText({ code: "recorded" }));
+    const { project, words } = await people(tx, ctx.space!.id);
+    const now = Date.now();
+    superadminWithoutRole(actor, project, "stop a request");
+    const v = viewerFor(project, actor.user.id, "stop", rec.run, now);
+    if (typeof v === "string") throw new ApiError("forbidden", words(v));
+    const problem = stopProblem(rec.run);
+    if (problem) throw new ApiError("invalid_state", problem);
+    const run = stopRun(rec.run, v, b.reason, now, rec.open);
+    if (!run) throw new ApiError("invalid_state", "This request can't be stopped now. Reload it and try again.");
+    const out = recordWith({ ...rec, ...withoutOpen(rec) }, run);
+    await new PgRunStore({ spaceId: ctx.space!.id, projectId: x.id, on: tx }).save(out.record, out.events, rec.seq);
+    // The same row as the kill switch of one run, which it is to whoever reads the decisions: a person stopped the AI on it.
+    await recordDecision(tx, {
+      spaceId: ctx.space!.id, runId: locked.id, events: out.events, fallbackSeq: out.record.seq, gate: "kill", choice: "kill", personId: actor.user.id,
+      role: v.role, boundTo: null, reason: b.reason,
+    });
+    await enqueue(QUEUES.aidlcAdvance, { spaceId: ctx.space!.id, runId: locked.id }, { key: locked.id, tx });
+    await recordActivity(tx, actor, { action: "aidlc.stop", target: runTarget(locked), after: { role: v.role, reason: b.reason } });
     const [after] = await tx.select().from(r).where(eq(r.id, locked.id));
     return detailFor(tx, ctx, after!);
   });
@@ -987,8 +1026,9 @@ const EMPTY_DECISIONS = { waitingForMe: 0, decidedByMe: 0, waitingForOthers: 0, 
 const waitDto = (w: DecisionWait) => ({
   runId: w.runId, spaceId: w.spaceId, projectId: w.projectId, projectName: w.projectName, number: w.number, title: w.title, kind: w.kind, role: w.role,
   blocker: w.blocker, pool: w.pool, waitingMs: w.waitingMs,
-  // G3 has no deadline (kontrak G3 section 2): nothing is released, or comes due, on its own.
-  dueAt: w.kind === "g3" ? null : new Date(w.dueAt).toISOString(), run: w.run as unknown as Record<string, unknown>,
+  // G3 has no deadline (kontrak G3 section 2): nothing is released, or comes due, on its own. Nor has a request a person
+  // stopped: it is paused for as long as they like.
+  dueAt: w.kind === "g3" || w.run.parkCause === "stopped" ? null : new Date(w.dueAt).toISOString(), run: w.run as unknown as Record<string, unknown>,
   choice: null, decidedAt: null,
 });
 

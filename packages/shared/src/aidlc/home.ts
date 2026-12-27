@@ -50,7 +50,8 @@ export function poolOf(p: Project, viewer: string, run: RunState, gate: Decision
 }
 
 export function decider(p: Project, person: string, r: RunState, gate: Decision, now: number) {
-  if (r.applying) return null;
+  // A decision being applied is the worker's to finish. A parked run applies nothing meanwhile: a person decides first.
+  if (r.applying && gate !== "parked") return null;
   const v = viewerFor(p, person, gate, r, now);
   return typeof v === "string" || blockReason(v, r, gate) ? null : v;
 }

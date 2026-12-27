@@ -134,6 +134,8 @@ export const EVENT_TEXTS = {
   reworkLimit: "The Approver's rework request hit the rework limit of {n}.",
   stopRun: "Every agent of this run stops.",
   stopServer: "The test server is stopped next.",
+  stopsHere: "The AI stops working on this request.",
+  stoppedOnPurpose: "The work was stopped on purpose; nothing failed.",
   limitsReset: "Limits reset by a person.",
   planAgain: "The System Analyst rewrites the plan.",
   goesOn: "The run goes on where it stopped.",

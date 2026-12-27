@@ -4,6 +4,8 @@ import type { Agent } from "@starterkit/shared/aidlc/run";
 import { useMemo } from "react";
 import { Panel } from "@starterkit/ui/ds";
 import { Button } from "@starterkit/ui/ui/button";
+import { Icon } from "@starterkit/ui/ui/icon";
+import { StopAiIcon } from "@starterkit/ui/ui/icons";
 import { useT } from "../i18n/lang";
 import { fileName, nowOf } from "../now-model";
 import { useLiveActivity } from "../use-live-activity";
@@ -17,9 +19,10 @@ const QUIET_MS = 60_000;
 /**
  * What the agent at work does this moment (Alvien, 23 Dec 2026; PRD 12.0 TR-01): who, what in plain words, for how long,
  * and the lines it is typing, on the request page itself. The same live blocks as See the work, which the button opens.
+ * `onStop`: only for someone who may stop this request.
  */
-export default function NowCard({ space, id, actor, startedAt, now, onSeeWork }: {
-  space: string; id: string; actor: Agent; startedAt: number; now: number; onSeeWork: () => void;
+export default function NowCard({ space, id, actor, startedAt, now, onSeeWork, onStop }: {
+  space: string; id: string; actor: Agent; startedAt: number; now: number; onSeeWork: () => void; onStop?: () => void;
 }) {
   const t = useT();
   const { blocks, error, retry } = useLiveActivity(space, id, actor, true);
@@ -27,7 +30,10 @@ export default function NowCard({ space, id, actor, startedAt, now, onSeeWork }:
   const role = t.actor(actor);
   const last = blocks.at(-1), quiet = doing && last ? now - Date.parse(last.at) : 0;
   return (
-    <Panel title={t("now.title")} actions={<Button variant="secondary" size="sm" onClick={onSeeWork}>{t("net.panel.seeWork")}</Button>}>
+    <Panel title={t("now.title")} actions={<>
+      {onStop && <Button variant="secondary" size="sm" onClick={onStop}><Icon icon={StopAiIcon} />{t("stop.menu")}</Button>}
+      <Button variant="secondary" size="sm" onClick={onSeeWork}>{t("net.panel.seeWork")}</Button>
+    </>}>
       <div data-slot="now-card" className="grid gap-3">
         <div className="flex items-center gap-3">
           <RoleAvatar actor={actor} name={role} live />

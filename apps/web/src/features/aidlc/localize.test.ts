@@ -71,7 +71,7 @@ describe("the L1 line", () => {
       expect(lineWords(id, at["g1"]!, none).text).toBe("Menunggu pengirim request, Product Owner, atau Admin menyetujui rencana.");
       expect(lineWords(en, at["g1"]!, none).text).toBe(statusLine(at["g1"]!));
     }
-    expect(runWords(en, { run: at["g1"] as unknown as Record<string, unknown>, rules: { ci: 2, rework: 2, replan: 1 }, viewer: { roles: [], blocked: {} as never, moveFull: false }, waitingFor: mine }).line.text)
+    expect(runWords(en, { run: at["g1"] as unknown as Record<string, unknown>, rules: { ci: 2, rework: 2, replan: 1 }, viewer: { roles: [], blocked: {} as never, moveFull: false, stop: false }, waitingFor: mine }).line.text)
       .toBe("Waiting on you or Owen to approve the plan.");
   });
 });
@@ -117,7 +117,7 @@ describe("the run page's words from a run detail answer", () => {
   const detail = {
     run: run as unknown as Record<string, unknown>,
     rules: { ci: POLICY.ci, rework: POLICY.rework, replan: POLICY.replan },
-    viewer: { roles: ["Approver"], blocked: { g1: { code: "notAt" as const, d: "g1" }, g2: { code: "notAt" as const, d: "g2" }, g3: { code: "notAt" as const, d: "g3" }, rollback: { code: "notLatestRelease" as const, run: 12 }, answer: null, parked: { code: "wrongRole" as const, d: "parked", need: "Admin", have: "Approver" }, release: { code: "killSwitchOn" as const } }, moveFull: false },
+    viewer: { roles: ["Approver"], blocked: { g1: { code: "notAt" as const, d: "g1" }, g2: { code: "notAt" as const, d: "g2" }, g3: { code: "notAt" as const, d: "g3" }, rollback: { code: "notLatestRelease" as const, run: 12 }, answer: null, parked: { code: "wrongRole" as const, d: "parked", need: "Admin", have: "Approver" }, release: { code: "killSwitchOn" as const } }, moveFull: false, stop: false },
   };
   it("line, failure card and each gate's block, in Indonesian with the English kept", () => {
     const w = runWords(id, detail);
@@ -126,6 +126,8 @@ describe("the run page's words from a run detail answer", () => {
     expect(w.failure?.original?.what).toBe("The project's tests kept failing in CI.");
     expect(w.blocked.answer).toBeNull();
     expect(blockWords(en, { code: "needsRole", act: "g3", role: "Owner", escalated: false }).text).toBe("Only the person who sent it, a Product Owner or an Admin decides this.");
+    // Stopping one request is its sender's, a Product Owner's or an Admin's too, never "a Product Owner" alone.
+    expect(blockWords(id, { code: "needsRole", act: "stop", role: "Owner", escalated: false })).toEqual({ text: "Hanya pengirimnya, Product Owner, atau Admin yang memutuskan ini.", original: "This person cannot decide whether this request stops: it is decided by the requester, a Product Owner or an Admin." });
     expect(w.blocked.rollback).toEqual({ text: "Hanya rilis terbaru yang bisa di-rollback: run 12 sedang live.", original: "Only the latest release can be rolled back: run 12 is live now." });
     expect(w.blocked.release?.text).toBe("Kill switch menyala: tidak ada yang dirilis sampai Admin proyek mematikannya.");
     expect(w.blocked.parked).toEqual({ text: "Run yang diparkir ini diputuskan oleh Admin. Anda melihat sebagai Admin.", original: "This parked run is decided by an Admin. You are viewing as Approver." });
@@ -183,7 +185,7 @@ describe("a stop for a change outside the request's part (Alvien, 23 Dec 2026)",
     { id: "checkout", name: "Cart and checkout", paths: ["src/checkout/"] }), T), T);
   for (let i = 0; i <= POLICY.rework; i++) r = areaRefused(r, "The change touches the area Product catalog.", T, M);
   const detail = (run: RunState) => ({ run: run as unknown as Record<string, unknown>, rules: { ci: POLICY.ci, rework: POLICY.rework, replan: POLICY.replan },
-    viewer: { roles: ["Owner"], blocked: { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null }, moveFull: false } });
+    viewer: { roles: ["Owner"], blocked: { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null }, moveFull: false, stop: false } });
   it("says what happened and why in plain words, in both languages, without blaming QA", () => {
     expect([r.stage, r.parkCause]).toEqual(["parked", "qaLimit"]);
     expect(runWords(en, detail(r)).failure?.card).toMatchObject({

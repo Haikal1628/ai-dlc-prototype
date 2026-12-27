@@ -757,12 +757,16 @@
         },
         "moveFull": {
           "type": "boolean"
+        },
+        "stop": {
+          "type": "boolean"
         }
       },
       "required": [
         "roles",
         "blocked",
-        "moveFull"
+        "moveFull",
+        "stop"
       ],
       "additionalProperties": false
     },

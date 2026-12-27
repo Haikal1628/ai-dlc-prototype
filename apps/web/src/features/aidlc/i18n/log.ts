@@ -133,6 +133,8 @@ export const LOG_WORDS: Readonly<Record<EventTextKey, { en?: string; id: string 
   reworkLimit: { en: "The rework that was asked for goes over the limit of {n}.", id: "Rework yang diminta melewati batas {n} kali." },
   stopRun: { id: "Semua agent di run ini berhenti." },
   stopServer: { id: "Berikutnya server uji dimatikan." },
+  stopsHere: { id: "AI berhenti mengerjakan request ini." },
+  stoppedOnPurpose: { id: "Pekerjaannya sengaja dihentikan; tidak ada yang gagal." },
   limitsReset: { en: "The limits start again from zero.", id: "Hitungan batasnya dimulai lagi dari nol." },
   planAgain: { en: "The {planner} rewrites the plan.", id: "{planner} menulis ulang rencananya." },
   goesOn: { id: "Run dilanjutkan dari tempatnya berhenti." },

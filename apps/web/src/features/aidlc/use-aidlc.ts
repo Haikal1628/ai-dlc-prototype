@@ -187,9 +187,9 @@ export function useAidlcActions(space: string) {
   const t = useT();
   const qc = useQueryClient();
   const running = useRef(false);
-  const [busy, setBusy] = useState<"decide" | "submit" | "path" | null>(null);
+  const [busy, setBusy] = useState<"decide" | "submit" | "path" | "stop" | null>(null);
   const [problem, setProblem] = useState<Words | null>(null);
-  const run = useCallback(async <R,>(kind: "decide" | "submit" | "path", call: () => Promise<R>, after: (r: R) => void, onFail: () => Promise<void>): Promise<R | false> => {
+  const run = useCallback(async <R,>(kind: "decide" | "submit" | "path" | "stop", call: () => Promise<R>, after: (r: R) => void, onFail: () => Promise<void>): Promise<R | false> => {
     if (running.current) return false;
     running.current = true;
     setBusy(kind); setProblem(null);
@@ -218,8 +218,15 @@ export function useAidlcActions(space: string) {
     return run("path", () => api<AidlcRunDetailDto>(url, { method: "POST", body: JSON.stringify({ to: "full", reason }) }),
       (r) => qc.setQueryData(key, r), () => qc.invalidateQueries({ queryKey: key }));
   }, [qc, run, space]);
+  // PRD 1.33: stops this one request, paused where it is; the route checks who may again.
+  const stop = useCallback((id: string, reason: string) => {
+    const { key } = aidlcRun(space, id);
+    const url = `/api/spaces/${encodeURIComponent(space)}/aidlc/runs/${encodeURIComponent(id)}/stop` as const;
+    return run("stop", () => api<AidlcRunDetailDto>(url, { method: "POST", body: JSON.stringify({ reason }) }),
+      (r) => qc.setQueryData(key, r), () => qc.invalidateQueries({ queryKey: key }));
+  }, [qc, run, space]);
   const submit = useCallback((body: SubmitAidlcRunBody) =>
     run("submit", () => api<AidlcRunDetailDto>(`/api/spaces/${encodeURIComponent(space)}/aidlc/runs`, { method: "POST", body: JSON.stringify(body) }),
       (r) => qc.setQueryData(aidlcRun(space, r.id).key, r), async () => {}), [qc, run, space]);
-  return { decide, moveFull, submit, busy, problem, clearProblem: () => setProblem(null) };
+  return { decide, moveFull, stop, submit, busy, problem, clearProblem: () => setProblem(null) };
 }

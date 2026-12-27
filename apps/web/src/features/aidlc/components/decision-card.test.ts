@@ -550,6 +550,19 @@ describe("Decision card: one question, what is judged, the AI recommendation, th
     expect(id).not.toMatch(/\{\w+\}/);
   });
 
+  it("a request a person stopped (PRD 1.33): it goes on where it stopped, no new try and no limits reset, and a press sends the same decision", async () => {
+    const onDecide = vi.fn(), stopped = parked({ goesOn: true, recommendation: null, happened: "Rina stopped this request.", cause: "The work was stopped on purpose; nothing failed. No reason given.", onDecide });
+    const el = await mount(stopped);
+    expect(el.querySelector('[data-slot="parked-facts"]')!.textContent).toBe("Rina stopped this request. The work was stopped on purpose; nothing failed. No reason given. Nothing went into the app; the work is kept.");
+    await act(async () => el.querySelector<HTMLInputElement>('input[value="resume"]')!.click());
+    expect(el.textContent).toContain("Go on where it stopped");
+    expect(el.textContent).toContain("Same plan, same step.");
+    expect(el.textContent).not.toMatch(/Try again|tries reset/);
+    await act(async () => button(el, "Go on with this choice").click());
+    expect(onDecide).toHaveBeenCalledWith({ choice: "resume", reason: "", followed: false });
+    expect(both(card(stopped)).id).toContain("Lanjutkan dari tempatnya berhenti");
+  });
+
   it("parked without a recommendation: nothing is picked, and Go on says why it waits", async () => {
     const el = await mount(parked({ recommendation: { choice: null, because: "personCall" } }));
     expect(el.querySelector('input[type="radio"]:checked')).toBeNull();

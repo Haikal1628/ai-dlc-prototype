@@ -2,7 +2,7 @@ import {
   answerQuestion, planAlsoChanges, askQuestion, buildReady, ciResult, costOverCap, decideG1, decideG2, decideParked, effectApplied, effectRefused, gateFailed, gateTimeout, stepCostStopped, areaMissing, areaRefused, sharedTouched,
   humanReview, intakeDone, kill, lockedTestsNamed, newRun, planReady, POLICY, qaResult, rerouteToFull, stepCutOff, stepInterrupted, stepRetried, systemStop, triaged,
   planChecked, upgradeToFull, withBaseline, withReviewSha, SYSTEM_STOPS, type RunState, type SystemStop, type Viewer,
-  CONDITIONAL_AGENTS, designReady, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
+  CONDITIONAL_AGENTS, designReady, stopRun, requirementsReady, reviewReady, rosterUpdate, securityResult, testsReady,
   decideG3, decideRollback, deployCommandFailed, deployReadiness, productionChecked, rollbackFailed, stagingChecked,
   clashWarning, mergeAfterSync, mergeConflicted, previewChecked, previewDeferred, previewStopped, syncedWithMain,
 } from "./run";
@@ -133,6 +133,12 @@ export function eventFlows(): RunState[] {
   w(askQuestion(building(), "Builder", { text: "Which delimiter?", options: ["comma", "semicolon"], blocking: true, suggested: 0, suggestedWhy: "The old export used it." }, T));
   /** A park decided by whoever may: the seat differs per cause. */
   const parked = (r: RunState, d: "resume" | "close") => w([OWNER, DIMAS, ADMIN].map((v) => decideParked(r, v, d, "", T)).find(Boolean) ?? null);
+  // one request stopped by a person: while an agent works and at a question, with and without a reason; then on, planned anew, closed
+  const halted = w(stopRun(building(), OWNER, "Wrong page.", T, { agent: "Builder", attempt: 1 }));
+  parked(halted, "resume");
+  parked(halted, "close");
+  w(decideParked(halted, OWNER, "replan", "Start from the export page.", T));
+  w(decideParked(w(stopRun(asked, ADMIN, "", T)), OWNER, "resume", "Go on.", T));
   const clashed = w(mergeConflicted(merging, ["src/report.ts"], T));
   w(mergeConflicted(merging, [], T));
   w(effectApplied(parked(clashed, "resume"), { kind: "rebase", sha: "e".repeat(40) }, T));

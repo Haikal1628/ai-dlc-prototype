@@ -42,8 +42,8 @@ export function blockWords(t: T, b: BlockCode): Words {
       case "productionBusy": return t("block.productionBusy", { run: b.run });
       case "cannotRequest": return t("block.cannotRequest", { owner: a("Owner"), admin: a("Admin") });
       case "needsRole":
-        // PRD 0.78 and 1.09: G1, G2, G3, a rollback and an answer belong to the requester, a Product Owner or an Admin, whatever seat the code names.
-        if (b.act === "g1" || b.act === "g2" || b.act === "g3" || b.act === "rollback" || b.act === "answer") return t("block.needsRequester");
+        // PRD 0.78, 1.09 and 1.33: G1, G2, G3, a rollback, an answer and stopping one request belong to the requester, a Product Owner or an Admin, whatever seat the code names.
+        if (b.act === "g1" || b.act === "g2" || b.act === "g3" || b.act === "rollback" || b.act === "answer" || b.act === "stop") return t("block.needsRequester");
         // The final approval is the Admin's already (decision 31 revised): escalating it names no one else.
         return b.escalated && b.role !== "Approver" ? t("block.needsRoleEscalated", { role: a(b.role), admin: role("Admin") }) : t("block.needsRole", { role: a(b.role) });
     }
@@ -95,7 +95,7 @@ function attemptsWords(t: T, a: AttemptsCode, by: FailureCode["by"]): string {
     case "ci": return t("attempts.ci", { used: a.used, max: a.max, left: left(a.used, a.max), total: a.total });
     case "qa": return t("attempts.qa", { reworks: a.reworks, rework: a.rework, replans: a.replans, replan: a.replan });
     case "reworkRequest": return t("attempts.reworkRequest", { reworks: a.reworks, rework: a.rework });
-    case "gate": case "budget": case "changed": case "mergeConflict": case "stepCost": return t(`attempts.${a.kind}`);
+    case "gate": case "budget": case "changed": case "mergeConflict": case "stepCost": case "stopped": return t(`attempts.${a.kind}`);
     case "systemStop": return t("attempts.systemStop", { actor: t.actor(by) });
     case "timeout": case "deploy": return t(`attempts.${a.kind}`, { actor: t.actor("Admin") });
     case "closeOnly": return t("attempts.closeOnly");
@@ -113,7 +113,7 @@ export function failureWords(t: T, c: FailureCode, recorded: FailureCard, outsid
   const away = outside ? { what: t("ui.run.outside.what"), cause: t("ui.run.outside.cause", { part: outside }) } : null;
   if (t.lang === "en") return { card: away ? { ...recorded, ...away } : recorded };
   const who = t(c.by === "Admin" ? "next.whoThe" : "next.who", { actor: t.actor(c.by) });
-  const options = t(({ close: "next.optionsClose", deploy: "next.optionsDeploy", full: "next.optionsFull", light: "next.optionsLight" } as const)[c.options]);
+  const options = t(({ close: "next.optionsClose", deploy: "next.optionsDeploy", full: "next.optionsFull", light: "next.optionsLight", goOnFull: "next.optionsGoOnFull", goOnLight: "next.optionsGoOnLight" } as const)[c.options]);
   const impact = { notMerged: "failure.impactText", notReleased: "failure.impactNotReleased", rollbackUnfinished: "failure.impactRollbackUnfinished" } as const;
   return {
     card: {

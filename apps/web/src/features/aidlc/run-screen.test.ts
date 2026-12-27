@@ -5,7 +5,7 @@ import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toEvents } from "@starterkit/shared/aidlc/events";
-import { decideG1, effectApplied, intakeDone, newRun, planReady, reviewReady, rosterUpdate, triaged, withBaseline, type RunState } from "@starterkit/shared/aidlc/run";
+import { decideG1, decideParked, effectApplied, intakeDone, newRun, planReady, reviewReady, rosterUpdate, stopRun, triaged, withBaseline, type RunState } from "@starterkit/shared/aidlc/run";
 import { pushEntry } from "@starterkit/shared/aidlc/source-push";
 import { TooltipProvider } from "@starterkit/ui/ui/tooltip";
 import { aidlcEvents, aidlcProject, aidlcRun, aidlcRunPlace, aidlcWaitingForMe } from "@/lib/shared/queries";
@@ -22,7 +22,9 @@ const urls: string[] = [];
 let query = "";
 vi.mock("next/navigation", () => ({ usePathname: () => `/aidlc/requests/${R}`, useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams(query) }));
 vi.mock("@/lib/client/auth-context", () => ({ useAuth: () => ({ user: { id: "rina" } }) }));
-vi.mock("@/components/shell/page-header", () => ({ PageHeader: ({ title, description }: { title: string; description?: unknown }) => h("header", { "data-slot": "test-head" }, h("h1", null, title), description as never) }));
+type More = { label: string; onSelect?: () => void };
+vi.mock("@/components/shell/page-header", () => ({ returnToMore: () => {}, PageHeader: ({ title, description, more = [] }: { title: string; description?: unknown; more?: More[] }) =>
+  h("header", { "data-slot": "test-head" }, h("h1", null, title), description as never, ...more.map((m) => h("button", { key: m.label, type: "button", "data-more": "", onClick: m.onSelect }, m.label))) }));
 vi.mock("./use-back", () => ({ useBack: () => undefined }));
 vi.mock("./live-runs", () => ({ connectAidlcRuns: () => () => {} }));
 vi.mock("@/lib/client/api", async (real) => ({ ...await real<object>(), api: (url: string) => { urls.push(url); return new Promise(() => {}); } }));
@@ -35,9 +37,11 @@ const run: RunState = withBaseline(reviewReady(planReady(rosterUpdate(triaged(in
 let shown: RunState = run;
 /** Where the project's approved changes are sent (null: nowhere), and whether the run's log can be read. */
 let sentTo: string | null = null, logHere = true, source = "live";
+/** Whether this viewer may stop the request, and the names behind the ids in its record. */
+let mayStop = false, known: Record<string, string> = {};
 let lastQc: QueryClient | undefined;
 const detail = (r: RunState) => ({ id: R, number: 7, title: r.title, source, stage: r.stage, requester: "rina", requesterName: "Rina", recorded: null, rules: { ci: 2, rework: 2, replan: 1 },
-  run: r, viewer: { roles: ["Owner"], blocked: { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null }, moveFull: false }, waitingFor: waiting, people: {} });
+  run: r, viewer: { roles: ["Owner"], blocked: { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null }, moveFull: false, stop: mayStop }, waitingFor: waiting, people: known });
 const client = () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
   qc.setQueryData(aidlcRunPlace(R).key, { spaceId: S });
@@ -51,7 +55,7 @@ const client = () => {
 };
 const app = () => h(QueryClientProvider, { client: client() }, h(TooltipProvider, null, h(LangProvider, { value: "en", messages: messagesOf("en"), children: h(AidlcRunScreen, { id: R }) })));
 let root: Root | undefined;
-afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; shown = run; sentTo = null; logHere = true; source = "live"; });
+afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; shown = run; sentTo = null; logHere = true; source = "live"; mayStop = false; known = {}; });
 /** The server's HTML for `?…`, then hydrated in the browser; a page opened before it is closed first. */
 async function open(q: string) {
   await act(async () => root?.unmount());
@@ -134,6 +138,58 @@ describe("See the work says Live only while an agent works", () => {
       await settle(() => expect(head()).toContain("Software Engineer"));
       expect(head().includes("Live"), `${from}, ${state.log.at(-1)!.title}`).toBe(live);
     }
+  }, 60_000);
+});
+
+describe("stopping one request (PRD 1.33)", () => {
+  const building: RunState = { ...effectApplied(decideG1(run, { person: "rina", role: "Owner" }, "approve", "", T0 + 5, "a".repeat(64))!, { kind: "lock", sha: "b".repeat(40) }, T0 + 6), turn: "Builder" };
+  const named = (text: string, within: ParentNode = document) => [...within.querySelectorAll("button")].filter((b) => b.textContent === text);
+  const dialog = () => document.querySelector('[role="dialog"]');
+  const card = () => document.querySelector('[data-slot="decision-card"]')!;
+  const stopped = (by: string, role: "Owner" | "Admin", reason = "") => stopRun(building, { person: by, role }, reason, T0 + 9)!;
+  it("while an agent works, someone who may finds it in the \u22ef menu and on the Working now card, and both ask first; anyone else finds neither", async () => {
+    shown = building; mayStop = true;
+    await open("");
+    await settle(() => expect(named("Stop this request").length).toBe(2));
+    const [menu, onCard] = [named("Stop this request")[0]!, named("Stop this request")[1]!];
+    expect([menu.hasAttribute("data-more"), onCard.closest("section")!.textContent!.includes("See the work")]).toEqual([true, true]);
+    for (const b of [menu, onCard]) {
+      await act(async () => b.click());
+      await settle(() => expect(dialog()?.textContent).toContain("Stop this request?"));
+      // This viewer sent the request, so it is theirs to let go on.
+      expect(dialog()!.textContent).toContain("You can let it go on from there, or close it.");
+      expect(urls.filter((u) => u.endsWith("/stop"))).toEqual([]);
+      await act(async () => named("Cancel", dialog()!)[0]!.click());
+      await settle(() => expect(dialog()).toBeNull());
+    }
+    await act(async () => root?.unmount());
+    mayStop = false;
+    await open("");
+    await settle(() => expect(named("See the work").length).toBe(1));
+    expect(named("Stop this request")).toEqual([]);
+  }, 60_000);
+  it("a stopped request says who stopped it and why, and goes on where it was; no way is chosen for the person, and nothing can be stopped twice", async () => {
+    shown = stopped("owen", "Owner", "Wrong page."); known = { owen: "Owen Hart" };
+    const { server } = await open("");
+    expect(card().textContent).toContain("Owen Hart stopped this request.");
+    expect(card().textContent).toContain('The work was stopped on purpose; nothing failed. Reason: "Wrong page."');
+    expect(card().textContent).toContain("Go on where it stopped");
+    expect(card().textContent).not.toMatch(/Try again|tries reset|AI suggests/);
+    expect([...card().querySelectorAll<HTMLInputElement>('input[type="radio"]')].map((x) => [x.value, x.checked])).toEqual([["replan", false], ["resume", false], ["close", false]]);
+    expect(named("Stop this request")).toEqual([]);
+    expect(server).toContain("Parked: A person stopped this request. Waiting on you or Rina.");
+    await act(async () => root?.unmount());
+    // An account that is gone: said without a name, never with its id.
+    shown = stopped("0190a0b0-0000-7000-8000-00000000000f", "Admin"); known = {};
+    await open("");
+    expect(card().textContent).toContain("A person stopped this request.");
+    expect(document.body.textContent).not.toContain("0190a0b0-0000-7000-8000-00000000000f");
+  }, 60_000);
+  it("gone on, the page shows the agent at work again", async () => {
+    shown = decideParked(stopped("rina", "Owner"), { person: "rina", role: "Owner" }, "resume", "", T0 + 12)!; mayStop = true;
+    await open("");
+    expect(card()).toBeNull();
+    await settle(() => expect(named("Stop this request").length).toBe(2));
   }, 60_000);
 });
 
