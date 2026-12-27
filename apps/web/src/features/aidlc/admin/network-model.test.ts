@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AdminNetworkDto } from "@starterkit/shared/contracts/aidlc-admin";
 import { getT } from "../i18n";
-import { backPath, boxOf, combinedDesks, drawnLines, parkPath, SHELF_Y, widthOf } from "./network-model";
+import { placesOf } from "../network-shape";
+import { backPath, boxOf, combinedDesks, drawnLines, parkPath, shelfOf, widthOf } from "./network-model";
 
 const t = getT("en");
 const dto = (lines: AdminNetworkDto["lines"], desks: AdminNetworkDto["desks"]): AdminNetworkDto =>
@@ -32,14 +33,43 @@ describe("the combined network's drawing (F-B5, PRD §12.10.3)", () => {
   it("a send-back leaves the check's left side and arcs at the given height; a parking leaves the right side, then drops to the shelf", () => {
     const qa = { x: 700, y: 270, r: 27 }, builder = { x: 400, y: 190, r: 33 };
     expect(backPath(qa, builder, 60)).toBe("M 673 270 C 591.1 60 400 60 400 157");
-    expect(parkPath(qa, 120)).toBe(`M 727 270 H 750.4 V ${SHELF_Y}`);
+    expect(parkPath(qa, 120, 366)).toBe("M 727 270 H 750.4 V 366");
   });
 
-  it("the box follows what is drawn: low for a straight path, a little higher with two desks in a column, full once a line goes back or parks", () => {
-    const line = (kind: "handoff" | "back" | "parked") => ({ key: kind, from: "ci" as const, to: kind === "parked" ? ("parked" as const) : ("builder" as const), kind, times: 1, runs: 1 });
-    expect(boxOf({ desks: ["owner", "builder", "ci"], lines: [line("handoff")] })).toEqual({ w: 960, h: 170 });
-    expect(boxOf({ desks: ["owner", "planner", "architect", "builder"], lines: [line("handoff")] }).h).toBe(290);
-    expect(boxOf({ desks: ["owner", "builder", "ci"], lines: [line("handoff"), line("back")] }).h).toBe(SHELF_Y + 14);
-    expect(boxOf({ desks: ["owner", "builder", "ci"], lines: [line("parked")] }).h).toBe(SHELF_Y + 14);
+  // B4: a band stands above only for a send-back and below only for the shelf; four combinations, one desk a column or two.
+  describe("the box follows what is drawn", () => {
+    const one: AdminNetworkDto["desks"] = ["owner", "builder", "ci", "approver"], two: AdminNetworkDto["desks"] = ["owner", "planner", "architect", "builder", "ci", "security", "qa", "approver"];
+    const go = line("owner", "builder", "handoff", 3), back = (from: "ci" | "qa") => line(from, "builder", "back", 2), park = (from: "ci" | "qa") => line(from, "parked", "parked", 1);
+    /** The heights a path passes through, a curve sampled along its way (its control points overstate it). */
+    const heights = (d: string) => {
+      let y = 0;
+      return [...d.matchAll(/([MLCV])([^MLCHV]*)/g)].flatMap(([, op, rest]) => {
+        const v = rest!.trim().split(/\s+/).map(Number), from = y;
+        y = v.at(-1)!;
+        return op === "C" ? Array.from({ length: 21 }, (_, k) => { const u = k / 20, w = 1 - u; return w ** 3 * from + 3 * w * w * u * v[1]! + 3 * w * u * u * v[3]! + u ** 3 * y; }) : [y];
+      });
+    };
+    for (const [name, desks, from] of [["one desk a column", one, "ci"], ["two desks in a column", two, "qa"]] as const) {
+      const box = (...lines: AdminNetworkDto["lines"]) => boxOf({ desks, lines });
+      it(`${name}: each band is there only with its kind of line`, () => {
+        const low = box(go), withBack = box(go, back(from)), withPark = box(go, park(from)), both = box(go, back(from), park(from));
+        expect(low.mid).toBe(low.h / 2);
+        expect([withBack.mid > low.mid, withBack.h - withBack.mid]).toEqual([true, low.h - low.mid]);
+        expect([withPark.mid, withPark.h - withPark.mid > low.h - low.mid]).toEqual([low.mid, true]);
+        expect([both.mid, both.h - both.mid]).toEqual([withBack.mid, withPark.h - withPark.mid]);
+        expect(both.h).toBeLessThan(380); // the one box every drawing with a send-back or a parking had before
+      });
+      it(`${name}: every line and circle stays inside its box, and the shelf runs under the words of the lowest desk`, () => {
+        for (const lines of [[go], [go, back(from)], [go, park(from)], [go, back(from), park(from)]]) {
+          const n = dto(lines, desks), b = boxOf(n);
+          for (const l of drawnLines(t, n)) for (const y of heights(l.d)) { expect(y - l.width / 2, l.key).toBeGreaterThanOrEqual(0); expect(y + l.width / 2, l.key).toBeLessThanOrEqual(b.h); }
+          const places = [...placesOf(combinedDesks(desks), b, b.mid).values()];
+          expect(Math.min(...places.map((p) => p.y - p.r))).toBeGreaterThanOrEqual(0);
+          const words = Math.max(...places.map((p) => p.y + p.r)) + 30;
+          expect(lines.some((l) => l.kind === "parked") ? shelfOf(b) : b.h).toBeGreaterThanOrEqual(words);
+          expect(b.h - shelfOf(b)).toBeGreaterThanOrEqual(24); // the shelf's name stands under its line, clear of every line that drops to it
+        }
+      });
+    }
   });
 });

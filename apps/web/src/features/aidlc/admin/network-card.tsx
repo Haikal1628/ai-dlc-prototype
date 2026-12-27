@@ -25,7 +25,7 @@ import { useT } from "../i18n/lang";
 import type { T } from "../i18n";
 import { deskRole, type Desk } from "../network";
 import { discOf, placesOf } from "../network-shape";
-import { boxOf, combinedDesks, drawnLines, SHELF_Y, type DrawnLine } from "./network-model";
+import { boxOf, combinedDesks, drawnLines, shelfOf, type DrawnLine } from "./network-model";
 import { useAdminNetwork } from "./use-admin-insights";
 import { listError } from "../list-error";
 
@@ -122,7 +122,7 @@ export function NetworkCard({ st }: { st: InsightsState }) {
   if (!d) return <Panel size="roomy" title={title}><div aria-busy={skeleton} style={{ aspectRatio: `${LOW.w} / ${LOW.h}` }}>{skeleton && <Skeleton className="size-full rounded-lg" />}</div></Panel>;
   const net = combinedDesks(d.desks);
   const box = boxOf(d);
-  const places = placesOf(net, box);
+  const places = placesOf(net, box, box.mid), shelf = shelfOf(box);
   const picked = lines.find((l) => l.key === chosen);
   const footnote = [d.read === 1 ? t("admin.net.readOne") : t("admin.net.read", { n: formatNumber(d.read) }), d.unread ? t("admin.net.unread", { n: formatNumber(d.unread) }) : null].filter(Boolean).join(" ");
   return (
@@ -133,7 +133,7 @@ export function NetworkCard({ st }: { st: InsightsState }) {
           <div className="grid gap-5">
             <div data-slot="combined-network" className="relative w-full" style={{ aspectRatio: `${box.w} / ${box.h}` }}>
               <svg aria-hidden="true" viewBox={`0 0 ${box.w} ${box.h}`} className="absolute inset-0 size-full overflow-visible" fill="none" strokeLinecap="round">
-                {lines.some((l) => l.kind === "parked") && <line x1={16} x2={box.w - 16} y1={SHELF_Y} y2={SHELF_Y} className="stroke-down-mark" strokeWidth={2} strokeDasharray="6 6" />}
+                {lines.some((l) => l.kind === "parked") && <line x1={16} x2={box.w - 16} y1={shelf} y2={shelf} className="stroke-down-mark" strokeWidth={2} strokeDasharray="6 6" />}
                 {lines.map((l) => (
                   // The list below is the keyboard's way to the same lines; here a press with the pointer chooses one too.
                   <g key={l.key} data-line={l.key} data-kind={l.kind} className="cursor-pointer" onClick={() => choose(l.key)}>
@@ -153,7 +153,7 @@ export function NetworkCard({ st }: { st: InsightsState }) {
                 );
               })}
               {lines.some((l) => l.kind === "parked") && (
-                <span className="absolute right-4 -translate-y-full pb-1 text-caption text-down-ink" style={{ top: pct(SHELF_Y, box.h) }}>{t("admin.net.shelf")}</span>
+                <span className="absolute right-4 pt-1 text-caption text-down-ink" style={{ top: pct(shelf, box.h) }}>{t("admin.net.shelf")}</span>
               )}
             </div>
             <div className="grid gap-2">

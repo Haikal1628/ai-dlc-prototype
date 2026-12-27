@@ -16,10 +16,11 @@ const ROW = 80;
 export const discOf = (d: Pick<Desk, "kind" | "state">): number => (d.kind === "gate" ? 17 : d.kind === "person" ? 23 : d.state === "working" ? 33 : 27);
 const reachOf = (d: Pick<Desk, "kind" | "state">): number => discOf(d) + (d.kind === "agent" && d.state === "working" ? 9 : d.kind === "gate" ? 5 : 6);
 
-export function placesOf(n: Network, size: Size): Map<string, Place> {
+/** `mid`: the line the columns are centred on; the middle of the box unless its bands above and below differ. */
+export function placesOf(n: Network, size: Size, mid = size.h / 2): Map<string, Place> {
   const step = size.w / Math.max(1, n.columns.length);
   return new Map(n.columns.flatMap((c, i) => c.map((d, j) =>
-    [d.id, { x: step * (i + 0.5), y: size.h / 2 + (j - (c.length - 1) / 2) * 2 * ROW, r: reachOf(d) }] as const)));
+    [d.id, { x: step * (i + 0.5), y: mid + (j - (c.length - 1) / 2) * 2 * ROW, r: reachOf(d) }] as const)));
 }
 
 const n1 = (v: number) => Math.round(v * 10) / 10;
