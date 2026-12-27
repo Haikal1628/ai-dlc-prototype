@@ -31,7 +31,8 @@ import { aidlcFixture } from "./fixture";
 
 setDefaultTimeout(120_000);
 const SCRATCH = path.resolve(import.meta.dir, "../../../../../../..", ".superpowers", "scratch");
-const DIR = "aidlc-worker-tests";
+/** This process's own folder: two of them may run parts of this file side by side. */
+const DIR = `aidlc-worker-tests/${process.pid}`;
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 let f: Awaited<ReturnType<typeof aidlcFixture>>;
 let projectId: string, repoDir: string, n = 0;
@@ -40,7 +41,7 @@ beforeAll(() => registerNotifications(aidlcNotifications));
 afterAll(() => rmSync(path.join(SCRATCH, DIR), { recursive: true, force: true }));
 beforeEach(async () => {
   f = await aidlcFixture();
-  const repo = `${DIR}/w-${process.pid}-${n++}`;
+  const repo = `${DIR}/w-${n++}`;
   rmSync(path.join(SCRATCH, repo), { recursive: true, force: true });
   repoDir = path.join(SCRATCH, repo);
   await createFixture(repoDir);
@@ -298,9 +299,11 @@ describe("aidlc.advance", () => {
     // The first worker: reaches the Builder, saves "Step started", then never returns (its process is gone).
     const hang = { ...stubAgents(), builder: () => new Promise<never>(() => {}) };
     const dead = new Engine({ dir: path.join(SCRATCH, p!.repoPath), home: path.join(SCRATCH, DIR, `home-${n}`), agents: hang, store: new PgRunStore({ spaceId: f.spaceId, projectId }) });
-    for (let i = 0; i < 4; i++) {
-      if ((await titles(id)).includes("Step started")) break;
-      await Promise.race([dead.step(1), Bun.sleep(3000)]);
+    // One step at a time, however slow the computer: only the hung one is never waited for.
+    const started = async () => (await titles(id)).includes("Step started");
+    for (let i = 0; i < 4 && !(await started()); i++) {
+      const step = dead.step(1).then(() => true);
+      while (!(await Promise.race([step, Bun.sleep(200)])) && !(await started()));
     }
     expect((await titles(id)).filter((t) => t === "Step started")).toHaveLength(1);
     await drain(id);

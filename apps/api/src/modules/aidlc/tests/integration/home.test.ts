@@ -9,6 +9,7 @@ import { db } from "../../../../kernel/db";
 import { spaceMembers, spaces } from "../../../spaces";
 import { users } from "../../../users";
 import { aidlcOrg, aidlcParts, aidlcProjects, aidlcRuns } from "../../schema";
+import { slotRuns } from "../../service";
 import { PgRunStore } from "../../store";
 import { aidlcFixture } from "./fixture";
 
@@ -149,6 +150,15 @@ describe("GET /v1/aidlc/home", () => {
     // A part without the project, or a malformed one, is 400 before anything is read.
     expect((await home(f.token.dimas, "?part=shop")).status).toBe(400);
     expect((await home(f.token.dimas, `?projectId=${a}&part=Shop!`)).status).toBe(400);
+  });
+
+  it("a released or rolled back request is over: its part does not count it, and it stands in nobody's way", async () => {
+    await db.insert(aidlcParts).values([{ id: Bun.randomUUIDv7(), spaceId: f.spaceId, projectId: a, key: "shop", name: "Shop pages and cart", sentence: "What customers see.", paths: ["src/shop/"], position: 0 }]);
+    for (const [n, stage] of [[2, "live"], [3, "rolledBack"], [4, "building"]] as const) await place(f.spaceId, a, n, (r) => ({ ...verified(r), stage }));
+    await db.update(aidlcRuns).set({ area: "shop" }).where(eq(aidlcRuns.projectId, a));
+    // Run 1 waits at its final approval and run 4 is being built.
+    expect((await json(await home(f.token.dimas))).projects.find((p: { id: string }) => p.id === a).parts).toEqual([{ id: "shop", name: "Shop pages and cart", active: 2 }]);
+    expect((await db.transaction((tx) => slotRuns(tx, a))).map((x) => x.number).sort()).toEqual([1, 4]);
   });
 });
 

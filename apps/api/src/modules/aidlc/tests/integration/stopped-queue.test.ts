@@ -2,7 +2,8 @@
 // queue without parking and starts on its own once both switches are off, in the order requests came, under the queue's
 // usual rules (one works per part, at most 5 wait). A periodic sweep (`startSweep`) starts them, so a worker that dies
 // right after the switch goes off loses nothing. A run already under way parks as before (org-kill.test.ts).
-import { beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
+import { afterAll, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
+import { rmSync } from "node:fs";
 import path from "node:path";
 import { eq } from "drizzle-orm";
 import { createFixture } from "@starterkit/engine/src/fixture";
@@ -17,15 +18,17 @@ import { aidlcFixture } from "./fixture";
 
 setDefaultTimeout(180_000);
 const SCRATCH = path.resolve(import.meta.dir, "../../../../../../..", ".superpowers", "scratch");
+const DIR = `aidlc-worker-tests/queue-${process.pid}`;
 const NEED = { title: "Add a due date to tasks", text: "People want to see when a task is due." };
 let f: Awaited<ReturnType<typeof aidlcFixture>>;
 let admin: string;
 let n = 0;
+afterAll(() => rmSync(path.join(SCRATCH, DIR), { recursive: true, force: true }));
 beforeEach(async () => {
   f = await aidlcFixture();
   await db.delete(aidlcOrg);
   admin = await platformAdmin();
-  const repo = `aidlc-worker-tests/queue-${process.pid}-${n++}`;
+  const repo = `${DIR}/${n++}`;
   await createFixture(path.join(SCRATCH, repo));
   await db.insert(aidlcProjects).values({ id: Bun.randomUUIDv7(), spaceId: f.spaceId, name: "Tasks app", repoPath: repo });
 });
