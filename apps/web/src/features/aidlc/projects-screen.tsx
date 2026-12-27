@@ -21,6 +21,7 @@ import { gapWords, lastFinishedWords } from "./plain-words";
 import { projectCounts, projectList, type ProjectFilter, yourRoles } from "./project-page";
 import { AIDLC_PROJECTS_SHAPE } from "./shapes";
 import { useAidlcHome } from "./use-aidlc";
+import { useAidlcReadAgain } from "./use-aidlc-home";
 import { StaleNotice } from "./components/stale-notice";
 import { ClearFilters } from "./components/clear-filters";
 import { stateArt } from "./components/state-art";
@@ -42,6 +43,7 @@ const filterOf = (v: string | null): ProjectFilter => ((FILTERS as readonly stri
 export function AidlcProjectsScreen() {
   const t = useT();
   const q = useAidlcHome();
+  useAidlcReadAgain(30);
   const skeleton = useDelayedFlag(!q.data && !q.error);
   const [creating, setCreating] = useState(false);
   const may = q.data?.canCreateProject ?? false;

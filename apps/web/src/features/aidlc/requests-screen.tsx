@@ -18,6 +18,7 @@ import { useT } from "./i18n/lang";
 import { whereWords } from "./plain-words";
 import { useNow } from "./store";
 import { NewRequest, useBar } from "./top-bar";
+import { useAidlcReadAgain } from "./use-aidlc-home";
 import { StaleNotice } from "./components/stale-notice";
 import { ClearFilters } from "./components/clear-filters";
 import { stateArt } from "./components/state-art";
@@ -70,6 +71,7 @@ export function AidlcRequestsScreen() {
   const { selected } = useBar();
   const def = useMemo(() => AIDLC_REQUESTS(selected), [selected]);
   const q = useTableQuery<AidlcRequestRowDto, AidlcRequestFilters>(def);
+  useAidlcReadAgain(30);
   const counts = (q.query.data as AidlcRequestPage | undefined)?.counts;
   const tab: Tab = q.state.tab === "all" ? "all" : "mine";
   const now = useNow();
