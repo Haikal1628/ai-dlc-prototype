@@ -47,13 +47,15 @@ export function ticksOnly(before: string, after: string): boolean {
 }
 
 const under = (file: string, dirs: string[]) => dirs.some((d) => file === d || file.startsWith(d.endsWith("/") ? d : `${d}/`));
+/** Where the Software Engineer may write in this project (a run's area narrows it further). */
+export const builderMay = (file: string, cfg: Pick<ProjectConfig, "builderPaths" | "lockedPaths">) => under(file, cfg.builderPaths) && !under(file, cfg.lockedPaths) && !file.startsWith(".aidlc/");
 function allowed(role: GateRole, file: string, i: GateInput): boolean {
   const own = [`.aidlc/runs/${i.runId}/`];
   // The Planner writes its own artifacts, never another role's file or the Orchestrator's (a security review it wrote would pass for one).
   if (role === "planner") return under(file, [...own, ...i.cfg.lockedPaths]) && !RESERVED.some((f) => file === `${own[0]}${f}`);
   // A replan rewrites plan and tasks only; the Goal Baseline, spec and locked tests change only through G1 (design review 2026-12-16).
   if (role === "replanner") return file === `${own[0]}plan.md` || file === `${own[0]}tasks.md`;
-  if (role === "builder") return under(file, i.cfg.builderPaths) && !under(file, i.cfg.lockedPaths) && !file.startsWith(".aidlc/");
+  if (role === "builder") return builderMay(file, i.cfg);
   return (OWN_FILE[role] ?? []).some((f) => file === `${own[0]}${f}`);
 }
 const ROLE: Record<GateRole, string> = {
@@ -61,7 +63,8 @@ const ROLE: Record<GateRole, string> = {
   designer: "UI/UX Designer",
 };
 
-async function undo(dir: string, base: string) {
+/** The working copy as it was at `base`: nothing an agent wrote stays. */
+export async function undo(dir: string, base: string) {
   await git(dir, "reset", "-q", "--hard", base);
   await git(dir, "clean", "-q", "-fd");
 }

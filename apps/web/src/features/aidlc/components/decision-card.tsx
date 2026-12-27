@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback, useId, useState, type ReactNode } from "react";
 import { dialogWords } from "../dialog-words";
-import type { PlanField } from "@starterkit/shared/aidlc/plan-summary";
+import type { PlanField, PlanPhoto } from "@starterkit/shared/aidlc/plan-summary";
 import type { ImpactCode } from "@starterkit/shared/aidlc/run";
 import type { PlanCheck } from "@starterkit/shared/aidlc/plan-check";
 import type { Recommendation } from "@starterkit/shared/aidlc/recommend";
@@ -98,7 +98,7 @@ export type DecisionCardProps = {
   summary?: ReactNode;
   /** G1: the plan itself, from the structured Goal Baseline. */
   /** The plan in short form (pesanan C1); absent at G1: the card says the plan is not available in short form. */
-  plan?: { build: string; criteria: readonly string[]; notIncluded: readonly string[]; fields?: readonly PlanField[] };
+  plan?: { build: string; criteria: readonly string[]; notIncluded: readonly string[]; fields?: readonly PlanField[]; photos?: readonly PlanPhoto[] };
   /** G1: other active runs that plan or changed a file this plan names (the early clash warning); nothing is blocked. */
   clashes?: readonly { run: number; files: readonly string[] }[];
   /** G1: parts this plan also changes where a request is at work (Q53): approved, this run starts after it. */

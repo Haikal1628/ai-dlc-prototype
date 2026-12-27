@@ -21,8 +21,9 @@ import { staticPageOf, staticPreview } from "./static-page";
 import { evidenceOf, notCheckedOf, qaCriteriaOf, whatToTryOf } from "@starterkit/shared/aidlc/evidence";
 import { keepNote, readNotes } from "./notes";
 import { DEPARTURES, departuresMarkdown, designDiffers, evidenceMarkdown, readDepartures, type EvidenceFacts } from "./evidence";
-import { apply, gate, type GateRole } from "./gate";
+import { apply, gate, undo, type GateRole } from "./gate";
 import { patchesOf } from "./patch";
+import { photoProblem, placePhotos, readPhotos } from "./photos";
 import { git, head, ORCHESTRATOR } from "./git";
 import { withMergeLock } from "./lock";
 import { scrubbedEnv, sh } from "./proc";
@@ -146,7 +147,7 @@ const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 const writable = (area: Area, also: readonly Area[] = []): Area => ({ ...area, paths: [...area.paths, ...also.flatMap((a) => a.paths)] });
 /** The System Analyst's documents that name files, for the G1 card's warnings. Never for what a run may write: a document may name
  * a file to leave alone, only tasks.md says what is changed. */
-const PLAN_DOCS = [ARTIFACTS.goalBaseline, ARTIFACTS.spec, ARTIFACTS.plan, ARTIFACTS.tasks];
+const PLAN_DOCS = [ARTIFACTS.goalBaseline, ARTIFACTS.planSummary, ARTIFACTS.spec, ARTIFACTS.plan, ARTIFACTS.tasks];
 /** The most diff the Security Engineer's and the QA Engineer's prompts carry. */
 const DIFF_MAX = 60_000;
 /** security-review.md (PRD §5.3): findings per level in plain words, and the same findings as data for the evidence bundle. */
@@ -494,6 +495,12 @@ export class Engine {
     if (actor === "Planner" && !r.replanning) rmSync(this.file(r.id, ARTIFACTS.planSummary), { force: true });
     const tell = this.o.onActivity;
     if (await this.restoreKept(s, actor, base)) input.restored = true;
+    // The approved plan's photos (B8), in the project before the Software Engineer starts, so its code can use them.
+    const wd = this.wd(s.run.id), planned = actor === "Builder" ? shortPlan(r.planSummary, r.baselineVersion)?.photos ?? [] : [];
+    const noPhoto = planned.length ? await photoProblem(wd, input.runDir, planned, cfg) : null;
+    if (noPhoto) { s.open = null; await undo(wd, base); s.run = gateFailed(r, noPhoto, this.o.now()); return; }
+    const photos = readPhotos(wd, input.runDir, planned), placed = placePhotos(wd, photos);
+    if (placed.length) this.push(s, "Orchestrator", "step", "Photos put in the project", `As the approved plan says: ${placed.map((p) => `${p.from} to ${p.to}`).join(", ")}.`);
     if (tell) input.onActivity = (line) => { try { tell(r.id, actor, redactActivity(line)); } catch { /* a listener never fails a step */ } };
     const t0 = performance.now();
     let out: AgentOut;
@@ -520,7 +527,13 @@ export class Engine {
       s.run = askQuestion(r, actor, out.question, done, meter);
       return;
     }
-    const g = await gate(this.wd(s.run.id), { role, runId: r.id, cfg, base, killFile: this.killFile, ...(r.area ? { area: writable(r.area, r.alsoAreas) } : {}) });
+    placePhotos(wd, photos); // again: what is committed is the attachment itself, whatever the agent wrote there
+    let g = await gate(this.wd(s.run.id), { role, runId: r.id, cfg, base, killFile: this.killFile, ...(r.area ? { area: writable(r.area, r.alsoAreas) } : {}) });
+    // A plan whose photos cannot be put in the project is refused before a person reads it (B8), never found out after.
+    if (g.ok && actor === "Planner" && !r.replanning) {
+      const no = await this.photosRefused(r.id, cfg);
+      if (no) { await undo(wd, base); g = { ok: false, reason: no }; }
+    }
     this.sync(s);
     this.push(s, "Orchestrator", "gate", g.ok ? "Gate passed" : "Gate refused", g.ok ? `${g.files.length} files, ${g.lines} lines.` : g.reason);
     if (!g.ok && g.kept) this.keep(r.id, actor, base, g.kept);
@@ -528,7 +541,8 @@ export class Engine {
     if (!g.ok && g.outsideArea) { s.findings = [g.reason]; s.run = areaRefused(r, g.reason, done, meter, this.o.policy); return; }
     if (!g.ok) { s.run = gateFailed(r, g.reason, done, meter, actor); return; }
     // PRD 0.59: each edit carries its redacted, capped diff where it may be shown (src/patch.ts), for See the work.
-    for (const p of await patchesOf(this.wd(s.run.id), base, g.files, cfg, { runId: r.id, actor })) this.push(s, actor, "edit", `Edited ${p.file}`, "", p);
+    // Not for the photos: the engine put them there, not this agent.
+    for (const p of await patchesOf(this.wd(s.run.id), base, g.files.filter((f) => !photos.some((x) => x.to === f)), cfg, { runId: r.id, actor })) this.push(s, actor, "edit", `Edited ${p.file}`, "", p);
     if (actor === "Planner" || actor === "Builder") await this.logTasks(s);
     // The step's result follows the gate's lines in the log, so it takes the time after them.
     done = this.o.now();
@@ -608,7 +622,8 @@ export class Engine {
     }
     // Other areas this plan's tasks change (PRD 1.10): approving it lets the run write there, as a run for the whole app.
     if (s.run.stage === "g1" && r.stage !== "g1" && s.run.area) {
-      const file = this.file(r.id, ARTIFACTS.tasks), tasks = existsSync(file) ? readFileSync(file, "utf8") : "";
+      // The plan's photos are changes too, also when tasks.md forgot one: approving the plan opens their folder as well.
+      const file = this.file(r.id, ARTIFACTS.tasks), to = s.run.planSummary?.photos?.map((p) => p.to) ?? [], tasks = [existsSync(file) ? readFileSync(file, "utf8") : "", ...to].join("\n");
       s.run = planAlsoChanges(s.run, plannedFiles(tasks), cfg.areas, this.o.now(), looseFiles(tasks, cfg));
       s.run = planOnlyNames(s.run, plannedFiles(this.planHere(r.id)), cfg.areas);
     }
@@ -684,6 +699,17 @@ export class Engine {
     try { p = planSummaryOf(JSON.parse(readFileSync(f, "utf8"))); } catch { return null; }
     const acs = existsSync(gb) ? new Set(readFileSync(gb, "utf8").match(/\bAC-\d+\b/g) ?? []).size : 0;
     return p && (acs === 0 || p.criteria.length === acs) ? p : null;
+  }
+
+  /**
+   * Why the plan just written cannot have its photos (B8), or null. A short form that lists photos and does not pass its
+   * schema would drop them without a word, so it is refused too.
+   */
+  private async photosRefused(id: number, cfg: ProjectConfig): Promise<string | null> {
+    const f = this.file(id, ARTIFACTS.planSummary);
+    if (!existsSync(f) || !/"photos"\s*:\s*\[\s*[^\s\]]/.test(readFileSync(f, "utf8"))) return null;
+    const p = this.planSummary(id);
+    return p ? photoProblem(this.wd(id), runDir(id), p.photos ?? [], cfg) : "The plan lists photos, but plan-summary.json is not in its format, so they cannot be copied.";
   }
 
   /** This run's plan as its folder holds it now (PLAN_DOCS), for the files it names. */

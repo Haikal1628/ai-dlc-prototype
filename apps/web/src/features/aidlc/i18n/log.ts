@@ -149,6 +149,12 @@ export const LOG_WORDS: Readonly<Record<EventTextKey, { en?: string; id: string 
   gateOther: { en: "The change touches the part {part}, which this request is not for: {file}.", id: "Perubahannya menyentuh bagian {part}, padahal request ini bukan untuk bagian itu: {file}." },
   gateOutside: { en: "The change is outside the part {part}, which this request is for: {file}.", id: "Perubahannya di luar bagian {part}, yang dituju request ini: {file}." },
   gateLines: { id: "Perubahannya {n} baris, melewati batas {max} baris." },
+  photosPlaced: { en: "From the attached files, as the approved plan says: {files}.", id: "Dari file lampiran, sesuai rencana yang disetujui: {files}." },
+  photoMissing: { id: "Rencananya memasukkan foto {name} ke project, tetapi tidak ada gambar lampiran dengan nama itu." },
+  photoWhere: { en: "The plan puts the photo {name} where the {builder} may not write: {file}.", id: "Rencananya menaruh foto {name} di tempat yang tidak boleh ditulis {builder}: {file}." },
+  photoPlace: { en: "The plan puts the photo {name} where the project has something else: {file}.", id: "Rencananya menaruh foto {name} di tempat yang sudah dipakai hal lain di project: {file}." },
+  photoIgnored: { en: "The plan puts the photo {name} in a place the project leaves out of its code: {file}.", id: "Rencananya menaruh foto {name} di tempat yang tidak ikut disimpan di kode project: {file}." },
+  photoList: { en: "The plan lists photos, but the list could not be read, so they cannot be copied.", id: "Rencananya mencantumkan foto, tetapi daftarnya tidak terbaca, jadi fotonya tidak bisa disalin." },
   gateError: { en: "The automatic check could not read the change: {rest}", id: "Pemeriksaan otomatis tidak bisa membaca perubahannya: {rest}" },
   agentFailed: { en: "The {agent} could not run: {rest}", id: "{agent} tidak bisa berjalan: {rest}" },
   // Stops by the system.

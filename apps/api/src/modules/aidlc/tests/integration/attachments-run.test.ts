@@ -5,7 +5,7 @@ import { decideG1 } from "@starterkit/shared/aidlc/run";
 import { recordWith, requestRecord } from "@starterkit/shared/aidlc/store";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { AgentInput, Agents } from "@starterkit/engine/src/agents";
@@ -31,8 +31,8 @@ const PDF = "%PDF-1.7\nfictional spec\n";
 beforeEach(async () => { f = await aidlcFixture(); });
 afterEach(() => { for (const p of made.splice(0)) rmSync(p, { recursive: true, force: true }); });
 
-/** A project copied from a sample app on this computer, one run with one attached PDF. */
-async function runWithFile() {
+/** A project copied from a sample app on this computer, one run with one attached file (a PDF). */
+async function runWithFile(att: { name: string; kind: "pdf" | "png"; bytes: Buffer } = { name: "Spec v2.pdf", kind: "pdf", bytes: Buffer.from(PDF) }) {
   const base = realpathSync(mkdtempSync(path.join(tmpdir(), "aidlc-att-")));
   const src = path.join(base, "own");
   await createFixture(src);
@@ -48,9 +48,9 @@ async function runWithFile() {
   const [run] = await withSpace(at(out.spaceId), (tx) => tx.select().from(aidlcRuns).where(and(eq(aidlcRuns.projectId, out.project.id), eq(aidlcRuns.number, 1))));
   const id = Bun.randomUUIDv7();
   mkdirSync(path.join(attachmentsRoot(), out.spaceId), { recursive: true });
-  writeFileSync(path.join(attachmentsRoot(), out.spaceId, id), PDF);
+  writeFileSync(path.join(attachmentsRoot(), out.spaceId, id), att.bytes);
   await withSpace(at(out.spaceId), (tx) => tx.insert(aidlcAttachments).values({
-    id, spaceId: out.spaceId, uploadedBy: f.ids.ana, runId: run!.id, name: "Spec v2.pdf", kind: "pdf", size: PDF.length, sha256: "0".repeat(64), attachedAt: new Date(),
+    id, spaceId: out.spaceId, uploadedBy: f.ids.ana, runId: run!.id, name: att.name, kind: att.kind, size: att.bytes.length, sha256: "0".repeat(64), attachedAt: new Date(),
   }));
   return { spaceId: out.spaceId, runId: run!.id, store, file: path.join(attachmentsRoot(), out.spaceId, id) };
 }
@@ -115,6 +115,32 @@ describe("a run with an attached file, through the worker", () => {
     expect(removed).toBe(true);
     expect(seen[0]).toBe("planner #1: path");
     expect(seen.filter((x) => x.endsWith("none"))).toEqual([]);
+  }, 240_000);
+
+  it("a photo the approved plan names becomes a file of the project, the attachment's own bytes (B8)", async () => {
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0xff, 0xfe, 0x0a, 0x0d, 0]), photos = [{ from: "Foto toko.png", to: "src/img/toko.png" }];
+    const r = await runWithFile({ name: "Foto toko.png", kind: "png", bytes });
+    const agents = stubAgents({ planSummary: { build: "A farewell.", criteria: ["AC-1 farewell names the person."], notIncluded: [], fields: ["frontend"], photos } });
+    const deps = { live: true, liveAgents: async () => agents, agents: () => agents };
+    const [row] = await withSpace(at(r.spaceId), (tx) => tx.select({ projectId: aidlcRuns.projectId }).from(aidlcRuns).where(eq(aidlcRuns.id, r.runId)));
+    const photo = path.join(workHome(row!.projectId), "run-1", photos[0]!.to);
+    let asked = false;
+    for (let i = 0; i < 80; i++) {
+      const rec = (await r.store.load(1))!;
+      if (rec.run.stage === "g1") {
+        asked = true;
+        expect(rec.run.planSummary?.photos).toEqual(photos);
+        expect(existsSync(photo)).toBe(false);
+        const o = recordWith(rec, decideG1(rec.run, { person: f.ids.owen, role: "Owner" }, "approve", "", Date.now(), rec.run.baselineVersion ?? undefined)!);
+        await r.store.save(o.record, o.events, rec.seq);
+      }
+      const more = (await advanceRun(db, { spaceId: r.spaceId, runId: r.runId }, deps)).more;
+      if (!more && (await r.store.load(1))!.run.stage !== "g1") break;
+    }
+    const run = (await r.store.load(1))!.run;
+    expect([asked, run.stage]).toEqual([true, "verified"]);
+    expect(readFileSync(photo)).toEqual(bytes);
+    expect(run.log.findLast((e) => e.evidence)?.evidence?.files.map((x) => x.path)).toContain(photos[0]!.to);
   }, 240_000);
 
   it("an attached file missing on the server stops the run with a reason that names it: no agent works without it", async () => {

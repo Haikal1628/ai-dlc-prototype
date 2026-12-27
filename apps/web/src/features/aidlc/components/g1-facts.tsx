@@ -1,14 +1,14 @@
 "use client";
-import type { PlanField } from "@starterkit/shared/aidlc/plan-summary";
+import type { PlanField, PlanPhoto } from "@starterkit/shared/aidlc/plan-summary";
 import { useT } from "../i18n/lang";
 import { Row } from "./decision-row";
 
 /**
- * G1's plan (the structured Goal Baseline in short form): what is built, how we know it works, what is left out and the
- * fields it adds; then what it changes or only names outside the request's part (run #3) and where another request is at work (Q53).
+ * G1's plan (the structured Goal Baseline in short form): what is built, how we know it works, what is left out, the
+ * attached photos it makes files of the app (B8) and the fields it adds; then what it changes or only names outside the request's part (run #3) and where another request is at work (Q53).
  */
 export function PlanFacts({ plan, outside, named, alsoChanges }: {
-  plan?: { build: string; criteria: readonly string[]; notIncluded: readonly string[]; fields?: readonly PlanField[] };
+  plan?: { build: string; criteria: readonly string[]; notIncluded: readonly string[]; fields?: readonly PlanField[]; photos?: readonly PlanPhoto[] };
   outside: readonly string[]; named: readonly string[]; alsoChanges: readonly { part: string; run: number }[];
 }) {
   const t = useT();
@@ -25,6 +25,11 @@ export function PlanFacts({ plan, outside, named, alsoChanges }: {
             </ol>
           </Row>
           <Row label={t("plan.out")}>{plan.notIncluded.length ? plan.notIncluded.join(", ") : t("plan.outNone")}</Row>
+          {plan.photos && plan.photos.length > 0 && (
+            <Row label={t("plan.photos")}>
+              <ul data-slot="plan-photos" className="m-0 grid list-none gap-1 p-0 wrap-anywhere">{plan.photos.map((p) => <li key={p.to}>{t("plan.photo", { from: p.from, to: p.to })}</li>)}</ul>
+            </Row>
+          )}
           {plan.fields && plan.fields.length > 0 && <Row label={t("plan.fields")}>{plan.fields.map((f) => t(`plan.field.${f}`)).join(", ")}</Row>}
         </dl>
       )}

@@ -11,6 +11,7 @@ fields are optional, like `criteria`. The order below is design's recommendation
 | 4 | Parallel runs in one project: a working folder per run, a per-project cap, an early clash warning at G1 | Haikal | After G3, with 3 |
 | 5 | A test server per run, before G2 | Haikal and the code session | After 4 |
 | 6 | Where the engine runs: GitHub Actions in the organization `new-order-aidlc` (Alvien, 18 Dec 2026) | Haikal, with Alvien for the account and quota | Decided; how and when below |
+| 7 | Attached photos as files of the project (B8) | Haikal: shared types, engine and the G1 card | Built, 27 Dec 2026 |
 
 ## 1. Approval rules without waiting (PRD 0.78, §4.3 and §4.4)
 
@@ -183,3 +184,20 @@ and CI jobs and the per-run test servers run there. Still open: which machine, a
 servers themselves listen on `127.0.0.1` only (working agreement). Letting teammates open them needs one reviewed entry
 point (for example a reverse proxy on the office network that asks for a New Order sign-in), which is an exception to the
 working agreement and needs Alvien's explicit OK before it is set up.
+
+## 7. Attached photos as files of the project (B8, 27 Dec 2026)
+
+Agents write text only, so a photo that came with a request could be looked at but never used. Now the plan names it, a
+person approves that plan, and the engine copies it.
+
+- **`plan-summary.json`** may have one more key, `photos`: `[{"from": "<attachment name>", "to": "<path in the project>"}]`, at
+  most 5. `from` is an attached png, jpeg, gif or webp; `to` is a plain path (letters, digits, `.`, `-`, `_`, `/`) that ends as
+  the same kind of picture. No key means no photos; older plans read as before (`planSummaryOf`).
+- **After the System Analyst** (`photosRefused`): a plan whose photos cannot be copied never reaches G1. Refused, with the
+  reason in the log: no such attachment, a path outside `builderPaths` or in `lockedPaths`, a path through a link or over a
+  folder, a path git ignores, or a list that does not pass its format.
+- **At G1** the card has a row "Photos to add". A photo in another area opens that area with the approval, as a task does.
+- **Before the Software Engineer** (`apps/engine/src/photos.ts`) the engine copies each photo and logs "Photos put in the
+  project"; it copies them again before the gate, so the commit holds the attachment's own bytes whatever the agent wrote.
+- **Light path:** there is no plan, so no photo. The Software Engineer asks a blocking question instead of drawing a stand-in,
+  and a Product Owner can move the request to the full path.

@@ -1,3 +1,5 @@
+import { ATTACHMENT_LIMITS, cleanName, kindOfName, PICTURE_KINDS } from "./attachments";
+
 /**
  * The plan in short form for the plan approval card (PRD 12.13 item 1, pesanan C1): what is built in one sentence, the
  * acceptance criteria, what is not included and the fields of work. The System Analyst writes it beside goal-baseline.md;
@@ -6,7 +8,13 @@
  */
 export const PLAN_FIELDS = ["frontend", "backend", "database", "devops"] as const;
 export type PlanField = (typeof PLAN_FIELDS)[number];
-export interface PlanSummary { build: string; criteria: string[]; notIncluded: string[]; fields: PlanField[] }
+/**
+ * An attached picture the plan makes a file of the project (B8): the attachment's name, and the file's full path there.
+ * Agents write text only, so the engine copies it once the plan that names it is approved.
+ */
+export interface PlanPhoto { from: string; to: string }
+/** `photos` only when the plan puts attached pictures in the project. */
+export interface PlanSummary { build: string; criteria: string[]; notIncluded: string[]; fields: PlanField[]; photos?: PlanPhoto[] }
 /** A short form bound to the plan version (`baselineVersion`) it was read with. */
 export interface BoundPlanSummary extends PlanSummary { version: string }
 
@@ -17,19 +25,41 @@ const ODD = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/
 const line = (x: unknown): x is string => typeof x === "string" && x.trim().length > 0 && x.length <= PLAN_SUMMARY_MAX.text && !ODD.test(x);
 const lines = (x: unknown, min: number, max: number): x is string[] => Array.isArray(x) && x.length >= min && x.length <= max && x.every(line);
 
-/** The short form when `x` is one (exactly its four keys, each within its limits), else null. */
+/** A project path as `plannedFiles` (run.ts) reads one: plain folder and file names, none starting with a dot. */
+const PLAIN_PATH = /^[A-Za-z0-9_-][A-Za-z0-9_.-]*(\/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$/;
+const PHOTO_PATH_MAX = 200;
+/** The plan's photos when each names an attached picture and a plain path that ends as that kind of picture, each path once. */
+function photosOf(x: unknown): PlanPhoto[] | null {
+  if (!Array.isArray(x) || x.length > ATTACHMENT_LIMITS.perRequest) return null;
+  const out: PlanPhoto[] = [];
+  for (const p of x as unknown[]) {
+    if (!p || typeof p !== "object" || Object.keys(p).sort().join() !== "from,to") return null;
+    const { from, to } = p as Record<string, unknown>;
+    if (typeof from !== "string" || typeof to !== "string" || cleanName(from) !== from || to.length > PHOTO_PATH_MAX || !PLAIN_PATH.test(to)) return null;
+    const kind = kindOfName(from);
+    if (!kind || !PICTURE_KINDS.includes(kind) || kindOfName(to) !== kind) return null;
+    if (out.some((o) => o.to.toLowerCase() === to.toLowerCase())) return null;
+    out.push({ from, to });
+  }
+  return out;
+}
+
+/** The short form when `x` is one (its four keys, and `photos` when the plan has some, each within its limits), else null. */
 export function planSummaryOf(x: unknown): PlanSummary | null {
   if (!x || typeof x !== "object" || Array.isArray(x)) return null;
   const o = x as Record<string, unknown>;
-  if (Object.keys(o).length !== KEYS.length || !KEYS.every((k) => k in o)) return null;
+  const { photos: listed, ...rest } = o;
+  if (Object.keys(rest).length !== KEYS.length || !KEYS.every((k) => k in rest)) return null;
+  const photos = listed === undefined ? [] : photosOf(listed);
+  if (!photos) return null;
   if (!line(o.build) || !lines(o.criteria, 1, PLAN_SUMMARY_MAX.criteria) || !lines(o.notIncluded, 0, PLAN_SUMMARY_MAX.notIncluded)) return null;
   const f = o.fields;
   if (!Array.isArray(f) || f.length > PLAN_FIELDS.length || new Set(f).size !== f.length || !f.every((v) => (PLAN_FIELDS as readonly unknown[]).includes(v))) return null;
-  return { build: o.build.trim(), criteria: o.criteria.map((c) => c.trim()), notIncluded: o.notIncluded.map((c) => c.trim()), fields: [...(f as PlanField[])] };
+  return { build: o.build.trim(), criteria: o.criteria.map((c) => c.trim()), notIncluded: o.notIncluded.map((c) => c.trim()), fields: [...(f as PlanField[])], ...(photos.length ? { photos } : {}) };
 }
 /** The short form the card may show: only when it was read with the plan version the approval is bound to. */
 export function shortPlan(p: BoundPlanSummary | null | undefined, baselineVersion: string | null): PlanSummary | null {
-  return p && baselineVersion && p.version === baselineVersion ? { build: p.build, criteria: p.criteria, notIncluded: p.notIncluded, fields: p.fields } : null;
+  return p && baselineVersion && p.version === baselineVersion ? { build: p.build, criteria: p.criteria, notIncluded: p.notIncluded, fields: p.fields, ...(p.photos?.length ? { photos: p.photos } : {}) } : null;
 }
 
 /** Tests, docs and run files: no field. */

@@ -120,6 +120,7 @@ export const EVENT_TITLES = {
   gatePassed: "Gate passed",
   tasksUpdated: "Task list updated",
   gateRefused: "Gate refused",
+  photosPlaced: "Photos put in the project",
   edited: "Edited {file}",
   ran: "Ran {command}",
   queued: "Queued",

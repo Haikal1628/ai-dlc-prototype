@@ -7,6 +7,9 @@ export const ATTACHMENT_LIMITS = { perRequest: 5, maxBytes: 10 * 1024 * 1024, st
 export type AttachmentKind = "pdf" | "docx" | "md" | "png" | "jpeg" | "gif" | "webp";
 const ENDINGS: Record<string, AttachmentKind> = { pdf: "pdf", docx: "docx", md: "md", markdown: "md", png: "png", jpg: "jpeg", jpeg: "jpeg", gif: "gif", webp: "webp" };
 
+/** The kinds that are pictures: the only attachments a plan may put in the project as files (B8). */
+export const PICTURE_KINDS: readonly AttachmentKind[] = ["png", "jpeg", "gif", "webp"];
+
 /** The kind a name says it is, by its last ending; the server also checks the file's first bytes. */
 export function kindOfName(name: string): AttachmentKind | null {
   const m = /\.([a-z0-9]+)$/i.exec(name);

@@ -73,6 +73,7 @@ const plan = {
   criteria: ["A CSV file downloads with one row per task", "It has the due date and owner columns", "Deleted tasks are left out"],
   notIncluded: ["Export to Excel or PDF"],
   fields: ["frontend", "backend"] as const,
+  photos: [{ from: "Report header.png", to: "public/images/report-header.png" }],
 };
 const none = () => {};
 

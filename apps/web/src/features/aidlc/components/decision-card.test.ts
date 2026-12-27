@@ -138,6 +138,14 @@ describe("the G1 card's plan in short form (PRD 12.13 item 1, pesanan C1)", () =
     expect(el.textContent).toContain("Work onScreens, Server logic");
     expect(el.querySelector('[data-slot="plan-none"]')).toBeNull();
   });
+  it("names each attached photo the plan puts in the app and where, only when there is one (B8)", async () => {
+    const photos = [{ from: "Foto toko.png", to: "public/images/toko.png" }];
+    expect((await mount(g1({ plan: { ...plan, photos } }))).textContent).toContain("Photos to addFoto toko.png, saved as public/images/toko.png");
+    await act(async () => root?.unmount());
+    expect((await mount(g1({ plan: { ...plan, photos } }), "id")).textContent).toContain("Foto yang ditambahkanFoto toko.png, disimpan sebagai public/images/toko.png");
+    await act(async () => root?.unmount());
+    expect((await mount(g1({ plan: { ...plan, photos: [] } }))).textContent).not.toContain("Photos to add");
+  });
   it("without one, says the plan is not available in short form; the choices stay open", async () => {
     const el = await mount(g1({ plan: undefined }), "id");
     expect(el.querySelector('[data-slot="plan-none"]')!.textContent).toBe("Rencana singkat tidak tersedia. Rencana lengkapnya ada di Lihat pekerjaannya.");

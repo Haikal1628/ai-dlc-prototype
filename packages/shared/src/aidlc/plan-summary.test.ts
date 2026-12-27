@@ -21,6 +21,28 @@ describe("planSummaryOf", () => {
   });
 });
 
+describe("the plan's photos (B8)", () => {
+  const P = { from: "Hero foto.png", to: "public/images/hero.png" };
+  it("are read when each names an attached picture and a plain path of the same kind; none is the same as no key", () => {
+    expect(planSummaryOf({ ...OK, photos: [P, { from: "logo.jpg", to: "public/logo.jpeg" }] })?.photos).toEqual([P, { from: "logo.jpg", to: "public/logo.jpeg" }]);
+    expect(planSummaryOf({ ...OK, photos: [] })).toEqual(OK);
+    expect("photos" in planSummaryOf(OK)!).toBe(false);
+  });
+  it("refuse the whole short form when one is off: an odd path, another kind, not a picture, an extra key, the same path twice, too many", () => {
+    const to = ["../hero.png", "/public/hero.png", "public/../hero.png", "C:/hero.png", "public\\hero.png", ".git/hero.png", "public/.hidden/hero.png", "public//hero.png", "public/hero.png/",
+      "public/my hero.png", "public/hero.jpg", "public/hero.svg", "public/hero", "", `public/${"x".repeat(200)}.png`];
+    for (const photos of [...to.map((x) => [{ from: "Hero foto.png", to: x }]), "hero.png", [null], [{ from: "Hero foto.png" }], [{ ...P, why: "x" }], [{ ...P, from: "../Hero foto.png" }],
+      [{ from: "Brief.pdf", to: "public/Brief.pdf" }], [P, { ...P, to: "public/images/HERO.png" }], Array.from({ length: 6 }, (_, n) => ({ ...P, to: `public/${n}.png` }))]) {
+      expect(planSummaryOf({ ...OK, photos }), JSON.stringify(photos)).toBeNull();
+    }
+  });
+  it("reach the card with the plan version they were read with", () => {
+    const r = withPlanSummary(withBaseline(newRun({ id: 1, title: "Hero", text: "Use the photo.", requester: "Rina", at: 1 }), V), planSummaryOf({ ...OK, photos: [P] }));
+    expect(shortPlan(r.planSummary, V)?.photos).toEqual([P]);
+    expect(shortPlan(r.planSummary, "b".repeat(64))).toBeNull();
+  });
+});
+
 describe("bound to the plan version", () => {
   const run = withBaseline(newRun({ id: 1, title: "Export", text: "CSV.", requester: "Rina", at: 1 }), V);
   it("is kept with the version it was read with; the card shows it only for that version", () => {

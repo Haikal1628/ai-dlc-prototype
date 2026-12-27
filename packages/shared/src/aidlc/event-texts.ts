@@ -151,6 +151,13 @@ export const EVENT_TEXTS = {
   gateOutside: "The change is outside the area {part}, which this request is for: {file}.",
   gateLines: "The change has {n} lines, over the limit of {max}.",
   gateError: "The gate could not check the change: {rest}",
+  // The plan's photos (B8): put in the project, or why the plan is refused.
+  photosPlaced: "As the approved plan says: {files}.",
+  photoMissing: "The plan puts the photo {name} in the project, but no attached picture has that name.",
+  photoWhere: "The plan puts the photo {name} where the Software Engineer may not write: {file}.",
+  photoPlace: "The plan puts the photo {name} at a place that is not a plain file of the project: {file}.",
+  photoIgnored: "The plan puts the photo {name} where git ignores it in this project: {file}.",
+  photoList: "The plan lists photos, but plan-summary.json is not in its format, so they cannot be copied.",
   agentFailed: "The {agent} failed to run: {rest}",
   // Stops by the system.
   stepTried: "It was tried several times and failed each time.",
