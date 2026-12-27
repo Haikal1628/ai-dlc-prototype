@@ -1,4 +1,4 @@
-import { describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -10,10 +10,11 @@ import { Engine } from "../src/engine";
 import { git, head } from "../src/git";
 import { stubAgents, type StubScript } from "../src/stub";
 import type { With } from "../tools/browser-check";
-import { freshProject, track } from "./helpers";
+import { freshProject, stopServers, track } from "./helpers";
 
 /** What the engine asks of the browser check, and what it does with the answer (a check that only notes the question). */
 setDefaultTimeout(120_000);
+afterAll(stopServers, 120_000);
 const RINA: Viewer = { person: "Rina", role: "Owner" }, DIMAS: Viewer = { person: "Dimas", role: "Approver" }, ANA: Viewer = { person: "Ana", role: "Admin" };
 const FULL = { title: "Add a farewell message", text: "Users get a farewell message with their name when they leave." };
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };

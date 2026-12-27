@@ -3,20 +3,19 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { requestRecord } from "@starterkit/shared/aidlc/store";
 import type { BrowserCheck } from "../src/browser";
-import { freePort, readPreviewSlot, stopOwn } from "../src/deploy";
+import { freePort } from "../src/deploy";
 import { Engine } from "../src/engine";
 import { pagesToOpen, pickPage, staticPageOf, staticPreview } from "../src/static-page";
 import { FileRunStore, type EngineRecord } from "../src/store";
 import { stubAgents } from "../src/stub";
 import { git, head } from "../src/git";
-import { freshProject } from "./helpers";
+import { freshProject, stopServers } from "./helpers";
 
 setDefaultTimeout(120_000);
 const LIGHT = { title: "Fix typo in the greeting label", text: "The greeting label has a typo that users notice." };
 /** The browser check has its own tests (`browser-engine.test.ts`). */
 const browserCheck: BrowserCheck = async (_dir, entry) => ({ pass: true, shots: [], command: { command: `browser check (${entry})`, exit: 0, ms: 1, tail: "" } });
-const started: { home: string; id: number }[] = [];
-afterAll(async () => { for (const { home, id } of started) { const s = readPreviewSlot(home, id); if (s?.pid != null) await stopOwn(s); } }, 120_000);
+afterAll(stopServers, 120_000);
 
 describe("which page a change is tried on", () => {
   test("its own index.html, else its own page, else the closest index.html above what it changed", () => {
@@ -74,7 +73,6 @@ test("a run that wrote a page has a test server without any settings: the page, 
   const engine = new Engine({ dir, home, store, deployPollMs: 100, browserCheck, agents: stubAgents({ builds: [{ "src/site/index.html": page, "src/site/styles.css": "h1 { color: green }\n" }] }) });
   const out = requestRecord({ id: 1, ...LIGHT, requester: "Rina", at: Date.now() });
   await store.create(out.record as EngineRecord, out.events);
-  started.push({ home, id: 1 });
   let run = await engine.advance(1);
   if (run.stage === "g1") { await engine.decideG1(1, { person: "Rina", role: "Owner" }, "approve", ""); run = await engine.advance(1); }
   expect([run.stage, run.preview?.healthy]).toEqual(["verified", true]);

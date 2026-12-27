@@ -1,5 +1,6 @@
-import { rmSync } from "node:fs";
+import { readdirSync, rmSync } from "node:fs";
 import path from "node:path";
+import { previewDir, readPreviewSlot, readSlot, stopOwn } from "../src/deploy";
 import { createFixture } from "../src/fixture";
 
 /** Test projects live in the repo's gitignored scratch folder, never in this repository itself (AGENTS.md §1). */
@@ -20,9 +21,30 @@ function remove(dir: string): void {
     }
   }
 }
-/** Called once after the whole run (test/cleanup.ts, preloaded by bunfig.toml): no run leaves its folders behind. */
-export function cleanup(): void {
-  for (const d of made) for (const p of [d, `${d}-home`, `${d}.aidlc-home`]) remove(p);
+const homesOf = (d: string) => [`${d}-home`, `${d}.aidlc-home`];
+/** Some tests break an engine home on purpose (a folder that is a file, a slot file that isn't one): it names no server. */
+function known<T>(read: () => T, none: T): T {
+  try { return read(); } catch { return none; }
+}
+/**
+ * Stops the servers the runs of a test left up, as they do for a person (a run waits for the final approval with its own
+ * test server, a release stays live): the engine's own processes, by the PIDs it keeps. All at once: each stop reads the
+ * process's start time (PowerShell on Windows, about a second), and one after another they outrun a hook's time.
+ */
+export async function stopServers(): Promise<void> {
+  const slots = [...made].flatMap(homesOf).flatMap((home) => {
+    const runs = known(() => readdirSync(previewDir(home)), []).flatMap((f) => /^run-(\d+)\.json$/.exec(f)?.[1] ?? []);
+    return [
+      ...(["staging", "production"] as const).map((t) => known(() => readSlot(home, t), null)),
+      ...runs.map((id) => known(() => readPreviewSlot(home, Number(id)), null)),
+    ];
+  });
+  await Promise.all(slots.map((s) => (s?.pid != null ? stopOwn(s) : null)));
+}
+/** Called once after the whole run (test/cleanup.ts, preloaded by bunfig.toml): no run leaves its folders or a server behind. */
+export async function cleanup(): Promise<void> {
+  await stopServers();
+  for (const d of made) for (const p of [d, ...homesOf(d)]) remove(p);
   made.clear();
 }
 /** A fresh copy of the sample project in its own folder, with its own git history. */

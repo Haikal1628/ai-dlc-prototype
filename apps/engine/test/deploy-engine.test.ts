@@ -11,7 +11,7 @@ import { Engine } from "../src/engine";
 import { git, ORCHESTRATOR } from "../src/git";
 import { disk } from "../src/live-folder";
 import { stubAgents } from "../src/stub";
-import { freshProject } from "./helpers";
+import { freshProject, stopServers } from "./helpers";
 
 /**
  * PRD 8.6 step 2, local only (owner, 18 Dec 2026): the engine starts the project's test server, checks it, releases the
@@ -41,16 +41,7 @@ const SERVE = [
   'console.log(`listening on ${port}`);',
 ].join("\n") + "\n";
 
-const homes: string[] = [];
-/** Stops every server a test left: the engine's own processes, by the PIDs in its slots. */
-// Every server a test left is stopped by its PID, all at once: each stop reads the process's start time (PowerShell on
-// Windows, about a second), and one after another they outran the hook's time, leaving servers running.
-afterAll(async () => {
-  const slots = homes.flatMap((home) => (["staging", "production"] as const).map((t) => {
-    try { return readSlot(home, t); } catch { return null; /* a slot file a test broke on purpose names no server */ }
-  }));
-  await Promise.all(slots.map((s) => (s?.pid != null ? stopOwn(s) : null)));
-}, 120_000);
+afterAll(stopServers, 120_000);
 async function freePort(): Promise<number> {
   const s = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("") });
   const port = s.port!;
@@ -71,7 +62,6 @@ const orders = async (port: number, add?: string) =>
 interface Setup { dir: string; home: string; engine: Engine; secrets: Map<string, string>; staging: number; production: number }
 async function setup(name: string, o: { rollback?: string[]; secrets?: string[]; keys?: Record<string, string> } = {}): Promise<Setup> {
   const dir = await freshProject(name), home = `${dir}-home`;
-  homes.push(home);
   const staging = await freePort(), production = await freePort();
   mkdirSync(path.join(dir, "deploy"), { recursive: true });
   writeFileSync(path.join(dir, "deploy/serve.ts"), SERVE);
@@ -173,7 +163,6 @@ describe("engine deploy: test server, G3, release and rollback on this computer 
 
   test("a release that went live before this rule, with its first settings in its own commit, rolls back with those settings and says plainly how it went", async () => {
     const dir = await freshProject("deploy-legacy"), home = `${dir}-home`;
-    homes.push(home);
     const production = await freePort(), staging = await freePort();
     mkdirSync(path.join(dir, "deploy"), { recursive: true });
     writeFileSync(path.join(dir, "deploy/serve.ts"), SERVE);
@@ -200,7 +189,6 @@ describe("engine deploy: test server, G3, release and rollback on this computer 
 
   test("a request that adds the deploy settings ends at its merge: they apply from the next run, and the log says so", async () => {
     const dir = await freshProject("deploy-added"), home = `${dir}-home`;
-    homes.push(home);
     const staging = await freePort(), production = await freePort();
     mkdirSync(path.join(dir, "deploy"), { recursive: true });
     writeFileSync(path.join(dir, "deploy/serve.ts"), SERVE);
@@ -586,14 +574,14 @@ describe("a rollback after a crash", () => {
   });
 
   test("an automatic one that failed, tried again by a person, has nothing to undo when the release never reached production", async () => {
-    const { engine, production, dir } = await setup("deploy-rollback-again");
+    const { engine, production, dir, home } = await setup("deploy-rollback-again");
     const a = await toG3(engine);
     await engine.decideG3(a.id, RINA, "release", "Go");
     const first = (await git(dir, "rev-parse", "main")).out.trim();
     const b = await toG3(engine);
     await engine.decideG3(b.id, RINA, "cancel", "Not yet");
     // Resume leaves the person's name on the step, as a rollback asked once live does.
-    crashTo((homes.at(-1))!, b.id, (run) => { run.stage = "releasing"; run.applying = { kind: "rollback", by: "Ana" }; });
+    crashTo(home, b.id, (run) => { run.stage = "releasing"; run.applying = { kind: "rollback", by: "Ana" }; });
     expect((await engine.advance(b.id)).stage).toBe("rolledBack");
     expect(await answer(production)).toEqual({ status: 200, text: first });
   });

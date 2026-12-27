@@ -3,12 +3,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Viewer } from "@starterkit/shared/aidlc/run";
 import { requestRecord } from "@starterkit/shared/aidlc/store";
-import { readPreviewSlot, stopOwn } from "../src/deploy";
+import { readPreviewSlot } from "../src/deploy";
 import { Engine } from "../src/engine";
 import { git } from "../src/git";
 import { FileRunStore, type EngineRecord } from "../src/store";
 import { stubAgents, type StubScript } from "../src/stub";
-import { freshProject } from "./helpers";
+import { freshProject, stopServers } from "./helpers";
 
 /**
  * A test server per run before G2 (kontrak-agent-0.79 section 5, pesanan B4): started from the commit QA judged on a free
@@ -25,10 +25,7 @@ const SERVE = [
   'const run = process.env.AIDLC_RUN_ID ?? "";',
   'Bun.serve({ hostname: process.env.HOST ?? "127.0.0.1", port, fetch: (req) => new URL(req.url).pathname === "/health" ? new Response(`run ${run}`) : new Response("app") });',
 ].join("\n") + "\n";
-const started: { home: string; id: number }[] = [];
-afterAll(async () => {
-  await Promise.all(started.map(({ home, id }) => { const s = readPreviewSlot(home, id); return s?.pid != null ? stopOwn(s) : null; }));
-}, 120_000);
+afterAll(stopServers, 120_000);
 
 async function project(name: string, preview: unknown) {
   const dir = await freshProject(name), home = `${dir}-home`, store = new FileRunStore(path.join(home, "runs"));
@@ -45,7 +42,6 @@ async function project(name: string, preview: unknown) {
   const submit = async (id: number) => {
     const out = requestRecord({ id, ...LIGHT, requester: "Rina", at: Date.now() });
     await store.create(out.record as EngineRecord, out.events);
-    started.push({ home, id });
   };
   return { dir, home, store, engine, submit };
 }
