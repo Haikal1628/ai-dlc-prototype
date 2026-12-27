@@ -8,7 +8,7 @@ import { cn } from "@starterkit/ui/lib/cn";
 import { Icon } from "@starterkit/ui/ui/icon";
 import { CodeIcon } from "@starterkit/ui/ui/icons";
 import { useT } from "../i18n/lang";
-import { titleWords } from "../localize";
+import { titleWords } from "../title-words";
 import { workSteps } from "../doc-model";
 import { LEVELS, securityView } from "../security-model";
 import { patchLines, plainHeadline } from "../work-model";

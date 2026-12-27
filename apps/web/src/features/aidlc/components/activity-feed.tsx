@@ -9,7 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@starterkit/ui/ui/toolt
 import type { ActivityEntry, DocKey } from "../activity-entries";
 import type { DecisionResult } from "../detail-model";
 import { useT } from "../i18n/lang";
-import { titleWords } from "../localize";
+import { titleWords } from "../title-words";
 import { storedText } from "../stored-text";
 import { usdText } from "../run-page";
 import { FLOW_ICON, whoName } from "./flow-stepper";

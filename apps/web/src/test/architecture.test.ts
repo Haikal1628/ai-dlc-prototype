@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { NAV, type NavItem, isStarterPath, pagePerm } from "@/lib/shared/nav";
 import { VIEW_PAGES } from "@/lib/shared/prefs";
@@ -245,6 +247,19 @@ function shellViolations(fs: F[], root = SHELL_ROOT, off = OFF_SHELL): string[] 
     }
   }
   return [...seen.keys()].filter((r) => off.some((o) => r === o || (o.endsWith("/") && r.startsWith(o)))).map((r) => `${r} (from ${seen.get(r)})`);
+}
+/** The lists of event titles and sentences: Activity and See the work load them when they open, never the request page itself. */
+const EVENT_LISTS = [`${SHARED}aidlc/event-titles.ts`, `${SHARED}aidlc/event-texts.ts`];
+const REQUEST_PAGE = `${WEB}features/aidlc/run-screen.tsx`;
+/** What may stand at the top of a file that does nothing when it loads. */
+const DECLARES = new Set([ts.SyntaxKind.VariableStatement, ts.SyntaxKind.FunctionDeclaration, ts.SyntaxKind.ClassDeclaration, ts.SyntaxKind.InterfaceDeclaration,
+  ts.SyntaxKind.TypeAliasDeclaration, ts.SyntaxKind.EnumDeclaration, ts.SyntaxKind.ExportDeclaration, ts.SyntaxKind.ExportAssignment]);
+/** packages/shared says `sideEffects: false`, so a page leaves out each file it uses nothing from: none may do something on loading. */
+function loadEffectViolations(fs: F[]): string[] {
+  return fs.filter(({ r }) => r.startsWith(SHARED)).flatMap(({ r, src }) => {
+    const file = ts.createSourceFile(r, src, ts.ScriptTarget.Latest);
+    return file.statements.filter((s) => (ts.isImportDeclaration(s) ? !s.importClause : !DECLARES.has(s.kind))).map((s) => `${r}: ${src.slice(s.getStart(file), s.end)}`);
+  });
 }
 function lazyLibViolations(fs: F[]): string[] {
   return LAZY_LIBS.flatMap(({ lib, home, dir }) => {
@@ -724,6 +739,20 @@ describe("architecture", () => {
       `${WEB}features/aidlc/localize.ts (from ${WEB}features/aidlc/use-aidlc.ts)`,
       `${SHARED}aidlc/event-titles.ts (from ${WEB}features/aidlc/localize.ts)`,
     ]);
+  });
+
+  it("the request page's static imports never reach the lists of event titles and sentences: they load with the parts that word the log", () => {
+    expect(files.some((x) => x.r === REQUEST_PAGE)).toBe(true);
+    expect(shellViolations(files, REQUEST_PAGE, EVENT_LISTS)).toEqual([]);
+  });
+
+  it("no file of packages/shared does something when it loads, as its package.json says (sideEffects: false)", () => {
+    expect(JSON.parse(readFileSync(path.join(REPO, "packages/shared/package.json"), "utf8"))).toMatchObject({ sideEffects: false });
+    expect(loadEffectViolations(files)).toEqual([]);
+    expect(loadEffectViolations([
+      { r: `${SHARED}aidlc/a.ts`, src: `import { B } from "./b";\nimport "./patch";\nexport const A = [B];\nexport function f() { g(); }\nA.push(1);\nif (A) f();`, imp: [] },
+      { r: `${WEB}lib/a.ts`, src: `start();`, imp: [] },
+    ])).toEqual([`${SHARED}aidlc/a.ts: import "./patch";`, `${SHARED}aidlc/a.ts: A.push(1);`, `${SHARED}aidlc/a.ts: if (A) f();`]);
   });
 
   it("the starter modules' layout reaches nothing of features/aidlc; it exists and every starter page sits under it", () => {

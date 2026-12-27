@@ -21,7 +21,7 @@ import { CiTerminal } from "./ci-view";
 import { QaColumns } from "./qa-view";
 import { DocColumns, type WorkReading } from "./doc-view";
 import { isDocRole } from "../doc-model";
-import { titleWords } from "../localize";
+import { titleWords } from "../title-words";
 import { outputTone } from "../code-tokens";
 import { liveFiles, quietBlocks, type LiveFile } from "../live-files";
 import { stepStartedAt } from "../now-model";

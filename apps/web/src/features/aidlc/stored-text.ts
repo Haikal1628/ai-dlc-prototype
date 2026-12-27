@@ -5,7 +5,7 @@ import { pushOf, takeOf } from "@starterkit/shared/aidlc/source-push";
 import type { T } from "./i18n";
 import { fill } from "./i18n/core";
 import { LOG_WORDS, ROSTER_WORDS } from "./i18n/log";
-import { gateWords } from "./localize";
+import { gateWords } from "./title-words";
 import { triageWords } from "./triage-words";
 
 /**

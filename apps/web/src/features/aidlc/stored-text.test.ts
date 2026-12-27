@@ -4,7 +4,7 @@ import { triage } from "@starterkit/shared/aidlc/triage";
 import { pushText, takeText } from "@starterkit/shared/aidlc/source-push";
 import { describe, expect, it } from "vitest";
 import { getT } from "./i18n";
-import { titleWords } from "./localize";
+import { titleWords } from "./title-words";
 import { storedText } from "./stored-text";
 import { ruleWords } from "./triage-words";
 

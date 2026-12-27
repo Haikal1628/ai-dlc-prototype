@@ -3,7 +3,8 @@ import type { AidlcEventDto } from "@starterkit/shared/contracts/aidlc";
 import type { Basis, EventKind, RunEvent, Source } from "@starterkit/shared/aidlc/events";
 import { ACTORS, type Actor } from "@starterkit/shared/aidlc/run";
 import type { T } from "./i18n";
-import { titleWords, type Words } from "./localize";
+import type { Words } from "./localize";
+import { titleWords } from "./title-words";
 import { storedText } from "./stored-text";
 
 /**
