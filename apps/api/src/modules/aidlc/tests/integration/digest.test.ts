@@ -4,7 +4,7 @@
 import { beforeEach, expect, it, setDefaultTimeout } from "bun:test";
 import { and, asc, eq } from "drizzle-orm";
 import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/aidlc/store";
-import type { RunState } from "@starterkit/shared/aidlc/run";
+import { newRun, type RunState, stepCutOff, stepInterrupted } from "@starterkit/shared/aidlc/run";
 import { call } from "../../../../../test/helpers/app";
 import { db } from "../../../../kernel/db";
 import { decryptSecret } from "../../../../kernel/crypto";
@@ -35,12 +35,12 @@ beforeEach(async () => {
   await db.insert(aidlcProjects).values([{ id: tasks, spaceId: f.spaceId, name: "Tasks app", repoPath: "digest/a" }, { id: other, spaceId: f.otherSpaceId, name: "Other app", repoPath: "digest/b" }]);
   await db.insert(spaceMembers).values({ spaceId: f.otherSpaceId, userId: f.ids.mira, role: "aidlc_owner" });
 });
-async function run(o: { by?: Person; number?: number; project?: string; source?: "live" | "simulation" | "recorded"; log: { title: string; at: number; person?: Person }[]; stage?: RunState["stage"] }) {
+async function run(o: { by?: Person; number?: number; project?: string; source?: "live" | "simulation" | "recorded"; log: { title: string; at: number; person?: Person; text?: string }[]; stage?: RunState["stage"] }) {
   const projectId = o.project ?? tasks, number = o.number ?? 1;
   const store = new PgRunStore({ spaceId: projectId === tasks ? f.spaceId : f.otherSpaceId, projectId, source: o.source ?? "live" });
   const out = requestRecord({ id: number, title: "Add a due date", text: "Show it.", requester: f.ids[o.by ?? "rina"], at: o.log[0]!.at - H });
   const rec = out.record as RunRecord;
-  const next = recordWith(rec, { ...rec.run, applying: null, stage: o.stage ?? "merged", log: [...rec.run.log, ...o.log.map((l) => ({ actor: l.person ? "Owner" as const : "Orchestrator" as const, ...(l.person ? { person: f.ids[l.person] } : {}), title: l.title, text: "", at: l.at }))] });
+  const next = recordWith(rec, { ...rec.run, applying: null, stage: o.stage ?? "merged", log: [...rec.run.log, ...o.log.map((l) => ({ actor: l.person ? "Owner" as const : "Orchestrator" as const, ...(l.person ? { person: f.ids[l.person] } : {}), title: l.title, text: l.text ?? "", at: l.at }))] });
   await store.create(next.record, [...out.events, ...next.events]);
   return (await db.select({ id: aidlcRuns.id }).from(aidlcRuns).where(and(eq(aidlcRuns.projectId, projectId), eq(aidlcRuns.number, number))))[0]!.id;
 }
@@ -79,6 +79,16 @@ it("nothing new, nothing sent: waits, steps going well, a recorded run and news 
   await run({ number: 3, log: [{ title: "Merged", at: END - 8 * DAY }] });
   expect(await sendDigests(db, END)).toBe(0);
   expect(await digests()).toHaveLength(0);
+});
+
+it("a step cut off because a person stopped the work did not fail: it is not in it, one that ended by itself is", async () => {
+  const none = newRun({ id: 1, title: "Add a due date", text: "Show it.", requester: "Rina", at: 0 }), last = (r: RunState) => { const { title, text } = r.log.at(-1)!; return { title, text, at: END - H }; };
+  const cut = [last(stepCutOff(none, 1, "Builder")), last(stepCutOff(none, 1, null))];
+  await run({ stage: "building", log: cut });
+  expect(await sendDigests(db, END)).toBe(0);
+  await run({ number: 2, stage: "building", log: [...cut, last(stepInterrupted(none, 1, "Builder", 1))] });
+  expect(await sendDigests(db, END)).toBe(3);
+  expect(await of("rina")).toMatchObject([{ body: "Tasks app: 1 step failed and was tried again." }]);
 });
 
 it("two workers at once, and any retry, send one per person; the next day only what is new since", async () => {

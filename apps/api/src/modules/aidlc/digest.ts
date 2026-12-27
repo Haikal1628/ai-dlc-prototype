@@ -1,5 +1,6 @@
 import { and, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { jakartaDayStart } from "@starterkit/shared/aidlc/caps";
+import { readText } from "@starterkit/shared/aidlc/event-texts";
 import { EVENT_TITLES, parseTitle, type EventTitleKey } from "@starterkit/shared/aidlc/event-titles";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { rolesAt, viewerCode } from "@starterkit/shared/aidlc/members";
@@ -39,6 +40,8 @@ const OUTCOME: Partial<Record<EventTitleKey, "added" | "released" | "rolledBack"
   merged: "added", live: "released", rolledBack: "rolledBack", g1Rejected: "closed", g2Rejected: "closed", parkedClosed: "closed",
 };
 const RETRIED: readonly EventTitleKey[] = ["stepRetried", "stepInterrupted", "ciFailed"];
+/** A step cut off because a person stopped the work carries the title of one whose worker died, but nothing failed. */
+const cutOff = (e: RunEvent) => readText(e.text).some((x) => typeof x === "object" && "key" in x && (x.key === "cutOff" || x.key === "cutOffCheck"));
 /** "CI failed (n/max)" carries numbers, so it is matched by its start. */
 const TITLES = [...(Object.keys(OUTCOME) as EventTitleKey[]), ...RETRIED].filter((k) => k !== "ciFailed").map((k) => EVENT_TITLES[k] as string);
 const title = sql<string>`${ev.event}->>'title'`;
@@ -64,6 +67,7 @@ async function projectNews(on: typeof db, spaceId: string, now: number, from: Da
     const moved = await tx.select({ id: r.id }).from(r).where(and(eq(r.spaceId, spaceId), eq(r.source, "live"), gt(r.updatedAt, from)));
     for (const x of moved.length ? await newsOf(tx, moved.map((y) => y.id), from) : []) {
       const event = x.event as RunEvent;
+      if (cutOff(event)) continue;
       byRun.set(x.runId, [...(byRun.get(x.runId) ?? []), { event, key: parseTitle(event.title)?.key }]);
     }
     const runs = byRun.size ? await tx.select({ id: r.id, record: r.record }).from(r).where(inArray(r.id, [...byRun.keys()])) : [];

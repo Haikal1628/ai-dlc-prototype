@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { POLICY, buildReady, intakeDone, newRun, runCost, runCostText, stepInterrupted, triaged } from "./run";
+import { POLICY, buildReady, intakeDone, newRun, runCost, runCostText, stepCutOff, stepInterrupted, triaged } from "./run";
 import { toEvents } from "./events";
 import { MemoryRunStore } from "./store";
 import { RUN_STORE_CONTRACT } from "./store-contract";
@@ -28,6 +28,16 @@ describe("an interrupted step: cost unknown, never shown as exact", () => {
     expect(runCost(r)).toBeCloseTo(0.4);
     expect(runCostText(r)).toBe("at least $0.40");
     expect(toEvents(r).at(-1)).toMatchObject({ source: "system", basis: "evidence" });
+  });
+  it("cut off by a person: the same mark, its own reason, and the run stays where it was, so the step runs again", () => {
+    const r0 = triaged(intakeDone(newRun({ id: 1, title: "Fix typo in a label", text: "The label says Recieve.", requester: "Rina", at: T, policy: POLICY }), T), T);
+    const r = stepCutOff(r0, T + 5, "Builder", 2);
+    expect(r).toEqual({ ...r0, costLowerBound: true, log: r.log });
+    expect(r.log.slice(0, -1)).toEqual(r0.log);
+    expect(r.log.at(-1)).toEqual({ actor: "Orchestrator", title: "Step interrupted, cost unknown", at: T + 5,
+      text: "Software Engineer, attempt 2, was cut off because a person stopped the work. Nothing of it was kept. Its cost is unknown, so the run's cost is shown as a lower bound. The step runs again once the run goes on." });
+    // The plan check is none of the agents and has no attempts.
+    expect(stepCutOff(r0, T, null).log.at(-1)?.text).toMatch(/^The plan check was cut off because a person stopped the work\. /);
   });
 });
 

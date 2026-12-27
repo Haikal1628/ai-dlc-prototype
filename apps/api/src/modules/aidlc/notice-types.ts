@@ -196,7 +196,7 @@ export function noticeTypes(inSpace: NotificationDefinition["visible"]): Notific
     },
     render: (event) => {
       const p = Stopped.parse(event.payload);
-      return { title: "AI stopped in your project", body: `${p.byName} stopped AI in ${p.project}. Runs pause where they are and nothing is lost.`, href: `/aidlc/projects/${p.projectId}` };
+      return { title: "AI stopped in your project", body: `${p.byName} stopped AI in ${p.project}. Runs pause where they are and finished work is kept.`, href: `/aidlc/projects/${p.projectId}` };
     },
   }, {
     ...base, type: "aidlc.ai_stopped_everywhere", category: "system", schema: AllStopped, visible: anywhere,
@@ -211,7 +211,7 @@ export function noticeTypes(inSpace: NotificationDefinition["visible"]): Notific
       const [x] = await tx.select({ at: aidlcOrg.killedAt }).from(aidlcOrg);
       return x?.at?.getTime() === AllStopped.parse(event.payload).at;
     },
-    render: (event) => ({ title: "AI stopped in every project", body: `${AllStopped.parse(event.payload).byName} stopped AI in every project. Runs pause where they are and nothing is lost.`, href: "/aidlc" }),
+    render: (event) => ({ title: "AI stopped in every project", body: `${AllStopped.parse(event.payload).byName} stopped AI in every project. Runs pause where they are and finished work is kept.`, href: "/aidlc" }),
   }, {
     ...base, type: "aidlc.daily_digest", category: "activity", schema: Digest, visible: anywhere,
     audience: async (_tx, _ctx, event) => [Digest.parse(event.payload).personId],

@@ -26,7 +26,7 @@ import { progressBlock, qaChecksIn } from "@starterkit/shared/aidlc/qa-progress"
  *   thing and only warns: past it the run goes on (PRD 0.64).
  * Never `--bare` (it ignores a subscription sign-in), `--dangerously-skip-permissions` or the auto mode.
  */
-export type Runner = (args: string[], cwd: string, timeoutMs: number, onLine?: (line: string) => void) => Promise<Ran>;
+export type Runner = (args: string[], cwd: string, timeoutMs: number, onLine?: (line: string) => void, signal?: AbortSignal) => Promise<Ran>;
 /** The real CLI. Only scripts the owner starts use it; engine tests never do (`test/boundaries.test.ts`). */
 /**
  * The CLI's executable. npm on Windows installs `claude.cmd`, a batch file that passes `%*` on: it breaks an argument
@@ -38,7 +38,7 @@ export function cliPath(found: string): string {
   return existsSync(exe) ? exe : found;
 }
 const bin = () => cliPath(Bun.which("claude") ?? "claude");
-export const claudeCli: Runner = (args, cwd, timeoutMs, onLine) => sh([bin(), ...args], cwd, timeoutMs, scrubbedEnv(), { onLine });
+export const claudeCli: Runner = (args, cwd, timeoutMs, onLine, signal) => sh([bin(), ...args], cwd, timeoutMs, scrubbedEnv(), { onLine, signal });
 /** `claude --version`, e.g. "2.1.348". */
 export async function cliVersion(cwd: string): Promise<string> {
   const v = await sh([bin(), "--version"], cwd, 30_000);
@@ -291,7 +291,7 @@ export function claudeAgents(o: ClaudeOptions): Agents {
   async function call(role: Role, i: AgentInput, schema: object): Promise<Called> {
     // The plan check is none of the agents: its work is not shown as one of theirs.
     const shown = role !== "planCheck" && Boolean(o.onActivity || i.onActivity);
-    const own = LIMITS[role], effort = effortFor(ACTOR[role], i.attempt);
+    const own = LIMITS[role], effort = effortFor(ACTOR[role], i.tries ?? i.attempt);
     const l = { ...own, turns: Math.max(own.turns, o.limits?.turns ?? 0), minutes: Math.max(own.minutes, o.limits?.minutes ?? 0), usd: Math.max(own.usd, o.limits?.usd ?? 0) };
     // The diff goes in a file the agent reads, never in the command line: Windows refuses one over 32,767 characters,
     // and a diff alone can pass that. Removed after the call, before the gate looks at what the agent changed.
@@ -318,16 +318,19 @@ export function claudeAgents(o: ClaudeOptions): Agents {
       const watch = shown ? (actor: Agent, line: string) => { o.onActivity?.(actor, line); i.onActivity?.(line); } : undefined;
       const progress = role === "qa" ? { attempt: i.attempt, count: shortPlan(i.run.planSummary, i.run.baselineVersion)?.criteria.length ?? 0 } : undefined;
       const see = watch ? agentWatcher(i.dir, progress) : null;
-      r = await o.runner(args, i.dir, o.noLimits ? 0 : l.minutes * 60_000, watch && see ? (line) => { for (const a of see(line)) watch(ACTOR[role], a); } : undefined);
+      r = await o.runner(args, i.dir, o.noLimits ? 0 : l.minutes * 60_000, watch && see ? (line) => { for (const a of see(line)) watch(ACTOR[role], a); } : undefined, i.signal);
     } finally {
       if (diffFile) rmSync(diffFile, { force: true });
       if (shotDir) rmSync(shotDir, { recursive: true, force: true });
       if (rules.length) removeSlopRules(i.dir, i.runDir);
     }
+    // Cut off by a person: no answer to judge in any role (QA's would read as inconclusive).
+    if (r.stopped === "asked") throw new Error(`${ACTOR[role]} run was stopped by a person.`);
     const j = parseOut(r);
     // The CLI ended the call at its dollar limit: not an answer to judge, the step stops with what it cost.
     if (!o.noLimits && j?.subtype === "error_max_budget_usd") throw new StepCostLimit({ cost: num(j.total_cost_usd), ms: num(j.duration_ms) || r.ms }, l.usd);
-    const message = typeof j?.result === "string" && j.result ? j.result : r.out.trim().slice(-500) || `exit ${r.exit}`;
+    const message = typeof j?.result === "string" && j.result ? j.result
+      : r.stopped ? `it was still running after ${l.minutes} minutes` : r.out.trim().slice(-500) || `exit ${r.exit}`;
     return { ok: r.exit === 0 && !!j && j.is_error !== true, cost: num(j?.total_cost_usd), ms: num(j?.duration_ms) || r.ms, structured: j?.structured_output, message, effort };
   }
   async function work(role: "planner" | "builder" | "architect" | "designer", i: AgentInput) {

@@ -23,20 +23,21 @@ export function ciCommands(ci: readonly string[][], acceptance: readonly string[
 const LIMIT_MS = 120_000;
 /** What the engine had to do to end a command, for the Software Engineer who can repair the test and for QA. */
 const endedBy = (r: Ran, limitMs: number): string[] =>
-  r.stopped ? [`It was still running after ${Math.round(limitMs / 1000)} seconds, so the engine stopped it.`]
+  r.stopped === "time" ? [`It was still running after ${Math.round(limitMs / 1000)} seconds, so the engine stopped it.`]
   : r.left ? [`It ended but left a program running, which the engine ${r.left === "stopped" ? "stopped" : "could not stop"}. A test has to stop what it starts.`] : [];
 
 /**
  * Runs the project's CI commands in order and stops at the first failure; keeps the last lines of each output.
  * The commands run code an agent wrote, so they get an empty home folder: no sign-in or key files of the person to read.
  * `bun` is the engine's own runtime, started by its path: behind Windows' `bun.cmd` what a test left running is not found.
+ * `signal`: a person stopped the work, so the command at work ends and none follows; what is returned is then no result.
  */
-export async function runCi(dir: string, cfg: ProjectConfig, limitMs = LIMIT_MS): Promise<CiRun> {
+export async function runCi(dir: string, cfg: ProjectConfig, limitMs = LIMIT_MS, signal?: AbortSignal): Promise<CiRun> {
   const home = mkdtempSync(path.join(tmpdir(), "aidlc-ci-home-"));
   const env = { ...scrubbedEnv(), HOME: home, USERPROFILE: home, HOMEPATH: home, APPDATA: home, LOCALAPPDATA: home };
   const commands: CiCommand[] = [];
   for (const cmd of cfg.ci) {
-    const r = await sh(cmd[0] === "bun" ? [process.execPath, ...cmd.slice(1)] : cmd, dir, limitMs, env, { group: true });
+    const r = await sh(cmd[0] === "bun" ? [process.execPath, ...cmd.slice(1)] : cmd, dir, limitMs, env, { group: true, signal });
     commands.push({ command: cmd.join(" "), exit: r.exit, ms: r.ms, tail: [...r.out.trim().split(/\r?\n/).slice(-20), ...endedBy(r, limitMs)].join("\n").trim() });
     if (r.exit !== 0) break;
   }

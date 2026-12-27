@@ -16,6 +16,8 @@ export interface AgentInput {
   runDir: string;
   /** 1 for the first attempt of this role in this run, then 2, 3 … */
   attempt: number;
+  /** The same count without the attempts that were cut off or lost: a try after one of those is no retry. `attempt` when not given. */
+  tries?: number;
   /** The files of this role's last change are back in `dir`: the gate refused it for its size or for a file outside the area. */
   restored?: boolean;
   /** Findings from the last FAIL of QA or the Security Engineer, for a rework. */
@@ -33,6 +35,8 @@ export interface AgentInput {
    * listener: what is passed here is censored before it leaves the engine. An adapter that cannot show its work ignores it.
    */
   onActivity?: (line: string) => void;
+  /** Aborted when a person stops the work: the call ends at once and throws, whatever it had so far. */
+  signal?: AbortSignal;
 }
 export interface Finding { criterion: string; met: boolean; evidence: string }
 export interface PlannerOut { meter: Meter; effort?: string; question?: Question; defaults?: string[] }

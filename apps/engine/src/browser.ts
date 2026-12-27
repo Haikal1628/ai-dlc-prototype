@@ -16,7 +16,7 @@ export interface BrowserRun {
   /** Why the check itself could not run, in its own words: that says nothing about the change. */
   broken?: string;
 }
-export type BrowserCheck = (dir: string, entry: string, out: string, more?: With) => Promise<BrowserRun>;
+export type BrowserCheck = (dir: string, entry: string, out: string, more?: With, signal?: AbortSignal) => Promise<BrowserRun>;
 
 export const BROWSER_TOOL = path.resolve(import.meta.dir, "../tools/browser-check.ts");
 export const BROWSER_COMMAND = "browser check";
@@ -37,17 +37,17 @@ const pictures = (out: string) => (existsSync(out) ? readdirSync(out).filter((f)
  * Runs the tool on the working copy: exit 0 clean, 1 problems, anything else `broken`. It starts in the engine's own folder,
  * like the page's server (`static-page.ts`): a bunfig.toml or tsconfig.json of the project would name code of its own to run.
  */
-export const realBrowserCheck: BrowserCheck = async (dir, entry, out, more = {}) => {
+export const realBrowserCheck: BrowserCheck = async (dir, entry, out, more = {}, signal) => {
   const given = path.join(path.dirname(out), "browser-check.json"), at = process.env.PLAYWRIGHT_BROWSERS_PATH;
   rmSync(out, { recursive: true, force: true }); // the pictures of an earlier version never pass for this one's
   mkdirSync(path.dirname(given), { recursive: true });
   writeFileSync(given, JSON.stringify(more));
   const r = await sh([process.execPath, BROWSER_TOOL, "--dir", path.resolve(dir), "--entry", entry, "--out", path.resolve(out), "--with", path.resolve(given)], path.dirname(BROWSER_TOOL), LIMIT_MIN * 60_000,
-    { ...scrubbedEnv(), ...(at ? { PLAYWRIGHT_BROWSERS_PATH: at } : {}) });
+    { ...scrubbedEnv(), ...(at ? { PLAYWRIGHT_BROWSERS_PATH: at } : {}) }, { signal });
   const said = r.stdout ?? r.out, report = reportOf(said), n = more.screens?.length ?? 0;
   let text = reportText(said) || r.out.trim().slice(-2000), broken = report?.error;
   if (!report) {
-    broken = r.stopped ? `it was still running after ${LIMIT_MIN} minutes, so it was stopped` : text.split("\n").at(-1)!.trim().slice(0, 300) || `it ended with code ${r.exit}`;
+    broken = r.stopped === "asked" ? "a person stopped the work" : r.stopped ? `it was still running after ${LIMIT_MIN} minutes, so it was stopped` : text.split("\n").at(-1)!.trim().slice(0, 300) || `it ended with code ${r.exit}`;
     text = `${text}\nThe browser check could not run: ${broken}`.trim();
   }
   const command = `${BROWSER_COMMAND} (${entry}${n ? `, ${n} screen${n > 1 ? "s" : ""} of the plan` : ""}, desktop and phone, light and dark)`;

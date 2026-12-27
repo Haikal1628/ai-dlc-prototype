@@ -324,7 +324,7 @@ export function taskPrompt(role: PromptRole, i: AgentInput, paths: { builderPath
   const parts = [
     block("Request", `${visibleText(r.title)}\n\n${visibleText(r.text)}`),
     block("Run folder", i.runDir),
-    block("Attempt", String(i.attempt)),
+    block("Attempt", String(i.tries ?? i.attempt)),
   ];
   // The gate counts every line added or removed, documents and sketches too: a writer who is not told loses the whole step.
   if (paths.maxDiffLines && WRITERS.includes(role)) {

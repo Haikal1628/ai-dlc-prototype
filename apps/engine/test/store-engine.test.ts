@@ -125,9 +125,11 @@ describe("engine: the store is the source of truth (E5.2b)", () => {
     const store = new FileRunStore(path.join(home, "runs"));
     for (let i = 0; i < 200 && (await store.load(id))?.open == null; i++) await Bun.sleep(25);
     expect((await store.load(id))?.open).toEqual({ agent: "Builder", attempt: 1 });
-    const next = new Engine({ dir, home, agents: a });
+    const tries: unknown[] = [];
+    const next = new Engine({ dir, home, agents: { ...a, builder: (i) => { tries.push([i.attempt, i.tries]); return a.builder(i); } } });
     const r = await next.advance(id);
     expect(r.stage).toBe("verified");
+    expect(tries).toEqual([[2, 1]]); // the second call, and still the first try
     expect(r.log.find((e) => e.title === "Step interrupted, cost unknown")?.text).toMatch(/Software Engineer, attempt 1/);
     expect(r.costLowerBound).toBe(true);
     expect(runCostText(r)).toBe("at least $0.25");

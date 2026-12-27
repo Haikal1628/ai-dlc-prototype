@@ -73,7 +73,7 @@ export function KillRow() {
 
 /**
  * The thin line on top of every page while AI is stopped (PRD 0.84), for everyone, replacing the kill banners: who,
- * when and why, then "Nothing is lost." One line per stop in the picker's scope.
+ * when and why, then "Finished work is kept." One line per stop in the picker's scope.
  */
 export function StopLine() {
   const t = useT();

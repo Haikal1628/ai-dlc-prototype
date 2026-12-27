@@ -9,7 +9,7 @@ import { actorName } from "@starterkit/shared/aidlc/names";
 import {
   POLICY, answerQuestion, withNote, askQuestion, costOverCap, effectApplied, effectRefused, isDeployEffect, isEnded, decideG3, decideRollback, deployReadiness, stagingChecked,
   productionChecked, deployCommandFailed, rollbackFailed, type DeployEffect, humanReview, decisionProblem, withBaseline, withEvidence, withModels, withReviewSha, buildReady, ciResult, decideG1, decideG2, decideParked, gateFailed, gateTimeout, intakeDone,
-  kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, areaMissing, areaRefused, areaResolved, sharedTouched, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepInterrupted, stepRetried, systemStop, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
+  kill, lockedTestsNamed, mergeConflicted, newRun, stepCostStopped, areaMissing, areaRefused, areaResolved, sharedTouched, pathChangeProblem, planReady, qaResult, rerouteReason, rerouteToFull, stepCutOff, stepInterrupted, stepRetried, systemStop, triaged, upgradeToFull, type Actor, type Agent, type Policy, type RunState, type ReviewLabel, type Viewer,
   clashWarning, planAlsoChanges, planOnlyNames, type Area, DEPLOY_STAGES, PREVIEW_TITLES, withPlanSummary, planChecked, previewChecked, previewDeferred, previewStopped, designReady, ENDED_STAGES, hasScreenTask, plannedFiles, looseFiles, type Clash, LOCKFILES, mergeAfterSync, reviewReady, syncedWithMain, rosterUpdate, securityResult, touchesHighRisk, turnOf, SEVERITIES, type ConditionalAgent,
 } from "@starterkit/shared/aidlc/run";
 import type { AgentInput, Agents, BuilderOut, PlannerOut, QaOut, SecurityFinding, PlanCheckOut, SecurityOut, WorkOut } from "./agents";
@@ -29,7 +29,7 @@ import { scrubbedEnv, sh } from "./proc";
 import { planScreens, SCREENS_FILE } from "./screens";
 import { isRunFile, lastRunOnMain, readProject, type ProjectConfig } from "./project";
 import type { RunLog } from "@starterkit/shared/aidlc/metrics";
-import { logEvents, type RunStore } from "@starterkit/shared/aidlc/store";
+import { logEvents, withoutOpen, type RunStore } from "@starterkit/shared/aidlc/store";
 import { sameTasks, taskList } from "@starterkit/shared/aidlc/tasks";
 import type { CiRun } from "./ci";
 import { FileRunStore, type EngineRecord } from "./store";
@@ -127,6 +127,12 @@ export interface EngineOptions {
    * a folder made again inside its step. A hook that throws fails the step. Not given: nothing runs.
    */
   onPrepared?: (runId: number, dir: string) => Promise<void>;
+  /**
+   * Aborted when a person stops the work while a step is under way (the API worker watches for it). The agent, the plan check
+   * or the project's checks at work end at once and nothing of them is kept: the run stays where it was, and `more` says the
+   * step is still to do. A decision's effect (a merge, a deploy step) is always finished. Not given: every step runs to its end.
+   */
+  signal?: AbortSignal;
 }
 /** A run being worked on: its record, the events not saved yet, and the seq it was read at. */
 interface State extends EngineRecord { pending: RunEvent[]; readSeq: number; fresh: boolean }
@@ -164,7 +170,7 @@ const scriptLive = (sl: Slot | null): boolean => !!sl?.sha && sl.pid == null;
 const MAIN = "refs/heads/main";
 
 export class Engine {
-  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "deployHome" | "ciSlot" | "onActivity" | "worktrees" | "onPrepared">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "ciSlot" | "onActivity" | "worktrees" | "onPrepared">;
+  private readonly o: Required<Omit<EngineOptions, "ids" | "project" | "store" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "deployHome" | "ciSlot" | "onActivity" | "worktrees" | "onPrepared" | "signal">> & Pick<EngineOptions, "ids" | "project" | "highRiskPaths" | "roles" | "pushTo" | "runCapUsd" | "ciSlot" | "onActivity" | "worktrees" | "onPrepared" | "signal">;
   private readonly deployHome: string;
   private readonly store: RunStore<CiRun, QaOut>;
   constructor(o: EngineOptions) {
@@ -177,6 +183,8 @@ export class Engine {
   }
   private get killFile() { return this.o.killFile; }
   private get killed() { return existsSync(this.o.killFile); }
+  /** A person stopped the work (`signal`). */
+  private get stopped() { return this.o.signal?.aborted === true; }
   /** The runs of this project, oldest first. */
   runs(): Promise<number[]> { return this.store.ids(); }
   /** A run's working folder: its own git worktree when `worktrees` is set, else the project's one working copy. */
@@ -259,11 +267,9 @@ export class Engine {
    * a lower bound (design ruling E5.2b).
    */
   private async recover(s: State) {
-    if (await this.recoverCommits(s)) { s.open = null; return; }
-    if (s.open) {
-      s.run = stepInterrupted(s.run, this.o.now(), s.open.agent, s.open.attempt);
-      s.open = null;
-    }
+    const { open } = s;
+    if (!(await this.recoverCommits(s)) && open) s.run = stepInterrupted(s.run, this.o.now(), open.agent, open.attempt);
+    Object.assign(s, withoutOpen(s));
   }
   private async recoverCommits(s: State): Promise<boolean> {
     if ((await head(this.wd(s.run.id))) === s.head) return false;
@@ -340,11 +346,11 @@ export class Engine {
     return s.run;
   }
 
-  /** Runs agent and system steps until a person is needed or the run ended; applies gate SLAs. */
+  /** Runs agent and system steps until a person is needed, the run ended or a person stopped the work; applies gate SLAs. */
   async advance(id: number): Promise<RunState> {
     for (let guard = 0; guard < 60; guard++) {
       const out = await this.step(id);
-      if (!out.more) return out.run;
+      if (!out.more || this.stopped) return out.run;
     }
     throw new Error(`Run ${id} did not settle after 60 steps.`);
   }
@@ -362,6 +368,11 @@ export class Engine {
     if (isEnded(r) || (this.killed && !underWay)) return { run: r, more: false };
     // Parked, a decision not applied yet waits as well: the person may close the run or ask for a new plan instead.
     if (r.stage === "parked" && !isDeployEffect(r.applying)) return { run: r, more: false };
+    // Stopped before anything of it began: nothing starts. A lost save found just now (`recover`) is still written down.
+    if (this.stopped && !isDeployEffect(r.applying)) {
+      if (r.log.length > s.logged) await this.save(s, r.log.at(-1)!.title);
+      return { run: r, more: true };
+    }
     if (r.applying) { const moved = await this.applyEffect(s); return { run: s.run, more: moved !== false }; }
     // Resumed at G2 (a G2 timeout parked it and stopped its test server): a new test server for the requester (section 5),
     // once: any outcome logs one of PREVIEW_TITLES. A project without one changes nothing and goes on to the gate's clock.
@@ -378,9 +389,9 @@ export class Engine {
       return { run: s.run, more: true };
     }
     if (this.o.agents.planCheck && planCheckDue(r)) {
-      await this.planCheck(s, this.o.agents.planCheck);
+      const done = await this.planCheck(s, this.o.agents.planCheck);
       await this.save(s, "plan check");
-      return { run: s.run, more: false };
+      return { run: s.run, more: !done };
     }
     if (r.stage === "intake") s.run = intakeDone(r, now);
     else if (r.stage === "triage") s.run = triaged(r, now);
@@ -398,29 +409,37 @@ export class Engine {
   /**
    * The plan check while the plan waits for its approval (PRD 12.13 item 4). It only suggests: a check that fails, or gives
    * nothing usable, is said once and the approval goes on; whatever it left in the working folder is undone. A person who
-   * decides meanwhile wins: the save then meets a newer record, and the next step finds nothing left to check.
+   * decides meanwhile wins: the save then meets a newer record, and the next step finds nothing left to check. False when it
+   * was cut off: it is still to do.
    */
-  private async planCheck(s: State, check: NonNullable<Agents["planCheck"]>) {
+  private async planCheck(s: State, check: NonNullable<Agents["planCheck"]>): Promise<boolean> {
     const r = s.run, wd = this.wd(r.id), base = await head(wd), t0 = performance.now();
     let out: PlanCheckOut;
     try {
-      out = await check.call(this.o.agents, { run: r, dir: wd, runDir: runDir(r.id), attempt: 1, findings: [], ci: null });
+      out = await check.call(this.o.agents, { run: r, dir: wd, runDir: runDir(r.id), attempt: 1, findings: [], ci: null, signal: this.o.signal });
     } catch (e) {
+      if (this.stopped && !(e instanceof StepCostLimit)) {
+        await undo(wd, base);
+        s.run = stepCutOff(r, this.o.now(), null);
+        return false;
+      }
       out = { meter: e instanceof StepCostLimit ? e.meter : { cost: 0, ms: 0 }, check: null };
     }
-    await git(wd, "reset", "-q", "--hard", base);
-    await git(wd, "clean", "-q", "-fd");
+    await undo(wd, base);
     s.run = planChecked(r, out.check, this.o.now(), { cost: out.meter.cost, ms: Math.max(out.meter.ms, Math.round(performance.now() - t0)) });
+    return true;
   }
 
   private async ci(s: State) {
-    const read = await readProject(this.wd(s.run.id));
+    const base = await head(this.wd(s.run.id)), read = await readProject(this.wd(s.run.id));
     const cfg = { ...read, ci: ciCommands(read.ci, await this.acceptance(this.wd(s.run.id), read)) };
     const { ci, stopped } = await (this.o.ciSlot ?? (<T>(f: () => Promise<T>) => f()))(async () => {
-      const ci = await runCi(this.wd(s.run.id), cfg);
+      const ci = await runCi(this.wd(s.run.id), cfg, undefined, this.o.signal);
       // The page as a person sees it, only once the tests are green: a red round already goes back to the Software Engineer.
       return { ci, stopped: ci.pass ? await this.openPages(s, ci, cfg.browser?.entry) : null };
     });
+    // Cut off: no round, whatever it says. The checks cost nothing, so all of them run again once the run goes on.
+    if (this.stopped) return undo(this.wd(s.run.id), base);
     this.sync(s);
     for (const c of ci.commands) this.push(s, "CI", "command", `Ran ${c.command}`, c.tail.slice(-2000), { command: c.command, exit: c.exit, ms: c.ms });
     // The result is stamped after the lines that say what ran, so the log reads in time order (not when the step began).
@@ -452,7 +471,7 @@ export class Engine {
       return null;
     }
     const plan = await planScreens(wd, runDir(s.run.id));
-    const b = await this.o.browserCheck(wd, to.entry, out, { also: to.also, screens: plan.screens, guessed: to.guessed, before: s.base, notes: [...(lost ? [`${lost}: ${to.entry} was opened instead.`] : []), ...plan.problems] });
+    const b = await this.o.browserCheck(wd, to.entry, out, { also: to.also, screens: plan.screens, guessed: to.guessed, before: s.base, notes: [...(lost ? [`${lost}: ${to.entry} was opened instead.`] : []), ...plan.problems] }, this.o.signal);
     ci.commands.push(b.command);
     ci.ms += b.command.ms;
     if (b.broken !== undefined && to.guessed) return null;
@@ -502,7 +521,7 @@ export class Engine {
     // The agent's id, not its display name: the web reads this line to tell which step began (detail-model.ts).
     this.push(s, "Orchestrator", "step", "Step started", `${actor}, attempt ${attempt}.`);
     await this.save(s, `${actor} started`);
-    const input: AgentInput = { run: r, dir: this.wd(s.run.id), runDir: runDir(r.id), attempt, findings: s.findings, ci: s.lastCi };
+    const input: AgentInput = { run: r, dir: this.wd(s.run.id), runDir: runDir(r.id), attempt, tries: attempt - (s.lost?.[actor] ?? 0), findings: s.findings, ci: s.lastCi, signal: this.o.signal };
     // QA looks at the page itself: the screenshots of the last browser check, when the project has one. So does the Software
     // Engineer who has to repair it.
     const rework = actor === "Builder" && (s.findings.length > 0 || s.lastCi?.pass === false);
@@ -535,15 +554,22 @@ export class Engine {
       s.open = null;
       done = this.o.now();
     } catch (e) {
-      s.open = null;
       done = this.o.now();
-      const g = await gate(this.wd(s.run.id), { role: "qa", runId: r.id, cfg, base, killFile: this.killFile });
-      void g; // undo whatever the agent left
+      await undo(wd, base); // whatever the agent left
+      // Cut off by a person: no failure of the run. What was put back for this try waits for the next one.
+      if (this.stopped && !(e instanceof StepCostLimit)) {
+        Object.assign(s, withoutOpen(s));
+        s.run = stepCutOff(r, done, actor, attempt);
+        return;
+      }
+      s.open = null;
+      this.dropKept(r.id);
       // Its own dollar limit reached (pesanan A4): parked with that cause and the step's cost, not as a failed run.
       if (e instanceof StepCostLimit) { s.run = stepCostStopped(r, done, e.meter, actor, e.limitUsd); return; }
       s.run = gateFailed(r, `The ${actorName(actor)} failed to run: ${(e as Error).message}`, done);
       return;
     }
+    this.dropKept(r.id);
     if (out.effort) (s.effort ??= {})[actor] = out.effort;
     const meter = { cost: out.meter.cost, ms: Math.max(out.meter.ms, Math.round(performance.now() - t0)) };
     if ("question" in out && out.question && actor !== "QA" && actor !== "Security") {
@@ -827,30 +853,33 @@ export class Engine {
       .filter((f) => !isRunFile(f.path));
   }
   private keptFile(id: number) { return path.join(this.o.home, "kept", `run-${id}.json`); }
-  /** A refused change's allowed files, in the engine home (never in git) until the same agent tries again. */
+  /** A refused change's allowed files, in the engine home (never in git) until the same agent has tried again. */
   private keep(id: number, actor: Agent, base: string, patch: string) {
     mkdirSync(path.dirname(this.keptFile(id)), { recursive: true });
     writeFileSync(this.keptFile(id), JSON.stringify({ actor, base, patch }));
   }
   /**
-   * Puts them back before that agent's next try, on the same commit; read once. Another agent's step in between (a new
-   * plan), a moved branch or a patch that no longer applies starts clean, as before.
+   * Puts them back before that agent's next try, on the same commit. They stay kept until that try has ended by itself
+   * (`dropKept`): one cut off, or lost with its process, is no try. Another agent's step in between (a new plan), a moved
+   * branch or a patch that no longer applies starts clean, as before.
    */
   private async restoreKept(s: State, actor: Agent, base: string): Promise<boolean> {
     const f = this.keptFile(s.run.id);
     if (!existsSync(f)) return false;
-    const read = readFileSync(f, "utf8");
-    rmSync(f, { force: true });
     try {
-      const k = JSON.parse(read) as { actor: string; base: string; patch: string };
-      if (k.actor !== actor || k.base !== base) return false;
-      const file = `${f}.patch`;
-      writeFileSync(file, k.patch.endsWith("\n") ? k.patch : `${k.patch}\n`);
-      const r = await git(this.wd(s.run.id), "apply", "--whitespace=nowarn", file).catch(() => null);
-      rmSync(file, { force: true });
-      return r?.exit === 0;
-    } catch { return false; }
+      const k = JSON.parse(readFileSync(f, "utf8")) as { actor: string; base: string; patch: string };
+      if (k.actor === actor && k.base === base) {
+        const file = `${f}.patch`;
+        writeFileSync(file, k.patch.endsWith("\n") ? k.patch : `${k.patch}\n`);
+        const r = await git(this.wd(s.run.id), "apply", "--whitespace=nowarn", file).catch(() => null);
+        rmSync(file, { force: true });
+        if (r?.exit === 0) return true;
+      }
+    } catch { /* unreadable: as if none was kept */ }
+    this.dropKept(s.run.id);
+    return false;
   }
+  private dropKept(id: number) { rmSync(this.keptFile(id), { force: true }); }
   /** The locked acceptance tests the branch tracks. */
   private async acceptance(dir: string, cfg: ProjectConfig): Promise<string[]> {
     return cfg.lockedPaths.length ? (await git(dir, "ls-files", "--", ...cfg.lockedPaths)).out.trim().split(/\r?\n/).filter(Boolean) : [];

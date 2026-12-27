@@ -53,6 +53,17 @@ describe("Claude Code adapter: the reviewers' diff (fake runner, no CLI call)", 
 });
 
 describe("Claude Code adapter (fake runner, no CLI call)", () => {
+  test("cut off by a person: the runner gets the caller's signal, and no role makes an answer of it, no INCONCLUSIVE either", async () => {
+    const seen: unknown[] = [], { signal } = new AbortController();
+    const runner: Runner = async (_args, _cwd, _timeout, _line, given) => { seen.push(given); return { exit: 1, out: "half an ans", ms: 5, stopped: "asked" }; };
+    const a = claudeAgents({ runner, model: "sonnet", version: "x" });
+    for (const call of [a.planner, a.builder, a.qa, a.architect!, a.designer!, a.security!, a.planCheck!]) await expect(call(input({ signal }))).rejects.toThrow(/stopped by a person/);
+    expect(seen).toEqual(Array(7).fill(signal));
+  });
+  test("a call ended at its time limit says so, not the last piece of what it wrote", async () => {
+    const runner: Runner = async () => ({ exit: 1, out: '{"type":"stream_event","event":{"delta', ms: 5, stopped: "time" });
+    await expect(claudeAgents({ runner, model: "sonnet", version: "x" }).builder(input())).rejects.toThrow("Builder run ended without an answer: it was still running after 20 minutes");
+  });
   test("PRD 0.98 (pesanan A4): every call carries its own dollar limit (--max-budget-usd), beside the turn limit", async () => {
     const { calls, runner } = fake(() => ({ json: { result: "", total_cost_usd: 0, duration_ms: 1, structured_output: { verdict: "PASS", findings: [] } } }));
     await claudeAgents({ runner, model: "sonnet", version: "x" }).qa(input());
@@ -102,6 +113,15 @@ describe("Claude Code adapter (fake runner, no CLI call)", () => {
     expect(effortFor("Builder", 2)).toBe("high");
     expect(effortFor("Builder", 3)).toBe("high");
     expect(effortFor("Planner", 1)).toBe("medium");
+  });
+
+  test("an attempt that was cut off, or lost with its process, is no retry: the next one runs, and is told, as if it were that one", async () => {
+    const { calls, runner } = fake(() => ({ json: { result: "", total_cost_usd: 0.2, duration_ms: 10, structured_output: { summary: "done" } } }));
+    const a = claudeAgents({ runner, model: "sonnet", version: "x" });
+    await a.builder(input({ attempt: 2, tries: 1 }));
+    await a.builder(input({ attempt: 3, tries: 2 }));
+    expect(calls.map((x) => opt(x.args, "--effort"))).toEqual(["medium", "high"]);
+    expect(calls.map((x) => /^## Attempt\n(\d+)$/m.exec(opt(x.args, "-p")!)?.[1])).toEqual(["1", "2"]);
   });
 
   test("the Builder's retry runs at high effort and carries QA's findings and the CI failure", async () => {

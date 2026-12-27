@@ -22,6 +22,8 @@ export interface RunRecord<Ci = unknown, Qa = unknown> {
   logged: number;
   /** Calls per agent so far; a role never called has no entry. */
   attempts: Partial<Record<Agent, number>>;
+  /** How many of them came to nothing: cut off by a person, or lost with their process. The next call is no retry of those. */
+  lost?: Partial<Record<Agent, number>>;
   /** An agent step saved as started and not saved as finished: on load it was interrupted. */
   open: { agent: Agent; attempt: number } | null;
   findings: string[];
@@ -92,6 +94,10 @@ export function logEvents(rec: RunRecord<unknown, unknown>, policyVersion = rec.
 export function recordWith<Ci, Qa>(rec: RunRecord<Ci, Qa>, run: RunState): { record: RunRecord<Ci, Qa>; events: RunEvent[] } {
   const out = logEvents({ ...rec, run });
   return { record: { ...rec, run, seq: out.seq, logged: out.logged }, events: out.events };
+}
+/** What a record holds once its open step is over without a result: no step open, and that call counted as lost. */
+export function withoutOpen({ open, lost }: Pick<RunRecord, "open" | "lost">): Pick<RunRecord, "open" | "lost"> {
+  return { open: null, lost: open ? { ...lost, [open.agent]: (lost?.[open.agent] ?? 0) + 1 } : lost };
 }
 /**
  * A new request as a record nothing has touched in git yet: its run branch is the first effect to apply (Option A), so the

@@ -227,7 +227,7 @@ describe("Stop AI", () => {
     expect(who(e!.recipientIds)).toEqual(["ana", "dimas", "eko", "obi", "reza", "rina"]);
     await fan(e!);
     expect(await got(e!.id)).toEqual(["ana", "dimas", "eko", "obi", "reza", "rina"]);
-    expect((await inbox("dimas"))[0]).toMatchObject({ title: "AI stopped in your project", body: "Owen stopped AI in Tasks app. Runs pause where they are and nothing is lost.", href: `/aidlc/projects/${projectId}` });
+    expect((await inbox("dimas"))[0]).toMatchObject({ title: "AI stopped in your project", body: "Owen stopped AI in Tasks app. Runs pause where they are and finished work is kept.", href: `/aidlc/projects/${projectId}` });
     await move(run.number, { stage: "parked", parkCause: "killSwitch", from: "planning" });
     expect(await waits(run.id)).toHaveLength(0);
     expect((await stop(f.token.owen, false)).status).toBe(200);

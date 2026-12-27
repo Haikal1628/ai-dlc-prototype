@@ -5,7 +5,7 @@ import { and, eq, inArray, ne, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import { AGENT_MODEL } from "@starterkit/shared/aidlc/model";
 import { ENDED_STAGES, isDeployEffect, isEnded, previewStopped, systemStop, type RunState, type SystemStop } from "@starterkit/shared/aidlc/run";
-import { recordWith, type RunRecord } from "@starterkit/shared/aidlc/store";
+import { recordWith, StaleWrite, type RunRecord } from "@starterkit/shared/aidlc/store";
 import type { Agents, QaOut } from "@starterkit/engine/src/agents";
 import type { CiRun } from "@starterkit/engine/src/ci";
 import { readPreviewSlot, stopRunPreview } from "@starterkit/engine/src/deploy";
@@ -29,6 +29,7 @@ import { areasFor, orgPoliciesOf, policyFor } from "./org-policy";
 import { conditionalAgents } from "./rules";
 import { APP_ROOT, deployHome, orgKilled, reposRoot, setSlot, slotRuns, slotsOf, wakeWaiting } from "./service";
 import { PgRunStore } from "./store";
+import { watchFor } from "./watch";
 import { activitySink } from "./activity";
 import { writePartsJob } from "./parts";
 import { setupHandlers, setupSweep } from "./new-project";
@@ -311,6 +312,10 @@ async function logQueued(on: typeof db, spaceId: string, projectId: string, numb
   await store.save(out.record, out.events, rec.seq);
 }
 
+/** How often the worker looks whether a person stopped the step under way. */
+const LOOK_MS = 2_000;
+const CHANGED = "A person changed this run while it was at work.";
+
 async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Deps): Promise<Advanced> {
   const at = { spaceIds: [spaceId], userId: null };
   const now = deps.now ?? Date.now;
@@ -436,6 +441,13 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
   const copyAttached = async (n: number, wd: string) => {
     if (n === run.number && attached.length) await copyRunAttachments(wd, n, attached, (f) => withMergeLock(repo.path, f));
   };
+  // A person may stop the work while the step runs, and an agent's step has no limit of its own: Stop AI here or everywhere,
+  // or an act on the run itself, which would refuse the step's save anyway. A deploy step is finished whatever they do.
+  const cut = new AbortController();
+  const stopped = () => withSpace(at, async (tx) => {
+    const [x] = await tx.select({ seq: r.seq, killedAt: p.killedAt }).from(r).innerJoin(p, eq(p.id, r.projectId)).where(eq(r.id, runId));
+    return !x || Boolean(x.killedAt) || store.movedOn(run.number, x.seq) || Boolean(await orgKilled(tx));
+  }, on);
   const engine = new Engine({
     // Each run in its own working folder (PRD 1.08, pesanan B3): runs of different parts step at the same time.
     dir: repo.path, home, deployHome: deployHome(project.id), worktrees: workHome(project.id), agents: isLive ? (liveOn ? await (deps.liveAgents ?? claudeFor)(repo.path) : noAgents()) : (deps.agents ?? noAgents)(),
@@ -446,9 +458,20 @@ async function stepOnce(on: typeof db, spaceId: string, runId: string, deps: Dep
     // Live activity (PRD 12.11): each block, censored by the engine, goes to the Terminal's store. The plan check never
     // reports activity (design ruling, 23 Dec 2026).
     onActivity: (_n, actor, line) => sink.push(actor, line),
-    onPrepared: copyAttached,
+    onPrepared: copyAttached, signal: cut.signal,
   });
-  const out = await engine.step(run.number).finally(() => sink.close());
+  const endWatch = underWay ? () => {} : watchFor(stopped, () => cut.abort(), LOOK_MS);
+  let out: Awaited<ReturnType<Engine["step"]>>;
+  try {
+    out = await engine.step(run.number);
+  } catch (e) {
+    // What the person did stands. A change this step already put on the run's branch is undone, and told, by the next one.
+    if (e instanceof StaleWrite) return { stepped: false, more: true, why: CHANGED };
+    throw e;
+  } finally {
+    endWatch();
+    await sink.close();
+  }
   // An approved merge goes on to the project's source (F-A5): its own job, under this run's lock once this step lets go.
   await enqueuePushIfDue(spaceId, runId, out.run.log, project.setupSource);
   // Main brought settings changes into this run's sync (a take, another run): the re-check runs under them, so the final

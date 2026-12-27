@@ -628,6 +628,14 @@ describe("deploy key masking", () => {
     await expect(engine.decideG3(r.id, RINA, "release", "Go")).rejects.toThrow();
   });
 
+  test("a person stops the work while a version goes live: the release is finished, never left half done", async () => {
+    const { engine, dir, home, secrets, production } = await setup("deploy-stopped");
+    const r = await toG3(engine);
+    const stopped = new Engine({ dir, home, agents: stubAgents(), secrets: (n) => secrets.get(n), deployPollMs: 100, signal: AbortSignal.abort() });
+    expect((await stopped.decideG3(r.id, RINA, "release", "Go")).stage).toBe("live");
+    expect((await answer(production))?.status).toBe(200);
+  });
+
   test("the CLI: g3 release and rollback, with the key from the engine home's secrets.json", async () => {
     const { home, dir, engine, production } = await setup("deploy-cli");
     mkdirSync(path.join(home, "deploy"), { recursive: true });

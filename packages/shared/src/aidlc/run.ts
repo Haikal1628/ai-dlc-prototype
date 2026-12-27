@@ -1032,6 +1032,15 @@ export function stepInterrupted<R extends RunState>(r: R, at: number, agent: Age
   return add({ ...r, costLowerBound: true }, ev("Orchestrator", "Step interrupted, cost unknown",
     `${ACTOR_NAMES[agent].en}, attempt ${attempt}, started but its result was never recorded. Nothing of it reached git. Its cost is unknown, so the run's cost is shown as a lower bound. The step runs again.`, at));
 }
+/**
+ * A person stopped the work while an agent, or the plan check (`agent` null), was at it: the call was cut off with nothing of
+ * it kept. What it cost until then is as unknown as after a crash. The run stays where it was, so the step is still due.
+ */
+export function stepCutOff<R extends RunState>(r: R, at: number, agent: Agent | null, attempt = 1): R {
+  const who = agent ? `${ACTOR_NAMES[agent].en}, attempt ${attempt},` : "The plan check";
+  return add({ ...r, costLowerBound: true }, ev("Orchestrator", "Step interrupted, cost unknown",
+    `${who} was cut off because a person stopped the work. Nothing of it was kept. Its cost is unknown, so the run's cost is shown as a lower bound. The step runs again once the run goes on.`, at));
+}
 
 /**
  * A deterministic backstop for G1 (design review 2026-12-16): the Orchestrator found existing locked tests named in the
