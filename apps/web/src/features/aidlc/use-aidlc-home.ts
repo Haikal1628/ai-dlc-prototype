@@ -17,31 +17,25 @@ export function useAidlcHomeData(projectId?: string, range: "today" | "7d" | "30
   return useQuery({ queryKey: key, queryFn: () => api<AidlcHomeDto>(url), placeholderData: (prev) => prev });
 }
 
-/** Each read keeps the session alive: a page nobody has touched for this long asks no more, so the idle sign-out still comes. */
-const UNTOUCHED_MS = 30 * 60_000;
-const TOUCH = ["pointerdown", "pointermove", "wheel", "keydown"] as const;
 /**
  * A page whose rows come from many spaces (Home, Decisions, Requests, Projects) has no one stream to follow: its reads, the
  * sidebar's counts with them, are asked again every `seconds` while the page is in view, and at once for someone who comes
- * back to the tab or to a page left untouched. Never offline or under an open dialog or menu (the shell's own refresh rule),
- * so nothing moves there; a panel beside the page, such as Help, is neither.
+ * back to the tab. Never offline or under an open dialog or menu (the shell's own refresh rule), so nothing moves there; a
+ * panel beside the page, such as Help, is neither.
  */
 export function useAidlcReadAgain(seconds: number) {
   const qc = useQueryClient();
   useEffect(() => {
-    let last = Date.now(), touched = last;
+    let last = Date.now();
     const again = () => {
       // Half the time is enough to pass a regular turn, and going back and forth between tabs asks nothing twice.
-      if (document.hidden || !navigator.onLine || Date.now() - last < seconds * 500 || Date.now() - touched > UNTOUCHED_MS) return;
+      if (document.hidden || !navigator.onLine || Date.now() - last < seconds * 500) return;
       if (document.querySelector('[role="dialog"]:not([aria-modal="false"]), [data-state="open"][role="menu"]')) return;
       last = Date.now();
       void qc.invalidateQueries({ queryKey: AIDLC_KEY }, { cancelRefetch: false });
     };
-    const touch = () => { const left = Date.now() - touched > UNTOUCHED_MS; touched = Date.now(); if (left) again(); };
-    const back = () => { if (!document.hidden) touched = Date.now(); again(); };
     const id = setInterval(again, seconds * 1000);
-    document.addEventListener("visibilitychange", back);
-    for (const e of TOUCH) document.addEventListener(e, touch, { passive: true });
-    return () => { clearInterval(id); document.removeEventListener("visibilitychange", back); for (const e of TOUCH) document.removeEventListener(e, touch); };
+    document.addEventListener("visibilitychange", again);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", again); };
   }, [qc, seconds]);
 }

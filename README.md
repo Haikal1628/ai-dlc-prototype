@@ -95,8 +95,8 @@ Adding a module? Follow the [Projects extension walkthrough](docs/extension-walk
 - Password, two-factor (TOTP, with single-use recovery codes), Google and Apple (only an identity the user connected
   first), and LDAP.
 - "Forgot password?" and invitation links by email; production sends over SMTP with TLS only.
-- Sessions end 12 hours after sign-in or after 120 idle minutes (both configurable); users see and end their own on
-  `/me/sessions`.
+- Sessions end 12 hours after sign-in or after 120 idle minutes (both configurable), also when a page is left open and goes
+  on reading by itself; users see and end their own on `/me/sessions`.
 - The browser talks only to the Next.js BFF: sealed session cookie, CSRF token on mutations, nonce CSP. The API checks
   an internal token and the caller's permission on every request.
 - Rate limits on sign-in, forgot-password, re-authentication and OAuth start, shared by every API process through

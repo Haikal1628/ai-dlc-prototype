@@ -1,5 +1,6 @@
 import { signInHref } from "@starterkit/ui/lib/safe-path";
 import type { ApiErrorBody } from "@starterkit/shared/contracts/common";
+import { unattended } from "./attended";
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) {
@@ -44,6 +45,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (!headers.has("content-type")) headers.set("content-type", "application/json");
   if (csrfToken && !SAFE_METHODS.has(method) && !headers.has("x-csrf-token")) headers.set("x-csrf-token", csrfToken);
+  if (SAFE_METHODS.has(method) && unattended()) headers.set("x-unattended", "1");
   const res = await fetch(path, { ...init, credentials: "same-origin", headers });
   if (!res.ok) throw await apiFailure(res, path);
   return (await res.json().catch(() => ({}))) as T;

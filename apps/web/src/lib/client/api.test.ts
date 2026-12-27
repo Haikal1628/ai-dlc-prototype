@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { download } from "./download";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, assertApiPath, isNotFound, setCsrf } from "./api";
@@ -39,6 +40,28 @@ describe("api headers", () => {
     expect(sent.map((h) => [h.get("x-extra"), h.get("x-csrf-token"), h.get("content-type")])).toEqual([
       ["1", "tok", "application/json"], ["2", "tok", "application/json"], [null, null, "text/plain"],
     ]);
+  });
+});
+
+describe("a page nobody is at", () => {
+  it("says so with what it reads by itself, until someone touches it or comes back to it; what a person sends always counts", async () => {
+    const f = vi.fn(async () => new Response("{}"));
+    vi.stubGlobal("fetch", f);
+    const start = Date.now(), now = vi.spyOn(Date, "now");
+    const at = async (minutes: number, init?: RequestInit) => {
+      now.mockReturnValue(start + minutes * 60_000);
+      await api("/api/x", init);
+      return new Headers((f.mock.calls.at(-1) as unknown as [string, RequestInit])[1].headers).get("x-unattended");
+    };
+    const touch = (minutes: number, event: string) => { now.mockReturnValue(start + minutes * 60_000); document.dispatchEvent(new Event(event)); };
+    touch(0, "pointermove");
+    expect([await at(1), await at(5), await at(6), await at(90)]).toEqual([null, null, "1", "1"]);
+    expect(await at(91, { method: "POST" })).toBeNull();
+    for (const [minutes, event] of [[100, "keydown"], [200, "wheel"], [300, "pointerdown"], [400, "visibilitychange"]] as const) {
+      expect(await at(minutes)).toBe("1");
+      touch(minutes, event);
+      expect(await at(minutes + 1)).toBeNull();
+    }
   });
 });
 
