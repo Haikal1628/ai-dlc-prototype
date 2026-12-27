@@ -24,7 +24,8 @@ describe("FlowStepper", () => {
     expect(en).toContain("Request");
     expect(en).toContain("Sent");
     expect(en).toContain("2 s");
-    expect(en).toContain('<span class="sr-only">Title and description sent.</span>');
+    // Held unseen until the log's words are loaded (stored-sentence.test.ts).
+    expect(en).toContain('<span class="sr-only"><span class="invisible">Title and description sent.</span></span>');
     expect(en).toContain("Approved");
     expect(id).toContain("Disetujui");
   });
@@ -89,7 +90,8 @@ describe("ActivityFeed", () => {
   });
   it("one line: the title in bold, who, the cost, the basis; the details closed until a click", () => {
     const en = html(h(ActivityFeed, { rows: [e({})], now: 0 }));
-    expect(en).toContain("Goal Baseline, spec and acceptance tests ready");
+    expect(en).toContain("Plan, spec and tests ready");
+    expect(en).not.toContain("Goal Baseline");
     expect(en).toContain("System Analyst");
     expect(en).toContain("$0.65");
     expect(en).toContain("Agent explanation");

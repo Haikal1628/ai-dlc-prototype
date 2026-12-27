@@ -81,12 +81,13 @@ describe("activity row", () => {
     expect(html(h("ul", null, h(ActivityRow, { actor: "CI", title: "CI passed", text: "", at: 0, now: 20_000 })))).toContain(">now<");
     expect(html(h("ul", null, h(ActivityRow, { actor: "CI", title: "CI passed", text: "", at: 0, now: 0 })))).not.toContain("New since");
   });
-  it("a known title in the viewer's language with Show original; an unknown one as recorded, no toggle", () => {
+  it("a known title in plain words with Show original, in English too where the recorded one differs; others show no toggle", () => {
     const known = both(h("ul", null, h(ActivityRow, { actor: "CI", title: "CI failed (1/2)", text: "", at: 0, now: 0 })));
-    expect(known.id).toContain("CI gagal (1/2)");
+    expect(known.id).toContain("Pemeriksaan otomatis gagal (1 dari 2)");
     expect(known.id).toContain("Lihat teks asli");
-    expect(known.en).toContain("CI failed (1/2)");
-    expect(known.en).not.toContain("<button");
+    expect(known.en).toContain("Automatic checks failed (1 of 2)");
+    expect(known.en).toContain("Show original");
+    expect(html(h("ul", null, h(ActivityRow, { actor: "Orchestrator", title: "Merged", text: "", at: 0, now: 0 })))).not.toContain("<button");
     const unknown = html(h("ul", null, h(ActivityRow, { actor: "Builder", title: "Code written", text: "", at: 0, now: 0 })), "id");
     expect(unknown).toContain("Code written");
     expect(unknown).not.toContain("<button");

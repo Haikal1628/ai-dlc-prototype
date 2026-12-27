@@ -13,10 +13,10 @@ import { statusTone, type StatusMeaning } from "@/lib/shared/categories";
 import type { FlowKey, FlowRow, Outcome, Tone, Who } from "../detail-model";
 import type { T } from "../i18n";
 import { useT } from "../i18n/lang";
-import { storedText } from "../localize";
 import { usdText } from "../run-page";
 import { roleFill } from "./role-avatar";
 import { stepTime } from "./run-kpis";
+import { StoredSentence } from "./stored-sentence";
 
 export const FLOW_ICON: Record<FlowKey, IconData> = {
   request: FlagIcon, triage: TriageIcon, plan: FileIcon, planApproval: PersonIcon, build: CodeIcon, checks: TerminalIcon,
@@ -137,7 +137,7 @@ export function FlowStepper({ rows, now, onSeeWork }: { rows: readonly FlowRow[]
                 {row.state === "current" && row.who && <span className="truncate text-caption text-fg-2">{whoName(t, row.who)}{row.file && <> · <span className="font-mono">{row.file}</span></>}</span>}
                 {row.queued && <span className="text-caption text-fg-2">{t("title.queued")}</span>}
                 {state && row.state !== "skipped" && row.state !== "stopped" && <span className="sr-only">{state}</span>}
-                {row.sentence && row.state !== "current" && <span className="sr-only">{storedText(t, row.sentence)}</span>}
+                {row.sentence && row.state !== "current" && <span className="sr-only"><StoredSentence text={row.sentence} /></span>}
               </span>
               <span className="flex min-w-0 justify-end">{result}</span>
               <span className="flex justify-center">{!row.queued && row.who && (row.state === "current" || row.state === "done" || row.state === "stopped") && <Face who={row.who} size={28} />}</span>
@@ -155,7 +155,7 @@ export function FlowStepper({ rows, now, onSeeWork }: { rows: readonly FlowRow[]
               <TooltipTrigger asChild>
                 <li data-slot="flow-row" data-state={row.state} style={style} tabIndex={0} className={cls}>{body}</li>
               </TooltipTrigger>
-              <TooltipContent className="max-w-80">{storedText(t, row.sentence)}</TooltipContent>
+              <TooltipContent className="max-w-80"><StoredSentence text={row.sentence} /></TooltipContent>
             </Tooltip>
           ) : <li key={row.key} data-slot="flow-row" data-state={row.state} style={style} className={cls}>{body}</li>;
         })}

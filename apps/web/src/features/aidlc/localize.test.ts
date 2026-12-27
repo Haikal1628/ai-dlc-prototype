@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/client/api";
-import { areaRefused, areaResolved, BLOCK_CODES, blockText, failureCard, failureCode, intakeDone, newRun, POLICY, triage, triaged, type BlockCode, type RunState } from "@starterkit/shared/aidlc/run";
+import { areaRefused, areaResolved, BLOCK_CODES, blockText, failureCard, failureCode, intakeDone, newRun, POLICY, triaged, type BlockCode, type RunState } from "@starterkit/shared/aidlc/run";
 import { lineCode, statusLine } from "@starterkit/shared/aidlc/status";
 import { lineCases } from "@starterkit/shared/aidlc/line-fixtures.test-util";
 import { getT } from "./i18n";
 import { EVENT_TITLES, parseTitle, type EventTitleKey } from "@starterkit/shared/aidlc/event-titles";
-import { blockWords, errorWords, failureWords, lineWords, ruleWords, runWords, titleWords, storedText } from "./localize";
+import { blockWords, errorWords, failureWords, lineWords, runWords, titleWords } from "./localize";
 
 /** Content-language ruling (a): words built from codes in the viewer's language; the English source kept as the original. */
 const en = getT("en"), id = getT("id");
@@ -132,84 +132,30 @@ describe("event titles", () => {
     for (const [k, title] of Object.entries(SAMPLE)) {
       expect(parseTitle(title)?.key, title).toBe(k);
       const w = titleWords(id, title);
-      expect(w.original, title).toBe(title);
+      expect(w.original ?? w.text, title).toBe(title);
       expect(w.text, title).not.toMatch(/\{\w+\}|undefined/);
     }
   });
   it("parameters are worded too; a command or a file stays as written", () => {
     expect(titleWords(id, "Triage: light path, risk Medium").text).toBe("Triage: jalur ringan, risiko sedang");
-    expect(titleWords(id, "The question escalated").text).toBe("Pertanyaan dieskalasi");
-    expect(titleWords(id, "CI failed (1/2)").text).toBe("CI gagal (1/2)");
+    expect(titleWords(id, "The question escalated").text).toBe("Pertanyaan: menunggu terlalu lama");
+    expect(titleWords(id, "CI failed (1/2)").text).toBe("Pemeriksaan otomatis gagal (1 dari 2)");
     expect(titleWords(id, "Ran bun test").text).toBe("Menjalankan bun test");
   });
-  it("in English the recorded title is shown, with no original", () => {
-    expect(titleWords(en, "CI failed (1/2)")).toEqual({ text: "CI failed (1/2)" });
+  it("in English a title that is plain already is shown as recorded, with no original", () => {
+    expect(titleWords(en, "CI failed (1/2)")).toEqual({ text: "Automatic checks failed (1 of 2)", original: "CI failed (1/2)" });
+    expect([titleWords(en, "QA verdict: FAIL").text, titleWords(id, "QA verdict: BLOCKED").text]).toEqual(["QA verdict: Failed", "Verdict QA: Terhambat"]);
+  });
+  it("a gate is named as people say it, in both languages, with the recorded title as the original (B9)", () => {
+    expect(titleWords(en, "G1 approved")).toEqual({ text: "Plan approved", original: "G1 approved" });
+    expect(titleWords(id, "G2: rework requested (1/2)")).toEqual({ text: "Persetujuan akhir: perbaikan diminta (1 dari 2)", original: "G2: rework requested (1/2)" });
+    expect(titleWords(en, "G2 approval not applied").text).toBe("Final approval not applied");
+    expect(titleWords(id, "G1 escalated").text).toBe("Persetujuan rencana: menunggu terlalu lama");
+    for (const t of [en, id]) for (const title of Object.values(SAMPLE)) expect(titleWords(t, title).text, title).not.toMatch(/\bG[123]\b|Goal Baseline|\bCI\b|\b[Rr]ework\b|\b[Rr]eplan\b|\bPASS\b|run branch|effort (medium|high)/);
   });
   it("an unknown title (an older log's) is shown as recorded, with no translation, no original and no error", () => {
     expect(titleWords(id, "Request forwarded to the planner")).toEqual({ text: "Request forwarded to the planner" });
     expect(titleWords(id, "")).toEqual({ text: "" });
-  });
-});
-
-describe("stored run texts read with display names (PRD 1.09: no Planner or Builder on screen)", () => {
-  const en = getT("en"), id = getT("id");
-  it("the engine's sentences name the agents by their display names, in either language", () => {
-    expect(storedText(en, "CI round 2 of 3 used. The Builder retries.")).toBe(`CI round 2 of 3 used. The ${en.actor("Builder")} retries.`);
-    expect(storedText(en, "Reworks used up. The Planner rewrites the plan and tasks.")).toBe(`Reworks used up. The ${en.actor("Planner")} rewrites the plan and tasks.`);
-    expect(storedText(en, "Nobody answered the Builder's question in time.")).toBe(`Nobody answered the ${en.actor("Builder")}'s question in time.`);
-    expect(storedText(id, "The Builder fixes the code.")).toBe(`The ${id.actor("Builder")} fixes the code.`);
-    expect(storedText(en, "Next: the Planner writes a Goal Baseline, then G1.")).not.toMatch(/Planner/);
-  });
-  it("the Business Analyst folded into the Planner (PRD 1.07): an old triage line names one agent once", () => {
-    expect(storedText(en, "Small change. Next: Business Analyst, then Planner and G1.")).toBe(`Small change. Next: ${en.actor("Planner")}, then plan approval.`);
-    expect(storedText(en, "Planner and G1 are skipped. Next: Builder.")).toBe(`${en.actor("Planner")} and plan approval are skipped. Next: ${en.actor("Builder")}.`);
-  });
-  it("a person's quoted reason is never changed, and other text passes through", () => {
-    const said = 'The Builder fixes the code. Reason: "The Builder page is wrong".';
-    expect(storedText(en, said)).toBe(`The ${en.actor("Builder")} fixes the code. Reason: "The Builder page is wrong".`);
-    expect(storedText(en, "Fix the Builder settings page")).toBe("Fix the Builder settings page");
-    expect(storedText(en, "")).toBe("");
-  });
-});
-
-describe("the source's lines in the run's log (F-A5): said in the page's language", () => {
-  it("a send's outcome and a take read back to their words, values kept", async () => {
-    const { pushText, takeText } = await import("@starterkit/shared/aidlc/source-push");
-    const id = getT("id");
-    expect(storedText(id, pushText("sent", { source: "D:/work/app", sha: "abc1234" }))).toBe("Di-merge dan dikirim ke D:/work/app sebagai abc1234.");
-    expect(storedText(id, takeText("took", { source: "D:/work/app", n: "3" }))).toBe("Main terbaru dari D:/work/app diambil ke project ini (commit baru: 3).");
-    const en = getT("en");
-    expect(storedText(en, pushText("moved", { source: "D:/s", app: "App", copy: "\"D:/my repos/x\"" }))).toContain("git pull \"D:/my repos/x\" main");
-  });
-});
-
-describe("the triage rule in the page's language and plain words (design, 23 Dec 2026)", () => {
-  const tid = getT("id"), ten = getT("en");
-  const cases = [
-    triage("Add export", "Tambahkan tombol ekspor ke halaman laporan."),
-    triage("Fix login", "Fix the login token check."),
-    triage("Typo", "Fix a typo in the footer text."),
-    triage("Something", "Make it better for the business."),
-  ];
-  it("every rule triage() gives is recognised: no G1, no Goal Baseline, in either language; the recorded English is the original", () => {
-    for (const c of cases) {
-      const w = ruleWords(tid, c.rule);
-      expect([c.rule, w.original]).toEqual([c.rule, c.rule]);
-      expect(w.text).not.toMatch(/\bG[123]\b|Goal Baseline/);
-      expect(ruleWords(ten, c.rule).text).not.toMatch(/\bG[123]\b|Goal Baseline/);
-    }
-    expect(ruleWords(tid, 'A new feature or behaviour change: mentions "tambahkan". It needs a Goal Baseline and G1.').text)
-      .toBe('Fitur baru atau perubahan perilaku: menyebut "tambahkan". Perlu rencana dan persetujuannya.');
-  });
-  it("a rule it does not know is shown as recorded", () => {
-    expect(ruleWords(tid, "Some older rule.")).toEqual({ text: "Some older rule." });
-  });
-  it("the Triage step's stored sentence reads the same way, the old Planner wording too", () => {
-    const full = 'Unclear or a business change: no light-path case fits. When in doubt, the full path with a Goal Baseline and G1. Next: System Analyst, then G1.';
-    expect(storedText(tid, full)).toBe("Belum jelas atau perubahan bisnis: tidak ada kasus jalur ringan yang cocok. Bila ragu, jalur penuh dengan rencana dan persetujuannya. Berikutnya: Analis Sistem, lalu persetujuan rencana.");
-    expect(storedText(ten, 'Small change: only "typo", behaviour stays the same, no high-risk category. System Analyst and G1 are skipped. Next: Software Engineer.'))
-      .not.toMatch(/\bG1\b/);
-    expect(storedText(ten, "x. Next: Planner, then G1.")).not.toMatch(/\bG1\b/);
   });
 });
 

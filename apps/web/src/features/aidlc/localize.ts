@@ -1,7 +1,6 @@
 import { formatTime } from "@starterkit/ui/lib/format";
-import { pushOf, takeOf } from "@starterkit/shared/aidlc/source-push";
 import type { AidlcRunDetailDto, AidlcRunViewerDto } from "@starterkit/shared/contracts/aidlc";
-import { blockText, failureCode, impactCode, type AttemptsCode, type BlockCode, type FailureCard, type FailureCode, type Role, type RunState } from "@starterkit/shared/aidlc/run";
+import { blockText, failureCode, impactCode, VERDICTS, type AttemptsCode, type BlockCode, type FailureCard, type FailureCode, type Role, type RunState, type Verdict } from "@starterkit/shared/aidlc/run";
 import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
 import { withArticle } from "@starterkit/shared/aidlc/names";
 import { lineCode, statusLine } from "@starterkit/shared/aidlc/status";
@@ -164,70 +163,21 @@ export function runWords(t: T, d: { run: AidlcRunDetailDto["run"]; rules: AidlcR
 }
 
 /**
- * An event's title: a known one (`parseTitle`, anchored) in the viewer's language with the recorded English as the
- * original; an unknown one (an older log's) is shown as recorded, untranslated. In English the recorded title is shown.
+ * An event's title: a known one (`parseTitle`, anchored) in the viewer's words, in English too (no gate codes: B9), with
+ * the recorded English as the original where they differ; an unknown one (an older log's) is shown as recorded.
  */
 export function titleWords(t: T, title: string): Words {
-  if (t.lang === "en") return { text: title };
   const p = parseTitle(title);
   if (!p) return { text: title };
-  const { path, risk, gate, ...rest } = p.params;
+  const { path, risk, gate, applied, verdict, ...rest } = p.params;
   const vars: Record<string, string> = { ...rest };
   if (path) vars.path = t(`titlePath.${path as "light" | "full"}`);
   if (risk) vars.risk = t(`titleRisk.${risk as "High" | "Medium" | "Low"}`);
-  if (gate) vars.gate = t(gate === "The question" ? "titleGate.question" : `titleGate.${gate as "G1" | "G2"}`);
-  return { text: (t as unknown as (k: string, v: Record<string, string>) => string)(`title.${p.key}`, vars), original: title };
+  if (verdict) vars.verdict = VERDICTS.includes(verdict as Verdict) ? t(`out.verdict.${verdict as Verdict}`) : verdict;
+  if (gate) vars.gate = gateWords(t, gate);
+  if (applied) vars.applied = gateWords(t, applied);
+  const text = (t as unknown as (k: string, v: Record<string, string>) => string)(`title.${p.key}`, vars);
+  return text === title ? { text } : { text, original: title };
 }
-
-/**
- * The engine's stored sentences (packages/shared/src/aidlc/run.ts, the engine contract) still name agents by their
- * internal names; the screen shows display names only (PRD 1.09). Read time, so old runs read right too: only the known
- * sentence shapes change, never a request's own words, and never a person's reason (quoted after ` Reason: "`).
- */
-const RULES: { re: RegExp; key: "high" | "feature" | "light" | "bugRepro" | "bug" | "unclear"; vars: readonly string[] }[] = [
-  { re: /^High-risk category (.+?): mentions "(.*?)"\. High risk always takes the full path\./, key: "high", vars: ["category", "word"] },
-  { re: /^A new feature or behaviour change: mentions "(.*?)"\. It needs a Goal Baseline and G1\./, key: "feature", vars: ["word"] },
-  { re: /^Small change: only "(.*?)", behaviour stays the same, no high-risk category\./, key: "light", vars: ["word"] },
-  { re: /^Small bug fix with reproduction steps: mentions "(.*?)", no high-risk category\./, key: "bugRepro", vars: ["word"] },
-  { re: /^A bug without clear reproduction steps is unclear: mentions "(.*?)"\. When in doubt, the full path\./, key: "bug", vars: [] as string[] },
-  { re: /^Unclear or a business change: no light-path case fits\. When in doubt, the full path with a Goal Baseline and G1\./, key: "unclear", vars: [] },
-];
-/** A recorded triage rule's shape at the start of `text` (triage() in packages/shared), with what it matched. */
-function ruleOf(text: string): { key: (typeof RULES)[number]["key"]; vars: Record<string, string>; length: number } | null {
-  for (const r of RULES) {
-    const m = r.re.exec(text);
-    if (m) return { key: r.key, vars: Object.fromEntries(r.vars.map((v, i) => [v, m[i + 1]!])), length: m[0].length };
-  }
-  return null;
-}
-/**
- * The triage rule (`triage().rule`, recorded English) in the page's language and plain words, the decisions named as
- * people say them (no G1, no Goal Baseline); the recorded English is the original. A rule it does not know: as recorded.
- */
-export function ruleWords(t: T, rule: string): Words {
-  const r = ruleOf(rule);
-  if (!r || r.length !== rule.length) return { text: rule };
-  const text = t(`triage.rule.${r.key}`, r.vars);
-  return t.lang === "en" ? { text } : { text, original: rule };
-}
-
-export function storedText(t: T, text: string): string {
-  if (!text) return text;
-  // The send to the source and the take from it are fixed sentences: said in the page's language (F-A5).
-  const sent = pushOf(text) ?? null, took = sent ? null : takeOf(text);
-  if (sent) return t(`push.${sent.key}`, sent.vars);
-  if (took) return t(`take.${took.key}`, took.vars);
-  const cut = text.indexOf(' Reason: "');
-  const head = cut < 0 ? text : text.slice(0, cut), tail = cut < 0 ? "" : text.slice(cut);
-  const P = t.actor("Planner"), B = t.actor("Builder");
-  // The Triage step's sentence: its rule, then the next step, both said as people say them (G1 is plan approval).
-  const rule = ruleOf(head);
-  const said = rule ? `${t(`triage.rule.${rule.key}`, rule.vars)}${head.slice(rule.length)}` : head;
-  const out = said
-    .replace(/\bNext: (?:Business Analyst, then )?(?:Planner|System Analyst)(?: and G1|, then G1)\./g, t("triage.next.full", { planner: P }))
-    .replace(/\b(?:Planner|System Analyst) and G1 are skipped\. Next: (?:Builder|Software Engineer)\./g, t("triage.next.light", { planner: P, builder: B }))
-    .replace(/\b(The|the) (Builder|Planner) (retries|fixes|starts|rewrites|revises|writes)\b/g, (_, a: string, r: string, v: string) => `${a} ${r === "Builder" ? B : P} ${v}`)
-    .replace(/\bthe Builder's question\b/g, `the ${B}'s question`)
-    .replace(/\bRerouted after the Builder:/g, `Rerouted after the ${B}:`);
-  return out + tail;
-}
+/** A gate as a title or a sentence of the log records it (G1, G2, "The question"), in the viewer's words. */
+export const gateWords = (t: T, gate: string): string => t(gate === "The question" ? "titleGate.question" : `titleGate.${gate as "G1" | "G2"}`);

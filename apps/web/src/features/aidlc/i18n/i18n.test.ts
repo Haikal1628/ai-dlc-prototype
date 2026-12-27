@@ -51,7 +51,7 @@ describe("AI-DLC message catalogs", () => {
     // in English (Request, Project, Live, Agent, rework, replan, Status, file, Terminal), job names, codes and pure placeholders.
     const SAME = new Set([
       "source.live", "actorKind.agent", "meta.endedAgo", "step.request", "step.triage", "step.ci", "step.verified", "step.merge",
-      "count.rework", "count.replan", "title.rework", "title.replan", "title.killed", "titleGate.G1", "titleGate.G2",
+      "count.rework", "count.replan", "title.killed",
       "projects.col.project", "admin.insights.title", "admin.project.label", "admin.col.project", "admin.requestOne", "admin.spend.col.request", "help.term.g1", "help.term.g2", "help.term.verifiedPr", "help.term.verdict", "net.view.stepper", "net.state.as",
       "work.live", "work.terminal", "work.rail.here", "newProject.kind.github",
       "work.ci.kind.lint", "work.ci.kind.build", "work.qa.goal", "work.qa.verdict", "stage.triage", "stage.ci", "stage.qa", "stage.merged",

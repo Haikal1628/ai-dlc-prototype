@@ -15,6 +15,7 @@ import { useT } from "../i18n/lang";
 import { LazyConfirmActionDialog } from "@/components/lazy-confirm";
 import { Row } from "./decision-row";
 import { LazyShape } from "./lazy-shape";
+import { StoredSentence } from "./stored-sentence";
 import dynamic from "next/dynamic";
 
 // Only a release decision (G3) shows these: they load on demand, in a shape of their height, so the run page stays light.
@@ -248,7 +249,7 @@ export function DecisionCard(p: DecisionCardProps) {
       {variant === "parked" && (
         <dl className="m-0 grid gap-3 rounded-lg bg-tray p-4">
           {(pendingMerge || happened) && <Row label={t("parked.happened")}>{pendingMerge ? t("parked.mergePending") : happened}</Row>}
-          {cause && !pendingMerge && <Row label={t("failure.cause")}>{cause}</Row>}
+          {cause && !pendingMerge && <Row label={t("failure.cause")}><StoredSentence text={cause} /></Row>}
           <Row label={t("parked.now")}>{t(`parked.now.${impact}`)}</Row>
         </dl>
       )}

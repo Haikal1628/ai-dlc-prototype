@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { dialogWords } from "./dialog-words";
-import { ruleWords } from "./localize";
+import { ruleWords } from "./triage-words";
 import { PathLine } from "./components/path-line";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useRef, useState } from "react";

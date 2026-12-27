@@ -71,6 +71,7 @@ export const EVENT_TITLES = {
   killed: "Kill switch",
   humanReview: "Human review",
   branchCreated: "Run branch created",
+  branchRestarted: "Run branch restarted from main",
   testsLocked: "Acceptance tests locked",
   merged: "Merged",
   // sync before merge (PRD section 7, kontrak-agent-0.79 section 2)

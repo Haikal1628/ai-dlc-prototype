@@ -66,7 +66,7 @@ describe("See the work: the Software Engineer view", () => {
     ];
     const { en, id } = both(body(events, { live: true }));
     // Polish against mockup B: plain headline, a solid role-coloured avatar, labelled stage pills, file tabs, "Line n".
-    expect(en).toContain("Code and self-tests pushed");
+    expect(en).toContain("Code and its own tests handed in");
     expect(en).not.toContain("(effort medium)");
     expect(en).toMatch(/data-slot="work-avatar"[^>]*text-role-on[^>]*bg-role-se[^>]*><span data-slot="role-glyph" data-role="Builder"/);
     expect(en.match(/data-slot="role-node"/g)).toHaveLength(8);

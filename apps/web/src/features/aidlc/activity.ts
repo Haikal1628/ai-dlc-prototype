@@ -3,7 +3,8 @@ import type { AidlcEventDto } from "@starterkit/shared/contracts/aidlc";
 import type { Basis, EventKind, RunEvent, Source } from "@starterkit/shared/aidlc/events";
 import { ACTORS, type Actor } from "@starterkit/shared/aidlc/run";
 import type { T } from "./i18n";
-import { titleWords, type Words, storedText } from "./localize";
+import { titleWords, type Words } from "./localize";
+import { storedText } from "./stored-text";
 
 /**
  * The Activity tab's data (W2.1, FR-UI-21, FR-UI-33, PRD §12.11): the event log with its filter by actor and by source,

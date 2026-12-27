@@ -15,6 +15,7 @@ import type { BoundPlanCheck, PlanCheck } from "./plan-check";
 import type { Evidence, QaCriterion } from "./evidence";
 import { findingList, type Finding } from "./findings";
 import { STAGES, type Stage } from "./stages";
+import type { RISK_CATEGORIES, RiskCategoryKey } from "./triage-rules";
 export { STAGES, type Stage };
 export type Role = "Owner" | "Approver" | "Admin";
 /** The three core roles (PRD §4.5): System Analyst (Planner), Software Engineer (Builder), QA Engineer (QA). */
@@ -246,7 +247,7 @@ export function newRun(i: { id: number; title: string; text: string; requester: 
  * that decided is always kept (TR-03). High-risk categories first, then a new feature or behaviour change, then the light
  * cases; anything else is unclear, and when in doubt the run takes the full path.
  */
-const HIGH_RISK: readonly [string, RegExp][] = [
+const HIGH_RISK: readonly [(typeof RISK_CATEGORIES)[RiskCategoryKey], RegExp][] = [
   ["login and sessions", /\b(log ?in|log ?out|sign ?in|sign ?out|masuk|password|sandi|pin|otp|2fa|two-factor|auth\w*|biometric|face ?id|sessions?|sesi|token\w*)\b/i],
   ["permissions and roles", /\b(permissions?|izin|hak akses|roles?|peran|access control)\b/i],
   ["payments", /\b(pay\w*|bayar|pembayaran|transfer|saldo|rekening|invoice\w*|billing|refund\w*|checkout)\b/i],
@@ -357,13 +358,14 @@ function baseRoster(r: RunState, path: Path): RosterEntry[] {
     { agent: "QA", assigned: true, reason: "everyRun" },
   ];
 }
-const REASON_TEXT: Record<RosterReason, string> = {
+/** What the log says of each reason; a screen reads it back (apps/web stored-text.ts). */
+export const ROSTER_REASON_TEXT: Record<RosterReason, string> = {
   fullPath: "full path", lightPath: "light path", everyRun: "every run", uiTasks: "tasks.md has a screen task", noUiTasks: "no screen task in tasks.md",
   awaitsTasks: "decided after the System Analyst", highRiskPath: "the diff touches a high-risk path", noHighRiskPath: "no high-risk path in the diff",
   awaitsDiff: "decided after green CI", off: "role not enabled",
 };
 const rosterText = (list: readonly RosterEntry[]) => {
-  const named = (e: RosterEntry) => `${ACTOR_NAMES[e.agent].en} (${REASON_TEXT[e.reason]})`;
+  const named = (e: RosterEntry) => `${ACTOR_NAMES[e.agent].en} (${ROSTER_REASON_TEXT[e.reason]})`;
   return `Assigned: ${list.filter((e) => e.assigned).map(named).join(", ")}. Not assigned: ${list.filter((e) => !e.assigned).map(named).join(", ") || "none"}.`;
 };
 /** Writes the list as an Orchestrator event when it changed; a run without conditional roles keeps the three-role log. */
@@ -1125,7 +1127,7 @@ export function areaMissing<R extends RunState>(r: R, at: number): R {
  */
 export function previewChecked<R extends RunState>(r: R, url: string | null, healthy: boolean, why: string | null, at: number, account?: string): R {
   // No address: the settings could not be read, so no server started; the log says why and the card shows nothing.
-  if (url === null) return add(r, ev("Orchestrator", "Test server is not healthy", `${why ?? "Its settings could not be read."} No test server started; the final approval does not wait for it.`, at));
+  if (url === null) return add(r, ev("Orchestrator", "Test server is not healthy", `${why ? (/[.!?…]$/.test(why) ? why : `${why}.`) : "Its settings could not be read."} No test server started; the final approval does not wait for it.`, at));
   const preview: RunPreview = { url, healthy, ...(account ? { account } : {}) }, origin = new URL(url).origin;
   const e = healthy
     ? ev("Orchestrator", "Test server ready", `Test server ready at ${origin}. Try this change there before the final approval; it stops once the decision is made.`, at, { preview })
