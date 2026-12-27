@@ -33,25 +33,28 @@ const run: RunState = withBaseline(reviewReady(planReady(rosterUpdate(triaged(in
   id: 7, title: "Add a date filter", text: "New filter on the report", requester: "rina", at: T0, roles: ["Architect", "Designer", "Security"],
 }), T0 + 1), T0 + 2), "Designer", true, T0 + 3), T0 + 3, M), T0 + 4, M), "a".repeat(64));
 let shown: RunState = run;
+/** Where the project's approved changes are sent (null: nowhere), and whether the run's log can be read. */
+let sentTo: string | null = null, logHere = true, source = "live";
 let lastQc: QueryClient | undefined;
-const detail = (r: RunState) => ({ id: R, number: 7, title: r.title, source: "live", stage: r.stage, requester: "rina", requesterName: "Rina", recorded: null, rules: { ci: 2, rework: 2, replan: 1 },
+const detail = (r: RunState) => ({ id: R, number: 7, title: r.title, source, stage: r.stage, requester: "rina", requesterName: "Rina", recorded: null, rules: { ci: 2, rework: 2, replan: 1 },
   run: r, viewer: { roles: ["Owner"], blocked: { g1: null, g2: null, g3: null, rollback: null, answer: null, parked: null, release: null }, moveFull: false }, waitingFor: waiting, people: {} });
 const client = () => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
   qc.setQueryData(aidlcRunPlace(R).key, { spaceId: S });
-  qc.setQueryData(aidlcProject(S).key, { id: P, name: "Reports" });
+  qc.setQueryData(aidlcProject(S).key, { id: P, name: "Reports", setup: { state: "ready", error: null, source: sentTo ? "folder" : null, sentTo } });
   qc.setQueryData(aidlcRun(S, R).key, detail(shown));
   const items = toEvents(shown).map((e) => ({ seq: e.seq, at: new Date(e.at).toISOString(), event: e }));
-  qc.setQueryData(aidlcEvents(S, R, 1).key, { items, total: items.length, page: 1, pageSize: 100 });
+  if (logHere) qc.setQueryData(aidlcEvents(S, R, 1).key, { items, total: items.length, page: 1, pageSize: 100 });
   qc.setQueryData(aidlcWaitingForMe().key, { items: [], total: 0, page: 1, pageSize: 15 });
   lastQc = qc;
   return qc;
 };
 const app = () => h(QueryClientProvider, { client: client() }, h(TooltipProvider, null, h(LangProvider, { value: "en", messages: messagesOf("en"), children: h(AidlcRunScreen, { id: R }) })));
 let root: Root | undefined;
-afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; shown = run; });
-/** The server's HTML for `?…`, then hydrated in the browser. */
+afterEach(async () => { await act(async () => root?.unmount()); root = undefined; document.body.innerHTML = ""; shown = run; sentTo = null; logHere = true; source = "live"; });
+/** The server's HTML for `?…`, then hydrated in the browser; a page opened before it is closed first. */
 async function open(q: string) {
+  await act(async () => root?.unmount());
   query = q; urls.length = 0;
   const server = renderToString(app());
   document.body.innerHTML = `<div id="root">${server}</div>`;
@@ -102,6 +105,36 @@ describe("when a person is needed next", () => {
       expect(line() !== null, key).toBe(done);
     }
   });
+  it("before the send was tried the page says the change is on its way, not that it is done", async () => {
+    sentTo = "D:/shop";
+    shown = { ...approved, applying: null, stage: "merged", at: Date.now(), log: [...approved.log, { actor: "Orchestrator", title: "Merged", text: "main is at abc.", at: T0 + 8 }] };
+    await open("");
+    expect(line()).toBe("Nobody is needed now: the change is being sent to D:/shop.");
+  });
+  it("a send that failed shows its notice with Send again at once, also while the log is still being read or could not be", async () => {
+    sentTo = "D:/shop"; logHere = false;
+    shown = { ...approved, applying: null, stage: "merged", log: [...approved.log, { actor: "Orchestrator", title: "Merged", text: "main is at abc.", at: T0 + 8 }, pushEntry("dirty", { source: "D:/shop" }, T0 + 9)] };
+    await open("");
+    await settle(() => expect(document.body.textContent).toContain("that folder has changes that aren't committed"));
+    expect([...document.querySelectorAll("button")].some((b) => b.textContent === "Send again")).toBe(true);
+    expect(line()).toBeNull();
+  }, 60_000);
+});
+
+describe("See the work says Live only while an agent works", () => {
+  const approved = decideG1(run, { person: "rina", role: "Owner" }, "approve", "", T0 + 5, "a".repeat(64))!;
+  const locked = effectApplied(approved, { kind: "lock", sha: "b".repeat(40) }, T0 + 6);
+  const building: RunState = { ...locked, turn: "Builder" };
+  const head = () => [...document.querySelectorAll("[data-slot='work-heading'] span")].map((x) => x.textContent);
+  it("a request being built is live; a sample one and one that waits for its turn are not", async () => {
+    const waits: RunState = { ...building, log: [...building.log, { actor: "Orchestrator", title: "Queued", text: "Waits for run 5.", at: T0 + 7 }] };
+    for (const [state, from, live] of [[building, "live", true], [building, "simulation", false], [waits, "live", false]] as const) {
+      shown = state; source = from;
+      await open("work=Builder");
+      await settle(() => expect(head()).toContain("Software Engineer"));
+      expect(head().includes("Live"), `${from}, ${state.log.at(-1)!.title}`).toBe(live);
+    }
+  }, 60_000);
 });
 
 describe("the request page as run-rapi (U4)", () => {

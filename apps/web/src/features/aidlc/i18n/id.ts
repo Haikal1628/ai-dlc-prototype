@@ -1522,6 +1522,7 @@ export const id: Record<keyof typeof en, string> = {
   "personNext.planApproval": "Halaman ini boleh ditinggal. Nanti perlu orang untuk menyetujui rencana, atau lebih cepat kalau AI punya pertanyaan.",
   "personNext.finalApproval": "Halaman ini boleh ditinggal. Nanti perlu orang untuk persetujuan akhir, atau lebih cepat kalau AI punya pertanyaan atau tidak bisa lanjut.",
   "personNext.releaseApproval": "Halaman ini boleh ditinggal. Nanti perlu orang untuk menyetujui rilis.",
+  "personNext.sending": "Sekarang tidak perlu siapa pun: perubahannya sedang dikirim ke {source}.",
   "personNext.nobody": "Sekarang tidak perlu siapa pun: rilisnya selesai sendiri.",
   "personNext.done": "Selesai. Tidak ada lagi yang perlu dilakukan untuk request ini.",
   "now.title": "Sedang dikerjakan",

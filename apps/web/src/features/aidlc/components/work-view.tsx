@@ -57,6 +57,8 @@ type Props = {
   activity?: readonly TermBlock[];
   /** Set when the last live read failed: the Terminal says so with Retry. */
   onActivityRetry?: () => void;
+  /** Nobody is at work on this request (a sample, or one still queued): the rail does not move. */
+  still?: boolean;
   /** The approved plan's goals (its short form), for QA's progress while it works; null on the light path. */
   plan?: readonly string[] | null;
 };
@@ -67,7 +69,7 @@ type Props = {
  * system ran, and the status bar. Every part reads the run's events; each says when it fills while it is empty.
  * Patches are text in React nodes only, never HTML (AGENTS §3).
  */
-export function WorkBody({ actor, events, steps, limits, live, now, summary, onSummary, reading, rail = [], gate = null, activity = [], onActivityRetry, plan = null }: Props) {
+export function WorkBody({ actor, events, steps, limits, live, now, summary, onSummary, reading, rail = [], gate = null, still = false, activity = [], onActivityRetry, plan = null }: Props) {
   const t = useT();
   const docView = isDocRole(actor);
   // The run's own bookkeeping (its task list) is no change to the app: Steps shows it.
@@ -113,7 +115,7 @@ export function WorkBody({ actor, events, steps, limits, live, now, summary, onS
           {/* A long title stays on one line, cut with an ellipsis; its full text on hover (Alvien, 21 Dec 2026). */}
           <p title={headline} className="truncate text-title-2 font-semibold text-fg">{headline}</p>
         </div>
-        {rail.length > 0 && <RoleRail rail={rail} still={gate != null} />}
+        {rail.length > 0 && <RoleRail rail={rail} still={still || gate != null} />}
         {(status || (!docView && actor !== "CI")) && (
           <MetaRow className="shrink-0 flex-nowrap whitespace-nowrap">
             {status && now > 0 && <MetaItem tip={false} icon={TimeIcon} label={t("work.started", { time: formatTime(status.startedAt) })}>{t("work.started", { time: formatTime(status.startedAt) })}</MetaItem>}

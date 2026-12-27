@@ -3,7 +3,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
-import { mayPushAgain, pushLeft } from "@starterkit/shared/aidlc/source-push";
+import { mayPushAgain } from "@starterkit/shared/aidlc/source-push";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { isDeployEffect, limits, parkedWays, steps, turnOf, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
@@ -244,9 +244,10 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const tabs = <Segmented look="tabs" label={t("run.tabs")} value={tab} onChange={(x) => router.replace(tabHref(x), { scroll: false })} options={RUN_TABS.map((x) => ({ value: x, label: t(`run.${x}`) }))} />;
   // Waiting for its turn: its Queued line says behind what (the log stays in English), nobody is at work on it.
   const queued = dotState(run) === "queued" ? run.log.at(-1)?.text : undefined;
-  // The agent at work now: a recorded or simulated run has no live activity, a queued one nobody at work.
-  const atWork = mode === "live" && events && !gate && !ended && queued === undefined ? turnOf(run) : null;
-  const onward = personNext(run);
+  // Whether AI works on this request at all: nobody is at work on a recorded or sample one, or on one still queued.
+  const working = mode === "live" && queued === undefined;
+  const atWork = working && events && !gate && !ended ? turnOf(run) : null;
+  const source = project.data?.setup.sentTo, onward = personNext(run, source, clockNow);
   const others = d.waitingFor?.you ? d.waitingFor.names : [];
   const also = others.length ? t("ui.run.alsoDecide", { names: new Intl.ListFormat(t.lang, { type: "conjunction" }).format(others) }) : null;
 
@@ -282,13 +283,11 @@ function RunDetail({ space, id }: { space: string; id: string }) {
           </MetaRow>
         )} />
       {/* F-A5: a merge that did not reach the project's source. Its Product Owner or an Admin may send it again. */}
-      {mayPushAgain(log) && <SourcePushNotice space={space} runId={id} number={d.number} log={log} manage={d.viewer.roles.some((r) => r === "Owner" || r === "Admin")} />}
+      {mayPushAgain(run.log) && <SourcePushNotice space={space} runId={id} number={d.number} log={run.log} manage={d.viewer.roles.some((r) => r === "Owner" || r === "Admin")} />}
       {events && <RunKpis k={kpis(run, log, clockNow, recorded)} />}
       {/* Q5: kept data after a failed refresh says from when, with Refresh now (PRD 12.4, catalog of states). */}
       {q.error && <StaleNotice q={q} />}
-      {/* A queued request's own line says behind what it waits; a recorded or sample one has nobody at work. A merge still
-          to be sent to the project's source is not done: its notice above asks for a person. */}
-      {mode === "live" && queued === undefined && onward && !(onward === "done" && pushLeft(log)) && <PersonNextLine next={onward} />}
+      {working && onward && <PersonNextLine next={onward} source={source} />}
       {atWork && <ChunkBoundary><NowCard key={atWork} space={space} id={id} actor={atWork} startedAt={stepStartedAt(log)} now={clockNow} onSeeWork={() => openWork(atWork)} /></ChunkBoundary>}
       {!gate && !ended && <RoomLine rooms={roomLeft(limits(run, policy))} />}
       {gate && (
@@ -380,7 +379,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
         <ChunkBoundary><ActivityTab tabs={tabs} space={space} id={id} log={log} names={names} retryAt={retryAt} onOpenWork={openWork} /></ChunkBoundary>
       </section>}
       {moving && <MoveFullDialog space={space} id={id} onClose={() => setMoving(false)} />}
-      {work && <WorkDialog space={space} id={id} run={run} policy={policy} recorded={recorded} actor={work} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}
+      {work && <WorkDialog space={space} id={id} run={run} policy={policy} recorded={recorded} working={working} actor={work} summary={search.get("view") === "summary"} onSummary={setSummary} onClose={closeWork}
         waitingFor={d.waitingFor?.names ?? []} requester={d.requesterName ?? personName(d.requester) ?? null} onFollow={followWork} onWatch={(x) => router.push(`/aidlc/requests/${encodeURIComponent(x.runId)}?work=${x.actor}`, { scroll: false })} returnFocus={() => workFrom.current?.isConnected ? workFrom.current : null} />}
     </div>
   );

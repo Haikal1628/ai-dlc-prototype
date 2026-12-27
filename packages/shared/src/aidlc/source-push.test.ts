@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_TITLES } from "./event-titles";
-import { mayPushAgain, needsPush, PUSH_TEXT, pushEntry, pushOf, pushOutcome, pushText } from "./source-push";
+import { mayPushAgain, needsPush, PUSH_TEXT, pushEntry, pushOf, pushOutcome, pushText, SEND_DAYS, sendLeft } from "./source-push";
 
 const merged = { actor: "Orchestrator" as const, title: EVENT_TITLES.merged, text: "Merged into main as abc1234.", at: 1 };
 const vars = { source: "D:/work/app", sha: "abc1234", app: "App", copy: "D:/repos/app", owner: "acme" };
@@ -42,6 +42,18 @@ describe("sending a merge to the project's source (F-A5)", () => {
     expect(mayPushAgain([merged, pushEntry("githubOff", vars, 2)])).toBe(true);
     expect(mayPushAgain([merged, pushEntry("reached", vars, 2)])).toBe(false);
     expect(mayPushAgain([merged])).toBe(false);
+  });
+
+  it("what is left: on its way until its first outcome, a person's once a send failed, nothing once it arrived or there is nowhere to send", () => {
+    const D = 86_400_000, left = (log: Parameters<typeof sendLeft>[0], source: string | null = "D:/work/app", now = 5) => sendLeft(log, source, 1, now);
+    expect(left([merged])).toBe("due");
+    for (const key of ["dirty", "moved", "unreachable", "noCopy"] as const) expect(left([merged, pushEntry(key, vars, 2)]), key).toBe("failed");
+    // A server setting or an owner in the way: no second try changes it, so nothing is asked of a person here.
+    for (const key of ["sent", "reached", "githubOff", "noAccess"] as const) expect(left([merged, pushEntry(key, vars, 2)]), key).toBeNull();
+    expect(left([merged], null)).toBeNull();
+    expect(left([{ ...merged, title: "G2 approved" }])).toBeNull();
+    // A merge from before this was built has no outcome and never gets one: the server looks back as many days as this.
+    expect([left([merged], undefined, 1 + SEND_DAYS * D - 1), left([merged], undefined, 1 + SEND_DAYS * D)]).toEqual(["due", null]);
   });
 });
 

@@ -2,6 +2,7 @@ import type { AidlcDecisionBody } from "@starterkit/shared/contracts/aidlc";
 import { deploySha, impactCode, isEnded, type Actor, type ImpactCode, type RunState } from "@starterkit/shared/aidlc/run";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
 import { inApp } from "@starterkit/shared/aidlc/home-runs";
+import { sendLeft } from "@starterkit/shared/aidlc/source-push";
 import type { DecisionReady } from "./components/decision-card";
 import type { Gate } from "./localize";
 
@@ -12,23 +13,30 @@ export function gateOf(r: RunState): Gate | null {
   return r.stage === "g1" ? "g1" : r.stage === "verified" ? "g2" : r.stage === "g3" ? "g3" : r.stage === "needsInput" ? "answer" : r.stage === "parked" ? "parked" : null;
 }
 
-/** When a person is needed next: an approval, nobody (a release finishes on its own), or never again. */
-export type PersonNext = "planApproval" | "finalApproval" | "releaseApproval" | "nobody" | "done";
+/** When a person is needed next: an approval, nobody (a release or a send finishes on its own), or never again. */
+export type PersonNext = "planApproval" | "finalApproval" | "releaseApproval" | "nobody" | "sending" | "done";
 /**
  * What the page says about people while none is asked anything, so it can be left until then (PRD 12.0: never silent
- * without a status). Null while the decision card asks someone, before triage chose the path, while a rollback runs, and
- * for a request that ended without its change in the app: its state says how.
+ * without a status). Null while the decision card asks someone, before triage chose the path, while a rollback runs or a
+ * cancelled release ends, and for a request that ended without its change in the app: its state says how.
+ * `source`: the folder or GitHub address the project's code is sent to; null: none; undefined: not known yet.
  */
-export function personNext(r: RunState): PersonNext | null {
-  if (isEnded(r)) return inApp(r) ? "done" : null;
+export function personNext(r: RunState, source: string | null | undefined, now: number): PersonNext | null {
+  if (isEnded(r)) {
+    if (!inApp(r) || source === undefined) return null;
+    // Merged is not done while it is on its way there; after a failed send its notice asks a person.
+    const left = sendLeft(r.log, source, r.at, now);
+    return left === "due" ? "sending" : left ? null : "done";
+  }
   if (gateOf(r)) return null;
   switch (r.stage) {
-    case "planning": return "planApproval";
+    // A plan rewritten inside the approved one goes back to the code without G1 (run.ts planReady).
+    case "planning": return r.replanning ? "finalApproval" : "planApproval";
     // G1 here is a plan just approved, being locked; G3 below, a release just approved.
     // An approval already given stands while the code is checked again with the latest main (run.ts mergeAfterSync).
     case "g1": case "building": case "ci": case "qa": return r.synced && !r.synced.overlap.length ? null : "finalApproval";
     case "merged": case "staging": return "releaseApproval";
-    case "g3": case "releasing": return "nobody";
+    case "g3": case "releasing": return r.applying?.kind === "release" ? "nobody" : null;
     default: return null;
   }
 }

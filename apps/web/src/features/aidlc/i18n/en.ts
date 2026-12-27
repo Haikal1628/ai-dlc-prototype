@@ -819,6 +819,7 @@ export const en = {
   "personNext.planApproval": "You can leave this page. A person is needed next to approve the plan, or sooner if the AI has a question.",
   "personNext.finalApproval": "You can leave this page. A person is needed next for the final approval, or sooner if the AI has a question or cannot go on.",
   "personNext.releaseApproval": "You can leave this page. A person is needed next to approve the release.",
+  "personNext.sending": "Nobody is needed now: the change is being sent to {source}.",
   "personNext.nobody": "Nobody is needed now: the release finishes on its own.",
   "personNext.done": "Done. There is nothing more to do for this request.",
   "now.title": "Working now",

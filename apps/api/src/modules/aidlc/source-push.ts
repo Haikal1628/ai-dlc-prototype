@@ -12,7 +12,7 @@
  * log or a screen: each outcome is a fixed sentence.
  */
 import { BRAND } from "@starterkit/shared/brand";
-import { mayPushAgain, needsPush, PROJECT_SETTINGS, pushEntry, type PushKey, settingsAskedAgain, takeEntry, type TakeKey } from "@starterkit/shared/aidlc/source-push";
+import { mayPushAgain, needsPush, PROJECT_SETTINGS, pushEntry, type PushKey, SEND_DAYS, settingsAskedAgain, takeEntry, type TakeKey } from "@starterkit/shared/aidlc/source-push";
 import { recordWith, StaleWrite } from "@starterkit/shared/aidlc/store";
 import { and, eq, gte, inArray, isNotNull } from "drizzle-orm";
 import { existsSync, rmSync } from "node:fs";
@@ -193,7 +193,7 @@ export async function enqueuePushIfDue(spaceId: string, runId: string, log: Para
 }
 
 /** How far back the sweep looks: a merge older than this with no line was never this feature's to send (review I2, I3). */
-export const SWEEP_DAYS = 7;
+export const SWEEP_DAYS = SEND_DAYS;
 const AFTER_MERGE = ["merged", "staging", "g3", "releasing", "live", "rolledBack", "rejected", "parked", "killed"] as const;
 /**
  * The minute's sweep: a recent merge of a project with a source that has no line yet gets its job again (a worker that

@@ -48,10 +48,16 @@ export function mayPushAgain(log: readonly Entry[]): boolean {
   const o = pushOutcome(log);
   return o !== null && o.key !== "sent" && o.key !== "reached";
 }
-/** A send that failed and that a person can put right and try again: until then the request is not done. */
-export function pushLeft(log: readonly Entry[]): boolean {
+/** A merge with no outcome yet is still going to be sent for this many days after the run's last change: as far back as the server looks. */
+export const SEND_DAYS = 7;
+/**
+ * What is left of sending the run's merge to where the project's code lives (`source`; null: nowhere, the merge is all):
+ * "due" while it goes on its own, "failed" once a person has to put something right and send it again, else null.
+ */
+export function sendLeft(log: readonly Entry[], source: string | null, changedAt: number, now: number): "due" | "failed" | null {
   const o = pushOutcome(log);
-  return mayPushAgain(log) && !NO_RETRY.includes(o!.key);
+  if (o) return mayPushAgain(log) && !NO_RETRY.includes(o.key) ? "failed" : null;
+  return source !== null && needsPush(log) && now - changedAt < SEND_DAYS * 86_400_000 ? "due" : null;
 }
 
 /**
