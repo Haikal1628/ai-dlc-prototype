@@ -11,7 +11,7 @@ soal status, pakai file ini.
 | --- | --- | --- |
 | `feat/aidlc-poc-scope` | Semua yang sudah selesai dan digabung | Dasar kerja. Buat branch sendiri dari sini |
 | `feat/aidlc-ui-run` | U16 (teks kartu keputusan lebih singkat) setengah jadi | Tidak dipakai lagi: sudah diselesaikan dan digabung di `feat/g3-contract` (B1) |
-| `feat/g3-contract` | Branch Haikal: semua di atas ditambah B0 sampai B9 (27 Des 2026) | Belum di-push. Tinjau, lalu gabungkan ke `feat/aidlc-poc-scope` |
+| `feat/g3-contract` | Branch Haikal: semua di atas ditambah B0 sampai B9 (27 Des 2026) | Sudah masuk ke `feat/aidlc-poc-scope` (27 Des 2026). Silakan ditinjau di sana |
 
 1. `git pull`, `bun install`, lalu `bun run db:migrate` (ada migrasi baru: `0056_aidlc_attachments`).
 2. `bun run dev` menyalakan web (:3000) dan API (:4000). **Worker harus dinyalakan sendiri** (`bun run worker` di `apps/api`):
@@ -71,7 +71,7 @@ Data kedua project ada di laptop Alvien, tidak ikut ke repository ini.
 
 ## 3. Daftar B, selesai 27 Desember 2026
 
-Semua butir selesai di branch `feat/g3-contract`, belum di-push. Ukuran: S di bawah setengah hari, M satu sampai dua hari, L lebih.
+Semua butir selesai dan sudah ada di `feat/aidlc-poc-scope`. Ukuran: S di bawah setengah hari, M satu sampai dua hari, L lebih.
 
 | # | Pekerjaan | Ukuran | Mulai dari | Selesai kalau | Hasil |
 | --- | --- | --- | --- | --- | --- |
