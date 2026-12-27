@@ -70,7 +70,7 @@ export function projectRequestColumns(t: T, parts = false): Column<AidlcRequestR
 export function ProjectRuns({ space, projectId, view, onView }: { space: string; projectId: string; view: "table" | "board"; onView: (v: "table" | "board") => void }) {
   const t = useT();
   const toggle = <Segmented label={t("runs.view")} value={view} onChange={onView} options={[{ value: "table", label: t("runs.table") }, { value: "board", label: t("runs.board") }]} />;
-  return view === "board" ? <ChunkBoundary><RunBoard projectId={projectId} toggle={toggle} /></ChunkBoundary> : <><ProjectLanes space={space} projectId={projectId} /><RequestTable projectId={projectId} toggle={toggle} /></>;
+  return view === "board" ? <ChunkBoundary><RunBoard space={space} projectId={projectId} toggle={toggle} /></ChunkBoundary> : <><ProjectLanes space={space} projectId={projectId} /><RequestTable projectId={projectId} toggle={toggle} /></>;
 }
 
 function RequestTable({ projectId, toggle }: { projectId: string; toggle: React.ReactNode }) {

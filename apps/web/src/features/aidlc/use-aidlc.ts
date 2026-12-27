@@ -172,6 +172,18 @@ export function useAidlcLive(space: string) {
   return retryAt;
 }
 
+/**
+ * A page whose rows come from many spaces (Decisions) has no one stream to follow: its reads, the sidebar's counts with
+ * them, are asked again every `seconds` while the page is in view.
+ */
+export function useAidlcReadAgain(seconds: number) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    const id = setInterval(() => { if (document.visibilityState === "visible") void qc.invalidateQueries({ queryKey: AIDLC_KEY }, { cancelRefetch: false }); }, seconds * 1000);
+    return () => clearInterval(id);
+  }, [qc, seconds]);
+}
+
 /** A run's events in log order, 100 a page. */
 export function useAidlcEvents(space: string, id: string, page = 1) {
   const { key, url } = aidlcEvents(space, id, page);

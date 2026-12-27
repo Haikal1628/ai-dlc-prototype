@@ -22,7 +22,7 @@ export function RequestWhere({ sentence, steps, you = false, names, updatedAt, n
     <MetaRow>
       <span className="sr-only">{sentence}</span>
       {steps && <span data-slot="plain-stepper" className="contents"><PlainStepper t={t} steps={steps} /></span>}
-      <Deciders you={you} others={names} />
+      <Deciders you={you} others={names} narrow={!steps} />
       {now > 0 && <MetaItem tip={false} icon={TimeIcon} label={t("reqs.moved", { ago: ageWords(t, age) })}>{ageWords(t, age)}</MetaItem>}
     </MetaRow>
   );

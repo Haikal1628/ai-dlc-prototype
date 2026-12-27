@@ -25,4 +25,10 @@ describe("RequestWhere", () => {
     expect(out).not.toContain(" h<");
     expect(out).toContain('<span class="sr-only">Building.</span>');
   });
+  it("on a board card, about 90 px inside, the words may wrap and at most two avatars show with the count; a list row keeps one line", () => {
+    const at = { sentence: "Waiting for you.", updatedAt: 0, now: 5 * H, names: ["Dimas Prakoso", "Sari Lestari", "Citra Dewi", "Budi Santoso"] };
+    const card = html(h(RequestWhere, { ...at, you: true })), row = html(h(RequestWhere, { ...at, you: true, steps }));
+    expect([card.includes("whitespace-nowrap text-body-sm") || card.includes("text-fg whitespace-nowrap"), row.includes("whitespace-nowrap")]).toEqual([false, true]);
+    expect([html(h(RequestWhere, at)).includes("+2"), html(h(RequestWhere, { ...at, steps })).includes("+1")]).toEqual([true, true]);
+  });
 });

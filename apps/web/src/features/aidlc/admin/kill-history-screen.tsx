@@ -49,7 +49,7 @@ export function KillHistoryScreen() {
             <Panel flush size="roomy" title={t("admin.history.all")} count={panelCount(list.total, list.totalCapped)}
               toolbar={<Toolbar end={<><SavedViewsMenu /><ColumnsMenu columns={columns} hidden={list.hidden} onChange={list.setHidden} /></>}>{null}</Toolbar>}>
               {summary}
-              <DataTable label={t("admin.history.all")} columns={columns} hidden={list.hidden} rows={list.rows} rowKey={(r) => r.id} loading={list.loading} highlightNew
+              <DataTable label={t("admin.history.all")} columns={columns} hidden={list.hidden} rows={list.rows} rowKey={(r) => r.id} loading={list.loading} {...list.flashNew}
                 sort={list.sort} onSortChange={list.onSortChange} paging={list.paging}
                 error={list.loadError ? listError(t, list.loadError, t("admin.settings.loadFailed"), () => void list.query.refetch()) : null}
                 empty={list.state.q

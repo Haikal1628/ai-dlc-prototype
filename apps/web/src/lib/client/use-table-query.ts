@@ -122,5 +122,7 @@ export function useTableQuery<T, F extends Record<string, string>>({ key, path, 
     sort: sortState(state.sort),
     onSortChange: (s: SortState) => set({ sort: toSortParam(s) } as Partial<TableState<F>>),
     loading: tv.loading, loadError: tv.loadError, staleError: tv.staleError,
+    /** Spread on `DataTable`: a row that arrives in the list on screen flashes once; another page, sort or filter never does. */
+    flashNew: { highlightNew: !q.isPlaceholderData, highlightScope: url },
   };
 }

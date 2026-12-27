@@ -239,7 +239,7 @@ export function AdminAuditScreen() {
               toolbar={<Toolbar end={<><SavedViewsMenu /><ColumnsMenu columns={columns} hidden={list.hidden} onChange={list.setHidden} /></>}>{null}</Toolbar>}
               footnote={t("admin.audit.exportNote", { n: formatNumber(CSV_MAX_ROWS) })}>
               {summary}
-              <DataTable label={t("admin.audit.all")} columns={columns} hidden={list.hidden} rows={list.rows} rowKey={(r) => r.id} loading={list.loading} highlightNew
+              <DataTable label={t("admin.audit.all")} columns={columns} hidden={list.hidden} rows={list.rows} rowKey={(r) => r.id} loading={list.loading} {...list.flashNew}
                 isSelected={(r) => r.id === openId} sort={list.sort} onSortChange={list.onSortChange} paging={list.paging}
                 error={list.loadError ? listError(t, list.loadError, t("admin.loadFailed"), () => void list.query.refetch()) : null}
                 empty={filtered

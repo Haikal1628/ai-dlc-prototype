@@ -17,6 +17,7 @@ import type { T } from "./i18n";
 import { useT } from "./i18n/lang";
 import { plainLineWords } from "./plain-words";
 import { stateArt } from "./components/state-art";
+import { useAidlcReadAgain } from "./use-aidlc";
 import { aboutWords, actionWords, choiceWords, dueWords, kindWords, listError, type DecisionKind } from "./lists-model";
 import { ClearFilters } from "./components/clear-filters";
 import { Deciders } from "./components/deciders";
@@ -82,6 +83,7 @@ export function AidlcDecisionsScreen() {
   const { selected } = useBar();
   const def = useMemo(() => AIDLC_DECISIONS(selected), [selected]);
   const q = useTableQuery<AidlcDecisionRowDto, AidlcDecisionFilters>(def);
+  useAidlcReadAgain(30);
   const counts = (q.query.data as AidlcDecisionPage | undefined)?.counts;
   const tab = (TABS as readonly string[]).includes(q.state.tab) ? (q.state.tab as Tab) : "waitingForMe";
   const columns = decisionColumns(t, tab);
@@ -108,7 +110,7 @@ export function AidlcDecisionsScreen() {
                 options={TABS.map((v) => ({ value: v, label: t(`dec.tab.${v}`), count: counts?.[v] }))} />}
               toolbar={<Toolbar end={<><SavedViewsMenu /><ColumnsMenu columns={columns} hidden={q.hidden} onChange={q.setHidden} /></>}>{null}</Toolbar>}>
               {summary}
-              <DataTable label={t(`dec.tab.${tab}`)} columns={columns} hidden={q.hidden} rows={q.rows} rowKey={(r) => `${r.runId}-${r.kind}-${r.decidedAt ?? ""}`} loading={q.loading}
+              <DataTable label={t(`dec.tab.${tab}`)} columns={columns} hidden={q.hidden} rows={q.rows} rowKey={(r) => `${r.runId}-${r.kind}-${r.decidedAt ?? ""}`} loading={q.loading} {...q.flashNew}
                 sort={q.sort} onSortChange={q.onSortChange} paging={q.paging}
                 error={q.loadError ? listError(t, q.loadError, t("dec.failed"), () => void q.query.refetch()) : null}
                 empty={filtered
