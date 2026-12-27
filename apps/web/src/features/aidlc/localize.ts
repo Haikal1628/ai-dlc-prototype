@@ -57,14 +57,13 @@ export function lineWords(t: T, r: RunState): Words {
   const english = statusLine(r);
   if (t.lang === "en") return { text: english };
   const c = lineCode(r), a = t.actor;
-  const esc = "escalated" in c && c.escalated ? ` ${t("line.escalated", { actor: a("Admin") })}` : "";
   const text = ((): string => {
     switch (c.stage) {
       case "applying": return t(`line.applying.${c.effect}`);
       case "merged": return c.push ? t(`push.${c.push.key}`, c.push.vars) : t("line.merged");
       case "intake": case "triage": case "ci": case "killed": return t(`line.${c.stage}`);
       case "planning": return t(c.replanning ? "line.replanning" : "line.planning", { actor: a("Planner") });
-      case "g1": case "needsInput": return t(`line.${c.stage}`, { actor: a("Owner") }) + esc;
+      case "g1": case "needsInput": case "g3": return t(`line.${c.stage}`, { owner: a("Owner"), admin: a("Admin") });
       case "building": return c.reworks ? t("line.reworking", { actor: a("Builder"), n: c.reworks }) : t("line.building", { actor: a("Builder") });
       case "qa": return t("line.qa", { actor: a("QA") });
       case "verified": return t("line.verified"); // the sender, a Product Owner or an Admin: no one role to name
@@ -74,7 +73,6 @@ export function lineWords(t: T, r: RunState): Words {
       }
       case "rejected": return t(c.closed ? (c.afterRelease ? "line.closedAfterRelease" : c.afterMerge ? "line.closedAfterMerge" : "line.closed") : "line.rejected");
       case "staging": return t(c.ready ? "line.stagingReady" : "line.staging", { actor: a("Orchestrator") });
-      case "g3": return t("line.g3", { owner: a("Owner"), admin: a("Admin") });
       case "releasing": return t(c.rollingBack ? "line.releasingBack" : "line.releasing", { actor: a("Orchestrator") });
       case "live": return c.rollingBack ? t("line.liveBack", { actor: a("Orchestrator") }) : t("line.live");
       case "rolledBack": return t("line.rolledBack");

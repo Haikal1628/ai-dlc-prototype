@@ -22,11 +22,11 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "g1": {
-    "line": "Waiting on a Product Owner to approve the plan. Last event 3 h ago.",
+    "line": "Waiting on the requester, a Product Owner or an Admin to approve the plan. Last event 3 h ago.",
     "card": null
   },
   "needsInput": {
-    "line": "Waiting on a Product Owner to answer the question. Last event 3 h ago.",
+    "line": "Waiting on the requester, a Product Owner or an Admin to answer the question. Last event 3 h ago.",
     "card": null
   },
   "building": {
@@ -66,11 +66,11 @@ const GOLDEN: Record<string, { line: string; card: FailureCard | null }> = {
     "card": null
   },
   "g1 escalated": {
-    "line": "Waiting on a Product Owner to approve the plan. Escalated: the Admin may decide too. Last event 3 h ago.",
+    "line": "Waiting on the requester, a Product Owner or an Admin to approve the plan. Last event 3 h ago.",
     "card": null
   },
   "needsInput escalated": {
-    "line": "Waiting on a Product Owner to answer the question. Escalated: the Admin may decide too. Last event 3 h ago.",
+    "line": "Waiting on the requester, a Product Owner or an Admin to answer the question. Last event 3 h ago.",
     "card": null
   },
   "building rework": {

@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { mayPushAgain } from "@starterkit/shared/aidlc/source-push";
 import type { RunEvent } from "@starterkit/shared/aidlc/events";
-import { isDeployEffect, limits, parkedWays, steps, turnOf, waitingOn, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
+import { isDeployEffect, limits, parkedWays, steps, turnOf, type Actor, type RunState } from "@starterkit/shared/aidlc/run";
 import { shortPlan } from "@starterkit/shared/aidlc/plan-summary";
 import { dotState } from "@starterkit/shared/aidlc/home-runs";
 import { ruledBy } from "@starterkit/shared/aidlc/org-policy";
@@ -168,8 +168,6 @@ function RunDetail({ space, id }: { space: string; id: string }) {
   const rollbackBlocked = d.viewer.blocked.rollback?.code === "needsRole" && run.requester === user.id ? t("decision.poDecides") : words.blocked.rollback?.text ?? null;
   // "Your turn" only for a viewer who may take the decision the run waits on (the same rule as the gate's block).
   const mine = gate != null && blocked == null;
-  const waits = waitingOn(run);
-  const decides = waits === "Owner" || waits === "Approver" ? waits : undefined;
   // What this person decides as, in the order the decision is kept (`decidedAs`): Product Owner, the sender, else an Admin.
   const as = d.viewer.roles.includes("Owner") ? t.actor("Owner") : run.requester === user.id ? t("decision.asSender") : t.actor("Admin");
   const spent = run.log.reduce((n, e) => n + (e.cost ?? 0), 0);
@@ -269,7 +267,7 @@ function RunDetail({ space, id }: { space: string; id: string }) {
             {/* Design, 18 Dec 2026: an ended run's state carries its time ("Merged 5 h ago"), one item instead of the word
                 and a bare age that read like a duration beside the KPI's "Took". */}
             <MetaItem icon={gate ? PersonIcon : AgentIcon} className="font-medium text-fg"
-              label={decides === "Owner" ? `${words.line.text} ${t("run.waitingOn", { who: t.actor(decides) })}` : queued ?? words.line.text}>
+              label={queued ?? words.line.text}>
               {ended ? t("meta.endedAgo", { state: stateWord(t, run), ago: agoText(t, age) }) : stateWord(t, run)}
             </MetaItem>
             {/* Who may decide now, by the Requests row's rule (design: the header's avatar instead of "Waiting on"). A viewer who

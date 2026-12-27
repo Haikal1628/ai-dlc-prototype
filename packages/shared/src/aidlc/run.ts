@@ -644,8 +644,8 @@ export function status(r: RunState): { kind: StatusKind; label: string } {
     case "building": return { kind: "working", label: r.reworks || r.ci ? "Software Engineer is fixing the code" : "Software Engineer is writing code" };
     case "ci": return { kind: "working", label: "CI is running" };
     case "qa": return { kind: "working", label: "QA Engineer is checking the work" };
-    case "g1": return { kind: "waiting", label: "Waiting for a Product Owner (plan approval)" };
-    case "needsInput": return { kind: "waiting", label: "Waiting for a Product Owner's answer" };
+    case "g1": return { kind: "waiting", label: "Waiting for the requester, a Product Owner or an Admin (plan approval)" };
+    case "needsInput": return { kind: "waiting", label: "Waiting for an answer from the requester, a Product Owner or an Admin" };
     case "verified": return { kind: "waiting", label: r.escalated ? "Waiting for an Admin (final approval), escalated" : "Waiting for an Admin (final approval)" };
     case "parked": return { kind: "parked", label: "Parked" };
     case "merged": return { kind: "done", label: "Merged" };
