@@ -287,7 +287,7 @@ password must be 12 to 128 characters; elsewhere a shorter one is accepted with 
 | Command | What it does |
 |---|---|
 | `bun run setup` | Env files (when missing), database, migrations, both seeds (see Quick start). |
-| `bun run dev` | `apps/web` on :3000 and `apps/api` on :4000 together. |
+| `bun run dev` | `apps/web` on :3000, `apps/api` on :4000 and its worker together, open to this computer only (`WEB_HOST` changes the web's address, as the dev container does). |
 | `bun run db:generate` | The next `apps/api/drizzle/NNNN_*.sql` from every module's `schema.ts` (drizzle-kit), with `"public".` stripped from its foreign keys; `-- --custom --name=<name>` (from `apps/api`) makes an empty file for custom SQL. Never edit an applied file. |
 | `bun run db:migrate` | Applies pending `apps/api/drizzle/*.sql` as `MIGRATION_DATABASE_URL` (else `DATABASE_URL`). |
 | `bun run db:seed` | Permission catalog, roles Superadmin/Admin/Viewer, and the `SEED_SUPERADMIN_*` user while no active Superadmin exists. Idempotent. |

@@ -71,6 +71,15 @@ describe("config", () => {
   });
 });
 
+describe("the scripts that start the site by hand", () => {
+  it("open it to this computer only: `next` on its own listens on every address", () => {
+    const web = path.resolve(import.meta.dirname, "../../..");
+    const { scripts } = JSON.parse(readFileSync(path.join(web, "package.json"), "utf8")) as { scripts: Record<string, string> };
+    expect([scripts.dev, scripts.start]).toEqual(["node scripts/next.mjs dev", "node scripts/next.mjs start"]);
+    expect(readFileSync(path.join(web, "scripts/next.mjs"), "utf8")).toContain('"-H", process.env.WEB_HOST?.trim() || "127.0.0.1"');
+  });
+});
+
 describe("apps/web/.env.example", () => {
   it("names every key of the config schema and the two read beside it (TRUSTED_PROXY, LOG_LEVEL)", () => {
     const text = readFileSync(path.resolve(import.meta.dirname, "../../../.env.example"), "utf8");
