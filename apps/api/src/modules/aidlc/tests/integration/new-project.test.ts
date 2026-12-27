@@ -148,6 +148,24 @@ describe("Create", () => {
     // Nothing is pushed at Create: the source keeps its one commit.
     expect(git(src, "log", "--format=%s", "main")).toBe("init");
   });
+
+  it("a repository the AI worked in before: a new request is numbered after its runs, so it opens none of their files", async () => {
+    const src = sourceRepo();
+    for (const n of ["1", "2", "notes", "99999999999"]) {
+      mkdirSync(path.join(src, ".aidlc/runs", n), { recursive: true });
+      writeFileSync(path.join(src, ".aidlc/runs", n, "request.md"), `# An older request ${n}\n`);
+    }
+    git(src, "add", "-A");
+    git(src, "commit", "-q", "-m", "older runs");
+    const out = (await (await create(f.token.ana, unique(), src)).json()) as { spaceId: string; project: { id: string } };
+    await job(out.spaceId, out.project.id);
+    const send = async () => {
+      const r = await call("POST", `/v1/spaces/${out.spaceId}/aidlc/runs`, { token: f.token.ana, body: { title: "Add a page", text: "A page that says hello to visitors." } });
+      expect(r.status).toBe(201);
+      return ((await r.json()) as { number: number }).number;
+    };
+    expect([await send(), await send()]).toEqual([3, 4]);
+  });
 });
 
 describe("a failed setup: Retry and Remove", () => {

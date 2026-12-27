@@ -18,6 +18,7 @@ import { isAppAdmin } from "@starterkit/shared/aidlc/app-admin";
 import { importLog } from "@starterkit/shared/aidlc/recorded";
 import { recordWith, requestRecord, type RunRecord } from "@starterkit/shared/aidlc/store";
 import { recommend } from "@starterkit/shared/aidlc/recommend";
+import { lastRunOnMain } from "@starterkit/engine/src/project";
 import { isSuperadmin, SUPERADMIN_ROLE } from "@starterkit/shared/permissions";
 import { db, type InTx } from "../../kernel/db";
 import { ApiError, isUniqueViolation, notFound } from "../../kernel/errors";
@@ -511,8 +512,10 @@ export function submitRun(ctx: Ctx, b: SubmitAidlcRunBody): Promise<SubmitAidlcR
     const waiting = await slotRuns(tx, x.id);
     const lane = laneOf({ log: [], ...(area ? { areaId: area } : {}) }, await partKeys(tx, x.id));
     if (queueFullIn(lane, await slotsOf(tx, x.id), waiting)) throw new ApiError("invalid_state", lane === WHOLE_APP ? QUEUE_FULL : QUEUE_FULL_PART);
+    // After every run the project has here and every one its repository brought along (`lastRunOnMain`).
     const [last] = await tx.select({ n: max(r.number) }).from(r).where(eq(r.projectId, x.id));
-    const number = (last?.n ?? 0) + 1;
+    const repo = resolveRepo(x.repoPath, reposRoot(), APP_ROOT);
+    const number = Math.max(last?.n ?? 0, "problem" in repo ? 0 : await lastRunOnMain(repo.path)) + 1;
     // A new request works under the newest ground rules (Q12) to its end.
     const org = await latestOrgPolicy(tx);
     const asked = requestRecord({ id: number, title: b.title, text: b.text, requester: actor.user.id, at: now, policy: policyOf(x, org), roles: agentsFor(conditionalAgents(x), org), ...(area ? { area } : {}) });

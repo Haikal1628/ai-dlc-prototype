@@ -50,6 +50,16 @@ function browserOf(x: unknown): { entry: string } | undefined {
   return { entry: e };
 }
 
+/**
+ * The highest run number `main` already holds in `.aidlc/runs/`, 0 for none: a repository the AI worked in before (another
+ * server, the terminal) brings its runs along. A new run starts after it, or it would open that run's request and overwrite
+ * its documents and locked acceptance test. Folder names come from the repository, so only a plain number of up to 6 digits counts.
+ */
+export async function lastRunOnMain(dir: string): Promise<number> {
+  const r = await sh(["git", "ls-tree", "-d", "--name-only", "refs/heads/main:.aidlc/runs"], dir, 10_000);
+  return r.exit === 0 ? Math.max(0, ...r.out.split(/\r?\n/).filter((n) => /^[1-9]\d{0,5}$/.test(n)).map(Number)) : 0;
+}
+
 /** The project's settings file. The one file under `.aidlc/` that is the project's own: a change to it is shown, reviewed and high risk. */
 export const PROJECT_FILE = ".aidlc/project.json";
 /** The engine's own run files (`.aidlc/runs/…`), left out of a run's code change; `.aidlc/project.json` is not one of them. */

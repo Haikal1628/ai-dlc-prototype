@@ -27,7 +27,7 @@ import { photoProblem, placePhotos, readPhotos } from "./photos";
 import { git, head, ORCHESTRATOR } from "./git";
 import { withMergeLock } from "./lock";
 import { scrubbedEnv, sh } from "./proc";
-import { isRunFile, readProject, type ProjectConfig } from "./project";
+import { isRunFile, lastRunOnMain, readProject, type ProjectConfig } from "./project";
 import type { RunLog } from "@starterkit/shared/aidlc/metrics";
 import { logEvents, type RunStore } from "@starterkit/shared/aidlc/store";
 import { sameTasks, taskList } from "@starterkit/shared/aidlc/tasks";
@@ -327,7 +327,7 @@ export class Engine {
     if (v.role !== "Owner") throw new Error(`Only an Owner opens a run. You act as ${v.role}.`);
     const asked = newRun({ id: 0, title, text, requester: v.person, at: 0, ...(o.area ? { area: o.area } : {}) }).areaId;
     if (asked && !(await readProject(this.o.dir)).areas.some((a) => a.id === asked)) throw new Error(`The area ${asked} is not in this project's settings.`);
-    const id = this.o.ids ? await this.o.ids() : Math.max(0, ...(await this.store.ids())) + 1;
+    const id = this.o.ids ? await this.o.ids() : Math.max(await lastRunOnMain(this.o.dir), ...(await this.store.ids())) + 1;
     // The run starts with its branch to create, the same effect a run made through the API waits for (Option A).
     const run = { ...newRun({ id, title, text, requester: v.person, at: this.o.now(), models: this.o.agents.models, policy: this.o.policy, roles: this.o.roles, ...(asked ? { area: asked } : {}) }), applying: { kind: "start" as const } };
     const s: State = {
